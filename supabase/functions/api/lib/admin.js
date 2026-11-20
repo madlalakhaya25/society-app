@@ -364,40 +364,75 @@ export const adminCloseCall = onCall(async (req) => {
 function newCode() { return String(codes.randomInt(10000)).padStart(4, '0'); }
 const pepper = () => env.secret('code_pepper');
 
-export const adminAddMember = onCall(async (req) => {
-  const { sid, name, surname, cell } = req.data || {};
-  const { admin, society } = await asAdmin(req, sid, { full: true });
+/**
+ * Create a member with the next free BP number (never reusing or overwriting one). Joins the main list,
+ * or the waiting list when it is full. Used by admins (with a code to send) and by the public join page.
+ */
+async function createMember(sid, society, { name, surname, cell }, { actor, action, withCode, extra = {} }) {
   const n = String(name || '').replace(/\s+/g, ' ').trim().slice(0, 60), s = String(surname || '').replace(/\s+/g, ' ').trim().slice(0, 40), c = codes.normCell(cell);
   if (n.length < 2 || s.length < 2) fail('Please enter the name and surname.');
   if (!c) fail('Please enter a 10-digit cellphone number.');
-  const dupe = await db().collection(`societies/${sid}/members`).where('cell', '==', c).get();
-  if (dupe.docs.some((d) => d.data().status !== 'left' && rules.similarName(d.data().surname, s))) fail('A member with this cellphone and surname already exists.');
-  const code = newCode();
-  const P = await pepper();
+  const dupe = (await db().collection(`societies/${sid}/members`).where('cell', '==', c).get()).docs.map((d) => d.data())
+    .find((m) => m.status !== 'left' && rules.similarName(m.surname, s));
+  if (dupe) { const e = new HttpsError('already-exists', 'A member with this cellphone and surname already exists.'); e.bp = dupe.bp; throw e; }
+  const code = withCode ? newCode() : null;
+  const P = withCode ? await pepper() : null;
   const rRef = db().doc(`societies/${sid}/stats/roster`);
   const cRef = db().doc(`societies/${sid}/private/counters`);
   let status = 'active', bp = '';
   await db().runTransaction(async (tx) => {
     const r = (await tx.get(rRef)).data();
-    // Next free BP number: never reuse or overwrite an existing member, even if the counter is behind.
-    let n = ((await tx.get(cRef)).data()?.nextBp || 0) + 1;
+    let num = ((await tx.get(cRef)).data()?.nextBp || 0) + 1;
     const taken = new Set(((r && r.list) || []).map((e) => e.bp));
     for (;;) {
-      bp = 'BP-' + String(n).padStart(4, '0');
+      bp = 'BP-' + String(num).padStart(4, '0');
       if (!taken.has(bp) && !(await tx.get(db().doc(`societies/${sid}/members/${bp}`))).exists) break;
-      n++;
+      num++;
     }
-    tx.set(cRef, { nextBp: n }, { merge: true });
+    tx.set(cRef, { nextBp: num }, { merge: true });
     const active = ((r && r.list) || []).filter((e) => e.st === 'active').length;
     status = active < Number(society.maxMembers || 400) ? 'active' : 'waiting';
     const due = status === 'active' ? rules.regDueFrom(society) : null;
-    const member = { bp, name: n, surname: s, cell: c, status, joinedAt: new Date(), regFee: due ? { status: 'unpaid', due } : { status: 'unpaid' }, family: [], calls: {} };
+    const member = { bp, name: n, surname: s, cell: c, status, joinedAt: new Date(), regFee: due ? { status: 'unpaid', due } : { status: 'unpaid' }, family: [], calls: {}, ...extra };
     tx.set(db().doc(`societies/${sid}/members/${bp}`), member);
-    tx.set(db().doc(`societies/${sid}/private/codes/members/${bp}`), { hash: await codes.hashCode(P, sid, bp, code), setAt: new Date() });
+    if (withCode) tx.set(db().doc(`societies/${sid}/private/codes/members/${bp}`), { hash: await codes.hashCode(P, sid, bp, code), setAt: new Date() });
     roster.put(tx, sid, r, member);
-    log(sid, admin, 'Added member', `${bp} ${n} ${s} (${status})`, tx);
+    log(sid, actor, action, `${bp} ${n} ${s} (${status})`, tx);
   });
-  return { bp, status, code, invite: inviteLink(society, { name: n, cell: c, bp }, code) };
+  return { bp, status, code, name: n, surname: s, cell: c };
+}
+
+export const adminAddMember = onCall(async (req) => {
+  const { sid, name, surname, cell } = req.data || {};
+  const { admin, society } = await asAdmin(req, sid, { full: true });
+  const m = await createMember(sid, society, { name, surname, cell }, { actor: admin, action: 'Added member', withCode: true,
+    extra: { invite: { sentAt: new Date(), by: admin.name } } });
+  return { bp: m.bp, status: m.status, code: m.code, invite: inviteLink(society, m, m.code) };
+});
+
+/** Public join page: name, surname and cellphone, as on the old join form. An admin then sends the secret code. */
+export const joinSociety = onCall(async (req) => {
+  const sid = String(req.data?.sid || '');
+  if (!/^[a-z0-9-]{3,40}$/.test(sid)) throw new HttpsError('invalid-argument', 'Unknown society.');
+  const sRef = db().doc(`societies/${sid}`);
+  const society = (await sRef.get()).data();
+  if (!society) throw new HttpsError('not-found', 'Unknown society.');
+  if (society.joinOpen === false) fail('Joining is closed at the moment. Please speak to an admin.');
+  const c = codes.normCell(req.data?.cell);
+  if (!c) fail('Please enter a 10-digit cellphone number, for example 072 123 4567.');
+  // At most 5 joins a day from one cellphone number, so the list cannot be flooded.
+  const limitRef = db().doc(`societies/${sid}/private/limits/join/${c}`);
+  const now = Date.now(), tries = (((await limitRef.get()).data() || {}).at || []).filter((t) => now - t < 864e5);
+  if (tries.length >= 5) fail('Too many tries with this cellphone number today. Please speak to an admin.');
+  await limitRef.set({ at: tries.concat([now]) });
+  try {
+    const m = await createMember(sid, society, req.data || {}, { actor: { name: 'Member', email: '' }, action: 'Joined online', withCode: false,
+      extra: { invite: { group: 'D' }, joinedOnline: true } });
+    return { bp: m.bp, status: m.status };
+  } catch (e) {
+    if (e.bp) return { bp: e.bp, already: true };
+    throw e;
+  }
 });
 
 function inviteLink(society, m, code) {
@@ -532,3 +567,5 @@ export const adminRunHoldCheck = onCall(async (req) => {
   return { onHold: await applyHolds(sid) };
 });
 
+
+export { asAdmin, log, withMember, newCode, pepper, inviteLink };

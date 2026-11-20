@@ -11,6 +11,8 @@ import * as signin from './signin.js';
 import { read } from './reads.js';
 import { migrateImport, backupExport } from './migrate.js';
 import * as adminpin from './adminpin.js';
+import * as family from './family.js';
+import * as messages from './messages.js';
 
 const ACTIONS = {
   memberSignIn: signin.memberSignIn,
@@ -22,7 +24,12 @@ const ACTIONS = {
   adminDecideApproval: admin.adminDecideApproval, adminUpdateRequest: admin.adminUpdateRequest, adminCloseCall: admin.adminCloseCall,
   adminAddMember: admin.adminAddMember, adminMember: admin.adminMember, adminFileLink: admin.adminFileLink,
   adminRebuildRoster: admin.adminRebuildRoster, adminRunHoldCheck: admin.adminRunHoldCheck,
-  adminRegExtend: admin.adminRegExtend, adminChangePin: admin.adminChangePin, adminPopiaStats: admin.adminPopiaStats, adminNames: adminpin.adminNames, adminPinSignIn: adminpin.adminPinSignIn, adminNewPin: admin.adminNewPin,
+  adminRegExtend: admin.adminRegExtend, adminChangePin: admin.adminChangePin, adminPopiaStats: admin.adminPopiaStats,
+  adminNames: adminpin.adminNames, adminPinSignIn: adminpin.adminPinSignIn, adminNewPin: admin.adminNewPin,
+  joinSociety: admin.joinSociety, memberSaveFamily: family.memberSaveFamily, adminAllowFamily: family.adminAllowFamily,
+  adminSendList: messages.adminSendList, adminSendInvite: messages.adminSendInvite, adminMarkSent: messages.adminMarkSent,
+  adminMarkReminded: messages.adminMarkReminded, adminWeekly: messages.adminWeekly, adminDuplicates: messages.adminDuplicates,
+  adminNotDuplicate: messages.adminNotDuplicate,
 };
 
 const CORS = {

@@ -32,6 +32,12 @@ async function prepare(sid, data, pepper) {
       migratedAt: new Date(),
     };
     if (m.status === 'left') { doc.leftAt = day(m.leftOn); doc.leftReason = String(m.leftReason || ''); }
+    if (m.invite) {
+      const g = /^[A-D]$/.test(String(m.invite.group)) ? m.invite.group : undefined;
+      doc.invite = { ...(g ? { group: g } : {}), ...(m.invite.sent ? { sentAt: day(m.invite.at) || new Date(), by: String(m.invite.by || '') } : {}) };
+      if (m.invite.reminded) doc.familyRemindedAt = new Date();
+    }
+    if (day(m.familyOpenUntil) && day(m.familyOpenUntil) > new Date()) doc.familyOpenUntil = day(m.familyOpenUntil);
     if (m.popia) doc.popia = { version: String(m.popia), acceptedAt: day(m.popiaOn), where: 'Old app' };
     if (!doc.cell) problems.push(`${bp}: no valid cellphone number`);
     members.push(doc);
