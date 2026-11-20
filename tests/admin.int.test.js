@@ -65,6 +65,8 @@ test('admins sign in with Google; privacy acceptance comes first; roster rebuild
 });
 
 test('payment: limited admin cannot confirm; full admin confirms; member becomes fully active', async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => setDoc(doc(ctx.firestore(), `societies/${SID}/members/BP-0001`), { family: [{ id: 'p1', name: 'Sipho Testone', role: 'next-of-kin', relationship: 'Son', cell: '0839998888' }] }, { merge: true }));
+  assert.ok((await M.call('memberSignIn', { bp: 'BP-0001', cell: '083 999 8888', code: '1234' })).token, 'next of kin cellphone also signs in, as in the old app');
   const { token } = await M.call('memberSignIn', { bp: 'BP-0001', cell: '0821234567', code: '1234' });
   await signInWithCustomToken(M.auth, token);
   const { payNo } = await M.call('submitPayment', { items: ['REG'], amount: 65, paidOn: '2026-11-19', method: 'EFT', file: { type: 'application/pdf', data: PDF } });

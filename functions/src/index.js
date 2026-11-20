@@ -40,7 +40,10 @@ exports.memberSignIn = onCall({ secrets: [CODE_PEPPER], enforceAppCheck: false }
     throw new HttpsError('resource-exhausted', 'Too many wrong tries for this BP number. Please wait an hour, or ask an admin for help.');
   }
 
-  const ok = m.exists && c.exists && m.data().status !== 'left' && codes.normCell(m.data().cell) === cell &&
+  // As in the old app, the member's own cellphone or their next of kin's cellphone works.
+  const cellOk = m.exists && (codes.normCell(m.data().cell) === cell ||
+    (m.data().family || []).some((p) => p.role === 'next-of-kin' && p.cell && codes.normCell(p.cell) === cell));
+  const ok = m.exists && c.exists && m.data().status !== 'left' && cellOk &&
     codes.sameHash(c.data().hash, codes.hashCode(CODE_PEPPER.value(), sid, bp, code));
 
   if (!ok) {
@@ -77,3 +80,6 @@ Object.assign(exports, require('./member'));
 
 // Admin actions (sign-in, payments, family lists, support requests, members, documents, 48-hour rule).
 Object.assign(exports, require('./admin'));
+
+// Import from the old Google Sheets app (run by the old app's own script, signed with its owner's Google identity).
+exports.migrateImport = require('./migrate').migrateImport;
