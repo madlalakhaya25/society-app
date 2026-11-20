@@ -15,12 +15,12 @@ var MIGRATE_SID = 'busizwe-phuthuma';
 var MIGRATE_SOCIETY = {
   name: 'Busizwe Phuthuma', regFee: 65, levy: 65, payout: 15000, maxMembers: 400, popiaVersion: '2026-11', supportOpen: true,
   bank: { bank: 'Capitec', accountName: 'Busizwe PHUTHUMA', accountNumber: '2613994165', branchCode: '470010' },
-  owners: ['madlalakhaya@yahoo.com'], memberUrl: 'https://society-app-a8c32.web.app',
+  owners: ['madlalakhaya@yahoo.com'], memberUrl: 'https://society-app-a8c32.web.app'
 };
 var MIGRATE_ADMINS = [
   { name: 'Khaya', email: 'madlalakhaya@yahoo.com', role: 'full' },
   { name: 'Ntombi', email: 'madlalantosh@gmail.com', role: 'full' },
-  { name: 'Zoliswa', email: 'audreyjoni@gmail.com', role: 'full' },
+  { name: 'Zoliswa', email: 'audreyjoni@gmail.com', role: 'full' }
 ];
 
 function migrateDryRun() { return migrateSend_('dry'); }
@@ -31,7 +31,7 @@ function migrateSend_(mode) {
   var res = UrlFetchApp.fetch(MIGRATE_URL, {
     method: 'post', contentType: 'application/json', muteHttpExceptions: true,
     headers: { Authorization: 'Bearer ' + ScriptApp.getIdentityToken() },
-    payload: JSON.stringify({ sid: MIGRATE_SID, mode: mode, data: data }),
+    payload: JSON.stringify({ sid: MIGRATE_SID, mode: mode, data: data })
   });
   var out = JSON.parse(res.getContentText() || '{}');
   var sheet = migrateSheetCounts_(data);
@@ -101,6 +101,6 @@ function migrateSheetCounts_(d) {
     active: act.length, left: d.members.filter(function (m) { return m.status === 'left'; }).length,
     feePaid: act.filter(function (m) { return m.feePaid; }).length,
     fullyActive: act.filter(function (m) { return m.feePaid && m.family.length > 0; }).length,
-    familyPeople: d.members.reduce(function (t, m) { return t + Math.min(14, m.family.length); }, 0),
+    familyPeople: d.members.reduce(function (t, m) { return t + Math.min(14, m.family.length); }, 0)
   };
 }

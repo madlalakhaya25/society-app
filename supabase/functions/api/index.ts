@@ -20,8 +20,8 @@ env.files = createFiles({ url, publicUrl: local ? 'http://127.0.0.1:54321' : url
 // Admin sign-in methods that count. Production: Google only. The local test stack also allows email,
 // because Google sign-in is not available offline.
 env.adminProviders = local ? ['google', 'email'] : ['google'];
-// Google accounts allowed to create a society on the very first import from the old app.
-env.firstMigrators = list(Deno.env.get('FIRST_MIGRATORS'), 'madlalantosh@gmail.com');
+// Google accounts that may run the import from the old app (either editor of the old app's script).
+env.firstMigrators = list(Deno.env.get('FIRST_MIGRATORS'), 'madlalantosh@gmail.com,madlalakhaya@yahoo.com');
 
 const secrets = new Map<string, string>();
 env.secret = async (name: string) => {
