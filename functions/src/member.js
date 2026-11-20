@@ -1,0 +1,193 @@
+// Copyright (c) 2026 Khaya Madlala. All rights reserved.
+// Member-side actions. Reading their own data needs no function (security rules allow it directly);
+// these functions handle everything that changes data or needs checks across members.
+'use strict';
+const { onCall, HttpsError } = require('firebase-functions/v2/https');
+const { getFirestore, FieldValue } = require('firebase-admin/firestore');
+const { getStorage } = require('firebase-admin/storage');
+const codes = require('./codes');
+const rules = require('./rules');
+
+const db = () => getFirestore();
+const fail = (msg) => { throw new HttpsError('failed-precondition', msg); };
+const MAX_PAY_BYTES = 3 * 1024 * 1024;
+const MAX_CERT_BYTES = 8 * 1024 * 1024;
+const FILE_TYPES = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'image/heic': '.heic', 'image/heif': '.heif', 'application/pdf': '.pdf' };
+
+/** The signed-in member, from their token. */
+function who(req) {
+  const t = req.auth && req.auth.token;
+  if (!t || t.role !== 'member' || !t.sid || !t.bp) throw new HttpsError('unauthenticated', 'Please sign in again.');
+  return { sid: t.sid, bp: t.bp };
+}
+
+/** Read society settings + member, with the POPIA check most actions need. */
+async function load(sid, bp, { needPopia = true } = {}) {
+  const [s, m] = await db().getAll(db().doc(`societies/${sid}`), db().doc(`societies/${sid}/members/${bp}`));
+  if (!s.exists || !m.exists) throw new HttpsError('not-found', 'We could not find your membership. Please ask an admin for help.');
+  const society = s.data(), member = m.data();
+  if (member.status === 'left') fail('This membership has ended. Please speak to an admin.');
+  if (needPopia && !rules.popiaOk(member, society)) fail('Please accept the privacy notice first.');
+  return { society, member };
+}
+
+/** Next number in a series (P-0001, C-0001), safe when many people submit at once. */
+async function nextNo(sid, key, prefix) {
+  const ref = db().doc(`societies/${sid}/private/counters`);
+  return db().runTransaction(async (tx) => {
+    const n = ((await tx.get(ref)).data()?.[key] || 0) + 1;
+    tx.set(ref, { [key]: n }, { merge: true });
+    return prefix + String(n).padStart(4, '0');
+  });
+}
+
+/** Check and decode an uploaded file (base64 from the page). */
+function takeFile(file, maxBytes, tooBig) {
+  if (!file || !file.data) fail('Please add a photo or PDF.');
+  const ext = FILE_TYPES[String(file.type || '')];
+  if (!ext) fail('Please use a photo or a PDF file.');
+  const buf = Buffer.from(String(file.data), 'base64');
+  if (!buf.length) fail('The file is empty. Please try again.');
+  if (buf.length > maxBytes) fail(tooBig);
+  return { buf, ext, type: file.type };
+}
+
+/** Same request sent twice (weak signal, page retried) returns the first answer instead of saving twice. */
+async function once(sid, rid, fn) {
+  const id = String(rid || '').replace(/[^a-zA-Z0-9]/g, '').slice(0, 40);
+  if (!id) return fn();
+  const ref = db().doc(`societies/${sid}/private/requests/ids/${id}`);
+  const prev = await ref.get();
+  if (prev.exists) return prev.data().result;
+  const result = await fn();
+  await ref.set({ result, at: FieldValue.serverTimestamp() });
+  return result;
+}
+
+exports.acceptPopia = onCall(async (req) => {
+  const { sid, bp } = who(req);
+  const { society, member } = await load(sid, bp, { needPopia: false });
+  if (!rules.popiaOk(member, society)) {
+    await db().doc(`societies/${sid}/members/${bp}`).update({
+      popia: { version: society.popiaVersion || '1', acceptedAt: FieldValue.serverTimestamp(), where: 'Member page' },
+    });
+  }
+  return { ok: true };
+});
+
+/** Proof of payment for the registration fee and/or contribution calls. */
+exports.submitPayment = onCall({ memory: '512MiB' }, async (req) => {
+  const { sid, bp } = who(req);
+  const d = req.data || {};
+  return once(sid, d.rid, async () => {
+    const { society, member } = await load(sid, bp);
+    const [callsSnap, pendingSnap] = await Promise.all([
+      db().collection(`societies/${sid}/calls`).where('open', '==', true).get(),
+      db().collection(`societies/${sid}/payments`).where('bp', '==', bp).where('status', '==', 'to-check').get(),
+    ]);
+    const owed = rules.owedItems(society, member, callsSnap.docs.map((x) => ({ id: x.id, ...x.data() })), pendingSnap.docs.map((x) => x.data()));
+    const open = new Set(owed.map((o) => o.no));
+    const items = (Array.isArray(d.items) ? d.items : []).map(String).filter((n) => open.has(n));
+    if (!items.length) fail('Please tick what you paid for.');
+    const amount = Number(d.amount);
+    if (!(amount > 0 && amount < 100000)) fail('Please check the amount.');
+    const paidOn = String(d.paidOn || '');
+    if (!rules.validPastDate(paidOn, 2020)) fail('Please check the date you paid.');
+    const method = ['EFT', 'Cash deposit', 'Cash to an admin'].includes(d.method) ? d.method : 'Other';
+    const f = takeFile(d.file, MAX_PAY_BYTES, 'The file is too large (3 MB at most). Please send a photo of the slip instead.');
+
+    const due = owed.filter((o) => items.includes(o.no)).reduce((t, o) => t + o.amount, 0);
+    const checks = [];
+    if (amount !== due) checks.push(`Amount R${amount} does not match the R${due} due`);
+
+    const no = await nextNo(sid, 'nextPay', 'P-');
+    const path = `societies/${sid}/payments/${no}/${no} ${bp}${f.ext}`;
+    await getStorage().bucket().file(path).save(f.buf, { contentType: f.type, resumable: false });
+    await db().doc(`societies/${sid}/payments/${no}`).set({
+      no, bp, member: `${member.name} ${member.surname}`.trim(), items, amount, paidOn, method,
+      from: codes.normCell(member.cell), file: path, checks: checks.join('; '), status: 'to-check',
+      receivedAt: FieldValue.serverTimestamp(),
+    });
+    return { payNo: no, amount, items };
+  });
+});
+
+/** Report a death (support request), with the death certificate. */
+exports.submitRequest = onCall({ memory: '512MiB' }, async (req) => {
+  const { sid, bp } = who(req);
+  const d = req.data || {};
+  return once(sid, d.rid, async () => {
+    const { society, member } = await load(sid, bp);
+    if (society.supportOpen === false) fail('Support is not open yet. Please speak to an admin.');
+    const block = rules.feeBlock(society, member); if (block) fail(block);
+    const person = (member.family || []).find((p) => p.id === d.personId) || (d.personId === 'main' ? rules.mainAsPerson(member) : null);
+    if (!person) fail('Please choose the person who passed away.');
+    if (person.requestNo) fail(`A support request for ${person.name} was already received (${person.requestNo}). An admin will contact you.`);
+    const dod = String(d.dateOfDeath || '');
+    if (!rules.validPastDate(dod, 2000)) fail('Please check the date of death.');
+    const claimant = String(d.claimant || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+    if (claimant.length < 2) fail('Please enter your full name.');
+    const claimantCell = codes.normCell(d.claimantCell || member.cell);
+    if (!claimantCell) fail('Please enter your cellphone number.');
+    if (d.consent !== true) fail('Please tick the box to confirm the information is true.');
+    const f = takeFile(d.file, MAX_CERT_BYTES, 'The file is too large. Please take a new photo of the certificate.');
+
+    const checks = rules.requestChecks({ member, person, dod, claimantCell });
+    const no = await nextNo(sid, 'nextRequest', 'C-');
+    const path = `societies/${sid}/requests/${no}/${no} ${bp}${f.ext}`;
+    await getStorage().bucket().file(path).save(f.buf, { contentType: f.type, resumable: false });
+    const memberRef = db().doc(`societies/${sid}/members/${bp}`);
+    await db().runTransaction(async (tx) => {
+      const m = (await tx.get(memberRef)).data();
+      const fam = (m.family || []).map((p) => (p.id === person.id ? { ...p, requestNo: no } : p));
+      tx.update(memberRef, person.id === 'main' ? { mainRequestNo: no } : { family: fam });
+      tx.set(db().doc(`societies/${sid}/requests/${no}`), {
+        no, bp, member: `${member.name} ${member.surname}`.trim(), personId: person.id, person: person.name,
+        role: person.role, relationship: person.relationship || '', dateOfDeath: dod, claimant, claimantCell,
+        loginCell: codes.normCell(member.cell), file: path, checks: checks.join('; '), status: 'pending',
+        receivedAt: FieldValue.serverTimestamp(),
+      });
+    });
+    return { requestNo: no, person: person.name };
+  });
+});
+
+/** Check a support request without signing in: request number + the cellphone used on it. */
+exports.requestStatus = onCall(async (req) => {
+  const sid = String(req.data?.sid || '');
+  const m = String(req.data?.no || '').match(/(\d+)/);
+  const cell = codes.normCell(req.data?.cell);
+  if (!m) fail('Please enter your request number, for example C-0001.');
+  if (!cell) fail('Please enter the cellphone number you used on the request.');
+  const no = 'C-' + String(Number(m[1])).padStart(4, '0');
+  const limitRef = db().doc(`societies/${sid}/private/limits/requests/${no}`);
+  const [r, l] = await db().getAll(db().doc(`societies/${sid}/requests/${no}`), limitRef);
+  const now = Date.now(), fails = codes.pruneFails((l.exists && l.data().fails) || [], now);
+  if (codes.isBlocked(fails, now)) fail('Too many tries. Please wait an hour, or ask an admin for help.');
+  if (!r.exists || (r.data().claimantCell !== cell && r.data().loginCell !== cell)) {
+    fails.push(now); await limitRef.set({ fails }, { merge: true });
+    fail('We could not match that request number and cellphone number.');
+  }
+  const x = r.data();
+  return { no, person: x.person, status: rules.requestStatusText(x.status), received: x.receivedAt?.toDate?.().toISOString() || '' };
+});
+
+/** Forgot your BP number: cellphone + surname. */
+exports.findMyNumber = onCall(async (req) => {
+  const sid = String(req.data?.sid || '');
+  const cell = codes.normCell(req.data?.cell);
+  const surname = String(req.data?.surname || '').trim().toLowerCase();
+  if (!cell) fail('Please enter a 10-digit cellphone number, for example 072 123 4567.');
+  if (surname.length < 2) fail('Please enter your surname.');
+  const limitRef = db().doc(`societies/${sid}/private/limits/find/${cell}`);
+  const l = await limitRef.get(), now = Date.now(), fails = codes.pruneFails((l.exists && l.data().fails) || [], now);
+  if (codes.isBlocked(fails, now)) fail('Too many tries. Please wait an hour, or ask an admin for help.');
+  const snap = await db().collection(`societies/${sid}/members`).where('cell', '==', cell).get();
+  const hits = snap.docs.map((x) => x.data()).filter((x) => x.status !== 'left' && rules.similarName(x.surname, surname));
+  if (!hits.length) {
+    fails.push(now); await limitRef.set({ fails }, { merge: true });
+    fail('We could not find a member with that cellphone number and surname. Please ask an admin for help.');
+  }
+  return { found: hits.map((x) => ({ bp: x.bp, name: `${String(x.name).split(' ')[0]} ${x.surname}`.trim() })) };
+});
+

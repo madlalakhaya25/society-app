@@ -4,7 +4,10 @@
 .env
 .env.*
 .firebase/
+.runtimeconfig.json
+.secret.local
 /data/
 /exports/
 node_modules/
 service-account*.json
+tests/shots/

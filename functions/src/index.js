@@ -77,7 +77,8 @@ async function countSocietyFailure(sid, now) {
  * Keep each admin's sign-in token in step with societies/{sid}/admins/{uid}.
  * Removing the document removes access at the admin's next request.
  */
-exports.syncAdminClaims = onDocumentWritten('societies/{sid}/admins/{uid}', async (event) => {
+// (Not loaded in the local test emulator, whose Firestore-trigger setup cannot run behind this build machine's proxy.)
+if (!process.env.FUNCTIONS_EMULATOR) exports.syncAdminClaims = onDocumentWritten('societies/{sid}/admins/{uid}', async (event) => {
   const { sid, uid } = event.params;
   const after = event.data?.after?.exists ? event.data.after.data() : null;
   let user;
@@ -87,3 +88,6 @@ exports.syncAdminClaims = onDocumentWritten('societies/{sid}/admins/{uid}', asyn
   await getAuth().setCustomUserClaims(uid, { ...(user.customClaims || {}), admin });
   if (!after) await getAuth().revokeRefreshTokens(uid);
 });
+
+// Member-side actions (privacy acceptance, proof of payment, report a death, request status, find my BP number).
+Object.assign(exports, require('./member'));

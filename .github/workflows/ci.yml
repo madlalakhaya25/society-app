@@ -24,7 +24,12 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 21 }
       - run: npm ci --prefix tests
+      - run: npm ci --prefix functions
       - run: npm test --prefix tests
+      - name: Member end-to-end tests (made-up data)
+        run: |
+          echo "CODE_PEPPER=emulator-test-pepper" > functions/.secret.local
+          npm run test:int --prefix tests
   deploy:
     # Publishes to Firebase only from main, and only once the FIREBASE_SERVICE_ACCOUNT secret has been added.
     needs: [test, rules]
