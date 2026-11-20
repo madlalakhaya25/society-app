@@ -28,9 +28,10 @@ test('admins sign in with Google; privacy acceptance comes first; roster rebuild
   const r = await signIn(A, EMAIL.a);
   assert.deepStrictEqual(r.societies.map((s) => [s.sid, s.role, s.popiaOk, s.owner]), [[SID, 'full', false, true]]);
   assert.match(await errOf(A.call('adminRebuildRoster', { sid: SID })), /POPIA/);
-  await A.call('adminAcceptPopia', { sid: SID });
-  await signIn(B, EMAIL.b); await B.call('adminAcceptPopia', { sid: SID });
-  await signIn(C, EMAIL.c); await C.call('adminAcceptPopia', { sid: SID });
+  assert.match(await errOf(A.call('adminAcceptPopia', { sid: SID })), /tick the box/);
+  await A.call('adminAcceptPopia', { sid: SID, agree: true });
+  await signIn(B, EMAIL.b); await B.call('adminAcceptPopia', { sid: SID, agree: true });
+  await signIn(C, EMAIL.c); await C.call('adminAcceptPopia', { sid: SID, agree: true });
   assert.strictEqual((await A.call('adminRebuildRoster', { sid: SID })).members, 1);
   const list = await roster();
   assert.strictEqual(list[0].bp, 'BP-0001');

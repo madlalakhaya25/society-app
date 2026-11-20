@@ -6,7 +6,7 @@ import * as rules from './rules.js';
 import * as roster from './roster.js';
 import { FieldValue } from './store.js';
 import { onCall, HttpsError, fail, db, env } from './core.js';
-import { newPin } from './adminpin.js';
+import { newPin, changePin } from './adminpin.js';
 const SID_RE = /^[a-z0-9-]{3,40}$/;
 const REQUEST_STATUSES = ['pending', 'approved', 'paid', 'rejected', 'disputed'];
 const HOUR = 36e5;
@@ -86,6 +86,7 @@ export const adminActivate = onCall(async (req) => {
 export const adminAcceptPopia = onCall(async (req) => {
   const sid = req.data?.sid;
   const { admin, society } = await asAdmin(req, sid, { popia: false });
+  if (req.data?.agree !== true) fail('Please tick the box to show you agree.');
   await db().doc(`societies/${sid}/admins/${admin.email}`).update({ popia: { version: society.popiaVersion || '1', acceptedAt: FieldValue.serverTimestamp() } });
   await log(sid, admin, 'Accepted admin privacy rules', '');
   return { ok: true };
@@ -120,6 +121,29 @@ export const adminNewPin = onCall(async (req) => {
   const { sid, email } = req.data || {};
   const { admin } = await asAdmin(req, sid, { full: true });
   return { pin: await newPin(sid, admin, email || admin.email) };
+});
+
+/** An admin sets or changes their own sign-in PIN. */
+export const adminChangePin = onCall(async (req) => {
+  const { sid, oldPin, newPin: next } = req.data || {};
+  const { admin } = await asAdmin(req, sid);
+  await changePin(sid, admin, oldPin, next);
+  return { ok: true };
+});
+
+/** Owners: who has accepted the current privacy notice (members and admins). */
+export const adminPopiaStats = onCall(async (req) => {
+  const { sid } = req.data || {};
+  const { admin, society } = await asAdmin(req, sid);
+  if (!(society.owners || []).includes(admin.email)) throw new HttpsError('permission-denied', 'Only the society owner can see this.');
+  const v = society.popiaVersion || '1';
+  const ms = (await db().collection(`societies/${sid}/members`).where('status', 'in', ['active', 'waiting']).get()).docs.map((d) => d.data());
+  const act = ms.filter((m) => m.status === 'active');
+  const missing = act.filter((m) => !(m.popia && m.popia.version === v)).map((m) => ({ bp: m.bp, name: `${m.name} ${m.surname}`.trim(), cell: m.cell || '' }))
+    .sort((a, b) => (a.bp < b.bp ? -1 : 1));
+  const admins = (await db().collection(`societies/${sid}/admins`).get()).docs.map((d) => d.data())
+    .map((a) => ({ name: a.name, ok: !!(a.popia && a.popia.version === v), when: a.popia && a.popia.acceptedAt ? a.popia.acceptedAt : null }));
+  return { version: v, active: act.length, accepted: act.length - missing.length, waiting: ms.length - act.length, missing, admins };
 });
 
 /* ---------------- payments ---------------- */

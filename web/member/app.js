@@ -58,7 +58,7 @@ async function loadSociety() {
   if (SOC) return SOC;
   if (!member.token) return {}; // the society's details are shown once signed in
   SOC = (await getDoc(doc(db, `societies/${SID}`))).data() || {};
-  if (SOC.name) { $('sname').textContent = SOC.name; document.title = SOC.name; }
+  if (SOC.name) { $('sname').textContent = SOC.name; document.title = SOC.name; document.querySelectorAll('.socname').forEach((e) => { e.textContent = SOC.name; }); }
   return SOC;
 }
 async function loadMe() {
@@ -101,7 +101,8 @@ $('b-signin').onclick = async () => {
 };
 $('b-popia').onclick = async () => {
   $('e-popia').textContent = '';
-  try { await run('acceptPopia', {}, 'Saving…'); ME.popia = { version: SOC.popiaVersion || '1' }; open(NEXT); }
+  if (!$('popia-ok').checked) { $('e-popia').textContent = 'Please tick the box to show you agree.'; return; }
+  try { await run('acceptPopia', { agree: true }, 'Saving…'); ME.popia = { version: SOC.popiaVersion || '1' }; open(NEXT); }
   catch (e) { fail('e-popia', e); }
 };
 

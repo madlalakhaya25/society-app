@@ -26,7 +26,7 @@ const SID = 'busizwe-phuthuma';
   await p.goto('http://127.0.0.1:5005/'); await p.waitForTimeout(1500); await shot('1-home'); log('home');
   await p.click('[data-go="family"]'); await p.fill('#in-bp', 'bp1'); await p.fill('#in-cell', '082 123 4567'); await p.fill('#in-code', '1234'); await shot('2-signin');
   await p.click('#b-signin'); await p.waitForSelector('#v-popia:not(.hide)'); log('signed in'); await shot('3-popia');
-  await p.click('#b-popia'); await p.waitForSelector('#v-family:not(.hide)'); log('family'); await shot('4-family');
+  await p.check('#popia-ok'); await p.click('#b-popia'); await p.waitForSelector('#v-family:not(.hide)'); log('family'); await shot('4-family');
   await p.click('#v-family [data-go="home"]'); await p.click('[data-go="pay"]'); await p.waitForSelector('#v-pay:not(.hide)'); await p.waitForTimeout(800); log('pay'); await shot('5-pay');
   fs.writeFileSync('/tmp/slip.pdf', '%PDF-1.4 test slip');
   await p.setInputFiles('#pay-file', '/tmp/slip.pdf'); await p.click('#b-pay'); await p.waitForSelector('#pay-done:not(.hide)', { timeout: 30000 }); log('paid ' + await p.textContent('#pay-done .receipt')); await shot('6-paid');

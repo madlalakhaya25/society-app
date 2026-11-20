@@ -62,6 +62,7 @@ async function once(sid, rid, fn) {
 export const acceptPopia = onCall(async (req) => {
   const { sid, bp } = who(req);
   const { society, member } = await load(sid, bp, { needPopia: false });
+  if (req.data?.agree !== true) fail('Please tick the box to show you agree.');
   if (!rules.popiaOk(member, society)) {
     await db().doc(`societies/${sid}/members/${bp}`).update({
       popia: { version: society.popiaVersion || '1', acceptedAt: FieldValue.serverTimestamp(), where: 'Member page' },
