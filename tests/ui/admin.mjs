@@ -13,6 +13,7 @@ const SID = 'busizwe-phuthuma';
     [`societies/${SID}`]: { name: 'Busizwe Phuthuma (TEST)', regFee: 65, levy: 65, payout: 15000, maxMembers: 400, popiaVersion: '2026-11', supportOpen: true, owners: ['a@test.local'] },
     [`societies/${SID}/admins/a@test.local`]: { email: 'a@test.local', name: 'Khaya (test)', role: 'full', legacyPinHash: createHash('sha256').update('bp-admin-2026|1357').digest('hex') },
     [`societies/${SID}/payments/P-0001`]: { no: 'P-0001', bp: 'BP-0001', member: 'Thandi Testone', items: ['REG'], amount: 65, paidOn: '2026-11-19', method: 'EFT', from: '0820000010', file: '', checks: '', status: 'to-check', receivedAt: new Date() },
+    [`societies/${SID}/payments/P-0002`]: { no: 'P-0002', bp: 'BP-0002', member: 'Sipho Testtwo', items: ['REG'], amount: 65, paidOn: '2026-11-01', method: 'EFT', from: '0820000011', file: '', driveUrl: 'https://drive.google.com/file/d/TESTONLY/view', checks: '', status: 'to-check', receivedAt: new Date(Date.now() - 864e5) },
     [`societies/${SID}/approvals/a1`]: { id: 'a1', bp: 'BP-0002', member: 'Sipho Testtwo', kind: 'add', person: { name: 'Nomsa Testtwo', relationship: 'Daughter', role: 'dependent' }, keyedBy: 'Member', keyedByEmail: '', status: 'waiting', submittedAt: new Date() },
   };
   for (let i = 0; i < names.length; i++) {
@@ -35,6 +36,7 @@ const SID = 'busizwe-phuthuma';
   await p.click('#lpingo'); await p.waitForSelector('#pok'); await shot('2-popia'); await p.check('#pchk'); await p.click('#pok');
   await p.waitForSelector('#hq', { timeout: 20000 }); await p.waitForTimeout(800); await shot('3-home'); log('home');
   await p.click('[data-tab="payments"][data-go="todo"]'); await p.waitForSelector('[data-pay]'); await shot('4-todo');
+  if (!(await p.$('a.btn[href^="https://drive.google.com/"]'))) throw new Error('old-app slip has no View proof of payment button');
   await p.click('[data-pay="0"][data-d="confirmed"]'); await p.click('[data-pay="0"][data-d="confirmed"]');
   await p.waitForSelector('.thanks', { timeout: 20000 }); await shot('5-confirmed'); log('confirmed, thanks card shown');
   await p.click('.tabs [data-tab="approvals"]'); await p.click('[data-app="0"][data-ok="1"]'); await p.click('[data-app="0"][data-ok="1"]'); await p.waitForTimeout(2500); log('approved');
