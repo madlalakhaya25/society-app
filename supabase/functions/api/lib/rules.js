@@ -33,6 +33,8 @@ function owedItems(society, member, openCalls, pendingPayments) {
 /** Support is only open to fully paid-up members. Returns the reason, or '' when allowed. */
 function feeBlock(society, member) {
   const regFee = Number(society.regFee || 0);
+  // As in the old app, the fee only blocks support once an admin has started it.
+  if (society.regFeeLive === false) return '';
   if (regFee > 0 && (member.regFee || {}).status !== 'paid') {
     return `Support is only open to members who have paid the once-off R${regFee} registration fee. Please pay it first, or speak to an admin.`;
   }

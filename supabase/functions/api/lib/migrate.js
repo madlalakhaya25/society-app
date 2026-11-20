@@ -124,7 +124,7 @@ export async function migrateImport(authHeader, body) {
     if (!s.exists && first.includes(email) && mode === 'write') {
       // First import: create the society and its admins from the old app's settings.
       const soc = (data && data.society) || {};
-      await db().doc(`societies/${sid}`).set({ ...soc, migrators: [email], createdAt: new Date() });
+      await db().doc(`societies/${sid}`).set({ ...soc, migrators: first, createdAt: new Date() });
       for (const a of (data && data.admins) || []) {
         const e = String(a.email || '').toLowerCase();
         if (e) await db().doc(`societies/${sid}/admins/${e}`).set({ email: e, name: String(a.name || e), role: a.role === 'limited' ? 'limited' : 'full' });
