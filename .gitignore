@@ -1,0 +1,10 @@
+*-key.json
+*.log
+.DS_Store
+.env
+.env.*
+.firebase/
+/data/
+/exports/
+node_modules/
+service-account*.json
