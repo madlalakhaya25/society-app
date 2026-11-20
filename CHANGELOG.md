@@ -5,6 +5,8 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 ## [Unreleased]
 
 ### Added
+- Nightly backup to the owner's Google Drive (`tools/backup/`): a small Apps Script signed with the owner's Google identity
+  fetches every record of the society each night and keeps the newest 30 copies. No keys; only owners and migrators may fetch.
 - The old app's privacy notice, word for word, with the storage line corrected (Supabase, Ireland) and the tick to
   confirm family members were told; everyone accepts the new version once. The old admin privacy rules, also with a tick.
 - Admin screens from the old app: System errors, Change my PIN, POPIA acceptance (owners, with WhatsApp reminders).
