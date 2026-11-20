@@ -96,4 +96,51 @@ function toMs(v) {
 }
 function normCell(s) { return require('./codes').normCell(s); }
 
-module.exports = { popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestStatusText, similarName, toMs };
+/** Fully active: active member, registration fee paid, family list registered. */
+function fullyActive(m) {
+  return m.status === 'active' && (m.regFee || {}).status === 'paid' && (m.family || []).length > 0;
+}
+
+/** A South African ID number with a valid check digit (Luhn). */
+function saIdOk(id) {
+  const d = String(id || '').replace(/\D/g, '');
+  if (d.length !== 13) return false;
+  let sum = 0;
+  for (let i = 0; i < 13; i++) {
+    let n = Number(d[12 - i]);
+    if (i % 2 === 1) { n *= 2; if (n > 9) n -= 9; }
+    sum += n;
+  }
+  return sum % 10 === 0;
+}
+
+/**
+ * Who should go on hold: active members who have not paid an open call 48 hours after it opened.
+ * Returns { bp: callId } for members to put on hold.
+ */
+function holdsDue(members, openCalls, now) {
+  const out = {};
+  openCalls.forEach((c) => {
+    const due = toMs(c.due);
+    if (!due || now < due) return;
+    members.forEach((m) => {
+      if (m.status !== 'active' || (m.calls || {})[c.id] || out[m.bp]) return;
+      if (toMs(m.joinedAt) > toMs(c.openedAt)) return; // joined after the call opened
+      out[m.bp] = c.id;
+    });
+  });
+  return out;
+}
+
+/** Thank-you WhatsApp link after a confirmed payment. */
+function thanksLink(societyName, member, payment) {
+  const cell = String(member.cell || '').replace(/\D/g, '');
+  if (cell.length !== 10) return null;
+  const first = String(member.name || '').split(' ')[0];
+  const isReg = (payment.items || []).includes('REG');
+  const msg = `Sawubona ${first}. Thank you! ${societyName} has confirmed your payment of R${payment.amount} (${payment.no}). ` +
+    (isReg && payment.items.length === 1 ? 'Your once-off registration fee is now paid. Ngiyabonga kakhulu!' : 'Your payment is now marked as paid. Ngiyabonga kakhulu!');
+  return { name: first, wa: 'https://wa.me/27' + cell.slice(1) + '?text=' + encodeURIComponent(msg) };
+}
+
+module.exports = { popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestStatusText, similarName, toMs, fullyActive, saIdOk, holdsDue, thanksLink };

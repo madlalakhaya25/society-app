@@ -38,6 +38,7 @@ test(rules): limited admins cannot read payments
 | `npm test --prefix functions` | Society rules and code handling (fast, no emulator) |
 | `npm test --prefix tests` | Firestore security rules (emulator) |
 | `npm run test:int --prefix tests` | Member and admin journeys end to end (emulators) |
+| `node tests/ui.member.js`, `node tests/ui.admin.js` | Browser walk-throughs with screenshots (run inside `firebase emulators:exec`) |
 
 New rules or business logic come with tests. Test data is always made up: never real member names,
 cellphone numbers, ID numbers or documents.

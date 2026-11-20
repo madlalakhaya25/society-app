@@ -3,7 +3,6 @@
 'use strict';
 const { setGlobalOptions } = require('firebase-functions/v2');
 const { onCall, HttpsError } = require('firebase-functions/v2/https');
-const { onDocumentWritten } = require('firebase-functions/v2/firestore');
 const { defineSecret } = require('firebase-functions/params');
 const { initializeApp } = require('firebase-admin/app');
 const { getFirestore, FieldValue } = require('firebase-admin/firestore');
@@ -73,21 +72,8 @@ async function countSocietyFailure(sid, now) {
   });
 }
 
-/**
- * Keep each admin's sign-in token in step with societies/{sid}/admins/{uid}.
- * Removing the document removes access at the admin's next request.
- */
-// (Not loaded in the local test emulator, whose Firestore-trigger setup cannot run behind this build machine's proxy.)
-if (!process.env.FUNCTIONS_EMULATOR) exports.syncAdminClaims = onDocumentWritten('societies/{sid}/admins/{uid}', async (event) => {
-  const { sid, uid } = event.params;
-  const after = event.data?.after?.exists ? event.data.after.data() : null;
-  let user;
-  try { user = await getAuth().getUser(uid); } catch (e) { return; }
-  const admin = { ...((user.customClaims && user.customClaims.admin) || {}) };
-  if (after && ['full', 'limited'].includes(after.role)) admin[sid] = after.role; else delete admin[sid];
-  await getAuth().setCustomUserClaims(uid, { ...(user.customClaims || {}), admin });
-  if (!after) await getAuth().revokeRefreshTokens(uid);
-});
-
 // Member-side actions (privacy acceptance, proof of payment, report a death, request status, find my BP number).
 Object.assign(exports, require('./member'));
+
+// Admin actions (sign-in, payments, family lists, support requests, members, documents, 48-hour rule).
+Object.assign(exports, require('./admin'));
