@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // The society's rules, as plain functions with no database access, so they can be tested on their own.
-'use strict';
+import * as codes from './codes.js';
 
 const DAY = 864e5;
 
@@ -94,7 +94,7 @@ function toMs(v) {
   if (v instanceof Date) return v.getTime();
   const t = Date.parse(v); return isNaN(t) ? 0 : t;
 }
-function normCell(s) { return require('./codes').normCell(s); }
+function normCell(s) { return codes.normCell(s); }
 
 /** Fully active: active member, registration fee paid, family list registered. */
 function fullyActive(m) {
@@ -143,4 +143,4 @@ function thanksLink(societyName, member, payment) {
   return { name: first, wa: 'https://wa.me/27' + cell.slice(1) + '?text=' + encodeURIComponent(msg) };
 }
 
-module.exports = { popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestStatusText, similarName, toMs, fullyActive, saIdOk, holdsDue, thanksLink };
+export { popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestStatusText, similarName, toMs, fullyActive, saIdOk, holdsDue, thanksLink };

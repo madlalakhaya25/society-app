@@ -1,0 +1,131 @@
+// Copyright (c) 2026 Khaya Madlala. All rights reserved.
+// Talks to the society's server (the api function). Same file in web/member and web/admin.
+//
+// Reads use the same small vocabulary as before (doc, getDoc, collection, query, where, orderBy,
+// limit, getDocs), but every read goes through the server, which applies the society's privacy
+// rules. Nothing in the browser can reach the database directly.
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
+
+const LOCAL = ['127.0.0.1', 'localhost'].includes(location.hostname);
+// Local testing uses the local Supabase stack.
+const URL_ = LOCAL ? 'http://127.0.0.1:54321' : SUPABASE_URL;
+// The local stack's standard publishable key (works only against a test database on this machine).
+const KEY = LOCAL ? 'sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH' : SUPABASE_KEY;
+const API = `${URL_}/functions/v1/api`;
+export const isLocal = LOCAL;
+
+/* ---------- dates: stored as { $date }, used as Timestamp-like objects ---------- */
+class Stamp {
+  constructor(ms) { this.ms = ms; }
+  toDate() { return new Date(this.ms); }
+  toMillis() { return this.ms; }
+  get seconds() { return Math.floor(this.ms / 1000); }
+}
+const revive = (v) => {
+  if (Array.isArray(v)) return v.map(revive);
+  if (v && typeof v === 'object') {
+    if (typeof v.$date === 'string' && Object.keys(v).length === 1) return new Stamp(Date.parse(v.$date));
+    return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, revive(x)]));
+  }
+  return v;
+};
+
+/* ---------- who is signed in ---------- */
+const store = (kind) => { try { return kind === 'local' ? localStorage : sessionStorage; } catch { return null; } };
+const get = (kind, k) => { try { return JSON.parse(store(kind).getItem(k)); } catch { return null; } };
+const put = (kind, k, v) => { try { if (v == null) store(kind).removeItem(k); else store(kind).setItem(k, JSON.stringify(v)); } catch { /* private window */ } };
+
+/** Members: a session token from memberSignIn, kept only until the tab closes (shared phones). */
+export const member = {
+  get token() { return get('session', 'memberToken'); },
+  set(token) { put('session', 'memberToken', token); },
+  signOut() { put('session', 'memberToken', null); },
+  /** BP number in the current token, or ''. */
+  get bp() { try { return JSON.parse(atob(this.token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).bp || ''; } catch { return ''; } },
+};
+
+/** Admins: Google sign-in through Supabase Auth. */
+const listeners = new Set();
+const authHeaders = { apikey: KEY, 'Content-Type': 'application/json' };
+async function tokenCall(grant, body) {
+  const r = await fetch(`${URL_}/auth/v1/token?grant_type=${grant}`, { method: 'POST', headers: authHeaders, body: JSON.stringify(body) });
+  const b = await r.json().catch(() => ({}));
+  if (!r.ok || !b.access_token) throw new Error(b.error_description || b.msg || 'Sign-in failed. Please try again.');
+  return b;
+}
+function saveSession(s) {
+  const session = s ? { access: s.access_token, refresh: s.refresh_token, exp: Number(s.expires_at) * 1000 || Date.now() + Number(s.expires_in || 3600) * 1000,
+    email: (s.user && s.user.email) || s.email || '' } : null;
+  put('local', 'adminSession', session);
+  listeners.forEach((f) => f(session));
+  return session;
+}
+// Coming back from Google: the sign-in result is in the address bar (#access_token=...).
+if (location.hash.includes('access_token=')) {
+  const h = new URLSearchParams(location.hash.slice(1));
+  const access = h.get('access_token');
+  let email = '';
+  try { email = JSON.parse(atob(access.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).email || ''; } catch { /* ignore */ }
+  saveSession({ access_token: access, refresh_token: h.get('refresh_token'), expires_at: h.get('expires_at'), expires_in: h.get('expires_in'), email });
+  history.replaceState(null, '', location.pathname + location.search);
+}
+
+export const admin = {
+  get session() { return get('local', 'adminSession'); },
+  signInWithGoogle() {
+    location.assign(`${URL_}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(location.origin + location.pathname)}`);
+  },
+  /** Local testing only (Google is not available offline). */
+  async signInWithPassword(email, password) { return saveSession(await tokenCall('password', { email, password })); },
+  async signOut() {
+    const s = this.session;
+    saveSession(null);
+    if (s) fetch(`${URL_}/auth/v1/logout`, { method: 'POST', headers: { ...authHeaders, Authorization: `Bearer ${s.access}` } }).catch(() => {});
+  },
+  onChange(fn) { listeners.add(fn); fn(this.session); },
+  async accessToken() {
+    let s = this.session;
+    if (!s) return null;
+    if (s.exp - Date.now() < 60e3) {
+      try { s = saveSession(await tokenCall('refresh_token', { refresh_token: s.refresh })); } catch { saveSession(null); return null; }
+    }
+    return s.access;
+  },
+};
+
+/* ---------- calling the server ---------- */
+/** Run a server action. Throws an Error with a message meant for the person using the page. */
+export async function call(fn, data = {}) {
+  const headers = { 'Content-Type': 'application/json' };
+  if (member.token) headers['x-member-token'] = member.token;
+  else { const t = await admin.accessToken(); if (t) headers.Authorization = `Bearer ${t}`; }
+  let r;
+  try { r = await fetch(API, { method: 'POST', headers, body: JSON.stringify({ fn, data }) }); }
+  catch { throw new Error('Could not reach the system. Check your data and try again.'); }
+  const b = await r.json().catch(() => ({}));
+  if (b.error) {
+    if (b.error.code === 'unauthenticated' && member.token) member.signOut();
+    const e = new Error(b.error.message || 'Something went wrong. Please try again.'); e.code = b.error.code; throw e;
+  }
+  return revive(b.result);
+}
+
+/* ---------- reads, in the familiar shape ---------- */
+export const db = {};
+export const doc = (_db, path) => ({ path });
+export const collection = (_db, path) => ({ parent: path, where: [], orderBy: null, limit: null });
+export const where = (f, op, v) => ({ where: [f, op, v] });
+export const orderBy = (f, dir = 'asc') => ({ orderBy: [f, dir] });
+export const limit = (n) => ({ limit: n });
+export const query = (c, ...parts) => parts.reduce((q, p) => ({ ...q, where: p.where ? q.where.concat([p.where]) : q.where,
+  orderBy: p.orderBy || q.orderBy, limit: p.limit || q.limit }), c);
+
+export async function getDoc(ref) {
+  const r = await call('read', { path: ref.path });
+  return { exists: () => r.exists, data: () => r.data || undefined };
+}
+export async function getDocs(q) {
+  const r = await call('read', { parent: q.parent, where: q.where, orderBy: q.orderBy, limit: q.limit });
+  const docs = r.docs.map((d) => ({ id: d.id, data: () => d.data }));
+  return { docs, size: docs.length, empty: !docs.length, forEach: (f) => docs.forEach(f) };
+}

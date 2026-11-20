@@ -5,14 +5,12 @@
   "targets": {
     "society-app-a8c32": {
       "hosting": {
-        "member": ["society-app-a8c32"],
-        "admin": ["society-app-a8c32-admin"]
-      }
-    },
-    "demo-society": {
-      "hosting": {
-        "member": ["demo-society"],
-        "admin": ["demo-society-admin"]
+        "member": [
+          "society-app-a8c32"
+        ],
+        "admin": [
+          "society-app-a8c32-admin"
+        ]
       }
     }
   }

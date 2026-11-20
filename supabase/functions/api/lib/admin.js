@@ -1,21 +1,11 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // Admin actions. Every change is checked against the society's rules here, logged, and kept in step
-// with the roster. Admins are identified by their Google account email.
-'use strict';
-const crypto = require('crypto');
-const { onCall, HttpsError } = require('firebase-functions/v2/https');
-const { onSchedule } = require('firebase-functions/v2/scheduler');
-const { defineSecret } = require('firebase-functions/params');
-const { getFirestore, FieldValue } = require('firebase-admin/firestore');
-const { getAuth } = require('firebase-admin/auth');
-const { getStorage } = require('firebase-admin/storage');
-const codes = require('./codes');
-const rules = require('./rules');
-const roster = require('./roster');
-
-const CODE_PEPPER = defineSecret('CODE_PEPPER');
-const db = () => getFirestore();
-const fail = (msg) => { throw new HttpsError('failed-precondition', msg); };
+// with the roster. Admins are identified by their Google account email, checked on every call.
+import * as codes from './codes.js';
+import * as rules from './rules.js';
+import * as roster from './roster.js';
+import { FieldValue } from './store.js';
+import { onCall, HttpsError, fail, db, env } from './core.js';
 const SID_RE = /^[a-z0-9-]{3,40}$/;
 const REQUEST_STATUSES = ['pending', 'approved', 'paid', 'rejected', 'disputed'];
 const HOUR = 36e5;
@@ -72,27 +62,24 @@ async function nextNo(sid, key, prefix) {
 
 /* ---------------- sign-in and admin management ---------------- */
 
-/** After Google sign-in: which societies this person administers. Also sets their access token. */
-exports.adminActivate = onCall(async (req) => {
+/** After Google sign-in: which societies this person administers. */
+export const adminActivate = onCall(async (req) => {
   const t = req.auth && req.auth.token;
   if (!t || !t.email || t.email_verified === false) throw new HttpsError('unauthenticated', 'Please sign in with your Google account.');
   const email = String(t.email).toLowerCase();
   const snap = await db().collectionGroup('admins').where('email', '==', email).get();
   const list = [];
-  const claims = {};
   for (const d of snap.docs) {
     const sid = d.ref.parent.parent.id, a = d.data();
     if (!['full', 'limited'].includes(a.role)) continue;
     const s = (await db().doc(`societies/${sid}`).get()).data() || {};
-    claims[sid] = a.role;
     list.push({ sid, name: s.name || sid, role: a.role, adminName: a.name || '', popiaOk: !!(a.popia && a.popia.version === (s.popiaVersion || '1')), owner: (s.owners || []).includes(email) });
   }
-  const user = await getAuth().getUser(req.auth.uid);
-  await getAuth().setCustomUserClaims(req.auth.uid, { ...(user.customClaims || {}), admin: claims });
+  for (const s of list) await maybeApplyHolds(s.sid);
   return { societies: list };
 });
 
-exports.adminAcceptPopia = onCall(async (req) => {
+export const adminAcceptPopia = onCall(async (req) => {
   const sid = req.data?.sid;
   const { admin, society } = await asAdmin(req, sid, { popia: false });
   await db().doc(`societies/${sid}/admins/${admin.email}`).update({ popia: { version: society.popiaVersion || '1', acceptedAt: FieldValue.serverTimestamp() } });
@@ -101,7 +88,7 @@ exports.adminAcceptPopia = onCall(async (req) => {
 });
 
 /** Owners add, change or remove admins. Removing takes effect at once. */
-exports.adminSetAdmin = onCall(async (req) => {
+export const adminSetAdmin = onCall(async (req) => {
   const { sid, email, role, name } = req.data || {};
   const { admin, society } = await asAdmin(req, sid);
   if (!(society.owners || []).includes(admin.email)) throw new HttpsError('permission-denied', 'Only the society owner can manage admins.');
@@ -111,33 +98,21 @@ exports.adminSetAdmin = onCall(async (req) => {
   const ref = db().doc(`societies/${sid}/admins/${e}`);
   if (!role) {
     await ref.delete();
-    await syncClaims(sid, e, null);
     await log(sid, admin, 'Removed admin', e);
   } else {
     if (!['full', 'limited'].includes(role)) fail('Choose full or limited.');
     const clean = String(name || '').trim().slice(0, 40);
     if (!clean) fail('Please enter the admin’s name.');
     await ref.set({ email: e, name: clean, role }, { merge: true });
-    await syncClaims(sid, e, role);
     await log(sid, admin, 'Set admin', `${clean} (${e}): ${role}`);
   }
   return { ok: true };
 });
 
-/** Keep a person's sign-in token in step with their admin role; removal signs them out everywhere. */
-async function syncClaims(sid, email, role) {
-  let user;
-  try { user = await getAuth().getUserByEmail(email); } catch (e) { return; }
-  const admin = { ...((user.customClaims && user.customClaims.admin) || {}) };
-  if (role) admin[sid] = role; else delete admin[sid];
-  await getAuth().setCustomUserClaims(user.uid, { ...(user.customClaims || {}), admin });
-  if (!role) await getAuth().revokeRefreshTokens(user.uid);
-}
-
 /* ---------------- payments ---------------- */
 
 /** Confirm or reject a proof of payment. Cash recorded by an admin must be confirmed by a different admin. */
-exports.adminDecidePayment = onCall(async (req) => {
+export const adminDecidePayment = onCall(async (req) => {
   const { sid, no, decision } = req.data || {};
   const { admin, society } = await asAdmin(req, sid, { full: true });
   if (!['confirmed', 'rejected'].includes(decision)) fail('Choose Confirm or Reject.');
@@ -165,7 +140,7 @@ exports.adminDecidePayment = onCall(async (req) => {
 });
 
 /** An admin records cash handed to them; another admin confirms it. */
-exports.adminRecordCash = onCall(async (req) => {
+export const adminRecordCash = onCall(async (req) => {
   const { sid, bp, items, amount, paidOn } = req.data || {};
   const { admin, society } = await asAdmin(req, sid, { full: true });
   const m = await db().doc(`societies/${sid}/members/${codes.normBp(bp)}`).get();
@@ -212,14 +187,14 @@ async function queueAddPerson(sid, bp, person, keyedBy, keyedByEmail) {
   return ref.id;
 }
 
-exports.memberRequestAddPerson = onCall(async (req) => {
+export const memberRequestAddPerson = onCall(async (req) => {
   const t = req.auth && req.auth.token;
   if (!t || t.role !== 'member') throw new HttpsError('unauthenticated', 'Please sign in again.');
   const id = await queueAddPerson(t.sid, t.bp, req.data || {}, 'Member', '');
   return { ok: true, id };
 });
 
-exports.adminFamily = onCall(async (req) => {
+export const adminFamily = onCall(async (req) => {
   const { sid, bp, op, personId, person, reason } = req.data || {};
   const { admin } = await asAdmin(req, sid);
   const B = codes.normBp(bp);
@@ -263,7 +238,7 @@ exports.adminFamily = onCall(async (req) => {
 });
 
 /** Approve or reject a family change. Whoever keyed it in cannot approve it. */
-exports.adminDecideApproval = onCall(async (req) => {
+export const adminDecideApproval = onCall(async (req) => {
   const { sid, id, approve } = req.data || {};
   const { admin } = await asAdmin(req, sid);
   const aRef = db().doc(`societies/${sid}/approvals/${id}`);
@@ -288,7 +263,7 @@ exports.adminDecideApproval = onCall(async (req) => {
 
 /* ---------------- support requests and contribution calls ---------------- */
 
-exports.adminUpdateRequest = onCall(async (req) => {
+export const adminUpdateRequest = onCall(async (req) => {
   const { sid, no, status, phoned, idNumber, bankRef, paidTo, note } = req.data || {};
   const { admin, society } = await asAdmin(req, sid);
   if (!REQUEST_STATUSES.includes(status)) fail('Choose a status.');
@@ -308,7 +283,7 @@ exports.adminUpdateRequest = onCall(async (req) => {
     if (!(phoned === true || old.phoned)) fail('Phone the member first, then tick "I phoned".');
     const id = String(idNumber || '').replace(/\D/g, '');
     if (!rules.saIdOk(id)) fail('Type the 13-digit ID number from the death certificate.');
-    const idHash = crypto.createHash('sha256').update(`${sid}|${id}`).digest('hex');
+    const idHash = await codes.digestHex('SHA-256', `${sid}|${id}`);
     const dup = await db().collection(`societies/${sid}/requests`).where('idHash', '==', idHash).get();
     const clash = dup.docs.map((d) => d.data()).find((x) => x.no !== no && x.status !== 'rejected');
     if (clash) fail(`This ID number was already used on ${clash.no} (${clash.bp}). Check before approving.`);
@@ -337,7 +312,7 @@ exports.adminUpdateRequest = onCall(async (req) => {
   return { ok: true, callId };
 });
 
-exports.adminCloseCall = onCall(async (req) => {
+export const adminCloseCall = onCall(async (req) => {
   const { sid, callId } = req.data || {};
   const { admin } = await asAdmin(req, sid, { full: true });
   const ref = db().doc(`societies/${sid}/calls/${callId}`);
@@ -349,9 +324,10 @@ exports.adminCloseCall = onCall(async (req) => {
 
 /* ---------------- members ---------------- */
 
-function newCode() { return String(crypto.randomInt(0, 10000)).padStart(4, '0'); }
+function newCode() { return String(codes.randomInt(10000)).padStart(4, '0'); }
+const pepper = () => env.secret('code_pepper');
 
-exports.adminAddMember = onCall({ secrets: [CODE_PEPPER] }, async (req) => {
+export const adminAddMember = onCall(async (req) => {
   const { sid, name, surname, cell } = req.data || {};
   const { admin, society } = await asAdmin(req, sid, { full: true });
   const n = String(name || '').replace(/\s+/g, ' ').trim().slice(0, 60), s = String(surname || '').replace(/\s+/g, ' ').trim().slice(0, 40), c = codes.normCell(cell);
@@ -360,6 +336,7 @@ exports.adminAddMember = onCall({ secrets: [CODE_PEPPER] }, async (req) => {
   const dupe = await db().collection(`societies/${sid}/members`).where('cell', '==', c).get();
   if (dupe.docs.some((d) => d.data().status !== 'left' && rules.similarName(d.data().surname, s))) fail('A member with this cellphone and surname already exists.');
   const code = newCode();
+  const P = await pepper();
   const rRef = db().doc(`societies/${sid}/stats/roster`);
   const cRef = db().doc(`societies/${sid}/private/counters`);
   let status = 'active', bp = '';
@@ -378,7 +355,7 @@ exports.adminAddMember = onCall({ secrets: [CODE_PEPPER] }, async (req) => {
     status = active < Number(society.maxMembers || 400) ? 'active' : 'waiting';
     const member = { bp, name: n, surname: s, cell: c, status, joinedAt: new Date(), regFee: { status: 'unpaid' }, family: [], calls: {} };
     tx.set(db().doc(`societies/${sid}/members/${bp}`), member);
-    tx.set(db().doc(`societies/${sid}/private/codes/members/${bp}`), { hash: codes.hashCode(CODE_PEPPER.value(), sid, bp, code), setAt: new Date() });
+    tx.set(db().doc(`societies/${sid}/private/codes/members/${bp}`), { hash: await codes.hashCode(P, sid, bp, code), setAt: new Date() });
     roster.put(tx, sid, r, member);
     log(sid, admin, 'Added member', `${bp} ${n} ${s} (${status})`, tx);
   });
@@ -392,7 +369,7 @@ function inviteLink(society, m, code) {
   return 'https://wa.me/27' + m.cell.slice(1) + '?text=' + encodeURIComponent(msg);
 }
 
-exports.adminMember = onCall({ secrets: [CODE_PEPPER] }, async (req) => {
+export const adminMember = onCall(async (req) => {
   const { sid, bp, op, data } = req.data || {};
   const { admin, society } = await asAdmin(req, sid, { full: true });
   const B = codes.normBp(bp);
@@ -420,7 +397,7 @@ exports.adminMember = onCall({ secrets: [CODE_PEPPER] }, async (req) => {
     const code = newCode();
     const m = (await db().doc(`societies/${sid}/members/${B}`).get()).data();
     if (!m) fail('Member not found.');
-    await db().doc(`societies/${sid}/private/codes/members/${B}`).set({ hash: codes.hashCode(CODE_PEPPER.value(), sid, B, code), setAt: new Date() });
+    await db().doc(`societies/${sid}/private/codes/members/${B}`).set({ hash: await codes.hashCode(await pepper(), sid, B, code), setAt: new Date() });
     await db().doc(`societies/${sid}/private/limits/members/${B}`).set({ fails: [] });
     await log(sid, admin, 'Gave a new secret code', B);
     return { code, invite: inviteLink(society, m, code) };
@@ -439,18 +416,18 @@ exports.adminMember = onCall({ secrets: [CODE_PEPPER] }, async (req) => {
 });
 
 /** Short-lived link to open an uploaded document. Payment slips: full admins only. */
-exports.adminFileLink = onCall(async (req) => {
+export const adminFileLink = onCall(async (req) => {
   const { sid, path } = req.data || {};
   const p = String(path || '');
   if (!p.startsWith(`societies/${sid}/`) || p.includes('..')) fail('File not found.');
   const isPay = p.startsWith(`societies/${sid}/payments/`);
   const { admin } = await asAdmin(req, sid, { full: isPay });
-  const [url] = await getStorage().bucket().file(p).getSignedUrl({ action: 'read', expires: Date.now() + 10 * 60e3 });
+  const url = await env.files.signedUrl(p, 600);
   await log(sid, admin, 'Opened document', p.split('/').slice(2, 4).join(' '));
   return { url };
 });
 
-exports.adminRebuildRoster = onCall(async (req) => {
+export const adminRebuildRoster = onCall(async (req) => {
   const { sid } = req.data || {};
   const { admin } = await asAdmin(req, sid, { full: true });
   const n = await roster.rebuild(sid);
@@ -477,11 +454,18 @@ async function applyHolds(sid, now = Date.now()) {
   }
   return n;
 }
-exports.holdCheck = onSchedule({ schedule: 'every 30 minutes', timeZone: 'Africa/Johannesburg' }, async () => {
-  const socs = await db().collection('societies').get();
-  for (const s of socs.docs) await applyHolds(s.id);
-});
-exports.adminRunHoldCheck = onCall(async (req) => {
+/**
+ * The 48-hour rule is checked before admin and member screens load (at most every 30 minutes per
+ * society), so nobody ever sees an out-of-date hold, without a separate timer job.
+ */
+export async function maybeApplyHolds(sid, now = Date.now()) {
+  const ref = db().doc(`societies/${sid}/private/holdcheck`);
+  const last = (await ref.get()).data();
+  if (last && last.at && now - rules.toMs(last.at) < 30 * 60e3) return 0;
+  await ref.set({ at: new Date(now) });
+  return applyHolds(sid, now);
+}
+export const adminRunHoldCheck = onCall(async (req) => {
   const { sid } = req.data || {};
   await asAdmin(req, sid, { full: true });
   return { onHold: await applyHolds(sid) };

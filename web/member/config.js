@@ -1,1 +1,5 @@
+// Society this site serves, and the public address of its server.
+// The key below is a publishable key: it only identifies the project and grants no access by itself.
 export const SOCIETY_ID = 'busizwe-phuthuma';
+export const SUPABASE_URL = 'https://aobqjeejzbsyxapeykwn.supabase.co';
+export const SUPABASE_KEY = 'sb_publishable_omuFL8JgEVz_GKyQCfxf_w_PIOIcF1t';

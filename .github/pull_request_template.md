@@ -8,9 +8,9 @@
 
 ## How it was tested
 
-- [ ] `npm test --prefix functions`
-- [ ] `npm test --prefix tests` (security rules)
-- [ ] `npm run test:int --prefix tests` (end to end)
+- [ ] `npm test --prefix tests` (unit)
+- [ ] `npm run test:int --prefix tests` (end to end and privacy, local Supabase)
+- [ ] Browser walk-throughs (`tests/ui/`)
 - [ ] Checked on a phone-sized screen
 
 ## Risks

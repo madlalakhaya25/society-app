@@ -1,0 +1,82 @@
+// Copyright (c) 2026 Khaya Madlala. All rights reserved.
+// What a browser may read. Same rules as before: members see only their own records,
+// limited admins never see money, private data (code hashes, counters) is never readable.
+import { ApiError, db } from './core.js';
+
+const SID_RE = /^[a-z0-9-]{3,40}$/;
+const ROLES = ['full', 'limited'];
+
+/** Admin role for this society, read fresh on every request (removal takes effect at once). */
+async function adminRole(token, sid, cache) {
+  if (!token || !token.email) return null;
+  if (!(sid in cache)) {
+    const a = await db().doc(`societies/${sid}/admins/${String(token.email).toLowerCase()}`).get();
+    cache[sid] = a.exists && ROLES.includes(a.data().role) ? a.data().role : null;
+  }
+  return cache[sid];
+}
+
+/**
+ * May this caller read the document at path (with its data)? Mirrors the old firestore.rules.
+ * path: societies/{sid}[/{collection}/{id}]
+ */
+export async function canRead(token, path, data, cache = {}) {
+  const p = String(path).split('/');
+  if (p[0] !== 'societies' || !SID_RE.test(p[1] || '')) return false;
+  const sid = p[1];
+  const member = token && token.role === 'member' && token.sid === sid ? token : null;
+  const role = member ? null : await adminRole(token, sid, cache);
+  const admin = ROLES.includes(role), full = role === 'full';
+  if (p.length === 2) return admin || !!member;
+  if (p.length !== 4) return false; // nothing deeper (private/codes/... etc.) is ever readable
+  const coll = p[2], id = p[3];
+  switch (coll) {
+    case 'members': return admin || (!!member && member.bp === id);
+    case 'payments': return full || (!!member && !!data && data.bp === member.bp);
+    case 'calls': return admin || !!member;
+    case 'requests': return admin || (!!member && !!data && data.bp === member.bp);
+    case 'approvals': case 'admins': case 'log': case 'stats': return admin;
+    case 'errors': return full;
+    default: return false;
+  }
+}
+
+/**
+ * Read one document: { path } -> { exists, data }.
+ * Read a collection: { parent, where: [[field, op, value]], orderBy: [field, dir], limit } -> { docs: [{ id, data }] }.
+ * Every returned document passes canRead; a query that would return documents the caller may not
+ * see is refused (as the old rules did), so nothing leaks through filters.
+ */
+export async function read(token, q) {
+  const cache = {};
+  if (q && q.path) {
+    const s = await db().doc(String(q.path)).get().catch(() => null);
+    if (!s) throw new ApiError('invalid-argument', 'Bad path.');
+    if (!(await canRead(token, s.ref.path, s.exists ? s.data() : null, cache))) throw new ApiError('permission-denied', 'Missing or insufficient permissions.');
+    return { exists: s.exists, data: s.exists ? s.data() : null };
+  }
+  const parent = String((q && q.parent) || '');
+  if (parent.split('/').length !== 3) throw new ApiError('invalid-argument', 'Bad collection.');
+  let query = db().collection(parent);
+  for (const [f, op, v] of (q.where || [])) query = query.where(String(f), String(op), v);
+  if (q.orderBy) query = query.orderBy(String(q.orderBy[0]), q.orderBy[1] === 'desc' ? 'desc' : 'asc');
+  query = query.limit(Math.min(Number(q.limit) || 1000, 1000));
+  // Members may list payments and requests only when asking for their own (as the old rules required).
+  const coll = parent.split('/')[2];
+  if (token && token.role === 'member' && ['payments', 'requests'].includes(coll) &&
+    !(q.where || []).some(([f, op, v]) => f === 'bp' && op === '==' && v === token.bp)) {
+    throw new ApiError('permission-denied', 'Missing or insufficient permissions.');
+  }
+  // A collection the caller cannot read at all is refused before anything is fetched.
+  if (!(await canRead(token, `${parent}/_`, token && token.role === 'member' ? { bp: token.bp } : null, cache))) {
+    throw new ApiError('permission-denied', 'Missing or insufficient permissions.');
+  }
+  const snap = await query.get();
+  const docs = [];
+  for (const d of snap.docs) {
+    const data = d.data();
+    if (!(await canRead(token, d.ref.path, data, cache))) throw new ApiError('permission-denied', 'Missing or insufficient permissions.');
+    docs.push({ id: d.id, data });
+  }
+  return { docs };
+}

@@ -1,0 +1,204 @@
+// Copyright (c) 2026 Khaya Madlala. All rights reserved.
+// Document store over Postgres (see supabase/migrations/*_documents.sql).
+// A small, Firestore-shaped interface (doc / collection / where / transaction) so the society's
+// rules read the same as before. Talks to the database through its REST API with the service key;
+// no browser ever reaches the table directly. Runs unchanged on Deno (Edge Functions) and Node (tests).
+
+/** A point in time stored in a document. JSON form: { "$date": "2026-11-20T10:00:00.000Z" }. */
+export class Timestamp {
+  constructor(ms) { this.ms = Number(ms); }
+  static fromDate(d) { return new Timestamp(d.getTime()); }
+  static now() { return new Timestamp(Date.now()); }
+  toDate() { return new Date(this.ms); }
+  toMillis() { return this.ms; }
+  get seconds() { return Math.floor(this.ms / 1000); }
+  toJSON() { return { $date: new Date(this.ms).toISOString() }; }
+}
+
+const SERVER_TS = Symbol('serverTimestamp');
+class ArrayUnion { constructor(values) { this.values = values; } }
+export const FieldValue = {
+  serverTimestamp: () => SERVER_TS,
+  arrayUnion: (...values) => new ArrayUnion(values),
+};
+
+/** Turn values into JSON for storage (dates become { $date }). */
+export function encode(v, now = Date.now()) {
+  if (v === SERVER_TS) return { $date: new Date(now).toISOString() };
+  if (v instanceof Date) return { $date: v.toISOString() };
+  if (v instanceof Timestamp) return v.toJSON();
+  if (v instanceof ArrayUnion) throw new Error('arrayUnion is only supported at the top level of update()');
+  if (Array.isArray(v)) return v.map((x) => encode(x, now));
+  if (v && typeof v === 'object') {
+    const o = {};
+    for (const [k, x] of Object.entries(v)) if (x !== undefined) o[k] = encode(x, now);
+    return o;
+  }
+  return v === undefined ? null : v;
+}
+
+/** Turn stored JSON back into values (dates become Timestamps). */
+export function decode(v) {
+  if (Array.isArray(v)) return v.map(decode);
+  if (v && typeof v === 'object') {
+    if (typeof v.$date === 'string' && Object.keys(v).length === 1) return new Timestamp(Date.parse(v.$date));
+    const o = {};
+    for (const [k, x] of Object.entries(v)) o[k] = decode(x);
+    return o;
+  }
+  return v;
+}
+
+export class StoreError extends Error {}
+
+/** Create a store bound to one project. url: project URL; key: service key (server only). */
+export function createStore({ url, key, fetchImpl = fetch }) {
+  const rpc = async (fn, body) => {
+    const res = await fetchImpl(`${url}/rest/v1/rpc/${fn}`, {
+      method: 'POST',
+      headers: { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const text = await res.text();
+    if (!res.ok) throw new StoreError(`Database error (${res.status}): ${text.slice(0, 300)}`);
+    return text ? JSON.parse(text) : null;
+  };
+
+  const autoId = () => {
+    const a = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+    const b = crypto.getRandomValues(new Uint8Array(20));
+    return Array.from(b, (x) => a[x % a.length]).join('');
+  };
+
+  class DocSnapshot {
+    constructor(ref, data, version) { this.ref = ref; this.id = ref.id; this._d = data; this.version = version; this.exists = data != null; }
+    data() { return this._d == null ? undefined : decode(this._d); }
+    get(field) { const d = this.data(); return d ? d[field] : undefined; }
+  }
+
+  class QuerySnapshot {
+    constructor(docs) { this.docs = docs; this.size = docs.length; this.empty = !docs.length; }
+    forEach(fn) { this.docs.forEach(fn); }
+  }
+
+  /** Split update() data into plain fields and arrayUnion fields. */
+  const splitUpdate = (data, now) => {
+    const plain = {}, union = {};
+    for (const [k, v] of Object.entries(data)) {
+      if (k.includes('.')) throw new StoreError('Dotted field paths are not supported in update()');
+      if (v instanceof ArrayUnion) union[k] = encode(v.values, now); else if (v !== undefined) plain[k] = encode(v, now);
+    }
+    return { plain, union };
+  };
+
+  const toWrite = (op, ref, data, opts) => {
+    const now = Date.now();
+    if (op === 'delete') return { op, path: ref.path };
+    if (op === 'update') { const { plain, union } = splitUpdate(data, now); return { op, path: ref.path, data: plain, union }; }
+    if (op === 'set') return { op: opts && opts.merge ? 'merge' : 'set', path: ref.path, data: encode(data, now) };
+    return { op, path: ref.path, data: encode(data, now) };
+  };
+
+  const commit = async (reads, writes) => {
+    if (!writes.length) return;
+    const r = await rpc('doc_commit', { reads, writes });
+    if (r && r.ok) return;
+    if (r && r.missing) throw new StoreError(`No document to update: ${r.missing}`);
+    if (r && r.exists) throw new StoreError(`Document already exists: ${r.exists}`);
+    const e = new StoreError('Conflict'); e.conflict = true; throw e;
+  };
+
+  class Query {
+    constructor(path, opts = {}) { this.path = path; this.o = { filters: [], order: null, desc: false, limit: 1000, group: false, ...opts }; }
+    where(f, op, v) { return new Query(this.path, { ...this.o, filters: this.o.filters.concat([{ f, op, v: encode(v) }]) }); }
+    orderBy(f, dir = 'asc') { return new Query(this.path, { ...this.o, order: f, desc: dir === 'desc' }); }
+    limit(n) { return new Query(this.path, { ...this.o, limit: n }); }
+    async get() {
+      const rows = await rpc('doc_query', { parent_path: this.path, filters: this.o.filters, order_field: this.o.order,
+        order_desc: this.o.desc, max_rows: this.o.limit, grp: this.o.group, count_only: false });
+      return new QuerySnapshot((rows || []).map((x) => new DocSnapshot(new DocRef(x.path), x.data, x.version)));
+    }
+    count() {
+      return { get: async () => {
+        const n = await rpc('doc_query', { parent_path: this.path, filters: this.o.filters, order_field: null,
+          order_desc: false, max_rows: 1, grp: this.o.group, count_only: true });
+        return { data: () => ({ count: Number(n) || 0 }) };
+      } };
+    }
+  }
+
+  class CollectionRef extends Query {
+    constructor(path) { super(path); this.id = path.split('/').pop(); }
+    get parent() { const p = this.path.split('/'); return p.length > 1 ? new DocRef(p.slice(0, -1).join('/')) : null; }
+    doc(id) { return new DocRef(`${this.path}/${id || autoId()}`); }
+    async add(data) { const ref = this.doc(); await ref.set(data); return ref; }
+  }
+
+  class DocRef {
+    constructor(path) {
+      const parts = String(path).split('/');
+      if (parts.length % 2 !== 0 || parts.some((x) => !x)) throw new StoreError(`Bad document path: ${path}`);
+      this.path = path; this.id = parts[parts.length - 1];
+    }
+    get parent() { return new CollectionRef(this.path.split('/').slice(0, -1).join('/')); }
+    collection(name) { return new CollectionRef(`${this.path}/${name}`); }
+    async get() { return (await getAll(this))[0]; }
+    set(data, opts) { return commit([], [toWrite('set', this, data, opts)]); }
+    update(data) { return commit([], [toWrite('update', this, data)]); }
+    create(data) { return commit([], [toWrite('create', this, data)]); }
+    delete() { return commit([], [toWrite('delete', this)]); }
+  }
+
+  async function getAll(...refs) {
+    if (!refs.length) return [];
+    const rows = await rpc('doc_get', { paths: refs.map((r) => r.path) });
+    return rows.map((x, i) => new DocSnapshot(refs[i], x.data, Number(x.version)));
+  }
+
+  class Transaction {
+    constructor() { this.reads = new Map(); this.writes = []; }
+    async get(ref) {
+      if (!(ref instanceof DocRef)) throw new StoreError('Transactions read documents only');
+      if (this.writes.length) throw new StoreError('Read before writing in a transaction');
+      const [s] = await getAll(ref);
+      if (!this.reads.has(ref.path)) this.reads.set(ref.path, s.version || 0);
+      return s;
+    }
+    set(ref, data, opts) { this.writes.push(toWrite('set', ref, data, opts)); return this; }
+    update(ref, data) { this.writes.push(toWrite('update', ref, data)); return this; }
+    create(ref, data) { this.writes.push(toWrite('create', ref, data)); return this; }
+    delete(ref) { this.writes.push(toWrite('delete', ref)); return this; }
+  }
+
+  /** Optimistic transaction: reads remember versions; commit fails and retries if any changed. */
+  async function runTransaction(fn, { attempts = 6 } = {}) {
+    for (let i = 0; ; i++) {
+      const tx = new Transaction();
+      const out = await fn(tx);
+      try {
+        await commit([...tx.reads].map(([path, version]) => ({ path, version })), tx.writes);
+        return out;
+      } catch (e) {
+        if (!e.conflict || i >= attempts - 1) throw e.conflict ? new StoreError('The system is busy. Please try again.') : e;
+        await new Promise((r) => setTimeout(r, 20 + Math.random() * 60 * (i + 1)));
+      }
+    }
+  }
+
+  function batch() {
+    const writes = [];
+    return {
+      set(ref, data, opts) { writes.push(toWrite('set', ref, data, opts)); return this; },
+      update(ref, data) { writes.push(toWrite('update', ref, data)); return this; },
+      delete(ref) { writes.push(toWrite('delete', ref)); return this; },
+      commit: () => commit([], writes),
+    };
+  }
+
+  return {
+    doc: (path) => new DocRef(path),
+    collection: (path) => new CollectionRef(path),
+    collectionGroup: (name) => new Query(name, { group: true }),
+    getAll, runTransaction, batch, rpc,
+  };
+}

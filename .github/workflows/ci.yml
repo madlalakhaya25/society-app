@@ -7,51 +7,59 @@ on:
 permissions:
   contents: read
 jobs:
-  test:
+  unit:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
-      - run: npm ci --prefix functions
-      - run: npm test --prefix functions
-  rules:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 22 }
-      - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: 21 }
-      - run: npm ci --prefix tests
-      - run: npm ci --prefix functions
       - run: npm test --prefix tests
-      - name: Member end-to-end tests (made-up data)
-        run: |
-          echo "CODE_PEPPER=emulator-test-pepper" > functions/.secret.local
-          npm run test:int --prefix tests
-  deploy:
-    # Publishes to Firebase only from main, and only once the FIREBASE_SERVICE_ACCOUNT secret has been added.
-    needs: [test, rules]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      - name: Both sites use the same server module
+        run: cmp web/member/backend.js web/admin/backend.js
+
+  integration:
+    # The whole system on a throwaway local Supabase (database, sign-in, files, the api function),
+    # with made-up data only: member and admin journeys, privacy rules, then both sites in a browser.
     runs-on: ubuntu-latest
-    env:
-      HAS_KEY: ${{ secrets.FIREBASE_SERVICE_ACCOUNT != '' }}
     steps:
       - uses: actions/checkout@v4
-        if: env.HAS_KEY == 'true'
       - uses: actions/setup-node@v4
-        if: env.HAS_KEY == 'true'
         with: { node-version: 22 }
-      - run: npm ci --prefix functions
-        if: env.HAS_KEY == 'true'
-      - name: Deploy rules and functions
-        if: env.HAS_KEY == 'true'
+      - uses: supabase/setup-cli@v1
+        with: { version: latest }
+      - name: Start local Supabase
+        run: supabase start -x studio,imgproxy,logflare,vector,realtime,mailpit,postgres-meta,supavisor
+      - name: Member, admin and privacy tests
+        run: npm run test:int --prefix tests
+      - name: Browser walk-throughs
+        working-directory: tests/ui
         run: |
-          echo '${{ secrets.FIREBASE_SERVICE_ACCOUNT }}' > "$RUNNER_TEMP/sa.json"
-          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
-          npx -y firebase-tools@latest deploy --project society-app-a8c32 --only firestore,storage,functions --non-interactive
-          rm -f "$RUNNER_TEMP/sa.json"
-      - name: Not set up yet
-        if: env.HAS_KEY != 'true'
-        run: echo "FIREBASE_SERVICE_ACCOUNT secret not set; skipping deploy."
+          npm install --no-save --no-package-lock playwright@1.63.0
+          npx playwright install --with-deps chromium
+          node member.mjs
+          node admin.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: screenshots, path: tests/ui/shots, if-no-files-found: ignore }
+
+  deploy-sites:
+    # The database and the api function are released by Supabase's GitHub integration when main
+    # changes. This job publishes the two web pages to Firebase Hosting, from main only, after all
+    # tests pass. Keyless: GitHub proves who it is to Google (Workload Identity Federation).
+    needs: [unit, integration]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.WIF_PROVIDER != ''
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
+          service_account: github-deploy@society-app-a8c32.iam.gserviceaccount.com
+      - name: Publish both sites
+        run: npx -y firebase-tools@15.37.0 deploy --project society-app-a8c32 --only hosting --non-interactive

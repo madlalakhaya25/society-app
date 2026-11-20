@@ -1,23 +1,11 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
-// Admin site. Reads come straight from Firestore (security rules decide what each admin may see);
-// every change goes through a Cloud Function that applies the society's rules and logs it.
-import { initializeApp } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js';
-import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithCredential, signOut, onAuthStateChanged, connectAuthEmulator } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js';
-import { getFirestore, doc, getDoc, collection, query, where, orderBy, limit, getDocs, connectFirestoreEmulator } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
-import { getFunctions, httpsCallable, connectFunctionsEmulator } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-functions.js';
+// Admin site. Reads and changes all go through the society's server, which checks the admin's
+// role on every request (limited admins never see money) and logs every change.
+import { call, admin, isLocal, db, doc, getDoc, collection, query, where, orderBy, limit, getDocs } from './backend.js';
 import { SOCIETY_ID } from './config.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-const EMU = new URLSearchParams(location.search).has('emu') || ['127.0.0.1', 'localhost'].includes(location.hostname);
-const cfg = EMU ? { projectId: 'demo-society', apiKey: 'demo-key' } : await fetch('/__/firebase/init.json').then((r) => r.json());
-const fb = initializeApp(cfg);
-const auth = getAuth(fb), db = getFirestore(fb), fns = getFunctions(fb, 'africa-south1');
-if (EMU) {
-  connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
-  connectFirestoreEmulator(db, '127.0.0.1', 8080);
-  connectFunctionsEmulator(fns, '127.0.0.1', 5001);
-}
 
 const S = { sid: SOCIETY_ID, soc: null, me: null, roster: [], todo: { payments: [], approvals: [], requests: [] }, tab: 'payments' };
 const full = () => S.me && S.me.role === 'full';
@@ -35,7 +23,7 @@ function busy(on, t) { ldN = Math.max(0, ldN + (on ? 1 : -1)); $('loadtxt').text
 function toast(m) { const t = $('toast'); t.textContent = m; t.classList.remove('hide'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.add('hide'), Math.max(3500, String(m).length * 70)); }
 async function run(name, data, text) {
   if (text !== false) busy(true, text);
-  try { return (await httpsCallable(fns, name)({ sid: S.sid, ...data })).data; }
+  try { return await call(name, { sid: S.sid, ...data }); }
   catch (e) { if (/POPIA/.test(e.message)) { popiaView(); throw new Error('Please accept the admin privacy rules first.'); } throw new Error(e.message || 'Could not reach the system.'); }
   finally { if (text !== false) busy(false); }
 }
@@ -61,22 +49,21 @@ function loginView(msg) {
     <p class="muted">Only society admins can use this page. Every action is recorded with your name. Switch on 2-step verification on your Google account.</p></section>`);
   $('lgo').onclick = async () => {
     try {
-      if (EMU) {
-        const email = prompt('Test email (emulator only)', 'a@test.local');
-        await signInWithCredential(auth, GoogleAuthProvider.credential(JSON.stringify({ sub: email, email, email_verified: true })));
-      } else await signInWithPopup(auth, new GoogleAuthProvider());
+      if (isLocal) { // local testing only: Google is not available offline
+        const email = prompt('Test email (local testing only)', 'a@test.local');
+        await admin.signInWithPassword(email, 'Test-only-password-1');
+      } else admin.signInWithGoogle();
     } catch (e) { $('lerr').textContent = 'Sign-in did not finish. Please try again.'; }
   };
 }
 async function activate() {
   busy(true, 'Signing in…');
   try {
-    const r = (await httpsCallable(fns, 'adminActivate')({})).data;
-    await auth.currentUser.getIdToken(true);
+    const r = await call('adminActivate', {});
     const mine = r.societies.find((s) => s.sid === S.sid) || r.societies[0];
-    if (!mine) { await signOut(auth); return loginView('This Google account is not an admin. Ask the society owner to add you.'); }
+    if (!mine) { await admin.signOut(); return loginView('This Google account is not an admin. Ask the society owner to add you.'); }
     S.sid = mine.sid;
-    S.me = { name: mine.adminName || auth.currentUser.email, role: mine.role, owner: mine.owner, popiaOk: mine.popiaOk };
+    S.me = { email: admin.session.email.toLowerCase(), name: mine.adminName || admin.session.email, role: mine.role, owner: mine.owner, popiaOk: mine.popiaOk };
     S.soc = (await getDoc(doc(db, sp()))).data() || {};
     $('sname').textContent = S.soc.name || 'Society admin';
     $('who').textContent = S.me.name;
@@ -148,7 +135,7 @@ async function home() {
     <button class="btn alt" id="out" type="button">Sign out</button></section>`);
   const find = () => { const q = $('hq').value.trim(); findView(q); };
   $('hqgo').onclick = find; $('hq').onkeydown = (e) => { if (e.key === 'Enter') find(); };
-  $('out').onclick = () => signOut(auth);
+  $('out').onclick = () => admin.signOut();
 }
 
 /* ---------- to do ---------- */
@@ -332,7 +319,7 @@ async function adminsView() {
   busy(true);
   let rows = [];
   try { rows = (await getDocs(collection(db, sp() + '/admins'))).docs.map((d) => d.data()); } catch (e) { toast(e.message); } finally { busy(false); }
-  view(`<section>${back()}<h1>Admins</h1><div class="card">${rows.map((a) => `<div class="urow"><span><b>${esc(a.name)}</b> · ${esc(a.email)} · ${esc(a.role)}</span>${a.email !== auth.currentUser.email.toLowerCase() ? `<button class="mini alt" type="button" data-rmadm="${esc(a.email)}">Remove</button>` : ''}</div>`).join('')}</div>
+  view(`<section>${back()}<h1>Admins</h1><div class="card">${rows.map((a) => `<div class="urow"><span><b>${esc(a.name)}</b> · ${esc(a.email)} · ${esc(a.role)}</span>${a.email !== S.me.email ? `<button class="mini alt" type="button" data-rmadm="${esc(a.email)}">Remove</button>` : ''}</div>`).join('')}</div>
     <details class="card fold"><summary><h2>Add or change an admin</h2></summary><label for="ad-n">Name</label><input id="ad-n"><label for="ad-e">Google account email</label><input id="ad-e" type="email">
     <label for="ad-r">Role</label><select id="ad-r"><option value="full">Full (money and payouts)</option><option value="limited">Limited (no money)</option></select>
     <button class="btn" type="button" id="ad-go">Save</button></details></section>`);
@@ -386,4 +373,11 @@ document.addEventListener('click', (ev) => {
   if (d.close) return twoStep(t, () => run('adminCloseCall', { callId: d.close }, 'Closing…').then(() => { toast('Closed'); callsView(); }, (e) => toast(e.message)));
 });
 
-onAuthStateChanged(auth, (u) => { if (u && u.email) activate(); else loginView(); });
+// Act only when someone signs in or out (not when the sign-in is quietly renewed).
+let signedInAs;
+admin.onChange((s) => {
+  const now = (s && s.access && s.email) || null;
+  if (now === signedInAs) return;
+  signedInAs = now;
+  if (now) activate(); else loginView();
+});

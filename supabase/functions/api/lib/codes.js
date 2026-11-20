@@ -1,17 +1,30 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // Member secret codes and wrong-code limits.
-'use strict';
-const crypto = require('crypto');
+// Standard web crypto only, so the same code runs on the server and in tests.
+const te = new TextEncoder();
+const hex = (buf) => Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, '0')).join('');
 
-/** Hash a member's secret code. The pepper is a server secret, so a leaked database alone is not enough. */
-function hashCode(pepper, sid, bp, code) {
-  return crypto.createHmac('sha256', String(pepper)).update(`${sid}|${bp}|${String(code).trim()}`).digest('hex');
+/** Hash a member's secret code (HMAC-SHA256). The pepper is a server secret kept in the database vault. */
+async function hashCode(pepper, sid, bp, code) {
+  const key = await crypto.subtle.importKey('raw', te.encode(String(pepper)), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return hex(await crypto.subtle.sign('HMAC', key, te.encode(`${sid}|${bp}|${String(code).trim()}`)));
+}
+
+/** Hex digest of a string, e.g. digestHex('SHA-256', 'abc'). */
+async function digestHex(alg, s) { return hex(await crypto.subtle.digest(alg, te.encode(String(s)))); }
+
+/** Uniform random whole number from 0 to max-1. */
+function randomInt(max) {
+  const limit = Math.floor(0x100000000 / max) * max;
+  for (;;) { const x = crypto.getRandomValues(new Uint32Array(1))[0]; if (x < limit) return x % max; }
 }
 
 /** Constant-time comparison of two hex strings. */
 function sameHash(a, b) {
   if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false;
-  return crypto.timingSafeEqual(Buffer.from(a, 'hex'), Buffer.from(b, 'hex'));
+  let d = 0;
+  for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return d === 0;
 }
 
 const HOUR = 3600e3;
@@ -45,4 +58,4 @@ function normBp(s) {
   return m ? 'BP-' + m[1].padStart(4, '0') : '';
 }
 
-module.exports = { hashCode, sameHash, isBlocked, pruneFails, normCell, normBp, LIMITS, HOUR };
+export { hashCode, digestHex, randomInt, sameHash, isBlocked, pruneFails, normCell, normBp, LIMITS, HOUR };
