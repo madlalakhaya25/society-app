@@ -53,7 +53,7 @@ function migrateExport_() {
   try {
     var tz = SpreadsheetApp.getActiveSpreadsheet().getSpreadsheetTimeZone();
     var iso = function (d) { return d instanceof Date ? Utilities.formatDate(d, tz, "yyyy-MM-dd'T'HH:mm:ssXXX") : String(d || ''); };
-    var states = memberStatesRaw_(), gone = leftMembers_(), fees = regFeeStatus_(), popia = popiaMap_();
+    var states = memberStatesRaw_(), gone = leftMembers_(), fees = regFeeStatus_(), popia = popiaMap_(), feeDue = regDueMap_();
     var props = PropertiesService.getDocumentProperties().getProperties();
     var feePay = {};
     admRows_('Payments', 12).forEach(function (p) {
@@ -72,7 +72,7 @@ function migrateExport_() {
       var st = (states[bp] || {}).state, g = gone[bp];
       members.push({ bp: bp, name: String(r[1]), surname: String(r[2]), cell: String(r[3]), joined: iso(r[4]),
         status: st === 'Left' ? 'left' : st === 'Waiting' ? 'waiting' : 'active', leftOn: g ? g.date : '', leftReason: g ? g.reason : '',
-        feePaid: fees[bp] === 'Paid', feePayment: feePay[bp] || '', popia: popia[bp] || '', family: fam[bp] || [] });
+        feePaid: fees[bp] === 'Paid', feePayment: feePay[bp] || '', feeDue: feeDue[bp] ? iso(feeDue[bp]) : '', popia: popia[bp] || '', family: fam[bp] || [] });
       if (props['CODE_' + bp]) codes[bp] = props['CODE_' + bp];
     });
     var payments = admRows_('Payments', 14).filter(function (p) { return /^P-\d+$/.test(String(p[0])); }).map(function (p) {
@@ -89,6 +89,7 @@ function migrateExport_() {
     var calls = admRows_('Contribution calls', 1).filter(function (c) { return c[0]; }).length;
     var society = JSON.parse(JSON.stringify(MIGRATE_SOCIETY));
     society.regFeeLive = regLive_(); // the fee blocks support only once an admin has started it
+    society.regDays = regDays_();    // days to pay for members who become active later
     // Admin PIN hashes (never the PINs), so admins keep their PIN in the new app.
     var admins = MIGRATE_ADMINS.map(function (a) { return { name: a.name, email: a.email, role: a.role, legacyPinHash: admPinHash_(a.name) || '' }; });
     return { society: society, admins: admins, members: members, codes: codes, payments: payments, requests: requests, lastCall: calls };

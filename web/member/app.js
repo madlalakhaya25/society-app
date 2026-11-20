@@ -129,7 +129,11 @@ async function renderPay() {
     const pending = new Set(), pendNos = [];
     mine.docs.forEach((d) => { const p = d.data(); if (p.status === 'to-check') { (p.items || []).forEach((n) => pending.add(n)); pendNos.push(p.no); } });
     OWED = [];
-    if (Number(SOC.regFee) > 0 && ME.status === 'active' && (ME.regFee || {}).status !== 'paid' && !pending.has('REG')) OWED.push({ no: 'REG', label: 'Once-off registration fee', amount: Number(SOC.regFee) });
+    if (Number(SOC.regFee) > 0 && ME.status === 'active' && (ME.regFee || {}).status !== 'paid' && !pending.has('REG')) {
+      const due = (ME.regFee || {}).due, ms = due && due.toMillis ? due.toMillis() : 0;
+      const when = ms ? new Date(ms).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+      OWED.push({ no: 'REG', label: 'Once-off registration fee' + (when ? (ms < Date.now() ? ` (was due by ${when})` : ` (pay by ${when})`) : ''), amount: Number(SOC.regFee) });
+    }
     calls.docs.forEach((d) => { const c = d.data(); if (!(ME.calls || {})[d.id] && !pending.has(d.id) && ME.status === 'active') OWED.push({ no: d.id, label: `Bereavement contribution for the late ${c.person}`, amount: Number(c.amount || SOC.levy) }); });
     $('pay-owed').innerHTML = OWED.length
       ? OWED.map((o, i) => `<label class="check"><input type="checkbox" data-i="${i}" checked><span>${esc(o.label)} <span class="amt">R${esc(o.amount)}</span></span></label>`).join('')
@@ -163,7 +167,7 @@ $('b-pay').onclick = async () => {
 /* ---------- Report a death ---------- */
 function renderReport() {
   $('rep-done').classList.add('hide'); $('rep-body').classList.remove('hide'); $('e-report').textContent = '';
-  const fee = Number(SOC.regFee) > 0 && (ME.regFee || {}).status !== 'paid';
+  const fee = Number(SOC.regFee) > 0 && SOC.regFeeLive !== false && (ME.regFee || {}).status !== 'paid';
   const closed = SOC.supportOpen === false;
   $('rep-block').classList.toggle('hide', !fee && !closed);
   $('rep-block').textContent = closed ? 'Support is not open yet. Please speak to an admin.' : fee ? `Support is only open to members who have paid the once-off R${SOC.regFee} registration fee. Please pay it first, or speak to an admin.` : '';

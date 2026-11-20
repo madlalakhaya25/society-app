@@ -28,7 +28,7 @@ async function prepare(sid, data, pepper) {
     const doc = {
       bp, name: String(m.name || '').trim(), surname: String(m.surname || '').trim(), cell: codes.normCell(m.cell) || '',
       status: ['active', 'waiting', 'left'].includes(m.status) ? m.status : 'active', joinedAt: day(m.joined) || new Date(),
-      regFee: { status: m.feePaid ? 'paid' : 'unpaid', paymentNo: m.feePayment || '' }, family, calls: m.calls || {},
+      regFee: { status: m.feePaid ? 'paid' : 'unpaid', paymentNo: m.feePayment || '', ...(day(m.feeDue) && !m.feePaid ? { due: day(m.feeDue) } : {}) }, family, calls: m.calls || {},
       migratedAt: new Date(),
     };
     if (m.status === 'left') { doc.leftAt = day(m.leftOn); doc.leftReason = String(m.leftReason || ''); }
@@ -136,6 +136,12 @@ export async function migrateImport(authHeader, body) {
     if (!allowed.includes(email)) return res.status(403).json({ error: `${email} may not import into ${sid}.` });
     // Admin PINs from the old app (hashes only): kept until each admin's first PIN sign-in here.
     if (mode === 'write' && s.exists) {
+      // Registration fee settings follow the old app until switch-over.
+      const soc = (data && data.society) || {};
+      const keep = {};
+      if (typeof soc.regFeeLive === 'boolean') keep.regFeeLive = soc.regFeeLive;
+      if (Number(soc.regDays) > 0) keep.regDays = Number(soc.regDays);
+      if (Object.keys(keep).length) await db().doc(`societies/${sid}`).set(keep, { merge: true });
       for (const a of (data && data.admins) || []) {
         const e = String(a.email || '').toLowerCase(), h = String(a.legacyPinHash || '');
         if (!e || !/^[0-9a-f]{64}$/.test(h)) continue;

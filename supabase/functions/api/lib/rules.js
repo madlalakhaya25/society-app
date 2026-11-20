@@ -19,7 +19,7 @@ function owedItems(society, member, openCalls, pendingPayments) {
   const out = [];
   const regFee = Number(society.regFee || 0);
   if (regFee > 0 && member.status === 'active' && (member.regFee || {}).status !== 'paid' && !pending.has('REG')) {
-    out.push({ no: 'REG', label: 'Once-off registration fee', amount: regFee });
+    out.push({ no: 'REG', label: 'Once-off registration fee', amount: regFee, due: (member.regFee || {}).due || null });
   }
   const paidCalls = member.calls || {};
   (openCalls || []).forEach((c) => {
@@ -28,6 +28,12 @@ function owedItems(society, member, openCalls, pendingPayments) {
     out.push({ no: c.id, label: `Bereavement contribution for the late ${c.person}`, amount: Number(c.amount || society.levy || 0), due: c.due || null });
   });
   return out;
+}
+
+/** Pay-by date for a member who becomes active now (the old app gave 7 days), or null when the fee is not running. */
+function regDueFrom(society, now = Date.now()) {
+  if (!(Number(society.regFee || 0) > 0) || society.regFeeLive === false) return null;
+  return new Date(now + Math.max(1, Number(society.regDays || 7)) * DAY);
 }
 
 /** Support is only open to fully paid-up members. Returns the reason, or '' when allowed. */
@@ -145,4 +151,4 @@ function thanksLink(societyName, member, payment) {
   return { name: first, wa: 'https://wa.me/27' + cell.slice(1) + '?text=' + encodeURIComponent(msg) };
 }
 
-export { popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestStatusText, similarName, toMs, fullyActive, saIdOk, holdsDue, thanksLink };
+export { regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestStatusText, similarName, toMs, fullyActive, saIdOk, holdsDue, thanksLink };
