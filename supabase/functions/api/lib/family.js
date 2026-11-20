@@ -1,0 +1,70 @@
+// Copyright (c) 2026 Khaya Madlala. All rights reserved.
+// Members fill in their own family list, as with the old family form: directly the first time, and again
+// for 7 days whenever an admin allows changes. Otherwise additions go to admins for approval.
+import * as codes from './codes.js';
+import * as rules from './rules.js';
+import { onCall, HttpsError, fail, db } from './core.js';
+import { asAdmin, log, withMember } from './admin.js';
+
+const MAX = 14, ALLOW_DAYS = 7;
+const clean = (v, n) => String(v || '').replace(/\s+/g, ' ').trim().slice(0, n);
+
+/** Can this member add people directly right now? */
+export function familyOpen(member, now = Date.now()) {
+  const live = (member.family || []).filter((p) => !p.deceasedAt);
+  if (!live.length) return true; // first registration, as with the old form
+  return rules.toMs(member.familyOpenUntil) > now;
+}
+
+export const memberSaveFamily = onCall(async (req) => {
+  const t = req.auth && req.auth.token;
+  if (!t || t.role !== 'member') throw new HttpsError('unauthenticated', 'Please sign in again.');
+  const { sid, bp } = t;
+  const people = (Array.isArray(req.data?.people) ? req.data.people : []).map((p) => ({
+    name: clean(p.name, 60), surname: clean(p.surname, 40), relationship: clean(p.relationship, 40),
+    role: p.role === 'next-of-kin' ? 'next-of-kin' : 'dependent', cell: codes.normCell(p.cell) || '',
+  })).filter((p) => p.name || p.surname);
+  if (!people.length) fail('Please add at least one person.');
+  for (const p of people) {
+    if (p.name.length < 2 || p.surname.length < 2) fail('Please enter each person’s name and surname.');
+    if (!p.relationship) fail(`Please say how ${p.name} is related to you.`);
+  }
+  if (people.filter((p) => p.role === 'next-of-kin').length > 1) fail('Choose only one next of kin.');
+  if (req.data?.confirm !== true) fail('Please tick the box to confirm the information is true.');
+  let added = 0;
+  await withMember(sid, bp, async (m, tx) => {
+    if (m.status === 'left') fail('This membership has ended. Please speak to an admin.');
+    if (!familyOpen(m)) fail('Your family list is closed for changes. Ask an admin to allow changes, or send each person for approval.');
+    const live = (m.family || []).filter((p) => !p.deceasedAt);
+    if (live.length + people.length > MAX) fail(`A family list can have ${MAX} people. You can add ${Math.max(0, MAX - live.length)} more.`);
+    const hasNok = live.some((p) => p.role === 'next-of-kin');
+    if (hasNok && people.some((p) => p.role === 'next-of-kin')) fail('There is already a next of kin. Ask an admin to change it.');
+    const now = new Date();
+    m.family = (m.family || []).concat(people.map((p) => ({
+      id: crypto.randomUUID().slice(0, 8), name: `${p.name} ${p.surname}`, relationship: p.relationship, role: p.role,
+      ...(p.cell ? { cell: p.cell } : {}), addedAt: now, keyedBy: 'Member',
+    })));
+    added = people.length;
+    log(sid, { name: 'Member', email: '' }, 'Family list filled in', `${bp}: ${people.map((p) => p.name + ' ' + p.surname).join(', ')}`, tx);
+  });
+  return { ok: true, added };
+});
+
+/** Full or limited admins: let a member add people themselves for the next 7 days (as in the old app). */
+export const adminAllowFamily = onCall(async (req) => {
+  const { sid, bp } = req.data || {};
+  const { admin, society } = await asAdmin(req, sid);
+  const B = codes.normBp(bp);
+  let member = null;
+  const until = new Date(Date.now() + ALLOW_DAYS * 864e5);
+  await withMember(sid, B, async (m, tx) => {
+    m.familyOpenUntil = until;
+    member = m;
+    log(sid, admin, 'Allowed family list additions', `${B} for ${ALLOW_DAYS} days`, tx);
+  });
+  const site = society.memberUrl || '';
+  const when = until.toLocaleDateString('en-ZA', { day: 'numeric', month: 'long', timeZone: 'Africa/Johannesburg' });
+  const msg = `Sawubona ${String(member.name).split(' ')[0]}. ${society.name || 'The society'}: you can now add people to your family list until ${when}. ` +
+    `Open${site ? ' ' + site : ' the member page'}, choose My family and sign in with your BP number ${B}, cellphone and secret code.`;
+  return { ok: true, until, wa: member.cell ? 'https://wa.me/27' + member.cell.slice(1) + '?text=' + encodeURIComponent(msg) : '' };
+});

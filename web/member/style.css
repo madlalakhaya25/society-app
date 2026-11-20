@@ -147,3 +147,6 @@ details.small p{margin:4px 0 0}
 .tile .ts{text-align:left}
 input[type=file]{display:block;width:100%;min-height:52px;padding:12px;border:2px dashed var(--navy);border-radius:10px;background:#F6F8FC;font:inherit;font-size:16px}
 input[type=file]::file-selector-button{min-height:40px;margin-right:12px;padding:0 14px;border:0;border-radius:8px;background:var(--navy);color:#fff;font:inherit;font-weight:700}
+.person{border:1px solid #E5E1D8;border-radius:12px;padding:4px 14px 14px;margin:14px 0 0}
+.person legend{font-weight:800;color:var(--navy);padding:0 6px}
+.person .field{margin-top:12px}

@@ -64,6 +64,10 @@ function migrateExport_() {
       if (!/^BP-\d{4}$/.test(String(r[0])) || String(r[2]) === 'Main member') return;
       (fam[r[0]] = fam[r[0]] || []).push({ role: String(r[2]), name: String(r[3]), surname: String(r[4]), relationship: String(r[5]), cell: String(r[6]), since: iso(r[7]), keyedBy: String(r[8]) });
     });
+    var send = {};   // the old Send list: group, invite sent, family reminder sent
+    admRows_('Send list', 9).forEach(function (r) { if (/^BP-\d{4}$/.test(String(r[0]))) send[r[0]] = { group: String(r[2] || ''), sent: r[4] === true, at: iso(r[5]), by: String(r[8] || ''), reminded: r[7] === true }; });
+    var allow = {};  // family list open for additions until (the old "allow changes")
+    try { allow = JSON.parse(PropertiesService.getDocumentProperties().getProperty('DEP_ALLOW') || '{}'); } catch (e) {}
     var members = [], codes = {}, seen = {};
     admRows_('Ref List', 5).forEach(function (r) {
       var bp = String(r[0]);
@@ -72,7 +76,8 @@ function migrateExport_() {
       var st = (states[bp] || {}).state, g = gone[bp];
       members.push({ bp: bp, name: String(r[1]), surname: String(r[2]), cell: String(r[3]), joined: iso(r[4]),
         status: st === 'Left' ? 'left' : st === 'Waiting' ? 'waiting' : 'active', leftOn: g ? g.date : '', leftReason: g ? g.reason : '',
-        feePaid: fees[bp] === 'Paid', feePayment: feePay[bp] || '', feeDue: feeDue[bp] ? iso(feeDue[bp]) : '', popia: popia[bp] || '', family: fam[bp] || [] });
+        feePaid: fees[bp] === 'Paid', feePayment: feePay[bp] || '', feeDue: feeDue[bp] ? iso(feeDue[bp]) : '',
+        invite: send[bp] || null, familyOpenUntil: allow[bp] && allow[bp].until ? new Date(allow[bp].until).toISOString() : '', popia: popia[bp] || '', family: fam[bp] || [] });
       if (props['CODE_' + bp]) codes[bp] = props['CODE_' + bp];
     });
     var payments = admRows_('Payments', 14).filter(function (p) { return /^P-\d+$/.test(String(p[0])); }).map(function (p) {

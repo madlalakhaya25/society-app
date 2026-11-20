@@ -24,6 +24,7 @@
   <div class="tiles">
     <button class="tile" type="button" data-go="status"><span class="ti">Check a support request</span><span class="ts">See where your request is</span></button>
     <button class="tile" type="button" data-go="find"><span class="ti">Find my BP number</span><span class="ts">Forgot your number? Use your cellphone and surname</span></button>
+    <button class="tile" type="button" data-go="join"><span class="ti">Join the society</span><span class="ts">New members: get your BP number</span></button>
   </div>
 </section>
 
@@ -56,7 +57,26 @@
   <p class="lead" id="fam-who"></p>
   <div class="note hide" id="fam-hold"></div>
   <ul class="people" id="fam-list"></ul>
-  <p class="small">To add someone or fix a spelling, please speak to an admin.</p>
+  <div class="hide" id="fam-open">
+    <h2 class="sech">Add your family</h2>
+    <p class="hint" id="fam-open-h">Add your next of kin and the people you want covered (14 people at most). People already on your list stay on it.</p>
+    <datalist id="rels"><option>Spouse</option><option>Son</option><option>Daughter</option><option>Mother</option><option>Father</option><option>Brother</option><option>Sister</option><option>Grandchild</option><option>Grandmother</option><option>Grandfather</option><option>Aunt</option><option>Uncle</option><option>Niece</option><option>Nephew</option><option>Cousin</option><option>Mother-in-law</option><option>Father-in-law</option></datalist>
+    <div id="fam-rows"></div>
+    <button class="link" type="button" id="fam-more">+ Add another person</button>
+    <label class="check"><input type="checkbox" id="fam-ok"><span>I confirm that this information is true, and that I told these people I am giving their details to the society.</span></label>
+    <div class="err" id="e-fam" role="alert"></div>
+    <button class="btn" type="button" id="b-fam">Save my family list</button>
+  </div>
+  <div class="hide" id="fam-closed">
+    <h2 class="sech">Add someone</h2>
+    <p class="hint">Your list is saved. To add a person now, send them to the admins; a different admin checks and adds them. To fix a spelling, speak to an admin.</p>
+    <div class="field"><label for="fr-n">Name (first names)</label><input id="fr-n" type="text"></div>
+    <div class="field"><label for="fr-s">Surname</label><input id="fr-s" type="text"></div>
+    <div class="field"><label for="fr-r">Relationship to you</label><input id="fr-r" type="text" list="rels"></div>
+    <div class="err" id="e-fr" role="alert"></div>
+    <div class="ok hide" id="fr-out" role="status"></div>
+    <button class="btn btn2" type="button" id="b-fr">Send to the admins</button>
+  </div>
   <button class="link" type="button" data-go="home">Back to start</button>
 </section>
 
@@ -125,6 +145,20 @@
   <div class="err" id="e-find" role="alert"></div>
   <div class="ok hide" id="fd-out" role="status"></div>
   <button class="btn" type="button" id="b-find">Find</button>
+  <button class="link" type="button" data-go="home">Back to start</button>
+</section>
+
+<!-- Join -->
+<section class="card hide" id="v-join">
+  <p class="prog">Join</p>
+  <h1 tabindex="-1">Join the society</h1>
+  <p class="lead">Fill this in once. You will get a BP number now; an admin then sends your secret code on WhatsApp.</p>
+  <div class="field"><label for="jn-n">Name (first names)</label><input id="jn-n" type="text" autocomplete="given-name"></div>
+  <div class="field"><label for="jn-s">Surname</label><input id="jn-s" type="text" autocomplete="family-name"></div>
+  <div class="field"><label for="jn-c">Cellphone number</label><p class="hint">Use a number that is on WhatsApp.</p><input id="jn-c" type="tel" inputmode="tel" autocomplete="tel" placeholder="082 123 4567"></div>
+  <div class="err" id="e-join" role="alert"></div>
+  <div class="ok hide" id="jn-out" role="status"></div>
+  <button class="btn" type="button" id="b-join">Join</button>
   <button class="link" type="button" data-go="home">Back to start</button>
 </section>
 

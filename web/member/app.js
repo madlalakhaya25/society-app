@@ -112,9 +112,75 @@ function renderFamily() {
   $('fam-hold').classList.toggle('hide', !hold);
   if (hold) $('fam-hold').textContent = 'Your family’s support is on hold because a contribution is not paid yet. Pay it to switch your support back on.';
   const people = [{ name: `${ME.name} ${ME.surname}`, role: 'Main member' }].concat(ME.family || []);
+  renderFamilyForm();
   $('fam-list').innerHTML = people.map((p) => `<li><div class="n">${esc(mask(p.name))}${p.requestNo ? '<span class="tag">Request ' + esc(p.requestNo) + '</span>' : ''}</div><div class="r">${esc(p.role === 'next-of-kin' ? 'Next of kin' : p.role === 'Main member' ? 'Main member' : 'Dependant')}${p.relationship ? ' · ' + esc(p.relationship) : ''}</div></li>`).join('')
     + (people.length === 1 ? '<li><div class="r">Only the main member can be supported until the family list is registered.</div></li>' : '');
 }
+
+/** Open: first time, or for 7 days after an admin allows changes (as with the old family form). */
+function familyOpen() {
+  const live = (ME.family || []).filter((p) => !p.deceasedAt);
+  const until = ME.familyOpenUntil && ME.familyOpenUntil.toMillis ? ME.familyOpenUntil.toMillis() : 0;
+  return !live.length || until > Date.now();
+}
+function famRow(i, nok) {
+  return `<fieldset class="person" data-row="${i}"><legend>${nok ? 'Next of kin' : 'Person ' + i}</legend>
+    <input type="hidden" data-f="role" value="${nok ? 'next-of-kin' : 'dependent'}">
+    <div class="field"><label>Name (first names)</label><input type="text" data-f="name"></div>
+    <div class="field"><label>Surname</label><input type="text" data-f="surname"></div>
+    <div class="field"><label>Relationship to you</label><input type="text" data-f="relationship" list="rels"></div>
+    ${nok ? '<div class="field"><label>Cellphone number (optional)</label><input type="tel" inputmode="tel" data-f="cell"></div>' : ''}</fieldset>`;
+}
+function renderFamilyForm() {
+  const open = familyOpen();
+  $('fam-open').classList.toggle('hide', !open);
+  $('fam-closed').classList.toggle('hide', open);
+  $('e-fam').textContent = ''; $('fam-ok').checked = false; $('fr-out').classList.add('hide');
+  if (!open) return;
+  const live = (ME.family || []).filter((p) => !p.deceasedAt);
+  const hasNok = live.some((p) => p.role === 'next-of-kin');
+  let n = 0;
+  $('fam-rows').innerHTML = (hasNok ? '' : famRow(0, true)) + famRow(++n, false);
+  $('fam-more').onclick = () => {
+    if (live.length + $('fam-rows').querySelectorAll('.person').length >= 14) { $('e-fam').textContent = 'A family list can have 14 people.'; return; }
+    $('fam-rows').insertAdjacentHTML('beforeend', famRow(++n, false));
+  };
+  const until = ME.familyOpenUntil && ME.familyOpenUntil.toMillis ? ME.familyOpenUntil.toMillis() : 0;
+  if (live.length && until) $('fam-open-h').textContent = `You can add people until ${new Date(until).toLocaleDateString('en-ZA', { day: 'numeric', month: 'long' })}. People already on your list stay on it.`;
+}
+$('b-fam').onclick = async () => {
+  $('e-fam').textContent = '';
+  const people = [...$('fam-rows').querySelectorAll('.person')].map((f) => Object.fromEntries([...f.querySelectorAll('[data-f]')].map((i) => [i.dataset.f, i.value.trim()])))
+    .filter((p) => p.name || p.surname || p.relationship);
+  if (!people.length) { $('e-fam').textContent = 'Please add at least one person.'; return; }
+  if (!$('fam-ok').checked) { $('e-fam').textContent = 'Please tick the box to confirm the information is true.'; return; }
+  try {
+    const r = await run('memberSaveFamily', { people, confirm: true }, 'Saving your family list…');
+    ME = null; await loadMe(); renderFamily();
+    $('fam-list').insertAdjacentHTML('beforebegin', `<div class="ok" id="fam-saved">Saved: ${r.added} ${r.added === 1 ? 'person' : 'people'} added. Thank you!</div>`);
+    setTimeout(() => $('fam-saved')?.remove(), 6000);
+  } catch (e) { fail('e-fam', e); }
+};
+$('b-fr').onclick = async () => {
+  $('e-fr').textContent = ''; $('fr-out').classList.add('hide');
+  try {
+    await run('memberRequestAddPerson', { name: $('fr-n').value, surname: $('fr-s').value, relationship: $('fr-r').value }, 'Sending…');
+    $('fr-out').textContent = 'Sent. An admin will check and add this person.'; $('fr-out').classList.remove('hide');
+    $('fr-n').value = ''; $('fr-s').value = ''; $('fr-r').value = '';
+  } catch (e) { fail('e-fr', e); }
+};
+
+/* ---------- Join ---------- */
+$('b-join').onclick = async () => {
+  $('e-join').textContent = ''; $('jn-out').classList.add('hide');
+  try {
+    const r = await run('joinSociety', { sid: SID, name: $('jn-n').value, surname: $('jn-s').value, cell: $('jn-c').value }, 'Saving…');
+    $('jn-out').innerHTML = r.already
+      ? `You are already a member. Your BP number is <span class="receipt">${esc(r.bp)}</span>. If you do not have your secret code, ask an admin.`
+      : `Welcome! Your BP number is <span class="receipt">${esc(r.bp)}</span>. ${r.status === 'waiting' ? 'The main list is full, so you are on the waiting list. An admin will contact you when a place opens.' : 'An admin will send your secret code on WhatsApp. Then you can add your family list here.'} Please keep your BP number.`;
+    $('jn-out').classList.remove('hide'); $('b-join').classList.add('hide');
+  } catch (e) { fail('e-join', e); }
+};
 
 /* ---------- Pay ---------- */
 let OWED = [];

@@ -10,7 +10,7 @@ export const fail = (msg) => { throw new ApiError('failed-precondition', msg); }
 
 export const STATUS = {
   'invalid-argument': 400, 'failed-precondition': 400, unauthenticated: 401, 'permission-denied': 403,
-  'not-found': 404, 'resource-exhausted': 429, internal: 500,
+  'not-found': 404, 'already-exists': 409, 'resource-exhausted': 429, internal: 500,
 };
 
 /**
