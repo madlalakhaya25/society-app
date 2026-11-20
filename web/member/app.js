@@ -2,7 +2,7 @@
 // Member site. Everything goes through the society's server, which only ever returns this
 // member's own data.
 import { call, member, db, doc, getDoc, collection, query, where, getDocs } from './backend.js';
-import { SOCIETY_ID } from './config.js';
+import { SOCIETY_ID, SOCIETY_NAME, REG_FEE } from './config.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -19,6 +19,9 @@ async function run(name, data, text) {
   finally { busy(false); }
 }
 function show(v) {
+  const read = v === 'privacy'; // the privacy notice, opened from the start page just to read
+  if (read) v = 'popia';
+  $('popia-accept').classList.toggle('hide', read);
   document.querySelectorAll('section.card').forEach((s) => s.classList.toggle('hide', s.id !== 'v-' + v));
   const h = document.querySelector('#v-' + v + ' h1'); if (h) h.focus();
   window.scrollTo(0, 0);
@@ -29,9 +32,23 @@ function rid() { return Math.random().toString(36).slice(2) + Date.now().toStrin
 function mask(name) { // "Sipho Mokoena" -> "Sipho M." so a shoulder-glance shows less
   const p = String(name || '').trim().split(/\s+/); return p.length > 1 ? `${p[0]} ${p[p.length - 1][0]}.` : p[0] || '';
 }
-function readFile(input) {
+/* Photo or PDF: "Take a photo" and "Choose from phone" fill the same slot per form. */
+const PICK = {};
+document.querySelectorAll('[data-pick]').forEach((b) => { b.onclick = () => $(b.dataset.pick).click(); });
+for (const pre of ['pay', 'rep']) for (const id of [pre + '-cam', pre + '-file']) {
+  $(id).onchange = () => {
+    const f = $(id).files && $(id).files[0]; if (!f) return;
+    PICK[pre] = f; $(id).value = '';
+    const box = $(pre + '-prev'), img = box.querySelector('img');
+    box.classList.remove('hide'); box.querySelector('div').textContent = f.name || 'Photo added';
+    img.classList.toggle('hide', !/^image\//.test(f.type));
+    if (/^image\//.test(f.type)) img.src = URL.createObjectURL(f);
+  };
+}
+function clearPick(pre) { delete PICK[pre]; $(pre + '-prev').classList.add('hide'); }
+function readFile(pre) {
   return new Promise((ok, bad) => {
-    const f = input.files && input.files[0];
+    const f = PICK[pre];
     if (!f) return bad(new Error('Please add a photo or PDF.'));
     if (!/^image\/|^application\/pdf$/.test(f.type)) return bad(new Error('Please use a photo or a PDF file.'));
     const shrink = /^image\/(jpeg|png|webp)$/.test(f.type) && f.size > 900e3;
@@ -58,9 +75,12 @@ async function loadSociety() {
   if (SOC) return SOC;
   if (!member.token) return {}; // the society's details are shown once signed in
   SOC = (await getDoc(doc(db, `societies/${SID}`))).data() || {};
-  if (SOC.name) { $('sname').textContent = SOC.name; document.title = SOC.name; document.querySelectorAll('.socname').forEach((e) => { e.textContent = SOC.name; }); }
+  if (SOC.name) setName(SOC.name);
   return SOC;
 }
+function setName(n) { $('sname').textContent = n; document.title = n; document.querySelectorAll('.socname').forEach((e) => { e.textContent = n; }); }
+if (SOCIETY_NAME) setName(SOCIETY_NAME);
+if (REG_FEE) $('t-pay-s').textContent = `R${REG_FEE} registration fee or a contribution. Send your proof of payment`;
 async function loadMe() {
   const bp = member.bp;
   if (!bp) return null;
@@ -76,7 +96,7 @@ const popiaOk = () => ME && ME.popia && ME.popia.version === (SOC.popiaVersion |
 /** Screens that need a signed-in member go through here: sign in -> privacy -> screen. */
 async function needMember(v) {
   NEXT = v;
-  if (!member.token) return show('signin');
+  if (!member.token) { $('si-step').textContent = v === 'report' ? 'Step 1 of 2' : 'Sign in'; return show('signin'); }
   if (!ME) await loadMe();
   if (!ME) { member.signOut(); return show('signin'); }
   if (!popiaOk()) return show('popia');
@@ -90,12 +110,17 @@ function open(v) {
 }
 
 /* ---------- sign in and privacy ---------- */
+$('in-code-show').onclick = () => {
+  const c = $('in-code'), on = c.type === 'password';
+  c.type = on ? 'text' : 'password'; $('in-code-show').textContent = on ? 'Hide' : 'Show'; $('in-code-show').setAttribute('aria-pressed', String(on));
+};
 $('b-signin').onclick = async () => {
   $('e-signin').textContent = '';
   try {
     const r = await run('memberSignIn', { sid: SID, bp: $('in-bp').value, cell: $('in-cell').value, code: $('in-code').value }, 'Signing in…');
     member.set(r.token); // kept only until this tab closes (shared phones)
-    $('in-code').value = '';
+    $('in-code').value = ''; $('in-code').type = 'password'; $('in-code-show').textContent = 'Show';
+    $('rep-step').textContent = NEXT === 'report' ? 'Step 2 of 2' : '';
     ME = null; await needMember(NEXT);
   } catch (e) { fail('e-signin', e); }
 };
@@ -185,8 +210,12 @@ $('b-join').onclick = async () => {
 
 /* ---------- Pay ---------- */
 let OWED = [];
+const payItems = () => OWED.filter((o, i) => document.querySelector(`#pay-owed input[data-i="${i}"]`)?.checked);
+const payTotal = () => payItems().reduce((t, o) => t + o.amount, 0);
 async function renderPay() {
-  $('pay-done').classList.add('hide'); $('pay-body').classList.remove('hide'); $('e-pay').textContent = '';
+  $('e-pay').textContent = ''; clearPick('pay');
+  $('pay-who').textContent = `${ME.bp} · ${mask(ME.name + ' ' + ME.surname)}`;
+  document.querySelectorAll('input[name="pay-how"]').forEach((r) => { r.checked = false; });
   busy(true);
   try {
     const [calls, mine] = await Promise.all([
@@ -202,16 +231,15 @@ async function renderPay() {
       OWED.push({ no: 'REG', label: 'Once-off registration fee' + (when ? (ms < Date.now() ? ` (was due by ${when})` : ` (pay by ${when})`) : ''), amount: Number(SOC.regFee) });
     }
     calls.docs.forEach((d) => { const c = d.data(); if (!(ME.calls || {})[d.id] && !pending.has(d.id) && ME.status === 'active') OWED.push({ no: d.id, label: `Bereavement contribution for the late ${c.person}`, amount: Number(c.amount || SOC.levy) }); });
-    $('pay-owed').innerHTML = OWED.length
-      ? OWED.map((o, i) => `<label class="check"><input type="checkbox" data-i="${i}" checked><span>${esc(o.label)} <span class="amt">R${esc(o.amount)}</span></span></label>`).join('')
-      : '<div class="ok">Nothing to pay right now. Thank you!</div>';
-    $('pay-other').innerHTML = (pendNos.length ? `<p class="note">Waiting for an admin to check: ${esc(pendNos.join(', '))}.</p>` : '')
-      + ((ME.regFee || {}).status === 'paid' ? '<p class="small">Already paid: Registration fee.</p>' : '');
+    $('pay-owed').innerHTML = OWED.map((o, i) => `<label class="check"><input type="checkbox" data-i="${i}" checked><span><span class="amt">R${esc(o.amount)}</span> · ${esc(o.label)}</span></label>`).join('');
+    $('pay-none').classList.toggle('hide', OWED.length > 0);
+    $('pay-other').innerHTML = ((ME.regFee || {}).status === 'paid' ? '<div class="note">Already paid: Registration fee.</div>' : '')
+      + (pendNos.length ? `<div class="note">Waiting for an admin to check: ${esc(pendNos.join(', '))}.</div>` : '');
     const b = SOC.bank || {};
     $('pay-bank').innerHTML = [['Bank', b.bank], ['Account name', b.accountName], ['Account number', b.accountNumber], ['Branch code', b.branchCode], ['Reference', ME.bp]]
       .filter((x) => x[1]).map((x) => `<div class="bk"><span>${esc(x[0])}</span><b>${esc(x[1])}</b></div>`).join('');
     $('pay-date').value = today(); $('pay-date').max = today();
-    const sum = () => { $('pay-amt').value = OWED.filter((o, i) => document.querySelector(`#pay-owed input[data-i="${i}"]`)?.checked).reduce((t, o) => t + o.amount, 0) || ''; };
+    const sum = () => { $('pay-total').textContent = 'R' + payTotal(); };
     $('pay-owed').onchange = sum; sum();
     $('pay-steps').classList.toggle('hide', !OWED.length);
   } finally { busy(false); }
@@ -219,21 +247,24 @@ async function renderPay() {
 $('b-pay').onclick = async () => {
   $('e-pay').textContent = '';
   try {
-    const items = OWED.filter((o, i) => document.querySelector(`#pay-owed input[data-i="${i}"]`)?.checked).map((o) => o.no);
+    const chosen = payItems(), items = chosen.map((o) => o.no);
     if (!items.length) throw new Error('Please tick what you paid for.');
-    const file = await readFile($('pay-file'));
-    const method = document.querySelector('input[name="pay-how"]:checked').value;
-    const r = await run('submitPayment', { rid: rid(), items, amount: Number(String($('pay-amt').value).replace(/[^\d.]/g, '')), paidOn: $('pay-date').value, method, file }, 'Sending your proof of payment…');
-    $('pay-body').classList.add('hide');
-    $('pay-done').classList.remove('hide');
-    $('pay-done').innerHTML = `<div class="ok"><p>Thank you! We received your proof of payment.</p><p class="receipt">${esc(r.payNo)}</p><p>An admin will check it and confirm.</p></div>`;
-    $('pay-file').value = '';
+    if (!$('pay-date').value) throw new Error('Please choose the date you paid.');
+    const how = document.querySelector('input[name="pay-how"]:checked');
+    if (!how) throw new Error('Please choose how you paid.');
+    const file = await readFile('pay');
+    const r = await run('submitPayment', { rid: rid(), items, amount: payTotal(), paidOn: $('pay-date').value, method: how.value, file }, 'Sending your proof of payment…');
+    clearPick('pay');
+    done('Payment received', `Payment ${r.payNo} received`, `R${r.amount} for ${chosen.map((o) => o.no === 'REG' ? 'the registration fee' : o.no).join(', ')}. Membership: ${ME.bp}.`,
+      'An admin will check your proof of payment and mark it as paid. Please keep your payment number.');
   } catch (e) { fail('e-pay', e); }
 };
 
 /* ---------- Report a death ---------- */
 function renderReport() {
-  $('rep-done').classList.add('hide'); $('rep-body').classList.remove('hide'); $('e-report').textContent = '';
+  $('e-report').textContent = ''; clearPick('rep'); $('rep-ok').checked = false;
+  document.querySelectorAll('input[name="rep-when"]').forEach((r) => { r.checked = false; });
+  $('rep-other').classList.add('hide'); $('rep-dod').value = ''; $('rep-echo').textContent = '';
   const fee = Number(SOC.regFee) > 0 && SOC.regFeeLive !== false && (ME.regFee || {}).status !== 'paid';
   const closed = SOC.supportOpen === false;
   $('rep-block').classList.toggle('hide', !fee && !closed);
@@ -248,14 +279,40 @@ $('b-report').onclick = async () => {
   $('e-report').textContent = '';
   try {
     if (!$('rep-person').value) throw new Error('Please choose the person who passed away.');
-    const file = await readFile($('rep-file'));
-    const r = await run('submitRequest', { rid: rid(), personId: $('rep-person').value, dateOfDeath: $('rep-dod').value, claimant: $('rep-name').value, claimantCell: $('rep-cell').value, consent: $('rep-ok').checked, file }, 'Sending your request…');
-    $('rep-body').classList.add('hide');
-    $('rep-done').classList.remove('hide');
-    $('rep-done').innerHTML = `<div class="ok"><p>Request received. We are sorry for your loss.</p><p class="receipt">${esc(r.requestNo)}</p><p>Please keep your request number. Our admins will check a few details and phone you.</p></div>`;
+    const dod = dodValue();
+    if (!dod) throw new Error('Please choose the date of death.');
+    const file = await readFile('rep');
+    const who = $('rep-person').selectedOptions[0].textContent;
+    const r = await run('submitRequest', { rid: rid(), personId: $('rep-person').value, dateOfDeath: dod, claimant: $('rep-name').value, claimantCell: $('rep-cell').value, consent: $('rep-ok').checked, file }, 'Sending your request…');
+    clearPick('rep');
+    done('Request received', `Request ${r.requestNo} received`, `For the late ${who}. Membership: ${ME.bp}.`,
+      'Our admins will check a few details and phone you. Please keep your request number.');
     ME = null; await loadMe();
   } catch (e) { fail('e-report', e); }
 };
+
+/* Date of death: Today, Yesterday or another date (as in the old form). */
+function dayIso(back) { return new Date(Date.now() + 2 * 36e5 - back * 864e5).toISOString().slice(0, 10); }
+function dodValue() {
+  const w = document.querySelector('input[name="rep-when"]:checked');
+  return !w ? '' : w.value === 'today' ? dayIso(0) : w.value === 'yesterday' ? dayIso(1) : $('rep-dod').value;
+}
+function dodWords() {
+  const v = dodValue(); return v ? new Date(v + 'T12:00:00').toLocaleDateString('en-ZA', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : '';
+}
+document.querySelectorAll('input[name="rep-when"]').forEach((r) => r.addEventListener('change', () => {
+  $('rep-other').classList.toggle('hide', !(r.value === 'other' && r.checked));
+  if (r.value === 'other') $('rep-dod').focus();
+  $('rep-echo').textContent = dodWords();
+}));
+$('rep-dod').addEventListener('change', () => { $('rep-echo').textContent = dodWords(); });
+
+/* The "received" screen after a payment or a support request. */
+function done(h, box, what, next) {
+  $('ok-h').textContent = h; $('ok-box').textContent = box; $('ok-what').textContent = what; $('ok-next').textContent = next;
+  const ic = $('ok-icon'); ic.classList.remove('go'); void ic.offsetWidth; ic.classList.add('go');
+  show('done');
+}
 
 /* ---------- No sign-in needed ---------- */
 $('b-status').onclick = async () => {

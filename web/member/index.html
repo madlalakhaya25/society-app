@@ -5,9 +5,22 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- Copyright (c) 2026. All rights reserved. Used under licence. -->
 <title>Member services</title>
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+<symbol id="i-pay" viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.6"/><path d="M6 9.5v5M18 9.5v5"/></symbol>
+<symbol id="i-cover" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.6-3.4 8.3-8 9-4.6-.7-8-4.4-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></symbol>
+<symbol id="i-candle" viewBox="0 0 24 24"><path d="M12 2.8c1.7 2 1.7 3.6 0 5.2-1.7-1.6-1.7-3.2 0-5.2z"/><rect x="8.5" y="10" width="7" height="11" rx="1.2"/><path d="M6 21h12"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.3-4.3"/></symbol>
+<symbol id="i-card" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="11" r="2"/><path d="M5.8 16c.6-1.5 1.8-2.3 3.2-2.3s2.6.8 3.2 2.3M14.5 10h4M14.5 13.5h3"/></symbol>
+<symbol id="i-join" viewBox="0 0 24 24"><circle cx="10" cy="8" r="3.5"/><path d="M3.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5M19 8v6M16 11h6"/></symbol>
+<symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></symbol>
+<symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-8 8"/></symbol>
+</svg>
 <header><div class="in"><img src="logo.jpg" alt="" id="logo"><div><div class="t" id="sname">Member services</div><div class="s">Bereavement support for members</div></div></div></header>
 <div class="wrap">
 
@@ -16,29 +29,43 @@
   <h1 tabindex="-1">How can we help?</h1>
   <p class="lead">Choose what you want to do.</p>
   <div class="tiles">
-    <button class="tile" type="button" data-go="pay"><span class="ti">Pay a contribution</span><span class="ts">Registration fee or a contribution. Send your proof of payment</span></button>
-    <button class="tile" type="button" data-go="family"><span class="ti">My family</span><span class="ts">See your family list</span></button>
-    <button class="tile" type="button" data-go="report"><span class="ti">Report a death</span><span class="ts">Ask for support, with the death certificate</span></button>
+    <button class="tile main" type="button" data-go="pay"><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-pay"/></svg></span><span class="tx"><span class="ti">Pay a contribution</span><span class="ts" id="t-pay-s">Registration fee or a contribution. Send your proof of payment</span></span><span class="chev" aria-hidden="true">›</span></button>
+    <button class="tile" type="button" data-go="family"><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-cover"/></svg></span><span class="tx"><span class="ti">My family</span><span class="ts">See your family list and update it</span></span><span class="chev" aria-hidden="true">›</span></button>
+    <button class="tile" type="button" data-go="report"><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-candle"/></svg></span><span class="tx"><span class="ti">Report a death</span><span class="ts">Ask for support, with the death certificate</span></span><span class="chev" aria-hidden="true">›</span></button>
   </div>
-  <h2 class="sech" style="margin-top:24px">Other help</h2>
-  <div class="tiles">
-    <button class="tile" type="button" data-go="status"><span class="ti">Check a support request</span><span class="ts">See where your request is</span></button>
-    <button class="tile" type="button" data-go="find"><span class="ti">Find my BP number</span><span class="ts">Forgot your number? Use your cellphone and surname</span></button>
-    <button class="tile" type="button" data-go="join"><span class="ti">Join the society</span><span class="ts">New members: get your BP number</span></button>
+  <h2 class="sech">Other help</h2>
+  <div class="tiles other">
+    <button class="tile" type="button" data-go="status"><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-search"/></svg></span><span class="tx"><span class="ti">Check a support request</span><span class="ts">See where your request is</span></span></button>
+    <button class="tile" type="button" data-go="find"><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-card"/></svg></span><span class="tx"><span class="ti">Find my BP number</span><span class="ts">Forgot your number? Use your cellphone and surname</span></span></button>
+    <button class="tile" type="button" data-go="join"><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-join"/></svg></span><span class="tx"><span class="ti">Join the society</span><span class="ts">New member? Register here</span></span></button>
   </div>
+  <details class="small"><summary>How we use your information</summary><p>We use your details only to manage your membership and support requests. Only the society’s admins can see them.</p><button class="link inl" type="button" data-go="privacy">Read the full privacy notice</button></details>
 </section>
 
 <!-- Sign in -->
 <section class="card hide" id="v-signin">
-  <h1 tabindex="-1">Sign in</h1>
-  <p class="lead">Use your BP number, cellphone number and secret code.</p>
-  <div class="field"><label for="in-bp">BP number</label><input id="in-bp" type="text" autocomplete="username" placeholder="BP-0001"></div>
-  <div class="field"><label for="in-cell">Cellphone number</label><input id="in-cell" type="tel" inputmode="tel" placeholder="082 123 4567"></div>
-  <div class="field"><label for="in-code">Secret code</label><input id="in-code" type="password" inputmode="numeric" autocomplete="current-password"></div>
+  <p class="prog" id="si-step">Sign in</p>
+  <h1 tabindex="-1">Find your membership</h1>
+  <p class="lead">Use the main member’s cellphone number, or the next of kin’s if the main member has passed away.</p>
+  <div class="field">
+    <label for="in-bp">BP number</label>
+    <p class="hint" id="in-bp-h">Just the number is fine, e.g. 123</p>
+    <input id="in-bp" type="text" inputmode="numeric" autocomplete="off" autocapitalize="characters" aria-describedby="in-bp-h">
+    <button class="link inl" type="button" data-go="find">Forgot your BP number?</button>
+  </div>
+  <div class="field">
+    <label for="in-cell">Cellphone number</label>
+    <p class="hint" id="in-cell-h">e.g. 072 123 4567</p>
+    <input id="in-cell" type="tel" inputmode="tel" autocomplete="tel-national" aria-describedby="in-cell-h">
+  </div>
+  <div class="field">
+    <label for="in-code">Secret code</label>
+    <p class="hint" id="in-code-h">The 4-digit code the society sent you on WhatsApp. No code? Ask an admin.</p>
+    <div class="pw"><input id="in-code" type="password" inputmode="numeric" maxlength="4" autocomplete="off" aria-describedby="in-code-h"><button type="button" class="pwbtn" id="in-code-show" aria-pressed="false" aria-controls="in-code">Show</button></div>
+  </div>
   <div class="err" id="e-signin" role="alert"></div>
   <button class="btn" type="button" id="b-signin">Continue</button>
-  <button class="link" type="button" data-go="find">Forgot your BP number?</button>
-  <button class="link" type="button" data-go="home">Back</button>
+  <button class="link" type="button" data-go="home">Back to start</button>
 </section>
 
 <!-- Privacy -->
@@ -53,15 +80,18 @@
   <p><b>Where it is kept:</b> safely on secure servers run by Supabase in Ireland, in the European Union, where data protection laws are at least as strong as South Africa’s. The website itself is delivered by Google.</p>
   <p><b>How long:</b> while you are a member, and for as long as a support request or the law needs it. After that it is deleted.</p>
   <p><b>Your rights:</b> you can ask an admin to show you, correct or delete your information. You can also complain to the Information Regulator at inforegulator.org.za.</p>
+  <div id="popia-accept">
   <label class="check"><input type="checkbox" id="popia-ok"><span>I have read this and I agree. I also confirm that I told the people on my family list that I gave their details to <span class="socname">the society</span>.</span></label>
   <div class="err" id="e-popia" role="alert"></div>
   <button class="btn" type="button" id="b-popia">I accept and continue</button>
-  <button class="link" type="button" data-go="home">Back</button>
+  </div>
+  <button class="link" type="button" data-go="home">Back to start</button>
 </section>
 
 <!-- My family -->
 <section class="card hide" id="v-family">
-  <h1 tabindex="-1">My family</h1>
+  <p class="prog">My family</p>
+  <h1 tabindex="-1">Your family</h1>
   <p class="lead" id="fam-who"></p>
   <div class="note hide" id="fam-hold"></div>
   <ul class="people" id="fam-list"></ul>
@@ -85,60 +115,107 @@
     <div class="ok hide" id="fr-out" role="status"></div>
     <button class="btn btn2" type="button" id="b-fr">Send to the admins</button>
   </div>
+  <button class="btn btn2" type="button" data-go="report">Report a death</button>
   <button class="link" type="button" data-go="home">Back to start</button>
 </section>
 
 <!-- Pay -->
 <section class="card hide" id="v-pay">
-  <h1 tabindex="-1">Pay a contribution</h1>
+  <p class="prog">Pay a contribution</p>
+  <h1 tabindex="-1">What you owe</h1>
+  <p class="lead" id="pay-who"></p>
   <div id="pay-body">
+    <div id="pay-other"></div>
+    <div id="pay-none" class="ok hide">Nothing to pay right now. Thank you!</div>
+    <div id="pay-steps">
     <h2 class="step"><span class="sn" aria-hidden="true">1</span>What you are paying for</h2>
     <div id="pay-owed"></div>
-    <div id="pay-other"></div>
-    <div id="pay-steps">
+    <div class="totalbar"><span>Total to pay</span><b id="pay-total" aria-live="polite">R0</b></div>
     <h2 class="step"><span class="sn" aria-hidden="true">2</span>Pay into this account</h2>
-    <div class="bank" id="pay-bank"></div>
+    <div class="bank" id="pay-bank" aria-label="Bank details"></div>
+    <p class="hint" style="margin-top:10px"><b>Our bank account never changes.</b> Never pay into any other account, even if someone sends you new details.</p>
     <h2 class="step"><span class="sn" aria-hidden="true">3</span>Tell us you paid</h2>
-    <div class="field"><label for="pay-amt">Amount you paid (R)</label><input id="pay-amt" type="text" inputmode="numeric"></div>
-    <div class="field"><label for="pay-date">Date you paid</label><input id="pay-date" type="date"></div>
-    <div class="field"><span class="lbl">How you paid</span><div class="row" role="radiogroup">
-      <label class="choice"><input type="radio" name="pay-how" value="EFT" checked><span>EFT</span></label>
-      <label class="choice"><input type="radio" name="pay-how" value="Cash deposit"><span>Cash deposit</span></label>
-      <label class="choice"><input type="radio" name="pay-how" value="Cash to an admin"><span>Cash to an admin</span></label></div></div>
-    <div class="field"><label for="pay-file">Proof of payment (photo or PDF)</label><input id="pay-file" type="file" accept="image/*,application/pdf"></div>
+    <div class="field" style="margin-top:8px"><label for="pay-date">Date you paid</label><input id="pay-date" type="date"></div>
+    <fieldset class="field" style="border:0;padding:0;margin-inline:0">
+      <legend class="lbl">How did you pay?</legend>
+      <div class="row col">
+        <label class="choice"><input type="radio" name="pay-how" value="EFT"><span>EFT / app</span></label>
+        <label class="choice"><input type="radio" name="pay-how" value="Cash deposit"><span>Cash deposit</span></label>
+        <label class="choice"><input type="radio" name="pay-how" value="Cash to an admin"><span>Cash to an admin</span></label>
+      </div>
+    </fieldset>
+    <div class="field">
+      <span class="lbl" id="pay-l">Proof of payment</span>
+      <p class="hint">A photo of the slip or receipt, or the bank’s PDF.</p>
+      <div class="row">
+        <button type="button" class="filebtn" data-pick="pay-cam" aria-describedby="pay-l"><svg class="i" aria-hidden="true"><use href="#i-camera"/></svg>Take a photo</button>
+        <button type="button" class="filebtn" data-pick="pay-file" aria-describedby="pay-l"><svg class="i" aria-hidden="true"><use href="#i-image"/></svg>Choose from phone</button>
+      </div>
+      <input id="pay-cam" type="file" accept="image/*" capture="environment" class="sr" tabindex="-1" aria-hidden="true">
+      <input id="pay-file" type="file" accept="image/*,application/pdf" class="sr" tabindex="-1" aria-hidden="true">
+      <div class="preview hide" id="pay-prev"><img alt="" class="hide"><div aria-live="polite"></div></div>
+    </div>
     <div class="err" id="e-pay" role="alert"></div>
     <button class="btn" type="button" id="b-pay">Send proof of payment</button>
     </div>
   </div>
-  <div id="pay-done" class="hide"></div>
   <button class="link" type="button" data-go="home">Back to start</button>
 </section>
 
 <!-- Report a death -->
 <section class="card hide" id="v-report">
+  <p class="prog" id="rep-step"></p>
   <h1 tabindex="-1">Report a death</h1>
-  <div id="rep-body">
-    <div class="note hide" id="rep-block"></div>
-    <div id="rep-form">
-      <div class="field"><label for="rep-person">Who passed away?</label><select id="rep-person"></select></div>
-      <div class="field"><label for="rep-dod">Date of death</label><input id="rep-dod" type="date"></div>
-      <div class="field"><label for="rep-name">Your full name</label><input id="rep-name" type="text" autocomplete="name"></div>
-      <div class="field"><label for="rep-cell">Your cellphone number</label><input id="rep-cell" type="tel" inputmode="tel"></div>
-      <div class="field"><label for="rep-file">Death certificate (photo or PDF)</label><input id="rep-file" type="file" accept="image/*,application/pdf"></div>
-      <label class="check"><input type="checkbox" id="rep-ok"><span>I confirm this information is true.</span></label>
-      <div class="err" id="e-report" role="alert"></div>
-      <button class="btn" type="button" id="b-report">Send request</button>
+  <p class="lead">We are sorry for your loss. We will guide you through this. It takes about 3 minutes.</p>
+  <div class="note hide" id="rep-block"></div>
+  <div id="rep-form">
+    <div class="field"><label for="rep-person">Who passed away?</label><select id="rep-person"></select></div>
+    <fieldset class="field" style="border:0;padding:0;margin-inline:0">
+      <legend class="lbl">Date of death</legend>
+      <div class="row">
+        <label class="choice"><input type="radio" name="rep-when" value="today"><span>Today</span></label>
+        <label class="choice"><input type="radio" name="rep-when" value="yesterday"><span>Yesterday</span></label>
+        <label class="choice"><input type="radio" name="rep-when" value="other"><span>Another date</span></label>
+      </div>
+      <div class="hide" id="rep-other" style="margin-top:12px"><label for="rep-dod" class="sr">Choose the date</label><input id="rep-dod" type="date"></div>
+      <div class="echo" id="rep-echo" aria-live="polite"></div>
+    </fieldset>
+    <div class="field"><label for="rep-name">Your full name</label><input id="rep-name" type="text" autocomplete="name"></div>
+    <div class="field"><label for="rep-cell">Your cellphone number</label><p class="hint" id="rep-cell-h">An admin will phone you on this number.</p><input id="rep-cell" type="tel" inputmode="tel" autocomplete="tel-national" aria-describedby="rep-cell-h"></div>
+    <div class="field">
+      <span class="lbl" id="rep-l">Death certificate</span>
+      <p class="hint">A clear photo of the whole certificate, or a PDF.</p>
+      <div class="row">
+        <button type="button" class="filebtn" data-pick="rep-cam" aria-describedby="rep-l"><svg class="i" aria-hidden="true"><use href="#i-camera"/></svg>Take a photo</button>
+        <button type="button" class="filebtn" data-pick="rep-file" aria-describedby="rep-l"><svg class="i" aria-hidden="true"><use href="#i-image"/></svg>Choose from phone</button>
+      </div>
+      <input id="rep-cam" type="file" accept="image/*" capture="environment" class="sr" tabindex="-1" aria-hidden="true">
+      <input id="rep-file" type="file" accept="image/*,application/pdf" class="sr" tabindex="-1" aria-hidden="true">
+      <div class="preview hide" id="rep-prev"><img alt="" class="hide"><div aria-live="polite"></div></div>
     </div>
+    <label class="check"><input type="checkbox" id="rep-ok"><span>I confirm that this information is true.</span></label>
+    <div class="err" id="e-report" role="alert"></div>
+    <button class="btn" type="button" id="b-report">Send request</button>
   </div>
-  <div id="rep-done" class="hide"></div>
-  <button class="link" type="button" data-go="home">Back to start</button>
+  <button class="link" type="button" data-go="home">Back</button>
+</section>
+
+<!-- Done (payment or request received) -->
+<section class="card hide" id="v-done">
+  <div class="okicon" id="ok-icon" aria-hidden="true"><svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="24"/><path d="M15 27l7 7 15-16"/></svg></div>
+  <h1 tabindex="-1" id="ok-h">Request received</h1>
+  <div class="ok" id="ok-box"></div>
+  <p style="margin-top:16px" id="ok-what"></p>
+  <p id="ok-next"></p>
+  <p class="hint">Tip: take a screenshot of this page so you have the number.</p>
+  <button class="btn" type="button" data-go="home">Back to start</button>
 </section>
 
 <!-- Check a request -->
 <section class="card hide" id="v-status">
   <h1 tabindex="-1">Check a support request</h1>
-  <div class="field"><label for="st-no">Request number</label><input id="st-no" type="text" placeholder="C-0001"></div>
-  <div class="field"><label for="st-cell">Cellphone number used on the request</label><input id="st-cell" type="tel" inputmode="tel"></div>
+  <div class="field"><label for="st-no">Request number</label><p class="hint">e.g. C-0012</p><input id="st-no" type="text" autocomplete="off" autocapitalize="characters"></div>
+  <div class="field"><label for="st-cell">Cellphone number used on the request</label><input id="st-cell" type="tel" inputmode="tel" autocomplete="tel-national"></div>
   <div class="err" id="e-status" role="alert"></div>
   <div class="ok hide" id="st-out" role="status"></div>
   <button class="btn" type="button" id="b-status">Check</button>
@@ -148,11 +225,11 @@
 <!-- Find my BP number -->
 <section class="card hide" id="v-find">
   <h1 tabindex="-1">Find my BP number</h1>
-  <div class="field"><label for="fd-cell">Cellphone number</label><input id="fd-cell" type="tel" inputmode="tel"></div>
-  <div class="field"><label for="fd-sur">Surname</label><input id="fd-sur" type="text" autocomplete="family-name"></div>
+  <div class="field"><label for="fd-cell">Your cellphone number</label><p class="hint">The number you joined with, e.g. 072 123 4567</p><input id="fd-cell" type="tel" inputmode="tel" autocomplete="tel-national"></div>
+  <div class="field"><label for="fd-sur">Your surname</label><input id="fd-sur" type="text" autocomplete="family-name"></div>
   <div class="err" id="e-find" role="alert"></div>
   <div class="ok hide" id="fd-out" role="status"></div>
-  <button class="btn" type="button" id="b-find">Find</button>
+  <button class="btn" type="button" id="b-find">Find my number</button>
   <button class="link" type="button" data-go="home">Back to start</button>
 </section>
 
@@ -170,7 +247,7 @@
   <button class="link" type="button" data-go="home">Back to start</button>
 </section>
 
-<p class="copy">© 2026 All rights reserved. This app is used by the society under licence.</p>
+<p class="copy">© 2026 All rights reserved. This app is used by <span class="socname">the society</span> under licence.</p>
 </div>
 <div id="loader" class="hide" role="status" aria-live="polite"><div class="ldbox"><div class="ldlogo" aria-hidden="true"><img src="logo.jpg" alt=""></div><p id="loadtxt">Loading…</p></div></div>
 <script type="module" src="app.js"></script>
