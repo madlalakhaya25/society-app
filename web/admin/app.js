@@ -2,7 +2,7 @@
 // Admin site. Reads and changes all go through the society's server, which checks the admin's
 // role on every request (limited admins never see money) and logs every change.
 import { call, admin, isLocal, db, doc, getDoc, collection, query, where, orderBy, limit, getDocs } from './backend.js';
-import { SOCIETY_ID } from './config.js';
+import { SOCIETY_ID, SOCIETY_NAME } from './config.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -83,7 +83,7 @@ async function activate() {
     S.sid = mine.sid;
     S.me = { email: admin.session.email.toLowerCase(), name: mine.adminName || admin.session.email, role: mine.role, owner: mine.owner, popiaOk: mine.popiaOk };
     S.soc = (await getDoc(doc(db, sp()))).data() || {};
-    $('sname').textContent = S.soc.name || 'Society admin';
+    setName(S.soc.name || SOCIETY_NAME || 'Society admin');
     $('who').textContent = S.me.name;
     document.body.classList.toggle('role-full', full());
     if (!S.me.popiaOk) return popiaView();
@@ -523,3 +523,7 @@ admin.onChange((s) => {
   signedInAs = now;
   if (now) activate(); else loginView();
 });
+
+/** Society name in the header, tab title and footer (known before sign-in from config.js). */
+function setName(n) { $('sname').textContent = n; $('socname').textContent = n; document.title = n + ' · Admin'; }
+if (SOCIETY_NAME) setName(SOCIETY_NAME);

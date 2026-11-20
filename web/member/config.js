@@ -3,3 +3,6 @@
 export const SOCIETY_ID = 'busizwe-phuthuma';
 export const SUPABASE_URL = 'https://aobqjeejzbsyxapeykwn.supabase.co';
 export const SUPABASE_KEY = 'sb_publishable_omuFL8JgEVz_GKyQCfxf_w_PIOIcF1t';
+// Shown before anyone signs in (the header, the start page and the footer).
+export const SOCIETY_NAME = 'Busizwe Phuthuma';
+export const REG_FEE = 65;
