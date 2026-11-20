@@ -25,8 +25,13 @@ function show(v) {
   document.querySelectorAll('section.card').forEach((s) => s.classList.toggle('hide', s.id !== 'v-' + v));
   const h = document.querySelector('#v-' + v + ' h1'); if (h) h.focus();
   window.scrollTo(0, 0);
+  if (v === 'home') renderAcct();
 }
-function fail(boxId, e) { $(boxId).textContent = e.message || String(e); }
+function fail(boxId, e) {
+  const b = $(boxId); b.textContent = e.message || String(e);
+  b.scrollIntoView({ block: 'center', behavior: 'smooth' }); // so the message is never off-screen on a small phone
+  try { navigator.vibrate && navigator.vibrate([60, 40, 60]); } catch { /* not supported */ }
+}
 function today() { return new Date(Date.now() + 2 * 36e5).toISOString().slice(0, 10); }
 function rid() { return Math.random().toString(36).slice(2) + Date.now().toString(36); }
 function mask(name) { // "Sipho Mokoena" -> "Sipho M." so a shoulder-glance shows less
@@ -70,6 +75,40 @@ function readFile(pre) {
   });
 }
 
+/* ---------- My account summary (home) ---------- */
+let ACCT = null; // { calls, payments } for the signed-in member
+async function loadAcct() {
+  const [calls, mine] = await Promise.all([
+    getDocs(query(collection(db, `societies/${SID}/calls`), where('open', '==', true))),
+    getDocs(query(collection(db, `societies/${SID}/payments`), where('bp', '==', ME.bp))),
+  ]);
+  ACCT = { calls: calls.docs.map((d) => ({ id: d.id, ...d.data() })), payments: mine.docs.map((d) => d.data()) };
+  return ACCT;
+}
+const ms = (t) => (t && t.toMillis ? t.toMillis() : 0);
+async function renderAcct() {
+  const box = $('acct');
+  if (!member.token) { box.classList.add('hide'); return; }
+  try {
+    if (!ME) await loadMe();
+    if (!ME) { box.classList.add('hide'); return; }
+    await loadAcct();
+  } catch { box.classList.add('hide'); return; }
+  const pending = new Set(); ACCT.payments.forEach((p) => { if (p.status === 'to-check') (p.items || []).forEach((n) => pending.add(n)); });
+  const fee = Number(SOC.regFee) > 0 && ME.status === 'active';
+  const paid = (ME.regFee || {}).status === 'paid';
+  const live = (ME.family || []).filter((p) => !p.deceasedAt).length;
+  const owed = ACCT.calls.filter((c) => !(ME.calls || {})[c.id] && ME.status === 'active' && !pending.has(c.id)).length;
+  const row = (ok, label, text) => `<div class="ar ${ok ? 'yes' : 'todo'}"><span class="ai" aria-hidden="true">${ok ? '✓' : '!'}</span><span class="al">${esc(label)}</span><b>${esc(text)}</b></div>`;
+  const rows = [];
+  if (fee) rows.push(paid ? row(true, 'Registration fee', 'Paid') : pending.has('REG') ? row(true, 'Registration fee', 'Being checked') : row(false, 'Registration fee', 'Not paid yet'));
+  rows.push(live ? row(true, 'Family list', `${live} ${live === 1 ? 'person' : 'people'}`) : row(false, 'Family list', 'Not registered yet'));
+  rows.push(owed ? row(false, 'Contributions', `${owed} to pay`) : row(true, 'Contributions', 'All paid'));
+  const hold = ME.onHold && ME.onHold.since;
+  box.innerHTML = `<h2 class="sech" style="margin-top:6px">My account · ${esc(ME.bp)}</h2>${rows.join('')}${hold ? '<p class="note" style="margin-top:10px">Your family’s support is on hold because a contribution is not paid yet.</p>' : ''}`;
+  box.classList.remove('hide');
+}
+
 /* ---------- society and member data ---------- */
 async function loadSociety() {
   if (SOC) return SOC;
@@ -110,6 +149,11 @@ function open(v) {
 }
 
 /* ---------- sign in and privacy ---------- */
+const KEEP = 'bp-keep';
+try { const k = JSON.parse(localStorage.getItem(KEEP) || 'null'); if (k && k.bp) { $('in-bp').value = k.bp; $('in-cell').value = k.cell || ''; $('in-keep').checked = true; } } catch { /* storage blocked: nothing to remember */ }
+function keepDetails() { // never the secret code
+  try { if ($('in-keep').checked) localStorage.setItem(KEEP, JSON.stringify({ bp: $('in-bp').value.trim(), cell: $('in-cell').value.trim() })); else localStorage.removeItem(KEEP); } catch { /* ignore */ }
+}
 $('in-code-show').onclick = () => {
   const c = $('in-code'), on = c.type === 'password';
   c.type = on ? 'text' : 'password'; $('in-code-show').textContent = on ? 'Hide' : 'Show'; $('in-code-show').setAttribute('aria-pressed', String(on));
@@ -119,6 +163,7 @@ $('b-signin').onclick = async () => {
   try {
     const r = await run('memberSignIn', { sid: SID, bp: $('in-bp').value, cell: $('in-cell').value, code: $('in-code').value }, 'Signing in…');
     member.set(r.token); // kept only until this tab closes (shared phones)
+    keepDetails();
     $('in-code').value = ''; $('in-code').type = 'password'; $('in-code-show').textContent = 'Show';
     $('rep-step').textContent = NEXT === 'report' ? 'Step 2 of 2' : '';
     ME = null; await needMember(NEXT);
@@ -210,6 +255,17 @@ $('b-join').onclick = async () => {
 
 /* ---------- Pay ---------- */
 let OWED = [];
+/** Where each payment is: Sent -> Being checked -> Confirmed (the newest three). */
+function trackHtml(list) {
+  const recent = list.filter((p) => ['to-check', 'confirmed', 'rejected'].includes(p.status)).sort((a, b) => ms(b.receivedAt) - ms(a.receivedAt)).slice(0, 3);
+  if (!recent.length) return '';
+  return '<h2 class="sech" style="margin-top:6px">My payments</h2>' + recent.map((p) => {
+    const st = p.status === 'confirmed' ? 3 : 2, bad = p.status === 'rejected';
+    const what = (p.items || []).map((n) => (n === 'REG' ? 'Registration fee' : n)).join(', ');
+    const steps = ['Sent', 'Being checked', 'Confirmed'].map((t, i) => `<li class="${bad ? '' : i + 1 < st ? 'done' : i + 1 === st ? (st === 3 ? 'done' : 'now') : ''}"><i></i>${t}</li>`).join('');
+    return `<div class="trk"><div class="th"><b>${esc(p.no)}</b> · R${esc(p.amount)} · ${esc(what)}</div>${bad ? '<p class="err" style="display:block;margin:8px 0 0">This payment was not accepted. Please speak to an admin.</p>' : `<ol class="steps">${steps}</ol>`}</div>`;
+  }).join('');
+}
 const payItems = () => OWED.filter((o, i) => document.querySelector(`#pay-owed input[data-i="${i}"]`)?.checked);
 const payTotal = () => payItems().reduce((t, o) => t + o.amount, 0);
 async function renderPay() {
@@ -233,11 +289,12 @@ async function renderPay() {
     calls.docs.forEach((d) => { const c = d.data(); if (!(ME.calls || {})[d.id] && !pending.has(d.id) && ME.status === 'active') OWED.push({ no: d.id, label: `Bereavement contribution for the late ${c.person}`, amount: Number(c.amount || SOC.levy) }); });
     $('pay-owed').innerHTML = OWED.map((o, i) => `<label class="check"><input type="checkbox" data-i="${i}" checked><span><span class="amt">R${esc(o.amount)}</span> · ${esc(o.label)}</span></label>`).join('');
     $('pay-none').classList.toggle('hide', OWED.length > 0);
+    $('pay-track').innerHTML = trackHtml(mine.docs.map((d) => d.data()));
     $('pay-other').innerHTML = ((ME.regFee || {}).status === 'paid' ? '<div class="note">Already paid: Registration fee.</div>' : '')
       + (pendNos.length ? `<div class="note">Waiting for an admin to check: ${esc(pendNos.join(', '))}.</div>` : '');
     const b = SOC.bank || {};
-    $('pay-bank').innerHTML = [['Bank', b.bank], ['Account name', b.accountName], ['Account number', b.accountNumber], ['Branch code', b.branchCode], ['Reference', ME.bp]]
-      .filter((x) => x[1]).map((x) => `<div class="bk"><span>${esc(x[0])}</span><b>${esc(x[1])}</b></div>`).join('');
+    $('pay-bank').innerHTML = [['Bank', b.bank], ['Account name', b.accountName], ['Account number', b.accountNumber, 1], ['Branch code', b.branchCode], ['Reference', ME.bp, 1]]
+      .filter((x) => x[1]).map((x) => `<div class="bk${x[2] ? ' hascpy' : ''}"><span>${esc(x[0])}</span><b>${esc(x[1])}</b>${x[2] ? `<button class="cpy" type="button" data-copy="${esc(x[1])}" aria-label="Copy ${esc(x[0])}">Copy</button>` : ''}</div>`).join('');
     $('pay-date').value = today(); $('pay-date').max = today();
     const sum = () => { $('pay-total').textContent = 'R' + payTotal(); };
     $('pay-owed').onchange = sum; sum();
@@ -310,7 +367,13 @@ $('rep-dod').addEventListener('change', () => { $('rep-echo').textContent = dodW
 /* The "received" screen after a payment or a support request. */
 function done(h, box, what, next) {
   $('ok-h').textContent = h; $('ok-box').textContent = box; $('ok-what').textContent = what; $('ok-next').textContent = next;
-  const ic = $('ok-icon'); ic.classList.remove('go'); void ic.offsetWidth; ic.classList.add('go');
+  const ic = $('ok-icon'); ic.classList.remove('go'); ic.querySelectorAll('i').forEach((x) => x.remove());
+  if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    for (let i = 0; i < 14; i++) { const c = document.createElement('i'), a = (i / 14) * 6.283, r = 70 + Math.random() * 40; c.style.cssText = `--x:${Math.round(Math.cos(a) * r)}px;--y:${Math.round(Math.sin(a) * r)}px;--r:${Math.round(Math.random() * 360)}deg;animation-delay:${(Math.random() * 0.2).toFixed(2)}s;background:${i % 3 ? '#E39B2D' : '#14336B'}`; ic.appendChild(c); }
+  }
+  void ic.offsetWidth; ic.classList.add('go');
+  try { navigator.vibrate && navigator.vibrate([40, 30, 80]); } catch { /* not supported */ }
+  $('ok-wa').href = 'https://wa.me/?text=' + encodeURIComponent(`${SOCIETY_NAME || 'Busizwe Phuthuma'}: ${box}. ${what} Please keep this number.`);
   show('done');
 }
 
@@ -330,6 +393,30 @@ $('b-find').onclick = async () => {
   } catch (e) { fail('e-find', e); }
 };
 
+/* Tap to copy (account number and reference). */
+document.addEventListener('click', async (ev) => {
+  const b = ev.target.closest('[data-copy]'); if (!b) return;
+  const v = b.dataset.copy;
+  try { await navigator.clipboard.writeText(v); } catch {
+    const t = document.createElement('textarea'); t.value = v; document.body.appendChild(t); t.select(); try { document.execCommand('copy'); } catch { /* ignore */ } t.remove();
+  }
+  b.textContent = 'Copied'; b.classList.add('done'); $('pay-copy-help').textContent = 'Copied: ' + v;
+  try { navigator.vibrate && navigator.vibrate(25); } catch { /* not supported */ }
+  setTimeout(() => { b.textContent = 'Copy'; b.classList.remove('done'); }, 1600);
+});
+
+/* Add to home screen. Android offers its own prompt; iPhones need the Share button. */
+let DEFER = null;
+const standalone = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); DEFER = e; if (!standalone()) $('inst').classList.remove('hide'); });
+if (!standalone() && /iphone|ipad|ipod/i.test(navigator.userAgent)) $('inst').classList.remove('hide');
+$('inst-go').onclick = async () => {
+  if (DEFER) { DEFER.prompt(); await DEFER.userChoice.catch(() => {}); DEFER = null; $('inst').classList.add('hide'); return; }
+  const h = $('inst-help'); h.textContent = 'On an iPhone: tap the Share button in Safari, then “Add to Home Screen”.'; h.classList.remove('hide');
+};
+window.addEventListener('appinstalled', () => $('inst').classList.add('hide'));
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+
 /* ---------- navigation ---------- */
 document.addEventListener('click', (ev) => {
   const t = ev.target.closest('[data-go]'); if (!t) return;
@@ -338,3 +425,4 @@ document.addEventListener('click', (ev) => {
 });
 function alertBox(e) { show('home'); const p = document.createElement('p'); p.className = 'err'; p.textContent = e.message || String(e); $('v-home').prepend(p); setTimeout(() => p.remove(), 6000); }
 loadSociety().catch(() => {});
+if (member.token) renderAcct();

@@ -29,7 +29,7 @@ async function run(name, data, text) {
 }
 /** Background save: the screen moves on at once; a problem is shown when the server answers. */
 function runBg(name, data, onOk, onFail) { run(name, data, false).then(onOk || (() => {}), (e) => { toast(e.message); if (onFail) onFail(e); }); }
-function view(html) { $('app').innerHTML = html; $('app').focus(); window.scrollTo(0, 0); }
+function view(html) { flushUndo(); S.cur = ''; $('app').innerHTML = html; $('app').focus(); window.scrollTo(0, 0); }
 const back = (to = 'home', label = 'Home') => `<button class="back" type="button" data-go="${to}">‹ ${label}</button>`;
 function twoStep(b, fn) {
   if (b.dataset.armed) { delete b.dataset.armed; fn(b); return; }
@@ -110,6 +110,7 @@ function popiaView() {
 /* ---------- data ---------- */
 async function loadRoster() { S.roster = ((await getDoc(doc(db, sp() + '/stats/roster'))).data() || {}).list || []; return S.roster; }
 async function loadTodo() {
+  if (S.inflight) await S.inflight.catch(() => {});
   const qs = [
     getDocs(query(collection(db, sp() + '/approvals'), where('status', '==', 'waiting'))),
     getDocs(query(collection(db, sp() + '/requests'), where('status', 'in', ['pending', 'approved', 'disputed']))),
@@ -118,6 +119,7 @@ async function loadTodo() {
   const [a, r, p] = await Promise.all(qs);
   const sortT = (x, k) => x.sort((m, n) => ((m[k] && m[k].toMillis ? m[k].toMillis() : 0) - (n[k] && n[k].toMillis ? n[k].toMillis() : 0)));
   S.todo = { approvals: sortT(a.docs.map((d) => d.data()), 'submittedAt'), requests: sortT(r.docs.map((d) => d.data()), 'receivedAt'), payments: p ? sortT(p.docs.map((d) => d.data()), 'receivedAt') : [] };
+  updateTitle();
   return S.todo;
 }
 function summary() {
@@ -146,6 +148,7 @@ async function home() {
       ${today('requests', 'i-candle', 'Support requests', t.requests.length)}</div>
     <h2 class="sec">Numbers <small>Swipe for more ›</small></h2>
     <div class="stats">${stat(s.active + ' / ' + s.max, 'Active members')}${stat(s.fully, 'Fully active')}${stat(s.fee, 'Registration fee paid')}${stat(s.waiting, 'Waiting list')}${stat(s.hold, 'Support on hold')}${stat(s.nofam, 'No family list')}</div>
+    ${homeCharts(s)}
     <h2 class="sec">Members</h2><div class="grid">
       ${tile('find', 'i-search', 'Find a member')}
       ${tile('reg', 'i-receipt', 'Registration fee and status', s.active - s.fee)}
@@ -163,11 +166,14 @@ async function home() {
       <button type="button" class="fin" data-go="errors">System errors <span>›</span></button>
       <button type="button" data-go="pin">Change my PIN <span>›</span></button>
       ${S.me.owner ? '<button type="button" data-go="admins">Admins and PINs <span>›</span></button><button type="button" data-go="popiastats">POPIA acceptance <span>›</span></button>' : ''}
-      <button type="button" class="fin" data-go="tools">Repair tools <span>›</span></button></div></details>
+      <button type="button" class="fin" data-go="tools">Repair tools <span>›</span></button>
+      <button type="button" id="inst-adm" class="hide">Add this page to your home screen <span>›</span></button></div></details>
     <button class="btn alt" id="out" type="button">Sign out</button></section>`);
+  S.cur = 'home'; S.filter = '';
   const find = () => { const q = $('hq').value.trim(); findView(q); };
   $('hqgo').onclick = find; $('hq').onkeydown = (e) => { if (e.key === 'Enter') find(); };
   $('out').onclick = () => admin.signOut();
+  if (deferredInstall) { $('inst-adm').classList.remove('hide'); $('inst-adm').onclick = () => { deferredInstall.prompt(); deferredInstall = null; $('inst-adm').classList.add('hide'); }; }
 }
 
 /* ---------- to do ---------- */
@@ -176,6 +182,7 @@ async function todoView(tab) {
   view(`<section>${back()}<h1>To do</h1><div class="tabs">
     <button type="button" class="fin" data-tab="payments">Payments</button><button type="button" data-tab="approvals">Family</button><button type="button" data-tab="requests">Support</button></div>
     <div id="thanksbox" aria-live="polite"></div><div id="todolist"><div class="skel"><i></i><i></i><i class="s"></i></div></div></section>`);
+  S.cur = 'todo';
   await loadTodo().catch((e) => toast(e.message));
   renderTodo();
 }
@@ -195,12 +202,12 @@ function payCard(x, i) {
     ${x.checks ? `<div class="warn">${esc(x.checks)}</div>` : ''}
     ${slipBtn(x, 'View proof of payment')}
     <p class="muted">Check the money is in the bank account before you confirm.</p>
-    <div class="row"><button class="btn bad" type="button" data-pay="${i}" data-d="rejected">Reject</button><button class="btn ok" type="button" data-pay="${i}" data-d="confirmed">Confirm</button></div></div>`;
+    <button class="btn bad" type="button" data-pay="${i}" data-d="rejected">Reject</button>${swipe('pay', i, 'confirmed', 'Slide to confirm')}</div>`;
 }
 function appCard(x, i) {
   return `<div class="card"><h2 style="margin-top:0">${esc(x.person.name)}</h2>
     ${kv([['Member', x.bp + ' · ' + x.member], ['Relationship', x.person.relationship], ['As', x.person.role === 'next-of-kin' ? 'Next of kin' : 'Dependant'], ['Keyed in by', x.keyedBy], ['Sent', fmtWhen(x.submittedAt)]])}
-    <div class="row"><button class="btn bad" type="button" data-app="${i}" data-ok="0">Reject</button><button class="btn ok" type="button" data-app="${i}" data-ok="1">Approve</button></div></div>`;
+    <button class="btn bad" type="button" data-app="${i}" data-ok="0">Reject</button>${swipe('app', i, '1', 'Slide to approve')}</div>`;
 }
 function reqCard(x, i) {
   const st = x.status;
@@ -242,20 +249,162 @@ function slipLink(x) {
   return old ? ` · ${esc(old)}` : '';
 }
 async function openFile(path) {
-  const w = window.open('', '_blank');
-  try { const r = await run('adminFileLink', { path }, 'Opening…'); if (w) w.location = r.url; else location.href = r.url; }
-  catch (e) { if (w) w.close(); toast(e.message); }
+  try {
+    const r = await run('adminFileLink', { path }, 'Opening…');
+    if (/\.pdf(\?|$)/i.test(path)) { window.open(r.url, '_blank', 'noopener'); return; }
+    openLightbox(r.url);
+  } catch (e) { toast(e.message); }
+}
+/** The slip opens large on this page. Pinch to zoom on a phone, or tap the picture to zoom in and out. */
+function openLightbox(url) {
+  closeLightbox();
+  const d = document.createElement('div'); d.id = 'lb'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', 'Proof of payment');
+  d.innerHTML = `<div class="lbbar"><button type="button" class="btn" data-lbclose="1">Close</button><button type="button" class="btn alt" data-zoom="1">Zoom</button><a class="btn alt" href="${esc(url)}" target="_blank" rel="noopener">Open in new tab</a></div><div class="lbbox"><img alt="Proof of payment" src="${esc(url)}"></div>`;
+  d.querySelector('img').onerror = () => { closeLightbox(); window.open(url, '_blank', 'noopener'); };
+  d.querySelector('img').onclick = zoomToggle;
+  document.body.appendChild(d);
+  d.querySelector('button').focus();
+}
+function zoomToggle() { const i = document.querySelector('#lb img'); if (i) i.classList.toggle('big'); }
+function closeLightbox() { const d = $('lb'); if (d) d.remove(); }
+
+/* ---------- swipe to confirm, and 5 seconds to undo ---------- */
+function swipe(kind, i, val, label) {
+  return `<div class="swipe" role="button" tabindex="0" aria-label="${esc(label)}. Or press Enter." data-sw="${kind}" data-i="${i}" data-v="${esc(val)}"><span class="swt">${esc(label)}</span><span class="swk" aria-hidden="true">›</span></div>`;
+}
+function swipeDone(el) { return el.dataset.sw === 'pay' ? decidePay(Number(el.dataset.i), el.dataset.v) : decideApp(Number(el.dataset.i), el.dataset.v === '1'); }
+let drag = null;
+document.addEventListener('pointerdown', (ev) => {
+  const k = ev.target.closest('.swk'); if (!k) return;
+  const el = k.parentElement; drag = { el, k, x0: ev.clientX, max: el.clientWidth - k.offsetWidth - 8 };
+  k.setPointerCapture(ev.pointerId); el.classList.add('drag'); ev.preventDefault();
+});
+document.addEventListener('pointermove', (ev) => {
+  if (!drag) return;
+  const dx = Math.max(0, Math.min(drag.max, ev.clientX - drag.x0));
+  drag.dx = dx; drag.k.style.transform = `translateX(${dx}px)`; drag.el.style.setProperty('--p', dx / drag.max);
+});
+const endDrag = () => {
+  if (!drag) return;
+  const { el, k, dx = 0, max } = drag; drag = null; el.classList.remove('drag');
+  if (dx >= max * 0.85) { k.style.transform = `translateX(${max}px)`; if (navigator.vibrate) navigator.vibrate(30); swipeDone(el); }
+  else { k.style.transform = ''; el.style.setProperty('--p', 0); }
+};
+document.addEventListener('pointerup', endDrag); document.addEventListener('pointercancel', endDrag);
+document.addEventListener('keydown', (ev) => { if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.classList && ev.target.classList.contains('swipe')) { ev.preventDefault(); swipeDone(ev.target); } });
+
+let U = null;
+function queueUndo(msg, commit, undo) {
+  flushUndo();
+  U = { commit, undo, t: setTimeout(flushUndo, 5000) };
+  let b = $('undo'); if (!b) { b = document.createElement('div'); b.id = 'undo'; b.setAttribute('role', 'status'); document.body.appendChild(b); }
+  b.innerHTML = `<span>${esc(msg)}</span><button type="button" data-undo="1">Undo</button>`;
+}
+function flushUndo() {
+  if (!U) return; const u = U; U = null; clearTimeout(u.t);
+  const b = $('undo'); if (b) b.remove();
+  S.inflight = Promise.resolve(u.commit()).catch((e) => { toast(e.message); if ($('todolist')) todoView(S.tab); });
+}
+function doUndo() {
+  if (!U) return; const u = U; U = null; clearTimeout(u.t);
+  const b = $('undo'); if (b) b.remove();
+  u.undo(); toast('Undone. Nothing was saved.');
+}
+function decidePay(i, d) {
+  const x = S.todo.payments[i]; if (!x) return;
+  S.todo.payments.splice(i, 1); renderTodo(); updateTitle();
+  queueUndo(`${x.no} ${d === 'confirmed' ? 'confirmed' : 'rejected'}`,
+    () => run('adminDecidePayment', { no: x.no, decision: d }, false).then((r) => { if (r.thanks) addThanks(r.thanks); }),
+    () => { S.todo.payments.splice(i, 0, x); renderTodo(); updateTitle(); });
+}
+function decideApp(i, ok) {
+  const x = S.todo.approvals[i]; if (!x) return;
+  S.todo.approvals.splice(i, 1); renderTodo(); updateTitle();
+  queueUndo(ok ? 'Approved' : 'Rejected',
+    () => run('adminDecideApproval', { id: x.id, approve: ok }, false),
+    () => { S.todo.approvals.splice(i, 0, x); renderTodo(); updateTitle(); });
 }
 
+/* ---------- live counts, tab title, dark-mode-safe charts ---------- */
+const todoCount = () => S.todo.payments.length + S.todo.approvals.length + S.todo.requests.length;
+function updateTitle() { const n = S.me ? todoCount() : 0; document.title = (n ? `(${n}) ` : '') + (S.name || 'Admin') + ' · Admin'; }
+function paintBadges() {
+  document.querySelectorAll('.today [data-tab]').forEach((b) => {
+    const n = S.todo[b.dataset.tab].length, g = b.querySelector('.badge'); if (!g) return;
+    g.textContent = n; g.classList.toggle('zero', !n); b.classList.toggle('is-zero', !n);
+  });
+}
+setInterval(async () => {
+  if (!S.me || document.hidden || U || drag || !['home', 'todo'].includes(S.cur)) return;
+  try {
+    const before = todoCount();
+    await loadTodo();
+    if (S.cur === 'home') paintBadges();
+    else if (S.cur === 'todo' && !($('todolist') && $('todolist').contains(document.activeElement)) && todoCount() !== before) { renderTodo(); toast('New items to check'); }
+  } catch (e) { /* try again next minute */ }
+}, 60000);
+const mLabel = (k) => new Date(k + '-01T00:00:00').toLocaleDateString('en-ZA', { month: 'short' });
+function barsSvg(items, fmt) {
+  if (!items.length) return '';
+  const W = 320, H = 150, pad = 22, max = Math.max(...items.map((x) => x.v), 1), bw = Math.min(34, (W - 2 * pad) / items.length - 6);
+  const step = (W - 2 * pad) / items.length;
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Bar chart">${items.map((x, i) => {
+    const h = Math.round((H - 44) * x.v / max), cx = pad + step * i + step / 2;
+    return `<rect x="${cx - bw / 2}" y="${H - 24 - h}" width="${bw}" height="${Math.max(h, 1)}" rx="4" class="bar1"/><text x="${cx}" y="${H - 8}" text-anchor="middle" class="ax">${esc(x.l)}</text><text x="${cx}" y="${H - 28 - h}" text-anchor="middle" class="val">${esc(fmt(x.v))}</text>`;
+  }).join('')}</svg>`;
+}
+function lineSvg(pts) {
+  if (pts.length < 2) return '';
+  const W = 320, H = 130, pad = 18, max = Math.max(...pts.map((p) => p.v), 1), min = Math.min(...pts.map((p) => p.v)), span = Math.max(max - min, 1);
+  const X = (i) => pad + (W - 2 * pad) * i / (pts.length - 1), Y = (v) => H - 26 - (H - 48) * (v - min) / span;
+  const d = pts.map((p, i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)} ${Y(p.v).toFixed(1)}`).join(' ');
+  const last = pts[pts.length - 1];
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Line chart"><path d="${d}" class="ln"/><circle cx="${X(pts.length - 1)}" cy="${Y(last.v)}" r="4.5" class="dot"/>
+    <text x="${pad}" y="${H - 6}" class="ax">${esc(pts[0].l)}</text><text x="${W - pad}" y="${H - 6}" text-anchor="end" class="ax">${esc(last.l)}</text><text x="${X(pts.length - 1) - 6}" y="${Y(last.v) - 9}" text-anchor="end" class="val">${last.v}</text></svg>`;
+}
+function growth() {
+  const act = S.roster.filter((e) => e.st !== 'left' && e.j), by = {};
+  act.forEach((e) => { const k = new Date(e.j).toISOString().slice(0, 7); by[k] = (by[k] || 0) + 1; });
+  const keys = Object.keys(by).sort(); if (keys.length < 2) return [];
+  let run = 0; return keys.map((k) => ({ l: mLabel(k) + ' ' + k.slice(2, 4), v: (run += by[k]) })).slice(-12);
+}
+function homeCharts(s) {
+  const pct = s.active ? Math.round(100 * s.fee / s.active) : 0, g = growth();
+  return `<details class="more" id="charts"><summary>Charts</summary>
+    <h3 class="ch">Registration fee paid</h3><p class="muted" style="margin:0">${s.fee} of ${s.active} active members (${pct}%)</p><div class="bar big"><i style="width:${pct}%"></i></div>
+    ${g.length ? `<h3 class="ch">Members over time</h3>${lineSvg(g)}` : ''}</details>`;
+}
+
+/* ---------- keyboard shortcuts (computer) ---------- */
+document.addEventListener('keydown', (ev) => {
+  if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+  const t = ev.target, typing = t && /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName);
+  if (ev.key === 'Escape') { closeLightbox(); const h = $('kbhelp'); if (h) h.remove(); return; }
+  if (typing || !S.me) return;
+  if (ev.key === '/') { ev.preventDefault(); if ($('hq')) $('hq').focus(); else if ($('fq')) $('fq').focus(); else findView(''); return; }
+  if (ev.key === '?') { const h = $('kbhelp'); if (h) return h.remove(); const d = document.createElement('div'); d.id = 'kbhelp'; d.className = 'card';
+    d.innerHTML = '<h2 style="margin-top:0">Keyboard shortcuts</h2><p><kbd>/</kbd> Find a member</p><p><kbd>C</kbd> Confirm or approve the first item</p><p><kbd>R</kbd> Reject the first item</p><p><kbd>Z</kbd> Undo</p><p><kbd>Esc</kbd> Close this or a picture</p><p><kbd>?</kbd> Show or hide this</p>'; document.body.appendChild(d); return; }
+  const k = ev.key.toLowerCase();
+  if (k === 'z') return doUndo();
+  if (!$('todolist') || (S.tab !== 'payments' && S.tab !== 'approvals')) return;
+  if (k === 'c') { if (S.tab === 'payments') { if (full()) decidePay(0, 'confirmed'); } else decideApp(0, true); }
+  if (k === 'r') { if (S.tab === 'payments') { if (full()) decidePay(0, 'rejected'); } else decideApp(0, false); }
+});
 /* ---------- find and member page ---------- */
+const FILTERS = [['fee', 'Fee not paid'], ['nofam', 'No family list'], ['hold', 'On hold'], ['waiting', 'Waiting list']];
+const FTEST = { fee: (e) => e.st === 'active' && e.fee !== 'paid', nofam: (e) => e.st === 'active' && !e.fam, hold: (e) => !!e.hold, waiting: (e) => e.st === 'waiting' };
 function findView(q) {
-  view(`<section>${back()}<h1>Find a member</h1><div class="hsearch"><input id="fq" type="search" placeholder="Name, BP or cellphone" value="${esc(q || '')}" autocomplete="off"></div><div id="fres"></div></section>`);
+  S.filter = S.filter || '';
+  view(`<section>${back()}<h1>Find a member</h1><div class="hsearch"><input id="fq" type="search" placeholder="Name, BP or cellphone (press / to jump here)" value="${esc(q || '')}" autocomplete="off"></div>
+    <div class="chips" role="group" aria-label="Filters">${FILTERS.map(([k, l]) => `<button type="button" class="chip2 ${S.filter === k ? 'on' : ''}" aria-pressed="${S.filter === k}" data-filter="${k}">${l}</button>`).join('')}</div><div id="fres"></div></section>`);
   const go = async () => {
     if (!S.roster.length) await loadRoster();
-    const s = $('fq').value.trim().toLowerCase(), d = s.replace(/\D/g, '');
-    const hits = s.length < 2 ? [] : S.roster.filter((e) => `${e.bp} ${e.n} ${e.s}`.toLowerCase().includes(s) || (d.length >= 4 && e.c.includes(d))).slice(0, 50);
-    $('fres').innerHTML = s.length < 2 ? '<p class="muted">Type at least 2 letters.</p>' : !hits.length ? '<p class="muted">No member found.</p>'
-      : hits.map((e) => `<button class="item" type="button" data-bp="${esc(e.bp)}"><span class="nm">${esc(e.bp)} · ${esc(e.n)} ${esc(e.s)}</span><span class="sub">${esc(e.st)}${e.fa ? ' · fully active' : ''}${e.hold ? ' · on hold' : ''}</span></button>`).join('');
+    const s = $('fq').value.trim().toLowerCase(), d = s.replace(/\D/g, ''), f = FTEST[S.filter];
+    const pool = f ? S.roster.filter(f) : S.roster;
+    const hits = (s.length < 2 ? (f ? pool : []) : pool.filter((e) => `${e.bp} ${e.n} ${e.s}`.toLowerCase().includes(s) || (d.length >= 4 && e.c.includes(d))));
+    const shown = hits.slice(0, 60);
+    $('fres').innerHTML = !shown.length ? `<p class="muted">${s.length < 2 && !f ? 'Type at least 2 letters, or pick a filter.' : 'No member found.'}</p>`
+      : `<p class="muted">${hits.length} member${hits.length === 1 ? '' : 's'}${hits.length > shown.length ? ' (showing ' + shown.length + ')' : ''}</p>` + shown.map((e) => `<button class="item" type="button" data-bp="${esc(e.bp)}"><span class="nm">${esc(e.bp)} · ${esc(e.n)} ${esc(e.s)}</span><span class="sub">${esc(e.st)}${e.fa ? ' · fully active' : ''}${e.hold ? ' · on hold' : ''}</span></button>`).join('');
   };
   $('fq').oninput = go; go(); $('fq').focus();
 }
@@ -351,7 +500,8 @@ async function reportView() {
   pays.forEach((p) => { const k = mk(p.decidedAt || p.receivedAt); months[k] = months[k] || { in: 0, reg: 0, con: 0, out: 0, n: 0 }; months[k].in += Number(p.amount || 0); months[k].n++; (p.items || []).includes('REG') ? months[k].reg++ : months[k].con++; });
   reqs.forEach((r) => { const k = mk(r.paidAt); months[k] = months[k] || { in: 0, reg: 0, con: 0, out: 0, n: 0 }; months[k].out += Number(S.soc.payout || 0); });
   const rows = Object.keys(months).sort().reverse();
-  view(`<section>${back()}<h1>Monthly report</h1>${rows.length ? `<div class="card"><table style="width:100%;border-collapse:collapse"><thead><tr><th align="left">Month</th><th align="right">Money in</th><th align="right">Payments</th><th align="right">Paid out</th></tr></thead><tbody>
+  const chartItems = Object.keys(months).filter((k) => k !== 'unknown').sort().slice(-8).map((k) => ({ l: mLabel(k), v: months[k].in }));
+  view(`<section>${back()}<h1>Monthly report</h1>${rows.length ? `<div class="card"><h3 class="ch" style="margin-top:0">Money in per month</h3>${barsSvg(chartItems, (v) => 'R' + (v >= 1000 ? Math.round(v / 100) / 10 + 'k' : v))}</div><div class="card"><table style="width:100%;border-collapse:collapse"><thead><tr><th align="left">Month</th><th align="right">Money in</th><th align="right">Payments</th><th align="right">Paid out</th></tr></thead><tbody>
     ${rows.map((k) => `<tr><td>${esc(k)}</td><td align="right">${R(months[k].in)}</td><td align="right">${months[k].n}</td><td align="right">${R(months[k].out)}</td></tr>`).join('')}</tbody></table></div>
     <p class="muted">Money in counts confirmed payments by the month they were confirmed. Paid out counts support requests marked paid.</p>` : empty('No confirmed payments yet.')}</section>`);
 }
@@ -511,18 +661,12 @@ document.addEventListener('click', (ev) => {
   if (d.tab && t.closest('.tabs')) { S.tab = d.tab; return renderTodo(); }
   if (d.bp) return memberView(d.bp);
   if (d.file) return openFile(d.file);
-  if (d.pay != null) return twoStep(t, () => {
-    const x = S.todo.payments[Number(d.pay)]; if (!x) return;
-    S.todo.payments.splice(Number(d.pay), 1); renderTodo();
-    toast(`${x.no} ${d.d === 'confirmed' ? 'confirmed' : 'rejected'}. Saving…`);
-    runBg('adminDecidePayment', { no: x.no, decision: d.d }, (r) => { if (r.thanks) addThanks(r.thanks); }, () => todoView('payments'));
-  });
-  if (d.app != null) return twoStep(t, () => {
-    const x = S.todo.approvals[Number(d.app)]; if (!x) return;
-    S.todo.approvals.splice(Number(d.app), 1); renderTodo();
-    toast((d.ok === '1' ? 'Approved' : 'Rejected') + '. Saving…');
-    runBg('adminDecideApproval', { id: x.id, approve: d.ok === '1' }, null, () => todoView('approvals'));
-  });
+  if (d.pay != null) return decidePay(Number(d.pay), d.d);
+  if (d.app != null) return decideApp(Number(d.app), d.ok === '1');
+  if (d.zoom) return zoomToggle();
+  if (d.lbclose) return closeLightbox();
+  if (d.undo) return doUndo();
+  if (d.filter != null) { S.filter = S.filter === d.filter ? '' : d.filter; return findView($('fq') ? $('fq').value : ''); }
   if (d.req != null) {
     const i = Number(d.req), x = S.todo.requests[i], v = (id) => ($(id + i) ? $(id + i).value : undefined);
     return run('adminUpdateRequest', { no: x.no, status: v('st') || x.status, phoned: $('ph' + i) ? $('ph' + i).checked : undefined, idNumber: v('id'), bankRef: v('br'), paidTo: v('pt'), note: v('nt') }, 'Saving…')
@@ -540,6 +684,12 @@ admin.onChange((s) => {
   if (now) activate(); else loginView();
 });
 
+let deferredInstall = null;
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredInstall = e; const b = $('inst-adm'); if (b) { b.classList.remove('hide'); b.onclick = () => { deferredInstall.prompt(); deferredInstall = null; b.classList.add('hide'); }; } });
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+document.addEventListener('visibilitychange', () => { if (document.hidden) flushUndo(); });
+window.addEventListener('pagehide', flushUndo);
+
 /** Society name in the header, tab title and footer (known before sign-in from config.js). */
-function setName(n) { $('sname').textContent = n; $('socname').textContent = n; document.title = n + ' · Admin'; }
+function setName(n) { $('sname').textContent = n; $('socname').textContent = n; S.name = n; updateTitle(); }
 if (SOCIETY_NAME) setName(SOCIETY_NAME);
