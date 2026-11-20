@@ -370,7 +370,6 @@ async function adminsView() {
   }, (e) => toast(e.message))); });
   $('app').querySelectorAll('[data-rmadm]').forEach((b) => { b.onclick = () => twoStep(b, () => run('adminSetAdmin', { email: b.dataset.rmadm, role: null }, 'Removing…').then(() => { toast('Removed. Their access stopped at once.'); adminsView(); }, (e) => toast(e.message))); });
 }
-<<<<<<< HEAD
 /* ---------- WhatsApp work list (invites with a new code, family-list reminders) ---------- */
 const SEND = { kind: 'invite', group: '', list: [], i: 0 };
 async function sendView() {
@@ -431,7 +430,6 @@ async function dupsView() {
   }; });
 }
 
-=======
 async function errorsView() {
   busy(true);
   let rows = [];
@@ -463,7 +461,6 @@ async function popiaStatsView() {
     <h2 class="sec">Not accepted yet (${r.missing.length})</h2>
     ${r.missing.length ? r.missing.map((m) => `<div class="urow"><button class="item" type="button" data-bp="${esc(m.bp)}"><span class="nm">${esc(m.bp)} · ${esc(m.name)}</span></button>${wa(m.cell, '') ? `<a class="mini" href="${esc(wa(m.cell, msg(m)))}" target="_blank" rel="noopener">Remind</a>` : ''}</div>`).join('') : empty('Everyone has accepted.')}</section>`);
 }
->>>>>>> origin/main
 function toolsView() {
   view(`<section>${back()}<h1>Repair tools</h1><div class="card"><p>Rebuild the member list used by the admin screens from the member records.</p><button class="btn alt" type="button" id="t-ro">Rebuild member list</button>
     <p style="margin-top:18px">Check the 48-hour rule now instead of waiting for the next automatic check.</p><button class="btn alt" type="button" id="t-hold">Check unpaid contributions now</button></div></section>`);
@@ -487,15 +484,12 @@ document.addEventListener('click', (ev) => {
     if (v === 'add') return addView();
     if (v === 'admins') return adminsView();
     if (v === 'tools') return toolsView();
-<<<<<<< HEAD
     if (v === 'send') return sendView();
     if (v === 'week') return weekView();
     if (v === 'dups') return dupsView();
-=======
     if (v === 'errors') return errorsView();
     if (v === 'pin') return pinView();
     if (v === 'popiastats') return popiaStatsView();
->>>>>>> origin/main
   }
   if (d.remind) { const [callId, bp] = d.remind.split('|'); run('adminMarkReminded', { callId, bp }, false).then(() => { t.textContent = 'Reminded ✓'; t.classList.add('done'); }, () => {}); return; }
   if (d.tab && t.closest('.tabs')) { S.tab = d.tab; return renderTodo(); }

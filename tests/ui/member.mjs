@@ -33,6 +33,8 @@ const SID = 'busizwe-phuthuma';
   await p.click('#v-pay [data-go="home"]'); await p.click('[data-go="pay"]'); await p.waitForTimeout(1200); await shot('7-pay-again'); log('pay again: ' + (await p.textContent('#pay-owed')).slice(0, 60));
   await p.click('#v-pay [data-go="home"]'); await p.click('[data-go="report"]'); await p.waitForTimeout(600); await shot('8-report'); log('report: ' + (await p.textContent('#rep-block')).slice(0, 60));
   await p.click('#v-report [data-go="home"]'); await p.click('[data-go="find"]'); await p.fill('#fd-cell', '0821234567'); await p.fill('#fd-sur', 'testmember'); await p.click('#b-find'); await p.waitForSelector('#fd-out:not(.hide)'); log('find: ' + await p.textContent('#fd-out')); await shot('9-find');
+  await p.click('#v-find [data-go="home"]'); await p.click('[data-go="join"]'); await p.fill('#jn-n', 'Zodwa'); await p.fill('#jn-s', 'Testjoin'); await p.fill('#jn-c', '0839876543');
+  await p.click('#b-join'); await p.waitForSelector('#jn-out:not(.hide)'); log('join: ' + (await p.textContent('#jn-out')).slice(0, 60)); await shot('10-join');
   console.log('ERRORS', JSON.stringify(errs));
   await b.close(); site.close();
 })().catch((e) => { console.error('FAILED', e.message); process.exit(1); });
