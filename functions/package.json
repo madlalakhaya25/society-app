@@ -1,0 +1,17 @@
+{
+  "name": "society-app-functions",
+  "private": true,
+  "license": "UNLICENSED",
+  "description": "Cloud Functions for society-app. Copyright (c) 2026 Khaya Madlala. All rights reserved.",
+  "main": "src/index.js",
+  "engines": { "node": "22" },
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "serve": "firebase emulators:start --only functions,firestore,auth",
+    "deploy": "firebase deploy --only functions"
+  },
+  "dependencies": {
+    "firebase-admin": "^14.5.1",
+    "firebase-functions": "^7.4.0"
+  }
+}

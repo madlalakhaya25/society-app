@@ -1,0 +1,57 @@
+# Copyright (c) 2026 Khaya Madlala. All rights reserved.
+name: Test and deploy
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci --prefix functions
+      - run: npm test --prefix functions
+  rules:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - run: npm ci --prefix tests
+      - run: npm ci --prefix functions
+      - run: npm test --prefix tests
+      - name: Member end-to-end tests (made-up data)
+        run: |
+          echo "CODE_PEPPER=emulator-test-pepper" > functions/.secret.local
+          npm run test:int --prefix tests
+  deploy:
+    # Publishes to Firebase only from main, and only once the FIREBASE_SERVICE_ACCOUNT secret has been added.
+    needs: [test, rules]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      HAS_KEY: ${{ secrets.FIREBASE_SERVICE_ACCOUNT != '' }}
+    steps:
+      - uses: actions/checkout@v4
+        if: env.HAS_KEY == 'true'
+      - uses: actions/setup-node@v4
+        if: env.HAS_KEY == 'true'
+        with: { node-version: 22 }
+      - run: npm ci --prefix functions
+        if: env.HAS_KEY == 'true'
+      - name: Deploy rules and functions
+        if: env.HAS_KEY == 'true'
+        run: |
+          echo '${{ secrets.FIREBASE_SERVICE_ACCOUNT }}' > "$RUNNER_TEMP/sa.json"
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
+          npx -y firebase-tools@latest deploy --project society-app-a8c32 --only firestore,storage,functions --non-interactive
+          rm -f "$RUNNER_TEMP/sa.json"
+      - name: Not set up yet
+        if: env.HAS_KEY != 'true'
+        run: echo "FIREBASE_SERVICE_ACCOUNT secret not set; skipping deploy."
