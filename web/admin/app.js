@@ -281,11 +281,15 @@ async function listView(kind) {
   const act = S.roster.filter((e) => e.st === 'active');
   const L = kind === 'reg' ? act.filter((e) => e.fee !== 'paid') : act.filter((e) => !e.fam);
   const title = kind === 'reg' ? 'Registration fee not paid' : 'Members without a family list';
+  const now = Date.now(), dayOf = (ms) => new Date(ms).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short' });
+  const late = kind === 'reg' ? L.filter((e) => e.fd && e.fd < now).length : 0;
   const msg = (e) => kind === 'reg'
     ? `Sawubona ${first(e.n)}. A reminder from ${S.soc.name || 'the society'}: the once-off R${S.soc.regFee} registration fee for ${e.bp} is not paid yet. Please pay and send your proof of payment on the member page. Thank you!`
     : `Sawubona ${first(e.n)}. A reminder from ${S.soc.name || 'the society'}: please register your family list for ${e.bp} so your family can be supported. Thank you!`;
-  view(`<section>${back()}<h1>${title}</h1><p class="muted">${L.length} of ${act.length} active members. Tap a name to open the member, or send a reminder.</p>
-    ${L.length ? L.map((e) => `<div class="urow"><button class="item" type="button" data-bp="${esc(e.bp)}"><span class="nm">${esc(e.bp)} · ${esc(e.n)} ${esc(e.s)}</span></button>${wa(e.c, '') ? `<a class="mini" href="${esc(wa(e.c, msg(e)))}" target="_blank" rel="noopener">Remind</a>` : ''}</div>`).join('') : empty('Everyone is up to date.')}</section>`);
+  view(`<section>${back()}<h1>${title}</h1><p class="muted">${L.length} of ${act.length} active members${late ? `, ${late} past the pay-by date` : ''}. Tap a name to open the member, or send a reminder.</p>
+    ${kind === 'reg' && full() ? `<details class="card fold"><summary><h2>Extend the deadline</h2></summary><p>Gives everyone who has not paid more days.</p><label for="rx-d">Extra days</label><input id="rx-d" type="number" min="1" max="60" value="7"><button class="btn" type="button" id="rx-go">Extend the deadline</button></details>` : ''}
+    ${L.length ? L.map((e) => `<div class="urow"><button class="item" type="button" data-bp="${esc(e.bp)}"><span class="nm">${esc(e.bp)} · ${esc(e.n)} ${esc(e.s)}${kind === 'reg' && e.fd ? ` · ${e.fd < now ? 'was due' : 'due'} ${esc(dayOf(e.fd))}` : ''}</span></button>${wa(e.c, '') ? `<a class="mini" href="${esc(wa(e.c, msg(e)))}" target="_blank" rel="noopener">Remind</a>` : ''}</div>`).join('') : empty('Everyone is up to date.')}</section>`);
+  if ($('rx-go')) $('rx-go').onclick = (ev) => twoStep(ev.target, () => run('adminRegExtend', { days: Number($('rx-d').value) }, 'Saving…').then((r) => { toast(`Deadline moved by ${r.days} days for ${r.n} members.`); S.roster = []; listView('reg'); }, (e) => toast(e.message)));
 }
 async function callsView() {
   busy(true);

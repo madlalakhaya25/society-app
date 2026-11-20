@@ -13,6 +13,7 @@ function entry(m) {
     fam: fam.length, nok: fam.some((p) => p.role === 'next-of-kin'),
     hold: !!(m.onHold && m.onHold.since), pc: Object.keys(m.calls || {}),
     fa: rules.fullyActive(m), j: rules.toMs(m.joinedAt) || 0,
+    fd: (m.regFee || {}).status === 'paid' ? 0 : rules.toMs((m.regFee || {}).due) || 0,
   };
 }
 

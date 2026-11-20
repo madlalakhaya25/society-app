@@ -366,7 +366,8 @@ export const adminAddMember = onCall(async (req) => {
     tx.set(cRef, { nextBp: n }, { merge: true });
     const active = ((r && r.list) || []).filter((e) => e.st === 'active').length;
     status = active < Number(society.maxMembers || 400) ? 'active' : 'waiting';
-    const member = { bp, name: n, surname: s, cell: c, status, joinedAt: new Date(), regFee: { status: 'unpaid' }, family: [], calls: {} };
+    const due = status === 'active' ? rules.regDueFrom(society) : null;
+    const member = { bp, name: n, surname: s, cell: c, status, joinedAt: new Date(), regFee: due ? { status: 'unpaid', due } : { status: 'unpaid' }, family: [], calls: {} };
     tx.set(db().doc(`societies/${sid}/members/${bp}`), member);
     tx.set(db().doc(`societies/${sid}/private/codes/members/${bp}`), { hash: await codes.hashCode(P, sid, bp, code), setAt: new Date() });
     roster.put(tx, sid, r, member);
@@ -421,6 +422,8 @@ export const adminMember = onCall(async (req) => {
       const r = (await tx.get(db().doc(`societies/${sid}/stats/roster`))).data();
       if (((r && r.list) || []).filter((e) => e.st === 'active').length >= Number(society.maxMembers || 400)) fail('The main list is full.');
       m.status = 'active';
+      const due = rules.regDueFrom(society);
+      if (due && (m.regFee || {}).status !== 'paid') m.regFee = { ...(m.regFee || {}), status: 'unpaid', due };
       log(sid, admin, 'Moved from waiting list', B, tx);
     });
     return { ok: true };
@@ -446,6 +449,27 @@ export const adminRebuildRoster = onCall(async (req) => {
   const n = await roster.rebuild(sid);
   await log(sid, admin, 'Rebuilt roster', `${n} members`);
   return { ok: true, members: n };
+});
+
+/** Give every active member who has not paid the registration fee more days (full admins, 1 to 60). */
+export const adminRegExtend = onCall(async (req) => {
+  const { sid, days } = req.data || {};
+  const { admin } = await asAdmin(req, sid, { full: true });
+  const d = Math.round(Number(days));
+  if (!(d >= 1 && d <= 60)) fail('Choose 1 to 60 days.');
+  const snap = await db().collection(`societies/${sid}/members`).where('status', '==', 'active').get();
+  const b = db().batch();
+  let n = 0;
+  for (const doc of snap.docs) {
+    const m = doc.data(), f = m.regFee || {};
+    if (f.status === 'paid' || !f.due) continue;
+    b.update(doc.ref, { regFee: { ...f, due: new Date(rules.toMs(f.due) + d * 864e5) } });
+    n++;
+  }
+  if (n) await b.commit();
+  await roster.rebuild(sid);
+  await log(sid, admin, 'Extended the registration deadline', `${d} days for ${n} members who have not paid`);
+  return { ok: true, n, days: d };
 });
 
 /* ---------------- scheduled: 48-hour rule ---------------- */

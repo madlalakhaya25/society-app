@@ -110,3 +110,18 @@ test('only the owner manages admins; a removed admin loses access at once', asyn
   await A.call('adminSetAdmin', { sid: SID, email: EMAIL.c, role: null });
   assert.match(await errOf(C.call('adminDecideApproval', { sid: SID, id: 'x', approve: true })), /not an admin/);
 });
+
+test('registration fee: new active members get 7 days to pay; full admins can extend for everyone unpaid', async () => {
+  await seed({ [`societies/${SID}`]: { maxMembers: 50 } }, true); // room on the main list after the cap test
+  const before = Date.now();
+  const r = await A.call('adminAddMember', { sid: SID, name: 'Dumisani', surname: 'Testsix', cell: '0830000077' });
+  assert.strictEqual(r.status, 'active');
+  const due = Date.parse((await readDoc(`societies/${SID}/members/${r.bp}`)).regFee.due.$date);
+  assert.ok(Math.abs(due - (before + 7 * 864e5)) < 60e3);
+  assert.match(await errOf(C.call('adminRegExtend', { sid: SID, days: 3 })), /Only full admins|not an admin/); // C was removed above
+  const x = await A.call('adminRegExtend', { sid: SID, days: 3 });
+  assert.ok(x.n >= 1);
+  const due2 = Date.parse((await readDoc(`societies/${SID}/members/${r.bp}`)).regFee.due.$date);
+  assert.strictEqual(due2 - due, 3 * 864e5);
+  assert.ok((await roster()).find((e) => e.bp === r.bp).fd === due2);
+});
