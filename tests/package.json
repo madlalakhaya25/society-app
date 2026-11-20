@@ -4,7 +4,7 @@
   "license": "UNLICENSED",
   "scripts": {
     "test": "npx -y firebase-tools@15.37.0 emulators:exec --only firestore --project demo-society --config ../firebase.json \"node --test rules.test.js\"",
-    "test:int": "npx -y firebase-tools@15.37.0 emulators:exec --only auth,firestore,functions,storage --project demo-society --config ../firebase.json \"node --test member.int.test.js\""
+    "test:int": "npx -y firebase-tools@15.37.0 emulators:exec --only auth,firestore,functions,storage --project demo-society --config ../firebase.json \"node --test --test-concurrency=1 member.int.test.js admin.int.test.js\""
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "^5.0.0",

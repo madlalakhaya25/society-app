@@ -1,0 +1,54 @@
+// Copyright (c) 2026 Khaya Madlala. All rights reserved.
+// The roster: one small document per society listing every member's key facts.
+// Admin screens read it once (1 read) instead of reading 400 member documents.
+'use strict';
+const { getFirestore } = require('firebase-admin/firestore');
+const rules = require('./rules');
+
+/** Compact roster entry for one member. */
+function entry(m) {
+  const fam = (m.family || []).filter((p) => !p.deceasedAt);
+  return {
+    bp: m.bp, n: m.name || '', s: m.surname || '', c: m.cell || '', st: m.status || 'active',
+    fee: (m.regFee || {}).status === 'paid' ? 'paid' : 'unpaid',
+    fam: fam.length, nok: fam.some((p) => p.role === 'next-of-kin'),
+    hold: !!(m.onHold && m.onHold.since), pc: Object.keys(m.calls || {}),
+    fa: rules.fullyActive(m), j: rules.toMs(m.joinedAt) || 0,
+  };
+}
+
+/** Put one member's entry into the roster inside a transaction (call after writing the member). */
+function put(tx, sid, rosterData, member) {
+  const ref = getFirestore().doc(`societies/${sid}/stats/roster`);
+  const list = ((rosterData && rosterData.list) || []).filter((e) => e.bp !== member.bp);
+  list.push(entry(member));
+  list.sort((a, b) => (a.bp < b.bp ? -1 : 1));
+  tx.set(ref, { list, updatedAt: new Date() });
+}
+
+/** Rebuild the whole roster from member documents (repair tool; about one read per member). */
+async function rebuild(sid) {
+  const db = getFirestore();
+  const snap = await db.collection(`societies/${sid}/members`).get();
+  const list = snap.docs.map((d) => entry(d.data())).sort((a, b) => (a.bp < b.bp ? -1 : 1));
+  await db.doc(`societies/${sid}/stats/roster`).set({ list, updatedAt: new Date() });
+  return list.length;
+}
+
+/** Home-screen figures from the roster. */
+function summary(list, society) {
+  const active = list.filter((e) => e.st === 'active');
+  return {
+    max: Number(society.maxMembers || 400),
+    active: active.length,
+    waiting: list.filter((e) => e.st === 'waiting').length,
+    left: list.filter((e) => e.st === 'left').length,
+    fullyActive: active.filter((e) => e.fa).length,
+    feePaid: active.filter((e) => e.fee === 'paid').length,
+    feeUnpaid: active.filter((e) => e.fee !== 'paid').length,
+    noFamily: active.filter((e) => !e.fam).length,
+    onHold: active.filter((e) => e.hold).length,
+  };
+}
+
+module.exports = { entry, put, rebuild, summary };
