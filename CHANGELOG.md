@@ -4,6 +4,16 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
+### Changed
+- Member screens now look and read like the old app: start page tiles with icons (Pay highlighted), "How we use your
+  information", "Find your membership" sign-in with hints and a Show button for the secret code, "Your family" and
+  "What you owe" headings, a running total and the bank warning, Today / Yesterday / Another date for the date of death,
+  Take a photo / Choose from phone for slips and certificates, and the "received" screen after a payment or request.
+- Both sites show the society's name in the header and footer before anyone signs in, and use the logo as the tab icon.
+
+### Fixed
+- Admin page no longer draws a dark box around the page after a screen change.
+
 ### Added
 - Nightly backup to the owner's Google Drive (`tools/backup/`): a small Apps Script signed with the owner's Google identity
   fetches every record of the society each night and keeps the newest 30 copies. No keys; only owners and migrators may fetch.

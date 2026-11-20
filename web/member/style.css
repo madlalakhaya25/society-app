@@ -134,7 +134,7 @@ details.small p{margin:4px 0 0}
 @keyframes okpop{from{transform:scale(.4);opacity:0}to{transform:scale(1);opacity:1}}
 @keyframes okdraw{to{stroke-dashoffset:0}}
 @keyframes conf{from{transform:translate(-50%,-50%);opacity:1}to{transform:translate(var(--x),var(--y)) rotate(var(--r));opacity:0}}
-#s4 h1{text-align:center}
+#v-done h1{text-align:center}
 @media (prefers-reduced-motion:reduce){.okicon.go circle,.okicon.go path{animation:none;stroke-dashoffset:0}.okicon i{display:none}.btn,.tile{transition:none}}
 /* ===== society-app additions ===== */
 .list{list-style:none;margin:8px 0 0;padding:0}
@@ -143,10 +143,14 @@ details.small p{margin:4px 0 0}
 .amt{font-weight:800;color:var(--navy)}
 .copy{margin:28px 0 8px;text-align:center;font-size:13px;color:#4A5468}
 .receipt{font-size:22px;font-weight:800;color:var(--navy);letter-spacing:.02em}
-.tile{display:flex!important;flex-direction:column!important;align-items:flex-start!important;justify-content:center}
 .tile .ts{text-align:left}
 input[type=file]{display:block;width:100%;min-height:52px;padding:12px;border:2px dashed var(--navy);border-radius:10px;background:#F6F8FC;font:inherit;font-size:16px}
 input[type=file]::file-selector-button{min-height:40px;margin-right:12px;padding:0 14px;border:0;border-radius:8px;background:var(--navy);color:#fff;font:inherit;font-weight:700}
 .person{border:1px solid #E5E1D8;border-radius:12px;padding:4px 14px 14px;margin:14px 0 0}
 .person legend{font-weight:800;color:var(--navy);padding:0 6px}
 .person .field{margin-top:12px}
+.tile .tx{align-items:flex-start}
+#v-family .btn2{margin-top:20px}
+.preview div{font-size:16px;font-weight:600;color:var(--navy);word-break:break-all}
+.prog:empty{display:none}
+.receipt{white-space:nowrap}
