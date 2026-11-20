@@ -117,7 +117,10 @@ function summary() {
 async function home() {
   view(`<section><h1>Hello, ${esc(first(S.me.name))}</h1><div class="skel" aria-hidden="true"><i></i><i></i><i class="s"></i></div></section>`);
   busy(true);
-  try { await Promise.all([loadRoster(), loadTodo()]); } catch (e) { toast(e.message); } finally { busy(false); }
+  try {
+    await Promise.all([loadRoster(), loadTodo()]);
+    if (!S.roster.length && full()) { await run('adminRebuildRoster', {}, false); await loadRoster(); } // first run after migration
+  } catch (e) { toast(e.message); } finally { busy(false); }
   const s = summary(), t = S.todo;
   const stat = (n, l) => `<div class="stat"><div class="n">${esc(n)}</div><div class="l">${esc(l)}</div></div>`;
   const today = (tab, icon, label, n, cls = '') => `<button type="button" class="${cls} ${n ? '' : 'is-zero'}" data-go="todo" data-tab="${tab}"><span class="tic" aria-hidden="true"><svg class="i"><use href="#${icon}"/></svg></span><span class="tl">${label}</span><span class="badge ${n ? '' : 'zero'}">${n}</span></button>`;
