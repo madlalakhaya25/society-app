@@ -10,12 +10,11 @@ societies/{sid}                      Society profile and settings (name, cap, fe
   calls/{callId}                     Contribution calls (one per death), who has paid
   requests/{requestNo}               Support requests (claims), two-admin approve and pay
   approvals/{id}                     Family changes waiting for an admin
-  admins/{uid}                       Admin role in this society: full | limited
+  admins/{email}                     Admin: name, role (full | limited), privacy acceptance
   log/{autoId}                       Admin activity log (never edited, never deleted)
   errors/{autoId}                    System errors for the admin Errors page
-  stats/summary                      Pre-computed home-screen figures (kept fresh by functions)
+  stats/roster                       One small list of every member's key facts (admin screens read it in 1 read)
   private/codes                      Member secret-code hashes (never readable from any browser)
-users/{uid}                          An admin's Google account -> societies they administer
 ```
 
 ## Member document (`societies/{sid}/members/{bp}`)
@@ -47,8 +46,9 @@ society-wide) are kept in the function, as in the current app.
 - **Members:** BP number + cellphone + secret code -> `memberSignIn` function -> short-lived custom
   token with claims `{ sid, bp, role: 'member' }`. Security rules then let that browser read only its
   own member document, its own payments and its own requests.
-- **Admins:** Google sign-in, then the admin PIN. Roles come from `societies/{sid}/admins/{uid}` and are
-  copied into custom claims by a function. Removing the document removes access at once.
+- **Admins:** Google sign-in (2-step verification on the Google account). Roles come from
+  `societies/{sid}/admins/{email}`; every admin function re-checks that document, so removing an admin
+  stops their actions at once, and their sign-in is revoked. Only owners (`owners` on the society) manage admins.
 
 ## Files (Cloud Storage, africa-south1)
 
@@ -59,3 +59,14 @@ societies/{sid}/requests/{requestNo}/{file}
 Never public. Admins open files through a signed link from a function. A monthly job moves files older
 than 3 months to the society's Google Drive archive; death certificates are deleted on the POPIA
 retention schedule.
+
+## Rules enforced by the functions
+
+- Payments: full admins only; cash recorded by an admin is confirmed by a different admin.
+- Family changes: whoever keyed a change in cannot approve it; only full admins remove people.
+- Support requests: full admins approve (after phoning, with a valid 13-digit ID, no duplicate ID);
+  a different admin marks it paid, with the bank reference. Approval opens a contribution call.
+- 48-hour rule: every 30 minutes, active members who joined before a call and have not paid it 48 hours
+  after it opened go on hold; confirming their payment lifts the hold.
+- New members get the next free BP number (never reused), join the waiting list when the cap is reached,
+  and receive a secret code shown once to the admin.

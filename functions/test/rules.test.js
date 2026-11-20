@@ -54,3 +54,35 @@ test('surname matching forgives one typing mistake only', () => {
   assert.ok(!r.similarName('Dlamini', 'Nkosi'));
   assert.ok(!r.similarName('Ndlovu', 'Ndlovuu x'));
 });
+
+test('fully active needs active status, paid fee and a family list', () => {
+  assert.ok(r.fullyActive({ status: 'active', regFee: { status: 'paid' }, family: [{}] }));
+  assert.ok(!r.fullyActive({ status: 'active', regFee: { status: 'paid' }, family: [] }));
+  assert.ok(!r.fullyActive({ status: 'waiting', regFee: { status: 'paid' }, family: [{}] }));
+});
+
+test('SA ID numbers need a valid check digit', () => {
+  assert.ok(r.saIdOk('8001015009087'));
+  assert.ok(!r.saIdOk('8001015009088'));
+  assert.ok(!r.saIdOk('123'));
+});
+
+test('48-hour rule: only active members who joined before the call and have not paid', () => {
+  const now = Date.parse('2026-11-20T12:00:00Z');
+  const call = { id: 'L-0001', openedAt: '2026-11-17T12:00:00Z', due: '2026-11-19T12:00:00Z' };
+  const ms = [
+    { bp: 'BP-0001', status: 'active', joinedAt: '2026-10-01', calls: {} },
+    { bp: 'BP-0002', status: 'active', joinedAt: '2026-10-01', calls: { 'L-0001': 'paid' } },
+    { bp: 'BP-0003', status: 'waiting', joinedAt: '2026-10-01', calls: {} },
+    { bp: 'BP-0004', status: 'active', joinedAt: '2026-11-18', calls: {} },
+  ];
+  assert.deepStrictEqual(r.holdsDue(ms, [call], now), { 'BP-0001': 'L-0001' });
+  assert.deepStrictEqual(r.holdsDue(ms, [{ ...call, due: '2026-11-21T12:00:00Z' }], now), {});
+});
+
+test('thank-you link goes to the member in international format', () => {
+  const t = r.thanksLink('Demo', { name: 'Thandi M', cell: '0821234567' }, { no: 'P-0001', amount: 65, items: ['REG'] });
+  assert.ok(t.wa.startsWith('https://wa.me/27821234567?text='));
+  assert.match(decodeURIComponent(t.wa), /registration fee is now paid/);
+  assert.strictEqual(r.thanksLink('Demo', { name: 'X', cell: '' }, { items: [] }), null);
+});

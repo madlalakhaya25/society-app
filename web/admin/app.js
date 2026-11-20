@@ -1,0 +1,386 @@
+// Copyright (c) 2026 Khaya Madlala. All rights reserved.
+// Admin site. Reads come straight from Firestore (security rules decide what each admin may see);
+// every change goes through a Cloud Function that applies the society's rules and logs it.
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js';
+import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithCredential, signOut, onAuthStateChanged, connectAuthEmulator } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js';
+import { getFirestore, doc, getDoc, collection, query, where, orderBy, limit, getDocs, connectFirestoreEmulator } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
+import { getFunctions, httpsCallable, connectFunctionsEmulator } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-functions.js';
+import { SOCIETY_ID } from './config.js';
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const EMU = new URLSearchParams(location.search).has('emu') || ['127.0.0.1', 'localhost'].includes(location.hostname);
+const cfg = EMU ? { projectId: 'demo-society', apiKey: 'demo-key' } : await fetch('/__/firebase/init.json').then((r) => r.json());
+const fb = initializeApp(cfg);
+const auth = getAuth(fb), db = getFirestore(fb), fns = getFunctions(fb, 'africa-south1');
+if (EMU) {
+  connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
+  connectFirestoreEmulator(db, '127.0.0.1', 8080);
+  connectFunctionsEmulator(fns, '127.0.0.1', 5001);
+}
+
+const S = { sid: SOCIETY_ID, soc: null, me: null, roster: [], todo: { payments: [], approvals: [], requests: [] }, tab: 'payments' };
+const full = () => S.me && S.me.role === 'full';
+const sp = (sid) => `societies/${sid || S.sid}`;
+const fmtDate = (v) => { const d = v && v.toDate ? v.toDate() : v ? new Date(v) : null; return d && !isNaN(d) ? d.toLocaleDateString('en-ZA', { day: 'numeric', month: 'short', year: 'numeric' }) : ''; };
+const fmtWhen = (v) => { const d = v && v.toDate ? v.toDate() : v ? new Date(v) : null; return d && !isNaN(d) ? d.toLocaleString('en-ZA', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''; };
+const R = (n) => 'R' + Number(n || 0).toLocaleString('en-ZA');
+const itemText = (it) => (it === 'REG' ? 'Registration fee' : 'Contribution ' + it);
+const wa = (cell, msg) => { const c = String(cell || '').replace(/\D/g, ''); return c.length === 10 ? 'https://wa.me/27' + c.slice(1) + '?text=' + encodeURIComponent(msg) : ''; };
+const first = (n) => String(n || '').split(' ')[0];
+
+/* ---------- plumbing ---------- */
+let ldN = 0;
+function busy(on, t) { ldN = Math.max(0, ldN + (on ? 1 : -1)); $('loadtxt').textContent = t || 'Loading…'; $('loader').classList.toggle('hide', !ldN); }
+function toast(m) { const t = $('toast'); t.textContent = m; t.classList.remove('hide'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.add('hide'), Math.max(3500, String(m).length * 70)); }
+async function run(name, data, text) {
+  if (text !== false) busy(true, text);
+  try { return (await httpsCallable(fns, name)({ sid: S.sid, ...data })).data; }
+  catch (e) { if (/POPIA/.test(e.message)) { popiaView(); throw new Error('Please accept the admin privacy rules first.'); } throw new Error(e.message || 'Could not reach the system.'); }
+  finally { if (text !== false) busy(false); }
+}
+/** Background save: the screen moves on at once; a problem is shown when the server answers. */
+function runBg(name, data, onOk, onFail) { run(name, data, false).then(onOk || (() => {}), (e) => { toast(e.message); if (onFail) onFail(e); }); }
+function view(html) { $('app').innerHTML = html; $('app').focus(); window.scrollTo(0, 0); }
+const back = (to = 'home', label = 'Home') => `<button class="back" type="button" data-go="${to}">‹ ${label}</button>`;
+function twoStep(b, fn) {
+  if (b.dataset.armed) { delete b.dataset.armed; fn(b); return; }
+  b.dataset.armed = 1; const t = b.textContent; b.textContent = 'Tap again to ' + t.toLowerCase();
+  setTimeout(() => { if (b.dataset.armed) { delete b.dataset.armed; b.textContent = t; } }, 4000);
+}
+const kv = (pairs) => '<div class="kv">' + pairs.filter((p) => p[1] !== '' && p[1] != null && p[1] !== false).map((p) => `<b>${esc(p[0])}</b><span>${esc(p[1])}</span>`).join('') + '</div>';
+const empty = (t) => `<div class="card empty"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg><p><b>All done.</b> ${esc(t || 'Nothing waiting here.')}</p></div>`;
+
+/* ---------- sign-in ---------- */
+function loginView(msg) {
+  document.body.classList.remove('role-full');
+  $('who').textContent = '';
+  view(`<section><h1>Sign in</h1><div class="card"><p>Sign in with the Google account the society has registered for you.</p>
+    <div class="err" id="lerr" role="alert">${esc(msg || '')}</div>
+    <button class="btn" id="lgo" type="button">Sign in with Google</button></div>
+    <p class="muted">Only society admins can use this page. Every action is recorded with your name. Switch on 2-step verification on your Google account.</p></section>`);
+  $('lgo').onclick = async () => {
+    try {
+      if (EMU) {
+        const email = prompt('Test email (emulator only)', 'a@test.local');
+        await signInWithCredential(auth, GoogleAuthProvider.credential(JSON.stringify({ sub: email, email, email_verified: true })));
+      } else await signInWithPopup(auth, new GoogleAuthProvider());
+    } catch (e) { $('lerr').textContent = 'Sign-in did not finish. Please try again.'; }
+  };
+}
+async function activate() {
+  busy(true, 'Signing in…');
+  try {
+    const r = (await httpsCallable(fns, 'adminActivate')({})).data;
+    await auth.currentUser.getIdToken(true);
+    const mine = r.societies.find((s) => s.sid === S.sid) || r.societies[0];
+    if (!mine) { await signOut(auth); return loginView('This Google account is not an admin. Ask the society owner to add you.'); }
+    S.sid = mine.sid;
+    S.me = { name: mine.adminName || auth.currentUser.email, role: mine.role, owner: mine.owner, popiaOk: mine.popiaOk };
+    S.soc = (await getDoc(doc(db, sp()))).data() || {};
+    $('sname').textContent = S.soc.name || 'Society admin';
+    $('who').textContent = S.me.name;
+    document.body.classList.toggle('role-full', full());
+    if (!S.me.popiaOk) return popiaView();
+    home();
+  } catch (e) { loginView(e.message); } finally { busy(false); }
+}
+function popiaView() {
+  view(`<section><h1>Admin privacy rules</h1><div class="card">
+    <p>As an admin you will see members' personal information. You agree to:</p>
+    <ul><li>use it only for society work;</li><li>never copy, share or screenshot it outside the admin group;</li>
+    <li>open death certificates and payment slips only to check them;</li><li>report any mistake or leak to the owner at once.</li></ul>
+    <div class="err" id="perr" role="alert"></div><button class="btn" id="pok" type="button">I agree</button></div></section>`);
+  $('pok').onclick = async () => { try { await run('adminAcceptPopia', {}, 'Saving…'); S.me.popiaOk = true; home(); } catch (e) { $('perr').textContent = e.message; } };
+}
+
+/* ---------- data ---------- */
+async function loadRoster() { S.roster = ((await getDoc(doc(db, sp() + '/stats/roster'))).data() || {}).list || []; return S.roster; }
+async function loadTodo() {
+  const qs = [
+    getDocs(query(collection(db, sp() + '/approvals'), where('status', '==', 'waiting'))),
+    getDocs(query(collection(db, sp() + '/requests'), where('status', 'in', ['pending', 'approved', 'disputed']))),
+  ];
+  if (full()) qs.push(getDocs(query(collection(db, sp() + '/payments'), where('status', '==', 'to-check'))));
+  const [a, r, p] = await Promise.all(qs);
+  const sortT = (x, k) => x.sort((m, n) => ((m[k] && m[k].toMillis ? m[k].toMillis() : 0) - (n[k] && n[k].toMillis ? n[k].toMillis() : 0)));
+  S.todo = { approvals: sortT(a.docs.map((d) => d.data()), 'submittedAt'), requests: sortT(r.docs.map((d) => d.data()), 'receivedAt'), payments: p ? sortT(p.docs.map((d) => d.data()), 'receivedAt') : [] };
+  return S.todo;
+}
+function summary() {
+  const act = S.roster.filter((e) => e.st === 'active');
+  return { max: Number(S.soc.maxMembers || 400), active: act.length, waiting: S.roster.filter((e) => e.st === 'waiting').length,
+    fully: act.filter((e) => e.fa).length, fee: act.filter((e) => e.fee === 'paid').length, nofam: act.filter((e) => !e.fam).length, hold: act.filter((e) => e.hold).length };
+}
+
+/* ---------- home ---------- */
+async function home() {
+  view(`<section><h1>Hello, ${esc(first(S.me.name))}</h1><div class="skel" aria-hidden="true"><i></i><i></i><i class="s"></i></div></section>`);
+  busy(true);
+  try { await Promise.all([loadRoster(), loadTodo()]); } catch (e) { toast(e.message); } finally { busy(false); }
+  const s = summary(), t = S.todo;
+  const stat = (n, l) => `<div class="stat"><div class="n">${esc(n)}</div><div class="l">${esc(l)}</div></div>`;
+  const today = (tab, icon, label, n, cls = '') => `<button type="button" class="${cls} ${n ? '' : 'is-zero'}" data-go="todo" data-tab="${tab}"><span class="tic" aria-hidden="true"><svg class="i"><use href="#${icon}"/></svg></span><span class="tl">${label}</span><span class="badge ${n ? '' : 'zero'}">${n}</span></button>`;
+  const tile = (go, icon, label, n, cls = '') => `<button type="button" class="tile ${cls}" data-go="${go}"><span class="tic" aria-hidden="true"><svg class="i"><use href="#${icon}"/></svg></span>${label}${n != null ? ` <span class="badge ${n ? '' : 'zero'}">${n}</span>` : ''}</button>`;
+  view(`<section><h1>Hello, ${esc(first(S.me.name))}</h1>
+    <div class="hsearch"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg><label for="hq" class="sr-only">Find a member</label><input id="hq" type="search" placeholder="Name, BP or cellphone" autocomplete="off" enterkeyhint="search"><button type="button" id="hqgo">Search</button></div>
+    <h2 class="sec">Today</h2><div class="today">
+      ${today('payments', 'i-pay', 'Payments to check', t.payments.length, 'fin')}
+      ${today('approvals', 'i-family', 'Family changes to approve', t.approvals.length)}
+      ${today('requests', 'i-candle', 'Support requests', t.requests.length)}</div>
+    <h2 class="sec">Numbers <small>Swipe for more ›</small></h2>
+    <div class="stats">${stat(s.active + ' / ' + s.max, 'Active members')}${stat(s.fully, 'Fully active')}${stat(s.fee, 'Registration fee paid')}${stat(s.waiting, 'Waiting list')}${stat(s.hold, 'Support on hold')}${stat(s.nofam, 'No family list')}</div>
+    <h2 class="sec">Members</h2><div class="grid">
+      ${tile('find', 'i-search', 'Find a member')}
+      ${tile('reg', 'i-receipt', 'Registration fee and status', s.active - s.fee)}
+      ${tile('nofam', 'i-family', 'Members without a family list', s.nofam)}
+      ${tile('add', 'i-join', 'Add a member', null, 'fin')}</div>
+    <h2 class="sec fin">Money</h2><div class="grid fin">
+      ${tile('calls', 'i-coins', 'Contributions', null, 'fin')}
+      ${tile('report', 'i-chart', 'Monthly report', null, 'fin')}</div>
+    <details class="more"><summary>Settings and records</summary><div class="menu">
+      <button type="button" data-go="log">Activity log <span>›</span></button>
+      ${S.me.owner ? '<button type="button" data-go="admins">Admins <span>›</span></button>' : ''}
+      <button type="button" class="fin" data-go="tools">Repair tools <span>›</span></button></div></details>
+    <button class="btn alt" id="out" type="button">Sign out</button></section>`);
+  const find = () => { const q = $('hq').value.trim(); findView(q); };
+  $('hqgo').onclick = find; $('hq').onkeydown = (e) => { if (e.key === 'Enter') find(); };
+  $('out').onclick = () => signOut(auth);
+}
+
+/* ---------- to do ---------- */
+async function todoView(tab) {
+  S.tab = !full() && tab === 'payments' ? 'approvals' : tab || S.tab;
+  view(`<section>${back()}<h1>To do</h1><div class="tabs">
+    <button type="button" class="fin" data-tab="payments">Payments</button><button type="button" data-tab="approvals">Family</button><button type="button" data-tab="requests">Support</button></div>
+    <div id="thanksbox" aria-live="polite"></div><div id="todolist"><div class="skel"><i></i><i></i><i class="s"></i></div></div></section>`);
+  await loadTodo().catch((e) => toast(e.message));
+  renderTodo();
+}
+function renderTodo() {
+  document.querySelectorAll('.tabs button').forEach((b) => {
+    const k = b.getAttribute('data-tab'), n = S.todo[k].length;
+    b.classList.toggle('on', k === S.tab);
+    b.innerHTML = b.textContent.replace(/\d+$/, '').trim() + ` <span class="tc ${n ? '' : 'zero'}">${n}</span>`;
+  });
+  const list = S.todo[S.tab] || [], box = $('todolist');
+  if (!list.length) { box.innerHTML = empty(); return; }
+  box.innerHTML = list.map((x, i) => (S.tab === 'payments' ? payCard(x, i) : S.tab === 'approvals' ? appCard(x, i) : reqCard(x, i))).join('');
+}
+function payCard(x, i) {
+  return `<div class="card"><h2 style="margin-top:0">${esc(x.no)} · ${R(x.amount)}</h2>
+    ${kv([['Member', x.bp + ' · ' + x.member], ['For', (x.items || []).map(itemText).join(', ')], ['Paid on', x.paidOn], ['How', x.method], ['From', x.from], ['Sent', fmtWhen(x.receivedAt)]])}
+    ${x.checks ? `<div class="warn">${esc(x.checks)}</div>` : ''}
+    ${x.file ? `<button class="btn alt" type="button" data-file="${esc(x.file)}">View proof of payment</button>` : ''}
+    <p class="muted">Check the money is in the bank account before you confirm.</p>
+    <div class="row"><button class="btn bad" type="button" data-pay="${i}" data-d="rejected">Reject</button><button class="btn ok" type="button" data-pay="${i}" data-d="confirmed">Confirm</button></div></div>`;
+}
+function appCard(x, i) {
+  return `<div class="card"><h2 style="margin-top:0">${esc(x.person.name)}</h2>
+    ${kv([['Member', x.bp + ' · ' + x.member], ['Relationship', x.person.relationship], ['As', x.person.role === 'next-of-kin' ? 'Next of kin' : 'Dependant'], ['Keyed in by', x.keyedBy], ['Sent', fmtWhen(x.submittedAt)]])}
+    <div class="row"><button class="btn bad" type="button" data-app="${i}" data-ok="0">Reject</button><button class="btn ok" type="button" data-app="${i}" data-ok="1">Approve</button></div></div>`;
+}
+function reqCard(x, i) {
+  const st = x.status;
+  return `<div class="card"><h2 style="margin-top:0">${esc(x.no)} · ${esc(x.person)}</h2>
+    ${kv([['Member', x.bp + ' · ' + x.member], ['Who passed away', `${x.person} (${x.role === 'Main member' ? 'main member' : x.relationship || x.role})`], ['Date of death', x.dateOfDeath], ['Reported by', x.claimant + ' · ' + x.claimantCell], ['Received', fmtWhen(x.receivedAt)], ['Status', st], ['Approved by', x.approvedBy], ['Contribution', x.callId]])}
+    ${x.checks ? `<div class="warn">${esc(x.checks)}</div>` : ''}
+    ${x.file ? `<button class="btn alt" type="button" data-file="${esc(x.file)}">View death certificate</button>` : ''}
+    <a class="btn wa" href="tel:${esc(x.claimantCell)}">Phone ${esc(first(x.claimant))}</a>
+    <div class="fin">
+      <label class="check"><input type="checkbox" id="ph${i}" ${x.phoned ? 'checked' : ''}><span>I phoned the member</span></label>
+      <label for="st${i}">Status</label><select id="st${i}">${['pending', 'approved', 'paid', 'disputed', 'rejected'].map((s) => `<option ${s === st ? 'selected' : ''}>${s}</option>`).join('')}</select>
+      ${st === 'pending' ? `<label for="id${i}">ID number on the death certificate</label><input id="id${i}" inputmode="numeric" maxlength="13">` : ''}
+      ${st === 'approved' ? `<label for="br${i}">Bank payment reference</label><input id="br${i}"><label for="pt${i}">Paid to (name)</label><input id="pt${i}" value="${esc(x.claimant)}">` : ''}
+    </div>
+    <label for="nt${i}">Note (optional)</label><input id="nt${i}">
+    <button class="btn" type="button" data-req="${i}">Save</button></div>`;
+}
+function addThanks(t) {
+  const d = document.createElement('div'); d.className = 'card thanks';
+  d.innerHTML = `<div class="tkhead"><span class="tkok" aria-hidden="true">✓</span><div><h2 style="margin:0">Payment confirmed</h2><p class="muted" style="margin:4px 0 0">${esc(t.name)}</p></div></div><p>Send a quick thank-you so they know their payment was received.</p><a class="btn wa" href="${esc(t.wa)}" target="_blank" rel="noopener">Send thank-you on WhatsApp</a><button class="btn alt" type="button">Close</button>`;
+  d.querySelector('a').addEventListener('click', () => setTimeout(() => d.remove(), 1500));
+  d.querySelector('button').onclick = () => d.remove();
+  const box = $('thanksbox'); if (box) box.appendChild(d);
+}
+async function openFile(path) {
+  const w = window.open('', '_blank');
+  try { const r = await run('adminFileLink', { path }, 'Opening…'); if (w) w.location = r.url; else location.href = r.url; }
+  catch (e) { if (w) w.close(); toast(e.message); }
+}
+
+/* ---------- find and member page ---------- */
+function findView(q) {
+  view(`<section>${back()}<h1>Find a member</h1><div class="hsearch"><input id="fq" type="search" placeholder="Name, BP or cellphone" value="${esc(q || '')}" autocomplete="off"></div><div id="fres"></div></section>`);
+  const go = async () => {
+    if (!S.roster.length) await loadRoster();
+    const s = $('fq').value.trim().toLowerCase(), d = s.replace(/\D/g, '');
+    const hits = s.length < 2 ? [] : S.roster.filter((e) => `${e.bp} ${e.n} ${e.s}`.toLowerCase().includes(s) || (d.length >= 4 && e.c.includes(d))).slice(0, 50);
+    $('fres').innerHTML = s.length < 2 ? '<p class="muted">Type at least 2 letters.</p>' : !hits.length ? '<p class="muted">No member found.</p>'
+      : hits.map((e) => `<button class="item" type="button" data-bp="${esc(e.bp)}"><span class="nm">${esc(e.bp)} · ${esc(e.n)} ${esc(e.s)}</span><span class="sub">${esc(e.st)}${e.fa ? ' · fully active' : ''}${e.hold ? ' · on hold' : ''}</span></button>`).join('');
+  };
+  $('fq').oninput = go; go(); $('fq').focus();
+}
+async function memberView(bp) {
+  view(`<section>${back('find', 'Find')}<h1>${esc(bp)}</h1><div class="skel"><i></i><i></i><i class="s"></i></div></section>`);
+  busy(true);
+  let m, pays = [], reqs = [];
+  try {
+    m = (await getDoc(doc(db, `${sp()}/members/${bp}`))).data();
+    const qs = [getDocs(query(collection(db, sp() + '/requests'), where('bp', '==', bp)))];
+    if (full()) qs.push(getDocs(query(collection(db, sp() + '/payments'), where('bp', '==', bp))));
+    const [r, p] = await Promise.all(qs); reqs = r.docs.map((d) => d.data()); pays = p ? p.docs.map((d) => d.data()) : [];
+  } catch (e) { toast(e.message); } finally { busy(false); }
+  if (!m) return view(`<section>${back('find', 'Find')}<h1>${esc(bp)}</h1><p class="err">Member not found.</p></section>`);
+  const fam = m.family || [];
+  view(`<section>${back('find', 'Find')}<h1>${esc(m.name)} ${esc(m.surname)}</h1>
+    <div class="card">${kv([['BP number', m.bp], ['Cellphone', m.cell], ['Status', m.status], ['Registration fee', (m.regFee || {}).status === 'paid' ? 'Paid' : 'Not paid'], ['Joined', fmtDate(m.joinedAt)], ['Support', m.onHold ? 'On hold (' + m.onHold.callId + ' not paid)' : 'Normal'], ['Privacy accepted', m.popia ? 'Yes' : 'Not yet']])}
+      <a class="btn wa" href="${esc(wa(m.cell, `Sawubona ${first(m.name)}. `))}" target="_blank" rel="noopener">WhatsApp ${esc(first(m.name))}</a></div>
+    <h2 class="sec">Family list (${fam.length})</h2><div class="card">
+      ${fam.length ? fam.map((p) => `<div class="urow"><div><b>${esc(p.name)}</b><div class="muted">${p.role === 'next-of-kin' ? 'Next of kin' : 'Dependant'}${p.relationship ? ' · ' + esc(p.relationship) : ''}${p.deceasedAt ? ' · passed away ' + esc(p.deceasedAt) : ''}${p.requestNo ? ' · ' + esc(p.requestNo) : ''}</div></div>
+        <div class="row"><button class="mini alt" type="button" data-fix="${esc(p.id)}">Fix spelling</button>${p.role !== 'next-of-kin' ? `<button class="mini alt" type="button" data-nok="${esc(p.id)}">Make next of kin</button>` : ''}<button class="mini alt fin" type="button" data-rm="${esc(p.id)}">Remove</button></div></div>`).join('') : '<p class="muted">No family list yet.</p>'}
+      <details class="card fold"><summary><h2>Add a person</h2></summary>
+        <label for="ap-n">Name(s)</label><input id="ap-n"><label for="ap-s">Surname</label><input id="ap-s">
+        <label for="ap-r">Relationship</label><input id="ap-r" placeholder="e.g. Son, Mother, Cousin">
+        <label class="check"><input type="checkbox" id="ap-k"><span>Next of kin</span></label>
+        <p class="muted">A different admin approves it before it is added.</p><button class="btn" type="button" id="ap-go">Send for approval</button></details></div>
+    ${reqs.length ? `<h2 class="sec">Support requests</h2><div class="card">${reqs.map((r) => `<p><b>${esc(r.no)}</b> · ${esc(r.person)} · ${esc(r.status)}</p>`).join('')}</div>` : ''}
+    <div class="fin"><h2 class="sec">Payments</h2><div class="card">${pays.length ? pays.sort((a, b) => (a.no < b.no ? 1 : -1)).map((p) => `<p><b>${esc(p.no)}</b> · ${R(p.amount)} · ${esc((p.items || []).map(itemText).join(', '))} · ${esc(p.status)}</p>`).join('') : '<p class="muted">No payments yet.</p>'}</div>
+      <details class="card fold"><summary><h2>Record a cash payment</h2></summary><label for="cs-i">What for (e.g. REG or L-0003)</label><input id="cs-i" value="${(m.regFee || {}).status === 'paid' ? '' : 'REG'}"><label for="cs-a">Amount (R)</label><input id="cs-a" inputmode="numeric"><label for="cs-d">Date</label><input id="cs-d" type="date"><p class="muted">A different admin confirms it.</p><button class="btn" type="button" id="cs-go">Record cash</button></details>
+      <details class="card fold"><summary><h2>Edit details</h2></summary><label for="ed-n">Name(s)</label><input id="ed-n" value="${esc(m.name)}"><label for="ed-s">Surname</label><input id="ed-s" value="${esc(m.surname)}"><label for="ed-c">Cellphone</label><input id="ed-c" value="${esc(m.cell)}" inputmode="tel"><button class="btn" type="button" id="ed-go">Save</button></details>
+      <details class="card fold"><summary><h2>Secret code</h2></summary><p class="muted">Give a new code if someone else knows theirs, or they forgot it.</p><button class="btn alt" type="button" id="cd-go">Give a new secret code</button><div id="cd-out"></div></details>
+      ${m.status === 'waiting' ? '<button class="btn" type="button" id="act-go">Move onto the main list</button>' : ''}
+      ${m.status !== 'left' ? `<details class="card fold"><summary><h2>Mark as left</h2></summary><p class="muted">Their whole family stops being supported. Their BP number is never reused.</p><label for="lf-r">Reason</label><input id="lf-r"><button class="btn bad" type="button" id="lf-go">Mark as left</button></details>` : ''}
+    </div></section>`);
+  const again = () => memberView(bp);
+  const famOp = (op, personId, extra, msg) => run('adminFamily', { bp, op, personId, ...extra }, 'Saving…').then(() => { toast(msg); again(); }, (e) => toast(e.message));
+  $('app').querySelectorAll('[data-fix]').forEach((b) => { b.onclick = () => { const p = fam.find((x) => x.id === b.dataset.fix); const n = prompt('Correct full name', p.name); if (n && n.trim() !== p.name) famOp('fix', p.id, { person: { name: n } }, 'Spelling fixed'); }; });
+  $('app').querySelectorAll('[data-nok]').forEach((b) => { b.onclick = () => twoStep(b, () => famOp('nok', b.dataset.nok, {}, 'Next of kin changed')); });
+  $('app').querySelectorAll('[data-rm]').forEach((b) => { b.onclick = () => { const r = prompt('Why remove this person? (logged)'); if (r) famOp('remove', b.dataset.rm, { reason: r }, 'Removed'); }; });
+  $('ap-go').onclick = () => run('adminFamily', { bp, op: 'add', person: { name: $('ap-n').value, surname: $('ap-s').value, relationship: $('ap-r').value, role: $('ap-k').checked ? 'next-of-kin' : 'dependent' } }, 'Saving…').then((r) => { toast(r.note); again(); }, (e) => toast(e.message));
+  if (!full()) return;
+  $('cs-d').value = new Date().toISOString().slice(0, 10);
+  $('cs-go').onclick = () => run('adminRecordCash', { bp, items: $('cs-i').value.split(/[,\s]+/).filter(Boolean).map((x) => x.toUpperCase()), amount: Number($('cs-a').value), paidOn: $('cs-d').value }, 'Saving…').then((r) => { toast(r.payNo + ' recorded. A different admin confirms it.'); again(); }, (e) => toast(e.message));
+  $('ed-go').onclick = () => run('adminMember', { bp, op: 'details', data: { name: $('ed-n').value, surname: $('ed-s').value, cell: $('ed-c').value } }, 'Saving…').then(() => { toast('Saved'); again(); }, (e) => toast(e.message));
+  $('cd-go').onclick = (ev) => twoStep(ev.target, () => run('adminMember', { bp, op: 'code' }, 'Saving…').then((r) => { $('cd-out').innerHTML = `<p class="ok">New code: <b>${esc(r.code)}</b>. It is shown only now.</p><a class="btn wa" href="${esc(r.invite)}" target="_blank" rel="noopener">Send it on WhatsApp</a>`; }, (e) => toast(e.message)));
+  if ($('act-go')) $('act-go').onclick = (ev) => twoStep(ev.target, () => run('adminMember', { bp, op: 'activate' }, 'Saving…').then(() => { toast('Moved onto the main list'); again(); }, (e) => toast(e.message)));
+  if ($('lf-go')) $('lf-go').onclick = (ev) => twoStep(ev.target, () => run('adminMember', { bp, op: 'left', data: { reason: $('lf-r').value } }, 'Saving…').then(() => { toast('Marked as left'); again(); }, (e) => toast(e.message)));
+}
+
+/* ---------- lists ---------- */
+async function listView(kind) {
+  if (!S.roster.length) { busy(true); await loadRoster().finally(() => busy(false)); }
+  const act = S.roster.filter((e) => e.st === 'active');
+  const L = kind === 'reg' ? act.filter((e) => e.fee !== 'paid') : act.filter((e) => !e.fam);
+  const title = kind === 'reg' ? 'Registration fee not paid' : 'Members without a family list';
+  const msg = (e) => kind === 'reg'
+    ? `Sawubona ${first(e.n)}. A reminder from ${S.soc.name || 'the society'}: the once-off R${S.soc.regFee} registration fee for ${e.bp} is not paid yet. Please pay and send your proof of payment on the member page. Thank you!`
+    : `Sawubona ${first(e.n)}. A reminder from ${S.soc.name || 'the society'}: please register your family list for ${e.bp} so your family can be supported. Thank you!`;
+  view(`<section>${back()}<h1>${title}</h1><p class="muted">${L.length} of ${act.length} active members. Tap a name to open the member, or send a reminder.</p>
+    ${L.length ? L.map((e) => `<div class="urow"><button class="item" type="button" data-bp="${esc(e.bp)}"><span class="nm">${esc(e.bp)} · ${esc(e.n)} ${esc(e.s)}</span></button>${wa(e.c, '') ? `<a class="mini" href="${esc(wa(e.c, msg(e)))}" target="_blank" rel="noopener">Remind</a>` : ''}</div>`).join('') : empty('Everyone is up to date.')}</section>`);
+}
+async function callsView() {
+  busy(true);
+  let calls = [];
+  try { await loadRoster(); calls = (await getDocs(query(collection(db, sp() + '/calls'), orderBy('openedAt', 'desc'), limit(30)))).docs.map((d) => d.data()); } catch (e) { toast(e.message); } finally { busy(false); }
+  const act = S.roster.filter((e) => e.st === 'active');
+  view(`<section>${back()}<h1>Contributions</h1>${calls.length ? calls.map((c) => {
+    const owe = act.filter((e) => !(e.pc || []).includes(c.id) && e.j <= ((c.openedAt && c.openedAt.toMillis) ? c.openedAt.toMillis() : 0));
+    const paid = act.length - owe.length;
+    return `<details class="card fold" ${c.open ? 'open' : ''}><summary><h2>${esc(c.id)} · ${esc(c.person)}</h2></summary>
+      ${kv([['Status', c.open ? 'Open' : 'Closed'], ['Amount', R(c.amount)], ['Opened', fmtWhen(c.openedAt)], ['Due', fmtWhen(c.due)], ['Request', c.requestNo], ['Paid', `${paid} of ${act.length}`], ['Expected', R(paid * c.amount) + ' of ' + R(act.length * c.amount)]])}
+      ${c.open ? `<h3>Not paid yet (${owe.length})</h3>${owe.slice(0, 400).map((e) => `<div class="urow"><span>${esc(e.bp)} · ${esc(e.n)} ${esc(e.s)}${e.hold ? ' · on hold' : ''}</span>${wa(e.c, '') ? `<a class="mini" target="_blank" rel="noopener" href="${esc(wa(e.c, `Sawubona ${first(e.n)}. A reminder from ${S.soc.name || 'the society'}: the R${c.amount} bereavement contribution for the late ${c.person} (${c.id}) is due. Please pay and send your proof of payment on the member page. Thank you!`))}">Remind</a>` : ''}</div>`).join('')}
+        <button class="btn bad" type="button" data-close="${esc(c.id)}">Close this contribution</button>` : ''}</details>`;
+  }).join('') : empty('No contributions yet. One opens when a support request is approved.')}</section>`);
+}
+async function reportView() {
+  busy(true);
+  let pays = [], reqs = [];
+  try {
+    pays = (await getDocs(query(collection(db, sp() + '/payments'), where('status', '==', 'confirmed')))).docs.map((d) => d.data());
+    reqs = (await getDocs(query(collection(db, sp() + '/requests'), where('status', '==', 'paid')))).docs.map((d) => d.data());
+  } catch (e) { toast(e.message); } finally { busy(false); }
+  const months = {};
+  const mk = (v) => { const d = v && v.toDate ? v.toDate() : null; return d ? d.toISOString().slice(0, 7) : 'unknown'; };
+  pays.forEach((p) => { const k = mk(p.decidedAt || p.receivedAt); months[k] = months[k] || { in: 0, reg: 0, con: 0, out: 0, n: 0 }; months[k].in += Number(p.amount || 0); months[k].n++; (p.items || []).includes('REG') ? months[k].reg++ : months[k].con++; });
+  reqs.forEach((r) => { const k = mk(r.paidAt); months[k] = months[k] || { in: 0, reg: 0, con: 0, out: 0, n: 0 }; months[k].out += Number(S.soc.payout || 0); });
+  const rows = Object.keys(months).sort().reverse();
+  view(`<section>${back()}<h1>Monthly report</h1>${rows.length ? `<div class="card"><table style="width:100%;border-collapse:collapse"><thead><tr><th align="left">Month</th><th align="right">Money in</th><th align="right">Payments</th><th align="right">Paid out</th></tr></thead><tbody>
+    ${rows.map((k) => `<tr><td>${esc(k)}</td><td align="right">${R(months[k].in)}</td><td align="right">${months[k].n}</td><td align="right">${R(months[k].out)}</td></tr>`).join('')}</tbody></table></div>
+    <p class="muted">Money in counts confirmed payments by the month they were confirmed. Paid out counts support requests marked paid.</p>` : empty('No confirmed payments yet.')}</section>`);
+}
+async function logView() {
+  busy(true);
+  let rows = [];
+  try { rows = (await getDocs(query(collection(db, sp() + '/log'), orderBy('at', 'desc'), limit(150)))).docs.map((d) => d.data()); } catch (e) { toast(e.message); } finally { busy(false); }
+  view(`<section>${back()}<h1>Activity log</h1><div class="card">${rows.map((r) => `<p><b>${esc(fmtWhen(r.at))}</b> · ${esc(r.admin)}: ${esc(r.action)}${r.details ? ' · <span class="muted">' + esc(r.details) + '</span>' : ''}</p>`).join('') || '<p class="muted">Nothing yet.</p>'}</div></section>`);
+}
+function addView() {
+  view(`<section>${back()}<h1>Add a member</h1><div class="card">
+    <label for="nm-n">Name(s)</label><input id="nm-n"><label for="nm-s">Surname</label><input id="nm-s"><label for="nm-c">Cellphone</label><input id="nm-c" inputmode="tel">
+    <p class="muted">They join the main list if there is space, otherwise the waiting list. They get a BP number and a secret code.</p>
+    <div class="err" id="nm-e" role="alert"></div><button class="btn" type="button" id="nm-go">Add member</button><div id="nm-out"></div></div></section>`);
+  $('nm-go').onclick = () => run('adminAddMember', { name: $('nm-n').value, surname: $('nm-s').value, cell: $('nm-c').value }, 'Saving…').then((r) => {
+    $('nm-out').innerHTML = `<p class="ok">${esc(r.bp)} added (${esc(r.status === 'active' ? 'main list' : 'waiting list')}). Secret code: <b>${esc(r.code)}</b>. It is shown only now.</p><a class="btn wa" href="${esc(r.invite)}" target="_blank" rel="noopener">Send welcome on WhatsApp</a>`;
+    S.roster = [];
+  }, (e) => { $('nm-e').textContent = e.message; });
+}
+async function adminsView() {
+  busy(true);
+  let rows = [];
+  try { rows = (await getDocs(collection(db, sp() + '/admins'))).docs.map((d) => d.data()); } catch (e) { toast(e.message); } finally { busy(false); }
+  view(`<section>${back()}<h1>Admins</h1><div class="card">${rows.map((a) => `<div class="urow"><span><b>${esc(a.name)}</b> · ${esc(a.email)} · ${esc(a.role)}</span>${a.email !== auth.currentUser.email.toLowerCase() ? `<button class="mini alt" type="button" data-rmadm="${esc(a.email)}">Remove</button>` : ''}</div>`).join('')}</div>
+    <details class="card fold"><summary><h2>Add or change an admin</h2></summary><label for="ad-n">Name</label><input id="ad-n"><label for="ad-e">Google account email</label><input id="ad-e" type="email">
+    <label for="ad-r">Role</label><select id="ad-r"><option value="full">Full (money and payouts)</option><option value="limited">Limited (no money)</option></select>
+    <button class="btn" type="button" id="ad-go">Save</button></details></section>`);
+  $('ad-go').onclick = () => run('adminSetAdmin', { email: $('ad-e').value, name: $('ad-n').value, role: $('ad-r').value }, 'Saving…').then(() => { toast('Saved'); adminsView(); }, (e) => toast(e.message));
+  $('app').querySelectorAll('[data-rmadm]').forEach((b) => { b.onclick = () => twoStep(b, () => run('adminSetAdmin', { email: b.dataset.rmadm, role: null }, 'Removing…').then(() => { toast('Removed. Their access stopped at once.'); adminsView(); }, (e) => toast(e.message))); });
+}
+function toolsView() {
+  view(`<section>${back()}<h1>Repair tools</h1><div class="card"><p>Rebuild the member list used by the admin screens from the member records.</p><button class="btn alt" type="button" id="t-ro">Rebuild member list</button>
+    <p style="margin-top:18px">Check the 48-hour rule now instead of waiting for the next automatic check.</p><button class="btn alt" type="button" id="t-hold">Check unpaid contributions now</button></div></section>`);
+  $('t-ro').onclick = () => run('adminRebuildRoster', {}, 'Rebuilding…').then((r) => toast(`Done: ${r.members} members.`), (e) => toast(e.message));
+  $('t-hold').onclick = () => run('adminRunHoldCheck', {}, 'Checking…').then((r) => toast(`${r.onHold} member(s) put on hold.`), (e) => toast(e.message));
+}
+
+/* ---------- one click handler for the whole site ---------- */
+document.addEventListener('click', (ev) => {
+  const t = ev.target.closest('button,a'); if (!t) return;
+  const d = t.dataset;
+  if (d.go) {
+    const v = d.go;
+    if (v === 'home') return home();
+    if (v === 'todo') return todoView(d.tab);
+    if (v === 'find') return findView('');
+    if (v === 'reg' || v === 'nofam') return listView(v);
+    if (v === 'calls') return callsView();
+    if (v === 'report') return reportView();
+    if (v === 'log') return logView();
+    if (v === 'add') return addView();
+    if (v === 'admins') return adminsView();
+    if (v === 'tools') return toolsView();
+  }
+  if (d.tab && t.closest('.tabs')) { S.tab = d.tab; return renderTodo(); }
+  if (d.bp) return memberView(d.bp);
+  if (d.file) return openFile(d.file);
+  if (d.pay != null) return twoStep(t, () => {
+    const x = S.todo.payments[Number(d.pay)]; if (!x) return;
+    S.todo.payments.splice(Number(d.pay), 1); renderTodo();
+    toast(`${x.no} ${d.d === 'confirmed' ? 'confirmed' : 'rejected'}. Saving…`);
+    runBg('adminDecidePayment', { no: x.no, decision: d.d }, (r) => { if (r.thanks) addThanks(r.thanks); }, () => todoView('payments'));
+  });
+  if (d.app != null) return twoStep(t, () => {
+    const x = S.todo.approvals[Number(d.app)]; if (!x) return;
+    S.todo.approvals.splice(Number(d.app), 1); renderTodo();
+    toast((d.ok === '1' ? 'Approved' : 'Rejected') + '. Saving…');
+    runBg('adminDecideApproval', { id: x.id, approve: d.ok === '1' }, null, () => todoView('approvals'));
+  });
+  if (d.req != null) {
+    const i = Number(d.req), x = S.todo.requests[i], v = (id) => ($(id + i) ? $(id + i).value : undefined);
+    return run('adminUpdateRequest', { no: x.no, status: v('st') || x.status, phoned: $('ph' + i) ? $('ph' + i).checked : undefined, idNumber: v('id'), bankRef: v('br'), paidTo: v('pt'), note: v('nt') }, 'Saving…')
+      .then((r) => { toast(r.callId ? `Approved. Contribution ${r.callId} opened.` : 'Saved'); todoView('requests'); }, (e) => toast(e.message));
+  }
+  if (d.close) return twoStep(t, () => run('adminCloseCall', { callId: d.close }, 'Closing…').then(() => { toast('Closed'); callsView(); }, (e) => toast(e.message)));
+});
+
+onAuthStateChanged(auth, (u) => { if (u && u.email) activate(); else loginView(); });

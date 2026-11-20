@@ -3,9 +3,33 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Admin</title>
+<meta name="robots" content="noindex">
 <!-- Copyright (c) 2026. All rights reserved. Used under licence. -->
-<style>body{font:18px/1.5 system-ui,sans-serif;margin:0;padding:24px;color:#1A2233;background:#fff}main{max-width:480px;margin:auto}</style>
+<title>Admin</title>
+<link rel="stylesheet" href="style.css">
 </head>
-<body><main><h1>Coming soon</h1><p>The new admin site is being built.</p></main></body>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+<symbol id="i-pay" viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.6"/><path d="M6 9.5v5M18 9.5v5"/></symbol>
+<symbol id="i-family" viewBox="0 0 24 24"><circle cx="8" cy="8" r="3"/><circle cx="17" cy="9" r="2.4"/><path d="M2.5 20c.6-3.4 2.8-5.2 5.5-5.2s4.9 1.8 5.5 5.2M14 14.6c.9-.5 1.9-.8 3-.8 2.3 0 4 1.6 4.5 4.7"/></symbol>
+<symbol id="i-candle" viewBox="0 0 24 24"><path d="M12 2.8c1.7 2 1.7 3.6 0 5.2-1.7-1.6-1.7-3.2 0-5.2z"/><rect x="8.5" y="10" width="7" height="11" rx="1.2"/><path d="M6 21h12"/></symbol>
+<symbol id="i-join" viewBox="0 0 24 24"><circle cx="10" cy="8" r="3.5"/><path d="M3.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5M19 8v6M16 11h6"/></symbol>
+<symbol id="i-dups" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></symbol>
+<symbol id="i-receipt" viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h3"/></symbol>
+<symbol id="i-coins" viewBox="0 0 24 24"><ellipse cx="9" cy="7" rx="6" ry="3"/><path d="M3 7v5c0 1.7 2.7 3 6 3M3 12v5c0 1.7 2.7 3 6 3"/><ellipse cx="16" cy="14" rx="5" ry="2.5"/><path d="M11 14v4c0 1.4 2.2 2.5 5 2.5s5-1.1 5-2.5v-4"/></symbol>
+<symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20V4M4 20h16"/><path d="M8 16v-4M12 16V8M16 16v-6"/></symbol>
+<symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 18.5l1.2-3.6A8 8 0 1 1 8.6 18z"/><path d="M8.5 11h7M8.5 14h4"/></symbol>
+<symbol id="i-cal" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.3-4.3"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16 9.8"/></symbol>
+<symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></symbol>
+</svg>
+<header><div class="in"><img src="logo.jpg" alt=""><div><div class="t" id="sname">Society admin</div><div class="s">Admin</div></div><div class="who" id="who"></div></div></header>
+<main id="app" tabindex="-1"></main>
+<p class="copy" style="margin:28px 0 8px;text-align:center;font-size:13px;color:#4A5468">&copy; 2026 All rights reserved. This app is used by the society under licence.</p>
+<div id="toast" class="hide" role="status" aria-live="polite"></div>
+<div id="loader" class="hide" role="status" aria-live="polite"><div class="ldbox"><div class="ldlogo" aria-hidden="true"><img src="logo.jpg" alt=""></div><p id="loadtxt">Loading…</p></div></div>
+<script type="module" src="app.js"></script>
+</body>
 </html>
