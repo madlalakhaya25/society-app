@@ -57,7 +57,7 @@ function saveSession(s) {
   const session = s ? { access: s.access_token, refresh: s.refresh_token, exp: Number(s.expires_at) * 1000 || Date.now() + Number(s.expires_in || 3600) * 1000,
     email: (s.user && s.user.email) || s.email || '' } : null;
   put('local', 'adminSession', session);
-  listeners.forEach((f) => f(session));
+  listeners.forEach((f) => f(admin.session));
   return session;
 }
 // Coming back from Google: the sign-in result is in the address bar (#access_token=...).
@@ -71,20 +71,34 @@ if (location.hash.includes('access_token=')) {
 }
 
 export const admin = {
-  get session() { return get('local', 'adminSession'); },
+  /** Google sign-in (kept on this device), or name + PIN sign-in (kept only until the tab closes). */
+  get session() {
+    const pin = get('session', 'adminPin');
+    if (pin && pin.exp > Date.now()) return { access: pin.token, email: pin.email, pin: true };
+    return get('local', 'adminSession');
+  },
+  get pinToken() { const p = get('session', 'adminPin'); return p && p.exp > Date.now() ? p.token : null; },
+  /** Names for the PIN sign-in list. */
+  async names(sid) { return (await call('adminNames', { sid })).names || []; },
+  async signInWithPin(sid, name, pin) {
+    const r = await call('adminPinSignIn', { sid, name, pin });
+    put('session', 'adminPin', { token: r.token, email: r.email, exp: Date.now() + 6 * 36e5 - 60e3 });
+    listeners.forEach((f) => f(admin.session));
+  },
   signInWithGoogle() {
     location.assign(`${URL_}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(location.origin + location.pathname)}`);
   },
   /** Local testing only (Google is not available offline). */
   async signInWithPassword(email, password) { return saveSession(await tokenCall('password', { email, password })); },
   async signOut() {
-    const s = this.session;
+    put('session', 'adminPin', null);
+    const s = get('local', 'adminSession');
     saveSession(null);
     if (s) fetch(`${URL_}/auth/v1/logout`, { method: 'POST', headers: { ...authHeaders, Authorization: `Bearer ${s.access}` } }).catch(() => {});
   },
   onChange(fn) { listeners.add(fn); fn(this.session); },
   async accessToken() {
-    let s = this.session;
+    let s = get('local', 'adminSession');
     if (!s) return null;
     if (s.exp - Date.now() < 60e3) {
       try { s = saveSession(await tokenCall('refresh_token', { refresh_token: s.refresh })); } catch { saveSession(null); return null; }
@@ -98,6 +112,7 @@ export const admin = {
 export async function call(fn, data = {}) {
   const headers = { 'Content-Type': 'application/json' };
   if (member.token) headers['x-member-token'] = member.token;
+  else if (admin.pinToken) headers['x-admin-token'] = admin.pinToken;
   else { const t = await admin.accessToken(); if (t) headers.Authorization = `Bearer ${t}`; }
   let r;
   try { r = await fetch(API, { method: 'POST', headers, body: JSON.stringify({ fn, data }) }); }
@@ -105,6 +120,7 @@ export async function call(fn, data = {}) {
   const b = await r.json().catch(() => ({}));
   if (b.error) {
     if (b.error.code === 'unauthenticated' && member.token) member.signOut();
+    if (b.error.code === 'unauthenticated' && admin.pinToken) put('session', 'adminPin', null);
     const e = new Error(b.error.message || 'Something went wrong. Please try again.'); e.code = b.error.code; throw e;
   }
   return revive(b.result);

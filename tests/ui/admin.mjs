@@ -1,6 +1,7 @@
 // Browser walk-through of the admin site against the local Supabase stack (made-up data). Saves screenshots.
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
+import { createHash } from 'node:crypto';
 import { wipe, seed, adminToken } from '../int/helpers.mjs';
 import { serve, launchOptions } from './serve.mjs';
 const { chromium } = createRequire(import.meta.url)('playwright');
@@ -10,7 +11,7 @@ const SID = 'busizwe-phuthuma';
   const names = [['Thandi', 'Testone'], ['Sipho', 'Testtwo'], ['Lindi', 'Testthree'], ['Ayanda', 'Testfour']];
   const docs = {
     [`societies/${SID}`]: { name: 'Busizwe Phuthuma (TEST)', regFee: 65, levy: 65, payout: 15000, maxMembers: 400, popiaVersion: '2026-11', supportOpen: true, owners: ['a@test.local'] },
-    [`societies/${SID}/admins/a@test.local`]: { email: 'a@test.local', name: 'Khaya (test)', role: 'full' },
+    [`societies/${SID}/admins/a@test.local`]: { email: 'a@test.local', name: 'Khaya (test)', role: 'full', legacyPinHash: createHash('sha256').update('bp-admin-2026|1357').digest('hex') },
     [`societies/${SID}/payments/P-0001`]: { no: 'P-0001', bp: 'BP-0001', member: 'Thandi Testone', items: ['REG'], amount: 65, paidOn: '2026-11-19', method: 'EFT', from: '0820000010', file: '', checks: '', status: 'to-check', receivedAt: new Date() },
     [`societies/${SID}/approvals/a1`]: { id: 'a1', bp: 'BP-0002', member: 'Sipho Testtwo', kind: 'add', person: { name: 'Nomsa Testtwo', relationship: 'Daughter', role: 'dependent' }, keyedBy: 'Member', keyedByEmail: '', status: 'waiting', submittedAt: new Date() },
   };
@@ -30,7 +31,8 @@ const SID = 'busizwe-phuthuma';
   const shot = (n) => p.screenshot({ path: `shots/a${n}.png`, fullPage: true });
   const t0 = Date.now(), log = (s) => console.log(((Date.now() - t0) / 1000).toFixed(1) + 's ' + s);
   await p.goto('http://127.0.0.1:5010/'); await p.waitForTimeout(1200); await shot('1-login');
-  await p.click('#lgo'); await p.waitForSelector('#pok'); await shot('2-popia'); await p.click('#pok');
+  await p.waitForSelector('#lname option:nth-child(2)', { state: 'attached' }); await p.selectOption('#lname', 'Khaya (test)'); await p.fill('#lpin', '1357'); await shot('1b-pin');
+  await p.click('#lpingo'); await p.waitForSelector('#pok'); await shot('2-popia'); await p.click('#pok');
   await p.waitForSelector('#hq', { timeout: 20000 }); await p.waitForTimeout(800); await shot('3-home'); log('home');
   await p.click('[data-tab="payments"][data-go="todo"]'); await p.waitForSelector('[data-pay]'); await shot('4-todo');
   await p.click('[data-pay="0"][data-d="confirmed"]'); await p.click('[data-pay="0"][data-d="confirmed"]');

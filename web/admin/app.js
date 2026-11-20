@@ -43,10 +43,28 @@ const empty = (t) => `<div class="card empty"><svg class="i" aria-hidden="true">
 function loginView(msg) {
   document.body.classList.remove('role-full');
   $('who').textContent = '';
-  view(`<section><h1>Sign in</h1><div class="card"><p>Sign in with the Google account the society has registered for you.</p>
+  view(`<section><h1>Sign in</h1>
     <div class="err" id="lerr" role="alert">${esc(msg || '')}</div>
-    <button class="btn" id="lgo" type="button">Sign in with Google</button></div>
-    <p class="muted">Only society admins can use this page. Every action is recorded with your name. Switch on 2-step verification on your Google account.</p></section>`);
+    <div class="card"><h2>With your name and PIN</h2>
+      <label for="lname">Your name</label><select id="lname"><option value="">Loading…</option></select>
+      <label for="lpin">PIN</label><input id="lpin" type="password" inputmode="numeric" autocomplete="current-password" maxlength="8">
+      <button class="btn" id="lpingo" type="button">Sign in</button></div>
+    <div class="card"><h2>Or with Google</h2><p>Use the Google account the society has registered for you.</p>
+      <button class="btn alt" id="lgo" type="button">Sign in with Google</button></div>
+    <p class="muted">Only society admins can use this page. Every action is recorded with your name. Keep your PIN private; on a shared computer, sign out when you finish.</p></section>`);
+  admin.names(S.sid).then((names) => {
+    $('lname').innerHTML = '<option value="">Choose your name</option>' + names.map((n) => `<option>${esc(n)}</option>`).join('');
+  }, () => { $('lname').innerHTML = '<option value="">Could not load names. Use Google below.</option>'; });
+  const pinGo = async () => {
+    $('lerr').textContent = '';
+    if (!$('lname').value) { $('lerr').textContent = 'Choose your name.'; return; }
+    busy(true, 'Signing in…');
+    try { await admin.signInWithPin(S.sid, $('lname').value, $('lpin').value); }
+    catch (e) { $('lerr').textContent = e.message; $('lpin').value = ''; }
+    finally { busy(false); }
+  };
+  $('lpingo').onclick = pinGo;
+  $('lpin').onkeydown = (ev) => { if (ev.key === 'Enter') pinGo(); };
   $('lgo').onclick = async () => {
     try {
       if (isLocal) { // local testing only: Google is not available offline
@@ -61,7 +79,7 @@ async function activate() {
   try {
     const r = await call('adminActivate', {});
     const mine = r.societies.find((s) => s.sid === S.sid) || r.societies[0];
-    if (!mine) { await admin.signOut(); return loginView('This Google account is not an admin. Ask the society owner to add you.'); }
+    if (!mine) { await admin.signOut(); return loginView('This account is not an admin. Ask the society owner to add you.'); }
     S.sid = mine.sid;
     S.me = { email: admin.session.email.toLowerCase(), name: mine.adminName || admin.session.email, role: mine.role, owner: mine.owner, popiaOk: mine.popiaOk };
     S.soc = (await getDoc(doc(db, sp()))).data() || {};
@@ -319,11 +337,15 @@ async function adminsView() {
   busy(true);
   let rows = [];
   try { rows = (await getDocs(collection(db, sp() + '/admins'))).docs.map((d) => d.data()); } catch (e) { toast(e.message); } finally { busy(false); }
-  view(`<section>${back()}<h1>Admins</h1><div class="card">${rows.map((a) => `<div class="urow"><span><b>${esc(a.name)}</b> · ${esc(a.email)} · ${esc(a.role)}</span>${a.email !== S.me.email ? `<button class="mini alt" type="button" data-rmadm="${esc(a.email)}">Remove</button>` : ''}</div>`).join('')}</div>
+  view(`<section>${back()}<h1>Admins</h1><div class="card">${rows.map((a) => `<div class="urow"><span><b>${esc(a.name)}</b> · ${esc(a.email)} · ${esc(a.role)}${a.hasPin ? ' · has a PIN' : ''}</span><span>${full() ? `<button class="mini alt" type="button" data-pin="${esc(a.email)}" data-name="${esc(a.name)}">New PIN</button>` : ''}${a.email !== S.me.email ? ` <button class="mini alt" type="button" data-rmadm="${esc(a.email)}">Remove</button>` : ''}</span></div>`).join('')}</div>
+    <div id="pin-out"></div>
     <details class="card fold"><summary><h2>Add or change an admin</h2></summary><label for="ad-n">Name</label><input id="ad-n"><label for="ad-e">Google account email</label><input id="ad-e" type="email">
     <label for="ad-r">Role</label><select id="ad-r"><option value="full">Full (money and payouts)</option><option value="limited">Limited (no money)</option></select>
     <button class="btn" type="button" id="ad-go">Save</button></details></section>`);
   $('ad-go').onclick = () => run('adminSetAdmin', { email: $('ad-e').value, name: $('ad-n').value, role: $('ad-r').value }, 'Saving…').then(() => { toast('Saved'); adminsView(); }, (e) => toast(e.message));
+  $('app').querySelectorAll('[data-pin]').forEach((b) => { b.onclick = () => twoStep(b, () => run('adminNewPin', { email: b.dataset.pin }, 'Making a new PIN…').then((r) => {
+    $('pin-out').innerHTML = `<div class="card"><p class="ok">New PIN for ${esc(b.dataset.name)}: <b>${esc(r.pin)}</b>. It is shown only now. Their old PIN no longer works.</p><p class="muted">Give it to them in person or by phone, not in a group chat.</p></div>`;
+  }, (e) => toast(e.message))); });
   $('app').querySelectorAll('[data-rmadm]').forEach((b) => { b.onclick = () => twoStep(b, () => run('adminSetAdmin', { email: b.dataset.rmadm, role: null }, 'Removing…').then(() => { toast('Removed. Their access stopped at once.'); adminsView(); }, (e) => toast(e.message))); });
 }
 function toolsView() {

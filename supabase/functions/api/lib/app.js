@@ -10,6 +10,7 @@ import * as admin from './admin.js';
 import * as signin from './signin.js';
 import { read } from './reads.js';
 import { migrateImport } from './migrate.js';
+import * as adminpin from './adminpin.js';
 
 const ACTIONS = {
   memberSignIn: signin.memberSignIn,
@@ -21,11 +22,12 @@ const ACTIONS = {
   adminDecideApproval: admin.adminDecideApproval, adminUpdateRequest: admin.adminUpdateRequest, adminCloseCall: admin.adminCloseCall,
   adminAddMember: admin.adminAddMember, adminMember: admin.adminMember, adminFileLink: admin.adminFileLink,
   adminRebuildRoster: admin.adminRebuildRoster, adminRunHoldCheck: admin.adminRunHoldCheck,
+  adminNames: adminpin.adminNames, adminPinSignIn: adminpin.adminPinSignIn, adminNewPin: admin.adminNewPin,
 };
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-member-token, apikey, content-type, x-client-info',
+  'Access-Control-Allow-Headers': 'authorization, x-member-token, x-admin-token, apikey, content-type, x-client-info',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
   'Access-Control-Max-Age': '86400',
 };
@@ -56,6 +58,8 @@ async function adminFromToken(jwt) {
 async function caller(req) {
   const m = req.headers.get('x-member-token');
   if (m) return signin.verifyMemberToken(m);
+  const a = req.headers.get('x-admin-token');
+  if (a) return signin.verifyAdminToken(a);
   const bearer = String(req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
   if (!bearer || bearer === env.publicKey || bearer.split('.').length !== 3) return null;
   return adminFromToken(bearer);

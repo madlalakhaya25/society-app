@@ -89,7 +89,9 @@ function migrateExport_() {
     var calls = admRows_('Contribution calls', 1).filter(function (c) { return c[0]; }).length;
     var society = JSON.parse(JSON.stringify(MIGRATE_SOCIETY));
     society.regFeeLive = regLive_(); // the fee blocks support only once an admin has started it
-    return { society: society, admins: MIGRATE_ADMINS, members: members, codes: codes, payments: payments, requests: requests, lastCall: calls };
+    // Admin PIN hashes (never the PINs), so admins keep their PIN in the new app.
+    var admins = MIGRATE_ADMINS.map(function (a) { return { name: a.name, email: a.email, role: a.role, legacyPinHash: admPinHash_(a.name) || '' }; });
+    return { society: society, admins: admins, members: members, codes: codes, payments: payments, requests: requests, lastCall: calls };
   } finally { memoOff_(); }
 }
 

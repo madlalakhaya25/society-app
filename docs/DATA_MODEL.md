@@ -56,7 +56,11 @@ society-wide) are kept in the function, as in the current app.
 - **Members:** BP number + cellphone (or their next of kin's) + secret code -> `memberSignIn` -> a session
   token `{ sid, bp, role: 'member' }` signed by the server, valid 12 hours and kept only until the tab
   closes. The server then lets that browser read only its own member document, payments and requests.
-- **Admins:** Google sign-in through Supabase Auth (2-step verification on the Google account). Roles come
+- **Admins, option 1: name + PIN** (as in the old app). The sign-in list shows only admin names. PINs are stored
+  as HMAC hashes with the vault pepper; PINs from the old app arrive as their old hashes and are re-stored on first
+  use. 5 wrong PINs an hour (15 in six hours) lock that admin; a full admin can give a new PIN, shown once. The
+  session lasts 6 hours, ends when the tab closes, and counts only for its own society.
+- **Admins, option 2:** Google sign-in through Supabase Auth (2-step verification on the Google account). Roles come
   from `societies/{sid}/admins/{email}`; every request re-checks that document, so removing an admin stops
   their reads and actions at once. Only owners (`owners` on the society) manage admins.
 

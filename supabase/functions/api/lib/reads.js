@@ -9,6 +9,7 @@ const ROLES = ['full', 'limited'];
 /** Admin role for this society, read fresh on every request (removal takes effect at once). */
 async function adminRole(token, sid, cache) {
   if (!token || !token.email) return null;
+  if (token.via === 'pin' && token.sid !== sid) return null; // a PIN sign-in counts only for its own society
   if (!(sid in cache)) {
     const a = await db().doc(`societies/${sid}/admins/${String(token.email).toLowerCase()}`).get();
     cache[sid] = a.exists && ROLES.includes(a.data().role) ? a.data().role : null;
@@ -41,6 +42,13 @@ export async function canRead(token, path, data, cache = {}) {
   }
 }
 
+/** Fields never sent to any browser, even to admins. */
+function hide(path, data) {
+  if (!data || path.split('/')[2] !== 'admins') return data;
+  const { pinHash, legacyPinHash, ...rest } = data;
+  return { ...rest, hasPin: !!(pinHash || legacyPinHash) };
+}
+
 /**
  * Read one document: { path } -> { exists, data }.
  * Read a collection: { parent, where: [[field, op, value]], orderBy: [field, dir], limit } -> { docs: [{ id, data }] }.
@@ -53,7 +61,7 @@ export async function read(token, q) {
     const s = await db().doc(String(q.path)).get().catch(() => null);
     if (!s) throw new ApiError('invalid-argument', 'Bad path.');
     if (!(await canRead(token, s.ref.path, s.exists ? s.data() : null, cache))) throw new ApiError('permission-denied', 'Missing or insufficient permissions.');
-    return { exists: s.exists, data: s.exists ? s.data() : null };
+    return { exists: s.exists, data: s.exists ? hide(s.ref.path, s.data()) : null };
   }
   const parent = String((q && q.parent) || '');
   if (parent.split('/').length !== 3) throw new ApiError('invalid-argument', 'Bad collection.');
@@ -76,7 +84,7 @@ export async function read(token, q) {
   for (const d of snap.docs) {
     const data = d.data();
     if (!(await canRead(token, d.ref.path, data, cache))) throw new ApiError('permission-denied', 'Missing or insufficient permissions.');
-    docs.push({ id: d.id, data });
+    docs.push({ id: d.id, data: hide(d.ref.path, data) });
   }
   return { docs };
 }
