@@ -3,9 +3,134 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Member services</title>
 <!-- Copyright (c) 2026. All rights reserved. Used under licence. -->
-<style>body{font:18px/1.5 system-ui,sans-serif;margin:0;padding:24px;color:#1A2233;background:#fff}main{max-width:480px;margin:auto}</style>
+<title>Member services</title>
+<link rel="stylesheet" href="style.css">
 </head>
-<body><main><h1>Coming soon</h1><p>The new member page is being built. Please keep using your usual link for now.</p></main></body>
+<body>
+<header><div class="in"><img src="logo.jpg" alt="" id="logo"><div><div class="t" id="sname">Member services</div><div class="s">Bereavement support for members</div></div></div></header>
+<div class="wrap">
+
+<!-- Home -->
+<section class="card" id="v-home">
+  <h1 tabindex="-1">How can we help?</h1>
+  <p class="lead">Choose what you want to do.</p>
+  <div class="tiles">
+    <button class="tile" type="button" data-go="pay"><span class="ti">Pay a contribution</span><span class="ts">Registration fee or a contribution. Send your proof of payment</span></button>
+    <button class="tile" type="button" data-go="family"><span class="ti">My family</span><span class="ts">See your family list</span></button>
+    <button class="tile" type="button" data-go="report"><span class="ti">Report a death</span><span class="ts">Ask for support, with the death certificate</span></button>
+  </div>
+  <h2 class="sech" style="margin-top:24px">Other help</h2>
+  <div class="tiles">
+    <button class="tile" type="button" data-go="status"><span class="ti">Check a support request</span><span class="ts">See where your request is</span></button>
+    <button class="tile" type="button" data-go="find"><span class="ti">Find my BP number</span><span class="ts">Forgot your number? Use your cellphone and surname</span></button>
+  </div>
+</section>
+
+<!-- Sign in -->
+<section class="card hide" id="v-signin">
+  <h1 tabindex="-1">Sign in</h1>
+  <p class="lead">Use your BP number, cellphone number and secret code.</p>
+  <div class="field"><label for="in-bp">BP number</label><input id="in-bp" type="text" autocomplete="username" placeholder="BP-0001"></div>
+  <div class="field"><label for="in-cell">Cellphone number</label><input id="in-cell" type="tel" inputmode="tel" placeholder="082 123 4567"></div>
+  <div class="field"><label for="in-code">Secret code</label><input id="in-code" type="password" inputmode="numeric" autocomplete="current-password"></div>
+  <div class="err" id="e-signin" role="alert"></div>
+  <button class="btn" type="button" id="b-signin">Continue</button>
+  <button class="link" type="button" data-go="find">Forgot your BP number?</button>
+  <button class="link" type="button" data-go="home">Back</button>
+</section>
+
+<!-- Privacy -->
+<section class="card hide" id="v-popia">
+  <h1 tabindex="-1">Your privacy</h1>
+  <p>We use your details only to manage your membership and support requests. Death certificates and payment slips are kept private and deleted on a set schedule.</p>
+  <p class="lead">Only the society's admins can see your details. We never sell or share them.</p>
+  <div class="err" id="e-popia" role="alert"></div>
+  <button class="btn" type="button" id="b-popia">I accept, continue</button>
+  <button class="link" type="button" data-go="home">Back</button>
+</section>
+
+<!-- My family -->
+<section class="card hide" id="v-family">
+  <h1 tabindex="-1">My family</h1>
+  <p class="lead" id="fam-who"></p>
+  <div class="note hide" id="fam-hold"></div>
+  <ul class="people" id="fam-list"></ul>
+  <p class="small">To add someone or fix a spelling, please speak to an admin.</p>
+  <button class="link" type="button" data-go="home">Back to start</button>
+</section>
+
+<!-- Pay -->
+<section class="card hide" id="v-pay">
+  <h1 tabindex="-1">Pay a contribution</h1>
+  <div id="pay-body">
+    <h2 class="step"><span class="sn" aria-hidden="true">1</span>What you are paying for</h2>
+    <div id="pay-owed"></div>
+    <div id="pay-other"></div>
+    <div id="pay-steps">
+    <h2 class="step"><span class="sn" aria-hidden="true">2</span>Pay into this account</h2>
+    <div class="bank" id="pay-bank"></div>
+    <h2 class="step"><span class="sn" aria-hidden="true">3</span>Tell us you paid</h2>
+    <div class="field"><label for="pay-amt">Amount you paid (R)</label><input id="pay-amt" type="text" inputmode="numeric"></div>
+    <div class="field"><label for="pay-date">Date you paid</label><input id="pay-date" type="date"></div>
+    <div class="field"><span class="lbl">How you paid</span><div class="row" role="radiogroup">
+      <label class="choice"><input type="radio" name="pay-how" value="EFT" checked><span>EFT</span></label>
+      <label class="choice"><input type="radio" name="pay-how" value="Cash deposit"><span>Cash deposit</span></label>
+      <label class="choice"><input type="radio" name="pay-how" value="Cash to an admin"><span>Cash to an admin</span></label></div></div>
+    <div class="field"><label for="pay-file">Proof of payment (photo or PDF)</label><input id="pay-file" type="file" accept="image/*,application/pdf"></div>
+    <div class="err" id="e-pay" role="alert"></div>
+    <button class="btn" type="button" id="b-pay">Send proof of payment</button>
+    </div>
+  </div>
+  <div id="pay-done" class="hide"></div>
+  <button class="link" type="button" data-go="home">Back to start</button>
+</section>
+
+<!-- Report a death -->
+<section class="card hide" id="v-report">
+  <h1 tabindex="-1">Report a death</h1>
+  <div id="rep-body">
+    <div class="note hide" id="rep-block"></div>
+    <div id="rep-form">
+      <div class="field"><label for="rep-person">Who passed away?</label><select id="rep-person"></select></div>
+      <div class="field"><label for="rep-dod">Date of death</label><input id="rep-dod" type="date"></div>
+      <div class="field"><label for="rep-name">Your full name</label><input id="rep-name" type="text" autocomplete="name"></div>
+      <div class="field"><label for="rep-cell">Your cellphone number</label><input id="rep-cell" type="tel" inputmode="tel"></div>
+      <div class="field"><label for="rep-file">Death certificate (photo or PDF)</label><input id="rep-file" type="file" accept="image/*,application/pdf"></div>
+      <label class="check"><input type="checkbox" id="rep-ok"><span>I confirm this information is true.</span></label>
+      <div class="err" id="e-report" role="alert"></div>
+      <button class="btn" type="button" id="b-report">Send request</button>
+    </div>
+  </div>
+  <div id="rep-done" class="hide"></div>
+  <button class="link" type="button" data-go="home">Back to start</button>
+</section>
+
+<!-- Check a request -->
+<section class="card hide" id="v-status">
+  <h1 tabindex="-1">Check a support request</h1>
+  <div class="field"><label for="st-no">Request number</label><input id="st-no" type="text" placeholder="C-0001"></div>
+  <div class="field"><label for="st-cell">Cellphone number used on the request</label><input id="st-cell" type="tel" inputmode="tel"></div>
+  <div class="err" id="e-status" role="alert"></div>
+  <div class="ok hide" id="st-out" role="status"></div>
+  <button class="btn" type="button" id="b-status">Check</button>
+  <button class="link" type="button" data-go="home">Back to start</button>
+</section>
+
+<!-- Find my BP number -->
+<section class="card hide" id="v-find">
+  <h1 tabindex="-1">Find my BP number</h1>
+  <div class="field"><label for="fd-cell">Cellphone number</label><input id="fd-cell" type="tel" inputmode="tel"></div>
+  <div class="field"><label for="fd-sur">Surname</label><input id="fd-sur" type="text" autocomplete="family-name"></div>
+  <div class="err" id="e-find" role="alert"></div>
+  <div class="ok hide" id="fd-out" role="status"></div>
+  <button class="btn" type="button" id="b-find">Find</button>
+  <button class="link" type="button" data-go="home">Back to start</button>
+</section>
+
+<p class="copy">© 2026 All rights reserved. This app is used by the society under licence.</p>
+</div>
+<div id="loader" class="hide" role="status" aria-live="polite"><div class="ldbox"><div class="ldlogo" aria-hidden="true"><img src="logo.jpg" alt=""></div><p id="loadtxt">Loading…</p></div></div>
+<script type="module" src="app.js"></script>
+</body>
 </html>
