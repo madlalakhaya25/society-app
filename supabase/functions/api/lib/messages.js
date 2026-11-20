@@ -1,0 +1,136 @@
+// Copyright (c) 2026 Khaya Madlala. All rights reserved.
+// Admin WhatsApp work lists (invites with a secret code, family-list reminders), the weekly summary,
+// the "people listed twice" worklist and contribution reminder ticks, as in the old app.
+import * as codes from './codes.js';
+import * as rules from './rules.js';
+import * as roster from './roster.js';
+import { onCall, fail, db } from './core.js';
+import { asAdmin, log, newCode, pepper, inviteLink } from './admin.js';
+
+const first = (n) => String(n || '').split(' ')[0];
+const groupOf = (m) => (m.invite && m.invite.group) || (Number(String(m.bp).slice(3)) <= 92 ? 'A' : Number(String(m.bp).slice(3)) <= 184 ? 'B' : 'C');
+
+/** Who still needs a message. kind: 'invite' (secret code not sent) or 'family' (no family list, not reminded this week). */
+export const adminSendList = onCall(async (req) => {
+  const { sid, kind, group } = req.data || {};
+  await asAdmin(req, sid);
+  const now = Date.now();
+  const ms = (await db().collection(`societies/${sid}/members`).where('status', '==', 'active').get()).docs.map((d) => d.data())
+    .sort((a, b) => (a.bp < b.bp ? -1 : 1));
+  const list = ms.filter((m) => (!group || groupOf(m) === group) && m.cell && (kind === 'family'
+    ? !(m.family || []).some((p) => !p.deceasedAt) && !(rules.toMs(m.familyRemindedAt) > now - 7 * 864e5)
+    : !(m.invite && m.invite.sentAt)))
+    .map((m) => ({ bp: m.bp, name: `${m.name} ${m.surname}`.trim(), first: first(m.name), cell: m.cell, group: groupOf(m) }));
+  return { list };
+});
+
+/** Send an invite: a new secret code for this member (their old one stops working), and the WhatsApp message. */
+export const adminSendInvite = onCall(async (req) => {
+  const { sid, bp } = req.data || {};
+  const { admin, society } = await asAdmin(req, sid);
+  const B = codes.normBp(bp);
+  const ref = db().doc(`societies/${sid}/members/${B}`);
+  const m = (await ref.get()).data();
+  if (!m || m.status === 'left') fail('Member not found.');
+  if (!codes.normCell(m.cell)) fail('This member has no valid cellphone number. Fix it on the member page first.');
+  const code = newCode();
+  await db().doc(`societies/${sid}/private/codes/members/${B}`).set({ hash: await codes.hashCode(await pepper(), sid, B, code), setAt: new Date() });
+  await db().doc(`societies/${sid}/private/limits/members/${B}`).set({ fails: [] });
+  await ref.update({ invite: { ...(m.invite || {}), sentAt: new Date(), by: admin.name } });
+  await log(sid, admin, 'Sent invite', B);
+  return { wa: inviteLink(society, m, code) };
+});
+
+/** Tick a family-list reminder as sent. */
+export const adminMarkSent = onCall(async (req) => {
+  const { sid, bp } = req.data || {};
+  const { admin } = await asAdmin(req, sid);
+  const B = codes.normBp(bp);
+  await db().doc(`societies/${sid}/members/${B}`).update({ familyRemindedAt: new Date(), familyRemindedBy: admin.name });
+  await log(sid, admin, 'Sent family list reminder', B);
+  return { ok: true };
+});
+
+/** Tick a contribution reminder as sent (shown on the Contributions screen). */
+export const adminMarkReminded = onCall(async (req) => {
+  const { sid, callId, bp } = req.data || {};
+  const { admin } = await asAdmin(req, sid);
+  const ref = db().doc(`societies/${sid}/calls/${String(callId || '').replace(/[^A-Z0-9-]/gi, '')}`);
+  await db().runTransaction(async (tx) => {
+    const c = (await tx.get(ref)).data();
+    if (!c) fail('Contribution not found.');
+    tx.update(ref, { reminded: { ...(c.reminded || {}), [codes.normBp(bp)]: { at: new Date(), by: admin.name } } });
+  });
+  return { ok: true };
+});
+
+/** The weekly admin summary, ready to paste into the admin WhatsApp group. */
+export const adminWeekly = onCall(async (req) => {
+  const { sid } = req.data || {};
+  const { admin, society } = await asAdmin(req, sid);
+  const full = admin.role === 'full';
+  const since = Date.now() - 7 * 864e5;
+  const list = ((await db().doc(`societies/${sid}/stats/roster`).get()).data() || {}).list || [];
+  const s = roster.summary(list, society);
+  const ms = (await db().collection(`societies/${sid}/members`).where('status', '==', 'active').get()).docs.map((d) => d.data());
+  const count = async (coll, f, op, v) => (await db().collection(`societies/${sid}/${coll}`).where(f, op, v).count().get()).data().count;
+  const lines = [`*${society.name || 'Society'} admin summary · ${new Date().toLocaleDateString('en-ZA', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Africa/Johannesburg' })}*`, '',
+    `Active members: ${s.active} of ${s.max}${s.waiting ? ` (${s.waiting} on the waiting list)` : ''}`,
+    `Joined in the last 7 days: ${list.filter((e) => e.j > since).length}`,
+    `Invites not sent yet: ${ms.filter((m) => !(m.invite && m.invite.sentAt)).length}`,
+    `Family lists not registered: ${s.noFamily}`,
+    `Registration fee paid: ${s.feePaid} of ${s.active}`,
+    `Family changes waiting: ${await count('approvals', 'status', '==', 'waiting')}`,
+    `Support requests being worked on: ${await count('requests', 'status', 'in', ['pending', 'approved', 'disputed'])}`];
+  if (full) {
+    lines.push(`Payments to check: ${await count('payments', 'status', '==', 'to-check')}`);
+    lines.push(`Support on hold (contribution not paid): ${s.onHold}`);
+  }
+  if (society.adminUrl) lines.push('', `Admin page: ${society.adminUrl}`);
+  return { text: lines.join('\n') };
+});
+
+/* ---------------- people listed twice ---------------- */
+
+const words = (n) => String(n || '').toLowerCase().normalize('NFKD').replace(/[^a-z\s]/g, ' ').split(/\s+/).filter(Boolean);
+const keyOf = (name) => words(name).sort().join(' ');
+
+/** Pairs of people with the same full name on two lists (or twice on one), not yet marked "not the same". */
+export const adminDuplicates = onCall(async (req) => {
+  const { sid } = req.data || {};
+  await asAdmin(req, sid);
+  const notSame = new Set((((await db().doc(`societies/${sid}/private/notdup`).get()).data()) || {}).keys || []);
+  const ms = (await db().collection(`societies/${sid}/members`).get()).docs.map((d) => d.data()).filter((m) => m.status !== 'left');
+  const byKey = {};
+  for (const m of ms) {
+    const people = [{ id: 'main', name: `${m.name} ${m.surname}`, role: 'Main member' }].concat((m.family || []).filter((p) => !p.deceasedAt));
+    for (const p of people) {
+      const k = keyOf(p.name);
+      if (words(p.name).length < 2) continue;
+      (byKey[k] = byKey[k] || []).push({ bp: m.bp, member: `${m.name} ${m.surname}`.trim(), personId: p.id, name: p.name, role: p.role, relationship: p.relationship || '' });
+    }
+  }
+  const pairs = [];
+  for (const [k, list] of Object.entries(byKey)) {
+    if (list.length < 2) continue;
+    for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
+      const a = list[i], b = list[j], pk = [a.bp + ':' + a.personId, b.bp + ':' + b.personId].sort().join('~');
+      if (!notSame.has(pk)) pairs.push({ key: pk, name: k, a, b });
+    }
+  }
+  return { pairs: pairs.slice(0, 200), total: pairs.length };
+});
+
+/** "These are different people": hides the pair from the worklist. */
+export const adminNotDuplicate = onCall(async (req) => {
+  const { sid, key } = req.data || {};
+  const { admin } = await asAdmin(req, sid);
+  if (!/^BP-\d{4}:[\w-]+~BP-\d{4}:[\w-]+$/.test(String(key || ''))) fail('Unknown pair.');
+  const ref = db().doc(`societies/${sid}/private/notdup`);
+  await db().runTransaction(async (tx) => {
+    const keys = (((await tx.get(ref)).data()) || {}).keys || [];
+    if (!keys.includes(key)) tx.set(ref, { keys: keys.concat([key]) });
+  });
+  await log(sid, admin, 'Marked as not the same person', key);
+  return { ok: true };
+});

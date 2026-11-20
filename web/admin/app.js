@@ -154,6 +154,10 @@ async function home() {
     <h2 class="sec fin">Money</h2><div class="grid fin">
       ${tile('calls', 'i-coins', 'Contributions', null, 'fin')}
       ${tile('report', 'i-chart', 'Monthly report', null, 'fin')}</div>
+    <h2 class="sec">Messages and checks</h2><div class="grid">
+      ${tile('send', 'i-chat', 'Send WhatsApp messages')}
+      ${tile('week', 'i-cal', 'Weekly summary')}
+      ${tile('dups', 'i-dups', 'People listed twice')}</div>
     <details class="more"><summary>Settings and records</summary><div class="menu">
       <button type="button" data-go="log">Activity log <span>›</span></button>
       <button type="button" class="fin" data-go="errors">System errors <span>›</span></button>
@@ -261,7 +265,8 @@ async function memberView(bp) {
         <label for="ap-n">Name(s)</label><input id="ap-n"><label for="ap-s">Surname</label><input id="ap-s">
         <label for="ap-r">Relationship</label><input id="ap-r" placeholder="e.g. Son, Mother, Cousin">
         <label class="check"><input type="checkbox" id="ap-k"><span>Next of kin</span></label>
-        <p class="muted">A different admin approves it before it is added.</p><button class="btn" type="button" id="ap-go">Send for approval</button></details></div>
+        <p class="muted">A different admin approves it before it is added.</p><button class="btn" type="button" id="ap-go">Send for approval</button></details>
+      <details class="card fold"><summary><h2>Let the member add people</h2></summary><p class="muted">Opens their family list on the member page for 7 days, so they can add people themselves (as with the old family form).${m.familyOpenUntil && m.familyOpenUntil.toMillis && m.familyOpenUntil.toMillis() > Date.now() ? ` Open now until ${esc(fmtDate(m.familyOpenUntil))}.` : ''}</p><button class="btn alt" type="button" id="al-go">Allow changes for 7 days</button><div id="al-out"></div></details></div>
     ${reqs.length ? `<h2 class="sec">Support requests</h2><div class="card">${reqs.map((r) => `<p><b>${esc(r.no)}</b> · ${esc(r.person)} · ${esc(r.status)}</p>`).join('')}</div>` : ''}
     <div class="fin"><h2 class="sec">Payments</h2><div class="card">${pays.length ? pays.sort((a, b) => (a.no < b.no ? 1 : -1)).map((p) => `<p><b>${esc(p.no)}</b> · ${R(p.amount)} · ${esc((p.items || []).map(itemText).join(', '))} · ${esc(p.status)}</p>`).join('') : '<p class="muted">No payments yet.</p>'}</div>
       <details class="card fold"><summary><h2>Record a cash payment</h2></summary><label for="cs-i">What for (e.g. REG or L-0003)</label><input id="cs-i" value="${(m.regFee || {}).status === 'paid' ? '' : 'REG'}"><label for="cs-a">Amount (R)</label><input id="cs-a" inputmode="numeric"><label for="cs-d">Date</label><input id="cs-d" type="date"><p class="muted">A different admin confirms it.</p><button class="btn" type="button" id="cs-go">Record cash</button></details>
@@ -281,6 +286,9 @@ async function memberView(bp) {
   $('cs-go').onclick = () => run('adminRecordCash', { bp, items: $('cs-i').value.split(/[,\s]+/).filter(Boolean).map((x) => x.toUpperCase()), amount: Number($('cs-a').value), paidOn: $('cs-d').value }, 'Saving…').then((r) => { toast(r.payNo + ' recorded. A different admin confirms it.'); again(); }, (e) => toast(e.message));
   $('ed-go').onclick = () => run('adminMember', { bp, op: 'details', data: { name: $('ed-n').value, surname: $('ed-s').value, cell: $('ed-c').value } }, 'Saving…').then(() => { toast('Saved'); again(); }, (e) => toast(e.message));
   $('cd-go').onclick = (ev) => twoStep(ev.target, () => run('adminMember', { bp, op: 'code' }, 'Saving…').then((r) => { $('cd-out').innerHTML = `<p class="ok">New code: <b>${esc(r.code)}</b>. It is shown only now.</p><a class="btn wa" href="${esc(r.invite)}" target="_blank" rel="noopener">Send it on WhatsApp</a>`; }, (e) => toast(e.message)));
+  $('al-go').onclick = (ev) => twoStep(ev.target, () => run('adminAllowFamily', { bp }, 'Saving…').then((r) => {
+    $('al-out').innerHTML = `<p class="ok">Open until ${esc(fmtDate(r.until))}.</p>${r.wa ? `<a class="btn wa" href="${esc(r.wa)}" target="_blank" rel="noopener">Tell them on WhatsApp</a>` : ''}`;
+  }, (e) => toast(e.message)));
   if ($('act-go')) $('act-go').onclick = (ev) => twoStep(ev.target, () => run('adminMember', { bp, op: 'activate' }, 'Saving…').then(() => { toast('Moved onto the main list'); again(); }, (e) => toast(e.message)));
   if ($('lf-go')) $('lf-go').onclick = (ev) => twoStep(ev.target, () => run('adminMember', { bp, op: 'left', data: { reason: $('lf-r').value } }, 'Saving…').then(() => { toast('Marked as left'); again(); }, (e) => toast(e.message)));
 }
@@ -311,7 +319,7 @@ async function callsView() {
     const paid = act.length - owe.length;
     return `<details class="card fold" ${c.open ? 'open' : ''}><summary><h2>${esc(c.id)} · ${esc(c.person)}</h2></summary>
       ${kv([['Status', c.open ? 'Open' : 'Closed'], ['Amount', R(c.amount)], ['Opened', fmtWhen(c.openedAt)], ['Due', fmtWhen(c.due)], ['Request', c.requestNo], ['Paid', `${paid} of ${act.length}`], ['Expected', R(paid * c.amount) + ' of ' + R(act.length * c.amount)]])}
-      ${c.open ? `<h3>Not paid yet (${owe.length})</h3>${owe.slice(0, 400).map((e) => `<div class="urow"><span>${esc(e.bp)} · ${esc(e.n)} ${esc(e.s)}${e.hold ? ' · on hold' : ''}</span>${wa(e.c, '') ? `<a class="mini" target="_blank" rel="noopener" href="${esc(wa(e.c, `Sawubona ${first(e.n)}. A reminder from ${S.soc.name || 'the society'}: the R${c.amount} bereavement contribution for the late ${c.person} (${c.id}) is due. Please pay and send your proof of payment on the member page. Thank you!`))}">Remind</a>` : ''}</div>`).join('')}
+      ${c.open ? `<h3>Not paid yet (${owe.length})</h3>${owe.slice(0, 400).map((e) => `<div class="urow"><span>${esc(e.bp)} · ${esc(e.n)} ${esc(e.s)}${e.hold ? ' · on hold' : ''}</span>${wa(e.c, '') ? `<a class="mini ${(c.reminded || {})[e.bp] ? 'done' : ''}" data-remind="${esc(c.id)}|${esc(e.bp)}" target="_blank" rel="noopener" href="${esc(wa(e.c, `Sawubona ${first(e.n)}. A reminder from ${S.soc.name || 'the society'}: the R${c.amount} bereavement contribution for the late ${c.person} (${c.id}) is due. Please pay and send your proof of payment on the member page. Thank you!`))}">${(c.reminded || {})[e.bp] ? 'Reminded ✓' : 'Remind'}</a>` : ''}</div>`).join('')}
         <button class="btn bad" type="button" data-close="${esc(c.id)}">Close this contribution</button>` : ''}</details>`;
   }).join('') : empty('No contributions yet. One opens when a support request is approved.')}</section>`);
 }
@@ -362,6 +370,66 @@ async function adminsView() {
   }, (e) => toast(e.message))); });
   $('app').querySelectorAll('[data-rmadm]').forEach((b) => { b.onclick = () => twoStep(b, () => run('adminSetAdmin', { email: b.dataset.rmadm, role: null }, 'Removing…').then(() => { toast('Removed. Their access stopped at once.'); adminsView(); }, (e) => toast(e.message))); });
 }
+/* ---------- WhatsApp work list (invites with a new code, family-list reminders) ---------- */
+const SEND = { kind: 'invite', group: '', list: [], i: 0 };
+async function sendView() {
+  view(`<section>${back()}<h1>Send WhatsApp messages</h1><div class="card">
+    <label for="sd-k">Message</label><select id="sd-k"><option value="invite">Invite + secret code</option><option value="family">Family list reminder</option></select>
+    <label for="sd-g">Group</label><select id="sd-g"><option value="">All</option><option>A</option><option>B</option><option>C</option><option value="D">D · joined online or new number</option></select>
+    <button class="btn alt" type="button" id="sd-go">Show next member</button></div>
+    <div id="sd-box"></div><p class="muted">Send about 30 to 50 at a time, then take a break, so WhatsApp does not see it as spam. An invite gives the member a new secret code; their old code stops working.</p></section>`);
+  $('sd-k').value = SEND.kind; $('sd-g').value = SEND.group;
+  $('sd-go').onclick = async () => {
+    SEND.kind = $('sd-k').value; SEND.group = $('sd-g').value;
+    try { SEND.list = (await run('adminSendList', { kind: SEND.kind, group: SEND.group }, 'Loading…')).list; SEND.i = 0; showNextSend(); } catch (e) { toast(e.message); }
+  };
+}
+function showNextSend() {
+  const m = SEND.list[SEND.i];
+  if (!m) { $('sd-box').innerHTML = empty('Nobody left in this group.'); return; }
+  const famMsg = `Sawubona ${m.first}. A reminder from ${S.soc.name || 'the society'}: please register your family list for ${m.bp} so your family can be supported. Open the member page, choose My family and sign in. Thank you!`;
+  $('sd-box').innerHTML = `<div class="card"><p class="muted">${SEND.list.length - SEND.i} left${SEND.group ? ' in group ' + esc(SEND.group) : ''}</p><h2>${esc(m.bp)} · ${esc(m.name)}</h2><p>Group ${esc(m.group)} · ${esc(m.cell)}</p>
+    ${SEND.kind === 'invite' ? '<button class="btn wa" type="button" id="sd-send">Send invite on WhatsApp</button>' : `<a class="btn wa" id="sd-fam" href="${esc(wa(m.cell, famMsg))}" target="_blank" rel="noopener">Send reminder on WhatsApp</a><button class="btn alt" type="button" id="sd-mark">Mark as sent</button>`}
+    <button class="btn alt" type="button" id="sd-skip">Skip</button></div>`;
+  $('sd-skip').onclick = () => { SEND.i++; showNextSend(); };
+  if ($('sd-send')) $('sd-send').onclick = async () => {
+    const w = window.open('', '_blank'); // opened now, so the phone does not block it
+    try { const r = await run('adminSendInvite', { bp: m.bp }, 'Making a new code…'); if (w) w.location = r.wa; else location.href = r.wa; SEND.i++; showNextSend(); }
+    catch (e) { if (w) w.close(); toast(e.message); }
+  };
+  if ($('sd-mark')) $('sd-mark').onclick = () => run('adminMarkSent', { bp: m.bp }, false).then(() => { SEND.i++; showNextSend(); }, (e) => toast(e.message));
+}
+
+async function weekView() {
+  let r = null;
+  busy(true);
+  try { r = await run('adminWeekly', {}, false); } catch (e) { toast(e.message); } finally { busy(false); }
+  if (!r) return;
+  view(`<section>${back()}<h1>Weekly summary</h1><div class="card"><pre class="week">${esc(r.text)}</pre>
+    <a class="btn wa" href="https://wa.me/?text=${encodeURIComponent(r.text)}" target="_blank" rel="noopener">Share on WhatsApp</a>
+    <button class="btn alt" type="button" id="wk-copy">Copy</button></div></section>`);
+  $('wk-copy').onclick = () => navigator.clipboard.writeText(r.text).then(() => toast('Copied'), () => toast('Could not copy. Select the text instead.'));
+}
+
+async function dupsView() {
+  let r = null;
+  busy(true);
+  try { r = await run('adminDuplicates', {}, false); } catch (e) { toast(e.message); } finally { busy(false); }
+  if (!r) return;
+  const who = (x) => `${esc(x.name)} <span class="muted">(${x.personId === 'main' ? 'main member' : esc(x.relationship || 'family')} on ${esc(x.bp)} · ${esc(x.member)})</span>`;
+  view(`<section>${back()}<h1>People listed twice</h1><p class="muted">The same name on two family lists, or twice on one. Check with the members, then mark "Not the same" or remove the extra entry.</p>
+    ${r.pairs.length ? r.pairs.map((p, i) => `<div class="card"><p>${who(p.a)}</p><p>${who(p.b)}</p>
+      <button class="mini alt" type="button" data-nd="${esc(p.key)}">Not the same person</button>
+      ${full() ? [p.a, p.b].filter((x) => x.personId !== 'main').map((x) => ` <button class="mini bad" type="button" data-rm="${esc(x.bp)}|${esc(x.personId)}">Remove from ${esc(x.bp)}</button>`).join('') : ''}</div>`).join('') : empty('Nobody is listed twice.')}
+    ${r.total > r.pairs.length ? `<p class="muted">Showing ${r.pairs.length} of ${r.total}.</p>` : ''}</section>`);
+  $('app').querySelectorAll('[data-nd]').forEach((b) => { b.onclick = () => run('adminNotDuplicate', { key: b.dataset.nd }, 'Saving…').then(dupsView, (e) => toast(e.message)); });
+  $('app').querySelectorAll('[data-rm]').forEach((b) => { b.onclick = () => {
+    const [bp, personId] = b.dataset.rm.split('|');
+    const reason = prompt('Reason for removing (kept in the activity log):', 'Listed twice'); if (!reason) return;
+    run('adminFamily', { bp, op: 'remove', personId, reason }, 'Removing…').then(() => { toast('Removed'); dupsView(); }, (e) => toast(e.message));
+  }; });
+}
+
 async function errorsView() {
   busy(true);
   let rows = [];
@@ -416,10 +484,14 @@ document.addEventListener('click', (ev) => {
     if (v === 'add') return addView();
     if (v === 'admins') return adminsView();
     if (v === 'tools') return toolsView();
+    if (v === 'send') return sendView();
+    if (v === 'week') return weekView();
+    if (v === 'dups') return dupsView();
     if (v === 'errors') return errorsView();
     if (v === 'pin') return pinView();
     if (v === 'popiastats') return popiaStatsView();
   }
+  if (d.remind) { const [callId, bp] = d.remind.split('|'); run('adminMarkReminded', { callId, bp }, false).then(() => { t.textContent = 'Reminded ✓'; t.classList.add('done'); }, () => {}); return; }
   if (d.tab && t.closest('.tabs')) { S.tab = d.tab; return renderTodo(); }
   if (d.bp) return memberView(d.bp);
   if (d.file) return openFile(d.file);

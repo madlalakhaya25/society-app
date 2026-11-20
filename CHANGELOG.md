@@ -5,6 +5,17 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 ## [Unreleased]
 
 ### Added
+- Join page on the member site (name, surname, cellphone, as on the old join form): next BP number, waiting list when full,
+  joining twice finds the same number, at most 5 tries a day per cellphone.
+- Members fill in their own family list (next of kin with cellphone, up to 14 people), as with the old family form:
+  directly the first time, and for 7 days whenever an admin allows changes; otherwise each person goes for approval.
+- Admin screens from the old app: Send WhatsApp messages (invite with a new secret code, family reminders, groups A to D,
+  mark as sent), Weekly summary, People listed twice, Let the member add people, ticks for contribution reminders.
+- The import carries the old Send list (who already got an invite, groups, reminders) and open "allow changes" windows.
+
+### Fixed
+- Add a member saved the BP counter as the new member's name. No real member was affected (nobody had been added in the new app).
+- CI now fails on merge-conflict leftovers or syntax errors in site and server scripts.
 - The old app's privacy notice, word for word, with the storage line corrected (Supabase, Ireland) and the tick to
   confirm family members were told; everyone accepts the new version once. The old admin privacy rules, also with a tick.
 - Admin screens from the old app: System errors, Change my PIN, POPIA acceptance (owners, with WhatsApp reminders).
