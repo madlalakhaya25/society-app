@@ -24,6 +24,7 @@ test('waiting-list and former members owe nothing', () => {
 test('support needs the registration fee', () => {
   assert.match(r.feeBlock(society, active), /R65 registration fee/);
   assert.strictEqual(r.feeBlock(society, { ...active, regFee: { status: 'paid' } }), '');
+  assert.strictEqual(r.feeBlock({ ...society, regFeeLive: false }, active), '', 'not started yet: no block');
 });
 
 test('privacy notice version must match', () => {

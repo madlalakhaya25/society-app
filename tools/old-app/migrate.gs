@@ -87,7 +87,9 @@ function migrateExport_() {
         paymentRef: String(c[16]), phoned: String(c[17]), idLast: String(c[19]), paidTo: String(c[21]) };
     });
     var calls = admRows_('Contribution calls', 1).filter(function (c) { return c[0]; }).length;
-    return { society: MIGRATE_SOCIETY, admins: MIGRATE_ADMINS, members: members, codes: codes, payments: payments, requests: requests, lastCall: calls };
+    var society = JSON.parse(JSON.stringify(MIGRATE_SOCIETY));
+    society.regFeeLive = regLive_(); // the fee blocks support only once an admin has started it
+    return { society: society, admins: MIGRATE_ADMINS, members: members, codes: codes, payments: payments, requests: requests, lastCall: calls };
   } finally { memoOff_(); }
 }
 
