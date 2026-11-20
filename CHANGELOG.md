@@ -4,6 +4,14 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
+### Added
+- Members: add to home screen, remember me on this phone (BP number and cellphone only, never the secret code),
+  a "My account" summary, a payment tracker (Sent, Being checked, Confirmed), tap to copy bank details, share on
+  WhatsApp, and small touches (confetti, vibration, errors scrolled into view).
+- Admins: slide to confirm or approve, 5 seconds to undo, proof of payment opens in a viewer with zoom, counts refresh
+  every minute and show in the tab title, small charts, filters and keyboard shortcuts on Find a member, an install link,
+  and dark mode that follows the phone setting.
+
 ### Changed
 - Member screens now look and read like the old app: start page tiles with icons (Pay highlighted), "How we use your
   information", "Find your membership" sign-in with hints and a Show button for the secret code, "Your family" and

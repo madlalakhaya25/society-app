@@ -8,6 +8,10 @@
 <link rel="icon" href="favicon.ico" sizes="any">
 <link rel="icon" type="image/png" href="favicon.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#14336B">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Busizwe">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -28,6 +32,7 @@
 <section class="card" id="v-home">
   <h1 tabindex="-1">How can we help?</h1>
   <p class="lead">Choose what you want to do.</p>
+  <div class="acct hide" id="acct" aria-live="polite"></div>
   <div class="tiles">
     <button class="tile" type="button" data-go="pay"><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-pay"/></svg></span><span class="tx"><span class="ti">Pay a contribution</span><span class="ts" id="t-pay-s">Registration fee or a contribution. Send your proof of payment</span></span><span class="chev" aria-hidden="true">›</span></button>
     <button class="tile" type="button" data-go="family"><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-cover"/></svg></span><span class="tx"><span class="ti">My family</span><span class="ts">See your family list and update it</span></span><span class="chev" aria-hidden="true">›</span></button>
@@ -39,6 +44,7 @@
     <button class="tile" type="button" data-go="find"><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-card"/></svg></span><span class="tx"><span class="ti">Find my BP number</span><span class="ts">Forgot your number? Use your cellphone and surname</span></span></button>
     <button class="tile" type="button" data-go="join"><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-join"/></svg></span><span class="tx"><span class="ti">Join the society</span><span class="ts">New member? Register here</span></span></button>
   </div>
+  <div class="inst hide" id="inst"><button class="link inl" type="button" id="inst-go">Add this app to your home screen</button><p class="hint hide" id="inst-help"></p></div>
   <details class="small"><summary>How we use your information</summary><p>We use your details only to manage your membership and support requests. Only the society’s admins can see them.</p><button class="link inl" type="button" data-go="privacy">Read the full privacy notice</button></details>
 </section>
 
@@ -63,6 +69,7 @@
     <p class="hint" id="in-code-h">The 4-digit code the society sent you on WhatsApp. No code? Ask an admin.</p>
     <div class="pw"><input id="in-code" type="password" inputmode="numeric" maxlength="4" autocomplete="off" aria-describedby="in-code-h"><button type="button" class="pwbtn" id="in-code-show" aria-pressed="false" aria-controls="in-code">Show</button></div>
   </div>
+  <label class="check" style="margin-top:18px"><input type="checkbox" id="in-keep"><span>Remember my BP number and cellphone on this phone. Not on a shared phone.</span></label>
   <div class="err" id="e-signin" role="alert"></div>
   <button class="btn" type="button" id="b-signin">Continue</button>
   <button class="link" type="button" data-go="home">Back to start</button>
@@ -125,6 +132,7 @@
   <h1 tabindex="-1">What you owe</h1>
   <p class="lead" id="pay-who"></p>
   <div id="pay-body">
+    <div id="pay-track"></div>
     <div id="pay-other"></div>
     <div id="pay-none" class="ok hide">Nothing to pay right now. Thank you!</div>
     <div id="pay-steps">
@@ -133,6 +141,7 @@
     <div class="totalbar"><span>Total to pay</span><b id="pay-total" aria-live="polite">R0</b></div>
     <h2 class="step"><span class="sn" aria-hidden="true">2</span>Pay into this account</h2>
     <div class="bank" id="pay-bank" aria-label="Bank details"></div>
+    <p class="hint hide" id="pay-copy-help" role="status" aria-live="polite"></p>
     <p class="hint" style="margin-top:10px"><b>Our bank account never changes.</b> Never pay into any other account, even if someone sends you new details.</p>
     <h2 class="step"><span class="sn" aria-hidden="true">3</span>Tell us you paid</h2>
     <div class="field" style="margin-top:8px"><label for="pay-date">Date you paid</label><input id="pay-date" type="date"></div>
@@ -208,6 +217,7 @@
   <p style="margin-top:16px" id="ok-what"></p>
   <p id="ok-next"></p>
   <p class="hint">Tip: take a screenshot of this page so you have the number.</p>
+  <a class="btn btn2" id="ok-wa" href="#" target="_blank" rel="noopener">Send the number to my WhatsApp</a>
   <button class="btn" type="button" data-go="home">Back to start</button>
 </section>
 
