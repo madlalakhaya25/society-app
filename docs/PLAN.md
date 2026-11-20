@@ -1,18 +1,25 @@
 # Build and migration plan
 
-Goal: move Busizwe Phuthuma from Google Apps Script + Sheets to Firebase (Johannesburg) for speed,
+Goal: move Busizwe Phuthuma from Google Apps Script + Sheets to a proper database for speed,
 safety and room to host other societies. The old app keeps running until the admins are comfortable.
+
+Platform decision (20 Nov 2026): Supabase on the free plan. Firebase's server features now need the
+paid Blaze plan, which asked for a card prepayment; Supabase's free plan covers the database, sign-in,
+files and server code with no card. The web pages stay on Firebase Hosting, which is free.
 
 ## Architecture
 
-| Part | Firebase service | Region |
+| Part | Service | Where |
 |---|---|---|
-| Member site, admin site | Hosting (two sites) | Global CDN |
-| Data | Firestore (Native mode) | africa-south1 |
-| Business rules | Cloud Functions (2nd gen) | africa-south1 |
-| Proofs, death certificates | Cloud Storage | africa-south1 |
-| Sign-in | Firebase Auth (custom tokens for members, Google for admins) | |
-| Admin spreadsheet view | Nightly export to a Google Sheet | |
+| Member site, admin site | Firebase Hosting (two sites) | Global CDN |
+| Data | Supabase Postgres (one JSON document per record, locked to the server) | eu-west-1 |
+| Business rules | Supabase Edge Function `api` | eu-west-1 |
+| Proofs, death certificates | Supabase Storage (private bucket) | eu-west-1 |
+| Sign-in | Members: BP + cellphone + secret code (server-signed session). Admins: Google via Supabase Auth | |
+| Server secrets | Supabase Vault (created inside the database; nobody handles them) | |
+
+There is no African Supabase region; Ireland was chosen by default. Personal information is kept in the
+EU, which POPIA allows (section 72: the EU's data protection law gives adequate protection).
 
 ## Phases
 
@@ -28,14 +35,17 @@ safety and room to host other societies. The old app keeps running until the adm
 
 ## Costs (200-400 members)
 
-Expected R0-R20 a month on the Blaze plan with a R100 budget alert. Firestore free quota covers
-50,000 reads and 20,000 writes a day; files cost about R0.50 per GB per month in Johannesburg.
+R0 a month on the free plans. Supabase free: 500 MB database, 1 GB files, 500,000 server calls a month;
+a society of 400 members uses a small part of that. The file allowance is the one to watch: documents
+older than three months move to the society's Google Drive archive. Free projects pause after a week
+with no use at all; daily use by members and admins keeps it awake.
 
 ## Rules carried over from the current app
 
 - Membership cap (400), waiting list, BP numbers never reused.
 - Once-off R65 registration fee; only fully active members can ask for support.
-- Contribution call per death; 48 hours to pay, then that member's family support is on hold.
+- Contribution call per death; 48 hours to pay, then that member's family support is on hold
+  (checked before any screen loads, at most every 30 minutes).
 - Two-admin rule: one approves, a different admin pays; cash recorded by an admin is confirmed by another.
 - Limited admins never see money data.
 - POPIA acceptance by members and admins; retention and deletion of documents.

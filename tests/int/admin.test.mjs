@@ -1,0 +1,112 @@
+// Copyright (c) 2026 Khaya Madlala. All rights reserved.
+// End-to-end admin journeys against the local Supabase stack (made-up data only).
+import test from 'node:test';
+import assert from 'node:assert';
+import { client, seed, readDoc, codeHash, newSid, adminToken, errOf, PDF } from './helpers.mjs';
+
+const SID = newSid('admin');
+const A = client(), B = client(), C = client(), M = client();
+const tag = SID.slice(-6);
+const EMAIL = { a: `a-${tag}@test.local`, b: `b-${tag}@test.local`, c: `c-${tag}@test.local` };
+const signIn = async (who, email) => { who.asAdmin(await adminToken(email)); return who.call('adminActivate', {}); };
+const roster = async () => (await A.read({ path: `societies/${SID}/stats/roster` })).data.list;
+
+test.before(async () => {
+  await seed({
+    [`societies/${SID}`]: { name: 'Admin Test Society', regFee: 65, levy: 65, maxMembers: 3, popiaVersion: '2026-11', supportOpen: true, owners: [EMAIL.a] },
+    [`societies/${SID}/admins/${EMAIL.a}`]: { email: EMAIL.a, name: 'Admin A', role: 'full' },
+    [`societies/${SID}/admins/${EMAIL.b}`]: { email: EMAIL.b, name: 'Admin B', role: 'full' },
+    [`societies/${SID}/admins/${EMAIL.c}`]: { email: EMAIL.c, name: 'Admin C', role: 'limited' },
+    [`societies/${SID}/members/BP-0001`]: { bp: 'BP-0001', name: 'Thandi', surname: 'Testone', cell: '0821234567', status: 'active', joinedAt: new Date('2026-10-01'),
+      regFee: { status: 'unpaid' }, popia: { version: '2026-11' }, calls: {}, family: [{ id: 'p1', name: 'Sipho Testone', role: 'next-of-kin', relationship: 'Son' }] },
+    [`societies/${SID}/private/codes/members/BP-0001`]: { hash: await codeHash(SID, 'BP-0001', '1234') },
+    [`societies/${SID}/private/counters`]: { nextBp: 0 }, // deliberately behind: BP-0001 already exists
+  });
+});
+
+test('admins sign in with Google; privacy acceptance comes first; roster rebuilds', async () => {
+  const r = await signIn(A, EMAIL.a);
+  assert.deepStrictEqual(r.societies.map((s) => [s.sid, s.role, s.popiaOk, s.owner]), [[SID, 'full', false, true]]);
+  assert.match(await errOf(A.call('adminRebuildRoster', { sid: SID })), /POPIA/);
+  await A.call('adminAcceptPopia', { sid: SID });
+  await signIn(B, EMAIL.b); await B.call('adminAcceptPopia', { sid: SID });
+  await signIn(C, EMAIL.c); await C.call('adminAcceptPopia', { sid: SID });
+  assert.strictEqual((await A.call('adminRebuildRoster', { sid: SID })).members, 1);
+  const list = await roster();
+  assert.strictEqual(list[0].bp, 'BP-0001');
+  assert.strictEqual(list[0].fa, false);
+});
+
+test('payment: limited admin cannot confirm; full admin confirms; member becomes fully active', async () => {
+  await seed({ [`societies/${SID}/members/BP-0001`]: { family: [{ id: 'p1', name: 'Sipho Testone', role: 'next-of-kin', relationship: 'Son', cell: '0839998888' }] } }, true);
+  assert.ok((await M.call('memberSignIn', { sid: SID, bp: 'BP-0001', cell: '083 999 8888', code: '1234' })).token, 'next of kin cellphone also signs in, as in the old app');
+  const { token } = await M.call('memberSignIn', { sid: SID, bp: 'BP-0001', cell: '0821234567', code: '1234' });
+  M.asMember(token);
+  const { payNo } = await M.call('submitPayment', { items: ['REG'], amount: 65, paidOn: '2026-11-19', method: 'EFT', file: { type: 'application/pdf', data: PDF } });
+  assert.match(await errOf(C.read({ path: `societies/${SID}/payments/${payNo}` })), /permissions/, 'limited admins cannot read payments');
+  assert.match(await errOf(C.call('adminDecidePayment', { sid: SID, no: payNo, decision: 'confirmed' })), /Only full admins/);
+  const file = (await A.read({ path: `societies/${SID}/payments/${payNo}` })).data.file;
+  assert.match(await errOf(C.call('adminFileLink', { sid: SID, path: file })), /Only full admins/);
+  const link = await A.call('adminFileLink', { sid: SID, path: file });
+  assert.strictEqual(await (await fetch(link.url)).text(), '%PDF-1.4 test', 'the uploaded slip opens through a short-lived link');
+  const r = await A.call('adminDecidePayment', { sid: SID, no: payNo, decision: 'confirmed' });
+  assert.ok(r.thanks.wa.startsWith('https://wa.me/27821234567'));
+  assert.match(await errOf(B.call('adminDecidePayment', { sid: SID, no: payNo, decision: 'confirmed' })), /already dealt with/);
+  const list = await roster();
+  assert.deepStrictEqual([list[0].fee, list[0].fa], ['paid', true]);
+});
+
+test('family: whoever keys in a change cannot approve it', async () => {
+  const { approvalId } = await A.call('adminFamily', { sid: SID, bp: 'BP-0001', op: 'add', person: { name: 'Ayanda', surname: 'Testone', relationship: 'Daughter' } });
+  assert.match(await errOf(A.call('adminDecideApproval', { sid: SID, id: approvalId, approve: true })), /different admin/);
+  await C.call('adminDecideApproval', { sid: SID, id: approvalId, approve: true });
+  const m = (await A.read({ path: `societies/${SID}/members/BP-0001` })).data;
+  assert.deepStrictEqual(m.family.map((p) => p.name), ['Sipho Testone', 'Ayanda Testone']);
+  const req = await M.call('memberRequestAddPerson', { name: 'Lwazi', surname: 'Testone', relationship: 'Grandchild' });
+  await A.call('adminDecideApproval', { sid: SID, id: req.id, approve: false });
+});
+
+test('support request: approve opens a contribution; a different admin pays; 48-hour rule puts non-payers on hold', async () => {
+  const { requestNo } = await M.call('submitRequest', { personId: 'p1', dateOfDeath: '2026-11-18', claimant: 'Thandi Testone', consent: true, file: { type: 'application/pdf', data: PDF } });
+  assert.match(await errOf(C.call('adminUpdateRequest', { sid: SID, no: requestNo, status: 'approved', phoned: true, idNumber: '8001015009087' })), /Only full admins/);
+  assert.match(await errOf(A.call('adminUpdateRequest', { sid: SID, no: requestNo, status: 'approved', idNumber: '8001015009087' })), /Phone the member/);
+  assert.match(await errOf(A.call('adminUpdateRequest', { sid: SID, no: requestNo, status: 'approved', phoned: true, idNumber: '8001015009088' })), /13-digit ID/);
+  const { callId } = await A.call('adminUpdateRequest', { sid: SID, no: requestNo, status: 'approved', phoned: true, idNumber: '8001015009087' });
+  assert.match(callId, /^L-\d{4}$/);
+  assert.match(await errOf(A.call('adminUpdateRequest', { sid: SID, no: requestNo, status: 'paid', bankRef: 'X1' })), /different admin/);
+  assert.match(await errOf(B.call('adminUpdateRequest', { sid: SID, no: requestNo, status: 'paid' })), /bank payment reference/);
+  await B.call('adminUpdateRequest', { sid: SID, no: requestNo, status: 'paid', bankRef: 'CAPITEC-123', paidTo: 'Thandi Testone' });
+
+  await seed({ [`societies/${SID}/calls/${callId}`]: { due: new Date(Date.now() - 36e5) } }, true);
+  assert.strictEqual((await A.call('adminRunHoldCheck', { sid: SID })).onHold, 1);
+  assert.ok((await readDoc(`societies/${SID}/members/BP-0001`)).onHold);
+  const { payNo } = await M.call('submitPayment', { items: [callId], amount: 65, paidOn: '2026-11-20', method: 'EFT', file: { type: 'application/pdf', data: PDF } });
+  await B.call('adminDecidePayment', { sid: SID, no: payNo, decision: 'confirmed' });
+  assert.ok(!(await readDoc(`societies/${SID}/members/BP-0001`)).onHold, 'paying lifts the hold');
+});
+
+test('cash: the admin who recorded it cannot confirm it', async () => {
+  await seed({ [`societies/${SID}/calls/L-9000`]: { id: 'L-9000', open: true, person: 'Test Person', amount: 65, openedAt: new Date(), due: new Date(Date.now() + 48 * 36e5) } });
+  const { payNo } = await A.call('adminRecordCash', { sid: SID, bp: 'BP-0001', items: ['L-9000'], amount: 65, paidOn: '2026-11-20' });
+  assert.match(await errOf(A.call('adminDecidePayment', { sid: SID, no: payNo, decision: 'confirmed' })), /different admin/);
+  await B.call('adminDecidePayment', { sid: SID, no: payNo, decision: 'confirmed' });
+});
+
+test('new members get a working code; the cap sends extras to the waiting list', async () => {
+  const one = await A.call('adminAddMember', { sid: SID, name: 'Nomsa', surname: 'Testtwo', cell: '0830000001' });
+  assert.strictEqual(one.bp, 'BP-0002', 'never reuses an existing BP number');
+  assert.strictEqual(one.status, 'active');
+  assert.match(one.invite, /^https:\/\/wa\.me\/27830000001/);
+  const signIn = await M.call('memberSignIn', { sid: SID, bp: one.bp, cell: '0830000001', code: one.code });
+  assert.ok(signIn.token);
+  await A.call('adminAddMember', { sid: SID, name: 'Peter', surname: 'Testthree', cell: '0830000002' });
+  const four = await A.call('adminAddMember', { sid: SID, name: 'Zanele', surname: 'Testfour', cell: '0830000003' });
+  assert.strictEqual(four.status, 'waiting', 'cap of 3 reached');
+  assert.match(await errOf(A.call('adminAddMember', { sid: SID, name: 'Nomsa', surname: 'Testtwo', cell: '0830000001' })), /already exists/);
+});
+
+test('only the owner manages admins; a removed admin loses access at once', async () => {
+  assert.match(await errOf(B.call('adminSetAdmin', { sid: SID, email: EMAIL.c, role: null })), /owner/);
+  await A.call('adminSetAdmin', { sid: SID, email: EMAIL.c, role: null });
+  assert.match(await errOf(C.call('adminDecideApproval', { sid: SID, id: 'x', approve: true })), /not an admin/);
+});

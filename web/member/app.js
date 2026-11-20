@@ -1,28 +1,11 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
-// Member site. Reads the member's own data straight from Firestore (fast, no server call);
-// anything that changes data goes through a Cloud Function in Johannesburg.
-import { initializeApp } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js';
-import { getAuth, signInWithCustomToken, signOut, onAuthStateChanged, setPersistence, browserSessionPersistence, connectAuthEmulator } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js';
-import { getFirestore, doc, getDoc, collection, query, where, getDocs, connectFirestoreEmulator } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
-import { getFunctions, httpsCallable, connectFunctionsEmulator } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-functions.js';
+// Member site. Everything goes through the society's server, which only ever returns this
+// member's own data.
+import { call, member, db, doc, getDoc, collection, query, where, getDocs } from './backend.js';
 import { SOCIETY_ID } from './config.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-const EMU = new URLSearchParams(location.search).has('emu') || location.hostname === '127.0.0.1' || location.hostname === 'localhost';
-
-// On Firebase Hosting the project settings come from /__/firebase/init.json; locally we use the emulators.
-const cfg = EMU ? { projectId: 'demo-society', apiKey: 'demo-key' } : await fetch('/__/firebase/init.json').then((r) => r.json());
-const app = initializeApp(cfg);
-const auth = getAuth(app);
-const db = getFirestore(app);
-const fns = getFunctions(app, 'africa-south1');
-if (EMU) {
-  connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
-  connectFirestoreEmulator(db, '127.0.0.1', 8080);
-  connectFunctionsEmulator(fns, '127.0.0.1', 5001);
-}
-await setPersistence(auth, browserSessionPersistence); // shared phones: signing out when the tab closes
 
 const SID = SOCIETY_ID;
 let SOC = null, ME = null, NEXT = 'home';
@@ -32,8 +15,7 @@ let ldN = 0;
 function busy(on, text) { ldN = Math.max(0, ldN + (on ? 1 : -1)); $('loadtxt').textContent = text || 'Loading…'; $('loader').classList.toggle('hide', !ldN); }
 async function run(name, data, text) {
   busy(true, text);
-  try { return (await httpsCallable(fns, name)(data)).data; }
-  catch (e) { throw new Error(e.message || 'Could not reach the system. Check your data and try again.'); }
+  try { return await call(name, data); }
   finally { busy(false); }
 }
 function show(v) {
@@ -74,12 +56,13 @@ function readFile(input) {
 /* ---------- society and member data ---------- */
 async function loadSociety() {
   if (SOC) return SOC;
+  if (!member.token) return {}; // the society's details are shown once signed in
   SOC = (await getDoc(doc(db, `societies/${SID}`))).data() || {};
   if (SOC.name) { $('sname').textContent = SOC.name; document.title = SOC.name; }
   return SOC;
 }
 async function loadMe() {
-  const bp = auth.currentUser && auth.currentUser.uid.split(':')[2];
+  const bp = member.bp;
   if (!bp) return null;
   busy(true);
   try {
@@ -93,9 +76,9 @@ const popiaOk = () => ME && ME.popia && ME.popia.version === (SOC.popiaVersion |
 /** Screens that need a signed-in member go through here: sign in -> privacy -> screen. */
 async function needMember(v) {
   NEXT = v;
-  if (!auth.currentUser) return show('signin');
+  if (!member.token) return show('signin');
   if (!ME) await loadMe();
-  if (!ME) { await signOut(auth); return show('signin'); }
+  if (!ME) { member.signOut(); return show('signin'); }
   if (!popiaOk()) return show('popia');
   return open(v);
 }
@@ -111,7 +94,7 @@ $('b-signin').onclick = async () => {
   $('e-signin').textContent = '';
   try {
     const r = await run('memberSignIn', { sid: SID, bp: $('in-bp').value, cell: $('in-cell').value, code: $('in-code').value }, 'Signing in…');
-    await signInWithCustomToken(auth, r.token);
+    member.set(r.token); // kept only until this tab closes (shared phones)
     $('in-code').value = '';
     ME = null; await needMember(NEXT);
   } catch (e) { fail('e-signin', e); }
@@ -226,5 +209,4 @@ document.addEventListener('click', (ev) => {
   if (['family', 'pay', 'report'].includes(v)) needMember(v).catch((e) => alertBox(e)); else show(v);
 });
 function alertBox(e) { show('home'); const p = document.createElement('p'); p.className = 'err'; p.textContent = e.message || String(e); $('v-home').prepend(p); setTimeout(() => p.remove(), 6000); }
-onAuthStateChanged(auth, () => { ME = null; });
 loadSociety().catch(() => {});

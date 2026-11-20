@@ -4,7 +4,19 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
+### Changed
+- Moved the server side from Firebase to Supabase (free plan; no card or prepayment). One Edge Function
+  (`api`) carries every rule unchanged; data sits in Postgres as one document per record, locked to the server.
+  Browsers read through the server, which applies the same privacy rules as before.
+- Admins sign in with Google through Supabase Auth. Members get a 12-hour session signed by the server.
+- Server secrets are created inside the Supabase Vault; nobody copies keys anywhere.
+- The 48-hour rule runs before screens load (at most every 30 minutes) instead of on a timer.
+- Tests run against a local Supabase in CI, including browser walk-throughs of both sites.
+- Releases: Supabase's GitHub integration releases the database and server from `main`; CI publishes the sites.
+
 ### Added
+- Import from the old Sheets app (`tools/old-app/migrate.gs` + `api/migrate`), with a dry run and a count-by-count check.
+- Members can sign in with their next of kin's cellphone, as in the old app.
 - Admin site: Google sign-in, To do (payments, family approvals, support requests), find members, member pages,
   contributions and reminders, registration fee status, reports, activity log, errors, admin management.
 

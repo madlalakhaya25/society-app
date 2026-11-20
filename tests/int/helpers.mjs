@@ -1,0 +1,89 @@
+// Copyright (c) 2026 Khaya Madlala. All rights reserved.
+// Helpers for tests against the local Supabase stack (`supabase start`). Made-up data only.
+import { execSync } from 'node:child_process';
+import { hashCode } from '../../supabase/functions/api/lib/codes.js';
+
+const status = (() => {
+  if (process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_KEY && process.env.SUPABASE_ANON_KEY) {
+    return { API_URL: process.env.SUPABASE_URL, SERVICE_ROLE_KEY: process.env.SUPABASE_SERVICE_KEY, ANON_KEY: process.env.SUPABASE_ANON_KEY };
+  }
+  return JSON.parse(execSync('supabase status -o json', { cwd: new URL('../..', import.meta.url).pathname, stdio: ['ignore', 'pipe', 'ignore'] }).toString());
+})();
+export const URL_ = status.API_URL;
+export const API = `${status.API_URL}/functions/v1/api`;
+const SERVICE = status.SERVICE_ROLE_KEY, ANON = status.ANON_KEY;
+
+/** A fresh society id per test file, so files never see each other's data. */
+export const newSid = (name) => `t-${name}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+
+async function rpc(fn, body) {
+  const r = await fetch(`${URL_}/rest/v1/rpc/${fn}`, { method: 'POST', headers: { apikey: SERVICE, Authorization: `Bearer ${SERVICE}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const t = await r.text();
+  if (!r.ok) throw new Error(`${fn}: ${r.status} ${t}`);
+  return t ? JSON.parse(t) : null;
+}
+
+const enc = (v) => (v instanceof Date ? { $date: v.toISOString() } : Array.isArray(v) ? v.map(enc)
+  : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, enc(x)])) : v);
+
+/** Write documents directly (as the old "rules disabled" test setup did). docs: { path: data } */
+export async function seed(docs, merge = false) {
+  const writes = Object.entries(docs).map(([path, data]) => ({ op: merge ? 'merge' : 'set', path, data: enc(data) }));
+  const r = await rpc('doc_commit', { reads: [], writes });
+  if (!r.ok) throw new Error('seed failed ' + JSON.stringify(r));
+}
+export async function readDoc(path) {
+  const [row] = await rpc('doc_get', { paths: [path] });
+  return row.data;
+}
+
+let pepper;
+export async function codeHash(sid, bp, code) {
+  if (!pepper) pepper = await rpc('server_secret', { secret_name: 'code_pepper' });
+  return hashCode(pepper, sid, bp, code);
+}
+
+/** Call the api as nobody, a member (token) or an admin (person from adminUser). */
+export function client() {
+  const who = { member: null, admin: null };
+  const call = async (fn, data = {}) => {
+    const headers = { 'Content-Type': 'application/json', apikey: ANON };
+    if (who.member) headers['x-member-token'] = who.member;
+    if (who.admin) headers.Authorization = `Bearer ${who.admin}`;
+    const r = await fetch(API, { method: 'POST', headers, body: JSON.stringify({ fn, data }) });
+    const b = await r.json();
+    if (b.error) { const e = new Error(b.error.message); e.code = b.error.code; throw e; }
+    return b.result;
+  };
+  return {
+    call,
+    read: (q) => call('read', q),
+    asMember(token) { who.member = token; who.admin = null; },
+    asAdmin(jwt) { who.admin = jwt; who.member = null; },
+    signOut() { who.member = null; who.admin = null; },
+  };
+}
+
+/** Create (or reuse) a confirmed email sign-in for a test admin and return its access token. */
+export async function adminToken(email) {
+  const password = 'Test-only-password-1';
+  await fetch(`${URL_}/auth/v1/admin/users`, {
+    method: 'POST', headers: { apikey: SERVICE, Authorization: `Bearer ${SERVICE}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password, email_confirm: true }),
+  }).then((r) => r.text());
+  const r = await fetch(`${URL_}/auth/v1/token?grant_type=password`, {
+    method: 'POST', headers: { apikey: ANON, 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password }),
+  });
+  const b = await r.json();
+  if (!b.access_token) throw new Error('admin sign-in failed: ' + JSON.stringify(b));
+  return b.access_token;
+}
+
+export const errOf = (p) => p.then(() => { throw new Error('expected an error'); }, (e) => e.message);
+export const PDF = Buffer.from('%PDF-1.4 test').toString('base64');
+
+/** Remove every document of one society (browser walk-throughs reuse the real society id locally). */
+export async function wipe(sid) {
+  const r = await fetch(`${URL_}/rest/v1/docs?path=like.${encodeURIComponent(`societies/${sid}`)}*`, { method: 'DELETE', headers: { apikey: SERVICE, Authorization: `Bearer ${SERVICE}` } });
+  if (!r.ok) throw new Error('wipe failed ' + r.status + ' ' + await r.text());
+}

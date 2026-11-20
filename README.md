@@ -1,7 +1,8 @@
 # society-app
 
 Member and admin app for burial and bereavement societies: registrations, family lists, contributions,
-proof-of-payment checks and support requests. Built on Firebase (Johannesburg region).
+proof-of-payment checks and support requests. Runs on Supabase (database, sign-in, files and server code)
+with the two web pages on Firebase Hosting. Both are on free plans.
 
 **Private. © 2026 Khaya Madlala. All rights reserved.** See [LICENSE](LICENSE).
 
@@ -10,16 +11,21 @@ proof-of-payment checks and support requests. Built on Firebase (Johannesburg re
 | Path | What it is |
 |---|---|
 | `docs/PLAN.md` | Build and migration plan, phases, costs |
-| `docs/DATA_MODEL.md` | Firestore structure, sign-in, files |
-| `firestore.rules`, `storage.rules` | Security rules: browsers read only what they are entitled to and write nothing directly |
-| `functions/` | Cloud Functions (Node 22, africa-south1): member sign-in, admin roles, business rules |
+| `docs/DATA_MODEL.md` | Data structure, who may read what, sign-in, files |
+| `supabase/migrations/` | Database: the document store, locked to the server; the private files bucket |
+| `supabase/functions/api/` | The server (one Edge Function): member sign-in, admin roles, every society rule |
 | `web/member`, `web/admin` | Member and admin sites (Firebase Hosting) |
-| `.github/workflows/ci.yml` | Tests on every change; deploys from `main` once the Firebase key is added |
+| `tests/` | Unit tests, end-to-end tests on a local Supabase, browser walk-throughs |
+| `tools/old-app/migrate.gs` | Copies the old Google Sheets app's data into the new app, with a count check |
+| `.github/workflows/ci.yml` | Tests on every change; publishes the sites from `main` |
 
-## Firebase project
+## Where it runs
 
-`society-app-a8c32` (Blaze plan, budget alert R100/month). Firestore, Functions and Storage in `africa-south1`.
+- **Supabase project** `aobqjeejzbsyxapeykwn` (free plan, West EU / Ireland). Database changes and the api
+  function are released by Supabase's GitHub integration when `main` changes.
+- **Firebase Hosting** project `society-app-a8c32` (free plan): `society-app-a8c32.web.app` (members) and
+  `society-app-a8c32-admin.web.app` (admins).
 
 ## Never commit
 
-Real member data, exports from the Sheet, service-account keys or secret codes. `.gitignore` blocks the usual file names.
+Real member data, exports from the Sheet, keys, passwords or secret codes. `.gitignore` blocks the usual file names.

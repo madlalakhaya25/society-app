@@ -1,15 +1,9 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
-// Member-side actions. Reading their own data needs no function (security rules allow it directly);
-// these functions handle everything that changes data or needs checks across members.
-'use strict';
-const { onCall, HttpsError } = require('firebase-functions/v2/https');
-const { getFirestore, FieldValue } = require('firebase-admin/firestore');
-const { getStorage } = require('firebase-admin/storage');
-const codes = require('./codes');
-const rules = require('./rules');
-
-const db = () => getFirestore();
-const fail = (msg) => { throw new HttpsError('failed-precondition', msg); };
+// Member-side actions: everything that changes data or needs checks across members.
+import * as codes from './codes.js';
+import * as rules from './rules.js';
+import { FieldValue } from './store.js';
+import { onCall, HttpsError, fail, db, env } from './core.js';
 const MAX_PAY_BYTES = 3 * 1024 * 1024;
 const MAX_CERT_BYTES = 8 * 1024 * 1024;
 const FILE_TYPES = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'image/heic': '.heic', 'image/heif': '.heif', 'application/pdf': '.pdf' };
@@ -46,7 +40,8 @@ function takeFile(file, maxBytes, tooBig) {
   if (!file || !file.data) fail('Please add a photo or PDF.');
   const ext = FILE_TYPES[String(file.type || '')];
   if (!ext) fail('Please use a photo or a PDF file.');
-  const buf = Buffer.from(String(file.data), 'base64');
+  let buf;
+  try { buf = Uint8Array.from(atob(String(file.data)), (c) => c.charCodeAt(0)); } catch { fail('The file could not be read. Please try again.'); }
   if (!buf.length) fail('The file is empty. Please try again.');
   if (buf.length > maxBytes) fail(tooBig);
   return { buf, ext, type: file.type };
@@ -64,7 +59,7 @@ async function once(sid, rid, fn) {
   return result;
 }
 
-exports.acceptPopia = onCall(async (req) => {
+export const acceptPopia = onCall(async (req) => {
   const { sid, bp } = who(req);
   const { society, member } = await load(sid, bp, { needPopia: false });
   if (!rules.popiaOk(member, society)) {
@@ -76,7 +71,7 @@ exports.acceptPopia = onCall(async (req) => {
 });
 
 /** Proof of payment for the registration fee and/or contribution calls. */
-exports.submitPayment = onCall({ memory: '512MiB' }, async (req) => {
+export const submitPayment = onCall(async (req) => {
   const { sid, bp } = who(req);
   const d = req.data || {};
   return once(sid, d.rid, async () => {
@@ -102,7 +97,7 @@ exports.submitPayment = onCall({ memory: '512MiB' }, async (req) => {
 
     const no = await nextNo(sid, 'nextPay', 'P-');
     const path = `societies/${sid}/payments/${no}/${no} ${bp}${f.ext}`;
-    await getStorage().bucket().file(path).save(f.buf, { contentType: f.type, resumable: false });
+    await env.files.upload(path, f.buf, f.type);
     await db().doc(`societies/${sid}/payments/${no}`).set({
       no, bp, member: `${member.name} ${member.surname}`.trim(), items, amount, paidOn, method,
       from: codes.normCell(member.cell), file: path, checks: checks.join('; '), status: 'to-check',
@@ -113,7 +108,7 @@ exports.submitPayment = onCall({ memory: '512MiB' }, async (req) => {
 });
 
 /** Report a death (support request), with the death certificate. */
-exports.submitRequest = onCall({ memory: '512MiB' }, async (req) => {
+export const submitRequest = onCall(async (req) => {
   const { sid, bp } = who(req);
   const d = req.data || {};
   return once(sid, d.rid, async () => {
@@ -135,7 +130,7 @@ exports.submitRequest = onCall({ memory: '512MiB' }, async (req) => {
     const checks = rules.requestChecks({ member, person, dod, claimantCell });
     const no = await nextNo(sid, 'nextRequest', 'C-');
     const path = `societies/${sid}/requests/${no}/${no} ${bp}${f.ext}`;
-    await getStorage().bucket().file(path).save(f.buf, { contentType: f.type, resumable: false });
+    await env.files.upload(path, f.buf, f.type);
     const memberRef = db().doc(`societies/${sid}/members/${bp}`);
     await db().runTransaction(async (tx) => {
       const m = (await tx.get(memberRef)).data();
@@ -153,7 +148,7 @@ exports.submitRequest = onCall({ memory: '512MiB' }, async (req) => {
 });
 
 /** Check a support request without signing in: request number + the cellphone used on it. */
-exports.requestStatus = onCall(async (req) => {
+export const requestStatus = onCall(async (req) => {
   const sid = String(req.data?.sid || '');
   const m = String(req.data?.no || '').match(/(\d+)/);
   const cell = codes.normCell(req.data?.cell);
@@ -173,7 +168,7 @@ exports.requestStatus = onCall(async (req) => {
 });
 
 /** Forgot your BP number: cellphone + surname. */
-exports.findMyNumber = onCall(async (req) => {
+export const findMyNumber = onCall(async (req) => {
   const sid = String(req.data?.sid || '');
   const cell = codes.normCell(req.data?.cell);
   const surname = String(req.data?.surname || '').trim().toLowerCase();

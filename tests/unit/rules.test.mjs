@@ -1,8 +1,7 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
-'use strict';
-const test = require('node:test');
-const assert = require('node:assert');
-const r = require('../src/rules');
+import test from 'node:test';
+import assert from 'node:assert';
+import * as r from '../../supabase/functions/api/lib/rules.js';
 
 const society = { regFee: 65, levy: 65, popiaVersion: '2026-11' };
 const active = { status: 'active', name: 'Thandi', surname: 'Mokoena', cell: '0821234567', regFee: { status: 'unpaid' } };

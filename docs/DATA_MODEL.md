@@ -1,7 +1,16 @@
-# Data model (Firestore, africa-south1)
+# Data model
 
-One Firebase project hosts many societies. Every society's data sits under its own
-`societies/{sid}` document, so societies never see each other's data.
+One project hosts many societies. Every society's data sits under its own `societies/{sid}` path,
+so societies never see each other's data.
+
+## Storage
+
+Each record is one JSON document in the Postgres table `public.docs`, keyed by its path
+(`societies/busizwe-phuthuma/members/BP-0001`). Dates are stored as `{ "$date": "<ISO time>" }`.
+The table has row level security switched on and no policies, and the browser roles have no rights on it
+or on its functions, so only the server (the `api` Edge Function, with the service key) can reach it.
+Changes that must happen together (a payment and the member it pays for) are written in one database
+transaction; if someone else changed the same records first, the server retries.
 
 ```
 societies/{sid}                      Society profile and settings (name, cap, fees, bank details, branding)
@@ -14,7 +23,7 @@ societies/{sid}                      Society profile and settings (name, cap, fe
   log/{autoId}                       Admin activity log (never edited, never deleted)
   errors/{autoId}                    System errors for the admin Errors page
   stats/roster                       One small list of every member's key facts (admin screens read it in 1 read)
-  private/codes                      Member secret-code hashes (never readable from any browser)
+  private/...                        Code hashes, wrong-code counters, number counters (never readable from any browser)
 ```
 
 ## Member document (`societies/{sid}/members/{bp}`)
@@ -37,36 +46,49 @@ Why the family list is inside the member document: a member lookup is then a sin
 
 ## Secret codes
 
-Member secret codes are stored only as salted hashes in `private/codes` and checked inside a
-Cloud Function. Wrong-code limits (5 an hour, 15 in 6 hours per member; admin alert at 30/100/300
+Member secret codes are stored only as HMAC-SHA256 hashes in `private/codes`, using a pepper that is
+created inside the Supabase Vault (a copy of the tables alone is not enough to test guesses), and checked
+inside the server. Wrong-code limits (5 an hour, 15 in 6 hours per member; admin alert at 30/100/300
 society-wide) are kept in the function, as in the current app.
 
 ## Sign-in
 
-- **Members:** BP number + cellphone + secret code -> `memberSignIn` function -> short-lived custom
-  token with claims `{ sid, bp, role: 'member' }`. Security rules then let that browser read only its
-  own member document, its own payments and its own requests.
-- **Admins:** Google sign-in (2-step verification on the Google account). Roles come from
-  `societies/{sid}/admins/{email}`; every admin function re-checks that document, so removing an admin
-  stops their actions at once, and their sign-in is revoked. Only owners (`owners` on the society) manage admins.
+- **Members:** BP number + cellphone (or their next of kin's) + secret code -> `memberSignIn` -> a session
+  token `{ sid, bp, role: 'member' }` signed by the server, valid 12 hours and kept only until the tab
+  closes. The server then lets that browser read only its own member document, payments and requests.
+- **Admins:** Google sign-in through Supabase Auth (2-step verification on the Google account). Roles come
+  from `societies/{sid}/admins/{email}`; every request re-checks that document, so removing an admin stops
+  their reads and actions at once. Only owners (`owners` on the society) manage admins.
 
-## Files (Cloud Storage, africa-south1)
+## Files (Supabase Storage, private bucket `files`)
 
 ```
 societies/{sid}/payments/{paymentNo}/{file}
 societies/{sid}/requests/{requestNo}/{file}
 ```
-Never public. Admins open files through a signed link from a function. A monthly job moves files older
+Never public. Admins open files through a 10-minute signed link from the server (payment slips: full admins only). A monthly job moves files older
 than 3 months to the society's Google Drive archive; death certificates are deleted on the POPIA
 retention schedule.
 
-## Rules enforced by the functions
+## Who may read what
+
+| Record | Member | Limited admin | Full admin |
+|---|---|---|---|
+| Society settings, open contributions | yes | yes | yes |
+| Member record | own only | yes | yes |
+| Payments | own only | no | yes |
+| Support requests | own only | yes | yes |
+| Approvals, admins, activity log, roster | no | yes | yes |
+| Errors | no | no | yes |
+| Code hashes, counters (`private/`) | no | no | no |
+
+## Rules enforced by the server
 
 - Payments: full admins only; cash recorded by an admin is confirmed by a different admin.
 - Family changes: whoever keyed a change in cannot approve it; only full admins remove people.
 - Support requests: full admins approve (after phoning, with a valid 13-digit ID, no duplicate ID);
   a different admin marks it paid, with the bank reference. Approval opens a contribution call.
-- 48-hour rule: every 30 minutes, active members who joined before a call and have not paid it 48 hours
+- 48-hour rule: before screens load (at most every 30 minutes per society), active members who joined before a call and have not paid it 48 hours
   after it opened go on hold; confirming their payment lifts the hold.
 - New members get the next free BP number (never reused), join the waiting list when the cap is reached,
   and receive a secret code shown once to the admin.
