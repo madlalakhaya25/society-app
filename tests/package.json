@@ -1,0 +1,7 @@
+{
+  "name": "society-app-rules-tests",
+  "private": true,
+  "license": "UNLICENSED",
+  "scripts": { "test": "npx -y firebase-tools@15.37.0 emulators:exec --only firestore --project demo-society --config ../firebase.json \"node --test rules.test.js\"" },
+  "devDependencies": { "@firebase/rules-unit-testing": "^5.0.0", "firebase": "^12.0.0" }
+}

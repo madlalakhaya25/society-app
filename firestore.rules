@@ -1,0 +1,68 @@
+rules_version = '2';
+// Copyright (c) 2026 Khaya Madlala. All rights reserved.
+//
+// Principle: browsers may READ only what they are entitled to, and may WRITE almost nothing.
+// Every change (payments, family lists, approvals, requests) goes through a Cloud Function,
+// which applies the society's rules and writes with admin rights.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function claims() { return request.auth.token; }
+
+    // Members: custom token from the memberSignIn function, scoped to one society and one BP number.
+    function isMember(sid, bp) {
+      return signedIn() && claims().role == 'member' && claims().sid == sid && claims().bp == bp;
+    }
+    // Admins: role copied into the token from societies/{sid}/admins/{uid} ('full' or 'limited').
+    function adminRole(sid) {
+      return signedIn() && claims().admin is map && sid in claims().admin ? claims().admin[sid] : null;
+    }
+    function isAdmin(sid) { return adminRole(sid) in ['full', 'limited']; }
+    function isFullAdmin(sid) { return adminRole(sid) == 'full'; }
+
+    match /societies/{sid} {
+      // Society name, branding and public settings are readable by its members and admins.
+      allow read: if isAdmin(sid) || (signedIn() && claims().role == 'member' && claims().sid == sid);
+      allow write: if false;
+
+      match /members/{bp} {
+        allow read: if isMember(sid, bp) || isAdmin(sid);
+        allow write: if false;
+      }
+
+      // Money: members see their own payments; only full admins see everyone's.
+      match /payments/{paymentNo} {
+        allow read: if isFullAdmin(sid) || (isMember(sid, resource.data.bp));
+        allow write: if false;
+      }
+      match /calls/{callId} {
+        allow read: if isAdmin(sid) || (signedIn() && claims().role == 'member' && claims().sid == sid);
+        allow write: if false;
+      }
+
+      // Support requests: the reporting member and all admins.
+      match /requests/{requestNo} {
+        allow read: if isAdmin(sid) || isMember(sid, resource.data.bp);
+        allow write: if false;
+      }
+
+      match /approvals/{id} { allow read: if isAdmin(sid); allow write: if false; }
+      match /admins/{uid}   { allow read: if isAdmin(sid); allow write: if false; }
+      match /log/{id}       { allow read: if isAdmin(sid); allow write: if false; }
+      match /errors/{id}    { allow read: if isFullAdmin(sid); allow write: if false; }
+      match /stats/{id}     { allow read: if isAdmin(sid); allow write: if false; }
+
+      // Secret-code hashes, rate-limit counters: never readable from any browser.
+      match /private/{doc=**} { allow read, write: if false; }
+    }
+
+    match /users/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow write: if false;
+    }
+
+    // Anything not listed above is closed.
+    match /{path=**} { allow read, write: if false; }
+  }
+}
