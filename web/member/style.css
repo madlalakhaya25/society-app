@@ -154,3 +154,18 @@ input[type=file]::file-selector-button{min-height:40px;margin-right:12px;padding
 .preview div{font-size:16px;font-weight:600;color:var(--navy);word-break:break-all}
 .prog:empty{display:none}
 .receipt{white-space:nowrap}
+/* ===== Computers and bigger screens (phones are unchanged) ===== */
+@media (min-width:900px){
+  header .in{max-width:1080px;padding:18px 32px}
+  .wrap{max-width:1080px;padding:0 32px 48px}
+  .card{max-width:720px;margin:0 auto;padding:32px 40px}
+  #v-home{max-width:none;padding:36px 40px}
+  #v-home .tiles{grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+  #v-home .tiles:not(.other) .tile{flex-direction:column;align-items:flex-start;min-height:190px;padding:22px}
+  #v-home .tiles:not(.other) .tile .chev{display:none}
+  #v-home .tiles.other .tile{min-height:88px}
+  .tile{cursor:pointer;transition:border-color .12s,box-shadow .12s}
+  .tile:hover{border-color:var(--gold);box-shadow:0 4px 14px rgba(20,51,107,.08)}
+  .btn,.link{cursor:pointer}
+  .copy{max-width:720px;margin-left:auto;margin-right:auto}
+}

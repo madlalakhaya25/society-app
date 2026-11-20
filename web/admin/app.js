@@ -193,7 +193,7 @@ function payCard(x, i) {
   return `<div class="card"><h2 style="margin-top:0">${esc(x.no)} · ${R(x.amount)}</h2>
     ${kv([['Member', x.bp + ' · ' + x.member], ['For', (x.items || []).map(itemText).join(', ')], ['Paid on', x.paidOn], ['How', x.method], ['From', x.from], ['Sent', fmtWhen(x.receivedAt)]])}
     ${x.checks ? `<div class="warn">${esc(x.checks)}</div>` : ''}
-    ${x.file ? `<button class="btn alt" type="button" data-file="${esc(x.file)}">View proof of payment</button>` : ''}
+    ${slipBtn(x, 'View proof of payment')}
     <p class="muted">Check the money is in the bank account before you confirm.</p>
     <div class="row"><button class="btn bad" type="button" data-pay="${i}" data-d="rejected">Reject</button><button class="btn ok" type="button" data-pay="${i}" data-d="confirmed">Confirm</button></div></div>`;
 }
@@ -207,7 +207,7 @@ function reqCard(x, i) {
   return `<div class="card"><h2 style="margin-top:0">${esc(x.no)} · ${esc(x.person)}</h2>
     ${kv([['Member', x.bp + ' · ' + x.member], ['Who passed away', `${x.person} (${x.role === 'Main member' ? 'main member' : x.relationship || x.role})`], ['Date of death', x.dateOfDeath], ['Reported by', x.claimant + ' · ' + x.claimantCell], ['Received', fmtWhen(x.receivedAt)], ['Status', st], ['Approved by', x.approvedBy], ['Contribution', x.callId]])}
     ${x.checks ? `<div class="warn">${esc(x.checks)}</div>` : ''}
-    ${x.file ? `<button class="btn alt" type="button" data-file="${esc(x.file)}">View death certificate</button>` : ''}
+    ${slipBtn(x, 'View death certificate')}
     <a class="btn wa" href="tel:${esc(x.claimantCell)}">Phone ${esc(first(x.claimant))}</a>
     <div class="fin">
       <label class="check"><input type="checkbox" id="ph${i}" ${x.phoned ? 'checked' : ''}><span>I phoned the member</span></label>
@@ -224,6 +224,22 @@ function addThanks(t) {
   d.querySelector('a').addEventListener('click', () => setTimeout(() => d.remove(), 1500));
   d.querySelector('button').onclick = () => d.remove();
   const box = $('thanksbox'); if (box) box.appendChild(d);
+}
+/**
+ * The slip or certificate: uploaded in this app (opened with a 10-minute link), or brought over from the old app
+ * (a Google Drive link, opened in Drive with the admin's own Google access, or a note such as "Cash receipt 007").
+ */
+function slipBtn(x, label) {
+  if (x.file) return `<button class="btn alt" type="button" data-file="${esc(x.file)}">${esc(label)}</button>`;
+  const old = String(x.driveUrl || '');
+  if (/^https:\/\/(drive|docs)\.google\.com\//.test(old)) return `<a class="btn alt" href="${esc(old)}" target="_blank" rel="noopener noreferrer">${esc(label)} (Google Drive)</a>`;
+  return old ? `<p class="muted">Slip: ${esc(old)}</p>` : '';
+}
+function slipLink(x) {
+  if (x.file) return ` · <button class="lnk" type="button" data-file="${esc(x.file)}">View</button>`;
+  const old = String(x.driveUrl || '');
+  if (/^https:\/\/(drive|docs)\.google\.com\//.test(old)) return ` · <a class="lnk" href="${esc(old)}" target="_blank" rel="noopener noreferrer">View</a>`;
+  return old ? ` · ${esc(old)}` : '';
 }
 async function openFile(path) {
   const w = window.open('', '_blank');
@@ -267,8 +283,8 @@ async function memberView(bp) {
         <label class="check"><input type="checkbox" id="ap-k"><span>Next of kin</span></label>
         <p class="muted">A different admin approves it before it is added.</p><button class="btn" type="button" id="ap-go">Send for approval</button></details>
       <details class="card fold"><summary><h2>Let the member add people</h2></summary><p class="muted">Opens their family list on the member page for 7 days, so they can add people themselves (as with the old family form).${m.familyOpenUntil && m.familyOpenUntil.toMillis && m.familyOpenUntil.toMillis() > Date.now() ? ` Open now until ${esc(fmtDate(m.familyOpenUntil))}.` : ''}</p><button class="btn alt" type="button" id="al-go">Allow changes for 7 days</button><div id="al-out"></div></details></div>
-    ${reqs.length ? `<h2 class="sec">Support requests</h2><div class="card">${reqs.map((r) => `<p><b>${esc(r.no)}</b> · ${esc(r.person)} · ${esc(r.status)}</p>`).join('')}</div>` : ''}
-    <div class="fin"><h2 class="sec">Payments</h2><div class="card">${pays.length ? pays.sort((a, b) => (a.no < b.no ? 1 : -1)).map((p) => `<p><b>${esc(p.no)}</b> · ${R(p.amount)} · ${esc((p.items || []).map(itemText).join(', '))} · ${esc(p.status)}</p>`).join('') : '<p class="muted">No payments yet.</p>'}</div>
+    ${reqs.length ? `<h2 class="sec">Support requests</h2><div class="card">${reqs.map((r) => `<p><b>${esc(r.no)}</b> · ${esc(r.person)} · ${esc(r.status)}${slipLink(r)}</p>`).join('')}</div>` : ''}
+    <div class="fin"><h2 class="sec">Payments</h2><div class="card">${pays.length ? pays.sort((a, b) => (a.no < b.no ? 1 : -1)).map((p) => `<p><b>${esc(p.no)}</b> · ${R(p.amount)} · ${esc((p.items || []).map(itemText).join(', '))} · ${esc(p.status)}${slipLink(p)}</p>`).join('') : '<p class="muted">No payments yet.</p>'}</div>
       <details class="card fold"><summary><h2>Record a cash payment</h2></summary><label for="cs-i">What for (e.g. REG or L-0003)</label><input id="cs-i" value="${(m.regFee || {}).status === 'paid' ? '' : 'REG'}"><label for="cs-a">Amount (R)</label><input id="cs-a" inputmode="numeric"><label for="cs-d">Date</label><input id="cs-d" type="date"><p class="muted">A different admin confirms it.</p><button class="btn" type="button" id="cs-go">Record cash</button></details>
       <details class="card fold"><summary><h2>Edit details</h2></summary><label for="ed-n">Name(s)</label><input id="ed-n" value="${esc(m.name)}"><label for="ed-s">Surname</label><input id="ed-s" value="${esc(m.surname)}"><label for="ed-c">Cellphone</label><input id="ed-c" value="${esc(m.cell)}" inputmode="tel"><button class="btn" type="button" id="ed-go">Save</button></details>
       <details class="card fold"><summary><h2>Secret code</h2></summary><p class="muted">Give a new code if someone else knows theirs, or they forgot it.</p><button class="btn alt" type="button" id="cd-go">Give a new secret code</button><div id="cd-out"></div></details>

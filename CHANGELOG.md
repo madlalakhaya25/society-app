@@ -9,9 +9,14 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
   information", "Find your membership" sign-in with hints and a Show button for the secret code, "Your family" and
   "What you owe" headings, a running total and the bank warning, Today / Yesterday / Another date for the date of death,
   Take a photo / Choose from phone for slips and certificates, and the "received" screen after a payment or request.
+- Pay a contribution is a plain tile like the others (no dark blue background).
+- Computers and bigger screens get a wider layout (start page tiles side by side, forms centred; admin home and
+  to-do lists in columns). Phones look exactly as before.
 - Both sites show the society's name in the header and footer before anyone signs in, and use the logo as the tab icon.
 
 ### Fixed
+- Admins can view proof of payment and death certificates brought over from the old app: Google Drive slips open in
+  Drive, and cash receipt numbers are shown; each payment on a member's page has a View link.
 - Admin page no longer draws a dark box around the page after a screen change.
 
 ### Added
