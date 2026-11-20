@@ -32,7 +32,7 @@ const SID = 'busizwe-phuthuma';
   const t0 = Date.now(), log = (s) => console.log(((Date.now() - t0) / 1000).toFixed(1) + 's ' + s);
   await p.goto('http://127.0.0.1:5010/'); await p.waitForTimeout(1200); await shot('1-login');
   await p.waitForSelector('#lname option:nth-child(2)', { state: 'attached' }); await p.selectOption('#lname', 'Khaya (test)'); await p.fill('#lpin', '1357'); await shot('1b-pin');
-  await p.click('#lpingo'); await p.waitForSelector('#pok'); await shot('2-popia'); await p.click('#pok');
+  await p.click('#lpingo'); await p.waitForSelector('#pok'); await shot('2-popia'); await p.check('#pchk'); await p.click('#pok');
   await p.waitForSelector('#hq', { timeout: 20000 }); await p.waitForTimeout(800); await shot('3-home'); log('home');
   await p.click('[data-tab="payments"][data-go="todo"]'); await p.waitForSelector('[data-pay]'); await shot('4-todo');
   await p.click('[data-pay="0"][data-d="confirmed"]'); await p.click('[data-pay="0"][data-d="confirmed"]');

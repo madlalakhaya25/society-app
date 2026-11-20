@@ -91,12 +91,20 @@ async function activate() {
   } catch (e) { loginView(e.message); } finally { busy(false); }
 }
 function popiaView() {
-  view(`<section><h1>Admin privacy rules</h1><div class="card">
-    <p>As an admin you will see members' personal information. You agree to:</p>
-    <ul><li>use it only for society work;</li><li>never copy, share or screenshot it outside the admin group;</li>
-    <li>open death certificates and payment slips only to check them;</li><li>report any mistake or leak to the owner at once.</li></ul>
-    <div class="err" id="perr" role="alert"></div><button class="btn" id="pok" type="button">I agree</button></div></section>`);
-  $('pok').onclick = async () => { try { await run('adminAcceptPopia', {}, 'Saving…'); S.me.popiaOk = true; home(); } catch (e) { $('perr').textContent = e.message; } };
+  view(`<section><h1>Privacy and confidentiality</h1><div class="card">
+    <p>Before you continue, please read this and accept it. You only do this once.</p>
+    <p>• Members’ information (names, cellphone numbers, ID details, family lists, payment slips and death certificates) is private. Use it only to run ${esc(S.soc.name || 'the society')}.</p>
+    <p>• Never share it outside the admin group. No screenshots, forwarding or showing it to friends or family. Do not post member details in WhatsApp groups.</p>
+    <p>• Keep your PIN and your Google sign-in private. Never let someone else use your sign-in. Sign out on a shared phone.</p>
+    <p>• Everything you do here is recorded with your name.</p>
+    <p>• If information is lost or shared by mistake, or someone else knows your PIN, tell the other admins straight away and change your PIN.</p>
+    <p>• When you stop being an admin, delete any member information you hold. Your access will be removed.</p>
+    <label class="check"><input type="checkbox" id="pchk"><span>I have read this and I agree.</span></label>
+    <div class="err" id="perr" role="alert"></div><button class="btn" id="pok" type="button">I accept and continue</button></div></section>`);
+  $('pok').onclick = async () => {
+    if (!$('pchk').checked) { $('perr').textContent = 'Please tick the box to show you agree.'; return; }
+    try { await run('adminAcceptPopia', { agree: true }, 'Saving…'); S.me.popiaOk = true; home(); } catch (e) { $('perr').textContent = e.message; }
+  };
 }
 
 /* ---------- data ---------- */
@@ -148,7 +156,9 @@ async function home() {
       ${tile('report', 'i-chart', 'Monthly report', null, 'fin')}</div>
     <details class="more"><summary>Settings and records</summary><div class="menu">
       <button type="button" data-go="log">Activity log <span>›</span></button>
-      ${S.me.owner ? '<button type="button" data-go="admins">Admins <span>›</span></button>' : ''}
+      <button type="button" class="fin" data-go="errors">System errors <span>›</span></button>
+      <button type="button" data-go="pin">Change my PIN <span>›</span></button>
+      ${S.me.owner ? '<button type="button" data-go="admins">Admins and PINs <span>›</span></button><button type="button" data-go="popiastats">POPIA acceptance <span>›</span></button>' : ''}
       <button type="button" class="fin" data-go="tools">Repair tools <span>›</span></button></div></details>
     <button class="btn alt" id="out" type="button">Sign out</button></section>`);
   const find = () => { const q = $('hq').value.trim(); findView(q); };
@@ -352,6 +362,37 @@ async function adminsView() {
   }, (e) => toast(e.message))); });
   $('app').querySelectorAll('[data-rmadm]').forEach((b) => { b.onclick = () => twoStep(b, () => run('adminSetAdmin', { email: b.dataset.rmadm, role: null }, 'Removing…').then(() => { toast('Removed. Their access stopped at once.'); adminsView(); }, (e) => toast(e.message))); });
 }
+async function errorsView() {
+  busy(true);
+  let rows = [];
+  try { rows = (await getDocs(query(collection(db, sp() + '/errors'), orderBy('at', 'desc'), limit(60)))).docs.map((d) => d.data()); } catch (e) { toast(e.message); } finally { busy(false); }
+  view(`<section>${back()}<h1>System errors</h1><p class="muted">Problems the system ran into. Members were shown a friendly message. Tell the owner if the same error keeps coming back.</p>
+    ${rows.length ? `<div class="card">${rows.map((r) => `<div class="urow"><span><b>${esc(fmtWhen(r.at))}</b> · ${esc(r.fn || '')}<br><span class="muted">${esc(r.message || '')}</span></span></div>`).join('')}</div>` : empty('No errors.')}</section>`);
+}
+function pinView() {
+  view(`<section>${back()}<h1>Change my PIN</h1><div class="card"><p>Your PIN is for signing in with your name. Use 6 to 8 digits and keep it private.</p>
+    <label for="pn-o">Current PIN (leave empty if you have never had one)</label><input id="pn-o" type="password" inputmode="numeric" autocomplete="current-password" maxlength="8">
+    <label for="pn-n">New PIN</label><input id="pn-n" type="password" inputmode="numeric" autocomplete="new-password" maxlength="8">
+    <label for="pn-c">New PIN again</label><input id="pn-c" type="password" inputmode="numeric" autocomplete="new-password" maxlength="8">
+    <div class="err" id="pn-e" role="alert"></div><button class="btn" type="button" id="pn-go">Change my PIN</button></div></section>`);
+  $('pn-go').onclick = () => {
+    $('pn-e').textContent = '';
+    if ($('pn-n').value !== $('pn-c').value) { $('pn-e').textContent = 'The two new PINs are not the same.'; return; }
+    run('adminChangePin', { oldPin: $('pn-o').value, newPin: $('pn-n').value }, 'Saving…').then(() => { toast('Your PIN is changed.'); home(); }, (e) => { $('pn-e').textContent = e.message; });
+  };
+}
+async function popiaStatsView() {
+  busy(true);
+  let r = null;
+  try { r = await run('adminPopiaStats', {}, false); } catch (e) { toast(e.message); } finally { busy(false); }
+  if (!r) return;
+  const msg = (m) => `Sawubona ${first(m.name)}. ${S.soc.name || 'The society'}: please open the member page and accept the privacy notice for ${m.bp}. It takes one minute. Thank you!`;
+  view(`<section>${back()}<h1>POPIA acceptance</h1><div class="card">${kv([['Notice version', r.version], ['Active members who accepted', `${r.accepted} of ${r.active}`], ['On the waiting list', r.waiting]])}
+    <div class="bar"><i style="width:${r.active ? Math.round(100 * r.accepted / r.active) : 0}%"></i></div></div>
+    <div class="card"><h2>Admins</h2>${r.admins.map((a) => `<div class="urow"><span>${esc(a.name)}</span><span>${a.ok ? 'Accepted ' + esc(fmtDate(a.when)) : 'Not yet'}</span></div>`).join('')}</div>
+    <h2 class="sec">Not accepted yet (${r.missing.length})</h2>
+    ${r.missing.length ? r.missing.map((m) => `<div class="urow"><button class="item" type="button" data-bp="${esc(m.bp)}"><span class="nm">${esc(m.bp)} · ${esc(m.name)}</span></button>${wa(m.cell, '') ? `<a class="mini" href="${esc(wa(m.cell, msg(m)))}" target="_blank" rel="noopener">Remind</a>` : ''}</div>`).join('') : empty('Everyone has accepted.')}</section>`);
+}
 function toolsView() {
   view(`<section>${back()}<h1>Repair tools</h1><div class="card"><p>Rebuild the member list used by the admin screens from the member records.</p><button class="btn alt" type="button" id="t-ro">Rebuild member list</button>
     <p style="margin-top:18px">Check the 48-hour rule now instead of waiting for the next automatic check.</p><button class="btn alt" type="button" id="t-hold">Check unpaid contributions now</button></div></section>`);
@@ -375,6 +416,9 @@ document.addEventListener('click', (ev) => {
     if (v === 'add') return addView();
     if (v === 'admins') return adminsView();
     if (v === 'tools') return toolsView();
+    if (v === 'errors') return errorsView();
+    if (v === 'pin') return pinView();
+    if (v === 'popiastats') return popiaStatsView();
   }
   if (d.tab && t.closest('.tabs')) { S.tab = d.tab; return renderTodo(); }
   if (d.bp) return memberView(d.bp);
