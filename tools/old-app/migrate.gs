@@ -13,7 +13,7 @@ var MIGRATE_URL = 'https://aobqjeejzbsyxapeykwn.supabase.co/functions/v1/api/mig
 var MIGRATE_SID = 'busizwe-phuthuma';
 // Used only on the very first import, to create the society in the new app.
 var MIGRATE_SOCIETY = {
-  name: 'Busizwe Phuthuma', regFee: 65, levy: 65, payout: 15000, maxMembers: 400, popiaVersion: '2026-11', supportOpen: true,
+  name: 'Busizwe Phuthuma', regFee: 65, levy: 65, payout: 15000, maxMembers: 400, popiaVersion: '2026-11-20', supportOpen: true,
   bank: { bank: 'Capitec', accountName: 'Busizwe PHUTHUMA', accountNumber: '2613994165', branchCode: '470010' },
   owners: ['madlalakhaya@yahoo.com'], memberUrl: 'https://society-app-a8c32.web.app'
 };

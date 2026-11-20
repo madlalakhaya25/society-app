@@ -37,7 +37,8 @@ test('member signs in, reads only their own data, accepts privacy, pays, reports
 
   const pay0 = { items: ['REG'], amount: 65, paidOn: '2026-11-19', method: 'EFT', file: { type: 'application/pdf', data: PDF } };
   assert.match(await errOf(M.call('submitPayment', pay0)), /privacy notice/);
-  await M.call('acceptPopia', {});
+  assert.match(await errOf(M.call('acceptPopia', {})), /tick the box/, 'agreeing must be explicit');
+  await M.call('acceptPopia', { agree: true });
 
   const pay = await M.call('submitPayment', { ...pay0, rid: 'r1', items: ['REG', 'L-0001'], amount: 120 });
   assert.match(pay.payNo, /^P-\d{4}$/);

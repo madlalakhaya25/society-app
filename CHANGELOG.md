@@ -5,6 +5,9 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 ## [Unreleased]
 
 ### Added
+- The old app's privacy notice, word for word, with the storage line corrected (Supabase, Ireland) and the tick to
+  confirm family members were told; everyone accepts the new version once. The old admin privacy rules, also with a tick.
+- Admin screens from the old app: System errors, Change my PIN, POPIA acceptance (owners, with WhatsApp reminders).
 - Registration fee pay-by dates, as in the old app: copied across per member, 7 days for members who become active later,
   shown on the member's Pay screen and the admin list (with a count past the date); full admins can extend the deadline.
 - Admin sign-in by name and PIN, as in the old app, next to Google sign-in. Old PINs carry over with the data copy.

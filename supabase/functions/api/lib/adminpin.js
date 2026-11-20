@@ -66,3 +66,18 @@ export async function newPin(sid, actor, email) {
   await db().collection(`societies/${sid}/log`).add({ at: new Date(), admin: actor.name, email: actor.email, action: 'Gave an admin a new PIN', details: a.name });
   return pin;
 }
+
+/** An admin changes their own PIN (the current one is needed if they have one). At least 6 digits, as in the old app. */
+export async function changePin(sid, actor, oldPin, nextPin) {
+  const ref = db().doc(`societies/${sid}/admins/${actor.email}`);
+  const a = (await ref.get()).data();
+  if (!a) fail('Admin not found.');
+  const cur = cleanPin(oldPin), next = cleanPin(nextPin);
+  if (a.pinHash || a.legacyPinHash) {
+    const ok = a.pinHash ? codes.sameHash(a.pinHash, await pinHash(sid, actor.email, cur)) : codes.sameHash(a.legacyPinHash, await legacyHash(cur));
+    if (!ok) fail('Your current PIN is wrong.');
+  }
+  if (!/^\d{6,8}$/.test(next)) fail('Use 6 to 8 digits.');
+  await ref.set({ ...a, pinHash: await pinHash(sid, actor.email, next), legacyPinHash: null, pinSetAt: new Date(), pinSetBy: actor.name });
+  await db().collection(`societies/${sid}/log`).add({ at: new Date(), admin: actor.name, email: actor.email, action: 'Changed PIN', details: '' });
+}

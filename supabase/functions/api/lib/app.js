@@ -24,11 +24,12 @@ const ACTIONS = {
   adminDecideApproval: admin.adminDecideApproval, adminUpdateRequest: admin.adminUpdateRequest, adminCloseCall: admin.adminCloseCall,
   adminAddMember: admin.adminAddMember, adminMember: admin.adminMember, adminFileLink: admin.adminFileLink,
   adminRebuildRoster: admin.adminRebuildRoster, adminRunHoldCheck: admin.adminRunHoldCheck,
-  adminRegExtend: admin.adminRegExtend, adminNames: adminpin.adminNames,
+  adminRegExtend: admin.adminRegExtend, adminChangePin: admin.adminChangePin, adminPopiaStats: admin.adminPopiaStats,
+  adminNames: adminpin.adminNames, adminPinSignIn: adminpin.adminPinSignIn, adminNewPin: admin.adminNewPin,
   joinSociety: admin.joinSociety, memberSaveFamily: family.memberSaveFamily, adminAllowFamily: family.adminAllowFamily,
   adminSendList: messages.adminSendList, adminSendInvite: messages.adminSendInvite, adminMarkSent: messages.adminMarkSent,
   adminMarkReminded: messages.adminMarkReminded, adminWeekly: messages.adminWeekly, adminDuplicates: messages.adminDuplicates,
-  adminNotDuplicate: messages.adminNotDuplicate, adminPinSignIn: adminpin.adminPinSignIn, adminNewPin: admin.adminNewPin,
+  adminNotDuplicate: messages.adminNotDuplicate,
 };
 
 const CORS = {

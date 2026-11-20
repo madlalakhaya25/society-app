@@ -73,3 +73,20 @@ test('removing an admin ends their PIN session at once; forged tokens are refuse
   assert.match(await errOf(withToken('a.eyJyb2xlIjoiYWRtaW4ifQ.AAAA').call('adminActivate', {})), /sign in/i);
   assert.match(await errOf(O.call('adminSetAdmin', { sid: SID, email: OUT, name: 'Owner', role: 'full' })), /already has this name/);
 });
+
+test('change my PIN: the current PIN is needed; Google-only admins can set a first PIN', async () => {
+  const O = client(); O.asAdmin(await adminToken(OWNER));
+  assert.match(await errOf(O.call('adminChangePin', { sid: SID, newPin: '12' })), /6 to 8 digits/);
+  await O.call('adminChangePin', { sid: SID, newPin: '135790' });
+  assert.match(await errOf(O.call('adminChangePin', { sid: SID, oldPin: '000000', newPin: '246800' })), /current PIN is wrong/);
+  await O.call('adminChangePin', { sid: SID, oldPin: '135790', newPin: '246800' });
+  assert.ok((await anon.call('adminPinSignIn', { sid: SID, name: 'Owner', pin: '246800' })).token);
+});
+
+test('POPIA acceptance list: owners only', async () => {
+  const O = client(); O.asAdmin(await adminToken(OWNER));
+  const r = await O.call('adminPopiaStats', { sid: SID });
+  assert.deepStrictEqual([r.active, r.accepted, r.missing.map((m) => m.bp)], [1, 0, ['BP-0001']]);
+  const X = client(); X.asAdmin(await adminToken(OUT));
+  assert.match(await errOf(X.call('adminPopiaStats', { sid: SID })), /owner|POPIA/);
+});
