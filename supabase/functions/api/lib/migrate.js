@@ -127,12 +127,22 @@ export async function migrateImport(authHeader, body) {
       await db().doc(`societies/${sid}`).set({ ...soc, migrators: first, createdAt: new Date() });
       for (const a of (data && data.admins) || []) {
         const e = String(a.email || '').toLowerCase();
-        if (e) await db().doc(`societies/${sid}/admins/${e}`).set({ email: e, name: String(a.name || e), role: a.role === 'limited' ? 'limited' : 'full' });
+        const h = /^[0-9a-f]{64}$/.test(String(a.legacyPinHash || '')) ? String(a.legacyPinHash) : null;
+        if (e) await db().doc(`societies/${sid}/admins/${e}`).set({ email: e, name: String(a.name || e), role: a.role === 'limited' ? 'limited' : 'full', legacyPinHash: h });
       }
       s = await db().doc(`societies/${sid}`).get();
     }
     const allowed = (s.exists ? s.data().migrators || [] : first).map((x) => String(x).toLowerCase());
     if (!allowed.includes(email)) return res.status(403).json({ error: `${email} may not import into ${sid}.` });
+    // Admin PINs from the old app (hashes only): kept until each admin's first PIN sign-in here.
+    if (mode === 'write' && s.exists) {
+      for (const a of (data && data.admins) || []) {
+        const e = String(a.email || '').toLowerCase(), h = String(a.legacyPinHash || '');
+        if (!e || !/^[0-9a-f]{64}$/.test(h)) continue;
+        const ref = db().doc(`societies/${sid}/admins/${e}`), cur = (await ref.get()).data();
+        if (cur && !cur.pinHash) await ref.set({ ...cur, legacyPinHash: h });
+      }
+    }
     const p = await prepare(sid, data || {}, await env.secret('code_pepper'));
     const planned = { members: p.members.length, codes: Object.keys(p.hashes).length, payments: p.payments.length, requests: p.requests.length,
       familyPeople: p.members.reduce((t, m) => t + m.family.filter((x) => !x.deceasedAt).length, 0), counters: p.counters };

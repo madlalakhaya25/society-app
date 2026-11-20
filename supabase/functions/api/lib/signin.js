@@ -67,9 +67,8 @@ async function countSocietyFailure(sid, now) {
   });
 }
 
-/* ---------------- member session tokens ---------------- */
+/* ---------------- session tokens (members and PIN-signed-in admins) ---------------- */
 
-const SESSION_HOURS = 12;
 const b64u = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const fromB64u = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
 async function hmacKey() {
@@ -77,21 +76,33 @@ async function hmacKey() {
   return crypto.subtle.importKey('raw', raw, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']);
 }
 
-/** A signed member session token: "m.<payload>.<signature>", valid for 12 hours. */
-export async function signMemberToken(claims, now = Date.now()) {
-  const body = b64u(new TextEncoder().encode(JSON.stringify({ ...claims, exp: now + SESSION_HOURS * 36e5 })));
-  const sig = await crypto.subtle.sign('HMAC', await hmacKey(), new TextEncoder().encode(body));
-  return `m.${body}.${b64u(sig)}`;
+/** "<kind>.<payload>.<signature>"; the kind is part of what is signed, so one kind can never pass as another. */
+async function signToken(kind, claims, hours, now) {
+  const body = b64u(new TextEncoder().encode(JSON.stringify({ ...claims, exp: now + hours * 36e5 })));
+  const sig = await crypto.subtle.sign('HMAC', await hmacKey(), new TextEncoder().encode(`${kind}.${body}`));
+  return `${kind}.${body}.${b64u(sig)}`;
 }
-
-/** The member's claims if the token is genuine and current, otherwise null. */
-export async function verifyMemberToken(token, now = Date.now()) {
-  const m = /^m\.([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]+)$/.exec(String(token || ''));
+async function verifyToken(kind, token, now) {
+  const m = new RegExp(`^${kind}\\.([A-Za-z0-9_-]+)\\.([A-Za-z0-9_-]+)$`).exec(String(token || ''));
   if (!m) return null;
   try {
-    const ok = await crypto.subtle.verify('HMAC', await hmacKey(), fromB64u(m[2]), new TextEncoder().encode(m[1]));
+    const ok = await crypto.subtle.verify('HMAC', await hmacKey(), fromB64u(m[2]), new TextEncoder().encode(`${kind}.${m[1]}`));
     if (!ok) return null;
     const c = JSON.parse(new TextDecoder().decode(fromB64u(m[1])));
-    return c.role === 'member' && c.sid && c.bp && c.exp > now ? c : null;
+    return c.exp > now ? c : null;
   } catch { return null; }
+}
+
+/** Member session: 12 hours, kept by the browser only until the tab closes. */
+export const signMemberToken = (claims, now = Date.now()) => signToken('m', claims, 12, now);
+export async function verifyMemberToken(token, now = Date.now()) {
+  const c = await verifyToken('m', token, now);
+  return c && c.role === 'member' && c.sid && c.bp ? c : null;
+}
+
+/** Admin session after name + PIN: 6 hours (as in the old app). The admin list is still checked on every request. */
+export const signAdminToken = (claims, now = Date.now()) => signToken('a', claims, 6, now);
+export async function verifyAdminToken(token, now = Date.now()) {
+  const c = await verifyToken('a', token, now);
+  return c && c.role === 'admin' && c.sid && c.email ? { email: c.email, email_verified: true, via: 'pin', sid: c.sid } : null;
 }

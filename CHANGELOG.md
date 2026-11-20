@@ -4,6 +4,10 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
+### Added
+- Admin sign-in by name and PIN, as in the old app, next to Google sign-in. Old PINs carry over with the data copy.
+  Full admins can give an admin a new PIN (shown once), which also clears a lock-out.
+
 ### Changed
 - Moved the server side from Firebase to Supabase (free plan; no card or prepayment). One Edge Function
   (`api`) carries every rule unchanged; data sits in Postgres as one document per record, locked to the server.

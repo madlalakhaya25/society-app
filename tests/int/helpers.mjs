@@ -45,10 +45,11 @@ export async function codeHash(sid, bp, code) {
 
 /** Call the api as nobody, a member (token) or an admin (person from adminUser). */
 export function client() {
-  const who = { member: null, admin: null };
+  const who = { member: null, admin: null, adminPin: null };
   const call = async (fn, data = {}) => {
     const headers = { 'Content-Type': 'application/json', apikey: ANON };
     if (who.member) headers['x-member-token'] = who.member;
+    if (who.adminPin) headers['x-admin-token'] = who.adminPin;
     if (who.admin) headers.Authorization = `Bearer ${who.admin}`;
     const r = await fetch(API, { method: 'POST', headers, body: JSON.stringify({ fn, data }) });
     const b = await r.json();
@@ -59,8 +60,9 @@ export function client() {
     call,
     read: (q) => call('read', q),
     asMember(token) { who.member = token; who.admin = null; },
-    asAdmin(jwt) { who.admin = jwt; who.member = null; },
-    signOut() { who.member = null; who.admin = null; },
+    asAdmin(jwt) { who.admin = jwt; who.member = null; who.adminPin = null; },
+    asAdminPin(token) { who.adminPin = token; who.admin = null; who.member = null; },
+    signOut() { who.member = null; who.admin = null; who.adminPin = null; },
   };
 }
 

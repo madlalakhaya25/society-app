@@ -6,6 +6,7 @@ import * as rules from './rules.js';
 import * as roster from './roster.js';
 import { FieldValue } from './store.js';
 import { onCall, HttpsError, fail, db, env } from './core.js';
+import { newPin } from './adminpin.js';
 const SID_RE = /^[a-z0-9-]{3,40}$/;
 const REQUEST_STATUSES = ['pending', 'approved', 'paid', 'rejected', 'disputed'];
 const HOUR = 36e5;
@@ -17,6 +18,8 @@ async function asAdmin(req, sid, { full = false, popia = true } = {}) {
   const t = req.auth && req.auth.token;
   if (!t || !t.email || t.email_verified === false) throw new HttpsError('unauthenticated', 'Please sign in with your Google account.');
   if (!SID_RE.test(String(sid || ''))) throw new HttpsError('invalid-argument', 'Unknown society.');
+  // A PIN sign-in counts only for the society it was made in.
+  if (t.via === 'pin' && t.sid !== sid) throw new HttpsError('permission-denied', 'You are not an admin for this society.');
   const email = String(t.email).toLowerCase();
   const [a, s] = await db().getAll(db().doc(`societies/${sid}/admins/${email}`), db().doc(`societies/${sid}`));
   if (!a.exists || !['full', 'limited'].includes(a.data().role)) throw new HttpsError('permission-denied', 'You are not an admin for this society.');
@@ -72,6 +75,7 @@ export const adminActivate = onCall(async (req) => {
   for (const d of snap.docs) {
     const sid = d.ref.parent.parent.id, a = d.data();
     if (!['full', 'limited'].includes(a.role)) continue;
+    if (t.via === 'pin' && t.sid !== sid) continue;
     const s = (await db().doc(`societies/${sid}`).get()).data() || {};
     list.push({ sid, name: s.name || sid, role: a.role, adminName: a.name || '', popiaOk: !!(a.popia && a.popia.version === (s.popiaVersion || '1')), owner: (s.owners || []).includes(email) });
   }
@@ -103,10 +107,19 @@ export const adminSetAdmin = onCall(async (req) => {
     if (!['full', 'limited'].includes(role)) fail('Choose full or limited.');
     const clean = String(name || '').trim().slice(0, 40);
     if (!clean) fail('Please enter the admin’s name.');
+    const same = await db().collection(`societies/${sid}/admins`).where('name', '==', clean).get();
+    if (same.docs.some((d) => d.id !== e)) fail('Another admin already has this name. Add a surname or initial, so the sign-in list is clear.');
     await ref.set({ email: e, name: clean, role }, { merge: true });
     await log(sid, admin, 'Set admin', `${clean} (${e}): ${role}`);
   }
   return { ok: true };
+});
+
+/** Full admins give an admin (themselves included) a new sign-in PIN, shown once. */
+export const adminNewPin = onCall(async (req) => {
+  const { sid, email } = req.data || {};
+  const { admin } = await asAdmin(req, sid, { full: true });
+  return { pin: await newPin(sid, admin, email || admin.email) };
 });
 
 /* ---------------- payments ---------------- */
