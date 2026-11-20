@@ -5,6 +5,8 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 ## [Unreleased]
 
 ### Added
+- Nightly backup to the owner's Google Drive (`tools/backup/`): a small Apps Script signed with the owner's Google identity
+  fetches every record of the society each night and keeps the newest 30 copies. No keys; only owners and migrators may fetch.
 - Join page on the member site (name, surname, cellphone, as on the old join form): next BP number, waiting list when full,
   joining twice finds the same number, at most 5 tries a day per cellphone.
 - Members fill in their own family list (next of kin with cellphone, up to 14 people), as with the old family form:
@@ -12,10 +14,6 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 - Admin screens from the old app: Send WhatsApp messages (invite with a new secret code, family reminders, groups A to D,
   mark as sent), Weekly summary, People listed twice, Let the member add people, ticks for contribution reminders.
 - The import carries the old Send list (who already got an invite, groups, reminders) and open "allow changes" windows.
-
-### Fixed
-- Add a member saved the BP counter as the new member's name. No real member was affected (nobody had been added in the new app).
-- CI now fails on merge-conflict leftovers or syntax errors in site and server scripts.
 - The old app's privacy notice, word for word, with the storage line corrected (Supabase, Ireland) and the tick to
   confirm family members were told; everyone accepts the new version once. The old admin privacy rules, also with a tick.
 - Admin screens from the old app: System errors, Change my PIN, POPIA acceptance (owners, with WhatsApp reminders).
@@ -23,6 +21,14 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
   shown on the member's Pay screen and the admin list (with a count past the date); full admins can extend the deadline.
 - Admin sign-in by name and PIN, as in the old app, next to Google sign-in. Old PINs carry over with the data copy.
   Full admins can give an admin a new PIN (shown once), which also clears a lock-out.
+- Import from the old Sheets app (`tools/old-app/migrate.gs` + `api/migrate`), with a dry run and a count-by-count check.
+- Members can sign in with their next of kin's cellphone, as in the old app.
+- Admin site: Google sign-in, To do (payments, family approvals, support requests), find members, member pages,
+  contributions and reminders, registration fee status, reports, activity log, errors, admin management.
+
+### Fixed
+- Add a member saved the BP counter as the new member's name. No real member was affected (nobody had been added in the new app).
+- CI now fails on merge-conflict leftovers or syntax errors in site and server scripts.
 
 ### Changed
 - Moved the server side from Firebase to Supabase (free plan; no card or prepayment). One Edge Function
@@ -34,11 +40,6 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 - Tests run against a local Supabase in CI, including browser walk-throughs of both sites.
 - Releases: Supabase's GitHub integration releases the database and server from `main`; CI publishes the sites.
 
-### Added
-- Import from the old Sheets app (`tools/old-app/migrate.gs` + `api/migrate`), with a dry run and a count-by-count check.
-- Members can sign in with their next of kin's cellphone, as in the old app.
-- Admin site: Google sign-in, To do (payments, family approvals, support requests), find members, member pages,
-  contributions and reminders, registration fee status, reports, activity log, errors, admin management.
 
 ## [0.1.0] - 2026-11-20
 

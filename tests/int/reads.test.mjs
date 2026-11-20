@@ -96,3 +96,11 @@ test('browsers cannot reach the database directly, with or without a sign-in', a
     assert.ok(!s.ok, 'secrets are closed');
   }
 });
+
+test('the backup copy is only for a society owner signed in with Google', async () => {
+  const { URL_ } = await import('./helpers.mjs');
+  const r = await fetch(`${URL_}/functions/v1/api/backup`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer x.y.z' }, body: JSON.stringify({ sid: S }) });
+  assert.strictEqual(r.status, 401);
+  const r2 = await fetch(`${URL_}/functions/v1/api/backup`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tokens[FULL]}` }, body: JSON.stringify({ sid: S }) });
+  assert.strictEqual(r2.status, 401, 'an app sign-in is not a Google identity token');
+});

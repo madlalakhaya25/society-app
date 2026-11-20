@@ -168,3 +168,22 @@ export async function migrateImport(authHeader, body) {
 }
 
 export { prepare, writeAll, countBack };
+
+/**
+ * Nightly backup: the owner's backup script (Google Apps Script, signed with their Google identity) fetches
+ * everything stored for the society, including code hashes, and keeps it in their Google Drive.
+ * Only the society's owners and migrators may do this.
+ */
+export async function backupExport(authHeader, body) {
+  let email = '';
+  try { email = await googleEmail(String(authHeader || '').replace(/^Bearer\s+/i, '')); } catch { return { status: 401, body: { error: 'Not signed in with Google.' } }; }
+  const sid = String((body && body.sid) || '');
+  if (!/^[a-z0-9-]{3,40}$/.test(sid)) return { status: 400, body: { error: 'Unknown society.' } };
+  const s = (await db().doc(`societies/${sid}`).get()).data();
+  const allowed = s ? [...(s.owners || []), ...(s.migrators || [])].map((x) => String(x).toLowerCase()) : [];
+  if (!allowed.includes(email)) return { status: 403, body: { error: `${email} may not back up ${sid}.` } };
+  const docs = await db().rpc('doc_export', { sid });
+  await db().collection(`societies/${sid}/log`).add({ at: new Date(), admin: 'System', email, action: 'Nightly backup', details: `${docs.length} records` });
+  return { status: 200, body: { sid, at: new Date().toISOString(), count: docs.length, docs } };
+}
+

@@ -9,7 +9,7 @@ import * as member from './member.js';
 import * as admin from './admin.js';
 import * as signin from './signin.js';
 import { read } from './reads.js';
-import { migrateImport } from './migrate.js';
+import { migrateImport, backupExport } from './migrate.js';
 import * as adminpin from './adminpin.js';
 import * as family from './family.js';
 import * as messages from './messages.js';
@@ -86,6 +86,10 @@ export async function handle(req) {
   let body;
   try { body = await req.json(); } catch { return json(400, { error: { code: 'invalid-argument', message: 'Bad request.' } }); }
 
+  if (url.pathname.endsWith('/backup')) {
+    const r = await backupExport(req.headers.get('authorization'), body);
+    return json(r.status, r.body);
+  }
   if (url.pathname.endsWith('/migrate')) {
     const r = await migrateImport(req.headers.get('authorization'), body);
     return json(r.status, r.body);
