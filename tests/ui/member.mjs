@@ -8,7 +8,7 @@ const SID = 'busizwe-phuthuma';
 (async () => {
   await wipe(SID);
   await seed({
-    [`societies/${SID}`]: { name: 'Busizwe Phuthuma (TEST)', regFee: 65, levy: 65, popiaVersion: '2026-11', supportOpen: true,
+    [`societies/${SID}`]: { name: 'Busizwe Phuthuma (TEST)', regFee: 65, levy: 65, popiaVersion: '2026-11', supportOpen: true, notice: { text: 'Members meeting on Sunday at 14:00.', at: new Date(), by: 'Test' }, counts: { active: 4, fullyActive: 2, waiting: 0 },
       bank: { bank: 'Capitec', accountName: 'Test Society', accountNumber: '0000000000', branchCode: '470010' } },
     [`societies/${SID}/members/BP-0001`]: { bp: 'BP-0001', name: 'Thandi', surname: 'Testmember', cell: '0821234567', status: 'active', regFee: { status: 'unpaid' },
       family: [{ id: 'p1', name: 'Sipho Testmember', role: 'next-of-kin', relationship: 'Son' }, { id: 'p2', name: 'Ayanda Testmember', role: 'dependent', relationship: 'Daughter' }] },
@@ -32,7 +32,8 @@ const SID = 'busizwe-phuthuma';
   await p.click('#v-pay .choice:has(input[value="EFT"])'); await p.setInputFiles('#pay-file', '/tmp/slip.pdf'); await p.click('#b-pay');
   await p.waitForSelector('#v-done:not(.hide)', { timeout: 30000 }); log('paid: ' + await p.textContent('#ok-box')); await shot('6-paid');
   if (!(await p.getAttribute('#ok-wa', 'href')).startsWith('https://wa.me/?text=')) throw new Error('no WhatsApp share link');
-  await p.click('#v-done [data-go="home"]'); await p.waitForFunction(() => /Being checked/.test(document.getElementById('acct').textContent), null, { timeout: 15000 }); if (!(await p.$('#acct .st')) || !(await p.$('#acct .mypays'))) throw new Error('status line or payment history missing'); log('account summary: ' + (await p.textContent('#acct')).replace(/\s+/g, ' ').slice(0, 90)); await shot('6b-home-signed-in'); await p.click('[data-go="pay"]'); await p.waitForTimeout(1200); await p.waitForSelector('.trk .steps'); await shot('7-pay-again'); if (!(await p.$('[data-copy]'))) throw new Error('no copy button'); log('pay again: ' + (await p.textContent('#pay-owed')).slice(0, 60));
+  await p.click('#v-done [data-go="home"]'); await p.waitForFunction(() => /Being checked/.test(document.getElementById('acct').textContent), null, { timeout: 15000 }); if (!(await p.isVisible('#notice'))) throw new Error('notice missing'); if (!(await p.isVisible('#socard'))) throw new Error('society card missing');
+  if (!(await p.$('#acct .st')) || !(await p.$('#acct .mypays'))) throw new Error('status line or payment history missing'); log('account summary: ' + (await p.textContent('#acct')).replace(/\s+/g, ' ').slice(0, 90)); await shot('6b-home-signed-in'); await p.click('[data-go="pay"]'); await p.waitForTimeout(1200); await p.waitForSelector('.trk .steps'); await shot('7-pay-again'); if (!(await p.$('[data-copy]'))) throw new Error('no copy button'); log('pay again: ' + (await p.textContent('#pay-owed')).slice(0, 60));
   await p.click('#v-pay [data-go="home"]'); await p.click('[data-go="report"]'); await p.waitForTimeout(600); await shot('8-report'); log('report: ' + (await p.textContent('#rep-block')).slice(0, 60));
   await p.click('#v-report [data-go="home"]'); await p.click('[data-go="find"]'); await p.fill('#fd-cell', '0821234567'); await p.fill('#fd-sur', 'testmember'); await p.click('#b-find'); await p.waitForSelector('#fd-out:not(.hide)'); log('find: ' + await p.textContent('#fd-out')); await shot('9-find');
   await p.click('#v-find [data-go="home"]'); await p.click('[data-go="join"]'); await p.fill('#jn-n', 'Zodwa'); await p.fill('#jn-s', 'Testjoin'); await p.fill('#jn-c', '0839876543');

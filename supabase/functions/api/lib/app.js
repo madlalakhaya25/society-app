@@ -28,7 +28,7 @@ const ACTIONS = {
   adminNames: adminpin.adminNames, adminPinSignIn: adminpin.adminPinSignIn, adminNewPin: admin.adminNewPin,
   joinSociety: admin.joinSociety, memberSaveFamily: family.memberSaveFamily, adminAllowFamily: family.adminAllowFamily,
   adminSendList: messages.adminSendList, adminSendInvite: messages.adminSendInvite, adminMarkSent: messages.adminMarkSent,
-  adminMarkReminded: messages.adminMarkReminded, adminWeekly: messages.adminWeekly, adminDuplicates: messages.adminDuplicates,
+  adminMarkReminded: messages.adminMarkReminded, adminWeekly: messages.adminWeekly, adminSetNotice: messages.adminSetNotice, adminDuplicates: messages.adminDuplicates,
   adminNotDuplicate: messages.adminNotDuplicate,
 };
 

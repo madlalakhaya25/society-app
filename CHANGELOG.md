@@ -5,6 +5,11 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 ## [Unreleased]
 
 ### Added
+- Notice to members: admins write a short notice that shows on every member's home page until they close it.
+- Our society card for members: members, % fully active and families supported this year (no names, no money).
+- A small count on the Pay and My family tiles when something needs doing.
+- Admin home: "All done for today" when nothing is waiting; numbers and charts in one swipeable strip, so the page is
+  shorter on phones.
 - Admins: match payments with a pasted or uploaded bank statement (read on the phone only, never saved), remind
   everyone on a list one after another, and download any list for Excel.
 - Members: a plain-words status line (fully active, or what is missing), all my payments, and a quicker sign-in on a
