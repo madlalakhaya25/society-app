@@ -50,7 +50,7 @@ function movedPage_(e) {
     (admin
       ? '<p>The admin page is now on the new app. Sign in with your name and PIN, or with Google, as before.</p>'
       : '<p>Busizwe Phuthuma has a new member page. It is faster and works on any phone.</p><p>Sign in with the <b>same BP number, cellphone and secret code</b> as before. Everything you sent here has been moved across.</p>') +
-    '<a class="btn" href="' + url + '">Open the new ' + (admin ? 'admin' : 'member') + ' page</a>' +
+    '<a class="btn" href="' + url + '" target="_blank" rel="noopener">Open the new ' + (admin ? 'admin' : 'member') + ' page</a>' +
     '<p class="muted">' + url + '</p></div></main></body></html>';
   return HtmlService.createHtmlOutput(html).setTitle('Busizwe Phuthuma - We have moved')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');
