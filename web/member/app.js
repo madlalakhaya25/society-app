@@ -426,3 +426,7 @@ document.addEventListener('click', (ev) => {
 function alertBox(e) { show('home'); const p = document.createElement('p'); p.className = 'err'; p.textContent = e.message || String(e); $('v-home').prepend(p); setTimeout(() => p.remove(), 6000); }
 loadSociety().catch(() => {});
 if (member.token) renderAcct();
+
+/* One-time welcome for members coming from the old page (closed for good once dismissed). */
+try { if (!localStorage.getItem('bp-welcome')) $('welcome').classList.remove('hide'); } catch { $('welcome').classList.remove('hide'); }
+$('welcome-x').onclick = () => { $('welcome').classList.add('hide'); try { localStorage.setItem('bp-welcome', '1'); } catch { /* ignore */ } };

@@ -188,3 +188,6 @@ input[type=file]::file-selector-button{min-height:40px;margin-right:12px;padding
 .steps li.done::before,.steps li.now::before{background:var(--okc)}
 .inst{margin-top:14px}
 @media (prefers-reduced-motion:no-preference){.steps li.now i{animation:ldpulse 1.6s ease-in-out infinite}}
+
+.welcome{position:relative;background:var(--goldtint,#FDF1DE);border:1px solid #F0D3A2;border-radius:14px;padding:12px 44px 12px 14px;margin:0 0 14px;font-size:15px;line-height:1.45}
+.welcome .wx{position:absolute;top:6px;right:6px;width:36px;height:36px;border:0;border-radius:10px;background:transparent;font-size:24px;line-height:1;color:inherit;cursor:pointer}

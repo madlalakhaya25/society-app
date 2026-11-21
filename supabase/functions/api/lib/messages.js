@@ -8,7 +8,7 @@ import { onCall, fail, db } from './core.js';
 import { asAdmin, log, newCode, pepper, inviteLink } from './admin.js';
 
 const first = (n) => String(n || '').split(' ')[0];
-const groupOf = (m) => (m.invite && m.invite.group) || (Number(String(m.bp).slice(3)) <= 92 ? 'A' : Number(String(m.bp).slice(3)) <= 184 ? 'B' : 'C');
+const { groupOf } = roster;
 
 /** Who still needs a message. kind: 'invite' (secret code not sent) or 'family' (no family list, not reminded this week). */
 export const adminSendList = onCall(async (req) => {
