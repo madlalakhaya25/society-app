@@ -143,6 +143,7 @@ async function home() {
   const today = (tab, icon, label, n, cls = '') => `<button type="button" class="${cls} ${n ? '' : 'is-zero'}" data-go="todo" data-tab="${tab}"><span class="tic" aria-hidden="true"><svg class="i"><use href="#${icon}"/></svg></span><span class="tl">${label}</span><span class="badge ${n ? '' : 'zero'}">${n}</span></button>`;
   const tile = (go, icon, label, n, cls = '') => `<button type="button" class="tile ${cls}" data-go="${go}"><span class="tic" aria-hidden="true"><svg class="i"><use href="#${icon}"/></svg></span>${label}${n != null ? ` <span class="badge ${n ? '' : 'zero'}">${n}</span>` : ''}</button>`;
   view(`<section><h1>Hello, ${esc(first(S.me.name))}</h1>
+    <div class="inst hide" id="inst-home"><button class="link inl" type="button" id="inst-home-go">Add this app to your home screen</button><p class="hint hide" id="inst-home-help"></p></div>
     <div class="hsearch"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg><label for="hq" class="sr-only">Find a member</label><input id="hq" type="search" placeholder="Name, BP or cellphone" autocomplete="off" enterkeyhint="search"><button type="button" id="hqgo">Search</button></div>
     <h2 class="sec">Today</h2>
     ${(full() ? t.payments.length : 0) + t.approvals.length + t.requests.length ? '' : `<div class="card alldone"><span class="adk" aria-hidden="true">🎉</span><div><b>All done for today</b><p class="muted" style="margin:2px 0 0">Nothing is waiting. Thank you, ${esc(first(S.me.name))}.</p></div></div>`}
@@ -179,6 +180,7 @@ async function home() {
   const find = () => { const q = $('hq').value.trim(); findView(q); };
   $('hqgo').onclick = find; $('hq').onkeydown = (e) => { if (e.key === 'Enter') find(); };
   $('out').onclick = () => admin.signOut();
+  showInstall();
   if (deferredInstall) { $('inst-adm').classList.remove('hide'); $('inst-adm').onclick = () => { deferredInstall.prompt(); deferredInstall = null; $('inst-adm').classList.add('hide'); }; }
 }
 
@@ -868,7 +870,20 @@ admin.onChange((s) => {
 });
 
 let deferredInstall = null;
-window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredInstall = e; const b = $('inst-adm'); if (b) { b.classList.remove('hide'); b.onclick = () => { deferredInstall.prompt(); deferredInstall = null; b.classList.add('hide'); }; } });
+const standalone = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+const isIos = () => /iphone|ipad|ipod/i.test(navigator.userAgent);
+/** "Add this app to your home screen" at the top of the admin home: the install prompt on Android, a short how-to on iPhone. */
+function showInstall() {
+  const box = $('inst-home'); if (!box) return;
+  if (standalone() || (!deferredInstall && !isIos())) { box.classList.add('hide'); return; }
+  box.classList.remove('hide');
+  $('inst-home-go').onclick = async () => {
+    if (deferredInstall) { deferredInstall.prompt(); await deferredInstall.userChoice.catch(() => {}); deferredInstall = null; box.classList.add('hide'); return; }
+    const h = $('inst-home-help'); h.textContent = 'On an iPhone: tap the Share button in Safari, then “Add to Home Screen”.'; h.classList.remove('hide');
+  };
+}
+window.addEventListener('appinstalled', () => { const b = $('inst-home'); if (b) b.classList.add('hide'); });
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredInstall = e; showInstall(); const b = $('inst-adm'); if (b) { b.classList.remove('hide'); b.onclick = () => { deferredInstall.prompt(); deferredInstall = null; b.classList.add('hide'); }; } });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 document.addEventListener('visibilitychange', () => { if (document.hidden) flushUndo(); });
 window.addEventListener('pagehide', flushUndo);

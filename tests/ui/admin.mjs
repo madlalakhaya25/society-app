@@ -52,7 +52,7 @@ const SID = 'busizwe-phuthuma';
   await p.click('#bk-go'); await p.waitForSelector('.bkm.sure'); await shot('5b-bank'); log('bank statement: ' + (await p.textContent('.bkm.sure .chip')));
   await p.click('[data-go="todo"]'); await p.waitForSelector('.tabs');
   await p.click('.tabs [data-tab="approvals"]'); await p.waitForSelector('.swipe'); await p.keyboard.press('c'); await p.waitForSelector('#undo'); await p.waitForTimeout(5600); log('approved with the C shortcut');
-  await p.click('[data-go="home"]'); await p.waitForSelector('#charts .ring'); await p.waitForSelector('.imp-soc'); await shot('3b-charts'); log('impact: ' + (await p.textContent('.imp-cheer')));
+  await p.click('[data-go="home"]'); if (!(await p.$('#inst-home'))) throw new Error('install link missing'); await p.waitForSelector('#charts .ring'); await p.waitForSelector('.imp-soc'); await shot('3b-charts'); log('impact: ' + (await p.textContent('.imp-cheer')));
   await p.keyboard.press('/'); await p.waitForTimeout(100); if ((await p.evaluate(() => document.activeElement.id)) !== 'hq') throw new Error('/ shortcut');
   await p.evaluate(() => document.activeElement.blur()); await p.keyboard.press('?'); await p.waitForSelector('#kbhelp'); await shot('3c-keys'); await p.keyboard.press('Escape');
   await p.click('[data-go="find"]'); await p.click('[data-filter="fee"]'); await p.waitForSelector('[data-bp]'); await shot('3d-filter'); log('filter: ' + (await p.$$('[data-bp]')).length + ' with fee not paid');

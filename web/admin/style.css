@@ -295,3 +295,7 @@ textarea{width:100%;padding:10px 12px;font:15px/1.4 ui-monospace,Menlo,monospace
 .imp-tip{margin:0;font-size:14px;color:var(--muted);background:var(--goldtint);border-radius:12px;padding:10px 12px}
 @media (min-width:900px){.impact{grid-template-columns:1fr 1fr}.imp-tip{grid-column:1/-1}}
 @media (prefers-color-scheme:dark){.imp-week{background:#172036}.imp-stats div{background:#0E1424}}
+
+.inst{margin:-4px 0 12px}
+.inst .link.inl{background:none;border:0;padding:6px 0;color:var(--navy);font:inherit;font-weight:700;text-decoration:underline;cursor:pointer;min-height:44px}
+.inst .hint{margin:4px 0 0;color:var(--muted);font-size:15px}
