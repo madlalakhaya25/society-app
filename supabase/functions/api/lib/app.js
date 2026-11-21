@@ -97,7 +97,7 @@ export async function handle(req) {
 
   const fn = String((body && body.fn) || '');
   const data = (body && body.data) || {};
-  if (fn === 'ping') return json(200, { result: 'ok' }); // keeps the server warm (see the keep_warm migration)
+  if (fn === 'ping') return json(200, { result: 'ok' }); // the 6-hourly keep-alive ping (see the keep_warm migration)
   try {
     const token = await caller(req);
     let result;
