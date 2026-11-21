@@ -345,8 +345,44 @@ export const adminUpdateRequest = onCall(async (req) => {
       else (m.family || []).forEach((p) => { if (p.id === old.personId) p.deceasedAt = old.dateOfDeath; });
     });
   }
-  await log(sid, admin, 'Support request ' + (upd.status || 'note'), `${no} ${old.bp} ${old.person}${callId ? ' · call ' + callId + ' opened' : ''}`);
+  const usedCredit = callId ? await applyCredit(sid, callId, Number(society.levy || 0)) : 0;
+  await log(sid, admin, 'Support request ' + (upd.status || 'note'), `${no} ${old.bp} ${old.person}${callId ? ' · call ' + callId + ' opened' : ''}${usedCredit ? ` · credit used for ${usedCredit} members` : ''}`);
   return { ok: true, callId };
+});
+
+/** A new contribution call is paid straight away for members whose credit covers it (for example after paying twice). */
+async function applyCredit(sid, callId, amount) {
+  if (!(amount > 0)) return 0;
+  const snap = await db().collection(`societies/${sid}/members`).where('credit', '>=', amount).get();
+  let n = 0;
+  for (const d of snap.docs) {
+    const bp = d.data().bp;
+    const used = await withMember(sid, bp, async (m) => {
+      if (m.status !== 'active' || (m.calls || {})[callId] || !(Number(m.credit || 0) >= amount)) return false;
+      m.credit = Number(m.credit) - amount;
+      m.calls = { ...(m.calls || {}), [callId]: 'credit' };
+      return true;
+    });
+    if (used) n++;
+  }
+  return n;
+}
+
+/** Full admins: add credit to a member (for example "paid twice"). It pays their next contribution call automatically. */
+export const adminAddCredit = onCall(async (req) => {
+  const { sid, bp, amount, reason } = req.data || {};
+  const { admin } = await asAdmin(req, sid, { full: true });
+  const amt = Math.round(Number(amount));
+  if (!(amt >= 1 && amt <= 1000)) fail('Type an amount from R1 to R1000.');
+  const why = String(reason || '').trim().slice(0, 120);
+  if (why.length < 3) fail('Say why, for example "paid twice on the bank statement".');
+  const B = codes.normBp(bp);
+  await withMember(sid, B, async (m) => {
+    m.credit = Number(m.credit || 0) + amt;
+    m.creditLog = (m.creditLog || []).concat([{ amount: amt, reason: why, by: admin.name, at: new Date() }]).slice(-20);
+  });
+  await log(sid, admin, 'Added credit', `${B} R${amt}: ${why}`);
+  return { ok: true };
 });
 
 export const adminCloseCall = onCall(async (req) => {

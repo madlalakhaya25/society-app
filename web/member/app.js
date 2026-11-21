@@ -103,6 +103,7 @@ async function renderAcct() {
   const rows = [];
   if (fee) rows.push(paid ? row(true, 'Registration fee', 'Paid') : pending.has('REG') ? row(true, 'Registration fee', 'Being checked') : row(false, 'Registration fee', 'Not paid yet'));
   rows.push(live ? row(true, 'Family list', `${live} ${live === 1 ? 'person' : 'people'}`) : row(false, 'Family list', 'Not registered yet'));
+  if (Number(ME.credit) > 0) rows.push(row(true, 'Credit', `R${ME.credit} for your next contribution`));
   rows.push(owed ? row(false, 'Contributions', `${owed} to pay`) : row(true, 'Contributions', 'All paid'));
   const hold = ME.onHold && ME.onHold.since;
   const need = [];
