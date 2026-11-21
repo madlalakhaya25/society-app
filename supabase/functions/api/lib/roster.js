@@ -27,6 +27,12 @@ function put(tx, sid, rosterData, member) {
   list.push(entry(member));
   list.sort((a, b) => (a.bp < b.bp ? -1 : 1));
   tx.set(ref, { list, updatedAt: new Date() });
+  tx.set(db().doc(`societies/${sid}`), { counts: counts(list) }, { merge: true });
+}
+/** Totals members may see on their home page (no names, no money). */
+function counts(list) {
+  const act = list.filter((e) => e.st === 'active');
+  return { active: act.length, fullyActive: act.filter((e) => e.fa).length, waiting: list.filter((e) => e.st === 'waiting').length, at: new Date() };
 }
 
 /** Rebuild the whole roster from member documents (repair tool; about one read per member). */
@@ -34,6 +40,7 @@ async function rebuild(sid) {
   const snap = await db().collection(`societies/${sid}/members`).get();
   const list = snap.docs.map((d) => entry(d.data())).sort((a, b) => (a.bp < b.bp ? -1 : 1));
   await db().doc(`societies/${sid}/stats/roster`).set({ list, updatedAt: new Date() });
+  await db().doc(`societies/${sid}`).set({ counts: counts(list) }, { merge: true });
   return list.length;
 }
 

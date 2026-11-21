@@ -144,13 +144,14 @@ async function home() {
   const tile = (go, icon, label, n, cls = '') => `<button type="button" class="tile ${cls}" data-go="${go}"><span class="tic" aria-hidden="true"><svg class="i"><use href="#${icon}"/></svg></span>${label}${n != null ? ` <span class="badge ${n ? '' : 'zero'}">${n}</span>` : ''}</button>`;
   view(`<section><h1>Hello, ${esc(first(S.me.name))}</h1>
     <div class="hsearch"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg><label for="hq" class="sr-only">Find a member</label><input id="hq" type="search" placeholder="Name, BP or cellphone" autocomplete="off" enterkeyhint="search"><button type="button" id="hqgo">Search</button></div>
-    <h2 class="sec">Today</h2><div class="today">
+    <h2 class="sec">Today</h2>
+    ${(full() ? t.payments.length : 0) + t.approvals.length + t.requests.length ? '' : `<div class="card alldone"><span class="adk" aria-hidden="true">🎉</span><div><b>All done for today</b><p class="muted" style="margin:2px 0 0">Nothing is waiting. Thank you, ${esc(first(S.me.name))}.</p></div></div>`}
+    <div class="today">
       ${today('payments', 'i-pay', 'Payments to check', t.payments.length, 'fin')}
       ${today('approvals', 'i-family', 'Family changes to approve', t.approvals.length)}
       ${today('requests', 'i-candle', 'Support requests', t.requests.length)}</div>
     <h2 class="sec">Numbers <small>Swipe for more ›</small></h2>
-    <div class="stats">${stat(s.active + ' / ' + s.max, 'Active members')}${stat(s.fully, 'Fully active')}${stat(s.fee, 'Registration fee paid')}${stat(s.waiting, 'Waiting list')}${stat(s.hold, 'Support on hold')}${stat(s.nofam, 'No family list')}</div>
-    ${homeCharts(s)}
+    <div class="stats">${stat(s.active + ' / ' + s.max, 'Active members')}${stat(s.fully, 'Fully active')}${homeCharts(s)}${stat(s.waiting, 'Waiting list')}${stat(s.hold, 'Support on hold')}${stat(s.nofam, 'No family list')}</div>
     <h2 class="sec">Members</h2><div class="grid">
       ${tile('find', 'i-search', 'Find a member')}
       ${tile('reg', 'i-receipt', 'Registration fee and status', s.active - s.fee)}
@@ -162,7 +163,8 @@ async function home() {
     <h2 class="sec">Messages and checks</h2><div class="grid">
       ${tile('send', 'i-chat', 'Send WhatsApp messages')}
       ${tile('week', 'i-cal', 'Weekly summary')}
-      ${tile('dups', 'i-dups', 'People listed twice')}</div>
+      ${tile('dups', 'i-dups', 'People listed twice')}
+      ${tile('notice', 'i-bell', 'Notice to members' + (S.soc.notice ? ' (showing)' : ''))}</div>
     <details class="more"><summary>Settings and records</summary><div class="menu">
       <button type="button" data-go="log">Activity log <span>›</span></button>
       <button type="button" class="fin" data-go="errors">System errors <span>›</span></button>
@@ -376,11 +378,11 @@ function growth() {
   const keys = Object.keys(by).sort(); if (keys.length < 2) return [];
   let run = 0; return keys.map((k) => ({ l: mLabel(k) + ' ' + k.slice(2, 4), v: (run += by[k]) })).slice(-12);
 }
+/** Two chart cards that sit in the swipeable Numbers strip on the home page. */
 function homeCharts(s) {
   const pct = s.active ? Math.round(100 * s.fee / s.active) : 0, g = growth();
-  return `<details class="more" id="charts"><summary>Charts</summary>
-    <h3 class="ch">Registration fee paid</h3><p class="muted" style="margin:0">${s.fee} of ${s.active} active members (${pct}%)</p><div class="bar big"><i style="width:${pct}%"></i></div>
-    ${g.length ? `<h3 class="ch">Members over time</h3>${lineSvg(g)}` : ''}</details>`;
+  return `<div class="stat chartcard" id="charts"><div class="ring-row" style="margin:0">${ring(pct)}<div><div class="n">${s.fee}</div><div class="l">Registration fee paid (of ${s.active})</div></div></div></div>
+    ${g.length ? `<div class="stat chartcard wide"><div class="l">Members over time</div>${lineSvg(g)}</div>` : ''}`;
 }
 
 /* ---------- keyboard shortcuts (computer) ---------- */
@@ -753,6 +755,17 @@ async function popiaStatsView() {
     <h2 class="sec">Not accepted yet (${r.missing.length})</h2>
     ${r.missing.length ? r.missing.map((m) => `<div class="urow"><button class="item" type="button" data-bp="${esc(m.bp)}"><span class="nm">${esc(m.bp)} · ${esc(m.name)}</span></button>${wa(m.cell, '') ? `<a class="mini" href="${esc(wa(m.cell, msg(m)))}" target="_blank" rel="noopener">Remind</a>` : ''}</div>`).join('') : empty('Everyone has accepted.')}</section>`);
 }
+function noticeView() {
+  const n = S.soc.notice;
+  view(`<section>${back()}<h1>Notice to members</h1><div class="card"><p>A short message on every member’s home page, for example a meeting date or a reminder. Keep it short and friendly.</p>
+    ${n ? `<div class="ntc"><b>Showing now</b><p style="margin:4px 0">${esc(n.text)}</p><span class="muted">${esc(n.by || '')} · ${esc(fmtWhen(n.at))}</span></div>` : '<p class="muted">No notice is showing.</p>'}
+    <label for="nt-t">Notice</label><textarea id="nt-t" rows="4" maxlength="400" placeholder="e.g. Members meeting on Sunday 30 November at 14:00 at the community hall.">${esc(n ? n.text : '')}</textarea>
+    <p class="muted" id="nt-c"></p><button class="btn" type="button" id="nt-go">Show to members</button>${n ? '<button class="btn bad" type="button" id="nt-rm">Remove the notice</button>' : ''}</div></section>`);
+  const cnt = () => { $('nt-c').textContent = `${$('nt-t').value.length} of 400 characters`; }; $('nt-t').oninput = cnt; cnt();
+  const save = (text, msg) => run('adminSetNotice', { text }, 'Saving…').then(() => { S.soc.notice = text ? { text, at: new Date(), by: S.me.name } : null; toast(msg); noticeView(); }, (e) => toast(e.message));
+  $('nt-go').onclick = () => { if ($('nt-t').value.trim()) save($('nt-t').value.trim(), 'Members now see this notice.'); };
+  if ($('nt-rm')) $('nt-rm').onclick = (ev) => twoStep(ev.target, () => save('', 'Notice removed.'));
+}
 function toolsView() {
   view(`<section>${back()}<h1>Repair tools</h1><div class="card"><p>Rebuild the member list used by the admin screens from the member records.</p><button class="btn alt" type="button" id="t-ro">Rebuild member list</button>
     <p style="margin-top:18px">Check the 48-hour rule now instead of waiting for the next automatic check.</p><button class="btn alt" type="button" id="t-hold">Check unpaid contributions now</button></div></section>`);
@@ -783,6 +796,7 @@ document.addEventListener('click', (ev) => {
     if (v === 'pin') return pinView();
     if (v === 'popiastats') return popiaStatsView();
     if (v === 'bank') return bankView();
+    if (v === 'notice') return noticeView();
   }
   if (d.remind) { const [callId, bp] = d.remind.split('|'); run('adminMarkReminded', { callId, bp }, false).then(() => { t.textContent = 'Reminded ✓'; t.classList.add('done'); }, () => {}); return; }
   if (d.tab && t.closest('.tabs')) { S.tab = d.tab; return renderTodo(); }

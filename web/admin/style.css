@@ -265,3 +265,13 @@ textarea{width:100%;padding:10px 12px;font:15px/1.4 ui-monospace,Menlo,monospace
 .bkl{font:14px/1.4 ui-monospace,Menlo,monospace;background:var(--bg);border-radius:8px;padding:8px 10px;margin:8px 0 4px;word-break:break-word}
 #bankbtn{margin:0 0 12px}
 @media (prefers-color-scheme:dark){textarea{background:#172036;border-color:#5B6684}}
+
+.alldone{display:flex;align-items:center;gap:14px;border:2px solid var(--ok);background:var(--okbg)}
+.adk{font-size:34px;animation:tkpop .6s ease-out}
+.chartcard .ring{width:58px;height:58px}
+.stats .chartcard.wide{grid-column:span 2}
+.stats{grid-auto-columns:44%}
+.chartcard.wide .chart{margin-top:4px}
+.ntc{background:var(--goldtint);border-radius:12px;padding:10px 12px;margin-bottom:6px}
+@media (min-width:900px){.stats .chartcard.wide{grid-column:span 2}}
+@media (prefers-reduced-motion:reduce){.adk{animation:none}}

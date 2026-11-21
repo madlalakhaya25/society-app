@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // Member site. Everything goes through the society's server, which only ever returns this
 // member's own data.
-import { call, member, db, doc, getDoc, collection, query, where, getDocs } from './backend.js';
+import { call, member, db, doc, getDoc, collection, query, where, orderBy, limit, getDocs } from './backend.js';
 import { SOCIETY_ID, SOCIETY_NAME, REG_FEE } from './config.js';
 
 const $ = (id) => document.getElementById(id);
@@ -88,7 +88,7 @@ async function loadAcct() {
 const ms = (t) => (t && t.toMillis ? t.toMillis() : 0);
 async function renderAcct() {
   const box = $('acct');
-  if (!member.token) { box.classList.add('hide'); return; }
+  if (!member.token) { box.classList.add('hide'); $('socard').classList.add('hide'); $('notice').classList.add('hide'); nudge('tile-pay', 0); nudge('tile-family', 0); return; }
   try {
     if (!ME) await loadMe();
     if (!ME) { box.classList.add('hide'); return; }
@@ -113,7 +113,43 @@ async function renderAcct() {
   const all = ACCT.payments.slice().sort((a, b) => ms(b.receivedAt) - ms(a.receivedAt));
   const label = { 'to-check': 'Being checked', confirmed: 'Confirmed', rejected: 'Not accepted' };
   const hist = all.length ? `<details class="mypays"><summary>All my payments (${all.length})</summary><table class="t"><thead><tr><th align="left">Payment</th><th align="left">For</th><th align="right">Amount</th></tr></thead><tbody>${all.map((p) => `<tr><td><b>${esc(p.no)}</b><br><span class="pst ${esc(p.status)}">${esc(label[p.status] || p.status)}</span></td><td>${esc((p.items || []).map((n) => (n === 'REG' ? 'Registration fee' : n)).join(', '))}<br><span class="muted">${esc(p.paidOn || '')}</span></td><td align="right">R${esc(p.amount)}</td></tr>`).join('')}</tbody></table></details>` : '';
+  nudge('tile-pay', owed + (fee && !paid && !pending.has('REG') ? 1 : 0));
+  nudge('tile-family', live ? 0 : '!');
+  renderNotice(); renderSociety();
   box.innerHTML = `<h2 class="sech" style="margin-top:6px">My account · ${esc(ME.bp)}</h2>${head}${rows.join('')}${hist}${hold ? '<p class="note" style="margin-top:10px">Your family’s support is on hold because a contribution is not paid yet.</p>' : ''}`;
+  box.classList.remove('hide');
+}
+
+/** A small count on a home tile when something needs doing. */
+function nudge(id, n) {
+  const t = $(id); if (!t) return; let b = t.querySelector('.nudge');
+  if (!n) { if (b) b.remove(); return; }
+  if (!b) { b = document.createElement('span'); b.className = 'nudge'; t.appendChild(b); }
+  b.textContent = n; b.setAttribute('aria-label', n === '!' ? 'Needs attention' : `${n} to pay`);
+}
+/** The admins' notice, until this member closes it (a new notice shows again). */
+function renderNotice() {
+  const n = SOC && SOC.notice, box = $('notice'); if (!box) return;
+  const at = n && n.at && n.at.toMillis ? String(n.at.toMillis()) : n ? n.text.length + n.text.slice(0, 20) : '';
+  let seen = ''; try { seen = localStorage.getItem('bp-notice') || ''; } catch { /* ignore */ }
+  if (!n || !n.text || seen === at) { box.classList.add('hide'); return; }
+  box.innerHTML = `<span class="ni" aria-hidden="true">📣</span><div><b>From the admins</b><p>${esc(n.text)}</p></div><button type="button" class="wx" aria-label="Close this notice">×</button>`;
+  box.querySelector('button').onclick = () => { box.classList.add('hide'); try { localStorage.setItem('bp-notice', at); } catch { /* ignore */ } };
+  box.classList.remove('hide');
+}
+/** Our society: shared progress, no names and no money. */
+async function renderSociety() {
+  const c = SOC && SOC.counts, box = $('socard'); if (!box || !c || !c.active) return;
+  let fams = 0;
+  try {
+    const y = new Date(new Date().getFullYear(), 0, 1).getTime();
+    fams = (await getDocs(query(collection(db, `societies/${SID}/calls`), orderBy('openedAt', 'desc'), limit(60)))).docs.map((d) => d.data()).filter((x) => ms(x.openedAt) >= y).length;
+  } catch { /* the card still shows the members part */ }
+  const pct = Math.round(100 * c.fullyActive / c.active);
+  box.innerHTML = `<h2 class="sech" style="margin-top:0">Our society</h2>
+    <div class="soc-row"><div><div class="sn">${c.active}</div><div class="sl">members</div></div><div><div class="sn">${pct}%</div><div class="sl">fully active</div></div><div><div class="sn">${fams}</div><div class="sl">${fams === 1 ? 'family' : 'families'} supported this year</div></div></div>
+    <div class="sbar" role="img" aria-label="${pct}% of members are fully active"><i style="width:${pct}%"></i></div>
+    <p class="sl" style="margin:8px 0 0">Every member who is fully active makes the support stronger for everyone.</p>`;
   box.classList.remove('hide');
 }
 

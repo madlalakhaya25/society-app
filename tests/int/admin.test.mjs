@@ -36,6 +36,12 @@ test('admins sign in with Google; privacy acceptance comes first; roster rebuild
   const list = await roster();
   assert.strictEqual(list[0].bp, 'BP-0001');
   assert.strictEqual(list[0].g, 'A', 'the roster carries the messaging group for the admin filter');
+  const soc = (await A.read({ path: `societies/${SID}` })).data;
+  assert.strictEqual(soc.counts.active, 1, 'members can see society totals (no names) on their home page');
+  await A.call('adminSetNotice', { sid: SID, text: 'Meeting on Sunday at 2pm' });
+  assert.strictEqual((await A.read({ path: `societies/${SID}` })).data.notice.text, 'Meeting on Sunday at 2pm');
+  await A.call('adminSetNotice', { sid: SID, text: '' });
+  assert.strictEqual((await A.read({ path: `societies/${SID}` })).data.notice, null);
   assert.strictEqual(list[0].fa, false);
 });
 

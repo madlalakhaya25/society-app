@@ -90,6 +90,19 @@ export const adminWeekly = onCall(async (req) => {
   return { text: lines.join('\n') };
 });
 
+/* ---------------- notice to members ---------------- */
+
+/** A short notice shown on every member's home page (empty text removes it). */
+export const adminSetNotice = onCall(async (req) => {
+  const { sid, text } = req.data || {};
+  const { admin } = await asAdmin(req, sid);
+  const t = String(text || '').replace(/\s+\n/g, '\n').trim();
+  if (t.length > 400) fail('Please keep the notice under 400 characters.');
+  await db().doc(`societies/${sid}`).set({ notice: t ? { text: t, at: new Date(), by: admin.name } : null }, { merge: true });
+  await log(sid, admin, t ? 'Notice to members' : 'Removed the notice to members', t.slice(0, 120));
+  return { ok: true };
+});
+
 /* ---------------- people listed twice ---------------- */
 
 const words = (n) => String(n || '').toLowerCase().normalize('NFKD').replace(/[^a-z\s]/g, ' ').split(/\s+/).filter(Boolean);
