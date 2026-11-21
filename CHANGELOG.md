@@ -5,6 +5,13 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 ## [Unreleased]
 
 ### Added
+- Admins: match payments with a pasted or uploaded bank statement (read on the phone only, never saved), remind
+  everyone on a list one after another, and download any list for Excel.
+- Members: a plain-words status line (fully active, or what is missing), all my payments, and a quicker sign-in on a
+  remembered phone (just the secret code).
+- The server is pinged every 5 minutes from the database, so the first request of the day is not slow.
+- Phone photos are made smaller before sending (1,400 pixels), so slips upload faster; the admin home reuses the
+  member list for a minute instead of reloading it on every visit.
 - Switch-over kit: `tools/old-app/switchover.gs` closes the old app with a "We have moved" page and runs the final copy
   with a count check; `docs/SWITCHOVER.md` is the step-by-step for switch-over night.
 - Admins can filter Find a member by messaging group (A to D).

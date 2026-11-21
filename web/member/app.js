@@ -56,13 +56,13 @@ function readFile(pre) {
     const f = PICK[pre];
     if (!f) return bad(new Error('Please add a photo or PDF.'));
     if (!/^image\/|^application\/pdf$/.test(f.type)) return bad(new Error('Please use a photo or a PDF file.'));
-    const shrink = /^image\/(jpeg|png|webp)$/.test(f.type) && f.size > 900e3;
+    const shrink = /^image\/(jpeg|png|webp)$/.test(f.type) && f.size > 700e3;
     const r = new FileReader();
     r.onload = () => {
       if (!shrink) return ok({ type: f.type, data: String(r.result).split(',')[1] });
       const img = new Image(); // large phone photos are made smaller before sending (faster on slow data)
       img.onload = () => {
-        const k = Math.min(1, 1800 / Math.max(img.width, img.height)), c = document.createElement('canvas');
+        const k = Math.min(1, 1400 / Math.max(img.width, img.height)), c = document.createElement('canvas');
         c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
         c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
         ok({ type: 'image/jpeg', data: c.toDataURL('image/jpeg', 0.82).split(',')[1] });
@@ -105,7 +105,15 @@ async function renderAcct() {
   rows.push(live ? row(true, 'Family list', `${live} ${live === 1 ? 'person' : 'people'}`) : row(false, 'Family list', 'Not registered yet'));
   rows.push(owed ? row(false, 'Contributions', `${owed} to pay`) : row(true, 'Contributions', 'All paid'));
   const hold = ME.onHold && ME.onHold.since;
-  box.innerHTML = `<h2 class="sech" style="margin-top:6px">My account · ${esc(ME.bp)}</h2>${rows.join('')}${hold ? '<p class="note" style="margin-top:10px">Your family’s support is on hold because a contribution is not paid yet.</p>' : ''}`;
+  const need = [];
+  if (fee && !paid) need.push(pending.has('REG') ? 'wait for your registration fee to be checked' : 'pay the registration fee');
+  if (!live) need.push('register your family list');
+  const head = ME.status === 'waiting' ? '<p class="st wait">You are on the waiting list. An admin will let you know when a place opens.</p>'
+    : need.length ? `<p class="st todo">To be fully active: ${esc(need.join(' and '))}.</p>` : '<p class="st ok">✓ You are fully active. Your family is supported.</p>';
+  const all = ACCT.payments.slice().sort((a, b) => ms(b.receivedAt) - ms(a.receivedAt));
+  const label = { 'to-check': 'Being checked', confirmed: 'Confirmed', rejected: 'Not accepted' };
+  const hist = all.length ? `<details class="mypays"><summary>All my payments (${all.length})</summary><table class="t"><thead><tr><th align="left">Payment</th><th align="left">For</th><th align="right">Amount</th></tr></thead><tbody>${all.map((p) => `<tr><td><b>${esc(p.no)}</b><br><span class="pst ${esc(p.status)}">${esc(label[p.status] || p.status)}</span></td><td>${esc((p.items || []).map((n) => (n === 'REG' ? 'Registration fee' : n)).join(', '))}<br><span class="muted">${esc(p.paidOn || '')}</span></td><td align="right">R${esc(p.amount)}</td></tr>`).join('')}</tbody></table></details>` : '';
+  box.innerHTML = `<h2 class="sech" style="margin-top:6px">My account · ${esc(ME.bp)}</h2>${head}${rows.join('')}${hist}${hold ? '<p class="note" style="margin-top:10px">Your family’s support is on hold because a contribution is not paid yet.</p>' : ''}`;
   box.classList.remove('hide');
 }
 
@@ -135,7 +143,7 @@ const popiaOk = () => ME && ME.popia && ME.popia.version === (SOC.popiaVersion |
 /** Screens that need a signed-in member go through here: sign in -> privacy -> screen. */
 async function needMember(v) {
   NEXT = v;
-  if (!member.token) { $('si-step').textContent = v === 'report' ? 'Step 1 of 2' : 'Sign in'; return show('signin'); }
+  if (!member.token) { $('si-step').textContent = v === 'report' ? 'Step 1 of 2' : 'Sign in'; show('signin'); if (!$('in-kept').classList.contains('hide')) setTimeout(() => $('in-code').focus(), 50); return; }
   if (!ME) await loadMe();
   if (!ME) { member.signOut(); return show('signin'); }
   if (!popiaOk()) return show('popia');
@@ -150,7 +158,14 @@ function open(v) {
 
 /* ---------- sign in and privacy ---------- */
 const KEEP = 'bp-keep';
-try { const k = JSON.parse(localStorage.getItem(KEEP) || 'null'); if (k && k.bp) { $('in-bp').value = k.bp; $('in-cell').value = k.cell || ''; $('in-keep').checked = true; } } catch { /* storage blocked: nothing to remember */ }
+function keptMode(on) {
+  $('in-kept').classList.toggle('hide', !on); $('f-bp').classList.toggle('hide', on); $('f-cell').classList.toggle('hide', on);
+}
+try {
+  const k = JSON.parse(localStorage.getItem(KEEP) || 'null');
+  if (k && k.bp && k.cell) { $('in-bp').value = k.bp; $('in-cell').value = k.cell; $('in-keep').checked = true; const n = String(k.bp).replace(/\D/g, ''); $('in-kept-bp').textContent = n ? 'BP-' + n.padStart(4, '0') : String(k.bp).toUpperCase(); keptMode(true); }
+} catch { /* storage blocked: nothing to remember */ }
+$('in-notme').onclick = () => { keptMode(false); $('in-bp').value = ''; $('in-cell').value = ''; $('in-keep').checked = false; try { localStorage.removeItem(KEEP); } catch { /* ignore */ } $('in-bp').focus(); };
 function keepDetails() { // never the secret code
   try { if ($('in-keep').checked) localStorage.setItem(KEEP, JSON.stringify({ bp: $('in-bp').value.trim(), cell: $('in-cell').value.trim() })); else localStorage.removeItem(KEEP); } catch { /* ignore */ }
 }
