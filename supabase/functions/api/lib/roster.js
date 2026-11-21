@@ -4,11 +4,14 @@
 import * as rules from './rules.js';
 import { db } from './core.js';
 
+/** Messaging group: set by the old app (A to D), otherwise worked out from the BP number as the old app did. */
+const groupOf = (m) => (m.invite && m.invite.group) || (Number(String(m.bp).slice(3)) <= 92 ? 'A' : Number(String(m.bp).slice(3)) <= 184 ? 'B' : 'C');
+
 /** Compact roster entry for one member. */
 function entry(m) {
   const fam = (m.family || []).filter((p) => !p.deceasedAt);
   return {
-    bp: m.bp, n: m.name || '', s: m.surname || '', c: m.cell || '', st: m.status || 'active',
+    bp: m.bp, g: groupOf(m), n: m.name || '', s: m.surname || '', c: m.cell || '', st: m.status || 'active',
     fee: (m.regFee || {}).status === 'paid' ? 'paid' : 'unpaid',
     fam: fam.length, nok: fam.some((p) => p.role === 'next-of-kin'),
     hold: !!(m.onHold && m.onHold.since), pc: Object.keys(m.calls || {}),
@@ -50,4 +53,4 @@ function summary(list, society) {
   };
 }
 
-export { entry, put, rebuild, summary };
+export { entry, put, rebuild, summary, groupOf };

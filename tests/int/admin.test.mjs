@@ -35,6 +35,7 @@ test('admins sign in with Google; privacy acceptance comes first; roster rebuild
   assert.strictEqual((await A.call('adminRebuildRoster', { sid: SID })).members, 1);
   const list = await roster();
   assert.strictEqual(list[0].bp, 'BP-0001');
+  assert.strictEqual(list[0].g, 'A', 'the roster carries the messaging group for the admin filter');
   assert.strictEqual(list[0].fa, false);
 });
 

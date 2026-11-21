@@ -14,12 +14,14 @@ const SID = 'busizwe-phuthuma';
     [`societies/${SID}/admins/a@test.local`]: { email: 'a@test.local', name: 'Khaya (test)', role: 'full', legacyPinHash: createHash('sha256').update('bp-admin-2026|1357').digest('hex') },
     [`societies/${SID}/payments/P-0001`]: { no: 'P-0001', bp: 'BP-0001', member: 'Thandi Testone', items: ['REG'], amount: 65, paidOn: '2026-11-19', method: 'EFT', from: '0820000010', file: '', checks: '', status: 'to-check', receivedAt: new Date() },
     [`societies/${SID}/payments/P-0002`]: { no: 'P-0002', bp: 'BP-0002', member: 'Sipho Testtwo', items: ['REG'], amount: 65, paidOn: '2026-11-01', method: 'EFT', from: '0820000011', file: '', driveUrl: 'https://drive.google.com/file/d/TESTONLY/view', checks: '', status: 'to-check', receivedAt: new Date(Date.now() - 864e5) },
+    [`societies/${SID}/calls/L-0001`]: { id: 'L-0001', person: 'Test Person', amount: 65, open: true, openedAt: new Date(), due: new Date(Date.now() + 2 * 864e5), requestNo: 'C-0001', reminded: {} },
+    [`societies/${SID}/payments/P-0000`]: { no: 'P-0000', bp: 'BP-0002', member: 'Sipho Testtwo', items: ['REG'], amount: 65, paidOn: '2026-10-05', method: 'EFT', file: '', status: 'confirmed', receivedAt: new Date('2026-10-05'), decidedAt: new Date('2026-10-06') },
     [`societies/${SID}/approvals/a1`]: { id: 'a1', bp: 'BP-0002', member: 'Sipho Testtwo', kind: 'add', person: { name: 'Nomsa Testtwo', relationship: 'Daughter', role: 'dependent' }, keyedBy: 'Member', keyedByEmail: '', status: 'waiting', submittedAt: new Date() },
   };
   for (let i = 0; i < names.length; i++) {
     const bp = 'BP-000' + (i + 1);
     docs[`societies/${SID}/members/${bp}`] = { bp, name: names[i][0], surname: names[i][1], cell: '08200000' + (10 + i), status: 'active', joinedAt: new Date('2026-10-01'),
-      regFee: { status: i % 2 ? 'paid' : 'unpaid' }, calls: {}, family: i === 3 ? [] : [{ id: 'p' + i, name: 'Child ' + names[i][1], role: 'next-of-kin', relationship: 'Son' }] };
+      regFee: { status: i % 2 ? 'paid' : 'unpaid' }, calls: {}, family: i === 3 ? [] : [{ id: 'p' + i, name: 'Child ' + (i === 2 ? 'Testone' : names[i][1]), role: 'next-of-kin', relationship: 'Son' }] };
   }
   await seed(docs);
   await adminToken('a@test.local'); // creates the local test sign-in
@@ -56,8 +58,11 @@ const SID = 'busizwe-phuthuma';
   await p.click('[data-go="home"]'); await p.waitForSelector('#hq'); await p.click('[data-go="add"]'); await p.fill('#nm-n', 'Peter'); await p.fill('#nm-s', 'Testfive'); await p.fill('#nm-c', '0830000099'); await p.click('#nm-go'); await p.waitForSelector('#nm-out .ok', { timeout: 20000 }); await shot('8-added'); log('added: ' + await p.textContent('#nm-out .ok'));
   await p.click('[data-go="home"]'); await p.waitForSelector('#hq'); await p.click('details.more:not(#charts) summary'); await p.click('[data-go="log"]'); await p.waitForTimeout(800); await shot('9-log'); log('log');
   await p.click('[data-go="home"]'); await p.waitForSelector('#hq'); await p.click('[data-go="send"]'); await p.click('#sd-go'); await p.waitForTimeout(1200); await shot('10-send'); log('send list: ' + (await p.textContent('#sd-box')).slice(0, 50));
-  await p.click('[data-go="home"]'); await p.waitForSelector('#hq'); await p.click('[data-go="week"]'); await p.waitForSelector('.week'); await shot('11-week'); log('weekly ok');
-  await p.click('[data-go="home"]'); await p.waitForSelector('#hq'); await p.click('[data-go="dups"]'); await p.waitForTimeout(1000); await shot('12-dups'); log('duplicates ok');
+  await p.click('[data-go="home"]'); await p.waitForSelector('#hq'); await p.click('[data-go="week"]'); await p.waitForSelector('.wkgrid .wk'); await shot('11-week'); log('weekly ok');
+  await p.click('[data-go="home"]'); await p.waitForSelector('#hq'); await p.click('[data-go="dups"]'); await p.waitForTimeout(1000); await shot('12-dups'); if (!(await p.$('.dupact'))) throw new Error('duplicate pair not shown'); log('duplicates ok');
+  await p.click('[data-go="home"]'); await p.waitForSelector('#hq'); await p.click('[data-go="calls"]'); await p.waitForSelector('.ring'); await shot('13-calls'); log('contributions ring ok');
+  await p.click('[data-go="home"]'); await p.waitForSelector('#hq'); await p.click('[data-go="report"]'); await p.waitForSelector('.chart'); await shot('14-report'); log('report charts ok');
+  await p.click('[data-go="home"]'); await p.waitForSelector('#hq'); await p.click('[data-go="find"]'); await p.click('[data-filter="gA"]'); await p.waitForSelector('[data-bp]'); log('group A: ' + (await p.$$('[data-bp]')).length);
   console.log('ERRORS', JSON.stringify(errs.filter((e) => !/favicon/.test(e))));
   await b.close(); site.close();
 })().catch(async (e) => { console.error('FAILED', e.message); try { await global.P.screenshot({ path: 'shots/afail.png', fullPage: true }); console.error('PAGE', (await global.P.textContent('main')).slice(0, 400)); } catch (x) {} process.exit(1); });

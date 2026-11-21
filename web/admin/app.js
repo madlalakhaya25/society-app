@@ -344,6 +344,10 @@ setInterval(async () => {
   } catch (e) { /* try again next minute */ }
 }, 60000);
 const mLabel = (k) => new Date(k + '-01T00:00:00').toLocaleDateString('en-ZA', { month: 'short' });
+function ring(pct) {
+  const r = 26, c = 2 * Math.PI * r;
+  return `<svg class="ring" viewBox="0 0 64 64" role="img" aria-label="${pct}%"><circle cx="32" cy="32" r="${r}" class="rbg"/><circle cx="32" cy="32" r="${r}" class="rfg" stroke-dasharray="${(c * pct / 100).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 32 32)"/><text x="32" y="37" text-anchor="middle">${pct}%</text></svg>`;
+}
 function barsSvg(items, fmt) {
   if (!items.length) return '';
   const W = 320, H = 150, pad = 22, max = Math.max(...items.map((x) => x.v), 1), bw = Math.min(34, (W - 2 * pad) / items.length - 6);
@@ -391,8 +395,8 @@ document.addEventListener('keydown', (ev) => {
   if (k === 'r') { if (S.tab === 'payments') { if (full()) decidePay(0, 'rejected'); } else decideApp(0, false); }
 });
 /* ---------- find and member page ---------- */
-const FILTERS = [['fee', 'Fee not paid'], ['nofam', 'No family list'], ['hold', 'On hold'], ['waiting', 'Waiting list']];
-const FTEST = { fee: (e) => e.st === 'active' && e.fee !== 'paid', nofam: (e) => e.st === 'active' && !e.fam, hold: (e) => !!e.hold, waiting: (e) => e.st === 'waiting' };
+const FILTERS = [['fee', 'Fee not paid'], ['nofam', 'No family list'], ['hold', 'On hold'], ['waiting', 'Waiting list'], ['gA', 'Group A'], ['gB', 'Group B'], ['gC', 'Group C'], ['gD', 'Group D']];
+const FTEST = { fee: (e) => e.st === 'active' && e.fee !== 'paid', nofam: (e) => e.st === 'active' && !e.fam, hold: (e) => !!e.hold, waiting: (e) => e.st === 'waiting', gA: (e) => e.g === 'A', gB: (e) => e.g === 'B', gC: (e) => e.g === 'C', gD: (e) => e.g === 'D' };
 function findView(q) {
   S.filter = S.filter || '';
   view(`<section>${back()}<h1>Find a member</h1><div class="hsearch"><input id="fq" type="search" placeholder="Name, BP or cellphone (press / to jump here)" value="${esc(q || '')}" autocomplete="off"></div>
@@ -404,7 +408,7 @@ function findView(q) {
     const hits = (s.length < 2 ? (f ? pool : []) : pool.filter((e) => `${e.bp} ${e.n} ${e.s}`.toLowerCase().includes(s) || (d.length >= 4 && e.c.includes(d))));
     const shown = hits.slice(0, 60);
     $('fres').innerHTML = !shown.length ? `<p class="muted">${s.length < 2 && !f ? 'Type at least 2 letters, or pick a filter.' : 'No member found.'}</p>`
-      : `<p class="muted">${hits.length} member${hits.length === 1 ? '' : 's'}${hits.length > shown.length ? ' (showing ' + shown.length + ')' : ''}</p>` + shown.map((e) => `<button class="item" type="button" data-bp="${esc(e.bp)}"><span class="nm">${esc(e.bp)} · ${esc(e.n)} ${esc(e.s)}</span><span class="sub">${esc(e.st)}${e.fa ? ' · fully active' : ''}${e.hold ? ' · on hold' : ''}</span></button>`).join('');
+      : `<p class="muted">${hits.length} member${hits.length === 1 ? '' : 's'}${hits.length > shown.length ? ' (showing ' + shown.length + ')' : ''}</p>` + shown.map((e) => `<button class="item" type="button" data-bp="${esc(e.bp)}"><span class="nm">${esc(e.bp)} · ${esc(e.n)} ${esc(e.s)}</span><span class="sub">${esc(e.st)}${e.g ? ' · group ' + esc(e.g) : ''}${e.fa ? ' · fully active' : ''}${e.hold ? ' · on hold' : ''}</span></button>`).join('');
   };
   $('fq').oninput = go; go(); $('fq').focus();
 }
@@ -433,7 +437,7 @@ async function memberView(bp) {
         <p class="muted">A different admin approves it before it is added.</p><button class="btn" type="button" id="ap-go">Send for approval</button></details>
       <details class="card fold"><summary><h2>Let the member add people</h2></summary><p class="muted">Opens their family list on the member page for 7 days, so they can add people themselves (as with the old family form).${m.familyOpenUntil && m.familyOpenUntil.toMillis && m.familyOpenUntil.toMillis() > Date.now() ? ` Open now until ${esc(fmtDate(m.familyOpenUntil))}.` : ''}</p><button class="btn alt" type="button" id="al-go">Allow changes for 7 days</button><div id="al-out"></div></details></div>
     ${reqs.length ? `<h2 class="sec">Support requests</h2><div class="card">${reqs.map((r) => `<p><b>${esc(r.no)}</b> · ${esc(r.person)} · ${esc(r.status)}${slipLink(r)}</p>`).join('')}</div>` : ''}
-    <div class="fin"><h2 class="sec">Payments</h2><div class="card">${pays.length ? pays.sort((a, b) => (a.no < b.no ? 1 : -1)).map((p) => `<p><b>${esc(p.no)}</b> · ${R(p.amount)} · ${esc((p.items || []).map(itemText).join(', '))} · ${esc(p.status)}${slipLink(p)}</p>`).join('') : '<p class="muted">No payments yet.</p>'}</div>
+    <div class="fin"><h2 class="sec">Payments</h2><div class="card tbl">${pays.length ? `<table class="t"><thead><tr><th align="left">No</th><th align="left">For</th><th align="right">Amount</th><th align="left">Status</th></tr></thead><tbody>${pays.sort((a, b) => (a.no < b.no ? 1 : -1)).map((p) => `<tr><td><b>${esc(p.no)}</b>${slipLink(p)}</td><td>${esc((p.items || []).map((it) => (it === 'REG' ? 'Reg. fee' : it)).join(', '))}</td><td align="right">${R(p.amount)}</td><td><span class="chip ${p.status === 'confirmed' ? 'ok' : p.status === 'rejected' ? 'bad' : 'warn'}">${esc(p.status)}</span></td></tr>`).join('')}</tbody></table>` : '<p class="muted">No payments yet.</p>'}</div>
       <details class="card fold"><summary><h2>Record a cash payment</h2></summary><label for="cs-i">What for (e.g. REG or L-0003)</label><input id="cs-i" value="${(m.regFee || {}).status === 'paid' ? '' : 'REG'}"><label for="cs-a">Amount (R)</label><input id="cs-a" inputmode="numeric"><label for="cs-d">Date</label><input id="cs-d" type="date"><p class="muted">A different admin confirms it.</p><button class="btn" type="button" id="cs-go">Record cash</button></details>
       <details class="card fold"><summary><h2>Edit details</h2></summary><label for="ed-n">Name(s)</label><input id="ed-n" value="${esc(m.name)}"><label for="ed-s">Surname</label><input id="ed-s" value="${esc(m.surname)}"><label for="ed-c">Cellphone</label><input id="ed-c" value="${esc(m.cell)}" inputmode="tel"><button class="btn" type="button" id="ed-go">Save</button></details>
       <details class="card fold"><summary><h2>Secret code</h2></summary><p class="muted">Give a new code if someone else knows theirs, or they forgot it.</p><button class="btn alt" type="button" id="cd-go">Give a new secret code</button><div id="cd-out"></div></details>
@@ -482,8 +486,10 @@ async function callsView() {
   view(`<section>${back()}<h1>Contributions</h1>${calls.length ? calls.map((c) => {
     const owe = act.filter((e) => !(e.pc || []).includes(c.id) && e.j <= ((c.openedAt && c.openedAt.toMillis) ? c.openedAt.toMillis() : 0));
     const paid = act.length - owe.length;
-    return `<details class="card fold" ${c.open ? 'open' : ''}><summary><h2>${esc(c.id)} · ${esc(c.person)}</h2></summary>
-      ${kv([['Status', c.open ? 'Open' : 'Closed'], ['Amount', R(c.amount)], ['Opened', fmtWhen(c.openedAt)], ['Due', fmtWhen(c.due)], ['Request', c.requestNo], ['Paid', `${paid} of ${act.length}`], ['Expected', R(paid * c.amount) + ' of ' + R(act.length * c.amount)]])}
+    const pct = act.length ? Math.round(100 * paid / act.length) : 0;
+    return `<details class="card fold" ${c.open ? 'open' : ''}><summary><h2>${esc(c.id)} · ${esc(c.person)} <span class="chip ${c.open ? 'warn' : 'ok'}">${c.open ? 'Open' : 'Closed'}</span></h2></summary>
+      <div class="ring-row">${ring(pct)}<div><div class="big">${paid} <small>of ${act.length} paid</small></div><div class="muted">${R(paid * c.amount)} of ${R(act.length * c.amount)} collected</div></div></div>
+      ${kv([['Amount', R(c.amount)], ['Opened', fmtWhen(c.openedAt)], ['Due', fmtWhen(c.due)], ['Request', c.requestNo], ['Not paid yet', owe.length]])}
       ${c.open ? `<h3>Not paid yet (${owe.length})</h3>${owe.slice(0, 400).map((e) => `<div class="urow"><span>${esc(e.bp)} · ${esc(e.n)} ${esc(e.s)}${e.hold ? ' · on hold' : ''}</span>${wa(e.c, '') ? `<a class="mini ${(c.reminded || {})[e.bp] ? 'done' : ''}" data-remind="${esc(c.id)}|${esc(e.bp)}" target="_blank" rel="noopener" href="${esc(wa(e.c, `Sawubona ${first(e.n)}. A reminder from ${S.soc.name || 'the society'}: the R${c.amount} bereavement contribution for the late ${c.person} (${c.id}) is due. Please pay and send your proof of payment on the member page. Thank you!`))}">${(c.reminded || {})[e.bp] ? 'Reminded ✓' : 'Remind'}</a>` : ''}</div>`).join('')}
         <button class="btn bad" type="button" data-close="${esc(c.id)}">Close this contribution</button>` : ''}</details>`;
   }).join('') : empty('No contributions yet. One opens when a support request is approved.')}</section>`);
@@ -501,7 +507,11 @@ async function reportView() {
   reqs.forEach((r) => { const k = mk(r.paidAt); months[k] = months[k] || { in: 0, reg: 0, con: 0, out: 0, n: 0 }; months[k].out += Number(S.soc.payout || 0); });
   const rows = Object.keys(months).sort().reverse();
   const chartItems = Object.keys(months).filter((k) => k !== 'unknown').sort().slice(-8).map((k) => ({ l: mLabel(k), v: months[k].in }));
-  view(`<section>${back()}<h1>Monthly report</h1>${rows.length ? `<div class="card"><h3 class="ch" style="margin-top:0">Money in per month</h3>${barsSvg(chartItems, (v) => 'R' + (v >= 1000 ? Math.round(v / 100) / 10 + 'k' : v))}</div><div class="card"><table style="width:100%;border-collapse:collapse"><thead><tr><th align="left">Month</th><th align="right">Money in</th><th align="right">Payments</th><th align="right">Paid out</th></tr></thead><tbody>
+  const tot = rows.reduce((t, k) => ({ in: t.in + months[k].in, out: t.out + months[k].out, n: t.n + months[k].n }), { in: 0, out: 0, n: 0 });
+  const kR = (v) => 'R' + (v >= 1000 ? Math.round(v / 100) / 10 + 'k' : v);
+  view(`<section>${back()}<h1>Monthly report</h1>${rows.length ? `<div class="wkgrid"><div class="wk"><div class="wkl">Money in (all time)</div><div class="wkv">${R(tot.in)}</div></div><div class="wk"><div class="wkl">Paid out</div><div class="wkv">${R(tot.out)}</div></div><div class="wk"><div class="wkl">Confirmed payments</div><div class="wkv">${tot.n}</div></div><div class="wk"><div class="wkl">Balance (in less out)</div><div class="wkv">${R(tot.in - tot.out)}</div></div></div>
+    <div class="card"><h3 class="ch" style="margin-top:0">Money in per month</h3>${barsSvg(chartItems, kR)}</div>
+    <div class="card"><h3 class="ch" style="margin-top:0">Payments confirmed per month</h3>${barsSvg(Object.keys(months).filter((k) => k !== 'unknown').sort().slice(-8).map((k) => ({ l: mLabel(k), v: months[k].n })), (v) => String(v))}</div><div class="card tbl"><table class="t"><thead><tr><th align="left">Month</th><th align="right">Money in</th><th align="right">Payments</th><th align="right">Paid out</th></tr></thead><tbody>
     ${rows.map((k) => `<tr><td>${esc(k)}</td><td align="right">${R(months[k].in)}</td><td align="right">${months[k].n}</td><td align="right">${R(months[k].out)}</td></tr>`).join('')}</tbody></table></div>
     <p class="muted">Money in counts confirmed payments by the month they were confirmed. Paid out counts support requests marked paid.</p>` : empty('No confirmed payments yet.')}</section>`);
 }
@@ -571,7 +581,12 @@ async function weekView() {
   busy(true);
   try { r = await run('adminWeekly', {}, false); } catch (e) { toast(e.message); } finally { busy(false); }
   if (!r) return;
-  view(`<section>${back()}<h1>Weekly summary</h1><div class="card"><pre class="week">${esc(r.text)}</pre>
+  const rows = r.text.split('\n').slice(1).map((l) => l.match(/^([^:]+):\s*(.+)$/)).filter((m) => m && !/^Admin page$/.test(m[1]));
+  const cell = (m) => { const f = m[2].match(/^(\d+) of (\d+)(.*)$/);
+    return f ? `<div class="wk"><div class="wkl">${esc(m[1])}</div><div class="wkv">${esc(f[1])} <small>of ${esc(f[2])}${esc(f[3])}</small></div><div class="bar"><i style="width:${Math.round(100 * f[1] / Math.max(1, f[2]))}%"></i></div></div>`
+      : `<div class="wk"><div class="wkl">${esc(m[1])}</div><div class="wkv">${esc(m[2])}</div></div>`; };
+  view(`<section>${back()}<h1>Weekly summary</h1><p class="muted">${esc(new Date().toLocaleDateString('en-ZA', { day: 'numeric', month: 'long', year: 'numeric' }))}</p><div class="wkgrid">${rows.map(cell).join('')}</div>
+    <div class="card"><h2 style="margin-top:0">Share with the admins</h2><p class="muted">The same summary as a WhatsApp message.</p><details><summary>Show the message</summary><pre class="week">${esc(r.text)}</pre></details>
     <a class="btn wa" href="https://wa.me/?text=${encodeURIComponent(r.text)}" target="_blank" rel="noopener">Share on WhatsApp</a>
     <button class="btn alt" type="button" id="wk-copy">Copy</button></div></section>`);
   $('wk-copy').onclick = () => navigator.clipboard.writeText(r.text).then(() => toast('Copied'), () => toast('Could not copy. Select the text instead.'));
@@ -582,11 +597,11 @@ async function dupsView() {
   busy(true);
   try { r = await run('adminDuplicates', {}, false); } catch (e) { toast(e.message); } finally { busy(false); }
   if (!r) return;
-  const who = (x) => `${esc(x.name)} <span class="muted">(${x.personId === 'main' ? 'main member' : esc(x.relationship || 'family')} on ${esc(x.bp)} · ${esc(x.member)})</span>`;
+  const who = (x) => `<b>${esc(x.name)}</b><br><span class="muted">${x.personId === 'main' ? 'Main member' : esc(x.relationship || 'Family')} · ${esc(x.bp)} · ${esc(x.member)}</span>`;
   view(`<section>${back()}<h1>People listed twice</h1><p class="muted">The same name on two family lists, or twice on one. Check with the members, then mark "Not the same" or remove the extra entry.</p>
-    ${r.pairs.length ? r.pairs.map((p, i) => `<div class="card"><p>${who(p.a)}</p><p>${who(p.b)}</p>
-      <button class="mini alt" type="button" data-nd="${esc(p.key)}">Not the same person</button>
-      ${full() ? [p.a, p.b].filter((x) => x.personId !== 'main').map((x) => ` <button class="mini bad" type="button" data-rm="${esc(x.bp)}|${esc(x.personId)}">Remove from ${esc(x.bp)}</button>`).join('') : ''}</div>`).join('') : empty('Nobody is listed twice.')}
+    ${r.pairs.length ? r.pairs.map((p) => `<div class="card dup"><div class="dupp"><span class="dupn">1</span><p>${who(p.a)}</p></div><div class="dupp"><span class="dupn">2</span><p>${who(p.b)}</p></div>
+      <div class="dupact"><button class="btn alt" type="button" data-nd="${esc(p.key)}">Not the same person</button>
+      ${full() ? [p.a, p.b].filter((x) => x.personId !== 'main').map((x) => `<button class="btn bad" type="button" data-rm="${esc(x.bp)}|${esc(x.personId)}">Remove from ${esc(x.bp)}</button>`).join('') : ''}</div></div>`).join('') : empty('Nobody is listed twice.')}
     ${r.total > r.pairs.length ? `<p class="muted">Showing ${r.pairs.length} of ${r.total}.</p>` : ''}</section>`);
   $('app').querySelectorAll('[data-nd]').forEach((b) => { b.onclick = () => run('adminNotDuplicate', { key: b.dataset.nd }, 'Saving…').then(dupsView, (e) => toast(e.message)); });
   $('app').querySelectorAll('[data-rm]').forEach((b) => { b.onclick = () => {

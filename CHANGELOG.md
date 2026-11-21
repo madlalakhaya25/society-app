@@ -5,6 +5,17 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 ## [Unreleased]
 
 ### Added
+- Switch-over kit: `tools/old-app/switchover.gs` closes the old app with a "We have moved" page and runs the final copy
+  with a count check; `docs/SWITCHOVER.md` is the step-by-step for switch-over night.
+- Admins can filter Find a member by messaging group (A to D).
+- A one-time welcome note on the member page for members coming from the old page.
+
+### Changed
+- Phone layout tidied: Weekly summary as tiles with progress bars, People listed twice with clear full-width buttons,
+  Contributions with a paid-so-far ring, Monthly report with totals, two charts and a proper table, and a member's
+  payments as a table.
+
+### Added
 - Members: add to home screen, remember me on this phone (BP number and cellphone only, never the secret code),
   a "My account" summary, a payment tracker (Sent, Being checked, Confirmed), tap to copy bank details, share on
   WhatsApp, and small touches (confetti, vibration, errors scrolled into view).

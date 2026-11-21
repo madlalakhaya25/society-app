@@ -23,7 +23,7 @@ const SID = 'busizwe-phuthuma';
   const shot = (n) => p.screenshot({ path: `shots/${n}.png`, fullPage: true });
   fs.mkdirSync('shots', { recursive: true });
   const t0 = Date.now(), log = (s) => console.log(((Date.now() - t0) / 1000).toFixed(1) + 's ' + s);
-  await p.goto('http://127.0.0.1:5005/'); await p.waitForTimeout(1500); await shot('1-home'); log('home');
+  await p.goto('http://127.0.0.1:5005/'); await p.waitForTimeout(1500); await shot('1-home'); if (!(await p.isVisible('#welcome'))) throw new Error('welcome banner missing'); await p.click('#welcome-x'); log('home, welcome banner shown and closed');
   await p.click('[data-go="family"]'); await p.fill('#in-bp', 'bp1'); await p.fill('#in-cell', '082 123 4567'); await p.fill('#in-code', '1234'); await shot('2-signin');
   await p.click('#b-signin'); await p.waitForSelector('#v-popia:not(.hide)'); log('signed in'); await shot('3-popia');
   await p.check('#popia-ok'); await p.click('#b-popia'); await p.waitForSelector('#v-family:not(.hide)'); log('family'); await shot('4-family');
