@@ -252,6 +252,9 @@ textarea{width:100%;padding:10px 12px;font:15px/1.4 ui-monospace,Menlo,monospace
 .alldone{display:flex;align-items:center;gap:14px;border:2px solid var(--ok);background:var(--okbg)}
 .adk{font-size:34px;animation:tkpop .6s ease-out}
 .chartcard .ring{width:58px;height:58px}
+#charts{overflow:hidden}
+#charts .ring-row{flex-direction:column;align-items:flex-start;gap:8px;min-width:0}
+#charts .ring-row>div{min-width:0;overflow-wrap:anywhere}
 .stats .chartcard.wide{grid-column:span 2}
 .stats{grid-auto-columns:44%}
 .chartcard.wide .chart{margin-top:4px}
