@@ -275,3 +275,23 @@ textarea{width:100%;padding:10px 12px;font:15px/1.4 ui-monospace,Menlo,monospace
 .ntc{background:var(--goldtint);border-radius:12px;padding:10px 12px;margin-bottom:6px}
 @media (min-width:900px){.stats .chartcard.wide{grid-column:span 2}}
 @media (prefers-reduced-motion:reduce){.adk{animation:none}}
+
+/* ===== Our society and the team's week ===== */
+.impact:empty{display:none}
+.impact{margin-top:18px;display:grid;gap:10px}
+.imp-soc{background:linear-gradient(135deg,#14336B,#24508F);color:#fff;border-radius:16px;padding:14px 16px}
+.imp-h{font-size:13px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:#F5C77E;margin-bottom:8px}
+.imp-row{display:flex;align-items:center;gap:14px}
+.imp-soc .ring .rbg{stroke:rgba(255,255,255,.22)}.imp-soc .ring text{fill:#fff}
+.imp-n{font-size:26px;font-weight:800;line-height:1.1}.imp-n small{font-size:14px;font-weight:600;opacity:.85}
+.imp-l{font-size:14px;opacity:.9;margin-top:3px}
+.imp-goal{display:flex;justify-content:space-between;gap:10px;margin-top:12px;padding-top:10px;border-top:1px solid rgba(255,255,255,.18);font-size:14px}
+.imp-goal b{color:#F5C77E}
+.imp-week{background:#fff;border:1px solid var(--line);border-radius:16px;padding:14px 16px;box-shadow:var(--sh1)}
+.imp-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:8px}
+.imp-stats div{background:var(--bg);border-radius:12px;padding:10px;text-align:center}
+.imp-stats b{display:block;font-size:24px;color:var(--navy);line-height:1.1}.imp-stats span{font-size:13px;color:var(--muted)}
+.imp-cheer{margin:10px 0 0;font-weight:600;color:var(--ok)}
+.imp-tip{margin:0;font-size:14px;color:var(--muted);background:var(--goldtint);border-radius:12px;padding:10px 12px}
+@media (min-width:900px){.impact{grid-template-columns:1fr 1fr}.imp-tip{grid-column:1/-1}}
+@media (prefers-color-scheme:dark){.imp-week{background:#172036}.imp-stats div{background:#0E1424}}

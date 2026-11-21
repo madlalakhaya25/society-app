@@ -150,6 +150,7 @@ async function home() {
       ${today('payments', 'i-pay', 'Payments to check', t.payments.length, 'fin')}
       ${today('approvals', 'i-family', 'Family changes to approve', t.approvals.length)}
       ${today('requests', 'i-candle', 'Support requests', t.requests.length)}</div>
+    <div id="impact" class="impact" aria-live="polite"></div>
     <h2 class="sec">Numbers <small>Swipe for more ›</small></h2>
     <div class="stats">${stat(s.active + ' / ' + s.max, 'Active members')}${stat(s.fully, 'Fully active')}${homeCharts(s)}${stat(s.waiting, 'Waiting list')}${stat(s.hold, 'Support on hold')}${stat(s.nofam, 'No family list')}</div>
     <h2 class="sec">Members</h2><div class="grid">
@@ -174,6 +175,7 @@ async function home() {
       <button type="button" id="inst-adm" class="hide">Add this page to your home screen <span>›</span></button></div></details>
     <button class="btn alt" id="out" type="button">Sign out</button></section>`);
   S.cur = 'home'; S.filter = '';
+  impactCard(s);
   const find = () => { const q = $('hq').value.trim(); findView(q); };
   $('hqgo').onclick = find; $('hq').onkeydown = (e) => { if (e.key === 'Enter') find(); };
   $('out').onclick = () => admin.signOut();
@@ -383,6 +385,46 @@ function homeCharts(s) {
   const pct = s.active ? Math.round(100 * s.fee / s.active) : 0, g = growth();
   return `<div class="stat chartcard" id="charts"><div class="ring-row" style="margin:0">${ring(pct)}<div><div class="n">${s.fee}</div><div class="l">Registration fee paid (of ${s.active})</div></div></div></div>
     ${g.length ? `<div class="stat chartcard wide"><div class="l">Members over time</div>${lineSvg(g)}</div>` : ''}`;
+}
+
+/* ---------- Our society and the team's week: encouragement for the admins ---------- */
+const TIPS = [
+  'Many payments to check? Use "Match with the bank statement" on the Payments tab.',
+  'Reminding a whole list? "Remind everyone, one by one" opens WhatsApp for each person in turn.',
+  'Post a "Notice to members" for meetings or reminders. Every member sees it on their home page.',
+  'Press / on a computer to jump to Find a member, and ? to see all shortcuts.',
+  'Slide to confirm, and you have 5 seconds to undo if you made a mistake.',
+  'Need a list in Excel? Every list has "Download for Excel".',
+  'Take breaks when sending many WhatsApp messages: 30 to 50 at a time keeps WhatsApp happy.',
+];
+async function impactCard(s) {
+  const box = $('impact'); if (!box) return;
+  let logRows = [], calls = [];
+  try {
+    const since = new Date(Date.now() - 7 * 864e5), y = new Date(new Date().getFullYear(), 0, 1).getTime();
+    [logRows, calls] = await Promise.all([
+      getDocs(query(collection(db, sp() + '/log'), orderBy('at', 'desc'), limit(400))).then((r) => r.docs.map((d) => d.data()).filter((x) => (x.at && x.at.toMillis ? x.at.toMillis() : 0) >= since.getTime())),
+      getDocs(query(collection(db, sp() + '/calls'), orderBy('openedAt', 'desc'), limit(60))).then((r) => r.docs.map((d) => d.data()).filter((c) => (c.openedAt && c.openedAt.toMillis ? c.openedAt.toMillis() : 0) >= y)),
+    ]);
+  } catch { /* the card still shows the members part */ }
+  if (!$('impact')) return;
+  const kinds = { pay: /^Payment (confirmed|rejected)/, fam: /family change/i, msg: /^Sent (invite|family list reminder)|Notice to members/ };
+  const n = (re, mine) => logRows.filter((x) => re.test(x.action || '') && (!mine || x.admin === S.me.name)).length;
+  const team = { pay: n(kinds.pay), fam: n(kinds.fam), msg: n(kinds.msg) }, total = team.pay + team.fam + team.msg;
+  const mine = n(kinds.pay, 1) + n(kinds.fam, 1) + n(kinds.msg, 1);
+  const pct = s.active ? Math.round(100 * s.fully / s.active) : 0;
+  const cheer = !total ? 'A quiet week. Every member you help this week counts.'
+    : mine >= 10 ? `You handled ${mine} of them yourself. Thank you, the members feel it.`
+    : mine ? `You handled ${mine} of them. Thank you for showing up for the members.`
+    : 'Your fellow admins kept things moving. Jump in when you can.';
+  const tip = TIPS[Math.floor(Date.now() / 864e5) % TIPS.length];
+  box.innerHTML = `<div class="imp-soc"><div class="imp-h">Our society</div>
+      <div class="imp-row">${ring(pct)}<div><div class="imp-n">${s.fully} <small>of ${s.active} fully active</small></div><div class="imp-l">${calls.length} ${calls.length === 1 ? 'family' : 'families'} supported this year · ${s.max - s.active > 0 ? `${s.max - s.active} places open` : 'membership full'}</div></div></div>
+      <div class="imp-goal"><span>Goal: everyone fully active</span><b>${s.active - s.fully} to go</b></div></div>
+    <div class="imp-week"><div class="imp-h">The team this week</div>
+      <div class="imp-stats">${full() ? `<div><b>${team.pay}</b><span>payments checked</span></div>` : ''}<div><b>${team.fam}</b><span>family changes</span></div><div><b>${team.msg}</b><span>messages sent</span></div></div>
+      <p class="imp-cheer">${esc(cheer)}</p></div>
+    <p class="imp-tip"><b>Tip:</b> ${esc(tip)}</p>`;
 }
 
 /* ---------- keyboard shortcuts (computer) ---------- */

@@ -5,6 +5,8 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 ## [Unreleased]
 
 ### Added
+- Admin home: Our society card (fully active progress, families supported this year, places open), The team this
+  week (payments checked, family changes, messages sent, with a thank-you line) and a daily tip.
 - Notice to members: admins write a short notice that shows on every member's home page until they close it.
 - Our society card for members: members, % fully active and families supported this year (no names, no money).
 - A small count on the Pay and My family tiles when something needs doing.
