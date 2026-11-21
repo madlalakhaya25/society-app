@@ -108,7 +108,9 @@ function popiaView() {
 }
 
 /* ---------- data ---------- */
-async function loadRoster() { S.roster = ((await getDoc(doc(db, sp() + '/stats/roster'))).data() || {}).list || []; return S.roster; }
+async function loadRoster() { S.roster = ((await getDoc(doc(db, sp() + '/stats/roster'))).data() || {}).list || []; S.rosterAt = Date.now(); return S.roster; }
+/** The roster is reused for a minute (it is the biggest read); after that it is refreshed. */
+const freshRoster = () => (S.roster.length && Date.now() - (S.rosterAt || 0) < 60000 ? Promise.resolve(S.roster) : loadRoster());
 async function loadTodo() {
   if (S.inflight) await S.inflight.catch(() => {});
   const qs = [
@@ -133,7 +135,7 @@ async function home() {
   view(`<section><h1>Hello, ${esc(first(S.me.name))}</h1><div class="skel" aria-hidden="true"><i></i><i></i><i class="s"></i></div></section>`);
   busy(true);
   try {
-    await Promise.all([loadRoster(), loadTodo()]);
+    await Promise.all([freshRoster(), loadTodo()]);
     if (!S.roster.length && full()) { await run('adminRebuildRoster', {}, false); await loadRoster(); } // first run after migration
   } catch (e) { toast(e.message); } finally { busy(false); }
   const s = summary(), t = S.todo;
@@ -181,6 +183,7 @@ async function todoView(tab) {
   S.tab = !full() && tab === 'payments' ? 'approvals' : tab || S.tab;
   view(`<section>${back()}<h1>To do</h1><div class="tabs">
     <button type="button" class="fin" data-tab="payments">Payments</button><button type="button" data-tab="approvals">Family</button><button type="button" data-tab="requests">Support</button></div>
+    <button class="btn alt fin hide" type="button" id="bankbtn" data-go="bank">Match with the bank statement</button>
     <div id="thanksbox" aria-live="polite"></div><div id="todolist"><div class="skel"><i></i><i></i><i class="s"></i></div></div></section>`);
   S.cur = 'todo';
   await loadTodo().catch((e) => toast(e.message));
@@ -193,6 +196,7 @@ function renderTodo() {
     b.innerHTML = b.textContent.replace(/\d+$/, '').trim() + ` <span class="tc ${n ? '' : 'zero'}">${n}</span>`;
   });
   const list = S.todo[S.tab] || [], box = $('todolist');
+  const bk = $('bankbtn'); if (bk) bk.classList.toggle('hide', S.tab !== 'payments' || !list.length);
   if (!list.length) { box.innerHTML = empty(); return; }
   box.innerHTML = list.map((x, i) => (S.tab === 'payments' ? payCard(x, i) : S.tab === 'approvals' ? appCard(x, i) : reqCard(x, i))).join('');
 }
@@ -310,12 +314,12 @@ function doUndo() {
   const b = $('undo'); if (b) b.remove();
   u.undo(); toast('Undone. Nothing was saved.');
 }
-function decidePay(i, d) {
+function decidePay(i, d, onUndo) {
   const x = S.todo.payments[i]; if (!x) return;
-  S.todo.payments.splice(i, 1); renderTodo(); updateTitle();
+  S.todo.payments.splice(i, 1); if ($('todolist')) renderTodo(); updateTitle();
   queueUndo(`${x.no} ${d === 'confirmed' ? 'confirmed' : 'rejected'}`,
     () => run('adminDecidePayment', { no: x.no, decision: d }, false).then((r) => { if (r.thanks) addThanks(r.thanks); }),
-    () => { S.todo.payments.splice(i, 0, x); renderTodo(); updateTitle(); });
+    () => { S.todo.payments.splice(i, 0, x); if ($('todolist')) renderTodo(); updateTitle(); if (onUndo) onUndo(); });
 }
 function decideApp(i, ok) {
   const x = S.todo.approvals[i]; if (!x) return;
@@ -408,8 +412,14 @@ function findView(q) {
     const hits = (s.length < 2 ? (f ? pool : []) : pool.filter((e) => `${e.bp} ${e.n} ${e.s}`.toLowerCase().includes(s) || (d.length >= 4 && e.c.includes(d))));
     const shown = hits.slice(0, 60);
     $('fres').innerHTML = !shown.length ? `<p class="muted">${s.length < 2 && !f ? 'Type at least 2 letters, or pick a filter.' : 'No member found.'}</p>`
-      : `<p class="muted">${hits.length} member${hits.length === 1 ? '' : 's'}${hits.length > shown.length ? ' (showing ' + shown.length + ')' : ''}</p>` + shown.map((e) => `<button class="item" type="button" data-bp="${esc(e.bp)}"><span class="nm">${esc(e.bp)} · ${esc(e.n)} ${esc(e.s)}</span><span class="sub">${esc(e.st)}${e.g ? ' · group ' + esc(e.g) : ''}${e.fa ? ' · fully active' : ''}${e.hold ? ' · on hold' : ''}</span></button>`).join('');
+      : `<div class="urow" style="border:0;padding:4px 0"><span class="muted">${hits.length} member${hits.length === 1 ? '' : 's'}${hits.length > shown.length ? ' (showing ' + shown.length + ')' : ''}</span><button class="mini alt" type="button" id="f-csv">Download for Excel</button></div>` + shown.map((e) => `<button class="item" type="button" data-bp="${esc(e.bp)}"><span class="nm">${esc(e.bp)} · ${esc(e.n)} ${esc(e.s)}</span><span class="sub">${esc(e.st)}${e.g ? ' · group ' + esc(e.g) : ''}${e.fa ? ' · fully active' : ''}${e.hold ? ' · on hold' : ''}</span></button>`).join('');
   };
+  $('fres').addEventListener('click', (ev) => {
+    if (ev.target.id !== 'f-csv') return;
+    const s = $('fq').value.trim().toLowerCase(), d = s.replace(/\D/g, ''), f = FTEST[S.filter], pool = f ? S.roster.filter(f) : S.roster;
+    const hits = s.length < 2 ? pool : pool.filter((e) => `${e.bp} ${e.n} ${e.s}`.toLowerCase().includes(s) || (d.length >= 4 && e.c.includes(d)));
+    downloadCsv('Members' + (S.filter ? ' - ' + FILTERS.find((x) => x[0] === S.filter)[1] : ''), ROSTER_HEAD, rosterRows(hits));
+  });
   $('fq').oninput = go; go(); $('fq').focus();
 }
 async function memberView(bp) {
@@ -462,6 +472,96 @@ async function memberView(bp) {
   if ($('lf-go')) $('lf-go').onclick = (ev) => twoStep(ev.target, () => run('adminMember', { bp, op: 'left', data: { reason: $('lf-r').value } }, 'Saving…').then(() => { toast('Marked as left'); again(); }, (e) => toast(e.message)));
 }
 
+/* ---------- match payments with the bank statement (nothing from the statement is saved) ---------- */
+const MON = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11 };
+function lineDate(l) {
+  let m = l.match(/(20\d\d)[-/.](\d{1,2})[-/.](\d{1,2})/); if (m) return Date.UTC(+m[1], m[2] - 1, +m[3]);
+  m = l.match(/\b(\d{1,2})[-/.](\d{1,2})[-/.](20\d\d)\b/); if (m) return Date.UTC(+m[3], m[2] - 1, +m[1]);
+  m = l.match(/\b(\d{1,2})[ -]([A-Za-z]{3})[a-z]*[ -,]*(20\d\d)?\b/); if (m && MON[m[2].toLowerCase()] != null) return Date.UTC(+(m[3] || new Date().getFullYear()), MON[m[2].toLowerCase()], +m[1]);
+  return 0;
+}
+const lineAmounts = (l) => (l.match(/(?<![-\d.])R?\s?\d{1,3}(?:[ ,]\d{3})*[.,]\d{2}\b|R\s?\d+\b/g) || []).map((x) => Number(x.replace(/[R\s]/g, '').replace(/[ ,](?=\d{3}\b)/g, '').replace(',', '.')));
+/** Best statement line for each payment waiting to be checked. */
+function matchStatement(text, pays) {
+  const lines = text.split(/\r?\n/).map((l) => l.trim()).filter((l) => l.length > 6).map((l, i) => ({ i, l, low: l.toLowerCase(), d: lineDate(l), a: lineAmounts(l) }));
+  const used = new Set(), out = [];
+  const scored = [];
+  pays.forEach((p, pi) => {
+    const bpn = String(p.bp || '').replace(/\D/g, '').replace(/^0+/, ''), names = String(p.member || '').toLowerCase().split(/\s+/).filter((w) => w.length > 2);
+    const paid = Date.parse(p.paidOn) || 0;
+    lines.forEach((L) => {
+      if (!L.a.includes(Number(p.amount))) return;
+      let s = 1, why = ['amount R' + p.amount];
+      if (bpn && new RegExp('bp[\\s-]*0*' + bpn + '\\b|\\b0*' + bpn + '\\b', 'i').test(L.l.replace(/\d{1,3}(?:[ ,]\d{3})*[.,]\d{2}/g, ''))) { s += 2; why.push('BP number'); }
+      if (names.some((w) => L.low.includes(w))) { s += 1; why.push('name'); }
+      if (paid && L.d && Math.abs(L.d - paid) <= 4 * 864e5) { s += 1; why.push('date'); }
+      scored.push({ pi, li: L.i, s, why });
+    });
+  });
+  scored.sort((a, b) => b.s - a.s);
+  const best = {};
+  scored.forEach((x) => { if (best[x.pi] || used.has(x.li) || x.s < 2) return; best[x.pi] = x; used.add(x.li); });
+  pays.forEach((p, pi) => out.push({ p, pi, m: best[pi] ? { ...best[pi], line: lines.find((L) => L.i === best[pi].li).l } : null }));
+  return out;
+}
+async function bankView() {
+  if (!full()) return home();
+  view(`<section>${back('todo', 'To do')}<h1>Match with the bank statement</h1>
+    <div class="card"><p>Copy the transactions from the Capitec app or online banking (or open the statement CSV and copy its rows) and paste them here. The app finds each payment waiting to be checked.</p>
+    <p class="muted">The statement is only read on this phone. It is not saved or sent anywhere.</p>
+    <label for="bk-t">Statement</label><textarea id="bk-t" rows="7" placeholder="e.g. 19 Nov 2026  BP123 THANDI  R65.00"></textarea>
+    <label for="bk-f" class="mini alt" style="display:inline-flex;margin-top:8px">Or choose a CSV file</label><input id="bk-f" type="file" accept=".csv,text/csv,text/plain" class="sr-only">
+    <button class="btn" type="button" id="bk-go">Find matches</button></div><div id="bk-out"></div></section>`);
+  if (!S.todo.payments.length) await loadTodo().catch((e) => toast(e.message));
+  $('bk-f').onchange = async () => { const f = $('bk-f').files[0]; if (f) { $('bk-t').value = await f.text(); $('bk-go').click(); } };
+  $('bk-go').onclick = () => {
+    const res = matchStatement($('bk-t').value, S.todo.payments);
+    const found = res.filter((r) => r.m), sure = found.filter((r) => r.m.s >= 3);
+    $('bk-out').innerHTML = `<div class="wkgrid"><div class="wk"><div class="wkl">Waiting to be checked</div><div class="wkv">${res.length}</div></div><div class="wk"><div class="wkl">Found in the statement</div><div class="wkv">${found.length}</div></div></div>
+      ${res.map((r) => `<div class="card bkm ${r.m ? (r.m.s >= 3 ? 'sure' : 'maybe') : 'none'}"><div class="urow" style="border:0;padding:0"><b>${esc(r.p.no)} · ${R(r.p.amount)} · ${esc(r.p.bp)} ${esc(r.p.member)}</b><span class="chip ${r.m ? (r.m.s >= 3 ? 'ok' : 'warn') : 'bad'}">${r.m ? (r.m.s >= 3 ? 'Found' : 'Possible') : 'Not found'}</span></div>
+        <p class="muted" style="margin:6px 0 0">Paid on ${esc(r.p.paidOn || '?')} · ${esc(r.p.method || '')}</p>
+        ${r.m ? `<p class="bkl">${esc(r.m.line)}</p><p class="muted" style="margin:0">Matched on ${esc(r.m.why.join(', '))}</p>` : '<p class="muted" style="margin:6px 0 0">No line with this amount. Check the bank before confirming.</p>'}
+        ${r.m ? `<button class="btn ok" type="button" data-bkok="${esc(r.p.no)}">Confirm ${esc(r.p.no)}</button>` : ''}</div>`).join('')}
+      ${sure.length > 1 ? `<p class="muted">Each confirm can be undone for 5 seconds.</p>` : ''}`;
+  };
+  $('bk-out').addEventListener('click', (ev) => {
+    const b = ev.target.closest('[data-bkok]'); if (!b) return;
+    const i = S.todo.payments.findIndex((x) => x.no === b.dataset.bkok); if (i < 0) return;
+    const card = b.closest('.bkm'); card.classList.add('gone'); b.remove();
+    decidePay(i, 'confirmed', () => { card.classList.remove('gone'); card.insertAdjacentHTML('beforeend', `<button class="btn ok" type="button" data-bkok="${esc(S.todo.payments[i] ? S.todo.payments[i].no : '')}">Confirm again</button>`); });
+  });
+}
+
+/* ---------- download for Excel, and send reminders one after another ---------- */
+function downloadCsv(name, head, rows) {
+  const q = (v) => { const s = String(v ?? ''); return /[",\n;]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+  const text = '\ufeff' + [head, ...rows].map((r) => r.map(q).join(',')).join('\r\n'); // BOM so Excel reads the names correctly
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
+  a.download = name.replace(/[^\w .-]/g, '') + ' ' + new Date().toISOString().slice(0, 10) + '.csv';
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+  toast('Downloaded. It opens in Excel or Google Sheets.');
+}
+const rosterRows = (L) => L.map((e) => [e.bp, e.n, e.s, e.c, e.st, e.g || '', e.fee === 'paid' ? 'Paid' : 'Not paid', e.fam || 0, e.fa ? 'Yes' : 'No', e.hold ? 'Yes' : 'No']);
+const ROSTER_HEAD = ['BP number', 'Name', 'Surname', 'Cellphone', 'Status', 'Group', 'Registration fee', 'Family people', 'Fully active', 'On hold'];
+/** Opens WhatsApp for each person in turn: tap Send, come back, tap Next. */
+function remindQueue(list, msg, onSent) {
+  const q = list.filter((e) => wa(e.c, '')); let i = 0;
+  const bar = document.createElement('div'); bar.id = 'rq'; bar.className = 'card';
+  const paint = () => {
+    const e = q[i];
+    if (!e) { bar.innerHTML = '<p><b>All done.</b> Everyone on this list has been reminded.</p><button class="btn alt" type="button" id="rq-x">Close</button>'; bar.querySelector('#rq-x').onclick = () => bar.remove(); return; }
+    bar.innerHTML = `<div class="rqh"><b>Reminders</b><span class="muted">${i + 1} of ${q.length}</span></div><div class="bar"><i style="width:${Math.round(100 * i / q.length)}%"></i></div>
+      <p style="margin:10px 0 0"><b>${esc(e.bp)}</b> · ${esc(e.n)} ${esc(e.s)}</p>
+      <a class="btn wa" id="rq-go" href="${esc(wa(e.c, msg(e)))}" target="_blank" rel="noopener">Send on WhatsApp</a>
+      <div class="row"><button class="btn alt" type="button" id="rq-skip">Skip</button><button class="btn alt" type="button" id="rq-stop">Stop</button></div>`;
+    bar.querySelector('#rq-go').onclick = () => { if (onSent) onSent(e); setTimeout(() => { i++; paint(); }, 400); };
+    bar.querySelector('#rq-skip').onclick = () => { i++; paint(); };
+    bar.querySelector('#rq-stop').onclick = () => bar.remove();
+  };
+  const old = $('rq'); if (old) old.remove();
+  document.body.appendChild(bar); paint();
+}
+
 /* ---------- lists ---------- */
 async function listView(kind) {
   if (!S.roster.length) { busy(true); await loadRoster().finally(() => busy(false)); }
@@ -474,8 +574,11 @@ async function listView(kind) {
     ? `Sawubona ${first(e.n)}. A reminder from ${S.soc.name || 'the society'}: the once-off R${S.soc.regFee} registration fee for ${e.bp} is not paid yet. Please pay and send your proof of payment on the member page. Thank you!`
     : `Sawubona ${first(e.n)}. A reminder from ${S.soc.name || 'the society'}: please register your family list for ${e.bp} so your family can be supported. Thank you!`;
   view(`<section>${back()}<h1>${title}</h1><p class="muted">${L.length} of ${act.length} active members${late ? `, ${late} past the pay-by date` : ''}. Tap a name to open the member, or send a reminder.</p>
+    ${L.length ? `<div class="row tools"><button class="btn" type="button" id="lv-all">Remind everyone, one by one</button><button class="btn alt" type="button" id="lv-csv">Download for Excel</button></div>` : ''}
     ${kind === 'reg' && full() ? `<details class="card fold"><summary><h2>Extend the deadline</h2></summary><p>Gives everyone who has not paid more days.</p><label for="rx-d">Extra days</label><input id="rx-d" type="number" min="1" max="60" value="7"><button class="btn" type="button" id="rx-go">Extend the deadline</button></details>` : ''}
     ${L.length ? L.map((e) => `<div class="urow"><button class="item" type="button" data-bp="${esc(e.bp)}"><span class="nm">${esc(e.bp)} · ${esc(e.n)} ${esc(e.s)}${kind === 'reg' && e.fd ? ` · ${e.fd < now ? 'was due' : 'due'} ${esc(dayOf(e.fd))}` : ''}</span></button>${wa(e.c, '') ? `<a class="mini" href="${esc(wa(e.c, msg(e)))}" target="_blank" rel="noopener">Remind</a>` : ''}</div>`).join('') : empty('Everyone is up to date.')}</section>`);
+  if ($('lv-all')) $('lv-all').onclick = () => remindQueue(L, msg);
+  if ($('lv-csv')) $('lv-csv').onclick = () => downloadCsv(title, ROSTER_HEAD, rosterRows(L));
   if ($('rx-go')) $('rx-go').onclick = (ev) => twoStep(ev.target, () => run('adminRegExtend', { days: Number($('rx-d').value) }, 'Saving…').then((r) => { toast(`Deadline moved by ${r.days} days for ${r.n} members.`); S.roster = []; listView('reg'); }, (e) => toast(e.message)));
 }
 async function callsView() {
@@ -491,8 +594,16 @@ async function callsView() {
       <div class="ring-row">${ring(pct)}<div><div class="big">${paid} <small>of ${act.length} paid</small></div><div class="muted">${R(paid * c.amount)} of ${R(act.length * c.amount)} collected</div></div></div>
       ${kv([['Amount', R(c.amount)], ['Opened', fmtWhen(c.openedAt)], ['Due', fmtWhen(c.due)], ['Request', c.requestNo], ['Not paid yet', owe.length]])}
       ${c.open ? `<h3>Not paid yet (${owe.length})</h3>${owe.slice(0, 400).map((e) => `<div class="urow"><span>${esc(e.bp)} · ${esc(e.n)} ${esc(e.s)}${e.hold ? ' · on hold' : ''}</span>${wa(e.c, '') ? `<a class="mini ${(c.reminded || {})[e.bp] ? 'done' : ''}" data-remind="${esc(c.id)}|${esc(e.bp)}" target="_blank" rel="noopener" href="${esc(wa(e.c, `Sawubona ${first(e.n)}. A reminder from ${S.soc.name || 'the society'}: the R${c.amount} bereavement contribution for the late ${c.person} (${c.id}) is due. Please pay and send your proof of payment on the member page. Thank you!`))}">${(c.reminded || {})[e.bp] ? 'Reminded ✓' : 'Remind'}</a>` : ''}</div>`).join('')}
+        <div class="row tools"><button class="btn" type="button" data-rqall="${esc(c.id)}">Remind everyone, one by one</button><button class="btn alt" type="button" data-callcsv="${esc(c.id)}">Download for Excel</button></div>
         <button class="btn bad" type="button" data-close="${esc(c.id)}">Close this contribution</button>` : ''}</details>`;
   }).join('') : empty('No contributions yet. One opens when a support request is approved.')}</section>`);
+  const oweOf = (c) => act.filter((e) => !(e.pc || []).includes(c.id) && e.j <= ((c.openedAt && c.openedAt.toMillis) ? c.openedAt.toMillis() : 0));
+  $('app').querySelectorAll('[data-rqall]').forEach((b) => { b.onclick = () => {
+    const c = calls.find((x) => x.id === b.dataset.rqall); if (!c) return;
+    remindQueue(oweOf(c).filter((e) => !(c.reminded || {})[e.bp]), (e) => `Sawubona ${first(e.n)}. A reminder from ${S.soc.name || 'the society'}: the R${c.amount} bereavement contribution for the late ${c.person} (${c.id}) is due. Please pay and send your proof of payment on the member page. Thank you!`,
+      (e) => run('adminMarkReminded', { callId: c.id, bp: e.bp }, false).catch(() => {}));
+  }; });
+  $('app').querySelectorAll('[data-callcsv]').forEach((b) => { b.onclick = () => { const c = calls.find((x) => x.id === b.dataset.callcsv); if (c) downloadCsv(`${c.id} not paid`, ROSTER_HEAD, rosterRows(oweOf(c))); }; });
 }
 async function reportView() {
   busy(true);
@@ -671,6 +782,7 @@ document.addEventListener('click', (ev) => {
     if (v === 'errors') return errorsView();
     if (v === 'pin') return pinView();
     if (v === 'popiastats') return popiaStatsView();
+    if (v === 'bank') return bankView();
   }
   if (d.remind) { const [callId, bp] = d.remind.split('|'); run('adminMarkReminded', { callId, bp }, false).then(() => { t.textContent = 'Reminded ✓'; t.classList.add('done'); }, () => {}); return; }
   if (d.tab && t.closest('.tabs')) { S.tab = d.tab; return renderTodo(); }

@@ -191,3 +191,13 @@ input[type=file]::file-selector-button{min-height:40px;margin-right:12px;padding
 
 .welcome{position:relative;background:var(--goldtint,#FDF1DE);border:1px solid #F0D3A2;border-radius:14px;padding:12px 44px 12px 14px;margin:0 0 14px;font-size:15px;line-height:1.45}
 .welcome .wx{position:absolute;top:6px;right:6px;width:36px;height:36px;border:0;border-radius:10px;background:transparent;font-size:24px;line-height:1;color:inherit;cursor:pointer}
+
+.kept{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px;background:#F1F5FB;border:1px solid #D9E2F0;border-radius:12px;padding:12px 14px;margin:14px 0 4px}
+.st{margin:4px 0 10px;padding:10px 12px;border-radius:10px;font-weight:700;font-size:15px}
+.st.ok{background:#E3F4E8;color:#1E7A46}.st.todo{background:#FCEFD9;color:#7A4A00}.st.wait{background:#EEF1F6;color:#33405A}
+.mypays{margin-top:10px}.mypays summary{cursor:pointer;font-weight:700;color:#14336B;padding:8px 0;min-height:44px;display:flex;align-items:center}
+.mypays table.t{width:100%;border-collapse:collapse;font-size:15px}
+.mypays table.t th{font-size:13px;color:#4A5468;text-transform:uppercase;letter-spacing:.04em;padding:8px 6px;border-bottom:2px solid #E2E6EE}
+.mypays table.t td{padding:10px 6px;border-bottom:1px solid #E2E6EE;vertical-align:top}
+.pst{display:inline-block;margin-top:3px;padding:1px 8px;border-radius:999px;font-size:13px;font-weight:700;background:#FCEFD9;color:#7A4A00}
+.pst.confirmed{background:#E3F4E8;color:#1E7A46}.pst.rejected{background:#FDECEA;color:#B42318}

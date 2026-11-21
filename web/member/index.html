@@ -54,13 +54,14 @@
   <p class="prog" id="si-step">Sign in</p>
   <h1 tabindex="-1">Find your membership</h1>
   <p class="lead">Use the main member’s cellphone number, or the next of kin’s if the main member has passed away.</p>
-  <div class="field">
+  <div class="kept hide" id="in-kept"><span>Welcome back, <b id="in-kept-bp"></b>. Just enter your secret code.</span><button class="link inl" type="button" id="in-notme">Not you?</button></div>
+  <div class="field" id="f-bp">
     <label for="in-bp">BP number</label>
     <p class="hint" id="in-bp-h">Just the number is fine, e.g. 123</p>
     <input id="in-bp" type="text" inputmode="numeric" autocomplete="off" autocapitalize="characters" aria-describedby="in-bp-h">
     <button class="link inl" type="button" data-go="find">Forgot your BP number?</button>
   </div>
-  <div class="field">
+  <div class="field" id="f-cell">
     <label for="in-cell">Cellphone number</label>
     <p class="hint" id="in-cell-h">e.g. 072 123 4567</p>
     <input id="in-cell" type="tel" inputmode="tel" autocomplete="tel-national" aria-describedby="in-cell-h">
