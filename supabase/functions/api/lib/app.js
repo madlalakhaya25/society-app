@@ -20,7 +20,7 @@ const ACTIONS = {
   requestStatus: member.requestStatus, findMyNumber: member.findMyNumber,
   memberRequestAddPerson: admin.memberRequestAddPerson,
   adminActivate: admin.adminActivate, adminAcceptPopia: admin.adminAcceptPopia, adminSetAdmin: admin.adminSetAdmin,
-  adminDecidePayment: admin.adminDecidePayment, adminRecordCash: admin.adminRecordCash, adminFamily: admin.adminFamily,
+  adminDecidePayment: admin.adminDecidePayment, adminRecordCash: admin.adminRecordCash, adminAddCredit: admin.adminAddCredit, adminFamily: admin.adminFamily,
   adminDecideApproval: admin.adminDecideApproval, adminUpdateRequest: admin.adminUpdateRequest, adminCloseCall: admin.adminCloseCall,
   adminAddMember: admin.adminAddMember, adminMember: admin.adminMember, adminFileLink: admin.adminFileLink,
   adminRebuildRoster: admin.adminRebuildRoster, adminRunHoldCheck: admin.adminRunHoldCheck,

@@ -5,6 +5,9 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 ## [Unreleased]
 
 ### Added
+- Credit: full admins can add credit to a member (for example after paying twice). When the next contribution call
+  opens, a member whose credit covers it is marked as paid from credit automatically. Members see their credit on
+  their page.
 - Paused membership: an active member who has not paid the registration fee by the pay-by date shows as paused (a red
   message on their page, a Paused filter for admins). They can still send proof of payment; when an admin confirms
   it they are active again. Nothing runs on a timer, it is worked out from the pay-by date.

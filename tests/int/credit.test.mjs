@@ -1,0 +1,49 @@
+// Copyright (c) 2026 Khaya Madlala. All rights reserved.
+// Credit (for example a member who paid twice) pays the next contribution call by itself.
+import test from 'node:test';
+import assert from 'node:assert';
+import { client, seed, readDoc, codeHash, newSid, adminToken, errOf, PDF } from './helpers.mjs';
+
+const SID = newSid('credit');
+const A = client(), C = client(), M = client();
+const tag = SID.slice(-6);
+const EMAIL = { a: `a-${tag}@test.local`, c: `c-${tag}@test.local` };
+const member = (bp, name, extra) => ({ bp, name, surname: 'Credittest', cell: '0821230000', status: 'active', joinedAt: new Date('2026-10-01'),
+  regFee: { status: 'paid' }, popia: { version: '2026-11' }, calls: {}, family: [{ id: 'p1', name: 'Gogo Credittest', role: 'next-of-kin', relationship: 'Mother' }], ...extra });
+
+test.before(async () => {
+  await seed({
+    [`societies/${SID}`]: { name: 'Credit Test Society', regFee: 65, levy: 65, maxMembers: 10, popiaVersion: '2026-11', supportOpen: true, owners: [EMAIL.a] },
+    [`societies/${SID}/admins/${EMAIL.a}`]: { email: EMAIL.a, name: 'Admin A', role: 'full' },
+    [`societies/${SID}/admins/${EMAIL.c}`]: { email: EMAIL.c, name: 'Admin C', role: 'limited' },
+    [`societies/${SID}/members/BP-0001`]: member('BP-0001', 'One'),
+    [`societies/${SID}/members/BP-0002`]: member('BP-0002', 'Two', { credit: 30 }),
+    [`societies/${SID}/members/BP-0003`]: member('BP-0003', 'Three'),
+    [`societies/${SID}/private/codes/members/BP-0003`]: { hash: await codeHash(SID, 'BP-0003', '1234') },
+    [`societies/${SID}/private/counters`]: { nextBp: 3 },
+  });
+});
+
+test('credit pays the next contribution call, only when it covers it', async () => {
+  const signIn = async (who, email) => { who.asAdmin(await adminToken(email)); return who.call('adminActivate', {}); };
+  await signIn(A, EMAIL.a); await A.call('adminAcceptPopia', { sid: SID, agree: true });
+  await signIn(C, EMAIL.c); await C.call('adminAcceptPopia', { sid: SID, agree: true });
+  assert.match(await errOf(C.call('adminAddCredit', { sid: SID, bp: 'BP-0001', amount: 65, reason: 'Paid twice' })), /Only full admins/);
+  assert.match(await errOf(A.call('adminAddCredit', { sid: SID, bp: 'BP-0001', amount: 0, reason: 'Paid twice' })), /amount/);
+  assert.match(await errOf(A.call('adminAddCredit', { sid: SID, bp: 'BP-0001', amount: 65, reason: '' })), /why/i);
+  await A.call('adminAddCredit', { sid: SID, bp: 'BP-0001', amount: 65, reason: 'Paid twice on the bank statement' });
+  assert.strictEqual((await readDoc(`societies/${SID}/members/BP-0001`)).credit, 65);
+
+  const { token } = await M.call('memberSignIn', { sid: SID, bp: 'BP-0003', cell: '0821230000', code: '1234' });
+  M.asMember(token);
+  const { requestNo } = await M.call('submitRequest', { personId: 'p1', dateOfDeath: '2026-11-18', claimant: 'Three Credittest', consent: true, file: { type: 'application/pdf', data: PDF } });
+  const { callId } = await A.call('adminUpdateRequest', { sid: SID, no: requestNo, status: 'approved', phoned: true, idNumber: '8001015050008' });
+
+  const one = await readDoc(`societies/${SID}/members/BP-0001`);
+  assert.strictEqual(one.calls[callId], 'credit', 'the call is paid from credit');
+  assert.strictEqual(one.credit, 0);
+  const two = await readDoc(`societies/${SID}/members/BP-0002`);
+  assert.strictEqual(two.credit, 30, 'credit that does not cover the call is kept');
+  assert.ok(!two.calls[callId]);
+  assert.ok(!(await readDoc(`societies/${SID}/members/BP-0003`)).calls[callId]);
+});
