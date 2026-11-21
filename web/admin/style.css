@@ -285,3 +285,16 @@ textarea{width:100%;padding:10px 12px;font:15px/1.4 ui-monospace,Menlo,monospace
 .inst{margin:-4px 0 12px}
 .inst .link.inl{background:none;border:0;padding:6px 0;color:var(--navy);font:inherit;font-weight:700;text-decoration:underline;cursor:pointer;min-height:44px}
 .inst .hint{margin:4px 0 0;color:var(--muted);font-size:15px}
+
+/* ===== Sign-in ===== */
+.lghero{text-align:center;padding:22px 8px 14px}
+.lghero img{width:84px;height:84px;border-radius:50%;box-shadow:0 0 0 4px #fff,0 0 0 7px var(--gold),var(--sh1)}
+.lghero h1{margin:16px 0 4px;color:var(--navy);font-size:28px}
+.lghero p{margin:0 auto;max-width:320px;color:var(--muted)}
+.lgcard{border-top:5px solid var(--gold);padding:20px 18px}
+.lgcard input,.lgcard select{width:100%}
+.lgor{display:flex;align-items:center;gap:12px;margin:18px 0 4px;color:var(--muted);font-size:14px}
+.lgor:before,.lgor:after{content:"";flex:1;height:1px;background:var(--line)}
+.gbtn{border-color:#C9D1DE;color:#1A2233;margin-top:8px}
+.lgnote{display:flex;gap:8px;align-items:flex-start;color:var(--muted);font-size:14px;margin:14px 4px}
+.lgnote .ic{flex:none;margin-top:2px;stroke:var(--ok);fill:none;stroke-width:2}
