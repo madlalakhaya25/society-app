@@ -27,6 +27,17 @@ test('support needs the registration fee', () => {
   assert.strictEqual(r.feeBlock({ ...society, regFeeLive: false }, active), '', 'not started yet: no block');
 });
 
+test('unpaid after the pay-by date means paused, and paying reactivates', () => {
+  const late = { ...active, regFee: { status: 'unpaid', due: new Date(Date.now() - 1000) } };
+  const early = { ...active, regFee: { status: 'unpaid', due: new Date(Date.now() + 86400000) } };
+  assert.strictEqual(r.isPaused(society, late), true);
+  assert.strictEqual(r.isPaused(society, early), false, 'still inside the pay-by date');
+  assert.strictEqual(r.isPaused(society, { ...late, regFee: { status: 'paid' } }), false, 'paid: active again');
+  assert.strictEqual(r.isPaused(society, { ...late, status: 'waiting' }), false);
+  assert.strictEqual(r.isPaused({ ...society, regFeeLive: false }, late), false, 'fee not started');
+  assert.match(r.feeBlock(society, late), /paused/);
+});
+
 test('privacy notice version must match', () => {
   assert.ok(!r.popiaOk(active, society));
   assert.ok(r.popiaOk({ ...active, popia: { version: '2026-11' } }, society));

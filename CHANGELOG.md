@@ -5,6 +5,9 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 ## [Unreleased]
 
 ### Added
+- Paused membership: an active member who has not paid the registration fee by the pay-by date shows as paused (a red
+  message on their page, a Paused filter for admins). They can still send proof of payment; when an admin confirms
+  it they are active again. Nothing runs on a timer, it is worked out from the pay-by date.
 - Admin home: Our society card (fully active progress, families supported this year, places open), The team this
   week (payments checked, family changes, messages sent, with a thank-you line) and a daily tip.
 - Notice to members: admins write a short notice that shows on every member's home page until they close it.
