@@ -36,12 +36,21 @@ function regDueFrom(society, now = Date.now()) {
   return new Date(now + Math.max(1, Number(society.regDays || 7)) * DAY);
 }
 
+/** Paused: an active member whose registration fee is unpaid after the pay-by date. Worked out on the spot, so
+ *  there is nothing to switch on or off: when an admin confirms the fee, the member is active again. */
+function isPaused(society, member, now = Date.now()) {
+  if (!(Number(society.regFee || 0) > 0) || society.regFeeLive === false) return false;
+  const f = member.regFee || {};
+  return member.status === 'active' && f.status !== 'paid' && !!f.due && toMs(f.due) < now;
+}
+
 /** Support is only open to fully paid-up members. Returns the reason, or '' when allowed. */
 function feeBlock(society, member) {
   const regFee = Number(society.regFee || 0);
   // As in the old app, the fee only blocks support once an admin has started it.
   if (society.regFeeLive === false) return '';
   if (regFee > 0 && (member.regFee || {}).status !== 'paid') {
+    if (isPaused(society, member)) return `Your membership is paused because the R${regFee} registration fee was not paid by the pay-by date. Please pay it. An admin will reactivate you once it is checked.`;
     return `Support is only open to members who have paid the once-off R${regFee} registration fee. Please pay it first, or speak to an admin.`;
   }
   return '';
@@ -151,4 +160,4 @@ function thanksLink(societyName, member, payment) {
   return { name: first, wa: 'https://wa.me/27' + cell.slice(1) + '?text=' + encodeURIComponent(msg) };
 }
 
-export { regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestStatusText, similarName, toMs, fullyActive, saIdOk, holdsDue, thanksLink };
+export { isPaused, regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestStatusText, similarName, toMs, fullyActive, saIdOk, holdsDue, thanksLink };

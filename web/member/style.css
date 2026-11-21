@@ -194,7 +194,7 @@ input[type=file]::file-selector-button{min-height:40px;margin-right:12px;padding
 
 .kept{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px;background:#F1F5FB;border:1px solid #D9E2F0;border-radius:12px;padding:12px 14px;margin:14px 0 4px}
 .st{margin:4px 0 10px;padding:10px 12px;border-radius:10px;font-weight:700;font-size:15px}
-.st.ok{background:#E3F4E8;color:#1E7A46}.st.todo{background:#FCEFD9;color:#7A4A00}.st.wait{background:#EEF1F6;color:#33405A}
+.st.ok{background:#E3F4E8;color:#1E7A46}.st.todo{background:#FCEFD9;color:#7A4A00}.st.wait{background:#EEF1F6;color:#33405A}.st.paused{background:#FDECEA;color:#8A1C12;border:2px solid #B42318}
 .mypays{margin-top:10px}.mypays summary{cursor:pointer;font-weight:700;color:#14336B;padding:8px 0;min-height:44px;display:flex;align-items:center}
 .mypays table.t{width:100%;border-collapse:collapse;font-size:15px}
 .mypays table.t th{font-size:13px;color:#4A5468;text-transform:uppercase;letter-spacing:.04em;padding:8px 6px;border-bottom:2px solid #E2E6EE}

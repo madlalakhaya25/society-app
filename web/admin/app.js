@@ -447,8 +447,8 @@ document.addEventListener('keydown', (ev) => {
   if (k === 'r') { if (S.tab === 'payments') { if (full()) decidePay(0, 'rejected'); } else decideApp(0, false); }
 });
 /* ---------- find and member page ---------- */
-const FILTERS = [['fee', 'Fee not paid'], ['nofam', 'No family list'], ['hold', 'On hold'], ['waiting', 'Waiting list'], ['gA', 'Group A'], ['gB', 'Group B'], ['gC', 'Group C'], ['gD', 'Group D']];
-const FTEST = { fee: (e) => e.st === 'active' && e.fee !== 'paid', nofam: (e) => e.st === 'active' && !e.fam, hold: (e) => !!e.hold, waiting: (e) => e.st === 'waiting', gA: (e) => e.g === 'A', gB: (e) => e.g === 'B', gC: (e) => e.g === 'C', gD: (e) => e.g === 'D' };
+const FILTERS = [['fee', 'Fee not paid'], ['nofam', 'No family list'], ['paused', 'Paused (fee overdue)'], ['hold', 'On hold'], ['waiting', 'Waiting list'], ['gA', 'Group A'], ['gB', 'Group B'], ['gC', 'Group C'], ['gD', 'Group D']];
+const FTEST = { fee: (e) => e.st === 'active' && e.fee !== 'paid', nofam: (e) => e.st === 'active' && !e.fam, paused: (e) => e.st === 'active' && e.fee !== 'paid' && e.fd > 0 && e.fd < Date.now(), hold: (e) => !!e.hold, waiting: (e) => e.st === 'waiting', gA: (e) => e.g === 'A', gB: (e) => e.g === 'B', gC: (e) => e.g === 'C', gD: (e) => e.g === 'D' };
 function findView(q) {
   S.filter = S.filter || '';
   view(`<section>${back()}<h1>Find a member</h1><div class="hsearch"><input id="fq" type="search" placeholder="Name, BP or cellphone (press / to jump here)" value="${esc(q || '')}" autocomplete="off"></div>
@@ -460,7 +460,7 @@ function findView(q) {
     const hits = (s.length < 2 ? (f ? pool : []) : pool.filter((e) => `${e.bp} ${e.n} ${e.s}`.toLowerCase().includes(s) || (d.length >= 4 && e.c.includes(d))));
     const shown = hits.slice(0, 60);
     $('fres').innerHTML = !shown.length ? `<p class="muted">${s.length < 2 && !f ? 'Type at least 2 letters, or pick a filter.' : 'No member found.'}</p>`
-      : `<div class="urow" style="border:0;padding:4px 0"><span class="muted">${hits.length} member${hits.length === 1 ? '' : 's'}${hits.length > shown.length ? ' (showing ' + shown.length + ')' : ''}</span><button class="mini alt" type="button" id="f-csv">Download for Excel</button></div>` + shown.map((e) => `<button class="item" type="button" data-bp="${esc(e.bp)}"><span class="nm">${esc(e.bp)} · ${esc(e.n)} ${esc(e.s)}</span><span class="sub">${esc(e.st)}${e.g ? ' · group ' + esc(e.g) : ''}${e.fa ? ' · fully active' : ''}${e.hold ? ' · on hold' : ''}</span></button>`).join('');
+      : `<div class="urow" style="border:0;padding:4px 0"><span class="muted">${hits.length} member${hits.length === 1 ? '' : 's'}${hits.length > shown.length ? ' (showing ' + shown.length + ')' : ''}</span><button class="mini alt" type="button" id="f-csv">Download for Excel</button></div>` + shown.map((e) => `<button class="item" type="button" data-bp="${esc(e.bp)}"><span class="nm">${esc(e.bp)} · ${esc(e.n)} ${esc(e.s)}</span><span class="sub">${esc(e.st)}${e.g ? ' · group ' + esc(e.g) : ''}${e.fa ? ' · fully active' : ''}${e.hold ? ' · on hold' : ''}${FTEST.paused(e) ? ' · paused' : ''}</span></button>`).join('');
   };
   $('fres').addEventListener('click', (ev) => {
     if (ev.target.id !== 'f-csv') return;
@@ -483,7 +483,7 @@ async function memberView(bp) {
   if (!m) return view(`<section>${back('find', 'Find')}<h1>${esc(bp)}</h1><p class="err">Member not found.</p></section>`);
   const fam = m.family || [];
   view(`<section>${back('find', 'Find')}<h1>${esc(m.name)} ${esc(m.surname)}</h1>
-    <div class="card">${kv([['BP number', m.bp], ['Cellphone', m.cell], ['Status', m.status], ['Registration fee', (m.regFee || {}).status === 'paid' ? 'Paid' : 'Not paid'], ['Joined', fmtDate(m.joinedAt)], ['Support', m.onHold ? 'On hold (' + m.onHold.callId + ' not paid)' : 'Normal'], ['Privacy accepted', m.popia ? 'Yes' : 'Not yet']])}
+    <div class="card">${kv([['BP number', m.bp], ['Cellphone', m.cell], ['Status', m.status], ['Registration fee', (m.regFee || {}).status === 'paid' ? 'Paid' : (m.status === 'active' && m.regFee && m.regFee.due && m.regFee.due.toMillis && m.regFee.due.toMillis() < Date.now() ? 'Not paid: membership PAUSED until an admin confirms it' : 'Not paid')], ['Joined', fmtDate(m.joinedAt)], ['Support', m.onHold ? 'On hold (' + m.onHold.callId + ' not paid)' : 'Normal'], ['Privacy accepted', m.popia ? 'Yes' : 'Not yet']])}
       <a class="btn wa" href="${esc(wa(m.cell, `Sawubona ${first(m.name)}. `))}" target="_blank" rel="noopener">WhatsApp ${esc(first(m.name))}</a></div>
     <h2 class="sec">Family list (${fam.length})</h2><div class="card">
       ${fam.length ? fam.map((p) => `<div class="urow"><div><b>${esc(p.name)}</b><div class="muted">${p.role === 'next-of-kin' ? 'Next of kin' : 'Dependant'}${p.relationship ? ' · ' + esc(p.relationship) : ''}${p.deceasedAt ? ' · passed away ' + esc(p.deceasedAt) : ''}${p.requestNo ? ' · ' + esc(p.requestNo) : ''}</div></div>

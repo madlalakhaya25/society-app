@@ -108,7 +108,11 @@ async function renderAcct() {
   const need = [];
   if (fee && !paid) need.push(pending.has('REG') ? 'wait for your registration fee to be checked' : 'pay the registration fee');
   if (!live) need.push('register your family list');
-  const head = ME.status === 'waiting' ? '<p class="st wait">You are on the waiting list. An admin will let you know when a place opens.</p>'
+  const paused = fee && !paid && ms((ME.regFee || {}).due) && ms((ME.regFee || {}).due) < Date.now();
+  const dueTxt = paused ? new Date(ms(ME.regFee.due)).toLocaleDateString('en-ZA', { day: 'numeric', month: 'long' }) : '';
+  const head = paused ? (pending.has('REG') ? '<p class="st paused"><b>Your membership is paused.</b> Thank you, your registration fee is being checked. An admin will reactivate you once it is confirmed.</p>'
+      : `<p class="st paused"><b>Your membership is paused.</b> The R${esc(SOC.regFee)} registration fee was due by ${esc(dueTxt)}. Open "Send a payment" and send your proof of payment. An admin will reactivate you once it is checked.</p>`)
+    : ME.status === 'waiting' ? '<p class="st wait">You are on the waiting list. An admin will let you know when a place opens.</p>'
     : need.length ? `<p class="st todo">To be fully active: ${esc(need.join(' and '))}.</p>` : '<p class="st ok">✓ You are fully active. Your family is supported.</p>';
   const all = ACCT.payments.slice().sort((a, b) => ms(b.receivedAt) - ms(a.receivedAt));
   const label = { 'to-check': 'Being checked', confirmed: 'Confirmed', rejected: 'Not accepted' };
