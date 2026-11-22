@@ -171,7 +171,7 @@ async function home() {
       ${tile('notice', 'i-bell', 'Notice to members' + (S.soc.notice ? ' (showing)' : ''))}</div>
     <details class="more"><summary>Settings and records</summary><div class="menu">
       <button type="button" data-go="log">Activity log <span>›</span></button>
-      <button type="button" class="fin" data-go="errors">System errors <span>›</span></button>
+      <button type="button" class="fin" data-go="errors">Problems and refused requests <span>›</span></button>
       <button type="button" data-go="pin">Change my PIN <span>›</span></button>
       ${S.me.owner ? '<button type="button" data-go="admins">Admins and PINs <span>›</span></button><button type="button" data-go="popiastats">POPIA acceptance <span>›</span></button>' : ''}
       <button type="button" class="fin" data-go="tools">Repair tools <span>›</span></button>
@@ -781,9 +781,13 @@ async function dupsView() {
 async function errorsView() {
   busy(true);
   let rows = [];
-  try { rows = (await getDocs(query(collection(db, sp() + '/errors'), orderBy('at', 'desc'), limit(60)))).docs.map((d) => d.data()); } catch (e) { toast(e.message); } finally { busy(false); }
-  view(`<section>${back()}<h1>System errors</h1><p class="muted">Problems the system ran into. Members were shown a friendly message. Tell the owner if the same error keeps coming back.</p>
-    ${rows.length ? `<div class="card">${rows.map((r) => `<div class="urow"><span><b>${esc(fmtWhen(r.at))}</b> · ${esc(r.fn || '')}<br><span class="muted">${esc(r.message || '')}</span></span></div>`).join('')}</div>` : empty('No errors.')}</section>`);
+  try { rows = (await getDocs(query(collection(db, sp() + '/errors'), orderBy('at', 'desc'), limit(100)))).docs.map((d) => d.data()); } catch (e) { toast(e.message); } finally { busy(false); }
+  const sys = rows.filter((r) => r.kind === 'error' || (!r.kind && !r.code)).length, ref = rows.length - sys;
+  const TAG = { 'permission-denied': 'Not allowed', unauthenticated: 'Signed out', 'invalid-argument': 'Bad details', 'failed-precondition': 'Rule', 'resource-exhausted': 'Locked', 'not-found': 'Not found', 'already-exists': 'Already there', internal: 'System error' };
+  view(`<section>${back()}<h1>Problems and refused requests</h1>
+    <p class="muted">Members and admins were shown a friendly message each time. "Not allowed" is usually a wrong BP number, cellphone or secret code, or a sign-in that ran out. A "System error" is a fault: tell the owner if it keeps coming back. Nothing here includes codes or PINs.</p>
+    ${rows.length ? `<p class="lead"><b>${sys}</b> system errors · <b>${ref}</b> refused requests (latest 100)</p><div class="card">${rows.map((r) => `<div class="urow"><span><b>${esc(fmtWhen(r.at))}</b> · ${esc(TAG[r.code] || (r.kind === 'error' ? 'System error' : 'Refused'))}${r.fn ? ' · ' + esc(r.fn) : ''}<br>
+      <span class="muted">${esc(r.who || '')}${r.what ? ' · ' + esc(r.what) : ''}<br>${esc(r.message || '')}</span></span></div>`).join('')}</div>` : empty('Nothing yet. All good.')}</section>`);
 }
 function pinView() {
   view(`<section>${back()}<h1>Change my PIN</h1><div class="card"><p>Your PIN is for signing in with your name. Use 6 to 8 digits and keep it private.</p>
