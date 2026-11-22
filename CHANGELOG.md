@@ -5,6 +5,7 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 ## [Unreleased]
 
 ### Added
+- Members can sign in straight from the start page and land on their account, without going through My family first.
 - Credit: full admins can add credit to a member (for example after paying twice). When the next contribution call
   opens, a member whose credit covers it is marked as paid from credit automatically. Members see their credit on
   their page.
