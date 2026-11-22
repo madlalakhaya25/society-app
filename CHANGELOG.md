@@ -4,6 +4,10 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
+### Fixed
+- A page that fails to load (a network blip or a slow start on the server) now tries once more by itself. The admin member page
+  no longer says "Member not found" when the load failed: it says it could not load, with a Try again button.
+
 ### Added
 - Members can sign in straight from the start page and land on their account, without going through My family first.
 - Credit: full admins can add credit to a member (for example after paying twice). When the next contribution call

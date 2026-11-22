@@ -473,14 +473,20 @@ function findView(q) {
 async function memberView(bp) {
   view(`<section>${back('find', 'Find')}<h1>${esc(bp)}</h1><div class="skel"><i></i><i></i><i class="s"></i></div></section>`);
   busy(true);
-  let m, pays = [], reqs = [];
+  let m, pays = [], reqs = [], loadErr = '';
   try {
     m = (await getDoc(doc(db, `${sp()}/members/${bp}`))).data();
     const qs = [getDocs(query(collection(db, sp() + '/requests'), where('bp', '==', bp)))];
     if (full()) qs.push(getDocs(query(collection(db, sp() + '/payments'), where('bp', '==', bp))));
     const [r, p] = await Promise.all(qs); reqs = r.docs.map((d) => d.data()); pays = p ? p.docs.map((d) => d.data()) : [];
-  } catch (e) { toast(e.message); } finally { busy(false); }
+  } catch (e) { loadErr = e.message || 'Something went wrong.'; } finally { busy(false); }
+  if (loadErr && !m) {
+    view(`<section>${back('find', 'Find')}<h1>${esc(bp)}</h1><p class="err">Could not load this member: ${esc(loadErr)}</p><button class="btn" type="button" id="again">Try again</button></section>`);
+    $('again').onclick = () => memberView(bp);
+    return;
+  }
   if (!m) return view(`<section>${back('find', 'Find')}<h1>${esc(bp)}</h1><p class="err">Member not found.</p></section>`);
+  if (loadErr) toast(loadErr);
   const fam = m.family || [];
   view(`<section>${back('find', 'Find')}<h1>${esc(m.name)} ${esc(m.surname)}</h1>
     <div class="card">${kv([['BP number', m.bp], ['Cellphone', m.cell], ['Status', m.status], ['Registration fee', (m.regFee || {}).status === 'paid' ? 'Paid' : (m.status === 'active' && m.regFee && m.regFee.due && m.regFee.due.toMillis && m.regFee.due.toMillis() < Date.now() ? 'Not paid: membership PAUSED until an admin confirms it' : 'Not paid')], ['Joined', fmtDate(m.joinedAt)], ...(full() ? [['Credit', Number(m.credit) > 0 ? 'R' + m.credit + ' (pays the next contribution call)' : 'None']] : []), ['Support', m.onHold ? 'On hold (' + m.onHold.callId + ' not paid)' : 'Normal'], ['Privacy accepted', m.popia ? 'Yes' : 'Not yet']])}

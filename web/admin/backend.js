@@ -116,8 +116,9 @@ export async function call(fn, data = {}) {
   else { const t = await admin.accessToken(); if (t) headers.Authorization = `Bearer ${t}`; }
   let r;
   try { r = await fetch(API, { method: 'POST', headers, body: JSON.stringify({ fn, data }) }); }
-  catch { throw new Error('Could not reach the system. Check your data and try again.'); }
+  catch { const e = new Error('Could not reach the system. Check your data and try again.'); e.network = true; throw e; }
   const b = await r.json().catch(() => ({}));
+  if (!b.error && r.status >= 500) { const e = new Error('The system is busy. Please try again.'); e.network = true; throw e; }
   if (b.error) {
     if (b.error.code === 'unauthenticated' && member.token) member.signOut();
     if (b.error.code === 'unauthenticated' && admin.pinToken) put('session', 'adminPin', null);
@@ -136,12 +137,17 @@ export const limit = (n) => ({ limit: n });
 export const query = (c, ...parts) => parts.reduce((q, p) => ({ ...q, where: p.where ? q.where.concat([p.where]) : q.where,
   orderBy: p.orderBy || q.orderBy, limit: p.limit || q.limit }), c);
 
+/** Reading is safe to repeat, so one quick second try hides a network blip or a slow start on the server. */
+async function readCall(data) {
+  try { return await call('read', data); }
+  catch (e) { if (!e.network) throw e; await new Promise((ok) => setTimeout(ok, 700)); return call('read', data); }
+}
 export async function getDoc(ref) {
-  const r = await call('read', { path: ref.path });
+  const r = await readCall({ path: ref.path });
   return { exists: () => r.exists, data: () => r.data || undefined };
 }
 export async function getDocs(q) {
-  const r = await call('read', { parent: q.parent, where: q.where, orderBy: q.orderBy, limit: q.limit });
+  const r = await readCall({ parent: q.parent, where: q.where, orderBy: q.orderBy, limit: q.limit });
   const docs = r.docs.map((d) => ({ id: d.id, data: () => d.data }));
   return { docs, size: docs.length, empty: !docs.length, forEach: (f) => docs.forEach(f) };
 }
