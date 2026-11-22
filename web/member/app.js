@@ -88,6 +88,7 @@ async function loadAcct() {
 const ms = (t) => (t && t.toMillis ? t.toMillis() : 0);
 async function renderAcct() {
   const box = $('acct');
+  $('signcard').classList.toggle('hide', !!member.token);
   if (!member.token) { box.classList.add('hide'); $('notice').classList.add('hide'); nudge('tile-pay', 0); nudge('tile-family', 0); return; }
   try {
     if (!ME) await loadMe();
@@ -461,7 +462,8 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catc
 document.addEventListener('click', (ev) => {
   const t = ev.target.closest('[data-go]'); if (!t) return;
   const v = t.getAttribute('data-go');
-  if (['family', 'pay', 'report'].includes(v)) needMember(v).catch((e) => alertBox(e)); else show(v);
+  if (v === 'mine') needMember('home').catch((e) => alertBox(e));
+  else if (['family', 'pay', 'report'].includes(v)) needMember(v).catch((e) => alertBox(e)); else show(v);
 });
 function alertBox(e) { show('home'); const p = document.createElement('p'); p.className = 'err'; p.textContent = e.message || String(e); $('v-home').prepend(p); setTimeout(() => p.remove(), 6000); }
 loadSociety().catch(() => {});
