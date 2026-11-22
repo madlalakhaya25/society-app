@@ -1,0 +1,33 @@
+// Copyright (c) 2026 Khaya Madlala. All rights reserved.
+// Refused requests are kept for the admins' Problems page, without anything the person typed.
+import test from 'node:test';
+import assert from 'node:assert';
+import { client, seed, codeHash, newSid, adminToken, errOf } from './helpers.mjs';
+
+const SID = newSid('errlog');
+const A = client(), M = client();
+const EMAIL = `a-${SID.slice(-6)}@test.local`;
+
+test.before(async () => {
+  await seed({
+    [`societies/${SID}`]: { name: 'Error Log Test', regFee: 65, levy: 65, maxMembers: 10, popiaVersion: '2026-11', owners: [EMAIL] },
+    [`societies/${SID}/admins/${EMAIL}`]: { email: EMAIL, name: 'Admin A', role: 'full' },
+    [`societies/${SID}/members/BP-0001`]: { bp: 'BP-0001', name: 'One', surname: 'Errlog', cell: '0821230000', status: 'active', regFee: { status: 'paid' }, popia: { version: '2026-11' } },
+    [`societies/${SID}/private/codes/members/BP-0001`]: { hash: await codeHash(SID, 'BP-0001', '1234') },
+  });
+});
+
+test('a wrong sign-in is logged with the BP number but never the code or phone number', async () => {
+  const msg = await errOf(M.call('memberSignIn', { sid: SID, bp: '1', cell: '0821230000', code: '9999' }));
+  assert.match(msg, /could not match/i);
+  A.asAdmin(await adminToken(EMAIL));
+  const { docs } = await A.call('read', { parent: `societies/${SID}/errors`, orderBy: ['at', 'desc'], limit: 20 });
+  const row = docs.map((d) => d.data).find((d) => d.fn === 'memberSignIn');
+  assert.ok(row, 'the refusal is on the Problems page');
+  assert.strictEqual(row.code, 'permission-denied');
+  assert.strictEqual(row.kind, 'refused');
+  assert.strictEqual(row.who, 'not signed in');
+  assert.strictEqual(row.what, '1');
+  const text = JSON.stringify(row);
+  assert.ok(!text.includes('9999') && !text.includes('0821230000'), 'no code or phone number is kept');
+});

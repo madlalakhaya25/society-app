@@ -107,6 +107,18 @@ export const admin = {
   },
 };
 
+/* ---------- friendly messages ---------- */
+const SORRY = 'Something went wrong on our side. Please try again in a moment. If it keeps happening, tell an admin.';
+/** Turn a server answer into plain words for the person using the page. Messages we wrote ourselves pass through. */
+function friendly(code, message, status) {
+  const m = String(message || '');
+  if (code === 'unauthenticated') return 'Your sign-in has ended. Please sign in again.';
+  if (code === 'permission-denied' && /insufficient permissions/i.test(m)) return 'You do not have access to that. If this is a mistake, sign in again or ask an admin.';
+  if (code === 'not-found' && /unknown action/i.test(m)) return 'This page is out of date. Please close it and open it again.';
+  if (code === 'internal' || status >= 500 || /TypeError|undefined|Cannot read|SQL|Exception|ECONN|fetch failed|\bat \w+[.(]/i.test(m)) return SORRY;
+  return m || SORRY;
+}
+
 /* ---------- calling the server ---------- */
 /** Run a server action. Throws an Error with a message meant for the person using the page. */
 export async function call(fn, data = {}) {
@@ -116,13 +128,13 @@ export async function call(fn, data = {}) {
   else { const t = await admin.accessToken(); if (t) headers.Authorization = `Bearer ${t}`; }
   let r;
   try { r = await fetch(API, { method: 'POST', headers, body: JSON.stringify({ fn, data }) }); }
-  catch { const e = new Error('Could not reach the system. Check your data and try again.'); e.network = true; throw e; }
+  catch { const e = new Error('We could not reach the system. Please check your internet connection and try again.'); e.network = true; throw e; }
   const b = await r.json().catch(() => ({}));
-  if (!b.error && r.status >= 500) { const e = new Error('The system is busy. Please try again.'); e.network = true; throw e; }
+  if (!b.error && r.status >= 500) { const e = new Error(SORRY); e.network = true; throw e; }
   if (b.error) {
     if (b.error.code === 'unauthenticated' && member.token) member.signOut();
     if (b.error.code === 'unauthenticated' && admin.pinToken) put('session', 'adminPin', null);
-    const e = new Error(b.error.message || 'Something went wrong. Please try again.'); e.code = b.error.code; throw e;
+    const e = new Error(friendly(b.error.code, b.error.message, r.status)); e.code = b.error.code; throw e;
   }
   return revive(b.result);
 }
@@ -151,3 +163,23 @@ export async function getDocs(q) {
   const docs = r.docs.map((d) => ({ id: d.id, data: () => d.data }));
   return { docs, size: docs.length, empty: !docs.length, forEach: (f) => docs.forEach(f) };
 }
+
+/* ---------- a gentle notice when the phone is offline, and a safety net for anything unexpected ---------- */
+(function installSafetyNet() {
+  if (typeof window === 'undefined' || window.__safetyNet) return;
+  window.__safetyNet = true;
+  const el = (css, text) => { const d = document.createElement('div'); d.setAttribute('role', 'status'); d.style.cssText = css; d.textContent = text; return d; };
+  const bar = el('position:fixed;left:0;right:0;top:0;z-index:99;background:#8A1C12;color:#fff;text-align:center;padding:10px 14px;font:600 15px system-ui,sans-serif;display:none', 'You are offline. Please check your internet connection.');
+  const note = el('position:fixed;left:12px;right:12px;bottom:16px;z-index:99;background:#1A2233;color:#fff;border-radius:12px;padding:14px 16px;font:600 16px system-ui,sans-serif;display:none;box-shadow:0 6px 20px rgba(0,0,0,.25)', '');
+  const sync = () => { bar.style.display = navigator.onLine ? 'none' : 'block'; };
+  const mount = () => { document.body.append(bar, note); sync(); };
+  document.body ? mount() : document.addEventListener('DOMContentLoaded', mount);
+  window.addEventListener('online', sync); window.addEventListener('offline', sync);
+  let t;
+  window.addEventListener('unhandledrejection', (ev) => {
+    ev.preventDefault();
+    const r = ev.reason;
+    note.textContent = r && (r.code || r.network) ? r.message : SORRY; // our own messages are already plain; anything else gets the general one
+    note.style.display = 'block'; clearTimeout(t); t = setTimeout(() => { note.style.display = 'none'; }, 6000);
+  });
+})();

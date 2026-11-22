@@ -72,10 +72,27 @@ async function caller(req) {
   return adminFromToken(bearer);
 }
 
-async function recordError(sid, fn, e) {
+/**
+ * Keep a short record of every refused request and every system error, for the admins' "Problems" page.
+ * What is kept: when, which action, the kind of caller, the BP number or page asked for, and the reason.
+ * Never kept: codes, PINs, cellphone numbers or anything else the person typed. At most 150 an hour.
+ */
+async function recordIssue(token, fn, data, e, kind) {
   try {
-    if (!/^[a-z0-9-]{3,40}$/.test(String(sid || ''))) return;
-    await env.db.collection(`societies/${sid}/errors`).add({ at: new Date(), fn, message: String(e && e.message || e).slice(0, 500) });
+    const sid = String((data && data.sid) || (token && token.sid) || '');
+    if (!/^[a-z0-9-]{3,40}$/.test(sid)) return;
+    const hourKey = Math.floor(Date.now() / 36e5);
+    const ref = env.db.doc(`societies/${sid}/private/errlog`);
+    const cur = (await ref.get()).data() || {};
+    const n = cur.hourKey === hourKey ? (cur.count || 0) : 0;
+    if (n >= 150) return;
+    await ref.set({ hourKey, count: n + 1 });
+    const who = !token ? 'not signed in' : token.role === 'member' ? `member ${token.bp}` : `admin ${token.email || ''}${token.via === 'pin' ? ' (PIN)' : ''}`;
+    const what = fn === 'read' ? String((data && (data.path || data.parent)) || '').replace(/^societies\/[^/]+\//, '').slice(0, 80)
+      : (data && data.bp ? String(data.bp).slice(0, 12) : '');
+    await env.db.collection(`societies/${sid}/errors`).add({
+      at: new Date(), fn, kind, code: (e && e.code) || 'internal', who, what, message: String((e && e.message) || e).slice(0, 300),
+    });
   } catch { /* never let error logging hide the original error */ }
 }
 
@@ -98,17 +115,21 @@ export async function handle(req) {
   const fn = String((body && body.fn) || '');
   const data = (body && body.data) || {};
   if (fn === 'ping') return json(200, { result: 'ok' }); // the 6-hourly keep-alive ping (see the keep_warm migration)
+  let token = null;
   try {
-    const token = await caller(req);
+    token = await caller(req);
     let result;
     if (fn === 'read') result = await read(token, data);
     else if (ACTIONS[fn]) result = await ACTIONS[fn]({ auth: token ? { uid: token.uid || '', token } : null, data });
     else throw new ApiError('not-found', 'Unknown action.');
     return json(200, { result: result === undefined ? null : result });
   } catch (e) {
-    if (e instanceof ApiError) return json(STATUS[e.code] || 400, { error: { code: e.code, message: e.message } });
+    if (e instanceof ApiError) {
+      if (fn !== 'ping') await recordIssue(token, fn, data, e, 'refused');
+      return json(STATUS[e.code] || 400, { error: { code: e.code, message: e.message } });
+    }
     console.error(fn, e);
-    await recordError(data.sid, fn, e);
+    await recordIssue(token, fn, data, e, 'error');
     return json(500, { error: { code: 'internal', message: 'Something went wrong. Please try again.' } });
   }
 }
