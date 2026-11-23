@@ -83,7 +83,13 @@ export const submitPayment = onCall(async (req) => {
     ]);
     const owed = rules.owedItems(society, member, callsSnap.docs.map((x) => ({ id: x.id, ...x.data() })), pendingSnap.docs.map((x) => x.data()));
     const open = new Set(owed.map((o) => o.no));
-    const items = (Array.isArray(d.items) ? d.items : []).map(String).filter((n) => open.has(n));
+    const ask = (Array.isArray(d.items) ? d.items : []).map(String);
+    const items = ask.filter((n) => open.has(n));
+    const adv = rules.advanceCount(ask);
+    if (adv) {
+      if (adv > rules.advanceRoom(society, member, pendingSnap.docs.map((x) => x.data()))) fail(`You can pay at most ${rules.MAX_ADVANCE} contributions in advance, counting any credit you already have.`);
+      items.push('ADV' + adv);
+    }
     if (!items.length) fail('Please tick what you paid for.');
     const amount = Number(d.amount);
     if (!(amount > 0 && amount < 100000)) fail('Please check the amount.');
@@ -92,7 +98,7 @@ export const submitPayment = onCall(async (req) => {
     const method = ['EFT', 'Cash deposit', 'Cash to an admin'].includes(d.method) ? d.method : 'Other';
     const f = takeFile(d.file, MAX_PAY_BYTES, 'The file is too large (3 MB at most). Please send a photo of the slip instead.');
 
-    const due = owed.filter((o) => items.includes(o.no)).reduce((t, o) => t + o.amount, 0);
+    const due = owed.filter((o) => items.includes(o.no)).reduce((t, o) => t + o.amount, 0) + adv * Number(society.levy || 0);
     const checks = [];
     if (amount !== due) checks.push(`Amount R${amount} does not match the R${due} due`);
 

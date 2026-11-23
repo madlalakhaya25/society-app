@@ -2,6 +2,16 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.6.0] - 2026-11-23
+
+### Added
+- Pay in advance: members can pay 1 to 6 contributions ahead on the Pay page. Once an admin confirms, the money is held
+  as credit and pays the next contribution calls by itself. At most 6 can be held at a time (credit plus advances waiting).
+  Admins can record cash for an advance through the server; the admin screen for it comes later.
+
+### Changed
+- The contribution for each bereavement call is now R75 (the registration fee stays R65). Calls already open keep their amount.
+
 ## [1.5.0] - 2026-11-23
 
 ### Changed
