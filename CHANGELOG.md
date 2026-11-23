@@ -2,6 +2,13 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.10.0] - 2026-11-23
+
+### Changed
+- "Add your family" is one quick screen: four rows ready to fill (next of kin and three people), the surname filled in from the
+  member, the relationship chosen from a list, one tick and one Save. What a member has typed is kept for the rest of the visit
+  if the page is closed or reloaded, and cleared once the list is saved.
+
 ## [1.9.0] - 2026-11-23
 
 ### Changed
