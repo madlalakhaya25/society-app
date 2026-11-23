@@ -181,10 +181,8 @@ export const adminDecidePayment = onCall(async (req) => {
   return { ok: true, thanks };
 });
 
-/** An admin records cash handed to them; another admin confirms it. */
-export const adminRecordCash = onCall(async (req) => {
-  const { sid, bp, items, amount, paidOn } = req.data || {};
-  const { admin, society } = await asAdmin(req, sid, { full: true });
+/** Shared by cash and bank deposits: checks the items and amount, then files a to-check payment for a different admin to confirm. */
+async function filePayment(sid, admin, society, { bp, items, amount, paidOn, method, from, defaultAll }) {
   const m = await db().doc(`societies/${sid}/members/${codes.normBp(bp)}`).get();
   if (!m.exists) fail('Member not found.');
   const member = m.data();
@@ -192,25 +190,82 @@ export const adminRecordCash = onCall(async (req) => {
   const pend = await db().collection(`societies/${sid}/payments`).where('bp', '==', member.bp).where('status', '==', 'to-check').get();
   const owed = rules.owedItems(society, member, calls.docs.map((d) => ({ id: d.id, ...d.data() })), pend.docs.map((d) => d.data()));
   const open = new Set(owed.map((o) => o.no));
-  const its = (items || []).map(String).filter((x) => open.has(x));
-  const adv = rules.advanceCount((items || []).map(String));
+  const amt = Number(amount);
+  if (!(amt > 0 && amt < 100000)) fail('Please check the amount.');
+  let asked = (items || []).map(String);
+  if (!asked.length && defaultAll && owed.reduce((t, o) => t + o.amount, 0) === amt) asked = owed.map((o) => o.no);
+  const its = asked.filter((x) => open.has(x));
+  const adv = rules.advanceCount(asked);
   if (adv) {
     if (adv > rules.advanceRoom(society, member, pend.docs.map((d) => d.data()))) fail(`At most ${rules.MAX_ADVANCE} contributions can be paid in advance, counting any credit the member already has.`);
     its.push('ADV' + adv);
   }
-  if (!its.length) fail('Choose what the cash was for.');
-  const amt = Number(amount);
-  if (!(amt > 0 && amt < 100000)) fail('Please check the amount.');
+  if (!its.length) fail('Choose what the payment was for.');
   if (!rules.validPastDate(String(paidOn || ''), 2020)) fail('Please check the date.');
   const due = owed.filter((o) => its.includes(o.no)).reduce((t, o) => t + o.amount, 0) + adv * Number(society.levy || 0);
   const no = await nextNo(sid, 'nextPay', 'P-');
   await db().doc(`societies/${sid}/payments/${no}`).set({
-    no, bp: member.bp, member: `${member.name} ${member.surname}`.trim(), items: its, amount: amt, paidOn, method: 'Cash to an admin',
-    from: `Admin: ${admin.name}`, recordedBy: admin.email, file: '', checks: amt !== due ? `Amount R${amt} does not match the R${due} due` : '',
+    no, bp: member.bp, member: `${member.name} ${member.surname}`.trim(), items: its, amount: amt, paidOn, method, from,
+    recordedBy: admin.email, file: '', checks: amt !== due ? `Amount R${amt} does not match the R${due} due` : '',
     status: 'to-check', receivedAt: FieldValue.serverTimestamp(),
   });
-  await log(sid, admin, 'Recorded cash', `${no} ${member.bp} R${amt}`);
-  return { payNo: no };
+  return { no, bp: member.bp, amt };
+}
+
+/** An admin records cash handed to them; another admin confirms it. */
+export const adminRecordCash = onCall(async (req) => {
+  const { sid, bp, items, amount, paidOn } = req.data || {};
+  const { admin, society } = await asAdmin(req, sid, { full: true });
+  const r = await filePayment(sid, admin, society, { bp, items, amount, paidOn, method: 'Cash to an admin', from: `Admin: ${admin.name}` });
+  await log(sid, admin, 'Recorded cash', `${r.no} ${r.bp} R${r.amt}`);
+  return { payNo: r.no };
+});
+
+/* ---------------- bank deposits that are not linked to a member ---------------- */
+
+const depPub = (d) => ({ id: d.id, date: d.date, desc: d.desc, amount: d.amount, group: d.group || '', hint: d.hint || '', status: d.status || 'open', bp: d.bp || '', payNo: d.payNo || '' });
+
+export const adminDeposits = onCall(async (req) => {
+  const { sid } = req.data || {};
+  await asAdmin(req, sid);
+  const all = (await db().collection(`societies/${sid}/deposits`).get()).docs.map((d) => depPub({ id: d.id, ...d.data() }));
+  const open = all.filter((d) => d.status === 'open').sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  return { open, done: all.length - open.length, total: open.reduce((t, d) => t + Number(d.amount || 0), 0) };
+});
+
+export const adminDepositAdd = onCall(async (req) => {
+  const { sid, date, desc, amount } = req.data || {};
+  const { admin } = await asAdmin(req, sid, { full: true });
+  const amt = Number(amount);
+  const d = String(desc || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+  if (d.length < 3) fail('Copy the description from the bank statement.');
+  if (!(amt > 0 && amt < 100000)) fail('Please check the amount.');
+  if (!rules.validPastDate(String(date || ''), 2020)) fail('Please check the date.');
+  const ref = db().collection(`societies/${sid}/deposits`).doc();
+  await ref.set({ id: ref.id, date, desc: d, amount: amt, status: 'open', addedBy: admin.name || 'Admin', at: new Date() });
+  await log(sid, admin, 'Added unlinked deposit', `R${amt} ${d}`);
+  return { ok: true, id: ref.id };
+});
+
+/** Link a deposit to a member: files a to-check payment (a different admin confirms), or sets the deposit aside. */
+export const adminDepositAssign = onCall(async (req) => {
+  const { sid, id, bp, items, ignore, reason } = req.data || {};
+  const { admin, society } = await asAdmin(req, sid, { full: true });
+  const ref = db().doc(`societies/${sid}/deposits/${String(id || '').replace(/[^A-Za-z0-9]/g, '')}`);
+  const cur = await ref.get();
+  if (!cur.exists) fail('That deposit was not found.');
+  const d = cur.data();
+  if (d.status && d.status !== 'open') fail('That deposit has already been dealt with.');
+  if (ignore) {
+    if (String(reason || '').trim().length < 3) fail('Say why it is being set aside (for example "not a member payment").');
+    await ref.set({ ...d, status: 'set aside', note: String(reason).trim().slice(0, 120), by: admin.name || 'Admin', decidedAt: new Date() });
+    await log(sid, admin, 'Set aside a deposit', `R${d.amount} ${d.desc}`);
+    return { ok: true };
+  }
+  const r = await filePayment(sid, admin, society, { bp, items, amount: d.amount, paidOn: d.date, method: 'Bank deposit', from: `Bank statement: ${d.desc}`.slice(0, 120), defaultAll: true });
+  await ref.set({ ...d, status: 'assigned', bp: r.bp, payNo: r.no, by: admin.name || 'Admin', decidedAt: new Date() });
+  await log(sid, admin, 'Linked a deposit', `${r.no} ${r.bp} R${r.amt}`);
+  return { payNo: r.no };
 });
 
 /* ---------------- family lists ---------------- */
