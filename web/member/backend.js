@@ -13,6 +13,8 @@ const URL_ = LOCAL ? 'http://127.0.0.1:54321' : SUPABASE_URL;
 const KEY = LOCAL ? 'sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH' : SUPABASE_KEY;
 const API = `${URL_}/functions/v1/api`;
 export const isLocal = LOCAL;
+/** The app's version (Semantic Versioning); a test keeps it in step with CHANGELOG.md. */
+export const VERSION = '1.3.0';
 
 /* ---------- dates: stored as { $date }, used as Timestamp-like objects ---------- */
 class Stamp {
@@ -110,7 +112,7 @@ export const admin = {
 /* ---------- friendly messages ---------- */
 const SORRY = 'Something went wrong on our side. Please try again in a moment. If it keeps happening, tell an admin.';
 /** Turn a server answer into plain words for the person using the page. Messages we wrote ourselves pass through. */
-function friendly(code, message, status) {
+export function friendly(code, message, status) {
   const m = String(message || '');
   if (code === 'unauthenticated') return 'Your sign-in has ended. Please sign in again.';
   if (code === 'permission-denied' && /insufficient permissions/i.test(m)) return 'You do not have access to that. If this is a mistake, sign in again or ask an admin.';

@@ -14,6 +14,9 @@ import * as adminpin from './adminpin.js';
 import * as family from './family.js';
 import * as messages from './messages.js';
 import { dailyCheck } from './daily.js';
+import * as usage from './usage.js';
+import * as codes from './codes.js';
+import { VERSION } from './version.js';
 
 const ACTIONS = {
   memberSignIn: signin.memberSignIn,
@@ -21,7 +24,7 @@ const ACTIONS = {
   requestStatus: member.requestStatus, findMyNumber: member.findMyNumber,
   memberRequestAddPerson: admin.memberRequestAddPerson,
   adminActivate: admin.adminActivate, adminAcceptPopia: admin.adminAcceptPopia, adminSetAdmin: admin.adminSetAdmin,
-  adminDecidePayment: admin.adminDecidePayment, adminRecordCash: admin.adminRecordCash, adminAddCredit: admin.adminAddCredit, adminFamily: admin.adminFamily,
+  adminDecidePayment: admin.adminDecidePayment, adminRecordCash: admin.adminRecordCash, adminUsage: usage.adminUsage, adminAddCredit: admin.adminAddCredit, adminFamily: admin.adminFamily,
   adminDecideApproval: admin.adminDecideApproval, adminUpdateRequest: admin.adminUpdateRequest, adminCloseCall: admin.adminCloseCall,
   adminAddMember: admin.adminAddMember, adminMember: admin.adminMember, adminFileLink: admin.adminFileLink,
   adminRebuildRoster: admin.adminRebuildRoster, adminRunHoldCheck: admin.adminRunHoldCheck,
@@ -97,6 +100,9 @@ async function recordIssue(token, fn, data, e, kind) {
   } catch { /* never let error logging hide the original error */ }
 }
 
+/** What the usage page counts when it succeeds. */
+const COUNTED = { memberSignIn: 'signIn', submitPayment: 'slip', adminRecordCash: 'cash', submitRequest: 'claim', memberSaveFamily: 'family', acceptPopia: 'popia' };
+
 export async function handle(req) {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   if (req.method !== 'POST') return json(405, { error: { code: 'invalid-argument', message: 'POST only' } });
@@ -115,7 +121,7 @@ export async function handle(req) {
 
   const fn = String((body && body.fn) || '');
   const data = (body && body.data) || {};
-  if (fn === 'ping') return json(200, { result: 'ok' }); // the 6-hourly keep-alive ping (see the keep_warm migration)
+  if (fn === 'ping') return json(200, { result: 'ok', version: VERSION }); // the 6-hourly keep-alive ping (see the keep_warm migration)
   if (fn === 'dailyCheck') { try { return json(200, { result: await dailyCheck() }); } catch (e) { console.error('dailyCheck', e); return json(500, { error: { code: 'internal', message: 'Check failed.' } }); } } // the midnight job; safe to repeat
   let token = null;
   try {
@@ -124,10 +130,12 @@ export async function handle(req) {
     if (fn === 'read') result = await read(token, data);
     else if (ACTIONS[fn]) result = await ACTIONS[fn]({ auth: token ? { uid: token.uid || '', token } : null, data });
     else throw new ApiError('not-found', 'Unknown action.');
+    if (COUNTED[fn]) await usage.track(String(data.sid || (token && token.sid) || ''), COUNTED[fn], fn === 'memberSignIn' ? codes.normBp(data.bp) : undefined);
     return json(200, { result: result === undefined ? null : result });
   } catch (e) {
     if (e instanceof ApiError) {
       if (fn !== 'ping') await recordIssue(token, fn, data, e, 'refused');
+      if (fn === 'memberSignIn' && e.code === 'permission-denied') await usage.track(String(data.sid || ''), 'signInFail');
       return json(STATUS[e.code] || 400, { error: { code: e.code, message: e.message } });
     }
     console.error(fn, e);
