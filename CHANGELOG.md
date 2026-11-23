@@ -2,6 +2,11 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.7.0] - 2026-11-23
+
+### Added
+- Members have a Sign out link on the start page (shown while signed in), useful on shared phones.
+
 ## [1.6.1] - 2026-11-23
 
 ### Fixed

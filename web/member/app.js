@@ -86,9 +86,14 @@ async function loadAcct() {
   return ACCT;
 }
 const ms = (t) => (t && t.toMillis ? t.toMillis() : 0);
+$('signout').onclick = () => {
+  member.signOut(); ME = null; ACCT = null; NEXT = 'home';
+  renderAcct(); show('home');
+};
 async function renderAcct() {
   const box = $('acct');
   $('signcard').classList.toggle('hide', !!member.token);
+  $('signout-row').classList.toggle('hide', !member.token);
   if (!member.token) { box.classList.add('hide'); $('notice').classList.add('hide'); nudge('tile-pay', 0); nudge('tile-family', 0); return; }
   try {
     if (!ME) await loadMe();
