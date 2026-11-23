@@ -22,6 +22,8 @@ test('before the lock members can add; after it only admins can', async () => {
   M.asMember((await M.call('memberSignIn', { sid: SID, bp: 'BP-0001', cell: '0821230000', code: '1234' })).token);
   A.asAdmin(await adminToken(E)); await A.call('adminActivate', {}); await A.call('adminAcceptPopia', { sid: SID, agree: true });
   await M.call('memberSaveFamily', { people: [person], confirm: true });
+  // before the lock, a paid member who already has a list can still add people
+  await M.call('memberSaveFamily', { people: [{ ...person, name: 'Lerato' }], confirm: true });
   // move the lock time to the past
   await seed({ [`societies/${SID}`]: { familyLockAt: new Date(Date.now() - 1000) } }, true);
   assert.match(await errOf(M.call('memberSaveFamily', { people: [{ ...person, name: 'Thabo' }], confirm: true })), /closed/);

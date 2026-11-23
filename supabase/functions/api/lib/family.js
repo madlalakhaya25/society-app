@@ -10,9 +10,10 @@ const MAX = 14, ALLOW_DAYS = 7;
 const clean = (v, n) => String(v || '').replace(/\s+/g, ' ').trim().slice(0, n);
 
 /** Can this member add people directly right now? */
-export function familyOpen(member, now = Date.now()) {
+export function familyOpen(member, now = Date.now(), lockAt = 0) {
   const live = (member.family || []).filter((p) => !p.deceasedAt);
   if (!live.length) return true; // first registration, as with the old form
+  if (lockAt && now < lockAt && (member.regFee || {}).status === 'paid') return true; // until lists close, paid members can add
   return rules.toMs(member.familyOpenUntil) > now;
 }
 
@@ -20,7 +21,7 @@ export const memberSaveFamily = onCall(async (req) => {
   const t = req.auth && req.auth.token;
   if (!t || t.role !== 'member') throw new HttpsError('unauthenticated', 'Please sign in again.');
   const { sid, bp } = t;
-  await assertNotLocked(sid);
+  const { at: lockAt } = await assertNotLocked(sid);
   const people = (Array.isArray(req.data?.people) ? req.data.people : []).map((p) => ({
     name: clean(p.name, 60), surname: clean(p.surname, 40), relationship: clean(p.relationship, 40),
     role: p.role === 'next-of-kin' ? 'next-of-kin' : 'dependent', cell: codes.normCell(p.cell) || '',
@@ -35,7 +36,7 @@ export const memberSaveFamily = onCall(async (req) => {
   let added = 0;
   await withMember(sid, bp, async (m, tx) => {
     if (m.status === 'left') fail('This membership has ended. Please speak to an admin.');
-    if (!familyOpen(m)) fail('Your family list is closed for changes. Ask an admin to allow changes, or send each person for approval.');
+    if (!familyOpen(m, Date.now(), lockAt)) fail('Your family list is closed for changes. Ask an admin to allow changes, or send each person for approval.');
     const live = (m.family || []).filter((p) => !p.deceasedAt);
     if (live.length + people.length > MAX) fail(`A family list can have ${MAX} people. You can add ${Math.max(0, MAX - live.length)} more.`);
     const hasNok = live.some((p) => p.role === 'next-of-kin');
