@@ -240,7 +240,7 @@ function renderFamily() {
 function familyOpen() {
   const live = (ME.family || []).filter((p) => !p.deceasedAt);
   const until = ME.familyOpenUntil && ME.familyOpenUntil.toMillis ? ME.familyOpenUntil.toMillis() : 0;
-  return !live.length || until > Date.now();
+  return !live.length || until > Date.now() || (lockAt() > Date.now() && (ME.regFee || {}).status === 'paid');
 }
 const RELS = ['Spouse', 'Son', 'Daughter', 'Mother', 'Father', 'Brother', 'Sister', 'Grandchild', 'Grandmother', 'Grandfather', 'Aunt', 'Uncle', 'Niece', 'Nephew', 'Cousin', 'Mother-in-law', 'Father-in-law', 'Other'];
 function famRow(i, nok) {

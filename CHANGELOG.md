@@ -2,6 +2,12 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.11.0] - 2026-11-23
+
+### Changed
+- Until family lists close, every member who has paid the registration fee sees the one-page "Add your family" form, even if
+  they already have a list (people already on it stay). After the closing time only admins can add people.
+
 ## [1.10.0] - 2026-11-23
 
 ### Changed

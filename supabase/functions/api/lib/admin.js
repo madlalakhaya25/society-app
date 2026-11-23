@@ -239,6 +239,7 @@ export async function assertNotLocked(sid, now = Date.now()) {
   const soc = (await db().doc(`societies/${sid}`).get()).data() || {};
   const at = rules.toMs(soc.familyLockAt);
   if (at && now >= at) fail('Family lists are now closed, so members can no longer add or change people. Please speak to an admin and they will do it for you.');
+  return { soc, at };
 }
 
 export const memberRequestAddPerson = onCall(async (req) => {
