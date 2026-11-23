@@ -13,6 +13,7 @@ import { migrateImport, backupExport } from './migrate.js';
 import * as adminpin from './adminpin.js';
 import * as family from './family.js';
 import * as messages from './messages.js';
+import { dailyCheck } from './daily.js';
 
 const ACTIONS = {
   memberSignIn: signin.memberSignIn,
@@ -115,6 +116,7 @@ export async function handle(req) {
   const fn = String((body && body.fn) || '');
   const data = (body && body.data) || {};
   if (fn === 'ping') return json(200, { result: 'ok' }); // the 6-hourly keep-alive ping (see the keep_warm migration)
+  if (fn === 'dailyCheck') { try { return json(200, { result: await dailyCheck() }); } catch (e) { console.error('dailyCheck', e); return json(500, { error: { code: 'internal', message: 'Check failed.' } }); } } // the midnight job; safe to repeat
   let token = null;
   try {
     token = await caller(req);

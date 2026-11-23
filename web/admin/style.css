@@ -298,3 +298,6 @@ textarea{width:100%;padding:10px 12px;font:15px/1.4 ui-monospace,Menlo,monospace
 .gbtn{border-color:#C9D1DE;color:#1A2233;margin-top:8px}
 .lgnote{display:flex;gap:8px;align-items:flex-start;color:var(--muted);font-size:14px;margin:14px 4px}
 .lgnote .ic{flex:none;margin-top:2px;stroke:var(--ok);fill:none;stroke-width:2}
+
+.pzcard{display:block;width:100%;text-align:left;border:2px solid #B42318;background:#FDECEA;margin:0 0 14px;cursor:pointer}
+.pzcard b{display:block;color:#8A1C12;font-size:19px}.pzcard span{display:block;color:#33405A;margin:4px 0}.pzcard i{font-style:normal;font-weight:800;color:#8A1C12}
