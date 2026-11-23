@@ -2,6 +2,12 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.9.0] - 2026-11-23
+
+### Changed
+- Adding credit now needs a payment number (checked to belong to that member) or a bank reference, so every credit points
+  to real money. The reference shows in the credit history. Taking credit off still needs only a reason.
+
 ## [1.8.0] - 2026-11-23
 
 ### Added
