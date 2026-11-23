@@ -391,15 +391,16 @@ export const adminAddCredit = onCall(async (req) => {
   const { sid, bp, amount, reason } = req.data || {};
   const { admin } = await asAdmin(req, sid, { full: true });
   const amt = Math.round(Number(amount));
-  if (!(amt >= 1 && amt <= 1000)) fail('Type an amount from R1 to R1000.');
+  if (!(Math.abs(amt) >= 1 && Math.abs(amt) <= 1000)) fail('Type an amount from R1 to R1000.');
   const why = String(reason || '').trim().slice(0, 120);
   if (why.length < 3) fail('Say why, for example "paid twice on the bank statement".');
   const B = codes.normBp(bp);
   await withMember(sid, B, async (m) => {
+    if (amt < 0 && Number(m.credit || 0) + amt < 0) fail(`${B} only has R${Number(m.credit || 0)} credit, so R${-amt} cannot be taken off.`);
     m.credit = Number(m.credit || 0) + amt;
     m.creditLog = (m.creditLog || []).concat([{ amount: amt, reason: why, by: admin.name, at: new Date() }]).slice(-20);
   });
-  await log(sid, admin, 'Added credit', `${B} R${amt}: ${why}`);
+  await log(sid, admin, amt < 0 ? 'Removed credit' : 'Added credit', `${B} R${Math.abs(amt)}: ${why}`);
   return { ok: true };
 });
 
