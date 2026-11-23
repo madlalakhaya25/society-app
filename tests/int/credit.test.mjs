@@ -33,6 +33,10 @@ test('credit pays the next contribution call, only when it covers it', async () 
   assert.match(await errOf(A.call('adminAddCredit', { sid: SID, bp: 'BP-0001', amount: 65, reason: '' })), /why/i);
   await A.call('adminAddCredit', { sid: SID, bp: 'BP-0001', amount: 65, reason: 'Paid twice on the bank statement' });
   assert.strictEqual((await readDoc(`societies/${SID}/members/BP-0001`)).credit, 65);
+  assert.match(await errOf(A.call('adminAddCredit', { sid: SID, bp: 'BP-0001', amount: -100, reason: 'Correction' })), /cannot be taken off/);
+  await A.call('adminAddCredit', { sid: SID, bp: 'BP-0001', amount: -20, reason: 'Counted twice' });
+  assert.strictEqual((await readDoc(`societies/${SID}/members/BP-0001`)).credit, 45);
+  await A.call('adminAddCredit', { sid: SID, bp: 'BP-0001', amount: 20, reason: 'Put back' });
 
   const { token } = await M.call('memberSignIn', { sid: SID, bp: 'BP-0003', cell: '0821230000', code: '1234' });
   M.asMember(token);

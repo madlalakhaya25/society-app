@@ -124,10 +124,12 @@ async function renderAcct() {
   const all = ACCT.payments.slice().sort((a, b) => ms(b.receivedAt) - ms(a.receivedAt));
   const label = { 'to-check': 'Being checked', confirmed: 'Confirmed', rejected: 'Not accepted' };
   const hist = all.length ? `<details class="mypays"><summary>All my payments (${all.length})</summary><table class="t"><thead><tr><th align="left">Payment</th><th align="left">For</th><th align="right">Amount</th></tr></thead><tbody>${all.map((p) => `<tr><td><b>${esc(p.no)}</b><br><span class="pst ${esc(p.status)}">${esc(label[p.status] || p.status)}</span></td><td>${esc((p.items || []).map((n) => (n === 'REG' ? 'Registration fee' : /^ADV[1-6]$/.test(n) ? `${n[3]} contribution${n[3] > 1 ? 's' : ''} paid in advance` : n)).join(', '))}<br><span class="muted">${esc(p.paidOn || '')}</span></td><td align="right">R${esc(p.amount)}</td></tr>`).join('')}</tbody></table></details>` : '';
+  const cl = (ME.creditLog || []).slice().reverse();
+  const credHist = cl.length ? `<details class="mypays"><summary>My credit (R${esc(ME.credit || 0)})</summary><table class="t"><tbody>${cl.map((c) => `<tr><td>${esc(c.reason)}<br><span class="muted">${esc(ms(c.at) ? new Date(ms(c.at)).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short' }) : '')}</span></td><td align="right">${c.amount < 0 ? '−' : '+'}R${esc(Math.abs(c.amount))}</td></tr>`).join('')}</tbody></table></details>` : '';
   nudge('tile-pay', owed + (fee && !paid && !pending.has('REG') ? 1 : 0));
   nudge('tile-family', live ? 0 : '!');
   renderNotice();
-  box.innerHTML = `<h2 class="sech" style="margin-top:6px">My account · ${esc(ME.bp)}</h2>${head}${rows.join('')}${hist}${hold ? '<p class="note" style="margin-top:10px">Your family’s support is on hold because a contribution is not paid yet.</p>' : ''}`;
+  box.innerHTML = `<h2 class="sech" style="margin-top:6px">My account · ${esc(ME.bp)}</h2>${head}${rows.join('')}${hist}${credHist}${hold ? '<p class="note" style="margin-top:10px">Your family’s support is on hold because a contribution is not paid yet.</p>' : ''}`;
   box.classList.remove('hide');
 }
 

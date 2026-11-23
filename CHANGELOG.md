@@ -2,6 +2,14 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.8.0] - 2026-11-23
+
+### Added
+- Full admins can take credit off a member (with a reason), as well as add it, so a mistake can be corrected. It cannot go
+  below zero.
+- Credit history: every credit change shows on the admin member page and on the member's own account ("My credit"), so
+  payments and credit always tally.
+
 ## [1.7.1] - 2026-11-23
 
 ### Fixed
