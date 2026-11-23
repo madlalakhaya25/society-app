@@ -173,9 +173,11 @@ async function home() {
       ${tile('week', 'i-cal', 'Weekly summary')}
       ${tile('dups', 'i-dups', 'People listed twice')}
       ${tile('notice', 'i-bell', 'Notice to members' + (S.soc.notice ? ' (showing)' : ''))}</div>
+    <button type="button" class="ideacard" data-go="ideas"><b>💡 Got an idea for the app?</b><span>Tell us what would make your work easier, or what is not working.</span></button>
     <details class="more"><summary>Settings and records</summary><div class="menu">
       <button type="button" data-go="log">Activity log <span>›</span></button>
       <button type="button" data-go="usage">How the app is doing <span>›</span></button>
+      <button type="button" data-go="ideas">Ideas and problems <span>›</span></button>
       <button type="button" class="fin" data-go="errors">Problems and refused requests <span>›</span></button>
       <button type="button" data-go="pin">Change my PIN <span>›</span></button>
       ${S.me.owner ? '<button type="button" data-go="admins">Admins and PINs <span>›</span></button><button type="button" data-go="popiastats">POPIA acceptance <span>›</span></button>' : ''}
@@ -783,6 +785,28 @@ async function dupsView() {
   }; });
 }
 
+async function ideasView() {
+  busy(true);
+  let r;
+  try { r = await run('adminIdeas', {}, false); } catch (e) { toast(e.message); } finally { busy(false); }
+  if (!r) return view(`<section>${back()}<h1>Ideas and problems</h1><p class="err">Could not load. Please try again.</p><button class="btn" type="button" data-go="ideas">Try again</button></section>`);
+  const ST = ['new', 'planned', 'doing', 'done', 'not now'];
+  const item = (i) => `<div class="idea"><div><span class="tag">${i.kind === 'bug' ? 'Problem' : 'Idea'}</span> <b>${esc(i.title)}</b></div>
+    ${i.details ? `<p>${esc(i.details)}</p>` : ''}<p class="muted">${esc(i.by)} · ${new Date(i.at).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short' })}${i.note ? ' · ' + esc(i.note) : ''}</p>
+    ${full() ? `<select data-idea="${esc(i.id)}" aria-label="Status">${ST.map((x) => `<option${x === i.status ? ' selected' : ''}>${x}</option>`).join('')}</select>` : `<span class="st">${esc(i.status)}</span>`}</div>`;
+  view(`<section>${back()}<h1>Ideas and problems</h1>
+    <p class="muted">This is our suggestion box. Tell us what would make the app better, or what is not working. Please do not put member names or phone numbers here.</p>
+    <label>What is it?<select id="ikind"><option value="idea">An idea</option><option value="bug">Something is not working</option></select></label>
+    <label>In a few words<input id="ititle" maxlength="100" placeholder="e.g. Show the member's photo on the list"></label>
+    <label>More detail (optional)<textarea id="idet" maxlength="600" rows="3"></textarea></label>
+    <button class="btn" type="button" id="isend">Send</button>
+    <h2 class="sec">What people have sent</h2>${r.items.length ? r.items.map(item).join('') : '<p class="muted">Nothing yet. Be the first!</p>'}</section>`);
+  $('isend').onclick = async () => {
+    try { await run('adminIdeaAdd', { kind: $('ikind').value, title: $('ititle').value, details: $('idet').value }); toast('Thank you! Your idea is in.'); ideasView(); } catch (e) { toast(e.message); }
+  };
+  document.querySelectorAll('select[data-idea]').forEach((el) => { el.onchange = async () => { try { await run('adminIdeaSet', { id: el.dataset.idea, status: el.value }); toast('Saved'); } catch (e) { toast(e.message); } }; });
+}
+
 async function usageView() {
   busy(true);
   let r;
@@ -889,6 +913,7 @@ document.addEventListener('click', (ev) => {
     if (v === 'dups') return dupsView();
     if (v === 'errors') return errorsView();
     if (v === 'usage') return usageView();
+    if (v === 'ideas') return ideasView();
     if (v === 'paused') { S.filter = 'paused'; return findView(''); }
     if (v === 'pin') return pinView();
     if (v === 'popiastats') return popiaStatsView();

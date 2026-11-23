@@ -2,6 +2,13 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.4.0] - 2026-11-23
+
+### Added
+- Ideas and problems: a suggestion box for admins, with a friendly card on the admin home. Any admin can send an idea or
+  report something that is not working; everyone can see the list; full admins set its status (new, planned, doing, done,
+  not now). No member data is kept there.
+
 ## [1.3.0] - 2026-11-23
 
 ### Added
