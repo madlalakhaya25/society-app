@@ -30,6 +30,21 @@ function owedItems(society, member, openCalls, pendingPayments) {
   return out;
 }
 
+/** Paying contributions in advance: an item like "ADV3" means three future contributions, held as credit.
+ *  At most MAX_ADVANCE contributions can be held at once (credit plus advances waiting to be checked). */
+const MAX_ADVANCE = 6;
+const advanceCount = (items) => {
+  const m = (items || []).map((x) => /^ADV([1-6])$/.exec(String(x))).filter(Boolean);
+  return m.length === 1 ? Number(m[0][1]) : 0;
+};
+function advanceRoom(society, member, pending) {
+  const levy = Number(society.levy || 0);
+  if (!(levy > 0) || member.status !== 'active' || isPaused(society, member, Date.now())) return 0;
+  const held = Math.floor(Number(member.credit || 0) / levy);
+  const waiting = (pending || []).reduce((t, p) => t + advanceCount(p.items), 0);
+  return Math.max(0, MAX_ADVANCE - held - waiting);
+}
+
 /** Pay-by date for a member who becomes active now (the old app gave 7 days), or null when the fee is not running. */
 function regDueFrom(society, now = Date.now()) {
   if (!(Number(society.regFee || 0) > 0) || society.regFeeLive === false) return null;
@@ -160,4 +175,4 @@ function thanksLink(societyName, member, payment) {
   return { name: first, wa: 'https://wa.me/27' + cell.slice(1) + '?text=' + encodeURIComponent(msg) };
 }
 
-export { isPaused, regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestStatusText, similarName, toMs, fullyActive, saIdOk, holdsDue, thanksLink };
+export { isPaused, regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestStatusText, similarName, toMs, advanceCount, advanceRoom, MAX_ADVANCE, fullyActive, saIdOk, holdsDue, thanksLink };

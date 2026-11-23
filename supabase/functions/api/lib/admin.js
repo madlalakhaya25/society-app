@@ -165,7 +165,12 @@ export const adminDecidePayment = onCall(async (req) => {
     tx.update(pRef, { status: decision, decidedBy: admin.name, decidedByEmail: admin.email, decidedAt: FieldValue.serverTimestamp() });
     if (decision === 'confirmed') {
       (p.items || []).forEach((it) => {
-        if (it === 'REG') member.regFee = { status: 'paid', paymentNo: p.no, paidAt: new Date() };
+        const n = rules.advanceCount([it]);
+        if (n) {
+          const amt = n * Number(society.levy || 0);
+          member.credit = Number(member.credit || 0) + amt;
+          member.creditLog = (member.creditLog || []).concat([{ amount: amt, reason: `Paid ${n} contribution${n > 1 ? 's' : ''} in advance (${p.no})`, by: admin.name, at: new Date() }]).slice(-20);
+        } else if (it === 'REG') member.regFee = { status: 'paid', paymentNo: p.no, paidAt: new Date() };
         else member.calls = { ...(member.calls || {}), [it]: 'paid' };
       });
       if (member.onHold && (p.items || []).includes(member.onHold.callId)) delete member.onHold;
@@ -188,11 +193,16 @@ export const adminRecordCash = onCall(async (req) => {
   const owed = rules.owedItems(society, member, calls.docs.map((d) => ({ id: d.id, ...d.data() })), pend.docs.map((d) => d.data()));
   const open = new Set(owed.map((o) => o.no));
   const its = (items || []).map(String).filter((x) => open.has(x));
+  const adv = rules.advanceCount((items || []).map(String));
+  if (adv) {
+    if (adv > rules.advanceRoom(society, member, pend.docs.map((d) => d.data()))) fail(`At most ${rules.MAX_ADVANCE} contributions can be paid in advance, counting any credit the member already has.`);
+    its.push('ADV' + adv);
+  }
   if (!its.length) fail('Choose what the cash was for.');
   const amt = Number(amount);
   if (!(amt > 0 && amt < 100000)) fail('Please check the amount.');
   if (!rules.validPastDate(String(paidOn || ''), 2020)) fail('Please check the date.');
-  const due = owed.filter((o) => its.includes(o.no)).reduce((t, o) => t + o.amount, 0);
+  const due = owed.filter((o) => its.includes(o.no)).reduce((t, o) => t + o.amount, 0) + adv * Number(society.levy || 0);
   const no = await nextNo(sid, 'nextPay', 'P-');
   await db().doc(`societies/${sid}/payments/${no}`).set({
     no, bp: member.bp, member: `${member.name} ${member.surname}`.trim(), items: its, amount: amt, paidOn, method: 'Cash to an admin',

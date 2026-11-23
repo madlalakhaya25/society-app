@@ -314,7 +314,9 @@ function trackHtml(list) {
   }).join('');
 }
 const payItems = () => OWED.filter((o, i) => document.querySelector(`#pay-owed input[data-i="${i}"]`)?.checked);
-const payTotal = () => payItems().reduce((t, o) => t + o.amount, 0);
+let ADVMAX = 0;
+const advN = () => Number(document.getElementById('pay-adv')?.value || 0);
+const payTotal = () => payItems().reduce((t, o) => t + o.amount, 0) + advN() * Number(SOC.levy || 0);
 async function renderPay() {
   $('e-pay').textContent = ''; clearPick('pay');
   $('pay-who').textContent = `${ME.bp} · ${mask(ME.name + ' ' + ME.surname)}`;
@@ -328,6 +330,9 @@ async function renderPay() {
     const pending = new Set(), pendNos = [];
     mine.docs.forEach((d) => { const p = d.data(); if (p.status === 'to-check') { (p.items || []).forEach((n) => pending.add(n)); pendNos.push(p.no); } });
     OWED = [];
+    const waitingAdv = mine.docs.reduce((t, d) => { const p = d.data(); return t + (p.status === 'to-check' ? (p.items || []).filter((x) => /^ADV[1-6]$/.test(x)).map((x) => Number(x[3])).reduce((a, b) => a + b, 0) : 0); }, 0);
+    const levy = Number(SOC.levy || 0), paused = ME.status === 'active' && Number(SOC.regFee) > 0 && SOC.regFeeLive !== false && (ME.regFee || {}).status !== 'paid' && (ME.regFee || {}).due && ME.regFee.due.toMillis && ME.regFee.due.toMillis() < Date.now();
+    ADVMAX = levy > 0 && ME.status === 'active' && !paused ? Math.max(0, 6 - Math.floor(Number(ME.credit || 0) / levy) - waitingAdv) : 0;
     if (Number(SOC.regFee) > 0 && ME.status === 'active' && (ME.regFee || {}).status !== 'paid' && !pending.has('REG')) {
       const due = (ME.regFee || {}).due, ms = due && due.toMillis ? due.toMillis() : 0;
       const when = ms ? new Date(ms).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
@@ -335,7 +340,9 @@ async function renderPay() {
     }
     calls.docs.forEach((d) => { const c = d.data(); if (!(ME.calls || {})[d.id] && !pending.has(d.id) && ME.status === 'active') OWED.push({ no: d.id, label: `Bereavement contribution for the late ${c.person}`, amount: Number(c.amount || SOC.levy) }); });
     $('pay-owed').innerHTML = OWED.map((o, i) => `<label class="check"><input type="checkbox" data-i="${i}" checked><span><span class="amt">R${esc(o.amount)}</span> · ${esc(o.label)}</span></label>`).join('');
-    $('pay-none').classList.toggle('hide', OWED.length > 0);
+    $('pay-adv-box').classList.toggle('hide', !ADVMAX);
+    $('pay-adv-box').innerHTML = ADVMAX ? `<label class="field">Pay ahead (optional)<select id="pay-adv"><option value="0">No, only what is due</option>${Array.from({ length: ADVMAX }, (_, i) => `<option value="${i + 1}">${i + 1} contribution${i ? 's' : ''} in advance (R${(i + 1) * levy})</option>`).join('')}</select></label><p class="hint">Money paid ahead is kept as credit and pays your next contribution calls by itself. You can hold up to 6 at a time.</p>` : '';
+    $('pay-none').classList.toggle('hide', OWED.length > 0 || ADVMAX > 0);
     $('pay-track').innerHTML = trackHtml(mine.docs.map((d) => d.data()));
     $('pay-other').innerHTML = ((ME.regFee || {}).status === 'paid' ? '<div class="note">Already paid: Registration fee.</div>' : '')
       + (pendNos.length ? `<div class="note">Waiting for an admin to check: ${esc(pendNos.join(', '))}.</div>` : '');
@@ -344,14 +351,15 @@ async function renderPay() {
       .filter((x) => x[1]).map((x) => `<div class="bk${x[2] ? ' hascpy' : ''}"><span>${esc(x[0])}</span><b>${esc(x[1])}</b>${x[2] ? `<button class="cpy" type="button" data-copy="${esc(x[1])}" aria-label="Copy ${esc(x[0])}">Copy</button>` : ''}</div>`).join('');
     $('pay-date').value = today(); $('pay-date').max = today();
     const sum = () => { $('pay-total').textContent = 'R' + payTotal(); };
-    $('pay-owed').onchange = sum; sum();
-    $('pay-steps').classList.toggle('hide', !OWED.length);
+    $('pay-owed').onchange = sum; $('pay-adv-box').onchange = sum; sum();
+    $('pay-steps').classList.toggle('hide', !OWED.length && !ADVMAX);
   } finally { busy(false); }
 }
 $('b-pay').onclick = async () => {
   $('e-pay').textContent = '';
   try {
     const chosen = payItems(), items = chosen.map((o) => o.no);
+    if (advN()) items.push('ADV' + advN());
     if (!items.length) throw new Error('Please tick what you paid for.');
     if (!$('pay-date').value) throw new Error('Please choose the date you paid.');
     const how = document.querySelector('input[name="pay-how"]:checked');
@@ -359,7 +367,7 @@ $('b-pay').onclick = async () => {
     const file = await readFile('pay');
     const r = await run('submitPayment', { rid: rid(), items, amount: payTotal(), paidOn: $('pay-date').value, method: how.value, file }, 'Sending your proof of payment…');
     clearPick('pay');
-    done('Payment received', `Payment ${r.payNo} received`, `R${r.amount} for ${chosen.map((o) => o.no === 'REG' ? 'the registration fee' : o.no).join(', ')}. Membership: ${ME.bp}.`,
+    done('Payment received', `Payment ${r.payNo} received`, `R${r.amount} for ${chosen.map((o) => o.no === 'REG' ? 'the registration fee' : o.no).concat(advN() ? [advN() + ' contribution' + (advN() > 1 ? 's' : '') + ' in advance'] : []).join(', ')}. Membership: ${ME.bp}.`,
       'An admin will check your proof of payment and mark it as paid. Please keep your payment number.');
   } catch (e) { fail('e-pay', e); }
 };
