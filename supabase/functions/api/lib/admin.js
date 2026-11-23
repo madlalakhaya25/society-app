@@ -307,7 +307,7 @@ export const adminDecideApproval = onCall(async (req) => {
     tx.update(aRef, { status: approve ? 'approved' : 'rejected', decidedBy: admin.name, decidedAt: FieldValue.serverTimestamp() });
     if (approve && a.kind === 'add') {
       const live = (m.family || []).filter((p) => !p.deceasedAt);
-      if (live.length >= 14) fail('This family list is full (14 people).');
+      if (live.length >= 14) fail(`${bp}'s family list is full (14 people), so ${a.person ? a.person.name : 'this person'} cannot be added. Remove someone from the list first (full admins: open the member, then Remove), then approve again. Nothing was approved.`);
       const role = a.person.role === 'next-of-kin' && !live.some((p) => p.role === 'next-of-kin') ? 'next-of-kin' : 'dependent';
       m.family = (m.family || []).concat([{ id: crypto.randomUUID().slice(0, 8), name: a.person.name, relationship: a.person.relationship, role, addedAt: new Date() }]);
     }
