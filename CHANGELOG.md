@@ -8,6 +8,10 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 - A page that fails to load (a network blip or a slow start on the server) now tries once more by itself. The admin member page
   no longer says "Member not found" when the load failed: it says it could not load, with a Try again button.
 
+### Changed
+- Admin numbers now leave out paused members: Active members, the family-list and on-hold counts and lists, and the
+  Contributions progress. Paused members have their own count, and Places left shows free places.
+
 ### Added
 - A midnight check (South African time) writes one line in the activity log with the number of paused members, and the
   admin home shows a red card with the count and a link to the list. It changes no member record.
