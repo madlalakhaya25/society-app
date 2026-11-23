@@ -172,6 +172,7 @@ async function home() {
       ${tile('send', 'i-chat', 'Send WhatsApp messages')}
       ${tile('week', 'i-cal', 'Weekly summary')}
       ${tile('dups', 'i-dups', 'People listed twice')}
+      ${tile('deposits', 'i-chart', 'Unlinked bank deposits')}
       ${tile('notice', 'i-bell', 'Notice to members' + (S.soc.notice ? ' (showing)' : ''))}</div>
     <button type="button" class="ideacard" data-go="ideas"><b>💡 Got an idea for the app?</b><span>Tell us what would make your work easier, or what is not working.</span></button>
     <details class="more"><summary>Settings and records</summary><div class="menu">
@@ -793,6 +794,36 @@ async function dupsView() {
   }; });
 }
 
+async function depositsView() {
+  busy(true);
+  let r;
+  try { r = await run('adminDeposits', {}, false); } catch (e) { toast(e.message); } finally { busy(false); }
+  if (!r) return view(`<section>${back()}<h1>Unlinked bank deposits</h1><p class="err">Could not load. Please try again.</p><button class="btn" type="button" data-go="deposits">Try again</button></section>`);
+  const card = (d) => `<div class="card dep"><p><b>R${esc(d.amount)}</b> · ${esc(d.date)}<br><span class="muted">${esc(d.desc)}</span></p>
+    ${d.hint ? `<p class="muted">Could be: ${esc(d.hint)}</p>` : ''}
+    ${full() ? `<label>BP number<input data-bp="${esc(d.id)}" inputmode="numeric" placeholder="e.g. 0123"></label>
+    <label>What was it for? (leave empty if it covers what they owe)<input data-it="${esc(d.id)}" placeholder="e.g. REG or ADV2"></label>
+    <div class="dupact"><button class="btn" type="button" data-link="${esc(d.id)}">Link to member</button>
+    <button class="btn alt" type="button" data-aside="${esc(d.id)}">Not a member payment</button></div>` : ''}</div>`;
+  view(`<section>${back()}<h1>Unlinked bank deposits</h1>
+    <p class="muted">Money on the bank statement that we could not tie to a member. Linking one files a payment to check, and a different admin confirms it.</p>
+    <p><b>${r.open.length}</b> waiting · R${esc(r.total)} · ${r.done} dealt with</p>
+    ${r.open.length ? r.open.map(card).join('') : empty('Nothing is waiting.')}
+    ${full() ? `<details class="card fold"><summary><h2>Add a deposit from the statement</h2></summary>
+      <label>Date<input id="dp-d" type="date"></label><label>Amount (R)<input id="dp-a" inputmode="decimal"></label>
+      <label>Description (as on the statement)<input id="dp-t" maxlength="120"></label><button class="btn" type="button" id="dp-go">Add</button></details>` : ''}</section>`);
+  const bpOf = (id) => document.querySelector(`[data-bp="${id}"]`).value;
+  $('app').querySelectorAll('[data-link]').forEach((b) => { b.onclick = () => {
+    const id = b.dataset.link; const items = document.querySelector(`[data-it="${id}"]`).value.split(/[,\s]+/).filter(Boolean).map((x) => x.toUpperCase());
+    run('adminDepositAssign', { id, bp: bpOf(id), items }, 'Saving…').then((x) => { toast(x.payNo + ' filed. A different admin confirms it.'); depositsView(); }, (e) => toast(e.message));
+  }; });
+  $('app').querySelectorAll('[data-aside]').forEach((b) => { b.onclick = () => {
+    const reason = prompt('Why is this being set aside? (logged)'); if (!reason) return;
+    run('adminDepositAssign', { id: b.dataset.aside, ignore: true, reason }, 'Saving…').then(() => { toast('Set aside'); depositsView(); }, (e) => toast(e.message));
+  }; });
+  if ($('dp-go')) $('dp-go').onclick = () => run('adminDepositAdd', { date: $('dp-d').value, amount: Number($('dp-a').value), desc: $('dp-t').value }, 'Saving…').then(() => { toast('Added'); depositsView(); }, (e) => toast(e.message));
+}
+
 async function ideasView() {
   busy(true);
   let r;
@@ -919,6 +950,7 @@ document.addEventListener('click', (ev) => {
     if (v === 'send') return sendView();
     if (v === 'week') return weekView();
     if (v === 'dups') return dupsView();
+    if (v === 'deposits') return depositsView();
     if (v === 'errors') return errorsView();
     if (v === 'usage') return usageView();
     if (v === 'ideas') return ideasView();

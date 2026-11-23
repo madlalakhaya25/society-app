@@ -2,6 +2,12 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.12.0] - 2026-11-23
+
+### Added
+- "Unlinked bank deposits" for admins: bank deposits that could not be tied to a member are listed, and a full admin links one to a
+  BP number (which files a payment for a different admin to check) or sets it aside with a reason.
+
 ## [1.11.0] - 2026-11-23
 
 ### Changed
