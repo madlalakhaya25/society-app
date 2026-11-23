@@ -242,13 +242,28 @@ function familyOpen() {
   const until = ME.familyOpenUntil && ME.familyOpenUntil.toMillis ? ME.familyOpenUntil.toMillis() : 0;
   return !live.length || until > Date.now();
 }
+const RELS = ['Spouse', 'Son', 'Daughter', 'Mother', 'Father', 'Brother', 'Sister', 'Grandchild', 'Grandmother', 'Grandfather', 'Aunt', 'Uncle', 'Niece', 'Nephew', 'Cousin', 'Mother-in-law', 'Father-in-law', 'Other'];
 function famRow(i, nok) {
-  return `<fieldset class="person" data-row="${i}"><legend>${nok ? 'Next of kin' : 'Person ' + i}</legend>
+  const sn = ME && ME.surname && !/\//.test(ME.surname) ? ME.surname : '';
+  return `<div class="frow${nok ? ' nok' : ''}" data-row="${i}">
+    <div class="fhead">${nok ? 'Next of kin' : 'Person ' + i}</div>
     <input type="hidden" data-f="role" value="${nok ? 'next-of-kin' : 'dependent'}">
-    <div class="field"><label>Name (first names)</label><input type="text" data-f="name"></div>
-    <div class="field"><label>Surname</label><input type="text" data-f="surname"></div>
-    <div class="field"><label>Relationship to you</label><input type="text" data-f="relationship" list="rels"></div>
-    ${nok ? '<div class="field"><label>Cellphone number (optional)</label><input type="tel" inputmode="tel" data-f="cell"></div>' : ''}</fieldset>`;
+    <input type="text" data-f="name" placeholder="First name(s)" autocomplete="off" aria-label="First name(s)">
+    <input type="text" data-f="surname" placeholder="Surname" value="${esc(sn)}" autocomplete="off" aria-label="Surname">
+    <select data-f="relationship" aria-label="Relationship to you"><option value="">Relationship…</option>${RELS.map((r) => `<option>${r}</option>`).join('')}</select>
+    ${nok ? '<input type="tel" inputmode="tel" data-f="cell" placeholder="Cellphone (optional)" aria-label="Cellphone number">' : ''}</div>`;
+}
+const draftKey = () => 'bp-fam-draft-' + (ME && ME.bp);
+function saveDraft() {
+  try { sessionStorage.setItem(draftKey(), JSON.stringify([...$('fam-rows').querySelectorAll('.frow')].map((f) => Object.fromEntries([...f.querySelectorAll('[data-f]')].map((i) => [i.dataset.f, i.value]))))); } catch { /* ignore */ }
+}
+function restoreDraft() {
+  try {
+    const d = JSON.parse(sessionStorage.getItem(draftKey()) || 'null'); if (!Array.isArray(d)) return;
+    const rows = [...$('fam-rows').querySelectorAll('.frow')];
+    while (rows.length < d.length) { $('fam-rows').insertAdjacentHTML('beforeend', famRow(rows.length + 1, false)); rows.push($('fam-rows').lastElementChild); }
+    d.forEach((v, i) => rows[i] && rows[i].querySelectorAll('[data-f]').forEach((el) => { if (v[el.dataset.f] != null && el.dataset.f !== 'role') el.value = v[el.dataset.f]; }));
+  } catch { /* ignore */ }
 }
 function lockAt() { const t = SOC && SOC.familyLockAt; return t && t.toMillis ? t.toMillis() : 0; }
 function renderFamilyForm() {
@@ -265,9 +280,11 @@ function renderFamilyForm() {
   const live = (ME.family || []).filter((p) => !p.deceasedAt);
   const hasNok = live.some((p) => p.role === 'next-of-kin');
   let n = 0;
-  $('fam-rows').innerHTML = (hasNok ? '' : famRow(0, true)) + famRow(++n, false);
+  $('fam-rows').innerHTML = (hasNok ? '' : famRow(0, true)) + famRow(++n, false) + famRow(++n, false) + famRow(++n, false);
+  restoreDraft();
+  $('fam-rows').oninput = saveDraft; $('fam-rows').onchange = saveDraft;
   $('fam-more').onclick = () => {
-    if (live.length + $('fam-rows').querySelectorAll('.person').length >= 14) { $('e-fam').textContent = 'A family list can have 14 people.'; return; }
+    if (live.length + $('fam-rows').querySelectorAll('.frow').length >= 14) { $('e-fam').textContent = 'A family list can have 14 people.'; return; }
     $('fam-rows').insertAdjacentHTML('beforeend', famRow(++n, false));
   };
   const until = ME.familyOpenUntil && ME.familyOpenUntil.toMillis ? ME.familyOpenUntil.toMillis() : 0;
@@ -275,12 +292,13 @@ function renderFamilyForm() {
 }
 $('b-fam').onclick = async () => {
   $('e-fam').textContent = '';
-  const people = [...$('fam-rows').querySelectorAll('.person')].map((f) => Object.fromEntries([...f.querySelectorAll('[data-f]')].map((i) => [i.dataset.f, i.value.trim()])))
-    .filter((p) => p.name || p.surname || p.relationship);
+  const people = [...$('fam-rows').querySelectorAll('.frow')].map((f) => Object.fromEntries([...f.querySelectorAll('[data-f]')].map((i) => [i.dataset.f, i.value.trim()])))
+    .filter((p) => p.name || p.relationship || p.cell);
   if (!people.length) { $('e-fam').textContent = 'Please add at least one person.'; return; }
   if (!$('fam-ok').checked) { $('e-fam').textContent = 'Please tick the box to confirm the information is true.'; return; }
   try {
     const r = await run('memberSaveFamily', { people, confirm: true }, 'Saving your family list…');
+    try { sessionStorage.removeItem(draftKey()); } catch { /* ignore */ }
     ME = null; await loadMe(); renderFamily();
     $('fam-list').insertAdjacentHTML('beforebegin', `<div class="ok" id="fam-saved">Saved: ${r.added} ${r.added === 1 ? 'person' : 'people'} added. Thank you!</div>`);
     setTimeout(() => $('fam-saved')?.remove(), 6000);

@@ -213,3 +213,9 @@ input[type=file]::file-selector-button{min-height:40px;margin-right:12px;padding
 
 .linkbtn{background:none;border:0;color:#0b57a4;text-decoration:underline;font:inherit;padding:8px 0;cursor:pointer}
 #signout-row{text-align:center;margin:6px 0}
+
+.frow{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:10px;margin:8px 0;border:1px solid #dcdcdc;border-radius:12px;background:#fff}
+.frow.nok{border-color:#b9a15b;background:#fffaf0}
+.frow .fhead{grid-column:1/-1;font-weight:600;font-size:.85em;color:#555}
+.frow select,.frow input[data-f=cell]{grid-column:1/-1}
+.frow input,.frow select{min-width:0;padding:10px;font:inherit;border:1px solid #bbb;border-radius:8px;background:#fff}
