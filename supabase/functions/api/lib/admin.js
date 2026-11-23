@@ -388,19 +388,30 @@ async function applyCredit(sid, callId, amount) {
 
 /** Full admins: add credit to a member (for example "paid twice"). It pays their next contribution call automatically. */
 export const adminAddCredit = onCall(async (req) => {
-  const { sid, bp, amount, reason } = req.data || {};
+  const { sid, bp, amount, reason, ref } = req.data || {};
   const { admin } = await asAdmin(req, sid, { full: true });
   const amt = Math.round(Number(amount));
   if (!(Math.abs(amt) >= 1 && Math.abs(amt) <= 1000)) fail('Type an amount from R1 to R1000.');
   const why = String(reason || '').trim().slice(0, 120);
   if (why.length < 3) fail('Say why, for example "paid twice on the bank statement".');
   const B = codes.normBp(bp);
+  // Credit that is added must point at real money: one of the member's payment numbers, or a bank reference.
+  let reference = String(ref || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+  if (amt > 0) {
+    if (reference.length < 4) fail('Type the payment number (for example P-0219) or the bank reference this credit comes from.');
+    const pn = /^P-?(\d+)$/i.exec(reference);
+    if (pn) {
+      reference = 'P-' + String(Number(pn[1])).padStart(4, '0');
+      const pay = await db().doc(`societies/${sid}/payments/${reference}`).get();
+      if (!pay.exists || pay.data().bp !== B) fail(`${reference} is not a payment of ${B}. Check the number.`);
+    }
+  }
   await withMember(sid, B, async (m) => {
     if (amt < 0 && Number(m.credit || 0) + amt < 0) fail(`${B} only has R${Number(m.credit || 0)} credit, so R${-amt} cannot be taken off.`);
     m.credit = Number(m.credit || 0) + amt;
-    m.creditLog = (m.creditLog || []).concat([{ amount: amt, reason: why, by: admin.name, at: new Date() }]).slice(-20);
+    m.creditLog = (m.creditLog || []).concat([{ amount: amt, reason: why, ref: reference || undefined, by: admin.name, at: new Date() }]).slice(-20);
   });
-  await log(sid, admin, amt < 0 ? 'Removed credit' : 'Added credit', `${B} R${Math.abs(amt)}: ${why}`);
+  await log(sid, admin, amt < 0 ? 'Removed credit' : 'Added credit', `${B} R${Math.abs(amt)}: ${why}${reference ? ' (' + reference + ')' : ''}`);
   return { ok: true };
 });
 
