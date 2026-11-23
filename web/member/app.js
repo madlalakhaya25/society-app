@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // Member site. Everything goes through the society's server, which only ever returns this
 // member's own data.
-import { call, member, db, doc, getDoc, collection, query, where, getDocs } from './backend.js';
+import { call, member, db, doc, getDoc, collection, query, where, getDocs, VERSION } from './backend.js';
 import { SOCIETY_ID, SOCIETY_NAME, REG_FEE } from './config.js';
 
 const $ = (id) => document.getElementById(id);
@@ -472,3 +472,5 @@ if (member.token) renderAcct();
 /* One-time welcome for members coming from the old page (closed for good once dismissed). */
 try { if (!localStorage.getItem('bp-welcome')) $('welcome').classList.remove('hide'); } catch { $('welcome').classList.remove('hide'); }
 $('welcome-x').onclick = () => { $('welcome').classList.add('hide'); try { localStorage.setItem('bp-welcome', '1'); } catch { /* ignore */ } };
+
+{ const c = document.querySelector('.copy'); if (c) c.append(` Version ${VERSION}`); }

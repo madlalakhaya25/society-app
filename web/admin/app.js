@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // Admin site. Reads and changes all go through the society's server, which checks the admin's
 // role on every request (limited admins never see money) and logs every change.
-import { call, admin, isLocal, db, doc, getDoc, collection, query, where, orderBy, limit, getDocs } from './backend.js';
+import { call, admin, isLocal, VERSION, db, doc, getDoc, collection, query, where, orderBy, limit, getDocs } from './backend.js';
 import { SOCIETY_ID, SOCIETY_NAME } from './config.js';
 
 const $ = (id) => document.getElementById(id);
@@ -175,11 +175,12 @@ async function home() {
       ${tile('notice', 'i-bell', 'Notice to members' + (S.soc.notice ? ' (showing)' : ''))}</div>
     <details class="more"><summary>Settings and records</summary><div class="menu">
       <button type="button" data-go="log">Activity log <span>›</span></button>
+      <button type="button" data-go="usage">How the app is doing <span>›</span></button>
       <button type="button" class="fin" data-go="errors">Problems and refused requests <span>›</span></button>
       <button type="button" data-go="pin">Change my PIN <span>›</span></button>
       ${S.me.owner ? '<button type="button" data-go="admins">Admins and PINs <span>›</span></button><button type="button" data-go="popiastats">POPIA acceptance <span>›</span></button>' : ''}
       <button type="button" class="fin" data-go="tools">Repair tools <span>›</span></button>
-      <button type="button" id="inst-adm" class="hide">Add this page to your home screen <span>›</span></button></div></details>
+      <button type="button" id="inst-adm" class="hide">Add this page to your home screen <span>›</span></button></div><p class="muted ver">Version ${esc(VERSION)}</p></details>
     <button class="btn alt" id="out" type="button">Sign out</button></section>`);
   S.cur = 'home'; S.filter = '';
   impactCard(s);
@@ -782,6 +783,38 @@ async function dupsView() {
   }; });
 }
 
+async function usageView() {
+  busy(true);
+  let r;
+  try { r = await run('adminUsage', {}, false); } catch (e) { toast(e.message); } finally { busy(false); }
+  if (!r) return view(`<section>${back()}<h1>How the app is doing</h1><p class="err">Could not load the numbers. Please try again.</p><button class="btn" type="button" data-go="usage">Try again</button></section>`);
+  const m = r.members, si = r.signIns, p = r.payments, rt = r.rates, ever = Math.round(100 * m.seenEver / Math.max(m.active, 1));
+  const row = (l, v, note) => `<div class="urow"><span>${esc(l)}${note ? `<br><span class="muted">${esc(note)}</span>` : ''}</span><b>${esc(v)}</b></div>`;
+  const bars = barsSvg(r.days.map((d) => ({ l: new Date(d.day + 'T12:00:00').toLocaleDateString('en-ZA', { weekday: 'short' }).slice(0, 3), v: d.members })));
+  const tips = [];
+  if (si.ok7d + si.fail7d >= 10 && rt.signInSuccess7d < 80) tips.push('Many sign-ins are failing. Give those members a new secret code, and remind them to use their BP number and cellphone.');
+  if (p.week >= 5 && rt.selfService7d < 40) tips.push('Most payments are still handled by admins. Encourage members to send their own proof of payment on the Pay page.');
+  if (p.medianHoursToConfirm != null && p.medianHoursToConfirm > 24) tips.push('Confirming a payment takes more than a day. A quick check each morning and evening will help.');
+  if (p.waiting) tips.push(`${p.waiting} payments are waiting to be checked.`);
+  if (m.paused) tips.push(`${m.paused} members are paused until their registration fee is confirmed.`);
+  if (r.problems.errors24h) tips.push('There were system errors in the last 24 hours. See "Problems and refused requests".');
+  view(`<section>${back()}<h1>How the app is doing</h1>
+    <p class="muted">Counts only: no names, no money amounts. It measures whether members can find what they need without an admin.</p>
+    <div class="card"><div class="ring-row">${ring(ever)}<div><div class="n">${m.seenEver} of ${m.active}</div><div class="l">active members have used the new app</div></div></div></div>
+    <div class="card"><h2>In the last 24 hours</h2>
+      ${row('Members who signed in', m.seen24h)}${row('Sign-ins that worked', si.ok24h, si.fail24h ? `${si.fail24h} did not match` : '')}${row('Refused requests', r.problems.refused24h, 'Mostly wrong codes or numbers')}${row('System errors', r.problems.errors24h)}</div>
+    <div class="card"><h2>In the last 7 days</h2>
+      ${row('Members who signed in', m.seen7d, `${Math.round(100 * m.seen7d / Math.max(m.active, 1))}% of active members`)}
+      ${row('Sign-in success', (si.ok7d + si.fail7d ? rt.signInSuccess7d + '%' : 'No data yet'), 'Sign-ins that worked first time or after a retry')}
+      ${row('Payments received', p.week, `${p.slips} sent by members themselves, ${p.byAdmin} recorded by admins`)}
+      ${row('Paid without an admin keying it', rt.selfService7d + '%', 'The higher the better: members are helping themselves')}
+      ${row('Time to confirm a payment', p.medianHoursToConfirm == null ? 'No data yet' : p.medianHoursToConfirm + ' hours', 'Typical (median)')}
+      ${row('Family list saves', r.family.saves7d)}</div>
+    <div class="card"><h2>Different members signing in each day</h2>${bars}</div>
+    <div class="card"><h2>What this tells you</h2>${tips.length ? `<ul>${tips.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : '<p>Nothing needs attention. The app is working well for members.</p>'}</div>
+    <p class="muted ver">Version ${esc(r.version)}. Counting began on 23 Nov 2026, so older days show no data.</p></section>`);
+}
+
 async function errorsView() {
   busy(true);
   let rows = [];
@@ -855,6 +888,7 @@ document.addEventListener('click', (ev) => {
     if (v === 'week') return weekView();
     if (v === 'dups') return dupsView();
     if (v === 'errors') return errorsView();
+    if (v === 'usage') return usageView();
     if (v === 'paused') { S.filter = 'paused'; return findView(''); }
     if (v === 'pin') return pinView();
     if (v === 'popiastats') return popiaStatsView();
