@@ -126,10 +126,13 @@ async function loadTodo() {
   updateTitle();
   return S.todo;
 }
+/** Paused: active, registration fee unpaid after the pay-by date (the same rule the server uses). */
+const PZ = (e) => e.st === 'active' && e.fee !== 'paid' && e.fd > 0 && e.fd < Date.now();
+/** The numbers admins work with leave out paused members: active = active and not paused. "all" counts everyone active (for places left). */
 function summary() {
-  const act = S.roster.filter((e) => e.st === 'active');
-  return { max: Number(S.soc.maxMembers || 400), active: act.length, waiting: S.roster.filter((e) => e.st === 'waiting').length,
-    fully: act.filter((e) => e.fa).length, fee: act.filter((e) => e.fee === 'paid').length, nofam: act.filter((e) => !e.fam).length, hold: act.filter((e) => e.hold).length };
+  const all = S.roster.filter((e) => e.st === 'active'), act = all.filter((e) => !PZ(e));
+  return { max: Number(S.soc.maxMembers || 400), all: all.length, paused: all.length - act.length, active: act.length, waiting: S.roster.filter((e) => e.st === 'waiting').length,
+    fully: act.filter((e) => e.fa).length, fee: all.filter((e) => e.fee === 'paid').length, nofam: act.filter((e) => !e.fam).length, hold: act.filter((e) => e.hold).length };
 }
 
 /* ---------- home ---------- */
@@ -156,10 +159,10 @@ async function home() {
       ${today('requests', 'i-candle', 'Support requests', t.requests.length)}</div>
     <div id="impact" class="impact" aria-live="polite"></div>
     <h2 class="sec">Numbers <small>Swipe for more ›</small></h2>
-    <div class="stats">${stat(s.active + ' / ' + s.max, 'Active members')}${stat(s.fully, 'Fully active')}${homeCharts(s)}${stat(s.waiting, 'Waiting list')}${stat(s.hold, 'Support on hold')}${stat(s.nofam, 'No family list')}</div>
+    <div class="stats">${stat(s.active, 'Active members (not paused)')}${stat(s.paused, 'Paused (fee overdue)')}${stat(s.fully, 'Fully active')}${homeCharts(s)}${stat(Math.max(0, s.max - s.all), 'Places left')}${stat(s.waiting, 'Waiting list')}${stat(s.hold, 'Support on hold')}${stat(s.nofam, 'No family list')}</div>
     <h2 class="sec">Members</h2><div class="grid">
       ${tile('find', 'i-search', 'Find a member')}
-      ${tile('reg', 'i-receipt', 'Registration fee and status', s.active - s.fee)}
+      ${tile('reg', 'i-receipt', 'Registration fee and status', s.all - s.fee)}
       ${tile('nofam', 'i-family', 'Members without a family list', s.nofam)}
       ${tile('add', 'i-join', 'Add a member', null, 'fin')}</div>
     <h2 class="sec fin">Money</h2><div class="grid fin">
@@ -387,8 +390,8 @@ function growth() {
 }
 /** Two chart cards that sit in the swipeable Numbers strip on the home page. */
 function homeCharts(s) {
-  const pct = s.active ? Math.round(100 * s.fee / s.active) : 0, g = growth();
-  return `<div class="stat chartcard" id="charts"><div class="ring-row" style="margin:0">${ring(pct)}<div><div class="n">${s.fee}</div><div class="l">Registration fee paid (of ${s.active})</div></div></div></div>
+  const pct = s.all ? Math.round(100 * s.fee / s.all) : 0, g = growth();
+  return `<div class="stat chartcard" id="charts"><div class="ring-row" style="margin:0">${ring(pct)}<div><div class="n">${s.fee}</div><div class="l">Registration fee paid (of ${s.all})</div></div></div></div>
     ${g.length ? `<div class="stat chartcard wide"><div class="l">Members over time</div>${lineSvg(g)}</div>` : ''}`;
 }
 
@@ -449,7 +452,7 @@ document.addEventListener('keydown', (ev) => {
 });
 /* ---------- find and member page ---------- */
 const FILTERS = [['fee', 'Fee not paid'], ['nofam', 'No family list'], ['paused', 'Paused (fee overdue)'], ['hold', 'On hold'], ['waiting', 'Waiting list'], ['gA', 'Group A'], ['gB', 'Group B'], ['gC', 'Group C'], ['gD', 'Group D']];
-const FTEST = { fee: (e) => e.st === 'active' && e.fee !== 'paid', nofam: (e) => e.st === 'active' && !e.fam, paused: (e) => e.st === 'active' && e.fee !== 'paid' && e.fd > 0 && e.fd < Date.now(), hold: (e) => !!e.hold, waiting: (e) => e.st === 'waiting', gA: (e) => e.g === 'A', gB: (e) => e.g === 'B', gC: (e) => e.g === 'C', gD: (e) => e.g === 'D' };
+const FTEST = { fee: (e) => e.st === 'active' && e.fee !== 'paid', nofam: (e) => e.st === 'active' && !e.fam && !PZ(e), paused: PZ, hold: (e) => !!e.hold && !PZ(e), waiting: (e) => e.st === 'waiting', gA: (e) => e.g === 'A', gB: (e) => e.g === 'B', gC: (e) => e.g === 'C', gD: (e) => e.g === 'D' };
 function findView(q) {
   S.filter = S.filter || '';
   view(`<section>${back()}<h1>Find a member</h1><div class="hsearch"><input id="fq" type="search" placeholder="Name, BP or cellphone (press / to jump here)" value="${esc(q || '')}" autocomplete="off"></div>
@@ -623,7 +626,7 @@ function remindQueue(list, msg, onSent) {
 async function listView(kind) {
   if (!S.roster.length) { busy(true); await loadRoster().finally(() => busy(false)); }
   const act = S.roster.filter((e) => e.st === 'active');
-  const L = kind === 'reg' ? act.filter((e) => e.fee !== 'paid') : act.filter((e) => !e.fam);
+  const L = kind === 'reg' ? act.filter((e) => e.fee !== 'paid') : act.filter((e) => !e.fam && !PZ(e));
   const title = kind === 'reg' ? 'Registration fee not paid' : 'Members without a family list';
   const now = Date.now(), dayOf = (ms) => new Date(ms).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short' });
   const late = kind === 'reg' ? L.filter((e) => e.fd && e.fd < now).length : 0;
@@ -642,7 +645,7 @@ async function callsView() {
   busy(true);
   let calls = [];
   try { await loadRoster(); calls = (await getDocs(query(collection(db, sp() + '/calls'), orderBy('openedAt', 'desc'), limit(30)))).docs.map((d) => d.data()); } catch (e) { toast(e.message); } finally { busy(false); }
-  const act = S.roster.filter((e) => e.st === 'active');
+  const act = S.roster.filter((e) => e.st === 'active' && !PZ(e)); // paused members are not counted until they have paid the registration fee
   view(`<section>${back()}<h1>Contributions</h1>${calls.length ? calls.map((c) => {
     const owe = act.filter((e) => !(e.pc || []).includes(c.id) && e.j <= ((c.openedAt && c.openedAt.toMillis) ? c.openedAt.toMillis() : 0));
     const paid = act.length - owe.length;
