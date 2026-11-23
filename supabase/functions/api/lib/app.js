@@ -14,6 +14,7 @@ import * as adminpin from './adminpin.js';
 import * as family from './family.js';
 import * as messages from './messages.js';
 import { dailyCheck } from './daily.js';
+import * as ideas from './ideas.js';
 import * as usage from './usage.js';
 import * as codes from './codes.js';
 import { VERSION } from './version.js';
@@ -24,7 +25,7 @@ const ACTIONS = {
   requestStatus: member.requestStatus, findMyNumber: member.findMyNumber,
   memberRequestAddPerson: admin.memberRequestAddPerson,
   adminActivate: admin.adminActivate, adminAcceptPopia: admin.adminAcceptPopia, adminSetAdmin: admin.adminSetAdmin,
-  adminDecidePayment: admin.adminDecidePayment, adminRecordCash: admin.adminRecordCash, adminUsage: usage.adminUsage, adminAddCredit: admin.adminAddCredit, adminFamily: admin.adminFamily,
+  adminDecidePayment: admin.adminDecidePayment, adminRecordCash: admin.adminRecordCash, adminUsage: usage.adminUsage, adminIdeaAdd: ideas.adminIdeaAdd, adminIdeas: ideas.adminIdeas, adminIdeaSet: ideas.adminIdeaSet, adminAddCredit: admin.adminAddCredit, adminFamily: admin.adminFamily,
   adminDecideApproval: admin.adminDecideApproval, adminUpdateRequest: admin.adminUpdateRequest, adminCloseCall: admin.adminCloseCall,
   adminAddMember: admin.adminAddMember, adminMember: admin.adminMember, adminFileLink: admin.adminFileLink,
   adminRebuildRoster: admin.adminRebuildRoster, adminRunHoldCheck: admin.adminRunHoldCheck,

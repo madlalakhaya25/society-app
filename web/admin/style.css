@@ -303,3 +303,8 @@ textarea{width:100%;padding:10px 12px;font:15px/1.4 ui-monospace,Menlo,monospace
 .pzcard b{display:block;color:#8A1C12;font-size:19px}.pzcard span{display:block;color:#33405A;margin:4px 0}.pzcard i{font-style:normal;font-weight:800;color:#8A1C12}
 
 .ver{text-align:center;font-size:14px;margin:14px 0 4px}
+
+.ideacard{display:block;width:100%;text-align:left;margin:14px 0;padding:14px 16px;border:1px dashed #d9a400;background:#fff8e1;border-radius:14px;font:inherit;cursor:pointer}
+.ideacard span{display:block;margin-top:4px;color:#555;font-size:.9em}
+.idea{border:1px solid #e3e3e3;border-radius:12px;padding:10px 12px;margin:8px 0}
+.idea p{margin:4px 0}.idea .tag{font-size:.75em;background:#eef;border-radius:8px;padding:1px 7px}
