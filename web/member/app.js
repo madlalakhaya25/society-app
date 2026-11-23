@@ -243,10 +243,16 @@ function famRow(i, nok) {
     <div class="field"><label>Relationship to you</label><input type="text" data-f="relationship" list="rels"></div>
     ${nok ? '<div class="field"><label>Cellphone number (optional)</label><input type="tel" inputmode="tel" data-f="cell"></div>' : ''}</fieldset>`;
 }
+function lockAt() { const t = SOC && SOC.familyLockAt; return t && t.toMillis ? t.toMillis() : 0; }
 function renderFamilyForm() {
-  const open = familyOpen();
+  const locked = lockAt() && Date.now() >= lockAt();
+  const open = !locked && familyOpen();
   $('fam-open').classList.toggle('hide', !open);
-  $('fam-closed').classList.toggle('hide', open);
+  $('fam-closed').classList.toggle('hide', open || locked);
+  $('fam-locked').classList.toggle('hide', !locked);
+  const note = $('fam-locknote');
+  note.classList.toggle('hide', locked || !lockAt());
+  if (lockAt() && !locked) note.textContent = `Family lists close on ${new Date(lockAt() - 60000).toLocaleDateString('en-ZA', { day: 'numeric', month: 'long' })} at ${new Date(lockAt() - 60000).toLocaleTimeString('en-ZA', { hour: '2-digit', minute: '2-digit' })}. After that only admins can add or change people.`;
   $('e-fam').textContent = ''; $('fam-ok').checked = false; $('fr-out').classList.add('hide');
   if (!open) return;
   const live = (ME.family || []).filter((p) => !p.deceasedAt);

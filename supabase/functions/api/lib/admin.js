@@ -224,9 +224,17 @@ async function queueAddPerson(sid, bp, person, keyedBy, keyedByEmail) {
   return ref.id;
 }
 
+/** After the society's lock time only admins can change family lists (members cannot add, swap or change next of kin). */
+export async function assertNotLocked(sid, now = Date.now()) {
+  const soc = (await db().doc(`societies/${sid}`).get()).data() || {};
+  const at = rules.toMs(soc.familyLockAt);
+  if (at && now >= at) fail('Family lists are now closed, so members can no longer add or change people. Please speak to an admin and they will do it for you.');
+}
+
 export const memberRequestAddPerson = onCall(async (req) => {
   const t = req.auth && req.auth.token;
   if (!t || t.role !== 'member') throw new HttpsError('unauthenticated', 'Please sign in again.');
+  await assertNotLocked(t.sid);
   const id = await queueAddPerson(t.sid, t.bp, req.data || {}, 'Member', '');
   return { ok: true, id };
 });

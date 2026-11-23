@@ -2,6 +2,13 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.5.0] - 2026-11-23
+
+### Changed
+- Family lists close for members at 19:01 on 23 November 2026 (a time set on the society, checked by the server). After that
+  members cannot add people, change them or change their next of kin, and the member page says so. Admins still can.
+  Before the time, the member page shows when lists close.
+
 ## [1.4.0] - 2026-11-23
 
 ### Added

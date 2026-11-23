@@ -4,7 +4,7 @@
 import * as codes from './codes.js';
 import * as rules from './rules.js';
 import { onCall, HttpsError, fail, db } from './core.js';
-import { asAdmin, log, withMember } from './admin.js';
+import { asAdmin, log, withMember, assertNotLocked } from './admin.js';
 
 const MAX = 14, ALLOW_DAYS = 7;
 const clean = (v, n) => String(v || '').replace(/\s+/g, ' ').trim().slice(0, n);
@@ -20,6 +20,7 @@ export const memberSaveFamily = onCall(async (req) => {
   const t = req.auth && req.auth.token;
   if (!t || t.role !== 'member') throw new HttpsError('unauthenticated', 'Please sign in again.');
   const { sid, bp } = t;
+  await assertNotLocked(sid);
   const people = (Array.isArray(req.data?.people) ? req.data.people : []).map((p) => ({
     name: clean(p.name, 60), surname: clean(p.surname, 40), relationship: clean(p.relationship, 40),
     role: p.role === 'next-of-kin' ? 'next-of-kin' : 'dependent', cell: codes.normCell(p.cell) || '',
