@@ -2,6 +2,11 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.6.1] - 2026-11-23
+
+### Fixed
+- Payments paid in advance now read "3 contributions paid in advance" in payment history and admin lists, instead of a code.
+
 ## [1.6.0] - 2026-11-23
 
 ### Added

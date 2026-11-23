@@ -118,7 +118,7 @@ async function renderAcct() {
     : need.length ? `<p class="st todo">To be fully active: ${esc(need.join(' and '))}.</p>` : '<p class="st ok">✓ You are fully active. Your family is supported.</p>';
   const all = ACCT.payments.slice().sort((a, b) => ms(b.receivedAt) - ms(a.receivedAt));
   const label = { 'to-check': 'Being checked', confirmed: 'Confirmed', rejected: 'Not accepted' };
-  const hist = all.length ? `<details class="mypays"><summary>All my payments (${all.length})</summary><table class="t"><thead><tr><th align="left">Payment</th><th align="left">For</th><th align="right">Amount</th></tr></thead><tbody>${all.map((p) => `<tr><td><b>${esc(p.no)}</b><br><span class="pst ${esc(p.status)}">${esc(label[p.status] || p.status)}</span></td><td>${esc((p.items || []).map((n) => (n === 'REG' ? 'Registration fee' : n)).join(', '))}<br><span class="muted">${esc(p.paidOn || '')}</span></td><td align="right">R${esc(p.amount)}</td></tr>`).join('')}</tbody></table></details>` : '';
+  const hist = all.length ? `<details class="mypays"><summary>All my payments (${all.length})</summary><table class="t"><thead><tr><th align="left">Payment</th><th align="left">For</th><th align="right">Amount</th></tr></thead><tbody>${all.map((p) => `<tr><td><b>${esc(p.no)}</b><br><span class="pst ${esc(p.status)}">${esc(label[p.status] || p.status)}</span></td><td>${esc((p.items || []).map((n) => (n === 'REG' ? 'Registration fee' : /^ADV[1-6]$/.test(n) ? `${n[3]} contribution${n[3] > 1 ? 's' : ''} paid in advance` : n)).join(', '))}<br><span class="muted">${esc(p.paidOn || '')}</span></td><td align="right">R${esc(p.amount)}</td></tr>`).join('')}</tbody></table></details>` : '';
   nudge('tile-pay', owed + (fee && !paid && !pending.has('REG') ? 1 : 0));
   nudge('tile-family', live ? 0 : '!');
   renderNotice();
@@ -308,7 +308,7 @@ function trackHtml(list) {
   if (!recent.length) return '';
   return '<h2 class="sech" style="margin-top:6px">My payments</h2>' + recent.map((p) => {
     const st = p.status === 'confirmed' ? 3 : 2, bad = p.status === 'rejected';
-    const what = (p.items || []).map((n) => (n === 'REG' ? 'Registration fee' : n)).join(', ');
+    const what = (p.items || []).map((n) => (n === 'REG' ? 'Registration fee' : /^ADV[1-6]$/.test(n) ? `${n[3]} contribution${n[3] > 1 ? 's' : ''} paid in advance` : n)).join(', ');
     const steps = ['Sent', 'Being checked', 'Confirmed'].map((t, i) => `<li class="${bad ? '' : i + 1 < st ? 'done' : i + 1 === st ? (st === 3 ? 'done' : 'now') : ''}"><i></i>${t}</li>`).join('');
     return `<div class="trk"><div class="th"><b>${esc(p.no)}</b> · R${esc(p.amount)} · ${esc(what)}</div>${bad ? '<p class="err" style="display:block;margin:8px 0 0">This payment was not accepted. Please speak to an admin.</p>' : `<ol class="steps">${steps}</ol>`}</div>`;
   }).join('');
