@@ -46,5 +46,5 @@ test('bad input gives a plain message, never a crash', async () => {
 test('too many wrong codes lock that BP number for a while, with a clear message', async () => {
   const X = client();
   for (let i = 0; i < 5; i++) await errOf(X.call('memberSignIn', { sid: SID, bp: 'BP-0002', cell: '0821230000', code: '000' + i }));
-  assert.match(await errOf(X.call('memberSignIn', { sid: SID, bp: 'BP-0002', cell: '0821230000', code: '1111' })), /Too many tries/);
+  assert.match(await errOf(X.call('memberSignIn', { sid: SID, bp: 'BP-0002', cell: '0821230000', code: '1111' })), /Too many wrong tries/);
 });
