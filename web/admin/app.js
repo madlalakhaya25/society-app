@@ -319,10 +319,17 @@ function queueUndo(msg, commit, undo) {
   let b = $('undo'); if (!b) { b = document.createElement('div'); b.id = 'undo'; b.setAttribute('role', 'status'); document.body.appendChild(b); }
   b.innerHTML = `<span>${esc(msg)}</span><button type="button" data-undo="1">Undo</button>`;
 }
+/** A failed action stays on screen until closed, so nobody thinks it worked when the item comes back. */
+function failNote(m) {
+  let b = $('failnote');
+  if (!b) { b = document.createElement('div'); b.id = 'failnote'; b.setAttribute('role', 'alert'); document.body.appendChild(b); }
+  b.innerHTML = `<b>Not saved.</b> ${esc(m)} <button type="button" id="failnote-x">Close</button>`;
+  $('failnote-x').onclick = () => b.remove();
+}
 function flushUndo() {
   if (!U) return; const u = U; U = null; clearTimeout(u.t);
   const b = $('undo'); if (b) b.remove();
-  S.inflight = Promise.resolve(u.commit()).catch((e) => { toast(e.message); if ($('todolist')) todoView(S.tab); });
+  S.inflight = Promise.resolve(u.commit()).catch((e) => { failNote(e.message); if ($('todolist')) todoView(S.tab); });
 }
 function doUndo() {
   if (!U) return; const u = U; U = null; clearTimeout(u.t);
@@ -339,7 +346,7 @@ function decidePay(i, d, onUndo) {
 function decideApp(i, ok) {
   const x = S.todo.approvals[i]; if (!x) return;
   S.todo.approvals.splice(i, 1); renderTodo(); updateTitle();
-  queueUndo(ok ? 'Approved' : 'Rejected',
+  queueUndo(ok ? 'Approving…' : 'Rejecting…',
     () => run('adminDecideApproval', { id: x.id, approve: ok }, false),
     () => { S.todo.approvals.splice(i, 0, x); renderTodo(); updateTitle(); });
 }

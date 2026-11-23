@@ -2,6 +2,13 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.7.1] - 2026-11-23
+
+### Fixed
+- Approving a family change that cannot be saved (for example the member's list already has 14 people) now shows a red
+  message that stays until closed, naming the member and what to do, instead of a short message that disappeared while the
+  item came back to the list. The message said "Approved" before the check; it now says "Approving…".
+
 ## [1.7.0] - 2026-11-23
 
 ### Added
