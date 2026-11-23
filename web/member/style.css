@@ -210,3 +210,6 @@ input[type=file]::file-selector-button{min-height:40px;margin-right:12px;padding
 .notice p{margin:4px 0 0;font-size:15px;white-space:pre-line}.notice .ni{font-size:22px}
 .notice .wx{position:absolute;top:6px;right:6px;width:36px;height:36px;border:0;border-radius:10px;background:transparent;font-size:24px;line-height:1;color:inherit;cursor:pointer}
 @media (prefers-reduced-motion:reduce){.nudge{animation:none}}
+
+.linkbtn{background:none;border:0;color:#0b57a4;text-decoration:underline;font:inherit;padding:8px 0;cursor:pointer}
+#signout-row{text-align:center;margin:6px 0}
