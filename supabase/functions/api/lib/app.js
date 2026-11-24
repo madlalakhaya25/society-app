@@ -125,6 +125,16 @@ export async function handle(req) {
   if (fn === 'ping') return json(200, { result: 'ok', version: VERSION }); // the 6-hourly keep-alive ping (see the keep_warm migration)
   if (fn === 'dailyCheck') { try { return json(200, { result: await dailyCheck() }); } catch (e) { console.error('dailyCheck', e); return json(500, { error: { code: 'internal', message: 'Check failed.' } }); } } // the midnight job; safe to repeat
   let token = null;
+  if (fn === 'clientIssue') { // a page tells us it was shown the "Something went wrong" message; keep it for the Problems page
+    try {
+      token = await caller(req).catch(() => null);
+      const clean = (s, n) => String(s == null ? '' : s).replace(/[^\w ./:#-]/g, '').slice(0, n);
+      const code = clean(data.code, 30), what = clean(data.what, 60), screen = clean(data.screen, 30);
+      const message = `The page saw ${Number(data.status) || 'no'} reply${code ? ` (${code})` : ''} on ${clean(data.action, 30) || 'an action'}${what ? ` ${what}` : ''}${screen ? `, screen ${screen}` : ''}, version ${clean(data.version, 12)}`;
+      await recordIssue(token, `browser:${clean(data.action, 30)}`, { sid: data.sid }, { code: 'browser', message }, 'browser');
+    } catch { /* reporting must never fail the page */ }
+    return json(200, { result: null });
+  }
   try {
     token = await caller(req);
     let result;

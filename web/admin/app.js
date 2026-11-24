@@ -30,6 +30,7 @@ async function run(name, data, text) {
 }
 /** Background save: the screen moves on at once; a problem is shown when the server answers. */
 function runBg(name, data, onOk, onFail) { run(name, data, false).then(onOk || (() => {}), (e) => { toast(e.message); if (onFail) onFail(e); }); }
+window.__screen = () => S.cur || '';
 function view(html) { flushUndo(); S.cur = ''; $('app').innerHTML = html; $('app').focus(); window.scrollTo(0, 0); }
 const back = (to = 'home', label = 'Home') => `<button class="back" type="button" data-go="${to}">‹ ${label}</button>`;
 function twoStep(b, fn) {
@@ -916,8 +917,8 @@ async function errorsView() {
   busy(true);
   let rows = [];
   try { rows = (await getDocs(query(collection(db, sp() + '/errors'), orderBy('at', 'desc'), limit(100)))).docs.map((d) => d.data()); } catch (e) { toast(e.message); } finally { busy(false); }
-  const sys = rows.filter((r) => r.kind === 'error' || (!r.kind && !r.code)).length, ref = rows.length - sys;
-  const TAG = { 'permission-denied': 'Not allowed', unauthenticated: 'Signed out', 'invalid-argument': 'Bad details', 'failed-precondition': 'Rule', 'resource-exhausted': 'Locked', 'not-found': 'Not found', 'already-exists': 'Already there', internal: 'System error' };
+  const sys = rows.filter((r) => r.kind === 'error' || r.kind === 'browser' || (!r.kind && !r.code)).length, ref = rows.length - sys;
+  const TAG = { 'permission-denied': 'Not allowed', unauthenticated: 'Signed out', 'invalid-argument': 'Bad details', 'failed-precondition': 'Rule', 'resource-exhausted': 'Locked', 'not-found': 'Not found', 'already-exists': 'Already there', internal: 'System error', browser: 'Seen on the page' };
   view(`<section>${back()}<h1>Problems and refused requests</h1>
     <p class="muted">Members and admins were shown a friendly message each time. "Not allowed" is usually a wrong BP number, cellphone or secret code, or a sign-in that ran out. A "System error" is a fault: tell the owner if it keeps coming back. Nothing here includes codes or PINs.</p>
     ${rows.length ? `<p class="lead"><b>${sys}</b> system errors · <b>${ref}</b> refused requests (latest 100)</p><div class="card">${rows.map((r) => `<div class="urow"><span><b>${esc(fmtWhen(r.at))}</b> · ${esc(TAG[r.code] || (r.kind === 'error' ? 'System error' : 'Refused'))}${r.fn ? ' · ' + esc(r.fn) : ''}<br>
