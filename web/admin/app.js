@@ -277,6 +277,24 @@ async function openFile(path) {
     openLightbox(r.url);
   } catch (e) { toast(e.message); }
 }
+/** A short question that opens inside the app (never the browser's pop-up box). Resolves to the text, or null if cancelled. */
+function askText(title, { label = '', value = '', ok = 'Save', required = true, danger = false } = {}) {
+  return new Promise((resolve) => {
+    const old = $('ask'); if (old) old.remove();
+    const d = document.createElement('div'); d.id = 'ask';
+    d.innerHTML = `<div class="askbox" role="dialog" aria-modal="true" aria-labelledby="ask-t"><h2 id="ask-t">${esc(title)}</h2>${label ? `<label for="ask-i">${esc(label)}</label>` : ''}<input id="ask-i" autocomplete="off" value="${esc(value)}"><p class="err hide" id="ask-e" role="alert"></p><button type="button" class="btn${danger ? ' bad' : ''}" id="ask-ok">${esc(ok)}</button><button type="button" class="btn alt" id="ask-no">Cancel</button></div>`;
+    document.body.appendChild(d);
+    const input = d.querySelector('#ask-i');
+    const done = (v) => { document.removeEventListener('keydown', key, true); d.remove(); resolve(v); };
+    const submit = () => { const t = input.value.trim(); if (required && t.length < 3) { const e = d.querySelector('#ask-e'); e.textContent = 'Please type at least 3 letters.'; e.classList.remove('hide'); input.focus(); return; } done(t); };
+    const key = (e) => { if (e.key === 'Escape') { e.preventDefault(); done(null); } else if (e.key === 'Enter' && document.activeElement === input) { e.preventDefault(); submit(); } };
+    document.addEventListener('keydown', key, true);
+    d.querySelector('#ask-ok').onclick = submit;
+    d.querySelector('#ask-no').onclick = () => done(null);
+    d.onclick = (e) => { if (e.target === d) done(null); };
+    input.focus(); input.select();
+  });
+}
 /** The slip opens large on this page. Pinch to zoom on a phone, or tap the picture to zoom in and out. */
 function openLightbox(url) {
   closeLightbox();
@@ -529,9 +547,9 @@ async function memberView(bp) {
     </div></section>`);
   const again = () => memberView(bp);
   const famOp = (op, personId, extra, msg) => run('adminFamily', { bp, op, personId, ...extra }, 'Saving…').then(() => { toast(msg); again(); }, (e) => toast(e.message));
-  $('app').querySelectorAll('[data-fix]').forEach((b) => { b.onclick = () => { const p = fam.find((x) => x.id === b.dataset.fix); const n = prompt('Correct full name', p.name); if (n && n.trim() !== p.name) famOp('fix', p.id, { person: { name: n } }, 'Spelling fixed'); }; });
+  $('app').querySelectorAll('[data-fix]').forEach((b) => { b.onclick = async () => { const p = fam.find((x) => x.id === b.dataset.fix); const n = await askText('Correct the name', { label: 'Full name', value: p.name, ok: 'Save name' }); if (n && n !== p.name) famOp('fix', p.id, { person: { name: n } }, 'Spelling fixed'); }; });
   $('app').querySelectorAll('[data-nok]').forEach((b) => { b.onclick = () => twoStep(b, () => famOp('nok', b.dataset.nok, {}, 'Next of kin changed')); });
-  $('app').querySelectorAll('[data-rm]').forEach((b) => { b.onclick = () => { const r = prompt('Why remove this person? (logged)'); if (r) famOp('remove', b.dataset.rm, { reason: r }, 'Removed'); }; });
+  $('app').querySelectorAll('[data-rm]').forEach((b) => { b.onclick = async () => { const r = await askText('Remove this person', { label: 'Why? (kept in the activity log)', ok: 'Remove', danger: true }); if (r) famOp('remove', b.dataset.rm, { reason: r }, 'Removed'); }; });
   $('ap-go').onclick = () => run('adminFamily', { bp, op: 'add', person: { name: $('ap-n').value, surname: $('ap-s').value, relationship: $('ap-r').value, role: $('ap-k').checked ? 'next-of-kin' : 'dependent' } }, 'Saving…').then((r) => { toast(r.note); again(); }, (e) => toast(e.message));
   if (!full()) return;
   $('cs-d').value = new Date().toISOString().slice(0, 10);
@@ -789,9 +807,9 @@ async function dupsView() {
       ${full() ? [p.a, p.b].filter((x) => x.personId !== 'main').map((x) => `<button class="btn bad" type="button" data-rm="${esc(x.bp)}|${esc(x.personId)}">Remove from ${esc(x.bp)}</button>`).join('') : ''}</div></div>`).join('') : empty('Nobody is listed twice.')}
     ${r.total > r.pairs.length ? `<p class="muted">Showing ${r.pairs.length} of ${r.total}.</p>` : ''}</section>`);
   $('app').querySelectorAll('[data-nd]').forEach((b) => { b.onclick = () => run('adminNotDuplicate', { key: b.dataset.nd }, 'Saving…').then(dupsView, (e) => toast(e.message)); });
-  $('app').querySelectorAll('[data-rm]').forEach((b) => { b.onclick = () => {
+  $('app').querySelectorAll('[data-rm]').forEach((b) => { b.onclick = async () => {
     const [bp, personId] = b.dataset.rm.split('|');
-    const reason = prompt('Reason for removing (kept in the activity log):', 'Listed twice'); if (!reason) return;
+    const reason = await askText('Remove this person', { label: 'Why? (kept in the activity log)', value: 'Listed twice', ok: 'Remove', danger: true }); if (!reason) return;
     run('adminFamily', { bp, op: 'remove', personId, reason }, 'Removing…').then(() => { toast('Removed'); dupsView(); }, (e) => toast(e.message));
   }; });
 }
@@ -819,8 +837,8 @@ async function depositsView() {
     const id = b.dataset.link; const items = document.querySelector(`[data-it="${id}"]`).value.split(/[,\s]+/).filter(Boolean).map((x) => x.toUpperCase());
     run('adminDepositAssign', { id, bp: bpOf(id), items }, 'Saving…').then((x) => { toast(x.payNo + ' filed. A different admin confirms it.'); depositsView(); }, (e) => toast(e.message));
   }; });
-  $('app').querySelectorAll('[data-aside]').forEach((b) => { b.onclick = () => {
-    const reason = prompt('Why is this being set aside? (logged)'); if (!reason) return;
+  $('app').querySelectorAll('[data-aside]').forEach((b) => { b.onclick = async () => {
+    const reason = await askText('Set this deposit aside', { label: 'Why? (kept in the activity log)', ok: 'Set aside' }); if (!reason) return;
     run('adminDepositAssign', { id: b.dataset.aside, ignore: true, reason }, 'Saving…').then(() => { toast('Set aside'); depositsView(); }, (e) => toast(e.message));
   }; });
   if ($('dp-go')) $('dp-go').onclick = () => run('adminDepositAdd', { date: $('dp-d').value, amount: Number($('dp-a').value), desc: $('dp-t').value }, 'Saving…').then(() => { toast('Added'); depositsView(); }, (e) => toast(e.message));
