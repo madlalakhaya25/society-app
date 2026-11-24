@@ -2,6 +2,13 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.13.0] - 2026-11-24
+
+### Added
+- "Paused members" card under Messages and checks, with the count, opening the list of members whose registration fee is overdue.
+- An admin who belongs to more than one society can switch between them (Settings and records). Both sites also accept `?s=<society>`
+  to open a particular society, which is how the private practice society for demonstrations is reached.
+
 ## [1.12.0] - 2026-11-23
 
 ### Added
