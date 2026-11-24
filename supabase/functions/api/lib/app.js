@@ -130,7 +130,8 @@ export async function handle(req) {
       token = await caller(req).catch(() => null);
       const clean = (s, n) => String(s == null ? '' : s).replace(/[^\w ./:#-]/g, '').slice(0, n);
       const code = clean(data.code, 30), what = clean(data.what, 60), screen = clean(data.screen, 30);
-      const message = `The page saw ${Number(data.status) || 'no'} reply${code ? ` (${code})` : ''} on ${clean(data.action, 30) || 'an action'}${what ? ` ${what}` : ''}${screen ? `, screen ${screen}` : ''}, version ${clean(data.version, 12)}`;
+      const detail = String(data.detail == null ? '' : data.detail).replace(/[^\w ./:#'()\[\]$-]/g, '').slice(0, 140);
+      const message = `The page saw ${Number(data.status) || 'no'} reply${code ? ` (${code})` : ''} on ${clean(data.action, 30) || 'an action'}${what ? ` ${what}` : ''}${screen ? `, screen ${screen}` : ''}, version ${clean(data.version, 12)}${detail ? `. ${detail}` : ''}`;
       await recordIssue(token, `browser:${clean(data.action, 30)}`, { sid: data.sid }, { code: 'browser', message }, 'browser');
     } catch { /* reporting must never fail the page */ }
     return json(200, { result: null });

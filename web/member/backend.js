@@ -14,7 +14,7 @@ const KEY = LOCAL ? 'sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH' : SUPABASE_
 const API = `${URL_}/functions/v1/api`;
 export const isLocal = LOCAL;
 /** The app's version (Semantic Versioning); a test keeps it in step with CHANGELOG.md. */
-export const VERSION = '1.14.1';
+export const VERSION = '1.14.2';
 
 /* ---------- dates: stored as { $date }, used as Timestamp-like objects ---------- */
 class Stamp {
@@ -122,36 +122,50 @@ export function friendly(code, message, status) {
 }
 
 /** Tell the server this page just showed the "Something went wrong" message, so the admins' Problems page can show it.
- *  Sends only the action name, the reply status, the screen and the version: nothing the person typed. At most 5 per page load. */
+ *  Sends only the action name, the reply status, the screen, the version and, for the page's own errors, the error's type, short
+ *  message and where in the code it happened: nothing the person typed. At most 5 per page load. */
 let reported = 0;
-function reportIssue(headers, fn, data, status, code) {
+function reportIssue(fn, data, status, code, detail) {
   if (fn === 'clientIssue' || reported >= 5) return;
   reported++;
-  try {
-    const what = fn === 'read' ? String((data && (data.path || data.parent)) || '').replace(/^societies\/[^/]+\//, '') : '';
-    const screen = (globalThis.__screen && globalThis.__screen()) || '';
-    fetch(API, { method: 'POST', headers, keepalive: true,
-      body: JSON.stringify({ fn: 'clientIssue', data: { sid: data && data.sid, action: fn, status, code: code || '', what, screen, version: VERSION } }) }).catch(() => {});
-  } catch { /* never get in the way of the real message */ }
+  (async () => {
+    try {
+      const what = fn === 'read' ? String((data && (data.path || data.parent)) || '').replace(/^societies\/[^/]+\//, '') : '';
+      const screen = (globalThis.__screen && globalThis.__screen()) || '';
+      const sid = (data && data.sid) || (globalThis.__sid && globalThis.__sid()) || '';
+      await fetch(API, { method: 'POST', headers: await callHeaders(), keepalive: true,
+        body: JSON.stringify({ fn: 'clientIssue', data: { sid, action: fn, status, code: code || '', what, screen, detail: detail || '', version: VERSION } }) });
+    } catch { /* never get in the way of the real message */ }
+  })();
+}
+/** What an error looked like, without anything personal: its type, a short message and the first place in our code it came from. */
+export function describe(r) {
+  const msg = String((r && r.message) || r || '').slice(0, 100);
+  const at = String((r && r.stack) || '').match(/at (?:async )?([\w.$]+)?[^\n]*?(\w+\.js):(\d+):(\d+)/);
+  return `${(r && r.name) || 'Error'}: ${msg}${at ? ` [${at[1] || 'anonymous'} ${at[2]}:${at[3]}:${at[4]}]` : ''}`;
+}
+async function callHeaders() {
+  const headers = { 'Content-Type': 'application/json' };
+  if (member.token) headers['x-member-token'] = member.token;
+  else if (admin.pinToken) headers['x-admin-token'] = admin.pinToken;
+  else { const t = await admin.accessToken(); if (t) headers.Authorization = `Bearer ${t}`; }
+  return headers;
 }
 
 /* ---------- calling the server ---------- */
 /** Run a server action. Throws an Error with a message meant for the person using the page. */
 export async function call(fn, data = {}) {
-  const headers = { 'Content-Type': 'application/json' };
-  if (member.token) headers['x-member-token'] = member.token;
-  else if (admin.pinToken) headers['x-admin-token'] = admin.pinToken;
-  else { const t = await admin.accessToken(); if (t) headers.Authorization = `Bearer ${t}`; }
+  const headers = await callHeaders();
   let r;
   try { r = await fetch(API, { method: 'POST', headers, body: JSON.stringify({ fn, data }) }); }
   catch { const e = new Error('We could not reach the system. Please check your internet connection and try again.'); e.network = true; throw e; }
   const b = await r.json().catch(() => ({}));
-  if (!b.error && r.status >= 500) { reportIssue(headers, fn, data, r.status, ''); const e = new Error(SORRY); e.network = true; throw e; }
+  if (!b.error && r.status >= 500) { reportIssue(fn, data, r.status, ''); const e = new Error(SORRY); e.network = true; throw e; }
   if (b.error) {
     if (b.error.code === 'unauthenticated' && member.token) member.signOut();
     if (b.error.code === 'unauthenticated' && admin.pinToken) put('session', 'adminPin', null);
     const msg = friendly(b.error.code, b.error.message, r.status);
-    if (msg === SORRY) reportIssue(headers, fn, data, r.status, b.error.code);
+    if (msg === SORRY) reportIssue(fn, data, r.status, b.error.code);
     const e = new Error(msg); e.code = b.error.code; throw e;
   }
   return revive(b.result);
@@ -197,6 +211,7 @@ export async function getDocs(q) {
   window.addEventListener('unhandledrejection', (ev) => {
     ev.preventDefault();
     const r = ev.reason;
+    if (!(r && (r.code || r.network))) reportIssue('page', null, 0, '', describe(r)); // our own messages were already reported where they happened
     note.textContent = r && (r.code || r.network) ? r.message : SORRY; // our own messages are already plain; anything else gets the general one
     note.style.display = 'block'; clearTimeout(t); t = setTimeout(() => { note.style.display = 'none'; }, 6000);
   });

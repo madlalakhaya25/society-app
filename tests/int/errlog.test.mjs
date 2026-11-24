@@ -43,3 +43,14 @@ test('a page that was shown "Something went wrong" is kept for the Problems page
   const text = JSON.stringify(row);
   assert.ok(!text.includes('9999') && !text.includes('0821230000'), 'only the named fields are kept');
 });
+
+test('a fault in the page itself is kept with its type and place, still without anything typed', async () => {
+  await M.call('clientIssue', { sid: SID, action: 'page', status: 0, code: '', what: '', screen: 'home', version: '1.14.2',
+    detail: "TypeError: Cannot read properties of undefined (reading 'x') [impactCard app.js:446:78] <script>alert(1)</script>" });
+  A.asAdmin(await adminToken(EMAIL));
+  const { docs } = await A.call('read', { parent: `societies/${SID}/errors`, orderBy: ['at', 'desc'], limit: 20 });
+  const row = docs.map((d) => d.data).find((d) => d.fn === 'browser:page');
+  assert.ok(row, 'the report is on the Problems page');
+  assert.match(row.message, /screen home, version 1\.14\.2\. TypeError: Cannot read properties of undefined \(reading 'x'\) \[impactCard app\.js:446:78\]/);
+  assert.ok(!/[<>]/.test(row.message), 'odd characters are stripped');
+});
