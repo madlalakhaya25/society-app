@@ -31,3 +31,15 @@ test('a wrong sign-in is logged with the BP number but never the code or phone n
   const text = JSON.stringify(row);
   assert.ok(!text.includes('9999') && !text.includes('0821230000'), 'no code or phone number is kept');
 });
+
+test('a page that was shown "Something went wrong" is kept for the Problems page, without anything typed', async () => {
+  await M.call('clientIssue', { sid: SID, action: 'read', status: 502, code: '', what: 'members/BP-0001', screen: 'todo', version: '1.14.1', cell: '0821230000', code2: '9999' });
+  A.asAdmin(await adminToken(EMAIL));
+  const { docs } = await A.call('read', { parent: `societies/${SID}/errors`, orderBy: ['at', 'desc'], limit: 20 });
+  const row = docs.map((d) => d.data).find((d) => d.kind === 'browser');
+  assert.ok(row, 'the report is on the Problems page');
+  assert.strictEqual(row.fn, 'browser:read');
+  assert.match(row.message, /502 reply on read members\/BP-0001, screen todo, version 1\.14\.1/);
+  const text = JSON.stringify(row);
+  assert.ok(!text.includes('9999') && !text.includes('0821230000'), 'only the named fields are kept');
+});

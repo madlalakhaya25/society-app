@@ -14,7 +14,7 @@ const KEY = LOCAL ? 'sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH' : SUPABASE_
 const API = `${URL_}/functions/v1/api`;
 export const isLocal = LOCAL;
 /** The app's version (Semantic Versioning); a test keeps it in step with CHANGELOG.md. */
-export const VERSION = '1.14.0';
+export const VERSION = '1.14.1';
 
 /* ---------- dates: stored as { $date }, used as Timestamp-like objects ---------- */
 class Stamp {
@@ -121,6 +121,20 @@ export function friendly(code, message, status) {
   return m || SORRY;
 }
 
+/** Tell the server this page just showed the "Something went wrong" message, so the admins' Problems page can show it.
+ *  Sends only the action name, the reply status, the screen and the version: nothing the person typed. At most 5 per page load. */
+let reported = 0;
+function reportIssue(headers, fn, data, status, code) {
+  if (fn === 'clientIssue' || reported >= 5) return;
+  reported++;
+  try {
+    const what = fn === 'read' ? String((data && (data.path || data.parent)) || '').replace(/^societies\/[^/]+\//, '') : '';
+    const screen = (globalThis.__screen && globalThis.__screen()) || '';
+    fetch(API, { method: 'POST', headers, keepalive: true,
+      body: JSON.stringify({ fn: 'clientIssue', data: { sid: data && data.sid, action: fn, status, code: code || '', what, screen, version: VERSION } }) }).catch(() => {});
+  } catch { /* never get in the way of the real message */ }
+}
+
 /* ---------- calling the server ---------- */
 /** Run a server action. Throws an Error with a message meant for the person using the page. */
 export async function call(fn, data = {}) {
@@ -132,11 +146,13 @@ export async function call(fn, data = {}) {
   try { r = await fetch(API, { method: 'POST', headers, body: JSON.stringify({ fn, data }) }); }
   catch { const e = new Error('We could not reach the system. Please check your internet connection and try again.'); e.network = true; throw e; }
   const b = await r.json().catch(() => ({}));
-  if (!b.error && r.status >= 500) { const e = new Error(SORRY); e.network = true; throw e; }
+  if (!b.error && r.status >= 500) { reportIssue(headers, fn, data, r.status, ''); const e = new Error(SORRY); e.network = true; throw e; }
   if (b.error) {
     if (b.error.code === 'unauthenticated' && member.token) member.signOut();
     if (b.error.code === 'unauthenticated' && admin.pinToken) put('session', 'adminPin', null);
-    const e = new Error(friendly(b.error.code, b.error.message, r.status)); e.code = b.error.code; throw e;
+    const msg = friendly(b.error.code, b.error.message, r.status);
+    if (msg === SORRY) reportIssue(headers, fn, data, r.status, b.error.code);
+    const e = new Error(msg); e.code = b.error.code; throw e;
   }
   return revive(b.result);
 }

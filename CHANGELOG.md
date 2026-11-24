@@ -2,6 +2,12 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.14.1] - 2026-11-24
+
+### Added
+- When a page shows "Something went wrong on our side", it now also tells the server which action, which screen and what
+  reply it got. These show on the admin "Problems and refused requests" page as "Seen on the page". Nothing the person typed is sent.
+
 ## [1.14.0] - 2026-11-24
 
 ### Added
