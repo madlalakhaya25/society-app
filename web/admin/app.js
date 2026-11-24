@@ -151,7 +151,6 @@ async function home() {
   view(`<section><h1>Hello, ${esc(first(S.me.name))}</h1>
     <div class="inst hide" id="inst-home"><button class="link inl" type="button" id="inst-home-go">Add this app to your home screen</button><p class="hint hide" id="inst-home-help"></p></div>
     <div class="hsearch"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg><label for="hq" class="sr-only">Find a member</label><input id="hq" type="search" placeholder="Name, BP or cellphone" autocomplete="off" enterkeyhint="search"><button type="button" id="hqgo">Search</button></div>
-    ${(() => { const pz = S.roster.filter(FTEST.paused).length; return pz ? `<button type="button" class="card pzcard" data-go="paused"><b>${pz} members are paused</b><span>Their registration fee was not paid by the pay-by date. Confirm a payment to reactivate them.</span><i>See the list ›</i></button>` : ''; })()}
     <h2 class="sec">Today</h2>
     ${(full() ? t.payments.length : 0) + t.approvals.length + t.requests.length ? '' : `<div class="card alldone"><span class="adk" aria-hidden="true">🎉</span><div><b>All done for today</b><p class="muted" style="margin:2px 0 0">Nothing is waiting. Thank you, ${esc(first(S.me.name))}.</p></div></div>`}
     <div class="today">
