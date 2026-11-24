@@ -271,13 +271,18 @@ export const adminDepositAssign = onCall(async (req) => {
 /* ---------------- family lists ---------------- */
 
 /** Members or admins ask to add a person; a (different) admin approves. */
-async function queueAddPerson(sid, bp, person, keyedBy, keyedByEmail) {
+function cleanPerson(person) {
   const name = String(person.name || '').replace(/\s+/g, ' ').trim().slice(0, 60);
   const surname = String(person.surname || '').replace(/\s+/g, ' ').trim().slice(0, 40);
   const relationship = String(person.relationship || '').trim().slice(0, 40);
   const role = person.role === 'next-of-kin' ? 'next-of-kin' : 'dependent';
   if (name.length < 2 || surname.length < 2) fail('Please enter the person’s name and surname.');
   if (!relationship) fail('Please choose how this person is related.');
+  return { name, surname, relationship, role };
+}
+
+async function queueAddPerson(sid, bp, person, keyedBy, keyedByEmail) {
+  const { name, surname, relationship, role } = cleanPerson(person);
   const m = (await db().doc(`societies/${sid}/members/${bp}`).get()).data();
   if (!m || m.status === 'left') fail('Member not found.');
   const live = (m.family || []).filter((p) => !p.deceasedAt);
@@ -287,6 +292,29 @@ async function queueAddPerson(sid, bp, person, keyedBy, keyedByEmail) {
   await ref.set({ id: ref.id, bp, member: `${m.name} ${m.surname}`.trim(), kind: 'add', person: { name: `${name} ${surname}`, relationship, role },
     keyedBy, keyedByEmail: keyedByEmail || '', status: 'waiting', submittedAt: FieldValue.serverTimestamp() });
   return ref.id;
+}
+
+/** An admin keys in several people for one member at once. Everything is checked first, so either all are sent or none. */
+async function queueAddMany(sid, bp, persons, keyedBy, keyedByEmail) {
+  if (!Array.isArray(persons) || !persons.length) fail('Add at least one person.');
+  if (persons.length > 14) fail('A family list holds at most 14 people.');
+  const clean = persons.map(cleanPerson);
+  const m = (await db().doc(`societies/${sid}/members/${bp}`).get()).data();
+  if (!m || m.status === 'left') fail('Member not found.');
+  const live = (m.family || []).filter((p) => !p.deceasedAt);
+  const waiting = (await db().collection(`societies/${sid}/approvals`).where('bp', '==', bp).where('status', '==', 'waiting').get()).docs.map((d) => d.data()).filter((a) => a.kind === 'add');
+  if (live.length + waiting.length + clean.length > 14) fail(`The list holds ${live.length} people${waiting.length ? ` with ${waiting.length} more waiting for approval` : ''}, so only ${Math.max(0, 14 - live.length - waiting.length)} more can be added. Nothing was sent.`);
+  const noks = clean.filter((p) => p.role === 'next-of-kin').length;
+  if (noks > 1) fail('Only one person can be the next of kin. Nothing was sent.');
+  if (noks && (live.some((p) => p.role === 'next-of-kin') || waiting.some((a) => (a.person || {}).role === 'next-of-kin'))) fail('There is already a next of kin. Nothing was sent.');
+  const ids = [];
+  for (const p of clean) {
+    const ref = db().collection(`societies/${sid}/approvals`).doc();
+    await ref.set({ id: ref.id, bp, member: `${m.name} ${m.surname}`.trim(), kind: 'add', person: { name: `${p.name} ${p.surname}`, relationship: p.relationship, role: p.role },
+      keyedBy, keyedByEmail: keyedByEmail || '', status: 'waiting', submittedAt: FieldValue.serverTimestamp() });
+    ids.push(ref.id);
+  }
+  return ids;
 }
 
 /** After the society's lock time only admins can change family lists (members cannot add, swap or change next of kin). */
@@ -306,9 +334,14 @@ export const memberRequestAddPerson = onCall(async (req) => {
 });
 
 export const adminFamily = onCall(async (req) => {
-  const { sid, bp, op, personId, person, reason } = req.data || {};
+  const { sid, bp, op, personId, person, persons, reason } = req.data || {};
   const { admin } = await asAdmin(req, sid);
   const B = codes.normBp(bp);
+  if (op === 'addMany') {
+    const ids = await queueAddMany(sid, B, persons, `Admin: ${admin.name}`, admin.email);
+    await log(sid, admin, 'Keyed in family changes', `${B} add ${ids.length} people`);
+    return { ok: true, count: ids.length, ids, note: `${ids.length} ${ids.length === 1 ? 'person' : 'people'} sent for approval by a different admin.` };
+  }
   if (op === 'add') {
     const id = await queueAddPerson(sid, B, person || {}, `Admin: ${admin.name}`, admin.email);
     await log(sid, admin, 'Keyed in family change', `${B} add ${(person || {}).name || ''}`);

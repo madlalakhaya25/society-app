@@ -1,0 +1,39 @@
+// Copyright (c) 2026 Khaya Madlala. All rights reserved.
+// An admin keys in several people for one member at once: all are sent for approval, or none.
+import test from 'node:test';
+import assert from 'node:assert';
+import { client, seed, newSid, adminToken, errOf } from './helpers.mjs';
+
+const SID = newSid('fmany');
+const tag = SID.slice(-6);
+const E = { a: `a-${tag}@test.local`, b: `b-${tag}@test.local` };
+const A = client(), B = client();
+const P = (name, rel, role) => ({ name, surname: 'Manytest', relationship: rel, role });
+
+test.before(async () => {
+  await seed({
+    [`societies/${SID}`]: { name: 'Many Test', regFee: 65, levy: 75, maxMembers: 10, popiaVersion: '2026-11', owners: [E.a] },
+    [`societies/${SID}/admins/${E.a}`]: { email: E.a, name: 'Admin A', role: 'full' },
+    [`societies/${SID}/admins/${E.b}`]: { email: E.b, name: 'Admin B', role: 'full' },
+    [`societies/${SID}/members/BP-0001`]: { bp: 'BP-0001', name: 'One', surname: 'Manytest', cell: '0821230001', status: 'active', joinedAt: new Date('2026-10-01'), regFee: { status: 'paid' }, popia: { version: '2026-11' }, family: [] },
+  });
+});
+
+test('several people go for approval together, and a different admin approves them', async () => {
+  for (const [who, email] of [[A, E.a], [B, E.b]]) { who.asAdmin(await adminToken(email)); await who.call('adminActivate', {}); await who.call('adminAcceptPopia', { sid: SID, agree: true }); }
+  const r = await A.call('adminFamily', { sid: SID, bp: 'BP-0001', op: 'addMany', persons: [P('Ayanda', 'Child', 'next-of-kin'), P('Lerato', 'Child', 'dependent'), P('Thabo', 'Sibling', 'dependent')] });
+  assert.strictEqual(r.count, 3);
+  assert.strictEqual(r.ids.length, 3);
+  assert.match(await errOf(A.call('adminDecideApproval', { sid: SID, id: r.ids[0], approve: true })), /different admin/);
+  for (const id of r.ids) await B.call('adminDecideApproval', { sid: SID, id, approve: true });
+  const m = (await A.read({ path: `societies/${SID}/members/BP-0001` })).data;
+  assert.deepStrictEqual(m.family.map((p) => p.name).sort(), ['Ayanda Manytest', 'Lerato Manytest', 'Thabo Manytest']);
+  assert.strictEqual(m.family.filter((p) => p.role === 'next-of-kin').length, 1);
+});
+
+test('nothing is sent if one person is wrong, if there are two next of kin, or if the list would overflow', async () => {
+  assert.match(await errOf(A.call('adminFamily', { sid: SID, bp: 'BP-0001', op: 'addMany', persons: [P('Nomsa', 'Child', 'dependent'), { name: 'X', surname: 'Manytest', relationship: 'Son' }] })), /name and surname/);
+  assert.match(await errOf(A.call('adminFamily', { sid: SID, bp: 'BP-0001', op: 'addMany', persons: [P('Nomsa', 'Child', 'next-of-kin')] })), /already a next of kin/);
+  const many = Array.from({ length: 12 }, (_, i) => P('Person' + String.fromCharCode(97 + i), 'Cousin', 'dependent'));
+  assert.match(await errOf(A.call('adminFamily', { sid: SID, bp: 'BP-0001', op: 'addMany', persons: many })), /only 11 more can be added/);
+});

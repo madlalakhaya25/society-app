@@ -2,6 +2,12 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.14.0] - 2026-11-24
+
+### Added
+- Admins can key in several people for one member at once ("Add people" on the member page). Everyone is sent for approval together and
+  nothing is sent if one entry is wrong, if there would be two next of kin, or if the list would go over 14 people.
+
 ## [1.13.2] - 2026-11-24
 
 ### Changed
