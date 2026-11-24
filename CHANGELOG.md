@@ -2,6 +2,12 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.13.2] - 2026-11-24
+
+### Changed
+- Correcting a name, removing someone from a family list and setting a deposit aside now ask their question inside the app
+  (a sheet that matches the rest of the screens) instead of the browser's pop-up box.
+
 ## [1.13.1] - 2026-11-24
 
 ### Changed
