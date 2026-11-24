@@ -30,3 +30,15 @@ test('friendly(): technical errors become plain words', async () => {
     assert.doesNotMatch(out, /TypeError|undefined|SQL|Failed to fetch/);
   }
 });
+
+test('describe(): a page error is reduced to its type, a short message and where it happened', async () => {
+  globalThis.location = { hostname: 'localhost', search: '', hash: '', href: 'http://localhost/' };
+  delete globalThis.window; // the page's safety net only installs itself in a browser
+  let describe;
+  ({ describe } = await import('../../web/member/backend.js?describe'));
+  const e = new TypeError("Cannot read properties of undefined (reading 'toMillis')");
+  e.stack = "TypeError: Cannot read properties of undefined (reading 'toMillis')\n    at impactCard (https://x.web.app/app.js:446:78)\n    at async home (https://x.web.app/app.js:192:3)";
+  assert.strictEqual(describe(e), "TypeError: Cannot read properties of undefined (reading 'toMillis') [impactCard app.js:446:78]");
+  assert.ok(describe('plain text').startsWith('Error: plain text'));
+  assert.ok(describe(null).length > 0);
+});

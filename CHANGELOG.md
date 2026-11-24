@@ -2,6 +2,13 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.14.2] - 2026-11-24
+
+### Added
+- When the page shows "Something went wrong on our side" because of a fault in the page itself (not a reply from the server),
+  it now also reports what kind of fault it was and where in the page's code it happened. It shows on the admin
+  "Problems and refused requests" page as "Seen on the page". Nothing the person typed is sent.
+
 ## [1.14.1] - 2026-11-24
 
 ### Added

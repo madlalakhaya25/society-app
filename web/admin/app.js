@@ -31,6 +31,7 @@ async function run(name, data, text) {
 /** Background save: the screen moves on at once; a problem is shown when the server answers. */
 function runBg(name, data, onOk, onFail) { run(name, data, false).then(onOk || (() => {}), (e) => { toast(e.message); if (onFail) onFail(e); }); }
 window.__screen = () => S.cur || '';
+window.__sid = () => S.sid;
 function view(html) { flushUndo(); S.cur = ''; $('app').innerHTML = html; $('app').focus(); window.scrollTo(0, 0); }
 const back = (to = 'home', label = 'Home') => `<button class="back" type="button" data-go="${to}">‹ ${label}</button>`;
 function twoStep(b, fn) {
