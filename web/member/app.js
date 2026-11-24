@@ -7,7 +7,7 @@ import { SOCIETY_ID, SOCIETY_NAME, REG_FEE } from './config.js';
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
-const SID = SOCIETY_ID;
+const SID = (() => { try { const q = new URLSearchParams(location.search).get('s'); if (q && /^[a-z0-9-]{3,40}$/.test(q)) sessionStorage.setItem('sid', q); const k = sessionStorage.getItem('sid'); return k && /^[a-z0-9-]{3,40}$/.test(k) ? k : SOCIETY_ID; } catch (e) { return SOCIETY_ID; } })();
 let SOC = null, ME = null, NEXT = 'home';
 
 /* ---------- small helpers ---------- */

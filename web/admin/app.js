@@ -7,7 +7,8 @@ import { SOCIETY_ID, SOCIETY_NAME } from './config.js';
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
-const S = { sid: SOCIETY_ID, soc: null, me: null, roster: [], todo: { payments: [], approvals: [], requests: [] }, tab: 'payments' };
+const startSid = () => { try { const q = new URLSearchParams(location.search).get('s'); if (q && /^[a-z0-9-]{3,40}$/.test(q)) sessionStorage.setItem('sid', q); const k = sessionStorage.getItem('sid'); return k && /^[a-z0-9-]{3,40}$/.test(k) ? k : SOCIETY_ID; } catch (e) { return SOCIETY_ID; } };
+const S = { sid: startSid(), societies: [], soc: null, me: null, roster: [], todo: { payments: [], approvals: [], requests: [] }, tab: 'payments' };
 const full = () => S.me && S.me.role === 'full';
 const sp = (sid) => `societies/${sid || S.sid}`;
 const fmtDate = (v) => { const d = v && v.toDate ? v.toDate() : v ? new Date(v) : null; return d && !isNaN(d) ? d.toLocaleDateString('en-ZA', { day: 'numeric', month: 'short', year: 'numeric' }) : ''; };
@@ -82,7 +83,7 @@ async function activate() {
     const r = await call('adminActivate', {});
     const mine = r.societies.find((s) => s.sid === S.sid) || r.societies[0];
     if (!mine) { await admin.signOut(); return loginView('This account is not an admin. Ask the society owner to add you.'); }
-    S.sid = mine.sid;
+    S.sid = mine.sid; S.societies = r.societies;
     S.me = { email: admin.session.email.toLowerCase(), name: mine.adminName || admin.session.email, role: mine.role, owner: mine.owner, popiaOk: mine.popiaOk };
     S.soc = (await getDoc(doc(db, sp()))).data() || {};
     setName(S.soc.name || SOCIETY_NAME || 'Society admin');
@@ -171,6 +172,7 @@ async function home() {
     <h2 class="sec">Messages and checks</h2><div class="grid">
       ${tile('send', 'i-chat', 'Send WhatsApp messages')}
       ${tile('week', 'i-cal', 'Weekly summary')}
+      ${tile('paused', 'i-bell', 'Paused members', s.paused)}
       ${tile('dups', 'i-dups', 'People listed twice')}
       ${tile('deposits', 'i-chart', 'Unlinked bank deposits')}
       ${tile('notice', 'i-bell', 'Notice to members' + (S.soc.notice ? ' (showing)' : ''))}</div>
@@ -181,6 +183,7 @@ async function home() {
       <button type="button" data-go="ideas">Ideas and problems <span>›</span></button>
       <button type="button" class="fin" data-go="errors">Problems and refused requests <span>›</span></button>
       <button type="button" data-go="pin">Change my PIN <span>›</span></button>
+      ${S.societies.length > 1 ? `<button type="button" data-go="switchsoc">Switch society (now: ${esc(S.soc.name || S.sid)}) <span>›</span></button>` : ''}
       ${S.me.owner ? '<button type="button" data-go="admins">Admins and PINs <span>›</span></button><button type="button" data-go="popiastats">POPIA acceptance <span>›</span></button>' : ''}
       <button type="button" class="fin" data-go="tools">Repair tools <span>›</span></button>
       <button type="button" id="inst-adm" class="hide">Add this page to your home screen <span>›</span></button></div><p class="muted ver">Version ${esc(VERSION)}</p></details>
@@ -955,6 +958,7 @@ document.addEventListener('click', (ev) => {
     if (v === 'usage') return usageView();
     if (v === 'ideas') return ideasView();
     if (v === 'paused') { S.filter = 'paused'; return findView(''); }
+    if (v === 'switchsoc') { const o = S.societies.find((x) => x.sid !== S.sid); if (o) { try { sessionStorage.setItem('sid', o.sid); } catch (e) { /* ignore */ } location.reload(); } return; }
     if (v === 'pin') return pinView();
     if (v === 'popiastats') return popiaStatsView();
     if (v === 'bank') return bankView();
