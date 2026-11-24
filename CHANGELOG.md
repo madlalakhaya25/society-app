@@ -2,6 +2,12 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.13.1] - 2026-11-24
+
+### Changed
+- Removed the red "members are paused" banner from the admin home page. The Paused members card under Messages and checks
+  and the "Paused (fee overdue)" figure show the same thing.
+
 ## [1.13.0] - 2026-11-24
 
 ### Added
