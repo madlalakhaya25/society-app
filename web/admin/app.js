@@ -529,11 +529,10 @@ async function memberView(bp) {
     <h2 class="sec">Family list (${fam.length})</h2><div class="card">
       ${fam.length ? fam.map((p) => `<div class="urow"><div><b>${esc(p.name)}</b><div class="muted">${p.role === 'next-of-kin' ? 'Next of kin' : 'Dependant'}${p.relationship ? ' · ' + esc(p.relationship) : ''}${p.deceasedAt ? ' · passed away ' + esc(p.deceasedAt) : ''}${p.requestNo ? ' · ' + esc(p.requestNo) : ''}</div></div>
         <div class="row"><button class="mini alt" type="button" data-fix="${esc(p.id)}">Fix spelling</button>${p.role !== 'next-of-kin' ? `<button class="mini alt" type="button" data-nok="${esc(p.id)}">Make next of kin</button>` : ''}<button class="mini alt fin" type="button" data-rm="${esc(p.id)}">Remove</button></div></div>`).join('') : '<p class="muted">No family list yet.</p>'}
-      <details class="card fold"><summary><h2>Add a person</h2></summary>
-        <label for="ap-n">Name(s)</label><input id="ap-n"><label for="ap-s">Surname</label><input id="ap-s">
-        <label for="ap-r">Relationship</label><input id="ap-r" placeholder="e.g. Son, Mother, Cousin">
-        <label class="check"><input type="checkbox" id="ap-k"><span>Next of kin</span></label>
-        <p class="muted">A different admin approves it before it is added.</p><button class="btn" type="button" id="ap-go">Send for approval</button></details>
+      <details class="card fold"><summary><h2>Add people</h2></summary>
+        <p class="muted">Fill in one block for each person. Tap "Add another person" for more.</p>
+        <div id="ap-rows"></div><button class="btn alt" type="button" id="ap-more">Add another person</button>
+        <p class="muted">A different admin approves them before they are added.</p><button class="btn" type="button" id="ap-go">Send for approval</button></details>
       <details class="card fold"><summary><h2>Let the member add people</h2></summary><p class="muted">Opens their family list on the member page for 7 days, so they can add people themselves (as with the old family form).${m.familyOpenUntil && m.familyOpenUntil.toMillis && m.familyOpenUntil.toMillis() > Date.now() ? ` Open now until ${esc(fmtDate(m.familyOpenUntil))}.` : ''}</p><button class="btn alt" type="button" id="al-go">Allow changes for 7 days</button><div id="al-out"></div></details></div>
     ${reqs.length ? `<h2 class="sec">Support requests</h2><div class="card">${reqs.map((r) => `<p><b>${esc(r.no)}</b> · ${esc(r.person)} · ${esc(r.status)}${slipLink(r)}</p>`).join('')}</div>` : ''}
     ${(m.creditLog || []).length ? `<div class="fin"><h2 class="sec">Credit history (now R${esc(m.credit || 0)})</h2><div class="card">${(m.creditLog || []).slice().reverse().map((c) => `<p><b>${c.amount < 0 ? '−' : '+'}R${esc(Math.abs(c.amount))}</b> · ${esc(c.reason)}${c.ref ? ' · ' + esc(c.ref) : ''}<br><span class="muted">${esc(c.by || '')} · ${esc(fmtDate(c.at))}</span></p>`).join('')}</div></div>` : ''}
@@ -550,7 +549,22 @@ async function memberView(bp) {
   $('app').querySelectorAll('[data-fix]').forEach((b) => { b.onclick = async () => { const p = fam.find((x) => x.id === b.dataset.fix); const n = await askText('Correct the name', { label: 'Full name', value: p.name, ok: 'Save name' }); if (n && n !== p.name) famOp('fix', p.id, { person: { name: n } }, 'Spelling fixed'); }; });
   $('app').querySelectorAll('[data-nok]').forEach((b) => { b.onclick = () => twoStep(b, () => famOp('nok', b.dataset.nok, {}, 'Next of kin changed')); });
   $('app').querySelectorAll('[data-rm]').forEach((b) => { b.onclick = async () => { const r = await askText('Remove this person', { label: 'Why? (kept in the activity log)', ok: 'Remove', danger: true }); if (r) famOp('remove', b.dataset.rm, { reason: r }, 'Removed'); }; });
-  $('ap-go').onclick = () => run('adminFamily', { bp, op: 'add', person: { name: $('ap-n').value, surname: $('ap-s').value, relationship: $('ap-r').value, role: $('ap-k').checked ? 'next-of-kin' : 'dependent' } }, 'Saving…').then((r) => { toast(r.note); again(); }, (e) => toast(e.message));
+  const RELS = ['Spouse', 'Child', 'Parent', 'Sibling', 'Grandchild', 'Cousin', 'Other'];
+  let apN = 0;
+  const addRow = () => {
+    apN += 1; const i = apN;
+    const d = document.createElement('div'); d.className = 'card aprow'; d.dataset.i = i;
+    d.innerHTML = `<label for="apn${i}">Name(s)</label><input id="apn${i}" autocomplete="off"><label for="aps${i}">Surname</label><input id="aps${i}" autocomplete="off" value="${esc(m.surname || '')}"><label for="apr${i}">Relationship</label><input id="apr${i}" list="aprl" placeholder="e.g. Son, Mother, Cousin" autocomplete="off"><label class="check"><input type="checkbox" id="apk${i}"><span>Next of kin</span></label>${i > 1 ? `<button class="mini alt" type="button" data-aprm="${i}">Remove this block</button>` : ''}`;
+    $('ap-rows').appendChild(d);
+    const rm = d.querySelector('[data-aprm]'); if (rm) rm.onclick = () => d.remove();
+  };
+  if ($('ap-rows')) { const dl = document.createElement('datalist'); dl.id = 'aprl'; dl.innerHTML = RELS.map((r) => `<option value="${r}">`).join(''); $('ap-rows').before(dl); addRow(); $('ap-more').onclick = () => { addRow(); const l = $('ap-rows').lastElementChild; l.querySelector('input').focus(); }; }
+  $('ap-go').onclick = () => {
+    const people = [...document.querySelectorAll('.aprow')].map((d) => { const i = d.dataset.i; return { name: $('apn' + i).value, surname: $('aps' + i).value, relationship: $('apr' + i).value, role: $('apk' + i).checked ? 'next-of-kin' : 'dependent' }; })
+      .filter((p) => p.name.trim() || p.relationship.trim());
+    if (!people.length) return toast('Fill in at least one person.');
+    run('adminFamily', { bp, op: 'addMany', persons: people }, 'Saving…').then((r) => { toast(r.note); again(); }, (e) => toast(e.message));
+  };
   if (!full()) return;
   $('cs-d').value = new Date().toISOString().slice(0, 10);
   $('cs-go').onclick = () => run('adminRecordCash', { bp, items: $('cs-i').value.split(/[,\s]+/).filter(Boolean).map((x) => x.toUpperCase()), amount: Number($('cs-a').value), paidOn: $('cs-d').value }, 'Saving…').then((r) => { toast(r.payNo + ' recorded. A different admin confirms it.'); again(); }, (e) => toast(e.message));
