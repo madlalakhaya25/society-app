@@ -2,6 +2,11 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.22.3] - 2026-11-25
+
+### Fixed
+- Test only: the member browser walk-through still expected the old "Welcome back" box on a second visit, but a member who ticked "This is my own phone" now stays signed in, as intended. The test now checks that.
+
 ## [1.22.2] - 2026-11-25
 
 ### Fixed
