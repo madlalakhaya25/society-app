@@ -2,6 +2,12 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.16.2] - 2026-11-25
+
+### Fixed
+- The home tile "Check a support request" is now "Check a request", so it fits on narrow phones with other fonts.
+- Tests: the member browser walk-through now taps the Pay tile by its own id, since the home page also has a "Pay now" button.
+
 ## [1.16.1] - 2026-11-25
 
 ### Added
