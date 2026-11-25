@@ -397,7 +397,7 @@ function ring(pct) {
   const r = 26, c = 2 * Math.PI * r;
   return `<svg class="ring" viewBox="0 0 64 64" role="img" aria-label="${pct}%"><circle cx="32" cy="32" r="${r}" class="rbg"/><circle cx="32" cy="32" r="${r}" class="rfg" stroke-dasharray="${(c * pct / 100).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 32 32)"/><text x="32" y="37" text-anchor="middle">${pct}%</text></svg>`;
 }
-function barsSvg(items, fmt) {
+function barsSvg(items, fmt = (v) => String(v)) {
   if (!items.length) return '';
   const W = 320, H = 150, pad = 22, max = Math.max(...items.map((x) => x.v), 1), bw = Math.min(34, (W - 2 * pad) / items.length - 6);
   const step = (W - 2 * pad) / items.length;
