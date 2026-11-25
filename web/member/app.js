@@ -93,8 +93,8 @@ $('signout').onclick = () => {
 async function renderAcct() {
   const box = $('acct');
   $('signcard').classList.toggle('hide', !!member.token);
-  $('signout-row').classList.toggle('hide', !member.token);
-  if (!member.token) { box.classList.add('hide'); $('notice').classList.add('hide'); nudge('tile-pay', 0); nudge('tile-family', 0); return; }
+  $('signout').classList.toggle('hide', !member.token); $('signout').textContent = member.token && ME ? `${ME.bp} · Sign out` : 'Sign out';
+  if (!member.token) { box.classList.add('hide'); $('paynow').classList.add('hide'); $('notice').classList.add('hide'); nudge('tile-pay', 0); nudge('tile-family', 0); return; }
   try {
     if (!ME) await loadMe();
     if (!ME) { box.classList.add('hide'); return; }
@@ -126,6 +126,8 @@ async function renderAcct() {
   const hist = all.length ? `<details class="mypays"><summary>All my payments (${all.length})</summary><table class="t"><thead><tr><th align="left">Payment</th><th align="left">For</th><th align="right">Amount</th></tr></thead><tbody>${all.map((p) => `<tr><td><b>${esc(p.no)}</b><br><span class="pst ${esc(p.status)}">${esc(label[p.status] || p.status)}</span></td><td>${esc((p.items || []).map((n) => (n === 'REG' ? 'Registration fee' : /^ADV[1-6]$/.test(n) ? `${n[3]} contribution${n[3] > 1 ? 's' : ''} paid in advance` : n)).join(', '))}<br><span class="muted">${esc(p.paidOn || '')}</span></td><td align="right">R${esc(p.amount)}</td></tr>`).join('')}</tbody></table></details>` : '';
   const cl = (ME.creditLog || []).slice().reverse();
   const credHist = cl.length ? `<details class="mypays"><summary>My credit (R${esc(ME.credit || 0)})</summary><table class="t"><tbody>${cl.map((c) => `<tr><td>${esc(c.reason)}<br><span class="muted">${esc(ms(c.at) ? new Date(ms(c.at)).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short' }) : '')}</span></td><td align="right">${c.amount < 0 ? '−' : '+'}R${esc(Math.abs(c.amount))}</td></tr>`).join('')}</tbody></table></details>` : '';
+  renderPayNow({ fee, paid, paused, pending, dueTxt, owedCalls: ACCT.calls.filter((c) => !(ME.calls || {})[c.id] && ME.status === 'active' && !pending.has(c.id)) });
+  $('signout').textContent = `${ME.bp} · Sign out`;
   nudge('tile-pay', owed + (fee && !paid && !pending.has('REG') ? 1 : 0));
   nudge('tile-family', live ? 0 : '!');
   renderNotice();
@@ -133,6 +135,16 @@ async function renderAcct() {
   box.classList.remove('hide');
 }
 
+/** A gold card at the top when something is owed (uses what loadAcct already loaded; no new server call). */
+function renderPayNow({ fee, paid, pending, owedCalls }) {
+  const box = $('paynow'), day = (t) => (ms(t) ? new Date(ms(t)).toLocaleDateString('en-ZA', { weekday: 'short', day: 'numeric', month: 'short' }) : '');
+  let text = '';
+  if (fee && !paid && !pending.has('REG')) { const d = day((ME.regFee || {}).due); text = `R${SOC.regFee} registration fee.${d ? ` Due ${d}.` : ''}`; }
+  else if (owedCalls.length) { const c = owedCalls[0], d = day(c.due); text = `R${c.amount || SOC.levy} contribution for the late ${c.person}.${d ? ` Due ${d}.` : ''}${owedCalls.length > 1 ? ` And ${owedCalls.length - 1} more.` : ''}`; }
+  if (!text) { box.classList.add('hide'); return; }
+  box.innerHTML = `<p>${esc(text)}</p><button class="btn" type="button" data-go="pay">Pay now</button>`;
+  box.classList.remove('hide');
+}
 /** A small count on a home tile when something needs doing. */
 function nudge(id, n) {
   const t = $(id); if (!t) return; let b = t.querySelector('.nudge');

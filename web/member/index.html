@@ -25,18 +25,18 @@
 <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></symbol>
 <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-8 8"/></symbol>
 </svg>
-<header><div class="in"><img src="logo.jpg" alt="" id="logo"><div><div class="t" id="sname">Member services</div><div class="s">Bereavement support for members</div></div></div></header>
+<header><div class="in"><img src="logo.jpg" alt="" id="logo"><div><div class="t" id="sname">Member services</div><div class="s">Bereavement support for members</div></div><button type="button" class="hsign hide" id="signout">Sign out</button></div></header>
 <div class="wrap">
 
 <!-- Home -->
 <section class="card" id="v-home">
   <h1 tabindex="-1">How can we help?</h1>
+  <div class="paynow hide" id="paynow" role="note"></div>
   <div class="welcome hide" id="welcome" role="note"><b>Welcome to the new member page.</b> It is faster and works on any phone. Sign in with the same BP number, cellphone and secret code as before. Tip: add it to your home screen so it opens like an app.<button type="button" class="wx" id="welcome-x" aria-label="Close this message">×</button></div>
   <p class="lead">Choose what you want to do.</p>
   <div class="notice hide" id="notice" role="note"></div>
   <div class="signcard" id="signcard"><div><b>Already a member?</b><span>Sign in to see what you have paid and what is still due.</span></div><button class="btn" type="button" data-go="mine" id="signbtn">Sign in</button></div>
   <div class="acct hide" id="acct" aria-live="polite"></div>
-  <p class="hide" id="signout-row"><button type="button" class="linkbtn" id="signout">Sign out</button></p>
   <div class="tiles">
     <button class="tile" type="button" data-go="pay" id="tile-pay"><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-pay"/></svg></span><span class="tx"><span class="ti">Pay a contribution</span><span class="ts" id="t-pay-s">Fees and contributions</span></span><span class="chev" aria-hidden="true">›</span></button>
     <button class="tile" type="button" data-go="family" id="tile-family"><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-cover"/></svg></span><span class="tx"><span class="ti">My family</span><span class="ts">See and update your list</span></span><span class="chev" aria-hidden="true">›</span></button>

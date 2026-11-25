@@ -93,9 +93,15 @@ function audit() {
   const s = await make((t) => { sessionStorage.setItem('memberToken', JSON.stringify(t)); }, tok);
   await s.goto(`${BASE}/member/index.html`); await s.waitForTimeout(1200); await shot(s, 'm-home-in');
   for (const v of ['pay', 'family', 'report']) { await go(s, v); await s.waitForTimeout(700); await shot(s, 'm-' + v + '-in'); await go(s, 'home'); }
+  // Member who owes the registration fee: the "Pay now" card must be visible without scrolling.
+  const tok5 = 'e30.' + Buffer.from(JSON.stringify({ bp: 'BP-0108', role: 'member' })).toString('base64url') + '.s';
+  const o = await make((t) => { sessionStorage.setItem('memberToken', JSON.stringify(t)); }, tok5);
+  await o.goto(`${BASE}/member/index.html`); await o.waitForTimeout(1200); await shot(o, 'm-home-owes');
+  const payBottom = await o.evaluate(() => { const b = document.querySelector('#paynow button'); const r = b && !b.closest('.hide') ? b.getBoundingClientRect() : null; return r ? r.bottom : -1; });
   await browser.close();
 
   let bad = 0;
+  if (payBottom < 0 || payBottom > 740) { bad++; console.log(`PAY NOW NOT VISIBLE without scrolling at ${W}x740 (button bottom: ${payBottom})`); }
   for (const r of report) {
     const over2 = r.long.filter(([n]) => n > 2), two = r.long.filter(([n]) => n === 2);
     if (r.wide.length || over2.length) bad++;
