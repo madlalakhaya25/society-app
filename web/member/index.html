@@ -38,15 +38,15 @@
   <div class="acct hide" id="acct" aria-live="polite"></div>
   <p class="hide" id="signout-row"><button type="button" class="linkbtn" id="signout">Sign out</button></p>
   <div class="tiles">
-    <button class="tile" type="button" data-go="pay" id="tile-pay"><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-pay"/></svg></span><span class="tx"><span class="ti">Pay a contribution</span><span class="ts" id="t-pay-s">Registration fee or a contribution. Send your proof of payment</span></span><span class="chev" aria-hidden="true">›</span></button>
-    <button class="tile" type="button" data-go="family" id="tile-family"><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-cover"/></svg></span><span class="tx"><span class="ti">My family</span><span class="ts">See your family list and update it</span></span><span class="chev" aria-hidden="true">›</span></button>
-    <button class="tile" type="button" data-go="report"><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-candle"/></svg></span><span class="tx"><span class="ti">Report a death</span><span class="ts">Ask for support, with the death certificate</span></span><span class="chev" aria-hidden="true">›</span></button>
+    <button class="tile" type="button" data-go="pay" id="tile-pay"><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-pay"/></svg></span><span class="tx"><span class="ti">Pay a contribution</span><span class="ts" id="t-pay-s">Fees and contributions</span></span><span class="chev" aria-hidden="true">›</span></button>
+    <button class="tile" type="button" data-go="family" id="tile-family"><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-cover"/></svg></span><span class="tx"><span class="ti">My family</span><span class="ts">See and update your list</span></span><span class="chev" aria-hidden="true">›</span></button>
+    <button class="tile" type="button" data-go="report"><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-candle"/></svg></span><span class="tx"><span class="ti">Report a death</span><span class="ts">With the death certificate</span></span><span class="chev" aria-hidden="true">›</span></button>
   </div>
   <h2 class="sech">Other help</h2>
   <div class="tiles other">
-    <button class="tile" type="button" data-go="status"><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-search"/></svg></span><span class="tx"><span class="ti">Check a support request</span><span class="ts">See where your request is</span></span></button>
-    <button class="tile" type="button" data-go="find"><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-card"/></svg></span><span class="tx"><span class="ti">Find my BP number</span><span class="ts">Forgot your number? Use your cellphone and surname</span></span></button>
-    <button class="tile" type="button" data-go="join"><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-join"/></svg></span><span class="tx"><span class="ti">Join the society</span><span class="ts">New member? Register here</span></span></button>
+    <button class="tile" type="button" data-go="status"><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-search"/></svg></span><span class="tx"><span class="ti">Check a support request</span><span class="ts">See how it is going</span></span></button>
+    <button class="tile" type="button" data-go="find"><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-card"/></svg></span><span class="tx"><span class="ti">Find my BP number</span><span class="ts">Use your cellphone and surname</span></span></button>
+    <button class="tile" type="button" data-go="join"><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-join"/></svg></span><span class="tx"><span class="ti">Join the society</span><span class="ts">New members start here</span></span></button>
   </div>
   <div class="inst hide" id="inst"><button class="link inl" type="button" id="inst-go">Add this app to your home screen</button><p class="hint hide" id="inst-help"></p></div>
   <details class="small"><summary>How we use your information</summary><p>We use your details only to manage your membership and support requests. Only the society’s admins can see them.</p><button class="link inl" type="button" data-go="privacy">Read the full privacy notice</button></details>
@@ -74,7 +74,7 @@
     <p class="hint" id="in-code-h">The 4-digit code the society sent you on WhatsApp. No code? Ask an admin.</p>
     <div class="pw"><input id="in-code" type="password" inputmode="numeric" maxlength="4" autocomplete="off" aria-describedby="in-code-h"><button type="button" class="pwbtn" id="in-code-show" aria-pressed="false" aria-controls="in-code">Show</button></div>
   </div>
-  <label class="check" style="margin-top:18px"><input type="checkbox" id="in-keep"><span>Remember my BP number and cellphone on this phone. Not on a shared phone.</span></label>
+  <label class="check" style="margin-top:18px"><input type="checkbox" id="in-keep"><span>Remember me on this phone<br><small class="muted">Not on a shared phone</small></span></label>
   <div class="err" id="e-signin" role="alert"></div>
   <button class="btn" type="button" id="b-signin">Continue</button>
   <button class="link" type="button" data-go="home">Back to start</button>
