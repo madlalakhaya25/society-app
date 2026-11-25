@@ -23,6 +23,8 @@ async function asAdmin(req, sid, { full = false, popia = true } = {}) {
   const email = String(t.email).toLowerCase();
   const [a, s] = await db().getAll(db().doc(`societies/${sid}/admins/${email}`), db().doc(`societies/${sid}`));
   if (!a.exists || !['full', 'limited'].includes(a.data().role)) throw new HttpsError('permission-denied', 'You are not an admin for this society.');
+  // A PIN session is only good while the admin's PIN version is the one it was signed with (a new PIN signs out every phone).
+  if (t.via === 'pin' && (Number(t.pv) || 0) !== (Number(a.data().pv) || 0)) throw new HttpsError('unauthenticated', 'Your PIN was changed. Please sign in again.');
   const admin = { email, name: a.data().name || email, role: a.data().role, popia: a.data().popia || null };
   const society = s.data() || {};
   if (full && admin.role !== 'full') throw new HttpsError('permission-denied', 'Only full admins can do this.');
@@ -75,7 +77,7 @@ export const adminActivate = onCall(async (req) => {
   for (const d of snap.docs) {
     const sid = d.ref.parent.parent.id, a = d.data();
     if (!['full', 'limited'].includes(a.role)) continue;
-    if (t.via === 'pin' && t.sid !== sid) continue;
+    if (t.via === 'pin' && (t.sid !== sid || (Number(t.pv) || 0) !== (Number(a.pv) || 0))) continue;
     const s = (await db().doc(`societies/${sid}`).get()).data() || {};
     list.push({ sid, name: s.name || sid, role: a.role, adminName: a.name || '', popiaOk: !!(a.popia && a.popia.version === (s.popiaVersion || '1')), owner: (s.owners || []).includes(email) });
   }

@@ -28,6 +28,7 @@ export const adminPinSignIn = onCall(async (req) => {
   const sid = String(req.data?.sid || '');
   const name = String(req.data?.name || '').trim();
   const pin = cleanPin(req.data?.pin);
+  const trusted = req.data?.trusted === true;
   if (!SID_RE.test(sid) || !name) throw new HttpsError('invalid-argument', 'Choose your name.');
   const snap = await db().collection(`societies/${sid}/admins`).where('name', '==', name).get();
   const doc = snap.docs.find((d) => ROLES.includes(d.data().role) && (d.data().pinHash || d.data().legacyPinHash));
@@ -51,7 +52,7 @@ export const adminPinSignIn = onCall(async (req) => {
   // First sign-in with a PIN from the old app: store it with the stronger hashing and drop the old hash.
   if (!a.pinHash) await doc.ref.set({ ...a, pinHash: await pinHash(sid, a.email, pin), legacyPinHash: null, pinSetAt: new Date() });
   await db().collection(`societies/${sid}/log`).add({ at: new Date(), admin: a.name, email: a.email, action: 'Signed in with PIN', details: '' });
-  return { token: await signAdminToken({ role: 'admin', sid, email: a.email }, now), email: a.email };
+  return { token: await signAdminToken({ role: 'admin', sid, email: a.email, pv: Number(a.pv) || 0 }, now, trusted), email: a.email };
 });
 
 /** A new PIN for an admin (full admins only), shown once. Also clears a lock-out. */
@@ -61,7 +62,7 @@ export async function newPin(sid, actor, email) {
   const a = (await ref.get()).data();
   if (!a || !ROLES.includes(a.role)) fail('Admin not found.');
   const pin = String(codes.randomInt(1000000)).padStart(6, '0');
-  await ref.set({ ...a, pinHash: await pinHash(sid, e, pin), legacyPinHash: null, pinSetAt: new Date(), pinSetBy: actor.name });
+  await ref.set({ ...a, pinHash: await pinHash(sid, e, pin), legacyPinHash: null, pv: (Number(a.pv) || 0) + 1, pinSetAt: new Date(), pinSetBy: actor.name });
   await db().doc(`societies/${sid}/private/limits/admins/${e}`).set({ fails: [] });
   await db().collection(`societies/${sid}/log`).add({ at: new Date(), admin: actor.name, email: actor.email, action: 'Gave an admin a new PIN', details: a.name });
   return pin;
@@ -78,6 +79,6 @@ export async function changePin(sid, actor, oldPin, nextPin) {
     if (!ok) fail('Your current PIN is wrong.');
   }
   if (!/^\d{6,8}$/.test(next)) fail('Use 6 to 8 digits.');
-  await ref.set({ ...a, pinHash: await pinHash(sid, actor.email, next), legacyPinHash: null, pinSetAt: new Date(), pinSetBy: actor.name });
+  await ref.set({ ...a, pinHash: await pinHash(sid, actor.email, next), legacyPinHash: null, pv: (Number(a.pv) || 0) + 1, pinSetAt: new Date(), pinSetBy: actor.name });
   await db().collection(`societies/${sid}/log`).add({ at: new Date(), admin: actor.name, email: actor.email, action: 'Changed PIN', details: '' });
 }

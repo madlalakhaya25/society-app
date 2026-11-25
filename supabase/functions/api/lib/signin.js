@@ -100,9 +100,11 @@ export async function verifyMemberToken(token, now = Date.now()) {
   return c && c.role === 'member' && c.sid && c.bp ? c : null;
 }
 
-/** Admin session after name + PIN: 6 hours (as in the old app). The admin list is still checked on every request. */
-export const signAdminToken = (claims, now = Date.now()) => signToken('a', claims, 6, now);
+/** Admin session after name + PIN: 6 hours (as in the old app), or 7 days (168 hours) on the admin's own phone ("trusted").
+ *  The admin list is still checked on every request, and the PIN version (pv) must match, so a new PIN signs out every phone. */
+export const adminTokenHours = (trusted) => (trusted ? 168 : 6);
+export const signAdminToken = (claims, now = Date.now(), trusted = false) => signToken('a', claims, adminTokenHours(trusted), now);
 export async function verifyAdminToken(token, now = Date.now()) {
   const c = await verifyToken('a', token, now);
-  return c && c.role === 'admin' && c.sid && c.email ? { email: c.email, email_verified: true, via: 'pin', sid: c.sid } : null;
+  return c && c.role === 'admin' && c.sid && c.email ? { email: c.email, email_verified: true, via: 'pin', sid: c.sid, pv: Number(c.pv) || 0 } : null;
 }
