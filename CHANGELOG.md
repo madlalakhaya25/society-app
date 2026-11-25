@@ -2,6 +2,11 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.22.2] - 2026-11-25
+
+### Fixed
+- Translations (isiZulu, isiXhosa, Sesotho, Setswana): a second review pass found and fixed mistakes in the first drafts, for example the word for "next of kin" in isiZulu (it meant "summer"), "Copy" in Setswana (it meant "ask"), the WhatsApp help button in all four languages (it read as "send the admin"), "We will guide you" in isiZulu (it meant "we will pay for you"), the wording for money paid ahead, and many wrong word forms and endings. About 180 texts changed. The questions the reviewers could not settle are listed in docs/TRANSLATION_REVIEW.md for a first-language speaker; the translations still need that read-through.
+
 ## [1.22.1] - 2026-11-25
 
 ### Fixed
