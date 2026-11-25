@@ -243,3 +243,5 @@ header .in{flex-wrap:nowrap}
 .bank .bk b{font-size:16px;overflow-wrap:anywhere}
 .refline{font-size:19px;flex-wrap:nowrap}.refline span{white-space:nowrap}
 #v-pay .step{margin-top:20px}
+
+.check{min-height:48px}
