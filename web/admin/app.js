@@ -230,7 +230,7 @@ function payCard(x, i) {
 }
 function appCard(x, i) {
   return `<div class="card"><h2 style="margin-top:0">${esc(x.person.name)}</h2>
-    ${kv([['Member', x.bp + ' · ' + x.member], ['Relationship', x.person.relationship], ['As', x.person.role === 'next-of-kin' ? 'Next of kin' : 'Dependant'], ['Keyed in by', x.keyedBy], ['Sent', fmtWhen(x.submittedAt)]])}
+    ${kv([['Member', x.bp + ' · ' + x.member], ['Relationship', x.person.relationship], ['As', x.person.role === 'next-of-kin' ? 'Next of kin' : 'Dependant'], ...(x.person.cell ? [['Cellphone', x.person.cell]] : []), ['Keyed in by', x.keyedBy], ['Sent', fmtWhen(x.submittedAt)]])}
     <button class="btn bad" type="button" data-app="${i}" data-ok="0">Reject</button>${swipe('app', i, '1', 'Slide to approve')}</div>`;
 }
 function reqCard(x, i) {
@@ -529,7 +529,7 @@ async function memberView(bp) {
     <div class="card">${kv([['BP number', m.bp], ['Cellphone', m.cell], ['Status', m.status], ['Registration fee', (m.regFee || {}).status === 'paid' ? 'Paid' : (m.status === 'active' && m.regFee && m.regFee.due && m.regFee.due.toMillis && m.regFee.due.toMillis() < Date.now() ? 'Not paid: membership PAUSED until an admin confirms it' : 'Not paid')], ['Joined', fmtDate(m.joinedAt)], ...(full() ? [['Credit', Number(m.credit) > 0 ? 'R' + m.credit + ' (pays the next contribution call)' : 'None']] : []), ['Support', m.onHold ? 'On hold (' + m.onHold.callId + ' not paid)' : 'Normal'], ['Privacy accepted', m.popia ? 'Yes' : 'Not yet']])}
       <a class="btn wa" href="${esc(wa(m.cell, `Sawubona ${first(m.name)}. `))}" target="_blank" rel="noopener">WhatsApp ${esc(first(m.name))}</a></div>
     <h2 class="sec">Family list (${fam.length})</h2><div class="card">
-      ${fam.length ? fam.map((p) => `<div class="urow"><div><b>${esc(p.name)}</b><div class="muted">${p.role === 'next-of-kin' ? 'Next of kin' : 'Dependant'}${p.relationship ? ' · ' + esc(p.relationship) : ''}${p.deceasedAt ? ' · passed away ' + esc(p.deceasedAt) : ''}${p.requestNo ? ' · ' + esc(p.requestNo) : ''}</div></div>
+      ${fam.length ? fam.map((p) => `<div class="urow"><div><b>${esc(p.name)}</b><div class="muted">${p.role === 'next-of-kin' ? 'Next of kin' : 'Dependant'}${p.cell ? ' · ' + esc(p.cell) : ''}${p.relationship ? ' · ' + esc(p.relationship) : ''}${p.deceasedAt ? ' · passed away ' + esc(p.deceasedAt) : ''}${p.requestNo ? ' · ' + esc(p.requestNo) : ''}</div></div>
         <div class="row"><button class="mini alt" type="button" data-fix="${esc(p.id)}">Fix spelling</button>${p.role !== 'next-of-kin' ? `<button class="mini alt" type="button" data-nok="${esc(p.id)}">Make next of kin</button>` : ''}<button class="mini alt fin" type="button" data-rm="${esc(p.id)}">Remove</button></div></div>`).join('') : '<p class="muted">No family list yet.</p>'}
       <details class="card fold"><summary><h2>Add people</h2></summary>
         <p class="muted">Fill in one block for each person. Tap "Add another person" for more.</p>
@@ -556,13 +556,14 @@ async function memberView(bp) {
   const addRow = () => {
     apN += 1; const i = apN;
     const d = document.createElement('div'); d.className = 'card aprow'; d.dataset.i = i;
-    d.innerHTML = `<label for="apn${i}">Name(s)</label><input id="apn${i}" autocomplete="off"><label for="aps${i}">Surname</label><input id="aps${i}" autocomplete="off" value="${esc(m.surname || '')}"><label for="apr${i}">Relationship</label><input id="apr${i}" list="aprl" placeholder="e.g. Son, Mother, Cousin" autocomplete="off"><label class="check"><input type="checkbox" id="apk${i}"><span>Next of kin</span></label>${i > 1 ? `<button class="mini alt" type="button" data-aprm="${i}">Remove this block</button>` : ''}`;
+    d.innerHTML = `<label for="apn${i}">Name(s)</label><input id="apn${i}" autocomplete="off"><label for="aps${i}">Surname</label><input id="aps${i}" autocomplete="off" value="${esc(m.surname || '')}"><label for="apr${i}">Relationship</label><input id="apr${i}" list="aprl" placeholder="e.g. Son, Mother, Cousin" autocomplete="off"><label class="check"><input type="checkbox" id="apk${i}"><span>Next of kin</span></label><div id="apc${i}w" hidden><label for="apc${i}">Next of kin cellphone</label><input id="apc${i}" type="tel" inputmode="tel" placeholder="e.g. 0821234567" autocomplete="off"></div>${i > 1 ? `<button class="mini alt" type="button" data-aprm="${i}">Remove this block</button>` : ''}`;
     $('ap-rows').appendChild(d);
+    $('apk' + i).onchange = () => { $('apc' + i + 'w').hidden = !$('apk' + i).checked; };
     const rm = d.querySelector('[data-aprm]'); if (rm) rm.onclick = () => d.remove();
   };
   if ($('ap-rows')) { const dl = document.createElement('datalist'); dl.id = 'aprl'; dl.innerHTML = RELS.map((r) => `<option value="${r}">`).join(''); $('ap-rows').before(dl); addRow(); $('ap-more').onclick = () => { addRow(); const l = $('ap-rows').lastElementChild; l.querySelector('input').focus(); }; }
   $('ap-go').onclick = () => {
-    const people = [...document.querySelectorAll('.aprow')].map((d) => { const i = d.dataset.i; return { name: $('apn' + i).value, surname: $('aps' + i).value, relationship: $('apr' + i).value, role: $('apk' + i).checked ? 'next-of-kin' : 'dependent' }; })
+    const people = [...document.querySelectorAll('.aprow')].map((d) => { const i = d.dataset.i; return { name: $('apn' + i).value, surname: $('aps' + i).value, relationship: $('apr' + i).value, role: $('apk' + i).checked ? 'next-of-kin' : 'dependent', cell: $('apk' + i).checked ? $('apc' + i).value : '' }; })
       .filter((p) => p.name.trim() || p.relationship.trim());
     if (!people.length) return toast('Fill in at least one person.');
     run('adminFamily', { bp, op: 'addMany', persons: people }, 'Saving…').then((r) => { toast(r.note); again(); }, (e) => toast(e.message));
