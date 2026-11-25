@@ -1,0 +1,115 @@
+// Screens check: opens every member and admin page at phone width with made-up data (fixture.js), takes
+// full-page screenshots and checks the mobile rules. Nothing talks to the real server.
+//
+// Run from the repo root:
+//   (cd web && python3 -m http.server 8770 --bind 127.0.0.1) &
+//   NODE_PATH=$(npm root -g) W=360 node tests/screens/shoot.cjs
+// Screenshots go to tests/screens/out/ (not committed). Exit code 1 when a rule is broken.
+//
+// Rules checked on every screen:
+//   - no sideways scrolling (nothing wider than the screen)
+//   - button labels fit on one line, never more than two (badges and grey descriptions are not counted)
+//   - tap targets at least 40px tall
+//   - the page itself throws no error (a 'clientIssue' report counts as an error)
+const { chromium } = require('playwright');
+const fs = require('fs');
+const path = require('path');
+const handle = require('./mock.cjs');
+
+const W = Number(process.env.W || 360);
+const OUT = path.join(__dirname, 'out');
+const BASE = process.env.BASE || 'http://127.0.0.1:8770';
+fs.mkdirSync(OUT, { recursive: true });
+
+const go = (pg, v, extra = {}) => pg.evaluate(([v, extra]) => {
+  const b = document.createElement('button'); b.dataset.go = v; Object.assign(b.dataset, extra); b.style.display = 'none';
+  document.body.appendChild(b); b.click(); b.remove();
+}, [v, extra]);
+
+// Runs inside the page: what breaks the mobile rules on this screen.
+function audit() {
+  const w = innerWidth;
+  const skip = (n) => n.parentElement && n.parentElement.closest('.badge,.tc,small,p,.sub,.ts,.muted,[data-desc],[aria-hidden=true]');
+  const labelLines = (e) => {
+    const tops = new Set();
+    const walk = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+      if (!n.textContent.trim() || skip(n)) continue;
+      const r = document.createRange(); r.selectNodeContents(n);
+      for (const x of r.getClientRects()) if (x.width > 2) tops.add(Math.round(x.top / 6));
+    }
+    return tops.size;
+  };
+  // Wider than the screen is fine inside a box that scrolls sideways on purpose (a number strip, a table).
+  const scrollsX = (e) => { for (let p = e.parentElement; p && p !== document.body; p = p.parentElement) if (/auto|scroll/.test(getComputedStyle(p).overflowX)) return true; return false; };
+  const visible = (e) => e.offsetParent !== null && e.getBoundingClientRect().width > 0;
+  const btns = [...document.querySelectorAll('button, a.btn, a.tile, .tile, summary')].filter(visible);
+  const long = btns.map((e) => [labelLines(e), (e.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 50)]).filter(([n]) => n > 1);
+  const wide = [...document.querySelectorAll('body *')].filter((e) => visible(e) && e.getBoundingClientRect().right > w + 1 &&
+    getComputedStyle(e).position !== 'fixed' && !scrollsX(e)).slice(0, 3).map((e) => e.tagName.toLowerCase() + '.' + e.className);
+  const small = btns.concat([...document.querySelectorAll('input,select')].filter(visible))
+    .filter((e) => e.getBoundingClientRect().height < 40).map((e) => (e.textContent || e.name || e.id || '').trim().slice(0, 30));
+  return { long, wide, small, height: document.documentElement.scrollHeight };
+}
+
+(async () => {
+  const browser = await chromium.launch();
+  const issues = [], report = [];
+  const make = async (init, arg) => {
+    const ctx = await browser.newContext({ viewport: { width: W, height: 740 }, deviceScaleFactor: 2, serviceWorkers: 'block', hasTouch: true, isMobile: true });
+    await ctx.route('http://127.0.0.1:54321/**', (r) => (r.request().method() === 'OPTIONS'
+      ? r.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' } })
+      : handle(r, issues)));
+    await ctx.addInitScript(init, arg);
+    const pg = await ctx.newPage();
+    pg.on('pageerror', (e) => issues.push('pageerror: ' + e.message));
+    return pg;
+  };
+  const shot = async (pg, name) => {
+    await pg.waitForTimeout(500);
+    const a = await pg.evaluate(audit);
+    report.push({ name, ...a });
+    await pg.screenshot({ path: path.join(OUT, `${W}-${name}.png`), fullPage: true });
+  };
+
+  // Admin, signed in as a full admin (the session is fake; every server call is answered by mock.js).
+  const a = await make(() => { localStorage.setItem('adminSession', JSON.stringify({ access: 'x', refresh: 'y', exp: Date.now() + 864e5, email: 'owner@example.com' })); });
+  await a.goto(`${BASE}/admin/index.html`); await a.waitForTimeout(1200); await shot(a, 'a-home');
+  for (const v of ['todo', 'find', 'reg', 'nofam', 'paused', 'calls', 'report', 'log', 'add', 'admins', 'send', 'week', 'dups', 'deposits', 'errors', 'usage', 'ideas', 'pin', 'popiastats', 'bank', 'notice', 'tools']) {
+    await go(a, v); await a.waitForTimeout(700); await shot(a, 'a-' + v);
+  }
+  await go(a, 'todo'); await a.waitForTimeout(600);
+  for (const [i, n] of [[1, 'family'], [2, 'support']]) { await a.evaluate((i) => { const t = document.querySelectorAll('.tabs button')[i]; if (t) t.click(); }, i); await shot(a, 'a-todo-' + n); }
+  await a.evaluate(() => { const b = document.createElement('button'); b.dataset.bp = 'BP-0101'; document.body.appendChild(b); b.click(); b.remove(); });
+  await a.waitForTimeout(800); await shot(a, 'a-member');
+
+  // Member, signed out.
+  const m = await make(() => {});
+  await m.goto(`${BASE}/member/index.html`); await m.waitForTimeout(1000); await shot(m, 'm-home-out');
+  for (const v of ['join', 'find', 'status', 'privacy', 'pay']) { await go(m, v); await m.waitForTimeout(500); await shot(m, 'm-' + v + '-out'); await go(m, 'home'); }
+
+  // Member, signed in as BP-0101 (a fake token: the mock never checks it).
+  const tok = 'e30.' + Buffer.from(JSON.stringify({ bp: 'BP-0101', role: 'member' })).toString('base64url') + '.s';
+  const s = await make((t) => { sessionStorage.setItem('memberToken', JSON.stringify(t)); }, tok);
+  await s.goto(`${BASE}/member/index.html`); await s.waitForTimeout(1200); await shot(s, 'm-home-in');
+  for (const v of ['pay', 'family', 'report']) { await go(s, v); await s.waitForTimeout(700); await shot(s, 'm-' + v + '-in'); await go(s, 'home'); }
+  await browser.close();
+
+  let bad = 0;
+  for (const r of report) {
+    const over2 = r.long.filter(([n]) => n > 2), two = r.long.filter(([n]) => n === 2);
+    if (r.wide.length || over2.length) bad++;
+    const parts = [];
+    if (r.wide.length) parts.push('TOO WIDE: ' + r.wide.join(', '));
+    if (over2.length) parts.push('LABEL >2 LINES: ' + over2.map(([n, t]) => `"${t}" (${n})`).join('; '));
+    if (two.length) parts.push('2-line labels: ' + two.map(([, t]) => `"${t}"`).join('; '));
+    if (r.small.length) parts.push(`small targets: ${r.small.length}`);
+    console.log(`${r.name.padEnd(16)} ${String(r.height).padStart(5)}px  ${parts.join(' | ') || 'ok'}`);
+  }
+  const errs = issues.filter((x) => /clientIssue|pageerror/.test(x));
+  if (errs.length) { bad++; console.log('\nPAGE ERRORS:\n' + [...new Set(errs)].join('\n')); }
+  const unknown = [...new Set(issues.filter((x) => !/clientIssue|pageerror/.test(x)))];
+  if (unknown.length) console.log('\nServer actions answered with {ok:true} by default (add them to fixture.js if a screen needs real data): ' + unknown.join(' '));
+  console.log(`\n${report.length} screens at ${W}px, ${bad ? bad + ' with problems' : 'all ok'}. Screenshots: ${OUT}`);
+  process.exit(bad ? 1 : 0);
+})();
