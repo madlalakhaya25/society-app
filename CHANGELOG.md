@@ -2,6 +2,14 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.16.6] - 2026-11-25
+
+### Added
+- Admins get a bottom bar with four buttons: Home, To do (with the number of things waiting), Find and Money (full admins only). It is hidden on the sign-in and privacy screens, never covers the end of a page, and respects the phone's bottom edge.
+
+### Changed
+- The "‹ Home" link is gone from pages where the bottom bar already has Home. Pages that go back somewhere else (for example a member back to Find) keep their link.
+
 ## [1.16.5] - 2026-11-25
 
 ### Changed

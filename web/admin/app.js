@@ -32,8 +32,23 @@ async function run(name, data, text) {
 function runBg(name, data, onOk, onFail) { run(name, data, false).then(onOk || (() => {}), (e) => { toast(e.message); if (onFail) onFail(e); }); }
 window.__screen = () => S.cur || '';
 window.__sid = () => S.sid;
-function view(html) { flushUndo(); S.cur = ''; $('app').innerHTML = html; $('app').focus(); window.scrollTo(0, 0); }
-const back = (to = 'home', label = 'Home') => `<button class="back" type="button" data-go="${to}">‹ ${label}</button>`;
+function view(html) { flushUndo(); S.cur = ''; $('app').innerHTML = html; $('app').focus(); window.scrollTo(0, 0); paintNav(); }
+/** The "‹ Home" link only where it goes somewhere else: the bottom bar already has Home. */
+const back = (to = 'home', label = 'Home') => (to === 'home' ? '' : `<button class="back" type="button" data-go="${to}">‹ ${label}</button>`);
+/** Bottom bar for signed-in admins: Home, To do (with the number waiting), Find, Money. Hidden on sign-in and POPIA screens. */
+const NAV_GROUP = { home: 'home', todo: 'todo', find: 'find', reg: 'find', nofam: 'find', calls: 'calls', report: 'calls' };
+function paintNav() {
+  const nav = $('botnav'); if (!nav) return;
+  const show = !!S.me && !S.nonav; S.nonav = false;
+  nav.classList.toggle('hide', !show); document.body.classList.toggle('hasnav', show);
+  nav.querySelectorAll('[data-nav]').forEach((b) => { const on = b.dataset.nav === (NAV_GROUP[S.navOn] || ''); b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+  paintNavBadge();
+}
+function paintNavBadge() {
+  const b = $('nb-todo'); if (!b || !S.todo) return;
+  const n = todoCount(); b.textContent = n > 99 ? '99+' : n; b.classList.toggle('zero', !n);
+  b.setAttribute('aria-label', n ? `${n} waiting` : 'nothing waiting');
+}
 function twoStep(b, fn) {
   if (b.dataset.armed) { delete b.dataset.armed; fn(b); return; }
   b.dataset.armed = 1; const t = b.textContent; b.textContent = 'Tap again to ' + t.toLowerCase();
@@ -44,6 +59,7 @@ const empty = (t) => `<div class="card empty"><svg class="i" aria-hidden="true">
 
 /* ---------- sign-in ---------- */
 function loginView(msg) {
+  S.nonav = true;
   document.body.classList.remove('role-full');
   $('who').textContent = '';
   view(`<section class="lg">
@@ -97,6 +113,7 @@ async function activate() {
   } catch (e) { loginView(e.message); } finally { busy(false); }
 }
 function popiaView() {
+  S.nonav = true;
   view(`<section><h1>Privacy and confidentiality</h1><div class="card">
     <p>Before you continue, please read this and accept it. You only do this once.</p>
     <p>• Members’ information (names, cellphone numbers, ID details, family lists, payment slips and death certificates) is private. Use it only to run ${esc(S.soc.name || 'the society')}.</p>
@@ -141,6 +158,7 @@ function summary() {
 
 /* ---------- home ---------- */
 async function home() {
+  S.navOn = 'home';
   view(`<section><h1>Hello, ${esc(first(S.me.name))}</h1><div class="skel" aria-hidden="true"><i></i><i></i><i class="s"></i></div></section>`);
   busy(true);
   try {
@@ -456,7 +474,7 @@ function decideAppGroup(bp) {
 
 /* ---------- live counts, tab title, dark-mode-safe charts ---------- */
 const todoCount = () => S.todo.payments.length + S.todo.approvals.length + S.todo.requests.length;
-function updateTitle() { const n = S.me ? todoCount() : 0; document.title = (n ? `(${n}) ` : '') + (S.name || 'Admin') + ' · Admin'; }
+function updateTitle() { const n = S.me ? todoCount() : 0; document.title = (n ? `(${n}) ` : '') + (S.name || 'Admin') + ' · Admin'; paintNavBadge(); }
 function paintBadges() {
   document.querySelectorAll('.today [data-tab]').forEach((b) => {
     const n = S.todo[b.dataset.tab].length, g = b.querySelector('.badge'); if (!g) return;
@@ -1060,7 +1078,7 @@ document.addEventListener('click', (ev) => {
   const t = ev.target.closest('button,a'); if (!t) return;
   const d = t.dataset;
   if (d.go) {
-    const v = d.go;
+    const v = d.go; S.navOn = v;
     if (v === 'home') return home();
     if (v === 'todo') return todoView(d.tab);
     if (v === 'find') return findView('');
@@ -1087,7 +1105,7 @@ document.addEventListener('click', (ev) => {
   }
   if (d.remind) { const [callId, bp] = d.remind.split('|'); run('adminMarkReminded', { callId, bp }, false).then(() => { t.textContent = 'Reminded ✓'; t.classList.add('done'); }, () => {}); return; }
   if (d.tab && t.closest('.tabs')) { S.tab = d.tab; return renderTodo(); }
-  if (d.bp) return memberView(d.bp);
+  if (d.bp) { S.navOn = 'find'; return memberView(d.bp); }
   if (d.file) return openFile(d.file);
   if (d.pay != null) return decidePay(Number(d.pay), d.d);
   if (d.app != null) return decideApp(Number(d.app), d.ok === '1');

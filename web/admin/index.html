@@ -31,11 +31,13 @@
 <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.3-4.3"/></symbol>
 <symbol id="i-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16 9.8"/></symbol>
 <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></symbol>
+<symbol id="i-home" viewBox="0 0 24 24"><path d="M3.5 11L12 4l8.5 7M6 9.5V20h12V9.5M10 20v-5h4v5"/></symbol>
 <symbol id="i-plus" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></symbol>
 </svg>
 <header><div class="in"><img src="logo.jpg" alt=""><div><div class="t" id="sname">Society admin</div><div class="s">Admin</div></div><div class="who" id="who"></div></div></header>
 <main id="app" tabindex="-1"></main>
 <p class="copy" style="margin:28px 0 8px;text-align:center;font-size:13px;color:#4A5468">&copy; 2026 All rights reserved. This app is used by <span id="socname">the society</span> under licence.</p>
+<nav id="botnav" class="hide" aria-label="Main"><button type="button" data-go="home" data-nav="home"><svg class="i" aria-hidden="true"><use href="#i-home"/></svg><span>Home</span></button><button type="button" data-go="todo" data-nav="todo"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg><span>To do</span><b class="badge nb zero" id="nb-todo">0</b></button><button type="button" data-go="find" data-nav="find"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg><span>Find</span></button><button type="button" class="fin" data-go="calls" data-nav="calls"><svg class="i" aria-hidden="true"><use href="#i-coins"/></svg><span>Money</span></button></nav>
 <div id="toast" class="hide" role="status" aria-live="polite"></div>
 <div id="loader" class="hide" role="status" aria-live="polite"><div class="ldbox"><div class="ldlogo" aria-hidden="true"><img src="logo.jpg" alt=""></div><p id="loadtxt">Loading…</p></div></div>
 <script type="module" src="app.js"></script>

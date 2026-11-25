@@ -50,6 +50,9 @@ function audit() {
     getComputedStyle(e).position !== 'fixed' && !scrollsX(e)).slice(0, 3).map((e) => e.tagName.toLowerCase() + '.' + e.className);
   const small = btns.concat([...document.querySelectorAll('input,select')].filter(visible))
     .filter((e) => e.getBoundingClientRect().height < 40).map((e) => (e.textContent || e.name || e.id || '').trim().slice(0, 30));
+  // The admin bottom bar must not cover the end of the page: the page needs bottom padding at least as tall as the bar.
+  const nav = document.getElementById('botnav');
+  if (nav && !nav.classList.contains('hide') && parseFloat(getComputedStyle(document.body).paddingBottom) < nav.offsetHeight) wide.push('bottom bar covers the end of the page');
   return { long, wide, small, height: document.documentElement.scrollHeight };
 }
 
