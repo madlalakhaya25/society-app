@@ -89,7 +89,12 @@ test('weekly summary and contribution reminder ticks', async () => {
   const { text } = await A.call('adminWeekly', { sid: SID });
   assert.match(text, /Active members: 5 of 50/);
   assert.match(text, /Payments to check: 0/);
+  assert.match(text, /Members who signed in this week: \d+/);
+  assert.match(text, /Sign-in success this week: /);
+  assert.match(text, /Payments sent by members themselves: /);
+  assert.match(text, /Items still waiting: \d+/);
   assert.doesNotMatch((await L.call('adminWeekly', { sid: SID })).text, /Payments to check/, 'limited admins do not see money');
+  assert.doesNotMatch((await L.call('adminWeekly', { sid: SID })).text, /Payments sent by members/, 'nor the payment figures');
   await L.call('adminMarkReminded', { sid: SID, callId: 'L-0001', bp: 'BP-0002' });
   assert.ok((await readDoc(`societies/${SID}/calls/L-0001`)).reminded['BP-0002']);
 });

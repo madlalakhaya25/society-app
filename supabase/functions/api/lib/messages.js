@@ -82,8 +82,20 @@ export const adminWeekly = onCall(async (req) => {
     `Registration fee paid: ${s.feePaid} of ${s.active}`,
     `Family changes waiting: ${await count('approvals', 'status', '==', 'waiting')}`,
     `Support requests being worked on: ${await count('requests', 'status', 'in', ['pending', 'approved', 'disputed'])}`];
+  // How the app is being used this week (counts only).
+  const dayKey = (t) => new Date(t + 2 * 3600e3).toISOString().slice(0, 10);
+  const usage = (await db().collection(`societies/${sid}/usage`).get()).docs.filter((d) => d.id >= dayKey(since)).map((d) => d.data());
+  const okIn = usage.reduce((n, u) => n + (u.signIn || 0), 0), badIn = usage.reduce((n, u) => n + (u.signInFail || 0), 0);
+  const waiting = (await count('approvals', 'status', '==', 'waiting')) + (await count('requests', 'status', 'in', ['pending', 'approved', 'disputed'])) + (full ? await count('payments', 'status', '==', 'to-check') : 0);
+  lines.push('', `Members who signed in this week: ${new Set(usage.flatMap((u) => u.bps || [])).size}`,
+    `Sign-in success this week: ${okIn + badIn ? Math.round((100 * okIn) / (okIn + badIn)) + '%' : 'no sign-ins yet'}`);
   if (full) {
-    lines.push(`Payments to check: ${await count('payments', 'status', '==', 'to-check')}`);
+    const recent = (await db().collection(`societies/${sid}/payments`).get()).docs.map((d) => d.data()).filter((p) => rules.toMs(p.receivedAt) >= since);
+    lines.push(`Payments sent by members themselves: ${recent.length ? Math.round((100 * recent.filter((p) => !p.recordedBy).length) / recent.length) + '%' : 'no payments yet'}`);
+  }
+  lines.push(`Items still waiting: ${waiting}`);
+  if (full) {
+    lines.push('', `Payments to check: ${await count('payments', 'status', '==', 'to-check')}`);
     lines.push(`Support on hold (contribution not paid): ${s.onHold}`);
   }
   if (society.adminUrl) lines.push('', `Admin page: ${society.adminUrl}`);
