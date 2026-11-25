@@ -159,9 +159,6 @@ async function home() {
       ${today('payments', 'i-pay', 'Payments to check', t.payments.length, 'fin')}
       ${today('approvals', 'i-family', 'Family changes', t.approvals.length)}
       ${today('requests', 'i-candle', 'Support requests', t.requests.length)}</div>
-    <div id="impact" class="impact" aria-live="polite"></div>
-    <h2 class="sec">Numbers <small>Swipe for more ›</small></h2>
-    <div class="stats">${stat(s.active, 'Active members (not paused)')}${stat(s.paused, 'Paused (fee overdue)')}${stat(s.fully, 'Fully active')}${homeCharts(s)}${stat(Math.max(0, s.max - s.all), 'Places left')}${stat(s.waiting, 'Waiting list')}${stat(s.hold, 'Support on hold')}${stat(s.nofam, 'No family list')}</div>
     <h2 class="sec">Members</h2><div class="grid">
       ${tile('find', 'i-search', 'Find a member')}
       ${tile('reg', 'i-receipt', 'Registration fees', s.all - s.fee)}
@@ -177,6 +174,9 @@ async function home() {
       ${tile('dups', 'i-dups', 'Listed twice')}
       ${tile('deposits', 'i-chart', 'Bank deposits')}
       ${tile('notice', 'i-bell', 'Member notice' + (S.soc.notice ? ' <span class="badge">On</span>' : ''))}</div>
+    <h2 class="sec">Numbers</h2>
+    <div class="stats">${stat(s.active, 'Active members')}${stat(s.paused, 'Paused')}${stat(Math.max(0, s.max - s.all), 'Places left')}${stat(s.waiting, 'Waiting list')}${s.hold ? stat(s.hold, 'Support on hold') : ''}${homeCharts(s)}</div>
+    <div id="impact" class="impact" aria-live="polite"></div>
     <button type="button" class="ideacard" data-go="ideas"><b>💡 Got an idea for the app?</b><span>Tell us what would help.</span></button>
     <details class="more"><summary>Settings and records</summary><div class="menu">
       <button type="button" data-go="log">Activity log <span>›</span></button>
@@ -424,7 +424,7 @@ function growth() {
 /** Two chart cards that sit in the swipeable Numbers strip on the home page. */
 function homeCharts(s) {
   const pct = s.all ? Math.round(100 * s.fee / s.all) : 0, g = growth();
-  return `<div class="stat chartcard" id="charts"><div class="ring-row" style="margin:0">${ring(pct)}<div><div class="n">${s.fee}</div><div class="l">Registration fee paid (of ${s.all})</div></div></div></div>
+  return `<div class="stat chartcard wide" id="charts"><div class="ring-row" style="margin:0">${ring(pct)}<div><div class="n">${s.fee}</div><div class="l">Registration fee paid (of ${s.all})</div></div></div></div>
     ${g.length ? `<div class="stat chartcard wide"><div class="l">Members over time</div>${lineSvg(g)}</div>` : ''}`;
 }
 
@@ -438,6 +438,7 @@ const TIPS = [
   'Need a list in Excel? Every list has "Download for Excel".',
   'Take breaks when sending many WhatsApp messages: 30 to 50 at a time keeps WhatsApp happy.',
 ];
+const tipHidden = () => { try { return localStorage.getItem('tip-hidden') === '1'; } catch (e) { return false; } };
 async function impactCard(s) {
   const box = $('impact'); if (!box) return;
   let logRows = [], calls = [];
@@ -460,12 +461,13 @@ async function impactCard(s) {
     : 'Your fellow admins kept things moving. Jump in when you can.';
   const tip = TIPS[Math.floor(Date.now() / 864e5) % TIPS.length];
   box.innerHTML = `<div class="imp-soc"><div class="imp-h">Our society</div>
-      <div class="imp-row">${ring(pct)}<div><div class="imp-n">${s.fully} <small>of ${s.active} fully active</small></div><div class="imp-l">${calls.length} ${calls.length === 1 ? 'family' : 'families'} supported this year · ${s.max - s.active > 0 ? `${s.max - s.active} places open` : 'membership full'}</div></div></div>
-      <div class="imp-goal"><span>Goal: everyone fully active</span><b>${s.active - s.fully} to go</b></div></div>
+      <div class="imp-row">${ring(pct)}<div><div class="imp-n">${s.fully} <small>of ${s.active} fully active${s.active > s.fully ? ` · ${s.active - s.fully} to go` : ''}</small></div><div class="imp-l">${calls.length} ${calls.length === 1 ? 'family' : 'families'} supported this year · ${s.max - s.active > 0 ? `${s.max - s.active} places open` : 'membership full'}</div></div></div>
+</div>
     <div class="imp-week"><div class="imp-h">The team this week</div>
       <div class="imp-stats">${full() ? `<div><b>${team.pay}</b><span>payments checked</span></div>` : ''}<div><b>${team.fam}</b><span>family changes</span></div><div><b>${team.msg}</b><span>messages sent</span></div></div>
       <p class="imp-cheer">${esc(cheer)}</p></div>
-    <p class="imp-tip"><b>Tip:</b> ${esc(tip)}</p>`;
+    ${tipHidden() ? '' : `<div class="imp-tip"><p><b>Tip:</b> ${esc(tip)}</p><button type="button" class="linkbtn" id="tip-x">Got it</button></div>`}`;
+  const tx = $('tip-x'); if (tx) tx.onclick = () => { try { localStorage.setItem('tip-hidden', '1'); } catch (e) { /* ignore */ } tx.closest('.imp-tip').remove(); };
 }
 
 /* ---------- keyboard shortcuts (computer) ---------- */
