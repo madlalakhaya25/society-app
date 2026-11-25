@@ -519,12 +519,12 @@ async function impactCard(s) {
     : 'Your fellow admins kept things moving. Jump in when you can.';
   const tip = TIPS[Math.floor(Date.now() / 864e5) % TIPS.length];
   box.innerHTML = `<div class="imp-soc"><div class="imp-h">Our society</div>
-      <div class="imp-row">${ring(pct)}<div><div class="imp-n">${s.fully} <small>of ${s.active} fully active${s.active > s.fully ? ` · ${s.active - s.fully} to go` : ''}</small></div><div class="imp-l">${calls.length} ${calls.length === 1 ? 'family' : 'families'} supported this year · ${s.max - s.active > 0 ? `${s.max - s.active} places open` : 'membership full'}</div></div></div>
+      <div class="imp-row">${ring(pct)}<div><div class="imp-n">${s.fully} <small>of ${s.active} fully active</small></div><div class="imp-l">${s.active > s.fully ? `${s.active - s.fully} to go · ` : ''}${s.max - s.active > 0 ? `${s.max - s.active} places open` : 'membership full'}</div><div class="imp-l">${calls.length} ${calls.length === 1 ? 'family' : 'families'} supported this year</div></div></div>
 </div>
     <div class="imp-week"><div class="imp-h">The team this week</div>
       <div class="imp-stats">${full() ? `<div><b>${team.pay}</b><span>payments checked</span></div>` : ''}<div><b>${team.fam}</b><span>family changes</span></div><div><b>${team.msg}</b><span>messages sent</span></div></div>
       <p class="imp-cheer">${esc(cheer)}</p></div>
-    ${tipHidden() ? '' : `<div class="imp-tip"><p><b>Tip:</b> ${esc(tip)}</p><button type="button" class="linkbtn" id="tip-x">Got it</button></div>`}`;
+    ${tipHidden() ? '' : `<div class="imp-tip"><p><b>Tip:</b> ${esc(tip)}</p><button type="button" class="mini alt" id="tip-x">Got it</button></div>`}`;
   const tx = $('tip-x'); if (tx) tx.onclick = () => { try { localStorage.setItem('tip-hidden', '1'); } catch (e) { /* ignore */ } tx.closest('.imp-tip').remove(); };
 }
 
@@ -590,7 +590,7 @@ async function memberView(bp) {
       <a class="btn wa" href="${esc(wa(m.cell, `Sawubona ${first(m.name)}. `))}" target="_blank" rel="noopener">WhatsApp ${esc(first(m.name))}</a></div>
     <div class="fin"><h2 class="sec">Payments</h2><div class="card">${pays.length ? pays.sort((a, b) => (a.no < b.no ? 1 : -1)).map((p) => `<div class="urow"><span><b>${esc(p.no)}</b> &middot; ${R(p.amount)}${slipLink(p)}<br><span class="muted">${esc((p.items || []).map((it) => (it === 'REG' ? 'Reg. fee' : it)).join(', '))}</span></span><span class="chip ${p.status === 'confirmed' ? 'ok' : p.status === 'rejected' ? 'bad' : 'warn'}">${esc(p.status)}</span></div>`).join('') : '<p class="muted">No payments yet.</p>'}</div></div>
     <h2 class="sec">Family list (${fam.length})</h2><div class="card">
-      ${fam.length ? `<div id="famrows">${fam.map((p, n) => `<button type="button" class="urow frow${fam.length > 5 && n >= 5 ? ' hide' : ''}" data-person="${esc(p.id)}"><span><b>${esc(p.name)}</b><br><span class="muted">${p.role === 'next-of-kin' ? 'Next of kin' : 'Dependant'}${p.relationship ? ' · ' + esc(p.relationship) : ''}${p.cell ? ' · ' + esc(p.cell) : ''}${p.deceasedAt ? ' · passed away ' + esc(p.deceasedAt) : ''}${p.requestNo ? ' · ' + esc(p.requestNo) : ''}</span></span><span aria-hidden="true">›</span></button>`).join('')}</div>${fam.length > 5 ? `<button type="button" class="linkbtn" id="fam-all">Show all ${fam.length}</button>` : ''}` : '<p class="muted">No family list yet.</p>'}
+      ${fam.length ? `<div id="famrows">${fam.map((p, n) => `<button type="button" class="urow frow${fam.length > 5 && n >= 5 ? ' hide' : ''}" data-person="${esc(p.id)}"><span><b>${esc(p.name)}</b><br><span class="muted">${p.role === 'next-of-kin' ? 'Next of kin' : 'Dependant'}${p.relationship ? ' · ' + esc(p.relationship) : ''}${p.cell ? ' · ' + esc(p.cell) : ''}${p.deceasedAt ? ' · passed away ' + esc(p.deceasedAt) : ''}${p.requestNo ? ' · ' + esc(p.requestNo) : ''}</span></span><span aria-hidden="true">›</span></button>`).join('')}</div>${fam.length > 5 ? `<button type="button" class="btn alt" id="fam-all">Show all ${fam.length}</button>` : ''}` : '<p class="muted">No family list yet.</p>'}
       <details class="card fold"><summary><h2>Add people</h2></summary>
         <p class="muted">Fill in one block for each person. Tap "Add another person" for more.</p>
         <div id="ap-rows"></div><button class="btn alt" type="button" id="ap-more">Add another person</button>

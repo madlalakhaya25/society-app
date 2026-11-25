@@ -2,6 +2,13 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.16.4] - 2026-11-25
+
+### Fixed
+- Admin home, "The team this week": the three boxes no longer cut off their words.
+- Admin home, "Our society": the lines under the ring are now short and evenly spaced ("1 to go · 391 places open", "1 family supported this year").
+- "Got it" (tip) and "Show all" (family list) are now buttons in the same style as the rest of the app.
+
 ## [1.16.3] - 2026-11-25
 
 ### Added
