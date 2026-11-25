@@ -2,6 +2,11 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.22.1] - 2026-11-25
+
+### Fixed
+- Making a new secret code or sending an invite failed with "Something went wrong" since 1.21.0, because the one-time sign-in link was saved at an invalid place in the database. Fixed. Until this version is live, admins can still not make new codes.
+
 ## [1.22.0] - 2026-11-25
 
 ### Added

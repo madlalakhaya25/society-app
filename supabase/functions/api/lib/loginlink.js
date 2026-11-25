@@ -10,7 +10,7 @@ const ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789'; // no look-alike letters or 
 
 export function newLinkToken() { let s = ''; for (let i = 0; i < 20; i++) s += ALPHABET[codes.randomInt(ALPHABET.length)]; return s; }
 const hashOf = async (sid, bp, token) => codes.hashCode(await env.secret('code_pepper'), sid, bp, 'link:' + token);
-const refOf = (sid, bp) => db().doc(`societies/${sid}/private/links/${bp}`);
+const refOf = (sid, bp) => db().doc(`societies/${sid}/private/links/members/${bp}`);
 
 /** Make a fresh link token for a member (replacing any earlier one) and return it. */
 export async function createLoginLink(sid, bp, now = Date.now()) {
