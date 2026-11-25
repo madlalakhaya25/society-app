@@ -2,6 +2,12 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.14.3] - 2026-11-25
+
+### Added
+- When an admin adds people to a family list, ticking "Next of kin" now shows a cellphone box. The number is checked,
+  shown on the approval card, and saved on the person when a different admin approves. It is optional.
+
 ## [1.14.2] - 2026-11-24
 
 ### Added

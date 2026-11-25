@@ -21,7 +21,7 @@ test.before(async () => {
 
 test('several people go for approval together, and a different admin approves them', async () => {
   for (const [who, email] of [[A, E.a], [B, E.b]]) { who.asAdmin(await adminToken(email)); await who.call('adminActivate', {}); await who.call('adminAcceptPopia', { sid: SID, agree: true }); }
-  const r = await A.call('adminFamily', { sid: SID, bp: 'BP-0001', op: 'addMany', persons: [P('Ayanda', 'Child', 'next-of-kin'), P('Lerato', 'Child', 'dependent'), P('Thabo', 'Sibling', 'dependent')] });
+  const r = await A.call('adminFamily', { sid: SID, bp: 'BP-0001', op: 'addMany', persons: [{ ...P('Ayanda', 'Child', 'next-of-kin'), cell: '082 123 4567' }, P('Lerato', 'Child', 'dependent'), P('Thabo', 'Sibling', 'dependent')] });
   assert.strictEqual(r.count, 3);
   assert.strictEqual(r.ids.length, 3);
   assert.match(await errOf(A.call('adminDecideApproval', { sid: SID, id: r.ids[0], approve: true })), /different admin/);
@@ -29,6 +29,7 @@ test('several people go for approval together, and a different admin approves th
   const m = (await A.read({ path: `societies/${SID}/members/BP-0001` })).data;
   assert.deepStrictEqual(m.family.map((p) => p.name).sort(), ['Ayanda Manytest', 'Lerato Manytest', 'Thabo Manytest']);
   assert.strictEqual(m.family.filter((p) => p.role === 'next-of-kin').length, 1);
+  assert.strictEqual(m.family.find((p) => p.role === 'next-of-kin').cell, '0821234567');
 });
 
 test('nothing is sent if one person is wrong, if there are two next of kin, or if the list would overflow', async () => {

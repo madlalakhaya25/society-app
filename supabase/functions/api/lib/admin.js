@@ -278,18 +278,20 @@ function cleanPerson(person) {
   const role = person.role === 'next-of-kin' ? 'next-of-kin' : 'dependent';
   if (name.length < 2 || surname.length < 2) fail('Please enter the person’s name and surname.');
   if (!relationship) fail('Please choose how this person is related.');
-  return { name, surname, relationship, role };
+  const cell = codes.normCell(person.cell) || '';
+  if (person.cell && String(person.cell).trim() && !cell) fail('That cellphone number does not look right. Use 10 digits, like 0821234567.');
+  return { name, surname, relationship, role, cell };
 }
 
 async function queueAddPerson(sid, bp, person, keyedBy, keyedByEmail) {
-  const { name, surname, relationship, role } = cleanPerson(person);
+  const { name, surname, relationship, role, cell } = cleanPerson(person);
   const m = (await db().doc(`societies/${sid}/members/${bp}`).get()).data();
   if (!m || m.status === 'left') fail('Member not found.');
   const live = (m.family || []).filter((p) => !p.deceasedAt);
   if (live.length >= 14) fail('This family list is full (14 people).');
   if (role === 'next-of-kin' && live.some((p) => p.role === 'next-of-kin')) fail('There is already a next of kin. Ask an admin to change it.');
   const ref = db().collection(`societies/${sid}/approvals`).doc();
-  await ref.set({ id: ref.id, bp, member: `${m.name} ${m.surname}`.trim(), kind: 'add', person: { name: `${name} ${surname}`, relationship, role },
+  await ref.set({ id: ref.id, bp, member: `${m.name} ${m.surname}`.trim(), kind: 'add', person: { name: `${name} ${surname}`, relationship, role, ...(cell ? { cell } : {}) },
     keyedBy, keyedByEmail: keyedByEmail || '', status: 'waiting', submittedAt: FieldValue.serverTimestamp() });
   return ref.id;
 }
@@ -310,7 +312,7 @@ async function queueAddMany(sid, bp, persons, keyedBy, keyedByEmail) {
   const ids = [];
   for (const p of clean) {
     const ref = db().collection(`societies/${sid}/approvals`).doc();
-    await ref.set({ id: ref.id, bp, member: `${m.name} ${m.surname}`.trim(), kind: 'add', person: { name: `${p.name} ${p.surname}`, relationship: p.relationship, role: p.role },
+    await ref.set({ id: ref.id, bp, member: `${m.name} ${m.surname}`.trim(), kind: 'add', person: { name: `${p.name} ${p.surname}`, relationship: p.relationship, role: p.role, ...(p.cell ? { cell: p.cell } : {}) },
       keyedBy, keyedByEmail: keyedByEmail || '', status: 'waiting', submittedAt: FieldValue.serverTimestamp() });
     ids.push(ref.id);
   }
@@ -398,7 +400,7 @@ export const adminDecideApproval = onCall(async (req) => {
       const live = (m.family || []).filter((p) => !p.deceasedAt);
       if (live.length >= 14) fail(`${bp}'s family list is full (14 people), so ${a.person ? a.person.name : 'this person'} cannot be added. Remove someone from the list first (full admins: open the member, then Remove), then approve again. Nothing was approved.`);
       const role = a.person.role === 'next-of-kin' && !live.some((p) => p.role === 'next-of-kin') ? 'next-of-kin' : 'dependent';
-      m.family = (m.family || []).concat([{ id: crypto.randomUUID().slice(0, 8), name: a.person.name, relationship: a.person.relationship, role, addedAt: new Date() }]);
+      m.family = (m.family || []).concat([{ id: crypto.randomUUID().slice(0, 8), name: a.person.name, relationship: a.person.relationship, role, ...(a.person.cell ? { cell: a.person.cell } : {}), addedAt: new Date() }]);
     }
     log(sid, admin, approve ? 'Approved family change' : 'Rejected family change', `${bp}: ${a.person ? a.person.name : ''}`, tx);
   });
