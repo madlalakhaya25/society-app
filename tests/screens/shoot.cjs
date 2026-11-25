@@ -94,7 +94,8 @@ function audit() {
   await go(a, 'home'); await a.waitForTimeout(500);
   await a.evaluate(() => { const b = document.createElement('button'); b.dataset.bp = 'BP-0102'; document.body.appendChild(b); b.click(); b.remove(); });
   await a.waitForTimeout(800);
-  const famInfo = await a.evaluate(() => ({ rows: document.querySelectorAll('.frow').length, shown: [...document.querySelectorAll('.frow')].filter((r) => r.offsetParent).length, minis: document.querySelectorAll('#famrows .mini').length }));
+  const famInfo = await a.evaluate(() => ({ rows: document.querySelectorAll('.frow').length, shown: [...document.querySelectorAll('.frow')].filter((r) => r.offsetParent).length, minis: document.querySelectorAll('#famrows .mini').length, places: (document.getElementById('ap-places') || {}).textContent, form: !!document.getElementById('ap-rows') }));
+  if (famInfo.places !== '14 of 14 · full' || famInfo.form) { famBad = true; console.log('PLACES: a full list should say "14 of 14 · full" and hide the form, got ' + JSON.stringify(famInfo)); }
   if (famInfo.rows !== 14 || famInfo.shown !== 5 || famInfo.minis) { famBad = true; console.log('FAMILY LIST: expected 14 rows (5 shown) and no buttons, got ' + JSON.stringify(famInfo)); }
   await shot(a, 'a-member-14');
   await a.click('#fam-all'); await a.waitForTimeout(200);

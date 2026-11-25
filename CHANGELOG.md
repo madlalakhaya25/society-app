@@ -2,6 +2,11 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.16.7] - 2026-11-25
+
+### Changed
+- Admin member page, "Add people": it now shows "13 of 14 · 1 place left" before the form (people waiting for approval count as taken) and offers only as many blocks as there are places left. When the list is full it says "This list is full. Remove someone first." instead of a form.
+
 ## [1.16.6] - 2026-11-25
 
 ### Added
