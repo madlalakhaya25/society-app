@@ -2,6 +2,11 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.18.0] - 2026-11-25
+
+### Changed
+- The owner's "How the app is doing" page is now called "Insights". Other admins still see "How the app is doing" with the same summary.
+
 ## [1.17.3] - 2026-11-25
 
 ### Changed

@@ -199,7 +199,7 @@ async function home() {
     <button type="button" class="ideacard" data-go="ideas"><b>💡 Got an idea for the app?</b><span>Tell us what would help.</span></button>
     <details class="more"><summary>Settings and records</summary><div class="menu">
       <button type="button" data-go="log">Activity log <span>›</span></button>
-      <button type="button" data-go="usage">How the app is doing <span>›</span></button>
+      <button type="button" data-go="usage">${S.me.owner ? 'Insights' : 'How the app is doing'} <span>›</span></button>
       <button type="button" data-go="ideas">Ideas and problems <span>›</span></button>
       <button type="button" class="fin" data-go="errors">Problems <span>›</span></button>
       <button type="button" class="fin" data-go="helpcell">Help number <span>›</span></button>
@@ -997,7 +997,7 @@ async function usageView() {
   busy(true);
   let r;
   try { r = await run('adminUsage', {}, false); } catch (e) { toast(e.message); } finally { busy(false); }
-  if (!r) return view(`<section>${back()}<h1>How the app is doing</h1><p class="err">Could not load the numbers. Please try again.</p><button class="btn" type="button" data-go="usage">Try again</button></section>`);
+  if (!r) return view(`<section>${back()}<h1>${S.me.owner ? 'Insights' : 'How the app is doing'}</h1><p class="err">Could not load the numbers. Please try again.</p><button class="btn" type="button" data-go="usage">Try again</button></section>`);
   const m = r.members, si = r.signIns, p = r.payments, rt = r.rates, ever = Math.round(100 * m.seenEver / Math.max(m.active, 1));
   const row = (l, v, note) => `<div class="urow"><span>${esc(l)}${note ? `<br><span class="muted">${esc(note)}</span>` : ''}</span><b>${esc(v)}</b></div>`;
   const bars = barsSvg(r.days.map((d) => ({ l: new Date(d.day + 'T12:00:00').toLocaleDateString('en-ZA', { weekday: 'short' }).slice(0, 3), v: d.members })));
@@ -1008,7 +1008,7 @@ async function usageView() {
   if (p.waiting) tips.push(`${p.waiting} payments are waiting to be checked.`);
   if (m.paused) tips.push(`${m.paused} members are paused until their registration fee is confirmed.`);
   if (r.problems.errors24h) tips.push('There were system errors in the last 24 hours. See "Problems and refused requests".');
-  view(`<section>${back()}<h1>How the app is doing</h1>
+  view(`<section>${back()}<h1>${S.me.owner ? 'Insights' : 'How the app is doing'}</h1>
     <p class="muted">Counts only: no names, no money amounts. It measures whether members can find what they need without an admin.</p>
     <div class="card"><div class="ring-row">${ring(ever)}<div><div class="n">${m.seenEver} of ${m.active}</div><div class="l">active members have used the new app</div></div></div></div>
     <div class="card"><h2>In the last 24 hours</h2>
