@@ -2,6 +2,15 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.19.0] - 2026-11-25
+
+### Added
+- The member pages can be shown in isiZulu, isiXhosa, Sesotho and Setswana as well as English. Choose the language at the top of the home page; the phone remembers it, and a phone set to one of these languages starts in it. This first step covers the fixed text of every member page (menus, forms, the privacy notice). Messages the app builds while you use it (your account summary, payment messages, errors) are still in English and come next. The translations are first drafts that still need a read-through by first-language speakers. Admin pages stay in English.
+
+### Fixed
+- The "This is my own phone" tick on the admin sign-in page was stretched across the row and pushed its text away. Every tick box in the app is now a small box next to its text.
+- The screens check now fails when two buttons, links, fields or labels overlap, or when a tick box is stretched, and it also checks the admin sign-in screen and each language.
+
 ## [1.18.4] - 2026-11-25
 
 ### Changed
