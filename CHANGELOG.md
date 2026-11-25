@@ -2,6 +2,11 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.18.3] - 2026-11-25
+
+### Added
+- The weekly WhatsApp summary has four new lines about how the app is used: members who signed in this week, sign-in success, the share of payments sent by members themselves (full admins only) and items still waiting.
+
 ## [1.18.2] - 2026-11-25
 
 ### Added
