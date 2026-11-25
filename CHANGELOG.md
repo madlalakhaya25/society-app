@@ -2,6 +2,12 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.16.1] - 2026-11-25
+
+### Added
+- To do, Family: waiting family changes are grouped by member. A member with two or more waiting changes gets one "Approve all N" swipe, besides the existing Approve and Reject on each change. The whole batch can be undone for 5 seconds, and the page tells you the result, for example "2 approved, 1 needs a different admin".
+- The server can approve up to 30 changes in one request. Every change keeps all its checks (a different admin from the one who keyed it in, the 14-person limit, one next of kin); a change that fails is skipped and the rest are applied.
+
 ## [1.16.0] - 2026-11-25
 
 ### Added

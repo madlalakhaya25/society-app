@@ -218,7 +218,18 @@ function renderTodo() {
   const list = S.todo[S.tab] || [], box = $('todolist');
   const bk = $('bankbtn'); if (bk) bk.classList.toggle('hide', S.tab !== 'payments' || !list.length);
   if (!list.length) { box.innerHTML = empty(); return; }
-  box.innerHTML = list.map((x, i) => (S.tab === 'payments' ? payCard(x, i) : S.tab === 'approvals' ? appCard(x, i) : reqCard(x, i))).join('');
+  if (S.tab === 'approvals') { box.innerHTML = appGroups(list); return; }
+  box.innerHTML = list.map((x, i) => (S.tab === 'payments' ? payCard(x, i) : reqCard(x, i))).join('');
+}
+/** Waiting family changes, grouped by member; a group of two or more gets one "Approve all N" swipe. */
+function appGroups(list) {
+  const order = [], by = {};
+  list.forEach((x, i) => { if (!by[x.bp]) { by[x.bp] = []; order.push(x.bp); } by[x.bp].push(i); });
+  return order.map((bp) => {
+    const idx = by[bp], first = list[idx[0]];
+    const head = idx.length > 1 ? `<div class="card appall"><h2 style="margin-top:0">${esc(bp)} · ${esc(first.member)}</h2><p class="muted">${idx.length} changes are waiting for this member.</p>${swipe('appall', 0, bp, 'Approve all ' + idx.length)}</div>` : '';
+    return head + idx.map((i) => appCard(list[i], i)).join('');
+  }).join('');
 }
 function payCard(x, i) {
   return `<div class="card"><h2 style="margin-top:0">${esc(x.no)} · ${R(x.amount)}</h2>
@@ -341,7 +352,11 @@ function closeLightbox() { const d = $('lb'); if (d) d.remove(); }
 function swipe(kind, i, val, label) {
   return `<div class="swipe" role="button" tabindex="0" aria-label="${esc(label)}. Or press Enter." data-sw="${kind}" data-i="${i}" data-v="${esc(val)}"><span class="swt">${esc(label)}</span><span class="swk" aria-hidden="true">›</span></div>`;
 }
-function swipeDone(el) { return el.dataset.sw === 'pay' ? decidePay(Number(el.dataset.i), el.dataset.v) : decideApp(Number(el.dataset.i), el.dataset.v === '1'); }
+function swipeDone(el) {
+  if (el.dataset.sw === 'pay') return decidePay(Number(el.dataset.i), el.dataset.v);
+  if (el.dataset.sw === 'appall') return decideAppGroup(el.dataset.v);
+  return decideApp(Number(el.dataset.i), el.dataset.v === '1');
+}
 let drag = null;
 document.addEventListener('pointerdown', (ev) => {
   const k = ev.target.closest('.swk'); if (!k) return;
@@ -399,6 +414,21 @@ function decideApp(i, ok) {
   queueUndo(ok ? 'Approving…' : 'Rejecting…',
     () => run('adminDecideApproval', { id: x.id, approve: ok }, false),
     () => { S.todo.approvals.splice(i, 0, x); renderTodo(); updateTitle(); });
+}
+
+/** Approve every waiting change for one member at once (up to 30), with the same 5-second undo for the whole batch. */
+function decideAppGroup(bp) {
+  const before = S.todo.approvals.slice(), items = before.filter((x) => x.bp === bp).slice(0, 30); if (!items.length) return;
+  S.todo.approvals = before.filter((x) => !items.includes(x)); renderTodo(); updateTitle();
+  queueUndo(`Approving ${items.length}…`,
+    async () => {
+      const r = await run('adminDecideApproval', { ids: items.map((x) => x.id), approve: true }, false);
+      const res = r.results || [], other = res.filter((x) => !x.ok && /different admin/.test(x.reason || '')).length, bad = res.filter((x) => !x.ok && !/different admin/.test(x.reason || ''));
+      toast(`${r.done == null ? items.length : r.done} approved${other ? `, ${other} needs a different admin` : ''}${bad.length ? `, ${bad.length} not done` : ''}`);
+      if (bad.length) failNote(bad[0].reason);
+      if (r.skipped) { await loadTodo(); if ($('todolist')) renderTodo(); updateTitle(); }
+    },
+    () => { S.todo.approvals = before; renderTodo(); updateTitle(); });
 }
 
 /* ---------- live counts, tab title, dark-mode-safe charts ---------- */

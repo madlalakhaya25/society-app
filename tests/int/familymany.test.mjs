@@ -48,3 +48,18 @@ test('the next of kin cellphone can be changed: a valid number is saved, a bad o
   assert.match(await errOf(A.call('adminFamily', { sid: SID, bp: 'BP-0001', op: 'cell', personId: nok.id, person: { cell: '12345' } })), /valid cellphone/);
   assert.match(await errOf(A.call('adminFamily', { sid: SID, bp: 'BP-0001', op: 'cell', personId: dep.id, person: { cell: '0835551212' } })), /next of kin/);
 });
+
+test('approving several at once applies each one, and skips (with the reason) one the same admin keyed in', async () => {
+  const mine = await A.call('adminFamily', { sid: SID, bp: 'BP-0001', op: 'addMany', persons: [P('Bulka', 'Child', 'dependent'), P('Bulkb', 'Child', 'dependent'), P('Bulkc', 'Child', 'dependent')] });
+  const other = await B.call('adminFamily', { sid: SID, bp: 'BP-0001', op: 'addMany', persons: [P('Bulkz', 'Child', 'dependent')] });
+  const r = await B.call('adminDecideApproval', { sid: SID, ids: [...mine.ids, ...other.ids], approve: true });
+  assert.strictEqual(r.done, 3);
+  assert.strictEqual(r.skipped, 1);
+  const bad = r.results.find((x) => !x.ok);
+  assert.strictEqual(bad.id, other.ids[0]);
+  assert.match(bad.reason, /different admin/);
+  const names = (await A.read({ path: `societies/${SID}/members/BP-0001` })).data.family.map((p) => p.name);
+  for (const n of ['Bulka', 'Bulkb', 'Bulkc']) assert.ok(names.includes(n + ' Manytest'));
+  assert.ok(!names.includes('Bulkz Manytest'));
+  assert.match(await errOf(B.call('adminDecideApproval', { sid: SID, ids: Array.from({ length: 31 }, (_, i) => 'x' + i), approve: true })), /30 or fewer/);
+});
