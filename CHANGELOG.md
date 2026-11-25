@@ -2,6 +2,12 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.15.3] - 2026-11-25
+
+### Changed
+- Member home: "Sign out" moved into the top bar, next to the BP number. When a registration fee or contribution is owed, a gold card at the top shows the amount, who it is for and the due date, with one "Pay now" button.
+- The close buttons on the welcome note and the admin notice are now big enough to tap.
+
 ## [1.15.2] - 2026-11-25
 
 ### Changed

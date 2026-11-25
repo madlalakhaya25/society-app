@@ -219,3 +219,11 @@ input[type=file]::file-selector-button{min-height:40px;margin-right:12px;padding
 .frow .fhead{grid-column:1/-1;font-weight:600;font-size:.85em;color:#555}
 .frow select,.frow input[data-f=cell]{grid-column:1/-1}
 .frow input,.frow select{min-width:0;padding:10px;font:inherit;border:1px solid #bbb;border-radius:8px;background:#fff}
+
+header .hsign{margin-left:auto;flex:none;min-height:44px;padding:0 12px;border:2px solid var(--navy);border-radius:10px;background:#fff;color:var(--navy);font:inherit;font-size:15px;font-weight:700;cursor:pointer}
+header .in{flex-wrap:nowrap}
+.paynow{background:var(--goldtint,#FDF1DE);border:2px solid #D9A400;border-radius:14px;padding:12px 14px;margin:0 0 14px}
+.paynow p{margin:0 0 10px;font-weight:700;font-size:17px;line-height:1.35}
+.paynow .btn{width:100%;min-height:48px;margin:0}
+@media (max-width:420px){header img{width:48px;height:48px}header .s{display:none}header .t{font-size:18px}header .in{gap:10px;padding:10px 12px}header .hsign{padding:0 8px;font-size:15px}}
+.welcome .wx,.notice .wx{width:44px;height:44px;top:2px;right:2px}
