@@ -360,6 +360,18 @@ export const adminFamily = onCall(async (req) => {
     });
     return { ok: true };
   }
+  if (op === 'cell') {
+    // The next of kin's cellphone, the same rule as "Fix spelling": a correction, so no second admin is needed.
+    const cell = codes.normCell((person || {}).cell);
+    if (!cell) fail('Please enter a valid cellphone number, for example 082 123 4567.');
+    await withMember(sid, B, async (m, tx) => {
+      const p = (m.family || []).find((x) => x.id === personId); if (!p) fail('Person not found.');
+      if (p.role !== 'next-of-kin') fail('Only the next of kin has a cellphone number.');
+      log(sid, admin, 'Changed next of kin cellphone', `${B}: ${p.name}`, tx);
+      p.cell = cell;
+    });
+    return { ok: true };
+  }
   if (op === 'remove') {
     if (admin.role !== 'full') throw new HttpsError('permission-denied', 'Only full admins can remove a person.');
     if (!String(reason || '').trim()) fail('Please give a reason.');

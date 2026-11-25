@@ -297,6 +297,33 @@ function askText(title, { label = '', value = '', ok = 'Save', required = true, 
     input.focus(); input.select();
   });
 }
+/** One family person: what can be done, in a bottom sheet. Resolves to 'fix' | 'nok' | 'cell' | 'rm' or null. */
+function personSheet(p) {
+  return new Promise((resolve) => {
+    const old = $('ask'); if (old) old.remove();
+    const d = document.createElement('div'); d.id = 'ask';
+    const nok = p.role === 'next-of-kin';
+    d.innerHTML = `<div class="askbox" role="dialog" aria-modal="true" aria-labelledby="ask-t"><h2 id="ask-t">${esc(p.name)}</h2><p class="muted">${nok ? 'Next of kin' : 'Dependant'}${p.relationship ? ' · ' + esc(p.relationship) : ''}</p>
+      <button type="button" class="btn alt" data-a="fix">Fix name</button>${nok ? '' : '<button type="button" class="btn alt" data-a="nok">Make next of kin</button>'}${nok ? '<button type="button" class="btn alt" data-a="cell">Change cellphone</button>' : ''}<button type="button" class="btn alt bad" data-a="rm">Remove</button><button type="button" class="btn alt" data-a="">Cancel</button></div>`;
+    document.body.appendChild(d);
+    const done = (v) => { document.removeEventListener('keydown', key, true); d.remove(); resolve(v || null); };
+    const key = (e) => { if (e.key === 'Escape') { e.preventDefault(); done(null); } };
+    document.addEventListener('keydown', key, true);
+    d.querySelectorAll('[data-a]').forEach((b) => { b.onclick = () => done(b.dataset.a); });
+    d.onclick = (e) => { if (e.target === d) done(null); };
+  });
+}
+/** A plain yes/no question in the same bottom sheet. */
+function askSure(title, ok) {
+  return new Promise((resolve) => {
+    const old = $('ask'); if (old) old.remove();
+    const d = document.createElement('div'); d.id = 'ask';
+    d.innerHTML = `<div class="askbox" role="dialog" aria-modal="true" aria-labelledby="ask-t"><h2 id="ask-t">${esc(title)}</h2><button type="button" class="btn" id="ask-ok">${esc(ok)}</button><button type="button" class="btn alt" id="ask-no">Cancel</button></div>`;
+    document.body.appendChild(d);
+    const done = (v) => { d.remove(); resolve(v); };
+    d.querySelector('#ask-ok').onclick = () => done(true); d.querySelector('#ask-no').onclick = () => done(false); d.onclick = (e) => { if (e.target === d) done(false); };
+  });
+}
 /** The slip opens large on this page. Pinch to zoom on a phone, or tap the picture to zoom in and out. */
 function openLightbox(url) {
   closeLightbox();
@@ -530,9 +557,9 @@ async function memberView(bp) {
   view(`<section>${back('find', 'Find')}<h1>${esc(m.name)} ${esc(m.surname)}</h1>
     <div class="card">${kv([['BP number', m.bp], ['Cellphone', m.cell], ['Status', m.status], ['Registration fee', (m.regFee || {}).status === 'paid' ? 'Paid' : (m.status === 'active' && m.regFee && m.regFee.due && m.regFee.due.toMillis && m.regFee.due.toMillis() < Date.now() ? 'Not paid: membership PAUSED until an admin confirms it' : 'Not paid')], ['Joined', fmtDate(m.joinedAt)], ...(full() ? [['Credit', Number(m.credit) > 0 ? 'R' + m.credit + ' (pays the next contribution call)' : 'None']] : []), ['Support', m.onHold ? 'On hold (' + m.onHold.callId + ' not paid)' : 'Normal'], ['Privacy accepted', m.popia ? 'Yes' : 'Not yet']])}
       <a class="btn wa" href="${esc(wa(m.cell, `Sawubona ${first(m.name)}. `))}" target="_blank" rel="noopener">WhatsApp ${esc(first(m.name))}</a></div>
+    <div class="fin"><h2 class="sec">Payments</h2><div class="card">${pays.length ? pays.sort((a, b) => (a.no < b.no ? 1 : -1)).map((p) => `<div class="urow"><span><b>${esc(p.no)}</b> &middot; ${R(p.amount)}${slipLink(p)}<br><span class="muted">${esc((p.items || []).map((it) => (it === 'REG' ? 'Reg. fee' : it)).join(', '))}</span></span><span class="chip ${p.status === 'confirmed' ? 'ok' : p.status === 'rejected' ? 'bad' : 'warn'}">${esc(p.status)}</span></div>`).join('') : '<p class="muted">No payments yet.</p>'}</div></div>
     <h2 class="sec">Family list (${fam.length})</h2><div class="card">
-      ${fam.length ? fam.map((p) => `<div class="urow"><div><b>${esc(p.name)}</b><div class="muted">${p.role === 'next-of-kin' ? 'Next of kin' : 'Dependant'}${p.cell ? ' · ' + esc(p.cell) : ''}${p.relationship ? ' · ' + esc(p.relationship) : ''}${p.deceasedAt ? ' · passed away ' + esc(p.deceasedAt) : ''}${p.requestNo ? ' · ' + esc(p.requestNo) : ''}</div></div>
-        <div class="row"><button class="mini alt" type="button" data-fix="${esc(p.id)}">Fix name</button>${p.role !== 'next-of-kin' ? `<button class="mini alt" type="button" data-nok="${esc(p.id)}">Next of kin</button>` : ''}<button class="mini alt fin" type="button" data-rm="${esc(p.id)}">Remove</button></div></div>`).join('') : '<p class="muted">No family list yet.</p>'}
+      ${fam.length ? `<div id="famrows">${fam.map((p, n) => `<button type="button" class="urow frow${fam.length > 5 && n >= 5 ? ' hide' : ''}" data-person="${esc(p.id)}"><span><b>${esc(p.name)}</b><br><span class="muted">${p.role === 'next-of-kin' ? 'Next of kin' : 'Dependant'}${p.relationship ? ' · ' + esc(p.relationship) : ''}${p.cell ? ' · ' + esc(p.cell) : ''}${p.deceasedAt ? ' · passed away ' + esc(p.deceasedAt) : ''}${p.requestNo ? ' · ' + esc(p.requestNo) : ''}</span></span><span aria-hidden="true">›</span></button>`).join('')}</div>${fam.length > 5 ? `<button type="button" class="linkbtn" id="fam-all">Show all ${fam.length}</button>` : ''}` : '<p class="muted">No family list yet.</p>'}
       <details class="card fold"><summary><h2>Add people</h2></summary>
         <p class="muted">Fill in one block for each person. Tap "Add another person" for more.</p>
         <div id="ap-rows"></div><button class="btn alt" type="button" id="ap-more">Add another person</button>
@@ -540,8 +567,7 @@ async function memberView(bp) {
       <details class="card fold"><summary><h2>Let member add</h2></summary><p class="muted">Opens their family list on the member page for 7 days, so they can add people themselves (as with the old family form).${m.familyOpenUntil && m.familyOpenUntil.toMillis && m.familyOpenUntil.toMillis() > Date.now() ? ` Open now until ${esc(fmtDate(m.familyOpenUntil))}.` : ''}</p><button class="btn alt" type="button" id="al-go">Allow 7 days</button><div id="al-out"></div></details></div>
     ${reqs.length ? `<h2 class="sec">Support requests</h2><div class="card">${reqs.map((r) => `<p><b>${esc(r.no)}</b> · ${esc(r.person)} · ${esc(r.status)}${slipLink(r)}</p>`).join('')}</div>` : ''}
     ${(m.creditLog || []).length ? `<div class="fin"><h2 class="sec">Credit history (now R${esc(m.credit || 0)})</h2><div class="card">${(m.creditLog || []).slice().reverse().map((c) => `<p><b>${c.amount < 0 ? '−' : '+'}R${esc(Math.abs(c.amount))}</b> · ${esc(c.reason)}${c.ref ? ' · ' + esc(c.ref) : ''}<br><span class="muted">${esc(c.by || '')} · ${esc(fmtDate(c.at))}</span></p>`).join('')}</div></div>` : ''}
-    <div class="fin"><h2 class="sec">Payments</h2><div class="card">${pays.length ? pays.sort((a, b) => (a.no < b.no ? 1 : -1)).map((p) => `<div class="urow"><span><b>${esc(p.no)}</b> &middot; ${R(p.amount)}${slipLink(p)}<br><span class="muted">${esc((p.items || []).map((it) => (it === 'REG' ? 'Reg. fee' : it)).join(', '))}</span></span><span class="chip ${p.status === 'confirmed' ? 'ok' : p.status === 'rejected' ? 'bad' : 'warn'}">${esc(p.status)}</span></div>`).join('') : '<p class="muted">No payments yet.</p>'}</div>
-      <details class="card fold"><summary><h2>Record cash</h2></summary><label for="cs-i">What for (e.g. REG or L-0003)</label><input id="cs-i" value="${(m.regFee || {}).status === 'paid' ? '' : 'REG'}"><label for="cs-a">Amount (R)</label><input id="cs-a" inputmode="numeric"><label for="cs-d">Date</label><input id="cs-d" type="date"><p class="muted">A different admin confirms it.</p><button class="btn" type="button" id="cs-go">Record cash</button></details>
+    <div class="fin">      <details class="card fold"><summary><h2>Record cash</h2></summary><label for="cs-i">What for (e.g. REG or L-0003)</label><input id="cs-i" value="${(m.regFee || {}).status === 'paid' ? '' : 'REG'}"><label for="cs-a">Amount (R)</label><input id="cs-a" inputmode="numeric"><label for="cs-d">Date</label><input id="cs-d" type="date"><p class="muted">A different admin confirms it.</p><button class="btn" type="button" id="cs-go">Record cash</button></details>
       <details class="card fold fin"><summary><h2>Credit (add or take off)</h2></summary><p class="muted">Add credit when a member paid too much or paid ahead. It pays their next contribution call automatically. Take credit off to correct a mistake. Every change is kept in the credit history.</p><label for="cr-d">What to do</label><select id="cr-d"><option value="1">Add credit</option><option value="-1">Take credit off</option></select><label for="cr-a">Amount (R)</label><input id="cr-a" inputmode="numeric" value="75"><label for="cr-f">Payment number or bank reference (needed to add credit)</label><input id="cr-f" placeholder="e.g. P-0219 or the bank reference"><label for="cr-r">Why</label><input id="cr-r" placeholder="e.g. Paid twice on the bank statement"><button class="btn" type="button" id="cr-go">Add credit</button></details>
       <details class="card fold"><summary><h2>Edit details</h2></summary><label for="ed-n">Name(s)</label><input id="ed-n" value="${esc(m.name)}"><label for="ed-s">Surname</label><input id="ed-s" value="${esc(m.surname)}"><label for="ed-c">Cellphone</label><input id="ed-c" value="${esc(m.cell)}" inputmode="tel"><button class="btn" type="button" id="ed-go">Save</button></details>
       <details class="card fold"><summary><h2>Secret code</h2></summary><p class="muted">Give a new code if someone else knows theirs, or they forgot it.</p><button class="btn alt" type="button" id="cd-go">Give a new secret code</button><div id="cd-out"></div></details>
@@ -550,9 +576,15 @@ async function memberView(bp) {
     </div></section>`);
   const again = () => memberView(bp);
   const famOp = (op, personId, extra, msg) => run('adminFamily', { bp, op, personId, ...extra }, 'Saving…').then(() => { toast(msg); again(); }, (e) => toast(e.message));
-  $('app').querySelectorAll('[data-fix]').forEach((b) => { b.onclick = async () => { const p = fam.find((x) => x.id === b.dataset.fix); const n = await askText('Correct the name', { label: 'Full name', value: p.name, ok: 'Save name' }); if (n && n !== p.name) famOp('fix', p.id, { person: { name: n } }, 'Spelling fixed'); }; });
-  $('app').querySelectorAll('[data-nok]').forEach((b) => { b.onclick = () => twoStep(b, () => famOp('nok', b.dataset.nok, {}, 'Next of kin changed')); });
-  $('app').querySelectorAll('[data-rm]').forEach((b) => { b.onclick = async () => { const r = await askText('Remove this person', { label: 'Why? (kept in the activity log)', ok: 'Remove', danger: true }); if (r) famOp('remove', b.dataset.rm, { reason: r }, 'Removed'); }; });
+  const famAll = $('fam-all'); if (famAll) famAll.onclick = () => { $('app').querySelectorAll('.frow.hide').forEach((r) => r.classList.remove('hide')); famAll.remove(); };
+  $('app').querySelectorAll('[data-person]').forEach((b) => { b.onclick = async () => {
+    const p = fam.find((x) => x.id === b.dataset.person); if (!p) return;
+    const act = await personSheet(p);
+    if (act === 'fix') { const n = await askText('Correct the name', { label: 'Full name', value: p.name, ok: 'Save name' }); if (n && n !== p.name) famOp('fix', p.id, { person: { name: n } }, 'Name fixed'); }
+    else if (act === 'nok') { if (await askSure('Make ' + p.name + ' the next of kin?', 'Make next of kin')) famOp('nok', p.id, {}, 'Next of kin changed'); }
+    else if (act === 'cell') { const c = await askText('Next of kin cellphone', { label: 'Cellphone number', value: p.cell || '', ok: 'Save number' }); if (c && c !== p.cell) famOp('cell', p.id, { person: { cell: c } }, 'Cellphone saved'); }
+    else if (act === 'rm') { const r = await askText('Remove this person', { label: 'Why? (kept in the activity log)', ok: 'Remove', danger: true }); if (r) famOp('remove', p.id, { reason: r }, 'Removed'); }
+  }; });
   const RELS = ['Spouse', 'Child', 'Parent', 'Sibling', 'Grandchild', 'Cousin', 'Other'];
   let apN = 0;
   const addRow = () => {
