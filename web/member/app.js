@@ -2,7 +2,7 @@
 // Member site. Everything goes through the society's server, which only ever returns this
 // member's own data.
 import { call, member, db, doc, getDoc, collection, query, where, getDocs, VERSION } from './backend.js';
-import { SOCIETY_ID, SOCIETY_NAME, REG_FEE } from './config.js';
+import { SOCIETY_ID, SOCIETY_NAME } from './config.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -160,7 +160,6 @@ async function loadSociety() {
 }
 function setName(n) { $('sname').textContent = n; document.title = n; document.querySelectorAll('.socname').forEach((e) => { e.textContent = n; }); }
 if (SOCIETY_NAME) setName(SOCIETY_NAME);
-if (REG_FEE) $('t-pay-s').textContent = `R${REG_FEE} registration fee or a contribution. Send your proof of payment`;
 async function loadMe() {
   const bp = member.bp;
   if (!bp) return null;

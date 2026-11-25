@@ -2,6 +2,13 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.15.0] - 2026-11-25
+
+### Changed
+- Shorter button and tile names on the admin and member home pages, so they fit on one line on a phone (for example "No family list", "Registration fees", "Remind all", "Match bank statement").
+- Admin home: "Member notice" shows a small "On" chip while a notice is showing; "Switch society" shows the society name on a grey line.
+- Registration fee list: the due date moved to its own grey line.
+
 ## [1.14.4] - 2026-11-25
 
 ### Fixed

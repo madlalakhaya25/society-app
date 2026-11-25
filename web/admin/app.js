@@ -152,39 +152,39 @@ async function home() {
   const tile = (go, icon, label, n, cls = '') => `<button type="button" class="tile ${cls}" data-go="${go}"><span class="tic" aria-hidden="true"><svg class="i"><use href="#${icon}"/></svg></span>${label}${n != null ? ` <span class="badge ${n ? '' : 'zero'}">${n}</span>` : ''}</button>`;
   view(`<section><h1>Hello, ${esc(first(S.me.name))}</h1>
     <div class="inst hide" id="inst-home"><button class="link inl" type="button" id="inst-home-go">Add this app to your home screen</button><p class="hint hide" id="inst-home-help"></p></div>
-    <div class="hsearch"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg><label for="hq" class="sr-only">Find a member</label><input id="hq" type="search" placeholder="Name, BP or cellphone" autocomplete="off" enterkeyhint="search"><button type="button" id="hqgo">Search</button></div>
+    <div class="hsearch"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg><label for="hq" class="sr-only">Find a member</label><input id="hq" type="search" placeholder="Name, BP or cell" autocomplete="off" enterkeyhint="search"><button type="button" id="hqgo">Search</button></div>
     <h2 class="sec">Today</h2>
     ${(full() ? t.payments.length : 0) + t.approvals.length + t.requests.length ? '' : `<div class="card alldone"><span class="adk" aria-hidden="true">🎉</span><div><b>All done for today</b><p class="muted" style="margin:2px 0 0">Nothing is waiting. Thank you, ${esc(first(S.me.name))}.</p></div></div>`}
     <div class="today">
       ${today('payments', 'i-pay', 'Payments to check', t.payments.length, 'fin')}
-      ${today('approvals', 'i-family', 'Family changes to approve', t.approvals.length)}
+      ${today('approvals', 'i-family', 'Family changes', t.approvals.length)}
       ${today('requests', 'i-candle', 'Support requests', t.requests.length)}</div>
     <div id="impact" class="impact" aria-live="polite"></div>
     <h2 class="sec">Numbers <small>Swipe for more ›</small></h2>
     <div class="stats">${stat(s.active, 'Active members (not paused)')}${stat(s.paused, 'Paused (fee overdue)')}${stat(s.fully, 'Fully active')}${homeCharts(s)}${stat(Math.max(0, s.max - s.all), 'Places left')}${stat(s.waiting, 'Waiting list')}${stat(s.hold, 'Support on hold')}${stat(s.nofam, 'No family list')}</div>
     <h2 class="sec">Members</h2><div class="grid">
       ${tile('find', 'i-search', 'Find a member')}
-      ${tile('reg', 'i-receipt', 'Registration fee and status', s.all - s.fee)}
-      ${tile('nofam', 'i-family', 'Members without a family list', s.nofam)}
+      ${tile('reg', 'i-receipt', 'Registration fees', s.all - s.fee)}
+      ${tile('nofam', 'i-family', 'No family list', s.nofam)}
       ${tile('add', 'i-join', 'Add a member', null, 'fin')}</div>
     <h2 class="sec fin">Money</h2><div class="grid fin">
       ${tile('calls', 'i-coins', 'Contributions', null, 'fin')}
       ${tile('report', 'i-chart', 'Monthly report', null, 'fin')}</div>
     <h2 class="sec">Messages and checks</h2><div class="grid">
-      ${tile('send', 'i-chat', 'Send WhatsApp messages')}
+      ${tile('send', 'i-chat', 'WhatsApp')}
       ${tile('week', 'i-cal', 'Weekly summary')}
       ${tile('paused', 'i-bell', 'Paused members', s.paused)}
-      ${tile('dups', 'i-dups', 'People listed twice')}
-      ${tile('deposits', 'i-chart', 'Unlinked bank deposits')}
-      ${tile('notice', 'i-bell', 'Notice to members' + (S.soc.notice ? ' (showing)' : ''))}</div>
-    <button type="button" class="ideacard" data-go="ideas"><b>💡 Got an idea for the app?</b><span>Tell us what would make your work easier, or what is not working.</span></button>
+      ${tile('dups', 'i-dups', 'Listed twice')}
+      ${tile('deposits', 'i-chart', 'Bank deposits')}
+      ${tile('notice', 'i-bell', 'Member notice' + (S.soc.notice ? ' <span class="badge">On</span>' : ''))}</div>
+    <button type="button" class="ideacard" data-go="ideas"><b>💡 Got an idea for the app?</b><span>Tell us what would help.</span></button>
     <details class="more"><summary>Settings and records</summary><div class="menu">
       <button type="button" data-go="log">Activity log <span>›</span></button>
       <button type="button" data-go="usage">How the app is doing <span>›</span></button>
       <button type="button" data-go="ideas">Ideas and problems <span>›</span></button>
-      <button type="button" class="fin" data-go="errors">Problems and refused requests <span>›</span></button>
+      <button type="button" class="fin" data-go="errors">Problems <span>›</span></button>
       <button type="button" data-go="pin">Change my PIN <span>›</span></button>
-      ${S.societies.length > 1 ? `<button type="button" data-go="switchsoc">Switch society (now: ${esc(S.soc.name || S.sid)}) <span>›</span></button>` : ''}
+      ${S.societies.length > 1 ? `<button type="button" data-go="switchsoc"><span>Switch society<br><span class="muted">${esc(S.soc.name || S.sid)}</span></span> <span>›</span></button>` : ''}
       ${S.me.owner ? '<button type="button" data-go="admins">Admins and PINs <span>›</span></button><button type="button" data-go="popiastats">POPIA acceptance <span>›</span></button>' : ''}
       <button type="button" class="fin" data-go="tools">Repair tools <span>›</span></button>
       <button type="button" id="inst-adm" class="hide">Add this page to your home screen <span>›</span></button></div><p class="muted ver">Version ${esc(VERSION)}</p></details>
@@ -203,7 +203,7 @@ async function todoView(tab) {
   S.tab = !full() && tab === 'payments' ? 'approvals' : tab || S.tab;
   view(`<section>${back()}<h1>To do</h1><div class="tabs">
     <button type="button" class="fin" data-tab="payments">Payments</button><button type="button" data-tab="approvals">Family</button><button type="button" data-tab="requests">Support</button></div>
-    <button class="btn alt fin hide" type="button" id="bankbtn" data-go="bank">Match with the bank statement</button>
+    <button class="btn alt fin hide" type="button" id="bankbtn" data-go="bank">Match bank statement</button>
     <div id="thanksbox" aria-live="polite"></div><div id="todolist"><div class="skel"><i></i><i></i><i class="s"></i></div></div></section>`);
   S.cur = 'todo';
   await loadTodo().catch((e) => toast(e.message));
@@ -430,8 +430,8 @@ function homeCharts(s) {
 
 /* ---------- Our society and the team's week: encouragement for the admins ---------- */
 const TIPS = [
-  'Many payments to check? Use "Match with the bank statement" on the Payments tab.',
-  'Reminding a whole list? "Remind everyone, one by one" opens WhatsApp for each person in turn.',
+  'Many payments to check? Use "Match bank statement" on the Payments tab.',
+  'Reminding a whole list? "Remind all" opens WhatsApp for each person in turn.',
   'Post a "Notice to members" for meetings or reminders. Every member sees it on their home page.',
   'Press / on a computer to jump to Find a member, and ? to see all shortcuts.',
   'Slide to confirm, and you have 5 seconds to undo if you made a mistake.',
@@ -530,16 +530,16 @@ async function memberView(bp) {
       <a class="btn wa" href="${esc(wa(m.cell, `Sawubona ${first(m.name)}. `))}" target="_blank" rel="noopener">WhatsApp ${esc(first(m.name))}</a></div>
     <h2 class="sec">Family list (${fam.length})</h2><div class="card">
       ${fam.length ? fam.map((p) => `<div class="urow"><div><b>${esc(p.name)}</b><div class="muted">${p.role === 'next-of-kin' ? 'Next of kin' : 'Dependant'}${p.cell ? ' · ' + esc(p.cell) : ''}${p.relationship ? ' · ' + esc(p.relationship) : ''}${p.deceasedAt ? ' · passed away ' + esc(p.deceasedAt) : ''}${p.requestNo ? ' · ' + esc(p.requestNo) : ''}</div></div>
-        <div class="row"><button class="mini alt" type="button" data-fix="${esc(p.id)}">Fix spelling</button>${p.role !== 'next-of-kin' ? `<button class="mini alt" type="button" data-nok="${esc(p.id)}">Make next of kin</button>` : ''}<button class="mini alt fin" type="button" data-rm="${esc(p.id)}">Remove</button></div></div>`).join('') : '<p class="muted">No family list yet.</p>'}
+        <div class="row"><button class="mini alt" type="button" data-fix="${esc(p.id)}">Fix name</button>${p.role !== 'next-of-kin' ? `<button class="mini alt" type="button" data-nok="${esc(p.id)}">Next of kin</button>` : ''}<button class="mini alt fin" type="button" data-rm="${esc(p.id)}">Remove</button></div></div>`).join('') : '<p class="muted">No family list yet.</p>'}
       <details class="card fold"><summary><h2>Add people</h2></summary>
         <p class="muted">Fill in one block for each person. Tap "Add another person" for more.</p>
         <div id="ap-rows"></div><button class="btn alt" type="button" id="ap-more">Add another person</button>
         <p class="muted">A different admin approves them before they are added.</p><button class="btn" type="button" id="ap-go">Send for approval</button></details>
-      <details class="card fold"><summary><h2>Let the member add people</h2></summary><p class="muted">Opens their family list on the member page for 7 days, so they can add people themselves (as with the old family form).${m.familyOpenUntil && m.familyOpenUntil.toMillis && m.familyOpenUntil.toMillis() > Date.now() ? ` Open now until ${esc(fmtDate(m.familyOpenUntil))}.` : ''}</p><button class="btn alt" type="button" id="al-go">Allow changes for 7 days</button><div id="al-out"></div></details></div>
+      <details class="card fold"><summary><h2>Let member add</h2></summary><p class="muted">Opens their family list on the member page for 7 days, so they can add people themselves (as with the old family form).${m.familyOpenUntil && m.familyOpenUntil.toMillis && m.familyOpenUntil.toMillis() > Date.now() ? ` Open now until ${esc(fmtDate(m.familyOpenUntil))}.` : ''}</p><button class="btn alt" type="button" id="al-go">Allow 7 days</button><div id="al-out"></div></details></div>
     ${reqs.length ? `<h2 class="sec">Support requests</h2><div class="card">${reqs.map((r) => `<p><b>${esc(r.no)}</b> · ${esc(r.person)} · ${esc(r.status)}${slipLink(r)}</p>`).join('')}</div>` : ''}
     ${(m.creditLog || []).length ? `<div class="fin"><h2 class="sec">Credit history (now R${esc(m.credit || 0)})</h2><div class="card">${(m.creditLog || []).slice().reverse().map((c) => `<p><b>${c.amount < 0 ? '−' : '+'}R${esc(Math.abs(c.amount))}</b> · ${esc(c.reason)}${c.ref ? ' · ' + esc(c.ref) : ''}<br><span class="muted">${esc(c.by || '')} · ${esc(fmtDate(c.at))}</span></p>`).join('')}</div></div>` : ''}
     <div class="fin"><h2 class="sec">Payments</h2><div class="card">${pays.length ? pays.sort((a, b) => (a.no < b.no ? 1 : -1)).map((p) => `<div class="urow"><span><b>${esc(p.no)}</b> &middot; ${R(p.amount)}${slipLink(p)}<br><span class="muted">${esc((p.items || []).map((it) => (it === 'REG' ? 'Reg. fee' : it)).join(', '))}</span></span><span class="chip ${p.status === 'confirmed' ? 'ok' : p.status === 'rejected' ? 'bad' : 'warn'}">${esc(p.status)}</span></div>`).join('') : '<p class="muted">No payments yet.</p>'}</div>
-      <details class="card fold"><summary><h2>Record a cash payment</h2></summary><label for="cs-i">What for (e.g. REG or L-0003)</label><input id="cs-i" value="${(m.regFee || {}).status === 'paid' ? '' : 'REG'}"><label for="cs-a">Amount (R)</label><input id="cs-a" inputmode="numeric"><label for="cs-d">Date</label><input id="cs-d" type="date"><p class="muted">A different admin confirms it.</p><button class="btn" type="button" id="cs-go">Record cash</button></details>
+      <details class="card fold"><summary><h2>Record cash</h2></summary><label for="cs-i">What for (e.g. REG or L-0003)</label><input id="cs-i" value="${(m.regFee || {}).status === 'paid' ? '' : 'REG'}"><label for="cs-a">Amount (R)</label><input id="cs-a" inputmode="numeric"><label for="cs-d">Date</label><input id="cs-d" type="date"><p class="muted">A different admin confirms it.</p><button class="btn" type="button" id="cs-go">Record cash</button></details>
       <details class="card fold fin"><summary><h2>Credit (add or take off)</h2></summary><p class="muted">Add credit when a member paid too much or paid ahead. It pays their next contribution call automatically. Take credit off to correct a mistake. Every change is kept in the credit history.</p><label for="cr-d">What to do</label><select id="cr-d"><option value="1">Add credit</option><option value="-1">Take credit off</option></select><label for="cr-a">Amount (R)</label><input id="cr-a" inputmode="numeric" value="75"><label for="cr-f">Payment number or bank reference (needed to add credit)</label><input id="cr-f" placeholder="e.g. P-0219 or the bank reference"><label for="cr-r">Why</label><input id="cr-r" placeholder="e.g. Paid twice on the bank statement"><button class="btn" type="button" id="cr-go">Add credit</button></details>
       <details class="card fold"><summary><h2>Edit details</h2></summary><label for="ed-n">Name(s)</label><input id="ed-n" value="${esc(m.name)}"><label for="ed-s">Surname</label><input id="ed-s" value="${esc(m.surname)}"><label for="ed-c">Cellphone</label><input id="ed-c" value="${esc(m.cell)}" inputmode="tel"><button class="btn" type="button" id="ed-go">Save</button></details>
       <details class="card fold"><summary><h2>Secret code</h2></summary><p class="muted">Give a new code if someone else knows theirs, or they forgot it.</p><button class="btn alt" type="button" id="cd-go">Give a new secret code</button><div id="cd-out"></div></details>
@@ -683,9 +683,9 @@ async function listView(kind) {
     ? `Sawubona ${first(e.n)}. A reminder from ${S.soc.name || 'the society'}: the once-off R${S.soc.regFee} registration fee for ${e.bp} is not paid yet. Please pay and send your proof of payment on the member page. Thank you!`
     : `Sawubona ${first(e.n)}. A reminder from ${S.soc.name || 'the society'}: please register your family list for ${e.bp} so your family can be supported. Thank you!`;
   view(`<section>${back()}<h1>${title}</h1><p class="muted">${L.length} of ${act.length} active members${late ? `, ${late} past the pay-by date` : ''}. Tap a name to open the member, or send a reminder.</p>
-    ${L.length ? `<div class="row tools"><button class="btn" type="button" id="lv-all">Remind everyone, one by one</button><button class="btn alt" type="button" id="lv-csv">Download for Excel</button></div>` : ''}
+    ${L.length ? `<div class="row tools"><button class="btn" type="button" id="lv-all">Remind all</button><button class="btn alt" type="button" id="lv-csv">Download for Excel</button></div>` : ''}
     ${kind === 'reg' && full() ? `<details class="card fold"><summary><h2>Extend the deadline</h2></summary><p>Gives everyone who has not paid more days.</p><label for="rx-d">Extra days</label><input id="rx-d" type="number" min="1" max="60" value="7"><button class="btn" type="button" id="rx-go">Extend the deadline</button></details>` : ''}
-    ${L.length ? L.map((e) => `<div class="urow"><button class="item" type="button" data-bp="${esc(e.bp)}"><span class="nm">${esc(e.bp)} · ${esc(e.n)} ${esc(e.s)}${kind === 'reg' && e.fd ? ` · ${e.fd < now ? 'was due' : 'due'} ${esc(dayOf(e.fd))}` : ''}</span></button>${wa(e.c, '') ? `<a class="mini" href="${esc(wa(e.c, msg(e)))}" target="_blank" rel="noopener">Remind</a>` : ''}</div>`).join('') : empty('Everyone is up to date.')}</section>`);
+    ${L.length ? L.map((e) => `<div class="urow"><button class="item" type="button" data-bp="${esc(e.bp)}"><span class="nm">${esc(e.bp)} · ${esc(e.n)} ${esc(e.s)}</span>${kind === 'reg' && e.fd ? `<span class="muted">${e.fd < now ? 'Was due' : 'Due'} ${esc(dayOf(e.fd))}</span>` : ''}</button>${wa(e.c, '') ? `<a class="mini" href="${esc(wa(e.c, msg(e)))}" target="_blank" rel="noopener">Remind</a>` : ''}</div>`).join('') : empty('Everyone is up to date.')}</section>`);
   if ($('lv-all')) $('lv-all').onclick = () => remindQueue(L, msg);
   if ($('lv-csv')) $('lv-csv').onclick = () => downloadCsv(title, ROSTER_HEAD, rosterRows(L));
   if ($('rx-go')) $('rx-go').onclick = (ev) => twoStep(ev.target, () => run('adminRegExtend', { days: Number($('rx-d').value) }, 'Saving…').then((r) => { toast(`Deadline moved by ${r.days} days for ${r.n} members.`); S.roster = []; listView('reg'); }, (e) => toast(e.message)));
@@ -703,7 +703,7 @@ async function callsView() {
       <div class="ring-row">${ring(pct)}<div><div class="big">${paid} <small>of ${act.length} paid</small></div><div class="muted">${R(paid * c.amount)} of ${R(act.length * c.amount)} collected</div></div></div>
       ${kv([['Amount', R(c.amount)], ['Opened', fmtWhen(c.openedAt)], ['Due', fmtWhen(c.due)], ['Request', c.requestNo], ['Not paid yet', owe.length]])}
       ${c.open ? `<h3>Not paid yet (${owe.length})</h3>${owe.slice(0, 400).map((e) => `<div class="urow"><span>${esc(e.bp)} · ${esc(e.n)} ${esc(e.s)}${e.hold ? ' · on hold' : ''}</span>${wa(e.c, '') ? `<a class="mini ${(c.reminded || {})[e.bp] ? 'done' : ''}" data-remind="${esc(c.id)}|${esc(e.bp)}" target="_blank" rel="noopener" href="${esc(wa(e.c, `Sawubona ${first(e.n)}. A reminder from ${S.soc.name || 'the society'}: the R${c.amount} bereavement contribution for the late ${c.person} (${c.id}) is due. Please pay and send your proof of payment on the member page. Thank you!`))}">${(c.reminded || {})[e.bp] ? 'Reminded ✓' : 'Remind'}</a>` : ''}</div>`).join('')}
-        <div class="row tools"><button class="btn" type="button" data-rqall="${esc(c.id)}">Remind everyone, one by one</button><button class="btn alt" type="button" data-callcsv="${esc(c.id)}">Download for Excel</button></div>
+        <div class="row tools"><button class="btn" type="button" data-rqall="${esc(c.id)}">Remind all</button><button class="btn alt" type="button" data-callcsv="${esc(c.id)}">Download for Excel</button></div>
         <button class="btn bad" type="button" data-close="${esc(c.id)}">Close this contribution</button>` : ''}</details>`;
   }).join('') : empty('No contributions yet. One opens when a support request is approved.')}</section>`);
   const oweOf = (c) => act.filter((e) => !(e.pc || []).includes(c.id) && e.j <= ((c.openedAt && c.openedAt.toMillis) ? c.openedAt.toMillis() : 0));
@@ -846,7 +846,7 @@ async function depositsView() {
     <p class="muted">Money on the bank statement that we could not tie to a member. Linking one files a payment to check, and a different admin confirms it.</p>
     <p><b>${r.open.length}</b> waiting · R${esc(r.total)} · ${r.done} dealt with</p>
     ${r.open.length ? r.open.map(card).join('') : empty('Nothing is waiting.')}
-    ${full() ? `<details class="card fold"><summary><h2>Add a deposit from the statement</h2></summary>
+    ${full() ? `<details class="card fold"><summary><h2>Add a deposit</h2></summary>
       <label>Date<input id="dp-d" type="date"></label><label>Amount (R)<input id="dp-a" inputmode="decimal"></label>
       <label>Description (as on the statement)<input id="dp-t" maxlength="120"></label><button class="btn" type="button" id="dp-go">Add</button></details>` : ''}</section>`);
   const bpOf = (id) => document.querySelector(`[data-bp="${id}"]`).value;
@@ -963,7 +963,7 @@ function noticeView() {
 }
 function toolsView() {
   view(`<section>${back()}<h1>Repair tools</h1><div class="card"><p>Rebuild the member list used by the admin screens from the member records.</p><button class="btn alt" type="button" id="t-ro">Rebuild member list</button>
-    <p style="margin-top:18px">Check the 48-hour rule now instead of waiting for the next automatic check.</p><button class="btn alt" type="button" id="t-hold">Check unpaid contributions now</button></div></section>`);
+    <p style="margin-top:18px">Check the 48-hour rule now instead of waiting for the next automatic check.</p><button class="btn alt" type="button" id="t-hold">Check unpaid now</button></div></section>`);
   $('t-ro').onclick = () => run('adminRebuildRoster', {}, 'Rebuilding…').then((r) => toast(`Done: ${r.members} members.`), (e) => toast(e.message));
   $('t-hold').onclick = () => run('adminRunHoldCheck', {}, 'Checking…').then((r) => toast(`${r.onHold} member(s) put on hold.`), (e) => toast(e.message));
 }
