@@ -35,3 +35,11 @@ test('blocks after 5 wrong tries in an hour, or 15 in six hours', () => {
   assert.ok(c.isBlocked(spread.concat(Array(15 - spread.length).fill(now - 5 * c.HOUR)), now));
   assert.ok(!c.isBlocked([now - 2 * c.HOUR, now - 2 * c.HOUR], now));
 });
+
+test('invite links carry only the BP number', () => {
+  assert.strictEqual(c.memberLink('https://members.example.org', 'BP-0101'), 'https://members.example.org/?bp=0101');
+  assert.strictEqual(c.memberLink('https://members.example.org/', 'bp 12'), 'https://members.example.org/?bp=0012');
+  assert.strictEqual(c.memberLink('', 'BP-0101'), '');
+  assert.strictEqual(c.memberLink('https://members.example.org', 'nonsense'), 'https://members.example.org');
+  assert.ok(!/cell|code|\d{10}/.test(c.memberLink('https://members.example.org', 'BP-0101')), 'no cellphone or secret code');
+});

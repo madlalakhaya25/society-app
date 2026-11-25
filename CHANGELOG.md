@@ -2,6 +2,11 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.17.1] - 2026-11-25
+
+### Changed
+- The WhatsApp invite and new-code messages now link to the member page with the BP number in the address (for example "https://…/?bp=0101"). Opening that link shows the sign-in screen with the BP number already filled in, and the number is then removed from the address bar. Only the BP number is in the link, never the cellphone number or the secret code.
+
 ## [1.17.0] - 2026-11-25
 
 ### Added

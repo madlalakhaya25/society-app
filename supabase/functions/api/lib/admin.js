@@ -624,7 +624,7 @@ export const joinSociety = onCall(async (req) => {
 });
 
 function inviteLink(society, m, code) {
-  const site = society.memberUrl || '';
+  const site = codes.memberLink(society.memberUrl, m.bp);
   const msg = `Sawubona ${String(m.name).split(' ')[0]}. Welcome to ${society.name || 'the society'}. Your BP number is ${m.bp} and your secret code is ${code}. ` +
     `Use them with your cellphone number${site ? ' at ' + site : ''} to see your family, pay and ask for support. Please keep your code private.`;
   return 'https://wa.me/27' + m.cell.slice(1) + '?text=' + encodeURIComponent(msg);

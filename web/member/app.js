@@ -528,6 +528,17 @@ function alertBox(e) { show('home'); const p = document.createElement('p'); p.cl
 loadSociety().catch(() => {});
 if (member.token) renderAcct();
 
+/* An invite link carries only the BP number (/?bp=0101): fill it in, show the sign-in screen, and take it out of the address bar. */
+try {
+  const params = new URLSearchParams(location.search), q = params.get('bp');
+  if (q !== null) {
+    const n = q.replace(/\D/g, '').slice(0, 6);
+    if (n && !member.token) { keptMode(false); $('in-bp').value = 'BP-' + n.padStart(4, '0'); $('in-cell').value = ''; $('in-keep').checked = false; needMember('home'); }
+    params.delete('bp'); const rest = params.toString();
+    history.replaceState(null, '', location.pathname + (rest ? '?' + rest : '') + location.hash);
+  }
+} catch { /* the address is left as it is */ }
+
 /* One-time welcome for members coming from the old page (closed for good once dismissed). */
 try { if (!localStorage.getItem('bp-welcome')) $('welcome').classList.remove('hide'); } catch { $('welcome').classList.remove('hide'); }
 $('welcome-x').onclick = () => { $('welcome').classList.add('hide'); try { localStorage.setItem('bp-welcome', '1'); } catch { /* ignore */ } };
