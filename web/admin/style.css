@@ -384,3 +384,8 @@ body.hasnav #undo{bottom:calc(78px + env(safe-area-inset-bottom))}
 /* Tap targets of at least 44px */
 .check{min-height:48px}
 .lnk{display:inline-flex;align-items:center;min-height:44px;padding:0 6px}
+
+/* Insights: simple horizontal bars */
+.hb{display:grid;grid-template-columns:minmax(0,38%) minmax(0,1fr) auto;align-items:center;gap:8px;padding:6px 0;font-size:15px}
+.hbl{overflow-wrap:anywhere}.hbt{display:block;height:12px;border-radius:6px;background:var(--bg)}.hbt i{display:block;height:100%;border-radius:6px;background:var(--gold)}
+.hb b{color:var(--navy);min-width:2ch;text-align:right}
