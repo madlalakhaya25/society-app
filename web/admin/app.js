@@ -202,6 +202,7 @@ async function home() {
       <button type="button" data-go="usage">How the app is doing <span>›</span></button>
       <button type="button" data-go="ideas">Ideas and problems <span>›</span></button>
       <button type="button" class="fin" data-go="errors">Problems <span>›</span></button>
+      <button type="button" class="fin" data-go="helpcell">Help number <span>›</span></button>
       <button type="button" data-go="pin">Change my PIN <span>›</span></button>
       ${S.societies.length > 1 ? `<button type="button" data-go="switchsoc"><span>Switch society<br><span class="muted">${esc(S.soc.name || S.sid)}</span></span> <span>›</span></button>` : ''}
       ${S.me.owner ? '<button type="button" data-go="admins">Admins and PINs <span>›</span></button><button type="button" data-go="popiastats">POPIA acceptance <span>›</span></button>' : ''}
@@ -1070,6 +1071,13 @@ function noticeView() {
   $('nt-go').onclick = () => { if ($('nt-t').value.trim()) save($('nt-t').value.trim(), 'Members now see this notice.'); };
   if ($('nt-rm')) $('nt-rm').onclick = (ev) => twoStep(ev.target, () => save('', 'Notice removed.'));
 }
+function helpCellView() {
+  const cur = S.soc.helpCell || '';
+  view(`<section>${back()}<h1>Help number</h1><div class="card"><p>Members who cannot sign in see a "WhatsApp an admin" button that opens this number. Leave it empty to hide the button.</p>
+    <label for="hc-c">WhatsApp number</label><input id="hc-c" type="tel" inputmode="tel" autocomplete="off" placeholder="e.g. 082 123 4567" value="${esc(cur)}">
+    <p class="err" id="hc-e" role="alert"></p><button class="btn" type="button" id="hc-go">Save</button></div></section>`);
+  $('hc-go').onclick = () => run('adminSetHelpCell', { cell: $('hc-c').value }, 'Saving…').then((r) => { S.soc.helpCell = r.helpCell || null; toast(r.helpCell ? 'Saved' : 'Removed'); helpCellView(); }, (e) => { $('hc-e').textContent = e.message; });
+}
 function toolsView() {
   view(`<section>${back()}<h1>Repair tools</h1><div class="card"><p>Rebuild the member list used by the admin screens from the member records.</p><button class="btn alt" type="button" id="t-ro">Rebuild member list</button>
     <p style="margin-top:18px">Check the 48-hour rule now instead of waiting for the next automatic check.</p><button class="btn alt" type="button" id="t-hold">Check unpaid now</button></div></section>`);
@@ -1104,6 +1112,7 @@ document.addEventListener('click', (ev) => {
     if (v === 'switchsoc') { const o = S.societies.find((x) => x.sid !== S.sid); if (o) { try { sessionStorage.setItem('sid', o.sid); } catch (e) { /* ignore */ } location.reload(); } return; }
     if (v === 'pin') return pinView();
     if (v === 'popiastats') return popiaStatsView();
+    if (v === 'helpcell') return helpCellView();
     if (v === 'bank') return bankView();
     if (v === 'notice') return noticeView();
   }

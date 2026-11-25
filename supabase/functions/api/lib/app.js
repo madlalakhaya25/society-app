@@ -34,7 +34,7 @@ const ACTIONS = {
   joinSociety: admin.joinSociety, memberSaveFamily: family.memberSaveFamily, adminAllowFamily: family.adminAllowFamily,
   adminSendList: messages.adminSendList, adminSendInvite: messages.adminSendInvite, adminMarkSent: messages.adminMarkSent,
   adminMarkReminded: messages.adminMarkReminded, adminWeekly: messages.adminWeekly, adminSetNotice: messages.adminSetNotice, adminDuplicates: messages.adminDuplicates,
-  adminNotDuplicate: messages.adminNotDuplicate,
+  adminNotDuplicate: messages.adminNotDuplicate, helpInfo: messages.helpInfo, adminSetHelpCell: messages.adminSetHelpCell,
 };
 
 const CORS = {
@@ -148,6 +148,7 @@ export async function handle(req) {
     if (e instanceof ApiError) {
       if (fn !== 'ping') await recordIssue(token, fn, data, e, 'refused');
       if (fn === 'memberSignIn' && e.code === 'permission-denied') await usage.track(String(data.sid || ''), 'signInFail');
+      if (fn === 'memberSignIn' && e.reason) await usage.track(String(data.sid || ''), e.reason); // counts only, no BP number
       return json(STATUS[e.code] || 400, { error: { code: e.code, message: e.message } });
     }
     console.error(fn, e);

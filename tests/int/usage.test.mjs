@@ -35,3 +35,34 @@ test('sign-ins are counted, and the report holds counts only', async () => {
   const text = JSON.stringify(r);
   assert.ok(!text.includes('0821230000') && !text.includes('Usagetest'), 'no cellphone numbers or names in the report');
 });
+
+test('each failed sign-in counts its reason (counts only), and the message the member sees never changes', async () => {
+  const { readDoc } = await import('./helpers.mjs');
+  const { errOf } = await import('./helpers.mjs');
+  const day = new Date(Date.now() + 2 * 3600e3).toISOString().slice(0, 10);
+  const before = (await readDoc(`societies/${SID}/usage/${day}`)) || {};
+  const n = (k) => (before[k] || 0);
+  const same = /We could not match those details/;
+  assert.match(await errOf(X.call('memberSignIn', { sid: SID, bp: 'BP-0099', cell: '0821230000', code: '1234' })), same);   // no such member
+  assert.match(await errOf(X.call('memberSignIn', { sid: SID, bp: 'BP-0001', cell: '0829999999', code: '1234' })), same);   // cellphone does not match
+  assert.match(await errOf(X.call('memberSignIn', { sid: SID, bp: 'BP-0001', cell: '0821230000', code: '0000' })), same);   // wrong code
+  for (let i = 0; i < 5; i++) await errOf(X.call('memberSignIn', { sid: SID, bp: 'BP-0002', cell: '0821230000', code: '1111' }));
+  assert.match(await errOf(X.call('memberSignIn', { sid: SID, bp: 'BP-0002', cell: '0821230000', code: '1111' })), /Too many wrong tries/); // blocked
+  const after = await readDoc(`societies/${SID}/usage/${day}`);
+  assert.strictEqual((after.failNoMember || 0) - n('failNoMember'), 1);
+  assert.strictEqual((after.failCell || 0) - n('failCell'), 1);
+  assert.strictEqual((after.failCode || 0) - n('failCode'), 1 + 5 - 0, 'the wrong code on BP-0001 and the five on BP-0002 (no code on file)');
+  assert.strictEqual((after.failBlocked || 0) - n('failBlocked'), 1);
+  assert.ok(!JSON.stringify(after).includes('BP-0099'), 'no BP number is kept for failures');
+});
+
+test('the help number: public, digits only, and only full admins can set it', async () => {
+  const pub = client();
+  assert.deepStrictEqual(await pub.call('helpInfo', { sid: SID }), { helpCell: '' });
+  await A.call('adminSetHelpCell', { sid: SID, cell: '+27 82 555 0101' });
+  assert.deepStrictEqual(await pub.call('helpInfo', { sid: SID }), { helpCell: '0825550101' });
+  const { errOf } = await import('./helpers.mjs');
+  assert.match(await errOf(A.call('adminSetHelpCell', { sid: SID, cell: '123' })), /valid cellphone/);
+  await A.call('adminSetHelpCell', { sid: SID, cell: '' });
+  assert.deepStrictEqual(await pub.call('helpInfo', { sid: SID }), { helpCell: '' });
+});

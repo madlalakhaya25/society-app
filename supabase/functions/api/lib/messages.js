@@ -4,7 +4,7 @@
 import * as codes from './codes.js';
 import * as rules from './rules.js';
 import * as roster from './roster.js';
-import { onCall, fail, db } from './core.js';
+import { onCall, fail, db, HttpsError } from './core.js';
 import { asAdmin, log, newCode, pepper, inviteLink } from './admin.js';
 
 const first = (n) => String(n || '').split(' ')[0];
@@ -101,6 +101,28 @@ export const adminSetNotice = onCall(async (req) => {
   await db().doc(`societies/${sid}`).set({ notice: t ? { text: t, at: new Date(), by: admin.name } : null }, { merge: true });
   await log(sid, admin, t ? 'Notice to members' : 'Removed the notice to members', t.slice(0, 120));
   return { ok: true };
+});
+
+/* ---------------- help number (shown to members who cannot sign in) ---------------- */
+
+/** The society's WhatsApp help number. Public (it is asked for before anyone is signed in): nothing else is returned. */
+export const helpInfo = onCall(async (req) => {
+  const sid = String(req.data?.sid || '');
+  if (!/^[a-z0-9-]{3,40}$/.test(sid)) throw new HttpsError('invalid-argument', 'Unknown society.');
+  const s = (await db().doc(`societies/${sid}`).get()).data() || {};
+  return { helpCell: codes.normCell(s.helpCell) || '' };
+});
+
+/** Full admins set (or clear) the help number. */
+export const adminSetHelpCell = onCall(async (req) => {
+  const { sid, cell } = req.data || {};
+  const { admin } = await asAdmin(req, sid, { full: true });
+  const raw = String(cell || '').trim();
+  const n = codes.normCell(raw);
+  if (raw && !n) fail('Please enter a valid cellphone number, for example 082 123 4567.');
+  await db().doc(`societies/${sid}`).set({ helpCell: n || null }, { merge: true });
+  await log(sid, admin, n ? 'Set the help number' : 'Removed the help number', '');
+  return { ok: true, helpCell: n };
 });
 
 /* ---------------- people listed twice ---------------- */

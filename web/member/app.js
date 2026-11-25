@@ -218,7 +218,7 @@ $('in-code-show').onclick = () => {
   c.type = on ? 'text' : 'password'; $('in-code-show').textContent = on ? 'Hide' : 'Show'; $('in-code-show').setAttribute('aria-pressed', String(on));
 };
 $('b-signin').onclick = async () => {
-  $('e-signin').textContent = '';
+  $('e-signin').textContent = ''; $('b-help').classList.add('hide');
   try {
     const r = await run('memberSignIn', { sid: SID, bp: $('in-bp').value, cell: $('in-cell').value, code: $('in-code').value }, 'Signing in…');
     member.set(r.token); // kept only until this tab closes (shared phones)
@@ -226,8 +226,17 @@ $('b-signin').onclick = async () => {
     $('in-code').value = ''; $('in-code').type = 'password'; $('in-code-show').textContent = 'Show';
     $('rep-step').textContent = NEXT === 'report' ? 'Step 2 of 2' : '';
     ME = null; await needMember(NEXT);
-  } catch (e) { fail('e-signin', e); }
+  } catch (e) { fail('e-signin', e); offerHelp(); }
 };
+/** After a failed sign-in: a WhatsApp button to the society's help number (hidden if the society has not set one). The error message stays as it is. */
+let HELP = null;
+async function offerHelp() {
+  try { if (HELP === null) HELP = (await call('helpInfo', { sid: SID })).helpCell || ''; } catch { return; }
+  if (!HELP) return;
+  const typed = $('in-bp').value.trim(), digits = typed.replace(/\D/g, ''), bp = digits ? 'BP-' + digits.slice(0, 6).padStart(4, '0') : typed.slice(0, 12);
+  const text = `Sawubona, I cannot sign in to the member page. My BP number is ${bp}.`;
+  $('b-help').href = `https://wa.me/27${HELP.slice(1)}?text=${encodeURIComponent(text)}`; $('b-help').classList.remove('hide');
+}
 $('b-popia').onclick = async () => {
   $('e-popia').textContent = '';
   if (!$('popia-ok').checked) { $('e-popia').textContent = 'Please tick the box to show you agree.'; return; }

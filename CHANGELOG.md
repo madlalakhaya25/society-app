@@ -2,6 +2,13 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.17.0] - 2026-11-25
+
+### Added
+- After a failed member sign-in, the page shows "Need help? WhatsApp an admin". It opens WhatsApp with "Sawubona, I cannot sign in to the member page. My BP number is BP-0101." to the society's help number. The error message itself is exactly as before (it never says which detail was wrong). The button is hidden if no help number is set.
+- Admins (full) can set the help number under Settings and records, "Help number".
+- The server now counts why sign-ins fail (no such member, cellphone does not match, wrong code, blocked). Counts only, no BP numbers.
+
 ## [1.16.7] - 2026-11-25
 
 ### Changed
