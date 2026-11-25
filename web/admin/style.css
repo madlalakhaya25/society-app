@@ -129,9 +129,9 @@ button:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid var
 .grid .tile .badge{position:absolute;top:12px;right:12px}
 .grid .tile .badge.zero{display:none}
 .grid .tile:active,.today button:active,.menu button:active{transform:scale(.985)}
-.stats{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:44%;overflow-x:auto;scroll-snap-type:x mandatory;padding:2px 2px 8px;margin:0 -2px;scrollbar-width:none}
-.stat{scroll-snap-align:start}
-.stat .n{font-size:24px}
+.stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:2px 0 8px}
+.stat{padding:10px 12px}
+.stat .n{font-size:22px}
 details.more{margin-top:22px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:2px 14px 14px}
 details.more summary{min-height:48px;display:flex;align-items:center;font-size:17px}
 .tabs button{flex:1 1 0;min-width:0;padding:0 4px;font-size:15px}
@@ -253,10 +253,9 @@ textarea{width:100%;padding:10px 12px;font:15px/1.4 ui-monospace,Menlo,monospace
 .adk{font-size:34px;animation:tkpop .6s ease-out}
 .chartcard .ring{width:58px;height:58px}
 #charts{overflow:hidden}
-#charts .ring-row{flex-direction:column;align-items:flex-start;gap:8px;min-width:0}
+#charts .ring-row{flex-direction:row;align-items:center;gap:12px;min-width:0}
 #charts .ring-row>div{min-width:0;overflow-wrap:anywhere}
 .stats .chartcard.wide{grid-column:span 2}
-.stats{grid-auto-columns:44%}
 .chartcard.wide .chart{margin-top:4px}
 .ntc{background:var(--goldtint);border-radius:12px;padding:10px 12px;margin-bottom:6px}
 @media (min-width:900px){.stats .chartcard.wide{grid-column:span 2}}
@@ -316,3 +315,25 @@ textarea{width:100%;padding:10px 12px;font:15px/1.4 ui-monospace,Menlo,monospace
 #ask .askbox{background:#fff;width:100%;max-width:520px;border-radius:18px 18px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom));border-top:4px solid var(--gold)}
 #ask h2{margin-top:0}
 @media(min-width:600px){#ask{align-items:center}#ask .askbox{border-radius:18px}}
+
+.imp-tip{display:flex;align-items:center;justify-content:space-between;gap:10px}.imp-tip p{margin:0}.imp-tip .linkbtn{min-height:44px;padding:0 6px;flex:none}
+
+/* Compact home tiles: a short page that shows the day's work first */
+.grid .tile{flex-direction:row;align-items:center;min-height:56px;padding:8px 12px}
+.grid .tile .tic{display:none}
+.grid .tile .badge{top:50%;right:10px;transform:translateY(-50%)}
+.grid{gap:8px}
+.today button{min-height:60px}
+.sec{margin-top:16px}
+.stat{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.imp-week{padding:10px 14px}.imp-stats div{padding:6px}.imp-stats b{font-size:20px}.imp-cheer{margin-top:6px}
+.grid .tile .badge{position:static;transform:none;margin-left:auto;min-width:24px;height:24px;font-size:14px;flex:none}
+.grid .tile{gap:6px;padding:8px 10px}
+.imp-stats span{font-size:12px;white-space:nowrap}
+.imp-cheer{font-size:14px}
+.ideacard span{display:none}
+.chartcard .ring{width:44px;height:44px}
+.imp-soc{padding:10px 14px}
+.grid .tile .badge{position:absolute;top:-8px;right:-4px;margin:0;min-width:22px;height:22px;font-size:13px;padding:0 6px;box-shadow:0 0 0 2px var(--bg,#fff)}
+.grid .tile{padding:8px 10px}
+.sec{margin-top:12px}

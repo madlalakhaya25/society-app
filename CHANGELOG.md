@@ -2,6 +2,13 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.15.2] - 2026-11-25
+
+### Changed
+- Admin home is shorter and puts the day's work first: search, Today, Members, Money, Messages and checks, then the numbers, Our society and the team's week.
+- The numbers are now a small 2 by 2 grid instead of a strip you swipe sideways. Tiles are more compact, with the count in a small corner dot.
+- The tip can be hidden with "Got it" and stays hidden on that phone.
+
 ## [1.15.1] - 2026-11-25
 
 ### Changed
