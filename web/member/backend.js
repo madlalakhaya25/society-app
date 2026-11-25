@@ -14,7 +14,7 @@ const KEY = LOCAL ? 'sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH' : SUPABASE_
 const API = `${URL_}/functions/v1/api`;
 export const isLocal = LOCAL;
 /** The app's version (Semantic Versioning); a test keeps it in step with CHANGELOG.md. */
-export const VERSION = '1.16.2';
+export const VERSION = '1.16.3';
 
 /* ---------- dates: stored as { $date }, used as Timestamp-like objects ---------- */
 class Stamp {
@@ -36,6 +36,10 @@ const revive = (v) => {
 const store = (kind) => { try { return kind === 'local' ? localStorage : sessionStorage; } catch { return null; } };
 const get = (kind, k) => { try { return JSON.parse(store(kind).getItem(k)); } catch { return null; } };
 const put = (kind, k, v) => { try { if (v == null) store(kind).removeItem(k); else store(kind).setItem(k, JSON.stringify(v)); } catch { /* private window */ } };
+
+/** A name + PIN sign-in: kept for the tab (session) or, on the admin's own phone, for 7 days (local). */
+const pinSession = () => { const p = get('session', 'adminPin') || get('local', 'adminPin'); return p && p.exp > Date.now() ? p : null; };
+const clearPin = () => { put('session', 'adminPin', null); put('local', 'adminPin', null); };
 
 /** Members: a session token from memberSignIn, kept only until the tab closes (shared phones). */
 export const member = {
@@ -75,16 +79,18 @@ if (location.hash.includes('access_token=')) {
 export const admin = {
   /** Google sign-in (kept on this device), or name + PIN sign-in (kept only until the tab closes). */
   get session() {
-    const pin = get('session', 'adminPin');
-    if (pin && pin.exp > Date.now()) return { access: pin.token, email: pin.email, pin: true };
+    const pin = pinSession();
+    if (pin) return { access: pin.token, email: pin.email, pin: true };
     return get('local', 'adminSession');
   },
-  get pinToken() { const p = get('session', 'adminPin'); return p && p.exp > Date.now() ? p.token : null; },
+  get pinToken() { const p = pinSession(); return p ? p.token : null; },
   /** Names for the PIN sign-in list. */
   async names(sid) { return (await call('adminNames', { sid })).names || []; },
-  async signInWithPin(sid, name, pin) {
-    const r = await call('adminPinSignIn', { sid, name, pin });
-    put('session', 'adminPin', { token: r.token, email: r.email, exp: Date.now() + 6 * 36e5 - 60e3 });
+  /** trusted = "This is my own phone": the session is kept on this phone for 7 days. Otherwise only until the tab closes (6 hours). */
+  async signInWithPin(sid, name, pin, trusted = false) {
+    const r = await call('adminPinSignIn', { sid, name, pin, ...(trusted ? { trusted: true } : {}) });
+    put(trusted ? 'local' : 'session', 'adminPin', { token: r.token, email: r.email, exp: Date.now() + (trusted ? 168 : 6) * 36e5 - 60e3 });
+    put(trusted ? 'session' : 'local', 'adminPin', null);
     listeners.forEach((f) => f(admin.session));
   },
   signInWithGoogle() {
@@ -93,7 +99,7 @@ export const admin = {
   /** Local testing only (Google is not available offline). */
   async signInWithPassword(email, password) { return saveSession(await tokenCall('password', { email, password })); },
   async signOut() {
-    put('session', 'adminPin', null);
+    clearPin();
     const s = get('local', 'adminSession');
     saveSession(null);
     if (s) fetch(`${URL_}/auth/v1/logout`, { method: 'POST', headers: { ...authHeaders, Authorization: `Bearer ${s.access}` } }).catch(() => {});
@@ -163,7 +169,7 @@ export async function call(fn, data = {}) {
   if (!b.error && r.status >= 500) { reportIssue(fn, data, r.status, ''); const e = new Error(SORRY); e.network = true; throw e; }
   if (b.error) {
     if (b.error.code === 'unauthenticated' && member.token) member.signOut();
-    if (b.error.code === 'unauthenticated' && admin.pinToken) put('session', 'adminPin', null);
+    if (b.error.code === 'unauthenticated' && admin.pinToken) clearPin();
     const msg = friendly(b.error.code, b.error.message, r.status);
     if (msg === SORRY) reportIssue(fn, data, r.status, b.error.code);
     const e = new Error(msg); e.code = b.error.code; throw e;

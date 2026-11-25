@@ -2,6 +2,15 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.16.3] - 2026-11-25
+
+### Added
+- Admin sign-in with name and PIN has a tick "This is my own phone". When ticked, the sign-in is kept on that phone for 7 days. When not ticked, it works as before: only until the tab closes, for 6 hours.
+- A new PIN (or changing your own PIN) now signs that admin out on every phone.
+
+### Fixed
+- Tests: the member browser walk-through tapped the wrong "Pay" button after the Pay now card was added, which stopped the site from being published. It now taps the Pay tile by its id.
+
 ## [1.16.2] - 2026-11-25
 
 ### Fixed

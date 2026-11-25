@@ -64,6 +64,18 @@ test('five wrong PINs lock that admin; a full admin gives a new PIN, which also 
   assert.match(await errOf(withToken(r.token).call('adminNewPin', { sid: SID, email: OWNER })), /Only full admins/);
 });
 
+test('a 7-day (trusted) PIN session stops working after a new PIN or a changed PIN', async () => {
+  const O = client(); O.asAdmin(await adminToken(OWNER));
+  const { pin } = await O.call('adminNewPin', { sid: SID, email: LUNGI });
+  const trusted = (await anon.call('adminPinSignIn', { sid: SID, name: 'Lungi', pin, trusted: true })).token;
+  const L = withToken(trusted);
+  assert.deepStrictEqual((await L.call('adminActivate', {})).societies.map((x) => x.sid), [SID], 'works while the PIN is unchanged');
+  await O.call('adminNewPin', { sid: SID, email: LUNGI });
+  assert.match(await errOf(L.call('adminRebuildRoster', { sid: SID })), /PIN was changed/);
+  assert.deepStrictEqual((await L.call('adminActivate', {})).societies, [], 'no society is listed for the old token');
+  assert.match(await errOf(L.read({ path: `societies/${SID}/members/BP-0001` })), /permissions/);
+});
+
 test('removing an admin ends their PIN session at once; forged tokens are refused', async () => {
   const O = client(); O.asAdmin(await adminToken(OWNER));
   const { pin } = await O.call('adminNewPin', { sid: SID, email: LUNGI });

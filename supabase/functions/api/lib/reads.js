@@ -12,7 +12,7 @@ async function adminRole(token, sid, cache) {
   if (token.via === 'pin' && token.sid !== sid) return null; // a PIN sign-in counts only for its own society
   if (!(sid in cache)) {
     const a = await db().doc(`societies/${sid}/admins/${String(token.email).toLowerCase()}`).get();
-    cache[sid] = a.exists && ROLES.includes(a.data().role) ? a.data().role : null;
+    cache[sid] = a.exists && ROLES.includes(a.data().role) && (token.via !== 'pin' || (Number(token.pv) || 0) === (Number(a.data().pv) || 0)) ? a.data().role : null;
   }
   return cache[sid];
 }
