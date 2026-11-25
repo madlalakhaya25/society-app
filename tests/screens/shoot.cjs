@@ -19,6 +19,7 @@ const handle = require('./mock.cjs');
 let famBad = false, payBad = false;
 const W = Number(process.env.W || 360);
 const LANG_CODE = process.env.LANG_CODE || '';
+const HARV = new Set();
 const OUT = path.join(__dirname, 'out');
 const BASE = process.env.BASE || 'http://127.0.0.1:8770';
 fs.mkdirSync(OUT, { recursive: true });
@@ -91,6 +92,7 @@ function audit() {
     await pg.waitForTimeout(500);
     const a = await pg.evaluate(audit);
     report.push({ name, ...a });
+    if (process.env.HARVEST) (await pg.evaluate(() => (globalThis.__i18nMissing ? globalThis.__i18nMissing() : []))).forEach((t) => HARV.add(t)); // member texts that have no translation yet
     await pg.screenshot({ path: path.join(OUT, `${W}${LANG_CODE ? '-' + LANG_CODE : ''}-${name}.png`), fullPage: true });
   };
 
@@ -170,5 +172,6 @@ function audit() {
   const unknown = [...new Set(issues.filter((x) => !/clientIssue|pageerror/.test(x)))];
   if (unknown.length) console.log('\nServer actions answered with {ok:true} by default (add them to fixture.js if a screen needs real data): ' + unknown.join(' '));
   console.log(`\n${report.length} screens at ${W}px, ${bad ? bad + ' with problems' : 'all ok'}. Screenshots: ${OUT}`);
+  if (HARV.size) console.log('\nUNTRANSLATED:\n' + [...HARV].map((t) => '  ' + JSON.stringify(t)).join('\n'));
   process.exit(bad ? 1 : 0);
 })();

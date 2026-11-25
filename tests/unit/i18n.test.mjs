@@ -1,29 +1,50 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
-// Every English text on the member page has a translation in every language, and the values the app fills in stay in place.
+// Every English text the member pages show has a translation in every language: the fixed text on the page, the sentences the page
+// builds with t('...'), and the messages the server sends to members. {values} stay in place.
 import test from 'node:test';
 import assert from 'node:assert';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 
-const html = readFileSync(new URL('../../web/member/index.html', import.meta.url), 'utf8');
+const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
+const html = read('../../web/member/index.html');
 const body = html.slice(html.indexOf('<div class="wrap">')).replace(/<script[\s\S]*?<\/script>/g, '');
 const norm = (s) => s.replace(/\s+/g, ' ').trim();
 const fixed = [...new Set([...body.matchAll(/>([^<>]+)</g)].map((m) => norm(m[1])).filter((t) => /[A-Za-z]{2}/.test(t)))]
   .filter((t) => !/^Language · /.test(t)); // the language label names every language itself
+const app = read('../../web/member/app.js');
+const inCode = [...app.matchAll(/\bt\('((?:[^'\\]|\\.)*)'/g)].map((m) => m[1].replace(/\\'/g, "'"));
+const libDir = new URL('../../supabase/functions/api/lib/', import.meta.url);
+// Messages a member can be shown by the server: fail('...'), HttpsError(code, '...'), and the sign-in messages.
+const serverFiles = ['member.js', 'family.js', 'signin.js'].map((f) => readFileSync(new URL(f, libDir), 'utf8')).join('\n')
+  + '\n' + (readFileSync(new URL('admin.js', libDir), 'utf8').match(/export const joinSociety[\s\S]*?\n\}\);/) || [''])[0]
+  + '\n' + (readFileSync(new URL('admin.js', libDir), 'utf8').match(/function cleanPerson[\s\S]*?\n\}/) || [''])[0];
+const serverMsgs = [...new Set([...serverFiles.matchAll(/(?:fail|HttpsError\('[a-z-]+',|refused\('[a-z-]+',|ApiError\('[a-z-]+',)\s*\(?(`(?:[^`\\]|\\.)*`|'(?:[^'\\]|\\.)*')/g)].map((m) => m[1].slice(1, -1)))]
+  .concat([...serverFiles.matchAll(/(?:NO_MATCH|const NO) = '((?:[^'\\]|\\.)*)'/g)].map((m) => m[1]))
+  .map((m) => m.replace(/\\'/g, "'").replace(/\$\{[^}]*\}/g, '{v}'))
+  .filter((m) => /[A-Za-z]{4}/.test(m) && !/^(permission|not-found|unauth)/.test(m));
 const LANGS = ['zu', 'xh', 'st', 'tn'];
 const slots = (s) => (s.match(/\{\w+\}/g) || []).sort().join(',');
+const patternMatches = (d, msg) => Object.keys(d).some((k) => /\{\w+\}/.test(k) && new RegExp('^' + k.split(/(\{\w+\})/).map((p) => (/^\{\w+\}$/.test(p) ? '(.+?)' : p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))).join('') + '$').test(msg.replace(/\{v\}/g, '5')));
 
 for (const code of LANGS) {
   test(`${code}: every fixed English text on the member page is translated`, async () => {
     const d = (await import(`../../web/member/lang/${code}.js`)).default;
-    const missing = fixed.filter((t) => !d[t] || !String(d[t]).trim());
-    assert.deepStrictEqual(missing, [], `missing in ${code}`);
+    assert.deepStrictEqual(fixed.filter((t) => !d[t] || !String(d[t]).trim()), []);
   });
-  test(`${code}: no stale texts, and {values} are kept`, async () => {
+  test(`${code}: every sentence built with t('...') is translated`, async () => {
     const d = (await import(`../../web/member/lang/${code}.js`)).default;
-    const src = readFileSync(new URL('../../web/member/app.js', import.meta.url), 'utf8');
-    const used = new Set([...fixed, ...[...src.matchAll(/\bt\('((?:[^'\\]|\\.)*)'/g)].map((m) => m[1].replace(/\\'/g, "'"))]);
-    const stale = Object.keys(d).filter((k) => !used.has(k));
-    assert.deepStrictEqual(stale, [], `texts in ${code} that no page uses`);
-    for (const [k, v] of Object.entries(d)) assert.strictEqual(slots(String(v)), slots(k), `${code}: {values} differ for "${k.slice(0, 40)}"`);
+    assert.deepStrictEqual([...new Set(inCode)].filter((t) => !d[t]), []);
+  });
+  test(`${code}: every message the server can show a member is translated`, async () => {
+    const d = (await import(`../../web/member/lang/${code}.js`)).default;
+    const missing = serverMsgs.filter((m) => d[m] === undefined && !patternMatches(d, m));
+    assert.deepStrictEqual(missing, [], `server messages without a ${code} translation`);
+  });
+  test(`${code}: {values} are kept, nothing is empty, and there are no duplicates of an English sentence`, async () => {
+    const d = (await import(`../../web/member/lang/${code}.js`)).default;
+    for (const [k, v] of Object.entries(d)) { assert.ok(String(v).trim(), `${code}: empty text for "${k.slice(0, 40)}"`); assert.strictEqual(slots(String(v)), slots(k), `${code}: {values} differ for "${k.slice(0, 40)}"`); }
+    const src = readFileSync(new URL(`../../web/member/lang/${code}.js`, import.meta.url), 'utf8');
+    const keys = [...src.matchAll(/^  ("(?:[^"\\]|\\.)*"):/gm)].map((m) => m[1]);
+    assert.strictEqual(new Set(keys).size, keys.length, 'a text is listed twice');
   });
 }

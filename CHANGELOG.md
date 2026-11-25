@@ -2,6 +2,15 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.22.0] - 2026-11-25
+
+### Added
+- Languages, step 2: the text the member pages build while you use them is now translated too, in isiZulu, isiXhosa, Sesotho and Setswana: the account summary, payment and request receipts, family list messages, the "Pay now" card, the account tables, and the messages the app and the server show (for example "Please tick what you paid for" and the sign-in messages). Dates use the language's own format where the phone supports it. Relationship words picked in another language are still saved in English for the admins. Notices written by the admins and the WhatsApp messages they send stay as the admin wrote them. The translations are still first drafts that need a read-through by first-language speakers.
+
+### Fixed
+- Tapping a language no longer breaks on elements that have an accessible label, and long words in another language wrap inside the account tables instead of making them wider than the screen.
+- The paused-membership message told members to open "Send a payment", which no longer exists. It now says "Pay a contribution".
+
 ## [1.21.0] - 2026-11-25
 
 ### Added
