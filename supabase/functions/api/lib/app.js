@@ -20,7 +20,7 @@ import * as codes from './codes.js';
 import { VERSION } from './version.js';
 
 const ACTIONS = {
-  memberSignIn: signin.memberSignIn,
+  memberSignIn: signin.memberSignIn, requestNewCode: signin.requestNewCode,
   acceptPopia: member.acceptPopia, submitPayment: member.submitPayment, submitRequest: member.submitRequest,
   requestStatus: member.requestStatus, findMyNumber: member.findMyNumber,
   memberRequestAddPerson: admin.memberRequestAddPerson,

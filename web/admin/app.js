@@ -8,7 +8,7 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
 const startSid = () => { try { const q = new URLSearchParams(location.search).get('s'); if (q && /^[a-z0-9-]{3,40}$/.test(q)) sessionStorage.setItem('sid', q); const k = sessionStorage.getItem('sid'); return k && /^[a-z0-9-]{3,40}$/.test(k) ? k : SOCIETY_ID; } catch (e) { return SOCIETY_ID; } };
-const S = { sid: startSid(), societies: [], soc: null, me: null, roster: [], todo: { payments: [], approvals: [], requests: [] }, tab: 'payments' };
+const S = { sid: startSid(), societies: [], soc: null, me: null, roster: [], todo: { payments: [], approvals: [], requests: [], codes: [] }, tab: 'payments' };
 const full = () => S.me && S.me.role === 'full';
 const sp = (sid) => `societies/${sid || S.sid}`;
 const fmtDate = (v) => { const d = v && v.toDate ? v.toDate() : v ? new Date(v) : null; return d && !isNaN(d) ? d.toLocaleDateString('en-ZA', { day: 'numeric', month: 'short', year: 'numeric' }) : ''; };
@@ -140,10 +140,10 @@ async function loadTodo() {
     getDocs(query(collection(db, sp() + '/approvals'), where('status', '==', 'waiting'))),
     getDocs(query(collection(db, sp() + '/requests'), where('status', 'in', ['pending', 'approved', 'disputed']))),
   ];
-  if (full()) qs.push(getDocs(query(collection(db, sp() + '/payments'), where('status', '==', 'to-check'))));
-  const [a, r, p] = await Promise.all(qs);
+  if (full()) { qs.push(getDocs(query(collection(db, sp() + '/payments'), where('status', '==', 'to-check')))); qs.push(getDocs(query(collection(db, sp() + '/codeRequests'), where('status', '==', 'waiting')))); }
+  const [a, r, p, c] = await Promise.all(qs);
   const sortT = (x, k) => x.sort((m, n) => ((m[k] && m[k].toMillis ? m[k].toMillis() : 0) - (n[k] && n[k].toMillis ? n[k].toMillis() : 0)));
-  S.todo = { approvals: sortT(a.docs.map((d) => d.data()), 'submittedAt'), requests: sortT(r.docs.map((d) => d.data()), 'receivedAt'), payments: p ? sortT(p.docs.map((d) => d.data()), 'receivedAt') : [] };
+  S.todo = { approvals: sortT(a.docs.map((d) => d.data()), 'submittedAt'), requests: sortT(r.docs.map((d) => d.data()), 'receivedAt'), payments: p ? sortT(p.docs.map((d) => d.data()), 'receivedAt') : [], codes: c ? sortT(c.docs.map((d) => d.data()), 'at') : [] };
   updateTitle();
   return S.todo;
 }
@@ -173,11 +173,11 @@ async function home() {
     <div class="inst hide" id="inst-home"><button class="link inl" type="button" id="inst-home-go">Add this app to your home screen</button><p class="hint hide" id="inst-home-help"></p></div>
     <div class="hsearch"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg><label for="hq" class="sr-only">Find a member</label><input id="hq" type="search" placeholder="Name, BP or cell" autocomplete="off" enterkeyhint="search"><button type="button" id="hqgo">Search</button></div>
     <h2 class="sec">Today</h2>
-    ${(full() ? t.payments.length : 0) + t.approvals.length + t.requests.length ? '' : `<div class="card alldone"><span class="adk" aria-hidden="true">🎉</span><div><b>All done for today</b><p class="muted" style="margin:2px 0 0">Nothing is waiting. Thank you, ${esc(first(S.me.name))}.</p></div></div>`}
+    ${(full() ? t.payments.length + openCodes().length : 0) + t.approvals.length + t.requests.length ? '' : `<div class="card alldone"><span class="adk" aria-hidden="true">🎉</span><div><b>All done for today</b><p class="muted" style="margin:2px 0 0">Nothing is waiting. Thank you, ${esc(first(S.me.name))}.</p></div></div>`}
     <div class="today">
       ${today('payments', 'i-pay', 'Payments to check', t.payments.length, 'fin')}
       ${today('approvals', 'i-family', 'Family changes', t.approvals.length)}
-      ${today('requests', 'i-candle', 'Support requests', t.requests.length)}</div>
+      ${today('requests', 'i-candle', 'Support requests', t.requests.length)}${full() && openCodes().length ? today('codes', 'i-chat', 'Code requests', openCodes().length) : ''}</div>
     <h2 class="sec">Members</h2><div class="grid">
       ${tile('find', 'i-search', 'Find a member')}
       ${tile('reg', 'i-receipt', 'Registration fees', s.all - s.fee)}
@@ -222,7 +222,7 @@ async function home() {
 async function todoView(tab) {
   S.tab = !full() && tab === 'payments' ? 'approvals' : tab || S.tab;
   view(`<section>${back()}<h1>To do</h1><div class="tabs">
-    <button type="button" class="fin" data-tab="payments">Payments</button><button type="button" data-tab="approvals">Family</button><button type="button" data-tab="requests">Support</button></div>
+    <button type="button" class="fin" data-tab="payments">Payments</button><button type="button" data-tab="approvals">Family</button><button type="button" data-tab="requests">Support</button><button type="button" class="fin" data-tab="codes">Codes</button></div>
     <button class="btn alt fin hide" type="button" id="bankbtn" data-go="bank">Match bank statement</button>
     <div id="thanksbox" aria-live="polite"></div><div id="todolist"><div class="skel"><i></i><i></i><i class="s"></i></div></div></section>`);
   S.cur = 'todo';
@@ -231,7 +231,7 @@ async function todoView(tab) {
 }
 function renderTodo() {
   document.querySelectorAll('.tabs button').forEach((b) => {
-    const k = b.getAttribute('data-tab'), n = S.todo[k].length;
+    const k = b.getAttribute('data-tab'), n = k === 'codes' ? openCodes().length : S.todo[k].length;
     b.classList.toggle('on', k === S.tab);
     b.innerHTML = b.textContent.replace(/\d+$/, '').trim() + ` <span class="tc ${n ? '' : 'zero'}">${n}</span>`;
   });
@@ -239,7 +239,7 @@ function renderTodo() {
   const bk = $('bankbtn'); if (bk) bk.classList.toggle('hide', S.tab !== 'payments' || !list.length);
   if (!list.length) { box.innerHTML = empty(); return; }
   if (S.tab === 'approvals') { box.innerHTML = appGroups(list); return; }
-  box.innerHTML = list.map((x, i) => (S.tab === 'payments' ? payCard(x, i) : reqCard(x, i))).join('');
+  box.innerHTML = list.map((x, i) => (S.tab === 'payments' ? payCard(x, i) : S.tab === 'codes' ? codeCard(x, i) : reqCard(x, i))).join('');
   if (S.tab === 'payments') loadThumbs();
 }
 /** Waiting family changes, grouped by member; a group of two or more gets one "Approve all N" swipe. */
@@ -280,6 +280,21 @@ async function loadThumbs() {
     }
   };
   await Promise.all([worker(), worker(), worker()]);
+}
+/** A member asked for a new secret code: one tap makes it, then the admin sends it on WhatsApp to the number on file. */
+function codeCard(x, i) {
+  if (x.sent) return `<div class="card"><h2 style="margin-top:0">${esc(x.member)}</h2><p class="ok">The new code is ready. Send it to ${esc(first(x.member))} on WhatsApp. The old code no longer works.</p><a class="btn wa" href="${esc(x.wa)}" target="_blank" rel="noopener">WhatsApp ${esc(first(x.member))}</a></div>`;
+  return `<div class="card"><h2 style="margin-top:0">${esc(x.member)}</h2>${kv([['BP number', x.bp], ['Asked', fmtWhen(x.at)]])}
+    <p class="muted">Asked for a new secret code. It goes to the WhatsApp number we have on file.</p>
+    <button class="btn" type="button" data-codesend="${i}">Make a new code</button><button class="btn alt" type="button" data-codeno="${i}">Close without sending</button></div>`;
+}
+function sendCode(i) {
+  const x = S.todo.codes[i]; if (!x || x.sent) return;
+  run('adminMember', { bp: x.bp, op: 'code' }, 'Making a new code…').then((r) => { x.sent = true; x.wa = r.invite; renderTodo(); updateTitle(); }, (e) => toast(e.message));
+}
+function dismissCode(i) {
+  const x = S.todo.codes[i]; if (!x) return;
+  run('adminMember', { bp: x.bp, op: 'dismissCodeRequest' }, 'Closing…').then(() => { S.todo.codes.splice(i, 1); renderTodo(); updateTitle(); }, (e) => toast(e.message));
 }
 function appCard(x, i) {
   return `<div class="card"><h2 style="margin-top:0">${esc(x.person.name)}</h2>
@@ -474,11 +489,12 @@ function decideAppGroup(bp) {
 }
 
 /* ---------- live counts, tab title, dark-mode-safe charts ---------- */
-const todoCount = () => S.todo.payments.length + S.todo.approvals.length + S.todo.requests.length;
+const openCodes = () => S.todo.codes.filter((c) => !c.sent);
+const todoCount = () => S.todo.payments.length + S.todo.approvals.length + S.todo.requests.length + openCodes().length;
 function updateTitle() { const n = S.me ? todoCount() : 0; document.title = (n ? `(${n}) ` : '') + (S.name || 'Admin') + ' · Admin'; paintNavBadge(); }
 function paintBadges() {
   document.querySelectorAll('.today [data-tab]').forEach((b) => {
-    const n = S.todo[b.dataset.tab].length, g = b.querySelector('.badge'); if (!g) return;
+    const n = b.dataset.tab === 'codes' ? openCodes().length : S.todo[b.dataset.tab].length, g = b.querySelector('.badge'); if (!g) return;
     g.textContent = n; g.classList.toggle('zero', !n); b.classList.toggle('is-zero', !n);
   });
 }
@@ -1165,6 +1181,8 @@ document.addEventListener('click', (ev) => {
   if (d.tab && t.closest('.tabs')) { S.tab = d.tab; return renderTodo(); }
   if (d.bp) { S.navOn = 'find'; trackView(S.sid, 'a', 'member'); return memberView(d.bp); }
   if (d.file) return openFile(d.file);
+  if (d.codesend != null) return sendCode(Number(d.codesend));
+  if (d.codeno != null) return dismissCode(Number(d.codeno));
   if (d.pay != null) return decidePay(Number(d.pay), d.d);
   if (d.app != null) return decideApp(Number(d.app), d.ok === '1');
   if (d.zoom) return zoomToggle();

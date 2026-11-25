@@ -16,6 +16,32 @@ const NO_MATCH = 'We could not match those details. Please check your BP number,
 /** An error that also carries the reason it was refused, so the server can count reasons. The message is not changed. */
 function refused(code, message, reason) { const e = new HttpsError(code, message); e.reason = reason; return e; }
 
+/**
+ * "I forgot my secret code": the member gives a BP number and a cellphone number. The reply is always the same, whatever the details,
+ * so nobody can find out who is a member. Only when the details match is a request put in the admins' To do; the admin then sends
+ * a new code to the WhatsApp number on file, so the code never goes to whoever typed the request. One request per BP number per hour,
+ * and at most 100 waiting at once.
+ */
+export const requestNewCode = onCall(async (req) => {
+  const same = { ok: true };
+  const sid = String(req.data?.sid || '');
+  const bp = codes.normBp(req.data?.bp);
+  const cell = codes.normCell(req.data?.cell);
+  if (!SID_RE.test(sid) || !bp || !cell) return same;
+  const now = Date.now();
+  const limitRef = db.doc(`societies/${sid}/private/limits/codereq/${bp}`);
+  const [m, l] = await db.getAll(db.doc(`societies/${sid}/members/${bp}`), limitRef);
+  if (!m.exists || m.data().status === 'left') return same;
+  if (l.exists && now - (l.data().at || 0) < 36e5) return same;
+  const cellOk = codes.normCell(m.data().cell) === cell || (m.data().family || []).some((p) => p.role === 'next-of-kin' && p.cell && codes.normCell(p.cell) === cell);
+  if (!cellOk) return same; // a changed number is handled by an admin (the page tells the member how to reach one)
+  const waiting = await db.collection(`societies/${sid}/codeRequests`).where('status', '==', 'waiting').get();
+  if (waiting.size >= 100 && !waiting.docs.some((d) => d.id === bp)) return same;
+  await limitRef.set({ at: now });
+  await db.doc(`societies/${sid}/codeRequests/${bp}`).set({ bp, member: `${m.data().name || ''} ${m.data().surname || ''}`.trim(), status: 'waiting', at: new Date(now) });
+  return same;
+});
+
 export const memberSignIn = onCall(async (req) => {
   const sid = String(req.data?.sid || '');
   const bp = codes.normBp(req.data?.bp);

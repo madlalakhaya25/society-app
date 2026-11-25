@@ -72,14 +72,28 @@
   </div>
   <div class="field">
     <label for="in-code">Secret code</label>
-    <p class="hint" id="in-code-h">The 4-digit code the society sent you on WhatsApp. No code? Ask an admin.</p>
+    <p class="hint" id="in-code-h">The 4-digit code the society sent you on WhatsApp. Lost it? Ask for a new one below.</p>
     <div class="pw"><input id="in-code" type="password" inputmode="numeric" maxlength="4" autocomplete="off" aria-describedby="in-code-h"><button type="button" class="pwbtn" id="in-code-show" aria-pressed="false" aria-controls="in-code">Show</button></div>
+    <button class="link inl" type="button" data-go="newcode">Forgot your secret code?</button>
   </div>
   <label class="check" style="margin-top:18px"><input type="checkbox" id="in-keep"><span>Remember me on this phone<br><small class="muted">Not on a shared phone</small></span></label>
   <div class="err" id="e-signin" role="alert"></div>
   <a class="btn alt hide" id="b-help" href="#" target="_blank" rel="noopener">Need help? WhatsApp an admin</a>
   <button class="btn" type="button" id="b-signin">Continue</button>
   <button class="link" type="button" data-go="home">Back to start</button>
+</section>
+
+<!-- Forgot my secret code -->
+<section class="card hide" id="v-newcode">
+  <p class="prog">New secret code</p>
+  <h1 tabindex="-1">Ask for a new secret code</h1>
+  <p class="lead">Type your BP number and your cellphone number. An admin will send a new code to your WhatsApp. This can take up to a day.</p>
+  <div class="field"><label for="nc-bp">BP number</label><input id="nc-bp" type="text" inputmode="numeric" autocomplete="off" autocapitalize="characters"></div>
+  <div class="field"><label for="nc-cell">Cellphone number</label><input id="nc-cell" type="tel" inputmode="tel" autocomplete="tel-national"></div>
+  <div class="err" id="e-newcode" role="alert"></div>
+  <div class="ok hide" id="nc-done" role="status">Thank you. If these details match a member, an admin will send a new secret code on WhatsApp. If your cellphone number has changed, use "Need help? WhatsApp an admin" on the sign-in page.</div>
+  <button class="btn" type="button" id="b-newcode">Ask for a new code</button>
+  <button class="link" type="button" data-go="signin">Back</button>
 </section>
 
 <!-- Privacy -->

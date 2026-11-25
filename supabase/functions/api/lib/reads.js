@@ -37,7 +37,7 @@ export async function canRead(token, path, data, cache = {}) {
     case 'calls': return admin || !!member;
     case 'requests': return admin || (!!member && !!data && data.bp === member.bp);
     case 'approvals': case 'admins': case 'log': case 'stats': return admin;
-    case 'errors': return full;
+    case 'errors': case 'codeRequests': return full;
     default: return false;
   }
 }

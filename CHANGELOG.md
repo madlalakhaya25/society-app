@@ -2,6 +2,12 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.20.0] - 2026-11-25
+
+### Added
+- "Forgot your secret code?" on the member sign-in page. The member types their BP number and cellphone number, and a request appears in the admins' To do (a new "Codes" tab, and a "Code requests" line on the home page when there are any). An admin taps "Make a new code" and then sends it to the member on WhatsApp, to the number the society already has. The reply to the member is the same whatever they type, so nobody can find out who is a member. A request is only made when the details match; a member whose number has changed is pointed to the WhatsApp help button. One request per BP number per hour.
+- The new text is also in isiZulu, isiXhosa, Sesotho and Setswana (drafts).
+
 ## [1.19.0] - 2026-11-25
 
 ### Added

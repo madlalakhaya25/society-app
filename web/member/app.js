@@ -3,7 +3,7 @@
 // member's own data.
 import { call, member, db, doc, getDoc, collection, query, where, getDocs, VERSION, trackView } from './backend.js';
 import { SOCIETY_ID, SOCIETY_NAME } from './config.js';
-import { LANGS, startLang, setLang, applyDom, getLang } from './i18n.js';
+import { LANGS, startLang, setLang, applyDom, getLang, t } from './i18n.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -239,6 +239,14 @@ async function offerHelp() {
   const text = `Sawubona, I cannot sign in to the member page. My BP number is ${bp}.`;
   $('b-help').href = `https://wa.me/27${HELP.slice(1)}?text=${encodeURIComponent(text)}`; $('b-help').classList.remove('hide');
 }
+$('b-newcode').onclick = async () => {
+  $('e-newcode').textContent = ''; $('nc-done').classList.add('hide');
+  if (!$('nc-bp').value.trim() || !$('nc-cell').value.trim()) { $('e-newcode').textContent = t('Please type your BP number and your cellphone number.'); return; }
+  try {
+    await run('requestNewCode', { sid: SID, bp: $('nc-bp').value, cell: $('nc-cell').value }, t('Sending…'));
+    $('nc-done').classList.remove('hide'); $('b-newcode').classList.add('hide');
+  } catch (e) { fail('e-newcode', e); }
+};
 $('b-popia').onclick = async () => {
   $('e-popia').textContent = '';
   if (!$('popia-ok').checked) { $('e-popia').textContent = 'Please tick the box to show you agree.'; return; }
@@ -529,7 +537,9 @@ document.addEventListener('click', (ev) => {
   const t = ev.target.closest('[data-go]'); if (!t) return;
   const v = t.getAttribute('data-go');
   if (v === 'mine') needMember('home').catch((e) => alertBox(e));
-  else if (['family', 'pay', 'report'].includes(v)) needMember(v).catch((e) => alertBox(e)); else show(v);
+  else if (['family', 'pay', 'report'].includes(v)) needMember(v).catch((e) => alertBox(e));
+  else if (v === 'newcode') { $('nc-bp').value = $('in-bp').value; $('nc-cell').value = $('in-cell').value; $('e-newcode').textContent = ''; $('nc-done').classList.add('hide'); $('b-newcode').classList.remove('hide'); show(v); }
+  else show(v);
 });
 function alertBox(e) { show('home'); const p = document.createElement('p'); p.className = 'err'; p.textContent = e.message || String(e); $('v-home').prepend(p); setTimeout(() => p.remove(), 6000); }
 loadSociety().catch(() => {});

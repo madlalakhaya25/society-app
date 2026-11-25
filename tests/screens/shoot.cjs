@@ -109,7 +109,7 @@ function audit() {
   await a.waitForTimeout(500);
   const payCard = await a.evaluate(() => { const c = (document.querySelector('.pthumb') || document.querySelector('.card.pay') || {}).closest ? (document.querySelector('.pthumb') || document.querySelector('.card.pay')).closest('.card.pay') : null; return c ? { h: Math.round(c.getBoundingClientRect().height), img: !!c.querySelector('.pthumb img'), swipe: !!c.querySelector('.swipe'), reject: !!c.querySelector('[data-pay]') } : null; });
   if (!payCard || payCard.h > 700 || !payCard.img || !payCard.swipe || !payCard.reject) { payBad = true; console.log('PAYMENT CARD: expected a card under 700px with proof picture, Reject and Slide; got ' + JSON.stringify(payCard)); }
-  for (const [i, n] of [[1, 'family'], [2, 'support']]) { await a.evaluate((i) => { const t = document.querySelectorAll('.tabs button')[i]; if (t) t.click(); }, i); await shot(a, 'a-todo-' + n); }
+  for (const [i, n] of [[1, 'family'], [2, 'support'], [3, 'codes']]) { await a.evaluate((i) => { const t = document.querySelectorAll('.tabs button')[i]; if (t) t.click(); }, i); await shot(a, 'a-todo-' + n); }
   await a.evaluate(() => { const b = document.createElement('button'); b.dataset.bp = 'BP-0101'; document.body.appendChild(b); b.click(); b.remove(); });
   await a.waitForTimeout(800); await shot(a, 'a-member');
   // A member with 14 people: the family list shows rows (no buttons), collapsed to 5 until "Show all 14"; tapping a row opens the sheet.
@@ -127,7 +127,7 @@ function audit() {
   // Member, signed out.
   const m = await make(() => {});
   await m.goto(`${BASE}/member/index.html`); await m.waitForTimeout(1000); await shot(m, 'm-home-out');
-  for (const v of ['join', 'find', 'status', 'privacy', 'pay']) { await go(m, v); await m.waitForTimeout(500); await shot(m, 'm-' + v + '-out'); await go(m, 'home'); }
+  for (const v of ['join', 'find', 'status', 'privacy', 'pay', 'signin', 'newcode']) { await go(m, v); await m.waitForTimeout(500); await shot(m, 'm-' + v + '-out'); await go(m, 'home'); }
 
   // Member, signed in as BP-0101 (a fake token: the mock never checks it).
   const tok = 'e30.' + Buffer.from(JSON.stringify({ bp: 'BP-0101', role: 'member' })).toString('base64url') + '.s';

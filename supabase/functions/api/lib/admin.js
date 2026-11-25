@@ -661,7 +661,13 @@ export const adminMember = onCall(async (req) => {
     await db().doc(`societies/${sid}/private/codes/members/${B}`).set({ hash: await codes.hashCode(await pepper(), sid, B, code), setAt: new Date() });
     await db().doc(`societies/${sid}/private/limits/members/${B}`).set({ fails: [] });
     await log(sid, admin, 'Gave a new secret code', B);
+    await db().doc(`societies/${sid}/codeRequests/${B}`).set({ status: 'done', doneBy: admin.name, doneAt: new Date() }, { merge: true }).catch(() => {});
     return { code, invite: inviteLink(society, m, code) };
+  }
+  if (op === 'dismissCodeRequest') {
+    await db().doc(`societies/${sid}/codeRequests/${B}`).set({ status: 'dismissed', doneBy: admin.name, doneAt: new Date() }, { merge: true });
+    await log(sid, admin, 'Closed a secret code request', B);
+    return { ok: true };
   }
   if (op === 'activate') {
     await withMember(sid, B, async (m, tx) => {
