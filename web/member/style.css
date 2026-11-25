@@ -203,7 +203,7 @@ input[type=file]::file-selector-button{min-height:40px;margin-right:12px;padding
 .pst{display:inline-block;margin-top:3px;padding:1px 8px;border-radius:999px;font-size:13px;font-weight:700;background:#FCEFD9;color:#7A4A00}
 .pst.confirmed{background:#E3F4E8;color:#1E7A46}.pst.rejected{background:#FDECEA;color:#B42318}
 
-.nudge{position:absolute;top:10px;right:34px;min-width:24px;height:24px;padding:0 7px;border-radius:12px;background:#E39B2D;color:#14336B;font-size:14px;font-weight:800;display:inline-flex;align-items:center;justify-content:center;animation:npop .4s ease-out}
+.nudge{position:absolute;top:-8px;right:-4px;box-sizing:border-box;min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:#E39B2D;color:#14336B;font-size:14px;font-weight:800;line-height:1;display:inline-flex;align-items:center;justify-content:center;box-shadow:0 0 0 2px #fff;animation:npop .4s ease-out}
 .tile{position:relative}
 @keyframes npop{0%{transform:scale(.4)}80%{transform:scale(1.15)}100%{transform:scale(1)}}
 .notice{position:relative;display:flex;gap:12px;align-items:flex-start;background:#EEF4FF;border:1px solid #CBD9F2;border-left:5px solid #14336B;border-radius:12px;padding:12px 44px 12px 12px;margin:0 0 14px}

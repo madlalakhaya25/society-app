@@ -124,10 +124,7 @@ button:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid var
 .is-zero .tic{background:#EEF1F6;color:#4A5468}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .grid>:last-child:nth-child(odd){grid-column:1/-1;flex-direction:row;align-items:center;min-height:72px}
-.grid>:last-child:nth-child(odd) .badge{top:50%;transform:translateY(-50%)}
 .grid .tile{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:10px;min-height:112px;padding:14px 12px;background:#fff;border:1px solid var(--line);border-radius:14px;font:inherit;font-size:15px;font-weight:700;line-height:1.25;color:var(--navy);text-align:left;cursor:pointer;box-shadow:var(--sh1)}
-.grid .tile .badge{position:absolute;top:12px;right:12px}
-.grid .tile .badge.zero{display:none}
 .grid .tile:active,.today button:active,.menu button:active{transform:scale(.985)}
 .stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:2px 0 8px}
 .stat{padding:10px 12px}
@@ -176,7 +173,6 @@ a.btn{display:flex;align-items:center;justify-content:center;text-decoration:non
   .today{grid-template-columns:repeat(3,minmax(0,1fr))}
   .grid{grid-template-columns:repeat(4,minmax(0,1fr))}
   .grid>:last-child:nth-child(odd){grid-column:auto;flex-direction:column;align-items:flex-start;min-height:112px}
-  .grid>:last-child:nth-child(odd) .badge{top:12px;transform:none}
   .stats{grid-auto-flow:row;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-columns:auto;overflow:visible}
   #todolist{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
   #todolist>.card{margin:0}
@@ -321,20 +317,17 @@ textarea{width:100%;padding:10px 12px;font:15px/1.4 ui-monospace,Menlo,monospace
 /* Compact home tiles: a short page that shows the day's work first */
 .grid .tile{flex-direction:row;align-items:center;min-height:56px;padding:8px 12px}
 .grid .tile .tic{display:none}
-.grid .tile .badge{top:50%;right:10px;transform:translateY(-50%)}
 .grid{gap:8px}
 .today button{min-height:60px}
 .sec{margin-top:16px}
 .stat{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
 .imp-week{padding:10px 14px}.imp-stats div{padding:6px}.imp-stats b{font-size:20px}.imp-cheer{margin-top:6px}
-.grid .tile .badge{position:static;transform:none;margin-left:auto;min-width:24px;height:24px;font-size:14px;flex:none}
 .grid .tile{gap:6px;padding:8px 10px}
 .imp-stats span{font-size:12px;white-space:nowrap}
 .imp-cheer{font-size:14px}
 .ideacard span{display:none}
 .chartcard .ring{width:44px;height:44px}
 .imp-soc{padding:10px 14px}
-.grid .tile .badge{position:absolute;top:-8px;right:-4px;margin:0;min-width:22px;height:22px;font-size:13px;padding:0 6px;box-shadow:0 0 0 2px var(--bg,#fff)}
 .grid .tile{padding:8px 10px}
 .sec{margin-top:12px}
 
@@ -372,8 +365,6 @@ body:not(.role-full) #botnav{grid-template-columns:repeat(3,1fr)}
 #botnav button{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:58px;padding:6px 2px;border:0;background:none;font:inherit;font-size:14px;font-weight:700;color:var(--muted);cursor:pointer}
 #botnav button .i{width:24px;height:24px}
 #botnav button.on{color:var(--navy);box-shadow:inset 0 3px 0 var(--navy)}
-#botnav .nb{position:absolute;top:4px;left:calc(50% + 6px);min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:var(--gold);color:#fff;font-size:13px;line-height:20px;text-align:center}
-#botnav .nb.zero{display:none}
 body.hasnav{padding-bottom:calc(66px + env(safe-area-inset-bottom))}
 body.hasnav #undo{bottom:calc(78px + env(safe-area-inset-bottom))}
 
@@ -389,3 +380,17 @@ body.hasnav #undo{bottom:calc(78px + env(safe-area-inset-bottom))}
 .hb{display:grid;grid-template-columns:minmax(0,38%) minmax(0,1fr) auto;align-items:center;gap:8px;padding:6px 0;font-size:15px}
 .hbl{overflow-wrap:anywhere}.hbt{display:block;height:12px;border-radius:6px;background:var(--bg)}.hbt i{display:block;height:100%;border-radius:6px;background:var(--gold)}
 .hb b{color:var(--navy);min-width:2ch;text-align:right}
+
+/* ===== Counting badges: one look on every page =====
+   A gold pill with a navy number. Small (22px) on tiles, tabs, the bottom bar and member tiles; large (36px) only in the Today list.
+   A zero is grey in a tab, a green tick in Today, and hidden on tiles and the bottom bar. */
+.badge,.tabs .tc,#botnav .nb{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:var(--gold);color:var(--navy);font-size:14px;font-weight:800;line-height:1}
+.badge.zero,.tabs .tc.zero{background:#E8EDF5;color:#4A5468}
+.tabs .tc{margin-left:6px}
+.today .badge{min-width:36px;height:36px;border-radius:18px;font-size:18px}
+.grid .tile .badge{position:absolute;top:-8px;right:-4px;margin:0;box-shadow:0 0 0 2px var(--bg)}
+.grid .tile .badge.zero{display:none}
+#botnav .nb{position:absolute;top:4px;left:calc(50% + 6px);box-shadow:0 0 0 2px #fff}
+#botnav .nb.zero{display:none}
+.tabs button{padding:0 8px;display:flex;align-items:center;justify-content:center;gap:4px}
+.tabs .tc{margin-left:0}
