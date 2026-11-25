@@ -2,6 +2,11 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.18.4] - 2026-11-25
+
+### Changed
+- Counting badges now look the same on every page: a gold pill with a navy number, small on tiles, tabs, the bottom bar and the member home tiles, and large only in the Today list. On tiles and the member home they sit on the top right corner. A zero is a grey pill in a tab, a green tick in Today, and hidden on tiles and the bottom bar. The "On" chip on Member notice uses the same pill.
+
 ## [1.18.3] - 2026-11-25
 
 ### Added
