@@ -5,6 +5,7 @@ import * as rules from './rules.js';
 import { onCall, db } from './core.js';
 import { asAdmin } from './admin.js';
 import { VERSION } from './version.js';
+import { digestHex } from './codes.js';
 
 const DAY = 864e5;
 const dayKey = (ms) => new Date(ms + 2 * 3600e3).toISOString().slice(0, 10); // South African date
@@ -23,6 +24,40 @@ export async function track(sid, event, bp) {
       await seen.set({ at: new Date(now), first: ((await seen.get()).data() || {}).first || new Date(now) });
     }
   } catch { /* ignore */ }
+}
+
+/** Screens that may be counted (anything else is ignored). Member pages are "m", admin pages are "a". */
+export const VIEW_SCREENS = {
+  m: ['home', 'signin', 'popia', 'privacy', 'family', 'pay', 'report', 'status', 'find', 'join'],
+  a: ['home', 'todo', 'find', 'member', 'reg', 'nofam', 'calls', 'report', 'log', 'add', 'admins', 'send', 'week', 'dups', 'deposits', 'errors', 'usage', 'ideas', 'pin',
+    'popiastats', 'bank', 'notice', 'tools', 'paused', 'helpcell'],
+};
+const SID_RE = /^[a-z0-9-]{3,40}$/;
+
+/**
+ * Count screens opened, anonymously: which screen and on which side (member or admin), nothing else. No BP number, no email, no device id.
+ * Each caller (by a one-hour fingerprint of its address, kept only as a hash that cannot be reversed or linked to a person) may send 120 batches an hour.
+ */
+export async function recordViews({ sid, side, screens }, ip) {
+  try {
+    sid = String(sid || ''); side = side === 'a' ? 'a' : side === 'm' ? 'm' : '';
+    if (!SID_RE.test(sid) || !side) return;
+    const list = (Array.isArray(screens) ? screens : []).slice(0, 60).map(String).filter((n) => VIEW_SCREENS[side].includes(n));
+    if (!list.length) return;
+    const now = Date.now(), hour = Math.floor(now / 36e5);
+    const key = await digestHex('SHA-256', `views|${ip || 'unknown'}|${hour}`);
+    const lim = db().doc(`societies/${sid}/private/limits/views/${key.slice(0, 24)}`);
+    const used = ((await lim.get()).data() || {}).n || 0;
+    if (used >= 120) return;
+    await lim.set({ n: used + 1, hour });
+    if (!(await db().doc(`societies/${sid}`).get()).exists) return;
+    const ref = db().doc(`societies/${sid}/usage/${dayKey(now)}`);
+    const cur = (await ref.get()).data() || {};
+    const views = { ...(cur.views || {}) };
+    views[side] = { ...(views[side] || {}) };
+    for (const n of list) views[side][n] = (views[side][n] || 0) + 1;
+    await ref.set({ ...cur, views });
+  } catch { /* counting must never get in the way */ }
 }
 
 const pct = (a, b) => (b ? Math.round((100 * a) / b) : 0);

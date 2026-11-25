@@ -14,7 +14,7 @@ const KEY = LOCAL ? 'sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH' : SUPABASE_
 const API = `${URL_}/functions/v1/api`;
 export const isLocal = LOCAL;
 /** The app's version (Semantic Versioning); a test keeps it in step with CHANGELOG.md. */
-export const VERSION = '1.18.0';
+export const VERSION = '1.18.1';
 
 /* ---------- dates: stored as { $date }, used as Timestamp-like objects ---------- */
 class Stamp {
@@ -176,6 +176,29 @@ export async function call(fn, data = {}) {
   }
   return revive(b.result);
 }
+
+/* ---------- which screens are opened (anonymous counts) ---------- */
+// One small note per screen opened ("m" member pages, "a" admin pages): which screen, nothing else (no BP number, no email, no device id).
+// Notes are sent together at most every 30 seconds, and when the page is closed or hidden.
+const VIEWS = { m: [], a: [] };
+let viewTimer = null, viewSid = '';
+function flushViews() {
+  clearTimeout(viewTimer); viewTimer = null;
+  for (const side of ['m', 'a']) {
+    const screens = VIEWS[side].splice(0, 60);
+    if (!screens.length || !viewSid) continue;
+    try { fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, keepalive: true, body: JSON.stringify({ fn: 'trackView', data: { sid: viewSid, side, screens } }) }).catch(() => {}); } catch { /* counting never gets in the way */ }
+  }
+}
+export function trackView(sid, side, screen) {
+  if (!sid || !screen || !VIEWS[side]) return;
+  viewSid = sid; if (VIEWS[side].length < 200) VIEWS[side].push(String(screen));
+  if (!viewTimer) viewTimer = setTimeout(flushViews, 30000);
+}
+try {
+  addEventListener('pagehide', flushViews);
+  addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushViews(); });
+} catch { /* not in a page */ }
 
 /* ---------- reads, in the familiar shape ---------- */
 export const db = {};

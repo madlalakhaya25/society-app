@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // Member site. Everything goes through the society's server, which only ever returns this
 // member's own data.
-import { call, member, db, doc, getDoc, collection, query, where, getDocs, VERSION } from './backend.js';
+import { call, member, db, doc, getDoc, collection, query, where, getDocs, VERSION, trackView } from './backend.js';
 import { SOCIETY_ID, SOCIETY_NAME } from './config.js';
 
 const $ = (id) => document.getElementById(id);
@@ -20,6 +20,7 @@ async function run(name, data, text) {
 }
 function show(v) {
   const read = v === 'privacy'; // the privacy notice, opened from the start page just to read
+  trackView(SID, 'm', v);
   if (read) v = 'popia';
   $('popia-accept').classList.toggle('hide', read);
   document.querySelectorAll('section.card').forEach((s) => s.classList.toggle('hide', s.id !== 'v-' + v));

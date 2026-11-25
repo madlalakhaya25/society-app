@@ -2,6 +2,12 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.18.1] - 2026-11-25
+
+### Added
+- The app now counts which screens are opened, on the member and admin pages, so the owner can see what is used. Only the screen name is counted: no BP number, no name, no email and no device id. Counts are sent together at most every 30 seconds and when the page is closed. Unknown screen names are ignored, and each caller is limited to 120 batches an hour.
+- The privacy notice has a line saying the app counts which pages are opened, with nothing personal attached.
+
 ## [1.18.0] - 2026-11-25
 
 ### Changed

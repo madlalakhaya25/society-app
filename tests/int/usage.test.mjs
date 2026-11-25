@@ -66,3 +66,23 @@ test('the help number: public, digits only, and only full admins can set it', as
   await A.call('adminSetHelpCell', { sid: SID, cell: '' });
   assert.deepStrictEqual(await pub.call('helpInfo', { sid: SID }), { helpCell: '' });
 });
+
+test('screen views are counted anonymously: known screens only, counts only', async () => {
+  const { readDoc } = await import('./helpers.mjs');
+  const pub = client();
+  const day = new Date(Date.now() + 2 * 3600e3).toISOString().slice(0, 10);
+  const before = ((await readDoc(`societies/${SID}/usage/${day}`)) || {}).views || {};
+  const n = (v, side, s) => ((v[side] || {})[s] || 0);
+  await pub.call('trackView', { sid: SID, side: 'm', screens: ['home', 'home', 'pay', 'not-a-screen', 'BP-0001'] });
+  await pub.call('trackView', { sid: SID, side: 'a', screens: ['todo'] });
+  await pub.call('trackView', { sid: SID, side: 'a', screens: ['pay'] }); // "pay" is a member screen: ignored on the admin side
+  await pub.call('trackView', { sid: 'nosuchsociety-xyz', side: 'm', screens: ['home'] }); // no such society: nothing is stored
+  const after = (await readDoc(`societies/${SID}/usage/${day}`)).views;
+  assert.strictEqual(n(after, 'm', 'home') - n(before, 'm', 'home'), 2);
+  assert.strictEqual(n(after, 'm', 'pay') - n(before, 'm', 'pay'), 1);
+  assert.strictEqual(n(after, 'a', 'todo') - n(before, 'a', 'todo'), 1);
+  assert.strictEqual(n(after, 'a', 'pay'), n(before, 'a', 'pay'), 'a member screen is not counted on the admin side');
+  assert.deepStrictEqual(Object.keys(after.m).filter((k) => !['home', 'signin', 'popia', 'privacy', 'family', 'pay', 'report', 'status', 'find', 'join'].includes(k)), [], 'an unknown screen name is ignored');
+  const doc = await readDoc(`societies/${SID}/usage/${day}`);
+  assert.ok(!Object.values(doc.views.m).some((v) => typeof v !== 'number'), 'only numbers are kept');
+});
