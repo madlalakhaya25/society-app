@@ -2,6 +2,11 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.16.5] - 2026-11-25
+
+### Changed
+- Payments to check: the proof of payment now shows as a picture on the card (tap it to open the large view; PDFs keep their button). The card is shorter: member and amount as the title, what it is for and when and how it was paid below, and the payment number, BP number, who sent it and when in a grey line. Reject and Slide to confirm stay in view on a phone.
+
 ## [1.16.4] - 2026-11-25
 
 ### Fixed
