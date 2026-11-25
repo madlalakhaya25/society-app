@@ -112,6 +112,12 @@ function audit() {
   const s = await make((t) => { sessionStorage.setItem('memberToken', JSON.stringify(t)); }, tok);
   await s.goto(`${BASE}/member/index.html`); await s.waitForTimeout(1200); await shot(s, 'm-home-in');
   for (const v of ['pay', 'family', 'report']) { await go(s, v); await s.waitForTimeout(700); await shot(s, 'm-' + v + '-in'); await go(s, 'home'); }
+  // An invite link (/?bp=0101) shows the sign-in screen with BP-0101 filled in, and the address is cleaned.
+  const lk = await make(() => {});
+  await lk.goto(`${BASE}/member/index.html?bp=0101`); await lk.waitForTimeout(900);
+  const linked = await lk.evaluate(() => ({ bp: document.getElementById('in-bp').value, url: location.search, shown: !document.getElementById('v-signin').classList.contains('hide') }));
+  if (linked.bp !== 'BP-0101' || linked.url || !linked.shown) { famBad = true; console.log('INVITE LINK: expected BP-0101 filled in, sign-in shown and no ?bp in the address, got ' + JSON.stringify(linked)); }
+  await shot(lk, 'm-invite-link');
   // Member who owes the registration fee: the "Pay now" card must be visible without scrolling.
   const tok5 = 'e30.' + Buffer.from(JSON.stringify({ bp: 'BP-0108', role: 'member' })).toString('base64url') + '.s';
   const o = await make((t) => { sessionStorage.setItem('memberToken', JSON.stringify(t)); }, tok5);

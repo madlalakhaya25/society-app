@@ -58,4 +58,11 @@ function normBp(s) {
   return m ? 'BP-' + m[1].padStart(4, '0') : '';
 }
 
-export { hashCode, digestHex, randomInt, sameHash, isBlocked, pruneFails, normCell, normBp, LIMITS, HOUR };
+/** The member page address for an invite: ".../?bp=0101". Only the BP number goes in the link, never the cellphone or the secret code. */
+function memberLink(site, bp) {
+  const base = String(site || '').trim().replace(/\/+$/, '');
+  const n = (normBp(bp).match(/\d+/) || [''])[0];
+  return base && n ? `${base}/?bp=${n}` : base;
+}
+
+export { hashCode, digestHex, randomInt, sameHash, isBlocked, pruneFails, normCell, normBp, memberLink, LIMITS, HOUR };
