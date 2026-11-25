@@ -86,3 +86,20 @@ test('screen views are counted anonymously: known screens only, counts only', as
   const doc = await readDoc(`societies/${SID}/usage/${day}`);
   assert.ok(!Object.values(doc.views.m).some((v) => typeof v !== 'number'), 'only numbers are kept');
 });
+
+test('Insights: owner only, the reply has the expected shape, and no member names or cellphone numbers', async () => {
+  const OTHER = `b-${SID.slice(-6)}@test.local`;
+  await seed({ [`societies/${SID}/admins/${OTHER}`]: { email: OTHER, name: 'Admin B', role: 'full', popia: { version: '2026-11' } } });
+  const B = client(); B.asAdmin(await adminToken(OTHER)); await B.call('adminActivate', {});
+  const { errOf } = await import('./helpers.mjs');
+  assert.match(await errOf(B.call('adminInsights', { sid: SID })), /Only the society owner/);
+  const r = await A.call('adminInsights', { sid: SID });
+  for (const k of ['used', 'signIn', 'selfService', 'funnels', 'screens', 'admins', 'busy', 'refusals']) assert.ok(k in r, `has ${k}`);
+  assert.strictEqual(r.used.trend.length, 4);
+  assert.strictEqual(r.busy.length, 24);
+  assert.deepStrictEqual(Object.keys(r.signIn.reasons).sort(), ['blocked', 'cell', 'code', 'noMember']);
+  assert.ok(r.signIn.reasons.noMember >= 1 && r.signIn.reasons.cell >= 1 && r.signIn.reasons.code >= 1, 'reasons come from the counters');
+  assert.ok(r.screens.m.some((x) => x.screen === 'home'), 'screen counts come from trackView');
+  const text = JSON.stringify(r);
+  assert.ok(!text.includes('0821230000') && !text.includes('Usagetest'), 'no cellphone numbers or member names');
+});

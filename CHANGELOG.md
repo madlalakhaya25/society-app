@@ -2,6 +2,11 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.18.2] - 2026-11-25
+
+### Added
+- Insights page for the owner, with eight cards: members using the app (ever, last 7 days, today, and a 4-week trend), sign-in health (success rate and why sign-ins failed, with a hint for each reason), self-service (payments sent by members and recorded by admins, death reports sent online, per week), funnels this week (opened Pay → sent proof, opened Report → sent request), the most used member and admin screens, admin workload (per admin per day, time to confirm a payment, the oldest item waiting), busy hours, and the top refusals this week. It shows counts only; the only names are admins' names in the workload card.
+
 ## [1.18.1] - 2026-11-25
 
 ### Added

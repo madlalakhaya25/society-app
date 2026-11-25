@@ -993,7 +993,52 @@ async function ideasView() {
   document.querySelectorAll('select[data-idea]').forEach((el) => { el.onchange = async () => { try { await run('adminIdeaSet', { id: el.dataset.idea, status: el.value }); toast('Saved'); } catch (e) { toast(e.message); } }; });
 }
 
+/** Screen names as people know them (for the Insights page). */
+const SCREEN_NAME = { home: 'Home', signin: 'Sign in', popia: 'Privacy', privacy: 'Privacy notice', family: 'My family', pay: 'Pay', report: 'Report a death', status: 'Check a request', find: 'Find', join: 'Join',
+  todo: 'To do', member: 'Member page', reg: 'Registration fees', nofam: 'No family list', calls: 'Contributions', log: 'Activity log', add: 'Add a member', admins: 'Admins', send: 'WhatsApp', week: 'Weekly summary',
+  dups: 'Listed twice', deposits: 'Bank deposits', errors: 'Problems', usage: 'Insights', ideas: 'Ideas', pin: 'My PIN', popiastats: 'Privacy list', bank: 'Bank statement', notice: 'Member notice', tools: 'Repair tools', paused: 'Paused', helpcell: 'Help number' };
+const REASON_HINT = { noMember: ['No such member', 'Check the BP number: it may be mistyped, or the person has left.'], cell: ['Cellphone does not match', 'Update the member\'s number on their page.'],
+  code: ['Wrong code', 'Give the member a new secret code.'], blocked: ['Blocked after too many tries', 'Wait an hour, or give a new secret code.'] };
+async function insightsView() {
+  busy(true);
+  let r;
+  try { r = await run('adminInsights', {}, false); } catch (e) { toast(e.message); } finally { busy(false); }
+  if (!r) return view(`<section>${back()}<h1>Insights</h1><p class="err">Could not load the numbers. Please try again.</p><button class="btn" type="button" data-go="usage">Try again</button></section>`);
+  const wk = (w) => new Date(w + 'T12:00:00').toLocaleDateString('en-ZA', { day: 'numeric', month: 'short' });
+  const dy = (d) => new Date(d + 'T12:00:00').toLocaleDateString('en-ZA', { weekday: 'short' });
+  const row = (l, v, note) => `<div class="urow"><span>${esc(l)}${note ? `<br><span class="muted">${esc(note)}</span>` : ''}</span><b>${esc(v)}</b></div>`;
+  const hbars = (list) => { const max = Math.max(1, ...list.map((x) => x.n)); return list.length ? list.map((x) => `<div class="hb"><span class="hbl">${esc(SCREEN_NAME[x.screen] || x.screen)}</span><span class="hbt"><i style="width:${Math.max(3, Math.round(100 * x.n / max))}%"></i></span><b>${x.n}</b></div>`).join('') : '<p class="muted">No data yet. Counting started on 25 Nov 2026.</p>'; };
+  const u = r.used, si = r.signIn, ss = r.selfService, fu = r.funnels, ad = r.admins;
+  const reasons = Object.entries(si.reasons).filter(([, n]) => n).sort((a, b) => b[1] - a[1]);
+  const fun = (name, f) => row(name, `${f.opened} → ${f.sent}`, f.opened ? `${Math.round(100 * f.sent / f.opened)}% of those who opened it sent something` : 'No one opened it this week');
+  const hrs = (h) => `${String(h).padStart(2, '0')}`;
+  const maxBusy = Math.max(1, ...r.busy);
+  const busySvg = `<svg class="chart" viewBox="0 0 320 120" role="img" aria-label="Admin actions by hour of day">${r.busy.map((n, h) => { const bh = Math.round(80 * n / maxBusy), x = 8 + h * 12.5; return `<rect x="${x}" y="${96 - bh}" width="9" height="${Math.max(bh, 1)}" rx="2" class="bar1"/>${h % 3 === 0 ? `<text x="${x + 4.5}" y="112" text-anchor="middle" class="ax">${hrs(h)}</text>` : ''}`; }).join('')}</svg>`;
+  view(`<section>${back()}<h1>Insights</h1>
+    <p class="muted">Counts only. The only names are admins' names in the workload card.</p>
+    <div class="card"><h2>Members using the app</h2>
+      <div class="ring-row">${ring(u.ever)}<div><div class="n">${u.everN} of ${u.active}</div><div class="l">have signed in at least once</div></div></div>
+      ${row('Signed in the last 7 days', u.last7 + '%', `${u.last7N} of ${u.active} active members`)}${row('Signed in today', u.today + '%')}
+      <h3 class="ch">Share who signed in, by week</h3>${barsSvg(u.trend.map((t) => ({ l: wk(t.week), v: t.share })), (v) => v + '%')}</div>
+    <div class="card"><h2>Sign-in health</h2>
+      ${row('Success rate this week', si.ok + si.fail ? si.ratePct + '%' : 'No data yet', `${si.ok} worked, ${si.fail} did not`)}
+      ${reasons.length ? reasons.map(([k, n]) => row(REASON_HINT[k][0], n, REASON_HINT[k][1])).join('') : '<p class="muted">No failed sign-ins this week.</p>'}</div>
+    <div class="card"><h2>Self-service</h2>
+      <h3 class="ch">Payments sent by members, per week</h3>${barsSvg(ss.weeks.map((w) => ({ l: wk(w.week), v: w.members })))}
+      <h3 class="ch">Payments recorded by admins, per week</h3>${barsSvg(ss.weeks.map((w) => ({ l: wk(w.week), v: w.admins })))}
+      <h3 class="ch">Death reports sent online, per week</h3>${barsSvg(ss.deathReports.map((w) => ({ l: wk(w.week), v: w.n })))}</div>
+    <div class="card"><h2>Funnels this week</h2>${fun('Opened Pay → sent proof', fu.pay)}${fun('Opened Report → sent request', fu.report)}</div>
+    <div class="card"><h2>Most used screens, 7 days</h2><h3 class="ch">Members</h3>${hbars(r.screens.m)}<h3 class="ch">Admins</h3>${hbars(r.screens.a)}</div>
+    <div class="card"><h2>Admin workload</h2>
+      ${row('Typical time to confirm a payment', ad.medianHoursToConfirm == null ? 'No data yet' : ad.medianHoursToConfirm + ' hours', 'Proof sent to confirmed (median)')}
+      ${row('Oldest item waiting in To do', ad.oldestWaitingHours == null ? 'Nothing waiting' : ad.oldestWaitingHours >= 48 ? Math.round(ad.oldestWaitingHours / 24) + ' days' : ad.oldestWaitingHours + ' hours')}
+      ${ad.workload.length ? ad.workload.map((w) => `<h3 class="ch">${esc(w.name)}</h3><div class="card tbl"><table class="t"><thead><tr><th align="left">Day</th><th align="right">Approved</th><th align="right">Confirmed</th><th align="right">Cash</th><th align="right">Keyed in</th></tr></thead><tbody>${w.days.map((d) => `<tr><td>${esc(dy(d.day))}</td><td align="right">${d.approvals}</td><td align="right">${d.confirmed}</td><td align="right">${d.cash}</td><td align="right">${d.keyed}</td></tr>`).join('')}</tbody></table></div>`).join('') : '<p class="muted">No admin actions in the last 7 days.</p>'}</div>
+    <div class="card"><h2>Busy hours</h2><p class="muted">Admin actions by hour of day (South African time), last 14 days.</p>${busySvg}</div>
+    <div class="card"><h2>Top refusals this week</h2>${r.refusals.length ? r.refusals.map((x) => row(x.message, x.n)).join('') : '<p class="muted">Nothing was refused this week.</p>'}</div>
+    <p class="muted ver">Version ${esc(r.version)}. Page counts began on 25 Nov 2026, so earlier days show no data.</p></section>`);
+}
 async function usageView() {
+  if (S.me.owner) return insightsView();
   busy(true);
   let r;
   try { r = await run('adminUsage', {}, false); } catch (e) { toast(e.message); } finally { busy(false); }
