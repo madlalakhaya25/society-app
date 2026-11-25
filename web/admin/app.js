@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // Admin site. Reads and changes all go through the society's server, which checks the admin's
 // role on every request (limited admins never see money) and logs every change.
-import { call, admin, isLocal, VERSION, db, doc, getDoc, collection, query, where, orderBy, limit, getDocs } from './backend.js';
+import { call, admin, isLocal, VERSION, trackView, db, doc, getDoc, collection, query, where, orderBy, limit, getDocs } from './backend.js';
 import { SOCIETY_ID, SOCIETY_NAME } from './config.js';
 
 const $ = (id) => document.getElementById(id);
@@ -158,7 +158,7 @@ function summary() {
 
 /* ---------- home ---------- */
 async function home() {
-  S.navOn = 'home';
+  S.navOn = 'home'; trackView(S.sid, 'a', 'home');
   view(`<section><h1>Hello, ${esc(first(S.me.name))}</h1><div class="skel" aria-hidden="true"><i></i><i></i><i class="s"></i></div></section>`);
   busy(true);
   try {
@@ -1090,7 +1090,7 @@ document.addEventListener('click', (ev) => {
   const t = ev.target.closest('button,a'); if (!t) return;
   const d = t.dataset;
   if (d.go) {
-    const v = d.go; S.navOn = v;
+    const v = d.go; S.navOn = v; if (v !== 'home') trackView(S.sid, 'a', v);
     if (v === 'home') return home();
     if (v === 'todo') return todoView(d.tab);
     if (v === 'find') return findView('');
@@ -1118,7 +1118,7 @@ document.addEventListener('click', (ev) => {
   }
   if (d.remind) { const [callId, bp] = d.remind.split('|'); run('adminMarkReminded', { callId, bp }, false).then(() => { t.textContent = 'Reminded ✓'; t.classList.add('done'); }, () => {}); return; }
   if (d.tab && t.closest('.tabs')) { S.tab = d.tab; return renderTodo(); }
-  if (d.bp) { S.navOn = 'find'; return memberView(d.bp); }
+  if (d.bp) { S.navOn = 'find'; trackView(S.sid, 'a', 'member'); return memberView(d.bp); }
   if (d.file) return openFile(d.file);
   if (d.pay != null) return decidePay(Number(d.pay), d.d);
   if (d.app != null) return decideApp(Number(d.app), d.ok === '1');
