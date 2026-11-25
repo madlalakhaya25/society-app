@@ -2,6 +2,12 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.17.3] - 2026-11-25
+
+### Changed
+- Report a death and other pages: the confirm tick, the date choices and the photo buttons are now big enough to tap (at least 44px). The same goes for the "View" links and ticks on the admin pages.
+- Screens check: it now measures a tick or choice by its whole label, and names each small target it finds.
+
 ## [1.17.2] - 2026-11-25
 
 ### Changed

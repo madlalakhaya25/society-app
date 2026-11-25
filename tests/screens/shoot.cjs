@@ -49,7 +49,7 @@ function audit() {
   const wide = [...document.querySelectorAll('body *')].filter((e) => visible(e) && e.getBoundingClientRect().right > w + 1 &&
     getComputedStyle(e).position !== 'fixed' && !scrollsX(e)).slice(0, 3).map((e) => e.tagName.toLowerCase() + '.' + e.className);
   const small = btns.concat([...document.querySelectorAll('input,select')].filter(visible))
-    .filter((e) => { const r = e.getBoundingClientRect(); if (r.width <= 2) { const l = e.closest('label'); return l ? l.getBoundingClientRect().height < 40 : false; } return r.height < 40; }).map((e) => (e.textContent || e.name || e.id || '').trim().slice(0, 30));
+    .filter((e) => { const r = e.getBoundingClientRect(); if (r.width <= 2 || e.type === 'checkbox' || e.type === 'radio') { const l = e.closest('label'); return l ? l.getBoundingClientRect().height < 44 : (r.width <= 2 ? false : r.height < 40); } return r.height < 40; }).map((e) => (e.textContent || e.name || e.id || '').trim().slice(0, 30));
   // The admin bottom bar must not cover the end of the page: the page needs bottom padding at least as tall as the bar.
   const nav = document.getElementById('botnav');
   if (nav && !nav.classList.contains('hide') && parseFloat(getComputedStyle(document.body).paddingBottom) < nav.offsetHeight) wide.push('bottom bar covers the end of the page');
@@ -134,7 +134,7 @@ function audit() {
     if (r.wide.length) parts.push('TOO WIDE: ' + r.wide.join(', '));
     if (over2.length) parts.push('LABEL >2 LINES: ' + over2.map(([n, t]) => `"${t}" (${n})`).join('; '));
     if (two.length) parts.push('2-line labels: ' + two.map(([, t]) => `"${t}"`).join('; '));
-    if (r.small.length) parts.push(`small targets: ${r.small.length}`);
+    if (r.small.length) parts.push(`small targets: ${r.small.length} (${r.small.map((t) => `"${t || "?"}"`).join(", ")})`);
     console.log(`${r.name.padEnd(16)} ${String(r.height).padStart(5)}px  ${parts.join(' | ') || 'ok'}`);
   }
   const errs = issues.filter((x) => /clientIssue|pageerror/.test(x));
