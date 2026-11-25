@@ -14,7 +14,7 @@ const KEY = LOCAL ? 'sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH' : SUPABASE_
 const API = `${URL_}/functions/v1/api`;
 export const isLocal = LOCAL;
 /** The app's version (Semantic Versioning); a test keeps it in step with CHANGELOG.md. */
-export const VERSION = '1.20.0';
+export const VERSION = '1.21.0';
 
 /* ---------- dates: stored as { $date }, used as Timestamp-like objects ---------- */
 class Stamp {
@@ -41,11 +41,16 @@ const put = (kind, k, v) => { try { if (v == null) store(kind).removeItem(k); el
 const pinSession = () => { const p = get('session', 'adminPin') || get('local', 'adminPin'); return p && p.exp > Date.now() ? p : null; };
 const clearPin = () => { put('session', 'adminPin', null); put('local', 'adminPin', null); };
 
-/** Members: a session token from memberSignIn, kept only until the tab closes (shared phones). */
+/** Members: a session token from memberSignIn. Kept until the tab closes, or for 30 days if the member says it is their own phone. */
 export const member = {
-  get token() { return get('session', 'memberToken'); },
-  set(token) { put('session', 'memberToken', token); },
-  signOut() { put('session', 'memberToken', null); },
+  get token() {
+    const t = get('session', 'memberToken') || get('local', 'memberToken'); if (!t) return null;
+    try { const exp = JSON.parse(atob(t.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).exp; if (exp && exp < Date.now()) { this.signOut(); return null; } } catch { /* keep it: the server decides */ }
+    return t;
+  },
+  /** trusted = the member's own phone: kept for 30 days. Otherwise only until the tab closes (shared phones). */
+  set(token, trusted = false) { put(trusted ? 'local' : 'session', 'memberToken', token); put(trusted ? 'session' : 'local', 'memberToken', null); },
+  signOut() { put('session', 'memberToken', null); put('local', 'memberToken', null); },
   /** BP number in the current token, or ''. */
   get bp() { try { return JSON.parse(atob(this.token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).bp || ''; } catch { return ''; } },
 };

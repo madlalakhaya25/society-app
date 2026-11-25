@@ -2,6 +2,13 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.21.0] - 2026-11-25
+
+### Added
+- A one-time sign-in link. The invite and new-code WhatsApp messages now include a link. Opening it asks for the last 4 digits of the member's cellphone number (their own or their next of kin's) and signs them in, with no secret code to type. The link works once, for 48 hours, and stops working after 5 wrong tries. The secret code in the message still works as before. Only a hash of the link is kept, and only the BP number and a random key are in it, never the cellphone number or the code.
+- "This is my own phone" on the member sign-in page keeps the member signed in for 30 days on that phone (it replaces "Remember me on this phone", which only remembered the BP number and cellphone). Without the tick, a sign-in still ends when the tab closes. A phone that stayed signed in stops working at once when the member is given a new secret code or leaves.
+- The new text is also in isiZulu, isiXhosa, Sesotho and Setswana (drafts).
+
 ## [1.20.0] - 2026-11-25
 
 ### Added

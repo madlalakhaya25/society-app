@@ -222,8 +222,9 @@ $('in-code-show').onclick = () => {
 $('b-signin').onclick = async () => {
   $('e-signin').textContent = ''; $('b-help').classList.add('hide');
   try {
-    const r = await run('memberSignIn', { sid: SID, bp: $('in-bp').value, cell: $('in-cell').value, code: $('in-code').value }, 'Signing in…');
-    member.set(r.token); // kept only until this tab closes (shared phones)
+    const own = $('in-keep').checked; // "This is my own phone": stay signed in for 30 days
+    const r = await run('memberSignIn', { sid: SID, bp: $('in-bp').value, cell: $('in-cell').value, code: $('in-code').value, ...(own ? { trusted: true } : {}) }, t('Signing in…'));
+    member.set(r.token, own); // otherwise kept only until this tab closes (shared phones)
     keepDetails();
     $('in-code').value = ''; $('in-code').type = 'password'; $('in-code-show').textContent = 'Show';
     $('rep-step').textContent = NEXT === 'report' ? 'Step 2 of 2' : '';
@@ -239,6 +240,18 @@ async function offerHelp() {
   const text = `Sawubona, I cannot sign in to the member page. My BP number is ${bp}.`;
   $('b-help').href = `https://wa.me/27${HELP.slice(1)}?text=${encodeURIComponent(text)}`; $('b-help').classList.remove('hide');
 }
+/* The one-time link from the invite message: BP number in the link, the last 4 digits of the cellphone typed here. */
+let LINK = null;
+$('b-link').onclick = async () => {
+  $('e-link').textContent = '';
+  const last4 = $('lk-last').value.replace(/\D/g, '');
+  if (last4.length !== 4) { $('e-link').textContent = t('Please type the 4 digits.'); return; }
+  try {
+    const own = $('lk-keep').checked;
+    const r = await run('memberLinkSignIn', { sid: SID, bp: LINK.bp, k: LINK.k, last4, ...(own ? { trusted: true } : {}) }, t('Signing in…'));
+    member.set(r.token, own); $('lk-last').value = ''; LINK = null; ME = null; await needMember('home');
+  } catch (e) { fail('e-link', e); }
+};
 $('b-newcode').onclick = async () => {
   $('e-newcode').textContent = ''; $('nc-done').classList.add('hide');
   if (!$('nc-bp').value.trim() || !$('nc-cell').value.trim()) { $('e-newcode').textContent = t('Please type your BP number and your cellphone number.'); return; }
@@ -549,9 +562,10 @@ if (member.token) renderAcct();
 try {
   const params = new URLSearchParams(location.search), q = params.get('bp');
   if (q !== null) {
-    const n = q.replace(/\D/g, '').slice(0, 6);
-    if (n && !member.token) { keptMode(false); $('in-bp').value = 'BP-' + n.padStart(4, '0'); $('in-cell').value = ''; $('in-keep').checked = false; needMember('home'); }
-    params.delete('bp'); const rest = params.toString();
+    const n = q.replace(/\D/g, '').slice(0, 6), k = String(params.get('k') || '');
+    if (n && /^[a-z0-9]{10,40}$/.test(k) && !member.token) { LINK = { bp: 'BP-' + n.padStart(4, '0'), k }; $('lk-bp').textContent = LINK.bp; $('in-bp').value = LINK.bp; keptMode(false); show('link'); }
+    else if (n && !member.token) { keptMode(false); $('in-bp').value = 'BP-' + n.padStart(4, '0'); $('in-cell').value = ''; $('in-keep').checked = false; needMember('home'); }
+    params.delete('bp'); params.delete('k'); const rest = params.toString();
     history.replaceState(null, '', location.pathname + (rest ? '?' + rest : '') + location.hash);
   }
 } catch { /* the address is left as it is */ }

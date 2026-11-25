@@ -1011,7 +1011,7 @@ async function ideasView() {
 
 /** Screen names as people know them (for the Insights page). */
 const SCREEN_NAME = { home: 'Home', signin: 'Sign in', popia: 'Privacy', privacy: 'Privacy notice', family: 'My family', pay: 'Pay', report: 'Report a death', status: 'Check a request', find: 'Find', join: 'Join',
-  todo: 'To do', member: 'Member page', reg: 'Registration fees', nofam: 'No family list', calls: 'Contributions', log: 'Activity log', add: 'Add a member', admins: 'Admins', send: 'WhatsApp', week: 'Weekly summary',
+  link: 'Link sign-in', newcode: 'New code', todo: 'To do', member: 'Member page', reg: 'Registration fees', nofam: 'No family list', calls: 'Contributions', log: 'Activity log', add: 'Add a member', admins: 'Admins', send: 'WhatsApp', week: 'Weekly summary',
   dups: 'Listed twice', deposits: 'Bank deposits', errors: 'Problems', usage: 'Insights', ideas: 'Ideas', pin: 'My PIN', popiastats: 'Privacy list', bank: 'Bank statement', notice: 'Member notice', tools: 'Repair tools', paused: 'Paused', helpcell: 'Help number' };
 const REASON_HINT = { noMember: ['No such member', 'Check the BP number: it may be mistyped, or the person has left.'], cell: ['Cellphone does not match', 'Update the member\'s number on their page.'],
   code: ['Wrong code', 'Give the member a new secret code.'], blocked: ['Blocked after too many tries', 'Wait an hour, or give a new secret code.'] };

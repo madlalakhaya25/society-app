@@ -76,11 +76,24 @@
     <div class="pw"><input id="in-code" type="password" inputmode="numeric" maxlength="4" autocomplete="off" aria-describedby="in-code-h"><button type="button" class="pwbtn" id="in-code-show" aria-pressed="false" aria-controls="in-code">Show</button></div>
     <button class="link inl" type="button" data-go="newcode">Forgot your secret code?</button>
   </div>
-  <label class="check" style="margin-top:18px"><input type="checkbox" id="in-keep"><span>Remember me on this phone<br><small class="muted">Not on a shared phone</small></span></label>
+  <label class="check" style="margin-top:18px"><input type="checkbox" id="in-keep"><span>This is my own phone<br><small class="muted">Stay signed in for 30 days</small></span></label>
   <div class="err" id="e-signin" role="alert"></div>
   <a class="btn alt hide" id="b-help" href="#" target="_blank" rel="noopener">Need help? WhatsApp an admin</a>
   <button class="btn" type="button" id="b-signin">Continue</button>
   <button class="link" type="button" data-go="home">Back to start</button>
+</section>
+
+<!-- Sign in with the link from the invite message -->
+<section class="card hide" id="v-link">
+  <p class="prog">Sign in</p>
+  <h1 tabindex="-1">Confirm it is you</h1>
+  <p class="lead">Type the last 4 digits of your cellphone number to continue.</p>
+  <p class="receipt" id="lk-bp"></p>
+  <div class="field"><label for="lk-last">Last 4 digits of your cellphone number</label><input id="lk-last" type="text" inputmode="numeric" maxlength="4" autocomplete="off"></div>
+  <label class="check"><input type="checkbox" id="lk-keep"><span>This is my own phone<br><small class="muted">Stay signed in for 30 days</small></span></label>
+  <div class="err" id="e-link" role="alert"></div>
+  <button class="btn" type="button" id="b-link">Continue</button>
+  <button class="link" type="button" data-go="signin">Use my secret code instead</button>
 </section>
 
 <!-- Forgot my secret code -->

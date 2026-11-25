@@ -20,7 +20,7 @@ import * as codes from './codes.js';
 import { VERSION } from './version.js';
 
 const ACTIONS = {
-  memberSignIn: signin.memberSignIn, requestNewCode: signin.requestNewCode,
+  memberSignIn: signin.memberSignIn, memberLinkSignIn: signin.memberLinkSignIn, requestNewCode: signin.requestNewCode,
   acceptPopia: member.acceptPopia, submitPayment: member.submitPayment, submitRequest: member.submitRequest,
   requestStatus: member.requestStatus, findMyNumber: member.findMyNumber,
   memberRequestAddPerson: admin.memberRequestAddPerson,
@@ -67,9 +67,20 @@ async function adminFromToken(jwt) {
   return token;
 }
 
+/** A phone that stayed signed in for 30 days stops working at once when the member leaves or is given a new secret code (checked on every request, like an admin's PIN version). */
+async function trustedStillValid(c) {
+  const d = (await env.db.doc(`societies/${c.sid}/members/${c.bp}`).get()).data();
+  return !!d && d.status !== 'left' && (Number(d.cv) || 0) === (Number(c.cv) || 0);
+}
+
 async function caller(req) {
   const m = req.headers.get('x-member-token');
-  if (m) return signin.verifyMemberToken(m);
+  if (m) {
+    const c = await signin.verifyMemberToken(m);
+    // A phone that stayed signed in for 30 days stops working when the member leaves or is given a new secret code.
+    if (c && c.trusted && !(await trustedStillValid(c))) return null;
+    return c;
+  }
   const a = req.headers.get('x-admin-token');
   if (a) return signin.verifyAdminToken(a);
   const bearer = String(req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
@@ -153,7 +164,7 @@ export async function handle(req) {
     if (e instanceof ApiError) {
       if (fn !== 'ping') await recordIssue(token, fn, data, e, 'refused');
       if (fn === 'memberSignIn' && e.code === 'permission-denied') await usage.track(String(data.sid || ''), 'signInFail');
-      if (fn === 'memberSignIn' && e.reason) await usage.track(String(data.sid || ''), e.reason); // counts only, no BP number
+      if ((fn === 'memberSignIn' || fn === 'memberLinkSignIn') && e.reason) await usage.track(String(data.sid || ''), e.reason); // counts only, no BP number
       return json(STATUS[e.code] || 400, { error: { code: e.code, message: e.message } });
     }
     console.error(fn, e);

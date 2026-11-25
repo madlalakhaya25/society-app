@@ -5,7 +5,7 @@ import * as codes from './codes.js';
 import * as rules from './rules.js';
 import * as roster from './roster.js';
 import { onCall, fail, db, HttpsError } from './core.js';
-import { asAdmin, log, newCode, pepper, inviteLink } from './admin.js';
+import { asAdmin, log, newCode, pepper, inviteWithLink } from './admin.js';
 
 const first = (n) => String(n || '').split(' ')[0];
 const { groupOf } = roster;
@@ -36,9 +36,9 @@ export const adminSendInvite = onCall(async (req) => {
   const code = newCode();
   await db().doc(`societies/${sid}/private/codes/members/${B}`).set({ hash: await codes.hashCode(await pepper(), sid, B, code), setAt: new Date() });
   await db().doc(`societies/${sid}/private/limits/members/${B}`).set({ fails: [] });
-  await ref.update({ invite: { ...(m.invite || {}), sentAt: new Date(), by: admin.name } });
+  await ref.update({ invite: { ...(m.invite || {}), sentAt: new Date(), by: admin.name }, cv: (Number(m.cv) || 0) + 1 });
   await log(sid, admin, 'Sent invite', B);
-  return { wa: inviteLink(society, m, code) };
+  return { wa: await inviteWithLink(sid, society, m, code) };
 });
 
 /** Tick a family-list reminder as sent. */
