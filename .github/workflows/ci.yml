@@ -21,6 +21,30 @@ jobs:
           ! grep -rnE '^(<<<<<<<|>>>>>>>|=======$)' web supabase tests tools
           for f in web/*/*.js supabase/functions/api/lib/*.js; do node --input-type=module --check < "$f" || { echo "Syntax error in $f"; exit 1; }; done
 
+  screens:
+    # Opens every page at phone width with made-up data and fails on page errors, anything wider than the
+    # screen, or button labels over two lines (tests/screens/README.md). Playwright is installed here only,
+    # never in the app.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Install Playwright and Chromium
+        run: |
+          npm install --no-save --no-package-lock --prefix "$RUNNER_TEMP/pw" playwright@1.63.0
+          NODE_PATH="$RUNNER_TEMP/pw/node_modules" "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Serve the sites
+        run: (cd web && python3 -m http.server 8770 --bind 127.0.0.1 >/dev/null 2>&1 &) ; sleep 2
+      - name: Screens check at 320 and 360
+        run: |
+          export NODE_PATH="$RUNNER_TEMP/pw/node_modules"
+          W=320 node tests/screens/shoot.cjs
+          W=360 node tests/screens/shoot.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: screens, path: tests/screens/out, if-no-files-found: ignore }
+
   integration:
     # The whole system on a throwaway local Supabase (database, sign-in, files, the api function),
     # with made-up data only: member and admin journeys, privacy rules, then both sites in a browser.
@@ -50,7 +74,7 @@ jobs:
     # The database and the api function are released by Supabase's GitHub integration when main
     # changes. This job publishes the two web pages to Firebase Hosting, from main only, after all
     # tests pass. Keyless: GitHub proves who it is to Google (Workload Identity Federation).
-    needs: [unit, integration]
+    needs: [unit, screens, integration]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: production

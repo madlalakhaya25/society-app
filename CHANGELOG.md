@@ -2,6 +2,11 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.15.1] - 2026-11-25
+
+### Changed
+- The pull-request checks now also open every page at phone width (320 and 360) and fail on page errors, pages wider than the screen, or button labels over two lines.
+
 ## [1.15.0] - 2026-11-25
 
 ### Changed
