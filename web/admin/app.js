@@ -610,12 +610,13 @@ function findView(q) {
 async function memberView(bp) {
   view(`<section>${back('find', 'Find')}<h1>${esc(bp)}</h1><div class="skel"><i></i><i></i><i class="s"></i></div></section>`);
   busy(true);
-  let m, pays = [], reqs = [], loadErr = '';
+  let m, pays = [], reqs = [], waitAdds = 0, loadErr = '';
   try {
     m = (await getDoc(doc(db, `${sp()}/members/${bp}`))).data();
-    const qs = [getDocs(query(collection(db, sp() + '/requests'), where('bp', '==', bp)))];
+    const qs = [getDocs(query(collection(db, sp() + '/requests'), where('bp', '==', bp))), getDocs(query(collection(db, sp() + '/approvals'), where('bp', '==', bp)))];
     if (full()) qs.push(getDocs(query(collection(db, sp() + '/payments'), where('bp', '==', bp))));
-    const [r, p] = await Promise.all(qs); reqs = r.docs.map((d) => d.data()); pays = p ? p.docs.map((d) => d.data()) : [];
+    const [r, ap, p] = await Promise.all(qs); reqs = r.docs.map((d) => d.data()); pays = p ? p.docs.map((d) => d.data()) : [];
+    waitAdds = ap.docs.map((d) => d.data()).filter((a) => a.status === 'waiting' && a.kind === 'add').length; // waiting additions count as taken, as the server counts them
   } catch (e) { loadErr = e.message || 'Something went wrong.'; } finally { busy(false); }
   if (loadErr && !m) {
     view(`<section>${back('find', 'Find')}<h1>${esc(bp)}</h1><p class="err">Could not load this member: ${esc(loadErr)}</p><button class="btn" type="button" id="again">Try again</button></section>`);
@@ -625,6 +626,7 @@ async function memberView(bp) {
   if (!m) return view(`<section>${back('find', 'Find')}<h1>${esc(bp)}</h1><p class="err">Member not found.</p></section>`);
   if (loadErr) toast(loadErr);
   const fam = m.family || [];
+  const taken = fam.filter((p) => !p.deceasedAt).length + waitAdds, placesLeft = Math.max(0, 14 - taken);
   view(`<section>${back('find', 'Find')}<h1>${esc(m.name)} ${esc(m.surname)}</h1>
     <div class="card">${kv([['BP number', m.bp], ['Cellphone', m.cell], ['Status', m.status], ['Registration fee', (m.regFee || {}).status === 'paid' ? 'Paid' : (m.status === 'active' && m.regFee && m.regFee.due && m.regFee.due.toMillis && m.regFee.due.toMillis() < Date.now() ? 'Not paid: membership PAUSED until an admin confirms it' : 'Not paid')], ['Joined', fmtDate(m.joinedAt)], ...(full() ? [['Credit', Number(m.credit) > 0 ? 'R' + m.credit + ' (pays the next contribution call)' : 'None']] : []), ['Support', m.onHold ? 'On hold (' + m.onHold.callId + ' not paid)' : 'Normal'], ['Privacy accepted', m.popia ? 'Yes' : 'Not yet']])}
       <a class="btn wa" href="${esc(wa(m.cell, `Sawubona ${first(m.name)}. `))}" target="_blank" rel="noopener">WhatsApp ${esc(first(m.name))}</a></div>
@@ -632,9 +634,10 @@ async function memberView(bp) {
     <h2 class="sec">Family list (${fam.length})</h2><div class="card">
       ${fam.length ? `<div id="famrows">${fam.map((p, n) => `<button type="button" class="urow frow${fam.length > 5 && n >= 5 ? ' hide' : ''}" data-person="${esc(p.id)}"><span><b>${esc(p.name)}</b><br><span class="muted">${p.role === 'next-of-kin' ? 'Next of kin' : 'Dependant'}${p.relationship ? ' · ' + esc(p.relationship) : ''}${p.cell ? ' · ' + esc(p.cell) : ''}${p.deceasedAt ? ' · passed away ' + esc(p.deceasedAt) : ''}${p.requestNo ? ' · ' + esc(p.requestNo) : ''}</span></span><span aria-hidden="true">›</span></button>`).join('')}</div>${fam.length > 5 ? `<button type="button" class="btn alt" id="fam-all">Show all ${fam.length}</button>` : ''}` : '<p class="muted">No family list yet.</p>'}
       <details class="card fold"><summary><h2>Add people</h2></summary>
-        <p class="muted">Fill in one block for each person. Tap "Add another person" for more.</p>
+        <p class="plc ${placesLeft ? '' : 'full'}" id="ap-places"><b>${Math.min(14, taken)} of 14 · ${placesLeft ? `${placesLeft} ${placesLeft === 1 ? 'place' : 'places'} left` : 'full'}</b></p>
+        ${placesLeft ? `<p class="muted">Fill in one block for each person. Tap "Add another person" for more.</p>
         <div id="ap-rows"></div><button class="btn alt" type="button" id="ap-more">Add another person</button>
-        <p class="muted">A different admin approves them before they are added.</p><button class="btn" type="button" id="ap-go">Send for approval</button></details>
+        <p class="muted">A different admin approves them before they are added.</p><button class="btn" type="button" id="ap-go">Send for approval</button>` : '<p class="muted">This list is full. Remove someone first.</p>'}</details>
       <details class="card fold"><summary><h2>Let member add</h2></summary><p class="muted">Opens their family list on the member page for 7 days, so they can add people themselves (as with the old family form).${m.familyOpenUntil && m.familyOpenUntil.toMillis && m.familyOpenUntil.toMillis() > Date.now() ? ` Open now until ${esc(fmtDate(m.familyOpenUntil))}.` : ''}</p><button class="btn alt" type="button" id="al-go">Allow 7 days</button><div id="al-out"></div></details></div>
     ${reqs.length ? `<h2 class="sec">Support requests</h2><div class="card">${reqs.map((r) => `<p><b>${esc(r.no)}</b> · ${esc(r.person)} · ${esc(r.status)}${slipLink(r)}</p>`).join('')}</div>` : ''}
     ${(m.creditLog || []).length ? `<div class="fin"><h2 class="sec">Credit history (now R${esc(m.credit || 0)})</h2><div class="card">${(m.creditLog || []).slice().reverse().map((c) => `<p><b>${c.amount < 0 ? '−' : '+'}R${esc(Math.abs(c.amount))}</b> · ${esc(c.reason)}${c.ref ? ' · ' + esc(c.ref) : ''}<br><span class="muted">${esc(c.by || '')} · ${esc(fmtDate(c.at))}</span></p>`).join('')}</div></div>` : ''}
@@ -666,11 +669,12 @@ async function memberView(bp) {
     $('apk' + i).onchange = () => { $('apc' + i + 'w').hidden = !$('apk' + i).checked; };
     const rm = d.querySelector('[data-aprm]'); if (rm) rm.onclick = () => d.remove();
   };
-  if ($('ap-rows')) { const dl = document.createElement('datalist'); dl.id = 'aprl'; dl.innerHTML = RELS.map((r) => `<option value="${r}">`).join(''); $('ap-rows').before(dl); addRow(); $('ap-more').onclick = () => { addRow(); const l = $('ap-rows').lastElementChild; l.querySelector('input').focus(); }; }
-  $('ap-go').onclick = () => {
+  if ($('ap-rows') && placesLeft) { const dl = document.createElement('datalist'); dl.id = 'aprl'; dl.innerHTML = RELS.map((r) => `<option value="${r}">`).join(''); $('ap-rows').before(dl); addRow(); $('ap-more').onclick = () => { addRow(); const l = $('ap-rows').lastElementChild; l.querySelector('input').focus(); if ($('ap-rows').children.length >= placesLeft) $('ap-more').classList.add('hide'); }; if (placesLeft <= 1) $('ap-more').classList.add('hide'); }
+  if ($('ap-go')) $('ap-go').onclick = () => {
     const people = [...document.querySelectorAll('.aprow')].map((d) => { const i = d.dataset.i; return { name: $('apn' + i).value, surname: $('aps' + i).value, relationship: $('apr' + i).value, role: $('apk' + i).checked ? 'next-of-kin' : 'dependent', cell: $('apk' + i).checked ? $('apc' + i).value : '' }; })
       .filter((p) => p.name.trim() || p.relationship.trim());
     if (!people.length) return toast('Fill in at least one person.');
+    if (people.length > placesLeft) return toast(`Only ${placesLeft} ${placesLeft === 1 ? 'place is' : 'places are'} left on this list.`);
     run('adminFamily', { bp, op: 'addMany', persons: people }, 'Saving…').then((r) => { toast(r.note); again(); }, (e) => toast(e.message));
   };
   if (!full()) return;
