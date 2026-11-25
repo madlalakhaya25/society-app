@@ -5,6 +5,7 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 ## [1.14.4] - 2026-11-25
 
 ### Fixed
+- On the admin member page, the payments list now shows as short stacked rows instead of a cramped table.
 - The admin "How the app is doing" page no longer crashes with "fmt is not a function".
 
 ## [1.14.3] - 2026-11-25
