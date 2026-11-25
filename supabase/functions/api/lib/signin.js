@@ -4,6 +4,7 @@ import * as codes from './codes.js';
 import { FieldValue } from './store.js';
 import { onCall, HttpsError, env } from './core.js';
 import { maybeApplyHolds } from './admin.js';
+import { useLoginLink } from './loginlink.js';
 
 const db = { doc: (p) => env.db.doc(p), collection: (p) => env.db.collection(p), getAll: (...r) => env.db.getAll(...r), runTransaction: (f) => env.db.runTransaction(f) };
 const SID_RE = /^[a-z0-9-]{3,40}$/;
@@ -76,8 +77,27 @@ export const memberSignIn = onCall(async (req) => {
   if (fails.length) await limitRef.set({ fails: [] }, { merge: true });
 
   await maybeApplyHolds(sid, now);
-  const token = await signMemberToken({ role: 'member', sid, bp }, now);
+  const trusted = req.data?.trusted === true;
+  const token = await signMemberToken({ role: 'member', sid, bp, ...(trusted ? { trusted: true, cv: Number(m.data().cv) || 0 } : {}) }, now, trusted);
   return { token };
+});
+
+/**
+ * Sign in with the one-time link from the invite message plus the last 4 digits of the member's cellphone number.
+ * Every failure gives the same message, whatever was wrong.
+ */
+export const memberLinkSignIn = onCall(async (req) => {
+  const sid = String(req.data?.sid || '');
+  const bp = codes.normBp(req.data?.bp);
+  const NO = 'This link has expired or did not work. You can sign in with your secret code instead, or ask for a new code on the sign-in page.';
+  if (!SID_RE.test(sid) || !bp) throw new HttpsError('permission-denied', NO);
+  const now = Date.now();
+  const m = (await db.doc(`societies/${sid}/members/${bp}`).get()).data();
+  const ok = await useLoginLink(sid, bp, req.data?.k, req.data?.last4, m, now);
+  if (!ok) throw refused('permission-denied', NO, 'failLink');
+  await maybeApplyHolds(sid, now);
+  const trusted = req.data?.trusted === true;
+  return { token: await signMemberToken({ role: 'member', sid, bp, ...(trusted ? { trusted: true, cv: Number(m.cv) || 0 } : {}) }, now, trusted) };
 });
 
 /** Society-wide wrong-code counter: alerts admins at 30, 100 and 300 an hour; never closes the site. */
@@ -124,7 +144,9 @@ async function verifyToken(kind, token, now) {
 }
 
 /** Member session: 12 hours, kept by the browser only until the tab closes. */
-export const signMemberToken = (claims, now = Date.now()) => signToken('m', claims, 12, now);
+/** Member session: 12 hours, or 30 days (720 hours) on the member's own phone ("trusted"; ended at once by a new secret code). */
+export const memberTokenHours = (trusted) => (trusted ? 720 : 12);
+export const signMemberToken = (claims, now = Date.now(), trusted = false) => signToken('m', claims, memberTokenHours(trusted), now);
 export async function verifyMemberToken(token, now = Date.now()) {
   const c = await verifyToken('m', token, now);
   return c && c.role === 'member' && c.sid && c.bp ? c : null;

@@ -82,7 +82,7 @@ test('screen views are counted anonymously: known screens only, counts only', as
   assert.strictEqual(n(after, 'm', 'pay') - n(before, 'm', 'pay'), 1);
   assert.strictEqual(n(after, 'a', 'todo') - n(before, 'a', 'todo'), 1);
   assert.strictEqual(n(after, 'a', 'pay'), n(before, 'a', 'pay'), 'a member screen is not counted on the admin side');
-  assert.deepStrictEqual(Object.keys(after.m).filter((k) => !['home', 'signin', 'newcode', 'popia', 'privacy', 'family', 'pay', 'report', 'status', 'find', 'join'].includes(k)), [], 'an unknown screen name is ignored');
+  assert.deepStrictEqual(Object.keys(after.m).filter((k) => !['home', 'signin', 'link', 'newcode', 'popia', 'privacy', 'family', 'pay', 'report', 'status', 'find', 'join'].includes(k)), [], 'an unknown screen name is ignored');
   const doc = await readDoc(`societies/${SID}/usage/${day}`);
   assert.ok(!Object.values(doc.views.m).some((v) => typeof v !== 'number'), 'only numbers are kept');
 });

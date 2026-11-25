@@ -2,6 +2,7 @@
 // Admin actions. Every change is checked against the society's rules here, logged, and kept in step
 // with the roster. Admins are identified by their Google account email, checked on every call.
 import * as codes from './codes.js';
+import { createLoginLink, LINK_HOURS } from './loginlink.js';
 import * as rules from './rules.js';
 import * as roster from './roster.js';
 import { FieldValue } from './store.js';
@@ -595,7 +596,7 @@ export const adminAddMember = onCall(async (req) => {
   const { admin, society } = await asAdmin(req, sid, { full: true });
   const m = await createMember(sid, society, { name, surname, cell }, { actor: admin, action: 'Added member', withCode: true,
     extra: { invite: { sentAt: new Date(), by: admin.name } } });
-  return { bp: m.bp, status: m.status, code: m.code, invite: inviteLink(society, m, m.code) };
+  return { bp: m.bp, status: m.status, code: m.code, invite: await inviteWithLink(sid, society, m, m.code) };
 });
 
 /** Public join page: name, surname and cellphone, as on the old join form. An admin then sends the secret code. */
@@ -623,11 +624,18 @@ export const joinSociety = onCall(async (req) => {
   }
 });
 
-function inviteLink(society, m, code) {
+function inviteLink(society, m, code, token) {
   const site = codes.memberLink(society.memberUrl, m.bp);
+  const link = site && token ? `${site}&k=${token}` : '';
   const msg = `Sawubona ${String(m.name).split(' ')[0]}. Welcome to ${society.name || 'the society'}. Your BP number is ${m.bp} and your secret code is ${code}. ` +
-    `Use them with your cellphone number${site ? ' at ' + site : ''} to see your family, pay and ask for support. Please keep your code private.`;
+    (link ? `The easy way: open ${link} and type the last 4 digits of your cellphone number (the link works once, for ${LINK_HOURS} hours). Or use your BP number, cellphone number and code${site ? ' at ' + site : ''}. `
+      : `Use them with your cellphone number${site ? ' at ' + site : ''} to see your family, pay and ask for support. `) + 'Please keep your code private.';
   return 'https://wa.me/27' + m.cell.slice(1) + '?text=' + encodeURIComponent(msg);
+}
+/** The WhatsApp invite for a member: the code, plus a one-time sign-in link. */
+async function inviteWithLink(sid, society, m, code) {
+  const token = society.memberUrl ? await createLoginLink(sid, m.bp) : '';
+  return inviteLink(society, m, code, token);
 }
 
 export const adminMember = onCall(async (req) => {
@@ -660,9 +668,10 @@ export const adminMember = onCall(async (req) => {
     if (!m) fail('Member not found.');
     await db().doc(`societies/${sid}/private/codes/members/${B}`).set({ hash: await codes.hashCode(await pepper(), sid, B, code), setAt: new Date() });
     await db().doc(`societies/${sid}/private/limits/members/${B}`).set({ fails: [] });
+    await db().doc(`societies/${sid}/members/${B}`).set({ cv: (Number(m.cv) || 0) + 1 }, { merge: true }); // phones that stayed signed in with the old code are signed out
     await log(sid, admin, 'Gave a new secret code', B);
     await db().doc(`societies/${sid}/codeRequests/${B}`).set({ status: 'done', doneBy: admin.name, doneAt: new Date() }, { merge: true }).catch(() => {});
-    return { code, invite: inviteLink(society, m, code) };
+    return { code, invite: await inviteWithLink(sid, society, m, code) };
   }
   if (op === 'dismissCodeRequest') {
     await db().doc(`societies/${sid}/codeRequests/${B}`).set({ status: 'dismissed', doneBy: admin.name, doneAt: new Date() }, { merge: true });
@@ -762,4 +771,4 @@ export const adminRunHoldCheck = onCall(async (req) => {
 });
 
 
-export { asAdmin, log, withMember, newCode, pepper, inviteLink };
+export { asAdmin, log, withMember, newCode, pepper, inviteLink, inviteWithLink };

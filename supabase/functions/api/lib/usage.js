@@ -28,7 +28,7 @@ export async function track(sid, event, bp) {
 
 /** Screens that may be counted (anything else is ignored). Member pages are "m", admin pages are "a". */
 export const VIEW_SCREENS = {
-  m: ['home', 'signin', 'newcode', 'popia', 'privacy', 'family', 'pay', 'report', 'status', 'find', 'join'],
+  m: ['home', 'signin', 'link', 'newcode', 'popia', 'privacy', 'family', 'pay', 'report', 'status', 'find', 'join'],
   a: ['home', 'todo', 'find', 'member', 'reg', 'nofam', 'calls', 'report', 'log', 'add', 'admins', 'send', 'week', 'dups', 'deposits', 'errors', 'usage', 'ideas', 'pin',
     'popiastats', 'bank', 'notice', 'tools', 'paused', 'helpcell'],
 };

@@ -140,6 +140,12 @@ function audit() {
   const linked = await lk.evaluate(() => ({ bp: document.getElementById('in-bp').value, url: location.search, shown: !document.getElementById('v-signin').classList.contains('hide') }));
   if (linked.bp !== 'BP-0101' || linked.url || !linked.shown) { famBad = true; console.log('INVITE LINK: expected BP-0101 filled in, sign-in shown and no ?bp in the address, got ' + JSON.stringify(linked)); }
   await shot(lk, 'm-invite-link');
+  // The one-time link from the invite message (/?bp=0101&k=...) opens the "type the last 4 digits" screen and cleans the address.
+  const lk2 = await make(() => {});
+  await lk2.goto(`${BASE}/member/index.html?bp=0101&k=abcdefghjkmnpqrstuvw`); await lk2.waitForTimeout(900);
+  const linked2 = await lk2.evaluate(() => ({ url: location.search, shown: !document.getElementById('v-link').classList.contains('hide'), bp: document.getElementById('lk-bp').textContent }));
+  if (!linked2.shown || linked2.url || linked2.bp !== 'BP-0101') { famBad = true; console.log('SIGN-IN LINK: expected the last-4-digits screen for BP-0101 and a clean address, got ' + JSON.stringify(linked2)); }
+  await shot(lk2, 'm-signin-link');
   // Member who owes the registration fee: the "Pay now" card must be visible without scrolling.
   const tok5 = 'e30.' + Buffer.from(JSON.stringify({ bp: 'BP-0108', role: 'member' })).toString('base64url') + '.s';
   const o = await make((t) => { sessionStorage.setItem('memberToken', JSON.stringify(t)); }, tok5);
