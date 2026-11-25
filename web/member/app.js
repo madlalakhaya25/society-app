@@ -2,7 +2,7 @@
 // Member site. Everything goes through the society's server, which only ever returns this
 // member's own data.
 import { call, member, db, doc, getDoc, collection, query, where, getDocs, VERSION, trackView } from './backend.js';
-import { SOCIETY_ID, SOCIETY_NAME } from './config.js';
+import { SOCIETY_ID, SOCIETY_NAME, LANGUAGE_PICKER } from './config.js';
 import { LANGS, startLang, setLang, watch, getLang, locale, toEnglish, t } from './i18n.js';
 
 const $ = (id) => document.getElementById(id);
@@ -581,7 +581,11 @@ $('welcome-x').onclick = () => { $('welcome').classList.add('hide'); try { local
 (async () => {
   const sel = $('lang'); if (!sel) return;
   sel.innerHTML = LANGS.map(([c, n]) => `<option value="${c}">${n}</option>`).join('');
-  const l = startLang(); sel.value = l;
+  // With the picker off, members always see English; ?lang=zu (kept for this visit only) previews a language for reviewers.
+  const preview = (() => { try { const q = new URLSearchParams(location.search).get('lang'); if (q) sessionStorage.setItem('bp-lang-preview', q); return sessionStorage.getItem('bp-lang-preview') || ''; } catch { return ''; } })();
+  const l = LANGUAGE_PICKER ? startLang() : (LANGS.some(([c]) => c === preview) ? preview : 'en');
+  $('langrow').classList.toggle('hide', !LANGUAGE_PICKER);
+  sel.value = l;
   if (l !== 'en') await setLang(l, { remember: false });
   sel.onchange = () => setLang(sel.value);
   watch();

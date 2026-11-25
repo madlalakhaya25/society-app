@@ -2,6 +2,11 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.22.4] - 2026-11-25
+
+### Changed
+- The language picker on the member home page is hidden for now, and members always see English, while the isiZulu, isiXhosa, Sesotho and Setswana texts wait for a read-through by first-language speakers. The translations are still in the app: opening the member page with ?lang=zu (or xh, st, tn) shows that language for that visit, so reviewers can look at it. To switch the picker back on, set LANGUAGE_PICKER to true in web/member/config.js.
+
 ## [1.22.3] - 2026-11-25
 
 ### Fixed
