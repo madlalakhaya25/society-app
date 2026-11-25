@@ -2,6 +2,15 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.16.0] - 2026-11-25
+
+### Added
+- Next of kin: an admin can now change the cellphone number from the member page ("Change cellphone"). The number is checked, the change is logged as "Changed next of kin cellphone", and no second admin is needed (same rule as fixing a name).
+
+### Changed
+- Admin member page: each family person is now one tappable row. Tapping it opens a sheet with Fix name, Make next of kin, Change cellphone (next of kin only) and Remove. A list of 14 shows 14 rows and no buttons.
+- The payments now show above the family list. A family list of more than 5 people shows 5, with "Show all 14".
+
 ## [1.15.3] - 2026-11-25
 
 ### Changed

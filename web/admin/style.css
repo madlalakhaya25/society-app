@@ -337,3 +337,6 @@ textarea{width:100%;padding:10px 12px;font:15px/1.4 ui-monospace,Menlo,monospace
 .grid .tile .badge{position:absolute;top:-8px;right:-4px;margin:0;min-width:22px;height:22px;font-size:13px;padding:0 6px;box-shadow:0 0 0 2px var(--bg,#fff)}
 .grid .tile{padding:8px 10px}
 .sec{margin-top:12px}
+
+.frow{width:100%;min-height:56px;padding:8px 0;border:0;border-bottom:1px solid var(--line);background:none;font:inherit;color:inherit;text-align:left;cursor:pointer}
+.frow.hide{display:none}

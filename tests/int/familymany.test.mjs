@@ -38,3 +38,13 @@ test('nothing is sent if one person is wrong, if there are two next of kin, or i
   const many = Array.from({ length: 12 }, (_, i) => P('Person' + String.fromCharCode(97 + i), 'Cousin', 'dependent'));
   assert.match(await errOf(A.call('adminFamily', { sid: SID, bp: 'BP-0001', op: 'addMany', persons: many })), /only 11 more can be added/);
 });
+
+test('the next of kin cellphone can be changed: a valid number is saved, a bad one is refused, only for the next of kin', async () => {
+  const m0 = (await A.read({ path: `societies/${SID}/members/BP-0001` })).data;
+  const nok = m0.family.find((p) => p.role === 'next-of-kin'), dep = m0.family.find((p) => p.role !== 'next-of-kin');
+  await A.call('adminFamily', { sid: SID, bp: 'BP-0001', op: 'cell', personId: nok.id, person: { cell: '+27 83 555 1212' } });
+  const m1 = (await A.read({ path: `societies/${SID}/members/BP-0001` })).data;
+  assert.strictEqual(m1.family.find((p) => p.id === nok.id).cell, '0835551212');
+  assert.match(await errOf(A.call('adminFamily', { sid: SID, bp: 'BP-0001', op: 'cell', personId: nok.id, person: { cell: '12345' } })), /valid cellphone/);
+  assert.match(await errOf(A.call('adminFamily', { sid: SID, bp: 'BP-0001', op: 'cell', personId: dep.id, person: { cell: '0835551212' } })), /next of kin/);
+});

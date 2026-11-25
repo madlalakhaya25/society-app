@@ -16,6 +16,7 @@ const fs = require('fs');
 const path = require('path');
 const handle = require('./mock.cjs');
 
+let famBad = false;
 const W = Number(process.env.W || 360);
 const OUT = path.join(__dirname, 'out');
 const BASE = process.env.BASE || 'http://127.0.0.1:8770';
@@ -82,6 +83,16 @@ function audit() {
   for (const [i, n] of [[1, 'family'], [2, 'support']]) { await a.evaluate((i) => { const t = document.querySelectorAll('.tabs button')[i]; if (t) t.click(); }, i); await shot(a, 'a-todo-' + n); }
   await a.evaluate(() => { const b = document.createElement('button'); b.dataset.bp = 'BP-0101'; document.body.appendChild(b); b.click(); b.remove(); });
   await a.waitForTimeout(800); await shot(a, 'a-member');
+  // A member with 14 people: the family list shows rows (no buttons), collapsed to 5 until "Show all 14"; tapping a row opens the sheet.
+  await go(a, 'home'); await a.waitForTimeout(500);
+  await a.evaluate(() => { const b = document.createElement('button'); b.dataset.bp = 'BP-0102'; document.body.appendChild(b); b.click(); b.remove(); });
+  await a.waitForTimeout(800);
+  const famInfo = await a.evaluate(() => ({ rows: document.querySelectorAll('.frow').length, shown: [...document.querySelectorAll('.frow')].filter((r) => r.offsetParent).length, minis: document.querySelectorAll('#famrows .mini').length }));
+  if (famInfo.rows !== 14 || famInfo.shown !== 5 || famInfo.minis) { famBad = true; console.log('FAMILY LIST: expected 14 rows (5 shown) and no buttons, got ' + JSON.stringify(famInfo)); }
+  await shot(a, 'a-member-14');
+  await a.click('#fam-all'); await a.waitForTimeout(200);
+  await a.click('.frow'); await a.waitForTimeout(300); await shot(a, 'a-member-sheet');
+  await a.keyboard.press('Escape');
 
   // Member, signed out.
   const m = await make(() => {});
@@ -100,7 +111,7 @@ function audit() {
   const payBottom = await o.evaluate(() => { const b = document.querySelector('#paynow button'); const r = b && !b.closest('.hide') ? b.getBoundingClientRect() : null; return r ? r.bottom : -1; });
   await browser.close();
 
-  let bad = 0;
+  let bad = famBad ? 1 : 0;
   if (payBottom < 0 || payBottom > 740) { bad++; console.log(`PAY NOW NOT VISIBLE without scrolling at ${W}x740 (button bottom: ${payBottom})`); }
   for (const r of report) {
     const over2 = r.long.filter(([n]) => n > 2), two = r.long.filter(([n]) => n === 2);
