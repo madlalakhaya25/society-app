@@ -13,6 +13,9 @@ const NO_MATCH = 'We could not match those details. Please check your BP number,
  * Member sign-in: BP number + cellphone + secret code -> a token that can read only this member's data.
  * Wrong codes block only that member (5 an hour, 15 in 6 hours). Admins are alerted when many codes fail.
  */
+/** An error that also carries the reason it was refused, so the server can count reasons. The message is not changed. */
+function refused(code, message, reason) { const e = new HttpsError(code, message); e.reason = reason; return e; }
+
 export const memberSignIn = onCall(async (req) => {
   const sid = String(req.data?.sid || '');
   const bp = codes.normBp(req.data?.bp);
@@ -28,7 +31,7 @@ export const memberSignIn = onCall(async (req) => {
   const [m, c, l] = await db.getAll(memberRef, codeRef, limitRef);
   const fails = codes.pruneFails((l.exists && l.data().fails) || [], now);
   if (codes.isBlocked(fails, now)) {
-    throw new HttpsError('resource-exhausted', 'Too many wrong tries for this BP number. Please wait an hour, or ask an admin for help.');
+    throw refused('resource-exhausted', 'Too many wrong tries for this BP number. Please wait an hour, or ask an admin for help.', 'failBlocked');
   }
 
   // As in the old app, the member's own cellphone or their next of kin's cellphone works.
@@ -41,7 +44,8 @@ export const memberSignIn = onCall(async (req) => {
     fails.push(now);
     await limitRef.set({ fails }, { merge: true });
     await countSocietyFailure(sid, now);
-    throw new HttpsError('permission-denied', NO_MATCH);
+    // Only a count of why (never shown to the member: the message stays the same for every reason).
+    throw refused('permission-denied', NO_MATCH, !m.exists || m.data().status === 'left' ? 'failNoMember' : !cellOk ? 'failCell' : 'failCode');
   }
   if (fails.length) await limitRef.set({ fails: [] }, { merge: true });
 
