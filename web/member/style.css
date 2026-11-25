@@ -259,3 +259,7 @@ input[type=checkbox],input[type=radio]{width:26px;height:26px;min-height:0;flex:
 .check{align-items:center;gap:12px}
 .check>span{flex:1;min-width:0;line-height:1.3}
 .check small{display:block;font-weight:500;font-size:14px}
+/* Account tables: long words in another language wrap, and a wide table scrolls inside its own box */
+.mypays{overflow-x:auto}
+.mypays .t{width:100%}
+.mypays .t th,.mypays .t td{overflow-wrap:anywhere;vertical-align:top}

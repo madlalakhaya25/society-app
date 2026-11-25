@@ -3,7 +3,7 @@
 // member's own data.
 import { call, member, db, doc, getDoc, collection, query, where, getDocs, VERSION, trackView } from './backend.js';
 import { SOCIETY_ID, SOCIETY_NAME } from './config.js';
-import { LANGS, startLang, setLang, applyDom, getLang, t } from './i18n.js';
+import { LANGS, startLang, setLang, watch, getLang, locale, toEnglish, t } from './i18n.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -118,16 +118,16 @@ async function renderAcct() {
   if (fee && !paid) need.push(pending.has('REG') ? 'wait for your registration fee to be checked' : 'pay the registration fee');
   if (!live) need.push('register your family list');
   const paused = fee && !paid && ms((ME.regFee || {}).due) && ms((ME.regFee || {}).due) < Date.now();
-  const dueTxt = paused ? new Date(ms(ME.regFee.due)).toLocaleDateString('en-ZA', { day: 'numeric', month: 'long' }) : '';
+  const dueTxt = paused ? new Date(ms(ME.regFee.due)).toLocaleDateString(locale(), { day: 'numeric', month: 'long' }) : '';
   const head = paused ? (pending.has('REG') ? '<p class="st paused"><b>Your membership is paused.</b> Thank you, your registration fee is being checked. An admin will reactivate you once it is confirmed.</p>'
-      : `<p class="st paused"><b>Your membership is paused.</b> The R${esc(SOC.regFee)} registration fee was due by ${esc(dueTxt)}. Open "Send a payment" and send your proof of payment. An admin will reactivate you once it is checked.</p>`)
+      : `<p class="st paused"><b>Your membership is paused.</b> The R${esc(SOC.regFee)} registration fee was due by ${esc(dueTxt)}. Open "Pay a contribution" and send your proof of payment. An admin will reactivate you once it is checked.</p>`)
     : ME.status === 'waiting' ? '<p class="st wait">You are on the waiting list. An admin will let you know when a place opens.</p>'
-    : need.length ? `<p class="st todo">To be fully active: ${esc(need.join(' and '))}.</p>` : '<p class="st ok">✓ You are fully active. Your family is supported.</p>';
+    : need.length ? `<p class="st todo">To be fully active: ${esc(need.map((x) => t(x)).join(' ' + t('and') + ' '))}.</p>` : '<p class="st ok">✓ You are fully active. Your family is supported.</p>';
   const all = ACCT.payments.slice().sort((a, b) => ms(b.receivedAt) - ms(a.receivedAt));
   const label = { 'to-check': 'Being checked', confirmed: 'Confirmed', rejected: 'Not accepted' };
   const hist = all.length ? `<details class="mypays"><summary>All my payments (${all.length})</summary><table class="t"><thead><tr><th align="left">Payment</th><th align="left">For</th><th align="right">Amount</th></tr></thead><tbody>${all.map((p) => `<tr><td><b>${esc(p.no)}</b><br><span class="pst ${esc(p.status)}">${esc(label[p.status] || p.status)}</span></td><td>${esc((p.items || []).map((n) => (n === 'REG' ? 'Registration fee' : /^ADV[1-6]$/.test(n) ? `${n[3]} contribution${n[3] > 1 ? 's' : ''} paid in advance` : n)).join(', '))}<br><span class="muted">${esc(p.paidOn || '')}</span></td><td align="right">R${esc(p.amount)}</td></tr>`).join('')}</tbody></table></details>` : '';
   const cl = (ME.creditLog || []).slice().reverse();
-  const credHist = cl.length ? `<details class="mypays"><summary>My credit (R${esc(ME.credit || 0)})</summary><table class="t"><tbody>${cl.map((c) => `<tr><td>${esc(c.reason)}<br><span class="muted">${esc(ms(c.at) ? new Date(ms(c.at)).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short' }) : '')}</span></td><td align="right">${c.amount < 0 ? '−' : '+'}R${esc(Math.abs(c.amount))}</td></tr>`).join('')}</tbody></table></details>` : '';
+  const credHist = cl.length ? `<details class="mypays"><summary>My credit (R${esc(ME.credit || 0)})</summary><table class="t"><tbody>${cl.map((c) => `<tr><td>${esc(c.reason)}<br><span class="muted">${esc(ms(c.at) ? new Date(ms(c.at)).toLocaleDateString(locale(), { day: 'numeric', month: 'short' }) : '')}</span></td><td align="right">${c.amount < 0 ? '−' : '+'}R${esc(Math.abs(c.amount))}</td></tr>`).join('')}</tbody></table></details>` : '';
   renderPayNow({ fee, paid, paused, pending, dueTxt, owedCalls: ACCT.calls.filter((c) => !(ME.calls || {})[c.id] && ME.status === 'active' && !pending.has(c.id)) });
   $('signout').textContent = `${ME.bp} · Sign out`;
   nudge('tile-pay', owed + (fee && !paid && !pending.has('REG') ? 1 : 0));
@@ -139,10 +139,10 @@ async function renderAcct() {
 
 /** A gold card at the top when something is owed (uses what loadAcct already loaded; no new server call). */
 function renderPayNow({ fee, paid, pending, owedCalls }) {
-  const box = $('paynow'), day = (t) => (ms(t) ? new Date(ms(t)).toLocaleDateString('en-ZA', { weekday: 'short', day: 'numeric', month: 'short' }) : '');
+  const box = $('paynow'), day = (t) => (ms(t) ? new Date(ms(t)).toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' }) : '');
   let text = '';
-  if (fee && !paid && !pending.has('REG')) { const d = day((ME.regFee || {}).due); text = `R${SOC.regFee} registration fee.${d ? ` Due ${d}.` : ''}`; }
-  else if (owedCalls.length) { const c = owedCalls[0], d = day(c.due); text = `R${c.amount || SOC.levy} contribution for the late ${c.person}.${d ? ` Due ${d}.` : ''}${owedCalls.length > 1 ? ` And ${owedCalls.length - 1} more.` : ''}`; }
+  if (fee && !paid && !pending.has('REG')) { const d = day((ME.regFee || {}).due); text = t('R{amount} registration fee.', { amount: SOC.regFee }) + (d ? ' ' + t('Due {date}.', { date: d }) : ''); }
+  else if (owedCalls.length) { const c = owedCalls[0], d = day(c.due); text = t('R{amount} contribution for the late {who}.', { amount: c.amount || SOC.levy, who: c.person }) + (d ? ' ' + t('Due {date}.', { date: d }) : '') + (owedCalls.length > 1 ? ' ' + t('And {n} more.', { n: owedCalls.length - 1 }) : ''); }
   if (!text) { box.classList.add('hide'); return; }
   box.innerHTML = `<p>${esc(text)}</p><button class="btn" type="button" data-go="pay">Pay now</button>`;
   box.classList.remove('hide');
@@ -293,7 +293,7 @@ function famRow(i, nok) {
     <input type="hidden" data-f="role" value="${nok ? 'next-of-kin' : 'dependent'}">
     <input type="text" data-f="name" placeholder="First name(s)" autocomplete="off" aria-label="First name(s)">
     <input type="text" data-f="surname" placeholder="Surname" value="${esc(sn)}" autocomplete="off" aria-label="Surname">
-    <select data-f="relationship" aria-label="Relationship to you"><option value="">Relationship…</option>${RELS.map((r) => `<option>${r}</option>`).join('')}</select>
+    <select data-f="relationship" aria-label="Relationship to you"><option value="">Relationship…</option>${RELS.map((r) => `<option value="${r}">${r}</option>`).join('')}</select>
     ${nok ? '<input type="tel" inputmode="tel" data-f="cell" placeholder="Cellphone (optional)" aria-label="Cellphone number">' : ''}</div>`;
 }
 const draftKey = () => 'bp-fam-draft-' + (ME && ME.bp);
@@ -317,7 +317,7 @@ function renderFamilyForm() {
   $('fam-locked').classList.toggle('hide', !locked);
   const note = $('fam-locknote');
   note.classList.toggle('hide', locked || !lockAt());
-  if (lockAt() && !locked) note.textContent = `Family lists close on ${new Date(lockAt() - 60000).toLocaleDateString('en-ZA', { day: 'numeric', month: 'long' })} at ${new Date(lockAt() - 60000).toLocaleTimeString('en-ZA', { hour: '2-digit', minute: '2-digit' })}. After that only admins can add or change people.`;
+  if (lockAt() && !locked) note.textContent = `Family lists close on ${new Date(lockAt() - 60000).toLocaleDateString(locale(), { day: 'numeric', month: 'long' })} at ${new Date(lockAt() - 60000).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })}. After that only admins can add or change people.`;
   $('e-fam').textContent = ''; $('fam-ok').checked = false; $('fr-out').classList.add('hide');
   if (!open) return;
   const live = (ME.family || []).filter((p) => !p.deceasedAt);
@@ -331,7 +331,7 @@ function renderFamilyForm() {
     $('fam-rows').insertAdjacentHTML('beforeend', famRow(++n, false));
   };
   const until = ME.familyOpenUntil && ME.familyOpenUntil.toMillis ? ME.familyOpenUntil.toMillis() : 0;
-  if (live.length && until) $('fam-open-h').textContent = `You can add people until ${new Date(until).toLocaleDateString('en-ZA', { day: 'numeric', month: 'long' })}. People already on your list stay on it.`;
+  if (live.length && until) $('fam-open-h').textContent = `You can add people until ${new Date(until).toLocaleDateString(locale(), { day: 'numeric', month: 'long' })}. People already on your list stay on it.`;
 }
 $('b-fam').onclick = async () => {
   $('e-fam').textContent = '';
@@ -350,7 +350,7 @@ $('b-fam').onclick = async () => {
 $('b-fr').onclick = async () => {
   $('e-fr').textContent = ''; $('fr-out').classList.add('hide');
   try {
-    await run('memberRequestAddPerson', { name: $('fr-n').value, surname: $('fr-s').value, relationship: $('fr-r').value }, 'Sending…');
+    await run('memberRequestAddPerson', { name: $('fr-n').value, surname: $('fr-s').value, relationship: toEnglish($('fr-r').value) }, t('Sending…'));
     $('fr-out').textContent = 'Sent. An admin will check and add this person.'; $('fr-out').classList.remove('hide');
     $('fr-n').value = ''; $('fr-s').value = ''; $('fr-r').value = '';
   } catch (e) { fail('e-fr', e); }
@@ -404,14 +404,14 @@ async function renderPay() {
     ADVMAX = levy > 0 && ME.status === 'active' && !paused ? Math.max(0, 6 - Math.floor(Number(ME.credit || 0) / levy) - waitingAdv) : 0;
     if (Number(SOC.regFee) > 0 && ME.status === 'active' && (ME.regFee || {}).status !== 'paid' && !pending.has('REG')) {
       const due = (ME.regFee || {}).due, ms = due && due.toMillis ? due.toMillis() : 0;
-      const when = ms ? new Date(ms).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+      const when = ms ? new Date(ms).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' }) : '';
       OWED.push({ no: 'REG', label: 'Once-off registration fee' + (when ? (ms < Date.now() ? ` (was due by ${when})` : ` (pay by ${when})`) : ''), amount: Number(SOC.regFee) });
     }
     calls.docs.forEach((d) => { const c = d.data(); if (!(ME.calls || {})[d.id] && !pending.has(d.id) && ME.status === 'active') OWED.push({ no: d.id, label: `Bereavement contribution for the late ${c.person}`, amount: Number(c.amount || SOC.levy) }); });
     // Exactly one thing owed: no list to tick, just a line with the amount (a hidden ticked box keeps the totals working).
     $('pay-owed').innerHTML = OWED.length === 1
-      ? `<p class="oneowe"><span class="amt">R${esc(OWED[0].amount)}</span> · ${esc(OWED[0].label)}<input type="checkbox" data-i="0" checked hidden></p>`
-      : OWED.map((o, i) => `<label class="check"><input type="checkbox" data-i="${i}" checked><span><span class="amt">R${esc(o.amount)}</span> · ${esc(o.label)}</span></label>`).join('');
+      ? `<p class="oneowe"><span class="amt">R${esc(OWED[0].amount)}</span> · <span>${esc(OWED[0].label)}</span><input type="checkbox" data-i="0" checked hidden></p>`
+      : OWED.map((o, i) => `<label class="check"><input type="checkbox" data-i="${i}" checked><span><span class="amt">R${esc(o.amount)}</span> · <span>${esc(o.label)}</span></span></label>`).join('');
     $('pay-adv-box').classList.toggle('hide', !ADVMAX);
     $('pay-adv-box').innerHTML = ADVMAX ? `<button type="button" class="linkbtn" id="adv-open" aria-expanded="false">Pay ahead for later contributions</button><div class="hide" id="adv-body"><label class="field">Pay ahead (optional)<select id="pay-adv"><option value="0">No, only what is due</option>${Array.from({ length: ADVMAX }, (_, i) => `<option value="${i + 1}">${i + 1} contribution${i ? 's' : ''} in advance (R${(i + 1) * levy})</option>`).join('')}</select></label><p class="hint">Money paid ahead is kept as credit and pays your next contribution calls by itself. You can hold up to 6 at a time.</p></div>` : '';
     if ($('adv-open')) $('adv-open').onclick = () => { $('adv-body').classList.remove('hide'); $('adv-open').classList.add('hide'); };
@@ -440,8 +440,9 @@ $('b-pay').onclick = async () => {
     const file = await readFile('pay');
     const r = await run('submitPayment', { rid: rid(), items, amount: payTotal(), paidOn: $('pay-date').value, method: how.value, file }, 'Sending your proof of payment…');
     clearPick('pay');
-    done('Payment received', `Payment ${r.payNo} received`, `R${r.amount} for ${chosen.map((o) => o.no === 'REG' ? 'the registration fee' : o.no).concat(advN() ? [advN() + ' contribution' + (advN() > 1 ? 's' : '') + ' in advance'] : []).join(', ')}. Membership: ${ME.bp}.`,
-      'An admin will check your proof of payment and mark it as paid. Please keep your payment number.');
+    const what = chosen.map((o) => (o.no === 'REG' ? t('the registration fee') : o.no)).concat(advN() ? [t(advN() > 1 ? '{n} contributions in advance' : '{n} contribution in advance', { n: advN() })] : []).join(', ');
+    done(t('Payment received'), t('Payment {no} received', { no: r.payNo }), t('R{amount} for {what}. Membership: {bp}.', { amount: r.amount, what, bp: ME.bp }),
+      t('An admin will check your proof of payment and mark it as paid. Please keep your payment number.'));
   } catch (e) { fail('e-pay', e); }
 };
 
@@ -470,8 +471,8 @@ $('b-report').onclick = async () => {
     const who = $('rep-person').selectedOptions[0].textContent;
     const r = await run('submitRequest', { rid: rid(), personId: $('rep-person').value, dateOfDeath: dod, claimant: $('rep-name').value, claimantCell: $('rep-cell').value, consent: $('rep-ok').checked, file }, 'Sending your request…');
     clearPick('rep');
-    done('Request received', `Request ${r.requestNo} received`, `For the late ${who}. Membership: ${ME.bp}.`,
-      'Our admins will check a few details and phone you. Please keep your request number.');
+    done(t('Request received'), t('Request {no} received', { no: r.requestNo }), t('For the late {who}. Membership: {bp}.', { who, bp: ME.bp }),
+      t('Our admins will check a few details and phone you. Please keep your request number.'));
     ME = null; await loadMe();
   } catch (e) { fail('e-report', e); }
 };
@@ -483,7 +484,7 @@ function dodValue() {
   return !w ? '' : w.value === 'today' ? dayIso(0) : w.value === 'yesterday' ? dayIso(1) : $('rep-dod').value;
 }
 function dodWords() {
-  const v = dodValue(); return v ? new Date(v + 'T12:00:00').toLocaleDateString('en-ZA', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : '';
+  const v = dodValue(); return v ? new Date(v + 'T12:00:00').toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : '';
 }
 document.querySelectorAll('input[name="rep-when"]').forEach((r) => r.addEventListener('change', () => {
   $('rep-other').classList.toggle('hide', !(r.value === 'other' && r.checked));
@@ -501,7 +502,7 @@ function done(h, box, what, next) {
   }
   void ic.offsetWidth; ic.classList.add('go');
   try { navigator.vibrate && navigator.vibrate([40, 30, 80]); } catch { /* not supported */ }
-  $('ok-wa').href = 'https://wa.me/?text=' + encodeURIComponent(`${SOCIETY_NAME || 'Busizwe Phuthuma'}: ${box}. ${what} Please keep this number.`);
+  $('ok-wa').href = 'https://wa.me/?text=' + encodeURIComponent(`${SOCIETY_NAME || 'Busizwe Phuthuma'}: ${box}. ${what} ${t('Please keep this number.')}`);
   show('done');
 }
 
@@ -583,5 +584,5 @@ $('welcome-x').onclick = () => { $('welcome').classList.add('hide'); try { local
   const l = startLang(); sel.value = l;
   if (l !== 'en') await setLang(l, { remember: false });
   sel.onchange = () => setLang(sel.value);
-  new MutationObserver((muts) => { if (getLang() === 'en') return; for (const m of muts) for (const n of m.addedNodes) if (n.nodeType === 1) applyDom(n); }).observe(document.body, { childList: true, subtree: true });
+  watch();
 })();
