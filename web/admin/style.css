@@ -394,3 +394,9 @@ body.hasnav #undo{bottom:calc(78px + env(safe-area-inset-bottom))}
 #botnav .nb.zero{display:none}
 .tabs button{padding:0 8px;display:flex;align-items:center;justify-content:center;gap:4px}
 .tabs .tc{margin-left:0}
+
+/* A tick or choice box is always a small box, even inside a card whose fields are full width */
+input[type=checkbox],input[type=radio]{width:26px;height:26px;min-height:0;flex:none}
+.check{align-items:center;gap:12px}
+.check>span{flex:1;min-width:0;line-height:1.3}
+.check small{display:block;font-weight:500;font-size:14px}

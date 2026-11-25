@@ -18,6 +18,7 @@ const handle = require('./mock.cjs');
 
 let famBad = false, payBad = false;
 const W = Number(process.env.W || 360);
+const LANG_CODE = process.env.LANG_CODE || '';
 const OUT = path.join(__dirname, 'out');
 const BASE = process.env.BASE || 'http://127.0.0.1:8770';
 fs.mkdirSync(OUT, { recursive: true });
@@ -50,6 +51,22 @@ function audit() {
     getComputedStyle(e).position !== 'fixed' && !scrollsX(e)).slice(0, 3).map((e) => e.tagName.toLowerCase() + '.' + e.className);
   const small = btns.concat([...document.querySelectorAll('input,select')].filter(visible))
     .filter((e) => { const r = e.getBoundingClientRect(); if (r.width <= 2 || e.type === 'checkbox' || e.type === 'radio') { const l = e.closest('label'); return l ? l.getBoundingClientRect().height < 44 : (r.width <= 2 ? false : r.height < 40); } return r.height < 40; }).map((e) => (e.textContent || e.name || e.id || '').trim().slice(0, 30));
+  // A tick or choice box must stay a small box (a box stretched across the row pushes its text away).
+  for (const e of document.querySelectorAll('input[type=checkbox],input[type=radio]')) { const r = e.getBoundingClientRect(); if (visible(e) && r.width > 2 && r.width > 44) wide.push('tick box is too wide: ' + (e.id || e.name || '?')); }
+  // Nothing may sit on top of something else: two buttons, links, fields or labels whose boxes overlap (unless one is inside the other, or it is a count badge or a fixed bar).
+  {
+    const label = (e) => (e.id ? '#' + e.id : e.tagName.toLowerCase() + (e.className && typeof e.className === 'string' ? '.' + e.className.split(' ')[0] : '')) + ':' + (e.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 18);
+    const els = [...document.querySelectorAll('button,a,input,select,textarea,label,summary')].filter((e) => visible(e) && !e.closest('.badge,.nudge,.nb,[aria-hidden=true],.sr,.sr-only') && getComputedStyle(e).position !== 'fixed' && !e.closest('#botnav,#toast,#undo,#failnote') && !(e.closest('details:not([open])') && e.tagName !== 'SUMMARY') && !e.classList.contains('pwbtn') && e.getBoundingClientRect().width > 2 && e.getBoundingClientRect().height > 2);
+    const rects = els.map((e) => e.getBoundingClientRect());
+    let found = 0;
+    for (let i = 0; i < els.length && found < 3; i++) for (let j = i + 1; j < els.length && found < 3; j++) {
+      if (els[i].contains(els[j]) || els[j].contains(els[i])) continue;
+      if ((els[i].closest('#ask,#lb') || null) !== (els[j].closest('#ask,#lb') || null)) continue; // a pop-up sheet sits over the page by design
+      const A = rects[i], B = rects[j];
+      const w = Math.min(A.right, B.right) - Math.max(A.left, B.left), h = Math.min(A.bottom, B.bottom) - Math.max(A.top, B.top);
+      if (w > 4 && h > 4) { wide.push('overlap: ' + label(els[i]) + ' with ' + label(els[j])); found++; }
+    }
+  }
   // The admin bottom bar must not cover the end of the page: the page needs bottom padding at least as tall as the bar.
   const nav = document.getElementById('botnav');
   if (nav && !nav.classList.contains('hide') && parseFloat(getComputedStyle(document.body).paddingBottom) < nav.offsetHeight) wide.push('bottom bar covers the end of the page');
@@ -64,6 +81,7 @@ function audit() {
     await ctx.route('http://127.0.0.1:54321/**', (r) => (r.request().method() === 'OPTIONS'
       ? r.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' } })
       : handle(r, issues)));
+    if (LANG_CODE) await ctx.addInitScript((c) => { try { localStorage.setItem('bp-lang', c); } catch (e) { /* ignore */ } }, LANG_CODE); // run the member pages in another language
     await ctx.addInitScript(init, arg);
     const pg = await ctx.newPage();
     pg.on('pageerror', (e) => issues.push('pageerror: ' + e.message));
@@ -73,8 +91,12 @@ function audit() {
     await pg.waitForTimeout(500);
     const a = await pg.evaluate(audit);
     report.push({ name, ...a });
-    await pg.screenshot({ path: path.join(OUT, `${W}-${name}.png`), fullPage: true });
+    await pg.screenshot({ path: path.join(OUT, `${W}${LANG_CODE ? '-' + LANG_CODE : ''}-${name}.png`), fullPage: true });
   };
+
+  // Admin, signed out: the sign-in screen.
+  const lg = await make(() => {});
+  await lg.goto(`${BASE}/admin/index.html`); await lg.waitForTimeout(1200); await shot(lg, 'a-login');
 
   // Admin, signed in as a full admin (the session is fake; every server call is answered by mock.js).
   const a = await make(() => { localStorage.setItem('adminSession', JSON.stringify({ access: 'x', refresh: 'y', exp: Date.now() + 864e5, email: 'owner@example.com' })); });

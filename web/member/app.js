@@ -3,6 +3,7 @@
 // member's own data.
 import { call, member, db, doc, getDoc, collection, query, where, getDocs, VERSION, trackView } from './backend.js';
 import { SOCIETY_ID, SOCIETY_NAME } from './config.js';
+import { LANGS, startLang, setLang, applyDom, getLang } from './i18n.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -550,3 +551,13 @@ try { if (!localStorage.getItem('bp-welcome')) $('welcome').classList.remove('hi
 $('welcome-x').onclick = () => { $('welcome').classList.add('hide'); try { localStorage.setItem('bp-welcome', '1'); } catch { /* ignore */ } };
 
 { const c = document.querySelector('.copy'); if (c) c.append(` Version ${VERSION}`); }
+
+/* Language: the choice is kept on this phone. Text that the page adds later is translated as it appears. */
+(async () => {
+  const sel = $('lang'); if (!sel) return;
+  sel.innerHTML = LANGS.map(([c, n]) => `<option value="${c}">${n}</option>`).join('');
+  const l = startLang(); sel.value = l;
+  if (l !== 'en') await setLang(l, { remember: false });
+  sel.onchange = () => setLang(sel.value);
+  new MutationObserver((muts) => { if (getLang() === 'en') return; for (const m of muts) for (const n of m.addedNodes) if (n.nodeType === 1) applyDom(n); }).observe(document.body, { childList: true, subtree: true });
+})();
