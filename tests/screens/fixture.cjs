@@ -29,6 +29,7 @@ pay('P-0452', 'BP-0101', 'Thandi Mokoena', ['L-0007'], 150, 'to-check', '', 'EFT
 pay('P-0453', 'BP-0105', 'Nandi Khumalo', ['L-0007'], 75, 'to-check', 'two@example.com', 'Cash to an admin', '2026-11-25T10:02Z');
 pay('P-0454', 'BP-0104', 'Jabu Nkosi', ['REG'], 65, 'to-check', '', 'EFT / app', '2026-11-25T11:40Z');
 for (let i = 0; i < 12; i++) pay('P-0' + (400 + i), 'BP-0' + (101 + (i % 10)), 'Member', ['REG'], 65, 'confirmed', '', 'EFT / app', `2026-11-${String(10 + i).padStart(2, '0')}T09:00Z`);
+put(`${P}/codeRequests/BP-0103`, { bp: 'BP-0103', member: 'Lindiwe Zulu', status: 'waiting', at: D('2026-11-25T08:30Z') });
 put(`${P}/approvals/a1`, { id: 'a1', bp: 'BP-0102', member: 'Sipho Dlamini', kind: 'add', person: { name: 'Ayanda Dlamini', relationship: 'Child', role: 'dependent' }, status: 'waiting', keyedBy: 'Helper', keyedByEmail: 'helper@example.com', at: D('2026-11-25T08:30Z') });
 put(`${P}/approvals/a1b`, { id: 'a1b', bp: 'BP-0102', member: 'Sipho Dlamini', kind: 'add', person: { name: 'Lwazi Dlamini', relationship: 'Child', role: 'dependent' }, status: 'waiting', keyedBy: 'Helper', keyedByEmail: 'helper@example.com', at: D('2026-11-25T08:30Z') });
 put(`${P}/approvals/a2`, { id: 'a2', bp: 'BP-0106', member: 'Bongani Mthembu', kind: 'remove', person: { name: 'Lerato Mthembu', relationship: 'Sibling', role: 'dependent' }, reason: 'Duplicate entry', status: 'waiting', keyedBy: 'Admin Two', keyedByEmail: 'two@example.com', at: D('2026-11-25T09:30Z') });
