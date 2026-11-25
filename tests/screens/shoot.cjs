@@ -82,7 +82,7 @@ function audit() {
     await ctx.route('http://127.0.0.1:54321/**', (r) => (r.request().method() === 'OPTIONS'
       ? r.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' } })
       : handle(r, issues)));
-    if (LANG_CODE) await ctx.addInitScript((c) => { try { localStorage.setItem('bp-lang', c); } catch (e) { /* ignore */ } }, LANG_CODE); // run the member pages in another language
+    if (LANG_CODE) await ctx.addInitScript((c) => { try { sessionStorage.setItem('bp-lang-preview', c); } catch (e) { /* ignore */ } }, LANG_CODE); // run the member pages in another language (the picker is off, so this is the preview switch)
     await ctx.addInitScript(init, arg);
     const pg = await ctx.newPage();
     pg.on('pageerror', (e) => issues.push('pageerror: ' + e.message));
