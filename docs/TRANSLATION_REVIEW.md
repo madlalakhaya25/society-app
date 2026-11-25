@@ -214,3 +214,117 @@ Changes made after review: 59 (16 high confidence, 43 medium).
 | join | Kopanela | Suggest 'tsenela'. (none found) |
 | request | Kopo | Consistent; also used by gov.za Setswana pages ('Kopo ya ...'). (https://www.gov.za/tn/services/marriage/getting-married (title seen in search results)) |
 | cellphone number vs phone | Mogala / nomore ya mogala | 'Mogala' alone is used for cellphone in some labels; acceptable. (none found) |
+
+## Comparison with Google Translate
+
+As a third opinion, all 332 texts were run through Google Sheets' translate function and compared with ours. Google does **not** offer Setswana in that function, so Setswana was not compared. Only the English texts and the translations were sent: no member data is involved.
+
+How to read it: where Google and our text agree closely, that is a weak sign the wording is common. Where they differ, one of them is wrong, and Google is often the one that is wrong (it mangled the `{values}` in several sentences and translated "the society" as "community"). So this list shows where to look first, not what to change.
+
+| Language | Texts that agree closely (80% or more) | Partly | Differ a lot (under 50%) |
+| --- | --- | --- | --- |
+| isiZulu | 243 of 332 | 72 | 17 |
+| isiXhosa | 223 of 332 | 85 | 24 |
+| Sesotho | 217 of 332 | 94 | 21 |
+
+### Words where Google chose differently (worth a native speaker's opinion)
+
+- **Credit** (money paid ahead): isiZulu Google uses the loanword *ikhredithi*; we use *imali egciniwe*. isiXhosa Google gives *ityala* (debt), which would be wrong. Sesotho Google gives *mokitlane*.
+- **Contribution:** isiXhosa Google uses *umrhumo / imirhumo*, we use *igalelo / amagalelo*. Sesotho Google uses *monehelo / menehelo*, we use *kabelo / likabelo*.
+- **Sign in:** Google uses *ngena ngemvume* (isiZulu and isiXhosa); we use *ngena*.
+- **Brother, sister** (Sesotho): Google *moena, ausi*; we use *abuti, khaitseli*.
+- **Report a death:** isiXhosa Google *xela ukufa*; we use *chaza ukusweleka*.
+
+### The texts that differ most, per language
+
+These are the 25 texts with the lowest agreement (single words and fragments left out). Check these first.
+
+#### isiZulu
+
+| English | Google | Ours |
+| --- | --- | --- |
+| What you owe | Lokho okukweletayo | Okufanele ukukhokhe |
+| Credit | Ikhredithi | Imali egciniwe |
+| Saving… | Ilondoloza... | Iyagcina… |
+| EFT / app | I-EFT / uhlelo lokusebenza | EFT / app |
+| Signing in… | Ukungena ngemvume… | Iyangena… |
+| Dependant | Oxhomeke kuye | Ohlinzekelwayo |
+| bereavement support society. The society’s admins look after your information. | Umphakathi wokusekela abantu abashonelwe. Abaphathi bomphakathi banakekela imininingwane yakho. | inhlangano yosizo uma kukhona ofelwayo. Abaphathi bayo bagcina ulwazi lwakho. |
+| Bereavement support for members | Ukusekelwa kwamalungu ngokufelwa | Usizo lwamalungu ngesikhathi sosizi |
+| Unknown society. | Umphakathi ongaziwa. | Inhlangano ayaziwa. |
+| My payments | Izinkokhelo zami | Ukukhokha kwami |
+| Relationship… | Ubudlelwano… | Ubuhlobo… |
+| Sign in | Ngena ngemvume | Ngena |
+| Sign out | Phuma ngemvume | Phuma |
+| Looking… | Ngibheka… | Kuyabhekwa… |
+| Not accepted | Akwamukeleki | Ayamukelwanga |
+| All my payments ({n}) | Zonke izinkokhelo zami ({n}) | Konke engikukhokhile ({n}) |
+| Saving your family list… | Ilondoloza uhlu lwakho lomndeni… | Iyagcina uhlu lomndeni wakho… |
+| Sign in to see what you have paid and what is still due. | Ngena ngemvume ukuze ubone ukuthi usukhokhile malini nokuthi yini okufanele uyikhokhe. | Ngena ukuze ubone osukhokhile nokusadingeka. |
+| My family | Umkhaya wami | Umndeni wami |
+| Bereavement contribution for the late {who} | Umnikelo wokushonelwa komuntu oshonile {who} | Umnikelo wosizo ngenxa yokushona kuka-{who} |
+| Join the society | Joyina umphakathi | Joyina inhlangano |
+| Not paid yet | Akukakhokhwa okwamanje | Ayikakhokhwa |
+| Need help? WhatsApp an admin | Udinga usizo? WhatsApp nomphathi | Udinga usizo? Bhalela umphathi ku-WhatsApp |
+| R{amount} for {what}. Membership: {bp}. | I-R{amount} ye-{what}. Ubulungu: {bp}. | Okukhokhelwe: {what} (R{amount}). Ubulungu: {bp}. |
+| Choose from phone | Khetha kusuka ocingweni | Khetha efonini |
+
+#### isiXhosa
+
+| English | Google | Ours |
+| --- | --- | --- |
+| Cellphone (optional) | Iselfowuni (ukhetho) | Umnxeba (akunyanzelekanga) |
+| Sister | Usisi | Udade |
+| Credit | Ityala | Ikhredithi |
+| Looking… | Ujonge… | Iyafuna… |
+| What you owe | Oko ukutyalayo | Into ekufuneka uyihlawule |
+| EFT / app | I-EFT / usetyenziso | EFT / app |
+| Signing in… | Ukungena ngemvume… | Iyangena… |
+| Copy the reference | Khuphela ireferensi | Kopa isalathiso |
+| R{amount} contribution for the late {who}. | Umrhumo we-R{amount} womfi {who}. | Igalelo eliyi-R{amount} ngenxa yokusweleka kuka-{who}. |
+| Welcome back, | Siyakwamkela emva, | Wamkelekile kwakhona, |
+| Fees and contributions | Imirhumo kunye neminikelo | Iintlawulo namagalelo |
+| Need help? WhatsApp an admin | Ngaba ufuna uncedo? WhatsApp kunye nomlawuli | Ufuna uncedo? Thumelela umlawuli umyalezo kwi-WhatsApp |
+| Contributions | Iminikelo | Amagalelo |
+| Report a death | Xela ukufa | Chaza ukusweleka |
+| Just the number is fine, e.g. 123 | Inani lilungile, umz. 123 | Inombolo kuphela iyanela, umz. 123 |
+| Bereavement support for members | Inkxaso yokufelwa kwamalungu | Inkxaso yamalungu ngexesha lokuphulukana |
+| Copy {what} | Kopisha {yintoni} | Kopa {what} |
+| Another date | Omnye umhla | Olunye usuku |
+| Unknown society. | Uluntu olungaziwayo. | Umbutho awaziwa. |
+| Father-in-law | Utatazala | Uyisezala |
+| R{amount} registration fee. Due {date}. | Umrhumo wokubhalisa we-R{amount}. Umhla wokugqibela. | Intlawulo yokubhalisa eyi-R{amount}. Kufuneka ihlawulwe ngomhla we-{date}. |
+| Bereavement contribution for the late {who} | Igalelo lokufelwa komfi {who} | Igalelo lenkxaso ngenxa yokusweleka kuka-{who} |
+| To be fully active: {things}. | Ukuba matasa ngokupheleleyo: {izinto}. | Ukuze ubulungu bakho busebenze ngokupheleleyo: {things}. |
+| Thank you. If these details match a member, an admin will send a new secret code | Enkosi. Ukuba ezi nkcukacha zihambelana nelungu, umlawuli uza kuthumela ikhowudi entsha eyimfihlo kwiWhatsApp. Ukuba ino | Enkosi. Ukuba ezi nkcukacha ziyahambelana nelungu, umlawuli uza kuthumela ikhowudi entsha eyimfihlo kwi-WhatsApp. Ukuba  |
+| Not you? | Hayi wena? | Ayinguwe? |
+
+#### Sesotho
+
+| English | Google | Ours |
+| --- | --- | --- |
+| Credit | Mokitlane | Chelete e setseng |
+| Brother | Moena | Abuti |
+| Loading… | Ho ntse ho kenngoa… | Ema hanyane… |
+| Version {v} | Phetolelo {v} | Mofuta {v} |
+| Contributions | Menehelo | Likabelo |
+| Bereavement contribution for the late {who} | Monehelo oa mofu bakeng sa mofu {who} | Kabelo ea tšehetso ka lebaka la lefu la {who} |
+| How long: | Bolelele bo bokae: | Ka nako e kae: |
+| With the death certificate | Ka lengolo la lefu | Le setifikeiti sa lefu |
+| Pay a contribution | Lefa monehelo | Patala kabelo |
+| Sister | Ausi | Khaitseli |
+| Cellphone (optional) | Selefounu (ha ho hlokahale) | Mohala (ha ho qobelloe) |
+| Mother-in-law | M'e matsale | Mme oa molekane |
+| How the app is used: | Mokhoa oo sesebelisoa se sebelisoang ka oona: | Hore app e sebelisoa joang: |
+| EFT / app | EFT / sesebelisoa | EFT / app |
+| Nephew | Motsoal'ae | Mochana |
+| Niece | Motsoal'ae | Mochana |
+| What you owe | Seo u se kolotang | Seo u lokelang ho se patala |
+| Unknown society. | Sechaba se sa tsejoeng. | Mokhatlo ha o tsejoe. |
+| Pay ahead for later contributions | Lefa esale pele bakeng sa menehelo ea morao | Patala esale pele likabelo tse tlang |
+| {name} (request {no}) | {lebitso} (kopo {ntlha}) | {name} (kopo {no}) |
+| Where it is kept: | Moo e bolokoang teng: | E bolokiloe hokae: |
+| You can pay at most {n} contributions in advance, counting any credit you alread | O ka lefa bonyane menehelo ya {n} esale pele, ho balwa mokitlane ofe kapa ofe oo o seng o ntse o na le wona. | U ka patala ho fihlela ho likabelo tse {n} esale pele, ho kenyeletsoa chelete e setseng eo u nang le eona. |
+| My credit (R{amount}) | Mokitlane oa ka (R{amount}) | Chelete ea ka e setseng (R{amount}) |
+| To be fully active: {things}. | Ho ba mafolofolo ka botlalo: {lintho}. | Hore bosetho ba hao bo sebetse ka botlalo: {things}. |
+| Need help? WhatsApp an admin | Na u hloka thuso? WhatsApp le motsamaisi | U hloka thuso? Romella motsamaisi molaetsa ka WhatsApp |
