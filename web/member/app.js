@@ -351,12 +351,13 @@ let OWED = [];
 function trackHtml(list) {
   const recent = list.filter((p) => ['to-check', 'confirmed', 'rejected'].includes(p.status)).sort((a, b) => ms(b.receivedAt) - ms(a.receivedAt)).slice(0, 3);
   if (!recent.length) return '';
-  return '<h2 class="sech" style="margin-top:6px">My payments</h2>' + recent.map((p) => {
+  const card = (p) => {
     const st = p.status === 'confirmed' ? 3 : 2, bad = p.status === 'rejected';
     const what = (p.items || []).map((n) => (n === 'REG' ? 'Registration fee' : /^ADV[1-6]$/.test(n) ? `${n[3]} contribution${n[3] > 1 ? 's' : ''} paid in advance` : n)).join(', ');
     const steps = ['Sent', 'Being checked', 'Confirmed'].map((t, i) => `<li class="${bad ? '' : i + 1 < st ? 'done' : i + 1 === st ? (st === 3 ? 'done' : 'now') : ''}"><i></i>${t}</li>`).join('');
     return `<div class="trk"><div class="th"><b>${esc(p.no)}</b> · R${esc(p.amount)} · ${esc(what)}</div>${bad ? '<p class="err" style="display:block;margin:8px 0 0">This payment was not accepted. Please speak to an admin.</p>' : `<ol class="steps">${steps}</ol>`}</div>`;
-  }).join('');
+  };
+  return '<h2 class="sech" style="margin-top:6px">My payments</h2>' + card(recent[0]) + (recent.length > 1 ? `<details class="mypays"><summary>Earlier payments (${recent.length - 1})</summary>${recent.slice(1).map(card).join('')}</details>` : '');
 }
 const payItems = () => OWED.filter((o, i) => document.querySelector(`#pay-owed input[data-i="${i}"]`)?.checked);
 let ADVMAX = 0;
@@ -384,18 +385,22 @@ async function renderPay() {
       OWED.push({ no: 'REG', label: 'Once-off registration fee' + (when ? (ms < Date.now() ? ` (was due by ${when})` : ` (pay by ${when})`) : ''), amount: Number(SOC.regFee) });
     }
     calls.docs.forEach((d) => { const c = d.data(); if (!(ME.calls || {})[d.id] && !pending.has(d.id) && ME.status === 'active') OWED.push({ no: d.id, label: `Bereavement contribution for the late ${c.person}`, amount: Number(c.amount || SOC.levy) }); });
-    $('pay-owed').innerHTML = OWED.map((o, i) => `<label class="check"><input type="checkbox" data-i="${i}" checked><span><span class="amt">R${esc(o.amount)}</span> · ${esc(o.label)}</span></label>`).join('');
+    // Exactly one thing owed: no list to tick, just a line with the amount (a hidden ticked box keeps the totals working).
+    $('pay-owed').innerHTML = OWED.length === 1
+      ? `<p class="oneowe"><span class="amt">R${esc(OWED[0].amount)}</span> · ${esc(OWED[0].label)}<input type="checkbox" data-i="0" checked hidden></p>`
+      : OWED.map((o, i) => `<label class="check"><input type="checkbox" data-i="${i}" checked><span><span class="amt">R${esc(o.amount)}</span> · ${esc(o.label)}</span></label>`).join('');
     $('pay-adv-box').classList.toggle('hide', !ADVMAX);
-    $('pay-adv-box').innerHTML = ADVMAX ? `<label class="field">Pay ahead (optional)<select id="pay-adv"><option value="0">No, only what is due</option>${Array.from({ length: ADVMAX }, (_, i) => `<option value="${i + 1}">${i + 1} contribution${i ? 's' : ''} in advance (R${(i + 1) * levy})</option>`).join('')}</select></label><p class="hint">Money paid ahead is kept as credit and pays your next contribution calls by itself. You can hold up to 6 at a time.</p>` : '';
+    $('pay-adv-box').innerHTML = ADVMAX ? `<button type="button" class="linkbtn" id="adv-open" aria-expanded="false">Pay ahead for later contributions</button><div class="hide" id="adv-body"><label class="field">Pay ahead (optional)<select id="pay-adv"><option value="0">No, only what is due</option>${Array.from({ length: ADVMAX }, (_, i) => `<option value="${i + 1}">${i + 1} contribution${i ? 's' : ''} in advance (R${(i + 1) * levy})</option>`).join('')}</select></label><p class="hint">Money paid ahead is kept as credit and pays your next contribution calls by itself. You can hold up to 6 at a time.</p></div>` : '';
+    if ($('adv-open')) $('adv-open').onclick = () => { $('adv-body').classList.remove('hide'); $('adv-open').classList.add('hide'); };
     $('pay-none').classList.toggle('hide', OWED.length > 0 || ADVMAX > 0);
     $('pay-track').innerHTML = trackHtml(mine.docs.map((d) => d.data()));
-    $('pay-other').innerHTML = ((ME.regFee || {}).status === 'paid' ? '<div class="note">Already paid: Registration fee.</div>' : '')
-      + (pendNos.length ? `<div class="note">Waiting for an admin to check: ${esc(pendNos.join(', '))}.</div>` : '');
+    const notes = [((ME.regFee || {}).status === 'paid' ? 'Already paid: Registration fee.' : ''), (pendNos.length ? `Waiting for an admin to check: ${esc(pendNos.join(', '))}.` : '')].filter(Boolean);
+    $('pay-other').innerHTML = notes.length ? `<div class="note">${notes.join('<br>')}</div>` : '';
     const b = SOC.bank || {};
-    $('pay-bank').innerHTML = [['Bank', b.bank], ['Account name', b.accountName], ['Account number', b.accountNumber, 1], ['Branch code', b.branchCode], ['Reference', ME.bp, 1]]
+    $('pay-bank').innerHTML = `<div class="refline"><span>Reference: <b>${esc(ME.bp)}</b></span><button class="cpy" type="button" data-copy="${esc(ME.bp)}" aria-label="Copy the reference">Copy</button></div>` + [['Bank', b.bank], ['Account name', b.accountName], ['Account no.', b.accountNumber, 1], ['Branch code', b.branchCode]]
       .filter((x) => x[1]).map((x) => `<div class="bk${x[2] ? ' hascpy' : ''}"><span>${esc(x[0])}</span><b>${esc(x[1])}</b>${x[2] ? `<button class="cpy" type="button" data-copy="${esc(x[1])}" aria-label="Copy ${esc(x[0])}">Copy</button>` : ''}</div>`).join('');
     $('pay-date').value = today(); $('pay-date').max = today();
-    const sum = () => { $('pay-total').textContent = 'R' + payTotal(); };
+    const sum = () => { $('pay-total').textContent = 'R' + payTotal(); document.querySelector('#v-pay .totalbar').classList.toggle('hide', !payTotal()); };
     $('pay-owed').onchange = sum; $('pay-adv-box').onchange = sum; sum();
     $('pay-steps').classList.toggle('hide', !OWED.length && !ADVMAX);
   } finally { busy(false); }

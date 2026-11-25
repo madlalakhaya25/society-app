@@ -227,3 +227,19 @@ header .in{flex-wrap:nowrap}
 .paynow .btn{width:100%;min-height:48px;margin:0}
 @media (max-width:420px){header img{width:48px;height:48px}header .s{display:none}header .t{font-size:18px}header .in{gap:10px;padding:10px 12px}header .hsign{padding:0 8px;font-size:15px}}
 .welcome .wx,.notice .wx{width:44px;height:44px;top:2px;right:2px}
+
+/* Pay page: shorter and clearer */
+.oneowe{margin:8px 0;padding:12px 14px;border:2px solid var(--border);border-radius:12px;background:#fff;font-weight:600}
+#pay-adv-box .linkbtn{min-height:44px;padding:0;margin:4px 0}
+.refline{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 0 10px;margin-bottom:4px;border-bottom:2px solid #D3DDEE;font-size:20px;font-weight:800;color:var(--navy)}
+.refline b{letter-spacing:.02em}
+.mypays summary{min-height:44px;display:flex;align-items:center;font-weight:700;color:var(--navy);cursor:pointer}
+#pay-other .note{margin-top:10px;padding:10px 14px}
+.row.col .choice span{min-height:48px;padding-top:6px;padding-bottom:6px}
+.row.col{gap:8px}
+#v-pay .trk{margin:6px 0}
+
+.bank .bk span{white-space:nowrap}
+.bank .bk b{font-size:16px;overflow-wrap:anywhere}
+.refline{font-size:19px;flex-wrap:nowrap}.refline span{white-space:nowrap}
+#v-pay .step{margin-top:20px}

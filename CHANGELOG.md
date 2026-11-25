@@ -2,6 +2,11 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.17.2] - 2026-11-25
+
+### Changed
+- Member pay page is shorter and clearer. When you owe exactly one thing, it shows as a line with the amount instead of a tick list. "Pay ahead" is behind a link ("Pay ahead for later contributions"). "Reference: BP-0101" is the first, biggest line above the bank details, with a Copy button. The Copy buttons are big enough to tap. Your latest payment shows in full and earlier ones fold away. The total only shows when there is something to pay.
+
 ## [1.17.1] - 2026-11-25
 
 ### Changed
