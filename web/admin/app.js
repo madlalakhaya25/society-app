@@ -221,6 +221,7 @@ function renderTodo() {
   if (!list.length) { box.innerHTML = empty(); return; }
   if (S.tab === 'approvals') { box.innerHTML = appGroups(list); return; }
   box.innerHTML = list.map((x, i) => (S.tab === 'payments' ? payCard(x, i) : reqCard(x, i))).join('');
+  if (S.tab === 'payments') loadThumbs();
 }
 /** Waiting family changes, grouped by member; a group of two or more gets one "Approve all N" swipe. */
 function appGroups(list) {
@@ -233,12 +234,33 @@ function appGroups(list) {
   }).join('');
 }
 function payCard(x, i) {
-  return `<div class="card"><h2 style="margin-top:0">${esc(x.no)} · ${R(x.amount)}</h2>
-    ${kv([['Member', x.bp + ' · ' + x.member], ['For', (x.items || []).map(itemText).join(', ')], ['Paid on', x.paidOn], ['How', x.method], ['From', x.from], ['Sent', fmtWhen(x.receivedAt)]])}
+  const isImg = x.file && !/\.pdf(\?|$)/i.test(x.file);
+  const proof = isImg ? `<button type="button" class="pthumb" data-file="${esc(x.file)}" data-thumb="${esc(x.file)}" aria-label="Open the proof of payment"><span class="pth">Loading proof…</span></button>` : slipBtn(x, 'View proof of payment');
+  return `<div class="card pay"><h2 style="margin-top:0">${esc(x.member)} · ${R(x.amount)}</h2>
+    ${proof}
+    <p class="pfor"><b>${esc((x.items || []).map(itemText).join(', '))}</b><br>Paid ${esc(x.paidOn || '')}${x.method ? ' · ' + esc(x.method) : ''}</p>
+    <p class="muted pgrey">${esc(x.no)} · ${esc(x.bp)}${x.from && x.from !== x.member ? ' · From ' + esc(x.from) : ''} · Sent ${esc(fmtWhen(x.receivedAt))}</p>
     ${x.checks ? `<div class="warn">${esc(x.checks)}</div>` : ''}
-    ${slipBtn(x, 'View proof of payment')}
-    <p class="muted">Check the money is in the bank account before you confirm.</p>
     <button class="btn bad" type="button" data-pay="${i}" data-d="rejected">Reject</button>${swipe('pay', i, 'confirmed', 'Slide to confirm')}</div>`;
+}
+/** Proof-of-payment pictures on the payment cards: fetched a few at a time, tapping one opens the large view. */
+async function loadThumbs() {
+  const todo = [...document.querySelectorAll('[data-thumb]:not([data-done])')];
+  let n = 0;
+  const worker = async () => {
+    while (n < todo.length) {
+      const b = todo[n++]; b.dataset.done = '1';
+      try {
+        const r = await run('adminFileLink', { path: b.dataset.thumb }, false);
+        if (!r || !r.url || !document.body.contains(b)) continue;
+        const img = new Image(); img.alt = 'Proof of payment';
+        img.onload = () => { b.textContent = ''; b.appendChild(img); };
+        img.onerror = () => { b.textContent = 'View proof of payment'; b.classList.add('nothumb'); };
+        img.src = r.url;
+      } catch { b.textContent = 'View proof of payment'; b.classList.add('nothumb'); }
+    }
+  };
+  await Promise.all([worker(), worker(), worker()]);
 }
 function appCard(x, i) {
   return `<div class="card"><h2 style="margin-top:0">${esc(x.person.name)}</h2>

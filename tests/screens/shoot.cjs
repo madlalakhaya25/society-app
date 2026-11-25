@@ -16,7 +16,7 @@ const fs = require('fs');
 const path = require('path');
 const handle = require('./mock.cjs');
 
-let famBad = false;
+let famBad = false, payBad = false;
 const W = Number(process.env.W || 360);
 const OUT = path.join(__dirname, 'out');
 const BASE = process.env.BASE || 'http://127.0.0.1:8770';
@@ -80,6 +80,10 @@ function audit() {
     await go(a, v); await a.waitForTimeout(700); await shot(a, 'a-' + v);
   }
   await go(a, 'todo'); await a.waitForTimeout(600);
+  // A payment card (thumbnail, details, Reject, Slide to confirm) must fit on one screen, and the proof picture must load.
+  await a.waitForTimeout(500);
+  const payCard = await a.evaluate(() => { const c = (document.querySelector('.pthumb') || document.querySelector('.card.pay') || {}).closest ? (document.querySelector('.pthumb') || document.querySelector('.card.pay')).closest('.card.pay') : null; return c ? { h: Math.round(c.getBoundingClientRect().height), img: !!c.querySelector('.pthumb img'), swipe: !!c.querySelector('.swipe'), reject: !!c.querySelector('[data-pay]') } : null; });
+  if (!payCard || payCard.h > 700 || !payCard.img || !payCard.swipe || !payCard.reject) { payBad = true; console.log('PAYMENT CARD: expected a card under 700px with proof picture, Reject and Slide; got ' + JSON.stringify(payCard)); }
   for (const [i, n] of [[1, 'family'], [2, 'support']]) { await a.evaluate((i) => { const t = document.querySelectorAll('.tabs button')[i]; if (t) t.click(); }, i); await shot(a, 'a-todo-' + n); }
   await a.evaluate(() => { const b = document.createElement('button'); b.dataset.bp = 'BP-0101'; document.body.appendChild(b); b.click(); b.remove(); });
   await a.waitForTimeout(800); await shot(a, 'a-member');
@@ -111,7 +115,7 @@ function audit() {
   const payBottom = await o.evaluate(() => { const b = document.querySelector('#paynow button'); const r = b && !b.closest('.hide') ? b.getBoundingClientRect() : null; return r ? r.bottom : -1; });
   await browser.close();
 
-  let bad = famBad ? 1 : 0;
+  let bad = (famBad ? 1 : 0) + (payBad ? 1 : 0);
   if (payBottom < 0 || payBottom > 740) { bad++; console.log(`PAY NOW NOT VISIBLE without scrolling at ${W}x740 (button bottom: ${payBottom})`); }
   for (const r of report) {
     const over2 = r.long.filter(([n]) => n > 2), two = r.long.filter(([n]) => n === 2);

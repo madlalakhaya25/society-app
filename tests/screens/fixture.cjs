@@ -42,6 +42,7 @@ const actions = {
   adminActivate: { societies: [{ sid: SID, name: 'Busizwe Phuthuma', adminName: 'Owner', role: 'full', owner: true, popiaOk: true }, { sid: 'demo-khaya', name: 'Demo society (practice only)', adminName: 'Owner', role: 'full', owner: true, popiaOk: true }] },
   adminNames: { names: ['Owner', 'Admin Two', 'Helper'] },
   adminUsage: { version: '1.14.3', at: Date.now(), members: { active: 337, paused: 12, paid: 235, withFamily: 262, seenEver: 32, seen24h: 9, seen7d: 30 }, signIns: { ok24h: 10, fail24h: 2, ok7d: 99, fail7d: 30 }, payments: { week: 24, slips: 3, byAdmin: 21, waiting: 3, medianHoursToConfirm: 5.5 }, family: { saves7d: 6 }, problems: { refused24h: 4, errors24h: 0 }, days, rates: { signInSuccess7d: 77, selfService7d: 13 } },
+  adminFileLink: { ok: true, url: 'data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%22300%22 height=%22400%22><rect width=%22300%22 height=%22400%22 fill=%22%23dfe6f0%22/><text x=%2220%22 y=%22200%22 font-size=%2224%22>Slip (made up)</text></svg>' },
   adminDeposits: { open: [{ id: 'd1', date: '2026-11-21', desc: 'PAYSHAP ZULU', amount: 65, group: 'PayShap', hint: 'BP-0103?', status: 'open' }, { id: 'd2', date: '2026-11-22', desc: 'CASH DEP VOSLOORUS', amount: 280, group: 'Cash', hint: '', status: 'open' }], total: 345, done: 1 },
   adminDuplicates: { pairs: [{ a: roster[0], b: roster[1], why: 'Same cellphone' }], total: 1 },
   adminWeekly: { text: 'Busizwe Phuthuma: week to 25 Nov\n335 active members\n24 payments\n1 death report' },
