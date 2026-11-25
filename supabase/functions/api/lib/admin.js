@@ -397,8 +397,26 @@ export const adminFamily = onCall(async (req) => {
 
 /** Approve or reject a family change. Whoever keyed it in cannot approve it. */
 export const adminDecideApproval = onCall(async (req) => {
-  const { sid, id, approve } = req.data || {};
+  const { sid, id, ids, approve } = req.data || {};
   const { admin } = await asAdmin(req, sid);
+  if (Array.isArray(ids)) {
+    // Many at once: every item keeps all the single-item checks. Items that fail are skipped (with the reason); the rest are applied.
+    const list = [...new Set(ids.map((x) => String(x || '')).filter(Boolean))];
+    if (!list.length) fail('Nothing to approve.');
+    if (list.length > 30) fail('Please do 30 or fewer at a time.');
+    const results = [];
+    for (const one of list) {
+      try { await decideApproval(sid, admin, one, approve); results.push({ id: one, ok: true }); }
+      catch (e) { results.push({ id: one, ok: false, reason: String((e && e.message) || 'Not saved.') }); }
+    }
+    const done = results.filter((r) => r.ok).length;
+    return { ok: true, results, done, skipped: results.length - done };
+  }
+  await decideApproval(sid, admin, id, approve);
+  return { ok: true };
+});
+
+async function decideApproval(sid, admin, id, approve) {
   const aRef = db().doc(`societies/${sid}/approvals/${id}`);
   const a0 = await aRef.get();
   if (!a0.exists) fail('Not found. It may have been dealt with already.');
@@ -416,8 +434,7 @@ export const adminDecideApproval = onCall(async (req) => {
     }
     log(sid, admin, approve ? 'Approved family change' : 'Rejected family change', `${bp}: ${a.person ? a.person.name : ''}`, tx);
   });
-  return { ok: true };
-});
+}
 
 /* ---------------- support requests and contribution calls ---------------- */
 
