@@ -1,0 +1,50 @@
+// Made-up society data for the screens check. No real members: names, numbers and emails are invented.
+const D = (s) => ({ $date: new Date(s).toISOString() });
+const SID = 'busizwe-phuthuma', P = `societies/${SID}`;
+const docs = {};
+const put = (path, data) => { docs[path] = data; };
+const fam = (n) => [...Array(n)].map((_, i) => ({ id: 'f' + i, name: ['Nomsa','Lwazi','Zinhle','Thandeka','Ayanda','Lerato','Bongani','Sizwe','Nandi','Mpho','Busi','Anele','Sipho','Jabu'][i] + ' Sample', role: i ? 'dependent' : 'next-of-kin', relationship: i ? (i % 3 ? 'Child' : 'Parent') : 'Spouse', cell: i ? '' : '0821234567', addedAt: D('2026-11-20T08:00Z'), keyedBy: 'Member' }));
+put(P, { name: 'Busizwe Phuthuma', levy: 75, regFee: 65, payout: 15000, maxMembers: 400, regDays: 7, regFeeLive: true, supportOpen: true, popiaVersion: '2026-11-20',
+  familyLockAt: D('2026-11-23T17:01Z'), memberUrl: 'https://society-app-a8c32.web.app', notice: { text: 'Contribution L-0007 is open: R75 each by Friday.', at: D('2026-11-24T10:00Z'), by: 'Owner' },
+  bank: { bank: 'Sample Bank', accountName: 'Busizwe Phuthuma', accountNumber: '1234567890', branchCode: '000000' },
+  counts: { active: 335, waiting: 0, fullyActive: 223, at: D('2026-11-25T07:00Z') }, owners: ['owner@example.com'] });
+put(`${P}/admins/owner@example.com`, { name: 'Owner', role: 'full', email: 'owner@example.com', popia: { version: '2026-11-20', acceptedAt: D('2026-11-21T08:00Z') } });
+put(`${P}/admins/two@example.com`, { name: 'Admin Two', role: 'full', email: 'two@example.com' });
+put(`${P}/admins/helper@example.com`, { name: 'Helper', role: 'helper', email: 'helper@example.com' });
+const names = [['Thandi','Mokoena'],['Sipho','Dlamini'],['Lindiwe','Zulu'],['Jabu','Nkosi'],['Nandi','Khumalo'],['Bongani','Mthembu'],['Ayanda','Ndlovu'],['Lerato','Mahlangu'],['Zanele','Cele'],['Mandla','Shabalala']];
+const roster = [];
+names.forEach(([n, s], i) => {
+  const bp = 'BP-' + String(101 + i).padStart(4, '0');
+  const paid = i % 4 !== 3, f = paid ? [5, 14, 3, 0, 8, 2, 6, 14, 1, 4][i] : 0;
+  const m = { bp, name: n, surname: s, cell: '07' + String(21234560 + i), status: 'active', joinedAt: D('2026-11-1' + (i % 9) + 'T08:00Z'),
+    regFee: paid ? { status: 'paid', paymentNo: 'P-0' + (400 + i) } : { status: 'unpaid', due: D(i === 3 ? '2026-11-20T21:59Z' : '2026-11-29T21:59Z'), paymentNo: '' },
+    family: fam(f), calls: {}, credit: i === 1 ? 150 : 0, popia: { version: '2026-11-20' }, invite: { group: 'A', sentAt: D('2026-11-18T08:00Z') } };
+  if (i === 0) m.calls = { 'L-0007': { status: 'owed' } };
+  put(`${P}/members/${bp}`, m);
+  roster.push({ bp, n, s, c: m.cell, st: 'active', fee: paid ? 'paid' : 'unpaid', fam: f, nok: f > 0, hold: false, pc: i === 0 ? ['L-0007'] : [], fa: paid && f > 0, j: Date.parse('2026-11-12'), fd: paid ? 0 : Date.parse(i === 3 ? '2026-11-20' : '2026-11-29'), g: 'A' });
+});
+put(`${P}/stats/roster`, { list: roster, updatedAt: D('2026-11-25T07:00Z') });
+const pay = (no, bp, member, items, amount, status, recordedBy, method, at) => put(`${P}/payments/${no}`, { no, bp, member, items, amount, paidOn: at.slice(0, 10), method, from: member, recordedBy, file: recordedBy ? '' : 'slips/x.jpg', checks: no === 'P-0452' ? 'Amount is more than owed' : '', status, receivedAt: D(at), ...(status === 'confirmed' ? { decidedAt: D(at), decidedBy: 'Admin Two' } : {}) });
+pay('P-0452', 'BP-0101', 'Thandi Mokoena', ['L-0007'], 150, 'to-check', '', 'EFT / app', '2026-11-25T09:12Z');
+pay('P-0453', 'BP-0105', 'Nandi Khumalo', ['L-0007'], 75, 'to-check', 'two@example.com', 'Cash to an admin', '2026-11-25T10:02Z');
+pay('P-0454', 'BP-0104', 'Jabu Nkosi', ['REG'], 65, 'to-check', '', 'EFT / app', '2026-11-25T11:40Z');
+for (let i = 0; i < 12; i++) pay('P-0' + (400 + i), 'BP-0' + (101 + (i % 10)), 'Member', ['REG'], 65, 'confirmed', '', 'EFT / app', `2026-11-${String(10 + i).padStart(2, '0')}T09:00Z`);
+put(`${P}/approvals/a1`, { id: 'a1', bp: 'BP-0102', member: 'Sipho Dlamini', kind: 'add', person: { name: 'Ayanda Dlamini', relationship: 'Child', role: 'dependent' }, status: 'waiting', keyedBy: 'Helper', keyedByEmail: 'helper@example.com', at: D('2026-11-25T08:30Z') });
+put(`${P}/approvals/a2`, { id: 'a2', bp: 'BP-0106', member: 'Bongani Mthembu', kind: 'remove', person: { name: 'Lerato Mthembu', relationship: 'Sibling', role: 'dependent' }, reason: 'Duplicate entry', status: 'waiting', keyedBy: 'Admin Two', keyedByEmail: 'two@example.com', at: D('2026-11-25T09:30Z') });
+put(`${P}/requests/C-0007`, { no: 'C-0007', bp: 'BP-0103', member: 'Lindiwe Zulu', person: 'Sipho Zulu', relationship: 'Spouse', dateOfDeath: '2026-11-24', claimant: 'Lindiwe Zulu', claimantCell: '0729990000', status: 'pending', checks: 'Claimant cellphone differs from login cellphone', file: 'certs/x.jpg', receivedAt: D('2026-11-25T07:40Z') });
+put(`${P}/calls/L-0007`, { id: 'L-0007', requestNo: 'C-0006', person: 'Mavis Ndlovu', bp: 'BP-0107', amount: 75, open: true, status: 'open', openedAt: D('2026-11-24T10:05Z'), due: D('2026-11-26T10:05Z'), paid: 212, expected: 335 });
+['Approved family change', 'Payment confirmed', 'Recorded cash', 'Keyed in family change', 'Signed in with PIN'].forEach((a, i) => put(`${P}/log/l${i}`, { action: a, admin: ['Admin Two', 'Helper', 'Owner'][i % 3], email: 'two@example.com', details: 'BP-010' + i, at: D(`2026-11-25T${String(8 + i).padStart(2, "0")}:00Z`) }));
+put(`${P}/errors/e1`, { kind: 'refused', fn: 'memberSignIn', message: 'We could not match those details. Please check your BP number, cellphone number and secret code.', at: D('2026-11-25T09:00Z'), who: 'member' });
+put(`${P}/errors/e2`, { kind: 'refused', fn: 'adminFamily', message: 'This family list is full (14 people).', at: D('2026-11-25T10:00Z'), who: 'admin' });
+const days = [...Array(7)].map((_, i) => ({ day: `2026-11-${19 + i}`, signIns: [0, 0, 4, 12, 34, 55, 10][i], members: [0, 0, 3, 8, 11, 23, 9][i], slips: [0, 0, 0, 1, 1, 1, 0][i], cash: [0, 2, 3, 4, 5, 5, 6][i] }));
+const actions = {
+  adminActivate: { societies: [{ sid: SID, name: 'Busizwe Phuthuma', adminName: 'Owner', role: 'full', owner: true, popiaOk: true }, { sid: 'demo-khaya', name: 'Demo society (practice only)', adminName: 'Owner', role: 'full', owner: true, popiaOk: true }] },
+  adminNames: { names: ['Owner', 'Admin Two', 'Helper'] },
+  adminUsage: { version: '1.14.3', at: Date.now(), members: { active: 337, paused: 12, paid: 235, withFamily: 262, seenEver: 32, seen24h: 9, seen7d: 30 }, signIns: { ok24h: 10, fail24h: 2, ok7d: 99, fail7d: 30 }, payments: { week: 24, slips: 3, byAdmin: 21, waiting: 3, medianHoursToConfirm: 5.5 }, family: { saves7d: 6 }, problems: { refused24h: 4, errors24h: 0 }, days, rates: { signInSuccess7d: 77, selfService7d: 13 } },
+  adminDeposits: { open: [{ id: 'd1', date: '2026-11-21', desc: 'PAYSHAP ZULU', amount: 65, group: 'PayShap', hint: 'BP-0103?', status: 'open' }, { id: 'd2', date: '2026-11-22', desc: 'CASH DEP VOSLOORUS', amount: 280, group: 'Cash', hint: '', status: 'open' }], total: 345, done: 1 },
+  adminDuplicates: { pairs: [{ a: roster[0], b: roster[1], why: 'Same cellphone' }], total: 1 },
+  adminWeekly: { text: 'Busizwe Phuthuma: week to 25 Nov\n335 active members\n24 payments\n1 death report' },
+  adminIdeas: { items: [] },
+  adminPopiaStats: { version: '2026-11-20', accepted: 214, active: 337, waiting: 0, admins: [{ name: 'Owner', ok: true, when: Date.now() }, { name: 'Helper', ok: false }], missing: [{ bp: 'BP-0104', name: 'Jabu Nkosi', cell: '0721234563' }] },
+};
+module.exports = { docs, actions, SID, P };
