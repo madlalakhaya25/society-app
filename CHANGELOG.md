@@ -2,6 +2,11 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.23.1] - 2026-11-26
+
+### Changed
+- The rules on the privacy screen no longer show amounts for the setup payments and the app support fee. They say the details are in the money report, which any member can ask to see.
+
 ## [1.23.0] - 2026-11-26
 
 ### Added
