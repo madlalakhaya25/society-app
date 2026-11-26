@@ -2,6 +2,11 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.24.1] - 2026-11-26
+
+### Changed
+- Admin "Privacy and rules" page (was "POPIA acceptance") also tracks acceptance of the updated rules: how many accepted, who still has to, what each still has to accept, and a WhatsApp reminder that mentions the rules.
+
 ## [1.24.0] - 2026-11-26
 
 ### Changed
