@@ -268,3 +268,5 @@ input[type=checkbox],input[type=radio]{width:26px;height:26px;min-height:0;flex:
 .prow .pl+.pfor,.prow .pfor+.pl{margin-top:4px}
 .prow .muted{font-size:14px;white-space:nowrap}
 .prow .pl{flex-wrap:wrap}
+
+ul.rules{margin:6px 0 14px;padding-left:20px}ul.rules li{margin:6px 0;line-height:1.45}
