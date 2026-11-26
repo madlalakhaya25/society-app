@@ -2,6 +2,11 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.22.5] - 2026-11-26
+
+### Fixed
+- Member home, "All my payments" and "My credit": shown as a list instead of a table, so words no longer break in the middle ("Confirme d", "AMOUN T") on narrow phones or with large text. The account lines (Registration fee, Family list, Contributions) move the answer to the next line instead of overlapping when there is no room.
+
 ## [1.22.4] - 2026-11-25
 
 ### Changed
