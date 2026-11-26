@@ -2,6 +2,11 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.24.0] - 2026-11-26
+
+### Changed
+- Rules screen simplified to what members joined for: R75 per death, up to R15,000 for the family, money left over stays in the group's account to run it and is recorded, and the note after every death. The fund, savings, setup payments, developer fee and money checker are no longer listed. The tick box reads "I have read and accept the updated rules."
+
 ## [1.23.5] - 2026-11-26
 
 ### Changed
