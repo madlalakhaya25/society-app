@@ -2,6 +2,11 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.22.6] - 2026-11-26
+
+### Changed
+- Member site wording: Busizwe Phuthuma is described as a bereavement support group, not a society ("Join the group", "the group's admins", "the code we sent you"). Same change in the language files, so their translations still match.
+
 ## [1.22.5] - 2026-11-26
 
 ### Fixed

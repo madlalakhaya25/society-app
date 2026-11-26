@@ -47,10 +47,10 @@
   <div class="tiles other">
     <button class="tile" type="button" data-go="status"><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-search"/></svg></span><span class="tx"><span class="ti">Check a request</span><span class="ts">See how it is going</span></span></button>
     <button class="tile" type="button" data-go="find"><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-card"/></svg></span><span class="tx"><span class="ti">Find my BP number</span><span class="ts">Use your cellphone and surname</span></span></button>
-    <button class="tile" type="button" data-go="join"><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-join"/></svg></span><span class="tx"><span class="ti">Join the society</span><span class="ts">New members start here</span></span></button>
+    <button class="tile" type="button" data-go="join"><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-join"/></svg></span><span class="tx"><span class="ti">Join the group</span><span class="ts">New members start here</span></span></button>
   </div>
   <div class="inst hide" id="inst"><button class="link inl" type="button" id="inst-go">Add this app to your home screen</button><p class="hint hide" id="inst-help"></p></div>
-  <details class="small"><summary>How we use your information</summary><p>We use your details only to manage your membership and support requests. Only the society’s admins can see them.</p><button class="link inl" type="button" data-go="privacy">Read the full privacy notice</button></details>
+  <details class="small"><summary>How we use your information</summary><p>We use your details only to manage your membership and support requests. Only the group’s admins can see them.</p><button class="link inl" type="button" data-go="privacy">Read the full privacy notice</button></details>
 </section>
 
 <!-- Sign in -->
@@ -72,7 +72,7 @@
   </div>
   <div class="field">
     <label for="in-code">Secret code</label>
-    <p class="hint" id="in-code-h">The 4-digit code the society sent you on WhatsApp. Lost it? Ask for a new one below.</p>
+    <p class="hint" id="in-code-h">The 4-digit code we sent you on WhatsApp. Lost it? Ask for a new one below.</p>
     <div class="pw"><input id="in-code" type="password" inputmode="numeric" maxlength="4" autocomplete="off" aria-describedby="in-code-h"><button type="button" class="pwbtn" id="in-code-show" aria-pressed="false" aria-controls="in-code">Show</button></div>
     <button class="link inl" type="button" data-go="newcode">Forgot your secret code?</button>
   </div>
@@ -114,10 +114,10 @@
   <p class="prog">Privacy</p>
   <h1 tabindex="-1">Your privacy and your information</h1>
   <p class="lead">Please read this once. You only have to accept it one time.</p>
-  <p><b>Who we are:</b> <span class="socname">The society</span> bereavement support society. The society’s admins look after your information.</p>
+  <p><b>Who we are:</b> <span class="socname">The society</span> bereavement support group. The group’s admins look after your information.</p>
   <p><b>What we keep:</b> your name, cellphone number, ID details, your family list, payment slips and, when a death is reported, the death certificate.</p>
-  <p><b>Why:</b> to run the society: to know who is on each family list, collect contributions and the registration fee, and support families.</p>
-  <p><b>Who sees it:</b> only the society’s admins, who must keep it private. We do not sell it or share it outside the society, unless the law says we must.</p>
+  <p><b>Why:</b> to run the group: to know who is on each family list, collect contributions and the registration fee, and support families.</p>
+  <p><b>Who sees it:</b> only the group’s admins, who must keep it private. We do not sell it or share it outside the group, unless the law says we must.</p>
   <p><b>Where it is kept:</b> safely on secure servers run by Supabase in Ireland, in the European Union, where data protection laws are at least as strong as South Africa’s. The website itself is delivered by Google.</p>
   <p><b>How the app is used:</b> we count which pages are opened, with no name, number or phone attached, so we can make the app easier to use.</p>
   <p><b>How long:</b> while you are a member, and for as long as a support request or the law needs it. After that it is deleted.</p>
@@ -143,7 +143,7 @@
     <datalist id="rels"><option>Spouse</option><option>Son</option><option>Daughter</option><option>Mother</option><option>Father</option><option>Brother</option><option>Sister</option><option>Grandchild</option><option>Grandmother</option><option>Grandfather</option><option>Aunt</option><option>Uncle</option><option>Niece</option><option>Nephew</option><option>Cousin</option><option>Mother-in-law</option><option>Father-in-law</option></datalist>
     <div id="fam-rows"></div>
     <button class="link" type="button" id="fam-more">+ Add another person</button>
-    <label class="check"><input type="checkbox" id="fam-ok"><span>I confirm that this information is true, and that I told these people I am giving their details to the society.</span></label>
+    <label class="check"><input type="checkbox" id="fam-ok"><span>I confirm that this information is true, and that I told these people I am giving their details to the group.</span></label>
     <div class="err" id="e-fam" role="alert"></div>
     <button class="btn" type="button" id="b-fam">Save my family list</button>
   </div>
@@ -284,7 +284,7 @@
 <!-- Join -->
 <section class="card hide" id="v-join">
   <p class="prog">Join</p>
-  <h1 tabindex="-1">Join the society</h1>
+  <h1 tabindex="-1">Join the group</h1>
   <p class="lead">Fill this in once. You will get a BP number now; an admin then sends your secret code on WhatsApp.</p>
   <div class="field"><label for="jn-n">Name (first names)</label><input id="jn-n" type="text" autocomplete="given-name"></div>
   <div class="field"><label for="jn-s">Surname</label><input id="jn-s" type="text" autocomplete="family-name"></div>
