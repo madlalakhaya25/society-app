@@ -2,6 +2,11 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.23.4] - 2026-11-26
+
+### Changed
+- Rules screen: the joining-fees point is a full sentence and no longer mentions asking to see the money report.
+
 ## [1.23.3] - 2026-11-26
 
 ### Changed
