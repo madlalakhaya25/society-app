@@ -2,6 +2,11 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.23.5] - 2026-11-26
+
+### Changed
+- Rules screen: the developer's fee is paid only from the Phuthuma fund, never from members' savings (matches the carry-forward rule).
+
 ## [1.23.4] - 2026-11-26
 
 ### Changed
