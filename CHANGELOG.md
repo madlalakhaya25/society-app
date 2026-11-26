@@ -2,6 +2,11 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.23.2] - 2026-11-26
+
+### Changed
+- The rules on the privacy screen describe the new money split: the family first, a small part to the Phuthuma fund, and the rest saved for members, who decide what it is used for. The money report is now yearly, with a short note after every death.
+
 ## [1.23.1] - 2026-11-26
 
 ### Changed
