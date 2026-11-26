@@ -2,6 +2,11 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.23.3] - 2026-11-26
+
+### Changed
+- Rules screen: money left over after the family goes to the Phuthuma fund until it holds enough for 6 months of running costs, then to members' savings.
+
 ## [1.23.2] - 2026-11-26
 
 ### Changed
