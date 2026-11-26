@@ -205,7 +205,7 @@ async function home() {
       <button type="button" class="fin" data-go="helpcell">Help number <span>›</span></button>
       <button type="button" data-go="pin">Change my PIN <span>›</span></button>
       ${S.societies.length > 1 ? `<button type="button" data-go="switchsoc"><span>Switch society<br><span class="muted">${esc(S.soc.name || S.sid)}</span></span> <span>›</span></button>` : ''}
-      ${S.me.owner ? '<button type="button" data-go="admins">Admins and PINs <span>›</span></button><button type="button" data-go="popiastats">POPIA acceptance <span>›</span></button>' : ''}
+      ${S.me.owner ? '<button type="button" data-go="admins">Admins and PINs <span>›</span></button><button type="button" data-go="popiastats">Privacy and rules <span>›</span></button>' : ''}
       <button type="button" class="fin" data-go="tools">Repair tools <span>›</span></button>
       <button type="button" id="inst-adm" class="hide">Add this page to your home screen <span>›</span></button></div><p class="muted ver">Version ${esc(VERSION)}</p></details>
     <button class="btn alt" id="out" type="button">Sign out</button></section>`);
@@ -1012,7 +1012,7 @@ async function ideasView() {
 /** Screen names as people know them (for the Insights page). */
 const SCREEN_NAME = { home: 'Home', signin: 'Sign in', popia: 'Privacy', privacy: 'Privacy notice', family: 'My family', pay: 'Pay', report: 'Report a death', status: 'Check a request', find: 'Find', join: 'Join',
   link: 'Link sign-in', newcode: 'New code', todo: 'To do', member: 'Member page', reg: 'Registration fees', nofam: 'No family list', calls: 'Contributions', log: 'Activity log', add: 'Add a member', admins: 'Admins', send: 'WhatsApp', week: 'Weekly summary',
-  dups: 'Listed twice', deposits: 'Bank deposits', errors: 'Problems', usage: 'Insights', ideas: 'Ideas', pin: 'My PIN', popiastats: 'Privacy list', bank: 'Bank statement', notice: 'Member notice', tools: 'Repair tools', paused: 'Paused', helpcell: 'Help number' };
+  dups: 'Listed twice', deposits: 'Bank deposits', errors: 'Problems', usage: 'Insights', ideas: 'Ideas', pin: 'My PIN', popiastats: 'Privacy and rules', bank: 'Bank statement', notice: 'Member notice', tools: 'Repair tools', paused: 'Paused', helpcell: 'Help number' };
 const REASON_HINT = { noMember: ['No such member', 'Check the BP number: it may be mistyped, or the person has left.'], cell: ['Cellphone does not match', 'Update the member\'s number on their page.'],
   code: ['Wrong code', 'Give the member a new secret code.'], blocked: ['Blocked after too many tries', 'Wait an hour, or give a new secret code.'] };
 async function insightsView() {
@@ -1114,12 +1114,17 @@ async function popiaStatsView() {
   let r = null;
   try { r = await run('adminPopiaStats', {}, false); } catch (e) { toast(e.message); } finally { busy(false); }
   if (!r) return;
-  const msg = (m) => `Sawubona ${first(m.name)}. ${S.soc.name || 'The society'}: please open the member page and accept the privacy notice for ${m.bp}. It takes one minute. Thank you!`;
-  view(`<section>${back()}<h1>POPIA acceptance</h1><div class="card">${kv([['Notice version', r.version], ['Active members who accepted', `${r.accepted} of ${r.active}`], ['On the waiting list', r.waiting]])}
+  const what = r.rulesVersion ? 'the updated rules and the privacy notice' : 'the privacy notice';
+  const msg = (m) => `Sawubona ${first(m.name)}. ${S.soc.name || 'Our group'}: please open the member page and accept ${what} for ${m.bp}. It takes one minute. Thank you!`;
+  const rows = [['Privacy notice version', r.version]];
+  if (r.rulesVersion) rows.push(['Rules version', r.rulesVersion], ['Accepted the rules', `${r.rulesAccepted} of ${r.active}`]);
+  rows.push([r.rulesVersion ? 'Accepted both' : 'Active members who accepted', `${r.accepted} of ${r.active}`], ['On the waiting list', r.waiting]);
+  const lacks = (m) => (r.rulesVersion && m.rules === false && m.privacy === false ? 'Rules and privacy' : r.rulesVersion && m.rules === false ? 'Rules' : 'Privacy');
+  view(`<section>${back()}<h1>${r.rulesVersion ? 'Privacy and rules' : 'POPIA acceptance'}</h1><div class="card">${kv(rows)}
     <div class="bar"><i style="width:${r.active ? Math.round(100 * r.accepted / r.active) : 0}%"></i></div></div>
     <div class="card"><h2>Admins</h2>${r.admins.map((a) => `<div class="urow"><span>${esc(a.name)}</span><span>${a.ok ? 'Accepted ' + esc(fmtDate(a.when)) : 'Not yet'}</span></div>`).join('')}</div>
     <h2 class="sec">Not accepted yet (${r.missing.length})</h2>
-    ${r.missing.length ? r.missing.map((m) => `<div class="urow"><button class="item" type="button" data-bp="${esc(m.bp)}"><span class="nm">${esc(m.bp)} · ${esc(m.name)}</span></button>${wa(m.cell, '') ? `<a class="mini" href="${esc(wa(m.cell, msg(m)))}" target="_blank" rel="noopener">Remind</a>` : ''}</div>`).join('') : empty('Everyone has accepted.')}</section>`);
+    ${r.missing.length ? r.missing.map((m) => `<div class="urow"><button class="item" type="button" data-bp="${esc(m.bp)}"><span class="nm">${esc(m.bp)} · ${esc(m.name)}</span><span class="muted">Still to accept: ${esc(lacks(m))}</span></button>${wa(m.cell, '') ? `<a class="mini" href="${esc(wa(m.cell, msg(m)))}" target="_blank" rel="noopener">Remind</a>` : ''}</div>`).join('') : empty('Everyone has accepted.')}</section>`);
 }
 function noticeView() {
   const n = S.soc.notice;

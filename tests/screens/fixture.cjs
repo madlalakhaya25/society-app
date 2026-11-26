@@ -56,6 +56,6 @@ const actions = {
   adminDuplicates: { pairs: [{ a: roster[0], b: roster[1], why: 'Same cellphone' }], total: 1 },
   adminWeekly: { text: 'Busizwe Phuthuma: week to 25 Nov\n335 active members\n24 payments\n1 death report' },
   adminIdeas: { items: [] },
-  adminPopiaStats: { version: '2026-11-20', accepted: 214, active: 337, waiting: 0, admins: [{ name: 'Owner', ok: true, when: Date.now() }, { name: 'Helper', ok: false }], missing: [{ bp: 'BP-0104', name: 'Jabu Nkosi', cell: '0721234563' }] },
+  adminPopiaStats: { version: '2026-11-20', rulesVersion: '2026-11-27', accepted: 214, rulesAccepted: 220, active: 337, waiting: 0, admins: [{ name: 'Owner', ok: true, when: Date.now() }, { name: 'Helper', ok: false }], missing: [{ bp: 'BP-0104', name: 'Jabu Nkosi', cell: '0721234563', privacy: true, rules: false }, { bp: 'BP-0105', name: 'Thandi Zulu', cell: '0721234564', privacy: false, rules: false }] },
 };
 module.exports = { docs, actions, SID, P };
