@@ -24,6 +24,7 @@ function show(v) {
   trackView(SID, 'm', v);
   if (read) v = 'popia';
   $('popia-accept').classList.toggle('hide', read);
+  if (v === 'popia') { const r = !!(SOC && SOC.rulesVersion); $('rules-box').classList.toggle('hide', !r); $('rules-ok-l').classList.toggle('hide', !r); }
   document.querySelectorAll('section.card').forEach((s) => s.classList.toggle('hide', s.id !== 'v-' + v));
   const h = document.querySelector('#v-' + v + ' h1'); if (h) h.focus();
   window.scrollTo(0, 0);
@@ -186,7 +187,7 @@ async function loadMe() {
     return ME;
   } finally { busy(false); }
 }
-const popiaOk = () => ME && ME.popia && ME.popia.version === (SOC.popiaVersion || '1');
+const popiaOk = () => !!(ME && ME.popia && ME.popia.version === (SOC.popiaVersion || '1') && (!SOC.rulesVersion || (ME.rules && ME.rules.version === SOC.rulesVersion)));
 
 /** Screens that need a signed-in member go through here: sign in -> privacy -> screen. */
 async function needMember(v) {
@@ -264,8 +265,10 @@ $('b-newcode').onclick = async () => {
 };
 $('b-popia').onclick = async () => {
   $('e-popia').textContent = '';
+  const needRules = !!(SOC && SOC.rulesVersion);
+  if (needRules && !$('rules-ok').checked) { $('e-popia').textContent = 'Please tick the box to accept the updated rules.'; return; }
   if (!$('popia-ok').checked) { $('e-popia').textContent = 'Please tick the box to show you agree.'; return; }
-  try { await run('acceptPopia', { agree: true }, 'Saving…'); ME.popia = { version: SOC.popiaVersion || '1' }; open(NEXT); }
+  try { await run('acceptPopia', { agree: true, rules: needRules }, 'Saving…'); ME.popia = { version: SOC.popiaVersion || '1' }; if (needRules) ME.rules = { version: SOC.rulesVersion }; open(NEXT); }
   catch (e) { fail('e-popia', e); }
 };
 

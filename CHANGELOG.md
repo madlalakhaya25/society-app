@@ -2,6 +2,11 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.23.0] - 2026-11-26
+
+### Added
+- Members accept the group's updated rules in the app, on the same screen as the privacy notice ("Your privacy and our rules"). The screen lists the key rules and asks for a second tick. Each member's acceptance is saved with the date (member.rules: version, acceptedAt). It is switched on by setting rulesVersion on the society; until a member accepts, the app shows this screen before paying, family changes or reports, as it does for the privacy notice. Societies without rulesVersion are not affected.
+
 ## [1.22.6] - 2026-11-26
 
 ### Changed

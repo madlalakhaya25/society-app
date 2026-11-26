@@ -4,9 +4,11 @@ import * as codes from './codes.js';
 
 const DAY = 864e5;
 
-/** Has the member accepted the current privacy notice? */
+/** Has the member accepted the current privacy notice, and the current rules when the society has set a rules version? */
 function popiaOk(member, society) {
-  return !!(member.popia && member.popia.version === (society.popiaVersion || '1'));
+  const privacy = !!(member.popia && member.popia.version === (society.popiaVersion || '1'));
+  const rulesOk = !society.rulesVersion || !!(member.rules && member.rules.version === society.rulesVersion);
+  return privacy && rulesOk;
 }
 
 /**

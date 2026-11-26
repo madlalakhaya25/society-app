@@ -4,7 +4,7 @@ const SID = 'busizwe-phuthuma', P = `societies/${SID}`;
 const docs = {};
 const put = (path, data) => { docs[path] = data; };
 const fam = (n) => [...Array(n)].map((_, i) => ({ id: 'f' + i, name: ['Nomsa','Lwazi','Zinhle','Thandeka','Ayanda','Lerato','Bongani','Sizwe','Nandi','Mpho','Busi','Anele','Sipho','Jabu'][i] + ' Sample', role: i ? 'dependent' : 'next-of-kin', relationship: i ? (i % 3 ? 'Child' : 'Parent') : 'Spouse', cell: i ? '' : '0821234567', addedAt: D('2026-11-20T08:00Z'), keyedBy: 'Member' }));
-put(P, { name: 'Busizwe Phuthuma', levy: 75, regFee: 65, payout: 15000, maxMembers: 400, regDays: 7, regFeeLive: true, supportOpen: true, popiaVersion: '2026-11-20',
+put(P, { name: 'Busizwe Phuthuma', levy: 75, regFee: 65, payout: 15000, maxMembers: 400, regDays: 7, regFeeLive: true, supportOpen: true, popiaVersion: '2026-11-20', rulesVersion: '2026-11-27',
   familyLockAt: D('2026-11-23T17:01Z'), memberUrl: 'https://society-app-a8c32.web.app', notice: { text: 'Contribution L-0007 is open: R75 each by Friday.', at: D('2026-11-24T10:00Z'), by: 'Owner' },
   bank: { bank: 'Sample Bank', accountName: 'Busizwe Phuthuma', accountNumber: '1234567890', branchCode: '000000' },
   counts: { active: 335, waiting: 0, fullyActive: 223, at: D('2026-11-25T07:00Z') }, owners: ['owner@example.com'] });

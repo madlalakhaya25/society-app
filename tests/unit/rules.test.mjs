@@ -42,6 +42,10 @@ test('privacy notice version must match', () => {
   assert.ok(!r.popiaOk(active, society));
   assert.ok(r.popiaOk({ ...active, popia: { version: '2026-11' } }, society));
   assert.ok(!r.popiaOk({ ...active, popia: { version: '2026-10' } }, society));
+  const withRules = { ...society, rulesVersion: '2026-11-27' };
+  assert.ok(!r.popiaOk({ ...active, popia: { version: '2026-11' } }, withRules), 'rules not yet accepted');
+  assert.ok(r.popiaOk({ ...active, popia: { version: '2026-11' }, rules: { version: '2026-11-27' } }, withRules));
+  assert.ok(!r.popiaOk({ ...active, popia: { version: '2026-11' }, rules: { version: '2026-01-01' } }, withRules), 'old rules version');
 });
 
 test('dates: no future dates, no very old dates', () => {

@@ -63,9 +63,12 @@ export const acceptPopia = onCall(async (req) => {
   const { sid, bp } = who(req);
   const { society, member } = await load(sid, bp, { needPopia: false });
   if (req.data?.agree !== true) fail('Please tick the box to show you agree.');
+  if (society.rulesVersion && req.data?.rules !== true) fail('Please tick the box to accept the updated rules.');
   if (!rules.popiaOk(member, society)) {
+    const at = FieldValue.serverTimestamp();
     await db().doc(`societies/${sid}/members/${bp}`).update({
-      popia: { version: society.popiaVersion || '1', acceptedAt: FieldValue.serverTimestamp(), where: 'Member page' },
+      popia: { version: society.popiaVersion || '1', acceptedAt: at, where: 'Member page' },
+      ...(society.rulesVersion ? { rules: { version: society.rulesVersion, acceptedAt: at, where: 'Member page' } } : {}),
     });
   }
   return { ok: true };
