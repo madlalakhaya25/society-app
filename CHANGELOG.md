@@ -2,6 +2,12 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.25.0] - 2026-11-27
+
+### Added
+- Admin member page: "Sign-in link" sends a one-time link on WhatsApp (works once, for 48 hours; the member types the last 4 digits of their cellphone number). The secret code does not change.
+- Admin member page: "Rules and privacy" shows whether the member accepted, when and how. Admins can record a yes given on WhatsApp, in a call or in person, with the date; it is saved with the admin's name and logged.
+
 ## [1.24.1] - 2026-11-26
 
 ### Changed

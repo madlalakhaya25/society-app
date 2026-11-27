@@ -677,6 +677,36 @@ export const adminMember = onCall(async (req) => {
     await db().doc(`societies/${sid}/codeRequests/${B}`).set({ status: 'done', doneBy: admin.name, doneAt: new Date() }, { merge: true }).catch(() => {});
     return { code, invite: await inviteWithLink(sid, society, m, code) };
   }
+  if (op === 'link') {
+    // A one-time sign-in link on WhatsApp. The secret code stays the same.
+    const m = (await db().doc(`societies/${sid}/members/${B}`).get()).data();
+    if (!m || m.status === 'left') fail('Member not found.');
+    const site = codes.memberLink(society.memberUrl, B);
+    if (!site) fail('The member site address is not set up yet.');
+    const token = await createLoginLink(sid, B);
+    await log(sid, admin, 'Sent a sign-in link', B);
+    const msg = `Sawubona ${String(m.name).split(' ')[0]}. Here is your sign-in link for ${society.name || 'our group'}: ${site}&k=${token} ` +
+      `Open it and type the last 4 digits of your cellphone number. It works once, for ${LINK_HOURS} hours. Please do not share it.`;
+    return { wa: 'https://wa.me/27' + String(m.cell).slice(1) + '?text=' + encodeURIComponent(msg) };
+  }
+  if (op === 'accepted') {
+    // An admin records that a member accepted the privacy notice and the rules outside the app (on WhatsApp, a call or in person).
+    const HOW = ['WhatsApp message', 'WhatsApp voice note', 'Phone call', 'In person'];
+    const d = data || {};
+    const how = HOW.includes(d.how) ? d.how : '';
+    if (!how) fail('Choose how the member accepted.');
+    if (!rules.validPastDate(String(d.on || ''), 2026)) fail('Please check the date.');
+    const on = new Date(Date.parse(String(d.on) + 'T12:00:00+02:00'));
+    await withMember(sid, B, async (m, tx) => {
+      if (m.status === 'left') fail('This member has left.');
+      if (rules.popiaOk(m, society)) fail('This member has already accepted.');
+      const rec = { acceptedAt: on, where: `Recorded by ${admin.name}: ${how}`, recordedAt: new Date(), by: admin.name };
+      m.popia = { version: society.popiaVersion || '1', ...rec };
+      if (society.rulesVersion) m.rules = { version: society.rulesVersion, ...rec };
+      log(sid, admin, 'Recorded rules and privacy acceptance', `${B}: ${how} on ${d.on}`, tx);
+    });
+    return { ok: true };
+  }
   if (op === 'dismissCodeRequest') {
     await db().doc(`societies/${sid}/codeRequests/${B}`).set({ status: 'dismissed', doneBy: admin.name, doneAt: new Date() }, { merge: true });
     await log(sid, admin, 'Closed a secret code request', B);
