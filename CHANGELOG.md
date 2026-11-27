@@ -2,6 +2,11 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.25.1] - 2026-11-27
+
+### Changed
+- Admin "Record cash": tick what the money is for (registration fee, each open contribution) instead of typing codes such as REG or L-0003. The amount fills in from what is ticked, and "Paid ahead" adds contributions in advance.
+
 ## [1.25.0] - 2026-11-27
 
 ### Added
