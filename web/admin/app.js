@@ -627,12 +627,13 @@ function findView(q) {
 async function memberView(bp) {
   view(`<section>${back('find', 'Find')}<h1>${esc(bp)}</h1><div class="skel"><i></i><i></i><i class="s"></i></div></section>`);
   busy(true);
-  let m, pays = [], reqs = [], waitAdds = 0, loadErr = '';
+  let m, pays = [], reqs = [], waitAdds = 0, loadErr = '', openCalls = [];
   try {
     m = (await getDoc(doc(db, `${sp()}/members/${bp}`))).data();
     const qs = [getDocs(query(collection(db, sp() + '/requests'), where('bp', '==', bp))), getDocs(query(collection(db, sp() + '/approvals'), where('bp', '==', bp)))];
-    if (full()) qs.push(getDocs(query(collection(db, sp() + '/payments'), where('bp', '==', bp))));
-    const [r, ap, p] = await Promise.all(qs); reqs = r.docs.map((d) => d.data()); pays = p ? p.docs.map((d) => d.data()) : [];
+    if (full()) qs.push(getDocs(query(collection(db, sp() + '/payments'), where('bp', '==', bp))), getDocs(query(collection(db, sp() + '/calls'), where('open', '==', true))));
+    const [r, ap, p, oc] = await Promise.all(qs); reqs = r.docs.map((d) => d.data()); pays = p ? p.docs.map((d) => d.data()) : [];
+    openCalls = oc ? oc.docs.map((d) => ({ id: d.id, ...d.data() })) : [];
     waitAdds = ap.docs.map((d) => d.data()).filter((a) => a.status === 'waiting' && a.kind === 'add').length; // waiting additions count as taken, as the server counts them
   } catch (e) { loadErr = e.message || 'Something went wrong.'; } finally { busy(false); }
   if (loadErr && !m) {
@@ -643,6 +644,11 @@ async function memberView(bp) {
   if (!m) return view(`<section>${back('find', 'Find')}<h1>${esc(bp)}</h1><p class="err">Member not found.</p></section>`);
   if (loadErr) toast(loadErr);
   const fam = m.family || [];
+  // What this member still owes, as tick boxes for "Record cash" (what is already waiting for a check is left out).
+  const waiting = new Set(pays.filter((p) => p.status === 'to-check').flatMap((p) => p.items || []));
+  const owes = [];
+  if (Number(S.soc.regFee) > 0 && (m.regFee || {}).status !== 'paid' && !waiting.has('REG')) owes.push({ no: 'REG', label: 'Registration fee', amount: Number(S.soc.regFee) });
+  if (m.status === 'active') openCalls.filter((c) => !(m.calls || {})[c.id] && !waiting.has(c.id)).forEach((c) => owes.push({ no: c.id, label: `${c.id} · the late ${c.person}`, amount: Number(c.amount || S.soc.levy || 0) }));
   const taken = fam.filter((p) => !p.deceasedAt).length + waitAdds, placesLeft = Math.max(0, 14 - taken);
   view(`<section>${back('find', 'Find')}<h1>${esc(m.name)} ${esc(m.surname)}</h1>
     <div class="card">${kv([['BP number', m.bp], ['Cellphone', m.cell], ['Status', m.status], ['Registration fee', (m.regFee || {}).status === 'paid' ? 'Paid' : (m.status === 'active' && m.regFee && m.regFee.due && m.regFee.due.toMillis && m.regFee.due.toMillis() < Date.now() ? 'Not paid: membership PAUSED until an admin confirms it' : 'Not paid')], ['Joined', fmtDate(m.joinedAt)], ...(full() ? [['Credit', Number(m.credit) > 0 ? 'R' + m.credit + ' (pays the next contribution call)' : 'None']] : []), ['Support', m.onHold ? 'On hold (' + m.onHold.callId + ' not paid)' : 'Normal'], ['Privacy accepted', m.popia ? 'Yes' : 'Not yet']])}
@@ -658,7 +664,9 @@ async function memberView(bp) {
       <details class="card fold"><summary><h2>Let member add</h2></summary><p class="muted">Opens their family list on the member page for 7 days, so they can add people themselves (as with the old family form).${m.familyOpenUntil && m.familyOpenUntil.toMillis && m.familyOpenUntil.toMillis() > Date.now() ? ` Open now until ${esc(fmtDate(m.familyOpenUntil))}.` : ''}</p><button class="btn alt" type="button" id="al-go">Allow 7 days</button><div id="al-out"></div></details></div>
     ${reqs.length ? `<h2 class="sec">Support requests</h2><div class="card">${reqs.map((r) => `<p><b>${esc(r.no)}</b> · ${esc(r.person)} · ${esc(r.status)}${slipLink(r)}</p>`).join('')}</div>` : ''}
     ${(m.creditLog || []).length ? `<div class="fin"><h2 class="sec">Credit history (now R${esc(m.credit || 0)})</h2><div class="card">${(m.creditLog || []).slice().reverse().map((c) => `<p><b>${c.amount < 0 ? '−' : '+'}R${esc(Math.abs(c.amount))}</b> · ${esc(c.reason)}${c.ref ? ' · ' + esc(c.ref) : ''}<br><span class="muted">${esc(c.by || '')} · ${esc(fmtDate(c.at))}</span></p>`).join('')}</div></div>` : ''}
-    <div class="fin">      <details class="card fold"><summary><h2>Record cash</h2></summary><label for="cs-i">What for (e.g. REG or L-0003)</label><input id="cs-i" value="${(m.regFee || {}).status === 'paid' ? '' : 'REG'}"><label for="cs-a">Amount (R)</label><input id="cs-a" inputmode="numeric"><label for="cs-d">Date</label><input id="cs-d" type="date"><p class="muted">A different admin confirms it.</p><button class="btn" type="button" id="cs-go">Record cash</button></details>
+    <div class="fin">      <details class="card fold"><summary><h2>Record cash</h2></summary><label>What is it for?</label><div id="cs-i">${owes.length ? owes.map((o, i) => `<label class="check"><input type="checkbox" data-n="${esc(o.no)}" data-amt="${o.amount}" ${i === 0 ? 'checked' : ''}><span><b>R${esc(o.amount)}</b> · ${esc(o.label)}</span></label>`).join('') : '<p class="muted">Nothing is owed right now.</p>'}</div>
+        ${m.status === 'active' && Number(S.soc.levy) > 0 ? `<label for="cs-adv">Paid ahead for later contributions</label><select id="cs-adv">${[0, 1, 2, 3, 4, 5, 6].map((n) => `<option value="${n}">${n ? `${n} × R${esc(S.soc.levy)}` : 'None'}</option>`).join('')}</select>` : ''}
+        <label for="cs-a">Amount (R)</label><input id="cs-a" inputmode="numeric"><label for="cs-d">Date</label><input id="cs-d" type="date"><p class="muted">A different admin confirms it.</p><button class="btn" type="button" id="cs-go">Record cash</button></details>
       <details class="card fold fin"><summary><h2>Credit (add or take off)</h2></summary><p class="muted">Add credit when a member paid too much or paid ahead. It pays their next contribution call automatically. Take credit off to correct a mistake. Every change is kept in the credit history.</p><label for="cr-d">What to do</label><select id="cr-d"><option value="1">Add credit</option><option value="-1">Take credit off</option></select><label for="cr-a">Amount (R)</label><input id="cr-a" inputmode="numeric" value="75"><label for="cr-f">Payment number or bank reference (needed to add credit)</label><input id="cr-f" placeholder="e.g. P-0219 or the bank reference"><label for="cr-r">Why</label><input id="cr-r" placeholder="e.g. Paid twice on the bank statement"><button class="btn" type="button" id="cr-go">Add credit</button></details>
       <details class="card fold"><summary><h2>Edit details</h2></summary><label for="ed-n">Name(s)</label><input id="ed-n" value="${esc(m.name)}"><label for="ed-s">Surname</label><input id="ed-s" value="${esc(m.surname)}"><label for="ed-c">Cellphone</label><input id="ed-c" value="${esc(m.cell)}" inputmode="tel"><button class="btn" type="button" id="ed-go">Save</button></details>
       ${(() => {
@@ -706,7 +714,10 @@ async function memberView(bp) {
   };
   if (!full()) return;
   $('cs-d').value = new Date().toISOString().slice(0, 10);
-  $('cs-go').onclick = () => run('adminRecordCash', { bp, items: $('cs-i').value.split(/[,\s]+/).filter(Boolean).map((x) => x.toUpperCase()), amount: Number($('cs-a').value), paidOn: $('cs-d').value }, 'Saving…').then((r) => { toast(r.payNo + ' recorded. A different admin confirms it.'); again(); }, (e) => toast(e.message));
+  const csItems = () => [...$('cs-i').querySelectorAll('input:checked')].map((x) => x.dataset.n).concat($('cs-adv') && Number($('cs-adv').value) ? ['ADV' + $('cs-adv').value] : []);
+  const csSum = () => { const s = [...$('cs-i').querySelectorAll('input:checked')].reduce((t, x) => t + Number(x.dataset.amt), 0) + ($('cs-adv') ? Number($('cs-adv').value) * Number(S.soc.levy || 0) : 0); $('cs-a').value = s || ''; };
+  $('cs-i').onchange = csSum; if ($('cs-adv')) $('cs-adv').onchange = csSum; csSum();
+  $('cs-go').onclick = () => run('adminRecordCash', { bp, items: csItems(), amount: Number($('cs-a').value), paidOn: $('cs-d').value }, 'Saving…').then((r) => { toast(r.payNo + ' recorded. A different admin confirms it.'); again(); }, (e) => toast(e.message));
   $('cr-go').onclick = (ev) => twoStep(ev.target, () => run('adminAddCredit', { bp, amount: Number($('cr-d').value) * Math.abs(Number($('cr-a').value)), reason: $('cr-r').value, ref: $('cr-f').value }, 'Saving…').then(() => { toast('Credit saved'); again(); }, (e) => toast(e.message)));
   $('ed-go').onclick = () => run('adminMember', { bp, op: 'details', data: { name: $('ed-n').value, surname: $('ed-s').value, cell: $('ed-c').value } }, 'Saving…').then(() => { toast('Saved'); again(); }, (e) => toast(e.message));
   $('ln-go').onclick = () => run('adminMember', { bp, op: 'link' }, 'Making a link…').then((r) => { $('ln-out').innerHTML = `<a class="btn wa" href="${esc(r.wa)}" target="_blank" rel="noopener">Send the link on WhatsApp</a>`; }, (e) => toast(e.message));
