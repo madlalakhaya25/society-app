@@ -347,4 +347,10 @@ export default {
   "Your privacy": "Sephiri sa gago",
   "I have read and accept the updated rules.": "Ke badile mme ke amogela melao e e ntšhafaditsweng.",
   "Please tick the box to accept the updated rules.": "Tsweetswee tshwaya lebokoso go amogela melao e mesha.",
+  "Put this app on your home screen": "Tsenya app e mo sekirining sa gago sa gae",
+  "Then you can open it with one tap, like WhatsApp.": "Morago o ka e bula ka go tobetsa gangwe, jaaka WhatsApp.",
+  "Add to home screen": "Tsenya mo sekirining sa gae",
+  "{n} of 14 people on your list. 1 place left.": "Batho ba {n} go ba 14 mo lenaaneng la gago. Go setse lefelo le le lengwe.",
+  "{n} of 14 people on your list. {left} places left.": "Batho ba {n} go ba 14 mo lenaaneng la gago. Go setse mafelo a le {left}.",
+  "Your list is full: 14 people.": "Lenaane la gago le tletse: batho ba 14.",
 };

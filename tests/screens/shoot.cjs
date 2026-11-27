@@ -152,6 +152,10 @@ function audit() {
   const tok5 = 'e30.' + Buffer.from(JSON.stringify({ bp: 'BP-0108', role: 'member' })).toString('base64url') + '.s';
   const o = await make((t) => { sessionStorage.setItem('memberToken', JSON.stringify(t)); }, tok5);
   await o.goto(`${BASE}/member/index.html`); await o.waitForTimeout(1200); await shot(o, 'm-home-owes');
+  // Member who has not accepted the updated rules: the privacy and rules screen.
+  const tok6 = 'e30.' + Buffer.from(JSON.stringify({ bp: 'BP-0110', role: 'member' })).toString('base64url') + '.s';
+  const ru = await make((t) => { sessionStorage.setItem('memberToken', JSON.stringify(t)); }, tok6);
+  await ru.goto(`${BASE}/member/index.html`); await ru.waitForTimeout(1200); await shot(ru, 'm-rules');
   const payBottom = await o.evaluate(() => { const b = document.querySelector('#paynow button'); const r = b && !b.closest('.hide') ? b.getBoundingClientRect() : null; return r ? r.bottom : -1; });
   await browser.close();
 

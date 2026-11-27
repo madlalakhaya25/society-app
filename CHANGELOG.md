@@ -2,6 +2,12 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.26.0] - 2026-11-27
+
+### Changed
+- Member "My family" shows how many people are on the list and how many places are left (for example "13 of 14 people on your list. 1 place left."). The add form only offers as many rows as there are places, and "Add another person" hides when the list would be full.
+- Member home: the "add to home screen" suggestion is now a clear card near the top ("Put this app on your home screen"), which can be closed for 30 days.
+
 ## [1.25.1] - 2026-11-27
 
 ### Changed

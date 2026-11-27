@@ -186,7 +186,9 @@ input[type=file]::file-selector-button{min-height:40px;margin-right:12px;padding
 .steps li.done,.steps li.now{color:var(--navy)}
 .steps li.done i{background:var(--okc)}.steps li.now i{background:var(--gold);box-shadow:0 0 0 5px rgba(227,155,45,.25)}
 .steps li.done::before,.steps li.now::before{background:var(--okc)}
-.inst{margin-top:14px}
+.inst .btn{margin:10px 0 0;width:100%}
+.famcount{font-weight:700;margin:0 0 10px;padding:8px 12px;border-radius:10px;background:#EEF4FF;color:#14336B}
+.famcount.full{background:#FDF1DE;color:#6B4A00}
 @media (prefers-reduced-motion:no-preference){.steps li.now i{animation:ldpulse 1.6s ease-in-out infinite}}
 
 .welcome{position:relative;background:var(--goldtint,#FDF1DE);border:1px solid #F0D3A2;border-radius:14px;padding:12px 44px 12px 14px;margin:0 0 14px;font-size:15px;line-height:1.45}

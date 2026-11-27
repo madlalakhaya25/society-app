@@ -347,4 +347,10 @@ export default {
   "Your privacy": "Lekunutu la hao",
   "I have read and accept the updated rules.": "Ke badile mme ke amohela melao e ntjhafaditsweng.",
   "Please tick the box to accept the updated rules.": "Ka kopo tshwaya lebokose ho amohela melao e metjha.",
+  "Put this app on your home screen": "Kenya app ena skrineng ya hao ya lehae",
+  "Then you can open it with one tap, like WhatsApp.": "Jwale o ka e bula ka ho tobetsa hang, jwalo ka WhatsApp.",
+  "Add to home screen": "Kenya skrineng ya lehae",
+  "{n} of 14 people on your list. 1 place left.": "Batho ba {n} ho ba 14 lenaneng la hao. Ho setse sebaka se le seng.",
+  "{n} of 14 people on your list. {left} places left.": "Batho ba {n} ho ba 14 lenaneng la hao. Ho setse dibaka tse {left}.",
+  "Your list is full: 14 people.": "Lenane la hao le tletse: batho ba 14.",
 };
