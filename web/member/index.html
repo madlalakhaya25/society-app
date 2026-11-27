@@ -36,6 +36,7 @@
   <div class="welcome hide" id="welcome" role="note"><b>Welcome to the new member page.</b> It is faster and works on any phone. Sign in with the same BP number, cellphone and secret code as before. Tip: add it to your home screen so it opens like an app.<button type="button" class="wx" id="welcome-x" aria-label="Close this message">×</button></div>
   <p class="lead">Choose what you want to do.</p>
   <div class="notice hide" id="notice" role="note"></div>
+  <div class="notice inst hide" id="inst" role="note"><span class="ni" aria-hidden="true">📲</span><div><b>Put this app on your home screen</b><p>Then you can open it with one tap, like WhatsApp.</p><button class="btn alt" type="button" id="inst-go">Add to home screen</button><p class="hint hide" id="inst-help"></p></div><button type="button" class="wx" id="inst-x" aria-label="Close">×</button></div>
   <div class="signcard" id="signcard"><div><b>Already a member?</b><span>Sign in to see what you have paid and what is still due.</span></div><button class="btn" type="button" data-go="mine" id="signbtn">Sign in</button></div>
   <div class="acct hide" id="acct" aria-live="polite"></div>
   <div class="tiles">
@@ -49,7 +50,6 @@
     <button class="tile" type="button" data-go="find"><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-card"/></svg></span><span class="tx"><span class="ti">Find my BP number</span><span class="ts">Use your cellphone and surname</span></span></button>
     <button class="tile" type="button" data-go="join"><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-join"/></svg></span><span class="tx"><span class="ti">Join the group</span><span class="ts">New members start here</span></span></button>
   </div>
-  <div class="inst hide" id="inst"><button class="link inl" type="button" id="inst-go">Add this app to your home screen</button><p class="hint hide" id="inst-help"></p></div>
   <details class="small"><summary>How we use your information</summary><p>We use your details only to manage your membership and support requests. Only the group’s admins can see them.</p><button class="link inl" type="button" data-go="privacy">Read the full privacy notice</button></details>
 </section>
 
@@ -148,6 +148,7 @@
   <p class="prog">My family</p>
   <h1 tabindex="-1">Your family</h1>
   <p class="lead" id="fam-who"></p>
+  <p class="famcount hide" id="fam-count"></p>
   <div class="note hide" id="fam-hold"></div>
   <ul class="people" id="fam-list"></ul>
   <div class="hide" id="fam-open">

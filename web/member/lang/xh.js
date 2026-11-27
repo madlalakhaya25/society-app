@@ -347,4 +347,10 @@ export default {
   "Your privacy": "Ubucala bakho",
   "I have read and accept the updated rules.": "Ndiyifundile kwaye ndiyamkela imithetho ehlaziyiweyo.",
   "Please tick the box to accept the updated rules.": "Nceda uthikhe ibhokisi ukuze wamkele imithetho emitsha.",
+  "Put this app on your home screen": "Faka le app kwisikrini sakho sasekhaya",
+  "Then you can open it with one tap, like WhatsApp.": "Emva koko ungayivula ngokuchukumisa kanye, njenge-WhatsApp.",
+  "Add to home screen": "Faka kwisikrini sasekhaya",
+  "{n} of 14 people on your list. 1 place left.": "Abantu abangu-{n} kwabali-14 kuluhlu lwakho. Kusele indawo enye.",
+  "{n} of 14 people on your list. {left} places left.": "Abantu abangu-{n} kwabali-14 kuluhlu lwakho. Kusele iindawo ezingu-{left}.",
+  "Your list is full: 14 people.": "Uluhlu lwakho luzele: abantu abali-14.",
 };

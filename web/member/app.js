@@ -279,6 +279,10 @@ function renderFamily() {
   $('fam-hold').classList.toggle('hide', !hold);
   if (hold) $('fam-hold').textContent = 'Your family’s support is on hold because a contribution is not paid yet. Pay it to switch your support back on.';
   const people = [{ name: `${ME.name} ${ME.surname}`, role: 'Main member' }].concat(ME.family || []);
+  const liveN = (ME.family || []).filter((p) => !p.deceasedAt).length, left = Math.max(0, 14 - liveN);
+  const fc = $('fam-count');
+  fc.textContent = !liveN ? '' : left ? (left === 1 ? t('{n} of 14 people on your list. 1 place left.', { n: liveN }) : t('{n} of 14 people on your list. {left} places left.', { n: liveN, left })) : t('Your list is full: 14 people.');
+  fc.classList.toggle('hide', !liveN); fc.classList.toggle('full', !left);
   renderFamilyForm();
   $('fam-list').innerHTML = people.map((p) => `<li><div class="n">${esc(mask(p.name))}${p.requestNo ? '<span class="tag">Request ' + esc(p.requestNo) + '</span>' : ''}</div><div class="r">${esc(p.role === 'next-of-kin' ? 'Next of kin' : p.role === 'Main member' ? 'Main member' : 'Dependant')}${p.relationship ? ' · ' + esc(p.relationship) : ''}</div></li>`).join('')
     + (people.length === 1 ? '<li><div class="r">Only the main member can be supported until the family list is registered.</div></li>' : '');
@@ -328,12 +332,15 @@ function renderFamilyForm() {
   const live = (ME.family || []).filter((p) => !p.deceasedAt);
   const hasNok = live.some((p) => p.role === 'next-of-kin');
   let n = 0;
-  $('fam-rows').innerHTML = (hasNok ? '' : famRow(0, true)) + famRow(++n, false) + famRow(++n, false) + famRow(++n, false);
+  const room = Math.max(0, 14 - live.length), nokRow = !hasNok && room > 0;
+  $('fam-rows').innerHTML = (nokRow ? famRow(0, true) : '') + Array.from({ length: Math.min(3, room - (nokRow ? 1 : 0)) }, () => famRow(++n, false)).join('');
+  $('fam-more').classList.toggle('hide', live.length + $('fam-rows').querySelectorAll('.frow').length >= 14);
   restoreDraft();
   $('fam-rows').oninput = saveDraft; $('fam-rows').onchange = saveDraft;
   $('fam-more').onclick = () => {
-    if (live.length + $('fam-rows').querySelectorAll('.frow').length >= 14) { $('e-fam').textContent = 'A family list can have 14 people.'; return; }
+    if (live.length + $('fam-rows').querySelectorAll('.frow').length >= 14) { $('e-fam').textContent = t('Your list is full: 14 people.'); return; }
     $('fam-rows').insertAdjacentHTML('beforeend', famRow(++n, false));
+    if (live.length + $('fam-rows').querySelectorAll('.frow').length >= 14) $('fam-more').classList.add('hide');
   };
   const until = ME.familyOpenUntil && ME.familyOpenUntil.toMillis ? ME.familyOpenUntil.toMillis() : 0;
   if (live.length && until) $('fam-open-h').textContent = `You can add people until ${new Date(until).toLocaleDateString(locale(), { day: 'numeric', month: 'long' })}. People already on your list stay on it.`;
@@ -542,11 +549,14 @@ document.addEventListener('click', async (ev) => {
 /* Add to home screen. Android offers its own prompt; iPhones need the Share button. */
 let DEFER = null;
 const standalone = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
-window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); DEFER = e; if (!standalone()) $('inst').classList.remove('hide'); });
-if (!standalone() && /iphone|ipad|ipod/i.test(navigator.userAgent)) $('inst').classList.remove('hide');
+const instClosed = () => { try { return Date.now() - Number(localStorage.getItem('bp-inst-x') || 0) < 30 * 864e5; } catch { return false; } };
+const instShow = () => { if (!standalone() && !instClosed()) $('inst').classList.remove('hide'); };
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); DEFER = e; instShow(); });
+if (/iphone|ipad|ipod/i.test(navigator.userAgent)) instShow();
+$('inst-x').onclick = () => { $('inst').classList.add('hide'); try { localStorage.setItem('bp-inst-x', String(Date.now())); } catch { /* ignore */ } };
 $('inst-go').onclick = async () => {
   if (DEFER) { DEFER.prompt(); await DEFER.userChoice.catch(() => {}); DEFER = null; $('inst').classList.add('hide'); return; }
-  const h = $('inst-help'); h.textContent = 'On an iPhone: tap the Share button in Safari, then “Add to Home Screen”.'; h.classList.remove('hide');
+  const h = $('inst-help'); h.textContent = t('On an iPhone: tap the Share button in Safari, then “Add to Home Screen”.'); h.classList.remove('hide');
 };
 window.addEventListener('appinstalled', () => $('inst').classList.add('hide'));
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

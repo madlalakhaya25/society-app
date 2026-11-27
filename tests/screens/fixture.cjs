@@ -20,6 +20,7 @@ names.forEach(([n, s], i) => {
     regFee: paid ? { status: 'paid', paymentNo: 'P-0' + (400 + i) } : { status: 'unpaid', due: D(i === 3 ? '2026-11-20T21:59Z' : '2026-11-29T21:59Z'), paymentNo: '' },
     family: fam(f), calls: {}, credit: i === 1 ? 150 : 0, popia: { version: '2026-11-20' }, invite: { group: 'A', sentAt: D('2026-11-18T08:00Z') } };
   if (i === 0) m.calls = { 'L-0007': { status: 'owed' } };
+  if (i !== 9) m.rules = { version: '2026-11-27' }; // BP-0110 has not accepted the updated rules yet, so the rules screen is checked too
   put(`${P}/members/${bp}`, m);
   roster.push({ bp, n, s, c: m.cell, st: 'active', fee: paid ? 'paid' : 'unpaid', fam: f, nok: f > 0, hold: false, pc: i === 0 ? ['L-0007'] : [], fa: paid && f > 0, j: Date.parse('2026-11-12'), fd: paid ? 0 : Date.parse(i === 3 ? '2026-11-20' : '2026-11-29'), g: 'A' });
 });
