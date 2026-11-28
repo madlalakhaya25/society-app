@@ -101,3 +101,25 @@ test('thank-you link goes to the member in international format', () => {
   assert.match(decodeURIComponent(t.wa), /registration fee is now paid/);
   assert.strictEqual(r.thanksLink('Demo', { name: 'X', cell: '' }, { items: [] }), null);
 });
+
+test('death report review: cover start, fee confirmed after the death, late report; certificate names; death reasons', () => {
+  const society = { regFee: 65, coverFrom: '2026-11-23' };
+  const member = { cell: '0821234567', regFee: { status: 'paid' } };
+  const person = { role: 'dependent', addedAt: new Date('2026-11-06T18:00:00Z') };
+  const now = Date.parse('2026-11-28T12:00:00+02:00');
+  const good = r.requestReview({ member, person, dod: '2026-11-24', claimantCell: '0821234567', society, feePaidAt: Date.parse('2026-11-20T12:00:00Z'), now });
+  assert.deepStrictEqual(good.warn, []);
+  assert.strictEqual(good.ok.length, 4);
+  const early = r.requestReview({ member, person, dod: '2026-11-22', claimantCell: '0821234567', society, feePaidAt: Date.parse('2026-11-25T12:00:00Z'), now });
+  assert.ok(early.warn.some((w) => /before the group went live/.test(w)));
+  assert.ok(early.warn.some((w) => /confirmed after the date of death/.test(w)));
+  const late = r.requestReview({ member, person, dod: '2026-07-01', claimantCell: '0821234567', society: { coverFrom: '2026-01-01' }, now });
+  assert.ok(late.warn.some((w) => /more than 90/.test(w)));
+  assert.ok(r.requestReview({ member: { ...member, regFee: { status: 'unpaid' } }, person, dod: '2026-11-24', claimantCell: '0821234567', society, now }).warn.includes('Joining fee not paid'));
+  assert.ok(r.certNameFits('Sihle Ngcobo', 'SIHLE VUSI NGCOBO'));
+  assert.ok(r.certNameFits('Ntombifuthi Ngcamu', 'Ntombifuthi Nomusa Ngcamu'));
+  assert.ok(r.certNameFits('Ntombifuti Ngcamu', 'Ntombifuthi Nomusa Ngcamu'), 'one typing mistake is fine');
+  assert.ok(!r.certNameFits('Sihle Ngcobo', 'Sihle Vusi Mkhize'));
+  for (const why of ['deceased', 'She died on Monday', 'passed away', 'Ushonile', 'RIP']) assert.ok(r.deathReason(why), why);
+  for (const why of ['Moved to another group', 'Duplicate entry', 'Asked to be taken off']) assert.ok(!r.deathReason(why), why);
+});

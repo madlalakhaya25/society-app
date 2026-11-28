@@ -18,7 +18,7 @@ test.before(async () => {
     [`societies/${SID}/admins/${EMAIL.b}`]: { email: EMAIL.b, name: 'Admin B', role: 'full' },
     [`societies/${SID}/admins/${EMAIL.c}`]: { email: EMAIL.c, name: 'Admin C', role: 'limited' },
     [`societies/${SID}/members/BP-0001`]: { bp: 'BP-0001', name: 'Thandi', surname: 'Testone', cell: '0821234567', status: 'active', joinedAt: new Date('2026-10-01'),
-      regFee: { status: 'unpaid' }, popia: { version: '2026-11' }, calls: {}, family: [{ id: 'p1', name: 'Sipho Testone', role: 'next-of-kin', relationship: 'Son' }] },
+      regFee: { status: 'unpaid' }, popia: { version: '2026-11' }, calls: {}, family: [{ id: 'p1', name: 'Sipho Testone', role: 'next-of-kin', relationship: 'Son', addedAt: new Date('2026-11-01') }] },
     [`societies/${SID}/private/codes/members/BP-0001`]: { hash: await codeHash(SID, 'BP-0001', '1234') },
     [`societies/${SID}/private/counters`]: { nextBp: 0 }, // deliberately behind: BP-0001 already exists
   });
@@ -79,11 +79,19 @@ test('support request: approve opens a contribution; a different admin pays; 48-
   assert.match(await errOf(C.call('adminUpdateRequest', { sid: SID, no: requestNo, status: 'approved', phoned: true, idNumber: '8001015009087' })), /Only full admins/);
   assert.match(await errOf(A.call('adminUpdateRequest', { sid: SID, no: requestNo, status: 'approved', idNumber: '8001015009087' })), /Phone the member/);
   assert.match(await errOf(A.call('adminUpdateRequest', { sid: SID, no: requestNo, status: 'approved', phoned: true, idNumber: '8001015009088' })), /13-digit ID/);
-  const { callId } = await A.call('adminUpdateRequest', { sid: SID, no: requestNo, status: 'approved', phoned: true, idNumber: '8001015009087' });
+  const r0 = await readDoc(`societies/${SID}/requests/${requestNo}`);
+  assert.match(r0.passed, /On the family list since/, 'passed checks are listed for the organiser');
+  assert.match(await errOf(A.call('adminUpdateRequest', { sid: SID, no: requestNo, status: 'approved', phoned: true, idNumber: '8001015009087' })), /full names and surname/);
+  assert.match(await errOf(A.call('adminUpdateRequest', { sid: SID, no: requestNo, status: 'approved', phoned: true, idNumber: '8001015009087', certName: 'Peter Other' })), /does not match/);
+  const { callId } = await A.call('adminUpdateRequest', { sid: SID, no: requestNo, status: 'approved', phoned: true, idNumber: '8001015009087', certName: 'Sipho Bongani Testone' });
   assert.match(callId, /^L-\d{4}$/);
-  assert.match(await errOf(A.call('adminUpdateRequest', { sid: SID, no: requestNo, status: 'paid', bankRef: 'X1' })), /different admin/);
-  assert.match(await errOf(B.call('adminUpdateRequest', { sid: SID, no: requestNo, status: 'paid' })), /bank payment reference/);
-  await B.call('adminUpdateRequest', { sid: SID, no: requestNo, status: 'paid', bankRef: 'CAPITEC-123', paidTo: 'Thandi Testone' });
+  const p1 = (await readDoc(`societies/${SID}/members/BP-0001`)).family.find((p) => p.id === 'p1');
+  assert.strictEqual(p1.name, 'Sipho Bongani Testone', 'the list takes the names on the certificate');
+  assert.strictEqual(p1.previousName, 'Sipho Testone');
+  assert.strictEqual((await readDoc(`societies/${SID}/calls/${callId}`)).bp, 'BP-0001', 'the call knows the member for the group message');
+  assert.match(await errOf(A.call('adminUpdateRequest', { sid: SID, no: requestNo, status: 'paid', bankRef: 'X1', paidAmount: 10 })), /different admin/);
+  assert.match(await errOf(B.call('adminUpdateRequest', { sid: SID, no: requestNo, status: 'paid', paidAmount: 10 })), /bank payment reference/);
+  assert.match(await errOf(B.call('adminUpdateRequest', { sid: SID, no: requestNo, status: 'paid', bankRef: 'CAPITEC-123', paidAmount: 10 })), /at most R0/, 'nothing collected yet, nothing to pay');
 
   await seed({ [`societies/${SID}/calls/${callId}`]: { due: new Date(Date.now() - 36e5) } }, true);
   assert.strictEqual((await A.call('adminRunHoldCheck', { sid: SID })).onHold, 1);
@@ -91,6 +99,28 @@ test('support request: approve opens a contribution; a different admin pays; 48-
   const { payNo } = await M.call('submitPayment', { items: [callId], amount: 65, paidOn: '2026-11-20', method: 'EFT', file: { type: 'application/pdf', data: PDF } });
   await B.call('adminDecidePayment', { sid: SID, no: payNo, decision: 'confirmed' });
   assert.ok(!(await readDoc(`societies/${SID}/members/BP-0001`)).onHold, 'paying lifts the hold');
+  assert.match(await errOf(B.call('adminUpdateRequest', { sid: SID, no: requestNo, status: 'paid', bankRef: 'CAPITEC-123', paidAmount: 100 })), /at most R65/);
+  await B.call('adminUpdateRequest', { sid: SID, no: requestNo, status: 'paid', bankRef: 'CAPITEC-123', paidTo: 'Thandi Testone', paidAmount: 65 });
+  const call = await readDoc(`societies/${SID}/calls/${callId}`);
+  assert.deepStrictEqual([call.paidAmount, call.collected, call.contributors], [65, 65, 1], 'the call keeps what was collected and paid, for the note to members');
+});
+
+test('a person who died cannot be removed; removed people stay on record; an admin can report a death for the member', async () => {
+  await seed({ [`societies/${SID}/members/BP-0001`]: { family: [
+    { id: 'p1', name: 'Sipho Bongani Testone', role: 'next-of-kin', relationship: 'Son', deceasedAt: '2026-11-18' },
+    { id: 'p2', name: 'Gogo Testone', role: 'dependent', relationship: 'Mother', addedAt: new Date('2026-11-01') },
+    { id: 'p3', name: 'Cousin Testone', role: 'dependent', relationship: 'Cousin', addedAt: new Date('2026-11-01') }] } }, true);
+  assert.match(await errOf(A.call('adminFamily', { sid: SID, bp: 'BP-0001', op: 'remove', personId: 'p2', reason: 'She passed away last week' })), /Report a death/);
+  await A.call('adminFamily', { sid: SID, bp: 'BP-0001', op: 'remove', personId: 'p3', reason: 'Asked to be taken off' });
+  const m = await readDoc(`societies/${SID}/members/BP-0001`);
+  assert.ok(!m.family.some((p) => p.id === 'p3'));
+  assert.deepStrictEqual(m.removed.map((p) => [p.name, p.removedBy, p.reason]), [['Cousin Testone', 'Admin A', 'Asked to be taken off']]);
+  assert.match(await errOf(A.call('adminReportDeath', { sid: SID, bp: 'BP-0001', personId: 'p2', dateOfDeath: '2026-11-20', claimant: 'Thandi Testone', file: { type: 'application/pdf', data: PDF } })), /Tick the box/);
+  const r = await A.call('adminReportDeath', { sid: SID, bp: 'BP-0001', personId: 'p2', dateOfDeath: '2026-11-20', claimant: 'Thandi Testone', consent: true, file: { type: 'application/pdf', data: PDF } });
+  const q = await readDoc(`societies/${SID}/requests/${r.requestNo}`);
+  assert.strictEqual(q.keyedBy, 'Admin: Admin A');
+  assert.strictEqual(q.person, 'Gogo Testone');
+  assert.match(await errOf(C.call('adminReportDeath', { sid: SID, bp: 'BP-0001', personId: 'p2', dateOfDeath: '2026-11-20', claimant: 'X Y', consent: true, file: { type: 'application/pdf', data: PDF } })), /full admin|not an admin|Only full/);
 });
 
 test('cash: the admin who recorded it cannot confirm it', async () => {
