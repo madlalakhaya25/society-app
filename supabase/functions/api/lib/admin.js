@@ -201,8 +201,11 @@ export const adminDecidePayment = onCall(async (req) => {
   return { ok: true, thanks };
 });
 
+/** SHA-256 of a file's bytes, to notice the same proof used twice. */
+export async function bytesHash(buf) { return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', buf))).map((b) => b.toString(16).padStart(2, '0')).join(''); }
+
 /** Shared by cash and bank deposits: checks the items and amount, then files a to-check payment for a different admin to confirm. */
-async function filePayment(sid, admin, society, { bp, items, amount, paidOn, method, from, defaultAll, file, note }) {
+async function filePayment(sid, admin, society, { bp, items, amount, paidOn, method, from, defaultAll, file, note, allowDup }) {
   const m = await db().doc(`societies/${sid}/members/${codes.normBp(bp)}`).get();
   if (!m.exists) fail('Member not found.');
   const member = m.data();
@@ -213,6 +216,8 @@ async function filePayment(sid, admin, society, { bp, items, amount, paidOn, met
   const amt = Number(amount);
   if (!(amt > 0 && amt < 100000)) fail('Please check the amount.');
   let asked = (items || []).map(String);
+  const already = asked.filter((x) => /^L-\d+$/.test(x) && (member.calls || {})[x]);
+  if (already.length) fail(`${member.bp} has already paid ${already.join(', ')}.`);
   if (!asked.length && defaultAll && owed.reduce((t, o) => t + o.amount, 0) === amt) asked = owed.map((o) => o.no);
   const its = asked.filter((x) => open.has(x));
   const adv = rules.advanceCount(asked);
@@ -224,13 +229,24 @@ async function filePayment(sid, admin, society, { bp, items, amount, paidOn, met
   if (!rules.validPastDate(String(paidOn || ''), 2020)) fail('Please check the date.');
   const due = owed.filter((o) => its.includes(o.no)).reduce((t, o) => t + o.amount, 0) + adv * Number(society.levy || 0);
   const f = file && file.data ? takeFile(file, MAX_PAY_BYTES, 'The file is too large (3 MB at most). Please use a photo of the slip.') : null;
+  const fileHash = f ? await bytesHash(f.buf) : '';
+  if (!allowDup) {
+    // The same proof sent twice, or the same member, amount and date already recorded: ask before saving it again.
+    if (fileHash) {
+      const same = (await db().collection(`societies/${sid}/payments`).where('fileHash', '==', fileHash).get()).docs.map((d) => d.data()).find((x) => x.status !== 'rejected');
+      if (same) fail(`Possible duplicate: this proof was already used for ${same.no} (${same.bp}, R${same.amount}).`);
+    }
+    const twin = [...pend.docs.map((d) => d.data()), ...(await db().collection(`societies/${sid}/payments`).where('bp', '==', member.bp).where('status', '==', 'confirmed').get()).docs.map((d) => d.data())]
+      .find((x) => Number(x.amount) === amt && x.paidOn === paidOn);
+    if (twin) fail(`Possible duplicate: ${member.bp} already has ${twin.no} for R${twin.amount} paid on ${paidOn}.`);
+  }
   const no = await nextNo(sid, 'nextPay', 'P-');
   let path = '';
   if (f) { path = `societies/${sid}/payments/${no}/${no} ${member.bp}${f.ext}`; await env.files.upload(path, f.buf, f.type); }
   const checks = [amt !== due ? `Amount R${amt} does not match the R${due} due` : '', note || ''].filter(Boolean).join('; ');
   await db().doc(`societies/${sid}/payments/${no}`).set({
     no, bp: member.bp, member: `${member.name} ${member.surname}`.trim(), items: its, amount: amt, paidOn, method, from,
-    recordedBy: admin.email, file: path, checks,
+    recordedBy: admin.email, file: path, fileHash, checks,
     status: 'to-check', receivedAt: FieldValue.serverTimestamp(),
   });
   return { no, bp: member.bp, amt };
@@ -241,12 +257,12 @@ async function filePayment(sid, admin, society, { bp, items, amount, paidOn, met
  * and sent proof of (for example on WhatsApp). The proof is optional for cash. Another admin confirms it.
  */
 export const adminRecordCash = onCall(async (req) => {
-  const { sid, bp, items, amount, paidOn, method, file } = req.data || {};
+  const { sid, bp, items, amount, paidOn, method, file, allowDup } = req.data || {};
   const { admin, society } = await asAdmin(req, sid, { full: true });
   const how = ['EFT', 'Cash deposit'].includes(method) ? method : 'Cash to an admin';
   if (how !== 'Cash to an admin' && !(file && file.data)) fail('Add the proof of payment the member sent you.');
   const note = how === 'Cash to an admin' ? '' : `Recorded by ${admin.name} from proof the member sent. Check it on the bank statement.`;
-  const r = await filePayment(sid, admin, society, { bp, items, amount, paidOn, method: how, from: `Admin: ${admin.name}`, file, note });
+  const r = await filePayment(sid, admin, society, { bp, items, amount, paidOn, method: how, from: `Admin: ${admin.name}`, file, note, allowDup: allowDup === true });
   await log(sid, admin, how === 'Cash to an admin' ? 'Recorded cash' : 'Recorded payment', `${r.no} ${r.bp} R${r.amt} (${how})`);
   return { payNo: r.no };
 });
@@ -295,6 +311,32 @@ export const adminDepositAssign = onCall(async (req) => {
   const r = await filePayment(sid, admin, society, { bp, items, amount: d.amount, paidOn: d.date, method: 'Bank deposit', from: `Bank statement: ${d.desc}`.slice(0, 120), defaultAll: true });
   await ref.set({ ...d, status: 'assigned', bp: r.bp, payNo: r.no, by: admin.name || 'Admin', decidedAt: new Date() });
   await log(sid, admin, 'Linked a deposit', `${r.no} ${r.bp} R${r.amt}`);
+  return { payNo: r.no };
+});
+
+/**
+ * A member paid with their BP number as the reference but sent no proof: record it straight from the bank statement line.
+ * Pays what they owe if the amount fits, otherwise counts as contributions in advance. The same line can only be used once.
+ */
+export const adminRecordFromStatement = onCall(async (req) => {
+  const { sid, bp, amount, date, line } = req.data || {};
+  const { admin, society } = await asAdmin(req, sid, { full: true });
+  const text = String(line || '').replace(/\s+/g, ' ').trim().slice(0, 200);
+  if (text.length < 6) fail('The statement line is missing.');
+  const id = 'line' + (await bytesHash(new TextEncoder().encode(text))).slice(0, 24);
+  const ref = db().doc(`societies/${sid}/deposits/${id}`);
+  const cur = await ref.get();
+  if (cur.exists) fail(`This statement line was already recorded${cur.data().payNo ? ` (${cur.data().payNo})` : ''}.`);
+  const amt = Math.round(Number(amount)), levy = Number(society.levy || 0);
+  const paidOn = rules.validPastDate(String(date || ''), 2020) ? String(date) : new Date().toISOString().slice(0, 10);
+  const base = { bp, amount: amt, paidOn, method: 'Bank deposit', from: `Bank statement: ${text}`.slice(0, 120), note: `Recorded by ${admin.name} from the bank statement (BP number in the reference).`, allowDup: true };
+  let r;
+  try { r = await filePayment(sid, admin, society, { ...base, items: [], defaultAll: true }); } catch (e) {
+    if (!/Choose what the payment was for/.test(e.message) || !(levy > 0 && amt % levy === 0)) throw e;
+    r = await filePayment(sid, admin, society, { ...base, items: ['ADV' + amt / levy] });
+  }
+  await ref.set({ id, date: paidOn, desc: text, amount: amt, status: 'assigned', bp: r.bp, payNo: r.no, by: admin.name, at: new Date(), decidedAt: new Date() });
+  await log(sid, admin, 'Recorded from the bank statement', `${r.no} ${r.bp} R${r.amt}`);
   return { payNo: r.no };
 });
 
