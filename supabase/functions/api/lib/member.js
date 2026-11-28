@@ -4,7 +4,7 @@ import * as codes from './codes.js';
 import * as rules from './rules.js';
 import { FieldValue } from './store.js';
 import { onCall, HttpsError, fail, db, env } from './core.js';
-const MAX_PAY_BYTES = 3 * 1024 * 1024;
+export const MAX_PAY_BYTES = 3 * 1024 * 1024;
 const MAX_CERT_BYTES = 8 * 1024 * 1024;
 const FILE_TYPES = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'image/heic': '.heic', 'image/heif': '.heif', 'application/pdf': '.pdf' };
 
@@ -36,7 +36,7 @@ async function nextNo(sid, key, prefix) {
 }
 
 /** Check and decode an uploaded file (base64 from the page). */
-function takeFile(file, maxBytes, tooBig) {
+export function takeFile(file, maxBytes, tooBig) {
   if (!file || !file.data) fail('Please add a photo or PDF.');
   const ext = FILE_TYPES[String(file.type || '')];
   if (!ext) fail('Please use a photo or a PDF file.');

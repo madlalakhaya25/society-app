@@ -2,6 +2,11 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.27.1] - 2026-11-28
+
+### Changed
+- Admin member page: "Record cash" is now "Record a payment". Admins choose how the member paid (cash given to them, EFT, or cash deposit at the bank). For EFT and cash deposits they add the proof the member sent (for example on WhatsApp), which is required and saved with the payment like a member's own upload. A different admin still confirms it, with a reminder to check it on the bank statement.
+
 ## [1.27.0] - 2026-11-28
 
 ### Added

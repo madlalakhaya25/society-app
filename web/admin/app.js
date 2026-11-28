@@ -340,6 +340,27 @@ function slipLink(x) {
   if (/^https:\/\/(drive|docs)\.google\.com\//.test(old)) return ` · <a class="lnk" href="${esc(old)}" target="_blank" rel="noopener noreferrer">View</a>`;
   return old ? ` · ${esc(old)}` : '';
 }
+/** A chosen photo or PDF as { type, data } (base64). Large photos are shrunk like on the member page. */
+function fileForUpload(f) {
+  return new Promise((ok, bad) => {
+    if (!/^(image\/(jpeg|png|webp|heic|heif)|application\/pdf)$/.test(f.type)) return bad(new Error('Please use a photo or a PDF file.'));
+    const r = new FileReader();
+    r.onerror = () => bad(new Error('The file could not be read. Please try again.'));
+    r.onload = () => {
+      if (!/^image\/(jpeg|png|webp)$/.test(f.type) || f.size <= 700e3) return ok({ type: f.type, data: String(r.result).split(',')[1] });
+      const img = new Image();
+      img.onerror = () => ok({ type: f.type, data: String(r.result).split(',')[1] });
+      img.onload = () => {
+        const k = Math.min(1, 1400 / Math.max(img.width, img.height)), c = document.createElement('canvas');
+        c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        ok({ type: 'image/jpeg', data: c.toDataURL('image/jpeg', 0.82).split(',')[1] });
+      };
+      img.src = String(r.result);
+    };
+    r.readAsDataURL(f);
+  });
+}
 async function openFile(path) {
   try {
     const r = await run('adminFileLink', { path }, 'Opening…');
@@ -664,9 +685,11 @@ async function memberView(bp) {
       <details class="card fold"><summary><h2>Let member add</h2></summary><p class="muted">Opens their family list on the member page for 7 days, so they can add people themselves (as with the old family form).${m.familyOpenUntil && m.familyOpenUntil.toMillis && m.familyOpenUntil.toMillis() > Date.now() ? ` Open now until ${esc(fmtDate(m.familyOpenUntil))}.` : ''}</p><button class="btn alt" type="button" id="al-go">Allow 7 days</button><div id="al-out"></div></details></div>
     ${reqs.length ? `<h2 class="sec">Support requests</h2><div class="card">${reqs.map((r) => `<p><b>${esc(r.no)}</b> · ${esc(r.person)} · ${esc(r.status)}${slipLink(r)}</p>`).join('')}</div>` : ''}
     ${(m.creditLog || []).length ? `<div class="fin"><h2 class="sec">Credit history (now R${esc(m.credit || 0)})</h2><div class="card">${(m.creditLog || []).slice().reverse().map((c) => `<p><b>${c.amount < 0 ? '−' : '+'}R${esc(Math.abs(c.amount))}</b> · ${esc(c.reason)}${c.ref ? ' · ' + esc(c.ref) : ''}<br><span class="muted">${esc(c.by || '')} · ${esc(fmtDate(c.at))}</span></p>`).join('')}</div></div>` : ''}
-    <div class="fin">      <details class="card fold"><summary><h2>Record cash</h2></summary><label>What is it for?</label><div id="cs-i">${owes.length ? owes.map((o, i) => `<label class="check"><input type="checkbox" data-n="${esc(o.no)}" data-amt="${o.amount}" ${i === 0 ? 'checked' : ''}><span><b>R${esc(o.amount)}</b> · ${esc(o.label)}</span></label>`).join('') : '<p class="muted">Nothing is owed right now.</p>'}</div>
+    <div class="fin">      <details class="card fold"><summary><h2>Record a payment</h2></summary><p class="muted">For cash given to you, or a bank payment the member sent you proof of (for example on WhatsApp).</p>
+        <label for="cs-m">How did they pay?</label><select id="cs-m"><option value="Cash to an admin">Cash given to me</option><option value="EFT">EFT (bank transfer)</option><option value="Cash deposit">Cash deposit at the bank</option></select>
+        <div id="cs-pf" class="hide"><label for="cs-f">Proof of payment they sent</label><input id="cs-f" type="file" accept="image/*,application/pdf"><p class="muted">Save the photo or PDF from WhatsApp, then choose it here.</p></div><label>What is it for?</label><div id="cs-i">${owes.length ? owes.map((o, i) => `<label class="check"><input type="checkbox" data-n="${esc(o.no)}" data-amt="${o.amount}" ${i === 0 ? 'checked' : ''}><span><b>R${esc(o.amount)}</b> · ${esc(o.label)}</span></label>`).join('') : '<p class="muted">Nothing is owed right now.</p>'}</div>
         ${m.status === 'active' && Number(S.soc.levy) > 0 ? `<label for="cs-adv">Paid ahead for later contributions</label><select id="cs-adv">${[0, 1, 2, 3, 4, 5, 6].map((n) => `<option value="${n}">${n ? `${n} × R${esc(S.soc.levy)}` : 'None'}</option>`).join('')}</select>` : ''}
-        <label for="cs-a">Amount (R)</label><input id="cs-a" inputmode="numeric"><label for="cs-d">Date</label><input id="cs-d" type="date"><p class="muted">A different admin confirms it.</p><button class="btn" type="button" id="cs-go">Record cash</button></details>
+        <label for="cs-a">Amount (R)</label><input id="cs-a" inputmode="numeric"><label for="cs-d">Date</label><input id="cs-d" type="date"><p class="muted">A different admin confirms it.</p><button class="btn" type="button" id="cs-go">Record payment</button></details>
       <details class="card fold fin"><summary><h2>Credit (add or take off)</h2></summary><p class="muted">Add credit when a member paid too much or paid ahead. It pays their next contribution call automatically. Take credit off to correct a mistake. Every change is kept in the credit history.</p><label for="cr-d">What to do</label><select id="cr-d"><option value="1">Add credit</option><option value="-1">Take credit off</option></select><label for="cr-a">Amount (R)</label><input id="cr-a" inputmode="numeric" value="75"><label for="cr-f">Payment number or bank reference (needed to add credit)</label><input id="cr-f" placeholder="e.g. P-0219 or the bank reference"><label for="cr-r">Why</label><input id="cr-r" placeholder="e.g. Paid twice on the bank statement"><button class="btn" type="button" id="cr-go">Add credit</button></details>
       <details class="card fold"><summary><h2>Edit details</h2></summary><label for="ed-n">Name(s)</label><input id="ed-n" value="${esc(m.name)}"><label for="ed-s">Surname</label><input id="ed-s" value="${esc(m.surname)}"><label for="ed-c">Cellphone</label><input id="ed-c" value="${esc(m.cell)}" inputmode="tel"><button class="btn" type="button" id="ed-go">Save</button></details>
       ${(() => {
@@ -717,7 +740,14 @@ async function memberView(bp) {
   const csItems = () => [...$('cs-i').querySelectorAll('input:checked')].map((x) => x.dataset.n).concat($('cs-adv') && Number($('cs-adv').value) ? ['ADV' + $('cs-adv').value] : []);
   const csSum = () => { const s = [...$('cs-i').querySelectorAll('input:checked')].reduce((t, x) => t + Number(x.dataset.amt), 0) + ($('cs-adv') ? Number($('cs-adv').value) * Number(S.soc.levy || 0) : 0); $('cs-a').value = s || ''; };
   $('cs-i').onchange = csSum; if ($('cs-adv')) $('cs-adv').onchange = csSum; csSum();
-  $('cs-go').onclick = () => run('adminRecordCash', { bp, items: csItems(), amount: Number($('cs-a').value), paidOn: $('cs-d').value }, 'Saving…').then((r) => { toast(r.payNo + ' recorded. A different admin confirms it.'); again(); }, (e) => toast(e.message));
+  $('cs-m').onchange = () => $('cs-pf').classList.toggle('hide', $('cs-m').value === 'Cash to an admin');
+  $('cs-go').onclick = async () => {
+    const method = $('cs-m').value, picked = $('cs-f').files[0];
+    if (method !== 'Cash to an admin' && !picked) return toast('Add the proof of payment the member sent you.');
+    let file = null;
+    try { file = picked ? await fileForUpload(picked) : null; } catch (e) { return toast(e.message); }
+    return run('adminRecordCash', { bp, items: csItems(), amount: Number($('cs-a').value), paidOn: $('cs-d').value, method, file }, 'Saving…').then((r) => { toast(r.payNo + ' recorded. A different admin confirms it.'); again(); }, (e) => toast(e.message));
+  };
   $('cr-go').onclick = (ev) => twoStep(ev.target, () => run('adminAddCredit', { bp, amount: Number($('cr-d').value) * Math.abs(Number($('cr-a').value)), reason: $('cr-r').value, ref: $('cr-f').value }, 'Saving…').then(() => { toast('Credit saved'); again(); }, (e) => toast(e.message)));
   $('ed-go').onclick = () => run('adminMember', { bp, op: 'details', data: { name: $('ed-n').value, surname: $('ed-s').value, cell: $('ed-c').value } }, 'Saving…').then(() => { toast('Saved'); again(); }, (e) => toast(e.message));
   $('ln-go').onclick = () => run('adminMember', { bp, op: 'link' }, 'Making a link…').then((r) => { $('ln-out').innerHTML = `<a class="btn wa" href="${esc(r.wa)}" target="_blank" rel="noopener">Send the link on WhatsApp</a>`; }, (e) => toast(e.message));

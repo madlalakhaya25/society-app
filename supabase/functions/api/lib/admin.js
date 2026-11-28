@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // Admin actions. Every change is checked against the society's rules here, logged, and kept in step
 // with the roster. Admins are identified by their Google account email, checked on every call.
+import { takeFile, MAX_PAY_BYTES } from './member.js';
 import * as codes from './codes.js';
 import { createLoginLink, LINK_HOURS } from './loginlink.js';
 import * as rules from './rules.js';
@@ -189,7 +190,7 @@ export const adminDecidePayment = onCall(async (req) => {
 });
 
 /** Shared by cash and bank deposits: checks the items and amount, then files a to-check payment for a different admin to confirm. */
-async function filePayment(sid, admin, society, { bp, items, amount, paidOn, method, from, defaultAll }) {
+async function filePayment(sid, admin, society, { bp, items, amount, paidOn, method, from, defaultAll, file, note }) {
   const m = await db().doc(`societies/${sid}/members/${codes.normBp(bp)}`).get();
   if (!m.exists) fail('Member not found.');
   const member = m.data();
@@ -210,21 +211,31 @@ async function filePayment(sid, admin, society, { bp, items, amount, paidOn, met
   if (!its.length) fail('Choose what the payment was for.');
   if (!rules.validPastDate(String(paidOn || ''), 2020)) fail('Please check the date.');
   const due = owed.filter((o) => its.includes(o.no)).reduce((t, o) => t + o.amount, 0) + adv * Number(society.levy || 0);
+  const f = file && file.data ? takeFile(file, MAX_PAY_BYTES, 'The file is too large (3 MB at most). Please use a photo of the slip.') : null;
   const no = await nextNo(sid, 'nextPay', 'P-');
+  let path = '';
+  if (f) { path = `societies/${sid}/payments/${no}/${no} ${member.bp}${f.ext}`; await env.files.upload(path, f.buf, f.type); }
+  const checks = [amt !== due ? `Amount R${amt} does not match the R${due} due` : '', note || ''].filter(Boolean).join('; ');
   await db().doc(`societies/${sid}/payments/${no}`).set({
     no, bp: member.bp, member: `${member.name} ${member.surname}`.trim(), items: its, amount: amt, paidOn, method, from,
-    recordedBy: admin.email, file: '', checks: amt !== due ? `Amount R${amt} does not match the R${due} due` : '',
+    recordedBy: admin.email, file: path, checks,
     status: 'to-check', receivedAt: FieldValue.serverTimestamp(),
   });
   return { no, bp: member.bp, amt };
 }
 
-/** An admin records cash handed to them; another admin confirms it. */
+/**
+ * An admin records a payment for a member: cash handed to them, or an EFT / cash deposit the member paid at the bank
+ * and sent proof of (for example on WhatsApp). The proof is optional for cash. Another admin confirms it.
+ */
 export const adminRecordCash = onCall(async (req) => {
-  const { sid, bp, items, amount, paidOn } = req.data || {};
+  const { sid, bp, items, amount, paidOn, method, file } = req.data || {};
   const { admin, society } = await asAdmin(req, sid, { full: true });
-  const r = await filePayment(sid, admin, society, { bp, items, amount, paidOn, method: 'Cash to an admin', from: `Admin: ${admin.name}` });
-  await log(sid, admin, 'Recorded cash', `${r.no} ${r.bp} R${r.amt}`);
+  const how = ['EFT', 'Cash deposit'].includes(method) ? method : 'Cash to an admin';
+  if (how !== 'Cash to an admin' && !(file && file.data)) fail('Add the proof of payment the member sent you.');
+  const note = how === 'Cash to an admin' ? '' : `Recorded by ${admin.name} from proof the member sent. Check it on the bank statement.`;
+  const r = await filePayment(sid, admin, society, { bp, items, amount, paidOn, method: how, from: `Admin: ${admin.name}`, file, note });
+  await log(sid, admin, how === 'Cash to an admin' ? 'Recorded cash' : 'Recorded payment', `${r.no} ${r.bp} R${r.amt} (${how})`);
   return { payNo: r.no };
 });
 
