@@ -200,7 +200,7 @@ async function home() {
       ${tile('nofam', 'i-family', 'No family list', s.nofam)}
       ${tile('add', 'i-join', 'Add a member', null, 'fin')}</div>
     <h2 class="sec fin">Money</h2><div class="grid fin">
-      ${tile('quick', 'i-receipt', 'Record proofs of payment', null, 'fin')}
+      ${tile('quick', 'i-receipt', 'Record proofs', null, 'fin')}
       ${tile('calls', 'i-coins', 'Contributions', null, 'fin')}
       ${tile('report', 'i-chart', 'Monthly report', null, 'fin')}</div>
     <h2 class="sec">Messages and checks</h2><div class="grid">
