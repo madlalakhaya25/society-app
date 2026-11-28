@@ -187,3 +187,58 @@ export async function backupExport(authHeader, body) {
   return { status: 200, body: { sid, at: new Date().toISOString(), count: docs.length, docs } };
 }
 
+
+/**
+ * Slip archive: payment slips of settled payments (confirmed or rejected more than ARCHIVE_DAYS ago) move from the app's
+ * file storage to the owner's Google Drive, so the free storage never fills up. The owner's backup script asks for a
+ * batch ("list": short-lived download links), saves each file in Drive, then reports the Drive file ids ("done").
+ * Only then is the app's copy deleted; the payment keeps a link to the Drive copy. Same Google check as the backup.
+ */
+export const ARCHIVE_DAYS = 90;
+const ARCHIVE_BATCH = 40;
+const ms = (v) => (v && typeof v.toMillis === 'function' ? v.toMillis() : v instanceof Date ? v.getTime() : v && v.$date ? Date.parse(v.$date) : Number(v) || 0);
+
+/** Which payments' slips may be archived now (pure, for tests). */
+export function slipsToArchive(payments, now = Date.now(), days = ARCHIVE_DAYS, limit = ARCHIVE_BATCH) {
+  const cutoff = now - days * 864e5;
+  return payments
+    .filter((p) => p && p.file && (p.status === 'confirmed' || p.status === 'rejected') && ms(p.decidedAt) && ms(p.decidedAt) < cutoff)
+    .sort((a, b) => ms(a.decidedAt) - ms(b.decidedAt))
+    .slice(0, limit);
+}
+
+export async function archiveSlips(authHeader, body) {
+  let email = '';
+  try { email = await googleEmail(String(authHeader || '').replace(/^Bearer\s+/i, '')); } catch { return { status: 401, body: { error: 'Not signed in with Google.' } }; }
+  const sid = String((body && body.sid) || '');
+  if (!/^[a-z0-9-]{3,40}$/.test(sid)) return { status: 400, body: { error: 'Unknown society.' } };
+  const s = (await db().doc(`societies/${sid}`).get()).data();
+  if (!s || !(s.owners || []).map((x) => String(x).toLowerCase()).includes(email)) return { status: 403, body: { error: `${email} may not archive files for ${sid}.` } };
+  const col = `societies/${sid}/payments`;
+  if (body.op === 'list') {
+    const all = (await db().collection(col).get()).docs.map((d) => d.data());
+    const pick = slipsToArchive(all);
+    const items = [];
+    for (const p of pick) {
+      try { items.push({ no: p.no, name: String(p.file).split('/').pop(), month: String(p.paidOn || '').slice(0, 7) || 'unknown', url: await env.files.signedUrl(p.file, 900) }); } catch { /* file already gone */ }
+    }
+    return { status: 200, body: { items, waiting: slipsToArchive(all, Date.now(), ARCHIVE_DAYS, 1e6).length } };
+  }
+  if (body.op === 'done') {
+    const done = Array.isArray(body.items) ? body.items.slice(0, ARCHIVE_BATCH) : [];
+    let n = 0;
+    for (const it of done) {
+      const no = String((it && it.no) || ''), id = String((it && it.driveId) || '');
+      if (!/^P-\d{4,}$/.test(no) || !/^[A-Za-z0-9_-]{10,100}$/.test(id)) continue;
+      const ref = db().doc(`${col}/${no}`);
+      const p = (await ref.get()).data();
+      if (!p || !p.file || !slipsToArchive([p]).length) continue;
+      await env.files.remove(p.file);
+      await ref.update({ file: '', driveUrl: `https://drive.google.com/file/d/${id}/view`, archived: { at: new Date(), from: p.file, by: email } });
+      n++;
+    }
+    if (n) await db().collection(`societies/${sid}/log`).add({ at: new Date(), admin: 'System', email, action: 'Archived slips to Google Drive', details: `${n} slips` });
+    return { status: 200, body: { archived: n } };
+  }
+  return { status: 400, body: { error: 'Unknown step.' } };
+}

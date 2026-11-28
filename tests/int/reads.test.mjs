@@ -103,4 +103,6 @@ test('the backup copy is only for a society owner signed in with Google', async 
   assert.strictEqual(r.status, 401);
   const r2 = await fetch(`${URL_}/functions/v1/api/backup`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tokens[FULL]}` }, body: JSON.stringify({ sid: S }) });
   assert.strictEqual(r2.status, 401, 'an app sign-in is not a Google identity token');
+  const r3 = await fetch(`${URL_}/functions/v1/api/archive`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tokens[FULL]}` }, body: JSON.stringify({ sid: S, op: 'list' }) });
+  assert.strictEqual(r3.status, 401, 'slip archive needs the owner signed in with Google');
 });
