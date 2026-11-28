@@ -144,8 +144,24 @@ async function loadTodo() {
   const [a, r, p, c] = await Promise.all(qs);
   const sortT = (x, k) => x.sort((m, n) => ((m[k] && m[k].toMillis ? m[k].toMillis() : 0) - (n[k] && n[k].toMillis ? n[k].toMillis() : 0)));
   S.todo = { approvals: sortT(a.docs.map((d) => d.data()), 'submittedAt'), requests: sortT(r.docs.map((d) => d.data()), 'receivedAt'), payments: p ? sortT(p.docs.map((d) => d.data()), 'receivedAt') : [], codes: c ? sortT(c.docs.map((d) => d.data()), 'at') : [] };
+  if (S.todo.requests.some((x) => x.status === 'approved')) await loadRoster().catch(() => {});
   updateTitle();
   return S.todo;
+}
+/** WhatsApp text for the members' group when a contribution opens. */
+function groupMsg(c) {
+  const site = (S.soc.memberUrl || '').replace(/\/$/, '');
+  return `${S.soc.name || 'Busizwe Phuthuma'}: With sadness we share that our member ${c.member || ''}${c.bp ? ` (${c.bp})` : ''} has lost ${c.person}, who passed away on ${fmtDate(c.dateOfDeath) || c.dateOfDeath || ''}. The death has been verified by our admins.\n\nPlease pay your R${c.amount} contribution (${c.id}) by ${fmtWhen(c.due)}. Pay on the member page${site ? `: ${site}` : ''}, or send your proof of payment to an admin.\n\nIzandla Ziyagezana. Thank you.`;
+}
+/** WhatsApp text for members after the family was paid (rule 6.2: how much was collected and how much the family received). */
+function afterMsg(c) {
+  return `${S.soc.name || 'Busizwe Phuthuma'}: Thank you to everyone who contributed for the late ${c.person} (${c.id}). ${c.contributors} members contributed ${R(c.collected)}, and the family of ${c.member || 'our member'} received ${R(c.paidAmount)} on ${fmtDate(c.paidAt)}. Izandla Ziyagezana.`;
+}
+const shareWa = (text) => 'https://wa.me/?text=' + encodeURIComponent(text);
+/** Collected so far for a contribution, from the roster (members who have paid it). */
+function collectedNow(callId) {
+  const n = (S.roster || []).filter((e) => (e.pc || []).includes(callId)).length;
+  return { n, amount: n * Number(S.soc.levy || 0) };
 }
 /** Paused: active, registration fee unpaid after the pay-by date (the same rule the server uses). */
 const PZ = (e) => e.st === 'active' && e.fee !== 'paid' && e.fd > 0 && e.fd < Date.now();
@@ -305,14 +321,23 @@ function reqCard(x, i) {
   const st = x.status;
   return `<div class="card"><h2 style="margin-top:0">${esc(x.no)} · ${esc(x.person)}</h2>
     ${kv([['Member', x.bp + ' · ' + x.member], ['Who passed away', `${x.person} (${x.role === 'Main member' ? 'main member' : x.relationship || x.role})`], ['Date of death', x.dateOfDeath], ['Reported by', x.claimant + ' · ' + x.claimantCell], ['Received', fmtWhen(x.receivedAt)], ['Status', st], ['Approved by', x.approvedBy], ['Contribution', x.callId]])}
-    ${x.checks ? `<div class="warn">${esc(x.checks)}</div>` : ''}
+    ${x.passed ? `<ul class="checks ok">${x.passed.split('; ').map((c) => `<li>✓ ${esc(c)}</li>`).join('')}</ul>` : ''}
+    ${x.checks ? `<ul class="checks bad">${x.checks.split('; ').map((c) => `<li>✗ ${esc(c)}</li>`).join('')}</ul>` : ''}
+    ${x.keyedBy && x.keyedBy !== 'Member' ? `<p class="muted">Reported by ${esc(x.keyedBy)} for the member.</p>` : ''}
     ${slipBtn(x, 'View death certificate')}
     <a class="btn wa" href="tel:${esc(x.claimantCell)}">Phone ${esc(first(x.claimant))}</a>
     <div class="fin">
       <label class="check"><input type="checkbox" id="ph${i}" ${x.phoned ? 'checked' : ''}><span>I phoned the member</span></label>
       <label for="st${i}">Status</label><select id="st${i}">${['pending', 'approved', 'paid', 'disputed', 'rejected'].map((s) => `<option ${s === st ? 'selected' : ''}>${s}</option>`).join('')}</select>
-      ${st === 'pending' ? `<label for="id${i}">ID number on the death certificate</label><input id="id${i}" inputmode="numeric" maxlength="13">` : ''}
-      ${st === 'approved' ? `<label for="br${i}">Bank payment reference</label><input id="br${i}"><label for="pt${i}">Paid to (name)</label><input id="pt${i}" value="${esc(x.claimant)}">` : ''}
+      ${st === 'pending' ? `<label for="id${i}">ID number on the death certificate</label><input id="id${i}" inputmode="numeric" maxlength="13">
+        <label for="cn${i}">Full names and surname on the death certificate</label><input id="cn${i}" autocomplete="off">
+        <label class="check"><input type="checkbox" id="sc${i}"><span>Same person: I checked with the member (only needed if the names differ)</span></label>` : ''}
+      ${st === 'approved' ? (() => {
+        const got = collectedNow(x.callId), most = Math.min(Number(S.soc.payout || 15000), got.amount);
+        return `<div class="card" style="background:#EEF4FF">${kv([['Collected so far', `${R(got.amount)} from ${got.n} members`], ['Family receives', `${R(most)} (what was collected, up to ${R(S.soc.payout || 15000)})`]])}</div>
+        <label for="pa${i}">Amount paid to the family (R)</label><input id="pa${i}" inputmode="numeric" value="${most || ''}">
+        <label for="br${i}">Bank payment reference</label><input id="br${i}"><label for="pt${i}">Paid to (name)</label><input id="pt${i}" value="${esc(x.claimant)}">`;
+      })() : ''}
     </div>
     <label for="nt${i}">Note (optional)</label><input id="nt${i}">
     <button class="btn" type="button" data-req="${i}">Save</button></div>`;
@@ -701,6 +726,18 @@ async function memberView(bp) {
           <label for="ac-h">How did they accept?</label><select id="ac-h"><option value="">Choose…</option><option>WhatsApp message</option><option>WhatsApp voice note</option><option>Phone call</option><option>In person</option></select>
           <label for="ac-d">Date</label><input id="ac-d" type="date"><button class="btn" type="button" id="ac-go">Record that they accepted</button></details>`;
       })()}
+      ${(() => {
+        const can = (m.status === 'active' ? [{ id: 'main', name: `${m.name} ${m.surname} (the member)` }] : []).concat(fam.filter((p) => !p.deceasedAt && !p.requestNo).map((p) => ({ id: p.id, name: p.name })));
+        return `<details class="card fold"><summary><h2>Report a death</h2></summary><p class="muted">For a member who cannot use the app: the family sends you the death certificate (for example on WhatsApp). Never remove a person who passed away: report the death here.</p>
+          <label for="rd-p">Who passed away?</label><select id="rd-p"><option value="">Choose…</option>${can.map((p) => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select>
+          <label for="rd-d">Date of death</label><input id="rd-d" type="date">
+          <label for="rd-c">Who is reporting (full name)</label><input id="rd-c" value="${esc(`${m.name} ${m.surname}`)}">
+          <label for="rd-cc">Their cellphone</label><input id="rd-cc" inputmode="tel" value="${esc(m.cell || '')}">
+          <label for="rd-f">Death certificate (photo or PDF)</label><input id="rd-f" type="file" accept="image/*,application/pdf">
+          <label class="check"><input type="checkbox" id="rd-ok"><span>The family gave me this information and the certificate.</span></label>
+          <button class="btn" type="button" id="rd-go">Send the report</button></details>`;
+      })()}
+      ${(m.removed || []).length ? `<details class="card fold"><summary><h2>Removed from the list (${m.removed.length})</h2></summary>${m.removed.map((p) => `<div class="urow"><span><b>${esc(p.name)}</b> · ${esc(p.role === 'next-of-kin' ? 'next of kin' : 'dependant')}<br><span class="muted">Added ${esc(fmtDate(p.addedAt))} · removed ${esc(fmtDate(p.removedAt))} by ${esc(p.removedBy)}: ${esc(p.reason)}</span></span></div>`).join('')}</details>` : ''}
       <details class="card fold"><summary><h2>Sign-in link</h2></summary><p class="muted">Sends a link on WhatsApp. They open it and type the last 4 digits of their cellphone number. No secret code needed. It works once, for 48 hours.</p><button class="btn alt" type="button" id="ln-go">Make a sign-in link</button><div id="ln-out"></div></details>
       <details class="card fold"><summary><h2>Secret code</h2></summary><p class="muted">Give a new code if someone else knows theirs, or they forgot it.</p><button class="btn alt" type="button" id="cd-go">Give a new secret code</button><div id="cd-out"></div></details>
       ${m.status === 'waiting' ? '<button class="btn" type="button" id="act-go">Move onto the main list</button>' : ''}
@@ -715,7 +752,7 @@ async function memberView(bp) {
     if (act === 'fix') { const n = await askText('Correct the name', { label: 'Full name', value: p.name, ok: 'Save name' }); if (n && n !== p.name) famOp('fix', p.id, { person: { name: n } }, 'Name fixed'); }
     else if (act === 'nok') { if (await askSure('Make ' + p.name + ' the next of kin?', 'Make next of kin')) famOp('nok', p.id, {}, 'Next of kin changed'); }
     else if (act === 'cell') { const c = await askText('Next of kin cellphone', { label: 'Cellphone number', value: p.cell || '', ok: 'Save number' }); if (c && c !== p.cell) famOp('cell', p.id, { person: { cell: c } }, 'Cellphone saved'); }
-    else if (act === 'rm') { const r = await askText('Remove this person', { label: 'Why? (kept in the activity log)', ok: 'Remove', danger: true }); if (r) famOp('remove', p.id, { reason: r }, 'Removed'); }
+    else if (act === 'rm') { const r = await askText('Remove this person', { label: 'Why? (kept on record). If they passed away, do not remove them: use “Report a death” instead.', ok: 'Remove', danger: true }); if (r) famOp('remove', p.id, { reason: r }, 'Removed'); }
   }; });
   const RELS = ['Spouse', 'Child', 'Parent', 'Sibling', 'Grandchild', 'Cousin', 'Other'];
   let apN = 0;
@@ -750,6 +787,17 @@ async function memberView(bp) {
   };
   $('cr-go').onclick = (ev) => twoStep(ev.target, () => run('adminAddCredit', { bp, amount: Number($('cr-d').value) * Math.abs(Number($('cr-a').value)), reason: $('cr-r').value, ref: $('cr-f').value }, 'Saving…').then(() => { toast('Credit saved'); again(); }, (e) => toast(e.message)));
   $('ed-go').onclick = () => run('adminMember', { bp, op: 'details', data: { name: $('ed-n').value, surname: $('ed-s').value, cell: $('ed-c').value } }, 'Saving…').then(() => { toast('Saved'); again(); }, (e) => toast(e.message));
+  $('rd-d').max = new Date().toISOString().slice(0, 10);
+  $('rd-go').onclick = async () => {
+    const f = $('rd-f').files[0];
+    if (!$('rd-p').value) return toast('Choose who passed away.');
+    if (!$('rd-d').value) return toast('Type the date of death.');
+    if (!f) return toast('Add the death certificate.');
+    if (!$('rd-ok').checked) return toast('Tick the box to confirm.');
+    let file; try { file = await fileForUpload(f); } catch (e) { return toast(e.message); }
+    run('adminReportDeath', { bp, personId: $('rd-p').value, dateOfDeath: $('rd-d').value, claimant: $('rd-c').value, claimantCell: $('rd-cc').value, consent: true, file }, 'Sending…')
+      .then((r) => { toast(`${r.requestNo} received for ${r.person}. It is now under To do → Support.`); again(); }, (e) => toast(e.message));
+  };
   $('ln-go').onclick = () => run('adminMember', { bp, op: 'link' }, 'Making a link…').then((r) => { $('ln-out').innerHTML = `<a class="btn wa" href="${esc(r.wa)}" target="_blank" rel="noopener">Send the link on WhatsApp</a>`; }, (e) => toast(e.message));
   if ($('ac-go')) {
     $('ac-d').value = new Date().toISOString().slice(0, 10);
@@ -883,8 +931,10 @@ async function callsView() {
     const pct = act.length ? Math.round(100 * paid / act.length) : 0;
     return `<details class="card fold" ${c.open ? 'open' : ''}><summary><h2>${esc(c.id)} · ${esc(c.person)} <span class="chip ${c.open ? 'warn' : 'ok'}">${c.open ? 'Open' : 'Closed'}</span></h2></summary>
       <div class="ring-row">${ring(pct)}<div><div class="big">${paid} <small>of ${act.length} paid</small></div><div class="muted">${R(paid * c.amount)} of ${R(act.length * c.amount)} collected</div></div></div>
-      ${kv([['Amount', R(c.amount)], ['Opened', fmtWhen(c.openedAt)], ['Due', fmtWhen(c.due)], ['Request', c.requestNo], ['Not paid yet', owe.length]])}
+      ${kv([['Amount', R(c.amount)], ['Opened', fmtWhen(c.openedAt)], ['Due', fmtWhen(c.due)], ['Request', c.requestNo], ['Not paid yet', owe.length], ...(c.paidAmount ? [['Family received', `${R(c.paidAmount)} on ${fmtDate(c.paidAt)}`]] : [])])}
+      ${c.paidAmount ? `<a class="btn wa" href="${esc(shareWa(afterMsg(c)))}" target="_blank" rel="noopener">Send the thank-you note to the group</a>` : ''}
       ${c.open ? `<h3>Not paid yet (${owe.length})</h3>${owe.slice(0, 400).map((e) => `<div class="urow"><span>${esc(e.bp)} · ${esc(e.n)} ${esc(e.s)}${e.hold ? ' · on hold' : ''}</span>${wa(e.c, '') ? `<a class="mini ${(c.reminded || {})[e.bp] ? 'done' : ''}" data-remind="${esc(c.id)}|${esc(e.bp)}" target="_blank" rel="noopener" href="${esc(wa(e.c, `Sawubona ${first(e.n)}. A reminder from ${S.soc.name || 'the society'}: the R${c.amount} bereavement contribution for the late ${c.person} (${c.id}) is due. Please pay and send your proof of payment on the member page. Thank you!`))}">${(c.reminded || {})[e.bp] ? 'Reminded ✓' : 'Remind'}</a>` : ''}</div>`).join('')}
+        <a class="btn wa" href="${esc(shareWa(groupMsg(c)))}" target="_blank" rel="noopener">Share with the members' group</a>
         <div class="row tools"><button class="btn" type="button" data-rqall="${esc(c.id)}">Remind all</button><button class="btn alt" type="button" data-callcsv="${esc(c.id)}">Download for Excel</button></div>
         <button class="btn bad" type="button" data-close="${esc(c.id)}">Close this contribution</button>` : ''}</details>`;
   }).join('') : empty('No contributions yet. One opens when a support request is approved.')}</section>`);
@@ -1252,8 +1302,8 @@ document.addEventListener('click', (ev) => {
   if (d.filter != null) { S.filter = S.filter === d.filter ? '' : d.filter; return findView($('fq') ? $('fq').value : ''); }
   if (d.req != null) {
     const i = Number(d.req), x = S.todo.requests[i], v = (id) => ($(id + i) ? $(id + i).value : undefined);
-    return run('adminUpdateRequest', { no: x.no, status: v('st') || x.status, phoned: $('ph' + i) ? $('ph' + i).checked : undefined, idNumber: v('id'), bankRef: v('br'), paidTo: v('pt'), note: v('nt') }, 'Saving…')
-      .then((r) => { toast(r.callId ? `Approved. Contribution ${r.callId} opened.` : 'Saved'); todoView('requests'); }, (e) => toast(e.message));
+    return run('adminUpdateRequest', { no: x.no, status: v('st') || x.status, phoned: $('ph' + i) ? $('ph' + i).checked : undefined, idNumber: v('id'), certName: v('cn'), sameChecked: $('sc' + i) ? $('sc' + i).checked : undefined, paidAmount: v('pa') ? Number(v('pa')) : undefined, bankRef: v('br'), paidTo: v('pt'), note: v('nt') }, 'Saving…')
+      .then((r) => { toast(r.callId ? `Approved. Contribution ${r.callId} opened.` : 'Saved'); if (r.callId || (v('st') === 'paid')) return callsView(); return todoView('requests'); }, (e) => toast(e.message));
   }
   if (d.close) return twoStep(t, () => run('adminCloseCall', { callId: d.close }, 'Closing…').then(() => { toast('Closed'); callsView(); }, (e) => toast(e.message)));
 });

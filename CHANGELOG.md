@@ -2,6 +2,18 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.28.0] - 2026-11-28
+
+### Added
+- Admins can report a death for a member who cannot use the app ("Report a death" on the member page, with the certificate the family sent). The request shows who keyed it in.
+- Death reports list the checks for the organiser as ✓ and ✗: on the family list since, member fully active (joining fee confirmed) before the death, died after the group went live (new setting `coverFrom`), reported within 90 days, plus the existing warnings.
+- Approving needs the full names on the death certificate. If they do not match the list, the organiser must tick "Same person" after checking with the member; the list then takes the certificate's names (the old name is kept).
+- Marking a death Paid shows what was collected and what the family receives (what was collected, up to the limit), needs the amount paid, and refuses more than was collected. The contribution keeps the amounts.
+- Contributions: "Share with the members' group" makes the WhatsApp message (who, when, R75, due date, where to pay); after the payout, "Send the thank-you note to the group" says how much was collected and what the family received.
+
+### Changed
+- An admin can no longer remove a person with a reason that says they died ("deceased", "passed away", "ushonile" and similar); the app points to "Report a death" instead. Removed people are kept on the member's record (who, when, why) under "Removed from the list".
+
 ## [1.27.1] - 2026-11-28
 
 ### Changed

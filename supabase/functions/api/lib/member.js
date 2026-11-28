@@ -121,8 +121,21 @@ export const submitPayment = onCall(async (req) => {
 export const submitRequest = onCall(async (req) => {
   const { sid, bp } = who(req);
   const d = req.data || {};
-  return once(sid, d.rid, async () => {
-    const { society, member } = await load(sid, bp);
+  return once(sid, d.rid, () => fileDeathRequest(sid, bp, d, 'Member'));
+});
+
+/** When the member's joining fee was confirmed (for the "fully active on the date of death" check). */
+async function feePaidAt(sid, member) {
+  const no = (member.regFee || {}).paymentNo;
+  if (!no) return 0;
+  const p = (await db().doc(`societies/${sid}/payments/${no}`).get()).data();
+  return p ? rules.toMs(p.decidedAt) || Date.parse(String(p.paidOn || '') + 'T12:00:00+02:00') || 0 : 0;
+}
+
+/** The shared death report, used by the member page and by admins reporting for a member. */
+export async function fileDeathRequest(sid, bp, d, keyedBy) {
+  {
+    const { society, member } = await load(sid, bp, { needPopia: keyedBy === 'Member' });
     if (society.supportOpen === false) fail('Support is not open yet. Please speak to an admin.');
     const block = rules.feeBlock(society, member); if (block) fail(block);
     const person = (member.family || []).find((p) => p.id === d.personId) || (d.personId === 'main' ? rules.mainAsPerson(member) : null);
@@ -137,7 +150,7 @@ export const submitRequest = onCall(async (req) => {
     if (d.consent !== true) fail('Please tick the box to confirm the information is true.');
     const f = takeFile(d.file, MAX_CERT_BYTES, 'The file is too large. Please take a new photo of the certificate.');
 
-    const checks = rules.requestChecks({ member, person, dod, claimantCell });
+    const review = rules.requestReview({ member, person, dod, claimantCell, society, feePaidAt: await feePaidAt(sid, member) });
     const no = await nextNo(sid, 'nextRequest', 'C-');
     const path = `societies/${sid}/requests/${no}/${no} ${bp}${f.ext}`;
     await env.files.upload(path, f.buf, f.type);
@@ -149,13 +162,13 @@ export const submitRequest = onCall(async (req) => {
       tx.set(db().doc(`societies/${sid}/requests/${no}`), {
         no, bp, member: `${member.name} ${member.surname}`.trim(), personId: person.id, person: person.name,
         role: person.role, relationship: person.relationship || '', dateOfDeath: dod, claimant, claimantCell,
-        loginCell: codes.normCell(member.cell), file: path, checks: checks.join('; '), status: 'pending',
-        receivedAt: FieldValue.serverTimestamp(),
+        loginCell: codes.normCell(member.cell), file: path, checks: review.warn.join('; '), passed: review.ok.join('; '), status: 'pending',
+        keyedBy, receivedAt: FieldValue.serverTimestamp(),
       });
     });
     return { requestNo: no, person: person.name };
-  });
-});
+  }
+}
 
 /** Check a support request without signing in: request number + the cellphone used on it. */
 export const requestStatus = onCall(async (req) => {

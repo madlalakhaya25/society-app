@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // Admin actions. Every change is checked against the society's rules here, logged, and kept in step
 // with the roster. Admins are identified by their Google account email, checked on every call.
-import { takeFile, MAX_PAY_BYTES } from './member.js';
+import { takeFile, MAX_PAY_BYTES, fileDeathRequest } from './member.js';
 import * as codes from './codes.js';
 import { createLoginLink, LINK_HOURS } from './loginlink.js';
 import * as rules from './rules.js';
@@ -396,7 +396,9 @@ export const adminFamily = onCall(async (req) => {
     await withMember(sid, B, async (m, tx) => {
       const p = (m.family || []).find((x) => x.id === personId); if (!p) fail('Person not found.');
       if (p.requestNo) fail('A person with a support request cannot be removed.');
+      if (rules.deathReason(reason)) fail(`${p.name} has passed away, so please do not remove them. Use "Report a death" on this page instead, so the family can be helped.`);
       m.family = m.family.filter((x) => x.id !== personId);
+      m.removed = (m.removed || []).concat([{ ...p, removedAt: new Date(), removedBy: admin.name, reason: String(reason).slice(0, 200) }]).slice(-50);
       log(sid, admin, 'Removed person', `${B}: ${p.name}. Reason: ${String(reason).slice(0, 200)}`, tx);
     });
     return { ok: true };
@@ -457,7 +459,7 @@ async function decideApproval(sid, admin, id, approve) {
 /* ---------------- support requests and contribution calls ---------------- */
 
 export const adminUpdateRequest = onCall(async (req) => {
-  const { sid, no, status, phoned, idNumber, bankRef, paidTo, note } = req.data || {};
+  const { sid, no, status, phoned, idNumber, bankRef, paidTo, note, certName, sameChecked, paidAmount } = req.data || {};
   const { admin, society } = await asAdmin(req, sid);
   if (!REQUEST_STATUSES.includes(status)) fail('Choose a status.');
   const rRef = db().doc(`societies/${sid}/requests/${no}`);
@@ -480,17 +482,27 @@ export const adminUpdateRequest = onCall(async (req) => {
     const dup = await db().collection(`societies/${sid}/requests`).where('idHash', '==', idHash).get();
     const clash = dup.docs.map((d) => d.data()).find((x) => x.no !== no && x.status !== 'rejected');
     if (clash) fail(`This ID number was already used on ${clash.no} (${clash.bp}). Check before approving.`);
-    Object.assign(upd, { status: 'approved', idHash, idLast4: id.slice(-4), approvedBy: admin.name, approvedByEmail: admin.email, approvedAt: FieldValue.serverTimestamp() });
+    const cert = String(certName || '').replace(/\s+/g, ' ').trim().slice(0, 100);
+    if (cert.length < 3) fail('Type the full names and surname exactly as on the death certificate.');
+    const fits = rules.certNameFits(old.person, cert);
+    if (!fits && sameChecked !== true) fail(`The name on the certificate (${cert}) does not match the list (${old.person}). Check with the member that it is the same person, then tick "Same person".`);
+    Object.assign(upd, { status: 'approved', idHash, idLast4: id.slice(-4), certName: cert, nameMatched: fits, approvedBy: admin.name, approvedByEmail: admin.email, approvedAt: FieldValue.serverTimestamp() });
     callId = await nextNo(sid, 'nextCall', 'L-');
     const now = Date.now();
-    await db().doc(`societies/${sid}/calls/${callId}`).set({ id: callId, open: true, person: old.person, requestNo: no, amount: Number(society.levy || 0),
-      openedAt: new Date(now), due: new Date(now + 48 * HOUR), openedBy: admin.name });
+    await db().doc(`societies/${sid}/calls/${callId}`).set({ id: callId, open: true, person: cert, requestNo: no, amount: Number(society.levy || 0),
+      bp: old.bp, member: old.member, dateOfDeath: old.dateOfDeath, openedAt: new Date(now), due: new Date(now + 48 * HOUR), openedBy: admin.name });
     upd.callId = callId;
   } else if (status === 'paid' && old.status !== 'paid') {
     if (old.status !== 'approved') fail('Set the request to Approved first. A different admin then marks it Paid.');
     if (old.approvedByEmail === admin.email) fail('You approved this request. A different admin must mark it Paid.');
     if (!String(bankRef || '').trim()) fail('Type the bank payment reference before marking it Paid.');
-    Object.assign(upd, { status: 'paid', bankRef: String(bankRef).slice(0, 60), paidTo: String(paidTo || '').slice(0, 80), paidBy: admin.name, paidAt: FieldValue.serverTimestamp() });
+    const t = await collectedFor(sid, old.callId);
+    const most = Math.min(Number(society.payout || 15000), t.collected);
+    const amt = Math.round(Number(paidAmount));
+    if (!(amt > 0)) fail('Type the amount paid to the family.');
+    if (amt > most) fail(`The family can receive at most R${most}: R${t.collected} was collected (limit R${Number(society.payout || 15000)}).`);
+    Object.assign(upd, { status: 'paid', bankRef: String(bankRef).slice(0, 60), paidTo: String(paidTo || '').slice(0, 80), paidAmount: amt, collected: t.collected, contributors: t.members, paidBy: admin.name, paidAt: FieldValue.serverTimestamp() });
+    if (old.callId) await db().doc(`societies/${sid}/calls/${old.callId}`).update({ paidAmount: amt, collected: t.collected, contributors: t.members, paidAt: new Date() });
   } else if (status !== old.status) {
     upd.status = status;
   }
@@ -498,12 +510,36 @@ export const adminUpdateRequest = onCall(async (req) => {
   if (status === 'approved' && old.status !== 'approved') {
     await withMember(sid, old.bp, async (m) => {
       if (old.personId === 'main') m.mainDeceasedAt = old.dateOfDeath;
-      else (m.family || []).forEach((p) => { if (p.id === old.personId) p.deceasedAt = old.dateOfDeath; });
+      else (m.family || []).forEach((p) => {
+        if (p.id !== old.personId) return;
+        p.deceasedAt = old.dateOfDeath;
+        if (upd.certName && upd.certName !== p.name) { p.previousName = p.name; p.name = upd.certName; } // the list now shows the names on the certificate
+      });
     });
   }
   const usedCredit = callId ? await applyCredit(sid, callId, Number(society.levy || 0)) : 0;
   await log(sid, admin, 'Support request ' + (upd.status || 'note'), `${no} ${old.bp} ${old.person}${callId ? ' · call ' + callId + ' opened' : ''}${usedCredit ? ` · credit used for ${usedCredit} members` : ''}`);
   return { ok: true, callId };
+});
+
+/** What a contribution brought in so far: members who have paid it, times the amount. */
+async function collectedFor(sid, callId) {
+  if (!callId) return { members: 0, collected: 0 };
+  const c = (await db().doc(`societies/${sid}/calls/${callId}`).get()).data() || {};
+  const ms = (await db().collection(`societies/${sid}/members`).get()).docs.map((d) => d.data());
+  const members = ms.filter((m) => (m.calls || {})[callId]).length;
+  return { members, collected: members * Number(c.amount || 0) };
+}
+
+/** An admin reports a death for a member who cannot use the app (certificate sent on WhatsApp, for example). */
+export const adminReportDeath = onCall(async (req) => {
+  const d = req.data || {};
+  const { admin } = await asAdmin(req, d.sid, { full: true });
+  const bp = String(d.bp || '');
+  if (d.consent !== true) fail('Tick the box to confirm the family gave you this information.');
+  const r = await fileDeathRequest(d.sid, bp, { ...d, consent: true }, `Admin: ${admin.name}`);
+  await log(d.sid, admin, 'Reported a death for a member', `${r.requestNo} ${bp} ${r.person}`);
+  return r;
 });
 
 /** A new contribution call is paid straight away for members whose credit covers it (for example after paying twice). */
