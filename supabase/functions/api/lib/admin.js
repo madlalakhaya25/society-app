@@ -237,7 +237,7 @@ async function filePayment(sid, admin, society, { bp, items, amount, paidOn, met
       if (same) fail(`Possible duplicate: this proof was already used for ${same.no} (${same.bp}, R${same.amount}).`);
     }
     const twin = [...pend.docs.map((d) => d.data()), ...(await db().collection(`societies/${sid}/payments`).where('bp', '==', member.bp).where('status', '==', 'confirmed').get()).docs.map((d) => d.data())]
-      .find((x) => Number(x.amount) === amt && x.paidOn === paidOn);
+      .find((x) => Number(x.amount) === amt && x.paidOn === paidOn && (x.items || []).some((it) => asked.includes(it) || (/^ADV/.test(it) && asked.some((y) => /^ADV/.test(y)))));
     if (twin) fail(`Possible duplicate: ${member.bp} already has ${twin.no} for R${twin.amount} paid on ${paidOn}.`);
   }
   const no = await nextNo(sid, 'nextPay', 'P-');
