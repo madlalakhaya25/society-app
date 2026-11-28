@@ -142,6 +142,16 @@ test('EFT for a member: the admin adds the proof the member sent; without it not
   await B.call('adminDecidePayment', { sid: SID, no: payNo, decision: 'confirmed' });
 });
 
+test('an advance confirmed after a contribution opened pays that contribution straight away', async () => {
+  await seed({ [`societies/${SID}/calls/L-9002`]: { id: 'L-9002', open: true, person: 'Test Person Three', amount: 65, openedAt: new Date(), due: new Date(Date.now() + 48 * 36e5) } });
+  const before = Number((await readDoc(`societies/${SID}/members/BP-0001`)).credit || 0);
+  const { payNo } = await A.call('adminRecordCash', { sid: SID, bp: 'BP-0001', items: ['ADV1'], amount: 65, paidOn: '2026-11-28', method: 'EFT', file: { type: 'application/pdf', data: PDF } });
+  await B.call('adminDecidePayment', { sid: SID, no: payNo, decision: 'confirmed' });
+  const m = await readDoc(`societies/${SID}/members/BP-0001`);
+  assert.strictEqual(m.calls['L-9002'], 'credit');
+  assert.strictEqual(Number(m.credit || 0), before);
+});
+
 test('new members get a working code; the cap sends extras to the waiting list', async () => {
   const one = await A.call('adminAddMember', { sid: SID, name: 'Nomsa', surname: 'Testtwo', cell: '0830000001' });
   assert.strictEqual(one.bp, 'BP-0002', 'never reuses an existing BP number');

@@ -103,9 +103,12 @@ function audit() {
   // Admin, signed in as a full admin (the session is fake; every server call is answered by mock.js).
   const a = await make(() => { localStorage.setItem('adminSession', JSON.stringify({ access: 'x', refresh: 'y', exp: Date.now() + 864e5, email: 'owner@example.com' })); });
   await a.goto(`${BASE}/admin/index.html`); await a.waitForTimeout(1200); await shot(a, 'a-home');
-  for (const v of ['todo', 'find', 'reg', 'nofam', 'paused', 'calls', 'report', 'log', 'add', 'admins', 'send', 'week', 'dups', 'deposits', 'errors', 'usage', 'ideas', 'pin', 'popiastats', 'bank', 'notice', 'tools']) {
+  for (const v of ['todo', 'find', 'reg', 'nofam', 'paused', 'calls', 'quick', 'report', 'log', 'add', 'admins', 'send', 'week', 'dups', 'deposits', 'errors', 'usage', 'ideas', 'pin', 'popiastats', 'bank', 'notice', 'tools']) {
     await go(a, v); await a.waitForTimeout(700); await shot(a, 'a-' + v);
   }
+  // Record proofs: search, pick a member, the form appears.
+  await go(a, 'quick'); await a.waitForTimeout(500); await a.fill('#qk-q', '101'); await a.waitForTimeout(200);
+  await a.click('[data-qk]').catch(() => {}); await a.waitForTimeout(300); await shot(a, 'a-quick-form');
   await go(a, 'todo'); await a.waitForTimeout(600);
   // A payment card (thumbnail, details, Reject, Slide to confirm) must fit on one screen, and the proof picture must load.
   // The picture loads after the page (a few at a time), so wait for it rather than for a fixed time; slow CI machines need longer.

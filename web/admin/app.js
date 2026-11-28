@@ -36,7 +36,7 @@ function view(html) { flushUndo(); S.cur = ''; $('app').innerHTML = html; $('app
 /** The "‹ Home" link only where it goes somewhere else: the bottom bar already has Home. */
 const back = (to = 'home', label = 'Home') => (to === 'home' ? '' : `<button class="back" type="button" data-go="${to}">‹ ${label}</button>`);
 /** Bottom bar for signed-in admins: Home, To do (with the number waiting), Find, Money. Hidden on sign-in and POPIA screens. */
-const NAV_GROUP = { home: 'home', todo: 'todo', find: 'find', reg: 'find', nofam: 'find', calls: 'calls', report: 'calls' };
+const NAV_GROUP = { home: 'home', todo: 'todo', find: 'find', reg: 'find', nofam: 'find', calls: 'calls', report: 'calls', quick: 'calls' };
 function paintNav() {
   const nav = $('botnav'); if (!nav) return;
   const show = !!S.me && !S.nonav; S.nonav = false;
@@ -200,6 +200,7 @@ async function home() {
       ${tile('nofam', 'i-family', 'No family list', s.nofam)}
       ${tile('add', 'i-join', 'Add a member', null, 'fin')}</div>
     <h2 class="sec fin">Money</h2><div class="grid fin">
+      ${tile('quick', 'i-receipt', 'Record proofs of payment', null, 'fin')}
       ${tile('calls', 'i-coins', 'Contributions', null, 'fin')}
       ${tile('report', 'i-chart', 'Monthly report', null, 'fin')}</div>
     <h2 class="sec">Messages and checks</h2><div class="grid">
@@ -920,6 +921,60 @@ async function listView(kind) {
   if ($('lv-csv')) $('lv-csv').onclick = () => downloadCsv(title, ROSTER_HEAD, rosterRows(L));
   if ($('rx-go')) $('rx-go').onclick = (ev) => twoStep(ev.target, () => run('adminRegExtend', { days: Number($('rx-d').value) }, 'Saving…').then((r) => { toast(`Deadline moved by ${r.days} days for ${r.n} members.`); S.roster = []; listView('reg'); }, (e) => toast(e.message)));
 }
+/**
+ * Record proofs of payment quickly, one member after another: for members who send their proof to an admin on WhatsApp.
+ * Before a contribution opens, the payment is kept as advance credit; when the death is approved it pays that contribution
+ * automatically. A different admin still confirms every payment.
+ */
+async function quickView() {
+  busy(true);
+  let calls = [];
+  try { await loadRoster(); calls = (await getDocs(query(collection(db, sp() + '/calls'), where('open', '==', true)))).docs.map((d) => d.data()); } catch (e) { toast(e.message); } finally { busy(false); }
+  S.quickDone = S.quickDone || [];
+  const levy = Number(S.soc.levy || 0);
+  view(`<section>${back()}<h1>Record proofs of payment</h1>
+    <p class="muted">For members who send you their proof of payment on WhatsApp. Find the member, add the proof, save, then do the next one. A different admin confirms each payment.</p>
+    <div class="card"><label for="qk-q">Member (BP number, name or cellphone)</label><input id="qk-q" autocomplete="off" placeholder="e.g. 252 or Nombela"><div id="qk-list"></div><div id="qk-form"></div></div>
+    <div id="qk-done">${S.quickDone.length ? `<h2>Recorded now (${S.quickDone.length})</h2>${S.quickDone.map((d) => `<div class="urow"><span>${esc(d)}</span></div>`).join('')}` : ''}</div></section>`);
+  const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const search = () => {
+    const q = $('qk-q').value.trim(), n = norm(q), digits = q.replace(/\D/g, '');
+    if (n.length < 2) { $('qk-list').innerHTML = ''; return; }
+    const hits = S.roster.filter((e) => e.st === 'active' && (norm(e.bp).includes(n) || (digits.length >= 2 && e.bp.endsWith(digits.padStart(4, '0').slice(-4))) || norm(e.n + e.s).includes(n) || norm(e.s + e.n).includes(n) || (digits.length >= 6 && String(e.c || '').includes(digits)))).slice(0, 8);
+    $('qk-list').innerHTML = hits.length ? hits.map((e) => `<button class="item" type="button" data-qk="${esc(e.bp)}"><span class="nm">${esc(e.bp)} · ${esc(e.n)} ${esc(e.s)}</span></button>`).join('') : '<p class="muted">No member found.</p>';
+  };
+  $('qk-q').oninput = search;
+  $('qk-list').onclick = (ev) => {
+    const b = ev.target.closest('[data-qk]'); if (!b) return;
+    const e = S.roster.find((x) => x.bp === b.dataset.qk); if (!e) return;
+    $('qk-list').innerHTML = ''; $('qk-q').value = `${e.bp} · ${e.n} ${e.s}`;
+    const owe = calls.filter((c) => !(e.pc || []).includes(c.id) && e.j <= rules0(c.openedAt));
+    const opts = owe.map((c) => `<label class="check"><input type="checkbox" data-n="${esc(c.id)}" data-amt="${Number(c.amount || levy)}" checked><span><b>${R(c.amount || levy)}</b> · ${esc(c.id)} · the late ${esc(c.person)}</span></label>`).join('');
+    $('qk-form').innerHTML = `<h2 style="margin-top:14px">${esc(e.n)} ${esc(e.s)}</h2>
+      ${owe.length ? `<label>What is it for?</label><div id="qk-i">${opts}</div>` : `<p class="muted">No contribution is open for this member yet, so the payment is kept <b>in advance</b>. When the next death is approved it pays that contribution automatically.</p><div id="qk-i"></div>`}
+      <label for="qk-adv">${owe.length ? 'Also paid ahead for later contributions' : 'How many contributions does it pay?'}</label><select id="qk-adv">${[0, 1, 2, 3, 4, 5, 6].filter((n) => owe.length || n > 0).map((n) => `<option value="${n}">${n ? `${n} × ${R(levy)}` : 'None'}</option>`).join('')}</select>
+      <label for="qk-m">How did they pay?</label><select id="qk-m"><option value="EFT">EFT (bank transfer)</option><option value="Cash deposit">Cash deposit at the bank</option><option value="Cash to an admin">Cash given to me</option></select>
+      <label for="qk-f">Proof of payment they sent</label><input id="qk-f" type="file" accept="image/*,application/pdf">
+      <label for="qk-a">Amount (R)</label><input id="qk-a" inputmode="numeric">
+      <label for="qk-d">Date paid</label><input id="qk-d" type="date" value="${new Date().toISOString().slice(0, 10)}">
+      <button class="btn" type="button" id="qk-go">Save and do the next one</button>`;
+    const items = () => [...$('qk-i').querySelectorAll('input:checked')].map((x) => x.dataset.n).concat(Number($('qk-adv').value) ? ['ADV' + $('qk-adv').value] : []);
+    const sum = () => { $('qk-a').value = [...$('qk-i').querySelectorAll('input:checked')].reduce((t, x) => t + Number(x.dataset.amt), 0) + Number($('qk-adv').value) * levy || ''; };
+    $('qk-i').onchange = sum; $('qk-adv').onchange = sum; sum();
+    $('qk-go').onclick = async () => {
+      const method = $('qk-m').value, f = $('qk-f').files[0];
+      if (method !== 'Cash to an admin' && !f) return toast('Add the proof of payment the member sent you.');
+      if (!items().length) return toast('Choose what the payment is for.');
+      let file = null; try { file = f ? await fileForUpload(f) : null; } catch (er) { return toast(er.message); }
+      run('adminRecordCash', { bp: e.bp, items: items(), amount: Number($('qk-a').value), paidOn: $('qk-d').value, method, file }, 'Saving…').then((r) => {
+        S.quickDone.unshift(`${r.payNo} · ${e.bp} ${e.n} ${e.s} · ${R($('qk-a').value)}`);
+        toast(`${r.payNo} saved. A different admin confirms it.`); quickView();
+      }, (er) => toast(er.message));
+    };
+  };
+  $('qk-q').focus();
+}
+const rules0 = (v) => (v && v.toMillis ? v.toMillis() : v ? new Date(v).getTime() : 0);
 async function callsView() {
   busy(true);
   let calls = [];
@@ -1268,6 +1323,7 @@ document.addEventListener('click', (ev) => {
     if (v === 'find') return findView('');
     if (v === 'reg' || v === 'nofam') return listView(v);
     if (v === 'calls') return callsView();
+    if (v === 'quick') return quickView();
     if (v === 'report') return reportView();
     if (v === 'log') return logView();
     if (v === 'add') return addView();

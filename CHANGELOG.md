@@ -2,6 +2,14 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.28.1] - 2026-11-28
+
+### Added
+- Admin home → Money → "Record proofs of payment": find a member by BP number, name or cellphone, add the proof they sent on WhatsApp, save, and go straight on to the next. With no contribution open yet the payment is kept in advance and pays the next contribution automatically when the death is approved. A different admin confirms each one.
+
+### Fixed
+- An advance payment confirmed after a contribution had already opened now pays that contribution straight away (and lifts a hold for it), instead of sitting as credit while the member showed as not paid.
+
 ## [1.28.0] - 2026-11-28
 
 ### Added
