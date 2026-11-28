@@ -165,6 +165,8 @@ export const adminDecidePayment = onCall(async (req) => {
   const p0 = await pRef.get();
   if (!p0.exists) fail('Payment not found.');
   const bp = p0.data().bp;
+  const openCalls = (await db().collection(`societies/${sid}/calls`).where('open', '==', true).get()).docs.map((d) => d.data())
+    .sort((a, b) => rules.toMs(a.openedAt) - rules.toMs(b.openedAt));
   let thanks = null;
   await withMember(sid, bp, async (member, tx) => {
     const p = (await tx.get(pRef)).data();
@@ -181,6 +183,16 @@ export const adminDecidePayment = onCall(async (req) => {
         } else if (it === 'REG') member.regFee = { status: 'paid', paymentNo: p.no, paidAt: new Date() };
         else member.calls = { ...(member.calls || {}), [it]: 'paid' };
       });
+      // Money paid in advance pays any contribution that is already open (oldest first), as if it had been there when it opened.
+      if (member.status === 'active' && (p.items || []).some((it) => rules.advanceCount([it]))) {
+        for (const c of openCalls) {
+          const amt = Number(c.amount || society.levy || 0);
+          if ((member.calls || {})[c.id] || !(amt > 0) || Number(member.credit || 0) < amt) continue;
+          member.credit = Number(member.credit) - amt;
+          member.calls = { ...(member.calls || {}), [c.id]: 'credit' };
+          if (member.onHold && member.onHold.callId === c.id) delete member.onHold;
+        }
+      }
       if (member.onHold && (p.items || []).includes(member.onHold.callId)) delete member.onHold;
       thanks = rules.thanksLink(society.name || 'The society', member, p);
     }
