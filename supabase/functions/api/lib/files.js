@@ -16,6 +16,10 @@ export function createFiles({ url, publicUrl, key, bucket = 'files', fetchImpl =
       });
       if (!res.ok) throw new Error(`Could not save the file (${res.status}): ${(await res.text()).slice(0, 200)}`);
     },
+    async remove(path) {
+      const res = await fetchImpl(`${url}/storage/v1/object/${bucket}/${enc(path)}`, { method: 'DELETE', headers });
+      if (!res.ok && res.status !== 404) throw new Error(`Could not delete the file (${res.status}).`);
+    },
     async signedUrl(path, seconds = 600) {
       const res = await fetchImpl(`${url}/storage/v1/object/sign/${bucket}/${enc(path)}`, {
         method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ expiresIn: seconds }),

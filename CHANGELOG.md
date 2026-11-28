@@ -2,6 +2,11 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.27.0] - 2026-11-28
+
+### Added
+- Payment slips archive: slips of payments confirmed or rejected more than 90 days ago move from the app's file storage to the owner's Google Drive ("Society app backups/Payment slips/<month>"), so the free storage does not fill up. The owner's nightly backup script does it after each backup (up to 200 a night) through a new owner-only `/archive` endpoint (same Google sign-in check as the backup). The app deletes its copy only after Drive reports the saved file, and the payment keeps a "View (Google Drive)" link.
+
 ## [1.26.0] - 2026-11-27
 
 ### Changed
