@@ -100,6 +100,18 @@ test('cash: the admin who recorded it cannot confirm it', async () => {
   await B.call('adminDecidePayment', { sid: SID, no: payNo, decision: 'confirmed' });
 });
 
+test('EFT for a member: the admin adds the proof the member sent; without it nothing is saved', async () => {
+  await seed({ [`societies/${SID}/calls/L-9001`]: { id: 'L-9001', open: true, person: 'Test Person Two', amount: 65, openedAt: new Date(), due: new Date(Date.now() + 48 * 36e5) } });
+  assert.match(await errOf(A.call('adminRecordCash', { sid: SID, bp: 'BP-0001', items: ['L-9001'], amount: 65, paidOn: '2026-11-21', method: 'EFT' })), /proof of payment/);
+  const { payNo } = await A.call('adminRecordCash', { sid: SID, bp: 'BP-0001', items: ['L-9001'], amount: 65, paidOn: '2026-11-21', method: 'EFT', file: { type: 'application/pdf', data: PDF } });
+  const p = await readDoc(`societies/${SID}/payments/${payNo}`);
+  assert.strictEqual(p.method, 'EFT');
+  assert.match(p.file, new RegExp(`payments/${payNo}/${payNo} BP-0001\\.pdf$`));
+  assert.match(p.checks, /bank statement/);
+  assert.match(await errOf(A.call('adminDecidePayment', { sid: SID, no: payNo, decision: 'confirmed' })), /different admin/);
+  await B.call('adminDecidePayment', { sid: SID, no: payNo, decision: 'confirmed' });
+});
+
 test('new members get a working code; the cap sends extras to the waiting list', async () => {
   const one = await A.call('adminAddMember', { sid: SID, name: 'Nomsa', surname: 'Testtwo', cell: '0830000001' });
   assert.strictEqual(one.bp, 'BP-0002', 'never reuses an existing BP number');
