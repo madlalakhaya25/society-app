@@ -108,7 +108,8 @@ function audit() {
   }
   await go(a, 'todo'); await a.waitForTimeout(600);
   // A payment card (thumbnail, details, Reject, Slide to confirm) must fit on one screen, and the proof picture must load.
-  await a.waitForTimeout(500);
+  // The picture loads after the page (a few at a time), so wait for it rather than for a fixed time; slow CI machines need longer.
+  await a.waitForSelector('.pthumb img', { timeout: 8000 }).catch(() => {});
   const payCard = await a.evaluate(() => { const c = (document.querySelector('.pthumb') || document.querySelector('.card.pay') || {}).closest ? (document.querySelector('.pthumb') || document.querySelector('.card.pay')).closest('.card.pay') : null; return c ? { h: Math.round(c.getBoundingClientRect().height), img: !!c.querySelector('.pthumb img'), swipe: !!c.querySelector('.swipe'), reject: !!c.querySelector('[data-pay]') } : null; });
   if (!payCard || payCard.h > 700 || !payCard.img || !payCard.swipe || !payCard.reject) { payBad = true; console.log('PAYMENT CARD: expected a card under 700px with proof picture, Reject and Slide; got ' + JSON.stringify(payCard)); }
   for (const [i, n] of [[1, 'family'], [2, 'support'], [3, 'codes']]) { await a.evaluate((i) => { const t = document.querySelectorAll('.tabs button')[i]; if (t) t.click(); }, i); await shot(a, 'a-todo-' + n); }
