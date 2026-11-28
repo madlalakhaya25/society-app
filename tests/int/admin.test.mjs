@@ -133,7 +133,7 @@ test('cash: the admin who recorded it cannot confirm it', async () => {
 test('EFT for a member: the admin adds the proof the member sent; without it nothing is saved', async () => {
   await seed({ [`societies/${SID}/calls/L-9001`]: { id: 'L-9001', open: true, person: 'Test Person Two', amount: 65, openedAt: new Date(), due: new Date(Date.now() + 48 * 36e5) } });
   assert.match(await errOf(A.call('adminRecordCash', { sid: SID, bp: 'BP-0001', items: ['L-9001'], amount: 65, paidOn: '2026-11-21', method: 'EFT' })), /proof of payment/);
-  const { payNo } = await A.call('adminRecordCash', { sid: SID, bp: 'BP-0001', items: ['L-9001'], amount: 65, paidOn: '2026-11-21', method: 'EFT', file: { type: 'application/pdf', data: PDF } });
+  const { payNo } = await A.call('adminRecordCash', { sid: SID, bp: 'BP-0001', items: ['L-9001'], amount: 65, paidOn: '2026-11-21', method: 'EFT', file: { type: 'application/pdf', data: PDF }, allowDup: true });
   const p = await readDoc(`societies/${SID}/payments/${payNo}`);
   assert.strictEqual(p.method, 'EFT');
   assert.match(p.file, new RegExp(`payments/${payNo}/${payNo} BP-0001\\.pdf$`));
@@ -145,11 +145,35 @@ test('EFT for a member: the admin adds the proof the member sent; without it not
 test('an advance confirmed after a contribution opened pays that contribution straight away', async () => {
   await seed({ [`societies/${SID}/calls/L-9002`]: { id: 'L-9002', open: true, person: 'Test Person Three', amount: 65, openedAt: new Date(), due: new Date(Date.now() + 48 * 36e5) } });
   const before = Number((await readDoc(`societies/${SID}/members/BP-0001`)).credit || 0);
-  const { payNo } = await A.call('adminRecordCash', { sid: SID, bp: 'BP-0001', items: ['ADV1'], amount: 65, paidOn: '2026-11-28', method: 'EFT', file: { type: 'application/pdf', data: PDF } });
+  const { payNo } = await A.call('adminRecordCash', { sid: SID, bp: 'BP-0001', items: ['ADV1'], amount: 65, paidOn: '2026-11-28', method: 'EFT', file: { type: 'application/pdf', data: PDF }, allowDup: true });
   await B.call('adminDecidePayment', { sid: SID, no: payNo, decision: 'confirmed' });
   const m = await readDoc(`societies/${SID}/members/BP-0001`);
   assert.strictEqual(m.calls['L-9002'], 'credit');
   assert.strictEqual(Number(m.credit || 0), before);
+});
+
+test('duplicates: the same proof twice, or a contribution already paid, is caught before saving', async () => {
+  const other = (tag) => Buffer.from(Buffer.from(PDF, 'base64').toString('binary') + `\n% ${tag}`, 'binary').toString('base64');
+  const f1 = { type: 'application/pdf', data: other('dup-one') };
+  const first = await A.call('adminRecordCash', { sid: SID, bp: 'BP-0001', items: ['ADV1'], amount: 65, paidOn: '2026-11-25', method: 'EFT', file: f1 });
+  assert.match(await errOf(A.call('adminRecordCash', { sid: SID, bp: 'BP-0001', items: ['ADV1'], amount: 65, paidOn: '2026-11-26', method: 'EFT', file: f1 })), new RegExp(`Possible duplicate: this proof was already used for ${first.payNo}`));
+  assert.match(await errOf(A.call('adminRecordCash', { sid: SID, bp: 'BP-0001', items: ['ADV1'], amount: 65, paidOn: '2026-11-25', method: 'EFT', file: { type: 'application/pdf', data: other('dup-two') } })), /Possible duplicate: BP-0001 already has/);
+  const again = await A.call('adminRecordCash', { sid: SID, bp: 'BP-0001', items: ['ADV1'], amount: 65, paidOn: '2026-11-25', method: 'EFT', file: f1, allowDup: true });
+  assert.ok(again.payNo, 'an admin can still save it after checking');
+  assert.match(await errOf(A.call('adminRecordCash', { sid: SID, bp: 'BP-0001', items: ['L-9001'], amount: 65, paidOn: '2026-11-27', method: 'Cash to an admin' })), /already paid L-9001/);
+  for (const no of [first.payNo, again.payNo]) await B.call('adminDecidePayment', { sid: SID, no, decision: 'rejected' });
+});
+
+test('bank statement: a line with a BP number becomes a payment once (advance when nothing is owed)', async () => {
+  await seed({ [`societies/${SID}/calls/L-9003`]: { open: false } }, true);
+  for (const id of ['L-9000', 'L-9001', 'L-9002']) await seed({ [`societies/${SID}/calls/${id}`]: { open: false } }, true);
+  const line = '27/11/2026 BP0001 THANDI TESTONE 65.00';
+  const r = await A.call('adminRecordFromStatement', { sid: SID, bp: 'BP-0001', amount: 65, date: '2026-11-27', line });
+  const p = await readDoc(`societies/${SID}/payments/${r.payNo}`);
+  assert.deepStrictEqual([p.method, p.items.length, p.status], ['Bank deposit', 1, 'to-check']);
+  assert.match(p.items[0], /^(ADV1|REG)$/, 'pays what is owed, otherwise an advance');
+  assert.match(await errOf(A.call('adminRecordFromStatement', { sid: SID, bp: 'BP-0001', amount: 65, date: '2026-11-27', line })), /already recorded/);
+  await B.call('adminDecidePayment', { sid: SID, no: r.payNo, decision: 'rejected' });
 });
 
 test('new members get a working code; the cap sends extras to the waiting list', async () => {

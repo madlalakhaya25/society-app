@@ -110,7 +110,7 @@ export const submitPayment = onCall(async (req) => {
     await env.files.upload(path, f.buf, f.type);
     await db().doc(`societies/${sid}/payments/${no}`).set({
       no, bp, member: `${member.name} ${member.surname}`.trim(), items, amount, paidOn, method,
-      from: codes.normCell(member.cell), file: path, checks: checks.join('; '), status: 'to-check',
+      from: codes.normCell(member.cell), file: path, fileHash: Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', f.buf))).map((b) => b.toString(16).padStart(2, '0')).join(''), checks: checks.join('; '), status: 'to-check',
       receivedAt: FieldValue.serverTimestamp(),
     });
     return { payNo: no, amount, items };

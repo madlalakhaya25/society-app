@@ -2,6 +2,17 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.29.0] - 2026-11-28
+
+### Added
+- Share a proof straight from WhatsApp into the admin app (Android, with the admin app on the home screen): Share → Busizwe admin opens "Record proofs" with the picture attached.
+- Match bank statement: lines with a member's BP number in the reference that no waiting payment matched are listed as "Paid with a BP number, no proof sent" and can be recorded straight from the line (once per line; advance credit when nothing is owed). A different admin confirms them.
+- Match bank statement: "Confirm all sure matches" confirms every sure match in one go.
+- The group message for a contribution asks members to use their BP number as the payment reference.
+
+### Changed
+- Duplicate warning when recording a payment: the same proof used before (also members' own uploads), or the same member, amount and date already recorded, asks "Save it anyway?" first. A contribution the member already paid is refused.
+
 ## [1.28.1] - 2026-11-28
 
 ### Added

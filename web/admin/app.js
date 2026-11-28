@@ -109,6 +109,7 @@ async function activate() {
     $('who').textContent = S.me.name;
     document.body.classList.toggle('role-full', full());
     if (!S.me.popiaOk) return popiaView();
+    if (new URLSearchParams(location.search).get('share') === '1') { history.replaceState(null, '', location.pathname); if (full()) return takeShared().then(() => quickView()); }
     home();
   } catch (e) { loginView(e.message); } finally { busy(false); }
 }
@@ -151,7 +152,7 @@ async function loadTodo() {
 /** WhatsApp text for the members' group when a contribution opens. */
 function groupMsg(c) {
   const site = (S.soc.memberUrl || '').replace(/\/$/, '');
-  return `${S.soc.name || 'Busizwe Phuthuma'}: With sadness we share that our member ${c.member || ''}${c.bp ? ` (${c.bp})` : ''} has lost ${c.person}, who passed away on ${fmtDate(c.dateOfDeath) || c.dateOfDeath || ''}. The death has been verified by our admins.\n\nPlease pay your R${c.amount} contribution (${c.id}) by ${fmtWhen(c.due)}. Pay on the member page${site ? `: ${site}` : ''}, or send your proof of payment to an admin.\n\nIzandla Ziyagezana. Thank you.`;
+  return `${S.soc.name || 'Busizwe Phuthuma'}: With sadness we share that our member ${c.member || ''}${c.bp ? ` (${c.bp})` : ''} has lost ${c.person}, who passed away on ${fmtDate(c.dateOfDeath) || c.dateOfDeath || ''}. The death has been verified by our admins.\n\nPlease pay your R${c.amount} contribution (${c.id}) by ${fmtWhen(c.due)}. Please use your BP number as the payment reference (for example BP-0123). Pay on the member page${site ? `: ${site}` : ''}, or send your proof of payment to an admin.\n\nIzandla Ziyagezana. Thank you.`;
 }
 /** WhatsApp text for members after the family was paid (rule 6.2: how much was collected and how much the family received). */
 function afterMsg(c) {
@@ -784,7 +785,11 @@ async function memberView(bp) {
     if (method !== 'Cash to an admin' && !picked) return toast('Add the proof of payment the member sent you.');
     let file = null;
     try { file = picked ? await fileForUpload(picked) : null; } catch (e) { return toast(e.message); }
-    return run('adminRecordCash', { bp, items: csItems(), amount: Number($('cs-a').value), paidOn: $('cs-d').value, method, file }, 'Saving…').then((r) => { toast(r.payNo + ' recorded. A different admin confirms it.'); again(); }, (e) => toast(e.message));
+    const send = (allowDup) => run('adminRecordCash', { bp, items: csItems(), amount: Number($('cs-a').value), paidOn: $('cs-d').value, method, file, allowDup }, 'Saving…').then((r) => { toast(r.payNo + ' recorded. A different admin confirms it.'); again(); }, async (e) => {
+      if (/^Possible duplicate/.test(e.message) && !allowDup && await askSure(e.message.replace(/^Possible duplicate: /, '') + ' Save it anyway?', 'Save anyway')) return send(true);
+      toast(e.message);
+    });
+    return send(false);
   };
   $('cr-go').onclick = (ev) => twoStep(ev.target, () => run('adminAddCredit', { bp, amount: Number($('cr-d').value) * Math.abs(Number($('cr-a').value)), reason: $('cr-r').value, ref: $('cr-f').value }, 'Saving…').then(() => { toast('Credit saved'); again(); }, (e) => toast(e.message)));
   $('ed-go').onclick = () => run('adminMember', { bp, op: 'details', data: { name: $('ed-n').value, surname: $('ed-s').value, cell: $('ed-c').value } }, 'Saving…').then(() => { toast('Saved'); again(); }, (e) => toast(e.message));
@@ -842,7 +847,24 @@ function matchStatement(text, pays) {
   const best = {};
   scored.forEach((x) => { if (best[x.pi] || used.has(x.li) || x.s < 2) return; best[x.pi] = x; used.add(x.li); });
   pays.forEach((p, pi) => out.push({ p, pi, m: best[pi] ? { ...best[pi], line: lines.find((L) => L.i === best[pi].li).l } : null }));
+  out.free = lines.filter((L) => !used.has(L.i));
   return out;
+}
+/**
+ * Statement lines no waiting payment matched, whose reference has a member's BP number and a sensible amount
+ * (contributions or the joining fee): these members paid without sending proof, and can be recorded straight from the line.
+ */
+function bpLines(free) {
+  const levy = Number(S.soc.levy || 0), reg = Number(S.soc.regFee || 0);
+  const byNo = new Map((S.roster || []).filter((e) => e.st === 'active').map((e) => [Number(e.bp.replace(/\D/g, '')), e]));
+  return free.map((L) => {
+    const text = L.l.replace(/\d{1,3}(?:[ ,]\d{3})*[.,]\d{2}/g, ' ');
+    const m = text.match(/bp[\s-]*0*(\d{1,4})\b/i); if (!m) return null;
+    const e = byNo.get(Number(m[1])); if (!e) return null;
+    const amount = L.a.find((a) => a > 0 && ((levy && a % levy === 0 && a / levy <= 6) || a === reg));
+    if (!amount) return null;
+    return { e, amount, line: L.l, date: L.d ? new Date(L.d).toISOString().slice(0, 10) : '' };
+  }).filter(Boolean);
 }
 async function bankView() {
   if (!full()) return home();
@@ -854,17 +876,38 @@ async function bankView() {
     <button class="btn" type="button" id="bk-go">Find matches</button></div><div id="bk-out"></div></section>`);
   if (!S.todo.payments.length) await loadTodo().catch((e) => toast(e.message));
   $('bk-f').onchange = async () => { const f = $('bk-f').files[0]; if (f) { $('bk-t').value = await f.text(); $('bk-go').click(); } };
+  await loadRoster().catch(() => {});
   $('bk-go').onclick = () => {
     const res = matchStatement($('bk-t').value, S.todo.payments);
     const found = res.filter((r) => r.m), sure = found.filter((r) => r.m.s >= 3);
+    const extra = bpLines(res.free || []);
     $('bk-out').innerHTML = `<div class="wkgrid"><div class="wk"><div class="wkl">Waiting to be checked</div><div class="wkv">${res.length}</div></div><div class="wk"><div class="wkl">Found in the statement</div><div class="wkv">${found.length}</div></div></div>
       ${res.map((r) => `<div class="card bkm ${r.m ? (r.m.s >= 3 ? 'sure' : 'maybe') : 'none'}"><div class="urow" style="border:0;padding:0"><b>${esc(r.p.no)} · ${R(r.p.amount)} · ${esc(r.p.bp)} ${esc(r.p.member)}</b><span class="chip ${r.m ? (r.m.s >= 3 ? 'ok' : 'warn') : 'bad'}">${r.m ? (r.m.s >= 3 ? 'Found' : 'Possible') : 'Not found'}</span></div>
         <p class="muted" style="margin:6px 0 0">Paid on ${esc(r.p.paidOn || '?')} · ${esc(r.p.method || '')}</p>
         ${r.m ? `<p class="bkl">${esc(r.m.line)}</p><p class="muted" style="margin:0">Matched on ${esc(r.m.why.join(', '))}</p>` : '<p class="muted" style="margin:6px 0 0">No line with this amount. Check the bank before confirming.</p>'}
         ${r.m ? `<button class="btn ok" type="button" data-bkok="${esc(r.p.no)}">Confirm ${esc(r.p.no)}</button>` : ''}</div>`).join('')}
-      ${sure.length > 1 ? `<p class="muted">Each confirm can be undone for 5 seconds.</p>` : ''}`;
+      ${sure.length > 1 ? `<button class="btn ok" type="button" id="bk-all">Confirm all ${sure.length} sure matches</button><p class="muted">Sure matches have the amount plus the BP number or name and date. Each confirm can be undone for 5 seconds.</p>` : ''}
+      ${extra.length ? `<h2>Paid with a BP number, no proof sent (${extra.length})</h2><p class="muted">These lines have a member's BP number in the reference. Record them straight from the statement; a different admin confirms them.</p>
+        ${extra.map((x, k) => `<div class="card bkm"><b>${esc(x.e.bp)} · ${esc(x.e.n)} ${esc(x.e.s)} · ${R(x.amount)}</b><p class="bkl">${esc(x.line)}</p><button class="btn" type="button" data-bkrec="${k}">Record for ${esc(x.e.bp)}</button></div>`).join('')}` : ''}`;
+    S.bkExtra = extra;
+    if ($('bk-all')) $('bk-all').onclick = async () => {
+      if (!(await askSure(`Confirm all ${sure.length} payments that match the statement?`, 'Confirm all'))) return;
+      let ok = 0; const bad = [];
+      for (const r of sure) {
+        try { const x = await run('adminDecidePayment', { no: r.p.no, decision: 'confirmed' }, false); ok++; if (x.thanks) addThanks(x.thanks); } catch (e) { bad.push(`${r.p.no}: ${e.message}`); }
+      }
+      toast(`${ok} confirmed.${bad.length ? ` ${bad.length} not: ${bad.join('; ')}` : ''}`);
+      await loadTodo().catch(() => {}); $('bk-go').click();
+    };
   };
   $('bk-out').addEventListener('click', (ev) => {
+    const rec = ev.target.closest('[data-bkrec]');
+    if (rec) {
+      const x = (S.bkExtra || [])[Number(rec.dataset.bkrec)]; if (!x) return;
+      rec.disabled = true;
+      run('adminRecordFromStatement', { bp: x.e.bp, amount: x.amount, date: x.date, line: x.line }, 'Saving…').then((r) => { rec.closest('.bkm').innerHTML = `<p class="ok">✓ ${esc(r.payNo)} recorded for ${esc(x.e.bp)}. A different admin confirms it.</p>`; }, (e) => { rec.disabled = false; toast(e.message); });
+      return;
+    }
     const b = ev.target.closest('[data-bkok]'); if (!b) return;
     const i = S.todo.payments.findIndex((x) => x.no === b.dataset.bkok); if (i < 0) return;
     const card = b.closest('.bkm'); card.classList.add('gone'); b.remove();
@@ -921,6 +964,15 @@ async function listView(kind) {
   if ($('lv-csv')) $('lv-csv').onclick = () => downloadCsv(title, ROSTER_HEAD, rosterRows(L));
   if ($('rx-go')) $('rx-go').onclick = (ev) => twoStep(ev.target, () => run('adminRegExtend', { days: Number($('rx-d').value) }, 'Saving…').then((r) => { toast(`Deadline moved by ${r.days} days for ${r.n} members.`); S.roster = []; listView('reg'); }, (e) => toast(e.message)));
 }
+/** A proof shared into the app from WhatsApp (kept by the service worker until it is used). */
+async function takeShared() {
+  try {
+    const c = await caches.open('shared'), r = await c.match('proof'); if (!r) return;
+    const b = await r.blob(); S.shared = new File([b], decodeURIComponent(r.headers.get('x-name') || 'proof'), { type: b.type || r.headers.get('content-type') || 'image/jpeg' });
+    await c.delete('proof');
+  } catch (e) { /* no shared proof */ }
+}
+
 /**
  * Record proofs of payment quickly, one member after another: for members who send their proof to an admin on WhatsApp.
  * Before a contribution opens, the payment is kept as advance credit; when the death is approved it pays that contribution
@@ -954,22 +1006,28 @@ async function quickView() {
       ${owe.length ? `<label>What is it for?</label><div id="qk-i">${opts}</div>` : `<p class="muted">No contribution is open for this member yet, so the payment is kept <b>in advance</b>. When the next death is approved it pays that contribution automatically.</p><div id="qk-i"></div>`}
       <label for="qk-adv">${owe.length ? 'Also paid ahead for later contributions' : 'How many contributions does it pay?'}</label><select id="qk-adv">${[0, 1, 2, 3, 4, 5, 6].filter((n) => owe.length || n > 0).map((n) => `<option value="${n}">${n ? `${n} × ${R(levy)}` : 'None'}</option>`).join('')}</select>
       <label for="qk-m">How did they pay?</label><select id="qk-m"><option value="EFT">EFT (bank transfer)</option><option value="Cash deposit">Cash deposit at the bank</option><option value="Cash to an admin">Cash given to me</option></select>
-      <label for="qk-f">Proof of payment they sent</label><input id="qk-f" type="file" accept="image/*,application/pdf">
+      ${S.shared ? `<p class="ok" id="qk-sh">✓ Proof shared from WhatsApp is attached (${esc(S.shared.name)}). <button class="link inl" type="button" id="qk-shx">Use a different file</button></p>` : ''}
+      <div id="qk-fw" class="${S.shared ? 'hide' : ''}"><label for="qk-f">Proof of payment they sent</label><input id="qk-f" type="file" accept="image/*,application/pdf"></div>
       <label for="qk-a">Amount (R)</label><input id="qk-a" inputmode="numeric">
       <label for="qk-d">Date paid</label><input id="qk-d" type="date" value="${new Date().toISOString().slice(0, 10)}">
       <button class="btn" type="button" id="qk-go">Save and do the next one</button>`;
     const items = () => [...$('qk-i').querySelectorAll('input:checked')].map((x) => x.dataset.n).concat(Number($('qk-adv').value) ? ['ADV' + $('qk-adv').value] : []);
     const sum = () => { $('qk-a').value = [...$('qk-i').querySelectorAll('input:checked')].reduce((t, x) => t + Number(x.dataset.amt), 0) + Number($('qk-adv').value) * levy || ''; };
     $('qk-i').onchange = sum; $('qk-adv').onchange = sum; sum();
+    if ($('qk-shx')) $('qk-shx').onclick = () => { S.shared = null; $('qk-sh').remove(); $('qk-fw').classList.remove('hide'); };
     $('qk-go').onclick = async () => {
-      const method = $('qk-m').value, f = $('qk-f').files[0];
+      const method = $('qk-m').value, f = $('qk-f').files[0] || S.shared;
       if (method !== 'Cash to an admin' && !f) return toast('Add the proof of payment the member sent you.');
       if (!items().length) return toast('Choose what the payment is for.');
       let file = null; try { file = f ? await fileForUpload(f) : null; } catch (er) { return toast(er.message); }
-      run('adminRecordCash', { bp: e.bp, items: items(), amount: Number($('qk-a').value), paidOn: $('qk-d').value, method, file }, 'Saving…').then((r) => {
-        S.quickDone.unshift(`${r.payNo} · ${e.bp} ${e.n} ${e.s} · ${R($('qk-a').value)}`);
+      const send = (allowDup) => run('adminRecordCash', { bp: e.bp, items: items(), amount: Number($('qk-a').value), paidOn: $('qk-d').value, method, file, allowDup }, 'Saving…').then((r) => {
+        S.quickDone.unshift(`${r.payNo} · ${e.bp} ${e.n} ${e.s} · ${R($('qk-a').value)}`); S.shared = null;
         toast(`${r.payNo} saved. A different admin confirms it.`); quickView();
-      }, (er) => toast(er.message));
+      }, async (er) => {
+        if (/^Possible duplicate/.test(er.message) && !allowDup && await askSure(er.message.replace(/^Possible duplicate: /, '') + ' Save it anyway?', 'Save anyway')) return send(true);
+        toast(er.message);
+      });
+      send(false);
     };
   };
   $('qk-q').focus();
