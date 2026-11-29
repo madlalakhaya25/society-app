@@ -2,6 +2,22 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.30.0] - 2026-11-29
+
+### Added
+- Member pay screen: the member's own payment reference (BP number) in a large box with Copy, and a line asking them to use it. "EFT / app" is chosen by default.
+- "Pay here" link (/?go=pay) in the group message for a contribution: opens the pay screen straight after signing in.
+- Members can share a proof straight from the banking app or WhatsApp into the member app (Android, app on the home screen); the pay screen opens with it attached.
+- Member home: the latest payment's state ("arrived and is being checked, you do not need to send it again" / "confirmed").
+- Admin "Match bank statement": choose the statement PDF (read on the phone with pdf.js; nothing uploaded) as well as CSV or pasted text.
+- Admin payment checking: opening a proof marks the payment "being checked" for 10 minutes; other admins see "… is checking this" and are told if someone opened it first.
+
+### Changed
+- "This is my own phone" keeps a member signed in for 6 months (was 30 days); a new secret code still ends it at once.
+
+### Fixed
+- To do: an error when leaving the page while the list was still loading.
+
 ## [1.29.0] - 2026-11-28
 
 ### Added

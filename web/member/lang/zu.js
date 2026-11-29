@@ -353,4 +353,9 @@ export default {
   "{n} of 14 people on your list. 1 place left.": "Abantu abangu-{n} kwabangu-14 ohlwini lwakho. Kusele indawo eyodwa.",
   "{n} of 14 people on your list. {left} places left.": "Abantu abangu-{n} kwabangu-14 ohlwini lwakho. Kusele izindawo ezingu-{left}.",
   "Your list is full: 14 people.": "Uhlu lwakho lugcwele: abantu abangu-14.",
+  "Stay signed in for 6 months": "Hlala ungenile izinyanga eziyi-6",
+  "Your payment reference": "Ireferensi yakho yokukhokha",
+  "Type this as the reference when you pay, so we can find your payment on the bank statement.": "Bhala lokhu njengereferensi uma ukhokha, ukuze sikwazi ukuthola inkokhelo yakho esitatimendeni sasebhange.",
+  "Payment {no} (R{amount}) arrived and is being checked. You do not need to send it again.": "Inkokhelo {no} (R{amount}) ifikile futhi iyahlolwa. Akudingeki uyithumele futhi.",
+  "Thank you! Payment {no} (R{amount}) is confirmed.": "Siyabonga! Inkokhelo {no} (R{amount}) iqinisekisiwe.",
 };

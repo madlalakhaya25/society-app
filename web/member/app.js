@@ -46,14 +46,20 @@ document.querySelectorAll('[data-pick]').forEach((b) => { b.onclick = () => $(b.
 for (const pre of ['pay', 'rep']) for (const id of [pre + '-cam', pre + '-file']) {
   $(id).onchange = () => {
     const f = $(id).files && $(id).files[0]; if (!f) return;
-    PICK[pre] = f; $(id).value = '';
-    const box = $(pre + '-prev'), img = box.querySelector('img');
-    box.classList.remove('hide'); box.querySelector('div').textContent = f.name || 'Photo added';
-    img.classList.toggle('hide', !/^image\//.test(f.type));
-    if (/^image\//.test(f.type)) img.src = URL.createObjectURL(f);
+    $(id).value = ''; if (pre === 'pay') SHARED = null; usePick(pre, f);
   };
 }
 function clearPick(pre) { delete PICK[pre]; $(pre + '-prev').classList.add('hide'); }
+/** Show a chosen (or shared) file as the proof for this form. */
+function usePick(pre, f) {
+  PICK[pre] = f;
+  const box = $(pre + '-prev'), img = box.querySelector('img');
+  box.classList.remove('hide'); box.querySelector('div').textContent = f.name || 'Photo added';
+  img.classList.toggle('hide', !/^image\//.test(f.type));
+  if (/^image\//.test(f.type)) img.src = URL.createObjectURL(f);
+}
+/** A proof shared into the app from the banking app or WhatsApp (Android, app on the home screen). */
+let SHARED = null;
 function readFile(pre) {
   return new Promise((ok, bad) => {
     const f = PICK[pre];
@@ -132,6 +138,7 @@ async function renderAcct() {
   const cl = (ME.creditLog || []).slice().reverse();
   const credHist = cl.length ? `<details class="mypays"><summary>My credit (R${esc(ME.credit || 0)})</summary><div class="plist">${cl.map((c) => `<div class="prow"><div class="pl"><span>${esc(c.reason)}</span><b class="pamt">${c.amount < 0 ? '−' : '+'}R${esc(Math.abs(c.amount))}</b></div><div class="muted">${esc(ms(c.at) ? new Date(ms(c.at)).toLocaleDateString(locale(), { day: 'numeric', month: 'short' }) : '')}</div></div>`).join('')}</div></details>` : '';
   renderPayNow({ fee, paid, paused, pending, dueTxt, owedCalls: ACCT.calls.filter((c) => !(ME.calls || {})[c.id] && ME.status === 'active' && !pending.has(c.id)) });
+  renderPayStat(all);
   $('signout').textContent = `${ME.bp} · Sign out`;
   nudge('tile-pay', owed + (fee && !paid && !pending.has('REG') ? 1 : 0));
   nudge('tile-family', live ? 0 : '!');
@@ -149,6 +156,17 @@ function renderPayNow({ fee, paid, pending, owedCalls }) {
   if (!text) { box.classList.add('hide'); return; }
   box.innerHTML = `<p>${esc(text)}</p><button class="btn" type="button" data-go="pay">Pay now</button>`;
   box.classList.remove('hide');
+}
+/** The latest payment's state on the home page, so members can see it arrived (and do not send it again). */
+function renderPayStat(all) {
+  const box = $('paystat'); if (!box) return;
+  const wait = all.find((p) => p.status === 'to-check');
+  const done = all.find((p) => p.status === 'confirmed' && Date.now() - ms(p.decidedAt) < 7 * 864e5);
+  const p = wait || done;
+  if (!p) { box.classList.add('hide'); return; }
+  box.className = 'paystat ' + (wait ? 'wait' : 'ok');
+  box.textContent = wait ? t('Payment {no} (R{amount}) arrived and is being checked. You do not need to send it again.', { no: p.no, amount: p.amount })
+    : t('Thank you! Payment {no} (R{amount}) is confirmed.', { no: p.no, amount: p.amount });
 }
 /** A small count on a home tile when something needs doing. */
 function nudge(id, n) {
@@ -225,7 +243,7 @@ $('in-code-show').onclick = () => {
 $('b-signin').onclick = async () => {
   $('e-signin').textContent = ''; $('b-help').classList.add('hide');
   try {
-    const own = $('in-keep').checked; // "This is my own phone": stay signed in for 30 days
+    const own = $('in-keep').checked; // "This is my own phone": stay signed in for 6 months
     const r = await run('memberSignIn', { sid: SID, bp: $('in-bp').value, cell: $('in-cell').value, code: $('in-code').value, ...(own ? { trusted: true } : {}) }, t('Signing in…'));
     member.set(r.token, own); // otherwise kept only until this tab closes (shared phones)
     keepDetails();
@@ -401,7 +419,8 @@ const payTotal = () => payItems().reduce((t, o) => t + o.amount, 0) + advN() * N
 async function renderPay() {
   $('e-pay').textContent = ''; clearPick('pay');
   $('pay-who').textContent = `${ME.bp} · ${mask(ME.name + ' ' + ME.surname)}`;
-  document.querySelectorAll('input[name="pay-how"]').forEach((r) => { r.checked = false; });
+  document.querySelectorAll('input[name="pay-how"]').forEach((r) => { r.checked = r.value === 'EFT'; }); // most members pay by EFT or in the banking app
+  if (SHARED) usePick('pay', SHARED); // a proof shared from the banking app or WhatsApp
   busy(true);
   try {
     const [calls, mine] = await Promise.all([
@@ -432,7 +451,7 @@ async function renderPay() {
     const notes = [((ME.regFee || {}).status === 'paid' ? 'Already paid: Registration fee.' : ''), (pendNos.length ? `Waiting for an admin to check: ${esc(pendNos.join(', '))}.` : '')].filter(Boolean);
     $('pay-other').innerHTML = notes.length ? `<div class="note">${notes.join('<br>')}</div>` : '';
     const b = SOC.bank || {};
-    $('pay-bank').innerHTML = `<div class="refline"><span>Reference: <b>${esc(ME.bp)}</b></span><button class="cpy" type="button" data-copy="${esc(ME.bp)}" aria-label="Copy the reference">Copy</button></div>` + [['Bank', b.bank], ['Account name', b.accountName], ['Account no.', b.accountNumber, 1], ['Branch code', b.branchCode]]
+    $('pay-bank').innerHTML = `<div class="refbig"><span>${esc(t('Your payment reference'))}</span><b>${esc(ME.bp)}</b><button class="cpy" type="button" data-copy="${esc(ME.bp)}" aria-label="Copy the reference">Copy</button><p>${esc(t('Type this as the reference when you pay, so we can find your payment on the bank statement.'))}</p></div>` + [['Bank', b.bank], ['Account name', b.accountName], ['Account no.', b.accountNumber, 1], ['Branch code', b.branchCode]]
       .filter((x) => x[1]).map((x) => `<div class="bk${x[2] ? ' hascpy' : ''}"><span>${esc(x[0])}</span><b>${esc(x[1])}</b>${x[2] ? `<button class="cpy" type="button" data-copy="${esc(x[1])}" aria-label="Copy ${esc(x[0])}">Copy</button>` : ''}</div>`).join('');
     $('pay-date').value = today(); $('pay-date').max = today();
     const sum = () => { $('pay-total').textContent = 'R' + payTotal(); document.querySelector('#v-pay .totalbar').classList.toggle('hide', !payTotal()); };
@@ -451,7 +470,7 @@ $('b-pay').onclick = async () => {
     if (!how) throw new Error('Please choose how you paid.');
     const file = await readFile('pay');
     const r = await run('submitPayment', { rid: rid(), items, amount: payTotal(), paidOn: $('pay-date').value, method: how.value, file }, 'Sending your proof of payment…');
-    clearPick('pay');
+    clearPick('pay'); SHARED = null;
     const what = chosen.map((o) => (o.no === 'REG' ? t('the registration fee') : o.no)).concat(advN() ? [t(advN() > 1 ? '{n} contributions in advance' : '{n} contribution in advance', { n: advN() })] : []).join(', ');
     done(t('Payment received'), t('Payment {no} received', { no: r.payNo }), t('R{amount} for {what}. Membership: {bp}.', { amount: r.amount, what, bp: ME.bp }),
       t('An admin will check your proof of payment and mark it as paid. Please keep your payment number.'));
@@ -585,6 +604,24 @@ try {
     history.replaceState(null, '', location.pathname + (rest ? '?' + rest : '') + location.hash);
   }
 } catch { /* the address is left as it is */ }
+
+/*
+ * "Pay here" link in the group message (/?go=pay): straight to the pay screen (after signing in).
+ * A proof shared from the banking app or WhatsApp arrives as /?share=1 (the service worker keeps the file): open the pay screen with it.
+ */
+(async () => {
+  try {
+    const params = new URLSearchParams(location.search), go = params.get('go'), share = params.get('share') === '1';
+    if (go !== 'pay' && !share) return;
+    if (share) {
+      const c = await caches.open('shared'), r = await c.match('proof');
+      if (r) { const b = await r.blob(); SHARED = new File([b], decodeURIComponent(r.headers.get('x-name') || 'proof'), { type: b.type || r.headers.get('content-type') || 'image/jpeg' }); await c.delete('proof'); }
+    }
+    params.delete('go'); params.delete('share'); const rest = params.toString();
+    history.replaceState(null, '', location.pathname + (rest ? '?' + rest : '') + location.hash);
+    needMember('pay').catch((e) => alertBox(e));
+  } catch { /* stay on the start page */ }
+})();
 
 /* One-time welcome for members coming from the old page (closed for good once dismissed). */
 try { if (!localStorage.getItem('bp-welcome')) $('welcome').classList.remove('hide'); } catch { $('welcome').classList.remove('hide'); }

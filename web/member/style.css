@@ -272,3 +272,11 @@ input[type=checkbox],input[type=radio]{width:26px;height:26px;min-height:0;flex:
 .prow .pl{flex-wrap:wrap}
 
 ul.rules{margin:6px 0 14px;padding-left:20px}ul.rules li{margin:6px 0;line-height:1.45}
+
+.refbig{background:#FDF1DE;border:2px solid #E39B2D;border-radius:14px;padding:14px 16px;margin:4px 0 12px;display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px 12px}
+.refbig span{grid-column:1/-1;font-weight:700;color:#6B4A00;font-size:15px}
+.refbig b{font-size:30px;letter-spacing:.04em;color:#14336B;font-variant-numeric:tabular-nums}
+.refbig p{grid-column:1/-1;margin:2px 0 0;font-size:15px;color:#4A3A16}
+.paystat{margin:0 0 12px;padding:12px 14px;border-radius:12px;font-weight:600;line-height:1.4}
+.paystat.wait{background:#EEF4FF;color:#14336B}
+.paystat.ok{background:#EAF6EE;color:#1E5E36}

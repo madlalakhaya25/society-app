@@ -353,4 +353,9 @@ export default {
   "{n} of 14 people on your list. 1 place left.": "Batho ba {n} ho ba 14 lenaneng la hao. Ho setse sebaka se le seng.",
   "{n} of 14 people on your list. {left} places left.": "Batho ba {n} ho ba 14 lenaneng la hao. Ho setse dibaka tse {left}.",
   "Your list is full: 14 people.": "Lenane la hao le tletse: batho ba 14.",
+  "Stay signed in for 6 months": "Dula o kene dikgwedi tse 6",
+  "Your payment reference": "Referense ya hao ya tefo",
+  "Type this as the reference when you pay, so we can find your payment on the bank statement.": "Ngola sena e le referense ha o lefa, e le hore re fumane tefo ya hao setatementeng sa banka.",
+  "Payment {no} (R{amount}) arrived and is being checked. You do not need to send it again.": "Tefo {no} (R{amount}) e fihlile mme e a hlahlojwa. Ha o hloke ho e romela hape.",
+  "Thank you! Payment {no} (R{amount}) is confirmed.": "Re a leboha! Tefo {no} (R{amount}) e netefaditswe.",
 };

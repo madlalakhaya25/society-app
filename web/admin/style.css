@@ -408,3 +408,5 @@ input[type=checkbox],input[type=radio]{width:26px;height:26px;min-height:0;flex:
 .checks{list-style:none;margin:8px 0;padding:10px 12px;border-radius:10px;font-size:15px;line-height:1.5}
 .checks.ok{background:#EAF6EE;color:#1E5E36}
 .checks.bad{background:#FDECEC;color:#8A1F1F;font-weight:600}
+
+.chk{margin:6px 0 0;padding:8px 10px;border-radius:8px;background:#FFF4DB;color:#6B4A00;font-weight:700;font-size:15px}

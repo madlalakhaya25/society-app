@@ -152,7 +152,7 @@ async function loadTodo() {
 /** WhatsApp text for the members' group when a contribution opens. */
 function groupMsg(c) {
   const site = (S.soc.memberUrl || '').replace(/\/$/, '');
-  return `${S.soc.name || 'Busizwe Phuthuma'}: With sadness we share that our member ${c.member || ''}${c.bp ? ` (${c.bp})` : ''} has lost ${c.person}, who passed away on ${fmtDate(c.dateOfDeath) || c.dateOfDeath || ''}. The death has been verified by our admins.\n\nPlease pay your R${c.amount} contribution (${c.id}) by ${fmtWhen(c.due)}. Please use your BP number as the payment reference (for example BP-0123). Pay on the member page${site ? `: ${site}` : ''}, or send your proof of payment to an admin.\n\nIzandla Ziyagezana. Thank you.`;
+  return `${S.soc.name || 'Busizwe Phuthuma'}: With sadness we share that our member ${c.member || ''}${c.bp ? ` (${c.bp})` : ''} has lost ${c.person}, who passed away on ${fmtDate(c.dateOfDeath) || c.dateOfDeath || ''}. The death has been verified by our admins.\n\nPlease pay your R${c.amount} contribution (${c.id}) by ${fmtWhen(c.due)}. Please use your BP number as the payment reference (for example BP-0123). Pay here${site ? `: ${site}/?go=pay` : ' on the member page'}, or send your proof of payment to an admin.\n\nIzandla Ziyagezana. Thank you.`;
 }
 /** WhatsApp text for members after the family was paid (rule 6.2: how much was collected and how much the family received). */
 function afterMsg(c) {
@@ -254,6 +254,7 @@ function renderTodo() {
     b.innerHTML = b.textContent.replace(/\d+$/, '').trim() + ` <span class="tc ${n ? '' : 'zero'}">${n}</span>`;
   });
   const list = S.todo[S.tab] || [], box = $('todolist');
+  if (!box) return; // the admin moved to another page while the list was loading
   const bk = $('bankbtn'); if (bk) bk.classList.toggle('hide', S.tab !== 'payments' || !list.length);
   if (!list.length) { box.innerHTML = empty(); return; }
   if (S.tab === 'approvals') { box.innerHTML = appGroups(list); return; }
@@ -277,6 +278,7 @@ function payCard(x, i) {
     ${proof}
     <p class="pfor"><b>${esc((x.items || []).map(itemText).join(', '))}</b><br>Paid ${esc(x.paidOn || '')}${x.method ? ' · ' + esc(x.method) : ''}</p>
     <p class="muted pgrey">${esc(x.no)} · ${esc(x.bp)}${x.from && x.from !== x.member ? ' · From ' + esc(x.from) : ''} · Sent ${esc(fmtWhen(x.receivedAt))}</p>
+    ${checkingNow(x) ? `<p class="chk">👀 ${esc(x.checking.by)} is checking this (${esc(ago(x.checking.at))})</p>` : ''}
     ${x.checks ? `<div class="warn">${esc(x.checks)}</div>` : ''}
     <button class="btn bad" type="button" data-pay="${i}" data-d="rejected">Reject</button>${swipe('pay', i, 'confirmed', 'Slide to confirm')}</div>`;
 }
@@ -388,7 +390,17 @@ function fileForUpload(f) {
     r.readAsDataURL(f);
   });
 }
+/** Another admin opened this payment in the last 10 minutes. */
+function checkingNow(x) {
+  const c = x && x.checking; if (!c || !c.by) return false;
+  const t = c.at && c.at.toMillis ? c.at.toMillis() : new Date(c.at).getTime();
+  return c.email !== S.me.email && Date.now() - t < 10 * 60e3;
+}
+function ago(v) { const t = v && v.toMillis ? v.toMillis() : new Date(v).getTime(), m = Math.max(0, Math.round((Date.now() - t) / 60e3)); return m < 1 ? 'just now' : `${m} min ago`; }
 async function openFile(path) {
+  // Opening a payment's proof marks it "being checked" so other admins pick a different one.
+  const pay = /\/payments\/(P-\d+)\//.exec(path || '');
+  if (pay) run('adminChecking', { no: pay[1] }, false).then((r) => { if (r && r.by) toast(`${r.by} opened this payment ${ago(r.at)}. Maybe check a different one.`); }).catch(() => {});
   try {
     const r = await run('adminFileLink', { path }, 'Opening…');
     if (/\.pdf(\?|$)/i.test(path)) { window.open(r.url, '_blank', 'noopener'); return; }
@@ -866,16 +878,48 @@ function bpLines(free) {
     return { e, amount, line: L.l, date: L.d ? new Date(L.d).toISOString().slice(0, 10) : '' };
   }).filter(Boolean);
 }
+/** The text of a statement PDF, one line per transaction row (read on this phone with pdf.js; nothing is uploaded). */
+async function pdfLines(file) {
+  busy(true);
+  try {
+    if (!window.pdfjsLib) {
+      await new Promise((ok, bad) => { const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js'; s.onload = ok; s.onerror = () => bad(new Error('The PDF reader could not load. Check the connection and try again.')); document.head.appendChild(s); });
+      window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    }
+    const pdf = await window.pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+    const out = [];
+    for (let n = 1; n <= pdf.numPages; n++) {
+      const items = (await (await pdf.getPage(n)).getTextContent()).items.filter((i) => i.str && i.str.trim());
+      const rows = [];
+      for (const i of items) {
+        const y = i.transform[5], x = i.transform[4];
+        let r = rows.find((q) => Math.abs(q.y - y) < 3); if (!r) { r = { y, parts: [] }; rows.push(r); }
+        r.parts.push({ x, s: i.str.trim() });
+      }
+      rows.sort((a, b) => b.y - a.y).forEach((r) => out.push(r.parts.sort((a, b) => a.x - b.x).map((p) => p.s).join('  ')));
+    }
+    const lines = out.filter((l) => /\b\d{1,2}[/.-]\d{1,2}[/.-]20\d\d\b|\b20\d\d[/.-]\d{1,2}[/.-]\d{1,2}\b/.test(l) && /\d[.,]\d{2}\b/.test(l) && !/Balance:|From Date|To Date|Print Date/i.test(l));
+    if (!lines.length) throw new Error('No transactions were found in that PDF.');
+    toast(`${lines.length} transactions read from the PDF.`);
+    return lines.join('\n');
+  } finally { busy(false); }
+}
 async function bankView() {
   if (!full()) return home();
   view(`<section>${back('todo', 'To do')}<h1>Match with the bank statement</h1>
     <div class="card"><p>Copy the transactions from the Capitec app or online banking (or open the statement CSV and copy its rows) and paste them here. The app finds each payment waiting to be checked.</p>
     <p class="muted">The statement is only read on this phone. It is not saved or sent anywhere.</p>
     <label for="bk-t">Statement</label><textarea id="bk-t" rows="7" placeholder="e.g. 19 Nov 2026  BP123 THANDI  R65.00"></textarea>
-    <label for="bk-f" class="mini alt" style="display:inline-flex;margin-top:8px">Or choose a CSV file</label><input id="bk-f" type="file" accept=".csv,text/csv,text/plain" class="sr-only">
+    <label for="bk-f" class="mini alt" style="display:inline-flex;margin-top:8px">Or choose the statement PDF or a CSV file</label><input id="bk-f" type="file" accept="application/pdf,.pdf,.csv,text/csv,text/plain" class="sr-only">
     <button class="btn" type="button" id="bk-go">Find matches</button></div><div id="bk-out"></div></section>`);
   if (!S.todo.payments.length) await loadTodo().catch((e) => toast(e.message));
-  $('bk-f').onchange = async () => { const f = $('bk-f').files[0]; if (f) { $('bk-t').value = await f.text(); $('bk-go').click(); } };
+  $('bk-f').onchange = async () => {
+    const f = $('bk-f').files[0]; if (!f) return;
+    try {
+      $('bk-t').value = /pdf$/i.test(f.type) || /\.pdf$/i.test(f.name) ? await pdfLines(f) : await f.text();
+      $('bk-go').click();
+    } catch (e) { toast(e.message); }
+  };
   await loadRoster().catch(() => {});
   $('bk-go').onclick = () => {
     const res = matchStatement($('bk-t').value, S.todo.payments);
