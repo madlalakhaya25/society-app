@@ -149,6 +149,11 @@ async function loadTodo() {
   updateTitle();
   return S.todo;
 }
+/** WhatsApp reminder for one member who has not paid a contribution: amount, their own BP reference and a link to the pay screen. */
+function callRemindMsg(c, e) {
+  const site = (S.soc.memberUrl || '').replace(/\/$/, '');
+  return `Sawubona ${first(e.n)}. A reminder from ${S.soc.name || 'the society'}: the R${c.amount} bereavement contribution for the late ${c.person} (${c.id}) is due.\n\nYour payment reference: ${e.bp}\n${site ? `Pay here: ${site}/?go=pay` : 'Pay on the member page'}\n\nThank you!`;
+}
 /** WhatsApp text for the members' group when a contribution opens. */
 function groupMsg(c) {
   const site = (S.soc.memberUrl || '').replace(/\/$/, '');
@@ -1090,7 +1095,7 @@ async function callsView() {
       <div class="ring-row">${ring(pct)}<div><div class="big">${paid} <small>of ${act.length} paid</small></div><div class="muted">${R(paid * c.amount)} of ${R(act.length * c.amount)} collected</div></div></div>
       ${kv([['Amount', R(c.amount)], ['Opened', fmtWhen(c.openedAt)], ['Due', fmtWhen(c.due)], ['Request', c.requestNo], ['Not paid yet', owe.length], ...(c.paidAmount ? [['Family received', `${R(c.paidAmount)} on ${fmtDate(c.paidAt)}`]] : [])])}
       ${c.paidAmount ? `<a class="btn wa" href="${esc(shareWa(afterMsg(c)))}" target="_blank" rel="noopener">Send the thank-you note to the group</a>` : ''}
-      ${c.open ? `<h3>Not paid yet (${owe.length})</h3>${owe.slice(0, 400).map((e) => `<div class="urow"><span>${esc(e.bp)} · ${esc(e.n)} ${esc(e.s)}${e.hold ? ' · on hold' : ''}</span>${wa(e.c, '') ? `<a class="mini ${(c.reminded || {})[e.bp] ? 'done' : ''}" data-remind="${esc(c.id)}|${esc(e.bp)}" target="_blank" rel="noopener" href="${esc(wa(e.c, `Sawubona ${first(e.n)}. A reminder from ${S.soc.name || 'the society'}: the R${c.amount} bereavement contribution for the late ${c.person} (${c.id}) is due. Please pay and send your proof of payment on the member page. Thank you!`))}">${(c.reminded || {})[e.bp] ? 'Reminded ✓' : 'Remind'}</a>` : ''}</div>`).join('')}
+      ${c.open ? `<h3>Not paid yet (${owe.length})</h3>${owe.slice(0, 400).map((e) => `<div class="urow"><span>${esc(e.bp)} · ${esc(e.n)} ${esc(e.s)}${e.hold ? ' · on hold' : ''}</span>${wa(e.c, '') ? `<a class="mini ${(c.reminded || {})[e.bp] ? 'done' : ''}" data-remind="${esc(c.id)}|${esc(e.bp)}" target="_blank" rel="noopener" href="${esc(wa(e.c, callRemindMsg(c, e)))}">${(c.reminded || {})[e.bp] ? 'Reminded ✓' : 'Remind'}</a>` : ''}</div>`).join('')}
         <a class="btn wa" href="${esc(shareWa(groupMsg(c)))}" target="_blank" rel="noopener">Share with the members' group</a>
         <div class="row tools"><button class="btn" type="button" data-rqall="${esc(c.id)}">Remind all</button><button class="btn alt" type="button" data-callcsv="${esc(c.id)}">Download for Excel</button></div>
         <button class="btn bad" type="button" data-close="${esc(c.id)}">Close this contribution</button>` : ''}</details>`;
@@ -1098,7 +1103,7 @@ async function callsView() {
   const oweOf = (c) => act.filter((e) => !(e.pc || []).includes(c.id) && e.j <= ((c.openedAt && c.openedAt.toMillis) ? c.openedAt.toMillis() : 0));
   $('app').querySelectorAll('[data-rqall]').forEach((b) => { b.onclick = () => {
     const c = calls.find((x) => x.id === b.dataset.rqall); if (!c) return;
-    remindQueue(oweOf(c).filter((e) => !(c.reminded || {})[e.bp]), (e) => `Sawubona ${first(e.n)}. A reminder from ${S.soc.name || 'the society'}: the R${c.amount} bereavement contribution for the late ${c.person} (${c.id}) is due. Please pay and send your proof of payment on the member page. Thank you!`,
+    remindQueue(oweOf(c).filter((e) => !(c.reminded || {})[e.bp]), (e) => callRemindMsg(c, e),
       (e) => run('adminMarkReminded', { callId: c.id, bp: e.bp }, false).catch(() => {}));
   }; });
   $('app').querySelectorAll('[data-callcsv]').forEach((b) => { b.onclick = () => { const c = calls.find((x) => x.id === b.dataset.callcsv); if (c) downloadCsv(`${c.id} not paid`, ROSTER_HEAD, rosterRows(oweOf(c))); }; });

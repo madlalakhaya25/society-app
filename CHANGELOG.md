@@ -2,6 +2,11 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.31.0] - 2026-11-29
+
+### Changed
+- Admin contribution reminders (single "Remind" and "Remind all"): the WhatsApp message now has the member's own payment reference and the "Pay here" link (/?go=pay), so one tap takes them to the pay screen.
+
 ## [1.30.0] - 2026-11-29
 
 ### Added
