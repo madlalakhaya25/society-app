@@ -118,9 +118,14 @@ async function renderAcct() {
   const rows = [];
   if (fee) rows.push(paid ? row(true, 'Registration fee', 'Paid') : pending.has('REG') ? row(true, 'Registration fee', 'Being checked') : row(false, 'Registration fee', 'Not paid yet'));
   rows.push(live ? row(true, 'Family list', `${live} ${live === 1 ? 'person' : 'people'}`) : row(false, 'Family list', 'Not registered yet'));
-  if (Number(ME.credit) > 0) rows.push(row(true, 'Credit', `R${ME.credit} for your next contribution`));
+  const levyN = Number(SOC.levy || 0), held = levyN > 0 ? Math.floor(Number(ME.credit || 0) / levyN) : 0;
+  if (held > 0) rows.push(row(true, 'Paid ahead', t(held > 1 ? '{n} contributions covered' : '{n} contribution covered', { n: held })));
+  else if (Number(ME.credit) > 0) rows.push(row(true, 'Credit', `R${ME.credit} for your next contribution`));
   rows.push(owed ? row(false, 'Contributions', `${owed} to pay`) : row(true, 'Contributions', 'All paid'));
   const hold = ME.onHold && ME.onHold.since;
+  const pausedFee = fee && !paid && ms((ME.regFee || {}).due) && ms((ME.regFee || {}).due) < Date.now();
+  const aheadCta = levyN > 0 && ME.status === 'active' && !pausedFee && held < 6
+    ? `<div class="note" style="margin-top:10px">${held ? '' : `<p style="margin:0 0 8px">${esc(t('Pay ahead so you do not have to pay each time someone passes away.'))}</p>`}<button class="btn alt" type="button" data-go="pay">${esc(t('Pay ahead'))}</button></div>` : '';
   const need = [];
   if (fee && !paid) need.push(pending.has('REG') ? 'wait for your registration fee to be checked' : 'pay the registration fee');
   if (!live) need.push('register your family list');
@@ -143,7 +148,7 @@ async function renderAcct() {
   nudge('tile-pay', owed + (fee && !paid && !pending.has('REG') ? 1 : 0));
   nudge('tile-family', live ? 0 : '!');
   renderNotice();
-  box.innerHTML = `<h2 class="sech" style="margin-top:6px">My account · ${esc(ME.bp)}</h2>${head}${rows.join('')}${hist}${credHist}${hold ? '<p class="note" style="margin-top:10px">Your family’s support is on hold because a contribution is not paid yet.</p>' : ''}`;
+  box.innerHTML = `<h2 class="sech" style="margin-top:6px">My account · ${esc(ME.bp)}</h2>${head}${rows.join('')}${hist}${credHist}${hold ? '<p class="note" style="margin-top:10px">Your family’s support is on hold because a contribution is not paid yet.</p>' : ''}${aheadCta}`;
   box.classList.remove('hide');
 }
 
@@ -444,8 +449,9 @@ async function renderPay() {
       ? `<p class="oneowe"><span class="amt">R${esc(OWED[0].amount)}</span> · <span>${esc(OWED[0].label)}</span><input type="checkbox" data-i="0" checked hidden></p>`
       : OWED.map((o, i) => `<label class="check"><input type="checkbox" data-i="${i}" checked><span><span class="amt">R${esc(o.amount)}</span> · <span>${esc(o.label)}</span></span></label>`).join('');
     $('pay-adv-box').classList.toggle('hide', !ADVMAX);
-    $('pay-adv-box').innerHTML = ADVMAX ? `<button type="button" class="linkbtn" id="adv-open" aria-expanded="false">Pay ahead for later contributions</button><div class="hide" id="adv-body"><label class="field">Pay ahead (optional)<select id="pay-adv"><option value="0">No, only what is due</option>${Array.from({ length: ADVMAX }, (_, i) => `<option value="${i + 1}">${i + 1} contribution${i ? 's' : ''} in advance (R${(i + 1) * levy})</option>`).join('')}</select></label><p class="hint">Money paid ahead is kept as credit and pays your next contribution calls by itself. You can hold up to 6 at a time.</p></div>` : '';
-    if ($('adv-open')) $('adv-open').onclick = () => { $('adv-body').classList.remove('hide'); $('adv-open').classList.add('hide'); };
+    $('pay-adv-box').innerHTML = ADVMAX ? `<div id="adv-body"><label class="field">Pay ahead (optional)<select id="pay-adv"><option value="0">No, only what is due</option>${Array.from({ length: ADVMAX }, (_, i) => `<option value="${i + 1}">${i + 1} contribution${i ? 's' : ''} in advance (R${(i + 1) * levy})</option>`).join('')}</select></label><p class="hint">Money paid ahead pays your next contributions by itself. You can hold up to 6 at a time.</p></div>` : '';
+    $('pay-uptodate').classList.toggle('hide', !(OWED.length === 0 && ADVMAX > 0));
+    $('pay-uptodate').textContent = t('You are up to date.') + ' ' + t('Pay ahead so you do not have to pay each time someone passes away.');
     $('pay-none').classList.toggle('hide', OWED.length > 0 || ADVMAX > 0);
     $('pay-track').innerHTML = trackHtml(mine.docs.map((d) => d.data()));
     const notes = [((ME.regFee || {}).status === 'paid' ? 'Already paid: Registration fee.' : ''), (pendNos.length ? `Waiting for an admin to check: ${esc(pendNos.join(', '))}.` : '')].filter(Boolean);

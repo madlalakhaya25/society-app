@@ -152,12 +152,12 @@ async function loadTodo() {
 /** WhatsApp reminder for one member who has not paid a contribution: amount, their own BP reference and a link to the pay screen. */
 function callRemindMsg(c, e) {
   const site = (S.soc.memberUrl || '').replace(/\/$/, '');
-  return `Sawubona ${first(e.n)}. A reminder from ${S.soc.name || 'the society'}: the R${c.amount} bereavement contribution for the late ${c.person} (${c.id}) is due.\n\nYour payment reference: ${e.bp}\n${site ? `Pay here: ${site}/?go=pay` : 'Pay on the member page'}\n\nThank you!`;
+  return `Sawubona ${first(e.n)}. A reminder from ${S.soc.name || 'the society'}: the R${c.amount} bereavement contribution for the late ${c.person} (${c.id}) is due.\n\nYour payment reference: ${e.bp}\n${site ? `Pay here: ${site}/?go=pay` : 'Pay on the member page'}\n\nTip: you can pay ahead for up to 6 contributions in the app, and they are paid for you automatically.\n\nThank you!`;
 }
 /** WhatsApp text for the members' group when a contribution opens. */
 function groupMsg(c) {
   const site = (S.soc.memberUrl || '').replace(/\/$/, '');
-  return `${S.soc.name || 'Busizwe Phuthuma'}: With sadness we share that our member ${c.member || ''}${c.bp ? ` (${c.bp})` : ''} has lost ${c.person}, who passed away on ${fmtDate(c.dateOfDeath) || c.dateOfDeath || ''}. The death has been verified by our admins.\n\nPlease pay your R${c.amount} contribution (${c.id}) by ${fmtWhen(c.due)}. Please use your BP number as the payment reference (for example BP-0123). Pay here${site ? `: ${site}/?go=pay` : ' on the member page'}, or send your proof of payment to an admin.\n\nIzandla Ziyagezana. Thank you.`;
+  return `${S.soc.name || 'Busizwe Phuthuma'}: With sadness we share that our member ${c.member || ''}${c.bp ? ` (${c.bp})` : ''} has lost ${c.person}, who passed away on ${fmtDate(c.dateOfDeath) || c.dateOfDeath || ''}. The death has been verified by our admins.\n\nPlease pay your R${c.amount} contribution (${c.id}) by ${fmtWhen(c.due)}. Please use your BP number as the payment reference (for example BP-0123). Pay here${site ? `: ${site}/?go=pay` : ' on the member page'}, or send your proof of payment to an admin.\n\nTip: you can pay ahead for up to 6 contributions in the app, and they are paid for you automatically.\n\nIzandla Ziyagezana. Thank you.`;
 }
 /** WhatsApp text for members after the family was paid (rule 6.2: how much was collected and how much the family received). */
 function afterMsg(c) {
@@ -1087,7 +1087,8 @@ async function callsView() {
   let calls = [];
   try { await loadRoster(); calls = (await getDocs(query(collection(db, sp() + '/calls'), orderBy('openedAt', 'desc'), limit(30)))).docs.map((d) => d.data()); } catch (e) { toast(e.message); } finally { busy(false); }
   const act = S.roster.filter((e) => e.st === 'active' && !PZ(e)); // paused members are not counted until they have paid the registration fee
-  view(`<section>${back()}<h1>Contributions</h1>${calls.length ? calls.map((c) => {
+  const lv = Number(S.soc.levy || 0), ahead = lv > 0 ? act.filter((e) => Number(e.cr || 0) >= lv).length : 0;
+  view(`<section>${back()}<h1>Contributions</h1><p class="muted">${ahead} of ${act.length} active members have a contribution paid ahead. They are paid automatically when a contribution opens.${act.some((e) => e.cr === undefined) ? ' This count is not complete yet: open Repair tools and tap "Rebuild member list".' : ''}</p>${calls.length ? calls.map((c) => {
     const owe = act.filter((e) => !(e.pc || []).includes(c.id) && e.j <= ((c.openedAt && c.openedAt.toMillis) ? c.openedAt.toMillis() : 0));
     const paid = act.length - owe.length;
     const pct = act.length ? Math.round(100 * paid / act.length) : 0;
