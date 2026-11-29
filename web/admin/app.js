@@ -17,6 +17,8 @@ const R = (n) => 'R' + Number(n || 0).toLocaleString('en-ZA');
 const itemText = (it) => (it === 'REG' ? 'Registration fee' : /^ADV[1-6]$/.test(it) ? `${it[3]} contribution${it[3] > 1 ? 's' : ''} paid in advance` : 'Contribution ' + it);
 const wa = (cell, msg) => { const c = String(cell || '').replace(/\D/g, ''); return c.length === 10 ? 'https://wa.me/27' + c.slice(1) + '?text=' + encodeURIComponent(msg) : ''; };
 const first = (n) => String(n || '').split(' ')[0];
+/** Sentence case for a stored word such as "to-check" or "active": first letter capital, dashes as spaces. */
+const sc = (s) => { const v = String(s ?? '').replace(/-/g, ' '); return v.charAt(0).toUpperCase() + v.slice(1); };
 
 /* ---------- plumbing ---------- */
 let ldN = 0;
@@ -329,7 +331,7 @@ function appCard(x, i) {
 function reqCard(x, i) {
   const st = x.status;
   return `<div class="card"><h2 style="margin-top:0">${esc(x.no)} · ${esc(x.person)}</h2>
-    ${kv([['Member', x.bp + ' · ' + x.member], ['Who passed away', `${x.person} (${x.role === 'Main member' ? 'main member' : x.relationship || x.role})`], ['Date of death', x.dateOfDeath], ['Reported by', x.claimant + ' · ' + x.claimantCell], ['Received', fmtWhen(x.receivedAt)], ['Status', st], ['Approved by', x.approvedBy], ['Contribution', x.callId]])}
+    ${kv([['Member', x.bp + ' · ' + x.member], ['Who passed away', `${x.person} (${x.role === 'Main member' ? 'main member' : x.relationship || x.role})`], ['Date of death', x.dateOfDeath], ['Reported by', x.claimant + ' · ' + x.claimantCell], ['Received', fmtWhen(x.receivedAt)], ['Status', sc(st)], ['Approved by', x.approvedBy], ['Contribution', x.callId]])}
     ${x.passed ? `<ul class="checks ok">${x.passed.split('; ').map((c) => `<li>✓ ${esc(c)}</li>`).join('')}</ul>` : ''}
     ${x.checks ? `<ul class="checks bad">${x.checks.split('; ').map((c) => `<li>✗ ${esc(c)}</li>`).join('')}</ul>` : ''}
     ${x.keyedBy && x.keyedBy !== 'Member' ? `<p class="muted">Reported by ${esc(x.keyedBy)} for the member.</p>` : ''}
@@ -337,7 +339,7 @@ function reqCard(x, i) {
     <a class="btn wa" href="tel:${esc(x.claimantCell)}">Phone ${esc(first(x.claimant))}</a>
     <div class="fin">
       <label class="check"><input type="checkbox" id="ph${i}" ${x.phoned ? 'checked' : ''}><span>I phoned the member</span></label>
-      <label for="st${i}">Status</label><select id="st${i}">${['pending', 'approved', 'paid', 'disputed', 'rejected'].map((s) => `<option ${s === st ? 'selected' : ''}>${s}</option>`).join('')}</select>
+      <label for="st${i}">Status</label><select id="st${i}">${['pending', 'approved', 'paid', 'disputed', 'rejected'].map((s) => `<option value="${s}"${s === st ? ' selected' : ''}>${sc(s)}</option>`).join('')}</select>
       ${st === 'pending' ? `<label for="id${i}">ID number on the death certificate</label><input id="id${i}" inputmode="numeric" maxlength="13">
         <label for="cn${i}">Full names and surname on the death certificate</label><input id="cn${i}" autocomplete="off">
         <label class="check"><input type="checkbox" id="sc${i}"><span>Same person: I checked with the member (only needed if the names differ)</span></label>` : ''}
@@ -679,7 +681,7 @@ function findView(q) {
     const hits = (s.length < 2 ? (f ? pool : []) : pool.filter((e) => `${e.bp} ${e.n} ${e.s}`.toLowerCase().includes(s) || (d.length >= 4 && e.c.includes(d))));
     const shown = hits.slice(0, 60);
     $('fres').innerHTML = !shown.length ? `<p class="muted">${s.length < 2 && !f ? 'Type at least 2 letters, or pick a filter.' : 'No member found.'}</p>`
-      : `<div class="urow" style="border:0;padding:4px 0"><span class="muted">${hits.length} member${hits.length === 1 ? '' : 's'}${hits.length > shown.length ? ' (showing ' + shown.length + ')' : ''}</span><button class="mini alt" type="button" id="f-csv">Download for Excel</button></div>` + shown.map((e) => `<button class="item" type="button" data-bp="${esc(e.bp)}"><span class="nm">${esc(e.bp)} · ${esc(e.n)} ${esc(e.s)}</span><span class="sub">${esc(e.st)}${e.g ? ' · group ' + esc(e.g) : ''}${e.fa ? ' · fully active' : ''}${e.hold ? ' · on hold' : ''}${FTEST.paused(e) ? ' · paused' : ''}</span></button>`).join('');
+      : `<div class="urow" style="border:0;padding:4px 0"><span class="muted">${hits.length} member${hits.length === 1 ? '' : 's'}${hits.length > shown.length ? ' (showing ' + shown.length + ')' : ''}</span><button class="mini alt" type="button" id="f-csv">Download for Excel</button></div>` + shown.map((e) => `<button class="item" type="button" data-bp="${esc(e.bp)}"><span class="nm">${esc(e.bp)} · ${esc(e.n)} ${esc(e.s)}</span><span class="sub">${esc(sc(e.st))}${e.g ? ' · group ' + esc(e.g) : ''}${e.fa ? ' · fully active' : ''}${e.hold ? ' · on hold' : ''}${FTEST.paused(e) ? ' · paused' : ''}</span></button>`).join('');
   };
   $('fres').addEventListener('click', (ev) => {
     if (ev.target.id !== 'f-csv') return;
@@ -716,9 +718,9 @@ async function memberView(bp) {
   if (m.status === 'active') openCalls.filter((c) => !(m.calls || {})[c.id] && !waiting.has(c.id)).forEach((c) => owes.push({ no: c.id, label: `${c.id} · the late ${c.person}`, amount: Number(c.amount || S.soc.levy || 0) }));
   const taken = fam.filter((p) => !p.deceasedAt).length + waitAdds, placesLeft = Math.max(0, 14 - taken);
   view(`<section>${back('find', 'Find')}<h1>${esc(m.name)} ${esc(m.surname)}</h1>
-    <div class="card">${kv([['BP number', m.bp], ['Cellphone', m.cell], ['Status', m.status], ['Registration fee', (m.regFee || {}).status === 'paid' ? 'Paid' : (m.status === 'active' && m.regFee && m.regFee.due && m.regFee.due.toMillis && m.regFee.due.toMillis() < Date.now() ? 'Not paid: membership PAUSED until an admin confirms it' : 'Not paid')], ['Joined', fmtDate(m.joinedAt)], ...(full() ? [['Credit', Number(m.credit) > 0 ? 'R' + m.credit + ' (pays the next contribution call)' : 'None']] : []), ['Support', m.onHold ? 'On hold (' + m.onHold.callId + ' not paid)' : 'Normal'], ['Privacy accepted', m.popia ? 'Yes' : 'Not yet']])}
+    <div class="card">${kv([['BP number', m.bp], ['Cellphone', m.cell], ['Status', sc(m.status)], ['Registration fee', (m.regFee || {}).status === 'paid' ? 'Paid' : (m.status === 'active' && m.regFee && m.regFee.due && m.regFee.due.toMillis && m.regFee.due.toMillis() < Date.now() ? 'Not paid: membership PAUSED until an admin confirms it' : 'Not paid')], ['Joined', fmtDate(m.joinedAt)], ...(full() ? [['Credit', Number(m.credit) > 0 ? 'R' + m.credit + ' (pays the next contribution call)' : 'None']] : []), ['Support', m.onHold ? 'On hold (' + m.onHold.callId + ' not paid)' : 'Normal'], ['Privacy accepted', m.popia ? 'Yes' : 'Not yet']])}
       <a class="btn wa" href="${esc(wa(m.cell, `Sawubona ${first(m.name)}. `))}" target="_blank" rel="noopener">WhatsApp ${esc(first(m.name))}</a></div>
-    <div class="fin"><h2 class="sec">Payments</h2><div class="card">${pays.length ? pays.sort((a, b) => (a.no < b.no ? 1 : -1)).map((p) => `<div class="urow"><span><b>${esc(p.no)}</b> &middot; ${R(p.amount)}${slipLink(p)}<br><span class="muted">${esc((p.items || []).map((it) => (it === 'REG' ? 'Reg. fee' : it)).join(', '))}</span></span><span class="chip ${p.status === 'confirmed' ? 'ok' : p.status === 'rejected' ? 'bad' : 'warn'}">${esc(p.status)}</span></div>`).join('') : '<p class="muted">No payments yet.</p>'}</div></div>
+    <div class="fin"><h2 class="sec">Payments</h2><div class="card">${pays.length ? pays.sort((a, b) => (a.no < b.no ? 1 : -1)).map((p) => `<div class="urow"><span><b>${esc(p.no)}</b> &middot; ${R(p.amount)}${slipLink(p)}<br><span class="muted">${esc((p.items || []).map((it) => (it === 'REG' ? 'Reg. fee' : it)).join(', '))}</span></span><span class="chip ${p.status === 'confirmed' ? 'ok' : p.status === 'rejected' ? 'bad' : 'warn'}">${esc(sc(p.status))}</span></div>`).join('') : '<p class="muted">No payments yet.</p>'}</div></div>
     <h2 class="sec">Family list (${fam.length})</h2><div class="card">
       ${fam.length ? `<div id="famrows">${fam.map((p, n) => `<button type="button" class="urow frow${fam.length > 5 && n >= 5 ? ' hide' : ''}" data-person="${esc(p.id)}"><span><b>${esc(p.name)}</b><br><span class="muted">${p.role === 'next-of-kin' ? 'Next of kin' : 'Dependant'}${p.relationship ? ' · ' + esc(p.relationship) : ''}${p.cell ? ' · ' + esc(p.cell) : ''}${p.deceasedAt ? ' · passed away ' + esc(p.deceasedAt) : ''}${p.requestNo ? ' · ' + esc(p.requestNo) : ''}</span></span><span aria-hidden="true">›</span></button>`).join('')}</div>${fam.length > 5 ? `<button type="button" class="btn alt" id="fam-all">Show all ${fam.length}</button>` : ''}` : '<p class="muted">No family list yet.</p>'}
       <details class="card fold"><summary><h2>Add people</h2></summary>
@@ -727,14 +729,14 @@ async function memberView(bp) {
         <div id="ap-rows"></div><button class="btn alt" type="button" id="ap-more">Add another person</button>
         <p class="muted">A different admin approves them before they are added.</p><button class="btn" type="button" id="ap-go">Send for approval</button>` : '<p class="muted">This list is full. Remove someone first.</p>'}</details>
       <details class="card fold"><summary><h2>Let member add</h2></summary><p class="muted">Opens their family list on the member page for 7 days, so they can add people themselves (as with the old family form).${m.familyOpenUntil && m.familyOpenUntil.toMillis && m.familyOpenUntil.toMillis() > Date.now() ? ` Open now until ${esc(fmtDate(m.familyOpenUntil))}.` : ''}</p><button class="btn alt" type="button" id="al-go">Allow 7 days</button><div id="al-out"></div></details></div>
-    ${reqs.length ? `<h2 class="sec">Support requests</h2><div class="card">${reqs.map((r) => `<p><b>${esc(r.no)}</b> · ${esc(r.person)} · ${esc(r.status)}${slipLink(r)}</p>`).join('')}</div>` : ''}
+    ${reqs.length ? `<h2 class="sec">Support requests</h2><div class="card">${reqs.map((r) => `<p><b>${esc(r.no)}</b> · ${esc(r.person)} · ${esc(sc(r.status))}${slipLink(r)}</p>`).join('')}</div>` : ''}
     ${(m.creditLog || []).length ? `<div class="fin"><h2 class="sec">Credit history (now R${esc(m.credit || 0)})</h2><div class="card">${(m.creditLog || []).slice().reverse().map((c) => `<p><b>${c.amount < 0 ? '−' : '+'}R${esc(Math.abs(c.amount))}</b> · ${esc(c.reason)}${c.ref ? ' · ' + esc(c.ref) : ''}<br><span class="muted">${esc(c.by || '')} · ${esc(fmtDate(c.at))}</span></p>`).join('')}</div></div>` : ''}
     <div class="fin">      <details class="card fold"><summary><h2>Record a payment</h2></summary><p class="muted">For cash given to you, or a bank payment the member sent you proof of (for example on WhatsApp).</p>
         <label for="cs-m">How did they pay?</label><select id="cs-m"><option value="Cash to an admin">Cash given to me</option><option value="EFT">EFT (bank transfer)</option><option value="Cash deposit">Cash deposit at the bank</option></select>
         <div id="cs-pf" class="hide"><label for="cs-f">Proof of payment they sent</label><input id="cs-f" type="file" accept="image/*,application/pdf"><p class="muted">Save the photo or PDF from WhatsApp, then choose it here.</p></div><label>What is it for?</label><div id="cs-i">${owes.length ? owes.map((o, i) => `<label class="check"><input type="checkbox" data-n="${esc(o.no)}" data-amt="${o.amount}" ${i === 0 ? 'checked' : ''}><span><b>R${esc(o.amount)}</b> · ${esc(o.label)}</span></label>`).join('') : '<p class="muted">Nothing is owed right now.</p>'}</div>
         ${m.status === 'active' && Number(S.soc.levy) > 0 ? `<label for="cs-adv">Paid ahead for later contributions</label><select id="cs-adv">${[0, 1, 2, 3, 4, 5, 6].map((n) => `<option value="${n}">${n ? `${n} × R${esc(S.soc.levy)}` : 'None'}</option>`).join('')}</select>` : ''}
         <label for="cs-a">Amount (R)</label><input id="cs-a" inputmode="numeric"><label for="cs-d">Date</label><input id="cs-d" type="date"><p class="muted">A different admin confirms it.</p><button class="btn" type="button" id="cs-go">Record payment</button></details>
-      <details class="card fold fin"><summary><h2>Credit (add or take off)</h2></summary><p class="muted">Add credit when a member paid too much or paid ahead. It pays their next contribution call automatically. Take credit off to correct a mistake. Every change is kept in the credit history.</p><label for="cr-d">What to do</label><select id="cr-d"><option value="1">Add credit</option><option value="-1">Take credit off</option></select><label for="cr-a">Amount (R)</label><input id="cr-a" inputmode="numeric" value="75"><label for="cr-f">Payment number or bank reference (needed to add credit)</label><input id="cr-f" placeholder="e.g. P-0219 or the bank reference"><label for="cr-r">Why</label><input id="cr-r" placeholder="e.g. Paid twice on the bank statement"><button class="btn" type="button" id="cr-go">Add credit</button></details>
+      <details class="card fold fin"><summary><h2>Credit (add or take off)</h2></summary><p class="muted">Add credit when a member paid too much or paid ahead. It pays their next contribution call automatically. Take credit off to correct a mistake. Every change is kept in the credit history.</p><label for="cr-d">What to do</label><select id="cr-d"><option value="1">Add credit</option><option value="-1">Take credit off</option></select><p class="muted" id="cr-h" style="margin:6px 0 0">Current credit: R${esc(m.credit || 0)}.</p><label for="cr-a" id="cr-al">Amount (R)</label><input id="cr-a" inputmode="numeric" value="75"><label for="cr-f" id="cr-fl">Payment number or bank reference (needed to add credit)</label><input id="cr-f" placeholder="e.g. P-0219 or the bank reference"><label for="cr-r">Why</label><input id="cr-r" placeholder="e.g. Paid twice on the bank statement"><button class="btn" type="button" id="cr-go">Add credit</button></details>
       <details class="card fold"><summary><h2>Edit details</h2></summary><label for="ed-n">Name(s)</label><input id="ed-n" value="${esc(m.name)}"><label for="ed-s">Surname</label><input id="ed-s" value="${esc(m.surname)}"><label for="ed-c">Cellphone</label><input id="ed-c" value="${esc(m.cell)}" inputmode="tel"><button class="btn" type="button" id="ed-go">Save</button></details>
       ${(() => {
         const pOk = !!(m.popia && m.popia.version === (S.soc.popiaVersion || '1')), rOk = !S.soc.rulesVersion || !!(m.rules && m.rules.version === S.soc.rulesVersion);
@@ -756,7 +758,7 @@ async function memberView(bp) {
           <label class="check"><input type="checkbox" id="rd-ok"><span>The family gave me this information and the certificate.</span></label>
           <button class="btn" type="button" id="rd-go">Send the report</button></details>`;
       })()}
-      ${(m.removed || []).length ? `<details class="card fold"><summary><h2>Removed from the list (${m.removed.length})</h2></summary>${m.removed.map((p) => `<div class="urow"><span><b>${esc(p.name)}</b> · ${esc(p.role === 'next-of-kin' ? 'next of kin' : 'dependant')}<br><span class="muted">Added ${esc(fmtDate(p.addedAt))} · removed ${esc(fmtDate(p.removedAt))} by ${esc(p.removedBy)}: ${esc(p.reason)}</span></span></div>`).join('')}</details>` : ''}
+      ${(m.removed || []).length ? `<details class="card fold"><summary><h2>Removed from the list (${m.removed.length})</h2></summary>${m.removed.map((p) => `<div class="urow"><span><b>${esc(p.name)}</b> · ${esc(p.role === 'next-of-kin' ? 'Next of kin' : 'Dependant')}<br><span class="muted">Added ${esc(fmtDate(p.addedAt))} · removed ${esc(fmtDate(p.removedAt))} by ${esc(p.removedBy)}: ${esc(p.reason)}</span></span></div>`).join('')}</details>` : ''}
       <details class="card fold"><summary><h2>Sign-in link</h2></summary><p class="muted">Sends a link on WhatsApp. They open it and type the last 4 digits of their cellphone number. No secret code needed. It works once, for 48 hours.</p><button class="btn alt" type="button" id="ln-go">Make a sign-in link</button><div id="ln-out"></div></details>
       <details class="card fold"><summary><h2>Secret code</h2></summary><p class="muted">Give a new code if someone else knows theirs, or they forgot it.</p><button class="btn alt" type="button" id="cd-go">Give a new secret code</button><div id="cd-out"></div></details>
       ${m.status === 'waiting' ? '<button class="btn" type="button" id="act-go">Move onto the main list</button>' : ''}
@@ -808,6 +810,23 @@ async function memberView(bp) {
     });
     return send(false);
   };
+  /* The credit form follows the choice: "Take credit off" changes the labels and the button, and stops when there is no credit. */
+  const crHave = Number(m.credit || 0);
+  const crMode = () => {
+    const off = $('cr-d').value === '-1', b = $('cr-go');
+    delete b.dataset.armed;
+    b.textContent = off ? 'Take credit off' : 'Add credit';
+    b.className = off ? 'btn bad' : 'btn';
+    b.disabled = off && crHave < 1;
+    $('cr-al').textContent = off ? 'Amount to take off (R)' : 'Amount (R)';
+    $('cr-fl').textContent = off ? 'Payment number or bank reference (optional)' : 'Payment number or bank reference (needed to add credit)';
+    $('cr-f').placeholder = off ? 'Optional' : 'e.g. P-0219 or the bank reference';
+    $('cr-r').placeholder = off ? 'e.g. Added by mistake' : 'e.g. Paid twice on the bank statement';
+    $('cr-h').textContent = off ? (crHave < 1 ? 'This member has no credit to take off.' : `Current credit: R${crHave}. You can take off up to R${crHave}.`) : `Current credit: R${crHave}.`;
+    if (off) $('cr-a').value = String(Math.min(75, Math.max(crHave, 0)) || '');
+    else $('cr-a').value = '75';
+  };
+  $('cr-d').onchange = crMode;
   $('cr-go').onclick = (ev) => twoStep(ev.target, () => run('adminAddCredit', { bp, amount: Number($('cr-d').value) * Math.abs(Number($('cr-a').value)), reason: $('cr-r').value, ref: $('cr-f').value }, 'Saving…').then(() => { toast('Credit saved'); again(); }, (e) => toast(e.message)));
   $('ed-go').onclick = () => run('adminMember', { bp, op: 'details', data: { name: $('ed-n').value, surname: $('ed-s').value, cell: $('ed-c').value } }, 'Saving…').then(() => { toast('Saved'); again(); }, (e) => toast(e.message));
   $('rd-d').max = new Date().toISOString().slice(0, 10);
@@ -1150,7 +1169,7 @@ async function adminsView() {
   busy(true);
   let rows = [];
   try { rows = (await getDocs(collection(db, sp() + '/admins'))).docs.map((d) => d.data()); } catch (e) { toast(e.message); } finally { busy(false); }
-  view(`<section>${back()}<h1>Admins</h1><div class="card">${rows.map((a) => `<div class="urow"><span><b>${esc(a.name)}</b> · ${esc(a.email)} · ${esc(a.role)}${a.hasPin ? ' · has a PIN' : ''}</span><span>${full() ? `<button class="mini alt" type="button" data-pin="${esc(a.email)}" data-name="${esc(a.name)}">New PIN</button>` : ''}${a.email !== S.me.email ? ` <button class="mini alt" type="button" data-rmadm="${esc(a.email)}">Remove</button>` : ''}</span></div>`).join('')}</div>
+  view(`<section>${back()}<h1>Admins</h1><div class="card">${rows.map((a) => `<div class="urow"><span><b>${esc(a.name)}</b> · ${esc(a.email)} · ${esc(sc(a.role))}${a.hasPin ? ' · has a PIN' : ''}</span><span>${full() ? `<button class="mini alt" type="button" data-pin="${esc(a.email)}" data-name="${esc(a.name)}">New PIN</button>` : ''}${a.email !== S.me.email ? ` <button class="mini alt" type="button" data-rmadm="${esc(a.email)}">Remove</button>` : ''}</span></div>`).join('')}</div>
     <div id="pin-out"></div>
     <details class="card fold"><summary><h2>Add or change an admin</h2></summary><label for="ad-n">Name</label><input id="ad-n"><label for="ad-e">Google account email</label><input id="ad-e" type="email">
     <label for="ad-r">Role</label><select id="ad-r"><option value="full">Full (money and payouts)</option><option value="limited">Limited (no money)</option></select>
@@ -1261,10 +1280,10 @@ async function ideasView() {
   let r;
   try { r = await run('adminIdeas', {}, false); } catch (e) { toast(e.message); } finally { busy(false); }
   if (!r) return view(`<section>${back()}<h1>Ideas and problems</h1><p class="err">Could not load. Please try again.</p><button class="btn" type="button" data-go="ideas">Try again</button></section>`);
-  const ST = ['new', 'planned', 'doing', 'done', 'not now'];
+  const ST = ['new', 'planned', 'doing', 'done', 'not now']; // stored words; shown in sentence case
   const item = (i) => `<div class="idea"><div><span class="tag">${i.kind === 'bug' ? 'Problem' : 'Idea'}</span> <b>${esc(i.title)}</b></div>
     ${i.details ? `<p>${esc(i.details)}</p>` : ''}<p class="muted">${esc(i.by)} · ${new Date(i.at).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short' })}${i.note ? ' · ' + esc(i.note) : ''}</p>
-    ${full() ? `<select data-idea="${esc(i.id)}" aria-label="Status">${ST.map((x) => `<option${x === i.status ? ' selected' : ''}>${x}</option>`).join('')}</select>` : `<span class="st">${esc(i.status)}</span>`}</div>`;
+    ${full() ? `<select data-idea="${esc(i.id)}" aria-label="Status">${ST.map((x) => `<option value="${x}"${x === i.status ? ' selected' : ''}>${sc(x)}</option>`).join('')}</select>` : `<span class="st">${esc(sc(i.status))}</span>`}</div>`;
   view(`<section>${back()}<h1>Ideas and problems</h1>
     <p class="muted">This is our suggestion box. Tell us what would make the app better, or what is not working. Please do not put member names or phone numbers here.</p>
     <label>What is it?<select id="ikind"><option value="idea">An idea</option><option value="bug">Something is not working</option></select></label>
