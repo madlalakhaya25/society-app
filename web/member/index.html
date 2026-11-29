@@ -33,6 +33,7 @@
   <h1 tabindex="-1">How can we help?</h1>
   <div class="langrow hide" id="langrow"><label for="lang">Language · Ulimi · Puo</label><select id="lang"></select></div>
   <div class="paynow hide" id="paynow" role="note"></div>
+  <div class="paystat hide" id="paystat" role="status" aria-live="polite"></div>
   <div class="welcome hide" id="welcome" role="note"><b>Welcome to the new member page.</b> It is faster and works on any phone. Sign in with the same BP number, cellphone and secret code as before. Tip: add it to your home screen so it opens like an app.<button type="button" class="wx" id="welcome-x" aria-label="Close this message">×</button></div>
   <p class="lead">Choose what you want to do.</p>
   <div class="notice hide" id="notice" role="note"></div>
@@ -76,7 +77,7 @@
     <div class="pw"><input id="in-code" type="password" inputmode="numeric" maxlength="4" autocomplete="off" aria-describedby="in-code-h"><button type="button" class="pwbtn" id="in-code-show" aria-pressed="false" aria-controls="in-code">Show</button></div>
     <button class="link inl" type="button" data-go="newcode">Forgot your secret code?</button>
   </div>
-  <label class="check" style="margin-top:18px"><input type="checkbox" id="in-keep"><span>This is my own phone<br><small class="muted">Stay signed in for 30 days</small></span></label>
+  <label class="check" style="margin-top:18px"><input type="checkbox" id="in-keep"><span>This is my own phone<br><small class="muted">Stay signed in for 6 months</small></span></label>
   <div class="err" id="e-signin" role="alert"></div>
   <a class="btn alt hide" id="b-help" href="#" target="_blank" rel="noopener">Need help? WhatsApp an admin</a>
   <button class="btn" type="button" id="b-signin">Continue</button>
@@ -90,7 +91,7 @@
   <p class="lead">Type the last 4 digits of your cellphone number to continue.</p>
   <p class="receipt" id="lk-bp"></p>
   <div class="field"><label for="lk-last">Last 4 digits of your cellphone number</label><input id="lk-last" type="text" inputmode="numeric" maxlength="4" autocomplete="off"></div>
-  <label class="check"><input type="checkbox" id="lk-keep"><span>This is my own phone<br><small class="muted">Stay signed in for 30 days</small></span></label>
+  <label class="check"><input type="checkbox" id="lk-keep"><span>This is my own phone<br><small class="muted">Stay signed in for 6 months</small></span></label>
   <div class="err" id="e-link" role="alert"></div>
   <button class="btn" type="button" id="b-link">Continue</button>
   <button class="link" type="button" data-go="signin">Use my secret code instead</button>

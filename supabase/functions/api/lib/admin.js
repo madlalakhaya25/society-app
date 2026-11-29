@@ -585,6 +585,23 @@ async function collectedFor(sid, callId) {
   return { members, collected: members * Number(c.amount || 0) };
 }
 
+/**
+ * An admin opened a payment's proof: mark it "being checked" for 10 minutes so other admins pick a different one.
+ * If another admin opened it in the last 10 minutes, say who (and keep their mark).
+ */
+export const adminChecking = onCall(async (req) => {
+  const { sid, no } = req.data || {};
+  const { admin } = await asAdmin(req, sid, { full: true });
+  if (!/^P-\d{4,}$/.test(String(no || ''))) fail('Unknown payment.');
+  const ref = db().doc(`societies/${sid}/payments/${no}`);
+  const p = (await ref.get()).data();
+  if (!p || p.status !== 'to-check') return {};
+  const c = p.checking, t = c ? rules.toMs(c.at) : 0;
+  if (c && c.email !== admin.email && Date.now() - t < 10 * 60e3) return { by: c.by, at: new Date(t) };
+  await ref.update({ checking: { by: admin.name, email: admin.email, at: new Date() } });
+  return {};
+});
+
 /** An admin reports a death for a member who cannot use the app (certificate sent on WhatsApp, for example). */
 export const adminReportDeath = onCall(async (req) => {
   const d = req.data || {};

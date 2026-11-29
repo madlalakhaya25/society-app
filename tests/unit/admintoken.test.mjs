@@ -19,15 +19,15 @@ test('admin PIN tokens last 6 hours, or 7 days (168 hours) on the admin\'s own p
   assert.strictEqual(await verifyAdminToken(normal, now + 7 * 36e5), null, 'a normal token ends after 6 hours');
 });
 
-test('member tokens last 12 hours, or 30 days (720 hours) on the member\'s own phone', async () => {
+test('member tokens last 12 hours, or 6 months (4320 hours) on the member\'s own phone', async () => {
   env.secret = async () => 'test-key-1';
   assert.strictEqual(memberTokenHours(false), 12);
-  assert.strictEqual(memberTokenHours(true), 720);
+  assert.strictEqual(memberTokenHours(true), 4320);
   const now = 1_800_000_000_000, claims = { role: 'member', sid: 'demo', bp: 'BP-0001' };
   const normal = await signMemberToken(claims, now), own = await signMemberToken({ ...claims, trusted: true, cv: 3 }, now, true);
   assert.strictEqual(payload(normal).exp - now, 12 * 36e5);
-  assert.strictEqual(payload(own).exp - now, 720 * 36e5);
-  assert.strictEqual((await verifyMemberToken(own, now + 29 * 864e5)).cv, 3);
-  assert.strictEqual(await verifyMemberToken(own, now + 31 * 864e5), null, 'expired after 30 days');
+  assert.strictEqual(payload(own).exp - now, 4320 * 36e5);
+  assert.strictEqual((await verifyMemberToken(own, now + 179 * 864e5)).cv, 3);
+  assert.strictEqual(await verifyMemberToken(own, now + 181 * 864e5), null, 'expired after 6 months (180 days)');
   assert.strictEqual(await verifyMemberToken(normal, now + 13 * 36e5), null);
 });

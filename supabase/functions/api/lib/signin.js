@@ -144,8 +144,8 @@ async function verifyToken(kind, token, now) {
 }
 
 /** Member session: 12 hours, kept by the browser only until the tab closes. */
-/** Member session: 12 hours, or 30 days (720 hours) on the member's own phone ("trusted"; ended at once by a new secret code). */
-export const memberTokenHours = (trusted) => (trusted ? 720 : 12);
+/** Member session: 12 hours, or 6 months (4320 hours) on the member's own phone ("trusted"; ended at once by a new secret code). */
+export const memberTokenHours = (trusted) => (trusted ? 4320 : 12);
 export const signMemberToken = (claims, now = Date.now(), trusted = false) => signToken('m', claims, memberTokenHours(trusted), now);
 export async function verifyMemberToken(token, now = Date.now()) {
   const c = await verifyToken('m', token, now);
