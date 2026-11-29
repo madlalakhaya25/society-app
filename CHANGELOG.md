@@ -2,6 +2,12 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.32.1] - 2026-11-29
+
+### Changed
+- Admin member page, Credit: choosing "Take credit off" changes the button ("Take credit off", red), the labels and the hints. It shows the member's current credit, makes the reference optional, and is switched off when there is no credit to take off.
+- Words that were all small letters (statuses such as "active", "pending", "to-check", roles, and "next of kin") now start with a capital letter on the admin and member pages.
+
 ## [1.32.0] - 2026-11-29
 
 ### Changed

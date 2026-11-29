@@ -6,6 +6,8 @@ import { SOCIETY_ID, SOCIETY_NAME, LANGUAGE_PICKER } from './config.js';
 import { LANGS, startLang, setLang, watch, getLang, locale, toEnglish, t } from './i18n.js';
 
 const $ = (id) => document.getElementById(id);
+/** Sentence case for a stored word such as "pending": first letter capital, dashes as spaces. */
+const sc = (s) => { const v = String(s ?? '').replace(/-/g, ' '); return v.charAt(0).toUpperCase() + v.slice(1); };
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
 const SID = (() => { try { const q = new URLSearchParams(location.search).get('s'); if (q && /^[a-z0-9-]{3,40}$/.test(q)) sessionStorage.setItem('sid', q); const k = sessionStorage.getItem('sid'); return k && /^[a-z0-9-]{3,40}$/.test(k) ? k : SOCIETY_ID; } catch (e) { return SOCIETY_ID; } })();
@@ -548,7 +550,7 @@ $('b-status').onclick = async () => {
   $('e-status').textContent = ''; $('st-out').classList.add('hide');
   try {
     const r = await run('requestStatus', { sid: SID, no: $('st-no').value, cell: $('st-cell').value }, 'Checking…');
-    $('st-out').innerHTML = `<p>Request ${esc(r.no)} for ${esc(mask(r.person))}</p><p>${esc(r.status)}</p>`; $('st-out').classList.remove('hide');
+    $('st-out').innerHTML = `<p>Request ${esc(r.no)} for ${esc(mask(r.person))}</p><p>${esc(sc(t(r.status)))}</p>`; $('st-out').classList.remove('hide');
   } catch (e) { fail('e-status', e); }
 };
 $('b-find').onclick = async () => {
