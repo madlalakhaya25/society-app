@@ -2,6 +2,14 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.32.0] - 2026-11-29
+
+### Changed
+- Paying ahead is easier to find. The pay screen shows the "pay ahead" choice openly with a plain explanation, and when nothing is owed it says "You are up to date" and offers to pay ahead. The member home shows how many contributions are already paid ahead, with a "Pay ahead" button.
+- Group message and contribution reminders end with a tip about paying ahead.
+- Admin Contributions screen: how many active members have a contribution paid ahead. The member list entries now carry the credit, so run "Rebuild member list" (Repair tools) once after this update.
+- New member-facing text has draft translations (zu, xh, st, tn) that need a first-language check.
+
 ## [1.31.0] - 2026-11-29
 
 ### Changed
