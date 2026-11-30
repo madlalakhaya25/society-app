@@ -348,3 +348,10 @@ details.how video{display:block;width:100%;max-width:360px;height:auto;margin:0 
 .picbox img{display:block;width:100%;max-width:540px;margin:0 auto 6px;border-radius:12px;box-shadow:var(--shadow)}
 fieldset.plain{border:0;padding:0;margin:0 0 6px}
 fieldset.plain legend{font-weight:700;margin-bottom:6px;color:var(--navy)}
+.readout{margin:10px 0 0}
+.readout .ro-h{font-weight:700;margin:0 0 4px;color:var(--navy)}
+ul.ro{list-style:none;margin:0 0 6px;padding:0}
+ul.ro li{padding:3px 0}
+ul.ro li b{display:inline-block;width:1.4em}
+.ro-ok b{color:var(--ok)}.ro-differs b{color:var(--bad)}.ro-none b{color:var(--muted)}
+.ro-differs{font-weight:700}
