@@ -7,6 +7,7 @@ import { setSocietyLook, chooseLook, hasOwnLook, lookPicker } from './ui.js';
 import { esc, fmtDate, fmtWhen, R, itemText, wa, first, methodLabel, sc } from './format.js';
 import { parseStatement, reconcile } from './reconcile.js';
 import { deathNotice, progressCard, sharePicture, familiesLine } from './cards.js';
+import { readProof, compare } from './proofread.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -317,7 +318,26 @@ function payCard(x, i) {
     <p class="muted pgrey">${esc(x.no)} · ${esc(x.bp)}${x.from && x.from !== x.member ? ' · From ' + esc(x.from) : ''} · Sent ${esc(fmtWhen(x.receivedAt))}</p>
     ${checkingNow(x) ? `<p class="chk">👀 ${esc(x.checking.by)} is checking this (${esc(ago(x.checking.at))})</p>` : ''}
     ${x.checks ? `<div class="warn">${esc(x.checks)}</div>` : ''}
+    ${x.file ? `<div class="readout" id="ro${i}">${x.read ? readoutHtml(x) : `<button class="mini alt" type="button" data-readproof="${i}">Read the proof</button>`}</div>` : ''}
     <button class="btn bad" type="button" data-pay="${i}" data-d="rejected">Reject</button>${swipe('pay', i, 'confirmed', 'Slide to confirm')}</div>`;
+}
+/** "Read the proof": what the proof itself says, next to the payment (proofread.js). Only a help for the admin. */
+function readoutHtml(x) {
+  if (x.read.error) return `<p class="muted">${esc(x.read.error)}</p>`;
+  const f = x.read, c = compare(f, x), mark = { ok: '✓', differs: '✗', none: '?' };
+  const row = (k, v, label, found) => `<li class="ro-${v}"><b>${mark[v]}</b> ${label}: ${v === 'none' ? 'not found on the proof' : esc(found)}${v === 'ok' ? ' (same)' : v === 'differs' ? ' (different)' : ''}</li>`;
+  const day = (d) => fmtDate(new Date(d + 'T12:00:00'));
+  return `<p class="ro-h">Read from the proof</p><ul class="ro">${row('a', c.amount, 'Amount', f.amounts.map(R).join(', '))}${row('r', c.ref, 'Reference', f.refs.join(', '))}${row('d', c.date, 'Date', f.dates.map(day).join(', '))}</ul>
+    <p class="muted">Machine reading can be wrong. Always look at the proof yourself.</p>`;
+}
+async function readProofFor(i, btn) {
+  const x = S.todo.payments[i]; if (!x || !x.file) return;
+  if (btn) { btn.disabled = true; btn.textContent = 'Reading… (the first time takes longer)'; }
+  try {
+    const r = await run('adminFileLink', { path: x.file }, false);
+    x.read = await readProof(r.url, /\.pdf(\?|$)/i.test(x.file));
+  } catch (e) { x.read = { error: 'Could not read this proof. Look at it yourself.' }; }
+  const box = $('ro' + i); if (box) box.innerHTML = readoutHtml(x);
 }
 /** Proof-of-payment pictures on the payment cards: fetched a few at a time, tapping one opens the large view. */
 async function loadThumbs() {
@@ -1763,6 +1783,7 @@ document.addEventListener('click', (ev) => {
   if (d.undo) return doUndo();
   if (d.filter != null) { S.filter = S.filter === d.filter ? '' : d.filter; return findView($('fq') ? $('fq').value : ''); }
   if (d.pp != null || d.pap != null || d.ppd != null) return payoutAct(d, t);
+  if (d.readproof != null) return readProofFor(Number(d.readproof), t);
   if (d.notice != null) { const x = S.todo.requests[Number(d.notice)]; if (x) { pushNav({ v: 'picture' }); deathNoticeView(x); } return; }
   if (d.prog) { pushNav({ v: 'picture' }); return progressView(d.prog, Number(d.got) || 0); }
   if (d.req != null) {
