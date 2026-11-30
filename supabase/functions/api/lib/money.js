@@ -2,8 +2,9 @@
 // Money check (full admins): the app's own money figures for comparing with the bank statement, and a marker on
 // payments that were seen on a statement. Nothing from the statement itself is sent here or saved.
 import * as rules from './rules.js';
-import { onCall, fail, db } from './core.js';
-import { asAdmin, log } from './admin.js';
+import { onCall, fail, db, HttpsError } from './core.js';
+import { asAdmin, log, nextNo } from './admin.js';
+import * as ledger from './ledger.js';
 import { advanceFigures, saToday } from './advance.js';
 
 const day = (v) => { const t = rules.toMs(v); return t ? new Date(t + 2 * 36e5).toISOString().slice(0, 10) : ''; }; // South African date (UTC+2)
@@ -66,4 +67,114 @@ export const adminMarkSeen = onCall(async (req) => {
   }
   await log(sid, admin, 'Marked payments as seen on the bank statement', `${n} payments, statement ${from} to ${to}`);
   return { ok: true, marked: n };
+});
+
+/* ---------------- the money ledger ---------------- */
+
+const entryRow = (e) => ({ id: e.id, dir: e.dir, kind: e.kind, amount: Number(e.amount || 0), day: e.day || day(e.at), ref: e.ref || '', bp: e.bp || '',
+  method: e.method || '', parts: e.parts || null, note: e.note || '', by: e.by || '', recordedBy: e.recordedBy || '' });
+const otherRow = (o) => ({ no: o.no, dir: o.dir, amount: Number(o.amount || 0), day: o.day, reason: o.reason || '', bankRef: o.bankRef || '', status: o.status,
+  recordedBy: o.recordedBy || '', mine: false, decidedBy: o.decidedBy || '', note: o.note || '' });
+
+/** Every ledger entry (newest first), the totals and balance, a check against payments and requests, and other money waiting for a second admin. */
+export const adminLedger = onCall(async (req) => {
+  const { sid } = req.data || {};
+  const { admin } = await asAdmin(req, sid, { full: true });
+  const [pays, reqs, members, others, entries] = await Promise.all([
+    db().collection(`societies/${sid}/payments`).where('status', '==', 'confirmed').limit(ledger.LEDGER_MAX).get(),
+    db().collection(`societies/${sid}/requests`).limit(ledger.LEDGER_MAX).get(),
+    db().collection(`societies/${sid}/members`).limit(ledger.LEDGER_MAX).get(),
+    db().collection(`societies/${sid}/others`).limit(ledger.LEDGER_MAX).get(),
+    db().collection(`societies/${sid}/ledger`).limit(ledger.LEDGER_MAX).get(),
+  ]).then((all) => all.map((q) => q.docs.map((d) => d.data())));
+  const held = members.reduce((t, m) => t + Math.max(0, Number(m.credit || 0)), 0);
+  const rows = entries.map(entryRow).sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : a.id < b.id ? 1 : -1));
+  return {
+    totals: ledger.ledgerTotals(entries), held, check: ledger.ledgerCheck(entries, pays, reqs), full: entries.length >= ledger.LEDGER_MAX,
+    entries: rows,
+    waiting: others.filter((o) => o.status === 'to-check').map((o) => ({ ...otherRow(o), mine: rules.sameAdmin(admin.email, o.recordedByEmail) }))
+      .sort((a, b) => (a.no < b.no ? -1 : 1)),
+    rejected: others.filter((o) => o.status === 'rejected').map(otherRow).sort((a, b) => (a.no < b.no ? 1 : -1)).slice(0, 20),
+  };
+});
+
+/** Record other money in or out of the fund (a cost, bank charges, a correction). A different full admin must confirm it before it counts. */
+export const adminOtherAdd = onCall(async (req) => {
+  const { sid, dir, amount, day: on, reason, bankRef } = req.data || {};
+  const { admin } = await asAdmin(req, sid, { full: true });
+  if (!['in', 'out'].includes(dir)) fail('Choose money in or money out.');
+  const amt = Math.round(Number(amount));
+  if (!(amt >= 1 && amt <= 100000) || Number(amount) !== amt) fail('Type the amount in whole rands, from R1 to R100,000.');
+  if (!rules.validPastDate(String(on || ''), 2020)) fail('Please check the date.');
+  const why = String(reason || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+  if (why.length < 3) fail('Say what the money was for, for example "Admin costs".');
+  const ref = String(bankRef || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+  if (ref.length < 2) fail('Type the reference on the bank statement.');
+  const no = await nextNo(sid, 'nextOther', 'M-');
+  await db().doc(`societies/${sid}/others/${no}`).create({ no, dir, amount: amt, day: on, reason: why, bankRef: ref, status: 'to-check',
+    recordedBy: admin.name, recordedByEmail: admin.email, at: new Date() });
+  await log(sid, admin, dir === 'out' ? 'Recorded money out' : 'Recorded money in', `${no} R${amt} ${why} (${ref}), waiting for a second admin`);
+  return { no };
+});
+
+/** A different full admin confirms other money (it then goes into the ledger) or turns it down. */
+export const adminOtherDecide = onCall(async (req) => {
+  const { sid, no, decision, note } = req.data || {};
+  const { admin } = await asAdmin(req, sid, { full: true });
+  if (!['confirmed', 'rejected'].includes(decision)) fail('Choose Confirm or Not accepted.');
+  if (!/^M-\d{4,6}$/.test(String(no || ''))) fail('Unknown entry.');
+  const why = String(note || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+  if (decision === 'rejected' && why.length < 3) fail('Say why it is not accepted.');
+  const ref = db().doc(`societies/${sid}/others/${no}`);
+  const o = await db().runTransaction(async (tx) => {
+    const cur = (await tx.get(ref)).data();
+    if (!cur) fail('Entry not found.');
+    if (cur.status !== 'to-check') fail('Another admin already dealt with this entry.');
+    if (rules.sameAdmin(admin.email, cur.recordedByEmail)) fail('You recorded this yourself. A different admin must confirm it.');
+    tx.update(ref, { status: decision, decidedBy: admin.name, decidedByEmail: admin.email, decidedAt: new Date(), note: why });
+    if (decision === 'confirmed') tx.create(ledger.ledgerRef(sid, ledger.otherEntryId(no)), ledger.otherEntry(cur, { by: admin.name, byEmail: admin.email, at: new Date() }));
+    log(sid, admin, decision === 'confirmed' ? 'Confirmed money ' + cur.dir : 'Did not accept money ' + cur.dir, `${no} R${cur.amount} ${cur.reason}${why ? ': ' + why : ''}`, tx);
+    return cur;
+  });
+  return { ok: true, no: o.no };
+});
+
+/**
+ * Owners, once: put the money from before the ledger into it (confirmed payments and paid requests that have no entry yet).
+ * With dry: true nothing is saved; it only says what would be added. Entries are created, never overwritten, so running it again adds nothing.
+ */
+export const adminLedgerBackfill = onCall(async (req) => {
+  const { sid, dry } = req.data || {};
+  const { admin, society } = await asAdmin(req, sid, { full: true });
+  if (!(society.owners || []).includes(admin.email)) throw new HttpsError('permission-denied', 'Only the society owner can do this.');
+  // Payments and requests first, then the ledger: anything confirmed after the first read already has its entry.
+  const [pays, reqs, calls] = await Promise.all([
+    db().collection(`societies/${sid}/payments`).where('status', '==', 'confirmed').limit(ledger.LEDGER_MAX).get(),
+    db().collection(`societies/${sid}/requests`).where('status', '==', 'paid').limit(ledger.LEDGER_MAX).get(),
+    db().collection(`societies/${sid}/calls`).limit(ledger.LEDGER_MAX).get(),
+  ]).then((all) => all.map((q) => q.docs.map((d) => d.data())));
+  if (pays.length >= ledger.LEDGER_MAX) fail('Too many payments to add in one go.');
+  const have = new Set((await db().collection(`societies/${sid}/ledger`).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.id));
+  const callAmounts = Object.fromEntries(calls.map((c) => [c.id, Number(c.amount || society.levy || 0)]));
+  const add = [], skipped = [];
+  for (const p of pays) {
+    const id = ledger.payEntryId(p.no);
+    if (!have.has(id)) add.push(ledger.paymentEntry(p, society, callAmounts, { by: p.decidedBy || '', byEmail: p.decidedByEmail || '', at: p.decidedAt || p.receivedAt || new Date(`${p.paidOn}T10:00:00Z`) }));
+  }
+  for (const r of reqs) {
+    const id = ledger.payoutEntryId(r.no);
+    if (have.has(id)) continue;
+    if (!(Number(r.paidAmount) > 0)) { skipped.push(r.no); continue; }
+    add.push(ledger.payoutEntry(r, { amount: r.paidAmount, bankRef: r.bankRef, by: r.paidBy || '', byEmail: r.paidByEmail || '', at: r.paidAt || r.updatedAt || new Date() }));
+  }
+  const totals = ledger.ledgerTotals(add);
+  if (!dry) {
+    for (let i = 0; i < add.length; i += 100) {
+      const b = db().batch();
+      add.slice(i, i + 100).forEach((e) => b.create(ledger.ledgerRef(sid, e.id), e));
+      await b.commit();
+    }
+    await log(sid, admin, 'Added earlier money to the ledger', `${add.length} entries: in R${totals.in}, out R${totals.out}${skipped.length ? `; paid requests without an amount: ${skipped.join(', ')}` : ''}`);
+  }
+  return { dry: !!dry, added: add.length, payments: add.filter((e) => e.kind === 'payment').length, payouts: add.filter((e) => e.kind === 'payout').length, totals, skipped };
 });

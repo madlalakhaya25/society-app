@@ -190,6 +190,7 @@ export function createStore({ url, key, fetchImpl = fetch }) {
     return {
       set(ref, data, opts) { writes.push(toWrite('set', ref, data, opts)); return this; },
       update(ref, data) { writes.push(toWrite('update', ref, data)); return this; },
+      create(ref, data) { writes.push(toWrite('create', ref, data)); return this; },
       delete(ref) { writes.push(toWrite('delete', ref)); return this; },
       commit: () => commit([], writes),
     };

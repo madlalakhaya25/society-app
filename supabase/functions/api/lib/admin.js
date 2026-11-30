@@ -9,6 +9,7 @@ import * as roster from './roster.js';
 import { FieldValue } from './store.js';
 import { onCall, HttpsError, fail, db, env } from './core.js';
 import { newPin, changePin } from './adminpin.js';
+import * as ledger from './ledger.js';
 const SID_RE = /^[a-z0-9-]{3,40}$/;
 const REQUEST_STATUSES = ['pending', 'approved', 'paid', 'rejected', 'disputed'];
 const HOUR = 36e5;
@@ -165,8 +166,9 @@ export const adminDecidePayment = onCall(async (req) => {
   const p0 = await pRef.get();
   if (!p0.exists) fail('Payment not found.');
   const bp = p0.data().bp;
-  const openCalls = (await db().collection(`societies/${sid}/calls`).where('open', '==', true).get()).docs.map((d) => d.data())
-    .sort((a, b) => rules.toMs(a.openedAt) - rules.toMs(b.openedAt));
+  const allCalls = (await db().collection(`societies/${sid}/calls`).get()).docs.map((d) => d.data());
+  const openCalls = allCalls.filter((c) => c.open).sort((a, b) => rules.toMs(a.openedAt) - rules.toMs(b.openedAt));
+  const callAmounts = Object.fromEntries(allCalls.map((c) => [c.id, Number(c.amount || society.levy || 0)]));
   let thanks = null;
   await withMember(sid, bp, async (member, tx) => {
     const p = (await tx.get(pRef)).data();
@@ -174,6 +176,8 @@ export const adminDecidePayment = onCall(async (req) => {
     if (decision === 'confirmed' && rules.sameAdmin(admin.email, p.recordedBy)) fail('You recorded this cash yourself. A different admin must confirm it.');
     tx.update(pRef, { status: decision, decidedBy: admin.name, decidedByEmail: admin.email, decidedAt: FieldValue.serverTimestamp() });
     if (decision === 'confirmed') {
+      // The money is now in the fund: one ledger entry, made in this same transaction (it fails if the entry already exists).
+      tx.create(ledger.ledgerRef(sid, ledger.payEntryId(p.no)), ledger.paymentEntry(p, society, callAmounts, { by: admin.name, byEmail: admin.email, at: new Date() }));
       (p.items || []).forEach((it) => {
         const n = rules.advanceCount([it]);
         if (n) {
@@ -556,12 +560,19 @@ export const adminUpdateRequest = onCall(async (req) => {
     const amt = Math.round(Number(paidAmount));
     if (!(amt > 0)) fail('Type the amount paid to the family.');
     if (amt > most) fail(`The family can receive at most R${most}: R${t.collected} was collected (limit R${Number(society.payout || 15000)}).`);
-    Object.assign(upd, { status: 'paid', bankRef: String(bankRef).slice(0, 60), paidTo: String(paidTo || '').slice(0, 80), paidAmount: amt, collected: t.collected, contributors: t.members, paidBy: admin.name, paidAt: FieldValue.serverTimestamp() });
-    if (old.callId) await db().doc(`societies/${sid}/calls/${old.callId}`).update({ paidAmount: amt, collected: t.collected, contributors: t.members, paidAt: new Date() });
+    Object.assign(upd, { status: 'paid', bankRef: String(bankRef).slice(0, 60), paidTo: String(paidTo || '').slice(0, 80), paidAmount: amt, collected: t.collected, contributors: t.members, paidBy: admin.name, paidByEmail: admin.email, paidAt: FieldValue.serverTimestamp() });
+    // The request, its contribution and the ledger entry for the money that went out are saved together, or not at all.
+    await db().runTransaction(async (tx) => {
+      const cur = (await tx.get(rRef)).data();
+      if (cur.status !== 'approved') fail('Another admin already changed this request. Please open it again.');
+      tx.update(rRef, upd);
+      if (old.callId) tx.update(db().doc(`societies/${sid}/calls/${old.callId}`), { paidAmount: amt, collected: t.collected, contributors: t.members, paidAt: new Date() });
+      tx.create(ledger.ledgerRef(sid, ledger.payoutEntryId(no)), ledger.payoutEntry({ ...old, no }, { amount: amt, bankRef: upd.bankRef, by: admin.name, byEmail: admin.email, at: new Date() }));
+    });
   } else if (status !== old.status) {
     upd.status = status;
   }
-  await rRef.update(upd);
+  if (upd.status !== 'paid') await rRef.update(upd);
   if (status === 'approved' && old.status !== 'approved') {
     await withMember(sid, old.bp, async (m) => {
       if (old.personId === 'main') m.mainDeceasedAt = old.dateOfDeath;
@@ -925,4 +936,4 @@ export const adminRunHoldCheck = onCall(async (req) => {
 });
 
 
-export { asAdmin, log, withMember, newCode, pepper, inviteLink, inviteWithLink };
+export { asAdmin, log, withMember, nextNo, newCode, pepper, inviteLink, inviteWithLink };
