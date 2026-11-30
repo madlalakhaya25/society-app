@@ -418,6 +418,8 @@ function fileForUpload(f) {
     r.readAsDataURL(f);
   });
 }
+/** Which payments other admins are checking now (to notice a change). */
+const checkingMarks = () => S.todo.payments.filter(checkingNow).map((x) => x.no + ':' + x.checking.by).join(',');
 /** Another admin opened this payment in the last 10 minutes. */
 function checkingNow(x) {
   const c = x && x.checking; if (!c || !c.by) return false;
@@ -589,10 +591,13 @@ function paintBadges() {
 setInterval(async () => {
   if (!S.me || document.hidden || U || drag || !['home', 'todo'].includes(S.cur)) return;
   try {
-    const before = todoCount();
+    const before = todoCount(), marks = checkingMarks();
     await loadTodo();
     if (S.cur === 'home') paintBadges();
-    else if (S.cur === 'todo' && !($('todolist') && $('todolist').contains(document.activeElement)) && todoCount() !== before) { renderTodo(); toast('New items to check'); }
+    else if (S.cur === 'todo' && !($('todolist') && $('todolist').contains(document.activeElement))) {
+      // Redraw when new items arrive, or when another admin starts or stops checking a payment.
+      if (todoCount() !== before) { renderTodo(); toast('New items to check'); } else if (checkingMarks() !== marks) renderTodo();
+    }
   } catch (e) { /* try again next minute */ }
 }, 60000);
 const mLabel = (k) => new Date(k + '-01T00:00:00').toLocaleDateString('en-ZA', { month: 'short' });
