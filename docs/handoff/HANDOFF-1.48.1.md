@@ -5,7 +5,7 @@ Attach this at the start of the new session. Keep replies short and in plain wor
 ## 1. First five minutes
 1. **GitHub Actions is blocked by billing** (failed payment / spending limit) while the repo is private. The repo was public for a few hours on 30 Nov so CI and deploys could run; it is **private again**. Check: `gh api "repos/madlalakhaya25/society-app/actions/runs?per_page=4" --jq '.workflow_runs[]|[.id,.head_branch,.status,.conclusion,.display_title]|@tsv'`. A job that never started has the annotation "recent account payments have failed…" (`gh api repos/madlalakhaya25/society-app/check-runs/<job id>/annotations`).
 2. Was **1.48.1's site deploy** done? (main run for "Member on hold sees it at the top…"). The api/database part is live anyway (Supabase deploys from main). If the site deploy did not run, the member site still shows 1.48.0 (no harm: the hold fix is on the server; the site part is the "on hold" status line and the monthly report fix).
-3. Ask the user how to deploy and run CI while billing is blocked: (a) fix billing, (b) public again for a while, (c) Google Cloud Build (free daily allowance, owner connects the repo once), (d) owner runs `npx firebase-tools deploy --only hosting` from a laptop. Until then: **run all tests here before every merge** (unit, integration with local Supabase, screens at 320/360/1280).
+3. **Deploying the sites while billing is blocked: the owner runs one command from a laptop** (decided 30 Nov; steps in `docs/RELEASING.md`). Tell the user after each merged release. Until then: **run all tests here before every merge** (unit, integration with local Supabase, screens at 320/360/1280).
 4. Next job: section 3.
 
 ## 2. Where things are
