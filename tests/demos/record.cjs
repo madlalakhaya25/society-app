@@ -35,13 +35,20 @@ function overlay() {
   window.__ring = (x, y) => { const r = document.createElement('div'); r.className = 'demo-ring'; r.style.left = x + 'px'; r.style.top = y + 'px'; document.body.appendChild(r); setTimeout(() => r.remove(), 800); };
 }
 
-function demo(pg) {
+function demo(pg, clock, clips) {
   let n = 0;
+  /** Show a caption; with VOICE=1 Leah reads it and the step lasts at least as long as she speaks. */
+  const voiced = async (cap, text, hold) => {
+    const v = VOICE ? speak(text) : null;
+    await pg.evaluate(([s, t]) => window.__cap(s, t), [cap, text]);
+    if (v) clips.push({ at: clock(), ...v });
+    await pg.waitForTimeout(Math.max(hold, v ? v.d * 1000 + 450 : 0));
+  };
   return {
     pg,
     wait: (ms) => pg.waitForTimeout(ms),
     /** A caption, held long enough to read (about 14 characters a second, at least 1.8 s). */
-    async say(text, hold) { n += 1; await pg.evaluate(([s, t]) => window.__cap(s, t), [`Step ${n}`, text]); await pg.waitForTimeout(hold || Math.max(1800, text.length * 70)); },
+    async say(text, hold) { n += 1; await voiced(`Step ${n}`, text, hold || Math.max(1800, text.length * 70)); },
     async tap(sel) {
       const el = pg.locator(sel).first();
       await el.scrollIntoViewIfNeeded(); await pg.waitForTimeout(250);
@@ -55,9 +62,32 @@ function demo(pg) {
     async scroll(sel) { await pg.locator(sel).first().scrollIntoViewIfNeeded(); await pg.waitForTimeout(500); },
     async file(sel, name) { await pg.setInputFiles(sel, { name, mimeType: name.endsWith('.pdf') ? 'application/pdf' : 'image/png', buffer: name.endsWith('.pdf') ? Buffer.from('%PDF-1.4 demo') : PNG }); await pg.waitForTimeout(800); },
     async go(v) { await pg.evaluate((v) => { const b = document.createElement('button'); b.dataset.go = v; b.style.display = 'none'; document.body.appendChild(b); b.click(); b.remove(); }, v); await pg.waitForTimeout(800); },
-    async end(text) { await pg.evaluate((t) => window.__cap('', t), text); await pg.waitForTimeout(2600); },
+    async end(text) { await voiced('', text, 2600); await pg.waitForTimeout(VOICE ? 600 : 0); },
   };
 }
+/* Voiceover (VOICE=1): each caption read by Microsoft's South African English voice Leah (en-ZA-LeahNeural, Azure Speech).
+   The key is never in the repo: the session's network proxy adds it to requests to the speech host. Clips are kept in
+   tests/demos/voice/ (named by a hash of the text), so a rerun only asks for captions that changed. */
+const VOICE = process.env.VOICE === '1';
+const VOICE_HOST = process.env.VOICE_HOST || 'southafricanorth.tts.speech.microsoft.com';
+const VDIR = path.join(__dirname, 'voice');
+const { spawnSync } = require('child_process');
+let voiceMisses = 0;
+function speak(text) {
+  const clean = String(text).replace(/<[^>]+>/g, '').replace(/[“”]/g, '"');
+  const f = path.join(VDIR, require('crypto').createHash('sha1').update('leah1|' + clean).digest('hex').slice(0, 16) + '.mp3');
+  if (!fs.existsSync(f)) {
+    fs.mkdirSync(VDIR, { recursive: true }); voiceMisses += 1;
+    const esc = clean.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const ssml = `<speak version="1.0" xml:lang="en-ZA"><voice name="en-ZA-LeahNeural"><prosody rate="-4%">${esc}</prosody></voice></speak>`;
+    const r = spawnSync('curl', ['-sS', '-f', '-X', 'POST', `https://${VOICE_HOST}/cognitiveservices/v1`, '-H', 'Ocp-Apim-Subscription-Key: set-by-proxy', '-H', 'Content-Type: application/ssml+xml',
+      '-H', 'X-Microsoft-OutputFormat: audio-24khz-48kbitrate-mono-mp3', '-H', 'User-Agent: society-app-demos', '--data-binary', ssml, '-o', f]);
+    if (r.status !== 0) { try { fs.unlinkSync(f); } catch (e) { /* none */ } throw new Error('voice: ' + String(r.stderr).trim()); }
+  }
+  const d = Number(spawnSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', f]).stdout.toString().trim()) || 0;
+  return { f, d };
+}
+
 // A small made-up proof-of-payment picture.
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
 
@@ -175,20 +205,27 @@ const ADMIN = {
     await pg.goto(`${BASE}/${side}/index.html`); await pg.waitForTimeout(1500);
     await pg.evaluate(() => ['welcome-x', 'inst-x'].forEach((id) => { const b = document.getElementById(id); if (b && b.offsetParent) b.click(); }));
     const t0 = (Date.now() - opened) / 1000;
-    try { await v.run(demo(pg)); } catch (e) { issues.push(`${name}: ${e.message.split('\n')[0]}`); }
+    const clips = [], clock = () => (Date.now() - opened) / 1000 - Math.max(0, t0 - 0.3);
+    try { await v.run(demo(pg, clock, clips)); } catch (e) { issues.push(`${name}: ${e.message.split('\n')[0]}`); }
     const vid = pg.video(); await ctx.close();
     const out = path.join(ROOT, side, 'how', name + '.mp4');
     fs.mkdirSync(path.dirname(out), { recursive: true });
     const raw = path.join(TMP, name + '.raw.webm');
     await vid.saveAs(raw); await vid.delete();
     // Small files for members on prepaid data: skip the loading at the start and compress. MP4 (H.264) plays on every phone.
-    const ff = require('child_process').spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-ss', String(Math.max(0, t0 - 0.3)), '-i', raw, '-c:v', 'libx264', '-crf', '32', '-preset', 'slow', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-an', out]);
-    if (ff.status !== 0) throw new Error('ffmpeg is needed to make the videos (apt-get install ffmpeg)');
+    // With a voiceover each clip is placed at the moment its caption appeared (adelay), then mixed into one quiet-free track.
+    const ins = clips.flatMap((c) => ['-i', c.f]);
+    const mix = clips.length ? ['-filter_complex', clips.map((c, k) => `[${k + 1}:a]adelay=${Math.round(c.at * 1000)}:all=1[a${k}]`).join(';') + ';' + clips.map((c, k) => `[a${k}]`).join('') + `amix=inputs=${clips.length}:normalize=0[aout]`,
+      '-map', '0:v', '-map', '[aout]', '-c:a', 'aac', '-b:a', '40k', '-ac', '1'] : ['-an'];
+    const ff = spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-ss', String(Math.max(0, t0 - 0.3)), '-i', raw, ...ins, '-c:v', 'libx264', '-crf', '32', '-preset', 'slow', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', ...mix, out]);
+    if (ff.status !== 0) throw new Error('ffmpeg failed (is it installed?): ' + String(ff.stderr).slice(0, 300));
     const kb = (f) => (fs.existsSync(f) ? (fs.statSync(f).size / 1024).toFixed(0) : '-').padStart(5);
     console.log(`${name.padEnd(12)} ${kb(out)} KB  ${v.title}`);
   };
-  for (const [n, v] of Object.entries(MEMBER)) if (!only || only === n) await record('member', n, v);
-  for (const [n, v] of Object.entries(ADMIN)) if (!only || only === n) await record('admin', n, v);
+  // A clip fetched for the first time pauses the recording for a moment, so a video with new clips is recorded once more.
+  const go = async (side, n, v) => { voiceMisses = 0; await record(side, n, v); if (voiceMisses) { console.log('  (new voice clips: recording again)'); await record(side, n, v); } };
+  for (const [n, v] of Object.entries(MEMBER)) if (!only || only === n) await go('member', n, v);
+  for (const [n, v] of Object.entries(ADMIN)) if (!only || only === n) await go('admin', n, v);
   await browser.close();
   fs.rmSync(TMP, { recursive: true, force: true });
   const bad = issues.filter((x) => x.includes(': ')); if (bad.length) { console.log('\nPROBLEMS:\n' + [...new Set(bad)].join('\n')); process.exit(1); }
