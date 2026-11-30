@@ -175,7 +175,14 @@ a.btn{text-decoration:none;padding-top:12px}
 .kv dd{margin:0;padding-bottom:10px;border-bottom:1px solid var(--line);font-size:18px;font-weight:700;color:var(--navy);overflow-wrap:anywhere}
 .kv dd:last-child{border-bottom:0}
 #rep-people .who{display:flex;flex-direction:column;align-items:flex-start;font-style:normal;text-align:left}
-#rep-people small{font-weight:500;font-size:15px}
+#rep-people{gap:0;border-top:1px solid var(--line)}
+#rep-people .choice span{min-height:64px;padding:10px 8px;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none}
+#rep-people .choice input:checked+span{background:var(--soft);color:var(--navy)}
+#rep-people .choice input:checked+span::before{border-color:var(--navy);background:radial-gradient(circle,var(--navy) 0 4px,transparent 5px)}
+#rep-people .choice input:disabled+span{opacity:.55}
+#rep-people .choice:focus-within{outline:0}
+#rep-people .choice:has(input:focus-visible){outline:3px solid var(--navy);outline-offset:-3px}
+#rep-people small{font-weight:500;font-size:15px;color:var(--muted)}
 #hist-credit .sech{margin-top:22px}
 .trk .th{font-size:16px;color:var(--muted)}
 .steps{display:flex;list-style:none;margin:12px 0 4px;padding:0}
