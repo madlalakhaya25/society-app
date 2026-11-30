@@ -189,6 +189,7 @@ export const adminDecidePayment = onCall(async (req) => {
           const amt = Number(c.amount || society.levy || 0);
           if ((member.calls || {})[c.id] || !(amt > 0) || Number(member.credit || 0) < amt) continue;
           member.credit = Number(member.credit) - amt;
+          member.creditLog = (member.creditLog || []).concat([{ amount: -amt, reason: `Used for ${c.id}`, by: 'The app', at: new Date() }]).slice(-20);
           member.calls = { ...(member.calls || {}), [c.id]: 'credit' };
           if (member.onHold && member.onHold.callId === c.id) delete member.onHold;
         }
@@ -623,6 +624,7 @@ async function applyCredit(sid, callId, amount) {
     const used = await withMember(sid, bp, async (m) => {
       if (m.status !== 'active' || (m.calls || {})[callId] || !(Number(m.credit || 0) >= amount)) return false;
       m.credit = Number(m.credit) - amount;
+      m.creditLog = (m.creditLog || []).concat([{ amount: -amount, reason: `Used for ${callId}`, by: 'The app', at: new Date() }]).slice(-20);
       m.calls = { ...(m.calls || {}), [callId]: 'credit' };
       return true;
     });

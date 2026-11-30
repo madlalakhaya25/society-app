@@ -1,0 +1,83 @@
+// Copyright (c) 2026 Khaya Madlala. All rights reserved.
+// Contributions paid in advance: who contributed to each call (paid directly or covered from advance),
+// and the advance pot (received, used, left, to be returned). Pure functions, so they can be tested with made-up data.
+import * as rules from './rules.js';
+
+const r2 = (n) => Math.round(n * 100) / 100;
+const day = (v) => { const t = rules.toMs(v); return t ? new Date(t + 2 * 36e5).toISOString().slice(0, 10) : ''; }; // South African date (UTC+2)
+const isAdv = (reason) => /^Paid .* in advance/.test(String(reason || ''));
+const isUsed = (reason) => /^Used for /.test(String(reason || ''));
+
+/** Today's date in South Africa. */
+export const saToday = (now = Date.now()) => new Date(now + 2 * 36e5).toISOString().slice(0, 10);
+
+/**
+ *   members:  member documents      calls: call documents      payments: confirmed payments ({ bp, k, amount, paidOn, decidedAt })
+ *   levy: the contribution amount   today: 'YYYY-MM-DD'
+ * Money in the pot: received (paid ahead by members, added by admins, less what admins took off) - used on calls = still held.
+ * Members who left have their credit shown separately: it is returned to them, not counted as available.
+ */
+export function advanceFigures({ members, calls, payments, levy, today }) {
+  levy = Number(levy || 0);
+  let receivedMember = 0, receivedAdmin = 0, removed = 0, creditAll = 0, left = 0, leftReturn = 0;
+  const holders = [], returning = [], per = {};
+  for (const m of members) {
+    const c = Number(m.credit || 0);
+    creditAll += c;
+    const who = { bp: m.bp, name: `${m.name || ''} ${m.surname || ''}`.trim(), credit: c };
+    if (m.status === 'left') { if (c > 0) { leftReturn += c; returning.push(who); } } else if (c > 0) {
+      left += c; holders.push({ ...who, whole: levy > 0 ? Math.floor(c / levy) : 0, rest: levy > 0 ? r2(c % levy) : c });
+    }
+    for (const e of m.creditLog || []) {
+      const a = Number(e.amount || 0), why = e.reason;
+      if (isUsed(why)) continue;
+      if (a > 0) { if (isAdv(why)) receivedMember += a; else receivedAdmin += a; } else removed += -a;
+    }
+    for (const [id, how] of Object.entries(m.calls || {})) {
+      per[id] = per[id] || { paid: 0, fromCredit: 0 };
+      if (how === 'credit') per[id].fromCredit += 1; else if (how === 'paid') per[id].paid += 1;
+    }
+  }
+  const callList = calls.map((c) => {
+    const p = per[c.id] || { paid: 0, fromCredit: 0 };
+    return { id: c.id, amount: Number(c.amount || 0), open: !!c.open, person: c.person || '', openedOn: day(c.openedAt), paid: p.paid, fromCredit: p.fromCredit, covered: p.paid + p.fromCredit };
+  }).sort((a, b) => (a.id < b.id ? -1 : 1));
+  const used = r2(callList.reduce((t, c) => t + c.fromCredit * c.amount, 0));
+  holders.sort((a, b) => b.credit - a.credit || (a.bp < b.bp ? -1 : 1));
+  returning.sort((a, b) => (a.bp < b.bp ? -1 : 1));
+  const expected = r2(receivedMember + receivedAdmin - removed - used);
+
+  // Today: who paid today (by payment date), new advances today, and credit used today (the real date when it was logged, else worked out).
+  const advDays = {};
+  for (const p of payments) if (p.k === 'A') (advDays[p.bp] = advDays[p.bp] || []).push(String(p.decidedOn || p.paidOn || ''));
+  const usedToday = { n: 0, amount: 0 };
+  const callById = Object.fromEntries(callList.map((c) => [c.id, c]));
+  for (const m of members) {
+    for (const [id, how] of Object.entries(m.calls || {})) {
+      if (how !== 'credit' || !callById[id]) continue;
+      const logged = (m.creditLog || []).find((e) => String(e.reason || '') === `Used for ${id}`);
+      let d = logged ? day(logged.at) : '';
+      if (!d) {
+        const opened = callById[id].openedOn, ds = (advDays[m.bp] || []).filter(Boolean).sort();
+        d = ds.some((x) => x <= opened) || !ds.length ? opened : (ds.find((x) => x >= opened) || opened);
+      }
+      if (d === today) { usedToday.n += 1; usedToday.amount += callById[id].amount; }
+    }
+  }
+  const direct = new Set(), advance = { n: 0, amount: 0 };
+  let directAmount = 0;
+  for (const p of payments) {
+    if (p.paidOn !== today) continue;
+    if (p.k === 'L') { direct.add(p.bp); directAmount += Number(p.amount || 0); } else if (p.k === 'A') { advance.n += levy > 0 ? Math.round(p.amount / levy) : 1; advance.amount += Number(p.amount || 0); }
+  }
+  return {
+    levy,
+    pot: {
+      receivedMember: r2(receivedMember), receivedAdmin: r2(receivedAdmin), removed: r2(removed), used, left: r2(left), leftReturn: r2(leftReturn),
+      whole: holders.reduce((t, h) => t + h.whole, 0), rest: r2(holders.reduce((t, h) => t + h.rest, 0)), holders: holders.length, returning: returning.length,
+      balanced: Math.abs(expected - creditAll) < 0.01, expected, creditAll: r2(creditAll),
+    },
+    holders, returning, calls: callList,
+    today: { date: today, paidDirect: direct.size, paidDirectAmount: r2(directAmount), fromAdvance: usedToday.n, fromAdvanceAmount: usedToday.amount, newAdvance: advance.n, newAdvanceAmount: r2(advance.amount), contributed: direct.size + usedToday.n },
+  };
+}
