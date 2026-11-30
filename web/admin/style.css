@@ -259,7 +259,7 @@ textarea{width:100%;padding:10px 12px;font:15px/1.4 ui-monospace,Menlo,monospace
 .imp-tip .mini{flex:none;min-width:84px;min-height:44px}
 #fam-all{margin-top:8px}
 .card.pay h2{font-size:19px}
-.pthumb{display:block;width:100%;height:150px;padding:0;margin:8px 0;border:2px solid var(--line);border-radius:12px;background:var(--page);overflow:hidden;cursor:zoom-in;font:inherit;color:var(--navy);font-weight:700}
+.pthumb{display:block;width:100%;height:130px;padding:0;margin:8px 0;border:2px solid var(--line);border-radius:12px;background:var(--page);overflow:hidden;cursor:zoom-in;font:inherit;color:var(--navy);font-weight:700}
 .pthumb img{width:100%;height:100%;object-fit:cover;display:block}
 .pthumb .pth{display:flex;align-items:center;justify-content:center;height:100%;color:var(--muted);font-size:15px}
 .pthumb.nothumb{display:flex;align-items:center;justify-content:center;height:100%;color:var(--navy);font-size:15px;text-decoration:underline}
@@ -348,7 +348,7 @@ details.how video{display:block;width:100%;max-width:360px;height:auto;margin:0 
 .picbox img{display:block;width:100%;max-width:540px;margin:0 auto 6px;border-radius:12px;box-shadow:var(--shadow)}
 fieldset.plain{border:0;padding:0;margin:0 0 6px}
 fieldset.plain legend{font-weight:700;margin-bottom:6px;color:var(--navy)}
-.readout{margin:10px 0 0}
+.readout{margin:6px 0 0}
 .readout .ro-h{font-weight:700;margin:0 0 4px;color:var(--navy)}
 ul.ro{list-style:none;margin:0 0 6px;padding:0}
 ul.ro li{padding:3px 0}
