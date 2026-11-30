@@ -125,6 +125,14 @@ export const helpInfo = onCall(async (req) => {
   return { helpCell: codes.normCell(s.helpCell) || '' };
 });
 
+/** What joining costs and gives, for the page people see before they join. Public: only these figures are returned. */
+export const joinInfo = onCall(async (req) => {
+  const sid = String(req.data?.sid || '');
+  if (!/^[a-z0-9-]{3,40}$/.test(sid)) throw new HttpsError('invalid-argument', 'Unknown society.');
+  const s = (await db().doc(`societies/${sid}`).get()).data() || {};
+  return { regFee: rules.feeInUse(s) ? Number(s.regFee) : 0, levy: Number(s.levy || 0), payout: Number(s.payout || 15000), family: 14, open: s.joinOpen !== false };
+});
+
 /** Full admins set (or clear) the help number. */
 export const adminSetHelpCell = onCall(async (req) => {
   const { sid, cell } = req.data || {};

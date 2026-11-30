@@ -51,6 +51,11 @@ header img{box-shadow:0 0 0 2px var(--gold2),0 0 0 4px var(--navy)}
 .tick path{fill:none;stroke:#fff;stroke-width:4;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:40;stroke-dashoffset:40;animation:tkdraw .45s .25s ease-out forwards}
 @keyframes tkpop2{from{transform:scale(.4);opacity:0}to{transform:none;opacity:1}}
 @keyframes tkdraw{to{stroke-dashoffset:0}}
+.facts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}
+.fact{background:#fff;border:1px solid #D7E1EA;border-radius:12px;padding:12px;box-shadow:var(--shadow)}
+.fact b{display:block;font-size:24px;font-weight:800;color:var(--navy);font-variant-numeric:tabular-nums}
+.fact span{font-size:14px;color:var(--muted)}
+#front .hero{margin:0 0 4px}
 /* Look picker */
 .looks{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .look{display:flex;flex-direction:column;align-items:flex-start;gap:8px;border:2px solid var(--border);border-radius:14px;background:#fff;color:var(--text);font:inherit;font-size:14px;font-weight:700;padding:10px;min-height:44px;cursor:pointer;text-align:left;position:relative}
