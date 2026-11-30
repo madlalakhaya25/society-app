@@ -12,7 +12,9 @@
 <meta name="theme-color" content="#14336B">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Busizwe">
+<script>try{var l=localStorage.getItem("look")||localStorage.getItem("look-soc");if(l)document.documentElement.dataset.look=l}catch(e){}</script>
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="theme.css">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
@@ -32,6 +34,7 @@
 <section class="card" id="v-home">
   <h1 tabindex="-1">How can we help?</h1>
   <div class="langrow hide" id="langrow"><label for="lang">Language · Ulimi · Puo</label><select id="lang"></select></div>
+  <details class="small hide" id="lookrow"><summary>Colours</summary><div id="lookpick"></div><button class="link inl hide" type="button" id="lookreset">Use the group's colours</button></details>
   <div class="paynow hide" id="paynow" role="note"></div>
   <div class="paystat hide" id="paystat" role="status" aria-live="polite"></div>
   <div class="welcome hide" id="welcome" role="note"><b>Welcome to the new member page.</b> It is faster and works on any phone. Sign in with the same BP number, cellphone and secret code as before. Tip: add it to your home screen so it opens like an app.<button type="button" class="wx" id="welcome-x" aria-label="Close this message">×</button></div>

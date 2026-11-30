@@ -12,7 +12,7 @@ export async function dailyCheck(now = Date.now()) {
   const socs = await env.db.collection('societies').get();
   for (const s of socs.docs) {
     const sid = s.id, society = s.data();
-    if (!(Number(society.regFee || 0) > 0) || society.regFeeLive === false) continue;
+    if (!rules.feeInUse(society)) continue;
     const ref = env.db.doc(`societies/${sid}/stats/daily`);
     const last = (await ref.get()).data() || {};
     if (last.day === dayKey(now)) continue;

@@ -3,6 +3,7 @@
 // member's own data.
 import { call, member, db, doc, getDoc, collection, query, where, getDocs, VERSION, trackView } from './backend.js';
 import { SOCIETY_ID, SOCIETY_NAME, LANGUAGE_PICKER } from './config.js';
+import { applyLook, setSocietyLook, chooseLook, hasOwnLook, lookPicker } from './ui.js';
 import { LANGS, startLang, setLang, watch, getLang, locale, toEnglish, t } from './i18n.js';
 
 const $ = (id) => document.getElementById(id);
@@ -223,8 +224,18 @@ async function loadSociety() {
   if (!member.token) return {}; // the society's details are shown once signed in
   SOC = (await getDoc(doc(db, `societies/${SID}`))).data() || {};
   if (SOC.name) setName(SOC.name);
+  setSocietyLook(SOC.look); paintLookPicker();
   return SOC;
 }
+/** "Colours" on the home page: this phone's own choice, or the society's look. */
+function paintLookPicker() {
+  const box = $('lookrow'); if (!box) return;
+  box.classList.toggle('hide', !member.token);
+  lookPicker($('lookpick'), (l) => { chooseLook(l); $('lookreset').classList.remove('hide'); });
+  $('lookreset').classList.toggle('hide', !hasOwnLook());
+  $('lookreset').onclick = () => { chooseLook(''); paintLookPicker(); };
+}
+applyLook();
 function setName(n) { $('sname').textContent = n; document.title = n; document.querySelectorAll('.socname').forEach((e) => { e.textContent = n; }); }
 if (SOCIETY_NAME) setName(SOCIETY_NAME);
 async function loadMe() {

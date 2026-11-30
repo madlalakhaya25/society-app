@@ -171,7 +171,7 @@ export const adminDecidePayment = onCall(async (req) => {
   await withMember(sid, bp, async (member, tx) => {
     const p = (await tx.get(pRef)).data();
     if (p.status !== 'to-check') fail('Another admin already dealt with this payment.');
-    if (decision === 'confirmed' && p.recordedBy === admin.email) fail('You recorded this cash yourself. A different admin must confirm it.');
+    if (decision === 'confirmed' && rules.sameAdmin(admin.email, p.recordedBy)) fail('You recorded this cash yourself. A different admin must confirm it.');
     tx.update(pRef, { status: decision, decidedBy: admin.name, decidedByEmail: admin.email, decidedAt: FieldValue.serverTimestamp() });
     if (decision === 'confirmed') {
       (p.items || []).forEach((it) => {
@@ -499,7 +499,7 @@ async function decideApproval(sid, admin, id, approve) {
   await withMember(sid, bp, async (m, tx) => {
     const a = (await tx.get(aRef)).data();
     if (a.status !== 'waiting') fail('Another admin already dealt with this.');
-    if (approve && a.keyedByEmail && a.keyedByEmail === admin.email) fail('You keyed this in yourself. A different admin must approve it.');
+    if (approve && a.keyedByEmail && rules.sameAdmin(admin.email, a.keyedByEmail)) fail('You keyed this in yourself. A different admin must approve it.');
     tx.update(aRef, { status: approve ? 'approved' : 'rejected', decidedBy: admin.name, decidedAt: FieldValue.serverTimestamp() });
     if (approve && a.kind === 'add') {
       const live = (m.family || []).filter((p) => !p.deceasedAt);
@@ -549,7 +549,7 @@ export const adminUpdateRequest = onCall(async (req) => {
     upd.callId = callId;
   } else if (status === 'paid' && old.status !== 'paid') {
     if (old.status !== 'approved') fail('Set the request to Approved first. A different admin then marks it Paid.');
-    if (old.approvedByEmail === admin.email) fail('You approved this request. A different admin must mark it Paid.');
+    if (rules.sameAdmin(admin.email, old.approvedByEmail)) fail('You approved this request. A different admin must mark it Paid.');
     if (!String(bankRef || '').trim()) fail('Type the bank payment reference before marking it Paid.');
     const t = await collectedFor(sid, old.callId);
     const most = Math.min(Number(society.payout || 15000), t.collected);
@@ -839,7 +839,7 @@ export const adminMember = onCall(async (req) => {
       if (((r && r.list) || []).filter((e) => e.st === 'active').length >= Number(society.maxMembers || 400)) fail('The main list is full.');
       m.status = 'active';
       const due = rules.regDueFrom(society);
-      if (due && (m.regFee || {}).status !== 'paid') m.regFee = { ...(m.regFee || {}), status: 'unpaid', due };
+      if (due && !rules.regPaid(m)) m.regFee = { ...(m.regFee || {}), status: 'unpaid', due };
       log(sid, admin, 'Moved from waiting list', B, tx);
     });
     return { ok: true };

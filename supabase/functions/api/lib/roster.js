@@ -12,11 +12,11 @@ function entry(m) {
   const fam = (m.family || []).filter((p) => !p.deceasedAt);
   return {
     bp: m.bp, g: groupOf(m), n: m.name || '', s: m.surname || '', c: m.cell || '', st: m.status || 'active',
-    fee: (m.regFee || {}).status === 'paid' ? 'paid' : 'unpaid',
+    fee: rules.regPaid(m) ? 'paid' : 'unpaid',
     fam: fam.length, nok: fam.some((p) => p.role === 'next-of-kin'),
     hold: !!(m.onHold && m.onHold.since), pc: Object.keys(m.calls || {}), cr: Number(m.credit || 0),
     fa: rules.fullyActive(m), j: rules.toMs(m.joinedAt) || 0,
-    fd: (m.regFee || {}).status === 'paid' ? 0 : rules.toMs((m.regFee || {}).due) || 0,
+    fd: rules.regPaid(m) ? 0 : rules.toMs((m.regFee || {}).due) || 0,
   };
 }
 

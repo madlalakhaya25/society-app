@@ -35,7 +35,7 @@ const ACTIONS = {
   joinSociety: admin.joinSociety, memberSaveFamily: family.memberSaveFamily, adminAllowFamily: family.adminAllowFamily,
   adminSendList: messages.adminSendList, adminSendInvite: messages.adminSendInvite, adminMarkSent: messages.adminMarkSent,
   adminMarkReminded: messages.adminMarkReminded, adminWeekly: messages.adminWeekly, adminSetNotice: messages.adminSetNotice, adminDuplicates: messages.adminDuplicates,
-  adminMoneyFigures: money.adminMoneyFigures, adminAdvanceFigures: money.adminAdvanceFigures, adminMarkSeen: money.adminMarkSeen, adminNotDuplicate: messages.adminNotDuplicate, helpInfo: messages.helpInfo, adminSetHelpCell: messages.adminSetHelpCell,
+  adminMoneyFigures: money.adminMoneyFigures, adminAdvanceFigures: money.adminAdvanceFigures, adminMarkSeen: money.adminMarkSeen, adminNotDuplicate: messages.adminNotDuplicate, helpInfo: messages.helpInfo, adminSetHelpCell: messages.adminSetHelpCell, adminSetLook: messages.adminSetLook,
 };
 
 const CORS = {

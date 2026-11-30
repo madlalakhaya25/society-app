@@ -1,0 +1,64 @@
+/* Shared look for both sites (identical copy in web/member and web/admin; CI checks they match).
+   Every colour comes from the Busizwe Phuthuma logo: navy #002F57, blue #2B70A4, orange #CC842C, gold #EBB963, silver-blue #A7D0ED, white.
+   Four looks, chosen with data-look on <html>: shweshwe (default), shweshwe-gold, sunrise, night. See ui.js. */
+:root{
+  --navy:#002F57;--navy2:#001F3A;--blue:#2B70A4;--silver:#A7D0ED;--gold:#CC842C;--gold2:#EBB963;
+  --goldtext:#8A5512;--goldtint:#FBF0DC;--text:#0B1D33;--muted:#4A5468;
+  --brand:var(--navy);--brand-ink:#fff;--shadow:0 1px 2px rgba(0,47,87,.07),0 6px 18px rgba(0,47,87,.07);
+  --bead-h:10px;
+  --bead:radial-gradient(circle,#EBB963 1.2px,transparent 1.6px) 0 0/8px 8px,#002F57;
+  --hero:radial-gradient(circle,rgba(235,185,99,.38) 1px,transparent 1.5px) 0 0/10px 10px,linear-gradient(160deg,#2B70A4,#002F57);
+  --hero-ink:#fff;--head-bg:#fff;--head-ink:var(--navy);--head-sub:var(--muted);
+}
+:root[data-look="shweshwe-gold"]{
+  --bead:radial-gradient(circle,#002F57 1.2px,transparent 1.6px) 0 0/8px 8px,#EBB963;
+  --hero:radial-gradient(circle,rgba(0,47,87,.22) 1px,transparent 1.5px) 0 0/10px 10px,linear-gradient(160deg,#F3CE8A,#EBB963 55%,#D99A45);
+  --hero-ink:#002F57;
+}
+:root[data-look="sunrise"]{
+  --bead-h:6px;--bead:linear-gradient(90deg,#002F57,#2B70A4 25%,#EBB963 45%,#CC842C 50%,#EBB963 55%,#2B70A4 75%,#002F57);
+  --hero:radial-gradient(130% 85% at 50% 118%,#EBB963 0 16%,#CC842C 30%,#2B70A4 60%,#002F57 86%);
+}
+:root[data-look="night"]{
+  --bead-h:8px;--bead:radial-gradient(circle,#A7D0ED 1px,transparent 1.6px) 0 0/16px 8px,radial-gradient(circle,#EBB963 1px,transparent 1.6px) 8px 0/16px 8px,#002F57;
+  --hero:radial-gradient(1px 1px at 12% 28%,#fff,transparent),radial-gradient(1.5px 1.5px at 30% 62%,#A7D0ED,transparent),radial-gradient(1px 1px at 46% 22%,#fff,transparent),radial-gradient(1.5px 1.5px at 60% 74%,#fff,transparent),radial-gradient(1px 1px at 88% 46%,#A7D0ED,transparent),linear-gradient(180deg,#00213F,#002F57 60%,#1F5F94);
+  --head-bg:#002F57;--head-ink:#fff;--head-sub:#A7D0ED;
+}
+/* The header: the bead strip replaces the old gold line. */
+header{background:var(--head-bg);border-bottom:0;position:relative}
+header::after{content:'';display:block;height:var(--bead-h);background:var(--bead)}
+header .t{color:var(--head-ink)}header .s,header .who{color:var(--head-sub)}
+header .hsign{background:transparent;color:var(--head-ink);border-color:var(--head-ink)}
+header img{box-shadow:0 0 0 2px var(--gold2),0 0 0 4px var(--navy)}
+:root[data-look="night"] header img{box-shadow:0 0 0 2px var(--silver)}
+/* Building blocks for the redesigned screens */
+.hero{position:relative;overflow:hidden;background:var(--hero);color:var(--hero-ink);border-radius:18px;padding:22px 18px 26px}
+.hero h2{color:inherit;margin:0 0 6px}.hero p{margin:0}
+.chip{display:inline-flex;align-items:center;gap:4px;font-size:13px;font-weight:700;border-radius:999px;padding:4px 10px;white-space:nowrap;background:var(--goldtint);color:var(--goldtext)}
+.chip.ok{background:#E1F4E8;color:#146C3C}.chip.warn{background:#FCEED6;color:#7A4A00}.chip.bad{background:#FDEBE9;color:#B42318}.chip.info{background:#E3F0FA;color:#1F5F94}
+/* Loader: the logo in a ring of orange and navy beads */
+#loader{background:rgba(242,246,250,.86)}
+.ldbox{box-shadow:var(--shadow)}
+.ldlogo::before{content:'';position:absolute;inset:-9px;border-radius:50%;background:repeating-conic-gradient(var(--gold) 0 10deg,transparent 10deg 30deg,var(--navy) 30deg 40deg,transparent 40deg 60deg);-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 8px),#000 calc(100% - 7px));mask:radial-gradient(farthest-side,transparent calc(100% - 8px),#000 calc(100% - 7px));animation:spn 3.2s linear infinite}
+.ldlogo::after{border-color:rgba(204,132,44,.35)}
+#loadtxt{color:var(--navy)}
+@keyframes spn{to{transform:rotate(360deg)}}
+@keyframes ldpulse{0%,100%{transform:scale(1)}50%{transform:scale(.93)}}
+@keyframes ldring{0%{transform:scale(.85);opacity:.9}100%{transform:scale(1.15);opacity:0}}
+/* Drawn tick and counting numbers (see ui.js) */
+.tick{width:56px;height:56px}
+.tick circle{fill:#146C3C;transform-origin:center;animation:tkpop2 .35s ease-out both}
+.tick path{fill:none;stroke:#fff;stroke-width:4;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:40;stroke-dashoffset:40;animation:tkdraw .45s .25s ease-out forwards}
+@keyframes tkpop2{from{transform:scale(.4);opacity:0}to{transform:none;opacity:1}}
+@keyframes tkdraw{to{stroke-dashoffset:0}}
+/* Look picker */
+.looks{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.look{display:flex;flex-direction:column;align-items:flex-start;gap:8px;border:2px solid var(--border);border-radius:14px;background:#fff;color:var(--text);font:inherit;font-size:14px;font-weight:700;padding:10px;min-height:44px;cursor:pointer;text-align:left;position:relative}
+.look i{display:block;width:100%;height:30px;border-radius:8px;border:1px solid #D7E1EA}
+.look[aria-pressed="true"]{border-color:var(--gold);box-shadow:0 0 0 3px var(--goldtint)}
+.look[aria-pressed="true"]::after{content:'✓';color:#146C3C;position:absolute;right:10px;bottom:8px}
+.look.lk-shweshwe i{background:radial-gradient(circle,#EBB963 1.3px,transparent 1.7px) 0 0/6px 6px,#002F57}
+.look.lk-shweshwe-gold i{background:radial-gradient(circle,#002F57 1.3px,transparent 1.7px) 0 0/6px 6px,#EBB963}
+.look.lk-sunrise i{background:radial-gradient(circle at 50% 110%,#EBB963 0 22%,#CC842C 40%,#2B70A4 70%,#002F57 90%)}
+.look.lk-night i{background:radial-gradient(1px 1px at 25% 30%,#fff,transparent),radial-gradient(1px 1px at 55% 70%,#A7D0ED,transparent),radial-gradient(circle at 80% 40%,#EBB963 0 4px,transparent 5px),#002F57}
+@media (prefers-reduced-motion:reduce){.ldlogo::before{animation-duration:6s}.tick circle,.tick path{animation:none;stroke-dashoffset:0}}

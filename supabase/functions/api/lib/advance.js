@@ -19,9 +19,8 @@ export const saToday = (now = Date.now()) => new Date(now + 2 * 36e5).toISOStrin
  * Who owes a call: active members who have paid the registration fee (when the fee is in use) and joined before it opened.
  */
 export function owesCall(member, call, society = {}) {
-  const feeInUse = Number(society.regFee || 0) > 0 && society.regFeeLive !== false;
   const joined = rules.toMs(member.joinedAt), opened = rules.toMs(call.openedAt);
-  return member.status === 'active' && (!feeInUse || (member.regFee || {}).status === 'paid') && (!joined || !opened || joined <= opened);
+  return member.status === 'active' && (!rules.feeInUse(society) || rules.regPaid(member)) && (!joined || !opened || joined <= opened);
 }
 export function advanceFigures({ members, calls, payments, levy, today, society = {} }) {
   levy = Number(levy || 0);

@@ -15,7 +15,8 @@ jobs:
         with: { node-version: 22 }
       - run: npm test --prefix tests
       - name: Both sites use the same server module
-        run: cmp web/member/backend.js web/admin/backend.js
+        run: |
+          for f in backend.js theme.css ui.js; do cmp web/member/$f web/admin/$f; done
       - name: Site and server scripts parse, with no merge leftovers
         run: |
           ! grep -rnE '^(<<<<<<<|>>>>>>>|=======$)' web supabase tests tools

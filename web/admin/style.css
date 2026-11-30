@@ -72,14 +72,10 @@ summary{cursor:pointer;font-weight:700;color:var(--navy);padding:8px 0}
 #loader.hide{display:none}
 .ldbox{background:#fff;border-radius:14px;padding:22px 26px;text-align:center;box-shadow:0 6px 24px rgba(20,51,107,.18);max-width:260px}
 .ldbox p{margin:10px 0 0}
-#loadtxt{font-weight:600;color:#14336B;margin-top:16px}
+#loadtxt{font-weight:600;color:var(--navy);margin-top:16px}
 .ldlogo{position:relative;width:84px;height:84px;margin:0 auto 4px}
-.ldlogo::before{content:'';position:absolute;inset:-8px;border-radius:50%;background:conic-gradient(from 0deg,rgba(227,155,45,0) 0deg,#E39B2D 120deg,#14336B 300deg,rgba(20,51,107,0) 360deg);-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 6px),#000 calc(100% - 5px));mask:radial-gradient(farthest-side,transparent calc(100% - 6px),#000 calc(100% - 5px));animation:ldspin 1s linear infinite}
-.ldlogo::after{content:'';position:absolute;inset:-16px;border-radius:50%;border:2px solid rgba(227,155,45,.35);animation:ldring 1.6s ease-out infinite}
 .ldlogo img{position:relative;display:block;width:84px;height:84px;border-radius:50%;object-fit:cover;background:#fff;box-shadow:0 2px 10px rgba(20,51,107,.25);animation:ldpulse 1.6s ease-in-out infinite}
 @keyframes ldspin{to{transform:rotate(360deg)}}
-@keyframes ldpulse{0%,100%{transform:scale(1)}50%{transform:scale(.93)}}
-@keyframes ldring{0%{transform:scale(.85);opacity:.9}100%{transform:scale(1.15);opacity:0}}
 @media (prefers-reduced-motion:reduce){.ldlogo::before{animation-duration:2.5s}.ldlogo::after,.ldlogo img{animation:none}}
 /* ===== v2 design layer ===== */
 :root{--navy2:#0D2350;--wa:#157A3F;--goldtint:#FDF1DE;--sh1:0 1px 2px rgba(20,51,107,.06),0 3px 12px rgba(20,51,107,.05)}
@@ -183,8 +179,8 @@ a.btn{display:flex;align-items:center;justify-content:center;text-decoration:non
 .swipe .swk{position:absolute;left:4px;top:4px;width:48px;height:48px;border-radius:11px;background:#fff;color:var(--ok);display:flex;align-items:center;justify-content:center;font-size:30px;font-weight:800;cursor:grab;touch-action:none}
 .swipe:not(.drag) .swk{transition:transform .2s}
 .swipe:focus-visible{outline:3px solid var(--navy);outline-offset:2px}
-#undo{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:70;display:flex;align-items:center;gap:14px;background:var(--navy2,#0D2350);color:#fff;padding:8px 8px 8px 18px;border-radius:14px;font-weight:600;box-shadow:0 10px 30px rgba(13,35,80,.35);max-width:92%}
-#undo button{min-height:44px;padding:0 18px;border:0;border-radius:10px;background:var(--gold);color:#14336B;font:inherit;font-weight:800;cursor:pointer}
+#undo{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:70;display:flex;align-items:center;gap:14px;background:var(--navy2,var(--navy2));color:#fff;padding:8px 8px 8px 18px;border-radius:14px;font-weight:600;box-shadow:0 10px 30px rgba(13,35,80,.35);max-width:92%}
+#undo button{min-height:44px;padding:0 18px;border:0;border-radius:10px;background:var(--gold);color:var(--navy);font:inherit;font-weight:800;cursor:pointer}
 #undo::after{content:'';position:absolute;left:12px;right:12px;bottom:3px;height:3px;border-radius:2px;background:var(--gold);transform-origin:left;animation:unw 5s linear forwards}
 @keyframes unw{to{transform:scaleX(0)}}
 @media (prefers-reduced-motion:reduce){#undo::after{animation:none}}
@@ -260,7 +256,7 @@ textarea{width:100%;padding:10px 12px;font:15px/1.4 ui-monospace,Menlo,monospace
 /* ===== Our society and the team's week ===== */
 .impact:empty{display:none}
 .impact{margin-top:18px;display:grid;gap:10px}
-.imp-soc{background:linear-gradient(135deg,#14336B,#24508F);color:#fff;border-radius:16px;padding:14px 16px}
+.imp-soc{background:linear-gradient(135deg,var(--navy),#24508F);color:#fff;border-radius:16px;padding:14px 16px}
 .imp-h{font-size:13px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:#F5C77E;margin-bottom:8px}
 .imp-row{display:flex;align-items:center;gap:14px}
 .imp-soc .ring .rbg{stroke:rgba(255,255,255,.22)}.imp-soc .ring text{fill:#fff}

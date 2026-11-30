@@ -365,4 +365,6 @@ export default {
   "Type this as the reference when you pay, so we can find your payment on the bank statement.": "Kwala se jaaka referense fa o duela, gore re bone tuelo ya gago mo setatamenteng sa banka.",
   "Payment {no} (R{amount}) arrived and is being checked. You do not need to send it again.": "Tuelo {no} (R{amount}) e fitlhile mme e a tlhatlhobiwa. Ga o tlhoke go e romela gape.",
   "Thank you! Payment {no} (R{amount}) is confirmed.": "Re a leboga! Tuelo {no} (R{amount}) e netefaditswe.",
+  "Colours": "Mebala",
+  "Use the group's colours": "Dirisa mebala ya setlhopha"
 };
