@@ -887,8 +887,9 @@ export const adminRegExtend = onCall(async (req) => {
 async function applyHolds(sid, now = Date.now()) {
   const calls = (await db().collection(`societies/${sid}/calls`).where('open', '==', true).get()).docs.map((d) => ({ id: d.id, ...d.data() }));
   if (!calls.length) return 0;
-  const members = (await db().collection(`societies/${sid}/members`).where('status', '==', 'active').get()).docs.map((d) => d.data());
-  const due = rules.holdsDue(members.filter((m) => !m.onHold), calls, now);
+  const [mSnap, sSnap] = await Promise.all([db().collection(`societies/${sid}/members`).where('status', '==', 'active').get(), db().doc(`societies/${sid}`).get()]);
+  const members = mSnap.docs.map((d) => d.data());
+  const due = rules.holdsDue(members.filter((m) => !m.onHold), calls, now, sSnap.data() || {});
   let n = 0;
   for (const bp of Object.keys(due)) {
     await withMember(sid, bp, async (m, tx) => {

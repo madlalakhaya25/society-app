@@ -105,6 +105,7 @@ function requestReview({ member, person, dod, claimantCell, society = {}, feePai
   const day = (t) => new Date(t).toISOString().slice(0, 10);
   const dodT = Date.parse(dod + 'T12:00:00+02:00');
   const added = toMs(person.addedAt);
+  if (member.status && member.status !== 'active') warn.push(member.status === 'waiting' ? 'Member is on the waiting list, not the main list' : `Member status is "${member.status}"`);
   if (person.role === 'Main member') ok.push('The main member themself');
   else if (added && dodT < added - DAY) warn.push(`Date of death is before this person was listed (${day(added)})`);
   else if (added) ok.push(`On the family list since ${day(added)}`);
@@ -187,10 +188,12 @@ function saIdOk(id) {
 }
 
 /**
- * Who should go on hold: active members who have not paid an open call 48 hours after it opened.
+ * Who should go on hold: members who owe an open call and have not paid it by its due date (48 hours after it opened).
+ * A member owes a call when they are active, joined before it opened and (while the registration fee is in use) have paid
+ * the registration fee: the same members the admins' counts and reminders use (decided 30 Nov).
  * Returns { bp: callId } for members to put on hold.
  */
-function holdsDue(members, openCalls, now) {
+function holdsDue(members, openCalls, now, society = {}) {
   const out = {};
   openCalls.forEach((c) => {
     const due = toMs(c.due);
@@ -198,6 +201,7 @@ function holdsDue(members, openCalls, now) {
     members.forEach((m) => {
       if (m.status !== 'active' || (m.calls || {})[c.id] || out[m.bp]) return;
       if (toMs(m.joinedAt) > toMs(c.openedAt)) return; // joined after the call opened
+      if (feeInUse(society) && !regPaid(m)) return; // registration not paid: does not owe contributions yet
       out[m.bp] = c.id;
     });
   });
