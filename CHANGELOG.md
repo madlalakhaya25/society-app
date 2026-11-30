@@ -2,6 +2,15 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.39.1] - 2026-11-30
+
+### Changed
+- More of the app follows the chosen look: the page background, the edge of cards and tiles, the tile accent and icon colour, the main buttons, the numbers and the heading underline now change with Shweshwe navy, Shweshwe gold, Sunrise and Night sky, on both the member and admin pages.
+- The screens check can show every screen in one look (`LOOK=night`, see `tests/screens/README.md`).
+
+### Fixed
+- The browser walk-through ticks the new "I accept the rules" box on the Join screen.
+
 ## [1.39.0] - 2026-11-30
 
 Release 2.0, step 3 (first part): the member Home.

@@ -30,3 +30,7 @@ Add the view name to the list in `shoot.cjs`. If the screen calls a server actio
 
 `node tests/screens/nav.cjs` (same server as above) checks that every member and admin inner screen has a Back button and that the phone's
 Back button returns to the screen before. It runs in CI after the screens check.
+
+## Looks
+
+`LOOK=night W=360 node tests/screens/shoot.cjs` shows every screen in that look (`shweshwe`, `shweshwe-gold`, `sunrise`, `night`).
