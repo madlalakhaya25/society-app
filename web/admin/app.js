@@ -352,7 +352,7 @@ function payoutPanel(x, i) {
   const form = (v) => `<label for="pa${i}">Amount for the family (R)</label><input id="pa${i}" inputmode="numeric" value="${esc(v.amount || most || '')}">
     <label for="pt${i}">Paid to (name)</label><input id="pt${i}" value="${esc(v.paidTo || x.claimant || '')}">
     <label for="pk${i}">Bank and account number</label><input id="pk${i}" value="${esc(v.account || '')}" autocomplete="off">
-    <button class="btn" type="button" data-pp="${i}">${p ? 'Save changes: approvals start again' : 'Send to the approvers'}</button>`;
+    <button class="btn" type="button" data-pp="${i}">${p ? 'Save: approvals start again' : 'Send to the approvers'}</button>`;
   const head = `<h2 class="sec">Pay the family</h2><div class="card infocard">${kv([['Collected so far', `${R(got.amount)} from ${got.n} members`], ['Family receives', `${R(most)} (what was collected, up to ${R(limit)})`]])}</div>`;
   if (list.length < 2) return head + `<p class="err">${S.me.owner ? 'First choose who approves payouts, under Admins and PINs.' : 'The owner must first choose who approves payouts.'}</p>`;
   if (!p) return head + form({});
