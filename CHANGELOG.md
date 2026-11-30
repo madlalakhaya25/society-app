@@ -2,6 +2,17 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.34.0] - 2026-11-30
+
+### Added
+- Admin "Money check" (full admins; Home → Messages and checks). Choose the bank statement PDF (read on the phone, never saved or sent) and it shows: the balance when cover started and now; what the bank received against what the app records (registration fees, contributions, everything), including credit admins added; money out and bank charges since cover started; what each contribution call has collected and the prepaid credit still waiting. Statement lines are matched to payments by BP number or name, and what is left is grouped: in the bank but not in the app, paid twice, payer not identified, odd amounts, and in the app but not in the bank. A work list can be downloaded for Excel.
+- "Mark as seen": adds a note to payments that were found on the statement (`seenOnStatement`). Nothing about the money changes.
+- Server: `adminMoneyFigures` and `adminMarkSeen` (full admins only).
+- Tests: the statement reading and matching (`tests/unit/reconcile.test.mjs`), the two server actions (`tests/int/money.test.mjs`), and the Money check screen with a stand-in PDF reader (`tests/screens/nav.cjs`).
+
+### Changed
+- Admin screens show the payment method "Cash to an admin" as "Sent through an admin": members send the proof or the EFT through an admin, not cash. The stored word is unchanged.
+
 ## [1.33.1] - 2026-11-30
 
 ### Fixed

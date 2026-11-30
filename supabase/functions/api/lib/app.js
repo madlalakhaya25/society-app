@@ -16,6 +16,7 @@ import * as messages from './messages.js';
 import { dailyCheck } from './daily.js';
 import * as ideas from './ideas.js';
 import * as usage from './usage.js';
+import * as money from './money.js';
 import * as codes from './codes.js';
 import { VERSION } from './version.js';
 
@@ -34,7 +35,7 @@ const ACTIONS = {
   joinSociety: admin.joinSociety, memberSaveFamily: family.memberSaveFamily, adminAllowFamily: family.adminAllowFamily,
   adminSendList: messages.adminSendList, adminSendInvite: messages.adminSendInvite, adminMarkSent: messages.adminMarkSent,
   adminMarkReminded: messages.adminMarkReminded, adminWeekly: messages.adminWeekly, adminSetNotice: messages.adminSetNotice, adminDuplicates: messages.adminDuplicates,
-  adminNotDuplicate: messages.adminNotDuplicate, helpInfo: messages.helpInfo, adminSetHelpCell: messages.adminSetHelpCell,
+  adminMoneyFigures: money.adminMoneyFigures, adminMarkSeen: money.adminMarkSeen, adminNotDuplicate: messages.adminNotDuplicate, helpInfo: messages.helpInfo, adminSetHelpCell: messages.adminSetHelpCell,
 };
 
 const CORS = {
