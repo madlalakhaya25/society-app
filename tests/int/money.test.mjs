@@ -1,0 +1,56 @@
+// Copyright (c) 2026 Khaya Madlala. All rights reserved.
+// Money check: the app's figures for comparing with the bank statement, and marking payments as seen on it.
+import test from 'node:test';
+import assert from 'node:assert';
+import { client, seed, readDoc, newSid, adminToken, errOf } from './helpers.mjs';
+
+const SID = newSid('money');
+const E = `a-${SID.slice(-6)}@test.local`;
+const A = client();
+const member = (n, extra) => ({ bp: `BP-000${n}`, name: `Member${n}`, surname: 'Moneytest', cell: `082123000${n}`, status: 'active', joinedAt: new Date('2026-10-01'), regFee: { status: 'paid' }, popia: { version: '2026-11' }, family: [], ...extra });
+
+test.before(async () => {
+  await seed({
+    [`societies/${SID}`]: { name: 'Money Test', regFee: 65, levy: 75, coverFrom: '2026-11-23', maxMembers: 10, popiaVersion: '2026-11', owners: [E] },
+    [`societies/${SID}/admins/${E}`]: { email: E, name: 'Admin A', role: 'full' },
+    [`societies/${SID}/members/BP-0001`]: member(1, {
+      credit: 75, calls: { 'L-0001': 'credit' },
+      creditLog: [
+        { amount: 150, reason: 'Paid 2 contributions in advance (P-0001)', by: 'Admin A', at: new Date('2026-11-24') },
+        { amount: 75, reason: 'Paid twice on the bank statement', ref: 'P-0001', by: 'Admin A', at: new Date('2026-11-25') },
+        { amount: -75, reason: 'Used for L-0001', by: 'Admin A', at: new Date('2026-11-28') },
+      ],
+    }),
+    [`societies/${SID}/members/BP-0002`]: member(2, { calls: { 'L-0001': 'paid' } }),
+    [`societies/${SID}/payments/P-0001`]: { no: 'P-0001', bp: 'BP-0001', amount: 150, paidOn: '2026-11-24', method: 'EFT', status: 'confirmed', items: ['ADV2'] },
+    [`societies/${SID}/payments/P-0002`]: { no: 'P-0002', bp: 'BP-0002', amount: 75, paidOn: '2026-11-28', method: 'Cash to an admin', status: 'confirmed', items: ['L-0001'] },
+    [`societies/${SID}/payments/P-0003`]: { no: 'P-0003', bp: 'BP-0002', amount: 65, paidOn: '2026-11-03', method: 'EFT', status: 'to-check', items: ['REG'] },
+    [`societies/${SID}/calls/L-0001`]: { id: 'L-0001', amount: 75, open: true, person: 'Test Person', openedAt: new Date('2026-11-27') },
+  });
+});
+
+test('the app figures: confirmed payments, credit and what a contribution call has collected', async () => {
+  A.asAdmin(await adminToken(E)); await A.call('adminActivate', {}); await A.call('adminAcceptPopia', { sid: SID, agree: true });
+  const f = await A.call('adminMoneyFigures', { sid: SID });
+  assert.deepStrictEqual([f.regFee, f.levy, f.coverFrom], [65, 75, '2026-11-23']);
+  assert.deepStrictEqual(f.payments.map((p) => [p.no, p.k, p.amount, p.seen]), [['P-0001', 'A', 150, false], ['P-0002', 'L', 75, false]], 'only confirmed payments');
+  assert.strictEqual(f.creditNow, 75);
+  assert.strictEqual(f.creditMembers, 1);
+  assert.deepStrictEqual(f.creditEntries.map((e) => [e.amount, e.auto]), [[150, true], [75, false], [-75, false]]);
+  assert.deepStrictEqual(f.calls.map((c) => [c.id, c.paid, c.fromCredit]), [['L-0001', 1, 1]]);
+});
+
+test('payments can be marked as seen on a statement; only confirmed payments, and nothing about the money changes', async () => {
+  assert.match(await errOf(A.call('adminMarkSeen', { sid: SID, nos: ['bad'], from: '2026-11-03', to: '2026-11-30' })), /Choose up to 600/);
+  assert.match(await errOf(A.call('adminMarkSeen', { sid: SID, nos: ['P-0001'], from: 'x', to: '2026-11-30' })), /statement dates/);
+  const r = await A.call('adminMarkSeen', { sid: SID, nos: ['P-0001', 'P-0002', 'P-0003', 'P-0099'], from: '2026-11-03', to: '2026-11-30' });
+  assert.strictEqual(r.marked, 2, 'the waiting payment and the missing one are skipped');
+  const p1 = await readDoc(`societies/${SID}/payments/P-0001`);
+  assert.strictEqual(p1.seenOnStatement.from, '2026-11-03');
+  assert.strictEqual(p1.amount, 150);
+  assert.strictEqual(p1.status, 'confirmed');
+  assert.strictEqual((await readDoc(`societies/${SID}/payments/P-0003`)).seenOnStatement, undefined);
+  assert.strictEqual((await readDoc(`societies/${SID}/members/BP-0001`)).credit, 75);
+  const f = await A.call('adminMoneyFigures', { sid: SID });
+  assert.deepStrictEqual(f.payments.map((p) => p.seen), [true, true]);
+});

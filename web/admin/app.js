@@ -3,6 +3,7 @@
 // role on every request (limited admins never see money) and logs every change.
 import { call, admin, isLocal, VERSION, trackView, db, doc, getDoc, collection, query, where, orderBy, limit, getDocs } from './backend.js';
 import { SOCIETY_ID, SOCIETY_NAME } from './config.js';
+import { parseStatement, reconcile } from './reconcile.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -17,6 +18,8 @@ const R = (n) => 'R' + Number(n || 0).toLocaleString('en-ZA');
 const itemText = (it) => (it === 'REG' ? 'Registration fee' : /^ADV[1-6]$/.test(it) ? `${it[3]} contribution${it[3] > 1 ? 's' : ''} paid in advance` : 'Contribution ' + it);
 const wa = (cell, msg) => { const c = String(cell || '').replace(/\D/g, ''); return c.length === 10 ? 'https://wa.me/27' + c.slice(1) + '?text=' + encodeURIComponent(msg) : ''; };
 const first = (n) => String(n || '').split(' ')[0];
+/** How a payment method reads on screen. The stored word stays as it is: members tell us they sent the proof or the EFT through an admin, not cash. */
+const methodLabel = (m) => (m === 'Cash to an admin' ? 'Sent through an admin' : m || '');
 /** Sentence case for a stored word such as "to-check" or "active": first letter capital, dashes as spaces. */
 const sc = (s) => { const v = String(s ?? '').replace(/-/g, ' '); return v.charAt(0).toUpperCase() + v.slice(1); };
 
@@ -35,10 +38,10 @@ function runBg(name, data, onOk, onFail) { run(name, data, false).then(onOk || (
 window.__screen = () => S.cur || '';
 window.__sid = () => S.sid;
 function view(html) { flushUndo(); S.cur = ''; $('app').innerHTML = html; $('app').focus(); window.scrollTo(0, 0); paintNav(); }
-/** The "‹ Home" link only where it goes somewhere else: the bottom bar already has Home. */
-const back = (to = 'home', label = 'Home') => (to === 'home' ? '' : `<button class="back" type="button" data-go="${to}">‹ ${label}</button>`);
+/** The "‹ Home" (or parent) button at the top of every inner screen. It goes to the screen its label names. */
+const back = (to = 'home', label = 'Home') => `<button class="back" type="button" data-go="${to}">‹ ${label}</button>`;
 /** Bottom bar for signed-in admins: Home, To do (with the number waiting), Find, Money. Hidden on sign-in and POPIA screens. */
-const NAV_GROUP = { home: 'home', todo: 'todo', find: 'find', reg: 'find', nofam: 'find', calls: 'calls', report: 'calls', quick: 'calls' };
+const NAV_GROUP = { home: 'home', todo: 'todo', find: 'find', reg: 'find', nofam: 'find', calls: 'calls', report: 'calls', quick: 'calls', reconcile: 'calls' };
 function paintNav() {
   const nav = $('botnav'); if (!nav) return;
   const show = !!S.me && !S.nonav; S.nonav = false;
@@ -217,6 +220,7 @@ async function home() {
       ${tile('paused', 'i-bell', 'Paused members', s.paused)}
       ${tile('dups', 'i-dups', 'Listed twice')}
       ${tile('deposits', 'i-chart', 'Bank deposits')}
+      ${full() ? tile('reconcile', 'i-coins', 'Money check', null, 'fin') : ''}
       ${tile('notice', 'i-bell', 'Member notice' + (S.soc.notice ? ' <span class="badge">On</span>' : ''))}</div>
     <h2 class="sec">Numbers</h2>
     <div class="stats">${stat(s.active, 'Active members')}${stat(s.paused, 'Paused')}${stat(Math.max(0, s.max - s.all), 'Places left')}${stat(s.waiting, 'Waiting list')}${s.hold ? stat(s.hold, 'Support on hold') : ''}${homeCharts(s)}</div>
@@ -283,7 +287,7 @@ function payCard(x, i) {
   const proof = isImg ? `<button type="button" class="pthumb" data-file="${esc(x.file)}" data-thumb="${esc(x.file)}" aria-label="Open the proof of payment"><span class="pth">Loading proof…</span></button>` : slipBtn(x, 'View proof of payment');
   return `<div class="card pay"><h2 style="margin-top:0">${esc(x.member)} · ${R(x.amount)}</h2>
     ${proof}
-    <p class="pfor"><b>${esc((x.items || []).map(itemText).join(', '))}</b><br>Paid ${esc(x.paidOn || '')}${x.method ? ' · ' + esc(x.method) : ''}</p>
+    <p class="pfor"><b>${esc((x.items || []).map(itemText).join(', '))}</b><br>Paid ${esc(x.paidOn || '')}${x.method ? ' · ' + esc(methodLabel(x.method)) : ''}</p>
     <p class="muted pgrey">${esc(x.no)} · ${esc(x.bp)}${x.from && x.from !== x.member ? ' · From ' + esc(x.from) : ''} · Sent ${esc(fmtWhen(x.receivedAt))}</p>
     ${checkingNow(x) ? `<p class="chk">👀 ${esc(x.checking.by)} is checking this (${esc(ago(x.checking.at))})</p>` : ''}
     ${x.checks ? `<div class="warn">${esc(x.checks)}</div>` : ''}
@@ -902,8 +906,8 @@ function bpLines(free) {
     return { e, amount, line: L.l, date: L.d ? new Date(L.d).toISOString().slice(0, 10) : '' };
   }).filter(Boolean);
 }
-/** The text of a statement PDF, one line per transaction row (read on this phone with pdf.js; nothing is uploaded). */
-async function pdfLines(file) {
+/** Every row of text in a statement PDF (read on this phone with pdf.js; nothing is uploaded). */
+async function pdfRows(file) {
   busy(true);
   try {
     if (!window.pdfjsLib) {
@@ -922,11 +926,71 @@ async function pdfLines(file) {
       }
       rows.sort((a, b) => b.y - a.y).forEach((r) => out.push(r.parts.sort((a, b) => a.x - b.x).map((p) => p.s).join('  ')));
     }
-    const lines = out.filter((l) => /\b\d{1,2}[/.-]\d{1,2}[/.-]20\d\d\b|\b20\d\d[/.-]\d{1,2}[/.-]\d{1,2}\b/.test(l) && /\d[.,]\d{2}\b/.test(l) && !/Balance:|From Date|To Date|Print Date/i.test(l));
-    if (!lines.length) throw new Error('No transactions were found in that PDF.');
-    toast(`${lines.length} transactions read from the PDF.`);
-    return lines.join('\n');
+    return out;
   } finally { busy(false); }
+}
+/** The transaction rows of a statement PDF, one line per row. */
+async function pdfLines(file) {
+  const out = await pdfRows(file);
+  const lines = out.filter((l) => /\b\d{1,2}[/.-]\d{1,2}[/.-]20\d\d\b|\b20\d\d[/.-]\d{1,2}[/.-]\d{1,2}\b/.test(l) && /\d[.,]\d{2}\b/.test(l) && !/Balance:|From Date|To Date|Print Date/i.test(l));
+  if (!lines.length) throw new Error('No transactions were found in that PDF.');
+  toast(`${lines.length} transactions read from the PDF.`);
+  return lines.join('\n');
+}
+/* ---------- money check: the bank statement against what the app records ---------- */
+/** Read-only. Only "Mark as seen" saves anything (a note on each payment); the statement itself is never saved or sent. */
+async function reconcileView() {
+  if (!full()) return home();
+  view(`<section>${back()}<h1>Money check</h1>
+    <div class="card"><p>Compare your bank statement with what the app records. Nothing changes unless you tap "Mark as seen" at the end.</p>
+    <p class="muted">The statement is only read on this phone. It is not saved or sent anywhere. Use the Capitec statement PDF.</p>
+    <label for="mc-f" class="mini alt" style="display:inline-flex;margin-top:8px">Choose the statement PDF</label><input id="mc-f" type="file" accept="application/pdf,.pdf" class="sr-only"></div><div id="mc-out"></div></section>`);
+  await loadRoster().catch(() => {});
+  $('mc-f').onchange = async () => {
+    const f = $('mc-f').files[0]; if (!f) return;
+    try {
+      const parsed = parseStatement(await pdfRows(f));
+      if (!parsed.lines.length) throw new Error('No transactions were found in that PDF.');
+      busy(true); let fig; try { fig = await run('adminMoneyFigures', {}, false); } finally { busy(false); }
+      renderMoney(reconcile({ parsed, figures: fig, roster: S.roster || [], coverFrom: fig.coverFrom || parsed.from }), parsed, fig);
+    } catch (e) { toast(e.message); }
+  };
+}
+const MC_GROUPS = [
+  ['A', 'In the bank, member known, not in the app'], ['B', 'Paid twice (an extra registration fee)'], ['C', 'In the bank, payer not identified'],
+  ['D', 'Odd amounts'], ['E', 'In the app, not found in the bank'],
+];
+function renderMoney(res, parsed, fig) {
+  const t = res.totals, c = res.cover, g = res.groups;
+  const row = (label, val, extra = '') => `<div class="urow"><span>${label}</span><span><b>${val}</b>${extra}</span></div>`;
+  const diff = (bank, app) => { const d = Math.round((bank - app) * 100) / 100; return d === 0 ? ' <span class="chip ok">Matches</span>' : ` <span class="chip ${d > 0 ? 'warn' : 'bad'}">${d > 0 ? 'Bank has ' + R(d) + ' more' : 'App has ' + R(-d) + ' more'}</span>`; };
+  const calls = (fig.calls || []).slice(-3);
+  const worklist = [].concat(...MC_GROUPS.map(([k, name]) => g[k].map((x) => [name, x.date, x.line, x.amount, x.bp, x.member, x.have, x.todo])));
+  $('mc-out').innerHTML = `
+    <h2 class="sec">The statement</h2><div class="card">${kv([['Period', `${fmtDate(res.from)} to ${fmtDate(res.to)}`], ['Balance when cover started', `${R(c.balanceAtCover)} (${fmtDate(c.coverFrom)})`], ['Balance now', R(c.closing)], ['Lines read', res.counts.lines]])}
+      ${res.counts.unread ? `<p class="err">${res.counts.unread} line(s) could not be read exactly. Check the totals against the statement.</p>` : ''}</div>
+    <h2 class="sec">Money in: bank against the app</h2><div class="card">
+      ${row('Registration fees', `Bank ${R(t.bankFees)} · App ${R(t.appFees)}`, diff(t.bankFees, t.appFees))}
+      ${row('Contributions (with paid ahead)', `Bank ${R(t.bankContrib)} · App ${R(t.appContrib)}`, diff(t.bankContrib, t.appContrib))}
+      ${row('Everything received', `Bank ${R(t.bankIn)} · App ${R(t.appPaid + t.adminCredit)}`, diff(t.bankIn, t.appPaid + t.adminCredit))}
+      <p class="muted">The app side is its confirmed payments plus ${R(t.adminCredit)} that admins added as credit. A bank line that is the fee (${R(fig.regFee)}, or ${R(fig.regFee + 5)} for a deposit) counts as a registration fee; everything else counts as contributions. ${t.unrecorded >= 0 ? `In the bank but not in the app: <b>${R(t.unrecorded)}</b>.` : `The app has <b>${R(-t.unrecorded)}</b> more than the bank.`}</p></div>
+    <h2 class="sec">Since cover started (${esc(fmtDate(c.coverFrom))})</h2><div class="card">
+      ${row('Balance when cover started', R(c.balanceAtCover), ' <span class="muted">money from before the claim</span>')}
+      ${row('Registration fees in', R(c.feeAfter))}${row('Contributions in', R(c.contribAfter))}
+      ${row('Money out', R(c.outAfter))}${row('Bank charges', R(c.feesAfter))}${row('Balance now', R(c.closing))}
+      ${c.outLines.length ? `<details><summary>Money out (${c.outLines.length})</summary>${c.outLines.map((x) => `<p class="muted" style="margin:6px 0">${esc(fmtDate(x.date))} · ${esc(x.desc)} · <b>${R(x.amount)}</b></p>`).join('')}</details>` : ''}</div>
+    <h2 class="sec">The claim, from the app</h2><div class="card">
+      ${calls.length ? calls.map((x) => row(`${esc(x.id)}${x.open ? ' (open)' : ''}`, `${x.paid + x.fromCredit} member${x.paid + x.fromCredit === 1 ? '' : 's'} · ${R(x.amount * (x.paid + x.fromCredit))}`, ` <span class="muted">${x.paid} paid, ${x.fromCredit} from credit</span>`)).join('') : '<p class="muted">No contributions yet.</p>'}
+      ${row('Prepaid credit still waiting', R(fig.creditNow), ` <span class="muted">${fig.creditMembers} member${fig.creditMembers === 1 ? '' : 's'}</span>`)}</div>
+    <h2 class="sec">To check</h2>${MC_GROUPS.map(([k, name]) => `<details class="card fold"><summary><h2>${esc(name)} <span class="chip ${g[k].length ? 'warn' : 'ok'}">${g[k].length} · ${R(g[k].reduce((a, x) => a + x.amount, 0))}</span></h2></summary>${g[k].length ? g[k].slice(0, 150).map((x) => `<p><b>${esc(x.bp)} ${esc(x.member)}</b> · ${R(x.amount)} · ${esc(fmtDate(x.date))}<br><span class="muted">${esc(x.line)}</span>${x.have ? `<br><span class="muted">App: ${esc(x.have)}</span>` : ''}<br>${esc(x.todo)}</p>`).join('') : '<p class="muted">Nothing here.</p>'}</details>`).join('')}
+    <div class="row tools"><button class="btn alt" type="button" id="mc-csv">Download the work list (Excel)</button>
+    ${res.seen.length ? `<button class="btn" type="button" id="mc-seen">Mark ${res.seen.length} payments as seen on the statement</button>` : ''}</div>
+    <p class="muted">"Mark as seen" only adds a note to those payments, so you can see they reached the bank. Nothing about the money changes.</p>`;
+  $('mc-csv').onclick = () => downloadCsv('Money check', ['Group', 'Date', 'Bank line or app record', 'Amount (R)', 'BP number', 'Member', 'What the app has', 'What to do'], worklist);
+  if ($('mc-seen')) $('mc-seen').onclick = async () => {
+    if (!(await askSure(`Add a "seen on the bank statement" note to ${res.seen.length} payments?`, 'Mark as seen'))) return;
+    run('adminMarkSeen', { nos: res.seen, from: res.from, to: res.to }, 'Saving…').then((r) => { toast(`${r.marked} payments marked as seen.`); $('mc-seen').remove(); }, (e) => toast(e.message));
+  };
 }
 async function bankView() {
   if (!full()) return home();
@@ -951,7 +1015,7 @@ async function bankView() {
     const extra = bpLines(res.free || []);
     $('bk-out').innerHTML = `<div class="wkgrid"><div class="wk"><div class="wkl">Waiting to be checked</div><div class="wkv">${res.length}</div></div><div class="wk"><div class="wkl">Found in the statement</div><div class="wkv">${found.length}</div></div></div>
       ${res.map((r) => `<div class="card bkm ${r.m ? (r.m.s >= 3 ? 'sure' : 'maybe') : 'none'}"><div class="urow" style="border:0;padding:0"><b>${esc(r.p.no)} · ${R(r.p.amount)} · ${esc(r.p.bp)} ${esc(r.p.member)}</b><span class="chip ${r.m ? (r.m.s >= 3 ? 'ok' : 'warn') : 'bad'}">${r.m ? (r.m.s >= 3 ? 'Found' : 'Possible') : 'Not found'}</span></div>
-        <p class="muted" style="margin:6px 0 0">Paid on ${esc(r.p.paidOn || '?')} · ${esc(r.p.method || '')}</p>
+        <p class="muted" style="margin:6px 0 0">Paid on ${esc(r.p.paidOn || '?')} · ${esc(methodLabel(r.p.method))}</p>
         ${r.m ? `<p class="bkl">${esc(r.m.line)}</p><p class="muted" style="margin:0">Matched on ${esc(r.m.why.join(', '))}</p>` : '<p class="muted" style="margin:6px 0 0">No line with this amount. Check the bank before confirming.</p>'}
         ${r.m ? `<button class="btn ok" type="button" data-bkok="${esc(r.p.no)}">Confirm ${esc(r.p.no)}</button>` : ''}</div>`).join('')}
       ${sure.length > 1 ? `<button class="btn ok" type="button" id="bk-all">Confirm all ${sure.length} sure matches</button><p class="muted">Sure matches have the amount plus the BP number or name and date. Each confirm can be undone for 5 seconds.</p>` : ''}
@@ -1439,14 +1503,19 @@ function toolsView() {
   $('t-hold').onclick = () => run('adminRunHoldCheck', {}, 'Checking…').then((r) => toast(`${r.onHold} member(s) put on hold.`), (e) => toast(e.message));
 }
 
-/* ---------- one click handler for the whole site ---------- */
-document.addEventListener('click', (ev) => {
-  const t = ev.target.closest('button,a'); if (!t) return;
-  const d = t.dataset;
-  if (d.go) {
-    const v = d.go; S.navOn = v; if (v !== 'home') trackView(S.sid, 'a', v);
+/* The phone's Back button: each screen an admin opens is a history entry, so Back returns to the screen before it. */
+let DEPTH = 0, POPPING = false, CURNAV = 'home|';
+function pushNav(st) {
+  const key = (st.m ? 'm:' + st.m : st.v) + '|' + (st.tab || '');
+  if (POPPING || key === CURNAV) return;
+  CURNAV = key; DEPTH += 1;
+  try { history.pushState({ ...st, d: DEPTH }, '', location.href); } catch (e) { /* ignore */ }
+}
+try { history.replaceState({ v: 'home', d: 0 }, '', location.href); } catch (e) { /* ignore */ }
+function navTo(v, tab) {
+    S.navOn = v; if (v !== 'home') trackView(S.sid, 'a', v);
     if (v === 'home') return home();
-    if (v === 'todo') return todoView(d.tab);
+    if (v === 'todo') return todoView(tab);
     if (v === 'find') return findView('');
     if (v === 'reg' || v === 'nofam') return listView(v);
     if (v === 'calls') return callsView();
@@ -1460,6 +1529,7 @@ document.addEventListener('click', (ev) => {
     if (v === 'week') return weekView();
     if (v === 'dups') return dupsView();
     if (v === 'deposits') return depositsView();
+    if (v === 'reconcile') return reconcileView();
     if (v === 'errors') return errorsView();
     if (v === 'usage') return usageView();
     if (v === 'ideas') return ideasView();
@@ -1470,10 +1540,27 @@ document.addEventListener('click', (ev) => {
     if (v === 'helpcell') return helpCellView();
     if (v === 'bank') return bankView();
     if (v === 'notice') return noticeView();
+}
+window.addEventListener('popstate', (e) => {
+  if (!S.me) return;
+  const st = e.state || { v: 'home', d: 0 };
+  DEPTH = st.d || 0; CURNAV = (st.m ? 'm:' + st.m : st.v || 'home') + '|' + (st.tab || '');
+  POPPING = true;
+  let r; try { r = st.m ? (S.navOn = 'find', memberView(st.m)) : navTo(st.v || 'home', st.tab); } catch (x) { r = null; }
+  Promise.resolve(r).catch(() => {}).finally(() => { POPPING = false; });
+});
+
+/* ---------- one click handler for the whole site ---------- */
+document.addEventListener('click', (ev) => {
+  const t = ev.target.closest('button,a'); if (!t) return;
+  const d = t.dataset;
+  if (d.go) {
+    pushNav({ v: d.go, tab: d.tab });
+    return navTo(d.go, d.tab);
   }
   if (d.remind) { const [callId, bp] = d.remind.split('|'); run('adminMarkReminded', { callId, bp }, false).then(() => { t.textContent = 'Reminded ✓'; t.classList.add('done'); }, () => {}); return; }
   if (d.tab && t.closest('.tabs')) { S.tab = d.tab; return renderTodo(); }
-  if (d.bp) { S.navOn = 'find'; trackView(S.sid, 'a', 'member'); return memberView(d.bp); }
+  if (d.bp) { S.navOn = 'find'; trackView(S.sid, 'a', 'member'); pushNav({ m: d.bp }); return memberView(d.bp); }
   if (d.file) return openFile(d.file);
   if (d.codesend != null) return sendCode(Number(d.codesend));
   if (d.codeno != null) return dismissCode(Number(d.codeno));

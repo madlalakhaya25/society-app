@@ -280,3 +280,5 @@ ul.rules{margin:6px 0 14px;padding-left:20px}ul.rules li{margin:6px 0;line-heigh
 .paystat{margin:0 0 12px;padding:12px 14px;border-radius:12px;font-weight:600;line-height:1.4}
 .paystat.wait{background:#EEF4FF;color:#14336B}
 .paystat.ok{background:#EAF6EE;color:#1E5E36}
+
+.back{display:inline-flex;align-items:center;min-height:44px;padding:0 16px 0 12px;margin:0 0 8px;border:2px solid var(--border);border-radius:999px;background:#fff;color:var(--navy);font:inherit;font-size:16px;font-weight:700;cursor:pointer}
