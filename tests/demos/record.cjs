@@ -65,11 +65,11 @@ function demo(pg, clock, clips) {
     async end(text) { await voiced('', text, 2600); await pg.waitForTimeout(VOICE ? 600 : 0); },
   };
 }
-/* Voiceover (VOICE=1): each caption read by Microsoft's South African English voice Leah (en-ZA-LeahNeural, Azure Speech).
-   The key is never in the repo: the session's network proxy adds it to requests to the speech host. Clips are kept in
-   tests/demos/voice/ (named by a hash of the text), so a rerun only asks for captions that changed. */
+/* Voiceover (VOICE=1): each caption read by Microsoft's South African English voice Leah (en-ZA-LeahNeural), using the free
+   Edge read-aloud voice through the edge-tts tool (pip install edge-tts; EDGE_TTS=path to it if it is not on the PATH).
+   Clips are kept in tests/demos/voice/ (named by a hash of the text), so a rerun only asks for captions that changed. */
 const VOICE = process.env.VOICE === '1';
-const VOICE_HOST = process.env.VOICE_HOST || 'southafricanorth.tts.speech.microsoft.com';
+const EDGE_TTS = process.env.EDGE_TTS || 'edge-tts';
 const VDIR = path.join(__dirname, 'voice');
 const { spawnSync } = require('child_process');
 let voiceMisses = 0;
@@ -78,11 +78,10 @@ function speak(text) {
   const f = path.join(VDIR, require('crypto').createHash('sha1').update('leah1|' + clean).digest('hex').slice(0, 16) + '.mp3');
   if (!fs.existsSync(f)) {
     fs.mkdirSync(VDIR, { recursive: true }); voiceMisses += 1;
-    const esc = clean.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    const ssml = `<speak version="1.0" xml:lang="en-ZA"><voice name="en-ZA-LeahNeural"><prosody rate="-4%">${esc}</prosody></voice></speak>`;
-    const r = spawnSync('curl', ['-sS', '-f', '-X', 'POST', `https://${VOICE_HOST}/cognitiveservices/v1`, '-H', 'Ocp-Apim-Subscription-Key: set-by-proxy', '-H', 'Content-Type: application/ssml+xml',
-      '-H', 'X-Microsoft-OutputFormat: audio-24khz-48kbitrate-mono-mp3', '-H', 'User-Agent: society-app-demos', '--data-binary', ssml, '-o', f]);
-    if (r.status !== 0) { try { fs.unlinkSync(f); } catch (e) { /* none */ } throw new Error('voice: ' + String(r.stderr).trim()); }
+    const proxy = process.env.HTTPS_PROXY || process.env.https_proxy;
+    const r = spawnSync(EDGE_TTS, [...(proxy ? ['--proxy', proxy] : []), '--voice', 'en-ZA-LeahNeural', '--rate=-4%', '--text', clean, '--write-media', f],
+      { env: { ...process.env, ...(fs.existsSync('/root/.ccr/ca-bundle.crt') ? { SSL_CERT_FILE: '/root/.ccr/ca-bundle.crt' } : {}) } });
+    if (r.status !== 0 || !fs.existsSync(f) || !fs.statSync(f).size) { try { fs.unlinkSync(f); } catch (e) { /* none */ } throw new Error('voice: ' + String(r.stderr || r.error).trim().split('\n').pop()); }
   }
   const d = Number(spawnSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', f]).stdout.toString().trim()) || 0;
   return { f, d };
