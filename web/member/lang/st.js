@@ -421,7 +421,7 @@ export default {
   "Help": "Thuso",
   "How-to videos": "Divideo tsa ho ithuta",
   "Join, pay, family, report a death": "Kena, lefa, lelapa, tlaleha lefu",
-  "Short videos that show each step. Tap one to watch. Each is about half a minute and uses little data.": "Divideo tse kgutshwane tse bontshang mohato ka mong. Tobetsa e nngwe ho e shebella. E nngwe le e nngwe e ka ba halofo ya motsotso mme e sebedisa data e nyane.",
+  "Short videos with a voice and captions for each step. Tap one to watch. Each is less than a minute and uses little data.": "Divideo tse kgutshwane tse nang le lentswe le mangolo bakeng sa mohato ka mong. Tobetsa e nngwe ho e shebella. E nngwe le e nngwe e ka tlase ho motsotso mme e sebedisa data e nyane.",
   "{s} seconds · about {kb} KB": "Metsotswana e {s} · hoo e ka bang {kb} KB",
   "Join the society": "Kena mokgatlong",
   "Pay and send proof": "Lefa mme o romele bopaki ba tefo",

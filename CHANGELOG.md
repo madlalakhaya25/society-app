@@ -5,6 +5,7 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 ## [1.48.0] - 2026-11-30
 
 ### Added
+- How-to videos now have an English voice (Leah, South African English) reading each step, as well as the captions. Each is under a minute (180 to 400 KB).
 - Read the proof (admins, To do, Payments): "Read the proof" on a payment finds the amount, the BP reference and the date on the proof of payment and shows each as the same as the payment, different, or not found. Text PDFs from banking apps are read directly; photos and screenshots with text recognition. It only helps the check: the admin still looks at the proof and confirms or rejects.
 - The reading happens on the admin's own device; the proof is not sent anywhere. The two libraries (pdf.js and tesseract.js, Apache-2.0) are kept on the admin site and load only the first time "Read the proof" is used (about 9 MB).
 

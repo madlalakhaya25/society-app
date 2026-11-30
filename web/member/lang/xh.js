@@ -421,7 +421,7 @@ export default {
   "Help": "Uncedo",
   "How-to videos": "Iividiyo zokufundisa",
   "Join, pay, family, report a death": "Joyina, hlawula, usapho, xela ukufa",
-  "Short videos that show each step. Tap one to watch. Each is about half a minute and uses little data.": "Iividiyo ezimfutshane ezibonisa inyathelo ngalinye. Cofa enye ukuze uyibukele. Nganye imalunga nesiqingatha somzuzu kwaye isebenzisa idatha encinci.",
+  "Short videos with a voice and captions for each step. Tap one to watch. Each is less than a minute and uses little data.": "Iividiyo ezimfutshane ezinelizwi nemibhalo yenyathelo ngalinye. Cofa enye ukuze uyibukele. Nganye ingaphantsi komzuzu kwaye isebenzisa idatha encinci.",
   "{s} seconds · about {kb} KB": "Imizuzwana eyi-{s} · malunga ne-{kb} KB",
   "Join the society": "Joyina umbutho",
   "Pay and send proof": "Hlawula kwaye uthumele ubungqina bentlawulo",
