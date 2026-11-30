@@ -24,6 +24,10 @@
   --hero:radial-gradient(1px 1px at 12% 28%,#fff,transparent),radial-gradient(1.5px 1.5px at 30% 62%,#A7D0ED,transparent),radial-gradient(1px 1px at 46% 22%,#fff,transparent),radial-gradient(1.5px 1.5px at 60% 74%,#fff,transparent),radial-gradient(1px 1px at 88% 46%,#A7D0ED,transparent),linear-gradient(180deg,#00213F,#002F57 60%,#1F5F94);
   --head-bg:#002F57;--head-ink:#fff;--head-sub:#A7D0ED;
 }
+:root{--page:#F2F6FA;--card-line:#D7E1EA;--accent:var(--gold);--tic-bg:var(--goldtint);--btn:var(--navy);--stat:var(--navy)}
+:root[data-look="shweshwe-gold"]{--page:#FBF6EC;--card-line:#EBD9B5;--tic-bg:#F6E3BC;--accent:#CC842C}
+:root[data-look="sunrise"]{--page:#F4F5F8;--card-line:#E6D9C3;--tic-bg:#FBEBD2;--btn:linear-gradient(180deg,#2B70A4,#002F57);--accent:#EBB963}
+:root[data-look="night"]{--page:#E4ECF4;--card-line:#B9CBDD;--tic-bg:#D9E8F5;--accent:#2B70A4}
 /* The header: the bead strip replaces the old gold line. */
 header{background:var(--head-bg);border-bottom:0;position:relative}
 header::after{content:'';display:block;height:var(--bead-h);background:var(--bead)}
@@ -56,6 +60,18 @@ header img{box-shadow:0 0 0 2px var(--gold2),0 0 0 4px var(--navy)}
 .fact b{display:block;font-size:24px;font-weight:800;color:var(--navy);font-variant-numeric:tabular-nums}
 .fact span{font-size:14px;color:var(--muted)}
 #front .hero{margin:0 0 4px}
+/* Every screen takes the look: page, cards, tiles, numbers and buttons */
+body{background:var(--page)}
+.card,.stat,.grid .tile,.tile{border-color:var(--card-line)}
+.card,.stat{box-shadow:var(--shadow)}
+.tile,.grid .tile{border-left:5px solid var(--accent)}
+.tile .tic,.grid .tile .tic,.grid .tile .ic,.tile .ico{background:var(--tic-bg)}
+.btn:not(.btn2):not(.alt):not(.ok):not(.bad):not(.wa):not(.gold){background:var(--btn)}
+.stat .n,.fact b{color:var(--stat)}
+.sech,.sec{color:var(--goldtext)}
+h1{position:relative;padding-bottom:8px}
+h1::after{content:'';display:block;width:56px;height:5px;margin-top:6px;border-radius:3px;background:var(--bead);background-size:8px 8px}
+.steps li.now i{background:var(--accent)}
 /* Look picker */
 .looks{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .look{display:flex;flex-direction:column;align-items:flex-start;gap:8px;border:2px solid var(--border);border-radius:14px;background:#fff;color:var(--text);font:inherit;font-size:14px;font-weight:700;padding:10px;min-height:44px;cursor:pointer;text-align:left;position:relative}

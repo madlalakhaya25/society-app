@@ -19,6 +19,7 @@ const handle = require('./mock.cjs');
 let famBad = false, payBad = false;
 const W = Number(process.env.W || 360);
 const LANG_CODE = process.env.LANG_CODE || '';
+const LOOK = process.env.LOOK || ''; // LOOK=night shows every screen in that look
 const HARV = new Set();
 const OUT = path.join(__dirname, 'out');
 const BASE = process.env.BASE || 'http://127.0.0.1:8770';
@@ -83,6 +84,7 @@ function audit() {
       ? r.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' } })
       : handle(r, issues)));
     if (LANG_CODE) await ctx.addInitScript((c) => { try { sessionStorage.setItem('bp-lang-preview', c); } catch (e) { /* ignore */ } }, LANG_CODE); // run the member pages in another language (the picker is off, so this is the preview switch)
+    if (LOOK) await ctx.addInitScript((l) => { try { localStorage.setItem('look', l); } catch (e) { /* ignore */ } }, LOOK);
     await ctx.addInitScript(init, arg);
     const pg = await ctx.newPage();
     pg.on('pageerror', (e) => issues.push('pageerror: ' + e.message));
