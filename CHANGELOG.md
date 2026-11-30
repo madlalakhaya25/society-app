@@ -2,6 +2,11 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.36.1] - 2026-11-30
+
+### Fixed
+- Privacy: members now receive only what they must pay for a contribution (who it is for, the amount, the dates and whether it is open). The amount collected, the number of contributors, what the family received, who was reminded, the bereaved member and which admin opened it are no longer sent to members' phones (they were never shown on screen, but could be seen with browser tools). Members also no longer receive the admins' email addresses with the society settings. Admins see everything as before.
+
 ## [1.36.0] - 2026-11-30
 
 ### Changed

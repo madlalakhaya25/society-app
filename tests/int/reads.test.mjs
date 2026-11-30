@@ -12,7 +12,7 @@ const tokens = {};
 test.before(async () => {
   for (const sid of [S, OTHER]) {
     await seed({
-      [`societies/${sid}`]: { name: sid, popiaVersion: '1' },
+      [`societies/${sid}`]: { name: sid, popiaVersion: '1', owners: ['owner@test.local'], levy: 75 },
       [`societies/${sid}/members/BP-0001`]: { bp: 'BP-0001', name: 'A', cell: '0821111111', status: 'active' },
       [`societies/${sid}/members/BP-0002`]: { bp: 'BP-0002', name: 'B', cell: '0822222222', status: 'active' },
       [`societies/${sid}/payments/P-0001`]: { bp: 'BP-0001', amount: 65 },
@@ -21,6 +21,7 @@ test.before(async () => {
       [`societies/${sid}/private/codes/members/BP-0001`]: { hash: await codeHash(sid, 'BP-0001', '1234') },
       [`societies/${sid}/log/1`]: { action: 'x' },
       [`societies/${sid}/errors/1`]: { msg: 'x' },
+      [`societies/${sid}/calls/L-0001`]: { id: 'L-0001', person: 'Test Person', amount: 75, open: false, openedAt: new Date('2026-11-20'), due: new Date('2026-11-22'), bp: 'BP-0002', member: 'B', requestNo: 'C-0001', openedBy: 'Admin', collected: 9000, contributors: 120, paidAmount: 9000, reminded: { 'BP-0001': { by: 'Admin' } } },
     });
   }
   await seed({
@@ -105,4 +106,21 @@ test('the backup copy is only for a society owner signed in with Google', async 
   assert.strictEqual(r2.status, 401, 'an app sign-in is not a Google identity token');
   const r3 = await fetch(`${URL_}/functions/v1/api/archive`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tokens[FULL]}` }, body: JSON.stringify({ sid: S, op: 'list' }) });
   assert.strictEqual(r3.status, 401, 'slip archive needs the owner signed in with Google');
+});
+
+test('members see only what they must pay for a contribution: not the amount collected, who paid or who was reminded', async () => {
+  const m = await member(S, 'BP-0001');
+  const r = await m.read({ path: `societies/${S}/calls/L-0001` });
+  assert.deepStrictEqual(Object.keys(r.data).sort(), ['amount', 'due', 'id', 'open', 'openedAt', 'person']);
+  const list = await m.read({ parent: `societies/${S}/calls` });
+  for (const d of list.docs) for (const k of ['collected', 'contributors', 'paidAmount', 'reminded', 'bp', 'member', 'openedBy']) assert.ok(!(k in d.data), k);
+  const a = await admin(FULL).read({ path: `societies/${S}/calls/L-0001` });
+  assert.strictEqual(a.data.collected, 9000, 'admins still see it');
+});
+
+test('members do not receive the admins\' email addresses with the society settings', async () => {
+  const r = await (await member(S, 'BP-0001')).read({ path: `societies/${S}` });
+  assert.strictEqual(r.data.owners, undefined);
+  assert.strictEqual(r.data.levy, 75);
+  assert.deepStrictEqual((await admin(FULL).read({ path: `societies/${S}` })).data.owners, ['owner@test.local']);
 });
