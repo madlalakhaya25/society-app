@@ -2,6 +2,16 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.45.0] - 2026-11-30
+
+### Changed
+- Joining online: the new member's secret code is shown on the screen straight away, with a button to save it on their own WhatsApp and a button to open their account. No admin has to send a code first. Cover still starts only when an admin confirms the joining fee and its proof of payment.
+- Joining again with the same cellphone and surname gives only the BP number, never a code, so nobody can take over a member's account by joining.
+- Members who joined online with the code on screen are no longer on the admins' invite list.
+
+### Added
+- When the main list is full, the join page says so before the form, shows the person's number on the waiting list, and the button reads "Add me to the waiting list". After joining it shows their place on the list.
+
 ## [1.44.0] - 2026-11-30
 
 ### Added

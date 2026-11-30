@@ -70,7 +70,7 @@ test('the help number: public, digits only, and only full admins can set it', as
 test('the join facts: public, and only the figures people need before joining', async () => {
   const pub = client();
   const j = await pub.call('joinInfo', { sid: SID });
-  assert.deepStrictEqual(Object.keys(j).sort(), ['family', 'levy', 'open', 'payout', 'regFee']);
+  assert.deepStrictEqual(Object.keys(j).sort(), ['family', 'full', 'levy', 'max', 'open', 'payout', 'regFee'], 'no waiting count while there is room');
   assert.strictEqual(j.family, 14);
   assert.strictEqual(typeof j.levy, 'number');
 });

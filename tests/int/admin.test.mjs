@@ -197,6 +197,17 @@ test('new members get a working code; the cap sends extras to the waiting list',
   assert.match(await errOf(A.call('adminAddMember', { sid: SID, name: 'Nomsa', surname: 'Testtwo', cell: '0830000001' })), /already exists/);
 });
 
+test('join page when the main list is full: says so, shows how many wait, and gives the joiner their place and a code', async () => {
+  const anon = client();
+  const info = await anon.call('joinInfo', { sid: SID });
+  assert.deepStrictEqual([info.full, info.max, info.waiting], [true, 3, 1]);
+  const r = await anon.call('joinSociety', { sid: SID, name: 'Lerato', surname: 'Testwait', cell: '0830000044' });
+  assert.deepStrictEqual([r.status, r.place], ['waiting', 2]);
+  assert.match(r.code, /^\d{4}$/);
+  assert.ok((await M.call('memberSignIn', { sid: SID, bp: r.bp, cell: '0830000044', code: r.code })).token, 'a waiting joiner can sign in too');
+  assert.strictEqual((await anon.call('joinInfo', { sid: SID })).waiting, 2);
+});
+
 test('only the owner manages admins; a removed admin loses access at once', async () => {
   assert.match(await errOf(B.call('adminSetAdmin', { sid: SID, email: EMAIL.c, role: null })), /owner/);
   await A.call('adminSetAdmin', { sid: SID, email: EMAIL.c, role: null });

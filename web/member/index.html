@@ -362,7 +362,9 @@
 <section class="card hide" id="v-join">
   <p class="prog">Join</p>
   <h1 tabindex="-1">Join the group</h1>
-  <p class="lead">Fill this in once. You will get a BP number now; an admin then sends your secret code on WhatsApp.</p>
+  <div id="jn-form">
+  <p class="lead">Fill this in once. You get your BP number and your secret code straight away, so you can sign in at once.</p>
+  <div class="note hide" id="jn-full" role="status"></div>
   <p class="chip info hide" id="jn-cost"></p>
   <ul class="rules"><li>Pay the joining fee once.</li><li>When a death is approved, every member pays the contribution within 2 days.</li><li>Unpaid contributions put your family's support on hold.</li><li>You can pay ahead. It pays your next contributions by itself.</li></ul>
   <div class="field"><label for="jn-n">Name (first names)</label><input id="jn-n" type="text" autocomplete="given-name"></div>
@@ -370,8 +372,20 @@
   <div class="field"><label for="jn-c">Cellphone number</label><p class="hint">Use a number that is on WhatsApp.</p><input id="jn-c" type="tel" inputmode="tel" autocomplete="tel" placeholder="082 123 4567"></div>
   <label class="check"><input type="checkbox" id="jn-ok"><span>I accept the rules.</span></label>
   <div class="err" id="e-join" role="alert"></div>
-  <div class="ok hide" id="jn-out" role="status"></div>
   <button class="btn" type="button" id="b-join">Join</button>
+  </div>
+  <div class="hide" id="jn-done" role="status">
+    <p class="lead" id="jn-hi"></p>
+    <div class="codebox"><span>Your secret code</span><b class="receipt" id="jn-code"></b></div>
+    <p class="note">Save your code now: it is shown only once. Keep it private. You sign in with your BP number, cellphone number and this code.</p>
+    <a class="btn btn2" id="jn-wa" href="#" target="_blank" rel="noopener">Save it on my WhatsApp</a>
+    <p class="hint" id="jn-next" style="margin-top:16px"></p>
+    <ol class="steps hide" id="jn-steps"><li class="done"><i></i>Joined</li><li class="now"><i></i>Pay the joining fee</li><li><i></i>Cover starts</li></ol>
+    <label class="check" style="margin-top:18px"><input type="checkbox" id="jn-keep"><span>This is my own phone<br><small class="muted">Stay signed in for 6 months</small></span></label>
+    <div class="err" id="e-jn-in" role="alert"></div>
+    <button class="btn" type="button" id="b-jn-in">Open my account</button>
+  </div>
+  <div class="ok hide" id="jn-out" role="status"></div>
   <button class="link" type="button" data-go="home">Back to start</button>
 </section>
 

@@ -38,6 +38,9 @@ details.small p{margin:4px 0 0}
 .err:empty{display:none}
 .ok{background:var(--ok-bg);color:var(--ok);border-radius:12px;padding:16px;font-weight:700}
 .note{background:var(--note-bg);color:var(--note-ink);border-radius:12px;padding:14px 16px;margin-top:16px}
+.codebox{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border:2px dashed var(--gold2);background:var(--goldtint);border-radius:14px;padding:12px 16px;margin:4px 0 0}
+.codebox span{font-weight:700;color:var(--navy)}
+.codebox .receipt{font-size:30px;letter-spacing:.12em}
 .tag{display:inline-block;font-size:14px;font-weight:700;background:var(--note-bg);color:var(--note-ink);border-radius:999px;padding:2px 10px;margin-left:6px}
 .welcome{position:relative;background:var(--goldtint);border:1px solid var(--gold2);border-radius:14px;padding:12px 44px 12px 14px;margin:0 0 14px;font-size:15px;line-height:1.45}
 .notice{position:relative;display:flex;gap:12px;align-items:flex-start;background:var(--info-bg);border:1px solid var(--info-line);border-left:5px solid var(--navy);border-radius:12px;padding:12px 44px 12px 12px;margin:0 0 14px}
