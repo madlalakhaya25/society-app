@@ -32,7 +32,7 @@ function view(html) { flushUndo(); S.cur = ''; $('app').innerHTML = html; $('app
 /** The "‹ Home" (or parent) button at the top of every inner screen. It goes to the screen its label names. */
 const back = (to = 'home', label = 'Home') => `<button class="back" type="button" data-go="${to}">‹ ${label}</button>`;
 /** Bottom bar for signed-in admins: Home, To do (with the number waiting), Find, Money. Hidden on sign-in and POPIA screens. */
-const NAV_GROUP = { home: 'home', todo: 'todo', find: 'find', reg: 'find', nofam: 'find', calls: 'calls', report: 'calls', quick: 'calls', reconcile: 'calls' };
+const NAV_GROUP = { home: 'home', todo: 'todo', find: 'find', reg: 'find', nofam: 'find', calls: 'calls', report: 'calls', quick: 'calls', reconcile: 'calls', ledger: 'calls' };
 function paintNav() {
   const nav = $('botnav'); if (!nav) return;
   const show = !!S.me && !S.nonav; S.nonav = false;
@@ -205,7 +205,8 @@ async function home() {
     <h2 class="sec fin">Money</h2><div class="grid fin">
       ${tile('quick', 'i-receipt', 'Record proofs', null, 'fin')}
       ${tile('calls', 'i-coins', 'Contributions', null, 'fin')}
-      ${tile('reconcile', 'i-chart', 'Money check', null, 'fin')}</div>
+      ${tile('reconcile', 'i-chart', 'Money check', null, 'fin')}
+      ${tile('ledger', 'i-bank', 'Money ledger', null, 'fin')}</div>
     <h2 class="sec">Numbers</h2>
     <div class="stats">${stat(s.active, 'Active members')}${s.waiting ? stat(s.waiting, 'Waiting list') : ''}${s.hold ? stat(s.hold, 'Support on hold') : ''}${homeCharts(s)}</div>
     <details class="more"><summary>More</summary><div class="menu">
@@ -1341,6 +1342,62 @@ async function depositsView() {
   if ($('dp-go')) $('dp-go').onclick = () => run('adminDepositAdd', { date: $('dp-d').value, amount: Number($('dp-a').value), desc: $('dp-t').value }, 'Saving…').then(() => { toast('Added'); depositsView(); }, (e) => toast(e.message));
 }
 
+/** The money ledger (full admins): every rand in and out of the fund, the balance, and other money waiting for a second admin. */
+const LEDGER_PAGE = 60;
+async function ledgerView(shown = LEDGER_PAGE) {
+  busy(true);
+  let r;
+  try { r = await run('adminLedger', {}, false); } catch (e) { toast(e.message); } finally { busy(false); }
+  if (!r) return view(`<section>${back()}<h1>Money ledger</h1><p class="err">Could not load. Please try again.</p><button class="btn" type="button" data-go="ledger">Try again</button></section>`);
+  const t = r.totals, c = r.check;
+  const sign = (e) => (e.dir === 'in' ? '+' : '−') + R(e.amount);
+  const what = (e) => (e.kind === 'payment' ? `Payment ${e.ref} · ${e.bp}` : e.kind === 'payout' ? `Paid to the family · ${e.ref}` : `${e.dir === 'in' ? 'Other money in' : 'Money out'} · ${e.ref}`);
+  const row = (e) => `<div class="urow"><span><b>${esc(what(e))}</b><br><span class="muted">${esc(e.day)}${e.note ? ' · ' + esc(e.note) : ''}${e.by ? ' · ' + esc(e.recordedBy ? `${e.recordedBy}, confirmed by ${e.by}` : e.by) : ''}</span></span><b class="${e.dir === 'in' ? 'ok' : ''}">${esc(sign(e))}</b></div>`;
+  const wait = (o) => `<div class="urow"><span><b>${o.dir === 'in' ? 'Money in' : 'Money out'} · ${esc(R(o.amount))}</b> · ${esc(o.no)}<br><span class="muted">${esc(o.day)} · ${esc(o.reason)} · ref ${esc(o.bankRef)} · recorded by ${esc(o.recordedBy)}</span></span>
+    ${o.mine ? '<span class="chip warn">Another admin confirms</span>' : `<span class="row"><button class="mini" type="button" data-oc="${esc(o.no)}">Confirm</button><button class="mini alt" type="button" data-or="${esc(o.no)}">Not accepted</button></span>`}</div>`;
+  const checkHtml = c.ok
+    ? '<p class="ok">✓ Every confirmed payment and every payout to a family is in the ledger.</p>'
+    : `<div class="card"><p class="err"><b>The ledger does not match the payments yet.</b></p><p class="muted">${c.missing.length ? `${c.missing.length} not in the ledger yet. ` : ''}${c.wrong.length ? `${c.wrong.length} with a different amount: ${esc(c.wrong.join(', '))}. ` : ''}${c.extra.length ? `${c.extra.length} for a payment or request that is not confirmed or paid: ${esc(c.extra.join(', '))}.` : ''}</p>
+      ${S.me.owner && c.missing.length ? '<button class="btn" type="button" id="lg-fill">Add the earlier money to the ledger</button>' : ''}</div>`;
+  view(`<section>${back()}<h1>Money ledger</h1>
+    <p class="muted">Every rand that came into the fund or went out. Nothing here is ever changed or deleted: a mistake is put right with a new entry.</p>
+    <div class="wkgrid"><div class="wk"><div class="wkl">Balance (in less out)</div><div class="wkv">${R(t.balance)}</div></div>
+      <div class="wk"><div class="wkl">Held for members (paid ahead)</div><div class="wkv">${R(r.held)}</div></div>
+      <div class="wk"><div class="wkl">Money in</div><div class="wkv">${R(t.in)}</div></div><div class="wk"><div class="wkl">Money out</div><div class="wkv">${R(t.out)}</div></div></div>
+    ${checkHtml}
+    <h2 class="sec">Where it came from and went</h2><div class="card">${kv([['Joining fees', R(t.reg)], ['Contributions', R(t.contrib)], ['Paid ahead', R(t.ahead)],
+      ['More (or less) than was due', t.extra ? R(t.extra) : ''], ['Other money in', t.otherIn ? R(t.otherIn) : ''], ['Paid to families', R(t.payouts)], ['Other money out', R(t.otherOut)]])}</div>
+    ${r.waiting.length ? `<h2 class="sec">Waiting for a second admin <small>${r.waiting.length}</small></h2><div class="card">${r.waiting.map(wait).join('')}</div>` : ''}
+    <details class="card fold"><summary><h2>Record other money</h2></summary>
+      <p class="muted">For money in or out that is not a member's payment or a family's payout: costs, bank charges, corrections. A different admin confirms it before it counts.</p>
+      <label>In or out<select id="lg-dir"><option value="out">Money out</option><option value="in">Money in</option></select></label>
+      <label>Amount (R, whole rands)<input id="lg-amt" inputmode="numeric"></label><label>Date (as on the bank statement)<input id="lg-day" type="date"></label>
+      <label>What was it for?<input id="lg-why" maxlength="120" placeholder="e.g. Admin costs"></label><label>Reference on the bank statement<input id="lg-ref" maxlength="60"></label>
+      <button class="btn" type="button" id="lg-add">Save: a different admin confirms</button></details>
+    <h2 class="sec">Entries <small>${t.count}, newest first</small></h2>
+    <div class="card">${r.entries.length ? r.entries.slice(0, shown).map(row).join('') : '<p class="muted">Nothing in the ledger yet.</p>'}</div>
+    ${r.entries.length > shown ? '<button class="btn alt" type="button" id="lg-more">Show more</button>' : ''}
+    ${r.entries.length ? '<button class="btn alt" type="button" id="lg-csv">Download for Excel</button>' : ''}</section>`);
+  const again = () => ledgerView(shown);
+  $('lg-add').onclick = () => run('adminOtherAdd', { dir: $('lg-dir').value, amount: Number($('lg-amt').value), day: $('lg-day').value, reason: $('lg-why').value, bankRef: $('lg-ref').value }, 'Saving…')
+    .then((x) => { toast(`${x.no} saved. A different admin confirms it.`); again(); }, (e) => toast(e.message));
+  $('app').querySelectorAll('[data-oc]').forEach((b) => { b.onclick = () => twoStep(b, () => run('adminOtherDecide', { no: b.dataset.oc, decision: 'confirmed' }, 'Saving…').then(() => { toast('Confirmed. It is in the ledger.'); again(); }, (e) => toast(e.message))); });
+  $('app').querySelectorAll('[data-or]').forEach((b) => { b.onclick = async () => {
+    const note = await askText('Not accepted', { label: 'Why? (the admin who recorded it sees this)', ok: 'Not accepted', danger: true }); if (!note) return;
+    run('adminOtherDecide', { no: b.dataset.or, decision: 'rejected', note }, 'Saving…').then(() => { toast('Not accepted'); again(); }, (e) => toast(e.message));
+  }; });
+  if ($('lg-more')) $('lg-more').onclick = () => ledgerView(shown + LEDGER_PAGE);
+  if ($('lg-csv')) $('lg-csv').onclick = () => downloadCsv('money-ledger', ['Date', 'Entry', 'In or out', 'Amount', 'Reference', 'BP', 'Joining fee', 'Contributions', 'Paid ahead', 'More or less than due', 'Note', 'Confirmed by'],
+    r.entries.map((e) => [e.day, e.id, e.dir === 'in' ? 'In' : 'Out', e.amount, e.ref, e.bp, ...(e.parts ? [e.parts.reg, e.parts.contrib, e.parts.ahead, e.parts.extra] : ['', '', '', '']), e.note, e.by]));
+  if ($('lg-fill')) $('lg-fill').onclick = async () => {
+    let d; try { d = await run('adminLedgerBackfill', { dry: true }, 'Checking…'); } catch (e) { return toast(e.message); }
+    const ok = await askText('Add the earlier money', { label: `This adds ${d.payments} confirmed payment${d.payments === 1 ? '' : 's'} (${R(d.totals.in)} in) and ${d.payouts} payout${d.payouts === 1 ? '' : 's'} (${R(d.totals.out)} out)${d.skipped.length ? `. Paid requests without an amount are left out: ${d.skipped.join(', ')}` : ''}. Type ADD to go ahead.`, ok: 'Add to the ledger' });
+    if (!ok) return;
+    if (ok.trim().toUpperCase() !== 'ADD') return toast('Nothing was added.');
+    run('adminLedgerBackfill', {}, 'Adding…').then((x) => { toast(`${x.added} entries added.`); again(); }, (e) => toast(e.message));
+  };
+}
+
 async function ideasView() {
   busy(true);
   let r;
@@ -1366,7 +1423,7 @@ async function ideasView() {
 /** Screen names as people know them (for the Insights page). */
 const SCREEN_NAME = { home: 'Home', signin: 'Sign in', popia: 'Privacy', privacy: 'Privacy notice', family: 'My family', pay: 'Pay', report: 'Report a death', status: 'Check a request', find: 'Find', join: 'Join',
   link: 'Link sign-in', newcode: 'New code', todo: 'To do', member: 'Member page', reg: 'Registration fees', nofam: 'No family list', calls: 'Contributions', log: 'Activity log', add: 'Add a member', admins: 'Admins', send: 'WhatsApp', week: 'Weekly summary',
-  dups: 'Listed twice', deposits: 'Bank deposits', errors: 'Problems', usage: 'Insights', ideas: 'Ideas', pin: 'My PIN', popiastats: 'Privacy and rules', bank: 'Bank statement', notice: 'Member notice', tools: 'Repair tools', paused: 'Paused', helpcell: 'Help number', look: 'Colours' };
+  dups: 'Listed twice', deposits: 'Bank deposits', ledger: 'Money ledger', errors: 'Problems', usage: 'Insights', ideas: 'Ideas', pin: 'My PIN', popiastats: 'Privacy and rules', bank: 'Bank statement', notice: 'Member notice', tools: 'Repair tools', paused: 'Paused', helpcell: 'Help number', look: 'Colours' };
 const REASON_HINT = { noMember: ['No such member', 'Check the BP number: it may be mistyped, or the person has left.'], cell: ['Cellphone does not match', 'Update the member\'s number on their page.'],
   code: ['Wrong code', 'Give the member a new secret code.'], blocked: ['Blocked after too many tries', 'Wait an hour, or give a new secret code.'] };
 async function insightsView() {
@@ -1538,6 +1595,7 @@ function navTo(v, tab) {
     if (v === 'week') return weekView();
     if (v === 'dups') return dupsView();
     if (v === 'deposits') return depositsView();
+    if (v === 'ledger') return ledgerView();
     if (v === 'reconcile') return reconcileView();
     if (v === 'errors') return errorsView();
     if (v === 'usage') return usageView();
