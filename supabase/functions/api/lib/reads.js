@@ -42,11 +42,19 @@ export async function canRead(token, path, data, cache = {}) {
   }
 }
 
-/** Fields never sent to any browser, even to admins. */
-function hide(path, data) {
-  if (!data || path.split('/')[2] !== 'admins') return data;
-  const { pinHash, legacyPinHash, ...rest } = data;
-  return { ...rest, hasPin: !!(pinHash || legacyPinHash) };
+/** What a member's app needs from a contribution call: nothing about who paid, who was reminded or how much was collected. */
+const MEMBER_CALL_FIELDS = ['id', 'person', 'amount', 'open', 'openedAt', 'due'];
+/** Fields never sent to a browser: PINs to anyone; to members, everything about a call except what they must pay, and the society's admin emails. */
+function hide(path, data, token) {
+  if (!data) return data;
+  const p = path.split('/'), isMember = !!(token && token.role === 'member');
+  if (p[2] === 'admins') {
+    const { pinHash, legacyPinHash, ...rest } = data;
+    return { ...rest, hasPin: !!(pinHash || legacyPinHash) };
+  }
+  if (isMember && p[2] === 'calls') return Object.fromEntries(MEMBER_CALL_FIELDS.filter((k) => k in data).map((k) => [k, data[k]]));
+  if (isMember && p.length === 2) { const { owners, migrators, ...rest } = data; return rest; }
+  return data;
 }
 
 /**
@@ -61,7 +69,7 @@ export async function read(token, q) {
     const s = await db().doc(String(q.path)).get().catch(() => null);
     if (!s) throw new ApiError('invalid-argument', 'Bad path.');
     if (!(await canRead(token, s.ref.path, s.exists ? s.data() : null, cache))) throw new ApiError('permission-denied', 'Missing or insufficient permissions.');
-    return { exists: s.exists, data: s.exists ? hide(s.ref.path, s.data()) : null };
+    return { exists: s.exists, data: s.exists ? hide(s.ref.path, s.data(), token) : null };
   }
   const parent = String((q && q.parent) || '');
   if (parent.split('/').length !== 3) throw new ApiError('invalid-argument', 'Bad collection.');
@@ -84,7 +92,7 @@ export async function read(token, q) {
   for (const d of snap.docs) {
     const data = d.data();
     if (!(await canRead(token, d.ref.path, data, cache))) throw new ApiError('permission-denied', 'Missing or insufficient permissions.');
-    docs.push({ id: d.id, data: hide(d.ref.path, data) });
+    docs.push({ id: d.id, data: hide(d.ref.path, data, token) });
   }
   return { docs };
 }
