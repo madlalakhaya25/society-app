@@ -593,7 +593,7 @@ function done(h, box, what, next) {
   $('ok-h').textContent = h; $('ok-box').textContent = box; $('ok-what').textContent = what; $('ok-next').textContent = next;
   const ic = $('ok-icon'); ic.classList.remove('go'); ic.querySelectorAll('i').forEach((x) => x.remove());
   if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    for (let i = 0; i < 14; i++) { const c = document.createElement('i'), a = (i / 14) * 6.283, r = 70 + Math.random() * 40; c.style.cssText = `--x:${Math.round(Math.cos(a) * r)}px;--y:${Math.round(Math.sin(a) * r)}px;--r:${Math.round(Math.random() * 360)}deg;animation-delay:${(Math.random() * 0.2).toFixed(2)}s;background:${i % 3 ? '#E39B2D' : '#14336B'}`; ic.appendChild(c); }
+    for (let i = 0; i < 14; i++) { const c = document.createElement('i'), a = (i / 14) * 6.283, r = 70 + Math.random() * 40; c.style.cssText = `--x:${Math.round(Math.cos(a) * r)}px;--y:${Math.round(Math.sin(a) * r)}px;--r:${Math.round(Math.random() * 360)}deg;animation-delay:${(Math.random() * 0.2).toFixed(2)}s`; if (!(i % 3)) c.className = 'c2'; ic.appendChild(c); }
   }
   void ic.offsetWidth; ic.classList.add('go');
   try { navigator.vibrate && navigator.vibrate([40, 30, 80]); } catch { /* not supported */ }

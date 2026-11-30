@@ -2,6 +2,16 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.40.0] - 2026-11-30
+
+### Changed
+- Every card, box, button and message now follows the chosen look on both sites. All colours are named once in `theme.css` (with values per look); the `style.css` files use only those names.
+- The style files are tidied: each rule is written once instead of being overridden two or three times further down.
+- Admins: "Colours" under More is there for every admin and sets the look on their own phone. Full admins still set the group's colours there too.
+
+### Added
+- A unit test that fails if a colour code or a repeated rule creeps back into `style.css`.
+
 ## [1.39.3] - 2026-11-30
 
 ### Removed
