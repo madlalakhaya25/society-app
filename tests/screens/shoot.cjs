@@ -141,7 +141,12 @@ function audit() {
   const tok = 'e30.' + Buffer.from(JSON.stringify({ bp: 'BP-0101', role: 'member' })).toString('base64url') + '.s';
   const s = await make((t) => { sessionStorage.setItem('memberToken', JSON.stringify(t)); }, tok);
   await s.goto(`${BASE}/member/index.html`); await s.waitForTimeout(1200); await shot(s, 'm-home-in');
-  for (const v of ['pay', 'family', 'report']) { await go(s, v); await s.waitForTimeout(700); await shot(s, 'm-' + v + '-in'); await go(s, 'home'); }
+  for (const v of ['pay', 'family', 'report', 'history', 'me']) { await go(s, v); await s.waitForTimeout(700); await shot(s, 'm-' + v + '-in'); await go(s, 'home'); }
+  // Report a death, steps 2 and 3 (a person, a date and a certificate filled in).
+  await go(s, 'report'); await s.waitForTimeout(700);
+  await s.click('#rep-people .choice:not(:has(input[disabled]))'); await s.click('#rep-next1'); await s.click('#v-report .choice:has(input[value="yesterday"])');
+  await s.setInputFiles('#rep-file', { name: 'certificate.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 test') }); await shot(s, 'm-report-2');
+  await s.click('#rep-next2'); await s.waitForTimeout(300); await shot(s, 'm-report-3'); await go(s, 'home');
   // An invite link (/?bp=0101) shows the sign-in screen with BP-0101 filled in, and the address is cleaned.
   const lk = await make(() => {});
   await lk.goto(`${BASE}/member/index.html?bp=0101`); await lk.waitForTimeout(900);

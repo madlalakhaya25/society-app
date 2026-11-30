@@ -2,6 +2,17 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.41.0] - 2026-11-30
+
+### Added
+- Members: "My details" screen (tap your BP number at the top, or the tile under Other help): your BP number, name and cellphone, the colours for this phone, the language (when switched on), the privacy notice and Sign out, all in one place.
+- Members: "My payments" screen with every payment, newest first, and what is paid ahead. Opened from Home, the Pay screen and the Other help tile.
+
+### Changed
+- Report a death now goes in three clear steps with a progress bar: who passed away (tap a name from your family list), the date and the death certificate, then check and send.
+- Home no longer has the "Colours" fold-out or the payment lists; they moved to My details and My payments. The header button shows your BP number instead of "Sign out".
+- New texts have draft isiZulu, isiXhosa, Sesotho and Setswana translations (a fluent speaker still needs to check them).
+
 ## [1.40.0] - 2026-11-30
 
 ### Changed

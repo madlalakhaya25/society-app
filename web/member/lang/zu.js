@@ -388,5 +388,22 @@ export default {
   "Joining fee: R{n}, paid once": "Imali yokujoyina: R{n}, ikhokhwa kanye",
   "Joined": "Ujoyinile",
   "Pay the joining fee": "Khokha imali yokujoyina",
-  "Cover starts": "Ukuvikeleka kuyaqala"
+  "Cover starts": "Ukuvikeleka kuyaqala",
+  // 1.41: My details, My payments, Report a death in steps
+  "Everything you have paid": "Konke osukukhokhile",
+  "My details": "Imininingwane yami",
+  "Language and colours": "Ulimi nemibala",
+  "Next": "Okulandelayo",
+  "Date and death certificate": "Usuku nesitifiketi sokufa",
+  "Check and send": "Hlola bese uthumela",
+  "To change your name or cellphone number, speak to an admin.": "Ukuze ushintshe igama lakho noma inombolo yeselula, khuluma nomphathi.",
+  "Saved on this phone. Your group chooses the colours you start with.": "Kugcinwe kule foni. Iqembu lakho likhetha imibala oqala ngayo.",
+  "Language": "Ulimi",
+  "Step {n} of 3": "Isinyathelo {n} kwezi-3",
+  "Added": "Kungeziwe",
+  "No payments yet.": "Azikho izinkokhelo okwamanje.",
+  "Paid ahead: R{amount}": "Kukhokhelwe kusengaphambili: R{amount}",
+  "Money paid ahead pays your next contributions by itself.": "Imali ekhokhwe kusenesikhathi ikhokha iminikelo yakho elandelayo ngokwayo.",
+  "Who": "Ubani",
+  "Name": "Igama",
 };

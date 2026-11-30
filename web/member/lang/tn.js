@@ -388,5 +388,22 @@ export default {
   "Joining fee: R{n}, paid once": "Tuelo ya go tsenela: R{n}, e duelwa gangwe fela",
   "Joined": "O tsene",
   "Pay the joining fee": "Duela tuelo ya go tsenela",
-  "Cover starts": "Tshireletso e a simolola"
+  "Cover starts": "Tshireletso e a simolola",
+  // 1.41: My details, My payments, Report a death in steps
+  "Everything you have paid": "Sotlhe se o se duetseng",
+  "My details": "Dintlha tsa me",
+  "Language and colours": "Puo le mebala",
+  "Next": "Se se latelang",
+  "Date and death certificate": "Letlha le setifikeiti sa loso",
+  "Check and send": "Lebelela o bo o romela",
+  "To change your name or cellphone number, speak to an admin.": "Go fetola leina la gago kgotsa nomoro ya selefouno, bua le motsamaisi.",
+  "Saved on this phone. Your group chooses the colours you start with.": "Go bolokilwe mo founeng e. Setlhopha sa gago se tlhopha mebala e o simololang ka yone.",
+  "Language": "Puo",
+  "Step {n} of 3": "Kgato {n} ya 3",
+  "Added": "Go tsentswe",
+  "No payments yet.": "Ga go na dituelo ga jaana.",
+  "Paid ahead: R{amount}": "Go duetswe pele: R{amount}",
+  "Money paid ahead pays your next contributions by itself.": "Madi a a duetsweng pele a duela dithwaelo tsa gago tse di latelang ka bonosi.",
+  "Who": "Mang",
+  "Name": "Leina",
 };

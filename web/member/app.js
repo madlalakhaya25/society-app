@@ -37,6 +37,8 @@ function show(v) {
 }
 /** A "‹ Back" button at the top of every screen except the start page (the "Back to start" link at the bottom stays). */
 const PARENT = { newcode: 'signin' };
+/** Screens that need a signed-in member. */
+const MEMBER_ONLY = ['family', 'pay', 'report', 'history', 'me'];
 function backTop(v) {
   const sec = $('v-' + v); if (!sec || v === 'home' || v === 'done') return;
   let b = sec.querySelector(':scope > .backtop');
@@ -56,7 +58,7 @@ try { history.replaceState({ v: 'home', d: 0 }, '', location.href); } catch (e) 
 window.addEventListener('popstate', (e) => {
   const st = e.state || { v: 'home', d: 0 }; DEPTH = st.d || 0; POPPING = true;
   let r = null;
-  try { if (['family', 'pay', 'report'].includes(st.v)) r = needMember(st.v); else show(st.v || 'home'); } catch (x) { r = null; }
+  try { if (MEMBER_ONLY.includes(st.v)) r = needMember(st.v); else show(st.v || 'home'); } catch (x) { r = null; }
   Promise.resolve(r).catch(() => show('home')).finally(() => { POPPING = false; });
 });
 function fail(boxId, e) {
@@ -132,7 +134,9 @@ async function renderAcct() {
   const box = $('acct');
   $('signcard').classList.toggle('hide', !!member.token);
   $('front').classList.toggle('hide', !!member.token); if (!member.token) paintFront();
-  $('signout').classList.toggle('hide', !member.token); $('signout').textContent = member.token && ME ? `${ME.bp} · Sign out` : 'Sign out';
+  $('mebtn').classList.toggle('hide', !member.token); $('mebtn').textContent = member.token && ME ? ME.bp : t('My details');
+  ['tile-me', 'tile-hist'].forEach((id) => $(id).classList.toggle('hide', !member.token));
+  $('langrow').classList.toggle('hide', !LANGUAGE_PICKER || !!member.token); // signed in, the language is under My details
   if (!member.token) { box.classList.add('hide'); $('paynow').classList.add('hide'); $('notice').classList.add('hide'); nudge('tile-pay', 0); nudge('tile-family', 0); return; }
   try {
     if (!ME) await loadMe();
@@ -166,19 +170,14 @@ async function renderAcct() {
     : ME.status === 'waiting' ? '<p class="st wait">You are on the waiting list. An admin will let you know when a place opens.</p>'
     : need.length ? `<p class="st todo">To be fully active: ${esc(need.map((x) => t(x)).join(' ' + t('and') + ' '))}.</p>` : '<p class="st ok">✓ You are fully active. Your family is supported.</p>';
   const all = ACCT.payments.slice().sort((a, b) => ms(b.receivedAt) - ms(a.receivedAt));
-  const label = { 'to-check': 'Being checked', confirmed: 'Confirmed', rejected: 'Not accepted' };
-  const forTxt = (p) => (p.items || []).map((n) => (n === 'REG' ? 'Registration fee' : /^ADV[1-6]$/.test(n) ? `${n[3]} contribution${n[3] > 1 ? 's' : ''} paid in advance` : n)).join(', ');
-  // A stacked list, not a table: a table squeezes the columns on a phone (and more so with large text), so words broke mid-word.
-  const hist = all.length ? `<details class="mypays"><summary>All my payments (${all.length})</summary><div class="plist">${all.map((p) => `<div class="prow"><div class="pl"><b>${esc(p.no)}</b><b class="pamt">R${esc(p.amount)}</b></div><div class="pfor">${esc(forTxt(p))}</div><div class="pl"><span class="muted">${esc(p.paidOn || '')}</span><span class="pst ${esc(p.status)}">${esc(label[p.status] || p.status)}</span></div></div>`).join('')}</div></details>` : '';
-  const cl = (ME.creditLog || []).slice().reverse();
-  const credHist = cl.length ? `<details class="mypays"><summary>My credit (R${esc(ME.credit || 0)})</summary><div class="plist">${cl.map((c) => `<div class="prow"><div class="pl"><span>${esc(c.reason)}</span><b class="pamt">${c.amount < 0 ? '−' : '+'}R${esc(Math.abs(c.amount))}</b></div><div class="muted">${esc(ms(c.at) ? new Date(ms(c.at)).toLocaleDateString(locale(), { day: 'numeric', month: 'short' }) : '')}</div></div>`).join('')}</div></details>` : '';
+  const hist = all.length ? `<button class="link inl" type="button" data-go="history">${esc(t('All my payments ({n})', { n: all.length }))}</button>` : '';
   renderPayNow({ fee, paid, paused, pending, dueTxt, owedCalls: ACCT.calls.filter((c) => !(ME.calls || {})[c.id] && ME.status === 'active' && !pending.has(c.id)) });
   renderPayStat(all);
-  $('signout').textContent = `${ME.bp} · Sign out`;
+  $('mebtn').textContent = ME.bp;
   nudge('tile-pay', owed + (fee && !paid && !pending.has('REG') ? 1 : 0));
   nudge('tile-family', live ? 0 : '!');
   renderNotice();
-  box.innerHTML = `<h2 class="sech" style="margin-top:6px">My account · ${esc(ME.bp)}</h2>${head}${rows.join('')}${hist}${credHist}${hold ? '<p class="note" style="margin-top:10px">Your family’s support is on hold because a contribution is not paid yet.</p>' : ''}${aheadCta}`;
+  box.innerHTML = `<h2 class="sech" style="margin-top:6px">My account · ${esc(ME.bp)}</h2>${head}${rows.join('')}${hist}${hold ? '<p class="note" style="margin-top:10px">Your family’s support is on hold because a contribution is not paid yet.</p>' : ''}${aheadCta}`;
   box.classList.remove('hide');
 }
 
@@ -231,8 +230,6 @@ async function loadSociety() {
 }
 /** "Colours" on the home page: this phone's own choice, or the society's look. */
 function paintLookPicker() {
-  const box = $('lookrow'); if (!box) return;
-  box.classList.toggle('hide', !member.token);
   lookPicker($('lookpick'), (l) => { chooseLook(l); $('lookreset').classList.remove('hide'); });
   $('lookreset').classList.toggle('hide', !hasOwnLook());
   $('lookreset').onclick = () => { chooseLook(''); paintLookPicker(); };
@@ -265,6 +262,8 @@ function open(v) {
   if (v === 'family') renderFamily();
   if (v === 'pay') renderPay();
   if (v === 'report') renderReport();
+  if (v === 'history') renderHistory();
+  if (v === 'me') renderMe();
   show(v);
 }
 
@@ -293,7 +292,6 @@ $('b-signin').onclick = async () => {
     member.set(r.token, own); // otherwise kept only until this tab closes (shared phones)
     keepDetails();
     $('in-code').value = ''; $('in-code').type = 'password'; $('in-code-show').textContent = 'Show';
-    $('rep-step').textContent = NEXT === 'report' ? 'Step 2 of 2' : '';
     ME = null; await needMember(NEXT);
   } catch (e) { fail('e-signin', e); offerHelp(); }
 };
@@ -473,7 +471,7 @@ function trackHtml(list) {
     const steps = ['Sent', 'Being checked', 'Confirmed'].map((t, i) => `<li class="${bad ? '' : i + 1 < st ? 'done' : i + 1 === st ? (st === 3 ? 'done' : 'now') : ''}"><i></i>${t}</li>`).join('');
     return `<div class="trk"><div class="th"><b>${esc(p.no)}</b> · R${esc(p.amount)} · ${esc(what)}</div>${bad ? '<p class="err" style="display:block;margin:8px 0 0">This payment was not accepted. Please speak to an admin.</p>' : `<ol class="steps">${steps}</ol>`}</div>`;
   };
-  return '<h2 class="sech" style="margin-top:6px">My payments</h2>' + card(recent[0]) + (recent.length > 1 ? `<details class="mypays"><summary>Earlier payments (${recent.length - 1})</summary>${recent.slice(1).map(card).join('')}</details>` : '');
+  return '<h2 class="sech" style="margin-top:6px">My payments</h2>' + card(recent[0]) + `<button class="link inl" type="button" data-go="history">${esc(t('All my payments ({n})', { n: list.length }))}</button>`;
 }
 const payItems = () => OWED.filter((o, i) => document.querySelector(`#pay-owed input[data-i="${i}"]`)?.checked);
 let ADVMAX = 0;
@@ -541,9 +539,27 @@ $('b-pay').onclick = async () => {
   } catch (e) { fail('e-pay', e); }
 };
 
-/* ---------- Report a death ---------- */
+/* ---------- Report a death, in three steps: who, date and certificate, check and send ---------- */
+let REP = 1;
+function repGo(n) {
+  REP = n;
+  [1, 2, 3].forEach((i) => $('rep-s' + i).classList.toggle('hide', i !== n));
+  $('rep-bar').querySelectorAll('i').forEach((x, i) => x.classList.toggle('on', i < n));
+  $('rep-step').textContent = t('Step {n} of 3', { n });
+  $('rep-back').classList.toggle('hide', n === 1);
+  ['e-rep1', 'e-rep2', 'e-report'].forEach((id) => { $(id).textContent = ''; });
+  if (n === 3) repSummary();
+  const h = $('rep-s' + n).querySelector('h2'); if (h) { h.setAttribute('tabindex', '-1'); h.focus(); }
+  window.scrollTo(0, 0);
+}
+const repWho = () => document.querySelector('input[name="rep-person"]:checked');
+function repSummary() {
+  const w = repWho(), f = PICK.rep;
+  const rows = [['Who', w ? w.dataset.name : ''], ['Date of death', dodWords()], ['Death certificate', f ? t('Added') : '']];
+  $('rep-sum').innerHTML = rows.map(([k, v]) => `<dt>${esc(t(k))}</dt><dd>${esc(v)}</dd>`).join('');
+}
 function renderReport() {
-  $('e-report').textContent = ''; clearPick('rep'); $('rep-ok').checked = false;
+  clearPick('rep'); $('rep-ok').checked = false;
   document.querySelectorAll('input[name="rep-when"]').forEach((r) => { r.checked = false; });
   $('rep-other').classList.add('hide'); $('rep-dod').value = ''; $('rep-echo').textContent = '';
   const fee = Number(SOC.regFee) > 0 && SOC.regFeeLive !== false && (ME.regFee || {}).status !== 'paid';
@@ -551,22 +567,31 @@ function renderReport() {
   $('rep-block').classList.toggle('hide', !fee && !closed);
   $('rep-block').textContent = closed ? 'Support is not open yet. Please speak to an admin.' : fee ? `Support is only open to members who have paid the once-off R${SOC.regFee} registration fee. Please pay it first, or speak to an admin.` : '';
   $('rep-form').classList.toggle('hide', fee || closed);
-  const people = [{ id: 'main', name: `${ME.name} ${ME.surname}`, role: 'Main member', requestNo: ME.mainRequestNo }].concat(ME.family || []);
-  $('rep-person').innerHTML = '<option value="">Choose a person</option>' + people.map((p) => `<option value="${esc(p.id)}" ${p.requestNo ? 'disabled' : ''}>${esc(p.name)}${p.requestNo ? ' (request ' + esc(p.requestNo) + ')' : ''}</option>`).join('');
+  const people = [{ id: 'main', name: `${ME.name} ${ME.surname}`, role: 'Main member', requestNo: ME.mainRequestNo }].concat((ME.family || []).filter((p) => !p.deceasedAt || p.requestNo));
+  const role = (p) => (p.role === 'next-of-kin' ? 'Next of kin' : p.role === 'Main member' ? 'Main member' : 'Dependant') + (p.relationship ? ' · ' + p.relationship : '');
+  $('rep-people').innerHTML = people.map((p) => `<label class="choice"><input type="radio" name="rep-person" value="${esc(p.id)}" data-name="${esc(p.name)}"${p.requestNo ? ' disabled' : ''}><span><em class="who"><b>${esc(p.name)}</b><small>${esc(p.requestNo ? t('Request {no}', { no: p.requestNo }) : role(p))}</small></em></span></label>`).join('');
   $('rep-dod').max = today();
   if (!$('rep-cell').value) $('rep-cell').value = ME.cell || '';
+  if (!$('rep-name').value) $('rep-name').value = `${ME.name} ${ME.surname}`;
+  repGo(1);
 }
+$('rep-next1').onclick = () => { if (!repWho()) return fail('e-rep1', new Error(t('Please choose the person who passed away.'))); repGo(2); };
+$('rep-next2').onclick = () => {
+  if (!dodValue()) return fail('e-rep2', new Error(t('Please choose the date of death.')));
+  if (!PICK.rep) return fail('e-rep2', new Error(t('Please add a photo or PDF.')));
+  repGo(3);
+};
+$('rep-back').onclick = () => repGo(Math.max(1, REP - 1));
 $('b-report').onclick = async () => {
   $('e-report').textContent = '';
   try {
-    if (!$('rep-person').value) throw new Error('Please choose the person who passed away.');
-    const dod = dodValue();
-    if (!dod) throw new Error('Please choose the date of death.');
+    const w = repWho(), dod = dodValue();
+    if (!w) { repGo(1); return; }
+    if (!dod) { repGo(2); return; }
     const file = await readFile('rep');
-    const who = $('rep-person').selectedOptions[0].textContent;
-    const r = await run('submitRequest', { rid: rid(), personId: $('rep-person').value, dateOfDeath: dod, claimant: $('rep-name').value, claimantCell: $('rep-cell').value, consent: $('rep-ok').checked, file }, 'Sending your request…');
+    const r = await run('submitRequest', { rid: rid(), personId: w.value, dateOfDeath: dod, claimant: $('rep-name').value, claimantCell: $('rep-cell').value, consent: $('rep-ok').checked, file }, 'Sending your request…');
     clearPick('rep');
-    done(t('Request received'), t('Request {no} received', { no: r.requestNo }), t('For the late {who}. Membership: {bp}.', { who, bp: ME.bp }),
+    done(t('Request received'), t('Request {no} received', { no: r.requestNo }), t('For the late {who}. Membership: {bp}.', { who: w.dataset.name, bp: ME.bp }),
       t('Our admins will check a few details and phone you. Please keep your request number.'));
     ME = null; await loadMe();
   } catch (e) { fail('e-report', e); }
@@ -587,6 +612,34 @@ document.querySelectorAll('input[name="rep-when"]').forEach((r) => r.addEventLis
   $('rep-echo').textContent = dodWords();
 }));
 $('rep-dod').addEventListener('change', () => { $('rep-echo').textContent = dodWords(); });
+
+/* ---------- My payments: every payment, newest first, and the credit paid ahead ---------- */
+async function renderHistory() {
+  $('hist-who').textContent = `${ME.bp} · ${mask(ME.name + ' ' + ME.surname)}`;
+  $('hist-list').innerHTML = ''; $('hist-credit').innerHTML = '';
+  busy(true);
+  try { await loadAcct(); } catch (e) { $('hist-list').innerHTML = `<p class="err">${esc(e.message || String(e))}</p>`; return; } finally { busy(false); }
+  const all = ACCT.payments.slice().sort((a, b) => ms(b.receivedAt) - ms(a.receivedAt));
+  const label = { 'to-check': 'Being checked', confirmed: 'Confirmed', rejected: 'Not accepted' };
+  const forTxt = (p) => (p.items || []).map((n) => (n === 'REG' ? t('Registration fee') : /^ADV[1-6]$/.test(n) ? t(n[3] > 1 ? '{n} contributions in advance' : '{n} contribution in advance', { n: n[3] }) : n)).join(', ');
+  // A stacked list, not a table: a table squeezes the columns on a phone (and more so with large text), so words broke mid-word.
+  $('hist-list').innerHTML = all.length
+    ? `<div class="plist">${all.map((p) => `<div class="prow"><div class="pl"><b>${esc(p.no)}</b><b class="pamt">R${esc(p.amount)}</b></div><div class="pfor">${esc(forTxt(p))}</div><div class="pl"><span class="muted">${esc(p.paidOn || '')}</span><span class="pst ${esc(p.status)}">${esc(t(label[p.status] || sc(p.status)))}</span></div></div>`).join('')}</div>`
+    : `<p class="note">${esc(t('No payments yet.'))}</p>`;
+  const cl = (ME.creditLog || []).slice().reverse();
+  if (cl.length || Number(ME.credit) > 0) {
+    $('hist-credit').innerHTML = `<h2 class="sech">${esc(t('Paid ahead: R{amount}', { amount: ME.credit || 0 }))}</h2><p class="hint">${esc(t('Money paid ahead pays your next contributions by itself.'))}</p>`
+      + (cl.length ? `<div class="plist">${cl.map((c) => `<div class="prow"><div class="pl"><span>${esc(c.reason)}</span><b class="pamt">${c.amount < 0 ? '−' : '+'}R${esc(Math.abs(c.amount))}</b></div><div class="muted">${esc(ms(c.at) ? new Date(ms(c.at)).toLocaleDateString(locale(), { day: 'numeric', month: 'short' }) : '')}</div></div>`).join('')}</div>` : '');
+  }
+}
+
+/* ---------- My details: who you are, the colours and the language, and signing out ---------- */
+function renderMe() {
+  const cell = String(ME.cell || '').replace(/\D/g, ''), shown = cell.length >= 7 ? `${cell.slice(0, 3)} ••• ${cell.slice(-4)}` : cell;
+  $('me-kv').innerHTML = [['BP number', ME.bp], ['Name', `${ME.name} ${ME.surname}`], ['Cellphone number', shown]]
+    .filter((x) => x[1]).map(([k, v]) => `<dt>${esc(t(k))}</dt><dd>${esc(v)}</dd>`).join('');
+  paintLookPicker();
+}
 
 /* The "received" screen after a payment or a support request. */
 function done(h, box, what, next) {
@@ -650,7 +703,7 @@ document.addEventListener('click', (ev) => {
   const v = t.getAttribute('data-go');
   if (t.hasAttribute('data-back') && DEPTH > 0) { history.back(); return; }
   if (v === 'mine') needMember('home').catch((e) => alertBox(e));
-  else if (['family', 'pay', 'report'].includes(v)) needMember(v).catch((e) => alertBox(e));
+  else if (MEMBER_ONLY.includes(v)) needMember(v).catch((e) => alertBox(e));
   else if (v === 'newcode') { $('nc-bp').value = $('in-bp').value; $('nc-cell').value = $('in-cell').value; $('e-newcode').textContent = ''; $('nc-done').classList.add('hide'); $('b-newcode').classList.remove('hide'); show(v); }
   else show(v);
 });
@@ -696,14 +749,16 @@ $('welcome-x').onclick = () => { $('welcome').classList.add('hide'); try { local
 
 /* Language: the choice is kept on this phone. Text that the page adds later is translated as it appears. */
 (async () => {
-  const sel = $('lang'); if (!sel) return;
-  sel.innerHTML = LANGS.map(([c, n]) => `<option value="${c}">${n}</option>`).join('');
+  const sel = $('lang'), mine = $('me-lang'); if (!sel) return;
+  sel.innerHTML = mine.innerHTML = LANGS.map(([c, n]) => `<option value="${c}">${n}</option>`).join('');
   // With the picker off, members always see English; ?lang=zu (kept for this visit only) previews a language for reviewers.
   const preview = (() => { try { const q = new URLSearchParams(location.search).get('lang'); if (q) sessionStorage.setItem('bp-lang-preview', q); return sessionStorage.getItem('bp-lang-preview') || ''; } catch { return ''; } })();
   const l = LANGUAGE_PICKER ? startLang() : (LANGS.some(([c]) => c === preview) ? preview : 'en');
-  $('langrow').classList.toggle('hide', !LANGUAGE_PICKER);
-  sel.value = l;
+  $('langrow').classList.toggle('hide', !LANGUAGE_PICKER || !!member.token); // signed in, it is under My details
+  $('me-langbox').classList.toggle('hide', !LANGUAGE_PICKER);
+  sel.value = mine.value = l;
   if (l !== 'en') await setLang(l, { remember: false });
-  sel.onchange = () => setLang(sel.value);
+  sel.onchange = () => { mine.value = sel.value; setLang(sel.value); };
+  mine.onchange = () => { sel.value = mine.value; setLang(mine.value); };
   watch();
 })();

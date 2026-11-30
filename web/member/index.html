@@ -25,16 +25,17 @@
 <symbol id="i-card" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="11" r="2"/><path d="M5.8 16c.6-1.5 1.8-2.3 3.2-2.3s2.6.8 3.2 2.3M14.5 10h4M14.5 13.5h3"/></symbol>
 <symbol id="i-join" viewBox="0 0 24 24"><circle cx="10" cy="8" r="3.5"/><path d="M3.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5M19 8v6M16 11h6"/></symbol>
 <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></symbol>
+<symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/></symbol>
+<symbol id="i-receipt" viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></symbol>
 <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-8 8"/></symbol>
 </svg>
-<header><div class="in"><img src="logo.jpg" alt="" id="logo"><div><div class="t" id="sname">Member services</div><div class="s">Bereavement support for members</div></div><button type="button" class="hsign hide" id="signout">Sign out</button></div></header>
+<header><div class="in"><img src="logo.jpg" alt="" id="logo"><div><div class="t" id="sname">Member services</div><div class="s">Bereavement support for members</div></div><button type="button" class="hsign hide" id="mebtn" data-go="me" aria-label="My details">My details</button></div></header>
 <div class="wrap">
 
 <!-- Home -->
 <section class="card" id="v-home">
   <h1 tabindex="-1">How can we help?</h1>
   <div class="langrow hide" id="langrow"><label for="lang">Language · Ulimi · Puo</label><select id="lang"></select></div>
-  <details class="small hide" id="lookrow"><summary>Colours</summary><div id="lookpick"></div><button class="link inl hide" type="button" id="lookreset">Use the group's colours</button></details>
   <div class="paynow hide" id="paynow" role="note"></div>
   <div class="paystat hide" id="paystat" role="status" aria-live="polite"></div>
   <div class="welcome hide" id="welcome" role="note"><b>Welcome to the new member page.</b> It is faster and works on any phone. Sign in with the same BP number, cellphone and secret code as before. Tip: add it to your home screen so it opens like an app.<button type="button" class="wx" id="welcome-x" aria-label="Close this message">×</button></div>
@@ -59,6 +60,8 @@
   </div>
   <h2 class="sech">Other help</h2>
   <div class="tiles other">
+    <button class="tile hide" type="button" data-go="history" id="tile-hist"><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-receipt"/></svg></span><span class="tx"><span class="ti">My payments</span><span class="ts">Everything you have paid</span></span></button>
+    <button class="tile hide" type="button" data-go="me" id="tile-me"><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-user"/></svg></span><span class="tx"><span class="ti">My details</span><span class="ts">Language and colours</span></span></button>
     <button class="tile" type="button" data-go="status"><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-search"/></svg></span><span class="tx"><span class="ti">Check a request</span><span class="ts">See how it is going</span></span></button>
     <button class="tile" type="button" data-go="find"><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-card"/></svg></span><span class="tx"><span class="ti">Find my BP number</span><span class="ts">Use your cellphone and surname</span></span></button>
     <button class="tile" type="button" data-go="join"><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-join"/></svg></span><span class="tx"><span class="ti">Join the group</span><span class="ts">New members start here</span></span></button>
@@ -237,42 +240,88 @@
   <button class="link" type="button" data-go="home">Back to start</button>
 </section>
 
-<!-- Report a death -->
+<!-- Report a death, in three steps -->
 <section class="card hide" id="v-report">
-  <p class="prog" id="rep-step"></p>
   <h1 tabindex="-1">Report a death</h1>
-  <p class="lead">We are sorry for your loss. We will guide you through this. It takes about 3 minutes.</p>
   <div class="note hide" id="rep-block"></div>
   <div id="rep-form">
-    <div class="field"><label for="rep-person">Who passed away?</label><select id="rep-person"></select></div>
-    <fieldset class="field" style="border:0;padding:0;margin-inline:0">
-      <legend class="lbl">Date of death</legend>
-      <div class="row">
-        <label class="choice"><input type="radio" name="rep-when" value="today"><span>Today</span></label>
-        <label class="choice"><input type="radio" name="rep-when" value="yesterday"><span>Yesterday</span></label>
-        <label class="choice"><input type="radio" name="rep-when" value="other"><span>Another date</span></label>
-      </div>
-      <div class="hide" id="rep-other" style="margin-top:12px"><label for="rep-dod" class="sr">Choose the date</label><input id="rep-dod" type="date"></div>
-      <div class="echo" id="rep-echo" aria-live="polite"></div>
-    </fieldset>
-    <div class="field"><label for="rep-name">Your full name</label><input id="rep-name" type="text" autocomplete="name"></div>
-    <div class="field"><label for="rep-cell">Your cellphone number</label><p class="hint" id="rep-cell-h">An admin will phone you on this number.</p><input id="rep-cell" type="tel" inputmode="tel" autocomplete="tel-national" aria-describedby="rep-cell-h"></div>
-    <div class="field">
-      <span class="lbl" id="rep-l">Death certificate</span>
-      <p class="hint">A clear photo of the whole certificate, or a PDF.</p>
-      <div class="row">
-        <button type="button" class="filebtn" data-pick="rep-cam" aria-describedby="rep-l"><svg class="i" aria-hidden="true"><use href="#i-camera"/></svg>Take a photo</button>
-        <button type="button" class="filebtn" data-pick="rep-file" aria-describedby="rep-l"><svg class="i" aria-hidden="true"><use href="#i-image"/></svg>Choose from phone</button>
-      </div>
-      <input id="rep-cam" type="file" accept="image/*" capture="environment" class="sr" tabindex="-1" aria-hidden="true">
-      <input id="rep-file" type="file" accept="image/*,application/pdf" class="sr" tabindex="-1" aria-hidden="true">
-      <div class="preview hide" id="rep-prev"><img alt="" class="hide"><div aria-live="polite"></div></div>
+    <div class="stepper" id="rep-bar" aria-hidden="true"><i></i><i></i><i></i></div>
+    <p class="prog" id="rep-step" aria-live="polite"></p>
+    <div id="rep-s1">
+      <h2 class="step">Who passed away?</h2>
+      <p class="lead">We are sorry for your loss. We will guide you through this. It takes about 3 minutes.</p>
+      <fieldset class="field" style="border:0;padding:0;margin-inline:0"><legend class="sr">Who passed away?</legend><div class="row col" id="rep-people"></div></fieldset>
+      <div class="err" id="e-rep1" role="alert"></div>
+      <button class="btn" type="button" id="rep-next1">Next</button>
     </div>
-    <label class="check"><input type="checkbox" id="rep-ok"><span>I confirm that this information is true.</span></label>
-    <div class="err" id="e-report" role="alert"></div>
-    <button class="btn" type="button" id="b-report">Send request</button>
+    <div id="rep-s2" class="hide">
+      <h2 class="step">Date and death certificate</h2>
+      <fieldset class="field" style="border:0;padding:0;margin-inline:0">
+        <legend class="lbl">Date of death</legend>
+        <div class="row">
+          <label class="choice"><input type="radio" name="rep-when" value="today"><span>Today</span></label>
+          <label class="choice"><input type="radio" name="rep-when" value="yesterday"><span>Yesterday</span></label>
+          <label class="choice"><input type="radio" name="rep-when" value="other"><span>Another date</span></label>
+        </div>
+        <div class="hide" id="rep-other" style="margin-top:12px"><label for="rep-dod" class="sr">Choose the date</label><input id="rep-dod" type="date"></div>
+        <div class="echo" id="rep-echo" aria-live="polite"></div>
+      </fieldset>
+      <div class="field">
+        <span class="lbl" id="rep-l">Death certificate</span>
+        <p class="hint">A clear photo of the whole certificate, or a PDF.</p>
+        <div class="row">
+          <button type="button" class="filebtn" data-pick="rep-cam" aria-describedby="rep-l"><svg class="i" aria-hidden="true"><use href="#i-camera"/></svg>Take a photo</button>
+          <button type="button" class="filebtn" data-pick="rep-file" aria-describedby="rep-l"><svg class="i" aria-hidden="true"><use href="#i-image"/></svg>Choose from phone</button>
+        </div>
+        <input id="rep-cam" type="file" accept="image/*" capture="environment" class="sr" tabindex="-1" aria-hidden="true">
+        <input id="rep-file" type="file" accept="image/*,application/pdf" class="sr" tabindex="-1" aria-hidden="true">
+        <div class="preview hide" id="rep-prev"><img alt="" class="hide"><div aria-live="polite"></div></div>
+      </div>
+      <div class="err" id="e-rep2" role="alert"></div>
+      <button class="btn" type="button" id="rep-next2">Next</button>
+    </div>
+    <div id="rep-s3" class="hide">
+      <h2 class="step">Check and send</h2>
+      <dl class="kv" id="rep-sum"></dl>
+      <div class="field"><label for="rep-name">Your full name</label><input id="rep-name" type="text" autocomplete="name"></div>
+      <div class="field"><label for="rep-cell">Your cellphone number</label><p class="hint" id="rep-cell-h">An admin will phone you on this number.</p><input id="rep-cell" type="tel" inputmode="tel" autocomplete="tel-national" aria-describedby="rep-cell-h"></div>
+      <label class="check"><input type="checkbox" id="rep-ok"><span>I confirm that this information is true.</span></label>
+      <div class="err" id="e-report" role="alert"></div>
+      <button class="btn" type="button" id="b-report">Send request</button>
+    </div>
+    <button class="link" type="button" id="rep-back">Back</button>
   </div>
-  <button class="link" type="button" data-go="home">Back</button>
+  <button class="link" type="button" data-go="home" id="rep-home">Back to start</button>
+</section>
+
+<!-- My payments -->
+<section class="card hide" id="v-history">
+  <p class="prog">My payments</p>
+  <h1 tabindex="-1">Everything you have paid</h1>
+  <p class="lead" id="hist-who"></p>
+  <div id="hist-list"></div>
+  <div id="hist-credit"></div>
+  <button class="btn btn2" type="button" data-go="pay">Pay a contribution</button>
+  <button class="link" type="button" data-go="home">Back to start</button>
+</section>
+
+<!-- My details: details, colours and language together -->
+<section class="card hide" id="v-me">
+  <p class="prog">My details</p>
+  <h1 tabindex="-1">My details</h1>
+  <dl class="kv" id="me-kv"></dl>
+  <p class="hint">To change your name or cellphone number, speak to an admin.</p>
+  <h2 class="sech">Colours</h2>
+  <div id="lookpick"></div>
+  <p class="hint">Saved on this phone. Your group chooses the colours you start with.</p>
+  <button class="link inl hide" type="button" id="lookreset">Use the group's colours</button>
+  <div class="hide" id="me-langbox">
+    <h2 class="sech">Language</h2>
+    <div class="langrow"><label for="me-lang">Language · Ulimi · Puo</label><select id="me-lang"></select></div>
+  </div>
+  <button class="link" type="button" data-go="privacy">How we use your information</button>
+  <button class="btn alt" type="button" id="signout">Sign out</button>
+  <button class="link" type="button" data-go="home">Back to start</button>
 </section>
 
 <!-- Done (payment or request received) -->
