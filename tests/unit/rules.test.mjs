@@ -95,6 +95,27 @@ test('48-hour rule: only active members who joined before the call and have not 
   assert.deepStrictEqual(r.holdsDue(ms, [{ ...call, due: '2026-11-21T12:00:00Z' }], now), {});
 });
 
+test('48-hour rule: with the registration fee in use, only members who paid it owe the contribution (as in the admin counts)', () => {
+  const now = Date.parse('2026-12-01T19:00:00Z');
+  const call = { id: 'L-0001', openedAt: '2026-11-29T18:00:00Z', due: '2026-12-01T18:00:00Z' };
+  const ms = [
+    { bp: 'BP-0010', status: 'active', joinedAt: '2026-11-01', regFee: { status: 'paid' }, calls: {} },
+    { bp: 'BP-0011', status: 'active', joinedAt: '2026-11-01', regFee: { status: 'unpaid', due: '2026-12-05' }, calls: {} },
+    { bp: 'BP-0012', status: 'active', joinedAt: '2026-11-01', regFee: { status: 'unpaid', due: '2026-11-20' }, calls: {} }, // paused
+    { bp: 'BP-0013', status: 'active', joinedAt: '2026-11-01', regFee: { status: 'paid' }, calls: { 'L-0001': 'credit' } },
+  ];
+  const fee = { regFee: 65 };
+  assert.deepStrictEqual(r.holdsDue(ms, [call], now, fee), { 'BP-0010': 'L-0001' });
+  assert.deepStrictEqual(r.holdsDue(ms, [call], now, { regFee: 65, regFeeLive: false }), { 'BP-0010': 'L-0001', 'BP-0011': 'L-0001', 'BP-0012': 'L-0001' }, 'fee switched off: everyone active owes');
+  assert.deepStrictEqual(r.holdsDue(ms, [call], Date.parse('2026-12-01T17:00:00Z'), fee), {}, 'not before the due time');
+});
+
+test('death report review: a member on the waiting list is flagged for the admin', () => {
+  const base = { person: { role: 'Main member' }, dod: '2026-11-28', claimantCell: '0821234567', society: {}, now: Date.parse('2026-11-30T10:00:00Z') };
+  assert.ok(r.requestReview({ ...base, member: { status: 'waiting', cell: '0821234567' } }).warn.includes('Member is on the waiting list, not the main list'));
+  assert.ok(!r.requestReview({ ...base, member: { status: 'active', cell: '0821234567' } }).warn.some((w) => /waiting list|status/.test(w)));
+});
+
 test('thank-you link goes to the member in international format', () => {
   const t = r.thanksLink('Demo', { name: 'Thandi M', cell: '0821234567' }, { no: 'P-0001', amount: 65, items: ['REG'] });
   assert.ok(t.wa.startsWith('https://wa.me/27821234567?text='));

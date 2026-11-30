@@ -94,9 +94,13 @@ test('support request: approve opens a contribution; a different admin pays; 48-
   await A.call('adminSetPayoutApprovers', { sid: SID, emails: [EMAIL.a, EMAIL.b] });
   assert.match(await errOf(A.call('adminPayoutPrepare', { sid: SID, no: requestNo, amount: 10, paidTo: 'Thandi Testone', account: 'Capitec 1234567890' })), /at most R0/, 'nothing collected yet, nothing to pay');
 
+  // A member who has not paid registration does not owe the contribution, so is not put on hold (same rule as the admin counts).
+  await seed({ [`societies/${SID}/members/BP-0090`]: { bp: 'BP-0090', name: 'Unpaid', surname: 'Testreg', cell: '0830000090', status: 'active', joinedAt: new Date('2026-10-01'), regFee: { status: 'unpaid', due: new Date(Date.now() + 5 * 864e5) }, calls: {}, family: [] } });
   await seed({ [`societies/${SID}/calls/${callId}`]: { due: new Date(Date.now() - 36e5) } }, true);
   assert.strictEqual((await A.call('adminRunHoldCheck', { sid: SID })).onHold, 1);
   assert.ok((await readDoc(`societies/${SID}/members/BP-0001`)).onHold);
+  assert.ok(!(await readDoc(`societies/${SID}/members/BP-0090`)).onHold, 'registration not paid: not on hold');
+  await seed({ [`societies/${SID}/members/BP-0090`]: { status: 'left' } }, true);
   const { payNo } = await M.call('submitPayment', { items: [callId], amount: 65, paidOn: '2026-11-20', method: 'EFT', file: { type: 'application/pdf', data: PDF } });
   await B.call('adminDecidePayment', { sid: SID, no: payNo, decision: 'confirmed' });
   assert.ok(!(await readDoc(`societies/${SID}/members/BP-0001`)).onHold, 'paying lifts the hold');

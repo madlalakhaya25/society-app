@@ -2,6 +2,11 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.48.1] - 2026-11-30
+
+### Fixed
+- The 48-hour hold now follows the same rule as the admins' counts and reminders: only members who have paid the registration fee (and joined before the contribution opened) owe a contribution, so only they can be put on hold for not paying it. Before, a member who had not paid registration could be put on hold for a contribution they did not owe.
+- Death reports from a member who is not on the main list (for example on the waiting list) now show a warning for the admin.
 ## [1.48.0] - 2026-11-30
 
 ### Added
