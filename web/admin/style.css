@@ -419,3 +419,8 @@ input[type=checkbox],input[type=radio]{width:26px;height:26px;min-height:0;flex:
 .ct small{display:block;color:var(--muted);font-size:14px}
 .cl b{flex:none;white-space:nowrap}
 .lead2{font-size:19px;margin:0 0 6px}
+/* Home: the open contribution in one line */
+.curcall{display:block;margin:12px 0 0}
+.curcall .btn{margin-top:10px}
+.cch{display:block;font-weight:800;color:var(--navy)}
+.ccn{display:block;margin-top:4px}

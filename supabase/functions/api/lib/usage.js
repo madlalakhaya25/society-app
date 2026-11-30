@@ -30,7 +30,7 @@ export async function track(sid, event, bp) {
 export const VIEW_SCREENS = {
   m: ['home', 'signin', 'link', 'newcode', 'popia', 'privacy', 'family', 'pay', 'report', 'status', 'find', 'join'],
   a: ['home', 'todo', 'find', 'member', 'reg', 'nofam', 'calls', 'report', 'log', 'add', 'admins', 'send', 'week', 'dups', 'deposits', 'errors', 'usage', 'ideas', 'pin',
-    'popiastats', 'bank', 'notice', 'tools', 'paused', 'helpcell'],
+    'popiastats', 'bank', 'notice', 'tools', 'paused', 'helpcell', 'quick', 'reconcile'],
 };
 const SID_RE = /^[a-z0-9-]{3,40}$/;
 

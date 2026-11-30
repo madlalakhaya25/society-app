@@ -205,31 +205,28 @@ async function home() {
       ${today('payments', 'i-pay', 'Payments to check', t.payments.length, 'fin')}
       ${today('approvals', 'i-family', 'Family changes', t.approvals.length)}
       ${today('requests', 'i-candle', 'Support requests', t.requests.length)}${full() && openCodes().length ? today('codes', 'i-chat', 'Code requests', openCodes().length) : ''}</div>
+    ${full() ? '<div id="curcall"></div>' : ''}
     <h2 class="sec">Members</h2><div class="grid">
       ${tile('find', 'i-search', 'Find a member')}
       ${tile('reg', 'i-receipt', 'Registration fees', s.all - s.fee)}
-      ${tile('nofam', 'i-family', 'No family list', s.nofam)}
-      ${tile('add', 'i-join', 'Add a member', null, 'fin')}</div>
+      ${tile('nofam', 'i-family', 'No family list', s.nofam)}</div>
     <h2 class="sec fin">Money</h2><div class="grid fin">
       ${tile('quick', 'i-receipt', 'Record proofs', null, 'fin')}
       ${tile('calls', 'i-coins', 'Contributions', null, 'fin')}
-      ${tile('report', 'i-chart', 'Monthly report', null, 'fin')}</div>
-    <h2 class="sec">Messages and checks</h2><div class="grid">
-      ${tile('send', 'i-chat', 'WhatsApp')}
-      ${tile('week', 'i-cal', 'Weekly summary')}
-      ${tile('paused', 'i-bell', 'Paused members', s.paused)}
-      ${tile('dups', 'i-dups', 'Listed twice')}
-      ${tile('deposits', 'i-chart', 'Bank deposits')}
-      ${full() ? tile('reconcile', 'i-coins', 'Money check', null, 'fin') : ''}
-      ${tile('notice', 'i-bell', 'Member notice' + (S.soc.notice ? ' <span class="badge">On</span>' : ''))}</div>
+      ${tile('reconcile', 'i-chart', 'Money check', null, 'fin')}</div>
     <h2 class="sec">Numbers</h2>
-    <div class="stats">${stat(s.active, 'Active members')}${stat(s.paused, 'Paused')}${stat(Math.max(0, s.max - s.all), 'Places left')}${stat(s.waiting, 'Waiting list')}${s.hold ? stat(s.hold, 'Support on hold') : ''}${homeCharts(s)}</div>
-    <div id="impact" class="impact" aria-live="polite"></div>
-    <button type="button" class="ideacard" data-go="ideas"><b>💡 Got an idea for the app?</b><span>Tell us what would help.</span></button>
-    <details class="more"><summary>Settings and records</summary><div class="menu">
+    <div class="stats">${stat(s.active, 'Active members')}${s.waiting ? stat(s.waiting, 'Waiting list') : ''}${s.hold ? stat(s.hold, 'Support on hold') : ''}${homeCharts(s)}</div>
+    <details class="more"><summary>More</summary><div class="menu">
+      <button type="button" class="fin" data-go="add">Add a member <span>›</span></button>
+      <button type="button" class="fin" data-go="report">Monthly report <span>›</span></button>
+      <button type="button" data-go="send">WhatsApp messages <span>›</span></button>
+      <button type="button" data-go="week">Weekly summary <span>›</span></button>
+      <button type="button" data-go="notice">Member notice${S.soc.notice ? ' <span class="badge">On</span>' : ''} <span>›</span></button>
+      <button type="button" data-go="dups">Listed twice <span>›</span></button>
+      <button type="button" data-go="deposits">Bank deposits <span>›</span></button>
+      <button type="button" data-go="ideas">Ideas and problems <span>›</span></button>
       <button type="button" data-go="log">Activity log <span>›</span></button>
       <button type="button" data-go="usage">${S.me.owner ? 'Insights' : 'How the app is doing'} <span>›</span></button>
-      <button type="button" data-go="ideas">Ideas and problems <span>›</span></button>
       <button type="button" class="fin" data-go="errors">Problems <span>›</span></button>
       <button type="button" class="fin" data-go="helpcell">Help number <span>›</span></button>
       <button type="button" data-go="pin">Change my PIN <span>›</span></button>
@@ -239,7 +236,7 @@ async function home() {
       <button type="button" id="inst-adm" class="hide">Add this page to your home screen <span>›</span></button></div><p class="muted ver">Version ${esc(VERSION)}</p></details>
     <button class="btn alt" id="out" type="button">Sign out</button></section>`);
   S.cur = 'home'; S.filter = '';
-  impactCard(s);
+  if (full()) curCallLine();
   const find = () => { const q = $('hq').value.trim(); findView(q); };
   $('hqgo').onclick = find; $('hq').onkeydown = (e) => { if (e.key === 'Enter') find(); };
   $('out').onclick = () => admin.signOut();
@@ -592,68 +589,25 @@ function barsSvg(items, fmt = (v) => String(v)) {
     return `<rect x="${cx - bw / 2}" y="${H - 24 - h}" width="${bw}" height="${Math.max(h, 1)}" rx="4" class="bar1"/><text x="${cx}" y="${H - 8}" text-anchor="middle" class="ax">${esc(x.l)}</text><text x="${cx}" y="${H - 28 - h}" text-anchor="middle" class="val">${esc(fmt(x.v))}</text>`;
   }).join('')}</svg>`;
 }
-function lineSvg(pts) {
-  if (pts.length < 2) return '';
-  const W = 320, H = 130, pad = 18, max = Math.max(...pts.map((p) => p.v), 1), min = Math.min(...pts.map((p) => p.v)), span = Math.max(max - min, 1);
-  const X = (i) => pad + (W - 2 * pad) * i / (pts.length - 1), Y = (v) => H - 26 - (H - 48) * (v - min) / span;
-  const d = pts.map((p, i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)} ${Y(p.v).toFixed(1)}`).join(' ');
-  const last = pts[pts.length - 1];
-  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Line chart"><path d="${d}" class="ln"/><circle cx="${X(pts.length - 1)}" cy="${Y(last.v)}" r="4.5" class="dot"/>
-    <text x="${pad}" y="${H - 6}" class="ax">${esc(pts[0].l)}</text><text x="${W - pad}" y="${H - 6}" text-anchor="end" class="ax">${esc(last.l)}</text><text x="${X(pts.length - 1) - 6}" y="${Y(last.v) - 9}" text-anchor="end" class="val">${last.v}</text></svg>`;
-}
-function growth() {
-  const act = S.roster.filter((e) => e.st !== 'left' && e.j), by = {};
-  act.forEach((e) => { const k = new Date(e.j).toISOString().slice(0, 7); by[k] = (by[k] || 0) + 1; });
-  const keys = Object.keys(by).sort(); if (keys.length < 2) return [];
-  let run = 0; return keys.map((k) => ({ l: mLabel(k) + ' ' + k.slice(2, 4), v: (run += by[k]) })).slice(-12);
-}
-/** Two chart cards that sit in the swipeable Numbers strip on the home page. */
+/** The registration-fee ring in the Numbers strip on the home page. */
 function homeCharts(s) {
-  const pct = s.all ? Math.round(100 * s.fee / s.all) : 0, g = growth();
-  return `<div class="stat chartcard wide" id="charts"><div class="ring-row" style="margin:0">${ring(pct)}<div><div class="n">${s.fee}</div><div class="l">Registration fee paid (of ${s.all})</div></div></div></div>
-    ${g.length ? `<div class="stat chartcard wide"><div class="l">Members over time</div>${lineSvg(g)}</div>` : ''}`;
+  const pct = s.all ? Math.round(100 * s.fee / s.all) : 0;
+  return `<div class="stat chartcard wide" id="charts"><div class="ring-row" style="margin:0">${ring(pct)}<div><div class="n">${s.fee}</div><div class="l">Registration fee paid (of ${s.all})</div></div></div></div>`;
 }
 
-/* ---------- Our society and the team's week: encouragement for the admins ---------- */
-const TIPS = [
-  'Many payments to check? Use "Match bank statement" on the Payments tab.',
-  'Reminding a whole list? "Remind all" opens WhatsApp for each person in turn.',
-  'Post a "Notice to members" for meetings or reminders. Every member sees it on their home page.',
-  'Press / on a computer to jump to Find a member, and ? to see all shortcuts.',
-  'Slide to confirm, and you have 5 seconds to undo if you made a mistake.',
-  'Need a list in Excel? Every list has "Download for Excel".',
-  'Take breaks when sending many WhatsApp messages: 30 to 50 at a time keeps WhatsApp happy.',
-];
-const tipHidden = () => { try { return localStorage.getItem('tip-hidden') === '1'; } catch (e) { return false; } };
-async function impactCard(s) {
-  const box = $('impact'); if (!box) return;
-  let logRows = [], calls = [];
-  try {
-    const since = new Date(Date.now() - 7 * 864e5), y = new Date(new Date().getFullYear(), 0, 1).getTime();
-    [logRows, calls] = await Promise.all([
-      getDocs(query(collection(db, sp() + '/log'), orderBy('at', 'desc'), limit(400))).then((r) => r.docs.map((d) => d.data()).filter((x) => (x.at && x.at.toMillis ? x.at.toMillis() : 0) >= since.getTime())),
-      getDocs(query(collection(db, sp() + '/calls'), orderBy('openedAt', 'desc'), limit(60))).then((r) => r.docs.map((d) => d.data()).filter((c) => (c.openedAt && c.openedAt.toMillis ? c.openedAt.toMillis() : 0) >= y)),
-    ]);
-  } catch { /* the card still shows the members part */ }
-  if (!$('impact')) return;
-  const kinds = { pay: /^Payment (confirmed|rejected)/, fam: /family change/i, msg: /^Sent (invite|family list reminder)|Notice to members/ };
-  const n = (re, mine) => logRows.filter((x) => re.test(x.action || '') && (!mine || x.admin === S.me.name)).length;
-  const team = { pay: n(kinds.pay), fam: n(kinds.fam), msg: n(kinds.msg) }, total = team.pay + team.fam + team.msg;
-  const mine = n(kinds.pay, 1) + n(kinds.fam, 1) + n(kinds.msg, 1);
-  const pct = s.active ? Math.round(100 * s.fully / s.active) : 0;
-  const cheer = !total ? 'A quiet week. Every member you help this week counts.'
-    : mine >= 10 ? `You handled ${mine} of them yourself. Thank you, the members feel it.`
-    : mine ? `You handled ${mine} of them. Thank you for showing up for the members.`
-    : 'Your fellow admins kept things moving. Jump in when you can.';
-  const tip = TIPS[Math.floor(Date.now() / 864e5) % TIPS.length];
-  box.innerHTML = `<div class="imp-soc"><div class="imp-h">Our society</div>
-      <div class="imp-row">${ring(pct)}<div><div class="imp-n">${s.fully} <small>of ${s.active} fully active</small></div><div class="imp-l">${s.active > s.fully ? `${s.active - s.fully} to go · ` : ''}${s.max - s.active > 0 ? `${s.max - s.active} places open` : 'membership full'}</div><div class="imp-l">${calls.length} ${calls.length === 1 ? 'family' : 'families'} supported this year</div></div></div>
-</div>
-    <div class="imp-week"><div class="imp-h">The team this week</div>
-      <div class="imp-stats">${full() ? `<div><b>${team.pay}</b><span>payments checked</span></div>` : ''}<div><b>${team.fam}</b><span>family changes</span></div><div><b>${team.msg}</b><span>messages sent</span></div></div>
-      <p class="imp-cheer">${esc(cheer)}</p></div>
-    ${tipHidden() ? '' : `<div class="imp-tip"><p><b>Tip:</b> ${esc(tip)}</p><button type="button" class="mini alt" id="tip-x">Got it</button></div>`}`;
-  const tx = $('tip-x'); if (tx) tx.onclick = () => { try { localStorage.setItem('tip-hidden', '1'); } catch (e) { /* ignore */ } tx.closest('.imp-tip').remove(); };
+/* ---------- the contribution that is open now, in one line on Home ---------- */
+async function curCallLine() {
+  const box = $('curcall'); if (!box) return;
+  let open = [];
+  try { open = (await getDocs(query(collection(db, sp() + '/calls'), where('open', '==', true)))).docs.map((d) => d.data()); } catch (e) { return; }
+  if (!$('curcall')) return;
+  box.innerHTML = open.map((c) => {
+    const liable = S.roster.filter((e) => owesCall(e, c)), owe = liable.filter((e) => !(e.pc || []).includes(c.id)).length, done = liable.length - owe;
+    const pct = liable.length ? Math.round(100 * done / liable.length) : 0;
+    return `<div class="card curcall"><span class="cch">${esc(c.id)} · for the late ${esc(c.person)}</span>
+      <span class="ccn"><b>${done} of ${liable.length}</b> members have contributed · <b>${owe}</b> still to pay</span><span class="bar"><i style="width:${pct}%"></i></span>
+      <button type="button" class="btn alt" data-go="calls">See who has paid</button></div>`;
+  }).join('');
 }
 
 /* ---------- keyboard shortcuts (computer) ---------- */
