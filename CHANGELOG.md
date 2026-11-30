@@ -2,6 +2,11 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.44.0] - 2026-11-30
+
+### Added
+- Admins on a laptop (wide screen), To do, Payments: the list of payments on the left and the chosen payment with its proof on the right. Click a payment or use the arrow keys to move; C confirms and R rejects the payment shown (Z undoes, as before). Showing a payment marks it as being checked, so other admins see who has it.
+
 ## [1.43.1] - 2026-11-30
 
 ### Changed

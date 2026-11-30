@@ -260,9 +260,42 @@ function renderTodo() {
   const bk = $('bankbtn'); if (bk) bk.classList.toggle('hide', S.tab !== 'payments' || !list.length);
   if (!list.length) { box.innerHTML = empty(); return; }
   if (S.tab === 'approvals') { box.innerHTML = appGroups(list); return; }
+  box.classList.toggle('splitmode', S.tab === 'payments' && wide());
+  if (S.tab === 'payments' && wide()) { box.innerHTML = paySplit(list); loadThumbs(); return; }
   box.innerHTML = list.map((x, i) => (S.tab === 'payments' ? payCard(x, i) : S.tab === 'codes' ? codeCard(x, i) : reqCard(x, i))).join('');
   if (S.tab === 'payments') loadThumbs();
 }
+/* ---------- payments on a laptop: the list on the left, the chosen payment on the right, keys C and R ---------- */
+const WIDE = typeof matchMedia === 'function' ? matchMedia('(min-width: 900px)') : null;
+const wide = () => !!(WIDE && WIDE.matches);
+if (WIDE && WIDE.addEventListener) WIDE.addEventListener('change', () => { if (S.cur === 'todo' && $('todolist')) renderTodo(); });
+S.sel = 0;
+function paySplit(list) {
+  S.sel = Math.max(0, Math.min(S.sel, list.length - 1));
+  const x = list[S.sel];
+  claimPay(x);
+  const row = (p, i) => `<button type="button" class="srow${i === S.sel ? ' on' : ''}" data-sel="${i}" aria-current="${i === S.sel}"><b>${esc(p.no)} · ${R(p.amount)}</b><span class="muted">${esc(p.bp)} · ${esc(p.member)}</span>${checkingNow(p) ? `<span class="chip warn">${esc(p.checking.by)} is checking</span>` : ''}</button>`;
+  return `<div class="split"><div class="slist" aria-label="Payments to check">${list.map(row).join('')}</div>
+    <div class="sdetail">${payCard(x, S.sel)}<p class="muted keys">Keys: <kbd>C</kbd> confirm · <kbd>R</kbd> reject · <kbd>Z</kbd> undo · <kbd>↑</kbd> <kbd>↓</kbd> another payment</p></div></div>`;
+}
+/** Showing a payment on the right counts as opening it: other admins see who is checking it. */
+function claimPay(x) {
+  if (!x || claimPay.last === x.no) return; claimPay.last = x.no;
+  run('adminChecking', { no: x.no }, false).then((r) => { if (r && r.by) toast(`${r.by} opened this payment ${ago(r.at)}. Maybe check a different one.`); }).catch(() => {});
+}
+function selPay(i) {
+  const n = S.todo.payments.length; if (!n) return;
+  S.sel = Math.max(0, Math.min(i, n - 1)); renderTodo();
+  const r = document.querySelector('.srow.on'); if (r) r.scrollIntoView({ block: 'nearest' });
+}
+document.addEventListener('keydown', (ev) => {
+  if (S.cur !== 'todo' || S.tab !== 'payments' || !wide() || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+  if (ev.target.closest && ev.target.closest('input, textarea, select, [contenteditable], #ask, #lb')) return;
+  if (document.querySelector('#ask, #lb')) return;
+  const k = ev.key.toLowerCase();
+  if (k === 'arrowdown' || k === 'j') { ev.preventDefault(); selPay(S.sel + 1); }
+  else if (k === 'arrowup' || k === 'k') { ev.preventDefault(); selPay(S.sel - 1); }
+});
 /** Waiting family changes, grouped by member; a group of two or more gets one "Approve all N" swipe. */
 function appGroups(list) {
   const order = [], by = {};
@@ -643,12 +676,13 @@ document.addEventListener('keydown', (ev) => {
   if (typing || !S.me) return;
   if (ev.key === '/') { ev.preventDefault(); if ($('hq')) $('hq').focus(); else if ($('fq')) $('fq').focus(); else findView(''); return; }
   if (ev.key === '?') { const h = $('kbhelp'); if (h) return h.remove(); const d = document.createElement('div'); d.id = 'kbhelp'; d.className = 'card';
-    d.innerHTML = '<h2 style="margin-top:0">Keyboard shortcuts</h2><p><kbd>/</kbd> Find a member</p><p><kbd>C</kbd> Confirm or approve the first item</p><p><kbd>R</kbd> Reject the first item</p><p><kbd>Z</kbd> Undo</p><p><kbd>Esc</kbd> Close this or a picture</p><p><kbd>?</kbd> Show or hide this</p>'; document.body.appendChild(d); return; }
+    d.innerHTML = '<h2 style="margin-top:0">Keyboard shortcuts</h2><p><kbd>/</kbd> Find a member</p><p><kbd>C</kbd> Confirm or approve (on a laptop: the payment shown)</p><p><kbd>R</kbd> Reject</p><p><kbd>↑</kbd> <kbd>↓</kbd> Another payment (laptop)</p><p><kbd>Z</kbd> Undo</p><p><kbd>Esc</kbd> Close this or a picture</p><p><kbd>?</kbd> Show or hide this</p>'; document.body.appendChild(d); return; }
   const k = ev.key.toLowerCase();
   if (k === 'z') return doUndo();
   if (!$('todolist') || (S.tab !== 'payments' && S.tab !== 'approvals')) return;
-  if (k === 'c') { if (S.tab === 'payments') { if (full()) decidePay(0, 'confirmed'); } else decideApp(0, true); }
-  if (k === 'r') { if (S.tab === 'payments') { if (full()) decidePay(0, 'rejected'); } else decideApp(0, false); }
+  const at = S.tab === 'payments' && wide() ? S.sel : 0; // on a laptop, the payment shown on the right; on a phone, the first one
+  if (k === 'c') { if (S.tab === 'payments') { if (full()) decidePay(at, 'confirmed'); } else decideApp(0, true); }
+  if (k === 'r') { if (S.tab === 'payments') { if (full()) decidePay(at, 'rejected'); } else decideApp(0, false); }
 });
 /* ---------- find and member page ---------- */
 const FILTERS = [['fee', 'Fee not paid'], ['nofam', 'No family list'], ['paused', 'Paused (fee overdue)'], ['hold', 'On hold'], ['waiting', 'Waiting list'], ['gA', 'Group A'], ['gB', 'Group B'], ['gC', 'Group C'], ['gD', 'Group D']];
@@ -1668,6 +1702,7 @@ document.addEventListener('click', (ev) => {
   if (d.file) return openFile(d.file);
   if (d.codesend != null) return sendCode(Number(d.codesend));
   if (d.codeno != null) return dismissCode(Number(d.codeno));
+  if (d.sel != null) return selPay(Number(d.sel));
   if (d.pay != null) return decidePay(Number(d.pay), d.d);
   if (d.app != null) return decideApp(Number(d.app), d.ok === '1');
   if (d.zoom) return zoomToggle();

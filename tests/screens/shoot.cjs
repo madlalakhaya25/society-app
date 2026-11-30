@@ -117,6 +117,18 @@ function audit() {
   await a.waitForSelector('.pthumb img', { timeout: 8000 }).catch(() => {});
   const payCard = await a.evaluate(() => { const c = (document.querySelector('.pthumb') || document.querySelector('.card.pay') || {}).closest ? (document.querySelector('.pthumb') || document.querySelector('.card.pay')).closest('.card.pay') : null; return c ? { h: Math.round(c.getBoundingClientRect().height), img: !!c.querySelector('.pthumb img'), swipe: !!c.querySelector('.swipe'), reject: !!c.querySelector('[data-pay]') } : null; });
   if (!payCard || payCard.h > 700 || !payCard.img || !payCard.swipe || !payCard.reject) { payBad = true; console.log('PAYMENT CARD: expected a card under 700px with proof picture, Reject and Slide; got ' + JSON.stringify(payCard)); }
+  // On a laptop, payments show as a list and the chosen one; arrow keys move, R rejects (with the 5-second undo).
+  if (W >= 900) {
+    const k = await a.evaluate(() => ({ rows: document.querySelectorAll('.srow').length, on: (document.querySelector('.srow.on') || {}).dataset?.sel }));
+    await a.keyboard.press('ArrowDown'); await a.waitForTimeout(150);
+    const moved = await a.evaluate(() => (document.querySelector('.srow.on') || {}).dataset?.sel);
+    await a.keyboard.press('r'); await a.waitForTimeout(200);
+    const after = await a.evaluate(() => ({ rows: document.querySelectorAll('.srow').length, undo: !!document.getElementById('undo') }));
+    await a.click('[data-undo]').catch(() => {}); await a.waitForTimeout(200);
+    const back = await a.evaluate(() => document.querySelectorAll('.srow').length);
+    if (!(k.rows >= 2 && k.on === '0' && moved === '1' && after.rows === k.rows - 1 && after.undo && back === k.rows)) { payBad = true; console.log('LAPTOP KEYS: expected rows, arrow to move, R to reject with Undo; got ' + JSON.stringify({ k, moved, after, back })); }
+    else console.log('ok: laptop payments: list and chosen payment, arrow keys, R with undo');
+  }
   for (const [i, n] of [[1, 'family'], [2, 'support'], [3, 'codes']]) { await a.evaluate((i) => { const t = document.querySelectorAll('.tabs button')[i]; if (t) t.click(); }, i); await shot(a, 'a-todo-' + n); }
   await a.evaluate(() => { const b = document.createElement('button'); b.dataset.bp = 'BP-0101'; document.body.appendChild(b); b.click(); b.remove(); });
   await a.waitForTimeout(800); await shot(a, 'a-member');
