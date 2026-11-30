@@ -70,10 +70,12 @@ test('a payment whose entry already exists is not confirmed at all (nothing half
   await wipe(`${SID}/ledger/pay-P-0005`);
 });
 
-test('what the family received goes into the ledger with the request, by a different admin', async () => {
-  assert.match(await errOf(A.call('adminUpdateRequest', { sid: SID, no: 'C-0002', status: 'paid', bankRef: 'L-0001 PAYOUT', paidAmount: 150 })), /different admin/);
-  assert.match(await errOf(B.call('adminUpdateRequest', { sid: SID, no: 'C-0002', status: 'paid', bankRef: 'L-0001 PAYOUT', paidAmount: 151 })), /at most R150/);
-  await B.call('adminUpdateRequest', { sid: SID, no: 'C-0002', status: 'paid', bankRef: 'L-0001 PAYOUT', paidAmount: 150, paidTo: 'Member2 account' });
+test('what the family received goes into the ledger when the payout is recorded', async () => {
+  await A.call('adminSetPayoutApprovers', { sid: SID, emails: [E.a, E.b] });
+  const { version } = await A.call('adminPayoutPrepare', { sid: SID, no: 'C-0002', amount: 150, paidTo: 'Member Two', account: 'Bank 12345678' });
+  await A.call('adminPayoutApprove', { sid: SID, no: 'C-0002', version });
+  await B.call('adminPayoutApprove', { sid: SID, no: 'C-0002', version });
+  await B.call('adminPayoutPaid', { sid: SID, no: 'C-0002', bankRef: 'L-0001 PAYOUT' });
   const e = await entry('out-C-0002');
   assert.deepStrictEqual([e.dir, e.kind, e.amount, e.callId, e.by], ['out', 'payout', 150, 'L-0001', 'Admin B']);
   assert.match(e.note, /L-0001 PAYOUT/);

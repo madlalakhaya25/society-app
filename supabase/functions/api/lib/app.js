@@ -17,6 +17,7 @@ import { dailyCheck } from './daily.js';
 import * as ideas from './ideas.js';
 import * as usage from './usage.js';
 import * as money from './money.js';
+import * as payout from './payout.js';
 import * as codes from './codes.js';
 import { VERSION } from './version.js';
 
@@ -35,7 +36,7 @@ const ACTIONS = {
   joinSociety: admin.joinSociety, memberSaveFamily: family.memberSaveFamily, adminAllowFamily: family.adminAllowFamily,
   adminSendList: messages.adminSendList, adminSendInvite: messages.adminSendInvite, adminMarkSent: messages.adminMarkSent,
   adminMarkReminded: messages.adminMarkReminded, adminWeekly: messages.adminWeekly, adminSetNotice: messages.adminSetNotice, adminDuplicates: messages.adminDuplicates,
-  adminMoneyFigures: money.adminMoneyFigures, adminAdvanceFigures: money.adminAdvanceFigures, adminMarkSeen: money.adminMarkSeen, adminLedger: money.adminLedger, adminOtherAdd: money.adminOtherAdd, adminOtherDecide: money.adminOtherDecide, adminLedgerBackfill: money.adminLedgerBackfill, adminNotDuplicate: messages.adminNotDuplicate, helpInfo: messages.helpInfo, joinInfo: messages.joinInfo, adminSetHelpCell: messages.adminSetHelpCell, adminSetLook: messages.adminSetLook,
+  adminMoneyFigures: money.adminMoneyFigures, adminAdvanceFigures: money.adminAdvanceFigures, adminMarkSeen: money.adminMarkSeen, adminLedger: money.adminLedger, adminOtherAdd: money.adminOtherAdd, adminOtherDecide: money.adminOtherDecide, adminLedgerBackfill: money.adminLedgerBackfill, adminSetPayoutApprovers: payout.adminSetPayoutApprovers, adminPayoutPrepare: payout.adminPayoutPrepare, adminPayoutApprove: payout.adminPayoutApprove, adminPayoutPaid: payout.adminPayoutPaid, adminNotDuplicate: messages.adminNotDuplicate, helpInfo: messages.helpInfo, joinInfo: messages.joinInfo, adminSetHelpCell: messages.adminSetHelpCell, adminSetLook: messages.adminSetLook,
 };
 
 const CORS = {

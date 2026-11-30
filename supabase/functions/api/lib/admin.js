@@ -518,13 +518,14 @@ async function decideApproval(sid, admin, id, approve) {
 /* ---------------- support requests and contribution calls ---------------- */
 
 export const adminUpdateRequest = onCall(async (req) => {
-  const { sid, no, status, phoned, idNumber, bankRef, paidTo, note, certName, sameChecked, paidAmount } = req.data || {};
+  const { sid, no, status, phoned, idNumber, note, certName, sameChecked } = req.data || {};
   const { admin, society } = await asAdmin(req, sid);
   if (!REQUEST_STATUSES.includes(status)) fail('Choose a status.');
   const rRef = db().doc(`societies/${sid}/requests/${no}`);
   const r0 = await rRef.get();
   if (!r0.exists) fail('Request not found.');
   const old = r0.data();
+  if (old.status === 'paid' && status !== 'paid') fail('The family has been paid, so this request can no longer be changed.');
   if (status !== old.status && ['approved', 'paid', 'rejected', 'disputed'].includes(status) && admin.role !== 'full') {
     throw new HttpsError('permission-denied', 'Only full admins can approve, pay, reject or dispute a request.');
   }
@@ -552,27 +553,11 @@ export const adminUpdateRequest = onCall(async (req) => {
       bp: old.bp, member: old.member, dateOfDeath: old.dateOfDeath, openedAt: new Date(now), due: new Date(now + 48 * HOUR), openedBy: admin.name });
     upd.callId = callId;
   } else if (status === 'paid' && old.status !== 'paid') {
-    if (old.status !== 'approved') fail('Set the request to Approved first. A different admin then marks it Paid.');
-    if (rules.sameAdmin(admin.email, old.approvedByEmail)) fail('You approved this request. A different admin must mark it Paid.');
-    if (!String(bankRef || '').trim()) fail('Type the bank payment reference before marking it Paid.');
-    const t = await collectedFor(sid, old.callId);
-    const most = Math.min(Number(society.payout || 15000), t.collected);
-    const amt = Math.round(Number(paidAmount));
-    if (!(amt > 0)) fail('Type the amount paid to the family.');
-    if (amt > most) fail(`The family can receive at most R${most}: R${t.collected} was collected (limit R${Number(society.payout || 15000)}).`);
-    Object.assign(upd, { status: 'paid', bankRef: String(bankRef).slice(0, 60), paidTo: String(paidTo || '').slice(0, 80), paidAmount: amt, collected: t.collected, contributors: t.members, paidBy: admin.name, paidByEmail: admin.email, paidAt: FieldValue.serverTimestamp() });
-    // The request, its contribution and the ledger entry for the money that went out are saved together, or not at all.
-    await db().runTransaction(async (tx) => {
-      const cur = (await tx.get(rRef)).data();
-      if (cur.status !== 'approved') fail('Another admin already changed this request. Please open it again.');
-      tx.update(rRef, upd);
-      if (old.callId) tx.update(db().doc(`societies/${sid}/calls/${old.callId}`), { paidAmount: amt, collected: t.collected, contributors: t.members, paidAt: new Date() });
-      tx.create(ledger.ledgerRef(sid, ledger.payoutEntryId(no)), ledger.payoutEntry({ ...old, no }, { amount: amt, bankRef: upd.bankRef, by: admin.name, byEmail: admin.email, at: new Date() }));
-    });
+    fail('Use "Pay the family" on this request: every approver must approve the payout first.');
   } else if (status !== old.status) {
     upd.status = status;
   }
-  if (upd.status !== 'paid') await rRef.update(upd);
+  await rRef.update(upd);
   if (status === 'approved' && old.status !== 'approved') {
     await withMember(sid, old.bp, async (m) => {
       if (old.personId === 'main') m.mainDeceasedAt = old.dateOfDeath;
@@ -587,15 +572,6 @@ export const adminUpdateRequest = onCall(async (req) => {
   await log(sid, admin, 'Support request ' + (upd.status || 'note'), `${no} ${old.bp} ${old.person}${callId ? ' · call ' + callId + ' opened' : ''}${usedCredit ? ` · credit used for ${usedCredit} members` : ''}`);
   return { ok: true, callId };
 });
-
-/** What a contribution brought in so far: members who have paid it, times the amount. */
-async function collectedFor(sid, callId) {
-  if (!callId) return { members: 0, collected: 0 };
-  const c = (await db().doc(`societies/${sid}/calls/${callId}`).get()).data() || {};
-  const ms = (await db().collection(`societies/${sid}/members`).get()).docs.map((d) => d.data());
-  const members = ms.filter((m) => (m.calls || {})[callId]).length;
-  return { members, collected: members * Number(c.amount || 0) };
-}
 
 /**
  * An admin opened a payment's proof: mark it "being checked" for 10 minutes so other admins pick a different one.
