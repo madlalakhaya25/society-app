@@ -2,6 +2,11 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.39.3] - 2026-11-30
+
+### Removed
+- The short dotted bar under every page heading (added in 1.39.1): squeezed that small, the pattern looked broken.
+
 ## [1.39.2] - 2026-11-30
 
 ### Changed
