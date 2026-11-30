@@ -12,3 +12,4 @@ node_modules/
 service-account*.json
 tests/ui/shots/
 tests/shots/
+tests/demos/tmp/
