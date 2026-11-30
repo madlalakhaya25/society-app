@@ -7,6 +7,8 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 ### Fixed
 - The 48-hour hold now follows the same rule as the admins' counts and reminders: only members who have paid the registration fee (and joined before the contribution opened) owe a contribution, so only they can be put on hold for not paying it. Before, a member who had not paid registration could be put on hold for a contribution they did not owe.
 - Death reports from a member who is not on the main list (for example on the waiting list) now show a warning for the admin.
+- Members on hold were told "You are fully active. Your family is supported." at the top of their account; it now says their family's support is on hold.
+- Monthly report (admins): "Paid out" counted the R15 000 limit for every paid claim instead of what the family was actually paid, so paid out and the balance were wrong.
 ## [1.48.0] - 2026-11-30
 
 ### Added

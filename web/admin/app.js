@@ -1293,7 +1293,7 @@ async function reportView() {
   const months = {};
   const mk = (v) => { const d = v && v.toDate ? v.toDate() : null; return d ? d.toISOString().slice(0, 7) : 'unknown'; };
   pays.forEach((p) => { const k = mk(p.decidedAt || p.receivedAt); months[k] = months[k] || { in: 0, reg: 0, con: 0, out: 0, n: 0 }; months[k].in += Number(p.amount || 0); months[k].n++; (p.items || []).includes('REG') ? months[k].reg++ : months[k].con++; });
-  reqs.forEach((r) => { const k = mk(r.paidAt); months[k] = months[k] || { in: 0, reg: 0, con: 0, out: 0, n: 0 }; months[k].out += Number(S.soc.payout || 0); });
+  reqs.forEach((r) => { const k = mk(r.paidAt); months[k] = months[k] || { in: 0, reg: 0, con: 0, out: 0, n: 0 }; months[k].out += Number(r.paidAmount || 0); }); // what the family was actually paid, not the limit
   const rows = Object.keys(months).sort().reverse();
   const chartItems = Object.keys(months).filter((k) => k !== 'unknown').sort().slice(-8).map((k) => ({ l: mLabel(k), v: months[k].in }));
   const tot = rows.reduce((t, k) => ({ in: t.in + months[k].in, out: t.out + months[k].out, n: t.n + months[k].n }), { in: 0, out: 0, n: 0 });
