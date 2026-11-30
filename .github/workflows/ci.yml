@@ -41,6 +41,8 @@ jobs:
           export NODE_PATH="$RUNNER_TEMP/pw/node_modules"
           W=320 node tests/screens/shoot.cjs
           W=360 node tests/screens/shoot.cjs
+      - name: Back navigation check
+        run: NODE_PATH="$RUNNER_TEMP/pw/node_modules" node tests/screens/nav.cjs
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: screens, path: tests/screens/out, if-no-files-found: ignore }

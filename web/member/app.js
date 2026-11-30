@@ -43,8 +43,10 @@ function backTop(v) {
 }
 /* The phone's Back button: each screen is a history entry, so Back returns to the screen before it. */
 let DEPTH = 0, POPPING = false;
+const TRANSIENT = ['signin', 'popia']; // steps on the way to a screen: the screen replaces them, so Back does not return to a sign-in form
 function histPush(v) {
   if (POPPING || (history.state && history.state.v === v)) return;
+  if (history.state && TRANSIENT.includes(history.state.v)) { try { history.replaceState({ v, d: DEPTH }, '', location.href); } catch (e) { /* ignore */ } return; }
   DEPTH += 1;
   try { history.pushState({ v, d: DEPTH }, '', location.href); } catch (e) { /* ignore */ }
 }

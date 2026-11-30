@@ -25,3 +25,8 @@ Screenshots land in `tests/screens/out/` (ignored by git). Look at the ones for 
 Add the view name to the list in `shoot.cjs`. If the screen calls a server action that is not in `fixture.cjs`, the run lists it under
 "answered with {ok:true} by default": add a realistic reply to `actions` in `fixture.cjs` (copy the shape from the action's `return` in
 `supabase/functions/api/lib/`).
+
+## Back navigation check
+
+`node tests/screens/nav.cjs` (same server as above) checks that every member and admin inner screen has a Back button and that the phone's
+Back button returns to the screen before. It runs in CI after the screens check.

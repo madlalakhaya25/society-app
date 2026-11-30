@@ -2,6 +2,15 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.33.1] - 2026-11-30
+
+### Fixed
+- Member Back button: after signing in, Back now returns to the start page instead of the sign-in form. The sign-in and privacy steps are no longer separate history entries; the screen you reach replaces them.
+- Admin: the "‹ Home" and "‹ Find" buttons always go to the screen they name.
+
+### Added
+- Back navigation check (`tests/screens/nav.cjs`), run in CI after the screens check.
+
 ## [1.33.0] - 2026-11-30
 
 ### Added

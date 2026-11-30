@@ -35,8 +35,8 @@ function runBg(name, data, onOk, onFail) { run(name, data, false).then(onOk || (
 window.__screen = () => S.cur || '';
 window.__sid = () => S.sid;
 function view(html) { flushUndo(); S.cur = ''; $('app').innerHTML = html; $('app').focus(); window.scrollTo(0, 0); paintNav(); }
-/** The "‹ Home" (or parent) button at the top of every inner screen. It goes back one screen when there is one to go back to. */
-const back = (to = 'home', label = 'Home') => `<button class="back" type="button" data-back="1" data-go="${to}">‹ ${label}</button>`;
+/** The "‹ Home" (or parent) button at the top of every inner screen. It goes to the screen its label names. */
+const back = (to = 'home', label = 'Home') => `<button class="back" type="button" data-go="${to}">‹ ${label}</button>`;
 /** Bottom bar for signed-in admins: Home, To do (with the number waiting), Find, Money. Hidden on sign-in and POPIA screens. */
 const NAV_GROUP = { home: 'home', todo: 'todo', find: 'find', reg: 'find', nofam: 'find', calls: 'calls', report: 'calls', quick: 'calls' };
 function paintNav() {
@@ -1490,7 +1490,6 @@ document.addEventListener('click', (ev) => {
   const t = ev.target.closest('button,a'); if (!t) return;
   const d = t.dataset;
   if (d.go) {
-    if (t.hasAttribute('data-back') && DEPTH > 0) { history.back(); return; }
     pushNav({ v: d.go, tab: d.tab });
     return navTo(d.go, d.tab);
   }
