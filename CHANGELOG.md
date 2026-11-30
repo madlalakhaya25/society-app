@@ -5,7 +5,7 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 ## [1.47.0] - 2026-11-30
 
 ### Added
-- Death notice picture (admins): on an approved support request, "Make a death notice picture". The name, dates, member and "Our thoughts are with …" line are filled in and can be changed; the date of birth is optional. Share it on WhatsApp from the phone (on a computer it is downloaded).
+- Death notice picture (admins): on an approved support request, "Make a death notice picture". Choose who passed away: someone on the member's family list (the usual case) or the member; the sentence changes to match. The name, dates, member and "Our thoughts are with …" line are filled in and can be changed; the date of birth is optional. Share it on WhatsApp from the phone (on a computer it is downloaded).
 - Contribution progress picture (admins): on an open contribution, "Make a progress picture" with what has been collected so far, the R15 000 limit, the due date, the amount each and how to pay.
 - Both pictures are drawn on the admin's phone from the society's colours and logo (1080 x 1350); nothing is sent to a server or saved.
 

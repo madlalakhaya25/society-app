@@ -346,3 +346,5 @@ details.how{border:1px solid var(--card-line);border-radius:14px;background:var(
 details.how summary{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:56px;padding:10px 14px;cursor:pointer;color:var(--navy)}
 details.how video{display:block;width:100%;max-width:360px;height:auto;margin:0 auto 12px;border-radius:10px}
 .picbox img{display:block;width:100%;max-width:540px;margin:0 auto 6px;border-radius:12px;box-shadow:var(--shadow)}
+fieldset.plain{border:0;padding:0;margin:0 0 6px}
+fieldset.plain legend{font-weight:700;margin-bottom:6px;color:var(--navy)}

@@ -1639,19 +1639,26 @@ function pictureBox(name, make) {
     async draw() { const c = await make(); $('pic-img').src = c.toDataURL('image/png'); $('pic-share').onclick = async () => { const r = await sharePicture(await make(), name()); if (r === 'downloaded') toast('Picture saved to Downloads'); }; } };
 }
 function deathNoticeView(x) {
-  const main = x.role === 'Main member';
   const memberName = x.member || '', person = x.certName || x.person || '';
-  const data = () => ({ society: S.soc.name || SOCIETY_NAME, motto: MOTTO(), person: $('dn-p').value.trim(), born: $('dn-b').value, died: $('dn-d').value, member: main ? '' : $('dn-m').value.trim(), bp: x.bp, main, families: $('dn-f').value.trim() });
+  const isMain = () => $('dn-w2').checked; // who passed away: a dependant on the member's family list (most often), or the member
+  const data = () => ({ society: S.soc.name || SOCIETY_NAME, motto: MOTTO(), person: $('dn-p').value.trim(), born: $('dn-b').value, died: $('dn-d').value, member: $('dn-m').value.trim(), bp: x.bp, main: isMain(), families: $('dn-f').value.trim() });
   const box = pictureBox(() => 'Death notice ' + $('dn-p').value.trim(), () => deathNotice(data()));
+  const main0 = x.role === 'Main member';
   view(`<section>${back()}<h1>Death notice picture</h1><p class="muted">Check the details, then share the picture with the members' group. Nothing here is saved.</p>
-    <div class="card"><label for="dn-p">Name of the person who passed away</label><input id="dn-p" value="${esc(person)}">
+    <div class="card"><fieldset class="plain"><legend>Who passed away?</legend>
+      <label class="check"><input type="radio" name="dn-w" id="dn-w1" ${main0 ? '' : 'checked'}><span>Someone on the member's family list</span></label>
+      <label class="check"><input type="radio" name="dn-w" id="dn-w2" ${main0 ? 'checked' : ''}><span>The member</span></label></fieldset>
+    <label for="dn-p">Name of the person who passed away</label><input id="dn-p" value="${esc(person)}">
     <label for="dn-b">Date of birth (optional)</label><input id="dn-b" type="date">
     <label for="dn-d">Date of death</label><input id="dn-d" type="date" value="${esc(String(x.dateOfDeath || '').slice(0, 10))}">
-    ${main ? '' : `<label for="dn-m">Member</label><input id="dn-m" value="${esc(memberName)}">`}
-    <label for="dn-f">Our thoughts are with …</label><input id="dn-f" value="${esc(familiesLine(main ? person : memberName, person))}"></div>
+    <div id="dn-mbox"><label for="dn-m">Member</label><input id="dn-m" value="${esc(memberName)}"></div>
+    <label for="dn-f">Our thoughts are with …</label><input id="dn-f" value="${esc(familiesLine(main0 ? person : memberName, person))}"></div>
     ${box.html}</section>`);
   let t = 0; const redraw = () => { clearTimeout(t); t = setTimeout(() => box.draw(), 250); };
+  const who = () => { $('dn-mbox').classList.toggle('hide', isMain()); $('dn-f').value = familiesLine(isMain() ? $('dn-p').value : $('dn-m').value, $('dn-p').value); redraw(); };
   $('app').querySelectorAll('input').forEach((el) => { el.oninput = redraw; });
+  $('dn-w1').onchange = who; $('dn-w2').onchange = who;
+  $('dn-mbox').classList.toggle('hide', main0);
   box.draw();
 }
 async function progressView(id, collected) {
