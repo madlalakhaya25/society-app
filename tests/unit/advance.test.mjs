@@ -3,7 +3,7 @@
 // Made-up members and amounts only.
 import test from 'node:test';
 import assert from 'node:assert';
-import { advanceFigures, saToday } from '../../supabase/functions/api/lib/advance.js';
+import { advanceFigures, saToday, owesCall } from '../../supabase/functions/api/lib/advance.js';
 
 const D = (s) => new Date(s);
 const member = (n, extra) => ({ bp: `BP-000${n}`, name: `Member${n}`, surname: 'Test', status: 'active', credit: 0, calls: {}, creditLog: [], ...extra });
@@ -88,4 +88,24 @@ test('credit that does not add up is flagged', () => {
 test('South African date', () => {
   assert.strictEqual(saToday(Date.parse('2026-11-30T22:30:00Z')), '2026-12-01');
   assert.strictEqual(saToday(Date.parse('2026-11-30T10:00:00Z')), '2026-11-30');
+});
+
+test('who owes a call: active, registration fee paid, joined before it opened', () => {
+  const soc = { regFee: 65 }, call = { id: 'L-0001', openedAt: D('2026-11-28T16:00Z') };
+  const base = { status: 'active', regFee: { status: 'paid' }, joinedAt: D('2026-11-01T08:00Z') };
+  assert.strictEqual(owesCall(base, call, soc), true);
+  assert.strictEqual(owesCall({ ...base, regFee: { status: 'unpaid' } }, call, soc), false, 'registration not paid');
+  assert.strictEqual(owesCall({ ...base, regFee: { status: 'unpaid' } }, call, { regFee: 65, regFeeLive: false }), true, 'fee not in use');
+  assert.strictEqual(owesCall({ ...base, status: 'left' }, call, soc), false);
+  assert.strictEqual(owesCall({ ...base, status: 'waiting' }, call, soc), false);
+  assert.strictEqual(owesCall({ ...base, joinedAt: D('2026-11-29T08:00Z') }, call, soc), false, 'joined after it opened');
+});
+
+test('each call: how many owe it, how many of them contributed, and who still has to pay', () => {
+  const soc = { regFee: 65 };
+  const mk = (n, fee, how) => ({ bp: `BP-00${n}`, name: 'M', surname: 'T', status: 'active', regFee: { status: fee ? 'paid' : 'unpaid' }, joinedAt: D('2026-11-01T08:00Z'), calls: how ? { 'L-0001': how } : {}, creditLog: [] });
+  const members = [mk(11, true, 'paid'), mk(12, true, 'credit'), mk(13, true, null), mk(14, true, null), mk(15, false, null), mk(16, false, 'paid')];
+  const f = advanceFigures({ members, calls: [CALLS[0]], payments: [], levy: 75, today: '2026-11-30', society: soc });
+  const c = f.calls[0];
+  assert.deepStrictEqual([c.liable, c.paidLiable, c.creditLiable, c.notYet, c.others, c.covered], [4, 1, 1, 2, 1, 3]);
 });

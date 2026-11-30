@@ -22,7 +22,7 @@ names.forEach(([n, s], i) => {
   if (i === 0) m.calls = { 'L-0007': { status: 'owed' } };
   if (i !== 9) m.rules = { version: '2026-11-27' }; // BP-0110 has not accepted the updated rules yet, so the rules screen is checked too
   put(`${P}/members/${bp}`, m);
-  roster.push({ bp, n, s, c: m.cell, st: 'active', fee: paid ? 'paid' : 'unpaid', fam: f, nok: f > 0, hold: false, pc: i === 0 ? ['L-0007'] : [], fa: paid && f > 0, j: Date.parse('2026-11-12'), fd: paid ? 0 : Date.parse(i === 3 ? '2026-11-20' : '2026-11-29'), g: 'A' });
+  roster.push({ bp, n, s, c: m.cell, st: 'active', fee: paid ? 'paid' : 'unpaid', fam: f, nok: f > 0, hold: false, pc: [0, 1, 4].includes(i) ? ['L-0007'] : [], fa: paid && f > 0, j: Date.parse('2026-11-12'), fd: paid ? 0 : Date.parse(i === 3 ? '2026-11-20' : '2026-11-29'), g: 'A' });
 });
 put(`${P}/stats/roster`, { list: roster, updatedAt: D('2026-11-25T07:00Z') });
 const pay = (no, bp, member, items, amount, status, recordedBy, method, at) => put(`${P}/payments/${no}`, { no, bp, member, items, amount, paidOn: at.slice(0, 10), method, from: member, recordedBy, file: recordedBy ? '' : 'slips/x.jpg', checks: no === 'P-0452' ? 'Amount is more than owed' : '', status, receivedAt: D(at), ...(status === 'confirmed' ? { decidedAt: D(at), decidedBy: 'Admin Two' } : {}) });
@@ -68,7 +68,7 @@ const actions = {
     pot: { receivedMember: 450, receivedAdmin: 105, removed: 75, used: 150, left: 255, leftReturn: 75, whole: 3, rest: 30, holders: 3, returning: 1, balanced: true, expected: 330, creditAll: 330 },
     holders: [{ bp: 'BP-0105', name: 'Nandi Khumalo', credit: 150, whole: 2, rest: 0 }, { bp: 'BP-0101', name: 'Thandi Mokoena', credit: 75, whole: 1, rest: 0 }, { bp: 'BP-0103', name: 'Lindiwe Zulu', credit: 30, whole: 0, rest: 30 }],
     returning: [{ bp: 'BP-0108', name: 'Ayanda Ndlovu', credit: 75 }],
-    calls: [{ id: 'L-0007', amount: 75, open: true, person: 'Mavis Ndlovu', openedOn: '2026-11-24', paid: 8, fromCredit: 2, covered: 10 }],
+    calls: [{ id: 'L-0007', amount: 75, open: true, person: 'Mavis Ndlovu', openedOn: '2026-11-24', paid: 1, fromCredit: 2, covered: 3, liable: 8, paidLiable: 1, creditLiable: 2, notYet: 5, others: 0 }],
     today: { date: '2026-11-30', paidDirect: 6, paidDirectAmount: 450, fromAdvance: 2, fromAdvanceAmount: 150, newAdvance: 2, newAdvanceAmount: 150, contributed: 8 } },
   adminWeekly: { text: 'Busizwe Phuthuma: week to 25 Nov\n335 active members\n24 payments\n1 death report' },
   adminIdeas: { items: [] },

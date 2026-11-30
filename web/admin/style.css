@@ -410,3 +410,12 @@ input[type=checkbox],input[type=radio]{width:26px;height:26px;min-height:0;flex:
 .checks.bad{background:#FDECEC;color:#8A1F1F;font-weight:600}
 
 .chk{margin:6px 0 0;padding:8px 10px;border-radius:8px;background:#FFF4DB;color:#6B4A00;font-weight:700;font-size:15px}
+/* Contributions: short lines with a mark (✓ ○ + − =), the words, and the amount */
+.clist{margin:6px 0 8px}
+.cl{display:flex;align-items:flex-start;gap:10px;padding:9px 0;border-bottom:1px solid var(--line)}
+.cl:last-child{border-bottom:0}
+.ci{flex:none;width:20px;text-align:center;font-weight:800;color:var(--navy)}
+.ct{flex:1;min-width:0}
+.ct small{display:block;color:var(--muted);font-size:14px}
+.cl b{flex:none;white-space:nowrap}
+.lead2{font-size:19px;margin:0 0 6px}

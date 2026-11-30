@@ -30,7 +30,7 @@ export const adminMoneyFigures = onCall(async (req) => {
     regFee: Number(society.regFee || 0), levy: Number(society.levy || 0), coverFrom: String(society.coverFrom || ''),
     payments: pays.map(payRow)
       .sort((a, b) => (a.paidOn < b.paidOn ? -1 : a.paidOn > b.paidOn ? 1 : a.no < b.no ? -1 : 1)),
-    creditEntries: entries, creditNow, creditMembers, advance: advanceFigures({ members, calls, payments: pays.map(payRow), levy: society.levy, today: saToday() }).pot,
+    creditEntries: entries, creditNow, creditMembers, advance: advanceFigures({ members, calls, payments: pays.map(payRow), levy: society.levy, today: saToday(), society }).pot,
     calls: calls.map((c) => ({ id: c.id, amount: Number(c.amount || 0), open: !!c.open, person: c.person || '', paid: (per[c.id] || {}).paid || 0, fromCredit: (per[c.id] || {}).fromCredit || 0 }))
       .sort((a, b) => (a.id < b.id ? -1 : 1)),
   };
@@ -43,7 +43,7 @@ export const adminAdvanceFigures = onCall(async (req) => {
   const pays = (await db().collection(`societies/${sid}/payments`).where('status', '==', 'confirmed').get()).docs.map((d) => payRow(d.data()));
   const members = (await db().collection(`societies/${sid}/members`).get()).docs.map((d) => d.data());
   const calls = (await db().collection(`societies/${sid}/calls`).get()).docs.map((d) => d.data());
-  return advanceFigures({ members, calls, payments: pays, levy: society.levy, today: saToday() });
+  return advanceFigures({ members, calls, payments: pays, levy: society.levy, today: saToday(), society });
 });
 
 /** Mark payments as seen on a bank statement (a note only: nothing about the money changes). */
