@@ -17,7 +17,7 @@ Attach this at the start of the new session. Keep replies short and in plain wor
 ## 3. Next: 1.42 Admins (Sonnet 5.5; screens)
 From the prototype (journey "An admin"): claiming work (who is handling what), tabs, a Money area, and a layout for laptops (wide screens).
 **Do not build** the prototype's "set up a new society" screen (user, 30 Nov).
-Then 1.43 Money ledger (test copy first; most risky; Opus) · 1.44 Claims · 2.0 switch-over and final review.
+Then 1.43 Money ledger + Claims, combined (user, 30 Nov): one release on Opus, two PRs (ledger first, tried on a test copy; then Claims on top, so payouts go through the ledger); release only when both are checked · 2.0 switch-over and final review.
 **1.45 Other societies is dropped** (user, 30 Nov): 2.0 serves Busizwe Phuthuma only.
 **Push notifications are left out** (user, 30 Nov). Don't build them unless the user asks again.
 
