@@ -292,3 +292,17 @@ ul.rules{margin:6px 0 14px;padding-left:20px}ul.rules li{margin:6px 0;line-heigh
 .ar:last-of-type{border-bottom:1px solid #D7E1EA}
 .acct{border:0;background:none;padding:0}
 @media (prefers-reduced-motion:no-preference){.st,.paynow{animation:npop .3s ease-out}}
+
+/* ===== 1.39.2 Pay, Family and Report: calmer cards ===== */
+.refbig{grid-template-columns:minmax(0,1fr) auto}
+.refbig b{white-space:nowrap;font-size:clamp(22px,7vw,28px)}
+.refbig{background:var(--goldtint);border-color:var(--gold)}
+.bank{background:#fff;border:1px solid var(--card-line);box-shadow:var(--shadow)}
+.bank .bk{flex-wrap:wrap;border-bottom-color:var(--card-line)}
+.bank .bk.hascpy b{white-space:normal}
+.step .sn{background:var(--navy);box-shadow:0 0 0 3px var(--tic-bg)}
+.famcount{background:var(--tic-bg);color:var(--navy);border:1px solid var(--card-line)}
+.people li{display:flex;flex-direction:column;border-left:4px solid var(--accent);padding-left:12px;margin:8px 0;border-bottom:0;background:#fff;border-radius:0 12px 12px 0}
+.people .n{font-size:18px}
+.trk{background:#fff;border-color:var(--card-line);box-shadow:var(--shadow)}
+.totalbar{background:var(--tic-bg);border-color:var(--card-line)}
