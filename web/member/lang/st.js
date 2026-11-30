@@ -388,5 +388,22 @@ export default {
   "Joining fee: R{n}, paid once": "Tefo ea ho kena: R{n}, e lefuoa hang feela",
   "Joined": "U kene",
   "Pay the joining fee": "Lefa tefo ea ho kena",
-  "Cover starts": "Ts'ireletso e qala"
+  "Cover starts": "Ts'ireletso e qala",
+  // 1.41: My details, My payments, Report a death in steps
+  "Everything you have paid": "Tsohle tseo o li lefileng",
+  "My details": "Lintlha tsa ka",
+  "Language and colours": "Puo le mebala",
+  "Next": "E latelang",
+  "Date and death certificate": "Letsatsi le setifikeiti sa lefu",
+  "Check and send": "Sheba ebe o romela",
+  "To change your name or cellphone number, speak to an admin.": "Ho fetola lebitso la hao kapa nomoro ya selefouno, bua le motsamaisi.",
+  "Saved on this phone. Your group chooses the colours you start with.": "E bolokilwe fonong ena. Sehlopha sa hao se khetha mebala eo o qalang ka yona.",
+  "Language": "Puo",
+  "Step {n} of 3": "Mohato wa {n} ho a 3",
+  "Added": "E kentsoe",
+  "No payments yet.": "Ha ho ditefo hajoale.",
+  "Paid ahead: R{amount}": "Se patetsoe esale pele: R{amount}",
+  "Money paid ahead pays your next contributions by itself.": "Chelete e lefiloeng esale pele e lefa lifaelo tsa hau tse latelang ka boyona.",
+  "Who": "Mang",
+  "Name": "Lebitso",
 };
