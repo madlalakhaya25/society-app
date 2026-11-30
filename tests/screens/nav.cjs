@@ -54,7 +54,7 @@ const seen = (pg, sel) => pg.waitForSelector(sel, { timeout: 4000 }).then(() => 
   // Admin, signed in.
   const a = await make(() => { localStorage.setItem('adminSession', JSON.stringify({ access: 'x', refresh: 'y', exp: Date.now() + 864e5, email: 'owner@example.com' })); });
   await a.goto(`${BASE}/admin/index.html`); await a.waitForTimeout(1200);
-  for (const v of ['todo', 'find', 'calls', 'quick', 'report', 'log', 'add', 'admins', 'send', 'week', 'dups', 'deposits', 'errors', 'usage', 'ideas', 'pin', 'popiastats', 'bank', 'notice', 'tools', 'reconcile']) {
+  for (const v of ['todo', 'find', 'calls', 'quick', 'report', 'log', 'add', 'admins', 'send', 'week', 'dups', 'deposits', 'errors', 'usage', 'ideas', 'pin', 'popiastats', 'bank', 'notice', 'tools', 'reconcile', 'look']) {
     await go(a, v); await a.waitForTimeout(500);
     ok(await a.$('#app .back') !== null, `admin: ${v} page has a Back button`);
   }

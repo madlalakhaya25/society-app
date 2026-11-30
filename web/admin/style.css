@@ -248,7 +248,7 @@ textarea{width:100%;padding:10px 12px;font:15px/1.4 ui-monospace,Menlo,monospace
 .idea .tag{font-size:.75em;background:var(--soft);border-radius:8px;padding:1px 7px}
 #failnote{position:fixed;left:12px;right:12px;top:12px;z-index:60;background:var(--bad-bg);border:1px solid var(--bad);color:var(--bad-ink);border-radius:12px;padding:12px 14px;box-shadow:var(--shadow-big)}
 #failnote button{margin-left:8px;font:inherit}
-#ask{position:fixed;inset:0;background:var(--overlay);display:flex;align-items:flex-end;justify-content:center;z-index:50}
+#ask{position:fixed;inset:0;background:var(--scrim);display:flex;align-items:flex-end;justify-content:center;z-index:50}
 #ask .askbox{background:var(--card);width:100%;max-width:520px;border-radius:18px 18px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom));border-top:4px solid var(--gold);box-shadow:var(--shadow-big)}
 #ask h2{margin-top:0}
 .imp-tip p{margin:0}
