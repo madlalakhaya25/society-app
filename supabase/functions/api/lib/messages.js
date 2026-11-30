@@ -129,8 +129,12 @@ export const helpInfo = onCall(async (req) => {
 export const joinInfo = onCall(async (req) => {
   const sid = String(req.data?.sid || '');
   if (!/^[a-z0-9-]{3,40}$/.test(sid)) throw new HttpsError('invalid-argument', 'Unknown society.');
-  const s = (await db().doc(`societies/${sid}`).get()).data() || {};
-  return { regFee: rules.feeInUse(s) ? Number(s.regFee) : 0, levy: Number(s.levy || 0), payout: Number(s.payout || 15000), family: 14, open: s.joinOpen !== false };
+  const [s, r] = await Promise.all([db().doc(`societies/${sid}`).get(), db().doc(`societies/${sid}/stats/roster`).get()]).then((x) => x.map((d) => d.data() || {}));
+  // Only counts (never names): whether the main list is full, and how many people are already waiting.
+  const list = r.list || [], max = Number(s.maxMembers || 400);
+  const full = list.filter((e) => e.st === 'active').length >= max;
+  return { regFee: rules.feeInUse(s) ? Number(s.regFee) : 0, levy: Number(s.levy || 0), payout: Number(s.payout || 15000), family: 14, open: s.joinOpen !== false,
+    max, full, ...(full ? { waiting: list.filter((e) => e.st === 'waiting').length } : {}) };
 });
 
 /** Full admins set (or clear) the help number. */

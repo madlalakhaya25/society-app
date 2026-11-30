@@ -148,6 +148,15 @@ function audit() {
   const m = await make(() => {});
   await m.goto(`${BASE}/member/index.html`); await m.waitForTimeout(1000); await shot(m, 'm-home-out');
   for (const v of ['join', 'find', 'status', 'privacy', 'pay', 'signin', 'newcode']) { await go(m, v); await m.waitForTimeout(500); await shot(m, 'm-' + v + '-out'); await go(m, 'home'); }
+  // Joining: the secret code on the screen at once; then the same page when the main list is full (waiting list).
+  const fx = require('./fixture.cjs').actions;
+  const joinAs = async (pg) => { await go(pg, 'join'); await pg.waitForTimeout(400); await pg.fill('#jn-n', 'Nomsa'); await pg.fill('#jn-s', 'Dube'); await pg.fill('#jn-c', '072 555 0142'); await pg.check('#jn-ok'); };
+  await joinAs(m); await m.click('#b-join'); await m.waitForTimeout(400); await shot(m, 'm-join-done'); await go(m, 'home');
+  Object.assign(fx.joinInfo, { full: true, waiting: 5 }); Object.assign(fx.joinSociety, { status: 'waiting', place: 6 });
+  const mf = await make(() => {});
+  await mf.goto(`${BASE}/member/index.html`); await mf.waitForTimeout(800);
+  await joinAs(mf); await shot(mf, 'm-join-full'); await mf.click('#b-join'); await mf.waitForTimeout(400); await shot(mf, 'm-join-waiting');
+  Object.assign(fx.joinInfo, { full: false }); delete fx.joinInfo.waiting; Object.assign(fx.joinSociety, { status: 'active' }); delete fx.joinSociety.place;
 
   // Member, signed in as BP-0101 (a fake token: the mock never checks it).
   const tok = 'e30.' + Buffer.from(JSON.stringify({ bp: 'BP-0101', role: 'member' })).toString('base64url') + '.s';

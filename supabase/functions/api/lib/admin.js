@@ -679,7 +679,7 @@ async function createMember(sid, society, { name, surname, cell }, { actor, acti
   const P = withCode ? await pepper() : null;
   const rRef = db().doc(`societies/${sid}/stats/roster`);
   const cRef = db().doc(`societies/${sid}/private/counters`);
-  let status = 'active', bp = '';
+  let status = 'active', bp = '', place = 0;
   await db().runTransaction(async (tx) => {
     const r = (await tx.get(rRef)).data();
     let num = ((await tx.get(cRef)).data()?.nextBp || 0) + 1;
@@ -692,6 +692,7 @@ async function createMember(sid, society, { name, surname, cell }, { actor, acti
     tx.set(cRef, { nextBp: num }, { merge: true });
     const active = ((r && r.list) || []).filter((e) => e.st === 'active').length;
     status = active < Number(society.maxMembers || 400) ? 'active' : 'waiting';
+    place = status === 'waiting' ? ((r && r.list) || []).filter((e) => e.st === 'waiting').length + 1 : 0; // their number on the waiting list
     const due = status === 'active' ? rules.regDueFrom(society) : null;
     const member = { bp, name: n, surname: s, cell: c, status, joinedAt: new Date(), regFee: due ? { status: 'unpaid', due } : { status: 'unpaid' }, family: [], calls: {}, ...extra };
     tx.set(db().doc(`societies/${sid}/members/${bp}`), member);
@@ -699,7 +700,7 @@ async function createMember(sid, society, { name, surname, cell }, { actor, acti
     roster.put(tx, sid, r, member);
     log(sid, actor, action, `${bp} ${n} ${s} (${status})`, tx);
   });
-  return { bp, status, code, name: n, surname: s, cell: c };
+  return { bp, status, place, code, name: n, surname: s, cell: c };
 }
 
 export const adminAddMember = onCall(async (req) => {
@@ -710,7 +711,12 @@ export const adminAddMember = onCall(async (req) => {
   return { bp: m.bp, status: m.status, code: m.code, invite: await inviteWithLink(sid, society, m, m.code) };
 });
 
-/** Public join page: name, surname and cellphone, as on the old join form. An admin then sends the secret code. */
+/**
+ * Public join page: name, surname and cellphone. The new member's secret code is shown once on the screen, so they can sign in
+ * at once without waiting for an admin (decided 30 Nov). Nobody checks the phone number here: cover still starts only when an admin
+ * confirms the joining fee and its proof of payment. When the cellphone and surname match an existing member, no code is given
+ * (that member asks for a new code as usual), so joining can never be used to take over someone's account.
+ */
 export const joinSociety = onCall(async (req) => {
   const sid = String(req.data?.sid || '');
   if (!/^[a-z0-9-]{3,40}$/.test(sid)) throw new HttpsError('invalid-argument', 'Unknown society.');
@@ -726,9 +732,9 @@ export const joinSociety = onCall(async (req) => {
   if (tries.length >= 5) fail('Too many tries with this cellphone number today. Please speak to an admin.');
   await limitRef.set({ at: tries.concat([now]) });
   try {
-    const m = await createMember(sid, society, req.data || {}, { actor: { name: 'Member', email: '' }, action: 'Joined online', withCode: false,
-      extra: { invite: { group: 'D' }, joinedOnline: true } });
-    return { bp: m.bp, status: m.status };
+    const m = await createMember(sid, society, req.data || {}, { actor: { name: 'Member', email: '' }, action: 'Joined online', withCode: true,
+      extra: { invite: { group: 'D', sentAt: new Date(), by: 'Shown on the join page' }, joinedOnline: true } });
+    return { bp: m.bp, status: m.status, code: m.code, ...(m.status === 'waiting' ? { place: m.place } : {}) };
   } catch (e) {
     if (e.bp) return { bp: e.bp, already: true };
     throw e;

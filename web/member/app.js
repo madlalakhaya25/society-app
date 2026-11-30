@@ -444,19 +444,47 @@ async function paintFront() {
 async function paintJoin() {
   const j = await joinFacts();
   $('jn-cost').classList.toggle('hide', !j.regFee); if (j.regFee) $('jn-cost').textContent = t('Joining fee: R{n}, paid once', { n: j.regFee });
+  // The main list is full: joining puts the person on the waiting list, so say so before they fill anything in.
+  $('jn-full').classList.toggle('hide', !j.full);
+  if (j.full) $('jn-full').innerHTML = `<b>${esc(t('All {max} places are taken.', { max: j.max }))}</b> ${esc(t('Add your name to the waiting list. You would be number {n}. We will tell you when a place opens.', { n: (j.waiting || 0) + 1 }))}`;
+  $('b-join').textContent = j.full ? t('Add me to the waiting list') : t('Join');
 }
 $('jn-ok').onchange = () => { $('b-join').disabled = !$('jn-ok').checked; };
 $('b-join').disabled = true;
+let JOINED = null; // { bp, cell, code } until the new member opens their account; never stored on the phone
 $('b-join').onclick = async () => {
   $('e-join').textContent = ''; $('jn-out').classList.add('hide');
   try {
-    const r = await run('joinSociety', { sid: SID, name: $('jn-n').value, surname: $('jn-s').value, cell: $('jn-c').value }, 'Saving…');
-    $('jn-out').innerHTML = r.already
-      ? `You are already a member. Your BP number is <span class="receipt">${esc(r.bp)}</span>. If you do not have your secret code, ask an admin.`
-      : `Welcome! Your BP number is <span class="receipt">${esc(r.bp)}</span>. ${r.status === 'waiting' ? 'The main list is full, so you are on the waiting list. An admin will contact you when a place opens.' : 'An admin will send your secret code on WhatsApp. Then you can add your family list here.'} Please keep your BP number.`;
-    if (!r.already && r.status !== 'waiting') $('jn-out').innerHTML += `<ol class="steps"><li class="done"><i></i>${t('Joined')}</li><li class="now"><i></i>${t('Pay the joining fee')}</li><li><i></i>${t('Cover starts')}</li></ol>`;
-    $('jn-out').classList.remove('hide'); $('b-join').classList.add('hide');
+    const name = $('jn-n').value, cell = $('jn-c').value;
+    const r = await run('joinSociety', { sid: SID, name, surname: $('jn-s').value, cell }, 'Saving…');
+    $('jn-form').classList.add('hide');
+    if (r.already || !r.code) {
+      $('jn-out').innerHTML = `${esc(t('You are already a member. Your BP number is {bp}.', { bp: r.bp }))} ${esc(t('If you do not have your secret code, ask for a new one on the sign-in page.'))}`;
+      $('jn-out').classList.remove('hide'); return;
+    }
+    JOINED = { bp: r.bp, cell, code: r.code };
+    const first = String(name).trim().split(/\s+/)[0];
+    $('jn-hi').textContent = t('Welcome, {name}. Your BP number is {bp}.', { name: first, bp: r.bp });
+    $('jn-code').textContent = r.code;
+    const digits = String(cell).replace(/\D/g, '').replace(/^27/, '0');
+    const msg = `${SOC && SOC.name ? SOC.name + ': ' : ''}BP number ${r.bp}, secret code ${r.code}. Sign in at ${location.origin}${location.pathname}`;
+    $('jn-wa').href = `https://wa.me/27${digits.slice(1)}?text=${encodeURIComponent(msg)}`;
+    $('jn-next').textContent = r.status === 'waiting'
+      ? t('The main list is full, so you are number {n} on the waiting list. An admin will let you know when a place opens.', { n: r.place || 1 })
+      : t('Cover starts when an admin confirms your joining fee. Open your account to pay it and add your family.');
+    $('jn-steps').classList.toggle('hide', r.status === 'waiting');
+    $('jn-done').classList.remove('hide');
   } catch (e) { fail('e-join', e); }
+};
+$('b-jn-in').onclick = async () => {
+  $('e-jn-in').textContent = '';
+  if (!JOINED) return;
+  try {
+    const own = $('jn-keep').checked;
+    const r = await run('memberSignIn', { sid: SID, bp: JOINED.bp, cell: JOINED.cell, code: JOINED.code, ...(own ? { trusted: true } : {}) }, t('Signing in…'));
+    member.set(r.token, own);
+    JOINED = null; ME = null; await needMember('home');
+  } catch (e) { fail('e-jn-in', e); }
 };
 
 /* ---------- Pay ---------- */

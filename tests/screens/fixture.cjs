@@ -43,7 +43,8 @@ put(`${P}/errors/e1`, { kind: 'refused', fn: 'memberSignIn', message: 'We could 
 put(`${P}/errors/e2`, { kind: 'refused', fn: 'adminFamily', message: 'This family list is full (14 people).', at: D('2026-11-25T10:00Z'), who: 'admin' });
 const days = [...Array(7)].map((_, i) => ({ day: `2026-11-${19 + i}`, signIns: [0, 0, 4, 12, 34, 55, 10][i], members: [0, 0, 3, 8, 11, 23, 9][i], slips: [0, 0, 0, 1, 1, 1, 0][i], cash: [0, 2, 3, 4, 5, 5, 6][i] }));
 const actions = {
-  joinInfo: { regFee: 65, levy: 75, payout: 15000, family: 14, open: true },
+  joinInfo: { regFee: 65, levy: 75, payout: 15000, family: 14, open: true, max: 400, full: false },
+  joinSociety: { bp: 'BP-0352', status: 'active', code: '4821' },
   adminActivate: { societies: [{ sid: SID, name: 'Busizwe Phuthuma', adminName: 'Owner', role: 'full', owner: true, popiaOk: true }, { sid: 'demo-khaya', name: 'Demo society (practice only)', adminName: 'Owner', role: 'full', owner: true, popiaOk: true }] },
   adminNames: { names: ['Owner', 'Admin Two', 'Helper'] },
   adminInsights: { version: '1.18.2', at: Date.now(), used: { ever: 10, last7: 9, today: 4, everN: 32, last7N: 30, active: 337, trend: [{ week: '2026-11-02', share: 3 }, { week: '2026-11-09', share: 5 }, { week: '2026-11-16', share: 7 }, { week: '2026-11-23', share: 9 }] },
