@@ -105,7 +105,7 @@ function audit() {
   // Admin, signed in as a full admin (the session is fake; every server call is answered by mock.js).
   const a = await make(() => { localStorage.setItem('adminSession', JSON.stringify({ access: 'x', refresh: 'y', exp: Date.now() + 864e5, email: 'owner@example.com' })); });
   await a.goto(`${BASE}/admin/index.html`); await a.waitForTimeout(1200); await shot(a, 'a-home');
-  for (const v of ['todo', 'find', 'reg', 'nofam', 'paused', 'calls', 'quick', 'report', 'log', 'add', 'admins', 'send', 'week', 'dups', 'deposits', 'errors', 'usage', 'ideas', 'pin', 'popiastats', 'bank', 'notice', 'tools', 'reconcile']) {
+  for (const v of ['todo', 'find', 'reg', 'nofam', 'paused', 'calls', 'quick', 'report', 'log', 'add', 'admins', 'send', 'week', 'dups', 'deposits', 'errors', 'usage', 'ideas', 'pin', 'popiastats', 'bank', 'notice', 'tools', 'reconcile', 'look']) {
     await go(a, v); await a.waitForTimeout(700); await shot(a, 'a-' + v);
   }
   // Record proofs: search, pick a member, the form appears.

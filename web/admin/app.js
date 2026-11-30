@@ -3,7 +3,7 @@
 // role on every request (limited admins never see money) and logs every change.
 import { call, admin, isLocal, VERSION, trackView, db, doc, getDoc, collection, query, where, orderBy, limit, getDocs } from './backend.js';
 import { SOCIETY_ID, SOCIETY_NAME } from './config.js';
-import { setSocietyLook, lookPicker } from './ui.js';
+import { setSocietyLook, chooseLook, hasOwnLook, lookPicker } from './ui.js';
 import { esc, fmtDate, fmtWhen, R, itemText, wa, first, methodLabel, sc } from './format.js';
 import { parseStatement, reconcile } from './reconcile.js';
 
@@ -221,7 +221,7 @@ async function home() {
       <button type="button" data-go="usage">${S.me.owner ? 'Insights' : 'How the app is doing'} <span>›</span></button>
       <button type="button" class="fin" data-go="errors">Problems <span>›</span></button>
       <button type="button" class="fin" data-go="helpcell">Help number <span>›</span></button>
-      <button type="button" class="fin" data-go="look">Colours of the app <span>›</span></button>
+      <button type="button" data-go="look">Colours <span>›</span></button>
       <button type="button" data-go="pin">Change my PIN <span>›</span></button>
       ${S.societies.length > 1 ? `<button type="button" data-go="switchsoc"><span>Switch society<br><span class="muted">${esc(S.soc.name || S.sid)}</span></span> <span>›</span></button>` : ''}
       ${S.me.owner ? '<button type="button" data-go="admins">Admins and PINs <span>›</span></button><button type="button" data-go="popiastats">Privacy and rules <span>›</span></button>' : ''}
@@ -1499,8 +1499,11 @@ function helpCellView() {
   $('hc-go').onclick = () => run('adminSetHelpCell', { cell: $('hc-c').value }, 'Saving…').then((r) => { S.soc.helpCell = r.helpCell || null; toast(r.helpCell ? 'Saved' : 'Removed'); helpCellView(); }, (e) => { $('hc-e').textContent = e.message; });
 }
 function lookView() {
-  view(`<section>${back()}<h1>Colours of the app</h1><div class="card"><p>The colours members see until they choose their own. Every look uses the colours of the logo.</p><div id="lk-pick"></div><p class="err" id="lk-e" role="alert"></p></div></section>`);
-  lookPicker($('lk-pick'), (l) => run('adminSetLook', { look: l }, 'Saving…').then((r) => { S.soc.look = r.look; setSocietyLook(r.look); toast('Saved'); }, (e) => { $('lk-e').textContent = e.message; }), S.soc.look || 'shweshwe');
+  view(`<section>${back()}<h1>Colours</h1><div class="card"><h2>My colours</h2><p>The look on this phone only. Other admins and members are not changed.</p><div id="lk-mine"></div><button class="mini alt${hasOwnLook() ? '' : ' hide'}" type="button" id="lk-reset" style="margin-top:10px">Use the group's colours</button></div>
+    ${full() ? `<div class="card"><h2>The group's colours</h2><p>The colours members and admins see until they choose their own. Every look uses the colours of the logo.</p><div id="lk-pick"></div><p class="err" id="lk-e" role="alert"></p></div>` : ''}</section>`);
+  lookPicker($('lk-mine'), (l) => { chooseLook(l); $('lk-reset').classList.remove('hide'); });
+  $('lk-reset').onclick = () => { chooseLook(''); lookView(); };
+  if (full()) lookPicker($('lk-pick'), (l) => run('adminSetLook', { look: l }, 'Saving…').then((r) => { S.soc.look = r.look; setSocietyLook(r.look); toast('Saved'); if (!hasOwnLook()) lookView(); }, (e) => { $('lk-e').textContent = e.message; }), S.soc.look || 'shweshwe');
 }
 function toolsView() {
   view(`<section>${back()}<h1>Repair tools</h1><div class="card"><p>Rebuild the member list used by the admin screens from the member records.</p><button class="btn alt" type="button" id="t-ro">Rebuild member list</button>
