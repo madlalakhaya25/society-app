@@ -39,7 +39,7 @@ const SID = 'busizwe-phuthuma';
   await p.click('#v-me > button.link[data-go="home"]'); await p.click('[data-go="report"]'); await p.waitForTimeout(600); await shot('8-report'); log('report: ' + (await p.textContent('#rep-block')).slice(0, 60));
   await p.click('#v-report [data-go="home"]'); await p.click('[data-go="find"]'); await p.fill('#fd-cell', '0821234567'); await p.fill('#fd-sur', 'testmember'); await p.click('#b-find'); await p.waitForSelector('#fd-out:not(.hide)'); log('find: ' + await p.textContent('#fd-out')); await shot('9-find');
   await p.click('#v-find [data-go="home"]'); await p.click('[data-go="join"]'); await p.fill('#jn-n', 'Zodwa'); await p.fill('#jn-s', 'Testjoin'); await p.fill('#jn-c', '0839876543'); await p.check('#jn-ok');
-  await p.click('#b-join'); await p.waitForSelector('#jn-out:not(.hide)'); log('join: ' + (await p.textContent('#jn-out')).slice(0, 60)); await shot('10-join');
+  await p.click('#b-join'); await p.waitForSelector('#jn-done:not(.hide)'); if (!/^\d{4}$/.test(await p.textContent('#jn-code'))) throw new Error('no secret code shown after joining'); log('join: ' + (await p.textContent('#jn-hi')).slice(0, 60) + ' (code shown)'); await shot('10-join');
   { const p2 = await p.context().newPage(); await p2.goto('http://127.0.0.1:5005/'); await p2.click('#welcome-x').catch(() => {}); await p2.click('[data-go="family"]'); await p2.waitForSelector('#v-family:not(.hide)'); await p2.screenshot({ path: 'shots/13-stays-signed-in.png', fullPage: true }); log('stays signed in on this phone (own-phone tick)'); await p2.close(); }
   console.log('ERRORS', JSON.stringify(errs));
   await b.close(); site.close();
