@@ -69,8 +69,6 @@ body{background:var(--page)}
 .btn:not(.btn2):not(.alt):not(.ok):not(.bad):not(.wa):not(.gold){background:var(--btn)}
 .stat .n,.fact b{color:var(--stat)}
 .sech,.sec{color:var(--goldtext)}
-h1{position:relative;padding-bottom:8px}
-h1::after{content:'';display:block;width:56px;height:5px;margin-top:6px;border-radius:3px;background:var(--bead);background-size:8px 8px}
 .steps li.now i{background:var(--accent)}
 /* Look picker */
 .looks{display:grid;grid-template-columns:1fr 1fr;gap:8px}
