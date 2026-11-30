@@ -2,6 +2,11 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.39.2] - 2026-11-30
+
+### Changed
+- Pay, Family and Report a death: the payment reference no longer breaks across two lines, the bank details wrap instead of pushing the Copy button out, people on the family list are separate cards with the look's accent, and the cards and total bar follow the chosen look.
+
 ## [1.39.1] - 2026-11-30
 
 ### Changed
