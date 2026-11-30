@@ -2,6 +2,12 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.46.0] - 2026-11-30
+
+### Added
+- How-to videos. Members: "How-to videos" on the start page (join, sign in, pay and send proof, add your family, report a death). Admins: More, How-to videos (check a payment, record cash, approve a family change, send a new code, pay a family). Each is 15 to 35 seconds and 80 to 250 KB, and loads only when tapped.
+- The videos are made from the made-up data of the screens check by `tests/demos/record.cjs`, so no real member appears; rerun it after a screen changes.
+
 ## [1.45.0] - 2026-11-30
 
 ### Changed

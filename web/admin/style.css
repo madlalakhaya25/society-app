@@ -341,3 +341,7 @@ input[type=checkbox],input[type=radio]{width:26px;height:26px;min-height:0;flex:
   #ask{align-items:center}
   #ask .askbox{border-radius:18px}
 }
+.howlist{display:flex;flex-direction:column;gap:10px;margin:10px 0 14px}
+details.how{border:1px solid var(--card-line);border-radius:14px;background:var(--card);overflow:hidden}
+details.how summary{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:56px;padding:10px 14px;cursor:pointer;color:var(--navy)}
+details.how video{display:block;width:100%;max-width:360px;height:auto;margin:0 auto 12px;border-radius:10px}

@@ -30,6 +30,7 @@ function show(v) {
   if (v === 'popia') { const r = !!(SOC && SOC.rulesVersion); $('rules-box').classList.toggle('hide', !r); $('rules-ok-l').classList.toggle('hide', !r); }
   document.querySelectorAll('section.card').forEach((s) => s.classList.toggle('hide', s.id !== 'v-' + v));
   if (v === 'join') paintJoin();
+  if (v === 'how') paintHow();
   const h = document.querySelector('#v-' + v + ' h1'); if (h) h.focus();
   window.scrollTo(0, 0);
   backTop(v); histPush(v);
@@ -428,6 +429,16 @@ $('b-fr').onclick = async () => {
     $('fr-n').value = ''; $('fr-s').value = ''; $('fr-r').value = '';
   } catch (e) { fail('e-fr', e); }
 };
+
+/* ---------- How-to videos (made from the made-up data of the screens check: tests/demos/record.cjs) ---------- */
+const HOW = [['m-join', 'Join the society', 35, 240], ['m-signin', 'Sign in', 26, 150], ['m-pay', 'Pay and send proof of payment', 26, 170], ['m-family', 'Add your family', 21, 120], ['m-report', 'Report a death', 28, 170]];
+function paintHow() {
+  if ($('how-list').childElementCount) return;
+  $('how-list').innerHTML = HOW.map(([f, title, sec, kb]) => `<details class="how"><summary><svg class="i" aria-hidden="true"><use href="#i-play"/></svg><span><b>${esc(t(title))}</b><small>${esc(t('{s} seconds · about {kb} KB', { s: sec, kb }))}</small></span></summary>
+    <video controls playsinline preload="none" width="360" height="720"><source src="how/${f}.mp4" type="video/mp4"></video></details>`).join('');
+  // Only one video plays at a time; closing a video stops it.
+  $('how-list').querySelectorAll('details').forEach((d) => { d.ontoggle = () => { const v = d.querySelector('video'); if (d.open) { $('how-list').querySelectorAll('details[open]').forEach((o) => { if (o !== d) o.open = false; }); v.play().catch(() => {}); } else v.pause(); }; });
+}
 
 /* ---------- Join ---------- */
 let JINFO = null;

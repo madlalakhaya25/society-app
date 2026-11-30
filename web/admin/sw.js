@@ -20,6 +20,7 @@ self.addEventListener('fetch', (e) => {
     return;
   }
   if (r.method !== 'GET' || new URL(r.url).origin !== self.location.origin) return; // the server is never cached
+  if (new URL(r.url).pathname.includes('/how/')) return; // the how-to videos load in parts and are not kept on the phone
   e.respondWith(fetch(r).then((res) => {
     if (res.ok) { const copy = res.clone(); caches.open(V).then((c) => c.put(r, copy)); }
     return res;
