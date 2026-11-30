@@ -334,19 +334,45 @@ function reqCard(x, i) {
     <a class="btn wa" href="tel:${esc(x.claimantCell)}">Phone ${esc(first(x.claimant))}</a>
     <div class="fin">
       <label class="check"><input type="checkbox" id="ph${i}" ${x.phoned ? 'checked' : ''}><span>I phoned the member</span></label>
-      <label for="st${i}">Status</label><select id="st${i}">${['pending', 'approved', 'paid', 'disputed', 'rejected'].map((s) => `<option value="${s}"${s === st ? ' selected' : ''}>${sc(s)}</option>`).join('')}</select>
+      <label for="st${i}">Status</label><select id="st${i}">${['pending', 'approved', 'disputed', 'rejected'].map((s) => `<option value="${s}"${s === st ? ' selected' : ''}>${sc(s)}</option>`).join('')}</select>
       ${st === 'pending' ? `<label for="id${i}">ID number on the death certificate</label><input id="id${i}" inputmode="numeric" maxlength="13">
         <label for="cn${i}">Full names and surname on the death certificate</label><input id="cn${i}" autocomplete="off">
         <label class="check"><input type="checkbox" id="sc${i}"><span>Same person: I checked with the member (only needed if the names differ)</span></label>` : ''}
-      ${st === 'approved' ? (() => {
-        const got = collectedNow(x.callId), most = Math.min(Number(S.soc.payout || 15000), got.amount);
-        return `<div class="card infocard">${kv([['Collected so far', `${R(got.amount)} from ${got.n} members`], ['Family receives', `${R(most)} (what was collected, up to ${R(S.soc.payout || 15000)})`]])}</div>
-        <label for="pa${i}">Amount paid to the family (R)</label><input id="pa${i}" inputmode="numeric" value="${most || ''}">
-        <label for="br${i}">Bank payment reference</label><input id="br${i}"><label for="pt${i}">Paid to (name)</label><input id="pt${i}" value="${esc(x.claimant)}">`;
-      })() : ''}
+      ${st === 'approved' ? payoutPanel(x, i) : ''}
     </div>
     <label for="nt${i}">Note (optional)</label><input id="nt${i}">
     <button class="btn" type="button" data-req="${i}">Save</button></div>`;
+}
+/** Paying the family: filled in by one admin, approved by every approver, then recorded with the bank reference. */
+const approvers = () => (S.soc.payoutApprovers || []).filter((a) => a && a.email);
+const amApprover = () => approvers().some((a) => a.email === S.me.email);
+function payoutPanel(x, i) {
+  const got = collectedNow(x.callId), limit = Number(S.soc.payout || 15000), most = Math.min(limit, got.amount);
+  const p = x.payout, list = approvers();
+  const form = (v) => `<label for="pa${i}">Amount for the family (R)</label><input id="pa${i}" inputmode="numeric" value="${esc(v.amount || most || '')}">
+    <label for="pt${i}">Paid to (name)</label><input id="pt${i}" value="${esc(v.paidTo || x.claimant || '')}">
+    <label for="pk${i}">Bank and account number</label><input id="pk${i}" value="${esc(v.account || '')}" autocomplete="off">
+    <button class="btn" type="button" data-pp="${i}">${p ? 'Save changes: approvals start again' : 'Send to the approvers'}</button>`;
+  const head = `<h2 class="sec">Pay the family</h2><div class="card infocard">${kv([['Collected so far', `${R(got.amount)} from ${got.n} members`], ['Family receives', `${R(most)} (what was collected, up to ${R(limit)})`]])}</div>`;
+  if (list.length < 2) return head + `<p class="err">${S.me.owner ? 'First choose who approves payouts, under Admins and PINs.' : 'The owner must first choose who approves payouts.'}</p>`;
+  if (!p) return head + form({});
+  const has = (a) => (p.approvals || []).find((y) => y.email === a.email);
+  const agreed = list.every(has);
+  const mine = amApprover() && !has({ email: S.me.email });
+  return head + `<div class="card">${kv([['Amount', R(p.amount)], ['Paid to', p.paidTo], ['Account', p.account], ['Filled in by', `${p.preparedBy}, ${fmtWhen(p.preparedAt)}`]])}
+    ${list.map((a) => { const y = has(a); return `<div class="urow"><span>${y ? '✓' : '○'} <b>${esc(a.name)}</b></span><span class="${y ? 'chip ok' : 'chip warn'}">${y ? 'Approved ' + esc(fmtDate(y.at)) : 'Waiting'}</span></div>`; }).join('')}</div>
+    ${mine ? `<button class="btn ok" type="button" data-pap="${i}">I approve this payout</button>` : ''}
+    ${agreed ? `<p class="ok">✓ Everyone approved. Pay ${esc(R(p.amount))} at the bank, then type the reference here.</p>
+      <label for="br${i}">Bank payment reference</label><input id="br${i}"><button class="btn" type="button" data-ppd="${i}">The family has been paid</button>`
+      : `<p class="muted">Money is sent only after everyone has approved.</p>`}
+    <details class="card fold"><summary><h2>Change the payout</h2></summary>${form(p)}</details>`;
+}
+function payoutAct(d, t) {
+  const i = Number(d.pp ?? d.pap ?? d.ppd), x = S.todo.requests[i]; if (!x) return;
+  const back2 = (msg) => () => { toast(msg); todoView('requests'); };
+  if (d.pp != null) return run('adminPayoutPrepare', { no: x.no, amount: Number($('pa' + i).value), paidTo: $('pt' + i).value, account: $('pk' + i).value }, 'Saving…').then(back2('Sent to the approvers'), (e) => toast(e.message));
+  if (d.pap != null) return twoStep(t, () => run('adminPayoutApprove', { no: x.no, version: x.payout.version }, 'Saving…').then((r) => back2(r.agreed ? 'Approved. Everyone has approved: it can be paid.' : 'Approved')(), (e) => toast(e.message)));
+  return twoStep(t, () => run('adminPayoutPaid', { no: x.no, bankRef: $('br' + i).value }, 'Saving…').then(() => { toast('Paid. It is in the money ledger.'); callsView(); }, (e) => toast(e.message)));
 }
 function addThanks(t) {
   const d = document.createElement('div'); d.className = 'card thanks';
@@ -1238,9 +1264,14 @@ async function adminsView() {
   try { rows = (await getDocs(collection(db, sp() + '/admins'))).docs.map((d) => d.data()); } catch (e) { toast(e.message); } finally { busy(false); }
   view(`<section>${back()}<h1>Admins</h1><div class="card">${rows.map((a) => `<div class="urow"><span><b>${esc(a.name)}</b> · ${esc(a.email)} · ${esc(sc(a.role))}${a.hasPin ? ' · has a PIN' : ''}</span><span>${full() ? `<button class="mini alt" type="button" data-pin="${esc(a.email)}" data-name="${esc(a.name)}">New PIN</button>` : ''}${a.email !== S.me.email ? ` <button class="mini alt" type="button" data-rmadm="${esc(a.email)}">Remove</button>` : ''}</span></div>`).join('')}</div>
     <div id="pin-out"></div>
+    ${S.me.owner ? `<h2 class="sec">Who approves payouts</h2><div class="card"><p class="muted">Every person ticked must approve a payout to a family before the money is sent.</p>
+      ${rows.filter((a) => a.role === 'full').map((a) => `<label class="check"><input type="checkbox" data-appr="${esc(a.email)}" ${approvers().some((x) => x.email === a.email) ? 'checked' : ''}><span>${esc(a.name)}</span></label>`).join('')}
+      <button class="btn" type="button" id="ap-go">Save</button></div>` : ''}
     <details class="card fold"><summary><h2>Add or change an admin</h2></summary><label for="ad-n">Name</label><input id="ad-n"><label for="ad-e">Google account email</label><input id="ad-e" type="email">
     <label for="ad-r">Role</label><select id="ad-r"><option value="full">Full (money and payouts)</option><option value="limited">Limited (no money)</option></select>
     <button class="btn" type="button" id="ad-go">Save</button></details></section>`);
+  if ($('ap-go')) $('ap-go').onclick = () => run('adminSetPayoutApprovers', { emails: [...document.querySelectorAll('[data-appr]:checked')].map((c) => c.dataset.appr) }, 'Saving…')
+    .then((r) => { S.soc.payoutApprovers = r.approvers; toast('Saved'); adminsView(); }, (e) => toast(e.message));
   $('ad-go').onclick = () => run('adminSetAdmin', { email: $('ad-e').value, name: $('ad-n').value, role: $('ad-r').value }, 'Saving…').then(() => { toast('Saved'); adminsView(); }, (e) => toast(e.message));
   $('app').querySelectorAll('[data-pin]').forEach((b) => { b.onclick = () => twoStep(b, () => run('adminNewPin', { email: b.dataset.pin }, 'Making a new PIN…').then((r) => {
     $('pin-out').innerHTML = `<div class="card"><p class="ok">New PIN for ${esc(b.dataset.name)}: <b>${esc(r.pin)}</b>. It is shown only now. Their old PIN no longer works.</p><p class="muted">Give it to them in person or by phone, not in a group chat.</p></div>`;
@@ -1638,10 +1669,11 @@ document.addEventListener('click', (ev) => {
   if (d.lbclose) return closeLightbox();
   if (d.undo) return doUndo();
   if (d.filter != null) { S.filter = S.filter === d.filter ? '' : d.filter; return findView($('fq') ? $('fq').value : ''); }
+  if (d.pp != null || d.pap != null || d.ppd != null) return payoutAct(d, t);
   if (d.req != null) {
     const i = Number(d.req), x = S.todo.requests[i], v = (id) => ($(id + i) ? $(id + i).value : undefined);
-    return run('adminUpdateRequest', { no: x.no, status: v('st') || x.status, phoned: $('ph' + i) ? $('ph' + i).checked : undefined, idNumber: v('id'), certName: v('cn'), sameChecked: $('sc' + i) ? $('sc' + i).checked : undefined, paidAmount: v('pa') ? Number(v('pa')) : undefined, bankRef: v('br'), paidTo: v('pt'), note: v('nt') }, 'Saving…')
-      .then((r) => { toast(r.callId ? `Approved. Contribution ${r.callId} opened.` : 'Saved'); if (r.callId || (v('st') === 'paid')) return callsView(); return todoView('requests'); }, (e) => toast(e.message));
+    return run('adminUpdateRequest', { no: x.no, status: v('st') || x.status, phoned: $('ph' + i) ? $('ph' + i).checked : undefined, idNumber: v('id'), certName: v('cn'), sameChecked: $('sc' + i) ? $('sc' + i).checked : undefined, note: v('nt') }, 'Saving…')
+      .then((r) => { toast(r.callId ? `Approved. Contribution ${r.callId} opened.` : 'Saved'); if (r.callId) return callsView(); return todoView('requests'); }, (e) => toast(e.message));
   }
   if (d.close) return twoStep(t, () => run('adminCloseCall', { callId: d.close }, 'Closing…').then(() => { toast('Closed'); callsView(); }, (e) => toast(e.message)));
 });

@@ -2,6 +2,18 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.43.0] - 2026-11-30
+
+### Added
+- Money ledger (admins, Money on Home): every rand that came into the fund or went out, never changed or deleted. Shows the balance, the money held for members who paid ahead, where the money came from (joining fees, contributions, paid ahead) and went (families, costs), a check that every confirmed payment and payout is in it, every entry, and a download for Excel.
+- Other money in or out (costs, bank charges, corrections): one admin records it, a different admin confirms it before it counts.
+- Owners add the money from before the ledger once, with a check of the figures first.
+- Paying a family now takes three steps: one admin fills in the amount and the account; every approver the owner chose approves it (changing it starts the approvals again); then the money is paid at the bank and the reference recorded. Owners choose the approvers under Admins and PINs.
+
+### Changed
+- A request that has been paid can no longer be changed to another status.
+- Saving: when one part of a change could not be saved, none of it is saved (before, the earlier parts could stay saved).
+
 ## [1.41.0] - 2026-11-30
 
 ### Added

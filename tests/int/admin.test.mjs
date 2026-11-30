@@ -89,9 +89,10 @@ test('support request: approve opens a contribution; a different admin pays; 48-
   assert.strictEqual(p1.name, 'Sipho Bongani Testone', 'the list takes the names on the certificate');
   assert.strictEqual(p1.previousName, 'Sipho Testone');
   assert.strictEqual((await readDoc(`societies/${SID}/calls/${callId}`)).bp, 'BP-0001', 'the call knows the member for the group message');
-  assert.match(await errOf(A.call('adminUpdateRequest', { sid: SID, no: requestNo, status: 'paid', bankRef: 'X1', paidAmount: 10 })), /different admin/);
-  assert.match(await errOf(B.call('adminUpdateRequest', { sid: SID, no: requestNo, status: 'paid', paidAmount: 10 })), /bank payment reference/);
-  assert.match(await errOf(B.call('adminUpdateRequest', { sid: SID, no: requestNo, status: 'paid', bankRef: 'CAPITEC-123', paidAmount: 10 })), /at most R0/, 'nothing collected yet, nothing to pay');
+  assert.match(await errOf(B.call('adminUpdateRequest', { sid: SID, no: requestNo, status: 'paid', bankRef: 'X1', paidAmount: 10 })), /Pay the family/, 'paying goes through the approvers now');
+  assert.match(await errOf(A.call('adminPayoutPrepare', { sid: SID, no: requestNo, amount: 10, paidTo: 'Thandi Testone', account: 'Capitec 1234567890' })), /choose who approves/);
+  await A.call('adminSetPayoutApprovers', { sid: SID, emails: [EMAIL.a, EMAIL.b] });
+  assert.match(await errOf(A.call('adminPayoutPrepare', { sid: SID, no: requestNo, amount: 10, paidTo: 'Thandi Testone', account: 'Capitec 1234567890' })), /at most R0/, 'nothing collected yet, nothing to pay');
 
   await seed({ [`societies/${SID}/calls/${callId}`]: { due: new Date(Date.now() - 36e5) } }, true);
   assert.strictEqual((await A.call('adminRunHoldCheck', { sid: SID })).onHold, 1);
@@ -99,8 +100,12 @@ test('support request: approve opens a contribution; a different admin pays; 48-
   const { payNo } = await M.call('submitPayment', { items: [callId], amount: 65, paidOn: '2026-11-20', method: 'EFT', file: { type: 'application/pdf', data: PDF } });
   await B.call('adminDecidePayment', { sid: SID, no: payNo, decision: 'confirmed' });
   assert.ok(!(await readDoc(`societies/${SID}/members/BP-0001`)).onHold, 'paying lifts the hold');
-  assert.match(await errOf(B.call('adminUpdateRequest', { sid: SID, no: requestNo, status: 'paid', bankRef: 'CAPITEC-123', paidAmount: 100 })), /at most R65/);
-  await B.call('adminUpdateRequest', { sid: SID, no: requestNo, status: 'paid', bankRef: 'CAPITEC-123', paidTo: 'Thandi Testone', paidAmount: 65 });
+  assert.match(await errOf(B.call('adminPayoutPrepare', { sid: SID, no: requestNo, amount: 100, paidTo: 'Thandi Testone', account: 'Capitec 1234567890' })), /at most R65/);
+  const { version } = await B.call('adminPayoutPrepare', { sid: SID, no: requestNo, amount: 65, paidTo: 'Thandi Testone', account: 'Capitec 1234567890' });
+  await A.call('adminPayoutApprove', { sid: SID, no: requestNo, version });
+  await B.call('adminPayoutApprove', { sid: SID, no: requestNo, version });
+  await B.call('adminPayoutPaid', { sid: SID, no: requestNo, bankRef: 'CAPITEC-123' });
+  assert.match(await errOf(A.call('adminUpdateRequest', { sid: SID, no: requestNo, status: 'rejected' })), /can no longer be changed/);
   const call = await readDoc(`societies/${SID}/calls/${callId}`);
   assert.deepStrictEqual([call.paidAmount, call.collected, call.contributors], [65, 65, 1], 'the call keeps what was collected and paid, for the note to members');
 });
