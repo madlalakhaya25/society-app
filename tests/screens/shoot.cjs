@@ -105,7 +105,7 @@ function audit() {
   // Admin, signed in as a full admin (the session is fake; every server call is answered by mock.js).
   const a = await make(() => { localStorage.setItem('adminSession', JSON.stringify({ access: 'x', refresh: 'y', exp: Date.now() + 864e5, email: 'owner@example.com' })); });
   await a.goto(`${BASE}/admin/index.html`); await a.waitForTimeout(1200); await shot(a, 'a-home');
-  for (const v of ['todo', 'find', 'reg', 'nofam', 'paused', 'calls', 'quick', 'report', 'log', 'add', 'admins', 'send', 'week', 'dups', 'deposits', 'ledger', 'errors', 'usage', 'ideas', 'pin', 'popiastats', 'bank', 'notice', 'tools', 'reconcile', 'look']) {
+  for (const v of ['todo', 'find', 'reg', 'nofam', 'paused', 'calls', 'quick', 'report', 'log', 'add', 'admins', 'send', 'week', 'dups', 'deposits', 'ledger', 'errors', 'usage', 'ideas', 'pin', 'popiastats', 'bank', 'notice', 'tools', 'reconcile', 'look', 'how']) {
     await go(a, v); await a.waitForTimeout(700); await shot(a, 'a-' + v);
   }
   // Record proofs: search, pick a member, the form appears.
@@ -147,7 +147,7 @@ function audit() {
   // Member, signed out.
   const m = await make(() => {});
   await m.goto(`${BASE}/member/index.html`); await m.waitForTimeout(1000); await shot(m, 'm-home-out');
-  for (const v of ['join', 'find', 'status', 'privacy', 'pay', 'signin', 'newcode']) { await go(m, v); await m.waitForTimeout(500); await shot(m, 'm-' + v + '-out'); await go(m, 'home'); }
+  for (const v of ['join', 'find', 'status', 'privacy', 'pay', 'signin', 'newcode', 'how']) { await go(m, v); await m.waitForTimeout(500); await shot(m, 'm-' + v + '-out'); await go(m, 'home'); }
   // Joining: the secret code on the screen at once; then the same page when the main list is full (waiting list).
   const fx = require('./fixture.cjs').actions;
   const joinAs = async (pg) => { await go(pg, 'join'); await pg.waitForTimeout(400); await pg.fill('#jn-n', 'Nomsa'); await pg.fill('#jn-s', 'Dube'); await pg.fill('#jn-c', '072 555 0142'); await pg.check('#jn-ok'); };

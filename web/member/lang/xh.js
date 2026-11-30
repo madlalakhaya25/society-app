@@ -418,4 +418,11 @@ export default {
   "The main list is full, so you are number {n} on the waiting list. An admin will let you know when a place opens.": "Uluhlu oluphambili lugcwele, ngoko ungowe-{n} kuluhlu lokulinda. Umlawuli uza kukwazisa xa kuvuleka indawo.",
   "Cover starts when an admin confirms your joining fee. Open your account to pay it and add your family.": "Ukhuseleko luqala xa umlawuli eqinisekisa imali yakho yokujoyina. Vula iakhawunti yakho ukuze uyihlawule kwaye wongeze usapho lwakho.",
   "Add me to the waiting list": "Ndifake kuluhlu lokulinda",
+  "Help": "Uncedo",
+  "How-to videos": "Iividiyo zokufundisa",
+  "Join, pay, family, report a death": "Joyina, hlawula, usapho, xela ukufa",
+  "Short videos that show each step. Tap one to watch. Each is about half a minute and uses little data.": "Iividiyo ezimfutshane ezibonisa inyathelo ngalinye. Cofa enye ukuze uyibukele. Nganye imalunga nesiqingatha somzuzu kwaye isebenzisa idatha encinci.",
+  "{s} seconds · about {kb} KB": "Imizuzwana eyi-{s} · malunga ne-{kb} KB",
+  "Join the society": "Joyina umbutho",
+  "Pay and send proof of payment": "Hlawula kwaye uthumele ubungqina bentlawulo",
 };

@@ -210,6 +210,7 @@ async function home() {
     <h2 class="sec">Numbers</h2>
     <div class="stats">${stat(s.active, 'Active members')}${s.waiting ? stat(s.waiting, 'Waiting list') : ''}${s.hold ? stat(s.hold, 'Support on hold') : ''}${homeCharts(s)}</div>
     <details class="more"><summary>More</summary><div class="menu">
+      <button type="button" data-go="how">How-to videos <span>›</span></button>
       <button type="button" class="fin" data-go="add">Add a member <span>›</span></button>
       <button type="button" class="fin" data-go="report">Monthly report <span>›</span></button>
       <button type="button" data-go="send">WhatsApp messages <span>›</span></button>
@@ -1493,7 +1494,7 @@ async function ideasView() {
 /** Screen names as people know them (for the Insights page). */
 const SCREEN_NAME = { home: 'Home', signin: 'Sign in', popia: 'Privacy', privacy: 'Privacy notice', family: 'My family', pay: 'Pay', report: 'Report a death', status: 'Check a request', find: 'Find', join: 'Join',
   link: 'Link sign-in', newcode: 'New code', todo: 'To do', member: 'Member page', reg: 'Registration fees', nofam: 'No family list', calls: 'Contributions', log: 'Activity log', add: 'Add a member', admins: 'Admins', send: 'WhatsApp', week: 'Weekly summary',
-  dups: 'Listed twice', deposits: 'Bank deposits', ledger: 'Money ledger', errors: 'Problems', usage: 'Insights', ideas: 'Ideas', pin: 'My PIN', popiastats: 'Privacy and rules', bank: 'Bank statement', notice: 'Member notice', tools: 'Repair tools', paused: 'Paused', helpcell: 'Help number', look: 'Colours' };
+  dups: 'Listed twice', deposits: 'Bank deposits', ledger: 'Money ledger', errors: 'Problems', usage: 'Insights', ideas: 'Ideas', pin: 'My PIN', popiastats: 'Privacy and rules', bank: 'Bank statement', notice: 'Member notice', tools: 'Repair tools', paused: 'Paused', helpcell: 'Help number', how: 'How-to videos', look: 'Colours' };
 const REASON_HINT = { noMember: ['No such member', 'Check the BP number: it may be mistyped, or the person has left.'], cell: ['Cellphone does not match', 'Update the member\'s number on their page.'],
   code: ['Wrong code', 'Give the member a new secret code.'], blocked: ['Blocked after too many tries', 'Wait an hour, or give a new secret code.'] };
 async function insightsView() {
@@ -1618,6 +1619,17 @@ function noticeView() {
   $('nt-go').onclick = () => { if ($('nt-t').value.trim()) save($('nt-t').value.trim(), 'Members now see this notice.'); };
   if ($('nt-rm')) $('nt-rm').onclick = (ev) => twoStep(ev.target, () => save('', 'Notice removed.'));
 }
+/** How-to videos for admins (made from made-up data: tests/demos/record.cjs). The member videos are on the member site. */
+const HOW = [['a-payment', 'Check a payment', 16], ['a-cash', 'Record cash given to an admin', 20], ['a-family', 'Approve a family change', 14], ['a-code', 'Send a member a new code', 19], ['a-payout', 'Pay a family', 21]];
+function howView() {
+  const site = S.soc.memberUrl || '';
+  view(`<section>${back()}<h1>How-to videos</h1><p class="muted">Short videos of the main tasks. Tap one to watch. The people and amounts are made up.</p>
+    <div class="howlist">${HOW.map(([f, title, sec]) => `<details class="how"><summary><b>${esc(title)}</b><span class="muted">${sec} s</span></summary>
+      <video controls playsinline preload="none" width="360" height="720"><source src="how/${f}.mp4" type="video/mp4"></video></details>`).join('')}</div>
+    <div class="card"><h2>Videos for members</h2><p>Join, sign in, pay, add family and report a death. Members find them on the member site under "How-to videos". Send a member the link when they are stuck.</p>
+    ${site ? `<a class="btn alt" href="${esc(site)}" target="_blank" rel="noopener">Open the member site</a>` : ''}</div></section>`);
+  document.querySelectorAll('details.how').forEach((d) => { d.ontoggle = () => { const v = d.querySelector('video'); if (d.open) { document.querySelectorAll('details.how[open]').forEach((o) => { if (o !== d) o.open = false; }); v.play().catch(() => {}); } else v.pause(); }; });
+}
 function helpCellView() {
   const cur = S.soc.helpCell || '';
   view(`<section>${back()}<h1>Help number</h1><div class="card"><p>Members who cannot sign in see a "WhatsApp an admin" button that opens this number. Leave it empty to hide the button.</p>
@@ -1675,6 +1687,7 @@ function navTo(v, tab) {
     if (v === 'pin') return pinView();
     if (v === 'popiastats') return popiaStatsView();
     if (v === 'helpcell') return helpCellView();
+    if (v === 'how') return howView();
     if (v === 'look') return lookView();
     if (v === 'bank') return bankView();
     if (v === 'notice') return noticeView();

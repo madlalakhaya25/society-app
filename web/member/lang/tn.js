@@ -418,4 +418,11 @@ export default {
   "The main list is full, so you are number {n} on the waiting list. An admin will let you know when a place opens.": "Lenaane le legolo le tletse, ka jalo o wa {n} mo lenaaneng la go leta. Motsamaisi o tla go itsise fa go bulega lefelo.",
   "Cover starts when an admin confirms your joining fee. Open your account to pay it and add your family.": "Tshireletso e simolola fa motsamaisi a netefatsa tuelo ya gago ya go tsena. Bula akhaonto ya gago go e duela le go tsenya lelapa la gago.",
   "Add me to the waiting list": "Ntsenye mo lenaaneng la go leta",
+  "Help": "Thuso",
+  "How-to videos": "Dibidio tsa go ithuta",
+  "Join, pay, family, report a death": "Tsena, duela, lelapa, bega loso",
+  "Short videos that show each step. Tap one to watch. Each is about half a minute and uses little data.": "Dibidio tse dikhutshwane tse di bontshang kgato nngwe le nngwe. Tobetsa nngwe go e lebelela. Nngwe le nngwe e ka nna halofo ya motsotso mme e dirisa data e nnye.",
+  "{s} seconds · about {kb} KB": "Metsotswana e le {s} · e ka nna {kb} KB",
+  "Join the society": "Tsena mo mokgatlong",
+  "Pay and send proof of payment": "Duela mme o romele bopaki jwa tuelo",
 };
