@@ -187,6 +187,12 @@ function audit() {
   const linked2 = await lk2.evaluate(() => ({ url: location.search, shown: !document.getElementById('v-link').classList.contains('hide'), bp: document.getElementById('lk-bp').textContent }));
   if (!linked2.shown || linked2.url || linked2.bp !== 'BP-0101') { famBad = true; console.log('SIGN-IN LINK: expected the last-4-digits screen for BP-0101 and a clean address, got ' + JSON.stringify(linked2)); }
   await shot(lk2, 'm-signin-link');
+  // A member on hold (fee paid, family listed) must be told support is on hold, never "fully active".
+  const tokH = 'e30.' + Buffer.from(JSON.stringify({ bp: 'BP-0105', role: 'member' })).toString('base64url') + '.s';
+  const hm = await make((t) => { sessionStorage.setItem('memberToken', JSON.stringify(t)); }, tokH);
+  await hm.goto(`${BASE}/member/index.html`); await hm.waitForTimeout(1200); await shot(hm, 'm-home-hold');
+  const holdLine = await hm.evaluate(() => (document.querySelector('#acct .st') || {}).textContent || '');
+  if (!/on hold/i.test(holdLine) || /fully active/i.test(holdLine)) { famBad = true; console.log('ON HOLD: the status line should say support is on hold, got ' + JSON.stringify(holdLine)); }
   // Member who owes the registration fee: the "Pay now" card must be visible without scrolling.
   const tok5 = 'e30.' + Buffer.from(JSON.stringify({ bp: 'BP-0108', role: 'member' })).toString('base64url') + '.s';
   const o = await make((t) => { sessionStorage.setItem('memberToken', JSON.stringify(t)); }, tok5);

@@ -169,6 +169,7 @@ async function renderAcct() {
   const head = paused ? (pending.has('REG') ? '<p class="st paused"><b>Your membership is paused.</b> Thank you, your registration fee is being checked. An admin will reactivate you once it is confirmed.</p>'
       : `<p class="st paused"><b>Your membership is paused.</b> The R${esc(SOC.regFee)} registration fee was due by ${esc(dueTxt)}. Open "Pay a contribution" and send your proof of payment. An admin will reactivate you once it is checked.</p>`)
     : ME.status === 'waiting' ? '<p class="st wait">You are on the waiting list. An admin will let you know when a place opens.</p>'
+    : hold ? '<p class="st paused">Your family’s support is on hold because a contribution is not paid yet.</p>'
     : need.length ? `<p class="st todo">To be fully active: ${esc(need.map((x) => t(x)).join(' ' + t('and') + ' '))}.</p>` : '<p class="st ok">✓ You are fully active. Your family is supported.</p>';
   const all = ACCT.payments.slice().sort((a, b) => ms(b.receivedAt) - ms(a.receivedAt));
   const hist = all.length ? `<button class="link inl" type="button" data-go="history">${esc(t('All my payments ({n})', { n: all.length }))}</button>` : '';
@@ -178,7 +179,7 @@ async function renderAcct() {
   nudge('tile-pay', owed + (fee && !paid && !pending.has('REG') ? 1 : 0));
   nudge('tile-family', live ? 0 : '!');
   renderNotice();
-  box.innerHTML = `<h2 class="sech" style="margin-top:6px">My account · ${esc(ME.bp)}</h2>${head}${rows.join('')}${hist}${hold ? '<p class="note" style="margin-top:10px">Your family’s support is on hold because a contribution is not paid yet.</p>' : ''}${aheadCta}`;
+  box.innerHTML = `<h2 class="sech" style="margin-top:6px">My account · ${esc(ME.bp)}</h2>${head}${rows.join('')}${hist}${hold && paused ? '<p class="note" style="margin-top:10px">Your family’s support is on hold because a contribution is not paid yet.</p>' : ''}${aheadCta}`;
   box.classList.remove('hide');
 }
 
