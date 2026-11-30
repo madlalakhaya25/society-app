@@ -365,4 +365,6 @@ export default {
   "Type this as the reference when you pay, so we can find your payment on the bank statement.": "Bhala oku njengereferensi xa uhlawula, ukuze sifumane intlawulo yakho kwisitatimende sebhanki.",
   "Payment {no} (R{amount}) arrived and is being checked. You do not need to send it again.": "Intlawulo {no} (R{amount}) ifikile kwaye iyahlolwa. Akufuneki uyithumele kwakhona.",
   "Thank you! Payment {no} (R{amount}) is confirmed.": "Enkosi! Intlawulo {no} (R{amount}) iqinisekisiwe.",
+  "Colours": "Imibala",
+  "Use the group's colours": "Sebenzisa imibala yeqela"
 };

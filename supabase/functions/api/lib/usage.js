@@ -91,7 +91,7 @@ export const adminUsage = onCall(async (req) => {
     version: VERSION,
     at: now,
     members: {
-      active: active.length, paused: paused.length, paid: active.filter((m) => (m.regFee || {}).status === 'paid').length,
+      active: active.length, paused: paused.length, paid: active.filter((m) => rules.regPaid(m)).length,
       withFamily: active.filter((m) => (m.family || []).length).length,
       seenEver: seenActive.length, seen24h: seenActive.filter((s) => seenAt(s) >= d24).length, seen7d: seenActive.filter((s) => seenAt(s) >= d7).length,
     },

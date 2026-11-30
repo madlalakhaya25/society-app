@@ -3,25 +3,16 @@
 // role on every request (limited admins never see money) and logs every change.
 import { call, admin, isLocal, VERSION, trackView, db, doc, getDoc, collection, query, where, orderBy, limit, getDocs } from './backend.js';
 import { SOCIETY_ID, SOCIETY_NAME } from './config.js';
+import { setSocietyLook, lookPicker } from './ui.js';
+import { esc, fmtDate, fmtWhen, R, itemText, wa, first, methodLabel, sc } from './format.js';
 import { parseStatement, reconcile } from './reconcile.js';
 
 const $ = (id) => document.getElementById(id);
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
 const startSid = () => { try { const q = new URLSearchParams(location.search).get('s'); if (q && /^[a-z0-9-]{3,40}$/.test(q)) sessionStorage.setItem('sid', q); const k = sessionStorage.getItem('sid'); return k && /^[a-z0-9-]{3,40}$/.test(k) ? k : SOCIETY_ID; } catch (e) { return SOCIETY_ID; } };
 const S = { sid: startSid(), societies: [], soc: null, me: null, roster: [], todo: { payments: [], approvals: [], requests: [], codes: [] }, tab: 'payments' };
 const full = () => S.me && S.me.role === 'full';
 const sp = (sid) => `societies/${sid || S.sid}`;
-const fmtDate = (v) => { const d = v && v.toDate ? v.toDate() : v ? new Date(v) : null; return d && !isNaN(d) ? d.toLocaleDateString('en-ZA', { day: 'numeric', month: 'short', year: 'numeric' }) : ''; };
-const fmtWhen = (v) => { const d = v && v.toDate ? v.toDate() : v ? new Date(v) : null; return d && !isNaN(d) ? d.toLocaleString('en-ZA', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''; };
-const R = (n) => 'R' + Number(n || 0).toLocaleString('en-ZA');
-const itemText = (it) => (it === 'REG' ? 'Registration fee' : /^ADV[1-6]$/.test(it) ? `${it[3]} contribution${it[3] > 1 ? 's' : ''} paid in advance` : 'Contribution ' + it);
-const wa = (cell, msg) => { const c = String(cell || '').replace(/\D/g, ''); return c.length === 10 ? 'https://wa.me/27' + c.slice(1) + '?text=' + encodeURIComponent(msg) : ''; };
-const first = (n) => String(n || '').split(' ')[0];
-/** How a payment method reads on screen. The stored word stays as it is: members tell us they sent the proof or the EFT through an admin, not cash. */
-const methodLabel = (m) => (m === 'Cash to an admin' ? 'Sent through an admin' : m || '');
-/** Sentence case for a stored word such as "to-check" or "active": first letter capital, dashes as spaces. */
-const sc = (s) => { const v = String(s ?? '').replace(/-/g, ' '); return v.charAt(0).toUpperCase() + v.slice(1); };
 
 /* ---------- plumbing ---------- */
 let ldN = 0;
@@ -111,6 +102,7 @@ async function activate() {
     S.me = { email: admin.session.email.toLowerCase(), name: mine.adminName || admin.session.email, role: mine.role, owner: mine.owner, popiaOk: mine.popiaOk };
     S.soc = (await getDoc(doc(db, sp()))).data() || {};
     setName(S.soc.name || SOCIETY_NAME || 'Society admin');
+    setSocietyLook(S.soc.look);
     $('who').textContent = S.me.name;
     document.body.classList.toggle('role-full', full());
     if (!S.me.popiaOk) return popiaView();
@@ -229,6 +221,7 @@ async function home() {
       <button type="button" data-go="usage">${S.me.owner ? 'Insights' : 'How the app is doing'} <span>›</span></button>
       <button type="button" class="fin" data-go="errors">Problems <span>›</span></button>
       <button type="button" class="fin" data-go="helpcell">Help number <span>›</span></button>
+      <button type="button" class="fin" data-go="look">Colours of the app <span>›</span></button>
       <button type="button" data-go="pin">Change my PIN <span>›</span></button>
       ${S.societies.length > 1 ? `<button type="button" data-go="switchsoc"><span>Switch society<br><span class="muted">${esc(S.soc.name || S.sid)}</span></span> <span>›</span></button>` : ''}
       ${S.me.owner ? '<button type="button" data-go="admins">Admins and PINs <span>›</span></button><button type="button" data-go="popiastats">Privacy and rules <span>›</span></button>' : ''}
@@ -1373,7 +1366,7 @@ async function ideasView() {
 /** Screen names as people know them (for the Insights page). */
 const SCREEN_NAME = { home: 'Home', signin: 'Sign in', popia: 'Privacy', privacy: 'Privacy notice', family: 'My family', pay: 'Pay', report: 'Report a death', status: 'Check a request', find: 'Find', join: 'Join',
   link: 'Link sign-in', newcode: 'New code', todo: 'To do', member: 'Member page', reg: 'Registration fees', nofam: 'No family list', calls: 'Contributions', log: 'Activity log', add: 'Add a member', admins: 'Admins', send: 'WhatsApp', week: 'Weekly summary',
-  dups: 'Listed twice', deposits: 'Bank deposits', errors: 'Problems', usage: 'Insights', ideas: 'Ideas', pin: 'My PIN', popiastats: 'Privacy and rules', bank: 'Bank statement', notice: 'Member notice', tools: 'Repair tools', paused: 'Paused', helpcell: 'Help number' };
+  dups: 'Listed twice', deposits: 'Bank deposits', errors: 'Problems', usage: 'Insights', ideas: 'Ideas', pin: 'My PIN', popiastats: 'Privacy and rules', bank: 'Bank statement', notice: 'Member notice', tools: 'Repair tools', paused: 'Paused', helpcell: 'Help number', look: 'Colours' };
 const REASON_HINT = { noMember: ['No such member', 'Check the BP number: it may be mistyped, or the person has left.'], cell: ['Cellphone does not match', 'Update the member\'s number on their page.'],
   code: ['Wrong code', 'Give the member a new secret code.'], blocked: ['Blocked after too many tries', 'Wait an hour, or give a new secret code.'] };
 async function insightsView() {
@@ -1505,6 +1498,10 @@ function helpCellView() {
     <p class="err" id="hc-e" role="alert"></p><button class="btn" type="button" id="hc-go">Save</button></div></section>`);
   $('hc-go').onclick = () => run('adminSetHelpCell', { cell: $('hc-c').value }, 'Saving…').then((r) => { S.soc.helpCell = r.helpCell || null; toast(r.helpCell ? 'Saved' : 'Removed'); helpCellView(); }, (e) => { $('hc-e').textContent = e.message; });
 }
+function lookView() {
+  view(`<section>${back()}<h1>Colours of the app</h1><div class="card"><p>The colours members see until they choose their own. Every look uses the colours of the logo.</p><div id="lk-pick"></div><p class="err" id="lk-e" role="alert"></p></div></section>`);
+  lookPicker($('lk-pick'), (l) => run('adminSetLook', { look: l }, 'Saving…').then((r) => { S.soc.look = r.look; setSocietyLook(r.look); toast('Saved'); }, (e) => { $('lk-e').textContent = e.message; }), S.soc.look || 'shweshwe');
+}
 function toolsView() {
   view(`<section>${back()}<h1>Repair tools</h1><div class="card"><p>Rebuild the member list used by the admin screens from the member records.</p><button class="btn alt" type="button" id="t-ro">Rebuild member list</button>
     <p style="margin-top:18px">Check the 48-hour rule now instead of waiting for the next automatic check.</p><button class="btn alt" type="button" id="t-hold">Check unpaid now</button></div></section>`);
@@ -1547,6 +1544,7 @@ function navTo(v, tab) {
     if (v === 'pin') return pinView();
     if (v === 'popiastats') return popiaStatsView();
     if (v === 'helpcell') return helpCellView();
+    if (v === 'look') return lookView();
     if (v === 'bank') return bankView();
     if (v === 'notice') return noticeView();
 }

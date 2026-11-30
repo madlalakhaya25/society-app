@@ -123,3 +123,20 @@ test('death report review: cover start, fee confirmed after the death, late repo
   for (const why of ['deceased', 'She died on Monday', 'passed away', 'Ushonile', 'RIP']) assert.ok(r.deathReason(why), why);
   for (const why of ['Moved to another group', 'Duplicate entry', 'Asked to be taken off']) assert.ok(!r.deathReason(why), why);
 });
+
+test('shared rules: fee in use, fee paid, and the two-admin rule', () => {
+  assert.strictEqual(r.feeInUse({ regFee: 65 }), true);
+  assert.strictEqual(r.feeInUse({ regFee: 65, regFeeLive: false }), false);
+  assert.strictEqual(r.feeInUse({ regFee: 0 }), false);
+  assert.strictEqual(r.feeInUse({}), false);
+  assert.strictEqual(r.regPaid({ regFee: { status: 'paid' } }), true);
+  assert.strictEqual(r.regPaid({ regFee: { status: 'unpaid' } }), false);
+  assert.strictEqual(r.regPaid({}), false);
+  assert.strictEqual(r.sameAdmin('a@x.org', 'a@x.org'), true);
+  assert.strictEqual(r.sameAdmin('a@x.org', 'b@x.org'), false);
+  assert.strictEqual(r.sameAdmin('a@x.org', undefined), false);
+});
+
+test('looks the society can choose', () => {
+  assert.deepStrictEqual(r.LOOKS, ['shweshwe', 'shweshwe-gold', 'sunrise', 'night']);
+});

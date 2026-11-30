@@ -49,14 +49,21 @@ function advanceRoom(society, member, pending) {
 
 /** Pay-by date for a member who becomes active now (the old app gave 7 days), or null when the fee is not running. */
 function regDueFrom(society, now = Date.now()) {
-  if (!(Number(society.regFee || 0) > 0) || society.regFeeLive === false) return null;
+  if (!feeInUse(society)) return null;
   return new Date(now + Math.max(1, Number(society.regDays || 7)) * DAY);
 }
+
+/** Is the once-off registration fee in use for this society? (Set, and not switched off.) */
+const feeInUse = (society) => Number(society.regFee || 0) > 0 && society.regFeeLive !== false;
+/** Has this member's registration fee been confirmed? */
+const regPaid = (member) => (member.regFee || {}).status === 'paid';
+/** The two-admin rule: true when the person acting is the same admin who did the earlier step (compare emails). */
+const sameAdmin = (actorEmail, earlierEmail) => actorEmail === earlierEmail;
 
 /** Paused: an active member whose registration fee is unpaid after the pay-by date. Worked out on the spot, so
  *  there is nothing to switch on or off: when an admin confirms the fee, the member is active again. */
 function isPaused(society, member, now = Date.now()) {
-  if (!(Number(society.regFee || 0) > 0) || society.regFeeLive === false) return false;
+  if (!feeInUse(society)) return false;
   const f = member.regFee || {};
   return member.status === 'active' && f.status !== 'paid' && !!f.due && toMs(f.due) < now;
 }
@@ -163,7 +170,7 @@ function normCell(s) { return codes.normCell(s); }
 
 /** Fully active: active member, registration fee paid, family list registered. */
 function fullyActive(m) {
-  return m.status === 'active' && (m.regFee || {}).status === 'paid' && (m.family || []).length > 0;
+  return m.status === 'active' && regPaid(m) && (m.family || []).length > 0;
 }
 
 /** A South African ID number with a valid check digit (Luhn). */
@@ -208,4 +215,6 @@ function thanksLink(societyName, member, payment) {
   return { name: first, wa: 'https://wa.me/27' + cell.slice(1) + '?text=' + encodeURIComponent(msg) };
 }
 
-export { isPaused, regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestReview, certNameFits, deathReason, requestStatusText, similarName, toMs, advanceCount, advanceRoom, MAX_ADVANCE, fullyActive, saIdOk, holdsDue, thanksLink };
+/** The looks a society can choose as its default (the app's colours and pattern). */
+export const LOOKS = ['shweshwe', 'shweshwe-gold', 'sunrise', 'night'];
+export { feeInUse, regPaid, sameAdmin, isPaused, regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestReview, certNameFits, deathReason, requestStatusText, similarName, toMs, advanceCount, advanceRoom, MAX_ADVANCE, fullyActive, saIdOk, holdsDue, thanksLink };

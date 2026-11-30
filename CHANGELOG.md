@@ -2,6 +2,21 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.37.0] - 2026-11-30
+
+First step of release 2.0: the shared design layer. Nothing about money or who can do what has changed.
+
+### Added
+- One shared look for both sites (`theme.css`, `ui.js`): every colour is taken from the logo (navy, blue, orange, gold, silver-blue, white), with four looks: Shweshwe navy (the default), Shweshwe gold, Sunrise and Night sky. The header carries the look's bead strip.
+- The society chooses its default look (admins: More, Colours of the app); each member can choose their own under "Colours" on the home page (kept on that phone) or go back to the society's look.
+- Drawn icons, a new loader (the logo in a ring of orange and navy beads), the self-drawing tick and counting numbers, for the redesigned screens to use. Animations switch off for people who turn them off on their phone.
+- The rules "does this member owe", "is the registration fee in use or paid" and "a different admin must do the next step" now live in one place on the server (`rules.js`) and are used everywhere, with tests.
+
+### Changed
+- Existing screens take the new colours from the shared variables (no more colour codes repeated through the style sheets).
+- Started splitting the big admin file: text and date formatting moved to `format.js`. The offline copy (service worker) lists the new files.
+- Member text: "Colours" and "Use the group's colours" (draft translations in isiZulu, isiXhosa, Sesotho and Setswana; a fluent speaker must check them).
+
 ## [1.36.1] - 2026-11-30
 
 ### Fixed

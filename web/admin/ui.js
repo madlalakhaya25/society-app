@@ -1,0 +1,89 @@
+// Copyright (c) 2026 Khaya Madlala. All rights reserved.
+// Shared by both sites (identical copy in web/member and web/admin; CI checks they match): looks (themes), drawn icons, tick, counting numbers.
+const LS = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* private window: the look just is not remembered */ } } };
+
+/* ---------- looks ---------- */
+export const LOOKS = [['shweshwe', 'Shweshwe navy'], ['shweshwe-gold', 'Shweshwe gold'], ['sunrise', 'Sunrise'], ['night', 'Night sky']];
+export const DEFAULT_LOOK = 'shweshwe';
+const valid = (l) => LOOKS.some(([k]) => k === l);
+/** The look in use: this phone's own choice, else the society's default, else Shweshwe navy. */
+export function currentLook() { const mine = LS.get('look'), soc = LS.get('look-soc'); return valid(mine) ? mine : valid(soc) ? soc : DEFAULT_LOOK; }
+export function applyLook() {
+  const l = currentLook();
+  document.documentElement.dataset.look = l;
+  const m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute('content', l === 'shweshwe-gold' ? '#EBB963' : '#002F57');
+  return l;
+}
+/** Remember the society's default look (from its settings) so the next visit paints it at once. */
+export function setSocietyLook(l) { LS.set('look-soc', valid(l) ? l : null); return applyLook(); }
+/** This phone's own choice; '' goes back to the society's default. */
+export function chooseLook(l) { LS.set('look', valid(l) ? l : null); return applyLook(); }
+export const hasOwnLook = () => valid(LS.get('look'));
+/** Four buttons that show the looks; onPick(lookName) is called with the one chosen. */
+export function lookPicker(el, onPick, selected) {
+  const sel = selected || currentLook();
+  el.className = 'looks'; el.setAttribute('role', 'group');
+  el.innerHTML = LOOKS.map(([k, n]) => `<button type="button" class="look lk-${k}" data-look="${k}" aria-pressed="${k === sel}"><i aria-hidden="true"></i>${n}</button>`).join('');
+  el.onclick = (e) => { const b = e.target.closest('[data-look]'); if (!b) return; el.querySelectorAll('[data-look]').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); onPick(b.dataset.look); };
+}
+
+/* ---------- drawn icons (24x24, drawn with a line; colour follows the text) ---------- */
+const PATHS = {
+  home: '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
+  wallet: '<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18"/><circle cx="16.5" cy="14.5" r="1.2"/>',
+  coins: '<circle cx="9" cy="9" r="5.5"/><path d="M14.5 9.6A5.5 5.5 0 1 1 9.6 14.5"/>',
+  users: '<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.5c2.8.3 5 2.6 5 5.5"/>',
+  candle: '<path d="M12 3c1.6 2 1.6 3.6 0 4.6-1.6-1-1.6-2.6 0-4.6z"/><rect x="9" y="10" width="6" height="11" rx="1"/>',
+  bell: '<path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/>',
+  userplus: '<circle cx="10" cy="8" r="4"/><path d="M3 21c0-3.9 3.1-7 7-7 1.6 0 3 .5 4.2 1.3M18 14v6M15 17h6"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',
+  check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  inbox: '<path d="M3 13l3-8h12l3 8v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><path d="M3 13h5l1.5 2.5h5L16 13h5"/>',
+  chat: '<path d="M4 5h16v11H9l-5 4z"/><path d="M8 10h8M8 13h5"/>',
+  shield: '<path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/>',
+  chart: '<path d="M4 20V11M10 20V5M16 20v-7M2 20h20"/>',
+  receipt: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>',
+  camera: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
+  file: '<path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5"/>',
+  copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>',
+  chev: '<path d="M9 6l6 6-6 6"/>',
+  back: '<path d="M15 6l-6 6 6 6"/>',
+  lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  key: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  alert: '<path d="M12 3l10 18H2z"/><path d="M12 10v4M12 17.5v.5"/>',
+  star: '<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>',
+  sliders: '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
+  upload: '<path d="M12 16V4M7 9l5-5 5 5M4 16v4h16v-4"/>',
+  list: '<path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/>',
+  help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7v.5M12 17h.01"/>',
+  bank: '<path d="M3 10l9-6 9 6M5 10v8M9.7 10v8M14.3 10v8M19 10v8M3 20h18"/>',
+  dots: '<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>',
+  heart: '<path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>',
+};
+let sprite = false;
+/** An icon as markup: icon('home'). The sprite is added to the page the first time. */
+export function icon(name, cls = 'i') {
+  if (!PATHS[name]) return '';
+  if (!sprite && typeof document !== 'undefined') {
+    sprite = true;
+    document.body.insertAdjacentHTML('afterbegin', `<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">${Object.entries(PATHS).map(([n, p]) => `<symbol id="ic-${n}" viewBox="0 0 24 24">${p}</symbol>`).join('')}</svg>`);
+  }
+  return `<svg class="${cls}" aria-hidden="true"><use href="#ic-${name}"/></svg>`;
+}
+
+/* ---------- small animations ---------- */
+const still = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+/** The green tick that draws itself. */
+export const tick = () => '<svg class="tick" viewBox="0 0 56 56" aria-hidden="true"><circle cx="28" cy="28" r="26"/><path d="M16 29l8 8 16-17"/></svg>';
+/** Count a number up to n (plain text; whole numbers only). Shows n at once for people who turned animations off. */
+export function countUp(el, n, fmt = (v) => String(v), ms = 700) {
+  n = Math.round(Number(n) || 0);
+  if (still() || n < 2 || typeof requestAnimationFrame !== 'function') { el.textContent = fmt(n); return; }
+  const t0 = performance.now();
+  const step = (t) => { const k = Math.min(1, (t - t0) / ms); el.textContent = fmt(Math.round(n * (1 - Math.pow(1 - k, 3)))); if (k < 1) requestAnimationFrame(step); };
+  requestAnimationFrame(step);
+}

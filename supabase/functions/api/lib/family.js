@@ -13,7 +13,7 @@ const clean = (v, n) => String(v || '').replace(/\s+/g, ' ').trim().slice(0, n);
 export function familyOpen(member, now = Date.now(), lockAt = 0) {
   const live = (member.family || []).filter((p) => !p.deceasedAt);
   if (!live.length) return true; // first registration, as with the old form
-  if (lockAt && now < lockAt && (member.regFee || {}).status === 'paid') return true; // until lists close, paid members can add
+  if (lockAt && now < lockAt && rules.regPaid(member)) return true; // until lists close, paid members can add
   return rules.toMs(member.familyOpenUntil) > now;
 }
 

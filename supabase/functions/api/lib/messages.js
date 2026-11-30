@@ -137,6 +137,16 @@ export const adminSetHelpCell = onCall(async (req) => {
   return { ok: true, helpCell: n };
 });
 
+/** The society's default look (members can still pick their own on their phone). */
+export const adminSetLook = onCall(async (req) => {
+  const { sid, look } = req.data || {};
+  const { admin } = await asAdmin(req, sid, { full: true });
+  if (!rules.LOOKS.includes(look)) fail('Choose one of the looks on the screen.');
+  await db().doc(`societies/${sid}`).set({ look }, { merge: true });
+  await log(sid, admin, 'Set the look of the app', look);
+  return { ok: true, look };
+});
+
 /* ---------------- people listed twice ---------------- */
 
 const words = (n) => String(n || '').toLowerCase().normalize('NFKD').replace(/[^a-z\s]/g, ' ').split(/\s+/).filter(Boolean);
