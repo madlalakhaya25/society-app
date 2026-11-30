@@ -2,6 +2,18 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.38.0] - 2026-11-30
+
+Release 2.0, step 2: people who are not members yet.
+
+### Added
+- A front door on the start page for people not signed in: who we are, and the four facts people ask first (the joining fee, the contribution, the most a family can receive and how many people go on a family list), taken from the society's own settings, with short answers to common questions. New public action `joinInfo` returns only those figures.
+- The Join screen says what joining costs, gives the rules in four short lines and needs a tick to accept them before "Join" works. After joining, a three-step line shows where they are: Joined, Pay the joining fee, Cover starts.
+- Draft translations of the new texts in isiZulu, isiXhosa, Sesotho and Setswana (a fluent speaker must check them).
+
+### Not changed
+How people join, what the server records, and when cover starts. Showing the sign-in link on screen straight away, and a waiting-list page, are left for a separate release because they change sign-in.
+
 ## [1.37.0] - 2026-11-30
 
 First step of release 2.0: the shared design layer. Nothing about money or who can do what has changed.

@@ -29,6 +29,7 @@ function show(v) {
   $('popia-accept').classList.toggle('hide', read);
   if (v === 'popia') { const r = !!(SOC && SOC.rulesVersion); $('rules-box').classList.toggle('hide', !r); $('rules-ok-l').classList.toggle('hide', !r); }
   document.querySelectorAll('section.card').forEach((s) => s.classList.toggle('hide', s.id !== 'v-' + v));
+  if (v === 'join') paintJoin();
   const h = document.querySelector('#v-' + v + ' h1'); if (h) h.focus();
   window.scrollTo(0, 0);
   backTop(v); histPush(v);
@@ -130,6 +131,7 @@ $('signout').onclick = () => {
 async function renderAcct() {
   const box = $('acct');
   $('signcard').classList.toggle('hide', !!member.token);
+  $('front').classList.toggle('hide', !!member.token); if (!member.token) paintFront();
   $('signout').classList.toggle('hide', !member.token); $('signout').textContent = member.token && ME ? `${ME.bp} · Sign out` : 'Sign out';
   if (!member.token) { box.classList.add('hide'); $('paynow').classList.add('hide'); $('notice').classList.add('hide'); nudge('tile-pay', 0); nudge('tile-family', 0); return; }
   try {
@@ -430,6 +432,23 @@ $('b-fr').onclick = async () => {
 };
 
 /* ---------- Join ---------- */
+let JINFO = null;
+/** The facts people ask first, from the society's own settings. */
+async function joinFacts() {
+  if (!JINFO) { try { JINFO = await call('joinInfo', { sid: SID }); } catch { JINFO = {}; } }
+  return JINFO;
+}
+async function paintFront() {
+  const j = await joinFacts(); if (!j.levy && !j.regFee) return;
+  const f = (n, label) => `<div class="fact"><b>${n}</b><span>${t(label)}</span></div>`;
+  $('facts').innerHTML = (j.regFee ? f('R' + j.regFee, 'once, to join') : '') + (j.levy ? f('R' + j.levy, 'when a death is approved') : '') + (j.payout ? f('R' + j.payout, 'up to, for the family') : '') + f(j.family || 14, 'people on your family list');
+}
+async function paintJoin() {
+  const j = await joinFacts();
+  $('jn-cost').classList.toggle('hide', !j.regFee); if (j.regFee) $('jn-cost').textContent = t('Joining fee: R{n}, paid once', { n: j.regFee });
+}
+$('jn-ok').onchange = () => { $('b-join').disabled = !$('jn-ok').checked; };
+$('b-join').disabled = true;
 $('b-join').onclick = async () => {
   $('e-join').textContent = ''; $('jn-out').classList.add('hide');
   try {
@@ -437,6 +456,7 @@ $('b-join').onclick = async () => {
     $('jn-out').innerHTML = r.already
       ? `You are already a member. Your BP number is <span class="receipt">${esc(r.bp)}</span>. If you do not have your secret code, ask an admin.`
       : `Welcome! Your BP number is <span class="receipt">${esc(r.bp)}</span>. ${r.status === 'waiting' ? 'The main list is full, so you are on the waiting list. An admin will contact you when a place opens.' : 'An admin will send your secret code on WhatsApp. Then you can add your family list here.'} Please keep your BP number.`;
+    if (!r.already && r.status !== 'waiting') $('jn-out').innerHTML += `<ol class="steps"><li class="done"><i></i>${t('Joined')}</li><li class="now"><i></i>${t('Pay the joining fee')}</li><li><i></i>${t('Cover starts')}</li></ol>`;
     $('jn-out').classList.remove('hide'); $('b-join').classList.add('hide');
   } catch (e) { fail('e-join', e); }
 };
@@ -636,7 +656,7 @@ document.addEventListener('click', (ev) => {
 });
 function alertBox(e) { show('home'); const p = document.createElement('p'); p.className = 'err'; p.textContent = e.message || String(e); $('v-home').prepend(p); setTimeout(() => p.remove(), 6000); }
 loadSociety().catch(() => {});
-if (member.token) renderAcct();
+renderAcct();
 
 /* An invite link carries only the BP number (/?bp=0101): fill it in, show the sign-in screen, and take it out of the address bar. */
 try {

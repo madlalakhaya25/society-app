@@ -67,6 +67,14 @@ test('the help number: public, digits only, and only full admins can set it', as
   assert.deepStrictEqual(await pub.call('helpInfo', { sid: SID }), { helpCell: '' });
 });
 
+test('the join facts: public, and only the figures people need before joining', async () => {
+  const pub = client();
+  const j = await pub.call('joinInfo', { sid: SID });
+  assert.deepStrictEqual(Object.keys(j).sort(), ['family', 'levy', 'open', 'payout', 'regFee']);
+  assert.strictEqual(j.family, 14);
+  assert.strictEqual(typeof j.levy, 'number');
+});
+
 test('screen views are counted anonymously: known screens only, counts only', async () => {
   const { readDoc } = await import('./helpers.mjs');
   const pub = client();
