@@ -35,8 +35,8 @@ function runBg(name, data, onOk, onFail) { run(name, data, false).then(onOk || (
 window.__screen = () => S.cur || '';
 window.__sid = () => S.sid;
 function view(html) { flushUndo(); S.cur = ''; $('app').innerHTML = html; $('app').focus(); window.scrollTo(0, 0); paintNav(); }
-/** The "‹ Home" link only where it goes somewhere else: the bottom bar already has Home. */
-const back = (to = 'home', label = 'Home') => (to === 'home' ? '' : `<button class="back" type="button" data-go="${to}">‹ ${label}</button>`);
+/** The "‹ Home" (or parent) button at the top of every inner screen. It goes back one screen when there is one to go back to. */
+const back = (to = 'home', label = 'Home') => `<button class="back" type="button" data-back="1" data-go="${to}">‹ ${label}</button>`;
 /** Bottom bar for signed-in admins: Home, To do (with the number waiting), Find, Money. Hidden on sign-in and POPIA screens. */
 const NAV_GROUP = { home: 'home', todo: 'todo', find: 'find', reg: 'find', nofam: 'find', calls: 'calls', report: 'calls', quick: 'calls' };
 function paintNav() {
@@ -1439,14 +1439,19 @@ function toolsView() {
   $('t-hold').onclick = () => run('adminRunHoldCheck', {}, 'Checking…').then((r) => toast(`${r.onHold} member(s) put on hold.`), (e) => toast(e.message));
 }
 
-/* ---------- one click handler for the whole site ---------- */
-document.addEventListener('click', (ev) => {
-  const t = ev.target.closest('button,a'); if (!t) return;
-  const d = t.dataset;
-  if (d.go) {
-    const v = d.go; S.navOn = v; if (v !== 'home') trackView(S.sid, 'a', v);
+/* The phone's Back button: each screen an admin opens is a history entry, so Back returns to the screen before it. */
+let DEPTH = 0, POPPING = false, CURNAV = 'home|';
+function pushNav(st) {
+  const key = (st.m ? 'm:' + st.m : st.v) + '|' + (st.tab || '');
+  if (POPPING || key === CURNAV) return;
+  CURNAV = key; DEPTH += 1;
+  try { history.pushState({ ...st, d: DEPTH }, '', location.href); } catch (e) { /* ignore */ }
+}
+try { history.replaceState({ v: 'home', d: 0 }, '', location.href); } catch (e) { /* ignore */ }
+function navTo(v, tab) {
+    S.navOn = v; if (v !== 'home') trackView(S.sid, 'a', v);
     if (v === 'home') return home();
-    if (v === 'todo') return todoView(d.tab);
+    if (v === 'todo') return todoView(tab);
     if (v === 'find') return findView('');
     if (v === 'reg' || v === 'nofam') return listView(v);
     if (v === 'calls') return callsView();
@@ -1470,10 +1475,28 @@ document.addEventListener('click', (ev) => {
     if (v === 'helpcell') return helpCellView();
     if (v === 'bank') return bankView();
     if (v === 'notice') return noticeView();
+}
+window.addEventListener('popstate', (e) => {
+  if (!S.me) return;
+  const st = e.state || { v: 'home', d: 0 };
+  DEPTH = st.d || 0; CURNAV = (st.m ? 'm:' + st.m : st.v || 'home') + '|' + (st.tab || '');
+  POPPING = true;
+  let r; try { r = st.m ? (S.navOn = 'find', memberView(st.m)) : navTo(st.v || 'home', st.tab); } catch (x) { r = null; }
+  Promise.resolve(r).catch(() => {}).finally(() => { POPPING = false; });
+});
+
+/* ---------- one click handler for the whole site ---------- */
+document.addEventListener('click', (ev) => {
+  const t = ev.target.closest('button,a'); if (!t) return;
+  const d = t.dataset;
+  if (d.go) {
+    if (t.hasAttribute('data-back') && DEPTH > 0) { history.back(); return; }
+    pushNav({ v: d.go, tab: d.tab });
+    return navTo(d.go, d.tab);
   }
   if (d.remind) { const [callId, bp] = d.remind.split('|'); run('adminMarkReminded', { callId, bp }, false).then(() => { t.textContent = 'Reminded ✓'; t.classList.add('done'); }, () => {}); return; }
   if (d.tab && t.closest('.tabs')) { S.tab = d.tab; return renderTodo(); }
-  if (d.bp) { S.navOn = 'find'; trackView(S.sid, 'a', 'member'); return memberView(d.bp); }
+  if (d.bp) { S.navOn = 'find'; trackView(S.sid, 'a', 'member'); pushNav({ m: d.bp }); return memberView(d.bp); }
   if (d.file) return openFile(d.file);
   if (d.codesend != null) return sendCode(Number(d.codesend));
   if (d.codeno != null) return dismissCode(Number(d.codeno));

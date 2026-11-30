@@ -2,6 +2,12 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.33.0] - 2026-11-30
+
+### Added
+- Back button on every inner screen. Admin: "‹ Home" (or the parent screen, such as "‹ Find" on a member page) at the top of every page that had none. Member: "‹ Back" at the top of every screen except the start page; the "Back to start" link at the bottom stays.
+- The phone's own Back button (and the browser Back button) now returns to the previous screen in both apps, instead of leaving the site. The on-screen Back buttons use it too.
+
 ## [1.32.1] - 2026-11-29
 
 ### Changed

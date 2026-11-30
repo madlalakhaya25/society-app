@@ -30,8 +30,31 @@ function show(v) {
   document.querySelectorAll('section.card').forEach((s) => s.classList.toggle('hide', s.id !== 'v-' + v));
   const h = document.querySelector('#v-' + v + ' h1'); if (h) h.focus();
   window.scrollTo(0, 0);
+  backTop(v); histPush(v);
   if (v === 'home') renderAcct();
 }
+/** A "‹ Back" button at the top of every screen except the start page (the "Back to start" link at the bottom stays). */
+const PARENT = { newcode: 'signin' };
+function backTop(v) {
+  const sec = $('v-' + v); if (!sec || v === 'home' || v === 'done') return;
+  let b = sec.querySelector(':scope > .backtop');
+  if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'back backtop'; sec.prepend(b); }
+  b.setAttribute('data-go', PARENT[v] || 'home'); b.setAttribute('data-back', '1'); b.textContent = '‹ ' + t('Back');
+}
+/* The phone's Back button: each screen is a history entry, so Back returns to the screen before it. */
+let DEPTH = 0, POPPING = false;
+function histPush(v) {
+  if (POPPING || (history.state && history.state.v === v)) return;
+  DEPTH += 1;
+  try { history.pushState({ v, d: DEPTH }, '', location.href); } catch (e) { /* ignore */ }
+}
+try { history.replaceState({ v: 'home', d: 0 }, '', location.href); } catch (e) { /* ignore */ }
+window.addEventListener('popstate', (e) => {
+  const st = e.state || { v: 'home', d: 0 }; DEPTH = st.d || 0; POPPING = true;
+  let r = null;
+  try { if (['family', 'pay', 'report'].includes(st.v)) r = needMember(st.v); else show(st.v || 'home'); } catch (x) { r = null; }
+  Promise.resolve(r).catch(() => show('home')).finally(() => { POPPING = false; });
+});
 function fail(boxId, e) {
   const b = $(boxId); b.textContent = e.message || String(e);
   b.scrollIntoView({ block: 'center', behavior: 'smooth' }); // so the message is never off-screen on a small phone
@@ -592,6 +615,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catc
 document.addEventListener('click', (ev) => {
   const t = ev.target.closest('[data-go]'); if (!t) return;
   const v = t.getAttribute('data-go');
+  if (t.hasAttribute('data-back') && DEPTH > 0) { history.back(); return; }
   if (v === 'mine') needMember('home').catch((e) => alertBox(e));
   else if (['family', 'pay', 'report'].includes(v)) needMember(v).catch((e) => alertBox(e));
   else if (v === 'newcode') { $('nc-bp').value = $('in-bp').value; $('nc-cell').value = $('in-cell').value; $('e-newcode').textContent = ''; $('nc-done').classList.add('hide'); $('b-newcode').classList.remove('hide'); show(v); }
