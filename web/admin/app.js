@@ -339,7 +339,7 @@ function reqCard(x, i) {
         <label class="check"><input type="checkbox" id="sc${i}"><span>Same person: I checked with the member (only needed if the names differ)</span></label>` : ''}
       ${st === 'approved' ? (() => {
         const got = collectedNow(x.callId), most = Math.min(Number(S.soc.payout || 15000), got.amount);
-        return `<div class="card" style="background:#EEF4FF">${kv([['Collected so far', `${R(got.amount)} from ${got.n} members`], ['Family receives', `${R(most)} (what was collected, up to ${R(S.soc.payout || 15000)})`]])}</div>
+        return `<div class="card infocard">${kv([['Collected so far', `${R(got.amount)} from ${got.n} members`], ['Family receives', `${R(most)} (what was collected, up to ${R(S.soc.payout || 15000)})`]])}</div>
         <label for="pa${i}">Amount paid to the family (R)</label><input id="pa${i}" inputmode="numeric" value="${most || ''}">
         <label for="br${i}">Bank payment reference</label><input id="br${i}"><label for="pt${i}">Paid to (name)</label><input id="pt${i}" value="${esc(x.claimant)}">`;
       })() : ''}
