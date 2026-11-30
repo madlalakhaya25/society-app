@@ -2,6 +2,16 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.39.0] - 2026-11-30
+
+Release 2.0, step 3 (first part): the member Home.
+
+### Changed
+- Home tells a member where they stand at a glance: the status line and the "pay now" card become clear coloured cards (green when all is paid, gold when something is owed, red when paused or on hold, blue when waiting), and the account rows are separate rounded lines.
+
+### Not done yet
+- Free push notifications (needs the society's push keys set up first) and the redesigned Pay, Family, Report-a-death and Me screens: coming in the next releases.
+
 ## [1.38.0] - 2026-11-30
 
 Release 2.0, step 2: people who are not members yet.

@@ -277,3 +277,18 @@ ul.rules{margin:6px 0 14px;padding-left:20px}ul.rules li{margin:6px 0;line-heigh
 .paystat.ok{background:#EAF6EE;color:#1E5E36}
 
 .back{display:inline-flex;align-items:center;min-height:44px;padding:0 16px 0 12px;margin:0 0 8px;border:2px solid var(--border);border-radius:999px;background:#fff;color:var(--navy);font:inherit;font-size:16px;font-weight:700;cursor:pointer}
+
+/* ===== 1.39 Home: one look tells you where you stand ===== */
+.st,.paystat,.paynow{border-radius:18px;padding:16px;font-size:17px;line-height:1.4;box-shadow:var(--shadow)}
+.st b:first-child{display:block;font-size:19px;margin-bottom:2px}
+.st.ok,.paystat.ok{background:linear-gradient(160deg,#E1F4E8,#fff);border:1px solid #146C3C;color:#0F5530}
+.st.todo,.paynow{background:linear-gradient(160deg,var(--goldtint),#fff);border:1px solid var(--gold);color:#5C3A0A}
+.st.wait,.paystat.wait{background:linear-gradient(160deg,#E3F0FA,#fff);border:1px solid var(--blue);color:var(--navy)}
+.st.paused{background:linear-gradient(160deg,#FDEBE9,#fff);border:1px solid #B42318;color:#8A1C12}
+.paynow{padding:16px}
+.paynow p{color:#5C3A0A}
+.ar{background:#fff;border:1px solid #D7E1EA;border-radius:14px;padding:10px 12px;margin:8px 0}
+.ar.yes .ai{background:#E1F4E8;color:#146C3C}.ar.todo .ai{background:var(--gold2);color:var(--navy)}
+.ar:last-of-type{border-bottom:1px solid #D7E1EA}
+.acct{border:0;background:none;padding:0}
+@media (prefers-reduced-motion:no-preference){.st,.paynow{animation:npop .3s ease-out}}
