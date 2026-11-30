@@ -1,0 +1,169 @@
+// Copyright (c) 2026 Khaya Madlala. All rights reserved.
+// Pictures admins share on WhatsApp: a death notice and a contribution progress card (1080 x 1350, PNG).
+// Drawn on this phone from the details on the screen; nothing is sent to a server.
+
+const W = 1080, H = 1350;
+const NAVY = '#0B1F45', NAVY2 = '#1B3F7A', GOLD = '#D9A04A', GOLD2 = '#EBB963', CREAM = '#F6F0E6', INK = '#0B2A4A', MUTED = '#55657A', WHITE = '#FFFFFF';
+const SERIF = 'Georgia, "Noto Serif", "Times New Roman", serif';
+const SANS = 'system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
+
+const loadImg = (src) => new Promise((res) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = src; });
+function rr(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
+/** Text in lines no wider than w. Parts are [text, bold] so a sentence can mix bold and plain words. Returns the y below the last line. */
+function flow(g, parts, x, y, w, size, lh, color, family = SANS, align = 'left') {
+  const words = [];
+  parts.forEach(([t, b]) => String(t).split(/(\s+)/).filter((s) => s !== '').forEach((s) => words.push([s, b])));
+  const font = (b) => `${b ? 700 : 400} ${size}px ${family}`;
+  const lines = [[]]; let lw = 0;
+  for (const [s, b] of words) {
+    g.font = font(b); const sw = g.measureText(s).width;
+    if (/^\s+$/.test(s)) { if (lines[lines.length - 1].length) { lines[lines.length - 1].push([' ', b, sw]); lw += sw; } continue; }
+    if (lw + sw > w && lines[lines.length - 1].length) { const l = lines[lines.length - 1]; while (l.length && l[l.length - 1][0] === ' ') l.pop(); lines.push([]); lw = 0; }
+    lines[lines.length - 1].push([s, b, sw]); lw += sw;
+  }
+  g.fillStyle = color; g.textBaseline = 'alphabetic';
+  for (const l of lines) {
+    const tw = l.reduce((a, p) => a + p[2], 0);
+    let cx = align === 'center' ? x + (w - tw) / 2 : x;
+    for (const [s, b, sw] of l) { g.font = font(b); g.fillText(s, cx, y); cx += sw; }
+    y += lh;
+  }
+  return y;
+}
+function spaced(g, text, x, y, size, color, gap, align = 'left') {
+  g.font = `700 ${size}px ${SANS}`; g.fillStyle = color;
+  const chars = [...text], widths = chars.map((c) => g.measureText(c).width), tw = widths.reduce((a, b) => a + b, 0) + gap * (chars.length - 1);
+  let cx = align === 'center' ? x - tw / 2 : x;
+  chars.forEach((c, i) => { g.fillText(c, cx, y); cx += widths[i] + gap; });
+}
+function fit(g, text, weight, family, max, w) { let s = max; do { g.font = `${weight} ${s}px ${family}`; s -= 2; } while (g.measureText(text).width > w && s > 20); return s + 2; }
+async function logo(g, x, y, d) {
+  const img = await loadImg('logo.jpg');
+  g.save(); g.beginPath(); g.arc(x + d / 2, y + d / 2, d / 2 + 6, 0, Math.PI * 2); g.fillStyle = GOLD; g.fill();
+  g.beginPath(); g.arc(x + d / 2, y + d / 2, d / 2, 0, Math.PI * 2); g.fillStyle = WHITE; g.fill(); g.clip();
+  if (img) g.drawImage(img, x, y, d, d);
+  g.restore();
+}
+const canvas = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; return c; };
+export const fmtDay = (d) => { const t = d ? new Date(d) : null; return t && !isNaN(t) ? t.toLocaleDateString('en-ZA', { day: 'numeric', month: 'long', year: 'numeric' }) : ''; };
+const rand = (n) => 'R' + Math.round(Number(n) || 0).toLocaleString('en-ZA').replace(/,/g, ' ');
+
+/** "the Nombela and Ngcobo families" from the surnames of the member and the person who passed away. */
+export function familiesLine(memberName, personName) {
+  const last = (n) => String(n || '').trim().split(/\s+/).pop() || '';
+  const a = last(memberName), b = last(personName);
+  return !a ? '' : !b || a.toLowerCase() === b.toLowerCase() ? `the ${a} family` : `the ${a} and ${b} families`;
+}
+
+/**
+ * Death notice. d: { society, motto, person, born, died, member, bp, main (the main member passed away), families }.
+ * Returns a canvas.
+ */
+export async function deathNotice(d) {
+  const c = canvas(), g = c.getContext('2d');
+  const bg = g.createRadialGradient(W * 0.3, 0, 100, W * 0.5, H * 0.4, H); bg.addColorStop(0, NAVY2); bg.addColorStop(1, NAVY);
+  g.fillStyle = bg; g.fillRect(0, 0, W, H);
+  await logo(g, 76, 62, 104);
+  g.fillStyle = WHITE; g.font = `700 ${fit(g, d.society, 700, SERIF, 50, 780)}px ${SERIF}`; g.fillText(d.society, 214, 115);
+  if (d.motto) { g.fillStyle = GOLD2; g.font = `italic 600 30px ${SERIF}`; g.fillText(`“${d.motto}”`, 214, 156); }
+  const line = g.createLinearGradient(70, 0, W - 70, 0); line.addColorStop(0, 'rgba(217,160,74,0)'); line.addColorStop(0.5, GOLD); line.addColorStop(1, 'rgba(217,160,74,0)');
+  g.fillStyle = line; g.fillRect(70, 214, W - 140, 3);
+  // The body is drawn twice: once to measure it, then centred in the space below the heading.
+  const drawBody = (g, top) => {
+    spaced(g, 'DEATH NOTICE', W / 2, top, 28, GOLD, 9, 'center');
+    // The name, on one or two lines.
+    let y = top + 98; const size = Math.min(96, fit(g, d.person.split(' ').reduce((a, w) => (w.length > a.length ? w : a), ''), 700, SERIF, 96, 900));
+    y = flow(g, [[d.person, true]], 90, y, 900, size, size * 1.02, WHITE, SERIF, 'center');
+    const dates = d.born ? `${fmtDay(d.born)} – ${fmtDay(d.died)}` : fmtDay(d.died);
+    g.font = `500 32px ${SANS}`; g.fillStyle = '#C9D6EA'; g.textAlign = 'center'; g.fillText(dates, W / 2, y - 10);
+    g.font = `italic 600 34px ${SERIF}`; g.fillStyle = GOLD2; g.fillText('Lala ngoxolo · Rest in peace', W / 2, y + 44); g.textAlign = 'left';
+    // The sentence in a box.
+    const bx = 70, by = y + 96, bw = W - 140;
+    const parts = d.main
+      ? [['With sadness we share that our member ', false], [`${d.person} (${d.bp})`, true], [' has passed away.', false]]
+      : [['With sadness we share that our member ', false], [`${d.member} (${d.bp})`, true], [' has lost a loved one on the family list, ', false], [d.person, true], ['.', false]];
+    g.font = `400 34px ${SANS}`;
+    const tmp = document.createElement('canvas').getContext('2d'); const endY = flow(tmp, parts, bx + 48, by + 78, bw - 96, 34, 50, WHITE);
+    const bh = endY - by + 6;
+    rr(g, bx, by, bw, bh, 26); g.fillStyle = 'rgba(255,255,255,.07)'; g.fill(); g.strokeStyle = 'rgba(217,160,74,.45)'; g.lineWidth = 2; g.stroke();
+    flow(g, parts, bx + 48, by + 78, bw - 96, 34, 50, WHITE);
+    // Two facts.
+    const fy = by + bh + 34, fw = (bw - 22) / 2;
+    [['PASSED AWAY', fmtDay(d.died)], ['MEMBER', d.bp]].forEach(([k, v], i) => {
+      const fx = bx + i * (fw + 22);
+      rr(g, fx, fy, fw, 126, 22); g.fillStyle = CREAM; g.fill();
+      spaced(g, k, fx + 28, fy + 44, 21, '#B07A2A', 3);
+      g.fillStyle = INK; g.font = `700 ${fit(g, v, 700, SERIF, 44, fw - 56)}px ${SERIF}`; g.fillText(v, fx + 28, fy + 100);
+    });
+    // Checked by the admins.
+    const cy = fy + 126 + 60;
+    g.beginPath(); g.arc(bx + 24, cy, 24, 0, Math.PI * 2); g.fillStyle = '#2E8B57'; g.fill();
+    g.strokeStyle = WHITE; g.lineWidth = 5; g.lineCap = 'round'; g.lineJoin = 'round'; g.beginPath(); g.moveTo(bx + 13, cy + 1); g.lineTo(bx + 21, cy + 9); g.lineTo(bx + 36, cy - 7); g.stroke();
+    g.font = `400 31px ${SANS}`; g.fillStyle = '#D8E2F0'; g.fillText('The death has been verified and checked by our admins.', bx + 66, cy + 11);
+    g.fillStyle = 'rgba(217,160,74,.45)'; g.fillRect(70, cy + 64, W - 140, 2);
+    if (d.families) { g.textAlign = 'center'; g.fillStyle = GOLD2; g.font = `italic 700 ${fit(g, `Our thoughts are with ${d.families}.`, 'italic 700', SERIF, 38, W - 140)}px ${SERIF}`; g.fillText(`Our thoughts are with ${d.families}.`, W / 2, cy + 136); g.textAlign = 'left'; }
+    return d.families ? cy + 150 : cy + 80;
+  };
+  const scratch = canvas().getContext('2d');
+  const used = drawBody(scratch, 0);
+  drawBody(g, Math.max(290, 270 + (H - 270 - used) / 2));
+  return c;
+}
+
+/** Contribution progress. d: { society, motto, id, person, collected, limit, due (date), each, site }. */
+export async function progressCard(d) {
+  const c = canvas(), g = c.getContext('2d');
+  g.fillStyle = '#F2F5FA'; g.fillRect(0, 0, W, H);
+  // Header with dots, the logo and the name.
+  const hg = g.createLinearGradient(0, 0, W, 230); hg.addColorStop(0, '#1F5A93'); hg.addColorStop(1, '#0B2A55');
+  g.fillStyle = hg; g.fillRect(0, 0, W, 230);
+  g.fillStyle = 'rgba(255,255,255,.08)'; for (let x = 10; x < W; x += 22) for (let yy = 10; yy < 230; yy += 22) { g.beginPath(); g.arc(x, yy, 1.6, 0, Math.PI * 2); g.fill(); }
+  const band = (y) => { const bg2 = g.createLinearGradient(0, 0, W, 0); bg2.addColorStop(0, '#C9822F'); bg2.addColorStop(1, GOLD2); g.fillStyle = bg2; g.fillRect(0, y, W, 18); g.fillStyle = NAVY; for (let x = 11; x < W; x += 22) { g.beginPath(); g.arc(x, y + 9, 2.6, 0, Math.PI * 2); g.fill(); } };
+  band(230);
+  await logo(g, 62, 40, 164);
+  spaced(g, 'BURIAL SOCIETY', 252, 72, 26, GOLD2, 4);
+  const words = String(d.society).split(' '), half = Math.ceil(words.length / 2);
+  g.fillStyle = WHITE; g.font = `800 60px ${SANS}`;
+  if (g.measureText(d.society).width < 760) g.fillText(d.society, 252, 150); else { g.fillText(words.slice(0, half).join(' '), 252, 134); g.fillText(words.slice(half).join(' '), 252, 196); }
+  // Title.
+  const chip = `Contribution progress · ${d.id}`;
+  g.font = `700 30px ${SANS}`; const cw = g.measureText(chip).width + 52;
+  rr(g, 70, 284, cw, 56, 28); g.fillStyle = '#FBEFD9'; g.fill(); g.fillStyle = '#8A5512'; g.fillText(chip, 96, 323);
+  let y = flow(g, [['Thank you to everyone who has contributed', true]], 70, 396, 900, 50, 56, INK);
+  g.font = `400 32px ${SANS}`; g.fillStyle = MUTED; g.fillText(`For the late ${d.person}`, 70, y - 6);
+  // The amount and the bar.
+  const by = y + 30;
+  rr(g, 70, by, W - 140, 320, 26); g.fillStyle = WHITE; g.fill(); g.strokeStyle = '#D7E1EA'; g.lineWidth = 2; g.stroke();
+  g.font = `500 32px ${SANS}`; g.fillStyle = MUTED; g.fillText('Collected so far', 116, by + 60);
+  g.font = `800 ${fit(g, rand(d.collected), 800, SANS, 128, 840)}px ${SANS}`; g.fillStyle = INK; g.fillText(rand(d.collected), 112, by + 176);
+  const bx = 116, bw = W - 232, pct = Math.max(0, Math.min(1, d.limit ? d.collected / d.limit : 0));
+  rr(g, bx, by + 200, bw, 40, 20); g.fillStyle = '#D8E1EA'; g.fill();
+  if (pct > 0) { const pg = g.createLinearGradient(bx, 0, bx + bw * pct, 0); pg.addColorStop(0, '#C9822F'); pg.addColorStop(1, GOLD2); rr(g, bx, by + 200, Math.max(40, bw * pct), 40, 20); g.fillStyle = pg; g.fill(); }
+  g.font = `700 28px ${SANS}`; g.fillStyle = INK; g.fillText(rand(d.collected), bx, by + 284);
+  g.font = `500 28px ${SANS}`; g.fillStyle = MUTED; g.textAlign = 'right'; g.fillText(`of the ${rand(d.limit)} limit`, bx + bw, by + 284); g.textAlign = 'left';
+  y = flow(g, [[`The family receives what is collected, up to ${rand(d.limit)}. Every contribution still counts, so please pay if you have not yet.`, false]], 70, by + 370, W - 140, 30, 40, '#3A4A5E');
+  // Due.
+  const dy = y + 4;
+  if (d.due) {
+    rr(g, 70, dy, W - 140, 90, 20); g.fillStyle = '#0B2A55'; g.fill();
+    g.font = `500 28px ${SANS}`; g.fillStyle = WHITE; g.fillText('Due', 104, dy + 56);
+    const dd = new Date(d.due), dueTxt = `${dd.toLocaleDateString('en-ZA', { weekday: 'long' })} ${dd.getDate()} ${dd.toLocaleDateString('en-ZA', { month: 'long' })}, ${String(dd.getHours()).padStart(2, '0')}:${String(dd.getMinutes()).padStart(2, '0')}`;
+    g.textAlign = 'center'; g.fillStyle = GOLD2; g.font = `800 ${fit(g, dueTxt, 800, SANS, 40, 560)}px ${SANS}`; g.fillText(dueTxt, W / 2, dy + 60);
+    g.textAlign = 'right'; g.font = `500 28px ${SANS}`; g.fillStyle = WHITE; g.fillText(`${rand(d.each)} each`, W - 104, dy + 56); g.textAlign = 'left';
+  }
+  flow(g, [['How to pay:', true], [' use your BP number as the reference (for example BP-0123)', false], ...(d.site ? [[', pay in the app at ', false], [d.site, true]] : []), [', or send your proof of payment to an admin.', false]], 70, dy + 140, W - 140, 27, 38, '#3A4A5E');
+  // Footer.
+  g.fillStyle = '#0B2A55'; g.fillRect(0, H - 96, W, 96); band(H - 114); g.fillStyle = '#0B2A55'; g.fillRect(0, H - 96, W, 96);
+  g.textAlign = 'center'; g.font = `800 36px ${SANS}`; g.fillStyle = GOLD2; g.fillText(`${d.motto ? d.motto + '. ' : ''}Thank you.`, W / 2, H - 36); g.textAlign = 'left';
+  return c;
+}
+
+/** Share the picture (WhatsApp from the phone's share sheet), or download it where sharing files is not possible. */
+export async function sharePicture(c, name) {
+  const blob = await new Promise((r) => c.toBlob(r, 'image/png'));
+  const file = new File([blob], name + '.png', { type: 'image/png' });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file] }); return 'shared'; } catch (e) { if (e && e.name === 'AbortError') return 'cancelled'; } }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name + '.png'; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  return 'downloaded';
+}

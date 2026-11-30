@@ -6,6 +6,7 @@ import { SOCIETY_ID, SOCIETY_NAME } from './config.js';
 import { setSocietyLook, chooseLook, hasOwnLook, lookPicker } from './ui.js';
 import { esc, fmtDate, fmtWhen, R, itemText, wa, first, methodLabel, sc } from './format.js';
 import { parseStatement, reconcile } from './reconcile.js';
+import { deathNotice, progressCard, sharePicture, familiesLine } from './cards.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -372,7 +373,7 @@ function reqCard(x, i) {
       ${st === 'pending' ? `<label for="id${i}">ID number on the death certificate</label><input id="id${i}" inputmode="numeric" maxlength="13">
         <label for="cn${i}">Full names and surname on the death certificate</label><input id="cn${i}" autocomplete="off">
         <label class="check"><input type="checkbox" id="sc${i}"><span>Same person: I checked with the member (only needed if the names differ)</span></label>` : ''}
-      ${st === 'approved' ? payoutPanel(x, i) : ''}
+      ${st === 'approved' ? payoutPanel(x, i) + `<button class="btn alt" type="button" data-notice="${i}">Make a death notice picture</button>` : ''}
     </div>
     <label for="nt${i}">Note (optional)</label><input id="nt${i}">
     <button class="btn" type="button" data-req="${i}">Save</button></div>`;
@@ -1209,6 +1210,7 @@ function callCard(c, x, owe, liableN) {
       <details><summary>More about ${esc(c.id)}</summary>${kv([['Amount', R(c.amount)], ['Opened', fmtWhen(c.openedAt)], ['Due', fmtWhen(c.due)], ['Request', c.requestNo]])}</details>
       ${c.open ? `<h3>Still to pay (${still})</h3>${owe.slice(0, 400).map((e) => `<div class="urow"><span>${esc(e.bp)} · ${esc(e.n)} ${esc(e.s)}${e.hold ? ' · on hold' : ''}</span>${wa(e.c, '') ? `<a class="mini ${(c.reminded || {})[e.bp] ? 'done' : ''}" data-remind="${esc(c.id)}|${esc(e.bp)}" target="_blank" rel="noopener" href="${esc(wa(e.c, callRemindMsg(c, e)))}">${(c.reminded || {})[e.bp] ? 'Reminded ✓' : 'Remind'}</a>` : ''}</div>`).join('')}
         <a class="btn wa" href="${esc(shareWa(groupMsg(c)))}" target="_blank" rel="noopener">Share with the members' group</a>
+        <button class="btn alt" type="button" data-prog="${esc(c.id)}" data-got="${done * c.amount}">Make a progress picture</button>
         <div class="row tools"><button class="btn" type="button" data-rqall="${esc(c.id)}">Remind all</button><button class="btn alt" type="button" data-callcsv="${esc(c.id)}">Download for Excel</button></div>
         <button class="btn bad" type="button" data-close="${esc(c.id)}">Close this contribution</button>` : ''}</details>`;
 }
@@ -1494,7 +1496,7 @@ async function ideasView() {
 /** Screen names as people know them (for the Insights page). */
 const SCREEN_NAME = { home: 'Home', signin: 'Sign in', popia: 'Privacy', privacy: 'Privacy notice', family: 'My family', pay: 'Pay', report: 'Report a death', status: 'Check a request', find: 'Find', join: 'Join',
   link: 'Link sign-in', newcode: 'New code', todo: 'To do', member: 'Member page', reg: 'Registration fees', nofam: 'No family list', calls: 'Contributions', log: 'Activity log', add: 'Add a member', admins: 'Admins', send: 'WhatsApp', week: 'Weekly summary',
-  dups: 'Listed twice', deposits: 'Bank deposits', ledger: 'Money ledger', errors: 'Problems', usage: 'Insights', ideas: 'Ideas', pin: 'My PIN', popiastats: 'Privacy and rules', bank: 'Bank statement', notice: 'Member notice', tools: 'Repair tools', paused: 'Paused', helpcell: 'Help number', how: 'How-to videos', look: 'Colours' };
+  dups: 'Listed twice', deposits: 'Bank deposits', ledger: 'Money ledger', errors: 'Problems', usage: 'Insights', ideas: 'Ideas', pin: 'My PIN', popiastats: 'Privacy and rules', bank: 'Bank statement', notice: 'Member notice', tools: 'Repair tools', paused: 'Paused', helpcell: 'Help number', how: 'How-to videos', picture: 'Picture', look: 'Colours' };
 const REASON_HINT = { noMember: ['No such member', 'Check the BP number: it may be mistyped, or the person has left.'], cell: ['Cellphone does not match', 'Update the member\'s number on their page.'],
   code: ['Wrong code', 'Give the member a new secret code.'], blocked: ['Blocked after too many tries', 'Wait an hour, or give a new secret code.'] };
 async function insightsView() {
@@ -1630,6 +1632,37 @@ function howView() {
     ${site ? `<a class="btn alt" href="${esc(site)}" target="_blank" rel="noopener">Open the member site</a>` : ''}</div></section>`);
   document.querySelectorAll('details.how').forEach((d) => { d.ontoggle = () => { const v = d.querySelector('video'); if (d.open) { document.querySelectorAll('details.how[open]').forEach((o) => { if (o !== d) o.open = false; }); v.play().catch(() => {}); } else v.pause(); }; });
 }
+/* ---------- Pictures to share on WhatsApp: death notice and contribution progress (drawn on this phone, cards.js) ---------- */
+const MOTTO = () => (S.soc.motto != null ? S.soc.motto : 'Izandla Ziyagezana');
+function pictureBox(name, make) {
+  return { html: `<div class="card picbox"><img id="pic-img" alt="Picture preview"><button class="btn wa" type="button" id="pic-share">Share on WhatsApp</button><p class="muted">On a computer the picture is downloaded instead.</p></div>`,
+    async draw() { const c = await make(); $('pic-img').src = c.toDataURL('image/png'); $('pic-share').onclick = async () => { const r = await sharePicture(await make(), name()); if (r === 'downloaded') toast('Picture saved to Downloads'); }; } };
+}
+function deathNoticeView(x) {
+  const main = x.role === 'Main member';
+  const memberName = x.member || '', person = x.certName || x.person || '';
+  const data = () => ({ society: S.soc.name || SOCIETY_NAME, motto: MOTTO(), person: $('dn-p').value.trim(), born: $('dn-b').value, died: $('dn-d').value, member: main ? '' : $('dn-m').value.trim(), bp: x.bp, main, families: $('dn-f').value.trim() });
+  const box = pictureBox(() => 'Death notice ' + $('dn-p').value.trim(), () => deathNotice(data()));
+  view(`<section>${back()}<h1>Death notice picture</h1><p class="muted">Check the details, then share the picture with the members' group. Nothing here is saved.</p>
+    <div class="card"><label for="dn-p">Name of the person who passed away</label><input id="dn-p" value="${esc(person)}">
+    <label for="dn-b">Date of birth (optional)</label><input id="dn-b" type="date">
+    <label for="dn-d">Date of death</label><input id="dn-d" type="date" value="${esc(String(x.dateOfDeath || '').slice(0, 10))}">
+    ${main ? '' : `<label for="dn-m">Member</label><input id="dn-m" value="${esc(memberName)}">`}
+    <label for="dn-f">Our thoughts are with …</label><input id="dn-f" value="${esc(familiesLine(main ? person : memberName, person))}"></div>
+    ${box.html}</section>`);
+  let t = 0; const redraw = () => { clearTimeout(t); t = setTimeout(() => box.draw(), 250); };
+  $('app').querySelectorAll('input').forEach((el) => { el.oninput = redraw; });
+  box.draw();
+}
+async function progressView(id, collected) {
+  let c = null;
+  try { c = (await getDoc(doc(db, sp() + '/calls/' + id))).data(); } catch (e) { toast(e.message); }
+  if (!c) return;
+  const site = String(S.soc.memberUrl || '').replace(/^https?:\/\//, '').replace(/\/$/, '');
+  const box = pictureBox(() => `${id} progress`, () => progressCard({ society: S.soc.name || SOCIETY_NAME, motto: MOTTO(), id, person: c.person, collected, limit: Number(S.soc.payout || 15000), due: c.open && c.due ? (c.due.toDate ? c.due.toDate() : new Date(c.due)) : null, each: c.amount, site }));
+  view(`<section>${back()}<h1>Progress picture</h1><p class="muted">${esc(id)} · for the late ${esc(c.person)}. Collected so far: ${R(collected)}. Share it to thank members and remind those who have not paid.</p>${box.html}</section>`);
+  box.draw();
+}
 function helpCellView() {
   const cur = S.soc.helpCell || '';
   view(`<section>${back()}<h1>Help number</h1><div class="card"><p>Members who cannot sign in see a "WhatsApp an admin" button that opens this number. Leave it empty to hide the button.</p>
@@ -1723,6 +1756,8 @@ document.addEventListener('click', (ev) => {
   if (d.undo) return doUndo();
   if (d.filter != null) { S.filter = S.filter === d.filter ? '' : d.filter; return findView($('fq') ? $('fq').value : ''); }
   if (d.pp != null || d.pap != null || d.ppd != null) return payoutAct(d, t);
+  if (d.notice != null) { const x = S.todo.requests[Number(d.notice)]; if (x) { pushNav({ v: 'picture' }); deathNoticeView(x); } return; }
+  if (d.prog) { pushNav({ v: 'picture' }); return progressView(d.prog, Number(d.got) || 0); }
   if (d.req != null) {
     const i = Number(d.req), x = S.todo.requests[i], v = (id) => ($(id + i) ? $(id + i).value : undefined);
     return run('adminUpdateRequest', { no: x.no, status: v('st') || x.status, phoned: $('ph' + i) ? $('ph' + i).checked : undefined, idNumber: v('id'), certName: v('cn'), sameChecked: $('sc' + i) ? $('sc' + i).checked : undefined, note: v('nt') }, 'Saving…')
