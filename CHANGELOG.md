@@ -2,6 +2,11 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.43.1] - 2026-11-30
+
+### Changed
+- Admins, To do: the "… is checking this" note on a payment now appears and goes away by itself within a minute, without leaving the screen.
+
 ## [1.43.0] - 2026-11-30
 
 ### Added
