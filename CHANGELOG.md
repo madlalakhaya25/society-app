@@ -2,6 +2,12 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.36.0] - 2026-11-30
+
+### Changed
+- Contributions screen, made easier to read. Each open contribution comes first: "139 of 245 members have contributed", then short lines: paid themselves, paid from money they had paid ahead, still to pay (with amounts). Then **Money paid ahead**: how much is held for how many members, how many contributions that pays, and a short sum showing how it got there (paid ahead + extra credit added by admins - taken off - used to pay each contribution - to give back to members who left = held now), with a tick when it adds up. **Today** is one sentence at the end. Closed contributions are listed last.
+- Who owes a contribution is now the same everywhere (server and admin screens, "Still to pay", "Remind all" and the Excel download): active members who have paid the registration fee and joined before the contribution opened. Members who have not paid registration are no longer counted as owing or reminded.
+
 ## [1.35.0] - 2026-11-30
 
 ### Added

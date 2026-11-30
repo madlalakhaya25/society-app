@@ -1168,47 +1168,84 @@ async function quickView() {
   $('qk-q').focus();
 }
 const rules0 = (v) => (v && v.toMillis ? v.toMillis() : v ? new Date(v).getTime() : 0);
-/** Today's contributors and the advance pot, at the top of the Contributions screen. */
-function advancePanel(a) {
-  const t = a.today, p = a.pot, plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
-  const person = (h, extra) => `<div class="urow"><button class="item" type="button" data-bp="${esc(h.bp)}"><span class="nm">${esc(h.bp)} · ${esc(h.name)}</span><span class="muted">${extra}</span></button></div>`;
-  return `<h2 class="sec">Today · ${esc(fmtDate(t.date))}</h2><div class="card">${kv([['Contributed today', t.contributed], ['Paid directly', `${t.paidDirect} · ${R(t.paidDirectAmount)}`], ['From advance', `${t.fromAdvance} · ${R(t.fromAdvanceAmount)}`], ['New advance', `${t.newAdvance} · ${R(t.newAdvanceAmount)}`]])}
-      <p class="muted">Contributed today is people who paid directly plus people covered from advance. Paid directly is by payment date; from advance is the day the advance was used. New advance is contributions paid ahead today.</p></div>
-    <h2 class="sec">Advance pot</h2><div class="card">${kv([['Still held for members', R(p.left)], ['Whole contributions', p.whole], ['Leftover rands', R(p.rest)], ['Members holding advance', p.holders],
-      ['Paid ahead by members', R(p.receivedMember)], ['Added by admins', R(p.receivedAdmin)], ...(p.removed ? [['Taken off by admins', R(p.removed)]] : []), ['Used on contributions', R(p.used)],
-      ['To return (left)', `${R(p.leftReturn)} · ${p.returning}`]])}
-      ${p.balanced ? '' : `<p class="err">The credit records differ by ${R(Math.abs(p.creditAll - p.expected))}. Check the members' credit histories.</p>`}
-      ${a.holders.length ? `<details><summary>Who holds advance (${a.holders.length})</summary>${a.holders.map((h) => person(h, `${R(h.credit)}${h.whole ? ` · ${plural(h.whole, 'contribution')}` : ''}${h.rest ? ` + ${R(h.rest)} leftover` : ''}`)).join('')}</details>` : ''}
-      ${a.returning.length ? `<details><summary>To return to members who left (${a.returning.length})</summary>${a.returning.map((h) => person(h, R(h.credit))).join('')}</details>` : ''}</div>`;
+/* ---------- contributions: who has contributed, money paid ahead, today ---------- */
+const plural = (n, one, many) => `${n} ${n === 1 ? one : (many || one + 's')}`;
+const openedMs = (c) => (c.openedAt && c.openedAt.toMillis ? c.openedAt.toMillis() : 0);
+const feeInUse = () => Number(S.soc.regFee || 0) > 0 && S.soc.regFeeLive !== false;
+/** Who owes a contribution: active members who have paid the registration fee and joined before it opened (the same rule the server uses). */
+const owesCall = (e, c) => e.st === 'active' && (!feeInUse() || e.fee === 'paid') && (!e.j || e.j <= openedMs(c));
+const cline = (mark, text, amount, note) => `<div class="cl"><span class="ci" aria-hidden="true">${mark}</span><span class="ct">${text}${note ? `<small>${note}</small>` : ''}</span><b>${amount}</b></div>`;
+const person = (h, extra) => `<div class="urow"><button class="item" type="button" data-bp="${esc(h.bp)}"><span class="nm">${esc(h.bp)} · ${esc(h.name)}</span><span class="muted">${extra}</span></button></div>`;
+
+/** One contribution: who owes it, who has contributed (paid themselves or from money paid ahead) and who still has to pay. */
+function callCard(c, x, owe, liableN) {
+  const paidSelf = x ? x.paidLiable : liableN - owe.length, fromAhead = x ? x.creditLiable : 0, still = owe.length;
+  const done = paidSelf + fromAhead, total = x ? x.liable : liableN;
+  const pct = total ? Math.round(100 * done / total) : 0;
+  return `<details class="card fold" ${c.open ? 'open' : ''}><summary><h2>${esc(c.id)} · ${esc(c.person)} <span class="chip ${c.open ? 'warn' : 'ok'}">${c.open ? 'Open' : 'Closed'}</span></h2></summary>
+      <div class="ring-row">${ring(pct)}<div><div class="big">${done} <small>of ${total} members have contributed</small></div><div class="muted">${R(done * c.amount)} of ${R(total * c.amount)}${c.open && c.due ? ` · due ${esc(fmtWhen(c.due))}` : ''}</div></div></div>
+      <div class="clist">
+        ${cline('✓', `${plural(paidSelf, 'member')} paid themselves`, R(paidSelf * c.amount))}
+        ${x ? cline('✓', `${plural(fromAhead, 'member')} paid from money they had paid ahead`, R(fromAhead * c.amount)) : ''}
+        ${c.open ? cline('○', `${plural(still, 'member')} still to pay`, R(still * c.amount)) : ''}
+        ${x && x.others ? cline('+', `${plural(x.others, 'member')} who ${x.others === 1 ? 'has' : 'have'} not paid registration also paid`, R(x.others * c.amount)) : ''}
+      </div>
+      <p class="muted">Only active members who have paid the registration fee and joined before ${esc(c.id)} opened owe it: ${total} members.</p>
+      ${c.paidAmount ? `${kv([['Family received', `${R(c.paidAmount)} on ${fmtDate(c.paidAt)}`]])}<a class="btn wa" href="${esc(shareWa(afterMsg(c)))}" target="_blank" rel="noopener">Send the thank-you note to the group</a>` : ''}
+      <details><summary>More about ${esc(c.id)}</summary>${kv([['Amount', R(c.amount)], ['Opened', fmtWhen(c.openedAt)], ['Due', fmtWhen(c.due)], ['Request', c.requestNo]])}</details>
+      ${c.open ? `<h3>Still to pay (${still})</h3>${owe.slice(0, 400).map((e) => `<div class="urow"><span>${esc(e.bp)} · ${esc(e.n)} ${esc(e.s)}${e.hold ? ' · on hold' : ''}</span>${wa(e.c, '') ? `<a class="mini ${(c.reminded || {})[e.bp] ? 'done' : ''}" data-remind="${esc(c.id)}|${esc(e.bp)}" target="_blank" rel="noopener" href="${esc(wa(e.c, callRemindMsg(c, e)))}">${(c.reminded || {})[e.bp] ? 'Reminded ✓' : 'Remind'}</a>` : ''}</div>`).join('')}
+        <a class="btn wa" href="${esc(shareWa(groupMsg(c)))}" target="_blank" rel="noopener">Share with the members' group</a>
+        <div class="row tools"><button class="btn" type="button" data-rqall="${esc(c.id)}">Remind all</button><button class="btn alt" type="button" data-callcsv="${esc(c.id)}">Download for Excel</button></div>
+        <button class="btn bad" type="button" data-close="${esc(c.id)}">Close this contribution</button>` : ''}</details>`;
+}
+/** Money members paid ahead: how much is held now, and a short sum showing how it got there. */
+function aheadCard(a) {
+  const p = a.pot, lv = a.levy, used = a.calls.filter((c) => c.fromCredit > 0);
+  return `<h2 class="sec">Money paid ahead</h2><div class="card">
+      <p class="lead2"><b>${R(p.left)}</b> is held for ${plural(p.holders, 'member')} to pay future contributions.</p>
+      <p class="muted">That pays ${plural(p.whole, 'contribution')} (${R(p.whole * lv)}).${p.rest ? ` ${R(p.rest)} is in amounts too small to pay a contribution yet.` : ''} When a contribution opens, it is paid from this money first.</p>
+      <h3>How we got to ${R(p.left)}</h3>
+      <div class="clist">
+        ${cline('+', 'Paid ahead by members', R(p.receivedMember))}
+        ${cline('+', 'Extra credit added by admins', R(p.receivedAdmin), 'when someone paid too much or paid twice')}
+        ${p.removed ? cline('−', 'Taken off by admins', R(p.removed), 'corrections') : ''}
+        ${used.map((c) => cline('−', `Used to pay ${esc(c.id)}`, R(c.fromCredit * c.amount), plural(c.fromCredit, 'member'))).join('')}
+        ${p.leftReturn ? cline('−', 'To give back to members who left', R(p.leftReturn), plural(p.returning, 'member')) : ''}
+        ${cline('=', '<b>Held now</b>', R(p.left))}
+      </div>
+      ${p.balanced ? '<p class="ok">✓ This adds up with what each member holds.</p>' : `<p class="err">This does not add up with what each member holds (a difference of ${R(Math.abs(p.creditAll - p.expected))}). Check the members' credit histories.</p>`}
+      ${a.holders.length ? `<details><summary>Who has money paid ahead (${a.holders.length})</summary>${a.holders.map((h) => person(h, `${R(h.credit)}${h.whole ? ` · pays ${plural(h.whole, 'contribution')}` : ''}${h.rest ? ` + ${R(h.rest)}` : ''}`)).join('')}</details>` : ''}
+      ${a.returning.length ? `<details><summary>To give back to members who left (${a.returning.length})</summary>${a.returning.map((h) => person(h, R(h.credit))).join('')}</details>` : ''}</div>`;
+}
+/** One line about today. */
+function todayLine(a) {
+  const t = a.today;
+  const parts = [`${plural(t.paidDirect, 'member')} paid a contribution (${R(t.paidDirectAmount)})`];
+  if (t.fromAdvance) parts.push(`${plural(t.fromAdvance, 'member')} ${t.fromAdvance === 1 ? 'was' : 'were'} paid from money paid ahead (${R(t.fromAdvanceAmount)})`);
+  if (t.newAdvance) parts.push(`${plural(t.newAdvance, 'contribution')} ${t.newAdvance === 1 ? 'was' : 'were'} paid ahead for later (${R(t.newAdvanceAmount)})`);
+  return `<h2 class="sec">Today · ${esc(fmtDate(t.date))}</h2><div class="card"><p style="margin:0">${parts.join('; ')}.</p></div>`;
 }
 async function callsView() {
   busy(true);
   let calls = [], adv = null;
   try { await loadRoster(); calls = (await getDocs(query(collection(db, sp() + '/calls'), orderBy('openedAt', 'desc'), limit(30)))).docs.map((d) => d.data()); } catch (e) { toast(e.message); } finally { busy(false); }
   if (full()) { try { adv = await run('adminAdvanceFigures', {}, false); } catch (e) { adv = null; } }
-  const act = S.roster.filter((e) => e.st === 'active' && !PZ(e)); // paused members are not counted until they have paid the registration fee
-  const lv = Number(S.soc.levy || 0), ahead = lv > 0 ? act.filter((e) => Number(e.cr || 0) >= lv).length : 0;
-  view(`<section>${back()}<h1>Contributions</h1>${adv ? advancePanel(adv) : `<p class="muted">${ahead} of ${act.length} active members have a contribution paid ahead. They are paid automatically when a contribution opens.${act.some((e) => e.cr === undefined) ? ' This count is not complete yet: open Repair tools and tap "Rebuild member list".' : ''}</p>`}${calls.length ? calls.map((c) => {
-    const owe = act.filter((e) => !(e.pc || []).includes(c.id) && e.j <= ((c.openedAt && c.openedAt.toMillis) ? c.openedAt.toMillis() : 0));
-    const paid = act.length - owe.length;
-    const pct = act.length ? Math.round(100 * paid / act.length) : 0;
-    return `<details class="card fold" ${c.open ? 'open' : ''}><summary><h2>${esc(c.id)} · ${esc(c.person)} <span class="chip ${c.open ? 'warn' : 'ok'}">${c.open ? 'Open' : 'Closed'}</span></h2></summary>
-      <div class="ring-row">${ring(pct)}<div><div class="big">${paid} <small>of ${act.length} paid</small></div><div class="muted">${R(paid * c.amount)} of ${R(act.length * c.amount)} collected</div></div></div>
-      ${(() => { const x = adv && adv.calls.find((z) => z.id === c.id); return x ? kv([['Paid directly', `${x.paid} · ${R(x.paid * c.amount)}`], ['Covered from advance', `${x.fromCredit} · ${R(x.fromCredit * c.amount)}`], ['Everyone who contributed', `${x.covered} · ${R(x.covered * c.amount)}`]]) : ''; })()}
-      ${kv([['Amount', R(c.amount)], ['Opened', fmtWhen(c.openedAt)], ['Due', fmtWhen(c.due)], ['Request', c.requestNo], ['Not paid yet', owe.length], ...(c.paidAmount ? [['Family received', `${R(c.paidAmount)} on ${fmtDate(c.paidAt)}`]] : [])])}
-      ${c.paidAmount ? `<a class="btn wa" href="${esc(shareWa(afterMsg(c)))}" target="_blank" rel="noopener">Send the thank-you note to the group</a>` : ''}
-      ${c.open ? `<h3>Not paid yet (${owe.length})</h3>${owe.slice(0, 400).map((e) => `<div class="urow"><span>${esc(e.bp)} · ${esc(e.n)} ${esc(e.s)}${e.hold ? ' · on hold' : ''}</span>${wa(e.c, '') ? `<a class="mini ${(c.reminded || {})[e.bp] ? 'done' : ''}" data-remind="${esc(c.id)}|${esc(e.bp)}" target="_blank" rel="noopener" href="${esc(wa(e.c, callRemindMsg(c, e)))}">${(c.reminded || {})[e.bp] ? 'Reminded ✓' : 'Remind'}</a>` : ''}</div>`).join('')}
-        <a class="btn wa" href="${esc(shareWa(groupMsg(c)))}" target="_blank" rel="noopener">Share with the members' group</a>
-        <div class="row tools"><button class="btn" type="button" data-rqall="${esc(c.id)}">Remind all</button><button class="btn alt" type="button" data-callcsv="${esc(c.id)}">Download for Excel</button></div>
-        <button class="btn bad" type="button" data-close="${esc(c.id)}">Close this contribution</button>` : ''}</details>`;
-  }).join('') : empty('No contributions yet. One opens when a support request is approved.')}</section>`);
-  const oweOf = (c) => act.filter((e) => !(e.pc || []).includes(c.id) && e.j <= ((c.openedAt && c.openedAt.toMillis) ? c.openedAt.toMillis() : 0));
+  const liableOf = (c) => S.roster.filter((e) => owesCall(e, c));
+  const oweOf = (c) => liableOf(c).filter((e) => !(e.pc || []).includes(c.id));
+  const card = (c) => callCard(c, adv && adv.calls.find((z) => z.id === c.id), oweOf(c), liableOf(c).length);
+  const open = calls.filter((c) => c.open), closed = calls.filter((c) => !c.open);
+  view(`<section>${back()}<h1>Contributions</h1>
+    ${open.map(card).join('')}
+    ${adv ? aheadCard(adv) : ''}
+    ${adv ? todayLine(adv) : ''}
+    ${closed.length ? `<h2 class="sec">Closed</h2>${closed.map(card).join('')}` : ''}
+    ${calls.length ? '' : empty('No contributions yet. One opens when a support request is approved.')}</section>`);
   $('app').querySelectorAll('[data-rqall]').forEach((b) => { b.onclick = () => {
     const c = calls.find((x) => x.id === b.dataset.rqall); if (!c) return;
     remindQueue(oweOf(c).filter((e) => !(c.reminded || {})[e.bp]), (e) => callRemindMsg(c, e),
       (e) => run('adminMarkReminded', { callId: c.id, bp: e.bp }, false).catch(() => {}));
   }; });
-  $('app').querySelectorAll('[data-callcsv]').forEach((b) => { b.onclick = () => { const c = calls.find((x) => x.id === b.dataset.callcsv); if (c) downloadCsv(`${c.id} not paid`, ROSTER_HEAD, rosterRows(oweOf(c))); }; });
+  $('app').querySelectorAll('[data-callcsv]').forEach((b) => { b.onclick = () => { const c = calls.find((x) => x.id === b.dataset.callcsv); if (c) downloadCsv(`${c.id} still to pay`, ROSTER_HEAD, rosterRows(oweOf(c))); }; });
 }
 async function reportView() {
   busy(true);

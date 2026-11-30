@@ -13,11 +13,17 @@ export const saToday = (now = Date.now()) => new Date(now + 2 * 36e5).toISOStrin
 
 /**
  *   members:  member documents      calls: call documents      payments: confirmed payments ({ bp, k, amount, paidOn, decidedAt })
- *   levy: the contribution amount   today: 'YYYY-MM-DD'
+ *   levy: the contribution amount   today: 'YYYY-MM-DD'   society: { regFee, regFeeLive } (who owes a call)
  * Money in the pot: received (paid ahead by members, added by admins, less what admins took off) - used on calls = still held.
  * Members who left have their credit shown separately: it is returned to them, not counted as available.
+ * Who owes a call: active members who have paid the registration fee (when the fee is in use) and joined before it opened.
  */
-export function advanceFigures({ members, calls, payments, levy, today }) {
+export function owesCall(member, call, society = {}) {
+  const feeInUse = Number(society.regFee || 0) > 0 && society.regFeeLive !== false;
+  const joined = rules.toMs(member.joinedAt), opened = rules.toMs(call.openedAt);
+  return member.status === 'active' && (!feeInUse || (member.regFee || {}).status === 'paid') && (!joined || !opened || joined <= opened);
+}
+export function advanceFigures({ members, calls, payments, levy, today, society = {} }) {
   levy = Number(levy || 0);
   let receivedMember = 0, receivedAdmin = 0, removed = 0, creditAll = 0, left = 0, leftReturn = 0;
   const holders = [], returning = [], per = {};
@@ -40,7 +46,16 @@ export function advanceFigures({ members, calls, payments, levy, today }) {
   }
   const callList = calls.map((c) => {
     const p = per[c.id] || { paid: 0, fromCredit: 0 };
-    return { id: c.id, amount: Number(c.amount || 0), open: !!c.open, person: c.person || '', openedOn: day(c.openedAt), paid: p.paid, fromCredit: p.fromCredit, covered: p.paid + p.fromCredit };
+    let liable = 0, paidLiable = 0, creditLiable = 0;
+    for (const m of members) {
+      if (!owesCall(m, c, society)) continue;
+      liable += 1;
+      const how = (m.calls || {})[c.id];
+      if (how === 'paid') paidLiable += 1; else if (how === 'credit') creditLiable += 1;
+    }
+    const covered = p.paid + p.fromCredit;
+    return { id: c.id, amount: Number(c.amount || 0), open: !!c.open, person: c.person || '', openedOn: day(c.openedAt), paid: p.paid, fromCredit: p.fromCredit, covered,
+      liable, paidLiable, creditLiable, notYet: liable - paidLiable - creditLiable, others: covered - paidLiable - creditLiable };
   }).sort((a, b) => (a.id < b.id ? -1 : 1));
   const used = r2(callList.reduce((t, c) => t + c.fromCredit * c.amount, 0));
   holders.sort((a, b) => b.credit - a.credit || (a.bp < b.bp ? -1 : 1));
