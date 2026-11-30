@@ -421,7 +421,7 @@ export default {
   "Help": "Thuso",
   "How-to videos": "Dibidio tsa go ithuta",
   "Join, pay, family, report a death": "Tsena, duela, lelapa, bega loso",
-  "Short videos that show each step. Tap one to watch. Each is about half a minute and uses little data.": "Dibidio tse dikhutshwane tse di bontshang kgato nngwe le nngwe. Tobetsa nngwe go e lebelela. Nngwe le nngwe e ka nna halofo ya motsotso mme e dirisa data e nnye.",
+  "Short videos with a voice and captions for each step. Tap one to watch. Each is less than a minute and uses little data.": "Dibidio tse dikhutshwane tse di nang le lentswe le mekwalo ya kgato nngwe le nngwe. Tobetsa nngwe go e lebelela. Nngwe le nngwe e ka fa tlase ga motsotso mme e dirisa data e nnye.",
   "{s} seconds · about {kb} KB": "Metsotswana e le {s} · e ka nna {kb} KB",
   "Join the society": "Tsena mo mokgatlong",
   "Pay and send proof": "Duela mme o romele bopaki jwa tuelo",
