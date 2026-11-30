@@ -14,7 +14,7 @@ test.before(async () => {
     [`societies/${SID}`]: { name: 'Money Test', regFee: 65, levy: 75, coverFrom: '2026-11-23', maxMembers: 10, popiaVersion: '2026-11', owners: [E] },
     [`societies/${SID}/admins/${E}`]: { email: E, name: 'Admin A', role: 'full' },
     [`societies/${SID}/members/BP-0001`]: member(1, {
-      credit: 75, calls: { 'L-0001': 'credit' },
+      credit: 150, calls: { 'L-0001': 'credit' },
       creditLog: [
         { amount: 150, reason: 'Paid 2 contributions in advance (P-0001)', by: 'Admin A', at: new Date('2026-11-24') },
         { amount: 75, reason: 'Paid twice on the bank statement', ref: 'P-0001', by: 'Admin A', at: new Date('2026-11-25') },
@@ -34,10 +34,19 @@ test('the app figures: confirmed payments, credit and what a contribution call h
   const f = await A.call('adminMoneyFigures', { sid: SID });
   assert.deepStrictEqual([f.regFee, f.levy, f.coverFrom], [65, 75, '2026-11-23']);
   assert.deepStrictEqual(f.payments.map((p) => [p.no, p.k, p.amount, p.seen]), [['P-0001', 'A', 150, false], ['P-0002', 'L', 75, false]], 'only confirmed payments');
-  assert.strictEqual(f.creditNow, 75);
+  assert.strictEqual(f.creditNow, 150);
   assert.strictEqual(f.creditMembers, 1);
   assert.deepStrictEqual(f.creditEntries.map((e) => [e.amount, e.auto]), [[150, true], [75, false], [-75, false]]);
   assert.deepStrictEqual(f.calls.map((c) => [c.id, c.paid, c.fromCredit]), [['L-0001', 1, 1]]);
+  assert.strictEqual(f.advance.balanced, true, 'advance received - used = what members hold');
+});
+
+test('the advance pot and who contributed to each call', async () => {
+  const a = await A.call('adminAdvanceFigures', { sid: SID });
+  assert.deepStrictEqual([a.pot.receivedMember, a.pot.receivedAdmin, a.pot.removed, a.pot.used, a.pot.left, a.pot.leftReturn, a.pot.balanced], [150, 75, 0, 75, 150, 0, true]);
+  assert.deepStrictEqual(a.calls.map((c) => [c.id, c.paid, c.fromCredit, c.covered]), [['L-0001', 1, 1, 2]]);
+  assert.deepStrictEqual(a.holders.map((h) => [h.bp, h.credit, h.whole, h.rest]), [['BP-0001', 150, 2, 0]]);
+  assert.match(a.today.date, /^\d{4}-\d{2}-\d{2}$/);
 });
 
 test('payments can be marked as seen on a statement; only confirmed payments, and nothing about the money changes', async () => {
@@ -50,7 +59,7 @@ test('payments can be marked as seen on a statement; only confirmed payments, an
   assert.strictEqual(p1.amount, 150);
   assert.strictEqual(p1.status, 'confirmed');
   assert.strictEqual((await readDoc(`societies/${SID}/payments/P-0003`)).seenOnStatement, undefined);
-  assert.strictEqual((await readDoc(`societies/${SID}/members/BP-0001`)).credit, 75);
+  assert.strictEqual((await readDoc(`societies/${SID}/members/BP-0001`)).credit, 150);
   const f = await A.call('adminMoneyFigures', { sid: SID });
   assert.deepStrictEqual(f.payments.map((p) => p.seen), [true, true]);
 });

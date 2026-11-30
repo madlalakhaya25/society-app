@@ -150,6 +150,9 @@ test('an advance confirmed after a contribution opened pays that contribution st
   const m = await readDoc(`societies/${SID}/members/BP-0001`);
   assert.strictEqual(m.calls['L-9002'], 'credit');
   assert.strictEqual(Number(m.credit || 0), before);
+  const used = (m.creditLog || []).filter((e) => e.reason === 'Used for L-9002');
+  assert.strictEqual(used.length, 1, 'the use of credit is written to the credit history, with its date');
+  assert.strictEqual(used[0].amount, -65);
 });
 
 test('duplicates: the same proof twice, or a contribution already paid, is caught before saving', async () => {

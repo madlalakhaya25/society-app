@@ -979,9 +979,12 @@ function renderMoney(res, parsed, fig) {
       ${row('Registration fees in', R(c.feeAfter))}${row('Contributions in', R(c.contribAfter))}
       ${row('Money out', R(c.outAfter))}${row('Bank charges', R(c.feesAfter))}${row('Balance now', R(c.closing))}
       ${c.outLines.length ? `<details><summary>Money out (${c.outLines.length})</summary>${c.outLines.map((x) => `<p class="muted" style="margin:6px 0">${esc(fmtDate(x.date))} · ${esc(x.desc)} · <b>${R(x.amount)}</b></p>`).join('')}</details>` : ''}</div>
-    <h2 class="sec">The claim, from the app</h2><div class="card">
-      ${calls.length ? calls.map((x) => row(`${esc(x.id)}${x.open ? ' (open)' : ''}`, `${x.paid + x.fromCredit} member${x.paid + x.fromCredit === 1 ? '' : 's'} · ${R(x.amount * (x.paid + x.fromCredit))}`, ` <span class="muted">${x.paid} paid, ${x.fromCredit} from credit</span>`)).join('') : '<p class="muted">No contributions yet.</p>'}
-      ${row('Prepaid credit still waiting', R(fig.creditNow), ` <span class="muted">${fig.creditMembers} member${fig.creditMembers === 1 ? '' : 's'}</span>`)}</div>
+    <h2 class="sec">The claim and the advance, from the app</h2><div class="card">
+      ${calls.length ? calls.map((x) => row(`${esc(x.id)}${x.open ? ' (open)' : ''}`, `${x.paid + x.fromCredit} member${x.paid + x.fromCredit === 1 ? '' : 's'} · ${R(x.amount * (x.paid + x.fromCredit))}`, ` <span class="muted">${x.paid} paid, ${x.fromCredit} from advance</span>`)).join('') : '<p class="muted">No contributions yet.</p>'}
+      ${row('Contribution money in the bank', R(t.bankContrib))}
+      ${row('= Paid directly for calls', R(t.appCalls))}${row('+ Advance received (paid ahead, and added by admins)', R(t.appAdvance + t.adminCredit))}
+      ${row('+ Not in the app', R(Math.round((t.bankContrib - t.appCalls - t.appAdvance - t.adminCredit) * 100) / 100))}
+      ${fig.advance ? `${row('Advance received, all time', R(fig.advance.receivedMember + fig.advance.receivedAdmin - fig.advance.removed))}${row('− Used on calls', R(fig.advance.used))}${row('= Still held for members', R(fig.advance.left + fig.advance.leftReturn), fig.advance.balanced ? '' : ' <span class="chip bad">Credit records differ</span>')}` : ''}</div>
     <h2 class="sec">To check</h2>${MC_GROUPS.map(([k, name]) => `<details class="card fold"><summary><h2>${esc(name)} <span class="chip ${g[k].length ? 'warn' : 'ok'}">${g[k].length} · ${R(g[k].reduce((a, x) => a + x.amount, 0))}</span></h2></summary>${g[k].length ? g[k].slice(0, 150).map((x) => `<p><b>${esc(x.bp)} ${esc(x.member)}</b> · ${R(x.amount)} · ${esc(fmtDate(x.date))}<br><span class="muted">${esc(x.line)}</span>${x.have ? `<br><span class="muted">App: ${esc(x.have)}</span>` : ''}<br>${esc(x.todo)}</p>`).join('') : '<p class="muted">Nothing here.</p>'}</details>`).join('')}
     <div class="row tools"><button class="btn alt" type="button" id="mc-csv">Download the work list (Excel)</button>
     ${res.seen.length ? `<button class="btn" type="button" id="mc-seen">Mark ${res.seen.length} payments as seen on the statement</button>` : ''}</div>
@@ -1165,18 +1168,33 @@ async function quickView() {
   $('qk-q').focus();
 }
 const rules0 = (v) => (v && v.toMillis ? v.toMillis() : v ? new Date(v).getTime() : 0);
+/** Today's contributors and the advance pot, at the top of the Contributions screen. */
+function advancePanel(a) {
+  const t = a.today, p = a.pot, plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+  const person = (h, extra) => `<div class="urow"><button class="item" type="button" data-bp="${esc(h.bp)}"><span class="nm">${esc(h.bp)} · ${esc(h.name)}</span><span class="muted">${extra}</span></button></div>`;
+  return `<h2 class="sec">Today · ${esc(fmtDate(t.date))}</h2><div class="card">${kv([['Contributed today', t.contributed], ['Paid directly', `${t.paidDirect} · ${R(t.paidDirectAmount)}`], ['From advance', `${t.fromAdvance} · ${R(t.fromAdvanceAmount)}`], ['New advance', `${t.newAdvance} · ${R(t.newAdvanceAmount)}`]])}
+      <p class="muted">Contributed today is people who paid directly plus people covered from advance. Paid directly is by payment date; from advance is the day the advance was used. New advance is contributions paid ahead today.</p></div>
+    <h2 class="sec">Advance pot</h2><div class="card">${kv([['Still held for members', R(p.left)], ['Whole contributions', p.whole], ['Leftover rands', R(p.rest)], ['Members holding advance', p.holders],
+      ['Paid ahead by members', R(p.receivedMember)], ['Added by admins', R(p.receivedAdmin)], ...(p.removed ? [['Taken off by admins', R(p.removed)]] : []), ['Used on contributions', R(p.used)],
+      ['To return (left)', `${R(p.leftReturn)} · ${p.returning}`]])}
+      ${p.balanced ? '' : `<p class="err">The credit records differ by ${R(Math.abs(p.creditAll - p.expected))}. Check the members' credit histories.</p>`}
+      ${a.holders.length ? `<details><summary>Who holds advance (${a.holders.length})</summary>${a.holders.map((h) => person(h, `${R(h.credit)}${h.whole ? ` · ${plural(h.whole, 'contribution')}` : ''}${h.rest ? ` + ${R(h.rest)} leftover` : ''}`)).join('')}</details>` : ''}
+      ${a.returning.length ? `<details><summary>To return to members who left (${a.returning.length})</summary>${a.returning.map((h) => person(h, R(h.credit))).join('')}</details>` : ''}</div>`;
+}
 async function callsView() {
   busy(true);
-  let calls = [];
+  let calls = [], adv = null;
   try { await loadRoster(); calls = (await getDocs(query(collection(db, sp() + '/calls'), orderBy('openedAt', 'desc'), limit(30)))).docs.map((d) => d.data()); } catch (e) { toast(e.message); } finally { busy(false); }
+  if (full()) { try { adv = await run('adminAdvanceFigures', {}, false); } catch (e) { adv = null; } }
   const act = S.roster.filter((e) => e.st === 'active' && !PZ(e)); // paused members are not counted until they have paid the registration fee
   const lv = Number(S.soc.levy || 0), ahead = lv > 0 ? act.filter((e) => Number(e.cr || 0) >= lv).length : 0;
-  view(`<section>${back()}<h1>Contributions</h1><p class="muted">${ahead} of ${act.length} active members have a contribution paid ahead. They are paid automatically when a contribution opens.${act.some((e) => e.cr === undefined) ? ' This count is not complete yet: open Repair tools and tap "Rebuild member list".' : ''}</p>${calls.length ? calls.map((c) => {
+  view(`<section>${back()}<h1>Contributions</h1>${adv ? advancePanel(adv) : `<p class="muted">${ahead} of ${act.length} active members have a contribution paid ahead. They are paid automatically when a contribution opens.${act.some((e) => e.cr === undefined) ? ' This count is not complete yet: open Repair tools and tap "Rebuild member list".' : ''}</p>`}${calls.length ? calls.map((c) => {
     const owe = act.filter((e) => !(e.pc || []).includes(c.id) && e.j <= ((c.openedAt && c.openedAt.toMillis) ? c.openedAt.toMillis() : 0));
     const paid = act.length - owe.length;
     const pct = act.length ? Math.round(100 * paid / act.length) : 0;
     return `<details class="card fold" ${c.open ? 'open' : ''}><summary><h2>${esc(c.id)} · ${esc(c.person)} <span class="chip ${c.open ? 'warn' : 'ok'}">${c.open ? 'Open' : 'Closed'}</span></h2></summary>
       <div class="ring-row">${ring(pct)}<div><div class="big">${paid} <small>of ${act.length} paid</small></div><div class="muted">${R(paid * c.amount)} of ${R(act.length * c.amount)} collected</div></div></div>
+      ${(() => { const x = adv && adv.calls.find((z) => z.id === c.id); return x ? kv([['Paid directly', `${x.paid} · ${R(x.paid * c.amount)}`], ['Covered from advance', `${x.fromCredit} · ${R(x.fromCredit * c.amount)}`], ['Everyone who contributed', `${x.covered} · ${R(x.covered * c.amount)}`]]) : ''; })()}
       ${kv([['Amount', R(c.amount)], ['Opened', fmtWhen(c.openedAt)], ['Due', fmtWhen(c.due)], ['Request', c.requestNo], ['Not paid yet', owe.length], ...(c.paidAmount ? [['Family received', `${R(c.paidAmount)} on ${fmtDate(c.paidAt)}`]] : [])])}
       ${c.paidAmount ? `<a class="btn wa" href="${esc(shareWa(afterMsg(c)))}" target="_blank" rel="noopener">Send the thank-you note to the group</a>` : ''}
       ${c.open ? `<h3>Not paid yet (${owe.length})</h3>${owe.slice(0, 400).map((e) => `<div class="urow"><span>${esc(e.bp)} · ${esc(e.n)} ${esc(e.s)}${e.hold ? ' · on hold' : ''}</span>${wa(e.c, '') ? `<a class="mini ${(c.reminded || {})[e.bp] ? 'done' : ''}" data-remind="${esc(c.id)}|${esc(e.bp)}" target="_blank" rel="noopener" href="${esc(wa(e.c, callRemindMsg(c, e)))}">${(c.reminded || {})[e.bp] ? 'Reminded ✓' : 'Remind'}</a>` : ''}</div>`).join('')}

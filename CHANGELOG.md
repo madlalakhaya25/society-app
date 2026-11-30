@@ -2,6 +2,17 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.35.0] - 2026-11-30
+
+### Added
+- Admin Contributions screen: **Today** (how many people contributed today: paid directly, covered from advance, and new advance paid) and the **Advance pot** (still held for members, in whole contributions and leftover rands, received, used on contributions, and credit to return to members who left), with the names of who holds advance. Each contribution card now shows paid directly, covered from advance, and everyone who contributed, with the amounts.
+- Money check: the contribution money in the bank is shown as paid directly + advance received + not in the app, and advance received - used = still held, with a warning when the credit records do not add up.
+- Server: `adminAdvanceFigures` (full admins only); `adminMoneyFigures` also returns the advance totals.
+
+### Changed
+- When credit pays a contribution, the member's credit history now gets a dated "Used for L-0001" entry (it was only subtracted before). Earlier uses are dated from when the contribution opened or the advance was confirmed, and the day is worked out, not recorded.
+- Credit held by members who have left is shown apart, as "to return", and is not counted as available advance.
+
 ## [1.34.0] - 2026-11-30
 
 ### Added

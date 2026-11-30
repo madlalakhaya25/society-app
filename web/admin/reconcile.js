@@ -135,7 +135,7 @@ export function reconcile({ parsed, figures, roster, coverFrom }) {
 
   // Totals: what the bank received against what the app records.
   const sum = (a) => r2(a.reduce((t, x) => t + x, 0));
-  const entries = (figures.creditEntries || []).filter((e) => !e.auto && e.at >= from && e.at <= to);
+  const entries = (figures.creditEntries || []).filter((e) => !e.auto && !e.used && e.at >= from && e.at <= to);
   const adminCredit = sum(entries.map((e) => e.amount));
   const bankIn = sum(credits.map((l) => l.in));
   const appPaid = sum(pays.map((p) => p.amount));
@@ -150,6 +150,7 @@ export function reconcile({ parsed, figures, roster, coverFrom }) {
     totals: {
       bankIn, appPaid, adminCredit, unrecorded: r2(bankIn - appPaid - adminCredit),
       bankFees, appFees, bankContrib: r2(bankIn - bankFees), appContrib: r2(appPaid - appFees + adminCredit),
+      appCalls: sum(pays.filter((p) => p.k === 'L').map((p) => p.amount)), appAdvance: sum(pays.filter((p) => p.k === 'A').map((p) => p.amount)),
     },
     cover: {
       coverFrom, balanceAtCover: atCover, closing: parsed.closing, inBefore: sum(before.map((l) => l.in)), inAfter, feeAfter, contribAfter: r2(inAfter - feeAfter),
