@@ -84,7 +84,7 @@ const MEMBER = {
     await d.say('You see what you have paid and what is still due.', 3000);
     await d.end('Forgot your code? Tap "I forgot my secret code" on the sign-in page.');
   } },
-  'm-pay': { title: 'Pay and send proof of payment', member: 'BP-0108', start: 'home', run: async (d) => {
+  'm-pay': { title: 'Pay and send proof', member: 'BP-0108', start: 'home', run: async (d) => {
     await d.say('Signed in, tap Pay a contribution.'); await d.tap('#tile-pay');
     await d.say('What you owe is ticked. Pay it at the bank or with your banking app.', 3000);
     await d.scroll('#v-pay [data-copy]'); await d.say('Use your BP number as the reference. Copy buttons help.');

@@ -424,5 +424,5 @@ export default {
   "Short videos that show each step. Tap one to watch. Each is about half a minute and uses little data.": "Divideo tse kgutshwane tse bontshang mohato ka mong. Tobetsa e nngwe ho e shebella. E nngwe le e nngwe e ka ba halofo ya motsotso mme e sebedisa data e nyane.",
   "{s} seconds · about {kb} KB": "Metsotswana e {s} · hoo e ka bang {kb} KB",
   "Join the society": "Kena mokgatlong",
-  "Pay and send proof of payment": "Lefa mme o romele bopaki ba tefo",
+  "Pay and send proof": "Lefa mme o romele bopaki ba tefo",
 };

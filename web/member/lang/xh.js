@@ -424,5 +424,5 @@ export default {
   "Short videos that show each step. Tap one to watch. Each is about half a minute and uses little data.": "Iividiyo ezimfutshane ezibonisa inyathelo ngalinye. Cofa enye ukuze uyibukele. Nganye imalunga nesiqingatha somzuzu kwaye isebenzisa idatha encinci.",
   "{s} seconds · about {kb} KB": "Imizuzwana eyi-{s} · malunga ne-{kb} KB",
   "Join the society": "Joyina umbutho",
-  "Pay and send proof of payment": "Hlawula kwaye uthumele ubungqina bentlawulo",
+  "Pay and send proof": "Hlawula kwaye uthumele ubungqina bentlawulo",
 };
