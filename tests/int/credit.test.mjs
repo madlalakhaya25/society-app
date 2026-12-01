@@ -5,9 +5,9 @@ import assert from 'node:assert';
 import { client, seed, readDoc, codeHash, newSid, adminToken, errOf, PDF } from './helpers.mjs';
 
 const SID = newSid('credit');
-const A = client(), C = client(), M = client();
+const A = client(), C = client(), M = client(), L = client();
 const tag = SID.slice(-6);
-const EMAIL = { a: `a-${tag}@test.local`, c: `c-${tag}@test.local` };
+const EMAIL = { a: `a-${tag}@test.local`, c: `c-${tag}@test.local`, l: `l-${tag}@test.local` };
 const member = (bp, name, extra) => ({ bp, name, surname: 'Credittest', cell: '0821230000', status: 'active', joinedAt: new Date('2026-10-01'),
   regFee: { status: 'paid' }, popia: { version: '2026-11' }, calls: {}, family: [{ id: 'p1', name: 'Gogo Credittest', role: 'next-of-kin', relationship: 'Mother' }], ...extra });
 
@@ -15,7 +15,11 @@ test.before(async () => {
   await seed({
     [`societies/${SID}`]: { name: 'Credit Test Society', regFee: 65, levy: 65, maxMembers: 10, popiaVersion: '2026-11', supportOpen: true, owners: [EMAIL.a] },
     [`societies/${SID}/admins/${EMAIL.a}`]: { email: EMAIL.a, name: 'Admin A', role: 'full' },
-    [`societies/${SID}/admins/${EMAIL.c}`]: { email: EMAIL.c, name: 'Admin C', role: 'limited' },
+    [`societies/${SID}/admins/${EMAIL.c}`]: { email: EMAIL.c, name: 'Admin C', role: 'full' },
+    [`societies/${SID}/admins/${EMAIL.l}`]: { email: EMAIL.l, name: 'Limited L', role: 'limited' },
+    [`societies/${SID}/payments/P-0001`]: { no: 'P-0001', bp: 'BP-0001', amount: 130, items: ['REG'], status: 'confirmed' },
+    [`societies/${SID}/payments/P-0002`]: { no: 'P-0002', bp: 'BP-0002', amount: 100, items: ['REG'], status: 'confirmed' },
+    [`societies/${SID}/payments/P-0003`]: { no: 'P-0003', bp: 'BP-0001', amount: 65, items: ['REG'], status: 'to-check' },
     [`societies/${SID}/members/BP-0001`]: member('BP-0001', 'One'),
     [`societies/${SID}/members/BP-0002`]: member('BP-0002', 'Two', { credit: 30 }),
     [`societies/${SID}/members/BP-0003`]: member('BP-0003', 'Three'),
@@ -29,17 +33,32 @@ test('credit pays the next contribution call, only when it covers it', async () 
   const signIn = async (who, email) => { who.asAdmin(await adminToken(email)); return who.call('adminActivate', {}); };
   await signIn(A, EMAIL.a); await A.call('adminAcceptPopia', { sid: SID, agree: true });
   await signIn(C, EMAIL.c); await C.call('adminAcceptPopia', { sid: SID, agree: true });
-  assert.match(await errOf(C.call('adminAddCredit', { sid: SID, bp: 'BP-0001', amount: 65, reason: 'Paid twice' })), /Only full admins/);
-  assert.match(await errOf(A.call('adminAddCredit', { sid: SID, bp: 'BP-0001', amount: 0, reason: 'Paid twice' })), /amount/);
-  assert.match(await errOf(A.call('adminAddCredit', { sid: SID, bp: 'BP-0001', amount: 65, reason: '' })), /why/i);
-  assert.match(await errOf(A.call('adminAddCredit', { sid: SID, bp: 'BP-0001', amount: 65, reason: 'Paid twice' })), /payment number/);
-  assert.match(await errOf(A.call('adminAddCredit', { sid: SID, bp: 'BP-0001', amount: 65, reason: 'Paid twice', ref: 'P-9999' })), /not a payment of BP-0001/);
-  await A.call('adminAddCredit', { sid: SID, bp: 'BP-0001', amount: 65, reason: 'Paid twice on the bank statement', ref: 'FNB 20 Nov 8841' });
-  assert.strictEqual((await readDoc(`societies/${SID}/members/BP-0001`)).credit, 65);
-  assert.match(await errOf(A.call('adminAddCredit', { sid: SID, bp: 'BP-0001', amount: -100, reason: 'Correction' })), /cannot be taken off/);
-  await A.call('adminAddCredit', { sid: SID, bp: 'BP-0001', amount: -20, reason: 'Counted twice' });
-  assert.strictEqual((await readDoc(`societies/${SID}/members/BP-0001`)).credit, 45);
-  await A.call('adminAddCredit', { sid: SID, bp: 'BP-0001', amount: 20, reason: 'Put back', ref: 'FNB 20 Nov 8841' });
+  await signIn(L, EMAIL.l); await L.call('adminAcceptPopia', { sid: SID, agree: true });
+  const ask = (who, bp, amount, reason, ref) => who.call('adminAddCredit', { sid: SID, bp, amount, reason, ref });
+  const decide = (who, no, decision, note) => who.call('adminCreditDecide', { sid: SID, no, decision, note });
+  assert.match(await errOf(ask(L, 'BP-0001', 65, 'Paid twice', 'P-0001')), /Only full admins/);
+  assert.match(await errOf(ask(A, 'BP-0001', 0, 'Paid twice', 'P-0001')), /amount/);
+  assert.match(await errOf(ask(A, 'BP-0001', 65, '', 'P-0001')), /why/i);
+  assert.match(await errOf(ask(A, 'BP-0001', 65, 'Advance payment', 'FNB 20 Nov 8841')), /Record a payment/, 'advances are recorded as payments, not as credit');
+  assert.match(await errOf(ask(A, 'BP-0001', 65, 'Paid twice', 'P-9999')), /not a payment of BP-0001/);
+  assert.match(await errOf(ask(A, 'BP-0001', 65, 'Paid twice', 'P-0002')), /not a payment of BP-0001/);
+  assert.match(await errOf(ask(A, 'BP-0001', 65, 'Paid twice', 'P-0003')), /not confirmed yet/);
+  // Nothing changes until a different full admin confirms.
+  const { no, waiting } = await ask(A, 'BP-0001', 65, 'Paid R130 for the R65 registration', 'P-0001');
+  assert.ok(waiting && /^K-\d{4}$/.test(no));
+  assert.ok(!(await readDoc(`societies/${SID}/members/BP-0001`)).credit, 'not added before it is confirmed');
+  assert.match(await errOf(decide(A, no, 'confirmed')), /different admin/);
+  assert.match(await errOf(decide(C, no, 'rejected', '')), /why/);
+  await decide(C, no, 'confirmed');
+  assert.match(await errOf(decide(C, no, 'confirmed')), /already dealt with/);
+  const one0 = await readDoc(`societies/${SID}/members/BP-0001`);
+  assert.strictEqual(one0.credit, 65);
+  assert.match(one0.creditLog.at(-1).by, /Admin A, confirmed by Admin C/);
+  // Taking off: more than there is is refused; a second admin can turn it down.
+  assert.match(await errOf(ask(A, 'BP-0001', -100, 'Correction')), /cannot be taken off/);
+  const off = await ask(A, 'BP-0001', -20, 'Counted twice');
+  await decide(C, off.no, 'rejected', 'It was right');
+  assert.strictEqual((await readDoc(`societies/${SID}/members/BP-0001`)).credit, 65, 'turned down: nothing taken off');
 
   const { token } = await M.call('memberSignIn', { sid: SID, bp: 'BP-0003', cell: '0821230000', code: '1234' });
   M.asMember(token);
@@ -56,7 +75,10 @@ test('credit pays the next contribution call, only when it covers it', async () 
 });
 
 test('credit added while a contribution is open pays it at once', async () => {
-  const r = await A.call('adminAddCredit', { sid: SID, bp: 'BP-0002', amount: 35, reason: 'Paid in advance at the bank', ref: 'FNB 30 Nov 1200' });
+  // Credit cannot be taken off to "pay" a contribution the member owes: credit pays it by itself.
+  assert.match(await errOf(A.call('adminAddCredit', { sid: SID, bp: 'BP-0002', amount: -30, reason: 'To pay for current support' })), /pays open contributions by itself/);
+  const { no } = await A.call('adminAddCredit', { sid: SID, bp: 'BP-0002', amount: 35, reason: 'Paid R100 for the R65 registration', ref: 'P-0002' });
+  const r = await C.call('adminCreditDecide', { sid: SID, no, decision: 'confirmed' });
   assert.deepStrictEqual(r.usedFor, [callId]);
   const two = await readDoc(`societies/${SID}/members/BP-0002`);
   assert.deepStrictEqual([two.calls[callId], two.credit], ['credit', 0], '30 + 35 covers the R65 contribution');
