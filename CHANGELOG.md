@@ -2,6 +2,11 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.48.6] - 2026-12-01
+
+### Added
+- Members: an "Add to home screen" tile under Other help, there until the app is on the home screen. The phone's own offer only appears sometimes (Chrome decides, hides it for a while after it is closed, and iPhones never show it), so the option seemed to have gone. The tile opens Chrome's prompt when it can, or shows the steps for the phone (Chrome menu, or the iPhone Share button).
+
 ## [1.48.5] - 2026-12-01
 
 ### Added

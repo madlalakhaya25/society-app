@@ -738,9 +738,20 @@ if (/iphone|ipad|ipod/i.test(navigator.userAgent)) instShow();
 $('inst-x').onclick = () => { $('inst').classList.add('hide'); try { localStorage.setItem('bp-inst-x', String(Date.now())); } catch { /* ignore */ } };
 $('inst-go').onclick = async () => {
   if (DEFER) { DEFER.prompt(); await DEFER.userChoice.catch(() => {}); DEFER = null; $('inst').classList.add('hide'); return; }
-  const h = $('inst-help'); h.textContent = t('On an iPhone: tap the Share button in Safari, then “Add to Home Screen”.'); h.classList.remove('hide');
+  const h = $('inst-help'); h.textContent = /iphone|ipad|ipod/i.test(navigator.userAgent) ? t('On an iPhone: tap the Share button in Safari, then “Add to Home Screen”.') : t('In Chrome: tap the menu (three dots, top right), then “Add to Home screen” or “Install app”.'); h.classList.remove('hide');
 };
-window.addEventListener('appinstalled', () => $('inst').classList.add('hide'));
+window.addEventListener('appinstalled', () => { $('inst').classList.add('hide'); $('tile-inst').classList.add('hide'); });
+// Always there under "Other help" until the app is on the home screen: the browser does not always offer it (and never on an iPhone).
+if (!standalone()) $('tile-inst').classList.remove('hide');
+$('tile-inst').onclick = async () => {
+  if (DEFER) { DEFER.prompt(); await DEFER.userChoice.catch(() => {}); DEFER = null; return; }
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  $('inst').classList.remove('hide');
+  const h = $('inst-help');
+  h.textContent = ios ? t('On an iPhone: tap the Share button in Safari, then “Add to Home Screen”.') : t('In Chrome: tap the menu (three dots, top right), then “Add to Home screen” or “Install app”.');
+  h.classList.remove('hide');
+  $('inst').scrollIntoView({ behavior: 'smooth', block: 'center' });
+};
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 
 /* ---------- navigation ---------- */
