@@ -2,6 +2,11 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.49.1] - 2026-12-01
+
+### Changed
+- Members who join while a contribution is open (after the death was approved) still owe it, once their registration fee is paid. Before, they only owed contributions that opened after they joined. This counts for the 48-hour hold, the admin counts and reminders, money paid ahead and the contribution report (the "has not paid registration also paid" line no longer counts them).
+
 ## [1.49.0] - 2026-12-01
 
 ### Added

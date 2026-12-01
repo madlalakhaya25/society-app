@@ -1206,7 +1206,7 @@ async function quickView() {
     const b = ev.target.closest('[data-qk]'); if (!b) return;
     const e = S.roster.find((x) => x.bp === b.dataset.qk); if (!e) return;
     $('qk-list').innerHTML = ''; $('qk-q').value = `${e.bp} · ${e.n} ${e.s}`;
-    const owe = calls.filter((c) => !(e.pc || []).includes(c.id) && e.j <= rules0(c.openedAt));
+    const owe = calls.filter((c) => !(e.pc || []).includes(c.id));
     const opts = owe.map((c) => `<label class="check"><input type="checkbox" data-n="${esc(c.id)}" data-amt="${Number(c.amount || levy)}" checked><span><b>${R(c.amount || levy)}</b> · ${esc(c.id)} · the late ${esc(c.person)}</span></label>`).join('');
     $('qk-form').innerHTML = `<h2 style="margin-top:14px">${esc(e.n)} ${esc(e.s)}</h2>
       ${owe.length ? `<label>What is it for?</label><div id="qk-i">${opts}</div>` : `<p class="muted">No contribution is open for this member yet, so the payment is kept <b>in advance</b>. When the next death is approved it pays that contribution automatically.</p><div id="qk-i"></div>`}
@@ -1240,13 +1240,11 @@ async function quickView() {
   };
   $('qk-q').focus();
 }
-const rules0 = (v) => (v && v.toMillis ? v.toMillis() : v ? new Date(v).getTime() : 0);
 /* ---------- contributions: who has contributed, money paid ahead, today ---------- */
 const plural = (n, one, many) => `${n} ${n === 1 ? one : (many || one + 's')}`;
-const openedMs = (c) => (c.openedAt && c.openedAt.toMillis ? c.openedAt.toMillis() : 0);
 const feeInUse = () => Number(S.soc.regFee || 0) > 0 && S.soc.regFeeLive !== false;
-/** Who owes a contribution: active members who have paid the registration fee and joined before it opened (the same rule the server uses). */
-const owesCall = (e, c) => e.st === 'active' && (!feeInUse() || e.fee === 'paid') && (!e.j || e.j <= openedMs(c));
+/** Who owes a contribution: active members who have paid the registration fee, also those who joined while it was open (the same rule the server uses). */
+const owesCall = (e) => e.st === 'active' && (!feeInUse() || e.fee === 'paid');
 const cline = (mark, text, amount, note) => `<div class="cl"><span class="ci" aria-hidden="true">${mark}</span><span class="ct">${text}${note ? `<small>${note}</small>` : ''}</span><b>${amount}</b></div>`;
 const person = (h, extra) => `<div class="urow"><button class="item" type="button" data-bp="${esc(h.bp)}"><span class="nm">${esc(h.bp)} · ${esc(h.name)}</span><span class="muted">${extra}</span></button></div>`;
 
@@ -1263,7 +1261,7 @@ function callCard(c, x, owe, liableN) {
         ${c.open ? cline('○', `${plural(still, 'member')} still to pay`, R(still * c.amount)) : ''}
         ${x && x.others ? cline('+', `${plural(x.others, 'member')} who ${x.others === 1 ? 'has' : 'have'} not paid registration also paid`, R(x.others * c.amount)) : ''}
       </div>
-      <p class="muted">Only active members who have paid the registration fee and joined before ${esc(c.id)} opened owe it: ${total} members.</p>
+      <p class="muted">Only active members who have paid the registration fee owe it (also those who joined after ${esc(c.id)} opened): ${total} members.</p>
       ${c.paidAmount ? `${kv([['Family received', `${R(c.paidAmount)} on ${fmtDate(c.paidAt)}`]])}<a class="btn wa" href="${esc(shareWa(afterMsg(c)))}" target="_blank" rel="noopener">Send the thank-you note to the group</a>` : ''}
       <details><summary>More about ${esc(c.id)}</summary>${kv([['Amount', R(c.amount)], ['Opened', fmtWhen(c.openedAt)], ['Due', fmtWhen(c.due)], ['Request', c.requestNo]])}</details>
       ${c.open ? `<h3>Still to pay (${still})</h3>${owe.slice(0, 400).map((e) => `<div class="urow"><span>${esc(e.bp)} · ${esc(e.n)} ${esc(e.s)}${e.hold ? ' · on hold' : ''}</span>${wa(e.c, '') ? `<a class="mini ${(c.reminded || {})[e.bp] ? 'done' : ''}" data-remind="${esc(c.id)}|${esc(e.bp)}" target="_blank" rel="noopener" href="${esc(wa(e.c, callRemindMsg(c, e)))}">${(c.reminded || {})[e.bp] ? 'Reminded ✓' : 'Remind'}</a>` : ''}</div>`).join('')}

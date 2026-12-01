@@ -643,7 +643,7 @@ const openCallsOldestFirst = async (sid) => (await db().collection(`societies/${
 
 /** Does this member owe this open contribution? The same rule as the 48-hour check and the admin counts. */
 function owesOpen(m, c, society) {
-  return c.open !== false && m.status === 'active' && !(m.calls || {})[c.id] && rules.toMs(m.joinedAt) <= rules.toMs(c.openedAt) && !(rules.feeInUse(society) && !rules.regPaid(m));
+  return c.open !== false && m.status === 'active' && !(m.calls || {})[c.id] && !(rules.feeInUse(society) && !rules.regPaid(m));
 }
 
 /**

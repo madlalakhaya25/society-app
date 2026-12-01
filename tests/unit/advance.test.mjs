@@ -98,7 +98,7 @@ test('who owes a call: active, registration fee paid, joined before it opened', 
   assert.strictEqual(owesCall({ ...base, regFee: { status: 'unpaid' } }, call, { regFee: 65, regFeeLive: false }), true, 'fee not in use');
   assert.strictEqual(owesCall({ ...base, status: 'left' }, call, soc), false);
   assert.strictEqual(owesCall({ ...base, status: 'waiting' }, call, soc), false);
-  assert.strictEqual(owesCall({ ...base, joinedAt: D('2026-11-29T08:00Z') }, call, soc), false, 'joined after it opened');
+  assert.strictEqual(owesCall({ ...base, joinedAt: D('2026-11-29T08:00Z') }, call, soc), true, 'joined after it opened: still owes it');
 });
 
 test('each call: how many owe it, how many of them contributed, and who still has to pay', () => {
