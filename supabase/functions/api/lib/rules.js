@@ -20,15 +20,70 @@ function owedItems(society, member, openCalls, pendingPayments) {
   (pendingPayments || []).forEach((p) => (p.items || []).forEach((n) => pending.add(String(n))));
   const out = [];
   const regFee = Number(society.regFee || 0);
+  const part = member.part || {};
   if (regFee > 0 && member.status === 'active' && (member.regFee || {}).status !== 'paid' && !pending.has('REG')) {
-    out.push({ no: 'REG', label: 'Once-off registration fee', amount: regFee, due: (member.regFee || {}).due || null });
+    const already = Math.max(0, Number(part.REG || 0));
+    out.push({ no: 'REG', label: 'Once-off registration fee', amount: Math.max(0, regFee - already), full: regFee, part: already, due: (member.regFee || {}).due || null });
   }
   const paidCalls = member.calls || {};
   (openCalls || []).forEach((c) => {
     if (!c.open || paidCalls[c.id] || pending.has(c.id)) return;
     if (member.status !== 'active') return;
-    out.push({ no: c.id, label: `Bereavement contribution for the late ${c.person}`, amount: Number(c.amount || society.levy || 0), due: c.due || null });
+    const full = Number(c.amount || society.levy || 0), already = Math.max(0, Number(part[c.id] || 0));
+    out.push({ no: c.id, label: `Bereavement contribution for the late ${c.person}`, amount: Math.max(0, full - already), full, part: already, due: c.due || null });
   });
+  return out;
+}
+
+/** What the admin checking a payment should know when the amount is not what was due (empty when it is). */
+function amountNote(amount, due) {
+  const a = Number(amount || 0), d = Number(due || 0);
+  if (a === d) return '';
+  if (a > d + ROUND) return `R${a} paid, R${d} due: the extra R${a - d} becomes credit`;
+  if (a < d - ROUND) return `R${a} paid, R${d} due: R${d - a} short, so it stays unpaid until topped up`;
+  return `R${a} paid, R${d} due: counts as paid in full (R${ROUND} or less either way)`;
+}
+
+/** Up to this many rand short of what is due still counts as paid in full; up to this much over is a round-up kept by the fund. */
+const ROUND = 5;
+
+/**
+ * Where the money of a confirmed payment goes, when the amount is not exactly what was due.
+ *   amount: rand paid   items: what it was for ('REG', 'L-…', 'ADVn')   regFee, levy: the society's amounts
+ *   callAmounts: { callId: rand }   part: what the member already part-paid ({ callId: rand })   paid: items already paid (skipped)
+ * The registration fee first, then contributions in the order given. A shortfall of R5 or less counts as paid in full.
+ * A bigger shortfall is a part payment: the item stays unpaid and the money is kept towards it. Money left over becomes
+ * credit (paid in advance) when the payment was for advance contributions or is more than R5; R5 or less is a round-up.
+ * Returns { paid: [items now paid in full], part: { callId: rand still part-paid }, credit, roundup, short: { item: rand
+ * still to pay }, parts: { reg, contrib, ahead, extra } } where the parts add up to the amount (for the ledger).
+ */
+function allocate({ amount, items, regFee = 0, levy = 0, callAmounts = {}, part = {}, paid = [] }) {
+  let left = Math.max(0, Math.round(Number(amount || 0) * 100) / 100);
+  const done = new Set(paid), out = { paid: [], part: { ...part }, credit: 0, roundup: 0, short: {}, parts: { reg: 0, contrib: 0, ahead: 0, extra: 0 } };
+  const list = (items || []).map(String);
+  const order = [...list.filter((x) => x === 'REG'), ...list.filter((x) => /^L-\d+$/.test(x))];
+  for (const it of order) {
+    if (done.has(it)) continue;
+    const before = Math.max(0, Number(part[it] || 0));
+    const need = Math.max(0, (it === 'REG' ? Number(regFee || 0) : Number(callAmounts[it] ?? levy ?? 0)) - before);
+    const take = Math.min(left, need);
+    left -= take;
+    out.parts[it === 'REG' ? 'reg' : 'contrib'] += take;
+    if (need - take <= ROUND) { out.paid.push(it); delete out.part[it]; } else {
+      if (take > 0) out.part[it] = before + take;
+      out.short[it] = need - take;
+    }
+  }
+  const adv = advanceCount(list);
+  if (adv) {
+    const want = adv * Number(levy || 0);
+    // Paid ahead: the credit is what was paid; within R5 of the advance asked for, the full advance.
+    if (left > want + ROUND) out.credit = left; else if (left >= want - ROUND) { out.credit = want; out.roundup = Math.max(0, left - want); } else out.credit = left;
+    out.parts.ahead = left - out.roundup;
+  } else if (left > ROUND) { out.credit = left; out.parts.ahead = left; } else { out.roundup = left; }
+  out.parts.extra = out.roundup;
+  for (const k of Object.keys(out.parts)) out.parts[k] = Math.round(out.parts[k] * 100) / 100;
+  out.credit = Math.round(out.credit * 100) / 100; out.roundup = Math.round(out.roundup * 100) / 100;
   return out;
 }
 
@@ -216,9 +271,19 @@ function thanksLink(societyName, member, payment) {
   const isReg = (payment.items || []).includes('REG');
   const msg = `Sawubona ${first}. Thank you! ${societyName} has confirmed your payment of R${payment.amount} (${payment.no}). ` +
     (isReg && payment.items.length === 1 ? 'Your once-off registration fee is now paid. Ngiyabonga kakhulu!' : 'Your payment is now marked as paid. Ngiyabonga kakhulu!');
+  const ap = payment.applied;
+  if (ap) {
+    const short = Object.entries(ap.short || {}).map(([k, v]) => `R${v} for ${k === 'REG' ? 'the registration fee' : k}`);
+    const bits = [`Sawubona ${first}. Thank you! ${societyName} has confirmed your payment of R${payment.amount} (${payment.no}).`];
+    if (short.length) bits.push(`It is kept towards what you owe: ${short.join(' and ')} is still to pay.`);
+    else bits.push(isReg && payment.items.length === 1 ? 'Your once-off registration fee is now paid.' : 'Your payment is now marked as paid.');
+    if (ap.credit > 0) bits.push(`R${ap.credit} is kept as credit for your next contributions.`);
+    bits.push('Ngiyabonga kakhulu!');
+    return { name: first, wa: 'https://wa.me/27' + cell.slice(1) + '?text=' + encodeURIComponent(bits.join(' ')) };
+  }
   return { name: first, wa: 'https://wa.me/27' + cell.slice(1) + '?text=' + encodeURIComponent(msg) };
 }
 
 /** The looks a society can choose as its default (the app's colours and pattern). */
 export const LOOKS = ['shweshwe', 'shweshwe-gold', 'sunrise', 'night'];
-export { feeInUse, regPaid, sameAdmin, isPaused, regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestReview, certNameFits, deathReason, requestStatusText, similarName, toMs, advanceCount, advanceRoom, MAX_ADVANCE, fullyActive, saIdOk, holdsDue, thanksLink };
+export { feeInUse, regPaid, sameAdmin, isPaused, regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestReview, certNameFits, deathReason, requestStatusText, similarName, toMs, advanceCount, advanceRoom, MAX_ADVANCE, allocate, ROUND, amountNote, fullyActive, saIdOk, holdsDue, thanksLink };
