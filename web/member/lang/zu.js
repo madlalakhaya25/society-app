@@ -454,4 +454,5 @@ export default {
   "An admin recorded it for you": "Umphathi ukufakile egameni lakho",
   "There is nothing to pay right now.": "Akukho okufanele kukhokhwe manje.",
   "You can only pay R{n} ahead now: at most {max} contributions can be paid ahead, counting what you already have. Please check the amount.": "Ungakhokha kuphela u-R{n} kusengaphambili manje: kungakhokhwa iminikelo engu-{max} kuphela kusengaphambili, kubalwa nalokho osunakho. Sicela uhlole inani.",
+  "Your family’s support is on hold. It switches back on when an admin confirms your payment.": "Ukusekelwa komndeni wakho kumisiwe okwesikhashana. Kuzobuye kuvuleke uma umphathi eqinisekisa inkokhelo yakho.",
 };

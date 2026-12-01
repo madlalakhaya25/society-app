@@ -2,6 +2,11 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.51.1] - 2026-12-01
+
+### Added
+- Members on hold see it on the pay page too: "Your family's support is on hold because a contribution is not paid yet. Pay it to switch your support back on." If they have already sent the payment, it says support switches back on when an admin confirms it. In isiZulu, isiXhosa, Sesotho and Setswana too.
+
 ## [1.51.0] - 2026-12-01
 
 ### Added

@@ -579,6 +579,10 @@ async function renderPay() {
     $('pay-uptodate').textContent = t('You are up to date.') + ' ' + t('Pay ahead so you do not have to pay each time someone passes away.');
     $('pay-none').classList.toggle('hide', OWED.length > 0 || canAhead);
     $('pay-track').innerHTML = trackHtml(mine.docs.map((d) => d.data()));
+    // On hold: say so here too. If the payment for it is already sent, support comes back when an admin confirms it.
+    const hold = ME.onHold && ME.onHold.since;
+    $('pay-hold').classList.toggle('hide', !hold);
+    if (hold) $('pay-hold').textContent = pending.has(ME.onHold.callId) ? t('Your family’s support is on hold. It switches back on when an admin confirms your payment.') : 'Your family’s support is on hold because a contribution is not paid yet. Pay it to switch your support back on.';
     const notes = [((ME.regFee || {}).status === 'paid' ? 'Already paid: Registration fee.' : ''), (pendNos.length ? `Waiting for an admin to check: ${esc(pendNos.join(', '))}.` : '')].filter(Boolean);
     $('pay-other').innerHTML = notes.length ? `<div class="note">${notes.join('<br>')}</div>` : '';
     const b = SOC.bank || {};

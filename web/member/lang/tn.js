@@ -454,4 +454,5 @@ export default {
   "An admin recorded it for you": "Motsamaisi o e tsentse mo leineng la gago",
   "There is nothing to pay right now.": "Ga go sepe se se tshwanetseng go duelwa jaanong.",
   "You can only pay R{n} ahead now: at most {max} contributions can be paid ahead, counting what you already have. Please check the amount.": "O ka duela fela R{n} pele jaanong: go ka duelwa dikabelo di le {max} fela pele, go balwa le se o setseng o na le sone. Tsweetswee lebelela palo ya madi.",
+  "Your family’s support is on hold. It switches back on when an admin confirms your payment.": "Tshegetso ya lelapa la gago e emisitswe nakwana. E tla bulwa gape fa motsamaisi a netefatsa tuelo ya gago.",
 };
