@@ -64,74 +64,132 @@ export function bpIn(desc) {
 }
 
 const words = (s) => String(s).toLowerCase().match(/[a-z]+/g) || [];
+/** A stable key for a statement line: the same date, text, amount and running balance give the same key on every export. */
+export function lineKey(l) {
+  const s = `${l.d}|${String(l.desc).replace(/\s+/g, ' ').trim().toLowerCase()}|${Number(l.in || 0).toFixed(2)}|${Number(l.out || 0).toFixed(2)}|${Number(l.bal || 0).toFixed(2)}`;
+  let a = 0x811c9dc5, b = 0x01000193;
+  for (let i = 0; i < s.length; i++) { a = Math.imul(a ^ s.charCodeAt(i), 16777619) >>> 0; b = Math.imul(b ^ s.charCodeAt(s.length - 1 - i), 2246822519) >>> 0; }
+  return 'L' + a.toString(16).padStart(8, '0') + b.toString(16).padStart(8, '0');
+}
+
 /** Members whose surname and (a first name or its first letter) are in a statement reference. */
 function byName(desc, people) {
   const ref = new Set(words(String(desc).replace(/^(payshap payment received|payment received|atm cash deposit|cash deposit)\s*:/i, '')));
-  const out = [];
+  const strong = [], weak = [];
   for (const p of people) {
     const sn = p.s.split(/[ /-]+/).filter((x) => x.length > 1);
     if (!sn.length || !sn.every((x) => ref.has(x))) continue;
     const fn = p.f.split(/[ -]+/).filter(Boolean);
-    if (fn.some((x) => x.length > 1 && ref.has(x)) || [...ref].some((x) => x.length === 1 && fn.some((f) => f[0] === x)) || ref.size <= 3) out.push(p.n);
+    // A first name, or its first letter ("Z Ndlela" is Zamandlela, not Mabusi), is a strong match; the surname alone is weak.
+    if (fn.some((x) => x.length > 1 && ref.has(x)) || [...ref].some((x) => x.length === 1 && fn.some((f) => f[0] === x))) strong.push(p.n);
+    else if (ref.size <= 3) weak.push(p.n);
   }
-  return out;
+  return strong.length ? strong : weak;
 }
+
+/** Up to this many rand either way still counts as the same payment (as the money rules: R5 either way counts as paid). */
+const NEAR = 5;
 
 /**
  * Compare statement lines with the app.
- *   figures: what adminMoneyFigures returns (payments, creditEntries, calls, regFee, levy ...)
+ *   figures: what adminMoneyFigures returns (payments, waiting, settled, creditEntries, calls, regFee, levy ...)
  *   roster:  [{ bp: 'BP-0001', n: 'Name', s: 'Surname' }]
  *   coverFrom: 'YYYY-MM-DD' (the day cover started)
+ * Groups: A in the bank, member known, not in the app · B a second registration fee · C payer not identified · D odd amounts ·
+ * E in the app, not found in the bank · W matched to a payment still waiting for a check · S dealt with before (saved, or seen on
+ * an earlier statement). Lines and payments that were saved as dealt with are not shown as problems again.
  */
 export function reconcile({ parsed, figures, roster, coverFrom }) {
   const levy = Number(figures.levy || 0), reg = Number(figures.regFee || 0);
   const people = (roster || []).map((e) => ({ n: Number(String(e.bp).replace(/\D/g, '')), f: String(e.n || '').toLowerCase(), s: String(e.s || '').toLowerCase(), bp: e.bp }));
   const nameOf = new Map(people.map((p) => [p.n, `${p.f} ${p.s}`.replace(/\b\w/g, (c) => c.toUpperCase())]));
   const from = parsed.from, to = parsed.to;
+  const settled = figures.settled || {};
+  const settledPays = new Set(Object.values(settled).flatMap((x) => x.payNos || []));
   const pays = (figures.payments || []).filter((p) => p.paidOn >= from && p.paidOn <= to).map((p, i) => ({ ...p, n: Number(String(p.bp).replace(/\D/g, '')), seenNow: null, i }));
-  const byMember = new Map();
-  pays.forEach((p) => { if (!byMember.has(p.n)) byMember.set(p.n, []); byMember.get(p.n).push(p); });
+  const waiting = (figures.waiting || []).map((p) => ({ ...p, n: Number(String(p.bp).replace(/\D/g, '')), seenNow: null }));
+  const index = (list) => { const m = new Map(); list.forEach((p) => { if (!m.has(p.n)) m.set(p.n, []); m.get(p.n).push(p); }); return m; };
+  const byMember = index(pays), waitingBy = index(waiting);
   const credits = parsed.lines.filter((l) => l.in > 0);
+  credits.forEach((l) => { l.key = lineKey(l); });
 
   const feeLike = (a) => reg > 0 && (Math.abs(a - reg) < 0.01 || Math.abs(a - reg - 5) < 0.01);
-  const groups = { A: [], B: [], C: [], D: [], E: [] };
+  const groups = { A: [], B: [], C: [], D: [], E: [], W: [], S: [] };
   const matched = [];
   const feeMembers = new Set();
-  const take = (l, members) => {
+  const label = (n) => (n ? `BP-${String(n).padStart(4, '0')}` : '');
+  /** The payments of these members that fit this line: one, two or three of them, within R5 (closest first). */
+  const take = (l, members, pool) => {
     for (const n of members) {
-      const ps = (byMember.get(n) || []).filter((p) => !p.seenNow && dayDiff(p.paidOn, l.d) <= 10)
+      const ps = (pool.get(n) || []).filter((p) => !p.seenNow && dayDiff(p.paidOn, l.d) <= 10)
         .sort((a, b) => (a.method === 'Cash to an admin') - (b.method === 'Cash to an admin') || dayDiff(a.paidOn, l.d) - dayDiff(b.paidOn, l.d));
-      for (const extra of [0, 5, 1]) {
-        const one = ps.find((p) => Math.abs(p.amount + extra - l.in) < 0.01);
-        if (one) return { n, ps: [one], extra };
-      }
-      for (const extra of [0, 5]) for (let a = 0; a < ps.length; a++) for (let b = a + 1; b < ps.length; b++) {
-        if (Math.abs(ps[a].amount + ps[b].amount + extra - l.in) < 0.01) return { n, ps: [ps[a], ps[b]], extra };
-      }
+      const fit = (sum) => Math.abs(l.in - sum) <= NEAR + 0.001;
+      // Closest amount first; then the closest date; then bank more than the app (a deposit fee) before bank less.
+      const score = (list) => { const d = l.in - list.reduce((t, p) => t + p.amount, 0); return Math.abs(d) * 100 + Math.max(...list.map((p) => dayDiff(p.paidOn, l.d))) * 2 + (d < 0 ? 1 : 0); };
+      const best = ps.filter((p) => fit(p.amount)).sort((a, b) => score([a]) - score([b]))[0];
+      if (best) return { n, ps: [best], extra: r2(l.in - best.amount) };
+      // Two to four payments of the same member in one bank line (for example R300 for the fee, a contribution and paid ahead).
+      const few = ps.slice(0, 12);
+      let combo = null;
+      const walk = (start, picked, sum) => {
+        if (picked.length >= 2 && fit(sum) && (!combo || score(picked) < score(combo))) combo = picked.slice();
+        if (picked.length === 4) return;
+        for (let k = start; k < few.length; k++) { picked.push(few[k]); walk(k + 1, picked, sum + few[k].amount); picked.pop(); }
+      };
+      walk(0, [], 0);
+      if (combo) return { n, ps: combo, extra: r2(l.in - combo.reduce((t, p) => t + p.amount, 0)) };
     }
     return null;
   };
   const rest = [];
   for (const l of credits) {
+    // Saved as dealt with on an earlier check: not a problem again, and its payments are accounted for.
+    const done = settled[l.key];
+    if (done) {
+      (done.payNos || []).forEach((no) => { const p = pays.find((x) => x.no === no) || waiting.find((x) => x.no === no); if (p) p.seenNow = l; });
+      groups.S.push({ date: l.d, line: l.desc, amount: l.in, bp: done.bp || '', member: nameOf.get(Number(String(done.bp || '').replace(/\D/g, ''))) || '', have: (done.payNos || []).join(', '), todo: done.note || 'Matched on an earlier check', key: l.key, saved: true });
+      continue;
+    }
     const bp = bpIn(l.desc);
     const members = bp ? [bp] : byName(l.desc, people);
-    const hit = members.length ? take(l, members) : null;
+    const hit = members.length ? take(l, members, byMember) : null;
     if (hit) {
       hit.ps.forEach((p) => { p.seenNow = l; });
-      matched.push({ line: l, n: hit.n, nos: hit.ps.map((p) => p.no), extra: hit.extra });
+      matched.push({ line: l, key: l.key, n: hit.n, nos: hit.ps.map((p) => p.no), extra: hit.extra });
       if (feeLike(l.in)) feeMembers.add(hit.n);
-    } else rest.push({ l, member: members.length === 1 ? members[0] : 0, any: members.length > 0 });
+    } else rest.push({ l, members, member: members.length === 1 ? members[0] : 0, any: members.length > 0 });
   }
-  const label = (n) => (n ? `BP-${String(n).padStart(4, '0')}` : '');
+  // Split payments: two bank lines of one member (for example R65 and R10) for one app payment of R75.
+  for (const [n, ps] of byMember) {
+    for (const p of ps.filter((x) => !x.seenNow)) {
+      const mine = rest.filter((r) => !r.used && r.member === n && dayDiff(p.paidOn, r.l.d) <= 10);
+      let pair = null;
+      for (let a = 0; a < mine.length && !pair; a++) for (let b = a + 1; b < mine.length && !pair; b++) if (Math.abs(mine[a].l.in + mine[b].l.in - p.amount) <= NEAR + 0.001) pair = [mine[a], mine[b]];
+      if (!pair) continue;
+      p.seenNow = pair[0].l;
+      pair.forEach((r) => { r.used = true; matched.push({ line: r.l, key: r.l.key, n, nos: [p.no], extra: 0, split: true }); });
+    }
+  }
   const have = (n) => (byMember.get(n) || []).map((p) => `R${p.amount} ${p.paidOn.slice(5)} ${p.method === 'Cash to an admin' ? 'sent through an admin' : p.method} ${p.k === 'R' ? 'registration fee' : p.k === 'A' ? 'paid ahead' : 'contribution'}`).join('; ');
-  for (const { l, member, any } of rest) {
-    const row = { date: l.d, line: l.desc, amount: l.in, bp: label(member), member: nameOf.get(member) || '', have: member ? have(member) : '' };
+  for (const r of rest.filter((x) => !x.used)) {
+    const { l, member, any } = r;
+    const row = { date: l.d, line: l.desc, amount: l.in, bp: label(member), member: nameOf.get(member) || '', have: member ? have(member) : '', key: l.key };
+    // A payment still waiting for a check: the bank has it, so it can be confirmed.
+    const w = any ? take(l, r.members, waitingBy) : null;
+    if (w) { w.ps.forEach((p) => { p.seenNow = l; }); groups.W.push({ ...row, bp: label(w.n), member: nameOf.get(w.n) || '', have: w.ps.map((p) => `${p.no} R${p.amount}`).join(', '), todo: `In the bank: ${w.ps.map((p) => p.no).join(' and ')} can be confirmed` }); continue; }
     if (!any) groups.C.push({ ...row, todo: 'Payer not identified: find the member (check the account or the reference)' });
+    else if (!member) groups.C.push({ ...row, todo: `More than one member has this name (${r.members.map(label).join(', ')}): check the proof or ask` });
     else if (feeLike(l.in) && feeMembers.has(member)) groups.B.push({ ...row, todo: `Second registration fee: refund it, or add R${reg} as credit` });
     else if (levy > 0 && (Math.abs(l.in % levy) < 0.01 || Math.abs((l.in - 5) % levy) < 0.01)) groups.A.push({ ...row, todo: 'Contribution paid in the bank but not recorded: record it from the statement' });
     else groups.D.push({ ...row, todo: 'Odd amount: check with the member (part payment or over payment)' });
   }
-  for (const p of pays) if (!p.seenNow) groups.E.push({ date: p.paidOn, line: `App payment ${p.no}: ${p.method === 'Cash to an admin' ? 'sent through an admin' : p.method}, ${p.k === 'R' ? 'registration fee' : p.k === 'A' ? 'paid ahead' : 'contribution'}`, amount: p.amount, bp: label(p.n), member: nameOf.get(p.n) || '', have: '', todo: 'Check the proof and the bank: paid by someone else, under another name, or not received' });
+  for (const p of pays) {
+    if (p.seenNow) continue;
+    const row = { date: p.paidOn, line: `App payment ${p.no}: ${p.method === 'Cash to an admin' ? 'sent through an admin' : p.method}, ${p.k === 'R' ? 'registration fee' : p.k === 'A' ? 'paid ahead' : 'contribution'}`, amount: p.amount, bp: label(p.n), member: nameOf.get(p.n) || '', have: '', key: 'pay-' + p.no };
+    // Seen on an earlier statement, or explained before: dealt with.
+    if (p.seen || settledPays.has(p.no) || settled['pay-' + p.no]) groups.S.push({ ...row, todo: (settled['pay-' + p.no] || {}).note || (settledPays.has(p.no) ? 'Matched on an earlier check' : 'Seen on an earlier statement'), saved: !!settled['pay-' + p.no] });
+    else groups.E.push({ ...row, todo: 'Check the proof and the bank: paid by someone else, under another name, not received yet (an EFT from another bank can take a day), or not received' });
+  }
 
   // Totals: what the bank received against what the app records.
   const sum = (a) => r2(a.reduce((t, x) => t + x, 0));
@@ -146,7 +204,7 @@ export function reconcile({ parsed, figures, roster, coverFrom }) {
   const atCover = before.length ? before[before.length - 1].bal : (parsed.opening ?? 0);
   const inAfter = sum(after.map((l) => l.in)), feeAfter = sum(after.filter((l) => l.in > 0 && feeLike(l.in)).map((l) => l.in));
   return {
-    from, to, groups, matched, seen: [...new Set(matched.flatMap((m) => m.nos))],
+    from, to, groups, matched, seen: [...new Set(matched.flatMap((m) => m.nos))].filter((no) => pays.some((p) => p.no === no)),
     totals: {
       bankIn, appPaid, adminCredit, unrecorded: r2(bankIn - appPaid - adminCredit),
       bankFees, appFees, bankContrib: r2(bankIn - bankFees), appContrib: r2(appPaid - appFees + adminCredit),
@@ -156,6 +214,6 @@ export function reconcile({ parsed, figures, roster, coverFrom }) {
       coverFrom, balanceAtCover: atCover, closing: parsed.closing, inBefore: sum(before.map((l) => l.in)), inAfter, feeAfter, contribAfter: r2(inAfter - feeAfter),
       outAfter: sum(after.map((l) => l.out)), feesAfter: sum(after.map((l) => l.fee)), outLines: after.filter((l) => l.out > 0).map((l) => ({ date: l.d, desc: l.desc, amount: l.out })),
     },
-    counts: { lines: parsed.lines.length, credits: credits.length, matched: matched.length, unread: parsed.issues.length },
+    counts: { lines: parsed.lines.length, credits: credits.length, matched: matched.length, settled: groups.S.length, waiting: groups.W.length, unread: parsed.issues.length },
   };
 }

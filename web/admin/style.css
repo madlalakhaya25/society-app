@@ -369,3 +369,4 @@ ul.plan li b{display:inline-block;width:1.4em}
 .psrc{font-size:14px;color:var(--muted);margin:4px 0 0}
 .rec .link.inl,.fold .link.inl,.card .link.inl{background:none;border:0;padding:6px 0;color:var(--navy);font:inherit;font-weight:700;text-decoration:underline;cursor:pointer;min-height:44px}
 .nw{white-space:nowrap}
+.mcrow{border-bottom:1px solid var(--line);padding-bottom:6px;margin-bottom:6px}.mcrow p{margin:6px 0}

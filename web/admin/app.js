@@ -996,8 +996,9 @@ async function reconcileView() {
   };
 }
 const MC_GROUPS = [
+  ['W', 'In the bank, waiting for a check (can be confirmed)'],
   ['A', 'In the bank, member known, not in the app'], ['B', 'Paid twice (an extra registration fee)'], ['C', 'In the bank, payer not identified'],
-  ['D', 'Odd amounts'], ['E', 'In the app, not found in the bank'],
+  ['D', 'Odd amounts'], ['E', 'In the app, not found in the bank'], ['S', 'Dealt with before'],
 ];
 function renderMoney(res, parsed, fig) {
   const t = res.totals, c = res.cover, g = res.groups;
@@ -1024,15 +1025,32 @@ function renderMoney(res, parsed, fig) {
       ${row('= Paid directly for calls', R(t.appCalls))}${row('+ Advance received (paid ahead, and added by admins)', R(t.appAdvance + t.adminCredit))}
       ${row('+ Not in the app', R(Math.round((t.bankContrib - t.appCalls - t.appAdvance - t.adminCredit) * 100) / 100))}
       ${fig.advance ? `${row('Advance received, all time', R(fig.advance.receivedMember + fig.advance.receivedAdmin - fig.advance.removed))}${row('− Used on calls', R(fig.advance.used))}${row('= Still held for members', R(fig.advance.left + fig.advance.leftReturn), fig.advance.balanced ? '' : ' <span class="chip bad">Credit records differ</span>')}` : ''}</div>
-    <h2 class="sec">To check</h2>${MC_GROUPS.map(([k, name]) => `<details class="card fold"><summary><h2>${esc(name)} <span class="chip ${g[k].length ? 'warn' : 'ok'}">${g[k].length} · ${R(g[k].reduce((a, x) => a + x.amount, 0))}</span></h2></summary>${g[k].length ? g[k].slice(0, 150).map((x) => `<p><b>${esc(x.bp)} ${esc(x.member)}</b> · ${R(x.amount)} · ${esc(fmtDate(x.date))}<br><span class="muted">${esc(x.line)}</span>${x.have ? `<br><span class="muted">App: ${esc(x.have)}</span>` : ''}<br>${esc(x.todo)}</p>`).join('') : '<p class="muted">Nothing here.</p>'}</details>`).join('')}
+    <h2 class="sec">To check</h2>${MC_GROUPS.map(([k, name]) => `<details class="card fold"${k === 'W' && g.W.length ? ' open' : ''}><summary><h2>${esc(name)} <span class="chip ${!g[k].length || k === 'S' ? 'ok' : 'warn'}">${g[k].length} · ${R(g[k].reduce((a, x) => a + x.amount, 0))}</span></h2></summary>${g[k].length ? g[k].slice(0, 150).map((x, i) => `<div class="mcrow" data-mc="${k}${i}"><p><b>${esc(x.bp)} ${esc(x.member)}</b> · ${R(x.amount)} · ${esc(fmtDate(x.date))}<br><span class="muted">${esc(x.line)}</span>${x.have ? `<br><span class="muted">App: ${esc(x.have)}</span>` : ''}<br>${esc(x.todo)}</p>${k === 'S' ? (x.saved ? `<button class="link inl" type="button" data-mcundo="${k}${i}">Put back on the list</button>` : '') : k === 'W' ? '' : `<button class="mini alt" type="button" data-mcdone="${k}${i}">Dealt with…</button>`}</div>`).join('') : '<p class="muted">Nothing here.</p>'}</details>`).join('')}
     <div class="row tools"><button class="btn alt" type="button" id="mc-csv">Download the work list (Excel)</button>
-    ${res.seen.length ? `<button class="btn" type="button" id="mc-seen">Mark ${res.seen.length} payments as seen on the statement</button>` : ''}</div>
-    <p class="muted">"Mark as seen" only adds a note to those payments, so you can see they reached the bank. Nothing about the money changes.</p>`;
+    ${res.matched.length ? `<button class="btn" type="button" id="mc-seen">Save this check (${res.matched.length} matched lines)</button>` : ''}</div>
+    <p class="muted">"Save this check" remembers the matched lines and marks their payments as seen, so the next check only shows what is new. "Dealt with…" saves your note on one line. Nothing about the money changes.</p>`;
   $('mc-csv').onclick = () => downloadCsv('Money check', ['Group', 'Date', 'Bank line or app record', 'Amount (R)', 'BP number', 'Member', 'What the app has', 'What to do'], worklist);
   if ($('mc-seen')) $('mc-seen').onclick = async () => {
-    if (!(await askSure(`Add a "seen on the bank statement" note to ${res.seen.length} payments?`, 'Mark as seen'))) return;
-    run('adminMarkSeen', { nos: res.seen, from: res.from, to: res.to }, 'Saving…').then((r) => { toast(`${r.marked} payments marked as seen.`); $('mc-seen').remove(); }, (e) => toast(e.message));
+    if (!(await askSure(`Remember ${res.matched.length} matched lines and mark ${res.seen.length} payments as seen on the statement?`, 'Save this check'))) return;
+    const lines = res.matched.map((m) => ({ key: m.key, d: m.line.d, desc: m.line.desc, amount: m.line.in, payNos: m.nos, bp: 'BP-' + String(m.n).padStart(4, '0') }));
+    try {
+      busy(true, 'Saving…');
+      for (let i = 0; i < lines.length; i += 500) await run('adminSettleLines', { lines: lines.slice(i, i + 500) }, false);
+      const r = res.seen.length ? await run('adminMarkSeen', { nos: res.seen.slice(0, 600), from: res.from, to: res.to }, false) : { marked: 0 };
+      toast(`Saved: ${lines.length} lines remembered, ${r.marked} payments marked as seen.`); $('mc-seen').remove();
+    } catch (e) { toast(e.message); } finally { busy(false); }
   };
+  const item = (code) => g[code[0]][Number(code.slice(1))];
+  $('mc-out').querySelectorAll('[data-mcdone]').forEach((b) => { b.onclick = async () => {
+    const x = item(b.dataset.mcdone); if (!x) return;
+    const note = await askText('What is this line?', { label: `${R(x.amount)} · ${x.line}. Your note is kept, and the line is not shown again.`, ok: 'Save note', value: x.bp ? x.bp + ': ' : '' });
+    if (!note) return;
+    run('adminSettleLines', { lines: [{ key: x.key, d: x.date, desc: x.line, amount: x.amount, bp: x.bp, note }] }, 'Saving…').then(() => { b.closest('.mcrow').innerHTML = `<p class="ok">✓ Saved: ${esc(note)}</p>`; }, (e) => toast(e.message));
+  }; });
+  $('mc-out').querySelectorAll('[data-mcundo]').forEach((b) => { b.onclick = () => {
+    const x = item(b.dataset.mcundo); if (!x) return;
+    run('adminSettleLines', { undo: x.key }, 'Saving…').then(() => { b.closest('.mcrow').innerHTML = '<p class="muted">Back on the list from the next check.</p>'; }, (e) => toast(e.message));
+  }; });
 }
 async function bankView() {
   if (!full()) return home();
