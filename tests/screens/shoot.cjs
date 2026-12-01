@@ -142,6 +142,12 @@ function audit() {
   for (const [i, n] of [[1, 'family'], [2, 'support'], [3, 'codes'], [4, 'credits']]) { await a.evaluate((i) => { const t = document.querySelectorAll('.tabs button')[i]; if (t) t.click(); }, i); await shot(a, 'a-todo-' + n); }
   await a.evaluate(() => { const b = document.createElement('button'); b.dataset.bp = 'BP-0101'; document.body.appendChild(b); b.click(); b.remove(); });
   await a.waitForTimeout(800); await shot(a, 'a-member');
+  // Record a payment (amount first): the form near the top of the member page, with quick amounts and where the money goes.
+  await a.evaluate(() => { const d = document.getElementById('rec-fold'); if (d) d.open = true; }); await a.waitForTimeout(500);
+  await a.click('.qbtns .mini >> nth=1').catch(() => {}); await a.waitForTimeout(200); await shot(a, 'a-member-record');
+  // An unlinked deposit: type the BP number, see what they owe and where the money goes before saving.
+  await go(a, 'deposits'); await a.waitForTimeout(700); await a.click('[data-link]').catch(() => {}); await a.waitForTimeout(200);
+  await a.fill('.rec input', '104').catch(() => {}); await a.click('.rec .row .mini').catch(() => {}); await a.waitForTimeout(500); await shot(a, 'a-deposit-link');
   // A member with 14 people: the family list shows rows (no buttons), collapsed to 5 until "Show all 14"; tapping a row opens the sheet.
   await go(a, 'home'); await a.waitForTimeout(500);
   await a.evaluate(() => { const b = document.createElement('button'); b.dataset.bp = 'BP-0102'; document.body.appendChild(b); b.click(); b.remove(); });

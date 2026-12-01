@@ -8,6 +8,7 @@ import { esc, fmtDate, fmtWhen, R, itemText, wa, first, methodLabel, sc } from '
 import { parseStatement, reconcile } from './reconcile.js';
 import { deathNotice, progressCard, sharePicture, familiesLine } from './cards.js';
 import { readProof, compare } from './proofread.js';
+import { recordForm, planHtml, sourceText } from './record.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -312,23 +313,15 @@ function appGroups(list) {
     return head + idx.map((i) => appCard(list[i], i)).join('');
   }).join('');
 }
-/** What happens when the amount is not exactly what is due (the server's rule: R5 either way counts as paid in full). */
-function oddHint(amount, due) {
-  const a = Number(amount), d = Number(due);
-  if (!(a > 0) || !(d > 0) || a === d) return '';
-  if (a > d + 5) return `R${a - d} more than the R${d} due: the extra becomes the member's credit.`;
-  if (a < d - 5) return `R${d - a} short of the R${d} due: kept towards it, but it stays unpaid until topped up.`;
-  return `Within R5 of the R${d} due: counts as paid in full.`;
-}
 function payCard(x, i) {
   const isImg = x.file && !/\.pdf(\?|$)/i.test(x.file);
   const proof = isImg ? `<button type="button" class="pthumb" data-file="${esc(x.file)}" data-thumb="${esc(x.file)}" aria-label="Open the proof of payment"><span class="pth">Loading proof…</span></button>` : slipBtn(x, 'View proof of payment');
   return `<div class="card pay"><h2 style="margin-top:0">${esc(x.member)} · ${R(x.amount)}</h2>
     ${proof}
-    <p class="pfor"><b>${esc((x.items || []).map(itemText).join(', '))}</b><br>Paid ${esc(x.paidOn || '')}${x.method ? ' · ' + esc(methodLabel(x.method)) : ''}</p>
-    <p class="muted pgrey">${esc(x.no)} · ${esc(x.bp)}${x.from && x.from !== x.member ? ' · From ' + esc(x.from) : ''} · Sent ${esc(fmtWhen(x.receivedAt))}</p>
+    <p class="pfor">${x.plan ? '' : `<b>${esc((x.items || []).map(itemText).join(', '))}</b><br>`}Paid ${esc(x.paidOn || '')}${x.method ? ' · ' + esc(methodLabel(x.method)) : ''}</p>
+    <p class="muted pgrey">${esc(x.no)} · ${esc(x.bp)}${!x.plan && x.from && x.from !== x.member ? ' · From ' + esc(x.from) : ''} · Sent ${esc(fmtWhen(x.receivedAt))}</p>
     ${checkingNow(x) ? `<p class="chk">👀 ${esc(x.checking.by)} is checking this (${esc(ago(x.checking.at))})</p>` : ''}
-    ${x.checks ? `<div class="warn">${esc(x.checks)}</div>` : ''}
+    ${x.plan ? `${planHtml(x.plan, S.soc.levy)}${x.recordedBy ? `<p class="psrc">${esc(sourceText(x))}</p>` : ''}` : x.checks ? `<div class="warn">${esc(x.checks)}</div>` : ''}
     ${x.file ? `<div class="readout" id="ro${i}">${x.read ? readoutHtml(x) : `<button class="mini alt" type="button" data-readproof="${i}">Read the proof</button>`}</div>` : ''}
     <button class="btn bad" type="button" data-pay="${i}" data-d="rejected">Reject</button>${swipe('pay', i, 'confirmed', 'Slide to confirm')}</div>`;
 }
@@ -478,6 +471,8 @@ function slipLink(x) {
   return old ? ` · ${esc(old)}` : '';
 }
 /** A chosen photo or PDF as { type, data } (base64). Large photos are shrunk like on the member page. */
+/** What the shared record form (record.js) needs from this page. */
+const recDeps = { run: (...a) => run(...a), toast: (m) => toast(m), askSure: (...a) => askSure(...a), fileForUpload: (f) => fileForUpload(f) };
 function fileForUpload(f) {
   return new Promise((ok, bad) => {
     if (!/^(image\/(jpeg|png|webp|heic|heif)|application\/pdf)$/.test(f.type)) return bad(new Error('Please use a photo or a PDF file.'));
@@ -765,13 +760,12 @@ function creditPaid(m) {
 async function memberView(bp) {
   view(`<section>${back('find', 'Find')}<h1>${esc(bp)}</h1><div class="skel"><i></i><i></i><i class="s"></i></div></section>`);
   busy(true);
-  let m, pays = [], reqs = [], waitAdds = 0, loadErr = '', openCalls = [];
+  let m, pays = [], reqs = [], waitAdds = 0, loadErr = '';
   try {
     m = (await getDoc(doc(db, `${sp()}/members/${bp}`))).data();
     const qs = [getDocs(query(collection(db, sp() + '/requests'), where('bp', '==', bp))), getDocs(query(collection(db, sp() + '/approvals'), where('bp', '==', bp)))];
-    if (full()) qs.push(getDocs(query(collection(db, sp() + '/payments'), where('bp', '==', bp))), getDocs(query(collection(db, sp() + '/calls'), where('open', '==', true))));
-    const [r, ap, p, oc] = await Promise.all(qs); reqs = r.docs.map((d) => d.data()); pays = p ? p.docs.map((d) => d.data()) : [];
-    openCalls = oc ? oc.docs.map((d) => ({ id: d.id, ...d.data() })) : [];
+    if (full()) qs.push(getDocs(query(collection(db, sp() + '/payments'), where('bp', '==', bp))));
+    const [r, ap, p] = await Promise.all(qs); reqs = r.docs.map((d) => d.data()); pays = p ? p.docs.map((d) => d.data()) : [];
     waitAdds = ap.docs.map((d) => d.data()).filter((a) => a.status === 'waiting' && a.kind === 'add').length; // waiting additions count as taken, as the server counts them
   } catch (e) { loadErr = e.message || 'Something went wrong.'; } finally { busy(false); }
   if (loadErr && !m) {
@@ -782,17 +776,11 @@ async function memberView(bp) {
   if (!m) return view(`<section>${back('find', 'Find')}<h1>${esc(bp)}</h1><p class="err">Member not found.</p></section>`);
   if (loadErr) toast(loadErr);
   const fam = m.family || [];
-  // What this member still owes, as tick boxes for "Record cash" (what is already waiting for a check is left out).
-  const waiting = new Set(pays.filter((p) => p.status === 'to-check').flatMap((p) => p.items || []));
-  const owes = [];
-  // A short payment already confirmed is kept towards the item (it stays unpaid until topped up): only the rest is owed.
-  const partOf = (no) => Math.max(0, Number((m.part || {})[no] || 0)), partNote = (no) => (partOf(no) ? ` (R${partOf(no)} already paid)` : '');
-  if (Number(S.soc.regFee) > 0 && (m.regFee || {}).status !== 'paid' && !waiting.has('REG')) owes.push({ no: 'REG', label: 'Registration fee' + partNote('REG'), amount: Number(S.soc.regFee) - partOf('REG') });
-  if (m.status === 'active') openCalls.filter((c) => !(m.calls || {})[c.id] && !waiting.has(c.id)).forEach((c) => owes.push({ no: c.id, label: `${c.id} · the late ${c.person}${partNote(c.id)}`, amount: Number(c.amount || S.soc.levy || 0) - partOf(c.id) }));
   const taken = fam.filter((p) => !p.deceasedAt).length + waitAdds, placesLeft = Math.max(0, 14 - taken);
   view(`<section>${back('find', 'Find')}<h1>${esc(m.name)} ${esc(m.surname)}</h1>
     <div class="card">${kv([['BP number', m.bp], ['Cellphone', m.cell], ['Status', sc(m.status)], ['Registration fee', (m.regFee || {}).status === 'paid' ? 'Paid' : (m.status === 'active' && m.regFee && m.regFee.due && m.regFee.due.toMillis && m.regFee.due.toMillis() < Date.now() ? 'Not paid: membership PAUSED until an admin confirms it' : 'Not paid')], ['Joined', fmtDate(m.joinedAt)], ...(full() ? [['Credit', Number(m.credit) > 0 ? 'R' + m.credit + ' (pays the next contribution call)' : 'None']] : []), ['Support', m.onHold ? 'On hold (' + m.onHold.callId + ' not paid)' : 'Normal'], ['Privacy accepted', m.popia ? 'Yes' : 'Not yet']])}
       <a class="btn wa" href="${esc(wa(m.cell, `Sawubona ${first(m.name)}. `))}" target="_blank" rel="noopener">WhatsApp ${esc(first(m.name))}</a></div>
+    ${m.status !== 'left' ? '<details class="card fold fin" id="rec-fold"><summary><h2>Record a payment</h2></summary><p class="muted">For cash given to you, or a bank payment the member sent you proof of (for example on WhatsApp).</p><div id="rec-box"></div></details>' : ''}
     <div class="fin"><h2 class="sec">Payments</h2><div class="card">${creditPaid(m).map((c) => `<div class="urow"><span><b>${esc(c.id)}</b> &middot; ${R(c.amount)}<br><span class="muted">Paid from credit (money paid ahead)${c.at ? ' · ' + esc(fmtDate(c.at)) : ''}</span></span></div>`).join('')}${pays.length ? pays.sort((a, b) => (a.no < b.no ? 1 : -1)).map((p) => `<div class="urow"><span><b>${esc(p.no)}</b> &middot; ${R(p.amount)}${slipLink(p)}<br><span class="muted">${esc((p.items || []).map((it) => (it === 'REG' ? 'Reg. fee' : it)).join(', '))}</span></span><span class="chip ${p.status === 'confirmed' ? 'ok' : p.status === 'rejected' ? 'bad' : 'warn'}">${esc(sc(p.status))}</span></div>`).join('') : creditPaid(m).length ? '' : '<p class="muted">No payments yet.</p>'}</div></div>
     <h2 class="sec">Family list (${fam.length})</h2><div class="card">
       ${fam.length ? `<div id="famrows">${fam.map((p, n) => `<button type="button" class="urow frow${fam.length > 5 && n >= 5 ? ' hide' : ''}" data-person="${esc(p.id)}"><span><b>${esc(p.name)}</b><br><span class="muted">${p.role === 'next-of-kin' ? 'Next of kin' : 'Dependant'}${p.relationship ? ' · ' + esc(p.relationship) : ''}${p.cell ? ' · ' + esc(p.cell) : ''}${p.deceasedAt ? ' · passed away ' + esc(p.deceasedAt) : ''}${p.requestNo ? ' · ' + esc(p.requestNo) : ''}</span></span><span aria-hidden="true">›</span></button>`).join('')}</div>${fam.length > 5 ? `<button type="button" class="btn alt" id="fam-all">Show all ${fam.length}</button>` : ''}` : '<p class="muted">No family list yet.</p>'}
@@ -804,12 +792,8 @@ async function memberView(bp) {
       <details class="card fold"><summary><h2>Let member add</h2></summary><p class="muted">Opens their family list on the member page for 7 days, so they can add people themselves (as with the old family form).${m.familyOpenUntil && m.familyOpenUntil.toMillis && m.familyOpenUntil.toMillis() > Date.now() ? ` Open now until ${esc(fmtDate(m.familyOpenUntil))}.` : ''}</p><button class="btn alt" type="button" id="al-go">Allow 7 days</button><div id="al-out"></div></details></div>
     ${reqs.length ? `<h2 class="sec">Support requests</h2><div class="card">${reqs.map((r) => `<p><b>${esc(r.no)}</b> · ${esc(r.person)} · ${esc(sc(r.status))}${slipLink(r)}</p>`).join('')}</div>` : ''}
     ${(m.creditLog || []).length ? `<div class="fin"><h2 class="sec">Credit history (now R${esc(m.credit || 0)})</h2><div class="card">${(m.creditLog || []).slice().reverse().map((c) => `<p><b>${c.amount < 0 ? '−' : '+'}R${esc(Math.abs(c.amount))}</b> · ${esc(c.reason)}${c.ref ? ' · ' + esc(c.ref) : ''}<br><span class="muted">${esc(c.by || '')} · ${esc(fmtDate(c.at))}</span></p>`).join('')}</div></div>` : ''}
-    <div class="fin">      <details class="card fold"><summary><h2>Record a payment</h2></summary><p class="muted">For cash given to you, or a bank payment the member sent you proof of (for example on WhatsApp).</p>
-        <label for="cs-m">How did they pay?</label><select id="cs-m"><option value="Cash to an admin">Cash given to me</option><option value="EFT">EFT (bank transfer)</option><option value="Cash deposit">Cash deposit at the bank</option></select>
-        <div id="cs-pf" class="hide"><label for="cs-f">Proof of payment they sent</label><input id="cs-f" type="file" accept="image/*,application/pdf"><p class="muted">Save the photo or PDF from WhatsApp, then choose it here.</p></div><label>What is it for?</label><div id="cs-i">${owes.length ? owes.map((o, i) => `<label class="check"><input type="checkbox" data-n="${esc(o.no)}" data-amt="${o.amount}" ${i === 0 ? 'checked' : ''}><span><b>R${esc(o.amount)}</b> · ${esc(o.label)}</span></label>`).join('') : '<p class="muted">Nothing is owed right now.</p>'}</div>
-        ${m.status === 'active' && Number(S.soc.levy) > 0 ? `<label for="cs-adv">Paid ahead for later contributions</label><select id="cs-adv">${[0, 1, 2, 3, 4, 5, 6].map((n) => `<option value="${n}">${n ? `${n} × R${esc(S.soc.levy)}` : 'None'}</option>`).join('')}</select>` : ''}
-        <label for="cs-a">Amount (R)</label><input id="cs-a" inputmode="numeric"><p class="muted" id="cs-h"></p><label for="cs-d">Date</label><input id="cs-d" type="date"><p class="muted">A different admin confirms it.</p><button class="btn" type="button" id="cs-go">Record payment</button></details>
-      <details class="card fold fin"><summary><h2>Credit (correct)</h2></summary><p class="muted">Money a member paid ahead: use <b>Record a payment</b> above and tick "paid in advance", so the proof is checked and it goes into the money ledger. Use this only to correct credit, for example when a confirmed payment was more than it was for. Credit pays open contributions by itself: never take it off to pay one. A different full admin confirms every change.</p><label for="cr-d">What to do</label><select id="cr-d"><option value="1">Add credit</option><option value="-1">Take credit off</option></select><p class="muted" id="cr-h" style="margin:6px 0 0">Current credit: R${esc(m.credit || 0)}.</p><label for="cr-a" id="cr-al">Amount (R)</label><input id="cr-a" inputmode="numeric" value="75"><label for="cr-f" id="cr-fl">Payment number (needed to add credit)</label><input id="cr-f" placeholder="e.g. P-0219"><label for="cr-r">Why</label><input id="cr-r" placeholder="e.g. Paid twice on the bank statement"><button class="btn" type="button" id="cr-go">Add credit</button></details>
+    <div class="fin">
+      <details class="card fold fin"><summary><h2>Credit (correct)</h2></summary><p class="muted">Money a member paid ahead: use <b>Record a payment</b> above (type what they paid: the extra is kept as credit), so the proof is checked and it goes into the money ledger. Use this only to correct credit, for example when a confirmed payment was more than it was for. Credit pays open contributions by itself: never take it off to pay one. A different full admin confirms every change.</p><label for="cr-d">What to do</label><select id="cr-d"><option value="1">Add credit</option><option value="-1">Take credit off</option></select><p class="muted" id="cr-h" style="margin:6px 0 0">Current credit: R${esc(m.credit || 0)}.</p><label for="cr-a" id="cr-al">Amount (R)</label><input id="cr-a" inputmode="numeric" value="75"><label for="cr-f" id="cr-fl">Payment number (needed to add credit)</label><input id="cr-f" placeholder="e.g. P-0219"><label for="cr-r">Why</label><input id="cr-r" placeholder="e.g. Paid twice on the bank statement"><button class="btn" type="button" id="cr-go">Add credit</button></details>
       <details class="card fold"><summary><h2>Edit details</h2></summary><label for="ed-n">Name(s)</label><input id="ed-n" value="${esc(m.name)}"><label for="ed-s">Surname</label><input id="ed-s" value="${esc(m.surname)}"><label for="ed-c">Cellphone</label><input id="ed-c" value="${esc(m.cell)}" inputmode="tel"><button class="btn" type="button" id="ed-go">Save</button></details>
       ${(() => {
         const pOk = !!(m.popia && m.popia.version === (S.soc.popiaVersion || '1')), rOk = !S.soc.rulesVersion || !!(m.rules && m.rules.version === S.soc.rulesVersion);
@@ -867,24 +851,8 @@ async function memberView(bp) {
     run('adminFamily', { bp, op: 'addMany', persons: people }, 'Saving…').then((r) => { toast(r.note); again(); }, (e) => toast(e.message));
   };
   if (!full()) return;
-  $('cs-d').value = new Date().toISOString().slice(0, 10);
-  const csItems = () => [...$('cs-i').querySelectorAll('input:checked')].map((x) => x.dataset.n).concat($('cs-adv') && Number($('cs-adv').value) ? ['ADV' + $('cs-adv').value] : []);
-  const csDue = () => [...$('cs-i').querySelectorAll('input:checked')].reduce((t, x) => t + Number(x.dataset.amt), 0) + ($('cs-adv') ? Number($('cs-adv').value) * Number(S.soc.levy || 0) : 0);
-  const csHint = () => { $('cs-h').textContent = oddHint($('cs-a').value, csDue()); };
-  const csSum = () => { $('cs-a').value = csDue() || ''; csHint(); };
-  $('cs-i').onchange = csSum; if ($('cs-adv')) $('cs-adv').onchange = csSum; $('cs-a').oninput = csHint; csSum();
-  $('cs-m').onchange = () => $('cs-pf').classList.toggle('hide', $('cs-m').value === 'Cash to an admin');
-  $('cs-go').onclick = async () => {
-    const method = $('cs-m').value, picked = $('cs-f').files[0];
-    if (method !== 'Cash to an admin' && !picked) return toast('Add the proof of payment the member sent you.');
-    let file = null;
-    try { file = picked ? await fileForUpload(picked) : null; } catch (e) { return toast(e.message); }
-    const send = (allowDup) => run('adminRecordCash', { bp, items: csItems(), amount: Number($('cs-a').value), paidOn: $('cs-d').value, method, file, allowDup }, 'Saving…').then((r) => { toast(r.payNo + ' recorded. A different admin confirms it.'); again(); }, async (e) => {
-      if (/^Possible duplicate/.test(e.message) && !allowDup && await askSure(e.message.replace(/^Possible duplicate: /, '') + ' Save it anyway?', 'Save anyway')) return send(true);
-      toast(e.message);
-    });
-    return send(false);
-  };
+  const rf = $('rec-fold');
+  if (rf) rf.ontoggle = () => { if (rf.open && !rf.dataset.on) { rf.dataset.on = '1'; recordForm($('rec-box'), { bp, save: (d) => run('adminRecordCash', d, 'Saving…'), done: (r) => { toast(`${r.payNo} saved. Another admin (not you) confirms it.`); setTimeout(again, 1500); } }, recDeps); } };
   /* The credit form follows the choice: "Take credit off" changes the labels and the button, and stops when there is no credit. */
   const crHave = Number(m.credit || 0);
   const crMode = () => {
@@ -962,17 +930,17 @@ function matchStatement(text, pays) {
   return out;
 }
 /**
- * Statement lines no waiting payment matched, whose reference has a member's BP number and a sensible amount
- * (contributions or the joining fee): these members paid without sending proof, and can be recorded straight from the line.
+ * Statement lines no waiting payment matched, whose reference has a member's BP number: these members paid without sending
+ * proof, and can be recorded straight from the line (the record form shows where the money goes before saving).
  */
 function bpLines(free) {
-  const levy = Number(S.soc.levy || 0), reg = Number(S.soc.regFee || 0);
   const byNo = new Map((S.roster || []).filter((e) => e.st === 'active').map((e) => [Number(e.bp.replace(/\D/g, '')), e]));
   return free.map((L) => {
     const text = L.l.replace(/\d{1,3}(?:[ ,]\d{3})*[.,]\d{2}/g, ' ');
     const m = text.match(/bp[\s-]*0*(\d{1,4})\b/i); if (!m) return null;
     const e = byNo.get(Number(m[1])); if (!e) return null;
-    const amount = L.a.find((a) => a > 0 && ((levy && a % levy === 0 && a / levy <= 6) || a === reg));
+    // The money in (the first positive amount; the balance comes after it). Any amount: the record form shows where it goes before saving.
+    const amount = L.a.find((a) => a > 0);
     if (!amount) return null;
     return { e, amount, line: L.l, date: L.d ? new Date(L.d).toISOString().slice(0, 10) : '' };
   }).filter(Boolean);
@@ -1110,8 +1078,10 @@ async function bankView() {
     const rec = ev.target.closest('[data-bkrec]');
     if (rec) {
       const x = (S.bkExtra || [])[Number(rec.dataset.bkrec)]; if (!x) return;
-      rec.disabled = true;
-      run('adminRecordFromStatement', { bp: x.e.bp, amount: x.amount, date: x.date, line: x.line }, 'Saving…').then((r) => { rec.closest('.bkm').innerHTML = `<p class="ok">✓ ${esc(r.payNo)} recorded for ${esc(x.e.bp)}. A different admin confirms it.</p>`; }, (e) => { rec.disabled = false; toast(e.message); });
+      // A preview first: what they owe and where this amount goes. Saving files it for a different admin to confirm.
+      const box = document.createElement('div'); rec.replaceWith(box);
+      recordForm(box, { bp: x.e.bp, fixed: { amount: x.amount, date: x.date }, saveLabel: `Save for ${x.e.bp}`,
+        save: (d) => run('adminRecordFromStatement', { bp: x.e.bp, amount: x.amount, date: x.date, line: x.line, items: d.items }, 'Saving…') }, recDeps);
       return;
     }
     const b = ev.target.closest('[data-bkok]'); if (!b) return;
@@ -1186,12 +1156,10 @@ async function takeShared() {
  */
 async function quickView() {
   busy(true);
-  let calls = [];
-  try { await loadRoster(); calls = (await getDocs(query(collection(db, sp() + '/calls'), where('open', '==', true)))).docs.map((d) => d.data()); } catch (e) { toast(e.message); } finally { busy(false); }
+  try { await loadRoster(); } catch (e) { toast(e.message); } finally { busy(false); }
   S.quickDone = S.quickDone || [];
-  const levy = Number(S.soc.levy || 0);
   view(`<section>${back()}<h1>Record proofs of payment</h1>
-    <p class="muted">For members who send you their proof of payment on WhatsApp. Find the member, add the proof, save, then do the next one. A different admin confirms each payment.</p>
+    <p class="muted">For members who send you their proof of payment on WhatsApp. Find the member, type what they paid, add the proof, save, then do the next one. A different admin confirms each payment.</p>
     <div class="card"><label for="qk-q">Member (BP number, name or cellphone)</label><input id="qk-q" autocomplete="off" placeholder="e.g. 252 or Nombela"><div id="qk-list"></div><div id="qk-form"></div></div>
     <div id="qk-done">${S.quickDone.length ? `<h2>Recorded now (${S.quickDone.length})</h2>${S.quickDone.map((d) => `<div class="urow"><span>${esc(d)}</span></div>`).join('')}` : ''}</div></section>`);
   const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -1206,37 +1174,8 @@ async function quickView() {
     const b = ev.target.closest('[data-qk]'); if (!b) return;
     const e = S.roster.find((x) => x.bp === b.dataset.qk); if (!e) return;
     $('qk-list').innerHTML = ''; $('qk-q').value = `${e.bp} · ${e.n} ${e.s}`;
-    const owe = calls.filter((c) => !(e.pc || []).includes(c.id));
-    const opts = owe.map((c) => `<label class="check"><input type="checkbox" data-n="${esc(c.id)}" data-amt="${Number(c.amount || levy)}" checked><span><b>${R(c.amount || levy)}</b> · ${esc(c.id)} · the late ${esc(c.person)}</span></label>`).join('');
-    $('qk-form').innerHTML = `<h2 style="margin-top:14px">${esc(e.n)} ${esc(e.s)}</h2>
-      ${owe.length ? `<label>What is it for?</label><div id="qk-i">${opts}</div>` : `<p class="muted">No contribution is open for this member yet, so the payment is kept <b>in advance</b>. When the next death is approved it pays that contribution automatically.</p><div id="qk-i"></div>`}
-      <label for="qk-adv">${owe.length ? 'Also paid ahead for later contributions' : 'How many contributions does it pay?'}</label><select id="qk-adv">${[0, 1, 2, 3, 4, 5, 6].filter((n) => owe.length || n > 0).map((n) => `<option value="${n}">${n ? `${n} × ${R(levy)}` : 'None'}</option>`).join('')}</select>
-      <label for="qk-m">How did they pay?</label><select id="qk-m"><option value="EFT">EFT (bank transfer)</option><option value="Cash deposit">Cash deposit at the bank</option><option value="Cash to an admin">Cash given to me</option></select>
-      ${S.shared ? `<p class="ok" id="qk-sh">✓ Proof shared from WhatsApp is attached (${esc(S.shared.name)}). <button class="link inl" type="button" id="qk-shx">Use a different file</button></p>` : ''}
-      <div id="qk-fw" class="${S.shared ? 'hide' : ''}"><label for="qk-f">Proof of payment they sent</label><input id="qk-f" type="file" accept="image/*,application/pdf"></div>
-      <label for="qk-a">Amount (R)</label><input id="qk-a" inputmode="numeric"><p class="muted" id="qk-h"></p>
-      <label for="qk-d">Date paid</label><input id="qk-d" type="date" value="${new Date().toISOString().slice(0, 10)}">
-      <button class="btn" type="button" id="qk-go">Save and do the next one</button>`;
-    const items = () => [...$('qk-i').querySelectorAll('input:checked')].map((x) => x.dataset.n).concat(Number($('qk-adv').value) ? ['ADV' + $('qk-adv').value] : []);
-    const due = () => [...$('qk-i').querySelectorAll('input:checked')].reduce((t, x) => t + Number(x.dataset.amt), 0) + Number($('qk-adv').value) * levy;
-    const hint = () => { $('qk-h').textContent = oddHint($('qk-a').value, due()); };
-    const sum = () => { $('qk-a').value = due() || ''; hint(); };
-    $('qk-i').onchange = sum; $('qk-adv').onchange = sum; $('qk-a').oninput = hint; sum();
-    if ($('qk-shx')) $('qk-shx').onclick = () => { S.shared = null; $('qk-sh').remove(); $('qk-fw').classList.remove('hide'); };
-    $('qk-go').onclick = async () => {
-      const method = $('qk-m').value, f = $('qk-f').files[0] || S.shared;
-      if (method !== 'Cash to an admin' && !f) return toast('Add the proof of payment the member sent you.');
-      if (!items().length) return toast('Choose what the payment is for.');
-      let file = null; try { file = f ? await fileForUpload(f) : null; } catch (er) { return toast(er.message); }
-      const send = (allowDup) => run('adminRecordCash', { bp: e.bp, items: items(), amount: Number($('qk-a').value), paidOn: $('qk-d').value, method, file, allowDup }, 'Saving…').then((r) => {
-        S.quickDone.unshift(`${r.payNo} · ${e.bp} ${e.n} ${e.s} · ${R($('qk-a').value)}`); S.shared = null;
-        toast(`${r.payNo} saved. A different admin confirms it.`); quickView();
-      }, async (er) => {
-        if (/^Possible duplicate/.test(er.message) && !allowDup && await askSure(er.message.replace(/^Possible duplicate: /, '') + ' Save it anyway?', 'Save anyway')) return send(true);
-        toast(er.message);
-      });
-      send(false);
-    };
+    recordForm($('qk-form'), { bp: e.bp, shared: S.shared, saveLabel: 'Save and do the next one', save: (d) => run('adminRecordCash', d, 'Saving…'),
+      done: (r, d) => { S.quickDone.unshift(`${r.payNo} · ${e.bp} ${e.n} ${e.s} · ${R(d.amount)}`); S.shared = null; toast(`${r.payNo} saved. Another admin (not you) confirms it.`); quickView(); } }, recDeps);
   };
   $('qk-q').focus();
 }
@@ -1448,9 +1387,7 @@ async function depositsView() {
   if (!r) return view(`<section>${back()}<h1>Unlinked bank deposits</h1><p class="err">Could not load. Please try again.</p><button class="btn" type="button" data-go="deposits">Try again</button></section>`);
   const card = (d) => `<div class="card dep"><p><b>R${esc(d.amount)}</b> · ${esc(d.date)}<br><span class="muted">${esc(d.desc)}</span></p>
     ${d.hint ? `<p class="muted">Could be: ${esc(d.hint)}</p>` : ''}
-    ${full() ? `<label>BP number<input data-bp="${esc(d.id)}" inputmode="numeric" placeholder="e.g. 0123"></label>
-    <label>What was it for? (leave empty if it covers what they owe)<input data-it="${esc(d.id)}" placeholder="e.g. REG or ADV2"></label>
-    <div class="dupact"><button class="btn" type="button" data-link="${esc(d.id)}">Link to member</button>
+    ${full() ? `<div class="dupact"><button class="btn" type="button" data-link="${esc(d.id)}">Link to member</button>
     <button class="btn alt" type="button" data-aside="${esc(d.id)}">Not a member payment</button></div>` : ''}</div>`;
   view(`<section>${back()}<h1>Unlinked bank deposits</h1>
     <p class="muted">Money on the bank statement that we could not tie to a member. Linking one files a payment to check, and a different admin confirms it.</p>
@@ -1459,10 +1396,12 @@ async function depositsView() {
     ${full() ? `<details class="card fold"><summary><h2>Add a deposit</h2></summary>
       <label>Date<input id="dp-d" type="date"></label><label>Amount (R)<input id="dp-a" inputmode="decimal"></label>
       <label>Description (as on the statement)<input id="dp-t" maxlength="120"></label><button class="btn" type="button" id="dp-go">Add</button></details>` : ''}</section>`);
-  const bpOf = (id) => document.querySelector(`[data-bp="${id}"]`).value;
   $('app').querySelectorAll('[data-link]').forEach((b) => { b.onclick = () => {
-    const id = b.dataset.link; const items = document.querySelector(`[data-it="${id}"]`).value.split(/[,\s]+/).filter(Boolean).map((x) => x.toUpperCase());
-    run('adminDepositAssign', { id, bp: bpOf(id), items }, 'Saving…').then((x) => { toast(x.payNo + ' filed. A different admin confirms it.'); depositsView(); }, (e) => toast(e.message));
+    const id = b.dataset.link, d = r.open.find((x) => x.id === id); if (!d) return;
+    const box = document.createElement('div'); b.replaceWith(box);
+    recordForm(box, { askBp: true, fixed: { amount: d.amount, date: d.date }, saveLabel: 'Link to this member',
+      save: (x) => run('adminDepositAssign', { id, bp: x.bp, items: x.items }, 'Saving…'), done: () => setTimeout(depositsView, 1500) }, recDeps);
+    box.querySelector('input').focus();
   }; });
   $('app').querySelectorAll('[data-aside]').forEach((b) => { b.onclick = async () => {
     const reason = await askText('Set this deposit aside', { label: 'Why? (kept in the activity log)', ok: 'Set aside' }); if (!reason) return;
@@ -1742,7 +1681,7 @@ async function progressView(id, collected) {
   if (!c) return;
   const site = String(S.soc.memberUrl || '').replace(/^https?:\/\//, '').replace(/\/$/, '');
   const box = pictureBox(() => `${id} progress`, () => progressCard({ society: S.soc.name || SOCIETY_NAME, motto: MOTTO(), id, person: c.person, collected, limit: Number(S.soc.payout || 15000), due: c.open && c.due ? (c.due.toDate ? c.due.toDate() : new Date(c.due)) : null, each: c.amount, site }));
-  view(`<section>${back()}<h1>Progress picture</h1><p class="muted">${esc(id)} · for the late ${esc(c.person)}. Collected so far: ${R(collected)}. Share it to thank members and remind those who have not paid.</p>${box.html}</section>`);
+  view(`<section>${back()}<h1>Progress picture</h1><p class="muted">${esc(id)} · for the late ${esc(c.person)}. Collected so far: ${R(collected)}.${collected > Number(S.soc.payout || 15000) ? ` That is ${R(collected - Number(S.soc.payout || 15000))} over the ${R(S.soc.payout || 15000)} limit: only admins see this. The picture shows ${R(S.soc.payout || 15000)}.` : ''} Share it to thank members and remind those who have not paid.</p>${box.html}</section>`);
   box.draw();
 }
 function helpCellView() {

@@ -26,7 +26,9 @@ function owedItems(society, member, openCalls, pendingPayments) {
     out.push({ no: 'REG', label: 'Once-off registration fee', amount: Math.max(0, regFee - already), full: regFee, part: already, due: (member.regFee || {}).due || null });
   }
   const paidCalls = member.calls || {};
-  (openCalls || []).forEach((c) => {
+  // Oldest contribution first, the order money pays them in (rules.allocate follows the order of the items).
+  const oldestFirst = (openCalls || []).slice().sort((a, b) => (toMs(a.openedAt) - toMs(b.openedAt)) || String(a.id).localeCompare(String(b.id)));
+  oldestFirst.forEach((c) => {
     if (!c.open || paidCalls[c.id] || pending.has(c.id)) return;
     if (member.status !== 'active') return;
     const full = Number(c.amount || society.levy || 0), already = Math.max(0, Number(part[c.id] || 0));
@@ -54,12 +56,12 @@ const ROUND = 5;
  * The registration fee first, then contributions in the order given. A shortfall of R5 or less counts as paid in full.
  * A bigger shortfall is a part payment: the item stays unpaid and the money is kept towards it. Money left over becomes
  * credit (paid in advance) when the payment was for advance contributions or is more than R5; R5 or less is a round-up.
- * Returns { paid: [items now paid in full], part: { callId: rand still part-paid }, credit, roundup, short: { item: rand
+ * Returns { paid: [items now paid in full], took: { item: rand used for it }, part: { callId: rand still part-paid }, credit, roundup, short: { item: rand
  * still to pay }, parts: { reg, contrib, ahead, extra } } where the parts add up to the amount (for the ledger).
  */
 function allocate({ amount, items, regFee = 0, levy = 0, callAmounts = {}, part = {}, paid = [] }) {
   let left = Math.max(0, Math.round(Number(amount || 0) * 100) / 100);
-  const done = new Set(paid), out = { paid: [], part: { ...part }, credit: 0, roundup: 0, short: {}, parts: { reg: 0, contrib: 0, ahead: 0, extra: 0 } };
+  const done = new Set(paid), out = { paid: [], took: {}, part: { ...part }, credit: 0, roundup: 0, short: {}, parts: { reg: 0, contrib: 0, ahead: 0, extra: 0 } };
   const list = (items || []).map(String);
   const order = [...list.filter((x) => x === 'REG'), ...list.filter((x) => /^L-\d+$/.test(x))];
   for (const it of order) {
@@ -68,6 +70,7 @@ function allocate({ amount, items, regFee = 0, levy = 0, callAmounts = {}, part 
     const need = Math.max(0, (it === 'REG' ? Number(regFee || 0) : Number(callAmounts[it] ?? levy ?? 0)) - before);
     const take = Math.min(left, need);
     left -= take;
+    out.took[it] = Math.round(take * 100) / 100;
     out.parts[it === 'REG' ? 'reg' : 'contrib'] += take;
     if (need - take <= ROUND) { out.paid.push(it); delete out.part[it]; } else {
       if (take > 0) out.part[it] = before + take;
@@ -100,6 +103,32 @@ function advanceRoom(society, member, pending) {
   const held = Math.floor(Number(member.credit || 0) / levy);
   const waiting = (pending || []).reduce((t, p) => t + advanceCount(p.items), 0);
   return Math.max(0, MAX_ADVANCE - held - waiting);
+}
+
+/** Rand of credit a member can still take on: at most MAX_ADVANCE contributions held, counting credit already held and
+ *  credit that payments waiting to be checked would add (their stored plan, or ADVn for older payments). */
+function creditRoom(society, member, pending) {
+  const levy = Number(society.levy || 0);
+  if (!(levy > 0)) return 0;
+  const waiting = (pending || []).reduce((t, p) => t + (p.plan ? Number(p.plan.credit || 0) : advanceCount(p.items) * levy), 0);
+  return Math.max(0, MAX_ADVANCE * levy - Number(member.credit || 0) - waiting);
+}
+
+/** What a payment is for when nobody chose: everything owed (oldest first), or, with nothing owed, n contributions ahead
+ *  (n = amount ÷ levy, rounded, 1 to MAX_ADVANCE). Empty when there is nothing to pay and no levy is set. */
+function defaultItems(owed, amount, levy) {
+  if ((owed || []).length) return owed.map((o) => o.no);
+  const l = Number(levy || 0);
+  if (!(l > 0)) return [];
+  return ['ADV' + Math.min(MAX_ADVANCE, Math.max(1, Math.round(Number(amount || 0) / l)))];
+}
+
+/** allocate() for a payment being recorded now, from the member's owed list (each item's full amount and part already paid). */
+function planFor(amount, items, owed, society) {
+  const callAmounts = {}, part = {};
+  (owed || []).forEach((o) => { if (o.no !== 'REG') callAmounts[o.no] = o.full; if (o.part) part[o.no] = o.part; });
+  const regRow = (owed || []).find((o) => o.no === 'REG');
+  return allocate({ amount, items, regFee: regRow ? regRow.full : Number(society.regFee || 0), levy: Number(society.levy || 0), callAmounts, part });
 }
 
 /** Pay-by date for a member who becomes active now (the old app gave 7 days), or null when the fee is not running. */
@@ -284,4 +313,4 @@ function thanksLink(societyName, member, payment) {
 
 /** The looks a society can choose as its default (the app's colours and pattern). */
 export const LOOKS = ['shweshwe', 'shweshwe-gold', 'sunrise', 'night'];
-export { feeInUse, regPaid, sameAdmin, isPaused, regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestReview, certNameFits, deathReason, requestStatusText, similarName, toMs, advanceCount, advanceRoom, MAX_ADVANCE, allocate, ROUND, amountNote, fullyActive, saIdOk, holdsDue, thanksLink };
+export { feeInUse, regPaid, sameAdmin, isPaused, regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestReview, certNameFits, deathReason, requestStatusText, similarName, toMs, advanceCount, advanceRoom, creditRoom, defaultItems, planFor, MAX_ADVANCE, allocate, ROUND, amountNote, fullyActive, saIdOk, holdsDue, thanksLink };

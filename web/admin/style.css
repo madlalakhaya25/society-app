@@ -355,3 +355,17 @@ ul.ro li{padding:3px 0}
 ul.ro li b{display:inline-block;width:1.4em}
 .ro-ok b{color:var(--ok)}.ro-differs b{color:var(--bad)}.ro-none b{color:var(--muted)}
 .ro-differs{font-weight:700}
+/* Record a payment, amount first (record.js): quick amount buttons, and where the money goes */
+.rec-owe{margin:12px 0 4px;line-height:1.4}
+.rec-amt{margin:10px 0 0;font-size:17px}
+.rec .row>input{flex:1 1 auto;min-width:0}.rec .row>.mini{flex:0 0 auto;align-self:end}
+.qbtns{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 8px}
+.qbtns .mini{flex:1 1 auto;padding:0 12px}
+ul.plan{list-style:none;margin:8px 0 4px;padding:10px 12px;background:var(--soft);border-radius:10px;font-size:15px;line-height:1.45}
+ul.plan li{padding:2px 0}
+ul.plan li b{display:inline-block;width:1.4em}
+.pl-ok b{color:var(--ok)}.pl-part b,.pl-no b{color:var(--bad)}.pl-ahead b,.pl-fund b{color:var(--navy)}
+.pl-part,.pl-no{font-weight:700}
+.psrc{font-size:14px;color:var(--muted);margin:4px 0 0}
+.rec .link.inl,.fold .link.inl,.card .link.inl{background:none;border:0;padding:6px 0;color:var(--navy);font:inherit;font-weight:700;text-decoration:underline;cursor:pointer;min-height:44px}
+.nw{white-space:nowrap}

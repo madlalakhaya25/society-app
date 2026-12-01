@@ -30,6 +30,9 @@ const pay = (no, bp, member, items, amount, status, recordedBy, method, at) => p
 pay('P-0452', 'BP-0101', 'Thandi Mokoena', ['L-0007'], 150, 'to-check', '', 'EFT / app', '2026-11-25T09:12Z');
 pay('P-0453', 'BP-0105', 'Nandi Khumalo', ['L-0007'], 75, 'to-check', 'two@example.com', 'Cash to an admin', '2026-11-25T10:02Z');
 pay('P-0454', 'BP-0104', 'Jabu Nkosi', ['REG'], 65, 'to-check', '', 'EFT / app', '2026-11-25T11:40Z');
+// Where the money goes, stored when the payment was sent or recorded (1.50.0): shown on the confirm card.
+Object.assign(docs[`${P}/payments/P-0452`], { plan: { paid: ['L-0007'], took: { 'L-0007': 75 }, credit: 75, roundup: 0, short: {} } });
+Object.assign(docs[`${P}/payments/P-0453`], { plan: { paid: ['L-0007'], took: { 'L-0007': 75 }, credit: 0, roundup: 0, short: {} }, source: 'cash', recordedByName: 'Admin Two' });
 for (let i = 0; i < 12; i++) pay('P-0' + (400 + i), 'BP-0' + (101 + (i % 10)), 'Member', ['REG'], 65, 'confirmed', '', 'EFT / app', `2026-11-${String(10 + i).padStart(2, '0')}T09:00Z`);
 put(`${P}/creditChanges/K-0001`, { no: 'K-0001', bp: 'BP-0104', member: 'Jabu Nkosi', amount: 65, reason: 'Paid R130 for the R65 registration', ref: 'P-0403', status: 'to-check', recordedBy: 'Admin Two', recordedByEmail: 'two@example.com', at: D('2026-12-01T08:30Z') });
 put(`${P}/codeRequests/BP-0103`, { bp: 'BP-0103', member: 'Lindiwe Zulu', status: 'waiting', at: D('2026-11-25T08:30Z') });
@@ -73,6 +76,14 @@ const actions = {
       { id: 'oth-M-0002', dir: 'out', kind: 'other', amount: 9000, day: '2026-11-26', ref: 'M-0002', note: 'App development costs · DEV 26', recordedBy: 'Thandi', by: 'Sipho' },
       { id: 'pay-P-0012', dir: 'in', kind: 'payment', amount: 65, day: '2026-11-20', ref: 'P-0012', bp: 'BP-0007', parts: { reg: 65, contrib: 0, ahead: 0, extra: 0 }, note: '', by: 'Sipho' },
     ] },
+  // What a member owes, worked out from the made-up member (as the server does, roughly): registration if unpaid, then L-0007.
+  adminOwed: ({ bp }) => {
+    const B = 'BP-' + String(bp || '').replace(/\D/g, '').padStart(4, '0'), m = docs[`${P}/members/${B}`] || docs[`${P}/members/BP-0104`];
+    const owed = [];
+    if (m.regFee.status !== 'paid') owed.push({ no: 'REG', label: 'Once-off registration fee', amount: 65, full: 65, part: 0 });
+    if (!(m.calls || {})['L-0007'] || typeof m.calls['L-0007'] === 'object') owed.push({ no: 'L-0007', label: 'Bereavement contribution for the late Mavis Ndlovu', amount: 75, full: 75, part: 0 });
+    return { bp: m.bp, name: `${m.name} ${m.surname}`, status: m.status, owed, credit: m.credit || 0, room: 450 - (m.credit || 0), advanceRoom: 6 - Math.floor((m.credit || 0) / 75), levy: 75, regFee: 65, waiting: [] };
+  },
   adminDeposits: { open: [{ id: 'd1', date: '2026-11-21', desc: 'PAYSHAP ZULU', amount: 65, group: 'PayShap', hint: 'BP-0103?', status: 'open' }, { id: 'd2', date: '2026-11-22', desc: 'CASH DEP VOSLOORUS', amount: 280, group: 'Cash', hint: '', status: 'open' }], total: 345, done: 1 },
   adminDuplicates: { pairs: [{ a: roster[0], b: roster[1], why: 'Same cellphone' }], total: 1 },
   adminMoneyFigures: { regFee: 65, levy: 75, coverFrom: '2026-11-23', creditNow: 150, creditMembers: 1,

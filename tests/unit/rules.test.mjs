@@ -213,3 +213,21 @@ test('owed: a part payment lowers what is still due', () => {
   const o = r.owedItems(society, { ...active, regFee: { status: 'paid' }, part: { 'L-0002': 30 } }, calls, []);
   assert.deepStrictEqual([o[0].amount, o[0].full, o[0].part], [45, 75, 30]);
 });
+
+test('record amount first: oldest contribution first, default items and the credit limit', () => {
+  const calls = [{ id: 'L-0002', open: true, person: 'B', openedAt: new Date('2026-11-10') }, { id: 'L-0001', open: true, person: 'A', openedAt: new Date('2026-11-01') }];
+  const s = { regFee: 65, levy: 75 };
+  const owed = r.owedItems(s, { ...active, calls: {} }, calls, []);
+  assert.deepStrictEqual(owed.map((o) => o.no), ['REG', 'L-0001', 'L-0002']);
+  assert.deepStrictEqual(r.defaultItems(owed, 10, 75), ['REG', 'L-0001', 'L-0002']);
+  assert.deepStrictEqual(r.defaultItems([], 150, 75), ['ADV2']);
+  assert.deepStrictEqual(r.defaultItems([], 20, 75), ['ADV1']);
+  assert.deepStrictEqual(r.defaultItems([], 2000, 75), ['ADV6']);
+  assert.deepStrictEqual(r.defaultItems([], 75, 0), []);
+  const p = r.planFor(140, ['REG', 'L-0001', 'L-0002'], owed, s);
+  assert.deepStrictEqual(p.paid, ['REG', 'L-0001']); assert.deepStrictEqual(p.took, { REG: 65, 'L-0001': 75, 'L-0002': 0 }); assert.deepStrictEqual(p.short, { 'L-0002': 75 });
+  assert.strictEqual(r.creditRoom(s, { credit: 0 }, []), 450);
+  assert.strictEqual(r.creditRoom(s, { credit: 300 }, [{ items: ['ADV1'] }, { items: ['L-0001'], plan: { credit: 25 } }]), 50);
+  assert.strictEqual(r.creditRoom(s, { credit: 500 }, []), 0);
+  assert.strictEqual(r.creditRoom({ levy: 0 }, { credit: 0 }, []), 0);
+});
