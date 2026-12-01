@@ -128,3 +128,30 @@ test('nobody reads the ledger through the general read', async () => {
   assert.match(await errOf(A.read({ parent: `societies/${SID}/ledger` })), /./);
   assert.match(await errOf(A.read({ parent: `societies/${SID}/others` })), /./);
 });
+
+test('money added as credit by hand: the owner lists it, unticks what is not real money, adds the rest once', async () => {
+  const at = (d) => new Date(`2026-11-${d}T09:00:00Z`);
+  await seed({ [`societies/${SID}/members/BP-0004`]: member(4, { credit: 300, creditLog: [
+    { amount: 150, reason: 'Advance payments', ref: 'Member4 name', by: 'Admin B', at: at(26) }, // real money in, paid ahead
+    { amount: 25, reason: 'Slip shows R100 instead of R75', ref: 'CASH DEPOSIT', by: 'Admin B', at: at(27) }, // paid more than recorded
+    { amount: 100, reason: 'Advance', ref: '', by: 'Admin B', at: at(28) }, // the owner unticks this one
+    { amount: 65, reason: 'Paid twice', ref: 'P-0001', by: 'Admin B', at: at(29) }, // points at a payment: already in the ledger
+    { amount: 150, reason: 'Paid 2 contributions in advance (P-0003)', by: 'Admin B', at: at(29) }, // from a confirmed advance payment
+    { amount: 75, reason: 'Correction: taken off by mistake', by: 'Khaya (owner)', at: at(30) }, // our own correction
+    { amount: -75, reason: 'Used for L-0001', by: 'The app', at: at(30) },
+  ] }) });
+  assert.match(await errOf(B.call('adminLedgerCredits', { sid: SID, dry: true })), /owner/);
+  const d = await A.call('adminLedgerCredits', { sid: SID, dry: true });
+  const mine = d.found.filter((c) => c.bp === 'BP-0004');
+  assert.deepStrictEqual(mine.map((c) => [c.amount, c.kind]), [[150, 'ahead'], [25, 'extra'], [100, 'ahead']]);
+  const before = (await A.call('adminLedger', { sid: SID })).totals;
+  const skip = [mine[2].id, ...d.found.filter((c) => c.bp !== 'BP-0004').map((c) => c.id)];
+  const r = await A.call('adminLedgerCredits', { sid: SID, skip });
+  assert.deepStrictEqual([r.added, r.total], [2, 175]);
+  const L = await A.call('adminLedger', { sid: SID });
+  assert.deepStrictEqual([L.totals.in - before.in, L.totals.ahead - before.ahead, L.totals.extra - before.extra], [175, 150, 25]);
+  assert.ok(!L.check.extra.some((id) => id.startsWith('crd-')), 'the check does not count these as unknown entries');
+  // Running it again finds only the one that was left out; nothing is added twice.
+  const again = (await A.call('adminLedgerCredits', { sid: SID, dry: true })).found.filter((c) => c.bp === 'BP-0004');
+  assert.deepStrictEqual(again.map((c) => c.amount), [100]);
+});

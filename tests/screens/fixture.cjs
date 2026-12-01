@@ -59,6 +59,9 @@ const actions = {
     refusals: [{ message: 'We could not match those details. Please check your BP number, cellphone number and secret code, or ask an admin for help.', n: 56 }, { message: 'A family list can have 14 people. You can add … more.', n: 15 }] },
   adminUsage: { version: '1.14.3', at: Date.now(), members: { active: 337, paused: 12, paid: 235, withFamily: 262, seenEver: 32, seen24h: 9, seen7d: 30 }, signIns: { ok24h: 10, fail24h: 2, ok7d: 99, fail7d: 30 }, payments: { week: 24, slips: 3, byAdmin: 21, waiting: 3, medianHoursToConfirm: 5.5 }, family: { saves7d: 6 }, problems: { refused24h: 4, errors24h: 0 }, days, rates: { signInSuccess7d: 77, selfService7d: 13 } },
   adminFileLink: { ok: true, url: 'data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%22300%22 height=%22400%22><rect width=%22300%22 height=%22400%22 fill=%22%23dfe6f0%22/><text x=%2220%22 y=%22200%22 font-size=%2224%22>Slip (made up)</text></svg>' },
+  adminLedgerCredits: { dry: true, added: 0, total: 0, found: [
+    { id: 'crd-BP-0104-1', bp: 'BP-0104', member: 'Jabu Nkosi', amount: 150, day: '2026-11-26', by: 'Admin Two', reason: 'Advance payments', ref: 'Jabu N', kind: 'ahead' },
+    { id: 'crd-BP-0106-1', bp: 'BP-0106', member: 'Bongani Mthembu', amount: 25, day: '2026-11-30', by: 'Owner', reason: 'Slip shows R100 instead of R75', ref: 'CASH DEPOSIT', kind: 'extra' }] },
   adminLedger: { totals: { in: 30950, out: 15150, balance: 15800, reg: 16055, contrib: 11025, ahead: 3750, extra: 120, payouts: 1150, otherIn: 0, otherOut: 14000, count: 5 }, held: 3665, full: false,
     check: { ok: true, missing: [], wrong: [], extra: [] },
     waiting: [{ no: 'M-0003', dir: 'out', amount: 40, day: '2026-11-29', reason: 'Bank charges', bankRef: 'FEE NOV', status: 'to-check', recordedBy: 'Thandi', mine: false }],

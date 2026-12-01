@@ -6,6 +6,7 @@
 //   societies/{sid}/ledger/pay-P-0123   money in: a confirmed payment
 //   societies/{sid}/ledger/out-C-0008   money out: what a family received for a support request
 //   societies/{sid}/ledger/oth-M-0001   other money in or out (costs, bank charges, corrections), confirmed by a second admin
+//   societies/{sid}/ledger/crd-BP-0007-1764494239745   money in that an admin added as credit before 1.48.4 (no payment): added once by the owner
 import * as rules from './rules.js';
 import { db } from './core.js';
 
@@ -16,6 +17,31 @@ export const ledgerRef = (sid, id) => db().doc(`societies/${sid}/ledger/${id}`);
 export const payEntryId = (no) => `pay-${no}`;
 export const payoutEntryId = (requestNo) => `out-${requestNo}`;
 export const otherEntryId = (no) => `oth-${no}`;
+export const creditEntryId = (bp, atMs) => `crd-${bp}-${atMs}`;
+
+/**
+ * Credit an admin added by hand for money a member paid, with no payment behind it (before 1.48.4 "Add credit" allowed that).
+ * Money paid ahead and money paid more than recorded. Our own corrections and credit that points at a payment are not money in.
+ */
+export function creditMoneyIn(m) {
+  const out = [];
+  for (const e of m.creditLog || []) {
+    const amt = Math.round(Number(e.amount || 0)), by = String(e.by || ''), why = String(e.reason || ''), ref = String(e.ref || '');
+    if (!(amt > 0) || by === 'The app' || !rules.toMs(e.at)) continue;
+    if (/^P-?\d+$/i.test(ref) || /^Paid \d contributions? in advance \(P-/.test(why) || /^Correction/i.test(why) || /, confirmed by /.test(by)) continue;
+    out.push({ id: creditEntryId(m.bp, rules.toMs(e.at)), bp: m.bp, member: `${m.name || ''} ${m.surname || ''}`.trim(), amount: amt, day: day(e.at), at: e.at,
+      by, reason: why, ref, kind: /advance/i.test(why) ? 'ahead' : 'extra' });
+  }
+  return out;
+}
+
+/** The ledger entry for credit-added money (see creditMoneyIn). */
+export function creditEntry(c, { by, byEmail, at }) {
+  return {
+    id: c.id, dir: 'in', kind: 'credit', amount: c.amount, parts: { reg: 0, contrib: 0, ahead: c.kind === 'ahead' ? c.amount : 0, extra: c.kind === 'ahead' ? 0 : c.amount },
+    day: c.day, ref: c.ref, bp: c.bp, note: `Added as credit by ${c.by}: ${c.reason}`.slice(0, 160), by: by || '', byEmail: byEmail || '', at,
+  };
+}
 
 /**
  * What a payment was for, in rands: joining fee, contributions, money paid ahead, and anything left over
@@ -70,7 +96,7 @@ export function ledgerTotals(entries) {
   for (const e of entries) {
     const a = Number(e.amount || 0);
     if (e.dir === 'in') t.in += a; else t.out += a;
-    if (e.kind === 'payment') for (const k of ['reg', 'contrib', 'ahead', 'extra']) t[k] += Number((e.parts || {})[k] || 0);
+    if (e.kind === 'payment' || e.kind === 'credit') for (const k of ['reg', 'contrib', 'ahead', 'extra']) t[k] += Number((e.parts || {})[k] || 0);
     else if (e.kind === 'payout') t.payouts += a;
     else if (e.dir === 'in') t.otherIn += a; else t.otherOut += a;
   }
@@ -92,6 +118,6 @@ export function ledgerCheck(entries, payments, requests) {
     const e = byId.get(id);
     if (!e) missing.push(id); else if (Number(e.amount) !== amt) wrong.push(id);
   }
-  for (const e of entries) if (e.kind !== 'other' && !want.has(e.id)) extra.push(e.id);
+  for (const e of entries) if (e.kind !== 'other' && e.kind !== 'credit' && !want.has(e.id)) extra.push(e.id);
   return { ok: !missing.length && !wrong.length && !extra.length, missing, wrong, extra };
 }

@@ -1468,7 +1468,7 @@ async function ledgerView(shown = LEDGER_PAGE) {
   if (!r) return view(`<section>${back()}<h1>Money ledger</h1><p class="err">Could not load. Please try again.</p><button class="btn" type="button" data-go="ledger">Try again</button></section>`);
   const t = r.totals, c = r.check;
   const sign = (e) => (e.dir === 'in' ? '+' : '−') + R(e.amount);
-  const what = (e) => (e.kind === 'payment' ? `Payment ${e.ref} · ${e.bp}` : e.kind === 'payout' ? `Paid to the family · ${e.ref}` : `${e.dir === 'in' ? 'Other money in' : 'Money out'} · ${e.ref}`);
+  const what = (e) => (e.kind === 'payment' ? `Payment ${e.ref} · ${e.bp}` : e.kind === 'credit' ? `Added as credit · ${e.bp}` : e.kind === 'payout' ? `Paid to the family · ${e.ref}` : `${e.dir === 'in' ? 'Other money in' : 'Money out'} · ${e.ref}`);
   const row = (e) => `<div class="urow"><span><b>${esc(what(e))}</b><br><span class="muted">${esc(e.day)}${e.note ? ' · ' + esc(e.note) : ''}${e.by ? ' · ' + esc(e.recordedBy ? `${e.recordedBy}, confirmed by ${e.by}` : e.by) : ''}</span></span><b class="${e.dir === 'in' ? 'ok' : ''}">${esc(sign(e))}</b></div>`;
   const wait = (o) => `<div class="urow"><span><b>${o.dir === 'in' ? 'Money in' : 'Money out'} · ${esc(R(o.amount))}</b> · ${esc(o.no)}<br><span class="muted">${esc(o.day)} · ${esc(o.reason)} · ref ${esc(o.bankRef)} · recorded by ${esc(o.recordedBy)}</span></span>
     ${o.mine ? '<span class="chip warn">Another admin confirms</span>' : `<span class="row"><button class="mini" type="button" data-oc="${esc(o.no)}">Confirm</button><button class="mini alt" type="button" data-or="${esc(o.no)}">Not accepted</button></span>`}</div>`;
@@ -1485,6 +1485,9 @@ async function ledgerView(shown = LEDGER_PAGE) {
     <h2 class="sec">Where it came from and went</h2><div class="card">${kv([['Joining fees', R(t.reg)], ['Contributions', R(t.contrib)], ['Paid ahead', R(t.ahead)],
       ['More (or less) than was due', t.extra ? R(t.extra) : ''], ['Other money in', t.otherIn ? R(t.otherIn) : ''], ['Paid to families', R(t.payouts)], ['Other money out', R(t.otherOut)]])}</div>
     ${r.waiting.length ? `<h2 class="sec">Waiting for a second admin <small>${r.waiting.length}</small></h2><div class="card">${r.waiting.map(wait).join('')}</div>` : ''}
+    ${S.me.owner ? `<details class="card fold" id="lg-cr"><summary><h2>Money added as credit</h2></summary>
+      <p class="muted">Before 1.48.4, admins could add a member's advance payment straight onto their credit, so the money never came into the ledger. This finds those entries. Untick any that are not real money in (for example credit that was later taken off as counted twice), then add the rest once.</p>
+      <div id="lg-crl"></div><button class="btn alt" type="button" id="lg-crf">Find them</button></details>` : ''}
     <details class="card fold"><summary><h2>Record other money</h2></summary>
       <p class="muted">For money in or out that is not a member's payment or a family's payout: costs, bank charges, corrections. A different admin confirms it before it counts.</p>
       <label>In or out<select id="lg-dir"><option value="out">Money out</option><option value="in">Money in</option></select></label>
@@ -1506,6 +1509,22 @@ async function ledgerView(shown = LEDGER_PAGE) {
   if ($('lg-more')) $('lg-more').onclick = () => ledgerView(shown + LEDGER_PAGE);
   if ($('lg-csv')) $('lg-csv').onclick = () => downloadCsv('money-ledger', ['Date', 'Entry', 'In or out', 'Amount', 'Reference', 'BP', 'Joining fee', 'Contributions', 'Paid ahead', 'More or less than due', 'Note', 'Confirmed by'],
     r.entries.map((e) => [e.day, e.id, e.dir === 'in' ? 'In' : 'Out', e.amount, e.ref, e.bp, ...(e.parts ? [e.parts.reg, e.parts.contrib, e.parts.ahead, e.parts.extra] : ['', '', '', '']), e.note, e.by]));
+  if ($('lg-crf')) $('lg-crf').onclick = async () => {
+    let d; try { d = await run('adminLedgerCredits', { dry: true }, 'Checking…'); } catch (e) { return toast(e.message); }
+    if (!d.found.length) { $('lg-crl').innerHTML = '<p class="ok">✓ Nothing left to add: every credit entry is in the ledger.</p>'; $('lg-crf').classList.add('hide'); return; }
+    const sum = () => [...document.querySelectorAll('[data-crid]')].filter((x) => x.checked).reduce((t, x) => t + Number(x.dataset.amt), 0);
+    $('lg-crl').innerHTML = `${d.found.map((c) => `<label class="check"><input type="checkbox" data-crid="${esc(c.id)}" data-amt="${c.amount}" checked><span><b>${esc(c.bp)} · ${R(c.amount)}</b> · ${esc(c.kind === 'ahead' ? 'paid ahead' : 'paid more')}<br><span class="muted">${esc(c.day)} · ${esc(c.member)} · added by ${esc(c.by)}: ${esc(c.reason)}${c.ref ? ' (' + esc(c.ref) + ')' : ''}</span></span></label>`).join('')}
+      <p><b id="lg-crs"></b></p><button class="btn" type="button" id="lg-cra">Add the ticked ones to the ledger</button>`;
+    const paint = () => { $('lg-crs').textContent = `Ticked: ${R(sum())}`; }; paint();
+    $('lg-crl').onchange = paint; $('lg-crf').classList.add('hide');
+    $('lg-cra').onclick = async () => {
+      const skip = [...document.querySelectorAll('[data-crid]')].filter((x) => !x.checked).map((x) => x.dataset.crid);
+      const ok = await askText('Add money added as credit', { label: `This adds ${d.found.length - skip.length} entries, ${R(sum())} money in, to the ledger. It cannot be undone (a mistake is put right with a new entry). Type ADD to go ahead.` });
+      if (!ok) return;
+      if (ok.trim().toUpperCase() !== 'ADD') return toast('Nothing was added.');
+      run('adminLedgerCredits', { skip }, 'Adding…').then((x) => { toast(`${x.added} entries added (${R(x.total)}).`); again(); }, (e) => toast(e.message));
+    };
+  };
   if ($('lg-fill')) $('lg-fill').onclick = async () => {
     let d; try { d = await run('adminLedgerBackfill', { dry: true }, 'Checking…'); } catch (e) { return toast(e.message); }
     const ok = await askText('Add the earlier money', { label: `This adds ${d.payments} confirmed payment${d.payments === 1 ? '' : 's'} (${R(d.totals.in)} in) and ${d.payouts} payout${d.payouts === 1 ? '' : 's'} (${R(d.totals.out)} out)${d.skipped.length ? `. Paid requests without an amount are left out: ${d.skipped.join(', ')}` : ''}. Type ADD to go ahead.`, ok: 'Add to the ledger' });
