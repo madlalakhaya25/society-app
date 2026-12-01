@@ -24,6 +24,7 @@ test.before(async () => {
   });
 });
 
+let callId = '';
 test('credit pays the next contribution call, only when it covers it', async () => {
   const signIn = async (who, email) => { who.asAdmin(await adminToken(email)); return who.call('adminActivate', {}); };
   await signIn(A, EMAIL.a); await A.call('adminAcceptPopia', { sid: SID, agree: true });
@@ -43,7 +44,7 @@ test('credit pays the next contribution call, only when it covers it', async () 
   const { token } = await M.call('memberSignIn', { sid: SID, bp: 'BP-0003', cell: '0821230000', code: '1234' });
   M.asMember(token);
   const { requestNo } = await M.call('submitRequest', { personId: 'p1', dateOfDeath: '2026-11-18', claimant: 'Three Credittest', consent: true, file: { type: 'application/pdf', data: PDF } });
-  const { callId } = await A.call('adminUpdateRequest', { sid: SID, no: requestNo, status: 'approved', phoned: true, idNumber: '8001015050008', certName: 'Gogo Credittest' });
+  ({ callId } = await A.call('adminUpdateRequest', { sid: SID, no: requestNo, status: 'approved', phoned: true, idNumber: '8001015050008', certName: 'Gogo Credittest' }));
 
   const one = await readDoc(`societies/${SID}/members/BP-0001`);
   assert.strictEqual(one.calls[callId], 'credit', 'the call is paid from credit');
@@ -53,3 +54,26 @@ test('credit pays the next contribution call, only when it covers it', async () 
   assert.ok(!two.calls[callId]);
   assert.ok(!(await readDoc(`societies/${SID}/members/BP-0003`)).calls[callId]);
 });
+
+test('credit added while a contribution is open pays it at once', async () => {
+  const r = await A.call('adminAddCredit', { sid: SID, bp: 'BP-0002', amount: 35, reason: 'Paid in advance at the bank', ref: 'FNB 30 Nov 1200' });
+  assert.deepStrictEqual(r.usedFor, [callId]);
+  const two = await readDoc(`societies/${SID}/members/BP-0002`);
+  assert.deepStrictEqual([two.calls[callId], two.credit], ['credit', 0], '30 + 35 covers the R65 contribution');
+});
+
+test('before anyone goes on hold, open contributions are paid from credit; a member who is short still goes on hold', async () => {
+  // Credit that was never used for the open call (as with credit added before this fix), and a member who owes and has none.
+  await seed({ [`societies/${SID}/members/BP-0003`]: { credit: 100 } }, true);
+  await seed({ [`societies/${SID}/members/BP-0004`]: member('BP-0004', 'Four', { credit: 10 }) });
+  await seed({ [`societies/${SID}/members/BP-0005`]: member('BP-0005', 'Five', { credit: 100, regFee: { status: 'unpaid', due: new Date(Date.now() + 5 * 864e5) } }) });
+  await seed({ [`societies/${SID}/calls/${callId}`]: { due: new Date(Date.now() - 36e5) } }, true);
+  const { onHold } = await A.call('adminRunHoldCheck', { sid: SID });
+  const three = await readDoc(`societies/${SID}/members/BP-0003`), four = await readDoc(`societies/${SID}/members/BP-0004`);
+  assert.deepStrictEqual([three.calls[callId], three.credit, !!three.onHold], ['credit', 35, false], 'paid from credit, not on hold');
+  assert.deepStrictEqual([!!four.calls[callId], four.credit, four.onHold && four.onHold.callId], [false, 10, callId], 'R10 does not cover it: on hold');
+  const five = await readDoc(`societies/${SID}/members/BP-0005`);
+  assert.deepStrictEqual([!!five.calls[callId], five.credit, !!five.onHold], [false, 100, false], 'registration not paid: does not owe it, credit kept, not on hold');
+  assert.strictEqual(onHold, 1);
+});
+

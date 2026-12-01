@@ -2,6 +2,12 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.48.2] - 2026-12-01
+
+### Fixed
+- Credit (money paid ahead) now pays an open contribution whenever it covers it: when an admin adds credit, and before anyone is put on hold. Before, credit an admin added with "Add credit" only paid contributions that opened later, so members with enough credit still showed as owing L-0001 and would have gone on hold.
+- Credit only pays contributions the member owes: while the registration fee is in use, a member who has not paid it keeps their credit (as in the 48-hour rule since 1.48.1). The same rule now applies when a confirmed "paid in advance" payment pays an open contribution.
+
 ## [1.48.1] - 2026-11-30
 
 ### Fixed
