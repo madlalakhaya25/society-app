@@ -140,6 +140,32 @@ export const adminOtherDecide = onCall(async (req) => {
 });
 
 /**
+ * Owners, once: money that admins added as credit by hand (no payment behind it) goes into the ledger as money in.
+ * With dry: true it only lists it. skip: entry ids the owner unticked. Entries are created, never overwritten.
+ */
+export const adminLedgerCredits = onCall(async (req) => {
+  const { sid, dry, skip } = req.data || {};
+  const { admin } = await asAdmin(req, sid, { full: true });
+  const society = (await db().doc(`societies/${sid}`).get()).data() || {};
+  if (!(society.owners || []).includes(admin.email)) throw new HttpsError('permission-denied', 'Only the society owner can do this.');
+  const members = (await db().collection(`societies/${sid}/members`).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data());
+  const have = new Set((await db().collection(`societies/${sid}/ledger`).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.id));
+  const all = members.flatMap(ledger.creditMoneyIn).filter((c) => !have.has(c.id)).sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
+  const leave = new Set(Array.isArray(skip) ? skip.map(String) : []);
+  const add = all.filter((c) => !leave.has(c.id));
+  if (!dry) {
+    const at = new Date();
+    for (let i = 0; i < add.length; i += 100) {
+      const b = db().batch();
+      add.slice(i, i + 100).forEach((c) => b.create(ledger.ledgerRef(sid, c.id), ledger.creditEntry(c, { by: admin.name, byEmail: admin.email, at })));
+      await b.commit();
+    }
+    await log(sid, admin, 'Added credit money to the ledger', `${add.length} entries, R${add.reduce((t, c) => t + c.amount, 0)}${leave.size ? `; left out: ${[...leave].join(', ')}` : ''}`);
+  }
+  return { dry: !!dry, found: all.map(({ at, ...c }) => c), added: dry ? 0 : add.length, total: add.reduce((t, c) => t + c.amount, 0) };
+});
+
+/**
  * Owners, once: put the money from before the ledger into it (confirmed payments and paid requests that have no entry yet).
  * With dry: true nothing is saved; it only says what would be added. Entries are created, never overwritten, so running it again adds nothing.
  */

@@ -109,6 +109,9 @@ function audit() {
     await go(a, v); await a.waitForTimeout(700); await shot(a, 'a-' + v);
   }
   // Record proofs: search, pick a member, the form appears.
+  // Money ledger, owner: "Money added as credit" lists what can be added.
+  await go(a, 'ledger'); await a.waitForTimeout(700); await a.evaluate(() => { const d = document.getElementById('lg-cr'); if (d) d.open = true; });
+  await a.click('#lg-crf').catch(() => {}); await a.waitForTimeout(400); await shot(a, 'a-ledger-credits');
   await go(a, 'quick'); await a.waitForTimeout(500); await a.fill('#qk-q', '101'); await a.waitForTimeout(200);
   await a.click('[data-qk]').catch(() => {}); await a.waitForTimeout(300); await shot(a, 'a-quick-form');
   await go(a, 'todo'); await a.waitForTimeout(600);

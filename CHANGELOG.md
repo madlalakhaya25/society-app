@@ -2,6 +2,11 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.48.5] - 2026-12-01
+
+### Added
+- Money ledger (owner): "Money added as credit" finds the money admins added straight onto members' credit before 1.48.4 (advance payments, and payments that were more than recorded), so it never came into the ledger. The owner unticks any that are not real money in, then adds the rest once (type ADD). They count as paid ahead or paid more; running it again adds nothing twice.
+
 ## [1.48.4] - 2026-12-01
 
 ### Changed
