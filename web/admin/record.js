@@ -1,0 +1,140 @@
+// Copyright (c) 2026 Khaya Madlala. All rights reserved.
+// "Record a payment", amount first: one form for the Money tab quick screen, the member page, the bank statement and
+// unlinked deposits. Who → how much (quick buttons) → where the money goes (plan.js, the server's rule) → how → proof →
+// date → save. The server says what is owed (adminOwed) and works the split out again when it saves and confirms.
+import { esc, R } from './format.js';
+import { planFor, defaultItems, planLines, quickAmounts, ROUND } from './plan.js';
+
+let seq = 0;
+const MARK = { ok: '✓', part: '…', no: '✗', ahead: '➜', fund: '+' };
+const itemName = (it) => (it === 'REG' ? 'Registration fee' : 'Contribution ' + it);
+
+/** The plan lines as a list (the confirm card uses the same). */
+export function planHtml(plan, levy) {
+  const lines = planLines(plan, levy);
+  return lines.length ? `<ul class="plan">${lines.map((l) => `<li class="pl-${l.kind}"><b aria-hidden="true">${MARK[l.kind]}</b> ${esc(l.text)}</li>`).join('')}</ul>` : '';
+}
+
+/** Who recorded a payment and from what, for the confirm card. */
+export function sourceText(x) {
+  if (!x.recordedBy) return 'Sent by the member';
+  const who = x.recordedByName || 'an admin';
+  return ({ statement: `Recorded by ${who} from the bank statement`, deposit: `Recorded by ${who} from an unlinked bank deposit`,
+    proof: `Recorded by ${who} from the member's proof. Check the bank.`, cash: `Recorded by ${who}: cash given to them` })[x.source] || `Recorded by ${who}`;
+}
+
+/**
+ * Put the record form in box.
+ *   bp: the member (or askBp: true for a deposit: type the BP number first)
+ *   fixed: { amount, date } when the bank says how much and when (statement, deposit): no amount box, how or proof
+ *   shared: a file shared from WhatsApp, used as the proof
+ *   save(data): calls the server with { bp, items, amount, paidOn, method, file, allowDup } and returns { payNo }
+ *   done(r): after saving
+ *   deps: { run, toast, askSure, fileForUpload }
+ */
+export async function recordForm(box, { bp, askBp, fixed, shared, save, done, saveLabel }, deps) {
+  const id = `rf${++seq}-`, q = (k) => box.querySelector(`#${id}${k}`);
+  let info = null, chosen = null, sharedFile = shared || null;
+
+  const shell = () => {
+    box.innerHTML = `<div class="rec">
+      ${askBp ? `<label for="${id}bp">BP number</label><div class="row"><input id="${id}bp" inputmode="numeric" placeholder="e.g. 0123" autocomplete="off"><button class="mini alt" type="button" id="${id}find">Show</button></div>` : ''}
+      <div id="${id}body">${bp ? '<p class="muted">Loading what they owe…</p>' : ''}</div></div>`;
+    if (askBp) {
+      const go = () => { const v = q('bp').value.trim(); if (v) load(v); };
+      q('find').onclick = go;
+      q('bp').onkeydown = (e) => { if (e.key === 'Enter') go(); };
+    }
+  };
+
+  const load = async (who) => {
+    q('body').innerHTML = '<p class="muted">Loading what they owe…</p>';
+    try { info = await deps.run('adminOwed', { bp: who }, false); } catch (e) { q('body').innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
+    chosen = null;
+    body();
+  };
+
+  const owedText = () => {
+    const tot = info.owed.reduce((t, o) => t + o.amount, 0);
+    const list = info.owed.map((o) => `<span class="nw">${esc(o.no === 'REG' ? 'registration' : o.no)} ${R(o.amount)}</span>${o.part ? ` (R${o.part} already paid)` : ''}`).join(' · ');
+    const wait = info.waiting.length ? `<br><span class="muted">Waiting for a check: ${info.waiting.map((w) => `${esc(w.no)} ${R(w.amount)}`).join(', ')}</span>` : '';
+    return `<p class="rec-owe"><b>${esc(info.bp)} · ${esc(info.name)}</b><br>${tot ? `Owes <b>${R(tot)}</b>: ${list}` : 'Owes nothing right now.'}${info.credit ? ` · Credit ${R(info.credit)}` : ''}${wait}</p>`;
+  };
+
+  const body = () => {
+    const quick = fixed ? [] : quickAmounts(info);
+    const start = fixed ? fixed.amount : (quick[0] ? quick[0].amount : '');
+    q('body').innerHTML = `${owedText()}
+      ${fixed ? `<p class="rec-amt">Amount: <b>${R(fixed.amount)}</b> · ${esc(fixed.date || '')}</p>` : `<label for="${id}a">How much did they pay? (R)</label>
+      ${quick.length ? `<div class="qbtns">${quick.map((b, k) => `<button class="mini alt" type="button" data-q="${k}">${esc(b.label)}</button>`).join('')}</div>` : ''}
+      <input id="${id}a" inputmode="decimal" value="${esc(start)}">`}
+      <div id="${id}plan" aria-live="polite"></div>
+      ${info.owed.length || info.advanceRoom ? `<button class="link inl" type="button" id="${id}ch" aria-expanded="false">Change what it's for</button><div id="${id}for" hidden></div>` : ''}
+      ${fixed ? '' : `<label for="${id}m">How did they pay?</label><select id="${id}m"><option value="EFT">EFT (bank transfer)</option><option value="Cash deposit">Cash deposit at the bank</option><option value="Cash to an admin">Cash given to me</option></select>
+      ${sharedFile ? `<p class="ok" id="${id}sh">✓ Proof shared from WhatsApp is attached (${esc(sharedFile.name)}). <button class="link inl" type="button" id="${id}shx">Use a different file</button></p>` : ''}
+      <div id="${id}pf" ${sharedFile ? 'hidden' : ''}><label for="${id}f">Proof of payment they sent</label><input id="${id}f" type="file" accept="image/*,application/pdf"></div>
+      <label for="${id}d">Date paid</label><input id="${id}d" type="date" value="${new Date().toISOString().slice(0, 10)}">`}
+      <p class="muted">A different admin confirms it.</p>
+      <button class="btn" type="button" id="${id}go">${esc(saveLabel || 'Save')}</button>`;
+    box.querySelectorAll('[data-q]').forEach((b) => { b.onclick = () => { q('a').value = quick[Number(b.dataset.q)].amount; show(); }; });
+    if (q('a')) q('a').oninput = show;
+    if (q('ch')) q('ch').onclick = () => { const open = q('for').hidden; q('for').hidden = !open; q('ch').setAttribute('aria-expanded', String(open)); if (open) forBox(); else { chosen = null; show(); } };
+    if (q('m')) q('m').onchange = () => { if (!sharedFile) q('pf').hidden = q('m').value === 'Cash to an admin'; };
+    if (q('shx')) q('shx').onclick = () => { sharedFile = null; q('sh').remove(); q('pf').hidden = false; };
+    q('go').onclick = go;
+    show();
+  };
+
+  const amount = () => Number(fixed ? fixed.amount : q('a').value);
+  const items = () => chosen || defaultItems(info.owed, amount(), info.levy);
+  const soc = () => ({ regFee: info.regFee, levy: info.levy });
+
+  /** "Change what it's for": tick the owed items, and how many contributions ahead. Untouched, it is everything owed. */
+  const forBox = () => {
+    const now = items(), adv = now.find((x) => /^ADV\d$/.test(x));
+    q('for').innerHTML = `${info.owed.map((o) => `<label class="check"><input type="checkbox" data-n="${esc(o.no)}" ${now.includes(o.no) ? 'checked' : ''}><span><b>${R(o.amount)}</b> · ${esc(itemName(o.no))}</span></label>`).join('')}
+      ${info.advanceRoom ? `<label for="${id}adv">Contributions ahead</label><select id="${id}adv">${[...Array(Math.min(6, info.advanceRoom) + 1).keys()].map((n) => `<option value="${n}" ${adv === 'ADV' + n ? 'selected' : ''}>${n ? `${n} × ${R(info.levy)}` : 'None'}</option>`).join('')}</select>` : ''}`;
+    q('for').onchange = () => {
+      const ticks = [...q('for').querySelectorAll('input:checked')].map((x) => x.dataset.n), n = q('adv') ? Number(q('adv').value) : 0;
+      chosen = ticks.concat(n ? ['ADV' + n] : []);
+      show();
+    };
+  };
+
+  /** Where the money goes, worked out as the server will. */
+  const show = () => {
+    const a = amount(), out = q('plan');
+    if (!(a > 0)) { out.innerHTML = ''; return; }
+    const its = items();
+    if (!its.length) { out.innerHTML = '<p class="err">Choose what it is for.</p>'; return; }
+    const plan = planFor(a, its, info.owed, soc());
+    const over = plan.credit > info.room + ROUND;
+    out.innerHTML = `${planHtml(plan, info.levy)}${over ? `<p class="err">Too much: ${esc(info.bp)} can only hold ${R(info.room)} more as credit (6 contributions at most). Record less and give the rest back.</p>` : ''}`;
+    q('go').disabled = over;
+  };
+
+  async function go() {
+    const a = amount();
+    if (!(a > 0)) return deps.toast('Type the amount they paid.');
+    let file = null, method;
+    if (!fixed) {
+      method = q('m').value;
+      const f = (q('f') && q('f').files[0]) || sharedFile;
+      if (method !== 'Cash to an admin' && !f) return deps.toast('Add the proof of payment the member sent you.');
+      try { file = f ? await deps.fileForUpload(f) : null; } catch (e) { return deps.toast(e.message); }
+    }
+    const data = { bp: info.bp, items: chosen || [], amount: a, paidOn: fixed ? fixed.date : q('d').value, method, file };
+    const btn = q('go'); btn.disabled = true;
+    const send = (allowDup) => save({ ...data, allowDup }).then((r) => {
+      box.innerHTML = `<p class="ok">✓ <b>${esc(r.payNo)}</b> saved for ${esc(info.bp)}. Another admin (not you) confirms it.</p>`;
+      if (done) done(r, { ...data, name: info.name });
+    }, async (e) => {
+      if (/^Possible duplicate/.test(e.message) && !allowDup && await deps.askSure(e.message.replace(/^Possible duplicate: /, '') + ' Save it anyway?', 'Save anyway')) return send(true);
+      btn.disabled = false; deps.toast(e.message);
+    });
+    return send(false);
+  }
+
+  shell();
+  if (bp) await load(bp);
+}

@@ -2,6 +2,22 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.50.0] - 2026-12-01
+
+### Added
+- Admins: "Record a payment" now starts with the amount. Pick the member, tap a quick amount ("What's owed R140", "+1 ahead R215" …, or "1 ahead" to "6 ahead" when nothing is owed) or type what they paid, and the form shows in plain lines where the money goes: registration first, then the oldest contribution, then the rest kept as credit. R5 either way counts as paid; more than R5 short stays unpaid until topped up.
+- The same form is used in all four places that record money: Record proofs (Money tab, which now also includes the registration fee), the member page (now near the top), "Record for BP" on the bank statement (now with a preview before saving) and unlinked deposits (type the BP number, see what they owe; the "REG or ADV2" box is gone).
+- Bank statement: lines with a member's BP number now show for any amount (for example R140 for registration and a contribution), not only whole contributions or the registration fee.
+- A small "Change what it's for" link lets an admin choose the items when a member asked for something else. The ticks and the "paid ahead" dropdown are gone.
+- Confirm card: shows where the money goes, and who recorded it and from what (bank statement, unlinked deposit, the member's proof, or cash given to them).
+- Server: a new call says what a member owes right now (with part payments, leaving out items waiting for a check), so the forms never work it out themselves.
+
+### Changed
+- A payment recorded with nothing chosen is for everything owed (oldest contribution first); with nothing owed it is paid ahead. A payment that would take a member over 6 contributions of credit is refused before saving.
+- Payments store where the money goes (the plan) and the recording admin's name.
+- Progress picture: members never see more than the payout limit (R15 000). Once it is reached, the picture says "Together we reached the full amount" and thanks everyone. Admins still see the real total, and how much is over the limit, on the screen.
+- How-to video "Record a payment" updated.
+
 ## [1.49.1] - 2026-12-01
 
 ### Changed

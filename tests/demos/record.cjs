@@ -150,12 +150,14 @@ const ADMIN = {
     await d.say('Right: slide to confirm. Wrong: tap Reject and say why.', 3200);
     await d.end('Confirmed payments go into the money ledger by themselves.');
   } },
-  'a-cash': { title: 'Record cash given to an admin', run: async (d) => {
-    await d.say('Home, Money: tap Record proofs.'); await d.go('quick');
+  'a-cash': { title: 'Record a payment', run: async (d) => {
+    await d.say('Home, Money: tap Record proofs. On a member page it is Record a payment.'); await d.go('quick');
     await d.say('Find the member by BP number or name.'); await d.type('#qk-q', '101'); await d.tap('[data-qk]');
-    await d.down(260); await d.say('Choose what they paid for and add the proof or receipt.', 3000);
+    await d.say('The app shows what they owe. Tap an amount, or type what they paid.', 3000); await d.tap('.qbtns .mini >> nth=1');
+    await d.down(220); await d.say('These lines show where the money goes: registration first, then the oldest contribution. Extra is kept for later.', 4200);
+    await d.down(260); await d.say('Choose how they paid, and add the proof they sent.', 2800);
     await d.down(300); await d.say('Save. A different admin then confirms it.', 2400);
-    await d.end('Cash shows to the member as "Sent through an admin".');
+    await d.end('Only use "Change what it\'s for" when the member asked for something else.');
   } },
   'a-family': { title: 'Approve a family change', run: async (d) => {
     await d.go('todo'); await d.say('To do, Family: changes keyed in by another admin.');

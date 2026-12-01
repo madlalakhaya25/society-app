@@ -85,9 +85,8 @@ export const submitPayment = onCall(async (req) => {
       db().collection(`societies/${sid}/payments`).where('bp', '==', bp).where('status', '==', 'to-check').get(),
     ]);
     const owed = rules.owedItems(society, member, callsSnap.docs.map((x) => ({ id: x.id, ...x.data() })), pendingSnap.docs.map((x) => x.data()));
-    const open = new Set(owed.map((o) => o.no));
     const ask = (Array.isArray(d.items) ? d.items : []).map(String);
-    const items = ask.filter((n) => open.has(n));
+    const items = owed.map((o) => o.no).filter((n) => ask.includes(n)); // oldest first, the order the money pays them
     const adv = rules.advanceCount(ask);
     if (adv) {
       if (adv > rules.advanceRoom(society, member, pendingSnap.docs.map((x) => x.data()))) fail(`You can pay at most ${rules.MAX_ADVANCE} contributions in advance, counting any credit you already have.`);
@@ -105,11 +104,13 @@ export const submitPayment = onCall(async (req) => {
     const checks = [];
     if (amount !== due) checks.push(rules.amountNote(amount, due));
 
+    const a = rules.planFor(amount, items, owed, society);
+    const plan = { paid: a.paid, took: a.took, credit: a.credit, roundup: a.roundup, short: a.short, parts: a.parts };
     const no = await nextNo(sid, 'nextPay', 'P-');
     const path = `societies/${sid}/payments/${no}/${no} ${bp}${f.ext}`;
     await env.files.upload(path, f.buf, f.type);
     await db().doc(`societies/${sid}/payments/${no}`).set({
-      no, bp, member: `${member.name} ${member.surname}`.trim(), items, amount, due, paidOn, method,
+      no, bp, member: `${member.name} ${member.surname}`.trim(), items, amount, due, plan, paidOn, method,
       from: codes.normCell(member.cell), file: path, fileHash: Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', f.buf))).map((b) => b.toString(16).padStart(2, '0')).join(''), checks: checks.join('; '), status: 'to-check',
       receivedAt: FieldValue.serverTimestamp(),
     });

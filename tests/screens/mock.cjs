@@ -15,7 +15,7 @@ module.exports = async function handle(route, log) {
   const { fn, data } = body;
   let result;
   if (fn === 'read') result = read(data);
-  else if (fn in actions) result = actions[fn];
+  else if (fn in actions) result = typeof actions[fn] === 'function' ? actions[fn](data || {}) : actions[fn];
   else if (fn in memberActions) result = memberActions[fn];
   else { log.push(fn === 'clientIssue' ? 'clientIssue: ' + data.detail : fn); result = { ok: true }; }
   await route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, body: JSON.stringify({ result }) });

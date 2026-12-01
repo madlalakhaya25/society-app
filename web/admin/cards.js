@@ -110,8 +110,16 @@ export async function deathNotice(d) {
   return c;
 }
 
-/** Contribution progress. d: { society, motto, id, person, collected, limit, due (date), each, site }. */
-export async function progressCard(d) {
+/** What members are shown: never more than the limit (anything over it is for admins only), and whether it is reached. */
+export function progressShown(collected, limit) {
+  const l = Number(limit || 0), got = Math.max(0, Number(collected || 0));
+  return l > 0 && got >= l ? { amount: l, reached: true } : { amount: got, reached: false };
+}
+
+/** Contribution progress. d: { society, motto, id, person, collected, limit, due (date), each, site }.
+ *  Members see at most the limit; once it is reached the picture thanks everyone for reaching the full amount. */
+export async function progressCard(d0) {
+  const sh = progressShown(d0.collected, d0.limit), d = { ...d0, collected: sh.amount };
   const c = canvas(), g = c.getContext('2d');
   g.fillStyle = '#F2F5FA'; g.fillRect(0, 0, W, H);
   // Header with dots, the logo and the name.
@@ -129,19 +137,21 @@ export async function progressCard(d) {
   const chip = `Contribution progress · ${d.id}`;
   g.font = `700 30px ${SANS}`; const cw = g.measureText(chip).width + 52;
   rr(g, 70, 284, cw, 56, 28); g.fillStyle = '#FBEFD9'; g.fill(); g.fillStyle = '#8A5512'; g.fillText(chip, 96, 323);
-  let y = flow(g, [['Thank you to everyone who has contributed', true]], 70, 396, 900, 50, 56, INK);
+  let y = flow(g, [[sh.reached ? 'Together we reached the full amount' : 'Thank you to everyone who has contributed', true]], 70, 396, 900, 50, 56, INK);
   g.font = `400 32px ${SANS}`; g.fillStyle = MUTED; g.fillText(`For the late ${d.person}`, 70, y - 6);
   // The amount and the bar.
   const by = y + 30;
   rr(g, 70, by, W - 140, 320, 26); g.fillStyle = WHITE; g.fill(); g.strokeStyle = '#D7E1EA'; g.lineWidth = 2; g.stroke();
-  g.font = `500 32px ${SANS}`; g.fillStyle = MUTED; g.fillText('Collected so far', 116, by + 60);
+  g.font = `500 32px ${SANS}`; g.fillStyle = MUTED; g.fillText(sh.reached ? 'Collected for the family' : 'Collected so far', 116, by + 60);
   g.font = `800 ${fit(g, rand(d.collected), 800, SANS, 128, 840)}px ${SANS}`; g.fillStyle = INK; g.fillText(rand(d.collected), 112, by + 176);
   const bx = 116, bw = W - 232, pct = Math.max(0, Math.min(1, d.limit ? d.collected / d.limit : 0));
   rr(g, bx, by + 200, bw, 40, 20); g.fillStyle = '#D8E1EA'; g.fill();
   if (pct > 0) { const pg = g.createLinearGradient(bx, 0, bx + bw * pct, 0); pg.addColorStop(0, '#C9822F'); pg.addColorStop(1, GOLD2); rr(g, bx, by + 200, Math.max(40, bw * pct), 40, 20); g.fillStyle = pg; g.fill(); }
   g.font = `700 28px ${SANS}`; g.fillStyle = INK; g.fillText(rand(d.collected), bx, by + 284);
-  g.font = `500 28px ${SANS}`; g.fillStyle = MUTED; g.textAlign = 'right'; g.fillText(`of the ${rand(d.limit)} limit`, bx + bw, by + 284); g.textAlign = 'left';
-  y = flow(g, [[`The family receives what is collected, up to ${rand(d.limit)}. Every contribution still counts, so please pay if you have not yet.`, false]], 70, by + 370, W - 140, 30, 40, '#3A4A5E');
+  g.font = `500 28px ${SANS}`; g.fillStyle = MUTED; g.textAlign = 'right'; g.fillText(sh.reached ? 'The full amount ✓' : `of the ${rand(d.limit)} limit`, bx + bw, by + 284); g.textAlign = 'left';
+  y = flow(g, [[sh.reached
+    ? `Thank you to everyone who contributed: the family receives the full ${rand(d.limit)}. If you have not paid yet, please still pay.`
+    : `The family receives what is collected, up to ${rand(d.limit)}. Every contribution still counts, so please pay if you have not yet.`, false]], 70, by + 370, W - 140, 30, 40, '#3A4A5E');
   // Due.
   const dy = y + 4;
   if (d.due) {
