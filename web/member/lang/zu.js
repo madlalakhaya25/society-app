@@ -428,4 +428,6 @@ export default {
   "Contribution {id}": "Umnikelo {id}",
   "Paid from money paid ahead": "Kukhokhwe ngemali ekhokhwe kusengaphambili",
   "Used for contribution {id}": "Isetshenziselwe umnikelo {id}",
+  "Open the app with one tap": "Vula i-app ngokuthepha kanye",
+  "In Chrome: tap the menu (three dots, top right), then “Add to Home screen” or “Install app”.": "Ku-Chrome: thepha imenyu (amachashazi amathathu, phezulu kwesokudla), bese uthi “Add to Home screen” noma “Install app”.",
 };

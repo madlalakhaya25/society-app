@@ -428,4 +428,6 @@ export default {
   "Contribution {id}": "Kabelo {id}",
   "Paid from money paid ahead": "E lefuwe ka tjhelete e lefilweng esale pele",
   "Used for contribution {id}": "E sebedisitswe bakeng sa kabelo {id}",
+  "Open the app with one tap": "Bula app ka ho tobetsa hang",
+  "In Chrome: tap the menu (three dots, top right), then “Add to Home screen” or “Install app”.": "Ho Chrome: tobetsa menu (matheba a mararo, hodimo ka ho le letona), ebe o kgetha “Add to Home screen” kapa “Install app”.",
 };
