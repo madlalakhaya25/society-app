@@ -198,7 +198,7 @@ async function home() {
     <div class="today">
       ${today('payments', 'i-pay', 'Payments to check', t.payments.length, 'fin')}
       ${today('approvals', 'i-family', 'Family changes', t.approvals.length)}
-      ${today('requests', 'i-candle', 'Support requests', t.requests.length)}${full() && openCodes().length ? today('codes', 'i-chat', 'Code requests', openCodes().length) : ''}${full() && (S.todo.credits || []).length ? today('credits', 'i-coins', 'Credit changes to confirm', S.todo.credits.length, 'fin') : ''}</div>
+      ${today('requests', 'i-candle', 'Support requests', t.requests.length)}${full() && openCodes().length ? today('codes', 'i-chat', 'Code requests', openCodes().length) : ''}${full() && (S.todo.credits || []).length ? today('credits', 'i-coins', 'Credit changes', S.todo.credits.length, 'fin') : ''}</div>
     ${full() ? '<div id="curcall"></div>' : ''}
     <h2 class="sec">Members</h2><div class="grid">
       ${tile('find', 'i-search', 'Find a member')}
