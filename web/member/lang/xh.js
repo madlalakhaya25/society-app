@@ -425,4 +425,7 @@ export default {
   "{s} seconds · about {kb} KB": "Imizuzwana eyi-{s} · malunga ne-{kb} KB",
   "Join the society": "Joyina umbutho",
   "Pay and send proof": "Hlawula kwaye uthumele ubungqina bentlawulo",
+  "Contribution {id}": "Umnikelo {id}",
+  "Paid from money paid ahead": "Kuhlawulwe ngemali ehlawulwe kwangaphambili",
+  "Used for contribution {id}": "Isetyenziselwe umnikelo {id}",
 };

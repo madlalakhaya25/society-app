@@ -659,17 +659,23 @@ async function renderHistory() {
   $('hist-list').innerHTML = ''; $('hist-credit').innerHTML = '';
   busy(true);
   try { await loadAcct(); } catch (e) { $('hist-list').innerHTML = `<p class="err">${esc(e.message || String(e))}</p>`; return; } finally { busy(false); }
-  const all = ACCT.payments.slice().sort((a, b) => ms(b.receivedAt) - ms(a.receivedAt));
+  // Contributions paid from money paid ahead are listed with the payments too, dated when the credit was used.
+  const used = (id) => (ME.creditLog || []).find((c) => c.amount < 0 && c.reason === `Used for ${id}`);
+  const fromCredit = Object.entries(ME.calls || {}).filter(([, v]) => v === 'credit').map(([id]) => {
+    const u = used(id), at = u ? u.at : null;
+    return { no: id, amount: u ? Math.abs(u.amount) : Number(SOC.levy || 0), credit: true, status: 'confirmed', receivedAt: at, paidOn: ms(at) ? new Date(ms(at)).toISOString().slice(0, 10) : '' };
+  });
+  const all = ACCT.payments.concat(fromCredit).sort((a, b) => ms(b.receivedAt) - ms(a.receivedAt));
   const label = { 'to-check': 'Being checked', confirmed: 'Confirmed', rejected: 'Not accepted' };
   const forTxt = (p) => (p.items || []).map((n) => (n === 'REG' ? t('Registration fee') : /^ADV[1-6]$/.test(n) ? t(n[3] > 1 ? '{n} contributions in advance' : '{n} contribution in advance', { n: n[3] }) : n)).join(', ');
   // A stacked list, not a table: a table squeezes the columns on a phone (and more so with large text), so words broke mid-word.
   $('hist-list').innerHTML = all.length
-    ? `<div class="plist">${all.map((p) => `<div class="prow"><div class="pl"><b>${esc(p.no)}</b><b class="pamt">R${esc(p.amount)}</b></div><div class="pfor">${esc(forTxt(p))}</div><div class="pl"><span class="muted">${esc(p.paidOn || '')}</span><span class="pst ${esc(p.status)}">${esc(t(label[p.status] || sc(p.status)))}</span></div></div>`).join('')}</div>`
+    ? `<div class="plist">${all.map((p) => `<div class="prow"><div class="pl"><b>${esc(p.no)}</b><b class="pamt">R${esc(p.amount)}</b></div><div class="pfor">${esc(p.credit ? t('Contribution {id}', { id: p.no }) : forTxt(p))}</div><div class="pl"><span class="muted">${esc(p.paidOn || '')}</span><span class="pst ${esc(p.status)}">${esc(p.credit ? t('Paid from money paid ahead') : t(label[p.status] || sc(p.status)))}</span></div></div>`).join('')}</div>`
     : `<p class="note">${esc(t('No payments yet.'))}</p>`;
   const cl = (ME.creditLog || []).slice().reverse();
   if (cl.length || Number(ME.credit) > 0) {
     $('hist-credit').innerHTML = `<h2 class="sech">${esc(t('Paid ahead: R{amount}', { amount: ME.credit || 0 }))}</h2><p class="hint">${esc(t('Money paid ahead pays your next contributions by itself.'))}</p>`
-      + (cl.length ? `<div class="plist">${cl.map((c) => `<div class="prow"><div class="pl"><span>${esc(c.reason)}</span><b class="pamt">${c.amount < 0 ? '−' : '+'}R${esc(Math.abs(c.amount))}</b></div><div class="muted">${esc(ms(c.at) ? new Date(ms(c.at)).toLocaleDateString(locale(), { day: 'numeric', month: 'short' }) : '')}</div></div>`).join('')}</div>` : '');
+      + (cl.length ? `<div class="plist">${cl.map((c) => `<div class="prow"><div class="pl"><span>${esc(/^Used for (L-\d+)$/.test(c.reason) ? t('Used for contribution {id}', { id: c.reason.slice(9) }) : c.reason)}</span><b class="pamt">${c.amount < 0 ? '−' : '+'}R${esc(Math.abs(c.amount))}</b></div><div class="muted">${esc(ms(c.at) ? new Date(ms(c.at)).toLocaleDateString(locale(), { day: 'numeric', month: 'short' }) : '')}</div></div>`).join('')}</div>` : '');
   }
 }
 
