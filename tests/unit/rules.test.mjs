@@ -91,7 +91,8 @@ test('48-hour rule: only active members who joined before the call and have not 
     { bp: 'BP-0003', status: 'waiting', joinedAt: '2026-10-01', calls: {} },
     { bp: 'BP-0004', status: 'active', joinedAt: '2026-11-18', calls: {} },
   ];
-  assert.deepStrictEqual(r.holdsDue(ms, [call], now), { 'BP-0001': 'L-0001' });
+  // BP-0004 joined while the call was open: still owes it (decided 1 Dec).
+  assert.deepStrictEqual(r.holdsDue(ms, [call], now), { 'BP-0001': 'L-0001', 'BP-0004': 'L-0001' });
   assert.deepStrictEqual(r.holdsDue(ms, [{ ...call, due: '2026-11-21T12:00:00Z' }], now), {});
 });
 

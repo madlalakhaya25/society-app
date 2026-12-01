@@ -243,9 +243,8 @@ function saIdOk(id) {
 }
 
 /**
- * Who should go on hold: members who owe an open call and have not paid it by its due date (48 hours after it opened).
- * A member owes a call when they are active, joined before it opened and (while the registration fee is in use) have paid
- * the registration fee: the same members the admins' counts and reminders use (decided 30 Nov).
+ * A member owes a call when they are active and (while the registration fee is in use) have paid the registration fee, also when
+ * they joined after it opened: the same members the admins' counts and reminders use (decided 1 Dec).
  * Returns { bp: callId } for members to put on hold.
  */
 function holdsDue(members, openCalls, now, society = {}) {
@@ -255,7 +254,6 @@ function holdsDue(members, openCalls, now, society = {}) {
     if (!due || now < due) return;
     members.forEach((m) => {
       if (m.status !== 'active' || (m.calls || {})[c.id] || out[m.bp]) return;
-      if (toMs(m.joinedAt) > toMs(c.openedAt)) return; // joined after the call opened
       if (feeInUse(society) && !regPaid(m)) return; // registration not paid: does not owe contributions yet
       out[m.bp] = c.id;
     });
