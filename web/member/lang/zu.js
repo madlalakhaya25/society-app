@@ -425,4 +425,7 @@ export default {
   "{s} seconds · about {kb} KB": "Imizuzwana engu-{s} · cishe u-{kb} KB",
   "Join the society": "Joyina inhlangano",
   "Pay and send proof": "Khokha futhi uthumele ubufakazi bokukhokha",
+  "Contribution {id}": "Umnikelo {id}",
+  "Paid from money paid ahead": "Kukhokhwe ngemali ekhokhwe kusengaphambili",
+  "Used for contribution {id}": "Isetshenziselwe umnikelo {id}",
 };

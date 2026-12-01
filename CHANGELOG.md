@@ -2,6 +2,11 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.48.3] - 2026-12-01
+
+### Changed
+- Contributions paid from money paid ahead now show with the payments: members see them in My payments ("Contribution L-0001 · Paid from money paid ahead"), admins in the member's Payments list ("Paid from credit"). The paid-ahead list says "Used for contribution L-0001".
+
 ## [1.48.2] - 2026-12-01
 
 ### Fixed

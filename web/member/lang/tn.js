@@ -425,4 +425,7 @@ export default {
   "{s} seconds · about {kb} KB": "Metsotswana e le {s} · e ka nna {kb} KB",
   "Join the society": "Tsena mo mokgatlong",
   "Pay and send proof": "Duela mme o romele bopaki jwa tuelo",
+  "Contribution {id}": "Kabelo {id}",
+  "Paid from money paid ahead": "E duetswe ka madi a a duetsweng pele",
+  "Used for contribution {id}": "E dirisitswe go duela kabelo {id}",
 };

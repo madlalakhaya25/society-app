@@ -19,7 +19,7 @@ names.forEach(([n, s], i) => {
   const m = { bp, name: n, surname: s, cell: '07' + String(21234560 + i), status: 'active', joinedAt: D('2026-11-1' + (i % 9) + 'T08:00Z'),
     regFee: paid ? { status: 'paid', paymentNo: 'P-0' + (400 + i) } : { status: 'unpaid', due: D(i === 3 ? '2026-11-20T21:59Z' : '2026-11-29T21:59Z'), paymentNo: '' },
     family: fam(f), calls: {}, credit: i === 1 ? 150 : 0, popia: { version: '2026-11-20' }, invite: { group: 'A', sentAt: D('2026-11-18T08:00Z') } };
-  if (i === 0) m.calls = { 'L-0007': { status: 'owed' } };
+  if (i === 0) { m.calls = { 'L-0007': { status: 'owed' }, 'L-0006': 'credit' }; m.credit = 75; m.creditLog = [{ amount: 150, reason: 'Paid 2 contributions in advance (P-0399)', by: 'Owner', at: D('2026-11-15T09:00Z') }, { amount: -75, reason: 'Used for L-0006', by: 'The app', at: D('2026-11-20T10:00Z') }]; } // BP-0101: L-0006 paid from money paid ahead
   if (i === 4) m.onHold = { since: D('2026-11-26T10:10Z'), callId: 'L-0007' }; // BP-0105: paid up and family listed, but on hold for L-0007
   if (i !== 9) m.rules = { version: '2026-11-27' }; // BP-0110 has not accepted the updated rules yet, so the rules screen is checked too
   put(`${P}/members/${bp}`, m);
