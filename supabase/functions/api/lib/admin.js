@@ -188,16 +188,7 @@ export const adminDecidePayment = onCall(async (req) => {
         else member.calls = { ...(member.calls || {}), [it]: 'paid' };
       });
       // Money paid in advance pays any contribution that is already open (oldest first), as if it had been there when it opened.
-      if (member.status === 'active' && (p.items || []).some((it) => rules.advanceCount([it]))) {
-        for (const c of openCalls) {
-          const amt = Number(c.amount || society.levy || 0);
-          if ((member.calls || {})[c.id] || !(amt > 0) || Number(member.credit || 0) < amt) continue;
-          member.credit = Number(member.credit) - amt;
-          member.creditLog = (member.creditLog || []).concat([{ amount: -amt, reason: `Used for ${c.id}`, by: 'The app', at: new Date() }]).slice(-20);
-          member.calls = { ...(member.calls || {}), [c.id]: 'credit' };
-          if (member.onHold && member.onHold.callId === c.id) delete member.onHold;
-        }
-      }
+      if ((p.items || []).some((it) => rules.advanceCount([it]))) payOpenFromCredit(member, openCalls, society);
       if (member.onHold && (p.items || []).includes(member.onHold.callId)) delete member.onHold;
       thanks = rules.thanksLink(society.name || 'The society', member, p);
     }
@@ -568,7 +559,7 @@ export const adminUpdateRequest = onCall(async (req) => {
       });
     });
   }
-  const usedCredit = callId ? await applyCredit(sid, callId, Number(society.levy || 0)) : 0;
+  const usedCredit = callId ? await applyCredit(sid, callId, Number(society.levy || 0), society) : 0;
   await log(sid, admin, 'Support request ' + (upd.status || 'note'), `${no} ${old.bp} ${old.person}${callId ? ' · call ' + callId + ' opened' : ''}${usedCredit ? ` · credit used for ${usedCredit} members` : ''}`);
   return { ok: true, callId };
 });
@@ -602,7 +593,7 @@ export const adminReportDeath = onCall(async (req) => {
 });
 
 /** A new contribution call is paid straight away for members whose credit covers it (for example after paying twice). */
-async function applyCredit(sid, callId, amount) {
+async function applyCredit(sid, callId, amount, society = {}) {
   if (!(amount > 0)) return 0;
   const snap = await db().collection(`societies/${sid}/members`).where('credit', '>=', amount).get();
   let n = 0;
@@ -610,15 +601,35 @@ async function applyCredit(sid, callId, amount) {
     const bp = d.data().bp;
     const used = await withMember(sid, bp, async (m) => {
       if (m.status !== 'active' || (m.calls || {})[callId] || !(Number(m.credit || 0) >= amount)) return false;
+      if (rules.feeInUse(society) && !rules.regPaid(m)) return false; // does not owe contributions until registration is paid
       m.credit = Number(m.credit) - amount;
       m.creditLog = (m.creditLog || []).concat([{ amount: -amount, reason: `Used for ${callId}`, by: 'The app', at: new Date() }]).slice(-20);
       m.calls = { ...(m.calls || {}), [callId]: 'credit' };
+      if (m.onHold && m.onHold.callId === callId) delete m.onHold; // paid now, so the hold for this call ends
       return true;
     });
     if (used) n++;
   }
   return n;
 }
+
+/** Pay a member's open contributions (oldest first) from their credit, inside a member transaction. Returns the call ids paid. */
+function payOpenFromCredit(m, openCalls, society) {
+  const paid = [];
+  if (m.status !== 'active' || (rules.feeInUse(society) && !rules.regPaid(m))) return paid; // owes contributions only once registration is paid
+  for (const c of openCalls) {
+    const amt = Number(c.amount || society.levy || 0);
+    if ((m.calls || {})[c.id] || !(amt > 0) || Number(m.credit || 0) < amt) continue;
+    m.credit = Number(m.credit) - amt;
+    m.creditLog = (m.creditLog || []).concat([{ amount: -amt, reason: `Used for ${c.id}`, by: 'The app', at: new Date() }]).slice(-20);
+    m.calls = { ...(m.calls || {}), [c.id]: 'credit' };
+    if (m.onHold && m.onHold.callId === c.id) delete m.onHold;
+    paid.push(c.id);
+  }
+  return paid;
+}
+const openCallsOldestFirst = async (sid) => (await db().collection(`societies/${sid}/calls`).where('open', '==', true).get()).docs
+  .map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => rules.toMs(a.openedAt) - rules.toMs(b.openedAt));
 
 /** Full admins: add credit to a member (for example "paid twice"). It pays their next contribution call automatically. */
 export const adminAddCredit = onCall(async (req) => {
@@ -640,13 +651,16 @@ export const adminAddCredit = onCall(async (req) => {
       if (!pay.exists || pay.data().bp !== B) fail(`${reference} is not a payment of ${B}. Check the number.`);
     }
   }
-  await withMember(sid, B, async (m) => {
+  const [open, society] = await Promise.all([openCallsOldestFirst(sid), db().doc(`societies/${sid}`).get().then((d) => d.data() || {})]);
+  const usedFor = await withMember(sid, B, async (m) => {
     if (amt < 0 && Number(m.credit || 0) + amt < 0) fail(`${B} only has R${Number(m.credit || 0)} credit, so R${-amt} cannot be taken off.`);
     m.credit = Number(m.credit || 0) + amt;
     m.creditLog = (m.creditLog || []).concat([{ amount: amt, reason: why, ref: reference || undefined, by: admin.name, at: new Date() }]).slice(-20);
+    // Added credit pays an open contribution at once, as a confirmed "paid in advance" payment does.
+    return amt > 0 ? payOpenFromCredit(m, open, society) : [];
   });
-  await log(sid, admin, amt < 0 ? 'Removed credit' : 'Added credit', `${B} R${Math.abs(amt)}: ${why}${reference ? ' (' + reference + ')' : ''}`);
-  return { ok: true };
+  await log(sid, admin, amt < 0 ? 'Removed credit' : 'Added credit', `${B} R${Math.abs(amt)}: ${why}${reference ? ' (' + reference + ')' : ''}${usedFor.length ? ' · used for ' + usedFor.join(', ') : ''}`);
+  return { ok: true, usedFor };
 });
 
 export const adminCloseCall = onCall(async (req) => {
@@ -885,8 +899,12 @@ export const adminRegExtend = onCall(async (req) => {
 
 /** Every 30 minutes: members who have not paid an open contribution after 48 hours go on hold. */
 async function applyHolds(sid, now = Date.now()) {
-  const calls = (await db().collection(`societies/${sid}/calls`).where('open', '==', true).get()).docs.map((d) => ({ id: d.id, ...d.data() }));
+  const calls = await openCallsOldestFirst(sid);
   if (!calls.length) return 0;
+  // Members whose credit (money paid ahead) covers an open contribution are paid from it first, oldest contribution
+  // first, so nobody with enough credit is put on hold (for example credit an admin added after the call opened).
+  const soc = (await db().doc(`societies/${sid}`).get()).data() || {};
+  for (const c of calls) await applyCredit(sid, c.id, Number(c.amount || soc.levy || 0), soc);
   const [mSnap, sSnap] = await Promise.all([db().collection(`societies/${sid}/members`).where('status', '==', 'active').get(), db().doc(`societies/${sid}`).get()]);
   const members = mSnap.docs.map((d) => d.data());
   const due = rules.holdsDue(members.filter((m) => !m.onHold), calls, now, sSnap.data() || {});
