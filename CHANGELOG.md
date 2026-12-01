@@ -2,6 +2,19 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.52.0] - 2026-12-01
+
+### Added
+- Money check remembers what is dealt with. "Save this check" keeps the matched statement lines (and marks their payments as seen), and "Dealt with…" saves a short note on any line or app payment, for example "BP-0157 extra R125, kept by the fund". These are not shown as problems again; they are listed under "Dealt with before", where a saved line can be put back on the list.
+- A new group, "In the bank, waiting for a check", lists bank lines that match a payment still waiting for a second admin, so it can be confirmed.
+
+### Changed
+- Better matching:
+  - R5 either way counts as the same payment (an R70 deposit for R75, or R70 for the R65 registration fee).
+  - When amounts are equally close, the closest date wins.
+  - Two bank lines can be one payment (R65 + R10 for R75), and one bank line can be up to four payments of the same member.
+  - A first initial picks the member ("Z Ndlela" is Zamandlela, not Mabusi). A name shared by members with no initial is listed as "More than one member has this name" instead of being guessed.
+
 ## [1.51.1] - 2026-12-01
 
 ### Added

@@ -16,6 +16,9 @@ export const adminMoneyFigures = onCall(async (req) => {
   const { sid } = req.data || {};
   const { society } = await asAdmin(req, sid, { full: true });
   const pays = (await db().collection(`societies/${sid}/payments`).where('status', '==', 'confirmed').get()).docs.map((d) => d.data());
+  const waiting = (await db().collection(`societies/${sid}/payments`).where('status', '==', 'to-check').get()).docs.map((d) => payRow(d.data()));
+  // Statement lines (and app payments) an admin saved as dealt with: the money check does not show them as problems again.
+  const settled = Object.fromEntries((await db().collection(`societies/${sid}/statementLines`).get()).docs.map((d) => [d.id, { payNos: d.data().payNos || [], bp: d.data().bp || '', note: d.data().note || '', by: d.data().by || '' }]));
   const members = (await db().collection(`societies/${sid}/members`).get()).docs.map((d) => d.data());
   const calls = (await db().collection(`societies/${sid}/calls`).get()).docs.map((d) => d.data());
   const entries = [];
@@ -29,6 +32,7 @@ export const adminMoneyFigures = onCall(async (req) => {
   }
   return {
     regFee: Number(society.regFee || 0), levy: Number(society.levy || 0), coverFrom: String(society.coverFrom || ''),
+    waiting, settled,
     payments: pays.map(payRow)
       .sort((a, b) => (a.paidOn < b.paidOn ? -1 : a.paidOn > b.paidOn ? 1 : a.no < b.no ? -1 : 1)),
     creditEntries: entries, creditNow, creditMembers, advance: advanceFigures({ members, calls, payments: pays.map(payRow), levy: society.levy, today: saToday(), society }).pot,
@@ -67,6 +71,37 @@ export const adminMarkSeen = onCall(async (req) => {
   }
   await log(sid, admin, 'Marked payments as seen on the bank statement', `${n} payments, statement ${from} to ${to}`);
   return { ok: true, marked: n };
+});
+
+/**
+ * Save statement lines (or app payments, key "pay-P-…") as dealt with, so the money check does not show them again.
+ * lines: [{ key, d, desc, amount, payNos, bp, note }]. A note only: nothing about the money changes. undo: remove one key.
+ */
+export const adminSettleLines = onCall(async (req) => {
+  const { sid, lines, undo } = req.data || {};
+  const { admin } = await asAdmin(req, sid, { full: true });
+  const KEY = /^(L[0-9a-f]{16}|pay-P-\d{4,6})$/;
+  if (undo) {
+    if (!KEY.test(String(undo))) fail('Unknown line.');
+    await db().doc(`societies/${sid}/statementLines/${undo}`).delete();
+    await log(sid, admin, 'Money check: line back on the list', String(undo));
+    return { ok: true, removed: 1 };
+  }
+  const list = Array.isArray(lines) ? lines : [];
+  if (!list.length || list.length > 600) fail('Choose up to 600 lines.');
+  const clean = list.map((l) => ({
+    key: String(l.key || ''), d: rules.validPastDate(String(l.d || ''), 2020) ? String(l.d) : '', desc: String(l.desc || '').replace(/\s+/g, ' ').trim().slice(0, 160),
+    amount: Math.round(Number(l.amount || 0) * 100) / 100, payNos: (Array.isArray(l.payNos) ? l.payNos : []).map(String).filter((n) => /^P-\d{4,6}$/.test(n)).slice(0, 5),
+    bp: /^BP-\d{4}$/.test(String(l.bp || '')) ? String(l.bp) : '', note: String(l.note || '').replace(/\s+/g, ' ').trim().slice(0, 160),
+  }));
+  if (!clean.every((l) => KEY.test(l.key))) fail('Unknown line.');
+  if (clean.some((l) => !l.payNos.length && l.note.length < 3)) fail('Say what the line is, for example "BP-0157 extra R125, kept by the fund".');
+  for (let i = 0; i < clean.length; i += 20) {
+    await Promise.all(clean.slice(i, i + 20).map((l) => db().doc(`societies/${sid}/statementLines/${l.key}`).set({ ...l, by: admin.name, byEmail: admin.email, at: new Date() })));
+  }
+  const notes = clean.filter((l) => l.note);
+  await log(sid, admin, 'Money check: lines dealt with', `${clean.length} line(s)${notes.length === 1 ? `: R${notes[0].amount} ${notes[0].desc}: ${notes[0].note}` : ''}`);
+  return { ok: true, saved: clean.length };
 });
 
 /* ---------------- the money ledger ---------------- */

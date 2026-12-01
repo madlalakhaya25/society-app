@@ -2,7 +2,7 @@
 // Money check: reading a bank statement and comparing it with the app's payments. Made-up people and amounts only.
 import test from 'node:test';
 import assert from 'node:assert';
-import { parseStatement, reconcile, bpIn, isoDate } from '../../web/admin/reconcile.js';
+import { parseStatement, reconcile, bpIn, isoDate, lineKey } from '../../web/admin/reconcile.js';
 
 const ROWS = [
   'Statement Information',
@@ -69,7 +69,7 @@ test('lines are matched to payments, and what is left is grouped', () => {
   assert.deepStrictEqual(r.seen.sort(), ['P-0001', 'P-0002', 'P-0003', 'P-0005']);
   assert.strictEqual(r.matched.find((m) => m.nos[0] === 'P-0002').n, 1, 'matched by name, although the app calls it cash to an admin');
   assert.strictEqual(r.matched.find((m) => m.nos[0] === 'P-0003').extra, 5, 'R5 on top of a deposit is allowed');
-  assert.deepStrictEqual(Object.fromEntries(Object.entries(r.groups).map(([k, v]) => [k, v.map((x) => x.amount)])), { A: [75], B: [65], C: [20], D: [10], E: [65] });
+  assert.deepStrictEqual(Object.fromEntries(Object.entries(r.groups).map(([k, v]) => [k, v.map((x) => x.amount)])), { A: [75], B: [65], C: [20], D: [10], E: [65], W: [], S: [] });
   assert.strictEqual(r.groups.A[0].bp, 'BP-0009');
   assert.strictEqual(r.groups.E[0].bp, 'BP-0005');
 });
@@ -102,4 +102,47 @@ test('payments outside the statement dates are left out of the comparison', () =
   const f = { ...FIGURES, payments: FIGURES.payments.concat([{ no: 'P-0099', bp: 'BP-0003', amount: 75, paidOn: '2026-12-15', method: 'EFT', k: 'L' }]) };
   const r = reconcile({ parsed: parseStatement(ROWS), figures: f, roster: ROSTER, coverFrom: '2026-11-23' });
   assert.strictEqual(r.totals.appPaid, 335);
+});
+
+const ROWS2 = [
+  'From Date:  01/12/2026  Opening Balance:  R100.00',
+  '01/12/2026  Payment Received: Bp0028  Payment Received  65.00  165.00',
+  '01/12/2026  Payment Received: Bp-0028  Payment Received  10.00  175.00',
+  '01/12/2026  Payment Received: Bp 0030  Payment Received  150.00  325.00',
+  '01/12/2026  Cash Deposit: Bp0031 Dsr Testville  Cash Deposit  70.00  -0.98  394.02',
+  '01/12/2026  Payment Received: Z Ndlela  Payment Received  75.00  469.02',
+  '01/12/2026  Payment Received: Bp0033  Payment Received  75.00  544.02',
+  '01/12/2026  Payment Received: Bp0034  Payment Received  75.00  619.02',
+];
+const ROSTER2 = [{ bp: 'BP-0028', n: 'Modi', s: 'Test' }, { bp: 'BP-0030', n: 'Anna', s: 'Test' }, { bp: 'BP-0031', n: 'Lindi', s: 'Test' },
+  { bp: 'BP-0040', n: 'Mabusi', s: 'Ndlela' }, { bp: 'BP-0041', n: 'Zamandlela', s: 'Ndlela' }, { bp: 'BP-0033', n: 'Waiting', s: 'Test' }, { bp: 'BP-0034', n: 'Done', s: 'Test' }];
+const pay = (no, bp, amount, k = 'L') => ({ no, bp, amount, paidOn: '2026-12-01', method: 'EFT', k });
+
+test('money check: split and uneven payments, initials, waiting payments and lines dealt with before', () => {
+  const parsed = parseStatement(ROWS2);
+  const doneKey = lineKey(parsed.lines.find((l) => /Bp0034/.test(l.desc)));
+  const figures = {
+    regFee: 65, levy: 75,
+    payments: [pay('P-0001', 'BP-0028', 75), pay('P-0002', 'BP-0030', 75), pay('P-0003', 'BP-0030', 75, 'A'), pay('P-0004', 'BP-0031', 75), pay('P-0005', 'BP-0034', 75), { ...pay('P-0006', 'BP-0030', 65, 'R'), paidOn: '2026-11-20', seen: true }],
+    waiting: [pay('P-0009', 'BP-0033', 75)],
+    settled: { [doneKey]: { payNos: ['P-0005'], bp: 'BP-0034', note: 'Checked by hand' } },
+  };
+  const r = reconcile({ parsed, figures, roster: ROSTER2, coverFrom: '2026-11-23' });
+  const by = (no) => r.matched.filter((m) => m.nos.includes(no));
+  assert.strictEqual(by('P-0001').length, 2, 'R65 + R10 in the bank is the one R75 payment');
+  assert.deepStrictEqual(by('P-0002')[0].nos.sort(), ['P-0002', 'P-0003'], 'R150 in the bank is two R75 payments');
+  assert.strictEqual(by('P-0004')[0].extra, -5, 'R70 deposited for R75 is within R5');
+  assert.deepStrictEqual(r.groups.A.map((x) => x.bp), ['BP-0041'], '"Z Ndlela" is Zamandlela, not Mabusi');
+  assert.deepStrictEqual(r.groups.W.map((x) => x.have), ['P-0009 R75'], 'a payment waiting for a check is found');
+  assert.deepStrictEqual(r.groups.S.map((x) => x.todo), ['Checked by hand'], 'a line saved as dealt with is not a problem again');
+  assert.deepStrictEqual(r.groups.E, [], 'P-0005 is accounted for by the saved line');
+  assert.ok(!r.seen.includes('P-0009'), 'waiting payments are not marked as seen');
+  assert.strictEqual(lineKey(parsed.lines[0]), lineKey({ ...parsed.lines[0] }), 'the same line gives the same key');
+  assert.notStrictEqual(lineKey(parsed.lines[5]), lineKey(parsed.lines[6]), 'same amount, different line, different key');
+});
+
+test('money check: a name shared by members with no initial is not guessed', () => {
+  const parsed = parseStatement(['From Date:  01/12/2026  Opening Balance:  R0.00', '01/12/2026  Payment Received: Ndlela  Payment Received  75.00  75.00']);
+  const r = reconcile({ parsed, figures: { regFee: 65, levy: 75, payments: [] }, roster: ROSTER2, coverFrom: '2026-11-23' });
+  assert.strictEqual(r.groups.C.length, 1); assert.match(r.groups.C[0].todo, /More than one member/);
 });

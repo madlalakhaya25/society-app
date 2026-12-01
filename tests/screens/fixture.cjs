@@ -87,6 +87,7 @@ const actions = {
   adminDeposits: { open: [{ id: 'd1', date: '2026-11-21', desc: 'PAYSHAP ZULU', amount: 65, group: 'PayShap', hint: 'BP-0103?', status: 'open' }, { id: 'd2', date: '2026-11-22', desc: 'CASH DEP VOSLOORUS', amount: 280, group: 'Cash', hint: '', status: 'open' }], total: 345, done: 1 },
   adminDuplicates: { pairs: [{ a: roster[0], b: roster[1], why: 'Same cellphone' }], total: 1 },
   adminMoneyFigures: { regFee: 65, levy: 75, coverFrom: '2026-11-23', creditNow: 150, creditMembers: 1,
+    waiting: [{ no: 'P-0452', bp: 'BP-0101', amount: 150, paidOn: '2026-11-25', method: 'EFT', k: 'L' }], settled: {},
     payments: [
       { no: 'P-0401', bp: 'BP-0101', amount: 65, paidOn: '2026-11-10', method: 'EFT / app', k: 'R', seen: false },
       { no: 'P-0402', bp: 'BP-0102', amount: 65, paidOn: '2026-11-11', method: 'Cash to an admin', k: 'R', seen: false },
