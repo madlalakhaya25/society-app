@@ -313,3 +313,12 @@ a.btn{text-decoration:none;padding-top:12px}
   .btn,.tile{transition:none}
   .nudge{animation:none}
 }
+/* How much did you pay: quick amount buttons fill the box, and lines show where the money goes (money.js) */
+.qbtns{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 4px}
+.qbtns .mini{flex:1 1 auto;min-height:48px;padding:0 12px;border-radius:12px;background:var(--card);color:var(--navy);border:2px solid var(--navy);font:inherit;font-size:16px;font-weight:700;cursor:pointer}
+.qbtns .mini:active{background:var(--soft)}
+ul.plan{list-style:none;margin:6px 0 8px;padding:10px 12px;background:var(--soft);border-radius:12px;font-size:16px;line-height:1.45}
+ul.plan li{padding:2px 0}
+ul.plan li b{display:inline-block;width:1.4em}
+.pl-ok b{color:var(--ok)}.pl-no b{color:var(--bad)}.pl-ahead b,.pl-fund b{color:var(--navy)}
+.pl-no{font-weight:700}

@@ -2,6 +2,19 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.51.0] - 2026-12-01
+
+### Added
+- Members: "Pay a contribution" now asks how much you paid. The order is: what you owe (a list and the total), the account to pay into with your reference, how much you paid (quick buttons such as "What you owe R140", "+1 ahead R215", or "1 ahead" to "6 ahead" when nothing is owed, and a box you can type over), then how, the date and the proof. Lines show in your language what the amount pays: registration first, then the oldest contribution, then the rest kept for your next contributions.
+- Payment history says "An admin recorded it for you" on payments an admin recorded.
+- isiZulu, isiXhosa, Sesotho and Setswana for all new text.
+
+### Changed
+- The tick boxes and the "Pay ahead" dropdown are gone from the member page. The server works out what the amount is for (everything owed, oldest first; with nothing owed, paid ahead), stores the split, and refuses an amount that would take a member past 6 contributions of credit.
+- The "6 in advance" count is only used when items are chosen by hand; otherwise the credit limit in rand decides.
+- `money.js` (where a payment's money goes) is now the same file on both sites, checked by the tests and CI.
+- How-to video "Pay and send proof" updated.
+
 ## [1.50.0] - 2026-12-01
 
 ### Added
