@@ -5,6 +5,7 @@ import { call, member, db, doc, getDoc, collection, query, where, getDocs, VERSI
 import { SOCIETY_ID, SOCIETY_NAME, LANGUAGE_PICKER } from './config.js';
 import { applyLook, setSocietyLook, chooseLook, hasOwnLook, lookPicker } from './ui.js';
 import { LANGS, startLang, setLang, watch, getLang, locale, toEnglish, t } from './i18n.js';
+import { planFor, defaultItems, quickSteps, ROUND } from './money.js';
 
 const $ = (id) => document.getElementById(id);
 /** Sentence case for a stored word such as "pending": first letter capital, dashes as spaces. */
@@ -514,10 +515,32 @@ function trackHtml(list) {
   return '<h2 class="sech" style="margin-top:6px">My payments</h2>' + card(recent[0]) + `<button class="link inl" type="button" data-go="history">${esc(t('All my payments ({n})', { n: list.length }))}</button>`;
 }
 const partTxt = (o) => (o.part > 0 ? ` <span class="muted">(${esc(t('R{n} already paid', { n: o.part }))})</span>` : '');
-const payItems = () => OWED.filter((o, i) => document.querySelector(`#pay-owed input[data-i="${i}"]`)?.checked);
-let ADVMAX = 0;
-const advN = () => Number(document.getElementById('pay-adv')?.value || 0);
-const payTotal = () => payItems().reduce((t, o) => t + o.amount, 0) + advN() * Number(SOC.levy || 0);
+let ROOM = 0;
+const payAmount = () => Number(String($('pay-amt').value || '').replace(',', '.').replace(/[^\d.]/g, ''));
+const payPlanItems = () => defaultItems(OWED, payAmount(), SOC.levy);
+/** Where the money goes, in plain lines in the member's language (the same rule the server uses, money.js). */
+function payPlanLines(plan) {
+  const took = plan.took || {}, out = [];
+  (plan.paid || []).forEach((it) => out.push(['ok', it === 'REG' ? t('R{amount} for the registration fee', { amount: took[it] }) : t('R{amount} for contribution {id}', { amount: took[it], id: it })]));
+  Object.entries(plan.short || {}).forEach(([it, rest]) => out.push(['no', took[it] > 0
+    ? (it === 'REG' ? t('R{amount} towards the registration fee: R{rest} still to pay', { amount: took[it], rest }) : t('R{amount} towards contribution {id}: R{rest} still to pay', { amount: took[it], id: it, rest }))
+    : (it === 'REG' ? t('The registration fee is not paid yet: R{rest} still to pay', { rest }) : t('Contribution {id} is not paid yet: R{rest} still to pay', { id: it, rest }))]));
+  const l = Number(SOC.levy || 0), c = Number(plan.credit || 0), n = l > 0 && c % l === 0 ? c / l : 0;
+  if (c > 0) out.push(['ahead', n === 1 ? t('R{amount} kept for your next contribution', { amount: c }) : n > 1 ? t('R{amount} kept for your next {n} contributions', { amount: c, n }) : t('R{amount} kept for later contributions', { amount: c })]);
+  if (plan.roundup > 0) out.push(['fund', t('R{amount} round-up kept by the fund', { amount: plan.roundup })]);
+  return out;
+}
+const MARK = { ok: '✓', no: '…', ahead: '➜', fund: '+' };
+function payShow() {
+  const a = payAmount(), box = $('pay-plan');
+  if (!(a > 0)) { box.innerHTML = ''; return; }
+  const its = payPlanItems();
+  if (!its.length) { box.innerHTML = ''; return; }
+  const plan = planFor(a, its, OWED, { regFee: SOC.regFee, levy: SOC.levy });
+  const over = plan.credit > ROOM + ROUND;
+  box.innerHTML = `<ul class="plan">${payPlanLines(plan).map(([k, x]) => `<li class="pl-${k}"><b aria-hidden="true">${MARK[k]}</b> ${esc(x)}</li>`).join('')}</ul>`
+    + (over ? `<p class="err" style="display:block">${esc(t('That is more than you can pay ahead now: at most R{n}.', { n: ROOM }))}</p>` : '');
+}
 async function renderPay() {
   $('e-pay').textContent = ''; clearPick('pay');
   $('pay-who').textContent = `${ME.bp} · ${mask(ME.name + ' ' + ME.surname)}`;
@@ -534,24 +557,27 @@ async function renderPay() {
     OWED = [];
     // Part payments already confirmed (a short payment stays unpaid until topped up): only the rest is still to pay.
     const partOf = (no) => Math.max(0, Number((ME.part || {})[no] || 0));
-    const waitingAdv = mine.docs.reduce((t, d) => { const p = d.data(); return t + (p.status === 'to-check' ? (p.items || []).filter((x) => /^ADV[1-6]$/.test(x)).map((x) => Number(x[3])).reduce((a, b) => a + b, 0) : 0); }, 0);
+    // Credit that payments waiting for a check would add (their stored plan, or ADVn for older ones): at most 6 contributions held.
     const levy = Number(SOC.levy || 0), paused = ME.status === 'active' && Number(SOC.regFee) > 0 && SOC.regFeeLive !== false && (ME.regFee || {}).status !== 'paid' && (ME.regFee || {}).due && ME.regFee.due.toMillis && ME.regFee.due.toMillis() < Date.now();
-    ADVMAX = levy > 0 && ME.status === 'active' && !paused ? Math.max(0, 6 - Math.floor(Number(ME.credit || 0) / levy) - waitingAdv) : 0;
+    const waitingCredit = mine.docs.reduce((t, d) => { const p = d.data(); if (p.status !== 'to-check') return t; return t + (p.plan ? Number(p.plan.credit || 0) : (p.items || []).filter((x) => /^ADV[1-6]$/.test(x)).reduce((a, x) => a + Number(x[3]) * levy, 0)); }, 0);
+    ROOM = levy > 0 && ME.status === 'active' ? Math.max(0, 6 * levy - Number(ME.credit || 0) - waitingCredit) : 0;
+    const canAhead = ROOM >= levy && levy > 0 && !paused;
     if (Number(SOC.regFee) > 0 && ME.status === 'active' && (ME.regFee || {}).status !== 'paid' && !pending.has('REG')) {
       const due = (ME.regFee || {}).due, ms = due && due.toMillis ? due.toMillis() : 0;
       const when = ms ? new Date(ms).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' }) : '';
       OWED.push({ no: 'REG', label: 'Once-off registration fee' + (when ? (ms < Date.now() ? ` (was due by ${when})` : ` (pay by ${when})`) : ''), amount: Number(SOC.regFee) - partOf('REG'), part: partOf('REG') });
     }
-    calls.docs.forEach((d) => { const c = d.data(); if (!(ME.calls || {})[d.id] && !pending.has(d.id) && ME.status === 'active') OWED.push({ no: d.id, label: `Bereavement contribution for the late ${c.person}`, amount: Number(c.amount || SOC.levy) - partOf(d.id), part: partOf(d.id) }); });
-    // Exactly one thing owed: no list to tick, just a line with the amount (a hidden ticked box keeps the totals working).
-    $('pay-owed').innerHTML = OWED.length === 1
-      ? `<p class="oneowe"><span class="amt">R${esc(OWED[0].amount)}</span> · <span>${esc(OWED[0].label)}</span>${partTxt(OWED[0])}<input type="checkbox" data-i="0" checked hidden></p>`
-      : OWED.map((o, i) => `<label class="check"><input type="checkbox" data-i="${i}" checked><span><span class="amt">R${esc(o.amount)}</span> · <span>${esc(o.label)}</span>${partTxt(o)}</span></label>`).join('');
-    $('pay-adv-box').classList.toggle('hide', !ADVMAX);
-    $('pay-adv-box').innerHTML = ADVMAX ? `<div id="adv-body"><label class="field">Pay ahead (optional)<select id="pay-adv"><option value="0">No, only what is due</option>${Array.from({ length: ADVMAX }, (_, i) => `<option value="${i + 1}">${i + 1} contribution${i ? 's' : ''} in advance (R${(i + 1) * levy})</option>`).join('')}</select></label><p class="hint">Money paid ahead pays your next contributions by itself. You can hold up to 6 at a time.</p></div>` : '';
-    $('pay-uptodate').classList.toggle('hide', !(OWED.length === 0 && ADVMAX > 0));
+    // Oldest contribution first: the order the money pays them in (the server's rule).
+    calls.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (ms(a.openedAt) - ms(b.openedAt)) || String(a.id).localeCompare(String(b.id))).forEach((c) => {
+      const full = Number(c.amount || SOC.levy);
+      if (!(ME.calls || {})[c.id] && !pending.has(c.id) && ME.status === 'active') OWED.push({ no: c.id, label: `Bereavement contribution for the late ${c.person}`, amount: full - partOf(c.id), full, part: partOf(c.id) });
+    });
+    OWED.forEach((o) => { if (o.no === 'REG') o.full = Number(SOC.regFee); });
+    // What they owe, as a list (no ticks): the amount they type pays it in this order.
+    $('pay-owed').innerHTML = OWED.map((o) => `<p class="oneowe"><span class="amt">R${esc(o.amount)}</span> · <span>${esc(o.label)}</span>${partTxt(o)}</p>`).join('');
+    $('pay-uptodate').classList.toggle('hide', !(OWED.length === 0 && canAhead));
     $('pay-uptodate').textContent = t('You are up to date.') + ' ' + t('Pay ahead so you do not have to pay each time someone passes away.');
-    $('pay-none').classList.toggle('hide', OWED.length > 0 || ADVMAX > 0);
+    $('pay-none').classList.toggle('hide', OWED.length > 0 || canAhead);
     $('pay-track').innerHTML = trackHtml(mine.docs.map((d) => d.data()));
     const notes = [((ME.regFee || {}).status === 'paid' ? 'Already paid: Registration fee.' : ''), (pendNos.length ? `Waiting for an admin to check: ${esc(pendNos.join(', '))}.` : '')].filter(Boolean);
     $('pay-other').innerHTML = notes.length ? `<div class="note">${notes.join('<br>')}</div>` : '';
@@ -559,24 +585,32 @@ async function renderPay() {
     $('pay-bank').innerHTML = `<div class="refbig"><span>${esc(t('Your payment reference'))}</span><b>${esc(ME.bp)}</b><button class="cpy" type="button" data-copy="${esc(ME.bp)}" aria-label="Copy the reference">Copy</button><p>${esc(t('Type this as the reference when you pay, so we can find your payment on the bank statement.'))}</p></div>` + [['Bank', b.bank], ['Account name', b.accountName], ['Account no.', b.accountNumber, 1], ['Branch code', b.branchCode]]
       .filter((x) => x[1]).map((x) => `<div class="bk${x[2] ? ' hascpy' : ''}"><span>${esc(x[0])}</span><b>${esc(x[1])}</b>${x[2] ? `<button class="cpy" type="button" data-copy="${esc(x[1])}" aria-label="Copy ${esc(x[0])}">Copy</button>` : ''}</div>`).join('');
     $('pay-date').value = today(); $('pay-date').max = today();
-    const sum = () => { $('pay-total').textContent = 'R' + payTotal(); document.querySelector('#v-pay .totalbar').classList.toggle('hide', !payTotal()); };
-    $('pay-owed').onchange = sum; $('pay-adv-box').onchange = sum; sum();
-    $('pay-steps').classList.toggle('hide', !OWED.length && !ADVMAX);
+    const owedTotal = OWED.reduce((t, o) => t + o.amount, 0);
+    $('pay-total').textContent = 'R' + owedTotal; document.querySelector('#v-pay .totalbar').classList.toggle('hide', !owedTotal);
+    // Quick amounts fill the box (what you owe, then more ahead); the box can always be typed over.
+    const quick = quickSteps({ owed: OWED, levy, room: canAhead ? ROOM : 0 });
+    $('pay-quick').innerHTML = quick.map((q, k) => `<button class="mini alt" type="button" data-q="${k}">${esc(q.n === 0 ? t('What you owe R{n}', { n: q.amount }) : q.owed ? t('+{n} ahead R{amount}', { n: q.n, amount: q.amount }) : t('{n} ahead R{amount}', { n: q.n, amount: q.amount }))}</button>`).join('');
+    $('pay-quick').querySelectorAll('[data-q]').forEach((b) => { b.onclick = () => { $('pay-amt').value = quick[Number(b.dataset.q)].amount; payShow(); }; });
+    $('pay-amt').value = owedTotal || (canAhead ? levy : '');
+    $('pay-amt').oninput = payShow; payShow();
+    $('pay-steps').classList.toggle('hide', !OWED.length && !canAhead);
   } finally { busy(false); }
 }
 $('b-pay').onclick = async () => {
   $('e-pay').textContent = '';
   try {
-    const chosen = payItems(), items = chosen.map((o) => o.no);
-    if (advN()) items.push('ADV' + advN());
-    if (!items.length) throw new Error('Please tick what you paid for.');
+    const amount = payAmount();
+    if (!(amount > 0)) throw new Error(t('Type the amount you paid.'));
+    const items = payPlanItems();
     if (!$('pay-date').value) throw new Error('Please choose the date you paid.');
     const how = document.querySelector('input[name="pay-how"]:checked');
     if (!how) throw new Error('Please choose how you paid.');
     const file = await readFile('pay');
-    const r = await run('submitPayment', { rid: rid(), items, amount: payTotal(), paidOn: $('pay-date').value, method: how.value, file }, 'Sending your proof of payment…');
+    // Only the amount is sent: the server uses it for what is owed (oldest first), or as paid ahead.
+    const r = await run('submitPayment', { rid: rid(), amount, paidOn: $('pay-date').value, method: how.value, file }, 'Sending your proof of payment…');
     clearPick('pay'); SHARED = null;
-    const what = chosen.map((o) => (o.no === 'REG' ? t('the registration fee') : o.no)).concat(advN() ? [t(advN() > 1 ? '{n} contributions in advance' : '{n} contribution in advance', { n: advN() })] : []).join(', ');
+    const adv = items.map((x) => /^ADV([1-6])$/.exec(x)).filter(Boolean).map((m) => Number(m[1]))[0] || 0;
+    const what = items.filter((x) => !/^ADV/.test(x)).map((x) => (x === 'REG' ? t('the registration fee') : x)).concat(adv ? [t(adv > 1 ? '{n} contributions in advance' : '{n} contribution in advance', { n: adv })] : []).join(', ');
     done(t('Payment received'), t('Payment {no} received', { no: r.payNo }), t('R{amount} for {what}. Membership: {bp}.', { amount: r.amount, what, bp: ME.bp }),
       t('An admin will check your proof of payment and mark it as paid. Please keep your payment number.'));
   } catch (e) { fail('e-pay', e); }
@@ -680,7 +714,7 @@ async function renderHistory() {
   };
   // A stacked list, not a table: a table squeezes the columns on a phone (and more so with large text), so words broke mid-word.
   $('hist-list').innerHTML = all.length
-    ? `<div class="plist">${all.map((p) => `<div class="prow"><div class="pl"><b>${esc(p.no)}</b><b class="pamt">R${esc(p.amount)}</b></div><div class="pfor">${esc(p.credit ? t('Contribution {id}', { id: p.no }) : forTxt(p))}${appliedTxt(p)}</div><div class="pl"><span class="muted">${esc(p.paidOn || '')}</span><span class="pst ${esc(p.status)}">${esc(p.credit ? t('Paid from money paid ahead') : t(label[p.status] || sc(p.status)))}</span></div></div>`).join('')}</div>`
+    ? `<div class="plist">${all.map((p) => `<div class="prow"><div class="pl"><b>${esc(p.no)}</b><b class="pamt">R${esc(p.amount)}</b></div><div class="pfor">${esc(p.credit ? t('Contribution {id}', { id: p.no }) : forTxt(p))}${appliedTxt(p)}${p.recordedBy ? ' · ' + esc(t('An admin recorded it for you')) : ''}</div><div class="pl"><span class="muted">${esc(p.paidOn || '')}</span><span class="pst ${esc(p.status)}">${esc(p.credit ? t('Paid from money paid ahead') : t(label[p.status] || sc(p.status)))}</span></div></div>`).join('')}</div>`
     : `<p class="note">${esc(t('No payments yet.'))}</p>`;
   const cl = (ME.creditLog || []).slice().reverse();
   if (cl.length || Number(ME.credit) > 0) {

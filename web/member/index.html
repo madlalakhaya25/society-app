@@ -208,14 +208,16 @@
     <div id="pay-none" class="ok hide">Nothing to pay right now. Thank you!</div>
     <p id="pay-uptodate" class="ok hide"></p>
     <div id="pay-steps">
-    <h2 class="step"><span class="sn" aria-hidden="true">1</span>What you are paying for</h2>
     <div id="pay-owed"></div>
-    <div id="pay-adv-box" class="hide"></div>
     <div class="totalbar"><span>Total to pay</span><b id="pay-total" aria-live="polite">R0</b></div>
-    <h2 class="step"><span class="sn" aria-hidden="true">2</span>Pay into this account</h2>
+    <h2 class="step"><span class="sn" aria-hidden="true">1</span>Pay into this account</h2>
     <div class="bank" id="pay-bank" aria-label="Bank details"></div>
     <p class="hint hide" id="pay-copy-help" role="status" aria-live="polite"></p>
     <p class="hint" style="margin-top:10px"><b>Our bank account never changes.</b> Never pay into any other account, even if someone sends you new details.</p>
+    <h2 class="step"><span class="sn" aria-hidden="true">2</span>How much did you pay?</h2>
+    <div class="qbtns" id="pay-quick"></div>
+    <div class="field"><label for="pay-amt">Amount you paid (R)</label><input id="pay-amt" type="text" inputmode="decimal" autocomplete="off"></div>
+    <div id="pay-plan" aria-live="polite"></div>
     <h2 class="step"><span class="sn" aria-hidden="true">3</span>Tell us you paid</h2>
     <div class="field" style="margin-top:8px"><label for="pay-date">Date you paid</label><input id="pay-date" type="date"></div>
     <fieldset class="field" style="border:0;padding:0;margin-inline:0">

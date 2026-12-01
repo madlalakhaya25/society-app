@@ -4,6 +4,8 @@ import test from 'node:test';
 import assert from 'node:assert';
 import * as server from '../../supabase/functions/api/lib/rules.js';
 import * as web from '../../web/admin/plan.js';
+import * as memberMoney from '../../web/member/money.js';
+import { readFileSync } from 'node:fs';
 
 test('the browser copy of allocate gives the same results as the server', () => {
   const cases = [
@@ -49,4 +51,12 @@ test('quick amounts: what is owed, then more ahead up to the credit limit', () =
   assert.deepStrictEqual(web.quickAmounts({ owed: [], levy: 75, room: 450 }).map((q) => q.amount), [75, 150, 225, 300, 375, 450]);
   assert.deepStrictEqual(web.quickAmounts({ owed: [], levy: 75, room: 0 }), []);
   assert.strictEqual(web.quickAmounts({ owed, levy: 75, room: 450 }).length, 4, 'what is owed, then +1 to +3 ahead');
+});
+
+test('the member and admin sites have the same money.js', () => {
+  const a = readFileSync(new URL('../../web/admin/money.js', import.meta.url), 'utf8'), m = readFileSync(new URL('../../web/member/money.js', import.meta.url), 'utf8');
+  assert.strictEqual(m, a);
+  assert.strictEqual(memberMoney.allocate.toString(), server.allocate.toString());
+  assert.strictEqual(memberMoney.planFor.toString(), server.planFor.toString());
+  assert.strictEqual(memberMoney.defaultItems.toString(), server.defaultItems.toString());
 });

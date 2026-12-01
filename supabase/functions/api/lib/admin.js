@@ -248,6 +248,7 @@ async function filePayment(sid, admin, society, { bp, items, amount, paidOn, met
   const amt = Number(amount);
   if (!(amt > 0 && amt < 100000)) fail('Please check the amount.');
   let asked = (items || []).map(String);
+  const picked = asked.length > 0; // chosen by hand; otherwise the credit limit below decides
   const already = asked.filter((x) => /^L-\d+$/.test(x) && (member.calls || {})[x]);
   if (already.length) fail(`${member.bp} has already paid ${already.join(', ')}.`);
   if (!asked.length) {
@@ -257,7 +258,7 @@ async function filePayment(sid, admin, society, { bp, items, amount, paidOn, met
   const its = owed.map((o) => o.no).filter((x) => asked.includes(x)); // oldest first, whatever order was sent
   const adv = rules.advanceCount(asked);
   if (adv) {
-    if (adv > rules.advanceRoom(society, member, pend)) fail(`At most ${rules.MAX_ADVANCE} contributions can be paid in advance, counting any credit the member already has.`);
+    if (picked && adv > rules.advanceRoom(society, member, pend)) fail(`At most ${rules.MAX_ADVANCE} contributions can be paid in advance, counting any credit the member already has.`);
     its.push('ADV' + adv);
   }
   if (!its.length) fail('Choose what the payment was for.');

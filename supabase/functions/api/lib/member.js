@@ -85,16 +85,24 @@ export const submitPayment = onCall(async (req) => {
       db().collection(`societies/${sid}/payments`).where('bp', '==', bp).where('status', '==', 'to-check').get(),
     ]);
     const owed = rules.owedItems(society, member, callsSnap.docs.map((x) => ({ id: x.id, ...x.data() })), pendingSnap.docs.map((x) => x.data()));
-    const ask = (Array.isArray(d.items) ? d.items : []).map(String);
+    const amount = Number(d.amount);
+    if (!(amount > 0 && amount < 100000)) fail('Please check the amount.');
+    const pend = pendingSnap.docs.map((x) => x.data());
+    // What the member typed is the amount; with nothing chosen it is for everything owed (registration, then the oldest
+    // contribution), or with nothing owed it is paid ahead. (Older pages still send ticked items.)
+    let ask = (Array.isArray(d.items) ? d.items : []).map(String);
+    const picked = ask.length > 0; // chosen by hand (older pages); otherwise the credit limit below decides
+    if (!ask.length) {
+      if (!owed.length && (member.status !== 'active' || !(Number(society.levy || 0) > 0))) fail('There is nothing to pay right now.');
+      ask = rules.defaultItems(owed, amount, society.levy);
+    }
     const items = owed.map((o) => o.no).filter((n) => ask.includes(n)); // oldest first, the order the money pays them
     const adv = rules.advanceCount(ask);
     if (adv) {
-      if (adv > rules.advanceRoom(society, member, pendingSnap.docs.map((x) => x.data()))) fail(`You can pay at most ${rules.MAX_ADVANCE} contributions in advance, counting any credit you already have.`);
+      if (picked && adv > rules.advanceRoom(society, member, pend)) fail(`You can pay at most ${rules.MAX_ADVANCE} contributions in advance, counting any credit you already have.`);
       items.push('ADV' + adv);
     }
     if (!items.length) fail('Please tick what you paid for.');
-    const amount = Number(d.amount);
-    if (!(amount > 0 && amount < 100000)) fail('Please check the amount.');
     const paidOn = String(d.paidOn || '');
     if (!rules.validPastDate(paidOn, 2020)) fail('Please check the date you paid.');
     const method = ['EFT', 'Cash deposit', 'Cash to an admin'].includes(d.method) ? d.method : 'Other';
@@ -105,6 +113,8 @@ export const submitPayment = onCall(async (req) => {
     if (amount !== due) checks.push(rules.amountNote(amount, due));
 
     const a = rules.planFor(amount, items, owed, society);
+    const room = rules.creditRoom(society, member, pend);
+    if (a.credit > room + rules.ROUND) fail(`You can only pay R${room} ahead now: at most ${rules.MAX_ADVANCE} contributions can be paid ahead, counting what you already have. Please check the amount.`);
     const plan = { paid: a.paid, took: a.took, credit: a.credit, roundup: a.roundup, short: a.short, parts: a.parts };
     const no = await nextNo(sid, 'nextPay', 'P-');
     const path = `societies/${sid}/payments/${no}/${no} ${bp}${f.ext}`;

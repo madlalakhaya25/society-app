@@ -115,9 +115,11 @@ const MEMBER = {
   } },
   'm-pay': { title: 'Pay and send proof', member: 'BP-0108', start: 'home', run: async (d) => {
     await d.say('Signed in, tap Pay a contribution.'); await d.tap('#tile-pay');
-    await d.say('What you owe is ticked. Pay it at the bank or with your banking app.', 3000);
+    await d.say('What you owe is at the top. Pay it at the bank or with your banking app.', 3000);
     await d.scroll('#v-pay [data-copy]'); await d.say('Use your BP number as the reference. Copy buttons help.');
-    await d.say('After paying, add the proof: a photo or the PDF from your bank.'); await d.file('#pay-file', 'proof.png');
+    await d.scroll('#pay-quick'); await d.say('Then tap how much you paid, or type the amount.'); await d.tap('#pay-quick .mini');
+    await d.say('These lines show what it pays. Extra is kept for your next contribution.', 3400);
+    await d.say('Add the proof: a photo or the PDF from your bank.'); await d.file('#pay-file', 'proof.png');
     await d.tap('#b-pay');
     await d.say('Sent. An admin checks it against the bank statement.', 3000);
     await d.end('You can follow it in My payments.');
