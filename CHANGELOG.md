@@ -5,7 +5,7 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 ## [1.48.4] - 2026-12-01
 
 ### Changed
-- Credit changes need a second admin: "Add credit" (admins, member page) now asks; a different full admin confirms it in To do, Credit (or turns it down with a reason). Home shows "Credit changes to confirm".
+- Credit changes need a second admin: "Add credit" (admins, member page) now asks; a different full admin confirms it in To do, Credit (or turns it down with a reason). Home shows "Credit changes".
 - Adding credit needs one of the member's confirmed payment numbers (for example "paid R130 for the R65 registration"). Money a member paid ahead is recorded with "Record a payment" (paid in advance), so the proof is checked and it goes into the money ledger.
 - Credit cannot be taken off while the member owes an open contribution: credit pays open contributions by itself (since 1.48.2).
 
