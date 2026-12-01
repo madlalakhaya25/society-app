@@ -12,7 +12,7 @@ import { readProof, compare } from './proofread.js';
 const $ = (id) => document.getElementById(id);
 
 const startSid = () => { try { const q = new URLSearchParams(location.search).get('s'); if (q && /^[a-z0-9-]{3,40}$/.test(q)) sessionStorage.setItem('sid', q); const k = sessionStorage.getItem('sid'); return k && /^[a-z0-9-]{3,40}$/.test(k) ? k : SOCIETY_ID; } catch (e) { return SOCIETY_ID; } };
-const S = { sid: startSid(), societies: [], soc: null, me: null, roster: [], todo: { payments: [], approvals: [], requests: [], codes: [] }, tab: 'payments' };
+const S = { sid: startSid(), societies: [], soc: null, me: null, roster: [], todo: { payments: [], approvals: [], requests: [], codes: [], credits: [] }, tab: 'payments' };
 const full = () => S.me && S.me.role === 'full';
 const sp = (sid) => `societies/${sid || S.sid}`;
 
@@ -140,10 +140,10 @@ async function loadTodo() {
     getDocs(query(collection(db, sp() + '/approvals'), where('status', '==', 'waiting'))),
     getDocs(query(collection(db, sp() + '/requests'), where('status', 'in', ['pending', 'approved', 'disputed']))),
   ];
-  if (full()) { qs.push(getDocs(query(collection(db, sp() + '/payments'), where('status', '==', 'to-check')))); qs.push(getDocs(query(collection(db, sp() + '/codeRequests'), where('status', '==', 'waiting')))); }
-  const [a, r, p, c] = await Promise.all(qs);
+  if (full()) { qs.push(getDocs(query(collection(db, sp() + '/payments'), where('status', '==', 'to-check')))); qs.push(getDocs(query(collection(db, sp() + '/codeRequests'), where('status', '==', 'waiting')))); qs.push(getDocs(query(collection(db, sp() + '/creditChanges'), where('status', '==', 'to-check')))); }
+  const [a, r, p, c, k] = await Promise.all(qs);
   const sortT = (x, k) => x.sort((m, n) => ((m[k] && m[k].toMillis ? m[k].toMillis() : 0) - (n[k] && n[k].toMillis ? n[k].toMillis() : 0)));
-  S.todo = { approvals: sortT(a.docs.map((d) => d.data()), 'submittedAt'), requests: sortT(r.docs.map((d) => d.data()), 'receivedAt'), payments: p ? sortT(p.docs.map((d) => d.data()), 'receivedAt') : [], codes: c ? sortT(c.docs.map((d) => d.data()), 'at') : [] };
+  S.todo = { approvals: sortT(a.docs.map((d) => d.data()), 'submittedAt'), requests: sortT(r.docs.map((d) => d.data()), 'receivedAt'), payments: p ? sortT(p.docs.map((d) => d.data()), 'receivedAt') : [], codes: c ? sortT(c.docs.map((d) => d.data()), 'at') : [], credits: k ? sortT(k.docs.map((d) => d.data()), 'at') : [] };
   if (S.todo.requests.some((x) => x.status === 'approved')) await loadRoster().catch(() => {});
   updateTitle();
   return S.todo;
@@ -198,7 +198,7 @@ async function home() {
     <div class="today">
       ${today('payments', 'i-pay', 'Payments to check', t.payments.length, 'fin')}
       ${today('approvals', 'i-family', 'Family changes', t.approvals.length)}
-      ${today('requests', 'i-candle', 'Support requests', t.requests.length)}${full() && openCodes().length ? today('codes', 'i-chat', 'Code requests', openCodes().length) : ''}</div>
+      ${today('requests', 'i-candle', 'Support requests', t.requests.length)}${full() && openCodes().length ? today('codes', 'i-chat', 'Code requests', openCodes().length) : ''}${full() && (S.todo.credits || []).length ? today('credits', 'i-coins', 'Credit changes to confirm', S.todo.credits.length, 'fin') : ''}</div>
     ${full() ? '<div id="curcall"></div>' : ''}
     <h2 class="sec">Members</h2><div class="grid">
       ${tile('find', 'i-search', 'Find a member')}
@@ -253,8 +253,11 @@ async function todoView(tab) {
   renderTodo();
 }
 function renderTodo() {
+  // The Credit tab is only there while credit changes wait for a second admin.
+  const tabs = document.querySelector('.tabs');
+  if (tabs && full() && (S.todo.credits || []).length && !tabs.querySelector('[data-tab="credits"]')) tabs.insertAdjacentHTML('beforeend', '<button type="button" class="fin" data-tab="credits">Credit</button>');
   document.querySelectorAll('.tabs button').forEach((b) => {
-    const k = b.getAttribute('data-tab'), n = k === 'codes' ? openCodes().length : S.todo[k].length;
+    const k = b.getAttribute('data-tab'), n = k === 'codes' ? openCodes().length : (S.todo[k] || []).length;
     b.classList.toggle('on', k === S.tab);
     b.innerHTML = b.textContent.replace(/\d+$/, '').trim() + ` <span class="tc ${n ? '' : 'zero'}">${n}</span>`;
   });
@@ -265,7 +268,7 @@ function renderTodo() {
   if (S.tab === 'approvals') { box.innerHTML = appGroups(list); return; }
   box.classList.toggle('splitmode', S.tab === 'payments' && wide());
   if (S.tab === 'payments' && wide()) { box.innerHTML = paySplit(list); loadThumbs(); return; }
-  box.innerHTML = list.map((x, i) => (S.tab === 'payments' ? payCard(x, i) : S.tab === 'codes' ? codeCard(x, i) : reqCard(x, i))).join('');
+  box.innerHTML = list.map((x, i) => (S.tab === 'payments' ? payCard(x, i) : S.tab === 'codes' ? codeCard(x, i) : S.tab === 'credits' ? creditCard(x, i) : reqCard(x, i))).join('');
   if (S.tab === 'payments') loadThumbs();
 }
 /* ---------- payments on a laptop: the list on the left, the chosen payment on the right, keys C and R ---------- */
@@ -357,6 +360,20 @@ async function loadThumbs() {
     }
   };
   await Promise.all([worker(), worker(), worker()]);
+}
+/** A credit change waiting for a second full admin (adminCreditDecide). */
+function creditCard(x, i) {
+  const mine = x.recordedByEmail === S.me.email;
+  return `<div class="card"><h2 style="margin-top:0">${esc(x.bp)} · ${esc(x.member || '')}</h2>${kv([['Change', `${x.amount < 0 ? 'Take off' : 'Add'} ${R(Math.abs(x.amount))}`], ['Why', x.reason], ...(x.ref ? [['Payment', x.ref]] : []), ['Asked by', `${x.recordedBy} · ${fmtWhen(x.at)}`]])}
+    ${mine ? '<p class="muted">You asked for this. A different full admin must confirm it.</p>' : `<button class="btn" type="button" data-credit="${i}" data-ok="1">Confirm</button><button class="btn alt" type="button" data-credit="${i}" data-ok="0">Not accepted</button>`}</div>`;
+}
+function decideCredit(i, ok) {
+  const x = S.todo.credits[i]; if (!x) return;
+  const note = ok ? '' : prompt('Why is it not accepted?') || '';
+  if (!ok && note.trim().length < 3) return toast('Say why it is not accepted.');
+  run('adminCreditDecide', { no: x.no, decision: ok ? 'confirmed' : 'rejected', note }, 'Saving…').then((r) => {
+    S.todo.credits.splice(i, 1); toast(ok ? `Done${r.usedFor && r.usedFor.length ? ': paid ' + r.usedFor.join(', ') + ' from it' : ''}` : 'Not accepted'); renderTodo(); updateTitle();
+  }, (e) => toast(e.message));
 }
 /** A member asked for a new secret code: one tap makes it, then the admin sends it on WhatsApp to the number on file. */
 function codeCard(x, i) {
@@ -635,11 +652,11 @@ function decideAppGroup(bp) {
 
 /* ---------- live counts, tab title, dark-mode-safe charts ---------- */
 const openCodes = () => S.todo.codes.filter((c) => !c.sent);
-const todoCount = () => S.todo.payments.length + S.todo.approvals.length + S.todo.requests.length + openCodes().length;
+const todoCount = () => S.todo.payments.length + S.todo.approvals.length + S.todo.requests.length + openCodes().length + (S.todo.credits || []).length;
 function updateTitle() { const n = S.me ? todoCount() : 0; document.title = (n ? `(${n}) ` : '') + (S.name || 'Admin') + ' · Admin'; paintNavBadge(); }
 function paintBadges() {
   document.querySelectorAll('.today [data-tab]').forEach((b) => {
-    const n = b.dataset.tab === 'codes' ? openCodes().length : S.todo[b.dataset.tab].length, g = b.querySelector('.badge'); if (!g) return;
+    const n = b.dataset.tab === 'codes' ? openCodes().length : (S.todo[b.dataset.tab] || []).length, g = b.querySelector('.badge'); if (!g) return;
     g.textContent = n; g.classList.toggle('zero', !n); b.classList.toggle('is-zero', !n);
   });
 }
@@ -782,7 +799,7 @@ async function memberView(bp) {
         <div id="cs-pf" class="hide"><label for="cs-f">Proof of payment they sent</label><input id="cs-f" type="file" accept="image/*,application/pdf"><p class="muted">Save the photo or PDF from WhatsApp, then choose it here.</p></div><label>What is it for?</label><div id="cs-i">${owes.length ? owes.map((o, i) => `<label class="check"><input type="checkbox" data-n="${esc(o.no)}" data-amt="${o.amount}" ${i === 0 ? 'checked' : ''}><span><b>R${esc(o.amount)}</b> · ${esc(o.label)}</span></label>`).join('') : '<p class="muted">Nothing is owed right now.</p>'}</div>
         ${m.status === 'active' && Number(S.soc.levy) > 0 ? `<label for="cs-adv">Paid ahead for later contributions</label><select id="cs-adv">${[0, 1, 2, 3, 4, 5, 6].map((n) => `<option value="${n}">${n ? `${n} × R${esc(S.soc.levy)}` : 'None'}</option>`).join('')}</select>` : ''}
         <label for="cs-a">Amount (R)</label><input id="cs-a" inputmode="numeric"><label for="cs-d">Date</label><input id="cs-d" type="date"><p class="muted">A different admin confirms it.</p><button class="btn" type="button" id="cs-go">Record payment</button></details>
-      <details class="card fold fin"><summary><h2>Credit (add or take off)</h2></summary><p class="muted">Add credit when a member paid too much or paid ahead. It pays their next contribution call automatically. Take credit off to correct a mistake. Every change is kept in the credit history.</p><label for="cr-d">What to do</label><select id="cr-d"><option value="1">Add credit</option><option value="-1">Take credit off</option></select><p class="muted" id="cr-h" style="margin:6px 0 0">Current credit: R${esc(m.credit || 0)}.</p><label for="cr-a" id="cr-al">Amount (R)</label><input id="cr-a" inputmode="numeric" value="75"><label for="cr-f" id="cr-fl">Payment number or bank reference (needed to add credit)</label><input id="cr-f" placeholder="e.g. P-0219 or the bank reference"><label for="cr-r">Why</label><input id="cr-r" placeholder="e.g. Paid twice on the bank statement"><button class="btn" type="button" id="cr-go">Add credit</button></details>
+      <details class="card fold fin"><summary><h2>Credit (correct)</h2></summary><p class="muted">Money a member paid ahead: use <b>Record a payment</b> above and tick "paid in advance", so the proof is checked and it goes into the money ledger. Use this only to correct credit, for example when a confirmed payment was more than it was for. Credit pays open contributions by itself: never take it off to pay one. A different full admin confirms every change.</p><label for="cr-d">What to do</label><select id="cr-d"><option value="1">Add credit</option><option value="-1">Take credit off</option></select><p class="muted" id="cr-h" style="margin:6px 0 0">Current credit: R${esc(m.credit || 0)}.</p><label for="cr-a" id="cr-al">Amount (R)</label><input id="cr-a" inputmode="numeric" value="75"><label for="cr-f" id="cr-fl">Payment number (needed to add credit)</label><input id="cr-f" placeholder="e.g. P-0219"><label for="cr-r">Why</label><input id="cr-r" placeholder="e.g. Paid twice on the bank statement"><button class="btn" type="button" id="cr-go">Add credit</button></details>
       <details class="card fold"><summary><h2>Edit details</h2></summary><label for="ed-n">Name(s)</label><input id="ed-n" value="${esc(m.name)}"><label for="ed-s">Surname</label><input id="ed-s" value="${esc(m.surname)}"><label for="ed-c">Cellphone</label><input id="ed-c" value="${esc(m.cell)}" inputmode="tel"><button class="btn" type="button" id="ed-go">Save</button></details>
       ${(() => {
         const pOk = !!(m.popia && m.popia.version === (S.soc.popiaVersion || '1')), rOk = !S.soc.rulesVersion || !!(m.rules && m.rules.version === S.soc.rulesVersion);
@@ -865,15 +882,15 @@ async function memberView(bp) {
     b.className = off ? 'btn bad' : 'btn';
     b.disabled = off && crHave < 1;
     $('cr-al').textContent = off ? 'Amount to take off (R)' : 'Amount (R)';
-    $('cr-fl').textContent = off ? 'Payment number or bank reference (optional)' : 'Payment number or bank reference (needed to add credit)';
-    $('cr-f').placeholder = off ? 'Optional' : 'e.g. P-0219 or the bank reference';
-    $('cr-r').placeholder = off ? 'e.g. Added by mistake' : 'e.g. Paid twice on the bank statement';
+    $('cr-fl').textContent = off ? 'Payment number (optional)' : 'Payment number (needed to add credit)';
+    $('cr-f').placeholder = off ? 'Optional' : 'e.g. P-0219';
+    $('cr-r').placeholder = off ? 'e.g. Added by mistake' : 'e.g. Paid R130 for the R65 registration';
     $('cr-h').textContent = off ? (crHave < 1 ? 'This member has no credit to take off.' : `Current credit: R${crHave}. You can take off up to R${crHave}.`) : `Current credit: R${crHave}.`;
     if (off) $('cr-a').value = String(Math.min(75, Math.max(crHave, 0)) || '');
     else $('cr-a').value = '75';
   };
   $('cr-d').onchange = crMode;
-  $('cr-go').onclick = (ev) => twoStep(ev.target, () => run('adminAddCredit', { bp, amount: Number($('cr-d').value) * Math.abs(Number($('cr-a').value)), reason: $('cr-r').value, ref: $('cr-f').value }, 'Saving…').then(() => { toast('Credit saved'); again(); }, (e) => toast(e.message)));
+  $('cr-go').onclick = (ev) => twoStep(ev.target, () => run('adminAddCredit', { bp, amount: Number($('cr-d').value) * Math.abs(Number($('cr-a').value)), reason: $('cr-r').value, ref: $('cr-f').value }, 'Saving…').then((r) => { toast(`${r.no} sent: a different full admin confirms it in To do`); again(); }, (e) => toast(e.message)));
   $('ed-go').onclick = () => run('adminMember', { bp, op: 'details', data: { name: $('ed-n').value, surname: $('ed-s').value, cell: $('ed-c').value } }, 'Saving…').then(() => { toast('Saved'); again(); }, (e) => toast(e.message));
   $('rd-d').max = new Date().toISOString().slice(0, 10);
   $('rd-go').onclick = async () => {
@@ -1780,6 +1797,7 @@ document.addEventListener('click', (ev) => {
   if (d.tab && t.closest('.tabs')) { S.tab = d.tab; return renderTodo(); }
   if (d.bp) { S.navOn = 'find'; trackView(S.sid, 'a', 'member'); pushNav({ m: d.bp }); return memberView(d.bp); }
   if (d.file) return openFile(d.file);
+  if (d.credit != null) return decideCredit(Number(d.credit), d.ok === '1');
   if (d.codesend != null) return sendCode(Number(d.codesend));
   if (d.codeno != null) return dismissCode(Number(d.codeno));
   if (d.sel != null) return selPay(Number(d.sel));

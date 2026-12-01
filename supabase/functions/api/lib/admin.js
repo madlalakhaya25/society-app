@@ -631,35 +631,73 @@ function payOpenFromCredit(m, openCalls, society) {
 const openCallsOldestFirst = async (sid) => (await db().collection(`societies/${sid}/calls`).where('open', '==', true).get()).docs
   .map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => rules.toMs(a.openedAt) - rules.toMs(b.openedAt));
 
-/** Full admins: add credit to a member (for example "paid twice"). It pays their next contribution call automatically. */
+/** Does this member owe this open contribution? The same rule as the 48-hour check and the admin counts. */
+function owesOpen(m, c, society) {
+  return c.open !== false && m.status === 'active' && !(m.calls || {})[c.id] && rules.toMs(m.joinedAt) <= rules.toMs(c.openedAt) && !(rules.feeInUse(society) && !rules.regPaid(m));
+}
+
+/**
+ * Full admins: ask to change a member's credit (money paid ahead). Nothing changes until a different full admin confirms it
+ * (adminCreditDecide), as with other money. Adding credit needs the member's confirmed payment it comes from (for example
+ * "paid twice"); money a member paid ahead is recorded with "Record a payment" (paid in advance), so it is checked and goes
+ * into the ledger. Credit cannot be taken off to pay a contribution: credit pays open contributions by itself.
+ */
 export const adminAddCredit = onCall(async (req) => {
   const { sid, bp, amount, reason, ref } = req.data || {};
-  const { admin } = await asAdmin(req, sid, { full: true });
+  const { admin, society } = await asAdmin(req, sid, { full: true });
   const amt = Math.round(Number(amount));
   if (!(Math.abs(amt) >= 1 && Math.abs(amt) <= 1000)) fail('Type an amount from R1 to R1000.');
-  const why = String(reason || '').trim().slice(0, 120);
+  const why = String(reason || '').replace(/\s+/g, ' ').trim().slice(0, 120);
   if (why.length < 3) fail('Say why, for example "paid twice on the bank statement".');
   const B = codes.normBp(bp);
-  // Credit that is added must point at real money: one of the member's payment numbers, or a bank reference.
+  const m = (await db().doc(`societies/${sid}/members/${B}`).get()).data();
+  if (!m) fail('Member not found.');
   let reference = String(ref || '').replace(/\s+/g, ' ').trim().slice(0, 40);
   if (amt > 0) {
-    if (reference.length < 4) fail('Type the payment number (for example P-0219) or the bank reference this credit comes from.');
     const pn = /^P-?(\d+)$/i.exec(reference);
-    if (pn) {
-      reference = 'P-' + String(Number(pn[1])).padStart(4, '0');
-      const pay = await db().doc(`societies/${sid}/payments/${reference}`).get();
-      if (!pay.exists || pay.data().bp !== B) fail(`${reference} is not a payment of ${B}. Check the number.`);
-    }
+    if (!pn) fail('Money a member paid ahead is recorded with "Record a payment" (paid in advance), so it is checked and goes into the money ledger. Add credit only corrects one of their confirmed payments: type its payment number, for example P-0219.');
+    reference = 'P-' + String(Number(pn[1])).padStart(4, '0');
+    const pay = (await db().doc(`societies/${sid}/payments/${reference}`).get()).data();
+    if (!pay || pay.bp !== B) fail(`${reference} is not a payment of ${B}. Check the number.`);
+    if (pay.status !== 'confirmed') fail(`${reference} is not confirmed yet. Confirm it first.`);
+  } else {
+    if (Number(m.credit || 0) + amt < 0) fail(`${B} only has R${Number(m.credit || 0)} credit, so R${-amt} cannot be taken off.`);
+    const owed = (await openCallsOldestFirst(sid)).filter((c) => owesOpen(m, c, society));
+    if (owed.length) fail(`Do not take credit off to pay ${owed.map((c) => c.id).join(', ')}: credit pays open contributions by itself. If ${B} has enough credit, it is paid at the next check (or tap "Check unpaid now" in Repair tools).`);
   }
-  const [open, society] = await Promise.all([openCallsOldestFirst(sid), db().doc(`societies/${sid}`).get().then((d) => d.data() || {})]);
-  const usedFor = await withMember(sid, B, async (m) => {
-    if (amt < 0 && Number(m.credit || 0) + amt < 0) fail(`${B} only has R${Number(m.credit || 0)} credit, so R${-amt} cannot be taken off.`);
-    m.credit = Number(m.credit || 0) + amt;
-    m.creditLog = (m.creditLog || []).concat([{ amount: amt, reason: why, ref: reference || undefined, by: admin.name, at: new Date() }]).slice(-20);
-    // Added credit pays an open contribution at once, as a confirmed "paid in advance" payment does.
-    return amt > 0 ? payOpenFromCredit(m, open, society) : [];
+  const no = await nextNo(sid, 'nextCreditChange', 'K-');
+  await db().doc(`societies/${sid}/creditChanges/${no}`).create({ no, bp: B, member: `${m.name || ''} ${m.surname || ''}`.trim(), amount: amt, reason: why, ref: reference || '',
+    status: 'to-check', recordedBy: admin.name, recordedByEmail: admin.email, at: new Date() });
+  await log(sid, admin, amt < 0 ? 'Asked to take credit off' : 'Asked to add credit', `${no} ${B} R${Math.abs(amt)}: ${why}${reference ? ' (' + reference + ')' : ''}, waiting for a second admin`);
+  return { ok: true, no, waiting: true };
+});
+
+/** A different full admin confirms a credit change (it is then made, and added credit pays open contributions at once) or turns it down. */
+export const adminCreditDecide = onCall(async (req) => {
+  const { sid, no, decision, note } = req.data || {};
+  const { admin, society } = await asAdmin(req, sid, { full: true });
+  if (!['confirmed', 'rejected'].includes(decision)) fail('Choose Confirm or Not accepted.');
+  if (!/^K-\d{4,6}$/.test(String(no || ''))) fail('Unknown credit change.');
+  const why = String(note || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+  if (decision === 'rejected' && why.length < 3) fail('Say why it is not accepted.');
+  const ref = db().doc(`societies/${sid}/creditChanges/${no}`);
+  const first = (await ref.get()).data();
+  if (!first) fail('Credit change not found.');
+  const open = await openCallsOldestFirst(sid);
+  const usedFor = await withMember(sid, first.bp, async (m, tx) => {
+    const k = (await tx.get(ref)).data();
+    if (k.status !== 'to-check') fail('Another admin already dealt with this credit change.');
+    if (rules.sameAdmin(admin.email, k.recordedByEmail)) fail('You asked for this change yourself. A different admin must confirm it.');
+    tx.update(ref, { status: decision, decidedBy: admin.name, decidedByEmail: admin.email, decidedAt: new Date(), note: why });
+    if (decision !== 'confirmed') { log(sid, admin, 'Did not accept a credit change', `${no} ${k.bp} R${k.amount}: ${why}`, tx); return []; }
+    if (k.amount < 0 && Number(m.credit || 0) + k.amount < 0) fail(`${k.bp} only has R${Number(m.credit || 0)} credit now, so R${-k.amount} cannot be taken off.`);
+    if (k.amount < 0 && open.some((c) => owesOpen(m, c, society))) fail('This member owes an open contribution: credit pays it by itself, so it cannot be taken off now.');
+    m.credit = Number(m.credit || 0) + k.amount;
+    m.creditLog = (m.creditLog || []).concat([{ amount: k.amount, reason: k.reason, ref: k.ref || undefined, by: `${k.recordedBy}, confirmed by ${admin.name}`, at: new Date() }]).slice(-20);
+    const paid = k.amount > 0 ? payOpenFromCredit(m, open, society) : [];
+    log(sid, admin, k.amount < 0 ? 'Took credit off' : 'Added credit', `${no} ${k.bp} R${Math.abs(k.amount)}: ${k.reason}${k.ref ? ' (' + k.ref + ')' : ''}, asked by ${k.recordedBy}${paid.length ? ' · used for ' + paid.join(', ') : ''}`, tx);
+    return paid;
   });
-  await log(sid, admin, amt < 0 ? 'Removed credit' : 'Added credit', `${B} R${Math.abs(amt)}: ${why}${reference ? ' (' + reference + ')' : ''}${usedFor.length ? ' · used for ' + usedFor.join(', ') : ''}`);
   return { ok: true, usedFor };
 });
 
