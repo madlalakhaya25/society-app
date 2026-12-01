@@ -513,6 +513,7 @@ function trackHtml(list) {
   };
   return '<h2 class="sech" style="margin-top:6px">My payments</h2>' + card(recent[0]) + `<button class="link inl" type="button" data-go="history">${esc(t('All my payments ({n})', { n: list.length }))}</button>`;
 }
+const partTxt = (o) => (o.part > 0 ? ` <span class="muted">(${esc(t('R{n} already paid', { n: o.part }))})</span>` : '');
 const payItems = () => OWED.filter((o, i) => document.querySelector(`#pay-owed input[data-i="${i}"]`)?.checked);
 let ADVMAX = 0;
 const advN = () => Number(document.getElementById('pay-adv')?.value || 0);
@@ -531,19 +532,21 @@ async function renderPay() {
     const pending = new Set(), pendNos = [];
     mine.docs.forEach((d) => { const p = d.data(); if (p.status === 'to-check') { (p.items || []).forEach((n) => pending.add(n)); pendNos.push(p.no); } });
     OWED = [];
+    // Part payments already confirmed (a short payment stays unpaid until topped up): only the rest is still to pay.
+    const partOf = (no) => Math.max(0, Number((ME.part || {})[no] || 0));
     const waitingAdv = mine.docs.reduce((t, d) => { const p = d.data(); return t + (p.status === 'to-check' ? (p.items || []).filter((x) => /^ADV[1-6]$/.test(x)).map((x) => Number(x[3])).reduce((a, b) => a + b, 0) : 0); }, 0);
     const levy = Number(SOC.levy || 0), paused = ME.status === 'active' && Number(SOC.regFee) > 0 && SOC.regFeeLive !== false && (ME.regFee || {}).status !== 'paid' && (ME.regFee || {}).due && ME.regFee.due.toMillis && ME.regFee.due.toMillis() < Date.now();
     ADVMAX = levy > 0 && ME.status === 'active' && !paused ? Math.max(0, 6 - Math.floor(Number(ME.credit || 0) / levy) - waitingAdv) : 0;
     if (Number(SOC.regFee) > 0 && ME.status === 'active' && (ME.regFee || {}).status !== 'paid' && !pending.has('REG')) {
       const due = (ME.regFee || {}).due, ms = due && due.toMillis ? due.toMillis() : 0;
       const when = ms ? new Date(ms).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' }) : '';
-      OWED.push({ no: 'REG', label: 'Once-off registration fee' + (when ? (ms < Date.now() ? ` (was due by ${when})` : ` (pay by ${when})`) : ''), amount: Number(SOC.regFee) });
+      OWED.push({ no: 'REG', label: 'Once-off registration fee' + (when ? (ms < Date.now() ? ` (was due by ${when})` : ` (pay by ${when})`) : ''), amount: Number(SOC.regFee) - partOf('REG'), part: partOf('REG') });
     }
-    calls.docs.forEach((d) => { const c = d.data(); if (!(ME.calls || {})[d.id] && !pending.has(d.id) && ME.status === 'active') OWED.push({ no: d.id, label: `Bereavement contribution for the late ${c.person}`, amount: Number(c.amount || SOC.levy) }); });
+    calls.docs.forEach((d) => { const c = d.data(); if (!(ME.calls || {})[d.id] && !pending.has(d.id) && ME.status === 'active') OWED.push({ no: d.id, label: `Bereavement contribution for the late ${c.person}`, amount: Number(c.amount || SOC.levy) - partOf(d.id), part: partOf(d.id) }); });
     // Exactly one thing owed: no list to tick, just a line with the amount (a hidden ticked box keeps the totals working).
     $('pay-owed').innerHTML = OWED.length === 1
-      ? `<p class="oneowe"><span class="amt">R${esc(OWED[0].amount)}</span> · <span>${esc(OWED[0].label)}</span><input type="checkbox" data-i="0" checked hidden></p>`
-      : OWED.map((o, i) => `<label class="check"><input type="checkbox" data-i="${i}" checked><span><span class="amt">R${esc(o.amount)}</span> · <span>${esc(o.label)}</span></span></label>`).join('');
+      ? `<p class="oneowe"><span class="amt">R${esc(OWED[0].amount)}</span> · <span>${esc(OWED[0].label)}</span>${partTxt(OWED[0])}<input type="checkbox" data-i="0" checked hidden></p>`
+      : OWED.map((o, i) => `<label class="check"><input type="checkbox" data-i="${i}" checked><span><span class="amt">R${esc(o.amount)}</span> · <span>${esc(o.label)}</span>${partTxt(o)}</span></label>`).join('');
     $('pay-adv-box').classList.toggle('hide', !ADVMAX);
     $('pay-adv-box').innerHTML = ADVMAX ? `<div id="adv-body"><label class="field">Pay ahead (optional)<select id="pay-adv"><option value="0">No, only what is due</option>${Array.from({ length: ADVMAX }, (_, i) => `<option value="${i + 1}">${i + 1} contribution${i ? 's' : ''} in advance (R${(i + 1) * levy})</option>`).join('')}</select></label><p class="hint">Money paid ahead pays your next contributions by itself. You can hold up to 6 at a time.</p></div>` : '';
     $('pay-uptodate').classList.toggle('hide', !(OWED.length === 0 && ADVMAX > 0));
@@ -668,9 +671,16 @@ async function renderHistory() {
   const all = ACCT.payments.concat(fromCredit).sort((a, b) => ms(b.receivedAt) - ms(a.receivedAt));
   const label = { 'to-check': 'Being checked', confirmed: 'Confirmed', rejected: 'Not accepted' };
   const forTxt = (p) => (p.items || []).map((n) => (n === 'REG' ? t('Registration fee') : /^ADV[1-6]$/.test(n) ? t(n[3] > 1 ? '{n} contributions in advance' : '{n} contribution in advance', { n: n[3] }) : n)).join(', ');
+  // A payment that was not the exact amount: what is still to pay (a short payment), or the extra kept as credit.
+  const appliedTxt = (p) => {
+    const a = p.status === 'confirmed' && p.applied; if (!a) return '';
+    const bits = Object.values(a.short || {}).filter((v) => v > 0).map((v) => t('R{n} still to pay', { n: v }));
+    if (a.credit > 0) bits.push(t('R{n} kept as credit', { n: a.credit }));
+    return bits.length ? ' · ' + bits.join(' · ') : '';
+  };
   // A stacked list, not a table: a table squeezes the columns on a phone (and more so with large text), so words broke mid-word.
   $('hist-list').innerHTML = all.length
-    ? `<div class="plist">${all.map((p) => `<div class="prow"><div class="pl"><b>${esc(p.no)}</b><b class="pamt">R${esc(p.amount)}</b></div><div class="pfor">${esc(p.credit ? t('Contribution {id}', { id: p.no }) : forTxt(p))}</div><div class="pl"><span class="muted">${esc(p.paidOn || '')}</span><span class="pst ${esc(p.status)}">${esc(p.credit ? t('Paid from money paid ahead') : t(label[p.status] || sc(p.status)))}</span></div></div>`).join('')}</div>`
+    ? `<div class="plist">${all.map((p) => `<div class="prow"><div class="pl"><b>${esc(p.no)}</b><b class="pamt">R${esc(p.amount)}</b></div><div class="pfor">${esc(p.credit ? t('Contribution {id}', { id: p.no }) : forTxt(p))}${appliedTxt(p)}</div><div class="pl"><span class="muted">${esc(p.paidOn || '')}</span><span class="pst ${esc(p.status)}">${esc(p.credit ? t('Paid from money paid ahead') : t(label[p.status] || sc(p.status)))}</span></div></div>`).join('')}</div>`
     : `<p class="note">${esc(t('No payments yet.'))}</p>`;
   const cl = (ME.creditLog || []).slice().reverse();
   if (cl.length || Number(ME.credit) > 0) {

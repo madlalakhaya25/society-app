@@ -174,24 +174,32 @@ export const adminDecidePayment = onCall(async (req) => {
     const p = (await tx.get(pRef)).data();
     if (p.status !== 'to-check') fail('Another admin already dealt with this payment.');
     if (decision === 'confirmed' && rules.sameAdmin(admin.email, p.recordedBy)) fail('You recorded this cash yourself. A different admin must confirm it.');
-    tx.update(pRef, { status: decision, decidedBy: admin.name, decidedByEmail: admin.email, decidedAt: FieldValue.serverTimestamp() });
+    const upd = { status: decision, decidedBy: admin.name, decidedByEmail: admin.email, decidedAt: FieldValue.serverTimestamp() };
     if (decision === 'confirmed') {
+      // Where the money goes: items paid in full (R5 either way counts), part payments kept towards an item, extra as credit.
+      const already = [...(rules.regPaid(member) ? ['REG'] : []), ...Object.keys(member.calls || {})];
+      const a = rules.allocate({ amount: p.amount, items: p.items, regFee: society.regFee, levy: society.levy, callAmounts, part: member.part || {}, paid: already });
+      const applied = { paid: a.paid, credit: a.credit, roundup: a.roundup, short: a.short, parts: a.parts };
+      upd.applied = applied;
       // The money is now in the fund: one ledger entry, made in this same transaction (it fails if the entry already exists).
-      tx.create(ledger.ledgerRef(sid, ledger.payEntryId(p.no)), ledger.paymentEntry(p, society, callAmounts, { by: admin.name, byEmail: admin.email, at: new Date() }));
-      (p.items || []).forEach((it) => {
-        const n = rules.advanceCount([it]);
-        if (n) {
-          const amt = n * Number(society.levy || 0);
-          member.credit = Number(member.credit || 0) + amt;
-          member.creditLog = (member.creditLog || []).concat([{ amount: amt, reason: `Paid ${n} contribution${n > 1 ? 's' : ''} in advance (${p.no})`, by: admin.name, at: new Date() }]).slice(-20);
-        } else if (it === 'REG') member.regFee = { status: 'paid', paymentNo: p.no, paidAt: new Date() };
+      tx.create(ledger.ledgerRef(sid, ledger.payEntryId(p.no)), ledger.paymentEntry({ ...p, applied }, society, callAmounts, { by: admin.name, byEmail: admin.email, at: new Date() }));
+      for (const it of a.paid) {
+        if (it === 'REG') member.regFee = { ...(member.regFee || {}), status: 'paid', paymentNo: p.no, paidAt: new Date() };
         else member.calls = { ...(member.calls || {}), [it]: 'paid' };
-      });
-      // Money paid in advance pays any contribution that is already open (oldest first), as if it had been there when it opened.
-      if ((p.items || []).some((it) => rules.advanceCount([it]))) payOpenFromCredit(member, openCalls, society);
-      if (member.onHold && (p.items || []).includes(member.onHold.callId)) delete member.onHold;
-      thanks = rules.thanksLink(society.name || 'The society', member, p);
+      }
+      if (Object.keys(a.part).length) member.part = a.part; else delete member.part;
+      if (a.credit > 0) {
+        const n = rules.advanceCount(p.items), levy = Number(society.levy || 0);
+        const reason = n && a.credit === n * levy ? `Paid ${n} contribution${n > 1 ? 's' : ''} in advance (${p.no})` : `Paid R${a.credit} in advance (${n ? '' : 'more than due on '}${p.no})`;
+        member.credit = Number(member.credit || 0) + a.credit;
+        member.creditLog = (member.creditLog || []).concat([{ amount: a.credit, reason, ref: p.no, by: admin.name, at: new Date() }]).slice(-20);
+        // Money paid ahead pays any contribution that is already open (oldest first), as if it had been there when it opened.
+        payOpenFromCredit(member, openCalls, society);
+      }
+      if (member.onHold && (member.calls || {})[member.onHold.callId]) delete member.onHold;
+      thanks = rules.thanksLink(society.name || 'The society', member, { ...p, applied });
     }
+    tx.update(pRef, upd);
     log(sid, admin, decision === 'confirmed' ? 'Payment confirmed' : 'Payment rejected', `${p.no} ${bp} R${p.amount}`, tx);
   });
   return { ok: true, thanks };
@@ -214,7 +222,8 @@ async function filePayment(sid, admin, society, { bp, items, amount, paidOn, met
   let asked = (items || []).map(String);
   const already = asked.filter((x) => /^L-\d+$/.test(x) && (member.calls || {})[x]);
   if (already.length) fail(`${member.bp} has already paid ${already.join(', ')}.`);
-  if (!asked.length && defaultAll && owed.reduce((t, o) => t + o.amount, 0) === amt) asked = owed.map((o) => o.no);
+  // From the bank statement or a deposit: for everything owed, whatever the amount (extra becomes credit, short stays unpaid).
+  if (!asked.length && defaultAll && owed.length) asked = owed.map((o) => o.no);
   const its = asked.filter((x) => open.has(x));
   const adv = rules.advanceCount(asked);
   if (adv) {
@@ -239,9 +248,9 @@ async function filePayment(sid, admin, society, { bp, items, amount, paidOn, met
   const no = await nextNo(sid, 'nextPay', 'P-');
   let path = '';
   if (f) { path = `societies/${sid}/payments/${no}/${no} ${member.bp}${f.ext}`; await env.files.upload(path, f.buf, f.type); }
-  const checks = [amt !== due ? `Amount R${amt} does not match the R${due} due` : '', note || ''].filter(Boolean).join('; ');
+  const checks = [rules.amountNote(amt, due), note || ''].filter(Boolean).join('; ');
   await db().doc(`societies/${sid}/payments/${no}`).set({
-    no, bp: member.bp, member: `${member.name} ${member.surname}`.trim(), items: its, amount: amt, paidOn, method, from,
+    no, bp: member.bp, member: `${member.name} ${member.surname}`.trim(), items: its, amount: amt, due, paidOn, method, from,
     recordedBy: admin.email, file: path, fileHash, checks,
     status: 'to-check', receivedAt: FieldValue.serverTimestamp(),
   });
@@ -328,8 +337,9 @@ export const adminRecordFromStatement = onCall(async (req) => {
   const base = { bp, amount: amt, paidOn, method: 'Bank deposit', from: `Bank statement: ${text}`.slice(0, 120), note: `Recorded by ${admin.name} from the bank statement (BP number in the reference).`, allowDup: true };
   let r;
   try { r = await filePayment(sid, admin, society, { ...base, items: [], defaultAll: true }); } catch (e) {
-    if (!/Choose what the payment was for/.test(e.message) || !(levy > 0 && amt % levy === 0)) throw e;
-    r = await filePayment(sid, admin, society, { ...base, items: ['ADV' + amt / levy] });
+    // Nothing owed: the money is paid in advance (an odd amount is kept as credit in rand).
+    if (!/Choose what the payment was for/.test(e.message) || !(levy > 0 && amt >= levy - rules.ROUND)) throw e;
+    r = await filePayment(sid, admin, society, { ...base, items: ['ADV' + Math.min(rules.MAX_ADVANCE, Math.max(1, Math.round(amt / levy)))] });
   }
   await ref.set({ id, date: paidOn, desc: text, amount: amt, status: 'assigned', bp: r.bp, payNo: r.no, by: admin.name, at: new Date(), decidedAt: new Date() });
   await log(sid, admin, 'Recorded from the bank statement', `${r.no} ${r.bp} R${r.amt}`);

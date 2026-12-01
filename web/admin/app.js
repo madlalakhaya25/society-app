@@ -312,6 +312,14 @@ function appGroups(list) {
     return head + idx.map((i) => appCard(list[i], i)).join('');
   }).join('');
 }
+/** What happens when the amount is not exactly what is due (the server's rule: R5 either way counts as paid in full). */
+function oddHint(amount, due) {
+  const a = Number(amount), d = Number(due);
+  if (!(a > 0) || !(d > 0) || a === d) return '';
+  if (a > d + 5) return `R${a - d} more than the R${d} due: the extra becomes the member's credit.`;
+  if (a < d - 5) return `R${d - a} short of the R${d} due: kept towards it, but it stays unpaid until topped up.`;
+  return `Within R5 of the R${d} due: counts as paid in full.`;
+}
 function payCard(x, i) {
   const isImg = x.file && !/\.pdf(\?|$)/i.test(x.file);
   const proof = isImg ? `<button type="button" class="pthumb" data-file="${esc(x.file)}" data-thumb="${esc(x.file)}" aria-label="Open the proof of payment"><span class="pth">Loading proof…</span></button>` : slipBtn(x, 'View proof of payment');
@@ -777,8 +785,10 @@ async function memberView(bp) {
   // What this member still owes, as tick boxes for "Record cash" (what is already waiting for a check is left out).
   const waiting = new Set(pays.filter((p) => p.status === 'to-check').flatMap((p) => p.items || []));
   const owes = [];
-  if (Number(S.soc.regFee) > 0 && (m.regFee || {}).status !== 'paid' && !waiting.has('REG')) owes.push({ no: 'REG', label: 'Registration fee', amount: Number(S.soc.regFee) });
-  if (m.status === 'active') openCalls.filter((c) => !(m.calls || {})[c.id] && !waiting.has(c.id)).forEach((c) => owes.push({ no: c.id, label: `${c.id} · the late ${c.person}`, amount: Number(c.amount || S.soc.levy || 0) }));
+  // A short payment already confirmed is kept towards the item (it stays unpaid until topped up): only the rest is owed.
+  const partOf = (no) => Math.max(0, Number((m.part || {})[no] || 0)), partNote = (no) => (partOf(no) ? ` (R${partOf(no)} already paid)` : '');
+  if (Number(S.soc.regFee) > 0 && (m.regFee || {}).status !== 'paid' && !waiting.has('REG')) owes.push({ no: 'REG', label: 'Registration fee' + partNote('REG'), amount: Number(S.soc.regFee) - partOf('REG') });
+  if (m.status === 'active') openCalls.filter((c) => !(m.calls || {})[c.id] && !waiting.has(c.id)).forEach((c) => owes.push({ no: c.id, label: `${c.id} · the late ${c.person}${partNote(c.id)}`, amount: Number(c.amount || S.soc.levy || 0) - partOf(c.id) }));
   const taken = fam.filter((p) => !p.deceasedAt).length + waitAdds, placesLeft = Math.max(0, 14 - taken);
   view(`<section>${back('find', 'Find')}<h1>${esc(m.name)} ${esc(m.surname)}</h1>
     <div class="card">${kv([['BP number', m.bp], ['Cellphone', m.cell], ['Status', sc(m.status)], ['Registration fee', (m.regFee || {}).status === 'paid' ? 'Paid' : (m.status === 'active' && m.regFee && m.regFee.due && m.regFee.due.toMillis && m.regFee.due.toMillis() < Date.now() ? 'Not paid: membership PAUSED until an admin confirms it' : 'Not paid')], ['Joined', fmtDate(m.joinedAt)], ...(full() ? [['Credit', Number(m.credit) > 0 ? 'R' + m.credit + ' (pays the next contribution call)' : 'None']] : []), ['Support', m.onHold ? 'On hold (' + m.onHold.callId + ' not paid)' : 'Normal'], ['Privacy accepted', m.popia ? 'Yes' : 'Not yet']])}
@@ -798,7 +808,7 @@ async function memberView(bp) {
         <label for="cs-m">How did they pay?</label><select id="cs-m"><option value="Cash to an admin">Cash given to me</option><option value="EFT">EFT (bank transfer)</option><option value="Cash deposit">Cash deposit at the bank</option></select>
         <div id="cs-pf" class="hide"><label for="cs-f">Proof of payment they sent</label><input id="cs-f" type="file" accept="image/*,application/pdf"><p class="muted">Save the photo or PDF from WhatsApp, then choose it here.</p></div><label>What is it for?</label><div id="cs-i">${owes.length ? owes.map((o, i) => `<label class="check"><input type="checkbox" data-n="${esc(o.no)}" data-amt="${o.amount}" ${i === 0 ? 'checked' : ''}><span><b>R${esc(o.amount)}</b> · ${esc(o.label)}</span></label>`).join('') : '<p class="muted">Nothing is owed right now.</p>'}</div>
         ${m.status === 'active' && Number(S.soc.levy) > 0 ? `<label for="cs-adv">Paid ahead for later contributions</label><select id="cs-adv">${[0, 1, 2, 3, 4, 5, 6].map((n) => `<option value="${n}">${n ? `${n} × R${esc(S.soc.levy)}` : 'None'}</option>`).join('')}</select>` : ''}
-        <label for="cs-a">Amount (R)</label><input id="cs-a" inputmode="numeric"><label for="cs-d">Date</label><input id="cs-d" type="date"><p class="muted">A different admin confirms it.</p><button class="btn" type="button" id="cs-go">Record payment</button></details>
+        <label for="cs-a">Amount (R)</label><input id="cs-a" inputmode="numeric"><p class="muted" id="cs-h"></p><label for="cs-d">Date</label><input id="cs-d" type="date"><p class="muted">A different admin confirms it.</p><button class="btn" type="button" id="cs-go">Record payment</button></details>
       <details class="card fold fin"><summary><h2>Credit (correct)</h2></summary><p class="muted">Money a member paid ahead: use <b>Record a payment</b> above and tick "paid in advance", so the proof is checked and it goes into the money ledger. Use this only to correct credit, for example when a confirmed payment was more than it was for. Credit pays open contributions by itself: never take it off to pay one. A different full admin confirms every change.</p><label for="cr-d">What to do</label><select id="cr-d"><option value="1">Add credit</option><option value="-1">Take credit off</option></select><p class="muted" id="cr-h" style="margin:6px 0 0">Current credit: R${esc(m.credit || 0)}.</p><label for="cr-a" id="cr-al">Amount (R)</label><input id="cr-a" inputmode="numeric" value="75"><label for="cr-f" id="cr-fl">Payment number (needed to add credit)</label><input id="cr-f" placeholder="e.g. P-0219"><label for="cr-r">Why</label><input id="cr-r" placeholder="e.g. Paid twice on the bank statement"><button class="btn" type="button" id="cr-go">Add credit</button></details>
       <details class="card fold"><summary><h2>Edit details</h2></summary><label for="ed-n">Name(s)</label><input id="ed-n" value="${esc(m.name)}"><label for="ed-s">Surname</label><input id="ed-s" value="${esc(m.surname)}"><label for="ed-c">Cellphone</label><input id="ed-c" value="${esc(m.cell)}" inputmode="tel"><button class="btn" type="button" id="ed-go">Save</button></details>
       ${(() => {
@@ -859,8 +869,10 @@ async function memberView(bp) {
   if (!full()) return;
   $('cs-d').value = new Date().toISOString().slice(0, 10);
   const csItems = () => [...$('cs-i').querySelectorAll('input:checked')].map((x) => x.dataset.n).concat($('cs-adv') && Number($('cs-adv').value) ? ['ADV' + $('cs-adv').value] : []);
-  const csSum = () => { const s = [...$('cs-i').querySelectorAll('input:checked')].reduce((t, x) => t + Number(x.dataset.amt), 0) + ($('cs-adv') ? Number($('cs-adv').value) * Number(S.soc.levy || 0) : 0); $('cs-a').value = s || ''; };
-  $('cs-i').onchange = csSum; if ($('cs-adv')) $('cs-adv').onchange = csSum; csSum();
+  const csDue = () => [...$('cs-i').querySelectorAll('input:checked')].reduce((t, x) => t + Number(x.dataset.amt), 0) + ($('cs-adv') ? Number($('cs-adv').value) * Number(S.soc.levy || 0) : 0);
+  const csHint = () => { $('cs-h').textContent = oddHint($('cs-a').value, csDue()); };
+  const csSum = () => { $('cs-a').value = csDue() || ''; csHint(); };
+  $('cs-i').onchange = csSum; if ($('cs-adv')) $('cs-adv').onchange = csSum; $('cs-a').oninput = csHint; csSum();
   $('cs-m').onchange = () => $('cs-pf').classList.toggle('hide', $('cs-m').value === 'Cash to an admin');
   $('cs-go').onclick = async () => {
     const method = $('cs-m').value, picked = $('cs-f').files[0];
@@ -1202,12 +1214,14 @@ async function quickView() {
       <label for="qk-m">How did they pay?</label><select id="qk-m"><option value="EFT">EFT (bank transfer)</option><option value="Cash deposit">Cash deposit at the bank</option><option value="Cash to an admin">Cash given to me</option></select>
       ${S.shared ? `<p class="ok" id="qk-sh">✓ Proof shared from WhatsApp is attached (${esc(S.shared.name)}). <button class="link inl" type="button" id="qk-shx">Use a different file</button></p>` : ''}
       <div id="qk-fw" class="${S.shared ? 'hide' : ''}"><label for="qk-f">Proof of payment they sent</label><input id="qk-f" type="file" accept="image/*,application/pdf"></div>
-      <label for="qk-a">Amount (R)</label><input id="qk-a" inputmode="numeric">
+      <label for="qk-a">Amount (R)</label><input id="qk-a" inputmode="numeric"><p class="muted" id="qk-h"></p>
       <label for="qk-d">Date paid</label><input id="qk-d" type="date" value="${new Date().toISOString().slice(0, 10)}">
       <button class="btn" type="button" id="qk-go">Save and do the next one</button>`;
     const items = () => [...$('qk-i').querySelectorAll('input:checked')].map((x) => x.dataset.n).concat(Number($('qk-adv').value) ? ['ADV' + $('qk-adv').value] : []);
-    const sum = () => { $('qk-a').value = [...$('qk-i').querySelectorAll('input:checked')].reduce((t, x) => t + Number(x.dataset.amt), 0) + Number($('qk-adv').value) * levy || ''; };
-    $('qk-i').onchange = sum; $('qk-adv').onchange = sum; sum();
+    const due = () => [...$('qk-i').querySelectorAll('input:checked')].reduce((t, x) => t + Number(x.dataset.amt), 0) + Number($('qk-adv').value) * levy;
+    const hint = () => { $('qk-h').textContent = oddHint($('qk-a').value, due()); };
+    const sum = () => { $('qk-a').value = due() || ''; hint(); };
+    $('qk-i').onchange = sum; $('qk-adv').onchange = sum; $('qk-a').oninput = hint; sum();
     if ($('qk-shx')) $('qk-shx').onclick = () => { S.shared = null; $('qk-sh').remove(); $('qk-fw').classList.remove('hide'); };
     $('qk-go').onclick = async () => {
       const method = $('qk-m').value, f = $('qk-f').files[0] || S.shared;

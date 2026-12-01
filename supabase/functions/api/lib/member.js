@@ -103,13 +103,13 @@ export const submitPayment = onCall(async (req) => {
 
     const due = owed.filter((o) => items.includes(o.no)).reduce((t, o) => t + o.amount, 0) + adv * Number(society.levy || 0);
     const checks = [];
-    if (amount !== due) checks.push(`Amount R${amount} does not match the R${due} due`);
+    if (amount !== due) checks.push(rules.amountNote(amount, due));
 
     const no = await nextNo(sid, 'nextPay', 'P-');
     const path = `societies/${sid}/payments/${no}/${no} ${bp}${f.ext}`;
     await env.files.upload(path, f.buf, f.type);
     await db().doc(`societies/${sid}/payments/${no}`).set({
-      no, bp, member: `${member.name} ${member.surname}`.trim(), items, amount, paidOn, method,
+      no, bp, member: `${member.name} ${member.surname}`.trim(), items, amount, due, paidOn, method,
       from: codes.normCell(member.cell), file: path, fileHash: Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', f.buf))).map((b) => b.toString(16).padStart(2, '0')).join(''), checks: checks.join('; '), status: 'to-check',
       receivedAt: FieldValue.serverTimestamp(),
     });

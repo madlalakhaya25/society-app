@@ -161,3 +161,54 @@ test('shared rules: fee in use, fee paid, and the two-admin rule', () => {
 test('looks the society can choose', () => {
   assert.deepStrictEqual(r.LOOKS, ['shweshwe', 'shweshwe-gold', 'sunrise', 'night']);
 });
+
+test('odd amounts: more than due becomes credit, R5 either way counts as paid', () => {
+  const base = { regFee: 150, levy: 75, callAmounts: { 'L-0001': 75, 'L-0002': 75 } };
+  let a = r.allocate({ ...base, amount: 100, items: ['L-0001'] });
+  assert.deepStrictEqual(a.paid, ['L-0001']); assert.strictEqual(a.credit, 25); assert.strictEqual(a.roundup, 0);
+  assert.deepStrictEqual(a.parts, { reg: 0, contrib: 75, ahead: 25, extra: 0 });
+  a = r.allocate({ ...base, amount: 165, items: ['L-0001'] });
+  assert.strictEqual(a.credit, 90);
+  a = r.allocate({ ...base, amount: 80, items: ['L-0001'] });
+  assert.deepStrictEqual(a.paid, ['L-0001']); assert.strictEqual(a.credit, 0); assert.strictEqual(a.roundup, 5);
+  assert.deepStrictEqual(a.parts, { reg: 0, contrib: 75, ahead: 0, extra: 5 });
+  a = r.allocate({ ...base, amount: 70, items: ['L-0001'] });
+  assert.deepStrictEqual(a.paid, ['L-0001']); assert.deepStrictEqual(a.part, {}); assert.deepStrictEqual(a.parts, { reg: 0, contrib: 70, ahead: 0, extra: 0 });
+  a = r.allocate({ ...base, amount: 225, items: ['REG', 'L-0001'] });
+  assert.deepStrictEqual(a.paid, ['REG', 'L-0001']); assert.strictEqual(a.credit, 0);
+});
+
+test('odd amounts: short payments stay unpaid until topped up', () => {
+  const base = { regFee: 150, levy: 75, callAmounts: { 'L-0001': 75, 'L-0002': 75 } };
+  let a = r.allocate({ ...base, amount: 30, items: ['L-0001'] });
+  assert.deepStrictEqual(a.paid, []); assert.deepStrictEqual(a.part, { 'L-0001': 30 }); assert.deepStrictEqual(a.short, { 'L-0001': 45 });
+  assert.deepStrictEqual(a.parts, { reg: 0, contrib: 30, ahead: 0, extra: 0 });
+  a = r.allocate({ ...base, amount: 45, items: ['L-0001'], part: { 'L-0001': 30 } });
+  assert.deepStrictEqual(a.paid, ['L-0001']); assert.deepStrictEqual(a.part, {});
+  a = r.allocate({ ...base, amount: 100, items: ['REG', 'L-0001'] });
+  assert.deepStrictEqual(a.paid, []); assert.deepStrictEqual(a.part, { REG: 100 }); assert.deepStrictEqual(a.short, { REG: 50, 'L-0001': 75 });
+  a = r.allocate({ ...base, amount: 120, items: ['L-0001', 'L-0002'] });
+  assert.deepStrictEqual(a.paid, ['L-0001']); assert.deepStrictEqual(a.part, { 'L-0002': 45 });
+  // Already paid (for example from credit meanwhile): the money goes on to the rest, then credit.
+  a = r.allocate({ ...base, amount: 75, items: ['L-0001'], paid: ['L-0001'] });
+  assert.deepStrictEqual(a.paid, []); assert.strictEqual(a.credit, 75);
+  const parts = (x) => x.parts.reg + x.parts.contrib + x.parts.ahead + x.parts.extra;
+  for (const amount of [1, 30, 70, 75, 80, 81, 100, 149, 225, 300]) assert.strictEqual(parts(r.allocate({ ...base, amount, items: ['REG', 'L-0001'] })), amount);
+});
+
+test('odd amounts: paid in advance', () => {
+  const base = { regFee: 150, levy: 75 };
+  assert.strictEqual(r.allocate({ ...base, amount: 150, items: ['ADV2'] }).credit, 150);
+  let a = r.allocate({ ...base, amount: 145, items: ['ADV2'] });
+  assert.strictEqual(a.credit, 150); assert.deepStrictEqual(a.parts, { reg: 0, contrib: 0, ahead: 145, extra: 0 });
+  a = r.allocate({ ...base, amount: 154, items: ['ADV2'] });
+  assert.strictEqual(a.credit, 150); assert.strictEqual(a.roundup, 4);
+  assert.strictEqual(r.allocate({ ...base, amount: 100, items: ['ADV2'] }).credit, 100);
+  assert.strictEqual(r.allocate({ ...base, amount: 200, items: ['ADV2'] }).credit, 200);
+});
+
+test('owed: a part payment lowers what is still due', () => {
+  const calls = [{ id: 'L-0002', open: true, person: 'S. Nkosi', amount: 75 }];
+  const o = r.owedItems(society, { ...active, regFee: { status: 'paid' }, part: { 'L-0002': 30 } }, calls, []);
+  assert.deepStrictEqual([o[0].amount, o[0].full, o[0].part], [45, 75, 30]);
+});

@@ -2,6 +2,20 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.49.0] - 2026-12-01
+
+### Added
+- Odd amounts: admins (and members) can record a payment that is not exactly what is due, for example R100 or R165 for a R75 contribution. When a second admin confirms it:
+  - More than R5 extra becomes the member's credit (paid in advance), and credit pays open contributions by itself.
+  - R5 or less either way counts as paid in full (a round-up of R5 or less is kept by the fund).
+  - More than R5 short is a part payment: the contribution stays unpaid (and any hold stays) until it is topped up. The member, the member page and the record forms show only the rest as still to pay.
+- The payment card says what will happen to an odd amount, the record forms show it as you type the amount, and the thank-you WhatsApp says what is still to pay or kept as credit.
+- Members: payment history shows "R… still to pay" or "R… kept as credit" on an odd payment.
+
+### Changed
+- Recording from the bank statement or a deposit now uses everything the member owes for any amount (before, only when the amount matched exactly); with nothing owed, an odd amount is kept as money paid in advance.
+- Ledger: a confirmed payment's parts come from where the money actually went (contributions, paid ahead, round-up).
+
 ## [1.48.6] - 2026-12-01
 
 ### Added

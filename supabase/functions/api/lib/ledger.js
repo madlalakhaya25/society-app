@@ -63,7 +63,7 @@ export function paymentParts(p, society = {}, callAmounts = {}) {
 /** The ledger entry for a confirmed payment. */
 export function paymentEntry(p, society, callAmounts, { by, byEmail, at }) {
   return {
-    id: payEntryId(p.no), dir: 'in', kind: 'payment', amount: Math.round(Number(p.amount || 0)), parts: paymentParts(p, society, callAmounts),
+    id: payEntryId(p.no), dir: 'in', kind: 'payment', amount: Math.round(Number(p.amount || 0)), parts: p.applied && p.applied.parts ? p.applied.parts : paymentParts(p, society, callAmounts),
     day: String(p.paidOn || day(at)), ref: p.no, bp: p.bp || '', method: p.method || '', note: '',
     by: by || '', byEmail: byEmail || '', at,
   };

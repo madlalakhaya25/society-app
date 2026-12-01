@@ -46,7 +46,7 @@ test('member signs in, reads only their own data, accepts privacy, pays, reports
   assert.strictEqual(again.payNo, pay.payNo, 'a retried send must not save twice');
   const mine = await M.read({ parent: `societies/${SID}/payments`, where: [['bp', '==', 'BP-0001']] });
   assert.strictEqual(mine.docs.length, 1);
-  assert.match(mine.docs[0].data.checks, /does not match the R130 due/);
+  assert.match(mine.docs[0].data.checks, /R120 paid, R130 due: R10 short/);
   assert.match(await errOf(M.call('submitPayment', pay0)), /tick what you paid/);
   assert.match(await errOf(M.read({ parent: `societies/${SID}/payments` })), /permissions/, 'cannot list other members’ payments');
 
