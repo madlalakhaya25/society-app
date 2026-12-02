@@ -2,6 +2,11 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.53.2] - 2026-12-02
+
+### Fixed
+- Money check: a statement line is now remembered by its date, amounts and running balance only. Each bank export can cut a long description at a different place ("Tongaat Main 2nd" one day, "Tongaat Main" the next), which would have brought saved lines back as new.
+
 ## [1.53.1] - 2026-12-02
 
 ### Changed

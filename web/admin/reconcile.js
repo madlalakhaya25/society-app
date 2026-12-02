@@ -69,9 +69,13 @@ const refWords = (s) => (String(s).toLowerCase().match(/[a-z0-9]+/g) || []).filt
 /** Does the statement line contain every word of this reference (a name typed by the admin, or read from the proof)? */
 const refIn = (ref, desc) => { const r = refWords(ref), d = new Set(refWords(desc)); return r.length > 0 && r.some((w) => w.length > 2) && r.every((w) => d.has(w)); };
 const isCash = (desc) => /cash/i.test(desc);
-/** A stable key for a statement line: the same date, text, amount and running balance give the same key on every export. */
+/**
+ * A stable key for a statement line: its date, money in, money out, fee and the running balance after it. The text is left
+ * out on purpose: each export can cut a long description at a different place ("Tongaat Main 2nd" one day, "Tongaat Main"
+ * the next), while the running balance makes the line unique.
+ */
 export function lineKey(l) {
-  const s = `${l.d}|${String(l.desc).replace(/\s+/g, ' ').trim().toLowerCase()}|${Number(l.in || 0).toFixed(2)}|${Number(l.out || 0).toFixed(2)}|${Number(l.bal || 0).toFixed(2)}`;
+  const s = `${l.d}|${Number(l.in || 0).toFixed(2)}|${Number(l.out || 0).toFixed(2)}|${Number(l.fee || 0).toFixed(2)}|${Number(l.bal || 0).toFixed(2)}`;
   let a = 0x811c9dc5, b = 0x01000193;
   for (let i = 0; i < s.length; i++) { a = Math.imul(a ^ s.charCodeAt(i), 16777619) >>> 0; b = Math.imul(b ^ s.charCodeAt(s.length - 1 - i), 2246822519) >>> 0; }
   return 'L' + a.toString(16).padStart(8, '0') + b.toString(16).padStart(8, '0');
