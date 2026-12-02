@@ -3,11 +3,15 @@
 //   1. a full admin fills in the amount (what was collected, up to the limit) and who it is paid to;
 //   2. every approver approves that exact payout (changing it starts the approvals again);
 //   3. once all have approved, a full admin pays at the bank and types the reference: the request is paid and the
-//      ledger entry for the money that went out is saved in the same transaction.
+//      ledger entry for the money that went out is saved in the same transaction;
+//   4. an admin uploads the proof that the family was paid.
+// The money can go straight to the family, or through an admin (only admins are on the society's bank profile, so members
+// never see its balance): the society pays the admin the amount plus their bank fees, the admin pays the family and sends proof.
 import * as rules from './rules.js';
 import * as ledger from './ledger.js';
-import { onCall, fail, db, HttpsError } from './core.js';
+import { onCall, fail, db, HttpsError, env } from './core.js';
 import { asAdmin, log } from './admin.js';
+import { takeFile, MAX_PAY_BYTES } from './member.js';
 
 const MIN_APPROVERS = 2, MAX_APPROVERS = 5;
 const approversOf = (society) => (Array.isArray(society.payoutApprovers) ? society.payoutApprovers : []).filter((a) => a && a.email);
@@ -43,7 +47,7 @@ export const adminSetPayoutApprovers = onCall(async (req) => {
 
 /** A full admin fills in the payout for an approved request. Any earlier approvals of it are cleared. */
 export const adminPayoutPrepare = onCall(async (req) => {
-  const { sid, no, amount, paidTo, account } = req.data || {};
+  const { sid, no, amount, paidTo, account, via, fee } = req.data || {};
   const { admin, society } = await asAdmin(req, sid, { full: true });
   if (approversOf(society).length < MIN_APPROVERS) fail('The owner must first choose who approves payouts (Admins and PINs).');
   const ref = db().doc(`societies/${sid}/requests/${no}`);
@@ -59,7 +63,16 @@ export const adminPayoutPrepare = onCall(async (req) => {
   if (to.length < 3) fail('Type the name of the person who receives the money.');
   if (acc.length < 6) fail('Type the bank and account number the money goes to.');
   const version = Number((r.payout || {}).version || 0) + 1;
-  const payout = { version, amount: amt, paidTo: to, account: acc, collected: t.collected, contributors: t.members,
+  // Through an admin: the society pays that admin (amount + their bank fees), and the admin pays the family.
+  let through = null, feeAmt = 0;
+  if (via) {
+    const a = (await db().doc(`societies/${sid}/admins/${String(via).toLowerCase()}`).get()).data();
+    if (!a || a.role !== 'full') fail('Choose a full admin to pay the family through.');
+    through = { name: a.name || via, email: String(via).toLowerCase() };
+    feeAmt = Math.round(Number(fee || 0));
+    if (!(feeAmt >= 0 && feeAmt <= 500)) fail('Type the bank fees for the admin: R0 to R500.');
+  }
+  const payout = { version, amount: amt, paidTo: to, account: acc, via: through, fee: feeAmt, collected: t.collected, contributors: t.members,
     preparedBy: admin.name, preparedByEmail: admin.email, preparedAt: new Date(), approvals: [] };
   await db().runTransaction(async (tx) => {
     const cur = (await tx.get(ref)).data();
@@ -109,11 +122,35 @@ export const adminPayoutPaid = onCall(async (req) => {
     if (r.status !== 'approved' || !r.payout) fail('There is no payout to record on this request.');
     if (!allApproved(r.payout, approvers)) fail('Not every approver has approved this payout yet.');
     const p = r.payout, now = new Date();
+    const fee = p.via ? Number(p.fee || 0) : 0;
     tx.update(ref, { status: 'paid', paidAmount: p.amount, paidTo: p.paidTo, bankRef: bref, collected: p.collected, contributors: p.contributors,
-      paidBy: admin.name, paidByEmail: admin.email, paidAt: now, updatedAt: now });
-    if (callRef) tx.update(callRef, { paidAmount: p.amount, collected: p.collected, contributors: p.contributors, paidAt: now });
+      paidBy: admin.name, paidByEmail: admin.email, paidAt: now, updatedAt: now, ...(p.via ? { paidVia: p.via, payoutFee: fee } : {}) });
+    if (callRef) tx.update(callRef, { paidAmount: p.amount, collected: p.collected, contributors: p.contributors, paidAt: now, ...(p.via ? { paidVia: p.via } : {}) });
     tx.create(ledger.ledgerRef(sid, ledger.payoutEntryId(no)), ledger.payoutEntry({ ...r, no }, { amount: p.amount, bankRef: bref, by: admin.name, byEmail: admin.email, at: now }));
-    log(sid, admin, 'Paid the family', `${no} R${p.amount} to ${p.paidTo} (${bref}); approved by ${(p.approvals || []).map((a) => a.name).join(', ')}`, tx);
+    if (fee > 0) tx.create(ledger.ledgerRef(sid, ledger.payoutFeeEntryId(no)), ledger.payoutFeeEntry({ ...r, no }, { amount: fee, via: p.via.name, by: admin.name, byEmail: admin.email, at: now }));
+    log(sid, admin, 'Paid the family', `${no} R${p.amount} to ${p.paidTo}${p.via ? ` through ${p.via.name} (+ R${fee} bank fees)` : ''} (${bref}); approved by ${(p.approvals || []).map((a) => a.name).join(', ')}`, tx);
   });
   return { ok: true };
+});
+
+/**
+ * The proof that the family was paid (from the bank, or from the admin who paid them): kept with the request and the
+ * contribution, so the record shows the money reached the family. Can be replaced; every upload is logged.
+ */
+export const adminPayoutProof = onCall(async (req) => {
+  const { sid, no, file } = req.data || {};
+  const { admin } = await asAdmin(req, sid, { full: true });
+  if (!/^C-\d{4,6}$/.test(String(no || ''))) fail('Request not found.');
+  const ref = db().doc(`societies/${sid}/requests/${no}`);
+  const r = (await ref.get()).data();
+  if (!r) fail('Request not found.');
+  if (r.status !== 'paid') fail('Record that the family has been paid first.');
+  const f = takeFile(file, MAX_PAY_BYTES, 'The file is too large (3 MB at most). Please use a photo or a smaller PDF.');
+  const path = `societies/${sid}/requests/${no}/payout-proof-${Date.now()}${f.ext}`;
+  await env.files.upload(path, f.buf, f.type);
+  const proof = { file: path, at: new Date(), by: admin.name, byEmail: admin.email };
+  await ref.update({ payoutProof: proof });
+  if (r.callId) await db().doc(`societies/${sid}/calls/${r.callId}`).update({ payoutProof: proof });
+  await log(sid, admin, r.payoutProof ? 'Replaced the proof the family was paid' : 'Added the proof the family was paid', `${no}${r.callId ? ' ' + r.callId : ''}`);
+  return { ok: true, file: path };
 });

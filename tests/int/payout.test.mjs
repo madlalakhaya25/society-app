@@ -99,3 +99,36 @@ test('an approver who is taken off the list no longer counts, and the payout wai
   await A.call('adminPayoutPaid', { ...P3, bankRef: 'PAY 3' });
   assert.strictEqual((await readDoc(`societies/${SID}/requests/C-0003`)).status, 'paid');
 });
+
+test('paying through an admin: the society pays the admin the amount plus bank fees, then the proof is added', async () => {
+  await seed({
+    [`societies/${SID}/calls/L-0003`]: { id: 'L-0003', amount: 75, open: true, person: 'Third Person', requestNo: 'C-0004', openedAt: new Date('2026-11-29') },
+    [`societies/${SID}/members/BP-0002`]: { calls: { 'L-0001': 'paid', 'L-0003': 'paid' } },
+    [`societies/${SID}/requests/C-0004`]: { no: 'C-0004', bp: 'BP-0002', person: 'Third Person', status: 'approved', callId: 'L-0003', approvedBy: 'Admin A', approvedByEmail: E.a },
+  }, true);
+  const P4 = { sid: SID, no: 'C-0004' };
+  const base = { ...P4, amount: 75, paidTo: 'Member Two', account: 'Bank 11223344' };
+  assert.match(await errOf(A.call('adminPayoutPrepare', { ...base, via: E.d, fee: 50 })), /full admin to pay the family through/);
+  assert.match(await errOf(A.call('adminPayoutPrepare', { ...base, via: E.c, fee: 900 })), /R0 to R500/);
+  const { version } = await A.call('adminPayoutPrepare', { ...base, via: E.c, fee: 50 });
+  assert.deepStrictEqual((await readDoc(`societies/${SID}/requests/C-0004`)).payout.via, { name: 'Admin C', email: E.c });
+  assert.match(await errOf(A.call('adminPayoutProof', { ...P4, file: { type: 'application/pdf', data: Buffer.from('%PDF-1.4 x').toString('base64') } })), /Record that the family has been paid first/);
+  for (const who of [A, C]) await who.call('adminPayoutApprove', { ...P4, version });
+  await A.call('adminPayoutPaid', { ...P4, bankRef: 'PAY TO ADMIN C' });
+  const r = await readDoc(`societies/${SID}/requests/C-0004`);
+  assert.deepStrictEqual([r.status, r.paidAmount, r.payoutFee, r.paidVia.name], ['paid', 75, 50, 'Admin C']);
+  assert.strictEqual((await readDoc(`societies/${SID}/ledger/out-C-0004`)).amount, 75);
+  const fee = await readDoc(`societies/${SID}/ledger/out-C-0004-fee`);
+  assert.deepStrictEqual([fee.dir, fee.amount, fee.kind], ['out', 50, 'payout']);
+  assert.match(fee.note, /Bank fees for Admin C/);
+  // The proof that the family was paid: full admins only, a photo or PDF, kept on the request and the contribution.
+  const file = { type: 'application/pdf', data: Buffer.from('%PDF-1.4 proof').toString('base64') };
+  assert.match(await errOf(D.call('adminPayoutProof', { ...P4, file })), /full admins/);
+  await C.call('adminPayoutProof', { ...P4, file });
+  const after = await readDoc(`societies/${SID}/requests/C-0004`);
+  assert.match(after.payoutProof.file, /requests\/C-0004\/payout-proof-/);
+  assert.strictEqual(after.payoutProof.by, 'Admin C');
+  assert.strictEqual((await readDoc(`societies/${SID}/calls/L-0003`)).payoutProof.file, after.payoutProof.file);
+  const L = await A.call('adminLedger', { sid: SID });
+  assert.strictEqual(L.check.ok, true, 'the fee entry is expected by the ledger check');
+});

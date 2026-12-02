@@ -16,6 +16,8 @@ const day = (v) => { const t = rules.toMs(v); return t ? new Date(t + 2 * 36e5).
 export const ledgerRef = (sid, id) => db().doc(`societies/${sid}/ledger/${id}`);
 export const payEntryId = (no) => `pay-${no}`;
 export const payoutEntryId = (requestNo) => `out-${requestNo}`;
+/** Bank fees paid to the admin a payout went through (they pay the family from their own account). */
+export const payoutFeeEntryId = (requestNo) => `out-${requestNo}-fee`;
 export const otherEntryId = (no) => `oth-${no}`;
 export const creditEntryId = (bp, atMs) => `crd-${bp}-${atMs}`;
 
@@ -78,6 +80,15 @@ export function payoutEntry(r, { amount, bankRef, by, byEmail, at }) {
   };
 }
 
+/** The bank fees for an admin who passed a payout on to the family: money out, next to the payout itself. */
+export function payoutFeeEntry(r, { amount, via, by, byEmail, at }) {
+  return {
+    id: payoutFeeEntryId(r.no), dir: 'out', kind: 'payout', amount: Math.round(Number(amount)), day: day(at),
+    ref: r.no, bp: r.bp || '', callId: r.callId || '', note: `Bank fees for ${via || 'the admin'}, who paid the family`.slice(0, 160),
+    by: by || '', byEmail: byEmail || '', at,
+  };
+}
+
 /** The ledger entry for other money, once a second admin has confirmed it. */
 export function otherEntry(o, { by, byEmail, at }) {
   return {
@@ -114,6 +125,7 @@ export function ledgerCheck(entries, payments, requests) {
   const want = new Map();
   for (const p of payments) if (p.status === 'confirmed') want.set(payEntryId(p.no), Math.round(Number(p.amount || 0)));
   for (const r of requests) if (r.status === 'paid' && Number(r.paidAmount) > 0) want.set(payoutEntryId(r.no), Math.round(Number(r.paidAmount)));
+  for (const r of requests) if (r.status === 'paid' && Number(r.payoutFee) > 0) want.set(payoutFeeEntryId(r.no), Math.round(Number(r.payoutFee)));
   for (const [id, amt] of want) {
     const e = byId.get(id);
     if (!e) missing.push(id); else if (Number(e.amount) !== amt) wrong.push(id);

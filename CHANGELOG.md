@@ -6,6 +6,11 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 
 ### Added
 - Admins: "Make a thank-you picture" on a contribution, next to "Make a progress picture" (and once the family is paid). It thanks the members in the society's look: "Siyabonga. Thank you, Busizwe Phuthuma family", the amount in support of the family (never more than the payout limit), and thanks for every contribution and every effort to pay. The name, the amount, "Our first official support payment" (ticked for the society's first contribution) and who it is from can be changed before sharing. Nothing is saved.
+- Paying a family through an admin: in "Pay the family", choose "Straight from the society's account" or "Through <admin>", with that admin's bank fees (R50 by default). Only the admins are on the society's bank profile, so members never see its balance. Once everyone has approved, the button says "The society has paid <admin>" and the amount to pay includes the fees; the fees go into the money ledger next to the payout, and the ledger check expects them.
+- The proof that the family was paid: once a contribution's family is paid, an admin uploads the proof (a photo or PDF, from the bank or from the admin who paid). It is kept with the request and the contribution, anyone can open it with "View", and until then the contribution says it is waiting for the proof. Every upload is logged.
+
+### Changed
+- The thank-you note to the group no longer says how much was collected in total, only what the family received (at most the payout limit).
 
 ## [1.52.0] - 2026-12-01
 
