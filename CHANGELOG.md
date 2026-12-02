@@ -7,6 +7,9 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 ### Added
 - Money check remembers what is dealt with. "Save this check" keeps the matched statement lines (and marks their payments as seen), and "Dealt with…" saves a short note on any line or app payment, for example "BP-0157 extra R125, kept by the fund". These are not shown as problems again; they are listed under "Dealt with before", where a saved line can be put back on the list.
 - A new group, "In the bank, waiting for a check", lists bank lines that match a payment still waiting for a second admin, so it can be confirmed.
+- Suggested pairs: a bank line with no name or someone else's name shows "Could be" payments that have no bank line yet, of a similar amount on the same or the next day. Best first: exact amount, same day, cash deposit with cash deposit, and the order of the proof times within the day (the statement has no times). "Yes, this is it" saves the pair.
+- Record a payment has an optional box, "Name on the bank statement", for when the reference is not the member's (for example a relative paid). The money check then matches that line straight away, and the confirm card shows it.
+- "Read the proof" also finds the time and the reference the payer typed, and keeps them on the payment, so the money check can match a line in someone else's name by that reference and order payments within a day.
 
 ### Changed
 - Better matching:

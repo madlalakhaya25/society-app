@@ -321,7 +321,7 @@ function payCard(x, i) {
     <p class="pfor">${x.plan ? '' : `<b>${esc((x.items || []).map(itemText).join(', '))}</b><br>`}Paid ${esc(x.paidOn || '')}${x.method ? ' · ' + esc(methodLabel(x.method)) : ''}</p>
     <p class="muted pgrey">${esc(x.no)} · ${esc(x.bp)}${!x.plan && x.from && x.from !== x.member ? ' · From ' + esc(x.from) : ''} · Sent ${esc(fmtWhen(x.receivedAt))}</p>
     ${checkingNow(x) ? `<p class="chk">👀 ${esc(x.checking.by)} is checking this (${esc(ago(x.checking.at))})</p>` : ''}
-    ${x.plan ? `${planHtml(x.plan, S.soc.levy)}${x.recordedBy ? `<p class="psrc">${esc(sourceText(x))}</p>` : ''}` : x.checks ? `<div class="warn">${esc(x.checks)}</div>` : ''}
+    ${x.plan ? `${planHtml(x.plan, S.soc.levy)}${x.recordedBy ? `<p class="psrc">${esc(sourceText(x))}${x.bankRef ? ` · Name on the bank: ${esc(x.bankRef)}` : ''}</p>` : ''}` : x.checks ? `<div class="warn">${esc(x.checks)}</div>` : ''}
     ${x.file ? `<div class="readout" id="ro${i}">${x.read ? readoutHtml(x) : `<button class="mini alt" type="button" data-readproof="${i}">Read the proof</button>`}</div>` : ''}
     <button class="btn bad" type="button" data-pay="${i}" data-d="rejected">Reject</button>${swipe('pay', i, 'confirmed', 'Slide to confirm')}</div>`;
 }
@@ -331,7 +331,7 @@ function readoutHtml(x) {
   const f = x.read, c = compare(f, x), mark = { ok: '✓', differs: '✗', none: '?' };
   const row = (k, v, label, found) => `<li class="ro-${v}"><b>${mark[v]}</b> ${label}: ${v === 'none' ? 'not found on the proof' : esc(found)}${v === 'ok' ? ' (same)' : v === 'differs' ? ' (different)' : ''}</li>`;
   const day = (d) => fmtDate(new Date(d + 'T12:00:00'));
-  return `<p class="ro-h">Read from the proof</p><ul class="ro">${row('a', c.amount, 'Amount', f.amounts.map(R).join(', '))}${row('r', c.ref, 'Reference', f.refs.join(', '))}${row('d', c.date, 'Date', f.dates.map(day).join(', '))}</ul>
+  return `<p class="ro-h">Read from the proof</p><ul class="ro">${row('a', c.amount, 'Amount', f.amounts.map(R).join(', '))}${row('r', c.ref, 'Reference', f.refs.join(', '))}${row('d', c.date, 'Date', f.dates.map(day).join(', '))}${(f.times || []).length ? `<li><b>·</b> Time: ${esc(f.times.join(', '))}</li>` : ''}${f.ref ? `<li><b>·</b> Reference typed by the payer: ${esc(f.ref)}</li>` : ''}</ul>
     <p class="muted">Machine reading can be wrong. Always look at the proof yourself.</p>`;
 }
 async function readProofFor(i, btn) {
@@ -340,6 +340,8 @@ async function readProofFor(i, btn) {
   try {
     const r = await run('adminFileLink', { path: x.file }, false);
     x.read = await readProof(r.url, /\.pdf(\?|$)/i.test(x.file));
+    // Kept on the payment for the money check: the reference links the bank line, the time orders payments within a day.
+    if (!x.read.error) runBg('adminSaveProofFacts', { no: x.no, facts: { amounts: x.read.amounts, dates: x.read.dates, times: x.read.times, ref: x.read.ref } });
   } catch (e) { x.read = { error: 'Could not read this proof. Look at it yourself.' }; }
   const box = $('ro' + i); if (box) box.innerHTML = readoutHtml(x);
 }
@@ -1025,7 +1027,7 @@ function renderMoney(res, parsed, fig) {
       ${row('= Paid directly for calls', R(t.appCalls))}${row('+ Advance received (paid ahead, and added by admins)', R(t.appAdvance + t.adminCredit))}
       ${row('+ Not in the app', R(Math.round((t.bankContrib - t.appCalls - t.appAdvance - t.adminCredit) * 100) / 100))}
       ${fig.advance ? `${row('Advance received, all time', R(fig.advance.receivedMember + fig.advance.receivedAdmin - fig.advance.removed))}${row('− Used on calls', R(fig.advance.used))}${row('= Still held for members', R(fig.advance.left + fig.advance.leftReturn), fig.advance.balanced ? '' : ' <span class="chip bad">Credit records differ</span>')}` : ''}</div>
-    <h2 class="sec">To check</h2>${MC_GROUPS.map(([k, name]) => `<details class="card fold"${k === 'W' && g.W.length ? ' open' : ''}><summary><h2>${esc(name)} <span class="chip ${!g[k].length || k === 'S' ? 'ok' : 'warn'}">${g[k].length} · ${R(g[k].reduce((a, x) => a + x.amount, 0))}</span></h2></summary>${g[k].length ? g[k].slice(0, 150).map((x, i) => `<div class="mcrow" data-mc="${k}${i}"><p><b>${esc(x.bp)} ${esc(x.member)}</b> · ${R(x.amount)} · ${esc(fmtDate(x.date))}<br><span class="muted">${esc(x.line)}</span>${x.have ? `<br><span class="muted">App: ${esc(x.have)}</span>` : ''}<br>${esc(x.todo)}</p>${k === 'S' ? (x.saved ? `<button class="link inl" type="button" data-mcundo="${k}${i}">Put back on the list</button>` : '') : k === 'W' ? '' : `<button class="mini alt" type="button" data-mcdone="${k}${i}">Dealt with…</button>`}</div>`).join('') : '<p class="muted">Nothing here.</p>'}</details>`).join('')}
+    <h2 class="sec">To check</h2>${MC_GROUPS.map(([k, name]) => `<details class="card fold"${k === 'W' && g.W.length ? ' open' : ''}><summary><h2>${esc(name)} <span class="chip ${!g[k].length || k === 'S' ? 'ok' : 'warn'}">${g[k].length} · ${R(g[k].reduce((a, x) => a + x.amount, 0))}</span></h2></summary>${g[k].length ? g[k].slice(0, 150).map((x, i) => `<div class="mcrow" data-mc="${k}${i}"><p><b>${esc(x.bp)} ${esc(x.member)}</b> · ${R(x.amount)} · ${esc(fmtDate(x.date))}<br><span class="muted">${esc(x.line)}</span>${x.have ? `<br><span class="muted">App: ${esc(x.have)}</span>` : ''}<br>${esc(x.todo)}</p>${(x.could || []).length ? `<div class="could"><p class="muted">Could be (no bank line yet, similar amount, same or next day):</p>${x.could.map((c, j) => `<div class="urow"><span><b>${esc(c.no)}</b> · ${esc(c.bp)} ${esc(c.member)} · ${R(c.amount)} · ${esc(fmtDate(c.date))} · ${esc(methodLabel(c.method))}${c.time ? ` · proof ${esc(c.time)}` : ''}${c.ref ? ` · "${esc(c.ref)}"` : ''}</span><button class="mini" type="button" data-mcpair="${k}${i}:${j}">Yes, this is it</button></div>`).join('')}</div>` : ''}${k === 'S' ? (x.saved ? `<button class="link inl" type="button" data-mcundo="${k}${i}">Put back on the list</button>` : '') : k === 'W' ? '' : `<button class="mini alt" type="button" data-mcdone="${k}${i}">Dealt with…</button>`}</div>`).join('') : '<p class="muted">Nothing here.</p>'}</details>`).join('')}
     <div class="row tools"><button class="btn alt" type="button" id="mc-csv">Download the work list (Excel)</button>
     ${res.matched.length ? `<button class="btn" type="button" id="mc-seen">Save this check (${res.matched.length} matched lines)</button>` : ''}</div>
     <p class="muted">"Save this check" remembers the matched lines and marks their payments as seen, so the next check only shows what is new. "Dealt with…" saves your note on one line. Nothing about the money changes.</p>`;
@@ -1046,6 +1048,11 @@ function renderMoney(res, parsed, fig) {
     const note = await askText('What is this line?', { label: `${R(x.amount)} · ${x.line}. Your note is kept, and the line is not shown again.`, ok: 'Save note', value: x.bp ? x.bp + ': ' : '' });
     if (!note) return;
     run('adminSettleLines', { lines: [{ key: x.key, d: x.date, desc: x.line, amount: x.amount, bp: x.bp, note }] }, 'Saving…').then(() => { b.closest('.mcrow').innerHTML = `<p class="ok">✓ Saved: ${esc(note)}</p>`; }, (e) => toast(e.message));
+  }; });
+  $('mc-out').querySelectorAll('[data-mcpair]').forEach((b) => { b.onclick = () => {
+    const [code, j] = b.dataset.mcpair.split(':'), x = item(code), c = x && (x.could || [])[Number(j)]; if (!c) return;
+    const note = `Paired by hand with ${c.no} (${c.bp}): the bank reference is not the member's name`;
+    run('adminSettleLines', { lines: [{ key: x.key, d: x.date, desc: x.line, amount: x.amount, payNos: [c.no], bp: c.bp, note }] }, 'Saving…').then(() => { b.closest('.mcrow').innerHTML = `<p class="ok">✓ ${esc(R(x.amount))} ${esc(x.line)} is ${esc(c.no)} for ${esc(c.bp)} ${esc(c.member)}.</p>`; }, (e) => toast(e.message));
   }; });
   $('mc-out').querySelectorAll('[data-mcundo]').forEach((b) => { b.onclick = () => {
     const x = item(b.dataset.mcundo); if (!x) return;

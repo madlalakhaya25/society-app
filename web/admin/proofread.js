@@ -29,7 +29,14 @@ export function factsFrom(text) {
   for (const m of t.matchAll(/\b(20\d{2})[-/.](\d{1,2})[-/.](\d{1,2})\b/g)) { const d = iso(+m[1], +m[2], +m[3]); if (d) dates.add(d); }
   for (const m of t.matchAll(/\b(\d{1,2})[-/.](\d{1,2})[-/.](20\d{2})\b/g)) { const d = iso(+m[3], +m[2], +m[1]); if (d) dates.add(d); }
   for (const m of t.matchAll(/\b(\d{1,2})\s+([A-Za-z]{3,9})\.?,?\s+(20\d{2})\b/g)) { const mo = MONTHS[m[2].slice(0, 4).toLowerCase()] || MONTHS[m[2].slice(0, 3).toLowerCase()]; const d = mo && iso(+m[3], mo, +m[1]); if (d) dates.add(d); }
-  return { amounts: [...amounts], refs: [...refs], dates: [...dates] };
+  // Times ("09:12", "14:32:05"): the statement has no times, but the order of payments in a day helps tell two R75s apart.
+  const times = new Set();
+  for (const m of t.matchAll(/\b([01]?\d|2[0-3])[:h]([0-5]\d)(?::[0-5]\d)?\b/g)) times.add(`${pad(+m[1])}:${m[2]}`);
+  // The reference the payer typed is what the bank statement shows (for example "X Zikizela"), so it links the two.
+  let ref = '';
+  const rm = t.match(/(?:beneficiary|recipient|their|payment|statement)?\s*ref(?:erence)?(?:\s*\(?(?:on|for)?\s*(?:recipient|beneficiary)?\)?)?\s*[:\-]?\s*([A-Za-z0-9][A-Za-z0-9 .\-]{1,28}?)\s*(?:\n|$|  |\s(?:amount|date|from|to)\b)/i);
+  if (rm) ref = rm[1].replace(/\s+/g, ' ').trim();
+  return { amounts: [...amounts], refs: [...refs], dates: [...dates], times: [...times].slice(0, 5), ref };
 }
 
 /** What matches the payment: each of amount, reference and date is 'ok', 'differs' (found, but not the same) or 'none' (not found). */

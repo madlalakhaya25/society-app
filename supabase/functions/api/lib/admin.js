@@ -208,6 +208,9 @@ export const adminDecidePayment = onCall(async (req) => {
 /** SHA-256 of a file's bytes, to notice the same proof used twice. */
 export async function bytesHash(buf) { return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', buf))).map((b) => b.toString(16).padStart(2, '0')).join(''); }
 
+/** The name or reference on the bank statement when it is not the member's (for example "X Zikizela"): helps the money check. */
+const cleanRef = (s) => String(s || '').replace(/[^A-Za-z0-9 .\-]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
+
 /** Where an admin-recorded payment came from, as shown on the confirm card. */
 const SOURCES = ['cash', 'proof', 'statement', 'deposit'];
 
@@ -243,7 +246,7 @@ export const adminOwed = onCall(async (req) => {
  * admin to confirm. With no items chosen it is for everything owed (oldest first), or, with nothing owed, paid ahead.
  * Stores the plan (rules.allocate now) so the confirm card can show where the money goes.
  */
-async function filePayment(sid, admin, society, { bp, items, amount, paidOn, method, from, source, file, note, allowDup }) {
+async function filePayment(sid, admin, society, { bp, items, amount, paidOn, method, from, source, file, note, allowDup, bankRef }) {
   const { member, pend, owed } = await owedNow(sid, society, bp);
   const amt = Number(amount);
   if (!(amt > 0 && amt < 100000)) fail('Please check the amount.');
@@ -287,6 +290,7 @@ async function filePayment(sid, admin, society, { bp, items, amount, paidOn, met
   await db().doc(`societies/${sid}/payments/${no}`).set({
     no, bp: member.bp, member: `${member.name} ${member.surname}`.trim(), items: its, amount: amt, due, plan, paidOn, method, from,
     recordedBy: admin.email, recordedByName: admin.name, source: SOURCES.includes(source) ? source : 'cash', file: path, fileHash, checks,
+    ...(cleanRef(bankRef) ? { bankRef: cleanRef(bankRef) } : {}),
     status: 'to-check', receivedAt: FieldValue.serverTimestamp(),
   });
   return { no, bp: member.bp, amt, items: its, plan };
@@ -298,14 +302,32 @@ async function filePayment(sid, admin, society, { bp, items, amount, paidOn, met
  * No items: for everything owed (registration, then the oldest contribution), any extra kept as credit.
  */
 export const adminRecordCash = onCall(async (req) => {
-  const { sid, bp, items, amount, paidOn, method, file, allowDup } = req.data || {};
+  const { sid, bp, items, amount, paidOn, method, file, allowDup, bankRef } = req.data || {};
   const { admin, society } = await asAdmin(req, sid, { full: true });
   const how = ['EFT', 'Cash deposit'].includes(method) ? method : 'Cash to an admin';
   if (how !== 'Cash to an admin' && !(file && file.data)) fail('Add the proof of payment the member sent you.');
   const note = how === 'Cash to an admin' ? '' : `Recorded by ${admin.name} from proof the member sent. Check it on the bank statement.`;
-  const r = await filePayment(sid, admin, society, { bp, items, amount, paidOn, method: how, from: `Admin: ${admin.name}`, source: how === 'Cash to an admin' ? 'cash' : 'proof', file, note, allowDup: allowDup === true });
+  const r = await filePayment(sid, admin, society, { bp, items, amount, paidOn, method: how, from: `Admin: ${admin.name}`, source: how === 'Cash to an admin' ? 'cash' : 'proof', file, note, allowDup: allowDup === true, bankRef });
   await log(sid, admin, how === 'Cash to an admin' ? 'Recorded cash' : 'Recorded payment', `${r.no} ${r.bp} R${r.amt} (${how})`);
   return { payNo: r.no, items: r.items, plan: r.plan };
+});
+
+/**
+ * What "Read the proof" found (amounts, dates, times, the reference the payer typed), kept on the payment so the money check can
+ * use it: the reference links a bank line in someone else's name, and the time orders payments within a day. Only a help.
+ */
+export const adminSaveProofFacts = onCall(async (req) => {
+  const { sid, no, facts } = req.data || {};
+  await asAdmin(req, sid, { full: true });
+  if (!/^P-\d{4,6}$/.test(String(no || ''))) fail('Unknown payment.');
+  const f = facts || {};
+  const list = (a, re) => (Array.isArray(a) ? a : []).map(String).filter((x) => re.test(x)).slice(0, 5);
+  const proofRead = { amounts: (Array.isArray(f.amounts) ? f.amounts : []).map(Number).filter((v) => v > 0 && v < 100000).slice(0, 5),
+    dates: list(f.dates, /^20\d\d-\d\d-\d\d$/), times: list(f.times, /^\d\d:\d\d$/), ref: cleanRef(f.ref), at: new Date() };
+  const ref = db().doc(`societies/${sid}/payments/${no}`);
+  if (!(await ref.get()).exists) fail('Unknown payment.');
+  await ref.update({ proofRead });
+  return { ok: true };
 });
 
 /* ---------------- bank deposits that are not linked to a member ---------------- */
