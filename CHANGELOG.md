@@ -2,6 +2,11 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.53.0] - 2026-12-02
+
+### Added
+- Admins: "Make a thank-you picture" on a contribution, next to "Make a progress picture" (and once the family is paid). It thanks the members in the society's look: "Siyabonga. Thank you, Busizwe Phuthuma family", the amount in support of the family (never more than the payout limit), and thanks for every contribution and every effort to pay. The name, the amount, "Our first official support payment" (ticked for the society's first contribution) and who it is from can be changed before sharing. Nothing is saved.
+
 ## [1.52.0] - 2026-12-01
 
 ### Added

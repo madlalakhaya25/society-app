@@ -168,6 +168,53 @@ export async function progressCard(d0) {
   return c;
 }
 
+/** The amount a thank-you picture shows: what the family received, never more than the payout limit (anything over it is for admins). */
+export function thanksAmount(paid, limit) {
+  const l = Number(limit || 0), p = Number(paid || 0);
+  return p > 0 ? (l > 0 ? Math.min(p, l) : p) : l;
+}
+
+/**
+ * Thank-you to the members after a support payment. d: { society, motto, id, person, amount, first (the first official support
+ * payment), from }. Gentle words: "support payment", "in support for the family", thanks for paying and for trying.
+ */
+export async function thanksCard(d) {
+  const c = canvas(), g = c.getContext('2d');
+  g.fillStyle = '#F2F5FA'; g.fillRect(0, 0, W, H);
+  const hg = g.createLinearGradient(0, 0, W, 230); hg.addColorStop(0, '#1F5A93'); hg.addColorStop(1, '#0B2A55');
+  g.fillStyle = hg; g.fillRect(0, 0, W, 230);
+  g.fillStyle = 'rgba(255,255,255,.08)'; for (let x = 10; x < W; x += 22) for (let yy = 10; yy < 230; yy += 22) { g.beginPath(); g.arc(x, yy, 1.6, 0, Math.PI * 2); g.fill(); }
+  const band = (y) => { const bg2 = g.createLinearGradient(0, 0, W, 0); bg2.addColorStop(0, '#C9822F'); bg2.addColorStop(1, GOLD2); g.fillStyle = bg2; g.fillRect(0, y, W, 18); g.fillStyle = NAVY; for (let x = 11; x < W; x += 22) { g.beginPath(); g.arc(x, y + 9, 2.6, 0, Math.PI * 2); g.fill(); } };
+  band(230);
+  await logo(g, 62, 40, 150);
+  spaced(g, 'BURIAL SOCIETY', 252, 72, 26, GOLD2, 4);
+  g.fillStyle = WHITE; g.font = `800 ${fit(g, d.society, 800, SANS, 60, 760)}px ${SANS}`; g.fillText(d.society, 252, 150);
+  // Chip, headline and who it was for.
+  const chip = `${d.first ? 'Our first official support payment' : 'Support payment'}${d.id ? ' · ' + d.id : ''}`;
+  g.font = `700 30px ${SANS}`; const cw = Math.min(W - 140, g.measureText(chip).width + 52);
+  rr(g, 70, 290, cw, 58, 29); g.fillStyle = '#FBEFD9'; g.fill(); g.fillStyle = '#8A5512'; g.fillText(chip, 96, 330);
+  g.font = `800 62px ${SANS}`;
+  let y = flow(g, [[`Siyabonga. Thank you, ${d.society} family`, true]], 70, 440, W - 140, 62, 68, INK);
+  if (d.person) y = flow(g, [[`Together we stood with the family of the late ${d.person}.`, false]], 70, y + 4, W - 140, 33, 44, MUTED);
+  // The amount, with a heart.
+  const by = y + 24;
+  rr(g, 70, by, W - 140, 186, 26); g.fillStyle = WHITE; g.fill(); g.strokeStyle = '#D7E1EA'; g.lineWidth = 2; g.stroke();
+  const hx = 116 + 59, hy = by + 93, hgd = g.createLinearGradient(hx - 59, hy - 59, hx + 59, hy + 59); hgd.addColorStop(0, '#C9822F'); hgd.addColorStop(1, GOLD2);
+  g.beginPath(); g.arc(hx, hy, 59, 0, Math.PI * 2); g.fillStyle = hgd; g.fill();
+  g.save(); g.translate(hx, hy + 4); g.scale(2.6, 2.6); g.fillStyle = WHITE; g.beginPath();
+  g.moveTo(0, 9); g.bezierCurveTo(-7, 4, -11, 0, -11, -4); g.bezierCurveTo(-11, -9, -5, -11, 0, -6); g.bezierCurveTo(5, -11, 11, -9, 11, -4); g.bezierCurveTo(11, 0, 7, 4, 0, 9); g.fill(); g.restore();
+  g.fillStyle = INK; g.font = `800 ${fit(g, rand(d.amount), 800, SANS, 96, 600)}px ${SANS}`; g.fillText(rand(d.amount), 270, by + 100);
+  g.font = `400 30px ${SANS}`; g.fillStyle = MUTED; g.fillText('in support for the family, from all of us', 270, by + 146);
+  // The thank-you.
+  y = flow(g, [['This was our ', false], [d.first ? 'first official support payment' : 'support payment', true], [', and it happened because of you. Every contribution counted, and so did every proof sent, every question asked and every effort made to pay on time, even when it was hard.', false]], 70, by + 250, W - 140, 31, 45, '#3A4A5E');
+  y = flow(g, [['When one of us loses someone, none of us stands alone. ', false], ['Siyabonga kakhulu.', true]], 70, y + 18, W - 140, 31, 45, '#3A4A5E');
+  g.font = `italic 400 30px ${SANS}`; g.fillStyle = MUTED; g.fillText(`From ${d.from || `the ${d.society} admins`}`, 70, Math.min(y + 30, H - 152));
+  // Footer.
+  band(H - 114); g.fillStyle = '#0B2A55'; g.fillRect(0, H - 96, W, 96);
+  g.textAlign = 'center'; g.font = `800 38px ${SANS}`; g.fillStyle = GOLD2; g.fillText(`${d.motto ? d.motto + '. ' : ''}Thank you.`, W / 2, H - 36); g.textAlign = 'left';
+  return c;
+}
+
 /** Share the picture (WhatsApp from the phone's share sheet), or download it where sharing files is not possible. */
 export async function sharePicture(c, name) {
   const blob = await new Promise((r) => c.toBlob(r, 'image/png'));
