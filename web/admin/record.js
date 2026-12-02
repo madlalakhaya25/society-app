@@ -73,7 +73,8 @@ export async function recordForm(box, { bp, askBp, fixed, shared, save, done, sa
       ${fixed ? '' : `<label for="${id}m">How did they pay?</label><select id="${id}m"><option value="EFT">EFT (bank transfer)</option><option value="Cash deposit">Cash deposit at the bank</option><option value="Cash to an admin">Cash given to me</option></select>
       ${sharedFile ? `<p class="ok" id="${id}sh">✓ Proof shared from WhatsApp is attached (${esc(sharedFile.name)}). <button class="link inl" type="button" id="${id}shx">Use a different file</button></p>` : ''}
       <div id="${id}pf" ${sharedFile ? 'hidden' : ''}><label for="${id}f">Proof of payment they sent</label><input id="${id}f" type="file" accept="image/*,application/pdf"></div>
-      <label for="${id}d">Date paid</label><input id="${id}d" type="date" value="${new Date().toISOString().slice(0, 10)}">`}
+      <label for="${id}d">Date paid</label><input id="${id}d" type="date" value="${new Date().toISOString().slice(0, 10)}">
+      <label for="${id}br">Name on the bank statement (only if it is not the member's)</label><input id="${id}br" maxlength="40" autocomplete="off" placeholder="e.g. X Zikizela, or a relative's name">`}
       <p class="muted">A different admin confirms it.</p>
       <button class="btn" type="button" id="${id}go">${esc(saveLabel || 'Save')}</button>`;
     box.querySelectorAll('[data-q]').forEach((b) => { b.onclick = () => { q('a').value = quick[Number(b.dataset.q)].amount; show(); }; });
@@ -123,7 +124,7 @@ export async function recordForm(box, { bp, askBp, fixed, shared, save, done, sa
       if (method !== 'Cash to an admin' && !f) return deps.toast('Add the proof of payment the member sent you.');
       try { file = f ? await deps.fileForUpload(f) : null; } catch (e) { return deps.toast(e.message); }
     }
-    const data = { bp: info.bp, items: chosen || [], amount: a, paidOn: fixed ? fixed.date : q('d').value, method, file };
+    const data = { bp: info.bp, items: chosen || [], amount: a, paidOn: fixed ? fixed.date : q('d').value, method, file, ...(q('br') && q('br').value.trim() ? { bankRef: q('br').value.trim() } : {}) };
     const btn = q('go'); btn.disabled = true;
     const send = (allowDup) => save({ ...data, allowDup }).then((r) => {
       box.innerHTML = `<p class="ok">✓ <b>${esc(r.payNo)}</b> saved for ${esc(info.bp)}. Another admin (not you) confirms it.</p>`;

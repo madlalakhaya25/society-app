@@ -64,6 +64,11 @@ export function bpIn(desc) {
 }
 
 const words = (s) => String(s).toLowerCase().match(/[a-z]+/g) || [];
+/** Letters-and-digits words, for comparing a reference with a statement line ("X Zikizela", "BP0252"). */
+const refWords = (s) => (String(s).toLowerCase().match(/[a-z0-9]+/g) || []).filter((w) => w.length > 1 || /[a-z]/.test(w));
+/** Does the statement line contain every word of this reference (a name typed by the admin, or read from the proof)? */
+const refIn = (ref, desc) => { const r = refWords(ref), d = new Set(refWords(desc)); return r.length > 0 && r.some((w) => w.length > 2) && r.every((w) => d.has(w)); };
+const isCash = (desc) => /cash/i.test(desc);
 /** A stable key for a statement line: the same date, text, amount and running balance give the same key on every export. */
 export function lineKey(l) {
   const s = `${l.d}|${String(l.desc).replace(/\s+/g, ' ').trim().toLowerCase()}|${Number(l.in || 0).toFixed(2)}|${Number(l.out || 0).toFixed(2)}|${Number(l.bal || 0).toFixed(2)}`;
@@ -150,6 +155,10 @@ export function reconcile({ parsed, figures, roster, coverFrom }) {
       groups.S.push({ date: l.d, line: l.desc, amount: l.in, bp: done.bp || '', member: nameOf.get(Number(String(done.bp || '').replace(/\D/g, ''))) || '', have: (done.payNos || []).join(', '), todo: done.note || 'Matched on an earlier check', key: l.key, saved: true });
       continue;
     }
+    // The name on the bank statement that the admin typed, or the reference read from the proof: links a line in someone else's name.
+    const byRef = pays.filter((p) => !p.seenNow && (refIn(p.bankRef, l.desc) || refIn(p.proofRef, l.desc)) && Math.abs(p.amount - l.in) <= NEAR + 0.001 && dayDiff(p.paidOn, l.d) <= 3)
+      .sort((a, b) => Math.abs(a.amount - l.in) - Math.abs(b.amount - l.in) || dayDiff(a.paidOn, l.d) - dayDiff(b.paidOn, l.d))[0];
+    if (byRef) { byRef.seenNow = l; matched.push({ line: l, key: l.key, n: byRef.n, nos: [byRef.no], extra: r2(l.in - byRef.amount), byRef: true }); continue; }
     const bp = bpIn(l.desc);
     const members = bp ? [bp] : byName(l.desc, people);
     const hit = members.length ? take(l, members, byMember) : null;
@@ -189,6 +198,25 @@ export function reconcile({ parsed, figures, roster, coverFrom }) {
     // Seen on an earlier statement, or explained before: dealt with.
     if (p.seen || settledPays.has(p.no) || settled['pay-' + p.no]) groups.S.push({ ...row, todo: (settled['pay-' + p.no] || {}).note || (settledPays.has(p.no) ? 'Matched on an earlier check' : 'Seen on an earlier statement'), saved: !!settled['pay-' + p.no] });
     else groups.E.push({ ...row, todo: 'Check the proof and the bank: paid by someone else, under another name, not received yet (an EFT from another bank can take a day), or not received' });
+  }
+
+  // Suggested pairs: a line with no name, the wrong name or no fitting payment, against app payments that have no bank line, of a
+  // similar amount on the same day or a day apart. Best first: exact amount, same day, the right kind (cash deposit or a transfer),
+  // and, within a day, the same order on the statement as the times on the proofs (the statement has no times).
+  const open = pays.filter((p) => !p.seenNow && !p.seen && !settledPays.has(p.no) && !settled['pay-' + p.no]);
+  const leftLines = [...groups.A, ...groups.C, ...groups.D];
+  const rankIn = (list, x) => list.indexOf(x);
+  for (const x of leftLines) {
+    if (bpIn(x.line)) continue; // the reference names the member: an odd amount, not someone else's payment
+    const cands = open.filter((p) => Math.abs(p.amount - x.amount) <= NEAR + 0.001 && dayDiff(p.paidOn, x.date) <= 1);
+    if (!cands.length) continue;
+    const sameLines = leftLines.filter((y) => y.date === x.date && Math.abs(y.amount - x.amount) < 0.01);
+    const timed = cands.filter((p) => p.paidOn === x.date && Math.abs(p.amount - x.amount) < 0.01 && (p.proofTimes || []).length).sort((a, b) => a.proofTimes[0].localeCompare(b.proofTimes[0]));
+    const score = (p) => (Math.abs(p.amount - x.amount) < 0.01 ? 8 : 0) + (p.paidOn === x.date ? 4 : 0)
+      + ((isCash(x.line) === /cash/i.test(p.method || '') || p.method === 'Cash to an admin') ? 2 : 0)
+      + (timed.length > 1 && rankIn(timed, p) === rankIn(sameLines, x) ? 1 : 0) + ((p.proofDates || []).includes(x.date) ? 1 : 0);
+    x.could = cands.sort((a, b) => score(b) - score(a)).slice(0, 5).map((p) => ({ no: p.no, bp: label(p.n), member: nameOf.get(p.n) || '', amount: p.amount, date: p.paidOn, method: p.method,
+      time: (p.proofTimes || [])[0] || '', ref: p.bankRef || p.proofRef || '' }));
   }
 
   // Totals: what the bank received against what the app records.

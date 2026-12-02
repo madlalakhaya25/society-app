@@ -8,7 +8,8 @@ import * as ledger from './ledger.js';
 import { advanceFigures, saToday } from './advance.js';
 
 const day = (v) => { const t = rules.toMs(v); return t ? new Date(t + 2 * 36e5).toISOString().slice(0, 10) : ''; }; // South African date (UTC+2)
-const payRow = (p) => ({ no: p.no, bp: p.bp, amount: Number(p.amount || 0), paidOn: String(p.paidOn || ''), decidedOn: day(p.decidedAt), method: p.method || '', k: kindOf(p.items), seen: !!p.seenOnStatement });
+const payRow = (p) => ({ no: p.no, bp: p.bp, amount: Number(p.amount || 0), paidOn: String(p.paidOn || ''), decidedOn: day(p.decidedAt), method: p.method || '', k: kindOf(p.items), seen: !!p.seenOnStatement,
+  bankRef: p.bankRef || '', proofRef: (p.proofRead || {}).ref || '', proofTimes: (p.proofRead || {}).times || [], proofDates: (p.proofRead || {}).dates || [] });
 const kindOf = (items) => ((items || []).includes('REG') ? 'R' : (items || []).some((i) => /^ADV[1-6]$/.test(i)) ? 'A' : 'L');
 
 /** What the app records: confirmed payments, credit, and what each contribution call has collected. */

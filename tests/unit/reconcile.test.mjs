@@ -146,3 +146,37 @@ test('money check: a name shared by members with no initial is not guessed', () 
   const r = reconcile({ parsed, figures: { regFee: 65, levy: 75, payments: [] }, roster: ROSTER2, coverFrom: '2026-11-23' });
   assert.strictEqual(r.groups.C.length, 1); assert.match(r.groups.C[0].todo, /More than one member/);
 });
+
+test('money check: the name on the bank statement or the proof reference links a line in someone else\'s name', () => {
+  const parsed = parseStatement(['From Date:  01/12/2026  Opening Balance:  R0.00',
+    '01/12/2026  Payment Received: X Sample  Payment Received  75.00  75.00',
+    '01/12/2026  PayShap Payment Received: Funeral Busizwe  Payment Received  75.00  150.00']);
+  const figures = { regFee: 65, levy: 75, payments: [
+    { ...pay('P-0010', 'BP-0098', 75), bankRef: 'X Sample' },
+    { ...pay('P-0011', 'BP-0099', 75), proofRef: 'Funeral Busizwe' },
+  ] };
+  const r = reconcile({ parsed, figures, roster: ROSTER2, coverFrom: '2026-11-23' });
+  assert.deepStrictEqual(r.matched.map((m) => m.nos[0]), ['P-0010', 'P-0011']);
+  assert.ok(r.matched.every((m) => m.byRef));
+  assert.deepStrictEqual(r.groups.E, []);
+});
+
+test('money check: suggested pairs by amount and day, in the order of the proof times', () => {
+  const parsed = parseStatement(['From Date:  01/12/2026  Opening Balance:  R0.00',
+    '01/12/2026  Payment Received: Somebody Else  Payment Received  75.00  75.00',
+    '01/12/2026  Payment Received: Another Person  Payment Received  75.00  150.00',
+    '01/12/2026  Cash Deposit: Cash Dep Testville  Cash Deposit  80.00  -1.12  228.88']);
+  const figures = { regFee: 65, levy: 75, payments: [
+    { ...pay('P-0021', 'BP-0030', 75), proofTimes: ['15:10'] },
+    { ...pay('P-0020', 'BP-0031', 75), proofTimes: ['09:05'] },
+    { ...pay('P-0022', 'BP-0033', 75), method: 'Cash deposit' },
+    { ...pay('P-0023', 'BP-0034', 75), paidOn: '2026-11-20' },
+  ] };
+  const r = reconcile({ parsed, figures, roster: ROSTER2, coverFrom: '2026-11-23' });
+  const could = (desc) => r.groups.C.find((x) => x.line.includes(desc)).could.map((c) => c.no);
+  assert.strictEqual(could('Somebody Else')[0], 'P-0020', 'the first R75 of the day goes with the earliest proof time');
+  assert.strictEqual(could('Another Person')[0], 'P-0021');
+  assert.strictEqual(could('Cash Dep')[0], 'P-0022', 'a cash deposit line prefers a cash deposit payment');
+  assert.ok(!could('Somebody Else').includes('P-0023'), 'not a payment from another week');
+  assert.strictEqual(r.groups.C[0].could[0].time, '09:05');
+});
