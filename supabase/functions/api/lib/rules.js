@@ -38,7 +38,7 @@ function owedItems(society, member, openCalls, pendingPayments) {
   const oldestFirst = (openCalls || []).slice().sort((a, b) => (toMs(a.openedAt) - toMs(b.openedAt)) || String(a.id).localeCompare(String(b.id)));
   oldestFirst.forEach((c) => {
     if (!c.open || paidCalls[c.id] || pending.has(c.id) || (member.arrears || {})[c.id]) return;
-    if (member.status !== 'active') return;
+    if (member.status !== 'active' || !joinedInTime(member, c)) return;
     const full = Number(c.amount || society.levy || 0), already = Math.max(0, Number(part[c.id] || 0));
     out.push({ no: c.id, label: `Bereavement contribution for the late ${c.person}`, amount: Math.max(0, full - already), full, part: already, due: c.due || null });
   });
@@ -280,8 +280,17 @@ function saIdOk(id) {
 }
 
 /**
+ * Only members who joined before a contribution was due owe it (decided 2 Dec): someone who joins after the due time does not.
+ * With no due time or no join date, they owe it.
+ */
+function joinedInTime(member, call) {
+  const due = toMs(call && call.due), joined = toMs(member && member.joinedAt);
+  return !due || !joined || joined < due;
+}
+
+/**
  * A member owes a call when they are active and (while the registration fee is in use) have paid the registration fee, also when
- * they joined after it opened: the same members the admins' counts and reminders use (decided 1 Dec).
+ * they joined after it opened (but before it was due): the same members the admins' counts and reminders use (decided 1 and 2 Dec).
  * Returns { bp: callId } for members to put on hold.
  */
 function holdsDue(members, openCalls, now, society = {}) {
@@ -292,6 +301,7 @@ function holdsDue(members, openCalls, now, society = {}) {
     members.forEach((m) => {
       if (m.status !== 'active' || (m.calls || {})[c.id] || out[m.bp]) return;
       if (feeInUse(society) && !regPaid(m)) return; // registration not paid: does not owe contributions yet
+      if (!joinedInTime(m, c)) return; // joined after it was due: does not owe it
       out[m.bp] = c.id;
     });
   });
@@ -303,7 +313,7 @@ function holdsDue(members, openCalls, now, society = {}) {
  * fee is in use, have paid the fee (the same members holdsDue would put on hold).
  */
 function owesAtClose(member, call, society = {}) {
-  return member.status === 'active' && !(member.calls || {})[call.id] && !(feeInUse(society) && !regPaid(member));
+  return member.status === 'active' && joinedInTime(member, call) && !(member.calls || {})[call.id] && !(feeInUse(society) && !regPaid(member));
 }
 
 /** Thank-you WhatsApp link after a confirmed payment. */
@@ -329,4 +339,4 @@ function thanksLink(societyName, member, payment) {
 
 /** The looks a society can choose as its default (the app's colours and pattern). */
 export const LOOKS = ['shweshwe', 'shweshwe-gold', 'sunrise', 'night'];
-export { owesAtClose, feeInUse, regPaid, sameAdmin, isPaused, regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestReview, certNameFits, deathReason, requestStatusText, similarName, toMs, advanceCount, advanceRoom, creditRoom, defaultItems, planFor, MAX_ADVANCE, allocate, ROUND, amountNote, fullyActive, saIdOk, holdsDue, thanksLink };
+export { joinedInTime, owesAtClose, feeInUse, regPaid, sameAdmin, isPaused, regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestReview, certNameFits, deathReason, requestStatusText, similarName, toMs, advanceCount, advanceRoom, creditRoom, defaultItems, planFor, MAX_ADVANCE, allocate, ROUND, amountNote, fullyActive, saIdOk, holdsDue, thanksLink };

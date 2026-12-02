@@ -16,10 +16,10 @@ export const saToday = (now = Date.now()) => new Date(now + 2 * 36e5).toISOStrin
  *   levy: the contribution amount   today: 'YYYY-MM-DD'   society: { regFee, regFeeLive } (who owes a call)
  * Money in the pot: received (paid ahead by members, added by admins, less what admins took off) - used on calls = still held.
  * Members who left have their credit shown separately: it is returned to them, not counted as available.
- * Who owes a call: active members who have paid the registration fee (when the fee is in use), also those who joined after it opened.
+ * Who owes a call: active members who have paid the registration fee (when the fee is in use), also those who joined after it opened, but not those who joined after it was due.
  */
 export function owesCall(member, call, society = {}) {
-  return member.status === 'active' && (!rules.feeInUse(society) || rules.regPaid(member));
+  return member.status === 'active' && rules.joinedInTime(member, call) && (!rules.feeInUse(society) || rules.regPaid(member));
 }
 export function advanceFigures({ members, calls, payments, levy, today, society = {} }) {
   levy = Number(levy || 0);

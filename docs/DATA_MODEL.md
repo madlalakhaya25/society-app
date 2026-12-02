@@ -92,7 +92,7 @@ retention schedule.
 - Family changes: whoever keyed a change in cannot approve it; only full admins remove people.
 - Support requests: full admins approve (after phoning, with a valid 13-digit ID, no duplicate ID);
   a different admin marks it paid, with the bank reference. Approval opens a contribution call.
-- 48-hour rule: before screens load (at most every 30 minutes per society), active members who owe a call (also those who joined after it opened) and have not paid it 48 hours
+- 48-hour rule: before screens load (at most every 30 minutes per society), active members who owe a call (also those who joined after it opened, but not those who joined after it was due) and have not paid it 48 hours
   after it opened go on hold; confirming their payment lifts the hold.
 - New members get the next free BP number (never reused), join the waiting list when the cap is reached,
   and receive a secret code shown once to the admin.

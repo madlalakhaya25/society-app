@@ -1217,8 +1217,9 @@ async function quickView() {
 /* ---------- contributions: who has contributed, money paid ahead, today ---------- */
 const plural = (n, one, many) => `${n} ${n === 1 ? one : (many || one + 's')}`;
 const feeInUse = () => Number(S.soc.regFee || 0) > 0 && S.soc.regFeeLive !== false;
-/** Who owes a contribution: active members who have paid the registration fee, also those who joined while it was open (the same rule the server uses). */
-const owesCall = (e) => e.st === 'active' && (!feeInUse() || e.fee === 'paid');
+/** Who owes a contribution: active members who have paid the registration fee and joined before it was due (the same rule the server uses). */
+const dueMs = (v) => (v && v.toMillis ? v.toMillis() : v && v.$date ? Date.parse(v.$date) || 0 : v ? Date.parse(v) || 0 : 0);
+const owesCall = (e, c) => e.st === 'active' && (!feeInUse() || e.fee === 'paid') && !(c && dueMs(c.due) && e.j && e.j >= dueMs(c.due));
 const cline = (mark, text, amount, note) => `<div class="cl"><span class="ci" aria-hidden="true">${mark}</span><span class="ct">${text}${note ? `<small>${note}</small>` : ''}</span><b>${amount}</b></div>`;
 const person = (h, extra) => `<div class="urow"><button class="item" type="button" data-bp="${esc(h.bp)}"><span class="nm">${esc(h.bp)} · ${esc(h.name)}</span><span class="muted">${extra}</span></button></div>`;
 
@@ -1235,7 +1236,7 @@ function callCard(c, x, owe, liableN) {
         ${c.open ? cline('○', `${plural(still, 'member')} still to pay`, R(still * c.amount)) : ''}
         ${x && x.others ? cline('+', `${plural(x.others, 'member')} who ${x.others === 1 ? 'has' : 'have'} not paid registration also paid`, R(x.others * c.amount)) : ''}
       </div>
-      <p class="muted">Only active members who have paid the registration fee owe it (also those who joined after ${esc(c.id)} opened): ${total} members.</p>
+      <p class="muted">Only active members who have paid the registration fee owe it (also those who joined after ${esc(c.id)} opened, but not those who joined after it was due): ${total} members.</p>
       ${!c.open && ((c.keptOwing || []).length || (c.removedAtClose || []).length) ? (() => {
         const still = (c.keptOwing || []).map((bp) => (S.roster || []).find((e) => e.bp === bp) || { bp, n: '', s: '' }).filter((e) => !(e.pc || []).includes(c.id) && e.st !== 'left');
         return `<p><b>At closing:</b> ${plural((c.keptOwing || []).length, 'member')} kept owing${(c.removedAtClose || []).length ? `, ${plural(c.removedAtClose.length, 'member')} removed (rule 7.2)` : ''}.</p>
