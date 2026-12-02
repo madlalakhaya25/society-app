@@ -2,6 +2,11 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.54.0] - 2026-12-02
+
+### Added
+- Add proof to a waiting payment: a payment with no proof (recorded from the bank statement, or sent without one) shows "Add proof" on its card. A full admin attaches a photo or PDF, for example a picture of the bank statement line; it is saved with the payment, the card says who added it, and the confirming admin sees it like any other proof. Only while the payment waits for a check; the same proof used on another payment is caught (with "Save anyway"); every upload is logged.
+
 ## [1.53.2] - 2026-12-02
 
 ### Fixed
