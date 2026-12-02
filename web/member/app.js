@@ -521,10 +521,15 @@ const payPlanItems = () => defaultItems(OWED, payAmount(), SOC.levy);
 /** Where the money goes, in plain lines in the member's language (the same rule the server uses, money.js). */
 function payPlanLines(plan) {
   const took = plan.took || {}, out = [];
-  (plan.paid || []).forEach((it) => out.push(['ok', it === 'REG' ? t('R{amount} for the registration fee', { amount: took[it] }) : t('R{amount} for contribution {id}', { amount: took[it], id: it })]));
+  // Contributions are named after the person who passed away: members know the deaths by name, not by L-number.
+  const who = (it) => (OWED.find((o) => o.no === it) || {}).person || '';
+  (plan.paid || []).forEach((it) => out.push(['ok', it === 'REG' ? t('R{amount} for the registration fee', { amount: took[it] })
+    : who(it) ? t('R{amount} for the late {name} ({id})', { amount: took[it], name: who(it), id: it }) : t('R{amount} for contribution {id}', { amount: took[it], id: it })]));
   Object.entries(plan.short || {}).forEach(([it, rest]) => out.push(['no', took[it] > 0
-    ? (it === 'REG' ? t('R{amount} towards the registration fee: R{rest} still to pay', { amount: took[it], rest }) : t('R{amount} towards contribution {id}: R{rest} still to pay', { amount: took[it], id: it, rest }))
-    : (it === 'REG' ? t('The registration fee is not paid yet: R{rest} still to pay', { rest }) : t('Contribution {id} is not paid yet: R{rest} still to pay', { id: it, rest }))]));
+    ? (it === 'REG' ? t('R{amount} towards the registration fee: R{rest} still to pay', { amount: took[it], rest })
+      : who(it) ? t('R{amount} towards the late {name} ({id}): R{rest} still to pay', { amount: took[it], name: who(it), id: it, rest }) : t('R{amount} towards contribution {id}: R{rest} still to pay', { amount: took[it], id: it, rest }))
+    : (it === 'REG' ? t('The registration fee is not paid yet: R{rest} still to pay', { rest })
+      : who(it) ? t('The late {name} ({id}): not paid yet, R{rest} still to pay', { name: who(it), id: it, rest }) : t('Contribution {id} is not paid yet: R{rest} still to pay', { id: it, rest }))]));
   const l = Number(SOC.levy || 0), c = Number(plan.credit || 0), n = l > 0 && c % l === 0 ? c / l : 0;
   if (c > 0) out.push(['ahead', n === 1 ? t('R{amount} kept for your next contribution', { amount: c }) : n > 1 ? t('R{amount} kept for your next {n} contributions', { amount: c, n }) : t('R{amount} kept for later contributions', { amount: c })]);
   if (plan.roundup > 0) out.push(['fund', t('R{amount} round-up kept by the fund', { amount: plan.roundup })]);
@@ -570,7 +575,7 @@ async function renderPay() {
     // Oldest contribution first: the order the money pays them in (the server's rule).
     calls.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (ms(a.openedAt) - ms(b.openedAt)) || String(a.id).localeCompare(String(b.id))).forEach((c) => {
       const full = Number(c.amount || SOC.levy);
-      if (!(ME.calls || {})[c.id] && !pending.has(c.id) && ME.status === 'active') OWED.push({ no: c.id, label: `Bereavement contribution for the late ${c.person}`, amount: full - partOf(c.id), full, part: partOf(c.id) });
+      if (!(ME.calls || {})[c.id] && !pending.has(c.id) && ME.status === 'active') OWED.push({ no: c.id, person: c.person || '', label: `Bereavement contribution for the late ${c.person}`, amount: full - partOf(c.id), full, part: partOf(c.id) });
     });
     OWED.forEach((o) => { if (o.no === 'REG') o.full = Number(SOC.regFee); });
     // What they owe, as a list (no ticks): the amount they type pays it in this order.
@@ -591,6 +596,7 @@ async function renderPay() {
     $('pay-date').value = today(); $('pay-date').max = today();
     const owedTotal = OWED.reduce((t, o) => t + o.amount, 0);
     $('pay-total').textContent = 'R' + owedTotal; document.querySelector('#v-pay .totalbar').classList.toggle('hide', !owedTotal);
+    $('pay-order').classList.toggle('hide', OWED.length < 2); // more than one thing owed: the money pays them from the top
     // Quick amounts fill the box (what you owe, then more ahead); the box can always be typed over.
     const quick = quickSteps({ owed: OWED, levy, room: canAhead ? ROOM : 0 });
     $('pay-quick').innerHTML = quick.map((q, k) => `<button class="mini alt" type="button" data-q="${k}">${esc(q.n === 0 ? t('What you owe R{n}', { n: q.amount }) : q.owed ? t('+{n} ahead R{amount}', { n: q.n, amount: q.amount }) : t('{n} ahead R{amount}', { n: q.n, amount: q.amount }))}</button>`).join('');

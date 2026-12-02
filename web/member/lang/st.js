@@ -455,4 +455,10 @@ export default {
   "There is nothing to pay right now.": "Ha ho letho le lokelang ho patoa hona joale.",
   "You can only pay R{n} ahead now: at most {max} contributions can be paid ahead, counting what you already have. Please check the amount.": "O ka patala feela R{n} esale pele hona joale: ho ka patoa dikabelo tse {max} feela esale pele, ho baloa le seo o seng o na le sona. Ka kopo sheba chelete.",
   "Your family’s support is on hold. It switches back on when an admin confirms your payment.": "Tšehetso ea lelapa la hao e emisitsoe nakoana. E tla buleloa hape ha motsamaisi a netefatsa tefo ea hao.",
+  // Payments pay the oldest contribution first, named after the person (1.53.1)
+  "R{amount} for the late {name} ({id})": "R{amount} ka lebaka la lefu la {name} ({id})",
+  "R{amount} towards the late {name} ({id}): R{rest} still to pay": "R{amount} e lebisitsoe lefung la {name} ({id}): ho sa setse R{rest}",
+  "The late {name} ({id}): not paid yet, R{rest} still to pay": "Lefu la {name} ({id}): ha le so patelwe, ho sa setse R{rest}",
+  "Your payment pays these in the order listed, from the top.": "Tefo ea hao e patala tsena ka tatellano e ngotsoeng, ho qala holimo.",
+  "The oldest comes first.": "Ea khale e tla pele.",
 };

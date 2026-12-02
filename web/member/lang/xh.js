@@ -455,4 +455,10 @@ export default {
   "There is nothing to pay right now.": "Akukho nto ifanele ihlawulwe ngoku.",
   "You can only pay R{n} ahead now: at most {max} contributions can be paid ahead, counting what you already have. Please check the amount.": "Ungahlawula kuphela iR{n} kwangaphambili ngoku: kunokuhlawulwa iminikelo eli-{max} kuphela kwangaphambili, kubalwa noko sele unako. Nceda ujonge isixa.",
   "Your family’s support is on hold. It switches back on when an admin confirms your payment.": "Inkxaso yosapho lwakho imisiwe okwexeshana. Iza kuphinda ivuleke xa umlawuli eqinisekisa intlawulo yakho.",
+  // Payments pay the oldest contribution first, named after the person (1.53.1)
+  "R{amount} for the late {name} ({id})": "R{amount} ngenxa yokusweleka kuka-{name} ({id})",
+  "R{amount} towards the late {name} ({id}): R{rest} still to pay": "R{amount} ibhekiswe ekusweleke kuka-{name} ({id}): kusaseleyo R{rest}",
+  "The late {name} ({id}): not paid yet, R{rest} still to pay": "Ukusweleka kuka-{name} ({id}): akukahlawulwa, kusaseleyo R{rest}",
+  "Your payment pays these in the order listed, from the top.": "Intlawulo yakho ihlawula ezi zinto ngokulandelelana kwazo, ukusuka phezulu.",
+  "The oldest comes first.": "Okudala kuqala.",
 };

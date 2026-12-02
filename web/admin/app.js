@@ -150,14 +150,25 @@ async function loadTodo() {
   return S.todo;
 }
 /** WhatsApp reminder for one member who has not paid a contribution: amount, their own BP reference and a link to the pay screen. */
-function callRemindMsg(c, e) {
+/**
+ * A reminder to one member. owes: every open contribution they still owe, oldest first. With more than one, the message
+ * names each person, gives the total, and says a payment pays the oldest first (so nobody pays "for the new death" and
+ * finds the old one still counted).
+ */
+function callRemindMsg(c, e, owes) {
   const site = (S.soc.memberUrl || '').replace(/\/$/, '');
-  return `Sawubona ${first(e.n)}. A reminder from ${S.soc.name || 'the society'}: the R${c.amount} bereavement contribution for the late ${c.person} (${c.id}) is due.\n\nYour payment reference: ${e.bp}\n${site ? `Pay here: ${site}/?go=pay` : 'Pay on the member page'}\n\nTip: you can pay ahead for up to 6 contributions in the app, and they are paid for you automatically.\n\nThank you!`;
+  const list = owes && owes.length ? owes : [c];
+  const pay = `Your payment reference: ${e.bp}\n${site ? `Pay here: ${site}/?go=pay` : 'Pay on the member page'}`;
+  if (list.length === 1) return `Sawubona ${first(e.n)}. A reminder from ${S.soc.name || 'the society'}: the R${c.amount} bereavement contribution for the late ${c.person} (${c.id}) is due.\n\n${pay}\n\nTip: you can pay ahead for up to 6 contributions in the app, and they are paid for you automatically.\n\nThank you!`;
+  const total = list.reduce((t, x) => t + Number(x.amount || 0), 0), old = list[0];
+  return `Sawubona ${first(e.n)}. A reminder from ${S.soc.name || 'the society'}: you owe ${list.length} contributions.\n\n${list.map((x) => `• R${x.amount} for the late ${x.person} (${x.id})`).join('\n')}\n\nTotal: R${total}. A payment pays the oldest one first: R${old.amount} pays ${old.id} for the late ${old.person}.${e.hold ? `\nYour family's support is on hold until ${old.id} is paid.` : ''}\n\n${pay}\n\nThank you!`;
 }
+/** Contributions still open that opened before this one (oldest first): members who owe them pay those first. */
+const olderOpen = (c) => (S.openOldest || []).filter((x) => x.id !== c.id && (x.openedAt && x.openedAt.toMillis ? x.openedAt.toMillis() : 0) < (c.openedAt && c.openedAt.toMillis ? c.openedAt.toMillis() : Infinity));
 /** WhatsApp text for the members' group when a contribution opens. */
 function groupMsg(c) {
   const site = (S.soc.memberUrl || '').replace(/\/$/, '');
-  return `${S.soc.name || 'Busizwe Phuthuma'}: With sadness we share that our member ${c.member || ''}${c.bp ? ` (${c.bp})` : ''} has lost ${c.person}, who passed away on ${fmtDate(c.dateOfDeath) || c.dateOfDeath || ''}. The death has been verified by our admins.\n\nPlease pay your R${c.amount} contribution (${c.id}) by ${fmtWhen(c.due)}. Please use your BP number as the payment reference (for example BP-0123). Pay here${site ? `: ${site}/?go=pay` : ' on the member page'}, or send your proof of payment to an admin.\n\nTip: you can pay ahead for up to 6 contributions in the app, and they are paid for you automatically.\n\nIzandla Ziyagezana. Thank you.`;
+  return `${S.soc.name || 'Busizwe Phuthuma'}: With sadness we share that our member ${c.member || ''}${c.bp ? ` (${c.bp})` : ''} has lost ${c.person}, who passed away on ${fmtDate(c.dateOfDeath) || c.dateOfDeath || ''}. The death has been verified by our admins.\n\nPlease pay your R${c.amount} contribution (${c.id}) by ${fmtWhen(c.due)}.${olderOpen(c).length ? ` If you have not yet paid ${olderOpen(c).map((x) => `${x.id} for the late ${x.person}`).join(' or ')}, you now owe R${olderOpen(c).reduce((t, x) => t + Number(x.amount || 0), 0) + Number(c.amount || 0)}: a payment pays the oldest contribution first.` : ''} Please use your BP number as the payment reference (for example BP-0123). Pay here${site ? `: ${site}/?go=pay` : ' on the member page'}, or send your proof of payment to an admin.\n\nTip: you can pay ahead for up to 6 contributions in the app, and they are paid for you automatically.\n\nIzandla Ziyagezana. Thank you.`;
 }
 /** WhatsApp text for members after the family was paid (rule 6.2: how much was collected and how much the family received). */
 function afterMsg(c) {
@@ -1237,7 +1248,7 @@ function callCard(c, x, owe, liableN) {
         ${c.payoutProof ? `<p class="ok">✓ Proof the family was paid · added by ${esc(c.payoutProof.by)}, ${esc(fmtDate(c.payoutProof.at))} <button class="lnk" type="button" data-file="${esc(c.payoutProof.file)}">View</button></p>` : `<p class="warn">${c.paidVia ? `Waiting for ${esc(c.paidVia.name)}'s proof that the family was paid.` : 'Add the bank\'s proof that the family was paid.'}</p>`}
         ${full() && c.requestNo ? `<details class="fold"><summary>${c.payoutProof ? 'Replace the proof' : 'Add the proof the family was paid'}</summary><label for="ppf-${esc(c.id)}">Proof of payment (photo or PDF)</label><input id="ppf-${esc(c.id)}" type="file" accept="image/*,application/pdf"><button class="btn" type="button" data-pproof="${esc(c.requestNo)}" data-pcall="${esc(c.id)}">Save the proof</button></details>` : ''}<a class="btn wa" href="${esc(shareWa(afterMsg(c)))}" target="_blank" rel="noopener">Send the thank-you note to the group</a>${c.open ? '' : `<button class="btn alt" type="button" data-thanks="${esc(c.id)}">Make a thank-you picture</button>`}` : ''}
       <details><summary>More about ${esc(c.id)}</summary>${kv([['Amount', R(c.amount)], ['Opened', fmtWhen(c.openedAt)], ['Due', fmtWhen(c.due)], ['Request', c.requestNo]])}</details>
-      ${c.open ? `<h3>Still to pay (${still})</h3>${owe.slice(0, 400).map((e) => `<div class="urow"><span>${esc(e.bp)} · ${esc(e.n)} ${esc(e.s)}${e.hold ? ' · on hold' : ''}</span>${wa(e.c, '') ? `<a class="mini ${(c.reminded || {})[e.bp] ? 'done' : ''}" data-remind="${esc(c.id)}|${esc(e.bp)}" target="_blank" rel="noopener" href="${esc(wa(e.c, callRemindMsg(c, e)))}">${(c.reminded || {})[e.bp] ? 'Reminded ✓' : 'Remind'}</a>` : ''}</div>`).join('')}
+      ${c.open ? `<h3>Still to pay (${still})</h3>${owe.slice(0, 400).map((e) => `<div class="urow"><span>${esc(e.bp)} · ${esc(e.n)} ${esc(e.s)}${e.hold ? ' · on hold' : ''}</span>${wa(e.c, '') ? `<a class="mini ${(c.reminded || {})[e.bp] ? 'done' : ''}" data-remind="${esc(c.id)}|${esc(e.bp)}" target="_blank" rel="noopener" href="${esc(wa(e.c, callRemindMsg(c, e, S.owesAll ? S.owesAll(e) : null)))}">${(c.reminded || {})[e.bp] ? 'Reminded ✓' : 'Remind'}</a>` : ''}</div>`).join('')}
         <a class="btn wa" href="${esc(shareWa(groupMsg(c)))}" target="_blank" rel="noopener">Share with the members' group</a>
         <button class="btn alt" type="button" data-prog="${esc(c.id)}" data-got="${done * c.amount}">Make a progress picture</button>
         <button class="btn alt" type="button" data-thanks="${esc(c.id)}">Make a thank-you picture</button>
@@ -1278,6 +1289,11 @@ async function callsView() {
   if (full()) { try { adv = await run('adminAdvanceFigures', {}, false); } catch (e) { adv = null; } }
   const liableOf = (c) => S.roster.filter((e) => owesCall(e, c));
   const oweOf = (c) => liableOf(c).filter((e) => !(e.pc || []).includes(c.id));
+  // Every open contribution a member still owes, oldest first (what their money pays first).
+  const msOf = (v) => (v && v.toMillis ? v.toMillis() : v ? Date.parse(v) || 0 : 0);
+  const openOldest = calls.filter((x) => x.open).sort((a, b) => msOf(a.openedAt) - msOf(b.openedAt));
+  const owesAll = (e) => openOldest.filter((x) => !(e.pc || []).includes(x.id) && liableOf(x).some((y) => y.bp === e.bp));
+  S.owesAll = owesAll; S.openOldest = openOldest;
   const card = (c) => callCard(c, adv && adv.calls.find((z) => z.id === c.id), oweOf(c), liableOf(c).length);
   const open = calls.filter((c) => c.open), closed = calls.filter((c) => !c.open);
   view(`<section>${back()}<h1>Contributions</h1>
@@ -1288,7 +1304,7 @@ async function callsView() {
     ${calls.length ? '' : empty('No contributions yet. One opens when a support request is approved.')}</section>`);
   $('app').querySelectorAll('[data-rqall]').forEach((b) => { b.onclick = () => {
     const c = calls.find((x) => x.id === b.dataset.rqall); if (!c) return;
-    remindQueue(oweOf(c).filter((e) => !(c.reminded || {})[e.bp]), (e) => callRemindMsg(c, e),
+    remindQueue(oweOf(c).filter((e) => !(c.reminded || {})[e.bp]), (e) => callRemindMsg(c, e, owesAll(e)),
       (e) => run('adminMarkReminded', { callId: c.id, bp: e.bp }, false).catch(() => {}));
   }; });
   $('app').querySelectorAll('[data-callcsv]').forEach((b) => { b.onclick = () => { const c = calls.find((x) => x.id === b.dataset.callcsv); if (c) downloadCsv(`${c.id} still to pay`, ROSTER_HEAD, rosterRows(oweOf(c))); }; });

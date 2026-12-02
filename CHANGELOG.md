@@ -2,6 +2,14 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.53.1] - 2026-12-02
+
+### Changed
+- When more than one contribution is open, members know which one their money pays (it always pays the oldest first):
+  - The pay page names each contribution after the person who passed away ("✓ R75 for the late … (L-0001)", "… The late … (L-0002): not paid yet"), and says "Your payment pays these in the order listed, from the top", in all five languages.
+  - The Remind message to a member who owes more than one lists each contribution with the name, the total, and that a payment pays the oldest first (and that support is on hold until it is paid, for members on hold).
+  - The group message for a new contribution tells members who have not paid an older one that they now owe both, and that a payment pays the oldest first.
+
 ## [1.53.0] - 2026-12-02
 
 ### Added
