@@ -6,7 +6,7 @@ import { SOCIETY_ID, SOCIETY_NAME } from './config.js';
 import { setSocietyLook, chooseLook, hasOwnLook, lookPicker } from './ui.js';
 import { esc, fmtDate, fmtWhen, R, itemText, wa, first, methodLabel, sc } from './format.js';
 import { parseStatement, reconcile } from './reconcile.js';
-import { deathNotice, progressCard, sharePicture, familiesLine } from './cards.js';
+import { deathNotice, progressCard, thanksCard, thanksAmount, sharePicture, familiesLine } from './cards.js';
 import { readProof, compare } from './proofread.js';
 import { recordForm, planHtml, sourceText } from './record.js';
 
@@ -1226,11 +1226,12 @@ function callCard(c, x, owe, liableN) {
         ${x && x.others ? cline('+', `${plural(x.others, 'member')} who ${x.others === 1 ? 'has' : 'have'} not paid registration also paid`, R(x.others * c.amount)) : ''}
       </div>
       <p class="muted">Only active members who have paid the registration fee owe it (also those who joined after ${esc(c.id)} opened): ${total} members.</p>
-      ${c.paidAmount ? `${kv([['Family received', `${R(c.paidAmount)} on ${fmtDate(c.paidAt)}`]])}<a class="btn wa" href="${esc(shareWa(afterMsg(c)))}" target="_blank" rel="noopener">Send the thank-you note to the group</a>` : ''}
+      ${c.paidAmount ? `${kv([['Family received', `${R(c.paidAmount)} on ${fmtDate(c.paidAt)}`]])}<a class="btn wa" href="${esc(shareWa(afterMsg(c)))}" target="_blank" rel="noopener">Send the thank-you note to the group</a>${c.open ? '' : `<button class="btn alt" type="button" data-thanks="${esc(c.id)}">Make a thank-you picture</button>`}` : ''}
       <details><summary>More about ${esc(c.id)}</summary>${kv([['Amount', R(c.amount)], ['Opened', fmtWhen(c.openedAt)], ['Due', fmtWhen(c.due)], ['Request', c.requestNo]])}</details>
       ${c.open ? `<h3>Still to pay (${still})</h3>${owe.slice(0, 400).map((e) => `<div class="urow"><span>${esc(e.bp)} · ${esc(e.n)} ${esc(e.s)}${e.hold ? ' · on hold' : ''}</span>${wa(e.c, '') ? `<a class="mini ${(c.reminded || {})[e.bp] ? 'done' : ''}" data-remind="${esc(c.id)}|${esc(e.bp)}" target="_blank" rel="noopener" href="${esc(wa(e.c, callRemindMsg(c, e)))}">${(c.reminded || {})[e.bp] ? 'Reminded ✓' : 'Remind'}</a>` : ''}</div>`).join('')}
         <a class="btn wa" href="${esc(shareWa(groupMsg(c)))}" target="_blank" rel="noopener">Share with the members' group</a>
         <button class="btn alt" type="button" data-prog="${esc(c.id)}" data-got="${done * c.amount}">Make a progress picture</button>
+        <button class="btn alt" type="button" data-thanks="${esc(c.id)}">Make a thank-you picture</button>
         <div class="row tools"><button class="btn" type="button" data-rqall="${esc(c.id)}">Remind all</button><button class="btn alt" type="button" data-callcsv="${esc(c.id)}">Download for Excel</button></div>
         <button class="btn bad" type="button" data-close="${esc(c.id)}">Close this contribution</button>` : ''}</details>`;
 }
@@ -1709,6 +1710,27 @@ async function progressView(id, collected) {
   view(`<section>${back()}<h1>Progress picture</h1><p class="muted">${esc(id)} · for the late ${esc(c.person)}. Collected so far: ${R(collected)}.${collected > Number(S.soc.payout || 15000) ? ` That is ${R(collected - Number(S.soc.payout || 15000))} over the ${R(S.soc.payout || 15000)} limit: only admins see this. The picture shows ${R(S.soc.payout || 15000)}.` : ''} Share it to thank members and remind those who have not paid.</p>${box.html}</section>`);
   box.draw();
 }
+/** A thank-you picture for the members after a support payment. Shows what the family received, never more than the payout limit. */
+async function thanksView(id) {
+  let c = null, first = true;
+  try {
+    const all = (await getDocs(collection(db, sp() + '/calls'))).docs.map((x) => x.data());
+    c = all.find((x) => x.id === id);
+    const ms = (v) => (v && v.toMillis ? v.toMillis() : v ? Date.parse(v) || 0 : 0);
+    first = !!c && !all.some((x) => x.id !== id && ms(x.openedAt) < ms(c.openedAt));
+  } catch (e) { toast(e.message); }
+  if (!c) return;
+  const limit = Number(S.soc.payout || 15000), amount0 = thanksAmount(c.paidAmount, limit);
+  const data = () => ({ society: S.soc.name || SOCIETY_NAME, motto: MOTTO(), id, person: $('th-p').value.trim(), amount: Math.min(Number($('th-a').value) || amount0, limit || Infinity), first: $('th-1').checked, from: $('th-f').value.trim() });
+  const box = pictureBox(() => `${id} thank you`, () => thanksCard(data()));
+  view(`<section>${back()}<h1>Thank-you picture</h1><p class="muted">To thank the members after a support payment. Share it once the family has received the money. Nothing here is saved.</p>
+    <div class="card"><label for="th-p">Name of the person who passed away</label><input id="th-p" value="${esc(c.person || '')}">
+    <label for="th-a">Amount the family received (R)</label><input id="th-a" inputmode="numeric" value="${esc(amount0)}"><p class="muted">At most the ${R(limit)} payout limit: anything collected over it is not shown to members.</p>
+    <label class="check"><input type="checkbox" id="th-1" ${first ? 'checked' : ''}><span>Our first official support payment</span></label>
+    <label for="th-f">From</label><input id="th-f" value="${esc(`the ${S.soc.name || SOCIETY_NAME} admins`)}"></div>${box.html}</section>`);
+  let t = 0; $('app').querySelectorAll('.card input').forEach((el) => { el.oninput = el.onchange = () => { clearTimeout(t); t = setTimeout(() => box.draw(), 250); }; });
+  box.draw();
+}
 function helpCellView() {
   const cur = S.soc.helpCell || '';
   view(`<section>${back()}<h1>Help number</h1><div class="card"><p>Members who cannot sign in see a "WhatsApp an admin" button that opens this number. Leave it empty to hide the button.</p>
@@ -1806,6 +1828,7 @@ document.addEventListener('click', (ev) => {
   if (d.readproof != null) return readProofFor(Number(d.readproof), t);
   if (d.notice != null) { const x = S.todo.requests[Number(d.notice)]; if (x) { pushNav({ v: 'picture' }); deathNoticeView(x); } return; }
   if (d.prog) { pushNav({ v: 'picture' }); return progressView(d.prog, Number(d.got) || 0); }
+  if (d.thanks) { pushNav({ v: 'picture' }); return thanksView(d.thanks); }
   if (d.req != null) {
     const i = Number(d.req), x = S.todo.requests[i], v = (id) => ($(id + i) ? $(id + i).value : undefined);
     return run('adminUpdateRequest', { no: x.no, status: v('st') || x.status, phoned: $('ph' + i) ? $('ph' + i).checked : undefined, idNumber: v('id'), certName: v('cn'), sameChecked: $('sc' + i) ? $('sc' + i).checked : undefined, note: v('nt') }, 'Saving…')

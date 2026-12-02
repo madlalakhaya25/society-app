@@ -138,6 +138,7 @@ function audit() {
   const savePic = async (n) => { const u = await a.evaluate(() => (document.getElementById('pic-img') || {}).src || ''); if (u.startsWith('data:image/png')) fs.writeFileSync(path.join(OUT, `pic-${n}.png`), Buffer.from(u.split(',')[1], 'base64')); else { payBad = true; console.log('PICTURE: no ' + n + ' picture was drawn'); } };
   await savePic('notice');
   await go(a, 'calls'); await a.waitForTimeout(800); await a.click('[data-prog]'); await a.waitForTimeout(1200); await shot(a, 'a-progress'); await savePic('progress');
+  await go(a, 'calls'); await a.waitForTimeout(800); await a.click('[data-thanks]'); await a.waitForTimeout(1500); await shot(a, 'a-thanks'); await savePic('thanks');
   await go(a, 'todo'); await a.waitForTimeout(600);
   for (const [i, n] of [[1, 'family'], [2, 'support'], [3, 'codes'], [4, 'credits']]) { await a.evaluate((i) => { const t = document.querySelectorAll('.tabs button')[i]; if (t) t.click(); }, i); await shot(a, 'a-todo-' + n); }
   await a.evaluate(() => { const b = document.createElement('button'); b.dataset.bp = 'BP-0101'; document.body.appendChild(b); b.click(); b.remove(); });
