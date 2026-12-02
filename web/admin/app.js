@@ -816,7 +816,7 @@ async function memberView(bp) {
     ${reqs.length ? `<h2 class="sec">Support requests</h2><div class="card">${reqs.map((r) => `<p><b>${esc(r.no)}</b> · ${esc(r.person)} · ${esc(sc(r.status))}${slipLink(r)}</p>`).join('')}</div>` : ''}
     ${(m.creditLog || []).length ? `<div class="fin"><h2 class="sec">Credit history (now R${esc(m.credit || 0)})</h2><div class="card">${(m.creditLog || []).slice().reverse().map((c) => `<p><b>${c.amount < 0 ? '−' : '+'}R${esc(Math.abs(c.amount))}</b> · ${esc(c.reason)}${c.ref ? ' · ' + esc(c.ref) : ''}<br><span class="muted">${esc(c.by || '')} · ${esc(fmtDate(c.at))}</span></p>`).join('')}</div></div>` : ''}
     <div class="fin">
-      <details class="card fold fin"><summary><h2>Credit (correct)</h2></summary><p class="muted">Money a member paid ahead: use <b>Record a payment</b> above (type what they paid: the extra is kept as credit), so the proof is checked and it goes into the money ledger. Use this only to correct credit, for example when a confirmed payment was more than it was for. Credit pays open contributions by itself: never take it off to pay one. A different full admin confirms every change.</p><label for="cr-d">What to do</label><select id="cr-d"><option value="1">Add credit</option><option value="-1">Take credit off</option></select><p class="muted" id="cr-h" style="margin:6px 0 0">Current credit: R${esc(m.credit || 0)}.</p><label for="cr-a" id="cr-al">Amount (R)</label><input id="cr-a" inputmode="numeric" value="75"><label for="cr-f" id="cr-fl">Payment number (needed to add credit)</label><input id="cr-f" placeholder="e.g. P-0219"><label for="cr-r">Why</label><input id="cr-r" placeholder="e.g. Paid twice on the bank statement"><button class="btn" type="button" id="cr-go">Add credit</button></details>
+      <details class="card fold fin"><summary><h2>Credit (correct)</h2></summary><p class="muted"><b>Money they paid that is not in the app</b> (paid ahead, paid twice, or more than was recorded) is recorded as a payment with its proof: a different admin confirms it, and the extra is kept as their credit.</p><button class="btn" type="button" id="cr-pay">Record it as a payment</button><p class="muted" style="margin-top:12px">Take credit off only to correct credit added by mistake. Credit pays open contributions by itself: never take it off to pay one. A different full admin confirms it.</p><input type="hidden" id="cr-d" value="-1"><p class="muted" id="cr-h" style="margin:6px 0 0">Current credit: R${esc(m.credit || 0)}.</p><label for="cr-a" id="cr-al">Amount to take off (R)</label><input id="cr-a" inputmode="numeric"><label for="cr-f" id="cr-fl">Payment number (optional)</label><input id="cr-f" placeholder="Optional"><label for="cr-r">Why</label><input id="cr-r" placeholder="e.g. Added by mistake"><button class="btn bad" type="button" id="cr-go">Take credit off</button></details>
       <details class="card fold"><summary><h2>Edit details</h2></summary><label for="ed-n">Name(s)</label><input id="ed-n" value="${esc(m.name)}"><label for="ed-s">Surname</label><input id="ed-s" value="${esc(m.surname)}"><label for="ed-c">Cellphone</label><input id="ed-c" value="${esc(m.cell)}" inputmode="tel"><button class="btn" type="button" id="ed-go">Save</button></details>
       ${(() => {
         const pOk = !!(m.popia && m.popia.version === (S.soc.popiaVersion || '1')), rOk = !S.soc.rulesVersion || !!(m.rules && m.rules.version === S.soc.rulesVersion);
@@ -876,23 +876,12 @@ async function memberView(bp) {
   if (!full()) return;
   const rf = $('rec-fold');
   if (rf) rf.ontoggle = () => { if (rf.open && !rf.dataset.on) { rf.dataset.on = '1'; recordForm($('rec-box'), { bp, save: (d) => run('adminRecordCash', d, 'Saving…'), done: (r) => { toast(`${r.payNo} saved. Another admin (not you) confirms it.`); setTimeout(again, 1500); } }, recDeps); } };
-  /* The credit form follows the choice: "Take credit off" changes the labels and the button, and stops when there is no credit. */
+  /* Credit (correct): taking credit off only. Money that came in is recorded as a payment (the button opens Record a payment). */
   const crHave = Number(m.credit || 0);
-  const crMode = () => {
-    const off = $('cr-d').value === '-1', b = $('cr-go');
-    delete b.dataset.armed;
-    b.textContent = off ? 'Take credit off' : 'Add credit';
-    b.className = off ? 'btn bad' : 'btn';
-    b.disabled = off && crHave < 1;
-    $('cr-al').textContent = off ? 'Amount to take off (R)' : 'Amount (R)';
-    $('cr-fl').textContent = off ? 'Payment number (optional)' : 'Payment number (needed to add credit)';
-    $('cr-f').placeholder = off ? 'Optional' : 'e.g. P-0219';
-    $('cr-r').placeholder = off ? 'e.g. Added by mistake' : 'e.g. Paid R130 for the R65 registration';
-    $('cr-h').textContent = off ? (crHave < 1 ? 'This member has no credit to take off.' : `Current credit: R${crHave}. You can take off up to R${crHave}.`) : `Current credit: R${crHave}.`;
-    if (off) $('cr-a').value = String(Math.min(75, Math.max(crHave, 0)) || '');
-    else $('cr-a').value = '75';
-  };
-  $('cr-d').onchange = crMode;
+  $('cr-go').disabled = crHave < 1;
+  $('cr-h').textContent = crHave < 1 ? 'This member has no credit to take off.' : `Current credit: R${crHave}. You can take off up to R${crHave}.`;
+  $('cr-a').value = String(Math.min(75, Math.max(crHave, 0)) || '');
+  $('cr-pay').onclick = () => { const rf = $('rec-fold'); if (!rf) return; rf.open = true; rf.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
   $('cr-go').onclick = (ev) => twoStep(ev.target, () => run('adminAddCredit', { bp, amount: Number($('cr-d').value) * Math.abs(Number($('cr-a').value)), reason: $('cr-r').value, ref: $('cr-f').value }, 'Saving…').then((r) => { toast(`${r.no} sent: a different full admin confirms it in To do`); again(); }, (e) => toast(e.message)));
   $('ed-go').onclick = () => run('adminMember', { bp, op: 'details', data: { name: $('ed-n').value, surname: $('ed-s').value, cell: $('ed-c').value } }, 'Saving…').then(() => { toast('Saved'); again(); }, (e) => toast(e.message));
   $('rd-d').max = new Date().toISOString().slice(0, 10);
