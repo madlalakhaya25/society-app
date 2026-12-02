@@ -455,4 +455,10 @@ export default {
   "There is nothing to pay right now.": "Ga go sepe se se tshwanetseng go duelwa jaanong.",
   "You can only pay R{n} ahead now: at most {max} contributions can be paid ahead, counting what you already have. Please check the amount.": "O ka duela fela R{n} pele jaanong: go ka duelwa dikabelo di le {max} fela pele, go balwa le se o setseng o na le sone. Tsweetswee lebelela palo ya madi.",
   "Your family’s support is on hold. It switches back on when an admin confirms your payment.": "Tshegetso ya lelapa la gago e emisitswe nakwana. E tla bulwa gape fa motsamaisi a netefatsa tuelo ya gago.",
+  // Payments pay the oldest contribution first, named after the person (1.53.1)
+  "R{amount} for the late {name} ({id})": "R{amount} ka ntlha ya loso lwa {name} ({id})",
+  "R{amount} towards the late {name} ({id}): R{rest} still to pay": "R{amount} e isitswe kwa losong lwa {name} ({id}): go sa ntse go setse R{rest}",
+  "The late {name} ({id}): not paid yet, R{rest} still to pay": "Loso lwa {name} ({id}): ga lo ise lo duelelwe, go sa ntse go setse R{rest}",
+  "Your payment pays these in the order listed, from the top.": "Tuelo ya gago e duela tse ka thulaganyo e e kwadilweng, go simolola kwa godimo.",
+  "The oldest comes first.": "Ya bogologolo e tla pele.",
 };
