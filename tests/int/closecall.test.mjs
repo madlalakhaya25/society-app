@@ -26,6 +26,10 @@ test.before(async () => {
     [`societies/${SID}/members/BP-0004`]: member('BP-0004', { credit: 75, onHold: { since: new Date('2026-12-01T19:00:00Z'), callId: 'L-0001' } }),
     [`societies/${SID}/members/BP-0005`]: member('BP-0005', { regFee: { status: 'unpaid' } }),
     [`societies/${SID}/members/BP-0006`]: member('BP-0006'),
+    // Joined after L-0001 was due: does not owe it (decided 2 Dec), even with credit.
+    [`societies/${SID}/members/BP-0007`]: member('BP-0007', { joinedAt: new Date('2026-12-02T10:00:00Z'), credit: 75 }),
+    // Joined after L-0001 was due but was put on hold for it before this rule: the hold check lifts it.
+    [`societies/${SID}/members/BP-0008`]: member('BP-0008', { joinedAt: new Date('2026-12-02T10:00:00Z'), calls: { 'L-0002': 'paid' }, onHold: { since: new Date('2026-12-02T11:00:00Z'), callId: 'L-0001' } }),
     [`societies/${SID}/payments/P-0001`]: { no: 'P-0001', bp: 'BP-0006', member: 'Close Test6', amount: 75, due: 75, items: ['L-0001'], paidOn: '2026-12-02', method: 'EFT', status: 'to-check', recordedBy: E.a },
     [`societies/${SID}/private/counters`]: { nextPay: 1 },
   });
@@ -39,7 +43,12 @@ test('closing asks for a choice for everyone who owes; kept owing stays owed wit
   const msg = await errOf(close(A, {}));
   assert.match(msg, /Choose "keep owing" or "remove"/);
   assert.match(msg, /BP-0002/); assert.match(msg, /BP-0003/); assert.match(msg, /BP-0006/);
-  assert.doesNotMatch(msg, /BP-0004|BP-0005|BP-0001/);
+  assert.doesNotMatch(msg, /BP-0004|BP-0005|BP-0001|BP-0007|BP-0008/);
+  assert.ok(!(await readDoc(`societies/${SID}/members/BP-0008`)).onHold, 'hold lifted: joined after L-0001 was due');
+  // Their credit paid L-0002 (due after they joined), not L-0001; nothing is owed.
+  const seven = await readDoc(`societies/${SID}/members/BP-0007`);
+  assert.deepStrictEqual([seven.calls['L-0001'], seven.calls['L-0002'], seven.credit, !!seven.onHold], [undefined, 'credit', 0, false]);
+  assert.deepStrictEqual((await A.call('adminOwed', { sid: SID, bp: 'BP-0007' })).owed, []);
   assert.deepStrictEqual([(await readDoc(`societies/${SID}/members/BP-0004`)).calls['L-0001'], !!(await readDoc(`societies/${SID}/members/BP-0004`)).onHold], ['credit', false], 'credit paid it, hold lifted');
   assert.match(await errOf(close(A, { decisions: { 'BP-0006': 'remove' }, others: 'keep', reason: 'Did not pay within 7 days (rule 7.2)' })), /BP-0006 has a payment for L-0001 waiting for a check/);
   assert.match(await errOf(close(A, { decisions: { 'BP-0003': 'remove' }, others: 'keep', reason: '' })), /Say why/);

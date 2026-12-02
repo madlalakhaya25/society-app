@@ -119,12 +119,15 @@ function readFile(pre) {
 
 /* ---------- My account summary (home) ---------- */
 let ACCT = null; // { calls, payments } for the signed-in member
+/** A member who joined after a contribution was due does not owe it (the same rule the server uses). */
+const msOf = (v) => (v && v.toMillis ? v.toMillis() : v && v.$date ? Date.parse(v.$date) || 0 : v ? Date.parse(v) || 0 : 0);
+const joinedInTime = (c) => { const due = msOf(c.due), j = msOf(ME && ME.joinedAt); return !due || !j || j < due; };
 async function loadAcct() {
   const [calls, mine] = await Promise.all([
     getDocs(query(collection(db, `societies/${SID}/calls`), where('open', '==', true))),
     getDocs(query(collection(db, `societies/${SID}/payments`), where('bp', '==', ME.bp))),
   ]);
-  ACCT = { calls: keptOwing().concat(calls.docs.map((d) => ({ id: d.id, ...d.data() })).filter((c) => !(ME.arrears || {})[c.id])), payments: mine.docs.map((d) => d.data()) };
+  ACCT = { calls: keptOwing().concat(calls.docs.map((d) => ({ id: d.id, ...d.data() })).filter((c) => !(ME.arrears || {})[c.id] && joinedInTime(c))), payments: mine.docs.map((d) => d.data()) };
   return ACCT;
 }
 /** Contributions that were closed while this member still owed them, kept owing by the admins: shown and paid like open ones, first. */
@@ -577,7 +580,7 @@ async function renderPay() {
       OWED.push({ no: 'REG', label: 'Once-off registration fee' + (when ? (ms < Date.now() ? ` (was due by ${when})` : ` (pay by ${when})`) : ''), amount: Number(SOC.regFee) - partOf('REG'), part: partOf('REG') });
     }
     // Oldest contribution first: the order the money pays them in (the server's rule).
-    keptOwing().concat(calls.docs.map((d) => ({ id: d.id, ...d.data() })).filter((c) => !(ME.arrears || {})[c.id])).sort((a, b) => (ms(a.openedAt) - ms(b.openedAt)) || String(a.id).localeCompare(String(b.id))).forEach((c) => {
+    keptOwing().concat(calls.docs.map((d) => ({ id: d.id, ...d.data() })).filter((c) => !(ME.arrears || {})[c.id] && joinedInTime(c))).sort((a, b) => (ms(a.openedAt) - ms(b.openedAt)) || String(a.id).localeCompare(String(b.id))).forEach((c) => {
       const full = Number(c.amount || SOC.levy);
       if (!(ME.calls || {})[c.id] && !pending.has(c.id) && ME.status === 'active') OWED.push({ no: c.id, person: c.person || '', label: `Bereavement contribution for the late ${c.person}`, amount: full - partOf(c.id), full, part: partOf(c.id) });
     });

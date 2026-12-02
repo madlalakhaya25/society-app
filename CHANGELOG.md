@@ -9,6 +9,7 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 
 ### Changed
 - "Read the proof" is a full-size button like the others.
+- A member who joins after a contribution is due does not owe it. They are not put on hold for it, it is not in what they owe (member pay page, "Record a payment", reminders and counts), their credit is not used for it, and it is not listed when it closes. Members who joined after it opened but before it was due still owe it. Late joiners who already paid it keep it as paid.
 
 ## [1.54.1] - 2026-12-02
 

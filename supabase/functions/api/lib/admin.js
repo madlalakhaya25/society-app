@@ -686,7 +686,7 @@ export const adminReportDeath = onCall(async (req) => {
 });
 
 /** A new contribution call is paid straight away for members whose credit covers it (for example after paying twice). */
-async function applyCredit(sid, callId, amount, society = {}) {
+async function applyCredit(sid, callId, amount, society = {}, due = null) {
   if (!(amount > 0)) return 0;
   const snap = await db().collection(`societies/${sid}/members`).where('credit', '>=', amount).get();
   let n = 0;
@@ -695,6 +695,7 @@ async function applyCredit(sid, callId, amount, society = {}) {
     const used = await withMember(sid, bp, async (m) => {
       if (m.status !== 'active' || (m.calls || {})[callId] || !(Number(m.credit || 0) >= amount)) return false;
       if (rules.feeInUse(society) && !rules.regPaid(m)) return false; // does not owe contributions until registration is paid
+      if (!rules.joinedInTime(m, { due })) return false; // joined after it was due: does not owe it
       m.credit = Number(m.credit) - amount;
       m.creditLog = (m.creditLog || []).concat([{ amount: -amount, reason: `Used for ${callId}`, by: 'The app', at: new Date() }]).slice(-20);
       m.calls = { ...(m.calls || {}), [callId]: 'credit' };
@@ -712,7 +713,7 @@ function payOpenFromCredit(m, openCalls, society) {
   if (m.status !== 'active' || (rules.feeInUse(society) && !rules.regPaid(m))) return paid; // owes contributions only once registration is paid
   for (const c of openCalls) {
     const amt = Number(c.amount || society.levy || 0);
-    if ((m.calls || {})[c.id] || !(amt > 0) || Number(m.credit || 0) < amt) continue;
+    if ((m.calls || {})[c.id] || !rules.joinedInTime(m, c) || !(amt > 0) || Number(m.credit || 0) < amt) continue;
     m.credit = Number(m.credit) - amt;
     m.creditLog = (m.creditLog || []).concat([{ amount: -amt, reason: `Used for ${c.id}`, by: 'The app', at: new Date() }]).slice(-20);
     m.calls = { ...(m.calls || {}), [c.id]: 'credit' };
@@ -726,7 +727,7 @@ const openCallsOldestFirst = async (sid) => (await db().collection(`societies/${
 
 /** Does this member owe this open contribution? The same rule as the 48-hour check and the admin counts. */
 function owesOpen(m, c, society) {
-  return c.open !== false && m.status === 'active' && !(m.calls || {})[c.id] && !(rules.feeInUse(society) && !rules.regPaid(m));
+  return c.open !== false && m.status === 'active' && rules.joinedInTime(m, c) && !(m.calls || {})[c.id] && !(rules.feeInUse(society) && !rules.regPaid(m));
 }
 
 /**
@@ -803,7 +804,7 @@ export const adminCloseCall = onCall(async (req) => {
   if (!c) fail('Contribution not found.');
   if (c.open === false) fail(`${callId} is already closed.`);
   const amount = Number(c.amount || society.levy || 0);
-  await applyCredit(sid, callId, amount, society);
+  await applyCredit(sid, callId, amount, society, c.due);
   const members = (await db().collection(`societies/${sid}/members`).where('status', '==', 'active').get()).docs.map((d) => d.data());
   const owing = members.filter((m) => rules.owesAtClose(m, { ...c, id: callId }, society));
   const dec = decisions && typeof decisions === 'object' ? decisions : {};
@@ -1070,10 +1071,19 @@ async function applyHolds(sid, now = Date.now()) {
   // Members whose credit (money paid ahead) covers an open contribution are paid from it first, oldest contribution
   // first, so nobody with enough credit is put on hold (for example credit an admin added after the call opened).
   const soc = (await db().doc(`societies/${sid}`).get()).data() || {};
-  for (const c of calls) await applyCredit(sid, c.id, Number(c.amount || soc.levy || 0), soc);
+  for (const c of calls) await applyCredit(sid, c.id, Number(c.amount || soc.levy || 0), soc, c.due);
   const [mSnap, sSnap] = await Promise.all([db().collection(`societies/${sid}/members`).where('status', '==', 'active').get(), db().doc(`societies/${sid}`).get()]);
   const members = mSnap.docs.map((d) => d.data());
   const due = rules.holdsDue(members.filter((m) => !m.onHold), calls, now, sSnap.data() || {});
+  // A hold for a contribution that was due before the member joined is lifted: they do not owe it (decided 2 Dec).
+  const byId = Object.fromEntries(calls.map((c) => [c.id, c]));
+  for (const m0 of members.filter((m) => m.onHold && byId[m.onHold.callId] && !rules.joinedInTime(m, byId[m.onHold.callId]))) {
+    await withMember(sid, m0.bp, async (m, tx) => {
+      if (!m.onHold || !byId[m.onHold.callId] || rules.joinedInTime(m, byId[m.onHold.callId])) return;
+      log(sid, { name: 'System', email: '' }, 'Support hold lifted', `${m.bp}: joined after ${m.onHold.callId} was due, so does not owe it`, tx);
+      delete m.onHold;
+    });
+  }
   let n = 0;
   for (const bp of Object.keys(due)) {
     await withMember(sid, bp, async (m, tx) => {
