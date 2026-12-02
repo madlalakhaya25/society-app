@@ -39,25 +39,18 @@ test('credit pays the next contribution call, only when it covers it', async () 
   assert.match(await errOf(ask(L, 'BP-0001', 65, 'Paid twice', 'P-0001')), /Only full admins/);
   assert.match(await errOf(ask(A, 'BP-0001', 0, 'Paid twice', 'P-0001')), /amount/);
   assert.match(await errOf(ask(A, 'BP-0001', 65, '', 'P-0001')), /why/i);
-  assert.match(await errOf(ask(A, 'BP-0001', 65, 'Advance payment', 'FNB 20 Nov 8841')), /Record a payment/, 'advances are recorded as payments, not as credit');
-  assert.match(await errOf(ask(A, 'BP-0001', 65, 'Paid twice', 'P-9999')), /not a payment of BP-0001/);
-  assert.match(await errOf(ask(A, 'BP-0001', 65, 'Paid twice', 'P-0002')), /not a payment of BP-0001/);
-  assert.match(await errOf(ask(A, 'BP-0001', 65, 'Paid twice', 'P-0003')), /not confirmed yet/);
-  // Nothing changes until a different full admin confirms.
-  const { no, waiting } = await ask(A, 'BP-0001', 65, 'Paid R130 for the R65 registration', 'P-0001');
-  assert.ok(waiting && /^K-\d{4}$/.test(no));
-  assert.ok(!(await readDoc(`societies/${SID}/members/BP-0001`)).credit, 'not added before it is confirmed');
-  assert.match(await errOf(decide(A, no, 'confirmed')), /different admin/);
-  assert.match(await errOf(decide(C, no, 'rejected', '')), /why/);
-  await decide(C, no, 'confirmed');
-  assert.match(await errOf(decide(C, no, 'confirmed')), /already dealt with/);
-  const one0 = await readDoc(`societies/${SID}/members/BP-0001`);
-  assert.strictEqual(one0.credit, 65);
-  assert.match(one0.creditLog.at(-1).by, /Admin A, confirmed by Admin C/);
-  // Taking off: more than there is is refused; a second admin can turn it down.
+  // Money a member paid is never added as credit: it is recorded as a payment, with its proof, and confirmed by a second admin.
+  assert.match(await errOf(ask(A, 'BP-0001', 65, 'Advance payment', 'FNB 20 Nov 8841')), /Record a payment/);
+  assert.match(await errOf(ask(A, 'BP-0001', 65, 'Paid R130 for the R65 registration', 'P-0001')), /recorded as a payment/);
+  // Credit the member has (here put in place by the test): taking some off needs a different admin, and can be turned down.
+  await seed({ [`societies/${SID}/members/BP-0001`]: { credit: 65 } }, true);
   assert.match(await errOf(ask(A, 'BP-0001', -100, 'Correction')), /cannot be taken off/);
   const off = await ask(A, 'BP-0001', -20, 'Counted twice');
+  assert.ok(off.waiting && /^K-\d{4}$/.test(off.no));
+  assert.match(await errOf(decide(A, off.no, 'confirmed')), /different admin/);
+  assert.match(await errOf(decide(C, off.no, 'rejected', '')), /why/);
   await decide(C, off.no, 'rejected', 'It was right');
+  assert.match(await errOf(decide(C, off.no, 'confirmed')), /already dealt with/);
   assert.strictEqual((await readDoc(`societies/${SID}/members/BP-0001`)).credit, 65, 'turned down: nothing taken off');
 
   const { token } = await M.call('memberSignIn', { sid: SID, bp: 'BP-0003', cell: '0821230000', code: '1234' });
@@ -74,12 +67,12 @@ test('credit pays the next contribution call, only when it covers it', async () 
   assert.ok(!(await readDoc(`societies/${SID}/members/BP-0003`)).calls[callId]);
 });
 
-test('credit added while a contribution is open pays it at once', async () => {
+test('money paid ahead while a contribution is open pays it at once, once confirmed', async () => {
   // Credit cannot be taken off to "pay" a contribution the member owes: credit pays it by itself.
   assert.match(await errOf(A.call('adminAddCredit', { sid: SID, bp: 'BP-0002', amount: -30, reason: 'To pay for current support' })), /pays open contributions by itself/);
-  const { no } = await A.call('adminAddCredit', { sid: SID, bp: 'BP-0002', amount: 35, reason: 'Paid R100 for the R65 registration', ref: 'P-0002' });
-  const r = await C.call('adminCreditDecide', { sid: SID, no, decision: 'confirmed' });
-  assert.deepStrictEqual(r.usedFor, [callId]);
+  // R35 more that BP-0002 paid (for example the rest of an R100 slip) is recorded as a payment, paid ahead.
+  const { payNo } = await A.call('adminRecordCash', { sid: SID, bp: 'BP-0002', items: ['ADV1'], amount: 35, paidOn: '2026-11-20', method: 'Cash to an admin' });
+  await C.call('adminDecidePayment', { sid: SID, no: payNo, decision: 'confirmed' });
   const two = await readDoc(`societies/${SID}/members/BP-0002`);
   assert.deepStrictEqual([two.calls[callId], two.credit], ['credit', 0], '30 + 35 covers the R65 contribution');
 });

@@ -2,6 +2,11 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.54.1] - 2026-12-02
+
+### Changed
+- Money a member paid is always recorded as a payment, never added as credit. "Add credit" is gone: "Credit (correct)" on the member page now has a "Record it as a payment" button (paid ahead, paid twice, or more than was recorded), so the proof is attached, a different admin confirms it, and it goes into the money ledger as a payment; any extra becomes their credit. Credit changes are only for taking off credit added by mistake, and still need a second admin. Credit that admins added earlier is unchanged.
+
 ## [1.54.0] - 2026-12-02
 
 ### Added

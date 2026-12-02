@@ -742,19 +742,13 @@ export const adminAddCredit = onCall(async (req) => {
   const B = codes.normBp(bp);
   const m = (await db().doc(`societies/${sid}/members/${B}`).get()).data();
   if (!m) fail('Member not found.');
-  let reference = String(ref || '').replace(/\s+/g, ' ').trim().slice(0, 40);
-  if (amt > 0) {
-    const pn = /^P-?(\d+)$/i.exec(reference);
-    if (!pn) fail('Money a member paid ahead is recorded with "Record a payment" (paid in advance), so it is checked and goes into the money ledger. Add credit only corrects one of their confirmed payments: type its payment number, for example P-0219.');
-    reference = 'P-' + String(Number(pn[1])).padStart(4, '0');
-    const pay = (await db().doc(`societies/${sid}/payments/${reference}`).get()).data();
-    if (!pay || pay.bp !== B) fail(`${reference} is not a payment of ${B}. Check the number.`);
-    if (pay.status !== 'confirmed') fail(`${reference} is not confirmed yet. Confirm it first.`);
-  } else {
-    if (Number(m.credit || 0) + amt < 0) fail(`${B} only has R${Number(m.credit || 0)} credit, so R${-amt} cannot be taken off.`);
-    const owed = (await openCallsOldestFirst(sid)).filter((c) => owesOpen(m, c, society));
-    if (owed.length) fail(`Do not take credit off to pay ${owed.map((c) => c.id).join(', ')}: credit pays open contributions by itself. If ${B} has enough credit, it is paid at the next check (or tap "Check unpaid now" in Repair tools).`);
-  }
+  const reference = String(ref || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+  // Money a member paid (paid ahead, paid twice, more than recorded) is recorded as a payment with its proof, so a second
+  // admin confirms it and it goes into the money ledger. Credit changes only take credit off that was added by mistake.
+  if (amt > 0) fail('Money a member paid is recorded as a payment: use "Record a payment" on the member page with the proof (for example the bank statement line). A different admin confirms it, and any extra is kept as their credit. Credit changes are only for taking off credit added by mistake.');
+  if (Number(m.credit || 0) + amt < 0) fail(`${B} only has R${Number(m.credit || 0)} credit, so R${-amt} cannot be taken off.`);
+  const owed = (await openCallsOldestFirst(sid)).filter((c) => owesOpen(m, c, society));
+  if (owed.length) fail(`Do not take credit off to pay ${owed.map((c) => c.id).join(', ')}: credit pays open contributions by itself. If ${B} has enough credit, it is paid at the next check (or tap "Check unpaid now" in Repair tools).`);
   const no = await nextNo(sid, 'nextCreditChange', 'K-');
   await db().doc(`societies/${sid}/creditChanges/${no}`).create({ no, bp: B, member: `${m.name || ''} ${m.surname || ''}`.trim(), amount: amt, reason: why, ref: reference || '',
     status: 'to-check', recordedBy: admin.name, recordedByEmail: admin.email, at: new Date() });
