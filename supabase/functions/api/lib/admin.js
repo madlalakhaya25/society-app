@@ -330,6 +330,32 @@ export const adminSaveProofFacts = onCall(async (req) => {
   return { ok: true };
 });
 
+/**
+ * Add the proof to a payment that is waiting for a check (for example a picture of the bank statement line, when it was
+ * recorded from the statement or sent with no proof). Full admins; replacing a proof is allowed and logged. The same proof
+ * already used on another payment is refused unless allowDup.
+ */
+export const adminPaymentProof = onCall(async (req) => {
+  const { sid, no, file, allowDup } = req.data || {};
+  const { admin } = await asAdmin(req, sid, { full: true });
+  if (!/^P-\d{4,6}$/.test(String(no || ''))) fail('Payment not found.');
+  const ref = db().doc(`societies/${sid}/payments/${no}`);
+  const p = (await ref.get()).data();
+  if (!p) fail('Payment not found.');
+  if (p.status !== 'to-check') fail('Proof can only be added while the payment is waiting for a check.');
+  const f = takeFile(file, MAX_PAY_BYTES, 'The file is too large (3 MB at most). Please use a photo or a smaller PDF.');
+  const fileHash = await bytesHash(f.buf);
+  if (allowDup !== true) {
+    const same = (await db().collection(`societies/${sid}/payments`).where('fileHash', '==', fileHash).get()).docs.map((d) => d.data()).find((x) => x.no !== no && x.status !== 'rejected');
+    if (same) fail(`Possible duplicate: this proof was already used for ${same.no} (${same.bp}, R${same.amount}).`);
+  }
+  const path = `societies/${sid}/payments/${no}/${no} ${p.bp} proof-${Date.now()}${f.ext}`;
+  await env.files.upload(path, f.buf, f.type);
+  await ref.update({ file: path, fileHash, proofAddedBy: admin.name, proofAddedAt: new Date() });
+  await log(sid, admin, p.file ? 'Replaced the proof of a payment' : 'Added the proof of a payment', `${no} ${p.bp}`);
+  return { ok: true, file: path };
+});
+
 /* ---------------- bank deposits that are not linked to a member ---------------- */
 
 const depPub = (d) => ({ id: d.id, date: d.date, desc: d.desc, amount: d.amount, group: d.group || '', hint: d.hint || '', status: d.status || 'open', bp: d.bp || '', payNo: d.payNo || '' });

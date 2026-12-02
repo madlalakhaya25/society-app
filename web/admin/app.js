@@ -327,7 +327,10 @@ function appGroups(list) {
 }
 function payCard(x, i) {
   const isImg = x.file && !/\.pdf(\?|$)/i.test(x.file);
-  const proof = isImg ? `<button type="button" class="pthumb" data-file="${esc(x.file)}" data-thumb="${esc(x.file)}" aria-label="Open the proof of payment"><span class="pth">Loading proof…</span></button>` : slipBtn(x, 'View proof of payment');
+  // No proof yet (recorded from the statement, or sent without one): a full admin can add it, for example a picture of the bank line.
+  const addProof = !x.file && !x.driveUrl && full() ? `<details class="fold addproof"><summary>Add proof</summary><label for="apf${i}">Photo or PDF (for example the bank statement line)</label><input id="apf${i}" type="file" accept="image/*,application/pdf"><button class="btn" type="button" data-addproof="${i}">Save the proof</button></details>` : '';
+  const proof = (isImg ? `<button type="button" class="pthumb" data-file="${esc(x.file)}" data-thumb="${esc(x.file)}" aria-label="Open the proof of payment"><span class="pth">Loading proof…</span></button>` : slipBtn(x, 'View proof of payment'))
+    + (x.proofAddedBy ? `<p class="muted pgrey">Proof added by ${esc(x.proofAddedBy)}</p>` : '') + addProof;
   return `<div class="card pay"><h2 style="margin-top:0">${esc(x.member)} · ${R(x.amount)}</h2>
     ${proof}
     <p class="pfor">${x.plan ? '' : `<b>${esc((x.items || []).map(itemText).join(', '))}</b><br>`}Paid ${esc(x.paidOn || '')}${x.method ? ' · ' + esc(methodLabel(x.method)) : ''}</p>
@@ -1854,6 +1857,15 @@ document.addEventListener('click', (ev) => {
   if (d.notice != null) { const x = S.todo.requests[Number(d.notice)]; if (x) { pushNav({ v: 'picture' }); deathNoticeView(x); } return; }
   if (d.prog) { pushNav({ v: 'picture' }); return progressView(d.prog, Number(d.got) || 0); }
   if (d.thanks) { pushNav({ v: 'picture' }); return thanksView(d.thanks); }
+  if (d.addproof != null) {
+    const i = Number(d.addproof), x = S.todo.payments[i], f = $('apf' + i) && $('apf' + i).files[0];
+    if (!x) return; if (!f) return toast('Choose the photo or PDF first.');
+    const send = (file, allowDup) => run('adminPaymentProof', { no: x.no, file, allowDup }, 'Saving…').then(() => { toast(`Proof saved on ${x.no}.`); return loadTodo().then(() => todoView('payments')); }, async (e) => {
+      if (/^Possible duplicate/.test(e.message) && !allowDup && await askSure(e.message.replace(/^Possible duplicate: /, '') + ' Save it anyway?', 'Save anyway')) return send(file, true);
+      toast(e.message);
+    });
+    return fileForUpload(f).then((file) => send(file, false), (e) => toast(e.message));
+  }
   if (d.pproof) {
     const f = $('ppf-' + d.pcall) && $('ppf-' + d.pcall).files[0];
     if (!f) return toast('Choose the proof of payment first.');
