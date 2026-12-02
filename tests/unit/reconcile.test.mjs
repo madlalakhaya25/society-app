@@ -180,3 +180,10 @@ test('money check: suggested pairs by amount and day, in the order of the proof 
   assert.ok(!could('Somebody Else').includes('P-0023'), 'not a payment from another week');
   assert.strictEqual(r.groups.C[0].could[0].time, '09:05');
 });
+
+test('money check: a line keeps its key when another export cuts its text differently', () => {
+  const a = parseStatement(['From Date:  16/11/2026  Opening Balance:  R3 647.20', '16/11/2026  Cash Deposit: Cash Dep Tongaat Mai Ncr Tongaat Main 2nd Cash Deposit  70.00  -0.98  3 716.22']);
+  const b = parseStatement(['From Date:  16/11/2026  Opening Balance:  R3 647.20', '16/11/2026  Cash Deposit: Cash Dep Tongaat Mai Ncr Tongaat Main  Cash Deposit  70.00  -0.98  3 716.22']);
+  assert.notStrictEqual(a.lines[0].desc, b.lines[0].desc);
+  assert.strictEqual(lineKey(a.lines[0]), lineKey(b.lines[0]));
+});
