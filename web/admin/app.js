@@ -337,7 +337,7 @@ function payCard(x, i) {
     <p class="muted pgrey">${esc(x.no)} · ${esc(x.bp)}${!x.plan && x.from && x.from !== x.member ? ' · From ' + esc(x.from) : ''} · Sent ${esc(fmtWhen(x.receivedAt))}</p>
     ${checkingNow(x) ? `<p class="chk">👀 ${esc(x.checking.by)} is checking this (${esc(ago(x.checking.at))})</p>` : ''}
     ${x.plan ? `${planHtml(x.plan, S.soc.levy)}${x.recordedBy ? `<p class="psrc">${esc(sourceText(x))}${x.bankRef ? ` · Name on the bank: ${esc(x.bankRef)}` : ''}</p>` : ''}` : x.checks ? `<div class="warn">${esc(x.checks)}</div>` : ''}
-    ${x.file ? `<div class="readout" id="ro${i}">${x.read ? readoutHtml(x) : `<button class="mini alt" type="button" data-readproof="${i}">Read the proof</button>`}</div>` : ''}
+    ${x.file ? `<div class="readout" id="ro${i}">${x.read ? readoutHtml(x) : `<button class="btn alt" type="button" data-readproof="${i}">Read the proof</button>`}</div>` : ''}
     <button class="btn bad" type="button" data-pay="${i}" data-d="rejected">Reject</button>${swipe('pay', i, 'confirmed', 'Slide to confirm')}</div>`;
 }
 /** "Read the proof": what the proof itself says, next to the payment (proofread.js). Only a help for the admin. */
@@ -1236,6 +1236,11 @@ function callCard(c, x, owe, liableN) {
         ${x && x.others ? cline('+', `${plural(x.others, 'member')} who ${x.others === 1 ? 'has' : 'have'} not paid registration also paid`, R(x.others * c.amount)) : ''}
       </div>
       <p class="muted">Only active members who have paid the registration fee owe it (also those who joined after ${esc(c.id)} opened): ${total} members.</p>
+      ${!c.open && ((c.keptOwing || []).length || (c.removedAtClose || []).length) ? (() => {
+        const still = (c.keptOwing || []).map((bp) => (S.roster || []).find((e) => e.bp === bp) || { bp, n: '', s: '' }).filter((e) => !(e.pc || []).includes(c.id) && e.st !== 'left');
+        return `<p><b>At closing:</b> ${plural((c.keptOwing || []).length, 'member')} kept owing${(c.removedAtClose || []).length ? `, ${plural(c.removedAtClose.length, 'member')} removed (rule 7.2)` : ''}.</p>
+          ${still.length ? `<h3>Still owing ${esc(c.id)} (${still.length})</h3>${still.slice(0, 400).map((e) => `<div class="urow"><span>${esc(e.bp)} · ${esc(e.n)} ${esc(e.s)}${e.hold ? ' · on hold' : ''}</span></div>`).join('')}` : `<p class="ok">✓ Everyone kept owing has paid it.</p>`}`;
+      })() : ''}
       ${c.paidAmount ? `${kv([[c.paidVia ? 'Paid for the family' : 'Family received', `${R(c.paidAmount)} on ${fmtDate(c.paidAt)}${c.paidVia ? ` (through ${c.paidVia.name})` : ''}`]])}
         ${c.payoutProof ? `<p class="ok">✓ Proof the family was paid · added by ${esc(c.payoutProof.by)}, ${esc(fmtDate(c.payoutProof.at))} <button class="lnk" type="button" data-file="${esc(c.payoutProof.file)}">View</button></p>` : `<p class="warn">${c.paidVia ? `Waiting for ${esc(c.paidVia.name)}'s proof that the family was paid.` : 'Add the bank\'s proof that the family was paid.'}</p>`}
         ${full() && c.requestNo ? `<details class="fold"><summary>${c.payoutProof ? 'Replace the proof' : 'Add the proof the family was paid'}</summary><label for="ppf-${esc(c.id)}">Proof of payment (photo or PDF)</label><input id="ppf-${esc(c.id)}" type="file" accept="image/*,application/pdf"><button class="btn" type="button" data-pproof="${esc(c.requestNo)}" data-pcall="${esc(c.id)}">Save the proof</button></details>` : ''}<a class="btn wa" href="${esc(shareWa(afterMsg(c)))}" target="_blank" rel="noopener">Send the thank-you note to the group</a>${c.open ? '' : `<button class="btn alt" type="button" data-thanks="${esc(c.id)}">Make a thank-you picture</button>`}` : ''}
@@ -1285,7 +1290,7 @@ async function callsView() {
   const msOf = (v) => (v && v.toMillis ? v.toMillis() : v ? Date.parse(v) || 0 : 0);
   const openOldest = calls.filter((x) => x.open).sort((a, b) => msOf(a.openedAt) - msOf(b.openedAt));
   const owesAll = (e) => openOldest.filter((x) => !(e.pc || []).includes(x.id) && liableOf(x).some((y) => y.bp === e.bp));
-  S.owesAll = owesAll; S.openOldest = openOldest;
+  S.owesAll = owesAll; S.openOldest = openOldest; S.oweOf = oweOf; S.callList = calls;
   const card = (c) => callCard(c, adv && adv.calls.find((z) => z.id === c.id), oweOf(c), liableOf(c).length);
   const open = calls.filter((c) => c.open), closed = calls.filter((c) => !c.open);
   view(`<section>${back()}<h1>Contributions</h1>
@@ -1727,6 +1732,38 @@ async function progressView(id, collected) {
   view(`<section>${back()}<h1>Progress picture</h1><p class="muted">${esc(id)} · for the late ${esc(c.person)}. Collected so far: ${R(collected)}.${collected > Number(S.soc.payout || 15000) ? ` That is ${R(collected - Number(S.soc.payout || 15000))} over the ${R(S.soc.payout || 15000)} limit: only admins see this. The picture shows ${R(S.soc.payout || 15000)}.` : ''} Share it to thank members and remind those who have not paid.</p>${box.html}</section>`);
   box.draw();
 }
+/**
+ * Closing a contribution: everyone who still owes it gets a choice, "keep owing" (the default: it stays on their account, with
+ * their hold, until they pay it) or "remove" (marked as left, rule 7.2). The server checks again and refuses to close until
+ * every member who owes it has a choice; credit pays it for anyone who has enough before that.
+ */
+function closeCallView(id) {
+  const c = (S.callList || []).find((x) => x.id === id); if (!c) return callsView();
+  const owe = S.oweOf ? S.oweOf(c) : [];
+  const due = c.due && c.due.toMillis ? c.due.toMillis() : 0, days = due ? Math.floor((Date.now() - due) / 864e5) : 0;
+  view(`<section>${back('calls', 'Contributions')}<h1>Close ${esc(c.id)}</h1>
+    <p class="muted">For the late ${esc(c.person)}. ${owe.length ? `<b>${plural(owe.length, 'member')} still ${owe.length === 1 ? 'owes' : 'owe'} it</b>${due ? ` (it was due ${esc(fmtWhen(c.due))}, ${days >= 0 ? plural(days, 'day') + ' ago' : 'not yet'})` : ''}. Choose for each one before closing. Members with enough credit are paid from it first.` : 'Everyone who owes it has paid.'}</p>
+    ${owe.length ? `<div class="card"><p><b>Keep owing</b> (the default): it stays on their account, with their hold, until they pay it.<br><b>Remove (rule 7.2)</b>: marked as left; their family is no longer supported.</p>
+      <div class="row tools"><button class="btn alt" type="button" data-clall="keep">Keep all owing</button><button class="btn alt" type="button" data-clall="remove">Remove all</button></div>
+      <label for="cl-r">Reason for removing (kept on record)</label><input id="cl-r" value="Did not pay within 7 days (rule 7.2)"></div>
+      <div class="card" id="cl-list">${owe.map((e) => `<div class="urow cl-row"><span><b>${esc(e.bp)}</b> · ${esc(e.n)} ${esc(e.s)}${e.hold ? ' · on hold' : ''}</span><select data-cl="${esc(e.bp)}" aria-label="${esc(e.bp)}"><option value="keep">Keep owing</option><option value="remove">Remove (rule 7.2)</option></select></div>`).join('')}</div>
+      <p id="cl-sum" class="muted"></p>` : ''}
+    <button class="btn bad" type="button" id="cl-go">Close ${esc(c.id)}</button></section>`);
+  const sum = () => {
+    if (!$('cl-sum')) return;
+    const v = [...document.querySelectorAll('[data-cl]')].map((x) => x.value), k = v.filter((x) => x === 'keep').length, rm = v.length - k;
+    $('cl-sum').textContent = `Keep owing: ${k} · Remove: ${rm}`;
+    const b = $('cl-go'); delete b.dataset.armed; b.textContent = rm ? `Close ${c.id} and remove ${plural(rm, 'member')}` : `Close ${c.id}`;
+  };
+  document.querySelectorAll('[data-clall]').forEach((b) => { b.onclick = () => { document.querySelectorAll('[data-cl]').forEach((x) => { x.value = b.dataset.clall; }); sum(); }; });
+  if ($('cl-list')) $('cl-list').onchange = sum; sum();
+  $('cl-go').onclick = (ev) => {
+    const decisions = Object.fromEntries([...document.querySelectorAll('[data-cl]')].map((x) => [x.dataset.cl, x.value]));
+    twoStep(ev.target, () => run('adminCloseCall', { callId: c.id, decisions, others: 'keep', reason: $('cl-r') ? $('cl-r').value : '' }, 'Closing…').then((r) => {
+      toast(`${c.id} closed.${r.kept.length ? ` ${plural(r.kept.length, 'member')} kept owing.` : ''}${r.removed.length ? ` ${plural(r.removed.length, 'member')} removed.` : ''}`); callsView();
+    }, (e) => toast(e.message)));
+  };
+}
 /** A thank-you picture for the members after a support payment. Shows what the family received, never more than the payout limit. */
 async function thanksView(id) {
   let c = null, first = true;
@@ -1865,7 +1902,7 @@ document.addEventListener('click', (ev) => {
     return run('adminUpdateRequest', { no: x.no, status: v('st') || x.status, phoned: $('ph' + i) ? $('ph' + i).checked : undefined, idNumber: v('id'), certName: v('cn'), sameChecked: $('sc' + i) ? $('sc' + i).checked : undefined, note: v('nt') }, 'Saving…')
       .then((r) => { toast(r.callId ? `Approved. Contribution ${r.callId} opened.` : 'Saved'); if (r.callId) return callsView(); return todoView('requests'); }, (e) => toast(e.message));
   }
-  if (d.close) return twoStep(t, () => run('adminCloseCall', { callId: d.close }, 'Closing…').then(() => { toast('Closed'); callsView(); }, (e) => toast(e.message)));
+  if (d.close) { pushNav({ v: 'close' }); return closeCallView(d.close); }
 });
 
 // Act only when someone signs in or out (not when the sign-in is quietly renewed).

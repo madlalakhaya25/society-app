@@ -231,3 +231,16 @@ test('record amount first: oldest contribution first, default items and the cred
   assert.strictEqual(r.creditRoom(s, { credit: 500 }, []), 0);
   assert.strictEqual(r.creditRoom({ levy: 0 }, { credit: 0 }, []), 0);
 });
+
+test('a contribution kept owing after it was closed is still owed, first, until it is paid', () => {
+  const s = { regFee: 65, levy: 75 };
+  const open = [{ id: 'L-0002', open: true, person: 'B', openedAt: new Date('2026-12-02') }];
+  const m = { ...active, regFee: { status: 'paid' }, calls: {}, arrears: { 'L-0001': { amount: 75, person: 'A', openedAt: new Date('2026-11-28') } } };
+  assert.deepStrictEqual(r.owedItems(s, m, open, []).map((o) => [o.no, o.amount, !!o.closed]), [['L-0001', 75, true], ['L-0002', 75, false]]);
+  assert.deepStrictEqual(r.owedItems(s, { ...m, calls: { 'L-0001': 'paid' } }, open, []).map((o) => o.no), ['L-0002'], 'paid: no longer owed');
+  assert.deepStrictEqual(r.owedItems(s, m, open, [{ items: ['L-0001'] }]).map((o) => o.no), ['L-0002'], 'a payment for it is waiting');
+  assert.deepStrictEqual(r.owedItems(s, { ...m, status: 'left' }, open, []), [], 'a member who left owes nothing here');
+  assert.strictEqual(r.owesAtClose({ status: 'active', regFee: { status: 'paid' }, calls: {} }, { id: 'L-0001' }, { regFee: 65 }), true);
+  assert.strictEqual(r.owesAtClose({ status: 'active', regFee: { status: 'unpaid' }, calls: {} }, { id: 'L-0001' }, { regFee: 65 }), false, 'registration not paid: does not owe it');
+  assert.strictEqual(r.owesAtClose({ status: 'active', regFee: { status: 'paid' }, calls: { 'L-0001': 'credit' } }, { id: 'L-0001' }, { regFee: 65 }), false);
+});

@@ -185,7 +185,10 @@ export const adminDecidePayment = onCall(async (req) => {
       tx.create(ledger.ledgerRef(sid, ledger.payEntryId(p.no)), ledger.paymentEntry({ ...p, applied }, society, callAmounts, { by: admin.name, byEmail: admin.email, at: new Date() }));
       for (const it of a.paid) {
         if (it === 'REG') member.regFee = { ...(member.regFee || {}), status: 'paid', paymentNo: p.no, paidAt: new Date() };
-        else member.calls = { ...(member.calls || {}), [it]: 'paid' };
+        else {
+          member.calls = { ...(member.calls || {}), [it]: 'paid' };
+          if (member.arrears && member.arrears[it]) { const { [it]: _done, ...rest } = member.arrears; if (Object.keys(rest).length) member.arrears = rest; else delete member.arrears; }
+        }
       }
       if (Object.keys(a.part).length) member.part = a.part; else delete member.part;
       if (a.credit > 0) {
@@ -785,14 +788,55 @@ export const adminCreditDecide = onCall(async (req) => {
   return { ok: true, usedFor };
 });
 
+/**
+ * Close a contribution. Before closing, credit pays it for members who have enough (as the hold check does). Every member
+ * who still owes it must then have a choice (decisions: { bp: 'keep' | 'remove' }, others: the choice for anyone not
+ * listed): "keep" leaves it owing on their account (member.arrears) with their hold, until they pay it; "remove" marks the
+ * member as left (rule 7.2), with the reason. A member with a payment for it still waiting for a check cannot be removed.
+ */
 export const adminCloseCall = onCall(async (req) => {
-  const { sid, callId } = req.data || {};
-  const { admin } = await asAdmin(req, sid, { full: true });
+  const { sid, callId, decisions, others, reason } = req.data || {};
+  const { admin, society } = await asAdmin(req, sid, { full: true });
+  if (!/^L-\d{4,6}$/.test(String(callId || ''))) fail('Contribution not found.');
   const ref = db().doc(`societies/${sid}/calls/${callId}`);
-  if (!(await ref.get()).exists) fail('Contribution not found.');
-  await ref.update({ open: false, closedAt: FieldValue.serverTimestamp(), closedBy: admin.name });
-  await log(sid, admin, 'Closed contribution', callId);
-  return { ok: true };
+  const c = (await ref.get()).data();
+  if (!c) fail('Contribution not found.');
+  if (c.open === false) fail(`${callId} is already closed.`);
+  const amount = Number(c.amount || society.levy || 0);
+  await applyCredit(sid, callId, amount, society);
+  const members = (await db().collection(`societies/${sid}/members`).where('status', '==', 'active').get()).docs.map((d) => d.data());
+  const owing = members.filter((m) => rules.owesAtClose(m, { ...c, id: callId }, society));
+  const dec = decisions && typeof decisions === 'object' ? decisions : {};
+  const choice = (bp) => (['keep', 'remove'].includes(dec[bp]) ? dec[bp] : ['keep', 'remove'].includes(others) ? others : '');
+  const missing = owing.filter((m) => !choice(m.bp));
+  if (missing.length) fail(`Choose "keep owing" or "remove" for every member who has not paid ${callId}: ${missing.slice(0, 12).map((m) => m.bp).join(', ')}${missing.length > 12 ? ` and ${missing.length - 12} more` : ''}.`);
+  const waiting = new Set((await db().collection(`societies/${sid}/payments`).where('status', '==', 'to-check').get()).docs.map((d) => d.data())
+    .filter((p) => (p.items || []).includes(callId)).map((p) => p.bp));
+  const removing = owing.filter((m) => choice(m.bp) === 'remove');
+  const blocked = removing.filter((m) => waiting.has(m.bp));
+  if (blocked.length) fail(`${blocked.map((m) => m.bp).join(', ')} ${blocked.length === 1 ? 'has' : 'have'} a payment for ${callId} waiting for a check: confirm or reject it first, or keep ${blocked.length === 1 ? 'them' : 'them'} owing.`);
+  const why = String(reason || '').replace(/\s+/g, ' ').trim().slice(0, 160);
+  if (removing.length && why.length < 3) fail('Say why the members are removed, for example "Did not pay within 7 days (rule 7.2)".');
+  const now = new Date(), duePassed = rules.toMs(c.due) && now.getTime() >= rules.toMs(c.due);
+  const kept = [], removed = [];
+  for (const m0 of owing) {
+    const how = choice(m0.bp);
+    await withMember(sid, m0.bp, async (m, tx) => {
+      if (m.status !== 'active' || (m.calls || {})[callId]) return; // paid (or left) meanwhile: nothing to do
+      if (how === 'remove') {
+        Object.assign(m, { status: 'left', leftAt: now, leftReason: `${why} (${callId} not paid)`.slice(0, 200) });
+        log(sid, admin, 'Marked as left', `${m.bp}: ${why} (${callId} not paid, at closing)`, tx);
+        removed.push(m.bp);
+      } else {
+        m.arrears = { ...(m.arrears || {}), [callId]: { amount, person: c.person || '', openedAt: c.openedAt || null, due: c.due || null, closedAt: now } };
+        if (!m.onHold && duePassed) m.onHold = { since: now, callId };
+        kept.push(m.bp);
+      }
+    });
+  }
+  await ref.update({ open: false, closedAt: FieldValue.serverTimestamp(), closedBy: admin.name, keptOwing: kept, removedAtClose: removed });
+  await log(sid, admin, 'Closed contribution', `${callId}${kept.length ? ` · ${kept.length} kept owing` : ''}${removed.length ? ` · ${removed.length} removed (${why})` : ''}`);
+  return { ok: true, kept, removed };
 });
 
 /* ---------------- members ---------------- */

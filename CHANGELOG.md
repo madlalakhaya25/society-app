@@ -2,6 +2,14 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.55.0] - 2026-12-02
+
+### Added
+- Closing a contribution that members still owe is now safe. "Close" lists every active member who has not paid it (credit pays first) and the admin chooses for each: "Keep owing" (the default: it stays on their account, with their hold, and they can still pay it on the pay page; paying it lifts the hold) or "Remove (rule 7.2)" (marked as left, with the reason kept on record). It will not close until every member has a choice, and a member with a payment for it waiting for a check cannot be removed. The closed card shows how many were kept owing and removed, and who still owes it.
+
+### Changed
+- "Read the proof" is a full-size button like the others.
+
 ## [1.54.1] - 2026-12-02
 
 ### Changed

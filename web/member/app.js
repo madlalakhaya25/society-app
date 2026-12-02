@@ -124,8 +124,12 @@ async function loadAcct() {
     getDocs(query(collection(db, `societies/${SID}/calls`), where('open', '==', true))),
     getDocs(query(collection(db, `societies/${SID}/payments`), where('bp', '==', ME.bp))),
   ]);
-  ACCT = { calls: calls.docs.map((d) => ({ id: d.id, ...d.data() })), payments: mine.docs.map((d) => d.data()) };
+  ACCT = { calls: keptOwing().concat(calls.docs.map((d) => ({ id: d.id, ...d.data() })).filter((c) => !(ME.arrears || {})[c.id])), payments: mine.docs.map((d) => d.data()) };
   return ACCT;
+}
+/** Contributions that were closed while this member still owed them, kept owing by the admins: shown and paid like open ones, first. */
+function keptOwing() {
+  return Object.entries(ME.arrears || {}).filter(([id]) => !(ME.calls || {})[id]).map(([id, a]) => ({ id, person: a.person, amount: a.amount, openedAt: a.openedAt, due: a.due, open: false, kept: true }));
 }
 const ms = (t) => (t && t.toMillis ? t.toMillis() : 0);
 $('signout').onclick = () => {
@@ -573,7 +577,7 @@ async function renderPay() {
       OWED.push({ no: 'REG', label: 'Once-off registration fee' + (when ? (ms < Date.now() ? ` (was due by ${when})` : ` (pay by ${when})`) : ''), amount: Number(SOC.regFee) - partOf('REG'), part: partOf('REG') });
     }
     // Oldest contribution first: the order the money pays them in (the server's rule).
-    calls.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (ms(a.openedAt) - ms(b.openedAt)) || String(a.id).localeCompare(String(b.id))).forEach((c) => {
+    keptOwing().concat(calls.docs.map((d) => ({ id: d.id, ...d.data() })).filter((c) => !(ME.arrears || {})[c.id])).sort((a, b) => (ms(a.openedAt) - ms(b.openedAt)) || String(a.id).localeCompare(String(b.id))).forEach((c) => {
       const full = Number(c.amount || SOC.levy);
       if (!(ME.calls || {})[c.id] && !pending.has(c.id) && ME.status === 'active') OWED.push({ no: c.id, person: c.person || '', label: `Bereavement contribution for the late ${c.person}`, amount: full - partOf(c.id), full, part: partOf(c.id) });
     });
