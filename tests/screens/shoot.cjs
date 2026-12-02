@@ -139,6 +139,8 @@ function audit() {
   await savePic('notice');
   await go(a, 'calls'); await a.waitForTimeout(800); await a.click('[data-prog]'); await a.waitForTimeout(1200); await shot(a, 'a-progress'); await savePic('progress');
   await go(a, 'calls'); await a.waitForTimeout(800); await a.click('[data-thanks]'); await a.waitForTimeout(1500); await shot(a, 'a-thanks'); await savePic('thanks');
+  // Closing a contribution members still owe: a choice for each (keep owing or remove, rule 7.2).
+  await go(a, 'calls'); await a.waitForTimeout(800); await a.click('[data-close]'); await a.waitForTimeout(600); await shot(a, 'a-close-call');
   await go(a, 'todo'); await a.waitForTimeout(600);
   for (const [i, n] of [[1, 'family'], [2, 'support'], [3, 'codes'], [4, 'credits']]) { await a.evaluate((i) => { const t = document.querySelectorAll('.tabs button')[i]; if (t) t.click(); }, i); await shot(a, 'a-todo-' + n); }
   await a.evaluate(() => { const b = document.createElement('button'); b.dataset.bp = 'BP-0101'; document.body.appendChild(b); b.click(); b.remove(); });

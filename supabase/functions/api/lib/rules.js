@@ -26,10 +26,18 @@ function owedItems(society, member, openCalls, pendingPayments) {
     out.push({ no: 'REG', label: 'Once-off registration fee', amount: Math.max(0, regFee - already), full: regFee, part: already, due: (member.regFee || {}).due || null });
   }
   const paidCalls = member.calls || {};
+  // Contributions that were closed while this member still owed them, kept owing by the admins: still to pay, and older
+  // than any open contribution, so they come first.
+  const kept = Object.entries(member.arrears || {}).map(([id, a]) => ({ id, ...a })).sort((a, b) => (toMs(a.openedAt) - toMs(b.openedAt)) || String(a.id).localeCompare(String(b.id)));
+  kept.forEach((a) => {
+    if (paidCalls[a.id] || pending.has(a.id) || member.status !== 'active') return;
+    const full = Number(a.amount || society.levy || 0), already = Math.max(0, Number(part[a.id] || 0));
+    out.push({ no: a.id, label: `Bereavement contribution for the late ${a.person}`, amount: Math.max(0, full - already), full, part: already, due: a.due || null, closed: true });
+  });
   // Oldest contribution first, the order money pays them in (rules.allocate follows the order of the items).
   const oldestFirst = (openCalls || []).slice().sort((a, b) => (toMs(a.openedAt) - toMs(b.openedAt)) || String(a.id).localeCompare(String(b.id)));
   oldestFirst.forEach((c) => {
-    if (!c.open || paidCalls[c.id] || pending.has(c.id)) return;
+    if (!c.open || paidCalls[c.id] || pending.has(c.id) || (member.arrears || {})[c.id]) return;
     if (member.status !== 'active') return;
     const full = Number(c.amount || society.levy || 0), already = Math.max(0, Number(part[c.id] || 0));
     out.push({ no: c.id, label: `Bereavement contribution for the late ${c.person}`, amount: Math.max(0, full - already), full, part: already, due: c.due || null });
@@ -290,6 +298,14 @@ function holdsDue(members, openCalls, now, society = {}) {
   return out;
 }
 
+/**
+ * Who still owes a contribution when it is being closed: active members who have not paid it and, while the registration
+ * fee is in use, have paid the fee (the same members holdsDue would put on hold).
+ */
+function owesAtClose(member, call, society = {}) {
+  return member.status === 'active' && !(member.calls || {})[call.id] && !(feeInUse(society) && !regPaid(member));
+}
+
 /** Thank-you WhatsApp link after a confirmed payment. */
 function thanksLink(societyName, member, payment) {
   const cell = String(member.cell || '').replace(/\D/g, '');
@@ -313,4 +329,4 @@ function thanksLink(societyName, member, payment) {
 
 /** The looks a society can choose as its default (the app's colours and pattern). */
 export const LOOKS = ['shweshwe', 'shweshwe-gold', 'sunrise', 'night'];
-export { feeInUse, regPaid, sameAdmin, isPaused, regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestReview, certNameFits, deathReason, requestStatusText, similarName, toMs, advanceCount, advanceRoom, creditRoom, defaultItems, planFor, MAX_ADVANCE, allocate, ROUND, amountNote, fullyActive, saIdOk, holdsDue, thanksLink };
+export { owesAtClose, feeInUse, regPaid, sameAdmin, isPaused, regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestReview, certNameFits, deathReason, requestStatusText, similarName, toMs, advanceCount, advanceRoom, creditRoom, defaultItems, planFor, MAX_ADVANCE, allocate, ROUND, amountNote, fullyActive, saIdOk, holdsDue, thanksLink };
