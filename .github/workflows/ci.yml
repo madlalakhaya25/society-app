@@ -46,6 +46,7 @@ jobs:
       - name: Back navigation check
         run: NODE_PATH="$RUNNER_TEMP/pw/node_modules" node tests/screens/nav.cjs
       - uses: actions/upload-artifact@v4
+        continue-on-error: true # a full artifact store must not fail the tests
         if: always()
         with: { name: screens, path: tests/screens/out, if-no-files-found: ignore }
 
@@ -71,6 +72,7 @@ jobs:
           node member.mjs
           node admin.mjs
       - uses: actions/upload-artifact@v4
+        continue-on-error: true # a full artifact store must not fail the tests
         if: always()
         with: { name: screenshots, path: tests/ui/shots, if-no-files-found: ignore }
 

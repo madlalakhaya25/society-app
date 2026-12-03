@@ -123,6 +123,7 @@ function audit() {
   // The picture loads after the page (a few at a time), so wait for it rather than for a fixed time; slow CI machines need longer.
   await a.waitForSelector('.pthumb img', { timeout: 8000 }).catch(() => {});
   const payCard = await a.evaluate(() => { const c = (document.querySelector('.pthumb') || document.querySelector('.card.pay') || {}).closest ? (document.querySelector('.pthumb') || document.querySelector('.card.pay')).closest('.card.pay') : null; return c ? { h: Math.round(c.getBoundingClientRect().height), img: !!c.querySelector('.pthumb img'), swipe: !!c.querySelector('.swipe'), reject: !!c.querySelector('[data-pay]') } : null; });
+  console.log(`payment card: ${payCard ? payCard.h : '?'}px (at most 700)`);
   if (!payCard || payCard.h > 700 || !payCard.img || !payCard.swipe || !payCard.reject) { payBad = true; console.log('PAYMENT CARD: expected a card under 700px with proof picture, Reject and Slide; got ' + JSON.stringify(payCard)); }
   // On a laptop, payments show as a list and the chosen one; arrow keys move, R rejects (with the 5-second undo).
   if (W >= 900) {
