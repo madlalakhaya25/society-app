@@ -108,7 +108,7 @@ test('support request: approve opens a contribution; a different admin pays; 48-
   const { version } = await B.call('adminPayoutPrepare', { sid: SID, no: requestNo, amount: 65, paidTo: 'Thandi Testone', account: 'Capitec 1234567890' });
   await A.call('adminPayoutApprove', { sid: SID, no: requestNo, version });
   await B.call('adminPayoutApprove', { sid: SID, no: requestNo, version });
-  await B.call('adminPayoutPaid', { sid: SID, no: requestNo, bankRef: 'CAPITEC-123' });
+  await A.call('adminPayoutPaid', { sid: SID, no: requestNo, bankRef: 'CAPITEC-123' }); // B filled it in, so A records it paid
   assert.match(await errOf(A.call('adminUpdateRequest', { sid: SID, no: requestNo, status: 'rejected' })), /can no longer be changed/);
   const call = await readDoc(`societies/${SID}/calls/${callId}`);
   assert.deepStrictEqual([call.paidAmount, call.collected, call.contributors], [65, 65, 1], 'the call keeps what was collected and paid, for the note to members');
@@ -188,11 +188,13 @@ test('bank statement: a line with a BP number becomes a payment once (advance wh
   await seed({ [`societies/${SID}/calls/L-9003`]: { open: false } }, true);
   for (const id of ['L-9000', 'L-9001', 'L-9002']) await seed({ [`societies/${SID}/calls/${id}`]: { open: false } }, true);
   const line = '27/11/2026 BP0001 THANDI TESTONE 65.00';
-  const r = await A.call('adminRecordFromStatement', { sid: SID, bp: 'BP-0001', amount: 65, date: '2026-11-27', line });
+  // BP-0001 has another R65 waiting from earlier in this file: the admin saves it anyway after the warning.
+  assert.match(await errOf(A.call('adminRecordFromStatement', { sid: SID, bp: 'BP-0001', amount: 65, date: '2026-11-27', line })), /Possible duplicate/);
+  const r = await A.call('adminRecordFromStatement', { sid: SID, bp: 'BP-0001', amount: 65, date: '2026-11-27', line, allowDup: true });
   const p = await readDoc(`societies/${SID}/payments/${r.payNo}`);
   assert.deepStrictEqual([p.method, p.items.length, p.status], ['Bank deposit', 1, 'to-check']);
   assert.match(p.items[0], /^(ADV1|REG)$/, 'pays what is owed, otherwise an advance');
-  assert.match(await errOf(A.call('adminRecordFromStatement', { sid: SID, bp: 'BP-0001', amount: 65, date: '2026-11-27', line })), /already recorded/);
+  assert.match(await errOf(A.call('adminRecordFromStatement', { sid: SID, bp: 'BP-0001', amount: 65, date: '2026-11-27', line, allowDup: true })), /already recorded/);
   await B.call('adminDecidePayment', { sid: SID, no: r.payNo, decision: 'rejected' });
 });
 
