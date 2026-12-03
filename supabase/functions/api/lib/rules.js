@@ -122,6 +122,14 @@ function creditRoom(society, member, pending) {
   return Math.max(0, MAX_ADVANCE * levy - Number(member.credit || 0) - waiting);
 }
 
+/** Money already paid is never refused for the credit limit: whatever is over it is kept as credit all the same. This is the
+ *  note for the admin who checks the payment (empty when the credit fits). */
+function overLimitNote(credit, room, levy) {
+  const over = Math.round(Number(credit || 0) - Number(room || 0));
+  if (!(over > ROUND)) return '';
+  return `R${over} more than the usual limit of ${MAX_ADVANCE} contributions ahead (R${MAX_ADVANCE * Number(levy || 0)}): kept as credit anyway`;
+}
+
 /** What a payment is for when nobody chose: everything owed (oldest first), or, with nothing owed, n contributions ahead
  *  (n = amount ÷ levy, rounded, 1 to MAX_ADVANCE). Empty when there is nothing to pay and no levy is set. */
 function defaultItems(owed, amount, levy) {
@@ -339,4 +347,4 @@ function thanksLink(societyName, member, payment) {
 
 /** The looks a society can choose as its default (the app's colours and pattern). */
 export const LOOKS = ['shweshwe', 'shweshwe-gold', 'sunrise', 'night'];
-export { joinedInTime, owesAtClose, feeInUse, regPaid, sameAdmin, isPaused, regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestReview, certNameFits, deathReason, requestStatusText, similarName, toMs, advanceCount, advanceRoom, creditRoom, defaultItems, planFor, MAX_ADVANCE, allocate, ROUND, amountNote, fullyActive, saIdOk, holdsDue, thanksLink };
+export { joinedInTime, owesAtClose, feeInUse, regPaid, sameAdmin, isPaused, regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestReview, certNameFits, deathReason, requestStatusText, similarName, toMs, advanceCount, advanceRoom, creditRoom, overLimitNote, defaultItems, planFor, MAX_ADVANCE, allocate, ROUND, amountNote, fullyActive, saIdOk, holdsDue, thanksLink };

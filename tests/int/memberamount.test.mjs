@@ -34,10 +34,14 @@ test('a member sends only the amount', async () => {
   const d1 = await readDoc(`societies/${SID}/payments/${p1.payNo}`);
   assert.deepStrictEqual(d1.plan.paid, ['REG', 'L-0001']); assert.deepStrictEqual(d1.plan.short, { 'L-0002': 75 }); assert.ok(!d1.recordedBy);
 
-  // Nothing owed and R375 credit: R75 more is fine (6 × R75), R150 is refused.
-  assert.match(await errOf(send(N, 150)), /You can only pay R75 ahead now/);
+  // Nothing owed and R375 credit: R75 more fits (6 × R75). R50 more after that is over the limit, but already paid:
+  // it is kept as credit, with a note for the admin who checks it.
   const p2 = await send(N, 75);
   assert.deepStrictEqual(p2.items, ['ADV1']);
-  assert.strictEqual((await readDoc(`societies/${SID}/payments/${p2.payNo}`)).plan.credit, 75);
-  assert.match(await errOf(send(N, 75)), /at most 6|You can only pay R0 ahead/);
+  const d2 = await readDoc(`societies/${SID}/payments/${p2.payNo}`);
+  assert.strictEqual(d2.plan.credit, 75); assert.doesNotMatch(d2.checks, /usual limit/);
+  const p3 = await send(N, 50, { paidOn: '2026-11-24' });
+  const d3 = await readDoc(`societies/${SID}/payments/${p3.payNo}`);
+  assert.strictEqual(d3.plan.credit, 50);
+  assert.match(d3.checks, /R50 more than the usual limit of 6 contributions ahead \(R450\): kept as credit anyway/);
 });

@@ -230,7 +230,8 @@ async function owedNow(sid, society, bp) {
 
 /**
  * Full admins: what a member owes right now, so the record form never works it out itself. Items already waiting for a check
- * are left out; part payments are taken off. room: rand of credit the member can still take on (6 contributions at most).
+ * are left out; part payments are taken off. room: rand of credit the member can still take on within the usual limit of 6
+ * contributions (more is kept as credit all the same, with a note for the confirming admin).
  */
 export const adminOwed = onCall(async (req) => {
   const { sid, bp } = req.data || {};
@@ -271,8 +272,7 @@ async function filePayment(sid, admin, society, { bp, items, amount, paidOn, met
   if (!rules.validPastDate(String(paidOn || ''), 2020)) fail('Please check the date.');
   const due = owed.filter((o) => its.includes(o.no)).reduce((t, o) => t + o.amount, 0) + adv * Number(society.levy || 0);
   const a = rules.planFor(amt, its, owed, society);
-  const room = rules.creditRoom(society, member, pend), most = rules.MAX_ADVANCE * Number(society.levy || 0);
-  if (a.credit > room + rules.ROUND) fail(`This leaves R${a.credit} as credit, but ${member.bp} can only hold R${room} more (R${most} at most, counting credit they have and payments waiting). Record less and give the rest back.`);
+  const over = rules.overLimitNote(a.credit, rules.creditRoom(society, member, pend), society.levy); // money already paid: kept, never refused
   const f = file && file.data ? takeFile(file, MAX_PAY_BYTES, 'The file is too large (3 MB at most). Please use a photo of the slip.') : null;
   const fileHash = f ? await bytesHash(f.buf) : '';
   if (!allowDup) {
@@ -288,7 +288,7 @@ async function filePayment(sid, admin, society, { bp, items, amount, paidOn, met
   const no = await nextNo(sid, 'nextPay', 'P-');
   let path = '';
   if (f) { path = `societies/${sid}/payments/${no}/${no} ${member.bp}${f.ext}`; await env.files.upload(path, f.buf, f.type); }
-  const checks = [rules.amountNote(amt, due), note || ''].filter(Boolean).join('; ');
+  const checks = [rules.amountNote(amt, due), over, note || ''].filter(Boolean).join('; ');
   const plan = { paid: a.paid, took: a.took, credit: a.credit, roundup: a.roundup, short: a.short, parts: a.parts };
   await db().doc(`societies/${sid}/payments/${no}`).set({
     no, bp: member.bp, member: `${member.name} ${member.surname}`.trim(), items: its, amount: amt, due, plan, paidOn, method, from,

@@ -113,8 +113,8 @@ export const submitPayment = onCall(async (req) => {
     if (amount !== due) checks.push(rules.amountNote(amount, due));
 
     const a = rules.planFor(amount, items, owed, society);
-    const room = rules.creditRoom(society, member, pend);
-    if (a.credit > room + rules.ROUND) fail(`You can only pay R${room} ahead now: at most ${rules.MAX_ADVANCE} contributions can be paid ahead, counting what you already have. Please check the amount.`);
+    const over = rules.overLimitNote(a.credit, rules.creditRoom(society, member, pend), society.levy); // already paid: kept, never refused
+    if (over) checks.push(over);
     const plan = { paid: a.paid, took: a.took, credit: a.credit, roundup: a.roundup, short: a.short, parts: a.parts };
     const no = await nextNo(sid, 'nextPay', 'P-');
     const path = `societies/${sid}/payments/${no}/${no} ${bp}${f.ext}`;

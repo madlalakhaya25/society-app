@@ -237,6 +237,15 @@ test('record amount first: oldest contribution first, default items and the cred
   assert.strictEqual(r.creditRoom({ levy: 0 }, { credit: 0 }, []), 0);
 });
 
+test('money already paid over the credit limit is kept as credit, with a note for the checking admin', () => {
+  // A member with R450 credit later sends R500 more when R450 fits: R50 is over the limit, not refused.
+  assert.strictEqual(r.overLimitNote(500, 450, 75), 'R50 more than the usual limit of 6 contributions ahead (R450): kept as credit anyway');
+  assert.strictEqual(r.overLimitNote(75, 0, 75), 'R75 more than the usual limit of 6 contributions ahead (R450): kept as credit anyway');
+  assert.strictEqual(r.overLimitNote(450, 450, 75), '');
+  assert.strictEqual(r.overLimitNote(455, 450, 75), '', 'R5 or less either way is not worth a note');
+  assert.strictEqual(r.overLimitNote(0, 0, 75), '');
+});
+
 test('a contribution kept owing after it was closed is still owed, first, until it is paid', () => {
   const s = { regFee: 65, levy: 75 };
   const open = [{ id: 'L-0002', open: true, person: 'B', openedAt: new Date('2026-12-02') }];
