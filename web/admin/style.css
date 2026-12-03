@@ -379,3 +379,11 @@ ul.plan li b{display:inline-block;width:1.4em}
 .warn.dbl{padding:8px 10px;font-size:14px;margin-top:6px}
 .ro-fold summary{font-size:14px;cursor:pointer;min-height:44px;display:flex;align-items:center;gap:4px}
 .ro-fold summary .ro-ok{color:var(--ok)}.ro-fold summary .ro-differs{color:var(--bad)}.ro-fold summary .ro-none{color:var(--muted)}
+/* Possible doubles: the two payments side by side (stacked on a phone) */
+.dbl h3{margin:0 0 2px}
+.dpair{display:grid;grid-template-columns:1fr;gap:10px;margin:10px 0}
+.dside{border:1px solid var(--card-line);border-radius:12px;padding:10px 12px;background:var(--page)}
+.dside p{margin:0 0 6px}
+.dside .btn{margin-top:6px}
+.bad-t{color:var(--bad)}
+@media (min-width:600px){.dpair{grid-template-columns:1fr 1fr}}

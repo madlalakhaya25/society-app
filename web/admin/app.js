@@ -146,9 +146,11 @@ async function loadTodo() {
     getDocs(query(collection(db, sp() + '/requests'), where('status', 'in', ['pending', 'approved', 'disputed']))),
   ];
   if (full()) { qs.push(getDocs(query(collection(db, sp() + '/payments'), where('status', '==', 'to-check')))); qs.push(getDocs(query(collection(db, sp() + '/codeRequests'), where('status', '==', 'waiting')))); qs.push(getDocs(query(collection(db, sp() + '/creditChanges'), where('status', '==', 'to-check')))); }
-  const [a, r, p, c, k] = await Promise.all(qs);
+  const dblP = full() ? run('adminDoubles', {}, false).catch(() => null) : Promise.resolve(null); // possible doubles: worked out on the server
+  const [[a, r, p, c, k], dbl] = await Promise.all([Promise.all(qs), dblP]);
   const sortT = (x, k) => x.sort((m, n) => ((m[k] && m[k].toMillis ? m[k].toMillis() : 0) - (n[k] && n[k].toMillis ? n[k].toMillis() : 0)));
-  S.todo = { approvals: sortT(a.docs.map((d) => d.data()), 'submittedAt'), requests: sortT(r.docs.map((d) => d.data()), 'receivedAt'), payments: p ? sortT(p.docs.map((d) => d.data()), 'receivedAt') : [], codes: c ? sortT(c.docs.map((d) => d.data()), 'at') : [], credits: k ? sortT(k.docs.map((d) => d.data()), 'at') : [] };
+  S.todo = { approvals: sortT(a.docs.map((d) => d.data()), 'submittedAt'), requests: sortT(r.docs.map((d) => d.data()), 'receivedAt'), payments: p ? sortT(p.docs.map((d) => d.data()), 'receivedAt') : [], codes: c ? sortT(c.docs.map((d) => d.data()), 'at') : [], credits: k ? sortT(k.docs.map((d) => d.data()), 'at') : [], doubles: dbl ? dbl.open : [] };
+  S.dblDone = dbl ? dbl.done : [];
   if (S.todo.requests.some((x) => x.status === 'approved')) await loadRoster().catch(() => {});
   updateTitle();
   return S.todo;
@@ -215,7 +217,7 @@ async function home() {
     <div class="today">
       ${today('payments', 'i-pay', 'Payments to check', t.payments.length, 'fin')}
       ${today('approvals', 'i-family', 'Family changes', t.approvals.length)}
-      ${today('requests', 'i-candle', 'Support requests', t.requests.length)}${full() && openCodes().length ? today('codes', 'i-chat', 'Code requests', openCodes().length) : ''}${full() && (S.todo.credits || []).length ? today('credits', 'i-coins', 'Credit changes', S.todo.credits.length, 'fin') : ''}</div>
+      ${today('requests', 'i-candle', 'Support requests', t.requests.length)}${full() && openCodes().length ? today('codes', 'i-chat', 'Code requests', openCodes().length) : ''}${full() && (S.todo.credits || []).length ? today('credits', 'i-coins', 'Credit changes', S.todo.credits.length, 'fin') : ''}${full() && (S.todo.doubles || []).length ? today('doubles', 'i-coins', 'Possible doubles', S.todo.doubles.length, 'fin') : ''}</div>
     ${full() ? '<div id="curcall"></div>' : ''}
     <h2 class="sec">Members</h2><div class="grid">
       ${tile('find', 'i-search', 'Find a member')}
@@ -273,6 +275,8 @@ function renderTodo() {
   // The Credit tab is only there while credit changes wait for a second admin.
   const tabs = document.querySelector('.tabs');
   if (tabs && full() && (S.todo.credits || []).length && !tabs.querySelector('[data-tab="credits"]')) tabs.insertAdjacentHTML('beforeend', '<button type="button" class="fin" data-tab="credits">Credit</button>');
+  // The Doubles tab: payments that may be the same money recorded twice, and those already dealt with.
+  if (tabs && full() && ((S.todo.doubles || []).length || (S.dblDone || []).length || S.tab === 'doubles') && !tabs.querySelector('[data-tab="doubles"]')) tabs.insertAdjacentHTML('beforeend', '<button type="button" class="fin" data-tab="doubles">Doubles</button>');
   document.querySelectorAll('.tabs button').forEach((b) => {
     const k = b.getAttribute('data-tab'), n = k === 'codes' ? openCodes().length : (S.todo[k] || []).length;
     b.classList.toggle('on', k === S.tab);
@@ -281,8 +285,9 @@ function renderTodo() {
   const list = S.todo[S.tab] || [], box = $('todolist');
   if (!box) return; // the admin moved to another page while the list was loading
   const bk = $('bankbtn'); if (bk) bk.classList.toggle('hide', S.tab !== 'payments' || !list.length);
-  if (!list.length) { box.innerHTML = empty(); return; }
+  if (!list.length && S.tab !== 'doubles') { box.innerHTML = empty(); return; }
   if (S.tab === 'approvals') { box.innerHTML = appGroups(list); return; }
+  if (S.tab === 'doubles') { box.classList.remove('splitmode'); box.innerHTML = dblList(list); return; }
   box.classList.toggle('splitmode', S.tab === 'payments' && wide());
   if (S.tab === 'payments' && wide()) { box.innerHTML = paySplit(list); loadThumbs(); autoReadProofs(); return; }
   box.innerHTML = list.map((x, i) => (S.tab === 'payments' ? payCard(x, i) : S.tab === 'codes' ? codeCard(x, i) : S.tab === 'credits' ? creditCard(x, i) : reqCard(x, i))).join('');
@@ -328,6 +333,68 @@ function appGroups(list) {
     const head = idx.length > 1 ? `<div class="card appall"><h2 style="margin-top:0">${esc(bp)} · ${esc(first.member)}</h2><p class="muted">${idx.length} changes are waiting for this member.</p>${swipe('appall', 0, bp, 'Approve all ' + idx.length)}</div>` : '';
     return head + idx.map((i) => appCard(list[i], i)).join('');
   }).join('');
+}
+/* ---------- possible doubles: two payments that may be the same money ---------- */
+function dblSide(p, i, side) {
+  const when = p.at ? fmtWhen(new Date(p.at)) : '';
+  return `<div class="dside"><p><b>${esc(p.no)}</b> <span class="chip ${p.status === 'confirmed' ? 'ok' : 'warn'}">${esc(sc(p.status))}</span></p>
+    <p class="muted">${p.by === 'the member' ? 'From the member' : 'Recorded by ' + esc(p.by)}${when ? ' · ' + esc(when) : ''}<br>Paid ${esc(p.paidOn)} · ${esc((p.items || []).map(itemText).join(', '))}</p>
+    ${p.file ? `<button class="btn alt" type="button" data-file="${esc(p.file)}">Open proof</button>` : '<p class="muted">No proof (from the bank statement)</p>'}
+    ${p.status === 'confirmed' ? `<button class="btn bad" type="button" data-dundo="${i}:${side}">Undo ${esc(p.no)}</button>` : '<p class="muted">Waiting for a check: reject it in Payments if it is the double.</p>'}</div>`;
+}
+function dblCard(x, i) {
+  return `<div class="card dbl"><h3>${esc(x.member || x.bp)} · ${R(x.a.amount)} twice</h3>
+    <p class="muted">${esc(x.bp)}${x.sameFile ? ' · <b class="bad-t">exactly the same proof file</b>' : ''}</p>
+    <div class="dpair">${dblSide(x.a, i, 'a')}${dblSide(x.b, i, 'b')}</div>
+    <button class="btn alt" type="button" data-dkeep="${i}">Both are real</button></div>`;
+}
+function dblList(list) {
+  const done = S.dblDone || [];
+  const row = (d) => `<div class="urow"><span><b>${esc((d.pair || []).join(' and '))}</b> · ${esc(d.bp)}<br><span class="muted">${d.decision === 'undone' ? `Undone ${esc(d.undone)}` : 'Both are real'}${d.reason ? ': ' + esc(d.reason) : ''} · ${esc(d.by)}${d.at ? ', ' + esc(fmtDate(new Date(d.at))) : ''}</span></span>${d.proof ? `<button class="link inl" type="button" data-file="${esc(d.proof)}">Proof</button>` : ''}</div>`;
+  return `<p class="muted">The same member and amount within 2 days, or paid on the same date. Open both proofs and compare. If it is the same money, undo the extra one: its credit comes off, and anything it paid is owed again.</p>
+    ${list.length ? list.map(dblCard).join('') : '<div class="card"><p>No possible doubles right now.</p></div>'}
+    ${done.length ? `<details class="card fold"><summary><h2>Done (${done.length})</h2></summary>${done.map(row).join('')}</details>` : ''}`;
+}
+/** Undo one payment of a pair: the server says what changes first, then the admin gives the reason and, if they like, a screenshot. */
+async function dblUndo(i, side) {
+  const x = (S.todo.doubles || [])[i]; if (!x) return;
+  const p = x[side], other = x[side === 'a' ? 'b' : 'a'];
+  let r; try { r = await run('adminUndoPayment', { no: p.no, dryRun: true }, 'Checking…'); } catch (e) { return toast(e.message); }
+  const got = await askUndo(p.no, r, other.no); if (!got) return;
+  let file = null;
+  if (got.file) { try { file = await fileForUpload(got.file); } catch (e) { return toast(e.message); } }
+  run('adminUndoPayment', { no: p.no, reason: got.reason, pair: other.no, file }, 'Undoing…').then((res) => {
+    toast(`${p.no} undone${res.owes && res.owes.length ? ` · ${x.bp} owes ${res.owes.join(', ')} again` : ''}`);
+    return loadTodo().then(renderTodo);
+  }, (e) => toast(e.message));
+}
+function askUndo(no, r, other) {
+  return new Promise((resolve) => {
+    const old = $('ask'); if (old) old.remove();
+    const d = document.createElement('div'); d.id = 'ask';
+    const owes = (r.owes || []).length ? `<p class="warn">${esc(r.bp)} will owe ${esc(r.owes.join(', '))} again: the credit from ${esc(no)} already paid it.</p>` : '';
+    d.innerHTML = `<div class="askbox" role="dialog" aria-modal="true" aria-labelledby="ask-t"><h2 id="ask-t">Undo ${esc(no)}?</h2>
+      <p>${R(r.amount)} comes out of the money record. ${esc(r.bp)}'s credit goes down by ${R(r.took)} (to ${R(r.credit)}).</p>${owes}
+      <label for="ask-i">Why?</label><input id="ask-i" autocomplete="off" value="${esc('Same money as ' + other)}">
+      <label for="ask-f">Screenshot of the bank lines (if you have one)</label><input id="ask-f" type="file" accept="image/*,application/pdf">
+      <p class="err hide" id="ask-e" role="alert"></p>
+      <button type="button" class="btn bad" id="ask-ok">Undo it</button><button type="button" class="btn alt" id="ask-no">Cancel</button></div>`;
+    document.body.appendChild(d);
+    const done = (v) => { d.remove(); resolve(v); };
+    d.querySelector('#ask-ok').onclick = () => {
+      const t = d.querySelector('#ask-i').value.trim();
+      if (t.length < 3) { const e = d.querySelector('#ask-e'); e.textContent = 'Please say why (at least 3 letters).'; e.classList.remove('hide'); return; }
+      done({ reason: t, file: d.querySelector('#ask-f').files[0] || null });
+    };
+    d.querySelector('#ask-no').onclick = () => done(null);
+    d.querySelector('#ask-i').focus();
+  });
+}
+async function dblKeep(i) {
+  const x = (S.todo.doubles || [])[i]; if (!x) return;
+  const note = await askText(`${x.a.no} and ${x.b.no} are both real?`, { label: 'Note (for example "two R75 on the statement")', ok: 'Both are real', required: false });
+  if (note == null) return;
+  run('adminDoubleKeep', { a: x.a.no, b: x.b.no, note }, 'Saving…').then(() => { toast('Kept both'); return loadTodo().then(renderTodo); }, (e) => toast(e.message));
 }
 /**
  * What an admin should check before confirming: the amount on the slip is not the payment's, or the same member has another
@@ -839,7 +906,7 @@ async function memberView(bp) {
     <div class="card">${kv([['BP number', m.bp], ['Cellphone', m.cell], ['Status', sc(m.status)], ['Registration fee', (m.regFee || {}).status === 'paid' ? 'Paid' : (m.status === 'active' && m.regFee && m.regFee.due && m.regFee.due.toMillis && m.regFee.due.toMillis() < Date.now() ? 'Not paid: membership PAUSED until an admin confirms it' : 'Not paid')], ['Joined', fmtDate(m.joinedAt)], ...(full() ? [['Credit', Number(m.credit) > 0 ? 'R' + m.credit + ' (pays the next contribution call)' : 'None']] : []), ['Support', m.onHold ? 'On hold (' + m.onHold.callId + ' not paid)' : 'Normal'], ['Privacy accepted', m.popia ? 'Yes' : 'Not yet']])}
       <a class="btn wa" href="${esc(wa(m.cell, `Sawubona ${first(m.name)}. `))}" target="_blank" rel="noopener">WhatsApp ${esc(first(m.name))}</a></div>
     ${m.status !== 'left' ? '<details class="card fold fin" id="rec-fold"><summary><h2>Record a payment</h2></summary><p class="muted">For cash given to you, or a bank payment the member sent you proof of (for example on WhatsApp).</p><div id="rec-box"></div></details>' : ''}
-    <div class="fin"><h2 class="sec">Payments</h2><div class="card">${creditPaid(m).map((c) => `<div class="urow"><span><b>${esc(c.id)}</b> &middot; ${R(c.amount)}<br><span class="muted">Paid from credit (money paid ahead)${c.at ? ' · ' + esc(fmtDate(c.at)) : ''}</span></span></div>`).join('')}${pays.length ? pays.sort((a, b) => (a.no < b.no ? 1 : -1)).map((p) => `<div class="urow"><span><b>${esc(p.no)}</b> &middot; ${R(p.amount)}${slipLink(p)}<br><span class="muted">${esc((p.items || []).map((it) => (it === 'REG' ? 'Reg. fee' : it)).join(', '))}</span></span><span class="chip ${p.status === 'confirmed' ? 'ok' : p.status === 'rejected' ? 'bad' : 'warn'}">${esc(sc(p.status))}</span></div>`).join('') : creditPaid(m).length ? '' : '<p class="muted">No payments yet.</p>'}</div></div>
+    <div class="fin"><h2 class="sec">Payments</h2><div class="card">${creditPaid(m).map((c) => `<div class="urow"><span><b>${esc(c.id)}</b> &middot; ${R(c.amount)}<br><span class="muted">Paid from credit (money paid ahead)${c.at ? ' · ' + esc(fmtDate(c.at)) : ''}</span></span></div>`).join('')}${pays.length ? pays.sort((a, b) => (a.no < b.no ? 1 : -1)).map((p) => `<div class="urow"><span><b>${esc(p.no)}</b> &middot; ${R(p.amount)}${slipLink(p)}<br><span class="muted">${esc((p.items || []).map((it) => (it === 'REG' ? 'Reg. fee' : it)).join(', '))}</span></span><span class="chip ${p.status === 'confirmed' ? 'ok' : p.status === 'rejected' || p.status === 'undone' ? 'bad' : 'warn'}">${esc(sc(p.status))}</span></div>`).join('') : creditPaid(m).length ? '' : '<p class="muted">No payments yet.</p>'}</div></div>
     <h2 class="sec">Family list (${fam.length})</h2><div class="card">
       ${fam.length ? `<div id="famrows">${fam.map((p, n) => `<button type="button" class="urow frow${fam.length > 5 && n >= 5 ? ' hide' : ''}" data-person="${esc(p.id)}"><span><b>${esc(p.name)}</b><br><span class="muted">${p.role === 'next-of-kin' ? 'Next of kin' : 'Dependant'}${p.relationship ? ' · ' + esc(p.relationship) : ''}${p.cell ? ' · ' + esc(p.cell) : ''}${p.deceasedAt ? ' · passed away ' + esc(p.deceasedAt) : ''}${p.requestNo ? ' · ' + esc(p.requestNo) : ''}</span></span><span aria-hidden="true">›</span></button>`).join('')}</div>${fam.length > 5 ? `<button type="button" class="btn alt" id="fam-all">Show all ${fam.length}</button>` : ''}` : '<p class="muted">No family list yet.</p>'}
       <details class="card fold"><summary><h2>Add people</h2></summary>
@@ -1966,6 +2033,8 @@ document.addEventListener('click', (ev) => {
   if (d.zoom) return zoomToggle();
   if (d.lbclose) return closeLightbox();
   if (d.undo) return doUndo();
+  if (d.dundo) { const [i, side] = d.dundo.split(':'); return dblUndo(Number(i), side); }
+  if (d.dkeep != null) return dblKeep(Number(d.dkeep));
   if (d.filter != null) { S.filter = S.filter === d.filter ? '' : d.filter; return findView($('fq') ? $('fq').value : ''); }
   if (d.pp != null || d.pap != null || d.ppd != null) return payoutAct(d, t);
   if (d.readproof != null) return readProofFor(Number(d.readproof), t);
