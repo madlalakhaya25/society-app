@@ -54,6 +54,30 @@ function amountNote(amount, due) {
   return `R${a} paid, R${d} due: counts as paid in full (R${ROUND} or less either way)`;
 }
 
+/** How close in time two payments for the same member and amount must be to look like the same money entered twice. */
+const DOUBLE_DAYS = 2;
+/**
+ * Payments that may be the same money as p (entered twice: a member upload and an admin, or two admins): not rejected, the same
+ * member and amount, received within 2 days either side or paid on the same date. Closest first. Only a flag: never refuse money.
+ */
+function possibleDoubles(p, others, days = DOUBLE_DAYS) {
+  const at = whenMs(p.receivedAt) || Date.now(), amt = Number(p.amount);
+  const gap = (x) => { const t = whenMs(x.receivedAt); return t ? Math.abs(t - at) : Infinity; }; // no time known: only the paid-on date counts
+  return (others || []).filter((x) => x && x.no !== p.no && x.status !== 'rejected' && x.bp === p.bp && Number(x.amount) === amt
+      && (gap(x) <= days * 864e5 || (p.paidOn && x.paidOn === p.paidOn)))
+    .sort((a, b) => gap(a) - gap(b));
+}
+/** A time as milliseconds, also from the stored form { $date } and from a plain number. */
+const whenMs = (v) => (typeof v === 'number' ? v : v && v.$date ? toMs(v.$date) : toMs(v));
+/** What a payment keeps about a possible double of it, for the admin who confirms it. */
+function doubleOf(x) {
+  return { no: x.no, amount: Number(x.amount), by: x.recordedByName || 'the member', status: x.status || 'to-check', at: whenMs(x.receivedAt) || null, file: x.file || '' };
+}
+/** "Possible double of P-0527 (R75, from the member, waiting for a check)"; several joined with "; ". */
+function doubleNote(list) {
+  return (list || []).map((d) => `Possible double of ${d.no} (R${d.amount}, ${d.by === 'the member' ? 'from the member' : 'recorded by ' + d.by}, ${d.status === 'confirmed' ? 'confirmed' : 'waiting for a check'})`).join('; ');
+}
+
 /** Up to this many rand short of what is due still counts as paid in full; up to this much over is a round-up kept by the fund. */
 const ROUND = 5;
 
@@ -347,4 +371,4 @@ function thanksLink(societyName, member, payment) {
 
 /** The looks a society can choose as its default (the app's colours and pattern). */
 export const LOOKS = ['shweshwe', 'shweshwe-gold', 'sunrise', 'night'];
-export { joinedInTime, owesAtClose, feeInUse, regPaid, sameAdmin, isPaused, regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestReview, certNameFits, deathReason, requestStatusText, similarName, toMs, advanceCount, advanceRoom, creditRoom, overLimitNote, defaultItems, planFor, MAX_ADVANCE, allocate, ROUND, amountNote, fullyActive, saIdOk, holdsDue, thanksLink };
+export { possibleDoubles, doubleOf, doubleNote, DOUBLE_DAYS, joinedInTime, owesAtClose, feeInUse, regPaid, sameAdmin, isPaused, regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestReview, certNameFits, deathReason, requestStatusText, similarName, toMs, advanceCount, advanceRoom, creditRoom, overLimitNote, defaultItems, planFor, MAX_ADVANCE, allocate, ROUND, amountNote, fullyActive, saIdOk, holdsDue, thanksLink };

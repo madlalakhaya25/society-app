@@ -79,6 +79,20 @@
 - [ ] **Step 3:** `node tests/screens/nav.cjs` all ok.
 - [ ] **Step 4:** Commit "Payment card shows possible doubles with the other proof".
 
+### Task 3b: The slip against the payment (added 3 Dec, approved)
+
+**Files:** `web/admin/proofread.js` (add `slipNote`), `web/admin/record.js`, `web/admin/app.js` (`payCard`, `readProofFor`), `tests/unit/proofread.test.mjs`.
+
+**Interfaces:**
+- Produces: `slipNote(facts, pay)` → `''` when nothing was read or the amount matches (any read amount within R0.01); otherwise
+  `The slip shows R75, this payment is R150. Check before you confirm.`; when a read amount is larger and a multiple
+  of the payment, add ` (part of it?)` after `R75` → `The slip shows R150, this payment is R75 (part of it?). …`. `facts.amounts` may be empty.
+
+- [ ] Tests for `slipNote`: match → ''; none read → ''; 75 vs 150 → differs text; 150 vs 75 → "(part of it?)"; [2, 75] vs 75 → ''.
+- [ ] Record form: when `prefill.amount` is set and the typed amount differs, show `The slip shows R75. You typed R150.` under the amount; on Save ask `The amount differs from the slip. Save anyway?` (deps.askSure). Same for the date (`The slip shows 2 Dec 2026.`).
+- [ ] Confirm card: use stored `x.proofRead` as `x.read` when present; when absent and the card has an image/PDF proof, read it automatically, one card at a time, and save the facts (existing `readProofFor`). Show `slipNote` as an orange line at the top of the card.
+- [ ] Screens check 320/360: card under 700px.
+
 ### Task 4: Release and the one-off check
 
 - [ ] **Step 1:** Version 1.58.0 in the three files; CHANGELOG entry (Added: possible doubles flagged for recording and confirming admins; members are never refused).
