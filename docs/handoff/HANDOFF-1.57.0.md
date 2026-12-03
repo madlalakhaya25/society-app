@@ -39,12 +39,33 @@ These were written with direct SQL on `public.docs` in one transaction each, **n
 - Money already paid over the credit limit is kept as credit, not given back (the user chose this over a "to give back" list).
 - Members with an unpaid registration fee after their pay-by date are removed (marked as left) rather than kept paused.
 - A proof screenshot of the bank app's "Confirm payment" step is not proof: ask members for the "Successful" screen. (One such old slip was checked against the statement and was fine.)
-- **WhatsApp number (step 2, not built):** the user's view is that **only admins forward proofs** to a society number, not members. Design it that way: the number accepts slips from the three admins' cellphones only, files them as payments waiting for a check (recorded by the admin who sent it), and a different admin confirms. Needs a new phone number, a Meta Business account and verification.
+- **WhatsApp number (step 2, not built; agreed design):** only admins forward proofs to a society number. Members change nothing. See section 6.
 - **Google Chat instead of WhatsApp (asked, not decided):** possible only if admins re-send each slip into a Chat space the society owns (members are on WhatsApp, not Chat). It saves no work over sharing into the admin app, and the Chat connector in the work account must not be used for this. Recommendation given: stay with step 1 (share into the app) and step 2 (admins' WhatsApp number).
 
 ## 5. Open items and next ideas
 All of HANDOFF-1.55.0 section 6 still applies (the first support payment for L-0001 still to record in the app; closing L-0001 after 8 Dec 20:00 and asking first whether rule 7.2 is in force; other money M-0003 to M-0009; the first full Money check; small fixes; ideas; the road to 2.0). New:
 1. Add Leah's voice to `a-slip.mp4` (section 2).
-2. Step 2: the admins-only WhatsApp number (section 4).
+2. Step 2: the admins-only WhatsApp number (section 6). Start Meta Business verification early: it is the slow part.
 3. One message to the members' group: "Put your BP number as the payment reference, and send the Successful screen". Payments with a BP reference can be recorded from the bank statement without a slip (only 4 this week).
 4. The owner's Claude Pro: a budget request, an invoice and the minutes approving it (meeting at 14:00 on 3 Dec) were drafted as PDFs for the owner to check, complete and sign.
+
+## 6. Step 2 design: the society WhatsApp number (admins forward, the app captures)
+Agreed with the user on 3 Dec. Not built yet.
+
+**How it works**
+1. A member sends their slip to an admin, as now.
+2. The admin forwards it to the society number (several at once is fine), with a short caption when the slip has no name, such as "BP 39" or "Ellen T".
+3. The number accepts messages only from the three admins' cellphones (from the `admins` docs, plus a `cell` field to add). Anyone else gets one reply: "Please send your proof to your admin."
+4. The server reads the slip (the same `factsFrom` and `membersOn` as `web/admin/proofread.js`, plus the caption: a BP number or name in the caption wins). It files a payment waiting for a check with `filePayment`, recorded by the admin who forwarded it (`recordedBy` = that admin, `source` = 'proof', `from` = 'WhatsApp: <admin>'). The proof is saved like an uploaded one, with the duplicate-proof check (`fileHash`).
+5. The number replies to the admin: "P-0516 · BP-0039 · R500 · waiting for a check". If it is not sure who paid: "Who paid this? Reply with the BP number", and the admin's reply finishes it.
+6. A different admin confirms in the app, as today. The admin who forwarded it cannot confirm it.
+
+**Why admins only:** works on any phone (sharing into the app only works on Android), only three trusted senders, nothing new for members, and replies go only to admins.
+
+**The catch:** a forwarded message does not carry the member's cellphone number, so matching uses only the slip and the caption. Rule for admins: always add the BP number when you forward.
+
+**Cost (South Africa, from 1 Oct 2026; check Meta's rate card before budgeting):** messages to the number are free; the number's replies are service messages, with 1,000 free a month per number, then about US$0.0095 (about R0.16) each plus VAT. At about 260 slips per contribution this is R0 a month. Use Meta's Cloud API directly (no reseller fees). One-off: a new SIM (it cannot be a number already on WhatsApp).
+
+**What it needs:** a new SIM; a Meta Business account and verification (free, can take days or weeks); a webhook in the api (Supabase edge function) with the Meta app secret and access token kept as function secrets, never in the repo; reading slips on the server (tesseract in the function, or an AI model at a few cents a slip); tests with made-up slips. About 1 to 2 weeks of work.
+
+**Google Chat instead:** not chosen. Members are on WhatsApp, so admins would have to re-send every slip into a Chat space, which is no less work than forwarding.
