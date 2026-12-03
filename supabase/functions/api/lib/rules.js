@@ -63,7 +63,7 @@ const DOUBLE_DAYS = 2;
 function possibleDoubles(p, others, days = DOUBLE_DAYS) {
   const at = whenMs(p.receivedAt) || Date.now(), amt = Number(p.amount);
   const gap = (x) => { const t = whenMs(x.receivedAt); return t ? Math.abs(t - at) : Infinity; }; // no time known: only the paid-on date counts
-  return (others || []).filter((x) => x && x.no !== p.no && x.status !== 'rejected' && x.bp === p.bp && Number(x.amount) === amt
+  return (others || []).filter((x) => x && x.no !== p.no && x.status !== 'rejected' && x.status !== 'undone' && x.bp === p.bp && Number(x.amount) === amt
       && (gap(x) <= days * 864e5 || (p.paidOn && x.paidOn === p.paidOn)))
     .sort((a, b) => gap(a) - gap(b));
 }
@@ -76,6 +76,41 @@ function doubleOf(x) {
 /** "Possible double of P-0527 (R75, from the member, waiting for a check)"; several joined with "; ". */
 function doubleNote(list) {
   return (list || []).map((d) => `Possible double of ${d.no} (R${d.amount}, ${d.by === 'the member' ? 'from the member' : 'recorded by ' + d.by}, ${d.status === 'confirmed' ? 'confirmed' : 'waiting for a check'})`).join('; ');
+}
+
+/**
+ * Undo a confirmed payment that was the same money recorded twice: what the member's record becomes.
+ *   member: { bp, credit, calls }   p: the payment (status, amount, items, applied)   calls: all contributions ({ id, open, amount, openedAt })
+ * Takes off the credit the payment gave and marks unpaid what it paid. Credit that was already used for an open contribution
+ * comes back from it (newest first), so that contribution is owed again. Returns { credit, calls, unpay: [ids owed again],
+ * back: [ids whose credit came back], took } or { error } when it must be done by hand (a part payment, the joining fee,
+ * a closed contribution, or credit that is no longer there).
+ */
+function undoPlan(member, p, calls = [], levy = 0) {
+  if (!p || p.status !== 'confirmed') return { error: 'Only a confirmed payment can be undone.' };
+  let ap = p.applied;
+  if (!ap) { // confirmed before the app kept where the money went: only money paid ahead can be worked out
+    const its = (p.items || []).map(String);
+    if (its.length && its.every((x) => /^ADV\d+$/.test(x))) ap = { paid: [], credit: Number(p.amount) || 0, short: {} };
+    else return { error: `${p.no} was confirmed before the app kept where its money went. Undo it by hand.` };
+  }
+  if (Object.keys(ap.short || {}).length) return { error: `${p.no} paid part of ${Object.keys(ap.short).join(', ')}. Undo it by hand.` };
+  const byId = Object.fromEntries((calls || []).map((c) => [c.id, c]));
+  const now = { ...(member.calls || {}) }, unpay = [], back = [];
+  for (const it of ap.paid || []) {
+    if (it === 'REG') return { error: `${p.no} paid the joining fee. Undo it by hand.` };
+    if (!byId[it] || byId[it].open === false) return { error: `${p.no} paid ${it}, which is closed. Undo it by hand.` };
+    if (now[it]) { delete now[it]; unpay.push(it); }
+  }
+  const took = Number(ap.credit || 0);
+  let credit = Number(member.credit || 0) - took;
+  const used = (calls || []).filter((c) => c.open !== false && now[c.id] === 'credit').sort((a, b) => toMs(b.openedAt) - toMs(a.openedAt));
+  for (const c of used) {
+    if (credit >= 0) break;
+    credit += Number(c.amount || levy || 0); delete now[c.id]; unpay.push(c.id); back.push(c.id);
+  }
+  if (credit < 0) return { error: `${member.bp || 'The member'} does not have R${took} credit left to take off. Undo it by hand.` };
+  return { credit, calls: now, unpay, back, took };
 }
 
 /** Up to this many rand short of what is due still counts as paid in full; up to this much over is a round-up kept by the fund. */
@@ -371,4 +406,4 @@ function thanksLink(societyName, member, payment) {
 
 /** The looks a society can choose as its default (the app's colours and pattern). */
 export const LOOKS = ['shweshwe', 'shweshwe-gold', 'sunrise', 'night'];
-export { possibleDoubles, doubleOf, doubleNote, DOUBLE_DAYS, joinedInTime, owesAtClose, feeInUse, regPaid, sameAdmin, isPaused, regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestReview, certNameFits, deathReason, requestStatusText, similarName, toMs, advanceCount, advanceRoom, creditRoom, overLimitNote, defaultItems, planFor, MAX_ADVANCE, allocate, ROUND, amountNote, fullyActive, saIdOk, holdsDue, thanksLink };
+export { undoPlan, whenMs, possibleDoubles, doubleOf, doubleNote, DOUBLE_DAYS, joinedInTime, owesAtClose, feeInUse, regPaid, sameAdmin, isPaused, regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestReview, certNameFits, deathReason, requestStatusText, similarName, toMs, advanceCount, advanceRoom, creditRoom, overLimitNote, defaultItems, planFor, MAX_ADVANCE, allocate, ROUND, amountNote, fullyActive, saIdOk, holdsDue, thanksLink };

@@ -148,6 +148,11 @@ function audit() {
   await go(a, 'calls'); await a.waitForTimeout(800); await a.click('[data-close]'); await a.waitForTimeout(600); await shot(a, 'a-close-call');
   await go(a, 'todo'); await a.waitForTimeout(600);
   for (const [i, n] of [[1, 'family'], [2, 'support'], [3, 'codes'], [4, 'credits']]) { await a.evaluate((i) => { const t = document.querySelectorAll('.tabs button')[i]; if (t) t.click(); }, i); await shot(a, 'a-todo-' + n); }
+  // Possible doubles: the pair side by side, then the undo question (what changes, why, a screenshot).
+  await a.click('.tabs [data-tab="doubles"]').catch(() => {}); await a.waitForTimeout(300); await shot(a, 'a-todo-doubles');
+  await a.evaluate(() => { const b = document.querySelector('[data-dundo="0:b"]'); if (b) b.click(); }); await a.waitForTimeout(600);
+  if (!(await a.$('#ask'))) console.log('UNDO: the undo question did not open'); await shot(a, 'a-undo');
+  await a.click('#ask-no').catch(() => {}); await a.waitForTimeout(200);
   await a.evaluate(() => { const b = document.createElement('button'); b.dataset.bp = 'BP-0101'; document.body.appendChild(b); b.click(); b.remove(); });
   await a.waitForTimeout(800); await shot(a, 'a-member');
   // Record a payment (amount first): the form near the top of the member page, with quick amounts and where the money goes.

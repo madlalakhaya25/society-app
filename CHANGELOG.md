@@ -2,6 +2,18 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.59.0] - 2026-12-03
+
+### Added
+- A Doubles tab in To do (full admins). It lists every pair of payments that may be the same money: the same member and amount within 2 days, or paid on the same date, worked out from all payments so older pairs show too. Each pair shows both payments side by side (who recorded it, when, what it was for), says when both have exactly the same proof file, and has Open proof for each. Home shows "Possible doubles" while any are waiting.
+- Undo a payment. On a pair, "Undo P-0492" first says what changes ("R75 comes out of the money record. BP-0073's credit goes down by R75. BP-0073 will owe L-0002 again"), then asks why, and takes a screenshot of the bank lines if there is one. One admin is enough. The member's credit goes down; a contribution that the undone credit had already paid is owed again; the money record keeps the payment's entry and adds one taking it back out (pay-P-0492-undo). The payment shows as Undone on the member page.
+- "Both are real" takes a pair off the list, with a note. Pairs dealt with are listed under Done, with who decided, why and any screenshot.
+
+### Changed
+- An undone payment no longer counts as a possible double or as the same proof used before.
+- The money check expects an undone payment's entry and the entry taking it back out.
+- Laptop and phone payment cards keep under 700px with the fonts used in CI (smaller proof preview); a full artifact store no longer fails CI.
+
 ## [1.58.0] - 2026-12-03
 
 ### Added

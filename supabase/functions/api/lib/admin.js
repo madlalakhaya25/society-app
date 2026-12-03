@@ -282,7 +282,7 @@ async function filePayment(sid, admin, society, { bp, items, amount, paidOn, met
   if (!allowDup) {
     // The same proof sent twice, or a possible double: ask before saving it again.
     if (fileHash) {
-      const same = (await db().collection(`societies/${sid}/payments`).where('fileHash', '==', fileHash).get()).docs.map((d) => d.data()).find((x) => x.status !== 'rejected');
+      const same = (await db().collection(`societies/${sid}/payments`).where('fileHash', '==', fileHash).get()).docs.map((d) => d.data()).find((x) => x.status !== 'rejected' && x.status !== 'undone');
       if (same) fail(`Possible duplicate: this proof was already used for ${same.no} (${same.bp}, R${same.amount}).`);
     }
     if (doubles.length) {
@@ -355,7 +355,7 @@ export const adminPaymentProof = onCall(async (req) => {
   const f = takeFile(file, MAX_PAY_BYTES, 'The file is too large (3 MB at most). Please use a photo or a smaller PDF.');
   const fileHash = await bytesHash(f.buf);
   if (allowDup !== true) {
-    const same = (await db().collection(`societies/${sid}/payments`).where('fileHash', '==', fileHash).get()).docs.map((d) => d.data()).find((x) => x.no !== no && x.status !== 'rejected');
+    const same = (await db().collection(`societies/${sid}/payments`).where('fileHash', '==', fileHash).get()).docs.map((d) => d.data()).find((x) => x.no !== no && x.status !== 'rejected' && x.status !== 'undone');
     if (same) fail(`Possible duplicate: this proof was already used for ${same.no} (${same.bp}, R${same.amount}).`);
   }
   const path = `societies/${sid}/payments/${no}/${no} ${p.bp} proof-${Date.now()}${f.ext}`;
@@ -735,6 +735,106 @@ const openCallsOldestFirst = async (sid) => (await db().collection(`societies/${
 function owesOpen(m, c, society) {
   return c.open !== false && m.status === 'active' && rules.joinedInTime(m, c) && !(m.calls || {})[c.id] && !(rules.feeInUse(society) && !rules.regPaid(m));
 }
+
+/* ---------------- possible doubles: the list, "both are real", and undo ---------------- */
+const pairKey = (a, b) => [a, b].sort().join('~');
+const LIVE = ['confirmed', 'to-check'];
+const dblRow = (x) => ({ no: x.no, amount: Number(x.amount), paidOn: x.paidOn || '', items: x.items || [], by: x.recordedByName || 'the member',
+  status: x.status, at: rules.whenMs(x.receivedAt) || null, file: x.file || '' });
+
+/**
+ * Full admins: every pair of payments that may be the same money (rules.possibleDoubles: the same member and amount, within 2 days
+ * or paid on the same date), worked out from all payments so older pairs show too. A pair an admin has dealt with ("both are
+ * real", or one undone) is kept in doubleChecks and listed under done.
+ */
+export const adminDoubles = onCall(async (req) => {
+  const { sid } = req.data || {};
+  await asAdmin(req, sid, { full: true });
+  const pays = (await db().collection(`societies/${sid}/payments`).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data()); // all of them, not the first 1000
+  const checks = (await db().collection(`societies/${sid}/doubleChecks`).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data());
+  const seen = new Set(checks.map((c) => c.key));
+  const byBp = {};
+  for (const p of pays) (byBp[p.bp] = byBp[p.bp] || []).push(p);
+  const open = [];
+  for (const list of Object.values(byBp)) {
+    for (const p of list) {
+      if (!LIVE.includes(p.status)) continue;
+      for (const q of rules.possibleDoubles(p, list)) {
+        const key = pairKey(p.no, q.no);
+        if (!(p.no < q.no) || !LIVE.includes(q.status) || seen.has(key)) continue;
+        open.push({ key, bp: p.bp, member: p.member || q.member || '', sameFile: !!(p.fileHash && p.fileHash === q.fileHash), a: dblRow(p), b: dblRow(q) });
+      }
+    }
+  }
+  const last = (x) => Math.max(x.a.at || 0, x.b.at || 0);
+  open.sort((x, y) => last(y) - last(x));
+  const done = checks.sort((x, y) => rules.toMs(y.at) - rules.toMs(x.at)).slice(0, 60)
+    .map((c) => ({ key: c.key, bp: c.bp, member: c.member || '', pair: c.pair || [], decision: c.decision, undone: c.undone || '', reason: c.reason || '', by: c.by || '', at: rules.toMs(c.at) || null, proof: c.proof || '' }));
+  return { open, done, days: rules.DOUBLE_DAYS };
+});
+
+/** Full admins: a possible double is two real payments. The pair leaves the list, with who said so. */
+export const adminDoubleKeep = onCall(async (req) => {
+  const { sid, a, b, note } = req.data || {};
+  const { admin } = await asAdmin(req, sid, { full: true });
+  if (![a, b].every((x) => /^P-\d{4,6}$/.test(String(x || ''))) || a === b) fail('Choose two payments.');
+  const [pa, pb] = await Promise.all([a, b].map(async (n) => (await db().doc(`societies/${sid}/payments/${n}`).get()).data()));
+  if (!pa || !pb || pa.bp !== pb.bp) fail('These two payments are not for the same member.');
+  const key = pairKey(a, b), why = String(note || '').replace(/\s+/g, ' ').trim().slice(0, 160);
+  await db().doc(`societies/${sid}/doubleChecks/${key}`).set({ key, pair: [a, b].sort(), bp: pa.bp, member: pa.member || '', decision: 'both-real', reason: why, by: admin.name, byEmail: admin.email, at: new Date() });
+  await log(sid, admin, 'Both payments are real', `${a} and ${b} (${pa.bp} R${pa.amount})${why ? ': ' + why : ''}`);
+  return { ok: true };
+});
+
+/**
+ * Full admins: undo a confirmed payment that was the same money recorded twice. One admin is enough (the owner's choice, 3 Dec
+ * 2026); the reason is required and a screenshot of the bank lines can be added. The member's credit goes down and anything that
+ * money paid is owed again (rules.undoPlan); the ledger gets an entry taking the money back out (the payment's own entry stays).
+ * dryRun: only says what would change, so the admin sees it before saying yes.
+ */
+export const adminUndoPayment = onCall(async (req) => {
+  const { sid, no, reason, pair, file, dryRun } = req.data || {};
+  const { admin, society } = await asAdmin(req, sid, { full: true });
+  if (!/^P-\d{4,6}$/.test(String(no || ''))) fail('Payment not found.');
+  const why = String(reason || '').replace(/\s+/g, ' ').trim().slice(0, 160);
+  const pRef = db().doc(`societies/${sid}/payments/${no}`);
+  const p0 = (await pRef.get()).data();
+  if (!p0) fail('Payment not found.');
+  const calls = (await db().collection(`societies/${sid}/calls`).get()).docs.map((d) => ({ id: d.id, ...d.data() }));
+  if (dryRun) {
+    const m = (await db().doc(`societies/${sid}/members/${p0.bp}`).get()).data();
+    if (!m) fail('Member not found.');
+    const u = rules.undoPlan(m, p0, calls, society.levy);
+    if (u.error) fail(u.error);
+    return { ok: true, no, bp: p0.bp, amount: Number(p0.amount), took: u.took, credit: u.credit, owes: u.unpay };
+  }
+  if (why.length < 3) fail('Say why, for example "same slip as P-0490".');
+  const other = /^P-\d{4,6}$/.test(String(pair || '')) && pair !== no ? pair : '';
+  let proof = '';
+  if (file && file.data) {
+    const f = takeFile(file, MAX_PAY_BYTES, 'The file is too large (3 MB at most). Please use a screenshot.');
+    proof = `societies/${sid}/payments/${no}/${no} undo proof${f.ext}`;
+    await env.files.upload(proof, f.buf, f.type);
+  }
+  const lRef = ledger.ledgerRef(sid, ledger.payEntryId(no));
+  const owes = await withMember(sid, p0.bp, async (m, tx) => {
+    const [ps, ls] = await Promise.all([tx.get(pRef), tx.get(lRef)]);
+    const p = ps.data();
+    const u = rules.undoPlan(m, p, calls, society.levy);
+    if (u.error) fail(p.status === 'undone' ? 'Another admin already undid this payment.' : u.error);
+    const at = new Date(), amt = (id) => Number((calls.find((c) => c.id === id) || {}).amount || society.levy || 0);
+    m.calls = u.calls; m.credit = u.credit;
+    const notes = u.back.map((id) => ({ amount: amt(id), reason: `${id} owed again: it was paid from ${no}, now undone`, ref: no, by: admin.name, at }));
+    if (u.took) notes.push({ amount: -u.took, reason: `Undone: ${no} (${why})`.slice(0, 120), ref: no, by: admin.name, at });
+    m.creditLog = (m.creditLog || []).concat(notes).slice(-20);
+    tx.update(pRef, { status: 'undone', undoneBy: admin.name, undoneByEmail: admin.email, undoneAt: at, undoneReason: why, undoProof: proof, undoOwes: u.unpay, ...(other ? { undonePair: other } : {}) });
+    tx.create(ledger.ledgerRef(sid, ledger.undoEntryId(no)), ledger.undoEntry(p, ls.exists ? ls.data() : null, { reason: why, by: admin.name, byEmail: admin.email, at }));
+    if (other) tx.set(db().doc(`societies/${sid}/doubleChecks/${pairKey(no, other)}`), { key: pairKey(no, other), pair: [no, other].sort(), bp: p.bp, member: p.member || '', decision: 'undone', undone: no, reason: why, proof, by: admin.name, byEmail: admin.email, at });
+    log(sid, admin, 'Payment undone', `${no} ${p.bp} R${p.amount}: ${why}${u.unpay.length ? ' · owed again: ' + u.unpay.join(', ') : ''}`, tx);
+    return u.unpay;
+  });
+  return { ok: true, owes };
+});
 
 /**
  * Full admins: ask to change a member's credit (money paid ahead). Nothing changes until a different full admin confirms it
