@@ -178,6 +178,26 @@ const ADMIN = {
     await d.scroll('#qk-form .btn'); await d.say('Not them? Search for the member. Not our payment? Close this slip.', 3800);
     await d.end('Save. A different admin then confirms it. On an iPhone or a computer, open Money, Record proofs, and choose the slip.');
   } },
+  // For phones where Admin is not in WhatsApp's Share list (Samsung Internet, Huawei): save the slip, then choose it in the app.
+  'a-slip-save': { title: 'Record a proof on Samsung or Huawei', startUrl: '/demo/chat.html', run: async (d) => {
+    await d.say('On some Samsung and Huawei phones, Admin is not in WhatsApp\'s Share list. Save the slip instead.', 4400);
+    await d.say('Tap the picture to open it.'); await d.tap('#slip');
+    await d.say('Tap the three dots at the top.'); await d.tap('#more');
+    await d.say('Tap Save. The slip goes to your Gallery.', 2600); await d.tap('#save');
+    await d.pg.goto(`${BASE}/admin/index.html`); await d.pg.waitForTimeout(1500);
+    await d.say('Now open the Admin app, then Money, Record proofs.', 3000); await d.go('quick');
+    await d.scroll('#qk-f'); await d.say('Tap Choose file, and pick the slip from your Gallery.', 3200);
+    const el = d.pg.locator('#qk-f'), b = await el.boundingBox();
+    if (b) await d.pg.evaluate(([x, y]) => window.__ring(x, y), [b.x + 50, b.y + b.height / 2]);
+    const [chooser] = await Promise.all([d.pg.waitForEvent('filechooser'), el.click()]);
+    await chooser.setFiles(path.join(__dirname, '..', 'screens', 'slip.png'));
+    await d.say('The app reads the slip on this phone.', 2400);
+    await d.pg.waitForSelector('#qk-x', { timeout: 90000 });
+    await d.scroll('.qk-sug'); await d.say('It finds the amount, date and name, and asks: is this the same person?', 3800);
+    await d.tap('[data-qkyes]');
+    await d.scroll('.rec-seen'); await d.say('Yes fills in the form. Check it against the picture, then save.', 3400);
+    await d.end('Tip: open the admin site in Chrome, tap the three dots, then Install app. Then Admin shows in the Share list.');
+  } },
   'a-family': { title: 'Approve a family change', run: async (d) => {
     await d.go('todo'); await d.say('To do, Family: changes keyed in by another admin.');
     await d.tap('.tabs button:nth-child(2)');
@@ -231,6 +251,7 @@ const ADMIN = {
     const t0 = (Date.now() - opened) / 1000;
     const clips = [], clock = () => (Date.now() - opened) / 1000 - Math.max(0, t0 - 0.3);
     try { await v.run(demo(pg, clock, clips)); } catch (e) { issues.push(`${name}: ${e.message.split('\n')[0]}`); }
+    const endAt = clock() + 0.8; // stop the video just after the last step (closing the browser adds dead seconds)
     const vid = pg.video(); await ctx.close();
     const out = path.join(ROOT, side, 'how', name + '.mp4');
     fs.mkdirSync(path.dirname(out), { recursive: true });
@@ -241,7 +262,7 @@ const ADMIN = {
     const ins = clips.flatMap((c) => ['-i', c.f]);
     const mix = clips.length ? ['-filter_complex', clips.map((c, k) => `[${k + 1}:a]adelay=${Math.round(c.at * 1000)}:all=1[a${k}]`).join(';') + ';' + clips.map((c, k) => `[a${k}]`).join('') + `amix=inputs=${clips.length}:normalize=0[aout]`,
       '-map', '0:v', '-map', '[aout]', '-c:a', 'aac', '-b:a', '40k', '-ac', '1'] : ['-an'];
-    const ff = spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-ss', String(Math.max(0, t0 - 0.3)), '-i', raw, ...ins, '-c:v', 'libx264', '-crf', '32', '-preset', 'slow', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', ...mix, out]);
+    const ff = spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-ss', String(Math.max(0, t0 - 0.3)), '-i', raw, ...ins, '-c:v', 'libx264', '-crf', '32', '-preset', 'slow', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', ...mix, '-t', endAt.toFixed(2), out]);
     if (ff.status !== 0) throw new Error('ffmpeg failed (is it installed?): ' + String(ff.stderr).slice(0, 300));
     const kb = (f) => (fs.existsSync(f) ? (fs.statSync(f).size / 1024).toFixed(0) : '-').padStart(5);
     console.log(`${name.padEnd(12)} ${kb(out)} KB  ${v.title}`);
