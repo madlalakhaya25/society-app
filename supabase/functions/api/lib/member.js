@@ -2,6 +2,7 @@
 // Member-side actions: everything that changes data or needs checks across members.
 import * as codes from './codes.js';
 import * as rules from './rules.js';
+import * as ledger from './ledger.js';
 import { FieldValue } from './store.js';
 import { onCall, HttpsError, fail, db, env } from './core.js';
 export const MAX_PAY_BYTES = 3 * 1024 * 1024;
@@ -107,6 +108,11 @@ export const submitPayment = onCall(async (req) => {
     if (!rules.validPastDate(paidOn, 2020)) fail('Please check the date you paid.');
     const method = ['EFT', 'Cash deposit', 'Cash to an admin'].includes(d.method) ? d.method : 'Other';
     const f = takeFile(d.file, MAX_PAY_BYTES, 'The file is too large (3 MB at most). Please send a photo of the slip instead.');
+    // The same file sent again: refused for this member (already sent), flagged when it is on someone else's payment.
+    const fileHash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', f.buf))).map((b) => b.toString(16).padStart(2, '0')).join('');
+    const sameFile = (await db().collection(`societies/${sid}/payments`).where('fileHash', '==', fileHash).limit(ledger.LEDGER_MAX).get()).docs.map((x) => x.data())
+      .filter((x) => x.status !== 'rejected' && x.status !== 'undone');
+    if (sameFile.some((x) => x.bp === bp)) fail('You already sent this slip. Look under My payments: it is waiting for a check or already counted.');
 
     const due = owed.filter((o) => items.includes(o.no)).reduce((t, o) => t + o.amount, 0) + adv * Number(society.levy || 0);
     const checks = [];
@@ -119,13 +125,14 @@ export const submitPayment = onCall(async (req) => {
     const mine = (await db().collection(`societies/${sid}/payments`).where('bp', '==', bp).get()).docs.map((x) => x.data());
     const doubles = rules.possibleDoubles({ bp, amount, paidOn }, mine).map(rules.doubleOf);
     if (doubles.length) checks.push(rules.doubleNote(doubles));
+    for (const x of sameFile) { checks.push(`Same proof file as ${x.no} (${x.bp}, R${x.amount})`); if (!doubles.some((y) => y.no === x.no)) doubles.push(rules.doubleOf(x)); }
     const plan = { paid: a.paid, took: a.took, credit: a.credit, roundup: a.roundup, short: a.short, parts: a.parts };
     const no = await nextNo(sid, 'nextPay', 'P-');
     const path = `societies/${sid}/payments/${no}/${no} ${bp}${f.ext}`;
     await env.files.upload(path, f.buf, f.type);
     await db().doc(`societies/${sid}/payments/${no}`).set({
       no, bp, member: `${member.name} ${member.surname}`.trim(), items, amount, due, plan, paidOn, method,
-      from: codes.normCell(member.cell), file: path, fileHash: Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', f.buf))).map((b) => b.toString(16).padStart(2, '0')).join(''), checks: checks.join('; '), doubles, status: 'to-check',
+      from: codes.normCell(member.cell), file: path, fileHash, checks: checks.join('; '), doubles, status: 'to-check',
       receivedAt: FieldValue.serverTimestamp(),
     });
     return { payNo: no, amount, items };

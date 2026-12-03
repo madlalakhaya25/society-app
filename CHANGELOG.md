@@ -2,6 +2,19 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.60.0] - 2026-12-03
+
+### Added
+- The same slip on two payments, whoever they are for. When "Read the proof" reads a slip (amount, date and time to the minute) and another payment's slip shows the same, the payment says "Same slip as P-…" for the admin who confirms it, and the admin sees it straight away. This catches a slip saved again as a new picture, or sent to two admins, or filed under the wrong member.
+- Payouts: when the bank account is changed after it was first filled in, every approver sees the old account and who changed it, in red, until the payout is paid. The change is also in the admin log.
+
+### Changed
+- Recording from the bank statement now asks "Save it anyway?" when the member already has a payment of the same amount from the last 2 days (for example their own slip). Before, it saved without asking; that is how a statement line and the member's slip were both counted.
+- The same statement line is recognised by its date and amounts (money in and the balance after it), so a second download of the statement where the description is cut at a different place no longer records it twice.
+- A member sending the same file again is told they already sent it. The same file on another member's payment is flagged for the admin who confirms it.
+- "Save anyway" after a duplicate warning is now noted on the payment ("Saved anyway by … after the warning: …"), so the admin who confirms it sees it, and it is in the admin log.
+- Payouts: the admin who filled in the payout can't also record it as paid; a different full admin does.
+
 ## [1.59.2] - 2026-12-03
 
 ### Added

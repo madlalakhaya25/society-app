@@ -69,6 +69,8 @@ test('every approver must approve; changing the payout starts again; nobody reco
 
 test('recording the payment: bank reference needed; paid, in the ledger, and not changeable afterwards', async () => {
   assert.match(await errOf(A.call('adminPayoutPaid', { ...PAY, bankRef: '' })), /bank payment reference/);
+  // Admin B filled in this version: a different admin records it paid.
+  assert.match(await errOf(B.call('adminPayoutPaid', { ...PAY, bankRef: 'CAPITEC PAY 77' })), /Admin B filled in this payout, so a different full admin/);
   await A.call('adminPayoutPaid', { ...PAY, bankRef: 'CAPITEC PAY 77' });
   const r = await readDoc(`societies/${SID}/requests/C-0001`);
   assert.deepStrictEqual([r.status, r.paidAmount, r.paidTo, r.bankRef, r.paidBy], ['paid', 200, 'Member One', 'CAPITEC PAY 77', 'Admin A']);
@@ -94,9 +96,9 @@ test('an approver who is taken off the list no longer counts, and the payout wai
   await B.call('adminPayoutApprove', { ...P3, version });
   await A.call('adminSetPayoutApprovers', { sid: SID, emails: [E.a, E.c] });
   assert.match(await errOf(B.call('adminPayoutApprove', { ...P3, version })), /not one of the admins/);
-  assert.match(await errOf(A.call('adminPayoutPaid', { ...P3, bankRef: 'PAY 3' })), /Not every approver/);
+  assert.match(await errOf(B.call('adminPayoutPaid', { ...P3, bankRef: 'PAY 3' })), /Not every approver/);
   await C.call('adminPayoutApprove', { ...P3, version });
-  await A.call('adminPayoutPaid', { ...P3, bankRef: 'PAY 3' });
+  await B.call('adminPayoutPaid', { ...P3, bankRef: 'PAY 3' });
   assert.strictEqual((await readDoc(`societies/${SID}/requests/C-0003`)).status, 'paid');
 });
 
@@ -114,7 +116,7 @@ test('paying through an admin: the society pays the admin the amount plus bank f
   assert.deepStrictEqual((await readDoc(`societies/${SID}/requests/C-0004`)).payout.via, { name: 'Admin C', email: E.c });
   assert.match(await errOf(A.call('adminPayoutProof', { ...P4, file: { type: 'application/pdf', data: Buffer.from('%PDF-1.4 x').toString('base64') } })), /Record that the family has been paid first/);
   for (const who of [A, C]) await who.call('adminPayoutApprove', { ...P4, version });
-  await A.call('adminPayoutPaid', { ...P4, bankRef: 'PAY TO ADMIN C' });
+  await B.call('adminPayoutPaid', { ...P4, bankRef: 'PAY TO ADMIN C' });
   const r = await readDoc(`societies/${SID}/requests/C-0004`);
   assert.deepStrictEqual([r.status, r.paidAmount, r.payoutFee, r.paidVia.name], ['paid', 75, 50, 'Admin C']);
   assert.strictEqual((await readDoc(`societies/${SID}/ledger/out-C-0004`)).amount, 75);
@@ -131,4 +133,24 @@ test('paying through an admin: the society pays the admin the amount plus bank f
   assert.strictEqual((await readDoc(`societies/${SID}/calls/L-0003`)).payoutProof.file, after.payoutProof.file);
   const L = await A.call('adminLedger', { sid: SID });
   assert.strictEqual(L.check.ok, true, 'the fee entry is expected by the ledger check');
+});
+
+test('a changed bank account stays marked for the approvers, and is in the admin log', async () => {
+  await seed({
+    [`societies/${SID}/calls/L-0004`]: { id: 'L-0004', amount: 75, open: true, person: 'Fourth Person', requestNo: 'C-0005', openedAt: new Date('2026-11-30') },
+    [`societies/${SID}/members/BP-0001`]: { calls: { 'L-0001': 'paid', 'L-0004': 'paid' } },
+    [`societies/${SID}/requests/C-0005`]: { no: 'C-0005', bp: 'BP-0001', person: 'Fourth Person', status: 'approved', callId: 'L-0004', approvedBy: 'Admin A', approvedByEmail: E.a },
+  }, true);
+  const P5 = { sid: SID, no: 'C-0005' };
+  await A.call('adminPayoutPrepare', { ...P5, amount: 75, paidTo: 'Member One', account: 'Bank 11112222' });
+  assert.strictEqual((await readDoc(`societies/${SID}/requests/C-0005`)).payout.accountWas, undefined, 'first version: nothing changed');
+  await C.call('adminPayoutPrepare', { ...P5, amount: 75, paidTo: 'Member One', account: 'Bank 99998888' });
+  let p = (await readDoc(`societies/${SID}/requests/C-0005`)).payout;
+  assert.deepStrictEqual([p.account, p.accountWas, p.accountChangedBy], ['Bank 99998888', 'Bank 11112222', 'Admin C']);
+  // Changing only the amount keeps the mark; changing the account back removes it.
+  await A.call('adminPayoutPrepare', { ...P5, amount: 70, paidTo: 'Member One', account: 'Bank 99998888' });
+  p = (await readDoc(`societies/${SID}/requests/C-0005`)).payout;
+  assert.deepStrictEqual([p.accountWas, p.accountChangedBy], ['Bank 11112222', 'Admin C']);
+  await A.call('adminPayoutPrepare', { ...P5, amount: 70, paidTo: 'Member One', account: 'Bank 11112222' });
+  assert.strictEqual((await readDoc(`societies/${SID}/requests/C-0005`)).payout.accountWas, undefined);
 });

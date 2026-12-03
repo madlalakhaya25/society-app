@@ -279,22 +279,24 @@ async function filePayment(sid, admin, society, { bp, items, amount, paidOn, met
   // admins, entering the same money). Kept on the payment for the admin who confirms it; the admin recording it is asked first.
   const mine = (await db().collection(`societies/${sid}/payments`).where('bp', '==', member.bp).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data());
   const doubles = rules.possibleDoubles({ bp: member.bp, amount: amt, paidOn }, mine).map(rules.doubleOf);
-  if (!allowDup) {
-    // The same proof sent twice, or a possible double: ask before saving it again.
-    if (fileHash) {
-      const same = (await db().collection(`societies/${sid}/payments`).where('fileHash', '==', fileHash).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data()).find((x) => x.status !== 'rejected' && x.status !== 'undone');
-      if (same) fail(`Possible duplicate: this proof was already used for ${same.no} (${same.bp}, R${same.amount}).`);
-    }
-    if (doubles.length) {
-      const d = doubles[0], h = d.at ? Math.max(0, Math.round((Date.now() - d.at) / 36e5)) : null;
-      const when = h == null ? `paid on ${paidOn}` : h < 1 ? 'less than an hour ago' : h < 48 ? `${h} h ago` : `${Math.round(h / 24)} days ago`;
-      fail(`Possible duplicate: ${member.bp} already has ${d.no} for R${d.amount} (${d.by === 'the member' ? 'from the member' : 'recorded by ' + d.by}, ${when}). Same slip?`);
-    }
+  // The same proof sent twice, or a possible double: ask before saving it again. Saved anyway after the warning: noted on
+  // the payment for the admin who confirms it, and in the admin log.
+  let warn = '';
+  if (fileHash) {
+    const same = (await db().collection(`societies/${sid}/payments`).where('fileHash', '==', fileHash).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data()).find((x) => x.status !== 'rejected' && x.status !== 'undone');
+    if (same) warn = `this proof was already used for ${same.no} (${same.bp}, R${same.amount}).`;
   }
+  if (!warn && doubles.length) {
+    const d = doubles[0], h = d.at ? Math.max(0, Math.round((Date.now() - d.at) / 36e5)) : null;
+    const when = h == null ? `paid on ${paidOn}` : h < 1 ? 'less than an hour ago' : h < 48 ? `${h} h ago` : `${Math.round(h / 24)} days ago`;
+    warn = `${member.bp} already has ${d.no} for R${d.amount} (${d.by === 'the member' ? 'from the member' : 'recorded by ' + d.by}, ${when}). Same slip?`;
+  }
+  if (warn && !allowDup) fail(`Possible duplicate: ${warn}`);
+  const anyway = warn ? `Saved anyway by ${admin.name} after the warning: ${warn}` : '';
   const no = await nextNo(sid, 'nextPay', 'P-');
   let path = '';
   if (f) { path = `societies/${sid}/payments/${no}/${no} ${member.bp}${f.ext}`; await env.files.upload(path, f.buf, f.type); }
-  const checks = [rules.amountNote(amt, due), over, rules.doubleNote(doubles), note || ''].filter(Boolean).join('; ');
+  const checks = [anyway, rules.amountNote(amt, due), over, rules.doubleNote(doubles), note || ''].filter(Boolean).join('; ');
   const plan = { paid: a.paid, took: a.took, credit: a.credit, roundup: a.roundup, short: a.short, parts: a.parts };
   await db().doc(`societies/${sid}/payments/${no}`).set({
     no, bp: member.bp, member: `${member.name} ${member.surname}`.trim(), items: its, amount: amt, due, plan, paidOn, method, from,
@@ -302,6 +304,7 @@ async function filePayment(sid, admin, society, { bp, items, amount, paidOn, met
     ...(cleanRef(bankRef) ? { bankRef: cleanRef(bankRef) } : {}),
     status: 'to-check', receivedAt: FieldValue.serverTimestamp(),
   });
+  if (anyway) await log(sid, admin, 'Saved a possible duplicate', `${no} ${member.bp} R${amt}: ${warn}`.slice(0, 500));
   return { no, bp: member.bp, amt, items: its, plan };
 }
 
@@ -334,9 +337,19 @@ export const adminSaveProofFacts = onCall(async (req) => {
   const proofRead = { amounts: (Array.isArray(f.amounts) ? f.amounts : []).map(Number).filter((v) => v > 0 && v < 100000).slice(0, 5),
     dates: list(f.dates, /^20\d\d-\d\d-\d\d$/), times: list(f.times, /^\d\d:\d\d$/), ref: cleanRef(f.ref), at: new Date() };
   const ref = db().doc(`societies/${sid}/payments/${no}`);
-  if (!(await ref.get()).exists) fail('Unknown payment.');
-  await ref.update({ proofRead });
-  return { ok: true };
+  const p = (await ref.get()).data();
+  if (!p) fail('Unknown payment.');
+  // The same slip on another payment (any member): flagged on this one for the admin who confirms it.
+  const others = proofRead.amounts.length ? (await db().collection(`societies/${sid}/payments`).where('amount', 'in', proofRead.amounts).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data()) : [];
+  const same = rules.sameSlip(no, proofRead, others);
+  const up = { proofRead };
+  const fresh = same.filter((x) => !(p.doubles || []).some((d) => d.no === x.no && d.slip));
+  if (fresh.length) {
+    up.doubles = (p.doubles || []).filter((d) => !fresh.some((x) => x.no === d.no)).concat(fresh.map((x) => ({ ...rules.doubleOf(x), slip: true })));
+    up.checks = [p.checks || '', ...fresh.map((x) => `Same slip as ${x.no} (${x.bp}, R${x.amount}, ${x.status === 'confirmed' ? 'confirmed' : 'waiting for a check'})`)].filter(Boolean).join('; ');
+  }
+  await ref.update(up);
+  return { ok: true, same: same.map((x) => ({ no: x.no, bp: x.bp, amount: Number(x.amount), status: x.status })) };
 });
 
 /**
@@ -417,19 +430,26 @@ export const adminDepositAssign = onCall(async (req) => {
  * Pays what they owe if the amount fits, otherwise counts as contributions in advance. The same line can only be used once.
  */
 export const adminRecordFromStatement = onCall(async (req) => {
-  const { sid, bp, amount, date, line, items } = req.data || {};
+  const { sid, bp, amount, date, line, items, amounts, allowDup } = req.data || {};
   const { admin, society } = await asAdmin(req, sid, { full: true });
   const text = String(line || '').replace(/\s+/g, ' ').trim().slice(0, 200);
   if (text.length < 6) fail('The statement line is missing.');
-  const id = 'line' + (await bytesHash(new TextEncoder().encode(text))).slice(0, 24);
-  const ref = db().doc(`societies/${sid}/deposits/${id}`);
-  const cur = await ref.get();
-  if (cur.exists) fail(`This statement line was already recorded${cur.data().payNo ? ` (${cur.data().payNo})` : ''}.`);
   const amt = Math.round(Number(amount));
   const paidOn = rules.validPastDate(String(date || ''), 2020) ? String(date) : new Date().toISOString().slice(0, 10);
+  // The line's key: its date and every amount on it (money in and the running balance after it), so the same line from
+  // another download of the statement, where the description may be cut at a different place, is still caught. Lines
+  // recorded before this key existed are found by their text.
+  const nums = (Array.isArray(amounts) ? amounts : []).map(Number).filter((v) => Number.isFinite(v)).slice(0, 6);
+  const textId = 'line' + (await bytesHash(new TextEncoder().encode(text))).slice(0, 24);
+  const id = nums.length >= 2 ? 'line' + (await bytesHash(new TextEncoder().encode(`${paidOn}|${nums.map((v) => v.toFixed(2)).join('|')}`))).slice(0, 24) : textId;
+  const ref = db().doc(`societies/${sid}/deposits/${id}`);
+  for (const r of [ref, db().doc(`societies/${sid}/deposits/${textId}`)]) {
+    const cur = await r.get();
+    if (cur.exists) fail(`This statement line was already recorded${cur.data().payNo ? ` (${cur.data().payNo})` : ''}.`);
+  }
   // No items: what they owe (oldest first, extra kept as credit), or with nothing owed, paid ahead.
   const r = await filePayment(sid, admin, society, { bp, items, amount: amt, paidOn, method: 'Bank deposit', from: `Bank statement: ${text}`.slice(0, 120), source: 'statement',
-    note: `Recorded by ${admin.name} from the bank statement (BP number in the reference).`, allowDup: true });
+    note: `Recorded by ${admin.name} from the bank statement (BP number in the reference).`, allowDup: allowDup === true });
   await ref.set({ id, date: paidOn, desc: text, amount: amt, status: 'assigned', bp: r.bp, payNo: r.no, by: admin.name, at: new Date(), decidedAt: new Date() });
   await log(sid, admin, 'Recorded from the bank statement', `${r.no} ${r.bp} R${r.amt}`);
   return { payNo: r.no, items: r.items, plan: r.plan };

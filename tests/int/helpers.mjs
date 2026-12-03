@@ -83,6 +83,9 @@ export async function adminToken(email) {
 
 export const errOf = (p) => p.then(() => { throw new Error('expected an error'); }, (e) => e.message);
 export const PDF = Buffer.from('%PDF-1.4 test').toString('base64');
+let fresh = 0;
+/** A different small PDF each call: one member sending the same file twice is refused (the slip was already sent). */
+export const freshPdf = () => ({ type: 'application/pdf', data: Buffer.from(`%PDF-1.4 test ${++fresh} ${Date.now()}`).toString('base64') });
 
 /** Remove every document of one society (browser walk-throughs reuse the real society id locally). */
 export async function wipe(sid) {

@@ -67,6 +67,18 @@ function possibleDoubles(p, others, days = DOUBLE_DAYS) {
       && (gap(x) <= days * 864e5 || (p.paidOn && x.paidOn === p.paidOn)))
     .sort((a, b) => gap(a) - gap(b));
 }
+/**
+ * Payments whose slip, as read on the phone ("Read the proof": amounts, dates and times on the picture), shows the same
+ * amount on the same date at the same minute as these facts: the same slip, whoever it was filed under, even when the
+ * picture was saved again (a new file) or sent to two admins. Not rejected or undone. Only a flag: never refuses money.
+ */
+function sameSlip(no, facts, others) {
+  const f = facts || {}, has = (a, v) => (Array.isArray(a) ? a : []).some((x) => String(x) === String(v));
+  const amts = (f.amounts || []).map(Number), dates = f.dates || [], times = f.times || [];
+  if (!amts.length || !dates.length || !times.length) return [];
+  return (others || []).filter((x) => x && x.no !== no && x.status !== 'rejected' && x.status !== 'undone' && x.proofRead
+    && (x.proofRead.amounts || []).some((a) => amts.includes(Number(a))) && dates.some((d) => has(x.proofRead.dates, d)) && times.some((t) => has(x.proofRead.times, t)));
+}
 /** A time as milliseconds, also from the stored form { $date } and from a plain number. */
 const whenMs = (v) => (typeof v === 'number' ? v : v && v.$date ? toMs(v.$date) : toMs(v));
 /** What a payment keeps about a possible double of it, for the admin who confirms it. */
@@ -406,4 +418,4 @@ function thanksLink(societyName, member, payment) {
 
 /** The looks a society can choose as its default (the app's colours and pattern). */
 export const LOOKS = ['shweshwe', 'shweshwe-gold', 'sunrise', 'night'];
-export { undoPlan, whenMs, possibleDoubles, doubleOf, doubleNote, DOUBLE_DAYS, joinedInTime, owesAtClose, feeInUse, regPaid, sameAdmin, isPaused, regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestReview, certNameFits, deathReason, requestStatusText, similarName, toMs, advanceCount, advanceRoom, creditRoom, overLimitNote, defaultItems, planFor, MAX_ADVANCE, allocate, ROUND, amountNote, fullyActive, saIdOk, holdsDue, thanksLink };
+export { undoPlan, whenMs, possibleDoubles, sameSlip, doubleOf, doubleNote, DOUBLE_DAYS, joinedInTime, owesAtClose, feeInUse, regPaid, sameAdmin, isPaused, regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestReview, certNameFits, deathReason, requestStatusText, similarName, toMs, advanceCount, advanceRoom, creditRoom, overLimitNote, defaultItems, planFor, MAX_ADVANCE, allocate, ROUND, amountNote, fullyActive, saIdOk, holdsDue, thanksLink };

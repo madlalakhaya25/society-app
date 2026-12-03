@@ -313,6 +313,7 @@ export default {
   "You can pay at most {n} contributions in advance, counting any credit you already have.": "Unokuhlawula amagalelo angafikelela kuma-{n} kwangaphambili, kuquka nekhredithi osenayo.",
   "Please check the amount.": "Nceda ujonge isixa.",
   "Please check the date you paid.": "Nceda ujonge umhla ohlawule ngawo.",
+  "You already sent this slip. Look under My payments: it is waiting for a check or already counted.": "Sele uyithumele le slip. Jonga phantsi kwe-Iintlawulo zam: isalindele ukujongwa okanye sele ibaliwe.",
   "A support request for {name} was already received ({no}). An admin will contact you.": "Isicelo senkxaso ka-{name} sele samkelwe ({no}). Umlawuli uza kunxibelelana nawe.",
   "Please enter your full name.": "Nceda ufake igama lakho eliphelele.",
   "Please enter your cellphone number.": "Nceda ufake inombolo yakho yomnxeba.",

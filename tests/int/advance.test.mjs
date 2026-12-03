@@ -2,13 +2,12 @@
 // Paying contributions in advance: up to 6 are held as credit once an admin confirms.
 import test from 'node:test';
 import assert from 'node:assert';
-import { client, seed, readDoc, codeHash, newSid, adminToken, errOf, PDF } from './helpers.mjs';
+import { client, seed, readDoc, codeHash, newSid, adminToken, errOf, freshPdf } from './helpers.mjs';
 
 const SID = newSid('adv');
 const E = `a-${SID.slice(-6)}@test.local`;
 const A = client(), M = client();
-const file = { type: 'application/pdf', data: PDF };
-const pay = (n, amount) => M.call('submitPayment', { items: ['ADV' + n], amount, paidOn: '2026-11-23', method: 'EFT', file });
+const pay = (n, amount) => M.call('submitPayment', { items: ['ADV' + n], amount, paidOn: '2026-11-23', method: 'EFT', file: freshPdf() });
 
 test.before(async () => {
   await seed({

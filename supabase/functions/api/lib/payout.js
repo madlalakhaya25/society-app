@@ -1,8 +1,8 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // Paying a family (an approved support request). Every approver the owners chose must agree before any money is sent:
 //   1. a full admin fills in the amount (what was collected, up to the limit) and who it is paid to;
-//   2. every approver approves that exact payout (changing it starts the approvals again);
-//   3. once all have approved, a full admin pays at the bank and types the reference: the request is paid and the
+//   2. every approver approves that exact payout (changing it starts the approvals again; a changed bank account stays marked);
+//   3. once all have approved, a full admin other than the one who filled it in pays at the bank and types the reference: the request is paid and the
 //      ledger entry for the money that went out is saved in the same transaction;
 //   4. an admin uploads the proof that the family was paid.
 // The money can go straight to the family, or through an admin (only admins are on the society's bank profile, so members
@@ -72,14 +72,18 @@ export const adminPayoutPrepare = onCall(async (req) => {
     feeAmt = Math.round(Number(fee || 0));
     if (!(feeAmt >= 0 && feeAmt <= 500)) fail('Type the bank fees for the admin: R0 to R500.');
   }
+  // A bank account other than the first one filled in stays marked on the payout (shown to every approver) until it is paid.
+  const prev = r.payout || null;
+  const accountWas = prev ? prev.accountWas || prev.account : '';
   const payout = { version, amount: amt, paidTo: to, account: acc, via: through, fee: feeAmt, collected: t.collected, contributors: t.members,
-    preparedBy: admin.name, preparedByEmail: admin.email, preparedAt: new Date(), approvals: [] };
+    preparedBy: admin.name, preparedByEmail: admin.email, preparedAt: new Date(), approvals: [],
+    ...(accountWas && accountWas !== acc ? { accountWas, accountChangedBy: prev.account !== acc ? admin.name : prev.accountChangedBy || '' } : {}) };
   await db().runTransaction(async (tx) => {
     const cur = (await tx.get(ref)).data();
     if (cur.status !== 'approved') fail('Another admin already changed this request. Please open it again.');
     if (Number((cur.payout || {}).version || 0) !== version - 1) fail('Another admin changed this payout. Please open it again.');
     tx.update(ref, { payout });
-    log(sid, admin, r.payout ? 'Changed a payout (approvals start again)' : 'Filled in a payout', `${no} R${amt} to ${to}`, tx);
+    log(sid, admin, r.payout ? 'Changed a payout (approvals start again)' : 'Filled in a payout', `${no} R${amt} to ${to}${prev && prev.account !== acc ? `; bank account changed from ${prev.account} to ${acc}` : ''}`, tx);
   });
   return { ok: true, version };
 });
@@ -121,6 +125,8 @@ export const adminPayoutPaid = onCall(async (req) => {
     const r = (await tx.get(ref)).data();
     if (r.status !== 'approved' || !r.payout) fail('There is no payout to record on this request.');
     if (!allApproved(r.payout, approvers)) fail('Not every approver has approved this payout yet.');
+    // Separation of duties: the admin who filled in the payout does not also record it as paid.
+    if (rules.sameAdmin(r.payout.preparedByEmail, admin.email)) fail(`${r.payout.preparedBy} filled in this payout, so a different full admin records that it was paid.`);
     const p = r.payout, now = new Date();
     const fee = p.via ? Number(p.fee || 0) : 0;
     tx.update(ref, { status: 'paid', paidAmount: p.amount, paidTo: p.paidTo, bankRef: bref, collected: p.collected, contributors: p.contributors,

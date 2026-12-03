@@ -3,11 +3,10 @@
 // nothing owed it is paid ahead; the credit limit is checked before saving and the plan is stored.
 import test from 'node:test';
 import assert from 'node:assert';
-import { client, seed, readDoc, codeHash, newSid, errOf, PDF } from './helpers.mjs';
+import { client, seed, readDoc, codeHash, newSid, errOf, freshPdf } from './helpers.mjs';
 
 const SID = newSid('mamt');
 const M = client(), N = client();
-const file = { type: 'application/pdf', data: PDF };
 const member = (bp, extra) => ({ bp, name: 'Amount', surname: 'Membertest', cell: '0821230000', status: 'active', joinedAt: new Date('2026-10-01'), regFee: { status: 'paid' }, popia: { version: '2026-11' }, calls: {}, family: [], ...extra });
 
 test.before(async () => {
@@ -26,7 +25,7 @@ test.before(async () => {
 test('a member sends only the amount', async () => {
   M.asMember((await M.call('memberSignIn', { sid: SID, bp: 'BP-0001', cell: '0821230000', code: '1234' })).token);
   N.asMember((await N.call('memberSignIn', { sid: SID, bp: 'BP-0002', cell: '0821230000', code: '1234' })).token);
-  const send = (who, amount, extra) => who.call('submitPayment', { amount, paidOn: '2026-11-23', method: 'EFT', file, ...extra });
+  const send = (who, amount, extra) => who.call('submitPayment', { amount, paidOn: '2026-11-23', method: 'EFT', file: freshPdf(), ...extra });
 
   // R140: registration, then the older L-0001; L-0002 stays owed.
   const p1 = await send(M, 140);

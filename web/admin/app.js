@@ -29,6 +29,8 @@ async function run(name, data, text) {
 }
 /** Background save: the screen moves on at once; a problem is shown when the server answers. */
 function runBg(name, data, onOk, onFail) { run(name, data, false).then(onOk || (() => {}), (e) => { toast(e.message); if (onFail) onFail(e); }); }
+/** After the slip's facts are saved: the same slip (same amount, date and minute) already on another payment, any member. */
+const sameSlipMsg = (no, r) => (r && r.same && r.same.length ? `Same slip as ${r.same.map((x) => `${x.no} (${x.bp}, ${R(x.amount)})`).join(', ')}. Check before ${no} is confirmed.` : '');
 window.__screen = () => S.cur || '';
 window.__sid = () => S.sid;
 function view(html) { flushUndo(); S.cur = ''; $('app').innerHTML = html; $('app').focus(); window.scrollTo(0, 0); paintNav(); }
@@ -452,7 +454,10 @@ async function readProofFor(i, btn) {
     const r = await run('adminFileLink', { path: x.file }, false);
     x.read = await readProof(r.url, /\.pdf(\?|$)/i.test(x.file));
     // Kept on the payment for the money check: the reference links the bank line, the time orders payments within a day.
-    if (!x.read.error) runBg('adminSaveProofFacts', { no: x.no, facts: { amounts: x.read.amounts, dates: x.read.dates, times: x.read.times, ref: x.read.ref } });
+    if (!x.read.error) runBg('adminSaveProofFacts', { no: x.no, facts: { amounts: x.read.amounts, dates: x.read.dates, times: x.read.times, ref: x.read.ref } }, (r) => {
+      const m = sameSlipMsg(x.no, r); if (!m) return;
+      x.checks = [x.checks, m].filter(Boolean).join('; '); toast(m); const w2 = $('pw' + i); if (w2) w2.innerHTML = payWarn(x);
+    });
   } catch (e) { x.read = { error: 'Could not read this proof. Look at it yourself.' }; }
   const box = $('ro' + i); if (box) box.innerHTML = readoutHtml(x);
   const w = $('pw' + i); if (w) w.innerHTML = payWarn(x);
@@ -564,10 +569,13 @@ function payoutPanel(x, i) {
   const agreed = list.every(has);
   const mine = amApprover() && !has({ email: S.me.email });
   const viaTxt = p.via ? `${p.via.name}: the society pays ${R(p.amount + Number(p.fee || 0))} (${R(p.amount)} + ${R(p.fee || 0)} bank fees)` : 'Straight from the society\'s account';
-  return head + `<div class="card">${kv([['Amount', R(p.amount)], ['Paid to', p.paidTo], ['Account', p.account], ['Paid through', viaTxt], ['Filled in by', `${p.preparedBy}, ${fmtWhen(p.preparedAt)}`]])}
+  const iFilled = p.preparedByEmail === S.me.email;
+  const changed = p.accountWas ? `<p class="err">The bank account was changed${p.accountChangedBy ? ` by ${esc(p.accountChangedBy)}` : ''}: it was ${esc(p.accountWas)}. Check the new account with the family before you approve.</p>` : '';
+  return head + `<div class="card">${kv([['Amount', R(p.amount)], ['Paid to', p.paidTo], ['Account', p.account], ['Paid through', viaTxt], ['Filled in by', `${p.preparedBy}, ${fmtWhen(p.preparedAt)}`]])}${changed}
     ${list.map((a) => { const y = has(a); return `<div class="urow"><span>${y ? '✓' : '○'} <b>${esc(a.name)}</b></span><span class="${y ? 'chip ok' : 'chip warn'}">${y ? 'Approved ' + esc(fmtDate(y.at)) : 'Waiting'}</span></div>`; }).join('')}</div>
     ${mine ? `<button class="btn ok" type="button" data-pap="${i}">I approve this payout</button>` : ''}
-    ${agreed ? (p.via ? `<p class="ok">✓ Everyone approved. Pay ${esc(R(p.amount + Number(p.fee || 0)))} to ${esc(p.via.name)} at the bank (${esc(R(p.amount))} for the family + ${esc(R(p.fee || 0))} bank fees), then type the reference here. ${esc(p.via.name)} then pays the family and sends the proof.</p>
+    ${agreed && iFilled ? `<p class="ok">✓ Everyone approved.</p><p class="muted">You filled in this payout, so a different full admin pays it at the bank and records the reference.</p>`
+      : agreed ? (p.via ? `<p class="ok">✓ Everyone approved. Pay ${esc(R(p.amount + Number(p.fee || 0)))} to ${esc(p.via.name)} at the bank (${esc(R(p.amount))} for the family + ${esc(R(p.fee || 0))} bank fees), then type the reference here. ${esc(p.via.name)} then pays the family and sends the proof.</p>
       <label for="br${i}">Bank payment reference</label><input id="br${i}"><button class="btn" type="button" data-ppd="${i}">The society has paid ${esc(p.via.name)}</button>`
       : `<p class="ok">✓ Everyone approved. Pay ${esc(R(p.amount))} at the bank, then type the reference here.</p>
       <label for="br${i}">Bank payment reference</label><input id="br${i}"><button class="btn" type="button" data-ppd="${i}">The family has been paid</button>`)
@@ -1066,7 +1074,7 @@ function bpLines(free) {
     // The money in (the first positive amount; the balance comes after it). Any amount: the record form shows where it goes before saving.
     const amount = L.a.find((a) => a > 0);
     if (!amount) return null;
-    return { e, amount, line: L.l, date: L.d ? new Date(L.d).toISOString().slice(0, 10) : '' };
+    return { e, amount, amts: L.a, line: L.l, date: L.d ? new Date(L.d).toISOString().slice(0, 10) : '' };
   }).filter(Boolean);
 }
 /** Every row of text in a statement PDF (read on this phone with pdf.js; nothing is uploaded). */
@@ -1228,7 +1236,7 @@ async function bankView() {
       // A preview first: what they owe and where this amount goes. Saving files it for a different admin to confirm.
       const box = document.createElement('div'); rec.replaceWith(box);
       recordForm(box, { bp: x.e.bp, fixed: { amount: x.amount, date: x.date }, saveLabel: `Save for ${x.e.bp}`,
-        save: (d) => run('adminRecordFromStatement', { bp: x.e.bp, amount: x.amount, date: x.date, line: x.line, items: d.items }, 'Saving…') }, recDeps);
+        save: (d) => run('adminRecordFromStatement', { bp: x.e.bp, amount: x.amount, date: x.date, line: x.line, amounts: x.amts, items: d.items, allowDup: d.allowDup === true }, 'Saving…') }, recDeps);
       return;
     }
     const b = ev.target.closest('[data-bkok]'); if (!b) return;
@@ -1332,7 +1340,7 @@ async function quickView() {
       saveLabel: 'Save and do the next one', save: (d) => run('adminRecordCash', d, 'Saving…'),
       done: (r, d) => {
         // What was read is kept on the payment, as "Read the proof" does: the reference and time help the money check.
-        if (f && r.payNo) runBg('adminSaveProofFacts', { no: r.payNo, facts: { amounts: f.amounts, dates: f.dates, times: f.times, ref: f.ref } });
+        if (f && r.payNo) runBg('adminSaveProofFacts', { no: r.payNo, facts: { amounts: f.amounts, dates: f.dates, times: f.times, ref: f.ref } }, (x) => { const m = sameSlipMsg(r.payNo, x); if (m) toast(m); });
         S.quickDone.unshift(`${r.payNo} · ${e.bp} ${e.n} ${e.s} · ${R(d.amount)}`); S.shared = null; S.slipRead = null; S.slipBp = null;
         toast(`${r.payNo} saved. Another admin (not you) confirms it.`); quickView();
       } }, recDeps);

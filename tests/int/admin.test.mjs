@@ -2,7 +2,7 @@
 // End-to-end admin journeys against the local Supabase stack (made-up data only).
 import test from 'node:test';
 import assert from 'node:assert';
-import { client, seed, readDoc, codeHash, newSid, adminToken, errOf, PDF } from './helpers.mjs';
+import { client, seed, readDoc, codeHash, newSid, adminToken, errOf, PDF, freshPdf } from './helpers.mjs';
 
 const SID = newSid('admin');
 const A = client(), B = client(), C = client(), M = client();
@@ -101,7 +101,7 @@ test('support request: approve opens a contribution; a different admin pays; 48-
   assert.ok((await readDoc(`societies/${SID}/members/BP-0001`)).onHold);
   assert.ok(!(await readDoc(`societies/${SID}/members/BP-0090`)).onHold, 'registration not paid: not on hold');
   await seed({ [`societies/${SID}/members/BP-0090`]: { status: 'left' } }, true);
-  const { payNo } = await M.call('submitPayment', { items: [callId], amount: 65, paidOn: '2026-11-20', method: 'EFT', file: { type: 'application/pdf', data: PDF } });
+  const { payNo } = await M.call('submitPayment', { items: [callId], amount: 65, paidOn: '2026-11-20', method: 'EFT', file: freshPdf() });
   await B.call('adminDecidePayment', { sid: SID, no: payNo, decision: 'confirmed' });
   assert.ok(!(await readDoc(`societies/${SID}/members/BP-0001`)).onHold, 'paying lifts the hold');
   assert.match(await errOf(B.call('adminPayoutPrepare', { sid: SID, no: requestNo, amount: 100, paidTo: 'Thandi Testone', account: 'Capitec 1234567890' })), /at most R65/);

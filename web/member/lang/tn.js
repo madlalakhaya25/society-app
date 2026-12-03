@@ -313,6 +313,7 @@ export default {
   "You can pay at most {n} contributions in advance, counting any credit you already have.": "O ka duela dikabelo tse di sa feteng {n} pele, go akaretswa le madi a a setseng a o nang le one.",
   "Please check the amount.": "Tsweetswee lebelela palo ya madi.",
   "Please check the date you paid.": "Tsweetswee lebelela letlha le o duetseng ka lone.",
+  "You already sent this slip. Look under My payments: it is waiting for a check or already counted.": "O setse o rometse slip e. Leba ka fa tlase ga Dituelo tsa me: e sa ntse e emetse go tlhatlhobiwa kgotsa e setse e badilwe.",
   "A support request for {name} was already received ({no}). An admin will contact you.": "Kopo ya thuso ya {name} e setse e amogetswe ({no}). Motsamaisi o tla ikgolaganya le wena.",
   "Please enter your full name.": "Tsweetswee tsenya leina la gago le le feletseng.",
   "Please enter your cellphone number.": "Tsweetswee tsenya nomore ya gago ya mogala.",
