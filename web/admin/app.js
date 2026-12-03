@@ -109,7 +109,11 @@ async function activate() {
     $('who').textContent = S.me.name;
     document.body.classList.toggle('role-full', full());
     if (!S.me.popiaOk) return popiaView();
-    if (new URLSearchParams(location.search).get('share') === '1') { history.replaceState(null, '', location.pathname); if (full()) return takeShared().then(() => quickView()); }
+    // A slip shared from WhatsApp waits on this phone until it is used. Google sign-in comes back without "?share=1",
+    // so look for a waiting slip after every sign-in, not only when the address says one was shared.
+    const sharedNow = new URLSearchParams(location.search).get('share') === '1';
+    if (sharedNow) history.replaceState(null, '', location.pathname);
+    if (full() && ((await takeShared()) || sharedNow)) return quickView();
     home();
   } catch (e) { loginView(e.message); } finally { busy(false); }
 }
@@ -1175,13 +1179,15 @@ async function listView(kind) {
   if ($('lv-csv')) $('lv-csv').onclick = () => downloadCsv(title, ROSTER_HEAD, rosterRows(L));
   if ($('rx-go')) $('rx-go').onclick = (ev) => twoStep(ev.target, () => run('adminRegExtend', { days: Number($('rx-d').value) }, 'Saving…').then((r) => { toast(`Deadline moved by ${r.days} days for ${r.n} members.`); S.roster = []; listView('reg'); }, (e) => toast(e.message)));
 }
-/** A proof shared into the app from WhatsApp (kept by the service worker until it is used). */
+/** A proof shared into the app from WhatsApp (kept by the service worker until it is used). True when one was waiting. */
 async function takeShared() {
   try {
-    const c = await caches.open('shared'), r = await c.match('proof'); if (!r) return;
+    if (typeof caches === 'undefined') return false;
+    const c = await caches.open('shared'), r = await c.match('proof'); if (!r) return false;
     const b = await r.blob(); S.shared = new File([b], decodeURIComponent(r.headers.get('x-name') || 'proof'), { type: b.type || r.headers.get('content-type') || 'image/jpeg' });
     await c.delete('proof');
-  } catch (e) { /* no shared proof */ }
+    return true;
+  } catch (e) { return false; /* no shared proof */ }
 }
 
 /**
@@ -1228,7 +1234,8 @@ async function quickView() {
     const box = $('qk-slip'); if (!box) return;
     if (!S.shared) {
       box.innerHTML = `<h2>Start from the slip</h2><label for="qk-f">Proof of payment (photo, screenshot or PDF)</label><input id="qk-f" type="file" accept="image/*,application/pdf">
-        <p class="muted">Or share it from WhatsApp into this app. It is read on this phone only.</p>`;
+        <p class="muted">Or share it from WhatsApp into this app. It is read on this phone only.</p>
+        <p class="muted">Admin not in WhatsApp's Share list (Samsung Internet, Huawei, iPhone)? Save the slip from WhatsApp (open it, then ⋮ and Save; on an iPhone, Share and Save Image), then choose it here.</p>`;
       $('qk-f').onchange = () => { const f = $('qk-f').files[0]; if (f) { S.shared = f; S.slipRead = null; S.slipBp = null; slipBox(); } };
       return;
     }
@@ -1735,7 +1742,7 @@ function noticeView() {
   if ($('nt-rm')) $('nt-rm').onclick = (ev) => twoStep(ev.target, () => save('', 'Notice removed.'));
 }
 /** How-to videos for admins (made from made-up data: tests/demos/record.cjs). The member videos are on the member site. */
-const HOW = [['a-payment', 'Check a payment', 31], ['a-slip', 'Record a proof from WhatsApp', 75], ['a-cash', 'Record cash given to an admin', 33], ['a-family', 'Approve a family change', 23], ['a-code', 'Send a member a new code', 29], ['a-payout', 'Pay a family', 33]];
+const HOW = [['a-payment', 'Check a payment', 31], ['a-slip', 'Record a proof from WhatsApp', 75], ['a-slip-save', 'Record a proof on Samsung or Huawei', 68], ['a-cash', 'Record cash given to an admin', 33], ['a-family', 'Approve a family change', 23], ['a-code', 'Send a member a new code', 29], ['a-payout', 'Pay a family', 33]];
 function howView() {
   const site = S.soc.memberUrl || '';
   view(`<section>${back()}<h1>How-to videos</h1><p class="muted">Short videos of the main tasks, with a voice and captions. Tap one to watch. The people and amounts are made up.</p>

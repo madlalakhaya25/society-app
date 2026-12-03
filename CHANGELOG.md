@@ -2,6 +2,18 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.57.2] - 2026-12-03
+
+### Fixed
+- A slip shared from WhatsApp into the admin app is no longer lost when the admin has to sign in with Google first. Google sign-in came back to the app without the "shared" mark, so the app opened Home and the slip stayed waiting on the phone. The app now opens Record proofs with the slip after any sign-in when one is waiting.
+
+### Added
+- How-to video "Record a proof on Samsung or Huawei" (68 s, Leah's voice): on phones where Admin is not in WhatsApp's Share list, save the slip from WhatsApp, then choose it in Record proofs. It ends with how to install Admin from Chrome so it appears in the Share list.
+- Record proofs says what to do when Admin is not in WhatsApp's Share list (Samsung Internet, Huawei, iPhone): save the slip, then choose it.
+
+### Changed
+- How-to videos stop just after the last step, without the few still seconds at the end.
+
 ## [1.57.1] - 2026-12-03
 
 ### Changed
