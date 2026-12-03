@@ -3,6 +3,7 @@
 // Admin screens read it once (1 read) instead of reading 400 member documents.
 import * as rules from './rules.js';
 import { db } from './core.js';
+import * as ledger from './ledger.js';
 
 /** Messaging group: set by the old app (A to D), otherwise worked out from the BP number as the old app did. */
 const groupOf = (m) => (m.invite && m.invite.group) || (Number(String(m.bp).slice(3)) <= 92 ? 'A' : Number(String(m.bp).slice(3)) <= 184 ? 'B' : 'C');
@@ -37,7 +38,7 @@ function counts(list) {
 
 /** Rebuild the whole roster from member documents (repair tool; about one read per member). */
 async function rebuild(sid) {
-  const snap = await db().collection(`societies/${sid}/members`).get();
+  const snap = await db().collection(`societies/${sid}/members`).limit(ledger.LEDGER_MAX).get();
   const list = snap.docs.map((d) => entry(d.data())).sort((a, b) => (a.bp < b.bp ? -1 : 1));
   await db().doc(`societies/${sid}/stats/roster`).set({ list, updatedAt: new Date() });
   await db().doc(`societies/${sid}`).set({ counts: counts(list) }, { merge: true });

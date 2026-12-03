@@ -6,6 +6,7 @@ import * as rules from './rules.js';
 import * as roster from './roster.js';
 import { onCall, fail, db, HttpsError } from './core.js';
 import { asAdmin, log, newCode, pepper, inviteWithLink } from './admin.js';
+import * as ledger from './ledger.js';
 
 const first = (n) => String(n || '').split(' ')[0];
 const { groupOf } = roster;
@@ -15,7 +16,7 @@ export const adminSendList = onCall(async (req) => {
   const { sid, kind, group } = req.data || {};
   await asAdmin(req, sid);
   const now = Date.now();
-  const ms = (await db().collection(`societies/${sid}/members`).where('status', '==', 'active').get()).docs.map((d) => d.data())
+  const ms = (await db().collection(`societies/${sid}/members`).where('status', '==', 'active').limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data())
     .sort((a, b) => (a.bp < b.bp ? -1 : 1));
   const list = ms.filter((m) => (!group || groupOf(m) === group) && m.cell && (kind === 'family'
     ? !(m.family || []).some((p) => !p.deceasedAt) && !(rules.toMs(m.familyRemindedAt) > now - 7 * 864e5)
@@ -72,7 +73,7 @@ export const adminWeekly = onCall(async (req) => {
   const since = Date.now() - 7 * 864e5;
   const list = ((await db().doc(`societies/${sid}/stats/roster`).get()).data() || {}).list || [];
   const s = roster.summary(list, society);
-  const ms = (await db().collection(`societies/${sid}/members`).where('status', '==', 'active').get()).docs.map((d) => d.data());
+  const ms = (await db().collection(`societies/${sid}/members`).where('status', '==', 'active').limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data());
   const count = async (coll, f, op, v) => (await db().collection(`societies/${sid}/${coll}`).where(f, op, v).count().get()).data().count;
   const lines = [`*${society.name || 'Society'} admin summary · ${new Date().toLocaleDateString('en-ZA', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Africa/Johannesburg' })}*`, '',
     `Active members: ${s.active} of ${s.max}${s.waiting ? ` (${s.waiting} on the waiting list)` : ''}`,
@@ -90,7 +91,7 @@ export const adminWeekly = onCall(async (req) => {
   lines.push('', `Members who signed in this week: ${new Set(usage.flatMap((u) => u.bps || [])).size}`,
     `Sign-in success this week: ${okIn + badIn ? Math.round((100 * okIn) / (okIn + badIn)) + '%' : 'no sign-ins yet'}`);
   if (full) {
-    const recent = (await db().collection(`societies/${sid}/payments`).get()).docs.map((d) => d.data()).filter((p) => rules.toMs(p.receivedAt) >= since);
+    const recent = (await db().collection(`societies/${sid}/payments`).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data()).filter((p) => rules.toMs(p.receivedAt) >= since);
     lines.push(`Payments sent by members themselves: ${recent.length ? Math.round((100 * recent.filter((p) => !p.recordedBy).length) / recent.length) + '%' : 'no payments yet'}`);
   }
   lines.push(`Items still waiting: ${waiting}`);
@@ -169,7 +170,7 @@ export const adminDuplicates = onCall(async (req) => {
   const { sid } = req.data || {};
   await asAdmin(req, sid);
   const notSame = new Set((((await db().doc(`societies/${sid}/private/notdup`).get()).data()) || {}).keys || []);
-  const ms = (await db().collection(`societies/${sid}/members`).get()).docs.map((d) => d.data()).filter((m) => m.status !== 'left');
+  const ms = (await db().collection(`societies/${sid}/members`).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data()).filter((m) => m.status !== 'left');
   const byKey = {};
   for (const m of ms) {
     const people = [{ id: 'main', name: `${m.name} ${m.surname}`, role: 'Main member' }].concat((m.family || []).filter((p) => !p.deceasedAt));

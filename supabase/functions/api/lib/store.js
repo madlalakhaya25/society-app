@@ -116,6 +116,8 @@ export function createStore({ url, key, fetchImpl = fetch }) {
     async get() {
       const rows = await rpc('doc_query', { parent_path: this.path, filters: this.o.filters, order_field: this.o.order,
         order_desc: this.o.desc, max_rows: this.o.limit, grp: this.o.group, count_only: false });
+      // A read that comes back full may have left rows out: say so loudly (the function logs), never quietly.
+      if ((rows || []).length >= this.o.limit && this.o.limit >= 1000) console.error(`store: ${this.path} read stopped at ${this.o.limit} rows; later rows were left out`);
       return new QuerySnapshot((rows || []).map((x) => new DocSnapshot(new DocRef(x.path), x.data, x.version)));
     }
     count() {

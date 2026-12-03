@@ -2,6 +2,12 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.59.1] - 2026-12-03
+
+### Fixed
+- Lists and totals that read a whole collection (payments, members, the money record, messages, the log and others) stopped at the first 1000 records. With 569 payments this had not happened yet, but it would have from the 1000th payment: the money figures, the doubles list and the money record check would quietly have left later payments out. They now read up to 5000, the most the database gives in one read.
+- When a read comes back full (1000 or 5000 records), the server now writes an error to its log saying that later records were left out, so it can't happen quietly. Reading past 5000 will need reading in pages; that is not needed for years at the current pace.
+
 ## [1.59.0] - 2026-12-03
 
 ### Added

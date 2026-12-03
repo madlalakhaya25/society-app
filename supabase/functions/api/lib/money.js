@@ -16,11 +16,11 @@ const kindOf = (items) => ((items || []).includes('REG') ? 'R' : (items || []).s
 export const adminMoneyFigures = onCall(async (req) => {
   const { sid } = req.data || {};
   const { society } = await asAdmin(req, sid, { full: true });
-  const pays = (await db().collection(`societies/${sid}/payments`).where('status', '==', 'confirmed').get()).docs.map((d) => d.data());
-  const waiting = (await db().collection(`societies/${sid}/payments`).where('status', '==', 'to-check').get()).docs.map((d) => payRow(d.data()));
+  const pays = (await db().collection(`societies/${sid}/payments`).where('status', '==', 'confirmed').limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data());
+  const waiting = (await db().collection(`societies/${sid}/payments`).where('status', '==', 'to-check').limit(ledger.LEDGER_MAX).get()).docs.map((d) => payRow(d.data()));
   // Statement lines (and app payments) an admin saved as dealt with: the money check does not show them as problems again.
-  const settled = Object.fromEntries((await db().collection(`societies/${sid}/statementLines`).get()).docs.map((d) => [d.id, { payNos: d.data().payNos || [], bp: d.data().bp || '', note: d.data().note || '', by: d.data().by || '' }]));
-  const members = (await db().collection(`societies/${sid}/members`).get()).docs.map((d) => d.data());
+  const settled = Object.fromEntries((await db().collection(`societies/${sid}/statementLines`).limit(ledger.LEDGER_MAX).get()).docs.map((d) => [d.id, { payNos: d.data().payNos || [], bp: d.data().bp || '', note: d.data().note || '', by: d.data().by || '' }]));
+  const members = (await db().collection(`societies/${sid}/members`).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data());
   const calls = (await db().collection(`societies/${sid}/calls`).get()).docs.map((d) => d.data());
   const entries = [];
   let creditNow = 0, creditMembers = 0;
@@ -46,8 +46,8 @@ export const adminMoneyFigures = onCall(async (req) => {
 export const adminAdvanceFigures = onCall(async (req) => {
   const { sid } = req.data || {};
   const { society } = await asAdmin(req, sid, { full: true });
-  const pays = (await db().collection(`societies/${sid}/payments`).where('status', '==', 'confirmed').get()).docs.map((d) => payRow(d.data()));
-  const members = (await db().collection(`societies/${sid}/members`).get()).docs.map((d) => d.data());
+  const pays = (await db().collection(`societies/${sid}/payments`).where('status', '==', 'confirmed').limit(ledger.LEDGER_MAX).get()).docs.map((d) => payRow(d.data()));
+  const members = (await db().collection(`societies/${sid}/members`).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data());
   const calls = (await db().collection(`societies/${sid}/calls`).get()).docs.map((d) => d.data());
   return advanceFigures({ members, calls, payments: pays, levy: society.levy, today: saToday(), society });
 });
