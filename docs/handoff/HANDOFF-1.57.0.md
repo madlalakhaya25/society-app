@@ -27,7 +27,7 @@ The work moves from the work Claude account to the owner's personal one. **Nothi
   - The slip card shows the picture, what was read, and "Is this the same person?" with Yes per suggestion, "Not them? Search below", and "Close this slip" (nothing saved).
   - Yes opens `recordForm` with `prefill: { amount, date, seen }` and the slip attached. After saving, the read facts go to `adminSaveProofFacts` for the money check.
   - Tested on two real banking-app "successful" screens: the amount was read correctly; those screens show **no payer name or reference**, so the admin searches by name or cellphone. Slips with a reference ("L Zulu") are matched.
-  - New how-to video `web/admin/how/a-slip.mp4` (28 s) **with captions only**: the voice service (edge-tts) uses a WebSocket, which the cloud proxy blocks. On a laptop: `pip install edge-tts`, serve `web` on 8770, `NODE_PATH=$(npm root -g) VOICE=1 ONLY=a-slip node tests/demos/record.cjs`, commit the video.
+  - How-to video `web/admin/how/a-slip.mp4` (1.57.1, 75 s, Leah's voice): starts in a WhatsApp look-alike chat on Android (`tests/demos/share/chat.html`, made-up member and slip), Share → Admin, then Record proofs. The voice works in cloud sessions through `tests/demos/edge-tts-ca.py` (edge-tts otherwise ignores the proxy's certificate). Record with: serve `web` on 8770, `NODE_PATH=$(npm root -g) VOICE=1 ONLY=a-slip node tests/demos/record.cjs`.
   - Screens check now has 71 screens per width (`a-quick-slip`, `a-quick-slip-form`, using the made-up `tests/screens/slip.png`).
 
 ## 3. Live data changed by hand on 3 Dec (the user asked for each)
@@ -44,10 +44,9 @@ These were written with direct SQL on `public.docs` in one transaction each, **n
 
 ## 5. Open items and next ideas
 All of HANDOFF-1.55.0 section 6 still applies (the first support payment for L-0001 still to record in the app; closing L-0001 after 8 Dec 20:00 and asking first whether rule 7.2 is in force; other money M-0003 to M-0009; the first full Money check; small fixes; ideas; the road to 2.0). New:
-1. Add Leah's voice to `a-slip.mp4` (section 2).
-2. Step 2: the admins-only WhatsApp number (section 6). Start Meta Business verification early: it is the slow part.
-3. One message to the members' group: "Put your BP number as the payment reference, and send the Successful screen". Payments with a BP reference can be recorded from the bank statement without a slip (only 4 this week).
-4. The owner's Claude Pro: a budget request, an invoice and the minutes approving it (meeting at 14:00 on 3 Dec) were drafted as PDFs for the owner to check, complete and sign.
+1. Step 2: the admins-only WhatsApp number (section 6). Start Meta Business verification early: it is the slow part.
+2. One message to the members' group: "Put your BP number as the payment reference, and send the Successful screen". Payments with a BP reference can be recorded from the bank statement without a slip (only 4 this week).
+3. The owner's Claude Pro: a budget request, an invoice and the minutes approving it (meeting at 14:00 on 3 Dec) were drafted as PDFs for the owner to check, complete and sign.
 
 ## 6. Step 2 design: the society WhatsApp number (admins forward, the app captures)
 Agreed with the user on 3 Dec. Not built yet.

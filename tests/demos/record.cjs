@@ -79,7 +79,10 @@ function speak(text) {
   if (!fs.existsSync(f)) {
     fs.mkdirSync(VDIR, { recursive: true }); voiceMisses += 1;
     const proxy = process.env.HTTPS_PROXY || process.env.https_proxy;
-    const r = spawnSync(EDGE_TTS, [...(proxy ? ['--proxy', proxy] : []), '--voice', 'en-ZA-LeahNeural', '--rate=-4%', '--text', clean, '--write-media', f],
+    // Behind a proxy with its own certificate (cloud sessions), run edge-tts through edge-tts-ca.py so it trusts that certificate.
+    const ca = fs.existsSync('/root/.ccr/ca-bundle.crt') && !process.env.EDGE_TTS;
+    const [cmd, pre] = ca ? [process.env.EDGE_PY || 'python3', [path.join(__dirname, 'edge-tts-ca.py')]] : [EDGE_TTS, []];
+    const r = spawnSync(cmd, [...pre, ...(proxy ? ['--proxy', proxy] : []), '--voice', 'en-ZA-LeahNeural', '--rate=-4%', '--text', clean, '--write-media', f],
       { env: { ...process.env, ...(fs.existsSync('/root/.ccr/ca-bundle.crt') ? { SSL_CERT_FILE: '/root/.ccr/ca-bundle.crt' } : {}) } });
     if (r.status !== 0 || !fs.existsSync(f) || !fs.statSync(f).size) { try { fs.unlinkSync(f); } catch (e) { /* none */ } throw new Error('voice: ' + String(r.stderr || r.error).trim().split('\n').pop()); }
   }
@@ -161,16 +164,19 @@ const ADMIN = {
     await d.down(300); await d.say('Save. A different admin then confirms it.', 2400);
     await d.end('Only use "Change what it\'s for" when the member asked for something else.');
   } },
-  'a-slip': { title: 'Record a proof from WhatsApp', run: async (d) => {
-    await d.say('A member sent you their proof on WhatsApp. Share it into this app, or open Money, Record proofs.', 3400); await d.go('quick');
-    await d.say('Choose the slip. The app reads it on this phone.', 2400);
-    await d.pg.setInputFiles('#qk-f', path.join(__dirname, '..', 'screens', 'slip.png'));
+  'a-slip': { title: 'Record a proof from WhatsApp', startUrl: '/demo/chat.html', run: async (d) => {
+    await d.say('A member sends you their proof of payment on WhatsApp.', 3000);
+    await d.say('Tap the picture to open it.'); await d.tap('#slip');
+    await d.say('Tap Share.'); await d.tap('#share');
+    await d.say('Choose Admin, our admin app. On Android, add the admin app to your home screen first, so it shows here.', 4400); await d.tap('#adminapp');
+    await d.pg.waitForSelector('#qk-slip', { timeout: 15000 });
+    await d.say('The app opens Record proofs with the slip, and reads it on this phone.', 3600);
     await d.pg.waitForSelector('#qk-x', { timeout: 90000 });
     await d.scroll('.qk-sug'); await d.say('It reads the amount, date and name, and asks: is this the same person?', 3800);
     await d.tap('[data-qkyes]');
     await d.scroll('.rec-seen'); await d.say('Yes fills in the form. Check the amount and date against the picture.', 3600);
-    await d.scroll('#qk-form .btn'); await d.say('Not them? Search for the member above. Not our payment? Close this slip.', 3800);
-    await d.end('Save. A different admin then confirms it.');
+    await d.scroll('#qk-form .btn'); await d.say('Not them? Search for the member. Not our payment? Close this slip.', 3800);
+    await d.end('Save. A different admin then confirms it. On an iPhone or a computer, open Money, Record proofs, and choose the slip.');
   } },
   'a-family': { title: 'Approve a family change', run: async (d) => {
     await d.go('todo'); await d.say('To do, Family: changes keyed in by another admin.');
@@ -209,6 +215,10 @@ const ADMIN = {
       if (fn === 'memberSignIn') return r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ result: { token: memberTok('BP-0101') } }) });
       return handle(r, issues);
     });
+    // The chat look-alike for the share video (tests/demos/share/), on the same address as the app so the shared picture can be handed over.
+    await ctx.route(`${BASE}/demo/**`, (r) => { const f = path.basename(new URL(r.request().url()).pathname);
+      const file = f === 'slip.png' ? path.join(__dirname, '..', 'screens', 'slip.png') : path.join(__dirname, 'share', f);
+      return fs.existsSync(file) ? r.fulfill({ path: file }) : r.fulfill({ status: 404, body: '' }); });
     await ctx.addInitScript(overlay);
     if (side === 'admin') await ctx.addInitScript(() => { localStorage.setItem('adminSession', JSON.stringify({ access: 'x', refresh: 'y', exp: Date.now() + 864e5, email: 'owner@example.com' })); });
     if (v.member) await ctx.addInitScript((t) => { sessionStorage.setItem('memberToken', JSON.stringify(t)); try { localStorage.setItem('bp-welcome-seen', '1'); } catch (e) { /* ignore */ } }, memberTok(v.member));
@@ -216,7 +226,7 @@ const ADMIN = {
     const pg = await ctx.newPage();
     pg.setDefaultTimeout(8000); // a step that cannot be done fails fast instead of hanging
     pg.on('pageerror', (e) => issues.push(`${name}: ${e.message}`));
-    await pg.goto(`${BASE}/${side}/index.html`); await pg.waitForTimeout(1500);
+    await pg.goto(v.startUrl ? BASE + v.startUrl : `${BASE}/${side}/index.html`); await pg.waitForTimeout(1500);
     await pg.evaluate(() => ['welcome-x', 'inst-x'].forEach((id) => { const b = document.getElementById(id); if (b && b.offsetParent) b.click(); }));
     const t0 = (Date.now() - opened) / 1000;
     const clips = [], clock = () => (Date.now() - opened) / 1000 - Math.max(0, t0 - 0.3);

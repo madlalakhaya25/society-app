@@ -1,0 +1,54 @@
+<!doctype html>
+<!-- For the "Record a proof from WhatsApp" how-to video only (tests/demos/record.cjs): a plain look-alike of a WhatsApp chat on
+     Android and the phone's Share sheet, with a made-up member and the made-up slip from the screens check. Not part of the app. -->
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chat</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:15px/1.35 Roboto,Arial,sans-serif;background:#ECE5DD;color:#111;height:100vh;overflow:hidden}
+.bar{height:24px;background:#075E54;color:#fff;font-size:12px;display:flex;justify-content:space-between;padding:4px 10px}
+.top{background:#075E54;color:#fff;display:flex;align-items:center;gap:10px;padding:8px 10px}
+.av{width:36px;height:36px;border-radius:50%;background:#B9C6CF;display:grid;place-items:center;font-weight:700;color:#41525D}
+.nm b{display:block;font-size:16px}.nm span{font-size:12px;opacity:.8}
+.msgs{padding:12px 10px;display:flex;flex-direction:column;gap:8px}
+.b{max-width:80%;background:#fff;border-radius:8px;padding:6px 8px;box-shadow:0 1px 1px rgba(0,0,0,.12);font-size:15px}
+.b small{display:block;text-align:right;font-size:11px;color:#667781;margin-top:2px}
+.pic{padding:4px;width:230px}.pic img{display:block;width:100%;border-radius:6px}
+.me{align-self:flex-end;background:#DCF8C6}
+.input{position:fixed;left:0;right:0;bottom:0;padding:8px;display:flex;gap:8px;align-items:center}
+.input div{flex:1;background:#fff;border-radius:22px;padding:10px 14px;color:#8696A0}.mic{width:44px;height:44px;border-radius:50%;background:#128C7E}
+#viewer{position:fixed;inset:0;background:#000;display:none;flex-direction:column}#viewer.on{display:flex}
+.vtop{display:flex;align-items:center;justify-content:space-between;color:#fff;padding:30px 12px 10px}
+.vtop b{font-weight:500}.icon{width:44px;height:44px;display:grid;place-items:center;border-radius:50%;background:transparent;border:0;color:#fff;font-size:22px}
+#viewer img{width:100%;margin:auto 0}.vbot{display:flex;justify-content:space-around;padding:10px 0 22px}.tool{border:0;background:none;color:#fff;font:13px Roboto,Arial,sans-serif;display:flex;flex-direction:column;align-items:center;gap:4px;min-width:64px;padding:6px}.tool span{font-size:22px}
+#sheet{position:fixed;left:0;right:0;bottom:0;background:#fff;border-radius:18px 18px 0 0;padding:14px 16px 26px;transform:translateY(110%);transition:transform .35s;box-shadow:0 -4px 20px rgba(0,0,0,.25)}
+#sheet.on{transform:none}#sheet h3{margin:4px 0 14px;font-size:16px;font-weight:500;color:#333}
+.apps{display:grid;grid-template-columns:repeat(4,1fr);gap:14px 6px;text-align:center;font-size:12px;color:#333}
+.apps button{border:0;background:none;font:inherit;color:inherit;display:flex;flex-direction:column;align-items:center;gap:6px;padding:0}
+.apps i{width:52px;height:52px;border-radius:50%;display:block;background:#E8EAED}.apps img{width:52px;height:52px;border-radius:50%;object-fit:cover}
+.dim{position:fixed;inset:0;background:rgba(0,0,0,.35);display:none}.dim.on{display:block}
+</style></head><body>
+<div class="bar"><span>09:41</span><span>4G ▮▮▮ 80%</span></div>
+<div class="top"><span>←</span><div class="av">LZ</div><div class="nm"><b>Lindiwe Zulu</b><span>member · BP-0103</span></div></div>
+<div class="msgs">
+  <div class="b">Sawubona. I paid for L-0007 and one ahead. Here is my proof 🙏<small>09:38</small></div>
+  <div class="b pic" id="slip"><img src="slip.png" alt="Proof of payment"><small>09:38</small></div>
+  <div class="b me">Ngiyabonga, I will record it now.<small>09:40 ✓✓</small></div>
+</div>
+<div class="input"><div>Message</div><span class="mic"></span></div>
+<div id="viewer"><div class="vtop"><button class="icon" type="button">←</button><b>Lindiwe Zulu</b><span class="icon"></span></div><img src="slip.png" alt="Proof of payment">
+  <div class="vbot"><button class="tool" type="button"><span>☆</span>Star</button><button class="tool" id="share" type="button"><span>⤴</span>Share</button><button class="tool" type="button"><span>↪</span>Forward</button></div></div>
+<div class="dim" id="dim"></div>
+<div id="sheet"><h3>Share</h3><div class="apps">
+  <button type="button"><i></i>Messages</button><button type="button"><i></i>Gmail</button><button type="button"><i></i>Drive</button>
+  <button type="button" id="adminapp"><img src="/admin/icon-192.png" alt="">Admin</button>
+  <button type="button"><i></i>Bluetooth</button><button type="button"><i></i>Nearby</button><button type="button"><i></i>Copy</button><button type="button"><i></i>More</button></div></div>
+<script>
+const $ = (id) => document.getElementById(id);
+$('slip').onclick = () => $('viewer').classList.add('on');
+$('share').onclick = () => { $('dim').classList.add('on'); $('sheet').classList.add('on'); };
+// What Android does with "Share" to the admin app: the app's helper keeps the picture on the phone, then "Record proofs" opens.
+$('adminapp').onclick = async () => {
+  const blob = await (await fetch('slip.png')).blob();
+  await (await caches.open('shared')).put('/admin/proof', new Response(blob, { headers: { 'content-type': 'image/png', 'x-name': 'slip.png' } }));
+  location.href = '/admin/index.html?share=1';
+};
+</script></body></html>

@@ -2,6 +2,12 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.57.1] - 2026-12-03
+
+### Changed
+- The how-to video "Record a proof from WhatsApp" now starts in a WhatsApp chat on Android: open the member's slip, tap Share, choose the Admin app, and Record proofs opens with the slip read and the member suggested. Read aloud by Leah, like the other videos (75 s).
+- How-to videos can be voiced from a cloud session: `tests/demos/edge-tts-ca.py` lets the voice tool trust the session's proxy certificate.
+
 ## [1.57.0] - 2026-12-03
 
 ### Added
