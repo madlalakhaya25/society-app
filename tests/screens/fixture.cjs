@@ -115,6 +115,7 @@ const actions = {
       a: { no: 'P-0431', amount: 75, paidOn: '2026-11-29', items: ['L-0007'], by: 'the member', status: 'confirmed', at: Date.parse('2026-11-29T09:10Z'), file: 'slips/x.jpg' },
       b: { no: 'P-0433', amount: 75, paidOn: '2026-11-29', items: ['ADV1'], by: 'Admin Two', status: 'confirmed', at: Date.parse('2026-11-29T09:14Z'), file: 'slips/y.jpg' } }],
     done: [{ key: 'P-0420+P-0421', bp: 'BP-0106', member: 'Bongani Mthembu', pair: ['P-0420', 'P-0421'], decision: 'both-real', reason: 'two R75 on the statement', by: 'Owner', at: Date.parse('2026-11-28T10:00Z'), proof: '' }] },
+  adminDoubleProof: { ok: true, proof: 'societies/x/payments/P-0420/P-0420 pair proof-1.png' },
   adminUndoPayment: (d) => (d.dryRun ? { ok: true, no: d.no, bp: 'BP-0103', amount: 75, took: 75, credit: 0, owes: ['L-0007'] } : { ok: true, owes: ['L-0007'] }),
   adminWeekly: { text: 'Busizwe Phuthuma: week to 25 Nov\n335 active members\n24 payments\n1 death report' },
   adminIdeas: { items: [] },

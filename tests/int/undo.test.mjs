@@ -90,3 +90,17 @@ test('both are real: the pair leaves the list, with who said so', async () => {
   assert.deepStrictEqual([d.decision, d.by, d.reason], ['both-real', 'Admin B', 'two R75 on the statement']);
   assert.match(await errOf(A.call('adminDoubleKeep', { sid: SID, a: 'P-0005', b: 'P-0001' })), /not for the same member/);
 });
+
+test('proof added later to a pair in Done: on the pair, and on the undone payment; full admins only', async () => {
+  const pdf = (t) => ({ type: 'application/pdf', data: Buffer.from(`%PDF-1.4 ${t}`).toString('base64') });
+  assert.match(await errOf(C.call('adminDoubleProof', { sid: SID, key: 'P-0001+P-0002', file: pdf('x') })), /full admins|Only full/);
+  assert.match(await errOf(A.call('adminDoubleProof', { sid: SID, key: 'P-0001+P-0009', file: pdf('x') })), /Pair not found/);
+  const r = await A.call('adminDoubleProof', { sid: SID, key: 'P-0001+P-0002', file: pdf('statement lines') });
+  assert.match(r.proof, /payments\/P-0002\/P-0002 undo proof-\d+\.pdf$/);
+  assert.strictEqual((await doc('payments/P-0002')).undoProof, r.proof);
+  const d = (await A.call('adminDoubles', { sid: SID })).done.find((x) => x.key === 'P-0001+P-0002');
+  assert.strictEqual(d.proof, r.proof);
+  // A "both are real" pair can carry proof too; it is kept with the payments, which only full admins open.
+  const k = await B.call('adminDoubleProof', { sid: SID, key: 'P-0005+P-0006', file: pdf('two lines') });
+  assert.match(k.proof, /payments\/P-0005\/P-0005 pair proof-/);
+});

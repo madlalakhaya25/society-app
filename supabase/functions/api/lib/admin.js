@@ -787,6 +787,28 @@ export const adminDoubleKeep = onCall(async (req) => {
 });
 
 /**
+ * Full admins: add (or replace) the proof on a pair already dealt with, for example the bank statement lines after the payment
+ * was undone. Kept under the payments folder, so only full admins can open it. For an undone pair it is also the undone
+ * payment's undo proof.
+ */
+export const adminDoubleProof = onCall(async (req) => {
+  const { sid, key, file } = req.data || {};
+  const { admin } = await asAdmin(req, sid, { full: true });
+  if (!/^P-\d{4,6}\+P-\d{4,6}$/.test(String(key || ''))) fail('Pair not found.');
+  const cRef = db().doc(`societies/${sid}/doubleChecks/${key}`);
+  const c = (await cRef.get()).data();
+  if (!c) fail('Pair not found.');
+  const f = takeFile(file, MAX_PAY_BYTES, 'The file is too large (3 MB at most). Please use a screenshot.');
+  const no = c.decision === 'undone' && c.undone ? c.undone : key.split('+')[0];
+  const path = `societies/${sid}/payments/${no}/${no} ${c.decision === 'undone' ? 'undo' : 'pair'} proof-${Date.now()}${f.ext}`;
+  await env.files.upload(path, f.buf, f.type);
+  await cRef.update({ proof: path, proofBy: admin.name, proofAt: new Date() });
+  if (c.decision === 'undone' && c.undone) await db().doc(`societies/${sid}/payments/${c.undone}`).update({ undoProof: path });
+  await log(sid, admin, c.proof ? 'Replaced the proof of a double' : 'Added the proof of a double', `${key.replace('+', ' and ')} (${c.bp})`);
+  return { ok: true, proof: path };
+});
+
+/**
  * Full admins: undo a confirmed payment that was the same money recorded twice. One admin is enough (the owner's choice, 3 Dec
  * 2026); the reason is required and a screenshot of the bank lines can be added. The member's credit goes down and anything that
  * money paid is owed again (rules.undoPlan); the ledger gets an entry taking the money back out (the payment's own entry stays).

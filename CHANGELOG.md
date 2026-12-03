@@ -2,6 +2,11 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.59.2] - 2026-12-03
+
+### Added
+- Proof after the fact on possible doubles. In To do, Doubles, each pair under Done has Add proof (Replace proof once there is one): a photo or PDF, such as the bank statement lines. For an undone pair it is also kept on the undone payment. It is stored with the payments, so only full admins can open it, and adding or replacing it is logged.
+
 ## [1.59.1] - 2026-12-03
 
 ### Added

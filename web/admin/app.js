@@ -350,7 +350,7 @@ function dblCard(x, i) {
 }
 function dblList(list) {
   const done = S.dblDone || [];
-  const row = (d) => `<div class="urow"><span><b>${esc((d.pair || []).join(' and '))}</b> · ${esc(d.bp)}<br><span class="muted">${d.decision === 'undone' ? `Undone ${esc(d.undone)}` : 'Both are real'}${d.reason ? ': ' + esc(d.reason) : ''} · ${esc(d.by)}${d.at ? ', ' + esc(fmtDate(new Date(d.at))) : ''}</span></span>${d.proof ? `<button class="link inl" type="button" data-file="${esc(d.proof)}">Proof</button>` : ''}</div>`;
+  const row = (d) => `<div class="urow"><span><b>${esc((d.pair || []).join(' and '))}</b> · ${esc(d.bp)}<br><span class="muted">${d.decision === 'undone' ? `Undone ${esc(d.undone)}` : 'Both are real'}${d.reason ? ': ' + esc(d.reason) : ''} · ${esc(d.by)}${d.at ? ', ' + esc(fmtDate(new Date(d.at))) : ''}</span></span><span class="dpf">${d.proof ? `<button class="link inl" type="button" data-file="${esc(d.proof)}">Proof</button>` : ''}<button class="link inl" type="button" data-dproof="${esc(d.key)}">${d.proof ? 'Replace proof' : 'Add proof'}</button></span></div>`;
   return `<p class="muted">The same member and amount within 2 days, or paid on the same date. Open both proofs and compare. If it is the same money, undo the extra one: its credit comes off, and anything it paid is owed again.</p>
     ${list.length ? list.map(dblCard).join('') : '<div class="card"><p>No possible doubles right now.</p></div>'}
     ${done.length ? `<details class="card fold"><summary><h2>Done (${done.length})</h2></summary>${done.map(row).join('')}</details>` : ''}`;
@@ -389,6 +389,16 @@ function askUndo(no, r, other) {
     d.querySelector('#ask-no').onclick = () => done(null);
     d.querySelector('#ask-i').focus();
   });
+}
+/** Add or replace the proof on a pair already dealt with (for example the bank statement lines): pick a photo or PDF, then save. */
+function dblProof(key) {
+  const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*,application/pdf';
+  inp.onchange = async () => {
+    const f = inp.files[0]; if (!f) return;
+    let file; try { file = await fileForUpload(f); } catch (e) { return toast(e.message); }
+    run('adminDoubleProof', { key, file }, 'Saving…').then(() => { toast('Proof saved.'); return loadTodo().then(renderTodo); }, (e) => toast(e.message));
+  };
+  inp.click();
 }
 async function dblKeep(i) {
   const x = (S.todo.doubles || [])[i]; if (!x) return;
@@ -2036,6 +2046,7 @@ document.addEventListener('click', (ev) => {
   if (d.undo) return doUndo();
   if (d.dundo) { const [i, side] = d.dundo.split(':'); return dblUndo(Number(i), side); }
   if (d.dkeep != null) return dblKeep(Number(d.dkeep));
+  if (d.dproof) return dblProof(d.dproof);
   if (d.filter != null) { S.filter = S.filter === d.filter ? '' : d.filter; return findView($('fq') ? $('fq').value : ''); }
   if (d.pp != null || d.pap != null || d.ppd != null) return payoutAct(d, t);
   if (d.readproof != null) return readProofFor(Number(d.readproof), t);
