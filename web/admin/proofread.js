@@ -67,11 +67,44 @@ async function imageText(blob) {
   return (await tessWorker.recognize(blob)).data.text;
 }
 
-/** Fetch the proof (a short-lived link from the server) and return the facts found in it. A PDF with no text is read as a picture is not: it says nothing was found. */
+/** The text on a proof (a photo, screenshot or PDF). A PDF with no text gives no text: it is not read as a picture. */
+export async function proofText(blob, isPdf) {
+  return (isPdf || blob.type === 'application/pdf') ? pdfText(await blob.arrayBuffer()) : imageText(blob);
+}
+
+/** Fetch the proof (a short-lived link from the server) and return the facts found in it. */
 export async function readProof(url, isPdf) {
   const res = await fetch(url); if (!res.ok) throw new Error('Could not open the proof.');
-  const blob = await res.blob();
-  const pdf = isPdf || blob.type === 'application/pdf';
-  const text = pdf ? await pdfText(await blob.arrayBuffer()) : await imageText(blob);
-  return factsFrom(text);
+  return factsFrom(await proofText(await res.blob(), isPdf));
+}
+
+/**
+ * Which member a proof is from, for "Record proofs": the BP number on it first, then a cellphone number, then the name.
+ *   text: the proof's text   roster: [{ bp, n, s, c, st }]   skip: words that are not the payer (the society's own name)
+ * Returns up to 5 { bp, why } with the best first; sure is true when one member is found by BP number, cellphone,
+ * or first name and surname together. Only members on the main list or waiting are suggested (not those who left).
+ */
+export function membersOn(text, roster, skip = '') {
+  const t = String(text || ''), facts = factsFrom(t), live = (roster || []).filter((e) => e.st !== 'left');
+  const words = new Set((t.toLowerCase().match(/[a-z]{3,}/g) || []));
+  for (const w of String(skip).toLowerCase().match(/[a-z]{3,}/g) || []) words.delete(w);
+  const out = [], seen = new Set(), add = (e, why, sure) => { if (!seen.has(e.bp)) { seen.add(e.bp); out.push({ bp: e.bp, why, sure }); } };
+  for (const bp of facts.refs) { const e = live.find((x) => x.bp === bp); if (e) add(e, 'BP number on the slip', true); }
+  // "0821230000", "082 123 0000", "+27 82 123 0000", "27821230000".
+  const digits = [...t.matchAll(/(?:\+?27|\b0)[\d -]{8,14}\d/g)].map((m) => m[0].replace(/\D/g, '').replace(/^27/, '0')).filter((d) => /^0\d{9}$/.test(d));
+  for (const d of digits) for (const e of live) if (String(e.c || '').replace(/\D/g, '') === d) add(e, 'cellphone number on the slip', true);
+  const has = (name) => { const parts = String(name || '').toLowerCase().match(/[a-z]{3,}/g) || []; return parts.length > 0 && parts.some((w) => words.has(w)); };
+  // An initial and the surname, either way round: "E Tsotetsi", "E. TSOTETSI", "Tsotetsi E".
+  const initial = (e) => {
+    const f = (String(e.n || '').match(/[a-z]/i) || [''])[0].toLowerCase(), sur = (String(e.s || '').toLowerCase().match(/[a-z]{3,}/g) || []);
+    if (!f || !sur.length) return false;
+    return sur.some((w) => new RegExp(`(?:^|[^a-z])${f}\\.?\\s+(?:[a-z]\\.?\\s+)?${w}(?![a-z])|(?:^|[^a-z])${w},?\\s+${f}(?:\\.|\\s|$)`).test(t.toLowerCase()));
+  };
+  const both = live.filter((e) => has(e.s) && has(e.n));
+  for (const e of both) add(e, 'name and surname on the slip', both.length === 1);
+  const ini = live.filter((e) => !seen.has(e.bp) && has(e.s) && initial(e));
+  for (const e of ini) add(e, 'initial and surname on the slip', ini.length === 1 && !both.length);
+  for (const e of live.filter((x) => has(x.s) && !has(x.n))) add(e, 'surname on the slip', false);
+  const list = out.slice(0, 5);
+  return { list, sure: list.length > 0 && list[0].sure && list.filter((x) => x.sure).length === 1 };
 }

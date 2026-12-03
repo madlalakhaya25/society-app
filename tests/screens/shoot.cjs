@@ -114,6 +114,10 @@ function audit() {
   await a.click('#lg-crf').catch(() => {}); await a.waitForTimeout(400); await shot(a, 'a-ledger-credits');
   await go(a, 'quick'); await a.waitForTimeout(500); await a.fill('#qk-q', '101'); await a.waitForTimeout(200);
   await a.click('[data-qk]').catch(() => {}); await a.waitForTimeout(300); await shot(a, 'a-quick-form');
+  // Record proofs from a slip (made-up, tests/screens/slip.png): read on the page, the member suggested, the form filled in.
+  await go(a, 'quick'); await a.waitForTimeout(500); await a.setInputFiles('#qk-f', require('path').join(__dirname, 'slip.png'));
+  await a.waitForSelector('#qk-x', { timeout: 60000 }).catch(() => {}); await a.waitForTimeout(300); await shot(a, 'a-quick-slip');
+  await a.click('[data-qkyes]').catch(() => {}); await a.waitForTimeout(600); await shot(a, 'a-quick-slip-form');
   await go(a, 'todo'); await a.waitForTimeout(600);
   // A payment card (thumbnail, details, Reject, Slide to confirm) must fit on one screen, and the proof picture must load.
   // The picture loads after the page (a few at a time), so wait for it rather than for a fixed time; slow CI machines need longer.

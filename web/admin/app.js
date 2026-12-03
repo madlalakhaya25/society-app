@@ -7,7 +7,7 @@ import { setSocietyLook, chooseLook, hasOwnLook, lookPicker } from './ui.js';
 import { esc, fmtDate, fmtWhen, R, itemText, wa, first, methodLabel, sc } from './format.js';
 import { parseStatement, reconcile } from './reconcile.js';
 import { deathNotice, progressCard, thanksCard, thanksAmount, sharePicture, familiesLine } from './cards.js';
-import { readProof, compare } from './proofread.js';
+import { readProof, compare, proofText, factsFrom, membersOn } from './proofread.js';
 import { recordForm, planHtml, sourceText } from './record.js';
 
 const $ = (id) => document.getElementById(id);
@@ -1186,15 +1186,18 @@ async function takeShared() {
 
 /**
  * Record proofs of payment quickly, one member after another: for members who send their proof to an admin on WhatsApp.
- * Before a contribution opens, the payment is kept as advance credit; when the death is approved it pays that contribution
- * automatically. A different admin still confirms every payment.
+ * Start from the slip (shared from WhatsApp, or chosen): the app reads it on this phone, suggests the member from the BP
+ * number, cellphone, name and surname or initial and surname on it, and fills in the amount and date. The admin says
+ * whether it is the same person, or searches, or closes the slip. Before a contribution opens, the payment is kept as advance
+ * credit; when the death is approved it pays that contribution automatically. A different admin still confirms every payment.
  */
 async function quickView() {
   busy(true);
   try { await loadRoster(); } catch (e) { toast(e.message); } finally { busy(false); }
   S.quickDone = S.quickDone || [];
   view(`<section>${back()}<h1>Record proofs of payment</h1>
-    <p class="muted">For members who send you their proof of payment on WhatsApp. Find the member, type what they paid, add the proof, save, then do the next one. A different admin confirms each payment.</p>
+    <p class="muted">For members who send you their proof of payment on WhatsApp. Share the slip into this app (or choose it below): it reads the amount, date and name, and suggests the member. Check, save, then do the next one. A different admin confirms each payment.</p>
+    <div class="card" id="qk-slip"></div>
     <div class="card"><label for="qk-q">Member (BP number, name or cellphone)</label><input id="qk-q" autocomplete="off" placeholder="e.g. 252 or Nombela"><div id="qk-list"></div><div id="qk-form"></div></div>
     <div id="qk-done">${S.quickDone.length ? `<h2>Recorded now (${S.quickDone.length})</h2>${S.quickDone.map((d) => `<div class="urow"><span>${esc(d)}</span></div>`).join('')}` : ''}</div></section>`);
   const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -1204,15 +1207,62 @@ async function quickView() {
     const hits = S.roster.filter((e) => e.st === 'active' && (norm(e.bp).includes(n) || (digits.length >= 2 && e.bp.endsWith(digits.padStart(4, '0').slice(-4))) || norm(e.n + e.s).includes(n) || norm(e.s + e.n).includes(n) || (digits.length >= 6 && String(e.c || '').includes(digits)))).slice(0, 8);
     $('qk-list').innerHTML = hits.length ? hits.map((e) => `<button class="item" type="button" data-qk="${esc(e.bp)}"><span class="nm">${esc(e.bp)} · ${esc(e.n)} ${esc(e.s)}</span></button>`).join('') : '<p class="muted">No member found.</p>';
   };
-  $('qk-q').oninput = search;
-  $('qk-list').onclick = (ev) => {
-    const b = ev.target.closest('[data-qk]'); if (!b) return;
-    const e = S.roster.find((x) => x.bp === b.dataset.qk); if (!e) return;
+  /** What was read from the slip, as one line for the form ("R500 · 3 Dec 2026 · reference Ellen T"). */
+  const seenText = (f) => [f.amounts.length ? f.amounts.map((a) => R(a)).join(' or ') : '', f.dates[0] ? fmtDate(f.dates[0]) : '', f.ref ? `reference "${f.ref}"` : ''].filter(Boolean).join(' · ');
+  const openForm = (bp) => {
+    const e = S.roster.find((x) => x.bp === bp); if (!e) return;
     $('qk-list').innerHTML = ''; $('qk-q').value = `${e.bp} · ${e.n} ${e.s}`;
-    recordForm($('qk-form'), { bp: e.bp, shared: S.shared, saveLabel: 'Save and do the next one', save: (d) => run('adminRecordCash', d, 'Saving…'),
-      done: (r, d) => { S.quickDone.unshift(`${r.payNo} · ${e.bp} ${e.n} ${e.s} · ${R(d.amount)}`); S.shared = null; toast(`${r.payNo} saved. Another admin (not you) confirms it.`); quickView(); } }, recDeps);
+    const rd = S.slipRead && !S.slipRead.error ? S.slipRead : null, f = rd && rd.facts;
+    if (S.shared) { S.slipBp = e.bp; slipBox(); }
+    recordForm($('qk-form'), { bp: e.bp, shared: S.shared, prefill: f ? { amount: f.amounts[0], date: f.dates[0], seen: seenText(f) || 'nothing clear' } : null,
+      saveLabel: 'Save and do the next one', save: (d) => run('adminRecordCash', d, 'Saving…'),
+      done: (r, d) => {
+        // What was read is kept on the payment, as "Read the proof" does: the reference and time help the money check.
+        if (f && r.payNo) runBg('adminSaveProofFacts', { no: r.payNo, facts: { amounts: f.amounts, dates: f.dates, times: f.times, ref: f.ref } });
+        S.quickDone.unshift(`${r.payNo} · ${e.bp} ${e.n} ${e.s} · ${R(d.amount)}`); S.shared = null; S.slipRead = null; S.slipBp = null;
+        toast(`${r.payNo} saved. Another admin (not you) confirms it.`); quickView();
+      } }, recDeps);
+    $('qk-form').scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
-  $('qk-q').focus();
+  const slipBox = async () => {
+    const box = $('qk-slip'); if (!box) return;
+    if (!S.shared) {
+      box.innerHTML = `<h2>Start from the slip</h2><label for="qk-f">Proof of payment (photo, screenshot or PDF)</label><input id="qk-f" type="file" accept="image/*,application/pdf">
+        <p class="muted">Or share it from WhatsApp into this app. It is read on this phone only.</p>`;
+      $('qk-f').onchange = () => { const f = $('qk-f').files[0]; if (f) { S.shared = f; S.slipRead = null; S.slipBp = null; slipBox(); } };
+      return;
+    }
+    const isImg = /^image\//.test(S.shared.type || '');
+    if (S.slipUrl && S.slipFor !== S.shared) { URL.revokeObjectURL(S.slipUrl); S.slipUrl = null; }
+    if (isImg && !S.slipUrl) { S.slipUrl = URL.createObjectURL(S.shared); S.slipFor = S.shared; }
+    const pic = isImg ? `<img class="qk-pic" src="${esc(S.slipUrl)}" alt="The slip">` : `<p class="muted">${esc(S.shared.name)}</p>`;
+    const closeBtn = '<button class="btn alt" type="button" id="qk-x">Close this slip</button><p class="muted">For a slip that is not a payment to the society, or not from one of our members. Nothing is saved.</p>';
+    if (!S.slipRead) {
+      box.innerHTML = `<h2>The slip</h2>${pic}<p class="muted" role="status">Reading the slip… (the first time takes longer)</p>`;
+      const file = S.shared;
+      try {
+        const text = await proofText(file, /\.pdf$/i.test(file.name || ''));
+        if (S.shared !== file) return;
+        S.slipRead = { facts: factsFrom(text), ...membersOn(text, S.roster, S.soc.name || SOCIETY_NAME) };
+      } catch (e) { if (S.shared !== file) return; S.slipRead = { error: true, facts: null, list: [] }; }
+      return slipBox();
+    }
+    const rd = S.slipRead, f = rd.facts, picked = S.slipBp;
+    const who = rd.list.map((x) => { const e = S.roster.find((m) => m.bp === x.bp) || { n: '', s: '' };
+      return `<div class="urow qk-sug"><span><b>${esc(x.bp)} · ${esc(e.n)} ${esc(e.s)}</b><br><span class="muted">${esc(x.why)}${e.st === 'waiting' ? ' · waiting list' : ''}</span></span><button class="mini" type="button" data-qkyes="${esc(x.bp)}">Yes</button></div>`; }).join('');
+    box.innerHTML = `<h2>The slip</h2>${pic}
+      ${rd.error ? '<p class="warn">Could not read this slip. Look at it yourself and search for the member below.</p>'
+        : `<p>${seenText(f) ? `Read: <b>${esc(seenText(f))}</b>` : 'No amount, date or reference could be read.'}</p>`}
+      ${picked ? `<p class="ok">✓ Recording it for ${esc(picked)} below.</p>` : rd.list.length ? `<h3>Is this the same person?</h3>${who}<p class="muted">Not them? Search for the member below.</p>`
+        : rd.error ? '' : '<p class="warn">No member\'s BP number, cellphone or name was found on the slip. Search for the member below, or close the slip.</p>'}
+      ${closeBtn}`;
+    box.querySelectorAll('[data-qkyes]').forEach((b) => { b.onclick = () => openForm(b.dataset.qkyes); });
+    $('qk-x').onclick = () => { S.shared = null; S.slipRead = null; S.slipBp = null; quickView(); };
+  };
+  $('qk-q').oninput = search;
+  $('qk-list').onclick = (ev) => { const b = ev.target.closest('[data-qk]'); if (b) openForm(b.dataset.qk); };
+  slipBox();
+  if (!S.shared) $('qk-q').focus();
 }
 /* ---------- contributions: who has contributed, money paid ahead, today ---------- */
 const plural = (n, one, many) => `${n} ${n === 1 ? one : (many || one + 's')}`;
@@ -1685,7 +1735,7 @@ function noticeView() {
   if ($('nt-rm')) $('nt-rm').onclick = (ev) => twoStep(ev.target, () => save('', 'Notice removed.'));
 }
 /** How-to videos for admins (made from made-up data: tests/demos/record.cjs). The member videos are on the member site. */
-const HOW = [['a-payment', 'Check a payment', 31], ['a-cash', 'Record cash given to an admin', 33], ['a-family', 'Approve a family change', 23], ['a-code', 'Send a member a new code', 29], ['a-payout', 'Pay a family', 33]];
+const HOW = [['a-payment', 'Check a payment', 31], ['a-slip', 'Record a proof from WhatsApp', 28], ['a-cash', 'Record cash given to an admin', 33], ['a-family', 'Approve a family change', 23], ['a-code', 'Send a member a new code', 29], ['a-payout', 'Pay a family', 33]];
 function howView() {
   const site = S.soc.memberUrl || '';
   view(`<section>${back()}<h1>How-to videos</h1><p class="muted">Short videos of the main tasks, with a voice and captions. Tap one to watch. The people and amounts are made up.</p>
