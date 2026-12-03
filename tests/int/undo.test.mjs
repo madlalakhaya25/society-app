@@ -42,8 +42,8 @@ test('the list: pairs of the same member and amount; full admins only', async ()
   assert.match(await errOf(C.call('adminDoubles', { sid: SID })), /full admins|Only full/);
   const r = await A.call('adminDoubles', { sid: SID });
   const keys = r.open.map((x) => x.key).sort();
-  assert.deepStrictEqual(keys, ['P-0001~P-0002', 'P-0005~P-0006']);
-  const x = r.open.find((o) => o.key === 'P-0001~P-0002');
+  assert.deepStrictEqual(keys, ['P-0001+P-0002', 'P-0005+P-0006']);
+  const x = r.open.find((o) => o.key === 'P-0001+P-0002');
   assert.deepStrictEqual([x.bp, x.sameFile, x.a.no, x.b.no, x.b.by, x.a.status], ['BP-0001', true, 'P-0001', 'P-0002', 'Admin B', 'confirmed']);
   // The first payment's credit paid L-0001; the second is still credit.
   const m = await doc('members/BP-0001');
@@ -67,8 +67,8 @@ test('undo: says what changes first, needs a reason, then takes the credit off a
   assert.strictEqual((await doc('ledger/pay-P-0002')).amount, 75, 'the payment\'s own entry stays');
   assert.match(await errOf(B.call('adminUndoPayment', { sid: SID, no: 'P-0002', reason: 'again' })), /already undid/);
   const list = await A.call('adminDoubles', { sid: SID });
-  assert.ok(!list.open.some((x) => x.key === 'P-0001~P-0002'));
-  const d = list.done.find((x) => x.key === 'P-0001~P-0002');
+  assert.ok(!list.open.some((x) => x.key === 'P-0001+P-0002'));
+  const d = list.done.find((x) => x.key === 'P-0001+P-0002');
   assert.deepStrictEqual([d.decision, d.undone, d.by], ['undone', 'P-0002', 'Admin A']);
 });
 
@@ -85,8 +85,8 @@ test('undo when the credit already paid a contribution: that contribution is owe
 test('both are real: the pair leaves the list, with who said so', async () => {
   await B.call('adminDoubleKeep', { sid: SID, a: 'P-0005', b: 'P-0006', note: 'two R75 on the statement' });
   const list = await A.call('adminDoubles', { sid: SID });
-  assert.ok(!list.open.some((x) => x.key === 'P-0005~P-0006'));
-  const d = list.done.find((x) => x.key === 'P-0005~P-0006');
+  assert.ok(!list.open.some((x) => x.key === 'P-0005+P-0006'));
+  const d = list.done.find((x) => x.key === 'P-0005+P-0006');
   assert.deepStrictEqual([d.decision, d.by, d.reason], ['both-real', 'Admin B', 'two R75 on the statement']);
   assert.match(await errOf(A.call('adminDoubleKeep', { sid: SID, a: 'P-0005', b: 'P-0001' })), /not for the same member/);
 });

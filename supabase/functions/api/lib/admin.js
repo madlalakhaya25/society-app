@@ -737,7 +737,7 @@ function owesOpen(m, c, society) {
 }
 
 /* ---------------- possible doubles: the list, "both are real", and undo ---------------- */
-const pairKey = (a, b) => [a, b].sort().join('~');
+const pairKey = (a, b) => [a, b].sort().join('+');
 const LIVE = ['confirmed', 'to-check'];
 const dblRow = (x) => ({ no: x.no, amount: Number(x.amount), paidOn: x.paidOn || '', items: x.items || [], by: x.recordedByName || 'the member',
   status: x.status, at: rules.whenMs(x.receivedAt) || null, file: x.file || '' });
