@@ -6,6 +6,7 @@ import { onCall, db, HttpsError } from './core.js';
 import { asAdmin } from './admin.js';
 import { VERSION } from './version.js';
 import { digestHex } from './codes.js';
+import * as ledger from './ledger.js';
 
 const DAY = 864e5;
 const dayKey = (ms) => new Date(ms + 2 * 3600e3).toISOString().slice(0, 10); // South African date
@@ -68,7 +69,7 @@ export const adminUsage = onCall(async (req) => {
   const { sid } = req.data || {};
   const { society } = await asAdmin(req, sid);
   const now = Date.now(), d24 = now - DAY, d7 = now - 7 * DAY;
-  const col = async (c) => (await db().collection(`societies/${sid}/${c}`).get()).docs.map((d) => ({ id: d.id, ...d.data() }));
+  const col = async (c) => (await db().collection(`societies/${sid}/${c}`).limit(ledger.LEDGER_MAX).get()).docs.map((d) => ({ id: d.id, ...d.data() }));
   const [members, seen, usage, payments, errors] = await Promise.all([col('members'), col('seen'), col('usage'), col('payments'), col('errors')]);
 
   const active = members.filter((m) => m.status === 'active');
@@ -117,7 +118,7 @@ export const adminInsights = onCall(async (req) => {
   const { admin, society } = await asAdmin(req, sid);
   if (!(society.owners || []).includes(admin.email)) throw new HttpsError('permission-denied', 'Only the society owner can see this.');
   const now = Date.now(), d7 = now - 7 * DAY, today = dayKey(now);
-  const col = async (c) => (await db().collection(`societies/${sid}/${c}`).get()).docs.map((d) => ({ id: d.id, ...d.data() }));
+  const col = async (c) => (await db().collection(`societies/${sid}/${c}`).limit(ledger.LEDGER_MAX).get()).docs.map((d) => ({ id: d.id, ...d.data() }));
   const [members, seen, usage, payments, errors, approvals, requests, logAll] = await Promise.all([
     col('members'), col('seen'), col('usage'), col('payments'), col('errors'), col('approvals'), col('requests'),
     db().collection(`societies/${sid}/log`).orderBy('at', 'desc').limit(3000).get().then((r) => r.docs.map((d) => d.data())),

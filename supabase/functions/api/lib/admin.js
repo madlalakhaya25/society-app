@@ -142,7 +142,7 @@ export const adminPopiaStats = onCall(async (req) => {
   const { admin, society } = await asAdmin(req, sid);
   if (!(society.owners || []).includes(admin.email)) throw new HttpsError('permission-denied', 'Only the society owner can see this.');
   const v = society.popiaVersion || '1';
-  const ms = (await db().collection(`societies/${sid}/members`).where('status', 'in', ['active', 'waiting']).get()).docs.map((d) => d.data());
+  const ms = (await db().collection(`societies/${sid}/members`).where('status', 'in', ['active', 'waiting']).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data());
   const act = ms.filter((m) => m.status === 'active');
   const rv = society.rulesVersion || null;
   const privOk = (m) => !!(m.popia && m.popia.version === v);
@@ -277,12 +277,12 @@ async function filePayment(sid, admin, society, { bp, items, amount, paidOn, met
   const fileHash = f ? await bytesHash(f.buf) : '';
   // Possible doubles: the same member and amount within 2 days or paid on the same date (a member upload and an admin, or two
   // admins, entering the same money). Kept on the payment for the admin who confirms it; the admin recording it is asked first.
-  const mine = (await db().collection(`societies/${sid}/payments`).where('bp', '==', member.bp).get()).docs.map((d) => d.data());
+  const mine = (await db().collection(`societies/${sid}/payments`).where('bp', '==', member.bp).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data());
   const doubles = rules.possibleDoubles({ bp: member.bp, amount: amt, paidOn }, mine).map(rules.doubleOf);
   if (!allowDup) {
     // The same proof sent twice, or a possible double: ask before saving it again.
     if (fileHash) {
-      const same = (await db().collection(`societies/${sid}/payments`).where('fileHash', '==', fileHash).get()).docs.map((d) => d.data()).find((x) => x.status !== 'rejected' && x.status !== 'undone');
+      const same = (await db().collection(`societies/${sid}/payments`).where('fileHash', '==', fileHash).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data()).find((x) => x.status !== 'rejected' && x.status !== 'undone');
       if (same) fail(`Possible duplicate: this proof was already used for ${same.no} (${same.bp}, R${same.amount}).`);
     }
     if (doubles.length) {
@@ -355,7 +355,7 @@ export const adminPaymentProof = onCall(async (req) => {
   const f = takeFile(file, MAX_PAY_BYTES, 'The file is too large (3 MB at most). Please use a photo or a smaller PDF.');
   const fileHash = await bytesHash(f.buf);
   if (allowDup !== true) {
-    const same = (await db().collection(`societies/${sid}/payments`).where('fileHash', '==', fileHash).get()).docs.map((d) => d.data()).find((x) => x.no !== no && x.status !== 'rejected' && x.status !== 'undone');
+    const same = (await db().collection(`societies/${sid}/payments`).where('fileHash', '==', fileHash).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data()).find((x) => x.no !== no && x.status !== 'rejected' && x.status !== 'undone');
     if (same) fail(`Possible duplicate: this proof was already used for ${same.no} (${same.bp}, R${same.amount}).`);
   }
   const path = `societies/${sid}/payments/${no}/${no} ${p.bp} proof-${Date.now()}${f.ext}`;
@@ -372,7 +372,7 @@ const depPub = (d) => ({ id: d.id, date: d.date, desc: d.desc, amount: d.amount,
 export const adminDeposits = onCall(async (req) => {
   const { sid } = req.data || {};
   await asAdmin(req, sid);
-  const all = (await db().collection(`societies/${sid}/deposits`).get()).docs.map((d) => depPub({ id: d.id, ...d.data() }));
+  const all = (await db().collection(`societies/${sid}/deposits`).limit(ledger.LEDGER_MAX).get()).docs.map((d) => depPub({ id: d.id, ...d.data() }));
   const open = all.filter((d) => d.status === 'open').sort((a, b) => String(a.date).localeCompare(String(b.date)));
   return { open, done: all.length - open.length, total: open.reduce((t, d) => t + Number(d.amount || 0), 0) };
 });
@@ -629,7 +629,7 @@ export const adminUpdateRequest = onCall(async (req) => {
     const id = String(idNumber || '').replace(/\D/g, '');
     if (!rules.saIdOk(id)) fail('Type the 13-digit ID number from the death certificate.');
     const idHash = await codes.digestHex('SHA-256', `${sid}|${id}`);
-    const dup = await db().collection(`societies/${sid}/requests`).where('idHash', '==', idHash).get();
+    const dup = await db().collection(`societies/${sid}/requests`).where('idHash', '==', idHash).limit(ledger.LEDGER_MAX).get();
     const clash = dup.docs.map((d) => d.data()).find((x) => x.no !== no && x.status !== 'rejected');
     if (clash) fail(`This ID number was already used on ${clash.no} (${clash.bp}). Check before approving.`);
     const cert = String(certName || '').replace(/\s+/g, ' ').trim().slice(0, 100);
@@ -694,7 +694,7 @@ export const adminReportDeath = onCall(async (req) => {
 /** A new contribution call is paid straight away for members whose credit covers it (for example after paying twice). */
 async function applyCredit(sid, callId, amount, society = {}, due = null) {
   if (!(amount > 0)) return 0;
-  const snap = await db().collection(`societies/${sid}/members`).where('credit', '>=', amount).get();
+  const snap = await db().collection(`societies/${sid}/members`).where('credit', '>=', amount).limit(ledger.LEDGER_MAX).get();
   let n = 0;
   for (const d of snap.docs) {
     const bp = d.data().bp;
@@ -911,13 +911,13 @@ export const adminCloseCall = onCall(async (req) => {
   if (c.open === false) fail(`${callId} is already closed.`);
   const amount = Number(c.amount || society.levy || 0);
   await applyCredit(sid, callId, amount, society, c.due);
-  const members = (await db().collection(`societies/${sid}/members`).where('status', '==', 'active').get()).docs.map((d) => d.data());
+  const members = (await db().collection(`societies/${sid}/members`).where('status', '==', 'active').limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data());
   const owing = members.filter((m) => rules.owesAtClose(m, { ...c, id: callId }, society));
   const dec = decisions && typeof decisions === 'object' ? decisions : {};
   const choice = (bp) => (['keep', 'remove'].includes(dec[bp]) ? dec[bp] : ['keep', 'remove'].includes(others) ? others : '');
   const missing = owing.filter((m) => !choice(m.bp));
   if (missing.length) fail(`Choose "keep owing" or "remove" for every member who has not paid ${callId}: ${missing.slice(0, 12).map((m) => m.bp).join(', ')}${missing.length > 12 ? ` and ${missing.length - 12} more` : ''}.`);
-  const waiting = new Set((await db().collection(`societies/${sid}/payments`).where('status', '==', 'to-check').get()).docs.map((d) => d.data())
+  const waiting = new Set((await db().collection(`societies/${sid}/payments`).where('status', '==', 'to-check').limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data())
     .filter((p) => (p.items || []).includes(callId)).map((p) => p.bp));
   const removing = owing.filter((m) => choice(m.bp) === 'remove');
   const blocked = removing.filter((m) => waiting.has(m.bp));
@@ -959,7 +959,7 @@ async function createMember(sid, society, { name, surname, cell }, { actor, acti
   const n = String(name || '').replace(/\s+/g, ' ').trim().slice(0, 60), s = String(surname || '').replace(/\s+/g, ' ').trim().slice(0, 40), c = codes.normCell(cell);
   if (n.length < 2 || s.length < 2) fail('Please enter the name and surname.');
   if (!c) fail('Please enter a 10-digit cellphone number.');
-  const dupe = (await db().collection(`societies/${sid}/members`).where('cell', '==', c).get()).docs.map((d) => d.data())
+  const dupe = (await db().collection(`societies/${sid}/members`).where('cell', '==', c).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data())
     .find((m) => m.status !== 'left' && rules.similarName(m.surname, s));
   if (dupe) { const e = new HttpsError('already-exists', 'A member with this cellphone and surname already exists.'); e.bp = dupe.bp; throw e; }
   const code = withCode ? newCode() : null;
@@ -1153,7 +1153,7 @@ export const adminRegExtend = onCall(async (req) => {
   const { admin } = await asAdmin(req, sid, { full: true });
   const d = Math.round(Number(days));
   if (!(d >= 1 && d <= 60)) fail('Choose 1 to 60 days.');
-  const snap = await db().collection(`societies/${sid}/members`).where('status', '==', 'active').get();
+  const snap = await db().collection(`societies/${sid}/members`).where('status', '==', 'active').limit(ledger.LEDGER_MAX).get();
   const b = db().batch();
   let n = 0;
   for (const doc of snap.docs) {
@@ -1178,7 +1178,7 @@ async function applyHolds(sid, now = Date.now()) {
   // first, so nobody with enough credit is put on hold (for example credit an admin added after the call opened).
   const soc = (await db().doc(`societies/${sid}`).get()).data() || {};
   for (const c of calls) await applyCredit(sid, c.id, Number(c.amount || soc.levy || 0), soc, c.due);
-  const [mSnap, sSnap] = await Promise.all([db().collection(`societies/${sid}/members`).where('status', '==', 'active').get(), db().doc(`societies/${sid}`).get()]);
+  const [mSnap, sSnap] = await Promise.all([db().collection(`societies/${sid}/members`).where('status', '==', 'active').limit(ledger.LEDGER_MAX).get(), db().doc(`societies/${sid}`).get()]);
   const members = mSnap.docs.map((d) => d.data());
   const due = rules.holdsDue(members.filter((m) => !m.onHold), calls, now, sSnap.data() || {});
   // A hold for a contribution that was due before the member joined is lifted: they do not owe it (decided 2 Dec).
