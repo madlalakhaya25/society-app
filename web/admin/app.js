@@ -364,7 +364,7 @@ function readoutHtml(x) {
   const day = (d) => fmtDate(new Date(d + 'T12:00:00'));
   // One line on the card (it must stay under 700px); the full reading opens with a tap.
   const bit = (v, t) => `<span class="ro-${v}">${mark[v]} ${esc(t)}</span>`;
-  const line = [bit(c.amount, f.amounts.length ? f.amounts.map(R).join(', ') : 'amount'), bit(c.date, (f.dates || []).length ? day(f.dates[0]) : 'date'), bit(c.ref, (f.refs || []).length ? f.refs[0] : 'reference')].join(' · ');
+  const line = [bit(c.amount, f.amounts.length ? f.amounts.map(R).join(', ') : 'amount'), bit(c.date, (f.dates || []).length ? day(f.dates[0]).replace(/ \d{4}$/, '') : 'date'), bit(c.ref, (f.refs || []).length ? f.refs[0] : 'ref')].join(' · ');
   return `<details class="fold ro-fold"><summary>Slip: ${line}</summary><ul class="ro">${row('a', c.amount, 'Amount', f.amounts.map(R).join(', '))}${row('r', c.ref, 'Reference', (f.refs || []).join(', '))}${row('d', c.date, 'Date', (f.dates || []).map(day).join(', '))}${(f.times || []).length ? `<li><b>·</b> Time: ${esc(f.times.join(', '))}</li>` : ''}${f.ref ? `<li><b>·</b> Reference typed by the payer: ${esc(f.ref)}</li>` : ''}</ul>
     <p class="muted">Machine reading can be wrong. Always look at the proof yourself.</p></details>`;
 }

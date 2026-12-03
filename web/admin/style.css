@@ -259,7 +259,7 @@ textarea{width:100%;padding:10px 12px;font:15px/1.4 ui-monospace,Menlo,monospace
 .imp-tip .mini{flex:none;min-width:84px;min-height:44px}
 #fam-all{margin-top:8px}
 .card.pay h2{font-size:19px}
-.pthumb{display:block;width:100%;height:130px;padding:0;margin:8px 0;border:2px solid var(--line);border-radius:12px;background:var(--page);overflow:hidden;cursor:zoom-in;font:inherit;color:var(--navy);font-weight:700}
+.pthumb{display:block;width:100%;height:110px;padding:0;margin:8px 0;border:2px solid var(--line);border-radius:12px;background:var(--page);overflow:hidden;cursor:zoom-in;font:inherit;color:var(--navy);font-weight:700}
 .pthumb img{width:100%;height:100%;object-fit:cover;display:block}
 .pthumb .pth{display:flex;align-items:center;justify-content:center;height:100%;color:var(--muted);font-size:15px}
 .pthumb.nothumb{display:flex;align-items:center;justify-content:center;height:100%;color:var(--navy);font-size:15px;text-decoration:underline}
@@ -377,5 +377,5 @@ ul.plan li b{display:inline-block;width:1.4em}
 .qk-sug .mini{flex:none}
 /* Possible doubles and a slip amount that differs (1.58.0): compact, so the payment card stays under 700px. */
 .warn.dbl{padding:8px 10px;font-size:14px;margin-top:6px}
-.ro-fold summary{font-size:14px;cursor:pointer}
+.ro-fold summary{font-size:14px;cursor:pointer;min-height:44px;display:flex;align-items:center;gap:4px}
 .ro-fold summary .ro-ok{color:var(--ok)}.ro-fold summary .ro-differs{color:var(--bad)}.ro-fold summary .ro-none{color:var(--muted)}
