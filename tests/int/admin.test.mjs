@@ -134,7 +134,9 @@ test('a person who died cannot be removed; removed people stay on record; an adm
 
 test('cash: the admin who recorded it cannot confirm it', async () => {
   await seed({ [`societies/${SID}/calls/L-9000`]: { id: 'L-9000', open: true, person: 'Test Person', amount: 65, openedAt: new Date(), due: new Date(Date.now() + 48 * 36e5) } });
-  const { payNo } = await A.call('adminRecordCash', { sid: SID, bp: 'BP-0001', items: ['L-9000'], amount: 65, paidOn: '2026-11-20' });
+  // BP-0001 paid R65 in the test above, minutes ago: a possible double, so the admin is asked first and says "Save anyway".
+  assert.match(await errOf(A.call('adminRecordCash', { sid: SID, bp: 'BP-0001', items: ['L-9000'], amount: 65, paidOn: '2026-11-20' })), /Possible duplicate: BP-0001 already has P-\d+ for R65 \(from the member, less than an hour ago\)\. Same slip\?/);
+  const { payNo } = await A.call('adminRecordCash', { sid: SID, bp: 'BP-0001', items: ['L-9000'], amount: 65, paidOn: '2026-11-20', allowDup: true });
   assert.match(await errOf(A.call('adminDecidePayment', { sid: SID, no: payNo, decision: 'confirmed' })), /different admin/);
   await B.call('adminDecidePayment', { sid: SID, no: payNo, decision: 'confirmed' });
 });
