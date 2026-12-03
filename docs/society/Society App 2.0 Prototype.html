@@ -1,0 +1,768 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Society App 2.0 Prototype</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap">
+<style>
+/* Layout: a studio table. Screen list and notes on the left; the device (phone, or a laptop for wide admin screens) on the right. Below 900px the device comes first.
+   Look: every colour is taken from the Busizwe Phuthuma logo: deep navy #002F57, blue #2B70A4, orange #CC842C, gold #EBB963, silver-blue #A7D0ED and white. */
+:root{
+  --ground:#E8EEF4; --paper:#FFFFFF; --tint:#F2F6FA; --ink:#0B1D33; --soft:#556579; --line:#D7E1EA;
+  --brand:#002F57; --brand-2:#2B70A4; --brand-ink:#FFFFFF; --gold:#CC842C; --gold-2:#EBB963; --gold-soft:#FBF0DC; --gold-ink:#8A5512;
+  --ok:#178049; --ok-soft:#E1F4E8; --warn:#9A5B00; --warn-soft:#FCEED6; --bad:#B42318; --bad-soft:#FDEBE9;
+  --money:#A8661A; --money-soft:#FBEEDB; --fam:#1E6B8F; --fam-soft:#E1F0F8; --death:#4B4E7A; --death-soft:#ECEDF5; --help:#2B70A4; --help-soft:#E3F0FA;
+  --phone:#071A2E; --shadow:0 1px 2px rgba(0,47,87,.07),0 6px 18px rgba(0,47,87,.07);
+  --f-display:"Plus Jakarta Sans","Segoe UI",system-ui,sans-serif; --f-body:"Inter","Segoe UI",system-ui,sans-serif;
+  --r-s:10px; --r-m:18px; --r-l:24px;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --ground:#06111F; --paper:#10203A; --tint:#0A1729; --ink:#E7EFF7; --soft:#A2B3C6; --line:#22385A;
+  --brand:#A7D0ED; --brand-2:#6FA6D3; --brand-ink:#06111F; --gold:#EBB963; --gold-2:#F3CE8A; --gold-soft:#33260F; --gold-ink:#F3CE8A;
+  --ok:#5CCB8C; --ok-soft:#143322; --warn:#F2B866; --warn-soft:#382A10; --bad:#F2867B; --bad-soft:#3A1915;
+  --money:#EBB963; --money-soft:#33260F; --fam:#8CC6EA; --fam-soft:#0E2A40; --death:#B8BBE6; --death-soft:#1F2340; --help:#A7D0ED; --help-soft:#10294A;
+  --phone:#02070E; --shadow:0 1px 2px rgba(0,0,0,.4),0 8px 22px rgba(0,0,0,.35); color-scheme:dark}}
+:root[data-theme="dark"]{
+  --ground:#06111F; --paper:#10203A; --tint:#0A1729; --ink:#E7EFF7; --soft:#A2B3C6; --line:#22385A;
+  --brand:#A7D0ED; --brand-2:#6FA6D3; --brand-ink:#06111F; --gold:#EBB963; --gold-2:#F3CE8A; --gold-soft:#33260F; --gold-ink:#F3CE8A;
+  --ok:#5CCB8C; --ok-soft:#143322; --warn:#F2B866; --warn-soft:#382A10; --bad:#F2867B; --bad-soft:#3A1915;
+  --money:#EBB963; --money-soft:#33260F; --fam:#8CC6EA; --fam-soft:#0E2A40; --death:#B8BBE6; --death-soft:#1F2340; --help:#A7D0ED; --help-soft:#10294A;
+  --phone:#02070E; --shadow:0 1px 2px rgba(0,0,0,.4),0 8px 22px rgba(0,0,0,.35); color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--ground);color:var(--ink);font:15px/1.5 var(--f-body);padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:20px 40px}
+.wrap{max-width:1160px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:32px;align-items:start}
+.wrap.wide{grid-template-columns:minmax(0,1fr)}
+@media (max-width:900px){.wrap{grid-template-columns:minmax(0,1fr)}.stage{order:-1}}
+h1,h2,h3{font-family:var(--f-display);text-wrap:balance;margin:0;letter-spacing:-.01em}
+.i{width:20px;height:20px;flex:none;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.eyebrow{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--gold-ink)}
+header.top h1{font-size:30px;line-height:1.15;margin:4px 0 8px}
+header.top p{color:var(--soft);max-width:62ch;margin:0}
+.journeys{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0 12px}
+.journeys button{display:inline-flex;align-items:center;gap:8px;font:600 14px var(--f-body);border:1px solid var(--line);background:var(--paper);color:var(--ink);border-radius:999px;padding:9px 16px;cursor:pointer;min-height:42px}
+.journeys button[aria-pressed="true"]{background:var(--brand);color:var(--brand-ink);border-color:var(--brand)}
+.groups{display:flex;flex-direction:column;gap:6px;margin:0 0 16px}
+.grp{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+.grp>span{font-size:12px;font-weight:700;color:var(--soft);width:96px;flex:none}
+.grp button{font:500 13px var(--f-body);border:0;background:transparent;color:var(--soft);padding:6px 9px;border-radius:8px;cursor:pointer}
+.grp button:hover{background:var(--paper);color:var(--ink)}
+.grp button[aria-current="true"]{background:var(--gold-soft);color:var(--gold-ink);font-weight:700}
+.notes{background:var(--paper);border:1px solid var(--line);border-radius:var(--r-l);padding:20px 22px;box-shadow:var(--shadow)}
+.notes h2{font-size:20px;margin:4px 0 10px}
+.notes ul{margin:0;padding-left:20px}
+.notes li{margin:6px 0;max-width:64ch}
+.notes .why{margin:14px 0 0;padding:12px 14px;border-radius:var(--r-s);background:var(--tint);color:var(--soft);font-size:14px}
+.notes .why b{color:var(--ink)}
+.pager{display:flex;justify-content:space-between;gap:8px;margin-top:14px}
+.pager button{font:600 13px var(--f-body);border:1px solid var(--line);background:var(--paper);color:var(--ink);border-radius:10px;padding:8px 12px;cursor:pointer}
+.legend{margin-top:14px;font-size:13px;color:var(--soft)}
+/* devices */
+.stage{position:sticky;top:16px}
+.wrap.wide .stage{position:static}
+.phone{width:100%;max-width:400px;margin:0 auto;background:var(--phone);border-radius:44px;padding:11px;box-shadow:0 24px 60px rgba(10,20,40,.22)}
+.screen{position:relative;background:var(--tint);border-radius:34px;height:760px;max-height:calc(100vh - 80px);min-height:560px;overflow:hidden;display:flex;flex-direction:column}
+.laptop{width:100%;background:var(--phone);border-radius:18px;padding:10px;box-shadow:0 24px 60px rgba(10,20,40,.22)}
+.laptop .screen{border-radius:10px;height:620px;max-height:none}
+.bar{display:flex;align-items:center;gap:10px;padding:16px 18px 12px;background:var(--paper)}
+.bead{height:6px;flex:none;background:conic-gradient(from 135deg at 50% 0,var(--gold) 0 90deg,transparent 0) 0 0/12px 6px repeat-x,conic-gradient(from 315deg at 50% 100%,var(--brand) 0 90deg,transparent 0) 6px 0/12px 6px repeat-x,var(--gold-soft)}
+.logo{width:36px;height:36px;border-radius:50%;background:radial-gradient(circle at 35% 30%,var(--brand-2),var(--brand));color:var(--brand-ink);display:grid;place-items:center;font:800 13px var(--f-display);flex:none;box-shadow:0 0 0 2px var(--gold-soft),0 0 0 3px var(--gold)}
+.bar b{font-family:var(--f-display);font-size:16px;line-height:1.1}
+.bar small{display:block;color:var(--soft);font-size:12px}
+.bar .who{margin-left:auto;font-size:12px;color:var(--soft);text-align:right}
+.body{flex:1;overflow:auto;padding:16px;display:flex;flex-direction:column;gap:12px}
+.body>*{flex-shrink:0}
+.nav{display:flex;background:var(--paper);border-top:1px solid var(--line);padding:4px 6px 8px}
+.nav button{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;border:0;background:none;padding:8px 2px;font:600 11px var(--f-body);color:var(--soft);cursor:pointer;border-radius:12px;position:relative}
+.nav button .i{width:22px;height:22px}
+.nav button[aria-current="true"]{color:var(--brand)}
+.nav button[aria-current="true"]::before{content:"";position:absolute;top:2px;width:44px;height:30px;border-radius:15px;background:var(--gold-soft);z-index:0}
+.nav button>*{position:relative;z-index:1}
+.nav .dot{position:absolute;top:6px;right:calc(50% - 16px);width:8px;height:8px;border-radius:50%;background:var(--bad);z-index:2}
+/* building blocks */
+.card{background:var(--paper);border-radius:var(--r-m);padding:16px;border:1px solid var(--line);box-shadow:var(--shadow)}
+.hero{position:relative;overflow:hidden;background:linear-gradient(160deg,var(--brand-2),var(--brand) 60%);color:var(--brand-ink);border-radius:var(--r-m);padding:22px 18px 26px}
+.hero::after{content:"";position:absolute;left:0;right:0;bottom:0;height:8px;background:conic-gradient(from 135deg at 50% 0,var(--gold) 0 90deg,transparent 0) 0 0/14px 8px repeat-x}
+.hero h2{font-size:23px;line-height:1.15;margin-bottom:6px}
+.hero p{margin:0;opacity:.92}
+.facts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.fact{background:var(--paper);border:1px solid var(--line);border-radius:var(--r-s);padding:12px;box-shadow:var(--shadow)}
+.fact b{display:block;font:800 22px var(--f-display);color:var(--brand)}
+.fact span{font-size:13px;color:var(--soft)}
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:52px;border-radius:14px;border:0;background:var(--brand);color:var(--brand-ink);font:700 16px var(--f-body);cursor:pointer;padding:0 16px;text-align:center;transition:transform .12s ease,filter .12s ease;box-shadow:0 2px 0 rgba(0,0,0,.12)}
+.btn:active,.tile:active,.inbox:active,.mini:active{transform:scale(.97)}
+.btn.alt{background:var(--paper);color:var(--brand);border:2px solid var(--brand);box-shadow:none}
+.btn.gold{background:linear-gradient(180deg,var(--gold-2),var(--gold));color:#1B1206}
+.btn.ok{background:var(--ok);color:#fff}
+.btn.bad{background:var(--paper);color:var(--bad);border:2px solid var(--bad);box-shadow:none}
+.btn.wa{background:#1F8A4C;color:#fff}
+.btn.sm{min-height:46px;font-size:14px}
+.row{display:flex;gap:8px}
+.row>*{flex:1;min-width:0}
+.link{background:none;border:0;color:var(--brand);font:600 14px var(--f-body);text-decoration:underline;cursor:pointer;padding:10px 0;min-height:44px;text-align:center}
+.muted{color:var(--soft);font-size:14px;margin:0}
+.title{font-size:23px;line-height:1.2}
+.stepper{display:flex;gap:6px}
+.stepper i{flex:1;height:6px;border-radius:3px;background:var(--line);overflow:hidden;position:relative}
+.stepper i.on::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,var(--gold),var(--gold-2));animation:fill .5s ease both}
+@keyframes fill{from{transform:translateX(-100%)}to{transform:none}}
+label.f{display:block;font-weight:600;font-size:14px;margin:0 0 6px}
+input.f,select.f{width:100%;min-height:52px;border-radius:12px;border:2px solid var(--line);background:var(--paper);color:var(--ink);font:16px var(--f-body);padding:0 14px}
+input.f:focus,select.f:focus,button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.hint{color:var(--soft);font-size:13px;margin:6px 0 0}
+.chk{display:flex;gap:12px;align-items:flex-start;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--paper);cursor:pointer}
+.chk input{width:22px;height:22px;margin:2px 0 0;accent-color:var(--brand);flex:none}
+.chip{display:inline-flex;align-items:center;gap:4px;font:700 12px var(--f-body);border-radius:999px;padding:4px 10px;white-space:nowrap}
+.chip.ok{background:var(--ok-soft);color:var(--ok)}.chip.warn{background:var(--warn-soft);color:var(--warn)}.chip.bad{background:var(--bad-soft);color:var(--bad)}.chip.info{background:var(--gold-soft);color:var(--gold-ink)}
+.line{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+.line:last-child{border-bottom:0}
+.line .m{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-weight:800;color:var(--brand);background:var(--tint);flex:none}
+.line .m .i{width:17px;height:17px}
+.line .m.yes{background:var(--ok-soft);color:var(--ok)}.line .m.no{background:transparent;border:2px dashed var(--line);color:var(--soft)}.line .m.att{background:var(--warn-soft);color:var(--warn)}.line .m.star{background:var(--gold-soft);color:var(--gold-ink)}
+.line .t{flex:1;min-width:0}
+.line .t small{display:block;color:var(--soft);font-size:13px}
+.line b{white-space:nowrap;font-variant-numeric:tabular-nums}
+.status{border-radius:var(--r-m);padding:16px;display:flex;flex-direction:column;gap:10px;position:relative;overflow:hidden}
+.status.owe{background:linear-gradient(160deg,var(--gold-soft),var(--paper));border:1px solid var(--gold)}
+.status.ok{background:linear-gradient(160deg,var(--ok-soft),var(--paper));border:1px solid var(--ok)}
+.status.bad{background:linear-gradient(160deg,var(--bad-soft),var(--paper));border:1px solid var(--bad)}
+.status h3{font-size:19px;line-height:1.25}
+.status .chip{align-self:flex-start}
+.big{font:800 30px var(--f-display);color:var(--brand);font-variant-numeric:tabular-nums}
+.ref{display:flex;align-items:center;gap:10px;border:2px dashed var(--gold);border-radius:14px;padding:12px;background:var(--gold-soft)}
+.ref b{font:800 22px var(--f-display);letter-spacing:.04em;flex:1}
+.mini{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--brand);background:var(--paper);color:var(--brand);border-radius:999px;padding:8px 14px;font:700 13px var(--f-body);cursor:pointer;min-height:40px;transition:transform .12s ease}
+.mini.on,.mini.done{background:var(--brand);color:var(--brand-ink)}
+.mini.done{background:var(--ok);border-color:var(--ok);color:#fff}
+.kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 14px;font-size:14px;margin:0}
+.kv dt{color:var(--soft)}.kv dd{margin:0;font-weight:600;text-align:right}
+.track{display:flex;gap:6px;align-items:flex-start;font-size:12px;color:var(--soft);position:relative}
+.track span{flex:1;text-align:center;position:relative}
+.track span:not(:last-child)::after{content:"";position:absolute;top:6px;left:calc(50% + 10px);right:calc(-50% + 10px);height:2px;background:var(--line)}
+.track span.done:not(:last-child)::after{background:var(--ok)}
+.track i{width:14px;height:14px;border-radius:50%;background:var(--line);display:inline-block;margin-bottom:4px}
+.track .done i{background:var(--ok)}.track .now i{background:var(--gold);box-shadow:0 0 0 0 var(--gold);animation:pulse 1.6s ease-out infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(204,132,44,.6)}100%{box-shadow:0 0 0 10px rgba(204,132,44,0)}}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tile{display:flex;flex-direction:column;align-items:flex-start;gap:8px;background:var(--paper);border:1px solid var(--line);border-radius:16px;padding:14px;text-align:left;font:700 14px var(--f-body);color:var(--ink);cursor:pointer;min-height:64px;box-shadow:var(--shadow);transition:transform .12s ease}
+.tile small{display:block;font-weight:500;color:var(--soft);margin-top:-4px}
+.ico{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;flex:none}
+.ico.money{background:var(--money-soft);color:var(--money)}.ico.fam{background:var(--fam-soft);color:var(--fam)}.ico.death{background:var(--death-soft);color:var(--death)}.ico.help{background:var(--help-soft);color:var(--help)}.ico.brand{background:var(--tint);color:var(--brand)}.ico.alert{background:var(--bad-soft);color:var(--bad)}
+.inbox{display:flex;align-items:center;gap:12px;background:var(--paper);border:1px solid var(--line);border-radius:16px;padding:12px 14px;cursor:pointer;text-align:left;width:100%;font:inherit;color:inherit;box-shadow:var(--shadow);transition:transform .12s ease}
+.inbox .n{margin-left:auto;background:var(--gold);color:#1B1206;border-radius:999px;min-width:28px;height:28px;display:grid;place-items:center;font-weight:800;flex:none;padding:0 6px}
+.inbox.zero .n{background:var(--line);color:var(--soft)}
+.prog{height:10px;border-radius:5px;background:var(--line);overflow:hidden}
+.prog i{display:block;height:100%;background:linear-gradient(90deg,var(--gold),var(--gold-2));border-radius:5px;transition:width .9s cubic-bezier(.2,.8,.2,1)}
+.proof{height:120px;border-radius:12px;background:repeating-linear-gradient(135deg,var(--tint) 0 10px,var(--line) 10px 12px);display:grid;place-items:center;color:var(--soft);font-size:13px}
+.tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px}
+.tabs button{background:var(--paper);color:var(--soft);border-radius:999px;padding:8px 13px;font:600 13px var(--f-body);white-space:nowrap;cursor:pointer;border:1px solid var(--line)}
+.tabs button[aria-pressed="true"]{background:var(--brand);color:var(--brand-ink);border-color:var(--brand)}
+details.faq{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+details.faq summary{font-weight:700;cursor:pointer}
+details.faq p{margin:8px 0 0;color:var(--soft);font-size:14px}
+.menu{display:flex;flex-direction:column}
+.menu button{display:flex;align-items:center;gap:12px;border:0;border-bottom:1px solid var(--line);background:none;color:var(--ink);font:600 15px var(--f-body);padding:12px 4px;cursor:pointer;text-align:left}
+.menu button>span:last-child{margin-left:auto;color:var(--soft)}
+.menu button:last-child{border-bottom:0}
+.swatches{display:flex;gap:8px}
+.swatches i{width:36px;height:36px;border-radius:10px;border:2px solid var(--line)}
+.pin{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.pin button{min-height:56px;border-radius:14px;border:1px solid var(--line);background:var(--paper);color:var(--ink);font:700 20px var(--f-display);cursor:pointer;box-shadow:var(--shadow)}
+.meter{display:flex;flex-direction:column;gap:4px}
+.split{display:grid;grid-template-columns:300px minmax(0,1fr);gap:12px;height:100%}
+.split .list{display:flex;flex-direction:column;gap:8px;overflow:auto;min-width:0}
+.split .detail{overflow:auto;display:flex;flex-direction:column;gap:12px;min-width:0}
+.sel{outline:2px solid var(--gold);outline-offset:-2px}
+.hsearch{display:flex;gap:8px;align-items:center;background:var(--paper);border:2px solid var(--line);border-radius:16px;padding:4px 4px 4px 12px;box-shadow:var(--shadow)}
+.hsearch .i{color:var(--soft)}
+.hsearch input{flex:1;min-width:0;border:0;background:transparent;color:var(--ink);font:16px var(--f-body);min-height:44px;outline:none}
+.hsearch button{min-height:44px;border:0;border-radius:12px;background:var(--brand);color:var(--brand-ink);font:700 15px var(--f-body);padding:0 16px;cursor:pointer}
+.backbtn{align-self:flex-start;display:inline-flex;align-items:center;gap:4px;min-height:44px;padding:0 16px 0 10px;border:1px solid var(--line);border-radius:999px;background:var(--paper);color:var(--brand);font:700 15px var(--f-body);cursor:pointer;box-shadow:var(--shadow)}
+/* delight: the bead-ring loader, the drawn tick, the bead burst, counting numbers */
+.loader{position:absolute;inset:0;display:grid;place-items:center;background:var(--tint);z-index:4}
+.loader .ring{position:relative;width:86px;height:86px}
+.loader .ring span{position:absolute;left:50%;top:50%;width:10px;height:10px;margin:-5px;border-radius:50%;background:var(--gold);transform:rotate(calc(var(--k) * 30deg)) translateY(-36px);animation:beadfade 1.2s linear infinite;animation-delay:calc(var(--k) * .1s - 1.2s)}
+.loader .ring span:nth-child(even){background:var(--brand)}
+.loader .ring .logo{position:absolute;inset:23px;width:auto;height:auto;font-size:14px}
+.loader p{margin:10px 0 0;color:var(--soft);font-size:13px;text-align:center}
+@keyframes beadfade{0%{opacity:1;scale:1.15}100%{opacity:.15;scale:.7}}
+.skel{display:flex;flex-direction:column;gap:12px;padding:16px}
+.skel i{display:block;height:64px;border-radius:16px;background:linear-gradient(90deg,var(--line) 0 40%,var(--paper) 50%,var(--line) 60% 100%) 0 0/300% 100%;animation:shim 1.1s linear infinite}
+.skel i:first-child{height:110px}
+@keyframes shim{from{background-position:100% 0}to{background-position:0 0}}
+.tick{width:56px;height:56px}
+.tick circle{fill:var(--ok);transform-origin:center;animation:pop .35s ease-out both}
+.tick path{fill:none;stroke:#fff;stroke-width:4;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:40;stroke-dashoffset:40;animation:draw .45s .25s ease-out forwards}
+@keyframes pop{from{transform:scale(.4);opacity:0}to{transform:none;opacity:1}}
+@keyframes draw{to{stroke-dashoffset:0}}
+.burst{position:absolute;width:10px;height:10px;border-radius:50%;pointer-events:none;z-index:6;animation:burst .9s ease-out forwards}
+@keyframes burst{from{transform:translate(0,0) scale(1);opacity:1}to{transform:translate(var(--dx),var(--dy)) scale(.4);opacity:0}}
+.toast{position:fixed;left:50%;bottom:max(24px,env(safe-area-inset-bottom,0px));transform:translateX(-50%);display:flex;align-items:center;gap:8px;background:var(--ink);color:var(--paper);padding:10px 16px;border-radius:999px;font-weight:600;font-size:14px;z-index:9;animation:up .25s ease-out}
+@keyframes up{from{transform:translate(-50%,12px);opacity:0}to{transform:translate(-50%,0);opacity:1}}
+.demo{font-size:12px;color:var(--soft);text-align:center}
+/* Look samples: the same screens with a different accent (and, for Earth, a different society palette) */
+.looks{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 14px}
+.looks>span{font-size:12px;font-weight:700;color:var(--soft);width:96px;flex:none}
+.looks button{display:inline-flex;align-items:center;gap:8px;font:600 13px var(--f-body);border:1px solid var(--line);background:var(--paper);color:var(--ink);border-radius:999px;padding:6px 12px 6px 6px;cursor:pointer;min-height:38px}
+.looks button[aria-pressed="true"]{border-color:var(--gold);box-shadow:0 0 0 2px var(--gold-soft)}
+.looks i{width:26px;height:26px;border-radius:50%;flex:none}
+.looks .lk-beads{background:conic-gradient(from 135deg at 50% 0,#CC842C 0 90deg,transparent 0) 0 0/8px 13px repeat-x,#002F57}
+.looks .lk-shweshwe{background:radial-gradient(circle,#EBB963 1.3px,transparent 1.7px) 0 0/6px 6px,#002F57}
+.looks .lk-shweshwe-gold{background:radial-gradient(circle,#002F57 1.3px,transparent 1.7px) 0 0/6px 6px,#EBB963}
+.looks .lk-calm{background:linear-gradient(#fff 0 0) center/100% 3px no-repeat,linear-gradient(#EBB963 0 0) center 70%/100% 3px no-repeat,#F2F6FA;border:1px solid #D7E1EA}
+.looks .lk-sky{background:repeating-linear-gradient(90deg,#A7D0ED 0 5px,#2B70A4 5px 10px,#EBB963 10px 12px)}
+.lookdesc{margin:-6px 0 14px;color:var(--soft);font-size:13px;max-width:64ch}
+:root[data-look="calm"] .bead{height:3px;background:var(--gold)}
+:root[data-look="calm"] .hero{background:var(--brand)}
+:root[data-look="calm"] .hero::after{display:none}
+:root[data-look="calm"] .logo{box-shadow:none}
+:root[data-look="calm"] .card,:root[data-look="calm"] .tile,:root[data-look="calm"] .inbox,:root[data-look="calm"] .fact{box-shadow:none}
+:root[data-look="calm"] .status.owe,:root[data-look="calm"] .status.ok,:root[data-look="calm"] .status.bad{background:var(--paper)}
+:root[data-look="sky"]{--brand:#1F5F94;--brand-2:#2B70A4;--tint:#F0F7FC;--ground:#E3EFF8;--line:#CFE2F0;--gold:#CC842C;--gold-2:#EBB963}
+:root[data-look="sky"] .bead{height:8px;background:repeating-linear-gradient(90deg,#A7D0ED 0 14px,#2B70A4 14px 28px,#EBB963 28px 32px)}
+:root[data-look="sky"] .hero{background:linear-gradient(160deg,#2B70A4,#1F5F94 55%,#002F57)}
+:root[data-look="sky"] .hero::after{height:8px;background:repeating-linear-gradient(90deg,#A7D0ED 0 14px,#EBB963 14px 18px)}
+:root[data-look="sky"] .logo{box-shadow:0 0 0 2px #fff,0 0 0 4px #A7D0ED}
+/* Shweshwe, gold dots on navy */
+:root[data-look="shweshwe"] .bead{height:10px;background:radial-gradient(circle,#EBB963 1.2px,transparent 1.6px) 0 0/8px 8px,#002F57}
+:root[data-look="shweshwe"] .hero{background:radial-gradient(circle,rgba(235,185,99,.38) 1px,transparent 1.5px) 0 0/10px 10px,linear-gradient(160deg,#2B70A4,#002F57)}
+:root[data-look="shweshwe"] .hero::after{height:10px;background:radial-gradient(circle,#002F57 1.4px,transparent 1.8px) 0 0/10px 10px,linear-gradient(90deg,#CC842C,#EBB963)}
+:root[data-look="shweshwe"] .logo{box-shadow:0 0 0 2px #EBB963,0 0 0 4px #002F57}
+/* Shweshwe, navy dots on gold */
+:root[data-look="shweshwe-gold"] .bead{height:10px;background:radial-gradient(circle,#002F57 1.2px,transparent 1.6px) 0 0/8px 8px,#EBB963}
+:root[data-look="shweshwe-gold"] .hero{color:#002F57;background:radial-gradient(circle,rgba(0,47,87,.22) 1px,transparent 1.5px) 0 0/10px 10px,linear-gradient(160deg,#F3CE8A,#EBB963 55%,#D99A45)}
+:root[data-look="shweshwe-gold"] .hero p{opacity:1}
+:root[data-look="shweshwe-gold"] .hero::after{height:10px;background:radial-gradient(circle,#EBB963 1.4px,transparent 1.8px) 0 0/10px 10px,#002F57}
+:root[data-look="shweshwe-gold"] .logo{box-shadow:0 0 0 2px #002F57,0 0 0 4px #EBB963}
+/* theme choice inside the app */
+.themes{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.theme{display:flex;flex-direction:column;align-items:flex-start;gap:8px;border:2px solid var(--line);border-radius:14px;background:var(--paper);color:var(--ink);font:700 13px var(--f-body);padding:10px;cursor:pointer;text-align:left}
+.theme i{width:100%;height:30px;border-radius:8px}
+.theme[aria-pressed="true"]{border-color:var(--gold);box-shadow:0 0 0 3px var(--gold-soft)}
+.theme[aria-pressed="true"]::after{content:"✓ In use";font-size:12px;color:var(--ok)}
+.looks.more{margin-top:-6px}
+.looks.more button{font-size:12px;min-height:32px;padding:4px 10px 4px 4px}
+.looks.more i{width:22px;height:22px}
+
+/* 5. Ndebele: painted blocks with dark outlines, bold offset shadows */
+.looks .lk-ndebele{background:linear-gradient(90deg,#CC842C 0 33%,#002F57 33% 40%,#EBB963 40% 66%,#002F57 66% 73%,#2B70A4 73%);border:2px solid #002F57}
+:root[data-look="ndebele"] .bead{height:14px;border-block:3px solid #002F57;background:repeating-linear-gradient(90deg,#CC842C 0 14px,#002F57 14px 18px,#fff 18px 30px,#002F57 30px 34px,#EBB963 34px 48px,#002F57 48px 52px,#2B70A4 52px 66px,#002F57 66px 70px)}
+:root[data-look="ndebele"] .hero{border-radius:8px;padding-right:76px;background:linear-gradient(#002F57 0 0) right 26px top 24px/18px 18px no-repeat,linear-gradient(#002F57 0 0) right 26px top 66px/18px 18px no-repeat,linear-gradient(#fff 0 0) right 26px top 108px/18px 18px no-repeat,linear-gradient(#CC842C 0 0) right 18px top 16px/34px 34px no-repeat,linear-gradient(#EBB963 0 0) right 18px top 58px/34px 34px no-repeat,linear-gradient(#2B70A4 0 0) right 18px top 100px/34px 34px no-repeat,linear-gradient(#fff 0 0) right 60px top 0/3px 100% no-repeat,#002F57;border:3px solid #EBB963}
+:root[data-look="ndebele"] .hero::after{height:12px;background:repeating-linear-gradient(90deg,#CC842C 0 12px,#fff 12px 24px,#EBB963 24px 36px,#2B70A4 36px 48px)}
+:root[data-look="ndebele"] .card,:root[data-look="ndebele"] .tile,:root[data-look="ndebele"] .inbox,:root[data-look="ndebele"] .fact{border:2px solid var(--brand);border-radius:8px;box-shadow:4px 4px 0 var(--gold-2)}
+:root[data-look="ndebele"] .btn{border-radius:8px;box-shadow:3px 3px 0 var(--gold)}
+:root[data-look="ndebele"] .btn.alt,:root[data-look="ndebele"] .btn.bad{box-shadow:3px 3px 0 var(--line)}
+:root[data-look="ndebele"] .ico{border-radius:6px;border:2px solid currentColor}
+:root[data-look="ndebele"] .logo{box-shadow:0 0 0 3px #EBB963,0 0 0 5px #002F57}
+/* 6. Sunrise: the sun rising behind the navy, soft rays */
+.looks .lk-sunrise{background:radial-gradient(circle at 50% 110%,#EBB963 0 22%,#CC842C 40%,#2B70A4 70%,#002F57 90%)}
+:root[data-look="sunrise"] .bead{height:5px;background:linear-gradient(90deg,#002F57,#2B70A4 25%,#EBB963 45%,#CC842C 50%,#EBB963 55%,#2B70A4 75%,#002F57)}
+:root[data-look="sunrise"] .hero{background:repeating-conic-gradient(from -90deg at 50% 118%,rgba(235,185,99,.22) 0 5deg,transparent 5deg 13deg),radial-gradient(130% 85% at 50% 118%,#EBB963 0 16%,#CC842C 30%,#2B70A4 60%,#002F57 86%);padding-bottom:34px}
+:root[data-look="sunrise"] .hero::after{display:none}
+:root[data-look="sunrise"] .hero h2,:root[data-look="sunrise"] .hero p{text-shadow:0 1px 8px rgba(0,47,87,.55)}
+:root[data-look="sunrise"] .status.owe{background:radial-gradient(120% 90% at 100% 0,rgba(235,185,99,.45),transparent 62%),var(--paper)}
+:root[data-look="sunrise"] .status.ok{background:radial-gradient(120% 90% at 100% 0,rgba(167,208,237,.45),transparent 62%),var(--paper)}
+:root[data-look="sunrise"] .logo{box-shadow:0 0 0 3px #EBB963,0 0 16px rgba(204,132,44,.65)}
+:root[data-look="sunrise"] .btn:not(.alt):not(.bad):not(.ok):not(.wa):not(.gold){background:linear-gradient(180deg,#2B70A4,#002F57)}
+/* 7. Woven: an ilala-basket zigzag and a faint weave behind the screens */
+.looks .lk-woven{background:linear-gradient(45deg,#EBB963 25%,transparent 25% 75%,#EBB963 75%) 0 0/8px 8px,linear-gradient(45deg,#EBB963 25%,#002F57 25% 75%,#EBB963 75%) 4px 4px/8px 8px}
+:root[data-look="woven"] .bead{height:10px;background:linear-gradient(45deg,#EBB963 25%,transparent 25% 75%,#EBB963 75%) 0 0/10px 10px,linear-gradient(45deg,#EBB963 25%,#002F57 25% 75%,#EBB963 75%) 5px 5px/10px 10px}
+:root[data-look="woven"] .screen{background:repeating-linear-gradient(45deg,rgba(0,47,87,.035) 0 6px,transparent 6px 12px),repeating-linear-gradient(-45deg,rgba(204,132,44,.04) 0 6px,transparent 6px 12px),var(--tint)}
+:root[data-look="woven"] .hero{background:repeating-linear-gradient(45deg,rgba(255,255,255,.07) 0 6px,transparent 6px 12px),repeating-linear-gradient(-45deg,rgba(235,185,99,.12) 0 6px,transparent 6px 12px),linear-gradient(160deg,#2B70A4,#002F57)}
+:root[data-look="woven"] .hero::after{height:10px;background:linear-gradient(45deg,#CC842C 25%,transparent 25% 75%,#CC842C 75%) 0 0/10px 10px,linear-gradient(45deg,#CC842C 25%,#EBB963 25% 75%,#CC842C 75%) 5px 5px/10px 10px}
+:root[data-look="woven"] .ico{border-radius:50%}
+:root[data-look="woven"] .logo{box-shadow:0 0 0 2px #EBB963,0 0 0 4px #CC842C}
+/* 8. Night sky: a navy header, silver stars and a gold crescent moon */
+.looks .lk-night{background:radial-gradient(circle at 70% 32%,#002F57 0 5px,transparent 5.5px),radial-gradient(circle at 62% 38%,#EBB963 0 6px,transparent 6.5px),radial-gradient(1px 1px at 25% 30%,#fff,transparent),radial-gradient(1px 1px at 35% 70%,#A7D0ED,transparent),radial-gradient(1px 1px at 75% 75%,#fff,transparent),#002F57}
+:root[data-look="night"] .bar{background:#002F57;color:#fff}
+:root[data-look="night"] .bar small,:root[data-look="night"] .bar .who{color:#A7D0ED}
+:root[data-look="night"] .bead{height:6px;background:radial-gradient(circle,#A7D0ED 1px,transparent 1.6px) 0 0/16px 6px,radial-gradient(circle,#EBB963 1px,transparent 1.6px) 8px 0/16px 6px,#002F57}
+:root[data-look="night"] .hero{padding-right:70px;background:radial-gradient(circle at calc(100% - 26px) 24px,#00213F 0 13px,transparent 14px),radial-gradient(circle at calc(100% - 32px) 30px,#EBB963 0 15px,transparent 16px),radial-gradient(1px 1px at 12% 28%,#fff,transparent),radial-gradient(1.5px 1.5px at 30% 62%,#A7D0ED,transparent),radial-gradient(1px 1px at 46% 22%,#fff,transparent),radial-gradient(1.5px 1.5px at 60% 74%,#fff,transparent),radial-gradient(1px 1px at 70% 46%,#A7D0ED,transparent),radial-gradient(1px 1px at 92% 70%,#fff,transparent),radial-gradient(1px 1px at 20% 85%,#A7D0ED,transparent),linear-gradient(180deg,#00213F,#002F57 60%,#1F5F94)}
+:root[data-look="night"] .hero::after{display:none}
+:root[data-look="night"] .logo{box-shadow:0 0 0 2px #A7D0ED,0 0 12px rgba(167,208,237,.6)}
+:root[data-look="night"] .status.ok{background:radial-gradient(circle at 92% 12%,rgba(167,208,237,.35) 0 2px,transparent 3px),var(--ok-soft)}
+
+</style>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></symbol>
+  <symbol id="i-wallet" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18"/><circle cx="16.5" cy="14.5" r="1.2"/></symbol>
+  <symbol id="i-coins" viewBox="0 0 24 24"><circle cx="9" cy="9" r="5.5"/><path d="M14.5 9.6A5.5 5.5 0 1 1 9.6 14.5"/></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.5c2.8.3 5 2.6 5 5.5"/></symbol>
+  <symbol id="i-candle" viewBox="0 0 24 24"><path d="M12 3c1.6 2 1.6 3.6 0 4.6-1.6-1-1.6-2.6 0-4.6z"/><rect x="9" y="10" width="6" height="11" rx="1"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/></symbol>
+  <symbol id="i-userplus" viewBox="0 0 24 24"><circle cx="10" cy="8" r="4"/><path d="M3 21c0-3.9 3.1-7 7-7 1.6 0 3 .5 4.2 1.3M18 14v6M15 17h6"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-inbox" viewBox="0 0 24 24"><path d="M3 13l3-8h12l3 8v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><path d="M3 13h5l1.5 2.5h5L16 13h5"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 10h8M8 13h5"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20V11M10 20V5M16 20v-7M2 20h20"/></symbol>
+  <symbol id="i-receipt" viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></symbol>
+  <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+  <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3l10 18H2z"/><path d="M12 10v4M12 17.5v.5"/></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5M4 16v4h16v-4"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/></symbol>
+  <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7v.5M12 17h.01"/></symbol>
+  <symbol id="i-bank" viewBox="0 0 24 24"><path d="M3 10l9-6 9 6M5 10v8M9.7 10v8M14.3 10v8M19 10v8M3 20h18"/></symbol>
+  <symbol id="i-dots" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/></symbol>
+  <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z"/></symbol>
+  <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></symbol>
+</svg>
+<div class="wrap" id="wrap">
+  <section>
+    <header class="top">
+      <div class="eyebrow">Release 2.0 · clickable prototype</div>
+      <h1>The whole app, redesigned</h1>
+      <p>Every screen for people joining, members and admins. Tap through the device, or pick a screen from the list. The society, people and amounts are made up, and nothing you type is sent or saved.</p>
+    </header>
+    <div class="journeys" role="group" aria-label="Who is using the app">
+      <button type="button" data-journey="joiner"><svg class="i" aria-hidden="true"><use href="#i-userplus"/></svg>Someone joining</button>
+      <button type="button" data-journey="member"><svg class="i" aria-hidden="true"><use href="#i-user"/></svg>A member</button>
+      <button type="button" data-journey="admin"><svg class="i" aria-hidden="true"><use href="#i-shield"/></svg>An admin</button>
+    </div>
+    <div class="looks" role="group" aria-label="Look"><span>Look</span>
+      <button type="button" data-look="shweshwe"><i class="lk-shweshwe"></i>Shweshwe navy</button>
+      <button type="button" data-look="shweshwe-gold"><i class="lk-shweshwe-gold"></i>Shweshwe gold</button>
+      <button type="button" data-look="sunrise"><i class="lk-sunrise"></i>Sunrise</button>
+      <button type="button" data-look="night"><i class="lk-night"></i>Night sky</button>
+    </div>
+    <div class="looks more" role="group" aria-label="Earlier samples"><span>Earlier samples</span>
+      <button type="button" data-look="beads"><i class="lk-beads"></i>Beadwork</button>
+      <button type="button" data-look="calm"><i class="lk-calm"></i>Calm</button>
+      <button type="button" data-look="sky"><i class="lk-sky"></i>Sky</button>
+      <button type="button" data-look="ndebele"><i class="lk-ndebele"></i>Ndebele</button>
+      <button type="button" data-look="woven"><i class="lk-woven"></i>Woven</button>
+    </div>
+    <p class="lookdesc" id="lookdesc"></p>
+    <div class="groups" id="groups" aria-label="Screens"></div>
+    <article class="notes" id="notes" aria-live="polite"></article>
+    <p class="legend">All colours come from the Busizwe Phuthuma logo: deep navy, blue, orange, gold and silver-blue. Each kind of task uses one of them: orange and gold for money, blue for family and help, a quiet slate for a death. Another society's settings would bring its own logo colours. Motion switches off for people who turn animations off on their phone.</p>
+  </section>
+  <section class="stage" aria-label="Prototype">
+    <div class="phone" id="device"><div class="screen" id="scr">
+      <div class="bar"><div class="logo" aria-hidden="true">SS</div><div><b>Sample Society</b><small id="sub">Burial society</small></div><div class="who" id="who"></div></div>
+      <div class="bead" aria-hidden="true"></div>
+      <div class="body" id="body"></div>
+      <nav class="nav" id="nav" hidden></nav>
+    </div></div>
+    <p class="demo">Prototype only. Made-up society, people and amounts.</p>
+  </section>
+</div>
+<div class="toast" id="toast" hidden></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const R = (n) => 'R' + Number(n).toLocaleString('en-ZA');
+const S = { join: { name: 'Nomsa', surname: 'Dube', cell: '072 555 0142' }, family: [{ n: 'Sipho Dube', r: 'Spouse · next of kin' }, { n: 'Lwazi Dube', r: 'Child' }, { n: 'Zinhle Dube', r: 'Child' }, { n: 'Thandeka Dube', r: 'Parent' }], ahead: 0, confirmed: false, tab: 'Overview', todo: 'payments', lang: 'English', approved: false };
+const toast = (t) => { const el = $('toast'); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { el.hidden = true; }, 1800); };
+const copy = (t) => { try { navigator.clipboard.writeText(t).then(() => toast('Copied ' + t), () => toast('Select and copy: ' + t)); } catch (e) { toast('Select and copy: ' + t); } };
+
+/* small building blocks */
+const stepper = (n, of, h) => `<div class="stepper" aria-label="Step ${n} of ${of}">${Array.from({ length: of }, (_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</div><p class="muted">Step ${n} of ${of}</p><h2 class="title">${h}</h2>`;
+const field = (id, label, value, hint, mode) => `<div><label class="f" for="${id}">${label}</label><input class="f" id="${id}" value="${value}"${mode ? ` inputmode="${mode}"` : ''}>${hint ? `<p class="hint">${hint}</p>` : ''}</div>`;
+const lines = (rows) => `<div>${rows.map(([m, t, sub, amt]) => `<div class="line"><span class="m">${m}</span><span class="t">${t}${sub ? `<small>${sub}</small>` : ''}</span>${amt != null ? `<b>${amt}</b>` : ''}</div>`).join('')}</div>`;
+const card = (inner) => `<div class="card">${inner}</div>`;
+const kv = (pairs) => `<dl class="kv">${pairs.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`;
+const track = (steps, at) => `<div class="track">${steps.map((s, i) => `<span class="${i < at ? 'done' : i === at ? 'now' : ''}"><i></i><br>${s}</span>`).join('')}</div>`;
+const back = (to, t = 'Back') => `<button class="link" data-go="${to}">${t}</button>`;
+const bank = (ref) => `<div class="ref"><b>${ref}</b><button class="mini" data-copy="${ref}">Copy</button></div>${card(kv([['Bank', 'Sample Bank'], ['Account', '1234 567 890 <button class="mini" data-copy="1234567890">Copy</button>'], ['Branch', '000000']]))}<p class="muted"><b>Our account never changes.</b> Never pay into another account, even if someone sends new details.</p>`;
+const contrib = () => (S.confirmed ? 140 : 139);
+
+/* The screens. Each: [label, heading, notes, why, render]. */
+const J = {
+  joiner: [
+    ['Before joining', ['society', 'faq', 'full']],
+    ['Joining', ['join-1', 'join-2', 'join-3', 'join-4', 'join-done']],
+  ],
+  member: [
+    ['Signing in', ['signin', 'signin-link', 'find-bp', 'new-code', 'accept']],
+    ['Home', ['home', 'home-ok', 'home-hold', 'home-paused']],
+    ['Paying', ['pay-1', 'pay-2', 'pay-3', 'pay-done', 'history']],
+    ['Family', ['family', 'family-add', 'family-closed']],
+    ['A death', ['report-1', 'report-2', 'report-3', 'report-done', 'request']],
+    ['More', ['notices', 'me', 'help']],
+  ],
+  admin: [
+    ['Start', ['a-signin', 'a-pin', 'a-home', 'a-more']],
+    ['To do', ['a-todo', 'a-pay', 'a-family', 'a-support', 'a-codes', 'a-laptop']],
+    ['Money', ['a-record', 'a-contrib', 'a-ahead', 'a-check', 'a-payout']],
+    ['Members', ['a-find', 'a-member', 'a-member-act', 'a-lists', 'a-add']],
+    ['Messages', ['a-remind', 'a-notice', 'a-report']],
+    ['Settings', ['a-society', 'a-new', 'a-admins', 'a-insights', 'a-log']],
+  ],
+};
+
+const SC = {
+  /* ---------- someone joining ---------- */
+  society: ['Society page', 'A front door for people who are not members yet', ['The four facts people ask first: what it costs, what the family gets, who can be covered and how to join.', 'Join and Sign in are the two big choices.'], 'Today "Join the group" is the last card on the start page, and the form never says what joining costs. 14 people opened Join in a week.', () => `
+    <div class="hero"><h2>We help each other bury our loved ones with dignity.</h2><p>A burial society of neighbours and friends. When a member's family loses someone, everyone contributes.</p></div>
+    <div class="facts"><div class="fact"><b>${R(65)}</b><span>once, to join</span></div><div class="fact"><b>${R(75)}</b><span>when a death is approved</span></div><div class="fact"><b>${R(15000)}</b><span>up to, for the family</span></div><div class="fact"><b>14</b><span>people on your family list</span></div></div>
+    <button class="btn gold" data-go="join-1">Join the society</button><button class="btn alt" data-go="signin">I am a member: sign in</button><button class="link" data-go="faq">Questions people ask</button>`],
+  faq: ['Questions', 'Answers before anyone has to ask', ['Short answers to what joiners ask on WhatsApp today.', 'The full rules are one tap away.'], 'Each question answered here is one less message for an admin.', () => `<h2 class="title">Questions people ask</h2>
+    <details class="faq" open><summary>Who can be on my family list?</summary><p>You, your spouse, children, parents and other dependants, up to 14 people. One person is your next of kin.</p></details>
+    <details class="faq"><summary>When does cover start?</summary><p>Once your joining fee is confirmed. After that, keep paying each contribution within 2 days.</p></details>
+    <details class="faq"><summary>What if I miss a contribution?</summary><p>Your family's support is on hold until it is paid. You get a reminder first.</p></details>
+    <details class="faq"><summary>Can I pay ahead?</summary><p>Yes. Money paid ahead pays your next contributions by itself.</p></details>
+    <details class="faq"><summary>How is my information kept?</summary><p>Only admins see your details. Read how we use your information.</p></details>
+    <button class="btn gold" data-go="join-1">Join the society</button>${back('society')}`],
+  full: ['When the society is full', 'A waiting list instead of a dead end', ['Says plainly that the society is full and shows your place on the waiting list.', 'You are told on your phone when a place opens.'], 'There is a 400-member limit; joiners should know where they stand.', () => `
+    <div class="status owe"><span class="chip warn">Full at the moment</span><h3>All 400 places are taken.</h3><p class="muted">Add your name to the waiting list. We will tell you when a place opens.</p></div>
+    ${field('wn', 'Your name', 'Nomsa Dube')}${field('wc', 'Cellphone', '072 555 0142', '', 'tel')}
+    <button class="btn">Add me to the waiting list</button>${card('<b>You would be number 6</b><p class="muted">Places open when members leave.</p>')}${back('society')}`],
+  'join-1': ['Join: details', 'Joining, step 1 of 4: your details', ['Three fields, with a bar that shows how far there is to go.', 'The cellphone hint says why it matters.'], 'Steps make a long task feel short.', () => `${stepper(1, 4, 'Your details')}
+    ${field('jn', 'First names', S.join.name)}${field('js', 'Surname', S.join.surname)}${field('jc', 'Cellphone number', S.join.cell, 'Use a number on WhatsApp. Your sign-in link and reminders come here.', 'tel')}
+    <button class="btn" data-go="join-2">Next: your family</button>${back('society')}`],
+  'join-2': ['Join: family', 'Joining, step 2 of 4: your family', ['Add people now or later; each shows their role.', 'The limit of 14 is shown up front.'], '"Family list is full" was one of the most common refusals for admins (13 times).', () => `${stepper(2, 4, 'Your family list')}
+    <p class="muted">Add up to 14 people. You can also do this later.</p>
+    ${card(lines(S.family.map((p) => ['✓', p.n, p.r])) + '<button class="mini" id="addp" style="margin-top:10px">+ Add a person</button>')}
+    <p class="muted">${S.family.length} of 14 people</p><button class="btn" data-go="join-3">Next: the rules</button>${back('join-1')}`],
+  'join-3': ['Join: rules', 'Joining, step 3 of 4: rules and privacy', ['The rules in five plain lines, with the full rules one tap away.', 'Two clear ticks instead of a long page.'], 'Accepting is required; making it short means more people finish.', () => `${stepper(3, 4, 'The rules in short')}
+    ${card(lines([['1', `Pay ${R(65)} once to join.`], ['2', `When a death is approved, every member pays ${R(75)} within 2 days.`], ['3', `The family receives what is collected, up to ${R(15000)}.`], ['4', "Unpaid contributions put your family's support on hold."], ['5', 'You can pay ahead; it pays the next contributions by itself.']]) + '<button class="link">Read the full rules</button>')}
+    <label class="chk"><input type="checkbox" checked><span>I accept the rules.</span></label><label class="chk"><input type="checkbox" checked><span>I agree to how my information is used.</span></label>
+    <button class="btn" data-go="join-4">Next: pay the joining fee</button>${back('join-2')}`],
+  'join-4': ['Join: pay', 'Joining, step 4 of 4: pay the joining fee', ['Your BP number is given now and used as the payment reference.', 'Proof of payment is required; it is checked against the bank statement.'], 'Paying inside the joining flow closes the loop.', () => `${stepper(4, 4, `Pay ${R(65)} to join`)}
+    <p class="muted">Your BP number is <b>BP-0352</b>. Use it as the payment reference.</p>${bank('BP-0352')}
+    <div class="row"><button class="btn alt sm">Take a photo of the proof</button><button class="btn alt sm">Choose the PDF</button></div>
+    <button class="btn" data-go="join-done">Send my proof</button>${back('join-3')}`],
+  'join-done': ['Join: done', 'Joined: what happens next', ['A clear status: sent, being checked, active.', 'A sign-in link straight away, so no admin sends a code by hand. Cover starts once an admin confirms the fee.'], 'Admins currently send every new code on WhatsApp themselves.', () => `
+    <div class="status ok"><span class="chip ok">Welcome</span><h3>Welcome, ${S.join.name}. You are BP-0352.</h3><p class="muted">We sent a sign-in link to ${S.join.cell}. It opens the app without a code.</p></div>
+    ${card('<b>Your joining fee</b><div style="margin-top:12px">' + track(['Sent', 'Being checked', 'Active'], 1) + '</div>')}
+    <p class="muted">Cover starts when an admin confirms your payment. You get a notice on your phone.</p><button class="btn" data-go="home">Open my account</button>`],
+
+  /* ---------- a member ---------- */
+  signin: ['Sign in', 'Signing in, with fewer mistakes', ['The BP number is remembered on this phone.', 'A sign-in link and finding your BP number are on the same screen.'], 'Sign-in is the screen members open most (215 times in a week) and 16% of tries fail.', () => `<h2 class="title">Sign in</h2>
+    ${field('sb', 'BP number', 'BP-0101', 'Remembered on this phone.')}${field('sc', 'Cellphone', '072 123 4567', '', 'tel')}${field('sk', 'Secret code', '••••', '', 'numeric')}
+    <label class="chk"><input type="checkbox" checked><span>This is my own phone: keep me signed in</span></label>
+    <button class="btn" data-go="home">Sign in</button><div class="row"><button class="btn alt sm" data-go="signin-link">Send me a link</button><button class="btn alt sm" data-go="find-bp">Find my BP number</button></div>`],
+  'signin-link': ['Sign-in link', 'A link instead of a code', ['Type your cellphone; a link comes on WhatsApp (sent from the admin phone queue) or as a push notice on a phone you used before.', 'Tapping the link signs you in.'], 'Forgotten codes cause most failed sign-ins.', () => `<h2 class="title">Get a sign-in link</h2>
+    ${field('lc', 'Your cellphone', '072 123 4567', '', 'tel')}<button class="btn">Send me a sign-in link</button>
+    ${card('<b>What happens next</b><p class="muted">You get a link on WhatsApp. Open it on this phone and you are signed in for 6 months.</p>')}${back('signin')}`],
+  'find-bp': ['Find my BP number', 'Find your BP number in a few seconds', ['Cellphone and surname are enough.', 'The number fills itself into sign-in.'], 'Members who lose their BP number currently ask an admin.', () => `<h2 class="title">Find my BP number</h2>
+    ${field('fc', 'Cellphone', '072 123 4567', '', 'tel')}${field('fs', 'Surname', 'Mokoena')}<button class="btn">Find it</button>
+    <div class="status ok"><h3>Your BP number is BP-0101.</h3><button class="btn" data-go="signin">Sign in with it</button></div>`],
+  'new-code': ['New secret code', 'Asking for a new code', ['One tap sends the request; an admin approves it in To do.', 'You see the request is waiting.'], 'Today this is a separate page members rarely find.', () => `<h2 class="title">I forgot my secret code</h2>
+    <p class="muted">Ask for a new code. An admin checks it is you and sends it.</p>${field('nb', 'BP number', 'BP-0101')}${field('nc', 'Cellphone', '072 123 4567', '', 'tel')}
+    <button class="btn">Ask for a new code</button>${card(track(['Asked', 'Admin checks', 'Code sent'], 1))}${back('signin')}`],
+  accept: ['Rules and privacy', 'Accepting updated rules', ['Shown once after sign-in when the rules change.', 'What changed is listed first.'], 'Rules acceptance has a deadline; the admin list shows who is left.', () => `<span class="chip info">Updated 27 Nov</span><h2 class="title">Our rules were updated</h2>
+    ${card('<b>What changed</b>' + lines([['•', 'Unpaid months: at most 3 carry forward.'], ['•', 'Money left after a payout goes to the society fund.']]))}
+    <label class="chk"><input type="checkbox" checked><span>I accept the updated rules.</span></label><label class="chk"><input type="checkbox" checked><span>I agree to how my information is used.</span></label>
+    <button class="btn" data-go="home">Continue</button>`],
+  home: ['Home: something owed', 'Home: one look tells you where you stand', ['The top card says what to do now, with one button.', 'Three short facts and the latest payment underneath.'], 'Members open Pay and Home most. This answers "do I owe anything?" first.', () => `
+    <div class="status owe"><span class="chip warn">Due Mon 20:00</span><h3>You owe ${R(75)} for the late Mavis Ndlovu (L-0002).</h3><button class="btn" data-go="pay-1">Pay now</button></div>${homeRest()}`],
+  'home-ok': ['Home: all paid', 'Home when nothing is owed', ['The card turns green and says the family is covered.', 'Paying ahead is offered gently.'], 'Reassurance matters as much as reminders.', () => `
+    <div class="status ok"><span class="chip ok">All paid up</span><h3>You are fully active. Your family is covered.</h3><button class="btn alt sm" data-go="pay-1">Pay ahead for later</button></div>${homeRest()}`],
+  'home-hold': ['Home: on hold', "Home when support is on hold", ['Says exactly why and how to fix it.', 'The Pay button goes straight to what is owed.'], 'Clear, calm wording avoids panic and calls to admins.', () => `
+    <div class="status bad"><span class="chip bad">Support on hold</span><h3>Your family's support is on hold.</h3><p class="muted">The ${R(75)} for L-0001 was due on 30 Nov. Pay it and support starts again once it is confirmed.</p><button class="btn" data-go="pay-1">Pay ${R(75)} now</button></div>${homeRest()}`],
+  'home-paused': ['Home: fee not paid', 'Home when the joining fee is unpaid', ['Explains the membership is paused until the R65 is confirmed.', 'Shows contributions owed too, as decided.'], 'Members who have not paid registration still see both the fee and open contributions.', () => `
+    <div class="status bad"><span class="chip bad">Paused</span><h3>Your membership is paused.</h3><p class="muted">The ${R(65)} joining fee was due on 22 Nov. There is also ${R(75)} for L-0002.</p><button class="btn" data-go="pay-1">Pay ${R(140)} now</button></div>${homeRest()}`],
+  'pay-1': ['Pay: what', 'Paying, step 1 of 3: what you are paying for', ['What is owed is ticked already, with the due date.', 'Paying ahead is one clear choice.'], 'Fewer decisions; the total updates as you choose.', () => `${stepper(1, 3, 'What you are paying for')}
+    <label class="chk"><input type="checkbox" checked><span><b>${R(75)}</b> · Contribution for the late Mavis Ndlovu (L-0002)<br><small class="muted">Due Monday 20:00</small></span></label>
+    ${card(`<b>Pay ahead too?</b><p class="muted" style="margin:4px 0 10px">It pays your next contributions by itself.</p><div class="row">${[0, 1, 2].map((n) => `<button class="mini${S.ahead === n ? ' on' : ''}" data-ahead="${n}">${n ? '+' + n + ' (' + R(n * 75) + ')' : 'No'}</button>`).join('')}</div>`)}
+    <div class="card" style="display:flex;justify-content:space-between;align-items:center"><span>Total to pay</span><span class="big">${R(75 + S.ahead * 75)}</span></div>
+    <button class="btn" data-go="pay-2">Next: where to pay</button>${back('home')}`],
+  'pay-2': ['Pay: where', 'Paying, step 2 of 3: where to pay', ['The reference is the biggest thing on the screen, with Copy.', 'A warning that the account never changes.'], 'A wrong or missing reference is why payments go unmatched on the statement.', () => `${stepper(2, 3, `Pay ${R(75 + S.ahead * 75)} into this account`)}<p class="muted">Type this as the reference:</p>${bank('BP-0101')}
+    <button class="btn" data-go="pay-3">I have paid: next</button>${back('pay-1')}`],
+  'pay-3': ['Pay: proof', 'Paying, step 3 of 3: send your proof', ['Take a photo or choose the PDF from the banking app.', 'Proof is required and matched against the bank statement.'], 'Proof of payment stays required, as decided.', () => `${stepper(3, 3, 'Send your proof of payment')}
+    <div class="proof">Proof preview</div><div class="row"><button class="btn alt sm">Take a photo</button><button class="btn alt sm">Choose a PDF</button></div>
+    ${field('pd', 'Date you paid', 'Today')}<button class="btn" data-go="pay-done">Send my proof</button>${back('pay-2')}`],
+  'pay-done': ['Pay: sent', 'Sent, and what happens next', ['A payment number and the same progress dots as on Home.', 'A push notice arrives when it is confirmed.'], 'Members can see it arrived, so nobody sends the same proof twice.', () => `
+    <div class="status ok"><span class="chip ok">Received</span><h3>Payment P-0789 received. Thank you.</h3><p class="muted">${R(75 + S.ahead * 75)} for L-0002${S.ahead ? ` and ${S.ahead} paid ahead` : ''}.</p></div>
+    ${card(track(['Sent', 'Being checked', 'Confirmed'], 1))}<p class="muted">You will get a notice when an admin confirms it.</p><button class="btn" data-go="home-ok">Back to Home</button>`],
+  history: ['My payments', 'Everything you have paid', ['One list, newest first, each with its state.', 'Money paid ahead shows what it will pay.'], 'Members ask admins "did you get my payment?"; this answers it.', () => `<h2 class="title">My payments</h2>
+    ${card(lines([['✓', 'P-0761 · L-0001', '28 Nov · EFT · Confirmed', R(75)], ['✓', 'P-0690 · 2 paid ahead', '24 Nov · EFT · Confirmed', R(150)], ['✓', 'P-0412 · Joining fee', '15 Nov · EFT · Confirmed', R(65)]]))}
+    ${card('<b>Paid ahead</b>' + lines([['+', 'Paid 2 ahead', '24 Nov', R(150)], ['=', 'Pays your next 2 contributions', '', R(150)]]))}${back('home')}`],
+  family: ['My family', 'Your family list', ['Each person with their role; the next of kin is marked.', 'How many places are left is always shown.'], 'Family lists cover 3,520 people; members check them often (37 times in a week).', () => `<h2 class="title">My family</h2><p class="muted">${S.family.length + 1} of 14 people · 9 places left</p>
+    ${card(lines([['★', 'Thandi Mokoena', 'You, the main member'], ...S.family.map((p) => ['✓', p.n, p.r])]))}
+    <button class="btn" data-go="family-add">Add a person</button>${back('home')}`],
+  'family-add': ['Add a person', 'Adding someone, checked before it is sent', ['Relationship is a simple choice.', 'An admin approves the change; you see it is waiting.'], 'Most family-change refusals came from missing or wrong details.', () => `<h2 class="title">Add a person</h2>
+    ${field('fn', 'Full name', 'Lerato Mokoena')}<div><label class="f" for="fr">Relationship</label><select class="f" id="fr"><option>Child</option><option>Spouse</option><option>Parent</option><option>Other dependant</option></select></div>${field('fd', 'Date of birth', '2012-04-03')}
+    <button class="btn" id="famadd">Send to an admin to approve</button>${card(track(['Sent', 'Admin approves', 'On your list'], 0))}${back('family')}`],
+  'family-closed': ['Family lists closed', 'When changes are closed', ['Says that family lists are closed and why.', 'Offers to message an admin.'], 'Lists closed on 23 Nov; members still need to know what to do.', () => `<h2 class="title">My family</h2>
+    <div class="status owe"><span class="chip warn">Changes closed</span><h3>Family lists are closed for now.</h3><p class="muted">An admin can still make a change for you.</p><button class="btn wa">Message an admin</button></div>
+    ${card(lines([['★', 'Thandi Mokoena', 'You'], ...S.family.map((p) => ['✓', p.n, p.r])]))}`],
+  'report-1': ['Report: who', 'Reporting a death, step 1 of 3: who passed away', ['Choose from your family list; no typing names.', 'Calm, respectful wording throughout.'], 'Mistyped names were a reason for checks to fail.', () => `${stepper(1, 3, 'Who passed away?')}<p class="muted">We are sorry for your loss.</p>
+    ${card(lines(S.family.map((p) => ['○', p.n, p.r])))}<button class="btn" data-go="report-2">Next</button>${back('home')}`],
+  'report-2': ['Report: details', 'Step 2 of 3: date and certificate', ['Date of death and a photo of the death certificate.', 'The app checks the name on the certificate.'], 'Admins check every certificate; a clear photo saves a call.', () => `${stepper(2, 3, 'Date and death certificate')}
+    ${field('rd', 'Date of death', '2026-11-29')}<div class="proof">Death certificate photo</div><div class="row"><button class="btn alt sm">Take a photo</button><button class="btn alt sm">Choose a file</button></div>
+    <button class="btn" data-go="report-3">Next</button>${back('report-1')}`],
+  'report-3': ['Report: check', 'Step 3 of 3: check and send', ['Everything on one card before sending.', 'Who to contact is captured for the admins.'], 'One check screen prevents incomplete reports.', () => `${stepper(3, 3, 'Check and send')}
+    ${card(kv([['Who', 'Sipho Dube (spouse)'], ['Date of death', '29 Nov 2026'], ['Certificate', 'Attached'], ['Contact', '072 123 4567']]))}
+    <label class="chk"><input type="checkbox" checked><span>The details are true.</span></label><button class="btn" data-go="report-done">Send the report</button>${back('report-2')}`],
+  'report-done': ['Report: sent', 'Report sent, with a clear timeline', ['A request number and the steps ahead.', 'You can check progress any time.'], 'Families want to know what happens and when.', () => `
+    <div class="status ok"><span class="chip ok">Received</span><h3>Request C-0008 received.</h3><p class="muted">Our admins will check the details and phone you.</p></div>
+    ${card(track(['Received', 'Checked', 'Approved', 'Paid'], 1))}<button class="btn" data-go="request">Check this request</button>`],
+  request: ['Check a request', 'Where a request stands', ['The same timeline, with dates.', 'Works without signing in, with the request number and cellphone.'], 'Families ask admins for updates; this answers them.', () => `<h2 class="title">Request C-0008</h2><p class="muted">For the late Sipho Dube</p>
+    ${card(lines([['✓', 'Received', '29 Nov 14:10'], ['✓', 'Details checked', '29 Nov 18:30'], ['○', 'Approved', 'Waiting for a second admin'], ['○', 'Paid to the family', '']]))}${back('home')}`],
+  notices: ['Notices', 'Notices on your phone', ['New contributions, confirmed payments and reminders arrive as notices, free.', 'Each opens the right screen.'], 'Replaces sending reminders one by one on WhatsApp.', () => `<h2 class="title">Notices</h2>
+    ${card(lines([['•', 'Contribution L-0002 is open', `${R(75)} by Monday 20:00 · Today 09:00`], ['✓', 'Payment P-0761 confirmed', '28 Nov'], ['•', 'Meeting on Sunday at 14:00', 'From the admins · 27 Nov']]))}
+    <label class="chk"><input type="checkbox" checked><span>Send notices to this phone</span></label>`],
+  me: ['My details', 'Your details and language', ['Theme: Shweshwe navy, Shweshwe gold, Sunrise or Night sky. It changes at once and is saved on this phone.', 'Language choice for the whole app.', 'Sign out and the privacy notice live here.'], 'Five languages are offered; drafts get a fluent-speaker check before 2.0.', () => `<h2 class="title">My details</h2>
+    ${card(kv([['BP number', 'BP-0101'], ['Name', 'Thandi Mokoena'], ['Cellphone', '072 123 4567']]))}
+    <div><label class="f">Theme</label>${themeCards()}<p class="hint">Saved on this phone. Your society chooses the theme you start with.</p></div>
+    <div><label class="f" for="lg">Language</label><select class="f" id="lg">${['English', 'isiZulu', 'isiXhosa', 'Sesotho', 'Setswana'].map((l) => `<option>${l}</option>`).join('')}</select></div>
+    <button class="link">How we use your information</button><button class="btn alt">Sign out</button>`],
+  help: ['Help', 'Help that reaches a person', ['One button to message the help number on WhatsApp with your BP number filled in.', 'The most common answers first.'], 'Help requests come in anyway; this makes them quicker to answer.', () => `<h2 class="title">Help</h2>
+    <details class="faq" open><summary>My payment is not showing</summary><p>It shows within a day of sending your proof. Check My payments.</p></details>
+    <details class="faq"><summary>I changed my cellphone number</summary><p>Message an admin with your BP number and new number.</p></details>
+    <button class="btn wa">Message the help number</button><p class="muted">Your BP number is added to the message.</p>`],
+
+  /* ---------- an admin ---------- */
+  'a-signin': ['Admin sign in', 'Admin sign-in', ['Google for each admin, or a PIN on a phone they have used before.', 'Shows which society you are signing in to.'], 'Admins sign in many times a day; the PIN keeps it quick and safe.', () => `<h2 class="title">Admin sign in</h2><p class="muted">Sample Society</p>
+    <button class="btn alt">Continue with Google</button><button class="btn" data-go="a-pin">Sign in with my PIN</button>`],
+  'a-pin': ['Admin PIN', 'PIN sign-in', ['Pick your name, then the PIN.', 'Big keys, made for one thumb.'], 'Wrong PINs happened a few times; big keys reduce slips.', () => `<h2 class="title">Who are you?</h2><div class="row"><button class="mini on">Thandi</button><button class="mini">Sipho</button><button class="mini">Lerato</button></div>
+    <p class="muted">Enter your PIN</p><div class="pin">${[1, 2, 3, 4, 5, 6, 7, 8, 9, '', 0, '⌫'].map((k) => `<button${k === '' ? ' style="visibility:hidden"' : ''}>${k}</button>`).join('')}</div><button class="btn" data-go="a-home">Sign in</button>`],
+  'a-home': ['Home', 'Admin Home: today first', ['Search stays at the top of Home, as now: name, BP number or cellphone. Find in the bottom bar does the same with filters.', 'To do counts, then the open contribution in one card.', 'Only cards admins actually use; the rest are under More.'], 'Built from what admins opened in the last week. Searching from Home is quick and already familiar.', () => `<h2 class="title">Good morning, Thandi</h2>
+    <div class="hsearch"><label for="hq" class="sr" hidden>Find a member</label><input id="hq" type="search" placeholder="Name, BP or cell" aria-label="Find a member"><button type="button" data-go="a-find">Search</button></div>
+    <button class="inbox" data-go="a-todo"><span><b>Payments to check</b><br><small class="muted">2 already on the bank statement</small></span><span class="n">5</span></button>
+    <button class="inbox" data-go="a-family"><span><b>Family changes</b></span><span class="n">2</span></button>
+    <button class="inbox" data-go="a-support"><span><b>Support requests</b></span><span class="n">1</span></button>
+    ${card(`<b>L-0002 · for the late Mavis Ndlovu</b><p style="margin:6px 0">${contrib()} of 245 members have contributed · <b>${245 - contrib()}</b> still to pay</p><div class="prog"><i style="width:${Math.round(100 * contrib() / 245)}%"></i></div><button class="btn alt sm" style="margin-top:12px" data-go="a-contrib">See who has paid</button>`)}
+    <div class="tiles"><button class="tile" data-go="a-find">Find a member<small>Name, BP or cell</small></button><button class="tile" data-go="a-check">Money check<small>Bank statement</small></button><button class="tile" data-go="a-record">Record proofs<small>For a member</small></button><button class="tile" data-go="a-lists">Lists<small>Fees, family lists</small></button></div>
+    <button class="link" data-go="a-more">More</button>`],
+  'a-more': ['More', 'Everything else, one tap away', ['Rarely used screens live here instead of on Home.', 'Settings for the society are here too.'], 'Add a member, the monthly report and Listed twice were never opened in a week.', () => `<h2 class="title">More</h2>
+    <div class="card menu">${[['a-add', 'Add a member'], ['a-report', 'Monthly report'], ['a-remind', 'Reminders and WhatsApp'], ['a-notice', 'Notice to members'], ['a-ahead', 'Money paid ahead'], ['a-society', 'Society settings'], ['a-admins', 'Admins and PINs'], ['a-insights', 'How the app is doing'], ['a-log', 'Activity log']].map(([g, t]) => `<button data-go="${g}">${t}<span>›</span></button>`).join('')}</div>`],
+  'a-todo': ['To do', 'To do: an inbox', ['Tabs for payments, family changes, support and codes, each with a count.', 'Items already on the bank statement are marked, so they are quick to confirm.'], 'To do is the second most opened admin screen (164 times in a week).', () => `<h2 class="title">To do</h2>
+    <div class="tabs">${[['payments', 'Payments 5'], ['family', 'Family 2'], ['support', 'Support 1'], ['codes', 'Codes 1']].map(([k, t]) => `<button data-todo="${k}" aria-pressed="${S.todo === k}">${t}</button>`).join('')}</div>
+    ${[['P-0788', 'BP-0144 Lindiwe Zulu', 75, true], ['P-0790', 'BP-0210 Bongani Mthembu', 150, true], ['P-0791', 'BP-0102 Sipho Dlamini', 75, false], ['P-0792', 'BP-0331 Zanele Cele', 65, false]].map(([n, w, a, st]) => `<button class="inbox${st ? '' : ' zero'}" data-go="a-pay"><span><b>${n} · ${R(a)}</b><br><small class="muted">${w}</small></span><span class="chip ${st ? 'ok' : 'warn'}" style="margin-left:auto">${st ? 'On statement' : 'Not yet seen'}</span></button>`).join('')}
+    <button class="btn ok">Confirm the 2 found on the statement</button>`],
+  'a-pay': ['A payment', 'Checking one payment', ['The proof, the member and the matching statement line together.', 'Opening it marks it as yours; Confirm has Undo for a few seconds.'], 'Two admins confirming the same payment happened 8 times.', () => S.confirmed ? `<h2 class="title">P-0788</h2><div class="status ok"><span class="chip ok">Confirmed</span><h3>Confirmed for BP-0144.</h3><button class="link" id="undo" style="text-align:left">Undo</button></div><button class="btn" data-go="a-todo">Next payment</button>` : `<h2 class="title">P-0788 · ${R(75)}</h2>
+    <p class="muted">BP-0144 · Lindiwe Zulu · L-0002 · paid 29 Nov</p><div class="proof">Proof of payment</div>
+    ${card('<span class="chip ok">On the statement</span><p class="muted" style="margin-top:8px">29/11 Payment received: BP 0144 · R75.00</p>')}
+    <span class="chip info">You are checking this</span><div class="row"><button class="btn bad">Not accepted</button><button class="btn ok" id="confirm">Confirm</button></div>`],
+  'a-family': ['A family change', 'Approving a family change', ['The change, who asked and the list size, before deciding.', 'A different admin approves what one keyed in.'], '"List is full" refusals are caught before approval.', () => `<h2 class="title">Add a person</h2>
+    ${card(kv([['Member', 'BP-0102 Sipho Dlamini'], ['Person', 'Ayanda Dlamini'], ['Relationship', 'Child'], ['List after', '11 of 14 people'], ['Asked by', 'The member, 29 Nov']]))}
+    <div class="row"><button class="btn bad">Decline</button><button class="btn ok">Approve</button></div>`],
+  'a-support': ['A support request', 'Checking a death report', ['Each check shows as passed or needing attention.', 'Approving opens the contribution; a second admin records the payout.'], 'Claims are rare but high stakes; every step needs to be clear.', () => `<h2 class="title">C-0008 · Sipho Dube</h2><p class="muted">Reported by BP-0101 Thandi Mokoena · 29 Nov</p>
+    ${card(lines([['✓', 'Member is fully active'], ['✓', 'Person is on the family list since 15 Nov'], ['✓', 'Name on the certificate matches'], ['!', 'ID number', 'Type it from the certificate']]))}
+    ${field('cid', 'ID number on the certificate', '850101 5800 08 1', '', 'numeric')}
+    ${S.approved ? '<div class="status ok"><h3>Approved. Contribution L-0003 opened.</h3><p class="muted">Members get a notice now.</p></div>' : '<div class="row"><button class="btn bad">Dispute</button><button class="btn ok" id="approve">Approve</button></div>'}`],
+  'a-codes': ['Code requests', 'Members who asked for a new code', ['One tap sends the new code on WhatsApp, with the message written.', 'Shows how long they have been waiting.'], 'Every new code is still sent by an admin by hand.', () => `<h2 class="title">Code requests</h2>
+    ${card(lines([['•', 'BP-0103 Lindiwe Zulu', 'Asked 2 hours ago']]) + '<button class="btn wa sm" style="margin-top:10px">Send a new code on WhatsApp</button>')}`],
+  'a-laptop': ['To do on a laptop', 'The same inbox on a laptop', ['List on the left, the payment on the right; keyboard shortcuts C (confirm) and R (not accepted).', 'Admins working from a computer can clear the list quickly.'], 'Some admins work from a computer; the phone layout wastes that space.', () => `<div class="split"><div class="list">${[['P-0788', 'BP-0144 · R75', true], ['P-0790', 'BP-0210 · R150', true], ['P-0791', 'BP-0102 · R75', false], ['P-0792', 'BP-0331 · R65', false], ['P-0793', 'BP-0007 · R75', false]].map(([n, t, st], i) => `<div class="card${i === 0 ? ' sel' : ''}"><b>${n}</b> <span class="chip ${st ? 'ok' : 'warn'}">${st ? 'On statement' : 'Not yet seen'}</span><p class="muted">${t}</p></div>`).join('')}</div>
+    <div class="detail"><h2 class="title">P-0788 · ${R(75)} · BP-0144 Lindiwe Zulu</h2><div class="proof" style="height:220px">Proof of payment</div>${card('<span class="chip ok">On the statement</span><p class="muted" style="margin-top:8px">29/11 Payment received: BP 0144 · R75.00</p>')}<div class="row"><button class="btn bad">Not accepted (R)</button><button class="btn ok">Confirm (C)</button></div></div></div>`, true],
+  'a-record': ['Record proofs', 'Recording a payment for a member', ['Search the member; what they owe is ticked already.', 'The proof is attached; a different admin confirms.'], '"Choose what the payment was for" was refused 10 times; smart defaults fix it.', () => `<h2 class="title">Record a payment</h2>
+    ${field('rq', 'Member', 'BP-0144 Lindiwe Zulu')}<label class="chk"><input type="checkbox" checked><span><b>${R(75)}</b> · L-0002 (owed)</span></label>
+    ${field('ra', 'Amount', 'R75', '', 'numeric')}<div class="proof">Proof sent through WhatsApp</div><button class="btn">Save: a different admin confirms</button>`],
+  'a-contrib': ['A contribution', 'A contribution at a glance', ['Who owes it, who has contributed and who still has to pay.', 'Remind everyone still to pay in one go.'], 'The figures admins asked for, in plain words.', () => `<h2 class="title">L-0002 · Mavis Ndlovu</h2><p class="muted">Open · due Monday 20:00</p>
+    ${card(`<span class="big">${contrib()}</span> <span class="muted">of 245 members have contributed</span><div class="prog" style="margin-top:10px"><i style="width:${Math.round(100 * contrib() / 245)}%"></i></div>` + lines([['✓', '124 paid themselves', '', R(9300)], ['✓', '15 paid from money paid ahead', '', R(1125)], ['○', `${245 - contrib()} still to pay`, '', R((245 - contrib()) * 75)]]))}
+    <button class="btn" data-go="a-remind">Remind everyone still to pay</button><button class="btn alt">Download the list</button>`],
+  'a-ahead': ['Money paid ahead', 'Money members paid ahead', ['How much is held, how many contributions it pays, and how it got there.', 'A tick when it adds up with every member.'], 'Admins asked for this in plain words.', () => `<h2 class="title">Money paid ahead</h2>
+    ${card(`<p style="margin:0 0 8px"><b class="big">${R(3665)}</b> is held for 33 members.</p><p class="muted">That pays 45 contributions. ${R(290)} is in amounts too small to pay one yet.</p>` + lines([['+', 'Paid ahead by members', '', R(2250)], ['+', 'Extra credit added by admins', 'paid too much or twice', R(2850)], ['−', 'Taken off by admins', '', R(310)], ['−', 'Used to pay L-0001', '15 members', R(1125)], ['=', '<b>Held now</b>', '', R(3665)]]) + '<p class="muted" style="color:var(--ok)">✓ This adds up with what each member holds.</p>')}`],
+  'a-check': ['Money check', 'The bank statement against the app', ['Choose the statement PDF; it is read on the phone and not saved.', 'Matches, differences and a work list to download.'], 'The first check found about R2,000 in the bank that the app did not have.', () => `<h2 class="title">Money check</h2>
+    <button class="btn alt">Choose the statement PDF</button>
+    ${card(lines([['', 'Registration fees', 'Bank R16,092 · App R15,925', '<span class="chip warn">+R167</span>'], ['', 'Contributions', 'Bank R13,071 · App R11,185', '<span class="chip warn">+R1,886</span>'], ['', 'Money out since 23 Nov', 'Costs', R(14000)], ['', 'Balance now', '', R(15107)]]))}
+    ${card(lines([['!', 'In the bank, not in the app', '37 lines', R(4305)], ['!', 'Paid twice', '12 lines', R(790)], ['?', 'Payer not identified', '46 lines', R(3360)]]))}
+    <button class="btn ok">Mark 277 payments as seen on the statement</button>`],
+  'a-payout': ['Payout', 'Recording what the family received', ['The amount is limited to what was collected, up to the limit.', 'Paid to the member\'s own account; the three main members approve.'], 'The payout is the most important money movement; it must be clear and recorded.', () => `<h2 class="title">Pay the family · L-0002</h2>
+    ${card(kv([['Collected', R(10425)], ['Limit', R(15000)], ['Family receives', `<b>${R(10425)}</b>`]]))}
+    ${field('po', 'Paid to', "Thandi Mokoena's account")}${field('pr', 'Bank reference', 'L-0002 PAYOUT')}
+    ${card(lines([['✓', 'Thandi', 'Approved 30 Nov'], ['✓', 'Sipho', 'Approved 30 Nov'], ['○', 'Lerato', 'Waiting']]))}<button class="btn">Save the payout</button>`],
+  'a-find': ['Find', 'Finding a member', ['One search for name, BP or cellphone, with quick filters.', 'Each result shows the member\'s state.'], 'Find is opened 61 times a week; filters save scrolling.', () => `<h2 class="title">Find a member</h2>${field('fq', 'Search', 'zulu')}
+    <div class="tabs"><button aria-pressed="true">All</button><button>Fee not paid</button><button>No family list</button><button>Paid ahead</button></div>
+    ${[['BP-0103', 'Lindiwe Zulu', 'Fully active', 'ok'], ['BP-0144', 'Lindiwe Zulu', 'Owes L-0002', 'warn'], ['BP-0240', 'Primrose Zulu', 'Fee not paid', 'bad']].map(([b, n, s, k]) => `<button class="inbox zero" data-go="a-member"><span><b>${b} · ${n}</b></span><span class="chip ${k}" style="margin-left:auto">${s}</span></button>`).join('')}`],
+  'a-member': ['Member page', 'A member page in tabs', ['Overview, Payments, Family, Requests and Credit.', 'The state of the member is the first thing you see.'], 'Member pages are opened 142 times a week.', () => `<h2 class="title">Lindiwe Zulu</h2><p class="muted">BP-0144 · 072 555 0199 · <span class="chip ok">Fully active</span></p>
+    <div class="tabs">${['Overview', 'Payments', 'Family', 'Requests', 'Credit'].map((t) => `<button data-tab="${t}" aria-pressed="${S.tab === t}">${t}</button>`).join('')}</div>${card(memberTab())}<button class="btn alt sm" data-go="a-member-act">Actions</button>`],
+  'a-member-act': ['Member actions', 'Actions for one member', ['Each action says what it does and who must confirm it.', 'Risky actions ask first.'], 'Today the actions are folded sections at the bottom of a long page.', () => `<h2 class="title">Actions · BP-0144</h2>
+    <div class="card menu">${['Record a payment', 'Send a sign-in link', 'Give a new secret code', 'Edit details', 'Add or take off credit', 'Report a death for this member', 'Mark as left'].map((t) => `<button>${t}<span>›</span></button>`).join('')}</div>${back('a-member')}`],
+  'a-lists': ['Lists', 'Lists to follow up', ['Registration fees not paid and members with no family list.', 'Remind the whole list or download it.'], 'These lists were opened 9 and 11 times a week.', () => `<h2 class="title">Lists</h2>
+    <button class="inbox"><span><b>Registration fee not paid</b><br><small class="muted">99 members · 12 past the pay-by date</small></span><span class="n">99</span></button>
+    <button class="inbox"><span><b>No family list</b></span><span class="n">14</span></button>
+    <button class="btn">Remind everyone on a list</button>`],
+  'a-add': ['Add a member', 'Adding a member for someone', ['The same steps as joining, filled in by an admin.', 'The sign-in link goes out at the end.'], 'Admins add members who cannot use a phone themselves.', () => `<h2 class="title">Add a member</h2>${field('an', 'First names', 'Peter')}${field('as', 'Surname', 'Ndaba')}${field('ac', 'Cellphone', '083 000 0099', '', 'tel')}
+    <button class="btn">Add and send the sign-in link</button>`],
+  'a-remind': ['Reminders', 'Reminding members', ['Push notices go to members with the app, free.', 'WhatsApp is only needed for the rest, one tap each.'], 'Reminders are sent one by one on WhatsApp today.', () => `<h2 class="title">Remind: L-0002</h2>
+    ${card(lines([['✓', 'Notice to members with the app', '61 members · free'], ['•', 'WhatsApp for the rest', '45 members · one tap each']]))}
+    <button class="btn">Send the notices</button><button class="btn wa">Start WhatsApp reminders (45)</button>`],
+  'a-notice': ['Notice to members', 'A notice on every member\'s Home', ['A short message, shown on Home and sent as a notice.', 'Ends on a date you choose.'], 'Meeting dates and reminders reach everyone.', () => `<h2 class="title">Notice to members</h2>${field('nt', 'Message', 'Meeting on Sunday at 14:00 at the hall.')}${field('ne', 'Show until', '2026-12-07')}
+    <label class="chk"><input type="checkbox" checked><span>Also send it as a notice to phones</span></label><button class="btn">Post the notice</button>`],
+  'a-report': ['Monthly report', 'The monthly report, ready to share', ['Written for the admins and the WhatsApp group.', 'One tap to share; nothing for members in the app.'], 'Society figures stay with admins and the WhatsApp group, as decided.', () => `<h2 class="title">November 2026</h2>
+    ${card(kv([['Members', '344 active'], ['Joined', '12'], ['Contributions', 'L-0001 · L-0002'], ['Collected', R(18525)], ['Paid to families', R(8100)], ['Costs', R(14000)]]))}
+    <button class="btn wa">Share in the admins' WhatsApp group</button>`],
+  'a-society': ['Society settings', 'Each society\'s own settings', ['Name, logo and colours, fees, contribution amount, payout limit, bank details and rules.', 'The default theme for members: Shweshwe navy, Shweshwe gold, Sunrise or Night sky.', 'Changes are logged; money settings need a second admin.'], '2.0 hosts other societies; today these values are typed into the database.', () => `<h2 class="title">Society settings</h2>
+    ${field('sn', 'Name', 'Sample Society')}<div><label class="f">Colours (from the logo)</label><div class="swatches"><i style="background:#002F57"></i><i style="background:#2B70A4"></i><i style="background:#CC842C"></i><i style="background:#EBB963"></i><i style="background:#A7D0ED"></i></div></div>
+    <div><label class="f">Default theme</label>${themeCards()}<p class="hint">Members start with this. Each member can change it on their own phone.</p></div>
+    <div class="row">${field('sf', 'Joining fee', 'R65', '', 'numeric')}${field('sl', 'Each death', 'R75', '', 'numeric')}</div>${field('sp', 'Payout limit', 'R15,000', '', 'numeric')}
+    ${card(kv([['Bank account', 'Sample Bank · 1234 567 890'], ['Rules', 'Version 27 Nov 2026'], ['Joining', 'Open · 400 places']]))}<button class="btn">Save: a second admin confirms</button>`],
+  'a-new': ['New society', 'Setting up another society', ['An owner creates the society, its first admins and settings.', 'Each society has its own members, money and links.'], '2.0 is ready to host other societies on the free plan.', () => `<h2 class="title">Set up a society</h2>${field('nn', 'Society name', 'Ubuhle Burial Club')}${field('na', 'First admin (Google email)', 'admin@example.com')}
+    ${card(lines([['1', 'Name, logo and colours'], ['2', 'Fees and payout limit'], ['3', 'Bank account and rules'], ['4', 'Invite admins']]))}<button class="btn">Create the society</button>`],
+  'a-admins': ['Admins and PINs', 'Who can do what', ['Full admins see money; helpers do not.', 'Each admin\'s PIN and last sign-in.'], 'The two-admin rule depends on having the right people in each role.', () => `<h2 class="title">Admins</h2>
+    ${card(lines([['★', 'Thandi', 'Owner · full · PIN set'], ['•', 'Sipho', 'Full · PIN set'], ['•', 'Lerato', 'Helper (no money) · no PIN']]))}<button class="btn alt">Add an admin</button>`],
+  'a-insights': ['How the app is doing', 'How the app is doing', ['Members using the app, sign-in success and who sends payments.', 'A meter for the free plan, so you see limits coming.'], 'The 2.0 targets are measured here.', () => `<h2 class="title">How the app is doing</h2>
+    ${card(lines([['', 'Members using the app', '109 of 344', '32%'], ['', 'Payments sent by members', '251 of 389', '65%'], ['', 'Sign-ins that work', '252 of 300', '84%']]))}
+    ${card(`<b>Free plan</b><div class="meter" style="margin-top:10px"><span class="muted">Database 12%</span><div class="prog"><i style="width:12%"></i></div><span class="muted">Files 38%</span><div class="prog"><i style="width:38%"></i></div><span class="muted">Server calls this month 9%</span><div class="prog"><i style="width:9%"></i></div></div>`)}`],
+  'a-log': ['Activity log', 'Every change, with who and when', ['Filter by payments, family changes or messages.', 'Nothing is ever deleted from the log.'], 'The two-admin rule needs a clear record.', () => `<h2 class="title">Activity log</h2>
+    ${card(lines([['✓', 'Payment confirmed P-0788', 'Thandi · 09:12'], ['+', 'Added credit BP-0013 R75', 'Sipho · 08:40'], ['✓', 'Approved family change BP-0102', 'Lerato · yesterday']]))}`],
+};
+function homeRest() {
+  return card(lines([['✓', 'Registration fee', 'Paid'], ['✓', 'Family list', `${S.family.length + 1} people`], ['✓', 'Paid ahead', 'Pays your next 2 contributions', R(150)]]))
+    + card('<b>Latest payment</b><p class="muted" style="margin:4px 0 10px">P-0761 · R75 · L-0001</p>' + track(['Sent', 'Checked', 'Confirmed'], 3))
+    + '<div class="tiles"><button class="tile" data-go="family">My family<small>See and update</small></button><button class="tile" data-go="report-1">Report a death<small>With the certificate</small></button><button class="tile" data-go="history">My payments<small>Everything paid</small></button><button class="tile" data-go="notices">Notices<small>1 new</small></button></div>';
+}
+function memberTab() {
+  const t = S.tab;
+  if (t === 'Payments') return lines([['•', 'P-0788 · L-0002', '29 Nov · EFT', '<span class="chip warn">Being checked</span>'], ['✓', 'P-0761 · L-0001', '28 Nov · EFT', '<span class="chip ok">Confirmed</span>'], ['✓', 'P-0412 · Joining fee', '15 Nov', '<span class="chip ok">Confirmed</span>']]);
+  if (t === 'Family') return lines([['✓', 'Sipho Zulu', 'Spouse · next of kin'], ['✓', 'Ayanda Zulu', 'Child']]) + '<p class="muted">5 of 14 people</p>';
+  if (t === 'Requests') return '<p class="muted">No support requests.</p>';
+  if (t === 'Credit') return lines([['+', 'Paid 2 ahead', 'P-0690 · 24 Nov', R(150)], ['=', '<b>Held now</b>', '', R(150)]]);
+  return kv([['Joining fee', 'Paid 15 Nov'], ['L-0002', 'Being checked'], ['Paid ahead', R(150)], ['Family list', '5 people'], ['Rules and privacy', 'Accepted']]);
+}
+
+/* Where the top Back button goes. Start screens have none. */
+const NO_BACK = ['society', 'signin', 'home', 'home-ok', 'home-hold', 'home-paused', 'a-signin', 'a-home'];
+const PARENT = { faq: 'society', full: 'society', 'join-1': 'society', 'join-2': 'join-1', 'join-3': 'join-2', 'join-4': 'join-3', 'join-done': 'society',
+  'signin-link': 'signin', 'find-bp': 'signin', 'new-code': 'signin', accept: 'signin', 'pay-1': 'home', 'pay-2': 'pay-1', 'pay-3': 'pay-2', 'pay-done': 'home-ok',
+  'family-add': 'family', 'report-1': 'home', 'report-2': 'report-1', 'report-3': 'report-2', 'report-done': 'home', request: 'home',
+  'a-pin': 'a-signin', 'a-pay': 'a-todo', 'a-family': 'a-todo', 'a-support': 'a-todo', 'a-codes': 'a-todo', 'a-laptop': 'a-todo', 'a-member': 'a-find', 'a-member-act': 'a-member',
+  'a-add': 'a-more', 'a-report': 'a-more', 'a-remind': 'a-contrib', 'a-notice': 'a-more', 'a-ahead': 'a-more', 'a-society': 'a-more', 'a-new': 'a-society', 'a-admins': 'a-more', 'a-insights': 'a-more', 'a-log': 'a-more', 'a-payout': 'a-contrib' };
+const parentOf = (s) => PARENT[s] || (journeyOf(s) === 'admin' ? 'a-home' : 'home');
+const THEMES = [['shweshwe', 'Shweshwe navy'], ['shweshwe-gold', 'Shweshwe gold'], ['sunrise', 'Sunrise'], ['night', 'Night sky']];
+const themeCards = () => `<div class="themes">${THEMES.map(([k, n]) => `<button type="button" class="theme" data-look="${k}" aria-pressed="${document.documentElement.dataset.look === k}"><i class="lk-${k}" style="${k === 'shweshwe' ? 'background:radial-gradient(circle,#EBB963 1.3px,transparent 1.7px) 0 0/8px 8px,#002F57' : k === 'shweshwe-gold' ? 'background:radial-gradient(circle,#002F57 1.3px,transparent 1.7px) 0 0/8px 8px,#EBB963' : k === 'sunrise' ? 'background:radial-gradient(120% 140% at 50% 120%,#EBB963 0 18%,#CC842C 34%,#2B70A4 64%,#002F57 88%)' : 'background:radial-gradient(circle at 85% 40%,#EBB963 0 6px,transparent 7px),radial-gradient(1px 1px at 20% 40%,#fff,transparent),radial-gradient(1px 1px at 45% 70%,#A7D0ED,transparent),radial-gradient(1px 1px at 65% 30%,#fff,transparent),#002F57'}"></i>${n}</button>`).join('')}</div>`;
+const I = (n) => `<svg class="i" aria-hidden="true"><use href="#i-${n}"/></svg>`;
+const ORDER = Object.values(J).flatMap((groups) => groups.flatMap(([, list]) => list));
+const journeyOf = (s) => Object.keys(J).find((j) => J[j].some(([, l]) => l.includes(s)));
+/* icon and colour for each place you can go */
+const ICON = {
+  home: ['home', 'brand'], 'home-ok': ['home', 'brand'], 'pay-1': ['wallet', 'money'], family: ['users', 'fam'], 'family-add': ['plus', 'fam'], 'report-1': ['candle', 'death'], history: ['receipt', 'money'],
+  notices: ['bell', 'help'], me: ['user', 'brand'], help: ['help', 'help'], request: ['clock', 'death'], signin: ['lock', 'brand'], 'signin-link': ['key', 'brand'], 'find-bp': ['search', 'brand'], 'join-1': ['userplus', 'money'], faq: ['help', 'help'],
+  'a-todo': ['inbox', 'money'], 'a-pay': ['receipt', 'money'], 'a-family': ['users', 'fam'], 'a-support': ['candle', 'death'], 'a-codes': ['key', 'help'], 'a-find': ['search', 'brand'], 'a-check': ['bank', 'money'], 'a-record': ['upload', 'money'],
+  'a-lists': ['list', 'brand'], 'a-contrib': ['coins', 'money'], 'a-member': ['user', 'brand'], 'a-more': ['dots', 'brand'], 'a-add': ['userplus', 'fam'], 'a-report': ['chart', 'brand'], 'a-remind': ['bell', 'help'], 'a-notice': ['chat', 'help'],
+  'a-ahead': ['wallet', 'money'], 'a-society': ['sliders', 'brand'], 'a-admins': ['shield', 'brand'], 'a-insights': ['chart', 'help'], 'a-log': ['list', 'brand'], 'a-new': ['plus', 'brand'],
+};
+const LOADS = new Set(['home', 'home-ok', 'home-hold', 'home-paused', 'history', 'family', 'notices', 'request', 'a-home', 'a-todo', 'a-contrib', 'a-ahead', 'a-check', 'a-find', 'a-member', 'a-insights', 'a-log']);
+const MEMBER_NAV = new Set(['home', 'home-ok', 'home-hold', 'home-paused', 'history', 'family', 'family-closed', 'notices', 'me', 'help', 'request']);
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function decorate() {
+  const b = $('body');
+  b.querySelectorAll('.tile[data-go],.inbox[data-go],.menu button[data-go]').forEach((el) => { const ic = ICON[el.dataset.go]; if (ic) el.insertAdjacentHTML('afterbegin', `<span class="ico ${ic[1]}">${I(ic[0])}</span>`); });
+  b.querySelectorAll('.menu button').forEach((el) => { const last = el.lastElementChild; if (last && last.textContent === '›') last.innerHTML = I('chev'); });
+  b.querySelectorAll('.line .m').forEach((m) => {
+    const t = m.textContent.trim();
+    const map = { '✓': ['yes', 'check'], '○': ['no', ''], '!': ['att', 'alert'], '?': ['att', 'help'], '★': ['star', 'star'] };
+    if (map[t]) { m.className = 'm ' + map[t][0]; m.innerHTML = map[t][1] ? I(map[t][1]) : ''; } else if (!t) m.remove();
+  });
+  b.querySelectorAll('.status.ok').forEach((s) => s.insertAdjacentHTML('afterbegin', '<svg class="tick" viewBox="0 0 56 56" aria-hidden="true"><circle cx="28" cy="28" r="26"/><path d="M16 29l8 8 16-17"/></svg>'));
+  b.querySelectorAll('.backbtn').forEach((el) => { el.innerHTML = I('back') + 'Back'; });
+  b.querySelectorAll('.hsearch').forEach((el) => el.insertAdjacentHTML('afterbegin', I('search')));
+  b.querySelectorAll('[data-copy]').forEach((el) => { el.innerHTML = I('copy') + el.textContent; });
+  b.querySelectorAll('.btn,.mini').forEach((el) => {
+    const t = el.textContent;
+    const ic = /photo/i.test(t) ? 'camera' : /PDF|file/i.test(t) && /Choose/.test(t) ? 'file' : el.classList.contains('wa') ? 'chat' : /^Add a person|Add an admin|Create the society/.test(t) ? 'plus' : /Send my proof|Send the report/.test(t) ? 'upload' : '';
+    if (ic && !el.querySelector('svg')) el.insertAdjacentHTML('afterbegin', I(ic));
+  });
+  // numbers count up, bars fill
+  b.querySelectorAll('.big').forEach((el) => {
+    const txt = el.textContent, n = Number(txt.replace(/[^\d]/g, '')); if (!n || reduce) return;
+    const pre = txt.match(/^\D*/)[0], t0 = performance.now(), dur = 750;
+    const step = (now) => { const k = Math.min(1, (now - t0) / dur), v = Math.round(n * (1 - Math.pow(1 - k, 3))); el.textContent = pre + v.toLocaleString('en-ZA'); if (k < 1) requestAnimationFrame(step); };
+    el.textContent = pre + '0'; requestAnimationFrame(step);
+  });
+  b.querySelectorAll('.prog i').forEach((el) => { const w = el.style.width; if (reduce) return; el.style.width = '0'; requestAnimationFrame(() => requestAnimationFrame(() => { el.style.width = w; })); });
+}
+function navHtml(items, current) {
+  return items.map(([s, ic, l, dot]) => `<button data-go="${s}" aria-current="${current === s}">${I(ic)}<span>${l}</span>${dot ? '<span class="dot"></span>' : ''}</button>`).join('');
+}
+let token = 0;
+function render(loading) {
+  const j = journeyOf(screen), isAdmin = j === 'admin', [label, head, notes, why, draw, wide] = SC[screen];
+  $('wrap').classList.toggle('wide', !!wide);
+  $('device').className = wide ? 'laptop' : 'phone';
+  $('sub').textContent = isAdmin ? 'Admin' : 'Burial society';
+  $('who').textContent = isAdmin ? 'Thandi · admin' : (j === 'member' && !['signin', 'signin-link', 'find-bp', 'new-code'].includes(screen) ? 'BP-0101' : '');
+  const old = document.querySelector('.loader'); if (old) old.remove();
+  if (loading) {
+    $('body').innerHTML = '<div class="skel"><i></i><i></i><i></i></div>';
+    $('scr').insertAdjacentHTML('beforeend', `<div class="loader" role="status"><div><div class="ring">${Array.from({ length: 12 }, (_, k) => `<span style="--k:${k}"></span>`).join('')}<div class="logo">SS</div></div><p>Loading…</p></div></div>`);
+  } else {
+    $('body').innerHTML = (NO_BACK.includes(screen) ? '' : `<button type="button" class="backbtn" data-go="${parentOf(screen)}">Back</button>`) + draw();
+    $('body').scrollTop = 0;
+    decorate();
+  }
+  const nav = $('nav');
+  if (isAdmin && !['a-signin', 'a-pin'].includes(screen)) {
+    nav.hidden = false;
+    const cur = { 'a-pay': 'a-todo', 'a-family': 'a-todo', 'a-support': 'a-todo', 'a-codes': 'a-todo', 'a-laptop': 'a-todo', 'a-member': 'a-find', 'a-member-act': 'a-find', 'a-ahead': 'a-contrib', 'a-check': 'a-contrib', 'a-payout': 'a-contrib', 'a-record': 'a-contrib' }[screen] || screen;
+    nav.innerHTML = navHtml([['a-home', 'home', 'Home'], ['a-todo', 'inbox', 'To do', true], ['a-find', 'search', 'Find'], ['a-contrib', 'coins', 'Money'], ['a-more', 'dots', 'More']], cur);
+  } else if (j === 'member' && MEMBER_NAV.has(screen)) {
+    nav.hidden = false;
+    const cur = screen.startsWith('home') || screen === 'history' || screen === 'request' ? 'home' : screen.startsWith('family') ? 'family' : screen === 'help' ? 'me' : screen;
+    nav.innerHTML = navHtml([['home', 'home', 'Home'], ['pay-1', 'wallet', 'Pay'], ['family', 'users', 'Family'], ['notices', 'bell', 'Notices', true], ['me', 'user', 'Me']], cur);
+  } else nav.hidden = true;
+  document.querySelectorAll('[data-journey]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.journey === j)));
+  $('groups').innerHTML = J[j].map(([g, list]) => `<div class="grp"><span>${g}</span>${list.map((s) => `<button type="button" data-go="${s}" aria-current="${s === screen}">${SC[s][0]}</button>`).join('')}</div>`).join('');
+  const i = ORDER.indexOf(screen), prev = ORDER[i - 1], next = ORDER[i + 1];
+  $('notes').innerHTML = `<div class="eyebrow">${label}</div><h2>${head}</h2><ul>${notes.map((x) => `<li>${x}</li>`).join('')}</ul><p class="why"><b>Why:</b> ${why}</p>
+    <div class="pager">${prev ? `<button type="button" data-go="${prev}">‹ ${SC[prev][0]}</button>` : '<span></span>'}${next ? `<button type="button" data-go="${next}">${SC[next][0]} ›</button>` : ''}</div>`;
+  if (location.hash.slice(1) !== screen) { try { history.replaceState(null, '', '#' + screen); } catch (e) { /* ignore */ } }
+}
+function go(s) {
+  if (!SC[s]) return;
+  const changed = s !== screen; screen = s; const my = ++token;
+  if (changed && LOADS.has(s) && !reduce) { render(true); setTimeout(() => { if (my === token) render(false); }, 650); } else render(false);
+}
+function burst(from) {
+  if (reduce) return;
+  const scr = $('scr'), r = scr.getBoundingClientRect(), f = from.getBoundingClientRect();
+  const x = f.left - r.left + f.width / 2, y = f.top - r.top + f.height / 2, cols = ['var(--gold)', 'var(--brand)', 'var(--ok)', 'var(--gold-2)'];
+  for (let k = 0; k < 18; k++) {
+    const d = document.createElement('span'), a = (Math.PI * 2 * k) / 18, dist = 50 + Math.random() * 60;
+    d.className = 'burst'; d.style.left = x - 5 + 'px'; d.style.top = y - 5 + 'px'; d.style.background = cols[k % 4];
+    d.style.setProperty('--dx', Math.cos(a) * dist + 'px'); d.style.setProperty('--dy', Math.sin(a) * dist - 30 + 'px');
+    scr.appendChild(d); setTimeout(() => d.remove(), 950);
+  }
+}
+function copied(btn, text) {
+  const done = () => { const was = btn.innerHTML; btn.classList.add('done'); btn.innerHTML = I('check') + 'Copied'; setTimeout(() => { btn.classList.remove('done'); btn.innerHTML = was; }, 1400); };
+  try { navigator.clipboard.writeText(text).then(done, () => toast('Select and copy: ' + text)); } catch (e) { toast('Select and copy: ' + text); }
+}
+document.addEventListener('click', (e) => {
+  const t = e.target.closest('button,[data-go]'); if (!t) return;
+  if (t.dataset.journey) return go(J[t.dataset.journey][0][1][0]);
+  if (t.dataset.copy) return copied(t, t.dataset.copy);
+  if (t.dataset.ahead != null) { S.ahead = Number(t.dataset.ahead); return render(false); }
+  if (t.dataset.tab) { S.tab = t.dataset.tab; return render(false); }
+  if (t.dataset.todo) { S.todo = t.dataset.todo; const to = { family: 'a-family', support: 'a-support', codes: 'a-codes' }[t.dataset.todo]; return to ? go(to) : render(false); }
+  if (t.id === 'addp') { S.family.push({ n: ['Lerato Dube', 'Thabo Dube', 'Anele Dube'][S.family.length % 3], r: 'Child' }); return render(false); }
+  if (t.id === 'famadd') return toast('Sent to an admin');
+  if (t.id === 'confirm') { burst(t); S.confirmed = true; setTimeout(() => render(false), 250); return toast('Confirmed P-0788'); }
+  if (t.id === 'undo') { S.confirmed = false; toast('Undone'); return render(false); }
+  if (t.id === 'approve') { burst(t); S.approved = true; setTimeout(() => render(false), 250); return toast('Approved'); }
+  if (t.dataset.go) return go(t.dataset.go);
+});
+window.addEventListener('hashchange', () => { const h = location.hash.slice(1); if (h && h !== screen && SC[h]) go(h); });
+/* Look samples */
+const LOOKS = {
+  beads: 'Beadwork: a band of the logo\'s navy and orange triangles under the header and the society banner. Warm and recognisably ours.',
+  shweshwe: 'Shweshwe navy: the logo\'s deep navy with fine gold dots, like shweshwe fabric, and an orange-to-gold edge on the banner. Rich and dignified.',
+  'shweshwe-gold': 'Shweshwe gold: the other way round. Gold with fine navy dots, and a navy band with gold dots on the banner. Bright and festive.',
+  calm: 'Calm: no pattern. The logo\'s navy with a thin orange line, flat cards and more white space. Quiet and very clear.',
+  sky: 'Sky: lighter and airier, led by the logo\'s blue and silver, with a striped band of silver, blue and gold.',
+  ndebele: 'Ndebele: bold painted blocks in the logo colours with navy outlines, like Ndebele house painting. Cards get a solid gold shadow. Proud and striking.',
+  sunrise: 'Sunrise: an orange and gold sun rising behind the navy, with soft rays, and gentle glows on the status cards. Hopeful and warm.',
+  woven: 'Woven: an ilala-basket zigzag in gold and navy, and a faint weave behind every screen. Handmade and homely.',
+  night: 'Night sky: a navy header, silver-blue stars and a gold crescent moon. Quiet, calm and fitting for remembrance.',
+};
+function setLook(k) {
+  if (!LOOKS[k]) k = 'shweshwe';
+  document.documentElement.dataset.look = k;
+  document.querySelectorAll('[data-look]').forEach((b) => { if (b.tagName === 'BUTTON') b.setAttribute('aria-pressed', String(b.dataset.look === k)); });
+  $('lookdesc').textContent = LOOKS[k];
+  try { localStorage.setItem('proto-look', k); } catch (e) { /* ignore */ }
+}
+document.addEventListener('click', (e) => { const b = e.target.closest('button[data-look]'); if (b) setLook(b.dataset.look); });
+setLook((() => { try { return localStorage.getItem('proto-look'); } catch (e) { return null; } })());
+let screen = '';
+go(SC[location.hash.slice(1)] ? location.hash.slice(1) : 'society');
+</script>
+
+</body></html>
