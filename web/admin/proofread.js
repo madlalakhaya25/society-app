@@ -59,7 +59,7 @@ export function slipNote(f, pay) {
   if (!amts.length || !amt || amts.some((v) => Math.abs(v - amt) < 0.01)) return '';
   const big = amts.find((v) => v > amt && Math.abs(v / amt - Math.round(v / amt)) < 0.001);
   const show = big || amts[0];
-  return `The slip shows R${show}, this payment is R${amt}${big ? ' (part of it?)' : ''}. Check before you confirm.`;
+  return `Slip shows R${show}, payment is R${amt}${big ? ' (part of it?)' : ''}.`;
 }
 
 async function pdfText(buf) {

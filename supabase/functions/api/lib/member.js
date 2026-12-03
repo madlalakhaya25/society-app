@@ -115,13 +115,17 @@ export const submitPayment = onCall(async (req) => {
     const a = rules.planFor(amount, items, owed, society);
     const over = rules.overLimitNote(a.credit, rules.creditRoom(society, member, pend), society.levy); // already paid: kept, never refused
     if (over) checks.push(over);
+    // A possible double (the same money also sent to an admin): never refused, only flagged for the admin who confirms it.
+    const mine = (await db().collection(`societies/${sid}/payments`).where('bp', '==', bp).get()).docs.map((x) => x.data());
+    const doubles = rules.possibleDoubles({ bp, amount, paidOn }, mine).map(rules.doubleOf);
+    if (doubles.length) checks.push(rules.doubleNote(doubles));
     const plan = { paid: a.paid, took: a.took, credit: a.credit, roundup: a.roundup, short: a.short, parts: a.parts };
     const no = await nextNo(sid, 'nextPay', 'P-');
     const path = `societies/${sid}/payments/${no}/${no} ${bp}${f.ext}`;
     await env.files.upload(path, f.buf, f.type);
     await db().doc(`societies/${sid}/payments/${no}`).set({
       no, bp, member: `${member.name} ${member.surname}`.trim(), items, amount, due, plan, paidOn, method,
-      from: codes.normCell(member.cell), file: path, fileHash: Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', f.buf))).map((b) => b.toString(16).padStart(2, '0')).join(''), checks: checks.join('; '), status: 'to-check',
+      from: codes.normCell(member.cell), file: path, fileHash: Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', f.buf))).map((b) => b.toString(16).padStart(2, '0')).join(''), checks: checks.join('; '), doubles, status: 'to-check',
       receivedAt: FieldValue.serverTimestamp(),
     });
     return { payNo: no, amount, items };

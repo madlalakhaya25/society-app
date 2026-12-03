@@ -28,7 +28,8 @@ export function sourceText(x) {
  *   bp: the member (or askBp: true for a deposit: type the BP number first)
  *   fixed: { amount, date } when the bank says how much and when (statement, deposit): no amount box, how or proof
  *   shared: a file shared from WhatsApp, used as the proof
- *   prefill: { amount, date, seen } read from the proof (seen: what was read, shown above the amount)
+ *   prefill: { amount, date, seen, amounts, dates } read from the proof (seen: what was read, shown above the amount;
+ *            amounts and dates: everything read, to warn when what is typed is not on the slip)
  *   save(data): calls the server with { bp, items, amount, paidOn, method, file, allowDup } and returns { payNo }
  *   done(r): after saving
  *   deps: { run, toast, askSure, fileForUpload }
@@ -82,6 +83,7 @@ export async function recordForm(box, { bp, askBp, fixed, shared, prefill, save,
       <button class="btn" type="button" id="${id}go">${esc(saveLabel || 'Save')}</button>`;
     box.querySelectorAll('[data-q]').forEach((b) => { b.onclick = () => { q('a').value = quick[Number(b.dataset.q)].amount; show(); }; });
     if (q('a')) q('a').oninput = show;
+    if (q('d')) q('d').onchange = show;
     if (q('ch')) q('ch').onclick = () => { const open = q('for').hidden; q('for').hidden = !open; q('ch').setAttribute('aria-expanded', String(open)); if (open) forBox(); else { chosen = null; show(); } };
     if (q('m')) q('m').onchange = () => { if (!sharedFile) q('pf').hidden = q('m').value === 'Cash to an admin'; };
     if (q('shx')) q('shx').onclick = () => { sharedFile = null; q('sh').remove(); q('pf').hidden = false; };
@@ -105,15 +107,27 @@ export async function recordForm(box, { bp, askBp, fixed, shared, prefill, save,
     };
   };
 
+  /** What is typed but not on the slip (amount, date): warned here and asked again on Save. Nothing read: no warning. */
+  const day = (d) => new Date(d + 'T12:00:00').toLocaleDateString('en-ZA', { day: 'numeric', month: 'short', year: 'numeric' });
+  const slipDiff = () => {
+    const pre = prefill || {}, out = [];
+    if (fixed) return out;
+    const amts = (pre.amounts || (pre.amount ? [pre.amount] : [])).map(Number).filter((v) => v > 0), a = amount();
+    if (amts.length && a > 0 && !amts.some((v) => Math.abs(v - a) < 0.01)) out.push(`The slip shows ${amts.map(R).join(' or ')}. You typed ${R(a)}.`);
+    const dates = pre.dates || (pre.date ? [pre.date] : []), d = q('d') ? q('d').value : '';
+    if (dates.length && d && !dates.includes(d)) out.push(`The slip shows ${dates.map(day).join(' or ')}. The date paid is ${day(d)}.`);
+    return out;
+  };
   /** Where the money goes, worked out as the server will. */
   const show = () => {
     const a = amount(), out = q('plan');
-    if (!(a > 0)) { out.innerHTML = ''; return; }
+    const diff = slipDiff().map((t) => `<p class="warn">⚠ ${esc(t)}</p>`).join('');
+    if (!(a > 0)) { out.innerHTML = diff; return; }
     const its = items();
     if (!its.length) { out.innerHTML = '<p class="err">Choose what it is for.</p>'; return; }
     const plan = planFor(a, its, info.owed, soc());
     const over = plan.credit > info.room + ROUND;
-    out.innerHTML = `${planHtml(plan, info.levy)}${over ? `<p class="muted">More than the usual limit: ${esc(info.bp)} can hold ${R(info.room)} more within 6 contributions ahead. The money is already paid, so the extra ${R(plan.credit - info.room)} is kept as their credit too.</p>` : ''}`;
+    out.innerHTML = `${diff}${planHtml(plan, info.levy)}${over ? `<p class="muted">More than the usual limit: ${esc(info.bp)} can hold ${R(info.room)} more within 6 contributions ahead. The money is already paid, so the extra ${R(plan.credit - info.room)} is kept as their credit too.</p>` : ''}`;
   };
 
   async function go() {
@@ -127,6 +141,7 @@ export async function recordForm(box, { bp, askBp, fixed, shared, prefill, save,
       try { file = f ? await deps.fileForUpload(f) : null; } catch (e) { return deps.toast(e.message); }
     }
     const data = { bp: info.bp, items: chosen || [], amount: a, paidOn: fixed ? fixed.date : q('d').value, method, file, ...(q('br') && q('br').value.trim() ? { bankRef: q('br').value.trim() } : {}) };
+    if (slipDiff().length && !(await deps.askSure(`${slipDiff().join(' ')} Save anyway?`, 'Save anyway'))) return;
     const btn = q('go'); btn.disabled = true;
     const send = (allowDup) => save({ ...data, allowDup }).then((r) => {
       box.innerHTML = `<p class="ok">✓ <b>${esc(r.payNo)}</b> saved for ${esc(info.bp)}. Another admin (not you) confirms it.</p>`;

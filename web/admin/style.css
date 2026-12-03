@@ -375,3 +375,7 @@ ul.plan li b{display:inline-block;width:1.4em}
 /* Record proofs: the slip being read, and the member suggestions under it */
 .qk-pic{display:block;max-width:100%;max-height:300px;margin:0 auto 8px;border-radius:10px;border:1px solid var(--line);object-fit:contain}
 .qk-sug .mini{flex:none}
+/* Possible doubles and a slip amount that differs (1.58.0): compact, so the payment card stays under 700px. */
+.warn.dbl{padding:8px 10px;font-size:14px;margin-top:6px}
+.ro-fold summary{font-size:14px;cursor:pointer}
+.ro-fold summary .ro-ok{color:var(--ok)}.ro-fold summary .ro-differs{color:var(--bad)}.ro-fold summary .ro-none{color:var(--muted)}

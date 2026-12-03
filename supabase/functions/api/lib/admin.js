@@ -275,24 +275,30 @@ async function filePayment(sid, admin, society, { bp, items, amount, paidOn, met
   const over = rules.overLimitNote(a.credit, rules.creditRoom(society, member, pend), society.levy); // money already paid: kept, never refused
   const f = file && file.data ? takeFile(file, MAX_PAY_BYTES, 'The file is too large (3 MB at most). Please use a photo of the slip.') : null;
   const fileHash = f ? await bytesHash(f.buf) : '';
+  // Possible doubles: the same member and amount within 2 days or paid on the same date (a member upload and an admin, or two
+  // admins, entering the same money). Kept on the payment for the admin who confirms it; the admin recording it is asked first.
+  const mine = (await db().collection(`societies/${sid}/payments`).where('bp', '==', member.bp).get()).docs.map((d) => d.data());
+  const doubles = rules.possibleDoubles({ bp: member.bp, amount: amt, paidOn }, mine).map(rules.doubleOf);
   if (!allowDup) {
-    // The same proof sent twice, or the same member, amount and date already recorded: ask before saving it again.
+    // The same proof sent twice, or a possible double: ask before saving it again.
     if (fileHash) {
       const same = (await db().collection(`societies/${sid}/payments`).where('fileHash', '==', fileHash).get()).docs.map((d) => d.data()).find((x) => x.status !== 'rejected');
       if (same) fail(`Possible duplicate: this proof was already used for ${same.no} (${same.bp}, R${same.amount}).`);
     }
-    const twin = [...pend, ...(await db().collection(`societies/${sid}/payments`).where('bp', '==', member.bp).where('status', '==', 'confirmed').get()).docs.map((d) => d.data())]
-      .find((x) => Number(x.amount) === amt && x.paidOn === paidOn && (x.items || []).some((it) => its.includes(it) || (/^ADV/.test(it) && its.some((y) => /^ADV/.test(y)))));
-    if (twin) fail(`Possible duplicate: ${member.bp} already has ${twin.no} for R${twin.amount} paid on ${paidOn}.`);
+    if (doubles.length) {
+      const d = doubles[0], h = d.at ? Math.max(0, Math.round((Date.now() - d.at) / 36e5)) : null;
+      const when = h == null ? `paid on ${paidOn}` : h < 1 ? 'less than an hour ago' : h < 48 ? `${h} h ago` : `${Math.round(h / 24)} days ago`;
+      fail(`Possible duplicate: ${member.bp} already has ${d.no} for R${d.amount} (${d.by === 'the member' ? 'from the member' : 'recorded by ' + d.by}, ${when}). Same slip?`);
+    }
   }
   const no = await nextNo(sid, 'nextPay', 'P-');
   let path = '';
   if (f) { path = `societies/${sid}/payments/${no}/${no} ${member.bp}${f.ext}`; await env.files.upload(path, f.buf, f.type); }
-  const checks = [rules.amountNote(amt, due), over, note || ''].filter(Boolean).join('; ');
+  const checks = [rules.amountNote(amt, due), over, rules.doubleNote(doubles), note || ''].filter(Boolean).join('; ');
   const plan = { paid: a.paid, took: a.took, credit: a.credit, roundup: a.roundup, short: a.short, parts: a.parts };
   await db().doc(`societies/${sid}/payments/${no}`).set({
     no, bp: member.bp, member: `${member.name} ${member.surname}`.trim(), items: its, amount: amt, due, plan, paidOn, method, from,
-    recordedBy: admin.email, recordedByName: admin.name, source: SOURCES.includes(source) ? source : 'cash', file: path, fileHash, checks,
+    recordedBy: admin.email, recordedByName: admin.name, source: SOURCES.includes(source) ? source : 'cash', file: path, fileHash, checks, doubles,
     ...(cleanRef(bankRef) ? { bankRef: cleanRef(bankRef) } : {}),
     status: 'to-check', receivedAt: FieldValue.serverTimestamp(),
   });

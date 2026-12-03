@@ -2,6 +2,16 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.58.0] - 2026-12-03
+
+### Added
+- Possible doubles are flagged. When the same member has another payment of the same amount received within 2 days, or paid on the same date (a member's upload and an admin's entry, or two admins recording the same slip), the admin recording it is asked "Possible duplicate: BP-0103 already has P-0527 for R75 (from the member, 4 h ago). Same slip?" with Save anyway. The match is kept on the payment, and the confirm card shows "Possible double of P-0527" with a button to open that payment's proof. Member uploads are never refused for it; the confirming admin sees the flag. Rejected payments are not counted.
+- The slip is checked against the payment. On the confirm card the proof is read by itself, one card at a time (no tap needed), and the reading is saved for the other admins; a reading saved earlier (for example in Record proofs) is shown straight away. When the amount on the slip is not the payment's, the card says "Slip shows R75, payment is R150." (or "(part of it?)" when one slip was split into several payments). In Record proofs, typing an amount or date that is not on the slip shows a warning, and Save asks "Save anyway?".
+
+### Changed
+- "Read from the proof" is one line on the card ("Slip: ✗ R75 · ✓ 25 Nov 2026 · ? reference"); tap it for the full reading. The card stays under 700px.
+- The old duplicate check (same member, amount, paid-on date and contribution) is replaced by the possible-double check above, which also catches a different date within 2 days and a different contribution.
+
 ## [1.57.2] - 2026-12-03
 
 ### Fixed
