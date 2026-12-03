@@ -110,8 +110,7 @@ export async function recordForm(box, { bp, askBp, fixed, shared, save, done, sa
     if (!its.length) { out.innerHTML = '<p class="err">Choose what it is for.</p>'; return; }
     const plan = planFor(a, its, info.owed, soc());
     const over = plan.credit > info.room + ROUND;
-    out.innerHTML = `${planHtml(plan, info.levy)}${over ? `<p class="err">Too much: ${esc(info.bp)} can only hold ${R(info.room)} more as credit (6 contributions at most). Record less and give the rest back.</p>` : ''}`;
-    q('go').disabled = over;
+    out.innerHTML = `${planHtml(plan, info.levy)}${over ? `<p class="muted">More than the usual limit: ${esc(info.bp)} can hold ${R(info.room)} more within 6 contributions ahead. The money is already paid, so the extra ${R(plan.credit - info.room)} is kept as their credit too.</p>` : ''}`;
   };
 
   async function go() {

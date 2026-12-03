@@ -5,7 +5,7 @@ import { call, member, db, doc, getDoc, collection, query, where, getDocs, VERSI
 import { SOCIETY_ID, SOCIETY_NAME, LANGUAGE_PICKER } from './config.js';
 import { applyLook, setSocietyLook, chooseLook, hasOwnLook, lookPicker } from './ui.js';
 import { LANGS, startLang, setLang, watch, getLang, locale, toEnglish, t } from './i18n.js';
-import { planFor, defaultItems, quickSteps, ROUND } from './money.js';
+import { planFor, defaultItems, quickSteps } from './money.js';
 
 const $ = (id) => document.getElementById(id);
 /** Sentence case for a stored word such as "pending": first letter capital, dashes as spaces. */
@@ -549,9 +549,7 @@ function payShow() {
   const its = payPlanItems();
   if (!its.length) { box.innerHTML = ''; return; }
   const plan = planFor(a, its, OWED, { regFee: SOC.regFee, levy: SOC.levy });
-  const over = plan.credit > ROOM + ROUND;
-  box.innerHTML = `<ul class="plan">${payPlanLines(plan).map(([k, x]) => `<li class="pl-${k}"><b aria-hidden="true">${MARK[k]}</b> ${esc(x)}</li>`).join('')}</ul>`
-    + (over ? `<p class="err" style="display:block">${esc(t('That is more than you can pay ahead now: at most R{n}.', { n: ROOM }))}</p>` : '');
+  box.innerHTML = `<ul class="plan">${payPlanLines(plan).map(([k, x]) => `<li class="pl-${k}"><b aria-hidden="true">${MARK[k]}</b> ${esc(x)}</li>`).join('')}</ul>`;
 }
 async function renderPay() {
   $('e-pay').textContent = ''; clearPick('pay');

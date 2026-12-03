@@ -2,6 +2,11 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.56.0] - 2026-12-03
+
+### Changed
+- Money a member has already paid is no longer refused for the credit limit. When a payment leaves more credit than the usual 6 contributions ahead (for example R500 paid when only R450 fits), the whole amount is recorded and the extra is kept as their credit, instead of "Too much … Record less and give the rest back". This applies to "Record a payment" and to proofs members send. The record form shows the extra in grey, and the confirm card has a note ("R50 more than the usual limit of 6 contributions ahead (R450): kept as credit anyway"). Choosing "Contributions ahead" and the quick amounts still offer at most 6.
+
 ## [1.55.0] - 2026-12-02
 
 ### Added

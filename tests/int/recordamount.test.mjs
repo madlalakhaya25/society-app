@@ -62,12 +62,15 @@ test('amount first: owed list, everything owed by default, paid ahead, credit li
   await B.call('adminDecidePayment', { sid: SID, no: p2.payNo, decision: 'confirmed' });
   assert.strictEqual((await mem('BP-0002')).credit, 150);
 
-  // R400 credit already: R75 more would go over 6 × R75, so it is refused before saving.
+  // R400 credit already: R75 more goes over 6 × R75. The money is already paid, so it is kept as credit, with a note.
   assert.strictEqual((await A.call('adminOwed', { sid: SID, bp: 'BP-0003' })).room, 50);
-  assert.match(await errOf(rec('BP-0003', 75)), /can only hold R50 more/);
-  const p3 = await rec('BP-0003', 50);
-  assert.strictEqual((await pay(p3.payNo)).plan.credit, 50);
+  const p3 = await rec('BP-0003', 75);
+  const d3 = await pay(p3.payNo);
+  assert.strictEqual(d3.plan.credit, 75);
+  assert.match(d3.checks, /R25 more than the usual limit of 6 contributions ahead \(R450\): kept as credit anyway/);
   assert.strictEqual((await A.call('adminOwed', { sid: SID, bp: 'BP-0003' })).room, 0, 'credit waiting for a check counts');
+  await B.call('adminDecidePayment', { sid: SID, no: p3.payNo, decision: 'confirmed' });
+  assert.strictEqual((await mem('BP-0003')).credit, 475);
 
   // Changing what it is for still works: only L-0002, the extra becomes credit.
   const p4 = await rec('BP-0004', 100, { items: ['L-0002'] });
