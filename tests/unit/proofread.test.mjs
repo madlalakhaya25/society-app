@@ -34,3 +34,37 @@ test('the time and the reference the payer typed are read too', () => {
   assert.strictEqual(factsFrom('Reference: BP0252\nR75').ref, 'BP0252');
   assert.deepStrictEqual(factsFrom('R75 paid').times, []);
 });
+
+// Which member a slip is from ("Record proofs"). Made-up members.
+import { membersOn } from '../../web/admin/proofread.js';
+const ROSTER = [
+  { bp: 'BP-0101', n: 'Lerato', s: 'Mokoena', c: '0821230000', st: 'active' },
+  { bp: 'BP-0102', n: 'Thabo', s: 'Mokoena', c: '0821230001', st: 'active' },
+  { bp: 'BP-0103', n: 'Nomsa', s: 'Dlamini', c: '0731112222', st: 'active' },
+  { bp: 'BP-0104', n: 'Sipho', s: 'Khumalo', c: '0791112222', st: 'left' },
+];
+const on = (text) => membersOn(text, ROSTER, 'Sample Burial Society');
+test('the BP number on the slip is the member', () => {
+  assert.deepStrictEqual(on('Paid R75 ref BP0103'), { list: [{ bp: 'BP-0103', why: 'BP number on the slip', sure: true }], sure: true });
+});
+test('a cellphone number on the slip, also written +27', () => {
+  assert.deepStrictEqual(on('From +27 73 111 2222 R150').list.map((x) => x.bp), ['BP-0103']);
+  assert.deepStrictEqual(on('From 073 111 2222').list.map((x) => x.bp), ['BP-0103']);
+  assert.deepStrictEqual(on('From 27731112222 R150').list.map((x) => x.bp), ['BP-0103']);
+  assert.deepStrictEqual(on('Cell 0821230001').list[0], { bp: 'BP-0102', why: 'cellphone number on the slip', sure: true });
+});
+test('name and surname, or initial and surname, either way round', () => {
+  assert.deepStrictEqual(on('Reference: Nomsa Dlamini R75').list, [{ bp: 'BP-0103', why: 'name and surname on the slip', sure: true }]);
+  assert.strictEqual(on('Reference: N DLAMINI').list[0].why, 'initial and surname on the slip');
+  assert.strictEqual(on('Reference: N. Dlamini').sure, true);
+  assert.deepStrictEqual(on('MOKOENA T R150').list.map((x) => [x.bp, x.sure]), [['BP-0102', true], ['BP-0101', false]]);
+});
+test('only a surname shared by two members: both suggested, neither sure', () => {
+  const r = on('Payment from MOKOENA R75');
+  assert.deepStrictEqual(r.list.map((x) => x.bp), ['BP-0101', 'BP-0102']); assert.strictEqual(r.sure, false);
+});
+test('nothing found, members who left and the society\'s own name are not suggested', () => {
+  assert.deepStrictEqual(on('You paid R500.00 to SAMPLE BURIAL SOCIETY'), { list: [], sure: false });
+  assert.deepStrictEqual(on('Sipho Khumalo R75').list, []);
+  assert.strictEqual(on('E Mokoena R75').list.every((x) => !x.sure), true, 'an initial that fits nobody is not sure');
+});

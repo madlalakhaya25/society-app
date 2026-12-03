@@ -2,6 +2,15 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.57.0] - 2026-12-03
+
+### Added
+- "Record proofs" starts from the slip. Share a proof of payment from WhatsApp into the admin app, or choose it on the screen: the app reads it on the phone (as "Read the proof" does) and shows the amount, date and reference it found. It suggests the member from the BP number, a cellphone number (also written with spaces or +27), name and surname, or initial and surname ("L Zulu", "Zulu L") on the slip, and asks "Is this the same person?". "Yes" opens the record form with the slip attached and the amount and date filled in, to check against the picture. "Not them?" searches as before, and "Close this slip" drops a slip that is not a payment to the society or not from a member (nothing is saved). Members who left are never suggested, and the society's own name is ignored. What was read is kept on the payment for the money check. A different admin still confirms every payment.
+- How-to video "Record a proof from WhatsApp" (captions only for now).
+
+### Changed
+- The record form says "The proof is attached" for any slip, not only one shared from WhatsApp.
+
 ## [1.56.0] - 2026-12-03
 
 ### Changed

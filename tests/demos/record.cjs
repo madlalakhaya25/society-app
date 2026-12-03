@@ -161,6 +161,17 @@ const ADMIN = {
     await d.down(300); await d.say('Save. A different admin then confirms it.', 2400);
     await d.end('Only use "Change what it\'s for" when the member asked for something else.');
   } },
+  'a-slip': { title: 'Record a proof from WhatsApp', run: async (d) => {
+    await d.say('A member sent you their proof on WhatsApp. Share it into this app, or open Money, Record proofs.', 3400); await d.go('quick');
+    await d.say('Choose the slip. The app reads it on this phone.', 2400);
+    await d.pg.setInputFiles('#qk-f', path.join(__dirname, '..', 'screens', 'slip.png'));
+    await d.pg.waitForSelector('#qk-x', { timeout: 90000 });
+    await d.scroll('.qk-sug'); await d.say('It reads the amount, date and name, and asks: is this the same person?', 3800);
+    await d.tap('[data-qkyes]');
+    await d.scroll('.rec-seen'); await d.say('Yes fills in the form. Check the amount and date against the picture.', 3600);
+    await d.scroll('#qk-form .btn'); await d.say('Not them? Search for the member above. Not our payment? Close this slip.', 3800);
+    await d.end('Save. A different admin then confirms it.');
+  } },
   'a-family': { title: 'Approve a family change', run: async (d) => {
     await d.go('todo'); await d.say('To do, Family: changes keyed in by another admin.');
     await d.tap('.tabs button:nth-child(2)');

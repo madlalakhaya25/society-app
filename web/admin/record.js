@@ -28,11 +28,12 @@ export function sourceText(x) {
  *   bp: the member (or askBp: true for a deposit: type the BP number first)
  *   fixed: { amount, date } when the bank says how much and when (statement, deposit): no amount box, how or proof
  *   shared: a file shared from WhatsApp, used as the proof
+ *   prefill: { amount, date, seen } read from the proof (seen: what was read, shown above the amount)
  *   save(data): calls the server with { bp, items, amount, paidOn, method, file, allowDup } and returns { payNo }
  *   done(r): after saving
  *   deps: { run, toast, askSure, fileForUpload }
  */
-export async function recordForm(box, { bp, askBp, fixed, shared, save, done, saveLabel }, deps) {
+export async function recordForm(box, { bp, askBp, fixed, shared, prefill, save, done, saveLabel }, deps) {
   const id = `rf${++seq}-`, q = (k) => box.querySelector(`#${id}${k}`);
   let info = null, chosen = null, sharedFile = shared || null;
 
@@ -63,17 +64,19 @@ export async function recordForm(box, { bp, askBp, fixed, shared, save, done, sa
 
   const body = () => {
     const quick = fixed ? [] : quickAmounts(info);
-    const start = fixed ? fixed.amount : (quick[0] ? quick[0].amount : '');
+    const pre = prefill || {};
+    const start = fixed ? fixed.amount : pre.amount || (quick[0] ? quick[0].amount : '');
     q('body').innerHTML = `${owedText()}
+      ${pre.seen && !fixed ? `<p class="ok rec-seen">✓ Read from the slip: ${esc(pre.seen)}. Check it against the picture.</p>` : ''}
       ${fixed ? `<p class="rec-amt">Amount: <b>${R(fixed.amount)}</b> · ${esc(fixed.date || '')}</p>` : `<label for="${id}a">How much did they pay? (R)</label>
       ${quick.length ? `<div class="qbtns">${quick.map((b, k) => `<button class="mini alt" type="button" data-q="${k}">${esc(b.label)}</button>`).join('')}</div>` : ''}
       <input id="${id}a" inputmode="decimal" value="${esc(start)}">`}
       <div id="${id}plan" aria-live="polite"></div>
       ${info.owed.length || info.advanceRoom ? `<button class="link inl" type="button" id="${id}ch" aria-expanded="false">Change what it's for</button><div id="${id}for" hidden></div>` : ''}
       ${fixed ? '' : `<label for="${id}m">How did they pay?</label><select id="${id}m"><option value="EFT">EFT (bank transfer)</option><option value="Cash deposit">Cash deposit at the bank</option><option value="Cash to an admin">Cash given to me</option></select>
-      ${sharedFile ? `<p class="ok" id="${id}sh">✓ Proof shared from WhatsApp is attached (${esc(sharedFile.name)}). <button class="link inl" type="button" id="${id}shx">Use a different file</button></p>` : ''}
+      ${sharedFile ? `<p class="ok" id="${id}sh">✓ The proof is attached (${esc(sharedFile.name)}). <button class="link inl" type="button" id="${id}shx">Use a different file</button></p>` : ''}
       <div id="${id}pf" ${sharedFile ? 'hidden' : ''}><label for="${id}f">Proof of payment they sent</label><input id="${id}f" type="file" accept="image/*,application/pdf"></div>
-      <label for="${id}d">Date paid</label><input id="${id}d" type="date" value="${new Date().toISOString().slice(0, 10)}">
+      <label for="${id}d">Date paid</label><input id="${id}d" type="date" value="${esc(pre.date || new Date().toISOString().slice(0, 10))}">
       <label for="${id}br">Name on the bank statement (only if it is not the member's)</label><input id="${id}br" maxlength="40" autocomplete="off" placeholder="e.g. X Zikizela, or a relative's name">`}
       <p class="muted">A different admin confirms it.</p>
       <button class="btn" type="button" id="${id}go">${esc(saveLabel || 'Save')}</button>`;
