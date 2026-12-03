@@ -303,3 +303,20 @@ test('undo a payment recorded twice: credit taken off; credit already used gives
   // An undone payment is no longer a possible double.
   assert.strictEqual(r.possibleDoubles({ bp: 'BP-1', amount: 75, paidOn: '2026-12-01' }, [{ no: 'P-5', bp: 'BP-1', amount: 75, paidOn: '2026-12-01', status: 'undone' }]).length, 0);
 });
+
+test('the same slip: the same amount on the same date at the same minute, whoever it was filed under', () => {
+  const facts = { amounts: [75, 1075], dates: ['2026-12-03'], times: ['10:06'] };
+  const o = (no, read, extra) => ({ no, bp: 'BP-0002', amount: 75, status: 'confirmed', proofRead: read, ...extra });
+  const others = [
+    o('P-0001', { amounts: [75], dates: ['2026-12-03'], times: ['10:06'] }),
+    o('P-0002', { amounts: [75], dates: ['2026-12-03'], times: ['10:07'] }), // another minute
+    o('P-0003', { amounts: [65], dates: ['2026-12-03'], times: ['10:06'] }), // another amount
+    o('P-0004', { amounts: [75], dates: ['2026-12-02'], times: ['10:06'] }), // another day
+    o('P-0005', { amounts: [75], dates: ['2026-12-03'], times: ['10:06'] }, { status: 'rejected' }),
+    o('P-0006', { amounts: [75], dates: ['2026-12-03'], times: ['10:06'] }, { status: 'undone' }),
+    o('P-0007', null),
+    o('P-0009', { amounts: [75], dates: ['2026-12-03'], times: ['10:06'] }), // the payment itself
+  ];
+  assert.deepStrictEqual(r.sameSlip('P-0009', facts, others).map((x) => x.no), ['P-0001']);
+  assert.deepStrictEqual(r.sameSlip('P-0009', { amounts: [75], dates: ['2026-12-03'], times: [] }, others), [], 'no time read: nothing to match on');
+});

@@ -313,6 +313,7 @@ export default {
   "You can pay at most {n} contributions in advance, counting any credit you already have.": "U ka patala ho fihlela ho likabelo tse {n} esale pele, ho kenyeletsoa chelete e setseng eo u nang le eona.",
   "Please check the amount.": "Ka kopo sheba chelete.",
   "Please check the date you paid.": "Ka kopo sheba letsatsi leo u patetseng ka lona.",
+  "You already sent this slip. Look under My payments: it is waiting for a check or already counted.": "O se o rometse slip ena. Sheba tlasa Litefo tsa ka: e sa emetse ho hlahlojwa kapa e se e baloa.",
   "A support request for {name} was already received ({no}). An admin will contact you.": "Kopo ea thuso ea {name} e se e amohetsoe ({no}). Motsamaisi o tla ikopanya le uena.",
   "Please enter your full name.": "Ka kopo kenya lebitso la hao le felletseng.",
   "Please enter your cellphone number.": "Ka kopo kenya nomoro ea hao ea mohala.",

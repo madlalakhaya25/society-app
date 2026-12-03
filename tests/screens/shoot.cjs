@@ -153,6 +153,8 @@ function audit() {
   await a.evaluate(() => { const b = document.querySelector('[data-dundo="0:b"]'); if (b) b.click(); }); await a.waitForTimeout(600);
   if (!(await a.$('#ask'))) console.log('UNDO: the undo question did not open'); await shot(a, 'a-undo');
   await a.click('#ask-no').catch(() => {}); await a.waitForTimeout(200);
+  await a.evaluate(() => { const f = document.querySelector('details.fold'); if (f) { f.open = true; f.scrollIntoView(); } }); await a.waitForTimeout(300);
+  if (!(await a.$('[data-dproof]'))) console.log('DOUBLES: no Add proof button in Done'); await shot(a, 'a-doubles-done');
   await a.evaluate(() => { const b = document.createElement('button'); b.dataset.bp = 'BP-0101'; document.body.appendChild(b); b.click(); b.remove(); });
   await a.waitForTimeout(800); await shot(a, 'a-member');
   // Record a payment (amount first): the form near the top of the member page, with quick amounts and where the money goes.

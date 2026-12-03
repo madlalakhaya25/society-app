@@ -29,6 +29,8 @@ async function run(name, data, text) {
 }
 /** Background save: the screen moves on at once; a problem is shown when the server answers. */
 function runBg(name, data, onOk, onFail) { run(name, data, false).then(onOk || (() => {}), (e) => { toast(e.message); if (onFail) onFail(e); }); }
+/** After the slip's facts are saved: the same slip (same amount, date and minute) already on another payment, any member. */
+const sameSlipMsg = (no, r) => (r && r.same && r.same.length ? `Same slip as ${r.same.map((x) => `${x.no} (${x.bp}, ${R(x.amount)})`).join(', ')}. Check before ${no} is confirmed.` : '');
 window.__screen = () => S.cur || '';
 window.__sid = () => S.sid;
 function view(html) { flushUndo(); S.cur = ''; $('app').innerHTML = html; $('app').focus(); window.scrollTo(0, 0); paintNav(); }
@@ -350,7 +352,7 @@ function dblCard(x, i) {
 }
 function dblList(list) {
   const done = S.dblDone || [];
-  const row = (d) => `<div class="urow"><span><b>${esc((d.pair || []).join(' and '))}</b> · ${esc(d.bp)}<br><span class="muted">${d.decision === 'undone' ? `Undone ${esc(d.undone)}` : 'Both are real'}${d.reason ? ': ' + esc(d.reason) : ''} · ${esc(d.by)}${d.at ? ', ' + esc(fmtDate(new Date(d.at))) : ''}</span></span>${d.proof ? `<button class="link inl" type="button" data-file="${esc(d.proof)}">Proof</button>` : ''}</div>`;
+  const row = (d) => `<div class="urow"><span><b>${esc((d.pair || []).join(' and '))}</b> · ${esc(d.bp)}<br><span class="muted">${d.decision === 'undone' ? `Undone ${esc(d.undone)}` : 'Both are real'}${d.reason ? ': ' + esc(d.reason) : ''} · ${esc(d.by)}${d.at ? ', ' + esc(fmtDate(new Date(d.at))) : ''}</span></span><span class="dpf">${d.proof ? `<button class="link inl" type="button" data-file="${esc(d.proof)}">Proof</button>` : ''}<button class="link inl" type="button" data-dproof="${esc(d.key)}">${d.proof ? 'Replace proof' : 'Add proof'}</button></span></div>`;
   return `<p class="muted">The same member and amount within 2 days, or paid on the same date. Open both proofs and compare. If it is the same money, undo the extra one: its credit comes off, and anything it paid is owed again.</p>
     ${list.length ? list.map(dblCard).join('') : '<div class="card"><p>No possible doubles right now.</p></div>'}
     ${done.length ? `<details class="card fold"><summary><h2>Done (${done.length})</h2></summary>${done.map(row).join('')}</details>` : ''}`;
@@ -389,6 +391,16 @@ function askUndo(no, r, other) {
     d.querySelector('#ask-no').onclick = () => done(null);
     d.querySelector('#ask-i').focus();
   });
+}
+/** Add or replace the proof on a pair already dealt with (for example the bank statement lines): pick a photo or PDF, then save. */
+function dblProof(key) {
+  const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*,application/pdf';
+  inp.onchange = async () => {
+    const f = inp.files[0]; if (!f) return;
+    let file; try { file = await fileForUpload(f); } catch (e) { return toast(e.message); }
+    run('adminDoubleProof', { key, file }, 'Saving…').then(() => { toast('Proof saved.'); return loadTodo().then(renderTodo); }, (e) => toast(e.message));
+  };
+  inp.click();
 }
 async function dblKeep(i) {
   const x = (S.todo.doubles || [])[i]; if (!x) return;
@@ -442,7 +454,10 @@ async function readProofFor(i, btn) {
     const r = await run('adminFileLink', { path: x.file }, false);
     x.read = await readProof(r.url, /\.pdf(\?|$)/i.test(x.file));
     // Kept on the payment for the money check: the reference links the bank line, the time orders payments within a day.
-    if (!x.read.error) runBg('adminSaveProofFacts', { no: x.no, facts: { amounts: x.read.amounts, dates: x.read.dates, times: x.read.times, ref: x.read.ref } });
+    if (!x.read.error) runBg('adminSaveProofFacts', { no: x.no, facts: { amounts: x.read.amounts, dates: x.read.dates, times: x.read.times, ref: x.read.ref } }, (r) => {
+      const m = sameSlipMsg(x.no, r); if (!m) return;
+      x.checks = [x.checks, m].filter(Boolean).join('; '); toast(m); const w2 = $('pw' + i); if (w2) w2.innerHTML = payWarn(x);
+    });
   } catch (e) { x.read = { error: 'Could not read this proof. Look at it yourself.' }; }
   const box = $('ro' + i); if (box) box.innerHTML = readoutHtml(x);
   const w = $('pw' + i); if (w) w.innerHTML = payWarn(x);
@@ -554,10 +569,13 @@ function payoutPanel(x, i) {
   const agreed = list.every(has);
   const mine = amApprover() && !has({ email: S.me.email });
   const viaTxt = p.via ? `${p.via.name}: the society pays ${R(p.amount + Number(p.fee || 0))} (${R(p.amount)} + ${R(p.fee || 0)} bank fees)` : 'Straight from the society\'s account';
-  return head + `<div class="card">${kv([['Amount', R(p.amount)], ['Paid to', p.paidTo], ['Account', p.account], ['Paid through', viaTxt], ['Filled in by', `${p.preparedBy}, ${fmtWhen(p.preparedAt)}`]])}
+  const iFilled = p.preparedByEmail === S.me.email;
+  const changed = p.accountWas ? `<p class="err">The bank account was changed${p.accountChangedBy ? ` by ${esc(p.accountChangedBy)}` : ''}: it was ${esc(p.accountWas)}. Check the new account with the family before you approve.</p>` : '';
+  return head + `<div class="card">${kv([['Amount', R(p.amount)], ['Paid to', p.paidTo], ['Account', p.account], ['Paid through', viaTxt], ['Filled in by', `${p.preparedBy}, ${fmtWhen(p.preparedAt)}`]])}${changed}
     ${list.map((a) => { const y = has(a); return `<div class="urow"><span>${y ? '✓' : '○'} <b>${esc(a.name)}</b></span><span class="${y ? 'chip ok' : 'chip warn'}">${y ? 'Approved ' + esc(fmtDate(y.at)) : 'Waiting'}</span></div>`; }).join('')}</div>
     ${mine ? `<button class="btn ok" type="button" data-pap="${i}">I approve this payout</button>` : ''}
-    ${agreed ? (p.via ? `<p class="ok">✓ Everyone approved. Pay ${esc(R(p.amount + Number(p.fee || 0)))} to ${esc(p.via.name)} at the bank (${esc(R(p.amount))} for the family + ${esc(R(p.fee || 0))} bank fees), then type the reference here. ${esc(p.via.name)} then pays the family and sends the proof.</p>
+    ${agreed && iFilled ? `<p class="ok">✓ Everyone approved.</p><p class="muted">You filled in this payout, so a different full admin pays it at the bank and records the reference.</p>`
+      : agreed ? (p.via ? `<p class="ok">✓ Everyone approved. Pay ${esc(R(p.amount + Number(p.fee || 0)))} to ${esc(p.via.name)} at the bank (${esc(R(p.amount))} for the family + ${esc(R(p.fee || 0))} bank fees), then type the reference here. ${esc(p.via.name)} then pays the family and sends the proof.</p>
       <label for="br${i}">Bank payment reference</label><input id="br${i}"><button class="btn" type="button" data-ppd="${i}">The society has paid ${esc(p.via.name)}</button>`
       : `<p class="ok">✓ Everyone approved. Pay ${esc(R(p.amount))} at the bank, then type the reference here.</p>
       <label for="br${i}">Bank payment reference</label><input id="br${i}"><button class="btn" type="button" data-ppd="${i}">The family has been paid</button>`)
@@ -1056,7 +1074,7 @@ function bpLines(free) {
     // The money in (the first positive amount; the balance comes after it). Any amount: the record form shows where it goes before saving.
     const amount = L.a.find((a) => a > 0);
     if (!amount) return null;
-    return { e, amount, line: L.l, date: L.d ? new Date(L.d).toISOString().slice(0, 10) : '' };
+    return { e, amount, amts: L.a, line: L.l, date: L.d ? new Date(L.d).toISOString().slice(0, 10) : '' };
   }).filter(Boolean);
 }
 /** Every row of text in a statement PDF (read on this phone with pdf.js; nothing is uploaded). */
@@ -1218,7 +1236,7 @@ async function bankView() {
       // A preview first: what they owe and where this amount goes. Saving files it for a different admin to confirm.
       const box = document.createElement('div'); rec.replaceWith(box);
       recordForm(box, { bp: x.e.bp, fixed: { amount: x.amount, date: x.date }, saveLabel: `Save for ${x.e.bp}`,
-        save: (d) => run('adminRecordFromStatement', { bp: x.e.bp, amount: x.amount, date: x.date, line: x.line, items: d.items }, 'Saving…') }, recDeps);
+        save: (d) => run('adminRecordFromStatement', { bp: x.e.bp, amount: x.amount, date: x.date, line: x.line, amounts: x.amts, items: d.items, allowDup: d.allowDup === true }, 'Saving…') }, recDeps);
       return;
     }
     const b = ev.target.closest('[data-bkok]'); if (!b) return;
@@ -1322,7 +1340,7 @@ async function quickView() {
       saveLabel: 'Save and do the next one', save: (d) => run('adminRecordCash', d, 'Saving…'),
       done: (r, d) => {
         // What was read is kept on the payment, as "Read the proof" does: the reference and time help the money check.
-        if (f && r.payNo) runBg('adminSaveProofFacts', { no: r.payNo, facts: { amounts: f.amounts, dates: f.dates, times: f.times, ref: f.ref } });
+        if (f && r.payNo) runBg('adminSaveProofFacts', { no: r.payNo, facts: { amounts: f.amounts, dates: f.dates, times: f.times, ref: f.ref } }, (x) => { const m = sameSlipMsg(r.payNo, x); if (m) toast(m); });
         S.quickDone.unshift(`${r.payNo} · ${e.bp} ${e.n} ${e.s} · ${R(d.amount)}`); S.shared = null; S.slipRead = null; S.slipBp = null;
         toast(`${r.payNo} saved. Another admin (not you) confirms it.`); quickView();
       } }, recDeps);
@@ -2036,6 +2054,7 @@ document.addEventListener('click', (ev) => {
   if (d.undo) return doUndo();
   if (d.dundo) { const [i, side] = d.dundo.split(':'); return dblUndo(Number(i), side); }
   if (d.dkeep != null) return dblKeep(Number(d.dkeep));
+  if (d.dproof) return dblProof(d.dproof);
   if (d.filter != null) { S.filter = S.filter === d.filter ? '' : d.filter; return findView($('fq') ? $('fq').value : ''); }
   if (d.pp != null || d.pap != null || d.ppd != null) return payoutAct(d, t);
   if (d.readproof != null) return readProofFor(Number(d.readproof), t);

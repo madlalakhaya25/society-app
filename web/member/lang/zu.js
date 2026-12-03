@@ -313,6 +313,7 @@ export default {
   "You can pay at most {n} contributions in advance, counting any credit you already have.": "Ungakhokha iminikelo engafika ku-{n} kusengaphambili, kubalwa nemali egciniwe osenayo.",
   "Please check the amount.": "Sicela uhlole inani.",
   "Please check the date you paid.": "Sicela uhlole usuku okhokhe ngalo.",
+  "You already sent this slip. Look under My payments: it is waiting for a check or already counted.": "Usuthumele lesi silipi. Bheka ngaphansi kokuthi Ukukhokha kwami: kusalindile ukuhlolwa noma sekubaliwe.",
   "A support request for {name} was already received ({no}). An admin will contact you.": "Isicelo sosizo sika-{name} sesivele samukelwe ({no}). Umphathi uzoxhumana nawe.",
   "Please enter your full name.": "Sicela ufake igama lakho eligcwele.",
   "Please enter your cellphone number.": "Sicela ufake inombolo yakho yeselula.",
