@@ -50,6 +50,18 @@ export function compare(f, pay) {
   };
 }
 
+/**
+ * A warning for the admin when the amount on the slip is not the payment's (empty when it matches or nothing was read).
+ * A larger amount that the payment divides into is probably one slip split into several payments: "(part of it?)".
+ */
+export function slipNote(f, pay) {
+  const amts = (f && Array.isArray(f.amounts) ? f.amounts : []).map(Number).filter((v) => v > 0), amt = Number(pay && pay.amount) || 0;
+  if (!amts.length || !amt || amts.some((v) => Math.abs(v - amt) < 0.01)) return '';
+  const big = amts.find((v) => v > amt && Math.abs(v / amt - Math.round(v / amt)) < 0.001);
+  const show = big || amts[0];
+  return `The slip shows R${show}, this payment is R${amt}${big ? ' (part of it?)' : ''}. Check before you confirm.`;
+}
+
 async function pdfText(buf) {
   const pdfjs = await import(PDFJS);
   pdfjs.GlobalWorkerOptions.workerSrc = PDFJS_WORKER;

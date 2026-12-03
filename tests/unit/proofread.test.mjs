@@ -68,3 +68,13 @@ test('nothing found, members who left and the society\'s own name are not sugges
   assert.deepStrictEqual(on('Sipho Khumalo R75').list, []);
   assert.strictEqual(on('E Mokoena R75').list.every((x) => !x.sure), true, 'an initial that fits nobody is not sure');
 });
+
+test('slipNote: the amount on the slip against the payment', async () => {
+  const { slipNote } = await import('../../web/admin/proofread.js');
+  assert.strictEqual(slipNote({ amounts: [75] }, { amount: 75 }), '');
+  assert.strictEqual(slipNote({ amounts: [] }, { amount: 75 }), '', 'nothing read: no warning');
+  assert.strictEqual(slipNote(null, { amount: 75 }), '');
+  assert.strictEqual(slipNote({ amounts: [2, 75] }, { amount: 75 }), '', 'any amount on the slip may match');
+  assert.strictEqual(slipNote({ amounts: [75] }, { amount: 150 }), 'The slip shows R75, this payment is R150. Check before you confirm.');
+  assert.strictEqual(slipNote({ amounts: [150] }, { amount: 75 }), 'The slip shows R150, this payment is R75 (part of it?). Check before you confirm.');
+});

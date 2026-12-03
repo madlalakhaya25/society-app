@@ -258,3 +258,25 @@ test('a contribution kept owing after it was closed is still owed, first, until 
   assert.strictEqual(r.owesAtClose({ status: 'active', regFee: { status: 'unpaid' }, calls: {} }, { id: 'L-0001' }, { regFee: 65 }), false, 'registration not paid: does not owe it');
   assert.strictEqual(r.owesAtClose({ status: 'active', regFee: { status: 'paid' }, calls: { 'L-0001': 'credit' } }, { id: 'L-0001' }, { regFee: 65 }), false);
 });
+
+test('possible doubles: same member and amount, within 2 days or the same paid-on date', () => {
+  const at = (iso) => ({ $date: iso });
+  const p = { no: 'P-0600', bp: 'BP-0103', amount: 75, paidOn: '2026-12-03', receivedAt: at('2026-12-03T12:00:00Z') };
+  const o = (no, extra) => ({ no, bp: 'BP-0103', amount: 75, paidOn: '2026-12-01', status: 'to-check', ...extra });
+  assert.deepStrictEqual(r.possibleDoubles(p, [o('P-0527', { receivedAt: at('2026-12-03T08:00:00Z') })]).map((x) => x.no), ['P-0527'], '4 hours apart');
+  assert.strictEqual(r.possibleDoubles(p, [o('P-0527', { receivedAt: at('2026-12-01T13:00:00Z') })]).length, 1, '47 hours apart');
+  assert.strictEqual(r.possibleDoubles(p, [o('P-0527', { receivedAt: at('2026-12-01T11:00:00Z') })]).length, 0, '49 hours apart, another paid-on date');
+  assert.strictEqual(r.possibleDoubles(p, [o('P-0527', { receivedAt: at('2026-11-20T11:00:00Z'), paidOn: '2026-12-03' })]).length, 1, 'same paid-on date');
+  assert.strictEqual(r.possibleDoubles(p, [o('P-0527', { receivedAt: Date.parse('2026-12-03T10:00:00Z') })]).length, 1, 'milliseconds work too');
+  assert.strictEqual(r.possibleDoubles(p, [o('P-0527', { receivedAt: at('2026-12-03T08:00:00Z'), amount: 150 })]).length, 0, 'another amount');
+  assert.strictEqual(r.possibleDoubles(p, [o('P-0527', { receivedAt: at('2026-12-03T08:00:00Z'), bp: 'BP-0104' })]).length, 0, 'another member');
+  assert.strictEqual(r.possibleDoubles(p, [o('P-0527', { receivedAt: at('2026-12-03T08:00:00Z'), status: 'rejected' })]).length, 0, 'rejected');
+  assert.strictEqual(r.possibleDoubles(p, [o('P-0600', { receivedAt: at('2026-12-03T08:00:00Z') })]).length, 0, 'not itself');
+  assert.deepStrictEqual(r.possibleDoubles(p, [o('P-0501', { receivedAt: at('2026-12-02T08:00:00Z') }), o('P-0527', { receivedAt: at('2026-12-03T09:00:00Z') })]).map((x) => x.no), ['P-0527', 'P-0501'], 'closest first');
+  // A payment being filed now has no receivedAt yet: now is used.
+  assert.strictEqual(r.possibleDoubles({ bp: 'BP-0103', amount: 75, paidOn: '2020-01-01' }, [o('P-0527', { receivedAt: Date.now() - 36e5 })]).length, 1);
+  assert.strictEqual(r.doubleNote([r.doubleOf(o('P-0527', {}))]), 'Possible double of P-0527 (R75, from the member, waiting for a check)');
+  assert.strictEqual(r.doubleNote([r.doubleOf(o('P-0527', { recordedByName: 'Zoliswa', status: 'confirmed', file: 'x.jpg' }))]), 'Possible double of P-0527 (R75, recorded by Zoliswa, confirmed)');
+  assert.strictEqual(r.doubleOf(o('P-0527', { file: 'a/b.jpg', receivedAt: at('2026-12-03T08:00:00Z') })).file, 'a/b.jpg');
+  assert.strictEqual(r.doubleNote([]), '');
+});
