@@ -64,7 +64,13 @@ Agreed with the user on 3 Dec. Not built yet.
 
 **The catch:** a forwarded message does not carry the member's cellphone number, so matching uses only the slip and the caption. Rule for admins: always add the BP number when you forward.
 
-**Cost (South Africa, from 1 Oct 2026; check Meta's rate card before budgeting):** messages to the number are free; the number's replies are service messages, with 1,000 free a month per number, then about US$0.0095 (about R0.16) each plus VAT. At about 260 slips per contribution this is R0 a month. Use Meta's Cloud API directly (no reseller fees). One-off: a new SIM (it cannot be a number already on WhatsApp).
+**Cost (South Africa, from 1 Oct 2026; check Meta's rate card before budgeting):** messages to the number are free; the number's replies are service messages, with 1,000 free a month per number, then about US$0.0095 (about R0.16) each plus VAT. At about 260 slips per contribution this is R0 a month. Use Meta's Cloud API directly (no reseller fees). One-off: a new SIM.
+
+**Which kind of number (the user asked whether a normal number works):**
+- A personal WhatsApp number (the normal app): no. There is no official way for an app to read it; WhatsApp Web automation (whatsapp-web.js, Baileys) breaks WhatsApp's terms and the number can be banned. Not for the society's money.
+- A WhatsApp Business app number: yes, through Meta's "coexistence" (the number stays in the Business app on a phone and is also connected to the Cloud API). Newer, with limits: check Meta's current rules when setting it up.
+- A fresh number on the Cloud API only: simplest and most reliable, but it cannot be opened in WhatsApp on a phone.
+- Suggested: a new SIM on the WhatsApp Business app, connected with coexistence; if Meta will not allow it, the same SIM on the Cloud API only.
 
 **What it needs:** a new SIM; a Meta Business account and verification (free, can take days or weeks); a webhook in the api (Supabase edge function) with the Meta app secret and access token kept as function secrets, never in the repo; reading slips on the server (tesseract in the function, or an AI model at a few cents a slip); tests with made-up slips. About 1 to 2 weeks of work.
 
