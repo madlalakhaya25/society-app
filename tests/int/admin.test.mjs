@@ -167,11 +167,17 @@ test('an advance confirmed after a contribution opened pays that contribution st
 test('duplicates: the same proof twice, or a contribution already paid, is caught before saving', async () => {
   const other = (tag) => Buffer.from(Buffer.from(PDF, 'base64').toString('binary') + `\n% ${tag}`, 'binary').toString('base64');
   const f1 = { type: 'application/pdf', data: other('dup-one') };
-  const first = await A.call('adminRecordCash', { sid: SID, bp: 'BP-0001', items: ['ADV1'], amount: 65, paidOn: '2026-11-25', method: 'EFT', file: f1 });
+  // BP-0001 already has R65 payments from the tests above (minutes ago): a possible double, so the admin says "Save anyway".
+  assert.match(await errOf(A.call('adminRecordCash', { sid: SID, bp: 'BP-0001', items: ['ADV1'], amount: 65, paidOn: '2026-11-25', method: 'EFT', file: f1 })), /Possible duplicate: BP-0001 already has P-\d+ for R65 \(recorded by .+, less than an hour ago\)\. Same slip\?/);
+  const first = await A.call('adminRecordCash', { sid: SID, bp: 'BP-0001', items: ['ADV1'], amount: 65, paidOn: '2026-11-25', method: 'EFT', file: f1, allowDup: true });
+  const fp = await readDoc(`societies/${SID}/payments/${first.payNo}`);
+  assert.ok(fp.doubles.length >= 1, 'the possible doubles are kept on the payment for the admin who confirms it');
+  assert.match(fp.checks, /Possible double of P-\d+ \(R65, recorded by /);
   assert.match(await errOf(A.call('adminRecordCash', { sid: SID, bp: 'BP-0001', items: ['ADV1'], amount: 65, paidOn: '2026-11-26', method: 'EFT', file: f1 })), new RegExp(`Possible duplicate: this proof was already used for ${first.payNo}`));
   assert.match(await errOf(A.call('adminRecordCash', { sid: SID, bp: 'BP-0001', items: ['ADV1'], amount: 65, paidOn: '2026-11-25', method: 'EFT', file: { type: 'application/pdf', data: other('dup-two') } })), /Possible duplicate: BP-0001 already has/);
   const again = await A.call('adminRecordCash', { sid: SID, bp: 'BP-0001', items: ['ADV1'], amount: 65, paidOn: '2026-11-25', method: 'EFT', file: f1, allowDup: true });
   assert.ok(again.payNo, 'an admin can still save it after checking');
+  assert.ok((await readDoc(`societies/${SID}/payments/${again.payNo}`)).doubles.some((d) => d.no === first.payNo));
   assert.match(await errOf(A.call('adminRecordCash', { sid: SID, bp: 'BP-0001', items: ['L-9001'], amount: 65, paidOn: '2026-11-27', method: 'Cash to an admin' })), /already paid L-9001/);
   for (const no of [first.payNo, again.payNo]) await B.call('adminDecidePayment', { sid: SID, no, decision: 'rejected' });
 });

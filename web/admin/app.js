@@ -7,7 +7,7 @@ import { setSocietyLook, chooseLook, hasOwnLook, lookPicker } from './ui.js';
 import { esc, fmtDate, fmtWhen, R, itemText, wa, first, methodLabel, sc } from './format.js';
 import { parseStatement, reconcile } from './reconcile.js';
 import { deathNotice, progressCard, thanksCard, thanksAmount, sharePicture, familiesLine } from './cards.js';
-import { readProof, compare, proofText, factsFrom, membersOn } from './proofread.js';
+import { readProof, compare, proofText, factsFrom, membersOn, slipNote } from './proofread.js';
 import { recordForm, planHtml, sourceText } from './record.js';
 
 const $ = (id) => document.getElementById(id);
@@ -284,9 +284,9 @@ function renderTodo() {
   if (!list.length) { box.innerHTML = empty(); return; }
   if (S.tab === 'approvals') { box.innerHTML = appGroups(list); return; }
   box.classList.toggle('splitmode', S.tab === 'payments' && wide());
-  if (S.tab === 'payments' && wide()) { box.innerHTML = paySplit(list); loadThumbs(); return; }
+  if (S.tab === 'payments' && wide()) { box.innerHTML = paySplit(list); loadThumbs(); autoReadProofs(); return; }
   box.innerHTML = list.map((x, i) => (S.tab === 'payments' ? payCard(x, i) : S.tab === 'codes' ? codeCard(x, i) : S.tab === 'credits' ? creditCard(x, i) : reqCard(x, i))).join('');
-  if (S.tab === 'payments') loadThumbs();
+  if (S.tab === 'payments') { loadThumbs(); autoReadProofs(); }
 }
 /* ---------- payments on a laptop: the list on the left, the chosen payment on the right, keys C and R ---------- */
 const WIDE = typeof matchMedia === 'function' ? matchMedia('(min-width: 900px)') : null;
@@ -329,7 +329,18 @@ function appGroups(list) {
     return head + idx.map((i) => appCard(list[i], i)).join('');
   }).join('');
 }
+/**
+ * What an admin should check before confirming: the amount on the slip is not the payment's, or the same member has another
+ * payment of the same amount within 2 days (the same money entered twice?), with a button to open that other proof.
+ */
+function payWarn(x) {
+  const slip = x.read && !x.read.error ? slipNote(x.read, x) : '';
+  const lines = (slip ? [esc(slip)] : []).concat((x.doubles || []).map((d) => `Possible double of <b>${esc(d.no)}</b> (${R(d.amount)}, ${d.by === 'the member' ? 'the member' : esc(d.by)}${d.status === 'confirmed' ? ', confirmed' : ''}).${d.file ? ` <button class="link inl" type="button" data-file="${esc(d.file)}">Open its proof</button>` : ''}`));
+  return lines.length ? `<div class="warn dbl">${lines.map((t) => '⚠ ' + t).join('<br>')}</div>` : ''; // one box: the card must stay under 700px
+}
 function payCard(x, i) {
+  // What a slip says is kept on the payment once read (here, or in Record proofs): show it without reading again.
+  if (!x.read && x.proofRead && Array.isArray(x.proofRead.amounts)) x.read = { refs: [], dates: [], times: [], ...x.proofRead };
   const isImg = x.file && !/\.pdf(\?|$)/i.test(x.file);
   // No proof yet (recorded from the statement, or sent without one): a full admin can add it, for example a picture of the bank line.
   const addProof = !x.file && !x.driveUrl && full() ? `<details class="fold addproof"><summary>Add proof</summary><label for="apf${i}">Photo or PDF (for example the bank statement line)</label><input id="apf${i}" type="file" accept="image/*,application/pdf"><button class="btn" type="button" data-addproof="${i}">Save the proof</button></details>` : '';
@@ -339,6 +350,7 @@ function payCard(x, i) {
     ${proof}
     <p class="pfor">${x.plan ? '' : `<b>${esc((x.items || []).map(itemText).join(', '))}</b><br>`}Paid ${esc(x.paidOn || '')}${x.method ? ' · ' + esc(methodLabel(x.method)) : ''}</p>
     <p class="muted pgrey">${esc(x.no)} · ${esc(x.bp)}${!x.plan && x.from && x.from !== x.member ? ' · From ' + esc(x.from) : ''} · Sent ${esc(fmtWhen(x.receivedAt))}</p>
+    <div id="pw${i}">${payWarn(x)}</div>
     ${checkingNow(x) ? `<p class="chk">👀 ${esc(x.checking.by)} is checking this (${esc(ago(x.checking.at))})</p>` : ''}
     ${x.plan ? `${planHtml(x.plan, S.soc.levy)}${x.recordedBy ? `<p class="psrc">${esc(sourceText(x))}${x.bankRef ? ` · Name on the bank: ${esc(x.bankRef)}` : ''}</p>` : ''}` : x.checks ? `<div class="warn">${esc(x.checks)}</div>` : ''}
     ${x.file ? `<div class="readout" id="ro${i}">${x.read ? readoutHtml(x) : `<button class="btn alt" type="button" data-readproof="${i}">Read the proof</button>`}</div>` : ''}
@@ -347,11 +359,14 @@ function payCard(x, i) {
 /** "Read the proof": what the proof itself says, next to the payment (proofread.js). Only a help for the admin. */
 function readoutHtml(x) {
   if (x.read.error) return `<p class="muted">${esc(x.read.error)}</p>`;
-  const f = x.read, c = compare(f, x), mark = { ok: '✓', differs: '✗', none: '?' };
+  const f = x.read, c = compare({ refs: [], ...f }, x), mark = { ok: '✓', differs: '✗', none: '?' };
   const row = (k, v, label, found) => `<li class="ro-${v}"><b>${mark[v]}</b> ${label}: ${v === 'none' ? 'not found on the proof' : esc(found)}${v === 'ok' ? ' (same)' : v === 'differs' ? ' (different)' : ''}</li>`;
   const day = (d) => fmtDate(new Date(d + 'T12:00:00'));
-  return `<p class="ro-h">Read from the proof</p><ul class="ro">${row('a', c.amount, 'Amount', f.amounts.map(R).join(', '))}${row('r', c.ref, 'Reference', f.refs.join(', '))}${row('d', c.date, 'Date', f.dates.map(day).join(', '))}${(f.times || []).length ? `<li><b>·</b> Time: ${esc(f.times.join(', '))}</li>` : ''}${f.ref ? `<li><b>·</b> Reference typed by the payer: ${esc(f.ref)}</li>` : ''}</ul>
-    <p class="muted">Machine reading can be wrong. Always look at the proof yourself.</p>`;
+  // One line on the card (it must stay under 700px); the full reading opens with a tap.
+  const bit = (v, t) => `<span class="ro-${v}">${mark[v]} ${esc(t)}</span>`;
+  const line = [bit(c.amount, f.amounts.length ? f.amounts.map(R).join(', ') : 'amount'), bit(c.date, (f.dates || []).length ? day(f.dates[0]) : 'date'), bit(c.ref, (f.refs || []).length ? f.refs[0] : 'reference')].join(' · ');
+  return `<details class="fold ro-fold"><summary>Slip: ${line}</summary><ul class="ro">${row('a', c.amount, 'Amount', f.amounts.map(R).join(', '))}${row('r', c.ref, 'Reference', (f.refs || []).join(', '))}${row('d', c.date, 'Date', (f.dates || []).map(day).join(', '))}${(f.times || []).length ? `<li><b>·</b> Time: ${esc(f.times.join(', '))}</li>` : ''}${f.ref ? `<li><b>·</b> Reference typed by the payer: ${esc(f.ref)}</li>` : ''}</ul>
+    <p class="muted">Machine reading can be wrong. Always look at the proof yourself.</p></details>`;
 }
 async function readProofFor(i, btn) {
   const x = S.todo.payments[i]; if (!x || !x.file) return;
@@ -363,6 +378,22 @@ async function readProofFor(i, btn) {
     if (!x.read.error) runBg('adminSaveProofFacts', { no: x.no, facts: { amounts: x.read.amounts, dates: x.read.dates, times: x.read.times, ref: x.read.ref } });
   } catch (e) { x.read = { error: 'Could not read this proof. Look at it yourself.' }; }
   const box = $('ro' + i); if (box) box.innerHTML = readoutHtml(x);
+  const w = $('pw' + i); if (w) w.innerHTML = payWarn(x);
+}
+/** Read the proofs on the payment cards by themselves, one at a time, while the cards are showing (no tap needed). */
+let autoReading = false;
+async function autoReadProofs() {
+  if (autoReading) return; autoReading = true;
+  try {
+    for (;;) {
+      const list = (S.todo && S.todo.payments) || [];
+      const i = list.findIndex((x, k) => x.file && !x.read && !x.autoTried && $('ro' + k));
+      if (i < 0) break;
+      list[i].autoTried = true;
+      const btn = document.querySelector(`[data-readproof="${i}"]`);
+      await readProofFor(i, btn);
+    }
+  } finally { autoReading = false; }
 }
 /** Proof-of-payment pictures on the payment cards: fetched a few at a time, tapping one opens the large view. */
 async function loadThumbs() {
@@ -1220,7 +1251,7 @@ async function quickView() {
     $('qk-list').innerHTML = ''; $('qk-q').value = `${e.bp} · ${e.n} ${e.s}`;
     const rd = S.slipRead && !S.slipRead.error ? S.slipRead : null, f = rd && rd.facts;
     if (S.shared) { S.slipBp = e.bp; slipBox(); }
-    recordForm($('qk-form'), { bp: e.bp, shared: S.shared, prefill: f ? { amount: f.amounts[0], date: f.dates[0], seen: seenText(f) || 'nothing clear' } : null,
+    recordForm($('qk-form'), { bp: e.bp, shared: S.shared, prefill: f ? { amount: f.amounts[0], date: f.dates[0], amounts: f.amounts, dates: f.dates, seen: seenText(f) || 'nothing clear' } : null,
       saveLabel: 'Save and do the next one', save: (d) => run('adminRecordCash', d, 'Saving…'),
       done: (r, d) => {
         // What was read is kept on the payment, as "Read the proof" does: the reference and time help the money check.

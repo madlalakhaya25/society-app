@@ -32,6 +32,11 @@ pay('P-0453', 'BP-0105', 'Nandi Khumalo', ['L-0007'], 75, 'to-check', 'two@examp
 pay('P-0454', 'BP-0104', 'Jabu Nkosi', ['REG'], 65, 'to-check', '', 'EFT / app', '2026-11-25T11:40Z');
 // Where the money goes, stored when the payment was sent or recorded (1.50.0): shown on the confirm card.
 Object.assign(docs[`${P}/payments/P-0452`], { plan: { paid: ['L-0007'], took: { 'L-0007': 75 }, credit: 75, roundup: 0, short: {} } });
+// What the slip says (read before, 1.58.0): P-0452's slip shows R75 for a R150 payment, and it may be a double of the member's
+// own R150 the day before (made-up). P-0454's slip matches. Kept so the screens check does not read pictures.
+Object.assign(docs[`${P}/payments/P-0452`], { proofRead: { amounts: [75], dates: ['2026-11-25'], times: ['09:10'], ref: 'T Mokoena' },
+  doubles: [{ no: 'P-0449', amount: 150, by: 'Admin Two', status: 'confirmed', at: Date.parse('2026-11-24T15:00Z'), file: 'slips/y.jpg' }] });
+Object.assign(docs[`${P}/payments/P-0454`], { proofRead: { amounts: [65], dates: ['2026-11-25'], times: [], ref: '' } });
 Object.assign(docs[`${P}/payments/P-0453`], { plan: { paid: ['L-0007'], took: { 'L-0007': 75 }, credit: 0, roundup: 0, short: {} }, source: 'cash', recordedByName: 'Admin Two' });
 for (let i = 0; i < 12; i++) pay('P-0' + (400 + i), 'BP-0' + (101 + (i % 10)), 'Member', ['REG'], 65, 'confirmed', '', 'EFT / app', `2026-11-${String(10 + i).padStart(2, '0')}T09:00Z`);
 put(`${P}/creditChanges/K-0001`, { no: 'K-0001', bp: 'BP-0104', member: 'Jabu Nkosi', amount: 65, reason: 'Paid R130 for the R65 registration', ref: 'P-0403', status: 'to-check', recordedBy: 'Admin Two', recordedByEmail: 'two@example.com', at: D('2026-12-01T08:30Z') });
