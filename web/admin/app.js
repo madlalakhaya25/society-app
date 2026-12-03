@@ -1840,7 +1840,8 @@ function noticeView() {
   if ($('nt-rm')) $('nt-rm').onclick = (ev) => twoStep(ev.target, () => save('', 'Notice removed.'));
 }
 /** How-to videos for admins (made from made-up data: tests/demos/record.cjs). The member videos are on the member site. */
-const HOW = [['a-payment', 'Check a payment', 31], ['a-slip', 'Record a proof from WhatsApp', 75], ['a-slip-save', 'Record a proof on Samsung or Huawei', 68], ['a-cash', 'Record cash given to an admin', 33], ['a-family', 'Approve a family change', 23], ['a-code', 'Send a member a new code', 29], ['a-payout', 'Pay a family', 33]];
+const HOW = [['a-payment', 'Check a payment', 31], ['a-slip', 'Record a proof from WhatsApp', 75], ['a-slip-save', 'Record a proof on Samsung or Huawei', 68],
+  ['a-doubles', 'Undo a payment recorded twice', 71], ['a-cash', 'Record cash given to an admin', 33], ['a-family', 'Approve a family change', 23], ['a-code', 'Send a member a new code', 29], ['a-payout', 'Pay a family', 33]];
 function howView() {
   const site = S.soc.memberUrl || '';
   view(`<section>${back()}<h1>How-to videos</h1><p class="muted">Short videos of the main tasks, with a voice and captions. Tap one to watch. The people and amounts are made up.</p>

@@ -198,6 +198,21 @@ const ADMIN = {
     await d.scroll('.rec-seen'); await d.say('Yes fills in the form. Check it against the picture, then save.', 3400);
     await d.end('Tip: open the admin site in Chrome, tap the three dots, then Install app. Then Admin shows in the Share list.');
   } },
+  'a-doubles': { title: 'Undo a payment recorded twice', run: async (d) => {
+    await d.say('Home shows Possible doubles when the same money may have been recorded twice.', 3600);
+    await d.go('todo'); await d.tap('.tabs [data-tab="doubles"]');
+    await d.say('The Doubles tab lists each pair: the same member and amount within 2 days, or paid on the same date.', 4400);
+    await d.scroll('.card.dbl'); await d.say('Both payments sit side by side: who recorded each, when, and what it paid for.', 4000);
+    await d.say('Here both have exactly the same proof file. Open both proofs and check the bank statement.', 4200);
+    await d.tap('[data-dundo="0:b"]'); await d.pg.waitForSelector('#ask');
+    await d.say('Undo the extra one. The app first says what changes: the money comes out, and a contribution it paid is owed again.', 5200);
+    await d.type('#ask-i', 'Same slip as P-0431, one R75 on the statement');
+    await d.say('Say why, and add a screenshot of the bank lines if you have one. One admin is enough.', 4200);
+    await d.tap('#ask-ok'); await d.wait(800);
+    await d.scroll('details.fold'); await d.tap('details.fold summary');
+    await d.say('Pairs dealt with move to Done, with who decided and why.', 3200);
+    await d.end('Two real payments? Tap Both are real, and add a note.');
+  } },
   'a-family': { title: 'Approve a family change', run: async (d) => {
     await d.go('todo'); await d.say('To do, Family: changes keyed in by another admin.');
     await d.tap('.tabs button:nth-child(2)');
