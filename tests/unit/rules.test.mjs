@@ -320,3 +320,26 @@ test('the same slip: the same amount on the same date at the same minute, whoeve
   assert.deepStrictEqual(r.sameSlip('P-0009', facts, others).map((x) => x.no), ['P-0001']);
   assert.deepStrictEqual(r.sameSlip('P-0009', { amounts: [75], dates: ['2026-12-03'], times: [] }, others), [], 'no time read: nothing to match on');
 });
+
+test('a member brought back owes the closed contributions missed while away, oldest first', () => {
+  const member = { bp: 'BP-0136', status: 'left', joinedAt: '2026-09-01T10:00:00Z', leftAt: '2026-11-10T10:00:00Z', regFee: { status: 'paid' }, calls: { 'L-0001': 'paid' }, arrears: { 'L-0004': { amount: 65 } } };
+  const calls = [
+    { id: 'L-0005', open: false, openedAt: '2026-11-20', closedAt: '2026-11-28T10:00:00Z' }, // closed while away
+    { id: 'L-0001', open: false, openedAt: '2026-10-01', closedAt: '2026-10-10T10:00:00Z' }, // paid
+    { id: 'L-0002', open: false, openedAt: '2026-10-20', closedAt: '2026-10-28T10:00:00Z' }, // closed before leaving, not owed then
+    { id: 'L-0003', open: false, openedAt: '2026-11-01', closedAt: '2026-11-10T10:00:00Z', removedAtClose: ['BP-0136'] }, // removed for not paying it
+    { id: 'L-0004', open: false, openedAt: '2026-11-05', closedAt: '2026-11-20T10:00:00Z' }, // already kept owing
+    { id: 'L-0006', open: true, openedAt: '2026-12-01' }, // open: owedItems lists it
+  ];
+  assert.deepStrictEqual(r.missedWhileAway(member, calls, society).map((c) => c.id), ['L-0003', 'L-0005']);
+  assert.deepStrictEqual(r.missedWhileAway({ ...member, regFee: { status: 'unpaid' } }, calls, society), [], 'never paid the fee: owed no contributions');
+  assert.deepStrictEqual(r.missedWhileAway({ ...member, regFee: { status: 'unpaid' } }, calls, { ...society, regFee: 0 }).map((c) => c.id), ['L-0003', 'L-0005']);
+});
+
+test('a death soon after a member came back is flagged', () => {
+  const person = { role: 'Main member' };
+  const member = { status: 'active', cell: '0821234567', rejoinedAt: '2026-11-01T10:00:00Z' };
+  const now = Date.parse('2026-12-04T10:00:00Z');
+  assert.ok(r.requestReview({ member, person, dod: '2026-12-01', claimantCell: '0821234567', now }).warn.some((w) => /came back after leaving on 2026-11-01/.test(w)));
+  assert.ok(r.requestReview({ member, person, dod: '2027-03-01', claimantCell: '0821234567', now: Date.parse('2027-03-02') }).ok.some((w) => /came back/.test(w)));
+});

@@ -144,6 +144,33 @@ export const adminMember = onCall(async (req) => {
     });
     return { ok: true };
   }
+  if (op === 'back') {
+    // A member who left comes back with the same BP number, family list and history (decided 4 Dec). Every contribution
+    // they missed is put on their account to pay, and support stays on hold until the newest one is paid.
+    const reason = String((data || {}).reason || '').replace(/\s+/g, ' ').trim();
+    if (reason.length < 3) fail('Say why they are coming back, for example "Explained why she could not be reached; pays what she missed".');
+    const calls = (await db().collection(`societies/${sid}/calls`).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data());
+    const now = new Date();
+    return withMember(sid, B, async (m, tx) => {
+      if (m.status !== 'left') fail('Only a member who left can be brought back.');
+      if (m.refund && !m.refund.paidAt) fail('A refund of their credit is filled in but not paid. Pay it, or ask a developer to cancel it, first.');
+      const r = (await tx.get(db().doc(`societies/${sid}/stats/roster`))).data();
+      if (((r && r.list) || []).filter((e) => e.st === 'active').length >= Number(society.maxMembers || 400)) fail('The main list is full.');
+      const missed = rules.missedWhileAway(m, calls, society);
+      const levy = Number(society.levy || 0);
+      missed.forEach((c) => { m.arrears = { ...(m.arrears || {}), [c.id]: { amount: Number(c.amount || levy), person: c.person || '', openedAt: c.openedAt || null, due: c.due || null, closedAt: c.closedAt || null, whileAway: true } }; });
+      const owing = Object.keys(m.arrears || {}).filter((id) => !(m.calls || {})[id]);
+      m.pastLeaving = (m.pastLeaving || []).concat([{ leftAt: m.leftAt || null, reason: m.leftReason || '', backAt: now, backBy: admin.name, backReason: reason.slice(0, 200) }]).slice(-10);
+      delete m.leftAt; delete m.leftReason;
+      m.status = 'active';
+      m.rejoinedAt = now;
+      // The hold names the newest contribution owed: money pays the oldest first, so it ends when everything is paid.
+      const newest = missed.length ? missed[missed.length - 1].id : owing[owing.length - 1];
+      if (newest && !m.onHold) m.onHold = { since: now, callId: newest };
+      log(sid, admin, 'Brought back after leaving', `${B}: ${reason.slice(0, 160)}${missed.length ? `; owes ${missed.map((c) => c.id).join(', ')}` : ''}`, tx);
+      return { ok: true, owes: missed.map((c) => ({ id: c.id, amount: Number(c.amount || levy) })) };
+    });
+  }
   if (op === 'code') {
     const code = newCode();
     const m = (await db().doc(`societies/${sid}/members/${B}`).get()).data();
