@@ -10,7 +10,7 @@
   --text:#0B1D33;--muted:#4A5468;--link:#0B57A4;--on-dark:#fff;
   /* surfaces */
   --page:#F2F6FA;--card:#fff;--card-line:#D7E1EA;--line:#E2E6EE;--border:#6B7280;--soft:#EEF1F6;--soft-ink:#33405A;
-  --overlay:rgba(242,246,250,.86);--scrim:rgba(0,31,58,.55);--shadow:0 1px 2px rgba(0,47,87,.07),0 6px 18px rgba(0,47,87,.07);--shadow-big:0 6px 24px rgba(0,47,87,.18);
+  --overlay:rgba(242,246,250,.86);--scrim:rgba(0,31,58,.55);--shadow:0 1px 2px rgba(0,47,87,.06),0 4px 12px rgba(0,47,87,.06);--shadow-big:0 6px 24px rgba(0,47,87,.18);
   /* messages: info box, good, waiting/owed, problem, information */
   --note-bg:#FFF4E0;--note-ink:#7A4B00;
   --ok:#146C3C;--ok-bg:#E3F4E8;
@@ -18,7 +18,19 @@
   --bad:#B42318;--bad-bg:#FDECEA;--bad-ink:#8A1C12;
   --info:#1F5F94;--info-bg:#E8EFF9;--info-line:#CBD9F2;
   /* look-specific pieces */
-  --accent:var(--gold);--tic-bg:var(--goldtint);--btn:var(--navy);--stat:var(--navy);
+  --accent:var(--gold);--tic-bg:var(--goldtint);--stat:var(--navy);
+  /* filled things (buttons, the main tile, a chosen option): navy with white words; gold with navy words in the dark look */
+  --fill:#002F57;--fill-ink:#fff;--fill-press:#001F3A;--fill-sub:#A7D0ED;--main-tic:#CC842C;--main-tic-ink:#002F57;--fill-badge:#EBB963;--fill-badge-ink:#002F57;
+  --btn:var(--fill);--btn-ink:var(--fill-ink);--btn-press:var(--fill-press);
+  /* always dark, in every look (toast, undo bar, picture viewer): white words on deep navy */
+  --deep:#002F57;--deep2:#001F3A;--ok-fill:#146C3C;--deep-line:transparent;
+  /* focus ring and bottom sheets */
+  --focus:#0B57A4;--sheet:#fff;
+  color-scheme:light;
+  /* sizes (not colours): spacing steps and corner rounding, used by both style.css files */
+  --s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:24px;--s6:32px;--r-s:10px;--r-m:14px;--r-l:20px;
+  /* movement: quick and gentle; switched off for people who ask their phone for less motion */
+  --ease:cubic-bezier(.2,.8,.2,1);--t-press:150ms;--t-view:220ms;
   --bead-h:10px;
   --bead:radial-gradient(circle,#EBB963 1.2px,transparent 1.6px) 0 0/8px 8px,#002F57;
   --hero:radial-gradient(circle,rgba(235,185,99,.38) 1px,transparent 1.5px) 0 0/10px 10px,linear-gradient(160deg,#2B70A4,#002F57);
@@ -33,16 +45,26 @@
 }
 :root[data-look="sunrise"]{
   --page:#F4F5F8;--card-line:#E6D9C3;--line:#EDE4D6;--soft:#F3EEE6;
-  --tic-bg:#FBEBD2;--btn:linear-gradient(180deg,#2B70A4,#002F57);--accent:#EBB963;--overlay:rgba(244,245,248,.86);
+  --tic-bg:#FBEBD2;--accent:#EBB963;--overlay:rgba(244,245,248,.86);
   --bead-h:6px;--bead:linear-gradient(90deg,#002F57,#2B70A4 25%,#EBB963 45%,#CC842C 50%,#EBB963 55%,#2B70A4 75%,#002F57);
   --hero:radial-gradient(130% 85% at 50% 118%,#EBB963 0 16%,#CC842C 30%,#2B70A4 60%,#002F57 86%);
 }
 :root[data-look="night"]{
-  --page:#E4ECF4;--card-line:#B9CBDD;--line:#D3DFEB;--soft:#DCE7F2;--info-bg:#D9E8F5;
-  --tic-bg:#D9E8F5;--accent:#2B70A4;--overlay:rgba(228,236,244,.86);
+  /* Night sky is the dark look: dark page and cards, light words, gold buttons with navy words. Picked by itself when the phone is in dark mode and no look was chosen (ui.js). */
+  color-scheme:dark;
+  --navy:#CFE4F6;--navy2:#A9C7E2;--goldtext:#F3CE8A;--goldtint:#2A2214;--gold:#EBB963;
+  --text:#E8EEF5;--muted:#A9B6C6;--link:#8FC1EA;--on-dark:#fff;
+  --page:#0B1622;--card:#13212F;--card-line:#24364A;--line:#1D2E40;--border:#7A8AA0;--soft:#1A2A3B;--soft-ink:#C9D4E2;
+  --overlay:rgba(11,22,34,.86);--scrim:rgba(0,0,0,.6);--shadow:none;--shadow-big:0 6px 24px rgba(0,0,0,.5);
+  --note-bg:#2E2410;--note-ink:#F3C46B;
+  --ok:#6FD39A;--ok-bg:#12301F;--warn:#F3C46B;--warn-bg:#2E2410;--bad:#FF8A80;--bad-bg:#3A1512;--bad-ink:#FFB4AB;
+  --info:#8FC1EA;--info-bg:#12263A;--info-line:#24415E;
+  --accent:#EBB963;--tic-bg:#1A2A3B;--stat:#EBB963;
+  --fill:#EBB963;--fill-ink:#001F3A;--fill-press:#D9A54E;--fill-sub:#3A2A0A;--main-tic:#001F3A;--main-tic-ink:#EBB963;--fill-badge:#001F3A;--fill-badge-ink:#EBB963;
+  --focus:#EBB963;--sheet:#1A2A3B;--deep-line:#24415E;
   --bead-h:8px;--bead:radial-gradient(circle,#A7D0ED 1px,transparent 1.6px) 0 0/16px 8px,radial-gradient(circle,#EBB963 1px,transparent 1.6px) 8px 0/16px 8px,#002F57;
   --hero:radial-gradient(1px 1px at 12% 28%,#fff,transparent),radial-gradient(1.5px 1.5px at 30% 62%,#A7D0ED,transparent),radial-gradient(1px 1px at 46% 22%,#fff,transparent),radial-gradient(1.5px 1.5px at 60% 74%,#fff,transparent),radial-gradient(1px 1px at 88% 46%,#A7D0ED,transparent),linear-gradient(180deg,#00213F,#002F57 60%,#1F5F94);
-  --head-bg:#002F57;--head-ink:#fff;--head-sub:#A7D0ED;
+  --hero-ink:#fff;--head-bg:#002F57;--head-ink:#fff;--head-sub:#A7D0ED;
 }
 /* Shared pieces used by both sites. Site layout is in each site's style.css. */
 /* The header: the bead strip under it */
@@ -50,7 +72,7 @@ header{background:var(--head-bg);position:relative}
 header::after{content:'';display:block;height:var(--bead-h);background:var(--bead)}
 header .t{color:var(--head-ink)}header .s,header .who{color:var(--head-sub)}
 header .hsign{background:transparent;color:var(--head-ink);border-color:var(--head-ink)}
-header img{box-shadow:0 0 0 2px var(--gold2),0 0 0 4px var(--navy)}
+header img{box-shadow:0 0 0 2px var(--gold2),0 0 0 4px var(--deep)}
 :root[data-look="night"] header img{box-shadow:0 0 0 2px var(--silver)}
 /* Hero, chips and fact boxes */
 .hero{position:relative;overflow:hidden;background:var(--hero);color:var(--hero-ink);border-radius:18px;padding:22px 18px 26px}
@@ -65,7 +87,7 @@ header img{box-shadow:0 0 0 2px var(--gold2),0 0 0 4px var(--navy)}
 /* Loader: the logo in a ring of orange and navy beads */
 #loader{background:var(--overlay)}
 .ldbox{background:var(--card);box-shadow:var(--shadow)}
-.ldlogo::before{content:'';position:absolute;inset:-9px;border-radius:50%;background:repeating-conic-gradient(var(--gold) 0 10deg,transparent 10deg 30deg,var(--navy) 30deg 40deg,transparent 40deg 60deg);-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 8px),#000 calc(100% - 7px));mask:radial-gradient(farthest-side,transparent calc(100% - 8px),#000 calc(100% - 7px));animation:spn 3.2s linear infinite}
+.ldlogo::before{content:'';position:absolute;inset:-9px;border-radius:50%;background:repeating-conic-gradient(var(--gold) 0 10deg,transparent 10deg 30deg,var(--deep) 30deg 40deg,transparent 40deg 60deg);-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 8px),#000 calc(100% - 7px));mask:radial-gradient(farthest-side,transparent calc(100% - 8px),#000 calc(100% - 7px));animation:spn 3.2s linear infinite}
 .ldlogo::after{border-color:var(--goldtint)}
 #loadtxt{color:var(--navy)}
 @keyframes spn{to{transform:rotate(360deg)}}
@@ -77,8 +99,11 @@ header img{box-shadow:0 0 0 2px var(--gold2),0 0 0 4px var(--navy)}
 .tick path{fill:none;stroke:var(--on-dark);stroke-width:4;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:40;stroke-dashoffset:40;animation:tkdraw .45s .25s ease-out forwards}
 @keyframes tkpop2{from{transform:scale(.4);opacity:0}to{transform:none;opacity:1}}
 @keyframes tkdraw{to{stroke-dashoffset:0}}
+/* A new screen fades in and rises a little (only when the phone allows motion) */
+@keyframes vin{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 /* Look picker. The small previews show each look's own colours, so they keep fixed codes. */
 .looks{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+@media (max-width:340px){.looks{grid-template-columns:1fr}}
 .look{display:flex;flex-direction:column;align-items:flex-start;gap:8px;border:2px solid var(--border);border-radius:14px;background:var(--card);color:var(--text);font:inherit;font-size:14px;font-weight:700;padding:10px;min-height:44px;cursor:pointer;text-align:left;position:relative}
 .look i{display:block;width:100%;height:30px;border-radius:8px;border:1px solid var(--card-line)}
 .look[aria-pressed="true"]{border-color:var(--gold);box-shadow:0 0 0 3px var(--goldtint)}

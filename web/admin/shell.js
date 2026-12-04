@@ -24,8 +24,8 @@ export const sameSlipMsg = (no, r) => (r && r.same && r.same.length ? `Same slip
 window.__screen = () => S.cur || '';
 window.__sid = () => S.sid;
 export function view(html) { flushUndo(); S.cur = ''; $('app').innerHTML = html; $('app').focus(); window.scrollTo(0, 0); paintNav(); }
-/** The "‹ Home" (or parent) button at the top of every inner screen. It goes to the screen its label names. */
-export const back = (to = 'home', label = 'Home') => `<button class="back" type="button" data-go="${to}">‹ ${label}</button>`;
+/** The "Home" (or parent) button, with a left arrow, at the top of every inner screen. It goes to the screen its label names. */
+export const back = (to = 'home', label = 'Home') => `<button class="back" type="button" data-go="${to}"><svg class="i" aria-hidden="true"><use href="#i-back"/></svg>${label}</button>`;
 /** Bottom bar for signed-in admins: Home, To do (with the number waiting), Find, Money. Hidden on sign-in and POPIA screens. */
 const NAV_GROUP = { home: 'home', todo: 'todo', find: 'find', reg: 'find', nofam: 'find', calls: 'calls', report: 'calls', quick: 'calls', reconcile: 'calls', ledger: 'calls' };
 function paintNav() {

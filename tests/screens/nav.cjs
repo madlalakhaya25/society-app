@@ -21,7 +21,7 @@ const seen = (pg, sel) => pg.waitForSelector(sel, { timeout: 4000 }).then(() => 
   const browser = await chromium.launch();
   const issues = [];
   const make = async (init, arg) => {
-    const ctx = await browser.newContext({ viewport: { width: 360, height: 740 }, serviceWorkers: 'block', hasTouch: true, isMobile: true });
+    const ctx = await browser.newContext({ viewport: { width: 360, height: 740 }, serviceWorkers: 'block', hasTouch: true, isMobile: true, reducedMotion: 'reduce' });
     await ctx.route('http://127.0.0.1:54321/**', (r) => (r.request().method() === 'OPTIONS'
       ? r.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' } })
       : handle(r, issues)));

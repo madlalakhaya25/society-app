@@ -116,7 +116,7 @@ export async function ledgerView(shown = LEDGER_PAGE) {
   const t = r.totals, c = r.check;
   const sign = (e) => (e.dir === 'in' ? '+' : '−') + R(e.amount);
   const what = (e) => (e.kind === 'payment' ? `Payment ${e.ref} · ${e.bp}` : e.kind === 'credit' ? `Added as credit · ${e.bp}` : e.kind === 'payout' ? `Paid to the family · ${e.ref}` : `${e.dir === 'in' ? 'Other money in' : 'Money out'} · ${e.ref}`);
-  const row = (e) => `<div class="urow"><span><b>${esc(what(e))}</b><br><span class="muted">${esc(e.day)}${e.note ? ' · ' + esc(e.note) : ''}${e.by ? ' · ' + esc(e.recordedBy ? `${e.recordedBy}, confirmed by ${e.by}` : e.by) : ''}</span></span><b class="${e.dir === 'in' ? 'ok' : ''}">${esc(sign(e))}</b></div>`;
+  const row = (e) => `<div class="urow"><span><b>${esc(what(e))}</b><br><span class="muted">${esc(e.day)}${e.note ? ' · ' + esc(e.note) : ''}${e.by ? ' · ' + esc(e.recordedBy ? `${e.recordedBy}, confirmed by ${e.by}` : e.by) : ''}</span></span><b class="amt${e.dir === 'in' ? ' ok' : ''}">${esc(sign(e))}</b></div>`;
   const wait = (o) => `<div class="urow"><span><b>${o.dir === 'in' ? 'Money in' : 'Money out'} · ${esc(R(o.amount))}</b> · ${esc(o.no)}<br><span class="muted">${esc(o.day)} · ${esc(o.reason)} · ref ${esc(o.bankRef)} · recorded by ${esc(o.recordedBy)}</span></span>
     ${o.mine ? '<span class="chip warn">Another admin confirms</span>' : `<span class="row"><button class="mini" type="button" data-oc="${esc(o.no)}">Confirm</button><button class="mini alt" type="button" data-or="${esc(o.no)}">Not accepted</button></span>`}</div>`;
   const checkHtml = c.ok

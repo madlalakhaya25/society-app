@@ -6,8 +6,11 @@ const LS = { get: (k) => { try { return localStorage.getItem(k); } catch { retur
 export const LOOKS = [['shweshwe', 'Shweshwe navy'], ['shweshwe-gold', 'Shweshwe gold'], ['sunrise', 'Sunrise'], ['night', 'Night sky']];
 export const DEFAULT_LOOK = 'shweshwe';
 const valid = (l) => LOOKS.some(([k]) => k === l);
-/** The look in use: this phone's own choice, else the society's default, else Shweshwe navy. */
-export function currentLook() { const mine = LS.get('look'), soc = LS.get('look-soc'); return valid(mine) ? mine : valid(soc) ? soc : DEFAULT_LOOK; }
+const darkPhone = () => { try { return matchMedia('(prefers-color-scheme: dark)').matches; } catch { return false; } };
+/** The look in use: this phone's own choice, else Night sky when the phone is in dark mode, else the society's default, else Shweshwe navy. */
+export function currentLook() { const mine = LS.get('look'), soc = LS.get('look-soc'); return valid(mine) ? mine : darkPhone() ? 'night' : valid(soc) ? soc : DEFAULT_LOOK; }
+// The phone switching between light and dark follows at once (unless this phone chose a look).
+try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => applyLook()); } catch { /* old browser */ }
 export function applyLook() {
   const l = currentLook();
   document.documentElement.dataset.look = l;

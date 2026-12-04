@@ -2,6 +2,32 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.0.0] - 2026-12-04
+
+The new look. Nothing changes in how payments, family lists or support requests work.
+
+### Changed
+- A cleaner look on both sites: flat buttons, thin borders and soft shadows instead of the gold bars down the left of every tile, more even spacing, and section names written normally instead of in capitals.
+- New icons (Lucide, ISC licence, kept in each page), and arrow icons on the Back buttons and tiles instead of the ‹ and › characters.
+- Night sky is now a real dark look: dark page and cards, light words, gold buttons with navy words. A phone in dark mode gets it by itself, unless a look was chosen on that phone.
+- Member Home: Pay a contribution across the top, My family and Report a death as two squares under it, and Other help as one list. On phones the screen is no longer inside a card, which leaves room for longer translations.
+- The one-time Welcome goes away after the member's first sign-in. Notices share one style.
+- Disabled buttons are grey and still readable. Under the greyed-out Join button a line says why (tick the box to agree).
+- Member Home: the latest payment ("arrived and is being checked" or "confirmed") is now the second line of the status card under My account, not a separate box at the top.
+- Empty states on the member site: "No payments yet" with a Pay a contribution button, and "Nothing to pay right now" with a tick, each in a soft circle.
+- Admin Home: every tile has its icon, softer count badges on the tiles, no empty space under a closed More, and a clearer All done.
+- Admins on a computer: the menu runs down the left side, and Members and Money tiles are even.
+- Money ledger: amounts line up on the right.
+- Smaller fixes from a full check: one clear focus ring in every look, file pickers and tick boxes in the main colour, the Pay tile stands out when something is owed, Pay ahead is a quieter button, long names and amounts wrap instead of spilling, notices and the Ask sheet keep an edge in Night sky, and photos are slightly dimmed at night.
+- A new screen fades in gently, only when the phone allows motion; the status card on Home no longer pops on every visit.
+- Count badges use the lighter logo gold, so the numbers are easier to read. Every colour pair in all four looks was checked for contrast.
+- The phone's top bar uses the logo navy. Both sites keep a fresh offline copy (member cache v4, admin cache v5).
+
+### For developers
+- New colour names in theme.css for filled things (`--fill`, `--fill-ink`, …), always-dark surfaces (`--deep`, `--deep2`, `--ok-fill`), spacing (`--s1` to `--s6`), corners (`--r-s`, `--r-m`, `--r-l`) and movement (`--ease`, `--t-press`, `--t-view`).
+- The screens check knows the admin side menu on computers and runs with reduced motion.
+- CLAUDE.md: run only the unit tests locally; CI runs the screens and Back navigation checks.
+
 ## [1.62.0] - 2026-12-04
 
 ### Changed

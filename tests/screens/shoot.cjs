@@ -69,9 +69,13 @@ function audit() {
       if (w > 4 && h > 4) { wide.push('overlap: ' + label(els[i]) + ' with ' + label(els[j])); found++; }
     }
   }
-  // The admin bottom bar must not cover the end of the page: the page needs bottom padding at least as tall as the bar.
+  // The admin bar must not cover the page: at the bottom (phones) the page needs bottom padding at least as tall as the bar;
+  // down the left side (computers) it needs left padding at least as wide.
   const nav = document.getElementById('botnav');
-  if (nav && !nav.classList.contains('hide') && parseFloat(getComputedStyle(document.body).paddingBottom) < nav.offsetHeight) wide.push('bottom bar covers the end of the page');
+  if (nav && !nav.classList.contains('hide')) {
+    const cs = getComputedStyle(document.body), side = nav.offsetHeight > innerHeight / 2;
+    if (side ? parseFloat(cs.paddingLeft) < nav.offsetWidth : parseFloat(cs.paddingBottom) < nav.offsetHeight) wide.push(side ? 'side menu covers the page' : 'bottom bar covers the end of the page');
+  }
   return { long, wide, small, height: document.documentElement.scrollHeight };
 }
 
@@ -79,7 +83,7 @@ function audit() {
   const browser = await chromium.launch();
   const issues = [], report = [];
   const make = async (init, arg) => {
-    const ctx = await browser.newContext({ viewport: { width: W, height: 740 }, deviceScaleFactor: 2, serviceWorkers: 'block', hasTouch: true, isMobile: true });
+    const ctx = await browser.newContext({ viewport: { width: W, height: 740 }, deviceScaleFactor: 2, serviceWorkers: 'block', hasTouch: true, isMobile: true, reducedMotion: 'reduce' });
     await ctx.route('http://127.0.0.1:54321/**', (r) => (r.request().method() === 'OPTIONS'
       ? r.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' } })
       : handle(r, issues)));
