@@ -20,7 +20,7 @@
   /* look-specific pieces */
   --accent:var(--gold);--tic-bg:var(--goldtint);--stat:var(--navy);
   /* filled things (buttons, the main tile, a chosen option): navy with white words; gold with navy words in the dark look */
-  --fill:#002F57;--fill-ink:#fff;--fill-press:#001F3A;--fill-sub:#A7D0ED;--main-tic:#CC842C;--main-tic-ink:#002F57;--fill-badge:#CC842C;--fill-badge-ink:#002F57;
+  --fill:#002F57;--fill-ink:#fff;--fill-press:#001F3A;--fill-sub:#A7D0ED;--main-tic:#CC842C;--main-tic-ink:#002F57;--fill-badge:#EBB963;--fill-badge-ink:#002F57;
   --btn:var(--fill);--btn-ink:var(--fill-ink);--btn-press:var(--fill-press);
   /* always dark, in every look (toast, undo bar, picture viewer): white words on deep navy */
   --deep:#002F57;--deep2:#001F3A;--ok-fill:#146C3C;

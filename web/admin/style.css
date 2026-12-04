@@ -30,7 +30,7 @@ h2{font-size:18px;color:var(--navy);margin:20px 0 8px}
 .row>*{flex:1}
 .menu{display:grid;gap:10px}
 .menu button{display:flex;justify-content:space-between;align-items:center;width:100%;min-height:58px;padding:0 16px;background:var(--card);border:1px solid var(--card-line);border-radius:12px;font:inherit;font-weight:700;color:var(--navy);cursor:pointer;text-align:left}
-.badge{min-width:22px;height:22px;border-radius:11px;background:var(--gold);color:var(--navy);font-size:14px;display:inline-flex;align-items:center;justify-content:center;padding:0 6px;font-weight:800;box-sizing:border-box;line-height:1}
+.badge{min-width:22px;height:22px;border-radius:11px;background:var(--gold2);color:var(--deep);font-size:14px;display:inline-flex;align-items:center;justify-content:center;padding:0 6px;font-weight:800;box-sizing:border-box;line-height:1}
 .badge.zero{background:var(--soft);color:var(--soft-ink)}
 label{display:block;font-weight:700;margin:14px 0 4px}
 input,select{width:100%;min-height:50px;padding:10px 12px;font:inherit;border:2px solid var(--border);border-radius:10px;background:var(--card);color:var(--text)}
@@ -105,7 +105,7 @@ button:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid var
 details.more:not([open]){padding-bottom:2px}
 details.more{margin-top:22px;background:var(--card);border:1px solid var(--card-line);border-radius:14px;padding:2px 14px 14px}
 details.more summary{min-height:48px;display:flex;align-items:center;font-size:17px}
-.tabs .tc{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:22px;margin-left:0;padding:0 6px;border-radius:11px;background:var(--gold);color:var(--navy);font-size:14px;box-sizing:border-box;font-weight:800;line-height:1}
+.tabs .tc{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:22px;margin-left:0;padding:0 6px;border-radius:11px;background:var(--gold2);color:var(--deep);font-size:14px;box-sizing:border-box;font-weight:800;line-height:1}
 .tabs .tc.zero{background:var(--soft);color:var(--soft-ink)}
 .tabs button.on .tc{background:var(--fill-badge);color:var(--fill-badge-ink)}
 .tabs button.on .tc.zero{background:var(--blue);color:var(--on-dark)}
@@ -143,7 +143,7 @@ a.btn{display:flex;align-items:center;justify-content:center;text-decoration:non
 .swipe:not(.drag) .swk{transition:transform .2s}
 .swipe:focus-visible{outline:3px solid var(--navy);outline-offset:2px}
 #undo{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:70;display:flex;align-items:center;gap:14px;background:var(--deep2);color:var(--on-dark);padding:8px 8px 8px 18px;border-radius:14px;font-weight:600;box-shadow:var(--shadow-big);max-width:92%}
-#undo button{min-height:44px;padding:0 18px;border:0;border-radius:10px;background:var(--gold);color:var(--navy);font:inherit;font-weight:800;cursor:pointer}
+#undo button{min-height:44px;padding:0 18px;border:0;border-radius:10px;background:var(--gold2);color:var(--deep);font:inherit;font-weight:800;cursor:pointer}
 #undo::after{content:'';position:absolute;left:12px;right:12px;bottom:3px;height:3px;border-radius:2px;background:var(--gold);transform-origin:left;animation:unw 5s linear forwards}
 #lb{position:fixed;inset:0;z-index:80;background:var(--deep2);display:flex;flex-direction:column}
 .lbbar{display:flex;gap:8px;padding:10px;flex:none}
@@ -288,7 +288,7 @@ body.hasnav #undo{bottom:calc(78px + env(safe-area-inset-bottom))}
 .hbt{display:block;height:12px;border-radius:6px;background:var(--page)}
 .hbt i{display:block;height:100%;border-radius:6px;background:var(--gold)}
 .hb b{color:var(--navy);min-width:2ch;text-align:right}
-#botnav .nb{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:var(--gold);color:var(--navy);font-size:14px;font-weight:800;line-height:1;position:absolute;top:4px;left:calc(50% + 6px);box-shadow:0 0 0 2px var(--card)}
+#botnav .nb{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:var(--gold2);color:var(--deep);font-size:14px;font-weight:800;line-height:1;position:absolute;top:4px;left:calc(50% + 6px);box-shadow:0 0 0 2px var(--card)}
 .grid .tile .badge{position:absolute;top:-8px;right:-4px;margin:0;box-shadow:0 0 0 2px var(--page);background:var(--goldtint);color:var(--navy);border:1px solid var(--gold2)}
 .grid .tile .badge.zero,#botnav .nb.zero{display:none}
 input[type=checkbox],input[type=radio]{width:26px;height:26px;min-height:0;flex:none}
