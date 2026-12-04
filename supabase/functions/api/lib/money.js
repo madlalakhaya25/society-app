@@ -52,7 +52,10 @@ export const adminAdvanceFigures = onCall(async (req) => {
   return advanceFigures({ members, calls, payments: pays, levy: society.levy, today: saToday(), society });
 });
 
-/** Mark payments as seen on a bank statement (a note only: nothing about the money changes). */
+/**
+ * Mark payments as seen on a bank statement (a note only: nothing about the money changes). Confirmed payments, and payments still
+ * waiting for a check (To do then shows that the money is in the bank, and offers to confirm them).
+ */
 export const adminMarkSeen = onCall(async (req) => {
   const { sid, nos, from, to } = req.data || {};
   const { admin } = await asAdmin(req, sid, { full: true });
@@ -64,8 +67,8 @@ export const adminMarkSeen = onCall(async (req) => {
     const done = await Promise.all(list.slice(i, i + 20).map(async (no) => {
       const ref = db().doc(`societies/${sid}/payments/${no}`);
       const cur = await ref.get();
-      if (!cur.exists || cur.data().status !== 'confirmed') return 0;
-      await ref.update({ seenOnStatement: { at: new Date(), from, to } });
+      if (!cur.exists || !['confirmed', 'to-check'].includes(cur.data().status)) return 0;
+      await ref.update({ seenOnStatement: { at: new Date(), from, to, by: admin.name } });
       return 1;
     }));
     n += done.reduce((a, b) => a + b, 0);

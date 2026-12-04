@@ -41,7 +41,7 @@ const seen = (pg, sel) => pg.waitForSelector(sel, { timeout: 4000 }).then(() => 
   const tok = 'e30.' + Buffer.from(JSON.stringify({ bp: 'BP-0101', role: 'member' })).toString('base64url') + '.s';
   const s = await make((t) => { sessionStorage.setItem('memberToken', JSON.stringify(t)); }, tok);
   await s.goto(`${BASE}/member/index.html`); await s.waitForTimeout(1200);
-  for (const v of ['pay', 'family', 'report', 'history', 'me', 'find', 'join', 'status', 'how']) {
+  for (const v of ['pay', 'family', 'report', 'history', 'me', 'find', 'join', 'status', 'how', 'help']) {
     await go(s, v); await s.waitForTimeout(500);
     ok(await s.$(`#v-${v} .backtop`) !== null, `member: ${v} screen has a Back button`);
     await go(s, 'home');

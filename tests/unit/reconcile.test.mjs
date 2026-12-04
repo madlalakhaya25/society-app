@@ -137,6 +137,7 @@ test('money check: split and uneven payments, initials, waiting payments and lin
   assert.deepStrictEqual(r.groups.S.map((x) => x.todo), ['Checked by hand'], 'a line saved as dealt with is not a problem again');
   assert.deepStrictEqual(r.groups.E, [], 'P-0005 is accounted for by the saved line');
   assert.ok(!r.seen.includes('P-0009'), 'waiting payments are not marked as seen');
+  assert.deepStrictEqual(r.waitSeen, ['P-0009'], 'but they are listed to be marked on To do');
   assert.strictEqual(lineKey(parsed.lines[0]), lineKey({ ...parsed.lines[0] }), 'the same line gives the same key');
   assert.notStrictEqual(lineKey(parsed.lines[5]), lineKey(parsed.lines[6]), 'same amount, different line, different key');
 });

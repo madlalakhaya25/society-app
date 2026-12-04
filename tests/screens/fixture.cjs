@@ -30,6 +30,8 @@ const pay = (no, bp, member, items, amount, status, recordedBy, method, at) => p
 pay('P-0452', 'BP-0101', 'Thandi Mokoena', ['L-0007'], 150, 'to-check', '', 'EFT / app', '2026-11-25T09:12Z');
 pay('P-0453', 'BP-0105', 'Nandi Khumalo', ['L-0007'], 75, 'to-check', 'two@example.com', 'Cash to an admin', '2026-11-25T10:02Z');
 pay('P-0454', 'BP-0104', 'Jabu Nkosi', ['REG'], 65, 'to-check', '', 'EFT / app', '2026-11-25T11:40Z');
+// Seen on the bank statement in the money check (1.61.0): To do shows it is in the bank and offers to confirm it.
+docs[`${P}/payments/P-0454`].seenOnStatement = { at: D('2026-12-03T08:00Z'), from: '2026-11-01', to: '2026-11-30', by: 'Admin Two' };
 // Where the money goes, stored when the payment was sent or recorded (1.50.0): shown on the confirm card.
 Object.assign(docs[`${P}/payments/P-0452`], { plan: { paid: ['L-0007'], took: { 'L-0007': 75 }, credit: 75, roundup: 0, short: {} } });
 // What the slip says (read before, 1.58.0): P-0452's slip shows R75 for a R150 payment, and it may be a double of the member's
@@ -56,6 +58,7 @@ put(`${P}/errors/e2`, { kind: 'refused', fn: 'adminFamily', message: 'This famil
 const days = [...Array(7)].map((_, i) => ({ day: `2026-11-${19 + i}`, signIns: [0, 0, 4, 12, 34, 55, 10][i], members: [0, 0, 3, 8, 11, 23, 9][i], slips: [0, 0, 0, 1, 1, 1, 0][i], cash: [0, 2, 3, 4, 5, 5, 6][i] }));
 const actions = {
   joinInfo: { regFee: 65, levy: 75, payout: 15000, family: 14, open: true, max: 400, full: false },
+  helpInfo: { helpCell: '0820000000' },
   joinSociety: { bp: 'BP-0352', status: 'active', code: '4821' },
   adminActivate: { societies: [{ sid: SID, name: 'Busizwe Phuthuma', adminName: 'Owner', role: 'full', owner: true, popiaOk: true }, { sid: 'demo-khaya', name: 'Demo society (practice only)', adminName: 'Owner', role: 'full', owner: true, popiaOk: true }] },
   adminNames: { names: ['Owner', 'Admin Two', 'Helper'] },
