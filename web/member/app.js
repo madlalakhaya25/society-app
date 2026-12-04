@@ -146,7 +146,7 @@ async function renderAcct() {
   $('mebtn').classList.toggle('hide', !member.token); $('mebtn').textContent = member.token && ME ? ME.bp : t('My details');
   ['tile-me', 'tile-hist'].forEach((id) => $(id).classList.toggle('hide', !member.token));
   $('langrow').classList.toggle('hide', !LANGUAGE_PICKER || !!member.token); // signed in, the language is under My details
-  if (!member.token) { box.classList.add('hide'); $('paynow').classList.add('hide'); $('notice').classList.add('hide'); nudge('tile-pay', 0); nudge('tile-family', 0); return; }
+  if (!member.token) { box.classList.add('hide'); $('paynow').classList.add('hide'); $('notice').classList.add('hide'); nudge('tile-pay', 0); nudge('tile-family', 0); $('tile-pay').classList.remove('main'); return; }
   // Signed in: the one-time welcome has done its job; it stays up for this visit and is gone next time.
   try { localStorage.setItem('bp-welcome', '1'); } catch { /* ignore */ }
   try {
@@ -170,7 +170,8 @@ async function renderAcct() {
   const hold = ME.onHold && ME.onHold.since;
   const pausedFee = fee && !paid && ms((ME.regFee || {}).due) && ms((ME.regFee || {}).due) < Date.now();
   const aheadCta = levyN > 0 && ME.status === 'active' && !pausedFee && held < 6
-    ? `<div class="note" style="margin-top:10px">${held ? '' : `<p style="margin:0 0 8px">${esc(t('Pay ahead so you do not have to pay each time someone passes away.'))}</p>`}<button class="btn alt" type="button" data-go="pay">${esc(t('Pay ahead'))}</button></div>` : '';
+    ? (held ? `<button class="btn btn2" type="button" data-go="pay">${esc(t('Pay ahead'))}</button>`
+      : `<div class="note" style="margin-top:10px"><p style="margin:0">${esc(t('Pay ahead so you do not have to pay each time someone passes away.'))}</p><button class="btn btn2" type="button" data-go="pay">${esc(t('Pay ahead'))}</button></div>`) : '';
   const need = [];
   if (fee && !paid) need.push(pending.has('REG') ? 'wait for your registration fee to be checked' : 'pay the registration fee');
   if (!live) need.push('register your family list');
@@ -186,7 +187,9 @@ async function renderAcct() {
   renderPayNow({ fee, paid, paused, pending, dueTxt, owedCalls: ACCT.calls.filter((c) => !(ME.calls || {})[c.id] && ME.status === 'active' && !pending.has(c.id)) });
   const payLine = payStatLine(all);
   $('mebtn').textContent = ME.bp;
-  nudge('tile-pay', owed + (fee && !paid && !pending.has('REG') ? 1 : 0));
+  const payCount = owed + (fee && !paid && !pending.has('REG') ? 1 : 0);
+  nudge('tile-pay', payCount);
+  $('tile-pay').classList.toggle('main', payCount > 0); // something is owed: Pay stands out
   nudge('tile-family', live ? 0 : '!');
   renderNotice();
   box.innerHTML = `<h2 class="sech" style="margin-top:6px">My account · ${esc(ME.bp)}</h2>${head.replace(/<\/p>$/, payLine + '</p>')}${rows.join('')}${hist}${hold && paused ? '<p class="note" style="margin-top:10px">Your family’s support is on hold because a contribution is not paid yet.</p>' : ''}${aheadCta}`;

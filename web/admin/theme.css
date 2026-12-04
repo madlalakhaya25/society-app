@@ -23,7 +23,9 @@
   --fill:#002F57;--fill-ink:#fff;--fill-press:#001F3A;--fill-sub:#A7D0ED;--main-tic:#CC842C;--main-tic-ink:#002F57;--fill-badge:#EBB963;--fill-badge-ink:#002F57;
   --btn:var(--fill);--btn-ink:var(--fill-ink);--btn-press:var(--fill-press);
   /* always dark, in every look (toast, undo bar, picture viewer): white words on deep navy */
-  --deep:#002F57;--deep2:#001F3A;--ok-fill:#146C3C;
+  --deep:#002F57;--deep2:#001F3A;--ok-fill:#146C3C;--deep-line:transparent;
+  /* focus ring and bottom sheets */
+  --focus:#0B57A4;--sheet:#fff;
   color-scheme:light;
   /* sizes (not colours): spacing steps and corner rounding, used by both style.css files */
   --s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:24px;--s6:32px;--r-s:10px;--r-m:14px;--r-l:20px;
@@ -59,6 +61,7 @@
   --info:#8FC1EA;--info-bg:#12263A;--info-line:#24415E;
   --accent:#EBB963;--tic-bg:#1A2A3B;--stat:#EBB963;
   --fill:#EBB963;--fill-ink:#001F3A;--fill-press:#D9A54E;--fill-sub:#3A2A0A;--main-tic:#001F3A;--main-tic-ink:#EBB963;--fill-badge:#001F3A;--fill-badge-ink:#EBB963;
+  --focus:#EBB963;--sheet:#1A2A3B;--deep-line:#24415E;
   --bead-h:8px;--bead:radial-gradient(circle,#A7D0ED 1px,transparent 1.6px) 0 0/16px 8px,radial-gradient(circle,#EBB963 1px,transparent 1.6px) 8px 0/16px 8px,#002F57;
   --hero:radial-gradient(1px 1px at 12% 28%,#fff,transparent),radial-gradient(1.5px 1.5px at 30% 62%,#A7D0ED,transparent),radial-gradient(1px 1px at 46% 22%,#fff,transparent),radial-gradient(1.5px 1.5px at 60% 74%,#fff,transparent),radial-gradient(1px 1px at 88% 46%,#A7D0ED,transparent),linear-gradient(180deg,#00213F,#002F57 60%,#1F5F94);
   --hero-ink:#fff;--head-bg:#002F57;--head-ink:#fff;--head-sub:#A7D0ED;
@@ -100,6 +103,7 @@ header img{box-shadow:0 0 0 2px var(--gold2),0 0 0 4px var(--deep)}
 @keyframes vin{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 /* Look picker. The small previews show each look's own colours, so they keep fixed codes. */
 .looks{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+@media (max-width:340px){.looks{grid-template-columns:1fr}}
 .look{display:flex;flex-direction:column;align-items:flex-start;gap:8px;border:2px solid var(--border);border-radius:14px;background:var(--card);color:var(--text);font:inherit;font-size:14px;font-weight:700;padding:10px;min-height:44px;cursor:pointer;text-align:left;position:relative}
 .look i{display:block;width:100%;height:30px;border-radius:8px;border:1px solid var(--card-line)}
 .look[aria-pressed="true"]{border-color:var(--gold);box-shadow:0 0 0 3px var(--goldtint)}

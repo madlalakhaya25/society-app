@@ -18,6 +18,7 @@ The new look. Nothing changes in how payments, family lists or support requests 
 - Admin Home: every tile has its icon, softer count badges on the tiles, no empty space under a closed More, and a clearer All done.
 - Admins on a computer: the menu runs down the left side, and Members and Money tiles are even.
 - Money ledger: amounts line up on the right.
+- Smaller fixes from a full check: one clear focus ring in every look, file pickers and tick boxes in the main colour, the Pay tile stands out when something is owed, Pay ahead is a quieter button, long names and amounts wrap instead of spilling, notices and the Ask sheet keep an edge in Night sky, and photos are slightly dimmed at night.
 - A new screen fades in gently, only when the phone allows motion; the status card on Home no longer pops on every visit.
 - Count badges use the lighter logo gold, so the numbers are easier to read. Every colour pair in all four looks was checked for contrast.
 - The phone's top bar uses the logo navy. Both sites keep a fresh offline copy (member cache v4, admin cache v5).
