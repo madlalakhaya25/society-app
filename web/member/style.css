@@ -145,6 +145,19 @@ a.btn{text-decoration:none;padding-top:12px}
 .tiles.other .tile{min-height:68px;padding:10px 12px}
 .tiles.other .tic{width:44px;height:44px;background:var(--soft)}
 .tiles.other .ti{font-size:18px}
+/* Phones and tablets: Pay across the top, My family and Report a death as two squares under it;
+   "Other help" is one card of rows. (Computers keep three big tiles and separate small tiles, below.) */
+@media (max-width:899px){
+  .tiles:not(.other){grid-template-columns:1fr 1fr}
+  .tiles:not(.other) .tile:first-child{grid-column:1/-1}
+  .tiles:not(.other) .tile:not(:first-child){flex-direction:column;align-items:flex-start;justify-content:space-between;gap:var(--s3);min-height:132px;padding:var(--s4)}
+  .tiles:not(.other) .tile:not(:first-child) .ts,.tiles:not(.other) .tile:not(:first-child) .chev{display:none}
+  .tiles:not(.other) .tile:not(:first-child) .ti{font-size:18px;line-height:1.25}
+  .tiles.other{gap:0;background:var(--card);border:1px solid var(--card-line);border-radius:16px;box-shadow:var(--shadow);overflow:hidden}
+  .tiles.other .tile{min-height:60px;border:0;border-radius:0;box-shadow:none;border-bottom:1px solid var(--line)}
+  .tiles.other .tile:last-child{border-bottom:0}
+  .tiles.other .tile .ts{font-size:15px}
+}
 .nudge{position:absolute;top:-8px;right:-4px;box-sizing:border-box;min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:var(--gold);color:var(--navy);font-size:14px;font-weight:800;line-height:1;display:inline-flex;align-items:center;justify-content:center;box-shadow:0 0 0 2px var(--card);animation:npop .4s ease-out}
 
 /* Home: where you stand */
