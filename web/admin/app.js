@@ -15,6 +15,7 @@ import { takeShared, quickView, findView, listView, memberView } from './members
 import { reconcileView, bankView } from './moneycheck.js';
 import { curCallLine, callsView, reportView, logView, addView, adminsView } from './calls.js';
 import { sendView, weekView, dupsView, depositsView, ledgerView, errorsView, usageView, ideasView, pinView, popiaStatsView, howView, noticeView } from './more.js';
+import { guardHtml, wireGuard, reloadSociety, alertsHtml, wireAlerts, nextTab } from './alerts.js';
 import { toolsView, helpCellView, lookView, deathNoticeView, progressView, thanksView, closeCallView } from './pictures.js';
 
 /* ---------- sign-in ---------- */
@@ -101,8 +102,9 @@ export async function home() {
   S.navOn = 'home'; trackView(S.sid, 'a', 'home');
   view(`<section><h1>Hello, ${esc(first(S.me.name))}</h1><div class="skel" aria-hidden="true"><i></i><i></i><i class="s"></i></div></section>`);
   busy(true);
-  let s = { all: 0, fee: 0, nofam: 0 };
-  try { [s] = await Promise.all([roster('summary'), loadTodo()]); } catch (e) { toast(e.message); } finally { busy(false); }
+  let s = { all: 0, fee: 0, nofam: 0 }, al = null;
+  try { [s, , al] = await Promise.all([roster('summary'), loadTodo(), full() ? run('adminAlerts', {}, false).catch(() => null) : null, reloadSociety()]); } catch (e) { toast(e.message); } finally { busy(false); }
+  const nt = nextTab(S.todo, full(), full() ? openCodes().length : 0);
   const t = S.todo;
   const stat = (n, l) => `<div class="stat"><div class="n">${esc(n)}</div><div class="l">${esc(l)}</div></div>`;
   const today = (tab, icon, label, n, cls = '') => `<button type="button" class="${cls} ${n ? '' : 'is-zero'}" data-go="todo" data-tab="${tab}"><span class="tic" aria-hidden="true"><svg class="i"><use href="#${icon}"/></svg></span><span class="tl">${label}</span><span class="badge ${n ? '' : 'zero'}">${n}</span></button>`;
@@ -110,12 +112,15 @@ export async function home() {
   view(`<section><h1>Hello, ${esc(first(S.me.name))}</h1>
     <div class="inst hide" id="inst-home"><button class="link inl" type="button" id="inst-home-go">Add this app to your home screen</button><p class="hint hide" id="inst-home-help"></p></div>
     <div class="hsearch"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg><label for="hq" class="sr-only">Find a member</label><input id="hq" type="search" placeholder="Name, BP or cell" autocomplete="off" enterkeyhint="search"><button type="button" id="hqgo">Search</button></div>
+    ${guardHtml()}
     <h2 class="sec">Today</h2>
+    ${nt ? `<button class="btn" type="button" data-go="todo" data-tab="${nt}">Next thing to do ›</button>` : ''}
     ${(full() ? t.payments.length + openCodes().length : 0) + t.approvals.length + t.requests.length ? '' : `<div class="card alldone"><span class="adk" aria-hidden="true">🎉</span><div><b>All done for today</b><p class="muted" style="margin:2px 0 0">Nothing is waiting. Thank you, ${esc(first(S.me.name))}.</p></div></div>`}
     <div class="today">
       ${today('payments', 'i-pay', `Payments to check${t.payments.some((x) => x.seenOnStatement) ? ` <span class="muted">· ${t.payments.filter((x) => x.seenOnStatement).length} in the bank</span>` : ''}`, t.payments.length, 'fin')}
       ${today('approvals', 'i-family', 'Family changes', t.approvals.length)}
       ${today('requests', 'i-candle', 'Support requests', t.requests.length)}${full() && openCodes().length ? today('codes', 'i-chat', 'Code requests', openCodes().length) : ''}${full() && (S.todo.credits || []).length ? today('credits', 'i-coins', 'Credit changes', S.todo.credits.length, 'fin') : ''}${full() && (S.todo.doubles || []).length ? today('doubles', 'i-dups', 'Possible doubles', S.todo.doubles.length, 'fin') : ''}</div>
+    ${full() ? alertsHtml(al) : ''}
     ${full() ? '<div id="curcall"></div>' : ''}
     <h2 class="sec">Members</h2><div class="grid">
       ${tile('find', 'i-search', 'Find a member')}
@@ -150,6 +155,7 @@ export async function home() {
       <button type="button" id="inst-adm" class="hide">Add this page to your home screen <span>›</span></button></div><p class="muted ver">Version ${esc(VERSION)}</p></details>
     <button class="btn alt" id="out" type="button">Sign out</button></section>`);
   S.cur = 'home'; S.filter = '';
+  wireGuard(home); if (al) wireAlerts(al, home);
   if (full()) curCallLine();
   const find = () => { const q = $('hq').value.trim(); findView(q); };
   $('hqgo').onclick = find; $('hq').onkeydown = (e) => { if (e.key === 'Enter') find(); };

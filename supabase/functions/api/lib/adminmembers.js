@@ -13,6 +13,8 @@ import { openCallsOldestFirst, applyCredit } from './admincalls.js';
 
 export function newCode() { return String(codes.randomInt(10000)).padStart(4, '0'); }
 export const pepper = () => env.secret('code_pepper');
+/** A main member's or a deceased person's ID number, kept only as a peppered hash (and the last 4 digits), to notice the same person twice. */
+export async function idKey(id) { const d = String(id || '').replace(/\D/g, ''); return d.length === 13 ? codes.digestHex('SHA-256', `${await pepper()}|id|${d}`) : ''; }
 
 /**
  * Create a member with the next free BP number (never reusing or overwriting one). Joins the main list,
@@ -118,6 +120,19 @@ export const adminMember = onCall(async (req) => {
       Object.assign(m, { name: n, surname: s, cell: c });
     });
     return { ok: true };
+  }
+  if (op === 'idnumber') {
+    // The main member's ID number: kept only as a peppered hash and the last 4 digits, to notice one person with two
+    // memberships (Home, "Possible same person"). Empty removes it.
+    const d = String((data || {}).idNumber || '').replace(/\D/g, '');
+    if (d && !rules.saIdOk(d)) fail('That is not a valid 13-digit ID number. Please check it.');
+    const key = d ? await idKey(d) : '';
+    const same = key ? (await db().collection(`societies/${sid}/members`).where('idHash', '==', key).limit(5).get()).docs.map((x) => x.data()).filter((x) => x.bp !== B && x.status !== 'left') : [];
+    await withMember(sid, B, async (m, tx) => {
+      if (key) Object.assign(m, { idHash: key, idLast4: d.slice(-4), idBy: admin.name }); else { delete m.idHash; delete m.idLast4; delete m.idBy; }
+      log(sid, admin, key ? 'Saved ID number' : 'Removed ID number', `${B}${key ? ` (…${d.slice(-4)})` : ''}${same.length ? `; same ID as ${same.map((x) => x.bp).join(', ')}` : ''}`, tx);
+    });
+    return { ok: true, same: same.map((x) => x.bp) };
   }
   if (op === 'left') {
     const reason = String((data || {}).reason || '').trim();

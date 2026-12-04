@@ -9,6 +9,7 @@ import { newPin, changePin } from './adminpin.js';
 import * as ledger from './ledger.js';
 import { asAdmin, log } from './adminauth.js';
 import { maybeApplyHolds } from './adminmembers.js';
+import { adminChangeWaits, propose, applyIfDue } from './guard.js';
 
 export * from './adminauth.js';
 export * from './adminpay.js';
@@ -16,6 +17,7 @@ export * from './adminfamily.js';
 export * from './admincalls.js';
 export * from './admindoubles.js';
 export * from './adminmembers.js';
+export { adminConfirmChange, adminStopChange } from './guard.js';
 
 /* ---------------- sign-in and admin management ---------------- */
 
@@ -33,7 +35,7 @@ export const adminActivate = onCall(async (req) => {
     const s = (await db().doc(`societies/${sid}`).get()).data() || {};
     list.push({ sid, name: s.name || sid, role: a.role, adminName: a.name || '', popiaOk: !!(a.popia && a.popia.version === (s.popiaVersion || '1')), owner: (s.owners || []).includes(email) });
   }
-  for (const s of list) await maybeApplyHolds(s.sid);
+  for (const s of list) { await applyIfDue(s.sid); await maybeApplyHolds(s.sid); }
   return { societies: list };
 });
 
@@ -64,6 +66,12 @@ export const adminSetAdmin = onCall(async (req) => {
     if (!clean) fail('Please enter the admin’s name.');
     const same = await db().collection(`societies/${sid}/admins`).where('name', '==', clean).get();
     if (same.docs.some((d) => d.id !== e)) fail('Another admin already has this name. Add a surname or initial, so the sign-in list is clear.');
+    // More power (a new admin, or limited to full) waits 48 hours and is shown to every full admin (guard.js).
+    const cur = (await ref.get()).data();
+    if (adminChangeWaits(cur, role)) {
+      const c = await propose(sid, admin, { kind: 'admin', admin: { email: e, name: clean, role } });
+      return { ok: true, waiting: true, applyAtMs: c.applyAtMs };
+    }
     await ref.set({ email: e, name: clean, role }, { merge: true });
     await log(sid, admin, 'Set admin', `${clean} (${e}): ${role}`);
   }

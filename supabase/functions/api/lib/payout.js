@@ -12,6 +12,10 @@ import * as ledger from './ledger.js';
 import { onCall, fail, db, HttpsError, env } from './core.js';
 import { asAdmin, log } from './adminauth.js';
 import { takeFile, MAX_PAY_BYTES } from './member.js';
+import { approversChangeWait, propose, checkNoWaitingChange } from './guard.js';
+import { payeeFlags, accountDigits } from './checks.js';
+import { pepper } from './adminmembers.js';
+import * as codes from './codes.js';
 
 const MIN_APPROVERS = 2, MAX_APPROVERS = 5;
 const approversOf = (society) => (Array.isArray(society.payoutApprovers) ? society.payoutApprovers : []).filter((a) => a && a.email);
@@ -40,7 +44,12 @@ export const adminSetPayoutApprovers = onCall(async (req) => {
     if (!d.exists || d.data().role !== 'full') fail(`${list[i]} is not a full admin.`);
     return { email: list[i], name: d.data().name || list[i] };
   });
-  await db().doc(`societies/${sid}`).update({ payoutApprovers: approvers });
+  // The first list is set at once; a later change waits 48 hours and is shown to every full admin (guard.js).
+  if (approversChangeWait(approversOf(society))) {
+    const c = await propose(sid, admin, { kind: 'approvers', approvers });
+    return { ok: true, waiting: true, applyAtMs: c.applyAtMs, approvers: approversOf(society) };
+  }
+  await db().doc(`societies/${sid}`).update({ payoutApprovers: approvers, recentChange: { text: `Done: ${admin.name} chose who approves payouts: ${approvers.map((a) => a.name).join(', ')}`, atMs: Date.now() } });
   await log(sid, admin, 'Chose who approves payouts', approvers.map((a) => a.name).join(', '));
   return { ok: true, approvers };
 });
@@ -72,26 +81,38 @@ export const adminPayoutPrepare = onCall(async (req) => {
     feeAmt = Math.round(Number(fee || 0));
     if (!(feeAmt >= 0 && feeAmt <= 500)) fail('Type the bank fees for the admin: R0 to R500.');
   }
+  // Red flags for every approver (checks.js): the payee is not the claimant, member or next of kin; the payee is an admin;
+  // the same bank account was used on another request (compared by a peppered hash of its digits, not the number).
+  const digits = accountDigits(acc);
+  const accountKey = digits ? await codes.digestHex('SHA-256', `${await pepper()}|acc|${digits}`) : '';
+  const [mem, admins, reusedSnap] = await Promise.all([
+    db().doc(`societies/${sid}/members/${r.bp}`).get().then((d) => d.data() || {}),
+    db().collection(`societies/${sid}/admins`).get().then((q) => q.docs.map((d) => d.data())),
+    accountKey ? db().collection(`societies/${sid}/requests`).where('payAccountKey', '==', accountKey).limit(50).get() : null,
+  ]);
+  const reused = reusedSnap ? reusedSnap.docs.map((d) => d.data()).filter((x) => x.no !== no && x.status !== 'rejected') : [];
+  const flags = payeeFlags({ payee: to, request: r, member: mem, admins, reused });
   // A bank account other than the first one filled in stays marked on the payout (shown to every approver) until it is paid.
   const prev = r.payout || null;
   const accountWas = prev ? prev.accountWas || prev.account : '';
   const payout = { version, amount: amt, paidTo: to, account: acc, via: through, fee: feeAmt, collected: t.collected, contributors: t.members,
-    preparedBy: admin.name, preparedByEmail: admin.email, preparedAt: new Date(), approvals: [],
+    preparedBy: admin.name, preparedByEmail: admin.email, preparedAt: new Date(), approvals: [], flags,
     ...(accountWas && accountWas !== acc ? { accountWas, accountChangedBy: prev.account !== acc ? admin.name : prev.accountChangedBy || '' } : {}) };
   await db().runTransaction(async (tx) => {
     const cur = (await tx.get(ref)).data();
     if (cur.status !== 'approved') fail('Another admin already changed this request. Please open it again.');
     if (Number((cur.payout || {}).version || 0) !== version - 1) fail('Another admin changed this payout. Please open it again.');
-    tx.update(ref, { payout });
-    log(sid, admin, r.payout ? 'Changed a payout (approvals start again)' : 'Filled in a payout', `${no} R${amt} to ${to}${prev && prev.account !== acc ? `; bank account changed from ${prev.account} to ${acc}` : ''}`, tx);
+    tx.update(ref, { payout, payAccountKey: accountKey || null });
+    log(sid, admin, r.payout ? 'Changed a payout (approvals start again)' : 'Filled in a payout', `${no} R${amt} to ${to}${prev && prev.account !== acc ? `; bank account changed from ${prev.account} to ${acc}` : ''}${flags.length ? `; flags: ${flags.join('; ')}` : ''}`, tx);
   });
-  return { ok: true, version };
+  return { ok: true, version, flags };
 });
 
 /** An approver agrees to the payout exactly as shown to them (version). */
 export const adminPayoutApprove = onCall(async (req) => {
   const { sid, no, version } = req.data || {};
   const { admin, society } = await asAdmin(req, sid, { full: true });
+  await checkNoWaitingChange(sid);
   const approvers = approversOf(society);
   if (!approvers.some((a) => rules.sameAdmin(a.email, admin.email))) fail('You are not one of the admins who approve payouts.');
   const ref = db().doc(`societies/${sid}/requests/${no}`);
@@ -114,6 +135,7 @@ export const adminPayoutApprove = onCall(async (req) => {
 export const adminPayoutPaid = onCall(async (req) => {
   const { sid, no, bankRef } = req.data || {};
   const { admin, society } = await asAdmin(req, sid, { full: true });
+  await checkNoWaitingChange(sid);
   const approvers = approversOf(society);
   const bref = cleanText(bankRef, 60);
   if (bref.length < 3) fail('Type the bank payment reference.');

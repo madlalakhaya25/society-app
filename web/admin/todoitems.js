@@ -128,8 +128,8 @@ export async function readProofFor(i, btn) {
     const r = await run('adminFileLink', { path: x.file }, false);
     x.read = await readProof(r.url, /\.pdf(\?|$)/i.test(x.file));
     // Kept on the payment for the money check: the reference links the bank line, the time orders payments within a day.
-    if (!x.read.error) runBg('adminSaveProofFacts', { no: x.no, facts: { amounts: x.read.amounts, dates: x.read.dates, times: x.read.times, ref: x.read.ref } }, (r) => {
-      const m = sameSlipMsg(x.no, r); if (!m) return;
+    if (!x.read.error) runBg('adminSaveProofFacts', { no: x.no, facts: { amounts: x.read.amounts, dates: x.read.dates, times: x.read.times, ref: x.read.ref, accounts: x.read.accounts, edited: x.read.edited } }, (r) => {
+      const m = [sameSlipMsg(x.no, r), ...((r && r.flags) || [])].filter(Boolean).join('; '); if (!m) return;
       x.checks = [x.checks, m].filter(Boolean).join('; '); toast(m); const w2 = $('pw' + i); if (w2) w2.innerHTML = payWarn(x);
     });
   } catch (e) { x.read = { error: 'Could not read this proof. Look at it yourself.' }; }
@@ -226,7 +226,7 @@ export function reqCard(x, i) {
       <label for="st${i}">Status</label><select id="st${i}">${['pending', 'approved', 'disputed', 'rejected'].map((s) => `<option value="${s}"${s === st ? ' selected' : ''}>${sc(s)}</option>`).join('')}</select>
       ${st === 'pending' ? `<label for="id${i}">ID number on the death certificate</label><input id="id${i}" inputmode="numeric" maxlength="13">
         <label for="cn${i}">Full names and surname on the death certificate</label><input id="cn${i}" autocomplete="off">
-        <label class="check"><input type="checkbox" id="sc${i}"><span>Same person: I checked with the member (only needed if the names differ)</span></label>` : ''}
+        <label class="check"><input type="checkbox" id="sc${i}"><span>I checked with the member (needed if the names differ or a warning shows)</span></label>` : ''}
       ${st === 'approved' ? payoutPanel(x, i) + `<button class="btn alt" type="button" data-notice="${i}">Make a death notice picture</button>` : ''}
     </div>
     <label for="nt${i}">Note (optional)</label><input id="nt${i}">
@@ -253,7 +253,8 @@ function payoutPanel(x, i) {
   const viaTxt = p.via ? `${p.via.name}: the society pays ${R(p.amount + Number(p.fee || 0))} (${R(p.amount)} + ${R(p.fee || 0)} bank fees)` : 'Straight from the society\'s account';
   const iFilled = p.preparedByEmail === S.me.email;
   const changed = p.accountWas ? `<p class="err">The bank account was changed${p.accountChangedBy ? ` by ${esc(p.accountChangedBy)}` : ''}: it was ${esc(p.accountWas)}. Check the new account with the family before you approve.</p>` : '';
-  return head + `<div class="card">${kv([['Amount', R(p.amount)], ['Paid to', p.paidTo], ['Account', p.account], ['Paid through', viaTxt], ['Filled in by', `${p.preparedBy}, ${fmtWhen(p.preparedAt)}`]])}${changed}
+  const flags = (p.flags || []).length ? `<div class="warn">${p.flags.map((f) => '⚠ ' + esc(f)).join('<br>')}<br><span class="muted">Phone the family and check before you approve.</span></div>` : '';
+  return head + `<div class="card">${kv([['Amount', R(p.amount)], ['Paid to', p.paidTo], ['Account', p.account], ['Paid through', viaTxt], ['Filled in by', `${p.preparedBy}, ${fmtWhen(p.preparedAt)}`]])}${changed}${flags}
     ${list.map((a) => { const y = has(a); return `<div class="urow"><span>${y ? '✓' : '○'} <b>${esc(a.name)}</b></span><span class="${y ? 'chip ok' : 'chip warn'}">${y ? 'Approved ' + esc(fmtDate(y.at)) : 'Waiting'}</span></div>`; }).join('')}</div>
     ${mine ? `<button class="btn ok" type="button" data-pap="${i}">I approve this payout</button>` : ''}
     ${agreed && iFilled ? `<p class="ok">✓ Everyone approved.</p><p class="muted">You filled in this payout, so a different full admin pays it at the bank and records the reference.</p>`
@@ -291,6 +292,7 @@ function slipBtn(x, label) {
 }
 export function slipLink(x) {
   if (x.file) return ` · <button class="lnk" type="button" data-file="${esc(x.file)}">View</button>`;
+  if (x.fileDeletedAt) return ` · <span class="muted">Certificate deleted ${esc(fmtDate(x.fileDeletedAt))}${x.fileDeletedAfter ? ` (kept ${esc(x.fileDeletedAfter)} months)` : ''}</span>`;
   const old = String(x.driveUrl || '');
   if (/^https:\/\/(drive|docs)\.google\.com\//.test(old)) return ` · <a class="lnk" href="${esc(old)}" target="_blank" rel="noopener noreferrer">View</a>`;
   return old ? ` · ${esc(old)}` : '';

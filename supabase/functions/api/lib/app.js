@@ -20,14 +20,16 @@ import * as money from './money.js';
 import * as payout from './payout.js';
 import * as codes from './codes.js';
 import { adminRoster } from './adminroster.js';
+import * as alerts from './alerts.js';
+import * as refunds from './refunds.js';
 import { VERSION } from './version.js';
 
 const ACTIONS = {
   memberSignIn: signin.memberSignIn, memberLinkSignIn: signin.memberLinkSignIn, requestNewCode: signin.requestNewCode,
   acceptPopia: member.acceptPopia, submitPayment: member.submitPayment, submitRequest: member.submitRequest,
-  requestStatus: member.requestStatus, findMyNumber: member.findMyNumber,
+  requestStatus: member.requestStatus, findMyNumber: member.findMyNumber, memberSetId: member.memberSetId,
   memberRequestAddPerson: admin.memberRequestAddPerson,
-  adminActivate: admin.adminActivate, adminAcceptPopia: admin.adminAcceptPopia, adminSetAdmin: admin.adminSetAdmin,
+  adminActivate: admin.adminActivate, adminAcceptPopia: admin.adminAcceptPopia, adminSetAdmin: admin.adminSetAdmin, adminAlerts: alerts.adminAlerts, adminNotSamePerson: alerts.adminNotSamePerson, adminSaveStatement: alerts.adminSaveStatement, adminRefundPrepare: refunds.adminRefundPrepare, adminRefundPaid: refunds.adminRefundPaid, adminSetCertMonths: refunds.adminSetCertMonths, adminConfirmChange: admin.adminConfirmChange, adminStopChange: admin.adminStopChange,
   adminDecidePayment: admin.adminDecidePayment, adminRecordCash: admin.adminRecordCash, adminPaymentProof: admin.adminPaymentProof, adminOwed: admin.adminOwed, adminSaveProofFacts: admin.adminSaveProofFacts, adminDeposits: admin.adminDeposits, adminDepositAdd: admin.adminDepositAdd, adminDepositAssign: admin.adminDepositAssign, adminUsage: usage.adminUsage, adminInsights: usage.adminInsights, adminIdeaAdd: ideas.adminIdeaAdd, adminIdeas: ideas.adminIdeas, adminIdeaSet: ideas.adminIdeaSet, adminAddCredit: admin.adminAddCredit, adminDoubles: admin.adminDoubles, adminDoubleKeep: admin.adminDoubleKeep, adminUndoPayment: admin.adminUndoPayment, adminDoubleProof: admin.adminDoubleProof, adminCreditDecide: admin.adminCreditDecide, adminFamily: admin.adminFamily,
   adminDecideApproval: admin.adminDecideApproval, adminUpdateRequest: admin.adminUpdateRequest, adminCloseCall: admin.adminCloseCall, adminReportDeath: admin.adminReportDeath, adminRecordFromStatement: admin.adminRecordFromStatement, adminChecking: admin.adminChecking,
   adminAddMember: admin.adminAddMember, adminMember: admin.adminMember, adminFileLink: admin.adminFileLink,
