@@ -23,7 +23,7 @@
   --fill:#002F57;--fill-ink:#fff;--fill-press:#001F3A;--fill-sub:#A7D0ED;--main-tic:#CC842C;--main-tic-ink:#002F57;--fill-badge:#EBB963;--fill-badge-ink:#002F57;
   --btn:var(--fill);--btn-ink:var(--fill-ink);--btn-press:var(--fill-press);
   /* always dark, in every look (toast, undo bar, picture viewer): white words on deep navy */
-  --deep:#002F57;--deep2:#001F3A;--ok-fill:#146C3C;--deep-line:transparent;
+  --deep:#002F57;--deep2:#001F3A;--ok-fill:#146C3C;--deep-line:transparent;--alarm:#8A1C12;
   /* focus ring and bottom sheets */
   --focus:#0B57A4;--sheet:#fff;
   color-scheme:light;
@@ -113,3 +113,6 @@ header img{box-shadow:0 0 0 2px var(--gold2),0 0 0 4px var(--deep)}
 .look.lk-sunrise i{background:radial-gradient(circle at 50% 110%,#EBB963 0 22%,#CC842C 40%,#2B70A4 70%,#002F57 90%)}
 .look.lk-night i{background:radial-gradient(1px 1px at 25% 30%,#fff,transparent),radial-gradient(1px 1px at 55% 70%,#A7D0ED,transparent),radial-gradient(circle at 80% 40%,#EBB963 0 4px,transparent 5px),#002F57}
 @media (prefers-reduced-motion:reduce){.ldlogo::before{animation-duration:6s}.tick circle,.tick path{animation:none;stroke-dashoffset:0}}
+/* The offline bar and the "something went wrong" note (backend.js): always dark, with white words, in every look */
+.offbar{position:fixed;left:0;right:0;top:0;z-index:99;background:var(--alarm);color:var(--on-dark);text-align:center;padding:10px 14px;font:600 15px system-ui,sans-serif;display:none}
+.errnote{position:fixed;left:12px;right:12px;bottom:16px;z-index:99;background:var(--deep);color:var(--on-dark);border:1px solid var(--deep-line);border-radius:var(--r-s);padding:14px 16px;font:600 16px system-ui,sans-serif;display:none;box-shadow:var(--shadow-big)}

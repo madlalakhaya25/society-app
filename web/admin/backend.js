@@ -14,7 +14,7 @@ const KEY = LOCAL ? 'sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH' : SUPABASE_
 const API = `${URL_}/functions/v1/api`;
 export const isLocal = LOCAL;
 /** The app's version (Semantic Versioning); a test keeps it in step with CHANGELOG.md. */
-export const VERSION = '2.1.1';
+export const VERSION = '2.1.2';
 
 /* ---------- dates: stored as { $date }, used as Timestamp-like objects ---------- */
 class Stamp {
@@ -234,9 +234,9 @@ export async function getDocs(q) {
 (function installSafetyNet() {
   if (typeof window === 'undefined' || window.__safetyNet) return;
   window.__safetyNet = true;
-  const el = (css, text) => { const d = document.createElement('div'); d.setAttribute('role', 'status'); d.style.cssText = css; d.textContent = text; return d; };
-  const bar = el('position:fixed;left:0;right:0;top:0;z-index:99;background:#8A1C12;color:#fff;text-align:center;padding:10px 14px;font:600 15px system-ui,sans-serif;display:none', 'You are offline. Please check your internet connection.');
-  const note = el('position:fixed;left:12px;right:12px;bottom:16px;z-index:99;background:#1A2233;color:#fff;border-radius:12px;padding:14px 16px;font:600 16px system-ui,sans-serif;display:none;box-shadow:0 6px 20px rgba(0,0,0,.25)', '');
+  const el = (cls, text) => { const d = document.createElement('div'); d.setAttribute('role', 'status'); d.className = cls; d.textContent = text; return d; };
+  const bar = el('offbar', 'You are offline. Please check your internet connection.');
+  const note = el('errnote', '');
   const sync = () => { bar.style.display = navigator.onLine ? 'none' : 'block'; };
   const mount = () => { document.body.append(bar, note); sync(); };
   document.body ? mount() : document.addEventListener('DOMContentLoaded', mount);
