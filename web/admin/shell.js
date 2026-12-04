@@ -106,17 +106,11 @@ export function collectedNow(callId) {
   return { n, amount: n * Number(S.soc.levy || 0) };
 }
 
-/**
- * WhatsApp's Share list shows Admin only when the app was added to the home screen from Chrome. Samsung phones open links in
- * Samsung Internet, and an app added from there never shows in that list. On Samsung Internet: say so, with a button that
- * opens this page in Chrome (or the Play Store page for Chrome when it is not installed).
- */
+/** Samsung Internet (the Samsung browser) on Android: Repair tools offers to open Admin in Chrome instead. */
 export const samsungNet = () => /SamsungBrowser/i.test(navigator.userAgent) && /Android/i.test(navigator.userAgent);
-export function chromeHtml(id = 'chr') {
+/** A link that opens this page in Chrome (or Chrome's Play Store page when it is not installed). */
+export function chromeLink() {
   const u = new URL(location.href);
   const fallback = encodeURIComponent('https://play.google.com/store/apps/details?id=com.android.chrome');
-  const intent = `intent://${u.host}${u.pathname}#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=${fallback};end`;
-  return `<div class="card warnbox" id="${id}"><h2>Sharing proofs from WhatsApp</h2><p>This phone opened Admin in <b>Samsung Internet</b>. Admin only shows in WhatsApp's Share list when it is added from <b>Chrome</b>.</p>
-    <ol class="steps"><li>Tap the button below to open Admin in Chrome, and sign in.</li><li>In Chrome tap ⋮, then <b>Add to Home screen</b> (or <b>Install app</b>), then <b>Install</b>.</li><li>Use the new Admin icon. You can delete the old one.</li></ol>
-    <a class="btn" href="${esc(intent)}">Open Admin in Chrome</a></div>`;
+  return `intent://${u.host}${u.pathname}#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=${fallback};end`;
 }

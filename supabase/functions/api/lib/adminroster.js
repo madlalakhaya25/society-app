@@ -49,8 +49,11 @@ export function find(list, { q, filter, all }, now = Date.now()) {
 export function quick(list, { q }) {
   const raw = text(q).trim(), norm = (v) => String(v || '').toLowerCase().replace(/[^a-z0-9]/g, ''), n = norm(raw), digits = raw.replace(/\D/g, '');
   if (n.length < 2) return { list: [] };
+  // A bank reference such as "X Zikizela" or "Zikizela N": every word starts one of the member's names (an initial is enough).
+  const words = raw.toLowerCase().split(/[^a-z]+/).filter(Boolean);
+  const byWords = (e) => words.length > 1 && words.some((w) => w.length > 2) && words.every((w) => `${e.n} ${e.s}`.toLowerCase().split(/[^a-z]+/).some((t) => t && t.startsWith(w)));
   const hits = list.filter((e) => e.st === 'active' && (norm(e.bp).includes(n) || (digits.length >= 2 && e.bp.endsWith(digits.padStart(4, '0').slice(-4)))
-    || norm(e.n + e.s).includes(n) || norm(e.s + e.n).includes(n) || (digits.length >= 6 && String(e.c || '').includes(digits))));
+    || norm(e.n + e.s).includes(n) || norm(e.s + e.n).includes(n) || (digits.length >= 6 && String(e.c || '').includes(digits)) || byWords(e)));
   return { list: hits.slice(0, QUICK).map(pub) };
 }
 

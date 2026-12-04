@@ -5,7 +5,7 @@ import { esc, fmtDate, R, wa, first, sc } from './format.js';
 import { proofText, factsFrom, editedNote } from './proofread.js';
 import { recordForm } from './record.js';
 import { PZ, S, $, sp, full } from './state.js';
-import { view, back, roster, busy, toast, kv, run, twoStep, empty, runBg, sameSlipMsg, samsungNet, chromeHtml } from './shell.js';
+import { view, back, roster, busy, toast, kv, run, twoStep, empty, runBg, sameSlipMsg } from './shell.js';
 import { slipLink, personSheet, askText, askSure, recDeps, fileForUpload } from './todoitems.js';
 
 /* ---------- find and member page ---------- */
@@ -288,9 +288,10 @@ export async function quickView() {
   const slipBox = async () => {
     const box = $('qk-slip'); if (!box) return;
     if (!S.shared) {
-      box.innerHTML = `<h2>Start from the slip</h2><label for="qk-f">Proof of payment (photo, screenshot or PDF)</label><input id="qk-f" type="file" accept="image/*,application/pdf">
+      const missed = S.shareMissed; S.shareMissed = false;
+      box.innerHTML = `${missed ? '<p class="warn" role="alert">The slip did not come through from WhatsApp. Share it again, or save it from WhatsApp (open it, then ⋮ and Save) and choose it here.</p>' : ''}<h2>Start from the slip</h2><label for="qk-f">Proof of payment (photo, screenshot or PDF)</label><input id="qk-f" type="file" accept="image/*,application/pdf">
         <p class="muted">Or share it from WhatsApp into this app. It is read on this phone; only the words on it are sent to find the member, and they are not kept.</p>
-        <p class="muted">Admin not in WhatsApp's Share list (Huawei, iPhone)? Save the slip from WhatsApp (open it, then ⋮ and Save; on an iPhone, Share and Save Image), then choose it here.</p>${samsungNet() ? chromeHtml('qk-chr') : ''}`;
+        <p class="muted">Admin not in WhatsApp's Share list (Huawei, iPhone)? Save the slip from WhatsApp (open it, then ⋮ and Save; on an iPhone, Share and Save Image), then choose it here.</p>`;
       $('qk-f').onchange = () => { const f = $('qk-f').files[0]; if (f) { S.shared = f; S.slipRead = null; S.slipBp = null; slipBox(); } };
       return;
     }
@@ -322,6 +323,9 @@ export async function quickView() {
         : rd.error ? '' : '<p class="warn">No member\'s BP number, cellphone or name was found on the slip. Search for the member below, or close the slip.</p>'}
       ${closeBtn}`;
     box.querySelectorAll('[data-qkyes]').forEach((b) => { b.onclick = () => openForm(b.dataset.qkyes); });
+    // The reference on the slip (often the BP number or the member's name) goes into the search, so the member is one tap away.
+    const refQ = f && ((f.refs || [])[0] || f.ref);
+    if (!picked && refQ && !rd.refUsed && $('qk-q') && !$('qk-q').value.trim()) { rd.refUsed = true; $('qk-q').value = refQ; search(); }
     $('qk-x').onclick = () => { S.shared = null; S.slipRead = null; S.slipBp = null; quickView(); };
   };
   $('qk-q').oninput = () => { clearTimeout(timer); timer = setTimeout(search, 250); };
