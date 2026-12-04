@@ -20,6 +20,9 @@ Fraud and mistake checks, an easier member page, and three admin jobs: deleting 
 - Credit of a member who left can be given back: one full admin fills it in, a different one pays it and records the bank reference. It shows in the money ledger.
 - Money check: "Save this check" keeps the statement's dates and balances, and warns when the next statement does not carry on (a different opening balance, or days missing).
 
+### Changed
+- How-to videos re-recorded with a new South African English voice (Botlhale). New admin video: Save a money check. The two proof videos are now one, and the video for undoing a double is gone.
+
 ### Notes
 - New member text in isiZulu, isiXhosa, Sesotho and Setswana is a draft and needs checking by first-language speakers.
 
