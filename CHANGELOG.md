@@ -12,7 +12,9 @@ The new look. Nothing changes in how payments, family lists or support requests 
 - Night sky is now a real dark look: dark page and cards, light words, gold buttons with navy words. A phone in dark mode gets it by itself, unless a look was chosen on that phone.
 - Member Home: Pay a contribution across the top, My family and Report a death as two squares under it, and Other help as one list. On phones the screen is no longer inside a card, which leaves room for longer translations.
 - The one-time Welcome goes away after the member's first sign-in. Notices share one style.
-- Disabled buttons are grey and still readable.
+- Disabled buttons are grey and still readable. Under the greyed-out Join button a line says why (tick the box to agree).
+- Member Home: the latest payment ("arrived and is being checked" or "confirmed") is now the second line of the status card under My account, not a separate box at the top.
+- Empty states on the member site: "No payments yet" with a Pay a contribution button, and "Nothing to pay right now" with a tick, each in a soft circle.
 - Admin Home: every tile has its icon, softer count badges on the tiles, no empty space under a closed More, and a clearer All done.
 - Admins on a computer: the menu runs down the left side, and Members and Money tiles are even.
 - Money ledger: amounts line up on the right.

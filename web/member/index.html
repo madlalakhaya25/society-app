@@ -43,7 +43,6 @@
   <h1 tabindex="-1">How can we help?</h1>
   <div class="langrow hide" id="langrow"><label for="lang">Language · Ulimi · Puo</label><select id="lang"></select></div>
   <div class="paynow hide" id="paynow" role="note"></div>
-  <div class="paystat hide" id="paystat" role="status" aria-live="polite"></div>
   <div class="welcome hide" id="welcome" role="note"><b>Welcome to the new member page.</b> It is faster and works on any phone. Sign in with the same BP number, cellphone and secret code as before. Tip: add it to your home screen so it opens like an app.<button type="button" class="wx" id="welcome-x" aria-label="Close this message">×</button></div>
   <p class="lead">Choose what you want to do.</p>
   <div class="notice hide" id="notice" role="note"></div>
@@ -214,7 +213,7 @@
   <div id="pay-body">
     <div id="pay-track"></div>
     <div id="pay-other"></div>
-    <div id="pay-none" class="ok hide">Nothing to pay right now. Thank you!</div>
+    <div id="pay-none" class="empty hide"><span class="eic ok" aria-hidden="true"><svg class="i"><use href="#i-cover"/></svg></span><p>Nothing to pay right now. Thank you!</p></div>
     <p id="pay-uptodate" class="ok hide"></p>
     <div id="pay-steps">
     <div id="pay-owed"></div>
@@ -417,7 +416,8 @@
   <div class="field"><label for="jn-c">Cellphone number</label><p class="hint">Use a number that is on WhatsApp.</p><input id="jn-c" type="tel" inputmode="tel" autocomplete="tel" placeholder="082 123 4567"></div>
   <label class="check"><input type="checkbox" id="jn-ok"><span>I accept the rules.</span></label>
   <div class="err" id="e-join" role="alert"></div>
-  <button class="btn" type="button" id="b-join">Join</button>
+  <button class="btn" type="button" id="b-join" aria-describedby="jn-why">Join</button>
+  <p class="hint why" id="jn-why">Please tick the box to show you agree.</p>
   </div>
   <div class="hide" id="jn-done" role="status">
     <p class="lead" id="jn-hi"></p>

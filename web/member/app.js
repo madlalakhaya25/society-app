@@ -184,12 +184,12 @@ async function renderAcct() {
   const all = ACCT.payments.slice().sort((a, b) => ms(b.receivedAt) - ms(a.receivedAt));
   const hist = all.length ? `<button class="link inl" type="button" data-go="history">${esc(t('All my payments ({n})', { n: all.length }))}</button>` : '';
   renderPayNow({ fee, paid, paused, pending, dueTxt, owedCalls: ACCT.calls.filter((c) => !(ME.calls || {})[c.id] && ME.status === 'active' && !pending.has(c.id)) });
-  renderPayStat(all);
+  const payLine = payStatLine(all);
   $('mebtn').textContent = ME.bp;
   nudge('tile-pay', owed + (fee && !paid && !pending.has('REG') ? 1 : 0));
   nudge('tile-family', live ? 0 : '!');
   renderNotice();
-  box.innerHTML = `<h2 class="sech" style="margin-top:6px">My account · ${esc(ME.bp)}</h2>${head}${rows.join('')}${hist}${hold && paused ? '<p class="note" style="margin-top:10px">Your family’s support is on hold because a contribution is not paid yet.</p>' : ''}${aheadCta}`;
+  box.innerHTML = `<h2 class="sech" style="margin-top:6px">My account · ${esc(ME.bp)}</h2>${head.replace(/<\/p>$/, payLine + '</p>')}${rows.join('')}${hist}${hold && paused ? '<p class="note" style="margin-top:10px">Your family’s support is on hold because a contribution is not paid yet.</p>' : ''}${aheadCta}`;
   box.classList.remove('hide');
 }
 
@@ -210,16 +210,15 @@ function renderPayNow({ fee, paid, pending, owedCalls }) {
   box.innerHTML = `<p>${esc(text)}</p><button class="btn" type="button" data-go="pay">Pay now</button>`;
   box.classList.remove('hide');
 }
-/** The latest payment's state on the home page, so members can see it arrived (and do not send it again). */
-function renderPayStat(all) {
-  const box = $('paystat'); if (!box) return;
+/** The latest payment's state, as the second line of the status card, so members can see it arrived (and do not send it again). */
+function payStatLine(all) {
   const wait = all.find((p) => p.status === 'to-check');
   const done = all.find((p) => p.status === 'confirmed' && Date.now() - ms(p.decidedAt) < 7 * 864e5);
   const p = wait || done;
-  if (!p) { box.classList.add('hide'); return; }
-  box.className = 'paystat ' + (wait ? 'wait' : 'ok');
-  box.textContent = wait ? t('Payment {no} (R{amount}) arrived and is being checked. You do not need to send it again.', { no: p.no, amount: p.amount })
+  if (!p) return '';
+  const text = wait ? t('Payment {no} (R{amount}) arrived and is being checked. You do not need to send it again.', { no: p.no, amount: p.amount })
     : t('Thank you! Payment {no} (R{amount}) is confirmed.', { no: p.no, amount: p.amount });
+  return `<span class="st-pay ${wait ? 'wait' : 'ok'}">${esc(text)}</span>`;
 }
 /** A small count on a home tile when something needs doing. */
 function nudge(id, n) {
@@ -495,7 +494,8 @@ async function paintJoin() {
   if (j.full) $('jn-full').innerHTML = `<b>${esc(t('All {max} places are taken.', { max: j.max }))}</b> ${esc(t('Add your name to the waiting list. You would be number {n}. We will tell you when a place opens.', { n: (j.waiting || 0) + 1 }))}`;
   $('b-join').textContent = j.full ? t('Add me to the waiting list') : t('Join');
 }
-$('jn-ok').onchange = () => { $('b-join').disabled = !$('jn-ok').checked; };
+// While Join is greyed out, the line under it says why.
+$('jn-ok').onchange = () => { $('b-join').disabled = !$('jn-ok').checked; $('jn-why').classList.toggle('hide', $('jn-ok').checked); };
 $('b-join').disabled = true;
 let JOINED = null; // { bp, cell, code } until the new member opens their account; never stored on the phone
 $('b-join').onclick = async () => {
@@ -756,7 +756,7 @@ async function renderHistory() {
   // A stacked list, not a table: a table squeezes the columns on a phone (and more so with large text), so words broke mid-word.
   $('hist-list').innerHTML = all.length
     ? `<div class="plist">${all.map((p) => `<div class="prow"><div class="pl"><b>${esc(p.no)}</b><b class="pamt">R${esc(p.amount)}</b></div><div class="pfor">${esc(p.credit ? t('Contribution {id}', { id: p.no }) : forTxt(p))}${appliedTxt(p)}${p.recordedBy ? ' · ' + esc(t('An admin recorded it for you')) : ''}</div><div class="pl"><span class="muted">${esc(p.paidOn || '')}</span><span class="pst ${esc(p.status)}">${esc(p.credit ? t('Paid from money paid ahead') : t(label[p.status] || sc(p.status)))}</span></div></div>`).join('')}</div>`
-    : `<p class="note">${esc(t('No payments yet.'))}</p>`;
+    : `<div class="empty"><span class="eic" aria-hidden="true"><svg class="i"><use href="#i-receipt"/></svg></span><p>${esc(t('No payments yet.'))}</p><button class="btn btn2" type="button" data-go="pay">${esc(t('Pay a contribution'))}</button></div>`;
   const cl = (ME.creditLog || []).slice().reverse();
   if (cl.length || Number(ME.credit) > 0) {
     $('hist-credit').innerHTML = `<h2 class="sech">${esc(t('Paid ahead: R{amount}', { amount: ME.credit || 0 }))}</h2><p class="hint">${esc(t('Money paid ahead pays your next contributions by itself.'))}</p>`
