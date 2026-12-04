@@ -7,7 +7,7 @@ import { setSocietyLook, chooseLook, hasOwnLook, lookPicker } from './ui.js';
 import { esc, fmtWhen, R } from './format.js';
 import { deathNotice, progressCard, thanksCard, thanksAmount, sharePicture, familiesLine } from './cards.js';
 import { S, $, sp, full } from './state.js';
-import { toast, view, back, twoStep, run } from './shell.js';
+import { toast, view, back, twoStep, run, samsungNet, chromeLink } from './shell.js';
 import { callsView, plural } from './calls.js';
 
 /* ---------- Pictures to share on WhatsApp: death notice and contribution progress (drawn on this phone, cards.js) ---------- */
@@ -117,7 +117,8 @@ export function lookView() {
 }
 export function toolsView() {
   view(`<section>${back()}<h1>Repair tools</h1><div class="card"><p>Rebuild the member list used by the admin screens from the member records.</p><button class="btn alt" type="button" id="t-ro">Rebuild member list</button>
-    <p style="margin-top:18px">Check the 48-hour rule now instead of waiting for the next automatic check.</p><button class="btn alt" type="button" id="t-hold">Check unpaid now</button></div></section>`);
+    <p style="margin-top:18px">Check the 48-hour rule now instead of waiting for the next automatic check.</p><button class="btn alt" type="button" id="t-hold">Check unpaid now</button>
+    ${samsungNet() ? `<p style="margin-top:18px">Open Admin in Chrome instead of the Samsung browser, for example to add it to the home screen from Chrome.</p><a class="btn alt" href="${esc(chromeLink())}">Open Admin in Chrome</a>` : ''}</div></section>`);
   $('t-ro').onclick = () => run('adminRebuildRoster', {}, 'Rebuilding…').then((r) => toast(`Done: ${r.members} members.`), (e) => toast(e.message));
   $('t-hold').onclick = () => run('adminRunHoldCheck', {}, 'Checking…').then((r) => toast(`${r.onHold} member(s) put on hold.`), (e) => toast(e.message));
 }

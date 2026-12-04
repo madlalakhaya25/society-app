@@ -62,3 +62,10 @@ test('calls: who owes, who paid, money collected, and who was kept owing', () =>
   assert.deepStrictEqual(r['L-0000'].kept.map((x) => x.bp), ['BP-0003', 'BP-0001'], 'left members are not followed up');
   assert.strictEqual(calls(LIST, [open], soc, {}).calls['L-0002'].owe, undefined, 'counts only unless the names are asked for');
 });
+
+test('quick search finds a bank reference with an initial and the surname, either way round', () => {
+  assert.deepStrictEqual(quick(LIST, { q: 'L Example' }).list.map((x) => x.bp), ['BP-0003']);
+  assert.deepStrictEqual(quick(LIST, { q: 'Sample A.' }).list.map((x) => x.bp), ['BP-0004']);
+  assert.deepStrictEqual(quick(LIST, { q: 'X Example' }).list, [], 'the initial must fit too');
+  assert.deepStrictEqual(quick(LIST, { q: 'Z W' }).list, [], 'two initials are too little, and waiting members are left out');
+});

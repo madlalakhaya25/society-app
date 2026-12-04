@@ -8,7 +8,7 @@ import { SOCIETY_NAME } from './config.js';
 import { setSocietyLook } from './ui.js';
 import { esc, first } from './format.js';
 import { S, $, sp, full } from './state.js';
-import { view, busy, run, loadTodo, toast, roster, samsungNet, chromeHtml } from './shell.js';
+import { view, busy, run, loadTodo, toast, roster } from './shell.js';
 import { openCodes, homeCharts, todoView, renderTodo, phoneClaim, selPay, decidePay, decideApp, doUndo, flushUndo, updateTitle } from './todo.js';
 import { openFile, decideCredit, sendCode, dismissCode, zoomToggle, closeLightbox, dblUndo, dblKeep, dblProof, payoutAct, readProofFor, askSure, fileForUpload } from './todoitems.js';
 import { takeShared, quickView, findView, listView, memberView } from './members.js';
@@ -75,7 +75,11 @@ async function activate() {
     // so look for a waiting slip after every sign-in, not only when the address says one was shared.
     const sharedNow = new URLSearchParams(location.search).get('share') === '1';
     if (sharedNow) history.replaceState(null, '', location.pathname);
-    if (full() && ((await takeShared()) || sharedNow)) return quickView();
+    if (full()) {
+      const got = await takeShared();
+      S.shareMissed = sharedNow && !got; // opened from WhatsApp's Share, but the slip did not come through
+      if (got || sharedNow) return quickView();
+    }
     home();
   } catch (e) { loginView(e.message); } finally { busy(false); }
 }
@@ -110,7 +114,6 @@ export async function home() {
   const today = (tab, icon, label, n, cls = '') => `<button type="button" class="${cls} ${n ? '' : 'is-zero'}" data-go="todo" data-tab="${tab}"><span class="tic" aria-hidden="true"><svg class="i"><use href="#${icon}"/></svg></span><span class="tl">${label}</span><span class="badge ${n ? '' : 'zero'}">${n}</span></button>`;
   const tile = (go, icon, label, n, cls = '') => `<button type="button" class="tile ${cls}" data-go="${go}"><span class="tic" aria-hidden="true"><svg class="i"><use href="#${icon}"/></svg></span>${label}${n != null ? ` <span class="badge ${n ? '' : 'zero'}">${n}</span>` : ''}</button>`;
   view(`<section><h1>Hello, ${esc(first(S.me.name))}</h1>
-    ${full() && samsungNet() ? chromeHtml() : ''}
     <div class="inst hide" id="inst-home"><button class="link inl" type="button" id="inst-home-go">Add this app to your home screen</button><p class="hint hide" id="inst-home-help"></p></div>
     <div class="hsearch"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg><label for="hq" class="sr-only">Find a member</label><input id="hq" type="search" placeholder="Name, BP or cell" autocomplete="off" enterkeyhint="search"><button type="button" id="hqgo">Search</button></div>
     ${guardHtml()}

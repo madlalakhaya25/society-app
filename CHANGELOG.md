@@ -2,6 +2,15 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.2.3] - 2026-12-04
+
+### Fixed
+- A proof shared from WhatsApp into the app (admin and member) could be lost on the way, so the admin had to choose it again. A new version of the app cleared the shared proof while the app was opening. It is now kept until it is used. If a share still arrives without the proof, Record proofs says so.
+
+### Changed
+- Record proofs: the reference read from the slip (a BP number or a name) goes into the member search, so the member is one tap away. The search also finds references with an initial and a surname, such as "N Dube".
+- The large "Open Admin in Chrome" card on Home and Record proofs (2.2.2) is gone, because sharing works from the Samsung browser too. On the Samsung browser, Repair tools has an "Open Admin in Chrome" button instead.
+
 ## [2.2.2] - 2026-12-04
 
 ### Fixed
