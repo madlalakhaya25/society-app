@@ -2,6 +2,15 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.1.1] - 2026-12-04
+
+A look through every screen in Shweshwe navy, Shweshwe gold and Sunrise. Their colours are fine; three layout fixes apply in every look.
+
+### Fixed
+- Member Home: "Paid ahead" stays on one line next to "1 contribution covered" (it had split into two lines in 2.0).
+- Pay screen: payment numbers such as P-0452 no longer break at the dash.
+- Find a member: the search box hint fits on a phone ("Name, BP or cellphone"); the / shortcut is in its tooltip.
+
 ## [2.1.0] - 2026-12-04
 
 The member list stays on the server. Admin phones no longer download every member's name, cellphone and payments.

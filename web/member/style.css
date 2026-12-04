@@ -188,8 +188,9 @@ a.btn{text-decoration:none;padding-top:12px}
 .ar .ai{flex:0 0 auto;display:flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:50%;font-weight:800;font-size:16px}
 .ar.yes .ai{background:var(--ok-bg);color:var(--ok)}
 .ar.todo .ai{background:var(--gold2);color:var(--deep)}
-.ar .al{flex:1 1 auto;min-width:0}
-.ar b{color:var(--navy);text-align:right;margin-left:auto}
+.ar .al{flex:0 1 auto;min-width:0}
+.ar b{flex:1 1 0;color:var(--navy);text-align:right;margin-left:auto}
+.nw{white-space:nowrap}
 .ar.todo b{color:var(--goldtext)}
 
 /* Progress steps */

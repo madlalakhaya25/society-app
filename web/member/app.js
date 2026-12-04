@@ -622,7 +622,7 @@ async function renderPay() {
     const hold = ME.onHold && ME.onHold.since;
     $('pay-hold').classList.toggle('hide', !hold);
     if (hold) $('pay-hold').textContent = pending.has(ME.onHold.callId) ? t('Your family’s support is on hold. It switches back on when an admin confirms your payment.') : 'Your family’s support is on hold because a contribution is not paid yet. Pay it to switch your support back on.';
-    const notes = [((ME.regFee || {}).status === 'paid' ? 'Already paid: Registration fee.' : ''), (pendNos.length ? `Waiting for an admin to check: ${esc(pendNos.join(', '))}.` : '')].filter(Boolean);
+    const notes = [((ME.regFee || {}).status === 'paid' ? 'Already paid: Registration fee.' : ''), (pendNos.length ? `Waiting for an admin to check: ${pendNos.map((n) => `<span class="nw">${esc(n)}</span>`).join(', ')}.` : '')].filter(Boolean);
     $('pay-other').innerHTML = notes.length ? `<div class="note">${notes.join('<br>')}</div>` : '';
     const b = SOC.bank || {};
     $('pay-bank').innerHTML = `<div class="refbig"><span>${esc(t('Your payment reference'))}</span><b>${esc(ME.bp)}</b><button class="cpy" type="button" data-copy="${esc(ME.bp)}" aria-label="Copy the reference">Copy</button><p>${esc(t('Type this as the reference when you pay, so we can find your payment on the bank statement.'))}</p></div>` + [['Bank', b.bank], ['Account name', b.accountName], ['Account no.', b.accountNumber, 1], ['Branch code', b.branchCode]]
