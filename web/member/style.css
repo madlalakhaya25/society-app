@@ -66,7 +66,7 @@ input:focus,select:focus,button:focus-visible,.choice:focus-within{outline:3px s
 input[aria-invalid=true],select[aria-invalid=true]{border-color:var(--bad)}
 input[type=checkbox],input[type=radio]{width:26px;height:26px;min-height:0;flex:none}
 input[type=file]{display:block;width:100%;min-height:52px;padding:12px;border:2px dashed var(--navy);border-radius:10px;background:var(--page);font:inherit;font-size:16px}
-input[type=file]::file-selector-button{min-height:40px;margin-right:12px;padding:0 14px;border:0;border-radius:8px;background:var(--navy);color:var(--on-dark);font:inherit;font-weight:700}
+input[type=file]::file-selector-button{min-height:40px;margin-right:12px;padding:0 14px;border:0;border-radius:8px;background:var(--fill);color:var(--fill-ink);font:inherit;font-weight:700}
 .pw{position:relative}
 .pw input{padding-right:88px}
 .pwbtn{position:absolute;right:5px;top:5px;bottom:5px;min-width:74px;border:0;border-radius:8px;background:var(--soft);color:var(--navy);font:inherit;font-size:16px;font-weight:700;cursor:pointer}
@@ -82,8 +82,8 @@ input[type=file]::file-selector-button{min-height:40px;margin-right:12px;padding
 .choice input{position:absolute;opacity:0;width:1px;height:1px}
 .choice span{display:flex;align-items:center;justify-content:center;min-height:52px;padding:10px 12px;border:2px solid var(--border);border-radius:10px;font-weight:700;text-align:center;background:var(--card)}
 .choice span::before{content:'';width:22px;height:22px;margin-right:12px;border:2px solid currentColor;border-radius:50%;box-sizing:border-box;flex-shrink:0}
-.choice input:checked+span{background:var(--navy);border-color:var(--navy);color:var(--on-dark)}
-.choice input:checked+span::before{border-color:var(--on-dark);background:radial-gradient(circle,var(--on-dark) 0 4px,transparent 5px)}
+.choice input:checked+span{background:var(--fill);border-color:var(--fill);color:var(--fill-ink)}
+.choice input:checked+span::before{border-color:var(--fill-ink);background:radial-gradient(circle,var(--fill-ink) 0 4px,transparent 5px)}
 .row.col .choice span{justify-content:flex-start;min-height:48px;padding:6px 12px 6px 16px}
 .filebtn{flex:1 1 200px;min-height:52px;border:2px solid var(--navy);border-radius:10px;background:var(--card);color:var(--navy);font-family:inherit;font-size:17px;font-weight:700;line-height:1.2;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:10px}
 .preview{display:flex;align-items:center;gap:12px;margin-top:12px}
@@ -115,7 +115,7 @@ a.btn{text-decoration:none;padding-top:12px}
 #pay-adv-box .linkbtn{min-height:44px;padding:0;margin:4px 0}
 .langbtn{margin-left:auto;flex-shrink:0;min-height:44px;padding:0 14px;border:2px solid var(--navy);border-radius:999px;background:var(--card);color:var(--navy);font:inherit;font-size:16px;font-weight:700;cursor:pointer}
 .cpy{min-height:44px;padding:0 14px;border:2px solid var(--navy);border-radius:999px;background:var(--card);color:var(--navy);font:inherit;font-size:15px;font-weight:700;cursor:pointer;flex-shrink:0}
-.cpy.done{background:var(--ok);border-color:var(--ok);color:var(--on-dark)}
+.cpy.done{background:var(--ok-fill);border-color:var(--ok-fill);color:var(--on-dark)}
 .back{display:inline-flex;align-items:center;min-height:44px;padding:0 16px 0 12px;margin:0 0 8px;border:2px solid var(--border);border-radius:999px;background:var(--card);color:var(--navy);font:inherit;font-size:16px;font-weight:700;cursor:pointer;gap:var(--s1)}
 .back .i{width:20px;height:20px}
 #signout-row{text-align:center;margin:6px 0}
@@ -135,12 +135,12 @@ a.btn{text-decoration:none;padding-top:12px}
 .tile .ti{font-weight:800;font-size:19px;color:var(--navy)}
 .tile .ts{font-size:16px;color:var(--muted);text-align:left}
 .tile .chev{width:22px;height:22px;color:var(--navy);opacity:.5}
-.tile.main{background:var(--navy);border-color:var(--navy)}
-.tile.main:active{background:var(--navy2)}
-.tile.main .ti{color:var(--on-dark);font-size:20px}
-.tile.main .ts{color:var(--silver)}
-.tile.main .tic{background:var(--gold);color:var(--navy)}
-.tile.main .chev{color:var(--on-dark);opacity:.8}
+.tile.main{background:var(--fill);border-color:var(--fill)}
+.tile.main:active{background:var(--fill-press)}
+.tile.main .ti{color:var(--fill-ink);font-size:20px}
+.tile.main .ts{color:var(--fill-sub)}
+.tile.main .tic{background:var(--main-tic);color:var(--main-tic-ink)}
+.tile.main .chev{color:var(--fill-ink);opacity:.8}
 .tile.soft .tic{background:var(--soft);color:var(--soft-ink)}
 .tiles.other .tile{min-height:68px;padding:10px 12px}
 .tiles.other .tic{width:44px;height:44px;background:var(--soft)}
@@ -171,7 +171,7 @@ a.btn{text-decoration:none;padding-top:12px}
 /* Progress steps */
 .step{display:flex;align-items:center;gap:10px;font-size:19px;margin:26px 0 8px}
 #v-pay .step{margin-top:20px}
-.step .sn{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:50%;background:var(--navy);color:var(--on-dark);font-size:16px;flex-shrink:0;box-shadow:0 0 0 3px var(--tic-bg)}
+.step .sn{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:50%;background:var(--fill);color:var(--fill-ink);font-size:16px;flex-shrink:0;box-shadow:0 0 0 3px var(--tic-bg)}
 .trk{margin:10px 0 4px;padding:12px 14px;border:2px solid var(--card-line);border-radius:14px;background:var(--card);box-shadow:var(--shadow)}
 #v-pay .trk{margin:6px 0}
 /* Report a death: a bar that fills as the steps go by */
@@ -273,7 +273,7 @@ a.btn{text-decoration:none;padding-top:12px}
 .okicon.go circle{animation:okpop .45s cubic-bezier(.2,1.4,.4,1) both}
 .okicon.go path{animation:okdraw .4s .3s ease-out forwards}
 .okicon i{position:absolute;left:50%;top:50%;width:9px;height:9px;border-radius:2px;background:var(--gold);animation:conf 1.1s ease-out forwards}
-.okicon i.c2{background:var(--navy)}
+.okicon i.c2{background:var(--fill)}
 @keyframes okpop{from{transform:scale(.4);opacity:0}to{transform:scale(1);opacity:1}}
 @keyframes okdraw{to{stroke-dashoffset:0}}
 @keyframes conf{from{transform:translate(-50%,-50%);opacity:1}to{transform:translate(var(--x),var(--y)) rotate(var(--r));opacity:0}}

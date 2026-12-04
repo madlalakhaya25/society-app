@@ -13,7 +13,7 @@
 <meta name="theme-color" content="#002F57">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Admin">
-<script>try{var l=localStorage.getItem("look")||localStorage.getItem("look-soc");if(l)document.documentElement.dataset.look=l}catch(e){}</script>
+<script>try{var l=localStorage.getItem("look")||(matchMedia("(prefers-color-scheme: dark)").matches?"night":localStorage.getItem("look-soc"));if(l)document.documentElement.dataset.look=l}catch(e){}</script>
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="theme.css">
 </head>
