@@ -19,6 +19,7 @@ import * as usage from './usage.js';
 import * as money from './money.js';
 import * as payout from './payout.js';
 import * as codes from './codes.js';
+import { adminRoster } from './adminroster.js';
 import { VERSION } from './version.js';
 
 const ACTIONS = {
@@ -30,7 +31,7 @@ const ACTIONS = {
   adminDecidePayment: admin.adminDecidePayment, adminRecordCash: admin.adminRecordCash, adminPaymentProof: admin.adminPaymentProof, adminOwed: admin.adminOwed, adminSaveProofFacts: admin.adminSaveProofFacts, adminDeposits: admin.adminDeposits, adminDepositAdd: admin.adminDepositAdd, adminDepositAssign: admin.adminDepositAssign, adminUsage: usage.adminUsage, adminInsights: usage.adminInsights, adminIdeaAdd: ideas.adminIdeaAdd, adminIdeas: ideas.adminIdeas, adminIdeaSet: ideas.adminIdeaSet, adminAddCredit: admin.adminAddCredit, adminDoubles: admin.adminDoubles, adminDoubleKeep: admin.adminDoubleKeep, adminUndoPayment: admin.adminUndoPayment, adminDoubleProof: admin.adminDoubleProof, adminCreditDecide: admin.adminCreditDecide, adminFamily: admin.adminFamily,
   adminDecideApproval: admin.adminDecideApproval, adminUpdateRequest: admin.adminUpdateRequest, adminCloseCall: admin.adminCloseCall, adminReportDeath: admin.adminReportDeath, adminRecordFromStatement: admin.adminRecordFromStatement, adminChecking: admin.adminChecking,
   adminAddMember: admin.adminAddMember, adminMember: admin.adminMember, adminFileLink: admin.adminFileLink,
-  adminRebuildRoster: admin.adminRebuildRoster, adminRunHoldCheck: admin.adminRunHoldCheck,
+  adminRebuildRoster: admin.adminRebuildRoster, adminRoster, adminRunHoldCheck: admin.adminRunHoldCheck,
   adminRegExtend: admin.adminRegExtend, adminChangePin: admin.adminChangePin, adminPopiaStats: admin.adminPopiaStats,
   adminNames: adminpin.adminNames, adminPinSignIn: adminpin.adminPinSignIn, adminNewPin: admin.adminNewPin,
   joinSociety: admin.joinSociety, memberSaveFamily: family.memberSaveFamily, adminAllowFamily: family.adminAllowFamily,

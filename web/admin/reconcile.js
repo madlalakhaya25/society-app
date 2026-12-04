@@ -1,6 +1,8 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // Money check: reads the rows of a bank statement and compares them with the app's payments.
-// Pure functions only (no screen, no network), so they can be tested with made-up data.
+// Pure functions only (no screen, no network), so they can be tested with made-up data. The same file is in
+// supabase/functions/api/lib/reconcile.js: the phone reads the statement (parseStatement) and the server compares it
+// (reconcile), so the member list stays on the server (a unit test keeps the two copies the same).
 
 const AMT = /-?\d{1,3}(?: \d{3})+\.\d\d|-?\d+\.\d\d/g;
 const r2 = (n) => Math.round(n * 100) / 100;

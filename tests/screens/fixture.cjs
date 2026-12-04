@@ -106,6 +106,25 @@ const actions = {
     creditEntries: [{ at: '2026-11-25', amount: 75, auto: false }],
     calls: [{ id: 'L-0007', amount: 75, open: true, person: 'Mavis Ndlovu', paid: 8, fromCredit: 1 }] },
   adminMarkSeen: { ok: true, marked: 3 },
+  // The member list stays on the server: answered with the server's own code (lib/adminroster.js) from the made-up roster.
+  adminRoster: async (d) => {
+    const R = await import('../../supabase/functions/api/lib/adminroster.js');
+    const list = docs[`${P}/stats/roster`].list, soc = docs[P];
+    const toD = (v) => (v && v.$date ? new Date(v.$date) : v);
+    if (d.op === 'find') return R.find(list, d);
+    if (d.op === 'quick') return R.quick(list, d);
+    if (d.op === 'list') return R.lists(list, d);
+    if (d.op === 'brief') return R.brief(list, d);
+    if (d.op === 'summary') return R.summary(list, soc);
+    if (d.op === 'slip') return R.slip(list, soc, d);
+    if (d.op === 'calls') return R.calls(list, (d.ids || []).map((id) => docs[`${P}/calls/${id}`]).filter(Boolean).map((c) => ({ ...c, openedAt: toD(c.openedAt), due: toD(c.due) })), soc, d);
+    if (d.op === 'reconcile') {
+      const { reconcile } = await import('../../supabase/functions/api/lib/reconcile.js');
+      const figures = actions.adminMoneyFigures, parsed = R.statement(d.parsed);
+      return { figures, result: reconcile({ parsed, figures, roster: list, coverFrom: figures.coverFrom || parsed.from }) };
+    }
+    return { ok: true };
+  },
   adminAdvanceFigures: { levy: 75,
     pot: { receivedMember: 450, receivedAdmin: 105, removed: 75, used: 150, left: 255, leftReturn: 75, whole: 3, rest: 30, holders: 3, returning: 1, balanced: true, expected: 330, creditAll: 330 },
     holders: [{ bp: 'BP-0105', name: 'Nandi Khumalo', credit: 150, whole: 2, rest: 0 }, { bp: 'BP-0101', name: 'Thandi Mokoena', credit: 75, whole: 1, rest: 0 }, { bp: 'BP-0103', name: 'Lindiwe Zulu', credit: 30, whole: 0, rest: 30 }],

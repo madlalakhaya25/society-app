@@ -76,7 +76,7 @@ test('family list: members fill it in directly the first time; then it closes un
   assert.match(await errOf(M.call('memberSaveFamily', { people: [{ role: 'next-of-kin', name: 'Two', surname: 'Kin', relationship: 'Brother' }], confirm: true })), /already a next of kin/);
   const many = Array.from({ length: 12 }, (_, i) => ({ role: 'dependent', name: 'Child' + 'abcdefghijkl'[i], surname: 'Testone', relationship: 'Grandchild' }));
   assert.match(await errOf(M.call('memberSaveFamily', { people: many, confirm: true })), /14 people. You can add 11 more/);
-  assert.strictEqual((await A.read({ path: `societies/${SID}/stats/roster` })).data.list.find((e) => e.bp === 'BP-0001').fam, 3);
+  assert.strictEqual((await readDoc(`societies/${SID}/stats/roster`)).list.find((e) => e.bp === 'BP-0001').fam, 3);
 });
 
 test('WhatsApp work list: invites give a new code that works; family reminders are ticked off', async () => {

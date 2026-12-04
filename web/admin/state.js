@@ -1,12 +1,12 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
-// The admin site's shared state: which society is open, who is signed in, the roster and the To do lists,
+// The admin site's shared state: which society is open, who is signed in and the To do lists,
 // and small rules with no screen (nothing here imports the other admin files, so it loads first).
 import { SOCIETY_ID } from './config.js';
 
 export const $ = (id) => document.getElementById(id);
 
 const startSid = () => { try { const q = new URLSearchParams(location.search).get('s'); if (q && /^[a-z0-9-]{3,40}$/.test(q)) sessionStorage.setItem('sid', q); const k = sessionStorage.getItem('sid'); return k && /^[a-z0-9-]{3,40}$/.test(k) ? k : SOCIETY_ID; } catch (e) { return SOCIETY_ID; } };
-export const S = { sid: startSid(), societies: [], soc: null, me: null, roster: [], todo: { payments: [], approvals: [], requests: [], codes: [], credits: [] }, tab: 'payments' };
+export const S = { sid: startSid(), societies: [], soc: null, me: null, brief: {}, callFig: {}, todo: { payments: [], approvals: [], requests: [], codes: [], credits: [] }, tab: 'payments' };
 export const full = () => S.me && S.me.role === 'full';
 export const sp = (sid) => `societies/${sid || S.sid}`;
 

@@ -1,10 +1,10 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // Plumbing every admin screen uses (loader, messages, server calls, showing a screen, the bottom bar),
 // and loading the roster and the To do lists.
-import { call, db, doc, getDoc, collection, query, where, getDocs } from './backend.js';
+import { call, db, collection, query, where, getDocs } from './backend.js';
 import { esc, fmtDate, fmtWhen, R, first } from './format.js';
 import { popiaView } from './app.js';
-import { $, S, sp, full, PZ } from './state.js';
+import { $, S, sp, full } from './state.js';
 import { flushUndo, todoCount, updateTitle } from './todo.js';
 
 /* ---------- plumbing ---------- */
@@ -49,9 +49,11 @@ export const kv = (pairs) => '<div class="kv">' + pairs.filter((p) => p[1] !== '
 export const empty = (t) => `<div class="card empty"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg><p><b>All done.</b> ${esc(t || 'Nothing waiting here.')}</p></div>`;
 
 /* ---------- data ---------- */
-export async function loadRoster() { S.roster = ((await getDoc(doc(db, sp() + '/stats/roster'))).data() || {}).list || []; S.rosterAt = Date.now(); return S.roster; }
-/** The roster is reused for a minute (it is the biggest read); after that it is refreshed. */
-export const freshRoster = () => (S.roster.length && Date.now() - (S.rosterAt || 0) < 60000 ? Promise.resolve(S.roster) : loadRoster());
+/**
+ * The member list stays on the server: each screen asks for what it shows. op: find, quick, list, brief, summary, calls,
+ * slip or reconcile (see supabase/functions/api/lib/adminroster.js).
+ */
+export const roster = (op, d = {}, text = false) => run('adminRoster', { op, ...d }, text);
 export async function loadTodo() {
   if (S.inflight) await S.inflight.catch(() => {});
   const qs = [
@@ -64,7 +66,10 @@ export async function loadTodo() {
   const sortT = (x, k) => x.sort((m, n) => ((m[k] && m[k].toMillis ? m[k].toMillis() : 0) - (n[k] && n[k].toMillis ? n[k].toMillis() : 0)));
   S.todo = { approvals: sortT(a.docs.map((d) => d.data()), 'submittedAt'), requests: sortT(r.docs.map((d) => d.data()), 'receivedAt'), payments: p ? sortT(p.docs.map((d) => d.data()), 'receivedAt') : [], codes: c ? sortT(c.docs.map((d) => d.data()), 'at') : [], credits: k ? sortT(k.docs.map((d) => d.data()), 'at') : [], doubles: dbl ? dbl.open : [] };
   S.dblDone = dbl ? dbl.done : [];
-  if (S.todo.requests.some((x) => x.status === 'approved') || (S.todo.approvals.length && !(S.roster || []).length)) await loadRoster().catch(() => {}); // payout figures; "List after: N of 14"
+  // "List after: N of 14" on family changes, and the money collected for an approved support request (payout figures).
+  const bps = [...new Set(S.todo.approvals.map((x) => x.bp))], ids = [...new Set(S.todo.requests.filter((x) => x.status === 'approved' && x.callId).map((x) => x.callId))];
+  const [b, cf] = await Promise.all([bps.length ? roster('brief', { bps }).catch(() => null) : null, ids.length ? roster('calls', { ids }).catch(() => null) : null]);
+  S.brief = Object.fromEntries(((b && b.list) || []).map((e) => [e.bp, e])); S.callFig = (cf && cf.calls) || {};
   updateTitle();
   return S.todo;
 }
@@ -95,14 +100,8 @@ export function afterMsg(c) {
   return `${S.soc.name || 'Busizwe Phuthuma'}: Thank you to everyone who contributed for the late ${c.person} (${c.id}). ${c.contributors} members contributed, and the family of ${c.member || 'our member'} received ${R(Math.min(Number(c.paidAmount || 0), Number(S.soc.payout || 15000)))} on ${fmtDate(c.paidAt)}. Izandla Ziyagezana.`;
 }
 export const shareWa = (text) => 'https://wa.me/?text=' + encodeURIComponent(text);
-/** Collected so far for a contribution, from the roster (members who have paid it). */
+/** Collected so far for a contribution (members who have paid it), as loadTodo got it from the server. */
 export function collectedNow(callId) {
-  const n = (S.roster || []).filter((e) => (e.pc || []).includes(callId)).length;
+  const n = ((S.callFig || {})[callId] || {}).collected || 0;
   return { n, amount: n * Number(S.soc.levy || 0) };
-}
-/** The numbers admins work with leave out paused members: active = active and not paused. "all" counts everyone active (for places left). */
-export function summary() {
-  const all = S.roster.filter((e) => e.st === 'active'), act = all.filter((e) => !PZ(e));
-  return { max: Number(S.soc.maxMembers || 400), all: all.length, paused: all.length - act.length, active: act.length, waiting: S.roster.filter((e) => e.st === 'waiting').length,
-    fully: act.filter((e) => e.fa).length, fee: all.filter((e) => e.fee === 'paid').length, nofam: act.filter((e) => !e.fam).length, hold: act.filter((e) => e.hold).length };
 }

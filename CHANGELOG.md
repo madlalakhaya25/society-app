@@ -2,6 +2,17 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.1.0] - 2026-12-04
+
+The member list stays on the server. Admin phones no longer download every member's name, cellphone and payments.
+
+### Changed
+- Find a member, its filters and the Excel download, the Record proofs search, the Registration fee and No family list lists, the numbers on Home, who still owes each contribution, and the money check are now worked out on the server. Each screen gets only the members it shows.
+- Record proofs: the slip is still read on the phone; only the words on it are sent to find the member, and they are not kept. The money check sends the statement's lines to compare them, and does not keep them. The screens now say so.
+
+### Security
+- Browsers can no longer read the member list (the roster) directly, even as an admin. Members never could.
+
 ## [2.0.0] - 2026-12-04
 
 The new look. Nothing changes in how payments, family lists or support requests work.
