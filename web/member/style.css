@@ -102,7 +102,7 @@ input[type=file]::file-selector-button{min-height:40px;margin-right:12px;padding
 .langrow select{flex:none;width:auto;max-width:46%;min-height:44px;padding:0 10px;border:2px solid var(--navy);border-radius:10px;background:var(--card);color:var(--navy);font:inherit;font-weight:700}
 
 /* Buttons */
-.btn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:52px;margin-top:var(--s5);padding:12px 18px;border:0;border-radius:var(--r-m);background:var(--btn);color:var(--btn-ink);font-family:inherit;font-size:18px;font-weight:700;line-height:1.25;text-align:center;cursor:pointer;transition:transform .15s,background-color .15s}
+.btn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:52px;margin-top:var(--s5);padding:12px 18px;border:0;border-radius:var(--r-m);background:var(--btn);color:var(--btn-ink);font-family:inherit;font-size:18px;font-weight:700;line-height:1.25;text-align:center;cursor:pointer;transition:transform var(--t-press) var(--ease),background-color var(--t-press)}
 .btn:active{background:var(--btn-press);transform:scale(.98)}
 /* Disabled: grey and still readable (faded navy failed the contrast check) */
 .btn[disabled],.btn2[disabled]{background:var(--soft);color:var(--muted);border:1px solid var(--card-line);cursor:not-allowed;transform:none}
@@ -315,7 +315,7 @@ a.btn{text-decoration:none;padding-top:12px}
 }
 @media (prefers-reduced-motion:no-preference){
   .steps li.now i{animation:ldpulse 1.6s ease-in-out infinite}
-  .st,.paynow{animation:npop .3s ease-out}
+  section.card:not(.hide){animation:vin var(--t-view) var(--ease)}
 }
 @media (prefers-reduced-motion:reduce){
   .ldlogo::after,.ldlogo img{animation:none}

@@ -27,6 +27,8 @@
   color-scheme:light;
   /* sizes (not colours): spacing steps and corner rounding, used by both style.css files */
   --s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:24px;--s6:32px;--r-s:10px;--r-m:14px;--r-l:20px;
+  /* movement: quick and gentle; switched off for people who ask their phone for less motion */
+  --ease:cubic-bezier(.2,.8,.2,1);--t-press:150ms;--t-view:220ms;
   --bead-h:10px;
   --bead:radial-gradient(circle,#EBB963 1.2px,transparent 1.6px) 0 0/8px 8px,#002F57;
   --hero:radial-gradient(circle,rgba(235,185,99,.38) 1px,transparent 1.5px) 0 0/10px 10px,linear-gradient(160deg,#2B70A4,#002F57);
@@ -94,6 +96,8 @@ header img{box-shadow:0 0 0 2px var(--gold2),0 0 0 4px var(--deep)}
 .tick path{fill:none;stroke:var(--on-dark);stroke-width:4;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:40;stroke-dashoffset:40;animation:tkdraw .45s .25s ease-out forwards}
 @keyframes tkpop2{from{transform:scale(.4);opacity:0}to{transform:none;opacity:1}}
 @keyframes tkdraw{to{stroke-dashoffset:0}}
+/* A new screen fades in and rises a little (only when the phone allows motion) */
+@keyframes vin{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 /* Look picker. The small previews show each look's own colours, so they keep fixed codes. */
 .looks{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .look{display:flex;flex-direction:column;align-items:flex-start;gap:8px;border:2px solid var(--border);border-radius:14px;background:var(--card);color:var(--text);font:inherit;font-size:14px;font-weight:700;padding:10px;min-height:44px;cursor:pointer;text-align:left;position:relative}

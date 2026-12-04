@@ -409,3 +409,4 @@ ul.plan li b{display:inline-block;width:1.4em}
 .onbank{margin:6px 0;color:var(--ok);font-weight:600}
 .onbankbar{border-left:4px solid var(--ok)}.onbankbar p{margin:0 0 8px}
 .logf input,.logf select{margin-bottom:8px}
+@media (prefers-reduced-motion:no-preference){#app>section{animation:vin var(--t-view) var(--ease)}}

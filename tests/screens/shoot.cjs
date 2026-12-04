@@ -83,7 +83,7 @@ function audit() {
   const browser = await chromium.launch();
   const issues = [], report = [];
   const make = async (init, arg) => {
-    const ctx = await browser.newContext({ viewport: { width: W, height: 740 }, deviceScaleFactor: 2, serviceWorkers: 'block', hasTouch: true, isMobile: true });
+    const ctx = await browser.newContext({ viewport: { width: W, height: 740 }, deviceScaleFactor: 2, serviceWorkers: 'block', hasTouch: true, isMobile: true, reducedMotion: 'reduce' });
     await ctx.route('http://127.0.0.1:54321/**', (r) => (r.request().method() === 'OPTIONS'
       ? r.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' } })
       : handle(r, issues)));
