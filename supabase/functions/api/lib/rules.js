@@ -277,6 +277,9 @@ function requestReview({ member, person, dod, claimantCell, society = {}, feePai
   const dodT = Date.parse(dod + 'T12:00:00+02:00');
   const added = toMs(person.addedAt);
   if (member.status && member.status !== 'active') warn.push(member.status === 'waiting' ? 'Member is on the waiting list, not the main list' : `Member status is "${member.status}"`);
+  const back = toMs(member.rejoinedAt);
+  if (back && dodT < back + 91 * DAY) warn.push(`Member came back after leaving on ${day(back)}, less than 3 months before the death`);
+  else if (back) ok.push(`Member came back after leaving on ${day(back)}`);
   if (person.role === 'Main member') ok.push('The main member themself');
   else if (added && dodT < added - DAY) warn.push(`Date of death is before this person was listed (${day(added)})`);
   else if (added) ok.push(`On the family list since ${day(added)}`);
@@ -395,6 +398,21 @@ function owesAtClose(member, call, society = {}) {
   return member.status === 'active' && joinedInTime(member, call) && !(member.calls || {})[call.id] && !(feeInUse(society) && !regPaid(member));
 }
 
+/**
+ * A member who left and is brought back (rejoins with the same BP number) pays every contribution they missed (decided
+ * 4 Dec): the closed calls they did not pay that were closed while they were away, or closed with them removed for not paying.
+ * Open calls need nothing here: owedItems lists them once the member is active again. Calls they joined after, calls already
+ * kept owing, and (while the registration fee is in use) everything when the fee was never paid are left out.
+ * Returns the calls, oldest first.
+ */
+function missedWhileAway(member, calls, society = {}) {
+  if (feeInUse(society) && !regPaid(member)) return [];
+  const left = toMs(member.leftAt), paid = member.calls || {}, kept = member.arrears || {};
+  return (calls || []).filter((c) => !c.open && !paid[c.id] && !kept[c.id] && joinedInTime(member, c) &&
+    ((c.removedAtClose || []).includes(member.bp) || (left && toMs(c.closedAt) >= left)))
+    .sort((a, b) => (toMs(a.openedAt) - toMs(b.openedAt)) || String(a.id).localeCompare(String(b.id)));
+}
+
 /** Thank-you WhatsApp link after a confirmed payment. */
 function thanksLink(societyName, member, payment) {
   const cell = String(member.cell || '').replace(/\D/g, '');
@@ -418,4 +436,4 @@ function thanksLink(societyName, member, payment) {
 
 /** The looks a society can choose as its default (the app's colours and pattern). */
 export const LOOKS = ['shweshwe', 'shweshwe-gold', 'sunrise', 'night'];
-export { undoPlan, whenMs, possibleDoubles, sameSlip, doubleOf, doubleNote, DOUBLE_DAYS, joinedInTime, owesAtClose, feeInUse, regPaid, sameAdmin, isPaused, regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestReview, certNameFits, deathReason, requestStatusText, similarName, toMs, advanceCount, advanceRoom, creditRoom, overLimitNote, defaultItems, planFor, MAX_ADVANCE, allocate, ROUND, amountNote, fullyActive, saIdOk, holdsDue, thanksLink };
+export { undoPlan, whenMs, possibleDoubles, sameSlip, doubleOf, doubleNote, DOUBLE_DAYS, joinedInTime, owesAtClose, feeInUse, regPaid, sameAdmin, isPaused, regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestReview, certNameFits, deathReason, requestStatusText, similarName, toMs, advanceCount, advanceRoom, creditRoom, overLimitNote, defaultItems, planFor, MAX_ADVANCE, allocate, ROUND, amountNote, fullyActive, saIdOk, holdsDue, thanksLink, missedWhileAway };

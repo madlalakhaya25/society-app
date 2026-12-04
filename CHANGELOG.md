@@ -2,6 +2,12 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.2.1] - 2026-12-04
+
+### Added
+- Bring back a member who left: on the member's page, any full admin types why they are coming back. They keep their BP number, family list and history. Every contribution they missed while away (and the one they were removed for) is added to what they owe, and support stays on hold until it is all paid. The member page shows when they came back.
+- A death report within 3 months of a member coming back gets a warning for the admins.
+
 ## [2.2.0] - 2026-12-04
 
 Fraud and mistake checks, an easier member page, and three admin jobs: deleting old death certificates, giving back credit after leaving, and checking that bank statements carry on.
