@@ -1,0 +1,185 @@
+// Copyright (c) 2026 Khaya Madlala. All rights reserved.
+// Fraud and mistake checks (2.2). Pure functions only: each gives the admin a warning to look at; none of them
+// refuses or changes anything by itself. Unit tests: tests/unit/checks.test.mjs.
+import { similarName, toMs } from './rules.js';
+
+const DAY = 864e5;
+const saDay = (ms) => new Date(ms + 2 * 3600e3).toISOString().slice(0, 10); // South African date
+const words = (s) => String(s || '').toLowerCase().replace(/[^a-z' -]/g, ' ').split(/[\s-]+/).filter((w) => w.length > 1);
+
+/* ---------------- slips ---------------- */
+
+/** A slip dated before the contribution it pays was opened: an old slip used again? Only for payments of contributions alone. */
+export function slipBeforeCall(dates, items, calls) {
+  const ids = (items || []).map(String);
+  if (!ids.length || !ids.every((x) => /^L-\d+$/.test(x))) return '';
+  const opened = ids.map((id) => (calls || []).find((c) => c.id === id)).filter(Boolean).map((c) => ({ id: c.id, day: toMs(c.openedAt) ? saDay(toMs(c.openedAt)) : '' })).filter((c) => c.day);
+  if (!opened.length) return '';
+  const first = opened.sort((a, b) => (a.day < b.day ? -1 : 1))[0];
+  const ds = (dates || []).map(String).filter((d) => /^20\d\d-\d\d-\d\d$/.test(d));
+  if (!ds.length || !ds.every((d) => d < first.day)) return '';
+  return `Slip date ${ds.sort()[ds.length - 1]} is before ${first.id} opened (${first.day})`;
+}
+
+/** The account a slip was paid into is not the society's: compares the last 4 digits read on the slip. */
+export function accountNote(accounts, societyAccount) {
+  const mine = String(societyAccount || '').replace(/\D/g, '').slice(-4);
+  const seen = [...new Set((accounts || []).map(String).filter((a) => /^\d{4}$/.test(a)))];
+  if (mine.length !== 4 || !seen.length || seen.includes(mine)) return '';
+  return `Paid to account …${seen[0]}, not the society’s (…${mine})`;
+}
+
+/** How many bits differ between two 64-bit picture fingerprints (16 hex characters). */
+export function hamming(a, b) {
+  if (!/^[0-9a-f]{16}$/.test(a || '') || !/^[0-9a-f]{16}$/.test(b || '')) return 64;
+  let n = 0;
+  for (let i = 0; i < 16; i++) { let x = parseInt(a[i], 16) ^ parseInt(b[i], 16); while (x) { n += x & 1; x >>= 1; } }
+  return n;
+}
+/** Other payments whose slip picture looks the same (cropped, resized or screenshotted again), not the same file. */
+export function nearCopies(no, phash, fileHash, others, most = 6) {
+  if (!/^[0-9a-f]{16}$/.test(phash || '') || /^0+$|^f+$/.test(phash)) return [];
+  return (others || []).filter((x) => x.no !== no && x.phash && x.fileHash !== fileHash && !['rejected', 'undone'].includes(x.status) && hamming(phash, x.phash) <= most);
+}
+
+/* ---------------- payouts ---------------- */
+
+/** The digits of a bank account, for comparing payouts without keeping the number in the open. */
+export const accountDigits = (s) => { const d = String(s || '').replace(/\D/g, ''); return d.length >= 6 ? d : ''; };
+
+/**
+ * Red flags on a payout, shown to every approver:
+ *   payee is not the claimant, the member or the next of kin; payee is an admin; the account was used on another request.
+ * request: { no, claimant, member }   member: { name, surname, family }   admins: [{ name }]   reused: [{ no }]
+ */
+export function payeeFlags({ payee, request, member, admins, reused }) {
+  const out = [];
+  const fam = (member && member.family) || [];
+  const known = [request && request.claimant, member && `${member.name} ${member.surname}`, ...fam.filter((p) => p.role === 'next-of-kin').map((p) => p.name)].filter(Boolean);
+  // Two words in common (a first name and a surname) count as the same person; a surname alone does not.
+  const hits = (n) => { const a = words(payee).filter((w) => w.length > 2); return words(n).filter((w) => w.length > 2 && a.some((x) => x === w || similarName(x, w))).length; };
+  const strong = (n) => hits(n) >= Math.min(2, words(n).filter((w) => w.length > 2).length || 2);
+  if (!known.some(strong)) out.push(`Payee “${payee}” is not the claimant, the member or the next of kin`);
+  const admin = (admins || []).find((a) => strong(a.name));
+  if (admin) out.push(`Payee has the same name as admin ${admin.name}`);
+  for (const r of reused || []) out.push(`This bank account was also used on ${r.no}${r.person ? ` (for the late ${r.person})` : ''}`);
+  return out;
+}
+
+/** Paid through an admin, and the proof that the family was paid is still missing after this many days. */
+export const ONWARD_DAYS = 7;
+export function onwardLate(requests, now = Date.now()) {
+  return (requests || []).filter((r) => r.status === 'paid' && r.paidVia && !r.payoutProof && toMs(r.paidAt) && now - toMs(r.paidAt) > ONWARD_DAYS * DAY)
+    .map((r) => ({ no: r.no, via: r.paidVia.name, paidAt: saDay(toMs(r.paidAt)), amount: Number(r.paidAmount || 0) }));
+}
+
+/* ---------------- claims ---------------- */
+
+/** Age in whole years from a South African ID number (YYMMDD…), on a date. Null when the date part is not a real date. */
+export function idAge(id, onDay) {
+  const d = String(id || '').replace(/\D/g, '');
+  if (d.length !== 13) return null;
+  const yy = +d.slice(0, 2), mm = +d.slice(2, 4), dd = +d.slice(4, 6);
+  const on = new Date(String(onDay) + 'T12:00:00Z');
+  if (isNaN(on)) return null;
+  const year = 2000 + yy > on.getUTCFullYear() ? 1900 + yy : 2000 + yy;
+  const born = new Date(Date.UTC(year, mm - 1, dd));
+  if (born.getUTCMonth() !== mm - 1 || born.getUTCDate() !== dd) return null;
+  let age = on.getUTCFullYear() - year;
+  if (on.getUTCMonth() < mm - 1 || (on.getUTCMonth() === mm - 1 && on.getUTCDate() < dd)) age -= 1;
+  return age;
+}
+
+/** The age on the ID does not fit how the person is related to the member ("child" aged 80, "mother" aged 20). */
+export function ageNote(age, relationship) {
+  if (age == null) return '';
+  const r = String(relationship || '').toLowerCase();
+  const young = /grand ?(child|son|daughter)|child|son|daughter|umntwana|ingane|mzukulu|ngwana|setlogolo/.test(r) && !/grand ?(mother|father|parent)/.test(r);
+  const old = /mother|father|parent|gogo|granny|mkhulu|umama|ubaba|aunt|uncle|malome|rakgadi/.test(r);
+  if (young && age >= 60) return `ID says age ${age}, listed as ${relationship}`;
+  if (old && age < 25) return `ID says age ${age}, listed as ${relationship}`;
+  if (/spouse|wife|husband|partner|umfazi|umyeni/.test(r) && age < 16) return `ID says age ${age}, listed as ${relationship}`;
+  return '';
+}
+
+/** Added to the family list shortly before the death. */
+export const RECENT_DAYS = 90;
+export function addedShortlyBefore(addedAt, dod) {
+  const added = toMs(addedAt), died = Date.parse(String(dod) + 'T12:00:00+02:00');
+  if (!added || isNaN(died) || died < added - DAY) return '';
+  const days = Math.floor((died - added) / DAY);
+  return days < RECENT_DAYS ? `Added to the family list ${days} day${days === 1 ? '' : 's'} before the death` : '';
+}
+
+/* ---------------- people listed twice ---------------- */
+
+/**
+ * Main members who may be the same person: the same ID number (hash), or the same names and surname.
+ * members: [{ bp, name, surname, status, idHash }]. Returns [{ a, b, why }] with a < b.
+ */
+export function samePeople(members, notSame = []) {
+  const live = (members || []).filter((m) => m.status === 'active' || m.status === 'waiting');
+  const skip = new Set((notSame || []).map((k) => String(k)));
+  const out = [], seen = new Set();
+  const add = (x, y, why) => {
+    const [a, b] = x.bp < y.bp ? [x.bp, y.bp] : [y.bp, x.bp], k = `${a}|${b}`;
+    if (a === b || seen.has(k) || skip.has(k)) return; seen.add(k); out.push({ a, b, why });
+  };
+  const byId = new Map(), byName = new Map();
+  for (const m of live) {
+    if (m.idHash) { if (byId.has(m.idHash)) add(byId.get(m.idHash), m, 'same ID number'); else byId.set(m.idHash, m); }
+    const k = words(`${m.name} ${m.surname}`).sort().join(' ');
+    if (k.split(' ').length >= 2) { if (byName.has(k)) add(byName.get(k), m, 'same names and surname'); else byName.set(k, m); }
+  }
+  return out;
+}
+
+/* ---------------- money in the bank ---------------- */
+
+/**
+ * Confirmed payments that a saved statement check covered but did not find in the bank (paid more than 3 days before the
+ * end of a statement that starts on or before the day it was paid). Cash given to an admin is left out.
+ * pays: [{ no, bp, amount, paidOn, method, seenOnStatement, decidedBy, status }]   statements: [{ from, to }]
+ */
+export function notSeenInBank(pays, statements) {
+  const st = (statements || []).filter((s) => s && s.from && s.to);
+  const plus = (d, n) => new Date(Date.parse(d + 'T12:00:00Z') + n * DAY).toISOString().slice(0, 10);
+  return (pays || []).filter((p) => p.status === 'confirmed' && !p.seenOnStatement && p.method !== 'Cash to an admin' && p.paidOn
+    && st.some((s) => s.from <= p.paidOn && plus(p.paidOn, 3) <= s.to))
+    .map((p) => ({ no: p.no, bp: p.bp, amount: Number(p.amount || 0), paidOn: p.paidOn, by: p.decidedBy || '' }));
+}
+/** How many such payments each admin confirmed, most first. */
+export function perAdmin(list) {
+  const n = {};
+  for (const x of list || []) n[x.by || 'Unknown'] = (n[x.by || 'Unknown'] || 0) + 1;
+  return Object.entries(n).map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+}
+
+/**
+ * Does this statement carry on from the ones saved before? Warns when the opening balance is not the closing balance of
+ * the statement that ended the day before, and when days are missing between the last saved statement and this one.
+ * saved: [{ from, to, opening, closing }]   cur: { from, to, opening, closing }
+ */
+export function continuity(saved, cur) {
+  const out = [];
+  if (!cur || !cur.from || !cur.to) return out;
+  const prev = (saved || []).filter((s) => s.to < cur.from).sort((a, b) => (a.to < b.to ? 1 : -1))[0];
+  if (!prev) return out;
+  const next = new Date(Date.parse(prev.to + 'T12:00:00Z') + DAY).toISOString().slice(0, 10);
+  if (next < cur.from) {
+    const end = new Date(Date.parse(cur.from + 'T12:00:00Z') - DAY).toISOString().slice(0, 10);
+    out.push(`No statement saved for ${next}${next === end ? '' : ` to ${end}`}`);
+  } else if (prev.closing != null && cur.opening != null && Math.abs(Number(prev.closing) - Number(cur.opening)) > 0.009) {
+    out.push(`Opening balance R${Number(cur.opening).toFixed(2)} does not match the closing balance R${Number(prev.closing).toFixed(2)} of the statement to ${prev.to}`);
+  }
+  return out;
+}
+
+/* ---------------- keeping certificates ---------------- */
+
+/** Paid requests whose death certificate should now be deleted: paid more than `months` ago, file still kept. */
+export function certsDue(requests, months, now = Date.now()) {
+  const m = Number(months);
+  if (!(m >= 1)) return [];
+  return (requests || []).filter((r) => r.status === 'paid' && r.file && !r.fileDeletedAt && toMs(r.paidAt) && now - toMs(r.paidAt) > m * 30.44 * DAY);
+}

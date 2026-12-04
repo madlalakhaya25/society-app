@@ -156,7 +156,11 @@ function renderMoney(res, parsed, fig) {
       busy(true, 'Saving…');
       for (let i = 0; i < lines.length; i += 500) await run('adminSettleLines', { lines: lines.slice(i, i + 500) }, false);
       const r = nos.length ? await run('adminMarkSeen', { nos: nos.slice(0, 600), from: res.from, to: res.to }, false) : { marked: 0 };
+      // Keep the statement's dates and balances: Home then warns about confirmed payments it did not find, and the next
+      // statement is checked to carry on from this one (same balance, no days missing).
+      const st = await run('adminSaveStatement', { from: res.from, to: res.to, opening: parsed.opening, closing: parsed.closing }, false).catch(() => ({ warnings: [] }));
       toast(`Saved: ${lines.length} lines remembered, ${r.marked} payments marked as seen.`); $('mc-seen').remove();
+      if (st.warnings && st.warnings.length) $('mc-out').insertAdjacentHTML('afterbegin', `<div class="card warnbox" role="alert"><h2>⚠ This statement does not carry on from the last one</h2>${st.warnings.map((w) => `<p>${esc(w)}</p>`).join('')}<p class="muted">Check that no statement is missing, and that the balance was not changed.</p></div>`);
     } catch (e) { toast(e.message); } finally { busy(false); }
   };
   const item = (code) => g[code[0]][Number(code.slice(1))];

@@ -7,6 +7,8 @@ import { FieldValue } from './store.js';
 import { onCall, HttpsError, fail, db } from './core.js';
 import * as ledger from './ledger.js';
 import { asAdmin, REQUEST_STATUSES, nextNo, HOUR, withMember, log } from './adminauth.js';
+import { idAge, ageNote } from './checks.js';
+import { idKey } from './adminmembers.js';
 
 /* ---------------- support requests and contribution calls ---------------- */
 
@@ -39,6 +41,14 @@ export const adminUpdateRequest = onCall(async (req) => {
     if (cert.length < 3) fail('Type the full names and surname exactly as on the death certificate.');
     const fits = rules.certNameFits(old.person, cert);
     if (!fits && sameChecked !== true) fail(`The name on the certificate (${cert}) does not match the list (${old.person}). Check with the member that it is the same person, then tick "Same person".`);
+    // The age on the ID against how the person is related ("child" aged 80), and the ID of a living main member (checks.js).
+    const more = [ageNote(idAge(id, old.dateOfDeath), old.relationship || old.role)];
+    const key = await idKey(id);
+    const alive = key ? (await db().collection(`societies/${sid}/members`).where('idHash', '==', key).limit(5).get()).docs.map((d) => d.data()).filter((m) => m.bp !== old.bp || old.personId !== 'main') : [];
+    for (const m of alive) more.push(`This ID number is ${m.bp}'s own (main member ${m.name} ${m.surname})`);
+    const extra = more.filter(Boolean);
+    if (extra.length && sameChecked !== true) fail(`${extra.join('. ')}. Check with the member, then tick "I checked with the member" and approve again.`);
+    if (extra.length) upd.checks = [old.checks || '', ...extra].filter(Boolean).join('; ');
     Object.assign(upd, { status: 'approved', idHash, idLast4: id.slice(-4), certName: cert, nameMatched: fits, approvedBy: admin.name, approvedByEmail: admin.email, approvedAt: FieldValue.serverTimestamp() });
     callId = await nextNo(sid, 'nextCall', 'L-');
     const now = Date.now();

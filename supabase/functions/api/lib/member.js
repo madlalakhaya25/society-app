@@ -3,6 +3,7 @@
 import * as codes from './codes.js';
 import * as rules from './rules.js';
 import * as ledger from './ledger.js';
+import * as checks_ from './checks.js';
 import { FieldValue } from './store.js';
 import { onCall, HttpsError, fail, db, env } from './core.js';
 export const MAX_PAY_BYTES = 3 * 1024 * 1024;
@@ -126,13 +127,22 @@ export const submitPayment = onCall(async (req) => {
     const doubles = rules.possibleDoubles({ bp, amount, paidOn }, mine).map(rules.doubleOf);
     if (doubles.length) checks.push(rules.doubleNote(doubles));
     for (const x of sameFile) { checks.push(`Same proof file as ${x.no} (${x.bp}, R${x.amount})`); if (!doubles.some((y) => y.no === x.no)) doubles.push(rules.doubleOf(x)); }
+    // The same slip picture again, cropped, resized or screenshotted (a fingerprint made on the member's phone), and a slip
+    // dated before the contribution it pays was opened: flagged for the admin, never refused (checks.js).
+    const phash = /^[0-9a-f]{16}$/.test(String((d.file || {}).phash || '')) ? d.file.phash : '';
+    if (phash) {
+      const near = checks_.nearCopies('', phash, fileHash, (await db().collection(`societies/${sid}/payments`).where('status', 'in', ['to-check', 'confirmed']).limit(ledger.LEDGER_MAX).get()).docs.map((x) => x.data()));
+      for (const x of near.slice(0, 3)) checks.push(`Slip picture looks like ${x.no} (${x.bp}, R${x.amount})`);
+    }
+    const early = checks_.slipBeforeCall([paidOn], items, callsSnap.docs.map((x) => ({ id: x.id, ...x.data() })));
+    if (early) checks.push(early.replace('Slip date', 'Date paid'));
     const plan = { paid: a.paid, took: a.took, credit: a.credit, roundup: a.roundup, short: a.short, parts: a.parts };
     const no = await nextNo(sid, 'nextPay', 'P-');
     const path = `societies/${sid}/payments/${no}/${no} ${bp}${f.ext}`;
     await env.files.upload(path, f.buf, f.type);
     await db().doc(`societies/${sid}/payments/${no}`).set({
       no, bp, member: `${member.name} ${member.surname}`.trim(), items, amount, due, plan, paidOn, method,
-      from: codes.normCell(member.cell), file: path, fileHash, checks: checks.join('; '), doubles, status: 'to-check',
+      from: codes.normCell(member.cell), file: path, fileHash, ...(phash ? { phash } : {}), checks: checks.join('; '), doubles, status: 'to-check',
       receivedAt: FieldValue.serverTimestamp(),
     });
     return { payNo: no, amount, items };
@@ -173,6 +183,11 @@ export async function fileDeathRequest(sid, bp, d, keyedBy) {
     const f = takeFile(d.file, MAX_CERT_BYTES, 'The file is too large. Please take a new photo of the certificate.');
 
     const review = rules.requestReview({ member, person, dod, claimantCell, society, feePaidAt: await feePaidAt(sid, member) });
+    // The same certificate file on another request, and a person added to the list shortly before the death (checks.js).
+    const certHash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', f.buf))).map((b) => b.toString(16).padStart(2, '0')).join('');
+    const sameCert = (await db().collection(`societies/${sid}/requests`).where('certHash', '==', certHash).limit(20).get()).docs.map((x) => x.data());
+    for (const x of sameCert) review.warn.push(`Same certificate file as ${x.no} (${x.bp}, ${x.person})`);
+    if (person.id !== 'main') { const recent = checks_.addedShortlyBefore(person.addedAt, dod); if (recent) review.warn.push(recent); }
     const no = await nextNo(sid, 'nextRequest', 'C-');
     const path = `societies/${sid}/requests/${no}/${no} ${bp}${f.ext}`;
     await env.files.upload(path, f.buf, f.type);
@@ -184,13 +199,27 @@ export async function fileDeathRequest(sid, bp, d, keyedBy) {
       tx.set(db().doc(`societies/${sid}/requests/${no}`), {
         no, bp, member: `${member.name} ${member.surname}`.trim(), personId: person.id, person: person.name,
         role: person.role, relationship: person.relationship || '', dateOfDeath: dod, claimant, claimantCell,
-        loginCell: codes.normCell(member.cell), file: path, checks: review.warn.join('; '), passed: review.ok.join('; '), status: 'pending',
+        loginCell: codes.normCell(member.cell), file: path, certHash, checks: review.warn.join('; '), passed: review.ok.join('; '), status: 'pending',
         keyedBy, receivedAt: FieldValue.serverTimestamp(),
       });
     });
     return { requestNo: no, person: person.name };
   }
 }
+
+/**
+ * The member's own ID number (optional, My details): kept only as a peppered hash and the last 4 digits, so the admins can
+ * notice one person with two memberships. Same scheme as adminMember 'idnumber' (adminmembers.js idKey).
+ */
+export const memberSetId = onCall(async (req) => {
+  const { sid, bp } = who(req);
+  await load(sid, bp);
+  const d = String(req.data?.idNumber || '').replace(/\D/g, '');
+  if (!rules.saIdOk(d)) fail('That is not a valid 13-digit ID number. Please check it.');
+  const key = await codes.digestHex('SHA-256', `${await env.secret('code_pepper')}|id|${d}`);
+  await db().doc(`societies/${sid}/members/${bp}`).update({ idHash: key, idLast4: d.slice(-4), idBy: 'Member', idAt: new Date() });
+  return { ok: true, last4: d.slice(-4) };
+});
 
 /** Check a support request without signing in: request number + the cellphone used on it. */
 export const requestStatus = onCall(async (req) => {

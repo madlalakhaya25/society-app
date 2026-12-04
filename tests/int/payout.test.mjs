@@ -94,8 +94,15 @@ test('an approver who is taken off the list no longer counts, and the payout wai
   const { version } = await A.call('adminPayoutPrepare', { ...P3, amount: 75, paidTo: 'Member Three', account: 'Bank 87654321' });
   await A.call('adminPayoutApprove', { ...P3, version });
   await B.call('adminPayoutApprove', { ...P3, version });
-  await A.call('adminSetPayoutApprovers', { sid: SID, emails: [E.a, E.c] });
+  // A change to the approvers waits 48 hours (shown on Home), and payouts are paused meanwhile.
+  const w = await A.call('adminSetPayoutApprovers', { sid: SID, emails: [E.a, E.c] });
+  assert.strictEqual(w.waiting, true);
+  assert.match(await errOf(C.call('adminPayoutApprove', { ...P3, version })), /Payouts are paused/);
+  const { pendingChange } = await readDoc(`societies/${SID}`);
+  assert.match(await errOf(A.call('adminConfirmChange', { sid: SID, id: pendingChange.id })), /different owner/);
+  await seed({ [`societies/${SID}`]: { pendingChange: { ...pendingChange, applyAtMs: Date.now() - 1000 } } }, true); // 48 hours later
   assert.match(await errOf(B.call('adminPayoutApprove', { ...P3, version })), /not one of the admins/);
+  assert.deepStrictEqual((await readDoc(`societies/${SID}`)).payoutApprovers.map((a) => a.name), ['Admin A', 'Admin C']);
   assert.match(await errOf(B.call('adminPayoutPaid', { ...P3, bankRef: 'PAY 3' })), /Not every approver/);
   await C.call('adminPayoutApprove', { ...P3, version });
   await B.call('adminPayoutPaid', { ...P3, bankRef: 'PAY 3' });

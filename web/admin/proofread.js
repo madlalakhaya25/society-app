@@ -8,6 +8,7 @@
 // server to find the member (they are not kept).
 
 import { factsFrom } from './slipfacts.js';
+import { pdfEditedNote, imageEditedNote } from './slipmeta.js';
 export { factsFrom, compare, slipNote, membersOn } from './slipfacts.js';
 
 const base = new URL('./vendor/', import.meta.url).href;
@@ -15,10 +16,12 @@ const PDFJS = base + 'pdfjs/pdf.min.mjs';
 const PDFJS_WORKER = base + 'pdfjs/pdf.worker.min.mjs';
 const TESS = base + 'tesseract/tesseract.esm.min.js';
 
+let lastEdited = '';
 async function pdfText(buf) {
   const pdfjs = await import(PDFJS);
   pdfjs.GlobalWorkerOptions.workerSrc = PDFJS_WORKER;
   const doc = await pdfjs.getDocument({ data: buf }).promise;
+  try { lastEdited = pdfEditedNote((await doc.getMetadata()).info); } catch (e) { lastEdited = ''; }
   let out = '';
   for (let i = 1; i <= Math.min(doc.numPages, 3); i++) out += (await (await doc.getPage(i)).getTextContent()).items.map((x) => x.str).join(' ') + '\n';
   return out;
@@ -34,11 +37,17 @@ async function imageText(blob) {
 
 /** The text on a proof (a photo, screenshot or PDF). A PDF with no text gives no text: it is not read as a picture. */
 export async function proofText(blob, isPdf) {
-  return (isPdf || blob.type === 'application/pdf') ? pdfText(await blob.arrayBuffer()) : imageText(blob);
+  lastEdited = '';
+  if (isPdf || blob.type === 'application/pdf') return pdfText(await blob.arrayBuffer());
+  try { lastEdited = imageEditedNote(new Uint8Array(await blob.slice(0, 256 * 1024).arrayBuffer())); } catch (e) { lastEdited = ''; }
+  return imageText(blob);
 }
+/** Whether the last proof read was saved by editing software (slipmeta.js): a warning, or ''. */
+export const editedNote = () => lastEdited;
 
 /** Fetch the proof (a short-lived link from the server) and return the facts found in it. */
 export async function readProof(url, isPdf) {
   const res = await fetch(url); if (!res.ok) throw new Error('Could not open the proof.');
-  return factsFrom(await proofText(await res.blob(), isPdf));
+  const f = factsFrom(await proofText(await res.blob(), isPdf));
+  return { ...f, edited: lastEdited };
 }

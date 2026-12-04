@@ -8,6 +8,7 @@ import { onCall, fail, db, env } from './core.js';
 import * as ledger from './ledger.js';
 import { asAdmin, withMember, log, nextNo } from './adminauth.js';
 import { payOpenFromCredit } from './admincalls.js';
+import { slipBeforeCall, accountNote, nearCopies } from './checks.js';
 
 /* ---------------- payments ---------------- */
 
@@ -184,12 +185,13 @@ export const adminRecordCash = onCall(async (req) => {
  */
 export const adminSaveProofFacts = onCall(async (req) => {
   const { sid, no, facts } = req.data || {};
-  await asAdmin(req, sid, { full: true });
+  const { society } = await asAdmin(req, sid, { full: true });
   if (!/^P-\d{4,6}$/.test(String(no || ''))) fail('Unknown payment.');
   const f = facts || {};
   const list = (a, re) => (Array.isArray(a) ? a : []).map(String).filter((x) => re.test(x)).slice(0, 5);
   const proofRead = { amounts: (Array.isArray(f.amounts) ? f.amounts : []).map(Number).filter((v) => v > 0 && v < 100000).slice(0, 5),
-    dates: list(f.dates, /^20\d\d-\d\d-\d\d$/), times: list(f.times, /^\d\d:\d\d$/), ref: cleanRef(f.ref), at: new Date() };
+    dates: list(f.dates, /^20\d\d-\d\d-\d\d$/), times: list(f.times, /^\d\d:\d\d$/), ref: cleanRef(f.ref), accounts: list(f.accounts, /^\d{4}$/),
+    edited: String(f.edited || '').replace(/[^\w .,:…'’()\-]/g, ' ').slice(0, 120), at: new Date() };
   const ref = db().doc(`societies/${sid}/payments/${no}`);
   const p = (await ref.get()).data();
   if (!p) fail('Unknown payment.');
@@ -202,8 +204,14 @@ export const adminSaveProofFacts = onCall(async (req) => {
     up.doubles = (p.doubles || []).filter((d) => !fresh.some((x) => x.no === d.no)).concat(fresh.map((x) => ({ ...rules.doubleOf(x), slip: true })));
     up.checks = [p.checks || '', ...fresh.map((x) => `Same slip as ${x.no} (${x.bp}, R${x.amount}, ${x.status === 'confirmed' ? 'confirmed' : 'waiting for a check'})`)].filter(Boolean).join('; ');
   }
+  // What the slip itself says that needs a look (checks.js): saved by editing software, paid into another account, or dated
+  // before the contribution it pays was opened (an old slip used again?).
+  const calls = (p.items || []).some((x) => /^L-/.test(x)) ? (await db().collection(`societies/${sid}/calls`).get()).docs.map((d) => d.data()) : [];
+  const flags = [proofRead.edited, accountNote(proofRead.accounts, (society.bank || {}).accountNumber), slipBeforeCall(proofRead.dates, p.items, calls)]
+    .filter((x) => x && !String(up.checks || p.checks || '').includes(x));
+  if (flags.length) up.checks = [up.checks || p.checks || '', ...flags].filter(Boolean).join('; ');
   await ref.update(up);
-  return { ok: true, same: same.map((x) => ({ no: x.no, bp: x.bp, amount: Number(x.amount), status: x.status })) };
+  return { ok: true, flags, same: same.map((x) => ({ no: x.no, bp: x.bp, amount: Number(x.amount), status: x.status })) };
 });
 
 /**

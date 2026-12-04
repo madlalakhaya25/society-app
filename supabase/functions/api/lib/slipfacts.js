@@ -28,7 +28,14 @@ export function factsFrom(text) {
   let ref = '';
   const rm = t.match(/(?:beneficiary|recipient|their|payment|statement)?\s*ref(?:erence)?(?:\s*\(?(?:on|for)?\s*(?:recipient|beneficiary)?\)?)?\s*[:\-]?\s*([A-Za-z0-9][A-Za-z0-9 .\-]{1,28}?)\s*(?:\n|$|  |\s(?:amount|date|from|to)\b)/i);
   if (rm) ref = rm[1].replace(/\s+/g, ' ').trim();
-  return { amounts: [...amounts], refs: [...refs], dates: [...dates], times: [...times].slice(0, 5), ref };
+  // The account paid into: the last 4 digits of account numbers on the slip ("Account 62812345678", "Acc no ****5678", "...5678").
+  // Cellphone numbers and amounts are left out. Used to warn when a slip was paid to an account that is not the society's.
+  const accounts = new Set();
+  for (const m of t.matchAll(/\b(?:acc(?:oun)?t?\.?\s*(?:no\.?|number|nr)?|to\s+account)\s*[:#\-]?\s*(?:[*xX.•]{2,}\s*)?(\d[\d -]{3,16}\d)\b/gi)) {
+    const d = m[1].replace(/\D/g, ''); if (d.length >= 4 && d.length <= 16 && !/^0[6-8]\d{8}$/.test(d)) accounts.add(d.slice(-4));
+  }
+  for (const m of t.matchAll(/(?:[*xX•]{3,}|\.{3})\s?(\d{4})\b/g)) accounts.add(m[1]);
+  return { amounts: [...amounts], refs: [...refs], dates: [...dates], times: [...times].slice(0, 5), ref, accounts: [...accounts].slice(0, 4) };
 }
 
 /** What matches the payment: each of amount, reference and date is 'ok', 'differs' (found, but not the same) or 'none' (not found). */

@@ -2,7 +2,7 @@
 // Find a member and the member page, lists, Record proofs, and downloads for Excel with reminders one after another.
 import { db, doc, getDoc, collection, query, where, getDocs } from './backend.js';
 import { esc, fmtDate, R, wa, first, sc } from './format.js';
-import { proofText, factsFrom } from './proofread.js';
+import { proofText, factsFrom, editedNote } from './proofread.js';
 import { recordForm } from './record.js';
 import { PZ, S, $, sp, full } from './state.js';
 import { view, back, roster, busy, toast, kv, run, twoStep, empty, runBg, sameSlipMsg } from './shell.js';
@@ -75,10 +75,12 @@ export async function memberView(bp) {
         <div id="ap-rows"></div><button class="btn alt" type="button" id="ap-more">Add another person</button>
         <p class="muted">A different admin approves them before they are added.</p><button class="btn" type="button" id="ap-go">Send for approval</button>` : '<p class="muted">This list is full. Remove someone first.</p>'}</details>
       <details class="card fold"><summary><h2>Let member add</h2></summary><p class="muted">Opens their family list on the member page for 7 days, so they can add people themselves (as with the old family form).${m.familyOpenUntil && m.familyOpenUntil.toMillis && m.familyOpenUntil.toMillis() > Date.now() ? ` Open now until ${esc(fmtDate(m.familyOpenUntil))}.` : ''}</p><button class="btn alt" type="button" id="al-go">Allow 7 days</button><div id="al-out"></div></details></div>
+    ${full() && m.status === 'left' && (Number(m.credit) > 0 || m.refund) ? refundHtml(m) : ''}
     ${reqs.length ? `<h2 class="sec">Support requests</h2><div class="card">${reqs.map((r) => `<p><b>${esc(r.no)}</b> · ${esc(r.person)} · ${esc(sc(r.status))}${slipLink(r)}</p>`).join('')}</div>` : ''}
     ${(m.creditLog || []).length ? `<div class="fin"><h2 class="sec">Credit history (now R${esc(m.credit || 0)})</h2><div class="card">${(m.creditLog || []).slice().reverse().map((c) => `<p><b>${c.amount < 0 ? '−' : '+'}R${esc(Math.abs(c.amount))}</b> · ${esc(c.reason)}${c.ref ? ' · ' + esc(c.ref) : ''}<br><span class="muted">${esc(c.by || '')} · ${esc(fmtDate(c.at))}</span></p>`).join('')}</div></div>` : ''}
     <div class="fin">
       <details class="card fold fin"><summary><h2>Credit (correct)</h2></summary><p class="muted"><b>Money they paid that is not in the app</b> (paid ahead, paid twice, or more than was recorded) is recorded as a payment with its proof: a different admin confirms it, and the extra is kept as their credit.</p><button class="btn" type="button" id="cr-pay">Record it as a payment</button><p class="muted" style="margin-top:12px">Take credit off only to correct credit added by mistake. Credit pays open contributions by itself: never take it off to pay one. A different full admin confirms it.</p><input type="hidden" id="cr-d" value="-1"><p class="muted" id="cr-h" style="margin:6px 0 0">Current credit: R${esc(m.credit || 0)}.</p><label for="cr-a" id="cr-al">Amount to take off (R)</label><input id="cr-a" inputmode="numeric"><label for="cr-f" id="cr-fl">Payment number (optional)</label><input id="cr-f" placeholder="Optional"><label for="cr-r">Why</label><input id="cr-r" placeholder="e.g. Added by mistake"><button class="btn bad" type="button" id="cr-go">Take credit off</button></details>
+      <details class="card fold fin"><summary><h2>ID number${m.idLast4 ? ` <span class="muted">…${esc(m.idLast4)}</span>` : ''}</h2></summary><p class="muted">Optional. Only a scrambled copy and the last 4 digits are kept. It shows on Home when another member has the same ID number (one person, two memberships).</p><label for="id-n">ID number</label><input id="id-n" inputmode="numeric" maxlength="13" autocomplete="off" placeholder="${m.idLast4 ? 'Saved: ending ' + esc(m.idLast4) : '13 digits'}"><button class="btn" type="button" id="id-go">Save</button>${m.idLast4 ? ' <button class="btn alt" type="button" id="id-rm">Remove</button>' : ''}</details>
       <details class="card fold"><summary><h2>Edit details</h2></summary><label for="ed-n">Name(s)</label><input id="ed-n" value="${esc(m.name)}"><label for="ed-s">Surname</label><input id="ed-s" value="${esc(m.surname)}"><label for="ed-c">Cellphone</label><input id="ed-c" value="${esc(m.cell)}" inputmode="tel"><button class="btn" type="button" id="ed-go">Save</button></details>
       ${(() => {
         const pOk = !!(m.popia && m.popia.version === (S.soc.popiaVersion || '1')), rOk = !S.soc.rulesVersion || !!(m.rules && m.rules.version === S.soc.rulesVersion);
@@ -145,6 +147,10 @@ export async function memberView(bp) {
   $('cr-a').value = String(Math.min(75, Math.max(crHave, 0)) || '');
   $('cr-pay').onclick = () => { const rf = $('rec-fold'); if (!rf) return; rf.open = true; rf.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
   $('cr-go').onclick = (ev) => twoStep(ev.target, () => run('adminAddCredit', { bp, amount: Number($('cr-d').value) * Math.abs(Number($('cr-a').value)), reason: $('cr-r').value, ref: $('cr-f').value }, 'Saving…').then((r) => { toast(`${r.no} sent: a different full admin confirms it in To do`); again(); }, (e) => toast(e.message)));
+  if ($('id-go')) $('id-go').onclick = () => run('adminMember', { bp, op: 'idnumber', data: { idNumber: $('id-n').value } }, 'Saving…').then((r) => { toast(r.same && r.same.length ? `Saved. The same ID number is on ${r.same.join(', ')}: check before going on.` : 'Saved'); again(); }, (e) => toast(e.message));
+  if ($('id-rm')) $('id-rm').onclick = () => twoStep($('id-rm'), () => run('adminMember', { bp, op: 'idnumber', data: { idNumber: '' } }, 'Removing…').then(() => { toast('Removed'); again(); }, (e) => toast(e.message)));
+  if ($('rf-go')) $('rf-go').onclick = () => run('adminRefundPrepare', { bp, account: $('rf-a').value }, 'Saving…').then(() => { toast('Filled in. A different full admin pays it and records the reference.'); again(); }, (e) => toast(e.message));
+  if ($('rf-paid')) $('rf-paid').onclick = () => run('adminRefundPaid', { bp, bankRef: $('rf-r').value }, 'Saving…').then(() => { toast('Recorded: the credit is given back.'); again(); }, (e) => toast(e.message));
   $('ed-go').onclick = () => run('adminMember', { bp, op: 'details', data: { name: $('ed-n').value, surname: $('ed-s').value, cell: $('ed-c').value } }, 'Saving…').then(() => { toast('Saved'); again(); }, (e) => toast(e.message));
   $('rd-d').max = new Date().toISOString().slice(0, 10);
   $('rd-go').onclick = async () => {
@@ -267,7 +273,7 @@ export async function quickView() {
       saveLabel: 'Save and do the next one', save: (d) => run('adminRecordCash', d, 'Saving…'),
       done: (r, d) => {
         // What was read is kept on the payment, as "Read the proof" does: the reference and time help the money check.
-        if (f && r.payNo) runBg('adminSaveProofFacts', { no: r.payNo, facts: { amounts: f.amounts, dates: f.dates, times: f.times, ref: f.ref } }, (x) => { const m = sameSlipMsg(r.payNo, x); if (m) toast(m); });
+        if (f && r.payNo) runBg('adminSaveProofFacts', { no: r.payNo, facts: { amounts: f.amounts, dates: f.dates, times: f.times, ref: f.ref, accounts: f.accounts, edited: f.edited } }, (x) => { const m = [sameSlipMsg(r.payNo, x), ...((x && x.flags) || [])].filter(Boolean).join('; '); if (m) toast(m); });
         S.quickDone.unshift(`${r.payNo} · ${e.bp} ${e.n} ${e.s} · ${R(d.amount)}`); S.shared = null; S.slipRead = null; S.slipBp = null;
         toast(`${r.payNo} saved. Another admin (not you) confirms it.`); quickView();
       } }, recDeps);
@@ -295,7 +301,7 @@ export async function quickView() {
         if (S.shared !== file) return;
         const who = await roster('slip', { text }); // the server finds the member from the words (the member list stays there)
         if (S.shared !== file) return;
-        S.slipRead = { facts: factsFrom(text), ...who };
+        S.slipRead = { facts: { ...factsFrom(text), edited: editedNote() }, ...who };
       } catch (e) { if (S.shared !== file) return; S.slipRead = { error: true, facts: null, list: [] }; }
       return slipBox();
     }
@@ -316,4 +322,18 @@ export async function quickView() {
   $('qk-list').onclick = (ev) => { const b = ev.target.closest('[data-qk]'); if (b) openForm(b.dataset.qk); };
   slipBox();
   if (!S.shared) $('qk-q').focus();
+}
+
+/** Giving back the credit of a member who left: one full admin fills it in, a different one pays it and types the reference. */
+function refundHtml(m) {
+  const r = m.refund;
+  if (r && r.paidAt) return `<div class="fin"><h2 class="sec">Credit given back</h2><div class="card"><p>R${esc(r.amount)} to ${esc(r.account)} · ref ${esc(r.bankRef)}<br><span class="muted">Filled in by ${esc(r.preparedBy)}, paid by ${esc(r.paidBy)} · ${esc(fmtDate(r.paidAt))}</span></p></div></div>`;
+  if (r) {
+    const mine = r.preparedByEmail === S.me.email;
+    return `<div class="fin"><h2 class="sec">Give back credit</h2><div class="card"><p><b>R${esc(r.amount)}</b> to ${esc(r.account)}<br><span class="muted">Filled in by ${esc(r.preparedBy)} · ${esc(fmtDate(r.at))}</span></p>
+      ${mine ? '<p class="muted">A different full admin pays it at the bank and records the reference.</p>' : '<label for="rf-r">Bank payment reference</label><input id="rf-r" autocomplete="off"><button class="btn" type="button" id="rf-paid">I paid it</button>'}</div></div>`;
+  }
+  return `<div class="fin"><h2 class="sec">Give back credit</h2><div class="card"><p>${esc(first(m.name))} left with <b>R${esc(m.credit)}</b> credit (money paid ahead).</p>
+    <label for="rf-a">Name, bank and account number to pay</label><input id="rf-a" autocomplete="off" placeholder="e.g. N Dube, Capitec, 1234567890"><p class="muted">A different full admin then pays it and records the reference. The credit comes off and the payment shows in the money ledger.</p>
+    <button class="btn" type="button" id="rf-go">Fill in the refund</button></div></div>`;
 }

@@ -173,6 +173,7 @@ export function addView() {
     $('nm-out').innerHTML = `<p class="ok">${esc(r.bp)} added (${esc(r.status === 'active' ? 'main list' : 'waiting list')}). Secret code: <b>${esc(r.code)}</b>. It is shown only now.</p><a class="btn wa" href="${esc(r.invite)}" target="_blank" rel="noopener">Send welcome on WhatsApp</a>`;
   }, (e) => { $('nm-e').textContent = e.message; });
 }
+const waitMsg = (r) => `Asked. It takes effect on ${new Date(r.applyAtMs).toLocaleString('en-ZA', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} unless an admin stops it (shown on Home). Payouts are paused until then.`;
 export async function adminsView() {
   busy(true);
   let rows = [];
@@ -182,12 +183,16 @@ export async function adminsView() {
     ${S.me.owner ? `<h2 class="sec">Who approves payouts</h2><div class="card"><p class="muted">Every person ticked must approve a payout to a family before the money is sent.</p>
       ${rows.filter((a) => a.role === 'full').map((a) => `<label class="check"><input type="checkbox" data-appr="${esc(a.email)}" ${approvers().some((x) => x.email === a.email) ? 'checked' : ''}><span>${esc(a.name)}</span></label>`).join('')}
       <button class="btn" type="button" id="ap-go">Save</button></div>` : ''}
+    ${S.me.owner ? `<h2 class="sec">Death certificates</h2><div class="card"><p class="muted">How long to keep a death certificate after the family is paid. After that it is deleted each night (the request and its details stay). This keeps less personal information.</p>
+      <label for="cm-m">Keep for</label><select id="cm-m">${[0, 6, 12, 24, 36, 60].map((m) => `<option value="${m}" ${Number(S.soc.certMonths || 0) === m ? 'selected' : ''}>${m ? `${m} months` : 'Always (never delete)'}</option>`).join('')}</select>
+      <button class="btn" type="button" id="cm-go">Save</button></div>` : ''}
     <details class="card fold"><summary><h2>Add or change an admin</h2></summary><label for="ad-n">Name</label><input id="ad-n"><label for="ad-e">Google account email</label><input id="ad-e" type="email">
     <label for="ad-r">Role</label><select id="ad-r"><option value="full">Full (money and payouts)</option><option value="limited">Limited (no money)</option></select>
     <button class="btn" type="button" id="ad-go">Save</button></details></section>`);
   if ($('ap-go')) $('ap-go').onclick = () => run('adminSetPayoutApprovers', { emails: [...document.querySelectorAll('[data-appr]:checked')].map((c) => c.dataset.appr) }, 'Saving…')
-    .then((r) => { S.soc.payoutApprovers = r.approvers; toast('Saved'); adminsView(); }, (e) => toast(e.message));
-  $('ad-go').onclick = () => run('adminSetAdmin', { email: $('ad-e').value, name: $('ad-n').value, role: $('ad-r').value }, 'Saving…').then(() => { toast('Saved'); adminsView(); }, (e) => toast(e.message));
+    .then((r) => { S.soc.payoutApprovers = r.approvers; toast(r.waiting ? waitMsg(r) : 'Saved'); adminsView(); }, (e) => toast(e.message));
+  $('ad-go').onclick = () => run('adminSetAdmin', { email: $('ad-e').value, name: $('ad-n').value, role: $('ad-r').value }, 'Saving…').then((r) => { toast(r && r.waiting ? waitMsg(r) : 'Saved'); adminsView(); }, (e) => toast(e.message));
+  if ($('cm-go')) $('cm-go').onclick = () => run('adminSetCertMonths', { months: Number($('cm-m').value) }, 'Saving…').then((r) => { S.soc.certMonths = r.months; toast('Saved'); }, (e) => toast(e.message));
   $('app').querySelectorAll('[data-pin]').forEach((b) => { b.onclick = () => twoStep(b, () => run('adminNewPin', { email: b.dataset.pin }, 'Making a new PIN…').then((r) => {
     $('pin-out').innerHTML = `<div class="card"><p class="ok">New PIN for ${esc(b.dataset.name)}: <b>${esc(r.pin)}</b>. It is shown only now. Their old PIN no longer works.</p><p class="muted">Give it to them in person or by phone, not in a group chat.</p></div>`;
   }, (e) => toast(e.message))); });

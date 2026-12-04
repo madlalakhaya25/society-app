@@ -2,6 +2,27 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.2.0] - 2026-12-04
+
+Fraud and mistake checks, an easier member page, and three admin jobs: deleting old death certificates, giving back credit after leaving, and checking that bank statements carry on.
+
+### Added
+- Changes to who controls the money wait 48 hours. Adding an admin, making an admin full, or changing who approves payouts shows on Home for every full admin. Any full admin can stop it; a second owner can make it at once. Payouts are paused while a change waits. Removing an admin or making one limited is still immediate, and the first list of payout approvers is set at once.
+- Payout warnings for every approver: the payee is not the claimant, the member or the next of kin; the payee has an admin's name; the bank account was used on another request.
+- Proof of payment warnings: saved with editing software, paid into an account that is not the society's, dated before the contribution opened, or a picture that looks like another payment's slip (cropped or screenshotted again).
+- Support request warnings: the age on the ID number does not fit the relationship, the ID number is the main member's own, the person was added to the family list shortly before the death, or the certificate file was used before. These need "I checked with the member" before approval.
+- Home (full admins): confirmed payments not found on a saved bank statement, with how many each admin confirmed; members who may be the same person (same ID number, or same names), with "Not the same"; payouts through an admin with no proof after 7 days; certificates due to be deleted.
+- Home: "Next thing to do" opens the first waiting item, money first.
+- Members can save their ID number (optional). Only a scrambled copy and the last 4 digits are kept. Admins can save it on the member page too.
+- Member page: "Bigger writing" makes the words and buttons bigger on that phone.
+- Member page: a payment sent with no signal is saved on the phone and sent when the signal is back.
+- Death certificates can be deleted a set time after the family is paid (6 to 60 months, chosen by the owner under Admins). It is off until the owner chooses.
+- Credit of a member who left can be given back: one full admin fills it in, a different one pays it and records the bank reference. It shows in the money ledger.
+- Money check: "Save this check" keeps the statement's dates and balances, and warns when the next statement does not carry on (a different opening balance, or days missing).
+
+### Notes
+- New member text in isiZulu, isiXhosa, Sesotho and Setswana is a draft and needs checking by first-language speakers.
+
 ## [2.1.2] - 2026-12-04
 
 Loose ends from the 2.0 design review.

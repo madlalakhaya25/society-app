@@ -350,3 +350,5 @@ ul.plan li b{display:inline-block;width:1.4em}
 .front2h{margin:0 0 10px}
 @media (max-width:340px){.front2{grid-template-columns:1fr}}
 .faq p{margin:0 0 12px}
+/* Bigger writing (My details): everything a little larger on this phone */
+html.big body{zoom:1.15}

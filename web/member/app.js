@@ -36,7 +36,7 @@ function show(v) {
   const h = document.querySelector('#v-' + v + ' h1'); if (h) h.focus();
   window.scrollTo(0, 0);
   backTop(v); histPush(v);
-  if (v === 'home') renderAcct();
+  if (v === 'home') { renderAcct(); outboxSend(); }
 }
 /** A "Back" button (with a left arrow) at the top of every screen except the start page (the "Back to start" link at the bottom stays). */
 const PARENT = { newcode: 'signin' };
@@ -92,6 +92,17 @@ function usePick(pre, f) {
   img.classList.toggle('hide', !/^image\//.test(f.type));
   if (/^image\//.test(f.type)) img.src = URL.createObjectURL(f);
 }
+/** A 64-bit "difference hash" of a picture (16 hex characters): close for the same slip cropped, resized or screenshotted again. */
+function dHash(img) {
+  try {
+    const c = document.createElement('canvas'); c.width = 9; c.height = 8;
+    const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0, 9, 8);
+    const d = g.getImageData(0, 0, 9, 8).data, lum = (x, y) => { const i = (y * 9 + x) * 4; return d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114; };
+    let out = '';
+    for (let y = 0; y < 8; y++) { let v = 0; for (let x = 0; x < 8; x++) v = (v << 1) | (lum(x, y) > lum(x + 1, y) ? 1 : 0); out += v.toString(16).padStart(2, '0'); }
+    return out;
+  } catch (e) { return ''; }
+}
 /** A proof shared into the app from the banking app or WhatsApp (Android, app on the home screen). */
 let SHARED = null;
 function readFile(pre) {
@@ -102,13 +113,15 @@ function readFile(pre) {
     const shrink = /^image\/(jpeg|png|webp)$/.test(f.type) && f.size > 700e3;
     const r = new FileReader();
     r.onload = () => {
-      if (!shrink) return ok({ type: f.type, data: String(r.result).split(',')[1] });
+      if (!/^image\/(jpeg|png|webp)$/.test(f.type)) return ok({ type: f.type, data: String(r.result).split(',')[1] });
       const img = new Image(); // large phone photos are made smaller before sending (faster on slow data)
       img.onload = () => {
+        const phash = dHash(img); // a fingerprint of the picture: the admins see if the same slip comes back cropped or resized
+        if (!shrink) return ok({ type: f.type, data: String(r.result).split(',')[1], phash });
         const k = Math.min(1, 1400 / Math.max(img.width, img.height)), c = document.createElement('canvas');
         c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
         c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-        ok({ type: 'image/jpeg', data: c.toDataURL('image/jpeg', 0.82).split(',')[1] });
+        ok({ type: 'image/jpeg', data: c.toDataURL('image/jpeg', 0.82).split(',')[1], phash });
       };
       img.onerror = () => bad(new Error('We could not read that photo. Please try another one.'));
       img.src = String(r.result);
@@ -651,14 +664,47 @@ $('b-pay').onclick = async () => {
     if (!how) throw new Error('Please choose how you paid.');
     const file = await readFile('pay');
     // Only the amount is sent: the server uses it for what is owed (oldest first), or as paid ahead.
-    const r = await run('submitPayment', { rid: rid(), amount, paidOn: $('pay-date').value, method: how.value, file }, 'Sending your proof of payment…');
-    clearPick('pay'); SHARED = null;
+    const data = { rid: rid(), amount, paidOn: $('pay-date').value, method: how.value, file };
     const adv = items.map((x) => /^ADV([1-6])$/.exec(x)).filter(Boolean).map((m) => Number(m[1]))[0] || 0;
     const what = items.filter((x) => !/^ADV/.test(x)).map((x) => (x === 'REG' ? t('the registration fee') : x)).concat(adv ? [t(adv > 1 ? '{n} contributions in advance' : '{n} contribution in advance', { n: adv })] : []).join(', ');
+    let r;
+    try { r = await run('submitPayment', data, 'Sending your proof of payment…'); } catch (e) {
+      // No signal: keep the payment on this phone and send it when the phone is back online (the same rid, so it is never sent twice).
+      if (!e.network || !outboxSave(data)) throw e;
+      clearPick('pay'); SHARED = null;
+      return done(t('Saved on this phone'), t('Waiting for signal'), t('R{amount} for {what}. Membership: {bp}.', { amount, what, bp: ME.bp }),
+        t('No signal right now. Your payment is saved on this phone and will be sent when you are back online.'));
+    }
+    clearPick('pay'); SHARED = null;
     done(t('Payment received'), t('Payment {no} received', { no: r.payNo }), t('R{amount} for {what}. Membership: {bp}.', { amount: r.amount, what, bp: ME.bp }),
       t('An admin will check your proof of payment and mark it as paid. Please keep your payment number.'));
   } catch (e) { fail('e-pay', e); }
 };
+
+/* ---------- Payments waiting for signal: kept on this phone and sent when it is back online ---------- */
+const OUTBOX = 'bp-outbox';
+function outboxSave(data) {
+  try { localStorage.setItem(OUTBOX, JSON.stringify({ bp: ME && ME.bp, data, at: Date.now() })); outboxNote(); return true; } catch { return false; }
+}
+function outboxGet() { try { return JSON.parse(localStorage.getItem(OUTBOX) || 'null'); } catch { return null; } }
+function outboxNote(text) {
+  const box = $('outbox'), o = outboxGet(), msg = text || (o && ME && o.bp === ME.bp ? t('A payment is saved on this phone and will be sent when you are back online.') : '');
+  box.textContent = msg; box.classList.toggle('hide', !msg);
+}
+let outboxBusy = false;
+async function outboxSend() {
+  const o = outboxGet();
+  if (!o || outboxBusy || !ME || o.bp !== ME.bp || !navigator.onLine) return outboxNote();
+  outboxBusy = true;
+  try {
+    const r = await call('submitPayment', o.data);
+    try { localStorage.removeItem(OUTBOX); } catch { /* ignore */ }
+    outboxNote(t('Your saved payment was sent: {no}.', { no: r.payNo }));
+  } catch (e) {
+    if (!e.network) { try { localStorage.removeItem(OUTBOX); } catch { /* ignore */ } outboxNote(t('Your saved payment could not be sent: {why}', { why: e.message })); } else outboxNote();
+  } finally { outboxBusy = false; }
+}
+window.addEventListener('online', () => { outboxSend(); });
 
 /* ---------- Report a death, in three steps: who, date and certificate, check and send ---------- */
 let REP = 1;
@@ -772,8 +818,28 @@ function renderMe() {
   const cell = String(ME.cell || '').replace(/\D/g, ''), shown = cell.length >= 7 ? `${cell.slice(0, 3)} ••• ${cell.slice(-4)}` : cell;
   $('me-kv').innerHTML = [['BP number', ME.bp], ['Name', `${ME.name} ${ME.surname}`], ['Cellphone number', shown]]
     .filter((x) => x[1]).map(([k, v]) => `<dt>${esc(t(k))}</dt><dd>${esc(v)}</dd>`).join('');
+  $('me-big').checked = bigText();
+  $('me-idnow').classList.toggle('hide', !ME.idLast4);
+  if (ME.idLast4) $('me-idnow').textContent = t('Saved: ID number ending {n}', { n: ME.idLast4 });
+  $('e-me-id').textContent = ''; $('me-id').value = '';
   paintLookPicker();
 }
+/* Bigger writing: kept on this phone, for members who find the words small. */
+function bigText(on) {
+  if (on !== undefined) { try { localStorage.setItem('bp-big', on ? '1' : ''); } catch { /* ignore */ } }
+  let v = false; try { v = localStorage.getItem('bp-big') === '1'; } catch { /* ignore */ }
+  document.documentElement.classList.toggle('big', v);
+  return v;
+}
+bigText();
+$('me-big').onchange = () => bigText($('me-big').checked);
+$('b-me-id').onclick = async () => {
+  $('e-me-id').textContent = '';
+  try {
+    const r = await run('memberSetId', { idNumber: $('me-id').value }, 'Saving…');
+    ME.idLast4 = r.last4; renderMe();
+  } catch (e) { fail('e-me-id', e); }
+};
 
 /* The "received" screen after a payment or a support request. */
 function done(h, box, what, next) {

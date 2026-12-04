@@ -43,6 +43,7 @@
   <h1 tabindex="-1">How can we help?</h1>
   <div class="langrow hide" id="langrow"><label for="lang">Language · Ulimi · Puo</label><select id="lang"></select></div>
   <div class="paynow hide" id="paynow" role="note"></div>
+  <div class="note hide" id="outbox" role="status"></div>
   <div class="welcome hide" id="welcome" role="note"><b>Welcome to the new member page.</b> It is faster and works on any phone. Sign in with the same BP number, cellphone and secret code as before. Tip: add it to your home screen so it opens like an app.<button type="button" class="wx" id="welcome-x" aria-label="Close this message">×</button></div>
   <p class="lead">Choose what you want to do.</p>
   <div class="notice hide" id="notice" role="note"></div>
@@ -326,6 +327,16 @@
   <h1 tabindex="-1">My details</h1>
   <dl class="kv" id="me-kv"></dl>
   <p class="hint">To change your name or cellphone number, speak to an admin.</p>
+  <h2 class="sech">Writing size</h2>
+  <label class="check"><input type="checkbox" id="me-big"><span>Bigger writing</span></label>
+  <p class="hint">Makes the words and buttons bigger on this phone.</p>
+  <h2 class="sech">ID number</h2>
+  <p class="ok hide" id="me-idnow"></p>
+  <label for="me-id">Your ID number (optional)</label>
+  <input id="me-id" inputmode="numeric" maxlength="13" autocomplete="off">
+  <p class="hint">We keep only a scrambled copy and the last 4 digits. It helps us make sure nobody is a member twice.</p>
+  <div class="err" id="e-me-id" role="alert"></div>
+  <button class="btn alt" type="button" id="b-me-id">Save ID number</button>
   <h2 class="sech">Colours</h2>
   <div id="lookpick"></div>
   <p class="hint">Saved on this phone. Your group chooses the colours you start with.</p>

@@ -22,6 +22,7 @@ export const payoutEntryId = (requestNo) => `out-${requestNo}`;
 export const payoutFeeEntryId = (requestNo) => `out-${requestNo}-fee`;
 export const otherEntryId = (no) => `oth-${no}`;
 export const creditEntryId = (bp, atMs) => `crd-${bp}-${atMs}`;
+export const refundEntryId = (bp, atMs) => `ref-${bp}-${atMs}`;
 
 /**
  * Credit an admin added by hand for money a member paid, with no payment behind it (before 1.48.4 "Add credit" allowed that).
@@ -146,6 +147,6 @@ export function ledgerCheck(entries, payments, requests) {
     const e = byId.get(id);
     if (!e) missing.push(id); else if (Number(e.amount) !== amt) wrong.push(id);
   }
-  for (const e of entries) if (e.kind !== 'other' && e.kind !== 'credit' && !want.has(e.id)) extra.push(e.id);
+  for (const e of entries) if (e.kind !== 'other' && e.kind !== 'credit' && e.kind !== 'refund' && !want.has(e.id)) extra.push(e.id);
   return { ok: !missing.length && !wrong.length && !extra.length, missing, wrong, extra };
 }
