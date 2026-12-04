@@ -153,7 +153,7 @@ async function loadTodo() {
   const sortT = (x, k) => x.sort((m, n) => ((m[k] && m[k].toMillis ? m[k].toMillis() : 0) - (n[k] && n[k].toMillis ? n[k].toMillis() : 0)));
   S.todo = { approvals: sortT(a.docs.map((d) => d.data()), 'submittedAt'), requests: sortT(r.docs.map((d) => d.data()), 'receivedAt'), payments: p ? sortT(p.docs.map((d) => d.data()), 'receivedAt') : [], codes: c ? sortT(c.docs.map((d) => d.data()), 'at') : [], credits: k ? sortT(k.docs.map((d) => d.data()), 'at') : [], doubles: dbl ? dbl.open : [] };
   S.dblDone = dbl ? dbl.done : [];
-  if (S.todo.requests.some((x) => x.status === 'approved')) await loadRoster().catch(() => {});
+  if (S.todo.requests.some((x) => x.status === 'approved') || (S.todo.approvals.length && !(S.roster || []).length)) await loadRoster().catch(() => {}); // payout figures; "List after: N of 14"
   updateTitle();
   return S.todo;
 }
@@ -217,7 +217,7 @@ async function home() {
     <h2 class="sec">Today</h2>
     ${(full() ? t.payments.length + openCodes().length : 0) + t.approvals.length + t.requests.length ? '' : `<div class="card alldone"><span class="adk" aria-hidden="true">🎉</span><div><b>All done for today</b><p class="muted" style="margin:2px 0 0">Nothing is waiting. Thank you, ${esc(first(S.me.name))}.</p></div></div>`}
     <div class="today">
-      ${today('payments', 'i-pay', 'Payments to check', t.payments.length, 'fin')}
+      ${today('payments', 'i-pay', `Payments to check${t.payments.some((x) => x.seenOnStatement) ? ` <span class="muted">· ${t.payments.filter((x) => x.seenOnStatement).length} in the bank</span>` : ''}`, t.payments.length, 'fin')}
       ${today('approvals', 'i-family', 'Family changes', t.approvals.length)}
       ${today('requests', 'i-candle', 'Support requests', t.requests.length)}${full() && openCodes().length ? today('codes', 'i-chat', 'Code requests', openCodes().length) : ''}${full() && (S.todo.credits || []).length ? today('credits', 'i-coins', 'Credit changes', S.todo.credits.length, 'fin') : ''}${full() && (S.todo.doubles || []).length ? today('doubles', 'i-coins', 'Possible doubles', S.todo.doubles.length, 'fin') : ''}</div>
     ${full() ? '<div id="curcall"></div>' : ''}
@@ -291,9 +291,34 @@ function renderTodo() {
   if (S.tab === 'approvals') { box.innerHTML = appGroups(list); return; }
   if (S.tab === 'doubles') { box.classList.remove('splitmode'); box.innerHTML = dblList(list); return; }
   box.classList.toggle('splitmode', S.tab === 'payments' && wide());
-  if (S.tab === 'payments' && wide()) { box.innerHTML = paySplit(list); loadThumbs(); autoReadProofs(); return; }
-  box.innerHTML = list.map((x, i) => (S.tab === 'payments' ? payCard(x, i) : S.tab === 'codes' ? codeCard(x, i) : S.tab === 'credits' ? creditCard(x, i) : reqCard(x, i))).join('');
-  if (S.tab === 'payments') { loadThumbs(); autoReadProofs(); }
+  const onBank = S.tab === 'payments' ? seenToConfirm() : [];
+  const bankBar = onBank.length ? `<div class="card onbankbar"><p><b>${onBank.length} ${onBank.length === 1 ? 'payment is' : 'payments are'} in the bank</b>: seen on the statement in the money check.</p><button class="btn" type="button" id="seen-go">Confirm the ${onBank.length} on the statement</button></div>` : '';
+  if (S.tab === 'payments' && wide()) { box.innerHTML = bankBar + paySplit(list); seenWire(); loadThumbs(); autoReadProofs(); return; }
+  box.innerHTML = bankBar + list.map((x, i) => (S.tab === 'payments' ? payCard(x, i) : S.tab === 'codes' ? codeCard(x, i) : S.tab === 'credits' ? creditCard(x, i) : reqCard(x, i))).join('');
+  if (S.tab === 'payments') { seenWire(); loadThumbs(); autoReadProofs(); }
+}
+/** Waiting payments the bank statement shows arrived, that this admin may confirm (not cash they recorded themselves). */
+function seenToConfirm() {
+  const me = String(S.me.email || '').toLowerCase();
+  return (S.todo.payments || []).filter((x) => x.seenOnStatement && String(x.recordedBy || '').toLowerCase() !== me);
+}
+function seenWire() { const b = $('seen-go'); if (b) b.onclick = confirmSeen; }
+/** "Confirm the N on the statement": the statement decides. One by one on the server, with the usual 5-second undo first. */
+async function confirmSeen() {
+  const items = seenToConfirm(); if (!items.length) return;
+  if (!(await askSure(`Confirm ${items.length} ${items.length === 1 ? 'payment' : 'payments'} that the bank statement shows: ${items.map((x) => x.no).join(', ')}?`, `Confirm ${items.length}`))) return;
+  const before = S.todo.payments.slice();
+  S.todo.payments = before.filter((x) => !items.includes(x)); renderTodo(); updateTitle();
+  queueUndo(`Confirming ${items.length}…`,
+    async () => {
+      let ok = 0; const bad = [];
+      for (const x of items) {
+        try { const r = await run('adminDecidePayment', { no: x.no, decision: 'confirmed' }, false); ok += 1; if (r && r.thanks) addThanks(r.thanks); } catch (e) { bad.push(`${x.no}: ${e.message}`); }
+      }
+      toast(`${ok} confirmed${bad.length ? `, ${bad.length} not done` : ''}.`);
+      if (bad.length) { failNote(bad.join(' · ')); await loadTodo(); if ($('todolist')) renderTodo(); updateTitle(); }
+    },
+    () => { S.todo.payments = before; renderTodo(); updateTitle(); });
 }
 /* ---------- payments on a laptop: the list on the left, the chosen payment on the right, keys C and R ---------- */
 const WIDE = typeof matchMedia === 'function' ? matchMedia('(min-width: 900px)') : null;
@@ -304,7 +329,7 @@ function paySplit(list) {
   S.sel = Math.max(0, Math.min(S.sel, list.length - 1));
   const x = list[S.sel];
   claimPay(x);
-  const row = (p, i) => `<button type="button" class="srow${i === S.sel ? ' on' : ''}" data-sel="${i}" aria-current="${i === S.sel}"><b>${esc(p.no)} · ${R(p.amount)}</b><span class="muted">${esc(p.bp)} · ${esc(p.member)}</span>${checkingNow(p) ? `<span class="chip warn">${esc(p.checking.by)} is checking</span>` : ''}</button>`;
+  const row = (p, i) => `<button type="button" class="srow${i === S.sel ? ' on' : ''}" data-sel="${i}" aria-current="${i === S.sel}"><b>${esc(p.no)} · ${R(p.amount)}</b><span class="muted">${esc(p.bp)} · ${esc(p.member)}</span>${p.seenOnStatement ? '<span class="chip ok">In the bank</span>' : ''}${checkingNow(p) ? `<span class="chip warn">${esc(p.checking.by)} is checking</span>` : ''}</button>`;
   return `<div class="split"><div class="slist" aria-label="Payments to check">${list.map(row).join('')}</div>
     <div class="sdetail">${payCard(x, S.sel)}<p class="muted keys">Keys: <kbd>C</kbd> confirm · <kbd>R</kbd> reject · <kbd>Z</kbd> undo · <kbd>↑</kbd> <kbd>↓</kbd> another payment</p></div></div>`;
 }
@@ -313,6 +338,8 @@ function claimPay(x) {
   if (!x || claimPay.last === x.no) return; claimPay.last = x.no;
   run('adminChecking', { no: x.no }, false).then((r) => { if (r && r.by) toast(`${r.by} opened this payment ${ago(r.at)}. Maybe check a different one.`); }).catch(() => {});
 }
+/** On a phone there is no "shown on the right": opening a payment's proof (or reading it) counts as opening the payment. */
+function phoneClaim(x) { if (x && S.cur === 'todo' && S.tab === 'payments' && !wide()) claimPay(x); }
 function selPay(i) {
   const n = S.todo.payments.length; if (!n) return;
   S.sel = Math.max(0, Math.min(i, n - 1)); renderTodo();
@@ -429,6 +456,7 @@ function payCard(x, i) {
     ${proof}
     <p class="pfor">${x.plan ? '' : `<b>${esc((x.items || []).map(itemText).join(', '))}</b><br>`}Paid ${esc(x.paidOn || '')}${x.method ? ' · ' + esc(methodLabel(x.method)) : ''}</p>
     <p class="muted pgrey">${esc(x.no)} · ${esc(x.bp)}${!x.plan && x.from && x.from !== x.member ? ' · From ' + esc(x.from) : ''} · Sent ${esc(fmtWhen(x.receivedAt))}</p>
+    ${x.seenOnStatement ? `<p class="onbank">✓ In the bank: seen on the statement ${esc(x.seenOnStatement.from)} to ${esc(x.seenOnStatement.to)}${x.seenOnStatement.by ? ` (checked by ${esc(x.seenOnStatement.by)})` : ''}</p>` : ''}
     <div id="pw${i}">${payWarn(x)}</div>
     ${checkingNow(x) ? `<p class="chk">👀 ${esc(x.checking.by)} is checking this (${esc(ago(x.checking.at))})</p>` : ''}
     ${x.plan ? `${planHtml(x.plan, S.soc.levy)}${x.recordedBy ? `<p class="psrc">${esc(sourceText(x))}${x.bankRef ? ` · Name on the bank: ${esc(x.bankRef)}` : ''}</p>` : ''}` : x.checks ? `<div class="warn">${esc(x.checks)}</div>` : ''}
@@ -525,9 +553,17 @@ function dismissCode(i) {
   const x = S.todo.codes[i]; if (!x) return;
   run('adminMember', { bp: x.bp, op: 'dismissCodeRequest' }, 'Closing…').then(() => { S.todo.codes.splice(i, 1); renderTodo(); updateTitle(); }, (e) => toast(e.message));
 }
+/** How long the member's family list would be once this change (and the ones before it for the same member) is approved. */
+function listAfter(x, i) {
+  const e = (S.roster || []).find((r) => r.bp === x.bp); if (!e) return null;
+  const step = (y) => (y.kind === 'remove' ? -1 : 1);
+  const before = (S.todo.approvals || []).slice(0, i).filter((y) => y.bp === x.bp).reduce((a, y) => a + step(y), 0);
+  return Math.max(0, Number(e.fam || 0) + before + step(x));
+}
 function appCard(x, i) {
+  const n = listAfter(x, i);
   return `<div class="card"><h2 style="margin-top:0">${esc(x.person.name)}</h2>
-    ${kv([['Member', x.bp + ' · ' + x.member], ['Relationship', x.person.relationship], ['As', x.person.role === 'next-of-kin' ? 'Next of kin' : 'Dependant'], ...(x.person.cell ? [['Cellphone', x.person.cell]] : []), ['Keyed in by', x.keyedBy], ['Sent', fmtWhen(x.submittedAt)]])}
+    ${kv([['Member', x.bp + ' · ' + x.member], ['Relationship', x.person.relationship], ['As', x.person.role === 'next-of-kin' ? 'Next of kin' : 'Dependant'], ...(x.person.cell ? [['Cellphone', x.person.cell]] : []), ['Keyed in by', x.keyedBy], ['Sent', fmtWhen(x.submittedAt)], ...(n ? [['List after', `${n} of 14${n > 14 ? ' (too many: the list holds 14)' : ''}`]] : [])])}
     <button class="btn bad" type="button" data-app="${i}" data-ok="0">Reject</button>${swipe('app', i, '1', 'Slide to approve')}</div>`;
 }
 function reqCard(x, i) {
@@ -844,6 +880,10 @@ async function curCallLine() {
   let open = [];
   try { open = (await getDocs(query(collection(db, sp() + '/calls'), where('open', '==', true)))).docs.map((d) => d.data()); } catch (e) { return; }
   if (!$('curcall')) return;
+  // Home shows only the contributions still running: once the due date has passed (or the family is paid and it is past due),
+  // it is left to Contributions, where the members who still owe it are followed up.
+  const ms = (t) => (t && t.toMillis ? t.toMillis() : t ? new Date(t).getTime() : 0);
+  open = open.filter((c) => !(ms(c.due) > 0 && ms(c.due) < Date.now()));
   box.innerHTML = open.map((c) => {
     const liable = S.roster.filter((e) => owesCall(e, c)), owe = liable.filter((e) => !(e.pc || []).includes(c.id)).length, done = liable.length - owe;
     const pct = liable.length ? Math.round(100 * done / liable.length) : 0;
@@ -1159,16 +1199,17 @@ function renderMoney(res, parsed, fig) {
       ${fig.advance ? `${row('Advance received, all time', R(fig.advance.receivedMember + fig.advance.receivedAdmin - fig.advance.removed))}${row('− Used on calls', R(fig.advance.used))}${row('= Still held for members', R(fig.advance.left + fig.advance.leftReturn), fig.advance.balanced ? '' : ' <span class="chip bad">Credit records differ</span>')}` : ''}</div>
     <h2 class="sec">To check</h2>${MC_GROUPS.map(([k, name]) => `<details class="card fold"${k === 'W' && g.W.length ? ' open' : ''}><summary><h2>${esc(name)} <span class="chip ${!g[k].length || k === 'S' ? 'ok' : 'warn'}">${g[k].length} · ${R(g[k].reduce((a, x) => a + x.amount, 0))}</span></h2></summary>${g[k].length ? g[k].slice(0, 150).map((x, i) => `<div class="mcrow" data-mc="${k}${i}"><p><b>${esc(x.bp)} ${esc(x.member)}</b> · ${R(x.amount)} · ${esc(fmtDate(x.date))}<br><span class="muted">${esc(x.line)}</span>${x.have ? `<br><span class="muted">App: ${esc(x.have)}</span>` : ''}<br>${esc(x.todo)}</p>${(x.could || []).length ? `<div class="could"><p class="muted">Could be (no bank line yet, similar amount, same or next day):</p>${x.could.map((c, j) => `<div class="urow"><span><b>${esc(c.no)}</b> · ${esc(c.bp)} ${esc(c.member)} · ${R(c.amount)} · ${esc(fmtDate(c.date))} · ${esc(methodLabel(c.method))}${c.time ? ` · proof ${esc(c.time)}` : ''}${c.ref ? ` · "${esc(c.ref)}"` : ''}</span><button class="mini" type="button" data-mcpair="${k}${i}:${j}">Yes, this is it</button></div>`).join('')}</div>` : ''}${k === 'S' ? (x.saved ? `<button class="link inl" type="button" data-mcundo="${k}${i}">Put back on the list</button>` : '') : k === 'W' ? '' : `<button class="mini alt" type="button" data-mcdone="${k}${i}">Dealt with…</button>`}</div>`).join('') : '<p class="muted">Nothing here.</p>'}</details>`).join('')}
     <div class="row tools"><button class="btn alt" type="button" id="mc-csv">Download the work list (Excel)</button>
-    ${res.matched.length ? `<button class="btn" type="button" id="mc-seen">Save this check (${res.matched.length} matched lines)</button>` : ''}</div>
+    ${res.matched.length || (res.waitSeen || []).length ? `<button class="btn" type="button" id="mc-seen">Save this check (${res.matched.length + g.W.length} matched lines)</button>` : ''}</div>
     <p class="muted">"Save this check" remembers the matched lines and marks their payments as seen, so the next check only shows what is new. "Dealt with…" saves your note on one line. Nothing about the money changes.</p>`;
   $('mc-csv').onclick = () => downloadCsv('Money check', ['Group', 'Date', 'Bank line or app record', 'Amount (R)', 'BP number', 'Member', 'What the app has', 'What to do'], worklist);
   if ($('mc-seen')) $('mc-seen').onclick = async () => {
-    if (!(await askSure(`Remember ${res.matched.length} matched lines and mark ${res.seen.length} payments as seen on the statement?`, 'Save this check'))) return;
+    const wait = res.waitSeen || [], nos = [...res.seen, ...wait];
+    if (!(await askSure(`Remember ${res.matched.length} matched lines and mark ${nos.length} payments as seen on the statement?${wait.length ? ` ${wait.length} of them still wait for a check: To do will show they are in the bank.` : ''}`, 'Save this check'))) return;
     const lines = res.matched.map((m) => ({ key: m.key, d: m.line.d, desc: m.line.desc, amount: m.line.in, payNos: m.nos, bp: 'BP-' + String(m.n).padStart(4, '0') }));
     try {
       busy(true, 'Saving…');
       for (let i = 0; i < lines.length; i += 500) await run('adminSettleLines', { lines: lines.slice(i, i + 500) }, false);
-      const r = res.seen.length ? await run('adminMarkSeen', { nos: res.seen.slice(0, 600), from: res.from, to: res.to }, false) : { marked: 0 };
+      const r = nos.length ? await run('adminMarkSeen', { nos: nos.slice(0, 600), from: res.from, to: res.to }, false) : { marked: 0 };
       toast(`Saved: ${lines.length} lines remembered, ${r.marked} payments marked as seen.`); $('mc-seen').remove();
     } catch (e) { toast(e.message); } finally { busy(false); }
   };
@@ -1504,8 +1545,21 @@ async function reportView() {
 async function logView() {
   busy(true);
   let rows = [];
-  try { rows = (await getDocs(query(collection(db, sp() + '/log'), orderBy('at', 'desc'), limit(150)))).docs.map((d) => d.data()); } catch (e) { toast(e.message); } finally { busy(false); }
-  view(`<section>${back()}<h1>Activity log</h1><div class="card">${rows.map((r) => `<p><b>${esc(fmtWhen(r.at))}</b> · ${esc(r.admin)}: ${esc(r.action)}${r.details ? ' · <span class="muted">' + esc(r.details) + '</span>' : ''}</p>`).join('') || '<p class="muted">Nothing yet.</p>'}</div></section>`);
+  try { rows = (await getDocs(query(collection(db, sp() + '/log'), orderBy('at', 'desc'), limit(400)))).docs.map((d) => d.data()); } catch (e) { toast(e.message); } finally { busy(false); }
+  // A filter: words (a BP number, a payment number, an action) and which admin, over the latest 400 entries.
+  const admins = [...new Set(rows.map((r) => r.admin).filter(Boolean))].sort();
+  view(`<section>${back()}<h1>Activity log</h1>
+    <div class="card logf"><label for="lg-q">Find</label><input id="lg-q" type="search" placeholder="BP, payment number or action" autocomplete="off">
+    <label for="lg-a">Admin</label><select id="lg-a"><option value="">Everyone</option>${admins.map((a) => `<option>${esc(a)}</option>`).join('')}</select>
+    <p class="muted" id="lg-n" aria-live="polite"></p></div>
+    <div class="card" id="lg-list"></div></section>`);
+  const paint = () => {
+    const q = $('lg-q').value.trim().toLowerCase(), a = $('lg-a').value;
+    const hit = rows.filter((r) => (!a || r.admin === a) && (!q || `${r.action} ${r.details || ''} ${r.admin}`.toLowerCase().includes(q)));
+    $('lg-n').textContent = q || a ? `${hit.length} of the latest ${rows.length}` : `The latest ${rows.length}`;
+    $('lg-list').innerHTML = hit.map((r) => `<p><b>${esc(fmtWhen(r.at))}</b> · ${esc(r.admin)}: ${esc(r.action)}${r.details ? ' · <span class="muted">' + esc(r.details) + '</span>' : ''}</p>`).join('') || `<p class="muted">${rows.length ? 'Nothing matches.' : 'Nothing yet.'}</p>`;
+  };
+  $('lg-q').oninput = paint; $('lg-a').onchange = paint; paint();
 }
 function addView() {
   view(`<section>${back()}<h1>Add a member</h1><div class="card">
@@ -2042,7 +2096,7 @@ document.addEventListener('click', (ev) => {
   if (d.remind) { const [callId, bp] = d.remind.split('|'); run('adminMarkReminded', { callId, bp }, false).then(() => { t.textContent = 'Reminded ✓'; t.classList.add('done'); }, () => {}); return; }
   if (d.tab && t.closest('.tabs')) { S.tab = d.tab; return renderTodo(); }
   if (d.bp) { S.navOn = 'find'; trackView(S.sid, 'a', 'member'); pushNav({ m: d.bp }); return memberView(d.bp); }
-  if (d.file) return openFile(d.file);
+  if (d.file) { phoneClaim(S.todo && (S.todo.payments || []).find((p) => p.file === d.file)); return openFile(d.file); }
   if (d.credit != null) return decideCredit(Number(d.credit), d.ok === '1');
   if (d.codesend != null) return sendCode(Number(d.codesend));
   if (d.codeno != null) return dismissCode(Number(d.codeno));
@@ -2057,7 +2111,7 @@ document.addEventListener('click', (ev) => {
   if (d.dproof) return dblProof(d.dproof);
   if (d.filter != null) { S.filter = S.filter === d.filter ? '' : d.filter; return findView($('fq') ? $('fq').value : ''); }
   if (d.pp != null || d.pap != null || d.ppd != null) return payoutAct(d, t);
-  if (d.readproof != null) return readProofFor(Number(d.readproof), t);
+  if (d.readproof != null) { phoneClaim(S.todo && S.todo.payments[Number(d.readproof)]); return readProofFor(Number(d.readproof), t); }
   if (d.notice != null) { const x = S.todo.requests[Number(d.notice)]; if (x) { pushNav({ v: 'picture' }); deathNoticeView(x); } return; }
   if (d.prog) { pushNav({ v: 'picture' }); return progressView(d.prog, Number(d.got) || 0); }
   if (d.thanks) { pushNav({ v: 'picture' }); return thanksView(d.thanks); }

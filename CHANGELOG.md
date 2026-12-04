@@ -2,6 +2,23 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.61.0] - 2026-12-04
+
+### Added
+- Statement marks in To do. "Save this check" in the money check now also marks payments that are still waiting for a check when the bank statement shows the money arrived. Their card says "✓ In the bank: seen on the statement …", Home shows how many of the payments to check are in the bank, and Payments has "Confirm the N on the statement" (with the usual 5-second undo; cash an admin recorded themselves still needs a different admin).
+- A Help screen for members (Help and questions, on the start page and once signed in): the questions people ask, WhatsApp an admin, the how-to videos and the privacy notice.
+- The start page: Join and Sign in as the two big buttons, and two more answers (how much the family receives, who can be on the family list).
+- Find my BP number: "Sign in with it" next to the number found, with the BP number and cellphone filled in.
+- My family, when family lists are closed: a WhatsApp an admin button.
+- Family changes in To do show "List after: N of 14".
+- A filter on the activity log: words (a BP number, a payment number, an action) and which admin.
+
+### Changed
+- Home shows only the contributions still running. Once a contribution's due date has passed, it is no longer on Home; it stays under Contributions, where the members who still owe it are followed up.
+- A paused member's "Pay now" card shows the registration fee and the contributions they owe, with the total, instead of only the fee.
+- On a phone, opening a payment's proof (or reading it) tells the other admins "… is checking this", as it already did on a laptop.
+- The figures on the start page are written with a space (R15 000).
+
 ## [1.60.0] - 2026-12-03
 
 ### Added

@@ -189,7 +189,7 @@ export function reconcile({ parsed, figures, roster, coverFrom }) {
     const row = { date: l.d, line: l.desc, amount: l.in, bp: label(member), member: nameOf.get(member) || '', have: member ? have(member) : '', key: l.key };
     // A payment still waiting for a check: the bank has it, so it can be confirmed.
     const w = any ? take(l, r.members, waitingBy) : null;
-    if (w) { w.ps.forEach((p) => { p.seenNow = l; }); groups.W.push({ ...row, bp: label(w.n), member: nameOf.get(w.n) || '', have: w.ps.map((p) => `${p.no} R${p.amount}`).join(', '), todo: `In the bank: ${w.ps.map((p) => p.no).join(' and ')} can be confirmed` }); continue; }
+    if (w) { w.ps.forEach((p) => { p.seenNow = l; }); groups.W.push({ ...row, bp: label(w.n), member: nameOf.get(w.n) || '', nos: w.ps.map((p) => p.no), have: w.ps.map((p) => `${p.no} R${p.amount}`).join(', '), todo: `In the bank: ${w.ps.map((p) => p.no).join(' and ')} can be confirmed` }); continue; }
     if (!any) groups.C.push({ ...row, todo: 'Payer not identified: find the member (check the account or the reference)' });
     else if (!member) groups.C.push({ ...row, todo: `More than one member has this name (${r.members.map(label).join(', ')}): check the proof or ask` });
     else if (feeLike(l.in) && feeMembers.has(member)) groups.B.push({ ...row, todo: `Second registration fee: refund it, or add R${reg} as credit` });
@@ -237,6 +237,8 @@ export function reconcile({ parsed, figures, roster, coverFrom }) {
   const inAfter = sum(after.map((l) => l.in)), feeAfter = sum(after.filter((l) => l.in > 0 && feeLike(l.in)).map((l) => l.in));
   return {
     from, to, groups, matched, seen: [...new Set(matched.flatMap((m) => m.nos))].filter((no) => pays.some((p) => p.no === no)),
+    // Payments still waiting for a check that the statement shows arrived: marked on To do, so an admin can confirm them.
+    waitSeen: [...new Set(groups.W.flatMap((x) => x.nos || []))],
     totals: {
       bankIn, appPaid, adminCredit, unrecorded: r2(bankIn - appPaid - adminCredit),
       bankFees, appFees, bankContrib: r2(bankIn - bankFees), appContrib: r2(appPaid - appFees + adminCredit),

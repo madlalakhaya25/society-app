@@ -388,3 +388,8 @@ ul.plan li b{display:inline-block;width:1.4em}
 .dside .btn{margin-top:6px}
 .bad-t{color:var(--bad)}
 @media (min-width:600px){.dpair{grid-template-columns:1fr 1fr}}
+
+/* Payments the bank statement shows arrived (money check, Save this check) */
+.onbank{margin:6px 0;color:var(--ok);font-weight:600}
+.onbankbar{border-left:4px solid var(--ok)}.onbankbar p{margin:0 0 8px}
+.logf input,.logf select{margin-bottom:8px}

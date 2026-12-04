@@ -55,10 +55,6 @@ details.how video{display:block;width:100%;max-width:360px;height:auto;margin:0 
 .notice .ni{font-size:22px}
 .welcome .wx,.notice .wx{position:absolute;top:2px;right:2px;width:44px;height:44px;border:0;border-radius:10px;background:transparent;font-size:24px;line-height:1;color:inherit;cursor:pointer}
 .kept{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px;background:var(--info-bg);border:1px solid var(--info-line);border-radius:12px;padding:12px 14px;margin:14px 0 4px}
-.signcard{display:flex;gap:12px;align-items:center;justify-content:space-between;background:var(--card);border:2px solid var(--navy);border-radius:14px;padding:14px 16px;margin:0 0 14px}
-.signcard b{display:block;color:var(--navy);font-size:18px}
-.signcard span{display:block;color:var(--muted);font-size:15px;margin-top:2px}
-.signcard .btn{width:auto;flex:none;padding:12px 22px;margin:0}
 
 /* Form fields */
 .field{margin-top:22px}
@@ -285,9 +281,7 @@ a.btn{text-decoration:none;padding-top:12px}
   header .t{font-size:18px}
   header .in{gap:10px;padding:10px 12px}
   header .hsign{padding:0 8px}
-  .signcard{flex-direction:column;align-items:stretch}
-  .signcard .btn{width:100%}
-}
+    }
 /* Computers and bigger screens (phones are unchanged) */
 @media (min-width:900px){
   header .in{max-width:1080px;padding:18px 32px}
@@ -322,3 +316,9 @@ ul.plan li{padding:2px 0}
 ul.plan li b{display:inline-block;width:1.4em}
 .pl-ok b{color:var(--ok)}.pl-no b{color:var(--bad)}.pl-ahead b,.pl-fund b{color:var(--navy)}
 .pl-no{font-weight:700}
+
+/* The start page: Join and Sign in, the two things people come for */
+.front2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0 4px}.front2 .btn{margin:0}
+.front2h{margin:0 0 10px}
+@media (max-width:340px){.front2{grid-template-columns:1fr}}
+.faq p{margin:0 0 12px}

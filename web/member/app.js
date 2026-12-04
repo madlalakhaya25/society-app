@@ -32,6 +32,7 @@ function show(v) {
   document.querySelectorAll('section.card').forEach((s) => s.classList.toggle('hide', s.id !== 'v-' + v));
   if (v === 'join') paintJoin();
   if (v === 'how') paintHow();
+  if (v === 'help') paintHelp();
   const h = document.querySelector('#v-' + v + ' h1'); if (h) h.focus();
   window.scrollTo(0, 0);
   backTop(v); histPush(v);
@@ -141,7 +142,6 @@ $('signout').onclick = () => {
 };
 async function renderAcct() {
   const box = $('acct');
-  $('signcard').classList.toggle('hide', !!member.token);
   $('front').classList.toggle('hide', !!member.token); if (!member.token) paintFront();
   $('mebtn').classList.toggle('hide', !member.token); $('mebtn').textContent = member.token && ME ? ME.bp : t('My details');
   ['tile-me', 'tile-hist'].forEach((id) => $(id).classList.toggle('hide', !member.token));
@@ -195,8 +195,15 @@ async function renderAcct() {
 function renderPayNow({ fee, paid, pending, owedCalls }) {
   const box = $('paynow'), day = (t) => (ms(t) ? new Date(ms(t)).toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' }) : '');
   let text = '';
-  if (fee && !paid && !pending.has('REG')) { const d = day((ME.regFee || {}).due); text = t('R{amount} registration fee.', { amount: SOC.regFee }) + (d ? ' ' + t('Due {date}.', { date: d }) : ''); }
-  else if (owedCalls.length) { const c = owedCalls[0], d = day(c.due); text = t('R{amount} contribution for the late {who}.', { amount: c.amount || SOC.levy, who: c.person }) + (d ? ' ' + t('Due {date}.', { date: d }) : '') + (owedCalls.length > 1 ? ' ' + t('And {n} more.', { n: owedCalls.length - 1 }) : ''); }
+  if (fee && !paid && !pending.has('REG')) {
+    const d = day((ME.regFee || {}).due); text = t('R{amount} registration fee.', { amount: SOC.regFee }) + (d ? ' ' + t('Due {date}.', { date: d }) : '');
+    // A paused member usually owes a contribution too: show it here as well, with the total, so they pay both at once.
+    if (owedCalls.length) {
+      const sum = owedCalls.reduce((a, c) => a + Number(c.amount || SOC.levy || 0), 0);
+      text += ' ' + (owedCalls.length === 1 ? t('Also R{amount} for the late {who}.', { amount: sum, who: owedCalls[0].person }) : t('Also {n} contributions, R{amount}.', { n: owedCalls.length, amount: sum }))
+        + ' ' + t('Total: R{amount}.', { amount: sum + Number(SOC.regFee || 0) });
+    }
+  } else if (owedCalls.length) { const c = owedCalls[0], d = day(c.due); text = t('R{amount} contribution for the late {who}.', { amount: c.amount || SOC.levy, who: c.person }) + (d ? ' ' + t('Due {date}.', { date: d }) : '') + (owedCalls.length > 1 ? ' ' + t('And {n} more.', { n: owedCalls.length - 1 }) : ''); }
   if (!text) { box.classList.add('hide'); return; }
   box.innerHTML = `<p>${esc(text)}</p><button class="btn" type="button" data-go="pay">Pay now</button>`;
   box.classList.remove('hide');
@@ -305,11 +312,26 @@ $('b-signin').onclick = async () => {
     ME = null; await needMember(NEXT);
   } catch (e) { fail('e-signin', e); offerHelp(); }
 };
+/** The society's help number (empty if it has none), asked once. */
+async function helpCell() {
+  if (HELP === null) { try { HELP = (await call('helpInfo', { sid: SID })).helpCell || ''; } catch { return ''; } }
+  return HELP;
+}
+/** Point a "WhatsApp an admin" button at the help number with a first message; hidden when the society has no help number. */
+async function waAdmin(id, text) {
+  const n = await helpCell(), a = $(id); if (!a) return false;
+  a.classList.toggle('hide', !n);
+  if (n) a.href = `https://wa.me/27${n.slice(1)}?text=${encodeURIComponent(text)}`;
+  return !!n;
+}
+function paintHelp() {
+  const who = ME ? ` My BP number is ${ME.bp}.` : '';
+  waAdmin('help-wa', `Sawubona, I need help with the member page.${who}`).then((ok) => $('help-nowa').classList.toggle('hide', ok));
+}
 /** After a failed sign-in: a WhatsApp button to the society's help number (hidden if the society has not set one). The error message stays as it is. */
 let HELP = null;
 async function offerHelp() {
-  try { if (HELP === null) HELP = (await call('helpInfo', { sid: SID })).helpCell || ''; } catch { return; }
-  if (!HELP) return;
+  if (!(await helpCell())) return;
   const typed = $('in-bp').value.trim(), digits = typed.replace(/\D/g, ''), bp = digits ? 'BP-' + digits.slice(0, 6).padStart(4, '0') : typed.slice(0, 12);
   const text = `Sawubona, I cannot sign in to the member page. My BP number is ${bp}.`;
   $('b-help').href = `https://wa.me/27${HELP.slice(1)}?text=${encodeURIComponent(text)}`; $('b-help').classList.remove('hide');
@@ -395,6 +417,7 @@ function renderFamilyForm() {
   $('fam-open').classList.toggle('hide', !open);
   $('fam-closed').classList.toggle('hide', open || locked);
   $('fam-locked').classList.toggle('hide', !locked);
+  if (locked) waAdmin('fam-wa', `Sawubona, I would like to change my family list. My BP number is ${ME.bp}.`);
   const note = $('fam-locknote');
   note.classList.toggle('hide', locked || !lockAt());
   if (lockAt() && !locked) note.textContent = `Family lists close on ${new Date(lockAt() - 60000).toLocaleDateString(locale(), { day: 'numeric', month: 'long' })} at ${new Date(lockAt() - 60000).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })}. After that only admins can add or change people.`;
@@ -458,8 +481,9 @@ async function joinFacts() {
 }
 async function paintFront() {
   const j = await joinFacts(); if (!j.levy && !j.regFee) return;
+  const R = (n) => 'R' + String(Math.round(Number(n))).replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0'); // R15 000, as written in South Africa
   const f = (n, label) => `<div class="fact"><b>${n}</b><span>${t(label)}</span></div>`;
-  $('facts').innerHTML = (j.regFee ? f('R' + j.regFee, 'once, to join') : '') + (j.levy ? f('R' + j.levy, 'when a death is approved') : '') + (j.payout ? f('R' + j.payout, 'up to, for the family') : '') + f(j.family || 14, 'people on your family list');
+  $('facts').innerHTML = (j.regFee ? f(R(j.regFee), 'once, to join') : '') + (j.levy ? f(R(j.levy), 'when a death is approved') : '') + (j.payout ? f(R(j.payout), 'up to, for the family') : '') + f(j.family || 14, 'people on your family list');
 }
 async function paintJoin() {
   const j = await joinFacts();
@@ -771,7 +795,12 @@ $('b-find').onclick = async () => {
   $('e-find').textContent = ''; $('fd-out').classList.add('hide');
   try {
     const r = await run('findMyNumber', { sid: SID, cell: $('fd-cell').value, surname: $('fd-sur').value }, 'Looking…');
-    $('fd-out').innerHTML = r.found.map((x) => `<p>${esc(x.name)}: <span class="receipt">${esc(x.bp)}</span></p>`).join(''); $('fd-out').classList.remove('hide');
+    $('fd-out').innerHTML = r.found.map((x) => `<p>${esc(x.name)}: <span class="receipt">${esc(x.bp)}</span></p><button class="btn" type="button" data-signbp="${esc(x.bp)}">${esc(t('Sign in with it'))}</button>`).join(''); $('fd-out').classList.remove('hide');
+    // Straight on to sign in with the number just found: BP and cellphone filled in, only the secret code left to type.
+    $('fd-out').querySelectorAll('[data-signbp]').forEach((b) => { b.onclick = () => {
+      keptMode(false); $('in-bp').value = b.dataset.signbp.replace(/^BP-0*/, ''); $('in-cell').value = $('fd-cell').value;
+      needMember('home').then(() => setTimeout(() => $('in-code').focus(), 50)).catch((e) => alertBox(e));
+    }; });
   } catch (e) { fail('e-find', e); }
 };
 

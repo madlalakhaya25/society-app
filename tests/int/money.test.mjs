@@ -49,16 +49,19 @@ test('the advance pot and who contributed to each call', async () => {
   assert.match(a.today.date, /^\d{4}-\d{2}-\d{2}$/);
 });
 
-test('payments can be marked as seen on a statement; only confirmed payments, and nothing about the money changes', async () => {
+test('payments can be marked as seen on a statement (confirmed, and waiting for a check); nothing about the money changes', async () => {
   assert.match(await errOf(A.call('adminMarkSeen', { sid: SID, nos: ['bad'], from: '2026-11-03', to: '2026-11-30' })), /Choose up to 600/);
   assert.match(await errOf(A.call('adminMarkSeen', { sid: SID, nos: ['P-0001'], from: 'x', to: '2026-11-30' })), /statement dates/);
   const r = await A.call('adminMarkSeen', { sid: SID, nos: ['P-0001', 'P-0002', 'P-0003', 'P-0099'], from: '2026-11-03', to: '2026-11-30' });
-  assert.strictEqual(r.marked, 2, 'the waiting payment and the missing one are skipped');
+  assert.strictEqual(r.marked, 3, 'the missing one is skipped');
   const p1 = await readDoc(`societies/${SID}/payments/P-0001`);
   assert.strictEqual(p1.seenOnStatement.from, '2026-11-03');
   assert.strictEqual(p1.amount, 150);
   assert.strictEqual(p1.status, 'confirmed');
-  assert.strictEqual((await readDoc(`societies/${SID}/payments/P-0003`)).seenOnStatement, undefined);
+  const p3 = await readDoc(`societies/${SID}/payments/P-0003`);
+  assert.strictEqual(p3.seenOnStatement.to, '2026-11-30', 'a waiting payment is marked too: To do shows it is in the bank');
+  assert.ok(p3.seenOnStatement.by);
+  assert.strictEqual(p3.status, 'to-check', 'but it is not confirmed by this');
   assert.strictEqual((await readDoc(`societies/${SID}/members/BP-0001`)).credit, 150);
   const f = await A.call('adminMoneyFigures', { sid: SID });
   assert.deepStrictEqual(f.payments.map((p) => p.seen), [true, true]);
