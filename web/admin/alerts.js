@@ -37,6 +37,7 @@ export async function reloadSociety() {
 /** The warnings from the server (full admins). */
 export function alertsHtml(a) {
   if (!a) return '';
+  a.notSeen = a.notSeen || []; a.notSeenBy = a.notSeenBy || []; a.same = a.same || []; a.onward = a.onward || []; a.certs = a.certs || {};
   const parts = [];
   if (a.notSeen.length) {
     parts.push(`<details class="card fold"><summary><h2>⚠ Confirmed, not found in the bank <span class="chip warn">${a.notSeen.length}</span></h2></summary>
