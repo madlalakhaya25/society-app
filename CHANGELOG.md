@@ -2,6 +2,20 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.1.2] - 2026-12-04
+
+Loose ends from the 2.0 design review.
+
+### Fixed
+- Pay screen: the "Waiting for an admin to check" note is translated again (2.1.1 had split it, so only the English showed), and payment numbers still do not break at the dash. The second "support is on hold" message is translated too.
+- Admin Home on a small phone (320px): the count on a tile sits on the corner of its icon, not on the words.
+- Admin Home: when only "Active members" is shown beside the charts, it takes the full width instead of leaving a gap.
+- Admin Home: "Possible doubles" has its own icon; it shared one with "Credit changes".
+
+### Changed
+- Corner rounding uses the three shared sizes (small, medium, large) across both sites.
+- The offline bar and the "something went wrong" note take their colours from the shared theme.
+
 ## [2.1.1] - 2026-12-04
 
 A look through every screen in Shweshwe navy, Shweshwe gold and Sunrise. Their colours are fine; three layout fixes apply in every look.
