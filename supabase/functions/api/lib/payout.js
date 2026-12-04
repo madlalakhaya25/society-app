@@ -111,8 +111,8 @@ export const adminPayoutPrepare = onCall(async (req) => {
 /** An approver agrees to the payout exactly as shown to them (version). */
 export const adminPayoutApprove = onCall(async (req) => {
   const { sid, no, version } = req.data || {};
-  const { admin, society } = await asAdmin(req, sid, { full: true });
-  await checkNoWaitingChange(sid);
+  const { admin } = await asAdmin(req, sid, { full: true });
+  const society = await checkNoWaitingChange(sid);
   const approvers = approversOf(society);
   if (!approvers.some((a) => rules.sameAdmin(a.email, admin.email))) fail('You are not one of the admins who approve payouts.');
   const ref = db().doc(`societies/${sid}/requests/${no}`);
@@ -134,8 +134,8 @@ export const adminPayoutApprove = onCall(async (req) => {
 /** After all approvers agreed, a full admin pays at the bank and records the reference: paid, and in the ledger. */
 export const adminPayoutPaid = onCall(async (req) => {
   const { sid, no, bankRef } = req.data || {};
-  const { admin, society } = await asAdmin(req, sid, { full: true });
-  await checkNoWaitingChange(sid);
+  const { admin } = await asAdmin(req, sid, { full: true });
+  const society = await checkNoWaitingChange(sid);
   const approvers = approversOf(society);
   const bref = cleanText(bankRef, 60);
   if (bref.length < 3) fail('Type the bank payment reference.');

@@ -74,13 +74,14 @@ export async function applyIfDue(sid, now = Date.now()) {
   });
 }
 
-/** Stop payouts while a change to the people who control them is waiting. Applies a due change first. */
+/** Stop payouts while a change to the people who control them is waiting. Applies a due change first, and returns the society as it is then. */
 export async function checkNoWaitingChange(sid) {
   await applyIfDue(sid);
   const s = (await db().doc(`societies/${sid}`).get()).data() || {};
   if (s.pendingChange) {
     fail(`Payouts are paused: ${describe(s.pendingChange)}. It takes effect on ${new Date(s.pendingChange.applyAtMs).toLocaleString('en-ZA', { timeZone: 'Africa/Johannesburg' })} unless an admin stops it, or a second owner confirms it sooner (Home).`);
   }
+  return s; // the society as it is now (a change that was due has been made)
 }
 
 /** A second owner (not the one who asked) confirms a waiting change: it takes effect at once. */
