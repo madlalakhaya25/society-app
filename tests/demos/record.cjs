@@ -66,10 +66,10 @@ function demo(pg, clock, clips, voice) {
   };
 }
 /* Voiceover (VOICE=1): each caption read aloud and mixed in at the moment it appears.
-   - Member videos, with BOTLHALE_API_KEY set (a Botlhale refresh token): Botlhale's South African English voice Seroki (api.botlhale.ai).
+   - With BOTLHALE_API_KEY set (a Botlhale refresh token): Botlhale's South African English voice Seroki (api.botlhale.ai).
      The key is swapped once per run for a 24-hour access token; the key and token go to curl on stdin, never on the command line.
      Botlhale charges per clip, so clips are cached (see below) and each caption is paid for only once.
-   - Admin videos (and member videos without the key): Microsoft's South African English voice Leah (en-ZA-LeahNeural), using the free Edge read-aloud voice through the
+   - Without the key: Microsoft's South African English voice Leah (en-ZA-LeahNeural), using the free Edge read-aloud voice through the
      edge-tts tool (pip install edge-tts; EDGE_TTS=path to it if it is not on the PATH).
    Clips are kept in tests/demos/voice/ (named by a hash of the voice and the text), so a rerun only asks for captions that changed. */
 const VOICE = process.env.VOICE === '1';
@@ -291,7 +291,7 @@ const ADMIN = {
     await pg.evaluate(() => ['welcome-x', 'inst-x'].forEach((id) => { const b = document.getElementById(id); if (b && b.offsetParent) b.click(); }));
     const t0 = (Date.now() - opened) / 1000;
     const clips = [], clock = () => (Date.now() - opened) / 1000 - Math.max(0, t0 - 0.3);
-    try { await v.run(demo(pg, clock, clips, side === 'member' && BOTLHALE ? 'botlhale-seroki-en' : 'leah1')); } catch (e) { issues.push(`${name}: ${e.message.split('\n')[0]}`); }
+    try { await v.run(demo(pg, clock, clips, BOTLHALE ? 'botlhale-seroki-en' : 'leah1')); } catch (e) { issues.push(`${name}: ${e.message.split('\n')[0]}`); }
     const endAt = clock() + 0.8; // stop the video just after the last step (closing the browser adds dead seconds)
     const vid = pg.video(); await ctx.close();
     const out = path.join(ROOT, side, 'how', name + '.mp4');
