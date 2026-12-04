@@ -1,37 +1,39 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // Find a member and the member page, lists, Record proofs, and downloads for Excel with reminders one after another.
 import { db, doc, getDoc, collection, query, where, getDocs } from './backend.js';
-import { SOCIETY_NAME } from './config.js';
 import { esc, fmtDate, R, wa, first, sc } from './format.js';
-import { proofText, factsFrom, membersOn } from './proofread.js';
+import { proofText, factsFrom } from './proofread.js';
 import { recordForm } from './record.js';
 import { PZ, S, $, sp, full } from './state.js';
-import { view, back, loadRoster, busy, toast, kv, run, twoStep, empty, runBg, sameSlipMsg } from './shell.js';
+import { view, back, roster, busy, toast, kv, run, twoStep, empty, runBg, sameSlipMsg } from './shell.js';
 import { slipLink, personSheet, askText, askSure, recDeps, fileForUpload } from './todoitems.js';
 
 /* ---------- find and member page ---------- */
 const FILTERS = [['fee', 'Fee not paid'], ['nofam', 'No family list'], ['paused', 'Paused (fee overdue)'], ['hold', 'On hold'], ['waiting', 'Waiting list'], ['gA', 'Group A'], ['gB', 'Group B'], ['gC', 'Group C'], ['gD', 'Group D']];
-const FTEST = { fee: (e) => e.st === 'active' && e.fee !== 'paid', nofam: (e) => e.st === 'active' && !e.fam && !PZ(e), paused: PZ, hold: (e) => !!e.hold && !PZ(e), waiting: (e) => e.st === 'waiting', gA: (e) => e.g === 'A', gB: (e) => e.g === 'B', gC: (e) => e.g === 'C', gD: (e) => e.g === 'D' };
+/** Find a member: the search and the filters run on the server (adminRoster find), so the member list never comes to the phone. */
 export function findView(q) {
   S.filter = S.filter || '';
   view(`<section>${back()}<h1>Find a member</h1><div class="hsearch"><input id="fq" type="search" placeholder="Name, BP or cellphone (press / to jump here)" value="${esc(q || '')}" autocomplete="off"></div>
     <div class="chips" role="group" aria-label="Filters">${FILTERS.map(([k, l]) => `<button type="button" class="chip2 ${S.filter === k ? 'on' : ''}" aria-pressed="${S.filter === k}" data-filter="${k}">${l}</button>`).join('')}</div><div id="fres"></div></section>`);
+  let seq = 0, timer = 0;
   const go = async () => {
-    if (!S.roster.length) await loadRoster();
-    const s = $('fq').value.trim().toLowerCase(), d = s.replace(/\D/g, ''), f = FTEST[S.filter];
-    const pool = f ? S.roster.filter(f) : S.roster;
-    const hits = (s.length < 2 ? (f ? pool : []) : pool.filter((e) => `${e.bp} ${e.n} ${e.s}`.toLowerCase().includes(s) || (d.length >= 4 && e.c.includes(d))));
-    const shown = hits.slice(0, 60);
-    $('fres').innerHTML = !shown.length ? `<p class="muted">${s.length < 2 && !f ? 'Type at least 2 letters, or pick a filter.' : 'No member found.'}</p>`
-      : `<div class="urow" style="border:0;padding:4px 0"><span class="muted">${hits.length} member${hits.length === 1 ? '' : 's'}${hits.length > shown.length ? ' (showing ' + shown.length + ')' : ''}</span><button class="mini alt" type="button" id="f-csv">Download for Excel</button></div>` + shown.map((e) => `<button class="item" type="button" data-bp="${esc(e.bp)}"><span class="nm">${esc(e.bp)} · ${esc(e.n)} ${esc(e.s)}</span><span class="sub">${esc(sc(e.st))}${e.g ? ' · group ' + esc(e.g) : ''}${e.fa ? ' · fully active' : ''}${e.hold ? ' · on hold' : ''}${FTEST.paused(e) ? ' · paused' : ''}</span></button>`).join('');
+    const s = $('fq').value.trim(), f = S.filter, mine = ++seq;
+    if (s.length < 2 && !f) { $('fres').innerHTML = '<p class="muted">Type at least 2 letters, or pick a filter.</p>'; return; }
+    let r;
+    try { r = await roster('find', { q: s, filter: f }); } catch (e) { if (mine === seq) $('fres').innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
+    if (mine !== seq || !$('fres')) return; // a newer search is on its way
+    const shown = r.list;
+    $('fres').innerHTML = !shown.length ? '<p class="muted">No member found.</p>'
+      : `<div class="urow" style="border:0;padding:4px 0"><span class="muted">${r.total} member${r.total === 1 ? '' : 's'}${r.total > shown.length ? ' (showing ' + shown.length + ')' : ''}</span><button class="mini alt" type="button" id="f-csv">Download for Excel</button></div>` + shown.map((e) => `<button class="item" type="button" data-bp="${esc(e.bp)}"><span class="nm">${esc(e.bp)} · ${esc(e.n)} ${esc(e.s)}</span><span class="sub">${esc(sc(e.st))}${e.g ? ' · group ' + esc(e.g) : ''}${e.fa ? ' · fully active' : ''}${e.hold ? ' · on hold' : ''}${PZ(e) ? ' · paused' : ''}</span></button>`).join('');
   };
-  $('fres').addEventListener('click', (ev) => {
+  $('fres').addEventListener('click', async (ev) => {
     if (ev.target.id !== 'f-csv') return;
-    const s = $('fq').value.trim().toLowerCase(), d = s.replace(/\D/g, ''), f = FTEST[S.filter], pool = f ? S.roster.filter(f) : S.roster;
-    const hits = s.length < 2 ? pool : pool.filter((e) => `${e.bp} ${e.n} ${e.s}`.toLowerCase().includes(s) || (d.length >= 4 && e.c.includes(d)));
-    downloadCsv('Members' + (S.filter ? ' - ' + FILTERS.find((x) => x[0] === S.filter)[1] : ''), ROSTER_HEAD, rosterRows(hits));
+    try {
+      const r = await roster('find', { q: $('fq').value.trim(), filter: S.filter, all: true }, 'Preparing…');
+      downloadCsv('Members' + (S.filter ? ' - ' + FILTERS.find((x) => x[0] === S.filter)[1] : ''), ROSTER_HEAD, rosterRows(r.list));
+    } catch (e) { toast(e.message); }
   });
-  $('fq').oninput = go; go(); $('fq').focus();
+  $('fq').oninput = () => { clearTimeout(timer); timer = setTimeout(go, 250); }; go(); $('fq').focus();
 }
 /** Contributions a member paid from credit (money paid ahead), with the amount and date from the credit history when it is still there. */
 function creditPaid(m) {
@@ -200,9 +202,9 @@ export function remindQueue(list, msg, onSent) {
 
 /* ---------- lists ---------- */
 export async function listView(kind) {
-  if (!S.roster.length) { busy(true); await loadRoster().finally(() => busy(false)); }
-  const act = S.roster.filter((e) => e.st === 'active');
-  const L = kind === 'reg' ? act.filter((e) => e.fee !== 'paid') : act.filter((e) => !e.fam && !PZ(e));
+  let r;
+  try { r = await roster('list', { kind }, 'Loading…'); } catch (e) { toast(e.message); return; }
+  const L = r.list, act = { length: r.active };
   const title = kind === 'reg' ? 'Registration fee not paid' : 'Members without a family list';
   const now = Date.now(), dayOf = (ms) => new Date(ms).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short' });
   const late = kind === 'reg' ? L.filter((e) => e.fd && e.fd < now).length : 0;
@@ -215,7 +217,7 @@ export async function listView(kind) {
     ${L.length ? L.map((e) => `<div class="urow"><button class="item" type="button" data-bp="${esc(e.bp)}"><span class="nm">${esc(e.bp)} · ${esc(e.n)} ${esc(e.s)}</span>${kind === 'reg' && e.fd ? `<span class="muted">${e.fd < now ? 'Was due' : 'Due'} ${esc(dayOf(e.fd))}</span>` : ''}</button>${wa(e.c, '') ? `<a class="mini" href="${esc(wa(e.c, msg(e)))}" target="_blank" rel="noopener">Remind</a>` : ''}</div>`).join('') : empty('Everyone is up to date.')}</section>`);
   if ($('lv-all')) $('lv-all').onclick = () => remindQueue(L, msg);
   if ($('lv-csv')) $('lv-csv').onclick = () => downloadCsv(title, ROSTER_HEAD, rosterRows(L));
-  if ($('rx-go')) $('rx-go').onclick = (ev) => twoStep(ev.target, () => run('adminRegExtend', { days: Number($('rx-d').value) }, 'Saving…').then((r) => { toast(`Deadline moved by ${r.days} days for ${r.n} members.`); S.roster = []; listView('reg'); }, (e) => toast(e.message)));
+  if ($('rx-go')) $('rx-go').onclick = (ev) => twoStep(ev.target, () => run('adminRegExtend', { days: Number($('rx-d').value) }, 'Saving…').then((r) => { toast(`Deadline moved by ${r.days} days for ${r.n} members.`); listView('reg'); }, (e) => toast(e.message)));
 }
 /** A proof shared into the app from WhatsApp (kept by the service worker until it is used). True when one was waiting. */
 export async function takeShared() {
@@ -236,25 +238,28 @@ export async function takeShared() {
  * credit; when the death is approved it pays that contribution automatically. A different admin still confirms every payment.
  */
 export async function quickView() {
-  busy(true);
-  try { await loadRoster(); } catch (e) { toast(e.message); } finally { busy(false); }
   S.quickDone = S.quickDone || [];
+  const known = {}; // members offered on this screen (from the search or the slip), by BP number
   view(`<section>${back()}<h1>Record proofs of payment</h1>
     <p class="muted">For members who send you their proof of payment on WhatsApp. Share the slip into this app (or choose it below): it reads the amount, date and name, and suggests the member. Check, save, then do the next one. A different admin confirms each payment.</p>
     <div class="card" id="qk-slip"></div>
     <div class="card"><label for="qk-q">Member (BP number, name or cellphone)</label><input id="qk-q" autocomplete="off" placeholder="e.g. 252 or Nombela"><div id="qk-list"></div><div id="qk-form"></div></div>
     <div id="qk-done">${S.quickDone.length ? `<h2>Recorded now (${S.quickDone.length})</h2>${S.quickDone.map((d) => `<div class="urow"><span>${esc(d)}</span></div>`).join('')}` : ''}</div></section>`);
   const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-  const search = () => {
-    const q = $('qk-q').value.trim(), n = norm(q), digits = q.replace(/\D/g, '');
-    if (n.length < 2) { $('qk-list').innerHTML = ''; return; }
-    const hits = S.roster.filter((e) => e.st === 'active' && (norm(e.bp).includes(n) || (digits.length >= 2 && e.bp.endsWith(digits.padStart(4, '0').slice(-4))) || norm(e.n + e.s).includes(n) || norm(e.s + e.n).includes(n) || (digits.length >= 6 && String(e.c || '').includes(digits)))).slice(0, 8);
+  let seq = 0, timer = 0;
+  const search = async () => {
+    const q = $('qk-q').value.trim(), mine = ++seq;
+    if (norm(q).length < 2) { $('qk-list').innerHTML = ''; return; }
+    let hits;
+    try { hits = (await roster('quick', { q })).list; } catch (e) { if (mine === seq) $('qk-list').innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
+    if (mine !== seq || !$('qk-list')) return;
+    hits.forEach((e) => { known[e.bp] = e; });
     $('qk-list').innerHTML = hits.length ? hits.map((e) => `<button class="item" type="button" data-qk="${esc(e.bp)}"><span class="nm">${esc(e.bp)} · ${esc(e.n)} ${esc(e.s)}</span></button>`).join('') : '<p class="muted">No member found.</p>';
   };
   /** What was read from the slip, as one line for the form ("R500 · 3 Dec 2026 · reference Ellen T"). */
   const seenText = (f) => [f.amounts.length ? f.amounts.map((a) => R(a)).join(' or ') : '', f.dates[0] ? fmtDate(f.dates[0]) : '', f.ref ? `reference "${f.ref}"` : ''].filter(Boolean).join(' · ');
   const openForm = (bp) => {
-    const e = S.roster.find((x) => x.bp === bp); if (!e) return;
+    const e = known[bp]; if (!e) return;
     $('qk-list').innerHTML = ''; $('qk-q').value = `${e.bp} · ${e.n} ${e.s}`;
     const rd = S.slipRead && !S.slipRead.error ? S.slipRead : null, f = rd && rd.facts;
     if (S.shared) { S.slipBp = e.bp; slipBox(); }
@@ -272,7 +277,7 @@ export async function quickView() {
     const box = $('qk-slip'); if (!box) return;
     if (!S.shared) {
       box.innerHTML = `<h2>Start from the slip</h2><label for="qk-f">Proof of payment (photo, screenshot or PDF)</label><input id="qk-f" type="file" accept="image/*,application/pdf">
-        <p class="muted">Or share it from WhatsApp into this app. It is read on this phone only.</p>
+        <p class="muted">Or share it from WhatsApp into this app. It is read on this phone; only the words on it are sent to find the member, and they are not kept.</p>
         <p class="muted">Admin not in WhatsApp's Share list (Samsung Internet, Huawei, iPhone)? Save the slip from WhatsApp (open it, then ⋮ and Save; on an iPhone, Share and Save Image), then choose it here.</p>`;
       $('qk-f').onchange = () => { const f = $('qk-f').files[0]; if (f) { S.shared = f; S.slipRead = null; S.slipBp = null; slipBox(); } };
       return;
@@ -288,12 +293,15 @@ export async function quickView() {
       try {
         const text = await proofText(file, /\.pdf$/i.test(file.name || ''));
         if (S.shared !== file) return;
-        S.slipRead = { facts: factsFrom(text), ...membersOn(text, S.roster, S.soc.name || SOCIETY_NAME) };
+        const who = await roster('slip', { text }); // the server finds the member from the words (the member list stays there)
+        if (S.shared !== file) return;
+        S.slipRead = { facts: factsFrom(text), ...who };
       } catch (e) { if (S.shared !== file) return; S.slipRead = { error: true, facts: null, list: [] }; }
       return slipBox();
     }
     const rd = S.slipRead, f = rd.facts, picked = S.slipBp;
-    const who = rd.list.map((x) => { const e = S.roster.find((m) => m.bp === x.bp) || { n: '', s: '' };
+    rd.list.forEach((x) => { known[x.bp] = x; });
+    const who = rd.list.map((x) => { const e = x;
       return `<div class="urow qk-sug"><span><b>${esc(x.bp)} · ${esc(e.n)} ${esc(e.s)}</b><br><span class="muted">${esc(x.why)}${e.st === 'waiting' ? ' · waiting list' : ''}</span></span><button class="mini" type="button" data-qkyes="${esc(x.bp)}">Yes</button></div>`; }).join('');
     box.innerHTML = `<h2>The slip</h2>${pic}
       ${rd.error ? '<p class="warn">Could not read this slip. Look at it yourself and search for the member below.</p>'
@@ -304,7 +312,7 @@ export async function quickView() {
     box.querySelectorAll('[data-qkyes]').forEach((b) => { b.onclick = () => openForm(b.dataset.qkyes); });
     $('qk-x').onclick = () => { S.shared = null; S.slipRead = null; S.slipBp = null; quickView(); };
   };
-  $('qk-q').oninput = search;
+  $('qk-q').oninput = () => { clearTimeout(timer); timer = setTimeout(search, 250); };
   $('qk-list').onclick = (ev) => { const b = ev.target.closest('[data-qk]'); if (b) openForm(b.dataset.qk); };
   slipBox();
   if (!S.shared) $('qk-q').focus();

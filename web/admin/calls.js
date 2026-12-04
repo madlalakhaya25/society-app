@@ -3,7 +3,7 @@
 import { db, collection, query, where, orderBy, limit, getDocs } from './backend.js';
 import { esc, fmtDate, fmtWhen, R, wa, sc } from './format.js';
 import { $, sp, S, full } from './state.js';
-import { kv, shareWa, afterMsg, callRemindMsg, groupMsg, busy, loadRoster, toast, run, view, back, empty, twoStep } from './shell.js';
+import { kv, shareWa, afterMsg, callRemindMsg, groupMsg, busy, roster, toast, run, view, back, empty, twoStep } from './shell.js';
 import { ring, mLabel, barsSvg } from './todo.js';
 import { approvers } from './todoitems.js';
 import { remindQueue, downloadCsv, ROSTER_HEAD, rosterRows } from './members.js';
@@ -18,21 +18,21 @@ export async function curCallLine() {
   // it is left to Contributions, where the members who still owe it are followed up.
   const ms = (t) => (t && t.toMillis ? t.toMillis() : t ? new Date(t).getTime() : 0);
   open = open.filter((c) => !(ms(c.due) > 0 && ms(c.due) < Date.now()));
+  if (!open.length) return;
+  let fig = {};
+  try { fig = (await roster('calls', { ids: open.map((c) => c.id) })).calls; } catch (e) { return; }
+  if (!$('curcall')) return;
   box.innerHTML = open.map((c) => {
-    const liable = S.roster.filter((e) => owesCall(e, c)), owe = liable.filter((e) => !(e.pc || []).includes(c.id)).length, done = liable.length - owe;
-    const pct = liable.length ? Math.round(100 * done / liable.length) : 0;
+    const f = fig[c.id] || { liable: 0, done: 0, oweN: 0 }, owe = f.oweN, done = f.done;
+    const pct = f.liable ? Math.round(100 * done / f.liable) : 0;
     return `<div class="card curcall"><span class="cch">${esc(c.id)} · for the late ${esc(c.person)}</span>
-      <span class="ccn"><b>${done} of ${liable.length}</b> members have contributed · <b>${owe}</b> still to pay</span><span class="bar"><i style="width:${pct}%"></i></span>
+      <span class="ccn"><b>${done} of ${f.liable}</b> members have contributed · <b>${owe}</b> still to pay</span><span class="bar"><i style="width:${pct}%"></i></span>
       <button type="button" class="btn alt" data-go="calls">See who has paid</button></div>`;
   }).join('');
 }
 
 /* ---------- contributions: who has contributed, money paid ahead, today ---------- */
 export const plural = (n, one, many) => `${n} ${n === 1 ? one : (many || one + 's')}`;
-const feeInUse = () => Number(S.soc.regFee || 0) > 0 && S.soc.regFeeLive !== false;
-/** Who owes a contribution: active members who have paid the registration fee and joined before it was due (the same rule the server uses). */
-const dueMs = (v) => (v && v.toMillis ? v.toMillis() : v && v.$date ? Date.parse(v.$date) || 0 : v ? Date.parse(v) || 0 : 0);
-const owesCall = (e, c) => e.st === 'active' && (!feeInUse() || e.fee === 'paid') && !(c && dueMs(c.due) && e.j && e.j >= dueMs(c.due));
 const cline = (mark, text, amount, note) => `<div class="cl"><span class="ci" aria-hidden="true">${mark}</span><span class="ct">${text}${note ? `<small>${note}</small>` : ''}</span><b>${amount}</b></div>`;
 export const person = (h, extra) => `<div class="urow"><button class="item" type="button" data-bp="${esc(h.bp)}"><span class="nm">${esc(h.bp)} · ${esc(h.name)}</span><span class="muted">${extra}</span></button></div>`;
 
@@ -51,7 +51,7 @@ function callCard(c, x, owe, liableN) {
       </div>
       <p class="muted">Only active members who have paid the registration fee owe it (also those who joined after ${esc(c.id)} opened, but not those who joined after it was due): ${total} members.</p>
       ${!c.open && ((c.keptOwing || []).length || (c.removedAtClose || []).length) ? (() => {
-        const still = (c.keptOwing || []).map((bp) => (S.roster || []).find((e) => e.bp === bp) || { bp, n: '', s: '' }).filter((e) => !(e.pc || []).includes(c.id) && e.st !== 'left');
+        const still = ((S.callFig || {})[c.id] || {}).kept || []; // kept owing at closing and not paid yet (from the server)
         return `<p><b>At closing:</b> ${plural((c.keptOwing || []).length, 'member')} kept owing${(c.removedAtClose || []).length ? `, ${plural(c.removedAtClose.length, 'member')} removed (rule 7.2)` : ''}.</p>
           ${still.length ? `<h3>Still owing ${esc(c.id)} (${still.length})</h3>${still.slice(0, 400).map((e) => `<div class="urow"><span>${esc(e.bp)} · ${esc(e.n)} ${esc(e.s)}${e.hold ? ' · on hold' : ''}</span></div>`).join('')}` : `<p class="ok">✓ Everyone kept owing has paid it.</p>`}`;
       })() : ''}
@@ -96,16 +96,20 @@ function todayLine(a) {
 export async function callsView() {
   busy(true);
   let calls = [], adv = null;
-  try { await loadRoster(); calls = (await getDocs(query(collection(db, sp() + '/calls'), orderBy('openedAt', 'desc'), limit(30)))).docs.map((d) => d.data()); } catch (e) { toast(e.message); } finally { busy(false); }
+  let fig = {};
+  try {
+    calls = (await getDocs(query(collection(db, sp() + '/calls'), orderBy('openedAt', 'desc'), limit(30)))).docs.map((d) => d.data());
+    // Who owes each contribution is worked out on the server (the member list stays there).
+    if (calls.length) fig = (await roster('calls', { ids: calls.map((c) => c.id), owing: true })).calls;
+  } catch (e) { toast(e.message); } finally { busy(false); }
   if (full()) { try { adv = await run('adminAdvanceFigures', {}, false); } catch (e) { adv = null; } }
-  const liableOf = (c) => S.roster.filter((e) => owesCall(e, c));
-  const oweOf = (c) => liableOf(c).filter((e) => !(e.pc || []).includes(c.id));
+  const oweOf = (c) => (fig[c.id] || {}).owe || [];
   // Every open contribution a member still owes, oldest first (what their money pays first).
   const msOf = (v) => (v && v.toMillis ? v.toMillis() : v ? Date.parse(v) || 0 : 0);
   const openOldest = calls.filter((x) => x.open).sort((a, b) => msOf(a.openedAt) - msOf(b.openedAt));
-  const owesAll = (e) => openOldest.filter((x) => !(e.pc || []).includes(x.id) && liableOf(x).some((y) => y.bp === e.bp));
-  S.owesAll = owesAll; S.openOldest = openOldest; S.oweOf = oweOf; S.callList = calls;
-  const card = (c) => callCard(c, adv && adv.calls.find((z) => z.id === c.id), oweOf(c), liableOf(c).length);
+  const owesAll = (e) => (e.owes || []).map((id) => calls.find((x) => x.id === id)).filter(Boolean);
+  S.owesAll = owesAll; S.openOldest = openOldest; S.oweOf = oweOf; S.callList = calls; S.callFig = { ...S.callFig, ...fig };
+  const card = (c) => callCard(c, adv && adv.calls.find((z) => z.id === c.id), oweOf(c), (fig[c.id] || {}).liable || 0);
   const open = calls.filter((c) => c.open), closed = calls.filter((c) => !c.open);
   view(`<section>${back()}<h1>Contributions</h1>
     ${open.map(card).join('')}
@@ -167,7 +171,6 @@ export function addView() {
     <div class="err" id="nm-e" role="alert"></div><button class="btn" type="button" id="nm-go">Add member</button><div id="nm-out"></div></div></section>`);
   $('nm-go').onclick = () => run('adminAddMember', { name: $('nm-n').value, surname: $('nm-s').value, cell: $('nm-c').value }, 'Saving…').then((r) => {
     $('nm-out').innerHTML = `<p class="ok">${esc(r.bp)} added (${esc(r.status === 'active' ? 'main list' : 'waiting list')}). Secret code: <b>${esc(r.code)}</b>. It is shown only now.</p><a class="btn wa" href="${esc(r.invite)}" target="_blank" rel="noopener">Send welcome on WhatsApp</a>`;
-    S.roster = [];
   }, (e) => { $('nm-e').textContent = e.message; });
 }
 export async function adminsView() {

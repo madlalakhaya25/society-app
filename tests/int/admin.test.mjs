@@ -9,7 +9,7 @@ const A = client(), B = client(), C = client(), M = client();
 const tag = SID.slice(-6);
 const EMAIL = { a: `a-${tag}@test.local`, b: `b-${tag}@test.local`, c: `c-${tag}@test.local` };
 const signIn = async (who, email) => { who.asAdmin(await adminToken(email)); return who.call('adminActivate', {}); };
-const roster = async () => (await A.read({ path: `societies/${SID}/stats/roster` })).data.list;
+const roster = async () => (await readDoc(`societies/${SID}/stats/roster`)).list; // straight from the database: browsers cannot read it
 
 test.before(async () => {
   await seed({
@@ -43,6 +43,25 @@ test('admins sign in with Google; privacy acceptance comes first; roster rebuild
   await A.call('adminSetNotice', { sid: SID, text: '' });
   assert.strictEqual((await A.read({ path: `societies/${SID}` })).data.notice, null);
   assert.strictEqual(list[0].fa, false);
+});
+
+test('the member list stays on the server: browsers cannot read it, and screens ask adminRoster for what they show', async () => {
+  assert.match(await errOf(A.read({ path: `societies/${SID}/stats/roster` })), /permissions/);
+  assert.match(await errOf(C.read({ parent: `societies/${SID}/stats` })), /permissions/, 'not through a collection read either');
+  const f = await A.call('adminRoster', { sid: SID, op: 'find', q: 'testone' });
+  assert.deepStrictEqual([f.total, f.list.map((e) => e.bp)], [1, ['BP-0001']]);
+  assert.ok(!('pc' in f.list[0]) && !('cr' in f.list[0]), 'paid contributions and credit stay on the server');
+  assert.deepStrictEqual((await C.call('adminRoster', { sid: SID, op: 'find', q: 'x' })).list, [], 'one letter finds nothing');
+  assert.strictEqual((await C.call('adminRoster', { sid: SID, op: 'summary' })).all, 1, 'limited admins get the numbers');
+  assert.deepStrictEqual((await C.call('adminRoster', { sid: SID, op: 'quick', q: 'thandi' })).list.map((e) => e.bp), ['BP-0001']);
+  assert.deepStrictEqual((await A.call('adminRoster', { sid: SID, op: 'list', kind: 'reg' })).list.map((e) => e.bp), ['BP-0001']);
+  assert.deepStrictEqual((await A.call('adminRoster', { sid: SID, op: 'brief', bps: ['BP-0001', 'BP-0404'] })).list.map((e) => e.bp), ['BP-0001']);
+  const slip = await A.call('adminRoster', { sid: SID, op: 'slip', text: 'Payment to Admin Test Society. Ref BP 1. Amount R65.00' });
+  assert.deepStrictEqual(slip.list.map((x) => [x.bp, x.n]), [['BP-0001', 'Thandi']]);
+  assert.match(await errOf(C.call('adminRoster', { sid: SID, op: 'reconcile', parsed: { lines: [] } })), /Only full admins/, 'the money check is for full admins');
+  assert.ok((await A.call('adminRoster', { sid: SID, op: 'reconcile', parsed: { lines: [] } })).result.groups);
+  assert.match(await errOf(A.call('adminRoster', { sid: SID, op: 'nope' })), /Unknown request/);
+  assert.match(await errOf(M.call('adminRoster', { sid: SID, op: 'find', q: 'thandi' })), /sign in/i, 'not for members or anyone signed out');
 });
 
 test('payment: limited admin cannot confirm; full admin confirms; member becomes fully active', async () => {

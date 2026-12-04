@@ -36,7 +36,8 @@ export async function canRead(token, path, data, cache = {}) {
     case 'payments': return full || (!!member && !!data && data.bp === member.bp);
     case 'calls': return admin || !!member;
     case 'requests': return admin || (!!member && !!data && data.bp === member.bp);
-    case 'approvals': case 'admins': case 'log': case 'stats': return admin;
+    case 'approvals': case 'admins': case 'log': return admin;
+    case 'stats': return admin && id !== 'roster'; // the member list stays on the server (adminRoster)
     case 'errors': case 'codeRequests': case 'creditChanges': return full;
     default: return false;
   }

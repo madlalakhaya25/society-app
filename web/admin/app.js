@@ -8,7 +8,7 @@ import { SOCIETY_NAME } from './config.js';
 import { setSocietyLook } from './ui.js';
 import { esc, first } from './format.js';
 import { S, $, sp, full } from './state.js';
-import { view, busy, run, freshRoster, loadTodo, loadRoster, toast, summary } from './shell.js';
+import { view, busy, run, loadTodo, toast, roster } from './shell.js';
 import { openCodes, homeCharts, todoView, renderTodo, phoneClaim, selPay, decidePay, decideApp, doUndo, flushUndo, updateTitle } from './todo.js';
 import { openFile, decideCredit, sendCode, dismissCode, zoomToggle, closeLightbox, dblUndo, dblKeep, dblProof, payoutAct, readProofFor, askSure, fileForUpload } from './todoitems.js';
 import { takeShared, quickView, findView, listView, memberView } from './members.js';
@@ -101,11 +101,9 @@ export async function home() {
   S.navOn = 'home'; trackView(S.sid, 'a', 'home');
   view(`<section><h1>Hello, ${esc(first(S.me.name))}</h1><div class="skel" aria-hidden="true"><i></i><i></i><i class="s"></i></div></section>`);
   busy(true);
-  try {
-    await Promise.all([freshRoster(), loadTodo()]);
-    if (!S.roster.length && full()) { await run('adminRebuildRoster', {}, false); await loadRoster(); } // first run after migration
-  } catch (e) { toast(e.message); } finally { busy(false); }
-  const s = summary(), t = S.todo;
+  let s = { all: 0, fee: 0, nofam: 0 };
+  try { [s] = await Promise.all([roster('summary'), loadTodo()]); } catch (e) { toast(e.message); } finally { busy(false); }
+  const t = S.todo;
   const stat = (n, l) => `<div class="stat"><div class="n">${esc(n)}</div><div class="l">${esc(l)}</div></div>`;
   const today = (tab, icon, label, n, cls = '') => `<button type="button" class="${cls} ${n ? '' : 'is-zero'}" data-go="todo" data-tab="${tab}"><span class="tic" aria-hidden="true"><svg class="i"><use href="#${icon}"/></svg></span><span class="tl">${label}</span><span class="badge ${n ? '' : 'zero'}">${n}</span></button>`;
   const tile = (go, icon, label, n, cls = '') => `<button type="button" class="tile ${cls}" data-go="${go}"><span class="tic" aria-hidden="true"><svg class="i"><use href="#${icon}"/></svg></span>${label}${n != null ? ` <span class="badge ${n ? '' : 'zero'}">${n}</span>` : ''}</button>`;
