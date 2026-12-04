@@ -90,6 +90,19 @@ function speak(text) {
   return { f, d };
 }
 
+/** For the money check video: a made-up bank statement, handed to the page instead of reading a real PDF. */
+function statementReader() {
+  const rows = ['Opening Balance:  R1 400.00', 'Closing Balance:  R1 629.00',
+    '10/11/2026  Payment Received: Bp 0101  Payment Received  65.00  1465.00',
+    '11/11/2026  Payment Received: Sipho Dlamini  Payment Received  65.00  1530.00',
+    '28/11/2026  Payment Received: Bp 0103  Payment Received  75.00  1605.00',
+    '29/11/2026  Payment Received: Bp 0106  Payment Received  75.00  1680.00',
+    '30/11/2026  Banking App Immediate Payment: Costs  Digital Payment  -50.00  -1.00  1629.00'];
+  const items = [];
+  rows.forEach((r, i) => r.split('  ').forEach((s, j) => items.push({ str: s, transform: [1, 0, 0, 1, 20 + j * 120, 700 - i * 14] })));
+  window.pdfjsLib = { GlobalWorkerOptions: {}, getDocument: () => ({ promise: Promise.resolve({ numPages: 1, getPage: async () => ({ getTextContent: async () => ({ items }) }) }) }) };
+}
+
 // A small made-up proof-of-payment picture.
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
 
@@ -176,42 +189,23 @@ const ADMIN = {
     await d.tap('[data-qkyes]');
     await d.scroll('.rec-seen'); await d.say('Yes fills in the form. Check the amount and date against the picture.', 3600);
     await d.scroll('#qk-form .btn'); await d.say('Not them? Search for the member. Not our payment? Close this slip.', 3800);
-    await d.end('Save. A different admin then confirms it. On an iPhone or a computer, open Money, Record proofs, and choose the slip.');
+    await d.say('Save. A different admin then confirms it.', 2600);
+    await d.say('Admin not in the Share list (some Samsung and Huawei phones)? Tap the three dots on the picture, then Save.', 4600);
+    await d.end('Then open Admin, Money, Record proofs, and choose the slip from your Gallery. The same works on an iPhone or a computer.');
   } },
-  // For phones where Admin is not in WhatsApp's Share list (Samsung Internet, Huawei): save the slip, then choose it in the app.
-  'a-slip-save': { title: 'Record a proof on Samsung or Huawei', startUrl: '/demo/chat.html', run: async (d) => {
-    await d.say('On some Samsung and Huawei phones, Admin is not in WhatsApp\'s Share list. Save the slip instead.', 4400);
-    await d.say('Tap the picture to open it.'); await d.tap('#slip');
-    await d.say('Tap the three dots at the top.'); await d.tap('#more');
-    await d.say('Tap Save. The slip goes to your Gallery.', 2600); await d.tap('#save');
-    await d.pg.goto(`${BASE}/admin/index.html`); await d.pg.waitForTimeout(1500);
-    await d.say('Now open the Admin app, then Money, Record proofs.', 3000); await d.go('quick');
-    await d.scroll('#qk-f'); await d.say('Tap Choose file, and pick the slip from your Gallery.', 3200);
-    const el = d.pg.locator('#qk-f'), b = await el.boundingBox();
-    if (b) await d.pg.evaluate(([x, y]) => window.__ring(x, y), [b.x + 50, b.y + b.height / 2]);
-    const [chooser] = await Promise.all([d.pg.waitForEvent('filechooser'), el.click()]);
-    await chooser.setFiles(path.join(__dirname, '..', 'screens', 'slip.png'));
-    await d.say('The app reads the slip on this phone.', 2400);
-    await d.pg.waitForSelector('#qk-x', { timeout: 90000 });
-    await d.scroll('.qk-sug'); await d.say('It finds the amount, date and name, and asks: is this the same person?', 3800);
-    await d.tap('[data-qkyes]');
-    await d.scroll('.rec-seen'); await d.say('Yes fills in the form. Check it against the picture, then save.', 3400);
-    await d.end('Tip: open the admin site in Chrome, tap the three dots, then Install app. Then Admin shows in the Share list.');
-  } },
-  'a-doubles': { title: 'Undo a payment recorded twice', run: async (d) => {
-    await d.say('Home shows Possible doubles when the same money may have been recorded twice.', 3600);
-    await d.go('todo'); await d.tap('.tabs [data-tab="doubles"]');
-    await d.say('The Doubles tab lists each pair: the same member and amount within 2 days, or paid on the same date.', 4400);
-    await d.scroll('.card.dbl'); await d.say('Both payments sit side by side: who recorded each, when, and what it paid for.', 4000);
-    await d.say('Here both have exactly the same proof file. Open both proofs and check the bank statement.', 4200);
-    await d.tap('[data-dundo="0:b"]'); await d.pg.waitForSelector('#ask');
-    await d.say('Undo the extra one. The app first says what changes: the money comes out, and a contribution it paid is owed again.', 5200);
-    await d.type('#ask-i', 'Same slip as P-0431, one R75 on the statement');
-    await d.say('Say why, and add a screenshot of the bank lines if you have one. One admin is enough.', 4200);
-    await d.tap('#ask-ok'); await d.wait(800);
-    await d.scroll('details.fold'); await d.tap('details.fold summary');
-    await d.say('Pairs dealt with move to Done, with who decided and why.', 3200);
-    await d.end('Two real payments? Tap Both are real, and add a note.');
+  'a-money': { title: 'Save a money check', init: statementReader, run: async (d) => {
+    await d.say('Once a month, download the bank statement as a PDF from the banking app.', 3400);
+    await d.say('Home, Money: tap Money check.'); await d.go('reconcile');
+    await d.scroll('#mc-f'); await d.say('Choose the statement PDF. It is read on this phone and not kept.', 3400);
+    const el = d.pg.locator('#mc-f'); const [chooser] = await Promise.all([d.pg.waitForEvent('filechooser'), d.pg.locator('label[for="mc-f"]').click()]);
+    await chooser.setFiles({ name: 'statement.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 demo') }); void el;
+    await d.pg.waitForSelector('#mc-out .urow', { timeout: 15000 });
+    await d.say('The app compares the bank with the payments in the app.', 3000);
+    await d.scroll('h2.sec:has-text("Money in")'); await d.say('Bank and app should match. A difference says which side has more.', 3800);
+    await d.scroll('#mc-seen'); await d.say('Each group below says what to do. When you are done, tap Save this check.', 3800);
+    await d.tap('#mc-seen'); await d.pg.waitForSelector('#ask'); await d.tap('#ask-ok'); await d.wait(900);
+    await d.scroll('#mc-out .warnbox'); await d.say('The app keeps the dates and balances. Here the opening balance does not match last month\'s closing balance.', 5000);
+    await d.end('A missing or changed statement shows here. Confirmed payments not found in the bank show on Home.');
   } },
   'a-family': { title: 'Approve a family change', run: async (d) => {
     await d.go('todo'); await d.say('To do, Family: changes keyed in by another admin.');
@@ -245,7 +239,7 @@ const ADMIN = {
     await ctx.route('http://127.0.0.1:54321/**', async (r) => {
       if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' } });
       const fn = (JSON.parse(r.request().postData() || '{}') || {}).fn;
-      const fake = { submitPayment: { payNo: 'P-0455', amount: 140 } }[fn];
+      const fake = { submitPayment: { payNo: 'P-0455', amount: 140 }, adminSaveStatement: { ok: true, warnings: ['Opening balance R1400.00 does not match the closing balance R1500.00 of the statement to 2026-10-31'] } }[fn];
       if (fake) return r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ result: fake }) });
       if (fn === 'memberSignIn') return r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ result: { token: memberTok('BP-0101') } }) });
       return handle(r, issues);
@@ -255,6 +249,7 @@ const ADMIN = {
       const file = f === 'slip.png' ? path.join(__dirname, '..', 'screens', 'slip.png') : path.join(__dirname, 'share', f);
       return fs.existsSync(file) ? r.fulfill({ path: file }) : r.fulfill({ status: 404, body: '' }); });
     await ctx.addInitScript(overlay);
+    if (v.init) await ctx.addInitScript(v.init);
     if (side === 'admin') await ctx.addInitScript(() => { localStorage.setItem('adminSession', JSON.stringify({ access: 'x', refresh: 'y', exp: Date.now() + 864e5, email: 'owner@example.com' })); });
     if (v.member) await ctx.addInitScript((t) => { sessionStorage.setItem('memberToken', JSON.stringify(t)); try { localStorage.setItem('bp-welcome-seen', '1'); } catch (e) { /* ignore */ } }, memberTok(v.member));
     const opened = Date.now();
