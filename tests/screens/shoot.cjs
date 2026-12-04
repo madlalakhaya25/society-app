@@ -69,9 +69,13 @@ function audit() {
       if (w > 4 && h > 4) { wide.push('overlap: ' + label(els[i]) + ' with ' + label(els[j])); found++; }
     }
   }
-  // The admin bottom bar must not cover the end of the page: the page needs bottom padding at least as tall as the bar.
+  // The admin bar must not cover the page: at the bottom (phones) the page needs bottom padding at least as tall as the bar;
+  // down the left side (computers) it needs left padding at least as wide.
   const nav = document.getElementById('botnav');
-  if (nav && !nav.classList.contains('hide') && parseFloat(getComputedStyle(document.body).paddingBottom) < nav.offsetHeight) wide.push('bottom bar covers the end of the page');
+  if (nav && !nav.classList.contains('hide')) {
+    const cs = getComputedStyle(document.body), side = nav.offsetHeight > innerHeight / 2;
+    if (side ? parseFloat(cs.paddingLeft) < nav.offsetWidth : parseFloat(cs.paddingBottom) < nav.offsetHeight) wide.push(side ? 'side menu covers the page' : 'bottom bar covers the end of the page');
+  }
   return { long, wide, small, height: document.documentElement.scrollHeight };
 }
 
