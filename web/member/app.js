@@ -147,6 +147,8 @@ async function renderAcct() {
   ['tile-me', 'tile-hist'].forEach((id) => $(id).classList.toggle('hide', !member.token));
   $('langrow').classList.toggle('hide', !LANGUAGE_PICKER || !!member.token); // signed in, the language is under My details
   if (!member.token) { box.classList.add('hide'); $('paynow').classList.add('hide'); $('notice').classList.add('hide'); nudge('tile-pay', 0); nudge('tile-family', 0); return; }
+  // Signed in: the one-time welcome has done its job; it stays up for this visit and is gone next time.
+  try { localStorage.setItem('bp-welcome', '1'); } catch { /* ignore */ }
   try {
     if (!ME) await loadMe();
     if (!ME) { box.classList.add('hide'); return; }

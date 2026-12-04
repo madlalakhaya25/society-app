@@ -51,7 +51,7 @@ details.how summary .i{width:30px;height:30px;flex:none}
 details.how summary small{display:block;font-size:14px;color:var(--muted);font-weight:500}
 details.how video{display:block;width:100%;max-width:360px;height:auto;margin:0 auto 12px;border-radius:10px;background:var(--soft)}
 .tag{display:inline-block;font-size:14px;font-weight:700;background:var(--note-bg);color:var(--note-ink);border-radius:999px;padding:2px 10px;margin-left:6px}
-.welcome{position:relative;background:var(--goldtint);border:1px solid var(--gold2);border-radius:14px;padding:12px 44px 12px 14px;margin:0 0 14px;font-size:15px;line-height:1.45}
+.welcome{position:relative;background:var(--goldtint);border:1px solid var(--gold2);border-radius:12px;padding:12px 44px 12px 14px;margin:0 0 14px;font-size:15px;line-height:1.45}
 .notice{position:relative;display:flex;gap:12px;align-items:flex-start;background:var(--info-bg);border:1px solid var(--info-line);border-radius:12px;padding:12px 44px 12px 12px;margin:0 0 14px}
 .notice p{margin:4px 0 0;font-size:15px;white-space:pre-line}
 .notice .ni{font-size:22px}
