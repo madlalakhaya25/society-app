@@ -2,6 +2,13 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [1.62.0] - 2026-12-04
+
+### Changed
+- The two biggest files are split into smaller ones, with no change to what admins or members see. This makes the coming 2.0 look easier and safer to build.
+  - Admin site: `web/admin/app.js` (2,170 lines) now only starts the site (sign-in, Home, the Back button, the click handler). The screens are in `state.js`, `shell.js`, `todo.js`, `todoitems.js`, `members.js`, `moneycheck.js`, `calls.js`, `more.js` and `pictures.js`. The offline helper keeps the new files (cache v4).
+  - Server: `lib/admin.js` (1,264 lines) keeps sign-in and admin management and passes on the rest from `adminauth.js` (the admin check and log), `adminpay.js`, `adminfamily.js`, `admincalls.js`, `admindoubles.js` and `adminmembers.js`.
+
 ## [1.61.0] - 2026-12-04
 
 ### Added

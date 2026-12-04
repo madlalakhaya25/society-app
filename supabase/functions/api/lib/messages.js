@@ -5,7 +5,8 @@ import * as codes from './codes.js';
 import * as rules from './rules.js';
 import * as roster from './roster.js';
 import { onCall, fail, db, HttpsError } from './core.js';
-import { asAdmin, log, newCode, pepper, inviteWithLink } from './admin.js';
+import { asAdmin, log } from './adminauth.js';
+import { newCode, pepper, inviteWithLink } from './adminmembers.js';
 import * as ledger from './ledger.js';
 
 const first = (n) => String(n || '').split(' ')[0];

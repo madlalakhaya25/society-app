@@ -10,7 +10,7 @@
 import * as rules from './rules.js';
 import * as ledger from './ledger.js';
 import { onCall, fail, db, HttpsError, env } from './core.js';
-import { asAdmin, log } from './admin.js';
+import { asAdmin, log } from './adminauth.js';
 import { takeFile, MAX_PAY_BYTES } from './member.js';
 
 const MIN_APPROVERS = 2, MAX_APPROVERS = 5;

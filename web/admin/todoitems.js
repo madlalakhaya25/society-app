@@ -1,0 +1,396 @@
+// Copyright (c) 2026 Khaya Madlala. All rights reserved.
+// The cards on To do (payments, credits, codes, approvals, support requests and payouts), possible
+// doubles, reading proofs, and the small pieces they share: ask-to-confirm, person sheet, file links, lightbox.
+import { esc, fmtDate, fmtWhen, R, itemText, first, methodLabel, sc } from './format.js';
+import { readProof, compare, slipNote } from './proofread.js';
+import { planHtml, sourceText } from './record.js';
+import { S, $, full } from './state.js';
+import { run, toast, loadTodo, runBg, sameSlipMsg, kv, collectedNow, twoStep } from './shell.js';
+import { renderTodo, swipe, updateTitle, todoView } from './todo.js';
+import { callsView } from './calls.js';
+
+/* ---------- possible doubles: two payments that may be the same money ---------- */
+function dblSide(p, i, side) {
+  const when = p.at ? fmtWhen(new Date(p.at)) : '';
+  return `<div class="dside"><p><b>${esc(p.no)}</b> <span class="chip ${p.status === 'confirmed' ? 'ok' : 'warn'}">${esc(sc(p.status))}</span></p>
+    <p class="muted">${p.by === 'the member' ? 'From the member' : 'Recorded by ' + esc(p.by)}${when ? ' · ' + esc(when) : ''}<br>Paid ${esc(p.paidOn)} · ${esc((p.items || []).map(itemText).join(', '))}</p>
+    ${p.file ? `<button class="btn alt" type="button" data-file="${esc(p.file)}">Open proof</button>` : '<p class="muted">No proof (from the bank statement)</p>'}
+    ${p.status === 'confirmed' ? `<button class="btn bad" type="button" data-dundo="${i}:${side}">Undo ${esc(p.no)}</button>` : '<p class="muted">Waiting for a check: reject it in Payments if it is the double.</p>'}</div>`;
+}
+function dblCard(x, i) {
+  return `<div class="card dbl"><h3>${esc(x.member || x.bp)} · ${R(x.a.amount)} twice</h3>
+    <p class="muted">${esc(x.bp)}${x.sameFile ? ' · <b class="bad-t">exactly the same proof file</b>' : ''}</p>
+    <div class="dpair">${dblSide(x.a, i, 'a')}${dblSide(x.b, i, 'b')}</div>
+    <button class="btn alt" type="button" data-dkeep="${i}">Both are real</button></div>`;
+}
+export function dblList(list) {
+  const done = S.dblDone || [];
+  const row = (d) => `<div class="urow"><span><b>${esc((d.pair || []).join(' and '))}</b> · ${esc(d.bp)}<br><span class="muted">${d.decision === 'undone' ? `Undone ${esc(d.undone)}` : 'Both are real'}${d.reason ? ': ' + esc(d.reason) : ''} · ${esc(d.by)}${d.at ? ', ' + esc(fmtDate(new Date(d.at))) : ''}</span></span><span class="dpf">${d.proof ? `<button class="link inl" type="button" data-file="${esc(d.proof)}">Proof</button>` : ''}<button class="link inl" type="button" data-dproof="${esc(d.key)}">${d.proof ? 'Replace proof' : 'Add proof'}</button></span></div>`;
+  return `<p class="muted">The same member and amount within 2 days, or paid on the same date. Open both proofs and compare. If it is the same money, undo the extra one: its credit comes off, and anything it paid is owed again.</p>
+    ${list.length ? list.map(dblCard).join('') : '<div class="card"><p>No possible doubles right now.</p></div>'}
+    ${done.length ? `<details class="card fold"><summary><h2>Done (${done.length})</h2></summary>${done.map(row).join('')}</details>` : ''}`;
+}
+/** Undo one payment of a pair: the server says what changes first, then the admin gives the reason and, if they like, a screenshot. */
+export async function dblUndo(i, side) {
+  const x = (S.todo.doubles || [])[i]; if (!x) return;
+  const p = x[side], other = x[side === 'a' ? 'b' : 'a'];
+  let r; try { r = await run('adminUndoPayment', { no: p.no, dryRun: true }, 'Checking…'); } catch (e) { return toast(e.message); }
+  const got = await askUndo(p.no, r, other.no); if (!got) return;
+  let file = null;
+  if (got.file) { try { file = await fileForUpload(got.file); } catch (e) { return toast(e.message); } }
+  run('adminUndoPayment', { no: p.no, reason: got.reason, pair: other.no, file }, 'Undoing…').then((res) => {
+    toast(`${p.no} undone${res.owes && res.owes.length ? ` · ${x.bp} owes ${res.owes.join(', ')} again` : ''}`);
+    return loadTodo().then(renderTodo);
+  }, (e) => toast(e.message));
+}
+function askUndo(no, r, other) {
+  return new Promise((resolve) => {
+    const old = $('ask'); if (old) old.remove();
+    const d = document.createElement('div'); d.id = 'ask';
+    const owes = (r.owes || []).length ? `<p class="warn">${esc(r.bp)} will owe ${esc(r.owes.join(', '))} again: the credit from ${esc(no)} already paid it.</p>` : '';
+    d.innerHTML = `<div class="askbox" role="dialog" aria-modal="true" aria-labelledby="ask-t"><h2 id="ask-t">Undo ${esc(no)}?</h2>
+      <p>${R(r.amount)} comes out of the money record. ${esc(r.bp)}'s credit goes down by ${R(r.took)} (to ${R(r.credit)}).</p>${owes}
+      <label for="ask-i">Why?</label><input id="ask-i" autocomplete="off" value="${esc('Same money as ' + other)}">
+      <label for="ask-f">Screenshot of the bank lines (if you have one)</label><input id="ask-f" type="file" accept="image/*,application/pdf">
+      <p class="err hide" id="ask-e" role="alert"></p>
+      <button type="button" class="btn bad" id="ask-ok">Undo it</button><button type="button" class="btn alt" id="ask-no">Cancel</button></div>`;
+    document.body.appendChild(d);
+    const done = (v) => { d.remove(); resolve(v); };
+    d.querySelector('#ask-ok').onclick = () => {
+      const t = d.querySelector('#ask-i').value.trim();
+      if (t.length < 3) { const e = d.querySelector('#ask-e'); e.textContent = 'Please say why (at least 3 letters).'; e.classList.remove('hide'); return; }
+      done({ reason: t, file: d.querySelector('#ask-f').files[0] || null });
+    };
+    d.querySelector('#ask-no').onclick = () => done(null);
+    d.querySelector('#ask-i').focus();
+  });
+}
+/** Add or replace the proof on a pair already dealt with (for example the bank statement lines): pick a photo or PDF, then save. */
+export function dblProof(key) {
+  const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*,application/pdf';
+  inp.onchange = async () => {
+    const f = inp.files[0]; if (!f) return;
+    let file; try { file = await fileForUpload(f); } catch (e) { return toast(e.message); }
+    run('adminDoubleProof', { key, file }, 'Saving…').then(() => { toast('Proof saved.'); return loadTodo().then(renderTodo); }, (e) => toast(e.message));
+  };
+  inp.click();
+}
+export async function dblKeep(i) {
+  const x = (S.todo.doubles || [])[i]; if (!x) return;
+  const note = await askText(`${x.a.no} and ${x.b.no} are both real?`, { label: 'Note (for example "two R75 on the statement")', ok: 'Both are real', required: false });
+  if (note == null) return;
+  run('adminDoubleKeep', { a: x.a.no, b: x.b.no, note }, 'Saving…').then(() => { toast('Kept both'); return loadTodo().then(renderTodo); }, (e) => toast(e.message));
+}
+/**
+ * What an admin should check before confirming: the amount on the slip is not the payment's, or the same member has another
+ * payment of the same amount within 2 days (the same money entered twice?), with a button to open that other proof.
+ */
+function payWarn(x) {
+  const slip = x.read && !x.read.error ? slipNote(x.read, x) : '';
+  const lines = (slip ? [esc(slip)] : []).concat((x.doubles || []).map((d) => `Possible double of <b>${esc(d.no)}</b> (${R(d.amount)}, ${d.by === 'the member' ? 'the member' : esc(d.by)}${d.status === 'confirmed' ? ', confirmed' : ''}).${d.file ? ` <button class="link inl" type="button" data-file="${esc(d.file)}">Open its proof</button>` : ''}`));
+  return lines.length ? `<div class="warn dbl">${lines.map((t) => '⚠ ' + t).join('<br>')}</div>` : ''; // one box: the card must stay under 700px
+}
+export function payCard(x, i) {
+  // What a slip says is kept on the payment once read (here, or in Record proofs): show it without reading again.
+  if (!x.read && x.proofRead && Array.isArray(x.proofRead.amounts)) x.read = { refs: [], dates: [], times: [], ...x.proofRead };
+  const isImg = x.file && !/\.pdf(\?|$)/i.test(x.file);
+  // No proof yet (recorded from the statement, or sent without one): a full admin can add it, for example a picture of the bank line.
+  const addProof = !x.file && !x.driveUrl && full() ? `<details class="fold addproof"><summary>Add proof</summary><label for="apf${i}">Photo or PDF (for example the bank statement line)</label><input id="apf${i}" type="file" accept="image/*,application/pdf"><button class="btn" type="button" data-addproof="${i}">Save the proof</button></details>` : '';
+  const proof = (isImg ? `<button type="button" class="pthumb" data-file="${esc(x.file)}" data-thumb="${esc(x.file)}" aria-label="Open the proof of payment"><span class="pth">Loading proof…</span></button>` : slipBtn(x, 'View proof of payment'))
+    + (x.proofAddedBy ? `<p class="muted pgrey">Proof added by ${esc(x.proofAddedBy)}</p>` : '') + addProof;
+  return `<div class="card pay"><h2 style="margin-top:0">${esc(x.member)} · ${R(x.amount)}</h2>
+    ${proof}
+    <p class="pfor">${x.plan ? '' : `<b>${esc((x.items || []).map(itemText).join(', '))}</b><br>`}Paid ${esc(x.paidOn || '')}${x.method ? ' · ' + esc(methodLabel(x.method)) : ''}</p>
+    <p class="muted pgrey">${esc(x.no)} · ${esc(x.bp)}${!x.plan && x.from && x.from !== x.member ? ' · From ' + esc(x.from) : ''} · Sent ${esc(fmtWhen(x.receivedAt))}</p>
+    ${x.seenOnStatement ? `<p class="onbank">✓ In the bank: seen on the statement ${esc(x.seenOnStatement.from)} to ${esc(x.seenOnStatement.to)}${x.seenOnStatement.by ? ` (checked by ${esc(x.seenOnStatement.by)})` : ''}</p>` : ''}
+    <div id="pw${i}">${payWarn(x)}</div>
+    ${checkingNow(x) ? `<p class="chk">👀 ${esc(x.checking.by)} is checking this (${esc(ago(x.checking.at))})</p>` : ''}
+    ${x.plan ? `${planHtml(x.plan, S.soc.levy)}${x.recordedBy ? `<p class="psrc">${esc(sourceText(x))}${x.bankRef ? ` · Name on the bank: ${esc(x.bankRef)}` : ''}</p>` : ''}` : x.checks ? `<div class="warn">${esc(x.checks)}</div>` : ''}
+    ${x.file ? `<div class="readout" id="ro${i}">${x.read ? readoutHtml(x) : `<button class="btn alt" type="button" data-readproof="${i}">Read the proof</button>`}</div>` : ''}
+    <button class="btn bad" type="button" data-pay="${i}" data-d="rejected">Reject</button>${swipe('pay', i, 'confirmed', 'Slide to confirm')}</div>`;
+}
+/** "Read the proof": what the proof itself says, next to the payment (proofread.js). Only a help for the admin. */
+function readoutHtml(x) {
+  if (x.read.error) return `<p class="muted">${esc(x.read.error)}</p>`;
+  const f = x.read, c = compare({ refs: [], ...f }, x), mark = { ok: '✓', differs: '✗', none: '?' };
+  const row = (k, v, label, found) => `<li class="ro-${v}"><b>${mark[v]}</b> ${label}: ${v === 'none' ? 'not found on the proof' : esc(found)}${v === 'ok' ? ' (same)' : v === 'differs' ? ' (different)' : ''}</li>`;
+  const day = (d) => fmtDate(new Date(d + 'T12:00:00'));
+  // One line on the card (it must stay under 700px); the full reading opens with a tap.
+  const bit = (v, t) => `<span class="ro-${v}">${mark[v]} ${esc(t)}</span>`;
+  const line = [bit(c.amount, f.amounts.length ? f.amounts.map(R).join(', ') : 'amount'), bit(c.date, (f.dates || []).length ? day(f.dates[0]).replace(/ \d{4}$/, '') : 'date'), bit(c.ref, (f.refs || []).length ? f.refs[0] : 'ref')].join(' · ');
+  return `<details class="fold ro-fold"><summary>Slip: ${line}</summary><ul class="ro">${row('a', c.amount, 'Amount', f.amounts.map(R).join(', '))}${row('r', c.ref, 'Reference', (f.refs || []).join(', '))}${row('d', c.date, 'Date', (f.dates || []).map(day).join(', '))}${(f.times || []).length ? `<li><b>·</b> Time: ${esc(f.times.join(', '))}</li>` : ''}${f.ref ? `<li><b>·</b> Reference typed by the payer: ${esc(f.ref)}</li>` : ''}</ul>
+    <p class="muted">Machine reading can be wrong. Always look at the proof yourself.</p></details>`;
+}
+export async function readProofFor(i, btn) {
+  const x = S.todo.payments[i]; if (!x || !x.file) return;
+  if (btn) { btn.disabled = true; btn.textContent = 'Reading… (the first time takes longer)'; }
+  try {
+    const r = await run('adminFileLink', { path: x.file }, false);
+    x.read = await readProof(r.url, /\.pdf(\?|$)/i.test(x.file));
+    // Kept on the payment for the money check: the reference links the bank line, the time orders payments within a day.
+    if (!x.read.error) runBg('adminSaveProofFacts', { no: x.no, facts: { amounts: x.read.amounts, dates: x.read.dates, times: x.read.times, ref: x.read.ref } }, (r) => {
+      const m = sameSlipMsg(x.no, r); if (!m) return;
+      x.checks = [x.checks, m].filter(Boolean).join('; '); toast(m); const w2 = $('pw' + i); if (w2) w2.innerHTML = payWarn(x);
+    });
+  } catch (e) { x.read = { error: 'Could not read this proof. Look at it yourself.' }; }
+  const box = $('ro' + i); if (box) box.innerHTML = readoutHtml(x);
+  const w = $('pw' + i); if (w) w.innerHTML = payWarn(x);
+}
+/** Read the proofs on the payment cards by themselves, one at a time, while the cards are showing (no tap needed). */
+let autoReading = false;
+export async function autoReadProofs() {
+  if (autoReading) return; autoReading = true;
+  try {
+    for (;;) {
+      const list = (S.todo && S.todo.payments) || [];
+      const i = list.findIndex((x, k) => x.file && !x.read && !x.autoTried && $('ro' + k));
+      if (i < 0) break;
+      list[i].autoTried = true;
+      const btn = document.querySelector(`[data-readproof="${i}"]`);
+      await readProofFor(i, btn);
+    }
+  } finally { autoReading = false; }
+}
+/** Proof-of-payment pictures on the payment cards: fetched a few at a time, tapping one opens the large view. */
+export async function loadThumbs() {
+  const todo = [...document.querySelectorAll('[data-thumb]:not([data-done])')];
+  let n = 0;
+  const worker = async () => {
+    while (n < todo.length) {
+      const b = todo[n++]; b.dataset.done = '1';
+      try {
+        const r = await run('adminFileLink', { path: b.dataset.thumb }, false);
+        if (!r || !r.url || !document.body.contains(b)) continue;
+        const img = new Image(); img.alt = 'Proof of payment';
+        img.onload = () => { b.textContent = ''; b.appendChild(img); };
+        img.onerror = () => { b.textContent = 'View proof of payment'; b.classList.add('nothumb'); };
+        img.src = r.url;
+      } catch { b.textContent = 'View proof of payment'; b.classList.add('nothumb'); }
+    }
+  };
+  await Promise.all([worker(), worker(), worker()]);
+}
+/** A credit change waiting for a second full admin (adminCreditDecide). */
+export function creditCard(x, i) {
+  const mine = x.recordedByEmail === S.me.email;
+  return `<div class="card"><h2 style="margin-top:0">${esc(x.bp)} · ${esc(x.member || '')}</h2>${kv([['Change', `${x.amount < 0 ? 'Take off' : 'Add'} ${R(Math.abs(x.amount))}`], ['Why', x.reason], ...(x.ref ? [['Payment', x.ref]] : []), ['Asked by', `${x.recordedBy} · ${fmtWhen(x.at)}`]])}
+    ${mine ? '<p class="muted">You asked for this. A different full admin must confirm it.</p>' : `<button class="btn" type="button" data-credit="${i}" data-ok="1">Confirm</button><button class="btn alt" type="button" data-credit="${i}" data-ok="0">Not accepted</button>`}</div>`;
+}
+export function decideCredit(i, ok) {
+  const x = S.todo.credits[i]; if (!x) return;
+  const note = ok ? '' : prompt('Why is it not accepted?') || '';
+  if (!ok && note.trim().length < 3) return toast('Say why it is not accepted.');
+  run('adminCreditDecide', { no: x.no, decision: ok ? 'confirmed' : 'rejected', note }, 'Saving…').then((r) => {
+    S.todo.credits.splice(i, 1); toast(ok ? `Done${r.usedFor && r.usedFor.length ? ': paid ' + r.usedFor.join(', ') + ' from it' : ''}` : 'Not accepted'); renderTodo(); updateTitle();
+  }, (e) => toast(e.message));
+}
+/** A member asked for a new secret code: one tap makes it, then the admin sends it on WhatsApp to the number on file. */
+export function codeCard(x, i) {
+  if (x.sent) return `<div class="card"><h2 style="margin-top:0">${esc(x.member)}</h2><p class="ok">The new code is ready. Send it to ${esc(first(x.member))} on WhatsApp. The old code no longer works.</p><a class="btn wa" href="${esc(x.wa)}" target="_blank" rel="noopener">WhatsApp ${esc(first(x.member))}</a></div>`;
+  return `<div class="card"><h2 style="margin-top:0">${esc(x.member)}</h2>${kv([['BP number', x.bp], ['Asked', fmtWhen(x.at)]])}
+    <p class="muted">Asked for a new secret code. It goes to the WhatsApp number we have on file.</p>
+    <button class="btn" type="button" data-codesend="${i}">Make a new code</button><button class="btn alt" type="button" data-codeno="${i}">Close without sending</button></div>`;
+}
+export function sendCode(i) {
+  const x = S.todo.codes[i]; if (!x || x.sent) return;
+  run('adminMember', { bp: x.bp, op: 'code' }, 'Making a new code…').then((r) => { x.sent = true; x.wa = r.invite; renderTodo(); updateTitle(); }, (e) => toast(e.message));
+}
+export function dismissCode(i) {
+  const x = S.todo.codes[i]; if (!x) return;
+  run('adminMember', { bp: x.bp, op: 'dismissCodeRequest' }, 'Closing…').then(() => { S.todo.codes.splice(i, 1); renderTodo(); updateTitle(); }, (e) => toast(e.message));
+}
+/** How long the member's family list would be once this change (and the ones before it for the same member) is approved. */
+function listAfter(x, i) {
+  const e = (S.roster || []).find((r) => r.bp === x.bp); if (!e) return null;
+  const step = (y) => (y.kind === 'remove' ? -1 : 1);
+  const before = (S.todo.approvals || []).slice(0, i).filter((y) => y.bp === x.bp).reduce((a, y) => a + step(y), 0);
+  return Math.max(0, Number(e.fam || 0) + before + step(x));
+}
+export function appCard(x, i) {
+  const n = listAfter(x, i);
+  return `<div class="card"><h2 style="margin-top:0">${esc(x.person.name)}</h2>
+    ${kv([['Member', x.bp + ' · ' + x.member], ['Relationship', x.person.relationship], ['As', x.person.role === 'next-of-kin' ? 'Next of kin' : 'Dependant'], ...(x.person.cell ? [['Cellphone', x.person.cell]] : []), ['Keyed in by', x.keyedBy], ['Sent', fmtWhen(x.submittedAt)], ...(n ? [['List after', `${n} of 14${n > 14 ? ' (too many: the list holds 14)' : ''}`]] : [])])}
+    <button class="btn bad" type="button" data-app="${i}" data-ok="0">Reject</button>${swipe('app', i, '1', 'Slide to approve')}</div>`;
+}
+export function reqCard(x, i) {
+  const st = x.status;
+  return `<div class="card"><h2 style="margin-top:0">${esc(x.no)} · ${esc(x.person)}</h2>
+    ${kv([['Member', x.bp + ' · ' + x.member], ['Who passed away', `${x.person} (${x.role === 'Main member' ? 'main member' : x.relationship || x.role})`], ['Date of death', x.dateOfDeath], ['Reported by', x.claimant + ' · ' + x.claimantCell], ['Received', fmtWhen(x.receivedAt)], ['Status', sc(st)], ['Approved by', x.approvedBy], ['Contribution', x.callId]])}
+    ${x.passed ? `<ul class="checks ok">${x.passed.split('; ').map((c) => `<li>✓ ${esc(c)}</li>`).join('')}</ul>` : ''}
+    ${x.checks ? `<ul class="checks bad">${x.checks.split('; ').map((c) => `<li>✗ ${esc(c)}</li>`).join('')}</ul>` : ''}
+    ${x.keyedBy && x.keyedBy !== 'Member' ? `<p class="muted">Reported by ${esc(x.keyedBy)} for the member.</p>` : ''}
+    ${slipBtn(x, 'View death certificate')}
+    <a class="btn wa" href="tel:${esc(x.claimantCell)}">Phone ${esc(first(x.claimant))}</a>
+    <div class="fin">
+      <label class="check"><input type="checkbox" id="ph${i}" ${x.phoned ? 'checked' : ''}><span>I phoned the member</span></label>
+      <label for="st${i}">Status</label><select id="st${i}">${['pending', 'approved', 'disputed', 'rejected'].map((s) => `<option value="${s}"${s === st ? ' selected' : ''}>${sc(s)}</option>`).join('')}</select>
+      ${st === 'pending' ? `<label for="id${i}">ID number on the death certificate</label><input id="id${i}" inputmode="numeric" maxlength="13">
+        <label for="cn${i}">Full names and surname on the death certificate</label><input id="cn${i}" autocomplete="off">
+        <label class="check"><input type="checkbox" id="sc${i}"><span>Same person: I checked with the member (only needed if the names differ)</span></label>` : ''}
+      ${st === 'approved' ? payoutPanel(x, i) + `<button class="btn alt" type="button" data-notice="${i}">Make a death notice picture</button>` : ''}
+    </div>
+    <label for="nt${i}">Note (optional)</label><input id="nt${i}">
+    <button class="btn" type="button" data-req="${i}">Save</button></div>`;
+}
+/** Paying the family: filled in by one admin, approved by every approver, then recorded with the bank reference. */
+export const approvers = () => (S.soc.payoutApprovers || []).filter((a) => a && a.email);
+const amApprover = () => approvers().some((a) => a.email === S.me.email);
+function payoutPanel(x, i) {
+  const got = collectedNow(x.callId), limit = Number(S.soc.payout || 15000), most = Math.min(limit, got.amount);
+  const p = x.payout, list = approvers();
+  const form = (v) => `<label for="pa${i}">Amount for the family (R)</label><input id="pa${i}" inputmode="numeric" value="${esc(v.amount || most || '')}">
+    <label for="pt${i}">Paid to (name)</label><input id="pt${i}" value="${esc(v.paidTo || x.claimant || '')}">
+    <label for="pk${i}">Bank and account number</label><input id="pk${i}" value="${esc(v.account || '')}" autocomplete="off">
+    <label for="pv${i}">How is the family paid?</label><select id="pv${i}" data-pvsel="${i}"><option value="">Straight from the society's account</option>${list.map((a) => `<option value="${esc(a.email)}" ${v.via && v.via.email === a.email ? 'selected' : ''}>Through ${esc(a.name)}</option>`).join('')}</select>
+    <div id="pfw${i}" ${v.via ? '' : 'hidden'}><label for="pf${i}">Bank fees for that admin (R)</label><input id="pf${i}" inputmode="numeric" value="${esc(v.fee ?? 50)}"><p class="muted">The society pays that admin the amount plus their bank fees, and the admin pays the family and sends proof. Only the admins are on the society's bank profile, so members never see its balance.</p></div>
+    <button class="btn" type="button" data-pp="${i}">${p ? 'Save: approvals start again' : 'Send to the approvers'}</button>`;
+  const head = `<h2 class="sec">Pay the family</h2><div class="card infocard">${kv([['Collected so far', `${R(got.amount)} from ${got.n} members`], ['Family receives', `${R(most)} (what was collected, up to ${R(limit)})`]])}</div>`;
+  if (list.length < 2) return head + `<p class="err">${S.me.owner ? 'First choose who approves payouts, under Admins and PINs.' : 'The owner must first choose who approves payouts.'}</p>`;
+  if (!p) return head + form({});
+  const has = (a) => (p.approvals || []).find((y) => y.email === a.email);
+  const agreed = list.every(has);
+  const mine = amApprover() && !has({ email: S.me.email });
+  const viaTxt = p.via ? `${p.via.name}: the society pays ${R(p.amount + Number(p.fee || 0))} (${R(p.amount)} + ${R(p.fee || 0)} bank fees)` : 'Straight from the society\'s account';
+  const iFilled = p.preparedByEmail === S.me.email;
+  const changed = p.accountWas ? `<p class="err">The bank account was changed${p.accountChangedBy ? ` by ${esc(p.accountChangedBy)}` : ''}: it was ${esc(p.accountWas)}. Check the new account with the family before you approve.</p>` : '';
+  return head + `<div class="card">${kv([['Amount', R(p.amount)], ['Paid to', p.paidTo], ['Account', p.account], ['Paid through', viaTxt], ['Filled in by', `${p.preparedBy}, ${fmtWhen(p.preparedAt)}`]])}${changed}
+    ${list.map((a) => { const y = has(a); return `<div class="urow"><span>${y ? '✓' : '○'} <b>${esc(a.name)}</b></span><span class="${y ? 'chip ok' : 'chip warn'}">${y ? 'Approved ' + esc(fmtDate(y.at)) : 'Waiting'}</span></div>`; }).join('')}</div>
+    ${mine ? `<button class="btn ok" type="button" data-pap="${i}">I approve this payout</button>` : ''}
+    ${agreed && iFilled ? `<p class="ok">✓ Everyone approved.</p><p class="muted">You filled in this payout, so a different full admin pays it at the bank and records the reference.</p>`
+      : agreed ? (p.via ? `<p class="ok">✓ Everyone approved. Pay ${esc(R(p.amount + Number(p.fee || 0)))} to ${esc(p.via.name)} at the bank (${esc(R(p.amount))} for the family + ${esc(R(p.fee || 0))} bank fees), then type the reference here. ${esc(p.via.name)} then pays the family and sends the proof.</p>
+      <label for="br${i}">Bank payment reference</label><input id="br${i}"><button class="btn" type="button" data-ppd="${i}">The society has paid ${esc(p.via.name)}</button>`
+      : `<p class="ok">✓ Everyone approved. Pay ${esc(R(p.amount))} at the bank, then type the reference here.</p>
+      <label for="br${i}">Bank payment reference</label><input id="br${i}"><button class="btn" type="button" data-ppd="${i}">The family has been paid</button>`)
+      : `<p class="muted">Money is sent only after everyone has approved.</p>`}
+    <details class="card fold"><summary><h2>Change the payout</h2></summary>${form(p)}</details>`;
+}
+document.addEventListener('change', (ev) => { const s = ev.target.closest && ev.target.closest('[data-pvsel]'); if (s) { const w = $('pfw' + s.dataset.pvsel); if (w) w.hidden = !s.value; } });
+export function payoutAct(d, t) {
+  const i = Number(d.pp ?? d.pap ?? d.ppd), x = S.todo.requests[i]; if (!x) return;
+  const back2 = (msg) => () => { toast(msg); todoView('requests'); };
+  if (d.pp != null) return run('adminPayoutPrepare', { no: x.no, amount: Number($('pa' + i).value), paidTo: $('pt' + i).value, account: $('pk' + i).value, ...($('pv' + i).value ? { via: $('pv' + i).value, fee: Number($('pf' + i).value || 0) } : {}) }, 'Saving…').then(back2('Sent to the approvers'), (e) => toast(e.message));
+  if (d.pap != null) return twoStep(t, () => run('adminPayoutApprove', { no: x.no, version: x.payout.version }, 'Saving…').then((r) => back2(r.agreed ? 'Approved. Everyone has approved: it can be paid.' : 'Approved')(), (e) => toast(e.message)));
+  return twoStep(t, () => run('adminPayoutPaid', { no: x.no, bankRef: $('br' + i).value }, 'Saving…').then(() => { toast(x.payout && x.payout.via ? `Saved: the society paid ${x.payout.via.name}. Add the proof the family was paid under Contributions.` : 'Paid. It is in the money ledger. Add the proof under Contributions.'); callsView(); }, (e) => toast(e.message)));
+}
+export function addThanks(t) {
+  const d = document.createElement('div'); d.className = 'card thanks';
+  d.innerHTML = `<div class="tkhead"><span class="tkok" aria-hidden="true">✓</span><div><h2 style="margin:0">Payment confirmed</h2><p class="muted" style="margin:4px 0 0">${esc(t.name)}</p></div></div><p>Send a quick thank-you so they know their payment was received.</p><a class="btn wa" href="${esc(t.wa)}" target="_blank" rel="noopener">Send thank-you on WhatsApp</a><button class="btn alt" type="button">Close</button>`;
+  d.querySelector('a').addEventListener('click', () => setTimeout(() => d.remove(), 1500));
+  d.querySelector('button').onclick = () => d.remove();
+  const box = $('thanksbox'); if (box) box.appendChild(d);
+}
+/**
+ * The slip or certificate: uploaded in this app (opened with a 10-minute link), or brought over from the old app
+ * (a Google Drive link, opened in Drive with the admin's own Google access, or a note such as "Cash receipt 007").
+ */
+function slipBtn(x, label) {
+  if (x.file) return `<button class="btn alt" type="button" data-file="${esc(x.file)}">${esc(label)}</button>`;
+  const old = String(x.driveUrl || '');
+  if (/^https:\/\/(drive|docs)\.google\.com\//.test(old)) return `<a class="btn alt" href="${esc(old)}" target="_blank" rel="noopener noreferrer">${esc(label)} (Google Drive)</a>`;
+  return old ? `<p class="muted">Slip: ${esc(old)}</p>` : '';
+}
+export function slipLink(x) {
+  if (x.file) return ` · <button class="lnk" type="button" data-file="${esc(x.file)}">View</button>`;
+  const old = String(x.driveUrl || '');
+  if (/^https:\/\/(drive|docs)\.google\.com\//.test(old)) return ` · <a class="lnk" href="${esc(old)}" target="_blank" rel="noopener noreferrer">View</a>`;
+  return old ? ` · ${esc(old)}` : '';
+}
+/** A chosen photo or PDF as { type, data } (base64). Large photos are shrunk like on the member page. */
+/** What the shared record form (record.js) needs from this page. */
+export const recDeps = { run: (...a) => run(...a), toast: (m) => toast(m), askSure: (...a) => askSure(...a), fileForUpload: (f) => fileForUpload(f) };
+export function fileForUpload(f) {
+  return new Promise((ok, bad) => {
+    if (!/^(image\/(jpeg|png|webp|heic|heif)|application\/pdf)$/.test(f.type)) return bad(new Error('Please use a photo or a PDF file.'));
+    const r = new FileReader();
+    r.onerror = () => bad(new Error('The file could not be read. Please try again.'));
+    r.onload = () => {
+      if (!/^image\/(jpeg|png|webp)$/.test(f.type) || f.size <= 700e3) return ok({ type: f.type, data: String(r.result).split(',')[1] });
+      const img = new Image();
+      img.onerror = () => ok({ type: f.type, data: String(r.result).split(',')[1] });
+      img.onload = () => {
+        const k = Math.min(1, 1400 / Math.max(img.width, img.height)), c = document.createElement('canvas');
+        c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        ok({ type: 'image/jpeg', data: c.toDataURL('image/jpeg', 0.82).split(',')[1] });
+      };
+      img.src = String(r.result);
+    };
+    r.readAsDataURL(f);
+  });
+}
+/** Which payments other admins are checking now (to notice a change). */
+export const checkingMarks = () => S.todo.payments.filter(checkingNow).map((x) => x.no + ':' + x.checking.by).join(',');
+/** Another admin opened this payment in the last 10 minutes. */
+export function checkingNow(x) {
+  const c = x && x.checking; if (!c || !c.by) return false;
+  const t = c.at && c.at.toMillis ? c.at.toMillis() : new Date(c.at).getTime();
+  return c.email !== S.me.email && Date.now() - t < 10 * 60e3;
+}
+export function ago(v) { const t = v && v.toMillis ? v.toMillis() : new Date(v).getTime(), m = Math.max(0, Math.round((Date.now() - t) / 60e3)); return m < 1 ? 'just now' : `${m} min ago`; }
+export async function openFile(path) {
+  // Opening a payment's proof marks it "being checked" so other admins pick a different one.
+  const pay = /\/payments\/(P-\d+)\//.exec(path || '');
+  if (pay) run('adminChecking', { no: pay[1] }, false).then((r) => { if (r && r.by) toast(`${r.by} opened this payment ${ago(r.at)}. Maybe check a different one.`); }).catch(() => {});
+  try {
+    const r = await run('adminFileLink', { path }, 'Opening…');
+    if (/\.pdf(\?|$)/i.test(path)) { window.open(r.url, '_blank', 'noopener'); return; }
+    openLightbox(r.url);
+  } catch (e) { toast(e.message); }
+}
+/** A short question that opens inside the app (never the browser's pop-up box). Resolves to the text, or null if cancelled. */
+export function askText(title, { label = '', value = '', ok = 'Save', required = true, danger = false } = {}) {
+  return new Promise((resolve) => {
+    const old = $('ask'); if (old) old.remove();
+    const d = document.createElement('div'); d.id = 'ask';
+    d.innerHTML = `<div class="askbox" role="dialog" aria-modal="true" aria-labelledby="ask-t"><h2 id="ask-t">${esc(title)}</h2>${label ? `<label for="ask-i">${esc(label)}</label>` : ''}<input id="ask-i" autocomplete="off" value="${esc(value)}"><p class="err hide" id="ask-e" role="alert"></p><button type="button" class="btn${danger ? ' bad' : ''}" id="ask-ok">${esc(ok)}</button><button type="button" class="btn alt" id="ask-no">Cancel</button></div>`;
+    document.body.appendChild(d);
+    const input = d.querySelector('#ask-i');
+    const done = (v) => { document.removeEventListener('keydown', key, true); d.remove(); resolve(v); };
+    const submit = () => { const t = input.value.trim(); if (required && t.length < 3) { const e = d.querySelector('#ask-e'); e.textContent = 'Please type at least 3 letters.'; e.classList.remove('hide'); input.focus(); return; } done(t); };
+    const key = (e) => { if (e.key === 'Escape') { e.preventDefault(); done(null); } else if (e.key === 'Enter' && document.activeElement === input) { e.preventDefault(); submit(); } };
+    document.addEventListener('keydown', key, true);
+    d.querySelector('#ask-ok').onclick = submit;
+    d.querySelector('#ask-no').onclick = () => done(null);
+    d.onclick = (e) => { if (e.target === d) done(null); };
+    input.focus(); input.select();
+  });
+}
+/** One family person: what can be done, in a bottom sheet. Resolves to 'fix' | 'nok' | 'cell' | 'rm' or null. */
+export function personSheet(p) {
+  return new Promise((resolve) => {
+    const old = $('ask'); if (old) old.remove();
+    const d = document.createElement('div'); d.id = 'ask';
+    const nok = p.role === 'next-of-kin';
+    d.innerHTML = `<div class="askbox" role="dialog" aria-modal="true" aria-labelledby="ask-t"><h2 id="ask-t">${esc(p.name)}</h2><p class="muted">${nok ? 'Next of kin' : 'Dependant'}${p.relationship ? ' · ' + esc(p.relationship) : ''}</p>
+      <button type="button" class="btn alt" data-a="fix">Fix name</button>${nok ? '' : '<button type="button" class="btn alt" data-a="nok">Make next of kin</button>'}${nok ? '<button type="button" class="btn alt" data-a="cell">Change cellphone</button>' : ''}<button type="button" class="btn alt bad" data-a="rm">Remove</button><button type="button" class="btn alt" data-a="">Cancel</button></div>`;
+    document.body.appendChild(d);
+    const done = (v) => { document.removeEventListener('keydown', key, true); d.remove(); resolve(v || null); };
+    const key = (e) => { if (e.key === 'Escape') { e.preventDefault(); done(null); } };
+    document.addEventListener('keydown', key, true);
+    d.querySelectorAll('[data-a]').forEach((b) => { b.onclick = () => done(b.dataset.a); });
+    d.onclick = (e) => { if (e.target === d) done(null); };
+  });
+}
+/** A plain yes/no question in the same bottom sheet. */
+export function askSure(title, ok) {
+  return new Promise((resolve) => {
+    const old = $('ask'); if (old) old.remove();
+    const d = document.createElement('div'); d.id = 'ask';
+    d.innerHTML = `<div class="askbox" role="dialog" aria-modal="true" aria-labelledby="ask-t"><h2 id="ask-t">${esc(title)}</h2><button type="button" class="btn" id="ask-ok">${esc(ok)}</button><button type="button" class="btn alt" id="ask-no">Cancel</button></div>`;
+    document.body.appendChild(d);
+    const done = (v) => { d.remove(); resolve(v); };
+    d.querySelector('#ask-ok').onclick = () => done(true); d.querySelector('#ask-no').onclick = () => done(false); d.onclick = (e) => { if (e.target === d) done(false); };
+  });
+}
+/** The slip opens large on this page. Pinch to zoom on a phone, or tap the picture to zoom in and out. */
+function openLightbox(url) {
+  closeLightbox();
+  const d = document.createElement('div'); d.id = 'lb'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', 'Proof of payment');
+  d.innerHTML = `<div class="lbbar"><button type="button" class="btn" data-lbclose="1">Close</button><button type="button" class="btn alt" data-zoom="1">Zoom</button><a class="btn alt" href="${esc(url)}" target="_blank" rel="noopener">Open in new tab</a></div><div class="lbbox"><img alt="Proof of payment" src="${esc(url)}"></div>`;
+  d.querySelector('img').onerror = () => { closeLightbox(); window.open(url, '_blank', 'noopener'); };
+  d.querySelector('img').onclick = zoomToggle;
+  document.body.appendChild(d);
+  d.querySelector('button').focus();
+}
+export function zoomToggle() { const i = document.querySelector('#lb img'); if (i) i.classList.toggle('big'); }
+export function closeLightbox() { const d = $('lb'); if (d) d.remove(); }

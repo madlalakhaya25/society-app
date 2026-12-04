@@ -1,0 +1,311 @@
+// Copyright (c) 2026 Khaya Madlala. All rights reserved.
+// Find a member and the member page, lists, Record proofs, and downloads for Excel with reminders one after another.
+import { db, doc, getDoc, collection, query, where, getDocs } from './backend.js';
+import { SOCIETY_NAME } from './config.js';
+import { esc, fmtDate, R, wa, first, sc } from './format.js';
+import { proofText, factsFrom, membersOn } from './proofread.js';
+import { recordForm } from './record.js';
+import { PZ, S, $, sp, full } from './state.js';
+import { view, back, loadRoster, busy, toast, kv, run, twoStep, empty, runBg, sameSlipMsg } from './shell.js';
+import { slipLink, personSheet, askText, askSure, recDeps, fileForUpload } from './todoitems.js';
+
+/* ---------- find and member page ---------- */
+const FILTERS = [['fee', 'Fee not paid'], ['nofam', 'No family list'], ['paused', 'Paused (fee overdue)'], ['hold', 'On hold'], ['waiting', 'Waiting list'], ['gA', 'Group A'], ['gB', 'Group B'], ['gC', 'Group C'], ['gD', 'Group D']];
+const FTEST = { fee: (e) => e.st === 'active' && e.fee !== 'paid', nofam: (e) => e.st === 'active' && !e.fam && !PZ(e), paused: PZ, hold: (e) => !!e.hold && !PZ(e), waiting: (e) => e.st === 'waiting', gA: (e) => e.g === 'A', gB: (e) => e.g === 'B', gC: (e) => e.g === 'C', gD: (e) => e.g === 'D' };
+export function findView(q) {
+  S.filter = S.filter || '';
+  view(`<section>${back()}<h1>Find a member</h1><div class="hsearch"><input id="fq" type="search" placeholder="Name, BP or cellphone (press / to jump here)" value="${esc(q || '')}" autocomplete="off"></div>
+    <div class="chips" role="group" aria-label="Filters">${FILTERS.map(([k, l]) => `<button type="button" class="chip2 ${S.filter === k ? 'on' : ''}" aria-pressed="${S.filter === k}" data-filter="${k}">${l}</button>`).join('')}</div><div id="fres"></div></section>`);
+  const go = async () => {
+    if (!S.roster.length) await loadRoster();
+    const s = $('fq').value.trim().toLowerCase(), d = s.replace(/\D/g, ''), f = FTEST[S.filter];
+    const pool = f ? S.roster.filter(f) : S.roster;
+    const hits = (s.length < 2 ? (f ? pool : []) : pool.filter((e) => `${e.bp} ${e.n} ${e.s}`.toLowerCase().includes(s) || (d.length >= 4 && e.c.includes(d))));
+    const shown = hits.slice(0, 60);
+    $('fres').innerHTML = !shown.length ? `<p class="muted">${s.length < 2 && !f ? 'Type at least 2 letters, or pick a filter.' : 'No member found.'}</p>`
+      : `<div class="urow" style="border:0;padding:4px 0"><span class="muted">${hits.length} member${hits.length === 1 ? '' : 's'}${hits.length > shown.length ? ' (showing ' + shown.length + ')' : ''}</span><button class="mini alt" type="button" id="f-csv">Download for Excel</button></div>` + shown.map((e) => `<button class="item" type="button" data-bp="${esc(e.bp)}"><span class="nm">${esc(e.bp)} · ${esc(e.n)} ${esc(e.s)}</span><span class="sub">${esc(sc(e.st))}${e.g ? ' · group ' + esc(e.g) : ''}${e.fa ? ' · fully active' : ''}${e.hold ? ' · on hold' : ''}${FTEST.paused(e) ? ' · paused' : ''}</span></button>`).join('');
+  };
+  $('fres').addEventListener('click', (ev) => {
+    if (ev.target.id !== 'f-csv') return;
+    const s = $('fq').value.trim().toLowerCase(), d = s.replace(/\D/g, ''), f = FTEST[S.filter], pool = f ? S.roster.filter(f) : S.roster;
+    const hits = s.length < 2 ? pool : pool.filter((e) => `${e.bp} ${e.n} ${e.s}`.toLowerCase().includes(s) || (d.length >= 4 && e.c.includes(d)));
+    downloadCsv('Members' + (S.filter ? ' - ' + FILTERS.find((x) => x[0] === S.filter)[1] : ''), ROSTER_HEAD, rosterRows(hits));
+  });
+  $('fq').oninput = go; go(); $('fq').focus();
+}
+/** Contributions a member paid from credit (money paid ahead), with the amount and date from the credit history when it is still there. */
+function creditPaid(m) {
+  return Object.entries(m.calls || {}).filter(([, v]) => v === 'credit').map(([id]) => {
+    const u = (m.creditLog || []).find((c) => c.amount < 0 && c.reason === `Used for ${id}`);
+    return { id, amount: u ? Math.abs(u.amount) : Number(S.soc.levy || 0), at: u ? u.at : null };
+  });
+}
+export async function memberView(bp) {
+  view(`<section>${back('find', 'Find')}<h1>${esc(bp)}</h1><div class="skel"><i></i><i></i><i class="s"></i></div></section>`);
+  busy(true);
+  let m, pays = [], reqs = [], waitAdds = 0, loadErr = '';
+  try {
+    m = (await getDoc(doc(db, `${sp()}/members/${bp}`))).data();
+    const qs = [getDocs(query(collection(db, sp() + '/requests'), where('bp', '==', bp))), getDocs(query(collection(db, sp() + '/approvals'), where('bp', '==', bp)))];
+    if (full()) qs.push(getDocs(query(collection(db, sp() + '/payments'), where('bp', '==', bp))));
+    const [r, ap, p] = await Promise.all(qs); reqs = r.docs.map((d) => d.data()); pays = p ? p.docs.map((d) => d.data()) : [];
+    waitAdds = ap.docs.map((d) => d.data()).filter((a) => a.status === 'waiting' && a.kind === 'add').length; // waiting additions count as taken, as the server counts them
+  } catch (e) { loadErr = e.message || 'Something went wrong.'; } finally { busy(false); }
+  if (loadErr && !m) {
+    view(`<section>${back('find', 'Find')}<h1>${esc(bp)}</h1><p class="err">Could not load this member: ${esc(loadErr)}</p><button class="btn" type="button" id="again">Try again</button></section>`);
+    $('again').onclick = () => memberView(bp);
+    return;
+  }
+  if (!m) return view(`<section>${back('find', 'Find')}<h1>${esc(bp)}</h1><p class="err">Member not found.</p></section>`);
+  if (loadErr) toast(loadErr);
+  const fam = m.family || [];
+  const taken = fam.filter((p) => !p.deceasedAt).length + waitAdds, placesLeft = Math.max(0, 14 - taken);
+  view(`<section>${back('find', 'Find')}<h1>${esc(m.name)} ${esc(m.surname)}</h1>
+    <div class="card">${kv([['BP number', m.bp], ['Cellphone', m.cell], ['Status', sc(m.status)], ['Registration fee', (m.regFee || {}).status === 'paid' ? 'Paid' : (m.status === 'active' && m.regFee && m.regFee.due && m.regFee.due.toMillis && m.regFee.due.toMillis() < Date.now() ? 'Not paid: membership PAUSED until an admin confirms it' : 'Not paid')], ['Joined', fmtDate(m.joinedAt)], ...(full() ? [['Credit', Number(m.credit) > 0 ? 'R' + m.credit + ' (pays the next contribution call)' : 'None']] : []), ['Support', m.onHold ? 'On hold (' + m.onHold.callId + ' not paid)' : 'Normal'], ['Privacy accepted', m.popia ? 'Yes' : 'Not yet']])}
+      <a class="btn wa" href="${esc(wa(m.cell, `Sawubona ${first(m.name)}. `))}" target="_blank" rel="noopener">WhatsApp ${esc(first(m.name))}</a></div>
+    ${m.status !== 'left' ? '<details class="card fold fin" id="rec-fold"><summary><h2>Record a payment</h2></summary><p class="muted">For cash given to you, or a bank payment the member sent you proof of (for example on WhatsApp).</p><div id="rec-box"></div></details>' : ''}
+    <div class="fin"><h2 class="sec">Payments</h2><div class="card">${creditPaid(m).map((c) => `<div class="urow"><span><b>${esc(c.id)}</b> &middot; ${R(c.amount)}<br><span class="muted">Paid from credit (money paid ahead)${c.at ? ' · ' + esc(fmtDate(c.at)) : ''}</span></span></div>`).join('')}${pays.length ? pays.sort((a, b) => (a.no < b.no ? 1 : -1)).map((p) => `<div class="urow"><span><b>${esc(p.no)}</b> &middot; ${R(p.amount)}${slipLink(p)}<br><span class="muted">${esc((p.items || []).map((it) => (it === 'REG' ? 'Reg. fee' : it)).join(', '))}</span></span><span class="chip ${p.status === 'confirmed' ? 'ok' : p.status === 'rejected' || p.status === 'undone' ? 'bad' : 'warn'}">${esc(sc(p.status))}</span></div>`).join('') : creditPaid(m).length ? '' : '<p class="muted">No payments yet.</p>'}</div></div>
+    <h2 class="sec">Family list (${fam.length})</h2><div class="card">
+      ${fam.length ? `<div id="famrows">${fam.map((p, n) => `<button type="button" class="urow frow${fam.length > 5 && n >= 5 ? ' hide' : ''}" data-person="${esc(p.id)}"><span><b>${esc(p.name)}</b><br><span class="muted">${p.role === 'next-of-kin' ? 'Next of kin' : 'Dependant'}${p.relationship ? ' · ' + esc(p.relationship) : ''}${p.cell ? ' · ' + esc(p.cell) : ''}${p.deceasedAt ? ' · passed away ' + esc(p.deceasedAt) : ''}${p.requestNo ? ' · ' + esc(p.requestNo) : ''}</span></span><span aria-hidden="true">›</span></button>`).join('')}</div>${fam.length > 5 ? `<button type="button" class="btn alt" id="fam-all">Show all ${fam.length}</button>` : ''}` : '<p class="muted">No family list yet.</p>'}
+      <details class="card fold"><summary><h2>Add people</h2></summary>
+        <p class="plc ${placesLeft ? '' : 'full'}" id="ap-places"><b>${Math.min(14, taken)} of 14 · ${placesLeft ? `${placesLeft} ${placesLeft === 1 ? 'place' : 'places'} left` : 'full'}</b></p>
+        ${placesLeft ? `<p class="muted">Fill in one block for each person. Tap "Add another person" for more.</p>
+        <div id="ap-rows"></div><button class="btn alt" type="button" id="ap-more">Add another person</button>
+        <p class="muted">A different admin approves them before they are added.</p><button class="btn" type="button" id="ap-go">Send for approval</button>` : '<p class="muted">This list is full. Remove someone first.</p>'}</details>
+      <details class="card fold"><summary><h2>Let member add</h2></summary><p class="muted">Opens their family list on the member page for 7 days, so they can add people themselves (as with the old family form).${m.familyOpenUntil && m.familyOpenUntil.toMillis && m.familyOpenUntil.toMillis() > Date.now() ? ` Open now until ${esc(fmtDate(m.familyOpenUntil))}.` : ''}</p><button class="btn alt" type="button" id="al-go">Allow 7 days</button><div id="al-out"></div></details></div>
+    ${reqs.length ? `<h2 class="sec">Support requests</h2><div class="card">${reqs.map((r) => `<p><b>${esc(r.no)}</b> · ${esc(r.person)} · ${esc(sc(r.status))}${slipLink(r)}</p>`).join('')}</div>` : ''}
+    ${(m.creditLog || []).length ? `<div class="fin"><h2 class="sec">Credit history (now R${esc(m.credit || 0)})</h2><div class="card">${(m.creditLog || []).slice().reverse().map((c) => `<p><b>${c.amount < 0 ? '−' : '+'}R${esc(Math.abs(c.amount))}</b> · ${esc(c.reason)}${c.ref ? ' · ' + esc(c.ref) : ''}<br><span class="muted">${esc(c.by || '')} · ${esc(fmtDate(c.at))}</span></p>`).join('')}</div></div>` : ''}
+    <div class="fin">
+      <details class="card fold fin"><summary><h2>Credit (correct)</h2></summary><p class="muted"><b>Money they paid that is not in the app</b> (paid ahead, paid twice, or more than was recorded) is recorded as a payment with its proof: a different admin confirms it, and the extra is kept as their credit.</p><button class="btn" type="button" id="cr-pay">Record it as a payment</button><p class="muted" style="margin-top:12px">Take credit off only to correct credit added by mistake. Credit pays open contributions by itself: never take it off to pay one. A different full admin confirms it.</p><input type="hidden" id="cr-d" value="-1"><p class="muted" id="cr-h" style="margin:6px 0 0">Current credit: R${esc(m.credit || 0)}.</p><label for="cr-a" id="cr-al">Amount to take off (R)</label><input id="cr-a" inputmode="numeric"><label for="cr-f" id="cr-fl">Payment number (optional)</label><input id="cr-f" placeholder="Optional"><label for="cr-r">Why</label><input id="cr-r" placeholder="e.g. Added by mistake"><button class="btn bad" type="button" id="cr-go">Take credit off</button></details>
+      <details class="card fold"><summary><h2>Edit details</h2></summary><label for="ed-n">Name(s)</label><input id="ed-n" value="${esc(m.name)}"><label for="ed-s">Surname</label><input id="ed-s" value="${esc(m.surname)}"><label for="ed-c">Cellphone</label><input id="ed-c" value="${esc(m.cell)}" inputmode="tel"><button class="btn" type="button" id="ed-go">Save</button></details>
+      ${(() => {
+        const pOk = !!(m.popia && m.popia.version === (S.soc.popiaVersion || '1')), rOk = !S.soc.rulesVersion || !!(m.rules && m.rules.version === S.soc.rulesVersion);
+        const title = S.soc.rulesVersion ? 'Rules and privacy' : 'Privacy notice';
+        if (pOk && rOk) { const a = S.soc.rulesVersion ? m.rules : m.popia; return `<div class="card"><h2>${title}</h2><p class="ok">Accepted ${esc(fmtDate(a.acceptedAt))} · ${esc(a.where || 'Member page')}</p></div>`; }
+        return `<details class="card fold" open><summary><h2>${title}: not accepted yet</h2></summary><p class="muted">If ${esc(first(m.name))} cannot use the app, ask them on WhatsApp or in person, then record their yes here. Keep the WhatsApp message or voice note.</p>
+          ${wa(m.cell, '') ? `<a class="btn wa" href="${esc(wa(m.cell, `Sawubona ${first(m.name)}. ${S.soc.name || 'Our group'} has updated ${S.soc.rulesVersion ? 'rules (shared in the WhatsApp group) and its privacy notice' : 'privacy notice'}. Please reply YES if you accept them. Thank you!`))}" target="_blank" rel="noopener">Ask on WhatsApp</a>` : ''}
+          <label for="ac-h">How did they accept?</label><select id="ac-h"><option value="">Choose…</option><option>WhatsApp message</option><option>WhatsApp voice note</option><option>Phone call</option><option>In person</option></select>
+          <label for="ac-d">Date</label><input id="ac-d" type="date"><button class="btn" type="button" id="ac-go">Record that they accepted</button></details>`;
+      })()}
+      ${(() => {
+        const can = (m.status === 'active' ? [{ id: 'main', name: `${m.name} ${m.surname} (the member)` }] : []).concat(fam.filter((p) => !p.deceasedAt && !p.requestNo).map((p) => ({ id: p.id, name: p.name })));
+        return `<details class="card fold"><summary><h2>Report a death</h2></summary><p class="muted">For a member who cannot use the app: the family sends you the death certificate (for example on WhatsApp). Never remove a person who passed away: report the death here.</p>
+          <label for="rd-p">Who passed away?</label><select id="rd-p"><option value="">Choose…</option>${can.map((p) => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select>
+          <label for="rd-d">Date of death</label><input id="rd-d" type="date">
+          <label for="rd-c">Who is reporting (full name)</label><input id="rd-c" value="${esc(`${m.name} ${m.surname}`)}">
+          <label for="rd-cc">Their cellphone</label><input id="rd-cc" inputmode="tel" value="${esc(m.cell || '')}">
+          <label for="rd-f">Death certificate (photo or PDF)</label><input id="rd-f" type="file" accept="image/*,application/pdf">
+          <label class="check"><input type="checkbox" id="rd-ok"><span>The family gave me this information and the certificate.</span></label>
+          <button class="btn" type="button" id="rd-go">Send the report</button></details>`;
+      })()}
+      ${(m.removed || []).length ? `<details class="card fold"><summary><h2>Removed from the list (${m.removed.length})</h2></summary>${m.removed.map((p) => `<div class="urow"><span><b>${esc(p.name)}</b> · ${esc(p.role === 'next-of-kin' ? 'Next of kin' : 'Dependant')}<br><span class="muted">Added ${esc(fmtDate(p.addedAt))} · removed ${esc(fmtDate(p.removedAt))} by ${esc(p.removedBy)}: ${esc(p.reason)}</span></span></div>`).join('')}</details>` : ''}
+      <details class="card fold"><summary><h2>Sign-in link</h2></summary><p class="muted">Sends a link on WhatsApp. They open it and type the last 4 digits of their cellphone number. No secret code needed. It works once, for 48 hours.</p><button class="btn alt" type="button" id="ln-go">Make a sign-in link</button><div id="ln-out"></div></details>
+      <details class="card fold"><summary><h2>Secret code</h2></summary><p class="muted">Give a new code if someone else knows theirs, or they forgot it.</p><button class="btn alt" type="button" id="cd-go">Give a new secret code</button><div id="cd-out"></div></details>
+      ${m.status === 'waiting' ? '<button class="btn" type="button" id="act-go">Move onto the main list</button>' : ''}
+      ${m.status !== 'left' ? `<details class="card fold"><summary><h2>Mark as left</h2></summary><p class="muted">Their whole family stops being supported. Their BP number is never reused.</p><label for="lf-r">Reason</label><input id="lf-r"><button class="btn bad" type="button" id="lf-go">Mark as left</button></details>` : ''}
+    </div></section>`);
+  const again = () => memberView(bp);
+  const famOp = (op, personId, extra, msg) => run('adminFamily', { bp, op, personId, ...extra }, 'Saving…').then(() => { toast(msg); again(); }, (e) => toast(e.message));
+  const famAll = $('fam-all'); if (famAll) famAll.onclick = () => { $('app').querySelectorAll('.frow.hide').forEach((r) => r.classList.remove('hide')); famAll.remove(); };
+  $('app').querySelectorAll('[data-person]').forEach((b) => { b.onclick = async () => {
+    const p = fam.find((x) => x.id === b.dataset.person); if (!p) return;
+    const act = await personSheet(p);
+    if (act === 'fix') { const n = await askText('Correct the name', { label: 'Full name', value: p.name, ok: 'Save name' }); if (n && n !== p.name) famOp('fix', p.id, { person: { name: n } }, 'Name fixed'); }
+    else if (act === 'nok') { if (await askSure('Make ' + p.name + ' the next of kin?', 'Make next of kin')) famOp('nok', p.id, {}, 'Next of kin changed'); }
+    else if (act === 'cell') { const c = await askText('Next of kin cellphone', { label: 'Cellphone number', value: p.cell || '', ok: 'Save number' }); if (c && c !== p.cell) famOp('cell', p.id, { person: { cell: c } }, 'Cellphone saved'); }
+    else if (act === 'rm') { const r = await askText('Remove this person', { label: 'Why? (kept on record). If they passed away, do not remove them: use “Report a death” instead.', ok: 'Remove', danger: true }); if (r) famOp('remove', p.id, { reason: r }, 'Removed'); }
+  }; });
+  const RELS = ['Spouse', 'Child', 'Parent', 'Sibling', 'Grandchild', 'Cousin', 'Other'];
+  let apN = 0;
+  const addRow = () => {
+    apN += 1; const i = apN;
+    const d = document.createElement('div'); d.className = 'card aprow'; d.dataset.i = i;
+    d.innerHTML = `<label for="apn${i}">Name(s)</label><input id="apn${i}" autocomplete="off"><label for="aps${i}">Surname</label><input id="aps${i}" autocomplete="off" value="${esc(m.surname || '')}"><label for="apr${i}">Relationship</label><input id="apr${i}" list="aprl" placeholder="e.g. Son, Mother, Cousin" autocomplete="off"><label class="check"><input type="checkbox" id="apk${i}"><span>Next of kin</span></label><div id="apc${i}w" hidden><label for="apc${i}">Next of kin cellphone</label><input id="apc${i}" type="tel" inputmode="tel" placeholder="e.g. 0821234567" autocomplete="off"></div>${i > 1 ? `<button class="mini alt" type="button" data-aprm="${i}">Remove this block</button>` : ''}`;
+    $('ap-rows').appendChild(d);
+    $('apk' + i).onchange = () => { $('apc' + i + 'w').hidden = !$('apk' + i).checked; };
+    const rm = d.querySelector('[data-aprm]'); if (rm) rm.onclick = () => d.remove();
+  };
+  if ($('ap-rows') && placesLeft) { const dl = document.createElement('datalist'); dl.id = 'aprl'; dl.innerHTML = RELS.map((r) => `<option value="${r}">`).join(''); $('ap-rows').before(dl); addRow(); $('ap-more').onclick = () => { addRow(); const l = $('ap-rows').lastElementChild; l.querySelector('input').focus(); if ($('ap-rows').children.length >= placesLeft) $('ap-more').classList.add('hide'); }; if (placesLeft <= 1) $('ap-more').classList.add('hide'); }
+  if ($('ap-go')) $('ap-go').onclick = () => {
+    const people = [...document.querySelectorAll('.aprow')].map((d) => { const i = d.dataset.i; return { name: $('apn' + i).value, surname: $('aps' + i).value, relationship: $('apr' + i).value, role: $('apk' + i).checked ? 'next-of-kin' : 'dependent', cell: $('apk' + i).checked ? $('apc' + i).value : '' }; })
+      .filter((p) => p.name.trim() || p.relationship.trim());
+    if (!people.length) return toast('Fill in at least one person.');
+    if (people.length > placesLeft) return toast(`Only ${placesLeft} ${placesLeft === 1 ? 'place is' : 'places are'} left on this list.`);
+    run('adminFamily', { bp, op: 'addMany', persons: people }, 'Saving…').then((r) => { toast(r.note); again(); }, (e) => toast(e.message));
+  };
+  if (!full()) return;
+  const rf = $('rec-fold');
+  if (rf) rf.ontoggle = () => { if (rf.open && !rf.dataset.on) { rf.dataset.on = '1'; recordForm($('rec-box'), { bp, save: (d) => run('adminRecordCash', d, 'Saving…'), done: (r) => { toast(`${r.payNo} saved. Another admin (not you) confirms it.`); setTimeout(again, 1500); } }, recDeps); } };
+  /* Credit (correct): taking credit off only. Money that came in is recorded as a payment (the button opens Record a payment). */
+  const crHave = Number(m.credit || 0);
+  $('cr-go').disabled = crHave < 1;
+  $('cr-h').textContent = crHave < 1 ? 'This member has no credit to take off.' : `Current credit: R${crHave}. You can take off up to R${crHave}.`;
+  $('cr-a').value = String(Math.min(75, Math.max(crHave, 0)) || '');
+  $('cr-pay').onclick = () => { const rf = $('rec-fold'); if (!rf) return; rf.open = true; rf.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+  $('cr-go').onclick = (ev) => twoStep(ev.target, () => run('adminAddCredit', { bp, amount: Number($('cr-d').value) * Math.abs(Number($('cr-a').value)), reason: $('cr-r').value, ref: $('cr-f').value }, 'Saving…').then((r) => { toast(`${r.no} sent: a different full admin confirms it in To do`); again(); }, (e) => toast(e.message)));
+  $('ed-go').onclick = () => run('adminMember', { bp, op: 'details', data: { name: $('ed-n').value, surname: $('ed-s').value, cell: $('ed-c').value } }, 'Saving…').then(() => { toast('Saved'); again(); }, (e) => toast(e.message));
+  $('rd-d').max = new Date().toISOString().slice(0, 10);
+  $('rd-go').onclick = async () => {
+    const f = $('rd-f').files[0];
+    if (!$('rd-p').value) return toast('Choose who passed away.');
+    if (!$('rd-d').value) return toast('Type the date of death.');
+    if (!f) return toast('Add the death certificate.');
+    if (!$('rd-ok').checked) return toast('Tick the box to confirm.');
+    let file; try { file = await fileForUpload(f); } catch (e) { return toast(e.message); }
+    run('adminReportDeath', { bp, personId: $('rd-p').value, dateOfDeath: $('rd-d').value, claimant: $('rd-c').value, claimantCell: $('rd-cc').value, consent: true, file }, 'Sending…')
+      .then((r) => { toast(`${r.requestNo} received for ${r.person}. It is now under To do → Support.`); again(); }, (e) => toast(e.message));
+  };
+  $('ln-go').onclick = () => run('adminMember', { bp, op: 'link' }, 'Making a link…').then((r) => { $('ln-out').innerHTML = `<a class="btn wa" href="${esc(r.wa)}" target="_blank" rel="noopener">Send the link on WhatsApp</a>`; }, (e) => toast(e.message));
+  if ($('ac-go')) {
+    $('ac-d').value = new Date().toISOString().slice(0, 10);
+    $('ac-go').onclick = () => { if (!$('ac-h').value) return toast('Choose how they accepted.'); run('adminMember', { bp, op: 'accepted', data: { how: $('ac-h').value, on: $('ac-d').value } }, 'Saving…').then(() => { toast('Acceptance recorded'); again(); }, (e) => toast(e.message)); };
+  }
+  $('cd-go').onclick = (ev) => twoStep(ev.target, () => run('adminMember', { bp, op: 'code' }, 'Saving…').then((r) => { $('cd-out').innerHTML = `<p class="ok">New code: <b>${esc(r.code)}</b>. It is shown only now.</p><a class="btn wa" href="${esc(r.invite)}" target="_blank" rel="noopener">Send it on WhatsApp</a>`; }, (e) => toast(e.message)));
+  $('al-go').onclick = (ev) => twoStep(ev.target, () => run('adminAllowFamily', { bp }, 'Saving…').then((r) => {
+    $('al-out').innerHTML = `<p class="ok">Open until ${esc(fmtDate(r.until))}.</p>${r.wa ? `<a class="btn wa" href="${esc(r.wa)}" target="_blank" rel="noopener">Tell them on WhatsApp</a>` : ''}`;
+  }, (e) => toast(e.message)));
+  if ($('act-go')) $('act-go').onclick = (ev) => twoStep(ev.target, () => run('adminMember', { bp, op: 'activate' }, 'Saving…').then(() => { toast('Moved onto the main list'); again(); }, (e) => toast(e.message)));
+  if ($('lf-go')) $('lf-go').onclick = (ev) => twoStep(ev.target, () => run('adminMember', { bp, op: 'left', data: { reason: $('lf-r').value } }, 'Saving…').then(() => { toast('Marked as left'); again(); }, (e) => toast(e.message)));
+}
+
+/* ---------- download for Excel, and send reminders one after another ---------- */
+export function downloadCsv(name, head, rows) {
+  const q = (v) => { const s = String(v ?? ''); return /[",\n;]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+  const text = '\ufeff' + [head, ...rows].map((r) => r.map(q).join(',')).join('\r\n'); // BOM so Excel reads the names correctly
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
+  a.download = name.replace(/[^\w .-]/g, '') + ' ' + new Date().toISOString().slice(0, 10) + '.csv';
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+  toast('Downloaded. It opens in Excel or Google Sheets.');
+}
+export const rosterRows = (L) => L.map((e) => [e.bp, e.n, e.s, e.c, e.st, e.g || '', e.fee === 'paid' ? 'Paid' : 'Not paid', e.fam || 0, e.fa ? 'Yes' : 'No', e.hold ? 'Yes' : 'No']);
+export const ROSTER_HEAD = ['BP number', 'Name', 'Surname', 'Cellphone', 'Status', 'Group', 'Registration fee', 'Family people', 'Fully active', 'On hold'];
+/** Opens WhatsApp for each person in turn: tap Send, come back, tap Next. */
+export function remindQueue(list, msg, onSent) {
+  const q = list.filter((e) => wa(e.c, '')); let i = 0;
+  const bar = document.createElement('div'); bar.id = 'rq'; bar.className = 'card';
+  const paint = () => {
+    const e = q[i];
+    if (!e) { bar.innerHTML = '<p><b>All done.</b> Everyone on this list has been reminded.</p><button class="btn alt" type="button" id="rq-x">Close</button>'; bar.querySelector('#rq-x').onclick = () => bar.remove(); return; }
+    bar.innerHTML = `<div class="rqh"><b>Reminders</b><span class="muted">${i + 1} of ${q.length}</span></div><div class="bar"><i style="width:${Math.round(100 * i / q.length)}%"></i></div>
+      <p style="margin:10px 0 0"><b>${esc(e.bp)}</b> · ${esc(e.n)} ${esc(e.s)}</p>
+      <a class="btn wa" id="rq-go" href="${esc(wa(e.c, msg(e)))}" target="_blank" rel="noopener">Send on WhatsApp</a>
+      <div class="row"><button class="btn alt" type="button" id="rq-skip">Skip</button><button class="btn alt" type="button" id="rq-stop">Stop</button></div>`;
+    bar.querySelector('#rq-go').onclick = () => { if (onSent) onSent(e); setTimeout(() => { i++; paint(); }, 400); };
+    bar.querySelector('#rq-skip').onclick = () => { i++; paint(); };
+    bar.querySelector('#rq-stop').onclick = () => bar.remove();
+  };
+  const old = $('rq'); if (old) old.remove();
+  document.body.appendChild(bar); paint();
+}
+
+/* ---------- lists ---------- */
+export async function listView(kind) {
+  if (!S.roster.length) { busy(true); await loadRoster().finally(() => busy(false)); }
+  const act = S.roster.filter((e) => e.st === 'active');
+  const L = kind === 'reg' ? act.filter((e) => e.fee !== 'paid') : act.filter((e) => !e.fam && !PZ(e));
+  const title = kind === 'reg' ? 'Registration fee not paid' : 'Members without a family list';
+  const now = Date.now(), dayOf = (ms) => new Date(ms).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short' });
+  const late = kind === 'reg' ? L.filter((e) => e.fd && e.fd < now).length : 0;
+  const msg = (e) => kind === 'reg'
+    ? `Sawubona ${first(e.n)}. A reminder from ${S.soc.name || 'the society'}: the once-off R${S.soc.regFee} registration fee for ${e.bp} is not paid yet. Please pay and send your proof of payment on the member page. Thank you!`
+    : `Sawubona ${first(e.n)}. A reminder from ${S.soc.name || 'the society'}: please register your family list for ${e.bp} so your family can be supported. Thank you!`;
+  view(`<section>${back()}<h1>${title}</h1><p class="muted">${L.length} of ${act.length} active members${late ? `, ${late} past the pay-by date` : ''}. Tap a name to open the member, or send a reminder.</p>
+    ${L.length ? `<div class="row tools"><button class="btn" type="button" id="lv-all">Remind all</button><button class="btn alt" type="button" id="lv-csv">Download for Excel</button></div>` : ''}
+    ${kind === 'reg' && full() ? `<details class="card fold"><summary><h2>Extend the deadline</h2></summary><p>Gives everyone who has not paid more days.</p><label for="rx-d">Extra days</label><input id="rx-d" type="number" min="1" max="60" value="7"><button class="btn" type="button" id="rx-go">Extend the deadline</button></details>` : ''}
+    ${L.length ? L.map((e) => `<div class="urow"><button class="item" type="button" data-bp="${esc(e.bp)}"><span class="nm">${esc(e.bp)} · ${esc(e.n)} ${esc(e.s)}</span>${kind === 'reg' && e.fd ? `<span class="muted">${e.fd < now ? 'Was due' : 'Due'} ${esc(dayOf(e.fd))}</span>` : ''}</button>${wa(e.c, '') ? `<a class="mini" href="${esc(wa(e.c, msg(e)))}" target="_blank" rel="noopener">Remind</a>` : ''}</div>`).join('') : empty('Everyone is up to date.')}</section>`);
+  if ($('lv-all')) $('lv-all').onclick = () => remindQueue(L, msg);
+  if ($('lv-csv')) $('lv-csv').onclick = () => downloadCsv(title, ROSTER_HEAD, rosterRows(L));
+  if ($('rx-go')) $('rx-go').onclick = (ev) => twoStep(ev.target, () => run('adminRegExtend', { days: Number($('rx-d').value) }, 'Saving…').then((r) => { toast(`Deadline moved by ${r.days} days for ${r.n} members.`); S.roster = []; listView('reg'); }, (e) => toast(e.message)));
+}
+/** A proof shared into the app from WhatsApp (kept by the service worker until it is used). True when one was waiting. */
+export async function takeShared() {
+  try {
+    if (typeof caches === 'undefined') return false;
+    const c = await caches.open('shared'), r = await c.match('proof'); if (!r) return false;
+    const b = await r.blob(); S.shared = new File([b], decodeURIComponent(r.headers.get('x-name') || 'proof'), { type: b.type || r.headers.get('content-type') || 'image/jpeg' });
+    await c.delete('proof');
+    return true;
+  } catch (e) { return false; /* no shared proof */ }
+}
+
+/**
+ * Record proofs of payment quickly, one member after another: for members who send their proof to an admin on WhatsApp.
+ * Start from the slip (shared from WhatsApp, or chosen): the app reads it on this phone, suggests the member from the BP
+ * number, cellphone, name and surname or initial and surname on it, and fills in the amount and date. The admin says
+ * whether it is the same person, or searches, or closes the slip. Before a contribution opens, the payment is kept as advance
+ * credit; when the death is approved it pays that contribution automatically. A different admin still confirms every payment.
+ */
+export async function quickView() {
+  busy(true);
+  try { await loadRoster(); } catch (e) { toast(e.message); } finally { busy(false); }
+  S.quickDone = S.quickDone || [];
+  view(`<section>${back()}<h1>Record proofs of payment</h1>
+    <p class="muted">For members who send you their proof of payment on WhatsApp. Share the slip into this app (or choose it below): it reads the amount, date and name, and suggests the member. Check, save, then do the next one. A different admin confirms each payment.</p>
+    <div class="card" id="qk-slip"></div>
+    <div class="card"><label for="qk-q">Member (BP number, name or cellphone)</label><input id="qk-q" autocomplete="off" placeholder="e.g. 252 or Nombela"><div id="qk-list"></div><div id="qk-form"></div></div>
+    <div id="qk-done">${S.quickDone.length ? `<h2>Recorded now (${S.quickDone.length})</h2>${S.quickDone.map((d) => `<div class="urow"><span>${esc(d)}</span></div>`).join('')}` : ''}</div></section>`);
+  const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const search = () => {
+    const q = $('qk-q').value.trim(), n = norm(q), digits = q.replace(/\D/g, '');
+    if (n.length < 2) { $('qk-list').innerHTML = ''; return; }
+    const hits = S.roster.filter((e) => e.st === 'active' && (norm(e.bp).includes(n) || (digits.length >= 2 && e.bp.endsWith(digits.padStart(4, '0').slice(-4))) || norm(e.n + e.s).includes(n) || norm(e.s + e.n).includes(n) || (digits.length >= 6 && String(e.c || '').includes(digits)))).slice(0, 8);
+    $('qk-list').innerHTML = hits.length ? hits.map((e) => `<button class="item" type="button" data-qk="${esc(e.bp)}"><span class="nm">${esc(e.bp)} · ${esc(e.n)} ${esc(e.s)}</span></button>`).join('') : '<p class="muted">No member found.</p>';
+  };
+  /** What was read from the slip, as one line for the form ("R500 · 3 Dec 2026 · reference Ellen T"). */
+  const seenText = (f) => [f.amounts.length ? f.amounts.map((a) => R(a)).join(' or ') : '', f.dates[0] ? fmtDate(f.dates[0]) : '', f.ref ? `reference "${f.ref}"` : ''].filter(Boolean).join(' · ');
+  const openForm = (bp) => {
+    const e = S.roster.find((x) => x.bp === bp); if (!e) return;
+    $('qk-list').innerHTML = ''; $('qk-q').value = `${e.bp} · ${e.n} ${e.s}`;
+    const rd = S.slipRead && !S.slipRead.error ? S.slipRead : null, f = rd && rd.facts;
+    if (S.shared) { S.slipBp = e.bp; slipBox(); }
+    recordForm($('qk-form'), { bp: e.bp, shared: S.shared, prefill: f ? { amount: f.amounts[0], date: f.dates[0], amounts: f.amounts, dates: f.dates, seen: seenText(f) || 'nothing clear' } : null,
+      saveLabel: 'Save and do the next one', save: (d) => run('adminRecordCash', d, 'Saving…'),
+      done: (r, d) => {
+        // What was read is kept on the payment, as "Read the proof" does: the reference and time help the money check.
+        if (f && r.payNo) runBg('adminSaveProofFacts', { no: r.payNo, facts: { amounts: f.amounts, dates: f.dates, times: f.times, ref: f.ref } }, (x) => { const m = sameSlipMsg(r.payNo, x); if (m) toast(m); });
+        S.quickDone.unshift(`${r.payNo} · ${e.bp} ${e.n} ${e.s} · ${R(d.amount)}`); S.shared = null; S.slipRead = null; S.slipBp = null;
+        toast(`${r.payNo} saved. Another admin (not you) confirms it.`); quickView();
+      } }, recDeps);
+    $('qk-form').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+  const slipBox = async () => {
+    const box = $('qk-slip'); if (!box) return;
+    if (!S.shared) {
+      box.innerHTML = `<h2>Start from the slip</h2><label for="qk-f">Proof of payment (photo, screenshot or PDF)</label><input id="qk-f" type="file" accept="image/*,application/pdf">
+        <p class="muted">Or share it from WhatsApp into this app. It is read on this phone only.</p>
+        <p class="muted">Admin not in WhatsApp's Share list (Samsung Internet, Huawei, iPhone)? Save the slip from WhatsApp (open it, then ⋮ and Save; on an iPhone, Share and Save Image), then choose it here.</p>`;
+      $('qk-f').onchange = () => { const f = $('qk-f').files[0]; if (f) { S.shared = f; S.slipRead = null; S.slipBp = null; slipBox(); } };
+      return;
+    }
+    const isImg = /^image\//.test(S.shared.type || '');
+    if (S.slipUrl && S.slipFor !== S.shared) { URL.revokeObjectURL(S.slipUrl); S.slipUrl = null; }
+    if (isImg && !S.slipUrl) { S.slipUrl = URL.createObjectURL(S.shared); S.slipFor = S.shared; }
+    const pic = isImg ? `<img class="qk-pic" src="${esc(S.slipUrl)}" alt="The slip">` : `<p class="muted">${esc(S.shared.name)}</p>`;
+    const closeBtn = '<button class="btn alt" type="button" id="qk-x">Close this slip</button><p class="muted">For a slip that is not a payment to the society, or not from one of our members. Nothing is saved.</p>';
+    if (!S.slipRead) {
+      box.innerHTML = `<h2>The slip</h2>${pic}<p class="muted" role="status">Reading the slip… (the first time takes longer)</p>`;
+      const file = S.shared;
+      try {
+        const text = await proofText(file, /\.pdf$/i.test(file.name || ''));
+        if (S.shared !== file) return;
+        S.slipRead = { facts: factsFrom(text), ...membersOn(text, S.roster, S.soc.name || SOCIETY_NAME) };
+      } catch (e) { if (S.shared !== file) return; S.slipRead = { error: true, facts: null, list: [] }; }
+      return slipBox();
+    }
+    const rd = S.slipRead, f = rd.facts, picked = S.slipBp;
+    const who = rd.list.map((x) => { const e = S.roster.find((m) => m.bp === x.bp) || { n: '', s: '' };
+      return `<div class="urow qk-sug"><span><b>${esc(x.bp)} · ${esc(e.n)} ${esc(e.s)}</b><br><span class="muted">${esc(x.why)}${e.st === 'waiting' ? ' · waiting list' : ''}</span></span><button class="mini" type="button" data-qkyes="${esc(x.bp)}">Yes</button></div>`; }).join('');
+    box.innerHTML = `<h2>The slip</h2>${pic}
+      ${rd.error ? '<p class="warn">Could not read this slip. Look at it yourself and search for the member below.</p>'
+        : `<p>${seenText(f) ? `Read: <b>${esc(seenText(f))}</b>` : 'No amount, date or reference could be read.'}</p>`}
+      ${picked ? `<p class="ok">✓ Recording it for ${esc(picked)} below.</p>` : rd.list.length ? `<h3>Is this the same person?</h3>${who}<p class="muted">Not them? Search for the member below.</p>`
+        : rd.error ? '' : '<p class="warn">No member\'s BP number, cellphone or name was found on the slip. Search for the member below, or close the slip.</p>'}
+      ${closeBtn}`;
+    box.querySelectorAll('[data-qkyes]').forEach((b) => { b.onclick = () => openForm(b.dataset.qkyes); });
+    $('qk-x').onclick = () => { S.shared = null; S.slipRead = null; S.slipBp = null; quickView(); };
+  };
+  $('qk-q').oninput = search;
+  $('qk-list').onclick = (ev) => { const b = ev.target.closest('[data-qk]'); if (b) openForm(b.dataset.qk); };
+  slipBox();
+  if (!S.shared) $('qk-q').focus();
+}

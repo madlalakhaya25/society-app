@@ -3,7 +3,7 @@
 // payments that were seen on a statement. Nothing from the statement itself is sent here or saved.
 import * as rules from './rules.js';
 import { onCall, fail, db, HttpsError } from './core.js';
-import { asAdmin, log, nextNo } from './admin.js';
+import { asAdmin, log, nextNo } from './adminauth.js';
 import * as ledger from './ledger.js';
 import { advanceFigures, saToday } from './advance.js';
 

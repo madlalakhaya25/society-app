@@ -3,7 +3,7 @@
 import * as codes from './codes.js';
 import { FieldValue } from './store.js';
 import { onCall, HttpsError, env } from './core.js';
-import { maybeApplyHolds } from './admin.js';
+import { maybeApplyHolds } from './adminmembers.js';
 import { useLoginLink } from './loginlink.js';
 
 const db = { doc: (p) => env.db.doc(p), collection: (p) => env.db.collection(p), getAll: (...r) => env.db.getAll(...r), runTransaction: (f) => env.db.runTransaction(f) };
