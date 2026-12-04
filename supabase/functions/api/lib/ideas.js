@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // A little suggestion box for admins: ideas for the app and things that are not working. No member data is stored.
 import { onCall, db, fail } from './core.js';
-import { asAdmin, log } from './admin.js';
+import { asAdmin, log } from './adminauth.js';
 
 const KINDS = ['idea', 'bug'];
 const STATUSES = ['new', 'planned', 'doing', 'done', 'not now'];

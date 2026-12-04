@@ -45,7 +45,7 @@ test('theme.css keeps colour codes inside the :root look blocks (and the look pr
 });
 
 test('pages set no colour codes inline', () => {
-  for (const f of ['member/app.js', 'admin/app.js']) {
+  for (const f of ['member/app.js', ...['app', 'state', 'shell', 'todo', 'todoitems', 'members', 'moneycheck', 'calls', 'more', 'pictures'].map((n) => `admin/${n}.js`)]) {
     const inline = (read(f).match(/style="[^"]*#[0-9A-Fa-f]{3,8}[^"]*"/g) || []).concat(read(f).match(/background:\$\{[^}]*#[0-9A-Fa-f]{3,8}/g) || []);
     assert.deepEqual(inline, [], f);
   }

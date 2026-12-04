@@ -3,7 +3,7 @@
 // no names. For sign-ins we keep the BP number, so that "different members today" can be counted.
 import * as rules from './rules.js';
 import { onCall, db, HttpsError } from './core.js';
-import { asAdmin } from './admin.js';
+import { asAdmin } from './adminauth.js';
 import { VERSION } from './version.js';
 import { digestHex } from './codes.js';
 import * as ledger from './ledger.js';

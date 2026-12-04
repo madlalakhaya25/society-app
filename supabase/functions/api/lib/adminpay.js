@@ -1,0 +1,310 @@
+// Copyright (c) 2026 Khaya Madlala. All rights reserved.
+// Admin actions for payments, and bank deposits that are not linked to a member yet.
+import { takeFile, MAX_PAY_BYTES } from './member.js';
+import * as codes from './codes.js';
+import * as rules from './rules.js';
+import { FieldValue } from './store.js';
+import { onCall, fail, db, env } from './core.js';
+import * as ledger from './ledger.js';
+import { asAdmin, withMember, log, nextNo } from './adminauth.js';
+import { payOpenFromCredit } from './admincalls.js';
+
+/* ---------------- payments ---------------- */
+
+/** Confirm or reject a proof of payment. Cash recorded by an admin must be confirmed by a different admin. */
+export const adminDecidePayment = onCall(async (req) => {
+  const { sid, no, decision } = req.data || {};
+  const { admin, society } = await asAdmin(req, sid, { full: true });
+  if (!['confirmed', 'rejected'].includes(decision)) fail('Choose Confirm or Reject.');
+  const pRef = db().doc(`societies/${sid}/payments/${no}`);
+  const p0 = await pRef.get();
+  if (!p0.exists) fail('Payment not found.');
+  const bp = p0.data().bp;
+  const allCalls = (await db().collection(`societies/${sid}/calls`).get()).docs.map((d) => d.data());
+  const openCalls = allCalls.filter((c) => c.open).sort((a, b) => rules.toMs(a.openedAt) - rules.toMs(b.openedAt));
+  const callAmounts = Object.fromEntries(allCalls.map((c) => [c.id, Number(c.amount || society.levy || 0)]));
+  let thanks = null;
+  await withMember(sid, bp, async (member, tx) => {
+    const p = (await tx.get(pRef)).data();
+    if (p.status !== 'to-check') fail('Another admin already dealt with this payment.');
+    if (decision === 'confirmed' && rules.sameAdmin(admin.email, p.recordedBy)) fail('You recorded this cash yourself. A different admin must confirm it.');
+    const upd = { status: decision, decidedBy: admin.name, decidedByEmail: admin.email, decidedAt: FieldValue.serverTimestamp() };
+    if (decision === 'confirmed') {
+      // Where the money goes: items paid in full (R5 either way counts), part payments kept towards an item, extra as credit.
+      const already = [...(rules.regPaid(member) ? ['REG'] : []), ...Object.keys(member.calls || {})];
+      const a = rules.allocate({ amount: p.amount, items: p.items, regFee: society.regFee, levy: society.levy, callAmounts, part: member.part || {}, paid: already });
+      const applied = { paid: a.paid, credit: a.credit, roundup: a.roundup, short: a.short, parts: a.parts };
+      upd.applied = applied;
+      // The money is now in the fund: one ledger entry, made in this same transaction (it fails if the entry already exists).
+      tx.create(ledger.ledgerRef(sid, ledger.payEntryId(p.no)), ledger.paymentEntry({ ...p, applied }, society, callAmounts, { by: admin.name, byEmail: admin.email, at: new Date() }));
+      for (const it of a.paid) {
+        if (it === 'REG') member.regFee = { ...(member.regFee || {}), status: 'paid', paymentNo: p.no, paidAt: new Date() };
+        else {
+          member.calls = { ...(member.calls || {}), [it]: 'paid' };
+          if (member.arrears && member.arrears[it]) { const { [it]: _done, ...rest } = member.arrears; if (Object.keys(rest).length) member.arrears = rest; else delete member.arrears; }
+        }
+      }
+      if (Object.keys(a.part).length) member.part = a.part; else delete member.part;
+      if (a.credit > 0) {
+        const n = rules.advanceCount(p.items), levy = Number(society.levy || 0);
+        const reason = n && a.credit === n * levy ? `Paid ${n} contribution${n > 1 ? 's' : ''} in advance (${p.no})` : `Paid R${a.credit} in advance (${n ? '' : 'more than due on '}${p.no})`;
+        member.credit = Number(member.credit || 0) + a.credit;
+        member.creditLog = (member.creditLog || []).concat([{ amount: a.credit, reason, ref: p.no, by: admin.name, at: new Date() }]).slice(-20);
+        // Money paid ahead pays any contribution that is already open (oldest first), as if it had been there when it opened.
+        payOpenFromCredit(member, openCalls, society);
+      }
+      if (member.onHold && (member.calls || {})[member.onHold.callId]) delete member.onHold;
+      thanks = rules.thanksLink(society.name || 'The society', member, { ...p, applied });
+    }
+    tx.update(pRef, upd);
+    log(sid, admin, decision === 'confirmed' ? 'Payment confirmed' : 'Payment rejected', `${p.no} ${bp} R${p.amount}`, tx);
+  });
+  return { ok: true, thanks };
+});
+
+/** SHA-256 of a file's bytes, to notice the same proof used twice. */
+export async function bytesHash(buf) { return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', buf))).map((b) => b.toString(16).padStart(2, '0')).join(''); }
+
+/** The name or reference on the bank statement when it is not the member's (for example "X Zikizela"): helps the money check. */
+const cleanRef = (s) => String(s || '').replace(/[^A-Za-z0-9 .\-]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
+
+/** Where an admin-recorded payment came from, as shown on the confirm card. */
+const SOURCES = ['cash', 'proof', 'statement', 'deposit'];
+
+/** A member's owed list, credit and limits for recording a payment (adminOwed and filePayment use the same reads). */
+async function owedNow(sid, society, bp) {
+  const m = await db().doc(`societies/${sid}/members/${codes.normBp(bp)}`).get();
+  if (!m.exists) fail('Member not found.');
+  const member = m.data();
+  const calls = await db().collection(`societies/${sid}/calls`).where('open', '==', true).get();
+  const pend = (await db().collection(`societies/${sid}/payments`).where('bp', '==', member.bp).where('status', '==', 'to-check').get()).docs.map((d) => d.data());
+  const owed = rules.owedItems(society, member, calls.docs.map((d) => ({ id: d.id, ...d.data() })), pend);
+  return { member, pend, owed };
+}
+
+/**
+ * Full admins: what a member owes right now, so the record form never works it out itself. Items already waiting for a check
+ * are left out; part payments are taken off. room: rand of credit the member can still take on within the usual limit of 6
+ * contributions (more is kept as credit all the same, with a note for the confirming admin).
+ */
+export const adminOwed = onCall(async (req) => {
+  const { sid, bp } = req.data || {};
+  const { society } = await asAdmin(req, sid, { full: true });
+  const { member, pend, owed } = await owedNow(sid, society, bp);
+  return {
+    bp: member.bp, name: `${member.name || ''} ${member.surname || ''}`.trim(), status: member.status, owed,
+    credit: Number(member.credit || 0), room: rules.creditRoom(society, member, pend), advanceRoom: rules.advanceRoom(society, member, pend),
+    levy: Number(society.levy || 0), regFee: rules.feeInUse(society) ? Number(society.regFee || 0) : 0,
+    waiting: pend.map((p) => ({ no: p.no, amount: p.amount, items: p.items || [] })),
+  };
+});
+
+/**
+ * Shared by every way an admin records money: checks the items and amount, then files a to-check payment for a different
+ * admin to confirm. With no items chosen it is for everything owed (oldest first), or, with nothing owed, paid ahead.
+ * Stores the plan (rules.allocate now) so the confirm card can show where the money goes.
+ */
+async function filePayment(sid, admin, society, { bp, items, amount, paidOn, method, from, source, file, note, allowDup, bankRef }) {
+  const { member, pend, owed } = await owedNow(sid, society, bp);
+  const amt = Number(amount);
+  if (!(amt > 0 && amt < 100000)) fail('Please check the amount.');
+  let asked = (items || []).map(String);
+  const picked = asked.length > 0; // chosen by hand; otherwise the credit limit below decides
+  const already = asked.filter((x) => /^L-\d+$/.test(x) && (member.calls || {})[x]);
+  if (already.length) fail(`${member.bp} has already paid ${already.join(', ')}.`);
+  if (!asked.length) {
+    if (!owed.length && (member.status !== 'active' || !(Number(society.levy || 0) > 0))) fail(`${member.bp} owes nothing right now${member.status !== 'active' ? ' and is not on the main list' : ''}, so there is nothing to record this for.`);
+    asked = rules.defaultItems(owed, amt, society.levy);
+  }
+  const its = owed.map((o) => o.no).filter((x) => asked.includes(x)); // oldest first, whatever order was sent
+  const adv = rules.advanceCount(asked);
+  if (adv) {
+    if (picked && adv > rules.advanceRoom(society, member, pend)) fail(`At most ${rules.MAX_ADVANCE} contributions can be paid in advance, counting any credit the member already has.`);
+    its.push('ADV' + adv);
+  }
+  if (!its.length) fail('Choose what the payment was for.');
+  if (!rules.validPastDate(String(paidOn || ''), 2020)) fail('Please check the date.');
+  const due = owed.filter((o) => its.includes(o.no)).reduce((t, o) => t + o.amount, 0) + adv * Number(society.levy || 0);
+  const a = rules.planFor(amt, its, owed, society);
+  const over = rules.overLimitNote(a.credit, rules.creditRoom(society, member, pend), society.levy); // money already paid: kept, never refused
+  const f = file && file.data ? takeFile(file, MAX_PAY_BYTES, 'The file is too large (3 MB at most). Please use a photo of the slip.') : null;
+  const fileHash = f ? await bytesHash(f.buf) : '';
+  // Possible doubles: the same member and amount within 2 days or paid on the same date (a member upload and an admin, or two
+  // admins, entering the same money). Kept on the payment for the admin who confirms it; the admin recording it is asked first.
+  const mine = (await db().collection(`societies/${sid}/payments`).where('bp', '==', member.bp).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data());
+  const doubles = rules.possibleDoubles({ bp: member.bp, amount: amt, paidOn }, mine).map(rules.doubleOf);
+  // The same proof sent twice, or a possible double: ask before saving it again. Saved anyway after the warning: noted on
+  // the payment for the admin who confirms it, and in the admin log.
+  let warn = '';
+  if (fileHash) {
+    const same = (await db().collection(`societies/${sid}/payments`).where('fileHash', '==', fileHash).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data()).find((x) => x.status !== 'rejected' && x.status !== 'undone');
+    if (same) warn = `this proof was already used for ${same.no} (${same.bp}, R${same.amount}).`;
+  }
+  if (!warn && doubles.length) {
+    const d = doubles[0], h = d.at ? Math.max(0, Math.round((Date.now() - d.at) / 36e5)) : null;
+    const when = h == null ? `paid on ${paidOn}` : h < 1 ? 'less than an hour ago' : h < 48 ? `${h} h ago` : `${Math.round(h / 24)} days ago`;
+    warn = `${member.bp} already has ${d.no} for R${d.amount} (${d.by === 'the member' ? 'from the member' : 'recorded by ' + d.by}, ${when}). Same slip?`;
+  }
+  if (warn && !allowDup) fail(`Possible duplicate: ${warn}`);
+  const anyway = warn ? `Saved anyway by ${admin.name} after the warning: ${warn}` : '';
+  const no = await nextNo(sid, 'nextPay', 'P-');
+  let path = '';
+  if (f) { path = `societies/${sid}/payments/${no}/${no} ${member.bp}${f.ext}`; await env.files.upload(path, f.buf, f.type); }
+  const checks = [anyway, rules.amountNote(amt, due), over, rules.doubleNote(doubles), note || ''].filter(Boolean).join('; ');
+  const plan = { paid: a.paid, took: a.took, credit: a.credit, roundup: a.roundup, short: a.short, parts: a.parts };
+  await db().doc(`societies/${sid}/payments/${no}`).set({
+    no, bp: member.bp, member: `${member.name} ${member.surname}`.trim(), items: its, amount: amt, due, plan, paidOn, method, from,
+    recordedBy: admin.email, recordedByName: admin.name, source: SOURCES.includes(source) ? source : 'cash', file: path, fileHash, checks, doubles,
+    ...(cleanRef(bankRef) ? { bankRef: cleanRef(bankRef) } : {}),
+    status: 'to-check', receivedAt: FieldValue.serverTimestamp(),
+  });
+  if (anyway) await log(sid, admin, 'Saved a possible duplicate', `${no} ${member.bp} R${amt}: ${warn}`.slice(0, 500));
+  return { no, bp: member.bp, amt, items: its, plan };
+}
+
+/**
+ * An admin records a payment for a member: cash handed to them, or an EFT / cash deposit the member paid at the bank
+ * and sent proof of (for example on WhatsApp). The proof is optional for cash. Another admin confirms it.
+ * No items: for everything owed (registration, then the oldest contribution), any extra kept as credit.
+ */
+export const adminRecordCash = onCall(async (req) => {
+  const { sid, bp, items, amount, paidOn, method, file, allowDup, bankRef } = req.data || {};
+  const { admin, society } = await asAdmin(req, sid, { full: true });
+  const how = ['EFT', 'Cash deposit'].includes(method) ? method : 'Cash to an admin';
+  if (how !== 'Cash to an admin' && !(file && file.data)) fail('Add the proof of payment the member sent you.');
+  const note = how === 'Cash to an admin' ? '' : `Recorded by ${admin.name} from proof the member sent. Check it on the bank statement.`;
+  const r = await filePayment(sid, admin, society, { bp, items, amount, paidOn, method: how, from: `Admin: ${admin.name}`, source: how === 'Cash to an admin' ? 'cash' : 'proof', file, note, allowDup: allowDup === true, bankRef });
+  await log(sid, admin, how === 'Cash to an admin' ? 'Recorded cash' : 'Recorded payment', `${r.no} ${r.bp} R${r.amt} (${how})`);
+  return { payNo: r.no, items: r.items, plan: r.plan };
+});
+
+/**
+ * What "Read the proof" found (amounts, dates, times, the reference the payer typed), kept on the payment so the money check can
+ * use it: the reference links a bank line in someone else's name, and the time orders payments within a day. Only a help.
+ */
+export const adminSaveProofFacts = onCall(async (req) => {
+  const { sid, no, facts } = req.data || {};
+  await asAdmin(req, sid, { full: true });
+  if (!/^P-\d{4,6}$/.test(String(no || ''))) fail('Unknown payment.');
+  const f = facts || {};
+  const list = (a, re) => (Array.isArray(a) ? a : []).map(String).filter((x) => re.test(x)).slice(0, 5);
+  const proofRead = { amounts: (Array.isArray(f.amounts) ? f.amounts : []).map(Number).filter((v) => v > 0 && v < 100000).slice(0, 5),
+    dates: list(f.dates, /^20\d\d-\d\d-\d\d$/), times: list(f.times, /^\d\d:\d\d$/), ref: cleanRef(f.ref), at: new Date() };
+  const ref = db().doc(`societies/${sid}/payments/${no}`);
+  const p = (await ref.get()).data();
+  if (!p) fail('Unknown payment.');
+  // The same slip on another payment (any member): flagged on this one for the admin who confirms it.
+  const others = proofRead.amounts.length ? (await db().collection(`societies/${sid}/payments`).where('amount', 'in', proofRead.amounts).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data()) : [];
+  const same = rules.sameSlip(no, proofRead, others);
+  const up = { proofRead };
+  const fresh = same.filter((x) => !(p.doubles || []).some((d) => d.no === x.no && d.slip));
+  if (fresh.length) {
+    up.doubles = (p.doubles || []).filter((d) => !fresh.some((x) => x.no === d.no)).concat(fresh.map((x) => ({ ...rules.doubleOf(x), slip: true })));
+    up.checks = [p.checks || '', ...fresh.map((x) => `Same slip as ${x.no} (${x.bp}, R${x.amount}, ${x.status === 'confirmed' ? 'confirmed' : 'waiting for a check'})`)].filter(Boolean).join('; ');
+  }
+  await ref.update(up);
+  return { ok: true, same: same.map((x) => ({ no: x.no, bp: x.bp, amount: Number(x.amount), status: x.status })) };
+});
+
+/**
+ * Add the proof to a payment that is waiting for a check (for example a picture of the bank statement line, when it was
+ * recorded from the statement or sent with no proof). Full admins; replacing a proof is allowed and logged. The same proof
+ * already used on another payment is refused unless allowDup.
+ */
+export const adminPaymentProof = onCall(async (req) => {
+  const { sid, no, file, allowDup } = req.data || {};
+  const { admin } = await asAdmin(req, sid, { full: true });
+  if (!/^P-\d{4,6}$/.test(String(no || ''))) fail('Payment not found.');
+  const ref = db().doc(`societies/${sid}/payments/${no}`);
+  const p = (await ref.get()).data();
+  if (!p) fail('Payment not found.');
+  if (p.status !== 'to-check') fail('Proof can only be added while the payment is waiting for a check.');
+  const f = takeFile(file, MAX_PAY_BYTES, 'The file is too large (3 MB at most). Please use a photo or a smaller PDF.');
+  const fileHash = await bytesHash(f.buf);
+  if (allowDup !== true) {
+    const same = (await db().collection(`societies/${sid}/payments`).where('fileHash', '==', fileHash).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data()).find((x) => x.no !== no && x.status !== 'rejected' && x.status !== 'undone');
+    if (same) fail(`Possible duplicate: this proof was already used for ${same.no} (${same.bp}, R${same.amount}).`);
+  }
+  const path = `societies/${sid}/payments/${no}/${no} ${p.bp} proof-${Date.now()}${f.ext}`;
+  await env.files.upload(path, f.buf, f.type);
+  await ref.update({ file: path, fileHash, proofAddedBy: admin.name, proofAddedAt: new Date() });
+  await log(sid, admin, p.file ? 'Replaced the proof of a payment' : 'Added the proof of a payment', `${no} ${p.bp}`);
+  return { ok: true, file: path };
+});
+
+/* ---------------- bank deposits that are not linked to a member ---------------- */
+
+const depPub = (d) => ({ id: d.id, date: d.date, desc: d.desc, amount: d.amount, group: d.group || '', hint: d.hint || '', status: d.status || 'open', bp: d.bp || '', payNo: d.payNo || '' });
+
+export const adminDeposits = onCall(async (req) => {
+  const { sid } = req.data || {};
+  await asAdmin(req, sid);
+  const all = (await db().collection(`societies/${sid}/deposits`).limit(ledger.LEDGER_MAX).get()).docs.map((d) => depPub({ id: d.id, ...d.data() }));
+  const open = all.filter((d) => d.status === 'open').sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  return { open, done: all.length - open.length, total: open.reduce((t, d) => t + Number(d.amount || 0), 0) };
+});
+
+export const adminDepositAdd = onCall(async (req) => {
+  const { sid, date, desc, amount } = req.data || {};
+  const { admin } = await asAdmin(req, sid, { full: true });
+  const amt = Number(amount);
+  const d = String(desc || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+  if (d.length < 3) fail('Copy the description from the bank statement.');
+  if (!(amt > 0 && amt < 100000)) fail('Please check the amount.');
+  if (!rules.validPastDate(String(date || ''), 2020)) fail('Please check the date.');
+  const ref = db().collection(`societies/${sid}/deposits`).doc();
+  await ref.set({ id: ref.id, date, desc: d, amount: amt, status: 'open', addedBy: admin.name || 'Admin', at: new Date() });
+  await log(sid, admin, 'Added unlinked deposit', `R${amt} ${d}`);
+  return { ok: true, id: ref.id };
+});
+
+/** Link a deposit to a member: files a to-check payment (a different admin confirms), or sets the deposit aside. */
+export const adminDepositAssign = onCall(async (req) => {
+  const { sid, id, bp, items, ignore, reason } = req.data || {};
+  const { admin, society } = await asAdmin(req, sid, { full: true });
+  const ref = db().doc(`societies/${sid}/deposits/${String(id || '').replace(/[^A-Za-z0-9]/g, '')}`);
+  const cur = await ref.get();
+  if (!cur.exists) fail('That deposit was not found.');
+  const d = cur.data();
+  if (d.status && d.status !== 'open') fail('That deposit has already been dealt with.');
+  if (ignore) {
+    if (String(reason || '').trim().length < 3) fail('Say why it is being set aside (for example "not a member payment").');
+    await ref.set({ ...d, status: 'set aside', note: String(reason).trim().slice(0, 120), by: admin.name || 'Admin', decidedAt: new Date() });
+    await log(sid, admin, 'Set aside a deposit', `R${d.amount} ${d.desc}`);
+    return { ok: true };
+  }
+  const r = await filePayment(sid, admin, society, { bp, items, amount: d.amount, paidOn: d.date, method: 'Bank deposit', from: `Bank statement: ${d.desc}`.slice(0, 120), source: 'deposit' });
+  await ref.set({ ...d, status: 'assigned', bp: r.bp, payNo: r.no, by: admin.name || 'Admin', decidedAt: new Date() });
+  await log(sid, admin, 'Linked a deposit', `${r.no} ${r.bp} R${r.amt}`);
+  return { payNo: r.no, items: r.items, plan: r.plan };
+});
+
+/**
+ * A member paid with their BP number as the reference but sent no proof: record it straight from the bank statement line.
+ * Pays what they owe if the amount fits, otherwise counts as contributions in advance. The same line can only be used once.
+ */
+export const adminRecordFromStatement = onCall(async (req) => {
+  const { sid, bp, amount, date, line, items, amounts, allowDup } = req.data || {};
+  const { admin, society } = await asAdmin(req, sid, { full: true });
+  const text = String(line || '').replace(/\s+/g, ' ').trim().slice(0, 200);
+  if (text.length < 6) fail('The statement line is missing.');
+  const amt = Math.round(Number(amount));
+  const paidOn = rules.validPastDate(String(date || ''), 2020) ? String(date) : new Date().toISOString().slice(0, 10);
+  // The line's key: its date and every amount on it (money in and the running balance after it), so the same line from
+  // another download of the statement, where the description may be cut at a different place, is still caught. Lines
+  // recorded before this key existed are found by their text.
+  const nums = (Array.isArray(amounts) ? amounts : []).map(Number).filter((v) => Number.isFinite(v)).slice(0, 6);
+  const textId = 'line' + (await bytesHash(new TextEncoder().encode(text))).slice(0, 24);
+  const id = nums.length >= 2 ? 'line' + (await bytesHash(new TextEncoder().encode(`${paidOn}|${nums.map((v) => v.toFixed(2)).join('|')}`))).slice(0, 24) : textId;
+  const ref = db().doc(`societies/${sid}/deposits/${id}`);
+  for (const r of [ref, db().doc(`societies/${sid}/deposits/${textId}`)]) {
+    const cur = await r.get();
+    if (cur.exists) fail(`This statement line was already recorded${cur.data().payNo ? ` (${cur.data().payNo})` : ''}.`);
+  }
+  // No items: what they owe (oldest first, extra kept as credit), or with nothing owed, paid ahead.
+  const r = await filePayment(sid, admin, society, { bp, items, amount: amt, paidOn, method: 'Bank deposit', from: `Bank statement: ${text}`.slice(0, 120), source: 'statement',
+    note: `Recorded by ${admin.name} from the bank statement (BP number in the reference).`, allowDup: allowDup === true });
+  await ref.set({ id, date: paidOn, desc: text, amount: amt, status: 'assigned', bp: r.bp, payNo: r.no, by: admin.name, at: new Date(), decidedAt: new Date() });
+  await log(sid, admin, 'Recorded from the bank statement', `${r.no} ${r.bp} R${r.amt}`);
+  return { payNo: r.no, items: r.items, plan: r.plan };
+});

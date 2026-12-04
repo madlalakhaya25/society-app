@@ -1,0 +1,282 @@
+// Copyright (c) 2026 Khaya Madlala. All rights reserved.
+// Admin actions for members (add, change, join, invite codes), and the scheduled 48-hour rule.
+import * as codes from './codes.js';
+import { createLoginLink, LINK_HOURS } from './loginlink.js';
+import * as rules from './rules.js';
+import * as roster from './roster.js';
+import { onCall, HttpsError, fail, db, env } from './core.js';
+import * as ledger from './ledger.js';
+import { log, asAdmin, withMember } from './adminauth.js';
+import { openCallsOldestFirst, applyCredit } from './admincalls.js';
+
+/* ---------------- members ---------------- */
+
+export function newCode() { return String(codes.randomInt(10000)).padStart(4, '0'); }
+export const pepper = () => env.secret('code_pepper');
+
+/**
+ * Create a member with the next free BP number (never reusing or overwriting one). Joins the main list,
+ * or the waiting list when it is full. Used by admins (with a code to send) and by the public join page.
+ */
+async function createMember(sid, society, { name, surname, cell }, { actor, action, withCode, extra = {} }) {
+  const n = String(name || '').replace(/\s+/g, ' ').trim().slice(0, 60), s = String(surname || '').replace(/\s+/g, ' ').trim().slice(0, 40), c = codes.normCell(cell);
+  if (n.length < 2 || s.length < 2) fail('Please enter the name and surname.');
+  if (!c) fail('Please enter a 10-digit cellphone number.');
+  const dupe = (await db().collection(`societies/${sid}/members`).where('cell', '==', c).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data())
+    .find((m) => m.status !== 'left' && rules.similarName(m.surname, s));
+  if (dupe) { const e = new HttpsError('already-exists', 'A member with this cellphone and surname already exists.'); e.bp = dupe.bp; throw e; }
+  const code = withCode ? newCode() : null;
+  const P = withCode ? await pepper() : null;
+  const rRef = db().doc(`societies/${sid}/stats/roster`);
+  const cRef = db().doc(`societies/${sid}/private/counters`);
+  let status = 'active', bp = '', place = 0;
+  await db().runTransaction(async (tx) => {
+    const r = (await tx.get(rRef)).data();
+    let num = ((await tx.get(cRef)).data()?.nextBp || 0) + 1;
+    const taken = new Set(((r && r.list) || []).map((e) => e.bp));
+    for (;;) {
+      bp = 'BP-' + String(num).padStart(4, '0');
+      if (!taken.has(bp) && !(await tx.get(db().doc(`societies/${sid}/members/${bp}`))).exists) break;
+      num++;
+    }
+    tx.set(cRef, { nextBp: num }, { merge: true });
+    const active = ((r && r.list) || []).filter((e) => e.st === 'active').length;
+    status = active < Number(society.maxMembers || 400) ? 'active' : 'waiting';
+    place = status === 'waiting' ? ((r && r.list) || []).filter((e) => e.st === 'waiting').length + 1 : 0; // their number on the waiting list
+    const due = status === 'active' ? rules.regDueFrom(society) : null;
+    const member = { bp, name: n, surname: s, cell: c, status, joinedAt: new Date(), regFee: due ? { status: 'unpaid', due } : { status: 'unpaid' }, family: [], calls: {}, ...extra };
+    tx.set(db().doc(`societies/${sid}/members/${bp}`), member);
+    if (withCode) tx.set(db().doc(`societies/${sid}/private/codes/members/${bp}`), { hash: await codes.hashCode(P, sid, bp, code), setAt: new Date() });
+    roster.put(tx, sid, r, member);
+    log(sid, actor, action, `${bp} ${n} ${s} (${status})`, tx);
+  });
+  return { bp, status, place, code, name: n, surname: s, cell: c };
+}
+
+export const adminAddMember = onCall(async (req) => {
+  const { sid, name, surname, cell } = req.data || {};
+  const { admin, society } = await asAdmin(req, sid, { full: true });
+  const m = await createMember(sid, society, { name, surname, cell }, { actor: admin, action: 'Added member', withCode: true,
+    extra: { invite: { sentAt: new Date(), by: admin.name } } });
+  return { bp: m.bp, status: m.status, code: m.code, invite: await inviteWithLink(sid, society, m, m.code) };
+});
+
+/**
+ * Public join page: name, surname and cellphone. The new member's secret code is shown once on the screen, so they can sign in
+ * at once without waiting for an admin (decided 30 Nov). Nobody checks the phone number here: cover still starts only when an admin
+ * confirms the joining fee and its proof of payment. When the cellphone and surname match an existing member, no code is given
+ * (that member asks for a new code as usual), so joining can never be used to take over someone's account.
+ */
+export const joinSociety = onCall(async (req) => {
+  const sid = String(req.data?.sid || '');
+  if (!/^[a-z0-9-]{3,40}$/.test(sid)) throw new HttpsError('invalid-argument', 'Unknown society.');
+  const sRef = db().doc(`societies/${sid}`);
+  const society = (await sRef.get()).data();
+  if (!society) throw new HttpsError('not-found', 'Unknown society.');
+  if (society.joinOpen === false) fail('Joining is closed at the moment. Please speak to an admin.');
+  const c = codes.normCell(req.data?.cell);
+  if (!c) fail('Please enter a 10-digit cellphone number, for example 072 123 4567.');
+  // At most 5 joins a day from one cellphone number, so the list cannot be flooded.
+  const limitRef = db().doc(`societies/${sid}/private/limits/join/${c}`);
+  const now = Date.now(), tries = (((await limitRef.get()).data() || {}).at || []).filter((t) => now - t < 864e5);
+  if (tries.length >= 5) fail('Too many tries with this cellphone number today. Please speak to an admin.');
+  await limitRef.set({ at: tries.concat([now]) });
+  try {
+    const m = await createMember(sid, society, req.data || {}, { actor: { name: 'Member', email: '' }, action: 'Joined online', withCode: true,
+      extra: { invite: { group: 'D', sentAt: new Date(), by: 'Shown on the join page' }, joinedOnline: true } });
+    return { bp: m.bp, status: m.status, code: m.code, ...(m.status === 'waiting' ? { place: m.place } : {}) };
+  } catch (e) {
+    if (e.bp) return { bp: e.bp, already: true };
+    throw e;
+  }
+});
+
+export function inviteLink(society, m, code, token) {
+  const site = codes.memberLink(society.memberUrl, m.bp);
+  const link = site && token ? `${site}&k=${token}` : '';
+  const msg = `Sawubona ${String(m.name).split(' ')[0]}. Welcome to ${society.name || 'the society'}. Your BP number is ${m.bp} and your secret code is ${code}. ` +
+    (link ? `The easy way: open ${link} and type the last 4 digits of your cellphone number (the link works once, for ${LINK_HOURS} hours). Or use your BP number, cellphone number and code${site ? ' at ' + site : ''}. `
+      : `Use them with your cellphone number${site ? ' at ' + site : ''} to see your family, pay and ask for support. `) + 'Please keep your code private.';
+  return 'https://wa.me/27' + m.cell.slice(1) + '?text=' + encodeURIComponent(msg);
+}
+/** The WhatsApp invite for a member: the code, plus a one-time sign-in link. */
+export async function inviteWithLink(sid, society, m, code) {
+  const token = society.memberUrl ? await createLoginLink(sid, m.bp) : '';
+  return inviteLink(society, m, code, token);
+}
+
+export const adminMember = onCall(async (req) => {
+  const { sid, bp, op, data } = req.data || {};
+  const { admin, society } = await asAdmin(req, sid, { full: true });
+  const B = codes.normBp(bp);
+  if (op === 'details') {
+    const d = data || {};
+    const n = String(d.name || '').trim().slice(0, 60), s = String(d.surname || '').trim().slice(0, 40), c = codes.normCell(d.cell);
+    if (n.length < 2 || s.length < 2 || !c) fail('Please check the name, surname and cellphone number.');
+    await withMember(sid, B, async (m, tx) => {
+      log(sid, admin, 'Edited member', `${B}: ${m.name} ${m.surname} ${m.cell} -> ${n} ${s} ${c}`, tx);
+      Object.assign(m, { name: n, surname: s, cell: c });
+    });
+    return { ok: true };
+  }
+  if (op === 'left') {
+    const reason = String((data || {}).reason || '').trim();
+    if (!reason) fail('Please give a reason.');
+    await withMember(sid, B, async (m, tx) => {
+      if (m.status === 'left') fail('Already marked as left.');
+      Object.assign(m, { status: 'left', leftAt: new Date(), leftReason: reason.slice(0, 200) });
+      log(sid, admin, 'Marked as left', `${B}: ${reason}`, tx);
+    });
+    return { ok: true };
+  }
+  if (op === 'code') {
+    const code = newCode();
+    const m = (await db().doc(`societies/${sid}/members/${B}`).get()).data();
+    if (!m) fail('Member not found.');
+    await db().doc(`societies/${sid}/private/codes/members/${B}`).set({ hash: await codes.hashCode(await pepper(), sid, B, code), setAt: new Date() });
+    await db().doc(`societies/${sid}/private/limits/members/${B}`).set({ fails: [] });
+    await db().doc(`societies/${sid}/members/${B}`).set({ cv: (Number(m.cv) || 0) + 1 }, { merge: true }); // phones that stayed signed in with the old code are signed out
+    await log(sid, admin, 'Gave a new secret code', B);
+    await db().doc(`societies/${sid}/codeRequests/${B}`).set({ status: 'done', doneBy: admin.name, doneAt: new Date() }, { merge: true }).catch(() => {});
+    return { code, invite: await inviteWithLink(sid, society, m, code) };
+  }
+  if (op === 'link') {
+    // A one-time sign-in link on WhatsApp. The secret code stays the same.
+    const m = (await db().doc(`societies/${sid}/members/${B}`).get()).data();
+    if (!m || m.status === 'left') fail('Member not found.');
+    const site = codes.memberLink(society.memberUrl, B);
+    if (!site) fail('The member site address is not set up yet.');
+    const token = await createLoginLink(sid, B);
+    await log(sid, admin, 'Sent a sign-in link', B);
+    const msg = `Sawubona ${String(m.name).split(' ')[0]}. Here is your sign-in link for ${society.name || 'our group'}: ${site}&k=${token} ` +
+      `Open it and type the last 4 digits of your cellphone number. It works once, for ${LINK_HOURS} hours. Please do not share it.`;
+    return { wa: 'https://wa.me/27' + String(m.cell).slice(1) + '?text=' + encodeURIComponent(msg) };
+  }
+  if (op === 'accepted') {
+    // An admin records that a member accepted the privacy notice and the rules outside the app (on WhatsApp, a call or in person).
+    const HOW = ['WhatsApp message', 'WhatsApp voice note', 'Phone call', 'In person'];
+    const d = data || {};
+    const how = HOW.includes(d.how) ? d.how : '';
+    if (!how) fail('Choose how the member accepted.');
+    if (!rules.validPastDate(String(d.on || ''), 2026)) fail('Please check the date.');
+    const on = new Date(Date.parse(String(d.on) + 'T12:00:00+02:00'));
+    await withMember(sid, B, async (m, tx) => {
+      if (m.status === 'left') fail('This member has left.');
+      if (rules.popiaOk(m, society)) fail('This member has already accepted.');
+      const rec = { acceptedAt: on, where: `Recorded by ${admin.name}: ${how}`, recordedAt: new Date(), by: admin.name };
+      m.popia = { version: society.popiaVersion || '1', ...rec };
+      if (society.rulesVersion) m.rules = { version: society.rulesVersion, ...rec };
+      log(sid, admin, 'Recorded rules and privacy acceptance', `${B}: ${how} on ${d.on}`, tx);
+    });
+    return { ok: true };
+  }
+  if (op === 'dismissCodeRequest') {
+    await db().doc(`societies/${sid}/codeRequests/${B}`).set({ status: 'dismissed', doneBy: admin.name, doneAt: new Date() }, { merge: true });
+    await log(sid, admin, 'Closed a secret code request', B);
+    return { ok: true };
+  }
+  if (op === 'activate') {
+    await withMember(sid, B, async (m, tx) => {
+      if (m.status !== 'waiting') fail('Only waiting-list members can be moved onto the main list.');
+      const r = (await tx.get(db().doc(`societies/${sid}/stats/roster`))).data();
+      if (((r && r.list) || []).filter((e) => e.st === 'active').length >= Number(society.maxMembers || 400)) fail('The main list is full.');
+      m.status = 'active';
+      const due = rules.regDueFrom(society);
+      if (due && !rules.regPaid(m)) m.regFee = { ...(m.regFee || {}), status: 'unpaid', due };
+      log(sid, admin, 'Moved from waiting list', B, tx);
+    });
+    return { ok: true };
+  }
+  fail('Unknown change.');
+});
+
+/** Short-lived link to open an uploaded document. Payment slips: full admins only. */
+export const adminFileLink = onCall(async (req) => {
+  const { sid, path } = req.data || {};
+  const p = String(path || '');
+  if (!p.startsWith(`societies/${sid}/`) || p.includes('..')) fail('File not found.');
+  const isPay = p.startsWith(`societies/${sid}/payments/`);
+  const { admin } = await asAdmin(req, sid, { full: isPay });
+  const url = await env.files.signedUrl(p, 600);
+  await log(sid, admin, 'Opened document', p.split('/').slice(2, 4).join(' '));
+  return { url };
+});
+
+export const adminRebuildRoster = onCall(async (req) => {
+  const { sid } = req.data || {};
+  const { admin } = await asAdmin(req, sid, { full: true });
+  const n = await roster.rebuild(sid);
+  await log(sid, admin, 'Rebuilt roster', `${n} members`);
+  return { ok: true, members: n };
+});
+
+/** Give every active member who has not paid the registration fee more days (full admins, 1 to 60). */
+export const adminRegExtend = onCall(async (req) => {
+  const { sid, days } = req.data || {};
+  const { admin } = await asAdmin(req, sid, { full: true });
+  const d = Math.round(Number(days));
+  if (!(d >= 1 && d <= 60)) fail('Choose 1 to 60 days.');
+  const snap = await db().collection(`societies/${sid}/members`).where('status', '==', 'active').limit(ledger.LEDGER_MAX).get();
+  const b = db().batch();
+  let n = 0;
+  for (const doc of snap.docs) {
+    const m = doc.data(), f = m.regFee || {};
+    if (f.status === 'paid' || !f.due) continue;
+    b.update(doc.ref, { regFee: { ...f, due: new Date(rules.toMs(f.due) + d * 864e5) } });
+    n++;
+  }
+  if (n) await b.commit();
+  await roster.rebuild(sid);
+  await log(sid, admin, 'Extended the registration deadline', `${d} days for ${n} members who have not paid`);
+  return { ok: true, n, days: d };
+});
+
+/* ---------------- scheduled: 48-hour rule ---------------- */
+
+/** Every 30 minutes: members who have not paid an open contribution after 48 hours go on hold. */
+async function applyHolds(sid, now = Date.now()) {
+  const calls = await openCallsOldestFirst(sid);
+  if (!calls.length) return 0;
+  // Members whose credit (money paid ahead) covers an open contribution are paid from it first, oldest contribution
+  // first, so nobody with enough credit is put on hold (for example credit an admin added after the call opened).
+  const soc = (await db().doc(`societies/${sid}`).get()).data() || {};
+  for (const c of calls) await applyCredit(sid, c.id, Number(c.amount || soc.levy || 0), soc, c.due);
+  const [mSnap, sSnap] = await Promise.all([db().collection(`societies/${sid}/members`).where('status', '==', 'active').limit(ledger.LEDGER_MAX).get(), db().doc(`societies/${sid}`).get()]);
+  const members = mSnap.docs.map((d) => d.data());
+  const due = rules.holdsDue(members.filter((m) => !m.onHold), calls, now, sSnap.data() || {});
+  // A hold for a contribution that was due before the member joined is lifted: they do not owe it (decided 2 Dec).
+  const byId = Object.fromEntries(calls.map((c) => [c.id, c]));
+  for (const m0 of members.filter((m) => m.onHold && byId[m.onHold.callId] && !rules.joinedInTime(m, byId[m.onHold.callId]))) {
+    await withMember(sid, m0.bp, async (m, tx) => {
+      if (!m.onHold || !byId[m.onHold.callId] || rules.joinedInTime(m, byId[m.onHold.callId])) return;
+      log(sid, { name: 'System', email: '' }, 'Support hold lifted', `${m.bp}: joined after ${m.onHold.callId} was due, so does not owe it`, tx);
+      delete m.onHold;
+    });
+  }
+  let n = 0;
+  for (const bp of Object.keys(due)) {
+    await withMember(sid, bp, async (m, tx) => {
+      if (m.onHold || (m.calls || {})[due[bp]]) return;
+      m.onHold = { since: new Date(now), callId: due[bp] };
+      log(sid, { name: 'System', email: '' }, 'Support on hold', `${bp}: ${due[bp]} not paid in 48 hours`, tx);
+      n++;
+    });
+  }
+  return n;
+}
+/**
+ * The 48-hour rule is checked before admin and member screens load (at most every 30 minutes per
+ * society), so nobody ever sees an out-of-date hold, without a separate timer job.
+ */
+export async function maybeApplyHolds(sid, now = Date.now()) {
+  const ref = db().doc(`societies/${sid}/private/holdcheck`);
+  const last = (await ref.get()).data();
+  if (last && last.at && now - rules.toMs(last.at) < 30 * 60e3) return 0;
+  await ref.set({ at: new Date(now) });
+  return applyHolds(sid, now);
+}
+export const adminRunHoldCheck = onCall(async (req) => {
+  const { sid } = req.data || {};
+  await asAdmin(req, sid, { full: true });
+  return { onHold: await applyHolds(sid) };
+});
