@@ -13,7 +13,7 @@ const FILTERS = [['fee', 'Fee not paid'], ['nofam', 'No family list'], ['paused'
 /** Find a member: the search and the filters run on the server (adminRoster find), so the member list never comes to the phone. */
 export function findView(q) {
   S.filter = S.filter || '';
-  view(`<section>${back()}<h1>Find a member</h1><div class="hsearch"><input id="fq" type="search" placeholder="Name, BP or cellphone (press / to jump here)" value="${esc(q || '')}" autocomplete="off"></div>
+  view(`<section>${back()}<h1>Find a member</h1><div class="hsearch"><input id="fq" type="search" placeholder="Name, BP or cellphone" title="Press / to jump here" value="${esc(q || '')}" autocomplete="off"></div>
     <div class="chips" role="group" aria-label="Filters">${FILTERS.map(([k, l]) => `<button type="button" class="chip2 ${S.filter === k ? 'on' : ''}" aria-pressed="${S.filter === k}" data-filter="${k}">${l}</button>`).join('')}</div><div id="fres"></div></section>`);
   let seq = 0, timer = 0;
   const go = async () => {
