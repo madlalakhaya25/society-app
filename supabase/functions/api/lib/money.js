@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // Money check (full admins): the app's own money figures for comparing with the bank statement, and a marker on
-// payments that were seen on a statement. Nothing from the statement itself is sent here or saved.
+// payments that were seen on a statement. The statement's lines are compared in adminroster.js and never saved.
 import * as rules from './rules.js';
 import { onCall, fail, db, HttpsError } from './core.js';
 import { asAdmin, log, nextNo } from './adminauth.js';
@@ -16,6 +16,10 @@ const kindOf = (items) => ((items || []).includes('REG') ? 'R' : (items || []).s
 export const adminMoneyFigures = onCall(async (req) => {
   const { sid } = req.data || {};
   const { society } = await asAdmin(req, sid, { full: true });
+  return moneyFigures(sid, society);
+});
+/** The figures themselves (also used by the money check in adminroster.js). */
+export async function moneyFigures(sid, society) {
   const pays = (await db().collection(`societies/${sid}/payments`).where('status', '==', 'confirmed').limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data());
   const waiting = (await db().collection(`societies/${sid}/payments`).where('status', '==', 'to-check').limit(ledger.LEDGER_MAX).get()).docs.map((d) => payRow(d.data()));
   // Statement lines (and app payments) an admin saved as dealt with: the money check does not show them as problems again.
@@ -40,7 +44,7 @@ export const adminMoneyFigures = onCall(async (req) => {
     calls: calls.map((c) => ({ id: c.id, amount: Number(c.amount || 0), open: !!c.open, person: c.person || '', paid: (per[c.id] || {}).paid || 0, fromCredit: (per[c.id] || {}).fromCredit || 0 }))
       .sort((a, b) => (a.id < b.id ? -1 : 1)),
   };
-});
+}
 
 /** Contributions paid directly and from advance for each call, the advance pot (with who holds it), and today's contributors. */
 export const adminAdvanceFigures = onCall(async (req) => {

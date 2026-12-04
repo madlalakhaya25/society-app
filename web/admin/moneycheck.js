@@ -1,11 +1,11 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // The bank statement: match payments with it (nothing from the statement is saved) and the money check.
 import { esc, fmtDate, R, methodLabel } from './format.js';
-import { parseStatement, reconcile } from './reconcile.js';
+import { parseStatement } from './reconcile.js';
 import { recordForm } from './record.js';
 import { home } from './app.js';
 import { S, full, $ } from './state.js';
-import { busy, toast, view, back, loadRoster, run, kv, loadTodo } from './shell.js';
+import { busy, toast, view, back, roster, run, kv, loadTodo } from './shell.js';
 import { decidePay } from './todo.js';
 import { askSure, askText, addThanks, recDeps } from './todoitems.js';
 import { downloadCsv } from './members.js';
@@ -47,8 +47,12 @@ function matchStatement(text, pays) {
  * Statement lines no waiting payment matched, whose reference has a member's BP number: these members paid without sending
  * proof, and can be recorded straight from the line (the record form shows where the money goes before saving).
  */
-function bpLines(free) {
-  const byNo = new Map((S.roster || []).filter((e) => e.st === 'active').map((e) => [Number(e.bp.replace(/\D/g, '')), e]));
+async function bpLines(free) {
+  const bpOf = (L) => { const m = L.l.replace(/\d{1,3}(?:[ ,]\d{3})*[.,]\d{2}/g, ' ').match(/bp[\s-]*0*(\d{1,4})\b/i); return m ? 'BP-' + m[1].padStart(4, '0') : ''; };
+  const bps = [...new Set(free.map(bpOf).filter(Boolean))];
+  // Only these BP numbers are asked for (the member list stays on the server).
+  const found = bps.length ? (await roster('brief', { bps })).list : [];
+  const byNo = new Map(found.filter((e) => e.st === 'active').map((e) => [Number(e.bp.replace(/\D/g, '')), e]));
   return free.map((L) => {
     const text = L.l.replace(/\d{1,3}(?:[ ,]\d{3})*[.,]\d{2}/g, ' ');
     const m = text.match(/bp[\s-]*0*(\d{1,4})\b/i); if (!m) return null;
@@ -96,16 +100,16 @@ export async function reconcileView() {
   if (!full()) return home();
   view(`<section>${back()}<h1>Money check</h1>
     <div class="card"><p>Compare your bank statement with what the app records. Nothing changes unless you tap "Mark as seen" at the end.</p>
-    <p class="muted">The statement is only read on this phone. It is not saved or sent anywhere. Use the Capitec statement PDF.</p>
+    <p class="muted">The statement is read on this phone. Its lines are sent to compare them with the app, and they are not saved. Use the Capitec statement PDF.</p>
     <label for="mc-f" class="mini alt" style="display:inline-flex;margin-top:8px">Choose the statement PDF</label><input id="mc-f" type="file" accept="application/pdf,.pdf" class="sr-only"></div><div id="mc-out"></div></section>`);
-  await loadRoster().catch(() => {});
   $('mc-f').onchange = async () => {
     const f = $('mc-f').files[0]; if (!f) return;
     try {
       const parsed = parseStatement(await pdfRows(f));
       if (!parsed.lines.length) throw new Error('No transactions were found in that PDF.');
-      busy(true); let fig; try { fig = await run('adminMoneyFigures', {}, false); } finally { busy(false); }
-      renderMoney(reconcile({ parsed, figures: fig, roster: S.roster || [], coverFrom: fig.coverFrom || parsed.from }), parsed, fig);
+      // Compared on the server, where the member list is (names on the statement are matched there).
+      const r = await roster('reconcile', { parsed }, 'Comparing…');
+      renderMoney(r.result, parsed, r.figures);
     } catch (e) { toast(e.message); }
   };
 }
@@ -176,7 +180,7 @@ export async function bankView() {
   if (!full()) return home();
   view(`<section>${back('todo', 'To do')}<h1>Match with the bank statement</h1>
     <div class="card"><p>Copy the transactions from the Capitec app or online banking (or open the statement CSV and copy its rows) and paste them here. The app finds each payment waiting to be checked.</p>
-    <p class="muted">The statement is only read on this phone. It is not saved or sent anywhere.</p>
+    <p class="muted">The statement is read on this phone. Only the BP numbers on it are sent, to find those members; nothing is saved.</p>
     <label for="bk-t">Statement</label><textarea id="bk-t" rows="7" placeholder="e.g. 19 Nov 2026  BP123 THANDI  R65.00"></textarea>
     <label for="bk-f" class="mini alt" style="display:inline-flex;margin-top:8px">Or choose the statement PDF or a CSV file</label><input id="bk-f" type="file" accept="application/pdf,.pdf,.csv,text/csv,text/plain" class="sr-only">
     <button class="btn" type="button" id="bk-go">Find matches</button></div><div id="bk-out"></div></section>`);
@@ -188,11 +192,10 @@ export async function bankView() {
       $('bk-go').click();
     } catch (e) { toast(e.message); }
   };
-  await loadRoster().catch(() => {});
-  $('bk-go').onclick = () => {
+  $('bk-go').onclick = async () => {
     const res = matchStatement($('bk-t').value, S.todo.payments);
     const found = res.filter((r) => r.m), sure = found.filter((r) => r.m.s >= 3);
-    const extra = bpLines(res.free || []);
+    const extra = await bpLines(res.free || []).catch((e) => { toast(e.message); return []; });
     $('bk-out').innerHTML = `<div class="wkgrid"><div class="wk"><div class="wkl">Waiting to be checked</div><div class="wkv">${res.length}</div></div><div class="wk"><div class="wkl">Found in the statement</div><div class="wkv">${found.length}</div></div></div>
       ${res.map((r) => `<div class="card bkm ${r.m ? (r.m.s >= 3 ? 'sure' : 'maybe') : 'none'}"><div class="urow" style="border:0;padding:0"><b>${esc(r.p.no)} · ${R(r.p.amount)} · ${esc(r.p.bp)} ${esc(r.p.member)}</b><span class="chip ${r.m ? (r.m.s >= 3 ? 'ok' : 'warn') : 'bad'}">${r.m ? (r.m.s >= 3 ? 'Found' : 'Possible') : 'Not found'}</span></div>
         <p class="muted" style="margin:6px 0 0">Paid on ${esc(r.p.paidOn || '?')} · ${esc(methodLabel(r.p.method))}</p>

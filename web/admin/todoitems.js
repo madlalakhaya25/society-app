@@ -201,7 +201,7 @@ export function dismissCode(i) {
 }
 /** How long the member's family list would be once this change (and the ones before it for the same member) is approved. */
 function listAfter(x, i) {
-  const e = (S.roster || []).find((r) => r.bp === x.bp); if (!e) return null;
+  const e = (S.brief || {})[x.bp]; if (!e) return null;
   const step = (y) => (y.kind === 'remove' ? -1 : 1);
   const before = (S.todo.approvals || []).slice(0, i).filter((y) => y.bp === x.bp).reduce((a, y) => a + step(y), 0);
   return Math.max(0, Number(e.fam || 0) + before + step(x));
