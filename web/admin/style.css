@@ -418,3 +418,6 @@ ul.plan li b{display:inline-block;width:1.4em}
 @media (prefers-reduced-motion:no-preference){#app>section{animation:vin var(--t-view) var(--ease)}}
 @media (max-width:359px){.hsearch button{padding:0 12px}.grid .tile .badge{right:auto;left:30px}}
 .card.warnbox{border-left:5px solid var(--bad)}
+
+.steps{margin:8px 0 12px;padding-left:22px}
+.steps li{margin:4px 0}
