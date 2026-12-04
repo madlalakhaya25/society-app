@@ -101,9 +101,8 @@ button:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid var
 .tic{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:12px;background:var(--tic-bg);color:var(--navy);flex-shrink:0}
 .is-zero .tic{background:var(--soft);color:var(--soft-ink)}
 .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-.grid .tile:has(.badge:not(.zero)){padding-right:24px}
 .grid>:last-child:nth-child(odd){grid-column:1/-1;flex-direction:row;align-items:center;min-height:72px}
-.grid .tile{position:relative;min-width:0;overflow-wrap:anywhere;display:flex;flex-direction:row;align-items:center;gap:10px;min-height:56px;padding:8px 10px;background:var(--card);border:1px solid var(--card-line);border-radius:14px;font:inherit;font-size:15px;font-weight:700;line-height:1.25;color:var(--navy);text-align:left;cursor:pointer;box-shadow:var(--shadow)}
+.grid .tile{position:relative;min-width:0;overflow-wrap:break-word;display:flex;flex-direction:row;align-items:center;gap:10px;min-height:56px;padding:8px 10px;background:var(--card);border:1px solid var(--card-line);border-radius:14px;font:inherit;font-size:15px;font-weight:700;line-height:1.25;color:var(--navy);text-align:left;cursor:pointer;box-shadow:var(--shadow)}
 .grid .tile:active,.today button:active,.menu button:active{transform:scale(.985)}
 details.more:not([open]){padding-bottom:2px}
 details.more{margin-top:22px;background:var(--card);border:1px solid var(--card-line);border-radius:14px;padding:2px 14px 14px}
