@@ -38,7 +38,7 @@ function show(v) {
   backTop(v); histPush(v);
   if (v === 'home') renderAcct();
 }
-/** A "‹ Back" button at the top of every screen except the start page (the "Back to start" link at the bottom stays). */
+/** A "Back" button (with a left arrow) at the top of every screen except the start page (the "Back to start" link at the bottom stays). */
 const PARENT = { newcode: 'signin' };
 /** Screens that need a signed-in member. */
 const MEMBER_ONLY = ['family', 'pay', 'report', 'history', 'me'];
@@ -46,7 +46,7 @@ function backTop(v) {
   const sec = $('v-' + v); if (!sec || v === 'home' || v === 'done') return;
   let b = sec.querySelector(':scope > .backtop');
   if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'back backtop'; sec.prepend(b); }
-  b.setAttribute('data-go', PARENT[v] || 'home'); b.setAttribute('data-back', '1'); b.textContent = '‹ ' + t('Back');
+  b.setAttribute('data-go', PARENT[v] || 'home'); b.setAttribute('data-back', '1'); b.textContent = t('Back'); b.insertAdjacentHTML('afterbegin', '<svg class="i" aria-hidden="true"><use href="#i-back"/></svg>');
 }
 /* The phone's Back button: each screen is a history entry, so Back returns to the screen before it. */
 let DEPTH = 0, POPPING = false;

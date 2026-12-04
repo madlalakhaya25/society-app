@@ -10,7 +10,7 @@
   --text:#0B1D33;--muted:#4A5468;--link:#0B57A4;--on-dark:#fff;
   /* surfaces */
   --page:#F2F6FA;--card:#fff;--card-line:#D7E1EA;--line:#E2E6EE;--border:#6B7280;--soft:#EEF1F6;--soft-ink:#33405A;
-  --overlay:rgba(242,246,250,.86);--scrim:rgba(0,31,58,.55);--shadow:0 1px 2px rgba(0,47,87,.07),0 6px 18px rgba(0,47,87,.07);--shadow-big:0 6px 24px rgba(0,47,87,.18);
+  --overlay:rgba(242,246,250,.86);--scrim:rgba(0,31,58,.55);--shadow:0 1px 2px rgba(0,47,87,.06),0 4px 12px rgba(0,47,87,.06);--shadow-big:0 6px 24px rgba(0,47,87,.18);
   /* messages: info box, good, waiting/owed, problem, information */
   --note-bg:#FFF4E0;--note-ink:#7A4B00;
   --ok:#146C3C;--ok-bg:#E3F4E8;
@@ -18,7 +18,9 @@
   --bad:#B42318;--bad-bg:#FDECEA;--bad-ink:#8A1C12;
   --info:#1F5F94;--info-bg:#E8EFF9;--info-line:#CBD9F2;
   /* look-specific pieces */
-  --accent:var(--gold);--tic-bg:var(--goldtint);--btn:var(--navy);--stat:var(--navy);
+  --accent:var(--gold);--tic-bg:var(--goldtint);--btn:var(--navy);--btn-ink:#fff;--btn-press:var(--navy2);--stat:var(--navy);
+  /* sizes (not colours): spacing steps and corner rounding, used by both style.css files */
+  --s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:24px;--s6:32px;--r-s:10px;--r-m:14px;--r-l:20px;
   --bead-h:10px;
   --bead:radial-gradient(circle,#EBB963 1.2px,transparent 1.6px) 0 0/8px 8px,#002F57;
   --hero:radial-gradient(circle,rgba(235,185,99,.38) 1px,transparent 1.5px) 0 0/10px 10px,linear-gradient(160deg,#2B70A4,#002F57);
@@ -33,7 +35,7 @@
 }
 :root[data-look="sunrise"]{
   --page:#F4F5F8;--card-line:#E6D9C3;--line:#EDE4D6;--soft:#F3EEE6;
-  --tic-bg:#FBEBD2;--btn:linear-gradient(180deg,#2B70A4,#002F57);--accent:#EBB963;--overlay:rgba(244,245,248,.86);
+  --tic-bg:#FBEBD2;--accent:#EBB963;--overlay:rgba(244,245,248,.86);
   --bead-h:6px;--bead:linear-gradient(90deg,#002F57,#2B70A4 25%,#EBB963 45%,#CC842C 50%,#EBB963 55%,#2B70A4 75%,#002F57);
   --hero:radial-gradient(130% 85% at 50% 118%,#EBB963 0 16%,#CC842C 30%,#2B70A4 60%,#002F57 86%);
 }
