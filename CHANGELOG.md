@@ -2,6 +2,11 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.2.2] - 2026-12-04
+
+### Fixed
+- Samsung phones: Admin did not show in WhatsApp's Share list when it was opened or added from Samsung Internet (the Samsung browser). Admin now says so on Home and on Record proofs, with a button that opens it in Chrome and the steps to add it to the home screen from there.
+
 ## [2.2.1] - 2026-12-04
 
 ### Added

@@ -5,7 +5,7 @@ import { esc, fmtDate, R, wa, first, sc } from './format.js';
 import { proofText, factsFrom, editedNote } from './proofread.js';
 import { recordForm } from './record.js';
 import { PZ, S, $, sp, full } from './state.js';
-import { view, back, roster, busy, toast, kv, run, twoStep, empty, runBg, sameSlipMsg } from './shell.js';
+import { view, back, roster, busy, toast, kv, run, twoStep, empty, runBg, sameSlipMsg, samsungNet, chromeHtml } from './shell.js';
 import { slipLink, personSheet, askText, askSure, recDeps, fileForUpload } from './todoitems.js';
 
 /* ---------- find and member page ---------- */
@@ -290,7 +290,7 @@ export async function quickView() {
     if (!S.shared) {
       box.innerHTML = `<h2>Start from the slip</h2><label for="qk-f">Proof of payment (photo, screenshot or PDF)</label><input id="qk-f" type="file" accept="image/*,application/pdf">
         <p class="muted">Or share it from WhatsApp into this app. It is read on this phone; only the words on it are sent to find the member, and they are not kept.</p>
-        <p class="muted">Admin not in WhatsApp's Share list (Samsung Internet, Huawei, iPhone)? Save the slip from WhatsApp (open it, then ⋮ and Save; on an iPhone, Share and Save Image), then choose it here.</p>`;
+        <p class="muted">Admin not in WhatsApp's Share list (Huawei, iPhone)? Save the slip from WhatsApp (open it, then ⋮ and Save; on an iPhone, Share and Save Image), then choose it here.</p>${samsungNet() ? chromeHtml('qk-chr') : ''}`;
       $('qk-f').onchange = () => { const f = $('qk-f').files[0]; if (f) { S.shared = f; S.slipRead = null; S.slipBp = null; slipBox(); } };
       return;
     }
