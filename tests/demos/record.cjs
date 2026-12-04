@@ -35,11 +35,11 @@ function overlay() {
   window.__ring = (x, y) => { const r = document.createElement('div'); r.className = 'demo-ring'; r.style.left = x + 'px'; r.style.top = y + 'px'; document.body.appendChild(r); setTimeout(() => r.remove(), 800); };
 }
 
-function demo(pg, clock, clips) {
+function demo(pg, clock, clips, voice) {
   let n = 0;
-  /** Show a caption; with VOICE=1 Leah reads it and the step lasts at least as long as she speaks. */
+  /** Show a caption; with VOICE=1 it is read aloud and the step lasts at least as long as she speaks. */
   const voiced = async (cap, text, hold) => {
-    const v = VOICE ? speak(text) : null;
+    const v = VOICE ? speak(text, voice) : null;
     await pg.evaluate(([s, t]) => window.__cap(s, t), [cap, text]);
     if (v) clips.push({ at: clock(), ...v });
     await pg.waitForTimeout(Math.max(hold, v ? v.d * 1000 + 450 : 0));
@@ -65,26 +65,57 @@ function demo(pg, clock, clips) {
     async end(text) { await voiced('', text, 2600); await pg.waitForTimeout(VOICE ? 600 : 0); },
   };
 }
-/* Voiceover (VOICE=1): each caption read by Microsoft's South African English voice Leah (en-ZA-LeahNeural), using the free
-   Edge read-aloud voice through the edge-tts tool (pip install edge-tts; EDGE_TTS=path to it if it is not on the PATH).
-   Clips are kept in tests/demos/voice/ (named by a hash of the text), so a rerun only asks for captions that changed. */
+/* Voiceover (VOICE=1): each caption read aloud and mixed in at the moment it appears.
+   - Member videos, with BOTLHALE_API_KEY set (a Botlhale refresh token): Botlhale's South African English voice Seroki (api.botlhale.ai).
+     The key is swapped once per run for a 24-hour access token; the key and token go to curl on stdin, never on the command line.
+     Botlhale charges per clip, so clips are cached (see below) and each caption is paid for only once.
+   - Admin videos (and member videos without the key): Microsoft's South African English voice Leah (en-ZA-LeahNeural), using the free Edge read-aloud voice through the
+     edge-tts tool (pip install edge-tts; EDGE_TTS=path to it if it is not on the PATH).
+   Clips are kept in tests/demos/voice/ (named by a hash of the voice and the text), so a rerun only asks for captions that changed. */
 const VOICE = process.env.VOICE === '1';
 const EDGE_TTS = process.env.EDGE_TTS || 'edge-tts';
 const VDIR = path.join(__dirname, 'voice');
 const { spawnSync } = require('child_process');
-let voiceMisses = 0;
-function speak(text) {
+const CA = '/root/.ccr/ca-bundle.crt';
+const BOTLHALE = !!process.env.BOTLHALE_API_KEY;
+let voiceMisses = 0, paidClips = 0, botToken = null;
+const clipFile = (voice, text) => path.join(VDIR, require('crypto').createHash('sha1').update(voice + '|' + text).digest('hex').slice(0, 16) + '.mp3');
+/** curl with its options given on stdin (a curl config), so no secret shows in the process list. Returns the body. */
+function curl(opts, out) {
+  const q = (v) => '"' + String(v).replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"';
+  const cfg = Object.entries(opts).flatMap(([k, v]) => [].concat(v).map((x) => `${k} = ${q(x)}`)).join('\n');
+  const r = spawnSync('curl', ['-sS', '--fail-with-body', '-m', '90', ...(fs.existsSync(CA) ? ['--cacert', CA] : []), ...(out ? ['-o', out] : []), '-K', '-'], { input: cfg });
+  if (r.status !== 0) throw new Error('voice: ' + (String(r.stdout).slice(0, 200) || String(r.stderr).trim()));
+  return String(r.stdout);
+}
+function botlhale(text, f) {
+  if (!botToken) {
+    botToken = JSON.parse(curl({ url: 'https://api.botlhale.ai/auth/generate', header: 'Content-Type: application/json',
+      'data-binary': JSON.stringify({ refresh_token: process.env.BOTLHALE_API_KEY }) })).token;
+    if (!botToken) throw new Error('voice: Botlhale gave no access token');
+  }
+  paidClips += 1;
+  const r = JSON.parse(curl({ url: 'https://api.botlhale.ai/tts', header: ['Content-Type: application/json', 'Authorization: Bearer ' + botToken],
+    'data-binary': JSON.stringify({ text, language_code: 'en' }) }));
+  if (!r.speech_url) throw new Error('voice: Botlhale gave no speech_url');
+  curl({ url: r.speech_url }, f); // a signed link to the mp3, valid for an hour
+}
+function edgeTts(text, f) {
+  const proxy = process.env.HTTPS_PROXY || process.env.https_proxy;
+  // Behind a proxy with its own certificate (cloud sessions), run edge-tts through edge-tts-ca.py so it trusts that certificate.
+  const ca = fs.existsSync(CA) && !process.env.EDGE_TTS;
+  const [cmd, pre] = ca ? [process.env.EDGE_PY || 'python3', [path.join(__dirname, 'edge-tts-ca.py')]] : [EDGE_TTS, []];
+  const r = spawnSync(cmd, [...pre, ...(proxy ? ['--proxy', proxy] : []), '--voice', 'en-ZA-LeahNeural', '--rate=-4%', '--text', text, '--write-media', f],
+    { env: { ...process.env, ...(fs.existsSync(CA) ? { SSL_CERT_FILE: CA } : {}) } });
+  if (r.status !== 0) throw new Error('voice: ' + String(r.stderr || r.error).trim().split('\n').pop());
+}
+function speak(text, voice) {
   const clean = String(text).replace(/<[^>]+>/g, '').replace(/[“”]/g, '"');
-  const f = path.join(VDIR, require('crypto').createHash('sha1').update('leah1|' + clean).digest('hex').slice(0, 16) + '.mp3');
+  const f = clipFile(voice, clean);
   if (!fs.existsSync(f)) {
     fs.mkdirSync(VDIR, { recursive: true }); voiceMisses += 1;
-    const proxy = process.env.HTTPS_PROXY || process.env.https_proxy;
-    // Behind a proxy with its own certificate (cloud sessions), run edge-tts through edge-tts-ca.py so it trusts that certificate.
-    const ca = fs.existsSync('/root/.ccr/ca-bundle.crt') && !process.env.EDGE_TTS;
-    const [cmd, pre] = ca ? [process.env.EDGE_PY || 'python3', [path.join(__dirname, 'edge-tts-ca.py')]] : [EDGE_TTS, []];
-    const r = spawnSync(cmd, [...pre, ...(proxy ? ['--proxy', proxy] : []), '--voice', 'en-ZA-LeahNeural', '--rate=-4%', '--text', clean, '--write-media', f],
-      { env: { ...process.env, ...(fs.existsSync('/root/.ccr/ca-bundle.crt') ? { SSL_CERT_FILE: '/root/.ccr/ca-bundle.crt' } : {}) } });
-    if (r.status !== 0 || !fs.existsSync(f) || !fs.statSync(f).size) { try { fs.unlinkSync(f); } catch (e) { /* none */ } throw new Error('voice: ' + String(r.stderr || r.error).trim().split('\n').pop()); }
+    try { (voice === 'leah1' ? edgeTts : botlhale)(clean, f); if (!fs.statSync(f).size) throw new Error('voice: empty clip'); }
+    catch (e) { try { fs.unlinkSync(f); } catch (x) { /* none */ } throw e; }
   }
   const d = Number(spawnSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', f]).stdout.toString().trim()) || 0;
   return { f, d };
@@ -260,7 +291,7 @@ const ADMIN = {
     await pg.evaluate(() => ['welcome-x', 'inst-x'].forEach((id) => { const b = document.getElementById(id); if (b && b.offsetParent) b.click(); }));
     const t0 = (Date.now() - opened) / 1000;
     const clips = [], clock = () => (Date.now() - opened) / 1000 - Math.max(0, t0 - 0.3);
-    try { await v.run(demo(pg, clock, clips)); } catch (e) { issues.push(`${name}: ${e.message.split('\n')[0]}`); }
+    try { await v.run(demo(pg, clock, clips, side === 'member' && BOTLHALE ? 'botlhale-seroki-en' : 'leah1')); } catch (e) { issues.push(`${name}: ${e.message.split('\n')[0]}`); }
     const endAt = clock() + 0.8; // stop the video just after the last step (closing the browser adds dead seconds)
     const vid = pg.video(); await ctx.close();
     const out = path.join(ROOT, side, 'how', name + '.mp4');
@@ -282,6 +313,7 @@ const ADMIN = {
   for (const [n, v] of Object.entries(MEMBER)) if (!only || only === n) await go('member', n, v);
   for (const [n, v] of Object.entries(ADMIN)) if (!only || only === n) await go('admin', n, v);
   await browser.close();
+  if (paidClips) console.log(`Botlhale clips fetched: ${paidClips}`);
   fs.rmSync(TMP, { recursive: true, force: true });
   const bad = issues.filter((x) => x.includes(': ')); if (bad.length) { console.log('\nPROBLEMS:\n' + [...new Set(bad)].join('\n')); process.exit(1); }
 })();
