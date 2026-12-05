@@ -4,7 +4,7 @@ const css = `@page{size:A4;margin:34mm 18mm 24mm}body{font:11pt/1.5 Georgia,'Tim
 h1{font:700 19pt/1.2 Georgia,serif;color:#0B1F45;margin:0 0 4px}h2{font:700 12.5pt Arial,sans-serif;color:#1B3F7A;margin:18px 0 6px;border-bottom:2px solid #D9A04A;padding-bottom:3px;break-after:avoid;page-break-after:avoid}p,li,tr{break-inside:avoid}
 .sub{font:italic 11pt Georgia,serif;color:#55657A;margin:0 0 14px}p,li{margin:4px 0}ol,ul{padding-left:22px}b{color:#0B1F45}
 table{width:100%;border-collapse:collapse;margin:8px 0;font:10.5pt Arial,sans-serif}th,td{border:1px solid #C9D3E0;padding:6px 8px;text-align:left;vertical-align:top}th{background:#F6F0E6;color:#0B1F45}
-td.r,th.r{text-align:right}.fill{background:#FFF3C4;padding:0 3px}.note{font:9.5pt Arial,sans-serif;color:#55657A}.sig td{height:34px}.pb{page-break-before:always}.line{display:inline-block;border-bottom:1px solid #0B2A4A;height:1.1em;vertical-align:bottom}`;
+td.r,th.r{text-align:right;white-space:nowrap}.nw td:nth-child(-n+2){white-space:nowrap}.fill{background:#FFF3C4;padding:0 3px}.note{font:9.5pt Arial,sans-serif;color:#55657A}.sig td{height:34px}.pb{page-break-before:always}.line{display:inline-block;border-bottom:1px solid #0B2A4A;height:1.1em;vertical-align:bottom}`;
 const head = `<div style="width:100%;margin:0 18mm;-webkit-print-color-adjust:exact"><div style="background:#0B1F45;border-radius:0 0 10px 10px;padding:8px 14px;display:flex;align-items:center;gap:12px">
 <img src="${logo}" style="width:44px;height:44px;border-radius:50%;border:2px solid #D9A04A"><div><div style="font:700 15px Georgia,serif;color:#fff">BUSIZWE PHUTHUMA</div><div style="font:700 9px Arial;letter-spacing:2px;color:#EBB963">BURIAL SOCIETY</div></div></div>
 <div style="border-bottom:3px dotted #D9A04A;margin-top:4px"></div></div>`;
@@ -38,17 +38,17 @@ ${sig([['Requested by', 'Khaya Madlala'], ['Approved by (admin)', 'Ntombikayise 
 
 <div class="pb"></div><h1>Invoice</h1><p class="sub">Claude Pro subscription and death certificate checks paid on behalf of the society</p>
 <table><tr><th style="width:50%">From</th><th>To</th></tr><tr><td>Khaya Madlala<br>Cellphone: 084 579 8866</td><td>Busizwe Phuthuma Burial Society<br>The admins</td></tr></table>
-<table><tr><th>Invoice number</th><td>INV-003</td><th>Date</th><td>${L('90px')}</td></tr><tr><th>Period</th><td>December 2026</td><th>Approved budget</th><td>Up to R400 a month (minutes of 3 December 2026, 14:00)</td></tr></table>
-<table><tr><th>Description</th><th class="r">Amount</th></tr><tr><td>Claude Pro subscription (Anthropic), December 2026: for the society's app. Anthropic's receipt is attached.</td><td class="r">R400.00</td></tr>
-<tr><td>Verification fees: death certificate checks on VerifyNow, for the society's claims. VerifyNow's receipt is attached.</td><td class="r">R150.00</td></tr>
-<tr><th>Total to pay back</th><th class="r">R550.00</th></tr></table>
+<table><tr><th>Invoice number</th><td>INV-003</td><th>Date</th><td>${L('90px')}</td></tr><tr><th>Period</th><td>December 2026 and January 2027</td><th>Approved budget</th><td>Up to R400 a month (minutes of 3 December 2026, 14:00)</td></tr></table>
+<table><tr><th>Description</th><th class="r">Amount</th></tr><tr><td>Claude Pro subscription (Anthropic), December 2026 and January 2027: 2 months × R400, for the society's app. Anthropic's receipts are attached.</td><td class="r">R800.00</td></tr>
+<tr><td>Verification fees: death certificate checks on VerifyNow, for the society's claims, December 2026 and January 2027: 2 months × R150. VerifyNow's receipts are attached.</td><td class="r">R300.00</td></tr>
+<tr><th>Total to pay back</th><th class="r">R1 100.00</th></tr></table>
 <p><b>Earlier invoices from Khaya Madlala</b> (already paid, from the money record):</p>
-<table><tr><th>Invoice</th><th>Date paid</th><th>For</th><th class="r">Amount</th></tr>
+<table class="nw"><tr><th>Invoice</th><th>Date paid</th><th>For</th><th class="r">Amount</th></tr>
 <tr><td>INV-001</td><td>23 Nov 2026</td><td>Setup fee for the member app (part 1)</td><td class="r">R5 000.00</td></tr>
 <tr><td>INV-002</td><td>26 Nov 2026</td><td>Setup fee for the member app (part 2)</td><td class="r">R1 000.00</td></tr>
-<tr><td>INV-003</td><td>This invoice</td><td>Claude Pro (December 2026) and VerifyNow checks</td><td class="r">R550.00</td></tr></table>
+<tr><td>INV-003</td><td>This invoice</td><td>Claude Pro and VerifyNow checks, December 2026 and January 2027</td><td class="r">R1 100.00</td></tr></table>
 <p><b>Pay into:</b> Capitec · Khaya Madlala · account number 1450698040 · <b>Reference:</b> INV-003</p>
-<p class="note">Checked by a different admin against the receipt before payment. Paid from the society fund and recorded in the money record as "Other money out: app costs". Amounts as on the attached receipts. The Claude Pro amount is never more than R400.</p>
+<p class="note">Checked by a different admin against the receipt before payment. Paid from the society fund and recorded in the money record as "Other money out: app costs". Paid on 3 December 2026 in three payments (R400, R150 and R550). Amounts as on the attached receipts. Claude Pro is never more than R400 a month; January is paid in advance.</p>
 ${sig([['Submitted by', 'Khaya Madlala'], ['Checked and paid by (admin)', '']])}`;
 
 const minutes = `<h1>Minutes: approval of the Claude Pro budget and VerifyNow fees</h1><p class="sub">Busizwe Phuthuma Burial Society · admins' meeting · 3 December 2026 at 14:00 · WhatsApp call</p>
@@ -56,21 +56,21 @@ const minutes = `<h1>Minutes: approval of the Claude Pro budget and VerifyNow fe
 <p>Apologies: none.</p>
 <h2>2. The request</h2><p><b>2.1</b> Khaya presented the request for a Claude Pro budget of up to R400 a month (US$20 a month, about R384 with VAT) to look after and improve the society's app, dated 3 December 2026.</p>
 <p><b>2.2</b> He explained that the app's work must move off his employer's account to an account of its own, and showed the new "Record proofs" screen that reads proofs of payment sent on WhatsApp.</p>
-<p><b>2.3</b> Khaya also asked to be paid back R150 for death certificate checks on VerifyNow, which he paid to check the death certificates for the society's claims.</p>
+<p><b>2.3</b> Khaya also asked for R150 a month for death certificate checks on VerifyNow, to check the death certificates for the society's claims.</p>
 <h2>3. Discussion</h2><ul><li>The cost is in US dollars, so the rand amount changes a little each month. The society pays what is on the receipt, never more than R400.</li>
 <li>Member data stays protected under the society's privacy (POPIA) policy, and real member details are never put in the app's code, pictures or videos.</li>
-<li>Checking death certificates on VerifyNow protects the fund from false claims. The R150 is paid back against VerifyNow's receipt.</li>
+<li>Checking death certificates on VerifyNow protects the fund from false claims. It costs R150 a month, paid against VerifyNow's receipt.</li>
 <li>Earlier payments to Khaya were the setup fee for the member app: R5 000 on 23 November 2026 (INV-001) and R1 000 on 26 November 2026 (INV-002).</li>
 <li>The two-admin rule stays: Khaya cannot approve his own invoice.</li><li>As the app's ownership and licence agreement (clause 4.1) requires for any payment to the developer, this decision is written down, recorded in these minutes and signed by the two admins who are not the developer.</li></ul>
 <h2>4. Resolution</h2><p><b>4.1</b> The admins <b>approved</b> a budget of up to <b>R400 a month</b> for one Claude Pro subscription from <b>December 2026</b>. All three admins agreed.</p>
 <p><b>4.2</b> Khaya pays the subscription and invoices the society monthly with Anthropic's receipt. A different admin checks the receipt and pays it back. It is paid from the society fund and shown in the money report with the name, amount and purpose, as the draft constitution (4.3 and 5.4) says.</p>
-<p><b>4.3</b> The admins <b>approved</b> paying back <b>R150</b> for death certificate checks on VerifyNow, against VerifyNow's receipt. All three admins agreed.</p>
-<p><b>4.4</b> Both are paid on one invoice, <b>INV-003</b>: Claude Pro R400 and VerifyNow R150, <b>R550</b> in total, into Khaya Madlala's Capitec account with the reference INV-003.</p>
+<p><b>4.3</b> The admins <b>approved</b> <b>R150 a month</b> for death certificate checks on VerifyNow, from December 2026, against VerifyNow's receipt. All three admins agreed.</p>
+<p><b>4.4</b> December 2026 and January 2027 are paid together on one invoice, <b>INV-003</b>: Claude Pro 2 × R400 and VerifyNow 2 × R150, <b>R1 100</b> in total, into Khaya Madlala's Capitec account with the reference INV-003. January is paid in advance; the next invoice is for February 2027.</p>
 <p><b>4.5</b> The admins review the cost and benefit every three months (first review: March 2027). Either side can stop it with one month's notice.</p>
 <h2>5. Actions</h2><table><tr><th>Action</th><th>Who</th><th>By</th></tr>
 <tr><td>Take out Claude Pro in his own name and move the app's work across</td><td>Khaya</td><td>When the subscription starts</td></tr>
-<tr><td>Send invoice INV-003 (R550) with the Anthropic and VerifyNow receipts</td><td>Khaya</td><td>With the first receipt</td></tr>
-<tr><td>Check the receipts and pay INV-003 back (R550, reference INV-003)</td><td>Ntombikayise or Zoliswa</td><td>Within 7 days of the invoice</td></tr>
+<tr><td>Send invoice INV-003 (R1 100, December and January) with the Anthropic and VerifyNow receipts</td><td>Khaya</td><td>With the first receipt</td></tr>
+<tr><td>Check the receipts and pay INV-003 back (R1 100, reference INV-003)</td><td>Ntombikayise or Zoliswa</td><td>Within 7 days of the invoice</td></tr>
 <tr><td>First review of cost and benefit</td><td>All admins</td><td>March 2027</td></tr></table>
 <p>The meeting closed at 14:15.</p>
 ${sig([['Chair', 'Khaya Madlala'], ['Admin', 'Ntombikayise Madlala'], ['Admin', 'Zoliswa Joni']])}`;
