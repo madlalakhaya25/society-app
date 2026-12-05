@@ -25,7 +25,7 @@ import * as refunds from './refunds.js';
 import { VERSION } from './version.js';
 
 const ACTIONS = {
-  memberSignIn: signin.memberSignIn, memberLinkSignIn: signin.memberLinkSignIn, requestNewCode: signin.requestNewCode,
+  memberSignIn: signin.memberSignIn, memberLinkSignIn: signin.memberLinkSignIn, requestNewCode: signin.requestNewCode, memberChangeCode: signin.memberChangeCode,
   acceptPopia: member.acceptPopia, submitPayment: member.submitPayment, submitRequest: member.submitRequest,
   requestStatus: member.requestStatus, findMyNumber: member.findMyNumber, memberSetId: member.memberSetId,
   memberRequestAddPerson: admin.memberRequestAddPerson,

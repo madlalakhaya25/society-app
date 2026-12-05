@@ -150,6 +150,7 @@ function keptOwing() {
 }
 const ms = (t) => (t && t.toMillis ? t.toMillis() : 0);
 $('signout').onclick = () => {
+  try { sessionStorage.removeItem('bp-hello-x'); } catch { /* ignore */ }
   member.signOut(); ME = null; ACCT = null; NEXT = 'home';
   renderAcct(); show('home');
 };
@@ -159,7 +160,7 @@ async function renderAcct() {
   $('mebtn').classList.toggle('hide', !member.token); $('mebtn').textContent = member.token && ME ? ME.bp : t('My details');
   ['tile-me', 'tile-hist'].forEach((id) => $(id).classList.toggle('hide', !member.token));
   $('langrow').classList.toggle('hide', !LANGUAGE_PICKER || !!member.token); // signed in, the language is under My details
-  if (!member.token) { box.classList.add('hide'); $('paynow').classList.add('hide'); $('notice').classList.add('hide'); nudge('tile-pay', 0); nudge('tile-family', 0); $('tile-pay').classList.remove('main'); return; }
+  if (!member.token) { box.classList.add('hide'); $('hello').classList.add('hide'); $('paynow').classList.add('hide'); $('notice').classList.add('hide'); nudge('tile-pay', 0); nudge('tile-family', 0); $('tile-pay').classList.remove('main'); return; }
   // Signed in: the one-time welcome has done its job; it stays up for this visit and is gone next time.
   try { localStorage.setItem('bp-welcome', '1'); } catch { /* ignore */ }
   try {
@@ -167,6 +168,11 @@ async function renderAcct() {
     if (!ME) { box.classList.add('hide'); return; }
     await loadAcct();
   } catch { box.classList.add('hide'); return; }
+  // A warm hello for a signed-in member (closed for this visit with the x).
+  let helloOff = false; try { helloOff = sessionStorage.getItem('bp-hello-x') === '1'; } catch { /* ignore */ }
+  const first = String(ME.name || '').trim().split(/\s+/)[0];
+  $('hello').classList.toggle('hide', helloOff || !first);
+  if (first) { $('hello-h').textContent = t('Welcome, {name}', { name: first }); $('hello-p').textContent = t('We are glad you are with us. Thank you for standing together with your fellow members.'); }
   const pending = new Set(); ACCT.payments.forEach((p) => { if (p.status === 'to-check') (p.items || []).forEach((n) => pending.add(n)); });
   const fee = Number(SOC.regFee) > 0 && ME.status === 'active';
   const paid = (ME.regFee || {}).status === 'paid';
@@ -822,6 +828,7 @@ function renderMe() {
   $('me-idnow').classList.toggle('hide', !ME.idLast4);
   if (ME.idLast4) $('me-idnow').textContent = t('Saved: ID number ending {n}', { n: ME.idLast4 });
   $('e-me-id').textContent = ''; $('me-id').value = '';
+  $('e-me-code').textContent = ''; $('me-codeok').classList.add('hide'); ['me-oldcode', 'me-newcode', 'me-newcode2'].forEach((id) => { $(id).value = ''; });
   paintLookPicker();
 }
 /* Bigger writing: kept on this phone, for members who find the words small. */
@@ -833,6 +840,18 @@ function bigText(on) {
 }
 bigText();
 $('me-big').onchange = () => bigText($('me-big').checked);
+$('b-me-code').onclick = async () => {
+  $('e-me-code').textContent = ''; $('me-codeok').classList.add('hide');
+  const old = $('me-oldcode').value.trim(), n1 = $('me-newcode').value.trim(), n2 = $('me-newcode2').value.trim();
+  if (!old) { $('e-me-code').textContent = t('Please type your current secret code.'); return; }
+  if (n1 !== n2) { $('e-me-code').textContent = t('The two new codes are not the same.'); return; }
+  try {
+    const r = await run('memberChangeCode', { oldCode: old, newCode: n1 }, 'Saving…');
+    member.set(r.token, r.trusted); // this phone stays signed in with the new code
+    ['me-oldcode', 'me-newcode', 'me-newcode2'].forEach((id) => { $(id).value = ''; });
+    $('me-codeok').textContent = t('Your secret code was changed. Use the new one the next time you sign in.'); $('me-codeok').classList.remove('hide');
+  } catch (e) { fail('e-me-code', e); }
+};
 $('b-me-id').onclick = async () => {
   $('e-me-id').textContent = '';
   try {
@@ -959,6 +978,7 @@ try {
 
 /* One-time welcome for members coming from the old page (closed for good once dismissed). */
 try { if (!localStorage.getItem('bp-welcome')) $('welcome').classList.remove('hide'); } catch { $('welcome').classList.remove('hide'); }
+$('hello-x').onclick = () => { $('hello').classList.add('hide'); try { sessionStorage.setItem('bp-hello-x', '1'); } catch { /* ignore */ } };
 $('welcome-x').onclick = () => { $('welcome').classList.add('hide'); try { localStorage.setItem('bp-welcome', '1'); } catch { /* ignore */ } };
 
 { const c = document.querySelector('.copy'); if (c) c.append(` Version ${VERSION}`); }

@@ -43,3 +43,17 @@ test('invite links carry only the BP number', () => {
   assert.strictEqual(c.memberLink('https://members.example.org', 'nonsense'), 'https://members.example.org');
   assert.ok(!/cell|code|\d{10}/.test(c.memberLink('https://members.example.org', 'BP-0101')), 'no cellphone or secret code');
 });
+
+test('weakCode refuses codes that are easy to guess', () => {
+  assert.strictEqual(c.weakCode('7305', '0821230000'), '');
+  assert.strictEqual(c.weakCode('482915', '0821230000'), '');
+  assert.match(c.weakCode('12', ''), /4 to 6 digits/);
+  assert.match(c.weakCode('12a4', ''), /4 to 6 digits/);
+  assert.match(c.weakCode('0000', ''), /repeat one digit/);
+  assert.match(c.weakCode('777777', ''), /repeat one digit/);
+  assert.match(c.weakCode('1234', ''), /digits in a row/);
+  assert.match(c.weakCode('987654', ''), /digits in a row/);
+  assert.match(c.weakCode('4567', ''), /digits in a row/);
+  assert.match(c.weakCode('1230', '0821231230'), /end of your cellphone/);
+  assert.match(c.weakCode('591230', '082 123 1230'), /end of your cellphone/);
+});

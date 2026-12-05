@@ -83,6 +83,43 @@ export const memberSignIn = onCall(async (req) => {
 });
 
 /**
+ * A signed-in member chooses a new secret code. Needs the current one (so a phone left open cannot lock the member out), counts wrong
+ * tries like sign-in does, and refuses codes that are too easy to guess. Other phones that stayed signed in are signed out (cv), and
+ * this phone gets a fresh session of the same kind, so it stays signed in.
+ */
+export const memberChangeCode = onCall(async (req) => {
+  const t = req.auth && req.auth.token;
+  if (!t || t.role !== 'member' || !t.sid || !t.bp) throw new HttpsError('unauthenticated', 'Please sign in again.');
+  const { sid, bp } = t;
+  const oldCode = String(req.data?.oldCode || '').trim(), next = String(req.data?.newCode || '').trim();
+  const now = Date.now();
+  const memberRef = db.doc(`societies/${sid}/members/${bp}`);
+  const codeRef = db.doc(`societies/${sid}/private/codes/members/${bp}`);
+  const limitRef = db.doc(`societies/${sid}/private/limits/members/${bp}`);
+  const [m, c, l] = await db.getAll(memberRef, codeRef, limitRef);
+  if (!m.exists || m.data().status === 'left') throw new HttpsError('permission-denied', 'This membership has ended. Please speak to an admin.');
+  const fails = codes.pruneFails((l.exists && l.data().fails) || [], now);
+  if (codes.isBlocked(fails, now)) throw refused('resource-exhausted', 'Too many wrong tries. Please wait an hour, or ask an admin for help.', 'failBlocked');
+  const pepper = await env.secret('code_pepper');
+  if (!/^\d{4,6}$/.test(oldCode) || !c.exists || !codes.sameHash(c.data().hash, await codes.hashCode(pepper, sid, bp, oldCode))) {
+    fails.push(now);
+    await limitRef.set({ fails }, { merge: true });
+    await countSocietyFailure(sid, now);
+    throw refused('permission-denied', 'Your current secret code is not right. Please try again, or ask an admin for a new one.', 'failCode');
+  }
+  const weak = codes.weakCode(next, m.data().cell);
+  if (weak) throw new HttpsError('invalid-argument', weak);
+  if (next === oldCode) throw new HttpsError('invalid-argument', 'Your new code is the same as the old one. Please choose a different one.');
+  const cv = (Number(m.data().cv) || 0) + 1;
+  await codeRef.set({ hash: await codes.hashCode(pepper, sid, bp, next), setAt: new Date(now), setBy: 'member' });
+  await limitRef.set({ fails: [] }, { merge: true });
+  await memberRef.set({ cv }, { merge: true });
+  await db.collection(`societies/${sid}/log`).add({ at: new Date(now), admin: 'Member', action: 'Member changed their secret code', details: bp });
+  const trusted = t.trusted === true;
+  return { token: await signMemberToken({ role: 'member', sid, bp, ...(trusted ? { trusted: true, cv } : {}) }, now, trusted), trusted };
+});
+
+/**
  * Sign in with the one-time link from the invite message plus the last 4 digits of the member's cellphone number.
  * Every failure gives the same message, whatever was wrong.
  */
