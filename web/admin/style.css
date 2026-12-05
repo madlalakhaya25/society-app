@@ -91,7 +91,7 @@ button:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid var
 .hsearch input{border:0;min-height:46px;padding:0 4px;outline:none}
 .hsearch input:focus{outline:none}
 .hsearch button{min-height:46px;padding:0 16px;border:0;border-radius:var(--r-s);background:var(--fill);color:var(--fill-ink);font:inherit;font-weight:700;cursor:pointer}
-.today{display:grid;gap:10px}
+.today{display:grid;gap:10px;margin-top:10px}
 .today button{display:flex;align-items:center;gap:14px;width:100%;min-height:60px;padding:10px 14px;background:var(--card);border:1px solid var(--card-line);border-radius:var(--r-m);font:inherit;font-size:18px;font-weight:800;color:var(--navy);text-align:left;cursor:pointer;box-shadow:var(--shadow)}
 .today .tl{flex:1}
 .today .badge{min-width:36px;height:36px;border-radius:var(--r-l);font-size:18px}
@@ -419,4 +419,4 @@ ul.plan li b{display:inline-block;width:1.4em}
 @media (max-width:359px){.hsearch button{padding:0 12px}.grid .tile .badge{right:auto;left:30px}}
 .card.warnbox{border-left:5px solid var(--bad)}
 
-.mcbulk{margin-top:12px}.mcact{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+.mcbulk{margin-top:12px}.mcact{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px}.mcact .mini{flex:1 1 140px}
