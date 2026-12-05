@@ -40,6 +40,7 @@
 
 <!-- Home -->
 <section class="card" id="v-home">
+  <div class="hello hide" id="hello" role="note"><span class="hh" aria-hidden="true">💛</span><div><b id="hello-h"></b><p id="hello-p"></p></div><button type="button" class="wx" id="hello-x" aria-label="Close this message">×</button></div>
   <h1 tabindex="-1">How can we help?</h1>
   <div class="langrow hide" id="langrow"><label for="lang">Language · Ulimi · Puo</label><select id="lang"></select></div>
   <div class="paynow hide" id="paynow" role="note"></div>
@@ -337,6 +338,17 @@
   <p class="hint">We keep only a scrambled copy and the last 4 digits. It helps us make sure nobody is a member twice.</p>
   <div class="err" id="e-me-id" role="alert"></div>
   <button class="btn alt" type="button" id="b-me-id">Save ID number</button>
+  <h2 class="sech">Secret code</h2>
+  <p class="ok hide" id="me-codeok" role="status"></p>
+  <label for="me-oldcode">Your current secret code</label>
+  <input id="me-oldcode" type="password" inputmode="numeric" maxlength="6" autocomplete="current-password">
+  <label for="me-newcode">New secret code</label>
+  <input id="me-newcode" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password">
+  <label for="me-newcode2">Type the new code again</label>
+  <input id="me-newcode2" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password">
+  <p class="hint">4 to 6 digits that only you know. Other phones signed in with the old code will be signed out.</p>
+  <div class="err" id="e-me-code" role="alert"></div>
+  <button class="btn alt" type="button" id="b-me-code">Change my secret code</button>
   <h2 class="sech">Colours</h2>
   <div id="lookpick"></div>
   <p class="hint">Saved on this phone. Your group chooses the colours you start with.</p>

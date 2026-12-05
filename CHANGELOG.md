@@ -2,6 +2,12 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.4.0] - 2026-12-05
+
+### Added
+- Members can change their own secret code under My details. They type the current code, then the new one twice. Codes that are easy to guess are refused: one digit repeated, digits in a row such as 1234, or the end of their own cellphone number. Wrong current codes count like wrong sign-in tries. Other phones still signed in with the old code are signed out; the phone being used stays signed in. The change is recorded in the log as "Member changed their secret code" (the code is never recorded).
+- A warm welcome on the member Home page after sign-in: "Welcome, {name}", with a thank-you. It can be closed, and it shows again the next time the member signs in. Translated into isiZulu, isiXhosa, Sesotho and Setswana (drafts, to be read by first-language speakers).
+
 ## [2.3.0] - 2026-12-05
 
 ### Added

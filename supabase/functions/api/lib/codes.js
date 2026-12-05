@@ -65,4 +65,19 @@ function memberLink(site, bp) {
   return base && n ? `${base}/?bp=${n}` : base;
 }
 
-export { hashCode, digestHex, randomInt, sameHash, isBlocked, pruneFails, normCell, normBp, memberLink, LIMITS, HOUR };
+/**
+ * Why a secret code a member chose is too easy to guess ('' when it is fine): the same digit over and over, a run of digits
+ * going up or down (1234, 6543), or the last 4 digits of their own cellphone number (the sign-in link asks for those).
+ */
+function weakCode(code, cell) {
+  const c = String(code || '');
+  if (!/^\d{4,6}$/.test(c)) return 'Your secret code must be 4 to 6 digits.';
+  if (/^(\d)\1+$/.test(c)) return 'That code is too easy to guess. Please do not repeat one digit.';
+  const d = [...c].map(Number);
+  if (d.every((x, i) => i === 0 || x === d[i - 1] + 1) || d.every((x, i) => i === 0 || x === d[i - 1] - 1)) return 'That code is too easy to guess. Please do not use digits in a row, like 1234.';
+  const last4 = String(cell || '').replace(/\D/g, '').slice(-4);
+  if (last4 && (c === last4 || c.endsWith(last4))) return 'That code is too easy to guess. Please do not use the end of your cellphone number.';
+  return '';
+}
+
+export { weakCode, hashCode, digestHex, randomInt, sameHash, isBlocked, pruneFails, normCell, normBp, memberLink, LIMITS, HOUR };

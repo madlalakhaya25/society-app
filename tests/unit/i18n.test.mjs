@@ -40,6 +40,12 @@ for (const code of LANGS) {
     const missing = serverMsgs.filter((m) => d[m] === undefined && !patternMatches(d, m));
     assert.deepStrictEqual(missing, [], `server messages without a ${code} translation`);
   });
+  test(`${code}: every reason a chosen secret code is refused is translated`, async () => {
+    const d = (await import(`../../web/member/lang/${code}.js`)).default;
+    const { weakCode } = await import('../../supabase/functions/api/lib/codes.js');
+    const reasons = new Set(['12', '1111', '1234', '1230'].map((c) => weakCode(c, '0821231230')));
+    assert.deepStrictEqual([...reasons].filter((r) => !d[r]), []);
+  });
   test(`${code}: {values} are kept, nothing is empty, and there are no duplicates of an English sentence`, async () => {
     const d = (await import(`../../web/member/lang/${code}.js`)).default;
     for (const [k, v] of Object.entries(d)) { assert.ok(String(v).trim(), `${code}: empty text for "${k.slice(0, 40)}"`); assert.strictEqual(slots(String(v)), slots(k), `${code}: {values} differ for "${k.slice(0, 40)}"`); }
