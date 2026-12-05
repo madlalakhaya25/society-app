@@ -16,7 +16,7 @@ None of these hold member data. Left out on purpose, because the repo never hold
 | `Society App 2.0 Prototype.html` | Clickable prototype of the next app (made-up sample data). Open it in a browser. |
 | `designs/Busizwe Phuthuma advert/` | The advert: design source (`project/`) and logo (`_blob/`) |
 | `designs/Busizwe Phuthuma infographics/` | Member infographics in English, isiZulu, isiXhosa, Sesotho and Setswana, and admin ones: design source and images |
-| `budget-2026-12/` | Claude Pro budget request and invoice INV-003 (R550: Claude Pro R400 and VerifyNow death certificate checks R150), and the minutes of 3 December 2026 approving them. `make.cjs` rebuilds both PDFs (`node make.cjs`, needs Playwright). |
+| `budget-2026-12/` | Claude Pro budget request and invoice INV-003 (R1,100 for December 2026 and January 2027: Claude Pro 2 × R400 and VerifyNow death certificate checks 2 × R150), and the minutes of 3 December 2026 approving them. `make.cjs` rebuilds both PDFs (`node make.cjs`, needs Playwright). |
 
 The design folders are raw source: each board is a `*.dc.html` file for Claude's Design viewer, so they do not show as finished pages in a browser on their own. Images in `_blob/` are named `<id>.<ext>`; the boards refer to them as `/_blob/<id>`.
 
