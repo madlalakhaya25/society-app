@@ -419,3 +419,4 @@ ul.plan li b{display:inline-block;width:1.4em}
 @media (max-width:359px){.hsearch button{padding:0 12px}.grid .tile .badge{right:auto;left:30px}}
 .card.warnbox{border-left:5px solid var(--bad)}
 
+.mcbulk{margin-top:12px}.mcact{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
