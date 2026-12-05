@@ -76,3 +76,12 @@ test('the same slip read on two members\' payments (same amount, date and minute
   assert.strictEqual((await doc(`payments/${b.payNo}`)).checks.split('Same slip as').length, 2);
   assert.deepStrictEqual((await A.call('adminSaveProofFacts', { sid: SID, no: b.payNo, facts: { ...facts, times: ['10:07'] } })).same, []);
 });
+
+test('the money check records a line found by the member\'s name; the confirming admin is told no BP number was on it', async () => {
+  const r = await A.call('adminRecordFromStatement', { sid: SID, bp: 'BP-0002', amount: 75, date: '2026-12-03', line: 'Payment Received: M Duptest', amounts: [75, 1225] });
+  const p = await doc(`payments/${r.payNo}`);
+  assert.strictEqual(p.status, 'to-check');
+  assert.match(p.checks, /from the bank statement \(the member's name, no BP number in the reference\)/);
+  const b = await A.call('adminRecordFromStatement', { sid: SID, bp: 'BP-0003', amount: 75, date: '2026-12-03', line: 'Payment Received: Bp-0003 M Duptest', amounts: [75, 1300] });
+  assert.match((await doc(`payments/${b.payNo}`)).checks, /\(BP number in the reference\)/);
+});

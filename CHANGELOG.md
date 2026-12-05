@@ -2,6 +2,13 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.3.0] - 2026-12-05
+
+### Added
+- Money check: lines that are in the bank but not in the app, where the member is known, now have a **Record for BP-xxxx** button. This includes lines that show only the member's name, such as "T Duka". It shows what the member owes and where the money goes before saving. Lines with odd amounts have the button too.
+- Money check: **Record all** records every such line in one go, each for what the member owes (oldest first) with the rest paid ahead. Lines that look like a payment already in the app are skipped and say why.
+- Either way, a different admin confirms each payment in To do. The payment says whether the member was found by their BP number or only by their name.
+
 ## [2.2.3] - 2026-12-04
 
 ### Fixed
