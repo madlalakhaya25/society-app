@@ -9,6 +9,7 @@ import { asAdmin } from '../../supabase/functions/api/lib/adminauth.js';
 import { signViewToken, signMemberToken, VIEW_MINUTES } from '../../supabase/functions/api/lib/signin.js';
 import { VIEW_ONLY } from '../../supabase/functions/api/lib/member.js';
 import * as robot from '../../supabase/functions/api/lib/robot.js';
+import { confirmBlock } from '../../supabase/functions/api/lib/rules.js';
 
 const KEY = 'unit-test-robot-key-0123456789abcdef-made-up';
 
@@ -114,7 +115,24 @@ test('asAdmin refuses the robot unless the action allows it, and needs a super a
   await assert.rejects(asAdmin(req, 'demo', { full: true, robot: true }), { code: 'permission-denied', message: /super admin/ });
   env.db = fakeDb({ 'societies/demo': { popiaVersion: '2' }, 'societies/demo/admins/o@test.local': { email: 'o@test.local', name: 'Owner Person', role: 'full', super: true, popia: { version: '2' } } });
   const { admin } = await asAdmin(req, 'demo', { full: true, robot: true });
-  assert.deepStrictEqual([admin.name, admin.email, admin.role, admin.robot, admin.super, admin.forEmail], ['Claude for Owner', robot.ROBOT_EMAIL, 'robot', true, false, 'o@test.local']);
+  // For the two-admin rule the robot is the owner it works for (email); via marks that Claude did it.
+  assert.deepStrictEqual([admin.name, admin.email, admin.via, admin.role, admin.robot, admin.super, admin.forEmail], ['Claude for Owner', 'o@test.local', robot.ROBOT_EMAIL, 'robot', true, false, 'o@test.local']);
+});
+
+test('two-admin rule: what Claude records or adds for the owner counts as the owner\'s, so the owner cannot confirm it', () => {
+  const owner = 'o@test.local', other = 'b@test.local';
+  const byRobot = { no: 'P-0001', recordedBy: owner, recordedByName: 'Claude for Owner', recordedVia: robot.ROBOT_EMAIL };
+  assert.match(confirmBlock(owner, byRobot), /Claude recorded this payment for you/);
+  assert.strictEqual(confirmBlock(other, byRobot), '', 'a different admin may confirm it');
+  const proofByRobot = { no: 'P-0002', recordedBy: other, proofAddedBy: 'Claude for Owner', proofAddedByEmail: owner, proofAddedVia: robot.ROBOT_EMAIL };
+  assert.match(confirmBlock(owner, proofByRobot), /Claude added the proof of this payment for you/);
+  assert.match(confirmBlock(other, proofByRobot), /You recorded this cash yourself/, 'the one who recorded it still cannot');
+  assert.strictEqual(confirmBlock('x@test.local', proofByRobot), '');
+  // Unchanged for people: a person adding a proof does not stop them confirming; recording or re-opening does.
+  assert.strictEqual(confirmBlock(owner, { recordedBy: other, proofAddedByEmail: owner, proofAddedVia: null }), '');
+  assert.match(confirmBlock(owner, { recordedBy: owner }), /You recorded this cash yourself/);
+  assert.match(confirmBlock(owner, { recordedBy: other, reopened: { byEmail: owner } }), /You re-opened this payment/);
+  assert.strictEqual(confirmBlock(owner, { recordedBy: undefined }), '', 'a member\'s own upload');
 });
 
 test('a super admin flag on a limited admin counts for nothing', async () => {

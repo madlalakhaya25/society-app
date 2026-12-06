@@ -28,9 +28,9 @@ export const adminDecidePayment = onCall(async (req) => {
   await withMember(sid, bp, async (member, tx) => {
     const p = (await tx.get(pRef)).data();
     if (p.status !== 'to-check') fail('Another admin already dealt with this payment.');
-    if (decision === 'confirmed' && rules.sameAdmin(admin.email, p.recordedBy)) fail('You recorded this cash yourself. A different admin must confirm it.');
-    // A super admin who re-opened a rejected payment (adminsuper.js) does not confirm it too: a different admin does.
-    if (decision === 'confirmed' && p.reopened && rules.sameAdmin(admin.email, p.reopened.byEmail)) fail('You re-opened this payment. A different admin must confirm it.');
+    // Two-admin rule: not the admin who recorded it, who re-opened it, or for whom Claude recorded it or added its proof.
+    const blocked = decision === 'confirmed' ? rules.confirmBlock(admin.email, p) : '';
+    if (blocked) fail(blocked);
     const upd = { status: decision, decidedBy: admin.name, decidedByEmail: admin.email, decidedAt: FieldValue.serverTimestamp() };
     if (decision === 'confirmed') {
       // Where the money goes: items paid in full (R5 either way counts), part payments kept towards an item, extra as credit.
@@ -157,7 +157,7 @@ async function filePayment(sid, admin, society, { bp, items, amount, paidOn, met
   const plan = { paid: a.paid, took: a.took, credit: a.credit, roundup: a.roundup, short: a.short, parts: a.parts };
   await db().doc(`societies/${sid}/payments/${no}`).set({
     no, bp: member.bp, member: `${member.name} ${member.surname}`.trim(), items: its, amount: amt, due, plan, paidOn, method, from,
-    recordedBy: admin.email, recordedByName: admin.name, source: SOURCES.includes(source) ? source : 'cash', file: path, fileHash, checks, doubles,
+    recordedBy: admin.email, recordedByName: admin.name, ...(admin.via ? { recordedVia: admin.via } : {}), source: SOURCES.includes(source) ? source : 'cash', file: path, fileHash, checks, doubles,
     ...(cleanRef(bankRef) ? { bankRef: cleanRef(bankRef) } : {}),
     status: 'to-check', receivedAt: FieldValue.serverTimestamp(),
   });
@@ -247,7 +247,7 @@ export const adminPaymentProof = onCall(async (req) => {
   if (p.status !== 'to-check') fail('Proof can only be added while the payment is waiting for a check.');
   if (admin.robot && p.file) fail('Claude (the robot) can only add a proof to a payment that has none. A person can replace it.');
   const { path, fileHash } = await saveProof(sid, p, file, allowDup);
-  await ref.update({ file: path, fileHash, proofAddedBy: admin.name, proofAddedAt: new Date() });
+  await ref.update({ file: path, fileHash, proofAddedBy: admin.name, proofAddedByEmail: admin.email, proofAddedVia: admin.via || null, proofAddedAt: new Date() });
   await log(sid, admin, p.file ? 'Replaced the proof of a payment' : 'Added the proof of a payment', `${no} ${p.bp}`);
   return { ok: true, file: path };
 });
@@ -302,7 +302,8 @@ export const adminDepositAssign = onCall(async (req) => {
 /**
  * A member paid with their BP number as the reference but sent no proof: record it straight from the bank statement line.
  * Pays what they owe if the amount fits, otherwise counts as contributions in advance. The same line can only be used once.
- * Claude (the robot) may do this too: the payment is then recorded by "Claude for <owner>", and a person confirms it.
+ * Claude (the robot) may do this too: it shows as "Claude for <owner>" and counts as recorded by that owner, so a different
+ * admin confirms it.
  */
 export const adminRecordFromStatement = onCall(async (req) => {
   const { sid, bp, amount, date, line, items, amounts, allowDup } = req.data || {};

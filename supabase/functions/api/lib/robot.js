@@ -7,12 +7,13 @@
 // adminRecordFromStatement always does), and add a proof to a payment that is waiting for a check and has none. Nothing else:
 // never confirm or reject, never payouts, member or admin changes, or viewing as a member. Two locks keep it so: app.js refuses
 // any action not listed in ROBOT_ACTIONS before it runs, and asAdmin (adminauth.js) refuses the robot unless the action itself
-// says it may ({ robot: true }). Its payments are recorded by "Claude for <owner>", so a person always confirms them.
+// says it may ({ robot: true }). For the two-admin rule, what it records or adds counts as done by the super admin it works for
+// (adminauth.js asRobot, rules.confirmBlock), so a different admin always confirms it. It shows as "Claude for <owner>".
 // Every robot call is counted (at most ROBOT_PER_HOUR an hour) and kept in robotCalls, which full admins can read.
 import { ApiError, env, db } from './core.js';
 import { sameHash, digestHex } from './codes.js';
 
-/** The robot's identity in payments and the log. Not an email address, so it can never match an admin's sign-in. */
+/** Marks what the robot did ("via" on payments and the log). Not an email address, so it can never match an admin's sign-in. */
 export const ROBOT_EMAIL = 'robot:claude';
 /** The actions the robot may call, besides 'read'. */
 export const ROBOT_ACTIONS = new Set(['adminRecordFromStatement', 'adminPaymentProof', 'adminOwed', 'adminDeposits', 'adminMoneyFigures', 'adminRoster']);

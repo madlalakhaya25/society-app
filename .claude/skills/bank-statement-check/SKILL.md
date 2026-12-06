@@ -65,7 +65,8 @@ Never confirm, and never record a payment the owner did not ask for. Every payme
 it in the app (two-admin rule).
 
 **Preferred: the robot key** (when the environment variable `BP_ROBOT_KEY` is set; check with `test -n "$BP_ROBOT_KEY"`, never
-print it). The api records as "Claude for <owner>", runs every check the app runs (what is owed, possible doubles, a line used
+print it). The api records as "Claude for <owner>" (it counts as the owner's own recording, so a different admin must
+confirm it, never the owner), runs every check the app runs (what is owed, possible doubles, a line used
 twice), and refuses anything the robot may not do. It can never confirm.
 1. Write entries.json: `[{"bp","amount","date","line","bal"}]` (`line` exactly as statement_check prints it, `bal` the balance
    after the line; it makes the line's id, so the same line is never recorded twice).
