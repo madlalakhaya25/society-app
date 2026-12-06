@@ -1,8 +1,8 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // Claude (the robot) talks to the app's api with its own key, instead of an admin login or SQL. It can only do what the server
 // lets the robot do (supabase/functions/api/lib/robot.js): look up what a member owes, record a payment from the bank statement
-// (it waits for a person to confirm it in the app, recorded by "Claude for <owner>"), and add a proof to a payment that is waiting
-// for a check and has none. It can never confirm, reject, pay out or change members or admins.
+// (shown as "Claude for <owner>"; it counts as recorded by that owner, so a different admin confirms it in the app), and add a
+// proof to a payment that is waiting for a check and has none. It can never confirm, reject, pay out or change members or admins.
 //
 // The key is read from the environment variable BP_ROBOT_KEY and is never printed or written anywhere. Set it in the shell or
 // in the session's environment settings, never in a file in the repository.
@@ -64,7 +64,7 @@ async function record(file) {
     const amounts = Number.isFinite(Number(e.bal)) ? [Number(e.amount), Number(e.bal)] : [];
     try {
       const r = await call('adminRecordFromStatement', { bp: e.bp, amount: Number(e.amount), date: e.date, line: e.line, amounts, ...(flag('allow-dup') ? { allowDup: true } : {}) });
-      console.log(`  recorded ${r.payNo}: pays ${r.items.join(', ')}${r.plan && r.plan.credit ? `, R${r.plan.credit} kept as credit` : ''}. A person confirms it in the app.`);
+      console.log(`  recorded ${r.payNo}: pays ${r.items.join(', ')}${r.plan && r.plan.credit ? `, R${r.plan.credit} kept as credit` : ''}. A different admin (not the owner) confirms it in the app.`);
     } catch (err) { console.log(`  not recorded: ${err.message}`); problems++; }
   }
   console.log(problems ? `${problems} to look at.` : 'done.');
@@ -78,7 +78,7 @@ async function proof(no, file) {
   const buf = fs.readFileSync(file);
   if (buf.length > MAX_BYTES) stop('The file is larger than 3 MB. Make the picture smaller first.');
   const r = await call('adminPaymentProof', { no, file: { type, data: buf.toString('base64') } });
-  console.log(`${no}: proof added (${path.basename(r.file)}). An admin opens the payment and confirms it.`);
+  console.log(`${no}: proof added (${path.basename(r.file)}). A different admin (not the owner) opens the payment and confirms it.`);
 }
 
 if (!KEY) stop('Set BP_ROBOT_KEY first (the robot key; never put it in a file in the repository).');

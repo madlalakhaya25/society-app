@@ -38,6 +38,9 @@ export async function asAdmin(req, sid, { full = false, popia = true, robot = fa
 /**
  * Claude (the robot) for this society: only for actions that allow it, and only while the society has a super admin for it to work
  * for (who must have accepted the admin privacy rules). It is never a full admin: role 'robot'.
+ * For the two-admin rule the robot IS the admin it works for: admin.email is that admin's email, so everything the robot records
+ * or adds counts as theirs, and they cannot confirm it (a different admin must). via says Claude did it (on records and the log);
+ * name shows "Claude for <first name>".
  */
 async function asRobot(sid, { robot, popia }) {
   if (!robot) throw new HttpsError('permission-denied', 'Claude (the robot) cannot do this. A person must do it in the app.');
@@ -46,13 +49,13 @@ async function asRobot(sid, { robot, popia }) {
   if (!boss) throw new HttpsError('permission-denied', 'Claude (the robot) works only for a super admin, and this society has none.');
   const society = s.data() || {};
   if (popia && !(boss.popia && boss.popia.version === (society.popiaVersion || '1'))) fail('POPIA');
-  return { admin: { email: ROBOT_EMAIL, name: robotName(boss.name), role: 'robot', robot: true, forEmail: boss.email, popia: boss.popia || null, super: false }, society };
+  return { admin: { email: String(boss.email).toLowerCase(), via: ROBOT_EMAIL, name: robotName(boss.name), role: 'robot', robot: true, forEmail: String(boss.email).toLowerCase(), popia: boss.popia || null, super: false }, society };
 }
 
 /** Write an entry to the activity log (inside a transaction when one is given). */
 export function log(sid, admin, action, details, tx) {
   const ref = db().collection(`societies/${sid}/log`).doc();
-  const data = { at: FieldValue.serverTimestamp(), admin: admin.name, email: admin.email || '', action, details: String(details || '').slice(0, 500) };
+  const data = { at: FieldValue.serverTimestamp(), admin: admin.name, email: admin.email || '', ...(admin.via ? { via: admin.via } : {}), action, details: String(details || '').slice(0, 500) };
   return tx ? tx.set(ref, data) : ref.set(data);
 }
 

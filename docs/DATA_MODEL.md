@@ -93,7 +93,9 @@ git. With no hash set, robot access is off. The local test stack (only) accepts 
 - Allowed: read what a full admin reads; record a payment from the bank statement (`adminRecordFromStatement`, waits for a
   check); add a proof to a payment that is waiting for a check and has none; look up what a member owes. Everything else is
   refused twice (`app.js` before the action, and `asAdmin` unless the action allows the robot): never confirm or reject, payouts,
-  member or admin changes, or viewing as a member. Its payments count as recorded by Claude, so a person always confirms them.
+  member or admin changes, or viewing as a member. For the two-admin rule, what it records or adds counts as done by the super
+  admin it works for (`recordedVia` / `proofAddedVia` and `via` in the log mark that Claude did it), so that admin cannot confirm
+  it and a different admin must.
 - At most 300 calls an hour per society; every call is kept in `robotCalls`.
 
 ## Files (Supabase Storage, private bucket `files`)

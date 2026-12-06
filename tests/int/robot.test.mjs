@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // Claude (the robot): reads, records from the bank statement and adds proofs; every forbidden action, and a wrong or missing
-// key, is refused; a person confirms what it recorded. Uses the local stack's public test key (robot.js). Made-up data only.
+// key, is refused; what it does counts as done by the super admin it works for, so a different admin confirms it (the two-admin
+// rule). Uses the local stack's public test key (robot.js). Made-up data only.
 import test from 'node:test';
 import assert from 'node:assert';
 import { client, seed, readDoc, newSid, adminToken, errOf, freshPdf } from './helpers.mjs';
@@ -9,8 +10,8 @@ import { LOCAL_TEST_KEY, ROBOT_EMAIL } from '../../supabase/functions/api/lib/ro
 const SID = newSid('robot');
 const NOSUPER = newSid('robotnosuper');
 const tag = SID.slice(-6);
-const E = { s: `s-${tag}@test.local`, b: `b-${tag}@test.local` };
-const S = client(), B = client(), R = client(), X = client();
+const E = { s: `s-${tag}@test.local`, b: `b-${tag}@test.local`, y: `y-${tag}@test.local` };
+const S = client(), B = client(), Y = client(), R = client(), X = client();
 const member = (n) => ({ bp: `BP-000${n}`, name: `Member${n}`, surname: 'Robottest', cell: `082123600${n}`, status: 'active', joinedAt: new Date('2026-10-01'),
   regFee: { status: 'paid' }, popia: { version: '2026-11' }, calls: {}, family: [] });
 const line = (n) => `02/12/2026 Payment Received: BP000${n} MEMBER${n} 75.00 ${1000 + n * 75}.00`;
@@ -20,6 +21,7 @@ test.before(async () => {
     [`societies/${SID}`]: { name: 'Robot Test', regFee: 65, levy: 75, maxMembers: 10, popiaVersion: '2026-11', owners: [E.s] },
     [`societies/${SID}/admins/${E.s}`]: { email: E.s, name: 'Sipho Super', role: 'full', super: true },
     [`societies/${SID}/admins/${E.b}`]: { email: E.b, name: 'Admin B', role: 'full' },
+    [`societies/${SID}/admins/${E.y}`]: { email: E.y, name: 'Admin Y', role: 'full' },
     [`societies/${SID}/members/BP-0001`]: member(1),
     [`societies/${SID}/members/BP-0002`]: member(2),
     [`societies/${SID}/members/BP-0003`]: member(3),
@@ -28,7 +30,7 @@ test.before(async () => {
     [`societies/${NOSUPER}/admins/${E.b}`]: { email: E.b, name: 'Admin B', role: 'full', popia: { version: '2026-11' } },
   });
   const signIn = async (who, email) => { who.asAdmin(await adminToken(email)); await who.call('adminActivate', {}); await who.call('adminAcceptPopia', { sid: SID, agree: true }); };
-  await signIn(S, E.s); await signIn(B, E.b);
+  await signIn(S, E.s); await signIn(B, E.b); await signIn(Y, E.y);
   R.asRobot(LOCAL_TEST_KEY);
 });
 
@@ -56,13 +58,14 @@ test('the robot reads what a full admin reads, but never private data', async ()
   assert.match(await errOf(R.call('adminOwed', { sid: NOSUPER, bp: 'BP-0001' })), /works only for a super admin/);
 });
 
-test('the robot records from the bank statement as "Claude for <owner>"; it waits for a person to confirm', async () => {
+test('the robot records from the bank statement as "Claude for <owner>"; the owner cannot confirm it, another full admin can', async () => {
   const r = await R.call('adminRecordFromStatement', { sid: SID, bp: 'BP-0001', amount: 75, date: '2026-12-02', line: line(1), amounts: [75, 1075] });
   const p = await doc(`payments/${r.payNo}`);
-  assert.deepStrictEqual([p.status, p.recordedBy, p.recordedByName, p.source, p.items], ['to-check', ROBOT_EMAIL, 'Claude for Sipho', 'statement', ['L-0001']]);
+  // Shown as Claude, but recorded in the owner's name for the two-admin rule (recordedVia says Claude did it).
+  assert.deepStrictEqual([p.status, p.recordedBy, p.recordedVia, p.recordedByName, p.source, p.items], ['to-check', E.s, ROBOT_EMAIL, 'Claude for Sipho', 'statement', ['L-0001']]);
   assert.match(p.checks, /Recorded by Claude for Sipho from the bank statement \(BP number/);
   const logs = await B.read({ parent: `societies/${SID}/log`, where: [['action', '==', 'Recorded from the bank statement']] });
-  assert.ok(logs.docs.some((x) => x.data.admin === 'Claude for Sipho' && x.data.email === ROBOT_EMAIL), 'in the log as Claude');
+  assert.ok(logs.docs.some((x) => x.data.admin === 'Claude for Sipho' && x.data.email === E.s && x.data.via === ROBOT_EMAIL), 'in the log as Claude, for Sipho');
   // The robot never confirms or rejects, not even what it recorded.
   for (const decision of ['confirmed', 'rejected']) assert.match(await errOf(R.call('adminDecidePayment', { sid: SID, no: r.payNo, decision })), /Claude \(the robot\) cannot do this/);
   // Proof: added where there is none; never replaced by the robot.
@@ -71,11 +74,29 @@ test('the robot records from the bank statement as "Claude for <owner>"; it wait
   assert.ok(withProof.file);
   assert.strictEqual(withProof.proofAddedBy, 'Claude for Sipho');
   assert.match(await errOf(R.call('adminPaymentProof', { sid: SID, no: r.payNo, file: freshPdf() })), /only add a proof to a payment that has none/);
-  // A person confirms it: the super admin it works for may (the robot recorded it, not them), or any other full admin.
-  await S.call('adminDecidePayment', { sid: SID, no: r.payNo, decision: 'confirmed' });
-  assert.strictEqual((await doc(`payments/${r.payNo}`)).decidedBy, 'Sipho Super');
+  // The super admin it works for cannot confirm it (it counts as recorded by them); another full admin can.
+  assert.match(await errOf(S.call('adminDecidePayment', { sid: SID, no: r.payNo, decision: 'confirmed' })), /Claude recorded this payment for you/);
+  assert.strictEqual((await doc(`payments/${r.payNo}`)).status, 'to-check', 'not confirmed by the owner');
+  await B.call('adminDecidePayment', { sid: SID, no: r.payNo, decision: 'confirmed' });
+  const done = await doc(`payments/${r.payNo}`);
+  assert.deepStrictEqual([done.status, done.decidedBy], ['confirmed', 'Admin B']);
   // Once confirmed, the robot cannot add a proof any more.
   assert.match(await errOf(R.call('adminPaymentProof', { sid: SID, no: r.payNo, file: freshPdf() })), /only be added while the payment is waiting/);
+});
+
+test('a proof the robot adds counts as added by the owner: the owner cannot confirm that payment, another full admin can', async () => {
+  // Admin B records cash with no proof; Claude adds the proof for Sipho. B recorded it and Sipho (through Claude) added the
+  // proof, so neither may confirm it; a third full admin does.
+  const r = await B.call('adminRecordCash', { sid: SID, bp: 'BP-0003', amount: 75, paidOn: '2026-12-02', allowDup: true });
+  await R.call('adminPaymentProof', { sid: SID, no: r.payNo, file: freshPdf() });
+  const p = await doc(`payments/${r.payNo}`);
+  assert.deepStrictEqual([p.proofAddedBy, p.proofAddedByEmail, p.proofAddedVia], ['Claude for Sipho', E.s, ROBOT_EMAIL]);
+  assert.match(await errOf(S.call('adminDecidePayment', { sid: SID, no: r.payNo, decision: 'confirmed' })), /Claude added the proof of this payment for you/);
+  assert.match(await errOf(B.call('adminDecidePayment', { sid: SID, no: r.payNo, decision: 'confirmed' })), /You recorded this cash yourself/);
+  assert.strictEqual((await doc(`payments/${r.payNo}`)).status, 'to-check');
+  await Y.call('adminDecidePayment', { sid: SID, no: r.payNo, decision: 'confirmed' });
+  const done = await doc(`payments/${r.payNo}`);
+  assert.deepStrictEqual([done.status, done.decidedBy], ['confirmed', 'Admin Y']);
 });
 
 test('every forbidden action is refused for the robot key', async () => {

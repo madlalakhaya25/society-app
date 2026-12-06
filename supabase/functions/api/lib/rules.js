@@ -231,6 +231,19 @@ const regPaid = (member) => (member.regFee || {}).status === 'paid';
 /** The two-admin rule: true when the person acting is the same admin who did the earlier step (compare emails). */
 const sameAdmin = (actorEmail, earlierEmail) => actorEmail === earlierEmail;
 
+/**
+ * Why this admin may not confirm this payment (the two-admin rule), or ''. Nobody confirms a payment they recorded or re-opened.
+ * What Claude (the robot) did counts as done by the admin it works for (recordedVia / proofAddedVia): that admin cannot confirm a
+ * payment Claude recorded for them, or one whose proof Claude added for them.
+ */
+function confirmBlock(email, p) {
+  if (!p) return '';
+  if (sameAdmin(email, p.recordedBy)) return p.recordedVia ? 'Claude recorded this payment for you. A different admin must confirm it.' : 'You recorded this cash yourself. A different admin must confirm it.';
+  if (p.proofAddedVia && sameAdmin(email, p.proofAddedByEmail)) return 'Claude added the proof of this payment for you. A different admin must confirm it.';
+  if (p.reopened && sameAdmin(email, p.reopened.byEmail)) return 'You re-opened this payment. A different admin must confirm it.';
+  return '';
+}
+
 /** Paused: an active member whose registration fee is unpaid after the pay-by date. Worked out on the spot, so
  *  there is nothing to switch on or off: when an admin confirms the fee, the member is active again. */
 function isPaused(society, member, now = Date.now()) {
@@ -436,4 +449,4 @@ function thanksLink(societyName, member, payment) {
 
 /** The looks a society can choose as its default (the app's colours and pattern). */
 export const LOOKS = ['shweshwe', 'shweshwe-gold', 'sunrise', 'night'];
-export { undoPlan, whenMs, possibleDoubles, sameSlip, doubleOf, doubleNote, DOUBLE_DAYS, joinedInTime, owesAtClose, feeInUse, regPaid, sameAdmin, isPaused, regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestReview, certNameFits, deathReason, requestStatusText, similarName, toMs, advanceCount, advanceRoom, creditRoom, overLimitNote, defaultItems, planFor, MAX_ADVANCE, allocate, ROUND, amountNote, fullyActive, saIdOk, holdsDue, thanksLink, missedWhileAway };
+export { undoPlan, whenMs, possibleDoubles, sameSlip, doubleOf, doubleNote, DOUBLE_DAYS, joinedInTime, owesAtClose, feeInUse, regPaid, sameAdmin, confirmBlock, isPaused, regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestReview, certNameFits, deathReason, requestStatusText, similarName, toMs, advanceCount, advanceRoom, creditRoom, overLimitNote, defaultItems, planFor, MAX_ADVANCE, allocate, ROUND, amountNote, fullyActive, saIdOk, holdsDue, thanksLink, missedWhileAway };
