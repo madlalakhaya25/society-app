@@ -1,0 +1,90 @@
+---
+name: bank-statement-check
+description: Check a Capitec bank statement against the app's payments - who paid into the bank but is not captured, which bank line went to which payment, which claim each payment belongs to - and, only when the owner asks and the match is certain, record the missing payments for another admin to confirm, with statement proof pictures. Use whenever a bank statement is uploaded or someone asks "who paid but is not in the app", "why is collection slow", "was this captured".
+---
+
+# Bank statement against the app
+
+The statement is the truth about money in. The app is the truth about who it was for. Most gaps are not missing money but the
+two sides written differently. Read this whole page before starting; the pitfalls are the job. All examples below are invented.
+
+## 1. Get both sides into files (never into chat)
+1. `pdftotext -layout statement.pdf st.txt` (in the scratchpad). Note the first and last date and the page count.
+2. Run each query below with the Supabase tool (project aobqjeejzbsyxapeykwn). The result is too big to show, so the tool saves
+   it to a file; turn that into JSON with `python3 -I tools/money/sql_to_json.py <saved file> <out.json>` (prints only a count).
+   - payments.json:
+     `select json_agg(json_build_object('no',data->>'no','bp',data->>'bp','amount',data->'amount','paidOn',data->>'paidOn','status',data->>'status','items',data->'items','method',data->>'method','from',data->>'from')) from public.docs where path ~ '^societies/busizwe-phuthuma/payments/[^/]+$'`
+   - members.json:
+     `select json_agg(json_build_object('bp',data->>'bp','name',data->>'name','surname',data->>'surname','status',data->>'status','onHold',data->'onHold','regFee',json_build_object('status',data->'regFee'->>'status'),'calls',data->'calls','credit',data->'credit')) from public.docs where path ~ '^societies/busizwe-phuthuma/members/[^/]+$'`
+   Always use the `[^/]+$` path pattern: `coll='members'` also returns sub-documents.
+3. Names stay in files in the scratchpad. Report to the owner with BP numbers; payer names only in admin-only pictures.
+
+## 2. Find the gaps
+`python3 -I tools/money/statement_check.py st.txt payments.json members.json > check.md`, then run it **again from the opening
+date of each open claim** (`--from YYYY-MM-DD`). The whole-period run lets old payments hide new gaps (a registration paid "cash
+to an admin" cancels a later bank line of about the same size); the per-claim run catches those. Members on hold come first.
+
+The script links a bank line to a member by, in order: a BP number in the reference; a payer name that paid for exactly one
+member before; initial + surname when one active member fits; surname alone (marked "check"). It compares totals per member.
+**Totals only say where to look.** Open every flagged member and read her lines and payments one by one.
+
+## 3. Pitfalls (each one has fooled a check before)
+- **Amounts are not exact.** R70 and R80 are R75 (cash-deposit fees, rounding); R140 can be R65 + R75. Allow R5 either way.
+- **One line, two payments; two lines, one payment.** A member pays R65 and R75 separately and an admin captures R140, or
+  one R150 covers two claims. Match by the member's total over a few days, not line by line.
+- **"Cash to an admin" registrations** are often really in the bank. Do not count them as missing money, and do not let them
+  hide a bank line either (see the per-claim run).
+- **References are typed by members:** `Bpoo42` (letter o), `Pb 042`, `0042 Atm Town`, `No 0042`, and account or transfer
+  numbers (6+ digits) that look like BP numbers. A 4-digit number starting with 0 is usually a BP number.
+- **Payer is not the member.** Family pay for each other (a mother for her son, an aunt for her niece). A name that matches no
+  member, or several, is never recorded: list it for the admins to say who it is for. When they answer, check whether that
+  member's payment is already in the app (often it was captured from a slip with an admin's name in `from`).
+- **Already used lines.** Payments recorded from the statement keep the line in `from` ("Bank statement: ...") and the line is
+  in `deposits` (status assigned). The script treats those lines as taken.
+- **Rejected or undone payments whose money is in the bank** (a member's own upload rejected without a reason). Do not record
+  again: list it for the admins, the rejecting admin may know why.
+- **Slips in the app** carry `proofRead` (reference, dates, amounts, accounts read from the slip) on many payments, and
+  `bankRef` on some. Use them to tie a payment to a line when the payer name differs. The slip images themselves are in file
+  storage and need an admin login to open.
+- **Two lines on the same day, same name, same amount** may be a real double payment (credit, or a second claim) or a family
+  paying for two members. Ask.
+- **Tiny amounts** (R0.65 and the like) are bank test payments when a member adds the account: ignore.
+
+## 4. "100% sure": the only lines that may be recorded
+All of these, checked for each line:
+1. The line names the member: her BP number in the reference, **or** initial + surname that only she has **and** the same payer
+   was credited to her before.
+2. Her history (every line and payment over the statement) shows this money is not already in the app: no app payment of
+   about the same amount within 3 days that is not already tied to another line.
+3. Nothing of hers is waiting (`to-check`) and `possibleDoubles` finds nothing.
+4. It pays something she owes now (a claim she is on hold for, an open claim, or registration), in the app's own order.
+Anything less goes on the "please check" list for the admins, with the line, the date, the amount and the question.
+
+## 5. Recording (only when the owner asked for it)
+Never confirm, and never record a payment the owner did not ask for. Record as the owner (their email and name), 'to-check',
+so a different admin confirms it in the app (two-admin rule).
+1. Read a context file for the members you will record (replace the BP list; save the result to the scratchpad):
+   `select json_build_object('society',(select json_build_object('levy',data->'levy','regFee',data->'regFee','regFeeLive',data->'regFeeLive') from public.docs where path='societies/busizwe-phuthuma'),'calls',(select json_agg(json_build_object('id',data->>'id','open',data->'open','amount',data->'amount','openedAt',data->'openedAt','due',data->'due','person','')) from public.docs where path ~ '^societies/busizwe-phuthuma/calls/[^/]+$' and (data->>'open')::boolean),'nextPay',(select data->'nextPay' from public.docs where path='societies/busizwe-phuthuma/private/counters'),'members',(select json_object_agg(data->>'bp',json_build_object('bp',data->>'bp','name',data->>'name','surname',data->>'surname','status',data->>'status','regFee',data->'regFee','calls',data->'calls','part',data->'part','arrears',data->'arrears','joinedAt',data->'joinedAt','onHold',data->'onHold','credit',data->'credit')) from public.docs where path ~ '^societies/busizwe-phuthuma/members/[^/]+$' and data->>'bp' = any(array['BP-0042'])),'payments',(select json_agg(json_build_object('no',data->>'no','bp',data->>'bp','amount',data->'amount','paidOn',data->>'paidOn','status',data->>'status','items',data->'items','receivedAt',data->'receivedAt','fileHash',data->>'fileHash','method',data->>'method')) from public.docs where path ~ '^societies/busizwe-phuthuma/payments/[^/]+$' and data->>'bp' = any(array['BP-0042'])))`
+2. entries.json: `[{"bp","amount","date","line","bal","why"}]`. `line` is the statement description exactly as
+   statement_check prints it, `bal` the balance after the line (it makes the line's id), `why` 'BP number' or 'name'.
+3. `node tools/money/record.mjs context.json entries.json write.sql --email <owner email> --name <owner name>`. It prints what
+   each payment pays (the app's own `rules.owedItems` / `planFor`) and any waiting payments or possible doubles; stop on any.
+   A short payment (R75 for two claims) pays the oldest and leaves the next owed, as the app does.
+4. Read write.sql, then run it with the Supabase tool. It is one guarded block: it changes nothing if the payment counter moved,
+   the line was used, a payment is waiting, or the member's holds changed. Check afterwards: the payment is `to-check`,
+   the deposit line points to it, `private/counters.nextPay` moved.
+
+## 6. Proof for the admins
+`python3 -I tools/money/proof.py statement.pdf payments.json members.json P-0101 P-0102 --out <folder>` (refresh payments.json
+first so the new payments are in it). Each picture shows the statement line cut from the PDF and marked, then the member's
+whole history: every bank line, the payment that covers it, payments with no bank line (cash, slips), and which claims are paid
+by what, so an admin can see why the money is for this claim and not a copy of an earlier one. Look at every picture.
+Admins open each payment, **Add proof** (the picture) and **Confirm**.
+
+## 7. Telling the owner and the admins
+- Owner: a few short lines. How many recorded (payment numbers), how many to check, how much money that is, and the honest
+  answer to "is slow paying because of missing captures" (usually: only a little of it).
+- Admins: letterhead pictures (`letterhead-post`, "FOR ADMINS ONLY"): 1) "Please confirm these N" (payment, BP, amount, a
+  note where it pays registration or leaves a claim owed); 2) "Please check these" (BP, date, payer, the one question) and
+  payers who are not members ("who do they pay for?"). BP numbers and payer names are fine for admins; never for members.
+- Proof pictures and reports have names: they stay in the scratchpad, never in git.
