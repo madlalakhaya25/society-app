@@ -83,8 +83,8 @@ test('move a bank statement line to the right payment', async () => {
   assert.match(await errOf(S.call('adminMoveBankLine', { sid: SID, from: one.payNo, to: two.payNo })), /Say why/);
   const r = await S.call('adminMoveBankLine', { sid: SID, from: one.payNo, to: two.payNo, reason: 'BP-0002 paid with her mother\'s reference' });
   assert.strictEqual(r.moved, 2);
-  const lines = (await A.read({ parent: `societies/${SID}/statementLines` })).docs.map((d) => d.data);
-  assert.deepStrictEqual([lines[0].payNos, lines[0].bp, lines[0].moved[0].from], [[two.payNo], 'BP-0002', one.payNo]);
+  const saved = await doc('statementLines/L0123456789abcdef'); // statement lines are never readable from a browser
+  assert.deepStrictEqual([saved.payNos, saved.bp, saved.moved[0].from, saved.moved[0].by], [[two.payNo], 'BP-0002', one.payNo, 'Sipho Super']);
   assert.match(await errOf(S.call('adminMoveBankLine', { sid: SID, from: one.payNo, to: two.payNo, reason: 'again' })), /No bank statement line is linked/);
   for (const no of [one.payNo, two.payNo]) await S.call('adminDecidePayment', { sid: SID, no, decision: 'rejected' });
 });
