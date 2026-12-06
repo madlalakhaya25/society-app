@@ -4,7 +4,7 @@
 import { esc, fmtDate, fmtWhen, R, itemText, first, methodLabel, sc } from './format.js';
 import { readProof, compare, slipNote } from './proofread.js';
 import { planHtml, sourceText } from './record.js';
-import { S, $, full } from './state.js';
+import { S, $, full, superAdmin } from './state.js';
 import { run, toast, loadTodo, runBg, sameSlipMsg, kv, collectedNow, twoStep } from './shell.js';
 import { renderTodo, swipe, updateTitle, todoView } from './todo.js';
 import { callsView } from './calls.js';
@@ -17,16 +17,21 @@ function dblSide(p, i, side) {
     ${p.file ? `<button class="btn alt" type="button" data-file="${esc(p.file)}">Open proof</button>` : '<p class="muted">No proof (from the bank statement)</p>'}
     ${p.status === 'confirmed' ? `<button class="btn bad" type="button" data-dundo="${i}:${side}">Undo ${esc(p.no)}</button>` : '<p class="muted">Waiting for a check: reject it in Payments if it is the double.</p>'}</div>`;
 }
+/** Why the pair is on the list (rules.doubleStops kinds), in plain words. */
+const KIND = { double: 'same amount within 2 days', file: 'the same proof file', slip: 'the same slip', second: 'paid ahead within 3 days of about the same amount' };
 function dblCard(x, i) {
-  return `<div class="card dbl"><h3>${esc(x.member || x.bp)} · ${R(x.a.amount)} twice</h3>
-    <p class="muted">${esc(x.bp)}${x.sameFile ? ' · <b class="bad-t">exactly the same proof file</b>' : ''}</p>
+  const two = x.a.bp && x.b.bp && x.a.bp !== x.b.bp;
+  const why = (x.kinds || []).filter((k) => k !== 'file' || !x.sameFile).map((k) => KIND[k] || k);
+  return `<div class="card dbl"><h3>${two ? `Same proof on ${esc(x.a.bp)} and ${esc(x.b.bp)}` : `${esc(x.member || x.bp)} · ${R(x.a.amount)}${x.a.amount === x.b.amount ? ' twice' : ` and ${R(x.b.amount)}`}`}</h3>
+    <p class="muted">${esc(two ? `${R(x.a.amount)} and ${R(x.b.amount)}` : x.bp)}${x.sameFile ? ' · <b class="bad-t">exactly the same proof file</b>' : ''}${why.length ? ' · ' + esc(why.join(', ')) : ''}</p>
+    ${(x.stops || []).length ? `<p class="warn">⛔ ${esc(x.stops.join(' and '))} cannot be confirmed until this is decided.${x.line ? ' "Both are real" needs why and the bank line.' : ''}</p>` : ''}
     <div class="dpair">${dblSide(x.a, i, 'a')}${dblSide(x.b, i, 'b')}</div>
     <button class="btn alt" type="button" data-dkeep="${i}">Both are real</button></div>`;
 }
 export function dblList(list) {
   const done = S.dblDone || [];
-  const row = (d) => `<div class="urow"><span><b>${esc((d.pair || []).join(' and '))}</b> · ${esc(d.bp)}<br><span class="muted">${d.decision === 'undone' ? `Undone ${esc(d.undone)}` : 'Both are real'}${d.reason ? ': ' + esc(d.reason) : ''} · ${esc(d.by)}${d.at ? ', ' + esc(fmtDate(new Date(d.at))) : ''}</span></span><span class="dpf">${d.proof ? `<button class="link inl" type="button" data-file="${esc(d.proof)}">Proof</button>` : ''}<button class="link inl" type="button" data-dproof="${esc(d.key)}">${d.proof ? 'Replace proof' : 'Add proof'}</button></span></div>`;
-  return `<p class="muted">The same member and amount within 2 days, or paid on the same date. Open both proofs and compare. If it is the same money, undo the extra one: its credit comes off, and anything it paid is owed again.</p>
+  const row = (d) => `<div class="urow"><span><b>${esc((d.pair || []).join(' and '))}</b> · ${esc(d.bp)}<br><span class="muted">${d.decision === 'undone' ? `Undone ${esc(d.undone)}` : 'Both are real'}${d.reason ? ': ' + esc(d.reason) : ''}${d.line ? ` (bank: ${esc(d.line)})` : ''} · ${esc(d.by)}${d.at ? ', ' + esc(fmtDate(new Date(d.at))) : ''}</span></span><span class="dpf">${d.proof ? `<button class="link inl" type="button" data-file="${esc(d.proof)}">Proof</button>` : ''}<button class="link inl" type="button" data-dproof="${esc(d.key)}">${d.proof ? 'Replace proof' : 'Add proof'}</button></span></div>`;
+  return `<p class="muted">The same member and amount within 2 days, the same proof on two payments, or money paid ahead within 3 days of about the same amount. Open both proofs and compare. The later payment cannot be confirmed until you decide here. If it is the same money, reject the waiting one, or undo the extra confirmed one: its credit comes off, and anything it paid is owed again.</p>
     ${list.length ? list.map(dblCard).join('') : '<div class="card"><p>No possible doubles right now.</p></div>'}
     ${done.length ? `<details class="card fold"><summary><h2>Done (${done.length})</h2></summary>${done.map(row).join('')}</details>` : ''}`;
 }
@@ -77,9 +82,34 @@ export function dblProof(key) {
 }
 export async function dblKeep(i) {
   const x = (S.todo.doubles || [])[i]; if (!x) return;
-  const note = await askText(`${x.a.no} and ${x.b.no} are both real?`, { label: 'Note (for example "two R75 on the statement")', ok: 'Both are real', required: false });
-  if (note == null) return;
-  run('adminDoubleKeep', { a: x.a.no, b: x.b.no, note }, 'Saving…').then(() => { toast('Kept both'); return loadTodo().then(renderTodo); }, (e) => toast(e.message));
+  // Paid ahead within 3 days of about the same amount: why, and the bank line of the second payment, are needed (the server checks).
+  const got = x.line ? await askReasonLine(`${x.a.no} and ${x.b.no} are both real?`)
+    : await askText(`${x.a.no} and ${x.b.no} are both real?`, { label: 'Note (for example "two R75 on the statement")', ok: 'Both are real', required: false }).then((note) => (note == null ? null : { note }));
+  if (got == null) return;
+  run('adminDoubleKeep', { a: x.a.no, b: x.b.no, ...got }, 'Saving…').then(() => { toast('Kept both'); return loadTodo().then(renderTodo); }, (e) => toast(e.message));
+}
+/** Why both are real, and the bank statement line of the second payment. Resolves to { note, line } or null. */
+function askReasonLine(title) {
+  return new Promise((resolve) => {
+    const old = $('ask'); if (old) old.remove();
+    const d = document.createElement('div'); d.id = 'ask';
+    d.innerHTML = `<div class="askbox" role="dialog" aria-modal="true" aria-labelledby="ask-t"><h2 id="ask-t">${esc(title)}</h2>
+      <p class="muted">One of them becomes money paid ahead within 3 days of the other. Check the bank statement: both must be on it.</p>
+      <label for="ask-i">Why both are real</label><input id="ask-i" autocomplete="off" placeholder="Member paid ahead with a second slip">
+      <label for="ask-l">The bank statement line of the second payment</label><input id="ask-l" autocomplete="off" placeholder="03/12/2026 BP0104 75.00">
+      <p class="err hide" id="ask-e" role="alert"></p>
+      <button type="button" class="btn" id="ask-ok">Both are real</button><button type="button" class="btn alt" id="ask-no">Cancel</button></div>`;
+    document.body.appendChild(d);
+    const done = (v) => { d.remove(); resolve(v); };
+    d.querySelector('#ask-ok').onclick = () => {
+      const note = d.querySelector('#ask-i').value.trim(), line = d.querySelector('#ask-l').value.trim(), e = d.querySelector('#ask-e');
+      if (note.length < 3) { e.textContent = 'Please say why (at least 3 letters).'; e.classList.remove('hide'); return; }
+      if (line.length < 6) { e.textContent = 'Copy the bank statement line (date, amount and reference).'; e.classList.remove('hide'); return; }
+      done({ note, line });
+    };
+    d.querySelector('#ask-no').onclick = () => done(null);
+    d.querySelector('#ask-i').focus();
+  });
 }
 /**
  * What an admin should check before confirming: the amount on the slip is not the payment's, or the same member has another
@@ -98,16 +128,63 @@ export function payCard(x, i) {
   const addProof = !x.file && !x.driveUrl && full() ? `<details class="fold addproof"><summary>Add proof</summary><label for="apf${i}">Photo or PDF (for example the bank statement line)</label><input id="apf${i}" type="file" accept="image/*,application/pdf"><button class="btn" type="button" data-addproof="${i}">Save the proof</button></details>` : '';
   const proof = (isImg ? `<button type="button" class="pthumb" data-file="${esc(x.file)}" data-thumb="${esc(x.file)}" aria-label="Open the proof of payment"><span class="pth">Loading proof…</span></button>` : slipBtn(x, 'View proof of payment'))
     + (x.proofAddedBy ? `<p class="muted pgrey">Proof added by ${esc(x.proofAddedBy)}</p>` : '') + addProof;
-  return `<div class="card pay"><h2 style="margin-top:0">${esc(x.member)} · ${R(x.amount)}</h2>
+  return `<div class="card pay" data-i="${i}"><h2 style="margin-top:0">${esc(x.member)} · ${R(x.amount)}</h2>
     ${proof}
     <p class="pfor">${x.plan ? '' : `<b>${esc((x.items || []).map(itemText).join(', '))}</b><br>`}Paid ${esc(x.paidOn || '')}${x.method ? ' · ' + esc(methodLabel(x.method)) : ''}</p>
     <p class="muted pgrey">${esc(x.no)} · ${esc(x.bp)}${!x.plan && x.from && x.from !== x.member ? ' · From ' + esc(x.from) : ''} · Sent ${esc(fmtWhen(x.receivedAt))}</p>
     ${x.seenOnStatement ? `<p class="onbank">✓ In the bank: seen on the statement ${esc(x.seenOnStatement.from)} to ${esc(x.seenOnStatement.to)}${x.seenOnStatement.by ? ` (checked by ${esc(x.seenOnStatement.by)})` : ''}</p>` : ''}
     <div id="pw${i}">${payWarn(x)}</div>
-    ${checkingNow(x) ? `<p class="chk">👀 ${esc(x.checking.by)} is checking this (${esc(ago(x.checking.at))})</p>` : ''}
+    ${checkingNow(x) ? `<p class="chk">🔒 ${esc(x.checking.by)} is checking this (opened ${esc(ago(x.checking.at))}). You can take it over in ${esc(minsLeft(x.checking))} min.</p>` : ''}
+    ${heldNow(x) ? `<p class="warn">⛔ Held: it may be the same money as ${esc(heldNow(x).join(', '))}. Decide on the Doubles page first.</p>` : ''}
     ${x.plan ? `${planHtml(x.plan, S.soc.levy)}${x.recordedBy ? `<p class="psrc">${esc(sourceText(x))}${x.bankRef ? ` · Name on the bank: ${esc(x.bankRef)}` : ''}</p>` : ''}` : x.checks ? `<div class="warn">${esc(x.checks)}</div>` : ''}
     ${x.file ? `<div class="readout" id="ro${i}">${x.read ? readoutHtml(x) : `<button class="btn alt" type="button" data-readproof="${i}">Read the proof</button>`}</div>` : ''}
-    <button class="btn bad" type="button" data-pay="${i}" data-d="rejected">Reject</button>${swipe('pay', i, 'confirmed', 'Slide to confirm')}</div>`;
+    ${payActions(x, i)}</div>`;
+}
+/**
+ * Reject and Slide to confirm, or what stops them: another admin holds the payment (the owner may take it over with a reason),
+ * or it waits for a decision on the Doubles page (Reject stays: rejecting the double is one way to decide).
+ */
+function payActions(x, i) {
+  if (checkingNow(x)) return superAdmin() ? `<button class="btn alt" type="button" data-takeover="${i}">Take it over (owner)</button>` : '';
+  const reject = `<button class="btn bad" type="button" data-pay="${i}" data-d="rejected">Reject</button>`;
+  if (heldNow(x)) return reject + '<button class="btn alt" type="button" data-go="todo" data-tab="doubles">Open Doubles</button>';
+  return reject + swipe('pay', i, 'confirmed', 'Slide to confirm');
+}
+/** The payments a pair on the Doubles page holds back from Confirm (adminDoubles stops), for this payment; null when none. */
+export function heldNow(x) {
+  const by = (S.todo.doubles || []).filter((d) => (d.stops || []).includes(x.no)).map((d) => (d.a.no === x.no ? d.b.no : d.a.no));
+  return by.length ? by : null;
+}
+/** The owner takes a payment over from another admin, with a reason (logged on the server). */
+export async function takeOver(i) {
+  const x = S.todo.payments[i]; if (!x) return;
+  const why = await askText(`Take ${x.no} over from ${x.checking ? x.checking.by : 'the other admin'}?`, { label: 'Why (it goes in the log)', ok: 'Take it over' });
+  if (why == null) return;
+  claimFor(x, { takeOver: true, reason: why });
+}
+/**
+ * Claim a payment for this admin (adminChecking, 10 minutes). Another admin holding it: the card shows who and the controls hide.
+ * Resolves to true when it is this admin's. A failed call does not stop the admin: the server checks again on Confirm.
+ */
+export async function claimFor(x, extra = {}) {
+  if (!x || !full()) return false;
+  try {
+    const r = await run('adminChecking', { no: x.no, ...extra }, extra.takeOver ? 'Taking it over…' : false);
+    if (r && r.by) {
+      x.checking = { by: r.by, email: '(another admin)', at: r.at, until: r.until }; delete (S.mine || {})[x.no];
+      toast(`${r.by} is checking ${x.no} (opened ${ago(r.at)}). Pick a different one, or wait ${minsLeft(x.checking)} min.`);
+      if ($('todolist')) renderTodo();
+      return false;
+    }
+    if (r && r.mine) { (S.mine = S.mine || {})[x.no] = new Date(r.until).getTime(); x.checking = { by: S.me.name || 'You', email: S.me.email, at: new Date(), until: r.until }; if (r.tookOver) { toast(`${x.no} is yours now.`); if ($('todolist')) renderTodo(); } }
+    return true;
+  } catch (e) { if (extra.takeOver) toast(e.message); return !extra.takeOver; }
+}
+/** Give back this admin's claim (moving to another payment on a laptop). */
+export function releaseClaim(no) {
+  if (!no || !(S.mine || {})[no]) return;
+  delete S.mine[no];
+  run('adminChecking', { no, release: true }, false).catch(() => {});
 }
 /** "Read the proof": what the proof itself says, next to the payment (proofread.js). Only a help for the admin. */
 function readoutHtml(x) {
@@ -322,17 +399,18 @@ export function fileForUpload(f) {
 }
 /** Which payments other admins are checking now (to notice a change). */
 export const checkingMarks = () => S.todo.payments.filter(checkingNow).map((x) => x.no + ':' + x.checking.by).join(',');
-/** Another admin opened this payment in the last 10 minutes. */
+const msOf = (v) => (v && v.toMillis ? v.toMillis() : v ? new Date(v).getTime() : 0);
+/** When a claim ends: its stored end, or 10 minutes after it was made (the server's rule, rules.claimEnd). */
+const claimEnd = (c) => msOf(c.until) || msOf(c.at) + 10 * 60e3;
+const minsLeft = (c) => Math.max(1, Math.ceil((claimEnd(c) - Date.now()) / 60e3));
+/** Another admin holds this payment: they opened it and their 10 minutes have not run out. */
 export function checkingNow(x) {
   const c = x && x.checking; if (!c || !c.by) return false;
-  const t = c.at && c.at.toMillis ? c.at.toMillis() : new Date(c.at).getTime();
-  return c.email !== S.me.email && Date.now() - t < 10 * 60e3;
+  return c.email !== S.me.email && Date.now() < claimEnd(c);
 }
 export function ago(v) { const t = v && v.toMillis ? v.toMillis() : new Date(v).getTime(), m = Math.max(0, Math.round((Date.now() - t) / 60e3)); return m < 1 ? 'just now' : `${m} min ago`; }
 export async function openFile(path) {
-  // Opening a payment's proof marks it "being checked" so other admins pick a different one.
-  const pay = /\/payments\/(P-\d+)\//.exec(path || '');
-  if (pay) run('adminChecking', { no: pay[1] }, false).then((r) => { if (r && r.by) toast(`${r.by} opened this payment ${ago(r.at)}. Maybe check a different one.`); }).catch(() => {});
+  // Opening a payment's proof on To do claims it (app.js: phoneClaim; on a laptop the payment shown is claimed already).
   try {
     const r = await run('adminFileLink', { path }, 'Opening…');
     if (/\.pdf(\?|$)/i.test(path)) { window.open(r.url, '_blank', 'noopener'); return; }

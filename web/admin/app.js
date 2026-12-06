@@ -10,7 +10,7 @@ import { esc, first } from './format.js';
 import { S, $, sp, full } from './state.js';
 import { view, busy, run, loadTodo, toast, roster } from './shell.js';
 import { openCodes, homeCharts, todoView, renderTodo, phoneClaim, selPay, decidePay, decideApp, doUndo, flushUndo, updateTitle } from './todo.js';
-import { openFile, decideCredit, sendCode, dismissCode, zoomToggle, closeLightbox, dblUndo, dblKeep, dblProof, payoutAct, readProofFor, askSure, fileForUpload } from './todoitems.js';
+import { openFile, decideCredit, sendCode, dismissCode, zoomToggle, closeLightbox, dblUndo, dblKeep, dblProof, takeOver, payoutAct, readProofFor, askSure, fileForUpload } from './todoitems.js';
 import { takeShared, quickView, findView, listView, memberView } from './members.js';
 import { reconcileView, bankView } from './moneycheck.js';
 import { curCallLine, callsView, reportView, logView, addView, adminsView } from './calls.js';
@@ -241,6 +241,7 @@ document.addEventListener('click', (ev) => {
   if (d.undo) return doUndo();
   if (d.dundo) { const [i, side] = d.dundo.split(':'); return dblUndo(Number(i), side); }
   if (d.dkeep != null) return dblKeep(Number(d.dkeep));
+  if (d.takeover != null) return takeOver(Number(d.takeover));
   if (d.dproof) return dblProof(d.dproof);
   if (d.filter != null) { S.filter = S.filter === d.filter ? '' : d.filter; return findView($('fq') ? $('fq').value : ''); }
   if (d.pp != null || d.pap != null || d.ppd != null) return payoutAct(d, t);

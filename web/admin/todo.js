@@ -4,7 +4,7 @@
 import { esc, R } from './format.js';
 import { S, full, $ } from './state.js';
 import { view, back, loadTodo, toast, empty, run, paintNavBadge } from './shell.js';
-import { dblList, loadThumbs, autoReadProofs, payCard, codeCard, creditCard, reqCard, askSure, addThanks, checkingNow, ago, appCard, checkingMarks, closeLightbox } from './todoitems.js';
+import { dblList, loadThumbs, autoReadProofs, payCard, codeCard, creditCard, reqCard, askSure, addThanks, checkingNow, appCard, checkingMarks, closeLightbox, claimFor, releaseClaim } from './todoitems.js';
 import { findView } from './members.js';
 
 /* ---------- to do ---------- */
@@ -78,13 +78,25 @@ function paySplit(list) {
   return `<div class="split"><div class="slist" aria-label="Payments to check">${list.map(row).join('')}</div>
     <div class="sdetail">${payCard(x, S.sel)}<p class="muted keys">Keys: <kbd>C</kbd> confirm · <kbd>R</kbd> reject · <kbd>Z</kbd> undo · <kbd>↑</kbd> <kbd>↓</kbd> another payment</p></div></div>`;
 }
-/** Showing a payment on the right counts as opening it: other admins see who is checking it. */
+/**
+ * One admin, one decision (2.6.0): showing a payment on the right claims it for 10 minutes (the server refuses everyone else's
+ * Confirm or Reject meanwhile); moving to another payment gives the last one back.
+ */
 function claimPay(x) {
-  if (!x || claimPay.last === x.no) return; claimPay.last = x.no;
-  run('adminChecking', { no: x.no }, false).then((r) => { if (r && r.by) toast(`${r.by} opened this payment ${ago(r.at)}. Maybe check a different one.`); }).catch(() => {});
+  if (!x || claimPay.last === x.no) return;
+  releaseClaim(claimPay.last); claimPay.last = x.no;
+  claimFor(x);
 }
-/** On a phone there is no "shown on the right": opening a payment's proof (or reading it) counts as opening the payment. */
-export function phoneClaim(x) { if (x && S.cur === 'todo' && S.tab === 'payments' && !wide()) claimPay(x); }
+const mineNow = (x) => ((S.mine || {})[x.no] || 0) > Date.now();
+/**
+ * On a phone there is no "shown on the right": touching a payment's card to decide it (the proof, Read the proof, Reject or the
+ * slide) claims it, so an admin who confirms without opening the proof still holds it first.
+ */
+export function phoneClaim(x) { if (x && S.cur === 'todo' && S.tab === 'payments' && !wide() && !mineNow(x) && !checkingNow(x)) claimFor(x); }
+document.addEventListener('pointerdown', (ev) => {
+  const c = ev.target.closest && ev.target.closest('.card.pay[data-i]');
+  if (c && !wide()) phoneClaim((S.todo.payments || [])[Number(c.dataset.i)]);
+}, true);
 export function selPay(i) {
   const n = S.todo.payments.length; if (!n) return;
   S.sel = Math.max(0, Math.min(i, n - 1)); renderTodo();
@@ -163,6 +175,9 @@ export function doUndo() {
 }
 export function decidePay(i, d, onUndo) {
   const x = S.todo.payments[i]; if (!x) return;
+  // Another admin holds it: the server would refuse, so say so now and keep the card.
+  if (checkingNow(x)) { toast(`${x.checking.by} is checking ${x.no}. Pick a different one.`); if ($('todolist')) renderTodo(); return; }
+  phoneClaim(x);
   S.todo.payments.splice(i, 1); if ($('todolist')) renderTodo(); updateTitle();
   queueUndo(`${x.no} ${d === 'confirmed' ? 'confirmed' : 'rejected'}`,
     () => run('adminDecidePayment', { no: x.no, decision: d }, false).then((r) => { if (r.thanks) addThanks(r.thanks); }),

@@ -9,6 +9,7 @@ import * as ledger from './ledger.js';
 import { asAdmin, withMember, log, nextNo } from './adminauth.js';
 import { payOpenFromCredit } from './admincalls.js';
 import { slipBeforeCall, accountNote, nearCopies } from './checks.js';
+import { stopContext, heldNote } from './confirmgate.js';
 
 /* ---------------- payments ---------------- */
 
@@ -24,13 +25,23 @@ export const adminDecidePayment = onCall(async (req) => {
   const allCalls = (await db().collection(`societies/${sid}/calls`).get()).docs.map((d) => d.data());
   const openCalls = allCalls.filter((c) => c.open).sort((a, b) => rules.toMs(a.openedAt) - rules.toMs(b.openedAt));
   const callAmounts = Object.fromEntries(allCalls.map((c) => [c.id, Number(c.amount || society.levy || 0)]));
+  // Possible doubles of this payment and the pairs already decided on the Doubles page (read once; checked in the transaction).
+  const ctx = decision === 'confirmed' ? await stopContext(sid, p0.data()) : null;
   let thanks = null;
   await withMember(sid, bp, async (member, tx) => {
     const p = (await tx.get(pRef)).data();
     if (p.status !== 'to-check') fail('Another admin already dealt with this payment.');
+    // One admin, one decision: while another admin holds the payment (opened it in the last 10 minutes), nobody else decides it.
+    const claimed = rules.claimBlock(admin.email, p, Date.now());
+    if (claimed) fail(claimed);
     // Two-admin rule: not the admin who recorded it, who re-opened it, or for whom Claude recorded it or added its proof.
     const blocked = decision === 'confirmed' ? rules.confirmBlock(admin.email, p) : '';
     if (blocked) fail(blocked);
+    // Not while it may be the same money as an earlier payment that nobody has decided on the Doubles page (rejecting is always allowed).
+    if (decision === 'confirmed') {
+      const stops = rules.doubleStops(p, { ...ctx, member });
+      if (stops.length) fail(rules.doubleStopText(p.no, stops));
+    }
     const upd = { status: decision, decidedBy: admin.name, decidedByEmail: admin.email, decidedAt: FieldValue.serverTimestamp() };
     if (decision === 'confirmed') {
       // Where the money goes: items paid in full (R5 either way counts), part payments kept towards an item, extra as credit.
@@ -143,26 +154,38 @@ async function filePayment(sid, admin, society, { bp, items, amount, paidOn, met
     const same = (await db().collection(`societies/${sid}/payments`).where('fileHash', '==', fileHash).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data()).find((x) => x.status !== 'rejected' && x.status !== 'undone');
     if (same) warn = `this proof was already used for ${same.no} (${same.bp}, R${same.amount}).`;
   }
+  const when = (d) => { const h = d.at ? Math.max(0, Math.round((Date.now() - d.at) / 36e5)) : null; return h == null ? `paid on ${d.paidOn || paidOn}` : h < 1 ? 'less than an hour ago' : h < 48 ? `${h} h ago` : `${Math.round(h / 24)} days ago`; };
   if (!warn && doubles.length) {
-    const d = doubles[0], h = d.at ? Math.max(0, Math.round((Date.now() - d.at) / 36e5)) : null;
-    const when = h == null ? `paid on ${paidOn}` : h < 1 ? 'less than an hour ago' : h < 48 ? `${h} h ago` : `${Math.round(h / 24)} days ago`;
-    warn = `${member.bp} already has ${d.no} for R${d.amount} (${d.by === 'the member' ? 'from the member' : 'recorded by ' + d.by}, ${when}). Same slip?`;
+    const d = doubles[0];
+    warn = `${member.bp} already has ${d.no} for R${d.amount} (${d.by === 'the member' ? 'from the member' : 'recorded by ' + d.by}, ${when(d)}). Same slip?`;
+  }
+  // The new payment as it would be saved: if it may be the same money as an earlier one (rules.doubleStops), it is held: nobody
+  // can confirm it until an admin decides on the Doubles page. Becoming paid ahead within 3 days of about the same amount needs
+  // a reason and the bank line there (2.6.0).
+  const plan = { paid: a.paid, took: a.took, credit: a.credit, roundup: a.roundup, short: a.short, parts: a.parts };
+  const draft = { bp: member.bp, amount: amt, paidOn, items: its, plan, fileHash, doubles, status: 'to-check', receivedAt: new Date() };
+  const stops = rules.doubleStops(draft, { ...(await stopContext(sid, draft)), member });
+  const second = stops.find((s) => s.line);
+  if (!warn && second) {
+    const d = rules.doubleOf(mine.find((x) => x.no === second.no) || second);
+    warn = `${member.bp} already has ${d.no} for R${d.amount} (${d.by === 'the member' ? 'from the member' : 'recorded by ' + d.by}, ${when(d)}), and this one would be paid ahead. Same money?`;
   }
   if (warn && !allowDup) fail(`Possible duplicate: ${warn}`);
   const anyway = warn ? `Saved anyway by ${admin.name} after the warning: ${warn}` : '';
+  const held = heldNote(stops);
   const no = await nextNo(sid, 'nextPay', 'P-');
   let path = '';
   if (f) { path = `societies/${sid}/payments/${no}/${no} ${member.bp}${f.ext}`; await env.files.upload(path, f.buf, f.type); }
-  const checks = [anyway, rules.amountNote(amt, due), over, rules.doubleNote(doubles), note || ''].filter(Boolean).join('; ');
-  const plan = { paid: a.paid, took: a.took, credit: a.credit, roundup: a.roundup, short: a.short, parts: a.parts };
+  const heldTxt = held ? `Held: decide on the Doubles page before confirming (${held.pairs.join(', ')})` : '';
+  const checks = [anyway, heldTxt, rules.amountNote(amt, due), over, rules.doubleNote(doubles), note || ''].filter(Boolean).join('; ');
   await db().doc(`societies/${sid}/payments/${no}`).set({
     no, bp: member.bp, member: `${member.name} ${member.surname}`.trim(), items: its, amount: amt, due, plan, paidOn, method, from,
     recordedBy: admin.email, recordedByName: admin.name, ...(admin.via ? { recordedVia: admin.via } : {}), source: SOURCES.includes(source) ? source : 'cash', file: path, fileHash, checks, doubles,
-    ...(cleanRef(bankRef) ? { bankRef: cleanRef(bankRef) } : {}),
+    ...(held ? { held } : {}), ...(cleanRef(bankRef) ? { bankRef: cleanRef(bankRef) } : {}),
     status: 'to-check', receivedAt: FieldValue.serverTimestamp(),
   });
   if (anyway) await log(sid, admin, 'Saved a possible duplicate', `${no} ${member.bp} R${amt}: ${warn}`.slice(0, 500));
-  return { no, bp: member.bp, amt, items: its, plan };
+  return { no, bp: member.bp, amt, items: its, plan, ...(held ? { held: held.pairs } : {}) };
 }
 
 /**
@@ -178,7 +201,7 @@ export const adminRecordCash = onCall(async (req) => {
   const note = how === 'Cash to an admin' ? '' : `Recorded by ${admin.name} from proof the member sent. Check it on the bank statement.`;
   const r = await filePayment(sid, admin, society, { bp, items, amount, paidOn, method: how, from: `Admin: ${admin.name}`, source: how === 'Cash to an admin' ? 'cash' : 'proof', file, note, allowDup: allowDup === true, bankRef });
   await log(sid, admin, how === 'Cash to an admin' ? 'Recorded cash' : 'Recorded payment', `${r.no} ${r.bp} R${r.amt} (${how})`);
-  return { payNo: r.no, items: r.items, plan: r.plan };
+  return { payNo: r.no, items: r.items, plan: r.plan, ...(r.held ? { held: r.held } : {}) };
 });
 
 /**
@@ -310,7 +333,7 @@ export const adminDepositAssign = onCall(async (req) => {
   const r = await filePayment(sid, admin, society, { bp, items, amount: d.amount, paidOn: d.date, method: 'Bank deposit', from: `Bank statement: ${d.desc}`.slice(0, 120), source: 'deposit' });
   await ref.set({ ...d, status: 'assigned', bp: r.bp, payNo: r.no, by: admin.name || 'Admin', decidedAt: new Date() });
   await log(sid, admin, 'Linked a deposit', `${r.no} ${r.bp} R${r.amt}`);
-  return { payNo: r.no, items: r.items, plan: r.plan };
+  return { payNo: r.no, items: r.items, plan: r.plan, ...(r.held ? { held: r.held } : {}) };
 });
 
 /**
@@ -345,5 +368,5 @@ export const adminRecordFromStatement = onCall(async (req) => {
     note: `Recorded by ${admin.name} from the bank statement (${byBp ? 'BP number' : 'the member\'s name, no BP number'} in the reference).`, allowDup: allowDup === true });
   await ref.set({ id, date: paidOn, desc: text, amount: amt, status: 'assigned', bp: r.bp, payNo: r.no, by: admin.name, at: new Date(), decidedAt: new Date() });
   await log(sid, admin, 'Recorded from the bank statement', `${r.no} ${r.bp} R${r.amt}`);
-  return { payNo: r.no, items: r.items, plan: r.plan };
+  return { payNo: r.no, items: r.items, plan: r.plan, ...(r.held ? { held: r.held } : {}) };
 });

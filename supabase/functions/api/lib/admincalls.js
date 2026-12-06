@@ -77,20 +77,39 @@ export const adminUpdateRequest = onCall(async (req) => {
 });
 
 /**
- * An admin opened a payment's proof: mark it "being checked" for 10 minutes so other admins pick a different one.
- * If another admin opened it in the last 10 minutes, say who (and keep their mark).
+ * One admin, one decision (2.6.0): an admin opened a payment to decide it, so it is theirs for 10 minutes (rules.CLAIM_MIN). Saved
+ * in a transaction, so of two admins opening it at the same moment exactly one gets it; adminDecidePayment refuses everyone else
+ * while the claim lasts. Returns { mine: true, until } or, when another admin holds it, { by, at, until, canTakeOver }.
+ *   release: true   gives back this admin's own claim ("let someone else check it", or moving to another payment).
+ *   takeOver: true  the super admin (the owner) takes it from another admin at any time, with a reason; logged.
+ * After the 10 minutes anyone may take it by opening it (logged when it was another admin's).
  */
 export const adminChecking = onCall(async (req) => {
-  const { sid, no } = req.data || {};
+  const { sid, no, release, takeOver, reason } = req.data || {};
   const { admin } = await asAdmin(req, sid, { full: true });
   if (!/^P-\d{4,}$/.test(String(no || ''))) fail('Unknown payment.');
+  const why = String(reason || '').replace(/\s+/g, ' ').trim().slice(0, 160);
+  if (takeOver === true && !admin.super) fail('Only the owner (super admin) can take a payment over before the 10 minutes are up.');
+  if (takeOver === true && why.length < 3) fail('Say why you are taking it over.');
   const ref = db().doc(`societies/${sid}/payments/${no}`);
-  const p = (await ref.get()).data();
-  if (!p || p.status !== 'to-check') return {};
-  const c = p.checking, t = c ? rules.toMs(c.at) : 0;
-  if (c && c.email !== admin.email && Date.now() - t < 10 * 60e3) return { by: c.by, at: new Date(t) };
-  await ref.update({ checking: { by: admin.name, email: admin.email, at: new Date() } });
-  return {};
+  return db().runTransaction(async (tx) => {
+    const p = (await tx.get(ref)).data();
+    if (!p || p.status !== 'to-check') return {};
+    const now = Date.now(), c = p.checking, state = rules.claimState(c, admin.email, now);
+    if (release === true) {
+      if (state === 'mine') { tx.update(ref, { checking: null }); return { released: true }; }
+      return {};
+    }
+    if (state === 'other' && takeOver !== true) {
+      return { by: c.by, at: new Date(rules.whenMs(c.at) || now), until: new Date(rules.claimEnd(c)), canTakeOver: admin.super === true };
+    }
+    const until = new Date(now + rules.CLAIM_MIN * 60e3);
+    tx.update(ref, { checking: { by: admin.name, email: admin.email, at: new Date(now), until } });
+    if (state === 'other' || state === 'lapsed') {
+      log(sid, admin, 'Took over a payment', `${no} ${p.bp} from ${c.by}${state === 'other' ? `, before the 10 minutes were up: ${why}` : ' (their 10 minutes had run out)'}`, tx);
+    }
+    return { mine: true, until, ...(state === 'other' ? { tookOver: true } : {}) };
+  });
 });
 
 /** An admin reports a death for a member who cannot use the app (certificate sent on WhatsApp, for example). */

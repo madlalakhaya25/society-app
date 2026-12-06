@@ -72,6 +72,8 @@ const FORBIDDEN = [
   'adminDecidePayment', 'adminCreditDecide', 'adminOtherDecide', 'adminPayoutPrepare', 'adminPayoutApprove', 'adminPayoutPaid', 'adminPayoutProof',
   'adminSetPayoutApprovers', 'adminRefundPrepare', 'adminRefundPaid', 'adminUndoPayment', 'adminAddCredit', 'adminRecordCash', 'adminDepositAssign',
   'adminDepositAdd', 'adminSettleLines', 'adminMarkSeen', 'adminOtherAdd', 'adminSaveProofFacts', 'adminDoubleKeep', 'adminDoubleProof', 'adminCloseCall',
+  // one admin, one decision (2.6.0): never takes, takes over or gives back a claim on a payment
+  'adminChecking',
   // members, families and support requests
   'adminMember', 'adminAddMember', 'adminFamily', 'adminAllowFamily', 'adminDecideApproval', 'adminUpdateRequest', 'adminReportDeath', 'adminRegExtend',
   // admins and settings

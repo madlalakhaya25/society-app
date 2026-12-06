@@ -4,6 +4,7 @@ import * as codes from './codes.js';
 import * as rules from './rules.js';
 import * as ledger from './ledger.js';
 import * as checks_ from './checks.js';
+import { stopContext, heldNote } from './confirmgate.js';
 import { FieldValue } from './store.js';
 import { onCall, HttpsError, fail, db, env } from './core.js';
 export const MAX_PAY_BYTES = 3 * 1024 * 1024;
@@ -140,15 +141,21 @@ export const submitPayment = onCall(async (req) => {
     const early = checks_.slipBeforeCall([paidOn], items, callsSnap.docs.map((x) => ({ id: x.id, ...x.data() })));
     if (early) checks.push(early.replace('Slip date', 'Date paid'));
     const plan = { paid: a.paid, took: a.took, credit: a.credit, roundup: a.roundup, short: a.short, parts: a.parts };
+    // Never refused, but held: when it may be the same money as an earlier payment (the same amount within 2 days, the same proof
+    // file, or paid ahead within 3 days of about the same amount), nobody can confirm it until an admin decides on the Doubles
+    // page (2.6.0). The member's page says it is being checked against their other payment.
+    const draft = { bp, amount, paidOn, items, plan, fileHash, doubles, status: 'to-check', receivedAt: new Date() };
+    const held = heldNote(rules.doubleStops(draft, { ...(await stopContext(sid, draft)), member }));
+    if (held) checks.push(`Held: decide on the Doubles page before confirming (${held.pairs.join(', ')})`);
     const no = await nextNo(sid, 'nextPay', 'P-');
     const path = `societies/${sid}/payments/${no}/${no} ${bp}${f.ext}`;
     await env.files.upload(path, f.buf, f.type);
     await db().doc(`societies/${sid}/payments/${no}`).set({
       no, bp, member: `${member.name} ${member.surname}`.trim(), items, amount, due, plan, paidOn, method,
-      from: codes.normCell(member.cell), file: path, fileHash, ...(phash ? { phash } : {}), checks: checks.join('; '), doubles, status: 'to-check',
+      from: codes.normCell(member.cell), file: path, fileHash, ...(phash ? { phash } : {}), checks: checks.join('; '), doubles, ...(held ? { held } : {}), status: 'to-check',
       receivedAt: FieldValue.serverTimestamp(),
     });
-    return { payNo: no, amount, items };
+    return { payNo: no, amount, items, ...(held ? { held: true } : {}) };
   });
 });
 
