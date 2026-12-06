@@ -9,7 +9,7 @@ import { asAdmin } from '../../supabase/functions/api/lib/adminauth.js';
 import { signViewToken, signMemberToken, VIEW_MINUTES } from '../../supabase/functions/api/lib/signin.js';
 import { VIEW_ONLY } from '../../supabase/functions/api/lib/member.js';
 import * as robot from '../../supabase/functions/api/lib/robot.js';
-import { confirmBlock } from '../../supabase/functions/api/lib/rules.js';
+import { confirmBlock, proofAddBlock } from '../../supabase/functions/api/lib/rules.js';
 
 const KEY = 'unit-test-robot-key-0123456789abcdef-made-up';
 
@@ -133,6 +133,107 @@ test('two-admin rule: what Claude records or adds for the owner counts as the ow
   assert.match(confirmBlock(owner, { recordedBy: owner }), /You recorded this cash yourself/);
   assert.match(confirmBlock(owner, { recordedBy: other, reopened: { byEmail: owner } }), /You re-opened this payment/);
   assert.strictEqual(confirmBlock(owner, { recordedBy: undefined }), '', 'a member\'s own upload');
+});
+
+test('proof rule: the robot adds the first proof while a payment waits or after it was confirmed; never replaces, never rejected or undone', () => {
+  for (const status of ['to-check', 'confirmed']) {
+    assert.strictEqual(proofAddBlock({ status }, true), '', `${status}, no proof`);
+    assert.strictEqual(proofAddBlock({ status, file: '' }, true), '', `${status}, empty file`);
+    assert.match(proofAddBlock({ status, file: 'societies/demo/payments/P-0001/x.pdf' }, true), /only add a proof to a payment that has none/);
+  }
+  for (const status of ['rejected', 'undone', 'moved', undefined]) assert.match(proofAddBlock({ status }, true), /waiting for a check or confirmed, not to one that was rejected or undone/);
+  assert.strictEqual(proofAddBlock(undefined, true), 'Payment not found.');
+  // People (full admins) are unchanged: only while the payment waits for a check, and they may replace a proof.
+  assert.strictEqual(proofAddBlock({ status: 'to-check', file: 'x.pdf' }, false), '');
+  for (const status of ['confirmed', 'rejected', 'undone']) assert.match(proofAddBlock({ status }, false), /only be added while the payment is waiting for a check/);
+});
+
+/**
+ * A small store for adminPaymentProof through the api: the fakeDb above plus equality queries, update and a transaction that can
+ * update. files collects uploads.
+ */
+function proofDb(docs) {
+  const base = fakeDb(docs);
+  const files = [];
+  const match = (path, field, value) => Object.keys(docs).filter((p) => p.startsWith(path + '/') && p.split('/').length === path.split('/').length + 1 && docs[p][field] === value);
+  const snap = (path) => ({ exists: path in docs, data: () => docs[path], ref: { path } });
+  let n = 0;
+  const db = {
+    ...base,
+    doc: (path) => ({ path, get: async () => snap(path), set: async (d) => { base.writes.push([path, d]); docs[path] = d; } }),
+    collection: (path) => ({
+      ...base.collection(path),
+      doc: () => ({ path: `${path}/auto${++n}` }),
+      where: (field, op, value) => { assert.strictEqual(op, '=='); return { limit: () => ({ get: async () => ({ docs: match(path, field, value).map(snap) }) }) }; },
+    }),
+    runTransaction: async (fn) => fn({
+      get: async (r) => snap(r.path),
+      set: (r, d) => { base.writes.push([r.path, d]); docs[r.path] = d; },
+      update: (r, d) => { base.writes.push([r.path, d]); docs[r.path] = { ...docs[r.path], ...d }; },
+    }),
+  };
+  return { db, files, upload: async (path, buf, type) => { files.push(path); } };
+}
+
+test('the robot adds a proof through the api to a waiting or confirmed payment with none; nothing else on the payment changes', async () => {
+  const pay = (no, status, extra = {}) => ({ no, bp: 'BP-0001', amount: 75, items: ['L-0001'], status, decidedBy: status === 'confirmed' ? 'Admin B' : undefined, ...extra });
+  const docs = {
+    'societies/demo': { popiaVersion: '2' },
+    'societies/demo/admins/o@test.local': { email: 'o@test.local', name: 'Owner Person', role: 'full', super: true, popia: { version: '2' } },
+    'societies/demo/members/BP-0001': { bp: 'BP-0001', onHold: false, credit: 0 },
+    'societies/demo/payments/P-0001': pay('P-0001', 'to-check'),
+    'societies/demo/payments/P-0002': pay('P-0002', 'confirmed'),
+    'societies/demo/payments/P-0003': pay('P-0003', 'confirmed', { file: 'societies/demo/payments/P-0003/old.pdf', fileHash: 'old' }),
+    'societies/demo/payments/P-0004': pay('P-0004', 'rejected'),
+    'societies/demo/payments/P-0005': pay('P-0005', 'undone'),
+    'societies/demo/payments/P-0006': pay('P-0006', 'to-check', { file: 'societies/demo/payments/P-0006/old.pdf', fileHash: 'old6' }),
+  };
+  const { db, files, upload } = proofDb(docs);
+  env.db = db;
+  env.files = { upload };
+  const member = JSON.stringify(docs['societies/demo/members/BP-0001']);
+  const pic = (t) => ({ type: 'image/png', data: Buffer.from(`made-up statement picture ${t}`).toString('base64') });
+
+  for (const [no, status, action] of [['P-0001', 'to-check', 'Added the proof of a payment'], ['P-0002', 'confirmed', 'Added the proof of a payment (confirmed)']]) {
+    const before = { ...docs[`societies/demo/payments/${no}`] };
+    const r = await call('adminPaymentProof', { sid: 'demo', no, file: pic(no) }, { 'x-robot-key': KEY });
+    assert.strictEqual(r.status, 200, JSON.stringify(r.body));
+    assert.strictEqual(r.body.result.status, status);
+    const after = docs[`societies/demo/payments/${no}`];
+    assert.ok(after.file && files.includes(after.file) && /^[0-9a-f]{64}$/.test(after.fileHash));
+    assert.deepStrictEqual([after.proofAddedBy, after.proofAddedByEmail, after.proofAddedVia], ['Claude for Owner', 'o@test.local', robot.ROBOT_EMAIL]);
+    for (const k of ['status', 'amount', 'items', 'bp', 'decidedBy']) assert.deepStrictEqual(after[k], before[k], `${no}: ${k} unchanged`);
+    const logLine = db.writes.find(([p, d]) => p.startsWith('societies/demo/log/') && d.details === `${no} BP-0001`);
+    assert.deepStrictEqual([logLine[1].action, logLine[1].admin, logLine[1].via], [action, 'Claude for Owner', robot.ROBOT_EMAIL]);
+  }
+  assert.strictEqual(JSON.stringify(docs['societies/demo/members/BP-0001']), member, 'holds and credit untouched');
+
+  // Refused, and nothing stored: a proof already there (waiting or confirmed), rejected, undone.
+  const uploads = files.length;
+  for (const [no, why] of [['P-0003', /only add a proof to a payment that has none/], ['P-0006', /only add a proof to a payment that has none/],
+    ['P-0004', /not to one that was rejected or undone/], ['P-0005', /not to one that was rejected or undone/], ['P-0002', /only add a proof to a payment that has none/]]) {
+    const before = JSON.stringify(docs[`societies/demo/payments/${no}`]);
+    const r = await call('adminPaymentProof', { sid: 'demo', no, file: pic('again ' + no) }, { 'x-robot-key': KEY });
+    assert.strictEqual(r.status, 400, `${no}: ${JSON.stringify(r.body)}`);
+    assert.match(r.body.error.message, why);
+    assert.strictEqual(JSON.stringify(docs[`societies/demo/payments/${no}`]), before, `${no} unchanged`);
+  }
+  assert.strictEqual(files.length, uploads, 'no file stored for a refusal');
+
+  // The same picture as another payment's proof: refused, saying so plainly; on a confirmed payment even with allowDup.
+  docs['societies/demo/payments/P-0007'] = pay('P-0007', 'confirmed');
+  const dup = await call('adminPaymentProof', { sid: 'demo', no: 'P-0007', file: pic('P-0001') }, { 'x-robot-key': KEY });
+  assert.match(dup.body.error.message, /^Possible duplicate: this proof was already used for P-0001 .*Claude \(the robot\) did not add it/);
+  const dup2 = await call('adminPaymentProof', { sid: 'demo', no: 'P-0007', file: pic('P-0001'), allowDup: true }, { 'x-robot-key': KEY });
+  assert.match(dup2.body.error.message, /already confirmed and nobody checks it again/);
+  assert.ok(!docs['societies/demo/payments/P-0007'].file, 'P-0007 still has no proof');
+
+  // A wrong or missing key never reaches the payment.
+  for (const headers of [{ 'x-robot-key': 'not-the-key-but-long-enough-to-try-0000000' }, { 'x-robot-key': '' }, {}]) {
+    const r = await call('adminPaymentProof', { sid: 'demo', no: 'P-0007', file: pic('P-0007') }, headers);
+    assert.strictEqual(r.status, 401);
+  }
+  assert.ok(!docs['societies/demo/payments/P-0007'].file);
 });
 
 test('a super admin flag on a limited admin counts for nothing', async () => {

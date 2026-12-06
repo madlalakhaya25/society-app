@@ -2,7 +2,8 @@
 // Claude (the robot) talks to the app's api with its own key, instead of an admin login or SQL. It can only do what the server
 // lets the robot do (supabase/functions/api/lib/robot.js): look up what a member owes, record a payment from the bank statement
 // (shown as "Claude for <owner>"; it counts as recorded by that owner, so a different admin confirms it in the app), and add a
-// proof to a payment that is waiting for a check and has none. It can never confirm, reject, pay out or change members or admins.
+// proof to a payment that has none, while it waits for a check or after it was confirmed. It never replaces a proof, never touches
+// a rejected or undone payment, and can never confirm, reject, pay out or change members or admins.
 //
 // The key is read from the environment variable BP_ROBOT_KEY and is never printed or written anywhere. Set it in the shell or
 // in the session's environment settings, never in a file in the repository.
@@ -13,6 +14,9 @@
 //       entries.json: [{ "bp": "BP-0042", "amount": 75, "date": "2026-12-01", "line": "Payment Received: Bp-0042", "bal": 1234.50 }]
 //       (the same file as record.mjs: line exactly as statement_check prints it, bal the balance after the line)
 //   node tools/money/robot.mjs proof P-0101 picture.png
+//       adds the proof to a payment that has none: waiting for a check, or already confirmed (only the picture is added; the
+//       payment, holds and credit stay as they are). Refused when it has a proof, was rejected or undone, or the same picture
+//       is already the proof of another payment.
 //
 // Other settings (optional): BP_API (default the live api), BP_SID (default busizwe-phuthuma).
 import fs from 'fs';
@@ -77,8 +81,13 @@ async function proof(no, file) {
   if (!type) stop('Use a .png, .jpg, .webp or .pdf file.');
   const buf = fs.readFileSync(file);
   if (buf.length > MAX_BYTES) stop('The file is larger than 3 MB. Make the picture smaller first.');
-  const r = await call('adminPaymentProof', { no, file: { type, data: buf.toString('base64') } });
-  console.log(`${no}: proof added (${path.basename(r.file)}). A different admin (not the owner) opens the payment and confirms it.`);
+  try {
+    const r = await call('adminPaymentProof', { no, file: { type, data: buf.toString('base64') } });
+    console.log(`${no}: proof added (${path.basename(r.file)}).` + (r.status === 'confirmed' ? ' It was already confirmed: nothing else changed.' : ' A different admin (not the owner) opens the payment and confirms it.'));
+  } catch (e) {
+    if (/^Possible duplicate/.test(e.message)) stop(`${no}: NOT added. This picture is already the proof of another payment. ${e.message}`);
+    throw e;
+  }
 }
 
 if (!KEY) stop('Set BP_ROBOT_KEY first (the robot key; never put it in a file in the repository).');

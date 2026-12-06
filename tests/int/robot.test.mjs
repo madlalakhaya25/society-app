@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
-// Claude (the robot): reads, records from the bank statement and adds proofs; every forbidden action, and a wrong or missing
+// Claude (the robot): reads, records from the bank statement and adds proofs (also to a confirmed payment with none); every forbidden action, and a wrong or missing
 // key, is refused; what it does counts as done by the super admin it works for, so a different admin confirms it (the two-admin
 // rule). Uses the local stack's public test key (robot.js). Made-up data only.
 import test from 'node:test';
@@ -25,6 +25,7 @@ test.before(async () => {
     [`societies/${SID}/members/BP-0001`]: member(1),
     [`societies/${SID}/members/BP-0002`]: member(2),
     [`societies/${SID}/members/BP-0003`]: member(3),
+    [`societies/${SID}/members/BP-0004`]: member(4),
     [`societies/${SID}/calls/L-0001`]: { id: 'L-0001', amount: 75, open: true, person: 'Made Up Person', openedAt: new Date('2026-11-30'), due: new Date(Date.now() + 48 * 36e5) },
     [`societies/${NOSUPER}`]: { name: 'No Super', levy: 75, popiaVersion: '2026-11' },
     [`societies/${NOSUPER}/admins/${E.b}`]: { email: E.b, name: 'Admin B', role: 'full', popia: { version: '2026-11' } },
@@ -80,8 +81,34 @@ test('the robot records from the bank statement as "Claude for <owner>"; the own
   await B.call('adminDecidePayment', { sid: SID, no: r.payNo, decision: 'confirmed' });
   const done = await doc(`payments/${r.payNo}`);
   assert.deepStrictEqual([done.status, done.decidedBy], ['confirmed', 'Admin B']);
-  // Once confirmed, the robot cannot add a proof any more.
-  assert.match(await errOf(R.call('adminPaymentProof', { sid: SID, no: r.payNo, file: freshPdf() })), /only be added while the payment is waiting/);
+  // Once confirmed, the robot still never replaces the proof it added.
+  assert.match(await errOf(R.call('adminPaymentProof', { sid: SID, no: r.payNo, file: freshPdf() })), /only add a proof to a payment that has none/);
+});
+
+test('the robot adds the statement proof to a payment another admin confirmed first; nothing else changes, and only once', async () => {
+  // Recorded from the statement by Claude, confirmed by Admin B before any proof was attached (the owner's 13 payments).
+  const r = await R.call('adminRecordFromStatement', { sid: SID, bp: 'BP-0004', amount: 75, date: '2026-12-02', line: line(4), amounts: [75, 1300] });
+  await B.call('adminDecidePayment', { sid: SID, no: r.payNo, decision: 'confirmed' });
+  const before = await doc(`payments/${r.payNo}`);
+  assert.deepStrictEqual([before.status, before.file || ''], ['confirmed', '']);
+  const memberBefore = await doc('members/BP-0004');
+  const added = await R.call('adminPaymentProof', { sid: SID, no: r.payNo, file: freshPdf() });
+  assert.strictEqual(added.status, 'confirmed');
+  const after = await doc(`payments/${r.payNo}`);
+  assert.ok(after.file && /^[0-9a-f]{64}$/.test(after.fileHash));
+  assert.deepStrictEqual([after.proofAddedBy, after.proofAddedByEmail, after.proofAddedVia], ['Claude for Sipho', E.s, ROBOT_EMAIL]);
+  // Only the proof was added: the payment (status, amount, items, who decided) and the member (holds, credit, claims) are as before.
+  const PROOF = ['file', 'fileHash', 'proofAddedBy', 'proofAddedByEmail', 'proofAddedVia', 'proofAddedAt'];
+  const rest = (p) => JSON.stringify(Object.fromEntries(Object.entries(p).filter(([k]) => !PROOF.includes(k)).sort()));
+  assert.strictEqual(rest(after), rest(before), 'nothing but the proof changed on the payment');
+  assert.deepStrictEqual(await doc('members/BP-0004'), memberBefore, 'holds, credit and claims unchanged');
+  const logs = await B.read({ parent: `societies/${SID}/log`, where: [['action', '==', 'Added the proof of a payment (confirmed)']] });
+  assert.ok(logs.docs.some((x) => x.data.details === `${r.payNo} BP-0004` && x.data.admin === 'Claude for Sipho' && x.data.via === ROBOT_EMAIL));
+  // A second try is refused: the payment has a proof now, and the robot never replaces one.
+  assert.match(await errOf(R.call('adminPaymentProof', { sid: SID, no: r.payNo, file: freshPdf() })), /only add a proof to a payment that has none/);
+  assert.strictEqual((await doc(`payments/${r.payNo}`)).file, after.file, 'the first proof stays');
+  // Full admins are unchanged: no proof on a confirmed payment through this action (a super admin fixes one with a reason).
+  assert.match(await errOf(Y.call('adminPaymentProof', { sid: SID, no: r.payNo, file: freshPdf() })), /only be added while the payment is waiting/);
 });
 
 test('a proof the robot adds counts as added by the owner: the owner cannot confirm that payment, another full admin can', async () => {

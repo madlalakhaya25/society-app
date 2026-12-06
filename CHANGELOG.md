@@ -2,6 +2,12 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.5.1] - 2026-12-06
+
+### Changed
+- Claude (the robot) can now add the bank statement picture as proof to a payment that another admin already confirmed, when that payment has no proof yet. Before, it could only do this while the payment was waiting for a check, so payments confirmed before the picture was attached stayed without one. On a confirmed payment only the picture is added: the payment, holds and credit stay exactly as they are. The log says "Added the proof of a payment (confirmed)".
+- Claude still never replaces or removes a proof, never touches a rejected or undone payment, and never confirms or rejects. A picture that is already the proof of another payment is refused, with a clear message. Admins add proofs as before.
+
 ## [2.5.0] - 2026-12-06
 
 ### Added

@@ -244,6 +244,21 @@ function confirmBlock(email, p) {
   return '';
 }
 
+/**
+ * Why this proof may not be added to this payment through adminPaymentProof, or ''. A person (full admin) adds or replaces the
+ * proof only while the payment waits for a check; a super admin fixes a confirmed payment's proof with a reason (adminFixProof).
+ * Claude (the robot) may also add the first proof to a confirmed payment (the owner's decision, for payments recorded from the
+ * bank statement that another admin confirmed before the statement picture was attached). The robot never replaces or removes a
+ * proof, and never touches a rejected or undone payment.
+ */
+function proofAddBlock(p, robot) {
+  if (!p) return 'Payment not found.';
+  if (!robot) return p.status === 'to-check' ? '' : 'Proof can only be added while the payment is waiting for a check.';
+  if (!['to-check', 'confirmed'].includes(p.status)) return 'Claude (the robot) can only add a proof to a payment that is waiting for a check or confirmed, not to one that was rejected or undone.';
+  if (p.file) return 'Claude (the robot) can only add a proof to a payment that has none. A person can replace it.';
+  return '';
+}
+
 /** Paused: an active member whose registration fee is unpaid after the pay-by date. Worked out on the spot, so
  *  there is nothing to switch on or off: when an admin confirms the fee, the member is active again. */
 function isPaused(society, member, now = Date.now()) {
@@ -449,4 +464,4 @@ function thanksLink(societyName, member, payment) {
 
 /** The looks a society can choose as its default (the app's colours and pattern). */
 export const LOOKS = ['shweshwe', 'shweshwe-gold', 'sunrise', 'night'];
-export { undoPlan, whenMs, possibleDoubles, sameSlip, doubleOf, doubleNote, DOUBLE_DAYS, joinedInTime, owesAtClose, feeInUse, regPaid, sameAdmin, confirmBlock, isPaused, regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestReview, certNameFits, deathReason, requestStatusText, similarName, toMs, advanceCount, advanceRoom, creditRoom, overLimitNote, defaultItems, planFor, MAX_ADVANCE, allocate, ROUND, amountNote, fullyActive, saIdOk, holdsDue, thanksLink, missedWhileAway };
+export { undoPlan, whenMs, possibleDoubles, sameSlip, doubleOf, doubleNote, DOUBLE_DAYS, joinedInTime, owesAtClose, feeInUse, regPaid, sameAdmin, confirmBlock, proofAddBlock, isPaused, regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestReview, certNameFits, deathReason, requestStatusText, similarName, toMs, advanceCount, advanceRoom, creditRoom, overLimitNote, defaultItems, planFor, MAX_ADVANCE, allocate, ROUND, amountNote, fullyActive, saIdOk, holdsDue, thanksLink, missedWhileAway };

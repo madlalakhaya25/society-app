@@ -91,7 +91,12 @@ git. With no hash set, robot access is off. The local test stack (only) accepts 
   environment as `BP_ROBOT_KEY`. Switch off or change: unset or replace the secret.
 - It works only for a society that has a super admin, and shows as "Claude for <first name>" in payments and the log.
 - Allowed: read what a full admin reads; record a payment from the bank statement (`adminRecordFromStatement`, waits for a
-  check); add a proof to a payment that is waiting for a check and has none; look up what a member owes. Everything else is
+  check); add a proof to a payment that has none, while it is waiting for a check or after it was confirmed (`rules.proofAddBlock`);
+  look up what a member owes. On a confirmed payment it stores only the file, `fileHash` and who added it (`proofAddedBy`,
+  `proofAddedByEmail`, `proofAddedVia: 'robot:claude'`, `proofAddedAt`), with the log line "Added the proof of a payment
+  (confirmed)"; the status, amount, items, holds and credit do not change. It never replaces or removes a proof, never adds one to
+  a rejected or undone payment, and a picture already used as another payment's proof is refused (on a confirmed payment even
+  with `allowDup`). Full admins still add or replace a proof only while a payment waits for a check. Everything else is
   refused twice (`app.js` before the action, and `asAdmin` unless the action allows the robot): never confirm or reject, payouts,
   member or admin changes, or viewing as a member. For the two-admin rule, what it records or adds counts as done by the super
   admin it works for (`recordedVia` / `proofAddedVia` and `via` in the log mark that Claude did it), so that admin cannot confirm
