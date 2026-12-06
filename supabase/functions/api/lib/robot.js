@@ -4,8 +4,9 @@
 // itself is never in git. With no hash set, robot access is off.
 //
 // What the robot may do: read what a full admin reads, record a payment from the bank statement (it waits for a check, as
-// adminRecordFromStatement always does), and add a proof to a payment that is waiting for a check and has none. Nothing else:
-// never confirm or reject, never payouts, member or admin changes, or viewing as a member. Two locks keep it so: app.js refuses
+// adminRecordFromStatement always does), and add a proof to a payment that has none, while it waits for a check or after it was
+// confirmed (never to a rejected or undone one, and never replacing a proof: rules.proofAddBlock). Nothing else: never confirm or
+// reject, never payouts, member or admin changes, or viewing as a member. Two locks keep it so: app.js refuses
 // any action not listed in ROBOT_ACTIONS before it runs, and asAdmin (adminauth.js) refuses the robot unless the action itself
 // says it may ({ robot: true }). For the two-admin rule, what it records or adds counts as done by the super admin it works for
 // (adminauth.js asRobot, rules.confirmBlock), so a different admin always confirms it. It shows as "Claude for <owner>".

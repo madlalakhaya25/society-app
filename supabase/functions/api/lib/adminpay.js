@@ -235,21 +235,35 @@ export async function saveProof(sid, p, file, allowDup) {
 /**
  * Add the proof to a payment that is waiting for a check (for example a picture of the bank statement line, when it was
  * recorded from the statement or sent with no proof). Full admins; replacing a proof is allowed and logged. The same proof
- * already used on another payment is refused unless allowDup. Claude (the robot) may add a proof only where there is none.
+ * already used on another payment is refused unless allowDup. Claude (the robot) may add a proof only where there is none, also
+ * to a confirmed payment (rules.proofAddBlock). On a confirmed payment only the file and who added it are stored: its status,
+ * amount, items, holds and credit stay as they are.
  */
 export const adminPaymentProof = onCall(async (req) => {
   const { sid, no, file, allowDup } = req.data || {};
   const { admin } = await asAdmin(req, sid, { full: true, robot: true });
+  const robot = admin.robot === true;
   if (!/^P-\d{4,6}$/.test(String(no || ''))) fail('Payment not found.');
   const ref = db().doc(`societies/${sid}/payments/${no}`);
   const p = (await ref.get()).data();
-  if (!p) fail('Payment not found.');
-  if (p.status !== 'to-check') fail('Proof can only be added while the payment is waiting for a check.');
-  if (admin.robot && p.file) fail('Claude (the robot) can only add a proof to a payment that has none. A person can replace it.');
-  const { path, fileHash } = await saveProof(sid, p, file, allowDup);
-  await ref.update({ file: path, fileHash, proofAddedBy: admin.name, proofAddedByEmail: admin.email, proofAddedVia: admin.via || null, proofAddedAt: new Date() });
-  await log(sid, admin, p.file ? 'Replaced the proof of a payment' : 'Added the proof of a payment', `${no} ${p.bp}`);
-  return { ok: true, file: path };
+  // Nobody checks a confirmed payment again, so there the robot may not pass a possible duplicate.
+  const blockFor = (x) => rules.proofAddBlock(x, robot) || (robot && x.status === 'confirmed' && allowDup === true
+    ? 'This payment is already confirmed and nobody checks it again, so Claude (the robot) cannot add a proof that may be a duplicate. A person can do it.' : '');
+  if (blockFor(p)) fail(blockFor(p));
+  const { path, fileHash } = await saveProof(sid, p, file, allowDup).catch((e) => {
+    // Say plainly to the robot that this picture belongs to another payment (the words stay "Possible duplicate" first).
+    if (robot && /^Possible duplicate/.test(String(e.message))) fail(`${e.message} Claude (the robot) did not add it: use the picture of this payment's own statement line.`);
+    throw e;
+  });
+  // Written only if the payment still allows it (another admin may have decided it, or a proof arrived, while the file was saved).
+  const status = await db().runTransaction(async (tx) => {
+    const now = (await tx.get(ref)).data();
+    if (blockFor(now)) fail(blockFor(now));
+    tx.update(ref, { file: path, fileHash, proofAddedBy: admin.name, proofAddedByEmail: admin.email, proofAddedVia: admin.via || null, proofAddedAt: new Date() });
+    log(sid, admin, now.file ? 'Replaced the proof of a payment' : now.status === 'confirmed' ? 'Added the proof of a payment (confirmed)' : 'Added the proof of a payment', `${no} ${now.bp}`, tx);
+    return now.status;
+  });
+  return { ok: true, file: path, status };
 });
 
 /* ---------------- bank deposits that are not linked to a member ---------------- */

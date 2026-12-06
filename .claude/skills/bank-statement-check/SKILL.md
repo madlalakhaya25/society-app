@@ -94,8 +94,12 @@ first so the new payments are in it). Each picture shows the statement line cut 
 whole history: every bank line, the payment that covers it, payments with no bank line (cash, slips), and which claims are paid
 by what, so an admin can see why the money is for this claim and not a copy of an earlier one. Look at every picture.
 Then attach each picture to its payment:
-- **With the robot key:** `node tools/money/robot.mjs proof P-0101 "<folder>/P-0101 BP-0042 statement.png"` (one call per payment; only while it is
-  waiting for a check and has no proof yet). Admins then only open each payment and **Confirm**.
+- **With the robot key:** `node tools/money/robot.mjs proof P-0101 "<folder>/P-0101 BP-0042 statement.png"` (one call per payment;
+  only when the payment has no proof yet, while it is waiting for a check or after another admin already confirmed it). Admins
+  then only open each waiting payment and **Confirm**. On a confirmed payment only the picture is added (log: "Added the proof of
+  a payment (confirmed)"); nothing else about the payment, holds or credit changes. Refused, and left for a person: a payment
+  that already has a proof (the robot never replaces one), and a rejected or undone payment. "NOT added ... already the proof of
+  another payment" means the picture is wrong for this payment: stop and look, do not retry.
 - **Without it:** send the pictures to the admins; they open each payment, **Add proof** (the picture) and **Confirm**.
 
 ## 7. Telling the owner and the admins
