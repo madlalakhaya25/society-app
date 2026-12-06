@@ -11,3 +11,25 @@
 
 ## Data
 - Never put real member data in the repo, tests or screenshots; test data is invented.
+
+## Agents, skills and models (pick automatically, no need to ask)
+Match the request to a row and use that agent (in `.claude/agents/`) without waiting to be told. Each agent already sets its model
+and effort and loads the skills it needs. Simple one-line answers can be done directly.
+
+| The request is about | Agent | Model · effort |
+|---|---|---|
+| A post, announcement, reminder or marketing for members or new members | `member-comms` | Sonnet · medium |
+| A death, grief, hardship, a complaint, or a member who cannot pay | `bereavement-care` | Opus · high |
+| Steps, procedures or messages for admins | `admin-comms` | Sonnet · medium |
+| Rules, money flow, holds, waiting periods, growth, "come up with options" | `strategist` | Opus · high |
+| Checking anything before it is posted or sent | `fact-checker` | Sonnet · high |
+| Numbers from the live data (aggregates only) | `data-analyst` | Sonnet · medium |
+| Translating member text (zu, xh, st, tn) | `translator` | Sonnet · medium |
+| "Can members/admins do X?" about the app | `app-explainer` | Haiku · low |
+| Changing the app (web/, supabase/, tests/) | `app-developer` | Opus · high |
+
+Skills (in `.claude/skills/`): `society-facts` (checked facts and words to avoid, load before writing anything people read),
+`whatsapp-message`, `letterhead-post` (themed pictures and Status videos with `tools/posts/`), `safe-data-query`, `release`.
+
+Usual chains: a member post = `member-comms` (+ `letterhead-post`) then `fact-checker`; a rule change = `strategist`, then
+`member-comms` for the announcement, then `fact-checker`; a feature = `app-developer`, then `translator` for new member text.
