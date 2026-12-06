@@ -2,6 +2,23 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.6.0] - 2026-12-06
+
+### Added
+- **One admin, one decision.** Opening a payment to decide it makes it yours for 10 minutes. On a laptop that is the payment shown on the right; on a phone it is the moment you touch its card (the proof, Read the proof, Reject or the slide). Another admin sees "... is checking this" with the time, and cannot confirm or reject it until the 10 minutes are up; then they can take it over by opening it. The owner (super admin) can take a payment over at any time with **Take it over**, and must say why. Every take-over is in the log ("Took over a payment"). Moving to another payment on a laptop gives the last one back.
+- **A possible double must be decided before Confirm.** The server now refuses Confirm while the payment may be the same money as an earlier one: the same member and amount within 2 days (or the same paid date), the same proof file, or the same slip (also on another member's payment). The payment card says "Held" with an **Open Doubles** button instead of the slide. On the Doubles page, choose "Both are real", or reject or undo one; then confirm. The earlier payment of a pair is never held back by a later one.
+- **A second payment that becomes paid ahead needs proof.** When a member pays about the same amount again within 3 days and it would become money paid ahead, "Both are real" needs a reason and the bank statement line of the second payment (date, amount and reference). The line is kept with the decision and in the log. A similar-looking slip picture on its own never holds a payment back.
+- **Members are never refused.** A member's own upload that looks like a double is saved as always, and held until an admin decides on the Doubles page. In My payments it shows "Being checked with your other payment", with a line saying they do not need to send it again.
+
+### Changed
+- The Doubles page lists pairs across members when they share a proof file or slip (one slip for two members), shows which payment each pair is holding back first, and shows the bank line in Done.
+- Recording a payment that would be paid ahead within 3 days of about the same amount now asks "Same money?" first, as other possible doubles do; "Save anyway" saves it held.
+- Claude (the robot) is unchanged: it cannot confirm, claim or take over a payment, or decide a double. What it records is held by the same rules and still counts as the owner's, so a different admin confirms it.
+
+### Notes
+- New member page text ("Being checked with your other payment" and the line under it) in isiZulu, isiXhosa, Sesotho and Setswana is a draft and needs checking by first-language speakers.
+- Payments decided before this release are unchanged; only waiting payments can be held.
+
 ## [2.5.1] - 2026-12-06
 
 ### Changed

@@ -10,15 +10,17 @@ import { asAdmin, log, withMember, nextNo } from './adminauth.js';
 import { openCallsOldestFirst, owesOpen, payOpenFromCredit, applyCredit } from './admincalls.js';
 
 /* ---------------- possible doubles: the list, "both are real", and undo ---------------- */
-const pairKey = (a, b) => [a, b].sort().join('+');
-const LIVE = ['confirmed', 'to-check'];
-const dblRow = (x) => ({ no: x.no, amount: Number(x.amount), paidOn: x.paidOn || '', items: x.items || [], by: x.recordedByName || 'the member',
+const { pairKey, LIVE } = rules;
+const dblRow = (x) => ({ no: x.no, bp: x.bp, amount: Number(x.amount), paidOn: x.paidOn || '', items: x.items || [], by: x.recordedByName || 'the member',
   status: x.status, at: rules.whenMs(x.receivedAt) || null, file: x.file || '' });
 
 /**
- * Full admins: every pair of payments that may be the same money (rules.possibleDoubles: the same member and amount, within 2 days
- * or paid on the same date), worked out from all payments so older pairs show too. A pair an admin has dealt with ("both are
- * real", or one undone) is kept in doubleChecks and listed under done.
+ * Full admins: every pair of payments that may be the same money, worked out from all payments so older pairs show too:
+ * rules.possibleDoubles (the same member and amount, within 2 days or paid on the same date), and every pair that stops a confirm
+ * (rules.doubleStops, 2.6.0: also the same proof file or slip on another member's payment, and paid ahead within 3 days of about
+ * the same amount). stops: the waiting payment(s) of the pair that cannot be confirmed until it is decided; line: "Both are real"
+ * needs a reason and the bank line. A pair an admin has dealt with ("both are real", or one undone) is kept in doubleChecks and
+ * listed under done.
  */
 export const adminDoubles = onCall(async (req) => {
   const { sid } = req.data || {};
@@ -26,36 +28,65 @@ export const adminDoubles = onCall(async (req) => {
   const pays = (await db().collection(`societies/${sid}/payments`).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data()); // all of them, not the first 1000
   const checks = (await db().collection(`societies/${sid}/doubleChecks`).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data());
   const seen = new Set(checks.map((c) => c.key));
-  const byBp = {};
-  for (const p of pays) (byBp[p.bp] = byBp[p.bp] || []).push(p);
-  const open = [];
-  for (const list of Object.values(byBp)) {
-    for (const p of list) {
-      if (!LIVE.includes(p.status)) continue;
-      for (const q of rules.possibleDoubles(p, list)) {
-        const key = pairKey(p.no, q.no);
-        if (!(p.no < q.no) || !LIVE.includes(q.status) || seen.has(key)) continue;
-        open.push({ key, bp: p.bp, member: p.member || q.member || '', sameFile: !!(p.fileHash && p.fileHash === q.fileHash), a: dblRow(p), b: dblRow(q) });
-      }
-    }
+  const byBp = {}, byHash = {}, byNo = {};
+  for (const p of pays) {
+    (byBp[p.bp] = byBp[p.bp] || []).push(p); byNo[p.no] = p;
+    if (p.fileHash) (byHash[p.fileHash] = byHash[p.fileHash] || []).push(p);
   }
+  // Members whose waiting payments may become paid ahead (what is already paid decides it).
+  const waitBps = [...new Set(pays.filter((p) => p.status === 'to-check').map((p) => p.bp))].filter((bp) => /^BP-\d{4,6}$/.test(String(bp || '')));
+  const members = Object.fromEntries((waitBps.length ? await db().getAll(...waitBps.map((bp) => db().doc(`societies/${sid}/members/${bp}`))) : [])
+    .filter((s) => s.exists).map((s) => [s.data().bp, s.data()]));
+  const pairs = new Map();
+  const add = (p, q, kinds, line, stop) => {
+    const key = pairKey(p.no, q.no);
+    if (!LIVE.includes(p.status) || !LIVE.includes(q.status) || seen.has(key)) return;
+    const [a, b] = p.no < q.no ? [p, q] : [q, p];
+    const x = pairs.get(key) || { key, bp: a.bp, member: a.member || b.member || '', sameFile: !!(a.fileHash && a.fileHash === b.fileHash), a: dblRow(a), b: dblRow(b), kinds: [], line: false, stops: [] };
+    kinds.forEach((k) => { if (!x.kinds.includes(k)) x.kinds.push(k); });
+    x.line = x.line || line;
+    if (stop && stop.status === 'to-check' && !x.stops.includes(stop.no)) x.stops.push(stop.no);
+    pairs.set(key, x);
+  };
+  for (const list of Object.values(byBp)) for (const p of list) if (LIVE.includes(p.status)) for (const q of rules.possibleDoubles(p, list)) add(p, q, ['double'], false, null);
+  for (const p of pays) {
+    if (!LIVE.includes(p.status)) continue;
+    const ctx = { mine: byBp[p.bp] || [], sameFile: byHash[p.fileHash] || [], linked: (p.doubles || []).map((d) => byNo[d && d.no]).filter(Boolean), member: members[p.bp] || {}, done: seen };
+    for (const s of rules.doubleStops(p, ctx)) add(p, byNo[s.no], s.kinds, s.line, p);
+  }
+  const open = [...pairs.values()];
   const last = (x) => Math.max(x.a.at || 0, x.b.at || 0);
-  open.sort((x, y) => last(y) - last(x));
+  open.sort((x, y) => (y.stops.length ? 1 : 0) - (x.stops.length ? 1 : 0) || last(y) - last(x)); // the ones stopping a confirm first
   const done = checks.sort((x, y) => rules.toMs(y.at) - rules.toMs(x.at)).slice(0, 60)
-    .map((c) => ({ key: c.key, bp: c.bp, member: c.member || '', pair: c.pair || [], decision: c.decision, undone: c.undone || '', reason: c.reason || '', by: c.by || '', at: rules.toMs(c.at) || null, proof: c.proof || '' }));
-  return { open, done, days: rules.DOUBLE_DAYS };
+    .map((c) => ({ key: c.key, bp: c.bp, member: c.member || '', pair: c.pair || [], decision: c.decision, undone: c.undone || '', reason: c.reason || '', line: c.line || '', by: c.by || '', at: rules.toMs(c.at) || null, proof: c.proof || '' }));
+  return { open, done, days: rules.DOUBLE_DAYS, secondDays: rules.SECOND_DAYS };
 });
 
-/** Full admins: a possible double is two real payments. The pair leaves the list, with who said so. */
+/**
+ * Full admins: a possible double is two real payments. The pair leaves the list, with who said so, and a payment it was holding
+ * can be confirmed. Two payments of different members only when they share the proof file or slip (one slip paying for two
+ * members). When one of them becomes paid ahead within 3 days of the other (rules.doubleStops 'second'), the reason and the bank
+ * statement line for the second payment are required (2.6.0).
+ */
 export const adminDoubleKeep = onCall(async (req) => {
-  const { sid, a, b, note } = req.data || {};
+  const { sid, a, b, note, line } = req.data || {};
   const { admin } = await asAdmin(req, sid, { full: true });
   if (![a, b].every((x) => /^P-\d{4,6}$/.test(String(x || ''))) || a === b) fail('Choose two payments.');
   const [pa, pb] = await Promise.all([a, b].map(async (n) => (await db().doc(`societies/${sid}/payments/${n}`).get()).data()));
-  if (!pa || !pb || pa.bp !== pb.bp) fail('These two payments are not for the same member.');
+  if (!pa || !pb) fail('Payment not found.');
+  const linked = (x, y) => (x.doubles || []).some((d) => d && d.no === y.no);
+  const shared = !!(pa.fileHash && pa.fileHash === pb.fileHash) || linked(pa, pb) || linked(pb, pa);
+  if (pa.bp !== pb.bp && !shared) fail('These two payments are not for the same member.');
   const key = pairKey(a, b), why = String(note || '').replace(/\s+/g, ' ').trim().slice(0, 160);
-  await db().doc(`societies/${sid}/doubleChecks/${key}`).set({ key, pair: [a, b].sort(), bp: pa.bp, member: pa.member || '', decision: 'both-real', reason: why, by: admin.name, byEmail: admin.email, at: new Date() });
-  await log(sid, admin, 'Both payments are real', `${a} and ${b} (${pa.bp} R${pa.amount})${why ? ': ' + why : ''}`);
+  const bank = String(line || '').replace(/\s+/g, ' ').trim().slice(0, 200);
+  // Does either payment become paid ahead within 3 days of the other? Then say why, with the bank line of the second payment.
+  const bps = [...new Set([pa.bp, pb.bp])];
+  const ms = Object.fromEntries((await db().getAll(...bps.map((bp) => db().doc(`societies/${sid}/members/${bp}`)))).filter((s) => s.exists).map((s) => [s.data().bp, s.data()]));
+  const needLine = [[pa, pb], [pb, pa]].some(([x, y]) => rules.doubleStops(x, { mine: [y], member: ms[x.bp] || {} }).some((s) => s.line));
+  if (needLine && why.length < 3) fail('Say why both are real (for example "member paid ahead with a second slip").');
+  if (needLine && bank.length < 6) fail('Copy the bank statement line of the second payment (date, amount and reference), so the money is on the statement twice.');
+  await db().doc(`societies/${sid}/doubleChecks/${key}`).set({ key, pair: [a, b].sort(), bp: pa.bp, ...(pa.bp !== pb.bp ? { bps: [pa.bp, pb.bp].sort() } : {}), member: pa.member || '', decision: 'both-real', reason: why, ...(bank ? { line: bank } : {}), by: admin.name, byEmail: admin.email, at: new Date() });
+  await log(sid, admin, 'Both payments are real', `${a} and ${b} (${pa.bp === pb.bp ? pa.bp : pa.bp + ', ' + pb.bp} R${pa.amount})${why ? ': ' + why : ''}${bank ? ' · bank line: ' + bank : ''}`.slice(0, 500));
   return { ok: true };
 });
 

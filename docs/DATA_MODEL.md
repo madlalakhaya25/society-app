@@ -19,6 +19,7 @@ societies/{sid}                      Society profile and settings (name, cap, fe
   calls/{callId}                     Contribution calls (one per death), who has paid
   requests/{requestNo}               Support requests (claims), two-admin approve and pay
   approvals/{id}                     Family changes waiting for an admin
+  doubleChecks/{P-a+P-b}             A possible double an admin decided: "both are real" (with why, and the bank line when needed) or one undone
   admins/{email}                     Admin: name, role (full | limited), privacy acceptance, super (true: super admin, set by data only)
   robotCalls/{autoId}                One line per call by Claude (the robot): when, which action, about what, allowed or refused
   log/{autoId}                       Admin activity log (never edited, never deleted)
@@ -44,6 +45,17 @@ societies/{sid}                      Society profile and settings (name, cap, fe
 
 Why the family list is inside the member document: a member lookup is then a single read
 (fast and inside the free quota), and a family can never be half-saved.
+
+## One admin, one decision (payments, 2.6.0)
+
+Fields on `payments/{paymentNo}` and `doubleChecks/{key}` that keep two admins from deciding the same money twice:
+
+| Field | Type | Meaning |
+|---|---|---|
+| payments.checking | map or null | `{ by, email, at, until }`: the admin who opened the payment to decide it. Theirs until `until` (10 minutes); written in a transaction, so of two admins opening it at once exactly one gets it. Given back with `release`; after `until` another admin takes it by opening it; the super admin can take it over earlier with a reason (log: "Took over a payment"). |
+| payments.held | map | `{ at, pairs: [paymentNo], kinds, line }`: when it was saved, it looked like the same money as these earlier payments (`kinds`: `double` same member and amount within 2 days or the same paid date, `file` the same proof file, `slip` the same slip, `second` paid ahead within 3 days of about the same amount). `line: true`: "Both are real" needs the bank line. Shown to the admin and the member; the server works it out again at Confirm. |
+| doubleChecks.line | string | The bank statement line of the second payment, required when the pair is `second`. |
+| doubleChecks.bps | array | Both members' BP numbers, when one slip or file paid for two members. |
 
 ## Secret codes
 
@@ -128,6 +140,12 @@ retention schedule.
 ## Rules enforced by the server
 
 - Payments: full admins only; cash recorded by an admin is confirmed by a different admin.
+- One admin, one decision (2.6.0): Confirm and Reject are refused while another admin holds the payment's 10-minute claim.
+  Confirm is also refused while the payment may be the same money as an earlier live payment (the same member and amount within
+  2 days or the same paid date, the same proof file, the same slip, or paid ahead within 3 days of about the same amount) until an
+  admin decides on the Doubles page: "Both are real" (with a reason and the bank line for paid ahead within 3 days), or reject or
+  undo one. A similar slip picture alone never holds a payment. A member's upload is never refused for this; it is saved and held.
+  Claude (the robot) cannot claim, take over, confirm or decide a double.
 - Family changes: whoever keyed a change in cannot approve it; only full admins remove people.
 - Support requests: full admins approve (after phoning, with a valid 13-digit ID, no duplicate ID);
   a different admin marks it paid, with the bank reference. Approval opens a contribution call.

@@ -138,12 +138,15 @@ test('every forbidden action is refused for the robot key', async () => {
     adminViewAs: { bp: 'BP-0003' }, adminFixPaidDate: { no, paidOn: '2026-12-01', reason: 'robot try' }, adminFixProof: { no, file: freshPdf(), reason: 'robot try' },
     adminMoveBankLine: { from: no, to: 'P-0001', reason: 'robot try' }, adminReopenPayment: { no, reason: 'robot try' }, adminSettleLines: { undo: 'pay-P-0001' },
     adminFileLink: { path: `societies/${SID}/payments/${no}/x.pdf` }, submitPayment: { amount: 75 }, adminActivate: {},
+    // One admin, one decision (2.6.0): the robot never claims a payment, takes one over, or clears a possible double.
+    adminChecking: { no }, adminDoubleKeep: { a: 'P-0001', b: no, note: 'robot try', line: '02/12/2026 robot try 75.00' }, adminDoubles: {},
   };
   for (const [fn, data] of Object.entries(tries)) {
     const e = await R.call(fn, { sid: SID, ...data }).catch((x) => x);
     assert.strictEqual(e.code, 'permission-denied', `${fn} was not refused: ${e.message || JSON.stringify(e)}`);
   }
   assert.strictEqual((await doc(`payments/${no}`)).status, 'to-check', 'nothing changed');
+  assert.ok(!(await doc(`payments/${no}`)).checking, 'not claimed by the robot');
   assert.strictEqual((await doc('members/BP-0003')).name, 'Member3');
   assert.strictEqual(await readDoc(`societies/${SID}/admins/new@test.local`), null);
 });

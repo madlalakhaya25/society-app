@@ -2,7 +2,7 @@
 // Paying contributions in advance: up to 6 are held as credit once an admin confirms.
 import test from 'node:test';
 import assert from 'node:assert';
-import { client, seed, readDoc, codeHash, newSid, adminToken, errOf, freshPdf } from './helpers.mjs';
+import { client, seed, readDoc, codeHash, newSid, adminToken, errOf, freshPdf, bothReal } from './helpers.mjs';
 
 const SID = newSid('adv');
 const E = `a-${SID.slice(-6)}@test.local`;
@@ -29,6 +29,10 @@ test('advance payments become credit, never more than 6 contributions at once', 
   assert.strictEqual((await readDoc(`societies/${SID}/members/BP-0001`)).credit, 225);
   assert.match(await errOf(pay(4, 300)), /at most 6/);   // 3 held + 4 > 6
   const p2 = await pay(3, 225);
+  // R225 paid ahead again, the same day: saved and held until an admin says why both are real, with the bank line (2.6.0).
+  assert.strictEqual(p2.held, true);
+  assert.match(await errOf(A.call('adminDecidePayment', { sid: SID, no: p2.payNo, decision: 'confirmed' })), /becomes paid ahead within 3 days/);
+  await bothReal(A, SID, p2.payNo, '23/11/2026 BP0001 ONE 225.00');
   await A.call('adminDecidePayment', { sid: SID, no: p2.payNo, decision: 'confirmed' });
   assert.strictEqual((await readDoc(`societies/${SID}/members/BP-0001`)).credit, 450);
   assert.match(await errOf(pay(1, 75)), /at most 6/);

@@ -94,3 +94,15 @@ export async function wipe(sid) {
   const r = await fetch(`${URL_}/rest/v1/docs?path=like.${encodeURIComponent(`societies/${sid}`)}*`, { method: 'DELETE', headers: { apikey: SERVICE, Authorization: `Bearer ${SERVICE}` } });
   if (!r.ok) throw new Error('wipe failed ' + r.status + ' ' + await r.text());
 }
+
+/**
+ * One admin, one decision (2.6.0): a payment that may be the same money as an earlier one waits until an admin decides on the
+ * Doubles page. Here the admin decides "both are real" for every pair holding this payment back, as after checking the bank
+ * (with the bank line where it is needed), so a test can then confirm it.
+ */
+export async function bothReal(admin, sid, no, line = '02/12/2026 TEST BANK LINE 75.00') {
+  const r = await admin.call('adminDoubles', { sid });
+  const pairs = r.open.filter((x) => (x.stops || []).includes(no));
+  if (!pairs.length) throw new Error(`nothing on the Doubles page holds ${no}`);
+  for (const x of pairs) await admin.call('adminDoubleKeep', { sid, a: x.a.no, b: x.b.no, note: 'Both are on the bank statement', ...(x.line ? { line } : {}) });
+}

@@ -2,7 +2,7 @@
 // End-to-end admin journeys against the local Supabase stack (made-up data only).
 import test from 'node:test';
 import assert from 'node:assert';
-import { client, seed, readDoc, codeHash, newSid, adminToken, errOf, PDF, freshPdf } from './helpers.mjs';
+import { client, seed, readDoc, codeHash, newSid, adminToken, errOf, PDF, freshPdf, bothReal } from './helpers.mjs';
 
 const SID = newSid('admin');
 const A = client(), B = client(), C = client(), M = client();
@@ -121,6 +121,9 @@ test('support request: approve opens a contribution; a different admin pays; 48-
   assert.ok(!(await readDoc(`societies/${SID}/members/BP-0090`)).onHold, 'registration not paid: not on hold');
   await seed({ [`societies/${SID}/members/BP-0090`]: { status: 'left' } }, true);
   const { payNo } = await M.call('submitPayment', { items: [callId], amount: 65, paidOn: '2026-11-20', method: 'EFT', file: freshPdf() });
+  // R65 again a day after the R65 registration: a possible double, so it waits until an admin decides on the Doubles page (2.6.0).
+  assert.match(await errOf(B.call('adminDecidePayment', { sid: SID, no: payNo, decision: 'confirmed' })), new RegExp(`^${payNo} may be the same money as P-\\d+ \\(BP-0001, R65: same amount\\)\\. Decide on the Doubles page first`));
+  await bothReal(A, SID, payNo);
   await B.call('adminDecidePayment', { sid: SID, no: payNo, decision: 'confirmed' });
   assert.ok(!(await readDoc(`societies/${SID}/members/BP-0001`)).onHold, 'paying lifts the hold');
   assert.match(await errOf(B.call('adminPayoutPrepare', { sid: SID, no: requestNo, amount: 100, paidTo: 'Thandi Testone', account: 'Capitec 1234567890' })), /at most R65/);
@@ -157,6 +160,7 @@ test('cash: the admin who recorded it cannot confirm it', async () => {
   assert.match(await errOf(A.call('adminRecordCash', { sid: SID, bp: 'BP-0001', items: ['L-9000'], amount: 65, paidOn: '2026-11-20' })), /Possible duplicate: BP-0001 already has P-\d+ for R65 \(from the member, less than an hour ago\)\. Same slip\?/);
   const { payNo } = await A.call('adminRecordCash', { sid: SID, bp: 'BP-0001', items: ['L-9000'], amount: 65, paidOn: '2026-11-20', allowDup: true });
   assert.match(await errOf(A.call('adminDecidePayment', { sid: SID, no: payNo, decision: 'confirmed' })), /different admin/);
+  await bothReal(B, SID, payNo);
   await B.call('adminDecidePayment', { sid: SID, no: payNo, decision: 'confirmed' });
 });
 
@@ -169,6 +173,7 @@ test('EFT for a member: the admin adds the proof the member sent; without it not
   assert.match(p.file, new RegExp(`payments/${payNo}/${payNo} BP-0001\\.pdf$`));
   assert.match(p.checks, /bank statement/);
   assert.match(await errOf(A.call('adminDecidePayment', { sid: SID, no: payNo, decision: 'confirmed' })), /different admin/);
+  await bothReal(B, SID, payNo);
   await B.call('adminDecidePayment', { sid: SID, no: payNo, decision: 'confirmed' });
 });
 
@@ -176,6 +181,9 @@ test('an advance confirmed after a contribution opened pays that contribution st
   await seed({ [`societies/${SID}/calls/L-9002`]: { id: 'L-9002', open: true, person: 'Test Person Three', amount: 65, openedAt: new Date(), due: new Date(Date.now() + 48 * 36e5) } });
   const before = Number((await readDoc(`societies/${SID}/members/BP-0001`)).credit || 0);
   const { payNo } = await A.call('adminRecordCash', { sid: SID, bp: 'BP-0001', items: ['ADV1'], amount: 65, paidOn: '2026-11-28', method: 'EFT', file: { type: 'application/pdf', data: PDF }, allowDup: true });
+  // Paid ahead minutes after another R65: "Both are real" needs why and the bank line (2.6.0).
+  assert.match(await errOf(B.call('adminDecidePayment', { sid: SID, no: payNo, decision: 'confirmed' })), /becomes paid ahead within 3 days\)[^.]*\. Decide on the Doubles page first: "Both are real" with why and the bank line/);
+  await bothReal(B, SID, payNo, '28/11/2026 BP0001 MEMBER 65.00');
   await B.call('adminDecidePayment', { sid: SID, no: payNo, decision: 'confirmed' });
   const m = await readDoc(`societies/${SID}/members/BP-0001`);
   assert.strictEqual(m.calls['L-9002'], 'credit');

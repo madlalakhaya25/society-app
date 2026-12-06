@@ -514,4 +514,6 @@ export default {
   "Viewing as {bp} (read only)": "O leba jaaka {bp} (go bala fela)",
   "Viewing as {bp} has ended. Open it again from the admin page.": "Go leba jaaka {bp} go fedile. E bule gape mo tsebeng ya batsamaisi.",
   "Viewing as a member is read only. Nothing can be changed.": "Go leba jaaka leloko ke go bala fela. Ga go sepe se se ka fetolwang.",
+  "Being checked with your other payment": "E tlhatlhobiwa mmogo le tuelo ya gago e nngwe",
+  "Payment {no} (R{amount}) arrived. It looks like another payment of yours, so an admin is checking both. You do not need to send it again.": "Tuelo {no} (R{amount}) e fitlhile. E tshwana le tuelo e nngwe ya gago, ka jalo motsamaisi o tlhatlhoba tsotlhe tse pedi. Ga o tlhoke go e romela gape.",
 };

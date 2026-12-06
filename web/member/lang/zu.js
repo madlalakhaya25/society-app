@@ -514,4 +514,6 @@ export default {
   "Viewing as {bp} (read only)": "Ubuka njenge-{bp} (ukufunda kuphela)",
   "Viewing as {bp} has ended. Open it again from the admin page.": "Ukubuka njenge-{bp} kuphelile. Kuvule futhi ekhasini labaphathi.",
   "Viewing as a member is read only. Nothing can be changed.": "Ukubuka njengelungu kungokufunda kuphela. Akukho okungashintshwa.",
+  "Being checked with your other payment": "Kuhlolwa kanye nenye inkokhelo yakho",
+  "Payment {no} (R{amount}) arrived. It looks like another payment of yours, so an admin is checking both. You do not need to send it again.": "Inkokhelo {no} (R{amount}) ifikile. Ifana nenye inkokhelo yakho, ngakho umphathi uhlola zombili. Akudingeki uyithumele futhi.",
 };

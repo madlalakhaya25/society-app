@@ -3,7 +3,7 @@
 // Made-up data only.
 import test from 'node:test';
 import assert from 'node:assert';
-import { client, seed, readDoc, newSid, adminToken, errOf, freshPdf } from './helpers.mjs';
+import { client, seed, readDoc, newSid, adminToken, errOf, freshPdf, bothReal } from './helpers.mjs';
 
 const SID = newSid('super');
 const tag = SID.slice(-6);
@@ -101,6 +101,9 @@ test('re-open a rejected payment: it waits for a check again, and the admin who 
   assert.match(await errOf(A.call('adminDecidePayment', { sid: SID, no: r.payNo, decision: 'confirmed' })), /You recorded this cash yourself/, 'the one who recorded it still cannot');
   await seed({ [`societies/${SID}/admins/x-${tag}@test.local`]: { email: `x-${tag}@test.local`, name: 'Admin X', role: 'full' } });
   const X = client(); X.asAdmin(await adminToken(`x-${tag}@test.local`)); await X.call('adminAcceptPopia', { sid: SID, agree: true });
+  // BP-0002 had another R75 confirmed minutes ago: decided on the Doubles page first (2.6.0).
+  assert.match(await errOf(X.call('adminDecidePayment', { sid: SID, no: r.payNo, decision: 'confirmed' })), /may be the same money as/);
+  await bothReal(X, SID, r.payNo, '04/12/2026 BP0002 MEMBER2 75.00');
   await X.call('adminDecidePayment', { sid: SID, no: r.payNo, decision: 'confirmed' });
   assert.strictEqual((await doc(`payments/${r.payNo}`)).status, 'confirmed');
   assert.match(await errOf(S.call('adminReopenPayment', { sid: SID, no: r.payNo, reason: 'again' })), /is confirmed\. Use "Undo"/);

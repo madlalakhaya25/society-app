@@ -247,7 +247,9 @@ function payStatLine(all) {
   const done = all.find((p) => p.status === 'confirmed' && Date.now() - ms(p.decidedAt) < 7 * 864e5);
   const p = wait || done;
   if (!p) return '';
-  const text = wait ? t('Payment {no} (R{amount}) arrived and is being checked. You do not need to send it again.', { no: p.no, amount: p.amount })
+  // Held (2.6.0): it may be the same money as another payment of theirs, so an admin checks both before confirming it.
+  const text = wait && wait.held ? t('Payment {no} (R{amount}) arrived. It looks like another payment of yours, so an admin is checking both. You do not need to send it again.', { no: p.no, amount: p.amount })
+    : wait ? t('Payment {no} (R{amount}) arrived and is being checked. You do not need to send it again.', { no: p.no, amount: p.amount })
     : t('Thank you! Payment {no} (R{amount}) is confirmed.', { no: p.no, amount: p.amount });
   return `<span class="st-pay ${wait ? 'wait' : 'ok'}">${esc(text)}</span>`;
 }
@@ -821,7 +823,7 @@ async function renderHistory() {
   };
   // A stacked list, not a table: a table squeezes the columns on a phone (and more so with large text), so words broke mid-word.
   $('hist-list').innerHTML = all.length
-    ? `<div class="plist">${all.map((p) => `<div class="prow"><div class="pl"><b>${esc(p.no)}</b><b class="pamt">R${esc(p.amount)}</b></div><div class="pfor">${esc(p.credit ? t('Contribution {id}', { id: p.no }) : forTxt(p))}${appliedTxt(p)}${p.recordedBy ? ' · ' + esc(t('An admin recorded it for you')) : ''}</div><div class="pl"><span class="muted">${esc(p.paidOn || '')}</span><span class="pst ${esc(p.status)}">${esc(p.credit ? t('Paid from money paid ahead') : t(label[p.status] || sc(p.status)))}</span></div></div>`).join('')}</div>`
+    ? `<div class="plist">${all.map((p) => `<div class="prow"><div class="pl"><b>${esc(p.no)}</b><b class="pamt">R${esc(p.amount)}</b></div><div class="pfor">${esc(p.credit ? t('Contribution {id}', { id: p.no }) : forTxt(p))}${appliedTxt(p)}${p.recordedBy ? ' · ' + esc(t('An admin recorded it for you')) : ''}</div><div class="pl"><span class="muted">${esc(p.paidOn || '')}</span><span class="pst ${esc(p.status)}">${esc(p.credit ? t('Paid from money paid ahead') : p.status === 'to-check' && p.held ? t('Being checked with your other payment') : t(label[p.status] || sc(p.status)))}</span></div></div>`).join('')}</div>`
     : `<div class="empty"><span class="eic" aria-hidden="true"><svg class="i"><use href="#i-receipt"/></svg></span><p>${esc(t('No payments yet.'))}</p><button class="btn btn2" type="button" data-go="pay">${esc(t('Pay a contribution'))}</button></div>`;
   const cl = (ME.creditLog || []).slice().reverse();
   if (cl.length || Number(ME.credit) > 0) {

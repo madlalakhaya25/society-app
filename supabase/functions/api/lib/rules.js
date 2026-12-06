@@ -90,6 +90,99 @@ function doubleNote(list) {
   return (list || []).map((d) => `Possible double of ${d.no} (R${d.amount}, ${d.by === 'the member' ? 'from the member' : 'recorded by ' + d.by}, ${d.status === 'confirmed' ? 'confirmed' : 'waiting for a check'})`).join('; ');
 }
 
+/* ---------------- one admin, one decision (2.6.0) ---------------- */
+
+/** The key of a pair of payments on the Doubles page (doubleChecks/<key>): the two numbers, sorted, joined with "+". */
+const pairKey = (a, b) => [a, b].sort().join('+');
+/** Payments that still count: waiting for a check or confirmed (not rejected or undone). */
+const LIVE = ['to-check', 'confirmed'];
+
+/** How long an admin's claim on a payment lasts. Opening a payment claims it; another admin can take it over after this. */
+const CLAIM_MIN = 10;
+/** When a claim ends: its stored end, or 10 minutes after it was made (marks from before 2.6.0 have no end). */
+const claimEnd = (c) => whenMs(c && c.until) || (whenMs(c && c.at) + CLAIM_MIN * 60e3);
+/**
+ * Who holds a payment now, for the admin with this email. c: the payment's checking mark { by, email, at, until }.
+ * 'free': nobody; 'mine'; 'other': another admin, still within the 10 minutes; 'lapsed': another admin's claim has run out,
+ * so anyone may take it.
+ */
+function claimState(c, email, now = Date.now()) {
+  if (!c || !c.email) return 'free';
+  if (c.email === email) return 'mine';
+  return now < claimEnd(c) ? 'other' : 'lapsed';
+}
+/** Why this admin may not decide this payment now (another admin holds it), or ''. */
+function claimBlock(email, p, now = Date.now()) {
+  if (!p || claimState(p.checking, email, now) !== 'other') return '';
+  const since = Math.max(0, Math.round((now - whenMs(p.checking.at)) / 60e3)), left = Math.max(1, Math.ceil((claimEnd(p.checking) - now) / 60e3));
+  return `${p.checking.by} is checking this payment (since ${since} min). Ask them, or wait ${left} min: then you can take it over.`;
+}
+
+/** How close in time a second payment of about the same amount must be to need a reason and its bank line (when it becomes credit). */
+const SECOND_DAYS = 3;
+/** Received before p (the same moment: the lower number first). A payment being saved now has no number and comes last. */
+function before(x, p) {
+  const a = whenMs(x.receivedAt), b = whenMs(p.receivedAt) || Date.now();
+  if (a && a !== b) return a < b;
+  return !!p.no && String(x.no) < String(p.no);
+}
+/** Days between two yyyy-mm-dd dates (Infinity when one is missing). */
+const dayGap = (a, b) => (/^\d{4}-\d\d-\d\d$/.test(String(a)) && /^\d{4}-\d\d-\d\d$/.test(String(b)) ? Math.abs(Date.parse(a) - Date.parse(b)) / DAY : Infinity);
+/**
+ * Would this payment become (or did it become) money paid ahead? Confirmed: it gave credit. Waiting: it is for contributions in
+ * advance, its plan keeps more than R5 as credit, or what it pays is already paid (so the money would become credit).
+ */
+function aheadNow(p, member = {}) {
+  if (!p) return false;
+  if (p.status === 'confirmed') return Number((p.applied || {}).credit || 0) > ROUND;
+  if (advanceCount(p.items)) return true;
+  if (p.plan && Number(p.plan.credit || 0) > ROUND) return true;
+  const paid = (member && member.calls) || {};
+  return (p.items || []).some((it) => (it === 'REG' ? regPaid(member || {}) : /^L-\d+$/.test(String(it)) && !!paid[it]));
+}
+/**
+ * Earlier payments of the same member, of about the same amount (R5 either way), received within 3 days or paid within 3 days of
+ * p, not rejected or undone. When p would become paid ahead, these are what made 11 of the 12 doubles in 2026: the second copy
+ * quietly became credit. Only the earlier ones: the first payment is never the second one.
+ */
+function secondPayments(p, others, days = SECOND_DAYS) {
+  const at = whenMs(p.receivedAt) || Date.now(), amt = Number(p.amount);
+  return (others || []).filter((x) => x && x.no !== p.no && LIVE.includes(x.status) && x.bp === p.bp && Math.abs(Number(x.amount) - amt) <= ROUND && before(x, p)
+    && ((whenMs(x.receivedAt) && Math.abs(at - whenMs(x.receivedAt)) <= days * DAY) || dayGap(x.paidOn, p.paidOn) <= days));
+}
+/**
+ * Why p may not be confirmed yet: earlier payments it may be the same money as, not yet decided on the Doubles page ("Both are
+ * real", or one rejected or undone). A picture fingerprint alone is never here (all 4 matches in 2026 were false alarms).
+ *   ctx.mine: the member's payments   ctx.sameFile: payments with p's exact file   ctx.linked: the payments p.doubles names (any member,
+ *   for example the same slip read on another member's payment)   ctx.member: the member (what is already paid)
+ *   ctx.done: pair keys decided "both are real"
+ * Kinds: 'double' (the same member and amount within 2 days or the same paid-on date), 'file' (the same proof file), 'slip' (the
+ * same slip as read on the phone), 'second' (p becomes paid ahead within 3 days of a payment of about the same amount).
+ * Returns [{ no, bp, amount, kinds, line }]; line: "Both are real" needs a reason and the bank line.
+ */
+function doubleStops(p, { mine = [], sameFile = [], linked = [], member = {}, done = new Set() } = {}) {
+  const out = new Map();
+  const add = (x, kind) => {
+    if (!x || !x.no || x.no === p.no || !LIVE.includes(x.status) || done.has(pairKey(p.no || '', x.no))) return;
+    const o = out.get(x.no) || { no: x.no, bp: x.bp, amount: Number(x.amount), kinds: [] };
+    if (!o.kinds.includes(kind)) o.kinds.push(kind);
+    out.set(x.no, o);
+  };
+  possibleDoubles(p, mine).filter((x) => before(x, p)).forEach((x) => add(x, 'double'));
+  if (p.fileHash) (sameFile || []).filter((x) => x.fileHash === p.fileHash && before(x, p)).forEach((x) => add(x, 'file'));
+  const named = new Map((p.doubles || []).filter((d) => d && d.no).map((d) => [d.no, d]));
+  (linked || []).filter((x) => x && named.has(x.no)).forEach((x) => add(x, named.get(x.no).slip ? 'slip' : p.fileHash && x.fileHash === p.fileHash ? 'file' : 'double'));
+  if (aheadNow(p, member)) secondPayments(p, mine).forEach((x) => add(x, 'second'));
+  return [...out.values()].map((o) => ({ ...o, line: o.kinds.includes('second') }));
+}
+/** What the confirming admin is told when doubleStops found something ('' when nothing). */
+function doubleStopText(no, stops) {
+  if (!(stops || []).length) return '';
+  const what = { double: 'same amount', file: 'same proof file', slip: 'same slip', second: 'becomes paid ahead within 3 days' };
+  const list = stops.map((s) => `${s.no} (${s.bp}, R${s.amount}: ${s.kinds.map((k) => what[k] || k).join(', ')})`).join('; ');
+  return `${no} may be the same money as ${list}. Decide on the Doubles page first: "Both are real"${stops.some((s) => s.line) ? ' with why and the bank line' : ''}, or reject or undo one. Then confirm.`;
+}
+
 /**
  * Undo a confirmed payment that was the same money recorded twice: what the member's record becomes.
  *   member: { bp, credit, calls }   p: the payment (status, amount, items, applied)   calls: all contributions ({ id, open, amount, openedAt })
@@ -464,4 +557,5 @@ function thanksLink(societyName, member, payment) {
 
 /** The looks a society can choose as its default (the app's colours and pattern). */
 export const LOOKS = ['shweshwe', 'shweshwe-gold', 'sunrise', 'night'];
+export { pairKey, LIVE, CLAIM_MIN, claimEnd, claimState, claimBlock, SECOND_DAYS, aheadNow, secondPayments, doubleStops, doubleStopText };
 export { undoPlan, whenMs, possibleDoubles, sameSlip, doubleOf, doubleNote, DOUBLE_DAYS, joinedInTime, owesAtClose, feeInUse, regPaid, sameAdmin, confirmBlock, proofAddBlock, isPaused, regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestReview, certNameFits, deathReason, requestStatusText, similarName, toMs, advanceCount, advanceRoom, creditRoom, overLimitNote, defaultItems, planFor, MAX_ADVANCE, allocate, ROUND, amountNote, fullyActive, saIdOk, holdsDue, thanksLink, missedWhileAway };

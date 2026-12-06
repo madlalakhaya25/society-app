@@ -144,10 +144,10 @@ export async function recordForm(box, { bp, askBp, fixed, shared, prefill, save,
     if (slipDiff().length && !(await deps.askSure(`${slipDiff().join(' ')} Save anyway?`, 'Save anyway'))) return;
     const btn = q('go'); btn.disabled = true;
     const send = (allowDup) => save({ ...data, allowDup }).then((r) => {
-      box.innerHTML = `<p class="ok">✓ <b>${esc(r.payNo)}</b> saved for ${esc(info.bp)}. Another admin (not you) confirms it.</p>`;
+      box.innerHTML = `<p class="ok">✓ <b>${esc(r.payNo)}</b> saved for ${esc(info.bp)}. Another admin (not you) confirms it.</p>${r.held ? `<p class="warn">⛔ Held: it may be the same money as ${esc(r.held.join(', '))}. It can be confirmed once an admin decides on the Doubles page.</p>` : ''}`;
       if (done) done(r, { ...data, name: info.name });
     }, async (e) => {
-      if (/^Possible duplicate/.test(e.message) && !allowDup && await deps.askSure(e.message.replace(/^Possible duplicate: /, '') + ' Save it anyway?', 'Save anyway')) return send(true);
+      if (/^Possible duplicate/.test(e.message) && !allowDup && await deps.askSure(e.message.replace(/^Possible duplicate: /, '') + ' Save it anyway? It is held until an admin decides on the Doubles page.', 'Save anyway')) return send(true);
       btn.disabled = false; deps.toast(e.message);
     });
     return send(false);

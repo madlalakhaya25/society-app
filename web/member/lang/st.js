@@ -514,4 +514,6 @@ export default {
   "Viewing as {bp} (read only)": "O sheba jwalo ka {bp} (ho bala feela)",
   "Viewing as {bp} has ended. Open it again from the admin page.": "Ho sheba jwalo ka {bp} ho fedile. E bule hape leqepheng la batsamaisi.",
   "Viewing as a member is read only. Nothing can be changed.": "Ho sheba jwalo ka setho ke ho bala feela. Ha ho letho le ka fetolwang.",
+  "Being checked with your other payment": "E hlahlojwa hammoho le tefo ya hao e nngwe",
+  "Payment {no} (R{amount}) arrived. It looks like another payment of yours, so an admin is checking both. You do not need to send it again.": "Tefo {no} (R{amount}) e fihlile. E tshwana le tefo e nngwe ya hao, ka hona motsamaisi o hlahloba tsona ka bobedi. Ha o hloke ho e romela hape.",
 };

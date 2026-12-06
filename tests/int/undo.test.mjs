@@ -18,13 +18,18 @@ test.before(async () => {
     [`societies/${SID}/admins/${E.a}`]: { email: E.a, name: 'Admin A', role: 'full' },
     [`societies/${SID}/admins/${E.b}`]: { email: E.b, name: 'Admin B', role: 'full' },
     [`societies/${SID}/admins/${E.c}`]: { email: E.c, name: 'Admin C', role: 'limited' },
-    [`societies/${SID}/members/BP-0001`]: member(1),
+    [`societies/${SID}/members/BP-0001`]: { ...member(1), credit: 75, creditLog: [{ amount: 75, reason: 'Paid ahead: P-0002', by: 'Admin A', at: new Date() }] },
     [`societies/${SID}/members/BP-0002`]: member(2),
     [`societies/${SID}/members/BP-0003`]: member(3),
     [`societies/${SID}/calls/L-0001`]: { id: 'L-0001', amount: 75, open: true, person: 'New Person', openedAt: new Date('2026-11-30'), due: new Date(Date.now() + 48 * 36e5) },
-    // BP-0001: the same slip from the member and from Admin B (the same file).
+    // BP-0001: the same slip from the member and from Admin B (the same file), both confirmed before 2.6.0 (since then the second
+    // one waits on the Doubles page and cannot be confirmed): P-0002 is saved as it was confirmed then, with its ledger entry and
+    // the R75 credit it gave.
     [`societies/${SID}/payments/P-0001`]: pay('P-0001', 'BP-0001', { fileHash: 'same-slip' }),
-    [`societies/${SID}/payments/P-0002`]: pay('P-0002', 'BP-0001', { fileHash: 'same-slip', recordedBy: E.b, recordedByName: 'Admin B', receivedAt: new Date() }),
+    [`societies/${SID}/payments/P-0002`]: pay('P-0002', 'BP-0001', { fileHash: 'same-slip', recordedBy: E.b, recordedByName: 'Admin B', receivedAt: new Date(),
+      status: 'confirmed', decidedBy: 'Admin A', decidedAt: new Date(), applied: { paid: [], credit: 75, short: {}, parts: { reg: 0, contrib: 0, ahead: 75, extra: 0 } } }),
+    [`societies/${SID}/ledger/pay-P-0002`]: { id: 'pay-P-0002', dir: 'in', kind: 'payment', amount: 75, parts: { reg: 0, contrib: 0, ahead: 75, extra: 0 }, day: '2026-12-01',
+      ref: 'P-0002', bp: 'BP-0001', method: 'EFT', note: '', by: 'Admin A', byEmail: E.a, at: new Date() },
     // BP-0002: one payment ahead, whose credit then paid L-0001.
     [`societies/${SID}/payments/P-0003`]: pay('P-0003', 'BP-0002'),
     // BP-0003: two real payments the same day.
@@ -33,7 +38,7 @@ test.before(async () => {
   });
   const signIn = async (who, email) => { who.asAdmin(await adminToken(email)); await who.call('adminActivate', {}); await who.call('adminAcceptPopia', { sid: SID, agree: true }); };
   await signIn(A, E.a); await signIn(B, E.b); await signIn(C, E.c);
-  for (const no of ['P-0001', 'P-0002', 'P-0003']) await A.call('adminDecidePayment', { sid: SID, no, decision: 'confirmed' });
+  for (const no of ['P-0001', 'P-0003']) await A.call('adminDecidePayment', { sid: SID, no, decision: 'confirmed' });
 });
 
 const doc = (p) => readDoc(`societies/${SID}/${p}`);
@@ -83,11 +88,15 @@ test('undo when the credit already paid a contribution: that contribution is owe
 });
 
 test('both are real: the pair leaves the list, with who said so', async () => {
-  await B.call('adminDoubleKeep', { sid: SID, a: 'P-0005', b: 'P-0006', note: 'two R75 on the statement' });
+  // Both paid ahead the same day: the second needs why and its bank statement line (2.6.0).
+  assert.match(await errOf(A.call('adminDecidePayment', { sid: SID, no: 'P-0006', decision: 'confirmed' })), /P-0006 may be the same money as P-0005/);
+  assert.match(await errOf(B.call('adminDoubleKeep', { sid: SID, a: 'P-0005', b: 'P-0006', note: 'two R75 on the statement' })), /Copy the bank statement line/);
+  await B.call('adminDoubleKeep', { sid: SID, a: 'P-0005', b: 'P-0006', note: 'two R75 on the statement', line: '01/12/2026 BP0003 MEMBER3 75.00' });
   const list = await A.call('adminDoubles', { sid: SID });
   assert.ok(!list.open.some((x) => x.key === 'P-0005+P-0006'));
   const d = list.done.find((x) => x.key === 'P-0005+P-0006');
-  assert.deepStrictEqual([d.decision, d.by, d.reason], ['both-real', 'Admin B', 'two R75 on the statement']);
+  assert.deepStrictEqual([d.decision, d.by, d.reason, d.line], ['both-real', 'Admin B', 'two R75 on the statement', '01/12/2026 BP0003 MEMBER3 75.00']);
+  await A.call('adminDecidePayment', { sid: SID, no: 'P-0006', decision: 'confirmed' });
   assert.match(await errOf(A.call('adminDoubleKeep', { sid: SID, a: 'P-0005', b: 'P-0001' })), /not for the same member/);
 });
 
