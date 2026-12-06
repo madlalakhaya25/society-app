@@ -105,13 +105,6 @@ def main():
             l['pay'] = next((q for q in theirs if q['no'] not in used and (q.get('from') or '') == 'Bank statement: ' + l['desc']
                              and abs(float(q['amount']) - l['amount']) < 0.01 and str(q.get('paidOn'))[:10] == str(l['date'])), None)
             if l['pay']: used.add(l['pay']['no'])
-        for l in blines:  # otherwise the nearest payment of about the same amount within 3 days
-            if l['pay']: continue
-            near = [q for q in theirs if q['no'] not in used and 0 <= float(q['amount']) - l['amount'] + 5 <= 20
-                    and abs((dt.date.fromisoformat(str(q['paidOn'])[:10]) - l['date']).days) <= 3]
-            near.sort(key=lambda q: abs((dt.date.fromisoformat(str(q['paidOn'])[:10]) - l['date']).days))
-            l['pay'] = near[0] if near else None
-            if l['pay']: used.add(l['pay']['no'])
         for q in theirs:  # one app payment for two bank lines (65 + 75 paid separately, captured as R140)
             if q['no'] in used: continue
             free = [l for l in blines if not l['pay']]
@@ -120,6 +113,13 @@ def main():
                            and abs((l2['date'] - l1['date']).days) <= 1), None)
                 if l2 and abs((dt.date.fromisoformat(str(q['paidOn'])[:10]) - l1['date']).days) <= 3:
                     l1['pay'] = l2['pay'] = q; l1['both'] = l2['both'] = True; used.add(q['no']); break
+        for l in blines:  # otherwise the nearest payment of about the same amount within 3 days
+            if l['pay']: continue
+            near = [q for q in theirs if q['no'] not in used and 0 <= float(q['amount']) - l['amount'] + 5 <= 20
+                    and abs((dt.date.fromisoformat(str(q['paidOn'])[:10]) - l['date']).days) <= 3]
+            near.sort(key=lambda q: abs((dt.date.fromisoformat(str(q['paidOn'])[:10]) - l['date']).days))
+            l['pay'] = near[0] if near else None
+            if l['pay']: used.add(l['pay']['no'])
         other = [q for q in theirs if q['no'] not in used]
         m = mems.get(bp, {})
         calls = m.get('calls') or {}
