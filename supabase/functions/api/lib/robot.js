@@ -1,0 +1,91 @@
+// Copyright (c) 2026 Khaya Madlala. All rights reserved.
+// The robot: Claude, working for the society's super admin from a computer (tools/money/robot.mjs). It sends a secret key in the
+// "x-robot-key" header. Only a SHA-256 hash of the key is kept, as the edge function secret ROBOT_KEY_SHA256 (index.ts); the key
+// itself is never in git. With no hash set, robot access is off.
+//
+// What the robot may do: read what a full admin reads, record a payment from the bank statement (it waits for a check, as
+// adminRecordFromStatement always does), and add a proof to a payment that is waiting for a check and has none. Nothing else:
+// never confirm or reject, never payouts, member or admin changes, or viewing as a member. Two locks keep it so: app.js refuses
+// any action not listed in ROBOT_ACTIONS before it runs, and asAdmin (adminauth.js) refuses the robot unless the action itself
+// says it may ({ robot: true }). Its payments are recorded by "Claude for <owner>", so a person always confirms them.
+// Every robot call is counted (at most ROBOT_PER_HOUR an hour) and kept in robotCalls, which full admins can read.
+import { ApiError, env, db } from './core.js';
+import { sameHash, digestHex } from './codes.js';
+
+/** The robot's identity in payments and the log. Not an email address, so it can never match an admin's sign-in. */
+export const ROBOT_EMAIL = 'robot:claude';
+/** The actions the robot may call, besides 'read'. */
+export const ROBOT_ACTIONS = new Set(['adminRecordFromStatement', 'adminPaymentProof', 'adminOwed', 'adminDeposits', 'adminMoneyFigures', 'adminRoster']);
+export const robotMay = (fn) => fn === 'read' || ROBOT_ACTIONS.has(fn);
+/** At most this many robot calls an hour for one society, so a runaway script stops. */
+export const ROBOT_PER_HOUR = 300;
+/** Keys shorter than this are refused (the owner makes one with `openssl rand -hex 32`, 64 characters). */
+export const MIN_KEY = 32;
+/**
+ * A key for the local test stack only: index.ts uses its hash when the server is the local stack (kong or localhost) and no
+ * ROBOT_KEY_SHA256 is set. It is not a secret and never works on the live server.
+ */
+export const LOCAL_TEST_KEY = 'local-test-robot-key-not-a-secret-0000';
+
+/** SHA-256 of a key, as lowercase hex (what ROBOT_KEY_SHA256 holds). */
+export const keyHash = (key) => digestHex('SHA-256', String(key));
+
+/** The robot's sign-in from the key in the header. A wrong, short or empty key, or robot access switched off, is refused. */
+export async function robotFromKey(key) {
+  const want = String(env.robotKeyHash || '').trim().toLowerCase();
+  if (!/^[0-9a-f]{64}$/.test(want)) throw new ApiError('unauthenticated', 'Robot access is switched off.');
+  const k = String(key || '');
+  if (k.length < MIN_KEY || !sameHash(await keyHash(k), want)) throw new ApiError('unauthenticated', 'Wrong robot key.');
+  return { robot: true, email: ROBOT_EMAIL, email_verified: true, uid: 'robot' };
+}
+
+/** The super admin the robot works for in this society (the first by email when there are several), or null: then it can do nothing. */
+export async function robotFor(sid) {
+  const list = (await db().collection(`societies/${sid}/admins`).get()).docs.map((d) => d.data());
+  return list.filter((a) => a.role === 'full' && a.super === true && a.email).sort((a, b) => (a.email < b.email ? -1 : 1))[0] || null;
+}
+/** "Claude for Khaya": the name in payments and the log. */
+export const robotName = (forName) => `Claude for ${String(forName || '').trim().split(/\s+/)[0] || 'the owner'}`;
+
+/** The society a robot call is about: data.sid, or the society in the path of a read. */
+export function robotSid(fn, data) {
+  const d = data || {};
+  const s = fn === 'read' ? (String(d.path || d.parent || '').match(/^societies\/([a-z0-9-]{3,40})(\/|$)/) || [])[1] : d.sid;
+  return /^[a-z0-9-]{3,40}$/.test(String(s || '')) ? String(s) : '';
+}
+
+/** What a robot call was about, for robotCalls: the page read, or the BP and payment numbers. Never the key or a file. */
+export function robotWhat(fn, data) {
+  const d = data || {};
+  if (fn === 'read') return String(d.path || d.parent || '').replace(/^societies\/[^/]+\//, '').slice(0, 80);
+  return [d.op, d.bp, d.no, d.amount != null ? `R${Number(d.amount)}` : '', d.date].filter((x) => x != null && x !== '').map(String).join(' ').slice(0, 80);
+}
+
+/**
+ * Before a robot call runs: only allowed actions, only for a society, and at most ROBOT_PER_HOUR an hour.
+ * Returns the society id. The refusals are written to robotCalls by the caller (app.js).
+ */
+export async function robotGate(fn, data) {
+  if (!robotMay(fn)) throw new ApiError('permission-denied', 'Claude (the robot) cannot do this. A person must do it in the app.');
+  const sid = robotSid(fn, data);
+  if (!sid) throw new ApiError('invalid-argument', 'Unknown society.');
+  const hourKey = Math.floor(Date.now() / 36e5);
+  const ref = db().doc(`societies/${sid}/private/robot`);
+  await db().runTransaction(async (tx) => {
+    const cur = (await tx.get(ref)).data() || {};
+    const n = cur.hourKey === hourKey ? Number(cur.count || 0) : 0;
+    if (n >= ROBOT_PER_HOUR) throw new ApiError('resource-exhausted', `Claude (the robot) made ${ROBOT_PER_HOUR} calls this hour. Please wait for the next hour.`);
+    tx.set(ref, { hourKey, count: n + 1, lastAt: new Date(), lastFn: fn });
+  });
+  return sid;
+}
+
+/** Keep one line for every robot call, allowed or refused. Never fails the call itself. */
+export async function robotRecord(fn, data, err) {
+  try {
+    const sid = robotSid(fn, data);
+    if (!sid) return;
+    await db().collection(`societies/${sid}/robotCalls`).add({ at: new Date(), fn: String(fn).slice(0, 40), what: robotWhat(fn, data),
+      ok: !err, ...(err ? { code: String(err.code || 'internal'), message: String(err.message || err).slice(0, 200) } : {}) });
+  } catch { /* the record never gets in the way */ }
+}

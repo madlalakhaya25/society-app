@@ -1,0 +1,110 @@
+// Copyright (c) 2026 Khaya Madlala. All rights reserved.
+// Claude (the robot): reads, records from the bank statement and adds proofs; every forbidden action, and a wrong or missing
+// key, is refused; a person confirms what it recorded. Uses the local stack's public test key (robot.js). Made-up data only.
+import test from 'node:test';
+import assert from 'node:assert';
+import { client, seed, readDoc, newSid, adminToken, errOf, freshPdf } from './helpers.mjs';
+import { LOCAL_TEST_KEY, ROBOT_EMAIL } from '../../supabase/functions/api/lib/robot.js';
+
+const SID = newSid('robot');
+const NOSUPER = newSid('robotnosuper');
+const tag = SID.slice(-6);
+const E = { s: `s-${tag}@test.local`, b: `b-${tag}@test.local` };
+const S = client(), B = client(), R = client(), X = client();
+const member = (n) => ({ bp: `BP-000${n}`, name: `Member${n}`, surname: 'Robottest', cell: `082123600${n}`, status: 'active', joinedAt: new Date('2026-10-01'),
+  regFee: { status: 'paid' }, popia: { version: '2026-11' }, calls: {}, family: [] });
+const line = (n) => `02/12/2026 Payment Received: BP000${n} MEMBER${n} 75.00 ${1000 + n * 75}.00`;
+
+test.before(async () => {
+  await seed({
+    [`societies/${SID}`]: { name: 'Robot Test', regFee: 65, levy: 75, maxMembers: 10, popiaVersion: '2026-11', owners: [E.s] },
+    [`societies/${SID}/admins/${E.s}`]: { email: E.s, name: 'Sipho Super', role: 'full', super: true },
+    [`societies/${SID}/admins/${E.b}`]: { email: E.b, name: 'Admin B', role: 'full' },
+    [`societies/${SID}/members/BP-0001`]: member(1),
+    [`societies/${SID}/members/BP-0002`]: member(2),
+    [`societies/${SID}/members/BP-0003`]: member(3),
+    [`societies/${SID}/calls/L-0001`]: { id: 'L-0001', amount: 75, open: true, person: 'Made Up Person', openedAt: new Date('2026-11-30'), due: new Date(Date.now() + 48 * 36e5) },
+    [`societies/${NOSUPER}`]: { name: 'No Super', levy: 75, popiaVersion: '2026-11' },
+    [`societies/${NOSUPER}/admins/${E.b}`]: { email: E.b, name: 'Admin B', role: 'full', popia: { version: '2026-11' } },
+  });
+  const signIn = async (who, email) => { who.asAdmin(await adminToken(email)); await who.call('adminActivate', {}); await who.call('adminAcceptPopia', { sid: SID, agree: true }); };
+  await signIn(S, E.s); await signIn(B, E.b);
+  R.asRobot(LOCAL_TEST_KEY);
+});
+
+const doc = (p) => readDoc(`societies/${SID}/${p}`);
+
+test('a wrong or missing key is refused', async () => {
+  X.asRobot('this-is-not-the-robot-key-but-it-is-long-enough');
+  const e1 = await X.call('adminOwed', { sid: SID, bp: 'BP-0001' }).catch((e) => e);
+  assert.strictEqual(e1.code, 'unauthenticated');
+  X.asRobot('');
+  assert.strictEqual((await X.read({ path: `societies/${SID}` }).catch((e) => e)).code, 'unauthenticated');
+  X.signOut();
+  assert.strictEqual((await X.call('adminRecordFromStatement', { sid: SID, bp: 'BP-0001', amount: 75, date: '2026-12-02', line: line(1) }).catch((e) => e)).code, 'unauthenticated');
+  assert.strictEqual((await X.read({ path: `societies/${SID}/members/BP-0001` }).catch((e) => e)).code, 'permission-denied');
+});
+
+test('the robot reads what a full admin reads, but never private data', async () => {
+  assert.strictEqual((await R.read({ path: `societies/${SID}/members/BP-0001` })).data.bp, 'BP-0001');
+  const owed = await R.call('adminOwed', { sid: SID, bp: 'BP-0001' });
+  assert.deepStrictEqual(owed.owed.map((o) => o.no), ['L-0001']);
+  assert.ok((await R.call('adminRoster', { sid: SID, op: 'summary' })));
+  assert.match(await errOf(R.read({ path: `societies/${SID}/private/counters` })), /insufficient permissions/);
+  // In a society with no super admin the robot has nobody to work for: nothing at all.
+  assert.match(await errOf(R.read({ path: `societies/${NOSUPER}` })), /insufficient permissions/);
+  assert.match(await errOf(R.call('adminOwed', { sid: NOSUPER, bp: 'BP-0001' })), /works only for a super admin/);
+});
+
+test('the robot records from the bank statement as "Claude for <owner>"; it waits for a person to confirm', async () => {
+  const r = await R.call('adminRecordFromStatement', { sid: SID, bp: 'BP-0001', amount: 75, date: '2026-12-02', line: line(1), amounts: [75, 1075] });
+  const p = await doc(`payments/${r.payNo}`);
+  assert.deepStrictEqual([p.status, p.recordedBy, p.recordedByName, p.source, p.items], ['to-check', ROBOT_EMAIL, 'Claude for Sipho', 'statement', ['L-0001']]);
+  assert.match(p.checks, /Recorded by Claude for Sipho from the bank statement \(BP number/);
+  const logs = await B.read({ parent: `societies/${SID}/log`, where: [['action', '==', 'Recorded from the bank statement']] });
+  assert.ok(logs.docs.some((x) => x.data.admin === 'Claude for Sipho' && x.data.email === ROBOT_EMAIL), 'in the log as Claude');
+  // The robot never confirms or rejects, not even what it recorded.
+  for (const decision of ['confirmed', 'rejected']) assert.match(await errOf(R.call('adminDecidePayment', { sid: SID, no: r.payNo, decision })), /Claude \(the robot\) cannot do this/);
+  // Proof: added where there is none; never replaced by the robot.
+  await R.call('adminPaymentProof', { sid: SID, no: r.payNo, file: freshPdf() });
+  const withProof = await doc(`payments/${r.payNo}`);
+  assert.ok(withProof.file);
+  assert.strictEqual(withProof.proofAddedBy, 'Claude for Sipho');
+  assert.match(await errOf(R.call('adminPaymentProof', { sid: SID, no: r.payNo, file: freshPdf() })), /only add a proof to a payment that has none/);
+  // A person confirms it: the super admin it works for may (the robot recorded it, not them), or any other full admin.
+  await S.call('adminDecidePayment', { sid: SID, no: r.payNo, decision: 'confirmed' });
+  assert.strictEqual((await doc(`payments/${r.payNo}`)).decidedBy, 'Sipho Super');
+  // Once confirmed, the robot cannot add a proof any more.
+  assert.match(await errOf(R.call('adminPaymentProof', { sid: SID, no: r.payNo, file: freshPdf() })), /only be added while the payment is waiting/);
+});
+
+test('every forbidden action is refused for the robot key', async () => {
+  const r = await B.call('adminRecordCash', { sid: SID, bp: 'BP-0002', amount: 75, paidOn: '2026-12-02' });
+  const no = r.payNo;
+  const tries = {
+    adminDecidePayment: { no, decision: 'confirmed' }, adminUndoPayment: { no, reason: 'robot try' }, adminCreditDecide: { no: 'K-0001', decision: 'confirmed' },
+    adminPayoutPrepare: { requestNo: 'C-0001' }, adminPayoutApprove: { requestNo: 'C-0001' }, adminPayoutPaid: { requestNo: 'C-0001' }, adminSetPayoutApprovers: { emails: [E.b] },
+    adminRecordCash: { bp: 'BP-0003', amount: 75, paidOn: '2026-12-02' }, adminAddCredit: { bp: 'BP-0003', amount: -5, reason: 'robot try' },
+    adminMember: { bp: 'BP-0003', op: 'details', data: { name: 'Changed', surname: 'Byrobot', cell: '0821111111' } }, adminAddMember: { name: 'Robot', surname: 'Added', cell: '0821111112' },
+    adminFamily: { bp: 'BP-0003', op: 'addMany', persons: [] }, adminSetAdmin: { email: 'new@test.local', role: 'full', name: 'New' }, adminNewPin: { email: E.b },
+    adminViewAs: { bp: 'BP-0003' }, adminFixPaidDate: { no, paidOn: '2026-12-01', reason: 'robot try' }, adminFixProof: { no, file: freshPdf(), reason: 'robot try' },
+    adminMoveBankLine: { from: no, to: 'P-0001', reason: 'robot try' }, adminReopenPayment: { no, reason: 'robot try' }, adminSettleLines: { undo: 'pay-P-0001' },
+    adminFileLink: { path: `societies/${SID}/payments/${no}/x.pdf` }, submitPayment: { amount: 75 }, adminActivate: {},
+  };
+  for (const [fn, data] of Object.entries(tries)) {
+    const e = await R.call(fn, { sid: SID, ...data }).catch((x) => x);
+    assert.strictEqual(e.code, 'permission-denied', `${fn} was not refused: ${e.message || JSON.stringify(e)}`);
+  }
+  assert.strictEqual((await doc(`payments/${no}`)).status, 'to-check', 'nothing changed');
+  assert.strictEqual((await doc('members/BP-0003')).name, 'Member3');
+  assert.strictEqual(await readDoc(`societies/${SID}/admins/new@test.local`), null);
+});
+
+test('every robot call is kept for the full admins to see; the key never is', async () => {
+  const calls = (await B.read({ parent: `societies/${SID}/robotCalls` })).docs.map((d) => d.data);
+  assert.ok(calls.some((c) => c.fn === 'adminRecordFromStatement' && c.ok === true && /BP-0001 R75/.test(c.what)));
+  assert.ok(calls.some((c) => c.fn === 'adminDecidePayment' && c.ok === false && c.code === 'permission-denied'));
+  assert.ok(!JSON.stringify(calls).includes(LOCAL_TEST_KEY));
+  const count = await readDoc(`societies/${SID}/private/robot`);
+  assert.ok(count.count >= calls.filter((c) => c.ok).length, 'every allowed call was counted for the hourly limit');
+});

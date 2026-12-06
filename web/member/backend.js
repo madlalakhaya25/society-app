@@ -14,7 +14,7 @@ const KEY = LOCAL ? 'sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH' : SUPABASE_
 const API = `${URL_}/functions/v1/api`;
 export const isLocal = LOCAL;
 /** The app's version (Semantic Versioning); a test keeps it in step with CHANGELOG.md. */
-export const VERSION = '2.4.0';
+export const VERSION = '2.5.0';
 
 /* ---------- dates: stored as { $date }, used as Timestamp-like objects ---------- */
 class Stamp {
@@ -41,16 +41,34 @@ const put = (kind, k, v) => { try { if (v == null) store(kind).removeItem(k); el
 const pinSession = () => { const p = get('session', 'adminPin') || get('local', 'adminPin'); return p && p.exp > Date.now() ? p : null; };
 const clearPin = () => { put('session', 'adminPin', null); put('local', 'adminPin', null); };
 
+const claimsOf = (t) => { try { return JSON.parse(atob(String(t).split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))) || {}; } catch { return {}; } };
+/**
+ * A super admin viewing a member's page (read only): the admin site opens the member page with #viewas=<token>. The token is kept
+ * for this tab only and comes before any member session on this phone, which it never touches. When it runs out, the page shows
+ * nothing rather than falling back to someone else's session. "Stop viewing" (member.signOut) ends it.
+ */
+const VIEW = 'viewAsToken';
+if (typeof location !== 'undefined' && location.hash.startsWith('#viewas=')) {
+  put('session', VIEW, decodeURIComponent(location.hash.slice(8)));
+  history.replaceState(null, '', location.pathname + location.search);
+}
+/** What a page may ask the server while viewing as a member: nothing that changes anything (the server refuses it too). */
+const VIEW_CALLS = ['read', 'helpInfo', 'joinInfo'];
+export const VIEW_ONLY = 'Viewing as a member is read only. Nothing can be changed.';
+
 /** Members: a session token from memberSignIn. Kept until the tab closes, or for 30 days if the member says it is their own phone. */
 export const member = {
   get token() {
+    const v = get('session', VIEW); if (v) return (claimsOf(v).exp || 0) > Date.now() ? v : null;
     const t = get('session', 'memberToken') || get('local', 'memberToken'); if (!t) return null;
     try { const exp = JSON.parse(atob(t.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).exp; if (exp && exp < Date.now()) { this.signOut(); return null; } } catch { /* keep it: the server decides */ }
     return t;
   },
+  /** The BP number a super admin is viewing as (read only), or ''. */
+  get viewing() { const v = get('session', VIEW); return v ? String(claimsOf(v).bp || '') : ''; },
   /** trusted = the member's own phone: kept for 30 days. Otherwise only until the tab closes (shared phones). */
   set(token, trusted = false) { put(trusted ? 'local' : 'session', 'memberToken', token); put(trusted ? 'session' : 'local', 'memberToken', null); },
-  signOut() { put('session', 'memberToken', null); put('local', 'memberToken', null); },
+  signOut() { if (get('session', VIEW)) { put('session', VIEW, null); return; } put('session', 'memberToken', null); put('local', 'memberToken', null); },
   /** BP number in the current token, or ''. */
   get bp() { try { return JSON.parse(atob(this.token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).bp || ''; } catch { return ''; } },
 };
@@ -166,6 +184,7 @@ async function callHeaders() {
 /* ---------- calling the server ---------- */
 /** Run a server action. Throws an Error with a message meant for the person using the page. */
 export async function call(fn, data = {}) {
+  if (member.viewing && !VIEW_CALLS.includes(fn)) { const e = new Error(VIEW_ONLY); e.code = 'permission-denied'; throw e; }
   const headers = await callHeaders();
   let r;
   try { r = await fetch(API, { method: 'POST', headers, body: JSON.stringify({ fn, data }) }); }
@@ -173,7 +192,7 @@ export async function call(fn, data = {}) {
   const b = await r.json().catch(() => ({}));
   if (!b.error && r.status >= 500) { reportIssue(fn, data, r.status, ''); const e = new Error(SORRY); e.network = true; throw e; }
   if (b.error) {
-    if (b.error.code === 'unauthenticated' && member.token) member.signOut();
+    if (b.error.code === 'unauthenticated' && member.token && !member.viewing) member.signOut();
     if (b.error.code === 'unauthenticated' && admin.pinToken) clearPin();
     const msg = friendly(b.error.code, b.error.message, r.status);
     if (msg === SORRY) reportIssue(fn, data, r.status, b.error.code);
@@ -196,7 +215,7 @@ function flushViews() {
   }
 }
 export function trackView(sid, side, screen) {
-  if (!sid || !screen || !VIEWS[side]) return;
+  if (!sid || !screen || !VIEWS[side] || member.viewing) return; // an admin viewing as a member is not a member visit
   viewSid = sid; if (VIEWS[side].length < 200) VIEWS[side].push(String(screen));
   if (!viewTimer) viewTimer = setTimeout(flushViews, 30000);
 }

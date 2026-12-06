@@ -43,14 +43,15 @@ export async function codeHash(sid, bp, code) {
   return hashCode(pepper, sid, bp, code);
 }
 
-/** Call the api as nobody, a member (token) or an admin (person from adminUser). */
+/** Call the api as nobody, a member (token), an admin (person from adminUser) or Claude (the robot, with a key). */
 export function client() {
-  const who = { member: null, admin: null, adminPin: null };
+  const who = { member: null, admin: null, adminPin: null, robot: null };
   const call = async (fn, data = {}) => {
     const headers = { 'Content-Type': 'application/json', apikey: ANON };
     if (who.member) headers['x-member-token'] = who.member;
     if (who.adminPin) headers['x-admin-token'] = who.adminPin;
     if (who.admin) headers.Authorization = `Bearer ${who.admin}`;
+    if (who.robot !== null) headers['x-robot-key'] = who.robot;
     const r = await fetch(API, { method: 'POST', headers, body: JSON.stringify({ fn, data }) });
     const b = await r.json();
     if (b.error) { const e = new Error(b.error.message); e.code = b.error.code; throw e; }
@@ -62,7 +63,8 @@ export function client() {
     asMember(token) { who.member = token; who.admin = null; },
     asAdmin(jwt) { who.admin = jwt; who.member = null; who.adminPin = null; },
     asAdminPin(token) { who.adminPin = token; who.admin = null; who.member = null; },
-    signOut() { who.member = null; who.admin = null; who.adminPin = null; },
+    asRobot(key) { who.robot = key; who.admin = null; who.member = null; who.adminPin = null; },
+    signOut() { who.member = null; who.admin = null; who.adminPin = null; who.robot = null; },
   };
 }
 

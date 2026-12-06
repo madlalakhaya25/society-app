@@ -56,6 +56,8 @@ details.how video{display:block;width:100%;max-width:360px;height:auto;margin:0 
 .notice{position:relative;display:flex;gap:12px;align-items:flex-start;background:var(--info-bg);border:1px solid var(--info-line);border-radius:12px;padding:12px 44px 12px 12px;margin:0 0 14px}
 .notice p{margin:4px 0 0;font-size:15px;white-space:pre-line}
 .notice .ni{font-size:22px}
+.viewas{position:sticky;top:0;z-index:20;display:flex;align-items:center;justify-content:space-between;gap:8px 12px;flex-wrap:wrap;background:var(--bad-bg);color:var(--bad-ink);border:2px solid var(--bad);border-radius:var(--r-m);padding:10px 12px;margin:0 0 14px;font-size:16px}
+.viewas .btn{width:auto;margin:0;min-height:44px;padding:8px 14px}
 .hello{position:relative;display:flex;gap:12px;align-items:flex-start;background:var(--goldtint);border:1px solid var(--gold2);border-radius:12px;padding:14px 48px 14px 14px;margin:0 0 14px}
 .hello .hh{font-size:28px;line-height:1}
 .hello b{display:block;font-size:19px;margin-bottom:2px}

@@ -4,7 +4,8 @@ import { db, doc, getDoc, collection, query, where, getDocs } from './backend.js
 import { esc, fmtDate, R, wa, first, sc } from './format.js';
 import { proofText, factsFrom, editedNote } from './proofread.js';
 import { recordForm } from './record.js';
-import { PZ, S, $, sp, full } from './state.js';
+import { PZ, S, $, sp, full, superAdmin } from './state.js';
+import { superHtml, superWire } from './super.js';
 import { view, back, roster, busy, toast, kv, run, twoStep, empty, runBg, sameSlipMsg } from './shell.js';
 import { slipLink, personSheet, askText, askSure, recDeps, fileForUpload } from './todoitems.js';
 
@@ -76,6 +77,7 @@ export async function memberView(bp) {
         <p class="muted">A different admin approves them before they are added.</p><button class="btn" type="button" id="ap-go">Send for approval</button>` : '<p class="muted">This list is full. Remove someone first.</p>'}</details>
       <details class="card fold"><summary><h2>Let member add</h2></summary><p class="muted">Opens their family list on the member page for 7 days, so they can add people themselves (as with the old family form).${m.familyOpenUntil && m.familyOpenUntil.toMillis && m.familyOpenUntil.toMillis() > Date.now() ? ` Open now until ${esc(fmtDate(m.familyOpenUntil))}.` : ''}</p><button class="btn alt" type="button" id="al-go">Allow 7 days</button><div id="al-out"></div></details></div>
     ${full() && m.status === 'left' && (Number(m.credit) > 0 || m.refund) ? refundHtml(m) : ''}
+    ${superAdmin() ? superHtml(m, pays) : ''}
     ${reqs.length ? `<h2 class="sec">Support requests</h2><div class="card">${reqs.map((r) => `<p><b>${esc(r.no)}</b> · ${esc(r.person)} · ${esc(sc(r.status))}${slipLink(r)}</p>`).join('')}</div>` : ''}
     ${(m.creditLog || []).length ? `<div class="fin"><h2 class="sec">Credit history (now R${esc(m.credit || 0)})</h2><div class="card">${(m.creditLog || []).slice().reverse().map((c) => `<p><b>${c.amount < 0 ? '−' : '+'}R${esc(Math.abs(c.amount))}</b> · ${esc(c.reason)}${c.ref ? ' · ' + esc(c.ref) : ''}<br><span class="muted">${esc(c.by || '')} · ${esc(fmtDate(c.at))}</span></p>`).join('')}</div></div>` : ''}
     <div class="fin">
@@ -139,6 +141,7 @@ export async function memberView(bp) {
     run('adminFamily', { bp, op: 'addMany', persons: people }, 'Saving…').then((r) => { toast(r.note); again(); }, (e) => toast(e.message));
   };
   if (!full()) return;
+  if (superAdmin()) superWire(bp, pays, again);
   const rf = $('rec-fold');
   if (rf) rf.ontoggle = () => { if (rf.open && !rf.dataset.on) { rf.dataset.on = '1'; recordForm($('rec-box'), { bp, save: (d) => run('adminRecordCash', d, 'Saving…'), done: (r) => { toast(`${r.payNo} saved. Another admin (not you) confirms it.`); setTimeout(again, 1500); } }, recDeps); } };
   /* Credit (correct): taking credit off only. Money that came in is recorded as a payment (the button opens Record a payment). */

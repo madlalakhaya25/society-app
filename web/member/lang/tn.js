@@ -510,4 +510,8 @@ export default {
   "That code is too easy to guess. Please do not repeat one digit.": "Khoutu eo e motlhofo thata go e akanya. Tsweetswee o se ke wa boeletsa nomoro e le nngwe.",
   "That code is too easy to guess. Please do not use digits in a row, like 1234.": "Khoutu eo e motlhofo thata go e akanya. Tsweetswee o se ke wa dirisa dinomoro tse di latelanang, jaaka 1234.",
   "That code is too easy to guess. Please do not use the end of your cellphone number.": "Khoutu eo e motlhofo thata go e akanya. Tsweetswee o se ke wa dirisa bokhutlo jwa nomoro ya gago ya mogala.",
+  "Stop viewing": "Emisa go leba",
+  "Viewing as {bp} (read only)": "O leba jaaka {bp} (go bala fela)",
+  "Viewing as {bp} has ended. Open it again from the admin page.": "Go leba jaaka {bp} go fedile. E bule gape mo tsebeng ya batsamaisi.",
+  "Viewing as a member is read only. Nothing can be changed.": "Go leba jaaka leloko ke go bala fela. Ga go sepe se se ka fetolwang.",
 };

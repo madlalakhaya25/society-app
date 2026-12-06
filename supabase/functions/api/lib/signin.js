@@ -189,6 +189,13 @@ export async function verifyMemberToken(token, now = Date.now()) {
   return c && c.role === 'member' && c.sid && c.bp ? c : null;
 }
 
+/**
+ * A super admin's "view as member" session (adminsuper.js): a member token that also names the admin (viewAs), for 30 minutes.
+ * The api answers it with reads only (app.js), and stops it at once when that admin is no longer a super admin.
+ */
+export const VIEW_MINUTES = 30;
+export const signViewToken = (claims, now = Date.now()) => signToken('m', claims, VIEW_MINUTES / 60, now);
+
 /** Admin session after name + PIN: 6 hours (as in the old app), or 7 days (168 hours) on the admin's own phone ("trusted").
  *  The admin list is still checked on every request, and the PIN version (pv) must match, so a new PIN signs out every phone. */
 export const adminTokenHours = (trusted) => (trusted ? 168 : 6);

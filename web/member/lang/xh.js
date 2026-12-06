@@ -510,4 +510,8 @@ export default {
   "That code is too easy to guess. Please do not repeat one digit.": "Loo khowudi ilula kakhulu ukuyicinga. Nceda ungaphindaphindi inani elinye.",
   "That code is too easy to guess. Please do not use digits in a row, like 1234.": "Loo khowudi ilula kakhulu ukuyicinga. Nceda ungasebenzisi amanani alandelanayo, njenge-1234.",
   "That code is too easy to guess. Please do not use the end of your cellphone number.": "Loo khowudi ilula kakhulu ukuyicinga. Nceda ungasebenzisi isiphelo senombolo yakho yomnxeba.",
+  "Stop viewing": "Yeka ukujonga",
+  "Viewing as {bp} (read only)": "Ujonga njenge-{bp} (ukufunda kuphela)",
+  "Viewing as {bp} has ended. Open it again from the admin page.": "Ukujonga njenge-{bp} kuphelile. Kuvule kwakhona kwiphepha labalawuli.",
+  "Viewing as a member is read only. Nothing can be changed.": "Ukujonga njengelungu kukufunda kuphela. Akukho nto inokutshintshwa.",
 };

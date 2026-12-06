@@ -15,7 +15,7 @@ const kindOf = (items) => ((items || []).includes('REG') ? 'R' : (items || []).s
 /** What the app records: confirmed payments, credit, and what each contribution call has collected. */
 export const adminMoneyFigures = onCall(async (req) => {
   const { sid } = req.data || {};
-  const { society } = await asAdmin(req, sid, { full: true });
+  const { society } = await asAdmin(req, sid, { full: true, robot: true });
   return moneyFigures(sid, society);
 });
 /** The figures themselves (also used by the money check in adminroster.js). */

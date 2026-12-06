@@ -29,6 +29,8 @@ export const adminDecidePayment = onCall(async (req) => {
     const p = (await tx.get(pRef)).data();
     if (p.status !== 'to-check') fail('Another admin already dealt with this payment.');
     if (decision === 'confirmed' && rules.sameAdmin(admin.email, p.recordedBy)) fail('You recorded this cash yourself. A different admin must confirm it.');
+    // A super admin who re-opened a rejected payment (adminsuper.js) does not confirm it too: a different admin does.
+    if (decision === 'confirmed' && p.reopened && rules.sameAdmin(admin.email, p.reopened.byEmail)) fail('You re-opened this payment. A different admin must confirm it.');
     const upd = { status: decision, decidedBy: admin.name, decidedByEmail: admin.email, decidedAt: FieldValue.serverTimestamp() };
     if (decision === 'confirmed') {
       // Where the money goes: items paid in full (R5 either way counts), part payments kept towards an item, extra as credit.
@@ -90,7 +92,7 @@ async function owedNow(sid, society, bp) {
  */
 export const adminOwed = onCall(async (req) => {
   const { sid, bp } = req.data || {};
-  const { society } = await asAdmin(req, sid, { full: true });
+  const { society } = await asAdmin(req, sid, { full: true, robot: true });
   const { member, pend, owed } = await owedNow(sid, society, bp);
   return {
     bp: member.bp, name: `${member.name || ''} ${member.surname || ''}`.trim(), status: member.status, owed,
@@ -215,26 +217,36 @@ export const adminSaveProofFacts = onCall(async (req) => {
 });
 
 /**
+ * Save a proof file for a payment (adminPaymentProof, and a super admin's fix in adminsuper.js). The same proof already used on
+ * another live payment is refused unless allowDup. Returns the stored path and the file's hash; the caller updates the payment.
+ */
+export async function saveProof(sid, p, file, allowDup) {
+  const f = takeFile(file, MAX_PAY_BYTES, 'The file is too large (3 MB at most). Please use a photo or a smaller PDF.');
+  const fileHash = await bytesHash(f.buf);
+  if (allowDup !== true) {
+    const same = (await db().collection(`societies/${sid}/payments`).where('fileHash', '==', fileHash).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data()).find((x) => x.no !== p.no && x.status !== 'rejected' && x.status !== 'undone');
+    if (same) fail(`Possible duplicate: this proof was already used for ${same.no} (${same.bp}, R${same.amount}).`);
+  }
+  const path = `societies/${sid}/payments/${p.no}/${p.no} ${p.bp} proof-${Date.now()}${f.ext}`;
+  await env.files.upload(path, f.buf, f.type);
+  return { path, fileHash };
+}
+
+/**
  * Add the proof to a payment that is waiting for a check (for example a picture of the bank statement line, when it was
  * recorded from the statement or sent with no proof). Full admins; replacing a proof is allowed and logged. The same proof
- * already used on another payment is refused unless allowDup.
+ * already used on another payment is refused unless allowDup. Claude (the robot) may add a proof only where there is none.
  */
 export const adminPaymentProof = onCall(async (req) => {
   const { sid, no, file, allowDup } = req.data || {};
-  const { admin } = await asAdmin(req, sid, { full: true });
+  const { admin } = await asAdmin(req, sid, { full: true, robot: true });
   if (!/^P-\d{4,6}$/.test(String(no || ''))) fail('Payment not found.');
   const ref = db().doc(`societies/${sid}/payments/${no}`);
   const p = (await ref.get()).data();
   if (!p) fail('Payment not found.');
   if (p.status !== 'to-check') fail('Proof can only be added while the payment is waiting for a check.');
-  const f = takeFile(file, MAX_PAY_BYTES, 'The file is too large (3 MB at most). Please use a photo or a smaller PDF.');
-  const fileHash = await bytesHash(f.buf);
-  if (allowDup !== true) {
-    const same = (await db().collection(`societies/${sid}/payments`).where('fileHash', '==', fileHash).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data()).find((x) => x.no !== no && x.status !== 'rejected' && x.status !== 'undone');
-    if (same) fail(`Possible duplicate: this proof was already used for ${same.no} (${same.bp}, R${same.amount}).`);
-  }
-  const path = `societies/${sid}/payments/${no}/${no} ${p.bp} proof-${Date.now()}${f.ext}`;
-  await env.files.upload(path, f.buf, f.type);
+  if (admin.robot && p.file) fail('Claude (the robot) can only add a proof to a payment that has none. A person can replace it.');
+  const { path, fileHash } = await saveProof(sid, p, file, allowDup);
   await ref.update({ file: path, fileHash, proofAddedBy: admin.name, proofAddedAt: new Date() });
   await log(sid, admin, p.file ? 'Replaced the proof of a payment' : 'Added the proof of a payment', `${no} ${p.bp}`);
   return { ok: true, file: path };
@@ -246,7 +258,7 @@ const depPub = (d) => ({ id: d.id, date: d.date, desc: d.desc, amount: d.amount,
 
 export const adminDeposits = onCall(async (req) => {
   const { sid } = req.data || {};
-  await asAdmin(req, sid);
+  await asAdmin(req, sid, { robot: true });
   const all = (await db().collection(`societies/${sid}/deposits`).limit(ledger.LEDGER_MAX).get()).docs.map((d) => depPub({ id: d.id, ...d.data() }));
   const open = all.filter((d) => d.status === 'open').sort((a, b) => String(a.date).localeCompare(String(b.date)));
   return { open, done: all.length - open.length, total: open.reduce((t, d) => t + Number(d.amount || 0), 0) };
@@ -290,10 +302,11 @@ export const adminDepositAssign = onCall(async (req) => {
 /**
  * A member paid with their BP number as the reference but sent no proof: record it straight from the bank statement line.
  * Pays what they owe if the amount fits, otherwise counts as contributions in advance. The same line can only be used once.
+ * Claude (the robot) may do this too: the payment is then recorded by "Claude for <owner>", and a person confirms it.
  */
 export const adminRecordFromStatement = onCall(async (req) => {
   const { sid, bp, amount, date, line, items, amounts, allowDup } = req.data || {};
-  const { admin, society } = await asAdmin(req, sid, { full: true });
+  const { admin, society } = await asAdmin(req, sid, { full: true, robot: true });
   const text = String(line || '').replace(/\s+/g, ' ').trim().slice(0, 200);
   if (text.length < 6) fail('The statement line is missing.');
   const amt = Math.round(Number(amount));

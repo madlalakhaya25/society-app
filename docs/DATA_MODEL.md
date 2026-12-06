@@ -19,7 +19,8 @@ societies/{sid}                      Society profile and settings (name, cap, fe
   calls/{callId}                     Contribution calls (one per death), who has paid
   requests/{requestNo}               Support requests (claims), two-admin approve and pay
   approvals/{id}                     Family changes waiting for an admin
-  admins/{email}                     Admin: name, role (full | limited), privacy acceptance
+  admins/{email}                     Admin: name, role (full | limited), privacy acceptance, super (true: super admin, set by data only)
+  robotCalls/{autoId}                One line per call by Claude (the robot): when, which action, about what, allowed or refused
   log/{autoId}                       Admin activity log (never edited, never deleted)
   errors/{autoId}                    System errors for the admin Errors page
   stats/roster                       One small list of every member's key facts (admin screens read it in 1 read)
@@ -64,6 +65,37 @@ society-wide) are kept in the function, as in the current app.
   from `societies/{sid}/admins/{email}`; every request re-checks that document, so removing an admin stops
   their reads and actions at once. Only owners (`owners` on the society) manage admins.
 
+## Super admin
+
+A full admin whose admin record has `super: true` (the owner). There is no button for it: set it in the database, for example
+`update public.docs set data = jsonb_set(data, '{super}', 'true'), version = version + 1, updated_at = now() where path = 'societies/<sid>/admins/<email>';`
+(and `'false'` to take it away). On a limited admin it counts for nothing. Beyond a full admin, a super admin can (`adminsuper.js`):
+
+- **View as a member** (`adminViewAs`): the member page opens in a new tab with a 30-minute member session that names the admin.
+  The page shows "Viewing as BP-xxxx (read only)". The server answers that session with reads only, and stops it at once if the
+  admin is no longer a super admin. Every open is logged.
+- **Fix records**, each with a reason, a log line and the old value kept on the record: a payment's paid date (and its ledger day),
+  which payment a bank statement line belongs to (`deposits` and `statementLines`), and the proof of a payment in any state.
+- **Re-open** a rejected payment (back to "to check"). Undoing a confirmed payment is `adminUndoPayment`, as for full admins.
+
+The two-admin rule stays: nobody confirms a payment they recorded or re-opened, a super admin included. Payout rules are unchanged.
+
+## Claude (the robot)
+
+Claude can work for the super admin from a computer (`tools/money/robot.mjs`) with a secret key sent in the `x-robot-key`
+header. Only the key's SHA-256 hash is stored, as the Edge Function secret **`ROBOT_KEY_SHA256`**; the key itself is never in
+git. With no hash set, robot access is off. The local test stack (only) accepts the public test key in `robot.js`.
+
+- Switch on: make a key (`openssl rand -hex 32`), keep it in a password manager, store its hash with
+  `supabase secrets set ROBOT_KEY_SHA256=$(printf %s "$KEY" | sha256sum | cut -d' ' -f1)`, and give the key to the robot's
+  environment as `BP_ROBOT_KEY`. Switch off or change: unset or replace the secret.
+- It works only for a society that has a super admin, and shows as "Claude for <first name>" in payments and the log.
+- Allowed: read what a full admin reads; record a payment from the bank statement (`adminRecordFromStatement`, waits for a
+  check); add a proof to a payment that is waiting for a check and has none; look up what a member owes. Everything else is
+  refused twice (`app.js` before the action, and `asAdmin` unless the action allows the robot): never confirm or reject, payouts,
+  member or admin changes, or viewing as a member. Its payments count as recorded by Claude, so a person always confirms them.
+- At most 300 calls an hour per society; every call is kept in `robotCalls`.
+
 ## Files (Supabase Storage, private bucket `files`)
 
 ```
@@ -83,7 +115,7 @@ retention schedule.
 | Payments | own only | no | yes |
 | Support requests | own only | yes | yes |
 | Approvals, admins, activity log, roster | no | yes | yes |
-| Errors | no | no | yes |
+| Errors, robot calls | no | no | yes |
 | Code hashes, counters (`private/`) | no | no | no |
 
 ## Rules enforced by the server

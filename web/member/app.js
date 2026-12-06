@@ -149,7 +149,16 @@ function keptOwing() {
   return Object.entries(ME.arrears || {}).filter(([id]) => !(ME.calls || {})[id]).map(([id, a]) => ({ id, person: a.person, amount: a.amount, openedAt: a.openedAt, due: a.due, open: false, kept: true }));
 }
 const ms = (t) => (t && t.toMillis ? t.toMillis() : 0);
+/* ---------- a super admin viewing this page as a member (read only; backend.js and the server refuse every change) ---------- */
+function stopViewing() { member.signOut(); location.replace(location.pathname + location.search); }
+function viewEnded() { $('viewas-t').textContent = t('Viewing as {bp} has ended. Open it again from the admin page.', { bp: member.viewing }); show('home'); }
+if (member.viewing) {
+  $('viewas-t').textContent = t('Viewing as {bp} (read only)', { bp: member.viewing });
+  $('viewas').classList.remove('hide');
+  $('viewas-x').onclick = stopViewing;
+}
 $('signout').onclick = () => {
+  if (member.viewing) return stopViewing();
   try { sessionStorage.removeItem('bp-hello-x'); } catch { /* ignore */ }
   member.signOut(); ME = null; ACCT = null; NEXT = 'home';
   renderAcct(); show('home');
@@ -292,10 +301,11 @@ const popiaOk = () => !!(ME && ME.popia && ME.popia.version === (SOC.popiaVersio
 /** Screens that need a signed-in member go through here: sign in -> privacy -> screen. */
 async function needMember(v) {
   NEXT = v;
+  if (member.viewing && !member.token) return viewEnded();
   if (!member.token) { $('si-step').textContent = v === 'report' ? 'Step 1 of 2' : 'Sign in'; show('signin'); if (!$('in-kept').classList.contains('hide')) setTimeout(() => $('in-code').focus(), 50); return; }
   if (!ME) await loadMe();
-  if (!ME) { member.signOut(); return show('signin'); }
-  if (!popiaOk()) return show('popia');
+  if (!ME) { if (member.viewing) return viewEnded(); member.signOut(); return show('signin'); }
+  if (!popiaOk() && !member.viewing) return show('popia'); // a super admin viewing the page sees it as it is, without accepting for the member
   return open(v);
 }
 function open(v) {
@@ -699,6 +709,7 @@ function outboxNote(text) {
 }
 let outboxBusy = false;
 async function outboxSend() {
+  if (member.viewing) return; // a payment saved on this phone is never sent while an admin views someone's page
   const o = outboxGet();
   if (!o || outboxBusy || !ME || o.bp !== ME.bp || !navigator.onLine) return outboxNote();
   outboxBusy = true;
@@ -977,7 +988,7 @@ try {
 })();
 
 /* One-time welcome for members coming from the old page (closed for good once dismissed). */
-try { if (!localStorage.getItem('bp-welcome')) $('welcome').classList.remove('hide'); } catch { $('welcome').classList.remove('hide'); }
+try { if (!localStorage.getItem('bp-welcome') && !member.viewing) $('welcome').classList.remove('hide'); } catch { $('welcome').classList.remove('hide'); }
 $('hello-x').onclick = () => { $('hello').classList.add('hide'); try { sessionStorage.setItem('bp-hello-x', '1'); } catch { /* ignore */ } };
 $('welcome-x').onclick = () => { $('welcome').classList.add('hide'); try { localStorage.setItem('bp-welcome', '1'); } catch { /* ignore */ } };
 

@@ -3,6 +3,7 @@
 import * as roster from './roster.js';
 import { FieldValue } from './store.js';
 import { HttpsError, fail, db } from './core.js';
+import { ROBOT_EMAIL, robotFor, robotName } from './robot.js';
 
 const SID_RE = /^[a-z0-9-]{3,40}$/;
 export const REQUEST_STATUSES = ['pending', 'approved', 'paid', 'rejected', 'disputed'];
@@ -10,9 +11,14 @@ export const HOUR = 36e5;
 
 /* ---------------- who is calling ---------------- */
 
-/** The calling admin for this society, checked against the admins list on every call. */
-export async function asAdmin(req, sid, { full = false, popia = true } = {}) {
+/**
+ * The calling admin for this society, checked against the admins list on every call.
+ * robot: this action lets Claude (the robot, robot.js) call it; every other action refuses the robot.
+ * admin.super: a full admin marked super: true on their admin record (set by data only; adminsuper.js).
+ */
+export async function asAdmin(req, sid, { full = false, popia = true, robot = false } = {}) {
   const t = req.auth && req.auth.token;
+  if (t && t.robot) return asRobot(sid, { robot, popia });
   if (!t || !t.email || t.email_verified === false) throw new HttpsError('unauthenticated', 'Please sign in with your Google account.');
   if (!SID_RE.test(String(sid || ''))) throw new HttpsError('invalid-argument', 'Unknown society.');
   // A PIN sign-in counts only for the society it was made in.
@@ -22,11 +28,25 @@ export async function asAdmin(req, sid, { full = false, popia = true } = {}) {
   if (!a.exists || !['full', 'limited'].includes(a.data().role)) throw new HttpsError('permission-denied', 'You are not an admin for this society.');
   // A PIN session is only good while the admin's PIN version is the one it was signed with (a new PIN signs out every phone).
   if (t.via === 'pin' && (Number(t.pv) || 0) !== (Number(a.data().pv) || 0)) throw new HttpsError('unauthenticated', 'Your PIN was changed. Please sign in again.');
-  const admin = { email, name: a.data().name || email, role: a.data().role, popia: a.data().popia || null };
+  const admin = { email, name: a.data().name || email, role: a.data().role, popia: a.data().popia || null, super: a.data().role === 'full' && a.data().super === true };
   const society = s.data() || {};
   if (full && admin.role !== 'full') throw new HttpsError('permission-denied', 'Only full admins can do this.');
   if (popia && !(admin.popia && admin.popia.version === (society.popiaVersion || '1'))) fail('POPIA');
   return { admin, society };
+}
+
+/**
+ * Claude (the robot) for this society: only for actions that allow it, and only while the society has a super admin for it to work
+ * for (who must have accepted the admin privacy rules). It is never a full admin: role 'robot'.
+ */
+async function asRobot(sid, { robot, popia }) {
+  if (!robot) throw new HttpsError('permission-denied', 'Claude (the robot) cannot do this. A person must do it in the app.');
+  if (!SID_RE.test(String(sid || ''))) throw new HttpsError('invalid-argument', 'Unknown society.');
+  const [boss, s] = await Promise.all([robotFor(sid), db().doc(`societies/${sid}`).get()]);
+  if (!boss) throw new HttpsError('permission-denied', 'Claude (the robot) works only for a super admin, and this society has none.');
+  const society = s.data() || {};
+  if (popia && !(boss.popia && boss.popia.version === (society.popiaVersion || '1'))) fail('POPIA');
+  return { admin: { email: ROBOT_EMAIL, name: robotName(boss.name), role: 'robot', robot: true, forEmail: boss.email, popia: boss.popia || null, super: false }, society };
 }
 
 /** Write an entry to the activity log (inside a transaction when one is given). */

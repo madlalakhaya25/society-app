@@ -2,6 +2,18 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.5.0] - 2026-12-06
+
+### Added
+- Super admin (the owner; switched on in the database, there is no button for it). On a member's page, a "Super admin" section:
+  - **View as the member:** opens the member page in a new tab exactly as the member sees it (holds, credit, payments, notices), for 30 minutes, with a red bar "Viewing as BP-xxxx (read only)". Nothing can be changed from it: the page and the server both refuse. Every open is in the log.
+  - **Fix a payment**, always with a reason that goes in the log: correct the paid date, add or replace the proof (even after it was confirmed; the old proof is kept), move its bank statement line to the right payment, re-open a rejected payment so it waits in To do again, or undo a confirmed payment (as Possible doubles does).
+  - The two-admin rule stays: nobody confirms a payment they recorded or re-opened, the super admin included. Payout rules are unchanged.
+- Claude can help with the bank statement from a computer, with its own secret key (only a scrambled copy of the key is kept on the server). It shows as "Claude for" and the owner's first name in payments and the log. It can read what a full admin reads, record payments from the bank statement and add a statement picture as proof. It can never confirm or reject a payment, pay out, or change members or admins, so a person always confirms what it recorded. Every call it makes is kept, at most 300 an hour.
+
+### Notes
+- New member page text ("Viewing as ... (read only)", "Stop viewing") in isiZulu, isiXhosa, Sesotho and Setswana is a draft and needs checking by first-language speakers. Only admins see it.
+
 ## [2.4.0] - 2026-12-05
 
 ### Added
