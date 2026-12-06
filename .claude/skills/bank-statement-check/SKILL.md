@@ -61,8 +61,21 @@ All of these, checked for each line:
 Anything less goes on the "please check" list for the admins, with the line, the date, the amount and the question.
 
 ## 5. Recording (only when the owner asked for it)
-Never confirm, and never record a payment the owner did not ask for. Record as the owner (their email and name), 'to-check',
-so a different admin confirms it in the app (two-admin rule).
+Never confirm, and never record a payment the owner did not ask for. Every payment is recorded 'to-check', so a person confirms
+it in the app (two-admin rule).
+
+**Preferred: the robot key** (when the environment variable `BP_ROBOT_KEY` is set; check with `test -n "$BP_ROBOT_KEY"`, never
+print it). The api records as "Claude for <owner>", runs every check the app runs (what is owed, possible doubles, a line used
+twice), and refuses anything the robot may not do. It can never confirm.
+1. Write entries.json: `[{"bp","amount","date","line","bal"}]` (`line` exactly as statement_check prints it, `bal` the balance
+   after the line; it makes the line's id, so the same line is never recorded twice).
+2. `node tools/money/robot.mjs record entries.json --dry-run`: shows what each member owes and any payment waiting for a check.
+   Stop on any waiting payment and look.
+3. `node tools/money/robot.mjs record entries.json`: prints each payment number and what it pays. "Possible duplicate" or
+   "already recorded" means stop and look (do not add `--allow-dup` without the owner).
+4. `node tools/money/robot.mjs owed BP-0042` checks one member at any time.
+
+**Otherwise: the SQL route** (no robot key). Record as the owner (their email and name).
 1. Read a context file for the members you will record (replace the BP list; save the result to the scratchpad):
    `select json_build_object('society',(select json_build_object('levy',data->'levy','regFee',data->'regFee','regFeeLive',data->'regFeeLive') from public.docs where path='societies/busizwe-phuthuma'),'calls',(select json_agg(json_build_object('id',data->>'id','open',data->'open','amount',data->'amount','openedAt',data->'openedAt','due',data->'due','person','')) from public.docs where path ~ '^societies/busizwe-phuthuma/calls/[^/]+$' and (data->>'open')::boolean),'nextPay',(select data->'nextPay' from public.docs where path='societies/busizwe-phuthuma/private/counters'),'members',(select json_object_agg(data->>'bp',json_build_object('bp',data->>'bp','name',data->>'name','surname',data->>'surname','status',data->>'status','regFee',data->'regFee','calls',data->'calls','part',data->'part','arrears',data->'arrears','joinedAt',data->'joinedAt','onHold',data->'onHold','credit',data->'credit')) from public.docs where path ~ '^societies/busizwe-phuthuma/members/[^/]+$' and data->>'bp' = any(array['BP-0042'])),'payments',(select json_agg(json_build_object('no',data->>'no','bp',data->>'bp','amount',data->'amount','paidOn',data->>'paidOn','status',data->>'status','items',data->'items','receivedAt',data->'receivedAt','fileHash',data->>'fileHash','method',data->>'method')) from public.docs where path ~ '^societies/busizwe-phuthuma/payments/[^/]+$' and data->>'bp' = any(array['BP-0042'])))`
 2. entries.json: `[{"bp","amount","date","line","bal","why"}]`. `line` is the statement description exactly as
@@ -79,7 +92,10 @@ so a different admin confirms it in the app (two-admin rule).
 first so the new payments are in it). Each picture shows the statement line cut from the PDF and marked, then the member's
 whole history: every bank line, the payment that covers it, payments with no bank line (cash, slips), and which claims are paid
 by what, so an admin can see why the money is for this claim and not a copy of an earlier one. Look at every picture.
-Admins open each payment, **Add proof** (the picture) and **Confirm**.
+Then attach each picture to its payment:
+- **With the robot key:** `node tools/money/robot.mjs proof P-0101 "<folder>/P-0101 BP-0042 statement.png"` (one call per payment; only while it is
+  waiting for a check and has no proof yet). Admins then only open each payment and **Confirm**.
+- **Without it:** send the pictures to the admins; they open each payment, **Add proof** (the picture) and **Confirm**.
 
 ## 7. Telling the owner and the admins
 - Owner: a few short lines. How many recorded (payment numbers), how many to check, how much money that is, and the honest

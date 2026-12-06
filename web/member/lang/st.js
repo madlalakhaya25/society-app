@@ -510,4 +510,8 @@ export default {
   "That code is too easy to guess. Please do not repeat one digit.": "Khoutu eo e bonolo haholo ho e akanya. Ka kopo u se ke ua pheta nomoro e le 'ngoe.",
   "That code is too easy to guess. Please do not use digits in a row, like 1234.": "Khoutu eo e bonolo haholo ho e akanya. Ka kopo u se ke ua sebelisa linomoro tse latellanang, joaloka 1234.",
   "That code is too easy to guess. Please do not use the end of your cellphone number.": "Khoutu eo e bonolo haholo ho e akanya. Ka kopo u se ke ua sebelisa qetello ea nomoro ea hao ea mohala.",
+  "Stop viewing": "Emisa ho sheba",
+  "Viewing as {bp} (read only)": "O sheba jwalo ka {bp} (ho bala feela)",
+  "Viewing as {bp} has ended. Open it again from the admin page.": "Ho sheba jwalo ka {bp} ho fedile. E bule hape leqepheng la batsamaisi.",
+  "Viewing as a member is read only. Nothing can be changed.": "Ho sheba jwalo ka setho ke ho bala feela. Ha ho letho le ka fetolwang.",
 };

@@ -4,6 +4,7 @@ import { env } from './lib/core.js';
 import { createStore } from './lib/store.js';
 import { createFiles } from './lib/files.js';
 import { handle } from './lib/app.js';
+import { keyHash, LOCAL_TEST_KEY } from './lib/robot.js';
 
 const url = Deno.env.get('SUPABASE_URL')!;
 const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
@@ -22,6 +23,10 @@ env.files = createFiles({ url, publicUrl: local ? 'http://127.0.0.1:54321' : url
 env.adminProviders = local ? ['google', 'email'] : ['google'];
 // Google accounts that may run the import from the old app (either editor of the old app's script).
 env.firstMigrators = list(Deno.env.get('FIRST_MIGRATORS'), 'madlalantosh@gmail.com,madlalakhaya@yahoo.com');
+
+// Claude (the robot, lib/robot.js): the SHA-256 hash of its key, set with `supabase secrets set ROBOT_KEY_SHA256=<hash>`.
+// Not set: robot access is off. The local test stack only, with no hash set, accepts the public test key (never the live server).
+env.robotKeyHash = (Deno.env.get('ROBOT_KEY_SHA256') || '').trim().toLowerCase() || (local ? await keyHash(LOCAL_TEST_KEY) : '');
 
 const secrets = new Map<string, string>();
 env.secret = async (name: string) => {

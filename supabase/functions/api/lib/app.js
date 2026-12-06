@@ -3,7 +3,8 @@
 //   POST /api          { fn, data }   -> { result } or { error: { code, message } }
 //   POST /api/migrate  (old app only, signed with its owner's Google identity)
 // Members send their session token in "x-member-token"; admins send their sign-in token as
-// "Authorization: Bearer ...". Nobody else can do anything except sign in.
+// "Authorization: Bearer ...". Claude (the robot, robot.js) sends its key in "x-robot-key".
+// Nobody else can do anything except sign in.
 import { ApiError, STATUS, env } from './core.js';
 import * as member from './member.js';
 import * as admin from './admin.js';
@@ -22,6 +23,8 @@ import * as codes from './codes.js';
 import { adminRoster } from './adminroster.js';
 import * as alerts from './alerts.js';
 import * as refunds from './refunds.js';
+import * as robot from './robot.js';
+import { VIEW_ONLY } from './member.js';
 import { VERSION } from './version.js';
 
 const ACTIONS = {
@@ -37,6 +40,7 @@ const ACTIONS = {
   adminRegExtend: admin.adminRegExtend, adminChangePin: admin.adminChangePin, adminPopiaStats: admin.adminPopiaStats,
   adminNames: adminpin.adminNames, adminPinSignIn: adminpin.adminPinSignIn, adminNewPin: admin.adminNewPin,
   joinSociety: admin.joinSociety, memberSaveFamily: family.memberSaveFamily, adminAllowFamily: family.adminAllowFamily,
+  adminViewAs: admin.adminViewAs, adminFixPaidDate: admin.adminFixPaidDate, adminMoveBankLine: admin.adminMoveBankLine, adminFixProof: admin.adminFixProof, adminReopenPayment: admin.adminReopenPayment,
   adminSendList: messages.adminSendList, adminSendInvite: messages.adminSendInvite, adminMarkSent: messages.adminMarkSent,
   adminMarkReminded: messages.adminMarkReminded, adminWeekly: messages.adminWeekly, adminSetNotice: messages.adminSetNotice, adminDuplicates: messages.adminDuplicates,
   adminMoneyFigures: money.adminMoneyFigures, adminAdvanceFigures: money.adminAdvanceFigures, adminMarkSeen: money.adminMarkSeen, adminSettleLines: money.adminSettleLines, adminLedger: money.adminLedger, adminOtherAdd: money.adminOtherAdd, adminOtherDecide: money.adminOtherDecide, adminLedgerBackfill: money.adminLedgerBackfill, adminLedgerCredits: money.adminLedgerCredits, adminSetPayoutApprovers: payout.adminSetPayoutApprovers, adminPayoutPrepare: payout.adminPayoutPrepare, adminPayoutApprove: payout.adminPayoutApprove, adminPayoutPaid: payout.adminPayoutPaid, adminPayoutProof: payout.adminPayoutProof, adminNotDuplicate: messages.adminNotDuplicate, helpInfo: messages.helpInfo, joinInfo: messages.joinInfo, adminSetHelpCell: messages.adminSetHelpCell, adminSetLook: messages.adminSetLook,
@@ -44,7 +48,7 @@ const ACTIONS = {
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-member-token, x-admin-token, apikey, content-type, x-client-info',
+  'Access-Control-Allow-Headers': 'authorization, x-member-token, x-admin-token, x-robot-key, apikey, content-type, x-client-info',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
   'Access-Control-Max-Age': '86400',
 };
@@ -78,12 +82,22 @@ async function trustedStillValid(c) {
   return !!d && d.status !== 'left' && (Number(d.cv) || 0) === (Number(c.cv) || 0);
 }
 
+/** A super admin's "view as member" session works only while that admin is still a full, super admin. */
+async function viewerStillSuper(c) {
+  const a = (await env.db.doc(`societies/${c.sid}/admins/${String(c.viewAs).toLowerCase()}`).get()).data();
+  return !!a && a.role === 'full' && a.super === true;
+}
+
 async function caller(req) {
+  // The robot's key is checked first and alone: a wrong key is refused, never read as "not signed in".
+  const rk = req.headers.get('x-robot-key');
+  if (rk !== null) return robot.robotFromKey(rk);
   const m = req.headers.get('x-member-token');
   if (m) {
     const c = await signin.verifyMemberToken(m);
     // A phone that stayed signed in for 30 days stops working when the member leaves or is given a new secret code.
     if (c && c.trusted && !(await trustedStillValid(c))) return null;
+    if (c && c.viewAs && !(await viewerStillSuper(c))) return null;
     return c;
   }
   const a = req.headers.get('x-admin-token');
@@ -108,7 +122,7 @@ async function recordIssue(token, fn, data, e, kind) {
     const n = cur.hourKey === hourKey ? (cur.count || 0) : 0;
     if (n >= 150) return;
     await ref.set({ hourKey, count: n + 1 });
-    const who = !token ? 'not signed in' : token.role === 'member' ? `member ${token.bp}` : `admin ${token.email || ''}${token.via === 'pin' ? ' (PIN)' : ''}`;
+    const who = !token ? 'not signed in' : token.robot ? 'Claude (robot)' : token.role === 'member' ? `member ${token.bp}${token.viewAs ? ' (viewed by a super admin)' : ''}` : `admin ${token.email || ''}${token.via === 'pin' ? ' (PIN)' : ''}`;
     const what = fn === 'read' ? String((data && (data.path || data.parent)) || '').replace(/^societies\/[^/]+\//, '').slice(0, 80)
       : (data && data.bp ? String(data.bp).slice(0, 12) : '');
     await env.db.collection(`societies/${sid}/errors`).add({
@@ -119,6 +133,8 @@ async function recordIssue(token, fn, data, e, kind) {
 
 /** What the usage page counts when it succeeds. */
 const COUNTED = { memberSignIn: 'signIn', submitPayment: 'slip', adminRecordCash: 'cash', submitRequest: 'claim', memberSaveFamily: 'family', acceptPopia: 'popia' };
+/** What a super admin viewing as a member may call: reads, and the two public facts the member page asks for. */
+const VIEW_CALLS = new Set(['read', 'helpInfo', 'joinInfo']);
 
 export async function handle(req) {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
@@ -163,13 +179,19 @@ export async function handle(req) {
   }
   try {
     token = await caller(req);
+    // Viewing as a member changes nothing, whatever the action (member.js refuses it again).
+    if (token && token.viewAs && !VIEW_CALLS.has(fn)) throw new ApiError('permission-denied', VIEW_ONLY);
+    // The robot: only its few actions, at most robot.ROBOT_PER_HOUR an hour, each call kept (robot.js).
+    if (token && token.robot) await robot.robotGate(fn, data);
     let result;
     if (fn === 'read') result = await read(token, data);
     else if (ACTIONS[fn]) result = await ACTIONS[fn]({ auth: token ? { uid: token.uid || '', token } : null, data });
     else throw new ApiError('not-found', 'Unknown action.');
     if (COUNTED[fn]) await usage.track(String(data.sid || (token && token.sid) || ''), COUNTED[fn], fn === 'memberSignIn' ? codes.normBp(data.bp) : undefined);
+    if (token && token.robot) await robot.robotRecord(fn, data, null);
     return json(200, { result: result === undefined ? null : result });
   } catch (e) {
+    if (token && token.robot && !(e && e.code === 'resource-exhausted')) await robot.robotRecord(fn, data, e); // past the hourly limit nothing more is written
     if (e instanceof ApiError) {
       if (fn !== 'ping') await recordIssue(token, fn, data, e, 'refused');
       if (fn === 'memberSignIn' && e.code === 'permission-denied') await usage.track(String(data.sid || ''), 'signInFail');

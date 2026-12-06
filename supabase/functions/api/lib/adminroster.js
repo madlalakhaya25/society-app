@@ -123,7 +123,7 @@ export function statement(p) {
 export const adminRoster = onCall(async (req) => {
   const { sid, op } = req.data || {};
   const d = req.data || {};
-  const { society } = await asAdmin(req, sid, { full: op === 'reconcile' });
+  const { society } = await asAdmin(req, sid, { full: op === 'reconcile', robot: true }); // every op only reads
   const list = await load(sid);
   switch (op) {
     case 'find': return find(list, d);

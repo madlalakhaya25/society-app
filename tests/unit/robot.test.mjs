@@ -1,0 +1,163 @@
+// Copyright (c) 2026 Khaya Madlala. All rights reserved.
+// Claude (the robot) and "view as member": what they may never do is refused before any action runs. Made-up data only.
+import test from 'node:test';
+import assert from 'node:assert';
+import { readFileSync, readdirSync } from 'node:fs';
+import { env } from '../../supabase/functions/api/lib/core.js';
+import { handle } from '../../supabase/functions/api/lib/app.js';
+import { asAdmin } from '../../supabase/functions/api/lib/adminauth.js';
+import { signViewToken, signMemberToken, VIEW_MINUTES } from '../../supabase/functions/api/lib/signin.js';
+import { VIEW_ONLY } from '../../supabase/functions/api/lib/member.js';
+import * as robot from '../../supabase/functions/api/lib/robot.js';
+
+const KEY = 'unit-test-robot-key-0123456789abcdef-made-up';
+
+/**
+ * A tiny document store with only what these tests need. Any use not listed here throws, so a refusal that happens "before any
+ * action runs" really did not reach the data. writes collects what was written (robotCalls, the hourly count).
+ */
+function fakeDb(docs = {}) {
+  const writes = [];
+  const snap = (path) => ({ exists: path in docs, data: () => docs[path], ref: { path } });
+  const db = {
+    writes,
+    doc: (path) => ({ path, get: async () => snap(path), set: async (d) => { writes.push([path, d]); docs[path] = d; } }),
+    collection: (path) => ({
+      get: async () => ({ docs: Object.keys(docs).filter((p) => p.startsWith(path + '/') && p.split('/').length === path.split('/').length + 1).map(snap) }),
+      add: async (d) => { writes.push([path, d]); },
+      doc: () => ({ set: async (d) => { writes.push([path, d]); } }),
+      where: () => { throw new Error('no queries in this test'); },
+    }),
+    getAll: async (...refs) => refs.map((r) => snap(r.path)),
+    runTransaction: async (fn) => fn({ get: async (r) => snap(r.path), set: (r, d) => { writes.push([r.path, d]); docs[r.path] = d; } }),
+  };
+  return db;
+}
+
+async function call(fn, data, headers = {}) {
+  const r = await handle(new Request('http://localhost/functions/v1/api', { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify({ fn, data }) }));
+  return { status: r.status, body: await r.json() };
+}
+
+test.beforeEach(async () => {
+  env.robotKeyHash = await robot.keyHash(KEY);
+  env.secret = async () => 'unit-test-session-key';
+  env.db = fakeDb();
+});
+
+test('the key: only its SHA-256 hash is kept; off with no hash; wrong, short or empty keys are refused', async () => {
+  assert.match(await robot.keyHash('abc'), /^[0-9a-f]{64}$/);
+  assert.strictEqual(await robot.keyHash('abc'), 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
+  const t = await robot.robotFromKey(KEY);
+  assert.deepStrictEqual([t.robot, t.email], [true, robot.ROBOT_EMAIL]);
+  for (const bad of ['', 'short', KEY + 'x', KEY.slice(0, -1) + 'X']) await assert.rejects(robot.robotFromKey(bad), { code: 'unauthenticated' });
+  env.robotKeyHash = '';
+  await assert.rejects(robot.robotFromKey(KEY), { code: 'unauthenticated', message: /switched off/ });
+});
+
+test('a wrong or missing key is refused by the api', async () => {
+  for (const k of ['', 'not-the-key-but-long-enough-to-try-0000000', KEY.toUpperCase()]) {
+    const r = await call('adminRecordFromStatement', { sid: 'demo', bp: 'BP-0001', amount: 75 }, { 'x-robot-key': k });
+    assert.strictEqual(r.status, 401, `key "${k.slice(0, 8)}" should be refused`);
+  }
+  const none = await call('adminRecordFromStatement', { sid: 'demo', bp: 'BP-0001', amount: 75 });
+  assert.strictEqual(none.status, 401, 'no key and no sign-in is refused');
+  env.robotKeyHash = '';
+  assert.strictEqual((await call('read', { path: 'societies/demo' }, { 'x-robot-key': KEY })).status, 401, 'robot access switched off');
+});
+
+const FORBIDDEN = [
+  // money decisions: never confirm or reject anything, never payouts
+  'adminDecidePayment', 'adminCreditDecide', 'adminOtherDecide', 'adminPayoutPrepare', 'adminPayoutApprove', 'adminPayoutPaid', 'adminPayoutProof',
+  'adminSetPayoutApprovers', 'adminRefundPrepare', 'adminRefundPaid', 'adminUndoPayment', 'adminAddCredit', 'adminRecordCash', 'adminDepositAssign',
+  'adminDepositAdd', 'adminSettleLines', 'adminMarkSeen', 'adminOtherAdd', 'adminSaveProofFacts', 'adminDoubleKeep', 'adminDoubleProof', 'adminCloseCall',
+  // members, families and support requests
+  'adminMember', 'adminAddMember', 'adminFamily', 'adminAllowFamily', 'adminDecideApproval', 'adminUpdateRequest', 'adminReportDeath', 'adminRegExtend',
+  // admins and settings
+  'adminSetAdmin', 'adminConfirmChange', 'adminStopChange', 'adminNewPin', 'adminChangePin', 'adminActivate', 'adminAcceptPopia', 'adminSetCertMonths',
+  'adminSetNotice', 'adminSetHelpCell', 'adminSetLook', 'adminFileLink',
+  // super admin, and everything a member does
+  'adminViewAs', 'adminFixPaidDate', 'adminMoveBankLine', 'adminFixProof', 'adminReopenPayment',
+  'submitPayment', 'submitRequest', 'acceptPopia', 'memberSaveFamily', 'memberChangeCode', 'memberSetId',
+];
+
+test('the robot is refused every action it may never do, before the action runs', async () => {
+  env.db = { doc() { throw new Error('touched the data'); }, collection() { throw new Error('touched the data'); }, runTransaction() { throw new Error('touched the data'); } };
+  for (const fn of FORBIDDEN) {
+    assert.ok(!robot.robotMay(fn), `${fn} must not be allowed`);
+    const r = await call(fn, { sid: 'demo', no: 'P-0001', decision: 'confirmed', bp: 'BP-0001' }, { 'x-robot-key': KEY });
+    assert.strictEqual(r.status, 403, `${fn}: ${JSON.stringify(r.body)}`);
+    assert.match(r.body.error.message, /Claude \(the robot\) cannot do this/);
+  }
+});
+
+test('the robot may read, record from the statement, add a proof and look up what is owed; nothing else', () => {
+  assert.deepStrictEqual([...robot.ROBOT_ACTIONS].sort(), ['adminDeposits', 'adminMoneyFigures', 'adminOwed', 'adminPaymentProof', 'adminRecordFromStatement', 'adminRoster']);
+  assert.ok(robot.robotMay('read'));
+});
+
+test('only the listed actions let the robot in (asAdmin { robot: true }), and each of them does', () => {
+  const dir = new URL('../../supabase/functions/api/lib/', import.meta.url);
+  const letIn = [];
+  for (const f of readdirSync(dir).filter((x) => x.endsWith('.js'))) {
+    const src = readFileSync(new URL(f, dir), 'utf8');
+    for (const m of src.matchAll(/export const (\w+) = onCall\([\s\S]*?\n\}\);/g)) if (/robot: true/.test(m[0])) letIn.push(m[1]);
+  }
+  assert.deepStrictEqual(letIn.sort(), [...robot.ROBOT_ACTIONS].sort());
+});
+
+test('asAdmin refuses the robot unless the action allows it, and needs a super admin for it to work for', async () => {
+  const req = { auth: { token: { robot: true, email: robot.ROBOT_EMAIL } } };
+  env.db = { doc() { throw new Error('touched the data'); }, collection() { throw new Error('touched the data'); } };
+  await assert.rejects(asAdmin(req, 'demo', { full: true }), { code: 'permission-denied' });
+  env.db = fakeDb({ 'societies/demo': { popiaVersion: '2' }, 'societies/demo/admins/b@test.local': { email: 'b@test.local', name: 'Other Admin', role: 'full' } });
+  await assert.rejects(asAdmin(req, 'demo', { full: true, robot: true }), { code: 'permission-denied', message: /super admin/ });
+  env.db = fakeDb({ 'societies/demo': { popiaVersion: '2' }, 'societies/demo/admins/o@test.local': { email: 'o@test.local', name: 'Owner Person', role: 'full', super: true, popia: { version: '2' } } });
+  const { admin } = await asAdmin(req, 'demo', { full: true, robot: true });
+  assert.deepStrictEqual([admin.name, admin.email, admin.role, admin.robot, admin.super, admin.forEmail], ['Claude for Owner', robot.ROBOT_EMAIL, 'robot', true, false, 'o@test.local']);
+});
+
+test('a super admin flag on a limited admin counts for nothing', async () => {
+  env.db = fakeDb({ 'societies/demo': { popiaVersion: '2' }, 'societies/demo/admins/l@test.local': { email: 'l@test.local', name: 'Limited', role: 'limited', super: true, popia: { version: '2' } } });
+  const { admin } = await asAdmin({ auth: { token: { email: 'l@test.local', email_verified: true } } }, 'demo');
+  assert.strictEqual(admin.super, false);
+  assert.strictEqual(await robot.robotFor('demo'), null, 'the robot does not work for a limited admin');
+});
+
+test('robot calls are counted (at most ROBOT_PER_HOUR an hour) and kept, never with the key', async () => {
+  const db = fakeDb({ 'societies/demo': { popiaVersion: '2' }, 'societies/demo/admins/o@test.local': { email: 'o@test.local', name: 'Owner', role: 'full', super: true, popia: { version: '2' } } });
+  env.db = db;
+  const r = await call('read', { path: 'societies/demo/admins/o@test.local' }, { 'x-robot-key': KEY });
+  assert.strictEqual(r.status, 200, JSON.stringify(r.body));
+  assert.strictEqual(r.body.result.data.hasPin, false, 'PINs stay hidden from the robot too');
+  const kept = db.writes.find(([p]) => p === 'societies/demo/robotCalls');
+  assert.deepStrictEqual([kept[1].fn, kept[1].what, kept[1].ok], ['read', 'admins/o@test.local', true]);
+  assert.ok(!JSON.stringify(db.writes).includes(KEY), 'the key is never written');
+  db.writes.length = 0;
+  env.db = fakeDb({ 'societies/demo/private/robot': { hourKey: Math.floor(Date.now() / 36e5), count: robot.ROBOT_PER_HOUR } });
+  const over = await call('read', { path: 'societies/demo' }, { 'x-robot-key': KEY });
+  assert.strictEqual(over.status, 429);
+  assert.strictEqual(robot.robotWhat('adminRecordFromStatement', { bp: 'BP-0042', amount: 75, date: '2026-12-01', file: { data: 'xx' } }), 'BP-0042 R75 2026-12-01');
+});
+
+test('view as member: a 30-minute token; every change is refused, reads go through; it stops when the admin is no longer super', async () => {
+  assert.strictEqual(VIEW_MINUTES, 30);
+  const now = Date.now();
+  const tok = await signViewToken({ role: 'member', sid: 'demo', bp: 'BP-0001', viewAs: 's@test.local' }, now);
+  assert.strictEqual(JSON.parse(Buffer.from(tok.split('.')[1], 'base64url').toString()).exp - now, 30 * 60e3);
+  const docs = { 'societies/demo': { name: 'Demo' }, 'societies/demo/admins/s@test.local': { email: 's@test.local', role: 'full', super: true },
+    'societies/demo/members/BP-0001': { bp: 'BP-0001', name: 'Made Up', status: 'active' } };
+  env.db = fakeDb(docs);
+  for (const fn of ['submitPayment', 'submitRequest', 'acceptPopia', 'memberSaveFamily', 'memberChangeCode', 'memberSetId', 'memberRequestAddPerson', 'adminDecidePayment']) {
+    const r = await call(fn, { sid: 'demo', agree: true }, { 'x-member-token': tok });
+    assert.strictEqual(r.status, 403, fn);
+    assert.strictEqual(r.body.error.message, VIEW_ONLY);
+  }
+  const read = await call('read', { path: 'societies/demo/members/BP-0001' }, { 'x-member-token': tok });
+  assert.strictEqual(read.body.result.data.name, 'Made Up', 'the member page reads as the member');
+  docs['societies/demo/admins/s@test.local'] = { email: 's@test.local', role: 'full' };
+  assert.strictEqual((await call('read', { path: 'societies/demo/members/BP-0001' }, { 'x-member-token': tok })).status, 403, 'no longer super: the view stops');
+  // An ordinary member session is not affected.
+  const own = await signMemberToken({ role: 'member', sid: 'demo', bp: 'BP-0001' }, now);
+  assert.strictEqual((await call('read', { path: 'societies/demo/members/BP-0001' }, { 'x-member-token': own })).status, 200);
+});

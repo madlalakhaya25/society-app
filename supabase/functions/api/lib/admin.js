@@ -17,6 +17,7 @@ export * from './adminfamily.js';
 export * from './admincalls.js';
 export * from './admindoubles.js';
 export * from './adminmembers.js';
+export * from './adminsuper.js';
 export { adminConfirmChange, adminStopChange } from './guard.js';
 
 /* ---------------- sign-in and admin management ---------------- */
@@ -33,7 +34,7 @@ export const adminActivate = onCall(async (req) => {
     if (!['full', 'limited'].includes(a.role)) continue;
     if (t.via === 'pin' && (t.sid !== sid || (Number(t.pv) || 0) !== (Number(a.pv) || 0))) continue;
     const s = (await db().doc(`societies/${sid}`).get()).data() || {};
-    list.push({ sid, name: s.name || sid, role: a.role, adminName: a.name || '', popiaOk: !!(a.popia && a.popia.version === (s.popiaVersion || '1')), owner: (s.owners || []).includes(email) });
+    list.push({ sid, name: s.name || sid, role: a.role, adminName: a.name || '', popiaOk: !!(a.popia && a.popia.version === (s.popiaVersion || '1')), owner: (s.owners || []).includes(email), super: a.role === 'full' && a.super === true });
   }
   for (const s of list) { await applyIfDue(s.sid); await maybeApplyHolds(s.sid); }
   return { societies: list };

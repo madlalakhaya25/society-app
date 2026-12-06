@@ -2,6 +2,7 @@
 // What a browser may read. Same rules as before: members see only their own records,
 // limited admins never see money, private data (code hashes, counters) is never readable.
 import { ApiError, db } from './core.js';
+import { robotFor } from './robot.js';
 
 const SID_RE = /^[a-z0-9-]{3,40}$/;
 const ROLES = ['full', 'limited'];
@@ -10,6 +11,8 @@ const ROLES = ['full', 'limited'];
 async function adminRole(token, sid, cache) {
   if (!token || !token.email) return null;
   if (token.via === 'pin' && token.sid !== sid) return null; // a PIN sign-in counts only for its own society
+  // Claude (the robot) reads what a full admin reads, while the society has a super admin it works for (robot.js).
+  if (token.robot) { if (!(sid in cache)) cache[sid] = (await robotFor(sid)) ? 'full' : null; return cache[sid]; }
   if (!(sid in cache)) {
     const a = await db().doc(`societies/${sid}/admins/${String(token.email).toLowerCase()}`).get();
     cache[sid] = a.exists && ROLES.includes(a.data().role) && (token.via !== 'pin' || (Number(token.pv) || 0) === (Number(a.data().pv) || 0)) ? a.data().role : null;
@@ -38,7 +41,7 @@ export async function canRead(token, path, data, cache = {}) {
     case 'requests': return admin || (!!member && !!data && data.bp === member.bp);
     case 'approvals': case 'admins': case 'log': return admin;
     case 'stats': return admin && id !== 'roster'; // the member list stays on the server (adminRoster)
-    case 'errors': case 'codeRequests': case 'creditChanges': return full;
+    case 'errors': case 'codeRequests': case 'creditChanges': case 'robotCalls': return full;
     default: return false;
   }
 }
