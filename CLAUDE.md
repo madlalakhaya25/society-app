@@ -24,6 +24,7 @@ and effort and loads the skills it needs. Simple one-line answers can be done di
 | Rules, money flow, holds, waiting periods, growth, "come up with options" | `strategist` | Opus · high |
 | Checking anything before it is posted or sent | `fact-checker` | Sonnet · high |
 | Numbers from the live data (aggregates only) | `data-analyst` | Sonnet · medium |
+| A bank statement against the app: uncaptured payments, which line went where | `money-checker` | Opus · high |
 | Translating member text (zu, xh, st, tn) | `translator` | Sonnet · medium |
 | "Can members/admins do X?" about the app | `app-explainer` | Haiku · low |
 | Changing the app (web/, supabase/, tests/) | `app-developer` | Opus · high |
