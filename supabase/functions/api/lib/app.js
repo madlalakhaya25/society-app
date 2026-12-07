@@ -109,7 +109,7 @@ async function caller(req) {
 }
 
 /**
- * Keep a short record of every refused request and every system error, for the admins' "Problems" page.
+ * Keep a short record of every refused request and every system error, for the problems list in the owner's Insights page.
  * What is kept: when, which action, the kind of caller, the BP number or page asked for, and the reason.
  * Never kept: codes, PINs, cellphone numbers or anything else the person typed. At most 150 an hour.
  */

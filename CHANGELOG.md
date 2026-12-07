@@ -2,6 +2,29 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.9.0] - 2026-12-07
+
+Take away and tidy: the first of three small releases that make both sites simpler. Nothing members or admins can do is lost.
+
+### Changed
+- **More is a button on the admin bottom bar** (Home · To do · Find · Money · More), instead of a long fold at the end of Home. It opens a short menu in groups: Help and records, Members and money, My settings, For members, and Owner. Otherwise each admin sees the same items as before (money items for full admins; Admins, Privacy and Insights for the owner). Sign out and the version number are at the end of More. Back on a screen opened from More returns to More.
+- **Insights (the owner)** now has the weekly summary at the top, with **Share on WhatsApp** and Copy, and the problems and refused requests list in a fold at the end.
+- **Member Help** is one screen: the how-to videos first, then the questions, then WhatsApp an admin, then "Check a request with its number". The separate How-to videos tile is gone; old links to the videos open Help.
+- **Join and Find my BP number** show only to people who are not signed in.
+- **Member wording**: "cover" and "covered" are gone. "When does support start?", "Support starts", "the people you want supported", and "Paid ahead: Next 2 contributions".
+
+### Removed
+- Admin: **Ideas and problems** (never used), **WhatsApp messages** (invites and family-list reminders are on the member page and in Find), the separate **Weekly summary** and **Problems** screens (now inside Insights), and **Match bank statement** in To do (the money check already marks waiting payments "in the bank", and To do confirms them in one go). Old links to these open the nearest screen.
+- Admins who are not the owner no longer have "How the app is doing", the weekly summary or Problems: these numbers are now only in Insights, the owner's page.
+- Member: the "Welcome to the new member page" box.
+
+### Fixed
+- The progress bar on the contribution card on admin Home now shows.
+
+### Notes
+- Server unchanged apart from the screen names counted for Insights (More and member Help are counted; the removed screens are not). The server actions for ideas (`adminIdeaAdd`, `adminIdeas`, `adminIdeaSet`), WhatsApp messages (`adminSendList`, `adminSendInvite`, `adminMarkSent`) and the weekly summary (`adminWeekly`, used by Insights) stay; nothing in the app calls the ideas or WhatsApp-messages ones now.
+- New member text has isiZulu, isiXhosa, Sesotho and Setswana drafts for a first-language check.
+
 ## [2.8.1] - 2026-12-07
 
 ### Changed

@@ -41,11 +41,15 @@ const seen = (pg, sel) => pg.waitForSelector(sel, { timeout: 4000 }).then(() => 
   const tok = 'e30.' + Buffer.from(JSON.stringify({ bp: 'BP-0101', role: 'member' })).toString('base64url') + '.s';
   const s = await make((t) => { sessionStorage.setItem('memberToken', JSON.stringify(t)); }, tok);
   await s.goto(`${BASE}/member/index.html`); await s.waitForTimeout(1200);
-  for (const v of ['pay', 'family', 'report', 'history', 'me', 'find', 'join', 'status', 'how', 'help']) {
+  for (const v of ['pay', 'family', 'report', 'history', 'me', 'find', 'join', 'status', 'help']) {
     await go(s, v); await s.waitForTimeout(500);
     ok(await s.$(`#v-${v} .backtop`) !== null, `member: ${v} screen has a Back button`);
     await go(s, 'home');
   }
+  // The old how-to videos screen (2.9.0) opens Help, where the videos now are.
+  await go(s, 'how'); ok(await seen(s, '#v-help:not(.hide) #how-list details.how'), 'member: an old link to the how-to videos opens Help with the videos'); await go(s, 'home');
+  // Signed in, Join and Find my BP number are not on the start page.
+  ok(!(await s.isVisible('#tile-join')) && !(await s.isVisible('#tile-find')), 'member: Join and Find my BP number are hidden when signed in');
   await go(s, 'family'); await seen(s, '#v-family:not(.hide)');
   await s.click('#v-family .backtop'); ok(await seen(s, '#v-home:not(.hide)'), 'member: the Back button on Your family returns to the start page');
   await go(s, 'pay'); await seen(s, '#v-pay:not(.hide)');
@@ -54,10 +58,18 @@ const seen = (pg, sel) => pg.waitForSelector(sel, { timeout: 4000 }).then(() => 
   // Admin, signed in.
   const a = await make(() => { localStorage.setItem('adminSession', JSON.stringify({ access: 'x', refresh: 'y', exp: Date.now() + 864e5, email: 'owner@example.com' })); });
   await a.goto(`${BASE}/admin/index.html`); await a.waitForTimeout(1200);
-  for (const v of ['todo', 'find', 'calls', 'quick', 'report', 'log', 'add', 'admins', 'send', 'week', 'dups', 'deposits', 'ledger', 'errors', 'usage', 'ideas', 'pin', 'popiastats', 'bank', 'notice', 'tools', 'reconcile', 'look', 'how']) {
+  for (const v of ['todo', 'find', 'calls', 'quick', 'report', 'log', 'add', 'admins', 'dups', 'deposits', 'ledger', 'usage', 'pin', 'popiastats', 'notice', 'tools', 'reconcile', 'look', 'how', 'more']) {
     await go(a, v); await a.waitForTimeout(500);
     ok(await a.$('#app .back') !== null, `admin: ${v} page has a Back button`);
   }
+  // Screens taken away in 2.9.0 still open the nearest screen, so old links and Back keep working.
+  for (const [v, sel, what] of [['send', '#fq', 'Find'], ['week', '#ins-prob', 'Insights'], ['errors', '#ins-prob', 'Insights'], ['ideas', '#out', 'More'], ['bank', '#mc-f', 'Money check']]) {
+    await go(a, v); ok(await a.waitForSelector(sel, { state: 'attached', timeout: 4000 }).then(() => true, () => false), `admin: the old ${v} screen opens ${what}`);
+  }
+  // More is a bottom-bar button with the menu in groups, and Sign out at the end.
+  await go(a, 'home'); await a.waitForTimeout(400);
+  await a.click('#botnav [data-go="more"]'); ok(await seen(a, '#app h2.mg') && await seen(a, '#out'), 'admin: More opens from the bottom bar, in groups, with Sign out');
+  await a.click('#app [data-go="pin"]'); await seen(a, '#pn-go'); await a.click('#app .back'); ok(await seen(a, '#app h2.mg'), 'admin: Back on a screen opened from More returns to More');
   await go(a, 'home'); await a.waitForTimeout(400);
   await go(a, 'find'); await a.waitForSelector('#fq', { timeout: 4000 }).catch(() => {});
   await go(a, 'calls'); await a.waitForTimeout(500);

@@ -12,7 +12,6 @@ export async function todoView(tab) {
   S.tab = !full() && tab === 'payments' ? 'approvals' : tab || S.tab;
   view(`<section>${back()}<h1>To do</h1><div class="tabs">
     <button type="button" class="fin" data-tab="payments">Payments</button><button type="button" data-tab="approvals">Family</button><button type="button" data-tab="requests">Support</button><button type="button" class="fin" data-tab="codes">Codes</button></div>
-    <button class="btn alt fin hide" type="button" id="bankbtn" data-go="bank">Match bank statement</button>
     <div id="thanksbox" aria-live="polite"></div><div id="todolist"><div class="skel"><i></i><i></i><i class="s"></i></div></div></section>`);
   S.cur = 'todo';
   await loadTodo().catch((e) => toast(e.message));
@@ -31,7 +30,6 @@ export function renderTodo() {
   });
   const list = S.todo[S.tab] || [], box = $('todolist');
   if (!box) return; // the admin moved to another page while the list was loading
-  const bk = $('bankbtn'); if (bk) bk.classList.toggle('hide', S.tab !== 'payments' || !list.length);
   if (!list.length && S.tab !== 'doubles') { box.innerHTML = empty(); return; }
   if (S.tab === 'approvals') { box.innerHTML = appGroups(list); return; }
   if (S.tab === 'doubles') { box.classList.remove('splitmode'); box.innerHTML = dblList(list); return; }
