@@ -1,13 +1,13 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // Changes to who controls the money wait before they take effect. Adding an admin, making an admin full, or changing who
-// approves payouts is shown to every full admin on Home and takes effect after 48 hours, or at once when a second owner
+// approves payouts is shown to every full admin at the top of To do and takes effect after 48 hours, or at once when a second owner
 // confirms it. Any full admin can stop it in that time. While a change waits, no payout can be approved or recorded as paid.
 // Removing an admin or making an admin limited takes effect at once (it only takes power away).
 import { onCall, fail, db, HttpsError } from './core.js';
 import { asAdmin, log } from './adminauth.js';
 
 export const WAIT_MS = 48 * 36e5;
-/** How long a change that took effect stays on Home, so every admin sees it. */
+/** How long a change that took effect stays at the top of To do, so every admin sees it. */
 export const SHOW_MS = 14 * 864e5;
 
 /** Does this admin change give someone more power (a new admin, or limited to full)? Those wait. */
@@ -22,7 +22,7 @@ export function approversChangeWait(currentList) {
   return Array.isArray(currentList) && currentList.length > 0;
 }
 
-/** Plain words for a change, used on Home and in the log. */
+/** Plain words for a change, used at the top of To do and in the log. */
 export function describe(c) {
   if (!c) return '';
   if (c.kind === 'admin') return `${c.by} asked to make ${c.admin.name} (${c.admin.email}) a ${c.admin.role} admin`;
@@ -39,7 +39,7 @@ export async function propose(sid, admin, change) {
   const c = { ...change, id: `${now.toString(36)}${Math.random().toString(36).slice(2, 6)}`, by: admin.name, byEmail: admin.email, atMs: now, applyAtMs: now + WAIT_MS };
   await db().runTransaction(async (tx) => {
     const s = (await tx.get(ref)).data() || {};
-    if (s.pendingChange) fail('Another change to the admins or payout approvers is already waiting. Confirm or stop it first (Home).');
+    if (s.pendingChange) fail('Another change to the admins or payout approvers is already waiting. Confirm or stop it first (at the top of To do).');
     tx.update(ref, { pendingChange: c });
     log(sid, admin, 'Asked for a change (waits 48 hours)', describe(c), tx);
   });
@@ -79,7 +79,7 @@ export async function checkNoWaitingChange(sid) {
   await applyIfDue(sid);
   const s = (await db().doc(`societies/${sid}`).get()).data() || {};
   if (s.pendingChange) {
-    fail(`Payouts are paused: ${describe(s.pendingChange)}. It takes effect on ${new Date(s.pendingChange.applyAtMs).toLocaleString('en-ZA', { timeZone: 'Africa/Johannesburg' })} unless an admin stops it, or a second owner confirms it sooner (Home).`);
+    fail(`Payouts are paused: ${describe(s.pendingChange)}. It takes effect on ${new Date(s.pendingChange.applyAtMs).toLocaleString('en-ZA', { timeZone: 'Africa/Johannesburg' })} unless an admin stops it, or a second owner confirms it sooner (see the top of To do).`);
   }
   return s; // the society as it is now (a change that was due has been made)
 }
@@ -93,7 +93,7 @@ export const adminConfirmChange = onCall(async (req) => {
   await db().runTransaction(async (tx) => {
     const s = (await tx.get(ref)).data() || {};
     const c = s.pendingChange;
-    if (!c || c.id !== id) fail('This change is no longer waiting. Please open Home again.');
+    if (!c || c.id !== id) fail('This change is no longer waiting. Please open To do again.');
     if (c.byEmail === admin.email) fail('A different owner must confirm the change you asked for. Otherwise it takes effect after 48 hours.');
     await apply(sid, tx, s, c, admin);
   });
@@ -108,7 +108,7 @@ export const adminStopChange = onCall(async (req) => {
   await db().runTransaction(async (tx) => {
     const s = (await tx.get(ref)).data() || {};
     const c = s.pendingChange;
-    if (!c || c.id !== id) fail('This change is no longer waiting. Please open Home again.');
+    if (!c || c.id !== id) fail('This change is no longer waiting. Please open To do again.');
     tx.update(ref, { pendingChange: null, recentChange: { text: `Stopped by ${admin.name}: ${describe(c)}`, atMs: Date.now() } });
     log(sid, admin, 'Stopped a change', describe(c), tx);
   });

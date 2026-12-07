@@ -36,7 +36,8 @@ const SID = 'busizwe-phuthuma';
   await p.goto('http://127.0.0.1:5010/'); await p.waitForTimeout(1200); await shot('1-login');
   await p.waitForSelector('#lname option:nth-child(2)', { state: 'attached' }); await p.selectOption('#lname', 'Khaya (test)'); await p.fill('#lpin', '1357'); await shot('1b-pin');
   await p.click('#lpingo'); await p.waitForSelector('#pok'); await shot('2-popia'); await p.check('#pchk'); await p.click('#pok');
-  await p.waitForSelector('#hq', { timeout: 20000 }); await p.waitForTimeout(800); await shot('3-home'); log('home');
+  // 2.10.0: signing in lands on To do (a row per list with what is waiting); there is no Home.
+  await p.waitForSelector('#todorows .today', { timeout: 20000 }); await p.waitForTimeout(800); await shot('3-todo'); log('to do rows: ' + await p.textContent('#todowait'));
   await p.click('[data-tab="payments"][data-go="todo"]'); await p.waitForSelector('[data-pay]'); await shot('4-todo');
   if (!(await p.$('a.btn[href^="https://drive.google.com/"]'))) throw new Error('old-app slip has no View proof of payment button');
   // swipe to confirm (real mouse drag), then Undo, then swipe again and let the 5 seconds run out
@@ -47,27 +48,33 @@ const SID = 'busizwe-phuthuma';
   await drag(); await p.waitForSelector('#undo'); await p.waitForSelector('.thanks', { timeout: 20000 }); await shot('5-confirmed'); log('swiped, confirmed after undo window, thanks card shown');
   if (await p.title().then((t) => !/Admin/.test(t))) throw new Error('tab title');
   log('tab title: ' + await p.title());
-  await p.click('[data-go="todo"]'); await p.waitForSelector('.tabs');
-  await p.click('.tabs [data-tab="approvals"]'); await p.waitForSelector('.swipe'); await p.keyboard.press('c'); await p.waitForSelector('#undo'); await p.waitForTimeout(5600); log('approved with the C shortcut');
-  await p.click('[data-go="home"]'); await p.waitForSelector('#charts .ring'); if (!(await p.$('#inst-home'))) throw new Error('install link missing'); await shot('3b-charts'); log('home charts');
-  await p.keyboard.press('/'); await p.waitForTimeout(100); if ((await p.evaluate(() => document.activeElement.id)) !== 'hq') throw new Error('/ shortcut');
+  await p.click('#botnav [data-go="todo"]'); await p.waitForSelector('#todorows .today');
+  await p.click('#todorows [data-go="todo"][data-tab="approvals"]'); await p.waitForSelector('.swipe'); await p.keyboard.press('c'); await p.waitForSelector('#undo'); await p.waitForTimeout(5600); log('approved with the C shortcut');
+  await p.click('#botnav [data-go="more"]'); await p.waitForSelector('#inst-adm', { state: 'attached' }); await shot('3b-more'); log('more, with the install item');
+  await p.click('#botnav [data-go="todo"]'); await p.waitForSelector('#todorows'); await p.evaluate(() => document.activeElement && document.activeElement.blur());
+  await p.keyboard.press('/'); await p.waitForSelector('#fq'); await p.waitForTimeout(100); if ((await p.evaluate(() => document.activeElement.id)) !== 'fq') throw new Error('/ shortcut');
   await p.evaluate(() => document.activeElement.blur()); await p.keyboard.press('?'); await p.waitForSelector('#kbhelp'); await shot('3c-keys'); await p.keyboard.press('Escape');
-  await p.click('[data-go="find"]'); await p.click('[data-filter="fee"]'); await p.waitForSelector('[data-bp]'); await shot('3d-filter'); log('filter: ' + (await p.$$('[data-bp]')).length + ' with fee not paid');
-  await p.click('[data-go="home"]'); await p.waitForSelector('#hq'); await p.fill('#hq', 'testtwo'); await p.click('#hqgo'); await p.waitForSelector('[data-bp]'); await p.click('[data-bp]');
+  // Find: the Fee not paid chip (was the Registration fees list on Home) with its count, Download for Excel and Remind all.
+  await p.click('#botnav [data-go="find"]'); await p.click('[data-filter="fee"]'); await p.waitForSelector('[data-bp]'); await p.waitForSelector('#f-all'); await shot('3d-filter');
+  log('filter: ' + (await p.$$('[data-bp]')).length + ' with fee not paid (chip says ' + await p.textContent('#fc-fee') + ')');
+  const [dl] = await Promise.all([p.waitForEvent('download'), p.click('#f-csv')]); const csv = fs.readFileSync(await dl.path(), 'utf8'); if (!/BP number,Name/.test(csv)) throw new Error('csv');
+  await p.click('#f-all'); await p.waitForSelector('#rq #rq-go'); await shot('7b-remind'); await p.click('#rq-stop'); log('fee not paid: Excel download (' + (csv.split('\n').length - 1) + ' rows) and remind-all');
+  await p.click('[data-filter="fee"]'); await p.fill('#fq', 'testtwo'); await p.waitForSelector('[data-bp]'); await p.click('[data-bp]');
   await p.waitForSelector('#ap-go', { state: 'attached' }); await p.waitForTimeout(500); await shot('6-member'); log('member page: ' + await p.textContent('h1'));
-  await p.click('[data-go="find"]'); await p.click('[data-go="home"]'); await p.waitForSelector('#hq'); await p.click('[data-go="reg"]'); await p.waitForSelector('#lv-all'); await shot('7-reg');
-  const [dl] = await Promise.all([p.waitForEvent('download'), p.click('#lv-csv')]); const csv = fs.readFileSync(await dl.path(), 'utf8'); if (!/BP number,Name/.test(csv)) throw new Error('csv');
-  await p.click('#lv-all'); await p.waitForSelector('#rq #rq-go'); await shot('7b-remind'); await p.click('#rq-stop'); log('reg list, Excel download (' + (csv.split('\n').length - 1) + ' rows) and remind-all');
-  await p.click('[data-go="home"]'); await p.waitForSelector('#hq'); await p.click('#botnav [data-go="more"]'); await p.click('#app [data-go="add"]'); await p.fill('#nm-n', 'Peter'); await p.fill('#nm-s', 'Testfive'); await p.fill('#nm-c', '0830000099'); await p.click('#nm-go'); await p.waitForSelector('#nm-out .ok', { timeout: 20000 }); await shot('8-added'); log('added: ' + await p.textContent('#nm-out .ok'));
-  await p.click('[data-go="home"]'); await p.waitForSelector('#hq'); await p.click('#botnav [data-go="more"]'); await p.click('#app [data-go="log"]'); await p.waitForTimeout(800); await shot('9-log'); log('log');
+  // Add a member is at the end of Find (2.10.0).
+  await p.click('#botnav [data-go="find"]'); await p.waitForSelector('#fq'); await p.click('#app [data-go="add"]'); await p.fill('#nm-n', 'Peter'); await p.fill('#nm-s', 'Testfive'); await p.fill('#nm-c', '0830000099'); await p.click('#nm-go'); await p.waitForSelector('#nm-out .ok', { timeout: 20000 }); await shot('8-added'); log('added: ' + await p.textContent('#nm-out .ok'));
+  await p.click('#botnav [data-go="more"]'); await p.click('#app [data-go="log"]'); await p.waitForTimeout(800); await shot('9-log'); log('log');
   // Insights (the owner): the weekly summary with its Share on WhatsApp button, and the problems list (2.9.0).
   await p.click('#botnav [data-go="more"]'); await p.click('#app [data-go="usage"]'); await p.waitForSelector('.wkgrid .wk'); await p.waitForSelector('#ins-prob', { state: 'attached' });
   if (!(await p.getAttribute('#ins-share', 'href')).startsWith('https://wa.me/?text=')) throw new Error('Insights has no WhatsApp share link'); await shot('11-insights'); log('insights with the weekly summary ok');
-  await p.click('[data-go="home"]'); await p.waitForSelector('#hq'); await p.click('#botnav [data-go="more"]'); await p.click('#app [data-go="dups"]'); await p.waitForTimeout(1000); await shot('12-dups'); if (!(await p.$('.dupact'))) throw new Error('duplicate pair not shown'); log('duplicates ok');
-  await p.click('[data-go="home"]'); await p.waitForSelector('#hq'); await p.click('[data-go="calls"]'); await p.waitForSelector('.ring'); await shot('13-calls'); log('contributions ring ok');
-  await p.click('[data-go="home"]'); await p.waitForSelector('#hq'); await p.click('#botnav [data-go="more"]'); await p.click('#app [data-go="report"]'); await p.waitForSelector('.chart'); await shot('14-report'); log('report charts ok');
-  await p.click('[data-go="home"]'); await p.waitForSelector('#hq'); await p.click('#botnav [data-go="more"]'); await p.click('#app [data-go="notice"]'); await p.fill('#nt-t', 'Members meeting on Sunday at 14:00.'); await p.click('#nt-go'); await p.waitForSelector('.ntc'); await shot('15-notice'); log('notice saved');
-  await p.click('[data-go="home"]'); await p.waitForSelector('#hq'); await p.click('[data-go="find"]'); await p.click('[data-filter="gA"]'); await p.waitForSelector('[data-bp]'); log('group A: ' + (await p.$$('[data-bp]')).length);
+  // People listed twice are a section of Possible doubles in To do (2.10.0).
+  await p.click('#botnav [data-go="todo"]'); await p.waitForSelector('#todorows [data-tab="doubles"]', { timeout: 20000 }); await p.click('#todorows [data-tab="doubles"]');
+  await p.waitForSelector('.dupact'); await shot('12-dups'); log('possible doubles: people on two lists ok');
+  await p.click('#botnav [data-go="calls"]'); await p.waitForSelector('.curcall .bar'); await shot('13-calls'); log('money: open contribution with its progress bar ok');
+  // The Monthly report is the money ledger "By month" (2.10.0).
+  await p.click('#app [data-go="ledger"]'); await p.waitForSelector('[data-lv="month"]'); await p.click('[data-lv="month"]'); await p.waitForSelector('#lg-month .t, #lg-month .empty'); await shot('14-report'); log('ledger by month ok');
+  await p.click('#botnav [data-go="more"]'); await p.click('#app [data-go="notice"]'); await p.fill('#nt-t', 'Members meeting on Sunday at 14:00.'); await p.click('#nt-go'); await p.waitForSelector('.ntc'); await shot('15-notice'); log('notice saved');
+  await p.click('#botnav [data-go="find"]'); await p.waitForSelector('#fgrp'); await p.selectOption('#fgrp', 'gA'); await p.waitForSelector('[data-bp]'); log('group A: ' + (await p.$$('[data-bp]')).length);
   console.log('ERRORS', JSON.stringify(errs.filter((e) => !/favicon/.test(e))));
   await b.close(); site.close();
 })().catch(async (e) => { console.error('FAILED', e.message); try { await global.P.screenshot({ path: 'shots/afail.png', fullPage: true }); console.error('PAGE', (await global.P.textContent('main')).slice(0, 400)); } catch (x) {} process.exit(1); });

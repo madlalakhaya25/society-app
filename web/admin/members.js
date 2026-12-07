@@ -1,40 +1,96 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
-// Find a member and the member page, lists, Record proofs, and downloads for Excel with reminders one after another.
+// Find a member (2.10.0: with the lists that were on Home: registration fee not paid, no family list, paused, on hold, and the
+// numbers as filter counts; Add a member is here too), the member page, Record a payment, and downloads for Excel with
+// reminders one after another.
 import { db, doc, getDoc, collection, query, where, getDocs } from './backend.js';
 import { esc, fmtDate, R, wa, first, sc } from './format.js';
 import { proofText, factsFrom, editedNote } from './proofread.js';
 import { recordForm } from './record.js';
 import { PZ, S, $, sp, full, superAdmin } from './state.js';
 import { superHtml, superWire } from './super.js';
-import { view, back, roster, busy, toast, kv, run, twoStep, empty, runBg, sameSlipMsg } from './shell.js';
+import { view, backFind, backMoney, roster, busy, toast, kv, run, twoStep, empty, runBg, sameSlipMsg } from './shell.js';
+import { findCounts } from './adminnav.js';
 import { slipLink, personSheet, askText, askSure, recDeps, fileForUpload } from './todoitems.js';
 
 /* ---------- find and member page ---------- */
-const FILTERS = [['fee', 'Fee not paid'], ['nofam', 'No family list'], ['paused', 'Paused (fee overdue)'], ['hold', 'On hold'], ['waiting', 'Waiting list'], ['gA', 'Group A'], ['gB', 'Group B'], ['gC', 'Group C'], ['gD', 'Group D']];
-/** Find a member: the search and the filters run on the server (adminRoster find), so the member list never comes to the phone. */
+const FILTERS = [['fee', 'Fee not paid'], ['nofam', 'No family list'], ['paused', 'Paused'], ['hold', 'On hold'], ['waiting', 'Waiting list']];
+const GROUPS = ['A', 'B', 'C', 'D'];
+const filterName = (f) => (FILTERS.find((x) => x[0] === f) || [])[1] || (/^g[A-D]$/.test(f) ? 'Group ' + f.slice(1) : '');
+/** Lists that send a reminder on WhatsApp (as the Registration fees and No family list screens on Home did). Paused is the fee, overdue. */
+const REMIND = { fee: 'reg', paused: 'reg', nofam: 'nofam' };
+/** The reminder for one member on such a list. */
+function remindMsg(kind, e) {
+  return kind === 'reg'
+    ? `Sawubona ${first(e.n)}. A reminder from ${S.soc.name || 'the society'}: the once-off R${S.soc.regFee} registration fee for ${e.bp} is not paid yet. Please pay and send your proof of payment on the member page. Thank you!`
+    : `Sawubona ${first(e.n)}. A reminder from ${S.soc.name || 'the society'}: please register your family list for ${e.bp} so your family can be supported. Thank you!`;
+}
+/** The roster numbers (Home's Numbers boxes before 2.10.0), kept for a minute so tapping a filter does not ask again. */
+async function summaryNow() {
+  if (S.sum && Date.now() - S.sum.at < 60e3) return S.sum.s;
+  const s = await roster('summary'); S.sum = { s, at: Date.now() }; return s;
+}
+/** One line under the filters: the numbers, or what the chosen list is. */
+function sumLine(s, f, total) {
+  if (!s) return '';
+  if (f === 'fee') return `${total} of ${s.all} active members have not paid the registration fee.`;
+  if (f === 'nofam') return `${total} of ${s.active} active members have no family list.`;
+  if (f === 'paused') return `${total} ${total === 1 ? 'member is' : 'members are'} paused: the registration fee is not paid after the pay-by date.`;
+  if (f === 'hold') return `${total} ${total === 1 ? 'member has' : 'members have'} support on hold (a contribution not paid).`;
+  if (f === 'waiting') return `${total} on the waiting list (${s.all} of ${s.max} places taken).`;
+  if (f) return `${total} ${total === 1 ? 'member' : 'members'} in ${filterName(f)}.`;
+  return `${s.active} active members${s.paused ? `, ${s.paused} paused` : ''}. Registration fee paid: ${s.fee} of ${s.all}.`;
+}
+/**
+ * Find a member: the search and the filters run on the server (adminRoster find), so the member list never comes to the phone.
+ * Each filter shows its count. With a list that has reminders on, "Remind all" and "Download for Excel" (and "Extend the
+ * deadline" for the fee) show above the names, and each name has a Remind link.
+ */
 export function findView(q) {
   S.filter = S.filter || '';
-  view(`<section>${back()}<h1>Find a member</h1><div class="hsearch"><input id="fq" type="search" placeholder="Name, BP or cellphone" title="Press / to jump here" value="${esc(q || '')}" autocomplete="off"></div>
-    <div class="chips" role="group" aria-label="Filters">${FILTERS.map(([k, l]) => `<button type="button" class="chip2 ${S.filter === k ? 'on' : ''}" aria-pressed="${S.filter === k}" data-filter="${k}">${l}</button>`).join('')}</div><div id="fres"></div></section>`);
-  let seq = 0, timer = 0;
+  const f = S.filter, kind = REMIND[f];
+  view(`<section><h1>Find a member</h1><div class="hsearch"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg><label for="fq" class="sr-only">Find a member</label><input id="fq" type="search" placeholder="Name, BP or cellphone" title="Press / to jump here" value="${esc(q || '')}" autocomplete="off" enterkeyhint="search"></div>
+    <div class="chips" role="group" aria-label="Filters">${FILTERS.map(([k, l]) => `<button type="button" class="chip2 ${f === k ? 'on' : ''}" aria-pressed="${f === k}" data-filter="${k}">${l}<b id="fc-${k}"></b></button>`).join('')}
+      <label for="fgrp" class="sr-only">Group</label><select id="fgrp" class="chipsel${/^g[A-D]$/.test(f) ? ' on' : ''}"><option value="">Group</option>${GROUPS.map((g) => `<option value="g${g}" ${f === 'g' + g ? 'selected' : ''}>Group ${g}</option>`).join('')}</select></div>
+    <p class="muted" id="fsum" aria-live="polite"></p>
+    ${kind ? `<div class="row tools"><button class="btn" type="button" id="f-all">Remind all on WhatsApp</button><button class="btn alt" type="button" id="f-csv">Download for Excel</button></div>` : ''}
+    ${f === 'fee' && full() ? `<details class="card fold"><summary><h2>Extend the deadline</h2></summary><p>Gives everyone who has not paid more days.</p><label for="rx-d">Extra days</label><input id="rx-d" type="number" min="1" max="60" value="7"><button class="btn" type="button" id="rx-go">Extend the deadline</button></details>` : ''}
+    <div id="fres"></div>
+    <button class="btn alt fin" type="button" data-go="add">Add a member</button></section>`);
+  S.cur = 'find';
+  let seq = 0, timer = 0, sum = null;
+  summaryNow().then((s) => {
+    sum = s; if (!$('fsum')) return;
+    const c = findCounts(s); FILTERS.forEach(([k]) => { const b = $('fc-' + k); if (b) b.textContent = c[k]; });
+    if (!f) $('fsum').textContent = sumLine(s, '');
+  }, () => {});
+  const now = Date.now(), dayOf = (ms) => new Date(ms).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short' });
+  const rowOf = (e) => {
+    const sub = `${esc(sc(e.st))}${e.g ? ' · group ' + esc(e.g) : ''}${e.fa ? ' · fully active' : ''}${e.hold ? ' · on hold' : ''}${PZ(e) ? ' · paused' : ''}${kind === 'reg' && e.fd ? ` · ${e.fd < now ? 'was due' : 'due'} ${esc(dayOf(e.fd))}` : ''}`;
+    const item = `<button class="item" type="button" data-bp="${esc(e.bp)}"><span class="nm">${esc(e.bp)} · ${esc(e.n)} ${esc(e.s)}</span><span class="sub">${sub}</span></button>`;
+    return kind ? `<div class="urow">${item}${wa(e.c, '') ? `<a class="mini" href="${esc(wa(e.c, remindMsg(kind, e)))}" target="_blank" rel="noopener">Remind</a>` : ''}</div>` : item;
+  };
   const go = async () => {
-    const s = $('fq').value.trim(), f = S.filter, mine = ++seq;
+    const s = $('fq').value.trim(), mine = ++seq;
     if (s.length < 2 && !f) { $('fres').innerHTML = '<p class="muted">Type at least 2 letters, or pick a filter.</p>'; return; }
     let r;
     try { r = await roster('find', { q: s, filter: f }); } catch (e) { if (mine === seq) $('fres').innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
     if (mine !== seq || !$('fres')) return; // a newer search is on its way
+    if (f && s.length < 2) { const put = () => { if ($('fsum')) $('fsum').textContent = sumLine(sum, f, r.total); }; if (sum) put(); else summaryNow().then((x) => { sum = x; put(); }, () => {}); }
     const shown = r.list;
-    $('fres').innerHTML = !shown.length ? '<p class="muted">No member found.</p>'
-      : `<div class="urow" style="border:0;padding:4px 0"><span class="muted">${r.total} member${r.total === 1 ? '' : 's'}${r.total > shown.length ? ' (showing ' + shown.length + ')' : ''}</span><button class="mini alt" type="button" id="f-csv">Download for Excel</button></div>` + shown.map((e) => `<button class="item" type="button" data-bp="${esc(e.bp)}"><span class="nm">${esc(e.bp)} · ${esc(e.n)} ${esc(e.s)}</span><span class="sub">${esc(sc(e.st))}${e.g ? ' · group ' + esc(e.g) : ''}${e.fa ? ' · fully active' : ''}${e.hold ? ' · on hold' : ''}${PZ(e) ? ' · paused' : ''}</span></button>`).join('');
+    $('fres').innerHTML = !shown.length ? (f && s.length < 2 ? empty('Everyone is up to date.') : '<p class="muted">No member found.</p>')
+      : `<div class="urow" style="border:0;padding:4px 0"><span class="muted">${r.total} member${r.total === 1 ? '' : 's'}${r.total > shown.length ? ' (showing ' + shown.length + ')' : ''}</span>${kind ? '' : '<button class="mini alt" type="button" id="f-csv">Download for Excel</button>'}</div>` + shown.map(rowOf).join('');
   };
-  $('fres').addEventListener('click', async (ev) => {
-    if (ev.target.id !== 'f-csv') return;
-    try {
-      const r = await roster('find', { q: $('fq').value.trim(), filter: S.filter, all: true }, 'Preparing…');
-      downloadCsv('Members' + (S.filter ? ' - ' + FILTERS.find((x) => x[0] === S.filter)[1] : ''), ROSTER_HEAD, rosterRows(r.list));
-    } catch (e) { toast(e.message); }
+  /** Everyone on the chosen list (and search), not only the first 60 shown. */
+  const everyone = () => roster('find', { q: $('fq').value.trim(), filter: f, all: true }, 'Preparing…').then((r) => r.list);
+  $('app').querySelector('section').addEventListener('click', async (ev) => {
+    const id = ev.target.id;
+    if (id === 'f-csv') { try { downloadCsv('Members' + (f ? ' - ' + filterName(f) : ''), ROSTER_HEAD, rosterRows(await everyone())); } catch (e) { toast(e.message); } }
+    if (id === 'f-all') { try { remindQueue(await everyone(), (e) => remindMsg(kind, e)); } catch (e) { toast(e.message); } }
   });
-  $('fq').oninput = () => { clearTimeout(timer); timer = setTimeout(go, 250); }; go(); $('fq').focus();
+  $('fgrp').onchange = () => { S.filter = $('fgrp').value; findView($('fq').value); };
+  if ($('rx-go')) $('rx-go').onclick = (ev) => twoStep(ev.target, () => run('adminRegExtend', { days: Number($('rx-d').value) }, 'Saving…').then((r) => { toast(`Deadline moved by ${r.days} days for ${r.n} members.`); S.sum = null; findView($('fq').value); }, (e) => toast(e.message)));
+  $('fq').oninput = () => { clearTimeout(timer); timer = setTimeout(go, 250); }; go();
+  if (!f) $('fq').focus();
 }
 /** Contributions a member paid from credit (money paid ahead), with the amount and date from the credit history when it is still there. */
 function creditPaid(m) {
@@ -44,7 +100,7 @@ function creditPaid(m) {
   });
 }
 export async function memberView(bp) {
-  view(`<section>${back('find', 'Find')}<h1>${esc(bp)}</h1><div class="skel"><i></i><i></i><i class="s"></i></div></section>`);
+  view(`<section>${backFind()}<h1>${esc(bp)}</h1><div class="skel"><i></i><i></i><i class="s"></i></div></section>`);
   busy(true);
   let m, pays = [], reqs = [], waitAdds = 0, loadErr = '';
   try {
@@ -55,15 +111,15 @@ export async function memberView(bp) {
     waitAdds = ap.docs.map((d) => d.data()).filter((a) => a.status === 'waiting' && a.kind === 'add').length; // waiting additions count as taken, as the server counts them
   } catch (e) { loadErr = e.message || 'Something went wrong.'; } finally { busy(false); }
   if (loadErr && !m) {
-    view(`<section>${back('find', 'Find')}<h1>${esc(bp)}</h1><p class="err">Could not load this member: ${esc(loadErr)}</p><button class="btn" type="button" id="again">Try again</button></section>`);
+    view(`<section>${backFind()}<h1>${esc(bp)}</h1><p class="err">Could not load this member: ${esc(loadErr)}</p><button class="btn" type="button" id="again">Try again</button></section>`);
     $('again').onclick = () => memberView(bp);
     return;
   }
-  if (!m) return view(`<section>${back('find', 'Find')}<h1>${esc(bp)}</h1><p class="err">Member not found.</p></section>`);
+  if (!m) return view(`<section>${backFind()}<h1>${esc(bp)}</h1><p class="err">Member not found.</p></section>`);
   if (loadErr) toast(loadErr);
   const fam = m.family || [];
   const taken = fam.filter((p) => !p.deceasedAt).length + waitAdds, placesLeft = Math.max(0, 14 - taken);
-  view(`<section>${back('find', 'Find')}<h1>${esc(m.name)} ${esc(m.surname)}</h1>
+  view(`<section>${backFind()}<h1>${esc(m.name)} ${esc(m.surname)}</h1>
     <div class="card">${kv([['BP number', m.bp], ['Cellphone', m.cell], ['Status', sc(m.status)], ['Registration fee', (m.regFee || {}).status === 'paid' ? 'Paid' : (m.status === 'active' && m.regFee && m.regFee.due && m.regFee.due.toMillis && m.regFee.due.toMillis() < Date.now() ? 'Not paid: membership PAUSED until an admin confirms it' : 'Not paid')], ['Joined', fmtDate(m.joinedAt)], ...(m.rejoinedAt ? [['Came back', fmtDate(m.rejoinedAt)]] : []), ...(full() ? [['Credit', Number(m.credit) > 0 ? 'R' + m.credit + ' (pays the next contribution call)' : 'None']] : []), ['Support', m.onHold ? 'On hold (' + m.onHold.callId + ' not paid)' : 'Normal'], ['Privacy accepted', m.popia ? 'Yes' : 'Not yet']])}
       <a class="btn wa" href="${esc(wa(m.cell, `Sawubona ${first(m.name)}. `))}" target="_blank" rel="noopener">WhatsApp ${esc(first(m.name))}</a></div>
     ${m.status !== 'left' ? '<details class="card fold fin" id="rec-fold"><summary><h2>Record a payment</h2></summary><p class="muted">For cash given to you, or a bank payment the member sent you proof of (for example on WhatsApp).</p><div id="rec-box"></div></details>' : ''}
@@ -82,7 +138,7 @@ export async function memberView(bp) {
     ${(m.creditLog || []).length ? `<div class="fin"><h2 class="sec">Credit history (now R${esc(m.credit || 0)})</h2><div class="card">${(m.creditLog || []).slice().reverse().map((c) => `<p><b>${c.amount < 0 ? '−' : '+'}R${esc(Math.abs(c.amount))}</b> · ${esc(c.reason)}${c.ref ? ' · ' + esc(c.ref) : ''}<br><span class="muted">${esc(c.by || '')} · ${esc(fmtDate(c.at))}</span></p>`).join('')}</div></div>` : ''}
     <div class="fin">
       <details class="card fold fin"><summary><h2>Credit (correct)</h2></summary><p class="muted"><b>Money they paid that is not in the app</b> (paid ahead, paid twice, or more than was recorded) is recorded as a payment with its proof: a different admin confirms it, and the extra is kept as their credit.</p><button class="btn" type="button" id="cr-pay">Record it as a payment</button><p class="muted" style="margin-top:12px">Take credit off only to correct credit added by mistake. Credit pays open contributions by itself: never take it off to pay one. A different full admin confirms it.</p><input type="hidden" id="cr-d" value="-1"><p class="muted" id="cr-h" style="margin:6px 0 0">Current credit: R${esc(m.credit || 0)}.</p><label for="cr-a" id="cr-al">Amount to take off (R)</label><input id="cr-a" inputmode="numeric"><label for="cr-f" id="cr-fl">Payment number (optional)</label><input id="cr-f" placeholder="Optional"><label for="cr-r">Why</label><input id="cr-r" placeholder="e.g. Added by mistake"><button class="btn bad" type="button" id="cr-go">Take credit off</button></details>
-      <details class="card fold fin"><summary><h2>ID number${m.idLast4 ? ` <span class="muted">…${esc(m.idLast4)}</span>` : ''}</h2></summary><p class="muted">Optional. Only a scrambled copy and the last 4 digits are kept. It shows on Home when another member has the same ID number (one person, two memberships).</p><label for="id-n">ID number</label><input id="id-n" inputmode="numeric" maxlength="13" autocomplete="off" placeholder="${m.idLast4 ? 'Saved: ending ' + esc(m.idLast4) : '13 digits'}"><button class="btn" type="button" id="id-go">Save</button>${m.idLast4 ? ' <button class="btn alt" type="button" id="id-rm">Remove</button>' : ''}</details>
+      <details class="card fold fin"><summary><h2>ID number${m.idLast4 ? ` <span class="muted">…${esc(m.idLast4)}</span>` : ''}</h2></summary><p class="muted">Optional. Only a scrambled copy and the last 4 digits are kept. It shows in To do (Possible doubles) when another member has the same ID number (one person, two memberships).</p><label for="id-n">ID number</label><input id="id-n" inputmode="numeric" maxlength="13" autocomplete="off" placeholder="${m.idLast4 ? 'Saved: ending ' + esc(m.idLast4) : '13 digits'}"><button class="btn" type="button" id="id-go">Save</button>${m.idLast4 ? ' <button class="btn alt" type="button" id="id-rm">Remove</button>' : ''}</details>
       <details class="card fold"><summary><h2>Edit details</h2></summary><label for="ed-n">Name(s)</label><input id="ed-n" value="${esc(m.name)}"><label for="ed-s">Surname</label><input id="ed-s" value="${esc(m.surname)}"><label for="ed-c">Cellphone</label><input id="ed-c" value="${esc(m.cell)}" inputmode="tel"><button class="btn" type="button" id="ed-go">Save</button></details>
       ${(() => {
         const pOk = !!(m.popia && m.popia.version === (S.soc.popiaVersion || '1')), rOk = !S.soc.rulesVersion || !!(m.rules && m.rules.version === S.soc.rulesVersion);
@@ -215,25 +271,6 @@ export function remindQueue(list, msg, onSent) {
   document.body.appendChild(bar); paint();
 }
 
-/* ---------- lists ---------- */
-export async function listView(kind) {
-  let r;
-  try { r = await roster('list', { kind }, 'Loading…'); } catch (e) { toast(e.message); return; }
-  const L = r.list, act = { length: r.active };
-  const title = kind === 'reg' ? 'Registration fee not paid' : 'Members without a family list';
-  const now = Date.now(), dayOf = (ms) => new Date(ms).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short' });
-  const late = kind === 'reg' ? L.filter((e) => e.fd && e.fd < now).length : 0;
-  const msg = (e) => kind === 'reg'
-    ? `Sawubona ${first(e.n)}. A reminder from ${S.soc.name || 'the society'}: the once-off R${S.soc.regFee} registration fee for ${e.bp} is not paid yet. Please pay and send your proof of payment on the member page. Thank you!`
-    : `Sawubona ${first(e.n)}. A reminder from ${S.soc.name || 'the society'}: please register your family list for ${e.bp} so your family can be supported. Thank you!`;
-  view(`<section>${back()}<h1>${title}</h1><p class="muted">${L.length} of ${act.length} active members${late ? `, ${late} past the pay-by date` : ''}. Tap a name to open the member, or send a reminder.</p>
-    ${L.length ? `<div class="row tools"><button class="btn" type="button" id="lv-all">Remind all</button><button class="btn alt" type="button" id="lv-csv">Download for Excel</button></div>` : ''}
-    ${kind === 'reg' && full() ? `<details class="card fold"><summary><h2>Extend the deadline</h2></summary><p>Gives everyone who has not paid more days.</p><label for="rx-d">Extra days</label><input id="rx-d" type="number" min="1" max="60" value="7"><button class="btn" type="button" id="rx-go">Extend the deadline</button></details>` : ''}
-    ${L.length ? L.map((e) => `<div class="urow"><button class="item" type="button" data-bp="${esc(e.bp)}"><span class="nm">${esc(e.bp)} · ${esc(e.n)} ${esc(e.s)}</span>${kind === 'reg' && e.fd ? `<span class="muted">${e.fd < now ? 'Was due' : 'Due'} ${esc(dayOf(e.fd))}</span>` : ''}</button>${wa(e.c, '') ? `<a class="mini" href="${esc(wa(e.c, msg(e)))}" target="_blank" rel="noopener">Remind</a>` : ''}</div>`).join('') : empty('Everyone is up to date.')}</section>`);
-  if ($('lv-all')) $('lv-all').onclick = () => remindQueue(L, msg);
-  if ($('lv-csv')) $('lv-csv').onclick = () => downloadCsv(title, ROSTER_HEAD, rosterRows(L));
-  if ($('rx-go')) $('rx-go').onclick = (ev) => twoStep(ev.target, () => run('adminRegExtend', { days: Number($('rx-d').value) }, 'Saving…').then((r) => { toast(`Deadline moved by ${r.days} days for ${r.n} members.`); listView('reg'); }, (e) => toast(e.message)));
-}
 /** A proof shared into the app from WhatsApp (kept by the service worker until it is used). True when one was waiting. */
 export async function takeShared() {
   try {
@@ -255,7 +292,7 @@ export async function takeShared() {
 export async function quickView() {
   S.quickDone = S.quickDone || [];
   const known = {}; // members offered on this screen (from the search or the slip), by BP number
-  view(`<section>${back()}<h1>Record proofs of payment</h1>
+  view(`<section>${backMoney()}<h1>Record a payment</h1>
     <p class="muted">For members who send you their proof of payment on WhatsApp. Share the slip into this app (or choose it below): it reads the amount, date and name, and suggests the member. Check, save, then do the next one. A different admin confirms each payment.</p>
     <div class="card" id="qk-slip"></div>
     <div class="card"><label for="qk-q">Member (BP number, name or cellphone)</label><input id="qk-q" autocomplete="off" placeholder="e.g. 252 or Nombela"><div id="qk-list"></div><div id="qk-form"></div></div>

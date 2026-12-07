@@ -1,21 +1,23 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // Admin site. Reads and changes all go through the society's server, which checks the admin's
 // role on every request (limited admins never see money) and logs every change.
-// This file starts the site: sign-in, Home, More, the Back button and the one click handler. The screens
-// live in the files it imports (state, shell, todo, todoitems, members, moneycheck, calls, more, pictures).
+// This file starts the site: sign-in, More, the Back button and the one click handler. Signing in opens To do (2.10.0: Home is
+// gone). The screens live in the files it imports (state, shell, todo, todoitems, members, moneycheck, calls, more, pictures);
+// where each job lives, and the old screen names that open it, are in adminnav.js.
 import { call, admin, isLocal, VERSION, trackView, db, doc, getDoc } from './backend.js';
 import { SOCIETY_NAME } from './config.js';
 import { setSocietyLook } from './ui.js';
-import { esc, first } from './format.js';
+import { esc } from './format.js';
 import { S, $, sp, full } from './state.js';
-import { view, back, busy, run, loadTodo, toast, roster } from './shell.js';
-import { openCodes, homeCharts, todoView, renderTodo, phoneClaim, selPay, decidePay, decideApp, doUndo, flushUndo, updateTitle } from './todo.js';
+import { view, busy, run, loadTodo, toast } from './shell.js';
+import { todoView, phoneClaim, selPay, decidePay, decideApp, doUndo, flushUndo, updateTitle } from './todo.js';
 import { openFile, decideCredit, sendCode, dismissCode, zoomToggle, closeLightbox, dblUndo, dblKeep, dblProof, takeOver, payoutAct, readProofFor, askSure, fileForUpload } from './todoitems.js';
-import { takeShared, quickView, findView, listView, memberView } from './members.js';
+import { takeShared, quickView, findView, memberView } from './members.js';
 import { reconcileView } from './moneycheck.js';
-import { curCallLine, callsView, reportView, logView, addView, adminsView } from './calls.js';
-import { dupsView, depositsView, ledgerView, usageView, pinView, popiaStatsView, howView, noticeView } from './more.js';
-import { guardHtml, wireGuard, reloadSociety, alertsHtml, wireAlerts, nextTab } from './alerts.js';
+import { callsView, logView, addView, adminsView } from './calls.js';
+import { ledgerView, usageView, pinView, popiaStatsView, howView, noticeView } from './more.js';
+import { notSamePerson, notDuplicate, removeListed } from './alerts.js';
+import { moved } from './adminnav.js';
 import { toolsView, helpCellView, lookView, deathNoticeView, progressView, thanksView, closeCallView } from './pictures.js';
 
 /* ---------- sign-in ---------- */
@@ -80,7 +82,7 @@ async function activate() {
       S.shareMissed = sharedNow && !got; // opened from WhatsApp's Share, but the slip did not come through
       if (got || sharedNow) return quickView();
     }
-    home();
+    start();
   } catch (e) { loginView(e.message); } finally { busy(false); }
 }
 export function popiaView() {
@@ -97,63 +99,21 @@ export function popiaView() {
     <div class="err" id="perr" role="alert"></div><button class="btn" id="pok" type="button">I accept and continue</button></div></section>`);
   $('pok').onclick = async () => {
     if (!$('pchk').checked) { $('perr').textContent = 'Please tick the box to show you agree.'; return; }
-    try { await run('adminAcceptPopia', { agree: true }, 'Saving…'); S.me.popiaOk = true; home(); } catch (e) { $('perr').textContent = e.message; }
+    try { await run('adminAcceptPopia', { agree: true }, 'Saving…'); S.me.popiaOk = true; start(); } catch (e) { $('perr').textContent = e.message; }
   };
 }
 
-/* ---------- home ---------- */
-export async function home() {
-  S.navOn = 'home'; trackView(S.sid, 'a', 'home');
-  view(`<section><h1>Hello, ${esc(first(S.me.name))}</h1><div class="skel" aria-hidden="true"><i></i><i></i><i class="s"></i></div></section>`);
-  busy(true);
-  let s = { all: 0, fee: 0, nofam: 0 }, al = null;
-  try { [s, , al] = await Promise.all([roster('summary'), loadTodo(), full() ? run('adminAlerts', {}, false).catch(() => null) : null, reloadSociety()]); } catch (e) { toast(e.message); } finally { busy(false); }
-  const nt = nextTab(S.todo, full(), full() ? openCodes().length : 0);
-  const t = S.todo;
-  const stat = (n, l) => `<div class="stat"><div class="n">${esc(n)}</div><div class="l">${esc(l)}</div></div>`;
-  const today = (tab, icon, label, n, cls = '') => `<button type="button" class="${cls} ${n ? '' : 'is-zero'}" data-go="todo" data-tab="${tab}"><span class="tic" aria-hidden="true"><svg class="i"><use href="#${icon}"/></svg></span><span class="tl">${label}</span><span class="badge ${n ? '' : 'zero'}">${n}</span></button>`;
-  const tile = (go, icon, label, n, cls = '') => `<button type="button" class="tile ${cls}" data-go="${go}"><span class="tic" aria-hidden="true"><svg class="i"><use href="#${icon}"/></svg></span>${label}${n != null ? ` <span class="badge ${n ? '' : 'zero'}">${n}</span>` : ''}</button>`;
-  view(`<section><h1>Hello, ${esc(first(S.me.name))}</h1>
-    <div class="inst hide" id="inst-home"><button class="link inl" type="button" id="inst-home-go">Add this app to your home screen</button><p class="hint hide" id="inst-home-help"></p></div>
-    <div class="hsearch"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg><label for="hq" class="sr-only">Find a member</label><input id="hq" type="search" placeholder="Name, BP or cell" autocomplete="off" enterkeyhint="search"><button type="button" id="hqgo">Search</button></div>
-    ${guardHtml()}
-    <h2 class="sec">Today</h2>
-    ${nt ? `<button class="btn" type="button" data-go="todo" data-tab="${nt}">Next thing to do ›</button>` : ''}
-    ${(full() ? t.payments.length + openCodes().length : 0) + t.approvals.length + t.requests.length ? '' : `<div class="card alldone"><span class="adk" aria-hidden="true">🎉</span><div><b>All done for today</b><p class="muted" style="margin:2px 0 0">Nothing is waiting. Thank you, ${esc(first(S.me.name))}.</p></div></div>`}
-    <div class="today">
-      ${today('payments', 'i-pay', `Payments to check${t.payments.some((x) => x.seenOnStatement) ? ` <span class="muted">· ${t.payments.filter((x) => x.seenOnStatement).length} in the bank</span>` : ''}`, t.payments.length, 'fin')}
-      ${today('approvals', 'i-family', 'Family changes', t.approvals.length)}
-      ${today('requests', 'i-candle', 'Support requests', t.requests.length)}${full() && openCodes().length ? today('codes', 'i-chat', 'Code requests', openCodes().length) : ''}${full() && (S.todo.credits || []).length ? today('credits', 'i-coins', 'Credit changes', S.todo.credits.length, 'fin') : ''}${full() && (S.todo.doubles || []).length ? today('doubles', 'i-dups', 'Possible doubles', S.todo.doubles.length, 'fin') : ''}</div>
-    ${full() ? alertsHtml(al) : ''}
-    ${full() ? '<div id="curcall"></div>' : ''}
-    <h2 class="sec">Members</h2><div class="grid">
-      ${tile('find', 'i-search', 'Find a member')}
-      ${tile('reg', 'i-receipt', 'Registration fees', s.all - s.fee)}
-      ${tile('nofam', 'i-family', 'No family list', s.nofam)}</div>
-    <h2 class="sec fin">Money</h2><div class="grid fin">
-      ${tile('quick', 'i-receipt', 'Record proofs', null, 'fin')}
-      ${tile('calls', 'i-coins', 'Contributions', null, 'fin')}
-      ${tile('reconcile', 'i-chart', 'Money check', null, 'fin')}
-      ${tile('ledger', 'i-bank', 'Money ledger', null, 'fin')}</div>
-    <h2 class="sec">Numbers</h2>
-    <div class="stats">${stat(s.active, 'Active members')}${s.waiting ? stat(s.waiting, 'Waiting list') : ''}${s.hold ? stat(s.hold, 'Support on hold') : ''}${homeCharts(s)}</div></section>`);
-  S.cur = 'home'; S.filter = '';
-  wireGuard(home); if (al) wireAlerts(al, home);
-  if (full()) curCallLine();
-  const find = () => { const q = $('hq').value.trim(); findView(q); };
-  $('hqgo').onclick = find; $('hq').onkeydown = (e) => { if (e.key === 'Enter') find(); };
-  showInstall();
-}
+/** After signing in: To do, the first screen (2.10.0; Home and its warnings, numbers and tiles moved to To do, Find and Money). */
+function start() { S.navOn = 'todo'; trackView(S.sid, 'a', 'todo'); return todoView(); }
 
 /* ---------- More: the screens that are needed, but not every day, in groups (a bottom-bar button since 2.9.0) ---------- */
 /**
- * Each item: [screen, label, who sees it]. Who sees it is the same as when these sat in the fold at the end of Home:
- * 'all' admins, 'fin' full admins (money) or 'owner' only. A group with nothing to show is left out.
+ * Each item: [screen, label, who sees it]: 'all' admins, 'fin' full admins (money) or 'owner' only. A group with nothing to show
+ * is left out. 2.10.0: Add a member is in Find, Listed twice in To do (Possible doubles), the Monthly report in the Money ledger
+ * ("By month") and Bank deposits under the bank statement check in Money.
  */
 const MORE = [
   ['Help and records', [['how', 'How-to videos', 'all'], ['log', 'Activity log', 'all']]],
-  // These move in the next release (Add a member and Listed twice to Find and To do; the report and deposits into Money).
-  ['Members and money', [['add', 'Add a member', 'fin'], ['dups', 'Listed twice', 'all'], ['report', 'Monthly report', 'fin'], ['deposits', 'Bank deposits', 'all']]],
   ['My settings', [['pin', 'Change my PIN', 'all'], ['look', 'Colours', 'all']]],
   ['For members', [['notice', 'Member notice', 'all'], ['helpcell', 'Help number', 'fin']]],
   ['Owner', [['admins', 'Admins and PINs', 'owner'], ['popiastats', 'Privacy and rules', 'owner'], ['usage', 'Insights', 'owner'], ['tools', 'Repair tools', 'fin']]],
@@ -165,57 +125,42 @@ export function moreView() {
     const shown = items.filter(([, , who]) => mayOpen(who));
     // A full admin who is not the owner only has Repair tools in the last group: call it what it is.
     const name = title === 'Owner' && !S.me.owner ? 'Repairs' : title;
-    const extra = title === 'My settings' ? `${S.societies.length > 1 ? `<button type="button" data-go="switchsoc"><span>Switch society<br><span class="muted">${esc(S.soc.name || S.sid)}</span></span> <span>›</span></button>` : ''}<button type="button" id="inst-adm" class="hide">Add this app to your home screen <span>›</span></button>` : '';
+    const extra = title === 'My settings' ? `${S.societies.length > 1 ? `<button type="button" data-go="switchsoc"><span>Switch society<br><span class="muted">${esc(S.soc.name || S.sid)}</span></span> <span>›</span></button>` : ''}<button type="button" id="inst-adm" class="hide">Add this app to your home screen <span>›</span></button><p class="hint hide" id="inst-help"></p>` : '';
     return shown.length || extra ? `<h2 class="mg">${esc(name)}</h2><div class="menu">${shown.map(item).join('')}${extra}</div>` : '';
   }).join('');
-  view(`<section>${back()}<h1>More</h1>${groups}<p class="muted ver">Version ${esc(VERSION)}</p><button class="btn alt" id="out" type="button">Sign out</button></section>`);
+  view(`<section><h1>More</h1>${groups}<p class="muted ver">Version ${esc(VERSION)}</p><button class="btn alt" id="out" type="button">Sign out</button></section>`);
   S.cur = 'more';
   $('out').onclick = () => admin.signOut();
-  if (deferredInstall) { $('inst-adm').classList.remove('hide'); $('inst-adm').onclick = () => { deferredInstall.prompt(); deferredInstall = null; $('inst-adm').classList.add('hide'); }; }
+  showInstall();
 }
 
 /* The phone's Back button: each screen an admin opens is a history entry, so Back returns to the screen before it. */
-let DEPTH = 0, POPPING = false, CURNAV = 'home|';
+let DEPTH = 0, POPPING = false, CURNAV = 'todo|';
 function pushNav(st) {
   const key = (st.m ? 'm:' + st.m : st.v) + '|' + (st.tab || '');
   if (POPPING || key === CURNAV) return;
   CURNAV = key; DEPTH += 1;
   try { history.pushState({ ...st, d: DEPTH }, '', location.href); } catch (e) { /* ignore */ }
 }
-try { history.replaceState({ v: 'home', d: 0 }, '', location.href); } catch (e) { /* ignore */ }
+try { history.replaceState({ v: 'todo', d: 0 }, '', location.href); } catch (e) { /* ignore */ }
 /**
- * Screens taken away in 2.9.0, kept as names so old links and the Back button still land somewhere sensible: WhatsApp messages
- * (invites and family reminders are on the member page and in Find), the weekly summary and Problems (now inside Insights, for
- * the owner), Ideas and problems (never used), and Match bank statement (Money check already marks those payments "in the bank").
+ * Open a screen by name. Old names (Home, the member lists, Listed twice, Bank deposits, the Monthly report, and the screens
+ * taken away in 2.9.0) open the place where that job is now (moved() in adminnav.js), so old links and Back keep working.
  */
-function moved(v) {
-  if (v === 'send') return 'find';
-  if (v === 'week' || v === 'errors') return S.me.owner ? 'usage' : 'more';
-  if (v === 'ideas') return 'more';
-  if (v === 'bank') return full() ? 'reconcile' : 'todo';
-  if (v === 'usage' && !S.me.owner) return 'more'; // Insights is the owner's page
-  return v;
-}
-function navTo(v, tab) {
-    v = moved(v);
-    S.navOn = v; if (v !== 'home') trackView(S.sid, 'a', v);
-    if (v === 'home') return home();
+function navTo(name, tabIn) {
+    const to = moved(name, { owner: !!S.me.owner, full: full() }), v = to.v, tab = to.tab || tabIn;
+    S.navOn = v; trackView(S.sid, 'a', v);
     if (v === 'todo') return todoView(tab);
-    if (v === 'find') return findView('');
-    if (v === 'reg' || v === 'nofam') return listView(v);
+    if (v === 'find') { if (to.filter) S.filter = to.filter; return findView(''); }
     if (v === 'calls') return callsView();
     if (v === 'quick') return quickView();
-    if (v === 'report') return reportView();
     if (v === 'log') return logView();
     if (v === 'add') return addView();
     if (v === 'admins') return adminsView();
     if (v === 'tools') return toolsView();
-    if (v === 'dups') return dupsView();
-    if (v === 'deposits') return depositsView();
-    if (v === 'ledger') return ledgerView();
-    if (v === 'reconcile') return reconcileView();
+    if (v === 'ledger') return ledgerView(undefined, to.mode);
+    if (v === 'reconcile') return reconcileView(to.at);
     if (v === 'usage') return usageView();
-    if (v === 'paused') { S.filter = 'paused'; return findView(''); }
     if (v === 'switchsoc') { const o = S.societies.find((x) => x.sid !== S.sid); if (o) { try { sessionStorage.setItem('sid', o.sid); } catch (e) { /* ignore */ } location.reload(); } return; }
     if (v === 'pin') return pinView();
     if (v === 'popiastats') return popiaStatsView();
@@ -227,10 +172,10 @@ function navTo(v, tab) {
 }
 window.addEventListener('popstate', (e) => {
   if (!S.me) return;
-  const st = e.state || { v: 'home', d: 0 };
-  DEPTH = st.d || 0; CURNAV = (st.m ? 'm:' + st.m : st.v || 'home') + '|' + (st.tab || '');
+  const st = e.state || { v: 'todo', d: 0 };
+  DEPTH = st.d || 0; CURNAV = (st.m ? 'm:' + st.m : st.v || 'todo') + '|' + (st.tab || '');
   POPPING = true;
-  let r; try { r = st.m ? (S.navOn = 'find', memberView(st.m)) : navTo(st.v || 'home', st.tab); } catch (x) { r = null; }
+  let r; try { r = st.m ? (S.navOn = 'find', memberView(st.m)) : navTo(st.v || 'todo', st.tab); } catch (x) { r = null; }
   Promise.resolve(r).catch(() => {}).finally(() => { POPPING = false; });
 });
 
@@ -243,7 +188,6 @@ document.addEventListener('click', (ev) => {
     return navTo(d.go, d.tab);
   }
   if (d.remind) { const [callId, bp] = d.remind.split('|'); run('adminMarkReminded', { callId, bp }, false).then(() => { t.textContent = 'Reminded ✓'; t.classList.add('done'); }, () => {}); return; }
-  if (d.tab && t.closest('.tabs')) { S.tab = d.tab; return renderTodo(); }
   if (d.bp) { S.navOn = 'find'; trackView(S.sid, 'a', 'member'); pushNav({ m: d.bp }); return memberView(d.bp); }
   if (d.file) { phoneClaim(S.todo && (S.todo.payments || []).find((p) => p.file === d.file)); return openFile(d.file); }
   if (d.credit != null) return decideCredit(Number(d.credit), d.ok === '1');
@@ -259,6 +203,9 @@ document.addEventListener('click', (ev) => {
   if (d.dkeep != null) return dblKeep(Number(d.dkeep));
   if (d.takeover != null) return takeOver(Number(d.takeover));
   if (d.dproof) return dblProof(d.dproof);
+  if (d.notsame != null) return notSamePerson(Number(d.notsame));
+  if (d.nd) return notDuplicate(d.nd);
+  if (d.rmdup) return removeListed(d.rmdup);
   if (d.filter != null) { S.filter = S.filter === d.filter ? '' : d.filter; return findView($('fq') ? $('fq').value : ''); }
   if (d.pp != null || d.pap != null || d.ppd != null) return payoutAct(d, t);
   if (d.readproof != null) { phoneClaim(S.todo && S.todo.payments[Number(d.readproof)]); return readProofFor(Number(d.readproof), t); }
@@ -299,18 +246,18 @@ admin.onChange((s) => {
 let deferredInstall = null;
 const standalone = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
 const isIos = () => /iphone|ipad|ipod/i.test(navigator.userAgent);
-/** "Add this app to your home screen" at the top of the admin home: the install prompt on Android, a short how-to on iPhone. */
+/** "Add this app to your home screen" in More (My settings; it was at the top of Home): the install prompt on Android, a short how-to on iPhone. */
 function showInstall() {
-  const box = $('inst-home'); if (!box) return;
-  if (standalone() || (!deferredInstall && !isIos())) { box.classList.add('hide'); return; }
-  box.classList.remove('hide');
-  $('inst-home-go').onclick = async () => {
-    if (deferredInstall) { deferredInstall.prompt(); await deferredInstall.userChoice.catch(() => {}); deferredInstall = null; box.classList.add('hide'); return; }
-    const h = $('inst-home-help'); h.textContent = 'On an iPhone: tap the Share button in Safari, then “Add to Home Screen”.'; h.classList.remove('hide');
+  const b = $('inst-adm'); if (!b) return;
+  if (standalone() || (!deferredInstall && !isIos())) { b.classList.add('hide'); return; }
+  b.classList.remove('hide');
+  b.onclick = async () => {
+    if (deferredInstall) { deferredInstall.prompt(); await deferredInstall.userChoice.catch(() => {}); deferredInstall = null; b.classList.add('hide'); return; }
+    const h = $('inst-help'); h.textContent = 'On an iPhone: tap the Share button in Safari, then “Add to Home Screen”.'; h.classList.remove('hide');
   };
 }
-window.addEventListener('appinstalled', () => { const b = $('inst-home'); if (b) b.classList.add('hide'); });
-window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredInstall = e; showInstall(); const b = $('inst-adm'); if (b) { b.classList.remove('hide'); b.onclick = () => { deferredInstall.prompt(); deferredInstall = null; b.classList.add('hide'); }; } });
+window.addEventListener('appinstalled', () => { const b = $('inst-adm'); if (b) b.classList.add('hide'); });
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredInstall = e; showInstall(); });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 document.addEventListener('visibilitychange', () => { if (document.hidden) flushUndo(); });
 window.addEventListener('pagehide', flushUndo);

@@ -1,0 +1,109 @@
+// Copyright (c) 2026 Khaya Madlala. All rights reserved.
+// Where each admin job lives since 2.10.0 ("one place per job"), as small rules with no screen, so the unit tests can check them:
+// the old screen names that now open another place, which bottom-bar button lights up, the To do rows and their counts,
+// and the money ledger added up by month. Nothing here touches the page or the server.
+
+/**
+ * Old screen names open the place where that job is now, so old links, WhatsApp messages, notifications and the phone's Back
+ * button still land somewhere sensible. who: { owner, full }. Returns { v } (the screen) and, for some, the Find filter, the
+ * To do list, the ledger view or the part of the page to show.
+ *   2.9.0: send (WhatsApp messages), week and errors (now in Insights), ideas, bank (Match bank statement).
+ *   2.10.0: home (To do is the first screen); reg, nofam and paused (Find filters); dups (Possible doubles in To do);
+ *   deposits (under the bank statement check); report (the ledger's "By month" view); money (the Money button).
+ */
+export function moved(v, who = {}) {
+  const full = !!who.full, owner = !!who.owner;
+  if (v === 'home') return { v: 'todo' };
+  if (v === 'send') return { v: 'find' };
+  if (v === 'week' || v === 'errors') return { v: owner ? 'usage' : 'more' };
+  if (v === 'ideas') return { v: 'more' };
+  if (v === 'bank') return { v: full ? 'reconcile' : 'todo' };
+  if (v === 'usage' && !owner) return { v: 'more' }; // Insights is the owner's page
+  if (v === 'reg') return { v: 'find', filter: 'fee' };
+  if (v === 'nofam') return { v: 'find', filter: 'nofam' };
+  if (v === 'paused') return { v: 'find', filter: 'paused' };
+  if (v === 'dups') return { v: 'todo', tab: 'doubles' };
+  if (v === 'deposits') return full ? { v: 'reconcile', at: 'deposits' } : { v: 'todo' };
+  if (v === 'report') return full ? { v: 'ledger', mode: 'month' } : { v: 'todo' };
+  if (v === 'money') return { v: 'calls' };
+  if (['quick', 'reconcile', 'ledger', 'add', 'tools', 'helpcell'].includes(v) && !full) return { v: v === 'add' ? 'find' : v === 'tools' || v === 'helpcell' ? 'more' : 'todo' }; // money and repair screens are for full admins
+  return { v };
+}
+
+/** Which bottom-bar button (To do, Find, Money, More) is lit on each screen. */
+export const NAV_GROUP = {
+  todo: 'todo', find: 'find', add: 'find', member: 'find',
+  calls: 'calls', quick: 'calls', reconcile: 'calls', ledger: 'calls',
+  more: 'more', how: 'more', log: 'more', pin: 'more', look: 'more', notice: 'more', helpcell: 'more', admins: 'more', popiastats: 'more', usage: 'more', tools: 'more',
+};
+
+/**
+ * The To do rows, in the order they show and are worked: [key, label, grey line, money only]. "Start with the next one" opens
+ * the first row with something waiting; the button at the end of each list opens the next one.
+ */
+export const TODO_ROWS = [
+  ['payments', 'Payments to check', '', true],
+  ['approvals', 'Family changes', '', false],
+  ['requests', 'Support requests', 'Death reports to check, and families to pay', false],
+  ['codes', 'Code requests', 'Members who asked for a new secret code', true],
+  ['credits', 'Credit changes', 'Waiting for a second admin', true],
+  ['doubles', 'Possible doubles', 'Money twice, a person on two lists, one member twice', false],
+  ['notseen', 'Not found in the bank', 'Confirmed, but missing on the statement', true],
+  ['onward', 'Family payment proof', 'Paid through an admin, no proof after 7 days', true],
+];
+/** The lists only full admins (money) see. */
+export const FIN_LISTS = TODO_ROWS.filter((r) => r[3]).map((r) => r[0]);
+
+/**
+ * The To do rows with their counts. todo: the lists loaded from the server (payments, approvals, requests, codes, credits,
+ * doubles); extra: { alerts (adminAlerts, full admins), dups (adminDuplicates: people listed twice) }. Limited admins never get
+ * a money row, and their "Possible doubles" counts only people listed twice. Returns every row (n may be 0).
+ */
+export function todoRows(todo, extra, isFull) {
+  const t = todo || {}, x = extra || {}, a = (isFull && x.alerts) || {}, len = (v) => (Array.isArray(v) ? v.length : 0);
+  const listed = len(x.dups && x.dups.pairs) && Math.max(len(x.dups.pairs), Number(x.dups.total) || 0);
+  const count = {
+    payments: len(t.payments), approvals: len(t.approvals), requests: len(t.requests),
+    codes: (t.codes || []).filter((c) => !c.sent).length, credits: len(t.credits),
+    doubles: (isFull ? len(t.doubles) + len(a.same) : 0) + listed,
+    notseen: len(a.notSeen), onward: len(a.onward),
+  };
+  const seen = (t.payments || []).filter((p) => p.seenOnStatement).length;
+  return TODO_ROWS.filter(([, , , fin]) => isFull || !fin).map(([key, label, sub]) => ({
+    key, label, n: count[key],
+    sub: key === 'payments' ? (seen ? `${seen} already seen in the bank` : '') : key === 'doubles' && !isFull ? 'The same name on two family lists' : sub,
+  }));
+}
+/** Everything waiting, for the bottom-bar number, the tab title and "N things are waiting". */
+export const waitingCount = (rows) => rows.reduce((n, r) => n + r.n, 0);
+/** The row to open after the list `from`: the next one down with something waiting, then from the top. '' when nothing else waits. */
+export function nextList(rows, from = '') {
+  const i = rows.findIndex((r) => r.key === from);
+  const order = i < 0 ? rows : rows.slice(i + 1).concat(rows.slice(0, i));
+  const hit = order.find((r) => r.n > 0);
+  return hit ? hit.key : '';
+}
+
+/**
+ * The money ledger by month (2.10.0: the Monthly report is a view of the ledger, so there is one set of totals). entries: the
+ * ledger rows (day "YYYY-MM-DD", dir "in" or "out", amount, kind). Payments counts the members' payments (not credit added by an
+ * admin or other money). Newest month first.
+ */
+export function byMonth(entries) {
+  const m = {};
+  for (const e of entries || []) {
+    const k = /^\d{4}-\d{2}/.test(String(e.day || '')) ? String(e.day).slice(0, 7) : 'unknown';
+    const row = m[k] || (m[k] = { month: k, in: 0, out: 0, n: 0 });
+    const amt = Math.round(Number(e.amount || 0) * 100) / 100;
+    if (e.dir === 'in') row.in += amt; else row.out += amt;
+    if (e.kind === 'payment') row.n += 1;
+  }
+  return Object.values(m).map((r) => ({ ...r, in: Math.round(r.in * 100) / 100, out: Math.round(r.out * 100) / 100 }))
+    .sort((a, b) => (a.month === 'unknown' ? 1 : b.month === 'unknown' ? -1 : a.month < b.month ? 1 : -1));
+}
+
+/** Find's filter counts, from the roster summary (adminRoster summary): the same rules as the filters on the server. */
+export function findCounts(s) {
+  const x = s || {};
+  return { fee: Math.max(0, (x.all || 0) - (x.fee || 0)), nofam: x.nofam || 0, paused: x.paused || 0, hold: x.hold || 0, waiting: x.waiting || 0 };
+}

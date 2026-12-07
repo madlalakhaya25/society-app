@@ -7,7 +7,7 @@ import { setSocietyLook, chooseLook, hasOwnLook, lookPicker } from './ui.js';
 import { esc, fmtWhen, R } from './format.js';
 import { deathNotice, progressCard, thanksCard, thanksAmount, sharePicture, familiesLine } from './cards.js';
 import { S, $, sp, full } from './state.js';
-import { toast, view, back, backMore, twoStep, run, samsungNet, chromeLink } from './shell.js';
+import { toast, view, back, backMore, backMoney, twoStep, run, samsungNet, chromeLink } from './shell.js';
 import { callsView, plural } from './calls.js';
 
 /* ---------- Pictures to share on WhatsApp: death notice and contribution progress (drawn on this phone, cards.js) ---------- */
@@ -22,7 +22,7 @@ export function deathNoticeView(x) {
   const data = () => ({ society: S.soc.name || SOCIETY_NAME, motto: MOTTO(), person: $('dn-p').value.trim(), born: $('dn-b').value, died: $('dn-d').value, member: $('dn-m').value.trim(), bp: x.bp, main: isMain(), families: $('dn-f').value.trim() });
   const box = pictureBox(() => 'Death notice ' + $('dn-p').value.trim(), () => deathNotice(data()));
   const main0 = x.role === 'Main member';
-  view(`<section>${back()}<h1>Death notice picture</h1><p class="muted">Check the details, then share the picture with the members' group. Nothing here is saved.</p>
+  view(`<section>${back('todo', 'Support requests', 'requests')}<h1>Death notice picture</h1><p class="muted">Check the details, then share the picture with the members' group. Nothing here is saved.</p>
     <div class="card"><fieldset class="plain"><legend>Who passed away?</legend>
       <label class="check"><input type="radio" name="dn-w" id="dn-w1" ${main0 ? '' : 'checked'}><span>Someone on the member's family list</span></label>
       <label class="check"><input type="radio" name="dn-w" id="dn-w2" ${main0 ? 'checked' : ''}><span>The member</span></label></fieldset>
@@ -45,7 +45,7 @@ export async function progressView(id, collected) {
   if (!c) return;
   const site = String(S.soc.memberUrl || '').replace(/^https?:\/\//, '').replace(/\/$/, '');
   const box = pictureBox(() => `${id} progress`, () => progressCard({ society: S.soc.name || SOCIETY_NAME, motto: MOTTO(), id, person: c.person, collected, limit: Number(S.soc.payout || 15000), due: c.open && c.due ? (c.due.toDate ? c.due.toDate() : new Date(c.due)) : null, each: c.amount, site }));
-  view(`<section>${back()}<h1>Progress picture</h1><p class="muted">${esc(id)} · for the late ${esc(c.person)}. Collected so far: ${R(collected)}.${collected > Number(S.soc.payout || 15000) ? ` That is ${R(collected - Number(S.soc.payout || 15000))} over the ${R(S.soc.payout || 15000)} limit: only admins see this. The picture shows ${R(S.soc.payout || 15000)}.` : ''} Share it to thank members and remind those who have not paid.</p>${box.html}</section>`);
+  view(`<section>${backMoney()}<h1>Progress picture</h1><p class="muted">${esc(id)} · for the late ${esc(c.person)}. Collected so far: ${R(collected)}.${collected > Number(S.soc.payout || 15000) ? ` That is ${R(collected - Number(S.soc.payout || 15000))} over the ${R(S.soc.payout || 15000)} limit: only admins see this. The picture shows ${R(S.soc.payout || 15000)}.` : ''} Share it to thank members and remind those who have not paid.</p>${box.html}</section>`);
   box.draw();
 }
 /**
@@ -57,7 +57,7 @@ export function closeCallView(id) {
   const c = (S.callList || []).find((x) => x.id === id); if (!c) return callsView();
   const owe = S.oweOf ? S.oweOf(c) : [];
   const due = c.due && c.due.toMillis ? c.due.toMillis() : 0, days = due ? Math.floor((Date.now() - due) / 864e5) : 0;
-  view(`<section>${back('calls', 'Contributions')}<h1>Close ${esc(c.id)}</h1>
+  view(`<section>${backMoney()}<h1>Close ${esc(c.id)}</h1>
     <p class="muted">For the late ${esc(c.person)}. ${owe.length ? `<b>${plural(owe.length, 'member')} still ${owe.length === 1 ? 'owes' : 'owe'} it</b>${due ? ` (it was due ${esc(fmtWhen(c.due))}, ${days >= 0 ? plural(days, 'day') + ' ago' : 'not yet'})` : ''}. Choose for each one before closing. Members with enough credit are paid from it first.` : 'Everyone who owes it has paid.'}</p>
     ${owe.length ? `<div class="card"><p><b>Keep owing</b> (the default): it stays on their account, with their hold, until they pay it.<br><b>Remove (rule 7.2)</b>: marked as left; their family is no longer supported.</p>
       <div class="row tools"><button class="btn alt" type="button" data-clall="keep">Keep all owing</button><button class="btn alt" type="button" data-clall="remove">Remove all</button></div>
@@ -93,7 +93,7 @@ export async function thanksView(id) {
   const limit = Number(S.soc.payout || 15000), amount0 = thanksAmount(c.paidAmount, limit);
   const data = () => ({ society: S.soc.name || SOCIETY_NAME, motto: MOTTO(), id, person: $('th-p').value.trim(), amount: Math.min(Number($('th-a').value) || amount0, limit || Infinity), first: $('th-1').checked, from: $('th-f').value.trim() });
   const box = pictureBox(() => `${id} thank you`, () => thanksCard(data()));
-  view(`<section>${back()}<h1>Thank-you picture</h1><p class="muted">To thank the members after a support payment. Share it once the family has received the money. Nothing here is saved.</p>
+  view(`<section>${backMoney()}<h1>Thank-you picture</h1><p class="muted">To thank the members after a support payment. Share it once the family has received the money. Nothing here is saved.</p>
     <div class="card"><label for="th-p">Name of the person who passed away</label><input id="th-p" value="${esc(c.person || '')}">
     <label for="th-a">Amount the family received (R)</label><input id="th-a" inputmode="numeric" value="${esc(amount0)}"><p class="muted">At most the ${R(limit)} payout limit: anything collected over it is not shown to members.</p>
     <label class="check"><input type="checkbox" id="th-1" ${first ? 'checked' : ''}><span>Our first official support payment</span></label>

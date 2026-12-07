@@ -1,11 +1,15 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
-// Home warnings (2.2): a waiting change to the admins or payout approvers (guard.js on the server), payments confirmed but
-// not found on a saved bank statement, members who may be the same person, payouts through an admin with no proof yet,
-// and death certificates due to be deleted. Also "Next thing": one button that walks through everything waiting in To do.
+// The checks that were warnings on Home (2.2) and, since 2.10.0, sit in To do: a waiting change to the admins or payout
+// approvers (guard.js on the server; at the top of To do), payments confirmed but not found on a saved bank statement (the
+// "Not found in the bank" list), members who may be the same person and people on two family lists (parts of "Possible
+// doubles"), payouts through an admin with no proof after 7 days (the "Family payment proof" list, and at the top of Money),
+// and death certificates due to be deleted (a line under the To do rows).
 import { db, doc, getDoc } from './backend.js';
 import { esc, R } from './format.js';
 import { S, $, sp, full } from './state.js';
-import { run, toast } from './shell.js';
+import { run, toast, loadExtras } from './shell.js';
+import { askText } from './todoitems.js';
+import { renderTodo } from './todo.js';
 
 const SHOW_MS = 14 * 864e5;
 const when = (ms) => new Date(ms).toLocaleString('en-ZA', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -34,42 +38,62 @@ export async function reloadSociety() {
   try { S.soc = (await getDoc(doc(db, sp()))).data() || S.soc; } catch { /* keep what we have */ }
 }
 
-/** The warnings from the server (full admins). */
-export function alertsHtml(a) {
-  if (!a) return '';
-  a.notSeen = a.notSeen || []; a.notSeenBy = a.notSeenBy || []; a.same = a.same || []; a.onward = a.onward || []; a.certs = a.certs || {};
-  const parts = [];
-  if (a.notSeen.length) {
-    parts.push(`<details class="card fold"><summary><h2>⚠ Confirmed, not found in the bank <span class="chip warn">${a.notSeen.length}</span></h2></summary>
-      <p class="muted">A saved bank statement covers the day these were paid, but they were not found on it. Check each proof again.</p>
-      ${a.notSeenBy.length ? `<p>Confirmed by: ${a.notSeenBy.map((x) => `${esc(x.name)} (${x.count})`).join(', ')}</p>` : ''}
-      ${a.notSeen.slice(0, 30).map((x) => `<p><button class="link inl" type="button" data-bp="${esc(x.bp)}">${esc(x.no)} · ${esc(x.bp)}</button> · ${R(x.amount)} · paid ${esc(x.paidOn)}${x.by ? ` · confirmed by ${esc(x.by)}` : ''}</p>`).join('')}</details>`);
-  }
-  if (a.same.length) {
-    parts.push(`<details class="card fold"><summary><h2>⚠ Possible same person <span class="chip warn">${a.same.length}</span></h2></summary>
-      <p class="muted">One person should have one membership. Check, then mark the pair "Not the same" or speak to the member.</p>
-      ${a.same.slice(0, 30).map((x, i) => `<div class="urow"><span><button class="link inl" type="button" data-bp="${esc(x.a)}">${esc(x.a)} ${esc(x.an)}</button> and <button class="link inl" type="button" data-bp="${esc(x.b)}">${esc(x.b)} ${esc(x.bn)}</button> · ${esc(x.why)}</span><button class="mini alt" type="button" data-notsame="${i}">Not the same</button></div>`).join('')}</details>`);
-  }
-  if (a.onward.length) {
-    parts.push(`<div class="card warnbox"><h2>⚠ Proof the family was paid is missing</h2>${a.onward.map((x) => `<p>${esc(x.no)}: paid through ${esc(x.via)} on ${esc(x.paidAt)}${x.amount ? ` (${R(x.amount)})` : ''}. Ask ${esc(x.via)} for the proof that the family received it.</p>`).join('')}</div>`);
-  }
-  if (a.certs.months && a.certs.due) parts.push(`<div class="card"><p class="muted" style="margin:0">${a.certs.due} death certificate${a.certs.due === 1 ? '' : 's'} will be deleted tonight (${a.certs.months} months after the family was paid).</p></div>`);
-  return parts.join('');
+/** "Not found in the bank": payments confirmed, but missing on a saved bank statement that covers the day they were paid. */
+export function notSeenHtml(a) {
+  const list = (a && a.notSeen) || [], by = (a && a.notSeenBy) || [];
+  if (!list.length) return '';
+  return `<p class="muted">A saved bank statement covers the day these were paid, but they were not found on it. Check each proof again, and the bank statement.</p>
+    ${by.length ? `<p>Confirmed by: ${by.map((x) => `${esc(x.name)} (${x.count})`).join(', ')}</p>` : ''}
+    <div class="card">${list.slice(0, 30).map((x) => `<p><button class="link inl" type="button" data-bp="${esc(x.bp)}">${esc(x.no)} · ${esc(x.bp)}</button> · ${R(x.amount)} · paid ${esc(x.paidOn)}${x.by ? ` · confirmed by ${esc(x.by)}` : ''}</p>`).join('')}</div>
+    ${list.length > 30 ? `<p class="muted">Showing 30 of ${list.length}.</p>` : ''}`;
 }
-export function wireAlerts(a, again) {
-  document.querySelectorAll('[data-notsame]').forEach((b) => { b.onclick = () => {
-    const x = a.same[Number(b.dataset.notsame)]; if (!x) return;
-    run('adminNotSamePerson', { a: x.a, b: x.b }, 'Saving…').then(() => { toast('Saved: not the same person.'); return again(); }, (e) => toast(e.message));
-  }; });
+/** Main members who may be the same person (same ID number, or the same names). One person should have one membership. */
+export function sameHtml(same) {
+  return `<p class="muted">One person should have one membership. Check, then mark the pair "Not the same" or speak to the member.</p>
+    <div class="card">${same.slice(0, 30).map((x, i) => `<div class="urow"><span><button class="link inl" type="button" data-bp="${esc(x.a)}">${esc(x.a)} ${esc(x.an)}</button> and <button class="link inl" type="button" data-bp="${esc(x.b)}">${esc(x.b)} ${esc(x.bn)}</button> · ${esc(x.why)}</span><button class="mini alt" type="button" data-notsame="${i}">Not the same</button></div>`).join('')}</div>`;
+}
+/** People listed twice: the same name on two family lists, or twice on one (was "Listed twice" in More). */
+export function listedHtml(r) {
+  const who = (x) => `<b>${esc(x.name)}</b><br><span class="muted">${x.personId === 'main' ? 'Main member' : esc(x.relationship || 'Family')} · ${esc(x.bp)} · ${esc(x.member)}</span>`;
+  return `<p class="muted">The same name on two family lists, or twice on one. Check with the members, then mark "Not the same" or remove the extra entry.</p>
+    ${r.pairs.map((p) => `<div class="card dup"><div class="dupp"><span class="dupn">1</span><p>${who(p.a)}</p></div><div class="dupp"><span class="dupn">2</span><p>${who(p.b)}</p></div>
+      <div class="dupact"><button class="btn alt" type="button" data-nd="${esc(p.key)}">Not the same person</button>
+      ${full() ? [p.a, p.b].filter((x) => x.personId !== 'main').map((x) => `<button class="btn bad" type="button" data-rmdup="${esc(x.bp)}|${esc(x.personId)}">Remove from ${esc(x.bp)}</button>`).join('') : ''}</div></div>`).join('')}
+    ${r.total > r.pairs.length ? `<p class="muted">Showing ${r.pairs.length} of ${r.total}.</p>` : ''}`;
+}
+/** Payouts made through an admin with no proof, 7 days on, that the family received the money. */
+export function onwardHtml(a) {
+  const list = (a && a.onward) || [];
+  if (!list.length) return '';
+  return `<p class="muted">The family was paid through an admin. Ask that admin for the proof that the family received it, then add it on the contribution in Money.</p>
+    <div class="card">${list.map((x) => `<p>${esc(x.no)}: paid through ${esc(x.via)} on ${esc(x.paidAt)}${x.amount ? ` (${R(x.amount)})` : ''}. Ask ${esc(x.via)} for the proof that the family received it.</p>`).join('')}</div>
+    <button class="btn" type="button" data-go="calls">Add the proof in Money</button>`;
+}
+/** The same, as a warning at the top of Money. */
+export function onwardBox(a) {
+  const list = (a && a.onward) || [];
+  return list.length ? `<div class="card warnbox"><h2>⚠ Proof the family was paid is missing</h2>${list.map((x) => `<p>${esc(x.no)}: paid through ${esc(x.via)} on ${esc(x.paidAt)}${x.amount ? ` (${R(x.amount)})` : ''}. Ask ${esc(x.via)} for the proof that the family received it.</p>`).join('')}</div>` : '';
+}
+/** Death certificates deleted tonight (the owner's setting in Admins): a line under the To do rows, not a job. */
+export function certsNote(a) {
+  const c = (a && a.certs) || {};
+  return c.months && c.due ? `<p class="muted">${c.due} death certificate${c.due === 1 ? '' : 's'} will be deleted tonight (${c.months} months after the family was paid).</p>` : '';
 }
 
-/**
- * "Next thing": the first item waiting in To do, in the order money comes first (payments, then credit changes, possible
- * doubles, family changes, support requests and code requests). Returns the To do tab to open, or '' when nothing waits.
- */
-export function nextTab(todo, isFull, codes = 0) {
-  const t = todo || {};
-  const order = [['payments', isFull], ['credits', isFull], ['doubles', isFull], ['approvals', true], ['requests', true], ['codes', isFull]];
-  const hit = order.find(([k, ok]) => ok && (k === 'codes' ? codes : (t[k] || []).length));
-  return hit ? hit[0] : '';
+/* ---------- what admins do on those lists (the one click handler in app.js calls these) ---------- */
+const again = () => loadExtras(true).then(renderTodo);
+/** Two main members are not the same person: not shown again. */
+export function notSamePerson(i) {
+  const x = ((S.extra && S.extra.alerts) || {}).same?.[i]; if (!x) return;
+  run('adminNotSamePerson', { a: x.a, b: x.b }, 'Saving…').then(() => { toast('Saved: not the same person.'); return again(); }, (e) => toast(e.message));
+}
+/** Two people on family lists are not the same person: not shown again. */
+export function notDuplicate(key) {
+  run('adminNotDuplicate', { key }, 'Saving…').then(() => { toast('Saved: not the same person.'); return again(); }, (e) => toast(e.message));
+}
+/** Remove the extra entry of a person listed twice (full admins; the reason is kept in the activity log). */
+export async function removeListed(v) {
+  const [bp, personId] = String(v).split('|');
+  const reason = await askText('Remove this person', { label: 'Why? (kept in the activity log)', value: 'Listed twice', ok: 'Remove', danger: true }); if (!reason) return;
+  run('adminFamily', { bp, op: 'remove', personId, reason }, 'Removing…').then(() => { toast('Removed'); return again(); }, (e) => toast(e.message));
 }

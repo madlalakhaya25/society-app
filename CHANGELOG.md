@@ -2,6 +2,28 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.10.0] - 2026-12-07
+
+Admin: one place per job. The second of three small releases that make both sites simpler. Admin only: the member page is unchanged.
+
+### Changed
+- **To do is the first screen** and Home is gone. The bottom bar is To do · Find · Money · More, and signing in lands on To do. It says hello, the date and "N things are waiting", then **Start with the next one**. Each list is a row with a count and a short grey line; rows with nothing waiting are hidden, and "All done for today" shows when nothing waits. Tapping a row opens that list, and the button at the end of each list opens the next one (instead of the row of tabs). Admins who are not full admins see no money rows, as before.
+- **The Home warnings are To do rows or sit where the job is.** "Confirmed, but not found in the bank" is the **Not found in the bank** row. "Paid through an admin, no proof" is the **Family payment proof** row, a warning at the top of Money and a line on the contribution. "Possibly the same person" is a section of **Possible doubles**. "A change is waiting for a second admin" is at the top of To do, and the death certificate count is a grey line under the rows.
+- **Possible doubles** is one list with three sections: money recorded twice, people on two family lists (was "Listed twice"), and possibly the same person.
+- **Find** has the lists that were on Home and in More: chips for Fee not paid, No family list, Paused, On hold and Waiting list, each with its count, and the group. Fee not paid, No family list and Paused keep **Remind all on WhatsApp** and **Download for Excel**; Fee not paid keeps "Extend the deadline". The numbers are in the line under the chips. **Add a member** is at the end of Find.
+- **Money**: the open contributions on top (with the progress bar; who still owes is behind "See who still owes"), then **Record a payment** (was Record proofs), **Money ledger** and **Check the bank statement**, then money paid ahead and the closed contributions.
+- **Check the bank statement** is one screen: the statement check (was Money check), and under it the bank money not linked to a member (was Bank deposits), with Link to member, Set aside and Add a deposit.
+- **The Monthly report is "By month" in the Money ledger**: money in, payments and money out per month, from the ledger entries, so there is one set of totals.
+- **More** keeps its groups without the items that moved (Members and money). Install the app is in More, with help for iPhone.
+- The messages about a change waiting for a second admin say "at the top of To do".
+
+### Removed
+- Admin Home, its charts and the registration fee ring (the counts are in Find), and the To do tabs. Old links and the phone's Back button still work: home, reg, nofam, paused, dups, deposits, report, ledger, reconcile, calls, quick and add open the new place (for example reg opens Find with Fee not paid on, report opens the ledger by month). Admins who are not full admins are never sent to a money screen.
+
+### Notes
+- Server unchanged apart from the screen names counted for Insights (`VIEW_SCREENS`: the money ledger is now counted; home, reg, nofam, paused, dups, deposits and report are no longer counted) and the wording of the second-admin messages.
+- Admin-only text: no new member page text in this release.
+
 ## [2.9.0] - 2026-12-07
 
 Take away and tidy: the first of three small releases that make both sites simpler. Nothing members or admins can do is lost.

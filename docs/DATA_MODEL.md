@@ -120,7 +120,7 @@ git. With no hash set, robot access is off. The local test stack (only) accepts 
   on the statement" leaves out payments with `seenOnStatement.robot`, so a person opens each of those.
 - At most 300 calls an hour per society; every call is kept in `robotCalls`.
 - Robot suggestions (2.8.0, `adminrobot.js`; full admins may call them too): `adminRobotQueue` lists what still needs reading
-  (proofs of payments waiting for a check, certificates of open support requests, open pairs on the Doubles page) with 10-minute
+  (proofs of payments waiting for a check, certificates of open support requests, open pairs in Possible doubles) with 10-minute
   file links, and facts about pairs with BP numbers only (no names, cellphones or ID numbers). `adminRobotSuggest` and
   `adminRobotDoubleNote` keep what it read (below). They never change a status, amount, items, hold or anything an admin typed,
   and a note never decides a pair. Members never see `robotRead` (`reads.js`).
@@ -159,7 +159,7 @@ retention schedule.
 - One admin, one decision (2.6.0): Confirm and Reject are refused while another admin holds the payment's 10-minute claim.
   Confirm is also refused while the payment may be the same money as an earlier live payment (the same member and amount within
   2 days or the same paid date, the same proof file, the same slip, or paid ahead within 3 days of about the same amount) until an
-  admin decides on the Doubles page: "Both are real" (with a reason and the bank line for paid ahead within 3 days), or reject or
+  admin decides in Possible doubles (To do): "Both are real" (with a reason and the bank line for paid ahead within 3 days), or reject or
   undo one. A similar slip picture alone never holds a payment. A member's upload is never refused for this; it is saved and held.
   Claude (the robot) cannot claim, take over, confirm or decide a double.
 - Family changes: whoever keyed a change in cannot approve it; only full admins remove people.

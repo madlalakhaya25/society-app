@@ -4,7 +4,7 @@
 // Text PDFs from banking apps are read directly (pdf.js); photos and screenshots are read with text recognition (tesseract.js).
 // Both libraries are kept on this site (vendor/: pdfjs-dist 4.10.38, tesseract.js 5.1.1 with tesseract.js-core 5.1.1 and the
 // compact English data, Apache-2.0 licences alongside). They load only when an admin taps "Read the proof" (about 9 MB the first
-// time). The picture or PDF never leaves the device; for "Record proofs" only the words read from it are sent to the
+// time). The picture or PDF never leaves the device; for "Record a payment" only the words read from it are sent to the
 // server to find the member (they are not kept).
 
 import { factsFrom } from './slipfacts.js';

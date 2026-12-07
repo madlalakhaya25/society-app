@@ -97,6 +97,8 @@ button:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid var
 .today{display:grid;gap:10px;margin-top:10px}
 .today button{display:flex;align-items:center;gap:14px;width:100%;min-height:60px;padding:10px 14px;background:var(--card);border:1px solid var(--card-line);border-radius:var(--r-m);font:inherit;font-size:18px;font-weight:800;color:var(--navy);text-align:left;cursor:pointer;box-shadow:var(--shadow)}
 .today .tl{flex:1}
+.today .tl small{display:block;font-weight:500;font-size:14px;color:var(--muted);margin-top:2px;line-height:1.3}
+.lead0{margin:-4px 0 12px}
 .today .badge{min-width:36px;height:36px;border-radius:var(--r-l);font-size:18px}
 .today button.is-zero{border-left-color:var(--card-line);font-weight:700;color:var(--muted);box-shadow:none}
 .today button.is-zero .badge{font-size:0;background:var(--ok-bg)}
@@ -164,6 +166,13 @@ h3.ch{font-size:15px;color:var(--navy);margin:16px 0 6px}
 .chips{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
 .chip2{min-height:40px;padding:0 14px;border:2px solid var(--navy);border-radius:999px;background:var(--card);color:var(--navy);font:inherit;font-size:15px;font-weight:700;cursor:pointer}
 .chip2.on{background:var(--fill);color:var(--fill-ink)}
+.chip2 b{margin-left:6px;color:var(--goldtext)}.chip2 b:empty{display:none}.chip2.on b{color:var(--fill-ink)}
+.chips select.chipsel{width:auto;min-height:40px;padding:0 12px;border:2px solid var(--navy);border-radius:999px;background:var(--card);color:var(--navy);font:inherit;font-size:15px;font-weight:700}
+.chips select.chipsel.on{background:var(--fill);color:var(--fill-ink)}
+.mtab{margin:14px 0 10px}
+details.ccmore>summary{list-style:none;margin-top:10px}
+details.ccmore>summary::-webkit-details-marker{display:none}
+details.ccmore[open]>summary{margin-bottom:10px}
 #kbhelp{position:fixed;right:20px;bottom:20px;z-index:75;max-width:300px;box-shadow:var(--shadow-big)}
 #kbhelp p{margin:6px 0}
 kbd{display:inline-block;min-width:24px;padding:1px 7px;border:1px solid var(--line);border-bottom-width:2px;border-radius:6px;background:var(--page);font:inherit;font-weight:700;text-align:center;margin-right:8px}
@@ -192,6 +201,7 @@ table.t{width:100%;border-collapse:collapse;font-size:15px}
 table.t th{font-size:14px;color:var(--muted);padding:10px 8px;border-bottom:2px solid var(--line)}
 table.t td{padding:10px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
 table.t tbody tr:nth-child(even){background:var(--page)}
+table.t.tight th,table.t.tight td{padding:10px 4px}
 .row.tools{flex-wrap:wrap;margin:6px 0 12px}
 .row.tools .btn{flex:1 1 220px}
 #rq{position:fixed;left:12px;right:12px;bottom:12px;z-index:72;max-width:520px;margin:0 auto;box-shadow:var(--shadow-big);border-top:4px solid var(--gold)}
@@ -278,9 +288,9 @@ textarea{width:100%;padding:10px 12px;font:15px/1.4 ui-monospace,Menlo,monospace
 .pthumb.nothumb{display:flex;align-items:center;justify-content:center;height:100%;color:var(--navy);font-size:15px;text-decoration:underline}
 .pfor{margin:6px 0 2px;line-height:1.35}
 .pgrey{margin:0 0 6px;font-size:14px}
-#botnav{position:fixed;left:0;right:0;bottom:0;z-index:40;display:grid;grid-template-columns:repeat(5,1fr);background:var(--card);border-top:3px solid var(--gold);padding-bottom:env(safe-area-inset-bottom);box-shadow:var(--shadow)}
+#botnav{position:fixed;left:0;right:0;bottom:0;z-index:40;display:grid;grid-template-columns:repeat(4,1fr);background:var(--card);border-top:3px solid var(--gold);padding-bottom:env(safe-area-inset-bottom);box-shadow:var(--shadow)}
 #botnav.hide{display:none}
-body:not(.role-full) #botnav{grid-template-columns:repeat(4,1fr)}
+body:not(.role-full) #botnav{grid-template-columns:repeat(3,1fr)}
 #botnav button{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:58px;padding:6px 2px;border:0;background:none;font:inherit;font-size:14px;font-weight:700;color:var(--muted);cursor:pointer}
 #botnav button .i{width:24px;height:24px}
 #botnav button.on{color:var(--navy);box-shadow:inset 0 3px 0 var(--navy)}

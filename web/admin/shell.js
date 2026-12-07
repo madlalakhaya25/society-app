@@ -5,6 +5,7 @@ import { call, db, collection, query, where, getDocs } from './backend.js';
 import { esc, fmtDate, fmtWhen, R, first } from './format.js';
 import { popiaView } from './app.js';
 import { $, S, sp, full } from './state.js';
+import { NAV_GROUP } from './adminnav.js';
 import { flushUndo, todoCount, updateTitle } from './todo.js';
 
 /* ---------- plumbing ---------- */
@@ -24,14 +25,16 @@ export const sameSlipMsg = (no, r) => (r && r.same && r.same.length ? `Same slip
 window.__screen = () => S.cur || '';
 window.__sid = () => S.sid;
 export function view(html) { flushUndo(); S.cur = ''; $('app').innerHTML = html; $('app').focus(); window.scrollTo(0, 0); paintNav(); }
-/** The "Home" (or parent) button, with a left arrow, at the top of every inner screen. It goes to the screen its label names. */
-export const back = (to = 'home', label = 'Home') => `<button class="back" type="button" data-go="${to}"><svg class="i" aria-hidden="true"><use href="#i-back"/></svg>${label}</button>`;
-/** The Back button on a screen opened from More. */
+/**
+ * The Back button, with a left arrow, at the top of every inner screen. It goes to the screen its label names (To do unless
+ * another is given; tab opens one To do list). The four bottom-bar screens (To do, Find, Money, More) have none.
+ */
+export const back = (to = 'todo', label = 'To do', tab = '') => `<button class="back" type="button" data-go="${to}"${tab ? ` data-tab="${tab}"` : ''}><svg class="i" aria-hidden="true"><use href="#i-back"/></svg>${label}</button>`;
+/** The Back button on a screen opened from More, Find or Money. */
 export const backMore = () => back('more', 'More');
-/** Bottom bar for signed-in admins: Home, To do (with the number waiting), Find, Money, More. Hidden on sign-in and POPIA screens. */
-const NAV_GROUP = { home: 'home', todo: 'todo', find: 'find', reg: 'find', nofam: 'find', paused: 'find', calls: 'calls', quick: 'calls', reconcile: 'calls', ledger: 'calls',
-  more: 'more', how: 'more', log: 'more', add: 'more', dups: 'more', report: 'more', deposits: 'more', pin: 'more', look: 'more', notice: 'more', helpcell: 'more',
-  admins: 'more', popiastats: 'more', usage: 'more', tools: 'more' };
+export const backFind = () => back('find', 'Find');
+export const backMoney = () => back('calls', 'Money');
+/** Bottom bar for signed-in admins (2.10.0): To do (with the number waiting), Find, Money, More. Hidden on sign-in and POPIA screens. */
 function paintNav() {
   const nav = $('botnav'); if (!nav) return;
   const show = !!S.me && !S.nonav; S.nonav = false;
@@ -77,7 +80,20 @@ export async function loadTodo() {
   updateTitle();
   return S.todo;
 }
-/** WhatsApp reminder for one member who has not paid a contribution: amount, their own BP reference and a link to the pay screen. */
+/**
+ * What else To do shows (2.10.0, these were warnings and a list on Home and in More): payments confirmed but not found in the
+ * bank, possible same person, payouts with no proof after 7 days and certificates due to be deleted (adminAlerts, full admins),
+ * and people listed on two family lists (adminDuplicates, every admin). Both read the whole member list on the server, so they
+ * are kept for 2 minutes rather than asked for on every refresh; force after an admin dealt with one of them.
+ */
+const EXTRA_MS = 2 * 60e3;
+export async function loadExtras(force) {
+  if (!force && S.extra && Date.now() - S.extra.at < EXTRA_MS) return S.extra;
+  const [alerts, dups] = await Promise.all([full() ? run('adminAlerts', {}, false).catch(() => null) : null, run('adminDuplicates', {}, false).catch(() => null)]);
+  S.extra = { alerts, dups, at: Date.now() };
+  updateTitle();
+  return S.extra;
+}
 /**
  * A reminder to one member. owes: every open contribution they still owe, oldest first. With more than one, the message
  * names each person, gives the total, and says a payment pays the oldest first (so nobody pays "for the new death" and

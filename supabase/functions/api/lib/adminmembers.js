@@ -123,7 +123,7 @@ export const adminMember = onCall(async (req) => {
   }
   if (op === 'idnumber') {
     // The main member's ID number: kept only as a peppered hash and the last 4 digits, to notice one person with two
-    // memberships (Home, "Possible same person"). Empty removes it.
+    // memberships (To do, Possible doubles: "Possible same person"). Empty removes it.
     const d = String((data || {}).idNumber || '').replace(/\D/g, '');
     if (d && !rules.saIdOk(d)) fail('That is not a valid 13-digit ID number. Please check it.');
     const key = d ? await idKey(d) : '';

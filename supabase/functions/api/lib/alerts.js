@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
-// Home warnings for full admins (2.2), worked out on the server from checks.js:
+// Checks for full admins (2.2; warnings on Home until 2.10.0, now rows and lists in To do), worked out on the server from checks.js:
 //   payments confirmed but not found on a saved bank statement (and how many each admin confirmed);
 //   main members who may be the same person (same ID number, or the same names);
 //   payouts made through an admin with no proof the family was paid after 7 days;

@@ -1,72 +1,40 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
-// The More screens: possible doubles list, bank deposits, ledger, Insights (with the weekly summary and the problems list),
-// PIN, POPIA, notices and how-to videos.
+// The money ledger (in Money, with the monthly report inside since 2.10.0), and the More screens: Insights (with the weekly
+// summary and the problems list), PIN, POPIA, notices and how-to videos. (Listed twice moved to To do and Bank deposits to the
+// bank statement check in 2.10.0.)
 import { admin, db, collection, query, orderBy, limit, getDocs } from './backend.js';
 import { esc, fmtDate, fmtWhen, R, wa, first } from './format.js';
-import { recordForm } from './record.js';
-import { home } from './app.js';
-import { $, S, full, sp } from './state.js';
-import { view, back, backMore, run, toast, empty, busy, kv, twoStep, shareWa } from './shell.js';
-import { ring, barsSvg } from './todo.js';
-import { askText, recDeps } from './todoitems.js';
+import { $, S, sp } from './state.js';
+import { view, backMore, backMoney, run, toast, empty, busy, kv, twoStep, shareWa } from './shell.js';
+import { ring, barsSvg, todoView } from './todo.js';
+import { askText } from './todoitems.js';
 import { downloadCsv } from './members.js';
+import { byMonth } from './adminnav.js';
 
-export async function dupsView() {
-  let r = null;
-  busy(true);
-  try { r = await run('adminDuplicates', {}, false); } catch (e) { toast(e.message); } finally { busy(false); }
-  if (!r) return;
-  const who = (x) => `<b>${esc(x.name)}</b><br><span class="muted">${x.personId === 'main' ? 'Main member' : esc(x.relationship || 'Family')} · ${esc(x.bp)} · ${esc(x.member)}</span>`;
-  view(`<section>${backMore()}<h1>People listed twice</h1><p class="muted">The same name on two family lists, or twice on one. Check with the members, then mark "Not the same" or remove the extra entry.</p>
-    ${r.pairs.length ? r.pairs.map((p) => `<div class="card dup"><div class="dupp"><span class="dupn">1</span><p>${who(p.a)}</p></div><div class="dupp"><span class="dupn">2</span><p>${who(p.b)}</p></div>
-      <div class="dupact"><button class="btn alt" type="button" data-nd="${esc(p.key)}">Not the same person</button>
-      ${full() ? [p.a, p.b].filter((x) => x.personId !== 'main').map((x) => `<button class="btn bad" type="button" data-rm="${esc(x.bp)}|${esc(x.personId)}">Remove from ${esc(x.bp)}</button>`).join('') : ''}</div></div>`).join('') : empty('Nobody is listed twice.')}
-    ${r.total > r.pairs.length ? `<p class="muted">Showing ${r.pairs.length} of ${r.total}.</p>` : ''}</section>`);
-  $('app').querySelectorAll('[data-nd]').forEach((b) => { b.onclick = () => run('adminNotDuplicate', { key: b.dataset.nd }, 'Saving…').then(dupsView, (e) => toast(e.message)); });
-  $('app').querySelectorAll('[data-rm]').forEach((b) => { b.onclick = async () => {
-    const [bp, personId] = b.dataset.rm.split('|');
-    const reason = await askText('Remove this person', { label: 'Why? (kept in the activity log)', value: 'Listed twice', ok: 'Remove', danger: true }); if (!reason) return;
-    run('adminFamily', { bp, op: 'remove', personId, reason }, 'Removing…').then(() => { toast('Removed'); dupsView(); }, (e) => toast(e.message));
-  }; });
-}
-
-export async function depositsView() {
-  busy(true);
-  let r;
-  try { r = await run('adminDeposits', {}, false); } catch (e) { toast(e.message); } finally { busy(false); }
-  if (!r) return view(`<section>${backMore()}<h1>Unlinked bank deposits</h1><p class="err">Could not load. Please try again.</p><button class="btn" type="button" data-go="deposits">Try again</button></section>`);
-  const card = (d) => `<div class="card dep"><p><b>R${esc(d.amount)}</b> · ${esc(d.date)}<br><span class="muted">${esc(d.desc)}</span></p>
-    ${d.hint ? `<p class="muted">Could be: ${esc(d.hint)}</p>` : ''}
-    ${full() ? `<div class="dupact"><button class="btn" type="button" data-link="${esc(d.id)}">Link to member</button>
-    <button class="btn alt" type="button" data-aside="${esc(d.id)}">Not a member payment</button></div>` : ''}</div>`;
-  view(`<section>${backMore()}<h1>Unlinked bank deposits</h1>
-    <p class="muted">Money on the bank statement that we could not tie to a member. Linking one files a payment to check, and a different admin confirms it.</p>
-    <p><b>${r.open.length}</b> waiting · R${esc(r.total)} · ${r.done} dealt with</p>
-    ${r.open.length ? r.open.map(card).join('') : empty('Nothing is waiting.')}
-    ${full() ? `<details class="card fold"><summary><h2>Add a deposit</h2></summary>
-      <label>Date<input id="dp-d" type="date"></label><label>Amount (R)<input id="dp-a" inputmode="decimal"></label>
-      <label>Description (as on the statement)<input id="dp-t" maxlength="120"></label><button class="btn" type="button" id="dp-go">Add</button></details>` : ''}</section>`);
-  $('app').querySelectorAll('[data-link]').forEach((b) => { b.onclick = () => {
-    const id = b.dataset.link, d = r.open.find((x) => x.id === id); if (!d) return;
-    const box = document.createElement('div'); b.replaceWith(box);
-    recordForm(box, { askBp: true, fixed: { amount: d.amount, date: d.date }, saveLabel: 'Link to this member',
-      save: (x) => run('adminDepositAssign', { id, bp: x.bp, items: x.items }, 'Saving…'), done: () => setTimeout(depositsView, 1500) }, recDeps);
-    box.querySelector('input').focus();
-  }; });
-  $('app').querySelectorAll('[data-aside]').forEach((b) => { b.onclick = async () => {
-    const reason = await askText('Set this deposit aside', { label: 'Why? (kept in the activity log)', ok: 'Set aside' }); if (!reason) return;
-    run('adminDepositAssign', { id: b.dataset.aside, ignore: true, reason }, 'Saving…').then(() => { toast('Set aside'); depositsView(); }, (e) => toast(e.message));
-  }; });
-  if ($('dp-go')) $('dp-go').onclick = () => run('adminDepositAdd', { date: $('dp-d').value, amount: Number($('dp-a').value), desc: $('dp-t').value }, 'Saving…').then(() => { toast('Added'); depositsView(); }, (e) => toast(e.message));
-}
-
-/** The money ledger (full admins): every rand in and out of the fund, the balance, and other money waiting for a second admin. */
+/**
+ * The money ledger (full admins): every rand in and out of the fund, the balance, and other money waiting for a second admin.
+ * Two views: Entries, and By month (2.10.0: the Monthly report, worked out from the same entries, so there is one set of totals).
+ */
 const LEDGER_PAGE = 60;
-export async function ledgerView(shown = LEDGER_PAGE) {
+const monthName = (k) => (k === 'unknown' ? 'No date' : new Date(k + '-01T00:00:00').toLocaleDateString('en-ZA', { month: 'short', year: 'numeric' }));
+const kR = (v) => 'R' + (v >= 1000 ? Math.round(v / 100) / 10 + 'k' : v);
+/** By month: money in per month (chart), and a table of money in, members' payments and money out. */
+function monthHtml(entries) {
+  const rows = byMonth(entries);
+  if (!rows.length) return empty('Nothing in the ledger yet.');
+  const chart = rows.filter((x) => x.month !== 'unknown').slice(0, 8).reverse().map((x) => ({ l: new Date(x.month + '-01T00:00:00').toLocaleDateString('en-ZA', { month: 'short' }), v: x.in }));
+  return `<div class="card"><h3 class="ch" style="margin-top:0">Money in per month</h3>${barsSvg(chart, kR)}</div>
+    <div class="card tbl"><table class="t tight"><thead><tr><th align="left">Month</th><th align="right">In</th><th align="right">Payments</th><th align="right">Out</th></tr></thead><tbody>
+    ${rows.map((x) => `<tr><td>${esc(monthName(x.month))}</td><td align="right">${R(x.in)}</td><td align="right">${x.n}</td><td align="right">${R(x.out)}</td></tr>`).join('')}</tbody></table></div>
+    <p class="muted">From the ledger entries, by the day on each entry. Payments counts members' payments. Out is every rand that went out: families, costs and corrections.</p>`;
+}
+export async function ledgerView(shown = LEDGER_PAGE, mode) {
+  if (mode) S.ledgerMode = mode;
+  const m = S.ledgerMode === 'month' ? 'month' : 'entries';
   busy(true);
   let r;
   try { r = await run('adminLedger', {}, false); } catch (e) { toast(e.message); } finally { busy(false); }
-  if (!r) return view(`<section>${back()}<h1>Money ledger</h1><p class="err">Could not load. Please try again.</p><button class="btn" type="button" data-go="ledger">Try again</button></section>`);
+  if (!r) return view(`<section>${backMoney()}<h1>Money ledger</h1><p class="err">Could not load. Please try again.</p><button class="btn" type="button" data-go="ledger">Try again</button></section>`);
   const t = r.totals, c = r.check;
   const sign = (e) => (e.dir === 'in' ? '+' : '−') + R(e.amount);
   const what = (e) => (e.kind === 'payment' ? `Payment ${e.ref} · ${e.bp}` : e.kind === 'credit' ? `Added as credit · ${e.bp}` : e.kind === 'payout' ? `Paid to the family · ${e.ref}` : `${e.dir === 'in' ? 'Other money in' : 'Money out'} · ${e.ref}`);
@@ -77,15 +45,21 @@ export async function ledgerView(shown = LEDGER_PAGE) {
     ? '<p class="ok">✓ Every confirmed payment and every payout to a family is in the ledger.</p>'
     : `<div class="card"><p class="err"><b>The ledger does not match the payments yet.</b></p><p class="muted">${c.missing.length ? `${c.missing.length} not in the ledger yet. ` : ''}${c.wrong.length ? `${c.wrong.length} with a different amount: ${esc(c.wrong.join(', '))}. ` : ''}${c.extra.length ? `${c.extra.length} for a payment or request that is not confirmed or paid: ${esc(c.extra.join(', '))}.` : ''}</p>
       ${S.me.owner && c.missing.length ? '<button class="btn" type="button" id="lg-fill">Add the earlier money to the ledger</button>' : ''}</div>`;
-  view(`<section>${back()}<h1>Money ledger</h1>
+  view(`<section>${backMoney()}<h1>Money ledger</h1>
     <p class="muted">Every rand that came into the fund or went out. Nothing here is ever changed or deleted: a mistake is put right with a new entry.</p>
     <div class="wkgrid"><div class="wk"><div class="wkl">Balance (in less out)</div><div class="wkv">${R(t.balance)}</div></div>
       <div class="wk"><div class="wkl">Held for members (paid ahead)</div><div class="wkv">${R(r.held)}</div></div>
       <div class="wk"><div class="wkl">Money in</div><div class="wkv">${R(t.in)}</div></div><div class="wk"><div class="wkl">Money out</div><div class="wkv">${R(t.out)}</div></div></div>
     ${checkHtml}
+    ${r.waiting.length ? `<h2 class="sec">Waiting for a second admin <small>${r.waiting.length}</small></h2><div class="card">${r.waiting.map(wait).join('')}</div>` : ''}
+    <div class="tabs mtab" role="group" aria-label="Show"><button type="button" data-lv="entries" class="${m === 'entries' ? 'on' : ''}" aria-pressed="${m === 'entries'}">Entries</button><button type="button" data-lv="month" class="${m === 'month' ? 'on' : ''}" aria-pressed="${m === 'month'}">By month</button></div>
+    <div id="lg-month"${m === 'month' ? '' : ' class="hide"'}>${monthHtml(r.entries)}</div>
+    <div id="lg-entries"${m === 'entries' ? '' : ' class="hide"'}>
     <h2 class="sec">Where it came from and went</h2><div class="card">${kv([['Joining fees', R(t.reg)], ['Contributions', R(t.contrib)], ['Paid ahead', R(t.ahead)],
       ['More (or less) than was due', t.extra ? R(t.extra) : ''], ['Other money in', t.otherIn ? R(t.otherIn) : ''], ['Paid to families', R(t.payouts)], ['Other money out', R(t.otherOut)]])}</div>
-    ${r.waiting.length ? `<h2 class="sec">Waiting for a second admin <small>${r.waiting.length}</small></h2><div class="card">${r.waiting.map(wait).join('')}</div>` : ''}
+    <h2 class="sec">Entries <small>${t.count}, newest first</small></h2>
+    <div class="card">${r.entries.length ? r.entries.slice(0, shown).map(row).join('') : '<p class="muted">Nothing in the ledger yet.</p>'}</div>
+    ${r.entries.length > shown ? '<button class="btn alt" type="button" id="lg-more">Show more</button>' : ''}</div>
     ${S.me.owner ? `<details class="card fold" id="lg-cr"><summary><h2>Money added as credit</h2></summary>
       <p class="muted">Before 1.48.4, admins could add a member's advance payment straight onto their credit, so the money never came into the ledger. This finds those entries. Untick any that are not real money in (for example credit that was later taken off as counted twice), then add the rest once.</p>
       <div id="lg-crl"></div><button class="btn alt" type="button" id="lg-crf">Find them</button></details>` : ''}
@@ -95,11 +69,13 @@ export async function ledgerView(shown = LEDGER_PAGE) {
       <label>Amount (R, whole rands)<input id="lg-amt" inputmode="numeric"></label><label>Date (as on the bank statement)<input id="lg-day" type="date"></label>
       <label>What was it for?<input id="lg-why" maxlength="120" placeholder="e.g. Admin costs"></label><label>Reference on the bank statement<input id="lg-ref" maxlength="60"></label>
       <button class="btn" type="button" id="lg-add">Save: a different admin confirms</button></details>
-    <h2 class="sec">Entries <small>${t.count}, newest first</small></h2>
-    <div class="card">${r.entries.length ? r.entries.slice(0, shown).map(row).join('') : '<p class="muted">Nothing in the ledger yet.</p>'}</div>
-    ${r.entries.length > shown ? '<button class="btn alt" type="button" id="lg-more">Show more</button>' : ''}
     ${r.entries.length ? '<button class="btn alt" type="button" id="lg-csv">Download for Excel</button>' : ''}</section>`);
   const again = () => ledgerView(shown);
+  $('app').querySelectorAll('[data-lv]').forEach((b) => { b.onclick = () => {
+    S.ledgerMode = b.dataset.lv;
+    $('app').querySelectorAll('[data-lv]').forEach((x) => { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); });
+    $('lg-month').classList.toggle('hide', S.ledgerMode !== 'month'); $('lg-entries').classList.toggle('hide', S.ledgerMode === 'month');
+  }; });
   $('lg-add').onclick = () => run('adminOtherAdd', { dir: $('lg-dir').value, amount: Number($('lg-amt').value), day: $('lg-day').value, reason: $('lg-why').value, bankRef: $('lg-ref').value }, 'Saving…')
     .then((x) => { toast(`${x.no} saved. A different admin confirms it.`); again(); }, (e) => toast(e.message));
   $('app').querySelectorAll('[data-oc]').forEach((b) => { b.onclick = () => twoStep(b, () => run('adminOtherDecide', { no: b.dataset.oc, decision: 'confirmed' }, 'Saving…').then(() => { toast('Confirmed. It is in the ledger.'); again(); }, (e) => toast(e.message))); });
@@ -107,7 +83,7 @@ export async function ledgerView(shown = LEDGER_PAGE) {
     const note = await askText('Not accepted', { label: 'Why? (the admin who recorded it sees this)', ok: 'Not accepted', danger: true }); if (!note) return;
     run('adminOtherDecide', { no: b.dataset.or, decision: 'rejected', note }, 'Saving…').then(() => { toast('Not accepted'); again(); }, (e) => toast(e.message));
   }; });
-  if ($('lg-more')) $('lg-more').onclick = () => ledgerView(shown + LEDGER_PAGE);
+  if ($('lg-more')) $('lg-more').onclick = () => ledgerView(shown + LEDGER_PAGE, 'entries');
   if ($('lg-csv')) $('lg-csv').onclick = () => downloadCsv('money-ledger', ['Date', 'Entry', 'In or out', 'Amount', 'Reference', 'BP', 'Joining fee', 'Contributions', 'Paid ahead', 'More or less than due', 'Note', 'Confirmed by'],
     r.entries.map((e) => [e.day, e.id, e.dir === 'in' ? 'In' : 'Out', e.amount, e.ref, e.bp, ...(e.parts ? [e.parts.reg, e.parts.contrib, e.parts.ahead, e.parts.extra] : ['', '', '', '']), e.note, e.by]));
   if ($('lg-crf')) $('lg-crf').onclick = async () => {
@@ -137,8 +113,9 @@ export async function ledgerView(shown = LEDGER_PAGE) {
 
 /** Screen names as people know them (for the Insights page). */
 const SCREEN_NAME = { home: 'Home', signin: 'Sign in', popia: 'Privacy', privacy: 'Privacy notice', family: 'My family', pay: 'Pay', report: 'Report a death', status: 'Check a request', find: 'Find', join: 'Join',
-  link: 'Link sign-in', newcode: 'New code', todo: 'To do', member: 'Member page', reg: 'Registration fees', nofam: 'No family list', calls: 'Contributions', log: 'Activity log', add: 'Add a member', admins: 'Admins', send: 'WhatsApp', week: 'Weekly summary',
-  dups: 'Listed twice', deposits: 'Bank deposits', ledger: 'Money ledger', errors: 'Problems', usage: 'Insights', ideas: 'Ideas', pin: 'My PIN', popiastats: 'Privacy and rules', bank: 'Bank statement', notice: 'Member notice', tools: 'Repair tools', paused: 'Paused', helpcell: 'Help number', how: 'How-to videos', picture: 'Picture', look: 'Colours', more: 'More', help: 'Help' };
+  link: 'Link sign-in', newcode: 'New code', todo: 'To do', member: 'Member page', reg: 'Registration fees', nofam: 'No family list', calls: 'Money', log: 'Activity log', add: 'Add a member', admins: 'Admins', send: 'WhatsApp', week: 'Weekly summary',
+  dups: 'Listed twice', deposits: 'Bank deposits', ledger: 'Money ledger', errors: 'Problems', usage: 'Insights', ideas: 'Ideas', pin: 'My PIN', popiastats: 'Privacy and rules', bank: 'Bank statement', notice: 'Member notice', tools: 'Repair tools', paused: 'Paused', helpcell: 'Help number', how: 'How-to videos', picture: 'Picture', look: 'Colours', more: 'More', help: 'Help',
+  quick: 'Record a payment', reconcile: 'Bank statement check', report: 'Monthly report' };
 const REASON_HINT = { noMember: ['No such member', 'Check the BP number: it may be mistyped, or the person has left.'], cell: ['Cellphone does not match', 'Update the member\'s number on their page.'],
   code: ['Wrong code', 'Give the member a new secret code.'], blocked: ['Blocked after too many tries', 'Wait an hour, or give a new secret code.'] };
 /** The weekly summary (adminWeekly) as boxes: one per "Label: value" line; "12 of 300" gets a bar. */
@@ -221,7 +198,7 @@ export function pinView() {
   $('pn-go').onclick = () => {
     $('pn-e').textContent = '';
     if ($('pn-n').value !== $('pn-c').value) { $('pn-e').textContent = 'The two new PINs are not the same.'; return; }
-    run('adminChangePin', { oldPin: $('pn-o').value, newPin: $('pn-n').value }, 'Saving…').then(() => { if (admin.pinToken) { toast('Your PIN is changed. Please sign in again.'); admin.signOut(); } else { toast('Your PIN is changed.'); home(); } }, (e) => { $('pn-e').textContent = e.message; });
+    run('adminChangePin', { oldPin: $('pn-o').value, newPin: $('pn-n').value }, 'Saving…').then(() => { if (admin.pinToken) { toast('Your PIN is changed. Please sign in again.'); admin.signOut(); } else { toast('Your PIN is changed.'); todoView(); } }, (e) => { $('pn-e').textContent = e.message; });
   };
 }
 export async function popiaStatsView() {
