@@ -132,7 +132,7 @@ export function payCard(x, i) {
     ${proof}
     <p class="pfor">${x.plan ? '' : `<b>${esc((x.items || []).map(itemText).join(', '))}</b><br>`}Paid ${esc(x.paidOn || '')}${x.method ? ' · ' + esc(methodLabel(x.method)) : ''}</p>
     <p class="muted pgrey">${esc(x.no)} · ${esc(x.bp)}${!x.plan && x.from && x.from !== x.member ? ' · From ' + esc(x.from) : ''} · Sent ${esc(fmtWhen(x.receivedAt))}</p>
-    ${x.seenOnStatement ? `<p class="onbank">✓ In the bank: seen on the statement ${esc(x.seenOnStatement.from)} to ${esc(x.seenOnStatement.to)}${x.seenOnStatement.by ? ` (checked by ${esc(x.seenOnStatement.by)})` : ''}</p>` : ''}
+    ${x.seenOnStatement ? `<p class="onbank">✓ In the bank: seen on the statement ${esc(x.seenOnStatement.from)} to ${esc(x.seenOnStatement.to)}${x.seenOnStatement.by ? ` (checked by ${esc(x.seenOnStatement.by)})` : ''}${x.seenOnStatement.robot ? '. Matched by Claude: open the proof and check it yourself before confirming.' : ''}</p>` : ''}
     <div id="pw${i}">${payWarn(x)}</div>
     ${checkingNow(x) ? `<p class="chk">🔒 ${esc(x.checking.by)} is checking this (opened ${esc(ago(x.checking.at))}). You can take it over in ${esc(minsLeft(x.checking))} min.</p>` : ''}
     ${heldNow(x) ? `<p class="warn">⛔ Held: it may be the same money as ${esc(heldNow(x).join(', '))}. Decide on the Doubles page first.</p>` : ''}

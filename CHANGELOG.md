@@ -2,6 +2,13 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.6.1] - 2026-12-07
+
+### Added
+- **Claude (the robot) can run the money check** after it checks a bank statement: it marks the payments it found on the statement as seen, and saves the statement lines it matched as dealt with. Notes only: nothing about the money changes. It never replaces a mark or a line a person already saved (those are skipped), and it can never take a line back off the list.
+- Payments Claude marked as in the bank are left out of To do's "Confirm the N on the statement": a person opens each one, checks the proof and confirms it. The card says "Matched by Claude".
+- `tools/money/robot.mjs seen` and `robot.mjs settle` for the two steps.
+
 ## [2.6.0] - 2026-12-06
 
 ### Added

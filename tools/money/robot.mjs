@@ -17,10 +17,18 @@
 //       adds the proof to a payment that has none: waiting for a check, or already confirmed (only the picture is added; the
 //       payment, holds and credit stay as they are). Refused when it has a proof, was rejected or undone, or the same picture
 //       is already the proof of another payment.
+//   node tools/money/robot.mjs seen 2026-11-06 2026-12-07 P-0101 P-0102 ...   (or a file with one P-no per line instead of the list)
+//       the money check: marks these payments as seen on the statement of those dates (a note only). Payments already marked are
+//       left as they are. In To do, payments Claude marked are left out of "Confirm the N on the statement": a person opens each.
+//   node tools/money/robot.mjs settle lines.json
+//       saves statement lines as dealt with in the money check: [{ "key": "L<16 hex>", "d": "2026-12-01", "desc": "...",
+//       "amount": 75, "payNos": ["P-0101"], "bp": "BP-0042", "note": "" }] (key as the money check makes it, or leave it out and
+//       give "bal", the balance after the line, and "fee" if any: the key is made the same way; a line with no payNos needs a note). Lines already saved by anyone are skipped; Claude never takes a line back off the list.
 //
 // Other settings (optional): BP_API (default the live api), BP_SID (default busizwe-phuthuma).
 import fs from 'fs';
 import path from 'path';
+import { lineKey } from '../../supabase/functions/api/lib/reconcile.js';
 
 const API = process.env.BP_API || 'https://aobqjeejzbsyxapeykwn.supabase.co/functions/v1/api';
 const SID = process.env.BP_SID || 'busizwe-phuthuma';
@@ -90,7 +98,29 @@ async function proof(no, file) {
   }
 }
 
+async function seen(from, to, rest) {
+  const D = /^\d{4}-\d{2}-\d{2}$/;
+  if (!D.test(String(from || '')) || !D.test(String(to || '')) || !rest.length) stop('usage: node tools/money/robot.mjs seen 2026-11-06 2026-12-07 P-0101 [P-0102 ...] | nos.txt');
+  const nos = (rest.length === 1 && fs.existsSync(rest[0]) ? fs.readFileSync(rest[0], 'utf8').split(/\s+/) : rest).filter(Boolean);
+  if (!nos.every((n) => /^P-\d{4,6}$/.test(n))) stop('Payment numbers look like P-0101.');
+  let marked = 0;
+  for (let i = 0; i < nos.length; i += 200) marked += (await call('adminMarkSeen', { nos: nos.slice(i, i + 200), from, to })).marked;
+  console.log(`${marked} of ${nos.length} marked as seen on the statement ${from} to ${to}` + (marked < nos.length ? ' (the others were already marked, or are rejected or undone).' : '.'));
+}
+
+async function settle(file) {
+  if (!file) stop('usage: node tools/money/robot.mjs settle lines.json');
+  const lines = JSON.parse(fs.readFileSync(file, 'utf8'));
+  if (!Array.isArray(lines) || !lines.length) stop('lines.json must be a list of { key, d, desc, amount, payNos, bp, note }.');
+  // No key: make it the way the money check does, from the date, money in, fee and the balance after the line.
+  for (const l of lines) if (!l.key && l.d && Number.isFinite(Number(l.bal))) l.key = lineKey({ d: l.d, in: l.amount, out: 0, fee: l.fee || 0, bal: l.bal });
+  let saved = 0, skipped = 0;
+  for (let i = 0; i < lines.length; i += 200) { const r = await call('adminSettleLines', { lines: lines.slice(i, i + 200) }); saved += r.saved; skipped += r.skipped || 0; }
+  console.log(`${saved} line(s) saved as dealt with` + (skipped ? `, ${skipped} already saved (left as they were).` : '.'));
+}
+
 if (!KEY) stop('Set BP_ROBOT_KEY first (the robot key; never put it in a file in the repository).');
-const run = { owed: () => owed(a1), record: () => record(a1), proof: () => proof(a1, a2) }[cmd];
-if (!run) stop('usage: node tools/money/robot.mjs owed BP-0042 | record entries.json [--dry-run] [--allow-dup] | proof P-0101 picture.png');
+const rest = args.filter((x) => !x.startsWith('--')).slice(3);
+const run = { owed: () => owed(a1), record: () => record(a1), proof: () => proof(a1, a2), seen: () => seen(a1, a2, rest), settle: () => settle(a1) }[cmd];
+if (!run) stop('usage: node tools/money/robot.mjs owed BP-0042 | record entries.json [--dry-run] [--allow-dup] | proof P-0101 picture.png | seen FROM TO P-0101 ... | settle lines.json');
 run().catch((e) => stop(e.message));

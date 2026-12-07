@@ -26,6 +26,8 @@ test.before(async () => {
     [`societies/${SID}/members/BP-0002`]: member(2),
     [`societies/${SID}/members/BP-0003`]: member(3),
     [`societies/${SID}/members/BP-0004`]: member(4),
+    [`societies/${SID}/members/BP-0005`]: member(5),
+    [`societies/${SID}/members/BP-0006`]: member(6),
     [`societies/${SID}/calls/L-0001`]: { id: 'L-0001', amount: 75, open: true, person: 'Made Up Person', openedAt: new Date('2026-11-30'), due: new Date(Date.now() + 48 * 36e5) },
     [`societies/${NOSUPER}`]: { name: 'No Super', levy: 75, popiaVersion: '2026-11' },
     [`societies/${NOSUPER}/admins/${E.b}`]: { email: E.b, name: 'Admin B', role: 'full', popia: { version: '2026-11' } },
@@ -124,6 +126,28 @@ test('a proof the robot adds counts as added by the owner: the owner cannot conf
   await Y.call('adminDecidePayment', { sid: SID, no: r.payNo, decision: 'confirmed' });
   const done = await doc(`payments/${r.payNo}`);
   assert.deepStrictEqual([done.status, done.decidedBy], ['confirmed', 'Admin Y']);
+});
+
+test('the robot runs the money check: marks payments seen and saves lines, never over what a person saved, never taking one off', async () => {
+  const a = await B.call('adminRecordCash', { sid: SID, bp: 'BP-0005', amount: 75, paidOn: '2026-12-02' });
+  const b = await B.call('adminRecordCash', { sid: SID, bp: 'BP-0006', amount: 75, paidOn: '2026-12-02' });
+  // A person marked b first: the robot leaves that mark as it is.
+  await Y.call('adminMarkSeen', { sid: SID, nos: [b.payNo], from: '2026-12-01', to: '2026-12-05' });
+  const r = await R.call('adminMarkSeen', { sid: SID, nos: [a.payNo, b.payNo], from: '2026-12-01', to: '2026-12-05' });
+  assert.strictEqual(r.marked, 1);
+  const sa = (await doc(`payments/${a.payNo}`)).seenOnStatement, sb = (await doc(`payments/${b.payNo}`)).seenOnStatement;
+  assert.deepStrictEqual([sa.robot, sa.by], [true, 'Claude for Sipho']);
+  assert.deepStrictEqual([sb.robot, sb.by], [undefined, 'Admin Y']);
+  assert.strictEqual((await doc(`payments/${a.payNo}`)).status, 'to-check', 'a note only: nothing else changed');
+  // Lines: the robot saves new ones, skips one a person saved, and can never take a line back off the list.
+  const K1 = 'L00000000000000a1', K2 = 'L00000000000000a2';
+  await Y.call('adminSettleLines', { sid: SID, lines: [{ key: K2, note: 'Kept by the fund (Admin Y)' }] });
+  const s = await R.call('adminSettleLines', { sid: SID, lines: [{ key: K1, d: '2026-12-02', desc: 'Payment Received: BP0005', amount: 75, payNos: [a.payNo], bp: 'BP-0005' }, { key: K2, note: 'robot try' }] });
+  assert.deepStrictEqual([s.saved, s.skipped], [1, 1]);
+  assert.deepStrictEqual([(await doc(`statementLines/${K1}`)).robot, (await doc(`statementLines/${K1}`)).by], [true, 'Claude for Sipho']);
+  assert.strictEqual((await doc(`statementLines/${K2}`)).note, 'Kept by the fund (Admin Y)');
+  assert.strictEqual((await R.call('adminSettleLines', { sid: SID, undo: K1 }).catch((e) => e)).code, 'permission-denied');
+  assert.ok(await doc(`statementLines/${K1}`), 'still on the list');
 });
 
 test('every forbidden action is refused for the robot key', async () => {

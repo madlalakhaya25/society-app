@@ -1,6 +1,6 @@
 // Keeps the app opening when the phone is offline or on poor data. Always asks the network first,
 // so a new version of the site shows at once; the saved copy is only used when the network fails.
-const V = 'v13';
+const V = 'v14';
 const SHELL = ['./', 'index.html', 'app.js', 'style.css', 'theme.css', 'ui.js', 'backend.js', 'config.js', 'i18n.js', 'money.js', 'logo.jpg'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(V).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 // A new version clears the old saved copies, but never a proof just shared into the app ('shared'): it is often

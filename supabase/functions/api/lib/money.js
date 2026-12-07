@@ -59,10 +59,12 @@ export const adminAdvanceFigures = onCall(async (req) => {
 /**
  * Mark payments as seen on a bank statement (a note only: nothing about the money changes). Confirmed payments, and payments still
  * waiting for a check (To do then shows that the money is in the bank, and offers to confirm them).
+ * Claude (the robot) may do it too: its marks say robot, never replace a mark already there, and are left out of To do's
+ * "Confirm the N on the statement", so a person opens each payment it matched.
  */
 export const adminMarkSeen = onCall(async (req) => {
   const { sid, nos, from, to } = req.data || {};
-  const { admin } = await asAdmin(req, sid, { full: true });
+  const { admin } = await asAdmin(req, sid, { full: true, robot: true });
   const list = [...new Set((Array.isArray(nos) ? nos : []).map(String))];
   if (!list.length || list.length > 600 || !list.every((n) => /^P-\d{4,6}$/.test(n))) fail('Choose up to 600 payments.');
   if (!rules.validPastDate(String(from || ''), 2020) || !rules.validPastDate(String(to || ''), 2020)) fail('Please check the statement dates.');
@@ -72,7 +74,8 @@ export const adminMarkSeen = onCall(async (req) => {
       const ref = db().doc(`societies/${sid}/payments/${no}`);
       const cur = await ref.get();
       if (!cur.exists || !['confirmed', 'to-check'].includes(cur.data().status)) return 0;
-      await ref.update({ seenOnStatement: { at: new Date(), from, to, by: admin.name } });
+      if (admin.robot && cur.data().seenOnStatement) return 0;
+      await ref.update({ seenOnStatement: { at: new Date(), from, to, by: admin.name, ...(admin.robot ? { robot: true } : {}) } });
       return 1;
     }));
     n += done.reduce((a, b) => a + b, 0);
@@ -84,11 +87,13 @@ export const adminMarkSeen = onCall(async (req) => {
 /**
  * Save statement lines (or app payments, key "pay-P-…") as dealt with, so the money check does not show them again.
  * lines: [{ key, d, desc, amount, payNos, bp, note }]. A note only: nothing about the money changes. undo: remove one key.
+ * Claude (the robot) may save lines too, but never undo one and never overwrite a line already saved (those are skipped).
  */
 export const adminSettleLines = onCall(async (req) => {
   const { sid, lines, undo } = req.data || {};
-  const { admin } = await asAdmin(req, sid, { full: true });
+  const { admin } = await asAdmin(req, sid, { full: true, robot: true });
   const KEY = /^(L[0-9a-f]{16}|pay-P-\d{4,6})$/;
+  if (undo && admin.robot) throw new HttpsError('permission-denied', 'Claude (the robot) cannot do this. A person must do it in the app.');
   if (undo) {
     if (!KEY.test(String(undo))) fail('Unknown line.');
     await db().doc(`societies/${sid}/statementLines/${undo}`).delete();
@@ -104,12 +109,20 @@ export const adminSettleLines = onCall(async (req) => {
   }));
   if (!clean.every((l) => KEY.test(l.key))) fail('Unknown line.');
   if (clean.some((l) => !l.payNos.length && l.note.length < 3)) fail('Say what the line is, for example "BP-0157 extra R125, kept by the fund".');
+  let saved = 0, skipped = 0;
   for (let i = 0; i < clean.length; i += 20) {
-    await Promise.all(clean.slice(i, i + 20).map((l) => db().doc(`societies/${sid}/statementLines/${l.key}`).set({ ...l, by: admin.name, byEmail: admin.email, at: new Date() })));
+    const done = await Promise.all(clean.slice(i, i + 20).map(async (l) => {
+      const ref = db().doc(`societies/${sid}/statementLines/${l.key}`);
+      const row = { ...l, by: admin.name, byEmail: admin.email, at: new Date(), ...(admin.robot ? { robot: true } : {}) };
+      if (!admin.robot) { await ref.set(row); return 1; }
+      return db().runTransaction(async (tx) => { if ((await tx.get(ref)).exists) return 0; tx.set(ref, row); return 1; });
+    }));
+    saved += done.reduce((a, b) => a + b, 0);
   }
+  skipped = clean.length - saved;
   const notes = clean.filter((l) => l.note);
-  await log(sid, admin, 'Money check: lines dealt with', `${clean.length} line(s)${notes.length === 1 ? `: R${notes[0].amount} ${notes[0].desc}: ${notes[0].note}` : ''}`);
-  return { ok: true, saved: clean.length };
+  await log(sid, admin, 'Money check: lines dealt with', `${saved} line(s)${skipped ? `, ${skipped} already saved` : ''}${notes.length === 1 ? `: R${notes[0].amount} ${notes[0].desc}: ${notes[0].note}` : ''}`);
+  return { ok: true, saved, ...(skipped ? { skipped } : {}) };
 });
 
 /* ---------------- the money ledger ---------------- */

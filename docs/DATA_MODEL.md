@@ -113,6 +113,10 @@ git. With no hash set, robot access is off. The local test stack (only) accepts 
   member or admin changes, or viewing as a member. For the two-admin rule, what it records or adds counts as done by the super
   admin it works for (`recordedVia` / `proofAddedVia` and `via` in the log mark that Claude did it), so that admin cannot confirm
   it and a different admin must.
+- Money check (2.6.1): it may mark payments as seen on a statement (`adminMarkSeen`: `seenOnStatement` gets `robot: true`; a
+  payment already marked is left as it is) and save statement lines as dealt with (`adminSettleLines`: `statementLines/{key}` gets
+  `robot: true`; a key already saved is skipped). Notes only. It can never take a line back off (`undo`). To do's "Confirm the N
+  on the statement" leaves out payments with `seenOnStatement.robot`, so a person opens each of those.
 - At most 300 calls an hour per society; every call is kept in `robotCalls`.
 
 ## Files (Supabase Storage, private bucket `files`)

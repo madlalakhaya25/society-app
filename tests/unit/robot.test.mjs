@@ -71,7 +71,7 @@ const FORBIDDEN = [
   // money decisions: never confirm or reject anything, never payouts
   'adminDecidePayment', 'adminCreditDecide', 'adminOtherDecide', 'adminPayoutPrepare', 'adminPayoutApprove', 'adminPayoutPaid', 'adminPayoutProof',
   'adminSetPayoutApprovers', 'adminRefundPrepare', 'adminRefundPaid', 'adminUndoPayment', 'adminAddCredit', 'adminRecordCash', 'adminDepositAssign',
-  'adminDepositAdd', 'adminSettleLines', 'adminMarkSeen', 'adminOtherAdd', 'adminSaveProofFacts', 'adminDoubleKeep', 'adminDoubleProof', 'adminCloseCall',
+  'adminDepositAdd', 'adminOtherAdd', 'adminSaveProofFacts', 'adminDoubleKeep', 'adminDoubleProof', 'adminCloseCall',
   // one admin, one decision (2.6.0): never takes, takes over or gives back a claim on a payment
   'adminChecking',
   // members, families and support requests
@@ -94,8 +94,8 @@ test('the robot is refused every action it may never do, before the action runs'
   }
 });
 
-test('the robot may read, record from the statement, add a proof and look up what is owed; nothing else', () => {
-  assert.deepStrictEqual([...robot.ROBOT_ACTIONS].sort(), ['adminDeposits', 'adminMoneyFigures', 'adminOwed', 'adminPaymentProof', 'adminRecordFromStatement', 'adminRoster']);
+test('the robot may read, record from the statement, add a proof, look up what is owed and run the money check; nothing else', () => {
+  assert.deepStrictEqual([...robot.ROBOT_ACTIONS].sort(), ['adminDeposits', 'adminMarkSeen', 'adminMoneyFigures', 'adminOwed', 'adminPaymentProof', 'adminRecordFromStatement', 'adminRoster', 'adminSettleLines']);
   assert.ok(robot.robotMay('read'));
 });
 
