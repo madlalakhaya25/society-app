@@ -28,10 +28,12 @@ export async function track(sid, event, bp) {
 }
 
 /** Screens that may be counted (anything else is ignored). Member pages are "m", admin pages are "a". */
+// 2.9.0: the admin screens send, week, errors, ideas and bank were taken away (their names open another screen, which is
+// what gets counted); More is a screen of its own, and the member Help screen (with the how-to videos) is counted.
 export const VIEW_SCREENS = {
-  m: ['home', 'signin', 'link', 'newcode', 'popia', 'privacy', 'family', 'pay', 'report', 'status', 'find', 'join'],
-  a: ['home', 'todo', 'find', 'member', 'reg', 'nofam', 'calls', 'report', 'log', 'add', 'admins', 'send', 'week', 'dups', 'deposits', 'errors', 'usage', 'ideas', 'pin',
-    'popiastats', 'bank', 'notice', 'tools', 'paused', 'helpcell', 'quick', 'reconcile'],
+  m: ['home', 'signin', 'link', 'newcode', 'popia', 'privacy', 'family', 'pay', 'report', 'status', 'find', 'join', 'help'],
+  a: ['home', 'todo', 'find', 'member', 'reg', 'nofam', 'calls', 'report', 'log', 'add', 'admins', 'dups', 'deposits', 'usage', 'pin',
+    'popiastats', 'notice', 'tools', 'paused', 'helpcell', 'quick', 'reconcile', 'more'],
 };
 const SID_RE = /^[a-z0-9-]{3,40}$/;
 

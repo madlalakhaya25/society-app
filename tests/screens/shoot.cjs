@@ -109,9 +109,11 @@ function audit() {
   // Admin, signed in as a full admin (the session is fake; every server call is answered by mock.js).
   const a = await make(() => { localStorage.setItem('adminSession', JSON.stringify({ access: 'x', refresh: 'y', exp: Date.now() + 864e5, email: 'owner@example.com' })); });
   await a.goto(`${BASE}/admin/index.html`); await a.waitForTimeout(1200); await shot(a, 'a-home');
-  for (const v of ['todo', 'find', 'reg', 'nofam', 'paused', 'calls', 'quick', 'report', 'log', 'add', 'admins', 'send', 'week', 'dups', 'deposits', 'ledger', 'errors', 'usage', 'ideas', 'pin', 'popiastats', 'bank', 'notice', 'tools', 'reconcile', 'look', 'how']) {
+  for (const v of ['todo', 'find', 'reg', 'nofam', 'paused', 'calls', 'quick', 'report', 'log', 'add', 'admins', 'dups', 'deposits', 'ledger', 'usage', 'pin', 'popiastats', 'notice', 'tools', 'reconcile', 'look', 'how', 'more']) {
     await go(a, v); await a.waitForTimeout(700); await shot(a, 'a-' + v);
   }
+  // Insights with the problems list open (it was its own screen before 2.9.0).
+  await go(a, 'usage'); await a.waitForTimeout(700); await a.evaluate(() => { const d = document.getElementById('ins-prob'); if (d) d.open = true; }); await shot(a, 'a-usage-problems');
   // Record proofs: search, pick a member, the form appears.
   // Money ledger, owner: "Money added as credit" lists what can be added.
   await go(a, 'ledger'); await a.waitForTimeout(700); await a.evaluate(() => { const d = document.getElementById('lg-cr'); if (d) d.open = true; });
@@ -182,7 +184,7 @@ function audit() {
   // Member, signed out.
   const m = await make(() => {});
   await m.goto(`${BASE}/member/index.html`); await m.waitForTimeout(1000); await shot(m, 'm-home-out');
-  for (const v of ['join', 'find', 'status', 'privacy', 'pay', 'signin', 'newcode', 'how', 'help']) { await go(m, v); await m.waitForTimeout(500); await shot(m, 'm-' + v + '-out'); await go(m, 'home'); }
+  for (const v of ['join', 'find', 'status', 'privacy', 'pay', 'signin', 'newcode', 'help']) { await go(m, v); await m.waitForTimeout(500); await shot(m, 'm-' + v + '-out'); await go(m, 'home'); }
   // Joining: the secret code on the screen at once; then the same page when the main list is full (waiting list).
   const fx = require('./fixture.cjs').actions;
   const joinAs = async (pg) => { await go(pg, 'join'); await pg.waitForTimeout(400); await pg.fill('#jn-n', 'Nomsa'); await pg.fill('#jn-s', 'Dube'); await pg.fill('#jn-c', '072 555 0142'); await pg.check('#jn-ok'); };
@@ -197,7 +199,7 @@ function audit() {
   const tok = 'e30.' + Buffer.from(JSON.stringify({ bp: 'BP-0101', role: 'member' })).toString('base64url') + '.s';
   const s = await make((t) => { sessionStorage.setItem('memberToken', JSON.stringify(t)); }, tok);
   await s.goto(`${BASE}/member/index.html`); await s.waitForTimeout(1200); await shot(s, 'm-home-in');
-  for (const v of ['pay', 'family', 'report', 'history', 'me']) { await go(s, v); await s.waitForTimeout(700); await shot(s, 'm-' + v + '-in'); await go(s, 'home'); }
+  for (const v of ['pay', 'family', 'report', 'history', 'me', 'help']) { await go(s, v); await s.waitForTimeout(700); await shot(s, 'm-' + v + '-in'); await go(s, 'home'); }
   // Report a death, steps 2 and 3 (a person, a date and a certificate filled in).
   await go(s, 'report'); await s.waitForTimeout(700);
   await s.click('#rep-people .choice:not(:has(input[disabled]))'); await s.click('#rep-next1'); await s.click('#v-report .choice:has(input[value="yesterday"])');

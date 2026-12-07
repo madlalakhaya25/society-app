@@ -24,7 +24,7 @@ societies/{sid}                      Society profile and settings (name, cap, fe
   admins/{email}                     Admin: name, role (full | limited), privacy acceptance, super (true: super admin, set by data only)
   robotCalls/{autoId}                One line per call by Claude (the robot): when, which action, about what, allowed or refused
   log/{autoId}                       Admin activity log (never edited, never deleted)
-  errors/{autoId}                    System errors for the admin Errors page
+  errors/{autoId}                    System errors and refused requests, for the problems list in Insights (owner)
   stats/roster                       One small list of every member's key facts (admin screens read it in 1 read)
   private/...                        Code hashes, wrong-code counters, number counters (never readable from any browser)
 ```

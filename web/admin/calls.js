@@ -3,7 +3,7 @@
 import { db, collection, query, where, orderBy, limit, getDocs } from './backend.js';
 import { esc, fmtDate, fmtWhen, R, wa, sc } from './format.js';
 import { $, sp, S, full } from './state.js';
-import { kv, shareWa, afterMsg, callRemindMsg, groupMsg, busy, roster, toast, run, view, back, empty, twoStep } from './shell.js';
+import { kv, shareWa, afterMsg, callRemindMsg, groupMsg, busy, roster, toast, run, view, back, backMore, empty, twoStep } from './shell.js';
 import { ring, mLabel, barsSvg } from './todo.js';
 import { approvers } from './todoitems.js';
 import { remindQueue, downloadCsv, ROSTER_HEAD, rosterRows } from './members.js';
@@ -139,7 +139,7 @@ export async function reportView() {
   const chartItems = Object.keys(months).filter((k) => k !== 'unknown').sort().slice(-8).map((k) => ({ l: mLabel(k), v: months[k].in }));
   const tot = rows.reduce((t, k) => ({ in: t.in + months[k].in, out: t.out + months[k].out, n: t.n + months[k].n }), { in: 0, out: 0, n: 0 });
   const kR = (v) => 'R' + (v >= 1000 ? Math.round(v / 100) / 10 + 'k' : v);
-  view(`<section>${back()}<h1>Monthly report</h1>${rows.length ? `<div class="wkgrid"><div class="wk"><div class="wkl">Money in (all time)</div><div class="wkv">${R(tot.in)}</div></div><div class="wk"><div class="wkl">Paid out</div><div class="wkv">${R(tot.out)}</div></div><div class="wk"><div class="wkl">Confirmed payments</div><div class="wkv">${tot.n}</div></div><div class="wk"><div class="wkl">Balance (in less out)</div><div class="wkv">${R(tot.in - tot.out)}</div></div></div>
+  view(`<section>${backMore()}<h1>Monthly report</h1>${rows.length ? `<div class="wkgrid"><div class="wk"><div class="wkl">Money in (all time)</div><div class="wkv">${R(tot.in)}</div></div><div class="wk"><div class="wkl">Paid out</div><div class="wkv">${R(tot.out)}</div></div><div class="wk"><div class="wkl">Confirmed payments</div><div class="wkv">${tot.n}</div></div><div class="wk"><div class="wkl">Balance (in less out)</div><div class="wkv">${R(tot.in - tot.out)}</div></div></div>
     <div class="card"><h3 class="ch" style="margin-top:0">Money in per month</h3>${barsSvg(chartItems, kR)}</div>
     <div class="card"><h3 class="ch" style="margin-top:0">Payments confirmed per month</h3>${barsSvg(Object.keys(months).filter((k) => k !== 'unknown').sort().slice(-8).map((k) => ({ l: mLabel(k), v: months[k].n })), (v) => String(v))}</div><div class="card tbl"><table class="t"><thead><tr><th align="left">Month</th><th align="right">Money in</th><th align="right">Payments</th><th align="right">Paid out</th></tr></thead><tbody>
     ${rows.map((k) => `<tr><td>${esc(k)}</td><td align="right">${R(months[k].in)}</td><td align="right">${months[k].n}</td><td align="right">${R(months[k].out)}</td></tr>`).join('')}</tbody></table></div>
@@ -151,7 +151,7 @@ export async function logView() {
   try { rows = (await getDocs(query(collection(db, sp() + '/log'), orderBy('at', 'desc'), limit(400)))).docs.map((d) => d.data()); } catch (e) { toast(e.message); } finally { busy(false); }
   // A filter: words (a BP number, a payment number, an action) and which admin, over the latest 400 entries.
   const admins = [...new Set(rows.map((r) => r.admin).filter(Boolean))].sort();
-  view(`<section>${back()}<h1>Activity log</h1>
+  view(`<section>${backMore()}<h1>Activity log</h1>
     <div class="card logf"><label for="lg-q">Find</label><input id="lg-q" type="search" placeholder="BP, payment number or action" autocomplete="off">
     <label for="lg-a">Admin</label><select id="lg-a"><option value="">Everyone</option>${admins.map((a) => `<option>${esc(a)}</option>`).join('')}</select>
     <p class="muted" id="lg-n" aria-live="polite"></p></div>
@@ -165,7 +165,7 @@ export async function logView() {
   $('lg-q').oninput = paint; $('lg-a').onchange = paint; paint();
 }
 export function addView() {
-  view(`<section>${back()}<h1>Add a member</h1><div class="card">
+  view(`<section>${backMore()}<h1>Add a member</h1><div class="card">
     <label for="nm-n">Name(s)</label><input id="nm-n"><label for="nm-s">Surname</label><input id="nm-s"><label for="nm-c">Cellphone</label><input id="nm-c" inputmode="tel">
     <p class="muted">They join the main list if there is space, otherwise the waiting list. They get a BP number and a secret code.</p>
     <div class="err" id="nm-e" role="alert"></div><button class="btn" type="button" id="nm-go">Add member</button><div id="nm-out"></div></div></section>`);
@@ -178,7 +178,7 @@ export async function adminsView() {
   busy(true);
   let rows = [];
   try { rows = (await getDocs(collection(db, sp() + '/admins'))).docs.map((d) => d.data()); } catch (e) { toast(e.message); } finally { busy(false); }
-  view(`<section>${back()}<h1>Admins</h1><div class="card">${rows.map((a) => `<div class="urow"><span><b>${esc(a.name)}</b> · ${esc(a.email)} · ${esc(sc(a.role))}${a.hasPin ? ' · has a PIN' : ''}</span><span>${full() ? `<button class="mini alt" type="button" data-pin="${esc(a.email)}" data-name="${esc(a.name)}">New PIN</button>` : ''}${a.email !== S.me.email ? ` <button class="mini alt" type="button" data-rmadm="${esc(a.email)}">Remove</button>` : ''}</span></div>`).join('')}</div>
+  view(`<section>${backMore()}<h1>Admins</h1><div class="card">${rows.map((a) => `<div class="urow"><span><b>${esc(a.name)}</b> · ${esc(a.email)} · ${esc(sc(a.role))}${a.hasPin ? ' · has a PIN' : ''}</span><span>${full() ? `<button class="mini alt" type="button" data-pin="${esc(a.email)}" data-name="${esc(a.name)}">New PIN</button>` : ''}${a.email !== S.me.email ? ` <button class="mini alt" type="button" data-rmadm="${esc(a.email)}">Remove</button>` : ''}</span></div>`).join('')}</div>
     <div id="pin-out"></div>
     ${S.me.owner ? `<h2 class="sec">Who approves payouts</h2><div class="card"><p class="muted">Every person ticked must approve a payout to a family before the money is sent.</p>
       ${rows.filter((a) => a.role === 'full').map((a) => `<label class="check"><input type="checkbox" data-appr="${esc(a.email)}" ${approvers().some((x) => x.email === a.email) ? 'checked' : ''}><span>${esc(a.name)}</span></label>`).join('')}

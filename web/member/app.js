@@ -24,6 +24,7 @@ async function run(name, data, text) {
   finally { busy(false); }
 }
 function show(v) {
+  if (v === 'how') v = 'help'; // the how-to videos are part of Help since 2.9.0 (old links still open them)
   const read = v === 'privacy'; // the privacy notice, opened from the start page just to read
   trackView(SID, 'm', v);
   if (read) v = 'popia';
@@ -31,7 +32,6 @@ function show(v) {
   if (v === 'popia') { const r = !!(SOC && SOC.rulesVersion); $('rules-box').classList.toggle('hide', !r); $('rules-ok-l').classList.toggle('hide', !r); }
   document.querySelectorAll('section.card').forEach((s) => s.classList.toggle('hide', s.id !== 'v-' + v));
   if (v === 'join') paintJoin();
-  if (v === 'how') paintHow();
   if (v === 'help') paintHelp();
   const h = document.querySelector('#v-' + v + ' h1'); if (h) h.focus();
   window.scrollTo(0, 0);
@@ -168,10 +168,10 @@ async function renderAcct() {
   $('front').classList.toggle('hide', !!member.token); if (!member.token) paintFront();
   $('mebtn').classList.toggle('hide', !member.token); $('mebtn').textContent = member.token && ME ? ME.bp : t('My details');
   ['tile-me', 'tile-hist'].forEach((id) => $(id).classList.toggle('hide', !member.token));
+  // Join and Find my BP number are for people who are not signed in.
+  ['tile-join', 'tile-find'].forEach((id) => $(id).classList.toggle('hide', !!member.token));
   $('langrow').classList.toggle('hide', !LANGUAGE_PICKER || !!member.token); // signed in, the language is under My details
   if (!member.token) { box.classList.add('hide'); $('hello').classList.add('hide'); $('paynow').classList.add('hide'); $('notice').classList.add('hide'); nudge('tile-pay', 0); nudge('tile-family', 0); $('tile-pay').classList.remove('main'); return; }
-  // Signed in: the one-time welcome has done its job; it stays up for this visit and is gone next time.
-  try { localStorage.setItem('bp-welcome', '1'); } catch { /* ignore */ }
   try {
     if (!ME) await loadMe();
     if (!ME) { box.classList.add('hide'); return; }
@@ -192,7 +192,7 @@ async function renderAcct() {
   if (fee) rows.push(paid ? row(true, 'Registration fee', 'Paid') : pending.has('REG') ? row(true, 'Registration fee', 'Being checked') : row(false, 'Registration fee', 'Not paid yet'));
   rows.push(live ? row(true, 'Family list', `${live} ${live === 1 ? 'person' : 'people'}`) : row(false, 'Family list', 'Not registered yet'));
   const levyN = Number(SOC.levy || 0), held = levyN > 0 ? Math.floor(Number(ME.credit || 0) / levyN) : 0;
-  if (held > 0) rows.push(row(true, 'Paid ahead', t(held > 1 ? '{n} contributions covered' : '{n} contribution covered', { n: held })));
+  if (held > 0) rows.push(row(true, 'Paid ahead', held > 1 ? t('Next {n} contributions', { n: held }) : t('Next contribution')));
   else if (Number(ME.credit) > 0) rows.push(row(true, 'Credit', `R${ME.credit} for your next contribution`));
   rows.push(owed ? row(false, 'Contributions', `${owed} to pay`) : row(true, 'Contributions', 'All paid'));
   const hold = ME.onHold && ME.onHold.since;
@@ -360,6 +360,7 @@ async function waAdmin(id, text) {
   return !!n;
 }
 function paintHelp() {
+  paintHow();
   const who = ME ? ` My BP number is ${ME.bp}.` : '';
   waAdmin('help-wa', `Sawubona, I need help with the member page.${who}`).then((ok) => $('help-nowa').classList.toggle('hide', ok));
 }
@@ -551,7 +552,7 @@ $('b-join').onclick = async () => {
     $('jn-wa').href = `https://wa.me/27${digits.slice(1)}?text=${encodeURIComponent(msg)}`;
     $('jn-next').textContent = r.status === 'waiting'
       ? t('The main list is full, so you are number {n} on the waiting list. An admin will let you know when a place opens.', { n: r.place || 1 })
-      : t('Cover starts when an admin confirms your joining fee. Open your account to pay it and add your family.');
+      : t('Support starts when an admin confirms your joining fee. Open your account to pay it and add your family.');
     $('jn-steps').classList.toggle('hide', r.status === 'waiting');
     $('jn-done').classList.remove('hide');
   } catch (e) { fail('e-join', e); }
@@ -989,10 +990,7 @@ try {
   } catch { /* stay on the start page */ }
 })();
 
-/* One-time welcome for members coming from the old page (closed for good once dismissed). */
-try { if (!localStorage.getItem('bp-welcome') && !member.viewing) $('welcome').classList.remove('hide'); } catch { $('welcome').classList.remove('hide'); }
 $('hello-x').onclick = () => { $('hello').classList.add('hide'); try { sessionStorage.setItem('bp-hello-x', '1'); } catch { /* ignore */ } };
-$('welcome-x').onclick = () => { $('welcome').classList.add('hide'); try { localStorage.setItem('bp-welcome', '1'); } catch { /* ignore */ } };
 
 { const c = document.querySelector('.copy'); if (c) c.append(` Version ${VERSION}`); }
 

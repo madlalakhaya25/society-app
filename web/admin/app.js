@@ -1,20 +1,20 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // Admin site. Reads and changes all go through the society's server, which checks the admin's
 // role on every request (limited admins never see money) and logs every change.
-// This file starts the site: sign-in, Home, the Back button and the one click handler. The screens
+// This file starts the site: sign-in, Home, More, the Back button and the one click handler. The screens
 // live in the files it imports (state, shell, todo, todoitems, members, moneycheck, calls, more, pictures).
 import { call, admin, isLocal, VERSION, trackView, db, doc, getDoc } from './backend.js';
 import { SOCIETY_NAME } from './config.js';
 import { setSocietyLook } from './ui.js';
 import { esc, first } from './format.js';
 import { S, $, sp, full } from './state.js';
-import { view, busy, run, loadTodo, toast, roster } from './shell.js';
+import { view, back, busy, run, loadTodo, toast, roster } from './shell.js';
 import { openCodes, homeCharts, todoView, renderTodo, phoneClaim, selPay, decidePay, decideApp, doUndo, flushUndo, updateTitle } from './todo.js';
 import { openFile, decideCredit, sendCode, dismissCode, zoomToggle, closeLightbox, dblUndo, dblKeep, dblProof, takeOver, payoutAct, readProofFor, askSure, fileForUpload } from './todoitems.js';
 import { takeShared, quickView, findView, listView, memberView } from './members.js';
-import { reconcileView, bankView } from './moneycheck.js';
+import { reconcileView } from './moneycheck.js';
 import { curCallLine, callsView, reportView, logView, addView, adminsView } from './calls.js';
-import { sendView, weekView, dupsView, depositsView, ledgerView, errorsView, usageView, ideasView, pinView, popiaStatsView, howView, noticeView } from './more.js';
+import { dupsView, depositsView, ledgerView, usageView, pinView, popiaStatsView, howView, noticeView } from './more.js';
 import { guardHtml, wireGuard, reloadSociety, alertsHtml, wireAlerts, nextTab } from './alerts.js';
 import { toolsView, helpCellView, lookView, deathNoticeView, progressView, thanksView, closeCallView } from './pictures.js';
 
@@ -136,35 +136,41 @@ export async function home() {
       ${tile('reconcile', 'i-chart', 'Money check', null, 'fin')}
       ${tile('ledger', 'i-bank', 'Money ledger', null, 'fin')}</div>
     <h2 class="sec">Numbers</h2>
-    <div class="stats">${stat(s.active, 'Active members')}${s.waiting ? stat(s.waiting, 'Waiting list') : ''}${s.hold ? stat(s.hold, 'Support on hold') : ''}${homeCharts(s)}</div>
-    <details class="more"><summary>More</summary><div class="menu">
-      <button type="button" data-go="how">How-to videos <span>›</span></button>
-      <button type="button" class="fin" data-go="add">Add a member <span>›</span></button>
-      <button type="button" class="fin" data-go="report">Monthly report <span>›</span></button>
-      <button type="button" data-go="send">WhatsApp messages <span>›</span></button>
-      <button type="button" data-go="week">Weekly summary <span>›</span></button>
-      <button type="button" data-go="notice">Member notice${S.soc.notice ? ' <span class="badge">On</span>' : ''} <span>›</span></button>
-      <button type="button" data-go="dups">Listed twice <span>›</span></button>
-      <button type="button" data-go="deposits">Bank deposits <span>›</span></button>
-      <button type="button" data-go="ideas">Ideas and problems <span>›</span></button>
-      <button type="button" data-go="log">Activity log <span>›</span></button>
-      <button type="button" data-go="usage">${S.me.owner ? 'Insights' : 'How the app is doing'} <span>›</span></button>
-      <button type="button" class="fin" data-go="errors">Problems <span>›</span></button>
-      <button type="button" class="fin" data-go="helpcell">Help number <span>›</span></button>
-      <button type="button" data-go="look">Colours <span>›</span></button>
-      <button type="button" data-go="pin">Change my PIN <span>›</span></button>
-      ${S.societies.length > 1 ? `<button type="button" data-go="switchsoc"><span>Switch society<br><span class="muted">${esc(S.soc.name || S.sid)}</span></span> <span>›</span></button>` : ''}
-      ${S.me.owner ? '<button type="button" data-go="admins">Admins and PINs <span>›</span></button><button type="button" data-go="popiastats">Privacy and rules <span>›</span></button>' : ''}
-      <button type="button" class="fin" data-go="tools">Repair tools <span>›</span></button>
-      <button type="button" id="inst-adm" class="hide">Add this page to your home screen <span>›</span></button></div><p class="muted ver">Version ${esc(VERSION)}</p></details>
-    <button class="btn alt" id="out" type="button">Sign out</button></section>`);
+    <div class="stats">${stat(s.active, 'Active members')}${s.waiting ? stat(s.waiting, 'Waiting list') : ''}${s.hold ? stat(s.hold, 'Support on hold') : ''}${homeCharts(s)}</div></section>`);
   S.cur = 'home'; S.filter = '';
   wireGuard(home); if (al) wireAlerts(al, home);
   if (full()) curCallLine();
   const find = () => { const q = $('hq').value.trim(); findView(q); };
   $('hqgo').onclick = find; $('hq').onkeydown = (e) => { if (e.key === 'Enter') find(); };
-  $('out').onclick = () => admin.signOut();
   showInstall();
+}
+
+/* ---------- More: the screens that are needed, but not every day, in groups (a bottom-bar button since 2.9.0) ---------- */
+/**
+ * Each item: [screen, label, who sees it]. Who sees it is the same as when these sat in the fold at the end of Home:
+ * 'all' admins, 'fin' full admins (money) or 'owner' only. A group with nothing to show is left out.
+ */
+const MORE = [
+  ['Help and records', [['how', 'How-to videos', 'all'], ['log', 'Activity log', 'all']]],
+  // These move in the next release (Add a member and Listed twice to Find and To do; the report and deposits into Money).
+  ['Members and money', [['add', 'Add a member', 'fin'], ['dups', 'Listed twice', 'all'], ['report', 'Monthly report', 'fin'], ['deposits', 'Bank deposits', 'all']]],
+  ['My settings', [['pin', 'Change my PIN', 'all'], ['look', 'Colours', 'all']]],
+  ['For members', [['notice', 'Member notice', 'all'], ['helpcell', 'Help number for members', 'fin']]],
+  ['Owner', [['admins', 'Admins and PINs', 'owner'], ['popiastats', 'Privacy and rules', 'owner'], ['usage', 'Insights', 'owner'], ['tools', 'Repair tools', 'fin']]],
+];
+const mayOpen = (who) => who === 'all' || (who === 'fin' && full()) || (who === 'owner' && S.me.owner);
+export function moreView() {
+  const item = ([go, label]) => `<button type="button" data-go="${go}">${esc(label)}${go === 'notice' && S.soc.notice ? ' <span class="badge">On</span>' : ''} <span>›</span></button>`;
+  const groups = MORE.map(([title, items]) => {
+    const shown = items.filter(([, , who]) => mayOpen(who));
+    // A full admin who is not the owner only has Repair tools in the last group: call it what it is.
+    const name = title === 'Owner' && !S.me.owner ? 'Repairs' : title;
+    const extra = title === 'My settings' ? `${S.societies.length > 1 ? `<button type="button" data-go="switchsoc"><span>Switch society<br><span class="muted">${esc(S.soc.name || S.sid)}</span></span> <span>›</span></button>` : ''}<button type="button" id="inst-adm" class="hide">Add this app to your home screen <span>›</span></button>` : '';
+    return shown.length || extra ? `<h2 class="mg">${esc(name)}</h2><div class="menu">${shown.map(item).join('')}${extra}</div>` : '';
+  }).join('');
+  view(`<section>${back()}<h1>More</h1>${groups}<p class="muted ver">Version ${esc(VERSION)}</p><button class="btn alt" id="out" type="button">Sign out</button></section>`);
+  S.cur = 'more';
+  $('out').onclick = () => admin.signOut();
   if (deferredInstall) { $('inst-adm').classList.remove('hide'); $('inst-adm').onclick = () => { deferredInstall.prompt(); deferredInstall = null; $('inst-adm').classList.add('hide'); }; }
 }
 
@@ -177,7 +183,21 @@ function pushNav(st) {
   try { history.pushState({ ...st, d: DEPTH }, '', location.href); } catch (e) { /* ignore */ }
 }
 try { history.replaceState({ v: 'home', d: 0 }, '', location.href); } catch (e) { /* ignore */ }
+/**
+ * Screens taken away in 2.9.0, kept as names so old links and the Back button still land somewhere sensible: WhatsApp messages
+ * (invites and family reminders are on the member page and in Find), the weekly summary and Problems (now inside Insights, for
+ * the owner), Ideas and problems (never used), and Match bank statement (Money check already marks those payments "in the bank").
+ */
+function moved(v) {
+  if (v === 'send') return 'find';
+  if (v === 'week' || v === 'errors') return S.me.owner ? 'usage' : 'more';
+  if (v === 'ideas') return 'more';
+  if (v === 'bank') return full() ? 'reconcile' : 'todo';
+  if (v === 'usage' && !S.me.owner) return 'more'; // Insights is the owner's page
+  return v;
+}
 function navTo(v, tab) {
+    v = moved(v);
     S.navOn = v; if (v !== 'home') trackView(S.sid, 'a', v);
     if (v === 'home') return home();
     if (v === 'todo') return todoView(tab);
@@ -190,23 +210,19 @@ function navTo(v, tab) {
     if (v === 'add') return addView();
     if (v === 'admins') return adminsView();
     if (v === 'tools') return toolsView();
-    if (v === 'send') return sendView();
-    if (v === 'week') return weekView();
     if (v === 'dups') return dupsView();
     if (v === 'deposits') return depositsView();
     if (v === 'ledger') return ledgerView();
     if (v === 'reconcile') return reconcileView();
-    if (v === 'errors') return errorsView();
     if (v === 'usage') return usageView();
-    if (v === 'ideas') return ideasView();
     if (v === 'paused') { S.filter = 'paused'; return findView(''); }
     if (v === 'switchsoc') { const o = S.societies.find((x) => x.sid !== S.sid); if (o) { try { sessionStorage.setItem('sid', o.sid); } catch (e) { /* ignore */ } location.reload(); } return; }
     if (v === 'pin') return pinView();
     if (v === 'popiastats') return popiaStatsView();
     if (v === 'helpcell') return helpCellView();
     if (v === 'how') return howView();
+    if (v === 'more') return moreView();
     if (v === 'look') return lookView();
-    if (v === 'bank') return bankView();
     if (v === 'notice') return noticeView();
 }
 window.addEventListener('popstate', (e) => {

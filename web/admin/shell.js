@@ -26,8 +26,12 @@ window.__sid = () => S.sid;
 export function view(html) { flushUndo(); S.cur = ''; $('app').innerHTML = html; $('app').focus(); window.scrollTo(0, 0); paintNav(); }
 /** The "Home" (or parent) button, with a left arrow, at the top of every inner screen. It goes to the screen its label names. */
 export const back = (to = 'home', label = 'Home') => `<button class="back" type="button" data-go="${to}"><svg class="i" aria-hidden="true"><use href="#i-back"/></svg>${label}</button>`;
-/** Bottom bar for signed-in admins: Home, To do (with the number waiting), Find, Money. Hidden on sign-in and POPIA screens. */
-const NAV_GROUP = { home: 'home', todo: 'todo', find: 'find', reg: 'find', nofam: 'find', calls: 'calls', report: 'calls', quick: 'calls', reconcile: 'calls', ledger: 'calls' };
+/** The Back button on a screen opened from More. */
+export const backMore = () => back('more', 'More');
+/** Bottom bar for signed-in admins: Home, To do (with the number waiting), Find, Money, More. Hidden on sign-in and POPIA screens. */
+const NAV_GROUP = { home: 'home', todo: 'todo', find: 'find', reg: 'find', nofam: 'find', paused: 'find', calls: 'calls', quick: 'calls', reconcile: 'calls', ledger: 'calls',
+  more: 'more', how: 'more', log: 'more', add: 'more', dups: 'more', report: 'more', deposits: 'more', pin: 'more', look: 'more', notice: 'more', helpcell: 'more',
+  admins: 'more', popiastats: 'more', usage: 'more', tools: 'more' };
 function paintNav() {
   const nav = $('botnav'); if (!nav) return;
   const show = !!S.me && !S.nonav; S.nonav = false;

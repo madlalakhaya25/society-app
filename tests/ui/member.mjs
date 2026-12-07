@@ -23,7 +23,7 @@ const SID = 'busizwe-phuthuma';
   const shot = (n) => p.screenshot({ path: `shots/${n}.png`, fullPage: true });
   fs.mkdirSync('shots', { recursive: true });
   const t0 = Date.now(), log = (s) => console.log(((Date.now() - t0) / 1000).toFixed(1) + 's ' + s);
-  await p.goto('http://127.0.0.1:5005/'); await p.waitForTimeout(1500); await shot('1-home'); if (!(await p.isVisible('#welcome'))) throw new Error('welcome banner missing'); await p.click('#welcome-x'); log('home, welcome banner shown and closed');
+  await p.goto('http://127.0.0.1:5005/'); await p.waitForTimeout(1500); await shot('1-home'); if (!(await p.isVisible('#tile-join')) || !(await p.isVisible('#tile-find'))) throw new Error('Join and Find my BP number missing when signed out'); log('home');
   await p.click('[data-go="family"]'); await p.fill('#in-bp', 'bp1'); await p.fill('#in-cell', '082 123 4567'); await p.fill('#in-code', '1234'); await p.check('#in-keep'); await shot('2-signin');
   await p.click('#b-signin'); await p.waitForSelector('#v-popia:not(.hide)'); log('signed in'); await shot('3-popia');
   await p.check('#popia-ok'); await p.click('#b-popia'); await p.waitForSelector('#v-family:not(.hide)'); log('family'); await shot('4-family');
@@ -37,10 +37,15 @@ const SID = 'busizwe-phuthuma';
   await p.click('#v-pay [data-go="history"]'); await p.waitForSelector('#v-history:not(.hide) .prow'); await shot('7b-history'); log('history: ' + (await p.textContent('#hist-list')).replace(/\s+/g, ' ').slice(0, 60));
   await p.click('#mebtn'); await p.waitForSelector('#v-me:not(.hide)'); if (!/BP-0001/.test(await p.textContent('#me-kv'))) throw new Error('My details does not show the BP number'); await shot('7c-me');
   await p.click('#v-me > button.link[data-go="home"]'); await p.click('[data-go="report"]'); await p.waitForTimeout(600); await shot('8-report'); log('report: ' + (await p.textContent('#rep-block')).slice(0, 60));
-  await p.click('#v-report [data-go="home"]'); await p.click('[data-go="find"]'); await p.fill('#fd-cell', '0821234567'); await p.fill('#fd-sur', 'testmember'); await p.click('#b-find'); await p.waitForSelector('#fd-out:not(.hide)'); log('find: ' + await p.textContent('#fd-out')); await shot('9-find');
-  await p.click('#v-find [data-go="home"]'); await p.click('[data-go="join"]:visible'); await p.fill('#jn-n', 'Zodwa'); await p.fill('#jn-s', 'Testjoin'); await p.fill('#jn-c', '0839876543'); await p.check('#jn-ok');
+  await p.click('#v-report [data-go="home"]'); if ((await p.isVisible('#tile-join')) || (await p.isVisible('#tile-find'))) throw new Error('Join and Find my BP number should be hidden when signed in');
+  await p.click('[data-go="help"]'); await p.waitForSelector('#v-help:not(.hide) #how-list details.how'); await shot('9a-help'); log('help with the videos');
+  await p.click('#v-help [data-go="status"]'); await p.waitForSelector('#v-status:not(.hide)'); await p.click('#v-status [data-go="home"]');
+  // Find my BP number and Join are only on the signed-out start page; open them directly (signing out here would end the own-phone check below).
+  const goTo = (v) => p.evaluate((v) => { const b = document.createElement('button'); b.dataset.go = v; document.body.appendChild(b); b.click(); b.remove(); }, v);
+  await goTo('find'); await p.fill('#fd-cell', '0821234567'); await p.fill('#fd-sur', 'testmember'); await p.click('#b-find'); await p.waitForSelector('#fd-out:not(.hide)'); log('find: ' + await p.textContent('#fd-out')); await shot('9-find');
+  await p.click('#v-find [data-go="home"]'); await goTo('join'); await p.fill('#jn-n', 'Zodwa'); await p.fill('#jn-s', 'Testjoin'); await p.fill('#jn-c', '0839876543'); await p.check('#jn-ok');
   await p.click('#b-join'); await p.waitForSelector('#jn-done:not(.hide)'); if (!/^\d{4}$/.test(await p.textContent('#jn-code'))) throw new Error('no secret code shown after joining'); log('join: ' + (await p.textContent('#jn-hi')).slice(0, 60) + ' (code shown)'); await shot('10-join');
-  { const p2 = await p.context().newPage(); await p2.goto('http://127.0.0.1:5005/'); await p2.click('#welcome-x').catch(() => {}); await p2.click('[data-go="family"]'); await p2.waitForSelector('#v-family:not(.hide)'); await p2.screenshot({ path: 'shots/13-stays-signed-in.png', fullPage: true }); log('stays signed in on this phone (own-phone tick)'); await p2.close(); }
+  { const p2 = await p.context().newPage(); await p2.goto('http://127.0.0.1:5005/'); await p2.click('[data-go="family"]'); await p2.waitForSelector('#v-family:not(.hide)'); await p2.screenshot({ path: 'shots/13-stays-signed-in.png', fullPage: true }); log('stays signed in on this phone (own-phone tick)'); await p2.close(); }
   console.log('ERRORS', JSON.stringify(errs));
   await b.close(); site.close();
 })().catch((e) => { console.error('FAILED', e.message); process.exit(1); });

@@ -1,68 +1,15 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
-// The bank statement: match payments with it (nothing from the statement is saved) and the money check.
+// The bank statement: the money check (2.9.0: the separate "Match bank statement" screen in To do is gone; the money check
+// already marks the waiting payments it finds "in the bank", and To do confirms those in one go).
 import { esc, fmtDate, R, methodLabel } from './format.js';
 import { parseStatement, lineKey } from './reconcile.js';
 import { recordForm } from './record.js';
 import { home } from './app.js';
-import { S, full, $ } from './state.js';
-import { busy, toast, view, back, roster, run, kv, loadTodo } from './shell.js';
-import { decidePay } from './todo.js';
-import { askSure, askText, addThanks, recDeps } from './todoitems.js';
+import { full, $ } from './state.js';
+import { busy, toast, view, back, roster, run, kv } from './shell.js';
+import { askSure, askText, recDeps } from './todoitems.js';
 import { downloadCsv } from './members.js';
 
-/* ---------- match payments with the bank statement (nothing from the statement is saved) ---------- */
-const MON = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11 };
-function lineDate(l) {
-  let m = l.match(/(20\d\d)[-/.](\d{1,2})[-/.](\d{1,2})/); if (m) return Date.UTC(+m[1], m[2] - 1, +m[3]);
-  m = l.match(/\b(\d{1,2})[-/.](\d{1,2})[-/.](20\d\d)\b/); if (m) return Date.UTC(+m[3], m[2] - 1, +m[1]);
-  m = l.match(/\b(\d{1,2})[ -]([A-Za-z]{3})[a-z]*[ -,]*(20\d\d)?\b/); if (m && MON[m[2].toLowerCase()] != null) return Date.UTC(+(m[3] || new Date().getFullYear()), MON[m[2].toLowerCase()], +m[1]);
-  return 0;
-}
-const lineAmounts = (l) => (l.match(/(?<![-\d.])R?\s?\d{1,3}(?:[ ,]\d{3})*[.,]\d{2}\b|R\s?\d+\b/g) || []).map((x) => Number(x.replace(/[R\s]/g, '').replace(/[ ,](?=\d{3}\b)/g, '').replace(',', '.')));
-/** Best statement line for each payment waiting to be checked. */
-function matchStatement(text, pays) {
-  const lines = text.split(/\r?\n/).map((l) => l.trim()).filter((l) => l.length > 6).map((l, i) => ({ i, l, low: l.toLowerCase(), d: lineDate(l), a: lineAmounts(l) }));
-  const used = new Set(), out = [];
-  const scored = [];
-  pays.forEach((p, pi) => {
-    const bpn = String(p.bp || '').replace(/\D/g, '').replace(/^0+/, ''), names = String(p.member || '').toLowerCase().split(/\s+/).filter((w) => w.length > 2);
-    const paid = Date.parse(p.paidOn) || 0;
-    lines.forEach((L) => {
-      if (!L.a.includes(Number(p.amount))) return;
-      let s = 1, why = ['amount R' + p.amount];
-      if (bpn && new RegExp('bp[\\s-]*0*' + bpn + '\\b|\\b0*' + bpn + '\\b', 'i').test(L.l.replace(/\d{1,3}(?:[ ,]\d{3})*[.,]\d{2}/g, ''))) { s += 2; why.push('BP number'); }
-      if (names.some((w) => L.low.includes(w))) { s += 1; why.push('name'); }
-      if (paid && L.d && Math.abs(L.d - paid) <= 4 * 864e5) { s += 1; why.push('date'); }
-      scored.push({ pi, li: L.i, s, why });
-    });
-  });
-  scored.sort((a, b) => b.s - a.s);
-  const best = {};
-  scored.forEach((x) => { if (best[x.pi] || used.has(x.li) || x.s < 2) return; best[x.pi] = x; used.add(x.li); });
-  pays.forEach((p, pi) => out.push({ p, pi, m: best[pi] ? { ...best[pi], line: lines.find((L) => L.i === best[pi].li).l } : null }));
-  out.free = lines.filter((L) => !used.has(L.i));
-  return out;
-}
-/**
- * Statement lines no waiting payment matched, whose reference has a member's BP number: these members paid without sending
- * proof, and can be recorded straight from the line (the record form shows where the money goes before saving).
- */
-async function bpLines(free) {
-  const bpOf = (L) => { const m = L.l.replace(/\d{1,3}(?:[ ,]\d{3})*[.,]\d{2}/g, ' ').match(/bp[\s-]*0*(\d{1,4})\b/i); return m ? 'BP-' + m[1].padStart(4, '0') : ''; };
-  const bps = [...new Set(free.map(bpOf).filter(Boolean))];
-  // Only these BP numbers are asked for (the member list stays on the server).
-  const found = bps.length ? (await roster('brief', { bps })).list : [];
-  const byNo = new Map(found.filter((e) => e.st === 'active').map((e) => [Number(e.bp.replace(/\D/g, '')), e]));
-  return free.map((L) => {
-    const text = L.l.replace(/\d{1,3}(?:[ ,]\d{3})*[.,]\d{2}/g, ' ');
-    const m = text.match(/bp[\s-]*0*(\d{1,4})\b/i); if (!m) return null;
-    const e = byNo.get(Number(m[1])); if (!e) return null;
-    // The money in (the first positive amount; the balance comes after it). Any amount: the record form shows where it goes before saving.
-    const amount = L.a.find((a) => a > 0);
-    if (!amount) return null;
-    return { e, amount, amts: L.a, line: L.l, date: L.d ? new Date(L.d).toISOString().slice(0, 10) : '' };
-  }).filter(Boolean);
-}
 /** Every row of text in a statement PDF (read on this phone with pdf.js; nothing is uploaded). */
 async function pdfRows(file) {
   busy(true);
@@ -85,14 +32,6 @@ async function pdfRows(file) {
     }
     return out;
   } finally { busy(false); }
-}
-/** The transaction rows of a statement PDF, one line per row. */
-async function pdfLines(file) {
-  const out = await pdfRows(file);
-  const lines = out.filter((l) => /\b\d{1,2}[/.-]\d{1,2}[/.-]20\d\d\b|\b20\d\d[/.-]\d{1,2}[/.-]\d{1,2}\b/.test(l) && /\d[.,]\d{2}\b/.test(l) && !/Balance:|From Date|To Date|Print Date/i.test(l));
-  if (!lines.length) throw new Error('No transactions were found in that PDF.');
-  toast(`${lines.length} transactions read from the PDF.`);
-  return lines.join('\n');
 }
 /* ---------- money check: the bank statement against what the app records ---------- */
 /** Read-only. Only "Mark as seen" saves anything (a note on each payment); the statement itself is never saved or sent. */
@@ -212,59 +151,4 @@ function renderMoney(res, parsed, fig) {
     const x = item(b.dataset.mcundo); if (!x) return;
     run('adminSettleLines', { undo: x.key }, 'Saving…').then(() => { b.closest('.mcrow').innerHTML = '<p class="muted">Back on the list from the next check.</p>'; }, (e) => toast(e.message));
   }; });
-}
-export async function bankView() {
-  if (!full()) return home();
-  view(`<section>${back('todo', 'To do')}<h1>Match with the bank statement</h1>
-    <div class="card"><p>Copy the transactions from the Capitec app or online banking (or open the statement CSV and copy its rows) and paste them here. The app finds each payment waiting to be checked.</p>
-    <p class="muted">The statement is read on this phone. Only the BP numbers on it are sent, to find those members; nothing is saved.</p>
-    <label for="bk-t">Statement</label><textarea id="bk-t" rows="7" placeholder="e.g. 19 Nov 2026  BP123 THANDI  R65.00"></textarea>
-    <label for="bk-f" class="mini alt" style="display:inline-flex;margin-top:8px">Or choose the statement PDF or a CSV file</label><input id="bk-f" type="file" accept="application/pdf,.pdf,.csv,text/csv,text/plain" class="sr-only">
-    <button class="btn" type="button" id="bk-go">Find matches</button></div><div id="bk-out"></div></section>`);
-  if (!S.todo.payments.length) await loadTodo().catch((e) => toast(e.message));
-  $('bk-f').onchange = async () => {
-    const f = $('bk-f').files[0]; if (!f) return;
-    try {
-      $('bk-t').value = /pdf$/i.test(f.type) || /\.pdf$/i.test(f.name) ? await pdfLines(f) : await f.text();
-      $('bk-go').click();
-    } catch (e) { toast(e.message); }
-  };
-  $('bk-go').onclick = async () => {
-    const res = matchStatement($('bk-t').value, S.todo.payments);
-    const found = res.filter((r) => r.m), sure = found.filter((r) => r.m.s >= 3);
-    const extra = await bpLines(res.free || []).catch((e) => { toast(e.message); return []; });
-    $('bk-out').innerHTML = `<div class="wkgrid"><div class="wk"><div class="wkl">Waiting to be checked</div><div class="wkv">${res.length}</div></div><div class="wk"><div class="wkl">Found in the statement</div><div class="wkv">${found.length}</div></div></div>
-      ${res.map((r) => `<div class="card bkm ${r.m ? (r.m.s >= 3 ? 'sure' : 'maybe') : 'none'}"><div class="urow" style="border:0;padding:0"><b>${esc(r.p.no)} · ${R(r.p.amount)} · ${esc(r.p.bp)} ${esc(r.p.member)}</b><span class="chip ${r.m ? (r.m.s >= 3 ? 'ok' : 'warn') : 'bad'}">${r.m ? (r.m.s >= 3 ? 'Found' : 'Possible') : 'Not found'}</span></div>
-        <p class="muted" style="margin:6px 0 0">Paid on ${esc(r.p.paidOn || '?')} · ${esc(methodLabel(r.p.method))}</p>
-        ${r.m ? `<p class="bkl">${esc(r.m.line)}</p><p class="muted" style="margin:0">Matched on ${esc(r.m.why.join(', '))}</p>` : '<p class="muted" style="margin:6px 0 0">No line with this amount. Check the bank before confirming.</p>'}
-        ${r.m ? `<button class="btn ok" type="button" data-bkok="${esc(r.p.no)}">Confirm ${esc(r.p.no)}</button>` : ''}</div>`).join('')}
-      ${sure.length > 1 ? `<button class="btn ok" type="button" id="bk-all">Confirm all ${sure.length} sure matches</button><p class="muted">Sure matches have the amount plus the BP number or name and date. Each confirm can be undone for 5 seconds.</p>` : ''}
-      ${extra.length ? `<h2>Paid with a BP number, no proof sent (${extra.length})</h2><p class="muted">These lines have a member's BP number in the reference. Record them straight from the statement; a different admin confirms them.</p>
-        ${extra.map((x, k) => `<div class="card bkm"><b>${esc(x.e.bp)} · ${esc(x.e.n)} ${esc(x.e.s)} · ${R(x.amount)}</b><p class="bkl">${esc(x.line)}</p><button class="btn" type="button" data-bkrec="${k}">Record for ${esc(x.e.bp)}</button></div>`).join('')}` : ''}`;
-    S.bkExtra = extra;
-    if ($('bk-all')) $('bk-all').onclick = async () => {
-      if (!(await askSure(`Confirm all ${sure.length} payments that match the statement?`, 'Confirm all'))) return;
-      let ok = 0; const bad = [];
-      for (const r of sure) {
-        try { const x = await run('adminDecidePayment', { no: r.p.no, decision: 'confirmed' }, false); ok++; if (x.thanks) addThanks(x.thanks); } catch (e) { bad.push(`${r.p.no}: ${e.message}`); }
-      }
-      toast(`${ok} confirmed.${bad.length ? ` ${bad.length} not: ${bad.join('; ')}` : ''}`);
-      await loadTodo().catch(() => {}); $('bk-go').click();
-    };
-  };
-  $('bk-out').addEventListener('click', (ev) => {
-    const rec = ev.target.closest('[data-bkrec]');
-    if (rec) {
-      const x = (S.bkExtra || [])[Number(rec.dataset.bkrec)]; if (!x) return;
-      // A preview first: what they owe and where this amount goes. Saving files it for a different admin to confirm.
-      const box = document.createElement('div'); rec.replaceWith(box);
-      recordForm(box, { bp: x.e.bp, fixed: { amount: x.amount, date: x.date }, saveLabel: `Save for ${x.e.bp}`,
-        save: (d) => run('adminRecordFromStatement', { bp: x.e.bp, amount: x.amount, date: x.date, line: x.line, amounts: x.amts, items: d.items, allowDup: d.allowDup === true }, 'Saving…') }, recDeps);
-      return;
-    }
-    const b = ev.target.closest('[data-bkok]'); if (!b) return;
-    const i = S.todo.payments.findIndex((x) => x.no === b.dataset.bkok); if (i < 0) return;
-    const card = b.closest('.bkm'); card.classList.add('gone'); b.remove();
-    decidePay(i, 'confirmed', () => { card.classList.remove('gone'); card.insertAdjacentHTML('beforeend', `<button class="btn ok" type="button" data-bkok="${esc(S.todo.payments[i] ? S.todo.payments[i].no : '')}">Confirm again</button>`); });
-  });
 }
