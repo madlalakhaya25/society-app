@@ -73,10 +73,10 @@ export const adminUpdateRequest = onCall(async (req) => {
       if (!rules.saIdOk(id)) fail('Type the 13-digit ID number from the death certificate.');
       const cert = String(certName || '').replace(/\s+/g, ' ').trim().slice(0, 100);
       if (cert.length < 3) fail('Type the full names and surname exactly as on the death certificate.');
-      const certNumber = String(certNo || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-      if (certNumber.length < 5 || certNumber.length > 20) fail('Type the death certificate number (printed on the certificate, usually at the top).');
       const fits = rules.certNameFits(old.person, cert);
       if (!fits && sameChecked !== true) fail(`The name on the certificate (${cert}) does not match the list (${old.person}). Check with the member that it is the same person, then tick "Same person".`);
+      const certNumber = String(certNo || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+      if (certNumber.length < 5 || certNumber.length > 20) fail('Type the death certificate number (printed on the certificate, usually at the top).');
       // The age on the ID against how the person is related ("child" aged 80), and the ID of a living main member (checks.js).
       const more = [ageNote(idAge(id, old.dateOfDeath), old.relationship || old.role)];
       const key = await idKey(id);
