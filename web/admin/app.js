@@ -265,8 +265,8 @@ document.addEventListener('click', (ev) => {
   }
   if (d.req != null) {
     const i = Number(d.req), x = S.todo.requests[i], v = (id) => ($(id + i) ? $(id + i).value : undefined);
-    return run('adminUpdateRequest', { no: x.no, status: v('st') || x.status, phoned: $('ph' + i) ? $('ph' + i).checked : undefined, idNumber: v('id'), certName: v('cn'), sameChecked: $('sc' + i) ? $('sc' + i).checked : undefined, note: v('nt') }, 'Saving…')
-      .then((r) => { toast(r.callId ? `Approved. Contribution ${r.callId} opened.` : 'Saved'); if (r.callId) return callsView(); return todoView('requests'); }, (e) => toast(e.message));
+    return run('adminUpdateRequest', { no: x.no, status: v('st') || x.status, phoned: $('ph' + i) ? $('ph' + i).checked : undefined, idNumber: v('id'), certName: v('cn'), certNo: v('cno'), reason: v('rs'), sameChecked: $('sc' + i) ? $('sc' + i).checked : undefined, note: v('nt') }, 'Saving…')
+      .then((r) => { toast(r.callId ? `Approved. Contribution ${r.callId} opened.` : r.second ? `First approval saved (${r.warns.length} ✗). A different full admin must approve it too.` : 'Saved'); if (r.callId) return callsView(); return todoView('requests'); }, (e) => toast(e.message));
   }
   if (d.close) { pushNav({ v: 'close' }); return closeCallView(d.close); }
 });

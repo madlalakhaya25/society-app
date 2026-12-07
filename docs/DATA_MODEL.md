@@ -17,7 +17,7 @@ societies/{sid}                      Society profile and settings (name, cap, fe
   members/{bp}                       One member: details + whole family list in one document (one read per lookup)
   payments/{paymentNo}               Proof-of-payment uploads and cash entries, with the check/confirm trail
   calls/{callId}                     Contribution calls (one per death), who has paid
-  requests/{requestNo}               Support requests (claims), two-admin approve and pay
+  requests/{requestNo}               Support requests (claims): certNo, idHash/idLast4, firstApproval { by, email, at, reason, warns, ... } while a second admin must approve (any ✗; 2.7.0), approvedBy, secondApprovalBy, payout
   approvals/{id}                     Family changes waiting for an admin
   doubleChecks/{P-a+P-b}             A possible double an admin decided: "both are real" (with why, and the bank line when needed) or one undone
   admins/{email}                     Admin: name, role (full | limited), privacy acceptance, super (true: super admin, set by data only)

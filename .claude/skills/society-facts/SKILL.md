@@ -11,6 +11,7 @@ Check the source when it matters: the app's code (`supabase/functions/api/lib/`)
 ## Money and rules (as the app works now)
 - Joining fee **R65**, once (draft 2: within 7 days of joining).
 - When a death is approved, every active member pays **R75**, due within **48 hours**.
+- Approving a death (2.7.0): never when support was on hold on the date of death, the death was before the person was listed or before the group went live, or the joining fee is not paid. Any other ✗ needs a second full admin. The certificate number and ID number can be used only once.
 - Not paid after 48 hours: that member's family support goes **on hold** until it is paid (automatic, `adminmembers.js` applyHolds).
   Draft 2 adds: one reminder, then removal after 7 days unpaid. Treat removal as draft, not practice.
 - The family receives **up to R15,000** (`payout.js`: at most min(limit, collected)). If fewer members pay, the family receives

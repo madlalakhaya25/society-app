@@ -2,7 +2,19 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
-## [2.6.2] - 2026-12-07
+## [2.7.0] - 2026-12-07
+
+### Added
+- **Hard stops on a support request.** These can never be approved: support was on hold on the date of death, the death was before the person was on the family list, the death was before the group went live, or the joining fee is not paid. The server checks them again at the moment of approving, as the member's record is then (fix the record first if it is wrong).
+- **Any other ✗ needs two admins.** When a request has any other warning, the first full admin types the ID number, the names and the certificate number, and writes why they approve it anyway. It then waits: a different full admin checks every ✗ and approves it to open the contribution (or marks it disputed or rejected). Both names are kept on the request and in the log. A request with no ✗ is approved by one full admin, as before.
+- **The death certificate number** is now typed when approving, and the same certificate number (like the same ID number) can never be used on two requests.
+- **New ✗ checks:** a name changed on the family list ("Fix spelling") less than 90 days before the death (the old name is shown), and the same names and surname on another membership (another member's family list, or another main member). Fix spelling now keeps the old name and when it was changed.
+
+### Notes
+- Already in place and unchanged: a death certificate picture is needed to report a death; a person added to the list less than 90 days before the death and the same certificate file on two requests are ✗.
+- The "Claimant cellphone differs" ✗ also needs the second admin.
+
+ - 2026-12-07
 
 ### Fixed
 - **Undo works on older confirmed payments.** Payments confirmed before the app kept where each payment's money went could not be undone ("Undo it by hand"), so some possible doubles on the Doubles page could not be dealt with. Undo now works out where the money went from the member's record and her other payments, when that is certain: the contribution is marked paid on her (not from credit), no other payment of hers is for the same contribution, and the amount covers it (more than R5 over became credit). As before, Undo first shows what she will owe again and what credit comes off. The joining fee, part payments and anything not certain still say "Undo it by hand".

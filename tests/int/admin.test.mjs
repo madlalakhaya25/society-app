@@ -102,8 +102,20 @@ test('support request: approve opens a contribution; a different admin pays; 48-
   assert.strictEqual(typeof r0.passed, 'string', 'passed checks are stored for the organiser (their wording is covered by the unit tests)');
   assert.match(await errOf(A.call('adminUpdateRequest', { sid: SID, no: requestNo, status: 'approved', phoned: true, idNumber: '8001015009087' })), /full names and surname/);
   assert.match(await errOf(A.call('adminUpdateRequest', { sid: SID, no: requestNo, status: 'approved', phoned: true, idNumber: '8001015009087', certName: 'Peter Other' })), /does not match/);
-  const { callId } = await A.call('adminUpdateRequest', { sid: SID, no: requestNo, status: 'approved', phoned: true, idNumber: '8001015009087', certName: 'Sipho Bongani Testone' });
+  const ok = { sid: SID, no: requestNo, status: 'approved', phoned: true, idNumber: '8001015009087', certName: 'Sipho Bongani Testone' };
+  assert.match(await errOf(A.call('adminUpdateRequest', ok)), /death certificate number/);
+  // 2.7.0: the joining fee was confirmed after the date of death (a ✗): one admin writes why, a different full admin approves too.
+  assert.match(await errOf(A.call('adminUpdateRequest', { ...ok, certNo: 'B 1234567' })), /1 ✗\. Write why/);
+  const first = await A.call('adminUpdateRequest', { ...ok, certNo: 'B 1234567', reason: 'Fee was paid in time, confirmed late' });
+  assert.deepStrictEqual([first.second, first.callId], [true, undefined]);
+  assert.match(first.warns.join(' '), /Joining fee was confirmed after the date of death/);
+  const fa = (await readDoc(`societies/${SID}/requests/${requestNo}`));
+  assert.deepStrictEqual([fa.status, fa.firstApproval.by, fa.firstApproval.certNo], ['pending', 'Admin A', 'B1234567']);
+  assert.match(await errOf(A.call('adminUpdateRequest', { sid: SID, no: requestNo, status: 'approved' })), /different full admin/);
+  const { callId } = await B.call('adminUpdateRequest', { sid: SID, no: requestNo, status: 'approved' });
   assert.match(callId, /^L-\d{4}$/);
+  const ap = await readDoc(`societies/${SID}/requests/${requestNo}`);
+  assert.deepStrictEqual([ap.status, ap.approvedBy, ap.secondApprovalBy, ap.certNo, ap.idLast4], ['approved', 'Admin B', 'Admin B', 'B1234567', '9087']);
   const p1 = (await readDoc(`societies/${SID}/members/BP-0001`)).family.find((p) => p.id === 'p1');
   assert.strictEqual(p1.name, 'Sipho Bongani Testone', 'the list takes the names on the certificate');
   assert.strictEqual(p1.previousName, 'Sipho Testone');

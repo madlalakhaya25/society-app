@@ -111,6 +111,31 @@ export function addedShortlyBefore(addedAt, dod) {
   return days < RECENT_DAYS ? `Added to the family list ${days} day${days === 1 ? '' : 's'} before the death` : '';
 }
 
+/** A person whose name was changed on the family list ("Fix spelling") shortly before the death: maybe someone else put in their place. */
+export function renamedShortlyBefore(person, dod) {
+  const at = toMs((person || {}).fixedAt), died = Date.parse(String(dod) + 'T12:00:00+02:00');
+  if (!at || isNaN(died) || at > died + DAY) return '';
+  const days = Math.floor((died - at) / DAY);
+  return days < RECENT_DAYS ? `Name changed on the family list ${days} day${days === 1 ? '' : 's'} before the death${person.previousName ? ` (was ${person.previousName})` : ''}` : '';
+}
+
+/** The words of a name, for comparing (lower case, sorted). */
+const nameKey = (n) => String(n || '').toLowerCase().replace(/[^a-z' -]/g, ' ').split(/[\s-]+/).filter((w) => w.length > 1).sort().join(' ');
+/**
+ * The same person on another membership: the same names and surname on another member's family list, or as another main member.
+ * Members who left are skipped. Returns the warnings (✗).
+ */
+export function listedElsewhere(name, bp, members) {
+  const k = nameKey(name), out = [];
+  if (!k || k.split(' ').length < 2) return out;
+  for (const m of members || []) {
+    if (!m || m.bp === bp || m.status === 'left') continue;
+    if (nameKey(`${m.name} ${m.surname}`) === k) out.push(`Same name as main member ${m.bp}: maybe one person on two memberships`);
+    else if ((m.family || []).some((p) => p && !p.deceasedAt && nameKey(p.name) === k)) out.push(`Same name on ${m.bp}'s family list: maybe one person on two memberships`);
+  }
+  return out.slice(0, 5);
+}
+
 /* ---------------- people listed twice ---------------- */
 
 /**

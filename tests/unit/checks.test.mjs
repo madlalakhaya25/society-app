@@ -87,6 +87,17 @@ test('claims: age on the ID, and added shortly before the death', () => {
   assert.strictEqual(c.ageNote(30, 'Son'), '');
   assert.match(c.addedShortlyBefore(new Date('2026-10-01T10:00:00Z'), '2026-11-20'), /Added to the family list 50 days before the death/);
   assert.strictEqual(c.addedShortlyBefore(new Date('2026-01-01'), '2026-11-20'), '');
+  // 2.7.0: a name changed on the list shortly before the death, and the same name on another membership.
+  assert.match(c.renamedShortlyBefore({ fixedAt: new Date('2026-11-10T10:00:00Z'), previousName: 'Made Up' }, '2026-11-20'), /Name changed on the family list 10 days before the death \(was Made Up\)/);
+  assert.strictEqual(c.renamedShortlyBefore({ fixedAt: new Date('2026-01-01') }, '2026-11-20'), '');
+  assert.strictEqual(c.renamedShortlyBefore({}, '2026-11-20'), '');
+  const ms = [{ bp: 'BP-0001', name: 'Own', surname: 'Member', family: [{ name: 'Gogo Testname' }] },
+    { bp: 'BP-0002', name: 'Gogo', surname: 'Testname', status: 'active', family: [] },
+    { bp: 'BP-0003', name: 'X', surname: 'Y', family: [{ name: 'Testname  Gogo' }, { name: 'Other Person' }] },
+    { bp: 'BP-0004', name: 'Z', surname: 'W', status: 'left', family: [{ name: 'Gogo Testname' }] },
+    { bp: 'BP-0005', name: 'Q', surname: 'R', family: [{ name: 'Gogo Testname', deceasedAt: '2026-10-01' }] }];
+  assert.deepStrictEqual(c.listedElsewhere('Gogo Testname', 'BP-0001', ms), ['Same name as main member BP-0002: maybe one person on two memberships', "Same name on BP-0003's family list: maybe one person on two memberships"]);
+  assert.deepStrictEqual(c.listedElsewhere('Gogo', 'BP-0001', ms), [], 'one word is not enough');
 });
 
 test('people listed twice: the same ID number, or the same names', () => {
