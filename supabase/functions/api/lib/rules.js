@@ -332,7 +332,11 @@ function planFor(amount, items, owed, society) {
   const callAmounts = {}, part = {};
   (owed || []).forEach((o) => { if (o.no !== 'REG') callAmounts[o.no] = o.full; if (o.part) part[o.no] = o.part; });
   const regRow = (owed || []).find((o) => o.no === 'REG');
-  return allocate({ amount, items, regFee: regRow ? regRow.full : Number(society.regFee || 0), levy: Number(society.levy || 0), callAmounts, part });
+  const plan = allocate({ amount, items, regFee: regRow ? regRow.full : Number(society.regFee || 0), levy: Number(society.levy || 0), callAmounts, part });
+  // Contributions that were closed with this member kept owing: named on the payment card so admins see the old debt was paid.
+  const closed = (owed || []).filter((o) => o.closed && (items || []).includes(o.no)).map((o) => o.no);
+  if (closed.length) plan.closed = closed;
+  return plan;
 }
 
 /** Pay-by date for a member who becomes active now (the old app gave 7 days), or null when the fee is not running. */

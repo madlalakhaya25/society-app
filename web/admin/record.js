@@ -10,8 +10,8 @@ const MARK = { ok: '✓', part: '…', no: '✗', ahead: '➜', fund: '+' };
 const itemName = (it) => (it === 'REG' ? 'Registration fee' : 'Contribution ' + it);
 
 /** The plan lines as a list (the confirm card uses the same). */
-export function planHtml(plan, levy) {
-  const lines = planLines(plan, levy);
+export function planHtml(plan, levy, closedIds) {
+  const lines = planLines(plan, levy, closedIds);
   return lines.length ? `<ul class="plan">${lines.map((l) => `<li class="pl-${l.kind}"><b aria-hidden="true">${MARK[l.kind]}</b> ${esc(l.text)}</li>`).join('')}</ul>` : '';
 }
 

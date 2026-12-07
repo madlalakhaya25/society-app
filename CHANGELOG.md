@@ -2,6 +2,11 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.8.1] - 2026-12-07
+
+### Changed
+- **Payment cards** name a contribution that was closed with the member kept owing: "R75 Contribution L-0001 (closed, was owing)", so admins see the old debt was paid first. New payments carry the list in their plan (`plan.closed`); older ones use the closed contributions already loaded.
+
 ## [2.8.0] - 2026-12-07
 
 ### Added

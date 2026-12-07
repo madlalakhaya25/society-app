@@ -145,7 +145,7 @@ export function payCard(x, i) {
     <div id="pw${i}">${payWarn(x)}</div>
     ${checkingNow(x) ? `<p class="chk">🔒 ${esc(x.checking.by)} is checking this (opened ${esc(ago(x.checking.at))}). You can take it over in ${esc(minsLeft(x.checking))} min.</p>` : ''}
     ${heldNow(x) ? `<p class="warn">⛔ Held: it may be the same money as ${esc(heldNow(x).join(', '))}. Decide on the Doubles page first.</p>` : ''}
-    ${x.plan ? `${planHtml(x.plan, S.soc.levy)}${x.recordedBy ? `<p class="psrc">${esc(sourceText(x))}${x.bankRef ? ` · Name on the bank: ${esc(x.bankRef)}` : ''}</p>` : ''}` : x.checks ? `<div class="warn">${esc(x.checks)}</div>` : ''}
+    ${x.plan ? `${planHtml(x.plan, S.soc.levy, (S.callList || []).filter((c) => c.open === false).map((c) => c.id))}${x.recordedBy ? `<p class="psrc">${esc(sourceText(x))}${x.bankRef ? ` · Name on the bank: ${esc(x.bankRef)}` : ''}</p>` : ''}` : x.checks ? `<div class="warn">${esc(x.checks)}</div>` : ''}
     ${robotPayHtml(x)}
     ${x.file ? `<div class="readout" id="ro${i}">${x.read ? readoutHtml(x) : `<button class="btn alt" type="button" data-readproof="${i}">Read the proof</button>`}</div>` : ''}
     ${payActions(x, i)}</div>`;

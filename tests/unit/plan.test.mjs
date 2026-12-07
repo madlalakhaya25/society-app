@@ -45,6 +45,16 @@ test('plan lines say in plain words where the money goes', () => {
   assert.match(web.planLines(p, 75)[0].text, /the next 3 contributions/);
 });
 
+test('a contribution closed with the member kept owing is named as closed', () => {
+  const owed = [{ no: 'L-0001', amount: 75, full: 75, part: 0, closed: true }, { no: 'L-0002', amount: 75, full: 75, part: 0 }];
+  const p = web.planFor(150, ['L-0001', 'L-0002'], owed, { levy: 75 });
+  assert.deepStrictEqual(p.closed, ['L-0001']);
+  assert.deepStrictEqual(web.planLines(p, 75).map((l) => l.text.replace(/\s+/g, ' ')), ['R75 Contribution L-0001 (closed, was owing)', 'R75 Contribution L-0002']);
+  assert.strictEqual(web.planFor(75, ['L-0002'], owed, { levy: 75 }).closed, undefined);
+  const old = web.planFor(75, ['L-0001'], [{ no: 'L-0001', amount: 75, full: 75, part: 0 }], { levy: 75 });
+  assert.match(web.planLines(old, 75, ['L-0001'])[0].text, /\(closed, was owing\)$/);
+});
+
 test('quick amounts: what is owed, then more ahead up to the credit limit', () => {
   const owed = [{ no: 'REG', amount: 65 }, { no: 'L-0001', amount: 75 }];
   assert.deepStrictEqual(web.quickAmounts({ owed, levy: 75, room: 150 }).map((q) => [q.label.replace(/\s+/g, ' '), q.amount]), [["What's owed R140", 140], ['+1 ahead R215', 215], ['+2 ahead R290', 290]]);
