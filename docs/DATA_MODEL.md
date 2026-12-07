@@ -19,7 +19,8 @@ societies/{sid}                      Society profile and settings (name, cap, fe
   calls/{callId}                     Contribution calls (one per death), who has paid
   requests/{requestNo}               Support requests (claims): certNo, idHash/idLast4, firstApproval { by, email, at, reason, warns, ... } while a second admin must approve (any ✗; 2.7.0), approvedBy, secondApprovalBy, payout
   approvals/{id}                     Family changes waiting for an admin
-  doubleChecks/{P-a+P-b}             A possible double an admin decided: "both are real" (with why, and the bank line when needed) or one undone
+  doubleChecks/{P-a+P-b}             A possible double an admin decided: "both are real" (with why, and the bank line when needed) or one undone;
+                                     or only robotNote (Claude's note, 2.8.0) while the pair is still open (no decision field)
   admins/{email}                     Admin: name, role (full | limited), privacy acceptance, super (true: super admin, set by data only)
   robotCalls/{autoId}                One line per call by Claude (the robot): when, which action, about what, allowed or refused
   log/{autoId}                       Admin activity log (never edited, never deleted)
@@ -118,6 +119,17 @@ git. With no hash set, robot access is off. The local test stack (only) accepts 
   `robot: true`; a key already saved is skipped). Notes only. It can never take a line back off (`undo`). To do's "Confirm the N
   on the statement" leaves out payments with `seenOnStatement.robot`, so a person opens each of those.
 - At most 300 calls an hour per society; every call is kept in `robotCalls`.
+- Robot suggestions (2.8.0, `adminrobot.js`; full admins may call them too): `adminRobotQueue` lists what still needs reading
+  (proofs of payments waiting for a check, certificates of open support requests, open pairs on the Doubles page) with 10-minute
+  file links, and facts about pairs with BP numbers only (no names, cellphones or ID numbers). `adminRobotSuggest` and
+  `adminRobotDoubleNote` keep what it read (below). They never change a status, amount, items, hold or anything an admin typed,
+  and a note never decides a pair. Members never see `robotRead` (`reads.js`).
+
+| Field | Type | Meaning |
+|---|---|---|
+| payments.robotRead | map | What Claude read from the proof: `{ amount?, date?, reference?, payer?, confidence: 'high' \| 'medium' \| 'low', notes, at, robot, by }`. Only for a payment waiting for a check, with a proof. The card shows it and marks in red an amount or BP reference that differs from what was captured. |
+| requests.robotRead | map | What Claude read from the death certificate: `{ names?, surname?, certNo?, dateOfDeath?, idLast4?, idHash?, idOnMember?, confidence, notes, at, robot, by }`. The full ID number is never kept: `idHash` is SHA-256 of `<sid>\|<ID>`, the same as `requests.idHash` when approving, so the form can say whether the ID typed (or the first approval's) is the one read; `idOnMember` (`same` \| `different`) when the deceased is a main member with an ID on file. Open requests only (pending, disputed). |
+| doubleChecks.robotNote | map | Claude's note on a pair: `{ text (up to 400 characters), verdict: 'same-money' \| 'both-real' \| 'unsure', at, robot, by }`. Advice only: a record with no `decision` leaves the pair open and frees no payment (`confirmgate.decided` reads `decision: 'both-real'` only). Kept when an admin then decides the pair. |
 
 ## Files (Supabase Storage, private bucket `files`)
 

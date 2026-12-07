@@ -48,7 +48,10 @@ export async function canRead(token, path, data, cache = {}) {
 
 /** What a member's app needs from a contribution call: nothing about who paid, who was reminded or how much was collected. */
 const MEMBER_CALL_FIELDS = ['id', 'person', 'amount', 'open', 'openedAt', 'due'];
-/** Fields never sent to a browser: PINs to anyone; to members, everything about a call except what they must pay, and the society's admin emails. */
+/**
+ * Fields never sent to a browser: PINs to anyone; to members, everything about a call except what they must pay, the society's
+ * admin emails, and what Claude (the robot) read from their proof or certificate (robotRead, 2.8.0: a help for the admins only).
+ */
 function hide(path, data, token) {
   if (!data) return data;
   const p = path.split('/'), isMember = !!(token && token.role === 'member');
@@ -58,6 +61,7 @@ function hide(path, data, token) {
   }
   if (isMember && p[2] === 'calls') return Object.fromEntries(MEMBER_CALL_FIELDS.filter((k) => k in data).map((k) => [k, data[k]]));
   if (isMember && p.length === 2) { const { owners, migrators, ...rest } = data; return rest; }
+  if (isMember && (p[2] === 'payments' || p[2] === 'requests')) { const { robotRead, ...rest } = data; return rest; }
   return data;
 }
 

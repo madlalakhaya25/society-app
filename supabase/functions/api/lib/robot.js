@@ -8,7 +8,9 @@
 // confirmed (never to a rejected or undone one, and never replacing a proof: rules.proofAddBlock). It also runs the money check
 // after a statement check (2.6.1): marks payments as seen on the statement and saves statement lines as dealt with (notes only;
 // it never overwrites what a person saved, and never takes a line back off). The To do button "Confirm the N on the statement"
-// leaves out what the robot marked, so a person opens each of those. Nothing else: never confirm or
+// leaves out what the robot marked, so a person opens each of those. Robot suggestions (2.8.0, adminrobot.js): it gets the queue
+// of proofs, death certificates and possible doubles to look at, and sends back what it read (robotRead) and a note on a pair
+// (robotNote); suggestions only, shown to the admin who checks. Nothing else: never confirm or
 // reject, never payouts, member or admin changes, or viewing as a member. Two locks keep it so: app.js refuses
 // any action not listed in ROBOT_ACTIONS before it runs, and asAdmin (adminauth.js) refuses the robot unless the action itself
 // says it may ({ robot: true }). For the two-admin rule, what it records or adds counts as done by the super admin it works for
@@ -20,7 +22,8 @@ import { sameHash, digestHex } from './codes.js';
 /** Marks what the robot did ("via" on payments and the log). Not an email address, so it can never match an admin's sign-in. */
 export const ROBOT_EMAIL = 'robot:claude';
 /** The actions the robot may call, besides 'read'. */
-export const ROBOT_ACTIONS = new Set(['adminRecordFromStatement', 'adminPaymentProof', 'adminOwed', 'adminDeposits', 'adminMoneyFigures', 'adminRoster', 'adminMarkSeen', 'adminSettleLines']);
+export const ROBOT_ACTIONS = new Set(['adminRecordFromStatement', 'adminPaymentProof', 'adminOwed', 'adminDeposits', 'adminMoneyFigures', 'adminRoster', 'adminMarkSeen', 'adminSettleLines',
+  'adminRobotQueue', 'adminRobotSuggest', 'adminRobotDoubleNote']);
 export const robotMay = (fn) => fn === 'read' || ROBOT_ACTIONS.has(fn);
 /** At most this many robot calls an hour for one society, so a runaway script stops. */
 export const ROBOT_PER_HOUR = 300;
@@ -63,6 +66,7 @@ export function robotSid(fn, data) {
 export function robotWhat(fn, data) {
   const d = data || {};
   if (fn === 'read') return String(d.path || d.parent || '').replace(/^societies\/[^/]+\//, '').slice(0, 80);
+  if (fn === 'adminRobotDoubleNote') return [Array.isArray(d.pair) ? d.pair.join('+') : d.pair, d.verdict].filter(Boolean).map(String).join(' ').slice(0, 80);
   return [d.op, d.bp, d.no, d.amount != null ? `R${Number(d.amount)}` : '', d.date].filter((x) => x != null && x !== '').map(String).join(' ').slice(0, 80);
 }
 

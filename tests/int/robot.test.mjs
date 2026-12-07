@@ -28,6 +28,8 @@ test.before(async () => {
     [`societies/${SID}/members/BP-0004`]: member(4),
     [`societies/${SID}/members/BP-0005`]: member(5),
     [`societies/${SID}/members/BP-0006`]: member(6),
+    [`societies/${SID}/members/BP-0007`]: member(7),
+    [`societies/${SID}/members/BP-0008`]: member(8),
     [`societies/${SID}/calls/L-0001`]: { id: 'L-0001', amount: 75, open: true, person: 'Made Up Person', openedAt: new Date('2026-11-30'), due: new Date(Date.now() + 48 * 36e5) },
     [`societies/${NOSUPER}`]: { name: 'No Super', levy: 75, popiaVersion: '2026-11' },
     [`societies/${NOSUPER}/admins/${E.b}`]: { email: E.b, name: 'Admin B', role: 'full', popia: { version: '2026-11' } },
@@ -173,6 +175,49 @@ test('every forbidden action is refused for the robot key', async () => {
   assert.ok(!(await doc(`payments/${no}`)).checking, 'not claimed by the robot');
   assert.strictEqual((await doc('members/BP-0003')).name, 'Member3');
   assert.strictEqual(await readDoc(`societies/${SID}/admins/new@test.local`), null);
+});
+
+test('robot suggestions: the queue, what it read kept as robotRead with nothing else changed, and a note on a pair that decides nothing', async () => {
+  // A payment with a proof waiting for a check, a second R75 from the same member (a possible double, held), and a death report.
+  const p1 = await B.call('adminRecordCash', { sid: SID, bp: 'BP-0007', amount: 75, paidOn: '2026-12-02', method: 'EFT', file: freshPdf() });
+  const p2 = await B.call('adminRecordCash', { sid: SID, bp: 'BP-0007', amount: 75, paidOn: '2026-12-02', method: 'EFT', file: freshPdf(), allowDup: true });
+  const c = await B.call('adminReportDeath', { sid: SID, bp: 'BP-0008', personId: 'main', dateOfDeath: '2026-11-20', claimant: 'Made Up Claimant', consent: true, file: freshPdf() });
+  const key = [p1.payNo, p2.payNo].sort().join('+');
+
+  const q = await R.call('adminRobotQueue', { sid: SID });
+  const qp = q.payments.find((x) => x.no === p1.payNo), qr = q.requests.find((x) => x.no === c.requestNo), qx = q.pairs.find((x) => x.pair === key);
+  assert.ok(qp && qr && qx, 'the payment, the request and the pair are in the queue');
+  assert.deepStrictEqual([qp.amount, qp.bp], [75, 'BP-0007']);
+  assert.match(await (await fetch(qp.proofs[0].url)).text(), /^%PDF-1\.4 test/, 'the proof downloads through its short link');
+  assert.match(await (await fetch(qr.certificate.url)).text(), /^%PDF-1\.4 test/, 'the certificate downloads through its short link');
+  assert.ok(!JSON.stringify(q).includes('Member7') && !JSON.stringify(q).includes('Robottest') && !JSON.stringify(q).includes('0821236007'), 'no names or cellphones');
+
+  // What it read is kept on the payment; status, amount and items stay. A field it may not set is left out.
+  const before = await doc(`payments/${p1.payNo}`);
+  const s = await R.call('adminRobotSuggest', { sid: SID, kind: 'payment', no: p1.payNo, fields: { amount: 100, date: '2026-12-02', reference: 'BP0007', amountCaptured: 100, status: 'confirmed' }, confidence: 'high' });
+  assert.deepStrictEqual(s.dropped.sort(), ['amountCaptured', 'status']);
+  const after = await doc(`payments/${p1.payNo}`);
+  assert.deepStrictEqual([after.status, after.amount, after.items], [before.status, before.amount, before.items], 'the robot cannot change the payment');
+  assert.deepStrictEqual([after.robotRead.amount, after.robotRead.reference, after.robotRead.robot, after.robotRead.by], [100, 'BP0007', true, 'Claude for Sipho']);
+  assert.match(await errOf(R.call('adminRobotSuggest', { sid: SID, kind: 'payment', no: p1.payNo, fields: { amount: 'R100' } })), /must be a number/);
+  assert.ok(!(await R.call('adminRobotQueue', { sid: SID })).payments.some((x) => x.no === p1.payNo), 'read: off the queue');
+
+  // The certificate: the ID only as its last 4 digits and the request hash; the request itself unchanged.
+  await R.call('adminRobotSuggest', { sid: SID, kind: 'request', no: c.requestNo, fields: { idNumber: '8001015000086', names: 'Member8', surname: 'Robottest', certNo: 'B 1234567' }, confidence: 'medium' });
+  const r = await doc(`requests/${c.requestNo}`);
+  assert.deepStrictEqual([r.status, r.robotRead.idLast4, r.robotRead.certNo, r.idHash, r.certNo], ['pending', '0086', 'B1234567', undefined, undefined]);
+  assert.ok(!JSON.stringify(r).includes('8001015000086'), 'the full ID number is not kept');
+
+  // The note on the pair: the pair stays open with the note, and the held payment still cannot be confirmed.
+  await R.call('adminRobotDoubleNote', { sid: SID, pair: key, text: 'Two different slips: different times on the pictures.', verdict: 'both-real' });
+  const open = (await Y.call('adminDoubles', { sid: SID })).open.find((o) => o.key === key);
+  assert.deepStrictEqual([open && open.robotNote.verdict, open && open.stops], ['both-real', [p2.payNo]]);
+  assert.match(await errOf(Y.call('adminDecidePayment', { sid: SID, no: p2.payNo, decision: 'confirmed' })), /Decide on the Doubles page first/);
+  assert.strictEqual((await doc(`payments/${p2.payNo}`)).status, 'to-check');
+  // The robot still never confirms.
+  assert.match(await errOf(R.call('adminDecidePayment', { sid: SID, no: p1.payNo, decision: 'confirmed' })), /Claude \(the robot\) cannot do this/);
+  const logs = await B.read({ parent: `societies/${SID}/log`, where: [['action', '==', 'Robot note on a possible double']] });
+  assert.ok(logs.docs.some((x) => x.data.details === `${key.replace('+', ' and ')}: both-real (advice only)` && x.data.via === ROBOT_EMAIL));
 });
 
 test('every robot call is kept for the full admins to see; the key never is', async () => {

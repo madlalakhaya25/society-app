@@ -25,6 +25,22 @@
 //       "amount": 75, "payNos": ["P-0101"], "bp": "BP-0042", "note": "" }] (key as the money check makes it, or leave it out and
 //       give "bal", the balance after the line, and "fee" if any: the key is made the same way; a line with no payNos needs a note). Lines already saved by anyone are skipped; Claude never takes a line back off the list.
 //
+// "Read today's slips" (2.8.0, robot suggestions; the routine is in .claude/skills/bank-statement-check/SKILL.md):
+//   node tools/money/robot.mjs queue [folder]
+//       what still needs reading: proofs of payments waiting for a check, death certificates of open support requests and open
+//       pairs on the Doubles page. Prints it as JSON and saves each picture in the folder (default ./robot-queue, kept out of
+//       git), named by its payment or request number (P-0101.jpg, C-0003.pdf). The pictures hold members' details: delete the
+//       folder when done, and never put it in the repository.
+//   node tools/money/robot.mjs suggest suggestions.json
+//       what was read: [{ "kind": "payment", "no": "P-0101", "fields": { "amount": 150, "date": "2026-12-03", "reference": "BP-0042",
+//       "payer": "..." }, "confidence": "high", "notes": "" }, { "kind": "request", "no": "C-0003", "fields": { "idNumber": "...",
+//       "names": "...", "surname": "...", "certNo": "...", "dateOfDeath": "2026-11-30" }, "confidence": "medium" }]
+//       Kept on the payment or request for the admin who checks it. Nothing else on it changes; only the last 4 digits of an ID
+//       number are kept. Never confirms or approves.
+//   node tools/money/robot.mjs note notes.json
+//       a note on each pair of possible doubles: [{ "pair": "P-0101+P-0102", "text": "Same slip time and reference ...",
+//       "verdict": "same-money" | "both-real" | "unsure" }]. Advice only: the pair stays on the Doubles page until an admin decides.
+//
 // Other settings (optional): BP_API (default the live api), BP_SID (default busizwe-phuthuma).
 import fs from 'fs';
 import path from 'path';
@@ -108,6 +124,67 @@ async function seen(from, to, rest) {
   console.log(`${marked} of ${nos.length} marked as seen on the statement ${from} to ${to}` + (marked < nos.length ? ' (the others were already marked, or are rejected or undone).' : '.'));
 }
 
+/** Save one picture from the queue, named by its number; returns the file name ('' when it could not be fetched). */
+async function save(dir, no, f, done) {
+  if (!f || !f.url || !/^[PC]-\d{4,6}$/.test(String(no))) return '';
+  const name = `${no}${/^\.[a-z0-9]{2,5}$/.test(String(f.ext)) ? f.ext : ''}`;
+  if (done.has(name)) return name;
+  try {
+    const r = await fetch(f.url);
+    if (!r.ok) throw new Error(String(r.status));
+    fs.writeFileSync(path.join(dir, name), Buffer.from(await r.arrayBuffer()));
+    done.add(name);
+    return name;
+  } catch (e) { console.error(`${no}: could not fetch the file (${e.message}).`); return ''; }
+}
+
+async function queue(dir = 'robot-queue') {
+  const q = await call('adminRobotQueue', {});
+  fs.mkdirSync(dir, { recursive: true });
+  const done = new Set();
+  // The links work for a few minutes only: they are replaced by the saved file's name in what is printed.
+  const out = { payments: [], requests: [], pairs: [], more: q.more };
+  for (const p of q.payments) { const { proofs, ...rest } = p; out.payments.push({ ...rest, files: [await save(dir, p.no, proofs[0], done)].filter(Boolean) }); }
+  for (const r of q.requests) { const { certificate, ...rest } = r; out.requests.push({ ...rest, file: await save(dir, r.no, certificate, done) }); }
+  for (const x of q.pairs) {
+    const side = async (s) => { const { proof, ...rest } = s; return { ...rest, file: await save(dir, s.no, proof, done) }; };
+    out.pairs.push({ ...x, a: await side(x.a), b: await side(x.b) });
+  }
+  console.log(JSON.stringify(out, null, 2));
+  console.error(`${out.payments.length} proofs, ${out.requests.length} certificates, ${out.pairs.length} pairs. ${done.size} file(s) in ${dir}/ (delete the folder when done).` +
+    (q.more && (q.more.payments || q.more.requests || q.more.pairs) ? ' More are waiting: run queue again after sending these.' : ''));
+}
+
+/** A JSON file holding a list. */
+function list(file, what) {
+  if (!file) stop(`usage: node tools/money/robot.mjs ${what} file.json`);
+  const a = JSON.parse(fs.readFileSync(file, 'utf8'));
+  if (!Array.isArray(a) || !a.length) stop(`${file} must be a list.`);
+  return a;
+}
+
+async function suggest(file) {
+  let problems = 0;
+  for (const s of list(file, 'suggest')) {
+    try {
+      const r = await call('adminRobotSuggest', { kind: s.kind, no: s.no, fields: s.fields, confidence: s.confidence, notes: s.notes });
+      console.log(`${r.no}: saved for the admin who checks it.${r.dropped ? ` Left out (not allowed): ${r.dropped.join(', ')}.` : ''}`);
+    } catch (e) { console.log(`${s.no}: NOT saved: ${e.message}`); problems++; }
+  }
+  if (problems) { console.log(`${problems} not saved.`); process.exitCode = 2; }
+}
+
+async function note(file) {
+  let problems = 0;
+  for (const n of list(file, 'note')) {
+    try {
+      const r = await call('adminRobotDoubleNote', { pair: n.pair, text: n.text, verdict: n.verdict });
+      console.log(`${r.pair}: note saved (advice only; an admin decides on the Doubles page).`);
+    } catch (e) { console.log(`${n.pair}: NOT saved: ${e.message}`); problems++; }
+  }
+  if (problems) { console.log(`${problems} not saved.`); process.exitCode = 2; }
+}
+
 async function settle(file) {
   if (!file) stop('usage: node tools/money/robot.mjs settle lines.json');
   const lines = JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -121,6 +198,7 @@ async function settle(file) {
 
 if (!KEY) stop('Set BP_ROBOT_KEY first (the robot key; never put it in a file in the repository).');
 const rest = args.filter((x) => !x.startsWith('--')).slice(3);
-const run = { owed: () => owed(a1), record: () => record(a1), proof: () => proof(a1, a2), seen: () => seen(a1, a2, rest), settle: () => settle(a1) }[cmd];
-if (!run) stop('usage: node tools/money/robot.mjs owed BP-0042 | record entries.json [--dry-run] [--allow-dup] | proof P-0101 picture.png | seen FROM TO P-0101 ... | settle lines.json');
+const run = { owed: () => owed(a1), record: () => record(a1), proof: () => proof(a1, a2), seen: () => seen(a1, a2, rest), settle: () => settle(a1),
+  queue: () => queue(a1), suggest: () => suggest(a1), note: () => note(a1) }[cmd];
+if (!run) stop('usage: node tools/money/robot.mjs owed BP-0042 | record entries.json [--dry-run] [--allow-dup] | proof P-0101 picture.png | seen FROM TO P-0101 ... | settle lines.json | queue [folder] | suggest suggestions.json | note notes.json');
 run().catch((e) => stop(e.message));

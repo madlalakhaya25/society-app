@@ -14,3 +14,6 @@ tests/ui/shots/
 tests/shots/
 tests/demos/tmp/
 __pycache__/
+
+# Pictures saved by tools/money/robot.mjs queue (members' proofs and certificates): never in git.
+robot-queue/
