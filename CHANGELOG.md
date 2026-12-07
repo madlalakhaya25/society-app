@@ -2,6 +2,11 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.6.2] - 2026-12-07
+
+### Fixed
+- **Undo works on older confirmed payments.** Payments confirmed before the app kept where each payment's money went could not be undone ("Undo it by hand"), so some possible doubles on the Doubles page could not be dealt with. Undo now works out where the money went from the member's record and her other payments, when that is certain: the contribution is marked paid on her (not from credit), no other payment of hers is for the same contribution, and the amount covers it (more than R5 over became credit). As before, Undo first shows what she will owe again and what credit comes off. The joining fee, part payments and anything not certain still say "Undo it by hand".
+
 ## [2.6.1] - 2026-12-07
 
 ### Added

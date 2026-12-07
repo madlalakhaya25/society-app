@@ -127,10 +127,12 @@ export const adminUndoPayment = onCall(async (req) => {
   const p0 = (await pRef.get()).data();
   if (!p0) fail('Payment not found.');
   const calls = (await db().collection(`societies/${sid}/calls`).get()).docs.map((d) => ({ id: d.id, ...d.data() }));
+  // Her other payments: a payment confirmed before the app kept where its money went is worked out from them (rules.oldPlan).
+  const others = (await db().collection(`societies/${sid}/payments`).where('bp', '==', p0.bp).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data());
   if (dryRun) {
     const m = (await db().doc(`societies/${sid}/members/${p0.bp}`).get()).data();
     if (!m) fail('Member not found.');
-    const u = rules.undoPlan(m, p0, calls, society.levy);
+    const u = rules.undoPlan(m, p0, calls, society.levy, others);
     if (u.error) fail(u.error);
     return { ok: true, no, bp: p0.bp, amount: Number(p0.amount), took: u.took, credit: u.credit, owes: u.unpay };
   }
@@ -146,7 +148,7 @@ export const adminUndoPayment = onCall(async (req) => {
   const owes = await withMember(sid, p0.bp, async (m, tx) => {
     const [ps, ls] = await Promise.all([tx.get(pRef), tx.get(lRef)]);
     const p = ps.data();
-    const u = rules.undoPlan(m, p, calls, society.levy);
+    const u = rules.undoPlan(m, p, calls, society.levy, others);
     if (u.error) fail(p.status === 'undone' ? 'Another admin already undid this payment.' : u.error);
     const at = new Date(), amt = (id) => Number((calls.find((c) => c.id === id) || {}).amount || society.levy || 0);
     m.calls = u.calls; m.credit = u.credit;
