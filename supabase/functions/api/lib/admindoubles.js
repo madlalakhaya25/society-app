@@ -20,13 +20,26 @@ const dblRow = (x) => ({ no: x.no, bp: x.bp, amount: Number(x.amount), paidOn: x
  * (rules.doubleStops, 2.6.0: also the same proof file or slip on another member's payment, and paid ahead within 3 days of about
  * the same amount). stops: the waiting payment(s) of the pair that cannot be confirmed until it is decided; line: "Both are real"
  * needs a reason and the bank line. A pair an admin has dealt with ("both are real", or one undone) is kept in doubleChecks and
- * listed under done.
+ * listed under done. Claude's note on a pair (robotNote, 2.8.0) is shown with it as advice only: a doubleChecks record with only a
+ * note (no decision) leaves the pair open, and never frees a payment (confirmgate.decided reads decision 'both-real' only).
  */
 export const adminDoubles = onCall(async (req) => {
   const { sid } = req.data || {};
   await asAdmin(req, sid, { full: true });
+  const { open, done } = await openDoubles(sid);
+  return { open, done, days: rules.DOUBLE_DAYS, secondDays: rules.SECOND_DAYS };
+});
+
+/**
+ * The open pairs (with Claude's note, if any) and the last 60 decided ones, worked out from all payments. Also used by the
+ * robot's queue (adminrobot.js). pays: every payment, for callers that need more facts about them.
+ */
+export async function openDoubles(sid) {
   const pays = (await db().collection(`societies/${sid}/payments`).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data()); // all of them, not the first 1000
-  const checks = (await db().collection(`societies/${sid}/doubleChecks`).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data());
+  const all = (await db().collection(`societies/${sid}/doubleChecks`).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data());
+  // Only a decision takes a pair off the list; a record with only Claude's note does not.
+  const checks = all.filter((c) => c.decision);
+  const notes = Object.fromEntries(all.filter((c) => c.robotNote).map((c) => [c.key, c.robotNote]));
   const seen = new Set(checks.map((c) => c.key));
   const byBp = {}, byHash = {}, byNo = {};
   for (const p of pays) {
@@ -54,13 +67,17 @@ export const adminDoubles = onCall(async (req) => {
     const ctx = { mine: byBp[p.bp] || [], sameFile: byHash[p.fileHash] || [], linked: (p.doubles || []).map((d) => byNo[d && d.no]).filter(Boolean), member: members[p.bp] || {}, done: seen };
     for (const s of rules.doubleStops(p, ctx)) add(p, byNo[s.no], s.kinds, s.line, p);
   }
-  const open = [...pairs.values()];
+  const open = [...pairs.values()].map((x) => (notes[x.key] ? { ...x, robotNote: noteOut(notes[x.key]) } : x));
   const last = (x) => Math.max(x.a.at || 0, x.b.at || 0);
   open.sort((x, y) => (y.stops.length ? 1 : 0) - (x.stops.length ? 1 : 0) || last(y) - last(x)); // the ones stopping a confirm first
   const done = checks.sort((x, y) => rules.toMs(y.at) - rules.toMs(x.at)).slice(0, 60)
-    .map((c) => ({ key: c.key, bp: c.bp, member: c.member || '', pair: c.pair || [], decision: c.decision, undone: c.undone || '', reason: c.reason || '', line: c.line || '', by: c.by || '', at: rules.toMs(c.at) || null, proof: c.proof || '' }));
-  return { open, done, days: rules.DOUBLE_DAYS, secondDays: rules.SECOND_DAYS };
-});
+    .map((c) => ({ key: c.key, bp: c.bp, member: c.member || '', pair: c.pair || [], decision: c.decision, undone: c.undone || '', reason: c.reason || '', line: c.line || '', by: c.by || '', at: rules.toMs(c.at) || null, proof: c.proof || '', ...(c.robotNote ? { robotNote: noteOut(c.robotNote) } : {}) }));
+  return { open, done, pays };
+}
+/** Claude's note as the page shows it. */
+const noteOut = (n) => ({ text: String(n.text || ''), verdict: n.verdict || 'unsure', at: rules.toMs(n.at) || null });
+/** Claude's note on this pair, if any, so deciding the pair (a new doubleChecks record) keeps it. */
+const keepNote = async (sid, key) => { const n = ((await db().doc(`societies/${sid}/doubleChecks/${key}`).get()).data() || {}).robotNote; return n ? { robotNote: n } : {}; };
 
 /**
  * Full admins: a possible double is two real payments. The pair leaves the list, with who said so, and a payment it was holding
@@ -85,7 +102,7 @@ export const adminDoubleKeep = onCall(async (req) => {
   const needLine = [[pa, pb], [pb, pa]].some(([x, y]) => rules.doubleStops(x, { mine: [y], member: ms[x.bp] || {} }).some((s) => s.line));
   if (needLine && why.length < 3) fail('Say why both are real (for example "member paid ahead with a second slip").');
   if (needLine && bank.length < 6) fail('Copy the bank statement line of the second payment (date, amount and reference), so the money is on the statement twice.');
-  await db().doc(`societies/${sid}/doubleChecks/${key}`).set({ key, pair: [a, b].sort(), bp: pa.bp, ...(pa.bp !== pb.bp ? { bps: [pa.bp, pb.bp].sort() } : {}), member: pa.member || '', decision: 'both-real', reason: why, ...(bank ? { line: bank } : {}), by: admin.name, byEmail: admin.email, at: new Date() });
+  await db().doc(`societies/${sid}/doubleChecks/${key}`).set({ key, pair: [a, b].sort(), bp: pa.bp, ...(pa.bp !== pb.bp ? { bps: [pa.bp, pb.bp].sort() } : {}), member: pa.member || '', decision: 'both-real', reason: why, ...(bank ? { line: bank } : {}), by: admin.name, byEmail: admin.email, at: new Date(), ...(await keepNote(sid, key)) });
   await log(sid, admin, 'Both payments are real', `${a} and ${b} (${pa.bp === pb.bp ? pa.bp : pa.bp + ', ' + pb.bp} R${pa.amount})${why ? ': ' + why : ''}${bank ? ' · bank line: ' + bank : ''}`.slice(0, 500));
   return { ok: true };
 });
@@ -145,6 +162,7 @@ export const adminUndoPayment = onCall(async (req) => {
     await env.files.upload(proof, f.buf, f.type);
   }
   const lRef = ledger.ledgerRef(sid, ledger.payEntryId(no));
+  const note = other ? await keepNote(sid, pairKey(no, other)) : {};
   const owes = await withMember(sid, p0.bp, async (m, tx) => {
     const [ps, ls] = await Promise.all([tx.get(pRef), tx.get(lRef)]);
     const p = ps.data();
@@ -157,7 +175,7 @@ export const adminUndoPayment = onCall(async (req) => {
     m.creditLog = (m.creditLog || []).concat(notes).slice(-20);
     tx.update(pRef, { status: 'undone', undoneBy: admin.name, undoneByEmail: admin.email, undoneAt: at, undoneReason: why, undoProof: proof, undoOwes: u.unpay, ...(other ? { undonePair: other } : {}) });
     tx.create(ledger.ledgerRef(sid, ledger.undoEntryId(no)), ledger.undoEntry(p, ls.exists ? ls.data() : null, { reason: why, by: admin.name, byEmail: admin.email, at }));
-    if (other) tx.set(db().doc(`societies/${sid}/doubleChecks/${pairKey(no, other)}`), { key: pairKey(no, other), pair: [no, other].sort(), bp: p.bp, member: p.member || '', decision: 'undone', undone: no, reason: why, proof, by: admin.name, byEmail: admin.email, at });
+    if (other) tx.set(db().doc(`societies/${sid}/doubleChecks/${pairKey(no, other)}`), { key: pairKey(no, other), pair: [no, other].sort(), bp: p.bp, member: p.member || '', decision: 'undone', undone: no, reason: why, proof, by: admin.name, byEmail: admin.email, at, ...note });
     log(sid, admin, 'Payment undone', `${no} ${p.bp} R${p.amount}: ${why}${u.unpay.length ? ' · owed again: ' + u.unpay.join(', ') : ''}`, tx);
     return u.unpay;
   });

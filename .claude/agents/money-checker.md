@@ -1,6 +1,6 @@
 ---
 name: money-checker
-description: Checks bank statements against the app's payments - who paid into the bank but is not captured, which bank line went to which payment and claim, possible doubles, payers who pay for someone else - and, when the owner asks, records the certain ones for another admin to confirm, with statement proof pictures. Use whenever a bank statement is shared or someone asks whether payments were captured or why collections are slow.
+description: Checks bank statements against the app's payments - who paid into the bank but is not captured, which bank line went to which payment and claim, possible doubles, payers who pay for someone else - and, when the owner asks, records the certain ones for another admin to confirm, with statement proof pictures. Also "robot, read today's slips": reads the waiting proofs, death certificates and possible doubles and leaves suggestions for the admins (never confirms). Use whenever a bank statement is shared or someone asks whether payments were captured or why collections are slow.
 model: opus
 effort: high
 skills: [bank-statement-check, safe-data-query, society-facts, letterhead-post]

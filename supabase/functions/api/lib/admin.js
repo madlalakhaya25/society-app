@@ -18,6 +18,7 @@ export * from './admincalls.js';
 export * from './admindoubles.js';
 export * from './adminmembers.js';
 export * from './adminsuper.js';
+export * from './adminrobot.js';
 export { adminConfirmChange, adminStopChange } from './guard.js';
 
 /* ---------------- sign-in and admin management ---------------- */

@@ -1,8 +1,11 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // The cards on To do (payments, credits, codes, approvals, support requests and payouts), possible
 // doubles, reading proofs, and the small pieces they share: ask-to-confirm, person sheet, file links, lightbox.
+// Robot suggestions (2.8.0): what Claude (the robot) read from a proof or certificate, and its note on a pair of possible
+// doubles, shown on the cards as advice only (robotread.js). Boxes it can fill are filled only when empty.
 import { esc, fmtDate, fmtWhen, R, itemText, first, methodLabel, sc } from './format.js';
 import { readProof, compare, slipNote } from './proofread.js';
+import { robotPayLine, robotPayDiffs, robotReqFill, robotIdLine, robotReqDiffs, idHashFor, VERDICT } from './robotread.js';
 import { planHtml, sourceText } from './record.js';
 import { S, $, full, superAdmin } from './state.js';
 import { run, toast, loadTodo, runBg, sameSlipMsg, kv, collectedNow, twoStep } from './shell.js';
@@ -26,7 +29,13 @@ function dblCard(x, i) {
     <p class="muted">${esc(two ? `${R(x.a.amount)} and ${R(x.b.amount)}` : x.bp)}${x.sameFile ? ' · <b class="bad-t">exactly the same proof file</b>' : ''}${why.length ? ' · ' + esc(why.join(', ')) : ''}</p>
     ${(x.stops || []).length ? `<p class="warn">⛔ ${esc(x.stops.join(' and '))} cannot be confirmed until this is decided.${x.line ? ' "Both are real" needs why and the bank line.' : ''}</p>` : ''}
     <div class="dpair">${dblSide(x.a, i, 'a')}${dblSide(x.b, i, 'b')}</div>
+    ${robotNoteHtml(x.robotNote)}
     <button class="btn alt" type="button" data-dkeep="${i}">Both are real</button></div>`;
+}
+/** Claude's note on a pair (adminRobotDoubleNote): advice only, the admin still opens both proofs and decides. */
+function robotNoteHtml(n) {
+  if (!n || !n.text) return '';
+  return `<div class="warn robotnote"><p><b>Robot's note (advice only):</b> ${esc(n.text)}</p><p class="muted">${esc(VERDICT[n.verdict] || VERDICT.unsure)}. You decide.</p></div>`;
 }
 export function dblList(list) {
   const done = S.dblDone || [];
@@ -137,8 +146,18 @@ export function payCard(x, i) {
     ${checkingNow(x) ? `<p class="chk">🔒 ${esc(x.checking.by)} is checking this (opened ${esc(ago(x.checking.at))}). You can take it over in ${esc(minsLeft(x.checking))} min.</p>` : ''}
     ${heldNow(x) ? `<p class="warn">⛔ Held: it may be the same money as ${esc(heldNow(x).join(', '))}. Decide on the Doubles page first.</p>` : ''}
     ${x.plan ? `${planHtml(x.plan, S.soc.levy)}${x.recordedBy ? `<p class="psrc">${esc(sourceText(x))}${x.bankRef ? ` · Name on the bank: ${esc(x.bankRef)}` : ''}</p>` : ''}` : x.checks ? `<div class="warn">${esc(x.checks)}</div>` : ''}
+    ${robotPayHtml(x)}
     ${x.file ? `<div class="readout" id="ro${i}">${x.read ? readoutHtml(x) : `<button class="btn alt" type="button" data-readproof="${i}">Read the proof</button>`}</div>` : ''}
     ${payActions(x, i)}</div>`;
+}
+/**
+ * What Claude read from the proof (robotRead): one short line, and in red where its amount or reference is not what was
+ * captured. The payment card has no boxes to fill: the admin confirms or rejects the payment as it was captured.
+ */
+function robotPayHtml(x) {
+  const rr = x.robotRead; if (!rr) return '';
+  const diffs = robotPayDiffs(rr, x);
+  return `<p class="muted robotread">${esc(robotPayLine(rr))}${rr.notes ? '. ' + esc(rr.notes) : ''}</p>${diffs.map((d) => `<p class="err robotdiff">✗ ${esc(d)}</p>`).join('')}`;
 }
 /**
  * Reject and Slide to confirm, or what stops them: another admin holds the payment (the owner may take it over with a reason),
@@ -291,12 +310,16 @@ export function appCard(x, i) {
 }
 export function reqCard(x, i) {
   const st = x.status;
+  // The approve form's boxes are new (empty) each time the card is drawn: fill the names and certificate number from what the
+  // robot read. The ID number is never filled: only its last 4 digits are kept, and the line under the box compares the typed one.
+  const fill = robotReqFill(x.robotRead), idLine = robotIdLine(x.robotRead);
   return `<div class="card"><h2 style="margin-top:0">${esc(x.no)} · ${esc(x.person)}</h2>
     ${kv([['Member', x.bp + ' · ' + x.member], ['Who passed away', `${x.person} (${x.role === 'Main member' ? 'main member' : x.relationship || x.role})`], ['Date of death', x.dateOfDeath], ['Reported by', x.claimant + ' · ' + x.claimantCell], ['Received', fmtWhen(x.receivedAt)], ['Status', sc(st)], ['Approved by', x.approvedBy], ['Contribution', x.callId]])}
     ${x.passed ? `<ul class="checks ok">${x.passed.split('; ').map((c) => `<li>✓ ${esc(c)}</li>`).join('')}</ul>` : ''}
     ${x.checks ? `<ul class="checks bad">${x.checks.split('; ').map((c) => `<li>✗ ${esc(c)}</li>`).join('')}</ul>` : ''}
     ${x.keyedBy && x.keyedBy !== 'Member' ? `<p class="muted">Reported by ${esc(x.keyedBy)} for the member.</p>` : ''}
     ${slipBtn(x, 'View death certificate')}
+    ${st === 'pending' || st === 'disputed' ? robotReqHtml(x) : ''}
     <a class="btn wa" href="tel:${esc(x.claimantCell)}">Phone ${esc(first(x.claimant))}</a>
     <div class="fin">
       <label class="check"><input type="checkbox" id="ph${i}" ${x.phoned ? 'checked' : ''}><span>I phoned the member</span></label>
@@ -304,9 +327,11 @@ export function reqCard(x, i) {
       ${st === 'pending' && x.firstApproval ? `<div class="card infocard"><p><b>First approval by ${esc(x.firstApproval.by)}</b>${x.firstApproval.at ? ', ' + esc(fmtWhen(x.firstApproval.at)) : ''}: ${esc(x.firstApproval.reason)}</p>
         <ul class="checks bad">${(x.firstApproval.warns || []).map((c) => `<li>✗ ${esc(c)}</li>`).join('')}</ul>
         <p class="muted">${x.firstApproval.email === S.me.email ? 'A different full admin must approve it too.' : 'Check every ✗ yourself. Choose Approved and Save to open the contribution, or Disputed / Rejected.'} Certificate no. ${esc(x.firstApproval.certNo)}, ID ending ${esc(x.firstApproval.idLast4)}.</p></div>` : ''}
-      ${st === 'pending' && !x.firstApproval ? `<label for="id${i}">ID number on the death certificate</label><input id="id${i}" inputmode="numeric" maxlength="13">
-        <label for="cn${i}">Full names and surname on the death certificate</label><input id="cn${i}" autocomplete="off">
-        <label for="cno${i}">Death certificate number</label><input id="cno${i}" autocomplete="off" maxlength="24">
+      ${st === 'pending' && !x.firstApproval ? `${fill.cn || fill.cno ? '<p class="warn robotfill">Filled in by the robot — check it against the certificate.</p>' : ''}
+        <label for="id${i}">ID number on the death certificate</label><input id="id${i}" inputmode="numeric" maxlength="13" data-idcheck="${i}">
+        ${idLine ? `<p id="idr${i}" class="${idLine.bad ? 'err' : 'muted'} robotid">${esc(idLine.text)}</p>` : ''}
+        <label for="cn${i}">Full names and surname on the death certificate</label><input id="cn${i}" autocomplete="off" value="${esc(fill.cn)}">
+        <label for="cno${i}">Death certificate number</label><input id="cno${i}" autocomplete="off" maxlength="24" value="${esc(fill.cno)}">
         <label class="check"><input type="checkbox" id="sc${i}"><span>I checked with the member (needed if the names differ or a warning shows)</span></label>
         <label for="rs${i}">Why approve with the ✗ above (needed if any ✗ shows; then a second full admin approves too)</label><input id="rs${i}" maxlength="200">
         <p class="muted">Never approved: support on hold on the date of death, a death before the person was listed or before the group went live, or the joining fee not paid.</p>` : ''}
@@ -315,6 +340,29 @@ export function reqCard(x, i) {
     <label for="nt${i}">Note (optional)</label><input id="nt${i}">
     <button class="btn" type="button" data-req="${i}">Save</button></div>`;
 }
+/**
+ * What Claude read from the death certificate (robotRead), with what differs from the report or the first approval in red. After
+ * a first approval the ID it read is compared with the ID on the request. Only a help: every ✗ and the two-admin rule stay.
+ */
+function robotReqHtml(x) {
+  const rr = x.robotRead; if (!rr) return '';
+  const name = [rr.names, rr.surname].filter(Boolean).join(' ');
+  const bits = [name, rr.certNo ? `certificate no. ${rr.certNo}` : '', rr.dateOfDeath ? `died ${rr.dateOfDeath}` : ''].filter(Boolean).join(' · ');
+  const f = x.firstApproval, idLine = f ? robotIdLine(rr, { onRequest: f }) : null;
+  return `<p class="muted robotread">Robot read the certificate: ${esc(bits || 'nothing clear')} (${esc(rr.confidence || 'low')})${rr.notes ? '. ' + esc(rr.notes) : ''}</p>
+    ${robotReqDiffs(rr, x).map((d) => `<p class="err robotdiff">✗ ${esc(d)}</p>`).join('')}${idLine ? `<p class="${idLine.bad ? 'err' : 'muted'} robotid">${esc(idLine.text)}</p>` : ''}`;
+}
+/** As the admin types the ID number, say whether it is the one the robot read (compared by hash: only its last 4 digits are kept). */
+document.addEventListener('input', async (ev) => {
+  const el = ev.target.closest && ev.target.closest('[data-idcheck]'); if (!el) return;
+  const i = Number(el.dataset.idcheck), x = (S.todo.requests || [])[i], box = $('idr' + i);
+  if (!x || !box || !x.robotRead) return;
+  const typed = el.value;
+  const hash = await idHashFor(S.sid, typed).catch(() => '');
+  if (el.value !== typed) return; // typed on meanwhile
+  const line = robotIdLine(x.robotRead, { typedHash: hash });
+  if (line) { box.textContent = line.text; box.className = `${line.bad ? 'err' : 'muted'} robotid`; }
+});
 /** Paying the family: filled in by one admin, approved by every approver, then recorded with the bank reference. */
 export const approvers = () => (S.soc.payoutApprovers || []).filter((a) => a && a.email);
 const amApprover = () => approvers().some((a) => a.email === S.me.email);

@@ -2,6 +2,19 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.8.0] - 2026-12-07
+
+### Added
+- **Robot suggestions.** When the owner asks Claude (the robot) to "read today's slips", it looks at the pictures waiting in the app from a computer and leaves what it read next to each one. There is no AI inside the app: the robot reads the pictures itself and sends back only a few checked fields. It never confirms, approves, rejects or decides anything, and it never changes what was captured or what an admin typed.
+- **Payment cards** show "Robot read: R150 · 3 Dec · ref BP-0042 (high)" under the proof, and say in red when the robot's amount or BP reference is not what was captured ("Robot read R100, captured R150 — check").
+- **Support requests**: the approve form fills the empty names and certificate number boxes from the death certificate the robot read ("Filled in by the robot — check it against the certificate"), and says whether the ID number you type is the one the robot read ("Robot read ID ending 1234 — matches the ID typed here", or in red when it does not). After a first approval it compares with the ID on the request. A different date of death or certificate number is shown in red. The full ID number is still never kept: only its last 4 digits and a scrambled copy, as when approving.
+- **Doubles**: a pair can show "Robot's note (advice only)" with its view (probably the same money, probably both real, or not sure). The pair stays on the list and the payment stays held until an admin decides, as before.
+- `tools/money/robot.mjs queue`, `suggest` and `note` for the robot, and the "read today's slips" steps in the bank statement guide.
+
+### Notes
+- Members never see what the robot read. Every robot call is kept in the robot's call list and the log, as before.
+- Admin-only text: no new member page text in this release.
+
 ## [2.7.0] - 2026-12-07
 
 ### Added
@@ -14,7 +27,7 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 - Already in place and unchanged: a death certificate picture is needed to report a death; a person added to the list less than 90 days before the death and the same certificate file on two requests are ✗.
 - The "Claimant cellphone differs" ✗ also needs the second admin.
 
- - 2026-12-07
+## [2.6.2] - 2026-12-07
 
 ### Fixed
 - **Undo works on older confirmed payments.** Payments confirmed before the app kept where each payment's money went could not be undone ("Undo it by hand"), so some possible doubles on the Doubles page could not be dealt with. Undo now works out where the money went from the member's record and her other payments, when that is certain: the contribution is marked paid on her (not from credit), no other payment of hers is for the same contribution, and the amount covers it (more than R5 over became credit). As before, Undo first shows what she will owe again and what credit comes off. The joining fee, part payments and anything not certain still say "Undo it by hand".
