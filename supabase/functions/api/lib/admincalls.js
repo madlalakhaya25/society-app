@@ -1,19 +1,43 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // Admin actions for support requests and contribution calls, and paying open calls from credit.
-import { fileDeathRequest } from './member.js';
+import { fileDeathRequest, feePaidAt } from './member.js';
 import * as codes from './codes.js';
 import * as rules from './rules.js';
 import { FieldValue } from './store.js';
 import { onCall, HttpsError, fail, db } from './core.js';
 import * as ledger from './ledger.js';
 import { asAdmin, REQUEST_STATUSES, nextNo, HOUR, withMember, log } from './adminauth.js';
-import { idAge, ageNote } from './checks.js';
+import { idAge, ageNote, addedShortlyBefore, renamedShortlyBefore, listedElsewhere } from './checks.js';
 import { idKey } from './adminmembers.js';
 
 /* ---------------- support requests and contribution calls ---------------- */
 
+/** The same ID number or death certificate number on another claim that was not rejected: never approved twice. */
+async function claimClashes(sid, no, f) {
+  const col = db().collection(`societies/${sid}/requests`);
+  const live = (q) => q.docs.map((d) => d.data()).find((x) => x.no !== no && x.status !== 'rejected');
+  const byId = live(await col.where('idHash', '==', f.idHash).limit(ledger.LEDGER_MAX).get());
+  if (byId) fail(`This ID number was already used on ${byId.no} (${byId.bp}). Check before approving.`);
+  const byCert = live(await col.where('certNo', '==', f.certNo).limit(ledger.LEDGER_MAX).get());
+  if (byCert) fail(`This death certificate number was already used on ${byCert.no} (${byCert.bp}). Check before approving.`);
+}
+
+/** Every ✗ on a claim as things are now (2.7.0): rules.requestReview, the same certificate file, recent additions or name changes, same name elsewhere. */
+async function claimWarnings(sid, r, person, review) {
+  const w = [...review.warn];
+  if (r.certHash) {
+    const same = (await db().collection(`societies/${sid}/requests`).where('certHash', '==', r.certHash).limit(20).get()).docs.map((d) => d.data()).filter((x) => x.no !== r.no);
+    for (const x of same) w.push(`Same certificate file as ${x.no} (${x.bp}, ${x.person})`);
+  }
+  if (person.id !== 'main') { const t = addedShortlyBefore(person.addedAt, r.dateOfDeath); if (t) w.push(t); }
+  const t2 = renamedShortlyBefore(person, r.dateOfDeath); if (t2) w.push(t2);
+  const all = (await db().collection(`societies/${sid}/members`).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data());
+  w.push(...listedElsewhere(person.name, r.bp, all));
+  return [...new Set(w)];
+}
+
 export const adminUpdateRequest = onCall(async (req) => {
-  const { sid, no, status, phoned, idNumber, note, certName, sameChecked } = req.data || {};
+  const { sid, no, status, phoned, idNumber, note, certName, certNo, sameChecked, reason } = req.data || {};
   const { admin, society } = await asAdmin(req, sid);
   if (!REQUEST_STATUSES.includes(status)) fail('Choose a status.');
   const rRef = db().doc(`societies/${sid}/requests/${no}`);
@@ -31,25 +55,54 @@ export const adminUpdateRequest = onCall(async (req) => {
   if (status === 'approved' && old.status !== 'approved') {
     if (society.supportOpen === false) fail('Support is not open yet.');
     if (!(phoned === true || old.phoned)) fail('Phone the member first, then tick "I phoned".');
-    const id = String(idNumber || '').replace(/\D/g, '');
-    if (!rules.saIdOk(id)) fail('Type the 13-digit ID number from the death certificate.');
-    const idHash = await codes.digestHex('SHA-256', `${sid}|${id}`);
-    const dup = await db().collection(`societies/${sid}/requests`).where('idHash', '==', idHash).limit(ledger.LEDGER_MAX).get();
-    const clash = dup.docs.map((d) => d.data()).find((x) => x.no !== no && x.status !== 'rejected');
-    if (clash) fail(`This ID number was already used on ${clash.no} (${clash.bp}). Check before approving.`);
-    const cert = String(certName || '').replace(/\s+/g, ' ').trim().slice(0, 100);
-    if (cert.length < 3) fail('Type the full names and surname exactly as on the death certificate.');
-    const fits = rules.certNameFits(old.person, cert);
-    if (!fits && sameChecked !== true) fail(`The name on the certificate (${cert}) does not match the list (${old.person}). Check with the member that it is the same person, then tick "Same person".`);
-    // The age on the ID against how the person is related ("child" aged 80), and the ID of a living main member (checks.js).
-    const more = [ageNote(idAge(id, old.dateOfDeath), old.relationship || old.role)];
-    const key = await idKey(id);
-    const alive = key ? (await db().collection(`societies/${sid}/members`).where('idHash', '==', key).limit(5).get()).docs.map((d) => d.data()).filter((m) => m.bp !== old.bp || old.personId !== 'main') : [];
-    for (const m of alive) more.push(`This ID number is ${m.bp}'s own (main member ${m.name} ${m.surname})`);
-    const extra = more.filter(Boolean);
-    if (extra.length && sameChecked !== true) fail(`${extra.join('. ')}. Check with the member, then tick "I checked with the member" and approve again.`);
-    if (extra.length) upd.checks = [old.checks || '', ...extra].filter(Boolean).join('; ');
-    Object.assign(upd, { status: 'approved', idHash, idLast4: id.slice(-4), certName: cert, nameMatched: fits, approvedBy: admin.name, approvedByEmail: admin.email, approvedAt: FieldValue.serverTimestamp() });
+    // The checks again, as they are now (2.7.0): a hard stop is never approved; any other ✗ needs a second full admin.
+    const member = (await db().doc(`societies/${sid}/members/${old.bp}`).get()).data();
+    if (!member) fail('Member not found.');
+    const person = old.personId === 'main' ? rules.mainAsPerson(member) : (member.family || []).find((p) => p.id === old.personId);
+    if (!person) fail('The person is no longer on the family list. Check before approving.');
+    const review = rules.requestReview({ member, person, dod: old.dateOfDeath, claimantCell: old.claimantCell, society, feePaidAt: await feePaidAt(sid, member) });
+    if (review.stop.length) fail(`This claim cannot be approved: ${review.stop.join('; ')}. If this is wrong, fix the member's record first.`);
+    const first = old.firstApproval || null;
+    let fields;
+    if (first) {
+      if (rules.sameAdmin(first.email, admin.email)) fail(`You approved it first. A different full admin must approve it too (${first.warns.length} ✗ to check).`);
+      fields = { idHash: first.idHash, idLast4: first.idLast4, certName: first.certName, certNo: first.certNo, nameMatched: first.nameMatched, extra: first.extra || [] };
+      await claimClashes(sid, no, fields);
+    } else {
+      const id = String(idNumber || '').replace(/\D/g, '');
+      if (!rules.saIdOk(id)) fail('Type the 13-digit ID number from the death certificate.');
+      const cert = String(certName || '').replace(/\s+/g, ' ').trim().slice(0, 100);
+      if (cert.length < 3) fail('Type the full names and surname exactly as on the death certificate.');
+      const certNumber = String(certNo || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+      if (certNumber.length < 5 || certNumber.length > 20) fail('Type the death certificate number (printed on the certificate, usually at the top).');
+      const fits = rules.certNameFits(old.person, cert);
+      if (!fits && sameChecked !== true) fail(`The name on the certificate (${cert}) does not match the list (${old.person}). Check with the member that it is the same person, then tick "Same person".`);
+      // The age on the ID against how the person is related ("child" aged 80), and the ID of a living main member (checks.js).
+      const more = [ageNote(idAge(id, old.dateOfDeath), old.relationship || old.role)];
+      const key = await idKey(id);
+      const alive = key ? (await db().collection(`societies/${sid}/members`).where('idHash', '==', key).limit(5).get()).docs.map((d) => d.data()).filter((m) => m.bp !== old.bp || old.personId !== 'main') : [];
+      for (const m of alive) more.push(`This ID number is ${m.bp}'s own (main member ${m.name} ${m.surname})`);
+      const extra = more.filter(Boolean);
+      if (extra.length && sameChecked !== true) fail(`${extra.join('. ')}. Check with the member, then tick "I checked with the member" and approve again.`);
+      if (!fits) extra.push(`Name on the certificate (${cert}) differs from the list (${old.person})`);
+      fields = { idHash: await codes.digestHex('SHA-256', `${sid}|${id}`), idLast4: id.slice(-4), certName: cert, certNo: certNumber, nameMatched: fits, extra };
+      await claimClashes(sid, no, fields);
+      // Every ✗ as it is now: the report's own checks, the same certificate file on another claim, and the checks above.
+      const warns = await claimWarnings(sid, old, person, review);
+      warns.push(...extra.filter((x) => !warns.includes(x)));
+      if (warns.length) {
+        const why = String(reason || '').replace(/\s+/g, ' ').trim().slice(0, 200);
+        if (why.length < 3) fail(`This claim has ${warns.length} ✗. Write why you approve it anyway; then a different full admin approves it too.`);
+        const firstApproval = { by: admin.name, email: admin.email, at: new Date(), reason: why, warns, ...fields };
+        await rRef.update({ firstApproval, phoned: true, updatedAt: FieldValue.serverTimestamp(), ...(note ? { notes: FieldValue.arrayUnion(`${admin.name}: ${String(note).slice(0, 300)}`) } : {}) });
+        await log(sid, admin, 'Support request: first approval', `${no} ${old.bp} ${old.person} · ${warns.length} ✗: ${why}`.slice(0, 500));
+        return { ok: true, second: true, warns };
+      }
+    }
+    if (fields.extra.length) upd.checks = [old.checks || '', ...fields.extra].filter(Boolean).join('; ');
+    Object.assign(upd, { status: 'approved', idHash: fields.idHash, idLast4: fields.idLast4, certName: fields.certName, certNo: fields.certNo, nameMatched: fields.nameMatched,
+      approvedBy: admin.name, approvedByEmail: admin.email, approvedAt: FieldValue.serverTimestamp(), ...(first ? { secondApprovalBy: admin.name } : {}) });
+    const cert = fields.certName;
     callId = await nextNo(sid, 'nextCall', 'L-');
     const now = Date.now();
     await db().doc(`societies/${sid}/calls/${callId}`).set({ id: callId, open: true, person: cert, requestNo: no, amount: Number(society.levy || 0),

@@ -56,7 +56,10 @@ test('credit pays the next contribution call, only when it covers it', async () 
   const { token } = await M.call('memberSignIn', { sid: SID, bp: 'BP-0003', cell: '0821230000', code: '1234' });
   M.asMember(token);
   const { requestNo } = await M.call('submitRequest', { personId: 'p1', dateOfDeath: '2026-11-18', claimant: 'Three Credittest', consent: true, file: { type: 'application/pdf', data: PDF } });
-  ({ callId } = await A.call('adminUpdateRequest', { sid: SID, no: requestNo, status: 'approved', phoned: true, idNumber: '8001015050008', certName: 'Gogo Credittest' }));
+  // The same name is on the other members' family lists here (a ✗), so a second full admin approves too (2.7.0).
+  const first = await A.call('adminUpdateRequest', { sid: SID, no: requestNo, status: 'approved', phoned: true, idNumber: '8001015050008', certName: 'Gogo Credittest', certNo: 'C7654321', reason: 'Checked: test family' });
+  assert.ok(first.second && first.warns.some((w) => /Same name on BP-000[12]'s family list/.test(w)));
+  ({ callId } = await C.call('adminUpdateRequest', { sid: SID, no: requestNo, status: 'approved' }));
 
   const one = await readDoc(`societies/${SID}/members/BP-0001`);
   assert.strictEqual(one.calls[callId], 'credit', 'the call is paid from credit');

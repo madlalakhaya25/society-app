@@ -143,6 +143,13 @@ test('death report review: cover start, fee confirmed after the death, late repo
   const late = r.requestReview({ member, person, dod: '2026-07-01', claimantCell: '0821234567', society: { coverFrom: '2026-01-01' }, now });
   assert.ok(late.warn.some((w) => /more than 90/.test(w)));
   assert.ok(r.requestReview({ member: { ...member, regFee: { status: 'unpaid' } }, person, dod: '2026-11-24', claimantCell: '0821234567', society, now }).warn.includes('Joining fee not paid'));
+  // 2.7.0 hard stops (never approved): fee not paid, before the group went live, before the person was listed, on hold that day.
+  assert.deepStrictEqual(good.stop, []);
+  assert.deepStrictEqual(late.stop, ['Date of death is before this person was listed (2026-11-06)'], 'the late report itself is a ✗ for two admins, not a stop');
+  assert.ok(early.stop.some((w) => /before the group went live/.test(w)) && !early.stop.some((w) => /confirmed after/.test(w)));
+  assert.deepStrictEqual(r.requestReview({ member: { ...member, regFee: { status: 'unpaid' } }, person, dod: '2026-11-24', claimantCell: '0821234567', society, now }).stop, ['Joining fee not paid']);
+  assert.match(r.requestReview({ member, person: { ...person, addedAt: new Date('2026-11-25T12:00:00Z') }, dod: '2026-11-24', claimantCell: '0821234567', society, now }).stop.join(), /before this person was listed/);
+  assert.match(r.requestReview({ member: { ...member, onHold: { since: new Date('2026-11-23T12:00:00Z'), callId: 'L-0002' } }, person, dod: '2026-11-24', claimantCell: '0821234567', society, now }).stop.join(), /ON HOLD.*L-0002/);
   assert.ok(r.certNameFits('Sihle Ngcobo', 'SIHLE VUSI NGCOBO'));
   assert.ok(r.certNameFits('Ntombifuthi Ngcamu', 'Ntombifuthi Nomusa Ngcamu'));
   assert.ok(r.certNameFits('Ntombifuti Ngcamu', 'Ntombifuthi Nomusa Ngcamu'), 'one typing mistake is fine');

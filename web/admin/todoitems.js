@@ -301,9 +301,15 @@ export function reqCard(x, i) {
     <div class="fin">
       <label class="check"><input type="checkbox" id="ph${i}" ${x.phoned ? 'checked' : ''}><span>I phoned the member</span></label>
       <label for="st${i}">Status</label><select id="st${i}">${['pending', 'approved', 'disputed', 'rejected'].map((s) => `<option value="${s}"${s === st ? ' selected' : ''}>${sc(s)}</option>`).join('')}</select>
-      ${st === 'pending' ? `<label for="id${i}">ID number on the death certificate</label><input id="id${i}" inputmode="numeric" maxlength="13">
+      ${st === 'pending' && x.firstApproval ? `<div class="card infocard"><p><b>First approval by ${esc(x.firstApproval.by)}</b>${x.firstApproval.at ? ', ' + esc(fmtWhen(x.firstApproval.at)) : ''}: ${esc(x.firstApproval.reason)}</p>
+        <ul class="checks bad">${(x.firstApproval.warns || []).map((c) => `<li>✗ ${esc(c)}</li>`).join('')}</ul>
+        <p class="muted">${x.firstApproval.email === S.me.email ? 'A different full admin must approve it too.' : 'Check every ✗ yourself. Choose Approved and Save to open the contribution, or Disputed / Rejected.'} Certificate no. ${esc(x.firstApproval.certNo)}, ID ending ${esc(x.firstApproval.idLast4)}.</p></div>` : ''}
+      ${st === 'pending' && !x.firstApproval ? `<label for="id${i}">ID number on the death certificate</label><input id="id${i}" inputmode="numeric" maxlength="13">
         <label for="cn${i}">Full names and surname on the death certificate</label><input id="cn${i}" autocomplete="off">
-        <label class="check"><input type="checkbox" id="sc${i}"><span>I checked with the member (needed if the names differ or a warning shows)</span></label>` : ''}
+        <label for="cno${i}">Death certificate number</label><input id="cno${i}" autocomplete="off" maxlength="24">
+        <label class="check"><input type="checkbox" id="sc${i}"><span>I checked with the member (needed if the names differ or a warning shows)</span></label>
+        <label for="rs${i}">Why approve with the ✗ above (needed if any ✗ shows; then a second full admin approves too)</label><input id="rs${i}" maxlength="200">
+        <p class="muted">Never approved: support on hold on the date of death, a death before the person was listed or before the group went live, or the joining fee not paid.</p>` : ''}
       ${st === 'approved' ? payoutPanel(x, i) + `<button class="btn alt" type="button" data-notice="${i}">Make a death notice picture</button>` : ''}
     </div>
     <label for="nt${i}">Note (optional)</label><input id="nt${i}">

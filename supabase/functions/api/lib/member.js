@@ -167,7 +167,7 @@ export const submitRequest = onCall(async (req) => {
 });
 
 /** When the member's joining fee was confirmed (for the "fully active on the date of death" check). */
-async function feePaidAt(sid, member) {
+export async function feePaidAt(sid, member) {
   const no = (member.regFee || {}).paymentNo;
   if (!no) return 0;
   const p = (await db().doc(`societies/${sid}/payments/${no}`).get()).data();
@@ -198,6 +198,9 @@ export async function fileDeathRequest(sid, bp, d, keyedBy) {
     const sameCert = (await db().collection(`societies/${sid}/requests`).where('certHash', '==', certHash).limit(20).get()).docs.map((x) => x.data());
     for (const x of sameCert) review.warn.push(`Same certificate file as ${x.no} (${x.bp}, ${x.person})`);
     if (person.id !== 'main') { const recent = checks_.addedShortlyBefore(person.addedAt, dod); if (recent) review.warn.push(recent); }
+    const renamed = checks_.renamedShortlyBefore(person, dod); if (renamed) review.warn.push(renamed);
+    const all = (await db().collection(`societies/${sid}/members`).limit(ledger.LEDGER_MAX).get()).docs.map((x) => x.data());
+    review.warn.push(...checks_.listedElsewhere(person.name, bp, all));
     const no = await nextNo(sid, 'nextRequest', 'C-');
     const path = `societies/${sid}/requests/${no}/${no} ${bp}${f.ext}`;
     await env.files.upload(path, f.buf, f.type);

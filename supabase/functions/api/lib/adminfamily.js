@@ -93,6 +93,8 @@ export const adminFamily = onCall(async (req) => {
     await withMember(sid, B, async (m, tx) => {
       const p = (m.family || []).find((x) => x.id === personId); if (!p) fail('Person not found.');
       log(sid, admin, 'Fixed spelling', `${B}: ${p.name} -> ${name}`, tx);
+      // Kept on the person: a name changed shortly before a death gets a ✗ on the support request (checks.renamedShortlyBefore).
+      if (name !== p.name) Object.assign(p, { previousName: p.name, fixedAt: new Date(), fixedBy: admin.name });
       p.name = name;
       if ((person || {}).relationship) p.relationship = String(person.relationship).slice(0, 40);
     });

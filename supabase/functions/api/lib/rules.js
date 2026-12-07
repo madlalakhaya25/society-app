@@ -415,9 +415,12 @@ function requestChecks(a) { return requestReview(a).warn; }
 /**
  * Everything the organiser should know about a death report, as warnings (✗) and passed checks (✓).
  * society.coverFrom ('YYYY-MM-DD'): the day the group went live; feePaidAt: when the joining fee was confirmed.
+ * stop (2.7.0): the warnings no admin can approve past (also in warn): support on hold on the date of death, a death before the
+ * person was on the list or before the group went live, and the joining fee not paid. Every other warning needs two admins.
  */
 function requestReview({ member, person, dod, claimantCell, society = {}, feePaidAt = 0, now = Date.now() }) {
-  const warn = [], ok = [];
+  const warn = [], ok = [], stop = [];
+  const no = (t) => { warn.push(t); stop.push(t); };
   const day = (t) => new Date(t).toISOString().slice(0, 10);
   const dodT = Date.parse(dod + 'T12:00:00+02:00');
   const added = toMs(person.addedAt);
@@ -426,20 +429,20 @@ function requestReview({ member, person, dod, claimantCell, society = {}, feePai
   if (back && dodT < back + 91 * DAY) warn.push(`Member came back after leaving on ${day(back)}, less than 3 months before the death`);
   else if (back) ok.push(`Member came back after leaving on ${day(back)}`);
   if (person.role === 'Main member') ok.push('The main member themself');
-  else if (added && dodT < added - DAY) warn.push(`Date of death is before this person was listed (${day(added)})`);
+  else if (added && dodT < added - DAY) no(`Date of death is before this person was listed (${day(added)})`);
   else if (added) ok.push(`On the family list since ${day(added)}`);
   const from = String(society.coverFrom || '');
-  if (from) { if (dod < from) warn.push(`Date of death is before the group went live (${from})`); else ok.push(`Died after the group went live (${from})`); }
+  if (from) { if (dod < from) no(`Date of death is before the group went live (${from})`); else ok.push(`Died after the group went live (${from})`); }
   if (Number(society.regFee || 0) > 0) {
-    if ((member.regFee || {}).status !== 'paid') warn.push('Joining fee not paid');
+    if ((member.regFee || {}).status !== 'paid') no('Joining fee not paid');
     else if (feePaidAt && feePaidAt > dodT + DAY) warn.push(`Joining fee was confirmed after the date of death (${day(feePaidAt)})`);
     else if (feePaidAt) ok.push(`Member fully active since ${day(feePaidAt)} (joining fee confirmed)`);
   }
   const daysLate = Math.floor((now - dodT) / DAY);
   if (daysLate > 90) warn.push(`Reported ${daysLate} days after the death (more than 90)`); else if (daysLate >= 0) ok.push(`Reported ${daysLate} day${daysLate === 1 ? '' : 's'} after the death`);
   if (person.role !== 'Main member' && claimantCell !== normCell(member.cell)) warn.push('Claimant cellphone differs from login cellphone');
-  if (member.onHold && member.onHold.since && toMs(member.onHold.since) <= dodT + DAY) warn.push(`SUPPORT WAS ON HOLD on the date of death (${member.onHold.callId || 'unpaid contribution'})`);
-  return { warn, ok };
+  if (member.onHold && member.onHold.since && toMs(member.onHold.since) <= dodT + DAY) no(`SUPPORT WAS ON HOLD on the date of death (${member.onHold.callId || 'unpaid contribution'})`);
+  return { warn, ok, stop };
 }
 
 /** Does the name on the death certificate fit the name on the list? Every word on the list must appear (allowing one typing mistake). */
