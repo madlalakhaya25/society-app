@@ -2,16 +2,19 @@
 // Plain English lines for where a payment's money goes, for the admin record form and the confirm card (rules in money.js).
 import { R } from './format.js';
 import { allocate, ROUND, MAX_ADVANCE, advanceCount, defaultItems, planFor, quickSteps } from './money.js';
-const itemName = (it) => (it === 'REG' ? 'Registration fee' : 'Contribution ' + it);
+const itemName = (it, closed) => (it === 'REG' ? 'Registration fee' : 'Contribution ' + it + (closed && closed.has(it) ? ' (closed, was owing)' : ''));
 
-/** Plain lines for a plan: what is paid, what stays unpaid, what is kept as credit. kind: ok | part | no | ahead | fund. */
-export function planLines(plan, levy) {
-  const lines = [];
+/**
+ * Plain lines for a plan: what is paid, what stays unpaid, what is kept as credit. kind: ok | part | no | ahead | fund.
+ * closedIds: contributions known to be closed (for older payments saved before plan.closed existed).
+ */
+export function planLines(plan, levy, closedIds = []) {
+  const lines = [], closed = new Set([...(plan.closed || []), ...closedIds]);
   const took = plan.took || {};
-  (plan.paid || []).forEach((it) => lines.push({ kind: 'ok', text: `${R(took[it] ?? 0)}  ${itemName(it)}` }));
+  (plan.paid || []).forEach((it) => lines.push({ kind: 'ok', text: `${R(took[it] ?? 0)}  ${itemName(it, closed)}` }));
   Object.entries(plan.short || {}).forEach(([it, rest]) => lines.push(took[it] > 0
-    ? { kind: 'part', text: `${R(took[it])}  towards ${itemName(it)}: ${R(rest)} still to pay, so it stays unpaid` }
-    : { kind: 'no', text: `${itemName(it)} not paid: ${R(rest)} still to pay` }));
+    ? { kind: 'part', text: `${R(took[it])}  towards ${itemName(it, closed)}: ${R(rest)} still to pay, so it stays unpaid` }
+    : { kind: 'no', text: `${itemName(it, closed)} not paid: ${R(rest)} still to pay` }));
   const l = Number(levy || 0), c = Number(plan.credit || 0);
   if (c > 0) {
     const n = l > 0 && c % l === 0 ? c / l : 0;
