@@ -155,7 +155,7 @@ const MORE = [
   // These move in the next release (Add a member and Listed twice to Find and To do; the report and deposits into Money).
   ['Members and money', [['add', 'Add a member', 'fin'], ['dups', 'Listed twice', 'all'], ['report', 'Monthly report', 'fin'], ['deposits', 'Bank deposits', 'all']]],
   ['My settings', [['pin', 'Change my PIN', 'all'], ['look', 'Colours', 'all']]],
-  ['For members', [['notice', 'Member notice', 'all'], ['helpcell', 'Help number for members', 'fin']]],
+  ['For members', [['notice', 'Member notice', 'all'], ['helpcell', 'Help number', 'fin']]],
   ['Owner', [['admins', 'Admins and PINs', 'owner'], ['popiastats', 'Privacy and rules', 'owner'], ['usage', 'Insights', 'owner'], ['tools', 'Repair tools', 'fin']]],
 ];
 const mayOpen = (who) => who === 'all' || (who === 'fin' && full()) || (who === 'owner' && S.me.owner);

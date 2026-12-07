@@ -153,7 +153,7 @@ function weekBoxes(text) {
 function problemsHtml(rows) {
   const sys = rows.filter((r) => r.kind === 'error' || r.kind === 'browser' || (!r.kind && !r.code)).length, ref = rows.length - sys;
   const TAG = { 'permission-denied': 'Not allowed', unauthenticated: 'Signed out', 'invalid-argument': 'Bad details', 'failed-precondition': 'Rule', 'resource-exhausted': 'Locked', 'not-found': 'Not found', 'already-exists': 'Already there', internal: 'System error', browser: 'Seen on the page' };
-  return `<details class="card fold" id="ins-prob"><summary><h2>Problems and refused requests <span class="chip ${sys ? 'warn' : 'ok'}">${sys} errors · ${ref} refused</span></h2></summary>
+  return `<details class="card fold" id="ins-prob"><summary><h2>Problems <span class="chip ${sys ? 'warn' : 'ok'}">${sys} errors · ${ref} refused</span></h2></summary>
     <p class="muted">Members and admins were shown a friendly message each time. "Not allowed" is usually a wrong BP number, cellphone or secret code, or a sign-in that ran out. A "System error" is a fault: tell the owner if it keeps coming back. Nothing here includes codes or PINs.</p>
     ${rows.length ? rows.map((r) => `<div class="urow"><span><b>${esc(fmtWhen(r.at))}</b> · ${esc(TAG[r.code] || (r.kind === 'error' ? 'System error' : 'Refused'))}${r.fn ? ' · ' + esc(r.fn) : ''}<br>
       <span class="muted">${esc(r.who || '')}${r.what ? ' · ' + esc(r.what) : ''}<br>${esc(r.message || '')}</span></span></div>`).join('') : '<p class="muted">Nothing yet. All good.</p>'}</details>`;
