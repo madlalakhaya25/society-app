@@ -11,10 +11,10 @@ const BASE = process.env.BASE || 'http://127.0.0.1:8770';
 const fails = [];
 const ok = (cond, msg) => { if (!cond) { fails.push(msg); console.log('FAIL: ' + msg); } else console.log('ok: ' + msg); };
 
-const go = (pg, v) => pg.evaluate((v) => {
-  const b = document.createElement('button'); b.dataset.go = v; b.style.display = 'none';
+const go = (pg, v, extra = {}) => pg.evaluate(([v, extra]) => {
+  const b = document.createElement('button'); b.dataset.go = v; Object.assign(b.dataset, extra); b.style.display = 'none';
   document.body.appendChild(b); b.click(); b.remove();
-}, v);
+}, [v, extra]);
 const seen = (pg, sel) => pg.waitForSelector(sel, { timeout: 4000 }).then(() => true, () => false);
 
 (async () => {
@@ -55,26 +55,41 @@ const seen = (pg, sel) => pg.waitForSelector(sel, { timeout: 4000 }).then(() => 
   await go(s, 'pay'); await seen(s, '#v-pay:not(.hide)');
   await s.goBack(); ok(await seen(s, '#v-home:not(.hide)'), "member: the phone's Back button on the pay screen returns to the start page");
 
-  // Admin, signed in.
+  // Admin, signed in: lands on To do (2.10.0: there is no Home). To do, Find, Money and More are the bottom bar and have no
+  // Back button; every list and inner screen has one.
   const a = await make(() => { localStorage.setItem('adminSession', JSON.stringify({ access: 'x', refresh: 'y', exp: Date.now() + 864e5, email: 'owner@example.com' })); });
-  await a.goto(`${BASE}/admin/index.html`); await a.waitForTimeout(1200);
-  for (const v of ['todo', 'find', 'calls', 'quick', 'report', 'log', 'add', 'admins', 'dups', 'deposits', 'ledger', 'usage', 'pin', 'popiastats', 'notice', 'tools', 'reconcile', 'look', 'how', 'more']) {
+  await a.goto(`${BASE}/admin/index.html`);
+  ok(await seen(a, '#todorows .today, #todorows .alldone'), 'admin: signing in lands on To do, with its rows');
+  ok(await a.$('#botnav [data-nav="home"]') === null, 'admin: there is no Home button on the bottom bar');
+  for (const t of ['payments', 'approvals', 'requests', 'codes', 'credits', 'doubles', 'notseen', 'onward']) {
+    await go(a, 'todo', { tab: t }); await a.waitForTimeout(500);
+    ok(await a.$('#app .back') !== null && await a.$('#todonext') !== null, `admin: the To do list ${t} has a Back button and the next-list button`);
+  }
+  for (const v of ['quick', 'log', 'add', 'admins', 'ledger', 'usage', 'pin', 'popiastats', 'notice', 'tools', 'reconcile', 'look', 'how']) {
     await go(a, v); await a.waitForTimeout(500);
     ok(await a.$('#app .back') !== null, `admin: ${v} page has a Back button`);
   }
-  // Screens taken away in 2.9.0 still open the nearest screen, so old links and Back keep working.
-  for (const [v, sel, what] of [['send', '#fq', 'Find'], ['week', '#ins-prob', 'Insights'], ['errors', '#ins-prob', 'Insights'], ['ideas', '#out', 'More'], ['bank', '#mc-f', 'Money check']]) {
+  // A row on To do opens its list; Back on the list returns to the rows.
+  await go(a, 'todo'); await seen(a, '#todorows .today');
+  await a.click('#todorows [data-tab="payments"]'); ok(await seen(a, '#todolist .card.pay'), 'admin: a To do row opens its list');
+  await a.click('#app .back'); ok(await seen(a, '#todorows .today'), 'admin: Back on a To do list returns to the rows');
+  // Old screen names (2.9.0 and 2.10.0) still open the place where that job is now, so old links and Back keep working.
+  for (const [v, sel, what] of [['home', '#todorows', 'To do'], ['send', '#fq', 'Find'], ['week', '#ins-prob', 'Insights'], ['errors', '#ins-prob', 'Insights'], ['ideas', '#out', 'More'],
+    ['bank', '#mc-f', 'the bank statement check'], ['reg', '.chip2.on[data-filter="fee"]', 'Find with Fee not paid on'], ['nofam', '.chip2.on[data-filter="nofam"]', 'Find with No family list on'],
+    ['paused', '.chip2.on[data-filter="paused"]', 'Find with Paused on'], ['dups', '#todolist h2.sec, #todolist .empty', 'Possible doubles'], ['deposits', '#dep', 'the bank money under the bank statement check'],
+    ['report', '#lg-month:not(.hide)', 'the ledger by month'], ['money', '.curcall, #app h1', 'Money']]) {
     await go(a, v); ok(await a.waitForSelector(sel, { state: 'attached', timeout: 4000 }).then(() => true, () => false), `admin: the old ${v} screen opens ${what}`);
   }
   // More is a bottom-bar button with the menu in groups, and Sign out at the end.
-  await go(a, 'home'); await a.waitForTimeout(400);
+  await go(a, 'todo'); await a.waitForTimeout(400);
   await a.click('#botnav [data-go="more"]'); ok(await seen(a, '#app h2.mg') && await seen(a, '#out'), 'admin: More opens from the bottom bar, in groups, with Sign out');
   await a.click('#app [data-go="pin"]'); await seen(a, '#pn-go'); await a.click('#app .back'); ok(await seen(a, '#app h2.mg'), 'admin: Back on a screen opened from More returns to More');
-  await go(a, 'home'); await a.waitForTimeout(400);
-  await go(a, 'find'); await a.waitForSelector('#fq', { timeout: 4000 }).catch(() => {});
-  await go(a, 'calls'); await a.waitForTimeout(500);
-  await a.goBack(); ok(await seen(a, '#fq'), "admin: the phone's Back button returns from Contributions to Find");
-  await a.goBack(); ok(await seen(a, '#hq'), "admin: the phone's Back button returns from Find to Home");
+  // The phone's Back button: To do, then Find, then Money; Back returns to Find, then to To do.
+  await go(a, 'todo'); await seen(a, '#todorows');
+  await a.click('#botnav [data-go="find"]'); await a.waitForSelector('#fq', { timeout: 4000 }).catch(() => {});
+  await a.click('#botnav [data-go="calls"]'); await a.waitForTimeout(500);
+  await a.goBack(); ok(await seen(a, '#fq'), "admin: the phone's Back button returns from Money to Find");
+  await a.goBack(); ok(await seen(a, '#todorows'), "admin: the phone's Back button returns from Find to To do");
 
   // Money check: a made-up statement (read by a stand-in for the PDF reader) against the made-up app figures.
   const ROWS = [

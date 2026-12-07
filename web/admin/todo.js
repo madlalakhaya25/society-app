@@ -1,44 +1,96 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
-// To do: the tabs, payments on a laptop, swipe to confirm with 5 seconds to undo, live counts and
-// the tab title, Home charts, and keyboard shortcuts on a computer.
-import { esc, R } from './format.js';
+// To do, the first screen (2.10.0): the rows of work with their counts, each list with a button to the next one, payments on a
+// laptop, swipe to confirm with 5 seconds to undo, live counts and the tab title, and keyboard shortcuts on a computer.
+import { esc, R, first } from './format.js';
 import { S, full, $ } from './state.js';
-import { view, back, loadTodo, toast, empty, run, paintNavBadge } from './shell.js';
+import { view, back, busy, loadTodo, loadExtras, toast, empty, run, paintNavBadge } from './shell.js';
 import { dblList, loadThumbs, autoReadProofs, payCard, codeCard, creditCard, reqCard, askSure, addThanks, checkingNow, appCard, checkingMarks, closeLightbox, claimFor, releaseClaim } from './todoitems.js';
+import { guardHtml, wireGuard, reloadSociety, notSeenHtml, sameHtml, onwardHtml, listedHtml, certsNote } from './alerts.js';
+import { todoRows, waitingCount, nextList, FIN_LISTS, TODO_ROWS } from './adminnav.js';
 import { findView } from './members.js';
 
 /* ---------- to do ---------- */
+const ICON = { payments: 'i-pay', approvals: 'i-family', requests: 'i-candle', codes: 'i-chat', credits: 'i-coins', doubles: 'i-dups', notseen: 'i-bank', onward: 'i-receipt' };
+const LISTS = TODO_ROWS.map((r) => r[0]);
+/** The rows as this admin sees them (money rows only for full admins). */
+export const rowsNow = () => todoRows(S.todo, S.extra, full());
+/**
+ * To do. With no list: the rows of work (the first screen). With a list (payments, approvals, requests, codes, credits, doubles,
+ * notseen, onward): that list, then a button to the next one.
+ */
 export async function todoView(tab) {
-  S.tab = !full() && tab === 'payments' ? 'approvals' : tab || S.tab;
-  view(`<section>${back()}<h1>To do</h1><div class="tabs">
-    <button type="button" class="fin" data-tab="payments">Payments</button><button type="button" data-tab="approvals">Family</button><button type="button" data-tab="requests">Support</button><button type="button" class="fin" data-tab="codes">Codes</button></div>
-    <div id="thanksbox" aria-live="polite"></div><div id="todolist"><div class="skel"><i></i><i></i><i class="s"></i></div></div></section>`);
+  S.tab = LISTS.includes(tab) && (full() || !FIN_LISTS.includes(tab)) ? tab : '';
+  if (!S.tab) { S.filter = ''; return rowsView(); } // as Home did, the first screen clears the Find filter
+  const label = TODO_ROWS.find((r) => r[0] === S.tab)[1];
+  view(`<section>${back()}<h1>${esc(label)}</h1>
+    <div id="thanksbox" aria-live="polite"></div><div id="todolist"><div class="skel"><i></i><i></i><i class="s"></i></div></div><div id="todonext"></div></section>`);
   S.cur = 'todo';
-  await loadTodo().catch((e) => toast(e.message));
+  const extras = ['doubles', 'notseen', 'onward'].includes(S.tab);
+  await Promise.all([loadTodo(), extras ? loadExtras() : null]).catch((e) => toast(e.message));
   renderTodo();
 }
+/** Today's date in words, for the greeting: "Monday 7 December". */
+function todayWords() {
+  const d = new Date();
+  return `${['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][d.getDay()]} ${d.getDate()} ${['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][d.getMonth()]}`;
+}
+/** The first screen: greeting, how many things wait, "Start with the next one", and a row for each list with something in it. */
+async function rowsView() {
+  view(`<section><h1>Hello, ${esc(first(S.me.name))}</h1><p class="muted lead0" id="todowait">${esc(todayWords())}</p><div id="todorows"><div class="skel" aria-hidden="true"><i></i><i></i><i class="s"></i></div></div></section>`);
+  S.cur = 'todo';
+  busy(true);
+  try { await Promise.all([loadTodo(), loadExtras(), reloadSociety()]); } catch (e) { toast(e.message); } finally { busy(false); }
+  paintRows();
+}
+/** Draw the rows again (after a refresh, or when another admin dealt with something). */
+function paintRows() {
+  const box = $('todorows'); if (!box) return;
+  const rows = rowsNow(), n = waitingCount(rows), next = nextList(rows);
+  $('todowait').textContent = `${todayWords()} · ${n ? `${n} ${n === 1 ? 'thing is' : 'things are'} waiting` : 'nothing is waiting'}`;
+  const row = (r) => `<button type="button" data-go="todo" data-tab="${r.key}"><span class="tic" aria-hidden="true"><svg class="i"><use href="#${ICON[r.key]}"/></svg></span><span class="tl">${esc(r.label)}${r.sub ? `<small>${esc(r.sub)}</small>` : ''}</span><span class="badge">${r.n}</span></button>`;
+  const a = (S.extra && S.extra.alerts) || null;
+  box.innerHTML = `${guardHtml()}
+    ${next ? `<button class="btn" type="button" data-go="todo" data-tab="${next}">Start with the next one ›</button>` : `<div class="card alldone"><span class="adk" aria-hidden="true">🎉</span><div><b>All done for today</b><p class="muted" style="margin:2px 0 0">Nothing is waiting. Thank you, ${esc(first(S.me.name))}.</p></div></div>`}
+    <div class="today">${rows.filter((r) => r.n).map(row).join('')}</div>
+    ${full() ? certsNote(a) : ''}`;
+  wireGuard(rowsView);
+}
 export function renderTodo() {
-  // The Credit tab is only there while credit changes wait for a second admin.
-  const tabs = document.querySelector('.tabs');
-  if (tabs && full() && (S.todo.credits || []).length && !tabs.querySelector('[data-tab="credits"]')) tabs.insertAdjacentHTML('beforeend', '<button type="button" class="fin" data-tab="credits">Credit</button>');
-  // The Doubles tab: payments that may be the same money recorded twice, and those already dealt with.
-  if (tabs && full() && ((S.todo.doubles || []).length || (S.dblDone || []).length || S.tab === 'doubles') && !tabs.querySelector('[data-tab="doubles"]')) tabs.insertAdjacentHTML('beforeend', '<button type="button" class="fin" data-tab="doubles">Doubles</button>');
-  document.querySelectorAll('.tabs button').forEach((b) => {
-    const k = b.getAttribute('data-tab'), n = k === 'codes' ? openCodes().length : (S.todo[k] || []).length;
-    b.classList.toggle('on', k === S.tab);
-    b.innerHTML = b.textContent.replace(/\d+$/, '').trim() + ` <span class="tc ${n ? '' : 'zero'}">${n}</span>`;
-  });
-  const list = S.todo[S.tab] || [], box = $('todolist');
+  const box = $('todolist');
   if (!box) return; // the admin moved to another page while the list was loading
-  if (!list.length && S.tab !== 'doubles') { box.innerHTML = empty(); return; }
+  paintNext();
+  if (S.tab === 'doubles') { box.classList.remove('splitmode'); box.innerHTML = doublesHtml(); return; }
+  if (S.tab === 'notseen' || S.tab === 'onward') { const a = (S.extra && S.extra.alerts) || {}; box.innerHTML = (S.tab === 'notseen' ? notSeenHtml(a) : onwardHtml(a)) || empty(); return; }
+  const list = S.todo[S.tab] || [];
+  if (S.tab === 'codes' ? !openCodes().length : !list.length) { box.innerHTML = empty(); return; }
   if (S.tab === 'approvals') { box.innerHTML = appGroups(list); return; }
-  if (S.tab === 'doubles') { box.classList.remove('splitmode'); box.innerHTML = dblList(list); return; }
   box.classList.toggle('splitmode', S.tab === 'payments' && wide());
   const onBank = S.tab === 'payments' ? seenToConfirm() : [];
-  const bankBar = onBank.length ? `<div class="card onbankbar"><p><b>${onBank.length} ${onBank.length === 1 ? 'payment is' : 'payments are'} in the bank</b>: seen on the statement in the money check.</p><button class="btn" type="button" id="seen-go">Confirm the ${onBank.length} on the statement</button></div>` : '';
+  const bankBar = onBank.length ? `<div class="card onbankbar"><p><b>${onBank.length} ${onBank.length === 1 ? 'payment is' : 'payments are'} in the bank</b>: seen on the statement in the bank statement check.</p><button class="btn" type="button" id="seen-go">Confirm the ${onBank.length} on the statement</button></div>` : '';
   if (S.tab === 'payments' && wide()) { box.innerHTML = bankBar + paySplit(list); seenWire(); loadThumbs(); autoReadProofs(); return; }
   box.innerHTML = bankBar + list.map((x, i) => (S.tab === 'payments' ? payCard(x, i) : S.tab === 'codes' ? codeCard(x, i) : S.tab === 'credits' ? creditCard(x, i) : reqCard(x, i))).join('');
   if (S.tab === 'payments') { seenWire(); loadThumbs(); autoReadProofs(); }
+}
+/** At the end of each list: a button to the next list with something waiting (this replaces the row of tabs). */
+function paintNext() {
+  const box = $('todonext'); if (!box) return;
+  const rows = rowsNow(), next = nextList(rows, S.tab), r = rows.find((x) => x.key === next);
+  box.innerHTML = r ? `<button class="btn alt" type="button" data-go="todo" data-tab="${r.key}">Next: ${esc(r.label)} (${r.n}) ›</button>`
+    : `<p class="muted">Nothing else is waiting.</p><button class="btn alt" type="button" data-go="todo">Back to To do</button>`;
+}
+/**
+ * Possible doubles (2.10.0): one list in three parts. Money recorded twice (full admins), people on two family lists (every
+ * admin; was "Listed twice" in More) and main members who may be the same person (full admins; was a warning on Home).
+ */
+function doublesHtml() {
+  const a = (S.extra && S.extra.alerts) || {}, d = (S.extra && S.extra.dups) || { pairs: [], total: 0 };
+  const money = S.todo.doubles || [], same = full() ? a.same || [] : [];
+  const head = (t, n) => `<h2 class="sec">${esc(t)} <small>${n}</small></h2>`;
+  const parts = [];
+  if (full() && (money.length || (S.dblDone || []).length)) parts.push(head('Money recorded twice', money.length) + dblList(money));
+  if (d.pairs.length) parts.push(head('People on two family lists', d.total || d.pairs.length) + listedHtml(d));
+  if (same.length) parts.push(head('Possible same person', same.length) + sameHtml(same));
+  return parts.join('') || empty('No possible doubles right now.');
 }
 /** Waiting payments the bank statement shows arrived, that this admin may confirm (not cash they recorded themselves). Payments
  * Claude (the robot) matched are left out: a person opens each of those. */
@@ -207,21 +259,16 @@ function decideAppGroup(bp) {
 
 /* ---------- live counts, tab title, dark-mode-safe charts ---------- */
 export const openCodes = () => S.todo.codes.filter((c) => !c.sent);
-export const todoCount = () => S.todo.payments.length + S.todo.approvals.length + S.todo.requests.length + openCodes().length + (S.todo.credits || []).length;
-export function updateTitle() { const n = S.me ? todoCount() : 0; document.title = (n ? `(${n}) ` : '') + (S.name || 'Admin') + ' · Admin'; paintNavBadge(); }
-function paintBadges() {
-  document.querySelectorAll('.today [data-tab]').forEach((b) => {
-    const n = b.dataset.tab === 'codes' ? openCodes().length : (S.todo[b.dataset.tab] || []).length, g = b.querySelector('.badge'); if (!g) return;
-    g.textContent = n; g.classList.toggle('zero', !n); b.classList.toggle('is-zero', !n);
-  });
-}
+/** Everything waiting: the same sum as the rows on To do (the bottom-bar number and the tab title). */
+export const todoCount = () => (S.me ? waitingCount(rowsNow()) : 0);
+export function updateTitle() { const n = todoCount(); document.title = (n ? `(${n}) ` : '') + (S.name || 'Admin') + ' · Admin'; paintNavBadge(); }
 setInterval(async () => {
-  if (!S.me || document.hidden || U || drag || !['home', 'todo'].includes(S.cur)) return;
+  if (!S.me || document.hidden || U || drag || S.cur !== 'todo') return;
   try {
     const before = todoCount(), marks = checkingMarks();
     await loadTodo();
-    if (S.cur === 'home') paintBadges();
-    else if (S.cur === 'todo' && !($('todolist') && $('todolist').contains(document.activeElement))) {
+    if (!S.tab) paintRows();
+    else if (!($('todolist') && $('todolist').contains(document.activeElement))) {
       // Redraw when new items arrive, or when another admin starts or stops checking a payment.
       if (todoCount() !== before) { renderTodo(); toast('New items to check'); } else if (checkingMarks() !== marks) renderTodo();
     }
@@ -241,19 +288,16 @@ export function barsSvg(items, fmt = (v) => String(v)) {
     return `<rect x="${cx - bw / 2}" y="${H - 24 - h}" width="${bw}" height="${Math.max(h, 1)}" rx="4" class="bar1"/><text x="${cx}" y="${H - 8}" text-anchor="middle" class="ax">${esc(x.l)}</text><text x="${cx}" y="${H - 28 - h}" text-anchor="middle" class="val">${esc(fmt(x.v))}</text>`;
   }).join('')}</svg>`;
 }
-/** The registration-fee ring in the Numbers strip on the home page. */
-export function homeCharts(s) {
-  const pct = s.all ? Math.round(100 * s.fee / s.all) : 0;
-  return `<div class="stat chartcard wide" id="charts"><div class="ring-row" style="margin:0">${ring(pct)}<div><div class="n">${s.fee}</div><div class="l">Registration fee paid (of ${s.all})</div></div></div></div>`;
-}
-
 /* ---------- keyboard shortcuts (computer) ---------- */
 document.addEventListener('keydown', (ev) => {
   if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
   const t = ev.target, typing = t && /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName);
   if (ev.key === 'Escape') { closeLightbox(); const h = $('kbhelp'); if (h) h.remove(); return; }
   if (typing || !S.me) return;
-  if (ev.key === '/') { ev.preventDefault(); if ($('hq')) $('hq').focus(); else if ($('fq')) $('fq').focus(); else findView(''); return; }
+  if (ev.key === '/') { // Find a member: opens Find (through the bottom bar, so Back works) and puts the cursor in the search box
+    ev.preventDefault(); if (!$('fq')) { const nb = document.querySelector('#botnav [data-go="find"]'); if (nb) nb.click(); else findView(''); }
+    if ($('fq')) $('fq').focus(); return;
+  }
   if (ev.key === '?') { const h = $('kbhelp'); if (h) return h.remove(); const d = document.createElement('div'); d.id = 'kbhelp'; d.className = 'card';
     d.innerHTML = '<h2 style="margin-top:0">Keyboard shortcuts</h2><p><kbd>/</kbd> Find a member</p><p><kbd>C</kbd> Confirm or approve (on a laptop: the payment shown)</p><p><kbd>R</kbd> Reject</p><p><kbd>↑</kbd> <kbd>↓</kbd> Another payment (laptop)</p><p><kbd>Z</kbd> Undo</p><p><kbd>Esc</kbd> Close this or a picture</p><p><kbd>?</kbd> Show or hide this</p>'; document.body.appendChild(d); return; }
   const k = ev.key.toLowerCase();

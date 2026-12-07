@@ -130,7 +130,7 @@ function payWarn(x) {
   return lines.length ? `<div class="warn dbl">${lines.map((t) => '⚠ ' + t).join('<br>')}</div>` : ''; // one box: the card must stay under 700px
 }
 export function payCard(x, i) {
-  // What a slip says is kept on the payment once read (here, or in Record proofs): show it without reading again.
+  // What a slip says is kept on the payment once read (here, or in Record a payment): show it without reading again.
   if (!x.read && x.proofRead && Array.isArray(x.proofRead.amounts)) x.read = { refs: [], dates: [], times: [], ...x.proofRead };
   const isImg = x.file && !/\.pdf(\?|$)/i.test(x.file);
   // No proof yet (recorded from the statement, or sent without one): a full admin can add it, for example a picture of the bank line.

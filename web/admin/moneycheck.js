@@ -1,12 +1,13 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
-// The bank statement: the money check (2.9.0: the separate "Match bank statement" screen in To do is gone; the money check
-// already marks the waiting payments it finds "in the bank", and To do confirms those in one go).
+// Check the bank statement (Money): one screen for the statement (2.10.0). The money check compares the statement with the
+// app and marks the waiting payments it finds "in the bank" (To do confirms those in one go; 2.9.0 took away the separate
+// "Match bank statement"), and under it sit the bank lines not linked to a member (was "Bank deposits" in More).
 import { esc, fmtDate, R, methodLabel } from './format.js';
 import { parseStatement, lineKey } from './reconcile.js';
 import { recordForm } from './record.js';
-import { home } from './app.js';
+import { todoView } from './todo.js';
 import { full, $ } from './state.js';
-import { busy, toast, view, back, roster, run, kv } from './shell.js';
+import { busy, toast, view, backMoney, roster, run, kv, empty } from './shell.js';
 import { askSure, askText, recDeps } from './todoitems.js';
 import { downloadCsv } from './members.js';
 
@@ -33,14 +34,19 @@ async function pdfRows(file) {
     return out;
   } finally { busy(false); }
 }
-/* ---------- money check: the bank statement against what the app records ---------- */
-/** Read-only. Only "Mark as seen" saves anything (a note on each payment); the statement itself is never saved or sent. */
-export async function reconcileView() {
-  if (!full()) return home();
-  view(`<section>${back()}<h1>Money check</h1>
-    <div class="card"><p>Compare your bank statement with what the app records. Nothing changes unless you tap "Mark as seen" at the end.</p>
-    <p class="muted">The statement is read on this phone. Its lines are sent to compare them with the app, and they are not saved. Use the Capitec statement PDF.</p>
-    <label for="mc-f" class="mini alt" style="display:inline-flex;margin-top:8px">Choose the statement PDF</label><input id="mc-f" type="file" accept="application/pdf,.pdf" class="sr-only"></div><div id="mc-out"></div></section>`);
+/* ---------- check the bank statement: the statement against what the app records ---------- */
+/**
+ * Read-only. Only "Save this check" saves anything (a note on each payment); the statement itself is never saved or sent.
+ * at 'deposits': open at the bank lines not linked to a member (an old link to Bank deposits).
+ */
+export async function reconcileView(at) {
+  if (!full()) return todoView();
+  view(`<section>${backMoney()}<h1>Check the bank statement</h1>
+    <div class="card"><p>Choose the Capitec statement PDF. The app compares it with what it records, and marks the waiting payments it finds "in the bank", so To do can confirm them in one go. Nothing changes until you tap "Save this check" at the end.</p>
+    <p class="muted">The statement is read on this phone. Its lines are sent to compare them with the app, and they are not saved.</p>
+    <label for="mc-f" class="mini alt" style="display:inline-flex;margin-top:8px">Choose the statement PDF</label><input id="mc-f" type="file" accept="application/pdf,.pdf" class="sr-only"></div><div id="mc-out"></div>
+    <div id="dep"><div class="skel" aria-hidden="true"><i></i><i class="s"></i></div></div></section>`);
+  depositsBox().then(() => { if (at === 'deposits' && $('dep')) $('dep').scrollIntoView({ block: 'start' }); });
   $('mc-f').onchange = async () => {
     const f = $('mc-f').files[0]; if (!f) return;
     try {
@@ -93,7 +99,7 @@ function renderMoney(res, parsed, fig) {
     <div class="row tools"><button class="btn alt" type="button" id="mc-csv">Download the work list (Excel)</button>
     ${res.matched.length || (res.waitSeen || []).length ? `<button class="btn" type="button" id="mc-seen">Save this check (${res.matched.length + g.W.length} matched lines)</button>` : ''}</div>
     <p class="muted">"Save this check" remembers the matched lines and marks their payments as seen, so the next check only shows what is new. "Dealt with…" saves your note on one line. Nothing about the money changes.</p>`;
-  $('mc-csv').onclick = () => downloadCsv('Money check', ['Group', 'Date', 'Bank line or app record', 'Amount (R)', 'BP number', 'Member', 'What the app has', 'What to do'], worklist);
+  $('mc-csv').onclick = () => downloadCsv('Bank statement check', ['Group', 'Date', 'Bank line or app record', 'Amount (R)', 'BP number', 'Member', 'What the app has', 'What to do'], worklist);
   if ($('mc-seen')) $('mc-seen').onclick = async () => {
     const wait = res.waitSeen || [], nos = [...res.seen, ...wait];
     if (!(await askSure(`Remember ${res.matched.length} matched lines and mark ${nos.length} payments as seen on the statement?${wait.length ? ` ${wait.length} of them still wait for a check: To do will show they are in the bank.` : ''}`, 'Save this check'))) return;
@@ -151,4 +157,40 @@ function renderMoney(res, parsed, fig) {
     const x = item(b.dataset.mcundo); if (!x) return;
     run('adminSettleLines', { undo: x.key }, 'Saving…').then(() => { b.closest('.mcrow').innerHTML = '<p class="muted">Back on the list from the next check.</p>'; }, (e) => toast(e.message));
   }; });
+}
+
+/* ---------- money in the bank not linked to a member (was "Bank deposits" in More) ---------- */
+const DEP_SHOWN = 5;
+/** The bank lines we could not tie to a member. Linking one files a payment to check, and a different admin confirms it. */
+async function depositsBox(all = false) {
+  let r;
+  try { r = await run('adminDeposits', {}, false); } catch (e) { r = null; }
+  const box = $('dep'); if (!box) return;
+  if (!r) { box.innerHTML = '<h2 class="sec">Money in the bank not linked to a member</h2><p class="err">Could not load. Please try again.</p><button class="btn alt" type="button" id="dp-again">Try again</button>'; $('dp-again').onclick = () => depositsBox(all); return; }
+  const card = (d) => `<div class="card dep"><p><b>R${esc(d.amount)}</b> · ${esc(d.date)}<br><span class="muted">${esc(d.desc)}</span></p>
+    ${d.hint ? `<p class="muted">Could be: ${esc(d.hint)}</p>` : ''}
+    <div class="dupact"><button class="btn" type="button" data-link="${esc(d.id)}">Link to member</button>
+    <button class="btn alt" type="button" data-aside="${esc(d.id)}">Not a member payment</button></div></div>`;
+  const shown = all ? r.open : r.open.slice(0, DEP_SHOWN);
+  box.innerHTML = `<h2 class="sec">Money in the bank not linked to a member <small>${r.open.length}</small></h2>
+    <p class="muted">Money on the bank statement that we could not tie to a member: ${R(r.total)} waiting, ${r.done} dealt with. Linking one files a payment to check, and a different admin confirms it.</p>
+    ${r.open.length ? shown.map(card).join('') : empty('Nothing is waiting.')}
+    ${r.open.length > shown.length ? `<button class="btn alt" type="button" id="dp-all">Show ${r.open.length - shown.length} more</button>` : ''}
+    <details class="card fold"><summary><h2>Add a deposit</h2></summary>
+      <label>Date<input id="dp-d" type="date"></label><label>Amount (R)<input id="dp-a" inputmode="decimal"></label>
+      <label>Description (as on the statement)<input id="dp-t" maxlength="120"></label><button class="btn" type="button" id="dp-go">Add</button></details>`;
+  const again = () => depositsBox(all);
+  if ($('dp-all')) $('dp-all').onclick = () => depositsBox(true);
+  box.querySelectorAll('[data-link]').forEach((b) => { b.onclick = () => {
+    const id = b.dataset.link, d = r.open.find((x) => x.id === id); if (!d) return;
+    const f = document.createElement('div'); b.replaceWith(f);
+    recordForm(f, { askBp: true, fixed: { amount: d.amount, date: d.date }, saveLabel: 'Link to this member',
+      save: (x) => run('adminDepositAssign', { id, bp: x.bp, items: x.items }, 'Saving…'), done: () => setTimeout(again, 1500) }, recDeps);
+    f.querySelector('input').focus();
+  }; });
+  box.querySelectorAll('[data-aside]').forEach((b) => { b.onclick = async () => {
+    const reason = await askText('Set this deposit aside', { label: 'Why? (kept in the activity log)', ok: 'Set aside' }); if (!reason) return;
+    run('adminDepositAssign', { id: b.dataset.aside, ignore: true, reason }, 'Saving…').then(() => { toast('Set aside'); again(); }, (e) => toast(e.message));
+  }; });
+  $('dp-go').onclick = () => run('adminDepositAdd', { date: $('dp-d').value, amount: Number($('dp-a').value), desc: $('dp-t').value }, 'Saving…').then(() => { toast('Added'); again(); }, (e) => toast(e.message));
 }

@@ -108,23 +108,25 @@ function audit() {
 
   // Admin, signed in as a full admin (the session is fake; every server call is answered by mock.js).
   const a = await make(() => { localStorage.setItem('adminSession', JSON.stringify({ access: 'x', refresh: 'y', exp: Date.now() + 864e5, email: 'owner@example.com' })); });
-  await a.goto(`${BASE}/admin/index.html`); await a.waitForTimeout(1200); await shot(a, 'a-home');
-  for (const v of ['todo', 'find', 'reg', 'nofam', 'paused', 'calls', 'quick', 'report', 'log', 'add', 'admins', 'dups', 'deposits', 'ledger', 'usage', 'pin', 'popiastats', 'notice', 'tools', 'reconcile', 'look', 'how', 'more']) {
+  // 2.10.0: signing in lands on To do (the rows); Home is gone. reg, nofam and paused are Find filters, report is the ledger
+  // "By month", deposits are under the bank statement check: the old names still open those places.
+  await a.goto(`${BASE}/admin/index.html`); await a.waitForTimeout(1200); await shot(a, 'a-todo');
+  for (const v of ['find', 'reg', 'nofam', 'paused', 'calls', 'quick', 'report', 'log', 'add', 'admins', 'deposits', 'ledger', 'usage', 'pin', 'popiastats', 'notice', 'tools', 'reconcile', 'look', 'how', 'more']) {
     await go(a, v); await a.waitForTimeout(700); await shot(a, 'a-' + v);
   }
   // Insights with the problems list open (it was its own screen before 2.9.0).
   await go(a, 'usage'); await a.waitForTimeout(700); await a.evaluate(() => { const d = document.getElementById('ins-prob'); if (d) d.open = true; }); await shot(a, 'a-usage-problems');
-  // Record proofs: search, pick a member, the form appears.
+  // Record a payment: search, pick a member, the form appears.
   // Money ledger, owner: "Money added as credit" lists what can be added.
   await go(a, 'ledger'); await a.waitForTimeout(700); await a.evaluate(() => { const d = document.getElementById('lg-cr'); if (d) d.open = true; });
   await a.click('#lg-crf').catch(() => {}); await a.waitForTimeout(400); await shot(a, 'a-ledger-credits');
   await go(a, 'quick'); await a.waitForTimeout(500); await a.fill('#qk-q', '101'); await a.waitForTimeout(200);
   await a.click('[data-qk]').catch(() => {}); await a.waitForTimeout(300); await shot(a, 'a-quick-form');
-  // Record proofs from a slip (made-up, tests/screens/slip.png): read on the page, the member suggested, the form filled in.
+  // Record a payment from a slip (made-up, tests/screens/slip.png): read on the page, the member suggested, the form filled in.
   await go(a, 'quick'); await a.waitForTimeout(500); await a.setInputFiles('#qk-f', require('path').join(__dirname, 'slip.png'));
   await a.waitForSelector('#qk-x', { timeout: 60000 }).catch(() => {}); await a.waitForTimeout(300); await shot(a, 'a-quick-slip');
   await a.click('[data-qkyes]').catch(() => {}); await a.waitForTimeout(600); await shot(a, 'a-quick-slip-form');
-  await go(a, 'todo'); await a.waitForTimeout(600);
+  await go(a, 'todo', { tab: 'payments' }); await a.waitForTimeout(600);
   // A payment card (thumbnail, details, Reject, Slide to confirm) must fit on one screen, and the proof picture must load.
   // The picture loads after the page (a few at a time), so wait for it rather than for a fixed time; slow CI machines need longer.
   await a.waitForSelector('.pthumb img', { timeout: 8000 }).catch(() => {});
@@ -144,7 +146,7 @@ function audit() {
     else console.log('ok: laptop payments: list and chosen payment, arrow keys, R with undo');
   }
   // Pictures to share: the death notice (approved request C-0006) and the contribution progress card.
-  await go(a, 'todo'); await a.waitForTimeout(500); await a.evaluate(() => document.querySelectorAll('.tabs button')[2].click()); await a.waitForTimeout(300);
+  await go(a, 'todo', { tab: 'requests' }); await a.waitForTimeout(600);
   await a.click('[data-notice]'); await a.waitForTimeout(1200); await shot(a, 'a-deathnotice');
   const savePic = async (n) => { const u = await a.evaluate(() => (document.getElementById('pic-img') || {}).src || ''); if (u.startsWith('data:image/png')) fs.writeFileSync(path.join(OUT, `pic-${n}.png`), Buffer.from(u.split(',')[1], 'base64')); else { payBad = true; console.log('PICTURE: no ' + n + ' picture was drawn'); } };
   await savePic('notice');
@@ -152,10 +154,11 @@ function audit() {
   await go(a, 'calls'); await a.waitForTimeout(800); await a.click('[data-thanks]'); await a.waitForTimeout(1500); await shot(a, 'a-thanks'); await savePic('thanks');
   // Closing a contribution members still owe: a choice for each (keep owing or remove, rule 7.2).
   await go(a, 'calls'); await a.waitForTimeout(800); await a.click('[data-close]'); await a.waitForTimeout(600); await shot(a, 'a-close-call');
-  await go(a, 'todo'); await a.waitForTimeout(600);
-  for (const [i, n] of [[1, 'family'], [2, 'support'], [3, 'codes'], [4, 'credits']]) { await a.evaluate((i) => { const t = document.querySelectorAll('.tabs button')[i]; if (t) t.click(); }, i); await shot(a, 'a-todo-' + n); }
-  // Possible doubles: the pair side by side, then the undo question (what changes, why, a screenshot).
-  await a.click('.tabs [data-tab="doubles"]').catch(() => {}); await a.waitForTimeout(300); await shot(a, 'a-todo-doubles');
+  // Each To do list on its own (a row on To do opens it; the button at the end opens the next list).
+  for (const [t, n] of [['approvals', 'family'], ['requests', 'support'], ['codes', 'codes'], ['credits', 'credits'], ['notseen', 'notseen'], ['onward', 'onward']]) { await go(a, 'todo', { tab: t }); await a.waitForTimeout(600); await shot(a, 'a-todo-' + n); }
+  // Possible doubles (money twice, people on two lists, possibly the same person): the pair side by side, then the undo
+  // question (what changes, why, a screenshot).
+  await go(a, 'todo', { tab: 'doubles' }); await a.waitForTimeout(700); await shot(a, 'a-todo-doubles');
   await a.evaluate(() => { const b = document.querySelector('[data-dundo="0:b"]'); if (b) b.click(); }); await a.waitForTimeout(600);
   if (!(await a.$('#ask'))) console.log('UNDO: the undo question did not open'); await shot(a, 'a-undo');
   await a.click('#ask-no').catch(() => {}); await a.waitForTimeout(200);
@@ -166,11 +169,11 @@ function audit() {
   // Record a payment (amount first): the form near the top of the member page, with quick amounts and where the money goes.
   await a.evaluate(() => { const d = document.getElementById('rec-fold'); if (d) d.open = true; }); await a.waitForTimeout(500);
   await a.click('.qbtns .mini >> nth=1').catch(() => {}); await a.waitForTimeout(200); await shot(a, 'a-member-record');
-  // An unlinked deposit: type the BP number, see what they owe and where the money goes before saving.
+  // An unlinked deposit (under the bank statement check since 2.10.0): type the BP number, see what they owe and where the money goes before saving.
   await go(a, 'deposits'); await a.waitForTimeout(700); await a.click('[data-link]').catch(() => {}); await a.waitForTimeout(200);
   await a.fill('.rec input', '104').catch(() => {}); await a.click('.rec .row .mini').catch(() => {}); await a.waitForTimeout(500); await shot(a, 'a-deposit-link');
   // A member with 14 people: the family list shows rows (no buttons), collapsed to 5 until "Show all 14"; tapping a row opens the sheet.
-  await go(a, 'home'); await a.waitForTimeout(500);
+  await go(a, 'todo'); await a.waitForTimeout(500);
   await a.evaluate(() => { const b = document.createElement('button'); b.dataset.bp = 'BP-0102'; document.body.appendChild(b); b.click(); b.remove(); });
   await a.waitForTimeout(800);
   const famInfo = await a.evaluate(() => ({ rows: document.querySelectorAll('.frow').length, shown: [...document.querySelectorAll('.frow')].filter((r) => r.offsetParent).length, minis: document.querySelectorAll('#famrows .mini').length, places: (document.getElementById('ap-places') || {}).textContent, form: !!document.getElementById('ap-rows') }));

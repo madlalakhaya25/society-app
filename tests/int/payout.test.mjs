@@ -94,7 +94,7 @@ test('an approver who is taken off the list no longer counts, and the payout wai
   const { version } = await A.call('adminPayoutPrepare', { ...P3, amount: 75, paidTo: 'Member Three', account: 'Bank 87654321' });
   await A.call('adminPayoutApprove', { ...P3, version });
   await B.call('adminPayoutApprove', { ...P3, version });
-  // A change to the approvers waits 48 hours (shown on Home), and payouts are paused meanwhile.
+  // A change to the approvers waits 48 hours (shown at the top of To do), and payouts are paused meanwhile.
   const w = await A.call('adminSetPayoutApprovers', { sid: SID, emails: [E.a, E.c] });
   assert.strictEqual(w.waiting, true);
   assert.match(await errOf(C.call('adminPayoutApprove', { ...P3, version })), /Payouts are paused/);

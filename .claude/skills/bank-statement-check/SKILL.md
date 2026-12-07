@@ -103,7 +103,7 @@ Then attach each picture to its payment:
 - **Without it:** send the pictures to the admins; they open each payment, **Add proof** (the picture) and **Confirm**.
 
 ## 6b. The app's money check (robot key only)
-After recording and proofs, mark in the app what the statement showed, so the admins' Money check and To do agree with it:
+After recording and proofs, mark in the app what the statement showed, so the admins' bank statement check (in Money) and To do agree with it:
 - `node tools/money/robot.mjs seen <first date> <last date> nos.txt` (nos.txt: one P-no per line) for every payment you tied to a
   statement line with certainty (BP number or a payer used only for that member). Never mark a payment you only guessed.
 - `node tools/money/robot.mjs settle lines.json` for those lines: `[{ "d", "desc", "amount", "bal", "payNos": [...], "bp" }]`
@@ -114,7 +114,7 @@ Notes only. Payments Claude marks are not in To do's "Confirm the N on the state
 When the owner asks, read the pictures waiting in the app and leave what you read next to each one for the admin who checks it.
 There is no AI inside the app: you are the reader. Suggestions only: you never confirm, approve, reject or decide a pair.
 1. `node tools/money/robot.mjs queue "<scratchpad>/robot-queue"`: prints what waits as JSON (proofs of payments waiting for a
-   check, death certificates of open support requests, open pairs on the Doubles page) and saves each picture there, named by
+   check, death certificates of open support requests, open pairs in Possible doubles in To do) and saves each picture there, named by
    its number (P-0101.jpg, C-0003.pdf). Use a folder in the scratchpad; never the repository (`robot-queue/` is git-ignored as a
    safety net). The links in the app last 10 minutes, so run queue again if a download failed.
 2. Look at each picture yourself. Write down only what is printed on it; leave out a field you cannot read clearly and say why
@@ -128,7 +128,7 @@ There is no AI inside the app: you are the reader. Suggestions only: you never c
 4. Doubles: for each pair, compare the two proofs, times, references, items and the statement lines in the queue, then
    `node tools/money/robot.mjs note notes.json` (`[{ "pair": "P-0101+P-0102", "text": "...", "verdict": "same-money" | "both-real" |
    "unsure" }]`, text up to 400 characters, no names). Say what you compared. `unsure` is a fine answer. The pair stays on the
-   Doubles page until an admin decides.
+   Possible doubles list (To do) until an admin decides.
 5. Delete the queue folder. Tell the owner in a few lines: how many read, how many differ from what was captured (payment
    numbers only), how many pairs noted and with which verdict. Never confirm anything, and never say a payment "is fine".
 

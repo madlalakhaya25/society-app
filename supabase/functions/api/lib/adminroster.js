@@ -57,7 +57,7 @@ export function quick(list, { q }) {
   return { list: hits.slice(0, QUICK).map(pub) };
 }
 
-/** The lists on Home: registration fee not paid, and no family list (paused members are counted under the fee). */
+/** The lists that were on Home (Find filters since 2.10.0): registration fee not paid, and no family list (paused members are counted under the fee). */
 export function lists(list, { kind }, now = Date.now()) {
   const act = list.filter((e) => e.st === 'active');
   if (kind === 'reg') return { active: act.length, list: act.filter((e) => e.fee !== 'paid').map(pub) };
@@ -71,7 +71,7 @@ export function brief(list, { bps }) {
   return { list: list.filter((e) => want.has(e.bp)).map(pub) };
 }
 
-/** Home's numbers. Paused members are left out of "active" (they are in "all", which counts places taken). */
+/** The numbers on Find (the filter counts; on Home before 2.10.0). Paused members are left out of "active" (they are in "all", which counts places taken). */
 export function summary(list, society, now = Date.now()) {
   const all = list.filter((e) => e.st === 'active'), act = all.filter((e) => !paused(e, now));
   return { max: Number(society.maxMembers || 400), all: all.length, paused: all.length - act.length, active: act.length, waiting: list.filter((e) => e.st === 'waiting').length,
