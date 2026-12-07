@@ -300,6 +300,23 @@ test('undo a payment recorded twice: credit taken off; credit already used gives
   assert.match(r.undoPlan({ credit: 0 }, { ...adv, status: 'to-check' }, calls, 75).error, /Only a confirmed/);
   assert.match(r.undoPlan({ bp: 'BP-0900', credit: 0, calls: { 'L-0001': 'credit' } }, adv, calls, 75).error, /BP-0900 does not have R75 credit left/);
   assert.match(r.undoPlan({ credit: 0 }, { no: 'P-4', status: 'confirmed', amount: 75, items: ['L-0002'] }, calls, 75).error, /before the app kept/);
+  // Old payment with its other payments known (2.6.2): worked out when certain.
+  const old = { no: 'P-0902', bp: 'BP-0902', status: 'confirmed', amount: 75, items: ['L-0002'] };
+  u = r.undoPlan({ bp: 'BP-0902', credit: 0, calls: { 'L-0002': 'paid' } }, old, calls, 75, [old]);
+  assert.deepStrictEqual([u.credit, u.unpay, u.took], [0, ['L-0002'], 0]);
+  // More than R5 over became credit; R5 or less was a round-up.
+  u = r.undoPlan({ bp: 'BP-0902', credit: 165, calls: { 'L-0002': 'paid' } }, { ...old, amount: 240 }, calls, 75, [old]);
+  assert.deepStrictEqual([u.credit, u.unpay, u.took], [0, ['L-0002'], 165]);
+  assert.strictEqual(r.undoPlan({ bp: 'BP-0902', credit: 0, calls: { 'L-0002': 'paid' } }, { ...old, amount: 80 }, calls, 75, [old]).took, 0);
+  // Not certain: still by hand.
+  const unsure = (m, p, others) => assert.match(r.undoPlan(m, p, calls, 75, others).error, /cannot be worked out for certain/);
+  unsure({ calls: { 'L-0002': 'paid' } }, old, [old, { no: 'P-0903', bp: 'BP-0902', status: 'confirmed', amount: 75, items: ['L-0002'] }]); // two payments for L-0002
+  unsure({ calls: { 'L-0002': 'credit' } }, old, [old]); // L-0002 was paid from credit, not by this payment
+  unsure({ calls: { 'L-0002': 'paid' } }, { ...old, amount: 40 }, [old]); // a part payment
+  unsure({ calls: { 'L-0002': 'paid' } }, { ...old, items: ['REG', 'L-0002'], amount: 140 }, [old]); // the joining fee
+  // The other payment of a double that was rejected or undone does not count.
+  u = r.undoPlan({ bp: 'BP-0902', credit: 0, calls: { 'L-0002': 'paid' } }, old, calls, 75, [old, { no: 'P-0904', bp: 'BP-0902', status: 'undone', amount: 75, items: ['L-0002'] }]);
+  assert.deepStrictEqual(u.unpay, ['L-0002']);
   // An undone payment is no longer a possible double.
   assert.strictEqual(r.possibleDoubles({ bp: 'BP-1', amount: 75, paidOn: '2026-12-01' }, [{ no: 'P-5', bp: 'BP-1', amount: 75, paidOn: '2026-12-01', status: 'undone' }]).length, 0);
 });

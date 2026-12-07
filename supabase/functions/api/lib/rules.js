@@ -190,14 +190,15 @@ function doubleStopText(no, stops) {
  * comes back from it (newest first), so that contribution is owed again. Returns { credit, calls, unpay: [ids owed again],
  * back: [ids whose credit came back], took } or { error } when it must be done by hand (a part payment, the joining fee,
  * a closed contribution, or credit that is no longer there).
+ * others: the member's other payments. A payment confirmed before the app kept where its money went (no p.applied) is worked
+ * out from them when that is certain (oldPlan); without them, or when it is not certain, it must be done by hand.
  */
-function undoPlan(member, p, calls = [], levy = 0) {
+function undoPlan(member, p, calls = [], levy = 0, others = null) {
   if (!p || p.status !== 'confirmed') return { error: 'Only a confirmed payment can be undone.' };
   let ap = p.applied;
-  if (!ap) { // confirmed before the app kept where the money went: only money paid ahead can be worked out
-    const its = (p.items || []).map(String);
-    if (its.length && its.every((x) => /^ADV\d+$/.test(x))) ap = { paid: [], credit: Number(p.amount) || 0, short: {} };
-    else return { error: `${p.no} was confirmed before the app kept where its money went. Undo it by hand.` };
+  if (!ap) { // confirmed before the app kept where the money went
+    ap = oldPlan(member, p, calls, levy, others);
+    if (ap.error) return ap;
   }
   if (Object.keys(ap.short || {}).length) return { error: `${p.no} paid part of ${Object.keys(ap.short).join(', ')}. Undo it by hand.` };
   const byId = Object.fromEntries((calls || []).map((c) => [c.id, c]));
@@ -216,6 +217,29 @@ function undoPlan(member, p, calls = [], levy = 0) {
   }
   if (credit < 0) return { error: `${member.bp || 'The member'} does not have R${took} credit left to take off. Undo it by hand.` };
   return { credit, calls: now, unpay, back, took };
+}
+
+/**
+ * Where the money of a payment confirmed before the app kept it (no p.applied) went, when that is certain:
+ *   - only money paid ahead (ADVn): all of it became credit;
+ *   - contributions (L-…), maybe with paid ahead: each contribution is marked paid on the member (not from credit), no other
+ *     confirmed or waiting payment of hers is for the same contribution, and the amount covers them (R5 either way). Then it paid
+ *     those, and more than R5 left over became credit (rules.allocate). Anything else (the joining fee, a part payment, two payments
+ *     for one contribution) returns { error } and is done by hand.
+ */
+function oldPlan(member, p, calls = [], levy = 0, others = null) {
+  const its = (p.items || []).map(String), amount = Number(p.amount) || 0;
+  const hand = { error: `${p.no} was confirmed before the app kept where its money went, and it cannot be worked out for certain. Undo it by hand.` };
+  if (its.length && its.every((x) => /^ADV\d+$/.test(x))) return { paid: [], credit: amount, short: {} };
+  if (!Array.isArray(others) || !its.length || !its.every((x) => /^(L-\d+|ADV\d+)$/.test(x))) return hand;
+  const ls = its.filter((x) => /^L-\d+$/.test(x));
+  if (!ls.length || ls.some((id) => ((member || {}).calls || {})[id] !== 'paid')) return hand;
+  if (others.some((q) => q && q.no !== p.no && LIVE.includes(q.status) && (q.items || []).some((i) => ls.includes(String(i))))) return hand;
+  const byId = Object.fromEntries((calls || []).map((c) => [c.id, c]));
+  const need = ls.reduce((s, id) => s + Number((byId[id] || {}).amount || levy || 0), 0);
+  const extra = Math.round((amount - need) * 100) / 100;
+  if (extra < -ROUND) return hand;
+  return { paid: ls, credit: extra > ROUND ? extra : 0, short: {} };
 }
 
 /** Up to this many rand short of what is due still counts as paid in full; up to this much over is a round-up kept by the fund. */
@@ -558,4 +582,4 @@ function thanksLink(societyName, member, payment) {
 /** The looks a society can choose as its default (the app's colours and pattern). */
 export const LOOKS = ['shweshwe', 'shweshwe-gold', 'sunrise', 'night'];
 export { pairKey, LIVE, CLAIM_MIN, claimEnd, claimState, claimBlock, SECOND_DAYS, aheadNow, secondPayments, doubleStops, doubleStopText };
-export { undoPlan, whenMs, possibleDoubles, sameSlip, doubleOf, doubleNote, DOUBLE_DAYS, joinedInTime, owesAtClose, feeInUse, regPaid, sameAdmin, confirmBlock, proofAddBlock, isPaused, regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestReview, certNameFits, deathReason, requestStatusText, similarName, toMs, advanceCount, advanceRoom, creditRoom, overLimitNote, defaultItems, planFor, MAX_ADVANCE, allocate, ROUND, amountNote, fullyActive, saIdOk, holdsDue, thanksLink, missedWhileAway };
+export { undoPlan, oldPlan, whenMs, possibleDoubles, sameSlip, doubleOf, doubleNote, DOUBLE_DAYS, joinedInTime, owesAtClose, feeInUse, regPaid, sameAdmin, confirmBlock, proofAddBlock, isPaused, regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestReview, certNameFits, deathReason, requestStatusText, similarName, toMs, advanceCount, advanceRoom, creditRoom, overLimitNote, defaultItems, planFor, MAX_ADVANCE, allocate, ROUND, amountNote, fullyActive, saIdOk, holdsDue, thanksLink, missedWhileAway };
