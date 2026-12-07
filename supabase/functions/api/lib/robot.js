@@ -5,7 +5,10 @@
 //
 // What the robot may do: read what a full admin reads, record a payment from the bank statement (it waits for a check, as
 // adminRecordFromStatement always does), and add a proof to a payment that has none, while it waits for a check or after it was
-// confirmed (never to a rejected or undone one, and never replacing a proof: rules.proofAddBlock). Nothing else: never confirm or
+// confirmed (never to a rejected or undone one, and never replacing a proof: rules.proofAddBlock). It also runs the money check
+// after a statement check (2.6.1): marks payments as seen on the statement and saves statement lines as dealt with (notes only;
+// it never overwrites what a person saved, and never takes a line back off). The To do button "Confirm the N on the statement"
+// leaves out what the robot marked, so a person opens each of those. Nothing else: never confirm or
 // reject, never payouts, member or admin changes, or viewing as a member. Two locks keep it so: app.js refuses
 // any action not listed in ROBOT_ACTIONS before it runs, and asAdmin (adminauth.js) refuses the robot unless the action itself
 // says it may ({ robot: true }). For the two-admin rule, what it records or adds counts as done by the super admin it works for
@@ -17,7 +20,7 @@ import { sameHash, digestHex } from './codes.js';
 /** Marks what the robot did ("via" on payments and the log). Not an email address, so it can never match an admin's sign-in. */
 export const ROBOT_EMAIL = 'robot:claude';
 /** The actions the robot may call, besides 'read'. */
-export const ROBOT_ACTIONS = new Set(['adminRecordFromStatement', 'adminPaymentProof', 'adminOwed', 'adminDeposits', 'adminMoneyFigures', 'adminRoster']);
+export const ROBOT_ACTIONS = new Set(['adminRecordFromStatement', 'adminPaymentProof', 'adminOwed', 'adminDeposits', 'adminMoneyFigures', 'adminRoster', 'adminMarkSeen', 'adminSettleLines']);
 export const robotMay = (fn) => fn === 'read' || ROBOT_ACTIONS.has(fn);
 /** At most this many robot calls an hour for one society, so a runaway script stops. */
 export const ROBOT_PER_HOUR = 300;

@@ -42,10 +42,11 @@ export function renderTodo() {
   box.innerHTML = bankBar + list.map((x, i) => (S.tab === 'payments' ? payCard(x, i) : S.tab === 'codes' ? codeCard(x, i) : S.tab === 'credits' ? creditCard(x, i) : reqCard(x, i))).join('');
   if (S.tab === 'payments') { seenWire(); loadThumbs(); autoReadProofs(); }
 }
-/** Waiting payments the bank statement shows arrived, that this admin may confirm (not cash they recorded themselves). */
+/** Waiting payments the bank statement shows arrived, that this admin may confirm (not cash they recorded themselves). Payments
+ * Claude (the robot) matched are left out: a person opens each of those. */
 function seenToConfirm() {
   const me = String(S.me.email || '').toLowerCase();
-  return (S.todo.payments || []).filter((x) => x.seenOnStatement && String(x.recordedBy || '').toLowerCase() !== me);
+  return (S.todo.payments || []).filter((x) => x.seenOnStatement && !x.seenOnStatement.robot && String(x.recordedBy || '').toLowerCase() !== me);
 }
 function seenWire() { const b = $('seen-go'); if (b) b.onclick = confirmSeen; }
 /** "Confirm the N on the statement": the statement decides. One by one on the server, with the usual 5-second undo first. */

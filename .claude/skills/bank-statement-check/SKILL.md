@@ -102,6 +102,14 @@ Then attach each picture to its payment:
   another payment" means the picture is wrong for this payment: stop and look, do not retry.
 - **Without it:** send the pictures to the admins; they open each payment, **Add proof** (the picture) and **Confirm**.
 
+## 6b. The app's money check (robot key only)
+After recording and proofs, mark in the app what the statement showed, so the admins' Money check and To do agree with it:
+- `node tools/money/robot.mjs seen <first date> <last date> nos.txt` (nos.txt: one P-no per line) for every payment you tied to a
+  statement line with certainty (BP number or a payer used only for that member). Never mark a payment you only guessed.
+- `node tools/money/robot.mjs settle lines.json` for those lines: `[{ "d", "desc", "amount", "bal", "payNos": [...], "bp" }]`
+  (the key is made from the date, amount and balance). A line with no payment needs a `note` saying what it is.
+Notes only. Payments Claude marks are not in To do's "Confirm the N on the statement": an admin still opens each one.
+
 ## 7. Telling the owner and the admins
 - Owner: a few short lines. How many recorded (payment numbers), how many to check, how much money that is, and the honest
   answer to "is slow paying because of missing captures" (usually: only a little of it).
