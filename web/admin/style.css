@@ -435,8 +435,10 @@ ul.plan li b{display:inline-block;width:1.4em}
 
 .mcbulk{margin-top:12px}.mcact{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px}.mcact .mini{flex:1 1 140px}
 
-/* The pen on a payment card: a 44px icon button in the corner, with room kept on the right of the title so it never covers the amount. */
-.card.pay{position:relative}.card.pay h2.haspen{padding-right:52px;min-height:40px;overflow-wrap:anywhere}
-.fixpen{position:absolute;top:10px;right:10px;width:44px;height:44px;padding:0;display:inline-flex;align-items:center;justify-content:center;background:var(--card);color:var(--navy);border:1px solid var(--card-line);border-radius:var(--r-s);cursor:pointer;font:inherit}
+/* The pen on a payment card: a 44px icon button at the right of the proof picture (the title keeps the full width, and the card
+   keeps its height: the screens check allows 700px). Same corners, border and colours as the app's other light buttons. */
+.prow{display:flex;align-items:flex-start;gap:8px;margin:8px 0}
+.prow>.pthumb,.prow>.btn,.prow>p{flex:1 1 auto;min-width:0;margin:0}
+.fixpen{flex:0 0 44px;margin-left:auto;width:44px;height:44px;padding:0;display:inline-flex;align-items:center;justify-content:center;background:var(--card);color:var(--navy);border:1px solid var(--card-line);border-radius:var(--r-s);cursor:pointer;font:inherit}
 .fixpen .i{width:20px;height:20px}.fixpen:active{filter:brightness(.9);transform:scale(.98)}
 .infonote{background:var(--info-bg);border:1px solid var(--info-line);color:var(--text);border-radius:var(--r-s);padding:10px 12px;margin:10px 0 0;font-size:15px}

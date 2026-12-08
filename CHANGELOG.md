@@ -7,7 +7,7 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 Tidier payment cards after the 2.12.0 amount fix. Admin only.
 
 ### Changed
-- **Payments to check**: the pen that changes the amount is now a proper button with the pen icon, the same size and look as the app's other buttons (44px, easy to tap, light and dark looks). The name and amount at the top of the card keep room for it, so the pen no longer covers the amount on a narrow phone.
+- **Payments to check**: the pen that changes the amount is now a proper button with the pen icon, the same size and look as the app's other buttons (44px, easy to tap, light and dark looks). It sits at the right of the proof picture, so it no longer covers the amount, the name and amount keep the whole width, and the card is no taller than before.
 - After you change a payment's amount, the card says **"You changed the amount, so a different admin must confirm this payment."** in place of Slide to confirm. Reject still works.
 - When a different admin must confirm, the box at the top is a calm blue notice, not a red "Not saved." error. Real errors still say "Not saved." in red. Its **Close** button looks like the app's other small buttons.
 
