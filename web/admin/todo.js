@@ -5,18 +5,18 @@ import { esc, R, first } from './format.js';
 import { S, full, $ } from './state.js';
 import { view, back, busy, loadTodo, loadExtras, toast, empty, run, paintNavBadge } from './shell.js';
 import { dblList, loadThumbs, autoReadProofs, payCard, codeCard, creditCard, reqCard, askSure, addThanks, checkingNow, appCard, checkingMarks, closeLightbox, claimFor, releaseClaim } from './todoitems.js';
-import { guardHtml, wireGuard, reloadSociety, notSeenHtml, sameHtml, onwardHtml, listedHtml, certsNote } from './alerts.js';
+import { guardHtml, wireGuard, reloadSociety, sameHtml, onwardHtml, listedHtml, certsNote } from './alerts.js';
 import { todoRows, waitingCount, nextList, FIN_LISTS, TODO_ROWS } from './adminnav.js';
 import { findView } from './members.js';
 
 /* ---------- to do ---------- */
-const ICON = { payments: 'i-pay', approvals: 'i-family', requests: 'i-candle', codes: 'i-chat', credits: 'i-coins', doubles: 'i-dups', notseen: 'i-bank', onward: 'i-receipt' };
+const ICON = { payments: 'i-pay', approvals: 'i-family', requests: 'i-candle', codes: 'i-chat', credits: 'i-coins', doubles: 'i-dups', onward: 'i-receipt' };
 const LISTS = TODO_ROWS.map((r) => r[0]);
 /** The rows as this admin sees them (money rows only for full admins). */
 export const rowsNow = () => todoRows(S.todo, S.extra, full());
 /**
  * To do. With no list: the rows of work (the first screen). With a list (payments, approvals, requests, codes, credits, doubles,
- * notseen, onward): that list, then a button to the next one.
+ * onward): that list, then a button to the next one. An old list name (notseen, before 2.11.2) opens the rows.
  */
 export async function todoView(tab) {
   S.tab = LISTS.includes(tab) && (full() || !FIN_LISTS.includes(tab)) ? tab : '';
@@ -25,7 +25,7 @@ export async function todoView(tab) {
   view(`<section>${back()}<h1>${esc(label)}</h1>
     <div id="thanksbox" aria-live="polite"></div><div id="todolist"><div class="skel"><i></i><i></i><i class="s"></i></div></div><div id="todonext"></div></section>`);
   S.cur = 'todo';
-  const extras = ['doubles', 'notseen', 'onward'].includes(S.tab);
+  const extras = ['doubles', 'onward'].includes(S.tab);
   await Promise.all([loadTodo(), extras ? loadExtras() : null]).catch((e) => toast(e.message));
   renderTodo();
 }
@@ -60,7 +60,7 @@ export function renderTodo() {
   if (!box) return; // the admin moved to another page while the list was loading
   paintNext();
   if (S.tab === 'doubles') { box.classList.remove('splitmode'); box.innerHTML = doublesHtml(); return; }
-  if (S.tab === 'notseen' || S.tab === 'onward') { const a = (S.extra && S.extra.alerts) || {}; box.innerHTML = (S.tab === 'notseen' ? notSeenHtml(a) : onwardHtml(a)) || empty(); return; }
+  if (S.tab === 'onward') { box.innerHTML = onwardHtml((S.extra && S.extra.alerts) || {}) || empty(); return; }
   const list = S.todo[S.tab] || [];
   // A code just made stays on the list (with its WhatsApp button) even when no request is left open: it still has to be sent.
   if (!list.length) { box.innerHTML = empty(); return; }

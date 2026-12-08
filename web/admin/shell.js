@@ -81,10 +81,10 @@ export async function loadTodo() {
   return S.todo;
 }
 /**
- * What else To do shows (2.10.0, these were warnings and a list on Home and in More): payments confirmed but not found in the
- * bank, possible same person, payouts with no proof after 7 days and certificates due to be deleted (adminAlerts, full admins),
- * and people listed on two family lists (adminDuplicates, every admin). Both read the whole member list on the server, so they
- * are kept for 2 minutes rather than asked for on every refresh; force after an admin dealt with one of them.
+ * What else To do shows (2.10.0, these were warnings and a list on Home and in More): possible same person, payouts with no
+ * proof after 7 days and certificates due to be deleted (adminAlerts, full admins), and people listed on two family lists
+ * (adminDuplicates, every admin). Both read the whole member list on the server, so they are kept for 2 minutes rather than
+ * asked for on every refresh; force after an admin dealt with one of them.
  */
 const EXTRA_MS = 2 * 60e3;
 export async function loadExtras(force) {

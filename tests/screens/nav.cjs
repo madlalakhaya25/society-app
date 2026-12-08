@@ -70,7 +70,11 @@ const seen = (pg, sel) => pg.waitForSelector(sel, { timeout: 4000 }).then(() => 
   await a.goto(`${BASE}/admin/index.html`);
   ok(await seen(a, '#todorows .today, #todorows .alldone'), 'admin: signing in lands on To do, with its rows');
   ok(await a.$('#botnav [data-nav="home"]') === null, 'admin: there is no Home button on the bottom bar');
-  for (const t of ['payments', 'approvals', 'requests', 'codes', 'credits', 'doubles', 'notseen', 'onward']) {
+  // 2.11.2: a confirmed payment is taken as received, so To do has no "Not found in the bank" row, and the old list name opens
+  // the rows. The bank statement check still lists app payments with no bank line (section E, checked below).
+  ok(await a.$('#todorows [data-tab="notseen"]') === null, 'admin: To do has no "Not found in the bank" row');
+  await go(a, 'todo', { tab: 'notseen' }); ok(await seen(a, '#todorows .today, #todorows .alldone'), 'admin: the old notseen list opens the To do rows');
+  for (const t of ['payments', 'approvals', 'requests', 'codes', 'credits', 'doubles', 'onward']) {
     await go(a, 'todo', { tab: t }); await a.waitForTimeout(500);
     ok(await a.$('#app .back') !== null && await a.$('#todonext') !== null, `admin: the To do list ${t} has a Back button and the next-list button`);
   }
