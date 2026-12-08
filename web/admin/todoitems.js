@@ -133,12 +133,12 @@ function payWarn(x) {
 function fixAmount(x, i) {
   if (!full() || checkingNow(x)) return '';
   const seen = [...new Set(((x.read && x.read.amounts) || []).map(Number).filter((a) => a > 0 && a !== Number(x.amount)))].slice(0, 3);
-  return `<details class="fold fixamt"><summary>Slip shows a different amount?</summary>
-    <p class="muted">Typed: ${R(x.amount)}. Enter what the slip really shows. The app works out again what it pays.</p>
+  return `<div class="fixamt" id="fx${i}" hidden><p class="muted">Typed: ${R(x.amount)}. Enter what the slip really shows. The app works out again what it pays.</p>
     ${seen.length ? `<div class="mcact">${seen.map((a) => `<button class="mini" type="button" data-fixamt="${i}" data-amt="${a}">Slip says ${R(a)}</button>`).join('')}</div>` : ''}
     <label for="fa${i}">Amount on the slip (rand)</label><input id="fa${i}" type="number" inputmode="decimal" min="1" step="1" value="${esc(x.amount)}">
-    <button class="btn alt" type="button" data-fixamt="${i}">Change the amount</button></details>`;
+    <button class="btn alt" type="button" data-fixamt="${i}">Change the amount</button></div>`;
 }
+const fixOpen = (x, i) => (full() && !checkingNow(x) ? ` <button class="link inl" type="button" data-fixopen="${i}" title="The slip shows a different amount" aria-label="The slip shows a different amount">✎</button>` : '');
 export function payCard(x, i) {
   // What a slip says is kept on the payment once read (here, or in Record a payment): show it without reading again.
   if (!x.read && x.proofRead && Array.isArray(x.proofRead.amounts)) x.read = { refs: [], dates: [], times: [], ...x.proofRead };
@@ -147,7 +147,7 @@ export function payCard(x, i) {
   const addProof = !x.file && !x.driveUrl && full() ? `<details class="fold addproof"><summary>Add proof</summary><label for="apf${i}">Photo or PDF (for example the bank statement line)</label><input id="apf${i}" type="file" accept="image/*,application/pdf"><button class="btn" type="button" data-addproof="${i}">Save the proof</button></details>` : '';
   const proof = (isImg ? `<button type="button" class="pthumb" data-file="${esc(x.file)}" data-thumb="${esc(x.file)}" aria-label="Open the proof of payment"><span class="pth">Loading proof…</span></button>` : slipBtn(x, 'View proof of payment'))
     + (x.proofAddedBy ? `<p class="muted pgrey">Proof added by ${esc(x.proofAddedBy)}</p>` : '') + addProof;
-  return `<div class="card pay" data-i="${i}"><h2 style="margin-top:0">${esc(x.member)} · ${R(x.amount)}</h2>
+  return `<div class="card pay" data-i="${i}"><h2 style="margin-top:0">${esc(x.member)} · ${R(x.amount)}${fixOpen(x, i)}</h2>
     ${proof}
     <p class="pfor">${x.plan ? '' : `<b>${esc((x.items || []).map(itemText).join(', '))}</b><br>`}Paid ${esc(x.paidOn || '')}${x.method ? ' · ' + esc(methodLabel(x.method)) : ''}</p>
     <p class="muted pgrey">${esc(x.no)} · ${esc(x.bp)}${!x.plan && x.from && x.from !== x.member ? ' · From ' + esc(x.from) : ''} · Sent ${esc(fmtWhen(x.receivedAt))}</p>
