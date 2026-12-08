@@ -2,6 +2,23 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.13.0] - 2026-12-08
+
+One button style everywhere, on the member site and the admin site. The owner asked for this: many buttons looked different from each other.
+
+### Changed
+- **Every button is fully round** (like Slide to confirm and Back already were), in only four kinds: navy filled for the main action, navy outline for a second action, red outline for a careful action such as Reject, and the green Slide to confirm (its knob is now a circle). Two heights, big (52px) and small (44px), with the same thick border and bold words. Tabs, filter chips, Back, Show (secret code), Choose a photo, Copy and the language button are round too.
+- Cards, boxes, typing boxes, notes, the To do rows, the Home and More tiles, list rows and the bottom menu keep their soft corners, so a button always looks like something you press.
+- Admin: the small green buttons (for example WhatsApp and Send) and the green "I approve this payout" are now navy, like every other main button. A green Slide to confirm is the only green button.
+- **Payments to check (admin)**: the pen box beside the proof picture is gone, so the picture is full width again. Under what the payment covers there is now a full-width button with the pen, **Slip shows a different amount?**, above Reject and Slide to confirm. It opens the same amount fix as before. To keep the card on one phone screen, the gaps in it are a little smaller (the words are the same size).
+- **The message box at the top (admin)**: an icon at the left (a blue "i" when it is how the app works, a red warning sign for a real problem), the words, and a round **x** in the top right corner to close it, in place of the Close button. Only real problems are red and say "Not saved.".
+- When you changed a payment's amount and try to confirm it, the card already says "You changed the amount, so a different admin must confirm this payment.", so the same words no longer show again in the box at the top.
+- Member site: the notices from the admins and "Put this app on your home screen" close with the same round **x**.
+
+### Notes
+- The button sizes and roundness are named once in the shared `theme.css` (`--r-btn`, `--h-btn`, `--h-btn-s`, `--bw-btn`, `--fw-btn`) and used by both sites. `ui.js` gains the "i" and "x" icons, so both sites get the same new copy; both saved copies are renewed.
+- No member text changed, so the translations are unchanged.
+
 ## [2.12.1] - 2026-12-08
 
 Tidier payment cards after the 2.12.0 amount fix. Admin only.

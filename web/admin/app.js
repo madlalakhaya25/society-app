@@ -212,7 +212,7 @@ document.addEventListener('click', (ev) => {
   if (d.notice != null) { const x = S.todo.requests[Number(d.notice)]; if (x) { pushNav({ v: 'picture' }); deathNoticeView(x); } return; }
   if (d.prog) { pushNav({ v: 'picture' }); return progressView(d.prog, Number(d.got) || 0); }
   if (d.thanks) { pushNav({ v: 'picture' }); return thanksView(d.thanks); }
-  if (d.fixopen != null) { const b = $('fx' + d.fixopen); if (b) b.hidden = !b.hidden; return; }
+  if (d.fixopen != null) { const b = $('fx' + d.fixopen); if (b) { b.hidden = !b.hidden; t.setAttribute('aria-expanded', String(!b.hidden)); } return; }
   if (d.fixamt != null) {
     const i = Number(d.fixamt), x = S.todo.payments[i]; if (!x) return;
     const amt = Number(t.dataset.amt || ($('fa' + i) && $('fa' + i).value));
