@@ -1,9 +1,9 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // The checks that were warnings on Home (2.2) and, since 2.10.0, sit in To do: a waiting change to the admins or payout
-// approvers (guard.js on the server; at the top of To do), payments confirmed but not found on a saved bank statement (the
-// "Not found in the bank" list), members who may be the same person and people on two family lists (parts of "Possible
-// doubles"), payouts through an admin with no proof after 7 days (the "Family payment proof" list, and at the top of Money),
-// and death certificates due to be deleted (a line under the To do rows).
+// approvers (guard.js on the server; at the top of To do), members who may be the same person and people on two family
+// lists (parts of "Possible doubles"), payouts through an admin with no proof after 7 days (the "Family payment proof" list,
+// and at the top of Money), and death certificates due to be deleted (a line under the To do rows). Payments confirmed but not
+// found on a saved statement were a list here until 2.11.2: a confirmed payment is now taken as received.
 import { db, doc, getDoc } from './backend.js';
 import { esc, R } from './format.js';
 import { S, $, sp, full } from './state.js';
@@ -38,15 +38,6 @@ export async function reloadSociety() {
   try { S.soc = (await getDoc(doc(db, sp()))).data() || S.soc; } catch { /* keep what we have */ }
 }
 
-/** "Not found in the bank": payments confirmed, but missing on a saved bank statement that covers the day they were paid. */
-export function notSeenHtml(a) {
-  const list = (a && a.notSeen) || [], by = (a && a.notSeenBy) || [];
-  if (!list.length) return '';
-  return `<p class="muted">A saved bank statement covers the day these were paid, but they were not found on it. Check each proof again, and the bank statement.</p>
-    ${by.length ? `<p>Confirmed by: ${by.map((x) => `${esc(x.name)} (${x.count})`).join(', ')}</p>` : ''}
-    <div class="card">${list.slice(0, 30).map((x) => `<p><button class="link inl" type="button" data-bp="${esc(x.bp)}">${esc(x.no)} · ${esc(x.bp)}</button> · ${R(x.amount)} · paid ${esc(x.paidOn)}${x.by ? ` · confirmed by ${esc(x.by)}` : ''}</p>`).join('')}</div>
-    ${list.length > 30 ? `<p class="muted">Showing 30 of ${list.length}.</p>` : ''}`;
-}
 /** Main members who may be the same person (same ID number, or the same names). One person should have one membership. */
 export function sameHtml(same) {
   return `<p class="muted">One person should have one membership. Check, then mark the pair "Not the same" or speak to the member.</p>

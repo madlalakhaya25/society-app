@@ -1,41 +1,32 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // Checks for full admins (2.2; warnings on Home until 2.10.0, now rows and lists in To do), worked out on the server from checks.js:
-//   payments confirmed but not found on a saved bank statement (and how many each admin confirmed);
 //   main members who may be the same person (same ID number, or the same names);
 //   payouts made through an admin with no proof the family was paid after 7 days;
 //   death certificates due to be deleted.
+// Until 2.11.2 it also listed payments confirmed but not found on a saved bank statement. The owner asked to drop that: a
+// confirmed payment is taken as received (it may be in the bank under another name, or in a cash deposit). The bank
+// statement check (reconcile.js, section E) still lists them when an admin asks for it.
 // Also: saving a bank statement's dates and balances (so the next one can be checked to carry on), and marking two
 // members as not the same person.
 import * as ledger from './ledger.js';
 import { onCall, fail, db } from './core.js';
 import { asAdmin, log } from './adminauth.js';
-import { notSeenInBank, perAdmin, samePeople, onwardLate, continuity, certsDue } from './checks.js';
+import { samePeople, onwardLate, continuity, certsDue } from './checks.js';
 
 const STATEMENTS = 60;
 const day = (s) => (/^20\d\d-\d\d-\d\d$/.test(String(s || '')) ? String(s) : '');
 const money = (v) => (v == null || v === '' || !isFinite(Number(v)) ? null : Math.round(Number(v) * 100) / 100);
 
-export async function savedStatements(sid) {
-  return ((await db().doc(`societies/${sid}/stats/statements`).get()).data() || {}).list || [];
-}
-
 export const adminAlerts = onCall(async (req) => {
   const { sid } = req.data || {};
   const { society } = await asAdmin(req, sid, { full: true });
-  const [pays, members, requests, statements, notSame, settled] = await Promise.all([
-    db().collection(`societies/${sid}/payments`).where('status', '==', 'confirmed').limit(ledger.LEDGER_MAX).get().then((q) => q.docs.map((d) => d.data())),
+  const [members, requests, notSame] = await Promise.all([
     db().collection(`societies/${sid}/members`).where('status', 'in', ['active', 'waiting']).limit(ledger.LEDGER_MAX).get().then((q) => q.docs.map((d) => d.data())),
     db().collection(`societies/${sid}/requests`).where('status', '==', 'paid').limit(ledger.LEDGER_MAX).get().then((q) => q.docs.map((d) => d.data())),
-    savedStatements(sid),
     db().doc(`societies/${sid}/stats/samePeople`).get().then((d) => (d.data() || {}).notSame || []),
-    db().collection(`societies/${sid}/statementLines`).limit(ledger.LEDGER_MAX).get().then((q) => q.docs),
   ]);
-  // Payments matched to a statement line, or explained by a note on an earlier money check, count as found.
-  const dealt = new Set(settled.flatMap((d) => [...(d.data().payNos || []), d.id.startsWith('pay-') ? d.id.slice(4) : '']).filter(Boolean));
-  const notSeen = notSeenInBank(pays.filter((p) => !dealt.has(p.no)), statements);
   const names = Object.fromEntries(members.map((m) => [m.bp, `${m.name} ${m.surname}`.trim()]));
   return {
-    notSeen: notSeen.slice(0, 100), notSeenBy: perAdmin(notSeen),
     same: samePeople(members, notSame).map((x) => ({ ...x, an: names[x.a] || '', bn: names[x.b] || '' })),
     onward: onwardLate(requests),
     certs: { months: Number(society.certMonths || 0), due: certsDue(requests, society.certMonths).length },

@@ -162,25 +162,6 @@ export function samePeople(members, notSame = []) {
 /* ---------------- money in the bank ---------------- */
 
 /**
- * Confirmed payments that a saved statement check covered but did not find in the bank (paid more than 3 days before the
- * end of a statement that starts on or before the day it was paid). Cash given to an admin is left out.
- * pays: [{ no, bp, amount, paidOn, method, seenOnStatement, decidedBy, status }]   statements: [{ from, to }]
- */
-export function notSeenInBank(pays, statements) {
-  const st = (statements || []).filter((s) => s && s.from && s.to);
-  const plus = (d, n) => new Date(Date.parse(d + 'T12:00:00Z') + n * DAY).toISOString().slice(0, 10);
-  return (pays || []).filter((p) => p.status === 'confirmed' && !p.seenOnStatement && p.method !== 'Cash to an admin' && p.paidOn
-    && st.some((s) => s.from <= p.paidOn && plus(p.paidOn, 3) <= s.to))
-    .map((p) => ({ no: p.no, bp: p.bp, amount: Number(p.amount || 0), paidOn: p.paidOn, by: p.decidedBy || '' }));
-}
-/** How many such payments each admin confirmed, most first. */
-export function perAdmin(list) {
-  const n = {};
-  for (const x of list || []) n[x.by || 'Unknown'] = (n[x.by || 'Unknown'] || 0) + 1;
-  return Object.entries(n).map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
-}
-
-/**
  * Does this statement carry on from the ones saved before? Warns when the opening balance is not the closing balance of
  * the statement that ended the day before, and when days are missing between the last saved statement and this one.
  * saved: [{ from, to, opening, closing }]   cur: { from, to, opening, closing }

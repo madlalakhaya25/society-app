@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // 2.2 checks on the server: giving back credit after leaving (two admins), saved bank statements that must carry on,
-// Home warnings (not found in the bank, same ID number), and a member saving their ID number. Made-up data only.
+// To do warnings (same ID number; since 2.11.2 no "not found in the bank"), and a member saving their ID number. Made-up data only.
 import test from 'node:test';
 import assert from 'node:assert';
 import { client, seed, readDoc, codeHash, newSid, adminToken, errOf } from './helpers.mjs';
@@ -43,7 +43,7 @@ test('credit is given back after leaving by two different admins, and goes in th
   assert.match(await errOf(B.call('adminRefundPaid', { sid: SID, bp: 'BP-0003', bankRef: 'REF123' })), /no refund waiting/);
 });
 
-test('a statement that does not carry on is flagged; Home lists payments not found in the bank', async () => {
+test('a statement that does not carry on is flagged; confirmed payments are not listed as not found in the bank (2.11.2)', async () => {
   const r1 = await A.call('adminSaveStatement', { sid: SID, from: '2026-10-01', to: '2026-10-31', opening: 1000, closing: 1500 });
   assert.deepStrictEqual(r1.warnings, []);
   const r2 = await A.call('adminSaveStatement', { sid: SID, from: '2026-11-01', to: '2026-11-30', opening: 1400, closing: 1700 });
@@ -51,8 +51,10 @@ test('a statement that does not carry on is flagged; Home lists payments not fou
   const r3 = await A.call('adminSaveStatement', { sid: SID, from: '2027-01-01', to: '2027-01-31', opening: 1700, closing: 1700 });
   assert.match(r3.warnings.join(' '), /No statement saved for 2026-12-01 to 2026-12-31/);
   const al = await A.call('adminAlerts', { sid: SID });
-  assert.deepStrictEqual(al.notSeen.map((x) => x.no), ['P-0001'], 'seen and cash payments are left out');
-  assert.deepStrictEqual(al.notSeenBy, [{ name: 'Admin A', count: 1 }]);
+  // P-0001 is confirmed and missing on the saved statement: it is taken as received, so To do no longer lists it.
+  assert.strictEqual(al.notSeen, undefined, 'no "Not found in the bank" list');
+  assert.strictEqual(al.notSeenBy, undefined);
+  assert.ok(Array.isArray(al.same) && Array.isArray(al.onward) && al.certs, 'the other checks are still sent');
 });
 
 test('a member saves their ID number; the same ID on another member shows on Home until marked not the same', async () => {

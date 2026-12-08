@@ -47,21 +47,28 @@ const todo = {
   payments: [{ no: 'P-0001', seenOnStatement: { at: 1 } }, { no: 'P-0002' }, { no: 'P-0003', seenOnStatement: { at: 1 } }],
   approvals: [{ id: 'a1' }], requests: [], codes: [{ sent: true }, { sent: false }], credits: [], doubles: [{ a: {}, b: {} }],
 };
-const extra = { alerts: { notSeen: [{ no: 'P-0009' }], same: [{ a: 'BP-0001', b: 'BP-0002' }], onward: [], certs: {} }, dups: { pairs: [{ key: 'k' }, { key: 'l' }], total: 2 } };
+const extra = { alerts: { notSeen: [{ no: 'P-0009' }], notSeenBy: [{ name: 'Admin A', count: 1 }], same: [{ a: 'BP-0001', b: 'BP-0002' }], onward: [], certs: {} }, dups: { pairs: [{ key: 'k' }, { key: 'l' }], total: 2 } };
 
 test('To do rows: counts, the grey line, and the order they are worked', () => {
   const rows = todoRows(todo, extra, true);
   const n = Object.fromEntries(rows.map((r) => [r.key, r.n]));
-  assert.deepStrictEqual(n, { payments: 3, approvals: 1, requests: 0, codes: 1, credits: 0, doubles: 4, notseen: 1, onward: 0 });
+  assert.deepStrictEqual(n, { payments: 3, approvals: 1, requests: 0, codes: 1, credits: 0, doubles: 4, onward: 0 });
   assert.strictEqual(rows[0].sub, '2 already seen in the bank');
-  assert.strictEqual(waitingCount(rows), 10);
+  assert.strictEqual(waitingCount(rows), 9, 'an old server answer with notSeen adds nothing (2.11.2)');
   assert.strictEqual(nextList(rows), 'payments', 'Start with the next one: the first row with something waiting');
   assert.strictEqual(nextList(rows, 'payments'), 'approvals');
   assert.strictEqual(nextList(rows, 'approvals'), 'codes', 'rows with nothing waiting are skipped');
-  assert.strictEqual(nextList(rows, 'notseen'), 'payments', 'after the last row, back to the top');
+  assert.strictEqual(nextList(rows, 'onward'), 'payments', 'after the last row, back to the top');
   const one = todoRows({ approvals: [{ id: 'a' }] }, null, true);
   assert.strictEqual(nextList(one, 'approvals'), '', 'nothing else waiting');
   assert.strictEqual(waitingCount(todoRows({}, null, true)), 0);
+});
+
+test('2.11.2: confirmed payments are not a "Not found in the bank" row (the bank statement check still lists them)', () => {
+  const rows = todoRows(todo, extra, true);
+  assert.ok(rows.every((r) => r.key !== 'notseen' && !/found in the bank/i.test(r.label)), 'no Not found in the bank row');
+  assert.ok(!FIN_LISTS.includes('notseen'));
+  assert.deepStrictEqual(rows.map((r) => r.key), ['payments', 'approvals', 'requests', 'codes', 'credits', 'doubles', 'onward']);
 });
 
 test('limited admins get no money rows, and their doubles are only people listed twice', () => {

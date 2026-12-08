@@ -39,7 +39,9 @@ export const NAV_GROUP = {
 
 /**
  * The To do rows, in the order they show and are worked: [key, label, grey line, money only]. "Start with the next one" opens
- * the first row with something waiting; the button at the end of each list opens the next one.
+ * the first row with something waiting; the button at the end of each list opens the next one. 2.11.2: no "Not found in the
+ * bank" row: a payment the admins confirmed is taken as received (it may be in the bank under another name, or in a cash
+ * deposit). The bank statement check still lists app payments with no bank line (section E) when an admin asks for it.
  */
 export const TODO_ROWS = [
   ['payments', 'Payments to check', '', true],
@@ -48,7 +50,6 @@ export const TODO_ROWS = [
   ['codes', 'Code requests', 'Members who asked for a new secret code', true],
   ['credits', 'Credit changes', 'Waiting for a second admin', true],
   ['doubles', 'Possible doubles', 'Money twice, a person on two lists, one member twice', false],
-  ['notseen', 'Not found in the bank', 'Confirmed, but missing on the statement', true],
   ['onward', 'Family payment proof', 'Paid through an admin, no proof after 7 days', true],
 ];
 /** The lists only full admins (money) see. */
@@ -66,7 +67,7 @@ export function todoRows(todo, extra, isFull) {
     payments: len(t.payments), approvals: len(t.approvals), requests: len(t.requests),
     codes: (t.codes || []).filter((c) => !c.sent).length, credits: len(t.credits),
     doubles: (isFull ? len(t.doubles) + len(a.same) : 0) + listed,
-    notseen: len(a.notSeen), onward: len(a.onward),
+    onward: len(a.onward),
   };
   const seen = (t.payments || []).filter((p) => p.seenOnStatement).length;
   return TODO_ROWS.filter(([, , , fin]) => isFull || !fin).map(([key, label, sub]) => ({

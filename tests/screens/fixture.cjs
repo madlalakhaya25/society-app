@@ -103,8 +103,8 @@ const actions = {
   // People listed twice (the server's shape: lib/messages.js adminDuplicates): a child on two family lists.
   adminDuplicates: { pairs: [{ key: 'BP-0102:f3~BP-0108:f2', name: 'thandeka sample', a: { bp: 'BP-0102', member: 'Sipho Dlamini', personId: 'f3', name: 'Thandeka Sample', role: 'dependent', relationship: 'Parent' }, b: { bp: 'BP-0108', member: 'Lerato Mahlangu', personId: 'f2', name: 'Thandeka Sample', role: 'dependent', relationship: 'Child' } }], total: 1 },
   // The checks that were warnings on Home (lib/alerts.js adminAlerts): in To do since 2.10.0.
-  adminAlerts: { notSeen: [{ no: 'P-0440', bp: 'BP-0104', amount: 75, paidOn: '2026-11-21', by: 'Admin Two' }], notSeenBy: [{ name: 'Admin Two', count: 1 }],
-    same: [{ a: 'BP-0106', b: 'BP-0109', why: 'Same ID number', an: 'Bongani Mthembu', bn: 'Zanele Cele' }],
+  // 2.11.2: no notSeen ("Not found in the bank"): a confirmed payment is taken as received.
+  adminAlerts: { same: [{ a: 'BP-0106', b: 'BP-0109', why: 'Same ID number', an: 'Bongani Mthembu', bn: 'Zanele Cele' }],
     onward: [{ no: 'C-0005', via: 'Admin Two', paidAt: '2026-11-21', amount: 15000 }], certs: { months: 12, due: 1 } },
   adminMoneyFigures: { regFee: 65, levy: 75, coverFrom: '2026-11-23', creditNow: 150, creditMembers: 1,
     waiting: [{ no: 'P-0452', bp: 'BP-0101', amount: 150, paidOn: '2026-11-25', method: 'EFT', k: 'L' }], settled: {},

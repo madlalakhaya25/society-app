@@ -157,7 +157,7 @@ function audit() {
   // Closing a contribution members still owe: a choice for each (keep owing or remove, rule 7.2).
   await go(a, 'calls'); await a.waitForTimeout(800); await openFolds(a); await a.click('[data-close]'); await a.waitForTimeout(600); await shot(a, 'a-close-call');
   // Each To do list on its own (a row on To do opens it; the button at the end opens the next list).
-  for (const [t, n] of [['approvals', 'family'], ['requests', 'support'], ['codes', 'codes'], ['credits', 'credits'], ['notseen', 'notseen'], ['onward', 'onward']]) { await go(a, 'todo', { tab: t }); await a.waitForTimeout(600); await shot(a, 'a-todo-' + n); }
+  for (const [t, n] of [['approvals', 'family'], ['requests', 'support'], ['codes', 'codes'], ['credits', 'credits'], ['onward', 'onward']]) { await go(a, 'todo', { tab: t }); await a.waitForTimeout(600); await shot(a, 'a-todo-' + n); }
   // Possible doubles (money twice, people on two lists, possibly the same person): the pair side by side, then the undo
   // question (what changes, why, a screenshot).
   await go(a, 'todo', { tab: 'doubles' }); await a.waitForTimeout(700); await shot(a, 'a-todo-doubles');

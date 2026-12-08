@@ -2,6 +2,21 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.11.2] - 2026-12-08
+
+Confirmed payments are no longer a "Not found in the bank" warning. The owner asked for this: when admins have confirmed a payment, take it as received. It may be in the bank under another name, or inside a cash deposit.
+
+### Removed
+- **To do (admin)**: the **Not found in the bank** row and its list ("Confirmed, but missing on the statement") are gone, and they no longer add to the number on the To do button or in the tab title. An old link to that list opens To do.
+- The server no longer works out that list (adminAlerts no longer sends `notSeen` or `notSeenBy`), so To do reads fewer records when it opens.
+
+### Not changed
+- **Check the bank statement** (Money) still shows **In the app, not found in the bank** (section E) when an admin reads a statement, and matching statement lines to payments works as before.
+- Payments to check still say how many are already seen in the bank.
+
+### Notes
+- No member text changed, so the translations are unchanged.
+
 ## [2.11.1] - 2026-12-08
 
 How-to videos show the new screens, recorded again with the made-up data and Leah's voice. Recording them found two small admin bugs, fixed here.

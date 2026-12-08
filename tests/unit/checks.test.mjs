@@ -109,14 +109,11 @@ test('people listed twice: the same ID number, or the same names', () => {
   assert.deepStrictEqual(c.samePeople(ms, ['BP-0002|BP-0007']).map((x) => x.b), ['BP-0009'], 'marked as not the same');
 });
 
-test('money: confirmed but not seen in the bank, and statements that do not carry on', () => {
-  const pays = [{ no: 'P-0001', bp: 'BP-0001', amount: 75, paidOn: '2026-11-10', status: 'confirmed', decidedBy: 'Admin A' },
-    { no: 'P-0002', bp: 'BP-0002', amount: 75, paidOn: '2026-11-10', status: 'confirmed', decidedBy: 'Admin A', seenOnStatement: { from: '2026-11-01' } },
-    { no: 'P-0003', bp: 'BP-0003', amount: 75, paidOn: '2026-11-29', status: 'confirmed', decidedBy: 'Admin B' },
-    { no: 'P-0004', bp: 'BP-0004', amount: 75, paidOn: '2026-11-10', status: 'confirmed', method: 'Cash to an admin' }];
-  const nf = c.notSeenInBank(pays, [{ from: '2026-11-01', to: '2026-11-30' }]);
-  assert.deepStrictEqual(nf.map((x) => x.no), ['P-0001'], 'P-0003 may still be on its way');
-  assert.deepStrictEqual(c.perAdmin([...nf, { by: 'Admin A' }, { by: 'Admin B' }]), [{ name: 'Admin A', count: 2 }, { name: 'Admin B', count: 1 }]);
+test('money: statements that do not carry on; confirmed payments are no longer a warning (2.11.2)', () => {
+  // A confirmed payment is taken as received (it may be in the bank under another name, or in a cash deposit). The bank
+  // statement check still lists app payments with no bank line (section E, tests/unit/reconcile.test.mjs), but there is no standing check.
+  assert.strictEqual(c.notSeenInBank, undefined);
+  assert.strictEqual(c.perAdmin, undefined);
   const saved = [{ from: '2026-10-01', to: '2026-10-31', opening: 100, closing: 500 }];
   assert.deepStrictEqual(c.continuity(saved, { from: '2026-11-01', to: '2026-11-30', opening: 500, closing: 800 }), []);
   assert.match(c.continuity(saved, { from: '2026-11-01', to: '2026-11-30', opening: 450 })[0], /Opening balance R450.00 does not match the closing balance R500.00/);
