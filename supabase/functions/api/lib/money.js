@@ -137,7 +137,8 @@ export const adminLedger = onCall(async (req) => {
   const { sid } = req.data || {};
   const { admin } = await asAdmin(req, sid, { full: true });
   const [pays, reqs, members, others, entries] = await Promise.all([
-    db().collection(`societies/${sid}/payments`).where('status', '==', 'confirmed').limit(ledger.LEDGER_MAX).get(),
+    // Every payment, not only confirmed ones: an undone payment keeps its entries, and so do the earlier rounds of a re-opened one.
+    db().collection(`societies/${sid}/payments`).limit(ledger.LEDGER_MAX).get(),
     db().collection(`societies/${sid}/requests`).limit(ledger.LEDGER_MAX).get(),
     db().collection(`societies/${sid}/members`).limit(ledger.LEDGER_MAX).get(),
     db().collection(`societies/${sid}/others`).limit(ledger.LEDGER_MAX).get(),
@@ -240,7 +241,7 @@ export const adminLedgerBackfill = onCall(async (req) => {
   const callAmounts = Object.fromEntries(calls.map((c) => [c.id, Number(c.amount || society.levy || 0)]));
   const add = [], skipped = [];
   for (const p of pays) {
-    const id = ledger.payEntryId(p.no);
+    const id = ledger.payEntryId(p.no, ledger.payRound(p));
     if (!have.has(id)) add.push(ledger.paymentEntry(p, society, callAmounts, { by: p.decidedBy || '', byEmail: p.decidedByEmail || '', at: p.decidedAt || p.receivedAt || new Date(`${p.paidOn}T10:00:00Z`) }));
   }
   for (const r of reqs) {

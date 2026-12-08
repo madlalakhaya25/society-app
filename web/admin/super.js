@@ -1,12 +1,13 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // Super admin tools on a member's page (only a super admin sees them): open the member page as the member sees it (read only),
-// and fix one of their payments with a reason: its paid date, its proof, which bank statement line it has, re-open it (rejected)
-// or undo it (confirmed). The server checks all of it again (adminsuper.js) and logs every change. Nobody confirms a payment
-// they recorded or re-opened, super admins included.
+// and fix one of their payments with a reason: its paid date, its proof, which bank statement line it has, re-open it (rejected
+// or undone) or undo it (confirmed; "Undo and check it again" sends it straight back to Payments). The server checks all of it
+// again (adminsuper.js, admindoubles.js) and logs every change. Nobody confirms a payment they recorded or re-opened, super
+// admins included.
 import { esc, R, sc, fmtDate } from './format.js';
 import { $ } from './state.js';
 import { run, toast, twoStep } from './shell.js';
-import { fileForUpload, askSure } from './todoitems.js';
+import { fileForUpload, askSure, askUndo, undoneWhere } from './todoitems.js';
 
 /** The "Super admin" fold on the member page. */
 export function superHtml(m, pays) {
@@ -46,7 +47,7 @@ export function superWire(bp, pays, again) {
   const why = () => $('su-r').value.trim();
   const need = () => { if (why().length >= 3) return true; toast('Say why (it is kept in the log).'); $('su-r').focus(); return false; };
   const done = (msg) => () => { toast(msg); again(); };
-  const paint = () => { const p = sel(); $('su-d').value = p.paidOn || ''; $('su-reopen').disabled = p.status !== 'rejected'; $('su-undo').disabled = p.status !== 'confirmed'; };
+  const paint = () => { const p = sel(); $('su-d').value = p.paidOn || ''; $('su-reopen').disabled = !['rejected', 'undone'].includes(p.status) || !!p.undonePair; $('su-undo').disabled = p.status !== 'confirmed'; };
   $('su-p').onchange = paint; paint();
   $('su-d').max = new Date(Date.now() + 2 * 36e5).toISOString().slice(0, 10);
   $('su-date').onclick = () => { if (!need()) return; const no = sel().no; run('adminFixPaidDate', { no, paidOn: $('su-d').value, reason: why() }, 'Saving…').then(done(`${no}: paid date corrected`), (e) => toast(e.message, 'err')); };
@@ -68,13 +69,15 @@ export function superWire(bp, pays, again) {
     if (!need()) return;
     run('adminMoveBankLine', { from: sel().no, to, reason: why() }, 'Moving…').then((r) => done(`${r.moved} bank line${r.moved === 1 ? '' : 's'} moved to ${to}`)(), (e) => toast(e.message, 'err'));
   };
-  $('su-reopen').onclick = (ev) => { if (!need()) return; const no = sel().no; twoStep(ev.target, () => run('adminReopenPayment', { no, reason: why() }, 'Saving…').then(done(`${no} is back in To do. A different admin confirms it.`), (e) => toast(e.message, 'err'))); };
+  $('su-reopen').onclick = (ev) => { if (!need()) return; const no = sel().no; twoStep(ev.target, () => run('adminReopenPayment', { no, reason: why() }, 'Saving…').then(done(`${no} is back in Payments to check. A different admin confirms it.`), (e) => toast(e.message, 'err'))); };
   $('su-undo').onclick = async () => {
     if (!need()) return;
     const no = sel().no;
     let r; try { r = await run('adminUndoPayment', { no, dryRun: true }, 'Checking…'); } catch (e) { return toast(e.message, 'err'); }
-    const owes = (r.owes || []).length ? ` ${r.bp} will owe ${r.owes.join(', ')} again.` : '';
-    if (!(await askSure(`Undo ${no}? ${R(r.amount)} comes out of the money record and ${r.bp}'s credit goes down by ${R(r.took)}.${owes}`, 'Undo it'))) return;
-    run('adminUndoPayment', { no, reason: why() }, 'Undoing…').then(done(`${no} undone`), (e) => toast(e.message, 'err'));
+    const got = await askUndo(no, r, { reason: why() }); if (!got) return;
+    let file = null;
+    if (got.file) { try { file = await fileForUpload(got.file); } catch (e) { return toast(e.message, 'err'); } }
+    run('adminUndoPayment', { no, reason: got.reason, file, ...(got.again ? { again: true } : {}) }, 'Undoing…')
+      .then((res) => { toast(`${undoneWhere(no, res)}${(res.owes || []).length ? ` · ${r.bp} owes ${res.owes.join(', ')} again` : ''}`, 'ok'); again(); }, (e) => toast(e.message, 'err'));
   };
 }

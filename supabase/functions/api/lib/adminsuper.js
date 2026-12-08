@@ -3,7 +3,8 @@
 // Beyond a full admin, a super admin can:
 //   - view any member's page as the member sees it, read only (every open is logged; app.js refuses every change in that view)
 //   - correct a payment's paid date, move a bank statement line to the right payment, add or replace the proof of any payment
-//   - re-open a rejected payment, so it waits for a check again (undoing a confirmed payment is adminUndoPayment, for full admins)
+//   - re-open a rejected payment, so it waits for a check again (undoing a confirmed payment is adminUndoPayment, for full admins;
+//     re-opening an undone one is adminReopenPayment too, for every full admin, 2.15.0)
 // Each correction needs a reason and writes a log line; what it replaced is kept on the record. The two-admin rule stays: nobody
 // confirms a payment they recorded or re-opened, super admins included (adminDecidePayment). Payout rules are unchanged.
 import * as codes from './codes.js';
@@ -51,10 +52,12 @@ export const adminFixPaidDate = onCall(async (req) => {
   const { admin } = await asSuper(req, sid);
   const n = payNo(no), why = reasonOf(reason), d = String(paidOn || '');
   if (!rules.validPastDate(d, 2020)) fail('Please check the date.');
-  const pRef = db().doc(`societies/${sid}/payments/${n}`), lRef = ledger.ledgerRef(sid, ledger.payEntryId(n));
+  const pRef = db().doc(`societies/${sid}/payments/${n}`);
   return db().runTransaction(async (tx) => {
-    const [ps, ls] = [await tx.get(pRef), await tx.get(lRef)];
+    const ps = await tx.get(pRef);
     if (!ps.exists) fail('Payment not found.');
+    // The ledger entry of the payment's current round (pay-P-…, or pay-P-…-r2 once re-opened and confirmed again).
+    const lRef = ledger.ledgerRef(sid, ledger.payEntryId(n, ledger.payRound(ps.data()))), ls = await tx.get(lRef);
     const p = ps.data(), was = String(p.paidOn || '');
     if (was === d) fail(`${n} already has the paid date ${d}.`);
     tx.update(pRef, { paidOn: d, fixes: keep(p.fixes, { what: 'paid date', was, now: d, reason: why, by: admin.name, byEmail: admin.email, at: new Date() }) });
@@ -107,25 +110,37 @@ export const adminFixProof = onCall(async (req) => {
 });
 
 /**
- * Re-open a rejected payment: it waits for a check again, with the reason in its checks. The admin who re-opened it cannot
- * confirm it (adminDecidePayment), so a second admin still decides.
+ * Re-open a payment: it waits for a check again, with the reason in its checks. The admin who re-opened it cannot confirm it
+ * (adminDecidePayment), so a second admin still decides.
+ *   - rejected: super admins only (as before).
+ *   - undone (2.15.0): any full admin, never Claude (the robot) or a member. It goes back to Payments to check, for example to
+ *     correct its amount; its money counts again only when a different admin confirms it (rules.reopenUndone). Not when it was
+ *     undone as a double of another payment.
  */
 export const adminReopenPayment = onCall(async (req) => {
   const { sid, no, reason } = req.data || {};
-  const { admin } = await asSuper(req, sid);
+  const { admin } = await asAdmin(req, sid, { full: true });
   const n = payNo(no), why = reasonOf(reason);
   const ref = db().doc(`societies/${sid}/payments/${n}`);
   return db().runTransaction(async (tx) => {
     const p = (await tx.get(ref)).data();
     if (!p) fail('Payment not found.');
     if (p.status === 'confirmed') fail(`${n} is confirmed. Use "Undo" to take it back.`);
-    if (p.status !== 'rejected') fail(`Only a rejected payment can be re-opened. ${n} is ${String(p.status || 'not decided').replace(/-/g, ' ')}.`);
+    if (p.status === 'undone') {
+      const r = rules.reopenUndone(p, admin, why, new Date());
+      if (r.error) fail(r.error);
+      tx.update(ref, r.update);
+      log(sid, admin, 'Re-opened an undone payment', `${n} ${p.bp} R${p.amount} (undone by ${p.undoneBy || 'an admin'}): ${why} · back in Payments to check; ${admin.name} cannot confirm it`, tx);
+      return { ok: true, where: 'to-check' };
+    }
+    if (p.status !== 'rejected') fail(`Only a rejected or undone payment can be re-opened. ${n} is ${String(p.status || 'not decided').replace(/-/g, ' ')}.`);
+    if (!admin.super) throw new HttpsError('permission-denied', 'Only a super admin can re-open a rejected payment.');
     const at = new Date(), by = p.decidedBy || 'an admin';
     tx.update(ref, { status: 'to-check', decidedBy: null, decidedByEmail: null, decidedAt: null,
       reopened: { by: admin.name, byEmail: admin.email, at, reason: why, wasDecidedBy: p.decidedBy || '', wasDecidedAt: p.decidedAt || null },
       fixes: keep(p.fixes, { what: 're-opened', was: 'rejected', now: 'to-check', reason: why, by: admin.name, byEmail: admin.email, at }),
       checks: [p.checks || '', `Re-opened by ${admin.name} after ${by} rejected it: ${why}. ${admin.name} cannot confirm it.`].filter(Boolean).join('; ') });
     log(sid, admin, 'Re-opened a rejected payment', `${n} ${p.bp} R${p.amount} (rejected by ${by}): ${why}`, tx);
-    return { ok: true };
+    return { ok: true, where: 'to-check' };
   });
 });
