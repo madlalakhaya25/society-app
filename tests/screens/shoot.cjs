@@ -206,7 +206,7 @@ function audit() {
   await s.goto(`${BASE}/member/index.html`); await s.waitForTimeout(1200); await shot(s, 'm-home-in');
   // 2.11.0: "Sawubona, Thandi", one calm card when nothing is owed (BP-0101 has paid; a payment is being checked), and five tiles.
   const home = await s.evaluate(() => ({ h: document.getElementById('home-h').textContent, ok: !!document.querySelector('#acct #okcard'), owe: !!document.querySelector('#acct #owecard'),
-    tiles: [...document.querySelectorAll('#v-home .tile')].filter((e) => e.offsetParent).map((e) => e.querySelector('.ti').textContent.trim()), main: document.getElementById('tile-pay').classList.contains('main') }));
+    tiles: [...document.querySelectorAll('#v-home .tile')].filter((e) => e.offsetParent).map((e) => e.querySelector('.ti').innerText.trim()), main: document.getElementById('tile-pay').classList.contains('main') }));
   if (home.h !== 'Sawubona, Thandi' || !home.ok || home.owe || home.main || home.tiles.join('|') !== 'Pay|My family|Report a death|Help|My details') { famBad = true; console.log('HOME: expected "Sawubona, Thandi", the paid card and five tiles, got ' + JSON.stringify(home)); }
   for (const v of ['pay', 'family', 'report', 'history', 'me', 'help']) { await go(s, v); await s.waitForTimeout(700); await shot(s, 'm-' + v + '-in'); await go(s, 'home'); }
   // Report a death, steps 2 and 3 (a person, a date and a certificate filled in).
