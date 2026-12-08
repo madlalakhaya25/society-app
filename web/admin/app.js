@@ -7,7 +7,7 @@
 import { call, admin, isLocal, VERSION, trackView, db, doc, getDoc } from './backend.js';
 import { SOCIETY_NAME } from './config.js';
 import { setSocietyLook } from './ui.js';
-import { esc } from './format.js';
+import { esc, R } from './format.js';
 import { S, $, sp, full } from './state.js';
 import { view, busy, run, loadTodo, toast } from './shell.js';
 import { todoView, phoneClaim, selPay, decidePay, decideApp, doUndo, flushUndo, updateTitle } from './todo.js';
@@ -212,6 +212,13 @@ document.addEventListener('click', (ev) => {
   if (d.notice != null) { const x = S.todo.requests[Number(d.notice)]; if (x) { pushNav({ v: 'picture' }); deathNoticeView(x); } return; }
   if (d.prog) { pushNav({ v: 'picture' }); return progressView(d.prog, Number(d.got) || 0); }
   if (d.thanks) { pushNav({ v: 'picture' }); return thanksView(d.thanks); }
+  if (d.fixamt != null) {
+    const i = Number(d.fixamt), x = S.todo.payments[i]; if (!x) return;
+    const amt = Number(t.dataset.amt || ($('fa' + i) && $('fa' + i).value));
+    if (!(amt > 0)) return toast('Enter the amount on the slip.');
+    if (amt === Number(x.amount)) return toast(`It is already ${R(amt)}.`);
+    return askSure(`Change ${x.no} from ${R(x.amount)} to ${R(amt)}? A different admin must then confirm it.`, 'Change it').then((ok) => ok && run('adminFixAmount', { no: x.no, amount: amt }, 'Saving…').then((r) => { toast(`${x.no} is now ${R(r.amount)}.`); return loadTodo().then(() => todoView('payments')); }, (e) => toast(e.message)));
+  }
   if (d.addproof != null) {
     const i = Number(d.addproof), x = S.todo.payments[i], f = $('apf' + i) && $('apf' + i).files[0];
     if (!x) return; if (!f) return toast('Choose the photo or PDF first.');

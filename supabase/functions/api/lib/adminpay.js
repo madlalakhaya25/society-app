@@ -86,12 +86,12 @@ const cleanRef = (s) => String(s || '').replace(/[^A-Za-z0-9 .\-]/g, ' ').replac
 const SOURCES = ['cash', 'proof', 'statement', 'deposit'];
 
 /** A member's owed list, credit and limits for recording a payment (adminOwed and filePayment use the same reads). */
-async function owedNow(sid, society, bp) {
+async function owedNow(sid, society, bp, skipNo = '') {
   const m = await db().doc(`societies/${sid}/members/${codes.normBp(bp)}`).get();
   if (!m.exists) fail('Member not found.');
   const member = m.data();
   const calls = await db().collection(`societies/${sid}/calls`).where('open', '==', true).get();
-  const pend = (await db().collection(`societies/${sid}/payments`).where('bp', '==', member.bp).where('status', '==', 'to-check').get()).docs.map((d) => d.data());
+  const pend = (await db().collection(`societies/${sid}/payments`).where('bp', '==', member.bp).where('status', '==', 'to-check').get()).docs.map((d) => d.data()).filter((x) => !skipNo || x.no !== skipNo);
   const owed = rules.owedItems(society, member, calls.docs.map((d) => ({ id: d.id, ...d.data() })), pend);
   return { member, pend, owed };
 }
@@ -111,6 +111,62 @@ export const adminOwed = onCall(async (req) => {
     levy: Number(society.levy || 0), regFee: rules.feeInUse(society) ? Number(society.regFee || 0) : 0,
     waiting: pend.map((p) => ({ no: p.no, amount: p.amount, items: p.items || [] })),
   };
+});
+
+/**
+ * Full admins: the amount typed for a waiting payment is not what the slip shows (for example the member typed R75 but paid
+ * R150, which is two contributions). Sets the amount to the slip's, works out again what it pays, and keeps who changed it.
+ * Only while the payment waits for a check; the admin who changed it cannot also confirm it (rules.confirmBlock).
+ */
+export const adminFixAmount = onCall(async (req) => {
+  const { sid, no, amount } = req.data || {};
+  const { admin, society } = await asAdmin(req, sid, { full: true });
+  const amt = Math.round(Number(amount) * 100) / 100;
+  if (!(amt > 0 && amt < 100000)) fail('Please check the amount.');
+  const ref = db().doc(`societies/${sid}/payments/${String(no || '')}`);
+  const p0 = await ref.get();
+  if (!p0.exists) fail('Payment not found.');
+  const p1 = p0.data();
+  if (p1.status !== 'to-check') fail('The amount can only be changed while the payment is waiting for a check.');
+  const claimed = rules.claimBlock(admin.email, p1, Date.now());
+  if (claimed) fail(claimed);
+  if (amt === Number(p1.amount)) fail(`The amount is already R${amt}.`);
+  const { member, pend, owed } = await owedNow(sid, society, p1.bp, p1.no);
+  if (!owed.length && (member.status !== 'active' || !(Number(society.levy || 0) > 0))) fail(`${member.bp} owes nothing right now, so this amount has nothing to pay.`);
+  const ask = rules.defaultItems(owed, amt, society.levy);
+  const its = owed.map((o) => o.no).filter((x) => ask.includes(x));
+  const adv = rules.advanceCount(ask);
+  if (adv) its.push('ADV' + adv);
+  if (!its.length) fail('Nothing to pay with this amount.');
+  const due = owed.filter((o) => its.includes(o.no)).reduce((t, o) => t + o.amount, 0) + adv * Number(society.levy || 0);
+  const a = rules.planFor(amt, its, owed, society);
+  const plan = { paid: a.paid, took: a.took, credit: a.credit, roundup: a.roundup, short: a.short, parts: a.parts, ...(a.closed ? { closed: a.closed } : {}) };
+  const over = rules.overLimitNote(a.credit, rules.creditRoom(society, member, pend), society.levy);
+  const mine = (await db().collection(`societies/${sid}/payments`).where('bp', '==', member.bp).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data());
+  const found = rules.possibleDoubles({ ...p1, amount: amt }, mine).map(rules.doubleOf);
+  // Doubles found by the old amount are dropped; the ones tied to the slip itself (same file, same slip picture) stay.
+  const byFile = (p1.doubles || []).filter((d) => d && d.no && (d.slip || mine.some((x) => x.no === d.no && x.fileHash && x.fileHash === p1.fileHash)));
+  const doubles = found.concat(byFile.filter((d) => !found.some((y) => y.no === d.no)));
+  const draft = { ...p1, amount: amt, items: its, plan, doubles };
+  const stops = rules.doubleStops(draft, { ...(await stopContext(sid, draft)), member });
+  const held = heldNote(stops);
+  const was = Number(p1.amount);
+  const say = `Amount changed from R${was} to R${amt} by ${admin.name}, to match the slip. ${admin.name} cannot confirm it.`;
+  const drop = /^(R\d+(\.\d+)? paid, R\d+(\.\d+)? due|R\d+ more than the usual limit|Possible double of |Held: decide|Amount changed from )/;
+  const keep_ = String(p1.checks || '').split('; ').filter((t) => t && !drop.test(t));
+  const heldTxt = held ? `Held: decide on the Doubles page before confirming (${held.pairs.join(', ')})` : '';
+  const checks = [say, heldTxt, rules.amountNote(amt, due), over, rules.doubleNote(doubles), ...keep_].filter(Boolean).join('; ');
+  return db().runTransaction(async (tx) => {
+    const p = (await tx.get(ref)).data();
+    if (!p || p.status !== 'to-check') fail('Another admin already dealt with this payment.');
+    if (Number(p.amount) !== was) fail('Someone else just changed the amount. Open it again.');
+    const at = new Date();
+    tx.update(ref, { amount: amt, due, items: its, plan, doubles, checks, held: held || null,
+      amountFixedBy: { by: admin.name, byEmail: admin.email, at, was },
+      fixes: (Array.isArray(p.fixes) ? p.fixes : []).concat([{ what: 'amount', was, now: amt, reason: 'the slip shows this amount', by: admin.name, byEmail: admin.email, at }]).slice(-20) });
+    log(sid, admin, 'Changed the amount of a waiting payment', `${p.no} ${p.bp}: R${was} to R${amt} (the slip)`, tx);
+    return { no: p.no, amount: amt, was, items: its, plan, due, checks, ...(held ? { held: held.pairs } : {}) };
+  });
 });
 
 /**

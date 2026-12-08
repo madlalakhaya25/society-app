@@ -104,3 +104,8 @@ test('the robot still counts as the owner: confirmBlock is unchanged', () => {
   assert.match(r.confirmBlock('owner@test.local', { recordedBy: 'owner@test.local', recordedVia: 'robot:claude' }), /Claude recorded this payment for you/);
   assert.strictEqual(r.pairKey('P-0802', 'P-0801'), 'P-0801+P-0802');
 });
+
+test('the admin who changed the amount of a payment cannot confirm it', () => {
+  assert.match(r.confirmBlock('a@test.local', { amountFixedBy: { byEmail: 'a@test.local' } }), /changed the amount/);
+  assert.strictEqual(r.confirmBlock('b@test.local', { amountFixedBy: { byEmail: 'a@test.local' } }), '');
+});
