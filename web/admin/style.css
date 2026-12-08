@@ -119,7 +119,7 @@ html.ic .today button.is-zero .badge::after{content:'';width:20px;height:20px;ba
 /* Empty, done and loading: one calm style, shared (theme.css). */
 details.card.fold>summary{list-style:none;display:flex;justify-content:space-between;align-items:center;min-height:44px;padding:0}
 details.card.fold>summary::-webkit-details-marker{display:none}
-details.card.fold>summary h2{margin:0}
+details.card.fold>summary h2{margin:0;font-size:var(--fs-big)}
 details.card.fold>summary::after{content:'\203A';font-size:var(--fs-h1);color:var(--navy);transform:rotate(90deg)}
 details.card.fold[open]>summary::after{transform:rotate(-90deg)}
 .ldsub{font-size:var(--fs-small);color:var(--muted)}
@@ -248,7 +248,7 @@ textarea{font:14px/1.4 ui-monospace,Menlo,monospace}
 .lghero h1{margin:16px 0 4px;color:var(--navy);font-size:var(--fs-h1)}
 .lghero p{margin:0 auto;max-width:320px;color:var(--muted)}
 .lgcard{border-top:5px solid var(--gold);padding:16px 16px}
-.lgcard input,.lgcard select{width:100%}
+.lgcard input:not([type=checkbox]):not([type=radio]),.lgcard select{width:100%}
 .lgor{display:flex;align-items:center;gap:12px;margin:16px 0 4px;color:var(--muted);font-size:var(--fs-small)}
 .lgor:before,.lgor:after{content:"";flex:1;height:1px;background:var(--line)}
 .gbtn{border-color:var(--border);color:var(--text);margin-top:8px}
