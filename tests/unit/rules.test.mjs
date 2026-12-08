@@ -368,3 +368,31 @@ test('a death soon after a member came back is flagged', () => {
   assert.ok(r.requestReview({ member, person, dod: '2026-12-01', claimantCell: '0821234567', now }).warn.some((w) => /came back after leaving on 2026-11-01/.test(w)));
   assert.ok(r.requestReview({ member, person, dod: '2027-03-01', claimantCell: '0821234567', now: Date.parse('2027-03-02') }).ok.some((w) => /came back/.test(w)));
 });
+
+test('re-open an undone payment (2.15.0): a fresh check, the undo kept, money not counted again; never one undone as a double', () => {
+  const at = new Date('2026-12-08T09:00:00Z'), A = { name: 'Admin A', email: 'a@test.local' };
+  const p = { no: 'P-0950', bp: 'BP-0950', amount: 75, items: ['L-0001'], status: 'undone', decidedBy: 'Admin B', decidedByEmail: 'b@test.local', decidedAt: new Date('2026-12-07'),
+    applied: { paid: ['L-0001'], credit: 0, parts: { reg: 0, contrib: 75, ahead: 0, extra: 0 } }, undoneBy: 'Admin C', undoneByEmail: 'c@test.local', undoneAt: new Date('2026-12-08'),
+    undoneReason: 'wrong amount', undoOwes: ['L-0001'], checks: 'Slip matches', fixes: [{ what: 'paid date' }] };
+  const { update: u, error } = r.reopenUndone(p, A, 'The slip shows R150', at);
+  assert.strictEqual(error, undefined);
+  assert.deepStrictEqual([u.status, u.decidedBy, u.decidedByEmail, u.decidedAt, u.applied, u.round], ['to-check', null, null, null, null, 2]);
+  assert.deepStrictEqual([u.earlier.length, u.earlier[0].round, u.earlier[0].amount, u.earlier[0].confirmedBy, u.earlier[0].undoneBy, u.earlier[0].undoneReason], [1, 1, 75, 'Admin B', 'Admin C', 'wrong amount']);
+  assert.deepStrictEqual(u.fixes.at(-1), { what: 're-opened', was: 'undone', now: 'to-check', reason: 'The slip shows R150', by: 'Admin A', byEmail: 'a@test.local', at });
+  assert.strictEqual(u.fixes.length, 2);
+  assert.deepStrictEqual([u.reopened.by, u.reopened.was, u.reopened.wasDecidedBy], ['Admin A', 'undone', 'Admin B']);
+  assert.match(u.checks, /^Slip matches; Re-opened by Admin A after Admin C undid it \(wrong amount\): The slip shows R150\. Its money counts again only when a different admin confirms it\. Admin A cannot confirm it\.$/);
+  for (const k of ['undoneBy', 'undoneAt', 'undoneReason', 'amount', 'items', 'credit', 'calls']) assert.ok(!(k in u), `${k} is not changed`);
+  // The two-admin rule: the admin who re-opened it cannot confirm it; one who changed its amount cannot either; others can.
+  const now = { ...p, ...u };
+  assert.match(r.confirmBlock('a@test.local', now), /You re-opened this payment/);
+  assert.match(r.confirmBlock('b@test.local', { ...now, amountFixedBy: { by: 'Admin B', byEmail: 'b@test.local' } }), /You changed the amount/);
+  assert.strictEqual(r.confirmBlock('d@test.local', now), '');
+  // Undone a second time and re-opened again: round 3, both earlier rounds kept. In one go ("Undo and check it again"), it says so.
+  const twice = r.reopenUndone({ ...now, status: 'undone', amount: 150, undoneBy: 'Admin D' }, { name: 'Admin D', email: 'd@test.local' }, 'still wrong', at, { atOnce: true }).update;
+  assert.deepStrictEqual([twice.round, twice.earlier.map((e) => [e.round, e.amount])], [3, [[1, 75], [2, 150]]]);
+  assert.match(twice.checks, /Undone and sent back to check by Admin D: still wrong\..*Admin D cannot confirm it\.$/);
+  // Refused: undone as a double of another payment (that money is counted there), or not undone.
+  assert.strictEqual(r.reopenUndone({ ...p, undonePair: 'P-0949' }, A, 'try', at).error, 'This was undone as a double of P-0949; record a new payment instead.');
+  for (const st of ['confirmed', 'to-check', 'rejected']) assert.match(r.reopenUndone({ ...p, status: st }, A, 'try', at).error, /Only an undone payment/);
+});

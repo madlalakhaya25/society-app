@@ -50,7 +50,8 @@ export const adminDecidePayment = onCall(async (req) => {
       const applied = { paid: a.paid, credit: a.credit, roundup: a.roundup, short: a.short, parts: a.parts };
       upd.applied = applied;
       // The money is now in the fund: one ledger entry, made in this same transaction (it fails if the entry already exists).
-      tx.create(ledger.ledgerRef(sid, ledger.payEntryId(p.no)), ledger.paymentEntry({ ...p, applied }, society, callAmounts, { by: admin.name, byEmail: admin.email, at: new Date() }));
+      // A payment confirmed again after it was undone and re-opened gets the entry of its new round (pay-P-…-r2), so the first stays.
+      tx.create(ledger.ledgerRef(sid, ledger.payEntryId(p.no, ledger.payRound(p))), ledger.paymentEntry({ ...p, applied }, society, callAmounts, { by: admin.name, byEmail: admin.email, at: new Date() }));
       for (const it of a.paid) {
         if (it === 'REG') member.regFee = { ...(member.regFee || {}), status: 'paid', paymentNo: p.no, paidAt: new Date() };
         else {

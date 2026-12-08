@@ -134,9 +134,12 @@ export const adminDoubleProof = onCall(async (req) => {
  * 2026); the reason is required and a screenshot of the bank lines can be added. The member's credit goes down and anything that
  * money paid is owed again (rules.undoPlan); the ledger gets an entry taking the money back out (the payment's own entry stays).
  * dryRun: only says what would change, so the admin sees it before saying yes.
+ * again (2.15.0, "Undo and check it again"): in the same step the payment goes back to Payments to check, with the same reason
+ * (rules.reopenUndone), for example to correct its amount. Its money counts again only when a different admin confirms it.
+ * Not with pair: a payment undone as a double of another is not checked again. where: 'to-check' or 'undone', for the message.
  */
 export const adminUndoPayment = onCall(async (req) => {
-  const { sid, no, reason, pair, file, dryRun } = req.data || {};
+  const { sid, no, reason, pair, file, dryRun, again } = req.data || {};
   const { admin, society } = await asAdmin(req, sid, { full: true });
   if (!/^P-\d{4,6}$/.test(String(no || ''))) fail('Payment not found.');
   const why = String(reason || '').replace(/\s+/g, ' ').trim().slice(0, 160);
@@ -155,17 +158,21 @@ export const adminUndoPayment = onCall(async (req) => {
   }
   if (why.length < 3) fail('Say why, for example "same slip as P-0490".');
   const other = /^P-\d{4,6}$/.test(String(pair || '')) && pair !== no ? pair : '';
+  const recheck = again === true;
+  if (recheck && other) fail(`This was undone as a double of ${other}; record a new payment instead.`);
   let proof = '';
   if (file && file.data) {
     const f = takeFile(file, MAX_PAY_BYTES, 'The file is too large (3 MB at most). Please use a screenshot.');
     proof = `societies/${sid}/payments/${no}/${no} undo proof${f.ext}`;
     await env.files.upload(proof, f.buf, f.type);
   }
-  const lRef = ledger.ledgerRef(sid, ledger.payEntryId(no));
+  // The entry of the round being undone: pay-P-… the first time, pay-P-…-r2 after it was re-opened and confirmed again.
+  const lRef = ledger.ledgerRef(sid, ledger.payEntryId(no, ledger.payRound(p0)));
   const note = other ? await keepNote(sid, pairKey(no, other)) : {};
   const owes = await withMember(sid, p0.bp, async (m, tx) => {
     const [ps, ls] = await Promise.all([tx.get(pRef), tx.get(lRef)]);
     const p = ps.data();
+    if (ledger.payRound(p) !== ledger.payRound(p0)) fail('Another admin just changed this payment. Open it again.');
     const u = rules.undoPlan(m, p, calls, society.levy, others);
     if (u.error) fail(p.status === 'undone' ? 'Another admin already undid this payment.' : u.error);
     const at = new Date(), amt = (id) => Number((calls.find((c) => c.id === id) || {}).amount || society.levy || 0);
@@ -173,13 +180,17 @@ export const adminUndoPayment = onCall(async (req) => {
     const notes = u.back.map((id) => ({ amount: amt(id), reason: `${id} owed again: it was paid from ${no}, now undone`, ref: no, by: admin.name, at }));
     if (u.took) notes.push({ amount: -u.took, reason: `Undone: ${no} (${why})`.slice(0, 120), ref: no, by: admin.name, at });
     m.creditLog = (m.creditLog || []).concat(notes).slice(-20);
-    tx.update(pRef, { status: 'undone', undoneBy: admin.name, undoneByEmail: admin.email, undoneAt: at, undoneReason: why, undoProof: proof, undoOwes: u.unpay, ...(other ? { undonePair: other } : {}) });
-    tx.create(ledger.ledgerRef(sid, ledger.undoEntryId(no)), ledger.undoEntry(p, ls.exists ? ls.data() : null, { reason: why, by: admin.name, byEmail: admin.email, at }));
+    const undone = { status: 'undone', undoneBy: admin.name, undoneByEmail: admin.email, undoneAt: at, undoneReason: why, undoProof: proof, undoOwes: u.unpay, ...(other ? { undonePair: other } : {}) };
+    // "Undo and check it again": the undone payment goes straight back to Payments (same reason, same admin, who cannot confirm it).
+    const back = recheck ? rules.reopenUndone({ ...p, ...undone }, admin, why, at, { atOnce: true }) : null;
+    if (back && back.error) fail(back.error);
+    tx.update(pRef, back ? { ...undone, ...back.update } : undone);
+    tx.create(ledger.ledgerRef(sid, ledger.undoEntryId(no, ledger.payRound(p))), ledger.undoEntry(p, ls.exists ? ls.data() : null, { reason: why, by: admin.name, byEmail: admin.email, at }));
     if (other) tx.set(db().doc(`societies/${sid}/doubleChecks/${pairKey(no, other)}`), { key: pairKey(no, other), pair: [no, other].sort(), bp: p.bp, member: p.member || '', decision: 'undone', undone: no, reason: why, proof, by: admin.name, byEmail: admin.email, at, ...note });
-    log(sid, admin, 'Payment undone', `${no} ${p.bp} R${p.amount}: ${why}${u.unpay.length ? ' · owed again: ' + u.unpay.join(', ') : ''}`, tx);
+    log(sid, admin, back ? 'Payment undone and sent back to check' : 'Payment undone', `${no} ${p.bp} R${p.amount}: ${why}${u.unpay.length ? ' · owed again: ' + u.unpay.join(', ') : ''}${back ? ' · back in Payments to check; ' + admin.name + ' cannot confirm it' : ''}`, tx);
     return u.unpay;
   });
-  return { ok: true, owes };
+  return { ok: true, owes, where: recheck ? 'to-check' : 'undone' };
 });
 
 /**

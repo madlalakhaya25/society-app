@@ -99,6 +99,16 @@ function creditPaid(m) {
     return { id, amount: u ? Math.abs(u.amount) : Number(S.soc.levy || 0), at: u ? u.at : null };
   });
 }
+/**
+ * An undone payment on the member page (full admins): who undid it and why, and "Re-open: back to To do" (2.15.0), which sends it
+ * back to Payments to check (adminReopenPayment). Not for one undone as a double of another payment: record a new payment instead.
+ */
+function undoneHtml(p) {
+  if (p.status !== 'undone') return '';
+  const who = `<br><span class="muted">Undone${p.undoneBy ? ' by ' + esc(p.undoneBy) : ''}${p.undoneAt ? ', ' + esc(fmtDate(p.undoneAt)) : ''}${p.undoneReason ? ': ' + esc(p.undoneReason) : ''}</span>`;
+  if (p.undonePair) return `${who}<br><span class="muted">Undone as a double of ${esc(p.undonePair)}. If it was real money, record a new payment.</span>`;
+  return `${who}<br><button class="btn alt" type="button" data-reopen="${esc(p.no)}">Re-open: back to To do</button>`;
+}
 export async function memberView(bp) {
   view(`<section>${backFind()}<h1>${esc(bp)}</h1>${loading()}</section>`);
   busy(true);
@@ -123,7 +133,7 @@ export async function memberView(bp) {
     <div class="card">${kv([['BP number', m.bp], ['Cellphone', m.cell], ['Status', sc(m.status)], ['Registration fee', (m.regFee || {}).status === 'paid' ? 'Paid' : (m.status === 'active' && m.regFee && m.regFee.due && m.regFee.due.toMillis && m.regFee.due.toMillis() < Date.now() ? 'Not paid: membership PAUSED until an admin confirms it' : 'Not paid')], ['Joined', fmtDate(m.joinedAt)], ...(m.rejoinedAt ? [['Came back', fmtDate(m.rejoinedAt)]] : []), ...(full() ? [['Credit', Number(m.credit) > 0 ? R(m.credit) + ' (pays the next contribution call)' : 'None']] : []), ['Support', m.onHold ? 'On hold (' + m.onHold.callId + ' not paid)' : 'Normal'], ['Privacy accepted', m.popia ? 'Yes' : 'Not yet']])}
       <a class="btn wa" href="${esc(wa(m.cell, `Sawubona ${first(m.name)}. `))}" target="_blank" rel="noopener">WhatsApp ${esc(first(m.name))}</a></div>
     ${m.status !== 'left' ? '<details class="card fold fin" id="rec-fold"><summary><h2>Record a payment</h2></summary><p class="muted">For cash given to you, or a bank payment the member sent you proof of (for example on WhatsApp).</p><div id="rec-box"></div></details>' : ''}
-    <div class="fin"><h2 class="sec">Payments</h2><div class="card">${creditPaid(m).map((c) => `<div class="urow"><span><b>${esc(c.id)}</b> &middot; ${R(c.amount)}<br><span class="muted">Paid from credit (money paid ahead)${c.at ? ' · ' + esc(fmtDate(c.at)) : ''}</span></span></div>`).join('')}${pays.length ? pays.sort((a, b) => (a.no < b.no ? 1 : -1)).map((p) => `<div class="urow"><span><b>${esc(p.no)}</b> &middot; ${R(p.amount)}${slipLink(p)}<br><span class="muted">${esc((p.items || []).map((it) => (it === 'REG' ? 'Reg. fee' : it)).join(', '))}</span></span><span class="chip ${p.status === 'confirmed' ? 'ok' : p.status === 'rejected' || p.status === 'undone' ? 'bad' : 'warn'}">${esc(sc(p.status))}</span></div>`).join('') : creditPaid(m).length ? '' : '<p class="muted">No payments yet.</p>'}</div></div>
+    <div class="fin"><h2 class="sec">Payments</h2><div class="card">${creditPaid(m).map((c) => `<div class="urow"><span><b>${esc(c.id)}</b> &middot; ${R(c.amount)}<br><span class="muted">Paid from credit (money paid ahead)${c.at ? ' · ' + esc(fmtDate(c.at)) : ''}</span></span></div>`).join('')}${pays.length ? pays.sort((a, b) => (a.no < b.no ? 1 : -1)).map((p) => `<div class="urow"><span><b>${esc(p.no)}</b> &middot; ${R(p.amount)}${slipLink(p)}<br><span class="muted">${esc((p.items || []).map((it) => (it === 'REG' ? 'Reg. fee' : it)).join(', '))}</span>${undoneHtml(p)}</span><span class="chip ${p.status === 'confirmed' ? 'ok' : p.status === 'rejected' || p.status === 'undone' ? 'bad' : 'warn'}">${esc(sc(p.status))}</span></div>`).join('') : creditPaid(m).length ? '' : '<p class="muted">No payments yet.</p>'}</div></div>
     <h2 class="sec">Family list (${fam.length})</h2><div class="card">
       ${fam.length ? `<div id="famrows">${fam.map((p, n) => `<button type="button" class="urow frow${fam.length > 5 && n >= 5 ? ' hide' : ''}" data-person="${esc(p.id)}"><span><b>${esc(p.name)}</b><br><span class="muted">${p.role === 'next-of-kin' ? 'Next of kin' : 'Dependant'}${p.relationship ? ' · ' + esc(p.relationship) : ''}${p.cell ? ' · ' + esc(p.cell) : ''}${p.deceasedAt ? ' · passed away ' + esc(p.deceasedAt) : ''}${p.requestNo ? ' · ' + esc(p.requestNo) : ''}</span></span><span aria-hidden="true">›</span></button>`).join('')}</div>${fam.length > 5 ? `<button type="button" class="btn alt" id="fam-all">Show all ${fam.length}</button>` : ''}` : '<p class="muted">No family list yet.</p>'}
       <details class="card fold"><summary><h2>Add people</h2></summary>
@@ -197,6 +207,13 @@ export async function memberView(bp) {
     run('adminFamily', { bp, op: 'addMany', persons: people }, 'Saving…').then((r) => { toast(r.note); again(); }, (e) => toast(e.message, 'err'));
   };
   if (!full()) return;
+  // An undone payment goes back to Payments to check: a different admin confirms it, and only then does its money count again.
+  $('app').querySelectorAll('[data-reopen]').forEach((b) => { b.onclick = async () => {
+    const no = b.dataset.reopen;
+    const why = await askText(`Re-open ${no}?`, { label: 'Why? It goes back to Payments to check. Its money counts again only when a different admin confirms it, not you.', ok: 'Re-open: back to To do' });
+    if (!why) return;
+    run('adminReopenPayment', { no, reason: why }, 'Saving…').then(() => { toast(`${no} is back in Payments to check. A different admin confirms it.`, 'ok'); again(); }, (e) => toast(e.message, 'err'));
+  }; });
   if (superAdmin()) superWire(bp, pays, again);
   const rf = $('rec-fold');
   if (rf) rf.ontoggle = () => { if (rf.open && !rf.dataset.on) { rf.dataset.on = '1'; recordForm($('rec-box'), { bp, save: (d) => run('adminRecordCash', d, 'Saving…'), done: (r) => { toast(`${r.payNo} saved. Another admin (not you) confirms it.`); setTimeout(again, 1500); } }, recDeps); } };

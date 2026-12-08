@@ -4,7 +4,9 @@
 // Each entry's id comes from what caused it (a payment, a payout, or other money an admin recorded),
 // and it is created in the same transaction as that action, so the same money can never be counted twice.
 //   societies/{sid}/ledger/pay-P-0123   money in: a confirmed payment
-//   societies/{sid}/ledger/pay-P-0123-undo   the same money taken back out: that payment was undone (recorded twice)
+//   societies/{sid}/ledger/pay-P-0123-undo   the same money taken back out: that payment was undone
+//   societies/{sid}/ledger/pay-P-0123-r2   money in again: the undone payment was re-opened, checked and confirmed a second time
+//   societies/{sid}/ledger/pay-P-0123-r2-undo   ... and taken back out if that confirm is undone too (r3, r4 and so on after that)
 //   societies/{sid}/ledger/out-C-0008   money out: what a family received for a support request
 //   societies/{sid}/ledger/oth-M-0001   other money in or out (costs, bank charges, corrections), confirmed by a second admin
 //   societies/{sid}/ledger/crd-BP-0007-1764494239745   money in that an admin added as credit before 1.48.4 (no payment): added once by the owner
@@ -15,8 +17,13 @@ export const LEDGER_MAX = 5000; // the most rows one read returns (doc_query)
 const day = (v) => { const t = rules.toMs(v); return t ? new Date(t + 2 * 36e5).toISOString().slice(0, 10) : ''; }; // South African date (UTC+2)
 
 export const ledgerRef = (sid, id) => db().doc(`societies/${sid}/ledger/${id}`);
-export const payEntryId = (no) => `pay-${no}`;
-export const undoEntryId = (no) => `pay-${no}-undo`;
+/**
+ * Which time a payment is being confirmed (2.15.0). An undone payment can be re-opened and confirmed again; its first entries
+ * stay, so each new confirm gets its own entry ids (-r2, -r3 …) and never meets the first. Payments never re-opened are round 1.
+ */
+export const payRound = (p) => { const n = Math.floor(Number(p && p.round)); return n > 1 ? n : 1; };
+export const payEntryId = (no, round = 1) => (round > 1 ? `pay-${no}-r${round}` : `pay-${no}`);
+export const undoEntryId = (no, round = 1) => `${payEntryId(no, round)}-undo`;
 export const payoutEntryId = (requestNo) => `out-${requestNo}`;
 /** Bank fees paid to the admin a payout went through (they pay the family from their own account). */
 export const payoutFeeEntryId = (requestNo) => `out-${requestNo}-fee`;
@@ -68,7 +75,7 @@ export function paymentParts(p, society = {}, callAmounts = {}) {
 /** The ledger entry for a confirmed payment. */
 export function paymentEntry(p, society, callAmounts, { by, byEmail, at }) {
   return {
-    id: payEntryId(p.no), dir: 'in', kind: 'payment', amount: Math.round(Number(p.amount || 0)), parts: p.applied && p.applied.parts ? p.applied.parts : paymentParts(p, society, callAmounts),
+    id: payEntryId(p.no, payRound(p)), dir: 'in', kind: 'payment', amount: Math.round(Number(p.amount || 0)), parts: p.applied && p.applied.parts ? p.applied.parts : paymentParts(p, society, callAmounts),
     day: String(p.paidOn || day(at)), ref: p.no, bp: p.bp || '', method: p.method || '', note: '',
     by: by || '', byEmail: byEmail || '', at,
   };
@@ -81,7 +88,7 @@ export function paymentEntry(p, society, callAmounts, { by, byEmail, at }) {
 export function undoEntry(p, orig, { reason, by, byEmail, at }) {
   const amount = Math.round(Number((orig && orig.amount) ?? p.amount ?? 0)), parts = (orig && orig.parts) || {};
   return {
-    id: undoEntryId(p.no), dir: 'in', kind: 'payment', amount: -amount, parts: Object.fromEntries(['reg', 'contrib', 'ahead', 'extra'].map((k) => [k, -Number(parts[k] || 0)])),
+    id: undoEntryId(p.no, payRound(p)), dir: 'in', kind: 'payment', amount: -amount, parts: Object.fromEntries(['reg', 'contrib', 'ahead', 'extra'].map((k) => [k, -Number(parts[k] || 0)])),
     day: day(at), ref: p.no, bp: p.bp || '', method: p.method || '', note: `Undone: ${reason}`.slice(0, 160),
     by: by || '', byEmail: byEmail || '', at,
   };
@@ -133,14 +140,23 @@ export function ledgerTotals(entries) {
 
 /**
  * Does the ledger agree with the records it comes from? Every confirmed payment and every paid request has exactly
- * one entry with the same amount (an undone payment: its entry and the one taking it back out), and no entry points at a payment or request that is not confirmed or paid.
+ * one entry with the same amount (an undone payment: its entry and the one taking it back out; a re-opened one: those of each
+ * earlier round too), and no entry points at a payment or request that is not confirmed or paid. payments: all of them, any status.
  */
 export function ledgerCheck(entries, payments, requests) {
   const byId = new Map(entries.map((e) => [e.id, e]));
   const missing = [], wrong = [], extra = [];
   const want = new Map();
-  for (const p of payments) if (p.status === 'confirmed' || p.status === 'undone') want.set(payEntryId(p.no), Math.round(Number(p.amount || 0)));
-  for (const p of payments) if (p.status === 'undone') want.set(undoEntryId(p.no), -Math.round(Number(p.amount || 0))); // taken back out
+  for (const p of payments) {
+    // Earlier rounds of a payment that was undone and re-opened (2.15.0): each kept its entry and the one taking it back out.
+    for (const e of Array.isArray(p.earlier) ? p.earlier : []) {
+      const r = payRound(e), a = Math.round(Number(e.amount || 0));
+      want.set(payEntryId(p.no, r), a); want.set(undoEntryId(p.no, r), -a);
+    }
+    const r = payRound(p), a = Math.round(Number(p.amount || 0));
+    if (p.status === 'confirmed' || p.status === 'undone') want.set(payEntryId(p.no, r), a);
+    if (p.status === 'undone') want.set(undoEntryId(p.no, r), -a); // taken back out
+  }
   for (const r of requests) if (r.status === 'paid' && Number(r.paidAmount) > 0) want.set(payoutEntryId(r.no), Math.round(Number(r.paidAmount)));
   for (const r of requests) if (r.status === 'paid' && Number(r.payoutFee) > 0) want.set(payoutFeeEntryId(r.no), Math.round(Number(r.payoutFee)));
   for (const [id, amt] of want) {

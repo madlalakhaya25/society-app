@@ -2,6 +2,25 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.15.0] - 2026-12-08
+
+An undone payment can come back to Payments to be checked again, for example to correct its amount. The owner asked for this after undoing a payment that only had the wrong amount.
+
+### Added
+- **Re-open an undone payment (full admins).** On the member page (Find, then the member), an undone payment shows who undid it and why, and a **Re-open: back to To do** button. Say why, and it goes back to Payments to check. The super admin's "Fix a payment" can re-open an undone payment too. Re-opening a rejected payment stays a super admin step.
+- **Undo and check it again.** When you undo a payment (from Possible doubles or the super admin's Fix a payment), the app still first says what changes. You then choose **Undo it** (as before) or **Undo and check it again**: it is undone and goes straight back to Payments, with the same reason. The message then says where it is: "P-0123 is back in Payments to check" or "P-0123 is undone".
+- On Possible doubles, **Undo and check it again** does not count it as the double, so the pair stays on the list until someone decides it.
+
+### Money and the two-admin rule
+- Re-opening changes no money. The undo already took it out: the member's credit came back off, and what it paid is owed again. Its money counts again only when it is confirmed again.
+- The admin who re-opened it cannot confirm it, and neither can an admin who corrected its amount. A different full admin checks it, as with any payment.
+- A payment undone as the double of another payment cannot be re-opened: that money is already counted on the other payment. Record a new payment instead.
+- The undo stays on the payment (who undid it, when and why), with a line in its corrections and its checks. Every re-open is in the log. Claude (the robot) and members can never re-open or undo a payment.
+- **Money ledger**: a payment confirmed again gets a new entry next to its first ones (for example `pay-P-0123-r2`, and `pay-P-0123-r2-undo` if it is undone again), so its first entry and the entry that took it back out stay as they were and nothing is counted twice. The ledger check now reads every payment, so undone payments and earlier rounds are expected there (before this, an undone payment's two entries could show as unknown).
+
+### Notes
+- Admin text only; no member text changed, so the translations are unchanged. Both saved copies of the sites are renewed.
+
 ## [2.14.1] - 2026-12-08
 
 The WhatsApp pictures now use the same colours as the 2.14.0 app, and a small label on the death notice is easier to read.

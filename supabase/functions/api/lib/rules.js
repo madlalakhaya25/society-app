@@ -353,7 +353,37 @@ const regPaid = (member) => (member.regFee || {}).status === 'paid';
 const sameAdmin = (actorEmail, earlierEmail) => actorEmail === earlierEmail;
 
 /**
- * Why this admin may not confirm this payment (the two-admin rule), or ''. Nobody confirms a payment they recorded or re-opened.
+ * Re-open an undone payment (2.15.0): what the payment record becomes, so a different admin checks it again from the start.
+ *   p: the payment as it is now, undone   admin: { name, email }   why: the reason   at: now
+ *   atOnce: undone and re-opened in one go ("Undo and check it again"), by the same admin with the same reason
+ * Returns { update } (the fields to save) or { error }. A payment undone as a double of another (undonePair) is never re-opened:
+ * that money is already counted on the other payment, so a new payment is recorded instead.
+ * Nothing about money changes here: the undo already took the money out of the ledger and the member's record (credit back,
+ * contributions owed again). It counts again only when it is confirmed again, with a ledger entry of its next round (ledger.js
+ * payRound: pay-P-…-r2), so its first entries stay as they are. The undo stays on the record (undoneBy, undoneAt, undoneReason)
+ * and the round it ends is kept in earlier, with its amount, for the ledger check. The admin who re-opened it cannot confirm it
+ * (confirmBlock: reopened); one who changed its amount cannot either (amountFixedBy, kept).
+ */
+function reopenUndone(p, admin, why, at = new Date(), { atOnce = false } = {}) {
+  if (!p || p.status !== 'undone') return { error: 'Only an undone payment can be re-opened this way.' };
+  if (p.undonePair) return { error: `This was undone as a double of ${p.undonePair}; record a new payment instead.` };
+  const round = Math.floor(Number(p.round)) > 1 ? Math.floor(Number(p.round)) : 1; // as ledger.payRound
+  const fixes = (Array.isArray(p.fixes) ? p.fixes : []).concat([{ what: 're-opened', was: 'undone', now: 'to-check', reason: why, by: admin.name, byEmail: admin.email, at }]).slice(-20);
+  const ended = { round, amount: Number(p.amount || 0), items: p.items || [], applied: p.applied || null, confirmedBy: p.decidedBy || '', confirmedAt: p.decidedAt || null,
+    undoneBy: p.undoneBy || '', undoneAt: p.undoneAt || null, undoneReason: p.undoneReason || '', undoOwes: p.undoOwes || [] };
+  const say = atOnce ? `Undone and sent back to check by ${admin.name}: ${why}. Its money counts again only when a different admin confirms it. ${admin.name} cannot confirm it.`
+    : `Re-opened by ${admin.name} after ${p.undoneBy || 'an admin'} undid it${p.undoneReason ? ` (${p.undoneReason})` : ''}: ${why}. Its money counts again only when a different admin confirms it. ${admin.name} cannot confirm it.`;
+  return { update: {
+    status: 'to-check', decidedBy: null, decidedByEmail: null, decidedAt: null, applied: null, round: round + 1,
+    earlier: (Array.isArray(p.earlier) ? p.earlier : []).concat([ended]),
+    reopened: { by: admin.name, byEmail: admin.email, at, reason: why, was: 'undone', wasDecidedBy: p.decidedBy || '', wasDecidedAt: p.decidedAt || null },
+    fixes, checks: [p.checks || '', say].filter(Boolean).join('; '),
+  } };
+}
+
+/**
+ * Why this admin may not confirm this payment (the two-admin rule), or ''. Nobody confirms a payment they recorded or re-opened
+ * (a rejected one, or an undone one, 2.15.0: both set reopened).
  * What Claude (the robot) did counts as done by the admin it works for (recordedVia / proofAddedVia): that admin cannot confirm a
  * payment Claude recorded for them, or one whose proof Claude added for them.
  */
@@ -614,4 +644,4 @@ function thanksLink(societyName, member, payment) {
  *  that still has 'sunrise' saved gets Shweshwe navy (ui.js), and it can no longer be chosen. */
 export const LOOKS = ['shweshwe', 'shweshwe-gold', 'night'];
 export { pairKey, LIVE, CLAIM_MIN, claimEnd, claimState, claimBlock, SECOND_DAYS, aheadNow, secondPayments, doubleStops, doubleStopText };
-export { undoPlan, oldPlan, whenMs, possibleDoubles, sameSlip, doubleOf, doubleNote, DOUBLE_DAYS, joinedInTime, owesAtClose, feeInUse, regPaid, sameAdmin, confirmBlock, proofAddBlock, isPaused, regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestReview, certNameFits, deathReason, requestStatusText, memberRequestView, similarName, toMs, advanceCount, advanceRoom, creditRoom, overLimitNote, defaultItems, planFor, MAX_ADVANCE, allocate, ROUND, amountNote, fullyActive, saIdOk, holdsDue, thanksLink, missedWhileAway };
+export { undoPlan, oldPlan, reopenUndone, whenMs, possibleDoubles, sameSlip, doubleOf, doubleNote, DOUBLE_DAYS, joinedInTime, owesAtClose, feeInUse, regPaid, sameAdmin, confirmBlock, proofAddBlock, isPaused, regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestReview, certNameFits, deathReason, requestStatusText, memberRequestView, similarName, toMs, advanceCount, advanceRoom, creditRoom, overLimitNote, defaultItems, planFor, MAX_ADVANCE, allocate, ROUND, amountNote, fullyActive, saIdOk, holdsDue, thanksLink, missedWhileAway };

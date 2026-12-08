@@ -45,37 +45,50 @@ export function dblList(list) {
     ${list.length ? list.map(dblCard).join('') : '<div class="card"><p>No possible doubles right now.</p></div>'}
     ${done.length ? `<details class="card fold"><summary><h2>Done (${done.length})</h2></summary>${done.map(row).join('')}</details>` : ''}`;
 }
-/** Undo one payment of a pair: the server says what changes first, then the admin gives the reason and, if they like, a screenshot. */
+/**
+ * Undo one payment of a pair: the server says what changes first, then the admin gives the reason and, if they like, a screenshot.
+ * "Undo it" undoes it as the double of the other payment. "Undo and check it again" (2.15.0) undoes it and sends it back to
+ * Payments to check (for example to correct its amount): it is then not the double, so the pair stays on this list until decided.
+ */
 export async function dblUndo(i, side) {
   const x = (S.todo.doubles || [])[i]; if (!x) return;
   const p = x[side], other = x[side === 'a' ? 'b' : 'a'];
   let r; try { r = await run('adminUndoPayment', { no: p.no, dryRun: true }, 'Checking…'); } catch (e) { return toast(e.message, 'err'); }
-  const got = await askUndo(p.no, r, other.no); if (!got) return;
+  const got = await askUndo(p.no, r, { reason: 'Same money as ' + other.no, pair: other.no }); if (!got) return;
   let file = null;
   if (got.file) { try { file = await fileForUpload(got.file); } catch (e) { return toast(e.message, 'err'); } }
-  run('adminUndoPayment', { no: p.no, reason: got.reason, pair: other.no, file }, 'Undoing…').then((res) => {
-    toast(`${p.no} undone${res.owes && res.owes.length ? ` · ${x.bp} owes ${res.owes.join(', ')} again` : ''}`);
+  run('adminUndoPayment', { no: p.no, reason: got.reason, ...(got.again ? { again: true } : { pair: other.no }), file }, 'Undoing…').then((res) => {
+    toast(`${undoneWhere(p.no, res)}${res.owes && res.owes.length ? ` · ${x.bp} owes ${res.owes.join(', ')} again` : ''}`, 'ok');
     return loadTodo().then(renderTodo);
   }, (e) => toast(e.message, 'err'));
 }
-function askUndo(no, r, other) {
+/** Where the payment is after an undo (the server's where): back in Payments to check, or undone. */
+export const undoneWhere = (no, res) => (res && res.where === 'to-check' ? `${no} is back in Payments to check. A different admin confirms it.` : `${no} is undone`);
+/**
+ * Ask before undoing: what changes (the dry run), why, a screenshot if there is one, and two choices: "Undo it", or "Undo and
+ * check it again". Resolves to { reason, file, again } or null. pair: the other payment of a possible double, if any.
+ */
+export function askUndo(no, r, { reason = '', pair = '' } = {}) {
   return new Promise((resolve) => {
     const old = $('ask'); if (old) old.remove();
     const d = document.createElement('div'); d.id = 'ask';
     const owes = (r.owes || []).length ? `<p class="msg warn">${esc(r.bp)} will owe ${esc(r.owes.join(', '))} again: the credit from ${esc(no)} already paid it.</p>` : '';
     d.innerHTML = `<div class="askbox" role="dialog" aria-modal="true" aria-labelledby="ask-t"><h2 id="ask-t">Undo ${esc(no)}?</h2>
       <p>${R(r.amount)} comes out of the money record. ${esc(r.bp)}'s credit goes down by ${R(r.took)} (to ${R(r.credit)}).</p>${owes}
-      <label for="ask-i">Why?</label><input id="ask-i" autocomplete="off" value="${esc('Same money as ' + other)}">
+      <label for="ask-i">Why?</label><input id="ask-i" autocomplete="off" value="${esc(reason)}">
       <label for="ask-f">Screenshot of the bank lines (if you have one)</label><input id="ask-f" type="file" accept="image/*,application/pdf">
+      <p class="muted"><b>Undo and check it again</b> sends ${esc(no)} back to Payments with the same reason, so its amount can be corrected and a different admin checks it. Its money counts again only when it is confirmed. You cannot confirm it yourself.${pair ? ` It is then not the double of ${esc(pair)}, so the pair stays on this list until you decide it.` : ''}</p>
       <p class="msg err hide" id="ask-e" role="alert"></p>
-      <button type="button" class="btn bad" id="ask-ok">Undo it</button><button type="button" class="btn alt" id="ask-no">Cancel</button></div>`;
+      <button type="button" class="btn bad" id="ask-ok">Undo it</button><button type="button" class="btn alt" id="ask-re">Undo and check it again</button><button type="button" class="btn alt" id="ask-no">Cancel</button></div>`;
     document.body.appendChild(d);
     const done = (v) => { d.remove(); resolve(v); };
-    d.querySelector('#ask-ok').onclick = () => {
+    const go = (again) => () => {
       const t = d.querySelector('#ask-i').value.trim();
       if (t.length < 3) { const e = d.querySelector('#ask-e'); e.textContent = 'Please say why (at least 3 letters).'; e.classList.remove('hide'); return; }
-      done({ reason: t, file: d.querySelector('#ask-f').files[0] || null });
+      done({ reason: t, file: d.querySelector('#ask-f').files[0] || null, again });
     };
+    d.querySelector('#ask-ok').onclick = go(false);
+    d.querySelector('#ask-re').onclick = go(true);
     d.querySelector('#ask-no').onclick = () => done(null);
     d.querySelector('#ask-i').focus();
   });
