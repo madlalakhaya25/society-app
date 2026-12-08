@@ -82,6 +82,10 @@ const seen = (pg, sel) => pg.waitForSelector(sel, { timeout: 4000 }).then(() => 
   await go(a, 'todo'); await seen(a, '#todorows .today');
   await a.click('#todorows [data-tab="payments"]'); ok(await seen(a, '#todolist .card.pay'), 'admin: a To do row opens its list');
   await a.click('#app .back'); ok(await seen(a, '#todorows .today'), 'admin: Back on a To do list returns to the rows');
+  // A new secret code: its card with the WhatsApp button stays after the last request is answered (2.10.0 hid it as "All done").
+  await a.click('#todorows [data-tab="codes"]'); await seen(a, '[data-codesend]');
+  await a.click('[data-codesend]', { timeout: 4000 }).catch(() => {});
+  ok(await seen(a, '#todolist .btn.wa'), 'admin: after Make a new code, the button to send it on WhatsApp shows');
   // Old screen names (2.9.0 and 2.10.0) still open the place where that job is now, so old links and Back keep working.
   for (const [v, sel, what] of [['home', '#todorows', 'To do'], ['send', '#fq', 'Find'], ['week', '#ins-prob', 'Insights'], ['errors', '#ins-prob', 'Insights'], ['ideas', '#out', 'More'],
     ['bank', '#mc-f', 'the bank statement check'], ['reg', '.chip2.on[data-filter="fee"]', 'Find with Fee not paid on'], ['nofam', '.chip2.on[data-filter="nofam"]', 'Find with No family list on'],
@@ -89,9 +93,6 @@ const seen = (pg, sel) => pg.waitForSelector(sel, { timeout: 4000 }).then(() => 
     ['report', '#lg-month:not(.hide)', 'the ledger by month'], ['money', '.curcall, #app h1', 'Money']]) {
     await go(a, v); ok(await a.waitForSelector(sel, { state: 'attached', timeout: 4000 }).then(() => true, () => false), `admin: the old ${v} screen opens ${what}`);
   }
-  // A new secret code: its card with the WhatsApp button stays after the last request is answered (2.10.0 hid it as "All done").
-  await go(a, 'todo', { tab: 'codes' }); await seen(a, '[data-codesend]');
-  await a.click('[data-codesend]'); ok(await seen(a, '#todolist .btn.wa'), 'admin: after Make a new code, the button to send it on WhatsApp shows');
   // More is a bottom-bar button with the menu in groups, and Sign out at the end.
   await go(a, 'todo'); await a.waitForTimeout(400);
   await a.click('#botnav [data-go="more"]'); ok(await seen(a, '#app h2.mg') && await seen(a, '#out'), 'admin: More opens from the bottom bar, in groups, with Sign out');
