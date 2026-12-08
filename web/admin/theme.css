@@ -100,7 +100,7 @@ header img{box-shadow:0 0 0 2px var(--gold2),0 0 0 4px var(--deep)}
 /* Hero, chips and fact boxes */
 .hero{position:relative;overflow:hidden;background:var(--hero);color:var(--hero-ink);border-radius:var(--r-l);padding:24px 16px}
 .hero h2{color:inherit;margin:0 0 8px}.hero p{margin:0}
-.chip{display:inline-flex;align-items:center;gap:4px;font-size:var(--fs-small);font-weight:700;border-radius:999px;padding:4px 12px;white-space:nowrap;background:var(--goldtint);color:var(--goldtext)}
+.chip{display:inline-flex;align-items:center;gap:4px;font-size:var(--fs-small);font-weight:700;border-radius:999px;padding:4px 8px;white-space:nowrap;background:var(--goldtint);color:var(--goldtext)}
 .chip.ok{background:var(--ok-bg);color:var(--ok)}.chip.warn{background:var(--warn-bg);color:var(--warn)}.chip.bad{background:var(--bad-bg);color:var(--bad)}.chip.info{background:var(--info-bg);color:var(--info)}
 .facts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}
 .fact{background:var(--card);border:1px solid var(--card-line);border-radius:var(--r-s);padding:12px;box-shadow:var(--shadow)}
