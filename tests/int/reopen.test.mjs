@@ -117,9 +117,11 @@ test('"Undo and check it again": undone and back in Payments in one step; the ne
 test('a payment undone as a double of another is never re-opened: record a new payment instead', async () => {
   assert.match(await errOf(A.call('adminUndoPayment', { sid: SID, no: 'P-0004', reason: 'Same slip as P-0003', pair: 'P-0003', again: true })), /This was undone as a double of P-0003; record a new payment instead/);
   assert.strictEqual((await doc('payments/P-0004')).status, 'confirmed', 'nothing changed');
+  // Her credit may already have paid the open L-0001 by itself, so compare with what it is just before the undo.
+  const before = Number((await doc('members/BP-0002')).credit || 0);
   await A.call('adminUndoPayment', { sid: SID, no: 'P-0004', reason: 'Same slip as P-0003', pair: 'P-0003' });
   assert.match(await errOf(B.call('adminReopenPayment', { sid: SID, no: 'P-0004', reason: 'try' })), /This was undone as a double of P-0003; record a new payment instead\./);
   const p = await doc('payments/P-0004');
   assert.deepStrictEqual([p.status, p.undonePair, p.round], ['undone', 'P-0003', undefined]);
-  assert.strictEqual(Number((await doc('members/BP-0002')).credit), 75);
+  assert.strictEqual(Number((await doc('members/BP-0002')).credit || 0), before - 75, 'the undo takes back only its own R75');
 });
