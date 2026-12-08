@@ -38,7 +38,8 @@ export async function canRead(token, path, data, cache = {}) {
     case 'members': return admin || (!!member && member.bp === id);
     case 'payments': return full || (!!member && !!data && data.bp === member.bp);
     case 'calls': return admin || !!member;
-    case 'requests': return admin || (!!member && !!data && data.bp === member.bp);
+    // Members see their own support requests only through memberRequests (member.js), which returns the safe fields alone (2.11.0).
+    case 'requests': return admin;
     case 'approvals': case 'admins': case 'log': return admin;
     case 'stats': return admin && id !== 'roster'; // the member list stays on the server (adminRoster)
     case 'errors': case 'codeRequests': case 'creditChanges': case 'robotCalls': return full;
@@ -50,7 +51,7 @@ export async function canRead(token, path, data, cache = {}) {
 const MEMBER_CALL_FIELDS = ['id', 'person', 'amount', 'open', 'openedAt', 'due'];
 /**
  * Fields never sent to a browser: PINs to anyone; to members, everything about a call except what they must pay, the society's
- * admin emails, and what Claude (the robot) read from their proof or certificate (robotRead, 2.8.0: a help for the admins only).
+ * admin emails, and what Claude (the robot) read from their proof (robotRead, 2.8.0: a help for the admins only). Members never read requests here.
  */
 function hide(path, data, token) {
   if (!data) return data;
@@ -61,7 +62,7 @@ function hide(path, data, token) {
   }
   if (isMember && p[2] === 'calls') return Object.fromEntries(MEMBER_CALL_FIELDS.filter((k) => k in data).map((k) => [k, data[k]]));
   if (isMember && p.length === 2) { const { owners, migrators, ...rest } = data; return rest; }
-  if (isMember && (p[2] === 'payments' || p[2] === 'requests')) { const { robotRead, ...rest } = data; return rest; }
+  if (isMember && p[2] === 'payments') { const { robotRead, ...rest } = data; return rest; }
   return data;
 }
 
@@ -85,7 +86,7 @@ export async function read(token, q) {
   for (const [f, op, v] of (q.where || [])) query = query.where(String(f), String(op), v);
   if (q.orderBy) query = query.orderBy(String(q.orderBy[0]), q.orderBy[1] === 'desc' ? 'desc' : 'asc');
   query = query.limit(Math.min(Number(q.limit) || 1000, 1000));
-  // Members may list payments and requests only when asking for their own (as the old rules required).
+  // Members may list payments only when asking for their own (as the old rules required); requests not at all (memberRequests).
   const coll = parent.split('/')[2];
   if (token && token.role === 'member' && ['payments', 'requests'].includes(coll) &&
     !(q.where || []).some(([f, op, v]) => f === 'bp' && op === '==' && v === token.bp)) {

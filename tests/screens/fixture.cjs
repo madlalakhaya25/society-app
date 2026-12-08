@@ -59,6 +59,11 @@ const days = [...Array(7)].map((_, i) => ({ day: `2026-11-${19 + i}`, signIns: [
 const actions = {
   joinInfo: { regFee: 65, levy: 75, payout: 15000, family: 14, open: true, max: 400, full: false },
   helpInfo: { helpCell: '0820000000' },
+  // Report a death > Your requests (2.11.0): the signed-in member's own requests, only the safe fields (lib/rules.js memberRequestView).
+  memberRequests: { requests: [
+    { no: 'C-0008', status: 'approved', person: 'Mavis', received: '2026-12-05T07:40:00.000Z', checked: '2026-12-06T09:00:00.000Z', due: '2099-12-31T10:00:00.000Z', paid: '', amount: 0 },
+    { no: 'C-0004', status: 'paid', person: 'Thandi', received: '2026-11-02T07:40:00.000Z', checked: '2026-11-03T09:00:00.000Z', due: '2026-11-05T09:00:00.000Z', paid: '2026-11-12T10:00:00.000Z', amount: 15000 },
+  ] },
   joinSociety: { bp: 'BP-0352', status: 'active', code: '4821' },
   adminActivate: { societies: [{ sid: SID, name: 'Busizwe Phuthuma', adminName: 'Owner', role: 'full', owner: true, popiaOk: true }, { sid: 'demo-khaya', name: 'Demo society (practice only)', adminName: 'Owner', role: 'full', owner: true, popiaOk: true }] },
   adminNames: { names: ['Owner', 'Admin Two', 'Helper'] },

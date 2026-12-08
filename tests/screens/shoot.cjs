@@ -204,12 +204,24 @@ function audit() {
   const tok = 'e30.' + Buffer.from(JSON.stringify({ bp: 'BP-0101', role: 'member' })).toString('base64url') + '.s';
   const s = await make((t) => { sessionStorage.setItem('memberToken', JSON.stringify(t)); }, tok);
   await s.goto(`${BASE}/member/index.html`); await s.waitForTimeout(1200); await shot(s, 'm-home-in');
+  // 2.11.0: "Sawubona, Thandi", one calm card when nothing is owed (BP-0101 has paid; a payment is being checked), and five tiles.
+  const home = await s.evaluate(() => ({ h: document.getElementById('home-h').textContent, ok: !!document.querySelector('#acct #okcard'), owe: !!document.querySelector('#acct #owecard'),
+    tiles: [...document.querySelectorAll('#v-home .tile')].filter((e) => e.offsetParent).map((e) => e.querySelector('.ti').textContent.trim()), main: document.getElementById('tile-pay').classList.contains('main') }));
+  if (home.h !== 'Sawubona, Thandi' || !home.ok || home.owe || home.main || home.tiles.join('|') !== 'Pay|My family|Report a death|Help|My details') { famBad = true; console.log('HOME: expected "Sawubona, Thandi", the paid card and five tiles, got ' + JSON.stringify(home)); }
   for (const v of ['pay', 'family', 'report', 'history', 'me', 'help']) { await go(s, v); await s.waitForTimeout(700); await shot(s, 'm-' + v + '-in'); await go(s, 'home'); }
   // Report a death, steps 2 and 3 (a person, a date and a certificate filled in).
   await go(s, 'report'); await s.waitForTimeout(700);
   await s.click('#rep-people .choice:not(:has(input[disabled]))'); await s.click('#rep-next1'); await s.click('#v-report .choice:has(input[value="yesterday"])');
   await s.setInputFiles('#rep-file', { name: 'certificate.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 test') }); await shot(s, 'm-report-2');
   await s.click('#rep-next2'); await s.waitForTimeout(300); await shot(s, 'm-report-3'); await go(s, 'home');
+  // Report a death shows the member's own requests with their steps (2.11.0); Pay shows "Your payments" under the steps.
+  await go(s, 'report'); await s.waitForTimeout(700);
+  const reqs = await s.evaluate(() => ({ cards: document.querySelectorAll('#rep-mine .trk').length, steps: document.querySelectorAll('#rep-mine .trk .steps li').length, newh: !document.getElementById('rep-newh').classList.contains('hide') }));
+  if (reqs.cards !== 2 || reqs.steps !== 8 || !reqs.newh) { famBad = true; console.log('YOUR REQUESTS: expected 2 requests with 4 steps each and "Report a new death", got ' + JSON.stringify(reqs)); }
+  await go(s, 'pay'); await s.waitForTimeout(700);
+  const mine = await s.evaluate(() => ({ head: (document.querySelector('#pay-mine .sech') || {}).textContent, trk: !!document.querySelector('#pay-mine .trk'), all: !!document.querySelector('#pay-mine [data-go="history"]') }));
+  if (mine.head !== 'Your payments' || !mine.trk || !mine.all) { famBad = true; console.log('YOUR PAYMENTS: expected the heading, the newest payment with its steps and "See all", got ' + JSON.stringify(mine)); }
+  await go(s, 'home');
   // An invite link (/?bp=0101) shows the sign-in screen with BP-0101 filled in, and the address is cleaned.
   const lk = await make(() => {});
   await lk.goto(`${BASE}/member/index.html?bp=0101`); await lk.waitForTimeout(900);
@@ -226,17 +238,24 @@ function audit() {
   const tokH = 'e30.' + Buffer.from(JSON.stringify({ bp: 'BP-0105', role: 'member' })).toString('base64url') + '.s';
   const hm = await make((t) => { sessionStorage.setItem('memberToken', JSON.stringify(t)); }, tokH);
   await hm.goto(`${BASE}/member/index.html`); await hm.waitForTimeout(1200); await shot(hm, 'm-home-hold');
-  const holdLine = await hm.evaluate(() => (document.querySelector('#acct .st') || {}).textContent || '');
+  const holdLine = await hm.evaluate(() => (document.querySelector('#acct .st, #acct .owecard, #acct .okcard') || {}).textContent || '');
   if (!/on hold/i.test(holdLine) || /fully active/i.test(holdLine)) { famBad = true; console.log('ON HOLD: the status line should say support is on hold, got ' + JSON.stringify(holdLine)); }
   // Member who owes the registration fee: the "Pay now" card must be visible without scrolling.
   const tok5 = 'e30.' + Buffer.from(JSON.stringify({ bp: 'BP-0108', role: 'member' })).toString('base64url') + '.s';
   const o = await make((t) => { sessionStorage.setItem('memberToken', JSON.stringify(t)); }, tok5);
   await o.goto(`${BASE}/member/index.html`); await o.waitForTimeout(1200); await shot(o, 'm-home-owes');
+  // The one card says the total and each item (registration fee R65 and L-0007 R75), and the membership is paused; Pay stands out.
+  const owes = await o.evaluate(() => ({ big: (document.querySelector('#owecard .big') || {}).textContent, lines: document.querySelectorAll('#owecard .ln').length, btn: (document.querySelector('#owecard .btn') || {}).textContent, paused: /paused/.test((document.getElementById('owecard') || {}).textContent || ''), main: document.getElementById('tile-pay').classList.contains('main') }));
+  if (owes.big !== 'You owe R140' || owes.lines !== 2 || owes.btn !== 'Pay R140 now' || !owes.paused || !owes.main) { famBad = true; console.log('OWE CARD: expected "You owe R140", 2 lines, "Pay R140 now", paused, Pay standing out, got ' + JSON.stringify(owes)); }
+  // A member who only owes a contribution (BP-0102): one line and "Pay by the date so your family’s support stays on."
+  const tokC = 'e30.' + Buffer.from(JSON.stringify({ bp: 'BP-0102', role: 'member' })).toString('base64url') + '.s';
+  const oc = await make((t) => { sessionStorage.setItem('memberToken', JSON.stringify(t)); }, tokC);
+  await oc.goto(`${BASE}/member/index.html`); await oc.waitForTimeout(1200); await shot(oc, 'm-home-owes-call');
   // Member who has not accepted the updated rules: the privacy and rules screen.
   const tok6 = 'e30.' + Buffer.from(JSON.stringify({ bp: 'BP-0110', role: 'member' })).toString('base64url') + '.s';
   const ru = await make((t) => { sessionStorage.setItem('memberToken', JSON.stringify(t)); }, tok6);
   await ru.goto(`${BASE}/member/index.html`); await ru.waitForTimeout(1200); await shot(ru, 'm-rules');
-  const payBottom = await o.evaluate(() => { const b = document.querySelector('#paynow button'); const r = b && !b.closest('.hide') ? b.getBoundingClientRect() : null; return r ? r.bottom : -1; });
+  const payBottom = await o.evaluate(() => { const b = document.querySelector('#owecard button'); const r = b && !b.closest('.hide') ? b.getBoundingClientRect() : null; return r ? r.bottom : -1; });
   await browser.close();
 
   let bad = (famBad ? 1 : 0) + (payBad ? 1 : 0);

@@ -23,6 +23,9 @@ Check the source when it matters: the app's code (`supabase/functions/api/lib/`)
 - Members get a short report **after every death**. Do not promise a money report every 3 months (not in place).
 - Members **cannot see money totals** in the app. Do not say "every rand is visible in the app".
 - Members can change their own secret code (My details); admins can give a new code or a one-time sign-in link.
+- The member page (2.11.0): signed in, Home is one card with what the member owes and one "Pay R… now" button (or "All paid"),
+  then five tiles: Pay, My family, Report a death, Help, My details. Pay lists **Your payments** (and money paid ahead); Report a
+  death lists **Your requests** with their steps (the member's own only). Help keeps "Check a request with its number".
 - Every payment, proof and contribution due is recorded and checked against the bank by a second admin.
 
 ## What the owner has asked for in public posts

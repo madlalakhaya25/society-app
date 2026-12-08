@@ -462,6 +462,29 @@ function deathReason(reason) {
   return /deceas|\bdied\b|\bdead\b|death|passed|\blate\b|\brip\b|r\.i\.p|ushonil|wadlula|udlulil|ufile|wafa/i.test(String(reason || ''));
 }
 
+/**
+ * What a signed-in member may see of one of their own support requests (2.11.0, Report a death > Your requests): the number,
+ * where it is, the date of each step, what the family received, and the first name of the person who passed away. Nothing
+ * else: never the ID number, the certificate, the cellphone numbers, the admins' notes and checks, or the payout's bank details.
+ *   x: the request as stored   call: its contribution (for the date members must pay by), or null
+ */
+const MEMBER_REQUEST_STATUSES = ['pending', 'approved', 'paid', 'rejected', 'disputed'];
+function memberRequestView(x, call) {
+  const iso = (v) => { const ms = toMs(v); return ms ? new Date(ms).toISOString() : ''; };
+  const status = MEMBER_REQUEST_STATUSES.includes(x && x.status) ? x.status : 'pending';
+  const checked = status === 'approved' || status === 'paid';
+  return {
+    no: /^C-\d+$/.test(String((x && x.no) || '')) ? x.no : '',
+    status,
+    person: String((x && x.person) || '').trim().split(/\s+/)[0].slice(0, 40),
+    received: iso(x && x.receivedAt),
+    checked: checked ? iso(x.approvedAt) : '',
+    due: checked && call ? iso(call.due) : '',
+    paid: status === 'paid' ? iso(x.paidAt) : '',
+    amount: status === 'paid' ? Math.max(0, Math.round(Number(x.paidAmount || 0))) : 0,
+  };
+}
+
 function requestStatusText(s) {
   return ({
     pending: 'Received. Our admins are checking it and will phone you.',
@@ -589,4 +612,4 @@ function thanksLink(societyName, member, payment) {
 /** The looks a society can choose as its default (the app's colours and pattern). */
 export const LOOKS = ['shweshwe', 'shweshwe-gold', 'sunrise', 'night'];
 export { pairKey, LIVE, CLAIM_MIN, claimEnd, claimState, claimBlock, SECOND_DAYS, aheadNow, secondPayments, doubleStops, doubleStopText };
-export { undoPlan, oldPlan, whenMs, possibleDoubles, sameSlip, doubleOf, doubleNote, DOUBLE_DAYS, joinedInTime, owesAtClose, feeInUse, regPaid, sameAdmin, confirmBlock, proofAddBlock, isPaused, regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestReview, certNameFits, deathReason, requestStatusText, similarName, toMs, advanceCount, advanceRoom, creditRoom, overLimitNote, defaultItems, planFor, MAX_ADVANCE, allocate, ROUND, amountNote, fullyActive, saIdOk, holdsDue, thanksLink, missedWhileAway };
+export { undoPlan, oldPlan, whenMs, possibleDoubles, sameSlip, doubleOf, doubleNote, DOUBLE_DAYS, joinedInTime, owesAtClose, feeInUse, regPaid, sameAdmin, confirmBlock, proofAddBlock, isPaused, regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestReview, certNameFits, deathReason, requestStatusText, memberRequestView, similarName, toMs, advanceCount, advanceRoom, creditRoom, overLimitNote, defaultItems, planFor, MAX_ADVANCE, allocate, ROUND, amountNote, fullyActive, saIdOk, holdsDue, thanksLink, missedWhileAway };

@@ -54,6 +54,15 @@ const seen = (pg, sel) => pg.waitForSelector(sel, { timeout: 4000 }).then(() => 
   await s.click('#v-family .backtop'); ok(await seen(s, '#v-home:not(.hide)'), 'member: the Back button on Your family returns to the start page');
   await go(s, 'pay'); await seen(s, '#v-pay:not(.hide)');
   await s.goBack(); ok(await seen(s, '#v-home:not(.hide)'), "member: the phone's Back button on the pay screen returns to the start page");
+  // 2.11.0: five tiles and no "Other help" when signed in; every payment is opened from Pay, and Back returns to Pay.
+  ok(!(await s.isVisible('#v-home .tiles.other')) && await s.isVisible('#tile-help') && await s.isVisible('#tile-me'), 'member: signed in, Home has Help and My details tiles and no Other help');
+  await go(s, 'pay'); await seen(s, '#pay-mine [data-go="history"]');
+  await s.click('#pay-mine [data-go="history"]'); ok(await seen(s, '#v-history:not(.hide)'), 'member: "See all" on Pay opens every payment');
+  await s.click('#v-history .backtop'); ok(await seen(s, '#v-pay:not(.hide)'), 'member: Back on every payment returns to Pay');
+  await go(s, 'home');
+  // The group message's "Pay here" link (/?go=pay) still opens Pay.
+  const gp = await make((t) => { sessionStorage.setItem('memberToken', JSON.stringify(t)); }, tok);
+  await gp.goto(`${BASE}/member/index.html?go=pay`); ok(await seen(gp, '#v-pay:not(.hide)'), 'member: the /?go=pay link opens Pay');
 
   // Admin, signed in: lands on To do (2.10.0: there is no Home). To do, Find, Money and More are the bottom bar and have no
   // Back button; every list and inner screen has one.

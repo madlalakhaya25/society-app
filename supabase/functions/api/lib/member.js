@@ -254,6 +254,28 @@ export const requestStatus = onCall(async (req) => {
   return { no, person: x.person, status: rules.requestStatusText(x.status), received: x.receivedAt?.toDate?.().toISOString() || '' };
 });
 
+/**
+ * Report a death > Your requests (2.11.0): the signed-in member's own support requests, newest first, each with only the
+ * safe fields of rules.memberRequestView. The BP number comes from the sign-in token, never from what the page sends, so a
+ * member can never ask for someone else's requests. Read only, so a super admin viewing as the member sees the same list.
+ */
+const MAX_OWN_REQUESTS = 20;
+export const memberRequests = onCall(async (req) => {
+  const t = req.auth && req.auth.token;
+  if (!t || t.role !== 'member' || !t.sid || !t.bp) throw new HttpsError('unauthenticated', 'Please sign in again.');
+  const { sid, bp } = t;
+  await load(sid, bp, { needPopia: false });
+  const snap = await db().collection(`societies/${sid}/requests`).where('bp', '==', bp).limit(MAX_OWN_REQUESTS).get();
+  const mine = snap.docs.map((d) => d.data()).filter((x) => x && x.bp === bp); // checked again: only this member's
+  // The contribution of each approved request, only for the date members must pay by.
+  const ids = [...new Set(mine.map((x) => String(x.callId || '')).filter((id) => /^L-\d+$/.test(id)))];
+  const calls = ids.length ? await db().getAll(...ids.map((id) => db().doc(`societies/${sid}/calls/${id}`))) : [];
+  const callOf = Object.fromEntries(calls.filter((c) => c.exists).map((c) => [c.id, c.data()]));
+  const list = mine.sort((a, b) => rules.toMs(b.receivedAt) - rules.toMs(a.receivedAt))
+    .map((x) => rules.memberRequestView(x, callOf[String(x.callId || '')] || null)).filter((x) => x.no);
+  return { requests: list };
+});
+
 /** Forgot your BP number: cellphone + surname. */
 export const findMyNumber = onCall(async (req) => {
   const sid = String(req.data?.sid || '');

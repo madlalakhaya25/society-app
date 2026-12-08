@@ -12,6 +12,7 @@ import { cleanSuggest, cleanNote, cleanConfidence, pairOf, refFacts } from '../.
 import { adminDoubleKeep } from '../../supabase/functions/api/lib/admindoubles.js';
 import { decided } from '../../supabase/functions/api/lib/confirmgate.js';
 import { read } from '../../supabase/functions/api/lib/reads.js';
+import { memberRequests } from '../../supabase/functions/api/lib/member.js';
 import { robotPayLine, robotPayDiffs, robotReqFill, robotIdLine, robotReqDiffs, idHashFor } from '../../web/admin/robotread.js';
 
 const ID = '8001015000086', ID2 = '7506150123080';
@@ -234,11 +235,17 @@ test('members never see what the robot read on their own payment or request; adm
   docs[`societies/${SID}/payments/P-0101`].robotRead = { amount: 100, confidence: 'high' };
   docs[`societies/${SID}/requests/C-0003`].robotRead = { idLast4: '0086', names: 'Made' };
   const memberTok = { role: 'member', sid: SID, bp: 'BP-0042' };
-  for (const path of [`societies/${SID}/payments/P-0101`, `societies/${SID}/requests/C-0003`]) {
+  for (const path of [`societies/${SID}/payments/P-0101`]) {
     const m = await read(memberTok, { path });
     assert.ok(m.exists && !('robotRead' in m.data), `${path}: hidden from the member`);
     assert.ok((await read({ email: B, email_verified: true }, { path })).data.robotRead, `${path}: shown to a full admin`);
   }
+  // Since 2.11.0 a member reads their requests only through memberRequests, which leaves out everything but the safe fields.
+  await assert.rejects(read(memberTok, { path: `societies/${SID}/requests/C-0003` }), /permissions/);
+  const own = await memberRequests({ auth: { token: memberTok }, data: {} });
+  assert.deepStrictEqual(own.requests.map((x) => x.no), ['C-0003']);
+  assert.ok(!JSON.stringify(own).includes('robotRead') && !JSON.stringify(own).includes('0086'));
+  assert.ok((await read({ email: B, email_verified: true }, { path: `societies/${SID}/requests/C-0003` })).data.robotRead, 'shown to a full admin');
   const list = await read(memberTok, { parent: `societies/${SID}/payments`, where: [['bp', '==', 'BP-0042']] });
   assert.ok(list.docs.length && list.docs.every((d) => !('robotRead' in d.data)));
 });
