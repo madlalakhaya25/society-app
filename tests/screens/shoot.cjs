@@ -145,15 +145,17 @@ function audit() {
     if (!(k.rows >= 2 && k.on === '0' && moved === '1' && after.rows === k.rows - 1 && after.undo && back === k.rows)) { payBad = true; console.log('LAPTOP KEYS: expected rows, arrow to move, R to reject with Undo; got ' + JSON.stringify({ k, moved, after, back })); }
     else console.log('ok: laptop payments: list and chosen payment, arrow keys, R with undo');
   }
+  // The contribution tools sit under each card's folds ("See who still owes" since 2.10.0): open them before clicking.
+  const openFolds = (pg) => pg.evaluate(() => document.querySelectorAll('details').forEach((d) => { d.open = true; }));
   // Pictures to share: the death notice (approved request C-0006) and the contribution progress card.
   await go(a, 'todo', { tab: 'requests' }); await a.waitForTimeout(600);
   await a.click('[data-notice]'); await a.waitForTimeout(1200); await shot(a, 'a-deathnotice');
   const savePic = async (n) => { const u = await a.evaluate(() => (document.getElementById('pic-img') || {}).src || ''); if (u.startsWith('data:image/png')) fs.writeFileSync(path.join(OUT, `pic-${n}.png`), Buffer.from(u.split(',')[1], 'base64')); else { payBad = true; console.log('PICTURE: no ' + n + ' picture was drawn'); } };
   await savePic('notice');
-  await go(a, 'calls'); await a.waitForTimeout(800); await a.click('[data-prog]'); await a.waitForTimeout(1200); await shot(a, 'a-progress'); await savePic('progress');
-  await go(a, 'calls'); await a.waitForTimeout(800); await a.click('[data-thanks]'); await a.waitForTimeout(1500); await shot(a, 'a-thanks'); await savePic('thanks');
+  await go(a, 'calls'); await a.waitForTimeout(800); await openFolds(a); await a.click('[data-prog]'); await a.waitForTimeout(1200); await shot(a, 'a-progress'); await savePic('progress');
+  await go(a, 'calls'); await a.waitForTimeout(800); await openFolds(a); await a.click('[data-thanks]'); await a.waitForTimeout(1500); await shot(a, 'a-thanks'); await savePic('thanks');
   // Closing a contribution members still owe: a choice for each (keep owing or remove, rule 7.2).
-  await go(a, 'calls'); await a.waitForTimeout(800); await a.click('[data-close]'); await a.waitForTimeout(600); await shot(a, 'a-close-call');
+  await go(a, 'calls'); await a.waitForTimeout(800); await openFolds(a); await a.click('[data-close]'); await a.waitForTimeout(600); await shot(a, 'a-close-call');
   // Each To do list on its own (a row on To do opens it; the button at the end opens the next list).
   for (const [t, n] of [['approvals', 'family'], ['requests', 'support'], ['codes', 'codes'], ['credits', 'credits'], ['notseen', 'notseen'], ['onward', 'onward']]) { await go(a, 'todo', { tab: t }); await a.waitForTimeout(600); await shot(a, 'a-todo-' + n); }
   // Possible doubles (money twice, people on two lists, possibly the same person): the pair side by side, then the undo
