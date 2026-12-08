@@ -62,7 +62,8 @@ export function renderTodo() {
   if (S.tab === 'doubles') { box.classList.remove('splitmode'); box.innerHTML = doublesHtml(); return; }
   if (S.tab === 'notseen' || S.tab === 'onward') { const a = (S.extra && S.extra.alerts) || {}; box.innerHTML = (S.tab === 'notseen' ? notSeenHtml(a) : onwardHtml(a)) || empty(); return; }
   const list = S.todo[S.tab] || [];
-  if (S.tab === 'codes' ? !openCodes().length : !list.length) { box.innerHTML = empty(); return; }
+  // A code just made stays on the list (with its WhatsApp button) even when no request is left open: it still has to be sent.
+  if (!list.length) { box.innerHTML = empty(); return; }
   if (S.tab === 'approvals') { box.innerHTML = appGroups(list); return; }
   box.classList.toggle('splitmode', S.tab === 'payments' && wide());
   const onBank = S.tab === 'payments' ? seenToConfirm() : [];
