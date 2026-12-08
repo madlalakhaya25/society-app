@@ -171,8 +171,9 @@ test('shared rules: fee in use, fee paid, and the two-admin rule', () => {
   assert.strictEqual(r.sameAdmin('a@x.org', undefined), false);
 });
 
-test('looks the society can choose', () => {
-  assert.deepStrictEqual(r.LOOKS, ['shweshwe', 'shweshwe-gold', 'sunrise', 'night']);
+test('looks the society can choose (Sunrise went in 2.14.0)', () => {
+  assert.deepStrictEqual(r.LOOKS, ['shweshwe', 'shweshwe-gold', 'night']);
+  assert.ok(!r.LOOKS.includes('sunrise'));
 });
 
 test('odd amounts: more than due becomes credit, R5 either way counts as paid', () => {

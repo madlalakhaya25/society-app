@@ -3,7 +3,7 @@
 // laptop, swipe to confirm with 5 seconds to undo, live counts and the tab title, and keyboard shortcuts on a computer.
 import { esc, R, first } from './format.js';
 import { S, full, $ } from './state.js';
-import { view, back, busy, loadTodo, loadExtras, toast, empty, run, paintNavBadge } from './shell.js';
+import { view, back, busy, loadTodo, loadExtras, toast, empty, run, paintNavBadge, loading } from './shell.js';
 import { dblList, loadThumbs, autoReadProofs, payCard, codeCard, creditCard, reqCard, askSure, addThanks, checkingNow, appCard, checkingMarks, closeLightbox, claimFor, releaseClaim } from './todoitems.js';
 import { guardHtml, wireGuard, reloadSociety, sameHtml, onwardHtml, listedHtml, certsNote } from './alerts.js';
 import { todoRows, waitingCount, nextList, FIN_LISTS, TODO_ROWS } from './adminnav.js';
@@ -24,10 +24,10 @@ export async function todoView(tab) {
   if (!S.tab) { S.filter = ''; return rowsView(); } // as Home did, the first screen clears the Find filter
   const label = TODO_ROWS.find((r) => r[0] === S.tab)[1];
   view(`<section>${back()}<h1>${esc(label)}</h1>
-    <div id="thanksbox" aria-live="polite"></div><div id="todolist"><div class="skel"><i></i><i></i><i class="s"></i></div></div><div id="todonext"></div></section>`);
+    <div id="thanksbox" aria-live="polite"></div><div id="todolist">${loading()}</div><div id="todonext"></div></section>`);
   S.cur = 'todo';
   const extras = ['doubles', 'onward'].includes(S.tab);
-  await Promise.all([loadTodo(), extras ? loadExtras() : null]).catch((e) => toast(e.message));
+  await Promise.all([loadTodo(), extras ? loadExtras() : null]).catch((e) => toast(e.message, 'err'));
   renderTodo();
 }
 /** Today's date in words, for the greeting: "Monday 7 December". */
@@ -37,10 +37,10 @@ function todayWords() {
 }
 /** The first screen: greeting, how many things wait, "Start with the next one", and a row for each list with something in it. */
 async function rowsView() {
-  view(`<section><h1>Hello, ${esc(first(S.me.name))}</h1><p class="muted lead0" id="todowait">${esc(todayWords())}</p><div id="todorows"><div class="skel" aria-hidden="true"><i></i><i></i><i class="s"></i></div></div></section>`);
+  view(`<section><h1>Hello, ${esc(first(S.me.name))}</h1><p class="muted lead0" id="todowait">${esc(todayWords())}</p><div id="todorows">${loading()}</div></section>`);
   S.cur = 'todo';
   busy(true);
-  try { await Promise.all([loadTodo(), loadExtras(), reloadSociety()]); } catch (e) { toast(e.message); } finally { busy(false); }
+  try { await Promise.all([loadTodo(), loadExtras(), reloadSociety()]); } catch (e) { toast(e.message, 'err'); } finally { busy(false); }
   paintRows();
 }
 /** Draw the rows again (after a refresh, or when another admin dealt with something). */
@@ -51,7 +51,7 @@ function paintRows() {
   const row = (r) => `<button type="button" data-go="todo" data-tab="${r.key}"><span class="tic" aria-hidden="true"><svg class="i"><use href="#${ICON[r.key]}"/></svg></span><span class="tl">${esc(r.label)}${r.sub ? `<small>${esc(r.sub)}</small>` : ''}</span><span class="badge">${r.n}</span></button>`;
   const a = (S.extra && S.extra.alerts) || null;
   box.innerHTML = `${guardHtml()}
-    ${next ? `<button class="btn" type="button" data-go="todo" data-tab="${next}">Start with the next one ›</button>` : `<div class="card alldone"><span class="adk" aria-hidden="true">🎉</span><div><b>All done for today</b><p class="muted" style="margin:2px 0 0">Nothing is waiting. Thank you, ${esc(first(S.me.name))}.</p></div></div>`}
+    ${next ? `<button class="btn" type="button" data-go="todo" data-tab="${next}">Start with the next one ›</button>` : `<div class="card alldone"><span class="adk">${icon('celebrate')}</span><div><b>All done for today</b><p class="muted" style="margin:4px 0 0">Nothing is waiting. Thank you, ${esc(first(S.me.name))}.</p></div></div>`}
     <div class="today">${rows.filter((r) => r.n).map(row).join('')}</div>
     ${full() ? certsNote(a) : ''}`;
   wireGuard(rowsView);
@@ -129,7 +129,7 @@ function paySplit(list) {
   claimPay(x);
   const row = (p, i) => `<button type="button" class="srow${i === S.sel ? ' on' : ''}" data-sel="${i}" aria-current="${i === S.sel}"><b>${esc(p.no)} · ${R(p.amount)}</b><span class="muted">${esc(p.bp)} · ${esc(p.member)}</span>${p.seenOnStatement ? '<span class="chip ok">In the bank</span>' : ''}${checkingNow(p) ? `<span class="chip warn">${esc(p.checking.by)} is checking</span>` : ''}</button>`;
   return `<div class="split"><div class="slist" aria-label="Payments to check">${list.map(row).join('')}</div>
-    <div class="sdetail">${payCard(x, S.sel)}<p class="muted keys">Keys: <kbd>C</kbd> confirm · <kbd>R</kbd> reject · <kbd>Z</kbd> undo · <kbd>↑</kbd> <kbd>↓</kbd> another payment</p></div></div>`;
+    <div class="sdetail">${payCard(x, S.sel)}<p class="muted keys">Keys: <kbd>C</kbd> confirm · <kbd>R</kbd> reject · <kbd>Z</kbd> undo · <kbd aria-label="Up arrow">${icon('up')}</kbd> <kbd aria-label="Down arrow">${icon('down')}</kbd> another payment</p></div></div>`;
 }
 /**
  * One admin, one decision (2.6.0): showing a payment on the right claims it for 10 minutes (the server refuses everyone else's
@@ -175,7 +175,7 @@ function appGroups(list) {
 }
 /* ---------- swipe to confirm, and 5 seconds to undo ---------- */
 export function swipe(kind, i, val, label) {
-  return `<div class="swipe" role="button" tabindex="0" aria-label="${esc(label)}. Or press Enter." data-sw="${kind}" data-i="${i}" data-v="${esc(val)}"><span class="swt">${esc(label)}</span><span class="swk" aria-hidden="true">›</span></div>`;
+  return `<div class="swipe" role="button" tabindex="0" aria-label="${esc(label)}. Or press Enter." data-sw="${kind}" data-i="${i}" data-v="${esc(val)}"><span class="swt">${esc(label)}</span><span class="swk" aria-hidden="true">${icon('chev')}</span></div>`;
 }
 function swipeDone(el) {
   if (el.dataset.sw === 'pay') return decidePay(Number(el.dataset.i), el.dataset.v);
@@ -314,7 +314,7 @@ document.addEventListener('keydown', (ev) => {
     if ($('fq')) $('fq').focus(); return;
   }
   if (ev.key === '?') { const h = $('kbhelp'); if (h) return h.remove(); const d = document.createElement('div'); d.id = 'kbhelp'; d.className = 'card';
-    d.innerHTML = '<h2 style="margin-top:0">Keyboard shortcuts</h2><p><kbd>/</kbd> Find a member</p><p><kbd>C</kbd> Confirm or approve (on a laptop: the payment shown)</p><p><kbd>R</kbd> Reject</p><p><kbd>↑</kbd> <kbd>↓</kbd> Another payment (laptop)</p><p><kbd>Z</kbd> Undo</p><p><kbd>Esc</kbd> Close this or a picture</p><p><kbd>?</kbd> Show or hide this</p>'; document.body.appendChild(d); return; }
+    d.innerHTML = `<h2 style="margin-top:0">Keyboard shortcuts</h2><p><kbd>/</kbd> Find a member</p><p><kbd>C</kbd> Confirm or approve (on a laptop: the payment shown)</p><p><kbd>R</kbd> Reject</p><p><kbd aria-label="Up arrow">${icon('up')}</kbd> <kbd aria-label="Down arrow">${icon('down')}</kbd> Another payment (laptop)</p><p><kbd>Z</kbd> Undo</p><p><kbd>Esc</kbd> Close this or a picture</p><p><kbd>?</kbd> Show or hide this</p>`; document.body.appendChild(d); return; }
   const k = ev.key.toLowerCase();
   if (k === 'z') return doUndo();
   if (!$('todolist') || (S.tab !== 'payments' && S.tab !== 'approvals')) return;

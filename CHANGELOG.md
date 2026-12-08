@@ -2,6 +2,36 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.14.0] - 2026-12-08
+
+A tidy-up of both sites, approved by the owner from the design pictures: calmer colours, one card, one message box, one typing box, drawn icons in place of symbols, and dates and amounts written one way everywhere.
+
+### Changed
+- **Colours.** The words are a slightly softer dark blue. "You owe" is a white card with a light gold edge, the payment reference box has a light gold edge, and "Total to pay" is a plain soft grey box. Good news is green.
+- **Night sky** is calmer: buttons and the main Pay tile are the logo's silver-blue with navy words, the focus ring is silver-blue, the brown boxes are now dark blue, and gold is only used for small labels. Card edges are a little darker in Shweshwe gold and Night sky, so cards stand out.
+- **Sunrise is gone.** There are three looks now: Shweshwe navy, Shweshwe gold and Night sky. A phone or a society that had chosen Sunrise gets Shweshwe navy, and Sunrise can no longer be chosen.
+- **One card**: 16px round corners, 16px inside on a phone and 24px on a bigger screen. Boxes inside a card have 12px corners.
+- **Four message boxes, all the same shape**, each with its own drawn icon: blue for how things work, green for done, gold for waiting or owed, red for a problem. The bank details and similar lists are plain grey boxes.
+- **Drawn icons** in place of the symbols ✓ ✗ → ⚠ ⛔ 🔒 🎉 ↑ ↓ 📣 📲. Screen readers read the words beside them, or the icon's name when it stands alone.
+- **Six text sizes** only (30, 24, 20, 18, 16 and 14px), nothing smaller than 14.
+- **Typing boxes**: one style everywhere (52px high, a 2px edge, 12px corners, a bold label above). Drop-down lists look the same, with a drawn arrow. The language choice is a normal drop-down. The **Show** button for a secret code is a small round button inside the box. The box you are in has a blue ring (silver-blue in Night sky). A mistake shows a red edge and red words under the box, and screen readers hear them.
+- **Tick boxes and round choices** are bigger (26px), drawn the same way in every look.
+- **Member family list**: each person has labelled boxes, **First name**, **Surname** and **How they are related**.
+- **Dates** read one way on both sites, for example "Mon, 8 Dec" (the year only when it is not this year) and "Mon, 8 Dec, 08:33" when the time matters. The member site uses the member's language for the day and month names. Date pickers keep the phone's own format.
+- **Amounts** read one way, for example "R1 500" (a space between thousands, cents only when there are cents).
+- **Payments to check (admin)**: when the slip has not been read yet, the card says "Slip not read yet" in place of question marks. What was read shows with drawn ticks and crosses. When a payment was sent on the day it was paid, the grey line shows only the time it was sent (the day is on the line above), so the card stays on one phone screen. The double-payment warning on the card uses normal-weight words, which keeps it short.
+- **The short messages that come and go (admin)** look like the message boxes: green when something was done, red for a problem, blue otherwise.
+- **Loading and empty screens**: one calm style, a round icon and one line.
+- **Spacing** uses only six steps (4, 8, 12, 16, 24 and 32px).
+- **Bigger writing on the admin site too** (More, **Colours and writing**), kept on that phone, like the member site's setting.
+- Support request messages about the warnings to check say "1 warning" or "2 warnings" in place of a cross.
+
+### Notes
+- New shared file `fmt.js` (dates and amounts) is the same on both sites and on the server (for the bank statement check); unit tests and CI check the copies match. `theme.css` and `ui.js` are renewed on both sites, and both saved copies of the sites are renewed.
+- A new unit test checks that words (at least 4.5) and edges and icons (at least 3) are readable on their backgrounds in every look.
+- New member words: "First name", "How they are related", "Next of kin" and "Choose…", in isiZulu, isiXhosa, Sesotho and Setswana. These translations are drafts: please have a first-language speaker check them.
+- The member site's main writing stays at 18px (one of the six sizes), as it is easier to read for older members. Chart labels on Insights stay short ("1 Dec") so the bars fit a phone. The thank-you and death notice pictures are drawn images and keep their own lettering.
+
 ## [2.13.0] - 2026-12-08
 
 One button style everywhere, on the member site and the admin site. The owner asked for this: many buttons looked different from each other.

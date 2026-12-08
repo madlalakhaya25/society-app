@@ -20,7 +20,7 @@ export function planLines(plan, levy, closedIds = []) {
     const n = l > 0 && c % l === 0 ? c / l : 0;
     lines.push({ kind: 'ahead', text: `${R(c)}  kept for ${n === 1 ? 'the next contribution' : n > 1 ? `the next ${n} contributions` : 'later contributions (credit)'}` });
   }
-  if (plan.roundup > 0) lines.push({ kind: 'fund', text: `${R(plan.roundup)}  round-up kept by the fund (R${ROUND} or less)` });
+  if (plan.roundup > 0) lines.push({ kind: 'fund', text: `${R(plan.roundup)}  round-up kept by the fund (${R(ROUND)} or less)` });
   return lines;
 }
 

@@ -5,14 +5,15 @@
 // and at the top of Money), and death certificates due to be deleted (a line under the To do rows). Payments confirmed but not
 // found on a saved statement were a list here until 2.11.2: a confirmed payment is now taken as received.
 import { db, doc, getDoc } from './backend.js';
-import { esc, R } from './format.js';
+import { esc, R, fmtWhen } from './format.js';
 import { S, $, sp, full } from './state.js';
 import { run, toast, loadExtras } from './shell.js';
 import { askText } from './todoitems.js';
+import { icon } from './ui.js';
 import { renderTodo } from './todo.js';
 
 const SHOW_MS = 14 * 864e5;
-const when = (ms) => new Date(ms).toLocaleString('en-ZA', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const when = (ms) => fmtWhen(ms);
 
 /** The waiting change (with Confirm and Stop), or a change made in the last 14 days. */
 export function guardHtml() {
@@ -20,7 +21,7 @@ export function guardHtml() {
   if (c) {
     const what = c.kind === 'admin' ? `make <b>${esc(c.admin.name)}</b> (${esc(c.admin.email)}) a ${esc(c.admin.role)} admin` : `change who approves payouts to <b>${esc(c.approvers.map((a) => a.name).join(', '))}</b>`;
     const canConfirm = S.me.owner && c.byEmail !== S.me.email;
-    return `<div class="card warnbox" role="alert"><h2>⚠ A change is waiting</h2><p>${esc(c.by)} asked to ${what}. It takes effect on <b>${esc(when(c.applyAtMs))}</b> unless an admin stops it${(S.soc.owners || []).length > 1 ? ', or another owner confirms it sooner' : ''}.</p>
+    return `<div class="card warnbox" role="alert"><h2 class="hic">${icon('warn')}A change is waiting</h2><p>${esc(c.by)} asked to ${what}. It takes effect on <b>${esc(when(c.applyAtMs))}</b> unless an admin stops it${(S.soc.owners || []).length > 1 ? ', or another owner confirms it sooner' : ''}.</p>
       <p class="muted">Payouts are paused until then. If you did not expect this, stop it and phone ${esc(c.by)}.</p>
       ${full() ? `<button class="btn bad" type="button" id="gc-stop">Stop this change</button>` : ''}${canConfirm ? `<button class="btn alt" type="button" id="gc-ok">I agree: make it now</button>` : ''}</div>`;
   }
@@ -29,7 +30,7 @@ export function guardHtml() {
 }
 export function wireGuard(again) {
   const c = S.soc.pendingChange; if (!c) return;
-  const act = (fn, msg) => run(fn, { id: c.id }, 'Saving…').then(() => { toast(msg); return again(); }, (e) => toast(e.message));
+  const act = (fn, msg) => run(fn, { id: c.id }, 'Saving…').then(() => { toast(msg); return again(); }, (e) => toast(e.message, 'err'));
   if ($('gc-stop')) $('gc-stop').onclick = () => act('adminStopChange', 'Stopped. Nothing changed.');
   if ($('gc-ok')) $('gc-ok').onclick = () => act('adminConfirmChange', 'Done: the change is made.');
 }
@@ -63,7 +64,7 @@ export function onwardHtml(a) {
 /** The same, as a warning at the top of Money. */
 export function onwardBox(a) {
   const list = (a && a.onward) || [];
-  return list.length ? `<div class="card warnbox"><h2>⚠ Proof the family was paid is missing</h2>${list.map((x) => `<p>${esc(x.no)}: paid through ${esc(x.via)} on ${esc(x.paidAt)}${x.amount ? ` (${R(x.amount)})` : ''}. Ask ${esc(x.via)} for the proof that the family received it.</p>`).join('')}</div>` : '';
+  return list.length ? `<div class="card warnbox"><h2 class="hic">${icon('warn')}Proof the family was paid is missing</h2>${list.map((x) => `<p>${esc(x.no)}: paid through ${esc(x.via)} on ${esc(x.paidAt)}${x.amount ? ` (${R(x.amount)})` : ''}. Ask ${esc(x.via)} for the proof that the family received it.</p>`).join('')}</div>` : '';
 }
 /** Death certificates deleted tonight (the owner's setting in Admins): a line under the To do rows, not a job. */
 export function certsNote(a) {
@@ -76,15 +77,15 @@ const again = () => loadExtras(true).then(renderTodo);
 /** Two main members are not the same person: not shown again. */
 export function notSamePerson(i) {
   const x = ((S.extra && S.extra.alerts) || {}).same?.[i]; if (!x) return;
-  run('adminNotSamePerson', { a: x.a, b: x.b }, 'Saving…').then(() => { toast('Saved: not the same person.'); return again(); }, (e) => toast(e.message));
+  run('adminNotSamePerson', { a: x.a, b: x.b }, 'Saving…').then(() => { toast('Saved: not the same person.'); return again(); }, (e) => toast(e.message, 'err'));
 }
 /** Two people on family lists are not the same person: not shown again. */
 export function notDuplicate(key) {
-  run('adminNotDuplicate', { key }, 'Saving…').then(() => { toast('Saved: not the same person.'); return again(); }, (e) => toast(e.message));
+  run('adminNotDuplicate', { key }, 'Saving…').then(() => { toast('Saved: not the same person.'); return again(); }, (e) => toast(e.message, 'err'));
 }
 /** Remove the extra entry of a person listed twice (full admins; the reason is kept in the activity log). */
 export async function removeListed(v) {
   const [bp, personId] = String(v).split('|');
   const reason = await askText('Remove this person', { label: 'Why? (kept in the activity log)', value: 'Listed twice', ok: 'Remove', danger: true }); if (!reason) return;
-  run('adminFamily', { bp, op: 'remove', personId, reason }, 'Removing…').then(() => { toast('Removed'); return again(); }, (e) => toast(e.message));
+  run('adminFamily', { bp, op: 'remove', personId, reason }, 'Removing…').then(() => { toast('Removed'); return again(); }, (e) => toast(e.message, 'err'));
 }

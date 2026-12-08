@@ -22,6 +22,8 @@ async function claimClashes(sid, no, f) {
   if (byCert) fail(`This death certificate number was already used on ${byCert.no} (${byCert.bp}). Check before approving.`);
 }
 
+/** "1 warning", "3 warnings": the admin pages show each warning with a drawn cross (2.14.0), so messages say it in words. */
+const warnWords = (n) => `${n} ${n === 1 ? 'warning' : 'warnings'}`;
 /** Every ✗ on a claim as things are now (2.7.0): rules.requestReview, the same certificate file, recent additions or name changes, same name elsewhere. */
 async function claimWarnings(sid, r, person, review) {
   const w = [...review.warn];
@@ -65,7 +67,7 @@ export const adminUpdateRequest = onCall(async (req) => {
     const first = old.firstApproval || null;
     let fields;
     if (first) {
-      if (rules.sameAdmin(first.email, admin.email)) fail(`You approved it first. A different full admin must approve it too (${first.warns.length} ✗ to check).`);
+      if (rules.sameAdmin(first.email, admin.email)) fail(`You approved it first. A different full admin must approve it too (${warnWords(first.warns.length)} to check).`);
       fields = { idHash: first.idHash, idLast4: first.idLast4, certName: first.certName, certNo: first.certNo, nameMatched: first.nameMatched, extra: first.extra || [] };
       await claimClashes(sid, no, fields);
     } else {
@@ -92,10 +94,10 @@ export const adminUpdateRequest = onCall(async (req) => {
       warns.push(...extra.filter((x) => !warns.includes(x)));
       if (warns.length) {
         const why = String(reason || '').replace(/\s+/g, ' ').trim().slice(0, 200);
-        if (why.length < 3) fail(`This claim has ${warns.length} ✗. Write why you approve it anyway; then a different full admin approves it too.`);
+        if (why.length < 3) fail(`This claim has ${warnWords(warns.length)}. Write why you approve it anyway; then a different full admin approves it too.`);
         const firstApproval = { by: admin.name, email: admin.email, at: new Date(), reason: why, warns, ...fields };
         await rRef.update({ firstApproval, phoned: true, updatedAt: FieldValue.serverTimestamp(), ...(note ? { notes: FieldValue.arrayUnion(`${admin.name}: ${String(note).slice(0, 300)}`) } : {}) });
-        await log(sid, admin, 'Support request: first approval', `${no} ${old.bp} ${old.person} · ${warns.length} ✗: ${why}`.slice(0, 500));
+        await log(sid, admin, 'Support request: first approval', `${no} ${old.bp} ${old.person} · ${warnWords(warns.length)}: ${why}`.slice(0, 500));
         return { ok: true, second: true, warns };
       }
     }

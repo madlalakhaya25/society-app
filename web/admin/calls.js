@@ -8,12 +8,14 @@ import { $, sp, S, full } from './state.js';
 import { kv, shareWa, afterMsg, callRemindMsg, groupMsg, busy, roster, toast, run, view, backMore, backFind, empty, twoStep, loadExtras } from './shell.js';
 import { ring } from './todo.js';
 import { approvers } from './todoitems.js';
+import { icon } from './ui.js';
 import { onwardBox } from './alerts.js';
 import { remindQueue, downloadCsv, ROSTER_HEAD, rosterRows } from './members.js';
 
 /* ---------- contributions: who has contributed, money paid ahead, today ---------- */
 export const plural = (n, one, many) => `${n} ${n === 1 ? one : (many || one + 's')}`;
-const cline = (mark, text, amount, note) => `<div class="cl"><span class="ci" aria-hidden="true">${mark}</span><span class="ct">${text}${note ? `<small>${note}</small>` : ''}</span><b>${amount}</b></div>`;
+// mark: a drawn icon's name (check, open, plus, minus), shown in front of the line (2.14.0: no typed symbols).
+const cline = (mark, text, amount, note) => `<div class="cl"><span class="ci">${mark === 'minus' ? icon('minus') : icon(mark)}</span><span class="ct">${text}${note ? `<small>${note}</small>` : ''}</span><b>${amount}</b></div>`;
 export const person = (h, extra) => `<div class="urow"><button class="item" type="button" data-bp="${esc(h.bp)}"><span class="nm">${esc(h.bp)} · ${esc(h.name)}</span><span class="muted">${extra}</span></button></div>`;
 
 /** One contribution: who owes it, who has contributed (paid themselves or from money paid ahead) and who still has to pay. */
@@ -28,28 +30,28 @@ function callCard(c, x, owe, liableN) {
     ? `<div class="card curcall"><span class="cch">${esc(c.id)} · for the late ${esc(c.person)}</span>
       <span class="ccn"><b>${done} of ${total}</b> members have contributed · <b>${still}</b> still to pay</span><span class="bar"><i style="width:${pct}%"></i></span>
       <p class="muted" style="margin:8px 0 0">${R(done * c.amount)} of ${R(total * c.amount)}${c.due ? ` · due ${esc(fmtWhen(c.due))}` : ''}</p>
-      ${noProof ? `<p class="warn">${c.paidVia ? `The family was paid through ${esc(c.paidVia.name)}: their proof is still missing.` : 'The family was paid: add the bank\'s proof.'}</p>` : ''}
+      ${noProof ? `<p class="msg warn">${c.paidVia ? `The family was paid through ${esc(c.paidVia.name)}: their proof is still missing.` : 'The family was paid: add the bank\'s proof.'}</p>` : ''}
       <details class="ccmore"><summary class="btn alt">See who still owes</summary>`
     : `<details class="card fold"><summary><h2>${esc(c.id)} · ${esc(c.person)} <span class="chip ${noProof ? 'warn' : 'ok'}">${noProof ? 'No proof yet' : 'Closed'}</span></h2></summary>
       <div class="ring-row">${ring(pct)}<div><div class="big">${done} <small>of ${total} members have contributed</small></div><div class="muted">${R(done * c.amount)} of ${R(total * c.amount)}</div></div></div>`;
   return `${top}
       <div class="clist">
-        ${cline('✓', `${plural(paidSelf, 'member')} paid themselves`, R(paidSelf * c.amount))}
-        ${x ? cline('✓', `${plural(fromAhead, 'member')} paid from money they had paid ahead`, R(fromAhead * c.amount)) : ''}
-        ${c.open ? cline('○', `${plural(still, 'member')} still to pay`, R(still * c.amount)) : ''}
-        ${x && x.others ? cline('+', `${plural(x.others, 'member')} who ${x.others === 1 ? 'has' : 'have'} not paid registration also paid`, R(x.others * c.amount)) : ''}
+        ${cline('check', `${plural(paidSelf, 'member')} paid themselves`, R(paidSelf * c.amount))}
+        ${x ? cline('check', `${plural(fromAhead, 'member')} paid from money they had paid ahead`, R(fromAhead * c.amount)) : ''}
+        ${c.open ? cline('open', `${plural(still, 'member')} still to pay`, R(still * c.amount)) : ''}
+        ${x && x.others ? cline('plus', `${plural(x.others, 'member')} who ${x.others === 1 ? 'has' : 'have'} not paid registration also paid`, R(x.others * c.amount)) : ''}
       </div>
       <p class="muted">Only active members who have paid the registration fee owe it (also those who joined after ${esc(c.id)} opened, but not those who joined after it was due): ${total} members.</p>
       ${!c.open && ((c.keptOwing || []).length || (c.removedAtClose || []).length) ? (() => {
         const still = ((S.callFig || {})[c.id] || {}).kept || []; // kept owing at closing and not paid yet (from the server)
         return `<p><b>At closing:</b> ${plural((c.keptOwing || []).length, 'member')} kept owing${(c.removedAtClose || []).length ? `, ${plural(c.removedAtClose.length, 'member')} removed (rule 7.2)` : ''}.</p>
-          ${still.length ? `<h3>Still owing ${esc(c.id)} (${still.length})</h3>${still.slice(0, 400).map((e) => `<div class="urow"><span>${esc(e.bp)} · ${esc(e.n)} ${esc(e.s)}${e.hold ? ' · on hold' : ''}</span></div>`).join('')}` : `<p class="ok">✓ Everyone kept owing has paid it.</p>`}`;
+          ${still.length ? `<h3>Still owing ${esc(c.id)} (${still.length})</h3>${still.slice(0, 400).map((e) => `<div class="urow"><span>${esc(e.bp)} · ${esc(e.n)} ${esc(e.s)}${e.hold ? ' · on hold' : ''}</span></div>`).join('')}` : `<p class="msg ok">Everyone kept owing has paid it.</p>`}`;
       })() : ''}
       ${c.paidAmount ? `${kv([[c.paidVia ? 'Paid for the family' : 'Family received', `${R(c.paidAmount)} on ${fmtDate(c.paidAt)}${c.paidVia ? ` (through ${c.paidVia.name})` : ''}`]])}
-        ${c.payoutProof ? `<p class="ok">✓ Proof the family was paid · added by ${esc(c.payoutProof.by)}, ${esc(fmtDate(c.payoutProof.at))} <button class="lnk" type="button" data-file="${esc(c.payoutProof.file)}">View</button></p>` : `<p class="warn">${c.paidVia ? `Waiting for ${esc(c.paidVia.name)}'s proof that the family was paid.` : 'Add the bank\'s proof that the family was paid.'}</p>`}
+        ${c.payoutProof ? `<p class="msg ok">Proof the family was paid · added by ${esc(c.payoutProof.by)}, ${esc(fmtDate(c.payoutProof.at))} <button class="lnk" type="button" data-file="${esc(c.payoutProof.file)}">View</button></p>` : `<p class="msg warn">${c.paidVia ? `Waiting for ${esc(c.paidVia.name)}'s proof that the family was paid.` : 'Add the bank\'s proof that the family was paid.'}</p>`}
         ${full() && c.requestNo ? `<details class="fold"><summary>${c.payoutProof ? 'Replace the proof' : 'Add the proof the family was paid'}</summary><label for="ppf-${esc(c.id)}">Proof of payment (photo or PDF)</label><input id="ppf-${esc(c.id)}" type="file" accept="image/*,application/pdf"><button class="btn" type="button" data-pproof="${esc(c.requestNo)}" data-pcall="${esc(c.id)}">Save the proof</button></details>` : ''}<a class="btn wa" href="${esc(shareWa(afterMsg(c)))}" target="_blank" rel="noopener">Send the thank-you note to the group</a>${c.open ? '' : `<button class="btn alt" type="button" data-thanks="${esc(c.id)}">Make a thank-you picture</button>`}` : ''}
       <details><summary>More about ${esc(c.id)}</summary>${kv([['Amount', R(c.amount)], ['Opened', fmtWhen(c.openedAt)], ['Due', fmtWhen(c.due)], ['Request', c.requestNo]])}</details>
-      ${c.open ? `<h3>Still to pay (${still})</h3>${owe.slice(0, 400).map((e) => `<div class="urow"><span>${esc(e.bp)} · ${esc(e.n)} ${esc(e.s)}${e.hold ? ' · on hold' : ''}</span>${wa(e.c, '') ? `<a class="mini ${(c.reminded || {})[e.bp] ? 'done' : ''}" data-remind="${esc(c.id)}|${esc(e.bp)}" target="_blank" rel="noopener" href="${esc(wa(e.c, callRemindMsg(c, e, S.owesAll ? S.owesAll(e) : null)))}">${(c.reminded || {})[e.bp] ? 'Reminded ✓' : 'Remind'}</a>` : ''}</div>`).join('')}
+      ${c.open ? `<h3>Still to pay (${still})</h3>${owe.slice(0, 400).map((e) => `<div class="urow"><span>${esc(e.bp)} · ${esc(e.n)} ${esc(e.s)}${e.hold ? ' · on hold' : ''}</span>${wa(e.c, '') ? `<a class="mini ${(c.reminded || {})[e.bp] ? 'done' : ''}" data-remind="${esc(c.id)}|${esc(e.bp)}" target="_blank" rel="noopener" href="${esc(wa(e.c, callRemindMsg(c, e, S.owesAll ? S.owesAll(e) : null)))}">${(c.reminded || {})[e.bp] ? `${icon('check')}Reminded` : 'Remind'}</a>` : ''}</div>`).join('')}
         <a class="btn wa" href="${esc(shareWa(groupMsg(c)))}" target="_blank" rel="noopener">Share with the members' group</a>
         <button class="btn alt" type="button" data-prog="${esc(c.id)}" data-got="${done * c.amount}">Make a progress picture</button>
         <button class="btn alt" type="button" data-thanks="${esc(c.id)}">Make a thank-you picture</button>
@@ -66,12 +68,12 @@ function aheadCard(a) {
       <div class="clist">
         ${cline('+', 'Paid ahead by members', R(p.receivedMember))}
         ${cline('+', 'Extra credit added by admins', R(p.receivedAdmin), 'when someone paid too much or paid twice')}
-        ${p.removed ? cline('−', 'Taken off by admins', R(p.removed), 'corrections') : ''}
-        ${used.map((c) => cline('−', `Used to pay ${esc(c.id)}`, R(c.fromCredit * c.amount), plural(c.fromCredit, 'member'))).join('')}
-        ${p.leftReturn ? cline('−', 'To give back to members who left', R(p.leftReturn), plural(p.returning, 'member')) : ''}
+        ${p.removed ? cline('minus', 'Taken off by admins', R(p.removed), 'corrections') : ''}
+        ${used.map((c) => cline('minus', `Used to pay ${esc(c.id)}`, R(c.fromCredit * c.amount), plural(c.fromCredit, 'member'))).join('')}
+        ${p.leftReturn ? cline('minus', 'To give back to members who left', R(p.leftReturn), plural(p.returning, 'member')) : ''}
         ${cline('=', '<b>Held now</b>', R(p.left))}
       </div>
-      ${p.balanced ? '<p class="ok">✓ This adds up with what each member holds.</p>' : `<p class="err">This does not add up with what each member holds (a difference of ${R(Math.abs(p.creditAll - p.expected))}). Check the members' credit histories.</p>`}
+      ${p.balanced ? '<p class="msg ok">This adds up with what each member holds.</p>' : `<p class="msg err">This does not add up with what each member holds (a difference of ${R(Math.abs(p.creditAll - p.expected))}). Check the members' credit histories.</p>`}
       ${a.holders.length ? `<details><summary>Who has money paid ahead (${a.holders.length})</summary>${a.holders.map((h) => person(h, `${R(h.credit)}${h.whole ? ` · pays ${plural(h.whole, 'contribution')}` : ''}${h.rest ? ` + ${R(h.rest)}` : ''}`)).join('')}</details>` : ''}
       ${a.returning.length ? `<details><summary>To give back to members who left (${a.returning.length})</summary>${a.returning.map((h) => person(h, R(h.credit))).join('')}</details>` : ''}</details>`;
 }
@@ -93,7 +95,7 @@ export async function callsView() {
     calls = (await getDocs(query(collection(db, sp() + '/calls'), orderBy('openedAt', 'desc'), limit(30)))).docs.map((d) => d.data());
     // Who owes each contribution is worked out on the server (the member list stays there).
     if (calls.length) fig = (await roster('calls', { ids: calls.map((c) => c.id), owing: true })).calls;
-  } catch (e) { toast(e.message); } finally { busy(false); }
+  } catch (e) { toast(e.message, 'err'); } finally { busy(false); }
   // Full admins: money paid ahead, the bank lines not linked to a member (the number on "Check the bank statement"), and
   // payouts with no proof after 7 days (a warning at the top, as on Home before).
   if (full()) [adv, dep, al] = await Promise.all([run('adminAdvanceFigures', {}, false).catch(() => null), run('adminDeposits', {}, false).catch(() => null), loadExtras().then((x) => x.alerts, () => null)]);
@@ -127,7 +129,7 @@ export async function callsView() {
 export async function logView() {
   busy(true);
   let rows = [];
-  try { rows = (await getDocs(query(collection(db, sp() + '/log'), orderBy('at', 'desc'), limit(400)))).docs.map((d) => d.data()); } catch (e) { toast(e.message); } finally { busy(false); }
+  try { rows = (await getDocs(query(collection(db, sp() + '/log'), orderBy('at', 'desc'), limit(400)))).docs.map((d) => d.data()); } catch (e) { toast(e.message, 'err'); } finally { busy(false); }
   // A filter: words (a BP number, a payment number, an action) and which admin, over the latest 400 entries.
   const admins = [...new Set(rows.map((r) => r.admin).filter(Boolean))].sort();
   view(`<section>${backMore()}<h1>Activity log</h1>
@@ -147,16 +149,16 @@ export function addView() {
   view(`<section>${backFind()}<h1>Add a member</h1><div class="card">
     <label for="nm-n">Name(s)</label><input id="nm-n"><label for="nm-s">Surname</label><input id="nm-s"><label for="nm-c">Cellphone</label><input id="nm-c" inputmode="tel">
     <p class="muted">They join the main list if there is space, otherwise the waiting list. They get a BP number and a secret code.</p>
-    <div class="err" id="nm-e" role="alert"></div><button class="btn" type="button" id="nm-go">Add member</button><div id="nm-out"></div></div></section>`);
+    <div class="msg err" id="nm-e" role="alert"></div><button class="btn" type="button" id="nm-go">Add member</button><div id="nm-out"></div></div></section>`);
   $('nm-go').onclick = () => run('adminAddMember', { name: $('nm-n').value, surname: $('nm-s').value, cell: $('nm-c').value }, 'Saving…').then((r) => {
-    $('nm-out').innerHTML = `<p class="ok">${esc(r.bp)} added (${esc(r.status === 'active' ? 'main list' : 'waiting list')}). Secret code: <b>${esc(r.code)}</b>. It is shown only now.</p><a class="btn wa" href="${esc(r.invite)}" target="_blank" rel="noopener">Send welcome on WhatsApp</a>`;
+    $('nm-out').innerHTML = `<p class="msg ok">${esc(r.bp)} added (${esc(r.status === 'active' ? 'main list' : 'waiting list')}). Secret code: <b>${esc(r.code)}</b>. It is shown only now.</p><a class="btn wa" href="${esc(r.invite)}" target="_blank" rel="noopener">Send welcome on WhatsApp</a>`;
   }, (e) => { $('nm-e').textContent = e.message; });
 }
-const waitMsg = (r) => `Asked. It takes effect on ${new Date(r.applyAtMs).toLocaleString('en-ZA', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} unless an admin stops it (shown at the top of To do). Payouts are paused until then.`;
+const waitMsg = (r) => `Asked. It takes effect on ${fmtWhen(r.applyAtMs)} unless an admin stops it (shown at the top of To do). Payouts are paused until then.`;
 export async function adminsView() {
   busy(true);
   let rows = [];
-  try { rows = (await getDocs(collection(db, sp() + '/admins'))).docs.map((d) => d.data()); } catch (e) { toast(e.message); } finally { busy(false); }
+  try { rows = (await getDocs(collection(db, sp() + '/admins'))).docs.map((d) => d.data()); } catch (e) { toast(e.message, 'err'); } finally { busy(false); }
   view(`<section>${backMore()}<h1>Admins</h1><div class="card">${rows.map((a) => `<div class="urow"><span><b>${esc(a.name)}</b> · ${esc(a.email)} · ${esc(sc(a.role))}${a.hasPin ? ' · has a PIN' : ''}</span><span>${full() ? `<button class="mini alt" type="button" data-pin="${esc(a.email)}" data-name="${esc(a.name)}">New PIN</button>` : ''}${a.email !== S.me.email ? ` <button class="mini alt" type="button" data-rmadm="${esc(a.email)}">Remove</button>` : ''}</span></div>`).join('')}</div>
     <div id="pin-out"></div>
     ${S.me.owner ? `<h2 class="sec">Who approves payouts</h2><div class="card"><p class="muted">Every person ticked must approve a payout to a family before the money is sent.</p>
@@ -169,11 +171,11 @@ export async function adminsView() {
     <label for="ad-r">Role</label><select id="ad-r"><option value="full">Full (money and payouts)</option><option value="limited">Limited (no money)</option></select>
     <button class="btn" type="button" id="ad-go">Save</button></details></section>`);
   if ($('ap-go')) $('ap-go').onclick = () => run('adminSetPayoutApprovers', { emails: [...document.querySelectorAll('[data-appr]:checked')].map((c) => c.dataset.appr) }, 'Saving…')
-    .then((r) => { S.soc.payoutApprovers = r.approvers; toast(r.waiting ? waitMsg(r) : 'Saved'); adminsView(); }, (e) => toast(e.message));
-  $('ad-go').onclick = () => run('adminSetAdmin', { email: $('ad-e').value, name: $('ad-n').value, role: $('ad-r').value }, 'Saving…').then((r) => { toast(r && r.waiting ? waitMsg(r) : 'Saved'); adminsView(); }, (e) => toast(e.message));
-  if ($('cm-go')) $('cm-go').onclick = () => run('adminSetCertMonths', { months: Number($('cm-m').value) }, 'Saving…').then((r) => { S.soc.certMonths = r.months; toast('Saved'); }, (e) => toast(e.message));
+    .then((r) => { S.soc.payoutApprovers = r.approvers; toast(r.waiting ? waitMsg(r) : 'Saved'); adminsView(); }, (e) => toast(e.message, 'err'));
+  $('ad-go').onclick = () => run('adminSetAdmin', { email: $('ad-e').value, name: $('ad-n').value, role: $('ad-r').value }, 'Saving…').then((r) => { toast(r && r.waiting ? waitMsg(r) : 'Saved'); adminsView(); }, (e) => toast(e.message, 'err'));
+  if ($('cm-go')) $('cm-go').onclick = () => run('adminSetCertMonths', { months: Number($('cm-m').value) }, 'Saving…').then((r) => { S.soc.certMonths = r.months; toast('Saved'); }, (e) => toast(e.message, 'err'));
   $('app').querySelectorAll('[data-pin]').forEach((b) => { b.onclick = () => twoStep(b, () => run('adminNewPin', { email: b.dataset.pin }, 'Making a new PIN…').then((r) => {
-    $('pin-out').innerHTML = `<div class="card"><p class="ok">New PIN for ${esc(b.dataset.name)}: <b>${esc(r.pin)}</b>. It is shown only now. Their old PIN no longer works.</p><p class="muted">Give it to them in person or by phone, not in a group chat.</p></div>`;
-  }, (e) => toast(e.message))); });
-  $('app').querySelectorAll('[data-rmadm]').forEach((b) => { b.onclick = () => twoStep(b, () => run('adminSetAdmin', { email: b.dataset.rmadm, role: null }, 'Removing…').then(() => { toast('Removed. Their access stopped at once.'); adminsView(); }, (e) => toast(e.message))); });
+    $('pin-out').innerHTML = `<div class="card"><p class="msg ok">New PIN for ${esc(b.dataset.name)}: <b>${esc(r.pin)}</b>. It is shown only now. Their old PIN no longer works.</p><p class="muted">Give it to them in person or by phone, not in a group chat.</p></div>`;
+  }, (e) => toast(e.message, 'err'))); });
+  $('app').querySelectorAll('[data-rmadm]').forEach((b) => { b.onclick = () => twoStep(b, () => run('adminSetAdmin', { email: b.dataset.rmadm, role: null }, 'Removing…').then(() => { toast('Removed. Their access stopped at once.'); adminsView(); }, (e) => toast(e.message, 'err'))); });
 }

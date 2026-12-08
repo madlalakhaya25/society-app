@@ -1,34 +1,51 @@
 /* Shared look for both sites (identical copy in web/member and web/admin; CI checks they match).
    Every colour comes from the Busizwe Phuthuma logo: navy #002F57, blue #2B70A4, orange #CC842C, gold #EBB963, silver-blue #A7D0ED, white.
-   Four looks, chosen with data-look on <html>: shweshwe (default), shweshwe-gold, sunrise, night. See ui.js.
-   All colour codes live in the :root blocks below; style.css uses only these names (a unit test checks this). */
+   Three looks, chosen with data-look on <html>: shweshwe (default), shweshwe-gold, night. See ui.js (a phone or society that had
+   chosen Sunrise, the fourth look until 2.14.0, gets Shweshwe navy).
+   All colour codes live in the :root blocks below; style.css uses only these names (a unit test checks this, and another checks that
+   words, borders and icons are readable on their backgrounds in every look: tests/unit/contrast.test.mjs). */
 :root{
   /* logo colours */
   --navy:#002F57;--navy2:#001F3A;--blue:#2B70A4;--silver:#A7D0ED;--gold:#CC842C;--gold2:#EBB963;
   --goldtext:#8A5512;--goldtint:#FBF0DC;
-  /* words */
-  --text:#0B1D33;--muted:#4A5468;--link:#0B57A4;--on-dark:#fff;
+  /* words (2.14.0: a slightly softer dark blue) */
+  --text:#1B2B40;--muted:#4A5468;--link:#0B57A4;--on-dark:#fff;
   /* surfaces */
   --page:#F2F6FA;--card:#fff;--card-line:#D7E1EA;--line:#E2E6EE;--border:#6B7280;--soft:#EEF1F6;--soft-ink:#33405A;
   --overlay:rgba(242,246,250,.86);--scrim:rgba(0,31,58,.55);--shadow:0 1px 2px rgba(0,47,87,.06),0 4px 12px rgba(0,47,87,.06);--shadow-big:0 6px 24px rgba(0,47,87,.18);
-  /* messages: info box, good, waiting/owed, problem, information */
-  --note-bg:#FFF4E0;--note-ink:#7A4B00;
-  --ok:#146C3C;--ok-bg:#E3F4E8;
-  --warn:#7A4A00;--warn-bg:#FCEFD9;
-  --bad:#B42318;--bad-bg:#FDECEA;--bad-ink:#8A1C12;
+  /* the four message boxes (2.14.0), each a background, its words and a line: info (blue), done (green), waiting or owed (gold),
+     problem (red). --note-* is the gold box's old name, still used by a few labels. */
   --info:#1F5F94;--info-bg:#E8EFF9;--info-line:#CBD9F2;
+  --ok:#146C3C;--ok-bg:#E3F4E8;--ok-line:#BFE3CB;
+  --warn:#7A4A00;--warn-bg:#FCEFD9;--warn-line:#F0D6A8;
+  --bad:#B42318;--bad-bg:#FDECEA;--bad-ink:#8A1C12;--bad-line:#F2C4BF;
+  --note-bg:#FFF4E0;--note-ink:#7A4B00;
+  /* the line around "You owe" and the payment reference (light gold; a muted blue in Night sky) */
+  --owe-line:#EBB963;
   /* look-specific pieces */
   --accent:var(--gold);--tic-bg:var(--goldtint);--stat:var(--navy);
-  /* filled things (buttons, the main tile, a chosen option): navy with white words; gold with navy words in the dark look */
+  /* filled things (buttons, the main tile, a chosen option): navy with white words; silver-blue with navy words in Night sky */
   --fill:#002F57;--fill-ink:#fff;--fill-press:#001F3A;--fill-sub:#A7D0ED;--main-tic:#CC842C;--main-tic-ink:#002F57;--fill-badge:#EBB963;--fill-badge-ink:#002F57;
   --btn:var(--fill);--btn-ink:var(--fill-ink);--btn-press:var(--fill-press);
-  /* always dark, in every look (toast, undo bar, picture viewer): white words on deep navy */
+  /* always dark, in every look (undo bar, picture viewer): white words on deep navy */
   --deep:#002F57;--deep2:#001F3A;--ok-fill:#146C3C;--deep-line:transparent;--alarm:#8A1C12;
   /* focus ring and bottom sheets */
-  --focus:#0B57A4;--sheet:#fff;
+  --focus:#0B57A4;--focus-soft:#CFE0F5;--sheet:#fff;
+  /* drawn pictures that need the look's colour: the arrow in a drop-down (the words' colour) and the tick in a tick box (--fill-ink) */
+  --chev:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231B2B40' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  --tickmark:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E");
   color-scheme:light;
-  /* sizes (not colours): spacing steps and corner rounding, used by both style.css files */
-  --s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:24px;--s6:32px;--r-s:10px;--r-m:14px;--r-l:20px;
+  /* sizes (not colours), used by both style.css files.
+     Spacing: only these six steps (4, 8, 12, 16, 24, 32px). */
+  --s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:24px;--s6:32px;
+  /* Corners (2.14.0): one card on both sites, 16px corners; boxes inside a card, typing boxes and messages 12px; sheets 20px. */
+  --r-s:12px;--r-m:16px;--r-l:20px;--r-tick:7px;
+  /* A card's inside space: 16px on phones, 24px on wider screens (below). */
+  --pad-card:16px;
+  /* Text (2.14.0): six sizes only, nothing smaller than 14px. Big number, page title, card title, important line, words, small note. */
+  --fs-num:30px;--fs-h1:24px;--fs-h2:20px;--fs-big:18px;--fs-body:16px;--fs-small:14px;
+  /* typing boxes and drop-downs: one style everywhere (2.14.0) */
+  --h-field:52px;--bw-field:2px;
   /* buttons (2.13.0): every button you press is fully round, in two heights (big 52px, small 44px), with the same 2px border and
      the same bold words. Cards, boxes, inputs and notes keep the soft corners above, so a button always looks like a button. */
   --r-btn:999px;--h-btn:52px;--h-btn-s:44px;--bw-btn:2px;--fw-btn:700;
@@ -39,32 +56,35 @@
   --hero:radial-gradient(circle,rgba(235,185,99,.38) 1px,transparent 1.5px) 0 0/10px 10px,linear-gradient(160deg,#2B70A4,#002F57);
   --hero-ink:#fff;--head-bg:#fff;--head-ink:var(--navy);--head-sub:var(--muted);
 }
+@media (min-width:600px){:root{--pad-card:24px}}
 :root[data-look="shweshwe-gold"]{
-  --page:#FBF6EC;--card:#FFFDF8;--card-line:#EBD9B5;--line:#EFE3CB;--soft:#F6EEDD;--soft-ink:#4A3A16;
+  /* card edges a little darker than before, so a card stands out from the warm page */
+  --page:#FBF6EC;--card:#FFFDF8;--card-line:#DCC596;--line:#EFE3CB;--soft:#F6EEDD;--soft-ink:#4A3A16;
   --tic-bg:#F6E3BC;--accent:#CC842C;--note-bg:#FBF0DC;--overlay:rgba(251,246,236,.86);
   --bead:radial-gradient(circle,#002F57 1.2px,transparent 1.6px) 0 0/8px 8px,#EBB963;
   --hero:radial-gradient(circle,rgba(0,47,87,.22) 1px,transparent 1.5px) 0 0/10px 10px,linear-gradient(160deg,#F3CE8A,#EBB963 55%,#D99A45);
   --hero-ink:#002F57;
 }
-:root[data-look="sunrise"]{
-  --page:#F4F5F8;--card-line:#E6D9C3;--line:#EDE4D6;--soft:#F3EEE6;
-  --tic-bg:#FBEBD2;--accent:#EBB963;--overlay:rgba(244,245,248,.86);
-  --bead-h:6px;--bead:linear-gradient(90deg,#002F57,#2B70A4 25%,#EBB963 45%,#CC842C 50%,#EBB963 55%,#2B70A4 75%,#002F57);
-  --hero:radial-gradient(130% 85% at 50% 118%,#EBB963 0 16%,#CC842C 30%,#2B70A4 60%,#002F57 86%);
-}
 :root[data-look="night"]{
-  /* Night sky is the dark look: dark page and cards, light words, gold buttons with navy words. Picked by itself when the phone is in dark mode and no look was chosen (ui.js). */
+  /* Night sky is the dark look: dark page and cards, light words, and the logo's silver-blue for buttons and the main tile (navy
+     words). Gold only for small labels. Picked by itself when the phone is in dark mode and no look was chosen (ui.js). */
   color-scheme:dark;
-  --navy:#CFE4F6;--navy2:#A9C7E2;--goldtext:#F3CE8A;--goldtint:#2A2214;--gold:#EBB963;
-  --text:#E8EEF5;--muted:#A9B6C6;--link:#8FC1EA;--on-dark:#fff;
-  --page:#0B1622;--card:#13212F;--card-line:#24364A;--line:#1D2E40;--border:#7A8AA0;--soft:#1A2A3B;--soft-ink:#C9D4E2;
-  --overlay:rgba(11,22,34,.86);--scrim:rgba(0,0,0,.6);--shadow:none;--shadow-big:0 6px 24px rgba(0,0,0,.5);
-  --note-bg:#2E2410;--note-ink:#F3C46B;
-  --ok:#6FD39A;--ok-bg:#12301F;--warn:#F3C46B;--warn-bg:#2E2410;--bad:#FF8A80;--bad-bg:#3A1512;--bad-ink:#FFB4AB;
-  --info:#8FC1EA;--info-bg:#12263A;--info-line:#24415E;
-  --accent:#EBB963;--tic-bg:#1A2A3B;--stat:#EBB963;
-  --fill:#EBB963;--fill-ink:#001F3A;--fill-press:#D9A54E;--fill-sub:#3A2A0A;--main-tic:#001F3A;--main-tic-ink:#EBB963;--fill-badge:#001F3A;--fill-badge-ink:#EBB963;
-  --focus:#EBB963;--sheet:#1A2A3B;--deep-line:#24415E;
+  --navy:#CFE4F6;--navy2:#A9C7E2;--goldtext:#F3CE8A;--goldtint:#1C2E42;--gold:#EBB963;
+  --text:#E3EAF2;--muted:#A9B6C6;--link:#8FC1EA;--on-dark:#fff;
+  --page:#0E1A27;--card:#152536;--card-line:#33496A;--line:#22364B;--border:#8496AE;--soft:#1C2E42;--soft-ink:#C9D4E2;
+  --overlay:rgba(14,26,39,.86);--scrim:rgba(0,0,0,.6);--shadow:none;--shadow-big:0 6px 24px rgba(0,0,0,.5);
+  /* message boxes: calm dark blue for waiting/owed (gold words), not brown */
+  --info:#8FC1EA;--info-bg:#12263A;--info-line:#2E4D6E;
+  --ok:#6FD39A;--ok-bg:#12301F;--ok-line:#2A6A45;
+  --warn:#F3C46B;--warn-bg:#1C2B3D;--warn-line:#6B5530;
+  --bad:#FF8A80;--bad-bg:#3A1512;--bad-ink:#FFB4AB;--bad-line:#7A2E27;
+  --note-bg:#1C2E42;--note-ink:#F3CE8A;
+  --owe-line:#3A5470;
+  --accent:#EBB963;--tic-bg:#1C2E42;--stat:#A7D0ED;
+  --fill:#A7D0ED;--fill-ink:#002F57;--fill-press:#8FC1EA;--fill-sub:#21486C;--main-tic:#002F57;--main-tic-ink:#A7D0ED;--fill-badge:#002F57;--fill-badge-ink:#EBB963;
+  --focus:#A7D0ED;--focus-soft:#28496B;--sheet:#1C2E42;--deep-line:#2E4D6E;
+  --chev:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23E3EAF2' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  --tickmark:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23002F57' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E");
   --bead-h:8px;--bead:radial-gradient(circle,#A7D0ED 1px,transparent 1.6px) 0 0/16px 8px,radial-gradient(circle,#EBB963 1px,transparent 1.6px) 8px 0/16px 8px,#002F57;
   --hero:radial-gradient(1px 1px at 12% 28%,#fff,transparent),radial-gradient(1.5px 1.5px at 30% 62%,#A7D0ED,transparent),radial-gradient(1px 1px at 46% 22%,#fff,transparent),radial-gradient(1.5px 1.5px at 60% 74%,#fff,transparent),radial-gradient(1px 1px at 88% 46%,#A7D0ED,transparent),linear-gradient(180deg,#00213F,#002F57 60%,#1F5F94);
   --hero-ink:#fff;--head-bg:#002F57;--head-ink:#fff;--head-sub:#A7D0ED;
@@ -78,12 +98,12 @@ header .hsign{background:transparent;color:var(--head-ink);border-color:var(--he
 header img{box-shadow:0 0 0 2px var(--gold2),0 0 0 4px var(--deep)}
 :root[data-look="night"] header img{box-shadow:0 0 0 2px var(--silver)}
 /* Hero, chips and fact boxes */
-.hero{position:relative;overflow:hidden;background:var(--hero);color:var(--hero-ink);border-radius:18px;padding:22px 18px 26px}
-.hero h2{color:inherit;margin:0 0 6px}.hero p{margin:0}
-.chip{display:inline-flex;align-items:center;gap:4px;font-size:13px;font-weight:700;border-radius:999px;padding:4px 10px;white-space:nowrap;background:var(--goldtint);color:var(--goldtext)}
+.hero{position:relative;overflow:hidden;background:var(--hero);color:var(--hero-ink);border-radius:var(--r-l);padding:24px 16px}
+.hero h2{color:inherit;margin:0 0 8px}.hero p{margin:0}
+.chip{display:inline-flex;align-items:center;gap:4px;font-size:var(--fs-small);font-weight:700;border-radius:999px;padding:4px 12px;white-space:nowrap;background:var(--goldtint);color:var(--goldtext)}
 .chip.ok{background:var(--ok-bg);color:var(--ok)}.chip.warn{background:var(--warn-bg);color:var(--warn)}.chip.bad{background:var(--bad-bg);color:var(--bad)}.chip.info{background:var(--info-bg);color:var(--info)}
 .facts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}
-.fact{background:var(--card);border:1px solid var(--card-line);border-radius:12px;padding:12px;box-shadow:var(--shadow)}
+.fact{background:var(--card);border:1px solid var(--card-line);border-radius:var(--r-s);padding:12px;box-shadow:var(--shadow)}
 .fact b{display:block;font-size:24px;font-weight:800;color:var(--stat);font-variant-numeric:tabular-nums}
 .fact span{font-size:14px;color:var(--muted)}
 #front .hero{margin:0 0 4px}
@@ -107,13 +127,13 @@ header img{box-shadow:0 0 0 2px var(--gold2),0 0 0 4px var(--deep)}
 /* Look picker. The small previews show each look's own colours, so they keep fixed codes. */
 .looks{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 @media (max-width:340px){.looks{grid-template-columns:1fr}}
-.look{display:flex;flex-direction:column;align-items:flex-start;gap:8px;border:2px solid var(--border);border-radius:14px;background:var(--card);color:var(--text);font:inherit;font-size:14px;font-weight:700;padding:10px;min-height:44px;cursor:pointer;text-align:left;position:relative}
+.look{display:flex;flex-direction:column;align-items:flex-start;gap:8px;border:2px solid var(--border);border-radius:var(--r-s);background:var(--card);color:var(--text);font:inherit;font-size:var(--fs-small);font-weight:700;padding:12px;min-height:44px;cursor:pointer;text-align:left;position:relative}
 .look i{display:block;width:100%;height:30px;border-radius:8px;border:1px solid var(--card-line)}
 .look[aria-pressed="true"]{border-color:var(--gold);box-shadow:0 0 0 3px var(--goldtint)}
-.look[aria-pressed="true"]::after{content:'✓';color:var(--ok);position:absolute;right:10px;bottom:8px}
+.look .lkon{display:none;position:absolute;right:8px;bottom:8px;width:20px;height:20px;color:var(--ok)}
+.look[aria-pressed="true"] .lkon{display:block}
 .look.lk-shweshwe i{background:radial-gradient(circle,#EBB963 1.3px,transparent 1.7px) 0 0/6px 6px,#002F57}
 .look.lk-shweshwe-gold i{background:radial-gradient(circle,#002F57 1.3px,transparent 1.7px) 0 0/6px 6px,#EBB963}
-.look.lk-sunrise i{background:radial-gradient(circle at 50% 110%,#EBB963 0 22%,#CC842C 40%,#2B70A4 70%,#002F57 90%)}
 .look.lk-night i{background:radial-gradient(1px 1px at 25% 30%,#fff,transparent),radial-gradient(1px 1px at 55% 70%,#A7D0ED,transparent),radial-gradient(circle at 80% 40%,#EBB963 0 4px,transparent 5px),#002F57}
 @media (prefers-reduced-motion:reduce){.ldlogo::before{animation-duration:6s}.tick circle,.tick path{animation:none;stroke-dashoffset:0}}
 /* The round close button (x) in the corner of a message box, on both sites: a 44px tap target, the icon in the box's own colour. */
@@ -121,5 +141,93 @@ header img{box-shadow:0 0 0 2px var(--gold2),0 0 0 4px var(--deep)}
 .xbtn .i{width:22px;height:22px;stroke-width:2.5}
 .xbtn:active{background:var(--soft)}
 /* The offline bar and the "something went wrong" note (backend.js): always dark, with white words, in every look */
-.offbar{position:fixed;left:0;right:0;top:0;z-index:99;background:var(--alarm);color:var(--on-dark);text-align:center;padding:10px 14px;font:600 15px system-ui,sans-serif;display:none}
-.errnote{position:fixed;left:12px;right:12px;bottom:16px;z-index:99;background:var(--deep);color:var(--on-dark);border:1px solid var(--deep-line);border-radius:var(--r-s);padding:14px 16px;font:600 16px system-ui,sans-serif;display:none;box-shadow:var(--shadow-big)}
+.offbar{position:fixed;left:0;right:0;top:0;z-index:99;background:var(--alarm);color:var(--on-dark);text-align:center;padding:8px 16px;font:600 16px system-ui,sans-serif;display:none}
+.errnote{position:fixed;left:12px;right:12px;bottom:16px;z-index:99;background:var(--deep);color:var(--on-dark);border:1px solid var(--deep-line);border-radius:var(--r-s);padding:12px 16px;font:600 16px system-ui,sans-serif;display:none;box-shadow:var(--shadow-big)}
+
+/* ---------- 2.14.0: shared pieces, the same on both sites ---------- */
+/* Bigger writing (My details on the member site, More on the admin site): everything a little larger on this phone. */
+html.big body{zoom:1.15}
+
+/* The four message boxes, one shape: the icon at the left, an optional bold first line (.mh), 12px corners, the same space inside.
+   Colour says what kind it is: .info (blue, how it works), .ok (green, done), .warn/.note (gold, waiting or owed) and .err (red, a
+   problem). The icon is drawn by ui.js (--ic-* on <html>) in the box's own colour; .stop and .lock pick another icon. */
+.msg{position:relative;display:block;margin:12px 0 0;padding:12px 16px 12px 48px;border:1px solid;border-radius:var(--r-s);font-weight:600;line-height:1.4;overflow-wrap:anywhere}
+.msg:empty{display:none}
+.msg .mh{display:block;font-weight:800}
+.msg p{margin:4px 0 0}.msg p:first-child{margin-top:0}
+html.ic .msg::before{content:'';position:absolute;left:16px;top:13px;width:22px;height:22px;background:currentColor;-webkit-mask:var(--ic-info) center/contain no-repeat;mask:var(--ic-info) center/contain no-repeat}
+.msg.info,.msg.notice,.msg.kept,.msg.infonote,.msg.ntc{background:var(--info-bg);border-color:var(--info-line);color:var(--info)}
+.msg.ok{background:var(--ok-bg);border-color:var(--ok-line);color:var(--ok)}
+html.ic .msg.ok::before{-webkit-mask-image:var(--ic-check);mask-image:var(--ic-check)}
+.msg.warn,.msg.note,.msg.chk{background:var(--warn-bg);border-color:var(--warn-line);color:var(--warn)}
+html.ic .msg.warn::before{-webkit-mask-image:var(--ic-warn);mask-image:var(--ic-warn)}
+html.ic .msg.note::before{-webkit-mask-image:var(--ic-clock);mask-image:var(--ic-clock)}
+.msg.err{background:var(--bad-bg);border-color:var(--bad-line);color:var(--bad-ink)}
+html.ic .msg.err::before{-webkit-mask-image:var(--ic-warn);mask-image:var(--ic-warn)}
+html.ic .msg.stop::before{-webkit-mask-image:var(--ic-stop);mask-image:var(--ic-stop)}
+html.ic .msg.lock::before,html.ic .msg.chk::before{-webkit-mask-image:var(--ic-lock);mask-image:var(--ic-lock)}
+html.ic .msg.party::before{-webkit-mask-image:var(--ic-celebrate);mask-image:var(--ic-celebrate)}
+/* A box that brings its own drawn icon (the admins' notice, "Put this app on your home screen") */
+html.ic .msg.own::before{display:none}
+.msg.own{padding-left:16px;display:flex;gap:12px;align-items:flex-start}
+.msg.own>.i{width:22px;height:22px;margin-top:1px}
+.msg .muted{color:inherit;opacity:.9}
+.msg a,.msg .lnk,.msg .link{color:inherit}
+/* Small lines with a drawn icon in front: what a payment covers, checks passed (✓) and not passed (✗). */
+.il{list-style:none;margin:8px 0;padding:0}
+.il li,.il>p{position:relative;margin:4px 0;padding-left:28px}
+html.ic .il li::before,html.ic .il>p::before,html.ic .iline::before{content:'';position:absolute;left:0;top:.2em;width:20px;height:20px;background:currentColor;-webkit-mask:var(--ic-check) center/contain no-repeat;mask:var(--ic-check) center/contain no-repeat}
+.iline{position:relative;display:block;padding-left:28px}
+html.ic .il .no::before,html.ic .iline.no::before{-webkit-mask-image:var(--ic-x);mask-image:var(--ic-x)}
+html.ic .il .ahead::before,html.ic .iline.ahead::before{-webkit-mask-image:var(--ic-arrow);mask-image:var(--ic-arrow)}
+html.ic .il .open::before,html.ic .iline.open::before{-webkit-mask-image:var(--ic-open);mask-image:var(--ic-open)}
+html.ic .il .wait::before,html.ic .iline.wait::before{-webkit-mask-image:var(--ic-clock);mask-image:var(--ic-clock)}
+html.ic .il .info::before{-webkit-mask-image:var(--ic-info);mask-image:var(--ic-info)}
+html.ic .il .fund::before,html.ic .iline.fund::before{-webkit-mask-image:var(--ic-plus);mask-image:var(--ic-plus)}
+.il .yes,.iline.yes{color:var(--ok)}.il .no,.iline.no{color:var(--bad)}.il .open,.iline.open,.il .info{color:var(--muted)}
+/* A short ticked or crossed bit inside a line (the slip line on a payment card) */
+.rb{display:inline-flex;align-items:center;gap:2px;font-weight:700}
+html.ic .rb::before{content:'';width:16px;height:16px;flex:none;background:currentColor;-webkit-mask:var(--ic-check) center/contain no-repeat;mask:var(--ic-check) center/contain no-repeat}
+html.ic .rb.ro-differs::before{-webkit-mask-image:var(--ic-x);mask-image:var(--ic-x)}
+.rb.ro-ok{color:var(--ok)}.rb.ro-differs{color:var(--bad)}
+/* A heading with a drawn icon in front (a warning card) */
+.hic{display:flex;align-items:center;gap:8px}.hic .i{flex:none}
+
+/* The short message that comes and goes (#toast): the same shape and colours as the message boxes, at the top of the screen.
+   Green when done, red for a problem, blue otherwise. It sits on a strong shadow, so it is readable over any page in every look. */
+#toast{position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:90;width:max-content;max-width:calc(100% - 24px);box-shadow:var(--shadow-big);margin:0}
+#toast.hide{display:none}
+
+/* Loading and empty: one calm style, an icon in a soft circle and one line. */
+.empty{display:flex;flex-direction:column;align-items:center;gap:var(--s3);padding:var(--s5) var(--s4);text-align:center;background:var(--card);border:1px solid var(--card-line);border-radius:var(--r-m);margin:var(--s3) 0 0;color:var(--text)}
+.empty p{margin:0;font-weight:600}
+.empty .eic{display:flex;align-items:center;justify-content:center;width:56px;height:56px;border-radius:50%;background:var(--soft);color:var(--navy)}
+.empty .eic.ok{background:var(--ok-bg);color:var(--ok)}
+.empty .eic .i{width:28px;height:28px}
+.empty.loading .eic::after{content:'';width:28px;height:28px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--navy);animation:spn .9s linear infinite}
+@media (prefers-reduced-motion:reduce){.empty.loading .eic::after{animation-duration:3s}}
+
+/* Typing boxes and drop-downs (2.14.0): one style everywhere. 52px tall, 2px line, 12px corners, the label above in bold. A
+   drop-down is the same box with a drawn arrow. Typing: a blue ring (silver-blue in Night sky). A mistake: a red line and red
+   words under the box (.ferr, joined to the box with aria-describedby; aria-invalid on the box). Low specificity (:where), so a
+   site can still shape a special box (the search bar, the filter chips). */
+:where(input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=hidden]):not([type=range]),select,textarea){width:100%;min-height:var(--h-field);padding:12px 16px;font:inherit;color:var(--text);background-color:var(--card);border:var(--bw-field) solid var(--border);border-radius:var(--r-s)}
+:where(select){-webkit-appearance:none;appearance:none;padding-right:48px;background-image:var(--chev);background-repeat:no-repeat;background-position:right 16px center;background-size:20px 20px;cursor:pointer}
+:where(input,select,textarea):focus{outline:none;border-color:var(--focus);box-shadow:0 0 0 3px var(--focus-soft)}
+:where(input,select,textarea)[aria-invalid=true]{border-color:var(--bad)}
+:where(input,select,textarea)::placeholder{color:var(--muted);opacity:1}
+.ferr{margin:4px 0 0;color:var(--bad);font-size:var(--fs-small);font-weight:600}
+.ferr:empty{display:none}
+/* The password Show button: a small round pill inside the box. */
+.pw{position:relative}
+.pw input{padding-right:96px}
+.pwbtn{position:absolute;right:6px;top:6px;bottom:6px;min-width:72px;padding:0 16px;border:0;border-radius:var(--r-btn);background:var(--soft);color:var(--navy);font:inherit;font-size:var(--fs-body);font-weight:var(--fw-btn);cursor:pointer}
+
+/* Tick boxes and one-of-these choices (2.14.0): drawn by the app, so they look the same on every phone. The real box stays (a
+   screen reader and the keyboard use it); only how it looks changes. 26px, 2px line, a filled tick when chosen, the focus ring. */
+:where(input[type=checkbox],input[type=radio]){-webkit-appearance:none;appearance:none;width:26px;height:26px;min-height:0;margin:0;padding:0;flex:none;border:2px solid var(--border);border-radius:var(--r-tick);background:var(--card) center/18px 18px no-repeat;cursor:pointer;vertical-align:middle}
+:where(input[type=radio]){border-radius:50%}
+:where(input[type=checkbox]):checked{background-color:var(--fill);background-image:var(--tickmark);border-color:var(--fill)}
+:where(input[type=radio]):checked{border-color:var(--fill);background:radial-gradient(circle,var(--fill) 0 6px,var(--card) 7px)}
+:where(input[type=checkbox],input[type=radio]):focus-visible{outline:3px solid var(--focus);outline-offset:2px;box-shadow:none}
+:where(input[type=checkbox],input[type=radio]):disabled{opacity:.5;cursor:not-allowed}

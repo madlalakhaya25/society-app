@@ -17,7 +17,7 @@ import { callsView } from './calls.js';
 function dblSide(p, i, side) {
   const when = p.at ? fmtWhen(new Date(p.at)) : '';
   return `<div class="dside"><p><b>${esc(p.no)}</b> <span class="chip ${p.status === 'confirmed' ? 'ok' : 'warn'}">${esc(sc(p.status))}</span></p>
-    <p class="muted">${p.by === 'the member' ? 'From the member' : 'Recorded by ' + esc(p.by)}${when ? ' · ' + esc(when) : ''}<br>Paid ${esc(p.paidOn)} · ${esc((p.items || []).map(itemText).join(', '))}</p>
+    <p class="muted">${p.by === 'the member' ? 'From the member' : 'Recorded by ' + esc(p.by)}${when ? ' · ' + esc(when) : ''}<br>Paid ${esc(fmtDate(p.paidOn))} · ${esc((p.items || []).map(itemText).join(', '))}</p>
     ${p.file ? `<button class="btn alt" type="button" data-file="${esc(p.file)}">Open proof</button>` : '<p class="muted">No proof (from the bank statement)</p>'}
     ${p.status === 'confirmed' ? `<button class="btn bad" type="button" data-dundo="${i}:${side}">Undo ${esc(p.no)}</button>` : '<p class="muted">Waiting for a check: reject it in Payments if it is the double.</p>'}</div>`;
 }
@@ -28,7 +28,7 @@ function dblCard(x, i) {
   const why = (x.kinds || []).filter((k) => k !== 'file' || !x.sameFile).map((k) => KIND[k] || k);
   return `<div class="card dbl"><h3>${two ? `Same proof on ${esc(x.a.bp)} and ${esc(x.b.bp)}` : `${esc(x.member || x.bp)} · ${R(x.a.amount)}${x.a.amount === x.b.amount ? ' twice' : ` and ${R(x.b.amount)}`}`}</h3>
     <p class="muted">${esc(two ? `${R(x.a.amount)} and ${R(x.b.amount)}` : x.bp)}${x.sameFile ? ' · <b class="bad-t">exactly the same proof file</b>' : ''}${why.length ? ' · ' + esc(why.join(', ')) : ''}</p>
-    ${(x.stops || []).length ? `<p class="warn">⛔ ${esc(x.stops.join(' and '))} cannot be confirmed until this is decided.${x.line ? ' "Both are real" needs why and the bank line.' : ''}</p>` : ''}
+    ${(x.stops || []).length ? `<p class="msg warn stop">${esc(x.stops.join(' and '))} cannot be confirmed until this is decided.${x.line ? ' "Both are real" needs why and the bank line.' : ''}</p>` : ''}
     <div class="dpair">${dblSide(x.a, i, 'a')}${dblSide(x.b, i, 'b')}</div>
     ${robotNoteHtml(x.robotNote)}
     <button class="btn alt" type="button" data-dkeep="${i}">Both are real</button></div>`;
@@ -36,7 +36,7 @@ function dblCard(x, i) {
 /** Claude's note on a pair (adminRobotDoubleNote): advice only, the admin still opens both proofs and decides. */
 function robotNoteHtml(n) {
   if (!n || !n.text) return '';
-  return `<div class="warn robotnote"><p><b>Robot's note (advice only):</b> ${esc(n.text)}</p><p class="muted">${esc(VERDICT[n.verdict] || VERDICT.unsure)}. You decide.</p></div>`;
+  return `<div class="msg warn robotnote"><p><b>Robot's note (advice only):</b> ${esc(n.text)}</p><p class="muted">${esc(VERDICT[n.verdict] || VERDICT.unsure)}. You decide.</p></div>`;
 }
 export function dblList(list) {
   const done = S.dblDone || [];
@@ -49,25 +49,25 @@ export function dblList(list) {
 export async function dblUndo(i, side) {
   const x = (S.todo.doubles || [])[i]; if (!x) return;
   const p = x[side], other = x[side === 'a' ? 'b' : 'a'];
-  let r; try { r = await run('adminUndoPayment', { no: p.no, dryRun: true }, 'Checking…'); } catch (e) { return toast(e.message); }
+  let r; try { r = await run('adminUndoPayment', { no: p.no, dryRun: true }, 'Checking…'); } catch (e) { return toast(e.message, 'err'); }
   const got = await askUndo(p.no, r, other.no); if (!got) return;
   let file = null;
-  if (got.file) { try { file = await fileForUpload(got.file); } catch (e) { return toast(e.message); } }
+  if (got.file) { try { file = await fileForUpload(got.file); } catch (e) { return toast(e.message, 'err'); } }
   run('adminUndoPayment', { no: p.no, reason: got.reason, pair: other.no, file }, 'Undoing…').then((res) => {
     toast(`${p.no} undone${res.owes && res.owes.length ? ` · ${x.bp} owes ${res.owes.join(', ')} again` : ''}`);
     return loadTodo().then(renderTodo);
-  }, (e) => toast(e.message));
+  }, (e) => toast(e.message, 'err'));
 }
 function askUndo(no, r, other) {
   return new Promise((resolve) => {
     const old = $('ask'); if (old) old.remove();
     const d = document.createElement('div'); d.id = 'ask';
-    const owes = (r.owes || []).length ? `<p class="warn">${esc(r.bp)} will owe ${esc(r.owes.join(', '))} again: the credit from ${esc(no)} already paid it.</p>` : '';
+    const owes = (r.owes || []).length ? `<p class="msg warn">${esc(r.bp)} will owe ${esc(r.owes.join(', '))} again: the credit from ${esc(no)} already paid it.</p>` : '';
     d.innerHTML = `<div class="askbox" role="dialog" aria-modal="true" aria-labelledby="ask-t"><h2 id="ask-t">Undo ${esc(no)}?</h2>
       <p>${R(r.amount)} comes out of the money record. ${esc(r.bp)}'s credit goes down by ${R(r.took)} (to ${R(r.credit)}).</p>${owes}
       <label for="ask-i">Why?</label><input id="ask-i" autocomplete="off" value="${esc('Same money as ' + other)}">
       <label for="ask-f">Screenshot of the bank lines (if you have one)</label><input id="ask-f" type="file" accept="image/*,application/pdf">
-      <p class="err hide" id="ask-e" role="alert"></p>
+      <p class="msg err hide" id="ask-e" role="alert"></p>
       <button type="button" class="btn bad" id="ask-ok">Undo it</button><button type="button" class="btn alt" id="ask-no">Cancel</button></div>`;
     document.body.appendChild(d);
     const done = (v) => { d.remove(); resolve(v); };
@@ -85,8 +85,8 @@ export function dblProof(key) {
   const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*,application/pdf';
   inp.onchange = async () => {
     const f = inp.files[0]; if (!f) return;
-    let file; try { file = await fileForUpload(f); } catch (e) { return toast(e.message); }
-    run('adminDoubleProof', { key, file }, 'Saving…').then(() => { toast('Proof saved.'); return loadTodo().then(renderTodo); }, (e) => toast(e.message));
+    let file; try { file = await fileForUpload(f); } catch (e) { return toast(e.message, 'err'); }
+    run('adminDoubleProof', { key, file }, 'Saving…').then(() => { toast('Proof saved.'); return loadTodo().then(renderTodo); }, (e) => toast(e.message, 'err'));
   };
   inp.click();
 }
@@ -96,7 +96,7 @@ export async function dblKeep(i) {
   const got = x.line ? await askReasonLine(`${x.a.no} and ${x.b.no} are both real?`)
     : await askText(`${x.a.no} and ${x.b.no} are both real?`, { label: 'Note (for example "two R75 on the statement")', ok: 'Both are real', required: false }).then((note) => (note == null ? null : { note }));
   if (got == null) return;
-  run('adminDoubleKeep', { a: x.a.no, b: x.b.no, ...got }, 'Saving…').then(() => { toast('Kept both'); return loadTodo().then(renderTodo); }, (e) => toast(e.message));
+  run('adminDoubleKeep', { a: x.a.no, b: x.b.no, ...got }, 'Saving…').then(() => { toast('Kept both'); return loadTodo().then(renderTodo); }, (e) => toast(e.message, 'err'));
 }
 /** Why both are real, and the bank statement line of the second payment. Resolves to { note, line } or null. */
 function askReasonLine(title) {
@@ -107,7 +107,7 @@ function askReasonLine(title) {
       <p class="muted">One of them becomes money paid ahead within 3 days of the other. Check the bank statement: both must be on it.</p>
       <label for="ask-i">Why both are real</label><input id="ask-i" autocomplete="off" placeholder="Member paid ahead with a second slip">
       <label for="ask-l">The bank statement line of the second payment</label><input id="ask-l" autocomplete="off" placeholder="03/12/2026 BP0104 75.00">
-      <p class="err hide" id="ask-e" role="alert"></p>
+      <p class="msg err hide" id="ask-e" role="alert"></p>
       <button type="button" class="btn" id="ask-ok">Both are real</button><button type="button" class="btn alt" id="ask-no">Cancel</button></div>`;
     document.body.appendChild(d);
     const done = (v) => { d.remove(); resolve(v); };
@@ -128,7 +128,7 @@ function askReasonLine(title) {
 function payWarn(x) {
   const slip = x.read && !x.read.error ? slipNote(x.read, x) : '';
   const lines = (slip ? [esc(slip)] : []).concat((x.doubles || []).map((d) => `Possible double of <b>${esc(d.no)}</b> (${R(d.amount)}, ${d.by === 'the member' ? 'the member' : esc(d.by)}${d.status === 'confirmed' ? ', confirmed' : ''}).${d.file ? ` <button class="link inl" type="button" data-file="${esc(d.file)}">Open its proof</button>` : ''}`));
-  return lines.length ? `<div class="warn dbl">${lines.map((t) => '⚠ ' + t).join('<br>')}</div>` : ''; // one box: the card must stay under 700px
+  return lines.length ? `<div class="msg warn dbl">${lines.join('<br>')}</div>` : ''; // one box: the card must stay under 700px
 }
 /** "How much is the slip?": the amount the member typed is not what the slip shows. A full admin sets it right (adminFixAmount). */
 function fixAmount(x, i) {
@@ -151,17 +151,19 @@ export function payCard(x, i) {
   const addProof = !x.file && !x.driveUrl && full() ? `<details class="fold addproof"><summary>Add proof</summary><label for="apf${i}">Photo or PDF (for example the bank statement line)</label><input id="apf${i}" type="file" accept="image/*,application/pdf"><button class="btn" type="button" data-addproof="${i}">Save the proof</button></details>` : '';
   const slip = isImg ? `<button type="button" class="pthumb" data-file="${esc(x.file)}" data-thumb="${esc(x.file)}" aria-label="Open the proof of payment"><span class="pth">Loading proof…</span></button>` : slipBtn(x, 'View proof of payment');
   const proof = slip + (x.proofAddedBy ? `<p class="muted pgrey">Proof added by ${esc(x.proofAddedBy)}</p>` : '') + addProof;
+  // Sent the same day it was paid: the day is on the line above, so only the time (keeps the card short on a phone).
+  const sentWhen = (p) => (fmtDate(p.receivedAt) && fmtDate(p.receivedAt) === fmtDate(p.paidOn) ? fmtWhen(p.receivedAt).slice(-5) : fmtWhen(p.receivedAt));
   return `<div class="card pay" data-i="${i}"><h2 style="margin-top:0">${esc(x.member)} · ${R(x.amount)}</h2>
     ${proof}
-    <p class="pfor">${x.plan ? '' : `<b>${esc((x.items || []).map(itemText).join(', '))}</b><br>`}Paid ${esc(x.paidOn || '')}${x.method ? ' · ' + esc(methodLabel(x.method)) : ''}</p>
-    <p class="muted pgrey">${esc(x.no)} · ${esc(x.bp)}${!x.plan && x.from && x.from !== x.member ? ' · From ' + esc(x.from) : ''} · Sent ${esc(fmtWhen(x.receivedAt))}</p>
-    ${x.seenOnStatement ? `<p class="onbank">✓ In the bank: seen on the statement ${esc(x.seenOnStatement.from)} to ${esc(x.seenOnStatement.to)}${x.seenOnStatement.by ? ` (checked by ${esc(x.seenOnStatement.by)})` : ''}${x.seenOnStatement.robot ? '. Matched by Claude: open the proof and check it yourself before confirming.' : ''}</p>` : ''}
+    <p class="pfor">${x.plan ? '' : `<b>${esc((x.items || []).map(itemText).join(', '))}</b><br>`}Paid ${esc(fmtDate(x.paidOn))}${x.method ? ' · ' + esc(methodLabel(x.method)) : ''}</p>
+    <p class="muted pgrey">${esc(x.no)} · ${esc(x.bp)}${!x.plan && x.from && x.from !== x.member ? ' · From ' + esc(x.from) : ''} · Sent ${esc(sentWhen(x))}</p>
+    ${x.seenOnStatement ? `<p class="onbank iline yes">In the bank: seen on the statement ${esc(fmtDate(x.seenOnStatement.from))} to ${esc(fmtDate(x.seenOnStatement.to))}${x.seenOnStatement.by ? ` (checked by ${esc(x.seenOnStatement.by)})` : ''}${x.seenOnStatement.robot ? '. Matched by Claude: open the proof and check it yourself before confirming.' : ''}</p>` : ''}
     <div id="pw${i}">${payWarn(x)}</div>
-    ${checkingNow(x) ? `<p class="chk">🔒 ${esc(x.checking.by)} is checking this (opened ${esc(ago(x.checking.at))}). You can take it over in ${esc(minsLeft(x.checking))} min.</p>` : ''}
-    ${heldNow(x) ? `<p class="warn">⛔ Held: it may be the same money as ${esc(heldNow(x).join(', '))}. Decide on the Doubles page first.</p>` : ''}
+    ${checkingNow(x) ? `<p class="msg chk">${esc(x.checking.by)} is checking this (opened ${esc(ago(x.checking.at))}). You can take it over in ${esc(minsLeft(x.checking))} min.</p>` : ''}
+    ${heldNow(x) ? `<p class="msg warn stop">Held: it may be the same money as ${esc(heldNow(x).join(', '))}. Decide on the Doubles page first.</p>` : ''}
     ${robotPayHtml(x)}
     ${x.file ? `<div class="readout" id="ro${i}">${x.read ? readoutHtml(x) : `<button class="btn alt" type="button" data-readproof="${i}">Read the proof</button>`}</div>` : ''}
-    ${x.plan ? `${planHtml(x.plan, S.soc.levy, (S.callList || []).filter((c) => c.open === false).map((c) => c.id))}${x.recordedBy ? `<p class="psrc">${esc(sourceText(x))}${x.bankRef ? ` · Name on the bank: ${esc(x.bankRef)}` : ''}</p>` : ''}` : x.checks ? `<div class="warn">${esc(x.checks)}</div>` : ''}
+    ${x.plan ? `${planHtml(x.plan, S.soc.levy, (S.callList || []).filter((c) => c.open === false).map((c) => c.id))}${x.recordedBy ? `<p class="psrc">${esc(sourceText(x))}${x.bankRef ? ` · Name on the bank: ${esc(x.bankRef)}` : ''}</p>` : ''}` : x.checks ? `<div class="msg warn">${esc(x.checks)}</div>` : ''}
     ${fixOpen(x, i)}${fixAmount(x, i)}
     ${payActions(x, i)}</div>`;
 }
@@ -172,7 +174,7 @@ export function payCard(x, i) {
 function robotPayHtml(x) {
   const rr = x.robotRead; if (!rr) return '';
   const diffs = robotPayDiffs(rr, x);
-  return `<p class="muted robotread">${esc(robotPayLine(rr))}${rr.notes ? '. ' + esc(rr.notes) : ''}</p>${diffs.map((d) => `<p class="err robotdiff">✗ ${esc(d)}</p>`).join('')}`;
+  return `<p class="muted robotread">${esc(robotPayLine(rr))}${rr.notes ? '. ' + esc(rr.notes) : ''}</p>${diffs.map((d) => `<p class="msg err robotdiff">${esc(d)}</p>`).join('')}`;
 }
 /**
  * Reject and Slide to confirm, or what stops them: another admin holds the payment (the owner may take it over with a reason),
@@ -182,7 +184,7 @@ function payActions(x, i) {
   if (checkingNow(x)) return superAdmin() ? `<button class="btn alt" type="button" data-takeover="${i}">Take it over (owner)</button>` : '';
   const reject = `<button class="btn bad" type="button" data-pay="${i}" data-d="rejected">Reject</button>`;
   if (heldNow(x)) return reject + '<button class="btn alt" type="button" data-go="todo" data-tab="doubles">Open Doubles</button>';
-  if (fixedByMe(x)) return reject + '<p class="infonote">You changed the amount, so a different admin must confirm this payment.</p>';
+  if (fixedByMe(x)) return reject + '<p class="msg infonote">You changed the amount, so a different admin must confirm this payment.</p>';
   return reject + swipe('pay', i, 'confirmed', 'Slide to confirm');
 }
 /** The payments a pair on the Doubles page holds back from Confirm (adminDoubles stops), for this payment; null when none. */
@@ -213,7 +215,7 @@ export async function claimFor(x, extra = {}) {
     }
     if (r && r.mine) { (S.mine = S.mine || {})[x.no] = new Date(r.until).getTime(); x.checking = { by: S.me.name || 'You', email: S.me.email, at: new Date(), until: r.until }; if (r.tookOver) { toast(`${x.no} is yours now.`); if ($('todolist')) renderTodo(); } }
     return true;
-  } catch (e) { if (extra.takeOver) toast(e.message); return !extra.takeOver; }
+  } catch (e) { if (extra.takeOver) toast(e.message, 'err'); return !extra.takeOver; }
 }
 /** Give back this admin's claim (moving to another payment on a laptop). */
 export function releaseClaim(no) {
@@ -224,13 +226,16 @@ export function releaseClaim(no) {
 /** "Read the proof": what the proof itself says, next to the payment (proofread.js). Only a help for the admin. */
 function readoutHtml(x) {
   if (x.read.error) return `<p class="muted">${esc(x.read.error)}</p>`;
-  const f = x.read, c = compare({ refs: [], ...f }, x), mark = { ok: '✓', differs: '✗', none: '?' };
-  const row = (k, v, label, found) => `<li class="ro-${v}"><b>${mark[v]}</b> ${label}: ${v === 'none' ? 'not found on the proof' : esc(found)}${v === 'ok' ? ' (same)' : v === 'differs' ? ' (different)' : ''}</li>`;
+  // 2.14.0: drawn ticks and crosses (theme.css .il, .rb), never "?": what was not found on the slip is left out of the short line,
+  // and a slip with nothing read from it says so in words.
+  const f = x.read, c = compare({ refs: [], ...f }, x), cls = { ok: 'yes', differs: 'no', none: 'open' };
+  const row = (k, v, label, found) => `<li class="ro-${v} ${cls[v]}">${label}: ${v === 'none' ? 'not found on the proof' : esc(found)}${v === 'ok' ? ' (same)' : v === 'differs' ? ' (different)' : ''}</li>`;
   const day = (d) => fmtDate(new Date(d + 'T12:00:00'));
   // One line on the card (it must stay under 700px); the full reading opens with a tap.
-  const bit = (v, t) => `<span class="ro-${v}">${mark[v]} ${esc(t)}</span>`;
-  const line = [bit(c.amount, f.amounts.length ? f.amounts.map(R).join(', ') : 'amount'), bit(c.date, (f.dates || []).length ? day(f.dates[0]).replace(/ \d{4}$/, '') : 'date'), bit(c.ref, (f.refs || []).length ? f.refs[0] : 'ref')].join(' · ');
-  return `<details class="fold ro-fold"><summary>Slip: ${line}</summary><ul class="ro">${row('a', c.amount, 'Amount', f.amounts.map(R).join(', '))}${row('r', c.ref, 'Reference', (f.refs || []).join(', '))}${row('d', c.date, 'Date', (f.dates || []).map(day).join(', '))}${(f.times || []).length ? `<li><b>·</b> Time: ${esc(f.times.join(', '))}</li>` : ''}${f.ref ? `<li><b>·</b> Reference typed by the payer: ${esc(f.ref)}</li>` : ''}</ul>
+  const bit = (v, t) => (v === 'none' ? '' : `<span class="rb ro-${v}">${esc(t)}<span class="sr-only">${v === 'ok' ? ' (same)' : ' (different)'}</span></span>`);
+  const bits = [bit(c.amount, f.amounts.map(R).join(', ')), bit(c.date, (f.dates || []).length ? day(f.dates[0]) : ''), bit(c.ref, (f.refs || []).length ? f.refs[0] : '')].filter(Boolean);
+  const line = bits.length ? `Slip: ${bits.join(' · ')}` : 'Slip not read yet';
+  return `<details class="fold ro-fold"><summary>${line}</summary><ul class="ro il">${row('a', c.amount, 'Amount', f.amounts.map(R).join(', '))}${row('r', c.ref, 'Reference', (f.refs || []).join(', '))}${row('d', c.date, 'Date', (f.dates || []).map(day).join(', '))}${(f.times || []).length ? `<li class="info">Time: ${esc(f.times.join(', '))}</li>` : ''}${f.ref ? `<li class="info">Reference typed by the payer: ${esc(f.ref)}</li>` : ''}</ul>
     <p class="muted">Machine reading can be wrong. Always look at the proof yourself.</p></details>`;
 }
 export async function readProofFor(i, btn) {
@@ -242,7 +247,7 @@ export async function readProofFor(i, btn) {
     // Kept on the payment for the money check: the reference links the bank line, the time orders payments within a day.
     if (!x.read.error) runBg('adminSaveProofFacts', { no: x.no, facts: { amounts: x.read.amounts, dates: x.read.dates, times: x.read.times, ref: x.read.ref, accounts: x.read.accounts, edited: x.read.edited } }, (r) => {
       const m = [sameSlipMsg(x.no, r), ...((r && r.flags) || [])].filter(Boolean).join('; '); if (!m) return;
-      x.checks = [x.checks, m].filter(Boolean).join('; '); toast(m); const w2 = $('pw' + i); if (w2) w2.innerHTML = payWarn(x);
+      x.checks = [x.checks, m].filter(Boolean).join('; '); toast(m, 'err'); const w2 = $('pw' + i); if (w2) w2.innerHTML = payWarn(x);
     });
   } catch (e) { x.read = { error: 'Could not read this proof. Look at it yourself.' }; }
   const box = $('ro' + i); if (box) box.innerHTML = readoutHtml(x);
@@ -294,22 +299,22 @@ export function decideCredit(i, ok) {
   if (!ok && note.trim().length < 3) return toast('Say why it is not accepted.');
   run('adminCreditDecide', { no: x.no, decision: ok ? 'confirmed' : 'rejected', note }, 'Saving…').then((r) => {
     S.todo.credits.splice(i, 1); toast(ok ? `Done${r.usedFor && r.usedFor.length ? ': paid ' + r.usedFor.join(', ') + ' from it' : ''}` : 'Not accepted'); renderTodo(); updateTitle();
-  }, (e) => toast(e.message));
+  }, (e) => toast(e.message, 'err'));
 }
 /** A member asked for a new secret code: one tap makes it, then the admin sends it on WhatsApp to the number on file. */
 export function codeCard(x, i) {
-  if (x.sent) return `<div class="card"><h2 style="margin-top:0">${esc(x.member)}</h2><p class="ok">The new code is ready. Send it to ${esc(first(x.member))} on WhatsApp. The old code no longer works.</p><a class="btn wa" href="${esc(x.wa)}" target="_blank" rel="noopener">WhatsApp ${esc(first(x.member))}</a></div>`;
+  if (x.sent) return `<div class="card"><h2 style="margin-top:0">${esc(x.member)}</h2><p class="msg ok">The new code is ready. Send it to ${esc(first(x.member))} on WhatsApp. The old code no longer works.</p><a class="btn wa" href="${esc(x.wa)}" target="_blank" rel="noopener">WhatsApp ${esc(first(x.member))}</a></div>`;
   return `<div class="card"><h2 style="margin-top:0">${esc(x.member)}</h2>${kv([['BP number', x.bp], ['Asked', fmtWhen(x.at)]])}
     <p class="muted">Asked for a new secret code. It goes to the WhatsApp number we have on file.</p>
     <button class="btn" type="button" data-codesend="${i}">Make a new code</button><button class="btn alt" type="button" data-codeno="${i}">Close without sending</button></div>`;
 }
 export function sendCode(i) {
   const x = S.todo.codes[i]; if (!x || x.sent) return;
-  run('adminMember', { bp: x.bp, op: 'code' }, 'Making a new code…').then((r) => { x.sent = true; x.wa = r.invite; renderTodo(); updateTitle(); }, (e) => toast(e.message));
+  run('adminMember', { bp: x.bp, op: 'code' }, 'Making a new code…').then((r) => { x.sent = true; x.wa = r.invite; renderTodo(); updateTitle(); }, (e) => toast(e.message, 'err'));
 }
 export function dismissCode(i) {
   const x = S.todo.codes[i]; if (!x) return;
-  run('adminMember', { bp: x.bp, op: 'dismissCodeRequest' }, 'Closing…').then(() => { S.todo.codes.splice(i, 1); renderTodo(); updateTitle(); }, (e) => toast(e.message));
+  run('adminMember', { bp: x.bp, op: 'dismissCodeRequest' }, 'Closing…').then(() => { S.todo.codes.splice(i, 1); renderTodo(); updateTitle(); }, (e) => toast(e.message, 'err'));
 }
 /** How long the member's family list would be once this change (and the ones before it for the same member) is approved. */
 function listAfter(x, i) {
@@ -330,9 +335,9 @@ export function reqCard(x, i) {
   // robot read. The ID number is never filled: only its last 4 digits are kept, and the line under the box compares the typed one.
   const fill = robotReqFill(x.robotRead), idLine = robotIdLine(x.robotRead);
   return `<div class="card"><h2 style="margin-top:0">${esc(x.no)} · ${esc(x.person)}</h2>
-    ${kv([['Member', x.bp + ' · ' + x.member], ['Who passed away', `${x.person} (${x.role === 'Main member' ? 'main member' : x.relationship || x.role})`], ['Date of death', x.dateOfDeath], ['Reported by', x.claimant + ' · ' + x.claimantCell], ['Received', fmtWhen(x.receivedAt)], ['Status', sc(st)], ['Approved by', x.approvedBy], ['Contribution', x.callId]])}
-    ${x.passed ? `<ul class="checks ok">${x.passed.split('; ').map((c) => `<li>✓ ${esc(c)}</li>`).join('')}</ul>` : ''}
-    ${x.checks ? `<ul class="checks bad">${x.checks.split('; ').map((c) => `<li>✗ ${esc(c)}</li>`).join('')}</ul>` : ''}
+    ${kv([['Member', x.bp + ' · ' + x.member], ['Who passed away', `${x.person} (${x.role === 'Main member' ? 'main member' : x.relationship || x.role})`], ['Date of death', fmtDate(x.dateOfDeath)], ['Reported by', x.claimant + ' · ' + x.claimantCell], ['Received', fmtWhen(x.receivedAt)], ['Status', sc(st)], ['Approved by', x.approvedBy], ['Contribution', x.callId]])}
+    ${x.passed ? `<ul class="checks ok il">${x.passed.split('; ').map((c) => `<li class="yes">${esc(c)}</li>`).join('')}</ul>` : ''}
+    ${x.checks ? `<ul class="checks bad il">${x.checks.split('; ').map((c) => `<li class="no">${esc(c)}</li>`).join('')}</ul>` : ''}
     ${x.keyedBy && x.keyedBy !== 'Member' ? `<p class="muted">Reported by ${esc(x.keyedBy)} for the member.</p>` : ''}
     ${slipBtn(x, 'View death certificate')}
     ${st === 'pending' || st === 'disputed' ? robotReqHtml(x) : ''}
@@ -341,15 +346,15 @@ export function reqCard(x, i) {
       <label class="check"><input type="checkbox" id="ph${i}" ${x.phoned ? 'checked' : ''}><span>I phoned the member</span></label>
       <label for="st${i}">Status</label><select id="st${i}">${['pending', 'approved', 'disputed', 'rejected'].map((s) => `<option value="${s}"${s === st ? ' selected' : ''}>${sc(s)}</option>`).join('')}</select>
       ${st === 'pending' && x.firstApproval ? `<div class="card infocard"><p><b>First approval by ${esc(x.firstApproval.by)}</b>${x.firstApproval.at ? ', ' + esc(fmtWhen(x.firstApproval.at)) : ''}: ${esc(x.firstApproval.reason)}</p>
-        <ul class="checks bad">${(x.firstApproval.warns || []).map((c) => `<li>✗ ${esc(c)}</li>`).join('')}</ul>
-        <p class="muted">${x.firstApproval.email === S.me.email ? 'A different full admin must approve it too.' : 'Check every ✗ yourself. Choose Approved and Save to open the contribution, or Disputed / Rejected.'} Certificate no. ${esc(x.firstApproval.certNo)}, ID ending ${esc(x.firstApproval.idLast4)}.</p></div>` : ''}
-      ${st === 'pending' && !x.firstApproval ? `${fill.cn || fill.cno ? '<p class="warn robotfill">Filled in by the robot — check it against the certificate.</p>' : ''}
+        <ul class="checks bad il">${(x.firstApproval.warns || []).map((c) => `<li class="no">${esc(c)}</li>`).join('')}</ul>
+        <p class="muted">${x.firstApproval.email === S.me.email ? 'A different full admin must approve it too.' : 'Check every point in the red box yourself. Choose Approved and Save to open the contribution, or Disputed / Rejected.'} Certificate no. ${esc(x.firstApproval.certNo)}, ID ending ${esc(x.firstApproval.idLast4)}.</p></div>` : ''}
+      ${st === 'pending' && !x.firstApproval ? `${fill.cn || fill.cno ? '<p class="msg warn robotfill">Filled in by the robot — check it against the certificate.</p>' : ''}
         <label for="id${i}">ID number on the death certificate</label><input id="id${i}" inputmode="numeric" maxlength="13" data-idcheck="${i}">
-        ${idLine ? `<p id="idr${i}" class="${idLine.bad ? 'err' : 'muted'} robotid">${esc(idLine.text)}</p>` : ''}
+        ${idLine ? `<p id="idr${i}" class="${idLine.bad ? 'msg err' : 'muted'} robotid">${esc(idLine.text)}</p>` : ''}
         <label for="cn${i}">Full names and surname on the death certificate</label><input id="cn${i}" autocomplete="off" value="${esc(fill.cn)}">
         <label for="cno${i}">Death certificate number</label><input id="cno${i}" autocomplete="off" maxlength="24" value="${esc(fill.cno)}">
         <label class="check"><input type="checkbox" id="sc${i}"><span>I checked with the member (needed if the names differ or a warning shows)</span></label>
-        <label for="rs${i}">Why approve with the ✗ above (needed if any ✗ shows; then a second full admin approves too)</label><input id="rs${i}" maxlength="200">
+        <label for="rs${i}">Why approve with the warnings above (needed if any show; then a second full admin approves too)</label><input id="rs${i}" maxlength="200">
         <p class="muted">Never approved: support on hold on the date of death, a death before the person was listed or before the group went live, or the joining fee not paid.</p>` : ''}
       ${st === 'approved' ? payoutPanel(x, i) + `<button class="btn alt" type="button" data-notice="${i}">Make a death notice picture</button>` : ''}
     </div>
@@ -358,15 +363,15 @@ export function reqCard(x, i) {
 }
 /**
  * What Claude read from the death certificate (robotRead), with what differs from the report or the first approval in red. After
- * a first approval the ID it read is compared with the ID on the request. Only a help: every ✗ and the two-admin rule stay.
+ * a first approval the ID it read is compared with the ID on the request. Only a help: every warning and the two-admin rule stay.
  */
 function robotReqHtml(x) {
   const rr = x.robotRead; if (!rr) return '';
   const name = [rr.names, rr.surname].filter(Boolean).join(' ');
-  const bits = [name, rr.certNo ? `certificate no. ${rr.certNo}` : '', rr.dateOfDeath ? `died ${rr.dateOfDeath}` : ''].filter(Boolean).join(' · ');
+  const bits = [name, rr.certNo ? `certificate no. ${rr.certNo}` : '', rr.dateOfDeath ? `died ${fmtDate(rr.dateOfDeath)}` : ''].filter(Boolean).join(' · ');
   const f = x.firstApproval, idLine = f ? robotIdLine(rr, { onRequest: f }) : null;
   return `<p class="muted robotread">Robot read the certificate: ${esc(bits || 'nothing clear')} (${esc(rr.confidence || 'low')})${rr.notes ? '. ' + esc(rr.notes) : ''}</p>
-    ${robotReqDiffs(rr, x).map((d) => `<p class="err robotdiff">✗ ${esc(d)}</p>`).join('')}${idLine ? `<p class="${idLine.bad ? 'err' : 'muted'} robotid">${esc(idLine.text)}</p>` : ''}`;
+    ${robotReqDiffs(rr, x).map((d) => `<p class="msg err robotdiff">${esc(d)}</p>`).join('')}${idLine ? `<p class="${idLine.bad ? 'msg err' : 'muted'} robotid">${esc(idLine.text)}</p>` : ''}`;
 }
 /** As the admin types the ID number, say whether it is the one the robot read (compared by hash: only its last 4 digits are kept). */
 document.addEventListener('input', async (ev) => {
@@ -377,7 +382,7 @@ document.addEventListener('input', async (ev) => {
   const hash = await idHashFor(S.sid, typed).catch(() => '');
   if (el.value !== typed) return; // typed on meanwhile
   const line = robotIdLine(x.robotRead, { typedHash: hash });
-  if (line) { box.textContent = line.text; box.className = `${line.bad ? 'err' : 'muted'} robotid`; }
+  if (line) { box.textContent = line.text; box.className = `${line.bad ? 'msg err' : 'muted'} robotid`; }
 });
 /** Paying the family: filled in by one admin, approved by every approver, then recorded with the bank reference. */
 export const approvers = () => (S.soc.payoutApprovers || []).filter((a) => a && a.email);
@@ -392,22 +397,22 @@ function payoutPanel(x, i) {
     <div id="pfw${i}" ${v.via ? '' : 'hidden'}><label for="pf${i}">Bank fees for that admin (R)</label><input id="pf${i}" inputmode="numeric" value="${esc(v.fee ?? 50)}"><p class="muted">The society pays that admin the amount plus their bank fees, and the admin pays the family and sends proof. Only the admins are on the society's bank profile, so members never see its balance.</p></div>
     <button class="btn" type="button" data-pp="${i}">${p ? 'Save: approvals start again' : 'Send to the approvers'}</button>`;
   const head = `<h2 class="sec">Pay the family</h2><div class="card infocard">${kv([['Collected so far', `${R(got.amount)} from ${got.n} members`], ['Family receives', `${R(most)} (what was collected, up to ${R(limit)})`]])}</div>`;
-  if (list.length < 2) return head + `<p class="err">${S.me.owner ? 'First choose who approves payouts, under Admins and PINs.' : 'The owner must first choose who approves payouts.'}</p>`;
+  if (list.length < 2) return head + `<p class="msg err">${S.me.owner ? 'First choose who approves payouts, under Admins and PINs.' : 'The owner must first choose who approves payouts.'}</p>`;
   if (!p) return head + form({});
   const has = (a) => (p.approvals || []).find((y) => y.email === a.email);
   const agreed = list.every(has);
   const mine = amApprover() && !has({ email: S.me.email });
   const viaTxt = p.via ? `${p.via.name}: the society pays ${R(p.amount + Number(p.fee || 0))} (${R(p.amount)} + ${R(p.fee || 0)} bank fees)` : 'Straight from the society\'s account';
   const iFilled = p.preparedByEmail === S.me.email;
-  const changed = p.accountWas ? `<p class="err">The bank account was changed${p.accountChangedBy ? ` by ${esc(p.accountChangedBy)}` : ''}: it was ${esc(p.accountWas)}. Check the new account with the family before you approve.</p>` : '';
-  const flags = (p.flags || []).length ? `<div class="warn">${p.flags.map((f) => '⚠ ' + esc(f)).join('<br>')}<br><span class="muted">Phone the family and check before you approve.</span></div>` : '';
+  const changed = p.accountWas ? `<p class="msg err">The bank account was changed${p.accountChangedBy ? ` by ${esc(p.accountChangedBy)}` : ''}: it was ${esc(p.accountWas)}. Check the new account with the family before you approve.</p>` : '';
+  const flags = (p.flags || []).length ? `<div class="msg warn">${p.flags.map((f) => esc(f)).join('<br>')}<br><span class="muted">Phone the family and check before you approve.</span></div>` : '';
   return head + `<div class="card">${kv([['Amount', R(p.amount)], ['Paid to', p.paidTo], ['Account', p.account], ['Paid through', viaTxt], ['Filled in by', `${p.preparedBy}, ${fmtWhen(p.preparedAt)}`]])}${changed}${flags}
-    ${list.map((a) => { const y = has(a); return `<div class="urow"><span>${y ? '✓' : '○'} <b>${esc(a.name)}</b></span><span class="${y ? 'chip ok' : 'chip warn'}">${y ? 'Approved ' + esc(fmtDate(y.at)) : 'Waiting'}</span></div>`; }).join('')}</div>
+    ${list.map((a) => { const y = has(a); return `<div class="urow"><span class="iline ${y ? 'yes' : 'open'}"><b>${esc(a.name)}</b><span class="sr-only">${y ? ' (approved)' : ' (not yet)'}</span></span><span class="${y ? 'chip ok' : 'chip warn'}">${y ? 'Approved ' + esc(fmtDate(y.at)) : 'Waiting'}</span></div>`; }).join('')}</div>
     ${mine ? `<button class="btn ok" type="button" data-pap="${i}">I approve this payout</button>` : ''}
-    ${agreed && iFilled ? `<p class="ok">✓ Everyone approved.</p><p class="muted">You filled in this payout, so a different full admin pays it at the bank and records the reference.</p>`
-      : agreed ? (p.via ? `<p class="ok">✓ Everyone approved. Pay ${esc(R(p.amount + Number(p.fee || 0)))} to ${esc(p.via.name)} at the bank (${esc(R(p.amount))} for the family + ${esc(R(p.fee || 0))} bank fees), then type the reference here. ${esc(p.via.name)} then pays the family and sends the proof.</p>
+    ${agreed && iFilled ? `<p class="msg ok">Everyone approved.</p><p class="muted">You filled in this payout, so a different full admin pays it at the bank and records the reference.</p>`
+      : agreed ? (p.via ? `<p class="msg ok">Everyone approved. Pay ${esc(R(p.amount + Number(p.fee || 0)))} to ${esc(p.via.name)} at the bank (${esc(R(p.amount))} for the family + ${esc(R(p.fee || 0))} bank fees), then type the reference here. ${esc(p.via.name)} then pays the family and sends the proof.</p>
       <label for="br${i}">Bank payment reference</label><input id="br${i}"><button class="btn" type="button" data-ppd="${i}">The society has paid ${esc(p.via.name)}</button>`
-      : `<p class="ok">✓ Everyone approved. Pay ${esc(R(p.amount))} at the bank, then type the reference here.</p>
+      : `<p class="msg ok">Everyone approved. Pay ${esc(R(p.amount))} at the bank, then type the reference here.</p>
       <label for="br${i}">Bank payment reference</label><input id="br${i}"><button class="btn" type="button" data-ppd="${i}">The family has been paid</button>`)
       : `<p class="muted">Money is sent only after everyone has approved.</p>`}
     <details class="card fold"><summary><h2>Change the payout</h2></summary>${form(p)}</details>`;
@@ -416,13 +421,13 @@ document.addEventListener('change', (ev) => { const s = ev.target.closest && ev.
 export function payoutAct(d, t) {
   const i = Number(d.pp ?? d.pap ?? d.ppd), x = S.todo.requests[i]; if (!x) return;
   const back2 = (msg) => () => { toast(msg); todoView('requests'); };
-  if (d.pp != null) return run('adminPayoutPrepare', { no: x.no, amount: Number($('pa' + i).value), paidTo: $('pt' + i).value, account: $('pk' + i).value, ...($('pv' + i).value ? { via: $('pv' + i).value, fee: Number($('pf' + i).value || 0) } : {}) }, 'Saving…').then(back2('Sent to the approvers'), (e) => toast(e.message));
-  if (d.pap != null) return twoStep(t, () => run('adminPayoutApprove', { no: x.no, version: x.payout.version }, 'Saving…').then((r) => back2(r.agreed ? 'Approved. Everyone has approved: it can be paid.' : 'Approved')(), (e) => toast(e.message)));
-  return twoStep(t, () => run('adminPayoutPaid', { no: x.no, bankRef: $('br' + i).value }, 'Saving…').then(() => { toast(x.payout && x.payout.via ? `Saved: the society paid ${x.payout.via.name}. Add the proof the family was paid under Contributions.` : 'Paid. It is in the money ledger. Add the proof under Contributions.'); callsView(); }, (e) => toast(e.message)));
+  if (d.pp != null) return run('adminPayoutPrepare', { no: x.no, amount: Number($('pa' + i).value), paidTo: $('pt' + i).value, account: $('pk' + i).value, ...($('pv' + i).value ? { via: $('pv' + i).value, fee: Number($('pf' + i).value || 0) } : {}) }, 'Saving…').then(back2('Sent to the approvers'), (e) => toast(e.message, 'err'));
+  if (d.pap != null) return twoStep(t, () => run('adminPayoutApprove', { no: x.no, version: x.payout.version }, 'Saving…').then((r) => back2(r.agreed ? 'Approved. Everyone has approved: it can be paid.' : 'Approved')(), (e) => toast(e.message, 'err')));
+  return twoStep(t, () => run('adminPayoutPaid', { no: x.no, bankRef: $('br' + i).value }, 'Saving…').then(() => { toast(x.payout && x.payout.via ? `Saved: the society paid ${x.payout.via.name}. Add the proof the family was paid under Contributions.` : 'Paid. It is in the money ledger. Add the proof under Contributions.'); callsView(); }, (e) => toast(e.message, 'err')));
 }
 export function addThanks(t) {
   const d = document.createElement('div'); d.className = 'card thanks';
-  d.innerHTML = `<div class="tkhead"><span class="tkok" aria-hidden="true">✓</span><div><h2 style="margin:0">Payment confirmed</h2><p class="muted" style="margin:4px 0 0">${esc(t.name)}</p></div></div><p>Send a quick thank-you so they know their payment was received.</p><a class="btn wa" href="${esc(t.wa)}" target="_blank" rel="noopener">Send thank-you on WhatsApp</a><button class="btn alt" type="button">Close</button>`;
+  d.innerHTML = `<div class="tkhead"><span class="tkok">${icon('check')}</span><div><h2 style="margin:0">Payment confirmed</h2><p class="muted" style="margin:4px 0 0">${esc(t.name)}</p></div></div><p>Send a quick thank-you so they know their payment was received.</p><a class="btn wa" href="${esc(t.wa)}" target="_blank" rel="noopener">Send thank-you on WhatsApp</a><button class="btn alt" type="button">Close</button>`;
   d.querySelector('a').addEventListener('click', () => setTimeout(() => d.remove(), 1500));
   d.querySelector('button').onclick = () => d.remove();
   const box = $('thanksbox'); if (box) box.appendChild(d);
@@ -446,7 +451,7 @@ export function slipLink(x) {
 }
 /** A chosen photo or PDF as { type, data } (base64). Large photos are shrunk like on the member page. */
 /** What the shared record form (record.js) needs from this page. */
-export const recDeps = { run: (...a) => run(...a), toast: (m) => toast(m), askSure: (...a) => askSure(...a), fileForUpload: (f) => fileForUpload(f) };
+export const recDeps = { run: (...a) => run(...a), toast: (m, k) => toast(m, k), askSure: (...a) => askSure(...a), fileForUpload: (f) => fileForUpload(f) };
 export function fileForUpload(f) {
   return new Promise((ok, bad) => {
     if (!/^(image\/(jpeg|png|webp|heic|heif)|application\/pdf)$/.test(f.type)) return bad(new Error('Please use a photo or a PDF file.'));
@@ -485,14 +490,14 @@ export async function openFile(path) {
     const r = await run('adminFileLink', { path }, 'Opening…');
     if (/\.pdf(\?|$)/i.test(path)) { window.open(r.url, '_blank', 'noopener'); return; }
     openLightbox(r.url);
-  } catch (e) { toast(e.message); }
+  } catch (e) { toast(e.message, 'err'); }
 }
 /** A short question that opens inside the app (never the browser's pop-up box). Resolves to the text, or null if cancelled. */
 export function askText(title, { label = '', value = '', ok = 'Save', required = true, danger = false } = {}) {
   return new Promise((resolve) => {
     const old = $('ask'); if (old) old.remove();
     const d = document.createElement('div'); d.id = 'ask';
-    d.innerHTML = `<div class="askbox" role="dialog" aria-modal="true" aria-labelledby="ask-t"><h2 id="ask-t">${esc(title)}</h2>${label ? `<label for="ask-i">${esc(label)}</label>` : ''}<input id="ask-i" autocomplete="off" value="${esc(value)}"><p class="err hide" id="ask-e" role="alert"></p><button type="button" class="btn${danger ? ' bad' : ''}" id="ask-ok">${esc(ok)}</button><button type="button" class="btn alt" id="ask-no">Cancel</button></div>`;
+    d.innerHTML = `<div class="askbox" role="dialog" aria-modal="true" aria-labelledby="ask-t"><h2 id="ask-t">${esc(title)}</h2>${label ? `<label for="ask-i">${esc(label)}</label>` : ''}<input id="ask-i" autocomplete="off" value="${esc(value)}"><p class="msg err hide" id="ask-e" role="alert"></p><button type="button" class="btn${danger ? ' bad' : ''}" id="ask-ok">${esc(ok)}</button><button type="button" class="btn alt" id="ask-no">Cancel</button></div>`;
     document.body.appendChild(d);
     const input = d.querySelector('#ask-i');
     const done = (v) => { document.removeEventListener('keydown', key, true); d.remove(); resolve(v); };

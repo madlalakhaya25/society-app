@@ -3,7 +3,7 @@
 // summary and the problems list), PIN, POPIA, notices and how-to videos. (Listed twice moved to To do and Bank deposits to the
 // bank statement check in 2.10.0.)
 import { admin, db, collection, query, orderBy, limit, getDocs } from './backend.js';
-import { esc, fmtDate, fmtWhen, R, wa, first } from './format.js';
+import { esc, fmtDate, fmtWhen, fmtMonth, R, wa, first } from './format.js';
 import { $, S, sp } from './state.js';
 import { view, backMore, backMoney, run, toast, empty, busy, kv, twoStep, shareWa } from './shell.js';
 import { ring, barsSvg, todoView } from './todo.js';
@@ -16,7 +16,7 @@ import { byMonth } from './adminnav.js';
  * Two views: Entries, and By month (2.10.0: the Monthly report, worked out from the same entries, so there is one set of totals).
  */
 const LEDGER_PAGE = 60;
-const monthName = (k) => (k === 'unknown' ? 'No date' : new Date(k + '-01T00:00:00').toLocaleDateString('en-ZA', { month: 'short', year: 'numeric' }));
+const monthName = (k) => (k === 'unknown' ? 'No date' : fmtMonth(k + '-01'));
 const kR = (v) => 'R' + (v >= 1000 ? Math.round(v / 100) / 10 + 'k' : v);
 /** By month: money in per month (chart), and a table of money in, members' payments and money out. */
 function monthHtml(entries) {
@@ -33,17 +33,17 @@ export async function ledgerView(shown = LEDGER_PAGE, mode) {
   const m = S.ledgerMode === 'month' ? 'month' : 'entries';
   busy(true);
   let r;
-  try { r = await run('adminLedger', {}, false); } catch (e) { toast(e.message); } finally { busy(false); }
-  if (!r) return view(`<section>${backMoney()}<h1>Money ledger</h1><p class="err">Could not load. Please try again.</p><button class="btn" type="button" data-go="ledger">Try again</button></section>`);
+  try { r = await run('adminLedger', {}, false); } catch (e) { toast(e.message, 'err'); } finally { busy(false); }
+  if (!r) return view(`<section>${backMoney()}<h1>Money ledger</h1><p class="msg err">Could not load. Please try again.</p><button class="btn" type="button" data-go="ledger">Try again</button></section>`);
   const t = r.totals, c = r.check;
   const sign = (e) => (e.dir === 'in' ? '+' : '−') + R(e.amount);
   const what = (e) => (e.kind === 'payment' ? `Payment ${e.ref} · ${e.bp}` : e.kind === 'credit' ? `Added as credit · ${e.bp}` : e.kind === 'payout' ? `Paid to the family · ${e.ref}` : `${e.dir === 'in' ? 'Other money in' : 'Money out'} · ${e.ref}`);
-  const row = (e) => `<div class="urow"><span><b>${esc(what(e))}</b><br><span class="muted">${esc(e.day)}${e.note ? ' · ' + esc(e.note) : ''}${e.by ? ' · ' + esc(e.recordedBy ? `${e.recordedBy}, confirmed by ${e.by}` : e.by) : ''}</span></span><b class="amt${e.dir === 'in' ? ' ok' : ''}">${esc(sign(e))}</b></div>`;
-  const wait = (o) => `<div class="urow"><span><b>${o.dir === 'in' ? 'Money in' : 'Money out'} · ${esc(R(o.amount))}</b> · ${esc(o.no)}<br><span class="muted">${esc(o.day)} · ${esc(o.reason)} · ref ${esc(o.bankRef)} · recorded by ${esc(o.recordedBy)}</span></span>
+  const row = (e) => `<div class="urow"><span><b>${esc(what(e))}</b><br><span class="muted">${esc(fmtDate(e.day))}${e.note ? ' · ' + esc(e.note) : ''}${e.by ? ' · ' + esc(e.recordedBy ? `${e.recordedBy}, confirmed by ${e.by}` : e.by) : ''}</span></span><b class="amt${e.dir === 'in' ? ' ok' : ''}">${esc(sign(e))}</b></div>`;
+  const wait = (o) => `<div class="urow"><span><b>${o.dir === 'in' ? 'Money in' : 'Money out'} · ${esc(R(o.amount))}</b> · ${esc(o.no)}<br><span class="muted">${esc(fmtDate(o.day))} · ${esc(o.reason)} · ref ${esc(o.bankRef)} · recorded by ${esc(o.recordedBy)}</span></span>
     ${o.mine ? '<span class="chip warn">Another admin confirms</span>' : `<span class="row"><button class="mini" type="button" data-oc="${esc(o.no)}">Confirm</button><button class="mini alt" type="button" data-or="${esc(o.no)}">Not accepted</button></span>`}</div>`;
   const checkHtml = c.ok
-    ? '<p class="ok">✓ Every confirmed payment and every payout to a family is in the ledger.</p>'
-    : `<div class="card"><p class="err"><b>The ledger does not match the payments yet.</b></p><p class="muted">${c.missing.length ? `${c.missing.length} not in the ledger yet. ` : ''}${c.wrong.length ? `${c.wrong.length} with a different amount: ${esc(c.wrong.join(', '))}. ` : ''}${c.extra.length ? `${c.extra.length} for a payment or request that is not confirmed or paid: ${esc(c.extra.join(', '))}.` : ''}</p>
+    ? '<p class="msg ok">Every confirmed payment and every payout to a family is in the ledger.</p>'
+    : `<div class="card"><p class="msg err"><b>The ledger does not match the payments yet.</b></p><p class="muted">${c.missing.length ? `${c.missing.length} not in the ledger yet. ` : ''}${c.wrong.length ? `${c.wrong.length} with a different amount: ${esc(c.wrong.join(', '))}. ` : ''}${c.extra.length ? `${c.extra.length} for a payment or request that is not confirmed or paid: ${esc(c.extra.join(', '))}.` : ''}</p>
       ${S.me.owner && c.missing.length ? '<button class="btn" type="button" id="lg-fill">Add the earlier money to the ledger</button>' : ''}</div>`;
   view(`<section>${backMoney()}<h1>Money ledger</h1>
     <p class="muted">Every rand that came into the fund or went out. Nothing here is ever changed or deleted: a mistake is put right with a new entry.</p>
@@ -77,20 +77,20 @@ export async function ledgerView(shown = LEDGER_PAGE, mode) {
     $('lg-month').classList.toggle('hide', S.ledgerMode !== 'month'); $('lg-entries').classList.toggle('hide', S.ledgerMode === 'month');
   }; });
   $('lg-add').onclick = () => run('adminOtherAdd', { dir: $('lg-dir').value, amount: Number($('lg-amt').value), day: $('lg-day').value, reason: $('lg-why').value, bankRef: $('lg-ref').value }, 'Saving…')
-    .then((x) => { toast(`${x.no} saved. A different admin confirms it.`); again(); }, (e) => toast(e.message));
-  $('app').querySelectorAll('[data-oc]').forEach((b) => { b.onclick = () => twoStep(b, () => run('adminOtherDecide', { no: b.dataset.oc, decision: 'confirmed' }, 'Saving…').then(() => { toast('Confirmed. It is in the ledger.'); again(); }, (e) => toast(e.message))); });
+    .then((x) => { toast(`${x.no} saved. A different admin confirms it.`); again(); }, (e) => toast(e.message, 'err'));
+  $('app').querySelectorAll('[data-oc]').forEach((b) => { b.onclick = () => twoStep(b, () => run('adminOtherDecide', { no: b.dataset.oc, decision: 'confirmed' }, 'Saving…').then(() => { toast('Confirmed. It is in the ledger.'); again(); }, (e) => toast(e.message, 'err'))); });
   $('app').querySelectorAll('[data-or]').forEach((b) => { b.onclick = async () => {
     const note = await askText('Not accepted', { label: 'Why? (the admin who recorded it sees this)', ok: 'Not accepted', danger: true }); if (!note) return;
-    run('adminOtherDecide', { no: b.dataset.or, decision: 'rejected', note }, 'Saving…').then(() => { toast('Not accepted'); again(); }, (e) => toast(e.message));
+    run('adminOtherDecide', { no: b.dataset.or, decision: 'rejected', note }, 'Saving…').then(() => { toast('Not accepted'); again(); }, (e) => toast(e.message, 'err'));
   }; });
   if ($('lg-more')) $('lg-more').onclick = () => ledgerView(shown + LEDGER_PAGE, 'entries');
   if ($('lg-csv')) $('lg-csv').onclick = () => downloadCsv('money-ledger', ['Date', 'Entry', 'In or out', 'Amount', 'Reference', 'BP', 'Joining fee', 'Contributions', 'Paid ahead', 'More or less than due', 'Note', 'Confirmed by'],
     r.entries.map((e) => [e.day, e.id, e.dir === 'in' ? 'In' : 'Out', e.amount, e.ref, e.bp, ...(e.parts ? [e.parts.reg, e.parts.contrib, e.parts.ahead, e.parts.extra] : ['', '', '', '']), e.note, e.by]));
   if ($('lg-crf')) $('lg-crf').onclick = async () => {
-    let d; try { d = await run('adminLedgerCredits', { dry: true }, 'Checking…'); } catch (e) { return toast(e.message); }
-    if (!d.found.length) { $('lg-crl').innerHTML = '<p class="ok">✓ Nothing left to add: every credit entry is in the ledger.</p>'; $('lg-crf').classList.add('hide'); return; }
+    let d; try { d = await run('adminLedgerCredits', { dry: true }, 'Checking…'); } catch (e) { return toast(e.message, 'err'); }
+    if (!d.found.length) { $('lg-crl').innerHTML = '<p class="msg ok">Nothing left to add: every credit entry is in the ledger.</p>'; $('lg-crf').classList.add('hide'); return; }
     const sum = () => [...document.querySelectorAll('[data-crid]')].filter((x) => x.checked).reduce((t, x) => t + Number(x.dataset.amt), 0);
-    $('lg-crl').innerHTML = `${d.found.map((c) => `<label class="check"><input type="checkbox" data-crid="${esc(c.id)}" data-amt="${c.amount}" checked><span><b>${esc(c.bp)} · ${R(c.amount)}</b> · ${esc(c.kind === 'ahead' ? 'paid ahead' : 'paid more')}<br><span class="muted">${esc(c.day)} · ${esc(c.member)} · added by ${esc(c.by)}: ${esc(c.reason)}${c.ref ? ' (' + esc(c.ref) + ')' : ''}</span></span></label>`).join('')}
+    $('lg-crl').innerHTML = `${d.found.map((c) => `<label class="check"><input type="checkbox" data-crid="${esc(c.id)}" data-amt="${c.amount}" checked><span><b>${esc(c.bp)} · ${R(c.amount)}</b> · ${esc(c.kind === 'ahead' ? 'paid ahead' : 'paid more')}<br><span class="muted">${esc(fmtDate(c.day) || c.day)} · ${esc(c.member)} · added by ${esc(c.by)}: ${esc(c.reason)}${c.ref ? ' (' + esc(c.ref) + ')' : ''}</span></span></label>`).join('')}
       <p><b id="lg-crs"></b></p><button class="btn" type="button" id="lg-cra">Add the ticked ones to the ledger</button>`;
     const paint = () => { $('lg-crs').textContent = `Ticked: ${R(sum())}`; }; paint();
     $('lg-crl').onchange = paint; $('lg-crf').classList.add('hide');
@@ -99,22 +99,22 @@ export async function ledgerView(shown = LEDGER_PAGE, mode) {
       const ok = await askText('Add money added as credit', { label: `This adds ${d.found.length - skip.length} entries, ${R(sum())} money in, to the ledger. It cannot be undone (a mistake is put right with a new entry). Type ADD to go ahead.` });
       if (!ok) return;
       if (ok.trim().toUpperCase() !== 'ADD') return toast('Nothing was added.');
-      run('adminLedgerCredits', { skip }, 'Adding…').then((x) => { toast(`${x.added} entries added (${R(x.total)}).`); again(); }, (e) => toast(e.message));
+      run('adminLedgerCredits', { skip }, 'Adding…').then((x) => { toast(`${x.added} entries added (${R(x.total)}).`); again(); }, (e) => toast(e.message, 'err'));
     };
   };
   if ($('lg-fill')) $('lg-fill').onclick = async () => {
-    let d; try { d = await run('adminLedgerBackfill', { dry: true }, 'Checking…'); } catch (e) { return toast(e.message); }
+    let d; try { d = await run('adminLedgerBackfill', { dry: true }, 'Checking…'); } catch (e) { return toast(e.message, 'err'); }
     const ok = await askText('Add the earlier money', { label: `This adds ${d.payments} confirmed payment${d.payments === 1 ? '' : 's'} (${R(d.totals.in)} in) and ${d.payouts} payout${d.payouts === 1 ? '' : 's'} (${R(d.totals.out)} out)${d.skipped.length ? `. Paid requests without an amount are left out: ${d.skipped.join(', ')}` : ''}. Type ADD to go ahead.`, ok: 'Add to the ledger' });
     if (!ok) return;
     if (ok.trim().toUpperCase() !== 'ADD') return toast('Nothing was added.');
-    run('adminLedgerBackfill', {}, 'Adding…').then((x) => { toast(`${x.added} entries added.`); again(); }, (e) => toast(e.message));
+    run('adminLedgerBackfill', {}, 'Adding…').then((x) => { toast(`${x.added} entries added.`); again(); }, (e) => toast(e.message, 'err'));
   };
 }
 
 /** Screen names as people know them (for the Insights page). */
 const SCREEN_NAME = { home: 'Home', signin: 'Sign in', popia: 'Privacy', privacy: 'Privacy notice', family: 'My family', pay: 'Pay', report: 'Report a death', status: 'Check a request', find: 'Find', join: 'Join',
   link: 'Link sign-in', newcode: 'New code', todo: 'To do', member: 'Member page', reg: 'Registration fees', nofam: 'No family list', calls: 'Money', log: 'Activity log', add: 'Add a member', admins: 'Admins', send: 'WhatsApp', week: 'Weekly summary',
-  dups: 'Listed twice', deposits: 'Bank deposits', ledger: 'Money ledger', errors: 'Problems', usage: 'Insights', ideas: 'Ideas', pin: 'My PIN', popiastats: 'Privacy and rules', bank: 'Bank statement', notice: 'Member notice', tools: 'Repair tools', paused: 'Paused', helpcell: 'Help number', how: 'How-to videos', picture: 'Picture', look: 'Colours', more: 'More', help: 'Help',
+  dups: 'Listed twice', deposits: 'Bank deposits', ledger: 'Money ledger', errors: 'Problems', usage: 'Insights', ideas: 'Ideas', pin: 'My PIN', popiastats: 'Privacy and rules', bank: 'Bank statement', notice: 'Member notice', tools: 'Repair tools', paused: 'Paused', helpcell: 'Help number', how: 'How-to videos', picture: 'Picture', look: 'Colours and writing', more: 'More', help: 'Help',
   quick: 'Record a payment', reconcile: 'Bank statement check', report: 'Monthly report' };
 const REASON_HINT = { noMember: ['No such member', 'Check the BP number: it may be mistyped, or the person has left.'], cell: ['Cellphone does not match', 'Update the member\'s number on their page.'],
   code: ['Wrong code', 'Give the member a new secret code.'], blocked: ['Blocked after too many tries', 'Wait an hour, or give a new secret code.'] };
@@ -146,15 +146,16 @@ export async function usageView() {
     [r, wk, errs] = await Promise.all([run('adminInsights', {}, false),
       run('adminWeekly', {}, false).catch(() => null),
       getDocs(query(collection(db, sp() + '/errors'), orderBy('at', 'desc'), limit(100))).then((x) => x.docs.map((d) => d.data()), () => [])]);
-  } catch (e) { toast(e.message); } finally { busy(false); }
-  if (!r) return view(`<section>${backMore()}<h1>Insights</h1><p class="err">Could not load the numbers. Please try again.</p><button class="btn" type="button" data-go="usage">Try again</button></section>`);
+  } catch (e) { toast(e.message, 'err'); } finally { busy(false); }
+  if (!r) return view(`<section>${backMore()}<h1>Insights</h1><p class="msg err">Could not load the numbers. Please try again.</p><button class="btn" type="button" data-go="usage">Try again</button></section>`);
+  // Chart labels stay short ("1 Dec") so eight bars fit a phone; every other date uses the one format (fmt.js).
   const wkd = (w) => new Date(w + 'T12:00:00').toLocaleDateString('en-ZA', { day: 'numeric', month: 'short' });
-  const dy = (d) => new Date(d + 'T12:00:00').toLocaleDateString('en-ZA', { weekday: 'short' });
+  const dy = (d) => fmtDate(d);
   const row = (l, v, note) => `<div class="urow"><span>${esc(l)}${note ? `<br><span class="muted">${esc(note)}</span>` : ''}</span><b>${esc(v)}</b></div>`;
   const hbars = (list) => { const max = Math.max(1, ...list.map((x) => x.n)); return list.length ? list.map((x) => `<div class="hb"><span class="hbl">${esc(SCREEN_NAME[x.screen] || x.screen)}</span><span class="hbt"><i style="width:${Math.max(3, Math.round(100 * x.n / max))}%"></i></span><b>${x.n}</b></div>`).join('') : '<p class="muted">No data yet. Counting started on 25 Nov 2026.</p>'; };
   const u = r.used, si = r.signIn, ss = r.selfService, fu = r.funnels, ad = r.admins;
   const reasons = Object.entries(si.reasons).filter(([, n]) => n).sort((a, b) => b[1] - a[1]);
-  const fun = (name, f) => row(name, `${f.opened} → ${f.sent}`, f.opened ? `${Math.round(100 * f.sent / f.opened)}% of those who opened it sent something` : 'No one opened it this week');
+  const fun = (name, f) => row(name, `${f.opened} opened, ${f.sent} sent`, f.opened ? `${Math.round(100 * f.sent / f.opened)}% of those who opened it sent something` : 'No one opened it this week');
   const hrs = (h) => `${String(h).padStart(2, '0')}`;
   const maxBusy = Math.max(1, ...r.busy);
   const busySvg = `<svg class="chart" viewBox="0 0 320 120" role="img" aria-label="Admin actions by hour of day">${r.busy.map((n, h) => { const bh = Math.round(80 * n / maxBusy), x = 8 + h * 12.5; return `<rect x="${x}" y="${96 - bh}" width="9" height="${Math.max(bh, 1)}" rx="2" class="bar1"/>${h % 3 === 0 ? `<text x="${x + 4.5}" y="112" text-anchor="middle" class="ax">${hrs(h)}</text>` : ''}`; }).join('')}</svg>`;
@@ -177,7 +178,7 @@ export async function usageView() {
       <h3 class="ch">Payments sent by members, per week</h3>${barsSvg(ss.weeks.map((w) => ({ l: wkd(w.week), v: w.members })))}
       <h3 class="ch">Payments recorded by admins, per week</h3>${barsSvg(ss.weeks.map((w) => ({ l: wkd(w.week), v: w.admins })))}
       <h3 class="ch">Death reports sent online, per week</h3>${barsSvg(ss.deathReports.map((w) => ({ l: wkd(w.week), v: w.n })))}</div>
-    <div class="card"><h2>Funnels this week</h2>${fun('Opened Pay → sent proof', fu.pay)}${fun('Opened Report → sent request', fu.report)}</div>
+    <div class="card"><h2>Funnels this week</h2>${fun('Opened Pay, then sent proof', fu.pay)}${fun('Opened Report, then sent a request', fu.report)}</div>
     <div class="card"><h2>Most used screens, 7 days</h2><h3 class="ch">Members</h3>${hbars(r.screens.m)}<h3 class="ch">Admins</h3>${hbars(r.screens.a)}</div>
     <div class="card"><h2>Admin workload</h2>
       ${row('Typical time to confirm a payment', ad.medianHoursToConfirm == null ? 'No data yet' : ad.medianHoursToConfirm + ' hours', 'Proof sent to confirmed (median)')}
@@ -194,7 +195,7 @@ export function pinView() {
     <label for="pn-o">Current PIN (leave empty if you have never had one)</label><input id="pn-o" type="password" inputmode="numeric" autocomplete="current-password" maxlength="8">
     <label for="pn-n">New PIN</label><input id="pn-n" type="password" inputmode="numeric" autocomplete="new-password" maxlength="8">
     <label for="pn-c">New PIN again</label><input id="pn-c" type="password" inputmode="numeric" autocomplete="new-password" maxlength="8">
-    <div class="err" id="pn-e" role="alert"></div><button class="btn" type="button" id="pn-go">Change my PIN</button></div></section>`);
+    <div class="msg err" id="pn-e" role="alert"></div><button class="btn" type="button" id="pn-go">Change my PIN</button></div></section>`);
   $('pn-go').onclick = () => {
     $('pn-e').textContent = '';
     if ($('pn-n').value !== $('pn-c').value) { $('pn-e').textContent = 'The two new PINs are not the same.'; return; }
@@ -204,7 +205,7 @@ export function pinView() {
 export async function popiaStatsView() {
   busy(true);
   let r = null;
-  try { r = await run('adminPopiaStats', {}, false); } catch (e) { toast(e.message); } finally { busy(false); }
+  try { r = await run('adminPopiaStats', {}, false); } catch (e) { toast(e.message, 'err'); } finally { busy(false); }
   if (!r) return;
   const what = r.rulesVersion ? 'the updated rules and the privacy notice' : 'the privacy notice';
   const msg = (m) => `Sawubona ${first(m.name)}. ${S.soc.name || 'Our group'}: please open the member page and accept ${what} for ${m.bp}. It takes one minute. Thank you!`;
@@ -221,11 +222,11 @@ export async function popiaStatsView() {
 export function noticeView() {
   const n = S.soc.notice;
   view(`<section>${backMore()}<h1>Notice to members</h1><div class="card"><p>A short message on every member’s home page, for example a meeting date or a reminder. Keep it short and friendly.</p>
-    ${n ? `<div class="ntc"><b>Showing now</b><p style="margin:4px 0">${esc(n.text)}</p><span class="muted">${esc(n.by || '')} · ${esc(fmtWhen(n.at))}</span></div>` : '<p class="muted">No notice is showing.</p>'}
+    ${n ? `<div class="msg ntc"><b>Showing now</b><p style="margin:4px 0">${esc(n.text)}</p><span class="muted">${esc(n.by || '')} · ${esc(fmtWhen(n.at))}</span></div>` : '<p class="muted">No notice is showing.</p>'}
     <label for="nt-t">Notice</label><textarea id="nt-t" rows="4" maxlength="400" placeholder="e.g. Members meeting on Sunday 30 November at 14:00 at the community hall.">${esc(n ? n.text : '')}</textarea>
     <p class="muted" id="nt-c"></p><button class="btn" type="button" id="nt-go">Show to members</button>${n ? '<button class="btn bad" type="button" id="nt-rm">Remove the notice</button>' : ''}</div></section>`);
   const cnt = () => { $('nt-c').textContent = `${$('nt-t').value.length} of 400 characters`; }; $('nt-t').oninput = cnt; cnt();
-  const save = (text, msg) => run('adminSetNotice', { text }, 'Saving…').then(() => { S.soc.notice = text ? { text, at: new Date(), by: S.me.name } : null; toast(msg); noticeView(); }, (e) => toast(e.message));
+  const save = (text, msg) => run('adminSetNotice', { text }, 'Saving…').then(() => { S.soc.notice = text ? { text, at: new Date(), by: S.me.name } : null; toast(msg); noticeView(); }, (e) => toast(e.message, 'err'));
   $('nt-go').onclick = () => { if ($('nt-t').value.trim()) save($('nt-t').value.trim(), 'Members now see this notice.'); };
   if ($('nt-rm')) $('nt-rm').onclick = (ev) => twoStep(ev.target, () => save('', 'Notice removed.'));
 }

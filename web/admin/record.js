@@ -2,17 +2,19 @@
 // "Record a payment", amount first: one form for the Money tab quick screen, the member page, the bank statement and
 // unlinked deposits. Who → how much (quick buttons) → where the money goes (plan.js, the server's rule) → how → proof →
 // date → save. The server says what is owed (adminOwed) and works the split out again when it saves and confirms.
-import { esc, R } from './format.js';
+import { esc, R, fmtDate as fmtDay } from './format.js';
+import { loadingState } from './ui.js';
 import { planFor, defaultItems, planLines, quickAmounts, ROUND } from './plan.js';
 
 let seq = 0;
-const MARK = { ok: '✓', part: '…', no: '✗', ahead: '➜', fund: '+' };
+// Each line of where the money goes gets a drawn icon (theme.css .il): paid, part paid, not paid, kept ahead, to the fund.
+const MARK = { ok: 'yes', part: 'wait', no: 'no', ahead: 'ahead', fund: 'fund' };
 const itemName = (it) => (it === 'REG' ? 'Registration fee' : 'Contribution ' + it);
 
 /** The plan lines as a list (the confirm card uses the same). */
 export function planHtml(plan, levy, closedIds) {
   const lines = planLines(plan, levy, closedIds);
-  return lines.length ? `<ul class="plan">${lines.map((l) => `<li class="pl-${l.kind}"><b aria-hidden="true">${MARK[l.kind]}</b> ${esc(l.text)}</li>`).join('')}</ul>` : '';
+  return lines.length ? `<ul class="plan il">${lines.map((l) => `<li class="pl-${l.kind} ${MARK[l.kind]}">${esc(l.text)}</li>`).join('')}</ul>` : '';
 }
 
 /** Who recorded a payment and from what, for the confirm card. */
@@ -41,7 +43,7 @@ export async function recordForm(box, { bp, askBp, fixed, shared, prefill, save,
   const shell = () => {
     box.innerHTML = `<div class="rec">
       ${askBp ? `<label for="${id}bp">BP number</label><div class="row"><input id="${id}bp" inputmode="numeric" placeholder="e.g. 0123" autocomplete="off"><button class="mini alt" type="button" id="${id}find">Show</button></div>` : ''}
-      <div id="${id}body">${bp ? '<p class="muted">Loading what they owe…</p>' : ''}</div></div>`;
+      <div id="${id}body">${bp ? loadingState('Loading what they owe…') : ''}</div></div>`;
     if (askBp) {
       const go = () => { const v = q('bp').value.trim(); if (v) load(v); };
       q('find').onclick = go;
@@ -50,15 +52,15 @@ export async function recordForm(box, { bp, askBp, fixed, shared, prefill, save,
   };
 
   const load = async (who) => {
-    q('body').innerHTML = '<p class="muted">Loading what they owe…</p>';
-    try { info = await deps.run('adminOwed', { bp: who }, false); } catch (e) { q('body').innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
+    q('body').innerHTML = loadingState('Loading what they owe…');
+    try { info = await deps.run('adminOwed', { bp: who }, false); } catch (e) { q('body').innerHTML = `<p class="msg err">${esc(e.message)}</p>`; return; }
     chosen = null;
     body();
   };
 
   const owedText = () => {
     const tot = info.owed.reduce((t, o) => t + o.amount, 0);
-    const list = info.owed.map((o) => `<span class="nw">${esc(o.no === 'REG' ? 'registration' : o.no)} ${R(o.amount)}</span>${o.part ? ` (R${o.part} already paid)` : ''}`).join(' · ');
+    const list = info.owed.map((o) => `<span class="nw">${esc(o.no === 'REG' ? 'registration' : o.no)} ${R(o.amount)}</span>${o.part ? ` (${R(o.part)} already paid)` : ''}`).join(' · ');
     const wait = info.waiting.length ? `<br><span class="muted">Waiting for a check: ${info.waiting.map((w) => `${esc(w.no)} ${R(w.amount)}`).join(', ')}</span>` : '';
     return `<p class="rec-owe"><b>${esc(info.bp)} · ${esc(info.name)}</b><br>${tot ? `Owes <b>${R(tot)}</b>: ${list}` : 'Owes nothing right now.'}${info.credit ? ` · Credit ${R(info.credit)}` : ''}${wait}</p>`;
   };
@@ -68,14 +70,14 @@ export async function recordForm(box, { bp, askBp, fixed, shared, prefill, save,
     const pre = prefill || {};
     const start = fixed ? fixed.amount : pre.amount || (quick[0] ? quick[0].amount : '');
     q('body').innerHTML = `${owedText()}
-      ${pre.seen && !fixed ? `<p class="ok rec-seen">✓ Read from the slip: ${esc(pre.seen)}. Check it against the picture.</p>` : ''}
-      ${fixed ? `<p class="rec-amt">Amount: <b>${R(fixed.amount)}</b> · ${esc(fixed.date || '')}</p>` : `<label for="${id}a">How much did they pay? (R)</label>
+      ${pre.seen && !fixed ? `<p class="msg ok rec-seen">Read from the slip: ${esc(pre.seen)}. Check it against the picture.</p>` : ''}
+      ${fixed ? `<p class="rec-amt">Amount: <b>${R(fixed.amount)}</b> · ${esc(fmtDay(fixed.date))}</p>` : `<label for="${id}a">How much did they pay? (R)</label>
       ${quick.length ? `<div class="qbtns">${quick.map((b, k) => `<button class="mini alt" type="button" data-q="${k}">${esc(b.label)}</button>`).join('')}</div>` : ''}
       <input id="${id}a" inputmode="decimal" value="${esc(start)}">`}
       <div id="${id}plan" aria-live="polite"></div>
       ${info.owed.length || info.advanceRoom ? `<button class="link inl" type="button" id="${id}ch" aria-expanded="false">Change what it's for</button><div id="${id}for" hidden></div>` : ''}
       ${fixed ? '' : `<label for="${id}m">How did they pay?</label><select id="${id}m"><option value="EFT">EFT (bank transfer)</option><option value="Cash deposit">Cash deposit at the bank</option><option value="Cash to an admin">Cash given to me</option></select>
-      ${sharedFile ? `<p class="ok" id="${id}sh">✓ The proof is attached (${esc(sharedFile.name)}). <button class="link inl" type="button" id="${id}shx">Use a different file</button></p>` : ''}
+      ${sharedFile ? `<p class="msg ok" id="${id}sh">The proof is attached (${esc(sharedFile.name)}). <button class="link inl" type="button" id="${id}shx">Use a different file</button></p>` : ''}
       <div id="${id}pf" ${sharedFile ? 'hidden' : ''}><label for="${id}f">Proof of payment they sent</label><input id="${id}f" type="file" accept="image/*,application/pdf"></div>
       <label for="${id}d">Date paid</label><input id="${id}d" type="date" value="${esc(pre.date || new Date().toISOString().slice(0, 10))}">
       <label for="${id}br">Name on the bank statement (only if it is not the member's)</label><input id="${id}br" maxlength="40" autocomplete="off" placeholder="e.g. X Zikizela, or a relative's name">`}
@@ -108,7 +110,7 @@ export async function recordForm(box, { bp, askBp, fixed, shared, prefill, save,
   };
 
   /** What is typed but not on the slip (amount, date): warned here and asked again on Save. Nothing read: no warning. */
-  const day = (d) => new Date(d + 'T12:00:00').toLocaleDateString('en-ZA', { day: 'numeric', month: 'short', year: 'numeric' });
+  const day = (d) => fmtDay(d);
   const slipDiff = () => {
     const pre = prefill || {}, out = [];
     if (fixed) return out;
@@ -121,10 +123,10 @@ export async function recordForm(box, { bp, askBp, fixed, shared, prefill, save,
   /** Where the money goes, worked out as the server will. */
   const show = () => {
     const a = amount(), out = q('plan');
-    const diff = slipDiff().map((t) => `<p class="warn">⚠ ${esc(t)}</p>`).join('');
+    const diff = slipDiff().map((t) => `<p class="msg warn">${esc(t)}</p>`).join('');
     if (!(a > 0)) { out.innerHTML = diff; return; }
     const its = items();
-    if (!its.length) { out.innerHTML = '<p class="err">Choose what it is for.</p>'; return; }
+    if (!its.length) { out.innerHTML = '<p class="msg err">Choose what it is for.</p>'; return; }
     const plan = planFor(a, its, info.owed, soc());
     const over = plan.credit > info.room + ROUND;
     out.innerHTML = `${diff}${planHtml(plan, info.levy)}${over ? `<p class="muted">More than the usual limit: ${esc(info.bp)} can hold ${R(info.room)} more within 6 contributions ahead. The money is already paid, so the extra ${R(plan.credit - info.room)} is kept as their credit too.</p>` : ''}`;
@@ -138,17 +140,17 @@ export async function recordForm(box, { bp, askBp, fixed, shared, prefill, save,
       method = q('m').value;
       const f = (q('f') && q('f').files[0]) || sharedFile;
       if (method !== 'Cash to an admin' && !f) return deps.toast('Add the proof of payment the member sent you.');
-      try { file = f ? await deps.fileForUpload(f) : null; } catch (e) { return deps.toast(e.message); }
+      try { file = f ? await deps.fileForUpload(f) : null; } catch (e) { return deps.toast(e.message, 'err'); }
     }
     const data = { bp: info.bp, items: chosen || [], amount: a, paidOn: fixed ? fixed.date : q('d').value, method, file, ...(q('br') && q('br').value.trim() ? { bankRef: q('br').value.trim() } : {}) };
     if (slipDiff().length && !(await deps.askSure(`${slipDiff().join(' ')} Save anyway?`, 'Save anyway'))) return;
     const btn = q('go'); btn.disabled = true;
     const send = (allowDup) => save({ ...data, allowDup }).then((r) => {
-      box.innerHTML = `<p class="ok">✓ <b>${esc(r.payNo)}</b> saved for ${esc(info.bp)}. Another admin (not you) confirms it.</p>${r.held ? `<p class="warn">⛔ Held: it may be the same money as ${esc(r.held.join(', '))}. It can be confirmed once an admin decides on the Doubles page.</p>` : ''}`;
+      box.innerHTML = `<p class="msg ok"><b>${esc(r.payNo)}</b> saved for ${esc(info.bp)}. Another admin (not you) confirms it.</p>${r.held ? `<p class="msg warn stop">Held: it may be the same money as ${esc(r.held.join(', '))}. It can be confirmed once an admin decides on the Doubles page.</p>` : ''}`;
       if (done) done(r, { ...data, name: info.name });
     }, async (e) => {
       if (/^Possible duplicate/.test(e.message) && !allowDup && await deps.askSure(e.message.replace(/^Possible duplicate: /, '') + ' Save it anyway? It is held until an admin decides on the Doubles page.', 'Save anyway')) return send(true);
-      btn.disabled = false; deps.toast(e.message);
+      btn.disabled = false; deps.toast(e.message, 'err');
     });
     return send(false);
   }

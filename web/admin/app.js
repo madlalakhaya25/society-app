@@ -6,7 +6,7 @@
 // where each job lives, and the old screen names that open it, are in adminnav.js.
 import { call, admin, isLocal, VERSION, trackView, db, doc, getDoc } from './backend.js';
 import { SOCIETY_NAME } from './config.js';
-import { setSocietyLook } from './ui.js';
+import { setSocietyLook, icon, bigWriting } from './ui.js';
 import { esc, R } from './format.js';
 import { S, $, sp, full } from './state.js';
 import { view, busy, run, loadTodo, toast } from './shell.js';
@@ -20,6 +20,9 @@ import { notSamePerson, notDuplicate, removeListed } from './alerts.js';
 import { moved } from './adminnav.js';
 import { toolsView, helpCellView, lookView, deathNoticeView, progressView, thanksView, closeCallView } from './pictures.js';
 
+// Bigger writing, if this phone chose it (More, Colours and writing; 2.14.0, as on the member site).
+bigWriting();
+
 /* ---------- sign-in ---------- */
 function loginView(msg) {
   S.nonav = true;
@@ -27,7 +30,7 @@ function loginView(msg) {
   $('who').textContent = '';
   view(`<section class="lg">
     <div class="lghero"><img src="logo.jpg" alt=""><h1>Welcome back</h1><p>Thank you for looking after our members. Sign in to continue.</p></div>
-    <div class="err" id="lerr" role="alert">${esc(msg || '')}</div>
+    <div class="msg err" id="lerr" role="alert">${esc(msg || '')}</div>
     <div class="card lgcard">
       <label for="lname">Your name</label><select id="lname"><option value="">Loading…</option></select>
       <label for="lpin">PIN</label><input id="lpin" type="password" inputmode="numeric" autocomplete="current-password" maxlength="8" placeholder="Your PIN">
@@ -96,7 +99,7 @@ export function popiaView() {
     <p>• If information is lost or shared by mistake, or someone else knows your PIN, tell the other admins straight away and change your PIN.</p>
     <p>• When you stop being an admin, delete any member information you hold. Your access will be removed.</p>
     <label class="check"><input type="checkbox" id="pchk"><span>I have read this and I agree.</span></label>
-    <div class="err" id="perr" role="alert"></div><button class="btn" id="pok" type="button">I accept and continue</button></div></section>`);
+    <div class="msg err" id="perr" role="alert"></div><button class="btn" id="pok" type="button">I accept and continue</button></div></section>`);
   $('pok').onclick = async () => {
     if (!$('pchk').checked) { $('perr').textContent = 'Please tick the box to show you agree.'; return; }
     try { await run('adminAcceptPopia', { agree: true }, 'Saving…'); S.me.popiaOk = true; start(); } catch (e) { $('perr').textContent = e.message; }
@@ -114,7 +117,7 @@ function start() { S.navOn = 'todo'; trackView(S.sid, 'a', 'todo'); return todoV
  */
 const MORE = [
   ['Help and records', [['how', 'How-to videos', 'all'], ['log', 'Activity log', 'all']]],
-  ['My settings', [['pin', 'Change my PIN', 'all'], ['look', 'Colours', 'all']]],
+  ['My settings', [['pin', 'Change my PIN', 'all'], ['look', 'Colours and writing', 'all']]],
   ['For members', [['notice', 'Member notice', 'all'], ['helpcell', 'Help number', 'fin']]],
   ['Owner', [['admins', 'Admins and PINs', 'owner'], ['popiastats', 'Privacy and rules', 'owner'], ['usage', 'Insights', 'owner'], ['tools', 'Repair tools', 'fin']]],
 ];
@@ -187,7 +190,7 @@ document.addEventListener('click', (ev) => {
     pushNav({ v: d.go, tab: d.tab });
     return navTo(d.go, d.tab);
   }
-  if (d.remind) { const [callId, bp] = d.remind.split('|'); run('adminMarkReminded', { callId, bp }, false).then(() => { t.textContent = 'Reminded ✓'; t.classList.add('done'); }, () => {}); return; }
+  if (d.remind) { const [callId, bp] = d.remind.split('|'); run('adminMarkReminded', { callId, bp }, false).then(() => { t.innerHTML = `${icon('check')}Reminded`; t.classList.add('done'); }, () => {}); return; }
   if (d.bp) { S.navOn = 'find'; trackView(S.sid, 'a', 'member'); pushNav({ m: d.bp }); return memberView(d.bp); }
   if (d.file) { phoneClaim(S.todo && (S.todo.payments || []).find((p) => p.file === d.file)); return openFile(d.file); }
   if (d.credit != null) return decideCredit(Number(d.credit), d.ok === '1');
@@ -218,26 +221,26 @@ document.addEventListener('click', (ev) => {
     const amt = Number(t.dataset.amt || ($('fa' + i) && $('fa' + i).value));
     if (!(amt > 0)) return toast('Enter the amount on the slip.');
     if (amt === Number(x.amount)) return toast(`It is already ${R(amt)}.`);
-    return askSure(`Change ${x.no} from ${R(x.amount)} to ${R(amt)}? A different admin must then confirm it.`, 'Change it').then((ok) => ok && run('adminFixAmount', { no: x.no, amount: amt }, 'Saving…').then((r) => { toast(`${x.no} is now ${R(r.amount)}.`); return loadTodo().then(() => todoView('payments')); }, (e) => toast(e.message)));
+    return askSure(`Change ${x.no} from ${R(x.amount)} to ${R(amt)}? A different admin must then confirm it.`, 'Change it').then((ok) => ok && run('adminFixAmount', { no: x.no, amount: amt }, 'Saving…').then((r) => { toast(`${x.no} is now ${R(r.amount)}.`); return loadTodo().then(() => todoView('payments')); }, (e) => toast(e.message, 'err')));
   }
   if (d.addproof != null) {
     const i = Number(d.addproof), x = S.todo.payments[i], f = $('apf' + i) && $('apf' + i).files[0];
     if (!x) return; if (!f) return toast('Choose the photo or PDF first.');
     const send = (file, allowDup) => run('adminPaymentProof', { no: x.no, file, allowDup }, 'Saving…').then(() => { toast(`Proof saved on ${x.no}.`); return loadTodo().then(() => todoView('payments')); }, async (e) => {
       if (/^Possible duplicate/.test(e.message) && !allowDup && await askSure(e.message.replace(/^Possible duplicate: /, '') + ' Save it anyway?', 'Save anyway')) return send(file, true);
-      toast(e.message);
+      toast(e.message, 'err');
     });
-    return fileForUpload(f).then((file) => send(file, false), (e) => toast(e.message));
+    return fileForUpload(f).then((file) => send(file, false), (e) => toast(e.message, 'err'));
   }
   if (d.pproof) {
     const f = $('ppf-' + d.pcall) && $('ppf-' + d.pcall).files[0];
     if (!f) return toast('Choose the proof of payment first.');
-    return fileForUpload(f).then((file) => run('adminPayoutProof', { no: d.pproof, file }, 'Saving…')).then(() => { toast('Proof saved.'); callsView(); }, (e) => toast(e.message));
+    return fileForUpload(f).then((file) => run('adminPayoutProof', { no: d.pproof, file }, 'Saving…')).then(() => { toast('Proof saved.'); callsView(); }, (e) => toast(e.message, 'err'));
   }
   if (d.req != null) {
     const i = Number(d.req), x = S.todo.requests[i], v = (id) => ($(id + i) ? $(id + i).value : undefined);
     return run('adminUpdateRequest', { no: x.no, status: v('st') || x.status, phoned: $('ph' + i) ? $('ph' + i).checked : undefined, idNumber: v('id'), certName: v('cn'), certNo: v('cno'), reason: v('rs'), sameChecked: $('sc' + i) ? $('sc' + i).checked : undefined, note: v('nt') }, 'Saving…')
-      .then((r) => { toast(r.callId ? `Approved. Contribution ${r.callId} opened.` : r.second ? `First approval saved (${r.warns.length} ✗). A different full admin must approve it too.` : 'Saved'); if (r.callId) return callsView(); return todoView('requests'); }, (e) => toast(e.message));
+      .then((r) => { toast(r.callId ? `Approved. Contribution ${r.callId} opened.` : r.second ? `First approval saved (${r.warns.length} ${r.warns.length === 1 ? 'warning' : 'warnings'}). A different full admin must approve it too.` : 'Saved'); if (r.callId) return callsView(); return todoView('requests'); }, (e) => toast(e.message, 'err'));
   }
   if (d.close) { pushNav({ v: 'close' }); return closeCallView(d.close); }
 });

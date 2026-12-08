@@ -14,6 +14,7 @@ import { decided } from '../../supabase/functions/api/lib/confirmgate.js';
 import { read } from '../../supabase/functions/api/lib/reads.js';
 import { memberRequests } from '../../supabase/functions/api/lib/member.js';
 import { robotPayLine, robotPayDiffs, robotReqFill, robotIdLine, robotReqDiffs, idHashFor } from '../../web/admin/robotread.js';
+import { fmtDay } from '../../web/admin/fmt.js';
 
 const ID = '8001015000086', ID2 = '7506150123080';
 const msg = (re) => ({ message: re });
@@ -73,7 +74,7 @@ test('the queue gives the robot only the BP numbers in a reference, never the na
 
 test('the payment card: one line of what the robot read, and red lines where the amount or BP reference differs', () => {
   const rr = { amount: 150, date: '2026-12-03', reference: 'BP123', confidence: 'high' };
-  assert.strictEqual(robotPayLine(rr), 'Robot read: R150 · 3 Dec · ref BP123 (high)');
+  assert.strictEqual(robotPayLine(rr), `Robot read: R150 · ${fmtDay('2026-12-03')} · ref BP123 (high)`);
   assert.strictEqual(robotPayLine({ confidence: 'low' }), 'Robot read: no amount (low)');
   assert.deepStrictEqual(robotPayDiffs({ amount: 100, reference: 'bp 42' }, { amount: 150, bp: 'BP-0042' }), ['Robot read R100, captured R150 — check']);
   assert.deepStrictEqual(robotPayDiffs({ amount: 150, reference: 'BP0043' }, { amount: 150, bp: 'BP-0042' }), ['Robot read ref BP0043, the payment is for BP-0042 — check']);
@@ -95,7 +96,7 @@ test('the approve form: names and certificate number to fill; the ID compared by
   assert.strictEqual(robotIdLine({ ...rr, idOnMember: 'different' }).bad, true);
   assert.strictEqual(robotIdLine({ names: 'X' }), null);
   assert.deepStrictEqual(robotReqDiffs({ dateOfDeath: '2026-11-29', certNo: 'B1' }, { dateOfDeath: '2026-11-30', firstApproval: { certNo: 'B2' } }),
-    ['Robot read date of death 2026-11-29; the report says 2026-11-30 — check', 'Robot read certificate no. B1; the first approval typed B2 — check']);
+    [`Robot read date of death ${fmtDay('2026-11-29')}; the report says ${fmtDay('2026-11-30')} — check`, 'Robot read certificate no. B1; the first approval typed B2 — check']);
 });
 
 /* ---------- the actions, with a small in-memory store ---------- */

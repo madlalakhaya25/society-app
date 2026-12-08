@@ -3,6 +3,7 @@
 // Pure functions only (no screen, no network), so they can be tested with made-up data. The same file is in
 // supabase/functions/api/lib/reconcile.js: the phone reads the statement (parseStatement) and the server compares it
 // (reconcile), so the member list stays on the server (a unit test keeps the two copies the same).
+import { rand, fmtDay } from './fmt.js';
 
 const AMT = /-?\d{1,3}(?: \d{3})+\.\d\d|-?\d+\.\d\d/g;
 const r2 = (n) => Math.round(n * 100) / 100;
@@ -185,16 +186,16 @@ export function reconcile({ parsed, figures, roster, coverFrom }) {
       pair.forEach((r) => { r.used = true; matched.push({ line: r.l, key: r.l.key, n, nos: [p.no], extra: 0, split: true }); });
     }
   }
-  const have = (n) => (byMember.get(n) || []).map((p) => `R${p.amount} ${p.paidOn.slice(5)} ${p.method === 'Cash to an admin' ? 'sent through an admin' : p.method} ${p.k === 'R' ? 'registration fee' : p.k === 'A' ? 'paid ahead' : 'contribution'}`).join('; ');
+  const have = (n) => (byMember.get(n) || []).map((p) => `${rand(p.amount)} ${fmtDay(p.paidOn)} ${p.method === 'Cash to an admin' ? 'sent through an admin' : p.method} ${p.k === 'R' ? 'registration fee' : p.k === 'A' ? 'paid ahead' : 'contribution'}`).join('; ');
   for (const r of rest.filter((x) => !x.used)) {
     const { l, member, any } = r;
     const row = { date: l.d, line: l.desc, amount: l.in, bp: label(member), member: nameOf.get(member) || '', have: member ? have(member) : '', key: l.key };
     // A payment still waiting for a check: the bank has it, so it can be confirmed.
     const w = any ? take(l, r.members, waitingBy) : null;
-    if (w) { w.ps.forEach((p) => { p.seenNow = l; }); groups.W.push({ ...row, bp: label(w.n), member: nameOf.get(w.n) || '', nos: w.ps.map((p) => p.no), have: w.ps.map((p) => `${p.no} R${p.amount}`).join(', '), todo: `In the bank: ${w.ps.map((p) => p.no).join(' and ')} can be confirmed` }); continue; }
+    if (w) { w.ps.forEach((p) => { p.seenNow = l; }); groups.W.push({ ...row, bp: label(w.n), member: nameOf.get(w.n) || '', nos: w.ps.map((p) => p.no), have: w.ps.map((p) => `${p.no} ${rand(p.amount)}`).join(', '), todo: `In the bank: ${w.ps.map((p) => p.no).join(' and ')} can be confirmed` }); continue; }
     if (!any) groups.C.push({ ...row, todo: 'Payer not identified: find the member (check the account or the reference)' });
     else if (!member) groups.C.push({ ...row, todo: `More than one member has this name (${r.members.map(label).join(', ')}): check the proof or ask` });
-    else if (feeLike(l.in) && feeMembers.has(member)) groups.B.push({ ...row, todo: `Second registration fee: refund it, or add R${reg} as credit` });
+    else if (feeLike(l.in) && feeMembers.has(member)) groups.B.push({ ...row, todo: `Second registration fee: refund it, or add ${rand(reg)} as credit` });
     else if (levy > 0 && (Math.abs(l.in % levy) < 0.01 || Math.abs((l.in - 5) % levy) < 0.01)) groups.A.push({ ...row, todo: 'Contribution paid in the bank but not recorded: record it from the statement' });
     else groups.D.push({ ...row, todo: 'Odd amount: check with the member (part payment or over payment)' });
   }
