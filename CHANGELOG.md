@@ -12,6 +12,7 @@ Tidier payment cards after the 2.12.0 amount fix. Admin only.
 - When a different admin must confirm, the box at the top is a calm blue notice, not a red "Not saved." error. Real errors still say "Not saved." in red. Its **Close** button looks like the app's other small buttons.
 
 ### Notes
+- The pen icon is added to the shared `ui.js`, so the member site gets the same file (nothing new shows there) and its saved copy is renewed.
 - No member text changed, so the translations are unchanged.
 
 ## [2.12.0] - 2026-12-08
