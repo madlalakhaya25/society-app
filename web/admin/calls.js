@@ -109,7 +109,7 @@ export async function callsView() {
     ${onwardBox(al)}
     <h2 class="sec">Contributions open now</h2>
     ${open.length ? open.map(card).join('') : `<p class="muted">No contribution is open now. One opens when a support request is approved.</p>`}
-    <h2 class="sec fin">Money work</h2><div class="grid fin">
+    <h2 class="sec fin">Money work</h2><div class="grid one fin">
       ${tile('quick', 'i-receipt', 'Record a payment')}
       ${tile('ledger', 'i-chart', 'Money ledger')}
       ${tile('reconcile', 'i-bank', 'Check the bank statement', dep && dep.open ? dep.open.length : 0)}</div>
