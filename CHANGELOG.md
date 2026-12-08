@@ -2,6 +2,15 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.12.0] - 2026-12-08
+
+Admins can set a waiting payment to the amount the slip really shows. Some members put in R150 but typed R75, so the payment was captured as one contribution.
+
+### Added
+- **To do, Payments to check**: each card has **Slip shows a different amount?** It offers one tap for any other amount read from the slip ("Slip says R150") and a box for any amount. The app works out again what the money pays (the contributions owed, the rest as credit), the "paid / due" note and the possible-double checks, and keeps who changed it from what to what, on the payment and in the admin log.
+- The admin who changed the amount cannot confirm that payment: a different admin does, as with cash an admin recorded.
+- Only while the payment is waiting for a check, and not while another admin is checking it.
+
 ## [2.11.2] - 2026-12-08
 
 Confirmed payments are no longer a "Not found in the bank" warning. The owner asked for this: when admins have confirmed a payment, take it as received. It may be in the bank under another name, or inside a cash deposit.

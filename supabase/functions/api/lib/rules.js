@@ -362,6 +362,7 @@ function confirmBlock(email, p) {
   if (sameAdmin(email, p.recordedBy)) return p.recordedVia ? 'Claude recorded this payment for you. A different admin must confirm it.' : 'You recorded this cash yourself. A different admin must confirm it.';
   if (p.proofAddedVia && sameAdmin(email, p.proofAddedByEmail)) return 'Claude added the proof of this payment for you. A different admin must confirm it.';
   if (p.reopened && sameAdmin(email, p.reopened.byEmail)) return 'You re-opened this payment. A different admin must confirm it.';
+  if (p.amountFixedBy && sameAdmin(email, p.amountFixedBy.byEmail)) return 'You changed the amount of this payment. A different admin must confirm it.';
   return '';
 }
 
