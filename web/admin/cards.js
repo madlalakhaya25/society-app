@@ -3,7 +3,7 @@
 // Drawn on this phone from the details on the screen; nothing is sent to a server.
 
 const W = 1080, H = 1350;
-const NAVY = '#0B1F45', NAVY2 = '#1B3F7A', GOLD = '#D9A04A', GOLD2 = '#EBB963', CREAM = '#F6F0E6', INK = '#0B2A4A', MUTED = '#55657A', WHITE = '#FFFFFF';
+const NAVY = '#0B1F45', NAVY2 = '#1B3F7A', GOLD = '#EBB963', GOLD2 = '#EBB963', CREAM = '#F6F0E6', INK = '#1B2B40', MUTED = '#4A5468', WHITE = '#FFFFFF';
 const SERIF = 'Georgia, "Noto Serif", "Times New Roman", serif';
 const SANS = 'system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
 
@@ -66,7 +66,7 @@ export async function deathNotice(d) {
   await logo(g, 76, 62, 104);
   g.fillStyle = WHITE; g.font = `700 ${fit(g, d.society, 700, SERIF, 50, 780)}px ${SERIF}`; g.fillText(d.society, 214, 115);
   if (d.motto) { g.fillStyle = GOLD2; g.font = `italic 600 30px ${SERIF}`; g.fillText(`“${d.motto}”`, 214, 156); }
-  const line = g.createLinearGradient(70, 0, W - 70, 0); line.addColorStop(0, 'rgba(217,160,74,0)'); line.addColorStop(0.5, GOLD); line.addColorStop(1, 'rgba(217,160,74,0)');
+  const line = g.createLinearGradient(70, 0, W - 70, 0); line.addColorStop(0, 'rgba(235,185,99,0)'); line.addColorStop(0.5, GOLD); line.addColorStop(1, 'rgba(235,185,99,0)');
   g.fillStyle = line; g.fillRect(70, 214, W - 140, 3);
   // The body is drawn twice: once to measure it, then centred in the space below the heading.
   const drawBody = (g, top) => {
@@ -85,22 +85,22 @@ export async function deathNotice(d) {
     g.font = `400 34px ${SANS}`;
     const tmp = document.createElement('canvas').getContext('2d'); const endY = flow(tmp, parts, bx + 48, by + 78, bw - 96, 34, 50, WHITE);
     const bh = endY - by + 6;
-    rr(g, bx, by, bw, bh, 26); g.fillStyle = 'rgba(255,255,255,.07)'; g.fill(); g.strokeStyle = 'rgba(217,160,74,.45)'; g.lineWidth = 2; g.stroke();
+    rr(g, bx, by, bw, bh, 26); g.fillStyle = 'rgba(255,255,255,.07)'; g.fill(); g.strokeStyle = 'rgba(235,185,99,.45)'; g.lineWidth = 2; g.stroke();
     flow(g, parts, bx + 48, by + 78, bw - 96, 34, 50, WHITE);
     // Two facts.
     const fy = by + bh + 34, fw = (bw - 22) / 2;
     [['PASSED AWAY', fmtDay(d.died)], ['MEMBER', d.bp]].forEach(([k, v], i) => {
       const fx = bx + i * (fw + 22);
       rr(g, fx, fy, fw, 126, 22); g.fillStyle = CREAM; g.fill();
-      spaced(g, k, fx + 28, fy + 44, 21, '#B07A2A', 3);
+      spaced(g, k, fx + 28, fy + 44, 21, '#8A5512', 3);
       g.fillStyle = INK; g.font = `700 ${fit(g, v, 700, SERIF, 44, fw - 56)}px ${SERIF}`; g.fillText(v, fx + 28, fy + 100);
     });
     // Checked by the admins.
     const cy = fy + 126 + 60;
-    g.beginPath(); g.arc(bx + 24, cy, 24, 0, Math.PI * 2); g.fillStyle = '#2E8B57'; g.fill();
+    g.beginPath(); g.arc(bx + 24, cy, 24, 0, Math.PI * 2); g.fillStyle = '#146C3C'; g.fill();
     g.strokeStyle = WHITE; g.lineWidth = 5; g.lineCap = 'round'; g.lineJoin = 'round'; g.beginPath(); g.moveTo(bx + 13, cy + 1); g.lineTo(bx + 21, cy + 9); g.lineTo(bx + 36, cy - 7); g.stroke();
     g.font = `400 31px ${SANS}`; g.fillStyle = '#D8E2F0'; g.fillText('The death has been verified and checked by our admins.', bx + 66, cy + 11);
-    g.fillStyle = 'rgba(217,160,74,.45)'; g.fillRect(70, cy + 64, W - 140, 2);
+    g.fillStyle = 'rgba(235,185,99,.45)'; g.fillRect(70, cy + 64, W - 140, 2);
     if (d.families) { g.textAlign = 'center'; g.fillStyle = GOLD2; g.font = `italic 700 ${fit(g, `Our thoughts are with ${d.families}.`, 'italic 700', SERIF, 38, W - 140)}px ${SERIF}`; g.fillText(`Our thoughts are with ${d.families}.`, W / 2, cy + 136); g.textAlign = 'left'; }
     return d.families ? cy + 150 : cy + 80;
   };
@@ -121,7 +121,7 @@ export function progressShown(collected, limit) {
 export async function progressCard(d0) {
   const sh = progressShown(d0.collected, d0.limit), d = { ...d0, collected: sh.amount };
   const c = canvas(), g = c.getContext('2d');
-  g.fillStyle = '#F2F5FA'; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#F2F6FA'; g.fillRect(0, 0, W, H);
   // Header with dots, the logo and the name.
   const hg = g.createLinearGradient(0, 0, W, 230); hg.addColorStop(0, '#1F5A93'); hg.addColorStop(1, '#0B2A55');
   g.fillStyle = hg; g.fillRect(0, 0, W, 230);
@@ -151,7 +151,7 @@ export async function progressCard(d0) {
   g.font = `500 28px ${SANS}`; g.fillStyle = MUTED; g.textAlign = 'right'; g.fillText(sh.reached ? 'The full amount ✓' : `of the ${rand(d.limit)} limit`, bx + bw, by + 284); g.textAlign = 'left';
   y = flow(g, [[sh.reached
     ? `Thank you to everyone who contributed: the family receives the full ${rand(d.limit)}. If you have not paid yet, please still pay.`
-    : `The family receives what is collected, up to ${rand(d.limit)}. Every contribution still counts, so please pay if you have not yet.`, false]], 70, by + 370, W - 140, 30, 40, '#3A4A5E');
+    : `The family receives what is collected, up to ${rand(d.limit)}. Every contribution still counts, so please pay if you have not yet.`, false]], 70, by + 370, W - 140, 30, 40, '#33405A');
   // Due.
   const dy = y + 4;
   if (d.due) {
@@ -161,7 +161,7 @@ export async function progressCard(d0) {
     g.textAlign = 'center'; g.fillStyle = GOLD2; g.font = `800 ${fit(g, dueTxt, 800, SANS, 40, 560)}px ${SANS}`; g.fillText(dueTxt, W / 2, dy + 60);
     g.textAlign = 'right'; g.font = `500 28px ${SANS}`; g.fillStyle = WHITE; g.fillText(`${rand(d.each)} each`, W - 104, dy + 56); g.textAlign = 'left';
   }
-  flow(g, [['How to pay:', true], [' use your BP number as the reference (for example BP-0123)', false], ...(d.site ? [[', pay in the app at ', false], [d.site, true]] : []), [', or send your proof of payment to an admin.', false]], 70, dy + 140, W - 140, 27, 38, '#3A4A5E');
+  flow(g, [['How to pay:', true], [' use your BP number as the reference (for example BP-0123)', false], ...(d.site ? [[', pay in the app at ', false], [d.site, true]] : []), [', or send your proof of payment to an admin.', false]], 70, dy + 140, W - 140, 27, 38, '#33405A');
   // Footer.
   g.fillStyle = '#0B2A55'; g.fillRect(0, H - 96, W, 96); band(H - 114); g.fillStyle = '#0B2A55'; g.fillRect(0, H - 96, W, 96);
   g.textAlign = 'center'; g.font = `800 36px ${SANS}`; g.fillStyle = GOLD2; g.fillText(`${d.motto ? d.motto + '. ' : ''}Thank you.`, W / 2, H - 36); g.textAlign = 'left';
@@ -180,7 +180,7 @@ export function thanksAmount(paid, limit) {
  */
 export async function thanksCard(d) {
   const c = canvas(), g = c.getContext('2d');
-  g.fillStyle = '#F2F5FA'; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#F2F6FA'; g.fillRect(0, 0, W, H);
   const hg = g.createLinearGradient(0, 0, W, 230); hg.addColorStop(0, '#1F5A93'); hg.addColorStop(1, '#0B2A55');
   g.fillStyle = hg; g.fillRect(0, 0, W, 230);
   g.fillStyle = 'rgba(255,255,255,.08)'; for (let x = 10; x < W; x += 22) for (let yy = 10; yy < 230; yy += 22) { g.beginPath(); g.arc(x, yy, 1.6, 0, Math.PI * 2); g.fill(); }
@@ -206,8 +206,8 @@ export async function thanksCard(d) {
   g.fillStyle = INK; g.font = `800 ${fit(g, rand(d.amount), 800, SANS, 96, 600)}px ${SANS}`; g.fillText(rand(d.amount), 270, by + 100);
   g.font = `400 30px ${SANS}`; g.fillStyle = MUTED; g.fillText('in support for the family, from all of us', 270, by + 146);
   // The thank-you.
-  y = flow(g, [['This was our ', false], [d.first ? 'first official support payment' : 'support payment', true], [', and it happened because of you. Every contribution counted, and so did every proof sent, every question asked and every effort made to pay on time, even when it was hard.', false]], 70, by + 250, W - 140, 31, 45, '#3A4A5E');
-  y = flow(g, [['When one of us loses someone, none of us stands alone. ', false], ['Siyabonga kakhulu.', true]], 70, y + 18, W - 140, 31, 45, '#3A4A5E');
+  y = flow(g, [['This was our ', false], [d.first ? 'first official support payment' : 'support payment', true], [', and it happened because of you. Every contribution counted, and so did every proof sent, every question asked and every effort made to pay on time, even when it was hard.', false]], 70, by + 250, W - 140, 31, 45, '#33405A');
+  y = flow(g, [['When one of us loses someone, none of us stands alone. ', false], ['Siyabonga kakhulu.', true]], 70, y + 18, W - 140, 31, 45, '#33405A');
   g.font = `italic 400 30px ${SANS}`; g.fillStyle = MUTED; g.fillText(`From ${d.from || `the ${d.society} admins`}`, 70, Math.min(y + 30, H - 152));
   // Footer.
   band(H - 114); g.fillStyle = '#0B2A55'; g.fillRect(0, H - 96, W, 96);

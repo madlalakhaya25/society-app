@@ -25,6 +25,6 @@ Use plain cards (`.c` sections, big type, 4.5 s each, 8 s for a dense card) rend
 `xfade` (0.6 s fades), scaled to 720 x 1280, H.264, `-movflags +faststart`. Keep it under 45 seconds.
 
 ## Style rules
-- Navy `#0B2A55`/`#1F5A93`, gold `#EBB963`/`#C9822F`, light page `#F2F5FA`, ink `#0B2A4A`. Same as `web/admin/cards.js`.
+- Navy `#0B2A55`/`#1F5A93`, gold `#EBB963`/`#C9822F`, light page `#F2F6FA`, ink `#1B2B40`, muted `#4A5468`, paragraph `#33405A`, gold text on light `#8A5512`. Same as `web/admin/cards.js`.
 - One message per picture. Footer always "Izandla Ziyagezana. Thank you."
 - No member names, BP numbers or cellphone numbers on general posts.

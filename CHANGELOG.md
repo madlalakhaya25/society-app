@@ -2,6 +2,18 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.14.1] - 2026-12-08
+
+The WhatsApp pictures now use the same colours as the 2.14.0 app, and a small label on the death notice is easier to read.
+
+### Changed
+- **Pictures (progress, thank-you and the letterhead posts)**: the headline words, the grey words and the paragraph words use the softer dark blue and grey of the app, and the page behind them matches the app's page colour.
+- **Death notice**: the small gold labels "PASSED AWAY" and "MEMBER" are darker gold so they are easy to read on the cream boxes, and the tick beside "verified and checked by our admins" is a deeper green. The notice keeps its dark blue look and its serif writing.
+- **Gold**: the gold lines and words on the death notice are the same bright gold as the other pictures, and gold words on a light page (the letterhead posts) are a darker gold so they can be read.
+
+### Notes
+- No change to what members see in the app, to money or to the rules. The saved copies of both sites are renewed.
+
 ## [2.14.0] - 2026-12-08
 
 A tidy-up of both sites, approved by the owner from the design pictures: calmer colours, one card, one message box, one typing box, drawn icons in place of symbols, and dates and amounts written one way everywhere.

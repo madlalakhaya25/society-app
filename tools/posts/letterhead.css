@@ -1,6 +1,6 @@
 /* Busizwe Phuthuma letterhead for WhatsApp pictures (1080 x 1350), matching web/admin/cards.js. */
 *{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
-.p{width:1080px;height:1350px;background:#F2F5FA;position:relative;overflow:hidden;display:flex;flex-direction:column}
+.p{width:1080px;height:1350px;background:#F2F6FA;position:relative;overflow:hidden;display:flex;flex-direction:column}
 .hd{flex-shrink:0;height:230px;background:linear-gradient(90deg,#1F5A93,#0B2A55);position:relative;display:flex;align-items:center;padding:0 62px;gap:36px}
 .hd:before{content:"";position:absolute;inset:0;background-image:radial-gradient(rgba(255,255,255,.08) 1.6px,transparent 1.8px);background-size:22px 22px;background-position:-1px -1px}
 .hd img{width:150px;height:150px;border-radius:50%;position:relative;object-fit:cover;border:4px solid #EBB963}
@@ -9,18 +9,18 @@
 .band{flex-shrink:0;height:18px;background:linear-gradient(90deg,#C9822F,#EBB963);background-image:radial-gradient(#0B1F45 2.6px,transparent 2.9px),linear-gradient(90deg,#C9822F,#EBB963);background-size:22px 18px,100% 100%}
 .bd{flex:1;min-height:0;padding:40px 70px;display:flex;flex-direction:column;justify-content:center}
 .chip{align-self:flex-start;background:#FBEFD9;color:#8A5512;font-weight:700;font-size:30px;padding:10px 26px;border-radius:30px}
-h1{font-size:60px;line-height:1.12;color:#0B2A4A;margin:30px 0 14px;font-weight:800}
-.m{font-size:32px;color:#55657A;line-height:1.4;margin:0 0 30px}
+h1{font-size:60px;line-height:1.12;color:#1B2B40;margin:30px 0 14px;font-weight:800}
+.m{font-size:32px;color:#4A5468;line-height:1.4;margin:0 0 30px}
 .box{background:#fff;border:2px solid #D7E1EA;border-radius:26px;padding:34px 44px;margin-bottom:24px}
 .row{display:flex;gap:24px}.row .box{flex:1;margin-bottom:0}
-.lb{font-size:28px;color:#55657A;font-weight:500}.big{font-size:84px;font-weight:800;color:#0B2A4A;line-height:1.05;margin:6px 0}
-.gold{color:#C9822F}
-.tx{font-size:31px;color:#3A4A5E;line-height:1.45;margin:0 0 18px}
+.lb{font-size:28px;color:#4A5468;font-weight:500}.big{font-size:84px;font-weight:800;color:#1B2B40;line-height:1.05;margin:6px 0}
+.gold{color:#8A5512}
+.tx{font-size:31px;color:#33405A;line-height:1.45;margin:0 0 18px}
 .dk{background:#0B2A55;border-color:#0B2A55;color:#fff}.dk .lb{color:#C9D6EA}.dk .big{color:#EBB963}
-ul{margin:0;padding-left:36px}li{font-size:31px;color:#3A4A5E;line-height:1.45;margin-bottom:8px}
+ul{margin:0;padding-left:36px}li{font-size:31px;color:#33405A;line-height:1.45;margin-bottom:8px}
 .ft{flex-shrink:0;height:96px;background:#0B2A55;color:#EBB963;font-weight:800;font-size:36px;display:flex;align-items:center;justify-content:center}
-.sm{font-size:24px;color:#55657A;margin-top:8px}
+.sm{font-size:24px;color:#4A5468;margin-top:8px}
 .cmp{display:grid;grid-template-columns:1fr 1fr;border-radius:26px;overflow:hidden;border:2px solid #D7E1EA}
-.cmp div{padding:16px 28px;font-size:28px;line-height:1.3;color:#3A4A5E;background:#fff;border-top:2px solid #E6ECF2}
+.cmp div{padding:16px 28px;font-size:28px;line-height:1.3;color:#33405A;background:#fff;border-top:2px solid #E6ECF2}
 .cmp .h{font-weight:800;font-size:30px;border-top:0}.cmp .us{background:#0B2A55;color:#fff;border-top-color:#1F3F6E}.cmp .h.us{color:#EBB963}
-.cmp .h.them{background:#E6ECF2;color:#0B2A4A}
+.cmp .h.them{background:#E6ECF2;color:#1B2B40}
