@@ -8,6 +8,7 @@ import { readProof, compare, slipNote } from './proofread.js';
 import { robotPayLine, robotPayDiffs, robotReqFill, robotIdLine, robotReqDiffs, idHashFor, VERDICT } from './robotread.js';
 import { planHtml, sourceText } from './record.js';
 import { S, $, full, superAdmin } from './state.js';
+import { icon } from './ui.js';
 import { run, toast, loadTodo, runBg, sameSlipMsg, kv, collectedNow, twoStep } from './shell.js';
 import { renderTodo, swipe, updateTitle, todoView } from './todo.js';
 import { callsView } from './calls.js';
@@ -138,7 +139,9 @@ function fixAmount(x, i) {
     <label for="fa${i}">Amount on the slip (rand)</label><input id="fa${i}" type="number" inputmode="decimal" min="1" step="1" value="${esc(x.amount)}">
     <button class="btn alt" type="button" data-fixamt="${i}">Change the amount</button></div>`;
 }
-const fixOpen = (x, i) => (full() && !checkingNow(x) ? `<button class="link fixpen" type="button" data-fixopen="${i}" title="The slip shows a different amount" aria-label="The slip shows a different amount">✎</button>` : '');
+const fixOpen = (x, i) => (full() && !checkingNow(x) ? `<button class="fixpen" type="button" data-fixopen="${i}" aria-controls="fx${i}" title="Change the amount to what the slip shows" aria-label="Change the amount of ${esc(x.no)} to what the slip shows">${icon('pen')}</button>` : '');
+/** The admin who changed the amount cannot confirm it (rules.confirmBlock): say so on the card instead of offering the slide. */
+const fixedByMe = (x) => !!(x.amountFixedBy && S.me && String(x.amountFixedBy.byEmail || '').toLowerCase() === String(S.me.email || '').toLowerCase());
 export function payCard(x, i) {
   // What a slip says is kept on the payment once read (here, or in Record a payment): show it without reading again.
   if (!x.read && x.proofRead && Array.isArray(x.proofRead.amounts)) x.read = { refs: [], dates: [], times: [], ...x.proofRead };
@@ -147,7 +150,8 @@ export function payCard(x, i) {
   const addProof = !x.file && !x.driveUrl && full() ? `<details class="fold addproof"><summary>Add proof</summary><label for="apf${i}">Photo or PDF (for example the bank statement line)</label><input id="apf${i}" type="file" accept="image/*,application/pdf"><button class="btn" type="button" data-addproof="${i}">Save the proof</button></details>` : '';
   const proof = (isImg ? `<button type="button" class="pthumb" data-file="${esc(x.file)}" data-thumb="${esc(x.file)}" aria-label="Open the proof of payment"><span class="pth">Loading proof…</span></button>` : slipBtn(x, 'View proof of payment'))
     + (x.proofAddedBy ? `<p class="muted pgrey">Proof added by ${esc(x.proofAddedBy)}</p>` : '') + addProof;
-  return `<div class="card pay" data-i="${i}"><h2 style="margin-top:0">${esc(x.member)} · ${R(x.amount)}</h2>${fixOpen(x, i)}
+  const pen = fixOpen(x, i);
+  return `<div class="card pay" data-i="${i}"><h2 class="${pen ? 'haspen' : ''}" style="margin-top:0">${esc(x.member)} · ${R(x.amount)}</h2>${pen}
     ${proof}
     <p class="pfor">${x.plan ? '' : `<b>${esc((x.items || []).map(itemText).join(', '))}</b><br>`}Paid ${esc(x.paidOn || '')}${x.method ? ' · ' + esc(methodLabel(x.method)) : ''}</p>
     <p class="muted pgrey">${esc(x.no)} · ${esc(x.bp)}${!x.plan && x.from && x.from !== x.member ? ' · From ' + esc(x.from) : ''} · Sent ${esc(fmtWhen(x.receivedAt))}</p>
@@ -178,6 +182,7 @@ function payActions(x, i) {
   if (checkingNow(x)) return superAdmin() ? `<button class="btn alt" type="button" data-takeover="${i}">Take it over (owner)</button>` : '';
   const reject = `<button class="btn bad" type="button" data-pay="${i}" data-d="rejected">Reject</button>`;
   if (heldNow(x)) return reject + '<button class="btn alt" type="button" data-go="todo" data-tab="doubles">Open Doubles</button>';
+  if (fixedByMe(x)) return reject + '<p class="infonote">You changed the amount, so a different admin must confirm this payment.</p>';
   return reject + swipe('pay', i, 'confirmed', 'Slide to confirm');
 }
 /** The payments a pair on the Doubles page holds back from Confirm (adminDoubles stops), for this payment; null when none. */

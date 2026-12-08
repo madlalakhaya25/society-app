@@ -208,11 +208,17 @@ function queueUndo(msg, commit, undo) {
   let b = $('undo'); if (!b) { b = document.createElement('div'); b.id = 'undo'; b.setAttribute('role', 'status'); document.body.appendChild(b); }
   b.innerHTML = `<span>${esc(msg)}</span><button type="button" data-undo="1">Undo</button>`;
 }
-/** A failed action stays on screen until closed, so nobody thinks it worked when the item comes back. */
+/**
+ * A failed action stays on screen until closed, so nobody thinks it worked when the item comes back. The two-admin rule ("a
+ * different admin must confirm") is not a failure: it is how the app works, so it shows as a calm notice in the same place.
+ */
 function failNote(m) {
+  const calm = /different admin must confirm/i.test(String(m || ''));
   let b = $('failnote');
-  if (!b) { b = document.createElement('div'); b.id = 'failnote'; b.setAttribute('role', 'alert'); document.body.appendChild(b); }
-  b.innerHTML = `<b>Not saved.</b> ${esc(m)} <button type="button" id="failnote-x">Close</button>`;
+  if (!b) { b = document.createElement('div'); b.id = 'failnote'; document.body.appendChild(b); }
+  b.className = calm ? 'calm' : '';
+  b.setAttribute('role', calm ? 'status' : 'alert');
+  b.innerHTML = `<p>${calm ? '' : '<b>Not saved.</b> '}${esc(m)}</p><button type="button" class="mini alt" id="failnote-x">Close</button>`;
   $('failnote-x').onclick = () => b.remove();
 }
 export function flushUndo() {
