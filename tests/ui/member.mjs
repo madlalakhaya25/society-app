@@ -33,12 +33,18 @@ const SID = 'busizwe-phuthuma';
   await p.waitForSelector('#v-done:not(.hide)', { timeout: 30000 }); log('paid: ' + await p.textContent('#ok-box')); await shot('6-paid');
   if (!(await p.getAttribute('#ok-wa', 'href')).startsWith('https://wa.me/?text=')) throw new Error('no WhatsApp share link');
   await p.click('#v-done [data-go="home"]'); await p.waitForFunction(() => /Being checked/.test(document.getElementById('acct').textContent), null, { timeout: 15000 }); if (!(await p.isVisible('#notice'))) throw new Error('notice missing'); if (await p.$('#socard')) throw new Error('the society card is for admins only');
-  if (!(await p.$('#acct .st')) || !(await p.$('#acct [data-go="history"]'))) throw new Error('status line or payment history missing'); log('account summary: ' + (await p.textContent('#acct')).replace(/\s+/g, ' ').slice(0, 90)); await shot('6b-home-signed-in'); await p.click("#tile-pay"); await p.waitForTimeout(1200); await p.waitForSelector('.trk .steps'); await shot('7-pay-again'); if (!(await p.$('[data-copy]'))) throw new Error('no copy button'); log('pay again: ' + (await p.textContent('#pay-owed')).slice(0, 60));
-  await p.click('#v-pay [data-go="history"]'); await p.waitForSelector('#v-history:not(.hide) .prow'); await shot('7b-history'); log('history: ' + (await p.textContent('#hist-list')).replace(/\s+/g, ' ').slice(0, 60));
+  // 2.11.0: one card at the top of Home ("Sawubona, Thandi"); the payments are on Pay under "Your payments".
+  if (!(await p.$('#acct .st, #acct .owecard, #acct .okcard'))) throw new Error('the status card is missing');
+  if (!/Sawubona, Thandi/.test(await p.textContent('#home-h'))) throw new Error('the title should greet the member');
+  if (!/arrived and is being checked/.test(await p.textContent('#acct'))) throw new Error('the card should say the payment arrived');
+  log('account summary: ' + (await p.textContent('#acct')).replace(/\s+/g, ' ').slice(0, 90)); await shot('6b-home-signed-in'); await p.click("#tile-pay"); await p.waitForTimeout(1200); await p.waitForSelector('#pay-mine .trk .steps'); await shot('7-pay-again'); if (!(await p.$('[data-copy]'))) throw new Error('no copy button'); log('pay again: ' + (await p.textContent('#pay-mine')).replace(/\s+/g, ' ').slice(0, 60));
+  { const goTo = (v) => p.evaluate((v) => { const b = document.createElement('button'); b.dataset.go = v; document.body.appendChild(b); b.click(); b.remove(); }, v); await goTo('history'); } // the old "My payments" screen name still opens every payment
+  await p.waitForSelector('#v-history:not(.hide) .prow'); await shot('7b-history'); log('history: ' + (await p.textContent('#hist-list')).replace(/\s+/g, ' ').slice(0, 60));
   await p.click('#mebtn'); await p.waitForSelector('#v-me:not(.hide)'); if (!/BP-0001/.test(await p.textContent('#me-kv'))) throw new Error('My details does not show the BP number'); await shot('7c-me');
-  await p.click('#v-me > button.link[data-go="home"]'); await p.click('[data-go="report"]'); await p.waitForTimeout(600); await shot('8-report'); log('report: ' + (await p.textContent('#rep-block')).slice(0, 60));
+  await p.click('#v-me > button.link[data-go="home"]'); await p.click('#tile-report'); await p.waitForTimeout(600); await shot('8-report'); log('report: ' + (await p.textContent('#rep-block')).slice(0, 60));
+  if (await p.isVisible('#rep-mine')) throw new Error('Your requests should be hidden for a member with no requests');
   await p.click('#v-report [data-go="home"]'); if ((await p.isVisible('#tile-join')) || (await p.isVisible('#tile-find'))) throw new Error('Join and Find my BP number should be hidden when signed in');
-  await p.click('[data-go="help"]'); await p.waitForSelector('#v-help:not(.hide) #how-list details.how'); await shot('9a-help'); log('help with the videos');
+  await p.click('#tile-help'); await p.waitForSelector('#v-help:not(.hide) #how-list details.how'); await shot('9a-help'); log('help with the videos');
   await p.click('#v-help [data-go="status"]'); await p.waitForSelector('#v-status:not(.hide)'); await p.click('#v-status [data-go="home"]');
   // Find my BP number and Join are only on the signed-out start page; open them directly (signing out here would end the own-phone check below).
   const goTo = (v) => p.evaluate((v) => { const b = document.createElement('button'); b.dataset.go = v; document.body.appendChild(b); b.click(); b.remove(); }, v);

@@ -30,7 +30,7 @@ import { VERSION } from './version.js';
 const ACTIONS = {
   memberSignIn: signin.memberSignIn, memberLinkSignIn: signin.memberLinkSignIn, requestNewCode: signin.requestNewCode, memberChangeCode: signin.memberChangeCode,
   acceptPopia: member.acceptPopia, submitPayment: member.submitPayment, submitRequest: member.submitRequest,
-  requestStatus: member.requestStatus, findMyNumber: member.findMyNumber, memberSetId: member.memberSetId,
+  requestStatus: member.requestStatus, memberRequests: member.memberRequests, findMyNumber: member.findMyNumber, memberSetId: member.memberSetId,
   memberRequestAddPerson: admin.memberRequestAddPerson,
   adminActivate: admin.adminActivate, adminAcceptPopia: admin.adminAcceptPopia, adminSetAdmin: admin.adminSetAdmin, adminAlerts: alerts.adminAlerts, adminNotSamePerson: alerts.adminNotSamePerson, adminSaveStatement: alerts.adminSaveStatement, adminRefundPrepare: refunds.adminRefundPrepare, adminRefundPaid: refunds.adminRefundPaid, adminSetCertMonths: refunds.adminSetCertMonths, adminConfirmChange: admin.adminConfirmChange, adminStopChange: admin.adminStopChange,
   adminDecidePayment: admin.adminDecidePayment, adminRecordCash: admin.adminRecordCash, adminPaymentProof: admin.adminPaymentProof, adminOwed: admin.adminOwed, adminSaveProofFacts: admin.adminSaveProofFacts, adminDeposits: admin.adminDeposits, adminDepositAdd: admin.adminDepositAdd, adminDepositAssign: admin.adminDepositAssign, adminUsage: usage.adminUsage, adminInsights: usage.adminInsights, adminIdeaAdd: ideas.adminIdeaAdd, adminIdeas: ideas.adminIdeas, adminIdeaSet: ideas.adminIdeaSet, adminAddCredit: admin.adminAddCredit, adminDoubles: admin.adminDoubles, adminDoubleKeep: admin.adminDoubleKeep, adminUndoPayment: admin.adminUndoPayment, adminDoubleProof: admin.adminDoubleProof, adminCreditDecide: admin.adminCreditDecide, adminFamily: admin.adminFamily,
@@ -134,8 +134,8 @@ async function recordIssue(token, fn, data, e, kind) {
 
 /** What the usage page counts when it succeeds. */
 const COUNTED = { memberSignIn: 'signIn', submitPayment: 'slip', adminRecordCash: 'cash', submitRequest: 'claim', memberSaveFamily: 'family', acceptPopia: 'popia' };
-/** What a super admin viewing as a member may call: reads, and the two public facts the member page asks for. */
-const VIEW_CALLS = new Set(['read', 'helpInfo', 'joinInfo']);
+/** What a super admin viewing as a member may call: reads, the two public facts the member page asks for, and the member's own requests (read only). */
+const VIEW_CALLS = new Set(['read', 'helpInfo', 'joinInfo', 'memberRequests']);
 
 export async function handle(req) {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });

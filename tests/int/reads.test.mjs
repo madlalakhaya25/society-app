@@ -18,6 +18,7 @@ test.before(async () => {
       [`societies/${sid}/payments/P-0001`]: { bp: 'BP-0001', amount: 65 },
       [`societies/${sid}/payments/P-0002`]: { bp: 'BP-0002', amount: 65 },
       [`societies/${sid}/requests/C-0001`]: { bp: 'BP-0002' },
+      [`societies/${sid}/requests/C-0002`]: { bp: 'BP-0001', idLast4: '0086' },
       [`societies/${sid}/private/codes/members/BP-0001`]: { hash: await codeHash(sid, 'BP-0001', '1234') },
       [`societies/${sid}/log/1`]: { action: 'x' },
       [`societies/${sid}/errors/1`]: { msg: 'x' },
@@ -47,13 +48,14 @@ test('strangers can read nothing', async () => {
   await no(anon(), `societies/${S}/members/BP-0001`);
 });
 
-test('a member reads only their own record, payments and requests', async () => {
+test('a member reads only their own record and payments, and no request document', async () => {
   const m = await member(S, 'BP-0001');
   await ok(m, `societies/${S}/members/BP-0001`);
   await no(m, `societies/${S}/members/BP-0002`);
   await ok(m, `societies/${S}/payments/P-0001`);
   await no(m, `societies/${S}/payments/P-0002`);
   await no(m, `societies/${S}/requests/C-0001`);
+  await no(m, `societies/${S}/requests/C-0002`); // their own too: members read requests only through memberRequests (2.11.0)
   await no(m, `societies/${S}/log/1`);
   assert.match(await errOf(m.read({ parent: `societies/${S}/payments`, where: [['bp', '==', 'BP-0002']] })), /permissions/);
 });

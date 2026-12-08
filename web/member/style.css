@@ -59,11 +59,7 @@ details.how video{display:block;width:100%;max-width:360px;height:auto;margin:0 
 .notice .ni{font-size:22px}
 .viewas{position:sticky;top:0;z-index:20;display:flex;align-items:center;justify-content:space-between;gap:8px 12px;flex-wrap:wrap;background:var(--bad-bg);color:var(--bad-ink);border:2px solid var(--bad);border-radius:var(--r-m);padding:10px 12px;margin:0 0 14px;font-size:16px}
 .viewas .btn{width:auto;margin:0;min-height:44px;padding:8px 14px}
-.hello{position:relative;display:flex;gap:12px;align-items:flex-start;background:var(--goldtint);border:1px solid var(--gold2);border-radius:12px;padding:14px 48px 14px 14px;margin:0 0 14px}
-.hello .hh{font-size:28px;line-height:1}
-.hello b{display:block;font-size:19px;margin-bottom:2px}
-.hello p{margin:0;font-size:15px;line-height:1.45}
-.hello .wx,.notice .wx{position:absolute;top:2px;right:2px;width:44px;height:44px;border:0;border-radius:var(--r-s);background:transparent;font-size:24px;line-height:1;color:inherit;cursor:pointer}
+.notice .wx{position:absolute;top:2px;right:2px;width:44px;height:44px;border:0;border-radius:var(--r-s);background:transparent;font-size:24px;line-height:1;color:inherit;cursor:pointer}
 /* Empty and done: an icon in a soft circle, one sentence, at most one button */
 .empty{display:flex;flex-direction:column;align-items:center;gap:var(--s3);padding:var(--s5) var(--s4);text-align:center;background:var(--card);border:1px solid var(--card-line);border-radius:var(--r-m);margin-top:var(--s3)}
 .empty p{margin:0;font-weight:600}
@@ -178,19 +174,32 @@ a.btn{text-decoration:none;padding-top:12px}
 .nudge{position:absolute;top:-8px;right:-4px;box-sizing:border-box;min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:var(--gold2);color:var(--deep);font-size:14px;font-weight:800;line-height:1;display:inline-flex;align-items:center;justify-content:center;box-shadow:0 0 0 2px var(--card);animation:npop .4s ease-out}
 
 /* Home: where you stand */
-.st,.paynow{border-radius:var(--r-l);padding:16px;font-size:17px;line-height:1.4;box-shadow:var(--shadow)}
-.st{margin:4px 0 10px;font-weight:700}
+.st{border-radius:var(--r-l);padding:16px;font-size:17px;line-height:1.4;box-shadow:var(--shadow);margin:4px 0 10px;font-weight:700}
 .st b:first-child{display:block;font-size:19px;margin-bottom:2px}
 .st-pay{display:block;margin-top:var(--s3);padding-top:var(--s3);border-top:1px solid var(--card-line);font-weight:600;font-size:16px;color:var(--text)}
 .st-pay.ok::before{content:'✓ ';color:var(--ok)}
-.paynow{margin:0 0 14px}
-.paynow p{margin:0 0 10px;font-weight:700;font-size:17px;line-height:1.35;color:var(--warn)}
-.paynow .btn{width:100%;min-height:48px;margin:0}
 .st.ok{background:linear-gradient(160deg,var(--ok-bg),var(--card));border:1px solid var(--ok);color:var(--ok)}
-.st.todo,.paynow{background:linear-gradient(160deg,var(--goldtint),var(--card));border:1px solid var(--gold);color:var(--warn)}
+.st.todo{background:linear-gradient(160deg,var(--goldtint),var(--card));border:1px solid var(--gold);color:var(--warn)}
 .st.wait{background:linear-gradient(160deg,var(--info-bg),var(--card));border:1px solid var(--blue);color:var(--navy)}
 .st.paused{background:linear-gradient(160deg,var(--bad-bg),var(--card));border:1px solid var(--bad);color:var(--bad-ink)}
 .acct{margin:14px 0 6px}
+/* Signed in or not (2.11.0): renderAcct sets body.in. */
+body.in .only-out,body:not(.in) .only-in{display:none!important}
+/* The one status card on Home (2.11.0): what is owed, each item, one button; or a calm "all paid" card. */
+.owecard,.okcard{border-radius:var(--r-l);padding:16px;box-shadow:var(--shadow);margin:4px 0 14px}
+.owecard{border:2px solid var(--gold);background:linear-gradient(160deg,var(--goldtint),var(--card))}
+.owecard .big,.okcard .big{margin:0 0 6px;font-weight:800;line-height:1.2;color:var(--navy)}
+.owecard .big{font-size:26px}
+.owecard .ln{display:flex;gap:10px;align-items:baseline;padding:8px 0;border-top:1px solid var(--card-line);font-size:17px;line-height:1.4;color:var(--text)}
+.owecard .ln b{flex:0 0 auto;min-width:48px;color:var(--navy)}
+.owecard .ln span{min-width:0;overflow-wrap:anywhere}
+.owecard .btn{width:100%;min-height:52px;margin:12px 0 0}
+.owecard .sm{margin:10px 0 0;font-size:16px;line-height:1.4;color:var(--muted)}
+.owecard .st-pay{border-top:0;padding-top:0}
+.okcard{border:2px solid var(--ok);background:linear-gradient(160deg,var(--ok-bg),var(--card));color:var(--ok)}
+.okcard .big{font-size:22px;color:var(--ok)}
+.okcard p{margin:6px 0 0;font-size:16px;line-height:1.4;color:var(--text)}
+.okcard .st-pay{margin-top:var(--s2)}
 .ar{display:flex;flex-wrap:nowrap;align-items:center;gap:12px;padding:10px 12px;margin:8px 0;font-size:17px;background:var(--card);border:1px solid var(--card-line);border-radius:var(--r-m)}
 .ar .ai{flex:0 0 auto;display:flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:50%;font-weight:800;font-size:16px}
 .ar.yes .ai{background:var(--ok-bg);color:var(--ok)}
@@ -205,6 +214,12 @@ a.btn{text-decoration:none;padding-top:12px}
 .step .sn{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:50%;background:var(--fill);color:var(--fill-ink);font-size:16px;flex-shrink:0;box-shadow:0 0 0 3px var(--tic-bg)}
 .trk{margin:10px 0 4px;padding:12px 14px;border:2px solid var(--card-line);border-radius:var(--r-m);background:var(--card);box-shadow:var(--shadow)}
 #v-pay .trk{margin:6px 0}
+#pay-mine{margin-top:26px}
+#pay-mine .plist{margin-top:10px}
+/* Report a death > Your requests: four steps, so the words are a little smaller */
+.steps4 .steps li{font-size:13px;line-height:1.25}
+#rep-mine .hint{margin:6px 2px 14px}
+#rep-newh{margin-top:22px}
 /* Report a death: a bar that fills as the steps go by */
 .stepper{display:flex;gap:6px;margin:14px 0 6px}
 .stepper i{flex:1;height:6px;border-radius:3px;background:var(--line)}

@@ -39,7 +39,7 @@ function show(v) {
   if (v === 'home') { renderAcct(); outboxSend(); }
 }
 /** A "Back" button (with a left arrow) at the top of every screen except the start page (the "Back to start" link at the bottom stays). */
-const PARENT = { newcode: 'signin' };
+const PARENT = { newcode: 'signin', history: 'pay' }; // every payment is opened from Pay (2.11.0)
 /** Screens that need a signed-in member. */
 const MEMBER_ONLY = ['family', 'pay', 'report', 'history', 'me'];
 function backTop(v) {
@@ -159,89 +159,130 @@ if (member.viewing) {
 }
 $('signout').onclick = () => {
   if (member.viewing) return stopViewing();
-  try { sessionStorage.removeItem('bp-hello-x'); } catch { /* ignore */ }
   member.signOut(); ME = null; ACCT = null; NEXT = 'home';
   renderAcct(); show('home');
 };
+/** Home's title: "Sawubona, Nomsa" for a signed-in member (2.11.0: the greeting is the title), else "How can we help?". */
+function homeTitle() {
+  const first = member.token && ME ? String(ME.name || '').trim().split(/\s+/)[0] : '';
+  $('home-h').textContent = first ? t('Sawubona, {name}', { name: first }) : t('How can we help?');
+}
 async function renderAcct() {
-  const box = $('acct');
-  $('front').classList.toggle('hide', !!member.token); if (!member.token) paintFront();
-  $('mebtn').classList.toggle('hide', !member.token); $('mebtn').textContent = member.token && ME ? ME.bp : t('My details');
-  ['tile-me', 'tile-hist'].forEach((id) => $(id).classList.toggle('hide', !member.token));
+  const box = $('acct'), signed = !!member.token;
+  document.body.classList.toggle('in', signed); // shows the signed-in tiles (.only-in) and hides Join, Find my BP number and Other help (.only-out)
+  $('front').classList.toggle('hide', signed); if (!signed) paintFront();
+  $('mebtn').classList.toggle('hide', !signed); $('mebtn').textContent = signed && ME ? ME.bp : t('My details');
   // Join and Find my BP number are for people who are not signed in.
-  ['tile-join', 'tile-find'].forEach((id) => $(id).classList.toggle('hide', !!member.token));
-  $('langrow').classList.toggle('hide', !LANGUAGE_PICKER || !!member.token); // signed in, the language is under My details
-  if (!member.token) { box.classList.add('hide'); $('hello').classList.add('hide'); $('paynow').classList.add('hide'); $('notice').classList.add('hide'); nudge('tile-pay', 0); nudge('tile-family', 0); $('tile-pay').classList.remove('main'); return; }
+  ['tile-join', 'tile-find'].forEach((id) => $(id).classList.toggle('hide', signed));
+  $('langrow').classList.toggle('hide', !LANGUAGE_PICKER || signed); // signed in, the language is under My details
+  homeTitle();
+  if (!signed) { box.classList.add('hide'); $('notice').classList.add('hide'); nudge('tile-family', 0); $('tile-pay').classList.remove('main'); return; }
   try {
     if (!ME) await loadMe();
     if (!ME) { box.classList.add('hide'); return; }
     await loadAcct();
   } catch { box.classList.add('hide'); return; }
-  // A warm hello for a signed-in member (closed for this visit with the x).
-  let helloOff = false; try { helloOff = sessionStorage.getItem('bp-hello-x') === '1'; } catch { /* ignore */ }
-  const first = String(ME.name || '').trim().split(/\s+/)[0];
-  $('hello').classList.toggle('hide', helloOff || !first);
-  if (first) { $('hello-h').textContent = t('Welcome, {name}', { name: first }); $('hello-p').textContent = t('We are glad you are with us. Thank you for standing together with your fellow members.'); }
-  const pending = new Set(); ACCT.payments.forEach((p) => { if (p.status === 'to-check') (p.items || []).forEach((n) => pending.add(n)); });
-  const fee = Number(SOC.regFee) > 0 && ME.status === 'active';
-  const paid = (ME.regFee || {}).status === 'paid';
-  const live = (ME.family || []).filter((p) => !p.deceasedAt).length;
-  const owed = ACCT.calls.filter((c) => !(ME.calls || {})[c.id] && ME.status === 'active' && !pending.has(c.id)).length;
-  const row = (ok, label, text) => `<div class="ar ${ok ? 'yes' : 'todo'}"><span class="ai" aria-hidden="true">${ok ? '✓' : '!'}</span><span class="al">${esc(label)}</span><b>${esc(text)}</b></div>`;
-  const rows = [];
-  if (fee) rows.push(paid ? row(true, 'Registration fee', 'Paid') : pending.has('REG') ? row(true, 'Registration fee', 'Being checked') : row(false, 'Registration fee', 'Not paid yet'));
-  rows.push(live ? row(true, 'Family list', `${live} ${live === 1 ? 'person' : 'people'}`) : row(false, 'Family list', 'Not registered yet'));
-  const levyN = Number(SOC.levy || 0), held = levyN > 0 ? Math.floor(Number(ME.credit || 0) / levyN) : 0;
-  if (held > 0) rows.push(row(true, 'Paid ahead', held > 1 ? t('Next {n} contributions', { n: held }) : t('Next contribution')));
-  else if (Number(ME.credit) > 0) rows.push(row(true, 'Credit', `R${ME.credit} for your next contribution`));
-  rows.push(owed ? row(false, 'Contributions', `${owed} to pay`) : row(true, 'Contributions', 'All paid'));
-  const hold = ME.onHold && ME.onHold.since;
-  const pausedFee = fee && !paid && ms((ME.regFee || {}).due) && ms((ME.regFee || {}).due) < Date.now();
-  const aheadCta = levyN > 0 && ME.status === 'active' && !pausedFee && held < 6
-    ? (held ? `<button class="btn btn2" type="button" data-go="pay">${esc(t('Pay ahead'))}</button>`
-      : `<div class="note" style="margin-top:10px"><p style="margin:0">${esc(t('Pay ahead so you do not have to pay each time someone passes away.'))}</p><button class="btn btn2" type="button" data-go="pay">${esc(t('Pay ahead'))}</button></div>`) : '';
-  const need = [];
-  if (fee && !paid) need.push(pending.has('REG') ? 'wait for your registration fee to be checked' : 'pay the registration fee');
-  if (!live) need.push('register your family list');
-  const paused = fee && !paid && ms((ME.regFee || {}).due) && ms((ME.regFee || {}).due) < Date.now();
-  const dueTxt = paused ? new Date(ms(ME.regFee.due)).toLocaleDateString(locale(), { day: 'numeric', month: 'long' }) : '';
-  const head = paused ? (pending.has('REG') ? '<p class="st paused"><b>Your membership is paused.</b> Thank you, your registration fee is being checked. An admin will reactivate you once it is confirmed.</p>'
-      : `<p class="st paused"><b>Your membership is paused.</b> The R${esc(SOC.regFee)} registration fee was due by ${esc(dueTxt)}. Open "Pay a contribution" and send your proof of payment. An admin will reactivate you once it is checked.</p>`)
-    : ME.status === 'waiting' ? '<p class="st wait">You are on the waiting list. An admin will let you know when a place opens.</p>'
-    : hold ? '<p class="st paused">Your family’s support is on hold because a contribution is not paid yet.</p>'
-    : need.length ? `<p class="st todo">To be fully active: ${esc(need.map((x) => t(x)).join(' ' + t('and') + ' '))}.</p>` : '<p class="st ok">✓ You are fully active. Your family is supported.</p>';
-  const all = ACCT.payments.slice().sort((a, b) => ms(b.receivedAt) - ms(a.receivedAt));
-  const hist = all.length ? `<button class="link inl" type="button" data-go="history">${esc(t('All my payments ({n})', { n: all.length }))}</button>` : '';
-  renderPayNow({ fee, paid, paused, pending, dueTxt, owedCalls: ACCT.calls.filter((c) => !(ME.calls || {})[c.id] && ME.status === 'active' && !pending.has(c.id)) });
-  const payLine = payStatLine(all);
+  homeTitle();
   $('mebtn').textContent = ME.bp;
-  const payCount = owed + (fee && !paid && !pending.has('REG') ? 1 : 0);
-  nudge('tile-pay', payCount);
-  $('tile-pay').classList.toggle('main', payCount > 0); // something is owed: Pay stands out
-  nudge('tile-family', live ? 0 : '!');
+  const s = homeState();
+  box.innerHTML = homeCard(s) + checklist(s);
+  $('tile-pay').classList.toggle('main', s.owed.length > 0); // something is owed: Pay stands out
+  nudge('tile-family', s.live ? 0 : '!');
   renderNotice();
-  box.innerHTML = `<h2 class="sech" style="margin-top:6px">My account · ${esc(ME.bp)}</h2>${head.replace(/<\/p>$/, payLine + '</p>')}${rows.join('')}${hist}${hold && paused ? '<p class="note" style="margin-top:10px">Your family’s support is on hold because a contribution is not paid yet.</p>' : ''}${aheadCta}`;
   box.classList.remove('hide');
 }
 
-/** A gold card at the top when something is owed (uses what loadAcct already loaded; no new server call). */
-function renderPayNow({ fee, paid, pending, owedCalls }) {
-  const box = $('paynow'), day = (t) => (ms(t) ? new Date(ms(t)).toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' }) : '');
-  let text = '';
-  if (fee && !paid && !pending.has('REG')) {
-    const d = day((ME.regFee || {}).due); text = t('R{amount} registration fee.', { amount: SOC.regFee }) + (d ? ' ' + t('Due {date}.', { date: d }) : '');
-    // A paused member usually owes a contribution too: show it here as well, with the total, so they pay both at once.
-    if (owedCalls.length) {
-      const sum = owedCalls.reduce((a, c) => a + Number(c.amount || SOC.levy || 0), 0);
-      text += ' ' + (owedCalls.length === 1 ? t('Also R{amount} for the late {who}.', { amount: sum, who: owedCalls[0].person }) : t('Also {n} contributions, R{amount}.', { n: owedCalls.length, amount: sum }))
-        + ' ' + t('Total: R{amount}.', { amount: sum + Number(SOC.regFee || 0) });
-    }
-  } else if (owedCalls.length) { const c = owedCalls[0], d = day(c.due); text = t('R{amount} contribution for the late {who}.', { amount: c.amount || SOC.levy, who: c.person }) + (d ? ' ' + t('Due {date}.', { date: d }) : '') + (owedCalls.length > 1 ? ' ' + t('And {n} more.', { n: owedCalls.length - 1 }) : ''); }
-  if (!text) { box.classList.add('hide'); return; }
-  box.innerHTML = `<p>${esc(text)}</p><button class="btn" type="button" data-go="pay">Pay now</button>`;
-  box.classList.remove('hide');
+/** Payment numbers waiting for an admin's check, by what they pay ('REG', 'L-…'): those are not owed again. */
+function pendingItems(payments) {
+  const pending = new Set();
+  payments.forEach((p) => { if (p.status === 'to-check') (p.items || []).forEach((n) => pending.add(n)); });
+  return pending;
 }
-/** The latest payment's state, as the second line of the status card, so members can see it arrived (and do not send it again). */
+/**
+ * What this member owes now, in the order a payment pays it: the registration fee, then each contribution, oldest first, less
+ * what was already part-paid. Home's card and the Pay screen both use this, so they always show the same amount.
+ */
+function owedNow(pending) {
+  const partOf = (no) => Math.max(0, Number((ME.part || {})[no] || 0));
+  const out = [];
+  if (Number(SOC.regFee) > 0 && ME.status === 'active' && (ME.regFee || {}).status !== 'paid' && !pending.has('REG')) {
+    out.push({ no: 'REG', amount: Number(SOC.regFee) - partOf('REG'), full: Number(SOC.regFee), part: partOf('REG'), due: (ME.regFee || {}).due });
+  }
+  ACCT.calls.slice().sort((a, b) => (ms(a.openedAt) - ms(b.openedAt)) || String(a.id).localeCompare(String(b.id))).forEach((c) => {
+    const full = Number(c.amount || SOC.levy);
+    if (!(ME.calls || {})[c.id] && !pending.has(c.id) && ME.status === 'active') out.push({ no: c.id, person: c.person || '', amount: full - partOf(c.id), full, part: partOf(c.id), due: c.due });
+  });
+  return out;
+}
+/** Where this member stands, from what loadAcct loaded (no extra server call). */
+function homeState() {
+  const pending = pendingItems(ACCT.payments);
+  const fee = Number(SOC.regFee) > 0 && ME.status === 'active';
+  const paid = (ME.regFee || {}).status === 'paid';
+  const owed = owedNow(pending);
+  const regDue = msOf((ME.regFee || {}).due);
+  return {
+    pending, fee, paid, owed, total: owed.reduce((n, o) => n + o.amount, 0),
+    live: (ME.family || []).filter((p) => !p.deceasedAt).length,
+    paused: fee && !paid && regDue > 0 && regDue < Date.now(), // the registration fee is late: membership paused
+    hold: !!(ME.onHold && ME.onHold.since), // a contribution was not paid in time: the family's support is on hold
+    levy: Number(SOC.levy || 0), credit: Number(ME.credit || 0),
+    payments: ACCT.payments.slice().sort((a, b) => ms(b.receivedAt) - ms(a.receivedAt)),
+  };
+}
+const shortDay = (v) => (msOf(v) ? new Date(msOf(v)).toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' }) : '');
+/** Money paid ahead, in one line (empty when there is none). */
+function aheadLine(s) {
+  if (!(s.credit > 0)) return '';
+  const n = s.levy > 0 ? Math.floor(s.credit / s.levy) : 0;
+  return n > 1 ? t('You have R{amount} paid ahead. It pays your next {n} contributions.', { amount: s.credit, n })
+    : n === 1 ? t('You have R{amount} paid ahead. It pays your next contribution.', { amount: s.credit })
+      : t('You have R{amount} paid ahead for your next contribution.', { amount: s.credit });
+}
+/**
+ * The one status card at the top of Home (2.11.0). It replaces the Pay-now box, the "Contributions: N to pay" row, the number on
+ * the Pay tile and the Pay-ahead box. It always tells the truth about the waiting list, a paused membership, support on hold and
+ * when support starts, and says a sent payment arrived (so it is not sent again).
+ */
+function homeCard(s) {
+  const payLine = payStatLine(s.payments);
+  if (ME.status === 'waiting') return `<p class="st wait">${esc(t('You are on the waiting list. An admin will let you know when a place opens.'))}</p>`;
+  const holdTxt = !s.hold ? '' : s.pending.has(ME.onHold.callId) ? t('Your family’s support is on hold. It switches back on when an admin confirms your payment.')
+    : t('Your family’s support is on hold because a contribution is not paid yet. Pay it to switch your support back on.');
+  const pausedTxt = !s.paused ? '' : t('Your membership is paused.') + ' ' + (s.pending.has('REG')
+    ? t('Thank you, your registration fee is being checked. An admin will reactivate you once it is confirmed.')
+    : t('The registration fee was due by {date}. An admin will reactivate you once it is checked.', { date: shortDay(ME.regFee.due) }));
+  if (s.owed.length) {
+    const lines = s.owed.map((o) => {
+      const due = msOf(o.due), when = !due ? '' : ' · ' + (due < Date.now() ? t('was due {date}', { date: shortDay(o.due) }) : t('pay by {date}', { date: shortDay(o.due) }));
+      const what = o.no === 'REG' ? t('Registration fee') : t('for the late {name}', { name: mask(o.person) || o.no });
+      const part = o.part > 0 ? ` (${t('R{n} already paid', { n: o.part })})` : '';
+      return `<div class="ln"><b>R${esc(o.amount)}</b><span>${esc(what + when + part)}</span></div>`;
+    }).join('');
+    // Why it matters, in this member's case: paused, on hold, support not started yet, or keep support on.
+    const why = [pausedTxt, holdTxt].filter(Boolean);
+    if (!why.length) why.push(s.fee && !s.paid ? t('Support starts when an admin confirms your registration fee.') : t('Pay by the date so your family’s support stays on.'));
+    return `<div class="owecard" id="owecard"><p class="big">${esc(t('You owe R{amount}', { amount: s.total }))}</p>${lines}`
+      + `<button class="btn" type="button" data-go="pay">${esc(t('Pay R{amount} now', { amount: s.total }))}</button>`
+      + why.map((x) => `<p class="sm">${esc(x)}</p>`).join('') + (payLine ? `<p class="sm">${payLine}</p>` : '') + '</div>';
+  }
+  const ahead = aheadLine(s), extra = (payLine ? `<span class="st-pay wait">${payLine}</span>` : '') + (ahead ? `<span class="st-pay">${esc(ahead)}</span>` : '');
+  if (pausedTxt || holdTxt) return `<div class="st paused">${esc([pausedTxt, holdTxt].filter(Boolean).join(' '))}${extra}</div>`;
+  const need = [];
+  if (s.fee && !s.paid) need.push(s.pending.has('REG') ? 'wait for your registration fee to be checked' : 'pay the registration fee');
+  if (!s.live) need.push('register your family list');
+  if (need.length) return `<div class="st todo">${esc(t('To be fully active: {things}.', { things: need.map((x) => t(x)).join(' ' + t('and') + ' ') }))}${extra}</div>`;
+  return `<div class="okcard" id="okcard"><p class="big">✓ ${esc(t('All paid. Your family is supported.'))}</p>${payLine ? `<p>${payLine}</p>` : ''}${ahead ? `<p>${esc(ahead)}</p>` : ''}</div>`;
+}
+/** The account checklist: a row only while something is missing (the registration fee, the family list). */
+function checklist(s) {
+  const row = (ok, label, text) => `<div class="ar ${ok ? 'yes' : 'todo'}"><span class="ai" aria-hidden="true">${ok ? '✓' : '!'}</span><span class="al">${esc(t(label))}</span><b>${esc(t(text))}</b></div>`;
+  const rows = [];
+  if (s.fee && !s.paid) rows.push(s.pending.has('REG') ? row(true, 'Registration fee', 'Being checked') : row(false, 'Registration fee', 'Not paid yet'));
+  if (!s.live && ME.status === 'active') rows.push(row(false, 'Family list', 'Not registered yet'));
+  return rows.join('');
+}
+/** The latest payment's state, so members can see it arrived (and do not send it again). Plain text with a class, inside the card. */
 function payStatLine(all) {
   const wait = all.find((p) => p.status === 'to-check');
   const done = all.find((p) => p.status === 'confirmed' && Date.now() - ms(p.decidedAt) < 7 * 864e5);
@@ -251,7 +292,7 @@ function payStatLine(all) {
   const text = wait && wait.held ? t('Payment {no} (R{amount}) arrived. It looks like another payment of yours, so an admin is checking both. You do not need to send it again.', { no: p.no, amount: p.amount })
     : wait ? t('Payment {no} (R{amount}) arrived and is being checked. You do not need to send it again.', { no: p.no, amount: p.amount })
     : t('Thank you! Payment {no} (R{amount}) is confirmed.', { no: p.no, amount: p.amount });
-  return `<span class="st-pay ${wait ? 'wait' : 'ok'}">${esc(text)}</span>`;
+  return esc(text);
 }
 /** A small count on a home tile when something needs doing. */
 function nudge(id, n) {
@@ -570,17 +611,25 @@ $('b-jn-in').onclick = async () => {
 
 /* ---------- Pay ---------- */
 let OWED = [];
-/** Where each payment is: Sent -> Being checked -> Confirmed (the newest three). */
-function trackHtml(list) {
-  const recent = list.filter((p) => ['to-check', 'confirmed', 'rejected'].includes(p.status)).sort((a, b) => ms(b.receivedAt) - ms(a.receivedAt)).slice(0, 3);
-  if (!recent.length) return '';
-  const card = (p) => {
-    const st = p.status === 'confirmed' ? 3 : 2, bad = p.status === 'rejected';
-    const what = (p.items || []).map((n) => (n === 'REG' ? 'Registration fee' : /^ADV[1-6]$/.test(n) ? `${n[3]} contribution${n[3] > 1 ? 's' : ''} paid in advance` : n)).join(', ');
-    const steps = ['Sent', 'Being checked', 'Confirmed'].map((t, i) => `<li class="${bad ? '' : i + 1 < st ? 'done' : i + 1 === st ? (st === 3 ? 'done' : 'now') : ''}"><i></i>${t}</li>`).join('');
-    return `<div class="trk"><div class="th"><b>${esc(p.no)}</b> · R${esc(p.amount)} · ${esc(what)}</div>${bad ? '<p class="err" style="display:block;margin:8px 0 0">This payment was not accepted. Please speak to an admin.</p>' : `<ol class="steps">${steps}</ol>`}</div>`;
-  };
-  return '<h2 class="sech" style="margin-top:6px">My payments</h2>' + card(recent[0]) + `<button class="link inl" type="button" data-go="history">${esc(t('All my payments ({n})', { n: list.length }))}</button>`;
+/**
+ * Pay > Your payments (2.11.0; was the My payments tile, the "All my payments" link on Home and the tracker at the top of Pay):
+ * the newest payment with where it is (Sent, Being checked, Confirmed), the two before it, and "See all" for every payment.
+ */
+function paymentsBox(all) {
+  const head = `<h2 class="sech">${esc(t('Your payments'))}</h2>`;
+  if (!all.length) return head + `<p class="hint">${esc(t('No payments yet.'))}</p>`;
+  const first = all.find((p) => !p.credit && ['to-check', 'confirmed', 'rejected'].includes(p.status));
+  const rest = all.filter((p) => p !== first).slice(0, first ? 2 : 3);
+  const shown = rest.length + (first ? 1 : 0);
+  return head + (first ? trackCard(first) : '') + (rest.length ? `<div class="plist">${rest.map(payRow).join('')}</div>` : '')
+    + (all.length > shown ? `<button class="link inl" type="button" data-go="history">${esc(t('See all {n} payments', { n: all.length }))}</button>` : '')
+    + (Number(ME.credit) > 0 ? `<p class="hint">${esc(t('Paid ahead: R{amount}', { amount: ME.credit }))}. ${esc(t('Money paid ahead pays your next contributions by itself.'))}</p>` : '');
+}
+/** One payment with its steps: Sent -> Being checked -> Confirmed. */
+function trackCard(p) {
+  const st = p.status === 'confirmed' ? 3 : 2, bad = p.status === 'rejected';
+  const steps = [t('Sent'), t('Being checked'), t('Confirmed')].map((x, i) => `<li class="${bad ? '' : i + 1 < st ? 'done' : i + 1 === st ? (st === 3 ? 'done' : 'now') : ''}"><i></i>${esc(x)}</li>`).join('');
+  return `<div class="trk"><div class="th"><b>${esc(p.no)}</b> · R${esc(p.amount)} · ${esc(forTxt(p))}</div>${bad ? `<p class="err" style="display:block;margin:8px 0 0">${esc(t('This payment was not accepted. Please speak to an admin.'))}</p>` : `<ol class="steps">${steps}</ol>`}</div>`;
 }
 const partTxt = (o) => (o.part > 0 ? ` <span class="muted">(${esc(t('R{n} already paid', { n: o.part }))})</span>` : '');
 let ROOM = 0;
@@ -619,37 +668,26 @@ async function renderPay() {
   if (SHARED) usePick('pay', SHARED); // a proof shared from the banking app or WhatsApp
   busy(true);
   try {
-    const [calls, mine] = await Promise.all([
-      getDocs(query(collection(db, `societies/${SID}/calls`), where('open', '==', true))),
-      getDocs(query(collection(db, `societies/${SID}/payments`), where('bp', '==', ME.bp))),
-    ]);
-    const pending = new Set(), pendNos = [];
-    mine.docs.forEach((d) => { const p = d.data(); if (p.status === 'to-check') { (p.items || []).forEach((n) => pending.add(n)); pendNos.push(p.no); } });
-    OWED = [];
-    // Part payments already confirmed (a short payment stays unpaid until topped up): only the rest is still to pay.
-    const partOf = (no) => Math.max(0, Number((ME.part || {})[no] || 0));
+    await loadAcct();
+    const pending = pendingItems(ACCT.payments), pendNos = ACCT.payments.filter((p) => p.status === 'to-check').map((p) => p.no);
     // Credit that payments waiting for a check would add (their stored plan, or ADVn for older ones): at most 6 contributions held.
     const levy = Number(SOC.levy || 0), paused = ME.status === 'active' && Number(SOC.regFee) > 0 && SOC.regFeeLive !== false && (ME.regFee || {}).status !== 'paid' && (ME.regFee || {}).due && ME.regFee.due.toMillis && ME.regFee.due.toMillis() < Date.now();
-    const waitingCredit = mine.docs.reduce((t, d) => { const p = d.data(); if (p.status !== 'to-check') return t; return t + (p.plan ? Number(p.plan.credit || 0) : (p.items || []).filter((x) => /^ADV[1-6]$/.test(x)).reduce((a, x) => a + Number(x[3]) * levy, 0)); }, 0);
+    const waitingCredit = ACCT.payments.reduce((t, p) => { if (p.status !== 'to-check') return t; return t + (p.plan ? Number(p.plan.credit || 0) : (p.items || []).filter((x) => /^ADV[1-6]$/.test(x)).reduce((a, x) => a + Number(x[3]) * levy, 0)); }, 0);
     ROOM = levy > 0 && ME.status === 'active' ? Math.max(0, 6 * levy - Number(ME.credit || 0) - waitingCredit) : 0;
     const canAhead = ROOM >= levy && levy > 0 && !paused;
-    if (Number(SOC.regFee) > 0 && ME.status === 'active' && (ME.regFee || {}).status !== 'paid' && !pending.has('REG')) {
-      const due = (ME.regFee || {}).due, ms = due && due.toMillis ? due.toMillis() : 0;
-      const when = ms ? new Date(ms).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' }) : '';
-      OWED.push({ no: 'REG', label: 'Once-off registration fee' + (when ? (ms < Date.now() ? ` (was due by ${when})` : ` (pay by ${when})`) : ''), amount: Number(SOC.regFee) - partOf('REG'), part: partOf('REG') });
-    }
-    // Oldest contribution first: the order the money pays them in (the server's rule).
-    keptOwing().concat(calls.docs.map((d) => ({ id: d.id, ...d.data() })).filter((c) => !(ME.arrears || {})[c.id] && joinedInTime(c))).sort((a, b) => (ms(a.openedAt) - ms(b.openedAt)) || String(a.id).localeCompare(String(b.id))).forEach((c) => {
-      const full = Number(c.amount || SOC.levy);
-      if (!(ME.calls || {})[c.id] && !pending.has(c.id) && ME.status === 'active') OWED.push({ no: c.id, person: c.person || '', label: `Bereavement contribution for the late ${c.person}`, amount: full - partOf(c.id), full, part: partOf(c.id) });
+    // What is owed, oldest first (the order the money pays it, the server's rule): the same list as Home's card.
+    OWED = owedNow(pending).map((o) => {
+      if (o.no !== 'REG') return { ...o, label: `Bereavement contribution for the late ${o.person}` };
+      const due = msOf(o.due), when = due ? new Date(due).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+      return { ...o, label: 'Once-off registration fee' + (when ? (due < Date.now() ? ` (was due by ${when})` : ` (pay by ${when})`) : '') };
     });
-    OWED.forEach((o) => { if (o.no === 'REG') o.full = Number(SOC.regFee); });
     // What they owe, as a list (no ticks): the amount they type pays it in this order.
     $('pay-owed').innerHTML = OWED.map((o) => `<p class="oneowe"><span class="amt">R${esc(o.amount)}</span> · <span>${esc(o.label)}</span>${partTxt(o)}</p>`).join('');
     $('pay-uptodate').classList.toggle('hide', !(OWED.length === 0 && canAhead));
     $('pay-uptodate').textContent = t('You are up to date.') + ' ' + t('Pay ahead so you do not have to pay each time someone passes away.');
     $('pay-none').classList.toggle('hide', OWED.length > 0 || canAhead);
-    $('pay-track').innerHTML = trackHtml(mine.docs.map((d) => d.data()));
+    $('pay-oweh').classList.toggle('hide', !OWED.length);
+    $('pay-mine').innerHTML = paymentsBox(historyList());
     // On hold: say so here too. If the payment for it is already sent, support comes back when an admin confirms it.
     const hold = ME.onHold && ME.onHold.since;
     $('pay-hold').classList.toggle('hide', !hold);
@@ -761,6 +799,33 @@ function renderReport() {
   if (!$('rep-cell').value) $('rep-cell').value = ME.cell || '';
   if (!$('rep-name').value) $('rep-name').value = `${ME.name} ${ME.surname}`;
   repGo(1);
+  paintMyRequests();
+}
+/**
+ * Report a death > Your requests (2.11.0): how each of this member's own requests is going, without typing a number. The server
+ * (memberRequests) sends only this member's requests and only safe fields. "Check a request with its number" stays in Help.
+ */
+let REQ_SEQ = 0;
+async function paintMyRequests() {
+  const box = $('rep-mine'), seq = ++REQ_SEQ;
+  let list = [];
+  try { list = (await call('memberRequests', {})).requests || []; } catch { list = []; } // no signal: the form still works
+  if (seq !== REQ_SEQ) return; // the screen was opened again meanwhile
+  box.classList.toggle('hide', !list.length); $('rep-newh').classList.toggle('hide', !list.length);
+  box.innerHTML = list.length ? `<h2 class="sech">${esc(t('Your requests'))}</h2>` + list.map(requestCard).join('') : '';
+}
+function requestCard(r) {
+  const now = { pending: 2, approved: 3, paid: 5 }[r.status] || 0; // the step happening now (5: every step done)
+  const bad = r.status === 'rejected' || r.status === 'disputed';
+  const steps = [t('Received'), t('Checked'), t('Members paying'), t('Family receives')]
+    .map((x, i) => `<li class="${i + 1 < now ? 'done' : i + 1 === now ? 'now' : ''}"><i></i>${esc(x)}</li>`).join('');
+  const due = msOf(r.due), day = (v) => shortDay(v);
+  const hint = r.status === 'pending' ? t('Our admins are checking it and will phone you.')
+    : r.status === 'approved' ? (due > Date.now() ? t('Members pay by {date}. An admin will phone you when the money is sent.', { date: day(r.due) }) : t('An admin will phone you when the money is sent.'))
+      : r.status === 'paid' ? (r.amount > 0 && msOf(r.paid) ? t('The family received R{amount} on {date}.', { amount: r.amount, date: day(r.paid) }) : t('The family has been paid.'))
+        : r.status === 'rejected' ? t('Not approved. An admin will contact you to explain.') : t('On hold. An admin will contact you.');
+  const who = r.person ? ' · ' + t('for the late {name}', { name: r.person }) : '';
+  return `<div class="trk steps4"><div class="th"><b>${esc(r.no)}</b>${esc(who)}</div>${bad ? '' : `<ol class="steps">${steps}</ol>`}</div><p class="hint">${esc(hint)}</p>`;
 }
 $('rep-next1').onclick = () => { if (!repWho()) return fail('e-rep1', new Error(t('Please choose the person who passed away.'))); repGo(2); };
 $('rep-next2').onclick = () => {
@@ -800,31 +865,36 @@ document.querySelectorAll('input[name="rep-when"]').forEach((r) => r.addEventLis
 }));
 $('rep-dod').addEventListener('change', () => { $('rep-echo').textContent = dodWords(); });
 
-/* ---------- My payments: every payment, newest first, and the credit paid ahead ---------- */
-async function renderHistory() {
-  $('hist-who').textContent = `${ME.bp} · ${mask(ME.name + ' ' + ME.surname)}`;
-  $('hist-list').innerHTML = ''; $('hist-credit').innerHTML = '';
-  busy(true);
-  try { await loadAcct(); } catch (e) { $('hist-list').innerHTML = `<p class="err">${esc(e.message || String(e))}</p>`; return; } finally { busy(false); }
-  // Contributions paid from money paid ahead are listed with the payments too, dated when the credit was used.
+/** Every payment, newest first, with the contributions paid from money paid ahead (dated when the credit was used). Needs loadAcct. */
+function historyList() {
   const used = (id) => (ME.creditLog || []).find((c) => c.amount < 0 && c.reason === `Used for ${id}`);
   const fromCredit = Object.entries(ME.calls || {}).filter(([, v]) => v === 'credit').map(([id]) => {
     const u = used(id), at = u ? u.at : null;
     return { no: id, amount: u ? Math.abs(u.amount) : Number(SOC.levy || 0), credit: true, status: 'confirmed', receivedAt: at, paidOn: ms(at) ? new Date(ms(at)).toISOString().slice(0, 10) : '' };
   });
-  const all = ACCT.payments.concat(fromCredit).sort((a, b) => ms(b.receivedAt) - ms(a.receivedAt));
-  const label = { 'to-check': 'Being checked', confirmed: 'Confirmed', rejected: 'Not accepted' };
-  const forTxt = (p) => (p.items || []).map((n) => (n === 'REG' ? t('Registration fee') : /^ADV[1-6]$/.test(n) ? t(n[3] > 1 ? '{n} contributions in advance' : '{n} contribution in advance', { n: n[3] }) : n)).join(', ');
-  // A payment that was not the exact amount: what is still to pay (a short payment), or the extra kept as credit.
-  const appliedTxt = (p) => {
-    const a = p.status === 'confirmed' && p.applied; if (!a) return '';
-    const bits = Object.values(a.short || {}).filter((v) => v > 0).map((v) => t('R{n} still to pay', { n: v }));
-    if (a.credit > 0) bits.push(t('R{n} kept as credit', { n: a.credit }));
-    return bits.length ? ' · ' + bits.join(' · ') : '';
-  };
-  // A stacked list, not a table: a table squeezes the columns on a phone (and more so with large text), so words broke mid-word.
+  return ACCT.payments.concat(fromCredit).sort((a, b) => ms(b.receivedAt) - ms(a.receivedAt));
+}
+/** What a payment was for, in words. */
+const forTxt = (p) => (p.items || []).map((n) => (n === 'REG' ? t('Registration fee') : /^ADV[1-6]$/.test(n) ? t(n[3] > 1 ? '{n} contributions in advance' : '{n} contribution in advance', { n: n[3] }) : n)).join(', ');
+/** A payment that was not the exact amount: what is still to pay (a short payment), or the extra kept as credit. */
+function appliedTxt(p) {
+  const a = p.status === 'confirmed' && p.applied; if (!a) return '';
+  const bits = Object.values(a.short || {}).filter((v) => v > 0).map((v) => t('R{n} still to pay', { n: v }));
+  if (a.credit > 0) bits.push(t('R{n} kept as credit', { n: a.credit }));
+  return bits.length ? ' · ' + bits.join(' · ') : '';
+}
+const PAY_LABEL = { 'to-check': 'Being checked', confirmed: 'Confirmed', rejected: 'Not accepted' };
+/** One payment as a stacked row, not a table: a table squeezes the columns on a phone (and more so with large text). */
+const payRow = (p) => `<div class="prow"><div class="pl"><b>${esc(p.no)}</b><b class="pamt">R${esc(p.amount)}</b></div><div class="pfor">${esc(p.credit ? t('Contribution {id}', { id: p.no }) : forTxt(p))}${appliedTxt(p)}${p.recordedBy ? ' · ' + esc(t('An admin recorded it for you')) : ''}</div><div class="pl"><span class="muted">${esc(p.paidOn || '')}</span><span class="pst ${esc(p.status)}">${esc(p.credit ? t('Paid from money paid ahead') : p.status === 'to-check' && p.held ? t('Being checked with your other payment') : t(PAY_LABEL[p.status] || sc(p.status)))}</span></div></div>`;
+/* ---------- Every payment (Pay > "See all"; the old "history" screen name still opens it) ---------- */
+async function renderHistory() {
+  $('hist-who').textContent = `${ME.bp} · ${mask(ME.name + ' ' + ME.surname)}`;
+  $('hist-list').innerHTML = ''; $('hist-credit').innerHTML = '';
+  busy(true);
+  try { await loadAcct(); } catch (e) { $('hist-list').innerHTML = `<p class="err">${esc(e.message || String(e))}</p>`; return; } finally { busy(false); }
+  const all = historyList();
   $('hist-list').innerHTML = all.length
-    ? `<div class="plist">${all.map((p) => `<div class="prow"><div class="pl"><b>${esc(p.no)}</b><b class="pamt">R${esc(p.amount)}</b></div><div class="pfor">${esc(p.credit ? t('Contribution {id}', { id: p.no }) : forTxt(p))}${appliedTxt(p)}${p.recordedBy ? ' · ' + esc(t('An admin recorded it for you')) : ''}</div><div class="pl"><span class="muted">${esc(p.paidOn || '')}</span><span class="pst ${esc(p.status)}">${esc(p.credit ? t('Paid from money paid ahead') : p.status === 'to-check' && p.held ? t('Being checked with your other payment') : t(label[p.status] || sc(p.status)))}</span></div></div>`).join('')}</div>`
+    ? `<div class="plist">${all.map(payRow).join('')}</div>`
     : `<div class="empty"><span class="eic" aria-hidden="true"><svg class="i"><use href="#i-receipt"/></svg></span><p>${esc(t('No payments yet.'))}</p><button class="btn btn2" type="button" data-go="pay">${esc(t('Pay a contribution'))}</button></div>`;
   const cl = (ME.creditLog || []).slice().reverse();
   if (cl.length || Number(ME.credit) > 0) {
@@ -932,9 +1002,16 @@ $('inst-go').onclick = async () => {
   if (DEFER) { DEFER.prompt(); await DEFER.userChoice.catch(() => {}); DEFER = null; $('inst').classList.add('hide'); return; }
   const h = $('inst-help'); h.textContent = /iphone|ipad|ipod/i.test(navigator.userAgent) ? t('On an iPhone: tap the Share button in Safari, then “Add to Home Screen”.') : t('In Chrome: tap the menu (three dots, top right), then “Add to Home screen” or “Install app”.'); h.classList.remove('hide');
 };
-window.addEventListener('appinstalled', () => { $('inst').classList.add('hide'); $('tile-inst').classList.add('hide'); });
-// Always there under "Other help" until the app is on the home screen: the browser does not always offer it (and never on an iPhone).
-if (!standalone()) $('tile-inst').classList.remove('hide');
+window.addEventListener('appinstalled', () => { ['inst', 'tile-inst', 'me-inst', 'me-inst-help'].forEach((id) => $(id).classList.add('hide')); });
+// Always offered until the app is on the home screen (the browser does not always offer it, and never on an iPhone): under
+// "Other help" when signed out, and in My details when signed in (2.11.0: signed-in members see five tiles and no Other help).
+if (!standalone()) { $('tile-inst').classList.remove('hide'); $('me-inst').classList.remove('hide'); }
+$('me-inst').onclick = async () => {
+  if (DEFER) { DEFER.prompt(); await DEFER.userChoice.catch(() => {}); DEFER = null; return; }
+  const h = $('me-inst-help');
+  h.textContent = /iphone|ipad|ipod/i.test(navigator.userAgent) ? t('On an iPhone: tap the Share button in Safari, then “Add to Home Screen”.') : t('In Chrome: tap the menu (three dots, top right), then “Add to Home screen” or “Install app”.');
+  h.classList.remove('hide');
+};
 $('tile-inst').onclick = async () => {
   if (DEFER) { DEFER.prompt(); await DEFER.userChoice.catch(() => {}); DEFER = null; return; }
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
@@ -989,8 +1066,6 @@ try {
     needMember('pay').catch((e) => alertBox(e));
   } catch { /* stay on the start page */ }
 })();
-
-$('hello-x').onclick = () => { $('hello').classList.add('hide'); try { sessionStorage.setItem('bp-hello-x', '1'); } catch { /* ignore */ } };
 
 { const c = document.querySelector('.copy'); if (c) c.append(` Version ${VERSION}`); }
 

@@ -2,6 +2,25 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.11.0] - 2026-12-08
+
+Member: one card, five tiles. The last of three small releases that make both sites simpler. Signed-out members see the same page as in 2.9.0.
+
+### Changed
+- **Home (signed in)** says "Sawubona, {name}" and shows one card: **You owe R…** with each thing owed (the registration fee, each contribution "for the late …" with its date) and one **Pay R… now** button, or a calm **All paid. Your family is supported.** card. It keeps saying when support is paused or on hold, when support starts, a payment being checked, and money paid ahead. The registration fee and family list rows show only while one of them is missing. Then the admins' notice, then five tiles: **Pay** (dark when something is owed), **My family**, **Report a death**, **Help** and **My details**, with the same icons and colours.
+- **Pay** has **Your payments** under the steps: the newest payments with where each one is, and "See all" for the full list. The "What you owe" total is worked out the same way as on Home.
+- **Report a death** shows **Your requests** at the top: each request the member reported, with four steps (Received, Checked, Members paying, Family receives) and their dates, then "Report a new death". "Check a request with its number" stays in Help, for families who are not signed in.
+- **My details** has **Add to home screen** for signed-in members.
+
+### Removed
+- The Pay-now box, the "Contributions: N to pay" row, the number on the Pay tile and the Pay-ahead box on Home (all in the one card now), the "Other help" tiles for signed-in members (Help and My details are tiles), and the My payments tile (it is in Pay). Old links still work: `history`, `/?go=pay`, `/?bp=` and sign-in links open the same place, and Back from all payments returns to Pay.
+
+### Notes
+- New server action **`memberRequests`**: a signed-in member gets their own support requests only (found by the BP number in their sign-in, whatever the page sends), at most 20, newest first, with only the request number, where it is, the step dates, the amount the family received and the first name of the person who passed away. No ID number, cellphone, certificate, notes or bank details. A super admin viewing as the member sees the same (read only).
+- Members can no longer read support request documents through `read` (it returned the whole request, their own only). `memberRequests` is the only way now. Tests show a member cannot see another member's requests.
+- Screen names are unchanged, so `VIEW_SCREENS` is unchanged.
+- New member text has isiZulu, isiXhosa, Sesotho and Setswana drafts for a first-language check.
+
 ## [2.10.0] - 2026-12-07
 
 Admin: one place per job. The second of three small releases that make both sites simpler. Admin only: the member page is unchanged.
