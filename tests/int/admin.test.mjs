@@ -105,7 +105,7 @@ test('support request: approve opens a contribution; a different admin pays; 48-
   const ok = { sid: SID, no: requestNo, status: 'approved', phoned: true, idNumber: '8001015009087', certName: 'Sipho Bongani Testone' };
   assert.match(await errOf(A.call('adminUpdateRequest', ok)), /death certificate number/);
   // 2.7.0: the joining fee was confirmed after the date of death (a ✗): one admin writes why, a different full admin approves too.
-  assert.match(await errOf(A.call('adminUpdateRequest', { ...ok, certNo: 'B 1234567' })), /1 ✗\. Write why/);
+  assert.match(await errOf(A.call('adminUpdateRequest', { ...ok, certNo: 'B 1234567' })), /1 warning\. Write why/);
   const first = await A.call('adminUpdateRequest', { ...ok, certNo: 'B 1234567', reason: 'Fee was paid in time, confirmed late' });
   assert.deepStrictEqual([first.second, first.callId], [true, undefined]);
   assert.match(first.warns.join(' '), /Joining fee was confirmed after the date of death/);

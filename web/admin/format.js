@@ -1,9 +1,12 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // Plain text and date formatting for the admin pages (no page or server access), split out of app.js.
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-export const fmtDate = (v) => { const d = v && v.toDate ? v.toDate() : v ? new Date(v) : null; return d && !isNaN(d) ? d.toLocaleDateString('en-ZA', { day: 'numeric', month: 'short', year: 'numeric' }) : ''; };
-export const fmtWhen = (v) => { const d = v && v.toDate ? v.toDate() : v ? new Date(v) : null; return d && !isNaN(d) ? d.toLocaleString('en-ZA', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''; };
-export const R = (n) => 'R' + Number(n || 0).toLocaleString('en-ZA');
+// Dates and amounts read the same on both sites (fmt.js, shared): "Tue, 8 Dec", "Tue, 8 Dec, 08:33", "R1 500".
+import { fmtDay, fmtWhen as when, fmtMonth, rand } from './fmt.js';
+export const fmtDate = (v) => fmtDay(v);
+export const fmtWhen = (v) => when(v);
+export { fmtMonth };
+export const R = (n) => rand(n);
 export const itemText = (it) => (it === 'REG' ? 'Registration fee' : /^ADV[1-6]$/.test(it) ? `${it[3]} contribution${it[3] > 1 ? 's' : ''} paid in advance` : 'Contribution ' + it);
 export const wa = (cell, msg) => { const c = String(cell || '').replace(/\D/g, ''); return c.length === 10 ? 'https://wa.me/27' + c.slice(1) + '?text=' + encodeURIComponent(msg) : ''; };
 export const first = (n) => String(n || '').split(' ')[0];

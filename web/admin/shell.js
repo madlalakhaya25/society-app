@@ -6,12 +6,18 @@ import { esc, fmtDate, fmtWhen, R, first } from './format.js';
 import { popiaView } from './app.js';
 import { $, S, sp, full } from './state.js';
 import { NAV_GROUP } from './adminnav.js';
+import { emptyState, loadingState } from './ui.js';
 import { flushUndo, todoCount, updateTitle } from './todo.js';
 
 /* ---------- plumbing ---------- */
 let ldN = 0;
 export function busy(on, t) { ldN = Math.max(0, ldN + (on ? 1 : -1)); $('loadtxt').textContent = t || 'Loading…'; $('loader').classList.toggle('hide', !ldN); }
-export function toast(m) { const t = $('toast'); t.textContent = m; t.classList.remove('hide'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.add('hide'), Math.max(3500, String(m).length * 70)); }
+// The short message that comes and goes, shaped like the message boxes (2.14.0): 'err' red (a problem), 'ok' green (done),
+// 'info' blue. Without a kind, a message that says something was done is green and anything else blue.
+const DONE = /^(saved|done|removed|approved|proof saved|copied)\b|\b(saved|added|recorded|undone|sent|received)\b/i;
+export function toast(m, kind) {
+  const t = $('toast'); t.textContent = m;
+  t.className = 'msg ' + (kind || (DONE.test(String(m)) && !/^(nothing|could not|not )/i.test(String(m)) ? 'ok' : 'info')); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.add('hide'), Math.max(3500, String(m).length * 70)); }
 export async function run(name, data, text) {
   if (text !== false) busy(true, text);
   try { return await call(name, { sid: S.sid, ...data }); }
@@ -19,7 +25,7 @@ export async function run(name, data, text) {
   finally { if (text !== false) busy(false); }
 }
 /** Background save: the screen moves on at once; a problem is shown when the server answers. */
-export function runBg(name, data, onOk, onFail) { run(name, data, false).then(onOk || (() => {}), (e) => { toast(e.message); if (onFail) onFail(e); }); }
+export function runBg(name, data, onOk, onFail) { run(name, data, false).then(onOk || (() => {}), (e) => { toast(e.message, 'err'); if (onFail) onFail(e); }); }
 /** After the slip's facts are saved: the same slip (same amount, date and minute) already on another payment, any member. */
 export const sameSlipMsg = (no, r) => (r && r.same && r.same.length ? `Same slip as ${r.same.map((x) => `${x.no} (${x.bp}, ${R(x.amount)})`).join(', ')}. Check before ${no} is confirmed.` : '');
 window.__screen = () => S.cur || '';
@@ -53,7 +59,9 @@ export function twoStep(b, fn) {
   setTimeout(() => { if (b.dataset.armed) { delete b.dataset.armed; b.textContent = t; } }, 4000);
 }
 export const kv = (pairs) => '<div class="kv">' + pairs.filter((p) => p[1] !== '' && p[1] != null && p[1] !== false).map((p) => `<b>${esc(p[0])}</b><span>${esc(p[1])}</span>`).join('') + '</div>';
-export const empty = (t) => `<div class="card empty"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg><p><b>All done.</b> ${esc(t || 'Nothing waiting here.')}</p></div>`;
+// Empty and loading: one calm style on both sites (ui.js: a round icon and one line).
+export const empty = (t) => emptyState(`<b>All done.</b> ${esc(t || 'Nothing waiting here.')}`);
+export const loading = (t) => loadingState(esc(t || 'Loading…'));
 
 /* ---------- data ---------- */
 /**
@@ -103,16 +111,16 @@ export function callRemindMsg(c, e, owes) {
   const site = (S.soc.memberUrl || '').replace(/\/$/, '');
   const list = owes && owes.length ? owes : [c];
   const pay = `Your payment reference: ${e.bp}\n${site ? `Pay here: ${site}/?go=pay` : 'Pay on the member page'}`;
-  if (list.length === 1) return `Sawubona ${first(e.n)}. A reminder from ${S.soc.name || 'the society'}: the R${c.amount} bereavement contribution for the late ${c.person} (${c.id}) is due.\n\n${pay}\n\nTip: you can pay ahead for up to 6 contributions in the app, and they are paid for you automatically.\n\nThank you!`;
+  if (list.length === 1) return `Sawubona ${first(e.n)}. A reminder from ${S.soc.name || 'the society'}: the ${R(c.amount)} bereavement contribution for the late ${c.person} (${c.id}) is due.\n\n${pay}\n\nTip: you can pay ahead for up to 6 contributions in the app, and they are paid for you automatically.\n\nThank you!`;
   const total = list.reduce((t, x) => t + Number(x.amount || 0), 0), old = list[0];
-  return `Sawubona ${first(e.n)}. A reminder from ${S.soc.name || 'the society'}: you owe ${list.length} contributions.\n\n${list.map((x) => `• R${x.amount} for the late ${x.person} (${x.id})`).join('\n')}\n\nTotal: R${total}. A payment pays the oldest one first: R${old.amount} pays ${old.id} for the late ${old.person}.${e.hold ? `\nYour family's support is on hold until ${old.id} is paid.` : ''}\n\n${pay}\n\nThank you!`;
+  return `Sawubona ${first(e.n)}. A reminder from ${S.soc.name || 'the society'}: you owe ${list.length} contributions.\n\n${list.map((x) => `• ${R(x.amount)} for the late ${x.person} (${x.id})`).join('\n')}\n\nTotal: ${R(total)}. A payment pays the oldest one first: ${R(old.amount)} pays ${old.id} for the late ${old.person}.${e.hold ? `\nYour family's support is on hold until ${old.id} is paid.` : ''}\n\n${pay}\n\nThank you!`;
 }
 /** Contributions still open that opened before this one (oldest first): members who owe them pay those first. */
 const olderOpen = (c) => (S.openOldest || []).filter((x) => x.id !== c.id && (x.openedAt && x.openedAt.toMillis ? x.openedAt.toMillis() : 0) < (c.openedAt && c.openedAt.toMillis ? c.openedAt.toMillis() : Infinity));
 /** WhatsApp text for the members' group when a contribution opens. */
 export function groupMsg(c) {
   const site = (S.soc.memberUrl || '').replace(/\/$/, '');
-  return `${S.soc.name || 'Busizwe Phuthuma'}: With sadness we share that our member ${c.member || ''}${c.bp ? ` (${c.bp})` : ''} has lost ${c.person}, who passed away on ${fmtDate(c.dateOfDeath) || c.dateOfDeath || ''}. The death has been verified by our admins.\n\nPlease pay your R${c.amount} contribution (${c.id}) by ${fmtWhen(c.due)}.${olderOpen(c).length ? ` If you have not yet paid ${olderOpen(c).map((x) => `${x.id} for the late ${x.person}`).join(' or ')}, you now owe R${olderOpen(c).reduce((t, x) => t + Number(x.amount || 0), 0) + Number(c.amount || 0)}: a payment pays the oldest contribution first.` : ''} Please use your BP number as the payment reference (for example BP-0123). Pay here${site ? `: ${site}/?go=pay` : ' on the member page'}, or send your proof of payment to an admin.\n\nTip: you can pay ahead for up to 6 contributions in the app, and they are paid for you automatically.\n\nIzandla Ziyagezana. Thank you.`;
+  return `${S.soc.name || 'Busizwe Phuthuma'}: With sadness we share that our member ${c.member || ''}${c.bp ? ` (${c.bp})` : ''} has lost ${c.person}, who passed away on ${fmtDate(c.dateOfDeath) || c.dateOfDeath || ''}. The death has been verified by our admins.\n\nPlease pay your ${R(c.amount)} contribution (${c.id}) by ${fmtWhen(c.due)}.${olderOpen(c).length ? ` If you have not yet paid ${olderOpen(c).map((x) => `${x.id} for the late ${x.person}`).join(' or ')}, you now owe ${R(olderOpen(c).reduce((t, x) => t + Number(x.amount || 0), 0) + Number(c.amount || 0))}: a payment pays the oldest contribution first.` : ''} Please use your BP number as the payment reference (for example BP-0123). Pay here${site ? `: ${site}/?go=pay` : ' on the member page'}, or send your proof of payment to an admin.\n\nTip: you can pay ahead for up to 6 contributions in the app, and they are paid for you automatically.\n\nIzandla Ziyagezana. Thank you.`;
 }
 /** WhatsApp text for members after the family was paid (rule 6.2: how much was collected and how much the family received). */
 export function afterMsg(c) {

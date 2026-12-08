@@ -610,7 +610,8 @@ function thanksLink(societyName, member, payment) {
   return { name: first, wa: 'https://wa.me/27' + cell.slice(1) + '?text=' + encodeURIComponent(msg) };
 }
 
-/** The looks a society can choose as its default (the app's colours and pattern). */
-export const LOOKS = ['shweshwe', 'shweshwe-gold', 'sunrise', 'night'];
+/** The looks a society can choose as its default (the app's colours and pattern). Sunrise went in 2.14.0: a society or phone
+ *  that still has 'sunrise' saved gets Shweshwe navy (ui.js), and it can no longer be chosen. */
+export const LOOKS = ['shweshwe', 'shweshwe-gold', 'night'];
 export { pairKey, LIVE, CLAIM_MIN, claimEnd, claimState, claimBlock, SECOND_DAYS, aheadNow, secondPayments, doubleStops, doubleStopText };
 export { undoPlan, oldPlan, whenMs, possibleDoubles, sameSlip, doubleOf, doubleNote, DOUBLE_DAYS, joinedInTime, owesAtClose, feeInUse, regPaid, sameAdmin, confirmBlock, proofAddBlock, isPaused, regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestReview, certNameFits, deathReason, requestStatusText, memberRequestView, similarName, toMs, advanceCount, advanceRoom, creditRoom, overLimitNote, defaultItems, planFor, MAX_ADVANCE, allocate, ROUND, amountNote, fullyActive, saIdOk, holdsDue, thanksLink, missedWhileAway };

@@ -7,9 +7,10 @@ import { parseStatement, lineKey } from './reconcile.js';
 import { recordForm } from './record.js';
 import { todoView } from './todo.js';
 import { full, $ } from './state.js';
-import { busy, toast, view, backMoney, roster, run, kv, empty } from './shell.js';
+import { busy, toast, view, backMoney, roster, run, kv, empty, loading } from './shell.js';
 import { askSure, askText, recDeps } from './todoitems.js';
 import { downloadCsv } from './members.js';
+import { icon } from './ui.js';
 
 /** Every row of text in a statement PDF (read on this phone with pdf.js; nothing is uploaded). */
 async function pdfRows(file) {
@@ -45,7 +46,7 @@ export async function reconcileView(at) {
     <div class="card"><p>Choose the Capitec statement PDF. The app compares it with what it records, and marks the waiting payments it finds "in the bank", so To do can confirm them in one go. Nothing changes until you tap "Save this check" at the end.</p>
     <p class="muted">The statement is read on this phone. Its lines are sent to compare them with the app, and they are not saved.</p>
     <label for="mc-f" class="mini alt" style="display:inline-flex;margin-top:8px">Choose the statement PDF</label><input id="mc-f" type="file" accept="application/pdf,.pdf" class="sr-only"></div><div id="mc-out"></div>
-    <div id="dep"><div class="skel" aria-hidden="true"><i></i><i class="s"></i></div></div></section>`);
+    <div id="dep">${loading()}</div></section>`);
   depositsBox().then(() => { if (at === 'deposits' && $('dep')) $('dep').scrollIntoView({ block: 'start' }); });
   $('mc-f').onchange = async () => {
     const f = $('mc-f').files[0]; if (!f) return;
@@ -55,7 +56,7 @@ export async function reconcileView(at) {
       // Compared on the server, where the member list is (names on the statement are matched there).
       const r = await roster('reconcile', { parsed }, 'Comparing…');
       renderMoney(r.result, parsed, r.figures);
-    } catch (e) { toast(e.message); }
+    } catch (e) { toast(e.message, 'err'); }
   };
 }
 /** Groups whose lines have a known member and can be recorded straight from the statement (a different admin confirms). */
@@ -78,7 +79,7 @@ function renderMoney(res, parsed, fig) {
   const worklist = [].concat(...MC_GROUPS.map(([k, name]) => g[k].map((x) => [name, x.date, x.line, x.amount, x.bp, x.member, x.have, x.todo])));
   $('mc-out').innerHTML = `
     <h2 class="sec">The statement</h2><div class="card">${kv([['Period', `${fmtDate(res.from)} to ${fmtDate(res.to)}`], ['Balance when cover started', `${R(c.balanceAtCover)} (${fmtDate(c.coverFrom)})`], ['Balance now', R(c.closing)], ['Lines read', res.counts.lines]])}
-      ${res.counts.unread ? `<p class="err">${res.counts.unread} line(s) could not be read exactly. Check the totals against the statement.</p>` : ''}</div>
+      ${res.counts.unread ? `<p class="msg err">${res.counts.unread} line(s) could not be read exactly. Check the totals against the statement.</p>` : ''}</div>
     <h2 class="sec">Money in: bank against the app</h2><div class="card">
       ${row('Registration fees', `Bank ${R(t.bankFees)} · App ${R(t.appFees)}`, diff(t.bankFees, t.appFees))}
       ${row('Contributions (with paid ahead)', `Bank ${R(t.bankContrib)} · App ${R(t.appContrib)}`, diff(t.bankContrib, t.appContrib))}
@@ -88,7 +89,7 @@ function renderMoney(res, parsed, fig) {
       ${row('Balance when cover started', R(c.balanceAtCover), ' <span class="muted">money from before the claim</span>')}
       ${row('Registration fees in', R(c.feeAfter))}${row('Contributions in', R(c.contribAfter))}
       ${row('Money out', R(c.outAfter))}${row('Bank charges', R(c.feesAfter))}${row('Balance now', R(c.closing))}
-      ${c.outLines.length ? `<details><summary>Money out (${c.outLines.length})</summary>${c.outLines.map((x) => `<p class="muted" style="margin:6px 0">${esc(fmtDate(x.date))} · ${esc(x.desc)} · <b>${R(x.amount)}</b></p>`).join('')}</details>` : ''}</div>
+      ${c.outLines.length ? `<details><summary>Money out (${c.outLines.length})</summary>${c.outLines.map((x) => `<p class="muted" style="margin:8px 0">${esc(fmtDate(x.date))} · ${esc(x.desc)} · <b>${R(x.amount)}</b></p>`).join('')}</details>` : ''}</div>
     <h2 class="sec">The claim and the advance, from the app</h2><div class="card">
       ${calls.length ? calls.map((x) => row(`${esc(x.id)}${x.open ? ' (open)' : ''}`, `${x.paid + x.fromCredit} member${x.paid + x.fromCredit === 1 ? '' : 's'} · ${R(x.amount * (x.paid + x.fromCredit))}`, ` <span class="muted">${x.paid} paid, ${x.fromCredit} from advance</span>`)).join('') : '<p class="muted">No contributions yet.</p>'}
       ${row('Contribution money in the bank', R(t.bankContrib))}
@@ -112,22 +113,22 @@ function renderMoney(res, parsed, fig) {
       // statement is checked to carry on from this one (same balance, no days missing).
       const st = await run('adminSaveStatement', { from: res.from, to: res.to, opening: parsed.opening, closing: parsed.closing }, false).catch(() => ({ warnings: [] }));
       toast(`Saved: ${lines.length} lines remembered, ${r.marked} payments marked as seen.`); $('mc-seen').remove();
-      if (st.warnings && st.warnings.length) $('mc-out').insertAdjacentHTML('afterbegin', `<div class="card warnbox" role="alert"><h2>⚠ This statement does not carry on from the last one</h2>${st.warnings.map((w) => `<p>${esc(w)}</p>`).join('')}<p class="muted">Check that no statement is missing, and that the balance was not changed.</p></div>`);
-    } catch (e) { toast(e.message); } finally { busy(false); }
+      if (st.warnings && st.warnings.length) $('mc-out').insertAdjacentHTML('afterbegin', `<div class="card warnbox" role="alert"><h2 class="hic">${icon('warn')}This statement does not carry on from the last one</h2>${st.warnings.map((w) => `<p>${esc(w)}</p>`).join('')}<p class="muted">Check that no statement is missing, and that the balance was not changed.</p></div>`);
+    } catch (e) { toast(e.message, 'err'); } finally { busy(false); }
   };
   const item = (code) => g[code[0]][Number(code.slice(1))];
   $('mc-out').querySelectorAll('[data-mcdone]').forEach((b) => { b.onclick = async () => {
     const x = item(b.dataset.mcdone); if (!x) return;
     const note = await askText('What is this line?', { label: `${R(x.amount)} · ${x.line}. Your note is kept, and the line is not shown again.`, ok: 'Save note', value: x.bp ? x.bp + ': ' : '' });
     if (!note) return;
-    run('adminSettleLines', { lines: [{ key: x.key, d: x.date, desc: x.line, amount: x.amount, bp: x.bp, note }] }, 'Saving…').then(() => { b.closest('.mcrow').innerHTML = `<p class="ok">✓ Saved: ${esc(note)}</p>`; }, (e) => toast(e.message));
+    run('adminSettleLines', { lines: [{ key: x.key, d: x.date, desc: x.line, amount: x.amount, bp: x.bp, note }] }, 'Saving…').then(() => { b.closest('.mcrow').innerHTML = `<p class="msg ok">Saved: ${esc(note)}</p>`; }, (e) => toast(e.message, 'err'));
   }; });
   $('mc-out').querySelectorAll('[data-mcpair]').forEach((b) => { b.onclick = () => {
     const [code, j] = b.dataset.mcpair.split(':'), x = item(code), c = x && (x.could || [])[Number(j)]; if (!c) return;
     const note = `Paired by hand with ${c.no} (${c.bp}): the bank reference is not the member's name`;
-    run('adminSettleLines', { lines: [{ key: x.key, d: x.date, desc: x.line, amount: x.amount, payNos: [c.no], bp: c.bp, note }] }, 'Saving…').then(() => { b.closest('.mcrow').innerHTML = `<p class="ok">✓ ${esc(R(x.amount))} ${esc(x.line)} is ${esc(c.no)} for ${esc(c.bp)} ${esc(c.member)}.</p>`; }, (e) => toast(e.message));
+    run('adminSettleLines', { lines: [{ key: x.key, d: x.date, desc: x.line, amount: x.amount, payNos: [c.no], bp: c.bp, note }] }, 'Saving…').then(() => { b.closest('.mcrow').innerHTML = `<p class="msg ok">${esc(R(x.amount))} ${esc(x.line)} is ${esc(c.no)} for ${esc(c.bp)} ${esc(c.member)}.</p>`; }, (e) => toast(e.message, 'err'));
   }; });
-  const recorded = (row, r) => { row.innerHTML = `<p class="ok">✓ Recorded as ${esc(r.payNo)}. A different admin confirms it in To do.</p>`; };
+  const recorded = (row, r) => { row.innerHTML = `<p class="msg ok">Recorded as ${esc(r.payNo)}. A different admin confirms it in To do.</p>`; };
   $('mc-out').querySelectorAll('[data-mcrec]').forEach((b) => { b.onclick = () => {
     const x = item(b.dataset.mcrec); if (!x) return;
     const box = document.createElement('div'), send = lineFor(x, parsed);
@@ -147,7 +148,7 @@ function renderMoney(res, parsed, fig) {
       for (const x of todo) {
         const row = $('mc-out').querySelector(`[data-mc="A${g.A.indexOf(x)}"]`);
         try { const r = await run('adminRecordFromStatement', lineFor(x, parsed), false); x.done = r.payNo; ok++; if (row) recorded(row, r); }
-        catch (e) { skipped.push(x.bp); if (row) row.insertAdjacentHTML('beforeend', `<p class="err">Not recorded: ${esc(e.message)}</p>`); }
+        catch (e) { skipped.push(x.bp); if (row) row.insertAdjacentHTML('beforeend', `<p class="msg err">Not recorded: ${esc(e.message)}</p>`); }
       }
     } finally { busy(false); }
     toast(`${ok} recorded for a different admin to confirm.${skipped.length ? ` ${skipped.length} skipped (${skipped.join(', ')}): see the note on each.` : ''}`);
@@ -155,7 +156,7 @@ function renderMoney(res, parsed, fig) {
   };
   $('mc-out').querySelectorAll('[data-mcundo]').forEach((b) => { b.onclick = () => {
     const x = item(b.dataset.mcundo); if (!x) return;
-    run('adminSettleLines', { undo: x.key }, 'Saving…').then(() => { b.closest('.mcrow').innerHTML = '<p class="muted">Back on the list from the next check.</p>'; }, (e) => toast(e.message));
+    run('adminSettleLines', { undo: x.key }, 'Saving…').then(() => { b.closest('.mcrow').innerHTML = '<p class="muted">Back on the list from the next check.</p>'; }, (e) => toast(e.message, 'err'));
   }; });
 }
 
@@ -166,8 +167,8 @@ async function depositsBox(all = false) {
   let r;
   try { r = await run('adminDeposits', {}, false); } catch (e) { r = null; }
   const box = $('dep'); if (!box) return;
-  if (!r) { box.innerHTML = '<h2 class="sec">Money in the bank not linked to a member</h2><p class="err">Could not load. Please try again.</p><button class="btn alt" type="button" id="dp-again">Try again</button>'; $('dp-again').onclick = () => depositsBox(all); return; }
-  const card = (d) => `<div class="card dep"><p><b>R${esc(d.amount)}</b> · ${esc(d.date)}<br><span class="muted">${esc(d.desc)}</span></p>
+  if (!r) { box.innerHTML = '<h2 class="sec">Money in the bank not linked to a member</h2><p class="msg err">Could not load. Please try again.</p><button class="btn alt" type="button" id="dp-again">Try again</button>'; $('dp-again').onclick = () => depositsBox(all); return; }
+  const card = (d) => `<div class="card dep"><p><b>${esc(R(d.amount))}</b> · ${esc(fmtDate(d.date))}<br><span class="muted">${esc(d.desc)}</span></p>
     ${d.hint ? `<p class="muted">Could be: ${esc(d.hint)}</p>` : ''}
     <div class="dupact"><button class="btn" type="button" data-link="${esc(d.id)}">Link to member</button>
     <button class="btn alt" type="button" data-aside="${esc(d.id)}">Not a member payment</button></div></div>`;
@@ -190,7 +191,7 @@ async function depositsBox(all = false) {
   }; });
   box.querySelectorAll('[data-aside]').forEach((b) => { b.onclick = async () => {
     const reason = await askText('Set this deposit aside', { label: 'Why? (kept in the activity log)', ok: 'Set aside' }); if (!reason) return;
-    run('adminDepositAssign', { id: b.dataset.aside, ignore: true, reason }, 'Saving…').then(() => { toast('Set aside'); again(); }, (e) => toast(e.message));
+    run('adminDepositAssign', { id: b.dataset.aside, ignore: true, reason }, 'Saving…').then(() => { toast('Set aside'); again(); }, (e) => toast(e.message, 'err'));
   }; });
-  $('dp-go').onclick = () => run('adminDepositAdd', { date: $('dp-d').value, amount: Number($('dp-a').value), desc: $('dp-t').value }, 'Saving…').then(() => { toast('Added'); again(); }, (e) => toast(e.message));
+  $('dp-go').onclick = () => run('adminDepositAdd', { date: $('dp-d').value, amount: Number($('dp-a').value), desc: $('dp-t').value }, 'Saving…').then(() => { toast('Added'); again(); }, (e) => toast(e.message, 'err'));
 }

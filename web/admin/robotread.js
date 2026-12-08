@@ -3,15 +3,13 @@
 // of possible doubles (robotNote), in plain words for the To do cards. Only a help: the admin looks at the picture and decides.
 // Nothing here talks to the server or the page, so the unit tests can check it.
 
-/** "R150" or "R150.50". */
-const rand = (v) => `R${Number(v) % 1 ? Number(v).toFixed(2) : Number(v)}`;
-const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-/** "3 Dec" from "2026-12-03". */
-const shortDay = (d) => { const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(String(d || '')); return m ? `${Number(m[3])} ${MON[Number(m[2]) - 1]}` : ''; };
+// Amounts and dates as everywhere in the app (fmt.js): "R150", "R150.50", "Thu, 3 Dec".
+import { rand, fmtDay } from './fmt.js';
+const shortDay = (d) => (/^\d{4}-\d\d-\d\d$/.test(String(d || '')) ? fmtDay(d) : '');
 /** A BP number in any form (BP0042, bp 42, BP-0042) as BP-0042, or ''. */
 const bpOf = (s) => { const m = /\bBP[\s-]*0*(\d{1,6})\b/i.exec(String(s || '')); return m ? 'BP-' + m[1].padStart(4, '0') : ''; };
 
-/** "Robot read: R150 · 3 Dec · ref BP123 (high)". */
+/** "Robot read: R150 · Thu, 3 Dec · ref BP123 (high)". */
 export function robotPayLine(rr) {
   if (!rr) return '';
   const bits = [rr.amount != null ? rand(rr.amount) : 'no amount', shortDay(rr.date), rr.reference ? 'ref ' + rr.reference : '', rr.payer ? 'from ' + rr.payer : ''].filter(Boolean);
@@ -63,7 +61,7 @@ export function robotIdLine(rr, { typedHash = '', onRequest = null } = {}) {
 export function robotReqDiffs(rr, x) {
   if (!rr || !x) return [];
   const f = x.firstApproval || {}, out = [];
-  if (rr.dateOfDeath && x.dateOfDeath && rr.dateOfDeath !== x.dateOfDeath) out.push(`Robot read date of death ${rr.dateOfDeath}; the report says ${x.dateOfDeath} — check`);
+  if (rr.dateOfDeath && x.dateOfDeath && rr.dateOfDeath !== x.dateOfDeath) out.push(`Robot read date of death ${shortDay(rr.dateOfDeath) || rr.dateOfDeath}; the report says ${shortDay(x.dateOfDeath) || x.dateOfDeath} — check`);
   if (rr.certNo && f.certNo && rr.certNo !== f.certNo) out.push(`Robot read certificate no. ${rr.certNo}; the first approval typed ${f.certNo} — check`);
   return out;
 }

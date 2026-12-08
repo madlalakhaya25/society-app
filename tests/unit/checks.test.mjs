@@ -41,7 +41,7 @@ test('slips: the account paid into is read from the slip', () => {
 
 test('slips saved by editing software', () => {
   assert.match(pdfEditedNote({ Producer: 'Canva', Creator: 'Canva' }), /saved with Canva/);
-  assert.match(pdfEditedNote({ Producer: 'iText', CreationDate: "D:20261201080000+02'00'", ModDate: "D:20261203120000+02'00'" }), /changed after it was made \(2026-12-03\)/);
+  assert.match(pdfEditedNote({ Producer: 'iText', CreationDate: "D:20261201080000+02'00'", ModDate: "D:20261203120000+02'00'" }), /changed after it was made \(Thu, 3 Dec\b/);
   assert.strictEqual(pdfEditedNote({ Producer: 'Sample Bank statements', CreationDate: 'D:20261201080000', ModDate: 'D:20261201080100' }), '');
   // A tiny JPEG with an EXIF "Software" tag, and a PNG with a "Software" text chunk.
   const exif = (sw) => {

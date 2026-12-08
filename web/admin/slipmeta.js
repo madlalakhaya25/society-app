@@ -3,6 +3,8 @@
 // photo's "Software" tag (JPEG EXIF, PNG text). Pure functions; read on the admin's phone, nothing is sent but the warning.
 // Banking apps and phones do not write these editors' names, so a match is worth a look. It never proves anything by itself.
 
+import { fmtDay } from './fmt.js';
+
 const EDITORS = /photoshop|illustrator|lightroom|gimp|canva|picsart|snapseed|pixelmator|affinity|inkscape|paint\.net|ilovepdf|smallpdf|sejda|pdfescape|pdf-xchange|pdfelement|nitro|foxit phantom|phantompdf|acrobat pro|pdf ?filler|pdffiller|soda pdf|libreoffice|openoffice|microsoft.{0,6}word|microsoft.{0,6}excel|wps office|google docs|fotor|polarr|vsco|meitu|photo ?editor|photoroom/i;
 
 /** "Edited with …" from a PDF's details (pdf.js getMetadata().info), or ''. */
@@ -11,7 +13,7 @@ export function pdfEditedNote(info) {
   const tool = [i.Producer, i.Creator].map((x) => String(x || '')).find((x) => EDITORS.test(x));
   if (tool) return `Proof was saved with ${tool.slice(0, 40)}: check it was not changed`;
   const c = pdfDate(i.CreationDate), m = pdfDate(i.ModDate);
-  if (c && m && m - c > 10 * 60e3) return `Proof PDF was changed after it was made (${new Date(m).toISOString().slice(0, 10)}): check it`;
+  if (c && m && m - c > 10 * 60e3) return `Proof PDF was changed after it was made (${fmtDay(m)}): check it`;
   return '';
 }
 /** A PDF date ("D:20261204101500+02'00'") in milliseconds, or 0. */

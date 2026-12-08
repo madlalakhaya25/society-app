@@ -2,6 +2,7 @@
 // What a proof of payment says (amounts, BP references, dates, the reference) and which member it is from.
 // Pure functions only (no screen, no network). The same file is in supabase/functions/api/lib/slipfacts.js, so the
 // server finds the member from the words read on the admin's phone (a unit test keeps the two copies the same).
+import { rand } from './fmt.js';
 
 const MONTHS = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, sept: 9, oct: 10, nov: 11, dec: 12 };
 const pad = (n) => String(n).padStart(2, '0');
@@ -58,7 +59,7 @@ export function slipNote(f, pay) {
   if (!amts.length || !amt || amts.some((v) => Math.abs(v - amt) < 0.01)) return '';
   const big = amts.find((v) => v > amt && Math.abs(v / amt - Math.round(v / amt)) < 0.001);
   const show = big || amts[0];
-  return `Slip shows R${show}, payment is R${amt}${big ? ' (part of it?)' : ''}.`;
+  return `Slip shows ${rand(show)}, payment is ${rand(amt)}${big ? ' (part of it?)' : ''}.`;
 }
 
 /**

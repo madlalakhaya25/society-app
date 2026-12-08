@@ -3,7 +3,7 @@
 // closing a call, the help number, the look, and Tools.
 import { db, doc, getDoc, collection, getDocs } from './backend.js';
 import { SOCIETY_NAME } from './config.js';
-import { setSocietyLook, chooseLook, hasOwnLook, lookPicker } from './ui.js';
+import { setSocietyLook, chooseLook, hasOwnLook, lookPicker, bigWriting } from './ui.js';
 import { esc, fmtWhen, R } from './format.js';
 import { deathNotice, progressCard, thanksCard, thanksAmount, sharePicture, familiesLine } from './cards.js';
 import { S, $, sp, full } from './state.js';
@@ -41,7 +41,7 @@ export function deathNoticeView(x) {
 }
 export async function progressView(id, collected) {
   let c = null;
-  try { c = (await getDoc(doc(db, sp() + '/calls/' + id))).data(); } catch (e) { toast(e.message); }
+  try { c = (await getDoc(doc(db, sp() + '/calls/' + id))).data(); } catch (e) { toast(e.message, 'err'); }
   if (!c) return;
   const site = String(S.soc.memberUrl || '').replace(/^https?:\/\//, '').replace(/\/$/, '');
   const box = pictureBox(() => `${id} progress`, () => progressCard({ society: S.soc.name || SOCIETY_NAME, motto: MOTTO(), id, person: c.person, collected, limit: Number(S.soc.payout || 15000), due: c.open && c.due ? (c.due.toDate ? c.due.toDate() : new Date(c.due)) : null, each: c.amount, site }));
@@ -77,7 +77,7 @@ export function closeCallView(id) {
     const decisions = Object.fromEntries([...document.querySelectorAll('[data-cl]')].map((x) => [x.dataset.cl, x.value]));
     twoStep(ev.target, () => run('adminCloseCall', { callId: c.id, decisions, others: 'keep', reason: $('cl-r') ? $('cl-r').value : '' }, 'Closing…').then((r) => {
       toast(`${c.id} closed.${r.kept.length ? ` ${plural(r.kept.length, 'member')} kept owing.` : ''}${r.removed.length ? ` ${plural(r.removed.length, 'member')} removed.` : ''}`); callsView();
-    }, (e) => toast(e.message)));
+    }, (e) => toast(e.message, 'err')));
   };
 }
 /** A thank-you picture for the members after a support payment. Shows what the family received, never more than the payout limit. */
@@ -88,7 +88,7 @@ export async function thanksView(id) {
     c = all.find((x) => x.id === id);
     const ms = (v) => (v && v.toMillis ? v.toMillis() : v ? Date.parse(v) || 0 : 0);
     first = !!c && !all.some((x) => x.id !== id && ms(x.openedAt) < ms(c.openedAt));
-  } catch (e) { toast(e.message); }
+  } catch (e) { toast(e.message, 'err'); }
   if (!c) return;
   const limit = Number(S.soc.payout || 15000), amount0 = thanksAmount(c.paidAmount, limit);
   const data = () => ({ society: S.soc.name || SOCIETY_NAME, motto: MOTTO(), id, person: $('th-p').value.trim(), amount: Math.min(Number($('th-a').value) || amount0, limit || Infinity), first: $('th-1').checked, from: $('th-f').value.trim() });
@@ -105,20 +105,22 @@ export function helpCellView() {
   const cur = S.soc.helpCell || '';
   view(`<section>${backMore()}<h1>Help number</h1><div class="card"><p>Members who cannot sign in see a "WhatsApp an admin" button that opens this number. Leave it empty to hide the button.</p>
     <label for="hc-c">WhatsApp number</label><input id="hc-c" type="tel" inputmode="tel" autocomplete="off" placeholder="e.g. 082 123 4567" value="${esc(cur)}">
-    <p class="err" id="hc-e" role="alert"></p><button class="btn" type="button" id="hc-go">Save</button></div></section>`);
+    <p class="msg err" id="hc-e" role="alert"></p><button class="btn" type="button" id="hc-go">Save</button></div></section>`);
   $('hc-go').onclick = () => run('adminSetHelpCell', { cell: $('hc-c').value }, 'Saving…').then((r) => { S.soc.helpCell = r.helpCell || null; toast(r.helpCell ? 'Saved' : 'Removed'); helpCellView(); }, (e) => { $('hc-e').textContent = e.message; });
 }
 export function lookView() {
-  view(`<section>${backMore()}<h1>Colours</h1><div class="card"><h2>My colours</h2><p>The look on this phone only. Other admins and members are not changed.</p><div id="lk-mine"></div><button class="mini alt${hasOwnLook() ? '' : ' hide'}" type="button" id="lk-reset" style="margin-top:10px">Use the group's colours</button></div>
-    ${full() ? `<div class="card"><h2>The group's colours</h2><p>The colours members and admins see until they choose their own. Every look uses the colours of the logo.</p><div id="lk-pick"></div><p class="err" id="lk-e" role="alert"></p></div>` : ''}</section>`);
+  view(`<section>${backMore()}<h1>Colours and writing</h1><div class="card"><h2>My colours</h2><p>The look on this phone only. Other admins and members are not changed.</p><div id="lk-mine"></div><button class="mini alt${hasOwnLook() ? '' : ' hide'}" type="button" id="lk-reset" style="margin-top:12px">Use the group's colours</button></div>
+    ${full() ? `<div class="card"><h2>The group's colours</h2><p>The colours members and admins see until they choose their own. Every look uses the colours of the logo.</p><div id="lk-pick"></div><p class="msg err" id="lk-e" role="alert"></p></div>` : ''}
+    <div class="card"><h2>Writing size</h2><p>Bigger words on this phone only.</p><label class="check"><input type="checkbox" id="lk-big"${bigWriting() ? ' checked' : ''}><span>Bigger writing</span></label></div></section>`);
+  $('lk-big').onchange = () => bigWriting($('lk-big').checked);
   lookPicker($('lk-mine'), (l) => { chooseLook(l); $('lk-reset').classList.remove('hide'); });
   $('lk-reset').onclick = () => { chooseLook(''); lookView(); };
   if (full()) lookPicker($('lk-pick'), (l) => run('adminSetLook', { look: l }, 'Saving…').then((r) => { S.soc.look = r.look; setSocietyLook(r.look); toast('Saved'); if (!hasOwnLook()) lookView(); }, (e) => { $('lk-e').textContent = e.message; }), S.soc.look || 'shweshwe');
 }
 export function toolsView() {
   view(`<section>${backMore()}<h1>Repair tools</h1><div class="card"><p>Rebuild the member list used by the admin screens from the member records.</p><button class="btn alt" type="button" id="t-ro">Rebuild member list</button>
-    <p style="margin-top:18px">Check the 48-hour rule now instead of waiting for the next automatic check.</p><button class="btn alt" type="button" id="t-hold">Check unpaid now</button>
-    ${samsungNet() ? `<p style="margin-top:18px">Open Admin in Chrome instead of the Samsung browser, for example to add it to the home screen from Chrome.</p><a class="btn alt" href="${esc(chromeLink())}">Open Admin in Chrome</a>` : ''}</div></section>`);
-  $('t-ro').onclick = () => run('adminRebuildRoster', {}, 'Rebuilding…').then((r) => toast(`Done: ${r.members} members.`), (e) => toast(e.message));
-  $('t-hold').onclick = () => run('adminRunHoldCheck', {}, 'Checking…').then((r) => toast(`${r.onHold} member(s) put on hold.`), (e) => toast(e.message));
+    <p style="margin-top:16px">Check the 48-hour rule now instead of waiting for the next automatic check.</p><button class="btn alt" type="button" id="t-hold">Check unpaid now</button>
+    ${samsungNet() ? `<p style="margin-top:16px">Open Admin in Chrome instead of the Samsung browser, for example to add it to the home screen from Chrome.</p><a class="btn alt" href="${esc(chromeLink())}">Open Admin in Chrome</a>` : ''}</div></section>`);
+  $('t-ro').onclick = () => run('adminRebuildRoster', {}, 'Rebuilding…').then((r) => toast(`Done: ${r.members} members.`), (e) => toast(e.message, 'err'));
+  $('t-hold').onclick = () => run('adminRunHoldCheck', {}, 'Checking…').then((r) => toast(`${r.onHold} member(s) put on hold.`), (e) => toast(e.message, 'err'));
 }

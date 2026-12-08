@@ -3,12 +3,15 @@
 const LS = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* private window: the look just is not remembered */ } } };
 
 /* ---------- looks ---------- */
-export const LOOKS = [['shweshwe', 'Shweshwe navy'], ['shweshwe-gold', 'Shweshwe gold'], ['sunrise', 'Sunrise'], ['night', 'Night sky']];
+export const LOOKS = [['shweshwe', 'Shweshwe navy'], ['shweshwe-gold', 'Shweshwe gold'], ['night', 'Night sky']];
 export const DEFAULT_LOOK = 'shweshwe';
+// Looks that are gone (2.14.0: Sunrise) become Shweshwe navy, whether a phone or the society had chosen them.
+const GONE = { sunrise: DEFAULT_LOOK };
+const fix = (l) => GONE[l] || l;
 const valid = (l) => LOOKS.some(([k]) => k === l);
 const darkPhone = () => { try { return matchMedia('(prefers-color-scheme: dark)').matches; } catch { return false; } };
 /** The look in use: this phone's own choice, else Night sky when the phone is in dark mode, else the society's default, else Shweshwe navy. */
-export function currentLook() { const mine = LS.get('look'), soc = LS.get('look-soc'); return valid(mine) ? mine : darkPhone() ? 'night' : valid(soc) ? soc : DEFAULT_LOOK; }
+export function currentLook() { const mine = fix(LS.get('look')), soc = fix(LS.get('look-soc')); return valid(mine) ? mine : darkPhone() ? 'night' : valid(soc) ? soc : DEFAULT_LOOK; }
 // The phone switching between light and dark follows at once (unless this phone chose a look).
 try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => applyLook()); } catch { /* old browser */ }
 export function applyLook() {
@@ -18,15 +21,15 @@ export function applyLook() {
   return l;
 }
 /** Remember the society's default look (from its settings) so the next visit paints it at once. */
-export function setSocietyLook(l) { LS.set('look-soc', valid(l) ? l : null); return applyLook(); }
+export function setSocietyLook(l) { l = fix(l); LS.set('look-soc', valid(l) ? l : null); return applyLook(); }
 /** This phone's own choice; '' goes back to the society's default. */
-export function chooseLook(l) { LS.set('look', valid(l) ? l : null); return applyLook(); }
-export const hasOwnLook = () => valid(LS.get('look'));
-/** Four buttons that show the looks; onPick(lookName) is called with the one chosen. */
+export function chooseLook(l) { l = fix(l); LS.set('look', valid(l) ? l : null); return applyLook(); }
+export const hasOwnLook = () => valid(fix(LS.get('look')));
+/** Three buttons that show the looks; onPick(lookName) is called with the one chosen. */
 export function lookPicker(el, onPick, selected) {
   const sel = selected || currentLook();
   el.className = 'looks'; el.setAttribute('role', 'group');
-  el.innerHTML = LOOKS.map(([k, n]) => `<button type="button" class="look lk-${k}" data-look="${k}" aria-pressed="${k === sel}"><i aria-hidden="true"></i>${n}</button>`).join('');
+  el.innerHTML = LOOKS.map(([k, n]) => `<button type="button" class="look lk-${k}" data-look="${k}" aria-pressed="${k === sel}"><i aria-hidden="true"></i>${n}${icon('check', 'i lkon')}</button>`).join('');
   el.onclick = (e) => { const b = e.target.closest('[data-look]'); if (!b) return; el.querySelectorAll('[data-look]').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); onPick(b.dataset.look); };
 }
 
@@ -68,6 +71,16 @@ const PATHS = {
   globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6v.4"/>',
   x: '<path d="M6 6l12 12M18 6L6 18"/>',
+  arrow: '<path d="M4 12h15M13 6l6 6-6 6"/>',
+  warn: '<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.01"/>',
+  stop: '<circle cx="12" cy="12" r="9.5"/><path d="M5.5 18.5l13-13"/>',
+  celebrate: '<path d="M4 20l5-14 9 9z"/><path d="M14 4v.01M19 3v.01M20 9v.01M17 7l3-3"/>',
+  up: '<path d="M12 20V5M6 11l6-6 6 6"/>',
+  down: '<path d="M12 4v15M6 13l6 6 6-6"/>',
+  megaphone: '<path d="M3 10v4a1 1 0 0 0 1 1h3l8 4V5L7 9H4a1 1 0 0 0-1 1z"/><path d="M18.5 9a4 4 0 0 1 0 6M7 15l1.5 5h3L10 16"/>',
+  phone: '<rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M11 18.5h2"/>',
+  open: '<circle cx="12" cy="12" r="8"/>',
+  minus: '<path d="M5 12h14"/>',
   pen: '<path d="M21.2 6.8a2.8 2.8 0 0 0-4-4L3.8 16.2a2 2 0 0 0-.5.8l-1.3 4.4a.5.5 0 0 0 .6.6l4.4-1.3a2 2 0 0 0 .8-.5z"/><path d="M15 5l4 4"/>',
 };
 let sprite = false;
@@ -80,6 +93,51 @@ export function icon(name, cls = 'i') {
   }
   return `<svg class="${cls}" aria-hidden="true"><use href="#ic-${name}"/></svg>`;
 }
+/** An icon that carries meaning on its own (no words beside it): read out as its label. */
+export function iconSay(name, label, cls = 'i') {
+  return icon(name, cls).replace('aria-hidden="true"', `role="img" aria-label="${String(label).replace(/[&<>"]/g, '')}"`);
+}
+/** The same drawn icons for CSS (2.14.0): the message boxes and lists draw them with mask-image: var(--ic-info) and friends,
+ *  in the box's own colour. Set once on <html>; html.ic tells theme.css they are there. */
+const MASKS = ['info', 'check', 'clock', 'warn', 'stop', 'lock', 'celebrate', 'arrow', 'x', 'open', 'plus', 'minus'];
+export function iconMasks(root = typeof document !== 'undefined' ? document.documentElement : null) {
+  if (!root) return;
+  for (const n of MASKS) {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${PATHS[n]}</svg>`;
+    root.style.setProperty('--ic-' + n, `url("data:image/svg+xml,${encodeURIComponent(svg)}")`);
+  }
+  root.classList.add('ic');
+}
+iconMasks();
+
+/* ---------- typing boxes ---------- */
+/** A mistake in one box: a red line round it and red words under it, read out with the box (aria-invalid, aria-describedby).
+ *  fieldError(box, '') clears it; typing in the box clears it too. */
+export function fieldError(el, msg) {
+  if (!el) return;
+  const id = (el.id || 'f') + '-err', after = el.closest('.pw') || el;
+  let p = document.getElementById(id);
+  if (!p) { p = document.createElement('p'); p.className = 'ferr'; p.id = id; after.insertAdjacentElement('afterend', p); }
+  p.textContent = msg || '';
+  const by = (el.getAttribute('aria-describedby') || '').split(' ').filter((x) => x && x !== id);
+  if (msg) { el.setAttribute('aria-invalid', 'true'); by.push(id); } else el.removeAttribute('aria-invalid');
+  if (by.length) el.setAttribute('aria-describedby', by.join(' ')); else el.removeAttribute('aria-describedby');
+  if (msg) el.addEventListener('input', () => fieldError(el, ''), { once: true });
+}
+
+/* ---------- bigger writing ---------- */
+/** "Bigger writing": everything a little larger, kept on this phone (both sites). bigWriting() reads it, bigWriting(true) sets it. */
+export function bigWriting(on) {
+  if (on !== undefined) LS.set('bp-big', on ? '1' : null);
+  const v = LS.get('bp-big') === '1';
+  if (typeof document !== 'undefined') document.documentElement.classList.toggle('big', v);
+  return v;
+}
+
+/* ---------- loading and empty ---------- */
+/** One calm line with an icon in a soft circle: an empty list (a tick by default) or something loading (a turning ring). */
+export const emptyState = (text, name = 'check', cls = 'ok') => `<div class="empty"><span class="eic ${cls}">${icon(name)}</span><p>${text}</p></div>`;
+export const loadingState = (text) => `<div class="empty loading" role="status"><span class="eic" aria-hidden="true"></span><p>${text}</p></div>`;
 
 /* ---------- small animations ---------- */
 const still = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;

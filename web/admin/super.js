@@ -3,7 +3,7 @@
 // and fix one of their payments with a reason: its paid date, its proof, which bank statement line it has, re-open it (rejected)
 // or undo it (confirmed). The server checks all of it again (adminsuper.js) and logs every change. Nobody confirms a payment
 // they recorded or re-opened, super admins included.
-import { esc, R, sc } from './format.js';
+import { esc, R, sc, fmtDate } from './format.js';
 import { $ } from './state.js';
 import { run, toast, twoStep } from './shell.js';
 import { fileForUpload, askSure } from './todoitems.js';
@@ -11,7 +11,7 @@ import { fileForUpload, askSure } from './todoitems.js';
 /** The "Super admin" fold on the member page. */
 export function superHtml(m, pays) {
   const list = pays.slice().sort((a, b) => (a.no < b.no ? 1 : -1));
-  const opts = list.map((p) => `<option value="${esc(p.no)}">${esc(p.no)} · ${R(p.amount)} · ${esc(sc(p.status))}${p.paidOn ? ' · paid ' + esc(p.paidOn) : ''}</option>`).join('');
+  const opts = list.map((p) => `<option value="${esc(p.no)}">${esc(p.no)} · ${R(p.amount)} · ${esc(sc(p.status))}${p.paidOn ? ' · paid ' + esc(fmtDate(p.paidOn)) : ''}</option>`).join('');
   return `<details class="card fold fin" id="su-fold"><summary><h2>Super admin</h2></summary>
     <p class="muted">Only a super admin sees this. Viewing is read only. Every fix needs a reason and goes in the log.</p>
     <button class="btn alt" type="button" id="su-view">View as ${esc(m.bp)} (read only)</button>
@@ -35,7 +35,7 @@ async function viewAs(bp) {
     const url = `${base}/#viewas=${encodeURIComponent(r.token)}`;
     if (w) { w.opener = null; w.location.href = url; } else location.assign(url);
     toast(`Viewing as ${r.bp} for ${r.minutes} minutes, read only. It is in the log.`);
-  } catch (e) { if (w) w.close(); toast(e.message); }
+  } catch (e) { if (w) w.close(); toast(e.message, 'err'); }
 }
 
 /** Buttons of the fold. again: reload the member page. */
@@ -49,16 +49,16 @@ export function superWire(bp, pays, again) {
   const paint = () => { const p = sel(); $('su-d').value = p.paidOn || ''; $('su-reopen').disabled = p.status !== 'rejected'; $('su-undo').disabled = p.status !== 'confirmed'; };
   $('su-p').onchange = paint; paint();
   $('su-d').max = new Date(Date.now() + 2 * 36e5).toISOString().slice(0, 10);
-  $('su-date').onclick = () => { if (!need()) return; const no = sel().no; run('adminFixPaidDate', { no, paidOn: $('su-d').value, reason: why() }, 'Saving…').then(done(`${no}: paid date corrected`), (e) => toast(e.message)); };
+  $('su-date').onclick = () => { if (!need()) return; const no = sel().no; run('adminFixPaidDate', { no, paidOn: $('su-d').value, reason: why() }, 'Saving…').then(done(`${no}: paid date corrected`), (e) => toast(e.message, 'err')); };
   $('su-proof').onclick = async () => {
     const f = $('su-f').files[0]; if (!f) return toast('Choose the proof first.');
     if (!need()) return;
-    let file; try { file = await fileForUpload(f); } catch (e) { return toast(e.message); }
+    let file; try { file = await fileForUpload(f); } catch (e) { return toast(e.message, 'err'); }
     const no = sel().no, send = (allowDup) => run('adminFixProof', { no, file, reason: why(), ...(allowDup ? { allowDup: true } : {}) }, 'Saving…');
     try { await send(false); } catch (e) {
-      if (!/Possible duplicate/.test(e.message)) return toast(e.message);
+      if (!/Possible duplicate/.test(e.message)) return toast(e.message, 'err');
       if (!(await askSure(`${e.message} Save it anyway?`, 'Save it anyway'))) return;
-      try { await send(true); } catch (e2) { return toast(e2.message); }
+      try { await send(true); } catch (e2) { return toast(e2.message, 'err'); }
     }
     done(`${no}: proof saved`)();
   };
@@ -66,15 +66,15 @@ export function superWire(bp, pays, again) {
     const n = $('su-to').value.replace(/\D/g, ''), to = n ? 'P-' + n.padStart(4, '0') : '';
     if (!to) return toast('Type the payment number, for example P-0123.');
     if (!need()) return;
-    run('adminMoveBankLine', { from: sel().no, to, reason: why() }, 'Moving…').then((r) => done(`${r.moved} bank line${r.moved === 1 ? '' : 's'} moved to ${to}`)(), (e) => toast(e.message));
+    run('adminMoveBankLine', { from: sel().no, to, reason: why() }, 'Moving…').then((r) => done(`${r.moved} bank line${r.moved === 1 ? '' : 's'} moved to ${to}`)(), (e) => toast(e.message, 'err'));
   };
-  $('su-reopen').onclick = (ev) => { if (!need()) return; const no = sel().no; twoStep(ev.target, () => run('adminReopenPayment', { no, reason: why() }, 'Saving…').then(done(`${no} is back in To do. A different admin confirms it.`), (e) => toast(e.message))); };
+  $('su-reopen').onclick = (ev) => { if (!need()) return; const no = sel().no; twoStep(ev.target, () => run('adminReopenPayment', { no, reason: why() }, 'Saving…').then(done(`${no} is back in To do. A different admin confirms it.`), (e) => toast(e.message, 'err'))); };
   $('su-undo').onclick = async () => {
     if (!need()) return;
     const no = sel().no;
-    let r; try { r = await run('adminUndoPayment', { no, dryRun: true }, 'Checking…'); } catch (e) { return toast(e.message); }
+    let r; try { r = await run('adminUndoPayment', { no, dryRun: true }, 'Checking…'); } catch (e) { return toast(e.message, 'err'); }
     const owes = (r.owes || []).length ? ` ${r.bp} will owe ${r.owes.join(', ')} again.` : '';
     if (!(await askSure(`Undo ${no}? ${R(r.amount)} comes out of the money record and ${r.bp}'s credit goes down by ${R(r.took)}.${owes}`, 'Undo it'))) return;
-    run('adminUndoPayment', { no, reason: why() }, 'Undoing…').then(done(`${no} undone`), (e) => toast(e.message));
+    run('adminUndoPayment', { no, reason: why() }, 'Undoing…').then(done(`${no} undone`), (e) => toast(e.message, 'err'));
   };
 }

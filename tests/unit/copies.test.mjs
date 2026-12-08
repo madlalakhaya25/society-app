@@ -6,8 +6,13 @@ import { readFileSync } from 'node:fs';
 
 const root = new URL('../../', import.meta.url);
 const read = (p) => readFileSync(new URL(p, root), 'utf8');
-for (const f of ['reconcile.js', 'slipfacts.js']) {
+for (const f of ['reconcile.js', 'slipfacts.js', 'fmt.js']) {
   test(`web/admin/${f} and the server's lib/${f} are the same`, () => {
     assert.strictEqual(read(`supabase/functions/api/lib/${f}`), read(`web/admin/${f}`), `copy web/admin/${f} to supabase/functions/api/lib/${f}`);
   });
 }
+
+// Dates and amounts read the same on both sites (fmt.js, 2.14.0).
+test('the member and admin sites have the same fmt.js', () => {
+  assert.strictEqual(read('web/admin/fmt.js'), read('web/member/fmt.js'), 'copy web/member/fmt.js to web/admin/fmt.js');
+});
