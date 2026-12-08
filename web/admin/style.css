@@ -432,3 +432,5 @@ ul.plan li b{display:inline-block;width:1.4em}
 .card.warnbox{border-left:5px solid var(--bad)}
 
 .mcbulk{margin-top:12px}.mcact{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px}.mcact .mini{flex:1 1 140px}
+
+.card.pay{position:relative}.fixpen{position:absolute;top:6px;right:8px;padding:6px 10px;font-size:18px;line-height:1}
