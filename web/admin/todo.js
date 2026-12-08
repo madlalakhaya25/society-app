@@ -8,6 +8,7 @@ import { dblList, loadThumbs, autoReadProofs, payCard, codeCard, creditCard, req
 import { guardHtml, wireGuard, reloadSociety, sameHtml, onwardHtml, listedHtml, certsNote } from './alerts.js';
 import { todoRows, waitingCount, nextList, FIN_LISTS, TODO_ROWS } from './adminnav.js';
 import { findView } from './members.js';
+import { icon } from './ui.js';
 
 /* ---------- to do ---------- */
 const ICON = { payments: 'i-pay', approvals: 'i-family', requests: 'i-candle', codes: 'i-chat', credits: 'i-coins', doubles: 'i-dups', onward: 'i-receipt' };
@@ -210,15 +211,22 @@ function queueUndo(msg, commit, undo) {
 }
 /**
  * A failed action stays on screen until closed, so nobody thinks it worked when the item comes back. The two-admin rule ("a
- * different admin must confirm") is not a failure: it is how the app works, so it shows as a calm notice in the same place.
+ * different admin must confirm") is not a failure: it is how the app works, so it shows as a calm blue notice in the same place.
+ * Only real problems are red and say "Not saved.". m may hold several messages joined with " · " (confirming several at once).
  */
+const TWO_ADMIN = /different admin must confirm/i;
+// The payment card itself says "You changed the amount, so a different admin must confirm this payment." (todoitems.js): when
+// To do is on screen (it loads again and shows the card), the same words are not shown again at the top.
+const ON_CARD = /You changed the amount, so a different admin must confirm/i;
 function failNote(m) {
-  const calm = /different admin must confirm/i.test(String(m || ''));
+  const parts = String(m || '').split(' · ').filter((p) => p && !($('todolist') && ON_CARD.test(p)));
   let b = $('failnote');
+  if (!parts.length) { if (b) b.remove(); return; }
+  const calm = parts.every((p) => TWO_ADMIN.test(p));
   if (!b) { b = document.createElement('div'); b.id = 'failnote'; document.body.appendChild(b); }
   b.className = calm ? 'calm' : '';
   b.setAttribute('role', calm ? 'status' : 'alert');
-  b.innerHTML = `<p>${calm ? '' : '<b>Not saved.</b> '}${esc(m)}</p><button type="button" class="mini alt" id="failnote-x">Close</button>`;
+  b.innerHTML = `${icon(calm ? 'info' : 'alert')}<p>${calm ? '' : '<b>Not saved.</b> '}${esc(parts.join(' · '))}</p><button type="button" class="xbtn" id="failnote-x" aria-label="Close">${icon('x')}</button>`;
   $('failnote-x').onclick = () => b.remove();
 }
 export function flushUndo() {

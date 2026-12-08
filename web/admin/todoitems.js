@@ -139,7 +139,8 @@ function fixAmount(x, i) {
     <label for="fa${i}">Amount on the slip (rand)</label><input id="fa${i}" type="number" inputmode="decimal" min="1" step="1" value="${esc(x.amount)}">
     <button class="btn alt" type="button" data-fixamt="${i}">Change the amount</button></div>`;
 }
-const fixOpen = (x, i) => (full() && !checkingNow(x) ? `<button class="fixpen" type="button" data-fixopen="${i}" aria-controls="fx${i}" title="Change the amount to what the slip shows" aria-label="Change the amount of ${esc(x.no)} to what the slip shows">${icon('pen')}</button>` : '');
+/** "Slip shows a different amount?": opens fixAmount. Its spoken label names the payment, as a screen reader reads it out of the card. */
+const fixOpen = (x, i) => (full() && !checkingNow(x) ? `<button class="btn alt sm fixbtn" type="button" data-fixopen="${i}" aria-controls="fx${i}" aria-expanded="false" aria-label="Slip shows a different amount? Change the amount of ${esc(x.no)}">${icon('pen')}Slip shows a different amount?</button>` : '');
 /** The admin who changed the amount cannot confirm it (rules.confirmBlock): say so on the card instead of offering the slide. */
 const fixedByMe = (x) => !!(x.amountFixedBy && S.me && String(x.amountFixedBy.byEmail || '').toLowerCase() === String(S.me.email || '').toLowerCase());
 export function payCard(x, i) {
@@ -149,11 +150,7 @@ export function payCard(x, i) {
   // No proof yet (recorded from the statement, or sent without one): a full admin can add it, for example a picture of the bank line.
   const addProof = !x.file && !x.driveUrl && full() ? `<details class="fold addproof"><summary>Add proof</summary><label for="apf${i}">Photo or PDF (for example the bank statement line)</label><input id="apf${i}" type="file" accept="image/*,application/pdf"><button class="btn" type="button" data-addproof="${i}">Save the proof</button></details>` : '';
   const slip = isImg ? `<button type="button" class="pthumb" data-file="${esc(x.file)}" data-thumb="${esc(x.file)}" aria-label="Open the proof of payment"><span class="pth">Loading proof…</span></button>` : slipBtn(x, 'View proof of payment');
-  // The pen sits beside the proof, not beside the title: the name and amount keep the full width (one line on a 320px phone), so
-  // the card still fits on one screen.
-  const pen = fixOpen(x, i);
-  const proof = (pen ? `<div class="prow">${slip}${pen}</div>` : slip)
-    + (x.proofAddedBy ? `<p class="muted pgrey">Proof added by ${esc(x.proofAddedBy)}</p>` : '') + addProof;
+  const proof = slip + (x.proofAddedBy ? `<p class="muted pgrey">Proof added by ${esc(x.proofAddedBy)}</p>` : '') + addProof;
   return `<div class="card pay" data-i="${i}"><h2 style="margin-top:0">${esc(x.member)} · ${R(x.amount)}</h2>
     ${proof}
     <p class="pfor">${x.plan ? '' : `<b>${esc((x.items || []).map(itemText).join(', '))}</b><br>`}Paid ${esc(x.paidOn || '')}${x.method ? ' · ' + esc(methodLabel(x.method)) : ''}</p>
@@ -162,10 +159,10 @@ export function payCard(x, i) {
     <div id="pw${i}">${payWarn(x)}</div>
     ${checkingNow(x) ? `<p class="chk">🔒 ${esc(x.checking.by)} is checking this (opened ${esc(ago(x.checking.at))}). You can take it over in ${esc(minsLeft(x.checking))} min.</p>` : ''}
     ${heldNow(x) ? `<p class="warn">⛔ Held: it may be the same money as ${esc(heldNow(x).join(', '))}. Decide on the Doubles page first.</p>` : ''}
-    ${x.plan ? `${planHtml(x.plan, S.soc.levy, (S.callList || []).filter((c) => c.open === false).map((c) => c.id))}${x.recordedBy ? `<p class="psrc">${esc(sourceText(x))}${x.bankRef ? ` · Name on the bank: ${esc(x.bankRef)}` : ''}</p>` : ''}` : x.checks ? `<div class="warn">${esc(x.checks)}</div>` : ''}
     ${robotPayHtml(x)}
-    ${fixAmount(x, i)}
     ${x.file ? `<div class="readout" id="ro${i}">${x.read ? readoutHtml(x) : `<button class="btn alt" type="button" data-readproof="${i}">Read the proof</button>`}</div>` : ''}
+    ${x.plan ? `${planHtml(x.plan, S.soc.levy, (S.callList || []).filter((c) => c.open === false).map((c) => c.id))}${x.recordedBy ? `<p class="psrc">${esc(sourceText(x))}${x.bankRef ? ` · Name on the bank: ${esc(x.bankRef)}` : ''}</p>` : ''}` : x.checks ? `<div class="warn">${esc(x.checks)}</div>` : ''}
+    ${fixOpen(x, i)}${fixAmount(x, i)}
     ${payActions(x, i)}</div>`;
 }
 /**

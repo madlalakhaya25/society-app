@@ -29,6 +29,9 @@
   color-scheme:light;
   /* sizes (not colours): spacing steps and corner rounding, used by both style.css files */
   --s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:24px;--s6:32px;--r-s:10px;--r-m:14px;--r-l:20px;
+  /* buttons (2.13.0): every button you press is fully round, in two heights (big 52px, small 44px), with the same 2px border and
+     the same bold words. Cards, boxes, inputs and notes keep the soft corners above, so a button always looks like a button. */
+  --r-btn:999px;--h-btn:52px;--h-btn-s:44px;--bw-btn:2px;--fw-btn:700;
   /* movement: quick and gentle; switched off for people who ask their phone for less motion */
   --ease:cubic-bezier(.2,.8,.2,1);--t-press:150ms;--t-view:220ms;
   --bead-h:10px;
@@ -113,6 +116,10 @@ header img{box-shadow:0 0 0 2px var(--gold2),0 0 0 4px var(--deep)}
 .look.lk-sunrise i{background:radial-gradient(circle at 50% 110%,#EBB963 0 22%,#CC842C 40%,#2B70A4 70%,#002F57 90%)}
 .look.lk-night i{background:radial-gradient(1px 1px at 25% 30%,#fff,transparent),radial-gradient(1px 1px at 55% 70%,#A7D0ED,transparent),radial-gradient(circle at 80% 40%,#EBB963 0 4px,transparent 5px),#002F57}
 @media (prefers-reduced-motion:reduce){.ldlogo::before{animation-duration:6s}.tick circle,.tick path{animation:none;stroke-dashoffset:0}}
+/* The round close button (x) in the corner of a message box, on both sites: a 44px tap target, the icon in the box's own colour. */
+.xbtn{position:absolute;top:2px;right:2px;width:var(--h-btn-s);height:var(--h-btn-s);padding:0;border:0;border-radius:var(--r-btn);background:transparent;color:inherit;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;font:inherit}
+.xbtn .i{width:22px;height:22px;stroke-width:2.5}
+.xbtn:active{background:var(--soft)}
 /* The offline bar and the "something went wrong" note (backend.js): always dark, with white words, in every look */
 .offbar{position:fixed;left:0;right:0;top:0;z-index:99;background:var(--alarm);color:var(--on-dark);text-align:center;padding:10px 14px;font:600 15px system-ui,sans-serif;display:none}
 .errnote{position:fixed;left:12px;right:12px;bottom:16px;z-index:99;background:var(--deep);color:var(--on-dark);border:1px solid var(--deep-line);border-radius:var(--r-s);padding:14px 16px;font:600 16px system-ui,sans-serif;display:none;box-shadow:var(--shadow-big)}

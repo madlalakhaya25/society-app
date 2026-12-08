@@ -307,7 +307,7 @@ function renderNotice() {
   const at = n && n.at && n.at.toMillis ? String(n.at.toMillis()) : n ? n.text.length + n.text.slice(0, 20) : '';
   let seen = ''; try { seen = localStorage.getItem('bp-notice') || ''; } catch { /* ignore */ }
   if (!n || !n.text || seen === at) { box.classList.add('hide'); return; }
-  box.innerHTML = `<span class="ni" aria-hidden="true">📣</span><div><b>From the admins</b><p>${esc(n.text)}</p></div><button type="button" class="wx" aria-label="Close this notice">×</button>`;
+  box.innerHTML = `<span class="ni" aria-hidden="true">📣</span><div><b>From the admins</b><p>${esc(n.text)}</p></div><button type="button" class="xbtn" aria-label="Close this notice"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>`;
   box.querySelector('button').onclick = () => { box.classList.add('hide'); try { localStorage.setItem('bp-notice', at); } catch { /* ignore */ } };
   box.classList.remove('hide');
 }
