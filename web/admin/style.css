@@ -355,7 +355,7 @@ body.hasnav #undo{bottom:calc(78px + env(safe-area-inset-bottom))}
   .srow .chip{margin-top:4px}
   .sdetail{position:sticky;top:12px}
   .sdetail .card.pay{margin-top:0}
-  .sdetail .pthumb{height:210px}
+  .sdetail .pthumb{height:180px}
   .keys kbd{display:inline-block;min-width:22px;padding:1px 8px;border:1px solid var(--border);border-radius:6px;background:var(--soft);color:var(--text);font:inherit;font-weight:700;text-align:center}
   .wkgrid{grid-template-columns:repeat(4,minmax(0,1fr))}
   .stats .chartcard.wide{grid-column:span 2}
@@ -434,7 +434,8 @@ html.ic .msg.warn.dbl::before{left:12px;top:9px;width:20px;height:20px}
 /* "Slip shows a different amount?" on a payment card (2.13.0): a small navy-outline button with the pen, under what the payment
    covers and above Reject. The card must stay under 700px tall (screens check), so the gaps in it are a little tighter. */
 .btn.fixbtn{gap:8px;padding:4px 12px;font-size:var(--fs-small);line-height:1.15}.btn.fixbtn .i{width:20px;height:20px}
-.card.pay{padding:var(--pad-card)}
+/* The payment card keeps 16px inside on every screen (not 24px on wide ones), so it fits one laptop screen too (the 700px check). */
+.card.pay{padding:var(--s4)}
 .card.pay .btn,.card.pay .swipe{margin-top:8px}
 .card.pay ul.plan{margin:4px 0;padding:8px 12px}
 .card.pay .readout{margin-top:2px}
