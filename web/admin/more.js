@@ -230,14 +230,15 @@ export function noticeView() {
   if ($('nt-rm')) $('nt-rm').onclick = (ev) => twoStep(ev.target, () => save('', 'Notice removed.'));
 }
 /** How-to videos for admins (made from made-up data: tests/demos/record.cjs). The member videos are on the member site. */
-const HOW = [['a-payment', 'Check a payment', 31], ['a-slip', 'Record a proof from WhatsApp', 75], ['a-slip-save', 'Record a proof on Samsung or Huawei', 68],
-  ['a-doubles', 'Undo a payment recorded twice', 71], ['a-cash', 'Record cash given to an admin', 33], ['a-family', 'Approve a family change', 23], ['a-code', 'Send a member a new code', 29], ['a-payout', 'Pay a family', 33]];
+const HOW = [['a-payment', 'Check a payment', 41], ['a-cash', 'Record a payment', 54], ['a-slip', 'Record a proof from WhatsApp', 68], ['a-slip-save', 'Record a proof on Samsung or Huawei', 71],
+  ['a-bank', 'Check the bank statement', 61], ['a-find', 'Find a member, or add one', 55], ['a-doubles', 'Undo a payment recorded twice', 71], ['a-family', 'Approve a family change', 20],
+  ['a-code', 'Send a member a new code', 27], ['a-payout', 'Pay a family', 29]];
 export function howView() {
   const site = S.soc.memberUrl || '';
   view(`<section>${backMore()}<h1>How-to videos</h1><p class="muted">Short videos of the main tasks, with a voice and captions. Tap one to watch. The people and amounts are made up.</p>
     <div class="howlist">${HOW.map(([f, title, sec]) => `<details class="how"><summary><b>${esc(title)}</b><span class="muted">${sec} s</span></summary>
       <video controls playsinline preload="none" width="360" height="720"><source src="how/${f}.mp4" type="video/mp4"></video></details>`).join('')}</div>
-    <div class="card"><h2>Videos for members</h2><p>Join, sign in, pay, add family and report a death. Members find them on the member site under "Help". Send a member the link when they are stuck.</p>
+    <div class="card"><h2>Videos for members</h2><p>Join, sign in, pay and see your payments, add family, and report a death and follow the request. Members find them on the member site under "Help". Send a member the link when they are stuck.</p>
     ${site ? `<a class="btn alt" href="${esc(site)}" target="_blank" rel="noopener">Open the member site</a>` : ''}</div></section>`);
   document.querySelectorAll('details.how').forEach((d) => { d.ontoggle = () => { const v = d.querySelector('video'); if (d.open) { document.querySelectorAll('details.how[open]').forEach((o) => { if (o !== d) o.open = false; }); v.play().catch(() => {}); } else v.pause(); }; });
 }

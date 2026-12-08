@@ -540,7 +540,7 @@ $('b-fr').onclick = async () => {
 };
 
 /* ---------- How-to videos (made from the made-up data of the screens check: tests/demos/record.cjs) ---------- */
-const HOW = [['m-join', 'Join the society', 46, 400], ['m-signin', 'Sign in', 40, 330], ['m-pay', 'Pay and send proof', 40, 350], ['m-family', 'Add your family', 34, 270], ['m-report', 'Report a death', 39, 310]];
+const HOW = [['m-join', 'Join the society', 45, 400], ['m-signin', 'Sign in', 49, 440], ['m-pay', 'Pay and send proof', 59, 560], ['m-family', 'Add your family', 34, 300], ['m-report', 'Report a death', 51, 440]];
 function paintHow() {
   if ($('how-list').childElementCount) return;
   $('how-list').innerHTML = HOW.map(([f, title, sec, kb]) => `<details class="how"><summary><svg class="i" aria-hidden="true"><use href="#i-play"/></svg><span><b>${esc(t(title))}</b><small>${esc(t('{s} seconds · about {kb} KB', { s: sec, kb }))}</small></span></summary>

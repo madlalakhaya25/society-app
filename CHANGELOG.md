@@ -2,6 +2,27 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.11.1] - 2026-12-08
+
+How-to videos show the new screens, recorded again with the made-up data and Leah's voice. Recording them found two small admin bugs, fixed here.
+
+### Changed
+- **Member videos** (Help) show the 2.11.0 page: Sign in ends on "Sawubona" with the one card and the five tiles; Pay and send proof starts from **Pay R… now** and ends on **Your payments**; Report a death starts with **Your requests** and their steps. Join and Add your family say "support" instead of "cover" and "covered".
+- **Admin videos** (More, How-to videos) show the 2.10.0 screens: each starts from To do or the bottom bar (To do · Find · Money · More), Possible doubles is one list, and Record a payment is in Money.
+- The "Record cash given to an admin" video is now called **Record a payment** (it shows any payment an admin records).
+
+### Fixed
+- **Code requests (admin)**: after **Make a new code** on the last request waiting, the list said "All done" and the **WhatsApp** button to send the new code was gone (since 2.10.0), while the old code had already stopped working. The card with the button now stays until you leave the list. The Back navigation check now taps Make a new code and looks for the button.
+- **Check the bank statement (admin)** was wider than a phone screen (by about 30px), because the hidden "Choose the statement PDF" input took the full width. It is 1px again, so the page no longer moves sideways.
+
+### Added
+- Admin video **Check the bank statement**: Money, Check the bank statement, a made-up statement read and compared, and linking bank money to a member.
+- Admin video **Find a member, or add one**: search, the Find lists (Fee not paid and the others, Remind all, Download for Excel), and Add a member.
+
+### Notes
+- The chat look-alike for the WhatsApp video (`tests/demos/share/chat.html`) fits the taller made-up slip, so its Share button is on the screen again.
+- No new member text: the video titles are unchanged, so the translations are unchanged.
+
 ## [2.11.0] - 2026-12-08
 
 Member: one card, five tiles. The last of three small releases that make both sites simpler. Signed-out members see the same page as in 2.9.0.

@@ -10,7 +10,8 @@ const { chromium } = require('playwright');
 const fs = require('fs');
 const path = require('path');
 const handle = require('../screens/mock.cjs');
-const { docs } = require('../screens/fixture.cjs');
+const { docs, P } = require('../screens/fixture.cjs');
+const SENT = `${P}/payments/P-0455`; // the payment the Pay video sends (made up), so Your payments shows it
 // In the made-up data the family lists are already closed; for the videos they are still open.
 for (const [p, d] of Object.entries(docs)) if (p.split('/').length === 2 && d.familyLockAt) delete d.familyLockAt;
 
@@ -35,6 +36,11 @@ function overlay() {
   window.__ring = (x, y) => { const r = document.createElement('div'); r.className = 'demo-ring'; r.style.left = x + 'px'; r.style.top = y + 'px'; document.body.appendChild(r); setTimeout(() => r.remove(), 800); };
 }
 
+/** Bring an element into view; when it sits under the caption or the admin bottom bar, move it to the middle of the screen. */
+async function show(pg, el) {
+  await el.scrollIntoViewIfNeeded();
+  await el.evaluate((e) => { const r = e.getBoundingClientRect(); if (r.top < 110 || r.bottom > innerHeight - 80) e.scrollIntoView({ block: 'center' }); });
+}
 function demo(pg, clock, clips) {
   let n = 0;
   /** Show a caption; with VOICE=1 Leah reads it and the step lasts at least as long as she speaks. */
@@ -49,17 +55,23 @@ function demo(pg, clock, clips) {
     wait: (ms) => pg.waitForTimeout(ms),
     /** A caption, held long enough to read (about 14 characters a second, at least 1.8 s). */
     async say(text, hold) { n += 1; await voiced(`Step ${n}`, text, hold || Math.max(1800, text.length * 70)); },
-    async tap(sel) {
+    async tap(sel, opt) {
       const el = pg.locator(sel).first();
-      await el.scrollIntoViewIfNeeded(); await pg.waitForTimeout(250);
+      await show(pg, el); await pg.waitForTimeout(250);
       const b = await el.boundingBox();
       if (b) await pg.evaluate(([x, y]) => window.__ring(x, y), [b.x + b.width / 2, b.y + b.height / 2]);
-      await pg.waitForTimeout(350); await el.click(); await pg.waitForTimeout(700);
+      await pg.waitForTimeout(350);
+      // A label for a hidden file input: the ring shows the tap, and the made-up statement is handed to the input.
+      if (opt && opt.files) await pg.setInputFiles(opt.files, { name: 'statement.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 demo') });
+      else await el.click();
+      await pg.waitForTimeout(700);
     },
     async type(sel, text) { const el = pg.locator(sel).first(); await el.scrollIntoViewIfNeeded(); await el.click(); await el.fill(''); await el.pressSequentially(text, { delay: 60 }); await pg.waitForTimeout(250); },
     async down(px) { await pg.evaluate((y) => scrollBy({ top: y, behavior: 'smooth' }), px); await pg.waitForTimeout(700); },
     async top() { await pg.evaluate(() => scrollTo(0, 0)); await pg.waitForTimeout(400); },
-    async scroll(sel) { await pg.locator(sel).first().scrollIntoViewIfNeeded(); await pg.waitForTimeout(500); },
+    /** Room at the top of the page, so the caption does not hide the first line (px; 0 takes it away). */
+    async room(px) { await pg.evaluate((p) => { document.body.style.paddingTop = p ? p + 'px' : ''; }, px); await pg.waitForTimeout(300); },
+    async scroll(sel) { await show(pg, pg.locator(sel).first()); await pg.waitForTimeout(500); },
     async file(sel, name) { await pg.setInputFiles(sel, { name, mimeType: name.endsWith('.pdf') ? 'application/pdf' : 'image/png', buffer: name.endsWith('.pdf') ? Buffer.from('%PDF-1.4 demo') : PNG }); await pg.waitForTimeout(800); },
     async go(v) { await pg.evaluate((v) => { const b = document.createElement('button'); b.dataset.go = v; b.style.display = 'none'; document.body.appendChild(b); b.click(); b.remove(); }, v); await pg.waitForTimeout(800); },
     async end(text) { await voiced('', text, 2600); await pg.waitForTimeout(VOICE ? 600 : 0); },
@@ -90,10 +102,25 @@ function speak(text) {
   return { f, d };
 }
 
+/** In the page: a stand-in for the PDF reader that returns a short made-up Capitec statement (the same as tests/screens/nav.cjs). */
+function statementReader() {
+  const rows = ['Opening Balance:  R0.00', 'Closing Balance:  R229.00',
+    '10/11/2026  Payment Received: Bp 0101  Payment Received  65.00  65.00',
+    '11/11/2026  Payment Received: Sipho Dlamini  Payment Received  65.00  130.00',
+    '28/11/2026  Payment Received: Bp 0103  Payment Received  75.00  205.00',
+    '29/11/2026  Payment Received: Bp 0106  Payment Received  75.00  280.00',
+    '30/11/2026  Banking App Immediate Payment: Costs  Digital Payment  -50.00  -1.00  229.00'];
+  const items = [];
+  rows.forEach((r, i) => r.split('  ').forEach((t, j) => items.push({ str: t, transform: [1, 0, 0, 1, 20 + j * 120, 700 - i * 14] })));
+  window.pdfjsLib = { GlobalWorkerOptions: {}, getDocument: () => ({ promise: Promise.resolve({ numPages: 1, getPage: async () => ({ getTextContent: async () => ({ items }) }) }) }) };
+}
+
 // A small made-up proof-of-payment picture.
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
 
 /* ---------------- the videos ---------------- */
+// 2.11.0 member page: signed in, Home is one card (what you owe and "Pay R… now") and five tiles; Pay ends with Your payments;
+// Report a death starts with Your requests. 2.10.0 admin: To do is the first screen; the bottom bar is To do · Find · Money · More.
 const MEMBER = {
   'm-join': { title: 'Join the society', start: 'home', run: async (d) => {
     await d.say('New members start on the home page.');
@@ -105,31 +132,33 @@ const MEMBER = {
     await d.say('You get your BP number and your secret code straight away.', 3200);
     await d.say('Save the code on your own WhatsApp now. It is shown only once.'); await d.scroll('#jn-wa');
     await d.say('Then open your account to pay the joining fee and add your family.'); await d.scroll('#b-jn-in');
-    await d.end('Cover starts when an admin confirms your joining fee.');
+    await d.end('Support starts when an admin confirms your joining fee.');
   } },
-  'm-signin': { title: 'Sign in', start: 'home', run: async (d) => {
+  'm-signin': { title: 'Sign in', start: 'home', signinAs: 'BP-0108', run: async (d) => {
     await d.say('Tap Sign in on the home page.'); await d.tap('#signbtn');
-    await d.say('Type your BP number. Just the number is fine.'); await d.type('#in-bp', '101');
+    await d.say('Type your BP number. Just the number is fine.'); await d.type('#in-bp', '108');
     await d.say('Your cellphone number, then your secret code.'); await d.type('#in-cell', '072 123 4560'); await d.type('#in-code', '4821');
     await d.say('On your own phone, tick this to stay signed in.'); await d.tap('#in-keep');
-    await d.tap('#b-signin');
-    await d.say('You see what you have paid and what is still due.', 3000);
+    await d.tap('#b-signin'); await d.top(); await d.room(70);
+    await d.say('Home greets you by name. One card shows what you owe, with one button to pay it.', 3600);
+    await d.scroll('#tile-me'); await d.say('Under it are five tiles: Pay, My family, Report a death, Help and My details.', 3600);
     await d.end('Forgot your code? Tap "I forgot my secret code" on the sign-in page.');
   } },
   'm-pay': { title: 'Pay and send proof', member: 'BP-0108', start: 'home', run: async (d) => {
-    await d.say('Signed in, tap Pay a contribution.'); await d.tap('#tile-pay');
-    await d.say('What you owe is at the top. Pay it at the bank or with your banking app.', 3000);
+    await d.say('Home shows what you owe. Tap the Pay now button.'); await d.tap('#owecard [data-go="pay"]');
+    await d.say('Pay shows what you owe at the top. Pay it at the bank or with your banking app.', 3000);
     await d.scroll('#v-pay [data-copy]'); await d.say('Use your BP number as the reference. Copy buttons help.');
     await d.scroll('#pay-quick'); await d.say('Then tap how much you paid, or type the amount.'); await d.tap('#pay-quick .mini');
     await d.say('These lines show what it pays. Extra is kept for your next contribution.', 3400);
     await d.say('Add the proof: a photo or the PDF from your bank.'); await d.file('#pay-file', 'proof.png');
     await d.tap('#b-pay');
     await d.say('Sent. An admin checks it against the bank statement.', 3000);
-    await d.end('You can follow it in My payments.');
+    await d.tap('#v-done [data-go="home"]'); await d.tap('#tile-pay');
+    await d.scroll('#pay-mine'); await d.end('Then open Pay again. Your payments, at the end, shows where each payment is.');
   } },
   'm-family': { title: 'Add your family', member: 'BP-0104', start: 'home', run: async (d) => {
     await d.say('Signed in, tap My family.'); await d.tap('#tile-family');
-    await d.say('Add your next of kin first, then the people you want covered. 14 people at most.', 3400);
+    await d.say('Add your next of kin first, then the people you want supported. 14 people at most.', 3400);
     await d.scroll('#fam-rows');
     await d.type('#fam-rows [data-f="name"]', 'Sipho'); await d.pg.selectOption('#fam-rows [data-f="relationship"]', 'Brother'); await d.wait(600);
     await d.say('Fill in each person. Tap "Add another person" for more.'); await d.scroll('#fam-more');
@@ -137,27 +166,32 @@ const MEMBER = {
     await d.end('Changes after your list is saved go to an admin to check.');
   } },
   'm-report': { title: 'Report a death', member: 'BP-0101', start: 'home', run: async (d) => {
-    await d.say('We are sorry for your loss. Tap Report a death.'); await d.go('report');
-    await d.say('Choose who passed away.'); await d.tap('#rep-people .choice:not(:has(input[disabled]))'); await d.tap('#rep-next1');
-    await d.say('Choose the date of death.'); await d.tap('#v-report .choice:has(input[value="yesterday"])');
+    await d.say('We are sorry for your loss. Tap Report a death.'); await d.tap('#tile-report');
+    await d.say('Your requests are at the top. Each one shows its steps, up to Family receives.', 3800);
+    await d.scroll('#rep-people'); await d.say('To report a new death, choose who passed away.');
+    await d.tap('#rep-people .choice:not(:has(input[disabled])) >> nth=1'); await d.tap('#rep-next1');
+    await d.scroll('#rep-s2'); await d.say('Choose the date of death.'); await d.tap('#v-report .choice:has(input[value="yesterday"])');
     await d.say('Add a photo or PDF of the death certificate.'); await d.file('#rep-file', 'certificate.pdf'); await d.tap('#rep-next2');
-    await d.say('Check the details, then type your name and cellphone number.', 2800);
+    await d.scroll('#rep-s3'); await d.say('Check the details, then type your name and cellphone number.', 2800);
     await d.type('#rep-name', 'Thabo Dube'); await d.type('#rep-cell', '072 999 0000');
     await d.tap('#rep-ok'); await d.scroll('#rep-ok');
-    await d.end('An admin phones you. Check a request shows how it is going.');
+    await d.end('An admin phones you. Follow each step under Your requests.');
   } },
 };
 const ADMIN = {
   'a-payment': { title: 'Check a payment', run: async (d) => {
-    await d.say('To do shows the payments members sent.'); await d.go('todo');
-    await d.say('Open the proof. Check the amount, date and reference against the bank statement.', 3600);
+    await d.say('To do is the first screen. Tap Payments to check.', 2600); await d.tap('#todorows [data-tab="payments"]');
+    await d.say('Payments seen on the bank statement say so. Confirm them in one go here.', 3400);
+    await d.scroll('.card.pay .pthumb, .card.pay'); await d.say('Open the proof. Check the amount, date and reference against the bank statement.', 3600);
     await d.scroll('.card.pay .swipe');
     await d.say('Right: slide to confirm. Wrong: tap Reject and say why.', 3200);
+    await d.scroll('#todonext'); await d.say('At the end, this button opens the next list.');
     await d.end('Confirmed payments go into the money ledger by themselves.');
   } },
   'a-cash': { title: 'Record a payment', run: async (d) => {
-    await d.say('Home, Money: tap Record proofs. On a member page it is Record a payment.'); await d.go('quick');
-    await d.say('Find the member by BP number or name.'); await d.type('#qk-q', '101'); await d.tap('[data-qk]');
+    await d.say('Tap Money on the bottom bar.'); await d.tap('#botnav [data-nav="calls"]');
+    await d.scroll('#app [data-go="quick"]'); await d.say('Tap Record a payment.'); await d.tap('#app [data-go="quick"]');
+    await d.scroll('#qk-q'); await d.say('Find the member by BP number or name.'); await d.type('#qk-q', '101'); await d.tap('[data-qk]');
     await d.say('The app shows what they owe. Tap an amount, or type what they paid.', 3000); await d.tap('.qbtns .mini >> nth=1');
     await d.down(220); await d.say('These lines show where the money goes: registration first, then the oldest contribution. Extra is kept for later.', 4200);
     await d.down(260); await d.say('Choose how they paid, and add the proof they sent.', 2800);
@@ -170,13 +204,13 @@ const ADMIN = {
     await d.say('Tap Share.'); await d.tap('#share');
     await d.say('Choose Admin, our admin app. On Android, add the admin app to your home screen first, so it shows here.', 4400); await d.tap('#adminapp');
     await d.pg.waitForSelector('#qk-slip', { timeout: 15000 });
-    await d.say('The app opens Record proofs with the slip, and reads it on this phone.', 3600);
+    await d.say('The app opens Record a payment with the slip, and reads it on this phone.', 3600);
     await d.pg.waitForSelector('#qk-x', { timeout: 90000 });
     await d.scroll('.qk-sug'); await d.say('It reads the amount, date and name, and asks: is this the same person?', 3800);
     await d.tap('[data-qkyes]');
     await d.scroll('.rec-seen'); await d.say('Yes fills in the form. Check the amount and date against the picture.', 3600);
-    await d.scroll('#qk-form .btn'); await d.say('Not them? Search for the member. Not our payment? Close this slip.', 3800);
-    await d.end('Save. A different admin then confirms it. On an iPhone or a computer, open Money, Record proofs, and choose the slip.');
+    await d.scroll('button:has-text("Close this slip")'); await d.say('Not them? Search for the member. Not our payment? Close this slip.', 3800);
+    await d.scroll('#qk-form .btn'); await d.end('Save. A different admin then confirms it. On an iPhone or a computer: Money, Record a payment, then choose the slip.');
   } },
   // For phones where Admin is not in WhatsApp's Share list (Samsung Internet, Huawei): save the slip, then choose it in the app.
   'a-slip-save': { title: 'Record a proof on Samsung or Huawei', startUrl: '/demo/chat.html', run: async (d) => {
@@ -185,7 +219,8 @@ const ADMIN = {
     await d.say('Tap the three dots at the top.'); await d.tap('#more');
     await d.say('Tap Save. The slip goes to your Gallery.', 2600); await d.tap('#save');
     await d.pg.goto(`${BASE}/admin/index.html`); await d.pg.waitForTimeout(1500);
-    await d.say('Now open the Admin app, then Money, Record proofs.', 3000); await d.go('quick');
+    await d.say('Now open the Admin app. Tap Money, then Record a payment.', 3000);
+    await d.tap('#botnav [data-nav="calls"]'); await d.tap('#app [data-go="quick"]');
     await d.scroll('#qk-f'); await d.say('Tap Choose file, and pick the slip from your Gallery.', 3200);
     const el = d.pg.locator('#qk-f'), b = await el.boundingBox();
     if (b) await d.pg.evaluate(([x, y]) => window.__ring(x, y), [b.x + 50, b.y + b.height / 2]);
@@ -198,39 +233,64 @@ const ADMIN = {
     await d.scroll('.rec-seen'); await d.say('Yes fills in the form. Check it against the picture, then save.', 3400);
     await d.end('Tip: open the admin site in Chrome, tap the three dots, then Install app. Then Admin shows in the Share list.');
   } },
+  // A made-up statement, read by a stand-in for the PDF reader (as in tests/screens/nav.cjs), against the made-up app figures.
+  'a-bank': { title: 'Check the bank statement', init: statementReader, run: async (d) => {
+    await d.say('Tap Money, then Check the bank statement.'); await d.tap('#botnav [data-nav="calls"]');
+    await d.tap('#app [data-go="reconcile"]');
+    await d.say('Choose the statement PDF from Capitec. It is read on this phone.', 3200);
+    await d.tap('label[for="mc-f"]', { files: '#mc-f' });
+    await d.scroll('#mc-out >> text=/member known, not in the app/'); await d.say('The app compares it with what it has: money in the bank but not in the app, and the other way round.', 4600);
+    await d.scroll('#mc-seen'); await d.say('Payments it finds are marked "in the bank", so To do can confirm them in one go. Nothing changes until you save.', 5000);
+    await d.scroll('[data-link]'); await d.say('Under it: money in the bank that is not linked to a member.', 3000);
+    await d.tap('[data-link]'); await d.say('Tap Link to member, type the BP number, then Show.', 2800);
+    await d.type('.rec input', '104'); await d.tap('.rec .row .mini');
+    await d.scroll('.rec .plan'); await d.say('The app shows what they owe and where the money goes.', 3000);
+    await d.scroll('.rec .btn'); await d.end('Link to this member files a payment to check. A different admin confirms it.');
+  } },
+  'a-find': { title: 'Find a member, or add one', run: async (d) => {
+    await d.say('Tap Find on the bottom bar.'); await d.tap('#botnav [data-nav="find"]');
+    await d.say('Type a name, a BP number or a cellphone number.'); await d.type('#fq', 'Thandi'); await d.wait(900);
+    await d.say('Tap a name to open that member.', 2400);
+    await d.pg.fill('#fq', ''); await d.wait(300);
+    await d.say('Or tap a list: Fee not paid, No family list, Paused, On hold or Waiting list.', 4000); await d.tap('[data-filter="fee"]');
+    await d.scroll('#f-all'); await d.say('Remind them all on WhatsApp, or download the list for Excel.', 3200);
+    await d.tap('#app [data-go="add"]');
+    await d.say('Add a member is at the end of Find. Type the names and cellphone number.', 3400);
+    await d.type('#nm-n', 'Ayanda'); await d.type('#nm-s', 'Zungu'); await d.type('#nm-c', '072 555 0177'); await d.tap('#nm-go');
+    await d.scroll('#nm-out .btn');
+    await d.say('They get a BP number and a secret code. Send the welcome on WhatsApp.', 3400);
+    await d.end('The code is shown only once, so send it straight away.');
+  } },
   'a-doubles': { title: 'Undo a payment recorded twice', run: async (d) => {
-    await d.say('Home shows Possible doubles when the same money may have been recorded twice.', 3600);
-    await d.go('todo'); await d.tap('.tabs [data-tab="doubles"]');
-    await d.say('The Doubles tab lists each pair: the same member and amount within 2 days, or paid on the same date.', 4400);
+    await d.say('To do shows Possible doubles when the same money may be recorded twice.', 3400);
+    await d.tap('#todorows [data-tab="doubles"]');
+    await d.say('It is one list: money recorded twice, people on two family lists, and possibly the same person.', 4200);
     await d.scroll('.card.dbl'); await d.say('Both payments sit side by side: who recorded each, when, and what it paid for.', 4000);
-    await d.say('Here both have exactly the same proof file. Open both proofs and check the bank statement.', 4200);
+    await d.say('Here both have the same proof file. Open both proofs and check the bank statement.', 3800);
     await d.tap('[data-dundo="0:b"]'); await d.pg.waitForSelector('#ask');
-    await d.say('Undo the extra one. The app first says what changes: the money comes out, and a contribution it paid is owed again.', 5200);
+    await d.say('Undo the extra one. The app first says what changes: the money comes out, and what it paid is owed again.', 4800);
     await d.type('#ask-i', 'Same slip as P-0431, one R75 on the statement');
-    await d.say('Say why, and add a screenshot of the bank lines if you have one. One admin is enough.', 4200);
+    await d.say('Say why, and add a screenshot of the bank lines if you have one. One admin is enough.', 4000);
     await d.tap('#ask-ok'); await d.wait(800);
-    await d.scroll('details.fold'); await d.tap('details.fold summary');
-    await d.say('Pairs dealt with move to Done, with who decided and why.', 3200);
-    await d.end('Two real payments? Tap Both are real, and add a note.');
+    await d.scroll('details.fold'); await d.tap('details.fold summary'); await d.down(260);
+    await d.say('Pairs dealt with move to Done, with who decided and why.', 3000);
+    await d.scroll('button:has-text("Both are real")'); await d.end('Two real payments? Tap Both are real, and add a note.');
   } },
   'a-family': { title: 'Approve a family change', run: async (d) => {
-    await d.go('todo'); await d.say('To do, Family: changes keyed in by another admin.');
-    await d.tap('.tabs button:nth-child(2)');
+    await d.say('To do: tap Family changes. Another admin keyed these in.'); await d.tap('#todorows [data-tab="approvals"]');
     await d.say('Check the person against what the member asked for.', 2800);
     await d.end('Approve, or decline with a reason. You cannot approve your own change.');
   } },
   'a-code': { title: 'Send a member a new code', run: async (d) => {
-    await d.go('todo'); await d.say('To do, Codes: members who asked for a new secret code.');
-    await d.tap('.tabs button:nth-child(4)');
+    await d.say('To do: tap Code requests. These members asked for a new secret code.', 3200); await d.tap('#todorows [data-tab="codes"]');
     await d.say('Tap Make a new code. The old code stops working.'); await d.tap('[data-codesend]');
     await d.say('Send it on WhatsApp. It goes to the number we have on file.', 3000);
     await d.end('Never send a code to a different number.');
   } },
   'a-payout': { title: 'Pay a family', run: async (d) => {
-    await d.go('todo'); await d.say('To do, Support: an approved request has a Pay the family part.');
-    await d.tap('.tabs button:nth-child(3)');
+    await d.say('To do: tap Support requests. An approved request has a Pay the family part.', 3400); await d.tap('#todorows [data-tab="requests"]');
     await d.scroll('h2.sec:has-text("Pay the family")'); await d.say('1. One admin fills in the amount and the bank details.', 3000);
-    await d.down(280); await d.say('2. Every approver approves. A change clears the approvals.', 3000);
+    await d.scroll('button:has-text("I approve this payout")'); await d.say('2. Every approver approves. A change clears the approvals.', 3000);
     await d.end('3. Pay at the bank, then record the bank reference.');
   } },
 };
@@ -241,13 +301,17 @@ const ADMIN = {
   fs.mkdirSync(TMP, { recursive: true });
   const issues = [];
   const record = async (side, name, v) => {
+    delete docs[SENT];
     const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 2, serviceWorkers: 'block', hasTouch: true, isMobile: true, recordVideo: { dir: TMP, size: { width: W, height: H } } });
     await ctx.route('http://127.0.0.1:54321/**', async (r) => {
       if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' } });
       const fn = (JSON.parse(r.request().postData() || '{}') || {}).fn;
-      const fake = { submitPayment: { payNo: 'P-0455', amount: 140 } }[fn];
+      const fake = { submitPayment: { payNo: 'P-0455', amount: 140 }, adminAddMember: { bp: 'BP-0111', status: 'active', code: '5307', invite: 'https://wa.me/?text=Welcome' },
+        adminMember: { ok: true, invite: 'https://wa.me/?text=Your%20new%20code' } }[fn];
+      // The payment just sent shows in Your payments as "Sent" (only in the video that sends it).
+      if (fn === 'submitPayment' && v.member) docs[SENT] = { no: 'P-0455', bp: v.member, items: ['REG', 'L-0007'], amount: 140, paidOn: new Date().toISOString().slice(0, 10), method: 'EFT / app', file: 'slips/x.jpg', status: 'to-check', receivedAt: { $date: new Date().toISOString() } };
       if (fake) return r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ result: fake }) });
-      if (fn === 'memberSignIn') return r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ result: { token: memberTok('BP-0101') } }) });
+      if (fn === 'memberSignIn') return r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ result: { token: memberTok(v.signinAs || 'BP-0101') } }) });
       return handle(r, issues);
     });
     // The chat look-alike for the share video (tests/demos/share/), on the same address as the app so the shared picture can be handed over.
@@ -255,6 +319,7 @@ const ADMIN = {
       const file = f === 'slip.png' ? path.join(__dirname, '..', 'screens', 'slip.png') : path.join(__dirname, 'share', f);
       return fs.existsSync(file) ? r.fulfill({ path: file }) : r.fulfill({ status: 404, body: '' }); });
     await ctx.addInitScript(overlay);
+    if (v.init) await ctx.addInitScript(v.init);
     if (side === 'admin') await ctx.addInitScript(() => { localStorage.setItem('adminSession', JSON.stringify({ access: 'x', refresh: 'y', exp: Date.now() + 864e5, email: 'owner@example.com' })); });
     if (v.member) await ctx.addInitScript((t) => { sessionStorage.setItem('memberToken', JSON.stringify(t)); try { localStorage.setItem('bp-welcome-seen', '1'); } catch (e) { /* ignore */ } }, memberTok(v.member));
     const opened = Date.now();

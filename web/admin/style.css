@@ -87,6 +87,8 @@ button:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid var
 #toast:not(.hide){animation:tin .25s ease-out}
 .i{width:24px;height:24px;flex-shrink:0;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+/* A hidden file input (the bank statement check) stays 1px: input[type=file] above would make it as wide as the page. */
+input.sr-only{width:1px;height:1px;min-height:0;padding:0;border:0}
 .sec{display:flex;justify-content:space-between;align-items:baseline;font-size:15px;font-weight:700;color:var(--goldtext);margin:var(--s3) 0 var(--s2)}
 .sec small{font-size:13px;font-weight:600;letter-spacing:0;text-transform:none;color:var(--muted)}
 .hsearch{display:flex;align-items:center;gap:8px;background:var(--card);border:2px solid var(--border);border-radius:var(--r-m);padding:4px 4px 4px 12px;color:var(--muted)}
