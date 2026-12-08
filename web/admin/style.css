@@ -362,7 +362,7 @@ input[type=checkbox],input[type=radio]{width:26px;height:26px;min-height:0;flex:
   .srow .chip{margin-top:4px}
   .sdetail{position:sticky;top:12px}
   .sdetail .card.pay{margin-top:0}
-  .sdetail .pthumb{height:210px}
+  .sdetail .pthumb{height:190px}
   .keys kbd{display:inline-block;min-width:22px;padding:1px 6px;border:1px solid var(--border);border-radius:6px;background:var(--soft);color:var(--text);font:inherit;font-weight:700;text-align:center}
   .wkgrid{grid-template-columns:repeat(4,minmax(0,1fr))}
   .stats .chartcard.wide{grid-column:span 2}
