@@ -91,6 +91,8 @@ test('claims: age on the ID, and added shortly before the death', () => {
   assert.match(c.renamedShortlyBefore({ fixedAt: new Date('2026-11-10T10:00:00Z'), previousName: 'Made Up' }, '2026-11-20'), /Name changed on the family list 10 days before the death \(was Made Up\)/);
   assert.strictEqual(c.renamedShortlyBefore({ fixedAt: new Date('2026-01-01') }, '2026-11-20'), '');
   assert.strictEqual(c.renamedShortlyBefore({}, '2026-11-20'), '');
+  // 2.17.0: a name changed after the death is always shown.
+  assert.strictEqual(c.renamedShortlyBefore({ fixedAt: new Date('2026-11-25T10:00:00Z'), previousName: 'Made Up' }, '2026-11-20'), 'Name changed on the family list 5 days after the death (was Made Up)');
   const ms = [{ bp: 'BP-0001', name: 'Own', surname: 'Member', family: [{ name: 'Gogo Testname' }] },
     { bp: 'BP-0002', name: 'Gogo', surname: 'Testname', status: 'active', family: [] },
     { bp: 'BP-0003', name: 'X', surname: 'Y', family: [{ name: 'Testname  Gogo' }, { name: 'Other Person' }] },
@@ -127,4 +129,12 @@ test('death certificates: deleted a set time after the family was paid', () => {
     { no: 'C-0003', status: 'paid', file: 'c.pdf', paidAt: new Date('2025-10-01'), fileDeletedAt: new Date() }, { no: 'C-0004', status: 'rejected', file: 'd.pdf' }];
   assert.deepStrictEqual(c.certsDue(reqs, 12, now).map((x) => x.no), ['C-0001']);
   assert.deepStrictEqual(c.certsDue(reqs, 0, now), [], 'switched off');
+});
+
+test('2.17.0: a name on a family list that only two full admins may change', async () => {
+  const { nameLocked } = await import('../../supabase/functions/api/lib/adminfamily.js');
+  assert.strictEqual(nameLocked({ name: 'Made Up' }), '');
+  assert.strictEqual(nameLocked({ deceasedAt: '2026-11-20' }), 'has passed away');
+  assert.strictEqual(nameLocked({ requestNo: 'C-0009' }), 'has a support request (C-0009)');
+  assert.match(nameLocked({ nameRejectedNo: 'C-0009' }), /not accepted because the names did not match \(C-0009\)/);
 });

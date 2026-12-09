@@ -182,6 +182,7 @@
   <div class="hide" id="fam-open">
     <h2 class="sech">Add your family</h2>
     <p class="hint" id="fam-open-h">Add your next of kin and the people you want supported (14 people at most). People already on your list stay on it.</p>
+    <p class="hint">Type the names exactly as on their ID or birth certificate: all first names and the surname. Support later needs these names to match.</p>
     <datalist id="rels"><option>Spouse</option><option>Son</option><option>Daughter</option><option>Mother</option><option>Father</option><option>Brother</option><option>Sister</option><option>Grandchild</option><option>Grandmother</option><option>Grandfather</option><option>Aunt</option><option>Uncle</option><option>Niece</option><option>Nephew</option><option>Cousin</option><option>Mother-in-law</option><option>Father-in-law</option></datalist>
     <div id="fam-rows"></div>
     <button class="link" type="button" id="fam-more">+ Add another person</button>
@@ -193,7 +194,8 @@
   <div class="hide" id="fam-locked"><h2 class="sech">Family lists are closed</h2><p class="hint">Members can no longer add or change people. Please speak to an admin and they will do it for you.</p><a class="btn btn2 hide" id="fam-wa" href="#" target="_blank" rel="noopener">WhatsApp an admin</a></div>
   <div class="hide" id="fam-closed">
     <h2 class="sech">Add someone</h2>
-    <p class="hint">Your list is saved. To add a person now, send them to the admins; a different admin checks and adds them. To fix a spelling, speak to an admin.</p>
+    <p class="hint">Your list is saved. To add a person now, send them to the admins; a different admin checks and adds them. A spelling can be fixed only while the person is alive: speak to an admin.</p>
+    <p class="hint">Type the names exactly as on their ID or birth certificate: all first names and the surname. Support later needs these names to match.</p>
     <div class="field"><label for="fr-n">Name (first names)</label><input id="fr-n" type="text"></div>
     <div class="field"><label for="fr-s">Surname</label><input id="fr-s" type="text"></div>
     <div class="field"><label for="fr-r">Relationship to you</label><input id="fr-r" type="text" list="rels"></div>
@@ -284,6 +286,7 @@
         <div class="hide" id="rep-other" style="margin-top:12px"><label for="rep-dod" class="sr">Choose the date</label><input id="rep-dod" type="date"></div>
         <div class="echo" id="rep-echo" aria-live="polite"></div>
       </fieldset>
+      <p class="hint namehint" id="rep-namehint"></p>
       <div class="field">
         <span class="lbl" id="rep-l">Death certificate</span>
         <p class="hint">A clear photo of the whole certificate, or a PDF.</p>

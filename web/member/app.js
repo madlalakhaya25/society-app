@@ -822,6 +822,10 @@ async function paintMyRequests() {
   if (seq !== REQ_SEQ) return; // the screen was opened again meanwhile
   box.classList.toggle('hide', !list.length); $('rep-newh').classList.toggle('hide', !list.length);
   box.innerHTML = list.length ? `<h2 class="sech">${esc(t('Your requests'))}</h2>` + list.map(requestCard).join('') : '';
+  // Not accepted for the names: the WhatsApp button goes to the help number with a first message; no number, "speak to an admin".
+  for (const r of list.filter((x) => x.status === 'rejected' && x.why === 'name')) {
+    waAdmin('rqwa-' + r.no, t('Sawubona, my request {no} was not accepted because of the names. Please check it with me.', { no: r.no })).then((ok) => { const n = $('rqnowa-' + r.no); if (n) n.classList.toggle('hide', ok); });
+  }
 }
 function requestCard(r) {
   const now = { pending: 2, approved: 3, paid: 5 }[r.status] || 0; // the step happening now (5: every step done)
@@ -832,13 +836,38 @@ function requestCard(r) {
   const hint = r.status === 'pending' ? t('Our admins are checking it and will phone you.')
     : r.status === 'approved' ? (due > Date.now() ? t('Members pay by {date}. An admin will phone you when the money is sent.', { date: day(r.due) }) : t('An admin will phone you when the money is sent.'))
       : r.status === 'paid' ? (r.amount > 0 && msOf(r.paid) ? t('The family received R{amount} on {date}.', { amount: num(r.amount), date: day(r.paid) }) : t('The family has been paid.'))
-        : r.status === 'rejected' ? (r.why === 'name' ? nameMismatchText(r.no) : t('Not approved. An admin will contact you to explain.')) : t('On hold. An admin will contact you.');
+        : r.status === 'rejected' ? t('Not approved. An admin will contact you to explain.') : t('On hold. An admin will contact you.');
   const who = r.person ? ' · ' + t('for the late {name}', { name: r.person }) : '';
-  return `<div class="trk steps4"><div class="th"><b>${esc(r.no)}</b>${esc(who)}</div>${bad ? '' : `<ol class="steps">${steps}</ol>`}</div><p class="hint">${esc(hint)}</p>`;
+  const head = `<div class="trk steps4"><div class="th"><b>${esc(r.no)}</b>${esc(who)}</div>${bad || r.why ? '' : `<ol class="steps">${steps}</ol>`}</div>`;
+  if (r.why === 'name-hold') return head + `<p class="hint">${esc(t('We are checking the names on request {no}. An admin will phone you soon.', { no: r.no }))}</p>`;
+  if (r.status === 'rejected' && r.why === 'name') return head + nameMismatchHtml(r);
+  return head + `<p class="hint">${esc(hint)}</p>`;
 }
-/** Not accepted because the name on the certificate does not match the family list (2.17.0): the member may report again. */
-const nameMismatchText = (no) => t('Your request {no} was not accepted. The name on the death certificate does not match the name on your family list. The members agreed that names must match, to prevent fraud. If you uploaded the wrong file, please report the death again with the correct certificate.', { no });
-$('rep-next1').onclick = () => { if (!repWho()) return fail('e-rep1', new Error(t('Please choose the person who passed away.'))); repGo(2); };
+/**
+ * A request not accepted because the names did not match (2.17.0, the owner's wording): what is on the list and on the
+ * certificate, what differs, why, and what the member can do, with a WhatsApp button to the admins (paintMyRequests points it).
+ */
+const DIFF = { surname: 'The surname is different.', first: 'None of the first names are the same.', both: 'The surname and the first names are different.' };
+function nameMismatchHtml(r) {
+  const p = (x) => `<p class="hint">${esc(x)}</p>`;
+  return `<div class="namemiss">${p(t('We are sorry for your loss.'))}
+    ${p(t('Request {no} could not be accepted. The name on the death certificate does not match the name on your family list.', { no: r.no }))}
+    ${p(t('On your list: {name}', { name: r.listName }))}${p(t('On the certificate (as we read it): {name}', { name: r.certName }))}
+    ${p(t(DIFF[r.diff] || DIFF.both))}
+    ${p(t('All members agreed that names must match before support is given. This keeps support safe for every family.'))}
+    <h3 class="sech">${esc(t('What can I do?'))}</h3>
+    <ul class="hint"><li>${esc(t('If the wrong file was sent, report the death again with the right certificate.'))}</li><li>${esc(t('If you think we made a mistake, WhatsApp an admin.'))}</li></ul>
+    ${p(t('The name on your list cannot be changed for this request.'))}
+    <a class="btn btn2 hide" id="rqwa-${esc(r.no)}" href="#" target="_blank" rel="noopener">${esc(t('WhatsApp an admin'))}</a>
+    <p class="hint hide" id="rqnowa-${esc(r.no)}">${esc(t('Please speak to an admin.'))}</p></div>`;
+}
+$('rep-next1').onclick = () => {
+  const w = repWho();
+  if (!w) return fail('e-rep1', new Error(t('Please choose the person who passed away.')));
+  // 2.17.0: before the upload, the name the certificate is checked against.
+  $('rep-namehint').innerHTML = `<b>${esc(t('On your list: {name}', { name: w.dataset.name }))}</b><br>${esc(t('Before you upload: the certificate must show the same surname as {name}, and at least one of the same first names.', { name: w.dataset.name }))}`;
+  repGo(2);
+};
 $('rep-next2').onclick = () => {
   if (!dodValue()) return fail('e-rep2', new Error(t('Please choose the date of death.')));
   if (!PICK.rep) return fail('e-rep2', new Error(t('Please add a photo or PDF.')));

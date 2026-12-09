@@ -10,7 +10,7 @@ import { PZ, S, $, sp, full, superAdmin } from './state.js';
 import { superHtml, superWire } from './super.js';
 import { loading, view, backFind, backMoney, roster, busy, toast, kv, run, twoStep, empty, runBg, sameSlipMsg } from './shell.js';
 import { findCounts } from './adminnav.js';
-import { slipLink, personSheet, askText, askSure, recDeps, fileForUpload, nameRejection } from './todoitems.js';
+import { slipLink, personSheet, askText, askSure, recDeps, fileForUpload } from './todoitems.js';
 
 /* ---------- find and member page ---------- */
 const FILTERS = [['fee', 'Fee not paid'], ['nofam', 'No family list'], ['paused', 'Paused'], ['hold', 'On hold'], ['waiting', 'Waiting list']];
@@ -109,15 +109,12 @@ function undoneHtml(p) {
   if (p.undonePair) return `${who}<br><span class="muted">Undone as a double of ${esc(p.undonePair)}. If it was real money, record a new payment.</span>`;
   return `${who}<br><button class="btn alt" type="button" data-reopen="${esc(p.no)}">Re-open: back to To do</button>`;
 }
-/**
- * One support request on the member page. One the name check rejected (2.17.0) says so, with what was compared and, for full
- * admins, "Re-open: the certificate was misread" (adminNameRejection; a different full admin must approve it later).
- */
+/** One support request on the member page, with the name check (2.17.0): on a name hold, or not accepted for the names. */
 function reqLine(r) {
   const named = r.status === 'rejected' && r.rejectedFor === 'name-mismatch';
-  const head = `<p><b>${esc(r.no)}</b> · ${esc(r.person)} · ${esc(named ? 'Rejected: name does not match' : sc(r.status))}${slipLink(r)}`;
-  if (!named) return head + (r.nameReopened ? `<br><span class="muted">Re-opened after the name check by ${esc(r.nameReopened.by)}: ${esc(r.nameReopened.reason)}</span>` : '') + '</p>';
-  return `${head}<br><span class="muted">${esc((r.nameCheck && r.nameCheck.text) || '')}${r.rejectedBy ? ' Rejected by ' + esc(r.rejectedBy) + '.' : ''}</span>${full() ? `<br><button class="btn alt" type="button" data-reqreopen="${esc(r.no)}">Re-open: the certificate was misread</button>` : ''}</p>`;
+  const label = named ? 'Not accepted: names do not match' : r.nameHold ? 'Name hold' : sc(r.status);
+  const why = named ? `${(r.nameRejected && r.nameRejected.rejectAsk && r.nameRejected.rejectAsk.why) || ''} Rejected by ${r.rejectedBy || ''}.` : r.nameHold ? r.nameHold.why : '';
+  return `<p><b>${esc(r.no)}</b> · ${esc(r.person)} · ${esc(label)}${slipLink(r)}${why ? `<br><span class="muted">${esc(why)}</span>` : ''}</p>`;
 }
 export async function memberView(bp) {
   view(`<section>${backFind()}<h1>${esc(bp)}</h1>${loading()}</section>`);
@@ -188,7 +185,7 @@ export async function memberView(bp) {
       ${m.status !== 'left' ? `<details class="card fold"><summary><h2>Mark as left</h2></summary><p class="muted">Their whole family stops being supported. Their BP number is never reused.</p><label for="lf-r">Reason</label><input id="lf-r"><button class="btn bad" type="button" id="lf-go">Mark as left</button></details>` : ''}
     </div></section>`);
   const again = () => memberView(bp);
-  const famOp = (op, personId, extra, msg) => run('adminFamily', { bp, op, personId, ...extra }, 'Saving…').then(() => { toast(msg); again(); }, (e) => toast(e.message, 'err'));
+  const famOp = (op, personId, extra, msg) => run('adminFamily', { bp, op, personId, ...extra }, 'Saving…').then((r) => { toast(r && r.second ? r.note : msg); again(); }, (e) => toast(e.message, 'err')); // r.second: a protected name, for a second full admin (2.17.0)
   const famAll = $('fam-all'); if (famAll) famAll.onclick = () => { $('app').querySelectorAll('.frow.hide').forEach((r) => r.classList.remove('hide')); famAll.remove(); };
   $('app').querySelectorAll('[data-person]').forEach((b) => { b.onclick = async () => {
     const p = fam.find((x) => x.id === b.dataset.person); if (!p) return;
@@ -224,7 +221,6 @@ export async function memberView(bp) {
     if (!why) return;
     run('adminReopenPayment', { no, reason: why }, 'Saving…').then(() => { toast(`${no} is back in Payments to check. A different admin confirms it.`, 'ok'); again(); }, (e) => toast(e.message, 'err'));
   }; });
-  $('app').querySelectorAll('[data-reqreopen]').forEach((b) => { b.onclick = () => nameRejection(b.dataset.reqreopen, 'reopen', again); });
   if (superAdmin()) superWire(bp, pays, again);
   const rf = $('rec-fold');
   if (rf) rf.ontoggle = () => { if (rf.open && !rf.dataset.on) { rf.dataset.on = '1'; recordForm($('rec-box'), { bp, save: (d) => run('adminRecordCash', d, 'Saving…'), done: (r) => { toast(`${r.payNo} saved. Another admin (not you) confirms it.`); setTimeout(again, 1500); } }, recDeps); } };
@@ -239,7 +235,7 @@ export async function memberView(bp) {
   if ($('id-rm')) $('id-rm').onclick = () => twoStep($('id-rm'), () => run('adminMember', { bp, op: 'idnumber', data: { idNumber: '' } }, 'Removing…').then(() => { toast('Removed'); again(); }, (e) => toast(e.message, 'err')));
   if ($('rf-go')) $('rf-go').onclick = () => run('adminRefundPrepare', { bp, account: $('rf-a').value }, 'Saving…').then(() => { toast('Filled in. A different full admin pays it and records the reference.'); again(); }, (e) => toast(e.message, 'err'));
   if ($('rf-paid')) $('rf-paid').onclick = () => run('adminRefundPaid', { bp, bankRef: $('rf-r').value }, 'Saving…').then(() => { toast('Recorded: the credit is given back.'); again(); }, (e) => toast(e.message, 'err'));
-  $('ed-go').onclick = () => run('adminMember', { bp, op: 'details', data: { name: $('ed-n').value, surname: $('ed-s').value, cell: $('ed-c').value } }, 'Saving…').then(() => { toast('Saved'); again(); }, (e) => toast(e.message, 'err'));
+  $('ed-go').onclick = () => run('adminMember', { bp, op: 'details', data: { name: $('ed-n').value, surname: $('ed-s').value, cell: $('ed-c').value } }, 'Saving…').then((r) => { toast(r && r.second ? r.note : 'Saved'); again(); }, (e) => toast(e.message, 'err'));
   $('rd-d').max = new Date().toISOString().slice(0, 10);
   $('rd-go').onclick = async () => {
     const f = $('rd-f').files[0];

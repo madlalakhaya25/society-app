@@ -3,8 +3,8 @@
 // lets the robot do (supabase/functions/api/lib/robot.js): look up what a member owes, record a payment from the bank statement
 // (shown as "Claude for <owner>"; it counts as recorded by that owner, so a different admin confirms it in the app), and add a
 // proof to a payment that has none, while it waits for a check or after it was confirmed. It never replaces a proof, never touches
-// a rejected or undone payment, and can never confirm, approve, pay out or change members or admins. One thing it reads can
-// reject: a death certificate whose names clearly do not match the family list (2.17.0, below).
+// a rejected or undone payment, and can never confirm, approve, reject, pay out or change members or admins. A death certificate
+// it reads whose names do not match the family list puts that request on a name hold for the admins (2.17.0, below).
 //
 // The key is read from the environment variable BP_ROBOT_KEY and is never printed or written anywhere. Set it in the shell or
 // in the session's environment settings, never in a file in the repository.
@@ -40,11 +40,11 @@
 //       ID number are kept. Never confirms or approves.
 //       The name check (2.17.0): on a certificate, give "surname" and "names" (the first names) each exactly as printed in its
 //       own box on the certificate, spelling and all; never correct them to the family list. The server checks them against the
-//       list: the same surname and at least one of the first names (one typing slip allowed in a long word). When they clearly do
-//       not match and your confidence is "high", the SYSTEM rejects that request (still waiting for its first check) and the
-//       member is told the name does not match and may report again. So give confidence honestly: "high" only when both lines are
-//       sharp and you are sure of every letter; "medium" or "low" when anything is blurred, cut off or handwritten. Those are only
-//       a flag for the admins ("Name may not match — check the certificate"). A full admin can re-open a request you misread.
+//       list: the exact surname and at least one of the first names (one typing slip allowed in a first name of more than 3
+//       letters). Names that do not match, at any confidence, put that open request on a NAME HOLD: it can never be approved as it
+//       is, and the admins phone the family. Nothing is rejected by your read: only two full admins can reject for the names, and
+//       an admin who finds you misread it clears the hold. Give confidence honestly ("high" only when both lines are sharp and you
+//       are sure of every letter); it is shown to the admins.
 //   node tools/money/robot.mjs note notes.json
 //       a note on each pair of possible doubles: [{ "pair": "P-0101+P-0102", "text": "Same slip time and reference ...",
 //       "verdict": "same-money" | "both-real" | "unsure" }]. Advice only: the pair stays on the Doubles page until an admin decides.
@@ -176,8 +176,8 @@ async function suggest(file) {
   for (const s of list(file, 'suggest')) {
     try {
       const r = await call('adminRobotSuggest', { kind: s.kind, no: s.no, fields: s.fields, confidence: s.confidence, notes: s.notes });
-      const name = r.rejected ? ' The names do not match: the name check rejected it (an admin can re-open it if this was misread).'
-        : r.nameCheck === 'match' ? ' Names match.' : r.nameCheck ? ' Name may not match: flagged for the admins.' : '';
+      const name = r.held ? ` Names ${r.nameCheck === 'soft' ? 'may be the same person but do not match exactly' : 'do not match'}: on a name hold for the admins to phone the family.`
+        : r.nameCheck === 'match' ? ' Names match.' : r.nameCheck ? ` Name check: ${r.nameCheck} (the request was already on a hold or cleared by an admin).` : '';
       console.log(`${r.no}: saved for the admin who checks it.${name}${r.dropped ? ` Left out (not allowed): ${r.dropped.join(', ')}.` : ''}`);
     } catch (e) { console.log(`${s.no}: NOT saved: ${e.message}`); problems++; }
   }

@@ -28,6 +28,8 @@ Nov 26, 2026 · @Khaya Madlala
 
 2.6 **Number of members.** The organisers may set a maximum number of members (now 400). People who join after that wait for a place.
 
+2.7 **Names on the list.** Members keep every name on their family list exactly as on the person's ID or birth certificate: all first names and the surname. A spelling can be corrected while the person is alive. After a death, or once a death has been reported for that person, the name on the list can be changed only if two different full admins agree, and the change is recorded.
+
 ## 3. When someone passes away
 
 3.1 The member, or the next of kin if the member passed away, reports the death on the member app or to an admin, with an **official death certificate**.
@@ -37,6 +39,12 @@ Nov 26, 2026 · @Khaya Madlala
 3.3 **One certificate, one helping hand.** A death certificate (and the ID number on it) is used once only.
 
 3.4 Once a report is approved, all members are asked to contribute (section 4). The society aims to pay the family within **2 days** of approval.
+
+3.5 **Names must match.** The name on the family list is the only thing the society can check, so the death certificate must show the same surname as the list and at least one of the same first names. A small typing slip in a first name is allowed; a different surname is not. If the names do not match, the report is held and an admin phones the family. It is never approved while the names do not match.
+
+3.6 **Two admins decide.** A report is turned down because of the names only when two different full admins have each looked at the certificate and agree that the names do not match. The member is then told which names differ and may report the death again with the right certificate.
+
+3.7 **A certificate that was read wrongly.** If an admin finds that the names on the certificate were read wrongly and do in fact match, the hold is lifted and the report is checked again as normal. A different full admin then gives the final approval.
 
 ## 4. The contribution and how it is shared
 

@@ -7,6 +7,7 @@ import * as roster from './roster.js';
 import { onCall, HttpsError, fail, db, env } from './core.js';
 import * as ledger from './ledger.js';
 import { log, asAdmin, withMember } from './adminauth.js';
+import { nameLocked, protectedFix } from './adminfamily.js';
 import { openCallsOldestFirst, applyCredit } from './admincalls.js';
 
 /* ---------------- members ---------------- */
@@ -115,6 +116,15 @@ export const adminMember = onCall(async (req) => {
     const d = data || {};
     const n = String(d.name || '').trim().slice(0, 60), s = String(d.surname || '').trim().slice(0, 40), c = codes.normCell(d.cell);
     if (n.length < 2 || s.length < 2 || !c) fail('Please check the name, surname and cellphone number.');
+    // 2.17.0: the main member's own name, once they died, have a support request or had one not accepted for the names, changes
+    // only with two full admins (adminfamily.protectedFix); the cellphone is saved as usual.
+    const m0 = (await db().doc(`societies/${sid}/members/${B}`).get()).data() || {};
+    const locked = nameLocked({ deceasedAt: m0.mainDeceasedAt, requestNo: m0.mainRequestNo, nameRejectedNo: m0.mainNameRejectedNo });
+    if (locked && (n !== m0.name || s !== m0.surname)) {
+      const r = await protectedFix(sid, B, admin, { personId: 'main', from: `${m0.name} ${m0.surname}`, name: n, surname: s, why: locked });
+      if (c !== m0.cell) await withMember(sid, B, async (m, tx) => { log(sid, admin, 'Edited member', `${B}: cellphone ${m.cell} -> ${c}`, tx); m.cell = c; });
+      return r;
+    }
     await withMember(sid, B, async (m, tx) => {
       log(sid, admin, 'Edited member', `${B}: ${m.name} ${m.surname} ${m.cell} -> ${n} ${s} ${c}`, tx);
       Object.assign(m, { name: n, surname: s, cell: c });
