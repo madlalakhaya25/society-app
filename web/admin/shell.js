@@ -75,11 +75,14 @@ export async function loadTodo() {
     getDocs(query(collection(db, sp() + '/approvals'), where('status', '==', 'waiting'))),
     getDocs(query(collection(db, sp() + '/requests'), where('status', 'in', ['pending', 'approved', 'disputed']))),
   ];
+  // Requests the name check rejected (2.17.0) stay in To do for full admins until one has looked (nameRejection in todoitems.js).
+  const named = full() ? getDocs(query(collection(db, sp() + '/requests'), where('rejectedFor', '==', 'name-mismatch'))).catch(() => null) : Promise.resolve(null);
   if (full()) { qs.push(getDocs(query(collection(db, sp() + '/payments'), where('status', '==', 'to-check')))); qs.push(getDocs(query(collection(db, sp() + '/codeRequests'), where('status', '==', 'waiting')))); qs.push(getDocs(query(collection(db, sp() + '/creditChanges'), where('status', '==', 'to-check')))); }
   const dblP = full() ? run('adminDoubles', {}, false).catch(() => null) : Promise.resolve(null); // possible doubles: worked out on the server
-  const [[a, r, p, c, k], dbl] = await Promise.all([Promise.all(qs), dblP]);
+  const [[a, r, p, c, k], dbl, nm] = await Promise.all([Promise.all(qs), dblP, named]);
+  const nameRejected = nm ? nm.docs.map((d) => d.data()).filter((x) => x.status === 'rejected' && x.rejectedBy === 'System (name check)' && !x.nameRejectChecked) : [];
   const sortT = (x, k) => x.sort((m, n) => ((m[k] && m[k].toMillis ? m[k].toMillis() : 0) - (n[k] && n[k].toMillis ? n[k].toMillis() : 0)));
-  S.todo = { approvals: sortT(a.docs.map((d) => d.data()), 'submittedAt'), requests: sortT(r.docs.map((d) => d.data()), 'receivedAt'), payments: p ? sortT(p.docs.map((d) => d.data()), 'receivedAt') : [], codes: c ? sortT(c.docs.map((d) => d.data()), 'at') : [], credits: k ? sortT(k.docs.map((d) => d.data()), 'at') : [], doubles: dbl ? dbl.open : [] };
+  S.todo = { approvals: sortT(a.docs.map((d) => d.data()), 'submittedAt'), requests: sortT(r.docs.map((d) => d.data()).concat(nameRejected), 'receivedAt'), payments: p ? sortT(p.docs.map((d) => d.data()), 'receivedAt') : [], codes: c ? sortT(c.docs.map((d) => d.data()), 'at') : [], credits: k ? sortT(k.docs.map((d) => d.data()), 'at') : [], doubles: dbl ? dbl.open : [] };
   S.dblDone = dbl ? dbl.done : [];
   // "List after: N of 14" on family changes, and the money collected for an approved support request (payout figures).
   const bps = [...new Set(S.todo.approvals.map((x) => x.bp))], ids = [...new Set(S.todo.requests.filter((x) => x.status === 'approved' && x.callId).map((x) => x.callId))];

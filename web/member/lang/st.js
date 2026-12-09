@@ -549,4 +549,6 @@ export default {
   "The family has been paid.": "Lelapa le se le patetsoe.",
   "Not approved. An admin will contact you to explain.": "Ha ea amoheloa. Motsamaisi o tla ikopanya le uena ho hlalosa.",
   "On hold. An admin will contact you.": "E emisitsoe nakoana. Motsamaisi o tla ikopanya le uena.",
+  // 2.17.0: not accepted because the names do not match. Draft for first-language review.
+  "Your request {no} was not accepted. The name on the death certificate does not match the name on your family list. The members agreed that names must match, to prevent fraud. If you uploaded the wrong file, please report the death again with the correct certificate.": "Kopo ea hao {no} ha ea amoheloa. Lebitso le setifikeiting sa lefu ha le tšoane le lebitso le lethathamong la lelapa la hao. Litho li ile tsa lumellana hore mabitso a tlameha ho tšoana, ho thibela bomenemene. Haeba o kentse faele e fosahetseng, ka kopo tlaleha lefu hape ka setifikeiti se nepahetseng.",
 };

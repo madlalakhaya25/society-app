@@ -5,7 +5,7 @@
 // doubles, shown on the cards as advice only (robotread.js). Boxes it can fill are filled only when empty.
 import { esc, fmtDate, fmtWhen, R, itemText, first, methodLabel, sc } from './format.js';
 import { readProof, compare, slipNote } from './proofread.js';
-import { robotPayLine, robotPayDiffs, robotReqFill, robotIdLine, robotReqDiffs, idHashFor, VERDICT } from './robotread.js';
+import { robotPayLine, robotPayDiffs, robotReqFill, robotIdLine, robotReqDiffs, idHashFor, nameCheckLines, VERDICT } from './robotread.js';
 import { planHtml, sourceText } from './record.js';
 import { S, $, full, superAdmin } from './state.js';
 import { icon } from './ui.js';
@@ -344,6 +344,7 @@ export function appCard(x, i) {
 }
 export function reqCard(x, i) {
   const st = x.status;
+  if (st === 'rejected') return nameRejectCard(x, i);
   // The approve form's boxes are new (empty) each time the card is drawn: fill the names and certificate number from what the
   // robot read. The ID number is never filled: only its last 4 digits are kept, and the line under the box compares the typed one.
   const fill = robotReqFill(x.robotRead), idLine = robotIdLine(x.robotRead);
@@ -357,16 +358,18 @@ export function reqCard(x, i) {
     <a class="btn wa" href="tel:${esc(x.claimantCell)}">Phone ${esc(first(x.claimant))}</a>
     <div class="fin">
       <label class="check"><input type="checkbox" id="ph${i}" ${x.phoned ? 'checked' : ''}><span>I phoned the member</span></label>
-      <label for="st${i}">Status</label><select id="st${i}">${['pending', 'approved', 'disputed', 'rejected'].map((s) => `<option value="${s}"${s === st ? ' selected' : ''}>${sc(s)}</option>`).join('')}</select>
+      <label for="st${i}">Status</label><select id="st${i}">${['pending', 'approved', 'disputed', 'rejected'].map((s) => `<option value="${s}"${s === st ? ' selected' : ''}>${sc(s)}</option>`).join('')}${st === 'pending' && !x.firstApproval ? '<option value="rejected-name">Rejected: name does not match</option>' : ''}</select>
       ${st === 'pending' && x.firstApproval ? `<div class="card infocard"><p><b>First approval by ${esc(x.firstApproval.by)}</b>${x.firstApproval.at ? ', ' + esc(fmtWhen(x.firstApproval.at)) : ''}: ${esc(x.firstApproval.reason)}</p>
         <ul class="checks bad il">${(x.firstApproval.warns || []).map((c) => `<li class="no">${esc(c)}</li>`).join('')}</ul>
         <p class="muted">${x.firstApproval.email === S.me.email ? 'A different full admin must approve it too.' : 'Check every point in the red box yourself. Choose Approved and Save to open the contribution, or Disputed / Rejected.'} Certificate no. ${esc(x.firstApproval.certNo)}, ID ending ${esc(x.firstApproval.idLast4)}.</p></div>` : ''}
-      ${st === 'pending' && !x.firstApproval ? `${fill.cn || fill.cno ? '<p class="msg warn robotfill">Filled in by the robot — check it against the certificate.</p>' : ''}
+      ${st === 'pending' && !x.firstApproval ? `${fill.cs || fill.cn || fill.cno ? '<p class="msg warn robotfill">Filled in by the robot — check it against the certificate.</p>' : ''}
         <label for="id${i}">ID number on the death certificate</label><input id="id${i}" inputmode="numeric" maxlength="13" data-idcheck="${i}">
         ${idLine ? `<p id="idr${i}" class="${idLine.bad ? 'msg err' : 'muted'} robotid">${esc(idLine.text)}</p>` : ''}
-        <label for="cn${i}">Full names and surname on the death certificate</label><input id="cn${i}" autocomplete="off" value="${esc(fill.cn)}">
+        <label for="cs${i}">Surname on the death certificate</label><input id="cs${i}" autocomplete="off" value="${esc(fill.cs)}">
+        <label for="cn${i}">First names on the death certificate</label><input id="cn${i}" autocomplete="off" value="${esc(fill.cn)}">
+        <p class="muted">Names must match the family list (${esc(x.person)}): the same surname and at least one of the first names. There is no override: if it is somebody else, choose "Rejected: name does not match".</p>
         <label for="cno${i}">Death certificate number</label><input id="cno${i}" autocomplete="off" maxlength="24" value="${esc(fill.cno)}">
-        <label class="check"><input type="checkbox" id="sc${i}"><span>I checked with the member (needed if the names differ or a warning shows)</span></label>
+        <label class="check"><input type="checkbox" id="sc${i}"><span>I checked with the member (needed if a note about the age or the ID number shows)</span></label>
         <label for="rs${i}">Why approve with the warnings above (needed if any show; then a second full admin approves too)</label><input id="rs${i}" maxlength="200">
         <p class="muted">Never approved: support on hold on the date of death, a death before the person was listed or before the group went live, or the joining fee not paid.</p>` : ''}
       ${st === 'approved' ? payoutPanel(x, i) + `<button class="btn alt" type="button" data-notice="${i}">Make a death notice picture</button>` : ''}
@@ -379,12 +382,42 @@ export function reqCard(x, i) {
  * a first approval the ID it read is compared with the ID on the request. Only a help: every warning and the two-admin rule stay.
  */
 function robotReqHtml(x) {
-  const rr = x.robotRead; if (!rr) return '';
+  const rr = x.robotRead; if (!rr) return nameCheckHtml(x);
   const name = [rr.names, rr.surname].filter(Boolean).join(' ');
   const bits = [name, rr.certNo ? `certificate no. ${rr.certNo}` : '', rr.dateOfDeath ? `died ${fmtDate(rr.dateOfDeath)}` : ''].filter(Boolean).join(' · ');
   const f = x.firstApproval, idLine = f ? robotIdLine(rr, { onRequest: f }) : null;
   return `<p class="muted robotread">Robot read the certificate: ${esc(bits || 'nothing clear')} (${esc(rr.confidence || 'low')})${rr.notes ? '. ' + esc(rr.notes) : ''}</p>
-    ${robotReqDiffs(rr, x).map((d) => `<p class="msg err robotdiff">${esc(d)}</p>`).join('')}${idLine ? `<p class="${idLine.bad ? 'msg err' : 'muted'} robotid">${esc(idLine.text)}</p>` : ''}`;
+    ${nameCheckHtml(x)}${robotReqDiffs(rr, x).map((d) => `<p class="msg err robotdiff">${esc(d)}</p>`).join('')}${idLine ? `<p class="${idLine.bad ? 'msg err' : 'muted'} robotid">${esc(idLine.text)}</p>` : ''}`;
+}
+/** The name check (2.17.0): "Names match", or why the names may not match, in red. */
+function nameCheckHtml(x) {
+  const n = nameCheckLines(x.nameCheck); if (!n) return '';
+  return n.lines.map((l) => `<p class="msg ${n.ok ? 'ok' : 'err'} namecheck">${esc(l)}</p>`).join('');
+}
+/**
+ * A request the name check rejected (2.17.0), in To do for full admins until one of them has looked: what was compared, the
+ * certificate, and the two ways on. "The robot read it right" takes it off To do; "Re-open" (the certificate was misread) sends
+ * it back to Support requests, where a different full admin must approve it. The member was told why and may report again.
+ */
+function nameRejectCard(x, i) {
+  return `<div class="card"><h2 style="margin-top:0">${esc(x.no)} · ${esc(x.person)}</h2>
+    ${kv([['Member', x.bp + ' · ' + x.member], ['Who passed away', `${x.person} (${x.role === 'Main member' ? 'main member' : x.relationship || x.role})`], ['Date of death', fmtDate(x.dateOfDeath)], ['Reported by', x.claimant + ' · ' + x.claimantCell], ['Received', fmtWhen(x.receivedAt)], ['Status', 'Rejected: name does not match'], ['Rejected by', `${x.rejectedBy || ''}${x.rejectedAt ? ' · ' + fmtWhen(x.rejectedAt) : ''}`]])}
+    ${nameCheckHtml(x)}
+    ${x.robotRead ? `<p class="muted robotread">Robot read: ${esc([x.robotRead.names, x.robotRead.surname].filter(Boolean).join(' ') || 'no names')} (${esc(x.robotRead.confidence || 'low')})${x.robotRead.notes ? '. ' + esc(x.robotRead.notes) : ''}</p>` : ''}
+    <p class="muted">The member sees that the name on the certificate does not match the family list, and may report the death again with the correct certificate. Look at the certificate: if the robot misread it, re-open it.</p>
+    ${slipBtn(x, 'View death certificate')}
+    <a class="btn wa" href="tel:${esc(x.claimantCell)}">Phone ${esc(first(x.claimant))}</a>
+    <button class="btn" type="button" data-nameok="${esc(x.no)}">The robot read it right</button>
+    <button class="btn alt" type="button" data-namereopen="${esc(x.no)}">Re-open: the certificate was misread</button></div>`;
+}
+/** "The robot read it right" or "Re-open" on a request the name check rejected (adminNameRejection). Full admins only. */
+export async function nameRejection(no, action, after) {
+  const why = action === 'reopen' ? await askText(`Re-open ${no}?`, { label: 'Why? (for example: the robot misread the first names). It goes back to Support requests; a different full admin must approve it, and the names must still match.', ok: 'Re-open' }) : '';
+  if (action === 'reopen' && !why) return;
+  run('adminNameRejection', { no, action, reason: why }, 'Saving…').then(() => {
+    toast(action === 'reopen' ? `${no} is back in Support requests. A different full admin must approve it.` : `${no}: rejection checked.`, 'ok');
+    return after ? after() : loadTodo().then(() => todoView('requests'));
+  }, (e) => toast(e.message, 'err'));
 }
 /** As the admin types the ID number, say whether it is the one the robot read (compared by hash: only its last 4 digits are kept). */
 document.addEventListener('input', async (ev) => {

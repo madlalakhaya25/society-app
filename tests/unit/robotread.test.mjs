@@ -13,7 +13,7 @@ import { adminDoubleKeep } from '../../supabase/functions/api/lib/admindoubles.j
 import { decided } from '../../supabase/functions/api/lib/confirmgate.js';
 import { read } from '../../supabase/functions/api/lib/reads.js';
 import { memberRequests } from '../../supabase/functions/api/lib/member.js';
-import { robotPayLine, robotPayDiffs, robotReqFill, robotIdLine, robotReqDiffs, idHashFor } from '../../web/admin/robotread.js';
+import { robotPayLine, robotPayDiffs, robotReqFill, robotIdLine, robotReqDiffs, idHashFor, nameCheckLines } from '../../web/admin/robotread.js';
 import { fmtDay } from '../../web/admin/fmt.js';
 
 const ID = '8001015000086', ID2 = '7506150123080';
@@ -83,8 +83,8 @@ test('the payment card: one line of what the robot read, and red lines where the
 });
 
 test('the approve form: names and certificate number to fill; the ID compared by hash, the same hash the server keeps', async () => {
-  assert.deepStrictEqual(robotReqFill({ names: 'Made Up', surname: 'Person', certNo: 'B1234567' }), { cn: 'Made Up Person', cno: 'B1234567' });
-  assert.deepStrictEqual(robotReqFill(null), { cn: '', cno: '' });
+  assert.deepStrictEqual(robotReqFill({ names: 'Made Up', surname: 'Person', certNo: 'B1234567' }), { cs: 'Person', cn: 'Made Up', cno: 'B1234567' });
+  assert.deepStrictEqual(robotReqFill(null), { cs: '', cn: '', cno: '' });
   const h = await idHashFor('demo', ID);
   assert.strictEqual(h, await digestHex('SHA-256', `demo|${ID}`));
   assert.strictEqual(await idHashFor('demo', '123'), '');
@@ -249,4 +249,12 @@ test('members never see what the robot read on their own payment or request; adm
   assert.ok((await read({ email: B, email_verified: true }, { path: `societies/${SID}/requests/C-0003` })).data.robotRead, 'shown to a full admin');
   const list = await read(memberTok, { parent: `societies/${SID}/payments`, where: [['bp', '==', 'BP-0042']] });
   assert.ok(list.docs.length && list.docs.every((d) => !('robotRead' in d.data)));
+});
+
+test('the name check on the request card: Names match in green, otherwise the flag and the reason in red', () => {
+  assert.strictEqual(nameCheckLines(null), null);
+  assert.deepStrictEqual(nameCheckLines({ result: 'match', text: 'Names match' }), { ok: true, lines: ['Names match'] });
+  const t = 'Name does not match. List: Made Up Person. Certificate: PERSON, OTHER. The surname matches; no first name matches.';
+  assert.deepStrictEqual(nameCheckLines({ result: 'mismatch', text: t }), { ok: false, lines: [t] });
+  assert.deepStrictEqual(nameCheckLines({ result: 'mismatch', text: t, flag: 'Name may not match — check the certificate' }), { ok: false, lines: ['Name may not match — check the certificate', t] });
 });

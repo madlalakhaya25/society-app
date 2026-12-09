@@ -3,7 +3,8 @@
 // lets the robot do (supabase/functions/api/lib/robot.js): look up what a member owes, record a payment from the bank statement
 // (shown as "Claude for <owner>"; it counts as recorded by that owner, so a different admin confirms it in the app), and add a
 // proof to a payment that has none, while it waits for a check or after it was confirmed. It never replaces a proof, never touches
-// a rejected or undone payment, and can never confirm, reject, pay out or change members or admins.
+// a rejected or undone payment, and can never confirm, approve, pay out or change members or admins. One thing it reads can
+// reject: a death certificate whose names clearly do not match the family list (2.17.0, below).
 //
 // The key is read from the environment variable BP_ROBOT_KEY and is never printed or written anywhere. Set it in the shell or
 // in the session's environment settings, never in a file in the repository.
@@ -35,8 +36,15 @@
 //       what was read: [{ "kind": "payment", "no": "P-0101", "fields": { "amount": 150, "date": "2026-12-03", "reference": "BP-0042",
 //       "payer": "..." }, "confidence": "high", "notes": "" }, { "kind": "request", "no": "C-0003", "fields": { "idNumber": "...",
 //       "names": "...", "surname": "...", "certNo": "...", "dateOfDeath": "2026-11-30" }, "confidence": "medium" }]
-//       Kept on the payment or request for the admin who checks it. Nothing else on it changes; only the last 4 digits of an ID
-//       number are kept. Never confirms or approves.
+//       Kept on the payment or request for the admin who checks it. Nothing else on a payment changes; only the last 4 digits of an
+//       ID number are kept. Never confirms or approves.
+//       The name check (2.17.0): on a certificate, give "surname" and "names" (the first names) each exactly as printed in its
+//       own box on the certificate, spelling and all; never correct them to the family list. The server checks them against the
+//       list: the same surname and at least one of the first names (one typing slip allowed in a long word). When they clearly do
+//       not match and your confidence is "high", the SYSTEM rejects that request (still waiting for its first check) and the
+//       member is told the name does not match and may report again. So give confidence honestly: "high" only when both lines are
+//       sharp and you are sure of every letter; "medium" or "low" when anything is blurred, cut off or handwritten. Those are only
+//       a flag for the admins ("Name may not match — check the certificate"). A full admin can re-open a request you misread.
 //   node tools/money/robot.mjs note notes.json
 //       a note on each pair of possible doubles: [{ "pair": "P-0101+P-0102", "text": "Same slip time and reference ...",
 //       "verdict": "same-money" | "both-real" | "unsure" }]. Advice only: the pair stays on the Doubles page until an admin decides.
@@ -168,7 +176,9 @@ async function suggest(file) {
   for (const s of list(file, 'suggest')) {
     try {
       const r = await call('adminRobotSuggest', { kind: s.kind, no: s.no, fields: s.fields, confidence: s.confidence, notes: s.notes });
-      console.log(`${r.no}: saved for the admin who checks it.${r.dropped ? ` Left out (not allowed): ${r.dropped.join(', ')}.` : ''}`);
+      const name = r.rejected ? ' The names do not match: the name check rejected it (an admin can re-open it if this was misread).'
+        : r.nameCheck === 'match' ? ' Names match.' : r.nameCheck ? ' Name may not match: flagged for the admins.' : '';
+      console.log(`${r.no}: saved for the admin who checks it.${name}${r.dropped ? ` Left out (not allowed): ${r.dropped.join(', ')}.` : ''}`);
     } catch (e) { console.log(`${s.no}: NOT saved: ${e.message}`); problems++; }
   }
   if (problems) { console.log(`${problems} not saved.`); process.exitCode = 2; }

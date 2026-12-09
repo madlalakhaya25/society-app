@@ -100,7 +100,7 @@ test('support request: approve opens a contribution; a different admin pays; the
   assert.match(await errOf(A.call('adminUpdateRequest', { sid: SID, no: requestNo, status: 'approved', phoned: true, idNumber: '8001015009088' })), /13-digit ID/);
   const r0 = await readDoc(`societies/${SID}/requests/${requestNo}`);
   assert.strictEqual(typeof r0.passed, 'string', 'passed checks are stored for the organiser (their wording is covered by the unit tests)');
-  assert.match(await errOf(A.call('adminUpdateRequest', { sid: SID, no: requestNo, status: 'approved', phoned: true, idNumber: '8001015009087' })), /full names and surname/);
+  assert.match(await errOf(A.call('adminUpdateRequest', { sid: SID, no: requestNo, status: 'approved', phoned: true, idNumber: '8001015009087' })), /surname and the first names/);
   assert.match(await errOf(A.call('adminUpdateRequest', { sid: SID, no: requestNo, status: 'approved', phoned: true, idNumber: '8001015009087', certName: 'Peter Other' })), /does not match/);
   const ok = { sid: SID, no: requestNo, status: 'approved', phoned: true, idNumber: '8001015009087', certName: 'Sipho Bongani Testone' };
   assert.match(await errOf(A.call('adminUpdateRequest', ok)), /death certificate number/);

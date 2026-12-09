@@ -832,10 +832,12 @@ function requestCard(r) {
   const hint = r.status === 'pending' ? t('Our admins are checking it and will phone you.')
     : r.status === 'approved' ? (due > Date.now() ? t('Members pay by {date}. An admin will phone you when the money is sent.', { date: day(r.due) }) : t('An admin will phone you when the money is sent.'))
       : r.status === 'paid' ? (r.amount > 0 && msOf(r.paid) ? t('The family received R{amount} on {date}.', { amount: num(r.amount), date: day(r.paid) }) : t('The family has been paid.'))
-        : r.status === 'rejected' ? t('Not approved. An admin will contact you to explain.') : t('On hold. An admin will contact you.');
+        : r.status === 'rejected' ? (r.why === 'name' ? nameMismatchText(r.no) : t('Not approved. An admin will contact you to explain.')) : t('On hold. An admin will contact you.');
   const who = r.person ? ' · ' + t('for the late {name}', { name: r.person }) : '';
   return `<div class="trk steps4"><div class="th"><b>${esc(r.no)}</b>${esc(who)}</div>${bad ? '' : `<ol class="steps">${steps}</ol>`}</div><p class="hint">${esc(hint)}</p>`;
 }
+/** Not accepted because the name on the certificate does not match the family list (2.17.0): the member may report again. */
+const nameMismatchText = (no) => t('Your request {no} was not accepted. The name on the death certificate does not match the name on your family list. The members agreed that names must match, to prevent fraud. If you uploaded the wrong file, please report the death again with the correct certificate.', { no });
 $('rep-next1').onclick = () => { if (!repWho()) return fail('e-rep1', new Error(t('Please choose the person who passed away.'))); repGo(2); };
 $('rep-next2').onclick = () => {
   if (!dodValue()) return fail('e-rep2', new Error(t('Please choose the date of death.')));
@@ -967,7 +969,7 @@ $('b-status').onclick = async () => {
   $('e-status').textContent = ''; $('st-out').classList.add('hide');
   try {
     const r = await run('requestStatus', { sid: SID, no: $('st-no').value, cell: $('st-cell').value }, 'Checking…');
-    $('st-out').innerHTML = `<p>Request ${esc(r.no)} for ${esc(mask(r.person))}</p><p>${esc(sc(t(r.status)))}</p>`; $('st-out').classList.remove('hide');
+    $('st-out').innerHTML = `<p>Request ${esc(r.no)} for ${esc(mask(r.person))}</p><p>${esc(t(r.status, { no: r.no }))}</p>`; $('st-out').classList.remove('hide');
   } catch (e) { fail('e-status', e); }
 };
 $('b-find').onclick = async () => {

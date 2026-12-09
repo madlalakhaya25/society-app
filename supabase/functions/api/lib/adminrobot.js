@@ -6,16 +6,20 @@
 //                          requests, and open pairs on the Doubles page, with 10-minute links to the files
 //   adminRobotSuggest      what it read from one proof or certificate, kept as robotRead on that record
 //   adminRobotDoubleNote   its note on one pair of possible doubles, kept as robotNote on doubleChecks/<pair>
-// Suggestions only. Nothing here changes a status, an amount, the items, a hold or anything an admin typed, and a note never
-// decides a pair (only a decision takes a pair off the Doubles page or frees a payment: admindoubles.js, confirmgate.js). The
-// admin who checks sees the suggestion next to the record and decides as always. Full admins may call these too.
+// Suggestions only. Nothing here changes an amount, the items, a hold or anything an admin typed, and a note never decides a
+// pair (only a decision takes a pair off the Doubles page or frees a payment: admindoubles.js, confirmgate.js). The admin who
+// checks sees the suggestion next to the record and decides as always. Full admins may call these too.
+// One exception (2.17.0, the owner's decision): a death certificate whose names clearly do not match the family list, read with
+// high confidence, makes the system reject that request while it still waits for its first check (rules.robotNameCheck,
+// rejectForName). The robot never approves anything, and a full admin can re-open such a request (adminNameRejection).
 import * as codes from './codes.js';
 import * as rules from './rules.js';
 import { onCall, fail, db, env } from './core.js';
 import * as ledger from './ledger.js';
-import { asAdmin, log } from './adminauth.js';
+import { asAdmin, log, withMember } from './adminauth.js';
 import { idKey } from './adminmembers.js';
 import { openDoubles } from './admindoubles.js';
+import { freeRequestNo } from './admincalls.js';
 import { cleanSuggest, cleanConfidence, cleanNotes, cleanNote, pairOf, refFacts } from './robotread.js';
 
 /** At most this many of each kind in one queue (the robot asks again when it has done them). */
@@ -122,20 +126,46 @@ export const adminRobotSuggest = onCall(async (req) => {
       if (m && m.idHash) robotRead.idOnMember = m.idHash === (await idKey(clean.id)) ? 'same' : 'different';
     }
   }
-  const again = await db().runTransaction(async (tx) => {
+  const { again, check } = await db().runTransaction(async (tx) => {
     const d = (await tx.get(ref)).data();
     if (!d) fail(isPay ? 'Payment not found.' : 'Request not found.');
     if (isPay && d.status !== 'to-check') fail(`${no} is no longer waiting for a check.`);
     if (!isPay && !OPEN_REQUEST.includes(d.status)) fail(`${no} is no longer open.`);
     if (!d.file) fail(`${no} has no ${isPay ? 'proof' : 'certificate'} file to read.`);
-    tx.update(ref, { robotRead });
-    return !!d.robotRead;
+    // A certificate: the name check (2.17.0) on what was read, kept on the request for the admins (Names match, or the flag).
+    const check = isPay ? null : rules.robotNameCheck(d, robotRead);
+    tx.update(ref, { robotRead, ...(check ? { nameCheck: { ...check.nameCheck, at: new Date() } } : {}) });
+    return { again: !!d.robotRead, check };
   });
   const what = [...Object.keys(clean.fields), ...(clean.id ? [`ID ending ${robotRead.idLast4}`] : [])].join(', ');
   await log(sid, admin, isPay ? 'Robot read a proof' : 'Robot read a death certificate', `${no}: ${what} (${robotRead.confidence})${again ? ', read again' : ''}`);
+  const rejected = check && check.reject ? await rejectForName(sid, no, robotRead) : false;
   const { idHash, ...shown } = robotRead;
-  return { ok: true, no, kind, robotRead: shown, ...(clean.dropped.length ? { dropped: clean.dropped } : {}) };
+  return { ok: true, no, kind, robotRead: shown, ...(check ? { nameCheck: check.nameCheck.result, rejected } : {}), ...(clean.dropped.length ? { dropped: clean.dropped } : {}) };
 });
+
+/**
+ * The system rejects a support request whose names clearly do not match (2.17.0, rules.robotNameCheck): status 'rejected',
+ * rejectedFor 'name-mismatch', rejectedBy 'System (name check)', with the names as the robot read them. In one transaction with
+ * the member, the person's request number is cleared, so the member can report the same person again with the right certificate
+ * (the rejected request stays on record). Everything is checked again inside the transaction: a request an admin approved,
+ * disputed, rejected or approved first meanwhile is left alone. Returns true when it was rejected.
+ */
+async function rejectForName(sid, no, rr) {
+  const ref = db().doc(`societies/${sid}/requests/${no}`);
+  const r0 = (await ref.get()).data();
+  if (!r0) return false;
+  return withMember(sid, r0.bp, async (m, tx) => {
+    const r = (await tx.get(ref)).data();
+    const check = r && rules.robotNameCheck(r, rr);
+    if (!check || !check.reject) return false;
+    tx.update(ref, { status: 'rejected', rejectedFor: rules.NAME_MISMATCH, rejectedBy: rules.NAME_CHECK_BY, rejectedAt: new Date(),
+      certSurnameRead: check.nameCheck.surname, certNamesRead: check.nameCheck.names, updatedAt: new Date() });
+    freeRequestNo(m, r, no);
+    log(sid, { name: rules.NAME_CHECK_BY, email: '' }, 'Support request rejected', `Rejected by the name check: list ${check.nameCheck.list}, certificate ${check.nameCheck.surname}, ${check.nameCheck.names} (${no} ${r.bp})`, tx);
+    return true;
+  });
+}
 
 /**
  * Full admins and the robot: a note on a pair of possible doubles that is open on the Doubles page ({ pair, text, verdict }),
