@@ -535,6 +535,40 @@ test('the robot read and the name check: any mismatch puts an open request on a 
   }
 });
 
+test('a new death certificate (2.17.2): the old file and everything about it go to the history; the names decide the hold', () => {
+  const A = { name: 'Admin A', email: 'a@example.com' }, at = new Date('2026-12-09T10:00Z');
+  const hold = { ...r.nameHoldFor(r.certNameCheck('Florence Simelane', { surname: 'SIMELANE', names: 'ZILOILE FLORRA' }), r.NAME_CHECK_BY), rejectAsk: { by: 'Admin B', byEmail: 'b@example.com' } };
+  const req = (x = {}) => ({ no: 'C-0009', bp: 'BP-0104', status: 'pending', person: 'Florence Simelane', file: 'societies/s/requests/C-0009/old.pdf', certHash: 'h-old',
+    checks: 'Claimant cellphone differs from login cellphone; Same certificate file as C-0002 (BP-0102, Made Up)', robotRead: { surname: 'SIMELANE', names: 'ZILOILE FLORRA', confidence: 'high' },
+    nameCheck: { result: 'mismatch' }, nameHold: hold, phoneOpen: true, phoneFamily: { kind: 'hold', at }, firstApproval: { by: 'Admin B', email: 'b@example.com' }, ...x });
+  const f = (same = []) => ({ path: 'societies/s/requests/C-0009/new.jpg', certHash: 'h-new', reason: 'Family sent the right certificate on WhatsApp', same, at });
+  // Names that match: the hold ends (kept as nameCleared, via the new certificate), "Phone the family" closes.
+  const k = r.certNameCheck('Florence Simelane', { surname: 'SIMELANE', names: 'FLORENCE ZILOILE' });
+  const up = r.certReplaceUpdate(req(), k, A, f());
+  assert.deepStrictEqual([up.file, up.certHash, up.nameHold, up.robotRead, up.nameCheck, up.firstApproval, up.phoneOpen], ['societies/s/requests/C-0009/new.jpg', 'h-new', null, null, null, null, false]);
+  assert.deepStrictEqual([up.nameCleared.by, up.nameCleared.byEmail, up.nameCleared.via, up.nameCleared.was.rejectAsk.by, up.nameCleared.certNames], ['Admin A', 'a@example.com', r.NEW_CERT, 'Admin B', 'FLORENCE ZILOILE']);
+  assert.deepStrictEqual([up.phoneFamily.kind, up.phoneFamily.ended.by], ['hold', 'Admin A']);
+  assert.strictEqual(up.checks, 'Claimant cellphone differs from login cellphone', 'the old file\'s "same file" warning goes with it');
+  const h = up.certFiles[0];
+  assert.deepStrictEqual([up.certFiles.length, h.file, h.certHash, h.by, h.byEmail, h.reason, h.newFile, h.result], [1, 'societies/s/requests/C-0009/old.pdf', 'h-old', 'Admin A', 'a@example.com', 'Family sent the right certificate on WhatsApp', 'societies/s/requests/C-0009/new.jpg', 'match']);
+  assert.deepStrictEqual([h.old.robotRead.names, h.old.nameHold.rejectAsk.by, h.old.firstApproval.by, h.old.nameCheck.result], ['ZILOILE FLORRA', 'Admin B', 'Admin B', 'mismatch'], 'kept in the history');
+  // Names that do not match: (still) on a name hold, with the new names and the reason; any "misread" clearance of the old file ends.
+  const no = r.certNameCheck('Florence Simelane', { surname: 'SIMELANE', names: 'NOMSA' });
+  const held = r.certReplaceUpdate(req({ nameHold: null, nameCleared: { by: 'Admin B', byEmail: 'b@example.com' }, phoneOpen: false }), no, A, f(['Same certificate file as C-0003 (BP-0105, Made Up Two)']));
+  assert.deepStrictEqual([held.nameHold.by, held.nameHold.certNames, held.nameHold.via, held.nameHold.reason, held.nameHold.rejectAsk, held.nameCleared, held.phoneOpen, held.phoneFamily.kind],
+    ['Admin A', 'NOMSA', r.NEW_CERT, 'Family sent the right certificate on WhatsApp', undefined, null, true, 'hold']);
+  assert.match(held.nameHold.why, /^Name does not match\. List: Florence Simelane\. Certificate: SIMELANE, NOMSA\./);
+  assert.strictEqual(held.checks, 'Claimant cellphone differs from login cellphone; Same certificate file as C-0003 (BP-0105, Made Up Two)', 'the new file is flagged, never silently');
+  assert.strictEqual(held.certFiles[0].old.nameCleared.by, 'Admin B');
+  // A second replacement adds to the history; a request with no hold and names that match gets no "Phone the family" change.
+  const twice = r.certReplaceUpdate(req({ certFiles: up.certFiles, nameHold: null, phoneOpen: false, phoneFamily: undefined }), k, { name: 'Admin C', email: 'c@example.com' }, f());
+  assert.deepStrictEqual([twice.certFiles.length, twice.certFiles[1].by, twice.nameCleared.was, 'phoneOpen' in twice], [2, 'Admin C', null, false]);
+  // The robot never holds it again after an admin's check of the new file (as after "Robot misread").
+  assert.strictEqual(r.robotNameCheck({ ...req(), ...up }, { surname: 'SIMELANE', names: 'NOMSA', confidence: 'high' }).hold, null);
+  // Whoever replaced a certificate on the request does not give the final approval.
+  assert.deepStrictEqual([r.replacedCert(twice, 'a@example.com'), r.replacedCert(twice, 'c@example.com'), r.replacedCert(twice, 'b@example.com'), r.replacedCert({}, 'a@example.com')], [true, true, false, false]);
+});
+
 test('the member sees a name hold, and why a request was not accepted for the names, and nothing more', () => {
   const held = r.memberRequestView({ no: 'C-0009', status: 'pending', person: 'Made Up Person', nameHold: { by: r.NAME_CHECK_BY, list: 'Made Up Person' } }, null);
   assert.deepStrictEqual([held.status, held.why, held.listName], ['pending', 'name-hold', undefined], 'while held: no names yet');

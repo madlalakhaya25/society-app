@@ -585,6 +585,45 @@ function robotNameCheck(r, rr) {
   return { nameCheck, hold: !k.fits && open ? nameHoldFor(k, NAME_CHECK_BY) : null };
 }
 
+/** The start of the warning that the same certificate file is on another request (member.js, admincalls.js). */
+const SAME_CERT = 'Same certificate file as ';
+/** How a name hold ended, or why it began, when an admin put a new death certificate on the request (nameCleared.via, nameHold.via). */
+const NEW_CERT = 'new certificate';
+/** At most this many certificates are kept in one request's history (certFiles): more is a request to look at, not to replace again. */
+const MAX_CERT_FILES = 10;
+/**
+ * A new death certificate on an open support request (2.17.2, adminReplaceCert): what changes on the request. The family sent a
+ * wrong or unclear certificate and an admin received the right one (often on WhatsApp). Only the documents count: the names the
+ * admin typed from the NEW certificate are checked against the family list with the same rule as everywhere (certNameCheck).
+ *   r: the request as stored   k: certNameCheck(r.person, the new certificate's names)   who: { name, email } of the admin
+ *   f: { path, certHash, reason, same, at }: the new file, its hash, why, and the "Same certificate file as …" warnings for it
+ * The old file is never deleted: it goes into certFiles (the request's certificate history) with who, when and why, and with
+ * everything that was about it: the robot's read and name check, a first approval, a hold with any "ask to reject", an earlier
+ * "misread" clearance. Those are cleared on the request, so nothing about the old file is shown as if it were about the new one
+ * (the robot reads the new file in its next queue).
+ *   Names match: any hold ends, kept as nameCleared (via 'new certificate', as "Robot misread" does), and "Phone the family" closes.
+ *   No match: the request is (still) on a name hold with the new names and the reason, and "Phone the family" opens.
+ * Either way the admin who replaced it cannot give the final approval (admincalls.js), as after "Robot misread".
+ */
+function certReplaceUpdate(r, k, who, f) {
+  const at = f.at || new Date();
+  const old = { robotRead: r.robotRead || null, nameCheck: r.nameCheck || null, nameHold: r.nameHold || null, nameCleared: r.nameCleared || null, firstApproval: r.firstApproval || null };
+  const entry = { file: r.file || null, ...(r.driveUrl ? { driveUrl: r.driveUrl } : {}), certHash: r.certHash || '', by: who.name, byEmail: who.email, at, reason: f.reason,
+    newFile: f.path, certSurname: k.certSurname, certNames: k.certNames, result: k.result, old };
+  // The "same file" warnings were about the old file: the new file's own take their place.
+  const checks = String(r.checks || '').split('; ').filter((c) => c && !c.startsWith(SAME_CERT)).concat(f.same || []).join('; ');
+  const up = { file: f.path, certHash: f.certHash, checks, certFiles: [...(r.certFiles || []), entry], robotRead: null, nameCheck: null, firstApproval: null };
+  if (k.fits) {
+    Object.assign(up, { nameHold: null, nameCleared: { by: who.name, byEmail: who.email, at, certSurname: k.certSurname, certNames: k.certNames, was: r.nameHold || null, via: NEW_CERT, reason: f.reason } });
+    if (r.phoneOpen) Object.assign(up, { phoneOpen: false, phoneFamily: { ...(r.phoneFamily || {}), ended: { by: who.name, byEmail: who.email, at, why: 'A new certificate: the names match' } } });
+  } else {
+    Object.assign(up, { nameHold: { ...nameHoldFor(k, who.name, who.email), at, via: NEW_CERT, reason: f.reason }, nameCleared: null, phoneOpen: true, phoneFamily: { kind: 'hold', at } });
+  }
+  return up;
+}
+/** Did this admin put a new certificate on the request (certFiles)? Then a different full admin gives the final approval. */
+const replacedCert = (r, email) => ((r && r.certFiles) || []).some((c) => c && sameAdmin(c.byEmail, email));
+
 /** A removal reason that means the person died: those must be reported, never removed. */
 function deathReason(reason) {
   return /deceas|\bdied\b|\bdead\b|death|passed|\blate\b|\brip\b|r\.i\.p|ushonil|wadlula|udlulil|ufile|wafa/i.test(String(reason || ''));
@@ -797,4 +836,4 @@ function thanksLink(societyName, member, payment) {
  *  that still has 'sunrise' saved gets Shweshwe navy (ui.js), and it can no longer be chosen. */
 export const LOOKS = ['shweshwe', 'shweshwe-gold', 'night'];
 export { pairKey, LIVE, CLAIM_MIN, claimEnd, claimState, claimBlock, SECOND_DAYS, aheadNow, secondPayments, doubleStops, doubleStopText };
-export { undoPlan, oldPlan, reopenUndone, whenMs, possibleDoubles, sameSlip, doubleOf, doubleNote, DOUBLE_DAYS, PAY_DAYS, PAY_MS, callDue, joinBy, holdEndsEarly, joinedInTime, owesAtClose, feeInUse, regPaid, sameAdmin, confirmBlock, proofAddBlock, isPaused, regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestReview, certNameFits, certNameCheck, nameCheckText, nameDiff, nameHoldFor, robotNameCheck, NAME_MISMATCH, NAME_CHECK_BY, NAME_MISMATCH_TEXT, NAME_HOLD_TEXT, deathReason, requestStatusText, memberRequestView, similarName, toMs, advanceCount, advanceRoom, creditRoom, overLimitNote, defaultItems, planFor, MAX_ADVANCE, allocate, ROUND, amountNote, fullyActive, saIdOk, holdsDue, thanksLink, missedWhileAway };
+export { undoPlan, oldPlan, reopenUndone, whenMs, possibleDoubles, sameSlip, doubleOf, doubleNote, DOUBLE_DAYS, PAY_DAYS, PAY_MS, callDue, joinBy, holdEndsEarly, joinedInTime, owesAtClose, feeInUse, regPaid, sameAdmin, confirmBlock, proofAddBlock, isPaused, regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestReview, certNameFits, certNameCheck, nameCheckText, nameDiff, nameHoldFor, robotNameCheck, certReplaceUpdate, replacedCert, SAME_CERT, NEW_CERT, MAX_CERT_FILES, NAME_MISMATCH, NAME_CHECK_BY, NAME_MISMATCH_TEXT, NAME_HOLD_TEXT, deathReason, requestStatusText, memberRequestView, similarName, toMs, advanceCount, advanceRoom, creditRoom, overLimitNote, defaultItems, planFor, MAX_ADVANCE, allocate, ROUND, amountNote, fullyActive, saIdOk, holdsDue, thanksLink, missedWhileAway };

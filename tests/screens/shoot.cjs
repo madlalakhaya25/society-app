@@ -166,11 +166,19 @@ function audit() {
     const txt = c.innerText;
     return { panels: c.querySelectorAll('.namehold').length, certTimes: (txt.match(/ZODWA FLORRA/g) || []).length, redName: c.querySelectorAll('.namecheck').length,
       flag: /Name may not match|Name does not match/.test(txt), phones: c.querySelectorAll('a[href^="tel:"]').length, folded: c.querySelectorAll('details.nhopt:not([open])').length,
-      boxes: [...c.querySelectorAll('input[id^="hs"],input[id^="hrs"]')].filter((e) => !e.closest('details:not([open])')).length, h: Math.round(c.getBoundingClientRect().height) };
+      boxes: [...c.querySelectorAll('input[id^="hs"],input[id^="hrs"]')].filter((e) => !e.closest('details:not([open])')).length, h: Math.round(c.getBoundingClientRect().height),
+      // 2.17.2: "The family sent a new certificate" (third choice) and the card's "Replace the death certificate" fold, closed.
+      pick: c.querySelectorAll('[data-rcopen]').length, rcFolded: c.querySelectorAll('details.rcfold:not([open])').length,
+      rcBoxes: [...c.querySelectorAll('input[id^="rc"]')].filter((e) => !e.closest('details:not([open])')).length };
   });
   console.log(`held request card: ${held ? held.h : '?'}px`);
-  if (!held || held.panels !== 1 || held.certTimes !== 1 || held.redName || held.flag || held.phones !== 1 || held.folded !== 2 || held.boxes) { payBad = true; console.log('NAME HOLD: expected one panel with the certificate names once, one Phone button and two folded choices; got ' + JSON.stringify(held)); }
-  else console.log('ok: name hold: the names shown once, one Phone button, two folded choices');
+  if (!held || held.panels !== 1 || held.certTimes !== 1 || held.redName || held.flag || held.phones !== 1 || held.folded !== 2 || held.boxes || held.pick !== 1 || held.rcFolded !== 1 || held.rcBoxes) { payBad = true; console.log('NAME HOLD: expected one panel with the certificate names once, one Phone button, two folded choices, "The family sent a new certificate" and a closed "Replace the death certificate"; got ' + JSON.stringify(held)); }
+  else console.log('ok: name hold: the names shown once, one Phone button, two folded choices, a third choice and the replace fold closed');
+  // The third choice opens the replace fold (file, the names as printed, why).
+  await a.evaluate(() => { const b = [...document.querySelectorAll('[data-rcopen]')][0]; if (b) b.click(); }); await a.waitForTimeout(500);
+  const rcOpen = await a.evaluate(() => { const d = document.querySelector('details.rcfold[open]'); return d ? d.querySelectorAll('input').length : 0; });
+  if (rcOpen !== 4) { payBad = true; console.log('REPLACE CERTIFICATE: "The family sent a new certificate" should open the fold with 4 boxes; got ' + rcOpen); }
+  await shot(a, 'a-todo-replace-cert');
   // Possible doubles (money twice, people on two lists, possibly the same person): the pair side by side, then the undo
   // question (what changes, why, a screenshot).
   await go(a, 'todo', { tab: 'doubles' }); await a.waitForTimeout(700); await shot(a, 'a-todo-doubles');

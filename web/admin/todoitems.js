@@ -358,11 +358,11 @@ export function reqCard(x, i) {
     ${x.passed ? `<ul class="checks ok il">${x.passed.split('; ').map((c) => `<li class="yes">${esc(c)}</li>`).join('')}</ul>` : ''}
     ${x.checks ? `<ul class="checks bad il">${x.checks.split('; ').map((c) => `<li class="no">${esc(c)}</li>`).join('')}</ul>` : ''}
     ${x.keyedBy && x.keyedBy !== 'Member' ? `<p class="muted">Reported by ${esc(x.keyedBy)} for the member.</p>` : ''}
-    ${slipBtn(x, 'View death certificate')}
-    ${st === 'pending' || st === 'disputed' ? robotReqHtml(x) : ''}
+    ${slipBtn(x, 'View death certificate')}${certHistoryHtml(x)}
+    ${st === 'pending' || st === 'disputed' ? robotReqHtml(x) + replaceCertHtml(x, i) : ''}
     ${x.nameHold ? '' : phoneHtml(x, i)}
     <div class="fin">
-      ${nameHoldHtml(x, i)}${x.nameCleared ? `<p class="muted">Name hold cleared by ${esc(x.nameCleared.by)} (the certificate was misread: ${esc(x.nameCleared.certSurname)}, ${esc(x.nameCleared.certNames)}). ${x.nameCleared.byEmail === S.me.email ? 'A different full admin gives the final approval.' : ''}</p>` : ''}
+      ${nameHoldHtml(x, i)}${clearedHtml(x)}
       <label for="st${i}">Status</label><select id="st${i}">${(x.nameHold ? ['pending', 'disputed'] : ['pending', 'approved', 'disputed', 'rejected']).map((s) => `<option value="${s}"${s === st ? ' selected' : ''}>${sc(s)}</option>`).join('')}</select>
       ${x.nameHold ? '<p class="muted">Approved is not possible while the names are checked.</p>' : ''}
       ${st === 'pending' && x.firstApproval && !x.nameHold ? `<div class="card infocard"><p><b>First approval by ${esc(x.firstApproval.by)}</b>${x.firstApproval.at ? ', ' + esc(fmtWhen(x.firstApproval.at)) : ''}: ${esc(x.firstApproval.reason)}</p>
@@ -425,7 +425,7 @@ function nameHoldHtml(x, i) {
   const boxes = (p) => `<label for="${p}s${i}">Surname as printed</label><input id="${p}s${i}" autocomplete="off" value="${esc(fill.cs)}">
     <label for="${p}n${i}">First names as printed</label><input id="${p}n${i}" autocomplete="off" value="${esc(fill.cn)}">`;
   const askRead = ask ? [ask.certNames, ask.certSurname].filter(Boolean).join(' ') : '';
-  const who = v.robot ? `Read by the robot (${v.robot})` : `Held by ${h.by}`;
+  const who = v.robot ? `Read by the robot (${v.robot})` : h.via === 'new certificate' ? `Held by ${h.by} after a new certificate${h.reason ? ` (${h.reason})` : ''}` : `Held by ${h.by}`;
   const misread = `<details class="nhopt"><summary>The robot misread it</summary>
       <p class="muted">Type the names exactly as printed. If they match the family list, the hold is cleared and a different full admin approves as usual.</p>
       ${boxes('h')}<button class="btn alt" type="button" data-nhmisread="${i}">Check the names</button></details>`;
@@ -435,6 +435,8 @@ function nameHoldHtml(x, i) {
         <button class="btn bad" type="button" data-nhconfirm="${i}">Confirm: names differ</button>`}`
       : `<p class="muted">A different full admin confirms. Only then is the member told, kindly, and they can report the death again with the right certificate.</p>
         ${boxes('hr')}<button class="btn bad" type="button" data-nhreject="${i}">Ask to reject</button>`}</details>`;
+  // 2.17.2: the third choice opens the card's "Replace the death certificate" fold (replaceCertHtml), so there is one form.
+  const newCert = `<button class="nhpick" type="button" data-rcopen="${i}" aria-controls="rcf${i}">The family sent a new certificate</button>`;
   return `<div class="card infocard namehold"><p class="nhh"><b>Names to check</b></p>
     <div class="nhcmp"><p><small>On the family list</small><b>${esc(v.list)}</b></p><p><small>On the death certificate</small><b>${esc(v.cert)}</b></p></div>
     <ul class="il nhparts">${v.parts.map((p) => `<li class="${p.ok ? 'yes' : 'no'}">${esc(p.text)}</li>`).join('')}</ul>
@@ -443,7 +445,63 @@ function nameHoldHtml(x, i) {
     <p class="muted">Only the certificate counts: the surname and at least one first name must match the family list.</p>
     <ol class="nhsteps"><li><b>Phone ${esc(first(x.claimant))}.</b> Tell them kindly the names are being checked. Ask if a wrong or unclear certificate was sent.
       ${phoneHtml(x, i)}</li>
-    <li><b>Then choose one.</b>${full() ? misread + reject : '<p class="muted">A full admin decides it.</p>'}</li></ol></div>`;
+    <li><b>Then choose one.</b>${full() ? misread + reject + newCert : '<p class="muted">A full admin decides it.</p>'}</li></ol></div>`;
+}
+/**
+ * How a name hold ended, under the hold: "Robot misread" (2.17.0), or a new certificate whose names match (2.17.2). The admin who did
+ * it is told a different full admin gives the final approval.
+ */
+function clearedHtml(x) {
+  const c = x.nameCleared; if (!c) return '';
+  const names = `${esc(c.certSurname)}, ${esc(c.certNames)}`;
+  const what = c.via === 'new certificate'
+    ? (c.was ? `Name hold cleared by ${esc(c.by)}: the names on the new certificate (${names}) match the family list.` : `${esc(c.by)} put a new certificate on it: the names (${names}) match the family list.`)
+    : `Name hold cleared by ${esc(c.by)} (the certificate was misread: ${names}).`;
+  return `<p class="muted">${what} ${c.byEmail === S.me.email ? 'A different full admin gives the final approval.' : ''}</p>`;
+}
+/**
+ * The certificate history (2.17.2): each certificate an admin replaced, with who, when and why, and a button to open the old file
+ * (it is kept until certificates are deleted, months after the family was paid). Also on the member page (members.js).
+ */
+export function certHistoryHtml(x) {
+  const list = (x && x.certFiles) || []; if (!list.length) return '';
+  const old = (c) => (c.file ? `<button class="link inl" type="button" data-file="${esc(c.file)}">Open the old certificate</button>`
+    : /^https:\/\/(drive|docs)\.google\.com\//.test(String(c.driveUrl || '')) ? `<a class="link inl" href="${esc(c.driveUrl)}" target="_blank" rel="noopener noreferrer">Open the old certificate (Google Drive)</a>`
+      : '<span class="muted">(old file deleted)</span>');
+  return list.map((c) => `<p class="muted certhist">Certificate replaced by ${esc(c.by)}${c.at ? ', ' + esc(fmtWhen(c.at)) : ''}: ${esc(c.reason)}. ${old(c)}</p>`).join('');
+}
+/**
+ * "Replace the death certificate" (2.17.2, adminReplaceCert) on an open request, for full admins: folded, so the card stays short.
+ * The family sent a wrong or unclear certificate and the right one came another way (usually WhatsApp). The admin chooses the new
+ * file and types the names exactly as printed on it; the server checks them against the family list again.
+ */
+function replaceCertHtml(x, i) {
+  if (!full()) return '';
+  return `<details class="rcfold" id="rcf${i}"><summary>Replace the death certificate</summary>
+    <p class="muted">Keep the first one: it stays in the history. The names on the new certificate are checked against the family list again (${esc(x.person)}). A different full admin gives the final approval.</p>
+    <label for="rcfile${i}">New certificate (photo or PDF)</label><input id="rcfile${i}" type="file" accept="image/*,application/pdf">
+    <label for="rcs${i}">Surname as printed on the new certificate</label><input id="rcs${i}" autocomplete="off">
+    <label for="rcn${i}">First names as printed on the new certificate</label><input id="rcn${i}" autocomplete="off">
+    <label for="rcr${i}">Why</label><input id="rcr${i}" maxlength="200" placeholder="Right one sent on WhatsApp">
+    <button class="btn alt" type="button" data-rcsave="${i}">Save the new certificate</button></details>`;
+}
+/** "The family sent a new certificate" in the "Names to check" panel: open the card's replace fold and bring it into view. */
+export function openReplace(i) {
+  const d = $('rcf' + i); if (!d) return;
+  d.open = true; d.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  const f = $('rcfile' + i); if (f) f.focus({ preventScroll: true });
+}
+/** Save the new certificate (adminReplaceCert), then To do again: the hold, the robot's read and the history change. */
+export function replaceCert(i) {
+  const x = S.todo.requests[i]; if (!x) return;
+  const f = $('rcfile' + i) && $('rcfile' + i).files[0], v = (id) => ($(id + i) ? $(id + i).value.trim() : '');
+  if (!f) return toast('Choose the new certificate first (a photo or PDF).');
+  if (!v('rcs') || !v('rcn')) return toast('Type the surname and the first names exactly as printed on the new certificate.');
+  if (v('rcr').length < 3) return toast('Say why the certificate is replaced.');
+  return fileForUpload(f).then((file) => run('adminReplaceCert', { no: x.no, file, certSurname: v('rcs'), certNames: v('rcn'), reason: v('rcr') }, 'Saving…')).then((r) => {
+    toast(`${r.text}${(r.same || []).length ? ` Look: ${r.same.join('; ')}.` : ''}`, r.held || (r.same || []).length ? 'err' : 'ok');
+    return loadTodo().then(() => todoView('requests'));
+  }, (e) => toast(e.message, 'err'));
 }
 /** Reject, confirm or "Robot misread" on a name hold (adminNameHold). */
 export function nameHoldAct(i, action) {

@@ -10,7 +10,7 @@ import { onCall, HttpsError, fail, db, env } from './core.js';
 export const MAX_PAY_BYTES = 3 * 1024 * 1024;
 /** What a super admin viewing as a member is told when something would change. */
 export const VIEW_ONLY = 'Viewing as a member is read only. Nothing can be changed.';
-const MAX_CERT_BYTES = 8 * 1024 * 1024;
+export const MAX_CERT_BYTES = 8 * 1024 * 1024;
 const FILE_TYPES = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'image/heic': '.heic', 'image/heif': '.heif', 'application/pdf': '.pdf' };
 
 /** The signed-in member, from their token. A super admin viewing as the member (viewAs) changes nothing (app.js refuses it first). */

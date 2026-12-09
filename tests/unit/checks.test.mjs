@@ -138,3 +138,14 @@ test('2.17.0: a name on a family list that only two full admins may change', asy
   assert.strictEqual(nameLocked({ requestNo: 'C-0009' }), 'has a support request (C-0009)');
   assert.match(nameLocked({ nameRejectedNo: 'C-0009' }), /not accepted because the names did not match \(C-0009\)/);
 });
+
+test('a certificate an admin replaced (2.17.2) is deleted with the request\'s own, months after the family was paid', () => {
+  const at = new Date('2027-12-01');
+  const r = { file: 'cert-new.jpg', certFiles: [{ file: 'cert-old.pdf', by: 'Admin A', reason: 'Right certificate on WhatsApp' }, { file: null, driveUrl: 'https://drive.google.com/x' }, { file: 'cert-new.jpg' }] };
+  assert.deepStrictEqual(c.certFilePaths(r), ['cert-new.jpg', 'cert-old.pdf']);
+  assert.deepStrictEqual(c.certFilePaths({ file: null }), []);
+  assert.deepStrictEqual(c.certFilePaths({ file: 'a.pdf' }), ['a.pdf']);
+  const gone = c.certFilesDeleted(r.certFiles, at);
+  assert.deepStrictEqual(gone.map((x) => [x.file, x.fileDeletedAt || null]), [[null, at], [null, null], [null, at]]);
+  assert.deepStrictEqual([gone[0].by, gone[0].reason], ['Admin A', 'Right certificate on WhatsApp'], 'who, when and why stay');
+});
