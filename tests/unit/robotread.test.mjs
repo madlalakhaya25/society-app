@@ -13,7 +13,7 @@ import { adminDoubleKeep } from '../../supabase/functions/api/lib/admindoubles.j
 import { decided } from '../../supabase/functions/api/lib/confirmgate.js';
 import { read } from '../../supabase/functions/api/lib/reads.js';
 import { memberRequests } from '../../supabase/functions/api/lib/member.js';
-import { robotPayLine, robotPayDiffs, robotReqFill, robotIdLine, robotReqDiffs, idHashFor, nameCheckLines } from '../../web/admin/robotread.js';
+import { robotPayLine, robotPayDiffs, robotReqFill, robotIdLine, robotReqDiffs, idHashFor, nameCheckLines, nameHoldView } from '../../web/admin/robotread.js';
 import { fmtDay } from '../../web/admin/fmt.js';
 
 const ID = '8001015000086', ID2 = '7506150123080';
@@ -257,4 +257,20 @@ test('the name check on the request card: Names match in green, otherwise the fl
   const t = 'Name does not match. List: Made Up Person. Certificate: PERSON, OTHER. The surname matches; no first name matches.';
   assert.deepStrictEqual(nameCheckLines({ result: 'mismatch', text: t }), { ok: false, lines: [t] });
   assert.deepStrictEqual(nameCheckLines({ result: 'mismatch', text: t, flag: 'Name may not match — check the certificate' }), { ok: false, lines: ['Name may not match — check the certificate', t] });
+});
+
+test('a name hold shows the names once: the list against the certificate, and what is the same (2.17.1)', () => {
+  assert.strictEqual(nameHoldView(null), null);
+  const hold = { list: 'Florence Example', certSurname: 'EXAMPLE', certNames: 'ZODWA FLORRA', result: 'mismatch', diff: 'first', by: 'System (name check)' };
+  const v = nameHoldView(hold, { confidence: 'high' });
+  assert.deepStrictEqual(v, { list: 'Florence Example', cert: 'ZODWA FLORRA EXAMPLE', close: false, robot: 'high',
+    parts: [{ ok: true, text: 'Surname: same' }, { ok: false, text: 'First names: none the same' }] });
+  assert.deepStrictEqual(nameHoldView({ ...hold, diff: 'surname', by: 'Admin A' }, null).parts.map((p) => p.ok), [false, true]);
+  assert.strictEqual(nameHoldView({ ...hold, by: 'Admin A' }, { confidence: 'high' }).robot, '', 'typed by an admin: not the robot');
+  assert.deepStrictEqual(nameHoldView({ ...hold, diff: 'both' }, null).parts.map((p) => p.text), ['Surname: not the same', 'First names: none the same']);
+  // Close names: still held, and the panel never says it may be the same person (only the certificate counts).
+  const close = nameHoldView({ ...hold, result: 'soft', certNames: 'FLORENCEA' }, null);
+  assert.deepStrictEqual([close.close, close.parts[1].text], [true, 'First names: close, not the same']);
+  assert.ok(!/same person/i.test(JSON.stringify(close)));
+  assert.deepStrictEqual(nameHoldView({ ...hold, result: 'incomplete', certNames: '' }, null).parts, [{ ok: false, text: 'The certificate names were not read in full' }]);
 });

@@ -2,6 +2,26 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.17.1] - 2026-12-09
+
+A request on a name hold is easier to read, for admins and for members. The rules do not change: names that do not match are still held, a rejection still needs two different full admins, and "Robot misread" still needs a different full admin for the final approval. The owner's word on 9 December: **only the certificate counts**. The surname and at least one first name must match the family list; what a family says on the phone never settles it.
+
+### Admins
+- **One "Names to check" panel** on a held request, instead of the same mismatch up to four times (the robot's flag, the red name lines, the hold box and its reason). It shows the name on the family list next to the name on the death certificate, with a tick or a cross for the surname and for the first names, who held it and when ("Read by the robot (high)" when the robot read it), and the line "Only the certificate counts: the surname and at least one first name must match the family list."
+- **What to do, in order.** 1. Phone the person who reported it (the Phone button and "I phoned the member" are now in the panel, not twice on the card): tell them kindly the names are being checked, and ask if a wrong or unclear certificate was sent. 2. Choose one: **The robot misread it** (type the names as printed, then "Check the names": if they match, the hold is cleared and a different full admin approves as usual) or **The names really differ** ("Ask to reject": a different full admin confirms, and only then is the member told, kindly, and they can report the death again with the right certificate). Both choices stay folded until opened, so the card is shorter. The second admin sees who asked to reject it, when, and what they read if it differs.
+- Names that are close (a short form, names in another order, part of a double surname) say "The names are close. Look at the certificate carefully: the robot may have misread it." They no longer say "may be the same person — phone the family". The robot's note and the name check use the same words.
+- Under Status on a held request: "Approved is not possible while the names are checked."
+- **To do > Phone the family** uses the same words: the names in the same order (first names, then the surname), and what to say on the call.
+
+### Members
+- While the names are checked (Your requests and "Check a request with its number"): "We are checking the names on request C-0009. The names on the death certificate must match your family list: the surname and at least one first name. An admin will phone you soon. If a wrong or unclear file was sent, please tell the admin. You can then send the right certificate."
+- Not accepted for the names, with "Check a request with its number": "We are sorry for your loss. Request C-0009 could not be accepted because the name on the death certificate is not the same as the name on your family list. If a wrong file was sent, you can report the death again with the right certificate. Questions? WhatsApp an admin." Your requests says the same, with both names and the WhatsApp button as before.
+
+### Notes
+- The new member sentences have isiZulu, isiXhosa, Sesotho and Setswana drafts, for a first-language speaker to read.
+- Tests: the panel's comparison (unit), the member texts being the same in the app and on the server and translated (unit), and the screens check now has a held request and checks that its names show once, with one Phone button and two folded choices.
+- The facts for posts describe the new wording. Both saved copies of the sites are renewed.
+
 ## [2.17.0] - 2026-12-09
 
 The name on a death certificate must match the name on the family list. The members agreed at the start to be strict on names, because the name is the only thing the society can check (there is no date of birth). The owner's decision of 9 December: names that do not match are **held, with two admins confirming** any rejection. Nothing is rejected automatically, and the robot never decides.

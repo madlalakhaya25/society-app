@@ -489,8 +489,9 @@ function requestReview({ member, person, dod, claimantCell, society = {}, feePai
  * Merwe"; spaces and hyphens are the same) AND at least one of the list's first names is among the certificate's first names. A
  * first name of more than 3 letters may have one typing slip (similarName); a surname may not. Case, accents and apostrophes
  * do not count; an initial is not a first name.
- * Some differences may still be the same person, so they are only ever held for the admins to phone the family (result 'soft',
- * never a reason to suggest a rejection): the list in swapped order (its first word is the certificate's surname), one part of a
+ * Some differences are close (result 'soft', never a reason to suggest a rejection), so the admins look at the certificate
+ * carefully in case it was misread. They are held like any other: only the certificate counts, never what the family says on the
+ * phone (2.17.1, the owner). Close means: the list in swapped order (its first word is the certificate's surname), one part of a
  * double surname on one side only, or a first name that is the start of the other (Thandi and Thandiwe).
  * Returns { fits, result: 'match' | 'soft' | 'mismatch' | 'incomplete', why, surname, first, list, certSurname, certNames }:
  * surname: the surname is exactly the same; first: how many of the list's first names match; why: the soft reason, or for
@@ -544,14 +545,14 @@ function certNameCheck(listName, cert) {
 const certNameFits = (listName, cert) => certNameCheck(listName, cert).fits;
 /**
  * The name check in words for the admins: "Names match", or "Name does not match. List: <list>. Certificate: <surname>, <first
- * names>. The surname matches; no first name matches." (or "The surname does not match."). A soft difference says it may be the
- * same person.
+ * names>. The surname matches; no first name matches." (or "The surname does not match."). A soft difference says the names are
+ * close and to look at the certificate (2.17.1: only the certificate counts, not the family's word).
  */
 function nameCheckText(k) {
   if (k.fits) return 'Names match';
   const where = `List: ${k.list || '(no name)'}. Certificate: ${k.certSurname || '(no surname)'}, ${k.certNames || '(no first names)'}.`;
   if (k.result === 'incomplete') return `Name cannot be checked. ${where} ${k.why === 'list' ? 'The family list gives no first name and surname for this person.' : 'Both the surname and the first names on the certificate are needed.'}`;
-  if (k.result === 'soft') return `Names may be the same person, but do not match exactly (${k.why}). ${where} Phone the family.`;
+  if (k.result === 'soft') return `Names are close, but do not match exactly (${k.why}). ${where} Look at the certificate carefully: it may have been misread.`;
   return `Name does not match. ${where} ${k.surname ? 'The surname matches; no first name matches.' : 'The surname does not match.'}`;
 }
 /** What differs, for the member: 'surname', 'first' (none of the first names) or 'both'. */
@@ -579,7 +580,7 @@ function robotNameCheck(r, rr) {
   const k = certNameCheck(r && r.person, { surname: rr && rr.surname, names: rr && rr.names });
   const nameCheck = { result: k.result, text: nameCheckText(k), list: k.list, surname: k.certSurname, names: k.certNames, surnameMatches: k.surname, firstMatches: k.first,
     confidence: (rr && rr.confidence) || 'low', by: 'robot' };
-  if (!k.fits) nameCheck.flag = k.result === 'soft' ? 'May be the same person — phone the family' : 'Name may not match — check the certificate';
+  if (!k.fits) nameCheck.flag = k.result === 'soft' ? 'Names are close — check the certificate' : 'Name may not match — check the certificate';
   const open = !!r && ['pending', 'disputed'].includes(r.status) && !r.nameHold && !r.nameCleared;
   return { nameCheck, hold: !k.fits && open ? nameHoldFor(k, NAME_CHECK_BY) : null };
 }
@@ -617,9 +618,13 @@ function memberRequestView(x, call) {
   };
 }
 
-/** "Check a request with its number" while the names are checked, and when they did not match ({no}: the request number). */
-const NAME_HOLD_TEXT = 'We are checking the names on request {no}. An admin will phone you soon.';
-const NAME_MISMATCH_TEXT = 'Request {no} could not be accepted. The name on the death certificate does not match the name on your family list.';
+/**
+ * "Check a request with its number" while the names are checked, and when they did not match ({no}: the request number). The
+ * member app shows the same hold sentence in Your requests (web/member/app.js), so one translation serves both. 2.17.1: kinder,
+ * and what to do; only the certificate counts (the owner, 9 December).
+ */
+const NAME_HOLD_TEXT = 'We are checking the names on request {no}. The names on the death certificate must match your family list: the surname and at least one first name. An admin will phone you soon. If a wrong or unclear file was sent, please tell the admin. You can then send the right certificate.';
+const NAME_MISMATCH_TEXT = 'We are sorry for your loss. Request {no} could not be accepted because the name on the death certificate is not the same as the name on your family list. If a wrong file was sent, you can report the death again with the right certificate. Questions? WhatsApp an admin.';
 /** Where a request is, for "Check a request with its number". x: the request, for a name hold or why it was not accepted. */
 function requestStatusText(s, x) {
   if (s === 'pending' && x && x.nameHold) return NAME_HOLD_TEXT;

@@ -509,7 +509,7 @@ test('the name check: differences that may be the same person are soft (held, ne
     const x = k(l, s, n);
     assert.deepStrictEqual([x.fits, x.result], [false, 'soft'], l);
     assert.match(x.why, why, l);
-    assert.match(r.nameCheckText(x), /^Names may be the same person, but do not match exactly/);
+    assert.match(r.nameCheckText(x), /^Names are close, but do not match exactly .* Look at the certificate carefully: it may have been misread\.$/);
   }
   assert.strictEqual(k('Nomsa Dube', 'DUBE', 'NOMUSA').result, 'match', 'Nomsa and Nomusa: one letter, a slip in a first name');
   assert.strictEqual(k('Thandi Mokoena', 'NKOSI', 'THANDIWE').result, 'mismatch', 'a short form does not help a wrong surname');
@@ -524,7 +524,7 @@ test('the robot read and the name check: any mismatch puts an open request on a 
     assert.ok(!('reject' in x), 'there is no rejection by the robot');
   }
   const soft = r.robotNameCheck(req({ person: 'Thandi Mokoena' }), rr('high', 'MOKOENA', 'THANDIWE'));
-  assert.deepStrictEqual([soft.hold.result, soft.nameCheck.flag], ['soft', 'May be the same person — phone the family']);
+  assert.deepStrictEqual([soft.hold.result, soft.nameCheck.flag], ['soft', 'Names are close — check the certificate']);
   const ok = r.robotNameCheck(req(), rr('high', 'SIMELANE', 'FLORENCE ZILOILE'));
   assert.deepStrictEqual([ok.hold, ok.nameCheck.text], [null, 'Names match']);
   assert.strictEqual(r.robotNameCheck(req(), rr('high', 'SIMELANE', '')).hold.result, 'incomplete', 'a read with no first names is held too');
@@ -547,5 +547,22 @@ test('the member sees a name hold, and why a request was not accepted for the na
   assert.strictEqual(r.requestStatusText('pending', { nameHold: {} }), r.NAME_HOLD_TEXT);
   assert.strictEqual(r.requestStatusText('rejected', x), r.NAME_MISMATCH_TEXT);
   assert.strictEqual(r.requestStatusText('rejected', {}), 'Not approved. An admin will contact you to explain.');
-  for (const w of ['fraud', 'rejected', 'denied', 'failed', 'claim', 'payout']) assert.ok(!new RegExp(w, 'i').test(r.NAME_HOLD_TEXT + r.NAME_MISMATCH_TEXT), w);
+  for (const w of ['fraud', 'rejected', 'denied', 'failed', 'claim', 'payout', 'blame']) assert.ok(!new RegExp('\\b' + w, 'i').test(r.NAME_HOLD_TEXT + r.NAME_MISMATCH_TEXT), w);
+  // 2.17.1 (the owner): only the certificate counts. The hold says the rule and what to do; it never asks for other papers to
+  // prove who the person was, and never suggests that a phone call settles it.
+  assert.match(r.NAME_HOLD_TEXT, /must match your family list: the surname and at least one first name/);
+  assert.match(r.NAME_HOLD_TEXT, /wrong or unclear file/);
+  assert.ok(!/known by another name|same person|ID or other papers/i.test(r.NAME_HOLD_TEXT));
+  assert.match(r.NAME_MISMATCH_TEXT, /^We are sorry for your loss\. .*report the death again with the right certificate\./);
+});
+
+test('the name texts members see are the same in the member app and on the server, and translated in every language', async () => {
+  const { readFileSync } = await import('node:fs');
+  const app = readFileSync(new URL('../../web/member/app.js', import.meta.url), 'utf8');
+  // Your requests shows the server's hold sentence word for word, so "Check a request with its number" uses the same translation.
+  assert.ok(app.includes(`t('${r.NAME_HOLD_TEXT}'`), 'the member app uses rules.NAME_HOLD_TEXT');
+  for (const code of ['zu', 'xh', 'st', 'tn']) {
+    const d = (await import(`../../web/member/lang/${code}.js`)).default;
+    for (const k of [r.NAME_HOLD_TEXT, r.NAME_MISMATCH_TEXT]) assert.ok(d[k] && d[k].includes('{no}'), `${code}: ${k.slice(0, 40)}`);
+  }
 });

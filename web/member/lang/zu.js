@@ -550,9 +550,10 @@ export default {
   "Not approved. An admin will contact you to explain.": "Asivunyelwanga. Umphathi uzoxhumana nawe ukuze achaze.",
   "On hold. An admin will contact you.": "Kumisiwe okwesikhashana. Umphathi uzoxhumana nawe.",
   // 2.17.0: the name check (holds, names that do not match, hints). Drafts for first-language review.
-  "We are checking the names on request {no}. An admin will phone you soon.": "Sihlola amagama esicelweni {no}. Umphathi uzokushayela maduze.",
+  "We are checking the names on request {no}. The names on the death certificate must match your family list: the surname and at least one first name. An admin will phone you soon. If a wrong or unclear file was sent, please tell the admin. You can then send the right certificate.": "Sihlola amagama esicelweni {no}. Amagama asesitifiketini sokufa kumele afane nohlu lomndeni wakho: isibongo, okungenani negama lokuqala elilodwa. Umphathi uzokushayela maduze. Uma kuthunyelwe ifayela elingalungile noma elingacacile, sicela utshele umphathi. Ungabe usuthumela isitifiketi esifanele.",
   "We are sorry for your loss.": "Sizwelana nawe ngokushonelwa.",
-  "Request {no} could not be accepted. The name on the death certificate does not match the name on your family list.": "Isicelo {no} asikwazanga ukwamukelwa. Igama elisesitifiketini sokufa alifani negama elisohlwini lomndeni wakho.",
+  "Request {no} could not be accepted because the name on the death certificate is not the same as the name on your family list.": "Isicelo {no} asikwazanga ukwamukelwa ngoba igama elisesitifiketini sokufa alifani negama elisohlwini lomndeni wakho.",
+  "We are sorry for your loss. Request {no} could not be accepted because the name on the death certificate is not the same as the name on your family list. If a wrong file was sent, you can report the death again with the right certificate. Questions? WhatsApp an admin.": "Sizwelana nawe ngokushonelwa. Isicelo {no} asikwazanga ukwamukelwa ngoba igama elisesitifiketini sokufa alifani negama elisohlwini lomndeni wakho. Uma kuthunyelwe ifayela elingalungile, ungabika ukufa futhi ngesitifiketi esifanele. Unemibuzo? Bhalela umphathi ku-WhatsApp.",
   "On your list: {name}": "Ohlwini lwakho: {name}",
   "On the certificate (as we read it): {name}": "Esitifiketini (njengoba sisifundile): {name}",
   "The surname is different.": "Isibongo asifani.",

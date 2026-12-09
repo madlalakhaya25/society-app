@@ -839,7 +839,8 @@ function requestCard(r) {
         : r.status === 'rejected' ? t('Not approved. An admin will contact you to explain.') : t('On hold. An admin will contact you.');
   const who = r.person ? ' · ' + t('for the late {name}', { name: r.person }) : '';
   const head = `<div class="trk steps4"><div class="th"><b>${esc(r.no)}</b>${esc(who)}</div>${bad || r.why ? '' : `<ol class="steps">${steps}</ol>`}</div>`;
-  if (r.why === 'name-hold') return head + `<p class="hint">${esc(t('We are checking the names on request {no}. An admin will phone you soon.', { no: r.no }))}</p>`;
+  // The same sentence as rules.NAME_HOLD_TEXT ("Check a request with its number"), so one translation serves both.
+  if (r.why === 'name-hold') return head + `<p class="hint">${esc(t('We are checking the names on request {no}. The names on the death certificate must match your family list: the surname and at least one first name. An admin will phone you soon. If a wrong or unclear file was sent, please tell the admin. You can then send the right certificate.', { no: r.no }))}</p>`;
   if (r.status === 'rejected' && r.why === 'name') return head + nameMismatchHtml(r);
   return head + `<p class="hint">${esc(hint)}</p>`;
 }
@@ -851,7 +852,7 @@ const DIFF = { surname: 'The surname is different.', first: 'None of the first n
 function nameMismatchHtml(r) {
   const p = (x) => `<p class="hint">${esc(x)}</p>`;
   return `<div class="namemiss">${p(t('We are sorry for your loss.'))}
-    ${p(t('Request {no} could not be accepted. The name on the death certificate does not match the name on your family list.', { no: r.no }))}
+    ${p(t('Request {no} could not be accepted because the name on the death certificate is not the same as the name on your family list.', { no: r.no }))}
     ${p(t('On your list: {name}', { name: r.listName }))}${p(t('On the certificate (as we read it): {name}', { name: r.certName }))}
     ${p(t(DIFF[r.diff] || DIFF.both))}
     ${p(t('All members agreed that names must match before support is given. This keeps support safe for every family.'))}

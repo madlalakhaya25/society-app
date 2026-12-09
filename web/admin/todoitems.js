@@ -5,7 +5,7 @@
 // doubles, shown on the cards as advice only (robotread.js). Boxes it can fill are filled only when empty.
 import { esc, fmtDate, fmtWhen, R, itemText, first, methodLabel, sc } from './format.js';
 import { readProof, compare, slipNote } from './proofread.js';
-import { robotPayLine, robotPayDiffs, robotReqFill, robotIdLine, robotReqDiffs, idHashFor, nameCheckLines, VERDICT } from './robotread.js';
+import { robotPayLine, robotPayDiffs, robotReqFill, robotIdLine, robotReqDiffs, idHashFor, nameCheckLines, nameHoldView, VERDICT } from './robotread.js';
 import { planHtml, sourceText } from './record.js';
 import { S, $, full, superAdmin } from './state.js';
 import { icon } from './ui.js';
@@ -360,11 +360,11 @@ export function reqCard(x, i) {
     ${x.keyedBy && x.keyedBy !== 'Member' ? `<p class="muted">Reported by ${esc(x.keyedBy)} for the member.</p>` : ''}
     ${slipBtn(x, 'View death certificate')}
     ${st === 'pending' || st === 'disputed' ? robotReqHtml(x) : ''}
-    <a class="btn wa" href="tel:${esc(x.claimantCell)}">Phone ${esc(first(x.claimant))}</a>
+    ${x.nameHold ? '' : phoneHtml(x, i)}
     <div class="fin">
-      <label class="check"><input type="checkbox" id="ph${i}" ${x.phoned ? 'checked' : ''}><span>I phoned the member</span></label>
       ${nameHoldHtml(x, i)}${x.nameCleared ? `<p class="muted">Name hold cleared by ${esc(x.nameCleared.by)} (the certificate was misread: ${esc(x.nameCleared.certSurname)}, ${esc(x.nameCleared.certNames)}). ${x.nameCleared.byEmail === S.me.email ? 'A different full admin gives the final approval.' : ''}</p>` : ''}
       <label for="st${i}">Status</label><select id="st${i}">${(x.nameHold ? ['pending', 'disputed'] : ['pending', 'approved', 'disputed', 'rejected']).map((s) => `<option value="${s}"${s === st ? ' selected' : ''}>${sc(s)}</option>`).join('')}</select>
+      ${x.nameHold ? '<p class="muted">Approved is not possible while the names are checked.</p>' : ''}
       ${st === 'pending' && x.firstApproval && !x.nameHold ? `<div class="card infocard"><p><b>First approval by ${esc(x.firstApproval.by)}</b>${x.firstApproval.at ? ', ' + esc(fmtWhen(x.firstApproval.at)) : ''}: ${esc(x.firstApproval.reason)}</p>
         <ul class="checks bad il">${(x.firstApproval.warns || []).map((c) => `<li class="no">${esc(c)}</li>`).join('')}</ul>
         <p class="muted">${x.firstApproval.email === S.me.email ? 'A different full admin must approve it too.' : 'Check every point in the red box yourself. Choose Approved and Save to open the contribution, or Disputed / Rejected.'} Certificate no. ${esc(x.firstApproval.certNo)}, ID ending ${esc(x.firstApproval.idLast4)}.</p></div>` : ''}
@@ -389,42 +389,68 @@ export function reqCard(x, i) {
  */
 function robotReqHtml(x) {
   const rr = x.robotRead; if (!rr) return nameCheckHtml(x);
-  const name = [rr.names, rr.surname].filter(Boolean).join(' ');
+  // 2.17.1: on a name hold the names are shown once, in the "Names to check" panel.
+  const name = x.nameHold ? '' : [rr.names, rr.surname].filter(Boolean).join(' ');
   const bits = [name, rr.certNo ? `certificate no. ${rr.certNo}` : '', rr.dateOfDeath ? `died ${fmtDate(rr.dateOfDeath)}` : ''].filter(Boolean).join(' · ');
   const f = x.firstApproval, idLine = f ? robotIdLine(rr, { onRequest: f }) : null;
   return `<p class="muted robotread">Robot read the certificate: ${esc(bits || 'nothing clear')} (${esc(rr.confidence || 'low')})${rr.notes ? '. ' + esc(rr.notes) : ''}</p>
     ${nameCheckHtml(x)}${robotReqDiffs(rr, x).map((d) => `<p class="msg err robotdiff">${esc(d)}</p>`).join('')}${idLine ? `<p class="${idLine.bad ? 'msg err' : 'muted'} robotid">${esc(idLine.text)}</p>` : ''}`;
 }
-/** The name check (2.17.0): "Names match", or why the names may not match, in red. */
+/**
+ * The name check (2.17.0): "Names match", or why the names may not match, in red. On a name hold nothing here: the "Names to
+ * check" panel shows the mismatch once (2.17.1).
+ */
 function nameCheckHtml(x) {
-  const n = nameCheckLines(x.nameCheck); if (!n) return '';
+  const n = x.nameHold ? null : nameCheckLines(x.nameCheck); if (!n) return '';
   return n.lines.map((l) => `<p class="msg ${n.ok ? 'ok' : 'err'} namecheck">${esc(l)}</p>`).join('');
 }
+/** Phone the person who reported it, and the tick that is saved with the request (adminUpdateRequest phoned). */
+const phoneHtml = (x, i) => `<a class="btn wa" href="tel:${esc(x.claimantCell)}">Phone ${esc(first(x.claimant))}</a>
+  <label class="check"><input type="checkbox" id="ph${i}" ${x.phoned ? 'checked' : ''}><span>I phoned the member</span></label>`;
 /**
- * A request on a name hold (2.17.0): the names on the certificate do not match the family list, so it cannot be approved. Full
- * admins see what was compared and the two ways on: "Reject: names do not match" (with the names they read; a different full
- * admin confirms, and only then is it rejected), or "Robot misread" (the names typed from the certificate are checked again; if
- * they match, the hold is cleared and a different full admin gives the final approval).
+ * A request on a name hold (2.17.0; one panel since 2.17.1): the names on the certificate do not match the family list, so it
+ * cannot be approved. The mismatch is shown once, side by side, with what to do in order: 1. phone the family, kindly, and ask
+ * whether a wrong or unclear certificate was sent (a phone call never confirms who it is: only the certificate counts); 2. one
+ * of two choices, each folded until opened so the card stays short:
+ *   "The robot misread the certificate": the names as printed are checked again (adminNameHold 'misread'); if they match, the
+ *     hold is cleared and a different full admin gives the final approval.
+ *   "The names really are different": ask to reject (adminNameHold 'reject'); a different full admin confirms ('confirm'), and
+ *     only then is the member told.
+ * The server rules are the same as in 2.17.0; this is how they are shown.
  */
 function nameHoldHtml(x, i) {
-  const h = x.nameHold; if (!h) return '';
-  const ask = h.rejectAsk, mine = ask && ask.byEmail === S.me.email, fill = robotReqFill(x.robotRead);
-  const boxes = `<label for="hs${i}">Surname on the death certificate</label><input id="hs${i}" autocomplete="off" value="${esc(fill.cs)}">
-    <label for="hn${i}">First names on the death certificate</label><input id="hn${i}" autocomplete="off" value="${esc(fill.cn)}">`;
-  return `<div class="card infocard namehold"><p><b>Name hold</b> (${esc(h.by)}${h.at ? ', ' + esc(fmtWhen(h.at)) : ''}): it cannot be approved as it is.</p>
-    <p class="msg ${h.result === 'soft' ? 'warn' : 'err'}">${esc(h.why)}</p>
-    ${h.result === 'soft' ? '<p class="muted">This may be the same person. Phone the family and look at the certificate before anything else.</p>' : ''}
-    ${ask ? `<p class="msg warn"><b>${esc(ask.by)} asked to reject it</b>${ask.at ? ', ' + esc(fmtWhen(ask.at)) : ''}: ${esc(ask.why)}</p>` : ''}
-    ${full() ? `${boxes}
-      <p class="muted">Type the names exactly as printed on the certificate.</p>
-      ${ask ? (mine ? '<p class="muted">You asked to reject it. A different full admin confirms it.</p>' : `<button class="btn bad" type="button" data-nhconfirm="${i}">Confirm: names do not match</button>`)
-        : `<button class="btn bad" type="button" data-nhreject="${i}">Reject: names do not match</button><p class="muted">A different full admin then confirms. Only then is the member told.</p>`}
-      <button class="btn alt" type="button" data-nhmisread="${i}">Robot misread: check these names</button>` : '<p class="muted">A full admin decides it.</p>'}</div>`;
+  const h = x.nameHold, v = nameHoldView(h, x.nameCheck); if (!v) return '';
+  const ask = h.rejectAsk, mine = ask && ask.byEmail === S.me.email, rf = robotReqFill(x.robotRead);
+  const fill = rf.cs || rf.cn ? rf : { cs: h.certSurname || '', cn: h.certNames || '' };
+  const boxes = (p) => `<label for="${p}s${i}">Surname as printed</label><input id="${p}s${i}" autocomplete="off" value="${esc(fill.cs)}">
+    <label for="${p}n${i}">First names as printed</label><input id="${p}n${i}" autocomplete="off" value="${esc(fill.cn)}">`;
+  const askRead = ask ? [ask.certNames, ask.certSurname].filter(Boolean).join(' ') : '';
+  const who = v.robot ? `Read by the robot (${v.robot})` : `Held by ${h.by}`;
+  const misread = `<details class="nhopt"><summary>The robot misread it</summary>
+      <p class="muted">Type the names exactly as printed. If they match the family list, the hold is cleared and a different full admin approves as usual.</p>
+      ${boxes('h')}<button class="btn alt" type="button" data-nhmisread="${i}">Check the names</button></details>`;
+  const reject = `<details class="nhopt"${ask && !mine ? ' open' : ''}><summary>The names really differ</summary>
+      ${ask ? `<p class="msg warn"><b>${esc(ask.by)} asked to reject it</b>${ask.at ? ', ' + esc(fmtWhen(ask.at)) : ''}.${askRead && askRead !== v.cert ? ` They read: ${esc(askRead)}.` : ''}</p>
+        ${mine ? '<p class="muted">You asked. A different full admin confirms it.</p>' : `<p class="muted">Look at the certificate yourself. If you agree, the member is told kindly and can report the death again with the right certificate.</p>
+        <button class="btn bad" type="button" data-nhconfirm="${i}">Confirm: names differ</button>`}`
+      : `<p class="muted">A different full admin confirms. Only then is the member told, kindly, and they can report the death again with the right certificate.</p>
+        ${boxes('hr')}<button class="btn bad" type="button" data-nhreject="${i}">Ask to reject</button>`}</details>`;
+  return `<div class="card infocard namehold"><p class="nhh"><b>Names to check</b></p>
+    <div class="nhcmp"><p><small>On the family list</small><b>${esc(v.list)}</b></p><p><small>On the death certificate</small><b>${esc(v.cert)}</b></p></div>
+    <ul class="il nhparts">${v.parts.map((p) => `<li class="${p.ok ? 'yes' : 'no'}">${esc(p.text)}</li>`).join('')}</ul>
+    <p class="muted">${esc(who)}${h.at ? ', ' + esc(fmtWhen(h.at)) : ''}.</p>
+    ${v.close ? '<p class="msg warn">The names are close. Look at the certificate carefully: the robot may have misread it.</p>' : ''}
+    <p class="muted">Only the certificate counts: the surname and at least one first name must match the family list.</p>
+    <ol class="nhsteps"><li><b>Phone ${esc(first(x.claimant))}.</b> Tell them kindly the names are being checked. Ask if a wrong or unclear certificate was sent.
+      ${phoneHtml(x, i)}</li>
+    <li><b>Then choose one.</b>${full() ? misread + reject : '<p class="muted">A full admin decides it.</p>'}</li></ol></div>`;
 }
 /** Reject, confirm or "Robot misread" on a name hold (adminNameHold). */
 export function nameHoldAct(i, action) {
   const x = S.todo.requests[i]; if (!x) return;
-  const certSurname = $('hs' + i) ? $('hs' + i).value : '', certNames = $('hn' + i) ? $('hn' + i).value : '';
+  // The names typed under the choice that was opened: "Robot misread" (hs, hn) or "The names really are different" (hrs, hrn).
+  const p = action === 'reject' ? 'hr' : 'h', box = (k) => ($(p + k + i) ? $(p + k + i).value : '');
+  const certSurname = box('s'), certNames = box('n');
   const go = () => run('adminNameHold', { no: x.no, action, certSurname, certNames }, 'Saving…').then((r) => {
     toast(r.rejected ? `${x.no}: not accepted (two admins). The member can report the death again. Phone the family.` : r.cleared ? `${x.no}: the hold is cleared. A different full admin gives the final approval.` : `${x.no}: a different full admin must confirm.`, 'ok');
     return loadTodo().then(() => todoView('requests'));
@@ -435,10 +461,12 @@ export function nameHoldAct(i, action) {
 /** "Phone the family" in To do (2.17.0): a name hold, or a request not accepted for the names, until an admin has phoned. */
 export function phoneCard(x, i) {
   const h = x.nameHold || x.nameRejected || {}, rej = x.status === 'rejected';
-  const cert = rej ? `${x.certSurnameRead || ''}, ${x.certNamesRead || ''}` : `${h.certSurname || ''}, ${h.certNames || ''}`;
+  // 2.17.1: the names in the same order as the "Names to check" panel (first names, then the surname), and the same framing:
+  // only the certificate counts, so the call is to tell the family kindly and ask about the file, not to confirm who it is.
+  const cert = (rej ? [x.certNamesRead, x.certSurnameRead] : [h.certNames, h.certSurname]).filter(Boolean).join(' ');
   return `<div class="card"><h2 style="margin-top:0">${esc(x.no)} · ${esc(x.person)}</h2>
-    ${kv([['Member', x.bp + ' · ' + x.member], ['Why', rej ? 'Not accepted: the names do not match (two admins)' : 'Name hold: the names do not match'], ['On the list', x.person], ['On the certificate', cert], ['Reported by', x.claimant + ' · ' + x.claimantCell]])}
-    <p class="muted">${rej ? 'Explain kindly: the members agreed names must match. If the wrong file was sent, they can report the death again with the right certificate.' : 'Ask about the names on the certificate. Do not promise anything yet.'}</p>
+    ${kv([['Member', x.bp + ' · ' + x.member], ['Why', rej ? 'Not accepted: the names are not the same (two admins)' : 'Names to check: not the same as the family list'], ['On the family list', x.person], ['On the certificate', cert], ['Reported by', x.claimant + ' · ' + x.claimantCell]])}
+    <p class="muted">${rej ? 'Explain kindly: the members agreed names must match. If a wrong file was sent, they can report the death again with the right certificate.' : 'Tell them kindly the names are being checked, and ask whether a wrong or unclear certificate was sent. Only the certificate counts: the surname and at least one first name must match the family list. Do not promise anything yet.'}</p>
     <a class="btn wa" href="tel:${esc(x.claimantCell)}">Phone ${esc(first(x.claimant))}</a>
     <button class="btn" type="button" data-phoned="${i}">Done: I phoned the family</button></div>`;
 }

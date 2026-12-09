@@ -550,9 +550,10 @@ export default {
   "Not approved. An admin will contact you to explain.": "Ga e a amogelwa. Motsamaisi o tla ikgolaganya le wena go tlhalosa.",
   "On hold. An admin will contact you.": "E emisitswe ka nakwana. Motsamaisi o tla ikgolaganya le wena.",
   // 2.17.0: the name check (holds, names that do not match, hints). Drafts for first-language review.
-  "We are checking the names on request {no}. An admin will phone you soon.": "Re tlhatlhoba maina a kopo {no}. Motsamaisi o tla go leletsa go ise go ye kae.",
+  "We are checking the names on request {no}. The names on the death certificate must match your family list: the surname and at least one first name. An admin will phone you soon. If a wrong or unclear file was sent, please tell the admin. You can then send the right certificate.": "Re tlhatlhoba maina a kopo {no}. Maina a a mo setifikeiting sa loso a tshwanetse go tshwana le lenaane la lelapa la gago: sefane, le bonnye leina le le lengwe la ntlha. Motsamaisi o tla go leletsa go ise go ye kae. Fa go rometswe faele e e phoso kgotsa e e sa bonaleng sentle, tsweetswee bolelela motsamaisi. Morago o ka romela setifikeiti se se siameng.",
   "We are sorry for your loss.": "Re go gomotsa ka tatlhegelo ya gago.",
-  "Request {no} could not be accepted. The name on the death certificate does not match the name on your family list.": "Kopo {no} ga e a kgona go amogelwa. Leina le le mo setifikeiting sa loso ga le tshwane le leina le le mo lenaaneng la lelapa la gago.",
+  "Request {no} could not be accepted because the name on the death certificate is not the same as the name on your family list.": "Kopo {no} ga e a kgona go amogelwa ka gonne leina le le mo setifikeiting sa loso ga le tshwane le leina le le mo lenaaneng la lelapa la gago.",
+  "We are sorry for your loss. Request {no} could not be accepted because the name on the death certificate is not the same as the name on your family list. If a wrong file was sent, you can report the death again with the right certificate. Questions? WhatsApp an admin.": "Re go gomotsa ka tatlhegelo ya gago. Kopo {no} ga e a kgona go amogelwa ka gonne leina le le mo setifikeiting sa loso ga le tshwane le leina le le mo lenaaneng la lelapa la gago. Fa go rometswe faele e e phoso, o ka bega loso gape ka setifikeiti se se siameng. Dipotso? Kwalela motsamaisi mo WhatsApp.",
   "On your list: {name}": "Mo lenaaneng la gago: {name}",
   "On the certificate (as we read it): {name}": "Mo setifikeiting (jaaka re se badile): {name}",
   "The surname is different.": "Sefane se farologane.",
