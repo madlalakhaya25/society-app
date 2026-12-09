@@ -1,34 +1,39 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
-// The name check on death certificates (2.17.0). The robot's sure read of names that do not match makes the system reject a
-// request that still waits for its first check; a read it is not sure of is only a flag; a match and an approved request are
-// left alone. An admin can never approve past a name that does not match, can reject for the name, and a full admin (never the
-// robot) can re-open a request the check rejected, for a different full admin to approve. The member is told why and can
-// report the same person again. Made-up data only.
+// The name check on death certificates (2.17.0, the owner's decision "held with two admins confirming"). Names that do not match
+// the family list, read by the robot (at any confidence) or typed by an admin, put the request on a name hold: it stays pending,
+// can never be approved as it is, and "Phone the family" opens in To do. Only two different full admins can turn a hold into a
+// rejection (then the member may report the same person again); an admin who finds the certificate was misread clears the hold
+// with names that match, and a different full admin gives the final approval. The robot decides nothing. A name that a support
+// request is checked against changes only with two full admins. Made-up data only.
 import test from 'node:test';
 import assert from 'node:assert';
 import { client, seed, readDoc, codeHash, newSid, adminToken, errOf, freshPdf } from './helpers.mjs';
 import { LOCAL_TEST_KEY } from '../../supabase/functions/api/lib/robot.js';
-import { saIdOk, NAME_MISMATCH_TEXT } from '../../supabase/functions/api/lib/rules.js';
+import { saIdOk, NAME_MISMATCH_TEXT, NAME_HOLD_TEXT } from '../../supabase/functions/api/lib/rules.js';
 
 const SID = newSid('certnames');
 const tag = SID.slice(-6);
 const E = { s: `s-${tag}@test.local`, b: `b-${tag}@test.local`, y: `y-${tag}@test.local`, l: `l-${tag}@test.local` };
 const S = client(), B = client(), Y = client(), L = client(), R = client(), M = client();
 const CELL = '0821237001';
-const person = (id, name) => ({ id, name, role: 'dependant', relationship: 'Sister', addedAt: new Date('2026-01-10') });
+const person = (id, name, x = {}) => ({ id, name, role: 'dependant', relationship: 'Sister', addedAt: new Date('2026-01-10'), ...x });
 const doc = (p) => readDoc(`societies/${SID}/${p}`);
+const family = async (id) => (await doc('members/BP-0001')).family.find((p) => p.id === id);
 const DOD = new Date(Date.now() - 3 * 864e5).toISOString().slice(0, 10); // three days ago: no "reported late" warning
 /** A valid made-up South African ID number (the last digit is the check digit). */
 const idNo = (n) => { const p = `80010150${String(n).padStart(4, '0')}`; for (let d = 0; d < 10; d++) if (saIdOk(p + d)) return p + d; throw new Error('no id'); };
 let ids = 0;
 const report = async (personId) => (await M.call('submitRequest', { personId, dateOfDeath: DOD, claimant: 'Made Up Claimant', claimantCell: CELL, consent: true, file: freshPdf() })).requestNo;
 const read = (no, surname, names, confidence) => R.call('adminRobotSuggest', { sid: SID, kind: 'request', no, fields: { surname, names }, confidence });
+const approveData = (no, certSurname, certNames) => { const n = ++ids; return { sid: SID, no, status: 'approved', phoned: true, idNumber: idNo(n), certSurname, certNames, certNo: `B${7000000 + n}`, reason: 'Checked with the family (test)' }; };
 /** Approve with these names: a first approval with warnings is approved again by the other admin. */
 async function approve(first, second, no, certSurname, certNames) {
-  const n = ++ids;
-  const r = await first.call('adminUpdateRequest', { sid: SID, no, status: 'approved', phoned: true, idNumber: idNo(n), certSurname, certNames, certNo: `B${7000000 + n}`, reason: 'Checked with the family (test)' });
+  const r = await first.call('adminUpdateRequest', approveData(no, certSurname, certNames));
   return r.second ? second.call('adminUpdateRequest', { sid: SID, no, status: 'approved' }) : r;
 }
+const hold = (sid, no, action, certSurname, certNames) => ({ sid, no, action, ...(certSurname ? { certSurname, certNames } : {}) });
+const logged = async (action) => (await B.read({ parent: `societies/${SID}/log`, where: [['action', '==', action]] })).docs.map((d) => d.data);
+const mine = async (no) => (await M.call('memberRequests', {})).requests.find((q) => q.no === no);
 
 test.before(async () => {
   await seed({
@@ -39,7 +44,8 @@ test.before(async () => {
     [`societies/${SID}/admins/${E.l}`]: { email: E.l, name: 'Admin L', role: 'limited' },
     [`societies/${SID}/members/BP-0001`]: { bp: 'BP-0001', name: 'Made', surname: 'Upmember', cell: CELL, status: 'active', joinedAt: new Date('2026-01-01'),
       regFee: { status: 'paid' }, popia: { version: '2026-11' }, calls: {},
-      family: [person('f1', 'Florence Simelane'), person('f2', 'Thandi Grace Mokoena'), person('f3', 'Lindiwe Zanele Dube'), person('f4', 'Nomvula Testfour')] },
+      family: [person('f1', 'Florence Simelane'), person('f2', 'Thandi Grace Mokoena'), person('f3', 'Lindiwe Zanele Dube'), person('f4', 'Nomvula Testfour'),
+        person('f5', 'Sibusiso Testfive'), person('f6', 'Ayanda Testsix'), person('f7', 'Busi Testseven', { deceasedAt: '2026-06-01' }), person('f8', 'Lerato Testeight'), person('f9', 'Zodwa Testnine')] },
     [`societies/${SID}/private/codes/members/BP-0001`]: { hash: await codeHash(SID, 'BP-0001', '4821') },
   });
   const signIn = async (who, email) => { who.asAdmin(await adminToken(email)); await who.call('adminActivate', {}); await who.call('adminAcceptPopia', { sid: SID, agree: true }); };
@@ -48,102 +54,152 @@ test.before(async () => {
   M.asMember((await M.call('memberSignIn', { sid: SID, bp: 'BP-0001', cell: CELL, code: '4821' })).token);
 });
 
-let first; // Florence Simelane's first request, rejected by the name check
-test('a sure read of names that do not match: the system rejects it, and the member is told why', async () => {
+let first; // Florence Simelane's first request: held by the robot's read, then rejected by two full admins
+test('a sure read of names that do not match only holds the request: never rejected, never approved, and the family is phoned', async () => {
   first = await report('f1');
   const r = await read(first, 'SIMELANE', 'ZILOILE FLORRA', 'high');
-  assert.deepStrictEqual([r.nameCheck, r.rejected], ['mismatch', true]);
+  assert.deepStrictEqual([r.nameCheck, r.held], ['mismatch', true]);
   const x = await doc(`requests/${first}`);
-  assert.deepStrictEqual([x.status, x.rejectedFor, x.rejectedBy, x.certSurnameRead, x.certNamesRead], ['rejected', 'name-mismatch', 'System (name check)', 'SIMELANE', 'ZILOILE FLORRA']);
-  assert.strictEqual(x.nameCheck.text, 'Name does not match. List: Florence Simelane. Certificate: SIMELANE, ZILOILE FLORRA. The surname matches; no first name matches.');
-  assert.strictEqual((await doc('members/BP-0001')).family.find((p) => p.id === 'f1').requestNo, undefined, 'the member may report Florence again');
-  const logs = await B.read({ parent: `societies/${SID}/log`, where: [['action', '==', 'Support request rejected']] });
-  assert.ok(logs.docs.some((d) => d.data.admin === 'System (name check)' && d.data.details.startsWith('Rejected by the name check: list Florence Simelane, certificate SIMELANE, ZILOILE FLORRA')));
-  // The member's two ways to see it: Your requests, and "Check a request with its number".
-  const mine = (await M.call('memberRequests', {})).requests.find((q) => q.no === first);
-  assert.deepStrictEqual([mine.status, mine.why], ['rejected', 'name']);
-  const st = await client().call('requestStatus', { sid: SID, no: first, cell: CELL });
-  assert.strictEqual(st.status, NAME_MISMATCH_TEXT);
-  assert.strictEqual(NAME_MISMATCH_TEXT.replace('{no}', first), `Your request ${first} was not accepted. The name on the death certificate does not match the name on your family list. The members agreed that names must match, to prevent fraud. If you uploaded the wrong file, please report the death again with the correct certificate.`);
-  // It comes back only through Re-open, never by changing its status or approving it.
-  for (const status of ['pending', 'approved', 'disputed']) assert.match(await errOf(B.call('adminUpdateRequest', { sid: SID, no: first, status, phoned: true })), /name check rejected this request/);
-  // The robot is done with it: it is no longer open.
-  assert.match(await errOf(read(first, 'SIMELANE', 'FLORENCE', 'high')), /no longer open/);
+  assert.deepStrictEqual([x.status, x.rejectedFor, x.nameHold.by, x.nameHold.diff, x.phoneOpen, x.phoneFamily.kind], ['pending', undefined, 'System (name check)', 'first', true, 'hold']);
+  assert.strictEqual(x.nameHold.why, 'Name does not match. List: Florence Simelane. Certificate: SIMELANE, ZILOILE FLORRA. The surname matches; no first name matches.');
+  assert.strictEqual((await family('f1')).requestNo, first, 'nothing changes for the person while it is held');
+  assert.ok((await logged('Support request on a name hold')).some((d) => d.admin === 'System (name check)' && d.details.startsWith(`${first} BP-0001: Name does not match`)));
+  // In To do, "Phone the family" (all admins).
+  assert.ok((await L.read({ parent: `societies/${SID}/requests`, where: [['phoneOpen', '==', true]] })).docs.some((d) => d.data.no === first));
+  // The member: "We are checking the names", in Your requests and with "Check a request with its number".
+  assert.deepStrictEqual([(await mine(first)).status, (await mine(first)).why], ['pending', 'name-hold']);
+  assert.strictEqual((await client().call('requestStatus', { sid: SID, no: first, cell: CELL })).status, NAME_HOLD_TEXT);
+  // No approval and no ordinary rejection while it is held; another read does not change the hold.
+  assert.match(await errOf(B.call('adminUpdateRequest', approveData(first, 'SIMELANE', 'FLORENCE'))), /^The names are on hold: Name does not match/);
+  assert.match(await errOf(B.call('adminUpdateRequest', { sid: SID, no: first, status: 'rejected' })), /The names are on hold/);
+  await read(first, 'SIMELANE', 'FLORENCE', 'high');
+  assert.strictEqual((await doc(`requests/${first}`)).nameHold.by, 'System (name check)', 'still held: only an admin clears it');
+  // The robot and a limited admin cannot act on the hold.
+  assert.strictEqual((await R.call('adminNameHold', hold(SID, first, 'reject', 'SIMELANE', 'ZILOILE')).catch((e) => e)).code, 'permission-denied');
+  assert.match(await errOf(L.call('adminNameHold', hold(SID, first, 'reject', 'SIMELANE', 'ZILOILE'))), /Only full admins/);
+  assert.match(await errOf(L.call('adminNameHold', hold(SID, first, 'misread', 'SIMELANE', 'FLORENCE'))), /Only full admins/);
 });
 
-let again;
-test('the member can report the same person again; the old request stays on record', async () => {
-  again = await report('f1');
+test('rejecting for the names needs two different full admins; the member is told what differs and may report again', async () => {
+  assert.match(await errOf(B.call('adminNameHold', hold(SID, first, 'confirm'))), /Nobody has asked to reject it yet/);
+  assert.match(await errOf(B.call('adminNameHold', hold(SID, first, 'reject', 'SIMELANE', 'FLORENCE'))), /match the family list/, 'names that match are never a reason');
+  assert.deepStrictEqual(await B.call('adminNameHold', hold(SID, first, 'reject', 'SIMELANE', 'ZILOILE FLORRA')), { ok: true, asked: true });
+  assert.strictEqual((await doc(`requests/${first}`)).status, 'pending', 'one admin is not enough');
+  assert.match(await errOf(B.call('adminNameHold', hold(SID, first, 'confirm'))), /You asked to reject it\. A different full admin must confirm/);
+  assert.match(await errOf(Y.call('adminNameHold', hold(SID, first, 'reject', 'SIMELANE', 'ZILOILE'))), /Admin B already asked to reject it/);
+  assert.deepStrictEqual(await Y.call('adminNameHold', hold(SID, first, 'confirm')), { ok: true, rejected: true });
+  const x = await doc(`requests/${first}`);
+  assert.deepStrictEqual([x.status, x.rejectedFor, x.rejectedBy, x.certSurnameRead, x.certNamesRead, x.nameDiff, x.nameHold, x.phoneFamily.kind, x.phoneOpen],
+    ['rejected', 'name-mismatch', 'Admin B and Admin Y', 'SIMELANE', 'ZILOILE FLORRA', 'first', null, 'rejected', true]);
+  assert.deepStrictEqual(x.rejectedByEmails, [E.b, E.y]);
+  const f1 = await family('f1');
+  assert.deepStrictEqual([f1.requestNo, f1.nameRejectedNo], [undefined, first], 'the member may report Florence again; the person remembers it');
+  assert.ok((await logged('Name hold: asked to reject')).some((d) => d.admin === 'Admin B' && d.details.includes(first)));
+  assert.ok((await logged('Support request rejected: names do not match')).some((d) => d.admin === 'Admin Y' && d.details.includes('asked by Admin B, confirmed by Admin Y')));
+  // The member sees the list name, the certificate as read, and what differs (never the admins' notes).
+  const v = await mine(first);
+  assert.deepStrictEqual([v.status, v.why, v.listName, v.certName, v.diff], ['rejected', 'name', 'Florence Simelane', 'ZILOILE FLORRA SIMELANE', 'first']);
+  assert.strictEqual((await client().call('requestStatus', { sid: SID, no: first, cell: CELL })).status, NAME_MISMATCH_TEXT);
+  // It stays as it is: no status change, no robot read.
+  for (const status of ['pending', 'approved', 'disputed']) assert.match(await errOf(B.call('adminUpdateRequest', { sid: SID, no: first, status, phoned: true })), /Two full admins agreed the names do not match/);
+  assert.match(await errOf(read(first, 'SIMELANE', 'FLORENCE', 'high')), /no longer open/);
+  // "Phone the family" stays until an admin (a limited one too) ticks it done.
+  await L.call('adminNameHold', hold(SID, first, 'phoned'));
+  const done = await doc(`requests/${first}`);
+  assert.deepStrictEqual([done.phoneOpen, done.phoneFamily.done.by], [false, 'Admin L']);
+  assert.match(await errOf(B.call('adminNameHold', hold(SID, first, 'phoned'))), /not waiting for a phone call/);
+  // The member reports Florence again; the old request stays on record.
+  const again = await report('f1');
   assert.notStrictEqual(again, first);
   assert.strictEqual((await doc(`requests/${first}`)).status, 'rejected');
   const nos = (await M.call('memberRequests', {})).requests.map((q) => q.no);
   assert.ok(nos.includes(first) && nos.includes(again));
-  // Now Florence has a new request, the old one cannot be re-opened.
-  assert.match(await errOf(B.call('adminNameRejection', { sid: SID, no: first, action: 'reopen', reason: 'Misread (test)' })), new RegExp(`already reported Florence Simelane again \\(${again}\\)`));
-  // "The robot read it right" takes it off To do, and is kept.
-  await B.call('adminNameRejection', { sid: SID, no: first, action: 'agree' });
-  assert.strictEqual((await doc(`requests/${first}`)).nameRejectChecked.by, 'Admin B');
 });
 
-test('a read the robot is not sure of is only a flag for the admins', async () => {
-  const r = await read(again, 'SIMELANE', 'ZILOILE FLORRA', 'medium');
-  assert.deepStrictEqual([r.nameCheck, r.rejected], ['mismatch', false]);
-  const x = await doc(`requests/${again}`);
-  assert.deepStrictEqual([x.status, x.nameCheck.flag, x.rejectedFor], ['pending', 'Name may not match — check the certificate', undefined]);
+test('a read the robot is not sure of holds too, and so does a name an admin types at approval', async () => {
+  const no = await report('f3');
+  assert.deepStrictEqual(await read(no, 'DUBE', 'NOMSA', 'low').then((r) => [r.nameCheck, r.held]), ['mismatch', true]);
+  assert.strictEqual((await doc(`requests/${no}`)).nameHold.result, 'mismatch');
+  // An admin's own typing holds it too: B clears the robot's hold, then types a surname that does not match at approval.
+  assert.deepStrictEqual(await B.call('adminNameHold', hold(SID, no, 'misread', 'DUBE', 'LINDIWE')), { ok: true, cleared: true });
+  const r = await B.call('adminUpdateRequest', approveData(no, 'KHUMALO', 'LINDIWE ZANELE'));
+  assert.deepStrictEqual([r.held, r.ok], [true, true]);
+  assert.match(r.text, /The surname does not match\. The request is now on a name hold: it cannot be approved\. Phone the family\.$/);
+  const x = await doc(`requests/${no}`);
+  assert.deepStrictEqual([x.status, x.nameHold.by, x.firstApproval, x.phoneOpen], ['pending', 'Admin B', undefined, true]);
+  assert.ok((await logged('Support request on a name hold')).some((d) => d.admin === 'Admin B' && d.details.startsWith(no)));
+  assert.match(await errOf(Y.call('adminUpdateRequest', approveData(no, 'DUBE', 'LINDIWE'))), /The names are on hold/);
+});
+
+test('"Robot misread": names that match clear the hold, and that admin cannot give the final approval', async () => {
+  const no = await report('f4');
+  assert.deepStrictEqual(await read(no, 'TESTFOUR', 'NOMVUSA', 'high').then((r) => [r.nameCheck, r.held]), ['match', false], 'one letter different in a first name is a typing slip');
+  // The robot misreads Ayanda's certificate.
+  const no2 = await report('f6');
+  assert.strictEqual((await read(no2, 'TESTSIX', 'BONGIWE', 'high')).held, true);
+  assert.match(await errOf(Y.call('adminNameHold', hold(SID, no2, 'misread', 'TESTSIX', 'BONGIWE'))), /These names do not match either\. .* The hold stays\./);
+  assert.match(await errOf(Y.call('adminNameHold', hold(SID, no2, 'misread', 'TESTSIX', ''))), /Type the surname and the first names/);
+  assert.deepStrictEqual(await Y.call('adminNameHold', hold(SID, no2, 'misread', 'TESTSIX', 'AYANDA')), { ok: true, cleared: true });
+  const x = await doc(`requests/${no2}`);
+  assert.deepStrictEqual([x.status, x.nameHold, x.nameCleared.by, x.nameCleared.was.certNames], ['pending', null, 'Admin Y', 'BONGIWE']);
+  assert.ok((await logged('Name hold cleared: misread')).some((d) => d.admin === 'Admin Y' && d.details.startsWith(no2)));
+  // A later read does not hold it again; the admins decide it now.
+  assert.strictEqual((await read(no2, 'TESTSIX', 'BONGIWE', 'high')).held, false);
+  assert.match(await errOf(approve(Y, B, no2, 'TESTSIX', 'AYANDA')), /You cleared the name hold on this request\. A different full admin must give the final approval\./);
+  assert.strictEqual((await doc(`requests/${no2}`)).status, 'pending');
+  // A different admin approves, and the names must still match.
+  assert.deepStrictEqual(await B.call('adminUpdateRequest', approveData(no2, 'TESTSIX', 'BONGIWE')).then((q) => q.held), true, 'typing the misread names holds it again');
+  assert.deepStrictEqual(await S.call('adminNameHold', hold(SID, no2, 'misread', 'TESTSIX', 'AYANDA')), { ok: true, cleared: true });
+  const ok = await approve(B, Y, no2, 'TESTSIX', 'AYANDA');
+  assert.match(ok.callId, /^L-\d{4}$/);
+  assert.strictEqual((await doc(`requests/${no2}`)).status, 'approved');
+});
+
+test('names that may be the same person (a short form, swapped order, one part of a double surname) are held, never rejected', async () => {
+  const no = await report('f8');
+  const r = await read(no, 'TESTEIGHT', 'LERA', 'high');
+  assert.deepStrictEqual([r.nameCheck, r.held], ['soft', true]);
+  const x = await doc(`requests/${no}`);
+  assert.deepStrictEqual([x.status, x.nameCheck.flag, x.nameHold.result], ['pending', 'May be the same person — phone the family', 'soft']);
+  assert.match(x.nameHold.why, /^Names may be the same person, but do not match exactly \(a first name may be a short form of the other\)/);
+  assert.match(await errOf(B.call('adminUpdateRequest', approveData(no, 'TESTEIGHT', 'LERATO'))), /The names are on hold/, 'held means held, whatever the reason');
+  assert.deepStrictEqual(await B.call('adminNameHold', hold(SID, no, 'misread', 'TESTEIGHT', 'LERATO')), { ok: true, cleared: true });
+  assert.strictEqual((await doc(`requests/${no}`)).nameHold, null);
 });
 
 test('names that match are noted, and an approved request is never touched', async () => {
   const no = await report('f2');
   const r = await read(no, 'MOKOENA', 'GRACE NOMSA', 'high');
-  assert.deepStrictEqual([r.nameCheck, r.rejected], ['match', false]);
+  assert.deepStrictEqual([r.nameCheck, r.held], ['match', false]);
   const x = await doc(`requests/${no}`);
-  assert.deepStrictEqual([x.status, x.nameCheck.text], ['pending', 'Names match']);
+  assert.deepStrictEqual([x.status, x.nameCheck.text, x.nameHold], ['pending', 'Names match', undefined]);
   const ok = await approve(B, Y, no, 'MOKOENA', 'GRACE NOMSA');
   assert.match(ok.callId, /^L-\d{4}$/);
   assert.match(await errOf(read(no, 'NKOSI', 'SOMEONE ELSE', 'high')), /no longer open/);
   const ap = await doc(`requests/${no}`);
-  assert.deepStrictEqual([ap.status, ap.certSurname, ap.certNames, ap.nameMatched], ['approved', 'MOKOENA', 'GRACE NOMSA', true]);
+  assert.deepStrictEqual([ap.status, ap.certSurname, ap.certNames, ap.nameMatched, ap.nameHold], ['approved', 'MOKOENA', 'GRACE NOMSA', true, undefined]);
+  assert.match(await errOf(B.call('adminNameHold', hold(SID, no, 'reject', 'NKOSI', 'SOMEONE'))), /is not on a name hold/);
 });
 
-test('an admin cannot approve names that do not match, with no override; "Rejected: name does not match" lets the member report again', async () => {
-  const no = await report('f3');
-  const base = { sid: SID, no, status: 'approved', phoned: true, idNumber: idNo(90), certNo: 'B7999001', sameChecked: true, reason: 'Same person, the member says (test)' };
-  assert.match(await errOf(B.call('adminUpdateRequest', { ...base, certSurname: 'DUBE', certNames: 'NOMSA' })),
-    /^Name does not match\. List: Lindiwe Zanele Dube\. Certificate: DUBE, NOMSA\. The surname matches; no first name matches\. This request cannot be approved/);
-  assert.match(await errOf(B.call('adminUpdateRequest', { ...base, certName: 'Lindiwe Zanele Khumalo' })), /The surname does not match\./, 'one typed line: the last word is the surname');
-  assert.strictEqual((await doc(`requests/${no}`)).firstApproval, undefined, 'nothing was saved');
-  // Rejecting for the name needs names that really do not match.
-  assert.match(await errOf(B.call('adminUpdateRequest', { sid: SID, no, status: 'rejected-name', certSurname: 'DUBE', certNames: 'ZANELE' })), /names match the family list/);
-  assert.match(await errOf(L.call('adminUpdateRequest', { sid: SID, no, status: 'rejected-name', certSurname: 'DUBE', certNames: 'NOMSA' })), /Only full admins/);
-  const r = await B.call('adminUpdateRequest', { sid: SID, no, status: 'rejected-name', certSurname: 'DUBE', certNames: 'NOMSA' });
-  assert.strictEqual(r.rejected, true);
-  const x = await doc(`requests/${no}`);
-  assert.deepStrictEqual([x.status, x.rejectedFor, x.rejectedBy], ['rejected', 'name-mismatch', 'Admin B']);
-  assert.strictEqual((await doc('members/BP-0001')).family.find((p) => p.id === 'f3').requestNo, undefined);
-  assert.strictEqual((await M.call('memberRequests', {})).requests.find((q) => q.no === no).why, 'name');
-});
-
-test('a full admin re-opens a request the robot misread; a different full admin approves it with names that match', async () => {
-  const no = await report('f4');
-  assert.strictEqual((await read(no, 'TESTFOUR', 'NOMVUSA', 'high')).rejected, false, 'one letter different is a typing slip');
-  assert.strictEqual((await read(no, 'TESTFOUR', 'BONGIWE', 'high')).rejected, true);
-  // Never the robot, never a limited admin; a reason is needed.
-  assert.strictEqual((await R.call('adminNameRejection', { sid: SID, no, action: 'reopen', reason: 'robot try' }).catch((e) => e)).code, 'permission-denied');
-  assert.match(await errOf(L.call('adminNameRejection', { sid: SID, no, action: 'reopen', reason: 'Misread' })), /Only full admins/);
-  assert.match(await errOf(Y.call('adminNameRejection', { sid: SID, no, action: 'reopen' })), /Say why/);
-  await Y.call('adminNameRejection', { sid: SID, no, action: 'reopen', reason: 'The robot misread the first name: it is Nomvula' });
-  const x = await doc(`requests/${no}`);
-  assert.deepStrictEqual([x.status, x.rejectedFor, x.nameReopened.by, x.nameRejected.by], ['pending', null, 'Admin Y', 'System (name check)']);
-  assert.strictEqual((await doc('members/BP-0001')).family.find((p) => p.id === 'f4').requestNo, no, 'the person is linked to it again');
-  const logs = await B.read({ parent: `societies/${SID}/log`, where: [['action', '==', 'Support request re-opened']] });
-  assert.ok(logs.docs.some((d) => d.data.admin === 'Admin Y' && d.data.details.includes(no)));
-  // A re-opened request is not rejected by the system again: the admins decide it.
-  assert.strictEqual((await read(no, 'TESTFOUR', 'BONGIWE', 'high')).rejected, false);
-  assert.strictEqual((await doc(`requests/${no}`)).status, 'pending');
-  // The admin who re-opened it never approves it; a different one does, and the names must still match.
-  assert.match(await errOf(approve(Y, B, no, 'TESTFOUR', 'NOMVULA')), /You re-opened this request/);
-  assert.match(await errOf(approve(B, S, no, 'TESTFOUR', 'BONGIWE')), /Name does not match/);
-  const ok = await approve(B, S, no, 'TESTFOUR', 'NOMVULA');
-  assert.match(ok.callId, /^L-\d{4}$/);
-  assert.strictEqual((await doc(`requests/${no}`)).status, 'approved');
+test('fix spelling: a person who died or has a request changes name only with two full admins', async () => {
+  const fix = (who, personId, name) => who.call('adminFamily', { sid: SID, bp: 'BP-0001', op: 'fix', personId, person: { name } });
+  // Sibusiso has a request: the fix waits for a different full admin.
+  const no = await report('f5');
+  assert.strictEqual((await fix(L, 'f5', 'Sibusiso Testfive-Other').catch((e) => e)).code, 'permission-denied', 'never a limited admin');
+  const r = await fix(B, 'f5', 'Sibusiso Testfive-Other');
+  assert.deepStrictEqual([r.second, r.note], [true, `The person has a support request (${no}), so a different full admin must approve this name change (To do, Family changes).`]);
+  assert.strictEqual((await family('f5')).name, 'Sibusiso Testfive', 'not changed yet');
+  assert.ok((await logged('Asked to fix a protected name')).some((d) => d.admin === 'Admin B' && d.details.includes('Sibusiso Testfive -> Sibusiso Testfive-Other')));
+  assert.match(await errOf(B.call('adminDecideApproval', { sid: SID, id: r.approvalId, approve: true })), /You keyed this in yourself/);
+  assert.match(await errOf(L.call('adminDecideApproval', { sid: SID, id: r.approvalId, approve: true })), /Only a full admin can approve this name change/);
+  await Y.call('adminDecideApproval', { sid: SID, id: r.approvalId, approve: true });
+  const f5 = await family('f5');
+  assert.deepStrictEqual([f5.name, f5.previousName, f5.fixedBy], ['Sibusiso Testfive-Other', 'Sibusiso Testfive', 'Admin B and Admin Y']);
+  // A person who has passed away, and one whose request was not accepted for the names, the same.
+  assert.match((await fix(B, 'f7', 'Busisiwe Testseven')).note, /^The person has passed away/);
+  assert.match((await fix(Y, 'f1', 'Florence Zinhle Simelane')).note, /has a support request/, 'Florence was reported again');
+  assert.strictEqual((await family('f7')).name, 'Busi Testseven');
+  // Anyone else: fixed at once, as before.
+  assert.deepStrictEqual(await fix(L, 'f9', 'Zodwa Nomsa Testnine'), { ok: true });
+  assert.strictEqual((await family('f9')).name, 'Zodwa Nomsa Testnine');
 });

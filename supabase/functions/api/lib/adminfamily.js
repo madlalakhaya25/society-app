@@ -90,8 +90,13 @@ export const adminFamily = onCall(async (req) => {
   if (op === 'fix') {
     const name = String((person || {}).name || '').replace(/\s+/g, ' ').trim().slice(0, 80);
     if (name.length < 3) fail('Please enter the full name.');
+    // 2.17.0: the name of a person who died, who has a support request, or whose request was not accepted because the names did
+    // not match, is what the certificate is checked against. It changes only with two full admins (protectedFix).
+    const p0 = ((await db().doc(`societies/${sid}/members/${B}`).get()).data()?.family || []).find((x) => x.id === personId);
+    if (p0 && nameLocked(p0)) return protectedFix(sid, B, admin, { personId, from: p0.name, name, relationship: p0.relationship, role: p0.role, why: nameLocked(p0) });
     await withMember(sid, B, async (m, tx) => {
       const p = (m.family || []).find((x) => x.id === personId); if (!p) fail('Person not found.');
+      if (nameLocked(p)) fail('This name can now only be changed by two full admins. Open To do again.');
       log(sid, admin, 'Fixed spelling', `${B}: ${p.name} -> ${name}`, tx);
       // Kept on the person: a name changed shortly before a death gets a ✗ on the support request (checks.renamedShortlyBefore).
       if (name !== p.name) Object.assign(p, { previousName: p.name, fixedAt: new Date(), fixedBy: admin.name });
@@ -137,6 +142,36 @@ export const adminFamily = onCall(async (req) => {
   fail('Unknown change.');
 });
 
+/**
+ * Why a name on a family list may no longer be changed by one admin (2.17.0), or '': the person died, has a support request, or
+ * had one not accepted because the names did not match. Otherwise a family could change the list to fit a certificate.
+ * For the main member: { deceasedAt: mainDeceasedAt, requestNo: mainRequestNo, nameRejectedNo: mainNameRejectedNo }.
+ */
+export function nameLocked(p) {
+  if (p.deceasedAt) return 'has passed away';
+  if (p.requestNo) return `has a support request (${p.requestNo})`;
+  if (p.nameRejectedNo) return `had a support request not accepted because the names did not match (${p.nameRejectedNo})`;
+  return '';
+}
+/**
+ * A name fix that needs two full admins (2.17.0): the first full admin sends it as a family change (kind 'fix'); a different full
+ * admin approves it in To do, Family changes (decideApproval). Both are logged, and the change is kept on the person
+ * (previousName, fixedAt), so a support request shows it (checks.renamedShortlyBefore, also after the death).
+ * fix: { personId ('main' for the main member), from, name, surname (main member only), relationship, role, why }.
+ */
+export async function protectedFix(sid, bp, admin, fix) {
+  if (admin.role !== 'full') throw new HttpsError('permission-denied', `This name can only be changed by two full admins: the person ${fix.why}.`);
+  const m = (await db().doc(`societies/${sid}/members/${bp}`).get()).data();
+  if (!m) fail('Member not found.');
+  const ref = db().collection(`societies/${sid}/approvals`).doc();
+  const full = fix.surname != null ? `${fix.name} ${fix.surname}` : fix.name;
+  await ref.set({ id: ref.id, bp, member: `${m.name} ${m.surname}`.trim(), kind: 'fix', personId: fix.personId, from: fix.from, why: fix.why,
+    person: { name: full, ...(fix.surname != null ? { first: fix.name, surname: fix.surname } : {}), relationship: fix.relationship || '', role: fix.role || '' },
+    keyedBy: `Admin: ${admin.name}`, keyedByEmail: admin.email, status: 'waiting', submittedAt: FieldValue.serverTimestamp() });
+  await log(sid, admin, 'Asked to fix a protected name', `${bp}: ${fix.from} -> ${full} (the person ${fix.why}). A different full admin must approve it.`);
+  return { ok: true, approvalId: ref.id, second: true, note: `The person ${fix.why}, so a different full admin must approve this name change (To do, Family changes).` };
+}
+
 /** Approve or reject a family change. Whoever keyed it in cannot approve it. */
 export const adminDecideApproval = onCall(async (req) => {
   const { sid, id, ids, approve } = req.data || {};
@@ -167,12 +202,26 @@ async function decideApproval(sid, admin, id, approve) {
     const a = (await tx.get(aRef)).data();
     if (a.status !== 'waiting') fail('Another admin already dealt with this.');
     if (approve && a.keyedByEmail && rules.sameAdmin(admin.email, a.keyedByEmail)) fail('You keyed this in yourself. A different admin must approve it.');
+    if (approve && a.kind === 'fix' && admin.role !== 'full') fail('Only a full admin can approve this name change (the second of two full admins).');
     tx.update(aRef, { status: approve ? 'approved' : 'rejected', decidedBy: admin.name, decidedAt: FieldValue.serverTimestamp() });
     if (approve && a.kind === 'add') {
       const live = (m.family || []).filter((p) => !p.deceasedAt);
       if (live.length >= 14) fail(`${bp}'s family list is full (14 people), so ${a.person ? a.person.name : 'this person'} cannot be added. Remove someone from the list first (full admins: open the member, then Remove), then approve again. Nothing was approved.`);
       const role = a.person.role === 'next-of-kin' && !live.some((p) => p.role === 'next-of-kin') ? 'next-of-kin' : 'dependent';
       m.family = (m.family || []).concat([{ id: crypto.randomUUID().slice(0, 8), name: a.person.name, relationship: a.person.relationship, role, ...(a.person.cell ? { cell: a.person.cell } : {}), addedAt: new Date() }]);
+    }
+    if (approve && a.kind === 'fix') {
+      // The second full admin's yes to a protected name fix (2.17.0). Kept on the person like any fix (checks.renamedShortlyBefore).
+      const stamp = { fixedAt: new Date(), fixedBy: `${String(a.keyedBy || '').replace(/^Admin: /, '')} and ${admin.name}` };
+      if (a.personId === 'main') {
+        if (`${m.name} ${m.surname}` !== a.from) fail(`The name was changed meanwhile (it is now ${m.name} ${m.surname}). Ask again.`);
+        Object.assign(m, { previousName: a.from, name: a.person.first, surname: a.person.surname, mainFixedAt: stamp.fixedAt, mainFixedBy: stamp.fixedBy });
+      } else {
+        const p = (m.family || []).find((x) => x.id === a.personId);
+        if (!p) fail('That person is no longer on the list.');
+        if (p.name !== a.from) fail(`The name was changed meanwhile (it is now ${p.name}). Ask again.`);
+        Object.assign(p, { previousName: p.name, name: a.person.name, ...stamp });
+      }
     }
     log(sid, admin, approve ? 'Approved family change' : 'Rejected family change', `${bp}: ${a.person ? a.person.name : ''}`, tx);
   });

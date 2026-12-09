@@ -52,25 +52,33 @@ function typedCert({ certSurname, certNames, certName }) {
 }
 /** The names kept on a first approval, as { surname, names } (older first approvals kept one line). */
 const firstCert = (f) => (f.certSurname != null ? { surname: f.certSurname, names: f.certNames } : f.certName);
-/** The approve form's words when the names do not match (rules.certNameCheck): never approved, by one admin or two. */
-const nameRefusal = (k) => `${rules.nameCheckText(k)} This request cannot be approved: the members agreed that names must match. If the certificate shows somebody else, choose "Rejected: name does not match".`;
+/** What a held request says to an admin who tries to approve it or to reject it the ordinary way. */
+const heldWords = (h) => `The names are on hold: ${h.why} It cannot be approved as it is. If the certificate was misread, use "Robot misread" with the names as printed; if it is somebody else, two full admins reject it ("Reject: names do not match").`;
+/**
+ * Put a request on a name hold (2.17.0) because the names an admin typed do not match the family list: it stays pending, can never
+ * be approved as it is, and a "Phone the family" item opens in To do. Returns what the approve form shows (not an error, so the hold
+ * is kept).
+ */
+async function holdForName(sid, no, old, admin, k) {
+  const nameHold = rules.nameHoldFor(k, admin.name, admin.email);
+  await db().doc(`societies/${sid}/requests/${no}`).update({ nameHold, phoneOpen: true, phoneFamily: { kind: 'hold', at: new Date() }, updatedAt: FieldValue.serverTimestamp() });
+  await log(sid, admin, 'Support request on a name hold', `${no} ${old.bp}: ${nameHold.why}`);
+  return { ok: true, held: true, text: `${nameHold.why} The request is now on a name hold: it cannot be approved. Phone the family.` };
+}
 
 export const adminUpdateRequest = onCall(async (req) => {
-  const { sid, no, phoned, idNumber, note, certNo, sameChecked, reason } = req.data || {};
-  let { status } = req.data || {};
+  const { sid, no, status, phoned, idNumber, note, certNo, sameChecked, reason } = req.data || {};
   const { admin, society } = await asAdmin(req, sid);
-  // "Rejected: name does not match" (2.17.0): rejected with the member's name-mismatch message, and the member may report again.
-  const nameReject = status === 'rejected-name';
-  if (nameReject) status = 'rejected';
   if (!REQUEST_STATUSES.includes(status)) fail('Choose a status.');
   const rRef = db().doc(`societies/${sid}/requests/${no}`);
   const r0 = await rRef.get();
   if (!r0.exists) fail('Request not found.');
   const old = r0.data();
   if (old.status === 'paid' && status !== 'paid') fail('The family has been paid, so this request can no longer be changed.');
-  // A request the name check rejected comes back only through "Re-open" (adminNameRejection), so a different admin approves it.
-  if (old.status === 'rejected' && old.rejectedFor === rules.NAME_MISMATCH && status !== 'rejected') fail('The name check rejected this request. If the certificate was misread, a full admin can re-open it (Re-open: the certificate was misread).');
-  if (nameReject) return rejectForNameByAdmin(sid, no, old, admin, typedCert(req.data || {}));
+  // The name check (2.17.0): two full admins rejected it because the names do not match (the member may report again), or it is on
+  // a name hold: never approved as it is, and rejected for the names only by two full admins (adminNameHold).
+  if (old.status === 'rejected' && old.rejectedFor === rules.NAME_MISMATCH && status !== 'rejected') fail('Two full admins agreed the names do not match, so this request stays as it is. The member can report the death again with the right certificate.');
+  if (old.nameHold && old.status !== 'rejected' && (status === 'approved' || status === 'rejected')) fail(heldWords(old.nameHold));
   if (status !== old.status && ['approved', 'paid', 'rejected', 'disputed'].includes(status) && admin.role !== 'full') {
     throw new HttpsError('permission-denied', 'Only full admins can approve, pay, reject or dispute a request.');
   }
@@ -89,14 +97,12 @@ export const adminUpdateRequest = onCall(async (req) => {
     const review = rules.requestReview({ member, person, dod: old.dateOfDeath, claimantCell: old.claimantCell, society, feePaidAt: await feePaidAt(sid, member) });
     if (review.stop.length) fail(`This claim cannot be approved: ${review.stop.join('; ')}. If this is wrong, fix the member's record first.`);
     const first = old.firstApproval || null;
-    // Re-opened after the name check rejected it (2.17.0): the admin who re-opened it never approves it (the two-admin rule).
-    if (old.nameReopened && rules.sameAdmin(old.nameReopened.byEmail, admin.email)) fail('You re-opened this request. A different full admin must approve it.');
     let fields;
     if (first) {
       if (rules.sameAdmin(first.email, admin.email)) fail(`You approved it first. A different full admin must approve it too (${warnWords(first.warns.length)} to check).`);
       // The name check again on the names the first admin typed: a first approval from before 2.17.0 may hold names that differ.
       const k = rules.certNameCheck(old.person, firstCert(first));
-      if (!k.fits) fail(nameRefusal(k));
+      if (!k.fits) return holdForName(sid, no, old, admin, k);
       fields = { idHash: first.idHash, idLast4: first.idLast4, certName: first.certName, certSurname: first.certSurname ?? k.certSurname, certNames: first.certNames ?? k.certNames, certNo: first.certNo, nameMatched: true, extra: first.extra || [] };
       await claimClashes(sid, no, fields);
     } else {
@@ -107,7 +113,7 @@ export const adminUpdateRequest = onCall(async (req) => {
       const cert = typedCert(req.data || {});
       if (cert.surname.length < 2 || cert.names.length < 2) fail('Type the surname and the first names exactly as on the death certificate.');
       const k = rules.certNameCheck(old.person, { surname: cert.surname, names: cert.names });
-      if (!k.fits) fail(nameRefusal(k));
+      if (!k.fits) return holdForName(sid, no, old, admin, k);
       const certNumber = String(certNo || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
       if (certNumber.length < 5 || certNumber.length > 20) fail('Type the death certificate number (printed on the certificate, usually at the top).');
       // The age on the ID against how the person is related ("child" aged 80), and the ID of a living main member (checks.js).
@@ -131,6 +137,8 @@ export const adminUpdateRequest = onCall(async (req) => {
         return { ok: true, second: true, warns };
       }
     }
+    // The admin who cleared a name hold ("Robot misread") never gives the final approval (the two-admin rule).
+    if (old.nameCleared && rules.sameAdmin(old.nameCleared.byEmail, admin.email)) fail('You cleared the name hold on this request. A different full admin must give the final approval.');
     if (fields.extra.length) upd.checks = [old.checks || '', ...fields.extra].filter(Boolean).join('; ');
     Object.assign(upd, { status: 'approved', idHash: fields.idHash, idLast4: fields.idLast4, certName: fields.certName, certSurname: fields.certSurname, certNames: fields.certNames, certNo: fields.certNo, nameMatched: fields.nameMatched,
       approvedBy: admin.name, approvedByEmail: admin.email, approvedAt: FieldValue.serverTimestamp(), ...(first ? { secondApprovalBy: admin.name } : {}) });
@@ -162,79 +170,87 @@ export const adminUpdateRequest = onCall(async (req) => {
 });
 
 /**
- * A full admin rejects a request because the names on the certificate do not match the family list (2.17.0, "Rejected: name does
- * not match"): the names typed from the certificate must really fail the name check. As when the system rejects it
- * (adminrobot.rejectForName): rejectedFor 'name-mismatch', the member sees why, and the person's request number is cleared so
- * the member can report the death again with the correct certificate. The rejected request stays on record.
+ * The request was rejected for the names: the person's request number is cleared (only when it is this request), so the member can
+ * report the same person again, and the person remembers it (nameRejectedNo): their name on the list can then be fixed only by two
+ * full admins (adminfamily.js).
  */
-async function rejectForNameByAdmin(sid, no, old, admin, cert) {
-  if (admin.role !== 'full') throw new HttpsError('permission-denied', 'Only full admins can approve, pay, reject or dispute a request.');
-  if (!['pending', 'disputed'].includes(old.status)) fail(`${no} is ${old.status}, so it cannot be rejected for the name.`);
-  if (cert.surname.length < 2 || cert.names.length < 2) fail('Type the surname and the first names exactly as on the death certificate.');
-  const k = rules.certNameCheck(old.person, { surname: cert.surname, names: cert.names });
-  if (k.fits) fail(`The names match the family list (${old.person}), so this is not a name mismatch. Approve it, or reject it with a note.`);
-  const ref = db().doc(`societies/${sid}/requests/${no}`);
-  await withMember(sid, old.bp, async (m, tx) => {
-    const r = (await tx.get(ref)).data();
-    if (!r || !['pending', 'disputed'].includes(r.status)) fail(`${no} was changed meanwhile. Open To do again.`);
-    tx.update(ref, { status: 'rejected', rejectedFor: rules.NAME_MISMATCH, rejectedBy: admin.name, rejectedByEmail: admin.email, rejectedAt: new Date(),
-      certSurnameRead: cert.surname, certNamesRead: cert.names, nameCheck: { result: 'mismatch', text: rules.nameCheckText(k), list: k.list, surname: cert.surname, names: cert.names, by: admin.name, at: new Date() },
-      updatedAt: FieldValue.serverTimestamp() });
-    freeRequestNo(m, r, no);
-    log(sid, admin, 'Support request rejected', `Rejected: name does not match. List ${k.list}, certificate ${cert.surname}, ${cert.names} (${no} ${r.bp})`, tx);
-  });
-  return { ok: true, rejected: true };
-}
-/** The person's request number is cleared (only when it is this request), so the member can report the same person again. */
 export function freeRequestNo(m, r, no) {
-  if (r.personId === 'main') { if (m.mainRequestNo === no) delete m.mainRequestNo; return; }
-  m.family = (m.family || []).map((p) => (p.id === r.personId && p.requestNo === no ? (({ requestNo, ...rest }) => rest)(p) : p));
+  if (r.personId === 'main') { if (m.mainRequestNo === no) delete m.mainRequestNo; m.mainNameRejectedNo = no; return; }
+  m.family = (m.family || []).map((p) => {
+    if (p.id !== r.personId) return p;
+    const { requestNo, ...rest } = p;
+    return { ...(requestNo === no ? rest : p), nameRejectedNo: no };
+  });
 }
 
 /**
- * The safety net for the name check (2.17.0), full admins only (never the robot). action:
- *   'agree'   "The robot read it right": an admin looked at a request the system rejected and agrees; it leaves To do.
- *   'reopen'  "Re-open: the certificate was misread", with a reason: back to pending (Support requests in To do). A different full
- *             admin must approve it later (adminUpdateRequest), and the names typed then must still match. The person's request
- *             number comes back; refused when the member has already reported the same person again (check that one instead).
- * Both are logged. A re-opened request is never rejected by the system again; the admins decide it.
+ * The name hold on a support request (2.17.0, the owner's decision "held with two admins confirming"). Logged at every step.
+ *   'reject'   (full admin) "Reject: names do not match", with the surname and first names they read on the certificate, which
+ *              must not match the list. Nothing changes for the member yet: a different full admin must confirm.
+ *   'confirm'  (a different full admin) confirms. Only now is it rejected: rejectedFor 'name-mismatch', the member is told what
+ *              differs, the person's request number is cleared so the member can report again, and "Phone the family" opens.
+ *   'misread'  (any full admin, also instead of confirming) the certificate was misread: the names typed from it are checked again,
+ *              and if they match the hold is cleared (that admin cannot give the final approval). If not, the hold stays.
+ *   'phoned'   (any admin) the family was phoned: the "Phone the family" item leaves To do.
+ * The robot can do none of these.
  */
-export const adminNameRejection = onCall(async (req) => {
-  const { sid, no, action, reason } = req.data || {};
-  const { admin } = await asAdmin(req, sid, { full: true });
+export const adminNameHold = onCall(async (req) => {
+  const { sid, no, action } = req.data || {};
+  const { admin } = await asAdmin(req, sid, { full: action !== 'phoned' });
   if (!/^C-\d{4,6}$/.test(String(no || ''))) fail('Request not found.');
-  if (!['agree', 'reopen'].includes(action)) fail('Choose: the robot read it right, or re-open.');
-  const why = String(reason || '').replace(/\s+/g, ' ').trim().slice(0, 200);
-  if (action === 'reopen' && why.length < 3) fail('Say why you re-open it (for example: the robot misread the first names).');
+  if (!['reject', 'confirm', 'misread', 'phoned'].includes(action)) fail('Choose what to do.');
   const ref = db().doc(`societies/${sid}/requests/${no}`);
   const r0 = (await ref.get()).data();
   if (!r0) fail('Request not found.');
-  const named = (r) => r && r.status === 'rejected' && r.rejectedFor === rules.NAME_MISMATCH;
-  if (!named(r0)) fail(`${no} was not rejected by the name check.`);
-  if (action === 'agree') {
+  if (action === 'phoned') {
     await db().runTransaction(async (tx) => {
       const r = (await tx.get(ref)).data();
-      if (!named(r)) fail(`${no} was changed meanwhile. Open To do again.`);
-      tx.update(ref, { nameRejectChecked: { by: admin.name, byEmail: admin.email, at: new Date() } });
-      log(sid, admin, 'Name check: rejection checked', `${no} ${r.bp}: the certificate was read right (list ${r.person})`, tx);
+      if (!r.phoneOpen) fail(`${no} is not waiting for a phone call.`);
+      tx.update(ref, { phoneOpen: false, phoneFamily: { ...(r.phoneFamily || {}), done: { by: admin.name, byEmail: admin.email, at: new Date() } } });
+      log(sid, admin, 'Phoned the family', `${no} ${r.bp} (${(r.phoneFamily || {}).kind === 'rejected' ? 'names did not match' : 'name hold'})`, tx);
     });
     return { ok: true };
   }
+  const held = (r) => r && ['pending', 'disputed'].includes(r.status) && r.nameHold;
+  if (!held(r0)) fail(`${no} is not on a name hold.`);
+  if (action === 'reject' || action === 'misread') {
+    const cert = typedCert(req.data || {});
+    if (cert.surname.length < 2 || cert.names.length < 2) fail('Type the surname and the first names exactly as printed on the death certificate.');
+    const k = rules.certNameCheck(r0.person, { surname: cert.surname, names: cert.names });
+    if (action === 'reject') {
+      if (k.fits) fail(`The names you typed match the family list (${r0.person}). If the certificate was misread, use "Robot misread" instead.`);
+      await db().runTransaction(async (tx) => {
+        const r = (await tx.get(ref)).data();
+        if (!held(r)) fail(`${no} was changed meanwhile. Open To do again.`);
+        if (r.nameHold.rejectAsk) fail(`${r.nameHold.rejectAsk.by} already asked to reject it. A different full admin confirms it.`);
+        tx.update(ref, { nameHold: { ...r.nameHold, rejectAsk: { by: admin.name, byEmail: admin.email, at: new Date(), certSurname: cert.surname, certNames: cert.names, why: rules.nameCheckText(k), diff: rules.nameDiff(k) } } });
+        log(sid, admin, 'Name hold: asked to reject', `${no} ${r.bp}: ${rules.nameCheckText(k)} A different full admin must confirm.`, tx);
+      });
+      return { ok: true, asked: true };
+    }
+    if (!k.fits) fail(`These names do not match either. ${rules.nameCheckText(k)} The hold stays.`);
+    await db().runTransaction(async (tx) => {
+      const r = (await tx.get(ref)).data();
+      if (!held(r)) fail(`${no} was changed meanwhile. Open To do again.`);
+      tx.update(ref, { nameHold: null, nameCleared: { by: admin.name, byEmail: admin.email, at: new Date(), certSurname: cert.surname, certNames: cert.names, was: r.nameHold }, updatedAt: FieldValue.serverTimestamp() });
+      log(sid, admin, 'Name hold cleared: misread', `${no} ${r.bp}: certificate ${cert.surname}, ${cert.names} matches ${r.person}. A different full admin gives the final approval.`, tx);
+    });
+    return { ok: true, cleared: true };
+  }
+  // confirm: a different full admin, then the rejection, with the member's request number freed in the same transaction.
+  const ask = r0.nameHold.rejectAsk;
+  if (!ask) fail('Nobody has asked to reject it yet. First "Reject: names do not match", then a different full admin confirms.');
+  if (rules.sameAdmin(ask.byEmail, admin.email)) fail('You asked to reject it. A different full admin must confirm.');
   await withMember(sid, r0.bp, async (m, tx) => {
     const r = (await tx.get(ref)).data();
-    if (!named(r)) fail(`${no} was changed meanwhile. Open To do again.`);
-    const now = r.personId === 'main' ? m.mainRequestNo : ((m.family || []).find((p) => p.id === r.personId) || {}).requestNo;
-    if (r.personId !== 'main' && !(m.family || []).some((p) => p.id === r.personId)) fail(`${r.person} is no longer on ${r.bp}'s family list, so ${no} cannot be re-opened.`);
-    if (now && now !== no) fail(`${r.bp} already reported ${r.person} again (${now}). Check ${now} instead.`);
-    if (r.personId === 'main') m.mainRequestNo = no;
-    else m.family = m.family.map((p) => (p.id === r.personId ? { ...p, requestNo: no } : p));
-    // The rejection stays on the request as history (nameRejected); rejectedFor is cleared, so a later rejection is an ordinary one.
-    tx.update(ref, { status: 'pending', nameRejected: { by: r.rejectedBy || '', at: r.rejectedAt || null, surname: r.certSurnameRead || '', names: r.certNamesRead || '' },
-      rejectedFor: null, rejectedBy: null, rejectedByEmail: null, rejectedAt: null,
-      firstApproval: null, nameReopened: { by: admin.name, byEmail: admin.email, at: new Date(), reason: why }, updatedAt: FieldValue.serverTimestamp() });
-    log(sid, admin, 'Support request re-opened', `${no} ${r.bp}: after the name check (${r.rejectedBy || 'rejected'}): ${why}. A different full admin must approve it.`, tx);
+    if (!held(r) || !r.nameHold.rejectAsk || r.nameHold.rejectAsk.byEmail !== ask.byEmail) fail(`${no} was changed meanwhile. Open To do again.`);
+    tx.update(ref, { status: 'rejected', rejectedFor: rules.NAME_MISMATCH, rejectedBy: `${ask.by} and ${admin.name}`, rejectedByEmails: [ask.byEmail, admin.email], rejectedAt: new Date(),
+      certSurnameRead: ask.certSurname, certNamesRead: ask.certNames, nameDiff: ask.diff, nameRejected: { ...r.nameHold, confirmedBy: admin.name, confirmedByEmail: admin.email },
+      nameHold: null, phoneOpen: true, phoneFamily: { kind: 'rejected', at: new Date() }, updatedAt: FieldValue.serverTimestamp() });
+    freeRequestNo(m, r, no);
+    log(sid, admin, 'Support request rejected: names do not match', `${no} ${r.bp}: asked by ${ask.by}, confirmed by ${admin.name}. ${ask.why}`, tx);
   });
-  return { ok: true, reopened: true };
+  return { ok: true, rejected: true };
 });
 
 /**

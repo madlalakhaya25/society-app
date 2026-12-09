@@ -4,25 +4,38 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 
 ## [2.17.0] - 2026-12-09
 
-The name on a death certificate must match the name on the family list. The members agreed at the start to be strict on names, because the name is the only thing the society checks (there is no date of birth), to prevent fraud. The owner approved the rule and the wording on 9 December.
+The name on a death certificate must match the name on the family list. The members agreed at the start to be strict on names, because the name is the only thing the society can check (there is no date of birth). The owner's decision of 9 December: names that do not match are **held, with two admins confirming** any rejection. Nothing is rejected automatically, and the robot never decides.
 
 ### The rule
-- **Names match** when the surname on the family list is the surname on the certificate, **and** at least one of the first names on the list is among the first names on the certificate. Both first names is better; one is enough.
-- Capital letters, accents, hyphens and apostrophes do not count. A word of more than 3 letters may have one typing slip (one letter), no more: "Florence" and "Florra" are different names.
-- The same check is used everywhere: when Claude (the robot) reads a certificate, and when an admin approves.
+- **Names match** when the surname on the family list is **exactly** the surname on the certificate, **and** at least one of the first names on the list is among the first names on the certificate. Both first names is better; one is enough.
+- Capital letters, accents, hyphens, spaces and apostrophes do not count. A first name of more than 3 letters may have one typing slip (one letter), no more: "Florence" and "Florra" are different names. A surname has no slip. "van", "der", "de", "du" and the like are part of the surname ("van der Merwe" is not "Merwe").
+- The same check is used everywhere: when Claude (the robot) reads a certificate, when an admin approves, and when an admin re-checks a hold.
 
-### Changed
-- **Approving a death.** The approve form now has two boxes, **Surname** and **First names**, as printed on the certificate (filled in from the robot's read, as before). If the names do not match, the request cannot be approved, by one admin or two: there is no "same person" tick for the name any more. "I checked with the member" stays for the other notes (the age on the ID, an ID number already on file). The message says what was compared: "Name does not match. List: … Certificate: …, …. The surname matches; no first name matches." (or "The surname does not match.").
-- **Rejected: name does not match.** A new choice under Status for a request that is still waiting: type the names from the certificate, and if they really do not match, the request is rejected with the name message for the member.
-- **The robot's read of a certificate.** The request card shows "Names match", or why the names may not match. When the robot is sure (high confidence) that the names do not match, and the request is still waiting for its first check, the system rejects it ("System (name check)", with the names as read, and a line in the log). When it is not sure, the request is only flagged: "Name may not match — check the certificate". An approved, paid, disputed or already rejected request, one that has a first approval, and one an admin re-opened, are never rejected by the system. The robot still never approves anything.
+### Name hold
+- **Names that do not match put the request on a name hold**, whether the robot read them (at any confidence) or an admin typed them at approval. The request stays waiting; it can **never be approved** while held (no override, by one admin or two), and it cannot be rejected the ordinary way. "Phone the family" opens in To do.
+- **May be the same person.** A short form of a first name (Thandi and Thandiwe), the list in a different order (its first word is the certificate's surname), or one part of a double surname on one side only, is held the same way and marked "May be the same person — phone the family". The app never suggests rejecting these.
+- **Robot misread.** Any full admin can type the names as printed on the certificate. If they match, the hold is lifted; that admin cannot give the final approval, a different full admin does (and the names typed then must still match). If they do not match, the hold stays.
+- **Reject: names do not match.** A full admin types the names they read on the certificate (they must really not match) and asks to reject; a **different** full admin confirms. Only then is the request rejected ("name-mismatch", by both admins), the member is told, the person's request number is cleared so the member can report the death again, and "Phone the family" opens again. Either admin may still choose "Robot misread" instead. Every step is in the log.
+- Requests rejected this way stay as they are: no status change, and the robot no longer reads them.
 
-### Added
-- **To do > Support requests** shows each request the name check rejected, for full admins, until one of them looks at the certificate: **The robot read it right**, or **Re-open: the certificate was misread** (with a reason). A re-opened request goes back to waiting; the admin who re-opened it cannot approve it, a different full admin does, and the names typed then must still match. The member page (Find, then the member) shows these requests too, with Re-open. Every step is in the log.
-- **Members.** On Report a death > Your requests (and "Check a request with its number"), a request rejected for the name says: "Your request C-0009 was not accepted. The name on the death certificate does not match the name on your family list. The members agreed that names must match, to prevent fraud. If you uploaded the wrong file, please report the death again with the correct certificate." The member can report the same person again; the rejected request stays on record. Members cannot change the name at this stage.
+### Name changes
+- **Fix spelling** is refused for a person who has passed away, who has a support request, or whose request was not accepted because of the names, unless **two full admins** agree: the first sends it, a different full admin approves it in To do > Family changes. The same for the main member's own name (Edit details). Both are logged and the old name is kept.
+- The check "name changed shortly before the death" now also flags a name changed **after** the death.
+
+### Members
+- While held, Your requests and "Check a request with its number" say: "We are checking the names on request C-0009. An admin will phone you soon."
+- When two admins rejected it: "We are sorry for your loss. Request C-0009 could not be accepted. The name on the death certificate does not match the name on your family list.", then the name on the list, the name on the certificate as read, and what differs (the surname, the first names, or both), why names must match, and what the member can do: report again with the right certificate, or WhatsApp an admin (a button with the message filled in; "Please speak to an admin." when there is no help number). The name on the list cannot be changed for that request.
+- **Report a death** shows the person's name on the list before the certificate is chosen: "Before you upload: the certificate must show the same surname as …, and at least one of the same first names."
+- **Adding family members**: "Type the names exactly as on their ID or birth certificate: all first names and the surname. Support later needs these names to match." The family list now says a spelling can be fixed only while the person is alive.
+
+### Admins
+- **To do > Phone the family**: each name hold and each name rejection, with the request number and the list name against the certificate names, until an admin (any admin) ticks "Done: I phoned the family".
+- The request card shows the hold, who asked to reject it, and the buttons **Reject: names do not match**, **Confirm: names do not match** (not for the admin who asked) and **Robot misread: check these names**. While held, Status offers only waiting and disputed, and the approve form is hidden.
 
 ### Notes
-- The new member sentence has isiZulu, isiXhosa, Sesotho and Setswana drafts, for a first-language speaker to read.
-- The robot's routine (bank-statement-check), its tool (`tools/money/robot.mjs`) and the facts for posts say to read the surname and the first names exactly as printed and to give the confidence honestly.
+- New member sentences have isiZulu, isiXhosa, Sesotho and Setswana drafts, for a first-language speaker to read.
+- The constitution (draft 2) has the name rules: keep names as on the ID (2.7), names must match (3.5), two admins decide (3.6), a misread certificate (3.7).
+- The robot's routine (bank-statement-check), its tool (`tools/money/robot.mjs`) and the facts for posts describe the hold.
 - Both saved copies of the sites are renewed.
 
 ## [2.16.0] - 2026-12-09

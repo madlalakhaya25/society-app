@@ -114,7 +114,9 @@ export function addedShortlyBefore(addedAt, dod) {
 /** A person whose name was changed on the family list ("Fix spelling") shortly before the death: maybe someone else put in their place. */
 export function renamedShortlyBefore(person, dod) {
   const at = toMs((person || {}).fixedAt), died = Date.parse(String(dod) + 'T12:00:00+02:00');
-  if (!at || isNaN(died) || at > died + DAY) return '';
+  if (!at || isNaN(died)) return '';
+  // 2.17.0: a name changed after the death is always shown (the certificate must match the name as it was on the list).
+  if (at > died + DAY) { const after = Math.floor((at - died) / DAY); return `Name changed on the family list ${after} day${after === 1 ? '' : 's'} after the death${person.previousName ? ` (was ${person.previousName})` : ''}`; }
   const days = Math.floor((died - at) / DAY);
   return days < RECENT_DAYS ? `Name changed on the family list ${days} day${days === 1 ? '' : 's'} before the death${person.previousName ? ` (was ${person.previousName})` : ''}` : '';
 }

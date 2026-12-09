@@ -165,8 +165,8 @@ test('every forbidden action is refused for the robot key', async () => {
     adminMoveBankLine: { from: no, to: 'P-0001', reason: 'robot try' }, adminReopenPayment: { no, reason: 'robot try' }, adminSettleLines: { undo: 'pay-P-0001' },
     adminFileLink: { path: `societies/${SID}/payments/${no}/x.pdf` }, submitPayment: { amount: 75 }, adminActivate: {},
     // One admin, one decision (2.6.0): the robot never claims a payment, takes one over, or clears a possible double.
-    // The name check (2.17.0): only a full admin re-opens or agrees with a request the check rejected.
-    adminNameRejection: { no: 'C-0001', action: 'reopen', reason: 'robot try' }, adminUpdateRequest: { no: 'C-0001', status: 'rejected-name', certSurname: 'X', certNames: 'Y' },
+    // The name check (2.17.0): the robot only reads. It never asks to reject, confirms, clears a name hold or rejects a request.
+    adminNameHold: { no: 'C-0001', action: 'confirm' }, adminUpdateRequest: { no: 'C-0001', status: 'rejected' },
     adminChecking: { no }, adminDoubleKeep: { a: 'P-0001', b: no, note: 'robot try', line: '02/12/2026 robot try 75.00' }, adminDoubles: {},
   };
   for (const [fn, data] of Object.entries(tries)) {

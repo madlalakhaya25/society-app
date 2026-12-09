@@ -47,6 +47,7 @@ export const TODO_ROWS = [
   ['payments', 'Payments to check', '', true],
   ['approvals', 'Family changes', '', false],
   ['requests', 'Support requests', 'Death reports to check, and families to pay', false],
+  ['phone', 'Phone the family', 'Names on a death certificate that do not match the list', false],
   ['codes', 'Code requests', 'Members who asked for a new secret code', true],
   ['credits', 'Credit changes', 'Waiting for a second admin', true],
   ['doubles', 'Possible doubles', 'Money twice, a person on two lists, one member twice', false],
@@ -64,7 +65,7 @@ export function todoRows(todo, extra, isFull) {
   const t = todo || {}, x = extra || {}, a = (isFull && x.alerts) || {}, len = (v) => (Array.isArray(v) ? v.length : 0);
   const listed = len(x.dups && x.dups.pairs) && Math.max(len(x.dups.pairs), Number(x.dups.total) || 0);
   const count = {
-    payments: len(t.payments), approvals: len(t.approvals), requests: len(t.requests),
+    payments: len(t.payments), approvals: len(t.approvals), requests: len(t.requests), phone: len(t.phone),
     codes: (t.codes || []).filter((c) => !c.sent).length, credits: len(t.credits),
     doubles: (isFull ? len(t.doubles) + len(a.same) : 0) + listed,
     onward: len(a.onward),
