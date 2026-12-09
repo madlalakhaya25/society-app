@@ -101,7 +101,13 @@ test('support request: approve opens a contribution; a different admin pays; the
   const r0 = await readDoc(`societies/${SID}/requests/${requestNo}`);
   assert.strictEqual(typeof r0.passed, 'string', 'passed checks are stored for the organiser (their wording is covered by the unit tests)');
   assert.match(await errOf(A.call('adminUpdateRequest', { sid: SID, no: requestNo, status: 'approved', phoned: true, idNumber: '8001015009087' })), /surname and the first names/);
-  assert.match(await errOf(A.call('adminUpdateRequest', { sid: SID, no: requestNo, status: 'approved', phoned: true, idNumber: '8001015009087', certName: 'Peter Other' })), /does not match/);
+  // 2.17.0: names that do not match put the request on a name hold (never approved as it is); an admin who finds the names were
+  // misread clears it with names that match (that admin may still give the first approval, never the final one).
+  const held = await A.call('adminUpdateRequest', { sid: SID, no: requestNo, status: 'approved', phoned: true, idNumber: '8001015009087', certName: 'Peter Other' });
+  assert.deepStrictEqual([held.held, (await readDoc(`societies/${SID}/requests/${requestNo}`)).status], [true, 'pending']);
+  assert.match(held.text, /does not match/);
+  assert.match(await errOf(A.call('adminUpdateRequest', { sid: SID, no: requestNo, status: 'approved', phoned: true, idNumber: '8001015009087', certName: 'Sipho Bongani Testone' })), /The names are on hold/);
+  await A.call('adminNameHold', { sid: SID, no: requestNo, action: 'misread', certSurname: 'Testone', certNames: 'Sipho Bongani' });
   const ok = { sid: SID, no: requestNo, status: 'approved', phoned: true, idNumber: '8001015009087', certName: 'Sipho Bongani Testone' };
   assert.match(await errOf(A.call('adminUpdateRequest', ok)), /death certificate number/);
   // 2.7.0: the joining fee was confirmed after the date of death (a ✗): one admin writes why, a different full admin approves too.
