@@ -21,7 +21,7 @@ test.before(async () => {
     [`societies/${SID}/members/BP-0001`]: { ...member(1), credit: 75, creditLog: [{ amount: 75, reason: 'Paid ahead: P-0002', by: 'Admin A', at: new Date() }] },
     [`societies/${SID}/members/BP-0002`]: member(2),
     [`societies/${SID}/members/BP-0003`]: member(3),
-    [`societies/${SID}/calls/L-0001`]: { id: 'L-0001', amount: 75, open: true, person: 'New Person', openedAt: new Date('2026-11-30'), due: new Date(Date.now() + 48 * 36e5) },
+    [`societies/${SID}/calls/L-0001`]: { id: 'L-0001', amount: 75, open: true, person: 'New Person', openedAt: new Date('2026-11-30'), due: new Date(Date.now() + 5 * 864e5) },
     // BP-0001: the same slip from the member and from Admin B (the same file), both confirmed before 2.6.0 (since then the second
     // one waits on the Doubles page and cannot be confirmed): P-0002 is saved as it was confirmed then, with its ledger entry and
     // the R75 credit it gave.

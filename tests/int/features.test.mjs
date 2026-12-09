@@ -24,7 +24,7 @@ test.before(async () => {
       regFee: { status: 'paid' }, calls: {}, family: [{ id: 'y1', name: 'Common Ayanda', role: 'dependent', relationship: 'Daughter' }] },
     [`societies/${SID}/private/codes/members/BP-0001`]: { hash: await codeHash(SID, 'BP-0001', '1234') },
     [`societies/${SID}/private/counters`]: { nextBp: 3 },
-    [`societies/${SID}/calls/L-0001`]: { id: 'L-0001', open: true, person: 'Test Person', amount: 65, openedAt: new Date(), due: new Date(Date.now() + 48 * 36e5) },
+    [`societies/${SID}/calls/L-0001`]: { id: 'L-0001', open: true, person: 'Test Person', amount: 65, openedAt: new Date(), due: new Date(Date.now() + 5 * 864e5) },
   });
   A.asAdmin(await adminToken(FULL));
   L.asAdmin(await adminToken(LIM));

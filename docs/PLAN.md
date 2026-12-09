@@ -44,7 +44,7 @@ with no use at all; daily use by members and admins keeps it awake.
 
 - Membership cap (400), waiting list, BP numbers never reused.
 - Once-off R65 registration fee; only fully active members can ask for support.
-- Contribution call per death; 48 hours to pay, then that member's family support is on hold
+- Contribution call per death; 5 days to pay (48 hours before 2.16.0), then that member's family support is on hold
   (checked before any screen loads, at most every 30 minutes).
 - Two-admin rule: one approves, a different admin pays; cash recorded by an admin is confirmed by another.
 - Limited admins never see money data.

@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
-// Admin actions for members (add, change, join, invite codes), and the scheduled 48-hour rule.
+// Admin actions for members (add, change, join, invite codes), and the scheduled hold check (5 days to pay, rules.PAY_DAYS).
 import * as codes from './codes.js';
 import { createLoginLink, LINK_HOURS } from './loginlink.js';
 import * as rules from './rules.js';
@@ -273,25 +273,61 @@ export const adminRegExtend = onCall(async (req) => {
   return { ok: true, n, days: d };
 });
 
-/* ---------------- scheduled: 48-hour rule ---------------- */
+/* ---------------- scheduled: the hold check (5 days to pay) ---------------- */
 
-/** Every 30 minutes: members who have not paid an open contribution after 48 hours go on hold. */
+const SYSTEM = { name: 'System', email: '' };
+const saDay = (ms) => new Date(ms + 2 * 36e5).toISOString().slice(0, 16).replace('T', ' '); // South African time (UTC+2)
+
+/**
+ * An open contribution saved with less time to pay than members have now (2.16.0: 5 days, up from 48 hours) gets the later due
+ * time (rules.callDue: only ever later). Its first due time is kept as firstDue: it still decides who owes it, so nobody starts
+ * owing a contribution because of the extra time. In a transaction, so two checks at once change it once. Returns the calls as now.
+ */
+async function giveOpenCallsTheFullTime(sid, calls) {
+  const out = [];
+  for (const c0 of calls) {
+    if (!(rules.callDue(c0) > rules.toMs(c0.due))) { out.push(c0); continue; }
+    const ref = db().doc(`societies/${sid}/calls/${c0.id}`);
+    out.push(await db().runTransaction(async (tx) => {
+      const c = { id: c0.id, ...((await tx.get(ref)).data() || {}) };
+      const to = rules.callDue(c), was = rules.toMs(c.due);
+      if (c.open === false || !(to > was)) return c;
+      const upd = { due: new Date(to), firstDue: c.firstDue || c.due || null };
+      tx.update(ref, upd);
+      log(sid, SYSTEM, 'Contribution given more time', `${c.id}: Payment time is now ${rules.PAY_DAYS} days. Due ${was ? saDay(was) + ' → ' : ''}${saDay(to)}`, tx);
+      return { ...c, ...upd };
+    }));
+  }
+  return out;
+}
+
+/** Every 30 minutes: members who have not paid an open contribution within 5 days (rules.PAY_DAYS) go on hold. */
 async function applyHolds(sid, now = Date.now()) {
-  const calls = await openCallsOldestFirst(sid);
+  const calls = await giveOpenCallsTheFullTime(sid, await openCallsOldestFirst(sid));
   if (!calls.length) return 0;
   // Members whose credit (money paid ahead) covers an open contribution are paid from it first, oldest contribution
   // first, so nobody with enough credit is put on hold (for example credit an admin added after the call opened).
   const soc = (await db().doc(`societies/${sid}`).get()).data() || {};
-  for (const c of calls) await applyCredit(sid, c.id, Number(c.amount || soc.levy || 0), soc, c.due);
+  for (const c of calls) await applyCredit(sid, c.id, Number(c.amount || soc.levy || 0), soc, c);
   const [mSnap, sSnap] = await Promise.all([db().collection(`societies/${sid}/members`).where('status', '==', 'active').limit(ledger.LEDGER_MAX).get(), db().doc(`societies/${sid}`).get()]);
-  const members = mSnap.docs.map((d) => d.data());
-  const due = rules.holdsDue(members.filter((m) => !m.onHold), calls, now, sSnap.data() || {});
+  const members = mSnap.docs.map((d) => d.data()), society = sSnap.data() || {};
+  const due = rules.holdsDue(members.filter((m) => !m.onHold), calls, now, society);
   // A hold for a contribution that was due before the member joined is lifted: they do not owe it (decided 2 Dec).
   const byId = Object.fromEntries(calls.map((c) => [c.id, c]));
   for (const m0 of members.filter((m) => m.onHold && byId[m.onHold.callId] && !rules.joinedInTime(m, byId[m.onHold.callId]))) {
     await withMember(sid, m0.bp, async (m, tx) => {
       if (!m.onHold || !byId[m.onHold.callId] || rules.joinedInTime(m, byId[m.onHold.callId])) return;
-      log(sid, { name: 'System', email: '' }, 'Support hold lifted', `${m.bp}: joined after ${m.onHold.callId} was due, so does not owe it`, tx);
+      log(sid, SYSTEM, 'Support hold lifted', `${m.bp}: joined after ${m.onHold.callId} was due, so does not owe it`, tx);
+      delete m.onHold;
+    });
+  }
+  // A hold for an open contribution that is not due yet, now that members have 5 days (2.16.0), is lifted, unless something
+  // else keeps the member on hold (rules.holdEndsEarly: another contribution past its due time, or one kept owing at closing).
+  for (const m0 of members.filter((m) => rules.holdEndsEarly(m, calls, now, society))) {
+    await withMember(sid, m0.bp, async (m, tx) => {
+      if (!rules.holdEndsEarly(m, calls, now, society)) return;
+      const c = byId[m.onHold.callId];
+      log(sid, SYSTEM, 'Support hold lifted', `${m.bp}: Payment time is now ${rules.PAY_DAYS} days, so ${c.id} is not due until ${saDay(rules.callDue(c))}`, tx);
       delete m.onHold;
     });
   }
@@ -300,14 +336,14 @@ async function applyHolds(sid, now = Date.now()) {
     await withMember(sid, bp, async (m, tx) => {
       if (m.onHold || (m.calls || {})[due[bp]]) return;
       m.onHold = { since: new Date(now), callId: due[bp] };
-      log(sid, { name: 'System', email: '' }, 'Support on hold', `${bp}: ${due[bp]} not paid in 48 hours`, tx);
+      log(sid, SYSTEM, 'Support on hold', `${bp}: ${due[bp]} not paid in ${rules.PAY_DAYS} days`, tx);
       n++;
     });
   }
   return n;
 }
 /**
- * The 48-hour rule is checked before admin and member screens load (at most every 30 minutes per
+ * The hold check is run before admin and member screens load (at most every 30 minutes per
  * society), so nobody ever sees an out-of-date hold, without a separate timer job.
  */
 export async function maybeApplyHolds(sid, now = Date.now()) {

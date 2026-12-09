@@ -2,6 +2,25 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.16.0] - 2026-12-09
+
+Members now have 5 days to pay a death contribution, up from 2 days. Deaths already open get the 5 days too. The owner decided this on 9 December to ease the pressure on members.
+
+### Changed
+- **5 days to pay.** When a death is approved, the contribution is due 5 days later (it was 48 hours). The death notice for the group, the member pages ("within 5 days") and the progress pictures all show the new due time.
+- **Deaths already open.** A contribution that is still open gets the 5 days too: its due time moves to 5 days after it opened (only ever later, never earlier). This happens at the next automatic check (within 30 minutes, or at once with **Check unpaid now** in More, Repair tools), and the log says "Payment time is now 5 days".
+- **Holds.** A member whose support went on hold only because of a contribution that, with 5 days, is not due yet comes off hold, with a line in the log. Anyone who also owes another contribution that is past its due time, or one kept owing when a contribution was closed, stays on hold.
+
+### Money and the rules
+- Who owes a contribution does not change: it is still decided by the due time it had when it opened. Somebody who joined after that does not start owing it because of the extra days. A new contribution, due after 5 days, is owed by members who joined before those 5 days end, as before.
+- Credit (money paid ahead) still pays a new contribution at once, and closing a contribution (keep owing or remove, rule 7.2) works as before, with the new due time.
+- The number of days is set in one place (`rules.PAY_DAYS`), so a later change of rule is one change.
+
+### Notes
+- Member text changed: two sentences on the join and rules pages now say "within 5 days". The isiZulu, isiXhosa, Sesotho and Setswana sentences only change the number; they are still drafts for a first-language speaker to read.
+- The facts for posts, the draft 2 rules (4.1 and 7.2) and the WhatsApp picture example say 5 days. Draft 2 still says the society aims to pay the family within 2 days of approval (3.4): for the owner to decide.
+- Both saved copies of the sites are renewed.
+
 ## [2.15.0] - 2026-12-08
 
 An undone payment can come back to Payments to be checked again, for example to correct its amount. The owner asked for this after undoing a payment that only had the wrong amount.

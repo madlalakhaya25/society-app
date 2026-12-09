@@ -32,8 +32,8 @@ test.before(async () => {
     [`societies/${SID}/admins/${E.s}`]: { email: E.s, name: 'Sipho Super', role: 'full', super: true },
     [`societies/${SID}/admins/${E.a}`]: { email: E.a, name: 'Admin A', role: 'full' },
     [`societies/${SID}/admins/${E.b}`]: { email: E.b, name: 'Admin B', role: 'full' },
-    [`societies/${SID}/calls/L-0001`]: { id: 'L-0001', amount: 75, open: true, person: 'Made Up One', openedAt: new Date('2026-11-30'), due: new Date(Date.now() + 48 * H) },
-    [`societies/${SID}/calls/L-0002`]: { id: 'L-0002', amount: 75, open: true, person: 'Made Up Two', openedAt: new Date('2026-12-01'), due: new Date(Date.now() + 48 * H) },
+    [`societies/${SID}/calls/L-0001`]: { id: 'L-0001', amount: 75, open: true, person: 'Made Up One', openedAt: new Date('2026-11-30'), due: new Date(Date.now() + 5 * 864e5) },
+    [`societies/${SID}/calls/L-0002`]: { id: 'L-0002', amount: 75, open: true, person: 'Made Up Two', openedAt: new Date('2026-12-01'), due: new Date(Date.now() + 5 * 864e5) },
     [`societies/${SID}/private/counters`]: { nextPay: 0 },
   };
   for (let n = 1; n <= 10; n++) {

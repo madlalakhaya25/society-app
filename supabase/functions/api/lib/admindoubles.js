@@ -267,7 +267,7 @@ export const adminCloseCall = onCall(async (req) => {
   if (!c) fail('Contribution not found.');
   if (c.open === false) fail(`${callId} is already closed.`);
   const amount = Number(c.amount || society.levy || 0);
-  await applyCredit(sid, callId, amount, society, c.due);
+  await applyCredit(sid, callId, amount, society, c);
   const members = (await db().collection(`societies/${sid}/members`).where('status', '==', 'active').limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data());
   const owing = members.filter((m) => rules.owesAtClose(m, { ...c, id: callId }, society));
   const dec = decisions && typeof decisions === 'object' ? decisions : {};
@@ -281,7 +281,7 @@ export const adminCloseCall = onCall(async (req) => {
   if (blocked.length) fail(`${blocked.map((m) => m.bp).join(', ')} ${blocked.length === 1 ? 'has' : 'have'} a payment for ${callId} waiting for a check: confirm or reject it first, or keep ${blocked.length === 1 ? 'them' : 'them'} owing.`);
   const why = String(reason || '').replace(/\s+/g, ' ').trim().slice(0, 160);
   if (removing.length && why.length < 3) fail('Say why the members are removed, for example "Did not pay within 7 days (rule 7.2)".');
-  const now = new Date(), duePassed = rules.toMs(c.due) && now.getTime() >= rules.toMs(c.due);
+  const now = new Date(), dueMs = rules.callDue(c), duePassed = dueMs && now.getTime() >= dueMs; // the due time members have now (2.16.0)
   const kept = [], removed = [];
   for (const m0 of owing) {
     const how = choice(m0.bp);
@@ -292,7 +292,7 @@ export const adminCloseCall = onCall(async (req) => {
         log(sid, admin, 'Marked as left', `${m.bp}: ${why} (${callId} not paid, at closing)`, tx);
         removed.push(m.bp);
       } else {
-        m.arrears = { ...(m.arrears || {}), [callId]: { amount, person: c.person || '', openedAt: c.openedAt || null, due: c.due || null, closedAt: now } };
+        m.arrears = { ...(m.arrears || {}), [callId]: { amount, person: c.person || '', openedAt: c.openedAt || null, due: dueMs ? new Date(dueMs) : null, closedAt: now } };
         if (!m.onHold && duePassed) m.onHold = { since: now, callId };
         kept.push(m.bp);
       }

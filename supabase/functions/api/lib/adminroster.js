@@ -85,7 +85,7 @@ export function summary(list, society, now = Date.now()) {
  * call, who was kept owing at closing and still has not paid.
  */
 export function calls(list, callDocs, society, { owing }) {
-  const owesCall = (e, c) => e.st === 'active' && (!rules.feeInUse(society) || e.fee === 'paid') && !(rules.toMs(c.due) && e.j && e.j >= rules.toMs(c.due));
+  const owesCall = (e, c) => e.st === 'active' && (!rules.feeInUse(society) || e.fee === 'paid') && !(rules.joinBy(c) && e.j && e.j >= rules.joinBy(c));
   const openOldest = callDocs.filter((c) => c.open).sort((a, b) => rules.toMs(a.openedAt) - rules.toMs(b.openedAt));
   const liable = Object.fromEntries(callDocs.map((c) => [c.id, list.filter((e) => owesCall(e, c))]));
   const out = {};

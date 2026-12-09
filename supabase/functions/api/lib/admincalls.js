@@ -6,7 +6,7 @@ import * as rules from './rules.js';
 import { FieldValue } from './store.js';
 import { onCall, HttpsError, fail, db } from './core.js';
 import * as ledger from './ledger.js';
-import { asAdmin, REQUEST_STATUSES, nextNo, HOUR, withMember, log } from './adminauth.js';
+import { asAdmin, REQUEST_STATUSES, nextNo, withMember, log } from './adminauth.js';
 import { idAge, ageNote, addedShortlyBefore, renamedShortlyBefore, listedElsewhere } from './checks.js';
 import { idKey } from './adminmembers.js';
 
@@ -108,7 +108,7 @@ export const adminUpdateRequest = onCall(async (req) => {
     callId = await nextNo(sid, 'nextCall', 'L-');
     const now = Date.now();
     await db().doc(`societies/${sid}/calls/${callId}`).set({ id: callId, open: true, person: cert, requestNo: no, amount: Number(society.levy || 0),
-      bp: old.bp, member: old.member, dateOfDeath: old.dateOfDeath, openedAt: new Date(now), due: new Date(now + 48 * HOUR), openedBy: admin.name });
+      bp: old.bp, member: old.member, dateOfDeath: old.dateOfDeath, openedAt: new Date(now), due: new Date(now + rules.PAY_MS), openedBy: admin.name }); // members have rules.PAY_DAYS days to pay
     upd.callId = callId;
   } else if (status === 'paid' && old.status !== 'paid') {
     fail('Use "Pay the family" on this request: every approver must approve the payout first.');
@@ -178,8 +178,11 @@ export const adminReportDeath = onCall(async (req) => {
   return r;
 });
 
-/** A new contribution call is paid straight away for members whose credit covers it (for example after paying twice). */
-export async function applyCredit(sid, callId, amount, society = {}, due = null) {
+/**
+ * A new contribution call is paid straight away for members whose credit covers it (for example after paying twice).
+ * call: the contribution (its due times decide who owes it, rules.joinedInTime), or null when it has just opened.
+ */
+export async function applyCredit(sid, callId, amount, society = {}, call = null) {
   if (!(amount > 0)) return 0;
   const snap = await db().collection(`societies/${sid}/members`).where('credit', '>=', amount).limit(ledger.LEDGER_MAX).get();
   let n = 0;
@@ -188,7 +191,7 @@ export async function applyCredit(sid, callId, amount, society = {}, due = null)
     const used = await withMember(sid, bp, async (m) => {
       if (m.status !== 'active' || (m.calls || {})[callId] || !(Number(m.credit || 0) >= amount)) return false;
       if (rules.feeInUse(society) && !rules.regPaid(m)) return false; // does not owe contributions until registration is paid
-      if (!rules.joinedInTime(m, { due })) return false; // joined after it was due: does not owe it
+      if (!rules.joinedInTime(m, call || {})) return false; // joined after it was due: does not owe it
       m.credit = Number(m.credit) - amount;
       m.creditLog = (m.creditLog || []).concat([{ amount: -amount, reason: `Used for ${callId}`, by: 'The app', at: new Date() }]).slice(-20);
       m.calls = { ...(m.calls || {}), [callId]: 'credit' };
@@ -218,7 +221,7 @@ export function payOpenFromCredit(m, openCalls, society) {
 export const openCallsOldestFirst = async (sid) => (await db().collection(`societies/${sid}/calls`).where('open', '==', true).get()).docs
   .map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => rules.toMs(a.openedAt) - rules.toMs(b.openedAt));
 
-/** Does this member owe this open contribution? The same rule as the 48-hour check and the admin counts. */
+/** Does this member owe this open contribution? The same rule as the hold check (rules.holdsDue) and the admin counts. */
 export function owesOpen(m, c, society) {
   return c.open !== false && m.status === 'active' && rules.joinedInTime(m, c) && !(m.calls || {})[c.id] && !(rules.feeInUse(society) && !rules.regPaid(m));
 }

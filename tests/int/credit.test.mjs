@@ -85,7 +85,7 @@ test('before anyone goes on hold, open contributions are paid from credit; a mem
   await seed({ [`societies/${SID}/members/BP-0003`]: { credit: 100 } }, true);
   await seed({ [`societies/${SID}/members/BP-0004`]: member('BP-0004', 'Four', { credit: 10 }) });
   await seed({ [`societies/${SID}/members/BP-0005`]: member('BP-0005', 'Five', { credit: 100, regFee: { status: 'unpaid', due: new Date(Date.now() + 5 * 864e5) } }) });
-  await seed({ [`societies/${SID}/calls/${callId}`]: { due: new Date(Date.now() - 36e5) } }, true);
+  await seed({ [`societies/${SID}/calls/${callId}`]: { openedAt: new Date(Date.now() - 6 * 864e5), due: new Date(Date.now() - 36e5) } }, true); // past its 5 days
   const { onHold } = await A.call('adminRunHoldCheck', { sid: SID });
   const three = await readDoc(`societies/${SID}/members/BP-0003`), four = await readDoc(`societies/${SID}/members/BP-0004`);
   assert.deepStrictEqual([three.calls[callId], three.credit, !!three.onHold], ['credit', 35, false], 'paid from credit, not on hold');

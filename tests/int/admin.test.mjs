@@ -93,7 +93,7 @@ test('family: whoever keys in a change cannot approve it', async () => {
   await A.call('adminDecideApproval', { sid: SID, id: req.id, approve: false });
 });
 
-test('support request: approve opens a contribution; a different admin pays; 48-hour rule puts non-payers on hold', async () => {
+test('support request: approve opens a contribution; a different admin pays; the 5-day rule puts non-payers on hold', async () => {
   const { requestNo } = await M.call('submitRequest', { personId: 'p1', dateOfDeath: '2026-11-18', claimant: 'Thandi Testone', consent: true, file: { type: 'application/pdf', data: PDF } });
   assert.match(await errOf(C.call('adminUpdateRequest', { sid: SID, no: requestNo, status: 'approved', phoned: true, idNumber: '8001015009087' })), /Only full admins/);
   assert.match(await errOf(A.call('adminUpdateRequest', { sid: SID, no: requestNo, status: 'approved', idNumber: '8001015009087' })), /Phone the member/);
@@ -119,7 +119,9 @@ test('support request: approve opens a contribution; a different admin pays; 48-
   const p1 = (await readDoc(`societies/${SID}/members/BP-0001`)).family.find((p) => p.id === 'p1');
   assert.strictEqual(p1.name, 'Sipho Bongani Testone', 'the list takes the names on the certificate');
   assert.strictEqual(p1.previousName, 'Sipho Testone');
-  assert.strictEqual((await readDoc(`societies/${SID}/calls/${callId}`)).bp, 'BP-0001', 'the call knows the member for the group message');
+  const opened = await readDoc(`societies/${SID}/calls/${callId}`);
+  assert.strictEqual(opened.bp, 'BP-0001', 'the call knows the member for the group message');
+  assert.strictEqual(Date.parse(opened.due.$date) - Date.parse(opened.openedAt.$date), 5 * 864e5, 'members have 5 days to pay (2.16.0)');
   assert.match(await errOf(B.call('adminUpdateRequest', { sid: SID, no: requestNo, status: 'paid', bankRef: 'X1', paidAmount: 10 })), /Pay the family/, 'paying goes through the approvers now');
   assert.match(await errOf(A.call('adminPayoutPrepare', { sid: SID, no: requestNo, amount: 10, paidTo: 'Thandi Testone', account: 'Capitec 1234567890' })), /choose who approves/);
   await A.call('adminSetPayoutApprovers', { sid: SID, emails: [EMAIL.a, EMAIL.b] });
@@ -127,7 +129,8 @@ test('support request: approve opens a contribution; a different admin pays; 48-
 
   // A member who has not paid registration does not owe the contribution, so is not put on hold (same rule as the admin counts).
   await seed({ [`societies/${SID}/members/BP-0090`]: { bp: 'BP-0090', name: 'Unpaid', surname: 'Testreg', cell: '0830000090', status: 'active', joinedAt: new Date('2026-10-01'), regFee: { status: 'unpaid', due: new Date(Date.now() + 5 * 864e5) }, calls: {}, family: [] } });
-  await seed({ [`societies/${SID}/calls/${callId}`]: { due: new Date(Date.now() - 36e5) } }, true);
+  // 5 days later (it opened 6 days ago and was due an hour ago).
+  await seed({ [`societies/${SID}/calls/${callId}`]: { openedAt: new Date(Date.now() - 6 * 864e5), due: new Date(Date.now() - 36e5) } }, true);
   assert.strictEqual((await A.call('adminRunHoldCheck', { sid: SID })).onHold, 1);
   assert.ok((await readDoc(`societies/${SID}/members/BP-0001`)).onHold);
   assert.ok(!(await readDoc(`societies/${SID}/members/BP-0090`)).onHold, 'registration not paid: not on hold');
@@ -167,7 +170,7 @@ test('a person who died cannot be removed; removed people stay on record; an adm
 });
 
 test('cash: the admin who recorded it cannot confirm it', async () => {
-  await seed({ [`societies/${SID}/calls/L-9000`]: { id: 'L-9000', open: true, person: 'Test Person', amount: 65, openedAt: new Date(), due: new Date(Date.now() + 48 * 36e5) } });
+  await seed({ [`societies/${SID}/calls/L-9000`]: { id: 'L-9000', open: true, person: 'Test Person', amount: 65, openedAt: new Date(), due: new Date(Date.now() + 5 * 864e5) } });
   // BP-0001 paid R65 in the test above, minutes ago: a possible double, so the admin is asked first and says "Save anyway".
   assert.match(await errOf(A.call('adminRecordCash', { sid: SID, bp: 'BP-0001', items: ['L-9000'], amount: 65, paidOn: '2026-11-20' })), /Possible duplicate: BP-0001 already has P-\d+ for R65 \(from the member, less than an hour ago\)\. Same slip\?/);
   const { payNo } = await A.call('adminRecordCash', { sid: SID, bp: 'BP-0001', items: ['L-9000'], amount: 65, paidOn: '2026-11-20', allowDup: true });
@@ -177,7 +180,7 @@ test('cash: the admin who recorded it cannot confirm it', async () => {
 });
 
 test('EFT for a member: the admin adds the proof the member sent; without it nothing is saved', async () => {
-  await seed({ [`societies/${SID}/calls/L-9001`]: { id: 'L-9001', open: true, person: 'Test Person Two', amount: 65, openedAt: new Date(), due: new Date(Date.now() + 48 * 36e5) } });
+  await seed({ [`societies/${SID}/calls/L-9001`]: { id: 'L-9001', open: true, person: 'Test Person Two', amount: 65, openedAt: new Date(), due: new Date(Date.now() + 5 * 864e5) } });
   assert.match(await errOf(A.call('adminRecordCash', { sid: SID, bp: 'BP-0001', items: ['L-9001'], amount: 65, paidOn: '2026-11-21', method: 'EFT' })), /proof of payment/);
   const { payNo } = await A.call('adminRecordCash', { sid: SID, bp: 'BP-0001', items: ['L-9001'], amount: 65, paidOn: '2026-11-21', method: 'EFT', file: { type: 'application/pdf', data: PDF }, allowDup: true });
   const p = await readDoc(`societies/${SID}/payments/${payNo}`);
@@ -190,7 +193,7 @@ test('EFT for a member: the admin adds the proof the member sent; without it not
 });
 
 test('an advance confirmed after a contribution opened pays that contribution straight away', async () => {
-  await seed({ [`societies/${SID}/calls/L-9002`]: { id: 'L-9002', open: true, person: 'Test Person Three', amount: 65, openedAt: new Date(), due: new Date(Date.now() + 48 * 36e5) } });
+  await seed({ [`societies/${SID}/calls/L-9002`]: { id: 'L-9002', open: true, person: 'Test Person Three', amount: 65, openedAt: new Date(), due: new Date(Date.now() + 5 * 864e5) } });
   const before = Number((await readDoc(`societies/${SID}/members/BP-0001`)).credit || 0);
   const { payNo } = await A.call('adminRecordCash', { sid: SID, bp: 'BP-0001', items: ['ADV1'], amount: 65, paidOn: '2026-11-28', method: 'EFT', file: { type: 'application/pdf', data: PDF }, allowDup: true });
   // Paid ahead minutes after another R65: "Both are real" needs why and the bank line (2.6.0).

@@ -41,7 +41,7 @@ societies/{sid}                      Society profile and settings (name, cap, fe
 | regFee | map | `{ status: 'paid' \| 'unpaid' \| 'checking', paymentNo, paidAt }` |
 | family | array (max 14) | `{ id, name, surname, role: 'next-of-kin' \| 'dependent', relationship, cell?, addedAt, approved, deceasedAt? }` |
 | popia | map | `{ version, acceptedAt }` |
-| onHold | map | `{ since, callId }` when a contribution is unpaid after 48 hours |
+| onHold | map | `{ since, callId }` when a contribution is unpaid after 5 days (`rules.PAY_DAYS`; 48 hours before 2.16.0) |
 | fullyActive | bool | derived: active + registration fee paid + family list registered |
 
 Why the family list is inside the member document: a member lookup is then a single read
@@ -165,7 +165,8 @@ retention schedule.
 - Family changes: whoever keyed a change in cannot approve it; only full admins remove people.
 - Support requests: full admins approve (after phoning, with a valid 13-digit ID, no duplicate ID);
   a different admin marks it paid, with the bank reference. Approval opens a contribution call.
-- 48-hour rule: before screens load (at most every 30 minutes per society), active members who owe a call (also those who joined after it opened, but not those who joined after it was due) and have not paid it 48 hours
-  after it opened go on hold; confirming their payment lifts the hold.
+- 5-day rule (`rules.PAY_DAYS`, 48 hours before 2.16.0): before screens load (at most every 30 minutes per society), active members who owe a call (also those who joined after it opened, but not those who joined after it was due) and have not paid it 5 days
+  after it opened go on hold; confirming their payment lifts the hold. A call opened with less time gets the later due time (only ever later; its first due
+  time is kept as `firstDue` and still decides who owes it), and a hold for an open call that is not due yet is lifted unless the member owes something else past due.
 - New members get the next free BP number (never reused), join the waiting list when the cap is reached,
   and receive a secret code shown once to the admin.
