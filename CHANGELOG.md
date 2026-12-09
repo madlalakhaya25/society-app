@@ -2,6 +2,27 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.17.2] - 2026-12-09
+
+Admins can replace the death certificate on an open support request. When the family sent a wrong or unclear certificate and the right one came another way (usually on WhatsApp), an admin puts it on the request instead of two admins rejecting it and the member reporting the death again. The rule does not change (the owner, 9 December): **only the documents count**. The certificate's surname must be exactly the surname on the family list, and at least one first name must match.
+
+### Admins
+- **Replace the death certificate**, a fold on every open request card (waiting or disputed), closed until opened so the card stays short. Full admins only. Choose the new photo or PDF (the same kinds and size as the member's report), type the surname and the first names exactly as printed on the new certificate, and say why (for example "Family sent the right certificate on WhatsApp"). All four are needed. "Keep the first one: it stays in the history. The names on the new certificate are checked against the family list again."
+- **The same name check as everywhere.** Names that match end the name hold (kept on the request as cleared "with a new certificate", by whom and when) and the request leaves To do > Phone the family. Names that do not match keep the request on a name hold (or put it on one) with the new names and the reason, and "Phone the family" opens.
+- **"Names to check"** on a held request has a third choice in step 2: **The family sent a new certificate**, which opens the fold.
+- **Nothing is lost.** The first file is never deleted: the request card and the member page list each replaced certificate with who replaced it, when and why, and "Open the old certificate". What was about the old file (the robot's read, a first approval, an "ask to reject") is cleared from the card and kept in that history, so it is never shown as if it were about the new file. Claude (the robot) reads the new certificate in its next queue; its read is advice only and does not put the hold back.
+- **Two admins.** The admin who replaced a certificate cannot give the final approval of that request; a different full admin does, and the names typed then must still match (as after "Robot misread").
+- **The same file twice.** A new certificate that is the same file as another request's is flagged on this request ("Same certificate file as C-…"), as for a member's report, and the admin is told when saving. The same file as the one already on the request is refused.
+- Not on an approved, paid or rejected request, and never by the robot or a limited admin. Every replacement is in the log.
+
+### Members
+- Nothing new to read. When a new certificate's names match, the member's request goes back to "Received. Our admins are checking it and will phone you." The app does not message the member: the admins phone.
+
+### Notes
+- Certificates an admin replaced are deleted with the request's own certificate, the number of months after the family was paid that the owner chose (POPIA); who replaced them, when and why stay.
+- Tests: the change to the request (unit), deleting the old files too (unit), and replacing a certificate end to end (integration): names that match clear the hold, the old file is kept and can be opened, the admin who replaced it cannot approve and another can; names that do not match keep the hold; the same file on another request is flagged; closed requests, the robot, a limited admin, and a missing file, names or reason are refused. The screens check has the third choice and the closed fold on the held request, and a replaced certificate in the history.
+- The facts for posts and the robot's notes describe the new route. Both saved copies of the sites are renewed.
+
 ## [2.17.1] - 2026-12-09
 
 A request on a name hold is easier to read, for admins and for members. The rules do not change: names that do not match are still held, a rejection still needs two different full admins, and "Robot misread" still needs a different full admin for the final approval. The owner's word on 9 December: **only the certificate counts**. The surname and at least one first name must match the family list; what a family says on the phone never settles it.

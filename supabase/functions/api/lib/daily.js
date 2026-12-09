@@ -6,7 +6,7 @@ import { env } from './core.js';
 import * as rules from './rules.js';
 import * as ledger from './ledger.js';
 import { applyIfDue } from './guard.js';
-import { certsDue } from './checks.js';
+import { certsDue, certFilePaths, certFilesDeleted } from './checks.js';
 
 const dayKey = (now) => new Date(now + 2 * 3600e3).toISOString().slice(0, 10); // South African date
 
@@ -49,8 +49,10 @@ async function nightlyExtras(sid, society, now) {
     const paid = (await env.db.collection(`societies/${sid}/requests`).where('status', '==', 'paid').limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data());
     const due = certsDue(paid, society.certMonths, now).slice(0, 50);
     for (const r of due) {
-      await env.files.remove(r.file);
-      await env.db.doc(`societies/${sid}/requests/${r.no}`).update({ file: null, fileDeletedAt: new Date(now), fileDeletedAfter: Number(society.certMonths) });
+      // The certificate and any an admin replaced (certFiles, 2.17.2): all of them go at the same time.
+      for (const path of certFilePaths(r)) await env.files.remove(path);
+      await env.db.doc(`societies/${sid}/requests/${r.no}`).update({ file: null, fileDeletedAt: new Date(now), fileDeletedAfter: Number(society.certMonths),
+        ...(Array.isArray(r.certFiles) && r.certFiles.length ? { certFiles: certFilesDeleted(r.certFiles, new Date(now)) } : {}) });
     }
     if (due.length) {
       await env.db.collection(`societies/${sid}/log`).add({ at: new Date(now), admin: 'System', email: '', action: 'Deleted death certificates',

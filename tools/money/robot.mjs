@@ -43,8 +43,10 @@
 //       list: the exact surname and at least one of the first names (one typing slip allowed in a first name of more than 3
 //       letters). Names that do not match, at any confidence, put that open request on a NAME HOLD: it can never be approved as it
 //       is, and the admins phone the family. Nothing is rejected by your read: only two full admins can reject for the names, and
-//       an admin who finds you misread it clears the hold. Give confidence honestly ("high" only when both lines are sharp and you
-//       are sure of every letter); it is shown to the admins.
+//       an admin who finds you misread it clears the hold. If the family sent a wrong or unclear certificate, a full admin replaces
+//       it in the app (2.17.2; you cannot): the old file and your read of it stay in the request's history, and the new file
+//       comes back in your queue to read. Give confidence honestly ("high" only when both lines are sharp and you are sure of
+//       every letter); it is shown to the admins.
 //   node tools/money/robot.mjs note notes.json
 //       a note on each pair of possible doubles: [{ "pair": "P-0101+P-0102", "text": "Same slip time and reference ...",
 //       "verdict": "same-money" | "both-real" | "unsure" }]. Advice only: the pair stays on the Doubles page until an admin decides.

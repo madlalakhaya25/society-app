@@ -10,7 +10,7 @@ import { PZ, S, $, sp, full, superAdmin } from './state.js';
 import { superHtml, superWire } from './super.js';
 import { loading, view, backFind, backMoney, roster, busy, toast, kv, run, twoStep, empty, runBg, sameSlipMsg } from './shell.js';
 import { findCounts } from './adminnav.js';
-import { slipLink, personSheet, askText, askSure, recDeps, fileForUpload } from './todoitems.js';
+import { slipLink, certHistoryHtml, personSheet, askText, askSure, recDeps, fileForUpload } from './todoitems.js';
 
 /* ---------- find and member page ---------- */
 const FILTERS = [['fee', 'Fee not paid'], ['nofam', 'No family list'], ['paused', 'Paused'], ['hold', 'On hold'], ['waiting', 'Waiting list']];
@@ -114,7 +114,8 @@ function reqLine(r) {
   const named = r.status === 'rejected' && r.rejectedFor === 'name-mismatch';
   const label = named ? 'Not accepted: names do not match' : r.nameHold ? 'Name hold' : sc(r.status);
   const why = named ? `${(r.nameRejected && r.nameRejected.rejectAsk && r.nameRejected.rejectAsk.why) || ''} Rejected by ${r.rejectedBy || ''}.` : r.nameHold ? r.nameHold.why : '';
-  return `<p><b>${esc(r.no)}</b> · ${esc(r.person)} · ${esc(label)}${slipLink(r)}${why ? `<br><span class="muted">${esc(why)}</span>` : ''}</p>`;
+  // 2.17.2: a certificate an admin replaced is listed under it, with who, when, why and the old file.
+  return `<p><b>${esc(r.no)}</b> · ${esc(r.person)} · ${esc(label)}${slipLink(r)}${why ? `<br><span class="muted">${esc(why)}</span>` : ''}</p>${certHistoryHtml(r)}`;
 }
 export async function memberView(bp) {
   view(`<section>${backFind()}<h1>${esc(bp)}</h1>${loading()}</section>`);

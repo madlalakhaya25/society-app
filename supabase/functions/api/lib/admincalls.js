@@ -1,10 +1,10 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // Admin actions for support requests and contribution calls, and paying open calls from credit.
-import { fileDeathRequest, feePaidAt } from './member.js';
+import { fileDeathRequest, feePaidAt, takeFile, MAX_CERT_BYTES } from './member.js';
 import * as codes from './codes.js';
 import * as rules from './rules.js';
 import { FieldValue } from './store.js';
-import { onCall, HttpsError, fail, db } from './core.js';
+import { onCall, HttpsError, fail, db, env } from './core.js';
 import * as ledger from './ledger.js';
 import { asAdmin, REQUEST_STATUSES, nextNo, withMember, log } from './adminauth.js';
 import { idAge, ageNote, addedShortlyBefore, renamedShortlyBefore, listedElsewhere } from './checks.js';
@@ -137,7 +137,9 @@ export const adminUpdateRequest = onCall(async (req) => {
         return { ok: true, second: true, warns };
       }
     }
-    // The admin who cleared a name hold ("Robot misread") never gives the final approval (the two-admin rule).
+    // The admin who put a new death certificate on it (adminReplaceCert, 2.17.2), or who cleared a name hold ("Robot misread"),
+    // never gives the final approval (the two-admin rule).
+    if (rules.replacedCert(old, admin.email)) fail('You replaced the death certificate on this request. A different full admin must give the final approval.');
     if (old.nameCleared && rules.sameAdmin(old.nameCleared.byEmail, admin.email)) fail('You cleared the name hold on this request. A different full admin must give the final approval.');
     if (fields.extra.length) upd.checks = [old.checks || '', ...fields.extra].filter(Boolean).join('; ');
     Object.assign(upd, { status: 'approved', idHash: fields.idHash, idLast4: fields.idLast4, certName: fields.certName, certSurname: fields.certSurname, certNames: fields.certNames, certNo: fields.certNo, nameMatched: fields.nameMatched,
@@ -251,6 +253,60 @@ export const adminNameHold = onCall(async (req) => {
     log(sid, admin, 'Support request rejected: names do not match', `${no} ${r.bp}: asked by ${ask.by}, confirmed by ${admin.name}. ${ask.why}`, tx);
   });
   return { ok: true, rejected: true };
+});
+
+/**
+ * Replace the death certificate on an open support request (2.17.2, the owner's request of 9 December): the family sent a wrong or
+ * unclear certificate, and an admin received the right one (usually on WhatsApp). Before this the only way was two admins
+ * rejecting it and the member reporting the death again. Full admins only, never Claude (the robot); only while the request is
+ * open (pending or disputed). Only the documents count, so nothing about the rule changes:
+ *   - A file (a photo or PDF, the same types and size as the member's report) and a short reason are required.
+ *   - The admin types the surname and first names exactly as printed on the NEW certificate. The same name check as everywhere
+ *     (rules.certNameCheck): names that match end any name hold; names that do not keep (or put) the request on a name hold.
+ *   - The old file is never deleted: it stays in the request's certificate history (certFiles) with who, when and why, and so do
+ *     the robot's read, a first approval and an "ask to reject" about it (rules.certReplaceUpdate). The robot reads the new one.
+ *   - The same file on another request is flagged on this one ("Same certificate file as …"), as for a member's report.
+ *   - The admin who replaced it cannot give the final approval (adminUpdateRequest): a different full admin does.
+ * Logged. The member is not told by the app: the admins phone. Returns { ok, fits, held, same, text }.
+ */
+export const adminReplaceCert = onCall(async (req) => {
+  const { sid, no, file, reason } = req.data || {};
+  const { admin } = await asAdmin(req, sid, { full: true });
+  if (!/^C-\d{4,6}$/.test(String(no || ''))) fail('Request not found.');
+  const why = String(reason || '').replace(/\s+/g, ' ').trim().slice(0, 200);
+  if (why.length < 3) fail('Say why the certificate is replaced (for example "The family sent the right certificate on WhatsApp").');
+  const cert = typedCert({ certSurname: (req.data || {}).certSurname ?? '', certNames: (req.data || {}).certNames ?? '' });
+  if (cert.surname.length < 2 || cert.names.length < 2) fail('Type the surname and the first names exactly as printed on the new death certificate.');
+  const ref = db().doc(`societies/${sid}/requests/${no}`);
+  const r0 = (await ref.get()).data();
+  if (!r0) fail('Request not found.');
+  const open = (r) => r && ['pending', 'disputed'].includes(r.status);
+  if (!open(r0)) fail(`${no} is ${r0.status}. A certificate can be replaced only while the request is open (waiting or disputed).`);
+  if ((r0.certFiles || []).length >= rules.MAX_CERT_FILES) fail(`The certificate on ${no} was already replaced ${rules.MAX_CERT_FILES} times. Please speak to the owner.`);
+  const k = rules.certNameCheck(r0.person, { surname: cert.surname, names: cert.names });
+  if (k.result === 'incomplete' && k.why === 'certificate') fail('Type the surname and the first names exactly as printed on the new death certificate.');
+  const f = takeFile(file, MAX_CERT_BYTES, 'The file is too large. Please use a new photo of the certificate or a smaller PDF.');
+  const certHash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', f.buf))).map((b) => b.toString(16).padStart(2, '0')).join('');
+  if (certHash === r0.certHash) fail(`This is the same file as the certificate already on ${no}.`);
+  // The same file on another request: flagged here, as for a member's report (never refused, never silent).
+  const same = (await db().collection(`societies/${sid}/requests`).where('certHash', '==', certHash).limit(20).get()).docs.map((d) => d.data()).filter((x) => x.no !== no)
+    .map((x) => `${rules.SAME_CERT}${x.no} (${x.bp}, ${x.person})`);
+  const path = `societies/${sid}/requests/${no}/${no} ${r0.bp} cert-${Date.now()}${f.ext}`;
+  await env.files.upload(path, f.buf, f.type);
+  // Written only if the request is still open and still has the certificate the admin looked at (another admin may have acted).
+  const up = await db().runTransaction(async (tx) => {
+    const r = (await tx.get(ref)).data();
+    if (!open(r)) fail(`${no} was changed meanwhile (it is ${r ? r.status : 'gone'}). Open To do again.`);
+    if ((r.file || null) !== (r0.file || null)) fail(`The certificate on ${no} was replaced meanwhile. Open To do again.`);
+    const u = rules.certReplaceUpdate(r, k, admin, { path, certHash, reason: why, same, at: new Date() });
+    tx.update(ref, { ...u, updatedAt: FieldValue.serverTimestamp() });
+    log(sid, admin, k.fits ? 'Replaced the death certificate: names match' : 'Replaced the death certificate: name hold', `${no} ${r.bp}: ${why}. ${rules.nameCheckText(k)}${r.nameHold && k.fits ? ' The name hold is cleared.' : ''}${same.length ? ` ${same.join('; ')}.` : ''} A different full admin gives the final approval.`.slice(0, 500), tx);
+    return u;
+  });
+  const text = k.fits
+    ? `New certificate saved on ${no}. The names match the family list${r0.nameHold ? ', so the name hold is cleared' : ''}. A different full admin gives the final approval.`
+    : `New certificate saved on ${no}. ${up.nameHold.why} The request is on a name hold: it cannot be approved. Phone the family.`;
+  return { ok: true, fits: k.fits, held: !k.fits, same, text };
 });
 
 /**

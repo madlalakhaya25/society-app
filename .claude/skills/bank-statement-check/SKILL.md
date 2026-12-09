@@ -129,7 +129,9 @@ There is no AI inside the app: you are the reader. Suggestions only: you never c
      (one typing slip allowed in a first name of more than 3 letters: "Florence" and "Florra" do not match). Names that do not
      match, at any confidence, put the open request on a **name hold**: it can never be approved as it is, and "Phone the family"
      opens in To do. Your read never rejects anything: only two different full admins can reject for the names, and an admin who
-     finds the certificate was misread clears the hold (a different full admin then approves). Give confidence honestly: `high`
+     finds the certificate was misread clears the hold (a different full admin then approves). If the family sent a wrong or
+     unclear certificate, a full admin replaces it in the app (2.17.2; the robot cannot): the old file and your read of it stay in
+     the request's history, and the new certificate comes back in the queue for you to read. Give confidence honestly: `high`
      only when both lines are sharp and you are sure of every letter; `medium` or `low` when anything is unclear.
 3. `node tools/money/robot.mjs suggest suggestions.json` (a list of `{ kind, no, fields, confidence, notes }`). The admin's card
    then shows "Robot read: R150 · 3 Dec · ref BP-0042 (high)", in red where it differs from what was captured; the approve form

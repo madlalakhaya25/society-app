@@ -185,6 +185,16 @@ export function continuity(saved, cur) {
 
 /* ---------------- keeping certificates ---------------- */
 
+/**
+ * Every stored death certificate file of a request: the one on it and the ones an admin replaced (certFiles, 2.17.2), which are
+ * kept until the certificate is due to be deleted and then deleted with it (POPIA: the owner's certMonths).
+ */
+export function certFilePaths(r) {
+  return [...new Set([r && r.file, ...((r && r.certFiles) || []).map((c) => c && c.file)].filter((p) => typeof p === 'string' && p))];
+}
+/** The certificate history once its files are deleted: who replaced what, when and why stay; the file paths go. */
+export const certFilesDeleted = (list, at) => (Array.isArray(list) ? list.map((c) => (c && c.file ? { ...c, file: null, fileDeletedAt: at } : c)) : list);
+
 /** Paid requests whose death certificate should now be deleted: paid more than `months` ago, file still kept. */
 export function certsDue(requests, months, now = Date.now()) {
   const m = Number(months);

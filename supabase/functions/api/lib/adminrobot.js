@@ -41,8 +41,9 @@ const phoneRead = (r) => (r ? { amounts: r.amounts || [], dates: r.dates || [], 
 /**
  * Full admins and the robot: what still needs reading, oldest first, up to QUEUE_MAX of each.
  * payments: waiting for a check (held ones too), with a proof file and no robotRead. requests: open, with a certificate file and
- * no robotRead. pairs: open on the Doubles page with no robotNote, with the facts to judge them and never a name, cellphone or ID
- * number (BP numbers only). File links work for 10 minutes. Opening the queue is logged once.
+ * no robotRead (a certificate an admin replaced, 2.17.2, has none again, so the new file is read). pairs: open on the Doubles
+ * page with no robotNote, with the facts to judge them and never a name, cellphone or ID number (BP numbers only). File links
+ * work for 10 minutes. Opening the queue is logged once.
  */
 export const adminRobotQueue = onCall(async (req) => {
   const { sid } = req.data || {};
