@@ -480,12 +480,77 @@ function requestReview({ member, person, dod, claimantCell, society = {}, feePai
   return { warn, ok, stop };
 }
 
-/** Does the name on the death certificate fit the name on the list? Every word on the list must appear (allowing one typing mistake). */
-function certNameFits(listName, certName) {
-  const words = (s) => String(s || '').toLowerCase().replace(/[^a-z' -]/g, ' ').split(/[\s-]+/).filter((w) => w.length > 1);
-  const cert = words(certName), list = words(listName);
-  if (!cert.length || !list.length) return false;
-  return list.every((w) => cert.some((c) => c === w || (w.length > 3 && similarName(c, w))));
+/**
+ * The name check on a death certificate (2.17.0, the owner's decision of 9 December 2026). The members agreed at the start to be
+ * strict on names, because the name is the only thing the society can check (no date of birth), to prevent fraud.
+ *   list: the name on the family list ("Thandi Grace Mokoena"): the last word is the surname, the words before it the first names.
+ *   cert: { surname, names } as printed on the certificate, or one line ("Grace Nomsa Mokoena", the last word is the surname).
+ * It fits when the list's surname is the certificate's surname AND at least one of the list's first names is among the
+ * certificate's first names (both is better; one is enough). Case, accents, hyphens and apostrophes do not count, and a word of
+ * more than 3 letters may have one typing slip (similarName): "Florence" and "Florra" are different names.
+ * Returns { fits, surname, first, incomplete, list, certSurname, certNames }: surname: the surname matches; first: how many of
+ * the list's first names match; incomplete: 'list' (the list gives no first name) or 'certificate' (no surname or first names).
+ */
+const foldName = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/['’‘`]/g, '');
+const nameParts = (s) => foldName(s).split(/[^a-z]+/).filter(Boolean);
+const sameWord = (a, b) => a === b || (a.length > 3 && b.length > 3 && similarName(a, b));
+/** The certificate as { surname, names }: one typed line is split at its last word. */
+function certParts(cert) {
+  if (cert && typeof cert === 'object') return { surname: plainName(cert.surname), names: plainName(cert.names) };
+  const words = plainName(cert).split(' ').filter(Boolean);
+  return { surname: words.length > 1 ? words[words.length - 1] : '', names: words.slice(0, -1).join(' ') };
+}
+const plainName = (s) => String(s || '').replace(/\s+/g, ' ').trim();
+function certNameCheck(listName, cert) {
+  const list = plainName(listName), c = certParts(cert);
+  const words = list.split(' ').filter(Boolean);
+  const listSurname = nameParts(words[words.length - 1] || ''), listFirst = nameParts(words.slice(0, -1).join(' ')).filter((w) => w.length > 1); // an initial is not a name
+  const cs = nameParts(c.surname), cn = nameParts(c.names).filter((w) => w.length > 1);
+  const out = { fits: false, surname: false, first: 0, incomplete: '', list, certSurname: c.surname, certNames: c.names };
+  if (!listSurname.length || !listFirst.length) { out.incomplete = 'list'; return out; }
+  if (!cs.length || !cn.length) { out.incomplete = 'certificate'; return out; }
+  // A surname of two parts ("Dlamini-Zulu", "van Wyk") matches when every part is there, or when it is written as one word.
+  out.surname = listSurname.every((w) => cs.some((x) => sameWord(x, w))) || sameWord(listSurname.join(''), cs.join(''));
+  out.first = [...new Set(listFirst)].filter((w) => cn.some((x) => sameWord(x, w))).length;
+  out.fits = out.surname && out.first > 0;
+  return out;
+}
+/** Does the name on the death certificate fit the name on the list? (certNameCheck, as true or false.) */
+const certNameFits = (listName, cert) => certNameCheck(listName, cert).fits;
+/**
+ * The name check in words for the admins: "Names match", or "Name does not match. List: <list>. Certificate: <surname>, <first
+ * names>. The surname matches; no first name matches." (or "The surname does not match.").
+ */
+function nameCheckText(k) {
+  if (k.fits) return 'Names match';
+  const where = `List: ${k.list || '(no name)'}. Certificate: ${k.certSurname || '(no surname)'}, ${k.certNames || '(no first names)'}.`;
+  if (k.incomplete === 'list') return `Name cannot be checked. ${where} The family list gives no first name and surname for this person.`;
+  if (k.incomplete === 'certificate') return `Name cannot be checked. ${where} Both the surname and the first names on the certificate are needed.`;
+  return `Name does not match. ${where} ${k.surname ? 'The surname matches; no first name matches.' : 'The surname does not match.'}`;
+}
+/** Why a request was not accepted, kept as rejectedFor: the name on the certificate does not match the family list. */
+const NAME_MISMATCH = 'name-mismatch';
+/** Who rejected a request the name check rejected on its own (rejectedBy). */
+const NAME_CHECK_BY = 'System (name check)';
+/**
+ * What the robot's read of a certificate (rr: { names, surname, confidence }) means for a support request r (2.17.0):
+ *   { nameCheck, reject }. nameCheck goes on the request for the admins: result 'match', 'mismatch' or 'unsure' (not read
+ *   clearly, or not checkable), its text, and what was compared. reject: the request is rejected by the system now. Only when
+ *   the names clearly do not match, the robot is sure (confidence 'high'), and the request is still waiting for its first check:
+ *   pending, with no first approval, and never re-opened by an admin after an earlier name check (the robot misread it). An
+ *   approved, paid, disputed or rejected request is never touched. Everything else is a flag ("Name may not match — check the
+ *   certificate"); the robot never approves anything.
+ */
+function robotNameCheck(r, rr) {
+  const k = certNameCheck(r && r.person, { surname: rr && rr.surname, names: rr && rr.names });
+  const sure = rr && rr.confidence === 'high';
+  const result = k.fits ? 'match' : k.incomplete ? 'unsure' : 'mismatch';
+  const nameCheck = { result, text: nameCheckText(k), list: k.list, surname: k.certSurname, names: k.certNames, surnameMatches: k.surname, firstMatches: k.first,
+    confidence: (rr && rr.confidence) || 'low', by: 'robot' };
+  if (result === 'mismatch' && !sure) nameCheck.flag = 'Name may not match — check the certificate';
+  if (result === 'unsure') nameCheck.flag = 'Name may not match — check the certificate';
+  const open = !!r && r.status === 'pending' && !r.firstApproval && !r.nameReopened;
+  return { nameCheck, reject: result === 'mismatch' && sure && open };
 }
 
 /** A removal reason that means the person died: those must be reported, never removed. */
@@ -513,10 +578,16 @@ function memberRequestView(x, call) {
     due: checked && call ? iso(call.due) : '',
     paid: status === 'paid' ? iso(x.paidAt) : '',
     amount: status === 'paid' ? Math.max(0, Math.round(Number(x.paidAmount || 0))) : 0,
+    // 2.17.0: not accepted because the name on the certificate does not match the family list (the member may report again).
+    ...(status === 'rejected' && x.rejectedFor === NAME_MISMATCH ? { why: 'name' } : {}),
   };
 }
 
-function requestStatusText(s) {
+/** The member's words when the name on the certificate does not match the family list ({no}: the request number). */
+const NAME_MISMATCH_TEXT = 'Your request {no} was not accepted. The name on the death certificate does not match the name on your family list. The members agreed that names must match, to prevent fraud. If you uploaded the wrong file, please report the death again with the correct certificate.';
+/** Where a request is, for "Check a request with its number". x: the request, for why it was not accepted. */
+function requestStatusText(s, x) {
+  if (s === 'rejected' && x && x.rejectedFor === NAME_MISMATCH) return NAME_MISMATCH_TEXT;
   return ({
     pending: 'Received. Our admins are checking it and will phone you.',
     approved: 'Approved. The payment is being arranged.',
@@ -685,4 +756,4 @@ function thanksLink(societyName, member, payment) {
  *  that still has 'sunrise' saved gets Shweshwe navy (ui.js), and it can no longer be chosen. */
 export const LOOKS = ['shweshwe', 'shweshwe-gold', 'night'];
 export { pairKey, LIVE, CLAIM_MIN, claimEnd, claimState, claimBlock, SECOND_DAYS, aheadNow, secondPayments, doubleStops, doubleStopText };
-export { undoPlan, oldPlan, reopenUndone, whenMs, possibleDoubles, sameSlip, doubleOf, doubleNote, DOUBLE_DAYS, PAY_DAYS, PAY_MS, callDue, joinBy, holdEndsEarly, joinedInTime, owesAtClose, feeInUse, regPaid, sameAdmin, confirmBlock, proofAddBlock, isPaused, regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestReview, certNameFits, deathReason, requestStatusText, memberRequestView, similarName, toMs, advanceCount, advanceRoom, creditRoom, overLimitNote, defaultItems, planFor, MAX_ADVANCE, allocate, ROUND, amountNote, fullyActive, saIdOk, holdsDue, thanksLink, missedWhileAway };
+export { undoPlan, oldPlan, reopenUndone, whenMs, possibleDoubles, sameSlip, doubleOf, doubleNote, DOUBLE_DAYS, PAY_DAYS, PAY_MS, callDue, joinBy, holdEndsEarly, joinedInTime, owesAtClose, feeInUse, regPaid, sameAdmin, confirmBlock, proofAddBlock, isPaused, regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestReview, certNameFits, certNameCheck, nameCheckText, robotNameCheck, NAME_MISMATCH, NAME_CHECK_BY, NAME_MISMATCH_TEXT, deathReason, requestStatusText, memberRequestView, similarName, toMs, advanceCount, advanceRoom, creditRoom, overLimitNote, defaultItems, planFor, MAX_ADVANCE, allocate, ROUND, amountNote, fullyActive, saIdOk, holdsDue, thanksLink, missedWhileAway };

@@ -112,7 +112,8 @@ Notes only. Payments Claude marks are not in To do's "Confirm the N on the state
 
 ## 6c. "Robot, read today's slips" (robot key only, 2.8.0)
 When the owner asks, read the pictures waiting in the app and leave what you read next to each one for the admin who checks it.
-There is no AI inside the app: you are the reader. Suggestions only: you never confirm, approve, reject or decide a pair.
+There is no AI inside the app: you are the reader. Suggestions only: you never confirm, approve or decide a pair. One exception
+(2.17.0): what you read of the names on a death certificate can make the system reject that request (step 2).
 1. `node tools/money/robot.mjs queue "<scratchpad>/robot-queue"`: prints what waits as JSON (proofs of payments waiting for a
    check, death certificates of open support requests, open pairs in Possible doubles in To do) and saves each picture there, named by
    its number (P-0101.jpg, C-0003.pdf). Use a folder in the scratchpad; never the repository (`robot-queue/` is git-ignored as a
@@ -122,15 +123,25 @@ There is no AI inside the app: you are the reader. Suggestions only: you never c
    - Payment proof: `amount` (number), `date` (YYYY-MM-DD), `reference` (as printed, up to 60 characters), `payer` (up to 60).
    - Death certificate: `idNumber` (13 digits; the app keeps only the last 4 and a hash), `names`, `surname`, `certNo`,
      `dateOfDeath`. Nothing else from the certificate.
+   - **Names (2.17.0, strict).** `surname` is the certificate's surname line and `names` its first names line, each exactly as
+     printed (spelling, order, every name). Never correct them towards the family list, never swap them, never guess a blurred
+     letter. The server compares them with the family list: the same surname and at least one of the list's first names (one typing
+     slip allowed in a word of more than 3 letters: "Florence" and "Florra" do not match). A clear mismatch read with `high`
+     confidence makes the **system reject** the request (only while it waits for its first check; never an approved or paid one)
+     and the member is told why and may report again. So `high` only when both lines are sharp and you are sure of every letter;
+     `medium` or `low` when anything is unclear: then it is only a flag for the admins. A full admin can re-open a request that was
+     misread, and a different full admin approves it.
 3. `node tools/money/robot.mjs suggest suggestions.json` (a list of `{ kind, no, fields, confidence, notes }`). The admin's card
    then shows "Robot read: R150 · 3 Dec · ref BP-0042 (high)", in red where it differs from what was captured; the approve form
-   fills the empty names and certificate number boxes and says whether the ID typed matches the one you read.
+   fills the empty surname, first names and certificate number boxes and says whether the ID typed matches the one you read. For a
+   certificate it prints the name check: "Names match", "flagged for the admins", or "the name check rejected it".
 4. Doubles: for each pair, compare the two proofs, times, references, items and the statement lines in the queue, then
    `node tools/money/robot.mjs note notes.json` (`[{ "pair": "P-0101+P-0102", "text": "...", "verdict": "same-money" | "both-real" |
    "unsure" }]`, text up to 400 characters, no names). Say what you compared. `unsure` is a fine answer. The pair stays on the
    Possible doubles list (To do) until an admin decides.
 5. Delete the queue folder. Tell the owner in a few lines: how many read, how many differ from what was captured (payment
-   numbers only), how many pairs noted and with which verdict. Never confirm anything, and never say a payment "is fine".
+   numbers only), how many certificates the name check rejected or flagged (request numbers only), how many pairs noted and with
+   which verdict. Never confirm anything, and never say a payment "is fine".
 
 ## 7. Telling the owner and the admins
 - Owner: a few short lines. How many recorded (payment numbers), how many to check, how much money that is, and the honest

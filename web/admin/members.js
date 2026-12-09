@@ -10,7 +10,7 @@ import { PZ, S, $, sp, full, superAdmin } from './state.js';
 import { superHtml, superWire } from './super.js';
 import { loading, view, backFind, backMoney, roster, busy, toast, kv, run, twoStep, empty, runBg, sameSlipMsg } from './shell.js';
 import { findCounts } from './adminnav.js';
-import { slipLink, personSheet, askText, askSure, recDeps, fileForUpload } from './todoitems.js';
+import { slipLink, personSheet, askText, askSure, recDeps, fileForUpload, nameRejection } from './todoitems.js';
 
 /* ---------- find and member page ---------- */
 const FILTERS = [['fee', 'Fee not paid'], ['nofam', 'No family list'], ['paused', 'Paused'], ['hold', 'On hold'], ['waiting', 'Waiting list']];
@@ -109,6 +109,16 @@ function undoneHtml(p) {
   if (p.undonePair) return `${who}<br><span class="muted">Undone as a double of ${esc(p.undonePair)}. If it was real money, record a new payment.</span>`;
   return `${who}<br><button class="btn alt" type="button" data-reopen="${esc(p.no)}">Re-open: back to To do</button>`;
 }
+/**
+ * One support request on the member page. One the name check rejected (2.17.0) says so, with what was compared and, for full
+ * admins, "Re-open: the certificate was misread" (adminNameRejection; a different full admin must approve it later).
+ */
+function reqLine(r) {
+  const named = r.status === 'rejected' && r.rejectedFor === 'name-mismatch';
+  const head = `<p><b>${esc(r.no)}</b> · ${esc(r.person)} · ${esc(named ? 'Rejected: name does not match' : sc(r.status))}${slipLink(r)}`;
+  if (!named) return head + (r.nameReopened ? `<br><span class="muted">Re-opened after the name check by ${esc(r.nameReopened.by)}: ${esc(r.nameReopened.reason)}</span>` : '') + '</p>';
+  return `${head}<br><span class="muted">${esc((r.nameCheck && r.nameCheck.text) || '')}${r.rejectedBy ? ' Rejected by ' + esc(r.rejectedBy) + '.' : ''}</span>${full() ? `<br><button class="btn alt" type="button" data-reqreopen="${esc(r.no)}">Re-open: the certificate was misread</button>` : ''}</p>`;
+}
 export async function memberView(bp) {
   view(`<section>${backFind()}<h1>${esc(bp)}</h1>${loading()}</section>`);
   busy(true);
@@ -144,7 +154,7 @@ export async function memberView(bp) {
       <details class="card fold"><summary><h2>Let member add</h2></summary><p class="muted">Opens their family list on the member page for 7 days, so they can add people themselves (as with the old family form).${m.familyOpenUntil && m.familyOpenUntil.toMillis && m.familyOpenUntil.toMillis() > Date.now() ? ` Open now until ${esc(fmtDate(m.familyOpenUntil))}.` : ''}</p><button class="btn alt" type="button" id="al-go">Allow 7 days</button><div id="al-out"></div></details></div>
     ${full() && m.status === 'left' && (Number(m.credit) > 0 || m.refund) ? refundHtml(m) : ''}
     ${superAdmin() ? superHtml(m, pays) : ''}
-    ${reqs.length ? `<h2 class="sec">Support requests</h2><div class="card">${reqs.map((r) => `<p><b>${esc(r.no)}</b> · ${esc(r.person)} · ${esc(sc(r.status))}${slipLink(r)}</p>`).join('')}</div>` : ''}
+    ${reqs.length ? `<h2 class="sec">Support requests</h2><div class="card">${reqs.map(reqLine).join('')}</div>` : ''}
     ${(m.creditLog || []).length ? `<div class="fin"><h2 class="sec">Credit history (now ${R(m.credit || 0)})</h2><div class="card">${(m.creditLog || []).slice().reverse().map((c) => `<p><b>${c.amount < 0 ? '−' : '+'}${R(Math.abs(c.amount))}</b> · ${esc(c.reason)}${c.ref ? ' · ' + esc(c.ref) : ''}<br><span class="muted">${esc(c.by || '')} · ${esc(fmtDate(c.at))}</span></p>`).join('')}</div></div>` : ''}
     <div class="fin">
       <details class="card fold fin"><summary><h2>Credit (correct)</h2></summary><p class="muted"><b>Money they paid that is not in the app</b> (paid ahead, paid twice, or more than was recorded) is recorded as a payment with its proof: a different admin confirms it, and the extra is kept as their credit.</p><button class="btn" type="button" id="cr-pay">Record it as a payment</button><p class="muted" style="margin-top:12px">Take credit off only to correct credit added by mistake. Credit pays open contributions by itself: never take it off to pay one. A different full admin confirms it.</p><input type="hidden" id="cr-d" value="-1"><p class="muted" id="cr-h" style="margin:8px 0 0">Current credit: ${R(m.credit || 0)}.</p><label for="cr-a" id="cr-al">Amount to take off (R)</label><input id="cr-a" inputmode="numeric"><label for="cr-f" id="cr-fl">Payment number (optional)</label><input id="cr-f" placeholder="Optional"><label for="cr-r">Why</label><input id="cr-r" placeholder="e.g. Added by mistake"><button class="btn bad" type="button" id="cr-go">Take credit off</button></details>
@@ -214,6 +224,7 @@ export async function memberView(bp) {
     if (!why) return;
     run('adminReopenPayment', { no, reason: why }, 'Saving…').then(() => { toast(`${no} is back in Payments to check. A different admin confirms it.`, 'ok'); again(); }, (e) => toast(e.message, 'err'));
   }; });
+  $('app').querySelectorAll('[data-reqreopen]').forEach((b) => { b.onclick = () => nameRejection(b.dataset.reqreopen, 'reopen', again); });
   if (superAdmin()) superWire(bp, pays, again);
   const rf = $('rec-fold');
   if (rf) rf.ontoggle = () => { if (rf.open && !rf.dataset.on) { rf.dataset.on = '1'; recordForm($('rec-box'), { bp, save: (d) => run('adminRecordCash', d, 'Saving…'), done: (r) => { toast(`${r.payNo} saved. Another admin (not you) confirms it.`); setTimeout(again, 1500); } }, recDeps); } };

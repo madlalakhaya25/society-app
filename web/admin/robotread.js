@@ -29,10 +29,21 @@ export function robotPayDiffs(rr, pay) {
   return out;
 }
 
-/** What the robot read on a certificate for the approve form's boxes: { cn: names and surname, cno: certificate number }. */
+/** What the robot read on a certificate for the approve form's boxes: { cs: surname, cn: first names, cno: certificate number }. */
 export function robotReqFill(rr) {
-  if (!rr) return { cn: '', cno: '' };
-  return { cn: [rr.names, rr.surname].filter(Boolean).join(' '), cno: rr.certNo || '' };
+  if (!rr) return { cs: '', cn: '', cno: '' };
+  return { cs: rr.surname || '', cn: rr.names || '', cno: rr.certNo || '' };
+}
+
+/**
+ * The name check on a request (2.17.0, nameCheck: kept by the server from the robot's read or an admin's "Rejected: name does not
+ * match") as lines for the card: { ok, lines }. "Names match" in green; otherwise the server's words in red ("Name does not
+ * match. List: … Certificate: …, …. The surname matches; no first name matches.") and, when the robot was not sure, the flag.
+ */
+export function nameCheckLines(nc) {
+  if (!nc || !nc.result) return null;
+  if (nc.result === 'match') return { ok: true, lines: ['Names match'] };
+  return { ok: false, lines: [nc.flag, nc.text].filter(Boolean) };
 }
 
 /** The same hash the server keeps for an ID number on a request (`${sid}|${id}`, SHA-256 hex): to compare without the number. */

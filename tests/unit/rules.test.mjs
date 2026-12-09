@@ -457,3 +457,69 @@ test('re-open an undone payment (2.15.0): a fresh check, the undo kept, money no
   assert.strictEqual(r.reopenUndone({ ...p, undonePair: 'P-0949' }, A, 'try', at).error, 'This was undone as a double of P-0949; record a new payment instead.');
   for (const st of ['confirmed', 'to-check', 'rejected']) assert.match(r.reopenUndone({ ...p, status: st }, A, 'try', at).error, /Only an undone payment/);
 });
+
+test('the name check on a death certificate (2.17.0): the surname and at least one first name, no more than one typing slip', () => {
+  const cert = (surname, names) => ({ surname, names });
+  // The owner's examples.
+  const florence = r.certNameCheck('Florence Simelane', cert('SIMELANE', 'ZILOILE FLORRA'));
+  assert.deepStrictEqual([florence.fits, florence.surname, florence.first], [false, true, 0], 'Florence and Florra are different names');
+  assert.strictEqual(r.nameCheckText(florence), 'Name does not match. List: Florence Simelane. Certificate: SIMELANE, ZILOILE FLORRA. The surname matches; no first name matches.');
+  assert.ok(r.certNameFits('Thandi Grace Mokoena', cert('MOKOENA', 'GRACE NOMSA')), 'one of the two first names is enough');
+  assert.ok(r.certNameFits('Thandi Grace Mokoena', cert('MOKOENA', 'THANDI GRACE')));
+  const wrong = r.certNameCheck('Thandi Grace Mokoena', cert('NKOSI', 'THANDI GRACE'));
+  assert.ok(!wrong.fits && !wrong.surname && wrong.first === 2, 'a wrong surname never fits');
+  assert.match(r.nameCheckText(wrong), /The surname does not match\.$/);
+  assert.strictEqual(r.nameCheckText(r.certNameCheck('Thandi Grace Mokoena', cert('MOKOENA', 'GRACE'))), 'Names match');
+  // Case, accents, hyphens and apostrophes do not count.
+  assert.ok(r.certNameFits('Zodwa Ndlovu-Khumalo', cert('NDLOVU KHUMALO', 'ZODWA')));
+  assert.ok(r.certNameFits('Zodwa Ndlovu-Khumalo', cert('NDLOVUKHUMALO', 'ZODWA')));
+  assert.ok(r.certNameFits("Nomsa N'wamitwa", cert('NWAMITWA', 'NOMSA')));
+  assert.ok(r.certNameFits('Rene Mabuza', cert('Mabuza', 'René')));
+  assert.ok(!r.certNameFits('Zodwa Ndlovu-Khumalo', cert('NDLOVU', 'ZODWA')), 'every part of a double surname');
+  // One typing slip in a word of more than 3 letters; never two, and never in a short word.
+  assert.ok(r.certNameFits('Ntombifuti Ngcamu', cert('NGCAMU', 'NTOMBIFUTHI NOMUSA')));
+  assert.ok(r.certNameFits('Sipho Mokoena', cert('MOKONA', 'SIPHO')), 'one letter missing in the surname');
+  assert.ok(!r.certNameFits('Sipho Mokoena', cert('MOKONE', 'SIPHO')), 'two changes are not a slip');
+  assert.ok(r.certNameFits('Lwazi Zulu', cert('ZULU', 'LWAZE THEMBA')), 'one letter different in a first name');
+  assert.ok(!r.certNameFits('Lwazi Zulu', cert('ZULU', 'LWANDE THEMBA')));
+  assert.ok(!r.certNameFits('Bo Dube', cert('DUBE', 'BA')), 'no slip in a short word');
+  // An initial is not a first name; a list with no first name, or a certificate read without one part, cannot be checked.
+  assert.strictEqual(r.certNameCheck('T Mokoena', cert('MOKOENA', 'THANDI')).incomplete, 'list');
+  assert.strictEqual(r.certNameCheck('Mokoena', cert('MOKOENA', 'THANDI')).incomplete, 'list');
+  assert.strictEqual(r.certNameCheck('Thandi Mokoena', cert('MOKOENA', '')).incomplete, 'certificate');
+  assert.match(r.nameCheckText(r.certNameCheck('Thandi Mokoena', cert('', 'THANDI'))), /^Name cannot be checked\./);
+  // One typed line: the last word is the surname.
+  assert.ok(r.certNameFits('Sihle Ngcobo', 'SIHLE VUSI NGCOBO'));
+  assert.ok(!r.certNameFits('Sihle Ngcobo', 'NGCOBO SIHLE'), 'the surname is the last word of one line');
+});
+
+test('the robot read and the name check: reject only a clear, sure mismatch on a request still waiting', () => {
+  const req = (x = {}) => ({ no: 'C-0009', status: 'pending', person: 'Florence Simelane', ...x });
+  const rr = (confidence, surname = 'SIMELANE', names = 'ZILOILE FLORRA') => ({ surname, names, confidence });
+  const high = r.robotNameCheck(req(), rr('high'));
+  assert.deepStrictEqual([high.reject, high.nameCheck.result, high.nameCheck.flag], [true, 'mismatch', undefined]);
+  assert.match(high.nameCheck.text, /^Name does not match\. List: Florence Simelane\. Certificate: SIMELANE, ZILOILE FLORRA\./);
+  for (const c of ['medium', 'low', undefined]) {
+    const x = r.robotNameCheck(req(), rr(c));
+    assert.deepStrictEqual([x.reject, x.nameCheck.result, x.nameCheck.flag], [false, 'mismatch', 'Name may not match — check the certificate'], String(c));
+  }
+  const ok = r.robotNameCheck(req(), rr('high', 'SIMELANE', 'FLORENCE ZILOILE'));
+  assert.deepStrictEqual([ok.reject, ok.nameCheck.result, ok.nameCheck.text], [false, 'match', 'Names match']);
+  const half = r.robotNameCheck(req(), rr('high', 'SIMELANE', ''));
+  assert.deepStrictEqual([half.reject, half.nameCheck.result], [false, 'unsure'], 'a read with no first names is only a flag');
+  // Never touched: approved, paid, disputed, rejected, approved once already, or re-opened after an earlier name check.
+  for (const x of [{ status: 'approved' }, { status: 'paid' }, { status: 'disputed' }, { status: 'rejected' }, { firstApproval: { by: 'Admin A' } }, { nameReopened: { by: 'Admin A' } }]) {
+    assert.strictEqual(r.robotNameCheck(req(x), rr('high')).reject, false, JSON.stringify(x));
+  }
+});
+
+test('the member sees why a request was not accepted for the name, and nothing more', () => {
+  const x = { no: 'C-0009', status: 'rejected', rejectedFor: r.NAME_MISMATCH, person: 'Made Up Person', rejectedBy: r.NAME_CHECK_BY };
+  const v = r.memberRequestView(x, null);
+  assert.deepStrictEqual([v.status, v.why], ['rejected', 'name']);
+  assert.ok(!JSON.stringify(v).includes('System'), 'not who rejected it');
+  assert.strictEqual(r.memberRequestView({ ...x, rejectedFor: null }, null).why, undefined);
+  assert.strictEqual(r.requestStatusText('rejected', x), r.NAME_MISMATCH_TEXT);
+  assert.strictEqual(r.NAME_MISMATCH_TEXT.replace('{no}', 'C-0009'), 'Your request C-0009 was not accepted. The name on the death certificate does not match the name on your family list. The members agreed that names must match, to prevent fraud. If you uploaded the wrong file, please report the death again with the correct certificate.');
+  assert.strictEqual(r.requestStatusText('rejected', {}), 'Not approved. An admin will contact you to explain.');
+});

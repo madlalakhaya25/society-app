@@ -251,7 +251,7 @@ export const requestStatus = onCall(async (req) => {
     fail('We could not match that request number and cellphone number.');
   }
   const x = r.data();
-  return { no, person: x.person, status: rules.requestStatusText(x.status), received: x.receivedAt?.toDate?.().toISOString() || '' };
+  return { no, person: x.person, status: rules.requestStatusText(x.status, x), received: x.receivedAt?.toDate?.().toISOString() || '' };
 });
 
 /**

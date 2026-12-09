@@ -2,6 +2,29 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.17.0] - 2026-12-09
+
+The name on a death certificate must match the name on the family list. The members agreed at the start to be strict on names, because the name is the only thing the society checks (there is no date of birth), to prevent fraud. The owner approved the rule and the wording on 9 December.
+
+### The rule
+- **Names match** when the surname on the family list is the surname on the certificate, **and** at least one of the first names on the list is among the first names on the certificate. Both first names is better; one is enough.
+- Capital letters, accents, hyphens and apostrophes do not count. A word of more than 3 letters may have one typing slip (one letter), no more: "Florence" and "Florra" are different names.
+- The same check is used everywhere: when Claude (the robot) reads a certificate, and when an admin approves.
+
+### Changed
+- **Approving a death.** The approve form now has two boxes, **Surname** and **First names**, as printed on the certificate (filled in from the robot's read, as before). If the names do not match, the request cannot be approved, by one admin or two: there is no "same person" tick for the name any more. "I checked with the member" stays for the other notes (the age on the ID, an ID number already on file). The message says what was compared: "Name does not match. List: … Certificate: …, …. The surname matches; no first name matches." (or "The surname does not match.").
+- **Rejected: name does not match.** A new choice under Status for a request that is still waiting: type the names from the certificate, and if they really do not match, the request is rejected with the name message for the member.
+- **The robot's read of a certificate.** The request card shows "Names match", or why the names may not match. When the robot is sure (high confidence) that the names do not match, and the request is still waiting for its first check, the system rejects it ("System (name check)", with the names as read, and a line in the log). When it is not sure, the request is only flagged: "Name may not match — check the certificate". An approved, paid, disputed or already rejected request, one that has a first approval, and one an admin re-opened, are never rejected by the system. The robot still never approves anything.
+
+### Added
+- **To do > Support requests** shows each request the name check rejected, for full admins, until one of them looks at the certificate: **The robot read it right**, or **Re-open: the certificate was misread** (with a reason). A re-opened request goes back to waiting; the admin who re-opened it cannot approve it, a different full admin does, and the names typed then must still match. The member page (Find, then the member) shows these requests too, with Re-open. Every step is in the log.
+- **Members.** On Report a death > Your requests (and "Check a request with its number"), a request rejected for the name says: "Your request C-0009 was not accepted. The name on the death certificate does not match the name on your family list. The members agreed that names must match, to prevent fraud. If you uploaded the wrong file, please report the death again with the correct certificate." The member can report the same person again; the rejected request stays on record. Members cannot change the name at this stage.
+
+### Notes
+- The new member sentence has isiZulu, isiXhosa, Sesotho and Setswana drafts, for a first-language speaker to read.
+- The robot's routine (bank-statement-check), its tool (`tools/money/robot.mjs`) and the facts for posts say to read the surname and the first names exactly as printed and to give the confidence honestly.
+- Both saved copies of the sites are renewed.
+
 ## [2.16.0] - 2026-12-09
 
 Members now have 5 days to pay a death contribution, up from 2 days. Deaths already open get the 5 days too. The owner decided this on 9 December to ease the pressure on members.

@@ -11,7 +11,7 @@ import { esc, R } from './format.js';
 import { S, $, sp, full } from './state.js';
 import { view, busy, run, loadTodo, toast } from './shell.js';
 import { todoView, phoneClaim, selPay, decidePay, decideApp, doUndo, flushUndo, updateTitle } from './todo.js';
-import { openFile, decideCredit, sendCode, dismissCode, zoomToggle, closeLightbox, dblUndo, dblKeep, dblProof, takeOver, payoutAct, readProofFor, askSure, fileForUpload } from './todoitems.js';
+import { openFile, decideCredit, sendCode, dismissCode, zoomToggle, closeLightbox, dblUndo, dblKeep, dblProof, takeOver, payoutAct, readProofFor, askSure, fileForUpload, nameRejection } from './todoitems.js';
 import { takeShared, quickView, findView, memberView } from './members.js';
 import { reconcileView } from './moneycheck.js';
 import { callsView, logView, addView, adminsView } from './calls.js';
@@ -239,9 +239,11 @@ document.addEventListener('click', (ev) => {
   }
   if (d.req != null) {
     const i = Number(d.req), x = S.todo.requests[i], v = (id) => ($(id + i) ? $(id + i).value : undefined);
-    return run('adminUpdateRequest', { no: x.no, status: v('st') || x.status, phoned: $('ph' + i) ? $('ph' + i).checked : undefined, idNumber: v('id'), certName: v('cn'), certNo: v('cno'), reason: v('rs'), sameChecked: $('sc' + i) ? $('sc' + i).checked : undefined, note: v('nt') }, 'Saving…')
-      .then((r) => { toast(r.callId ? `Approved. Contribution ${r.callId} opened.` : r.second ? `First approval saved (${r.warns.length} ${r.warns.length === 1 ? 'warning' : 'warnings'}). A different full admin must approve it too.` : 'Saved'); if (r.callId) return callsView(); return todoView('requests'); }, (e) => toast(e.message, 'err'));
+    return run('adminUpdateRequest', { no: x.no, status: v('st') || x.status, phoned: $('ph' + i) ? $('ph' + i).checked : undefined, idNumber: v('id'), certSurname: v('cs'), certNames: v('cn'), certNo: v('cno'), reason: v('rs'), sameChecked: $('sc' + i) ? $('sc' + i).checked : undefined, note: v('nt') }, 'Saving…')
+      .then((r) => { toast(r.callId ? `Approved. Contribution ${r.callId} opened.` : r.second ? `First approval saved (${r.warns.length} ${r.warns.length === 1 ? 'warning' : 'warnings'}). A different full admin must approve it too.` : r.rejected ? `${x.no} rejected: name does not match. The member can report the death again.` : 'Saved'); if (r.callId) return callsView(); if (r.rejected) return loadTodo().then(() => todoView('requests')); return todoView('requests'); }, (e) => toast(e.message, 'err'));
   }
+  if (d.nameok) return nameRejection(d.nameok, 'agree');
+  if (d.namereopen) return nameRejection(d.namereopen, 'reopen');
   if (d.close) { pushNav({ v: 'close' }); return closeCallView(d.close); }
 });
 

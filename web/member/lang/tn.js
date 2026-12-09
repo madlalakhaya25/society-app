@@ -549,4 +549,6 @@ export default {
   "The family has been paid.": "Lelapa le setse le duetswe.",
   "Not approved. An admin will contact you to explain.": "Ga e a amogelwa. Motsamaisi o tla ikgolaganya le wena go tlhalosa.",
   "On hold. An admin will contact you.": "E emisitswe ka nakwana. Motsamaisi o tla ikgolaganya le wena.",
+  // 2.17.0: not accepted because the names do not match. Draft for first-language review.
+  "Your request {no} was not accepted. The name on the death certificate does not match the name on your family list. The members agreed that names must match, to prevent fraud. If you uploaded the wrong file, please report the death again with the correct certificate.": "Kopo ya gago {no} ga e a amogelwa. Leina le le mo setifikeiting sa loso ga le tshwane le leina le le mo lenaaneng la lelapa la gago. Maloko a dumalane gore maina a tshwanetse go tshwana, go thibela tsietso. Fa o tsentse faele e e phoso, tsweetswee bega loso gape ka setifikeiti se se siameng.",
 };

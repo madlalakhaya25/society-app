@@ -549,4 +549,6 @@ export default {
   "The family has been paid.": "Umndeni usukhokhelwe.",
   "Not approved. An admin will contact you to explain.": "Asivunyelwanga. Umphathi uzoxhumana nawe ukuze achaze.",
   "On hold. An admin will contact you.": "Kumisiwe okwesikhashana. Umphathi uzoxhumana nawe.",
+  // 2.17.0: not accepted because the names do not match. Draft for first-language review.
+  "Your request {no} was not accepted. The name on the death certificate does not match the name on your family list. The members agreed that names must match, to prevent fraud. If you uploaded the wrong file, please report the death again with the correct certificate.": "Isicelo sakho {no} asamukelwanga. Igama elisesitifiketini sokufa alifani negama elisohlwini lomndeni wakho. Amalungu avumelana ukuthi amagama kumele afane, ukuze kuvinjelwe ukukhwabanisa. Uma ufake ifayela elingalungile, sicela ubike ukufa futhi ngesitifiketi esifanele.",
 };
