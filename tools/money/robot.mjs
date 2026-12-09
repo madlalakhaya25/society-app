@@ -176,7 +176,7 @@ async function suggest(file) {
   for (const s of list(file, 'suggest')) {
     try {
       const r = await call('adminRobotSuggest', { kind: s.kind, no: s.no, fields: s.fields, confidence: s.confidence, notes: s.notes });
-      const name = r.held ? ` Names ${r.nameCheck === 'soft' ? 'may be the same person but do not match exactly' : 'do not match'}: on a name hold for the admins to phone the family.`
+      const name = r.held ? ` Names ${r.nameCheck === 'soft' ? 'are close but do not match exactly' : 'do not match'}: on a name hold for the admins to phone the family.`
         : r.nameCheck === 'match' ? ' Names match.' : r.nameCheck ? ` Name check: ${r.nameCheck} (the request was already on a hold or cleared by an admin).` : '';
       console.log(`${r.no}: saved for the admin who checks it.${name}${r.dropped ? ` Left out (not allowed): ${r.dropped.join(', ')}.` : ''}`);
     } catch (e) { console.log(`${s.no}: NOT saved: ${e.message}`); problems++; }

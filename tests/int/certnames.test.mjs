@@ -155,13 +155,13 @@ test('"Robot misread": names that match clear the hold, and that admin cannot gi
   assert.strictEqual((await doc(`requests/${no2}`)).status, 'approved');
 });
 
-test('names that may be the same person (a short form, swapped order, one part of a double surname) are held, never rejected', async () => {
+test('names that are close (a short form, swapped order, one part of a double surname) are held, never rejected', async () => {
   const no = await report('f8');
   const r = await read(no, 'TESTEIGHT', 'LERA', 'high');
   assert.deepStrictEqual([r.nameCheck, r.held], ['soft', true]);
   const x = await doc(`requests/${no}`);
-  assert.deepStrictEqual([x.status, x.nameCheck.flag, x.nameHold.result], ['pending', 'May be the same person — phone the family', 'soft']);
-  assert.match(x.nameHold.why, /^Names may be the same person, but do not match exactly \(a first name may be a short form of the other\)/);
+  assert.deepStrictEqual([x.status, x.nameCheck.flag, x.nameHold.result], ['pending', 'Names are close — check the certificate', 'soft']);
+  assert.match(x.nameHold.why, /^Names are close, but do not match exactly \(a first name may be a short form of the other\)/);
   assert.match(await errOf(B.call('adminUpdateRequest', approveData(no, 'TESTEIGHT', 'LERATO'))), /The names are on hold/, 'held means held, whatever the reason');
   assert.deepStrictEqual(await B.call('adminNameHold', hold(SID, no, 'misread', 'TESTEIGHT', 'LERATO')), { ok: true, cleared: true });
   assert.strictEqual((await doc(`requests/${no}`)).nameHold, null);

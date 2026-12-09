@@ -550,9 +550,10 @@ export default {
   "Not approved. An admin will contact you to explain.": "Ha ea amoheloa. Motsamaisi o tla ikopanya le uena ho hlalosa.",
   "On hold. An admin will contact you.": "E emisitsoe nakoana. Motsamaisi o tla ikopanya le uena.",
   // 2.17.0: the name check (holds, names that do not match, hints). Drafts for first-language review.
-  "We are checking the names on request {no}. An admin will phone you soon.": "Re hlahloba mabitso a kopo {no}. Motsamaisi o tla o letsetsa haufinyane.",
+  "We are checking the names on request {no}. The names on the death certificate must match your family list: the surname and at least one first name. An admin will phone you soon. If a wrong or unclear file was sent, please tell the admin. You can then send the right certificate.": "Re hlahloba mabitso a kopo {no}. Mabitso a setifikeiting sa lefu a tlameha ho tšoana le lethathamo la lelapa la hao: fane, le bonyane lebitso le le leng la pele. Motsamaisi o tla o letsetsa haufinyane. Haeba ho rometsoe faele e fosahetseng kapa e sa hlakang, ka kopo bolella motsamaisi. Joale o ka romela setifikeiti se nepahetseng.",
   "We are sorry for your loss.": "Re u tšelisa ka tahlehelo ea hao.",
-  "Request {no} could not be accepted. The name on the death certificate does not match the name on your family list.": "Kopo {no} ha ea khona ho amoheloa. Lebitso le setifikeiting sa lefu ha le tšoane le lebitso le lethathamong la lelapa la hao.",
+  "Request {no} could not be accepted because the name on the death certificate is not the same as the name on your family list.": "Kopo {no} ha ea khona ho amoheloa hobane lebitso le setifikeiting sa lefu ha le tšoane le lebitso le lethathamong la lelapa la hao.",
+  "We are sorry for your loss. Request {no} could not be accepted because the name on the death certificate is not the same as the name on your family list. If a wrong file was sent, you can report the death again with the right certificate. Questions? WhatsApp an admin.": "Re u tšelisa ka tahlehelo ea hao. Kopo {no} ha ea khona ho amoheloa hobane lebitso le setifikeiting sa lefu ha le tšoane le lebitso le lethathamong la lelapa la hao. Haeba ho rometsoe faele e fosahetseng, o ka tlaleha lefu hape ka setifikeiti se nepahetseng. Lipotso? Romella motsamaisi molaetsa ka WhatsApp.",
   "On your list: {name}": "Lethathamong la hao: {name}",
   "On the certificate (as we read it): {name}": "Setifikeiting (joalo ka ha re se balile): {name}",
   "The surname is different.": "Fane e fapane.",

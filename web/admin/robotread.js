@@ -46,6 +46,31 @@ export function nameCheckLines(nc) {
   return { ok: false, lines: [nc.flag, nc.text].filter(Boolean) };
 }
 
+/** Who holds a request when the robot's read did not match: the same words as rules.NAME_CHECK_BY on the server. */
+const NAME_CHECK_BY = 'System (name check)';
+/**
+ * A name hold (nameHold, 2.17.0) as one small comparison for the "Names to check" panel (2.17.1), so the mismatch is shown once:
+ *   { list, cert, parts: [{ ok, text }], close, robot }
+ * list: the name on the family list. cert: the certificate's names as read or typed, first names then surname. parts: the
+ * surname and the first names, each same or not (from the hold's diff, kept by the server). close: the server called the names
+ * close ('soft'); the admins still go by the certificate only. robot: the robot's confidence when the robot read it, else ''.
+ * The certificate always decides: nothing here changes what can be approved.
+ */
+export function nameHoldView(h, nc) {
+  if (!h) return null;
+  const cert = [h.certNames, h.certSurname].filter(Boolean).join(' ');
+  const close = h.result === 'soft';
+  const not = close ? 'close, not the same' : 'not the same';
+  let parts;
+  if (h.result === 'incomplete') parts = [{ ok: false, text: h.certSurname && h.certNames ? 'The family list needs a first name and a surname' : 'The certificate names were not read in full' }];
+  else {
+    const sameSurname = h.diff === 'first', sameFirst = h.diff === 'surname';
+    parts = [{ ok: sameSurname, text: `Surname: ${sameSurname ? 'same' : not}` }, { ok: sameFirst, text: `First names: ${sameFirst ? 'at least one the same' : close ? not : 'none the same'}` }];
+  }
+  const robot = h.by === NAME_CHECK_BY ? String((nc && nc.confidence) || 'low') : '';
+  return { list: h.list || '', cert: cert || '(no names read)', parts, close, robot };
+}
+
 /** The same hash the server keeps for an ID number on a request (`${sid}|${id}`, SHA-256 hex): to compare without the number. */
 export async function idHashFor(sid, id) {
   const d = String(id || '').replace(/\D/g, '');

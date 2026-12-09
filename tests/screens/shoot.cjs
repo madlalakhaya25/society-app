@@ -158,6 +158,19 @@ function audit() {
   await go(a, 'calls'); await a.waitForTimeout(800); await openFolds(a); await a.click('[data-close]'); await a.waitForTimeout(600); await shot(a, 'a-close-call');
   // Each To do list on its own (a row on To do opens it; the button at the end opens the next list).
   for (const [t, n] of [['approvals', 'family'], ['requests', 'support'], ['codes', 'codes'], ['credits', 'credits'], ['onward', 'onward']]) { await go(a, 'todo', { tab: t }); await a.waitForTimeout(600); await shot(a, 'a-todo-' + n); }
+  // 2.17.1: a request on a name hold shows the names once, in one "Names to check" panel: no separate robot flag or red name
+  // lines, one Phone button (inside the panel), and the two choices folded so the card stays short.
+  await go(a, 'todo', { tab: 'requests' }); await a.waitForTimeout(600);
+  const held = await a.evaluate(() => {
+    const c = [...document.querySelectorAll('.card')].find((e) => /^C-0009/.test((e.querySelector('h2') || {}).textContent || '')); if (!c) return null;
+    const txt = c.innerText;
+    return { panels: c.querySelectorAll('.namehold').length, certTimes: (txt.match(/ZODWA FLORRA/g) || []).length, redName: c.querySelectorAll('.namecheck').length,
+      flag: /Name may not match|Name does not match/.test(txt), phones: c.querySelectorAll('a[href^="tel:"]').length, folded: c.querySelectorAll('details.nhopt:not([open])').length,
+      boxes: [...c.querySelectorAll('input[id^="hs"],input[id^="hrs"]')].filter((e) => e.offsetParent).length, h: Math.round(c.getBoundingClientRect().height) };
+  });
+  console.log(`held request card: ${held ? held.h : '?'}px`);
+  if (!held || held.panels !== 1 || held.certTimes !== 1 || held.redName || held.flag || held.phones !== 1 || held.folded !== 2 || held.boxes) { payBad = true; console.log('NAME HOLD: expected one panel with the certificate names once, one Phone button and two folded choices; got ' + JSON.stringify(held)); }
+  else console.log('ok: name hold: the names shown once, one Phone button, two folded choices');
   // Possible doubles (money twice, people on two lists, possibly the same person): the pair side by side, then the undo
   // question (what changes, why, a screenshot).
   await go(a, 'todo', { tab: 'doubles' }); await a.waitForTimeout(700); await shot(a, 'a-todo-doubles');
