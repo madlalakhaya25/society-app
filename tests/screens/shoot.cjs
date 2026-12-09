@@ -166,7 +166,7 @@ function audit() {
     const txt = c.innerText;
     return { panels: c.querySelectorAll('.namehold').length, certTimes: (txt.match(/ZODWA FLORRA/g) || []).length, redName: c.querySelectorAll('.namecheck').length,
       flag: /Name may not match|Name does not match/.test(txt), phones: c.querySelectorAll('a[href^="tel:"]').length, folded: c.querySelectorAll('details.nhopt:not([open])').length,
-      boxes: [...c.querySelectorAll('input[id^="hs"],input[id^="hrs"]')].filter((e) => e.offsetParent).length, h: Math.round(c.getBoundingClientRect().height) };
+      boxes: [...c.querySelectorAll('input[id^="hs"],input[id^="hrs"]')].filter((e) => !e.closest('details:not([open])')).length, h: Math.round(c.getBoundingClientRect().height) };
   });
   console.log(`held request card: ${held ? held.h : '?'}px`);
   if (!held || held.panels !== 1 || held.certTimes !== 1 || held.redName || held.flag || held.phones !== 1 || held.folded !== 2 || held.boxes) { payBad = true; console.log('NAME HOLD: expected one panel with the certificate names once, one Phone button and two folded choices; got ' + JSON.stringify(held)); }
