@@ -82,9 +82,9 @@ test('SA ID numbers need a valid check digit', () => {
   assert.ok(!r.saIdOk('123'));
 });
 
-test('48-hour rule: only active members who joined before the call and have not paid', () => {
+test('hold rule (5 days): only active members who joined before the call and have not paid', () => {
   const now = Date.parse('2026-11-20T12:00:00Z');
-  const call = { id: 'L-0001', openedAt: '2026-11-17T12:00:00Z', due: '2026-11-19T12:00:00Z' };
+  const call = { id: 'L-0001', openedAt: '2026-11-14T12:00:00Z', due: '2026-11-19T12:00:00Z' };
   const ms = [
     { bp: 'BP-0001', status: 'active', joinedAt: '2026-10-01', calls: {} },
     { bp: 'BP-0002', status: 'active', joinedAt: '2026-10-01', calls: { 'L-0001': 'paid' } },
@@ -101,9 +101,9 @@ test('48-hour rule: only active members who joined before the call and have not 
   assert.deepStrictEqual(r.holdsDue(ms, [{ ...call, due: '2026-11-21T12:00:00Z' }], now), {});
 });
 
-test('48-hour rule: with the registration fee in use, only members who paid it owe the contribution (as in the admin counts)', () => {
+test('hold rule (5 days): with the registration fee in use, only members who paid it owe the contribution (as in the admin counts)', () => {
   const now = Date.parse('2026-12-01T19:00:00Z');
-  const call = { id: 'L-0001', openedAt: '2026-11-29T18:00:00Z', due: '2026-12-01T18:00:00Z' };
+  const call = { id: 'L-0001', openedAt: '2026-11-26T18:00:00Z', due: '2026-12-01T18:00:00Z' };
   const ms = [
     { bp: 'BP-0010', status: 'active', joinedAt: '2026-11-01', regFee: { status: 'paid' }, calls: {} },
     { bp: 'BP-0011', status: 'active', joinedAt: '2026-11-01', regFee: { status: 'unpaid', due: '2026-12-05' }, calls: {} },
@@ -114,6 +114,67 @@ test('48-hour rule: with the registration fee in use, only members who paid it o
   assert.deepStrictEqual(r.holdsDue(ms, [call], now, fee), { 'BP-0010': 'L-0001' });
   assert.deepStrictEqual(r.holdsDue(ms, [call], now, { regFee: 65, regFeeLive: false }), { 'BP-0010': 'L-0001', 'BP-0011': 'L-0001', 'BP-0012': 'L-0001' }, 'fee switched off: everyone active owes');
   assert.deepStrictEqual(r.holdsDue(ms, [call], Date.parse('2026-12-01T17:00:00Z'), fee), {}, 'not before the due time');
+});
+
+test('5 days to pay (2.16.0): one setting; a contribution opened with 48 hours gets the 5 days, only ever later', () => {
+  const H = 36e5, opened = Date.parse('2026-12-07T10:00:00Z');
+  assert.strictEqual(r.PAY_DAYS, 5);
+  assert.strictEqual(r.PAY_MS, 5 * 24 * H);
+  const old = { id: 'L-0007', openedAt: new Date(opened), due: new Date(opened + 48 * H) };
+  assert.strictEqual(r.callDue(old), opened + 120 * H, 'opened with 48 hours: due 5 days after it opened');
+  assert.strictEqual(r.callDue({ ...old, due: new Date(opened + 200 * H) }), opened + 200 * H, 'a later due time is kept, never made earlier');
+  assert.strictEqual(r.callDue({ id: 'L-0008', due: '2026-12-09T10:00:00Z' }), Date.parse('2026-12-09T10:00:00Z'), 'no opened date: the saved due time');
+  assert.strictEqual(r.callDue({ id: 'L-0009', openedAt: new Date(opened) }), 0, 'no due time saved: nobody goes on hold for it, as before');
+  // 3 days after it opened: under the old 48 hours BP-0001 would be on hold; now it is not due yet.
+  const ms = [{ bp: 'BP-0001', status: 'active', joinedAt: '2026-10-01', calls: {} }];
+  assert.deepStrictEqual(r.holdsDue(ms, [old], opened + 72 * H), {});
+  assert.deepStrictEqual(r.holdsDue(ms, [old], opened + 121 * H), { 'BP-0001': 'L-0007' });
+});
+
+test('5 days to pay: who owes a contribution given more time is still decided by its first due time (firstDue)', () => {
+  const H = 36e5, opened = Date.parse('2026-12-07T10:00:00Z');
+  const moved = { id: 'L-0007', openedAt: new Date(opened), due: new Date(opened + 120 * H), firstDue: new Date(opened + 48 * H) };
+  const joinedBetween = { bp: 'BP-0002', status: 'active', joinedAt: new Date(opened + 60 * H), calls: {} };
+  const joinedBefore = { bp: 'BP-0003', status: 'active', joinedAt: new Date(opened + 10 * H), calls: {} };
+  assert.strictEqual(r.joinBy(moved), opened + 48 * H);
+  assert.ok(!r.joinedInTime(joinedBetween, moved), 'joined after the first due time: does not start owing it');
+  assert.ok(r.joinedInTime(joinedBefore, moved));
+  assert.deepStrictEqual(r.holdsDue([joinedBetween, joinedBefore], [moved], opened + 121 * H), { 'BP-0003': 'L-0007' });
+  assert.ok(!r.owesAtClose(joinedBetween, moved));
+  // A new contribution, due after 5 days: someone who joins on day 3 owes it (they joined before it was due).
+  const fresh = { id: 'L-0010', openedAt: new Date(opened), due: new Date(opened + r.PAY_MS) };
+  assert.ok(r.joinedInTime(joinedBetween, fresh));
+});
+
+test('5 days to pay: a hold only for an open contribution that is not due yet ends; a hold for anything else stays', () => {
+  const H = 36e5, now = Date.parse('2026-12-09T12:00:00Z');
+  // L-0001 opened 7 days ago (past due even with 5 days); L-0002 opened 3 days ago with 48 hours (due in 2 days now).
+  const older = { id: 'L-0001', open: true, openedAt: new Date(now - 7 * 24 * H), due: new Date(now - 5 * 24 * H) };
+  const newer = { id: 'L-0002', open: true, openedAt: new Date(now - 72 * H), due: new Date(now - 24 * H) };
+  const calls = [older, newer];
+  const m = (bp, extra) => ({ bp, status: 'active', joinedAt: '2026-10-01', calls: { 'L-0001': 'paid' }, ...extra });
+  const onlyNewer = m('BP-0001', { onHold: { since: new Date(now - 20 * H), callId: 'L-0002' } });
+  assert.ok(r.holdEndsEarly(onlyNewer, calls, now), 'held only for L-0002, which is not due until 5 days after it opened');
+  const owesOlder = m('BP-0002', { calls: {}, onHold: { since: new Date(now - 4 * 24 * H), callId: 'L-0001' } });
+  assert.ok(!r.holdEndsEarly(owesOlder, calls, now), 'held for the older unpaid L-0001: stays on hold');
+  const heldNewerOwesOlder = m('BP-0003', { calls: {}, onHold: { since: new Date(now - 20 * H), callId: 'L-0002' } });
+  assert.ok(!r.holdEndsEarly(heldNewerOwesOlder, calls, now), 'also owes L-0001, past its due time: stays on hold');
+  const keptOwing = m('BP-0004', { arrears: { 'L-0000': { amount: 75 } }, onHold: { since: new Date(now - 20 * H), callId: 'L-0002' } });
+  assert.ok(!r.holdEndsEarly(keptOwing, calls, now), 'still owes a closed contribution kept owing: stays on hold');
+  assert.ok(r.holdEndsEarly({ ...keptOwing, calls: { ...keptOwing.calls, 'L-0000': 'paid' } }, calls, now), 'the kept-owing one is paid: nothing else keeps the hold');
+  const closedCall = m('BP-0005', { onHold: { since: new Date(now - 20 * H), callId: 'L-0099' } });
+  assert.ok(!r.holdEndsEarly(closedCall, calls, now), 'held for a contribution that is not open (for example after coming back): stays');
+  assert.ok(!r.holdEndsEarly(onlyNewer, calls, now + 3 * 24 * H), 'once L-0002 is past its 5 days, the hold is right');
+  assert.ok(!r.holdEndsEarly(m('BP-0006'), calls, now), 'not on hold: nothing to end');
+});
+
+test('the member pages say the same number of days to pay as the rule (rules.PAY_DAYS)', async () => {
+  const { readFileSync } = await import('node:fs');
+  const html = readFileSync(new URL('../../web/member/index.html', import.meta.url), 'utf8');
+  const said = [...html.matchAll(/contribution within (\d+) days|pays R75 within (\d+) days/g)].map((x) => Number(x[1] || x[2]));
+  assert.ok(said.length >= 2, 'the join and rules pages say how many days members have');
+  assert.deepStrictEqual([...new Set(said)], [r.PAY_DAYS]);
+  assert.doesNotMatch(html, /48 hours|within 2 days/);
 });
 
 test('death report review: a member on the waiting list is flagged for the admin', () => {

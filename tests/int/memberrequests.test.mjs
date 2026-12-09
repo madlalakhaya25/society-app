@@ -24,7 +24,7 @@ test.before(async () => {
     [`societies/${SID}/private/codes/members/BP-0002`]: { hash: await codeHash(SID, 'BP-0002', '4821') },
     [`societies/${SID}/requests/C-0001`]: req('C-0001', 'BP-0001', { status: 'approved', approvedAt: new Date('2026-12-02T08:00:00Z'), callId: 'L-0001' }),
     [`societies/${SID}/requests/C-0002`]: req('C-0002', 'BP-0002', { status: 'paid', paidAmount: 15000, paidAt: new Date('2026-12-05T08:00:00Z'), payout: { account: 'Sample Bank 1234567890' } }),
-    [`societies/${SID}/calls/L-0001`]: { id: 'L-0001', open: true, person: 'Made Up', amount: 75, openedAt: new Date('2026-12-02T08:00:00Z'), due: new Date('2026-12-04T08:00:00Z'), collected: 9000 },
+    [`societies/${SID}/calls/L-0001`]: { id: 'L-0001', open: true, person: 'Made Up', amount: 75, openedAt: new Date('2026-12-02T08:00:00Z'), due: new Date('2026-12-07T08:00:00Z'), collected: 9000 }, // 5 days to pay
     [`societies/${SID}/admins/${ADMIN}`]: { email: ADMIN, name: 'Full', role: 'full', popia: { version: '2026-11' } },
     [`societies/${OTHER}`]: { name: 'Other society', popiaVersion: '2026-11' },
     [`societies/${OTHER}/requests/C-0001`]: req('C-0001', 'BP-0001'),
@@ -42,7 +42,7 @@ test('a member sees only their own requests, with only the safe fields', async (
   // Asking for another member's BP number or another society changes nothing: the token decides.
   const r = await a.call('memberRequests', { sid: OTHER, bp: 'BP-0002', no: 'C-0002' });
   assert.deepStrictEqual(r.requests.map((x) => x.no), ['C-0001']);
-  assert.deepStrictEqual(r.requests[0], { no: 'C-0001', status: 'approved', person: 'Person1', received: '2026-12-01T08:00:00.000Z', checked: '2026-12-02T08:00:00.000Z', due: '2026-12-04T08:00:00.000Z', paid: '', amount: 0 });
+  assert.deepStrictEqual(r.requests[0], { no: 'C-0001', status: 'approved', person: 'Person1', received: '2026-12-01T08:00:00.000Z', checked: '2026-12-02T08:00:00.000Z', due: '2026-12-07T08:00:00.000Z', paid: '', amount: 0 });
   const text = JSON.stringify(r);
   for (const secret of ['0086', 'hash-made-up', '0829990001', '0829990002', 'B7654321', 'Certname', 'Madeupsurname', 'phoned', '9000', 'C-0002']) assert.ok(!text.includes(secret), `left out: ${secret}`);
   const b = await signIn('BP-0002', '0821110002');

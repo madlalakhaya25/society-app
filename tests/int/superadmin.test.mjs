@@ -21,7 +21,7 @@ test.before(async () => {
     [`societies/${SID}/admins/${E.c}`]: { email: E.c, name: 'Admin C', role: 'limited', super: true }, // a limited admin is never super
     [`societies/${SID}/members/BP-0001`]: member(1),
     [`societies/${SID}/members/BP-0002`]: member(2),
-    [`societies/${SID}/calls/L-0001`]: { id: 'L-0001', amount: 75, open: true, person: 'Made Up Person', openedAt: new Date('2026-11-30'), due: new Date(Date.now() + 48 * 36e5) },
+    [`societies/${SID}/calls/L-0001`]: { id: 'L-0001', amount: 75, open: true, person: 'Made Up Person', openedAt: new Date('2026-11-30'), due: new Date(Date.now() + 5 * 864e5) },
   });
   const signIn = async (who, email) => { who.asAdmin(await adminToken(email)); await who.call('adminActivate', {}); await who.call('adminAcceptPopia', { sid: SID, agree: true }); };
   await signIn(S, E.s); await signIn(A, E.a); await signIn(C, E.c);

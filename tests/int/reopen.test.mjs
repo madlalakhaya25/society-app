@@ -34,7 +34,7 @@ test.before(async () => {
     [`societies/${SID}/private/codes/members/BP-0001`]: { hash: await codeHash(SID, 'BP-0001', '1234') },
     // BP-0002: two payments ahead of R75 confirmed before 2.6.0; P-0004 is the same money as P-0003 (undone as a double below).
     [`societies/${SID}/members/BP-0002`]: member(2, { credit: 150 }),
-    [`societies/${SID}/calls/L-0001`]: { id: 'L-0001', amount: 75, open: true, person: 'Made Up Person', openedAt: new Date('2026-11-30'), due: new Date(Date.now() + 48 * 36e5) },
+    [`societies/${SID}/calls/L-0001`]: { id: 'L-0001', amount: 75, open: true, person: 'Made Up Person', openedAt: new Date('2026-11-30'), due: new Date(Date.now() + 5 * 864e5) },
     // BP-0001 paid R75 for L-0001; the slip shows R150 (L-0001 and one ahead), which is found only after it was confirmed.
     [`societies/${SID}/payments/P-0001`]: { no: 'P-0001', bp: 'BP-0001', amount: 75, items: ['L-0001'], status: 'to-check', paidOn: '2026-12-01', method: 'EFT', receivedAt: new Date(Date.now() - 36e5) },
     [`societies/${SID}/payments/P-0003`]: confirmed('P-0003', { fileHash: 'same-slip' }),

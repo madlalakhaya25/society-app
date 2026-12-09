@@ -40,7 +40,7 @@ Nov 26, 2026 · @Khaya Madlala
 
 ## 4. The contribution and how it is shared
 
-4.1 When a death is approved, **every fully active member contributes R75** within 2 days. Members pay into the society's bank account with their BP number as the reference, or from credit they paid in advance. Members who deposit cash add the bank's cash-deposit fee.
+4.1 When a death is approved, **every fully active member contributes R75** within 5 days. Members pay into the society's bank account with their BP number as the reference, or from credit they paid in advance. Members who deposit cash add the bank's cash-deposit fee.
 
 4.2 The money collected for each death is shared in this order:
 
@@ -93,7 +93,7 @@ Nov 26, 2026 · @Khaya Madlala
 
 7.1 **Late joining fee.** A member who has not paid the joining fee after 7 days is paused. A paused member's family does not receive the helping hand until the fee is paid.
 
-7.2 **Missed contributions.** Every member supports every family, every time. A member who does not pay a contribution within the 2 days is reminded once. If it is still not paid within 7 days, the member is removed and another person may take the place. Contributions already paid are not refunded, because they went to other families.
+7.2 **Missed contributions.** Every member supports every family, every time. A member who does not pay a contribution within the 5 days is reminded once. If it is still not paid within 7 days, the member is removed and another person may take the place. Contributions already paid are not refunded, because they went to other families.
 
 7.3 **After receiving the helping hand.** A member whose family received the helping hand has been carried by everyone else, and must carry others in turn. That member may not leave, and must keep paying every contribution, for at least 24 months after the payment. A member who leaves or stops paying in that time is removed, and agrees to pay back to the group R75 for each contribution called during the rest of that period, which the society may claim as a debt.
 

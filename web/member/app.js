@@ -138,7 +138,8 @@ function readFile(pre) {
 let ACCT = null; // { calls, payments } for the signed-in member
 /** A member who joined after a contribution was due does not owe it (the same rule the server uses). */
 const msOf = (v) => (v && v.toMillis ? v.toMillis() : v && v.$date ? Date.parse(v.$date) || 0 : v ? Date.parse(v) || 0 : 0);
-const joinedInTime = (c) => { const due = msOf(c.due), j = msOf(ME && ME.joinedAt); return !due || !j || j < due; };
+// The due time a contribution had when it opened decides who owes it (firstDue when it was given more time later, 2.16.0).
+const joinedInTime = (c) => { const due = msOf(c.firstDue || c.due), j = msOf(ME && ME.joinedAt); return !due || !j || j < due; };
 async function loadAcct() {
   const [calls, mine] = await Promise.all([
     getDocs(query(collection(db, `societies/${SID}/calls`), where('open', '==', true))),

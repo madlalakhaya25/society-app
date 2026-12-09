@@ -568,23 +568,49 @@ function saIdOk(id) {
 }
 
 /**
+ * How long members have to pay a death contribution: 5 days (the owner's decision of 9 Dec 2026, up from 2 days, 48 hours).
+ * The one place it is set. A new contribution is due PAY_DAYS after it opens, the hold check uses it (callDue), and the
+ * member pages say "within 5 days" (a unit test checks that they match this number).
+ */
+const PAY_DAYS = 5;
+const PAY_MS = PAY_DAYS * DAY;
+
+/**
+ * When an open contribution must be paid by: PAY_DAYS after it opened, but never earlier than the due time saved on it. So a
+ * contribution opened while members had 48 hours gets the 5 days too (2.16.0), and a later change can only give more time.
+ * Returns ms, or 0 when it has no due time saved (as before: no due time, nobody goes on hold for it).
+ */
+function callDue(call) {
+  const saved = toMs(call && call.due), opened = toMs(call && call.openedAt);
+  return saved ? Math.max(saved, opened ? opened + PAY_MS : 0) : 0;
+}
+
+/**
+ * The due time that decides who owes a contribution: the one it had when it opened. A contribution given more time later
+ * (2.16.0) keeps its first due time as firstDue, so members who joined after that do not start owing it.
+ */
+function joinBy(call) {
+  return toMs(call && (call.firstDue || call.due));
+}
+
+/**
  * Only members who joined before a contribution was due owe it (decided 2 Dec): someone who joins after the due time does not.
  * With no due time or no join date, they owe it.
  */
 function joinedInTime(member, call) {
-  const due = toMs(call && call.due), joined = toMs(member && member.joinedAt);
+  const due = joinBy(call), joined = toMs(member && member.joinedAt);
   return !due || !joined || joined < due;
 }
 
 /**
  * A member owes a call when they are active and (while the registration fee is in use) have paid the registration fee, also when
  * they joined after it opened (but before it was due): the same members the admins' counts and reminders use (decided 1 and 2 Dec).
- * Returns { bp: callId } for members to put on hold.
+ * Nobody goes on hold before callDue (PAY_DAYS after it opened). Returns { bp: callId } for members to put on hold.
  */
 function holdsDue(members, openCalls, now, society = {}) {
   const out = {};
   openCalls.forEach((c) => {
-    const due = toMs(c.due);
+    const due = callDue(c);
     if (!due || now < due) return;
     members.forEach((m) => {
       if (m.status !== 'active' || (m.calls || {})[c.id] || out[m.bp]) return;
@@ -594,6 +620,21 @@ function holdsDue(members, openCalls, now, society = {}) {
     });
   });
   return out;
+}
+
+/**
+ * Should this member's hold end because the contribution it is for is not due yet (2.16.0: members now have PAY_DAYS days, so a
+ * hold put on after 48 hours comes off)? Only when the hold is for an open contribution in openCalls that is not paid and whose
+ * due time (callDue) has not come, and nothing else would keep them on hold: no other open contribution past its due time that
+ * they owe, and nothing kept owing from a closed contribution. A hold for any other reason stays.
+ */
+function holdEndsEarly(member, openCalls, now, society = {}) {
+  const h = member && member.onHold, paid = (member && member.calls) || {};
+  const c = h && (openCalls || []).find((x) => x.id === h.callId);
+  if (!c || paid[c.id] || !callDue(c) || now >= callDue(c)) return false;
+  if (Object.keys(member.arrears || {}).some((id) => !paid[id])) return false; // kept owing a closed contribution
+  const { onHold, ...free } = member;
+  return !holdsDue([free], openCalls, now, society)[member.bp];
 }
 
 /**
@@ -644,4 +685,4 @@ function thanksLink(societyName, member, payment) {
  *  that still has 'sunrise' saved gets Shweshwe navy (ui.js), and it can no longer be chosen. */
 export const LOOKS = ['shweshwe', 'shweshwe-gold', 'night'];
 export { pairKey, LIVE, CLAIM_MIN, claimEnd, claimState, claimBlock, SECOND_DAYS, aheadNow, secondPayments, doubleStops, doubleStopText };
-export { undoPlan, oldPlan, reopenUndone, whenMs, possibleDoubles, sameSlip, doubleOf, doubleNote, DOUBLE_DAYS, joinedInTime, owesAtClose, feeInUse, regPaid, sameAdmin, confirmBlock, proofAddBlock, isPaused, regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestReview, certNameFits, deathReason, requestStatusText, memberRequestView, similarName, toMs, advanceCount, advanceRoom, creditRoom, overLimitNote, defaultItems, planFor, MAX_ADVANCE, allocate, ROUND, amountNote, fullyActive, saIdOk, holdsDue, thanksLink, missedWhileAway };
+export { undoPlan, oldPlan, reopenUndone, whenMs, possibleDoubles, sameSlip, doubleOf, doubleNote, DOUBLE_DAYS, PAY_DAYS, PAY_MS, callDue, joinBy, holdEndsEarly, joinedInTime, owesAtClose, feeInUse, regPaid, sameAdmin, confirmBlock, proofAddBlock, isPaused, regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestReview, certNameFits, deathReason, requestStatusText, memberRequestView, similarName, toMs, advanceCount, advanceRoom, creditRoom, overLimitNote, defaultItems, planFor, MAX_ADVANCE, allocate, ROUND, amountNote, fullyActive, saIdOk, holdsDue, thanksLink, missedWhileAway };

@@ -18,7 +18,7 @@ test.before(async () => {
     [`societies/${SID}/members/BP-0001`]: { bp: 'BP-0001', name: 'Member1', surname: 'Fixtest', cell: '0821250001', status: 'active', joinedAt: new Date('2026-10-01'),
       regFee: { status: 'paid' }, popia: { version: '2026-11' }, calls: {}, family: [] },
     [`societies/${SID}/private/codes/members/BP-0001`]: { hash: await codeHash(SID, 'BP-0001', '1234') },
-    [`societies/${SID}/calls/L-0001`]: { id: 'L-0001', amount: 75, open: true, person: 'New Person', openedAt: new Date('2026-11-30'), due: new Date(Date.now() + 48 * 36e5) },
+    [`societies/${SID}/calls/L-0001`]: { id: 'L-0001', amount: 75, open: true, person: 'New Person', openedAt: new Date('2026-11-30'), due: new Date(Date.now() + 5 * 864e5) },
     [`societies/${SID}/private/counters`]: { nextPay: 0 },
   });
   for (const [c, e] of [[A, E.a], [B, E.b]]) { c.asAdmin(await adminToken(e)); await c.call('adminActivate', {}); await c.call('adminAcceptPopia', { sid: SID, agree: true }); }

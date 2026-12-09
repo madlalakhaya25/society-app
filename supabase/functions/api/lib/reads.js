@@ -48,7 +48,7 @@ export async function canRead(token, path, data, cache = {}) {
 }
 
 /** What a member's app needs from a contribution call: nothing about who paid, who was reminded or how much was collected. */
-const MEMBER_CALL_FIELDS = ['id', 'person', 'amount', 'open', 'openedAt', 'due'];
+const MEMBER_CALL_FIELDS = ['id', 'person', 'amount', 'open', 'openedAt', 'due', 'firstDue'];
 /**
  * Fields never sent to a browser: PINs to anyone; to members, everything about a call except what they must pay, the society's
  * admin emails, and what Claude (the robot) read from their proof (robotRead, 2.8.0: a help for the admins only). Members never read requests here.
