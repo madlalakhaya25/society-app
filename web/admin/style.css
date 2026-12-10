@@ -455,6 +455,8 @@ html.ic .msg.warn.dbl::before{left:12px;top:9px;width:20px;height:20px}
 .nhdis{margin:8px 0}
 /* The red "Name hold" label beside a held request's title and on the Support requests row (2.18.0). */
 .pill{display:inline-block;vertical-align:middle;margin-left:4px;padding:2px 8px;border-radius:999px;background:var(--bad);color:var(--card);font-size:var(--fs-small);font-weight:800;line-height:1.4;white-space:nowrap}
+/* On the To do list the pill starts the small line under the label, so the label itself stays on one line at 320px. */
+.tl small .pill{margin:0 4px 0 0}
 .kv .kvbad{color:var(--bad-ink);font-weight:700}
 .checks li.top{font-weight:800}
 .msg.lockln{margin-top:8px;padding-top:8px;padding-bottom:8px;font-size:var(--fs-small)}
