@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 
 const root = new URL('../../', import.meta.url);
 const read = (p) => readFileSync(new URL(p, root), 'utf8');
-for (const f of ['reconcile.js', 'slipfacts.js', 'fmt.js']) {
+for (const f of ['reconcile.js', 'slipfacts.js', 'fmt.js', 'names.js']) {
   test(`web/admin/${f} and the server's lib/${f} are the same`, () => {
     assert.strictEqual(read(`supabase/functions/api/lib/${f}`), read(`web/admin/${f}`), `copy web/admin/${f} to supabase/functions/api/lib/${f}`);
   });
@@ -15,4 +15,9 @@ for (const f of ['reconcile.js', 'slipfacts.js', 'fmt.js']) {
 // Dates and amounts read the same on both sites (fmt.js, 2.14.0).
 test('the member and admin sites have the same fmt.js', () => {
   assert.strictEqual(read('web/admin/fmt.js'), read('web/member/fmt.js'), 'copy web/member/fmt.js to web/admin/fmt.js');
+});
+
+// The name check (2.18.0, names.js): the words the admin and member pages mark are marked by the server's own rule.
+test('the member and admin sites have the same names.js', () => {
+  assert.strictEqual(read('web/member/names.js'), read('web/admin/names.js'), 'copy web/admin/names.js to web/member/names.js');
 });

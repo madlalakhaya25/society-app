@@ -241,6 +241,26 @@ body.in .only-out,body:not(.in) .only-in{display:none!important}
 .steps li.done i{background:var(--ok)}
 .steps li.now i{background:var(--accent);box-shadow:0 0 0 5px var(--tic-bg)}
 .steps li.done::before,.steps li.now::before{background:var(--ok)}
+/* A request on a name hold (2.18.0): "Checked" is held, with a gold "!", and the line up to it is done. */
+.steps li.held{color:var(--warn)}
+.steps li.held::before{background:var(--ok)}
+.steps li.held i{background:var(--gold);color:var(--card);font-style:normal;font-size:13px;font-weight:800;line-height:20px;text-align:center}
+.trk .th .chip{margin-left:4px;vertical-align:middle}
+.msg.heldmsg{margin:8px 0}
+.namecmp{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}
+.namecmp p{margin:0;padding:8px 12px;border:1px solid var(--card-line);border-radius:var(--r-s);background:var(--card);overflow-wrap:anywhere}
+.namecmp small{display:block;font-size:var(--fs-small);color:var(--muted)}
+.namecmp b{color:var(--navy)}
+/* Report a death, step 2 (2.18.0): check the names before the upload, then "I checked". */
+.namechk{margin:24px 0 0;padding:12px 16px;border:1px solid var(--info-line);border-radius:var(--r-s);background:var(--info-bg)}
+.namechk .nct{margin:0 0 8px;font-weight:800;color:var(--navy)}
+.namechk .hint{margin:0 0 4px}
+.namechk .ncname{margin:0 0 8px;font-size:var(--fs-h2);font-weight:800;letter-spacing:.02em;color:var(--navy);overflow-wrap:anywhere}
+.namechk .ncrules{margin:4px 0 8px}
+#rep-namesok-l{margin-top:16px}
+/* Home (2.18.0): a request on a name hold, under the money card. */
+.msg.homehold{margin:0 0 8px}
+.homehold-go{width:100%;margin:0 0 16px}
 
 /* Pay */
 /* 2.14.0: "Total to pay" is a plain soft grey box with a thin line; the bank details a plain box inside the card. */

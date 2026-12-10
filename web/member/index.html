@@ -286,7 +286,14 @@
         <div class="hide" id="rep-other" style="margin-top:12px"><label for="rep-dod" class="sr">Choose the date</label><input id="rep-dod" type="date"></div>
         <div class="echo" id="rep-echo" aria-live="polite"></div>
       </fieldset>
-      <p class="hint namehint" id="rep-namehint"></p>
+      <div class="namechk" id="rep-namechk">
+        <p class="nct">Check the certificate before you upload</p>
+        <p class="hint">On your family list:</p>
+        <p class="ncname" id="rep-ncname"></p>
+        <ul class="il ncrules" id="rep-ncrules"></ul>
+        <p class="hint">If the names are different, talk to an admin before you upload.</p>
+      </div>
+      <label class="check" id="rep-namesok-l"><input type="checkbox" id="rep-namesok"><span>I checked: the names on the certificate are the same</span></label>
       <div class="field">
         <span class="lbl" id="rep-l">Death certificate</span>
         <p class="hint">A clear photo of the whole certificate, or a PDF.</p>

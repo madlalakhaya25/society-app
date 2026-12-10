@@ -570,8 +570,15 @@ test('a new death certificate (2.17.2): the old file and everything about it go 
 });
 
 test('the member sees a name hold, and why a request was not accepted for the names, and nothing more', () => {
-  const held = r.memberRequestView({ no: 'C-0009', status: 'pending', person: 'Made Up Person', nameHold: { by: r.NAME_CHECK_BY, list: 'Made Up Person' } }, null);
-  assert.deepStrictEqual([held.status, held.why, held.listName], ['pending', 'name-hold', undefined], 'while held: no names yet');
+  // 2.18.0: while held, the member sees both names (their list, and the certificate as read: first names, then the surname), so a
+  // family can spot a wrong file; never who held it, the robot's confidence or what the admins wrote.
+  const hold = { by: r.NAME_CHECK_BY, byEmail: 'a@example.com', list: 'Made Up Person', certSurname: 'PERSON', certNames: 'OTHER NAME', why: 'Name does not match.', diff: 'first',
+    rejectAsk: { by: 'Admin A', byEmail: 'a@example.com', reason: 'Family says it is right' }, disagreements: [{ by: 'Admin B', reason: 'Misread' }] };
+  const held = r.memberRequestView({ no: 'C-0009', status: 'pending', person: 'Made Up Person', nameHold: hold, phoneFamily: { calls: [{ by: 'Admin B', answer: 'no-answer' }] } }, null);
+  assert.deepStrictEqual([held.status, held.why, held.listName, held.certName], ['pending', 'name-hold', 'Made Up Person', 'OTHER NAME PERSON']);
+  assert.deepStrictEqual(Object.keys(held).sort(), ['amount', 'certName', 'checked', 'due', 'listName', 'no', 'paid', 'person', 'received', 'status', 'why']);
+  for (const secret of ['Admin', 'System', 'example.com', 'Family says', 'Misread', 'no-answer', 'does not match']) assert.ok(!JSON.stringify(held).includes(secret), `left out: ${secret}`);
+  assert.deepStrictEqual([r.memberRequestView({ no: 'C-0009', status: 'pending', person: 'Made Up Person', nameHold: { result: 'incomplete' } }, null).certName], [''], 'nothing read: no name');
   const x = { no: 'C-0009', status: 'rejected', rejectedFor: r.NAME_MISMATCH, person: 'Made Up Person', rejectedBy: 'Admin A and Admin B', certSurnameRead: 'PERSON', certNamesRead: 'OTHER NAME', nameDiff: 'first' };
   const v = r.memberRequestView(x, null);
   assert.deepStrictEqual([v.status, v.why, v.listName, v.certName, v.diff], ['rejected', 'name', 'Made Up Person', 'OTHER NAME PERSON', 'first']);
@@ -593,8 +600,12 @@ test('the member sees a name hold, and why a request was not accepted for the na
 test('the name texts members see are the same in the member app and on the server, and translated in every language', async () => {
   const { readFileSync } = await import('node:fs');
   const app = readFileSync(new URL('../../web/member/app.js', import.meta.url), 'utf8');
-  // Your requests shows the server's hold sentence word for word, so "Check a request with its number" uses the same translation.
-  assert.ok(app.includes(`t('${r.NAME_HOLD_TEXT}'`), 'the member app uses rules.NAME_HOLD_TEXT');
+  // 2.18.0: Your requests shows a hold in its own gold box ("The names do not match yet", the rule in one sentence, both names);
+  // "Check a request with its number" still shows the server's hold sentence, translated the same way.
+  for (const k of ['The names do not match yet', 'We are checking the names on the death certificate. They must match your family list: the same surname and at least one first name.']) {
+    assert.ok(app.includes(`t('${k}'`), k);
+    for (const w of ['fraud', 'rejected', 'denied', 'claim', 'payout', 'blame']) assert.ok(!new RegExp('\\b' + w, 'i').test(k), w);
+  }
   for (const code of ['zu', 'xh', 'st', 'tn']) {
     const d = (await import(`../../web/member/lang/${code}.js`)).default;
     for (const k of [r.NAME_HOLD_TEXT, r.NAME_MISMATCH_TEXT]) assert.ok(d[k] && d[k].includes('{no}'), `${code}: ${k.slice(0, 40)}`);

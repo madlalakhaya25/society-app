@@ -2,6 +2,27 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.18.0] - 2026-12-10
+
+A name hold is clearer for everyone, and members are asked to check the names before they upload, so fewer requests are held at all. **The rules do not change**: only the certificate counts; the surname must be exactly the surname on the family list and at least one first name must be the same; a request on a name hold can never be approved; a rejection needs two different full admins; the robot never decides.
+
+### Members
+- **Report a death, step 2 (the certificate).** Before the upload: "Check the certificate before you upload", the name on the family list in large letters with the surname in capitals, the two rules ("Surname on the certificate: MOKOENA, exactly" and "And at least one first name: Lerato or Grace"), and "If the names are different, talk to an admin before you upload." The member must tick **"I checked: the names on the certificate are the same"** before choosing the file or going on. This replaces the short hint under the upload.
+- **Your requests, on a name hold.** A gold "Names being checked" label; the four steps with "Received" done and "Checked" held (an orange !); a gold box "The names do not match yet" with the rule in one sentence; the name on the family list next to the name on the certificate as we read it; "What happens now? An admin will phone you soon…"; and a **WhatsApp an admin** button with a first message ready ("Sawubona, the names on my request C-… are being checked. Please help me with it."). The certificate names are sent only for the member's own request, and nothing about the admins.
+- **Home.** While a request is on a name hold: "Request C-…: names being checked. For the late Sipho M. An admin will phone you soon.", with **See my request**, which opens Report a death and Your requests. The name is shortened as everywhere on Home. Home asks for the requests only when the member has one, and keeps the answer for two minutes (less data).
+
+### Admins
+- **The request card on a hold.** A red "Name hold" pill beside the title (also on the To do list's requests row, with the number held); Status reads "On hold: names do not match" in red; the first ✗ line is "Names on the certificate do not match the family list (see below)", and the red box comes before the green one. The panel is now a red problem box: "Names do not match. It cannot be approved until this is sorted." Each word of both names is marked: green when it matches, red and underlined when it does not, by the same check the server uses. The ✓/✗ lines for the surname and the first names stay, and a small red line says "Locked: Approved is not possible while the names do not match."
+- **To do > Phone the family.** The same marked names, a "What to say" box with the words to use ("Do not promise anything. Only the certificate counts."), and three answers instead of "Done: I phoned the family": **They will send a new certificate** (saved, the item ends, and Replace the certificate opens on the request), **The certificate is right: the names differ** (saved, the item ends, and Ask to reject opens, with the reason filled in), and **No answer: try again later** (saved with the time; the item stays and shows the earlier tries). Who phoned, when and the answer are saved on the request and in the log. A limited admin can save the answer; the next steps stay with full admins. On a request already rejected, "Done: I phoned the family" works as before.
+- **Ask to reject** now needs a short reason, shown to the second admin.
+- **The second admin, confirming a rejection.** "Reject: 1 of 2 admins", with who asked, when and why, three small steps (asked, you confirm, the member is told), **Confirm: names differ** (red) and a new **I don't agree: keep it on hold**. Not agreeing needs a reason; it clears the ask, keeps the hold, is in the log, and the card shows who did not agree, when and why. Only a different full admin can do it: the admin who asked cannot disagree with their own ask, and neither a limited admin nor the robot can.
+
+### Notes
+- The name check moved to its own file, shared by the server and both sites (a test keeps the three copies the same), so the green and red words always agree with the server's rule.
+- Tests: the word marking and that it never disagrees with the name check, the saved phone answers, "I don't agree", the To do pill (unit); the screens check now covers the tick box, the member's held request and Home line, the marked words and the three answers.
+- The new member sentences have isiZulu, isiXhosa, Sesotho and Setswana drafts, for a first-language speaker to read.
+- The facts for posts describe the new screens. Both saved copies of the sites are renewed.
+
 ## [2.17.2] - 2026-12-09
 
 Admins can replace the death certificate on an open support request. When the family sent a wrong or unclear certificate and the right one came another way (usually on WhatsApp), an admin puts it on the request instead of two admins rejecting it and the member reporting the death again. The rule does not change (the owner, 9 December): **only the documents count**. The certificate's surname must be exactly the surname on the family list, and at least one first name must match.

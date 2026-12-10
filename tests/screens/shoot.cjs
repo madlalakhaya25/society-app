@@ -169,9 +169,13 @@ function audit() {
       boxes: [...c.querySelectorAll('input[id^="hs"],input[id^="hrs"]')].filter((e) => !e.closest('details:not([open])')).length, h: Math.round(c.getBoundingClientRect().height),
       // 2.17.2: "The family sent a new certificate" (third choice) and the card's "Replace the death certificate" fold, closed.
       pick: c.querySelectorAll('[data-rcopen]').length, rcFolded: c.querySelectorAll('details.rcfold:not([open])').length,
-      rcBoxes: [...c.querySelectorAll('input[id^="rc"]')].filter((e) => !e.closest('details:not([open])')).length };
+      rcBoxes: [...c.querySelectorAll('input[id^="rc"]')].filter((e) => !e.closest('details:not([open])')).length,
+      // 2.18.0: the red "Name hold" label, the hold first in the red box above the green one, and each word marked.
+      pill: c.querySelectorAll('h2 .pill').length, first: ((c.querySelector('ul.checks') || {}).className || '') + '|' + ((c.querySelector('ul.checks li') || {}).textContent || ''),
+      red: c.querySelectorAll('.namehold .nw-no').length, green: c.querySelectorAll('.namehold .nw-ok').length };
   });
   console.log(`held request card: ${held ? held.h : '?'}px`);
+  if (!held || held.pill !== 1 || !/^checks bad il\|Names on the certificate do not match/.test(held.first) || held.red !== 3 || held.green !== 2) { payBad = true; console.log('NAME HOLD (2.18.0): expected the red label, the hold first in the red box, 3 red and 2 green words; got ' + JSON.stringify(held)); }
   if (!held || held.panels !== 1 || held.certTimes !== 1 || held.redName || held.flag || held.phones !== 1 || held.folded !== 2 || held.boxes || held.pick !== 1 || held.rcFolded !== 1 || held.rcBoxes) { payBad = true; console.log('NAME HOLD: expected one panel with the certificate names once, one Phone button, two folded choices, "The family sent a new certificate" and a closed "Replace the death certificate"; got ' + JSON.stringify(held)); }
   else console.log('ok: name hold: the names shown once, one Phone button, two folded choices, a third choice and the replace fold closed');
   // The third choice opens the replace fold (file, the names as printed, why).
@@ -179,6 +183,11 @@ function audit() {
   const rcOpen = await a.evaluate(() => { const d = document.querySelector('details.rcfold[open]'); return d ? d.querySelectorAll('input').length : 0; });
   if (rcOpen !== 4) { payBad = true; console.log('REPLACE CERTIFICATE: "The family sent a new certificate" should open the fold with 4 boxes; got ' + rcOpen); }
   await shot(a, 'a-todo-replace-cert');
+  // 2.18.0: Phone the family on a hold: the words marked, what to say, and three answers instead of "Done".
+  await go(a, 'todo', { tab: 'phone' }); await a.waitForTimeout(600);
+  const ph = await a.evaluate(() => ({ answers: document.querySelectorAll('[data-fcall]').length, say: !!document.querySelector('.card.say'), words: document.querySelectorAll('.nhcmp .nw-no,.nhcmp .nw-ok').length, done: document.querySelectorAll('[data-phoned]').length }));
+  if (ph.answers !== 3 || !ph.say || !ph.words || ph.done) { payBad = true; console.log('PHONE THE FAMILY: expected 3 answers, "What to say" and the marked names, got ' + JSON.stringify(ph)); }
+  await shot(a, 'a-todo-phone');
   // Possible doubles (money twice, people on two lists, possibly the same person): the pair side by side, then the undo
   // question (what changes, why, a screenshot).
   await go(a, 'todo', { tab: 'doubles' }); await a.waitForTimeout(700); await shot(a, 'a-todo-doubles');
@@ -229,16 +238,28 @@ function audit() {
   const home = await s.evaluate(() => ({ h: document.getElementById('home-h').textContent, ok: !!document.querySelector('#acct #okcard'), owe: !!document.querySelector('#acct #owecard'),
     tiles: [...document.querySelectorAll('#v-home .tile')].filter((e) => e.offsetParent).map((e) => e.querySelector('.ti').innerText.trim()), main: document.getElementById('tile-pay').classList.contains('main') }));
   if (home.h !== 'Sawubona, Thandi' || !home.ok || home.owe || home.main || home.tiles.join('|') !== 'Pay|My family|Report a death|Help|My details') { famBad = true; console.log('HOME: expected "Sawubona, Thandi", the paid card and five tiles, got ' + JSON.stringify(home)); }
+  // 2.18.0: one gold line while a request is on a name hold, and "See my request".
+  const hh = await s.evaluate(() => ({ line: (document.querySelector('#homehold .msg.warn .mh') || {}).textContent || '', go: !!document.querySelector('#homehold [data-go="report"]') }));
+  if (hh.line !== 'Request C-0010: names being checked' || !hh.go) { famBad = true; console.log('HOME NAME HOLD: expected "Request C-0010: names being checked" and "See my request", got ' + JSON.stringify(hh)); }
   for (const v of ['pay', 'family', 'report', 'history', 'me', 'help']) { await go(s, v); await s.waitForTimeout(700); await shot(s, 'm-' + v + '-in'); await go(s, 'home'); }
   // Report a death, steps 2 and 3 (a person, a date and a certificate filled in).
   await go(s, 'report'); await s.waitForTimeout(700);
   await s.click('#rep-people .choice:not(:has(input[disabled]))'); await s.click('#rep-next1'); await s.click('#v-report .choice:has(input[value="yesterday"])');
+  // 2.18.0: the name on the list with the two rules, and "I checked" before the certificate is added.
+  const nc = await s.evaluate(() => ({ name: (document.getElementById('rep-ncname') || {}).textContent || '', rules: document.querySelectorAll('#rep-ncrules li').length }));
+  if (!/[A-Z]{2,}$/.test(nc.name) || nc.rules < 1) { famBad = true; console.log('NAME CHECK: expected the family-list name with the surname in capitals and the rules, got ' + JSON.stringify(nc)); }
+  await s.check('#rep-namesok');
   await s.setInputFiles('#rep-file', { name: 'certificate.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 test') }); await shot(s, 'm-report-2');
   await s.click('#rep-next2'); await s.waitForTimeout(300); await shot(s, 'm-report-3'); await go(s, 'home');
   // Report a death shows the member's own requests with their steps (2.11.0); Pay shows "Your payments" under the steps.
   await go(s, 'report'); await s.waitForTimeout(700);
   const reqs = await s.evaluate(() => ({ cards: document.querySelectorAll('#rep-mine .trk').length, steps: document.querySelectorAll('#rep-mine .trk .steps li').length, newh: !document.getElementById('rep-newh').classList.contains('hide') }));
-  if (reqs.cards !== 2 || reqs.steps !== 8 || !reqs.newh) { famBad = true; console.log('YOUR REQUESTS: expected 2 requests with 4 steps each and "Report a new death", got ' + JSON.stringify(reqs)); }
+  if (reqs.cards !== 3 || reqs.steps !== 12 || !reqs.newh) { famBad = true; console.log('YOUR REQUESTS: expected 3 requests with 4 steps each and "Report a new death", got ' + JSON.stringify(reqs)); }
+  // 2.18.0: the request on a name hold: a gold label, Checked held, the gold box, both names, and the WhatsApp button.
+  const hq = await s.evaluate(() => ({ chip: !!document.querySelector('#rep-mine .trk .chip.warn'), held: document.querySelectorAll('#rep-mine .steps li.held').length, box: !!document.querySelector('#rep-mine .msg.warn.heldmsg'),
+    names: document.querySelectorAll('#rep-mine .namecmp p').length, wa: !!document.getElementById('rqwa-C-0010') }));
+  if (!hq.chip || hq.held !== 1 || !hq.box || hq.names !== 2 || !hq.wa) { famBad = true; console.log('NAME HOLD (member): expected the gold label, Checked held, the gold box, both names and WhatsApp, got ' + JSON.stringify(hq)); }
+  await shot(s, 'm-report-held');
   await go(s, 'pay'); await s.waitForTimeout(700);
   const mine = await s.evaluate(() => ({ head: (document.querySelector('#pay-mine .sech') || {}).textContent, trk: !!document.querySelector('#pay-mine .trk'), all: !!document.querySelector('#pay-mine [data-go="history"]') }));
   if (mine.head !== 'Your payments' || !mine.trk || !mine.all) { famBad = true; console.log('YOUR PAYMENTS: expected the heading, the newest payment with its steps and "See all", got ' + JSON.stringify(mine)); }

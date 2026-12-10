@@ -19,6 +19,8 @@ names.forEach(([n, s], i) => {
   const m = { bp, name: n, surname: s, cell: '07' + String(21234560 + i), status: 'active', joinedAt: D('2026-11-1' + (i % 9) + 'T08:00Z'),
     regFee: paid ? { status: 'paid', paymentNo: 'P-0' + (400 + i) } : { status: 'unpaid', due: D(i === 3 ? '2026-11-20T21:59Z' : '2026-11-29T21:59Z'), paymentNo: '' },
     family: fam(f), calls: {}, credit: i === 1 ? 150 : 0, popia: { version: '2026-11-20' }, invite: { group: 'A', sentAt: D('2026-11-18T08:00Z') } };
+  // 2.18.0: BP-0101 reported a death that is on a name hold (C-0010 in memberRequests below), so Home shows the gold line.
+  if (i === 0) m.family[0].requestNo = 'C-0010';
   if (i === 0) { m.calls = { 'L-0007': { status: 'owed' }, 'L-0006': 'credit' }; m.credit = 75; m.creditLog = [{ amount: 150, reason: 'Paid 2 contributions in advance (P-0399)', by: 'Owner', at: D('2026-11-15T09:00Z') }, { amount: -75, reason: 'Used for L-0006', by: 'The app', at: D('2026-11-20T10:00Z') }]; } // BP-0101: L-0006 paid from money paid ahead
   if (i === 4) m.onHold = { since: D('2026-11-26T10:10Z'), callId: 'L-0007' }; // BP-0105: paid up and family listed, but on hold for L-0007
   if (i !== 9) m.rules = { version: '2026-11-27' }; // BP-0110 has not accepted the updated rules yet, so the rules screen is checked too
@@ -52,7 +54,7 @@ put(`${P}/requests/C-0007`, { no: 'C-0007', bp: 'BP-0103', member: 'Lindiwe Zulu
   nameCleared: { by: 'Admin Two', byEmail: 'two@example.com', at: D('2026-11-25T09:10Z'), certSurname: 'ZULU', certNames: 'SIPHO', was: null, via: 'new certificate', reason: 'Family sent the right certificate on WhatsApp' } });
 put(`${P}/requests/C-0006`, { no: 'C-0006', bp: 'BP-0107', member: 'Mavis Ndlovu', person: 'Mavis Ndlovu', role: 'Main member', dateOfDeath: '2026-11-22', claimant: 'Thabo Ndlovu', claimantCell: '0725550000', status: 'approved', approvedBy: 'Owner', callId: 'L-0007', passed: 'Member is fully active; Name on the certificate matches', receivedAt: D('2026-11-23T07:40Z'),
   payout: { version: 1, amount: 225, paidTo: 'Thabo Ndlovu', account: 'Sample Bank 1234567890', accountWas: 'Sample Bank 5550001111', accountChangedBy: 'Admin Two', collected: 225, contributors: 3, preparedBy: 'Admin Two', preparedAt: D('2026-11-29T09:00Z'), approvals: [{ name: 'Admin Two', email: 'two@example.com', at: D('2026-11-29T09:05Z') }] } });
-// 2.17.1: a request on a name hold (the robot read other first names; made-up people), shown once in "Names to check".
+// 2.17.1: a request on a name hold (the robot read other first names; made-up people), shown once in the names box (2.18.0: "Names do not match").
 put(`${P}/requests/C-0009`, { no: 'C-0009', bp: 'BP-0104', member: 'Jabu Nkosi', person: 'Florence Sample', relationship: 'Parent', dateOfDeath: '2026-12-01', claimant: 'Jabu Nkosi', claimantCell: '0721110000', status: 'pending', file: 'certs/x.jpg', receivedAt: D('2026-12-02T07:40Z'), phoneOpen: true, phoneFamily: { kind: 'hold', at: D('2026-12-02T07:45Z') },
   robotRead: { names: 'ZODWA FLORRA', surname: 'SAMPLE', certNo: 'A1234567', dateOfDeath: '2026-12-01', confidence: 'high' },
   nameCheck: { result: 'mismatch', text: 'Name does not match. List: Florence Sample. Certificate: SAMPLE, ZODWA FLORRA. The surname matches; no first name matches.', list: 'Florence Sample', surname: 'SAMPLE', names: 'ZODWA FLORRA', surnameMatches: true, firstMatches: 0, confidence: 'high', by: 'robot', flag: 'Name may not match — check the certificate' },
@@ -69,6 +71,8 @@ const actions = {
   helpInfo: { helpCell: '0820000000' },
   // Report a death > Your requests (2.11.0): the signed-in member's own requests, only the safe fields (lib/rules.js memberRequestView).
   memberRequests: { requests: [
+    // 2.18.0: a request on a name hold, with both names (made-up people).
+    { no: 'C-0010', status: 'pending', person: 'Zodwa', received: '2026-12-08T07:40:00.000Z', checked: '', due: '', paid: '', amount: 0, why: 'name-hold', listName: 'Zodwa Sample', certName: 'ZANELE SAMPLE' },
     { no: 'C-0008', status: 'approved', person: 'Mavis', received: '2026-12-05T07:40:00.000Z', checked: '2026-12-06T09:00:00.000Z', due: '2099-12-31T10:00:00.000Z', paid: '', amount: 0 },
     { no: 'C-0004', status: 'paid', person: 'Thandi', received: '2026-11-02T07:40:00.000Z', checked: '2026-11-03T09:00:00.000Z', due: '2026-11-05T09:00:00.000Z', paid: '2026-11-12T10:00:00.000Z', amount: 15000 },
   ] },

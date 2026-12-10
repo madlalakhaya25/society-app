@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // The society's rules, as plain functions with no database access, so they can be tested on their own.
 import * as codes from './codes.js';
+import { certNameCheck, similarName } from './names.js';
 
 const DAY = 864e5;
 
@@ -480,67 +481,7 @@ function requestReview({ member, person, dod, claimantCell, society = {}, feePai
   return { warn, ok, stop };
 }
 
-/**
- * The name check on a death certificate (2.17.0, the owner's decision of 9 December 2026). The members agreed at the start to be
- * strict on names, because the name is the only thing the society can check (no date of birth).
- *   list: the name on the family list ("Thandi Grace Mokoena"). cert: { surname, names } as printed on the certificate, or one
- *   typed line ("Grace Nomsa Mokoena": the last word is the surname).
- * It matches when the certificate's surname is exactly the end of the list name (one word, or more: "Dlamini Zulu", "van der
- * Merwe"; spaces and hyphens are the same) AND at least one of the list's first names is among the certificate's first names. A
- * first name of more than 3 letters may have one typing slip (similarName); a surname may not. Case, accents and apostrophes
- * do not count; an initial is not a first name.
- * Some differences are close (result 'soft', never a reason to suggest a rejection), so the admins look at the certificate
- * carefully in case it was misread. They are held like any other: only the certificate counts, never what the family says on the
- * phone (2.17.1, the owner). Close means: the list in swapped order (its first word is the certificate's surname), one part of a
- * double surname on one side only, or a first name that is the start of the other (Thandi and Thandiwe).
- * Returns { fits, result: 'match' | 'soft' | 'mismatch' | 'incomplete', why, surname, first, list, certSurname, certNames }:
- * surname: the surname is exactly the same; first: how many of the list's first names match; why: the soft reason, or for
- * 'incomplete' which side is missing ('list': no first name and surname on the list; 'certificate').
- */
-const foldName = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/['’‘`]/g, '');
-/** The letters of one word ("Ndlovu-Khumalo" -> "ndlovukhumalo"), and its parts (["ndlovu", "khumalo"]). */
-const joinedName = (s) => foldName(s).replace(/[^a-z]/g, '');
-const nameParts = (s) => foldName(s).split(/[^a-z]+/).filter(Boolean);
-/** Small words that belong to the surname that follows them (van der Merwe, du Plessis, de Bruyn). */
-const PARTICLES = new Set(['van', 'der', 'den', 'de', 'du', 'le', 'la', 'von', 'ten', 'ter', 'da', 'dos']);
-const plainName = (s) => String(s || '').replace(/\s+/g, ' ').trim();
-/** The certificate as { surname, names }: one typed line is split at its last word. */
-function certParts(cert) {
-  if (cert && typeof cert === 'object') return { surname: plainName(cert.surname), names: plainName(cert.names) };
-  const words = plainName(cert).split(' ').filter(Boolean);
-  return { surname: words.length > 1 ? words[words.length - 1] : '', names: words.slice(0, -1).join(' ') };
-}
-const slipOk = (a, b) => a === b || (a.length > 3 && b.length > 3 && similarName(a, b));
-/** A short form: one first name is the start of the other, at least 3 letters (Thandi, Thandiwe). */
-const shortForm = (a, b) => a !== b && Math.min(a.length, b.length) >= 3 && (a.startsWith(b) || b.startsWith(a));
-function certNameCheck(listName, cert) {
-  const list = plainName(listName), c = certParts(cert);
-  const words = list.split(' ').filter((w) => joinedName(w));
-  const cs = joinedName(c.surname), cn = nameParts(c.names).filter((w) => w.length > 1);
-  const out = { fits: false, result: 'mismatch', why: '', surname: false, first: 0, list, certSurname: c.surname, certNames: c.names };
-  // Where the list's surname starts: as many words from the end as make up the certificate's surname exactly, else the last word
-  // with the small words before it (van der Merwe).
-  let at = -1;
-  for (let k = 1; k < words.length && at < 0; k++) if (words.slice(-k).map(joinedName).join('') === cs) at = words.length - k;
-  // "van der" before it on the list belongs to the surname: then the certificate has only part of it.
-  out.surname = at > 0 && !PARTICLES.has(joinedName(words[at - 1]));
-  if (!out.surname) { at = at > 0 ? at : words.length - 1; while (at > 1 && PARTICLES.has(joinedName(words[at - 1]))) at--; }
-  const listFirst = [...new Set(nameParts(words.slice(0, at).join(' ')).filter((w) => w.length > 1))];
-  const listSurname = nameParts(words.slice(at).join(' '));
-  if (!listFirst.length || !listSurname.length) return { ...out, result: 'incomplete', why: 'list' };
-  if (!cs || !cn.length) return { ...out, result: 'incomplete', why: 'certificate' };
-  out.first = listFirst.filter((w) => cn.some((x) => slipOk(x, w))).length;
-  const short = listFirst.some((w) => cn.some((x) => shortForm(x, w)));
-  if (out.surname && out.first) return { ...out, fits: true, result: 'match' };
-  if (out.surname && short) return { ...out, result: 'soft', why: 'a first name may be a short form of the other' };
-  // One part of a double surname on one side only (Dlamini-Zulu and Zulu).
-  const certSurnameParts = nameParts(c.surname);
-  const shared = listSurname.filter((w) => certSurnameParts.includes(w)).length;
-  if (shared && shared < Math.max(listSurname.length, certSurnameParts.length) && (out.first || short)) return { ...out, result: 'soft', why: 'one part of a double surname is on one side only' };
-  // The list in swapped order: its first word is the certificate's surname, and another word is one of its first names.
-  if (joinedName(words[0]) === cs && words.slice(1).some((w) => cn.includes(joinedName(w)))) return { ...out, result: 'soft', why: 'the names may be in a different order on the list' };
-  return out;
-}
+// The name check itself (certNameCheck, similarName) is in names.js since 2.18.0: the admin and member sites keep a copy of it.
 /** Does the name on the death certificate fit the name on the list? (certNameCheck, as true or false.) */
 const certNameFits = (listName, cert) => certNameCheck(listName, cert).fits;
 /**
@@ -568,6 +509,38 @@ const NAME_CHECK_BY = 'System (name check)';
  */
 function nameHoldFor(k, by, byEmail = '') {
   return { list: k.list, certSurname: k.certSurname, certNames: k.certNames, result: k.result, why: nameCheckText(k), diff: nameDiff(k), by, byEmail, at: new Date() };
+}
+/**
+ * What the family said when an admin phoned about a name hold (2.18.0, To do > Phone the family). Three answers replace "Done: I
+ * phoned the family"; the rule does not change (only the certificate counts, and a phone call never settles who it is):
+ *   'new-cert'   they will send a new certificate: the phone item ends; a full admin puts it on the request (Replace the certificate).
+ *   'differ'     the certificate is right and the names differ: the phone item ends; a full admin can ask to reject it, and a
+ *                different full admin confirms (nothing is rejected by the answer itself).
+ *   'no-answer'  nobody answered: the try is kept with its time, and the item stays in To do to try again.
+ */
+const CALL_ANSWERS = { 'new-cert': 'They will send a new certificate', differ: 'The certificate is right: the names differ', 'no-answer': 'No answer: try again later' };
+/** At most this many calls are kept on one request (phoneFamily.calls); the log keeps every one. */
+const MAX_CALLS = 20;
+/**
+ * The request's phone fields after a call (2.18.0): every call (who, when, the answer) goes into phoneFamily.calls. An answer ends
+ * the phone item (phoneOpen false, phoneFamily.done as "Done: I phoned the family" kept it), except "No answer", which keeps it open.
+ *   r: the request as stored   who: { name, email } of the admin   answer: a key of CALL_ANSWERS
+ */
+function phoneCallUpdate(r, who, answer, at = new Date()) {
+  const pf = (r && r.phoneFamily) || {}, call = { by: who.name, byEmail: who.email, at, answer };
+  const calls = [...(pf.calls || []), call].slice(-MAX_CALLS);
+  if (answer === 'no-answer') return { phoneOpen: true, phoneFamily: { ...pf, calls } };
+  return { phoneOpen: false, phoneFamily: { ...pf, calls, done: call } };
+}
+/**
+ * "I don't agree: keep it on hold" (2.18.0): a different full admin does not confirm another admin's ask to reject. The ask is
+ * taken off, the hold stays (it is still never approved), and who did not agree, when and why is kept on the hold
+ * (nameHold.disagreements, the last 10; the log keeps every one) with the ask they did not agree with. Anyone may ask to reject
+ * again later; a rejection still needs two different full admins.
+ */
+function disagreeHold(h, who, reason, at = new Date()) {
+  const { rejectAsk, ...rest } = h || {};
+  return { ...rest, disagreements: [...((h && h.disagreements) || []), { by: who.name, byEmail: who.email, at, reason, ask: rejectAsk || null }].slice(-10) };
 }
 /**
  * What the robot's read of a certificate (rr: { names, surname, confidence }) means for a support request r (2.17.0):
@@ -651,7 +624,10 @@ function memberRequestView(x, call) {
     amount: status === 'paid' ? Math.max(0, Math.round(Number(x.paidAmount || 0))) : 0,
     // 2.17.0: the names on the certificate are being checked (a name hold), or did not match the family list. Then, and only
     // then, the member also sees the name on their list and the certificate's names as read, and what differs.
-    ...(status === 'pending' && x.nameHold ? { why: 'name-hold' } : {}),
+    // 2.18.0: on a hold the member also sees the name on their list and the certificate's names as read (first names, then the
+    // surname), so a family can see a wrong file for themselves. Only their own request: memberRequests sends nothing else.
+    ...(status === 'pending' && x.nameHold ? { why: 'name-hold', listName: String(x.person || '').slice(0, 80),
+      certName: [x.nameHold.certNames, x.nameHold.certSurname].filter(Boolean).join(' ').slice(0, 120) } : {}),
     ...(status === 'rejected' && x.rejectedFor === NAME_MISMATCH ? { why: 'name', listName: String(x.person || '').slice(0, 80),
       certName: [x.certNamesRead, x.certSurnameRead].filter(Boolean).join(' ').slice(0, 120), diff: ['surname', 'first', 'both'].includes(x.nameDiff) ? x.nameDiff : 'both' } : {}),
   };
@@ -675,21 +651,6 @@ function requestStatusText(s, x) {
     rejected: 'Not approved. An admin will contact you to explain.',
     disputed: 'On hold. An admin will contact you.',
   })[s] || 'Received.';
-}
-
-/** Loose surname match: ignores case, spaces and one typing mistake. */
-function similarName(a, b) {
-  const x = String(a || '').toLowerCase().replace(/[^a-z]/g, ''), y = String(b || '').toLowerCase().replace(/[^a-z]/g, '');
-  if (!x || !y) return false;
-  if (x === y) return true;
-  if (Math.abs(x.length - y.length) > 1 || Math.min(x.length, y.length) < 4) return false;
-  let i = 0, j = 0, edits = 0;
-  while (i < x.length && j < y.length) {
-    if (x[i] === y[j]) { i++; j++; continue; }
-    if (++edits > 1) return false;
-    if (x.length > y.length) i++; else if (y.length > x.length) j++; else { i++; j++; }
-  }
-  return edits + (x.length - i) + (y.length - j) <= 1;
 }
 
 function toMs(v) {
@@ -836,4 +797,4 @@ function thanksLink(societyName, member, payment) {
  *  that still has 'sunrise' saved gets Shweshwe navy (ui.js), and it can no longer be chosen. */
 export const LOOKS = ['shweshwe', 'shweshwe-gold', 'night'];
 export { pairKey, LIVE, CLAIM_MIN, claimEnd, claimState, claimBlock, SECOND_DAYS, aheadNow, secondPayments, doubleStops, doubleStopText };
-export { undoPlan, oldPlan, reopenUndone, whenMs, possibleDoubles, sameSlip, doubleOf, doubleNote, DOUBLE_DAYS, PAY_DAYS, PAY_MS, callDue, joinBy, holdEndsEarly, joinedInTime, owesAtClose, feeInUse, regPaid, sameAdmin, confirmBlock, proofAddBlock, isPaused, regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestReview, certNameFits, certNameCheck, nameCheckText, nameDiff, nameHoldFor, robotNameCheck, certReplaceUpdate, replacedCert, SAME_CERT, NEW_CERT, MAX_CERT_FILES, NAME_MISMATCH, NAME_CHECK_BY, NAME_MISMATCH_TEXT, NAME_HOLD_TEXT, deathReason, requestStatusText, memberRequestView, similarName, toMs, advanceCount, advanceRoom, creditRoom, overLimitNote, defaultItems, planFor, MAX_ADVANCE, allocate, ROUND, amountNote, fullyActive, saIdOk, holdsDue, thanksLink, missedWhileAway };
+export { undoPlan, oldPlan, reopenUndone, whenMs, possibleDoubles, sameSlip, doubleOf, doubleNote, DOUBLE_DAYS, PAY_DAYS, PAY_MS, callDue, joinBy, holdEndsEarly, joinedInTime, owesAtClose, feeInUse, regPaid, sameAdmin, confirmBlock, proofAddBlock, isPaused, regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestReview, certNameFits, certNameCheck, nameCheckText, nameDiff, nameHoldFor, robotNameCheck, CALL_ANSWERS, MAX_CALLS, phoneCallUpdate, disagreeHold, certReplaceUpdate, replacedCert, SAME_CERT, NEW_CERT, MAX_CERT_FILES, NAME_MISMATCH, NAME_CHECK_BY, NAME_MISMATCH_TEXT, NAME_HOLD_TEXT, deathReason, requestStatusText, memberRequestView, similarName, toMs, advanceCount, advanceRoom, creditRoom, overLimitNote, defaultItems, planFor, MAX_ADVANCE, allocate, ROUND, amountNote, fullyActive, saIdOk, holdsDue, thanksLink, missedWhileAway };
