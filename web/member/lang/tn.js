@@ -223,6 +223,9 @@ export default {
   "Copy {what}": "Kopolola {what}",
   "Main member": "Leloko le legolo",
   "Dependant": "Yo o tshegediwang",
+  // 2.19.0 (DRAFT for first-language review): before "Next of kin · {rel}", so the longer pattern is matched first.
+  "Next of kin · supported": "Wa losika lo lo gaufi · o a tshegediwa",
+  "Next of kin · supported · {rel}": "Wa losika lo lo gaufi · o a tshegediwa · {rel}",
   "Next of kin · {rel}": "Wa losika lo lo gaufi · {rel}",
   "Dependant · {rel}": "Yo o tshegediwang · {rel}",
   "Request {no}": "Kopo {no}",
@@ -587,4 +590,9 @@ export default {
   "Request {no}: names being checked": "Kopo {no}: maina a a tlhatlhobiwa",
   "For the late {name}. An admin will phone you soon.": "Ka ntlha ya loso lwa {name}. Motsamaisi o tla go leletsa go ise go ye kae.",
   "See my request": "Bona kopo ya me",
+  // 2.19.0: one person, one entry (the next of kin is supported too). DRAFT for first-language review.
+  "{name} is already on your family list. Your next of kin is supported too, so there is no need to add them again.": "{name} o setse a le mo lenaaneng la lelapa la gago. Wa losika lo lo gaufi le ene o a tshegediwa, ka jalo ga go tlhokege go mo tsenya gape.",
+  "{name} is already on your family list, so there is no need to add them again.": "{name} o setse a le mo lenaaneng la lelapa la gago, ka jalo ga go tlhokege go mo tsenya gape.",
+  "{name} is already waiting for approval, so there is no need to add them again.": "{name} o setse a emetse go amogelwa, ka jalo ga go tlhokege go mo tsenya gape.",
+  "{name} is on this form twice. Please add each person once.": "{name} o tlhaga gabedi mo foromong eno. Tsweetswee tsenya motho mongwe le mongwe gangwe fela.",
 };

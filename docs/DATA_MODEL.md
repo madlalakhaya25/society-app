@@ -18,7 +18,7 @@ societies/{sid}                      Society profile and settings (name, cap, fe
   payments/{paymentNo}               Proof-of-payment uploads and cash entries, with the check/confirm trail
   calls/{callId}                     Contribution calls (one per death), who has paid
   requests/{requestNo}               Support requests (claims): certNo, idHash/idLast4, firstApproval { by, email, at, reason, warns, ... } while a second admin must approve (any ✗; 2.7.0), approvedBy, secondApprovalBy, payout
-  approvals/{id}                     Family changes waiting for an admin
+  approvals/{id}                     Family changes waiting for an admin (kind add, fix, or merge since 2.19.0)
   doubleChecks/{P-a+P-b}             A possible double an admin decided: "both are real" (with why, and the bank line when needed) or one undone;
                                      or only robotNote (Claude's note, 2.8.0) while the pair is still open (no decision field)
   admins/{email}                     Admin: name, role (full | limited), privacy acceptance, super (true: super admin, set by data only)
@@ -39,7 +39,7 @@ societies/{sid}                      Society profile and settings (name, cap, fe
 | status | string | `active`, `waiting`, `left` |
 | joinedAt, leftAt | timestamp | |
 | regFee | map | `{ status: 'paid' \| 'unpaid' \| 'checking', paymentNo, paidAt }` |
-| family | array (max 14) | `{ id, name, surname, role: 'next-of-kin' \| 'dependent', relationship, cell?, addedAt, approved, deceasedAt? }` |
+| family | array (max 14) | `{ id, name, surname, role: 'next-of-kin' \| 'dependent', relationship, cell?, addedAt, approved, deceasedAt? }` One entry per person (2.19.0): a merge keeps the next of kin with the earlier `addedAt` (its own in `addedAtWas`) and lists the removed entry in `merged`. |
 | popia | map | `{ version, acceptedAt }` |
 | onHold | map | `{ since, callId }` when a contribution is unpaid after 5 days (`rules.PAY_DAYS`; 48 hours before 2.16.0) |
 | fullyActive | bool | derived: active + registration fee paid + family list registered |

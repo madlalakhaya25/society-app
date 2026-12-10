@@ -2,6 +2,7 @@
 // Fraud and mistake checks (2.2). Pure functions only: each gives the admin a warning to look at; none of them
 // refuses or changes anything by itself. Unit tests: tests/unit/checks.test.mjs.
 import { similarName, toMs } from './rules.js';
+import { personKey } from './names.js';
 
 const DAY = 864e5;
 const saDay = (ms) => new Date(ms + 2 * 3600e3).toISOString().slice(0, 10); // South African date
@@ -121,8 +122,8 @@ export function renamedShortlyBefore(person, dod) {
   return days < RECENT_DAYS ? `Name changed on the family list ${days} day${days === 1 ? '' : 's'} before the death${person.previousName ? ` (was ${person.previousName})` : ''}` : '';
 }
 
-/** The words of a name, for comparing (lower case, sorted). */
-const nameKey = (n) => String(n || '').toLowerCase().replace(/[^a-z' -]/g, ' ').split(/[\s-]+/).filter((w) => w.length > 1).sort().join(' ');
+/** The words of a name, for comparing (lower case, sorted). 2.19.0: the same key as one family list uses (names.js personKey). */
+const nameKey = (n) => personKey(n);
 /**
  * The same person on another membership: the same names and surname on another member's family list, or as another main member.
  * Members who left are skipped. Returns the warnings (✗).

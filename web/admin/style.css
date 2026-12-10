@@ -185,6 +185,14 @@ kbd{display:inline-flex;align-items:center;justify-content:center;vertical-align
 .dupn{flex:none;width:28px;height:28px;border-radius:50%;background:var(--goldtint);color:var(--navy);display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:var(--fs-small)}
 .dupact{display:grid;gap:8px;margin-top:8px}
 .dupact .btn{margin-top:0;min-height:var(--h-btn-s)}
+/* Listed twice on one family list (2.19.0): the two entries side by side, the one kept on the left; a relationship that differs is red. */
+.dup .twt{margin:0 0 8px;font-size:var(--fs-body)}
+.tw{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.twp{border:1px solid var(--line);border-radius:12px;padding:8px 10px;min-width:0;overflow-wrap:anywhere}
+.twp.keep{border-color:var(--ok);border-width:2px}
+.twp p{margin:0 0 4px}
+.twh{font-size:var(--fs-small);font-weight:800;text-transform:uppercase;letter-spacing:.04em}
+.twbad{color:var(--bad-ink);font-weight:700}
 .ring-row{display:flex;align-items:center;gap:16px;margin:4px 0 8px}
 .ring{width:72px;height:72px;flex:none}
 .ring .rbg{fill:none;stroke:var(--line);stroke-width:8}

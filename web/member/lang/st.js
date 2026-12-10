@@ -223,6 +223,9 @@ export default {
   "Copy {what}": "Kopitsa {what}",
   "Main member": "Setho se ka sehloohong",
   "Dependant": "Motho ea tšehetsoang",
+  // 2.19.0 (DRAFT for first-language review): before "Next of kin · {rel}", so the longer pattern is matched first.
+  "Next of kin · supported": "Oa haufi · o a tšehetsoa",
+  "Next of kin · supported · {rel}": "Oa haufi · o a tšehetsoa · {rel}",
   "Next of kin · {rel}": "Oa haufi · {rel}",
   "Dependant · {rel}": "Motho ea tšehetsoang · {rel}",
   "Request {no}": "Kopo {no}",
@@ -587,4 +590,9 @@ export default {
   "Request {no}: names being checked": "Kopo {no}: mabitso a ntse a hlahlojoa",
   "For the late {name}. An admin will phone you soon.": "Ka lebaka la lefu la {name}. Motsamaisi o tla u letsetsa haufinyane.",
   "See my request": "Bona kopo ea ka",
+  // 2.19.0: one person, one entry (the next of kin is supported too). DRAFT for first-language review.
+  "{name} is already on your family list. Your next of kin is supported too, so there is no need to add them again.": "{name} o se a ntse a le lethathamong la lelapa la hao. Oa haufi le eena o a tšehetsoa, kahoo ha ho hlokahale ho mo kenya hape.",
+  "{name} is already on your family list, so there is no need to add them again.": "{name} o se a ntse a le lethathamong la lelapa la hao, kahoo ha ho hlokahale ho mo kenya hape.",
+  "{name} is already waiting for approval, so there is no need to add them again.": "{name} o se a ntse a emetse ho amoheloa, kahoo ha ho hlokahale ho mo kenya hape.",
+  "{name} is on this form twice. Please add each person once.": "{name} o hlaha habeli foromong ena. Ka kopo kenya motho e mong le e mong hang feela.",
 };

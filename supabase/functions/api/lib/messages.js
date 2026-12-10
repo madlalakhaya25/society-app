@@ -8,6 +8,8 @@ import { onCall, fail, db, HttpsError } from './core.js';
 import { asAdmin, log } from './adminauth.js';
 import { newCode, pepper, inviteWithLink } from './adminmembers.js';
 import * as ledger from './ledger.js';
+import { personKey } from './names.js';
+import { listedTwice, mergeBlock } from './twice.js';
 
 const first = (n) => String(n || '').split(' ')[0];
 const { groupOf } = roster;
@@ -163,21 +165,35 @@ export const adminSetLook = onCall(async (req) => {
 
 /* ---------------- people listed twice ---------------- */
 
-const words = (n) => String(n || '').toLowerCase().normalize('NFKD').replace(/[^a-z\s]/g, ' ').split(/\s+/).filter(Boolean);
-const keyOf = (name) => words(name).sort().join(' ');
-
-/** Pairs of people with the same full name on two lists (or twice on one), not yet marked "not the same". */
+/**
+ * Pairs of people with the same full name on two lists (or twice on one), not yet marked "not the same". 2.19.0: names are
+ * compared as everywhere else (names.js personKey), and the next of kin listed again as a dependant on the same list is its own
+ * part, twice (twice.js listedTwice): [{ key, bp, member, nok, dep, sameRel, block, waiting }], where block says why it cannot be
+ * merged now and waiting is who asked for a merge that a different full admin has not yet approved.
+ */
 export const adminDuplicates = onCall(async (req) => {
   const { sid } = req.data || {};
   await asAdmin(req, sid);
   const notSame = new Set((((await db().doc(`societies/${sid}/private/notdup`).get()).data()) || {}).keys || []);
-  const ms = (await db().collection(`societies/${sid}/members`).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data()).filter((m) => m.status !== 'left');
+  const [ms, waiting] = await Promise.all([
+    db().collection(`societies/${sid}/members`).limit(ledger.LEDGER_MAX).get().then((q) => q.docs.map((d) => d.data()).filter((m) => m.status !== 'left')),
+    db().collection(`societies/${sid}/approvals`).where('status', '==', 'waiting').get().then((q) => q.docs.map((d) => d.data()).filter((a) => a.kind === 'merge')),
+  ]);
+  const twice = [], inTwice = new Set();
+  for (const m of ms) {
+    for (const t of listedTwice(m)) {
+      inTwice.add(t.key);
+      if (notSame.has(t.key)) continue;
+      const w = waiting.find((a) => a.bp === m.bp && a.personId === t.dep.id && a.keepId === t.nok.id);
+      twice.push({ ...t, bp: m.bp, member: `${m.name} ${m.surname}`.trim(), block: mergeBlock(m, t.nok.id, t.dep.id), waiting: w ? String(w.keyedBy || '').replace(/^Admin: /, '') : '' });
+    }
+  }
   const byKey = {};
   for (const m of ms) {
     const people = [{ id: 'main', name: `${m.name} ${m.surname}`, role: 'Main member' }].concat((m.family || []).filter((p) => !p.deceasedAt));
     for (const p of people) {
-      const k = keyOf(p.name);
-      if (words(p.name).length < 2) continue;
+      const k = personKey(p.name);
+      if (!k) continue;
       (byKey[k] = byKey[k] || []).push({ bp: m.bp, member: `${m.name} ${m.surname}`.trim(), personId: p.id, name: p.name, role: p.role, relationship: p.relationship || '' });
     }
   }
@@ -186,10 +202,11 @@ export const adminDuplicates = onCall(async (req) => {
     if (list.length < 2) continue;
     for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
       const a = list[i], b = list[j], pk = [a.bp + ':' + a.personId, b.bp + ':' + b.personId].sort().join('~');
-      if (!notSame.has(pk)) pairs.push({ key: pk, name: k, a, b });
+      if (!notSame.has(pk) && !inTwice.has(pk)) pairs.push({ key: pk, name: k, a, b });
     }
   }
-  return { pairs: pairs.slice(0, 200), total: pairs.length };
+  twice.sort((x, y) => (x.bp < y.bp ? -1 : 1));
+  return { pairs: pairs.slice(0, 200), total: pairs.length, twice: twice.slice(0, 200) };
 });
 
 /** "These are different people": hides the pair from the worklist. */

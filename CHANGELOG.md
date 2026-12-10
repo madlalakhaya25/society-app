@@ -2,6 +2,27 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.19.0] - 2026-12-10
+
+One person, one entry on a family list. The owner decided on 10 December: **a next of kin is supported too**, the same as a dependant. So a person who is the next of kin is not listed again as a dependant. Nothing in the data is changed automatically: people already listed twice are merged one by one, by two different full admins.
+
+### Members
+- **No one is added twice.** Adding a person whose name and surname are already on the family list (in any order, with or without capitals) is refused kindly: "Zanele Mokoena is already on your family list. Your next of kin is supported too, so there is no need to add them again." When that person is a dependant: "… is already on your family list, so there is no need to add them again." The same for a person already waiting for approval, and for the same person twice on one form ("… is on this form twice. Please add each person once.").
+- **My family** shows the next of kin as **"Next of kin · supported"**, so it is clear they are helped too.
+
+### Admins
+- **Adding a person** (one or several) is refused the same way: "… is already on BP-…'s family list as the next of kin. The next of kin is covered too, so they are not added again as a dependant. Nothing was sent." A change sent before this version for a person already on the list cannot be approved ("Reject this one"). "Fix name" cannot make a name the same as another person's on the same list.
+- **The member page** shows the next of kin as "Next of kin · covered".
+- **To do > Possible doubles > Listed twice on one family list** (new): each member with the next of kin listed again as a dependant, both entries side by side (role, relationship, date added). When the two relationships differ they are in red: look before merging, and choose the right one. Full admins have **Merge: keep the next of kin**; every admin has "Not the same person". These count on the To do row like the other doubles (a merge already asked for counts in Family changes instead).
+- **A merge needs two full admins.** It goes to To do > Family changes for a different full admin, like a protected name fix, with "List after: N of 14" one lower. On approval the next of kin entry stays, with its cellphone (for signing in), and the dependant entry is removed and kept under "Removed from the list" with the reason. The log says "Merged a person listed twice".
+- **The date added never gets later.** If the dependant entry was added before the next of kin entry, the next of kin keeps the earlier date: a death after that date is not stopped as "before this person was listed", and the "added N days before the death" check counts from it. A name change on either entry is kept too, so the "name changed shortly before the death" check is not lost.
+- **A merge is refused** when either entry has a support request, the person passed away, a request was not accepted for the names, the two names no longer match, or only one entry has a date added (ask the owner). All of it is checked again when the second admin approves.
+
+### Notes
+- Names are compared with one rule everywhere (names.js, shared with both sites): the same words, in any order, without capitals, accents, apostrophes, hyphens or initials. The check for the same name on another member's list uses it too.
+- Tests: refusing a person twice, the pairs, when a merge is refused, the date kept and that support never starts later, the label's translation (unit); members, admins, an old change, and a merge by two full admins end to end (integration).
+- The new member sentences have isiZulu, isiXhosa, Sesotho and Setswana drafts, for a first-language speaker to read. The facts for posts say the next of kin is supported and one entry per person. Both saved copies of the sites are renewed.
+
 ## [2.18.0] - 2026-12-10
 
 A name hold is clearer for everyone, and members are asked to check the names before they upload, so fewer requests are held at all. **The rules do not change**: only the certificate counts; the surname must be exactly the surname on the family list and at least one first name must be the same; a request on a name hold can never be approved; a rejection needs two different full admins; the robot never decides.

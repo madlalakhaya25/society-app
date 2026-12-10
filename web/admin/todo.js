@@ -5,7 +5,7 @@ import { esc, R, first } from './format.js';
 import { S, full, $ } from './state.js';
 import { view, back, busy, loadTodo, loadExtras, toast, empty, run, paintNavBadge, loading } from './shell.js';
 import { dblList, loadThumbs, autoReadProofs, payCard, codeCard, creditCard, reqCard, phoneCard, askSure, addThanks, checkingNow, appCard, checkingMarks, closeLightbox, claimFor, releaseClaim } from './todoitems.js';
-import { guardHtml, wireGuard, reloadSociety, sameHtml, onwardHtml, listedHtml, certsNote } from './alerts.js';
+import { guardHtml, wireGuard, reloadSociety, sameHtml, onwardHtml, listedHtml, twiceHtml, certsNote } from './alerts.js';
 import { todoRows, waitingCount, nextList, FIN_LISTS, TODO_ROWS } from './adminnav.js';
 import { findView } from './members.js';
 import { icon } from './ui.js';
@@ -85,11 +85,12 @@ function paintNext() {
  * admin; was "Listed twice" in More) and main members who may be the same person (full admins; was a warning on Home).
  */
 function doublesHtml() {
-  const a = (S.extra && S.extra.alerts) || {}, d = (S.extra && S.extra.dups) || { pairs: [], total: 0 };
+  const a = (S.extra && S.extra.alerts) || {}, d = (S.extra && S.extra.dups) || { pairs: [], total: 0 }, twice = d.twice || [];
   const money = S.todo.doubles || [], same = full() ? a.same || [] : [];
   const head = (t, n) => `<h2 class="sec">${esc(t)} <small>${n}</small></h2>`;
   const parts = [];
   if (full() && (money.length || (S.dblDone || []).length)) parts.push(head('Money recorded twice', money.length) + dblList(money));
+  if (twice.length) parts.push(head('Listed twice on one family list', twice.length) + twiceHtml(twice));
   if (d.pairs.length) parts.push(head('People on two family lists', d.total || d.pairs.length) + listedHtml(d));
   if (same.length) parts.push(head('Possible same person', same.length) + sameHtml(same));
   return parts.join('') || empty('No possible doubles right now.');
@@ -253,7 +254,8 @@ export function decideApp(i, ok) {
   const x = S.todo.approvals[i]; if (!x) return;
   S.todo.approvals.splice(i, 1); renderTodo(); updateTitle();
   queueUndo(ok ? 'Approving…' : 'Rejecting…',
-    () => run('adminDecideApproval', { id: x.id, approve: ok }, false),
+    // A merge (2.19.0) also ends a pair in Possible doubles: read that list again next time.
+    () => run('adminDecideApproval', { id: x.id, approve: ok }, false).then((r) => { if (x.kind === 'merge' && S.extra) S.extra.at = 0; return r; }),
     () => { S.todo.approvals.splice(i, 0, x); renderTodo(); updateTitle(); });
 }
 

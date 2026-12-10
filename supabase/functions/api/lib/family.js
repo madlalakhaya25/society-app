@@ -6,6 +6,7 @@ import * as rules from './rules.js';
 import { onCall, HttpsError, fail, db } from './core.js';
 import { asAdmin, log, withMember } from './adminauth.js';
 import { assertNotLocked } from './adminfamily.js';
+import { firstTwice, refuseMember } from './twice.js';
 
 const MAX = 14, ALLOW_DAYS = 7;
 const clean = (v, n) => String(v || '').replace(/\s+/g, ' ').trim().slice(0, n);
@@ -34,6 +35,9 @@ export const memberSaveFamily = onCall(async (req) => {
   }
   if (people.filter((p) => p.role === 'next-of-kin').length > 1) fail('Choose only one next of kin.');
   if (req.data?.confirm !== true) fail('Please tick the box to confirm the information is true.');
+  // 2.19.0: one entry per person. Someone already on the list or waiting for approval is refused (the next of kin is supported
+  // too, so they are never added again as a dependant).
+  const waiting = (await db().collection(`societies/${sid}/approvals`).where('bp', '==', bp).where('status', '==', 'waiting').get()).docs.map((d) => d.data());
   let added = 0;
   await withMember(sid, bp, async (m, tx) => {
     if (m.status === 'left') fail('This membership has ended. Please speak to an admin.');
@@ -42,6 +46,8 @@ export const memberSaveFamily = onCall(async (req) => {
     if (live.length + people.length > MAX) fail(`A family list can have ${MAX} people. You can add ${Math.max(0, MAX - live.length)} more.`);
     const hasNok = live.some((p) => p.role === 'next-of-kin');
     if (hasNok && people.some((p) => p.role === 'next-of-kin')) fail('There is already a next of kin. Ask an admin to change it.');
+    const twice = firstTwice(people.map((p) => `${p.name} ${p.surname}`), live, waiting);
+    if (twice) refuseMember(twice.name, twice.found);
     const now = new Date();
     m.family = (m.family || []).concat(people.map((p) => ({
       id: crypto.randomUUID().slice(0, 8), name: `${p.name} ${p.surname}`, relationship: p.relationship, role: p.role,
