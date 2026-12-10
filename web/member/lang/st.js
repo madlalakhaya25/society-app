@@ -582,9 +582,9 @@ export default {
   "On your family list": "Lethathamong la lelapa la hao",
   "On the certificate (as we read it)": "Setifikeiting (joalo ka ha re se balile)",
   "What happens now?": "Ho etsahala eng joale?",
-  "An admin will phone you soon. If a wrong or unclear file was sent, tell the admin and send the right certificate on WhatsApp.": "Motsamaisi o tla o letsetsa haufinyane. Haeba ho rometsoe faele e fosahetseng kapa e sa hlakang, bolella motsamaisi 'me o romele setifikeiti se nepahetseng ka WhatsApp.",
+  "An admin will phone you soon. If a wrong or unclear file was sent, tell the admin and send the right certificate on WhatsApp.": "Motsamaisi o tla u letsetsa haufinyane. Haeba ho rometsoe faele e fosahetseng kapa e sa hlakang, bolella motsamaisi 'me o romele setifikeiti se nepahetseng ka WhatsApp.",
   "Sawubona, the names on my request {no} are being checked. Please help me with it.": "Dumela, mabitso a kopo ea ka {no} a ntse a hlahlojoa. Ka kopo nthuse ka eona.",
   "Request {no}: names being checked": "Kopo {no}: mabitso a ntse a hlahlojoa",
-  "For the late {name}. An admin will phone you soon.": "Ka lebaka la lefu la {name}. Motsamaisi o tla o letsetsa haufinyane.",
+  "For the late {name}. An admin will phone you soon.": "Ka lebaka la lefu la {name}. Motsamaisi o tla u letsetsa haufinyane.",
   "See my request": "Bona kopo ea ka",
 };

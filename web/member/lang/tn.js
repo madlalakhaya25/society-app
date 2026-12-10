@@ -572,7 +572,7 @@ export default {
   "On your family list:": "Mo lenaaneng la lelapa la gago:",
   "If the names are different, talk to an admin before you upload.": "Fa maina a farologane, bua le motsamaisi pele o tsenya.",
   "I checked: the names on the certificate are the same": "Ke tlhatlhobile: maina a a mo setifikeiting a a tshwana",
-  "Surname on the certificate: {surname}, exactly": "Sefane mo setifikeiting: {surname}, ka tlhomamo",
+  "Surname on the certificate: {surname}, exactly": "Sefane mo setifikeiting: {surname}, se tshwana tota",
   "And at least one first name: {names}": "Le bonnye leina le le lengwe la ntlha: {names}",
   "or": "kgotsa",
   "Please check the names first, and tick the box.": "Tsweetswee tlhatlhoba maina pele, o bo o tshwaya lebokoso.",

@@ -575,7 +575,7 @@ export default {
   "Surname on the certificate: {surname}, exactly": "Ifani kwisatifikethi: {surname}, ngokuchanekileyo",
   "And at least one first name: {names}": "Kwaye ubuncinane igama lokuqala elinye: {names}",
   "or": "okanye",
-  "Please check the names first, and tick the box.": "Nceda uqale ujonge amagama, uze uphawule ibhokisi.",
+  "Please check the names first, and tick the box.": "Nceda uqale ujonge amagama, uze ucofe ibhokisi.",
   "Names being checked": "Amagama ayajongwa",
   "The names do not match yet": "Amagama akakafani",
   "We are checking the names on the death certificate. They must match your family list: the same surname and at least one first name.": "Sijonga amagama akwisatifikethi sokufa. Kufuneka afane noluhlu losapho lwakho: ifani efanayo, ubuncinane negama lokuqala elinye.",
