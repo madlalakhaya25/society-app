@@ -193,17 +193,29 @@ export function freeRequestNo(m, r, no) {
  *              differs, the person's request number is cleared so the member can report again, and "Phone the family" opens.
  *   'misread'  (any full admin, also instead of confirming) the certificate was misread: the names typed from it are checked again,
  *              and if they match the hold is cleared (that admin cannot give the final approval). If not, the hold stays.
- *   'phoned'   (any admin) the family was phoned: the "Phone the family" item leaves To do.
+ *   'phoned'   (any admin) the family was phoned: the "Phone the family" item leaves To do. Still used after a rejection, and by
+ *              pages from before 2.18.0.
+ *   'call'     (any admin, 2.18.0) the family was phoned about a hold, with what they said (answer: rules.CALL_ANSWERS): "They
+ *              will send a new certificate" and "The certificate is right: names differ" end the phone item; "No answer" keeps it,
+ *              with the try and its time. Saved on the request (phoneFamily.calls: who, when, the answer) and in the log. The
+ *              answer decides nothing: only the certificate counts.
+ *   'disagree' (a full admin who did not ask, 2.18.0) "I don't agree: keep it on hold", with a reason: the ask to reject is taken
+ *              off, the hold stays, and who did not agree and why is kept on the hold (nameHold.disagreements) and in the log.
+ *   'reject' may carry a reason (2.18.0) for the second admin, for example what the family said; it is shown with the ask.
  * The robot can do none of these.
  */
+const HOLD_ACTIONS = ['reject', 'confirm', 'misread', 'phoned', 'call', 'disagree'];
+/** A short reason typed by an admin, in one line. */
+const oneLine = (v, n = 200) => String(v || '').replace(/\s+/g, ' ').trim().slice(0, n);
 export const adminNameHold = onCall(async (req) => {
   const { sid, no, action } = req.data || {};
-  const { admin } = await asAdmin(req, sid, { full: action !== 'phoned' });
+  const { admin } = await asAdmin(req, sid, { full: action !== 'phoned' && action !== 'call' });
   if (!/^C-\d{4,6}$/.test(String(no || ''))) fail('Request not found.');
-  if (!['reject', 'confirm', 'misread', 'phoned'].includes(action)) fail('Choose what to do.');
+  if (!HOLD_ACTIONS.includes(action)) fail('Choose what to do.');
   const ref = db().doc(`societies/${sid}/requests/${no}`);
   const r0 = (await ref.get()).data();
   if (!r0) fail('Request not found.');
+  const held = (r) => r && ['pending', 'disputed'].includes(r.status) && r.nameHold;
   if (action === 'phoned') {
     await db().runTransaction(async (tx) => {
       const r = (await tx.get(ref)).data();
@@ -213,20 +225,46 @@ export const adminNameHold = onCall(async (req) => {
     });
     return { ok: true };
   }
-  const held = (r) => r && ['pending', 'disputed'].includes(r.status) && r.nameHold;
+  if (action === 'call') {
+    const answer = String((req.data || {}).answer || '');
+    if (!Object.prototype.hasOwnProperty.call(rules.CALL_ANSWERS, answer)) fail('Choose what the family said.');
+    await db().runTransaction(async (tx) => {
+      const r = (await tx.get(ref)).data();
+      if (!r.phoneOpen) fail(`${no} is not waiting for a phone call.`);
+      if (!held(r)) fail(`${no} is not on a name hold. Use "Done: I phoned the family".`);
+      tx.update(ref, { ...rules.phoneCallUpdate(r, admin, answer), updatedAt: FieldValue.serverTimestamp() });
+      log(sid, admin, 'Phoned the family', `${no} ${r.bp} (name hold): ${rules.CALL_ANSWERS[answer]}`, tx);
+    });
+    return { ok: true, answer, open: answer === 'no-answer' };
+  }
   if (!held(r0)) fail(`${no} is not on a name hold.`);
+  if (action === 'disagree') {
+    const reason = oneLine((req.data || {}).reason);
+    const ask = r0.nameHold.rejectAsk;
+    if (!ask) fail('Nobody has asked to reject it.');
+    if (rules.sameAdmin(ask.byEmail, admin.email)) fail('You asked to reject it, so you cannot disagree with your own ask. A different full admin decides.');
+    if (reason.length < 5) fail('Say why you do not agree, for example "The robot misread the first name".');
+    await db().runTransaction(async (tx) => {
+      const r = (await tx.get(ref)).data();
+      if (!held(r) || !r.nameHold.rejectAsk || r.nameHold.rejectAsk.byEmail !== ask.byEmail) fail(`${no} was changed meanwhile. Open To do again.`);
+      tx.update(ref, { nameHold: rules.disagreeHold(r.nameHold, admin, reason), updatedAt: FieldValue.serverTimestamp() });
+      log(sid, admin, 'Name hold: did not agree to reject', `${no} ${r.bp}: ${admin.name} did not agree with ${ask.by}'s ask to reject. Why: ${reason}. The hold stays.`, tx);
+    });
+    return { ok: true, kept: true };
+  }
   if (action === 'reject' || action === 'misread') {
     const cert = typedCert(req.data || {});
     if (cert.surname.length < 2 || cert.names.length < 2) fail('Type the surname and the first names exactly as printed on the death certificate.');
     const k = rules.certNameCheck(r0.person, { surname: cert.surname, names: cert.names });
     if (action === 'reject') {
       if (k.fits) fail(`The names you typed match the family list (${r0.person}). If the certificate was misread, use "Robot misread" instead.`);
+      const reason = oneLine((req.data || {}).reason);
       await db().runTransaction(async (tx) => {
         const r = (await tx.get(ref)).data();
         if (!held(r)) fail(`${no} was changed meanwhile. Open To do again.`);
         if (r.nameHold.rejectAsk) fail(`${r.nameHold.rejectAsk.by} already asked to reject it. A different full admin confirms it.`);
-        tx.update(ref, { nameHold: { ...r.nameHold, rejectAsk: { by: admin.name, byEmail: admin.email, at: new Date(), certSurname: cert.surname, certNames: cert.names, why: rules.nameCheckText(k), diff: rules.nameDiff(k) } } });
-        log(sid, admin, 'Name hold: asked to reject', `${no} ${r.bp}: ${rules.nameCheckText(k)} A different full admin must confirm.`, tx);
+        tx.update(ref, { nameHold: { ...r.nameHold, rejectAsk: { by: admin.name, byEmail: admin.email, at: new Date(), certSurname: cert.surname, certNames: cert.names, why: rules.nameCheckText(k), diff: rules.nameDiff(k), ...(reason ? { reason } : {}) } } });
+        log(sid, admin, 'Name hold: asked to reject', `${no} ${r.bp}: ${rules.nameCheckText(k)}${reason ? ` Why: ${reason}.` : ''} A different full admin must confirm.`, tx);
       });
       return { ok: true, asked: true };
     }
@@ -248,7 +286,7 @@ export const adminNameHold = onCall(async (req) => {
     if (!held(r) || !r.nameHold.rejectAsk || r.nameHold.rejectAsk.byEmail !== ask.byEmail) fail(`${no} was changed meanwhile. Open To do again.`);
     tx.update(ref, { status: 'rejected', rejectedFor: rules.NAME_MISMATCH, rejectedBy: `${ask.by} and ${admin.name}`, rejectedByEmails: [ask.byEmail, admin.email], rejectedAt: new Date(),
       certSurnameRead: ask.certSurname, certNamesRead: ask.certNames, nameDiff: ask.diff, nameRejected: { ...r.nameHold, confirmedBy: admin.name, confirmedByEmail: admin.email },
-      nameHold: null, phoneOpen: true, phoneFamily: { kind: 'rejected', at: new Date() }, updatedAt: FieldValue.serverTimestamp() });
+      nameHold: null, phoneOpen: true, phoneFamily: { kind: 'rejected', at: new Date(), ...(r.phoneFamily && r.phoneFamily.calls ? { calls: r.phoneFamily.calls } : {}) }, updatedAt: FieldValue.serverTimestamp() });
     freeRequestNo(m, r, no);
     log(sid, admin, 'Support request rejected: names do not match', `${no} ${r.bp}: asked by ${ask.by}, confirmed by ${admin.name}. ${ask.why}`, tx);
   });

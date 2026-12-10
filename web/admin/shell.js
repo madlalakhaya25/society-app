@@ -58,7 +58,8 @@ export function twoStep(b, fn) {
   b.dataset.armed = 1; const t = b.textContent; b.textContent = 'Tap again to ' + t.toLowerCase();
   setTimeout(() => { if (b.dataset.armed) { delete b.dataset.armed; b.textContent = t; } }, 4000);
 }
-export const kv = (pairs) => '<div class="kv">' + pairs.filter((p) => p[1] !== '' && p[1] != null && p[1] !== false).map((p) => `<b>${esc(p[0])}</b><span>${esc(p[1])}</span>`).join('') + '</div>';
+/** Label and value rows. A third item is a class for the value (2.18.0: 'kvbad' for a red status, "On hold: names do not match"). */
+export const kv = (pairs) => '<div class="kv">' + pairs.filter((p) => p[1] !== '' && p[1] != null && p[1] !== false).map((p) => `<b>${esc(p[0])}</b><span${p[2] ? ` class="${esc(p[2])}"` : ''}>${esc(p[1])}</span>`).join('') + '</div>';
 // Empty and loading: one calm style on both sites (ui.js: a round icon and one line).
 export const empty = (t) => emptyState(`<b>All done.</b> ${esc(t || 'Nothing waiting here.')}`);
 export const loading = (t) => loadingState(esc(t || 'Loading…'));

@@ -440,8 +440,37 @@ html.ic .msg.warn.dbl::before{left:12px;top:9px;width:20px;height:20px}
 .card.pay ul.plan{margin:4px 0;padding:8px 12px}
 .card.pay .readout{margin-top:2px}
 .card.pay .msg{margin-top:8px}
-/* "Names to check" on a request on a name hold (2.17.1): the two names side by side, the steps, and two folded choices. */
-.namehold .nhh{margin:0 0 4px}
+/* A request on a name hold (2.17.1; 2.18.0: a red problem box, "Names do not match"): the two names side by side with each word
+   marked (green the same, red underlined not the same), the steps, and the folded choices. */
+.card.nhbad{background:var(--bad-bg);border:2px solid var(--bad)}
+.nhhead{display:flex;gap:8px;align-items:flex-start;margin:0 0 8px}
+.nhhead .i{flex:none;width:24px;height:24px;color:var(--bad)}
+.nhhead p{margin:0}
+.nhhead b{display:block;font-size:var(--fs-big);color:var(--bad-ink)}
+.nhhead small{display:block;font-size:var(--fs-small);color:var(--bad-ink)}
+.nhcmp b{line-height:1.9}
+.nw-ok{background:var(--ok-bg);color:var(--ok);border-radius:4px;padding:0 4px}
+.nw-no{color:var(--bad-ink);padding:0 4px;text-decoration:underline wavy var(--bad) 1.5px;text-underline-offset:3px}
+.nhcall{margin:4px 0}
+.nhdis{margin:8px 0}
+/* The red "Name hold" label beside a held request's title and on the Support requests row (2.18.0). */
+.pill{display:inline-block;vertical-align:middle;margin-left:4px;padding:2px 8px;border-radius:999px;background:var(--bad);color:var(--card);font-size:var(--fs-small);font-weight:800;line-height:1.4;white-space:nowrap}
+.kv .kvbad{color:var(--bad-ink);font-weight:700}
+.checks li.top{font-weight:800}
+.msg.lockln{margin-top:8px;padding-top:8px;padding-bottom:8px;font-size:var(--fs-small)}
+/* "Reject: 1 of 2 admins" (2.18.0): three small steps, the reason, then Confirm or "I don't agree". */
+.nsteps{display:flex;list-style:none;margin:8px 0;padding:0}
+.nsteps li{flex:1;position:relative;text-align:center;font-size:var(--fs-small);font-weight:700;color:var(--muted);padding-top:24px}
+.nsteps li i{position:absolute;top:0;left:50%;width:20px;height:20px;margin-left:-10px;border-radius:50%;background:var(--line);color:var(--card);font-style:normal;font-size:12px;line-height:20px}
+.nsteps li.done{color:var(--ok)}
+.nsteps li.done i{background:var(--ok)}
+.nsteps li.now{color:var(--bad-ink)}
+.nsteps li.now i{background:var(--bad)}
+.nhask p{margin:4px 0}
+.nhask .btn{margin-top:8px}
+/* Phone the family (2.18.0): what to say on the call. */
+.card.say{margin:8px 0}
+.card.say p{margin:4px 0}
 .nhcmp{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:4px 0}
 .nhcmp p{margin:0;padding:8px;border-radius:var(--r-s);background:var(--card);border:1px solid var(--card-line);overflow-wrap:anywhere}
 .nhcmp small{display:block;color:var(--muted);font-size:var(--fs-small)}
@@ -452,7 +481,7 @@ html.ic .msg.warn.dbl::before{left:12px;top:9px;width:20px;height:20px}
 details.nhopt{margin-top:8px;padding:0 12px;border:1px solid var(--card-line);border-radius:var(--r-s);background:var(--card)}
 details.nhopt>summary{min-height:44px;display:flex;align-items:center;padding:0}
 details.nhopt[open]{padding-bottom:12px}
-/* "Replace the death certificate" (2.17.2): folded on an open request; the "Names to check" panel's third choice opens it. */
+/* "Replace the death certificate" (2.17.2): folded on an open request; the names box's third choice opens it. */
 details.rcfold{margin-top:8px;padding:0 12px;border:1px solid var(--card-line);border-radius:var(--r-s);background:var(--card)}
 details.rcfold>summary{min-height:44px;display:flex;align-items:center;padding:0;color:var(--navy);font-weight:700;cursor:pointer}
 details.rcfold[open]{padding-bottom:12px}
