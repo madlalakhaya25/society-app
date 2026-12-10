@@ -5,6 +5,7 @@ import * as rules from './rules.js';
 import { FieldValue } from './store.js';
 import { onCall, HttpsError, fail, db } from './core.js';
 import { asAdmin, log, withMember } from './adminauth.js';
+import { firstTwice, sameOnList, refuseMember, adminTwiceText, mergeBlock, applyMerge } from './twice.js';
 
 /* ---------------- family lists ---------------- */
 
@@ -28,6 +29,10 @@ async function queueAddPerson(sid, bp, person, keyedBy, keyedByEmail) {
   const live = (m.family || []).filter((p) => !p.deceasedAt);
   if (live.length >= 14) fail('This family list is full (14 people).');
   if (role === 'next-of-kin' && live.some((p) => p.role === 'next-of-kin')) fail('There is already a next of kin. Ask an admin to change it.');
+  // 2.19.0: one entry per person, also against the people waiting for approval (a member's words are translated).
+  const waiting = (await db().collection(`societies/${sid}/approvals`).where('bp', '==', bp).where('status', '==', 'waiting').get()).docs.map((d) => d.data());
+  const twice = firstTwice([`${name} ${surname}`], live, waiting);
+  if (twice) { if (keyedBy === 'Member') refuseMember(twice.name, twice.found); fail(`${adminTwiceText(twice.name, bp, twice.found)} Nothing was sent.`); }
   const ref = db().collection(`societies/${sid}/approvals`).doc();
   await ref.set({ id: ref.id, bp, member: `${m.name} ${m.surname}`.trim(), kind: 'add', person: { name: `${name} ${surname}`, relationship, role, ...(cell ? { cell } : {}) },
     keyedBy, keyedByEmail: keyedByEmail || '', status: 'waiting', submittedAt: FieldValue.serverTimestamp() });
@@ -47,6 +52,8 @@ async function queueAddMany(sid, bp, persons, keyedBy, keyedByEmail) {
   const noks = clean.filter((p) => p.role === 'next-of-kin').length;
   if (noks > 1) fail('Only one person can be the next of kin. Nothing was sent.');
   if (noks && (live.some((p) => p.role === 'next-of-kin') || waiting.some((a) => (a.person || {}).role === 'next-of-kin'))) fail('There is already a next of kin. Nothing was sent.');
+  const twice = firstTwice(clean.map((p) => `${p.name} ${p.surname}`), live, waiting);
+  if (twice) fail(`${adminTwiceText(twice.name, bp, twice.found)} Nothing was sent.`);
   const ids = [];
   for (const p of clean) {
     const ref = db().collection(`societies/${sid}/approvals`).doc();
@@ -97,6 +104,8 @@ export const adminFamily = onCall(async (req) => {
     await withMember(sid, B, async (m, tx) => {
       const p = (m.family || []).find((x) => x.id === personId); if (!p) fail('Person not found.');
       if (nameLocked(p)) fail('This name can now only be changed by two full admins. Open To do again.');
+      const twice = sameOnList(name, m.family, [], p.id);
+      if (twice) fail(`${adminTwiceText(name, B, twice)} The name was not changed.`);
       log(sid, admin, 'Fixed spelling', `${B}: ${p.name} -> ${name}`, tx);
       // Kept on the person: a name changed shortly before a death gets a ✗ on the support request (checks.renamedShortlyBefore).
       if (name !== p.name) Object.assign(p, { previousName: p.name, fixedAt: new Date(), fixedBy: admin.name });
@@ -139,8 +148,40 @@ export const adminFamily = onCall(async (req) => {
     });
     return { ok: true };
   }
+  if (op === 'merge') return askMerge(sid, B, admin, req.data || {});
   fail('Unknown change.');
 });
+
+/**
+ * "Merge: keep the next of kin" (2.19.0): a full admin asks for a person listed twice on one family list (the next of kin, and
+ * again as a dependant) to be one entry. It goes to To do, Family changes, for a different full admin, like a protected name fix;
+ * nothing changes until then. keepId: the next of kin entry; personId: the dependant entry. When the two relationships differ the
+ * admin must choose the right one (relationship), after looking.
+ */
+async function askMerge(sid, bp, admin, { keepId, personId, relationship }) {
+  if (admin.role !== 'full') throw new HttpsError('permission-denied', 'Only full admins can merge a person listed twice. A different full admin then approves it.');
+  const m = (await db().doc(`societies/${sid}/members/${bp}`).get()).data();
+  if (!m || m.status === 'left') fail('Member not found.');
+  const why = mergeBlock(m, keepId, personId);
+  if (why) fail(why);
+  const nok = m.family.find((p) => p.id === keepId), dep = m.family.find((p) => p.id === personId);
+  const rels = [nok.relationship || '', dep.relationship || ''];
+  let rel = rels[0];
+  if (rels[0].trim().toLowerCase() !== rels[1].trim().toLowerCase()) {
+    rel = String(relationship || '');
+    if (!rels.includes(rel)) fail(`The relationships differ (${rels[0] || 'none'} as next of kin, ${rels[1] || 'none'} as dependant). Look at the list, then choose the right one.`);
+  }
+  const waiting = (await db().collection(`societies/${sid}/approvals`).where('bp', '==', bp).where('status', '==', 'waiting').get()).docs.map((d) => d.data());
+  if (waiting.some((a) => a.kind === 'merge' && (a.personId === personId || a.keepId === keepId))) fail('This merge is already waiting for a different full admin (To do, Family changes).');
+  const at = (p) => (p.addedAt && typeof p.addedAt.toMillis === 'function' ? new Date(p.addedAt.toMillis()) : p.addedAt || null);
+  const ref = db().collection(`societies/${sid}/approvals`).doc();
+  await ref.set({ id: ref.id, bp, member: `${m.name} ${m.surname}`.trim(), kind: 'merge', keepId, personId, from: dep.name,
+    person: { name: nok.name, relationship: rel, role: 'next-of-kin' },
+    keep: { relationship: rels[0], addedAt: at(nok) }, drop: { relationship: rels[1], addedAt: at(dep) },
+    keyedBy: `Admin: ${admin.name}`, keyedByEmail: admin.email, status: 'waiting', submittedAt: FieldValue.serverTimestamp() });
+  await log(sid, admin, 'Asked to merge a person listed twice', `${bp}: ${nok.name} (next of kin, ${rels[0] || 'no relationship'}) and the dependant entry (${rels[1] || 'no relationship'}). Keep: ${rel || 'no relationship'}. A different full admin must approve it.`);
+  return { ok: true, approvalId: ref.id, second: true, note: 'Sent: a different full admin approves the merge in To do, Family changes.' };
+}
 
 /**
  * Why a name on a family list may no longer be changed by one admin (2.17.0), or '': the person died, has a support request, or
@@ -203,10 +244,14 @@ async function decideApproval(sid, admin, id, approve) {
     if (a.status !== 'waiting') fail('Another admin already dealt with this.');
     if (approve && a.keyedByEmail && rules.sameAdmin(admin.email, a.keyedByEmail)) fail('You keyed this in yourself. A different admin must approve it.');
     if (approve && a.kind === 'fix' && admin.role !== 'full') fail('Only a full admin can approve this name change (the second of two full admins).');
+    if (approve && a.kind === 'merge' && admin.role !== 'full') fail('Only a full admin can approve a merge (the second of two full admins).');
     tx.update(aRef, { status: approve ? 'approved' : 'rejected', decidedBy: admin.name, decidedAt: FieldValue.serverTimestamp() });
     if (approve && a.kind === 'add') {
       const live = (m.family || []).filter((p) => !p.deceasedAt);
       if (live.length >= 14) fail(`${bp}'s family list is full (14 people), so ${a.person ? a.person.name : 'this person'} cannot be added. Remove someone from the list first (full admins: open the member, then Remove), then approve again. Nothing was approved.`);
+      // 2.19.0: one entry per person. A change sent before it (or a second one for the same person) is not approved.
+      const twice = sameOnList(a.person.name, live);
+      if (twice) fail(`${adminTwiceText(a.person.name, bp, twice)} Reject this one. Nothing was approved.`);
       const role = a.person.role === 'next-of-kin' && !live.some((p) => p.role === 'next-of-kin') ? 'next-of-kin' : 'dependent';
       m.family = (m.family || []).concat([{ id: crypto.randomUUID().slice(0, 8), name: a.person.name, relationship: a.person.relationship, role, ...(a.person.cell ? { cell: a.person.cell } : {}), addedAt: new Date() }]);
     }
@@ -220,8 +265,22 @@ async function decideApproval(sid, admin, id, approve) {
         const p = (m.family || []).find((x) => x.id === a.personId);
         if (!p) fail('That person is no longer on the list.');
         if (p.name !== a.from) fail(`The name was changed meanwhile (it is now ${p.name}). Ask again.`);
+        const twice = sameOnList(a.person.name, m.family, [], p.id);
+        if (twice) fail(`${adminTwiceText(a.person.name, bp, twice)} Nothing was approved.`);
         Object.assign(p, { previousName: p.name, name: a.person.name, ...stamp });
       }
+    }
+    if (approve && a.kind === 'merge') {
+      // The second full admin's yes (2.19.0). Everything is checked again: the list may have changed since the ask.
+      const why = mergeBlock(m, a.keepId, a.personId);
+      if (why) fail(why);
+      const nok = m.family.find((p) => p.id === a.keepId), dep = m.family.find((p) => p.id === a.personId);
+      if ((nok.relationship || '') !== ((a.keep || {}).relationship || '') || (dep.relationship || '') !== ((a.drop || {}).relationship || '')) fail('A relationship was changed meanwhile. Reject this one and ask again.');
+      const by = `${String(a.keyedBy || '').replace(/^Admin: /, '')} and ${admin.name}`;
+      const r = applyMerge(m, a.keepId, a.personId, { by, relationship: a.person.relationship });
+      const day = (v) => { const t = rules.toMs(v); return t ? new Date(t + 2 * 36e5).toISOString().slice(0, 10) : 'no date'; };
+      log(sid, admin, 'Merged a person listed twice', `${bp}: ${r.kept.name} is one entry now, the next of kin (${r.kept.relationship || 'no relationship'}, on the list since ${day(r.kept.addedAt)}${r.earlier ? ', the earlier date of the dependant entry' : ''}). The dependant entry was removed. Asked by ${String(a.keyedBy || '').replace(/^Admin: /, '')}, approved by ${admin.name}.`, tx);
+      return;
     }
     log(sid, admin, approve ? 'Approved family change' : 'Rejected family change', `${bp}: ${a.person ? a.person.name : ''}`, tx);
   });

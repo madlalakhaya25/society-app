@@ -4,6 +4,7 @@
 // Robot suggestions (2.8.0): what Claude (the robot) read from a proof or certificate, and its note on a pair of possible
 // doubles, shown on the cards as advice only (robotread.js). Boxes it can fill are filled only when empty.
 import { esc, fmtDate, fmtWhen, R, itemText, first, methodLabel, sc } from './format.js';
+import { toDate } from './fmt.js';
 import { readProof, compare, slipNote } from './proofread.js';
 import { robotPayLine, robotPayDiffs, robotReqFill, robotIdLine, robotReqDiffs, idHashFor, nameCheckLines, nameHoldView, VERDICT } from './robotread.js';
 import { nameWords } from './names.js';
@@ -333,7 +334,7 @@ export function dismissCode(i) {
 /** How long the member's family list would be once this change (and the ones before it for the same member) is approved. */
 function listAfter(x, i) {
   const e = (S.brief || {})[x.bp]; if (!e) return null;
-  const step = (y) => (y.kind === 'remove' ? -1 : y.kind === 'fix' ? 0 : 1);
+  const step = (y) => (y.kind === 'remove' || y.kind === 'merge' ? -1 : y.kind === 'fix' ? 0 : 1); // a merge takes one entry off (2.19.0)
   const before = (S.todo.approvals || []).slice(0, i).filter((y) => y.bp === x.bp).reduce((a, y) => a + step(y), 0);
   return Math.max(0, Number(e.fam || 0) + before + step(x));
 }
@@ -345,6 +346,16 @@ export function appCard(x, i) {
     <p class="muted">A support request is checked against this name. Approve only if the name on the list was really spelt wrong, not to make it fit a certificate. A different full admin approves it.</p>
     <button class="btn bad" type="button" data-app="${i}" data-ok="0">Reject</button>${swipe('app', i, '1', 'Slide to approve')}</div>`;
   const n = listAfter(x, i);
+  // 2.19.0: a person listed twice on one family list (next of kin and dependant) becomes one entry. A different full admin approves.
+  if (x.kind === 'merge') {
+    const k = x.keep || {}, dr = x.drop || {}, ms = (v) => { const d = toDate(v); return d ? d.getTime() : 0; }, earlier = ms(dr.addedAt) && ms(dr.addedAt) < ms(k.addedAt);
+    return `<div class="card"><h2 style="margin-top:0">Merge: ${esc(x.person.name)}</h2>
+    ${kv([['Member', x.bp + ' · ' + x.member], ['Keep', `Next of kin · covered · ${k.relationship || 'no relationship'} · added ${fmtDate(k.addedAt) || '(no date)'}`], ['Remove', `Dependant · ${dr.relationship || 'no relationship'} · added ${fmtDate(dr.addedAt) || '(no date)'}`],
+      ...(k.relationship !== dr.relationship ? [['Relationship after', x.person.relationship || 'none', 'kvbad']] : []), ['On the list since', `${fmtDate(earlier ? dr.addedAt : k.addedAt) || '(no date)'}${earlier ? ' (the earlier date, of the dependant entry)' : ''}`],
+      ['Asked by', x.keyedBy], ['Sent', fmtWhen(x.submittedAt)], ...(n ? [['List after', `${n} of 14`]] : [])])}
+    <p class="muted">The same person is on the list twice. The next of kin is covered too, so the dependant entry is removed; the next of kin keeps its cellphone and the earlier date added. A different full admin approves it.</p>
+    <button class="btn bad" type="button" data-app="${i}" data-ok="0">Reject</button>${swipe('app', i, '1', 'Slide to approve')}</div>`;
+  }
   return `<div class="card"><h2 style="margin-top:0">${esc(x.person.name)}</h2>
     ${kv([['Member', x.bp + ' · ' + x.member], ['Relationship', x.person.relationship], ['As', x.person.role === 'next-of-kin' ? 'Next of kin' : 'Dependant'], ...(x.person.cell ? [['Cellphone', x.person.cell]] : []), ['Keyed in by', x.keyedBy], ['Sent', fmtWhen(x.submittedAt)], ...(n ? [['List after', `${n} of 14${n > 14 ? ' (too many: the list holds 14)' : ''}`]] : [])])}
     <button class="btn bad" type="button" data-app="${i}" data-ok="0">Reject</button>${swipe('app', i, '1', 'Slide to approve')}</div>`;
@@ -791,6 +802,22 @@ export function personSheet(p) {
     document.addEventListener('keydown', key, true);
     d.querySelectorAll('[data-a]').forEach((b) => { b.onclick = () => done(b.dataset.a); });
     d.onclick = (e) => { if (e.target === d) done(null); };
+  });
+}
+/** Choose one of a few answers in the same bottom sheet. options: [[value, label]]. Resolves to the value, or null if cancelled. */
+export function askChoice(title, options, ok) {
+  return new Promise((resolve) => {
+    const old = $('ask'); if (old) old.remove();
+    const d = document.createElement('div'); d.id = 'ask';
+    d.innerHTML = `<div class="askbox" role="dialog" aria-modal="true" aria-labelledby="ask-t"><h2 id="ask-t">${esc(title)}</h2>${options.map(([v, label], k) => `<label class="check"><input type="radio" name="ask-c" value="${esc(v)}" data-k="${k}"><span>${esc(label)}</span></label>`).join('')}<p class="msg err hide" id="ask-e" role="alert"></p><button type="button" class="btn" id="ask-ok">${esc(ok)}</button><button type="button" class="btn alt" id="ask-no">Cancel</button></div>`;
+    document.body.appendChild(d);
+    const done = (v) => { d.remove(); resolve(v); };
+    d.querySelector('#ask-ok').onclick = () => {
+      const c = d.querySelector('input[name="ask-c"]:checked');
+      if (!c) { const e = d.querySelector('#ask-e'); e.textContent = 'Please choose one.'; e.classList.remove('hide'); return; }
+      done(options[Number(c.dataset.k)][0]);
+    };
+    d.querySelector('#ask-no').onclick = () => done(null); d.onclick = (e) => { if (e.target === d) done(null); };
   });
 }
 /** A plain yes/no question in the same bottom sheet. */

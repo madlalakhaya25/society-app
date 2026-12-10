@@ -223,6 +223,9 @@ export default {
   "Copy {what}": "Kopa {what}",
   "Main member": "Ilungu eliphambili",
   "Dependant": "Oxhomekeke",
+  // 2.19.0 (DRAFT for first-language review): before "Next of kin · {rel}", so the longer pattern is matched first.
+  "Next of kin · supported": "Isalamane esikufutshane · siyaxhaswa",
+  "Next of kin · supported · {rel}": "Isalamane esikufutshane · siyaxhaswa · {rel}",
   "Next of kin · {rel}": "Isalamane esikufutshane · {rel}",
   "Dependant · {rel}": "Oxhomekeke · {rel}",
   "Request {no}": "Isicelo {no}",
@@ -587,4 +590,9 @@ export default {
   "Request {no}: names being checked": "Isicelo {no}: amagama ayajongwa",
   "For the late {name}. An admin will phone you soon.": "Ngenxa yokusweleka kuka-{name}. Umlawuli uza kukutsalela umnxeba kungekudala.",
   "See my request": "Bona isicelo sam",
+  // 2.19.0: one person, one entry (the next of kin is supported too). DRAFT for first-language review.
+  "{name} is already on your family list. Your next of kin is supported too, so there is no need to add them again.": "U-{name} sele ekuluhlu losapho lwakho. Isalamane sakho esikufutshane naso siyaxhaswa, ngoko akukho mfuneko yokumongeza kwakhona.",
+  "{name} is already on your family list, so there is no need to add them again.": "U-{name} sele ekuluhlu losapho lwakho, ngoko akukho mfuneko yokumongeza kwakhona.",
+  "{name} is already waiting for approval, so there is no need to add them again.": "U-{name} sele elindele ukuvunywa, ngoko akukho mfuneko yokumongeza kwakhona.",
+  "{name} is on this form twice. Please add each person once.": "U-{name} ukho kabini kule fomu. Nceda ufake umntu ngamnye kanye.",
 };

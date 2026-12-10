@@ -127,3 +127,15 @@ export function listNameParts(listName) {
   while (at > 1 && PARTICLES.has(joinedName(words[at - 1]))) at--;
   return { first: words.slice(0, at).join(' '), surname: words.slice(at).join(' ') };
 }
+
+/**
+ * One person on a family list (2.19.0): the words of a name and surname without capital letters, accents, apostrophes or
+ * hyphens, one-letter initials left out, in any order. "Thandi Mokoena", "MOKOENA Thandi" and "Thandi-Mokoena" give the same key.
+ * '' when fewer than two words are left: a name and a surname are needed to compare. Used to refuse a person already on the same
+ * list (or waiting for approval), to find the next of kin listed again as a dependant, and by checks.js for the same name on
+ * another member's list.
+ */
+export function personKey(name) {
+  const w = nameParts(name).filter((x) => x.length > 1);
+  return w.length < 2 ? '' : w.sort().join(' ');
+}

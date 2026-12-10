@@ -16,7 +16,7 @@ import { takeShared, quickView, findView, memberView } from './members.js';
 import { reconcileView } from './moneycheck.js';
 import { callsView, logView, addView, adminsView } from './calls.js';
 import { ledgerView, usageView, pinView, popiaStatsView, howView, noticeView } from './more.js';
-import { notSamePerson, notDuplicate, removeListed } from './alerts.js';
+import { notSamePerson, notDuplicate, removeListed, mergeTwice } from './alerts.js';
 import { moved } from './adminnav.js';
 import { toolsView, helpCellView, lookView, deathNoticeView, progressView, thanksView, closeCallView } from './pictures.js';
 
@@ -209,6 +209,7 @@ document.addEventListener('click', (ev) => {
   if (d.notsame != null) return notSamePerson(Number(d.notsame));
   if (d.nd) return notDuplicate(d.nd);
   if (d.rmdup) return removeListed(d.rmdup);
+  if (d.merge != null) return mergeTwice(Number(d.merge));
   if (d.filter != null) { S.filter = S.filter === d.filter ? '' : d.filter; return findView($('fq') ? $('fq').value : ''); }
   if (d.pp != null || d.pap != null || d.ppd != null) return payoutAct(d, t);
   if (d.readproof != null) { phoneClaim(S.todo && S.todo.payments[Number(d.readproof)]); return readProofFor(Number(d.readproof), t); }

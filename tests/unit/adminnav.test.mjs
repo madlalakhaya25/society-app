@@ -77,7 +77,13 @@ test('limited admins get no money rows, and their doubles are only people listed
   assert.deepStrictEqual(rows.map((r) => r.key), ['approvals', 'requests', 'phone', 'doubles'], 'every admin can phone the family');
   assert.ok(rows.every((r) => !FIN_LISTS.includes(r.key)));
   assert.strictEqual(rows.find((r) => r.key === 'doubles').n, 2, 'alerts (same person) are for full admins only');
-  assert.strictEqual(rows.find((r) => r.key === 'doubles').sub, 'The same name on two family lists');
+  assert.strictEqual(rows.find((r) => r.key === 'doubles').sub, 'The same name on two family lists, or twice on one');
+});
+
+test('2.19.0: the next of kin listed again as a dependant counts in Possible doubles, until a merge is waiting', () => {
+  const twice = [{ key: 'a' }, { key: 'b', waiting: 'Admin A' }, { key: 'c' }];
+  assert.strictEqual(todoRows({}, { dups: { pairs: [], total: 0, twice } }, false).find((r) => r.key === 'doubles').n, 2, 'the waiting one is in Family changes');
+  assert.strictEqual(todoRows({ doubles: [{}] }, { dups: { pairs: [{}], total: 1, twice } }, true).find((r) => r.key === 'doubles').n, 4);
 });
 
 test('people listed twice count the server total, not only the pairs sent', () => {

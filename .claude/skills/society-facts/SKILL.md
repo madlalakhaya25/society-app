@@ -18,6 +18,13 @@ Check the source when it matters: the app's code (`supabase/functions/api/lib/`)
 - The family receives **up to R15,000** (`payout.js`: at most min(limit, collected)). If fewer members pay, the family receives
   what was collected. Anything above R15,000 goes to the society fund.
 - Up to **15 people** on one membership (the member plus 14), any age, **no health questions**.
+- **The next of kin is supported too**, the same as a dependant (the owner, 10 Dec 2026). **One entry per person**: the next of kin is
+  never listed again as a dependant. Since 2.19.0 the app refuses a person whose name and surname are already on the same list (or
+  waiting for approval): members read "{name} is already on your family list. Your next of kin is supported too, so there is no need
+  to add them again." The member family list shows the next of kin as "Next of kin · supported" (admins see "Next of kin · covered").
+  A person already listed twice is merged by two different full admins (To do, Possible doubles, "Listed twice on one family list"):
+  the next of kin entry stays (cellphone, sign-in) with the earlier of the two dates added, so support never starts later; the
+  dependant entry is removed and logged. Nothing is merged automatically. In member text say "supported", not "covered".
 - **No waiting period** in the current rules or the app (only a warning when a member who came back reports a death within 3 months).
 - Members can **pay ahead**; credit pays the next contributions automatically.
 - Maximum **400** members.

@@ -5,10 +5,10 @@
 // and at the top of Money), and death certificates due to be deleted (a line under the To do rows). Payments confirmed but not
 // found on a saved statement were a list here until 2.11.2: a confirmed payment is now taken as received.
 import { db, doc, getDoc } from './backend.js';
-import { esc, R, fmtWhen } from './format.js';
+import { esc, R, fmtWhen, fmtDate } from './format.js';
 import { S, $, sp, full } from './state.js';
-import { run, toast, loadExtras } from './shell.js';
-import { askText } from './todoitems.js';
+import { run, toast, loadExtras, loadTodo } from './shell.js';
+import { askText, askSure, askChoice } from './todoitems.js';
 import { icon } from './ui.js';
 import { renderTodo } from './todo.js';
 
@@ -53,6 +53,29 @@ export function listedHtml(r) {
       ${full() ? [p.a, p.b].filter((x) => x.personId !== 'main').map((x) => `<button class="btn bad" type="button" data-rmdup="${esc(x.bp)}|${esc(x.personId)}">Remove from ${esc(x.bp)}</button>`).join('') : ''}</div></div>`).join('')}
     ${r.total > r.pairs.length ? `<p class="muted">Showing ${r.pairs.length} of ${r.total}.</p>` : ''}`;
 }
+/**
+ * Listed twice on one family list (2.19.0): the next of kin, and the same person again as a dependant. The owner's decision of 10
+ * December 2026: the next of kin is covered too, so one entry is enough. Both entries side by side (role, relationship, date added);
+ * a relationship that differs is red, to look at before merging. Full admins: "Merge: keep the next of kin" sends it to a
+ * different full admin (Family changes). t: adminDuplicates twice.
+ */
+export function twiceHtml(t) {
+  const side = (pair, nok) => {
+    const x = nok ? pair.nok : pair.dep, other = nok ? pair.dep : pair.nok, keep = nok;
+    const earlier = !nok && x.addedAt && (!other.addedAt || x.addedAt < other.addedAt);
+    return `<div class="twp${keep ? ' keep' : ''}"><p class="twh">${keep ? 'Keep' : 'Remove'}</p><p><b>${esc(x.name)}</b></p>
+      <p class="muted">${nok ? 'Next of kin · covered' : 'Dependant'}</p>
+      <p class="${pair.sameRel ? 'muted' : 'twbad'}">${esc(x.relationship || 'No relationship')}</p>
+      <p class="muted">Added ${esc(fmtDate(x.addedAt) || '(no date)')}${earlier ? '<br><b>Earlier: this date is kept</b>' : ''}</p></div>`;
+  };
+  return `<p class="muted">The same person is on one family list twice: as the next of kin and again as a dependant. The next of kin is covered too, so one entry is enough. Merging keeps the next of kin (its cellphone and the earlier date added) and removes the dependant entry. A different full admin approves it in Family changes.</p>
+    ${t.map((x, i) => `<div class="card dup"><h3 class="twt"><button class="link inl" type="button" data-bp="${esc(x.bp)}">${esc(x.bp)} ${esc(x.member)}</button></h3>
+      <div class="tw">${side(x, true)}${side(x, false)}</div>
+      ${x.sameRel ? '' : `<p class="msg err">The relationships differ: ${esc(x.nok.relationship || 'none')} and ${esc(x.dep.relationship || 'none')}. Look before merging: you choose the right one.</p>`}
+      ${x.block ? `<p class="msg err">Cannot be merged: ${esc(x.block)}</p>` : ''}
+      ${x.waiting ? `<p class="msg ok">${esc(x.waiting)} asked to merge them. Waiting for a different full admin (To do, Family changes).</p>` : ''}
+      <div class="dupact">${full() && !x.block && !x.waiting ? `<button class="btn" type="button" data-merge="${i}">Merge: keep the next of kin</button>` : ''}<button class="btn alt" type="button" data-nd="${esc(x.key)}">Not the same person</button></div></div>`).join('')}`;
+}
 /** Payouts made through an admin with no proof, 7 days on, that the family received the money. */
 export function onwardHtml(a) {
   const list = (a && a.onward) || [];
@@ -82,6 +105,16 @@ export function notSamePerson(i) {
 /** Two people on family lists are not the same person: not shown again. */
 export function notDuplicate(key) {
   run('adminNotDuplicate', { key }, 'Saving…').then(() => { toast('Saved: not the same person.'); return again(); }, (e) => toast(e.message, 'err'));
+}
+/** "Merge: keep the next of kin" (2.19.0): asks once (and which relationship is right when they differ), then a different full admin approves. */
+export async function mergeTwice(i) {
+  const x = ((S.extra && S.extra.dups) || {}).twice?.[i]; if (!x) return;
+  let relationship = x.nok.relationship || '';
+  if (!x.sameRel) {
+    relationship = await askChoice(`${x.nok.name}: which relationship is right?`, [[x.nok.relationship || '', `${x.nok.relationship || 'None'} (as next of kin)`], [x.dep.relationship || '', `${x.dep.relationship || 'None'} (as dependant)`]], 'Merge: keep the next of kin');
+    if (relationship == null) return;
+  } else if (!(await askSure(`Merge ${x.nok.name}? The next of kin stays; the dependant entry is removed once a different full admin approves.`, 'Merge: keep the next of kin'))) return;
+  run('adminFamily', { bp: x.bp, op: 'merge', keepId: x.nok.id, personId: x.dep.id, relationship }, 'Sending…').then((r) => { toast(r.note || 'Sent for a different full admin.'); return Promise.all([loadTodo(), loadExtras(true)]).then(() => renderTodo()); }, (e) => toast(e.message, 'err'));
 }
 /** Remove the extra entry of a person listed twice (full admins; the reason is kept in the activity log). */
 export async function removeListed(v) {

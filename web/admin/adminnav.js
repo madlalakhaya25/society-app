@@ -64,10 +64,12 @@ export const FIN_LISTS = TODO_ROWS.filter((r) => r[3]).map((r) => r[0]);
 export function todoRows(todo, extra, isFull) {
   const t = todo || {}, x = extra || {}, a = (isFull && x.alerts) || {}, len = (v) => (Array.isArray(v) ? v.length : 0);
   const listed = len(x.dups && x.dups.pairs) && Math.max(len(x.dups.pairs), Number(x.dups.total) || 0);
+  // 2.19.0: the next of kin listed again as a dependant on one list; a merge already waiting is counted in Family changes instead.
+  const twice = ((x.dups && x.dups.twice) || []).filter((p) => !p.waiting).length;
   const count = {
     payments: len(t.payments), approvals: len(t.approvals), requests: len(t.requests), phone: len(t.phone),
     codes: (t.codes || []).filter((c) => !c.sent).length, credits: len(t.credits),
-    doubles: (isFull ? len(t.doubles) + len(a.same) : 0) + listed,
+    doubles: (isFull ? len(t.doubles) + len(a.same) : 0) + listed + twice,
     onward: len(a.onward),
   };
   const seen = (t.payments || []).filter((p) => p.seenOnStatement).length;
@@ -75,7 +77,7 @@ export function todoRows(todo, extra, isFull) {
   const held = (t.requests || []).filter((x) => x && x.nameHold).length;
   return TODO_ROWS.filter(([, , , fin]) => isFull || !fin).map(([key, label, sub]) => ({
     key, label, n: count[key],
-    sub: key === 'payments' ? (seen ? `${seen} already seen in the bank` : '') : key === 'doubles' && !isFull ? 'The same name on two family lists' : sub,
+    sub: key === 'payments' ? (seen ? `${seen} already seen in the bank` : '') : key === 'doubles' && !isFull ? 'The same name on two family lists, or twice on one' : sub,
     ...(key === 'requests' && held ? { hold: held } : {}),
   }));
 }
