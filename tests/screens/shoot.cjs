@@ -185,8 +185,20 @@ function audit() {
   await shot(a, 'a-todo-replace-cert');
   // 2.18.0: Phone the family on a hold: the words marked, what to say, and three answers instead of "Done".
   await go(a, 'todo', { tab: 'phone' }); await a.waitForTimeout(600);
-  const ph = await a.evaluate(() => ({ answers: document.querySelectorAll('[data-fcall]').length, say: !!document.querySelector('.card.say'), words: document.querySelectorAll('.nhcmp .nw-no,.nhcmp .nw-ok').length, done: document.querySelectorAll('[data-phoned]').length }));
+  // 2.19.1: both kinds of card (the hold C-0009 and C-0012, not accepted) have one green WhatsApp button under Phone, opening
+  // WhatsApp in a new tab with the message ready; the hold card shows the WhatsApp already sent; the rejected card keeps "Done".
+  const ph = await a.evaluate(() => {
+    const card = (no) => [...document.querySelectorAll('#todolist > .card')].find((e) => ((e.querySelector('h2') || {}).textContent || '').startsWith(no));
+    const h = card('C-0009'), r = card('C-0012');
+    const waBtn = (c) => (c ? [...c.querySelectorAll('a.btn.wagreen[data-fwa]')].filter((x) => x.href.startsWith('https://wa.me/27') && x.target === '_blank' && /noopener/.test(x.rel)) : []);
+    const msg = (c) => (waBtn(c)[0] ? decodeURIComponent(waBtn(c)[0].href.split('?text=')[1] || '') : '');
+    return { answers: h ? h.querySelectorAll('[data-fcall]').length : 0, say: !!(h && h.querySelector('.card.say')), words: h ? h.querySelectorAll('.nhcmp .nw-no,.nhcmp .nw-ok').length : 0, done: h ? h.querySelectorAll('[data-phoned]').length : -1,
+      wa: waBtn(h).length, sent: !!h && /WhatsApp sent .*\(Admin Two\)\./.test(h.innerText), hmsg: msg(h).includes('the death certificate says ZODWA FLORRA SAMPLE'),
+      rwa: waBtn(r).length, rdone: r ? r.querySelectorAll('[data-phoned]').length : 0, rsent: !r || /WhatsApp sent/.test(r.innerText), rmsg: msg(r).includes('(NOMVULA THANDI SAMPLE)') };
+  });
   if (ph.answers !== 3 || !ph.say || !ph.words || ph.done) { payBad = true; console.log('PHONE THE FAMILY: expected 3 answers, "What to say" and the marked names, got ' + JSON.stringify(ph)); }
+  if (ph.wa !== 1 || !ph.sent || !ph.hmsg || ph.rwa !== 1 || ph.rdone !== 1 || ph.rsent || !ph.rmsg) { payBad = true; console.log('PHONE THE FAMILY (2.19.1): expected one WhatsApp button with the message on each card, "WhatsApp sent" on the hold only, and Done on the rejected card; got ' + JSON.stringify(ph)); }
+  else console.log('ok: Phone the family: a WhatsApp button with the message ready on both cards');
   await shot(a, 'a-todo-phone');
   // Possible doubles (money twice, people on two lists, possibly the same person): the pair side by side, then the undo
   // question (what changes, why, a screenshot).

@@ -103,6 +103,12 @@ test('rejecting for the names needs two different full admins; the member is tol
   // It stays as it is: no status change, no robot read.
   for (const status of ['pending', 'approved', 'disputed']) assert.match(await errOf(B.call('adminUpdateRequest', { sid: SID, no: first, status, phoned: true })), /Two full admins agreed the names do not match/);
   assert.match(await errOf(read(first, 'SIMELANE', 'FLORENCE', 'high')), /no longer open/);
+  // 2.19.1: a WhatsApp after the rejection is kept, and the item stays; only a known answer, and only the WhatsApp, after a rejection.
+  assert.deepStrictEqual(await B.call('adminNameHold', { sid: SID, no: first, action: 'call', answer: 'whatsapp' }), { ok: true, answer: 'whatsapp', open: true });
+  assert.match(await errOf(B.call('adminNameHold', { sid: SID, no: first, action: 'call', answer: 'new-cert' })), /is not on a name hold/);
+  const sent = await doc(`requests/${first}`);
+  assert.deepStrictEqual([sent.status, sent.phoneOpen, sent.phoneFamily.kind, sent.phoneFamily.calls.slice(-1)[0].by, sent.phoneFamily.calls.slice(-1)[0].answer], ['rejected', true, 'rejected', 'Admin B', 'whatsapp']);
+  assert.ok((await logged('WhatsApp to the family')).some((d) => d.admin === 'Admin B' && d.details === `${first} BP-0001 (names did not match): Sent a WhatsApp message`));
   // "Phone the family" stays until an admin (a limited one too) ticks it done.
   await L.call('adminNameHold', hold(SID, first, 'phoned'));
   const done = await doc(`requests/${first}`);
@@ -217,9 +223,14 @@ test('2.18.0: the member sees both names on a hold; the phone answers are saved;
   assert.deepStrictEqual(await L.call('adminNameHold', { sid: SID, no, action: 'call', answer: 'no-answer' }), { ok: true, answer: 'no-answer', open: true });
   let x = await doc(`requests/${no}`);
   assert.deepStrictEqual([x.phoneOpen, x.phoneFamily.calls.length, x.phoneFamily.calls[0].by, x.phoneFamily.calls[0].answer, x.phoneFamily.done], [true, 1, 'Admin L', 'no-answer', undefined]);
+  // 2.19.1: a WhatsApp sent from the card is kept like a call and keeps the item (the family still has to answer).
+  assert.deepStrictEqual(await L.call('adminNameHold', { sid: SID, no, action: 'call', answer: 'whatsapp' }), { ok: true, answer: 'whatsapp', open: true });
+  x = await doc(`requests/${no}`);
+  assert.deepStrictEqual([x.phoneOpen, x.phoneFamily.calls.map((c) => c.answer), x.phoneFamily.done, !!x.nameHold], [true, ['no-answer', 'whatsapp'], undefined, true]);
+  assert.ok((await logged('WhatsApp to the family')).some((d) => d.admin === 'Admin L' && d.details === `${no} BP-0001 (name hold): Sent a WhatsApp message`));
   assert.deepStrictEqual(await B.call('adminNameHold', { sid: SID, no, action: 'call', answer: 'differ' }), { ok: true, answer: 'differ', open: false });
   x = await doc(`requests/${no}`);
-  assert.deepStrictEqual([x.phoneOpen, x.phoneFamily.calls.length, x.phoneFamily.done.by, x.phoneFamily.done.answer, x.status, !!x.nameHold], [false, 2, 'Admin B', 'differ', 'pending', true]);
+  assert.deepStrictEqual([x.phoneOpen, x.phoneFamily.calls.length, x.phoneFamily.done.by, x.phoneFamily.done.answer, x.status, !!x.nameHold], [false, 3, 'Admin B', 'differ', 'pending', true]);
   assert.match(await errOf(B.call('adminNameHold', { sid: SID, no, action: 'call', answer: 'no-answer' })), /not waiting for a phone call/);
   assert.ok((await logged('Phoned the family')).some((d) => d.admin === 'Admin B' && d.details === `${no} BP-0001 (name hold): The certificate is right: the names differ`));
   // B asks to reject, with a reason. Y does not agree: the ask is taken off and the hold stays.

@@ -2,6 +2,24 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.19.1] - 2026-12-10
+
+On To do > Phone the family, admins can also **WhatsApp the person who reported the death**, with a kind message ready. An admin asked for it: a WhatsApp reaches a family that does not answer the phone, and they can send the right certificate straight back. **The rules do not change**: only the certificate counts, nothing is decided by a message, and a rejection still needs two different full admins.
+
+### Admins
+- **WhatsApp {first name}**, a green button under the Phone button, on both kinds of card (a name hold, and a request not accepted for the names). It opens WhatsApp in a new tab with the message written; the admin can change it there before sending. It is not shown when the reporter's number cannot be used on WhatsApp.
+- **The message.** On a hold: sorry for the loss, the names on the certificate next to the name on the family list, the rule the members agreed, "Was a wrong or unclear certificate sent by mistake? If you have the right one, please send a clear photo of it here." On a request not accepted: sorry for the loss, both names, why it could not be accepted, and that they can report the death again with the right certificate or send it on WhatsApp. Only the names and the request number: never an ID number or an amount, and no promises.
+- **It is saved.** Tapping the button also saves "Sent a WhatsApp message" with who and when on the request and in the log ("WhatsApp to the family"), in the background, so WhatsApp opens at once (a failed save shows a message only). The card shows "WhatsApp sent Thu, 10 Dec, 08:15 (Admin B)." with the "Tried … no answer" lines. Like "No answer", it keeps the item in Phone the family: the family still has to answer. A limited admin can send it too.
+- On a hold, the question under the buttons is now "What did the family say (on the phone or WhatsApp)?". On a request not accepted, "Done: I phoned the family" is now **"Done: we spoke to the family"** and still ends the item.
+- The request card's "Phoned by …" line shows phone calls only, not WhatsApp messages.
+
+### Members
+- Nothing new in the member app.
+
+### Notes
+- The message is built in its own small file (web/admin/familymsg.js) so it can be tested: both kinds, the certificate names as read, no ID or cellphone digits, no amounts, no words members should not read (unit). The new answer keeps the item open, on a hold and after a rejection (unit and integration). The screens check has a request not accepted for the names in Phone the family, and checks the WhatsApp button and its message on both cards.
+- Both saved copies of the sites are renewed.
+
 ## [2.19.0] - 2026-12-10
 
 One person, one entry on a family list. The owner decided on 10 December: **a next of kin is supported too**, the same as a dependant. So a person who is the next of kin is not listed again as a dependant. Nothing in the data is changed automatically: people already listed twice are merged one by one, by two different full admins.

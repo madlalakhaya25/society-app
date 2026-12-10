@@ -3,8 +3,10 @@
 // doubles, reading proofs, and the small pieces they share: ask-to-confirm, person sheet, file links, lightbox.
 // Robot suggestions (2.8.0): what Claude (the robot) read from a proof or certificate, and its note on a pair of possible
 // doubles, shown on the cards as advice only (robotread.js). Boxes it can fill are filled only when empty.
-import { esc, fmtDate, fmtWhen, R, itemText, first, methodLabel, sc } from './format.js';
+import { esc, fmtDate, fmtWhen, R, itemText, first, methodLabel, sc, wa } from './format.js';
+import { familyWaMsg, certNamesOf } from './familymsg.js';
 import { toDate } from './fmt.js';
+import { SOCIETY_NAME } from './config.js';
 import { readProof, compare, slipNote } from './proofread.js';
 import { robotPayLine, robotPayDiffs, robotReqFill, robotIdLine, robotReqDiffs, idHashFor, nameCheckLines, nameHoldView, VERDICT } from './robotread.js';
 import { nameWords } from './names.js';
@@ -442,9 +444,11 @@ function namesCmpHtml(list, certSurname, certNames, listLabel, certLabel) {
 }
 /** What the family said on the phone about a hold (2.18.0, To do > Phone the family), in the admins' words. */
 const ANSWER = { 'new-cert': 'They will send a new certificate', differ: 'The certificate is right: names differ', 'no-answer': 'No answer' };
+/** The phone calls about the hold, without the WhatsApp messages sent from Phone the family (2.19.1). */
+const phoneCalls = (x) => ((x.phoneFamily && x.phoneFamily.calls) || []).filter((c) => c.answer !== 'whatsapp');
 /** The last phone call about the hold, for the request card: "Phoned by Admin B, Thu, 10 Dec 08:12: No answer". */
 function lastCallHtml(x) {
-  const c = ((x.phoneFamily && x.phoneFamily.calls) || []).slice(-1)[0]; if (!c) return '';
+  const c = phoneCalls(x).slice(-1)[0]; if (!c) return '';
   return `<p class="muted nhcall">Phoned by ${esc(c.by)}${c.at ? ', ' + esc(fmtWhen(c.at)) : ''}: <b>${esc(ANSWER[c.answer] || c.answer)}</b>.</p>`;
 }
 /** An admin who did not agree to reject it (2.18.0, "I don't agree: keep it on hold"): who, when and why. */
@@ -474,7 +478,7 @@ function nameHoldHtml(x, i) {
       <p class="muted">Type the names exactly as printed. If they match the family list, the hold is cleared and a different full admin approves as usual.</p>
       ${boxes('h')}<button class="btn alt" type="button" data-nhmisread="${i}">Check the names</button></details>`;
   // The family's answer on the phone, for the second admin (they still look at the certificate themselves).
-  const said = (((x.phoneFamily && x.phoneFamily.calls) || []).slice(-1)[0] || {}).answer === 'differ' ? 'The family says it is the right certificate. The names are different.' : '';
+  const said = (phoneCalls(x).slice(-1)[0] || {}).answer === 'differ' ? 'The family says it is the right certificate. The names are different.' : '';
   const reject = ask ? '' : `<details class="nhopt" id="nhrj${i}"><summary>The names really differ</summary>
       <p class="muted">A different full admin confirms. Only then is the member told, kindly, and they can report the death again with the right certificate.</p>
       ${boxes('hr')}<label for="hrw${i}">Why (the second admin reads this)</label><input id="hrw${i}" maxlength="200" value="${esc(said)}" placeholder="Family says it is the right certificate">
@@ -603,19 +607,25 @@ function openReject(i) {
  * "Phone the family" in To do (2.17.0): a name hold, or a request not accepted for the names, until an admin has phoned.
  * 2.18.0, on a hold: the names with each word marked (as on the request card), a short kind script so every admin says the same,
  * the Phone button, then what the family said, in three answers (adminNameHold 'call'). The answers decide nothing: only the
- * certificate counts. After a rejection: what to explain, and "Done: I phoned the family" as before.
+ * certificate counts. After a rejection: what to explain, and "Done: I phoned the family" as before (2.19.1: "Done: we spoke to
+ * the family", as they may answer on WhatsApp).
+ * 2.19.1: under the Phone button, a green "WhatsApp {first name}" with a kind message ready (familymsg.js) for the person who
+ * reported it, on both kinds of card (not shown when their number cannot be used on WhatsApp). Sending it is saved (familyWa)
+ * and shown under the buttons (triedHtml); the item stays until the family has answered.
  */
 export function phoneCard(x, i) {
   const h = x.nameHold || x.nameRejected || {}, rej = x.status === 'rejected';
-  const phone = `<a class="btn wa" href="tel:${esc(x.claimantCell)}">Phone ${esc(first(x.claimant))} · ${esc(x.claimantCell)}</a>`;
+  const link = wa(x.claimantCell, familyWaMsg(x, S.me && S.me.name, S.soc.name || SOCIETY_NAME));
+  const phone = `<a class="btn wa" href="tel:${esc(x.claimantCell)}">Phone ${esc(first(x.claimant))} · ${esc(x.claimantCell)}</a>`
+    + (link ? `<a class="btn wagreen" href="${esc(link)}" target="_blank" rel="noopener" data-fwa="${i}">${icon('chat')}WhatsApp ${esc(first(x.claimant))}</a>` : '')
+    + triedHtml(x, rej);
   if (rej || !x.nameHold) {
-    const cert = (rej ? [x.certNamesRead, x.certSurnameRead] : [h.certNames, h.certSurname]).filter(Boolean).join(' ');
+    const cert = certNamesOf(x);
     return `<div class="card"><h2 style="margin-top:0">${esc(x.no)} · ${esc(x.person)}</h2>
       ${kv([['Member', x.bp + ' · ' + x.member], ['Why', rej ? 'Not accepted: the names are not the same (two admins)' : 'Names to check: not the same as the family list'], ['On the family list', x.person], ['On the certificate', cert], ['Reported by', x.claimant + ' · ' + x.claimantCell]])}
       <p class="muted">${rej ? 'Explain kindly: the members agreed names must match. If a wrong file was sent, they can report the death again with the right certificate.' : 'Tell them kindly the names are being checked, and ask whether a wrong or unclear certificate was sent. Only the certificate counts: the surname and at least one first name must match the family list. Do not promise anything yet.'}</p>
-      ${phone}<button class="btn" type="button" data-phoned="${i}">Done: I phoned the family</button></div>`;
+      ${phone}<button class="btn" type="button" data-phoned="${i}">Done: we spoke to the family</button></div>`;
   }
-  const tries = ((x.phoneFamily && x.phoneFamily.calls) || []).filter((c) => c.answer === 'no-answer');
   return `<div class="card"><h2 style="margin-top:0">${esc(x.no)} · ${esc(x.person)}${HOLD_PILL}</h2>
     ${kv([['Member', x.bp + ' · ' + x.member], ['Reported by', x.claimant + ' · ' + x.claimantCell]])}
     ${namesCmpHtml(x.person, h.certSurname, h.certNames, 'On the family list', 'On the certificate')}
@@ -623,11 +633,32 @@ export function phoneCard(x, i) {
       <p>"We are sorry for your loss. We are checking the names on the certificate, because they are not the same as on the family list. Was the right certificate sent?"</p>
       <p class="muted">Do not promise anything. Only the certificate counts.</p></div>
     ${phone}
-    ${tries.map((c) => `<p class="muted nhcall">Tried ${c.at ? esc(fmtWhen(c.at)) : ''} (${esc(c.by)}): no answer.</p>`).join('')}
-    <p class="muted">After the call, what did the family say?</p>
+    <p class="muted">What did the family say (on the phone or WhatsApp)?</p>
     <button class="btn alt" type="button" data-fcall="${i}" data-ans="new-cert">They will send a new certificate</button>
     <button class="btn alt" type="button" data-fcall="${i}" data-ans="differ">The certificate is right: names differ</button>
     <button class="btn alt" type="button" data-fcall="${i}" data-ans="no-answer">No answer: try again later</button></div>`;
+}
+/**
+ * What was tried so far, under the buttons, oldest first: "Tried Thu, 10 Dec, 08:12 (Admin B): no answer." and (2.19.1) "WhatsApp
+ * sent Thu, 10 Dec, 08:15 (Admin B).". After a rejection, only the WhatsApp messages sent since (the earlier tries were about the hold).
+ */
+function triedHtml(x, rej) {
+  const pf = x.phoneFamily || {}, since = rej ? toDate(pf.at) : null;
+  const after = (c) => !since || !toDate(c.at) || toDate(c.at) >= since;
+  const when = (c) => (c.at ? esc(fmtWhen(c.at)) + ' ' : '');
+  return (pf.calls || []).filter((c) => (c.answer === 'whatsapp' && after(c)) || (c.answer === 'no-answer' && !rej))
+    .map((c) => `<p class="muted nhcall">${c.answer === 'whatsapp' ? `WhatsApp sent ${when(c)}(${esc(c.by)}).` : `Tried ${when(c)}(${esc(c.by)}): no answer.`}</p>`).join('');
+}
+/**
+ * The WhatsApp button on Phone the family (2.19.1): the link opens WhatsApp in a new tab as usual, and the message is saved in the
+ * background (adminNameHold 'call', answer 'whatsapp') so WhatsApp is never held up. The item stays; a failed save is a toast only.
+ */
+export function familyWa(i) {
+  const x = (S.todo.phone || [])[i]; if (!x) return;
+  runBg('adminNameHold', { no: x.no, action: 'call', answer: 'whatsapp' }, () => {
+    toast(`${x.no}: WhatsApp saved. It stays here until the family answers.`, 'ok');
+    return loadTodo().then(() => { if (S.tab === 'phone') renderTodo(); }, () => {});
+  });
 }
 export function phonedDone(i) {
   const x = (S.todo.phone || [])[i]; if (!x) return;
