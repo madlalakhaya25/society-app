@@ -517,19 +517,25 @@ function nameHoldFor(k, by, byEmail = '') {
  *   'differ'     the certificate is right and the names differ: the phone item ends; a full admin can ask to reject it, and a
  *                different full admin confirms (nothing is rejected by the answer itself).
  *   'no-answer'  nobody answered: the try is kept with its time, and the item stays in To do to try again.
+ *   'whatsapp'   (2.19.1) an admin sent the person who reported the death a WhatsApp message from the card: kept with who and when,
+ *                and, like 'no-answer', the item stays in To do, because the family still has to answer. Also on a request not
+ *                accepted for the names, where "Done: we spoke to the family" still ends the item.
  */
-const CALL_ANSWERS = { 'new-cert': 'They will send a new certificate', differ: 'The certificate is right: the names differ', 'no-answer': 'No answer: try again later' };
+const CALL_ANSWERS = { 'new-cert': 'They will send a new certificate', differ: 'The certificate is right: the names differ', 'no-answer': 'No answer: try again later', whatsapp: 'Sent a WhatsApp message' };
+/** The answers that keep "Phone the family" open: nobody has answered yet. */
+const KEEPS_OPEN = ['no-answer', 'whatsapp'];
 /** At most this many calls are kept on one request (phoneFamily.calls); the log keeps every one. */
 const MAX_CALLS = 20;
 /**
  * The request's phone fields after a call (2.18.0): every call (who, when, the answer) goes into phoneFamily.calls. An answer ends
- * the phone item (phoneOpen false, phoneFamily.done as "Done: I phoned the family" kept it), except "No answer", which keeps it open.
+ * the phone item (phoneOpen false, phoneFamily.done as "Done: I phoned the family" kept it), except "No answer" and a WhatsApp
+ * message (KEEPS_OPEN), which keep it open.
  *   r: the request as stored   who: { name, email } of the admin   answer: a key of CALL_ANSWERS
  */
 function phoneCallUpdate(r, who, answer, at = new Date()) {
   const pf = (r && r.phoneFamily) || {}, call = { by: who.name, byEmail: who.email, at, answer };
   const calls = [...(pf.calls || []), call].slice(-MAX_CALLS);
-  if (answer === 'no-answer') return { phoneOpen: true, phoneFamily: { ...pf, calls } };
+  if (KEEPS_OPEN.includes(answer)) return { phoneOpen: true, phoneFamily: { ...pf, calls } };
   return { phoneOpen: false, phoneFamily: { ...pf, calls, done: call } };
 }
 /**
@@ -797,4 +803,4 @@ function thanksLink(societyName, member, payment) {
  *  that still has 'sunrise' saved gets Shweshwe navy (ui.js), and it can no longer be chosen. */
 export const LOOKS = ['shweshwe', 'shweshwe-gold', 'night'];
 export { pairKey, LIVE, CLAIM_MIN, claimEnd, claimState, claimBlock, SECOND_DAYS, aheadNow, secondPayments, doubleStops, doubleStopText };
-export { undoPlan, oldPlan, reopenUndone, whenMs, possibleDoubles, sameSlip, doubleOf, doubleNote, DOUBLE_DAYS, PAY_DAYS, PAY_MS, callDue, joinBy, holdEndsEarly, joinedInTime, owesAtClose, feeInUse, regPaid, sameAdmin, confirmBlock, proofAddBlock, isPaused, regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestReview, certNameFits, certNameCheck, nameCheckText, nameDiff, nameHoldFor, robotNameCheck, CALL_ANSWERS, MAX_CALLS, phoneCallUpdate, disagreeHold, certReplaceUpdate, replacedCert, SAME_CERT, NEW_CERT, MAX_CERT_FILES, NAME_MISMATCH, NAME_CHECK_BY, NAME_MISMATCH_TEXT, NAME_HOLD_TEXT, deathReason, requestStatusText, memberRequestView, similarName, toMs, advanceCount, advanceRoom, creditRoom, overLimitNote, defaultItems, planFor, MAX_ADVANCE, allocate, ROUND, amountNote, fullyActive, saIdOk, holdsDue, thanksLink, missedWhileAway };
+export { undoPlan, oldPlan, reopenUndone, whenMs, possibleDoubles, sameSlip, doubleOf, doubleNote, DOUBLE_DAYS, PAY_DAYS, PAY_MS, callDue, joinBy, holdEndsEarly, joinedInTime, owesAtClose, feeInUse, regPaid, sameAdmin, confirmBlock, proofAddBlock, isPaused, regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestReview, certNameFits, certNameCheck, nameCheckText, nameDiff, nameHoldFor, robotNameCheck, CALL_ANSWERS, KEEPS_OPEN, MAX_CALLS, phoneCallUpdate, disagreeHold, certReplaceUpdate, replacedCert, SAME_CERT, NEW_CERT, MAX_CERT_FILES, NAME_MISMATCH, NAME_CHECK_BY, NAME_MISMATCH_TEXT, NAME_HOLD_TEXT, deathReason, requestStatusText, memberRequestView, similarName, toMs, advanceCount, advanceRoom, creditRoom, overLimitNote, defaultItems, planFor, MAX_ADVANCE, allocate, ROUND, amountNote, fullyActive, saIdOk, holdsDue, thanksLink, missedWhileAway };

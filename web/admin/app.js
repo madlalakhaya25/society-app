@@ -11,7 +11,7 @@ import { esc, R } from './format.js';
 import { S, $, sp, full } from './state.js';
 import { view, busy, run, loadTodo, toast } from './shell.js';
 import { todoView, phoneClaim, selPay, decidePay, decideApp, doUndo, flushUndo, updateTitle } from './todo.js';
-import { openFile, decideCredit, sendCode, dismissCode, zoomToggle, closeLightbox, dblUndo, dblKeep, dblProof, takeOver, payoutAct, readProofFor, askSure, fileForUpload, nameHoldAct, phonedDone, phoneCall, openReplace, replaceCert } from './todoitems.js';
+import { openFile, decideCredit, sendCode, dismissCode, zoomToggle, closeLightbox, dblUndo, dblKeep, dblProof, takeOver, payoutAct, readProofFor, askSure, fileForUpload, nameHoldAct, phonedDone, phoneCall, familyWa, openReplace, replaceCert } from './todoitems.js';
 import { takeShared, quickView, findView, memberView } from './members.js';
 import { reconcileView } from './moneycheck.js';
 import { callsView, logView, addView, adminsView } from './calls.js';
@@ -249,6 +249,7 @@ document.addEventListener('click', (ev) => {
   if (d.nhdisagree != null) return nameHoldAct(Number(d.nhdisagree), 'disagree');
   if (d.fcall != null) return phoneCall(Number(d.fcall), d.ans);
   if (d.phoned != null) return phonedDone(Number(d.phoned));
+  if (d.fwa != null) return familyWa(Number(d.fwa)); // the link still opens WhatsApp: the save runs in the background
   if (d.rcopen != null) return openReplace(Number(d.rcopen));
   if (d.rcsave != null) return replaceCert(Number(d.rcsave));
   if (d.close) { pushNav({ v: 'close' }); return closeCallView(d.close); }

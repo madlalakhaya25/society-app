@@ -24,6 +24,8 @@ h2{font-size:var(--fs-h2);color:var(--navy);margin:24px 0 8px}
 .btn.sm{min-height:var(--h-btn-s);padding:8px 16px}
 .btn.alt{background:var(--card);color:var(--navy);border-color:var(--navy)}
 .btn.bad{background:var(--card);color:var(--bad);border-color:var(--bad)}
+/* 2.19.1: the green WhatsApp button on To do > Phone the family (the Slide to confirm's green, white words). */
+.btn.wagreen{background:var(--ok-fill);color:var(--on-dark);border-color:var(--ok-fill)}
 .thanks{border:2px solid var(--ok)}
 .tkhead{display:flex;gap:12px;align-items:center;margin-bottom:8px}
 .tkok{width:42px;height:42px;border-radius:50%;background:var(--ok-fill);color:var(--on-dark);display:inline-flex;align-items:center;justify-content:center;flex:none;animation:tkpop .45s ease-out}

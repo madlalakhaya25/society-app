@@ -199,6 +199,9 @@ export function freeRequestNo(m, r, no) {
  *              will send a new certificate" and "The certificate is right: names differ" end the phone item; "No answer" keeps it,
  *              with the try and its time. Saved on the request (phoneFamily.calls: who, when, the answer) and in the log. The
  *              answer decides nothing: only the certificate counts.
+ *              2.19.1: answer 'whatsapp' when an admin sent the person who reported it a WhatsApp message from the card. It keeps
+ *              the item (the family still has to answer), is logged as "WhatsApp to the family", and is also allowed on a request
+ *              not accepted for the names (there "Done: we spoke to the family" still ends the item).
  *   'disagree' (a full admin who did not ask, 2.18.0) "I don't agree: keep it on hold", with a reason: the ask to reject is taken
  *              off, the hold stays, and who did not agree and why is kept on the hold (nameHold.disagreements) and in the log.
  *   'reject' may carry a reason (2.18.0) for the second admin, for example what the family said; it is shown with the ask.
@@ -231,11 +234,13 @@ export const adminNameHold = onCall(async (req) => {
     await db().runTransaction(async (tx) => {
       const r = (await tx.get(ref)).data();
       if (!r.phoneOpen) fail(`${no} is not waiting for a phone call.`);
-      if (!held(r)) fail(`${no} is not on a name hold. Use "Done: I phoned the family".`);
+      const wa = answer === 'whatsapp';
+      if (!wa && !held(r)) fail(`${no} is not on a name hold. Use "Done: we spoke to the family".`);
       tx.update(ref, { ...rules.phoneCallUpdate(r, admin, answer), updatedAt: FieldValue.serverTimestamp() });
-      log(sid, admin, 'Phoned the family', `${no} ${r.bp} (name hold): ${rules.CALL_ANSWERS[answer]}`, tx);
+      const kind = (r.phoneFamily || {}).kind === 'rejected' ? 'names did not match' : 'name hold';
+      log(sid, admin, wa ? 'WhatsApp to the family' : 'Phoned the family', `${no} ${r.bp} (${kind}): ${rules.CALL_ANSWERS[answer]}`, tx);
     });
-    return { ok: true, answer, open: answer === 'no-answer' };
+    return { ok: true, answer, open: rules.KEEPS_OPEN.includes(answer) };
   }
   if (!held(r0)) fail(`${no} is not on a name hold.`);
   if (action === 'disagree') {

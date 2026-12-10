@@ -69,7 +69,7 @@ const A = { name: 'Admin A', email: 'a@example.com' }, B = { name: 'Admin B', em
 const at = new Date('2026-12-10T08:12:00Z');
 
 test('a phone call about a hold: every call is kept; an answer ends the phone item, "No answer" keeps it', () => {
-  assert.deepStrictEqual(Object.keys(rules.CALL_ANSWERS), ['new-cert', 'differ', 'no-answer']);
+  assert.deepStrictEqual(Object.keys(rules.CALL_ANSWERS), ['new-cert', 'differ', 'no-answer', 'whatsapp']);
   const r = { phoneOpen: true, phoneFamily: { kind: 'hold', at } };
   const none = rules.phoneCallUpdate(r, A, 'no-answer', at);
   assert.deepStrictEqual(none, { phoneOpen: true, phoneFamily: { kind: 'hold', at, calls: [{ by: 'Admin A', byEmail: 'a@example.com', at, answer: 'no-answer' }] } });
@@ -80,6 +80,22 @@ test('a phone call about a hold: every call is kept; an answer ends the phone it
   // At most MAX_CALLS are kept on the request; the log keeps every one.
   let x = r; for (let n = 0; n < rules.MAX_CALLS + 5; n++) x = { ...x, ...rules.phoneCallUpdate(x, A, 'no-answer', at) };
   assert.strictEqual(x.phoneFamily.calls.length, rules.MAX_CALLS);
+});
+
+test('2.19.1: a WhatsApp message to the family is kept like a call, and keeps the item open (the family still has to answer)', () => {
+  assert.strictEqual(rules.CALL_ANSWERS.whatsapp, 'Sent a WhatsApp message');
+  assert.deepStrictEqual(rules.KEEPS_OPEN, ['no-answer', 'whatsapp']);
+  const r = { phoneOpen: true, phoneFamily: { kind: 'hold', at } };
+  const sent = rules.phoneCallUpdate(r, A, 'whatsapp', at);
+  assert.deepStrictEqual(sent, { phoneOpen: true, phoneFamily: { kind: 'hold', at, calls: [{ by: 'Admin A', byEmail: 'a@example.com', at, answer: 'whatsapp' }] } });
+  assert.strictEqual('done' in sent.phoneFamily, false, 'not done: nobody has answered');
+  // After a WhatsApp, an answer still ends it, with both kept.
+  const later = new Date('2026-12-10T15:00:00Z');
+  const done = rules.phoneCallUpdate({ ...r, ...sent }, B, 'new-cert', later);
+  assert.deepStrictEqual([done.phoneOpen, done.phoneFamily.calls.map((c) => c.answer), done.phoneFamily.done.answer], [false, ['whatsapp', 'new-cert'], 'new-cert']);
+  // On a request not accepted for the names, too: the item stays until "Done: we spoke to the family".
+  const rej = rules.phoneCallUpdate({ phoneOpen: true, phoneFamily: { kind: 'rejected', at } }, A, 'whatsapp', at);
+  assert.deepStrictEqual([rej.phoneOpen, rej.phoneFamily.kind, rej.phoneFamily.calls.length], [true, 'rejected', 1]);
 });
 
 test('"I don\'t agree: keep it on hold": the ask is taken off, the hold and the names stay, who and why are kept', () => {
@@ -144,12 +160,30 @@ test('adminNameHold call: any admin saves what the family said; "No answer" keep
   assert.match(await errOf(as('a@example.com', { action: 'call', answer: 'no-answer' })), /is not waiting for a phone call/);
 });
 
+test('adminNameHold call whatsapp (2.19.1): any admin; saved and logged; the item stays, on a hold and after a rejection', async () => {
+  let docs = world(); env.db = memDb(docs);
+  assert.deepStrictEqual(await as('l@example.com', { action: 'call', answer: 'whatsapp' }), { ok: true, answer: 'whatsapp', open: true }, 'a limited admin may send it');
+  let r = docs[`${P}/requests/C-0009`];
+  assert.deepStrictEqual([r.phoneOpen, r.phoneFamily.calls.map((c) => [c.by, c.answer]), r.phoneFamily.done, !!r.nameHold], [true, [['Admin L', 'whatsapp']], undefined, true]);
+  assert.deepStrictEqual(logs(docs), ['WhatsApp to the family: C-0009 BP-0104 (name hold): Sent a WhatsApp message']);
+  // Rejected for the names: the WhatsApp is kept and the item stays; "Done" ends it; then nothing more can be added.
+  docs = world({ status: 'rejected', nameHold: null, phoneFamily: { kind: 'rejected', at } }); env.db = memDb(docs);
+  assert.deepStrictEqual(await as('b@example.com', { action: 'call', answer: 'whatsapp' }), { ok: true, answer: 'whatsapp', open: true });
+  r = docs[`${P}/requests/C-0009`];
+  assert.deepStrictEqual([r.status, r.phoneOpen, r.phoneFamily.kind, r.phoneFamily.calls.map((c) => [c.by, c.answer])], ['rejected', true, 'rejected', [['Admin B', 'whatsapp']]]);
+  assert.match(await errOf(as('b@example.com', { action: 'call', answer: 'differ' })), /is not on a name hold/, 'only the WhatsApp is allowed after a rejection');
+  assert.deepStrictEqual(await as('a@example.com', { action: 'phoned' }), { ok: true });
+  assert.deepStrictEqual(logs(docs), ['WhatsApp to the family: C-0009 BP-0104 (names did not match): Sent a WhatsApp message', 'Phoned the family: C-0009 BP-0104 (names did not match)']);
+  assert.match(await errOf(as('b@example.com', { action: 'call', answer: 'whatsapp' })), /is not waiting for a phone call/);
+  assert.match(await errOf(adminNameHold({ auth: { token: { robot: true } }, data: { sid: SID, no: 'C-0009', action: 'call', answer: 'whatsapp' } })), /Claude \(the robot\) cannot do this/);
+});
+
 test('adminNameHold call: only a known answer, only on a hold, never by the robot', async () => {
   env.db = memDb(world());
   assert.match(await errOf(as('a@example.com', { action: 'call', answer: 'maybe' })), /Choose what the family said/);
   assert.match(await errOf(as('a@example.com', { action: 'call' })), /Choose what the family said/);
   env.db = memDb(world({ status: 'rejected', nameHold: null, phoneFamily: { kind: 'rejected', at } }));
-  assert.match(await errOf(as('a@example.com', { action: 'call', answer: 'new-cert' })), /is not on a name hold\. Use "Done: I phoned the family"/);
+  assert.match(await errOf(as('a@example.com', { action: 'call', answer: 'new-cert' })), /is not on a name hold\. Use "Done: we spoke to the family"/);
   assert.deepStrictEqual(await as('a@example.com', { action: 'phoned' }), { ok: true }, 'the old "Done" still works');
   assert.match(await errOf(adminNameHold({ auth: { token: { robot: true } }, data: { sid: SID, no: 'C-0009', action: 'call', answer: 'differ' } })), /Claude \(the robot\) cannot do this/);
 });
