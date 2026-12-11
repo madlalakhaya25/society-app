@@ -8,6 +8,7 @@ import { $, S, sp, full } from './state.js';
 import { NAV_GROUP } from './adminnav.js';
 import { emptyState, loadingState } from './ui.js';
 import { flushUndo, todoCount, updateTitle } from './todo.js';
+import { collectionEnded } from './parts.js';
 
 /* ---------- plumbing ---------- */
 let ldN = 0;
@@ -88,6 +89,13 @@ export async function loadTodo() {
   const bps = [...new Set(S.todo.approvals.map((x) => x.bp))], ids = [...new Set(S.todo.requests.filter((x) => x.status === 'approved' && x.callId).map((x) => x.callId))];
   const [b, cf] = await Promise.all([bps.length ? roster('brief', { bps }).catch(() => null) : null, ids.length ? roster('calls', { ids }).catch(() => null) : null]);
   S.brief = Object.fromEntries(((b && b.list) || []).map((e) => [e.bp, e])); S.callFig = (cf && cf.calls) || {};
+  // The held amount's 7 days (2.20.1): asked for only when a request holds an amount back or its collection has ended (rare).
+  const limit = Number((S.soc || {}).payout || 15000), nos = S.todo.requests.filter((x) => x.status === 'approved' && x.callId && (x.heldBack || (() => {
+    const f = S.callFig[x.callId] || {};
+    return collectionEnded({ collected: collectedNow(x.callId).amount, limit, open: f.open !== false, openedAt: f.openedMs || 0 }).ended;
+  })())).map((x) => x.no);
+  const held = nos.length ? await run('adminPayoutHeld', { nos }, false).catch(() => null) : null;
+  S.held = (held && held.held) || {};
   updateTitle();
   return S.todo;
 }

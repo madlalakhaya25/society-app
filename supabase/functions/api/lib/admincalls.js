@@ -77,7 +77,8 @@ export const adminUpdateRequest = onCall(async (req) => {
   if (old.status === 'paid' && status !== 'paid') fail('The family has been paid, so this request can no longer be changed.');
   // 2.20.0: once part of the money was paid to the family, the request is never set back (pending), disputed or rejected as if no
   // money was sent: "Stop further payments" (two full admins, adminPartsStop) is the way to stop it.
-  if (status !== old.status && Array.isArray(old.parts) && old.parts.length) fail(`Part of the money was already paid to the family, so ${old.no || 'this request'} stays approved until the final part. To stop further payments, use "Stop further payments" (two full admins).`);
+  // 2.20.1: the same while an amount is held back after collection ended (heldBack), even when no part was paid.
+  if (status !== old.status && ((Array.isArray(old.parts) && old.parts.length) || old.heldBack)) fail(`Part of the money was already paid to the family, so ${old.no || 'this request'} stays approved until the final part. To stop further payments, use "Stop further payments" (two full admins).`);
   // The name check (2.17.0): two full admins rejected it because the names do not match (the member may report again), or it is on
   // a name hold: never approved as it is, and rejected for the names only by two full admins (adminNameHold).
   if (old.status === 'rejected' && old.rejectedFor === rules.NAME_MISMATCH && status !== 'rejected') fail('Two full admins agreed the names do not match, so this request stays as it is. The member can report the death again with the right certificate.');

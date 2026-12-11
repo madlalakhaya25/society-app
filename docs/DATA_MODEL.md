@@ -18,8 +18,11 @@ societies/{sid}                      Society profile and settings (name, cap, fe
   payments/{paymentNo}               Proof-of-payment uploads and cash entries, with the check/confirm trail
   calls/{callId}                     Contribution calls (one per death), who has paid
   requests/{requestNo}               Support requests (claims): certNo, idHash/idLast4, firstApproval { by, email, at, reason, warns, ... } while a second admin must approve (any ✗; 2.7.0), approvedBy, secondApprovalBy, payout
-                                     (the one waiting payment: version, part, final, keep, ask, accountChange, callCheck; 2.20.0), parts [{ n, final,
-                                     amount, keep, account, bankRef, approvals, proof, paidBy, paidAt, ... }] and paidSoFar (paid in parts, 2.20.0),
+                                     (the one waiting payment: version, part, final, release, held, keep, ask, accountChange, callCheck; 2.20.0), parts
+                                     [{ n, final, release, amount, keep, account, bankRef, approvals, proof, paidBy, paidAt, ... }] and paidSoFar (paid
+                                     in parts, 2.20.0), heldBack { amount, from, at, finalPart, cap, released { amount, part, at, by } } (2.20.1: R500
+                                     held back from the final part, from when collection ended, until released as one last part; the request stays
+                                     approved until then; also on calls/{callId}),
                                      payoutVersion, partsStop { stopped, ask, last, history }, finishAsk, bankLetter { file, hash, at, by, changedAt,
                                      robotRead, facts { holder, bank, last4 } } and bankLetterBefore (the family's bank confirmation letter, 2.20.0)
   approvals/{id}                     Family changes waiting for an admin (kind add, fix, or merge since 2.19.0)

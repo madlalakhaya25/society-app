@@ -72,11 +72,19 @@ test('a payment whose entry already exists is not confirmed at all (nothing half
 
 test('what the family received goes into the ledger when the payout is recorded', async () => {
   await A.call('adminSetPayoutApprovers', { sid: SID, emails: [E.a, E.b] });
+  // 2.20.1: R150 is left when collection ended (R500 or less): all of it is held back, two admins finish the final part, and it is
+  // released as one payment 7 days later.
+  await A.call('adminPayoutFinish', { sid: SID, no: 'C-0002' });
+  assert.strictEqual((await B.call('adminPayoutFinish', { sid: SID, no: 'C-0002' })).held, 150);
+  // P-0004 (for L-0001) was rejected in an earlier test, today: that starts the 7 days again. Move both back: 10 and 9 days ago.
+  assert.match(await errOf(A.call('adminPayoutPrepare', { sid: SID, no: 'C-0002', amount: 150, paidTo: 'Member Two', account: 'Bank 12345678' })), /R150 held until/);
+  await seed({ [`societies/${SID}/requests/C-0002`]: { heldBack: { from: new Date(Date.now() - 10 * 864e5) } },
+    [`societies/${SID}/payments/P-0004`]: { decidedAt: new Date(Date.now() - 9 * 864e5) } }, true);
   const { version } = await A.call('adminPayoutPrepare', { sid: SID, no: 'C-0002', amount: 150, paidTo: 'Member Two', account: 'Bank 12345678' });
   await A.call('adminPayoutApprove', { sid: SID, no: 'C-0002', version });
   await B.call('adminPayoutApprove', { sid: SID, no: 'C-0002', version });
   await B.call('adminPayoutPaid', { sid: SID, no: 'C-0002', bankRef: 'L-0001 PAYOUT' });
-  const e = await entry('out-C-0002-p1'); // 2.20.0: one line per part; paying at once is part 1, the final part
+  const e = await entry('out-C-0002-p1'); // 2.20.0: one line per part (here the release of the held amount, part 1)
   assert.deepStrictEqual([e.dir, e.kind, e.amount, e.callId, e.by], ['out', 'payout', 150, 'L-0001', 'Admin B']);
   assert.match(e.note, /L-0001 PAYOUT/);
   assert.strictEqual((await readDoc(`societies/${SID}/requests/C-0002`)).status, 'paid');

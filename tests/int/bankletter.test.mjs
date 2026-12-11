@@ -32,8 +32,9 @@ test.before(async () => {
     [`societies/${SID}/members/BP-0002`]: mem('BP-0002', CELL2, [person('g1', 'Other Lettertest')], { name: 'Other' }),
     [`societies/${SID}/private/codes/members/BP-0001`]: { hash: await codeHash(SID, 'BP-0001', '4821') },
     [`societies/${SID}/private/codes/members/BP-0002`]: { hash: await codeHash(SID, 'BP-0002', '4821') },
-    // An approved request whose contribution has closed (R1,000 collected): the final payment can be filled in.
-    [`societies/${SID}/calls/L-0002`]: { id: 'L-0002', amount: 500, open: false, person: 'Earlier Person', requestNo: 'C-0900', openedAt: new Date(Date.now() - 10 * 864e5) },
+    // An approved request whose contribution has closed (R2,000 collected): the final payment can be filled in (2.20.1: R1,500,
+    // with R500 held back).
+    [`societies/${SID}/calls/L-0002`]: { id: 'L-0002', amount: 1000, open: false, person: 'Earlier Person', requestNo: 'C-0900', openedAt: new Date(Date.now() - 10 * 864e5) },
     [`societies/${SID}/requests/C-0900`]: { no: 'C-0900', bp: 'BP-0001', member: 'Thandi Lettertest', person: 'Earlier Person', claimant: 'Thandi Lettertest', claimantCell: CELL, loginCell: CELL,
       status: 'approved', callId: 'L-0002', approvedBy: 'Admin B', approvedByEmail: E.b, receivedAt: new Date(Date.now() - 10 * 864e5) },
   });
@@ -114,6 +115,13 @@ test('the letter\'s account is the account on file: another account and a holder
   assert.ok(!ok.flags.some((f) => /not the one on the bank confirmation letter/.test(f)));
   for (const who of [S, B]) await who.call('adminPayoutApprove', { sid: SID, no: 'C-0900', version: ok.version });
   await S.call('adminPayoutPaid', { sid: SID, no: 'C-0900', bankRef: 'LETTER TEST PAY' });
+  // 2.20.1: R500 is held back, so the request stays approved until it is released (7 days with no payment undone).
+  assert.deepStrictEqual([(await doc('requests/C-0900')).status, (await doc('requests/C-0900')).heldBack.amount], ['approved', 500]);
+  await B.call('adminPayoutProof', { sid: SID, no: 'C-0900', file: freshPdf(), part: 1 });
+  await seed({ [`societies/${SID}/requests/C-0900`]: { heldBack: { from: new Date(Date.now() - 8 * 864e5) } } }, true);
+  const rel = await B.call('adminPayoutPrepare', { sid: SID, no: 'C-0900', amount: 500, paidTo: 'Thandi Lettertest', account: 'Sample Bank 62000004417' });
+  for (const who of [S, B]) await who.call('adminPayoutApprove', { sid: SID, no: 'C-0900', version: rel.version });
+  await S.call('adminPayoutPaid', { sid: SID, no: 'C-0900', bankRef: 'LETTER TEST RELEASE' });
   assert.strictEqual((await doc('requests/C-0900')).status, 'paid');
   // Paid: the letter can no longer be changed by the member.
   assert.match(await errOf(M.call('memberBankLetter', { rid: nextRid(), no: 'C-0900', file: freshPdf() })), /request is closed/);

@@ -879,13 +879,14 @@ function requestCard(r) {
 }
 /**
  * Paid in parts (2.20.0): what was sent so far, when, and the last 4 digits of the account. Never what is still to come: it
- * depends on what members still pay.
+ * depends on what members still pay. 2.20.1: once collection ended (r.ended, an amount is held back for 7 days) the line about
+ * members still contributing goes, and the held amount is never mentioned or promised.
  */
 function sentHtml(r) {
   if (!(r.status === 'approved' && r.sent > 0)) return '';
   return `<p class="hint"><b>${esc(t('R{amount} has been sent to you so far.', { amount: num(r.sent) }))}</b></p>
     ${msOf(r.sentAt) && r.last4 ? `<p class="hint">${esc(t('Paid on {date} into the account ending {last4}.', { date: shortDay(r.sentAt), last4: r.last4 }))}</p>` : ''}
-    <p class="hint">${esc(t('Members are still contributing. An admin will phone you before the next payment.'))}</p>`;
+    ${r.ended ? '' : `<p class="hint">${esc(t('Members are still contributing. An admin will phone you before the next payment.'))}</p>`}`;
 }
 /** The bank confirmation letter (2.20.0): optional; it can be added or replaced until the family is paid. */
 function letterHtml(r) {

@@ -107,11 +107,12 @@ export function undoEntry(p, orig, { reason, by, byEmail, at }) {
  * "Final part"); without it, the single entry of a request paid in one go before 2.20.0 (out-C-0008).
  */
 export function payoutEntry(r, { amount, bankRef, by, byEmail, at, part }) {
-  const what = part ? `${part.final ? 'Final part' : `Part ${part.n}`} of the support for ${r.no} · ` : '';
+  // 2.20.1: the release of the held amount is a part too (out-C-…-pN), with its own words.
+  const what = part ? `${part.release ? 'Release of the held amount' : part.final ? 'Final part' : `Part ${part.n}`} of the support for ${r.no} · ` : '';
   return {
     id: part ? partEntryId(r.no, part.n) : payoutEntryId(r.no), dir: 'out', kind: 'payout', amount: Math.round(Number(amount)), day: day(at),
     ref: r.no, bp: r.bp || '', callId: r.callId || '', note: `${what}${r.person || ''}${bankRef ? ' · ' + bankRef : ''}`.slice(0, 160),
-    ...(part ? { part: part.n, final: !!part.final } : {}), by: by || '', byEmail: byEmail || '', at,
+    ...(part ? { part: part.n, final: !!part.final, ...(part.release ? { release: true } : {}) } : {}), by: by || '', byEmail: byEmail || '', at,
   };
 }
 
@@ -119,7 +120,7 @@ export function payoutEntry(r, { amount, bankRef, by, byEmail, at, part }) {
 export function payoutFeeEntry(r, { amount, via, by, byEmail, at, part }) {
   return {
     id: part ? partFeeEntryId(r.no, part.n) : payoutFeeEntryId(r.no), dir: 'out', kind: 'payout', amount: Math.round(Number(amount)), day: day(at),
-    ref: r.no, bp: r.bp || '', callId: r.callId || '', note: `Bank fees for ${via || 'the admin'}, who paid the family${part ? ` (${part.final ? 'final part' : `part ${part.n}`})` : ''}`.slice(0, 160),
+    ref: r.no, bp: r.bp || '', callId: r.callId || '', note: `Bank fees for ${via || 'the admin'}, who paid the family${part ? ` (${part.release ? 'the held amount' : part.final ? 'final part' : `part ${part.n}`})` : ''}`.slice(0, 160),
     ...(part ? { part: part.n } : {}), by: by || '', byEmail: byEmail || '', at,
   };
 }
