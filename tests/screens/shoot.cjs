@@ -149,6 +149,24 @@ function audit() {
   const openFolds = (pg) => pg.evaluate(() => document.querySelectorAll('details').forEach((d) => { d.open = true; }));
   // Pictures to share: the death notice (approved request C-0006) and the contribution progress card.
   await go(a, 'todo', { tab: 'requests' }); await a.waitForTimeout(600);
+  // 2.20.2: Support requests in folds: the groups in the order of the work, with their counts; the groups with work open and Paid
+  // and Rejected closed; each request a closed row with its number, name (capitals per word), BP number and status label.
+  const folds = await a.evaluate(() => ({
+    groups: [...document.querySelectorAll('#todolist details.acc.grp')].map((d) => `${d.dataset.fold}:${d.open ? 'open' : 'closed'}:${d.querySelector('summary').textContent.replace(/\s+/g, ' ').trim()}`),
+    rows: [...document.querySelectorAll('#todolist details.acc.req')].map((d) => `${d.open ? 'open' : 'closed'}:${d.querySelector('summary').textContent.replace(/\s+/g, ' ').trim()}`),
+    chev: getComputedStyle(document.querySelector('#todolist details.acc.req>summary'), '::after').content }));
+  const wantG = ['g:hold:open:Name hold · 1', 'g:pending:open:Pending · 1', 'g:approved:open:Approved · 1', 'g:paid:closed:Paid · 1', 'g:rejected:closed:Rejected · 1'];
+  const wantR = ['closed:C-0009 · Florence Sample Name hold BP-0104', 'closed:C-0007 · Sipho Zulu Pending BP-0103', 'closed:C-0006 · Mavis Ndlovu Approved BP-0107', 'closed:C-0005 · Thandi Sample Paid BP-0102', 'closed:C-0012 · Thandiwe Sample Rejected BP-0108'];
+  if (folds.groups.join('|') !== wantG.join('|') || folds.rows.join('|') !== wantR.join('|') || folds.chev !== '""') { payBad = true; console.log('SUPPORT FOLDS (2.20.2): expected ' + JSON.stringify({ wantG, wantR, chev: '""' }) + ', got ' + JSON.stringify(folds)); }
+  else console.log('ok: support requests in folds: groups in order with counts, work open, finished closed, short rows');
+  await shot(a, 'a-todo-support-folds');
+  // Money: a closed contribution's fold has the same drawn chevron, not a typed arrow.
+  await go(a, 'calls'); await a.waitForTimeout(800);
+  const mchev = await a.evaluate(() => { const s = [...document.querySelectorAll('details.card.fold>summary')].find((e) => /^L-0006/.test(e.textContent.trim())); return s ? getComputedStyle(s, '::after').content + '|' + getComputedStyle(s).listStyleType + '|' + s.textContent.replace(/\s+/g, ' ').trim() : ''; });
+  if (mchev !== '""|none|L-0006 · Thandi Sample Closed') { payBad = true; console.log('MONEY FOLD (2.20.2): expected the drawn chevron on "L-0006 · Thandi Sample Closed", got ' + JSON.stringify(mchev)); }
+  // The rows open to the full cards (the folds are remembered from here on, so the screens below show the cards).
+  await go(a, 'todo', { tab: 'requests' }); await a.waitForTimeout(600);
+  await a.evaluate(() => document.querySelectorAll('#todolist details.acc').forEach((d) => { d.open = true; })); await a.waitForTimeout(200);
   await a.click('[data-notice]'); await a.waitForTimeout(1200); await shot(a, 'a-deathnotice');
   const savePic = async (n) => { const u = await a.evaluate(() => (document.getElementById('pic-img') || {}).src || ''); if (u.startsWith('data:image/png')) fs.writeFileSync(path.join(OUT, `pic-${n}.png`), Buffer.from(u.split(',')[1], 'base64')); else { payBad = true; console.log('PICTURE: no ' + n + ' picture was drawn'); } };
   await savePic('notice');
@@ -161,6 +179,7 @@ function audit() {
   // 2.17.1: a request on a name hold shows the names once, in one "Names to check" panel: no separate robot flag or red name
   // lines, one Phone button (inside the panel), and the two choices folded so the card stays short.
   await go(a, 'todo', { tab: 'requests' }); await a.waitForTimeout(600);
+  await a.evaluate(() => document.querySelectorAll('#todolist details.acc').forEach((d) => { d.open = true; })); // 2.20.2: open the rows
   const held = await a.evaluate(() => {
     const c = [...document.querySelectorAll('.card')].find((e) => /^C-0009/.test((e.querySelector('h2') || {}).textContent || '')); if (!c) return null;
     const txt = c.innerText;

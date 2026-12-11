@@ -231,3 +231,16 @@ html.ic .rb.ro-differs::before{-webkit-mask-image:var(--ic-x);mask-image:var(--i
 :where(input[type=radio]):checked{border-color:var(--fill);background:radial-gradient(circle,var(--fill) 0 6px,var(--card) 7px)}
 :where(input[type=checkbox],input[type=radio]):focus-visible{outline:3px solid var(--focus);outline-offset:2px;box-shadow:none}
 :where(input[type=checkbox],input[type=radio]):disabled{opacity:.5;cursor:not-allowed}
+/* ---------- 2.20.2: folds (accordions), one look on both sites ---------- */
+/* Every fold opens and closes the same way: no browser triangle, one drawn chevron on the right, in the summary's own colour (so it
+   follows every look), that turns when the fold is open, and a tap target of at least 44px. A summary drawn as a button
+   (.btn, "See who still owes") keeps its button. A fold opened with a tap eases in (ui.js adds .acc-in); nothing moves for people who
+   asked their phone for less motion. */
+details>summary{list-style:none;cursor:pointer}
+details>summary::-webkit-details-marker{display:none}
+details>summary:not(.btn){display:flex;align-items:center;gap:var(--s2);min-height:44px}
+details>summary:not(.btn)::after{content:'';flex:none;width:20px;height:20px;margin-left:auto;background:currentColor;-webkit-mask:var(--chev) center/contain no-repeat;mask:var(--chev) center/contain no-repeat;transition:transform var(--t-view) var(--ease)}
+details[open]>summary:not(.btn)::after{transform:rotate(180deg)}
+@keyframes accin{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+details.acc-in[open]>:not(summary){animation:accin var(--t-view) var(--ease)}
+@media (prefers-reduced-motion:reduce){details>summary:not(.btn)::after{transition:none}details.acc-in[open]>:not(summary){animation:none}}

@@ -1,12 +1,15 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // Pictures admins share on WhatsApp: a death notice and a contribution progress card (1080 x 1350, PNG).
 // Drawn on this phone from the details on the screen; nothing is sent to a server.
+import { nameCase } from './names.js';
 
 const W = 1080, H = 1350;
 const NAVY = '#0B1F45', NAVY2 = '#1B3F7A', GOLD = '#EBB963', GOLD2 = '#EBB963', CREAM = '#F6F0E6', INK = '#1B2B40', MUTED = '#4A5468', WHITE = '#FFFFFF';
 const SERIF = 'Georgia, "Noto Serif", "Times New Roman", serif';
 const SANS = 'system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
 
+/** 2.20.2: the names on a picture with capitals per word, the same as on the screen and in the WhatsApp text, however typed. */
+const named = (d) => ({ ...d, person: nameCase(d.person), member: nameCase(d.member) });
 const loadImg = (src) => new Promise((res) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = src; });
 function rr(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
 /** Text in lines no wider than w. Parts are [text, bold] so a sentence can mix bold and plain words. Returns the y below the last line. */
@@ -59,7 +62,8 @@ export function familiesLine(memberName, personName) {
  * Death notice. d: { society, motto, person, born, died, member, bp, main (the main member passed away), families }.
  * Returns a canvas.
  */
-export async function deathNotice(d) {
+export async function deathNotice(d0) {
+  const d = named(d0);
   const c = canvas(), g = c.getContext('2d');
   const bg = g.createRadialGradient(W * 0.3, 0, 100, W * 0.5, H * 0.4, H); bg.addColorStop(0, NAVY2); bg.addColorStop(1, NAVY);
   g.fillStyle = bg; g.fillRect(0, 0, W, H);
@@ -119,7 +123,7 @@ export function progressShown(collected, limit) {
 /** Contribution progress. d: { society, motto, id, person, collected, limit, due (date), each, site }.
  *  Members see at most the limit; once it is reached the picture thanks everyone for reaching the full amount. */
 export async function progressCard(d0) {
-  const sh = progressShown(d0.collected, d0.limit), d = { ...d0, collected: sh.amount };
+  const sh = progressShown(d0.collected, d0.limit), d = { ...named(d0), collected: sh.amount };
   const c = canvas(), g = c.getContext('2d');
   g.fillStyle = '#F2F6FA'; g.fillRect(0, 0, W, H);
   // Header with dots, the logo and the name.
@@ -178,7 +182,8 @@ export function thanksAmount(paid, limit) {
  * Thank-you to the members after a support payment. d: { society, motto, id, person, amount, first (the first official support
  * payment), from }. Gentle words: "support payment", "in support for the family", thanks for paying and for trying.
  */
-export async function thanksCard(d) {
+export async function thanksCard(d0) {
+  const d = named(d0);
   const c = canvas(), g = c.getContext('2d');
   g.fillStyle = '#F2F6FA'; g.fillRect(0, 0, W, H);
   const hg = g.createLinearGradient(0, 0, W, 230); hg.addColorStop(0, '#1F5A93'); hg.addColorStop(1, '#0B2A55');

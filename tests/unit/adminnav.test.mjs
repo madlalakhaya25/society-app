@@ -122,3 +122,25 @@ test('the admin service worker keeps every admin page file', () => {
   for (const f of ['adminnav.js', 'todo.js', 'alerts.js', 'members.js', 'calls.js', 'moneycheck.js', 'more.js']) assert.ok(list.includes(f), f);
   for (const f of list.filter((x) => x.endsWith('.js'))) readFileSync(new URL('../../web/admin/' + f, import.meta.url)); // each one exists
 });
+
+// 2.20.2: Support requests in groups (made-up requests): work first, finished last; the place in the list is kept for the buttons.
+test('support requests are grouped by status, work first', async () => {
+  const { requestGroups, requestGroup, REQUEST_GROUPS } = await import('../../web/admin/adminnav.js');
+  const list = [
+    { no: 'C-0001', status: 'approved' }, { no: 'C-0002', status: 'pending' }, { no: 'C-0003', status: 'pending', nameHold: { result: 'mismatch' } },
+    { no: 'C-0004', status: 'paid' }, { no: 'C-0005', status: 'disputed', nameHold: { result: 'soft' } }, { no: 'C-0006', status: 'rejected' },
+    { no: 'C-0007', status: 'disputed' }, { no: 'C-0008', status: 'approved' }, null,
+  ];
+  const g = requestGroups(list);
+  assert.deepStrictEqual(g.map((x) => `${x.key}:${x.label}:${x.open}:${x.items.map((it) => it.x.no + '@' + it.i).join(',')}`), [
+    'hold:Name hold:true:C-0003@2,C-0005@4', 'pending:Pending:true:C-0002@1', 'disputed:Disputed:true:C-0007@6',
+    'approved:Approved:true:C-0001@0,C-0008@7', 'paid:Paid:false:C-0004@3', 'rejected:Rejected:false:C-0006@5',
+  ]);
+  // A rejected request is never in the name hold group (a rejection clears the hold anyway).
+  assert.strictEqual(requestGroup({ status: 'rejected', nameHold: { result: 'mismatch' } }), 'rejected');
+  // Empty groups are left out, and a status the app does not know yet is still shown, open, at the end.
+  assert.deepStrictEqual(requestGroups([{ no: 'C-0009', status: 'on-ice' }, { no: 'C-0010', status: 'pending' }]).map((x) => [x.key, x.label, x.open]), [['pending', 'Pending', true], ['on-ice', 'On ice', true]]);
+  assert.deepStrictEqual(requestGroups([]), []);
+  // Only Paid and Rejected start closed.
+  assert.deepStrictEqual(REQUEST_GROUPS.filter((r) => !r[2]).map((r) => r[0]), ['paid', 'rejected']);
+});

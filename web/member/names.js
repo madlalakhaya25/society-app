@@ -140,6 +140,45 @@ export function personKey(name) {
   return w.length < 2 ? '' : w.sort().join(' ');
 }
 
+/** Small words shown without a capital after the first word of a name: the surname's van, der, du (above), and ka ("child of"). */
+const SMALL = new Set([...PARTICLES, 'ka']);
+/** Separators inside one word, kept as typed: hyphen, apostrophes and the dot of an initial. */
+const SEPS = /([-'’‘`.])/;
+/** One part of a word with its first letter big and the rest small ("SIPHO" -> "Sipho"). */
+const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1).toLowerCase();
+/** Initials typed together, like "SM" or "tg": 2 or 3 letters and no vowel. No name looks like that, so they stay big. */
+const isInitials = (w) => /^[^\s\-'’‘`.aeiouy]{2,3}$/i.test(w) && /^\p{L}+$/u.test(w);
+/** One word of a name, cased (see nameCase). i: its place in the name, last: the place of the last word. */
+function caseWord(w, i, last) {
+  const low = w.toLowerCase();
+  if (i > 0 && i < last && SMALL.has(low)) return low; // Pieter van der Merwe, Mantombi ka Dinuzulu
+  if (isInitials(w) && !TITLES.has(low)) return w.toUpperCase();
+  // "kaZodwa" and "ka-Zodwa" (child of Zodwa) keep "ka" small when it was typed that way; all capitals cannot tell.
+  const ka = /^ka(?=\p{Lu})/u.test(w) ? 'ka' : /^ka-./i.test(w) ? 'ka-' : '';
+  const parts = w.slice(ka.length).split(SEPS);
+  return ka + parts.map((p, k) => {
+    if (!p || SEPS.test(p)) return p;
+    // After an apostrophe, a capital only after O' or D' (O'Neil, D'Arcy); "N'wamitwa" keeps its small letter.
+    if (k > 1 && /^['’‘`]$/.test(parts[k - 1]) && !/^[od]$/i.test(parts[k - 2])) return p.toLowerCase();
+    // "McDonald" and "MacGregor" keep the capital inside when it was typed that way; never guessed (Mcebisi is one name).
+    const mc = /^(Mc|Mac)(?=\p{Lu}\p{Ll})/u.exec(p);
+    return mc ? mc[1] + cap(p.slice(mc[1].length)) : cap(p);
+  }).join('');
+}
+/**
+ * A person's name as it is shown (2.20.2, the owner: "capitals per word for all names"). "SIPHO DAVID MFEKAYI" and "sipho david
+ * mfekayi" both show "Sipho David Mfekayi". Display only: what is stored never changes, and the name check above ignores
+ * capitals anyway (a test keeps its results the same). Each part after a hyphen gets a capital (Mary-Jane, Dlamini-Zulu), so does
+ * the letter after O' or D' (O'Neil); van, der, du, le and ka stay small after the first word (Pieter van der Merwe, but "Van der
+ * Merwe" alone); "kaZodwa", "ka-Zodwa", "McDonald" and "MacGregor" stay as typed; initials stay big ("S Mtshazo", "S.M.
+ * Mtshazo", "TG Mokoena"). Extra spaces go. Used for the deceased, the member, the claimant and family-list names on claim
+ * headings, support cards, Money, posts and pictures, never for a certificate's names as read (those are shown as printed).
+ */
+export function nameCase(name) {
+  const words = plainName(name).split(' ').filter(Boolean);
+  return words.map((w, i) => caseWord(w, i, words.length - 1)).join(' ');
+}
+
 /** Words on a bank letter that are not part of a name. */
 const TITLES = new Set(['mr', 'mrs', 'ms', 'miss', 'dr', 'mnr', 'me', 'mev', 'prof', 'rev', 'adv']);
 /**

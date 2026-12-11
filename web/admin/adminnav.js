@@ -114,3 +114,32 @@ export function findCounts(s) {
   const x = s || {};
   return { fee: Math.max(0, (x.all || 0) - (x.fee || 0)), nofam: x.nofam || 0, paused: x.paused || 0, hold: x.hold || 0, waiting: x.waiting || 0 };
 }
+
+/**
+ * Support requests in groups (2.20.2, the owner: "the list gets long"): [key, label, open at first]. Work first: a name hold, then
+ * Pending (to check), then Disputed (more checks needed), then Approved (members contributing, the family being paid). Paid and
+ * Rejected are finished and start closed. These are the app's own statuses (adminauth.js REQUEST_STATUSES); a name hold is a
+ * pending or disputed request with nameHold set.
+ */
+export const REQUEST_GROUPS = [
+  ['hold', 'Name hold', true], ['pending', 'Pending', true], ['disputed', 'Disputed', true], ['approved', 'Approved', true],
+  ['paid', 'Paid', false], ['rejected', 'Rejected', false],
+];
+/** The group of one request: 'hold' for a name hold, else its status. */
+export const requestGroup = (x) => (x && x.nameHold && ['pending', 'disputed'].includes(x.status) ? 'hold' : String((x && x.status) || 'pending'));
+/**
+ * The requests in their groups, in REQUEST_GROUPS order, each with { key, label, open, items: [{ x, i }] } (i: the place in
+ * `list`, which the cards' buttons use). Only groups with something in them. A status the app does not know yet gets its own
+ * group at the end, open, so a request is never hidden. Within a group the order of `list` is kept.
+ */
+export function requestGroups(list) {
+  const known = new Map(REQUEST_GROUPS.map(([key, label, open]) => [key, { key, label, open, items: [] }]));
+  const other = new Map();
+  (list || []).forEach((x, i) => {
+    if (!x) return;
+    const k = requestGroup(x);
+    const g = known.get(k) || other.get(k) || other.set(k, { key: k, label: k.charAt(0).toUpperCase() + k.slice(1).replace(/-/g, ' '), open: true, items: [] }).get(k);
+    g.items.push({ x, i });
+  });
+  return [...known.values(), ...other.values()].filter((g) => g.items.length);
+}

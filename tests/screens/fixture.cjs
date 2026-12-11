@@ -67,6 +67,10 @@ put(`${P}/requests/C-0012`, { no: 'C-0012', bp: 'BP-0108', member: 'Sample Membe
   status: 'rejected', rejectedFor: 'name-mismatch', rejectedBy: 'Owner and Admin Two', certSurnameRead: 'SAMPLE', certNamesRead: 'NOMVULA THANDI', nameDiff: 'first', receivedAt: D('2026-11-29T07:40Z'),
   nameRejected: { list: 'Thandiwe Sample', certSurname: 'SAMPLE', certNames: 'NOMVULA THANDI', result: 'close', by: 'System (name check)' }, phoneOpen: true,
   phoneFamily: { kind: 'rejected', at: D('2026-12-01T09:00Z'), calls: [{ by: 'Owner', byEmail: 'owner@example.com', at: D('2026-11-30T09:00Z'), answer: 'whatsapp' }] } });
+// 2.20.2: a paid request, with the names typed in capitals (made-up people): Support requests shows it folded under Paid, with
+// capitals per word ("Thandi Sample").
+put(`${P}/requests/C-0005`, { no: 'C-0005', bp: 'BP-0102', member: 'SIPHO DLAMINI', person: 'THANDI SAMPLE', relationship: 'Parent', dateOfDeath: '2026-11-08', claimant: 'sipho dlamini', claimantCell: '0723330000',
+  status: 'paid', approvedBy: 'Owner', callId: 'L-0006', paidAmount: 1500, paidAt: D('2026-11-21T10:00Z'), file: 'certs/x.jpg', receivedAt: D('2026-11-09T07:40Z') });
 // A closed contribution: two members were kept owing it (one has paid since) and one was removed (rule 7.2).
 put(`${P}/calls/L-0006`, { id: 'L-0006', requestNo: 'C-0005', person: 'Thandi Sample', bp: 'BP-0102', amount: 75, open: false, status: 'closed', openedAt: D('2026-11-10T10:00Z'), due: D('2026-11-12T10:00Z'), closedAt: D('2026-11-20T10:00Z'), keptOwing: ['BP-0105', 'BP-0101'], removedAtClose: ['BP-0110'],
   // 2.20.0: the thank-you note and picture show only once the family was paid (made-up figures).
