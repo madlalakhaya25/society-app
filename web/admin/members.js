@@ -3,7 +3,7 @@
 // numbers as filter counts; Add a member is here too), the member page, Record a payment, and downloads for Excel with
 // reminders one after another.
 import { db, doc, getDoc, collection, query, where, getDocs } from './backend.js';
-import { esc, fmtDate, R, wa, first, sc } from './format.js';
+import { esc, fmtDate, R, wa, first, sc, nameCase } from './format.js';
 import { proofText, factsFrom, editedNote } from './proofread.js';
 import { recordForm } from './record.js';
 import { PZ, S, $, sp, full, superAdmin } from './state.js';
@@ -115,7 +115,7 @@ function reqLine(r) {
   const label = named ? 'Not accepted: names do not match' : r.nameHold ? 'Name hold' : sc(r.status);
   const why = named ? `${(r.nameRejected && r.nameRejected.rejectAsk && r.nameRejected.rejectAsk.why) || ''} Rejected by ${r.rejectedBy || ''}.` : r.nameHold ? r.nameHold.why : '';
   // 2.17.2: a certificate an admin replaced is listed under it, with who, when, why and the old file.
-  return `<p><b>${esc(r.no)}</b> · ${esc(r.person)} · ${esc(label)}${slipLink(r)}${why ? `<br><span class="muted">${esc(why)}</span>` : ''}</p>${certHistoryHtml(r)}`;
+  return `<p><b>${esc(r.no)}</b> · ${esc(nameCase(r.person))} · ${esc(label)}${slipLink(r)}${why ? `<br><span class="muted">${esc(why)}</span>` : ''}</p>${certHistoryHtml(r)}`;
 }
 export async function memberView(bp) {
   view(`<section>${backFind()}<h1>${esc(bp)}</h1>${loading()}</section>`);
@@ -246,7 +246,7 @@ export async function memberView(bp) {
     if (!$('rd-ok').checked) return toast('Tick the box to confirm.');
     let file; try { file = await fileForUpload(f); } catch (e) { return toast(e.message, 'err'); }
     run('adminReportDeath', { bp, personId: $('rd-p').value, dateOfDeath: $('rd-d').value, claimant: $('rd-c').value, claimantCell: $('rd-cc').value, consent: true, file }, 'Sending…')
-      .then((r) => { toast(`${r.requestNo} received for ${r.person}. It is now under To do, in Support.`); again(); }, (e) => toast(e.message, 'err'));
+      .then((r) => { toast(`${r.requestNo} received for ${nameCase(r.person)}. It is now under To do, in Support.`); again(); }, (e) => toast(e.message, 'err'));
   };
   $('ln-go').onclick = () => run('adminMember', { bp, op: 'link' }, 'Making a link…').then((r) => { $('ln-out').innerHTML = `<a class="btn wa" href="${esc(r.wa)}" target="_blank" rel="noopener">Send the link on WhatsApp</a>`; }, (e) => toast(e.message, 'err'));
   if ($('ac-go')) {

@@ -6,7 +6,7 @@
 // Progress is never shown less a part; the thank-you is on the contribution card only after the final part (calls.js).
 // 2.20.1: nothing is kept back on the early parts; R500 is held back from the final part and released as one last payment once no
 // payment for the contribution was undone or rejected for 7 days after collection ended (S.held: those dates, from the server).
-import { esc, fmtDate, fmtWhen, R } from './format.js';
+import { esc, fmtDate, fmtWhen, R, nameCase } from './format.js';
 import { S, $, full } from './state.js';
 import { run, toast, kv, collectedNow, twoStep } from './shell.js';
 import { todoView } from './todo.js';
@@ -55,7 +55,7 @@ export function letterBox(x, i, { form } = {}) {
   const f = parts.letterFacts(x), people = [x.claimant, x.member];
   const head = `<p class="bl-head"><b>Bank confirmation letter</b> · added ${esc(fmtDate(b.at))}${b.by && b.by !== 'Member' ? ` by ${esc(b.by)}` : ' by the family'}${full() ? ` <button class="lnk" type="button" data-file="${esc(b.file)}">View</button>` : ''}</p>`;
   const facts = f ? `${kv([['Account holder', f.holder], ['Bank', f.bank], ['Account', f.last4 ? `••••${f.last4}` : '']])}<p class="muted">${f.by === 'admin' ? `Typed by ${esc(b.facts.by)}` : `Read by the robot (${esc(f.confidence || 'low')}): check it against the letter`}.</p>` : '<p class="muted">Not read yet. Open the letter and type what it says.</p>';
-  const flag = f && f.holder && !holderFits(f.holder, people) ? `<p class="msg err bl-flag">The account holder on the letter (${esc(f.holder)}) is not the claimant (${esc(x.claimant)}) or the member (${esc(x.member)}).</p>` : '';
+  const flag = f && f.holder && !holderFits(f.holder, people) ? `<p class="msg err bl-flag">The account holder on the letter (${esc(f.holder)}) is not the claimant (${esc(nameCase(x.claimant))}) or the member (${esc(nameCase(x.member))}).</p>` : '';
   const typeIt = form && full() ? `<details class="fold bl-type"><summary>${f ? 'Correct what the letter says' : 'Type what the letter says'}</summary>
     <label for="blh${i}">Account holder (as on the letter)</label><input id="blh${i}" value="${esc(f ? f.holder : '')}" autocomplete="off">
     <label for="blb${i}">Bank</label><input id="blb${i}" value="${esc(f ? f.bank : '')}" autocomplete="off">

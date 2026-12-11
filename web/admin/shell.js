@@ -2,7 +2,7 @@
 // Plumbing every admin screen uses (loader, messages, server calls, showing a screen, the bottom bar),
 // and loading the roster and the To do lists.
 import { call, db, collection, query, where, getDocs } from './backend.js';
-import { esc, fmtDate, fmtWhen, R, first } from './format.js';
+import { esc, fmtDate, fmtWhen, R, first, nameCase } from './format.js';
 import { popiaView } from './app.js';
 import { $, S, sp, full } from './state.js';
 import { NAV_GROUP } from './adminnav.js';
@@ -122,23 +122,23 @@ export function callRemindMsg(c, e, owes) {
   const site = (S.soc.memberUrl || '').replace(/\/$/, '');
   const list = owes && owes.length ? owes : [c];
   const pay = `Your payment reference: ${e.bp}\n${site ? `Pay here: ${site}/?go=pay` : 'Pay on the member page'}`;
-  if (list.length === 1) return `Sawubona ${first(e.n)}. A reminder from ${S.soc.name || 'the society'}: the ${R(c.amount)} bereavement contribution for the late ${c.person} (${c.id}) is due.\n\n${pay}\n\nTip: you can pay ahead for up to 6 contributions in the app, and they are paid for you automatically.\n\nThank you!`;
+  if (list.length === 1) return `Sawubona ${first(e.n)}. A reminder from ${S.soc.name || 'the society'}: the ${R(c.amount)} bereavement contribution for the late ${nameCase(c.person)} (${c.id}) is due.\n\n${pay}\n\nTip: you can pay ahead for up to 6 contributions in the app, and they are paid for you automatically.\n\nThank you!`;
   const total = list.reduce((t, x) => t + Number(x.amount || 0), 0), old = list[0];
-  return `Sawubona ${first(e.n)}. A reminder from ${S.soc.name || 'the society'}: you owe ${list.length} contributions.\n\n${list.map((x) => `• ${R(x.amount)} for the late ${x.person} (${x.id})`).join('\n')}\n\nTotal: ${R(total)}. A payment pays the oldest one first: ${R(old.amount)} pays ${old.id} for the late ${old.person}.${e.hold ? `\nYour family's support is on hold until ${old.id} is paid.` : ''}\n\n${pay}\n\nThank you!`;
+  return `Sawubona ${first(e.n)}. A reminder from ${S.soc.name || 'the society'}: you owe ${list.length} contributions.\n\n${list.map((x) => `• ${R(x.amount)} for the late ${nameCase(x.person)} (${x.id})`).join('\n')}\n\nTotal: ${R(total)}. A payment pays the oldest one first: ${R(old.amount)} pays ${old.id} for the late ${nameCase(old.person)}.${e.hold ? `\nYour family's support is on hold until ${old.id} is paid.` : ''}\n\n${pay}\n\nThank you!`;
 }
 /** Contributions still open that opened before this one (oldest first): members who owe them pay those first. */
 const olderOpen = (c) => (S.openOldest || []).filter((x) => x.id !== c.id && (x.openedAt && x.openedAt.toMillis ? x.openedAt.toMillis() : 0) < (c.openedAt && c.openedAt.toMillis ? c.openedAt.toMillis() : Infinity));
-/** WhatsApp text for the members' group when a contribution opens. */
+/** WhatsApp text for the members' group when a contribution opens. Names with capitals per word (2.20.2), as on the pictures. */
 export function groupMsg(c) {
   const site = (S.soc.memberUrl || '').replace(/\/$/, '');
-  return `${S.soc.name || 'Busizwe Phuthuma'}: With sadness we share that our member ${c.member || ''}${c.bp ? ` (${c.bp})` : ''} has lost ${c.person}, who passed away on ${fmtDate(c.dateOfDeath) || c.dateOfDeath || ''}. The death has been verified by our admins.\n\nPlease pay your ${R(c.amount)} contribution (${c.id}) by ${fmtWhen(c.due)}.${olderOpen(c).length ? ` If you have not yet paid ${olderOpen(c).map((x) => `${x.id} for the late ${x.person}`).join(' or ')}, you now owe ${R(olderOpen(c).reduce((t, x) => t + Number(x.amount || 0), 0) + Number(c.amount || 0))}: a payment pays the oldest contribution first.` : ''} Please use your BP number as the payment reference (for example BP-0123). Pay here${site ? `: ${site}/?go=pay` : ' on the member page'}, or send your proof of payment to an admin.\n\nTip: you can pay ahead for up to 6 contributions in the app, and they are paid for you automatically.\n\nIzandla Ziyagezana. Thank you.`;
+  return `${S.soc.name || 'Busizwe Phuthuma'}: With sadness we share that our member ${nameCase(c.member)}${c.bp ? ` (${c.bp})` : ''} has lost ${nameCase(c.person)}, who passed away on ${fmtDate(c.dateOfDeath) || c.dateOfDeath || ''}. The death has been verified by our admins.\n\nPlease pay your ${R(c.amount)} contribution (${c.id}) by ${fmtWhen(c.due)}.${olderOpen(c).length ? ` If you have not yet paid ${olderOpen(c).map((x) => `${x.id} for the late ${nameCase(x.person)}`).join(' or ')}, you now owe ${R(olderOpen(c).reduce((t, x) => t + Number(x.amount || 0), 0) + Number(c.amount || 0))}: a payment pays the oldest contribution first.` : ''} Please use your BP number as the payment reference (for example BP-0123). Pay here${site ? `: ${site}/?go=pay` : ' on the member page'}, or send your proof of payment to an admin.\n\nTip: you can pay ahead for up to 6 contributions in the app, and they are paid for you automatically.\n\nIzandla Ziyagezana. Thank you.`;
 }
 /** WhatsApp text for members after the family was paid (rule 6.2: how much was collected and how much the family received). */
 export function afterMsg(c) {
   // 2.20.0: only after the final part (the page shows the button then); never the limit or a part as if it were everything.
   if (!(Number(c.paidAmount) > 0)) return '';
   // Members see what the family received, never the total collected (it can be more than the payout limit).
-  return `${S.soc.name || 'Busizwe Phuthuma'}: Thank you to everyone who contributed for the late ${c.person} (${c.id}). ${c.contributors} members contributed, and the family of ${c.member || 'our member'} received ${R(Math.min(Number(c.paidAmount || 0), Number(S.soc.payout || 15000)))} on ${fmtDate(c.paidAt)}. Izandla Ziyagezana.`;
+  return `${S.soc.name || 'Busizwe Phuthuma'}: Thank you to everyone who contributed for the late ${nameCase(c.person)} (${c.id}). ${c.contributors} members contributed, and the family of ${nameCase(c.member) || 'our member'} received ${R(Math.min(Number(c.paidAmount || 0), Number(S.soc.payout || 15000)))} on ${fmtDate(c.paidAt)}. Izandla Ziyagezana.`;
 }
 export const shareWa = (text) => 'https://wa.me/?text=' + encodeURIComponent(text);
 /** Collected so far for a contribution (members who have paid it), as loadTodo got it from the server. */

@@ -1,12 +1,13 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // To do, the first screen (2.10.0): the rows of work with their counts, each list with a button to the next one, payments on a
 // laptop, swipe to confirm with 5 seconds to undo, live counts and the tab title, and keyboard shortcuts on a computer.
-import { esc, R, first } from './format.js';
-import { S, full, $ } from './state.js';
+import { esc, R, first, nameCase } from './format.js';
+import { S, full, $, sp } from './state.js';
 import { view, back, busy, loadTodo, loadExtras, toast, empty, run, paintNavBadge, loading } from './shell.js';
-import { dblList, loadThumbs, autoReadProofs, payCard, codeCard, creditCard, reqCard, phoneCard, askSure, addThanks, checkingNow, appCard, checkingMarks, closeLightbox, claimFor, releaseClaim } from './todoitems.js';
+import { dblList, loadThumbs, autoReadProofs, payCard, codeCard, creditCard, reqCard, doneReqCard, phoneCard, askSure, addThanks, checkingNow, appCard, checkingMarks, closeLightbox, claimFor, releaseClaim } from './todoitems.js';
 import { guardHtml, wireGuard, reloadSociety, sameHtml, onwardHtml, listedHtml, twiceHtml, certsNote } from './alerts.js';
-import { todoRows, waitingCount, nextList, FIN_LISTS, TODO_ROWS } from './adminnav.js';
+import { todoRows, waitingCount, nextList, FIN_LISTS, TODO_ROWS, requestGroups } from './adminnav.js';
+import { db, collection, query, where, orderBy, limit, getDocs } from './backend.js';
 import { findView } from './members.js';
 import { icon } from './ui.js';
 
@@ -27,7 +28,7 @@ export async function todoView(tab) {
     <div id="thanksbox" aria-live="polite"></div><div id="todolist">${loading()}</div><div id="todonext"></div></section>`);
   S.cur = 'todo';
   const extras = ['doubles', 'onward'].includes(S.tab);
-  await Promise.all([loadTodo(), extras ? loadExtras() : null]).catch((e) => toast(e.message, 'err'));
+  await Promise.all([loadTodo(), extras ? loadExtras() : null, S.tab === 'requests' ? loadFinished() : null]).catch((e) => toast(e.message, 'err'));
   renderTodo();
 }
 /** Today's date in words, for the greeting: "Monday 7 December". */
@@ -63,6 +64,7 @@ export function renderTodo() {
   if (S.tab === 'doubles') { box.classList.remove('splitmode'); box.innerHTML = doublesHtml(); return; }
   if (S.tab === 'onward') { box.innerHTML = onwardHtml((S.extra && S.extra.alerts) || {}) || empty(); return; }
   const list = S.todo[S.tab] || [];
+  if (S.tab === 'requests') { box.classList.remove('splitmode'); box.innerHTML = supportHtml(list); wireFolds(box); return; }
   // A code just made stays on the list (with its WhatsApp button) even when no request is left open: it still has to be sent.
   if (!list.length) { box.innerHTML = empty(); return; }
   if (S.tab === 'approvals') { box.innerHTML = appGroups(list); return; }
@@ -73,6 +75,47 @@ export function renderTodo() {
   box.innerHTML = bankBar + list.map((x, i) => (S.tab === 'payments' ? payCard(x, i) : S.tab === 'codes' ? codeCard(x, i) : S.tab === 'credits' ? creditCard(x, i) : S.tab === 'phone' ? phoneCard(x, i) : reqCard(x, i))).join('');
   if (S.tab === 'payments') { seenWire(); loadThumbs(); autoReadProofs(); }
 }
+/* ---------- Support requests in folds (2.20.2) ---------- */
+/**
+ * Paid and rejected requests, newest first, read when Support requests opens (not on every refresh, and never counted as waiting):
+ * the last FINISHED_MAX, to look back on. A failed read only leaves the two groups out.
+ */
+const FINISHED_MAX = 30;
+async function loadFinished() {
+  const q = query(collection(db, sp() + '/requests'), where('status', 'in', ['paid', 'rejected']), orderBy('receivedAt', 'desc'), limit(FINISHED_MAX));
+  S.reqDone = await getDocs(q).then((r) => r.docs.map((d) => d.data()), () => S.reqDone || []);
+}
+/** What is open, kept while the admin stays on the site (this tab only). A private window may refuse: then nothing is remembered. */
+const FOLDS_KEY = 'bp-support-folds';
+function foldsNow() { try { return JSON.parse(sessionStorage.getItem(FOLDS_KEY) || '{}') || {}; } catch { return {}; } }
+function foldSave(k, open) { try { const f = foldsNow(); f[k] = open; sessionStorage.setItem(FOLDS_KEY, JSON.stringify(f)); } catch { /* not remembered */ } }
+const isOpen = (k, dflt) => { const v = foldsNow()[k]; return typeof v === 'boolean' ? v : dflt; };
+/** The status label on a closed row: the app's words, coloured like the rest of the site (a name hold is the red label). */
+const PILL = { hold: '<span class="pill">Name hold</span>', pending: '<span class="chip warn">Pending</span>', disputed: '<span class="chip bad">Disputed</span>', approved: '<span class="chip info">Approved</span>', paid: '<span class="chip ok">Paid</span>', rejected: '<span class="chip bad">Rejected</span>' };
+/**
+ * Support requests (2.20.2, the owner: "the list gets long"): a fold for each group (Name hold, Pending, Disputed, Approved, then
+ * Paid and Rejected, adminnav.js requestGroups) with its count, and in it one short row per request: the number, the person who
+ * passed away, the member's BP number and the status. A row opens to the full card, which works as before. The groups with work
+ * open at first, Paid and Rejected closed, and the rows closed; what the admin opens or closes is remembered (foldsNow).
+ */
+function supportHtml(list) {
+  const open = new Set(list.map((x) => x.no));
+  const done = (S.reqDone || []).filter((x) => x && !open.has(x.no));
+  const groups = requestGroups(list.concat(done));
+  if (!groups.length) return empty();
+  const row = ({ x, i }, g) => {
+    const k = 'r:' + x.no, card = i < list.length ? reqCard(x, i) : doneReqCard(x);
+    return `<details class="acc req" data-fold="${esc(k)}"${isOpen(k, false) ? ' open' : ''}><summary><span class="srq"><span class="srqh"><b>${esc(x.no)}</b> · ${esc(nameCase(x.person))}</span>
+      <small class="srqs">${PILL[g.key] || `<span class="chip">${esc(g.label)}</span>`} <span>${esc(x.bp)}</span></small></span></summary>${card}</details>`;
+  };
+  return (list.length ? '' : empty()) + groups.map((g) => {
+    const k = 'g:' + g.key;
+    return `<details class="acc grp" data-fold="${esc(k)}"${isOpen(k, g.open) ? ' open' : ''}><summary><span>${esc(g.label)} <span class="accn">· ${g.items.length}</span></span></summary>
+      ${g.key === 'paid' || g.key === 'rejected' ? `<p class="muted accnote">Finished${done.length >= FINISHED_MAX ? `: the last ${FINISHED_MAX} paid or rejected` : ''}. Nothing to do here.</p>` : ''}${g.items.map((it) => row(it, g)).join('')}</details>`;
+  }).join('');
+}
+/** Remember each fold the admin opens or closes. */
+function wireFolds(box) { box.querySelectorAll('details[data-fold]').forEach((d) => { d.addEventListener('toggle', () => foldSave(d.dataset.fold, d.open)); }); }
 /** At the end of each list: a button to the next list with something waiting (this replaces the row of tabs). */
 function paintNext() {
   const box = $('todonext'); if (!box) return;

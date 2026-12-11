@@ -3,7 +3,7 @@
 // three money tools (Record a payment, Check the bank statement, Money ledger), money paid ahead, today and the closed
 // contributions. Also the activity log, Add a member and Admins.
 import { db, collection, query, orderBy, limit, getDocs } from './backend.js';
-import { esc, fmtDate, fmtWhen, R, wa, sc } from './format.js';
+import { esc, fmtDate, fmtWhen, R, wa, sc, nameCase } from './format.js';
 import { $, sp, S, full } from './state.js';
 import { kv, shareWa, afterMsg, callRemindMsg, groupMsg, busy, roster, toast, run, view, backMore, backFind, empty, twoStep, loadExtras } from './shell.js';
 import { ring } from './todo.js';
@@ -48,12 +48,12 @@ function callCard(c, x, owe, liableN) {
   // An open contribution: the progress card (it was on Home), with the details folded under "See who still owes".
   // A closed one: a fold with the ring, as before.
   const top = c.open
-    ? `<div class="card curcall"><span class="cch">${esc(c.id)} · for the late ${esc(c.person)}</span>
+    ? `<div class="card curcall"><span class="cch">${esc(c.id)} · for the late ${esc(nameCase(c.person))}</span>
       <span class="ccn"><b>${done} of ${total}</b> members have contributed · <b>${still}</b> still to pay</span><span class="bar"><i style="width:${pct}%"></i></span>
       <p class="muted" style="margin:8px 0 0">${R(done * c.amount)} of ${R(total * c.amount)}${c.due ? ` · due ${esc(fmtWhen(c.due))}` : ''}</p>
       ${noProof ? `<p class="msg warn">${c.paidVia ? `The family was paid through ${esc(c.paidVia.name)}: their proof is still missing.` : 'The family was paid: add the bank\'s proof.'}</p>` : ''}
       <details class="ccmore"><summary class="btn alt">See who still owes</summary>`
-    : `<details class="card fold"><summary><h2>${esc(c.id)} · ${esc(c.person)} <span class="chip ${noProof ? 'warn' : 'ok'}">${noProof ? 'No proof yet' : 'Closed'}</span></h2></summary>
+    : `<details class="card fold"><summary><h2>${esc(c.id)} · ${esc(nameCase(c.person))} <span class="chip ${noProof ? 'warn' : 'ok'}">${noProof ? 'No proof yet' : 'Closed'}</span></h2></summary>
       <div class="ring-row">${ring(pct)}<div><div class="big">${done} <small>of ${total} members have contributed</small></div><div class="muted">${R(done * c.amount)} of ${R(total * c.amount)}</div></div></div>`;
   return `${top}
       <div class="clist">
@@ -66,14 +66,14 @@ function callCard(c, x, owe, liableN) {
       ${!c.open && ((c.keptOwing || []).length || (c.removedAtClose || []).length) ? (() => {
         const still = ((S.callFig || {})[c.id] || {}).kept || []; // kept owing at closing and not paid yet (from the server)
         return `<p><b>At closing:</b> ${plural((c.keptOwing || []).length, 'member')} kept owing${(c.removedAtClose || []).length ? `, ${plural(c.removedAtClose.length, 'member')} removed (rule 7.2)` : ''}.</p>
-          ${still.length ? `<h3>Still owing ${esc(c.id)} (${still.length})</h3>${still.slice(0, 400).map((e) => `<div class="urow"><span>${esc(e.bp)} · ${esc(e.n)} ${esc(e.s)}${e.hold ? ' · on hold' : ''}</span></div>`).join('')}` : `<p class="msg ok">Everyone kept owing has paid it.</p>`}`;
+          ${still.length ? `<h3>Still owing ${esc(c.id)} (${still.length})</h3>${still.slice(0, 400).map((e) => `<div class="urow"><span>${esc(e.bp)} · ${esc(nameCase(`${e.n} ${e.s}`))}${e.hold ? ' · on hold' : ''}</span></div>`).join('')}` : `<p class="msg ok">Everyone kept owing has paid it.</p>`}`;
       })() : ''}
       ${c.paidAmount ? `${kv([[c.paidVia ? 'Paid for the family' : 'Family received', `${R(c.paidAmount)} on ${fmtDate(c.paidAt)}${c.paidVia ? ` (through ${c.paidVia.name})` : ''}`]])}
         ${heldLine(c)}
         ${c.payoutProof ? `<p class="msg ok">Proof the family was paid · added by ${esc(c.payoutProof.by)}, ${esc(fmtDate(c.payoutProof.at))} <button class="lnk" type="button" data-file="${esc(c.payoutProof.file)}">View</button></p>` : `<p class="msg warn">${c.paidVia ? `Waiting for ${esc(c.paidVia.name)}'s proof that the family was paid.` : 'Add the bank\'s proof that the family was paid.'}</p>`}
         ${full() && c.requestNo ? `<details class="fold"><summary>${c.payoutProof ? 'Replace the proof' : 'Add the proof the family was paid'}</summary><label for="ppf-${esc(c.id)}">Proof of payment (photo or PDF)</label><input id="ppf-${esc(c.id)}" type="file" accept="image/*,application/pdf"><button class="btn" type="button" data-pproof="${esc(c.requestNo)}" data-pcall="${esc(c.id)}">Save the proof</button></details>` : ''}<a class="btn wa" href="${esc(shareWa(afterMsg(c)))}" target="_blank" rel="noopener">Send the thank-you note to the group</a><button class="btn alt" type="button" data-thanks="${esc(c.id)}">Make a thank-you picture</button>` : partsLine(c)}
       <details><summary>More about ${esc(c.id)}</summary>${kv([['Amount', R(c.amount)], ['Opened', fmtWhen(c.openedAt)], ['Due', fmtWhen(c.due)], ['Request', c.requestNo]])}</details>
-      ${c.open ? `<h3>Still to pay (${still})</h3>${owe.slice(0, 400).map((e) => `<div class="urow"><span>${esc(e.bp)} · ${esc(e.n)} ${esc(e.s)}${e.hold ? ' · on hold' : ''}</span>${wa(e.c, '') ? `<a class="mini ${(c.reminded || {})[e.bp] ? 'done' : ''}" data-remind="${esc(c.id)}|${esc(e.bp)}" target="_blank" rel="noopener" href="${esc(wa(e.c, callRemindMsg(c, e, S.owesAll ? S.owesAll(e) : null)))}">${(c.reminded || {})[e.bp] ? `${icon('check')}Reminded` : 'Remind'}</a>` : ''}</div>`).join('')}
+      ${c.open ? `<h3>Still to pay (${still})</h3>${owe.slice(0, 400).map((e) => `<div class="urow"><span>${esc(e.bp)} · ${esc(nameCase(`${e.n} ${e.s}`))}${e.hold ? ' · on hold' : ''}</span>${wa(e.c, '') ? `<a class="mini ${(c.reminded || {})[e.bp] ? 'done' : ''}" data-remind="${esc(c.id)}|${esc(e.bp)}" target="_blank" rel="noopener" href="${esc(wa(e.c, callRemindMsg(c, e, S.owesAll ? S.owesAll(e) : null)))}">${(c.reminded || {})[e.bp] ? `${icon('check')}Reminded` : 'Remind'}</a>` : ''}</div>`).join('')}
         <a class="btn wa" href="${esc(shareWa(groupMsg(c)))}" target="_blank" rel="noopener">Share with the members' group</a>
         <button class="btn alt" type="button" data-prog="${esc(c.id)}" data-got="${done * c.amount}">Make a progress picture</button>
         <div class="row tools"><button class="btn" type="button" data-rqall="${esc(c.id)}">Remind all</button><button class="btn alt" type="button" data-callcsv="${esc(c.id)}">Download for Excel</button></div>

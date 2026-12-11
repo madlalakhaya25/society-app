@@ -2,6 +2,25 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.20.2] - 2026-12-11
+
+A tidier Support list, clean fold arrows, and **one way to show names** (the owner's request of 11 December). **Nothing about the rules or the money changes**: the name check, the holds, the two-admin rules and the R15,000 limit work exactly as before, and no stored name is changed.
+
+### Admins
+- **To do > Support requests is in folds.** The requests are grouped, work first: **Name hold**, **Pending**, **Disputed**, **Approved** (members contributing, the family being paid), then **Paid** and **Rejected**. Each group shows its name and count ("Approved · 3") and opens and closes. The groups with work start open; Paid and Rejected start closed. In a group, each request is one short row (the request number, the person who passed away, the member's BP number and a status label) that opens to the full card, which works as before. What you open or close is remembered while you stay on the site.
+- **Paid and Rejected are new in this list**: the last 30 finished requests, to look back on (who, when, the certificate, and for full admins what the family received). Nothing can be changed there, and they are never counted as waiting.
+- **Clean fold arrows everywhere.** Every fold in the admin site (Money's closed contributions, the bank statement check's groups, Add proof, More about …) has the same drawn chevron on the right that turns when it opens, instead of the browser's triangle or a sideways "›". A fold opened with a tap eases open, unless the phone asks for less motion. The same in all three looks.
+- **Names with capitals per word.** A name typed "SIPHO DAVID MFEKAYI" or "sipho david mfekayi" now shows as "Sipho David Mfekayi" on request cards and rows, Phone the family, the member page's support requests, Money's contributions and who still owes, the WhatsApp messages (a contribution opens, reminders, the thank-you note) and the death notice, progress and thank-you pictures. Hyphens, O'Neil, kaZodwa and ka-Zodwa, McDonald, "Pieter van der Merwe" and initials ("S Mtshazo", "TG Mokoena") are kept right. The names on a death certificate as read are still shown exactly as printed, because they are what is checked.
+
+### Members
+- **Your requests** and Home show the family-list name with capitals per word ("for the late Zodwa", "On your family list: Zodwa Sample"). The certificate's names stay as read. The help videos and the questions on the start page fold with the same chevron as the admin site.
+
+### Notes
+- One shared helper, names.js `nameCase()`, kept the same on the server, the admin site and the member site (a test checks the three copies). It is for display only: the 2.17.0 name check still ignores capitals, and a test shows its results, the marked words, the person key and the bank letter holder check are the same for names in any case.
+- The groups are one small rule (adminnav.js `requestGroups`), with a unit test for the order, the counts, which groups open first, and a status the app does not know yet (shown in its own open group, never hidden).
+- The fold style is in the shared theme.css and the easing in the shared ui.js, so both sites match. The screens check has a paid request typed in capitals, checks the groups, rows and chevrons, and opens the rows before it uses the cards.
+- No new member text, so no new translations. Both saved copies of the sites are renewed.
+
 ## [2.20.1] - 2026-12-11
 
 **The keep-back moves to the end and becomes R500** (the owner's choice of 11 December). Nothing is kept back on an early part any more; R500 is held back when collection ends and paid to the family a week later, if no payment was undone. **The safety rules do not change**: every payment, the release too, is filled in by one full admin, approved by every approver, paid at the bank by a different full admin and proven with the bank's proof; never more than R15,000 in all, and never more than what members paid and an admin confirmed.

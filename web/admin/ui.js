@@ -151,3 +151,11 @@ export function countUp(el, n, fmt = (v) => String(v), ms = 700) {
   const step = (t) => { const k = Math.min(1, (t - t0) / ms); el.textContent = fmt(Math.round(n * (1 - Math.pow(1 - k, 3)))); if (k < 1) requestAnimationFrame(step); };
   requestAnimationFrame(step);
 }
+
+/* ---------- folds (2.20.2) ---------- */
+// A fold opened with a tap, or Enter on the keyboard, eases in (theme.css .acc-in); one the page draws already open does not move.
+if (typeof document !== 'undefined') document.addEventListener('click', (ev) => {
+  const s = ev.target && ev.target.closest ? ev.target.closest('summary') : null, d = s && s.parentElement;
+  if (!d || d.tagName !== 'DETAILS' || d.open) return;
+  d.classList.remove('acc-in'); void d.offsetWidth; d.classList.add('acc-in'); // start the easing again on each opening
+});

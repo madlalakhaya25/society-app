@@ -3,7 +3,7 @@
 // doubles, reading proofs, and the small pieces they share: ask-to-confirm, person sheet, file links, lightbox.
 // Robot suggestions (2.8.0): what Claude (the robot) read from a proof or certificate, and its note on a pair of possible
 // doubles, shown on the cards as advice only (robotread.js). Boxes it can fill are filled only when empty.
-import { esc, fmtDate, fmtWhen, R, itemText, first, methodLabel, sc, wa } from './format.js';
+import { esc, fmtDate, fmtWhen, R, itemText, first, methodLabel, sc, wa, nameCase } from './format.js';
 import { familyWaMsg, certNamesOf } from './familymsg.js';
 import { toDate } from './fmt.js';
 import { SOCIETY_NAME } from './config.js';
@@ -380,8 +380,9 @@ export function reqCard(x, i) {
   // robot read. The ID number is never filled: only its last 4 digits are kept, and the line under the box compares the typed one.
   const fill = robotReqFill(x.robotRead), idLine = robotIdLine(x.robotRead);
   const status = x.nameHold ? ['Status', 'On hold: names do not match', 'kvbad'] : ['Status', sc(st)];
-  return `<div class="card"><h2 style="margin-top:0">${esc(x.no)} · ${esc(x.person)}${x.nameHold ? HOLD_PILL : ''}</h2>
-    ${kv([['Member', x.bp + ' · ' + x.member], ['Who passed away', `${x.person} (${x.role === 'Main member' ? 'main member' : x.relationship || x.role})`], ['Date of death', fmtDate(x.dateOfDeath)], ['Reported by', x.claimant + ' · ' + x.claimantCell], ['Received', fmtWhen(x.receivedAt)], status, ['Approved by', x.approvedBy], ['Contribution', x.callId]])}
+  const person = nameCase(x.person); // 2.20.2: capitals per word, as typed or not (display only)
+  return `<div class="card"><h2 style="margin-top:0">${esc(x.no)} · ${esc(person)}${x.nameHold ? HOLD_PILL : ''}</h2>
+    ${kv([['Member', x.bp + ' · ' + nameCase(x.member)], ['Who passed away', `${person} (${x.role === 'Main member' ? 'main member' : x.relationship || x.role})`], ['Date of death', fmtDate(x.dateOfDeath)], ['Reported by', nameCase(x.claimant) + ' · ' + x.claimantCell], ['Received', fmtWhen(x.receivedAt)], status, ['Approved by', x.approvedBy], ['Contribution', x.callId]])}
     ${checksHtml(x)}
     ${x.keyedBy && x.keyedBy !== 'Member' ? `<p class="muted">Reported by ${esc(x.keyedBy)} for the member.</p>` : ''}
     ${slipBtn(x, 'View death certificate')}${certHistoryHtml(x)}
@@ -401,7 +402,7 @@ export function reqCard(x, i) {
         ${idLine ? `<p id="idr${i}" class="${idLine.bad ? 'msg err' : 'muted'} robotid">${esc(idLine.text)}</p>` : ''}
         <label for="cs${i}">Surname on the death certificate</label><input id="cs${i}" autocomplete="off" value="${esc(fill.cs)}">
         <label for="cn${i}">First names on the death certificate</label><input id="cn${i}" autocomplete="off" value="${esc(fill.cn)}">
-        <p class="muted">Names must match the family list (${esc(x.person)}): the same surname and at least one of the first names. If they do not, the request goes on a name hold: it cannot be approved, and only two full admins can reject it.</p>
+        <p class="muted">Names must match the family list (${esc(person)}): the same surname and at least one of the first names. If they do not, the request goes on a name hold: it cannot be approved, and only two full admins can reject it.</p>
         <label for="cno${i}">Death certificate number</label><input id="cno${i}" autocomplete="off" maxlength="24" value="${esc(fill.cno)}">
         <label class="check"><input type="checkbox" id="sc${i}"><span>I checked with the member (needed if a note about the age or the ID number shows)</span></label>
         <label for="rs${i}">Why approve with the warnings above (needed if any show; then a second full admin approves too)</label><input id="rs${i}" maxlength="200">
@@ -410,6 +411,23 @@ export function reqCard(x, i) {
     </div>
     <label for="nt${i}">Note (optional)</label><input id="nt${i}">
     <button class="btn" type="button" data-req="${i}">Save</button></div>`;
+}
+/**
+ * A finished support request (2.20.2: Paid or Rejected, folded at the end of Support requests): what happened, to look back on.
+ * Nothing can be changed here: a paid request can no longer change, and the server refuses changes to a request rejected for the
+ * names. The money is under Money (the contribution), and for full admins only.
+ */
+export function doneReqCard(x) {
+  const paid = x.status === 'paid', notes = (x.notes || []).slice(-1);
+  const why = x.rejectedFor === 'name-mismatch' ? 'The names on the certificate are not the same as on the family list (two full admins)' : '';
+  return `<div class="card donereq"><h2 style="margin-top:0">${esc(x.no)} · ${esc(nameCase(x.person))}</h2>
+    ${kv([['Member', x.bp + ' · ' + nameCase(x.member)], ['Who passed away', `${nameCase(x.person)} (${x.role === 'Main member' ? 'main member' : x.relationship || x.role || 'family'})`], ['Date of death', fmtDate(x.dateOfDeath)], ['Reported by', nameCase(x.claimant)], ['Received', fmtWhen(x.receivedAt)],
+      ['Status', sc(x.status)], ['Why', why], [paid ? 'Approved by' : 'Rejected by', paid ? x.approvedBy : x.rejectedBy], ['Contribution', x.callId],
+      // Money only for full admins, as everywhere.
+      ['Family received', paid && full() && Number(x.paidAmount) > 0 ? `${R(x.paidAmount)}${x.paidAt ? ' on ' + fmtDate(x.paidAt) : ''}` : '']])}
+    ${notes.map((n) => `<p class="muted">Last note: ${esc(n)}</p>`).join('')}
+    ${slipBtn(x, 'View death certificate')}
+    <p class="muted">Finished: nothing to do here.${paid && x.callId ? ` The payment and its proof are under Money, ${esc(x.callId)}.` : ''}</p></div>`;
 }
 /**
  * What Claude read from the death certificate (robotRead), with what differs from the report or the first approval in red. After
@@ -440,8 +458,10 @@ const phoneHtml = (x, i) => `<a class="btn wa" href="tel:${esc(x.claimantCell)}"
  * are marked by names.js nameWords: the server's own name check, so the page never says a word matches that the server would not
  * count (one letter slip only in a first name of more than 3 letters; the whole surname exactly).
  */
-function namesCmpHtml(list, certSurname, certNames, listLabel, certLabel) {
-  const m = nameWords(list, { surname: certSurname, names: certNames });
+function namesCmpHtml(listName, certSurname, certNames, listLabel, certLabel) {
+  // 2.20.2: the family-list name with capitals per word; the certificate's names stay as printed (they are what is checked). The
+  // marks do not change: the name check ignores capitals.
+  const list = nameCase(listName), m = nameWords(list, { surname: certSurname, names: certNames });
   const words = (ws) => ws.map((x) => `<span class="${x.ok === true ? 'nw-ok' : x.ok === false ? 'nw-no' : 'nw'}">${esc(x.w)}</span>`).join(' ');
   return `<div class="nhcmp"><p><small>${esc(listLabel)}</small><b>${words(m.list) || esc(list || '(no name)')}</b></p><p><small>${esc(certLabel)}</small><b>${words(m.cert) || '(no names read)'}</b></p></div>`;
 }
@@ -550,7 +570,7 @@ export function certHistoryHtml(x) {
 function replaceCertHtml(x, i) {
   if (!full()) return '';
   return `<details class="rcfold" id="rcf${i}"><summary>Replace the death certificate</summary>
-    <p class="muted">Keep the first one: it stays in the history. The names on the new certificate are checked against the family list again (${esc(x.person)}). A different full admin gives the final approval.</p>
+    <p class="muted">Keep the first one: it stays in the history. The names on the new certificate are checked against the family list again (${esc(nameCase(x.person))}). A different full admin gives the final approval.</p>
     <label for="rcfile${i}">New certificate (photo or PDF)</label><input id="rcfile${i}" type="file" accept="image/*,application/pdf">
     <label for="rcs${i}">Surname as printed on the new certificate</label><input id="rcs${i}" autocomplete="off">
     <label for="rcn${i}">First names as printed on the new certificate</label><input id="rcn${i}" autocomplete="off">
@@ -624,13 +644,13 @@ export function phoneCard(x, i) {
     + triedHtml(x, rej);
   if (rej || !x.nameHold) {
     const cert = certNamesOf(x);
-    return `<div class="card"><h2 style="margin-top:0">${esc(x.no)} · ${esc(x.person)}</h2>
-      ${kv([['Member', x.bp + ' · ' + x.member], ['Why', rej ? 'Not accepted: the names are not the same (two admins)' : 'Names to check: not the same as the family list'], ['On the family list', x.person], ['On the certificate', cert], ['Reported by', x.claimant + ' · ' + x.claimantCell]])}
+    return `<div class="card"><h2 style="margin-top:0">${esc(x.no)} · ${esc(nameCase(x.person))}</h2>
+      ${kv([['Member', x.bp + ' · ' + nameCase(x.member)], ['Why', rej ? 'Not accepted: the names are not the same (two admins)' : 'Names to check: not the same as the family list'], ['On the family list', nameCase(x.person)], ['On the certificate', cert], ['Reported by', nameCase(x.claimant) + ' · ' + x.claimantCell]])}
       <p class="muted">${rej ? 'Explain kindly: the members agreed names must match. If a wrong file was sent, they can report the death again with the right certificate.' : 'Tell them kindly the names are being checked, and ask whether a wrong or unclear certificate was sent. Only the certificate counts: the surname and at least one first name must match the family list. Do not promise anything yet.'}</p>
       ${phone}<button class="btn" type="button" data-phoned="${i}">Done: we spoke to the family</button></div>`;
   }
-  return `<div class="card"><h2 style="margin-top:0">${esc(x.no)} · ${esc(x.person)}${HOLD_PILL}</h2>
-    ${kv([['Member', x.bp + ' · ' + x.member], ['Reported by', x.claimant + ' · ' + x.claimantCell]])}
+  return `<div class="card"><h2 style="margin-top:0">${esc(x.no)} · ${esc(nameCase(x.person))}${HOLD_PILL}</h2>
+    ${kv([['Member', x.bp + ' · ' + nameCase(x.member)], ['Reported by', nameCase(x.claimant) + ' · ' + x.claimantCell]])}
     ${namesCmpHtml(x.person, h.certSurname, h.certNames, 'On the family list', 'On the certificate')}
     <div class="card infocard say"><p><b>What to say</b></p>
       <p>"We are sorry for your loss. We are checking the names on the certificate, because they are not the same as on the family list. Was the right certificate sent?"</p>

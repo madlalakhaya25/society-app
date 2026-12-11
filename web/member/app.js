@@ -7,7 +7,7 @@ import { applyLook, setSocietyLook, chooseLook, hasOwnLook, lookPicker, icon, bi
 import { fmtDay, fmtWhen, rand } from './fmt.js';
 import { LANGS, startLang, setLang, watch, getLang, locale, toEnglish, t } from './i18n.js';
 import { planFor, defaultItems, quickSteps } from './money.js';
-import { listNameParts } from './names.js';
+import { listNameParts, nameCase } from './names.js';
 // An amount for a sentence that already says "R{amount}": "1 500" (the same format as everywhere, rand in fmt.js).
 const num = (n) => rand(n).replace('R', '');
 
@@ -75,8 +75,8 @@ function fail(boxId, e) {
 }
 function today() { return new Date(Date.now() + 2 * 36e5).toISOString().slice(0, 10); }
 function rid() { return Math.random().toString(36).slice(2) + Date.now().toString(36); }
-function mask(name) { // "Sipho Mokoena" -> "Sipho M." so a shoulder-glance shows less
-  const p = String(name || '').trim().split(/\s+/); return p.length > 1 ? `${p[0]} ${p[p.length - 1][0]}.` : p[0] || '';
+function mask(name) { // "Sipho Mokoena" -> "Sipho M." so a shoulder-glance shows less; 2.20.2: "SIPHO MOKOENA" too (nameCase)
+  const p = nameCase(name).split(' '); return p.length > 1 ? `${p[0]} ${p[p.length - 1][0]}.` : p[0] || '';
 }
 /* Photo or PDF: "Take a photo" and "Choose from phone" fill the same slot per form. */
 const PICK = {};
@@ -675,7 +675,7 @@ const payPlanItems = () => defaultItems(OWED, payAmount(), SOC.levy);
 function payPlanLines(plan) {
   const took = plan.took || {}, out = [];
   // Contributions are named after the person who passed away: members know the deaths by name, not by L-number.
-  const who = (it) => (OWED.find((o) => o.no === it) || {}).person || '';
+  const who = (it) => nameCase((OWED.find((o) => o.no === it) || {}).person);
   (plan.paid || []).forEach((it) => out.push(['ok', it === 'REG' ? t('R{amount} for the registration fee', { amount: num(took[it]) })
     : who(it) ? t('R{amount} for the late {name} ({id})', { amount: num(took[it]), name: who(it), id: it }) : t('R{amount} for contribution {id}', { amount: num(took[it]), id: it })]));
   Object.entries(plan.short || {}).forEach(([it, rest]) => out.push(['no', took[it] > 0
@@ -714,7 +714,7 @@ async function renderPay() {
     const canAhead = ROOM >= levy && levy > 0 && !paused;
     // What is owed, oldest first (the order the money pays it, the server's rule): the same list as Home's card.
     OWED = owedNow(pending).map((o) => {
-      if (o.no !== 'REG') return { ...o, label: `Bereavement contribution for the late ${o.person}` };
+      if (o.no !== 'REG') return { ...o, label: `Bereavement contribution for the late ${nameCase(o.person)}` };
       const due = msOf(o.due), when = due ? shortDay(due) : '';
       return { ...o, label: 'Once-off registration fee' + (when ? (due < Date.now() ? ` (was due by ${when})` : ` (pay by ${when})`) : '') };
     });
@@ -871,7 +871,7 @@ function requestCard(r) {
     : r.status === 'approved' ? (due > Date.now() ? t('Members pay by {date}. An admin will phone you when the money is sent.', { date: day(r.due) }) : t('An admin will phone you when the money is sent.'))
       : r.status === 'paid' ? (r.amount > 0 && msOf(r.paid) ? t('The family received R{amount} on {date}.', { amount: num(r.amount), date: day(r.paid) }) : t('The family has been paid.'))
         : r.status === 'rejected' ? t('Not approved. An admin will contact you to explain.') : t('On hold. An admin will contact you.');
-  const who = r.person ? ' · ' + t('for the late {name}', { name: r.person }) : '';
+  const who = r.person ? ' · ' + t('for the late {name}', { name: nameCase(r.person) }) : ''; // 2.20.2: capitals per word
   const head = `<div class="trk steps4"><div class="th"><b>${esc(r.no)}</b>${esc(who)}</div>${bad || r.why ? '' : `<ol class="steps">${steps}</ol>`}</div>`;
   if (r.why === 'name-hold') return heldCard(r, who);
   if (r.status === 'rejected' && r.why === 'name') return head + nameMismatchHtml(r);
@@ -920,7 +920,7 @@ $('rep-mine').addEventListener('change', async (ev) => {
 function heldCard(r, who) {
   const steps = [[t('Received'), 'done', ''], [t('Checked'), 'held', '!'], [t('Members paying'), '', ''], [t('Family receives'), '', '']]
     .map(([x, c, mark]) => `<li class="${c}"><i>${mark}</i>${esc(x)}</li>`).join('');
-  const names = r.listName || r.certName ? `<div class="namecmp"><p><small>${esc(t('On your family list'))}</small><b>${esc(r.listName)}</b></p><p><small>${esc(t('On the certificate (as we read it)'))}</small><b>${esc(r.certName)}</b></p></div>` : '';
+  const names = r.listName || r.certName ? `<div class="namecmp"><p><small>${esc(t('On your family list'))}</small><b>${esc(nameCase(r.listName))}</b></p><p><small>${esc(t('On the certificate (as we read it)'))}</small><b>${esc(r.certName)}</b></p></div>` : '';
   return `<div class="trk steps4"><div class="th"><b>${esc(r.no)}</b>${esc(who)} <span class="chip warn">${esc(t('Names being checked'))}</span></div><ol class="steps">${steps}</ol></div>
     <div class="msg warn heldmsg"><span class="mh">${esc(t('The names do not match yet'))}</span>${esc(t('We are checking the names on the death certificate. They must match your family list: the same surname and at least one first name.'))}</div>
     ${names}
@@ -937,7 +937,7 @@ function nameMismatchHtml(r) {
   const p = (x) => `<p class="hint">${esc(x)}</p>`;
   return `<div class="namemiss">${p(t('We are sorry for your loss.'))}
     ${p(t('Request {no} could not be accepted because the name on the death certificate is not the same as the name on your family list.', { no: r.no }))}
-    ${p(t('On your list: {name}', { name: r.listName }))}${p(t('On the certificate (as we read it): {name}', { name: r.certName }))}
+    ${p(t('On your list: {name}', { name: nameCase(r.listName) }))}${p(t('On the certificate (as we read it): {name}', { name: r.certName }))}
     ${p(t(DIFF[r.diff] || DIFF.both))}
     ${p(t('All members agreed that names must match before support is given. This keeps support safe for every family.'))}
     <h3 class="sech">${esc(t('What can I do?'))}</h3>
@@ -993,7 +993,7 @@ $('b-report').onclick = async () => {
     const bankLetter = PICK.bank ? await readFile('bank') : undefined; // optional: a missing letter never stops the request
     const r = await run('submitRequest', { rid: rid(), personId: w.value, dateOfDeath: dod, claimant: $('rep-name').value, claimantCell: $('rep-cell').value, consent: $('rep-ok').checked, file, ...(bankLetter ? { bankLetter } : {}) }, 'Sending your request…');
     clearPick('rep'); clearPick('bank');
-    done(t('Request received'), t('Request {no} received', { no: r.requestNo }), t('For the late {who}. Membership: {bp}.', { who: w.dataset.name, bp: ME.bp }),
+    done(t('Request received'), t('Request {no} received', { no: r.requestNo }), t('For the late {who}. Membership: {bp}.', { who: nameCase(w.dataset.name), bp: ME.bp }),
       t('Our admins will check a few details and phone you. Please keep your request number.'));
     ME = null; MYREQ = null; await loadMe();
   } catch (e) { fail('e-report', e); }
