@@ -576,7 +576,7 @@ test('the member sees a name hold, and why a request was not accepted for the na
     rejectAsk: { by: 'Admin A', byEmail: 'a@example.com', reason: 'Family says it is right' }, disagreements: [{ by: 'Admin B', reason: 'Misread' }] };
   const held = r.memberRequestView({ no: 'C-0009', status: 'pending', person: 'Made Up Person', nameHold: hold, phoneFamily: { calls: [{ by: 'Admin B', answer: 'no-answer' }] } }, null);
   assert.deepStrictEqual([held.status, held.why, held.listName, held.certName], ['pending', 'name-hold', 'Made Up Person', 'OTHER NAME PERSON']);
-  assert.deepStrictEqual(Object.keys(held).sort(), ['amount', 'certName', 'checked', 'due', 'listName', 'no', 'paid', 'person', 'received', 'status', 'why']);
+  assert.deepStrictEqual(Object.keys(held).sort(), ['amount', 'canLetter', 'certName', 'checked', 'due', 'letter', 'listName', 'no', 'paid', 'person', 'received', 'status', 'why']);
   for (const secret of ['Admin', 'System', 'example.com', 'Family says', 'Misread', 'no-answer', 'does not match']) assert.ok(!JSON.stringify(held).includes(secret), `left out: ${secret}`);
   assert.deepStrictEqual([r.memberRequestView({ no: 'C-0009', status: 'pending', person: 'Made Up Person', nameHold: { result: 'incomplete' } }, null).certName], [''], 'nothing read: no name');
   const x = { no: 'C-0009', status: 'rejected', rejectedFor: r.NAME_MISMATCH, person: 'Made Up Person', rejectedBy: 'Admin A and Admin B', certSurnameRead: 'PERSON', certNamesRead: 'OTHER NAME', nameDiff: 'first' };

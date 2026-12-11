@@ -18,6 +18,10 @@ societies/{sid}                      Society profile and settings (name, cap, fe
   payments/{paymentNo}               Proof-of-payment uploads and cash entries, with the check/confirm trail
   calls/{callId}                     Contribution calls (one per death), who has paid
   requests/{requestNo}               Support requests (claims): certNo, idHash/idLast4, firstApproval { by, email, at, reason, warns, ... } while a second admin must approve (any ✗; 2.7.0), approvedBy, secondApprovalBy, payout
+                                     (the one waiting payment: version, part, final, keep, ask, accountChange, callCheck; 2.20.0), parts [{ n, final,
+                                     amount, keep, account, bankRef, approvals, proof, paidBy, paidAt, ... }] and paidSoFar (paid in parts, 2.20.0),
+                                     payoutVersion, partsStop { stopped, ask, last, history }, finishAsk, bankLetter { file, hash, at, by, changedAt,
+                                     robotRead, facts { holder, bank, last4 } } and bankLetterBefore (the family's bank confirmation letter, 2.20.0)
   approvals/{id}                     Family changes waiting for an admin (kind add, fix, or merge since 2.19.0)
   doubleChecks/{P-a+P-b}             A possible double an admin decided: "both are real" (with why, and the bank line when needed) or one undone;
                                      or only robotNote (Claude's note, 2.8.0) while the pair is still open (no decision field)
@@ -27,6 +31,7 @@ societies/{sid}                      Society profile and settings (name, cap, fe
   errors/{autoId}                    System errors and refused requests, for the problems list in Insights (owner)
   stats/roster                       One small list of every member's key facts (admin screens read it in 1 read)
   private/...                        Code hashes, wrong-code counters, number counters (never readable from any browser)
+                                     private/partrefs/refs|proofs/{key}: a bank reference or proof file used for a part (once only, 2.20.0)
 ```
 
 ## Member document (`societies/{sid}/members/{bp}`)

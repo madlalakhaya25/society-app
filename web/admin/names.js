@@ -139,3 +139,27 @@ export function personKey(name) {
   const w = nameParts(name).filter((x) => x.length > 1);
   return w.length < 2 ? '' : w.sort().join(' ');
 }
+
+/** Words on a bank letter that are not part of a name. */
+const TITLES = new Set(['mr', 'mrs', 'ms', 'miss', 'dr', 'mnr', 'me', 'mev', 'prof', 'rev', 'adv']);
+/**
+ * The account holder on a family's bank confirmation letter (2.20.0) is one of these people (the person who reported the death,
+ * the member): by the name check's own rule (the whole surname exactly, and one first name the same, one typing slip allowed in a
+ * first name of more than 3 letters), or, as banks often print it, the surname and an initial that is the first letter of one of
+ * the person's first names ("T G MOKOENA" for Thandi Grace Mokoena). Titles (Mr, Mrs, Ms, Dr …) are left out, and the surname may
+ * come first ("MOKOENA THANDI"). Only a warning for the admins when it does not fit: they look at the letter and decide.
+ */
+export function holderFits(holder, people) {
+  const ws = plainName(holder).split(' ').filter((w) => joinedName(w) && !TITLES.has(joinedName(w)));
+  if (ws.length < 2) return false;
+  const orders = [ws, [...ws.slice(1), ws[0]]];
+  return (people || []).filter(Boolean).some((p) => orders.some((o) => {
+    const h = listNameParts(o.join(' '));
+    const c = certNameCheck(p, { surname: h.surname, names: h.first });
+    if (c.fits) return true;
+    if (!c.surname) return false;
+    const initials = nameParts(h.first).filter((w) => w.length === 1);
+    const firsts = nameParts(listNameParts(p).first).filter((w) => w.length > 1);
+    return initials.some((i) => firsts.some((f) => f[0] === i));
+  }));
+}

@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 
 const root = new URL('../../', import.meta.url);
 const read = (p) => readFileSync(new URL(p, root), 'utf8');
-for (const f of ['reconcile.js', 'slipfacts.js', 'fmt.js', 'names.js']) {
+for (const f of ['reconcile.js', 'slipfacts.js', 'fmt.js', 'names.js', 'parts.js']) {
   test(`web/admin/${f} and the server's lib/${f} are the same`, () => {
     assert.strictEqual(read(`supabase/functions/api/lib/${f}`), read(`web/admin/${f}`), `copy web/admin/${f} to supabase/functions/api/lib/${f}`);
   });

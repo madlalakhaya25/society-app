@@ -7,7 +7,8 @@
 //   societies/{sid}/ledger/pay-P-0123-undo   the same money taken back out: that payment was undone
 //   societies/{sid}/ledger/pay-P-0123-r2   money in again: the undone payment was re-opened, checked and confirmed a second time
 //   societies/{sid}/ledger/pay-P-0123-r2-undo   ... and taken back out if that confirm is undone too (r3, r4 and so on after that)
-//   societies/{sid}/ledger/out-C-0008   money out: what a family received for a support request
+//   societies/{sid}/ledger/out-C-0008   money out: what a family received for a support request (paid in one go before 2.20.0)
+//   societies/{sid}/ledger/out-C-0008-p1   money out: part 1 of the support for that request (2.20.0; -p2, -p3, the last is the final part)
 //   societies/{sid}/ledger/oth-M-0001   other money in or out (costs, bank charges, corrections), confirmed by a second admin
 //   societies/{sid}/ledger/crd-BP-0007-1764494239745   money in that an admin added as credit before 1.48.4 (no payment): added once by the owner
 import * as rules from './rules.js';
@@ -27,6 +28,13 @@ export const undoEntryId = (no, round = 1) => `${payEntryId(no, round)}-undo`;
 export const payoutEntryId = (requestNo) => `out-${requestNo}`;
 /** Bank fees paid to the admin a payout went through (they pay the family from their own account). */
 export const payoutFeeEntryId = (requestNo) => `out-${requestNo}-fee`;
+/**
+ * A part of the support paid to a family (2.20.0): every payment made since 2.20.0 is a part, the last one the final part (a
+ * family paid in one go has one part, -p1). The part number comes from the request inside the transaction that records it, so two
+ * admins pressing at once cannot make two entries for one part. Its bank fees, when paid through an admin: -p1-fee.
+ */
+export const partEntryId = (requestNo, n) => `out-${requestNo}-p${n}`;
+export const partFeeEntryId = (requestNo, n) => `${partEntryId(requestNo, n)}-fee`;
 export const otherEntryId = (no) => `oth-${no}`;
 export const creditEntryId = (bp, atMs) => `crd-${bp}-${atMs}`;
 export const refundEntryId = (bp, atMs) => `ref-${bp}-${atMs}`;
@@ -94,21 +102,25 @@ export function undoEntry(p, orig, { reason, by, byEmail, at }) {
   };
 }
 
-/** The ledger entry for what a family received. */
-export function payoutEntry(r, { amount, bankRef, by, byEmail, at }) {
+/**
+ * The ledger entry for what a family received. part (2.20.0): { n, final } for a part ("Part 1 of the support for C-0012",
+ * "Final part"); without it, the single entry of a request paid in one go before 2.20.0 (out-C-0008).
+ */
+export function payoutEntry(r, { amount, bankRef, by, byEmail, at, part }) {
+  const what = part ? `${part.final ? 'Final part' : `Part ${part.n}`} of the support for ${r.no} · ` : '';
   return {
-    id: payoutEntryId(r.no), dir: 'out', kind: 'payout', amount: Math.round(Number(amount)), day: day(at),
-    ref: r.no, bp: r.bp || '', callId: r.callId || '', note: `${r.person || ''}${bankRef ? ' · ' + bankRef : ''}`.slice(0, 160),
-    by: by || '', byEmail: byEmail || '', at,
+    id: part ? partEntryId(r.no, part.n) : payoutEntryId(r.no), dir: 'out', kind: 'payout', amount: Math.round(Number(amount)), day: day(at),
+    ref: r.no, bp: r.bp || '', callId: r.callId || '', note: `${what}${r.person || ''}${bankRef ? ' · ' + bankRef : ''}`.slice(0, 160),
+    ...(part ? { part: part.n, final: !!part.final } : {}), by: by || '', byEmail: byEmail || '', at,
   };
 }
 
-/** The bank fees for an admin who passed a payout on to the family: money out, next to the payout itself. */
-export function payoutFeeEntry(r, { amount, via, by, byEmail, at }) {
+/** The bank fees for an admin who passed a payout (or one part of it) on to the family: money out, next to the payout itself. */
+export function payoutFeeEntry(r, { amount, via, by, byEmail, at, part }) {
   return {
-    id: payoutFeeEntryId(r.no), dir: 'out', kind: 'payout', amount: Math.round(Number(amount)), day: day(at),
-    ref: r.no, bp: r.bp || '', callId: r.callId || '', note: `Bank fees for ${via || 'the admin'}, who paid the family`.slice(0, 160),
-    by: by || '', byEmail: byEmail || '', at,
+    id: part ? partFeeEntryId(r.no, part.n) : payoutFeeEntryId(r.no), dir: 'out', kind: 'payout', amount: Math.round(Number(amount)), day: day(at),
+    ref: r.no, bp: r.bp || '', callId: r.callId || '', note: `Bank fees for ${via || 'the admin'}, who paid the family${part ? ` (${part.final ? 'final part' : `part ${part.n}`})` : ''}`.slice(0, 160),
+    ...(part ? { part: part.n } : {}), by: by || '', byEmail: byEmail || '', at,
   };
 }
 
@@ -142,6 +154,9 @@ export function ledgerTotals(entries) {
  * Does the ledger agree with the records it comes from? Every confirmed payment and every paid request has exactly
  * one entry with the same amount (an undone payment: its entry and the one taking it back out; a re-opened one: those of each
  * earlier round too), and no entry points at a payment or request that is not confirmed or paid. payments: all of them, any status.
+ * 2.20.0: a request paid in parts (approved while parts are paid, paid after the final part) has one entry for every part
+ * (out-C-…-p1, -p2 …, with its fee entry when paid through an admin) and no out-C-… entry; its parts must add up to what the
+ * request says was paid (paidSoFar, and paidAmount once paid). A difference is listed under wrong as "C-… parts".
  */
 export function ledgerCheck(entries, payments, requests) {
   const byId = new Map(entries.map((e) => [e.id, e]));
@@ -157,8 +172,21 @@ export function ledgerCheck(entries, payments, requests) {
     if (p.status === 'confirmed' || p.status === 'undone') want.set(payEntryId(p.no, r), a);
     if (p.status === 'undone') want.set(undoEntryId(p.no, r), -a); // taken back out
   }
-  for (const r of requests) if (r.status === 'paid' && Number(r.paidAmount) > 0) want.set(payoutEntryId(r.no), Math.round(Number(r.paidAmount)));
-  for (const r of requests) if (r.status === 'paid' && Number(r.payoutFee) > 0) want.set(payoutFeeEntryId(r.no), Math.round(Number(r.payoutFee)));
+  const partsOf = (r) => (Array.isArray(r.parts) ? r.parts.filter((p) => p && Number(p.amount) > 0) : []);
+  for (const r of requests) {
+    const parts = partsOf(r);
+    if (parts.length) {
+      for (const p of parts) {
+        want.set(partEntryId(r.no, p.n), Math.round(Number(p.amount)));
+        if (Number(p.fee) > 0) want.set(partFeeEntryId(r.no, p.n), Math.round(Number(p.fee)));
+      }
+      const sum = parts.reduce((t, p) => t + Math.round(Number(p.amount)), 0);
+      if (sum !== Math.round(Number(r.paidSoFar || 0)) || (r.status === 'paid' && sum !== Math.round(Number(r.paidAmount || 0)))) wrong.push(`${r.no} parts`);
+      continue;
+    }
+    if (r.status === 'paid' && Number(r.paidAmount) > 0) want.set(payoutEntryId(r.no), Math.round(Number(r.paidAmount)));
+    if (r.status === 'paid' && Number(r.payoutFee) > 0) want.set(payoutFeeEntryId(r.no), Math.round(Number(r.payoutFee)));
+  }
   for (const [id, amt] of want) {
     const e = byId.get(id);
     if (!e) missing.push(id); else if (Number(e.amount) !== amt) wrong.push(id);

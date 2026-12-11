@@ -2,6 +2,7 @@
 // The society's rules, as plain functions with no database access, so they can be tested on their own.
 import * as codes from './codes.js';
 import { certNameCheck, similarName } from './names.js';
+import { familyPartsView, partsOf } from './parts.js';
 
 const DAY = 864e5;
 
@@ -612,6 +613,9 @@ function deathReason(reason) {
  * What a signed-in member may see of one of their own support requests (2.11.0, Report a death > Your requests): the number,
  * where it is, the date of each step, what the family received, and the first name of the person who passed away. Nothing
  * else: never the ID number, the certificate, the cellphone numbers, the admins' notes and checks, or the payout's bank details.
+ * 2.20.0: while the family is paid in parts (the request is still approved), what was sent so far, the date of the last part and
+ * the last 4 digits of the account it went to; never what is still to come (it is not certain). Whether the family's bank
+ * confirmation letter is on the request and when it was added (never the file), and whether the member may still add or replace it.
  *   x: the request as stored   call: its contribution (for the date members must pay by), or null
  */
 const MEMBER_REQUEST_STATUSES = ['pending', 'approved', 'paid', 'rejected', 'disputed'];
@@ -628,6 +632,9 @@ function memberRequestView(x, call) {
     due: checked && call ? iso(call.due) : '',
     paid: status === 'paid' ? iso(x.paidAt) : '',
     amount: status === 'paid' ? Math.max(0, Math.round(Number(x.paidAmount || 0))) : 0,
+    ...(status === 'approved' && familyPartsView(x) ? { sent: familyPartsView(x).sent, sentAt: familyPartsView(x).lastAt, last4: familyPartsView(x).last4 } : {}),
+    letter: x && x.bankLetter && x.bankLetter.file ? iso(x.bankLetter.at) || 'yes' : '',
+    canLetter: ['pending', 'approved', 'disputed'].includes(status),
     // 2.17.0: the names on the certificate are being checked (a name hold), or did not match the family list. Then, and only
     // then, the member also sees the name on their list and the certificate's names as read, and what differs.
     // 2.18.0: on a hold the member also sees the name on their list and the certificate's names as read (first names, then the
@@ -647,8 +654,11 @@ function memberRequestView(x, call) {
 const NAME_HOLD_TEXT = 'We are checking the names on request {no}. The names on the death certificate must match your family list: the surname and at least one first name. An admin will phone you soon. If a wrong or unclear file was sent, please tell the admin. You can then send the right certificate.';
 const NAME_MISMATCH_TEXT = 'We are sorry for your loss. Request {no} could not be accepted because the name on the death certificate is not the same as the name on your family list. If a wrong file was sent, you can report the death again with the right certificate. Questions? WhatsApp an admin.';
 /** Where a request is, for "Check a request with its number". x: the request, for a name hold or why it was not accepted. */
+/** 2.20.0: part of the money was sent and members are still contributing (no amounts: anyone with the number can see this). */
+const PART_SENT_TEXT = 'Approved. Part of the money has been sent. Members are still contributing.';
 function requestStatusText(s, x) {
   if (s === 'pending' && x && x.nameHold) return NAME_HOLD_TEXT;
+  if (s === 'approved' && x && partsOf(x).length) return PART_SENT_TEXT;
   if (s === 'rejected' && x && x.rejectedFor === NAME_MISMATCH) return NAME_MISMATCH_TEXT;
   return ({
     pending: 'Received. Our admins are checking it and will phone you.',
@@ -803,4 +813,4 @@ function thanksLink(societyName, member, payment) {
  *  that still has 'sunrise' saved gets Shweshwe navy (ui.js), and it can no longer be chosen. */
 export const LOOKS = ['shweshwe', 'shweshwe-gold', 'night'];
 export { pairKey, LIVE, CLAIM_MIN, claimEnd, claimState, claimBlock, SECOND_DAYS, aheadNow, secondPayments, doubleStops, doubleStopText };
-export { undoPlan, oldPlan, reopenUndone, whenMs, possibleDoubles, sameSlip, doubleOf, doubleNote, DOUBLE_DAYS, PAY_DAYS, PAY_MS, callDue, joinBy, holdEndsEarly, joinedInTime, owesAtClose, feeInUse, regPaid, sameAdmin, confirmBlock, proofAddBlock, isPaused, regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestReview, certNameFits, certNameCheck, nameCheckText, nameDiff, nameHoldFor, robotNameCheck, CALL_ANSWERS, KEEPS_OPEN, MAX_CALLS, phoneCallUpdate, disagreeHold, certReplaceUpdate, replacedCert, SAME_CERT, NEW_CERT, MAX_CERT_FILES, NAME_MISMATCH, NAME_CHECK_BY, NAME_MISMATCH_TEXT, NAME_HOLD_TEXT, deathReason, requestStatusText, memberRequestView, similarName, toMs, advanceCount, advanceRoom, creditRoom, overLimitNote, defaultItems, planFor, MAX_ADVANCE, allocate, ROUND, amountNote, fullyActive, saIdOk, holdsDue, thanksLink, missedWhileAway };
+export { undoPlan, oldPlan, reopenUndone, whenMs, possibleDoubles, sameSlip, doubleOf, doubleNote, DOUBLE_DAYS, PAY_DAYS, PAY_MS, callDue, joinBy, holdEndsEarly, joinedInTime, owesAtClose, feeInUse, regPaid, sameAdmin, confirmBlock, proofAddBlock, isPaused, regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestReview, certNameFits, certNameCheck, nameCheckText, nameDiff, nameHoldFor, robotNameCheck, CALL_ANSWERS, KEEPS_OPEN, MAX_CALLS, phoneCallUpdate, disagreeHold, certReplaceUpdate, replacedCert, SAME_CERT, NEW_CERT, MAX_CERT_FILES, NAME_MISMATCH, NAME_CHECK_BY, NAME_MISMATCH_TEXT, NAME_HOLD_TEXT, PART_SENT_TEXT, deathReason, requestStatusText, memberRequestView, similarName, toMs, advanceCount, advanceRoom, creditRoom, overLimitNote, defaultItems, planFor, MAX_ADVANCE, allocate, ROUND, amountNote, fullyActive, saIdOk, holdsDue, thanksLink, missedWhileAway };

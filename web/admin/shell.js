@@ -127,6 +127,8 @@ export function groupMsg(c) {
 }
 /** WhatsApp text for members after the family was paid (rule 6.2: how much was collected and how much the family received). */
 export function afterMsg(c) {
+  // 2.20.0: only after the final part (the page shows the button then); never the limit or a part as if it were everything.
+  if (!(Number(c.paidAmount) > 0)) return '';
   // Members see what the family received, never the total collected (it can be more than the payout limit).
   return `${S.soc.name || 'Busizwe Phuthuma'}: Thank you to everyone who contributed for the late ${c.person} (${c.id}). ${c.contributors} members contributed, and the family of ${c.member || 'our member'} received ${R(Math.min(Number(c.paidAmount || 0), Number(S.soc.payout || 15000)))} on ${fmtDate(c.paidAt)}. Izandla Ziyagezana.`;
 }

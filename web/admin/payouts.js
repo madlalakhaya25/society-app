@@ -1,0 +1,201 @@
+// Copyright (c) 2026 Khaya Madlala. All rights reserved.
+// To do > a support request > Pay the family (moved here from todoitems.js in 2.20.0, when a family can be paid in parts).
+// The figures come from parts.js, the same file the server checks with (a test keeps the copies the same), so "Can pay now" here is
+// what the server allows. Every part goes through the same four steps as before: one full admin fills it in, every approver
+// approves that exact version, a different full admin pays it at the bank and types the reference, and the bank's proof is added.
+// Progress is never shown less a part; the thank-you is on the contribution card only after the final part (calls.js).
+import { esc, fmtDate, fmtWhen, R } from './format.js';
+import { S, $, full } from './state.js';
+import { run, toast, kv, collectedNow, twoStep } from './shell.js';
+import { todoView } from './todo.js';
+import { callsView } from './calls.js';
+import { fileForUpload } from './todoitems.js';
+import { holderFits } from './names.js';
+import * as parts from './parts.js';
+
+/** Paying the family: filled in by one admin, approved by every approver, then recorded with the bank reference. */
+export const approvers = () => (S.soc.payoutApprovers || []).filter((a) => a && a.email);
+const amApprover = () => approvers().some((a) => a.email === S.me.email);
+const ENDED = { limit: 'R15,000 reached', closed: 'the contribution was closed', days: '7 days since it opened' };
+const kindOf = (p) => (!p.part ? 'The payment' : p.final ? 'Final part' : `Part ${p.part} of up to ${parts.MAX_PAYMENTS}`);
+
+/** Where the money stands for an approved request (the same rule as the server, from the figures To do loaded). */
+export function moneyNow(x) {
+  const fig = (S.callFig || {})[x.callId] || {}, got = collectedNow(x.callId), limit = Number(S.soc.payout || 15000);
+  const end = parts.collectionEnded({ collected: got.amount, limit, open: fig.open !== false, openedAt: fig.openedMs || 0 });
+  const room = parts.partRoom({ collected: got.amount, limit, paid: parts.paidSoFar(x), count: parts.partsOf(x).length, ended: end.ended });
+  return { got, limit, end, room };
+}
+
+/**
+ * The family's bank confirmation letter (2.20.0), next to the bank details: View, what it says (read by the robot or typed by an
+ * admin) and the red flags; or, with no letter, "phone the family to confirm the account".
+ */
+export function letterBox(x, i, { form } = {}) {
+  const b = x.bankLetter;
+  if (!b || !b.file) return `<p class="msg warn bl-none">No bank confirmation letter: phone the family to confirm the account.</p>`;
+  const f = parts.letterFacts(x), people = [x.claimant, x.member];
+  const head = `<p class="bl-head"><b>Bank confirmation letter</b> · added ${esc(fmtDate(b.at))}${b.by && b.by !== 'Member' ? ` by ${esc(b.by)}` : ' by the family'}${full() ? ` <button class="lnk" type="button" data-file="${esc(b.file)}">View</button>` : ''}</p>`;
+  const facts = f ? `${kv([['Account holder', f.holder], ['Bank', f.bank], ['Account', f.last4 ? `••••${f.last4}` : '']])}<p class="muted">${f.by === 'admin' ? `Typed by ${esc(b.facts.by)}` : `Read by the robot (${esc(f.confidence || 'low')}): check it against the letter`}.</p>` : '<p class="muted">Not read yet. Open the letter and type what it says.</p>';
+  const flag = f && f.holder && !holderFits(f.holder, people) ? `<p class="msg err bl-flag">The account holder on the letter (${esc(f.holder)}) is not the claimant (${esc(x.claimant)}) or the member (${esc(x.member)}).</p>` : '';
+  const typeIt = form && full() ? `<details class="fold bl-type"><summary>${f ? 'Correct what the letter says' : 'Type what the letter says'}</summary>
+    <label for="blh${i}">Account holder (as on the letter)</label><input id="blh${i}" value="${esc(f ? f.holder : '')}" autocomplete="off">
+    <label for="blb${i}">Bank</label><input id="blb${i}" value="${esc(f ? f.bank : '')}" autocomplete="off">
+    <label for="bl4${i}">Last 4 digits of the account</label><input id="bl4${i}" inputmode="numeric" maxlength="4" value="${esc(f ? f.last4 : '')}" autocomplete="off">
+    <button class="btn alt" type="button" data-bletter="${i}">Save the letter's details</button></details>` : '';
+  return `<div class="card bl">${head}${facts}${flag}${typeIt}</div>`;
+}
+
+/** The parts already paid (number, date, amount, who, reference, proof), with the proof upload for a part that has none. */
+function partsList(x, i) {
+  const list = parts.partsOf(x);
+  if (!list.length) return '';
+  return `<div class="card pparts"><h3>Payments to the family</h3>${list.map((p) => {
+    const proof = p.proof && p.proof.file ? `proof added <button class="lnk" type="button" data-file="${esc(p.proof.file)}">View</button>`
+      : `<b class="bad-t">proof missing</b>`;
+    return `<div class="urow"><span><b>${p.final ? 'Final part' : `Part ${p.n}`} · ${R(p.amount)}</b><br><span class="muted">Paid ${esc(fmtDate(p.paidAt))} by ${esc(p.paidBy)} · ref ${esc(p.bankRef)}${p.via ? ` · through ${esc(p.via.name)}` : ''} · ${proof}</span></span></div>
+      ${p.proof && p.proof.file ? '' : `<label for="ppf-${esc(x.no)}-${p.n}">Bank's proof for ${p.final ? 'the final part' : `part ${p.n}`} (photo or PDF)</label><input id="ppf-${esc(x.no)}-${p.n}" type="file" accept="image/*,application/pdf"><button class="btn" type="button" data-pproof="${esc(x.no)}" data-pcall="${esc(x.no)}-${p.n}" data-ppart="${p.n}" data-pfrom="todo">Save the proof</button>`}`;
+  }).join('')}</div>`;
+}
+
+/** "Stop further payments" (after part 1): two full admins stop them, and two restart them. */
+function stopHtml(x, i) {
+  if (!parts.partsOf(x).length) return '';
+  const s = x.partsStop || {}, ask = s.ask, mine = ask && ask.byEmail === S.me.email;
+  const head = s.stopped ? `<p class="msg err">Further payments are stopped${s.last ? ` (${esc(s.last.by)} and ${esc(s.last.confirmedBy)}: ${esc(s.last.reason)})` : ''}.</p>` : '';
+  if (ask) {
+    return `${head}<div class="card infocard"><p><b>${esc(ask.by)} asked to ${ask.op === 'stop' ? 'stop further payments' : 'restart payments'}</b>, ${esc(fmtWhen(ask.at))}: ${esc(ask.reason)}</p>
+      ${mine ? '<p class="muted">A different full admin must confirm it.</p><button class="btn alt" type="button" data-pstop="' + i + '" data-op="cancel">Take back my ask</button>'
+        : `<button class="btn ${ask.op === 'stop' ? 'bad' : ''}" type="button" data-pstop="${i}" data-op="${ask.op}">${ask.op === 'stop' ? 'Confirm: stop payments' : 'Confirm: restart'}</button>`}</div>`;
+  }
+  return `${head}<details class="fold"><summary>${s.stopped ? 'Restart payments' : 'Stop further payments'}</summary><p class="muted">${s.stopped ? 'Two full admins restart them.' : 'For a family dispute or a doubt found after a part was paid. Two full admins stop them; nothing more can be paid until two restart them.'}</p>
+    <label for="psr${i}">Why</label><input id="psr${i}" maxlength="200"><button class="btn ${s.stopped ? '' : 'bad'}" type="button" data-pstop="${i}" data-op="${s.stopped ? 'restart' : 'stop'}">${s.stopped ? 'Ask to restart' : 'Ask to stop'}</button></details>`;
+}
+
+/** The fill-in form: the next part, or the final part once collection has ended. v: a waiting payment's values when changing it. */
+function form(x, i, m, v = {}) {
+  const r = m.room, list = approvers();
+  const ask = r.final ? '' : `<fieldset class="plain ppask"><legend>The family's ask (WhatsApp or letter, from the cellphone on file)</legend>
+    ${v.ask && v.ask.file ? `<p class="muted">Kept: ${v.ask.how === 'written' ? 'a letter' : 'a WhatsApp'} <button class="lnk" type="button" data-file="${esc(v.ask.file)}">View</button>. Add a new one only to replace it.</p>` : ''}
+    <label for="pah${i}">How did they ask?</label><select id="pah${i}"><option value="whatsapp">On WhatsApp</option><option value="written" ${v.ask && v.ask.how === 'written' ? 'selected' : ''}>In writing</option></select>
+    <label for="paf${i}">Screenshot or photo of the ask</label><input id="paf${i}" type="file" accept="image/*,application/pdf">
+    <label class="check"><input type="checkbox" id="pac${i}"><span>It came from ${esc([x.claimantCell, x.loginCell].filter(Boolean).filter((c, k, a) => a.indexOf(c) === k).join(' or '))} (the cellphone on file)</span></label></fieldset>`;
+  return `<p class="pph"><b>${r.final ? 'Final part' : `Part ${r.next} of up to ${parts.MAX_PAYMENTS}`}</b>${r.final ? ' · no minimum, nothing kept back' : ''}</p>
+    <label for="pa${i}">Amount for the family (R${r.final ? '1' : parts.PART_MIN} to R${r.room})</label><input id="pa${i}" inputmode="numeric" value="${esc(v.amount || r.room || '')}">
+    ${ask}
+    <label for="pt${i}">Paid to (name)</label><input id="pt${i}" value="${esc(v.paidTo || x.claimant || '')}">
+    <label for="pk${i}">Bank and account number</label><input id="pk${i}" value="${esc(v.account || '')}" autocomplete="off">
+    ${accountOnFileHtml(x)}
+    <label for="pv${i}">How is the family paid?</label><select id="pv${i}" data-pvsel="${i}"><option value="">Straight from the society's account</option>${list.map((a) => `<option value="${esc(a.email)}" ${v.via && v.via.email === a.email ? 'selected' : ''}>Through ${esc(a.name)}</option>`).join('')}</select>
+    <div id="pfw${i}" ${v.via ? '' : 'hidden'}><label for="pf${i}">Bank fees for that admin (R)</label><input id="pf${i}" inputmode="numeric" value="${esc(v.fee ?? 50)}"><p class="muted">The society pays that admin the amount plus their bank fees, and the admin pays the family and sends proof. Only the admins are on the society's bank profile, so members never see its balance.</p></div>
+    ${r.final ? '' : `<p class="muted">What is not paid now is paid in a later part, or in the final part when collection ends${m.end.endsMs ? ` (by ${esc(fmtDate(m.end.endsMs))})` : ''}.</p>`}
+    <button class="btn" type="button" data-pp="${i}">${v.version ? 'Save: approvals start again' : r.final ? 'Send the final part for approval' : `Send part ${r.next} for approval`}</button>`;
+}
+/** The account on file (the letter's, or part 1's): another account sets off the red flag and locks approval until a call. */
+function accountOnFileHtml(x) {
+  const a = parts.accountOnFile(x);
+  return a ? `<p class="muted ppfile">Account on file: ${a.bank ? esc(a.bank) + ' ' : ''}••••${esc(a.last4)} (${a.from === 'letter' ? 'the bank letter' : 'part 1'}). Another account needs a phone call to the claimant before anyone can approve.</p>` : '';
+}
+
+/** A changed account (rule 8): the red flag every approver sees, and the phone call that unlocks approval. */
+function callHtml(x, i, p) {
+  if (!p.accountChange) return '';
+  const c = p.callCheck, iFilled = p.preparedByEmail === S.me.email;
+  const said = c ? `<p class="msg ${c.answer === 'confirmed' ? 'ok' : 'err'}">${esc(c.by)} phoned the claimant, ${esc(fmtWhen(c.at))}: <b>${esc(parts.CALL_ANSWERS[c.answer] || c.answer)}</b>${c.note ? `. "${esc(c.note)}"` : ''}</p>` : '';
+  const ask = c && c.answer === 'confirmed' ? '' : iFilled ? '<p class="muted">You filled this in, so a different admin phones the claimant.</p>'
+    : `<p>Phone the claimant on the number on file (<a href="tel:${esc(x.claimantCell)}">${esc(x.claimantCell)}</a>) and record what they said.</p>
+      <label for="pcr${i}">Call result</label><select id="pcr${i}"><option value="">Not yet recorded</option>${Object.entries(parts.CALL_ANSWERS).map(([k, t]) => `<option value="${k}">${esc(t)}</option>`).join('')}</select>
+      <label for="pcn${i}">What they said (the bank and the last 4 digits they gave)</label><input id="pcn${i}" maxlength="200"><button class="btn alt" type="button" data-pcallrec="${i}">Save the call</button>`;
+  return `<div class="msg err ppchg"><p><b>! ${esc(p.accountChange)}</b>. Every approver sees this before approving.</p>${said}${ask}
+    ${parts.callLocked(p) ? '<p class="lockln"><b>Locked: approval is not possible until the call is recorded.</b></p>' : ''}</div>`;
+}
+
+/** A payment waiting for approval or to be paid: the same steps as before, for each part. */
+function waitingHtml(x, i, m, p) {
+  const list = approvers();
+  const has = (a) => (p.approvals || []).find((y) => y.email === a.email);
+  const agreed = list.every(has), locked = parts.callLocked(p);
+  const changed = x.bankLetter && p.preparedAt && toMs(x.bankLetter.changedAt) > toMs(p.preparedAt);
+  const mine = amApprover() && !has({ email: S.me.email }) && !locked && !changed && !(x.partsStop || {}).stopped;
+  const viaTxt = p.via ? `${p.via.name}: the society pays ${R(p.amount + Number(p.fee || 0))} (${R(p.amount)} + ${R(p.fee || 0)} bank fees)` : 'Straight from the society\'s account';
+  const iFilled = p.preparedByEmail === S.me.email;
+  const was = p.accountWas ? `<p class="msg err">The bank account was changed${p.accountChangedBy ? ` by ${esc(p.accountChangedBy)}` : ''}: it was ${esc(p.accountWas)}. Check the new account with the family before you approve.</p>` : '';
+  const flags = (p.flags || []).filter((f) => f !== p.accountChange);
+  const flagHtml = flags.length ? `<div class="msg warn">${flags.map((f) => esc(f)).join('<br>')}<br><span class="muted">Phone the family and check before you approve.</span></div>` : '';
+  const ask = p.ask && p.ask.file ? `The family asked ${p.ask.how === 'written' ? 'in writing' : 'on WhatsApp'} · <button class="lnk" type="button" data-file="${esc(p.ask.file)}">View</button>` : '';
+  const pay = agreed && iFilled ? `<p class="msg ok">Everyone approved.</p><p class="muted">You filled in this payout, so a different full admin pays it at the bank and records the reference.</p>`
+    : agreed ? (p.via ? `<p class="msg ok">Everyone approved. Pay ${esc(R(p.amount + Number(p.fee || 0)))} to ${esc(p.via.name)} at the bank (${esc(R(p.amount))} for the family + ${esc(R(p.fee || 0))} bank fees), then type the reference here. ${esc(p.via.name)} then pays the family and sends the proof.</p>
+      <label for="br${i}">Bank payment reference</label><input id="br${i}"><button class="btn" type="button" data-ppd="${i}">The society has paid ${esc(p.via.name)}</button>`
+      : `<p class="msg ok">Everyone approved. Pay ${esc(R(p.amount))} at the bank, then type the reference here.</p>
+      <label for="br${i}">Bank payment reference</label><input id="br${i}" placeholder="e.g. BP ${esc(x.callId || x.no)} P${p.part || 1}"><button class="btn" type="button" data-ppd="${i}">I paid it at the bank</button>`)
+      : `<p class="muted">Money is sent only after everyone has approved.</p>`;
+  return `<div class="card"><p class="pph"><b>${esc(kindOf(p))}</b> · ${esc(x.no)}</p>${kv([['Amount', R(p.amount)], ['Paid to', p.paidTo], ['Account', p.account], ['Paid through', viaTxt], ['Filled in by', `${p.preparedBy}, ${fmtWhen(p.preparedAt)}`]])}
+    ${ask ? `<p class="muted">${ask}</p>` : ''}${was}${callHtml(x, i, p)}${flagHtml}
+    ${changed ? '<p class="msg err">The family\'s bank letter changed after this was filled in. Fill it in again so every approver sees it.</p>' : ''}
+    ${list.map((a) => { const y = has(a); return `<div class="urow"><span class="iline ${y ? 'yes' : 'open'}"><b>${esc(a.name)}</b><span class="sr-only">${y ? ' (approved)' : ' (not yet)'}</span></span><span class="${y ? 'chip ok' : 'chip warn'}">${y ? 'Approved ' + esc(fmtDate(y.at)) : 'Waiting'}</span></div>`; }).join('')}</div>
+    ${mine ? `<button class="btn ok" type="button" data-pap="${i}">I approve this payout</button>` : ''}
+    ${pay}
+    ${p.part && !p.final ? `<p class="muted">Part ${p.part + 1} can only be filled in after this part's proof is uploaded.</p>` : ''}
+    <details class="card fold"><summary><h2>Change the payout</h2></summary>${m.room.can ? form(x, i, m, p) : `<p class="muted">${esc(quietLine(x, m))}</p>`}</details>`;
+}
+const toMs = (v) => (!v ? 0 : typeof v === 'number' ? v : v.toMillis ? v.toMillis() : v.seconds ? v.seconds * 1000 : Date.parse(v) || 0);
+
+/** When nothing can be filled in now: a quiet line, not a red job (2.20.0). */
+function quietLine(x, m) {
+  const r = m.room, last = parts.lastPart(x);
+  if (last && !(last.proof && last.proof.file)) return `${last.final ? 'The final part' : `Part ${last.n}`} was paid. Add the bank's proof above before the next payment.`;
+  if (r.why === 'max') return `Two parts paid. The final part can be filled in when collection ends${m.end.endsMs ? ` (by ${fmtDate(m.end.endsMs)})` : ''} or R${m.limit} is reached.`;
+  if (r.why === 'small') return `${parts.partsOf(x).length ? `Part ${parts.partsOf(x).length} paid. ` : ''}${R(r.room)} can be paid now. A part must be at least ${R(parts.PART_MIN)}. Next part possible when ${R(parts.PART_MIN - r.room)} more is collected, or when collection ends.`;
+  if (r.finish) return 'Everything collected was paid in parts. Two full admins finish it, so the thank-you can be sent.';
+  if (r.paid > 0) return 'Everything collected so far was already paid to the family. The next part can be filled in when more members have paid.';
+  return 'Nothing has been collected and confirmed yet.';
+}
+
+/** To do > an approved request > Pay the family. */
+export function payoutPanel(x, i) {
+  const m = moneyNow(x), r = m.room, list = approvers(), p = x.payout;
+  const paid = parts.paidSoFar(x), n = parts.partsOf(x).length;
+  const box = kv([['Collected and confirmed', `${R(m.got.amount)} from ${m.got.n} members`], ['Paid to the family so far', `${R(paid)}${n ? ` (${n} ${n === 1 ? 'part' : 'parts'})` : ''}`],
+    ...(r.final ? [] : [['Kept back (in case a payment is undone)', R(parts.KEEP_BACK)]]), ['Can pay now', R(r.room)]]);
+  const when = m.end.ended ? `<p class="msg ok">Collection ended (${esc(ENDED[m.end.why] || 'closed')}): the final part is due.</p>`
+    : `<p class="muted">The family may ask for what has come in so far. Up to ${parts.MAX_PAYMENTS} payments; each part at least ${R(parts.PART_MIN)}. Collection ends when ${R(m.limit)} is reached${m.end.endsMs ? `, or on ${esc(fmtDate(m.end.endsMs))}` : ''}.</p>`;
+  const head = `<h2 class="sec">Pay the family</h2><div class="card infocard ppbox">${box}${when}</div>${letterBox(x, i, { form: true })}${partsList(x, i)}`;
+  if (list.length < 2) return head + `<p class="msg err">${S.me.owner ? 'First choose who approves payouts, under Admins and PINs.' : 'The owner must first choose who approves payouts.'}</p>`;
+  const stop = stopHtml(x, i), stopped = (x.partsStop || {}).stopped;
+  if (p) return head + waitingHtml(x, i, m, p) + stop;
+  if (stopped) return head + stop;
+  const last = parts.lastPart(x);
+  if (last && !(last.proof && last.proof.file)) return head + `<p class="muted ppquiet">${esc(quietLine(x, m))}</p>` + stop;
+  if (r.can) return head + `<div class="card">${form(x, i, m)}</div>` + stop;
+  if (r.finish) {
+    const ask = x.finishAsk;
+    return head + `<p class="muted ppquiet">${esc(quietLine(x, m))}</p>${ask ? `<p class="muted">${esc(ask.by)} asked to finish, ${esc(fmtWhen(ask.at))}.</p>` : ''}
+      ${ask && ask.byEmail === S.me.email ? '<p class="muted">A different full admin must confirm it.</p>' : `<button class="btn" type="button" data-pfinish="${i}">${ask ? 'Confirm: the family has received everything' : 'Finish: the family has received everything'}</button>`}` + stop;
+  }
+  return head + `<p class="muted ppquiet">${esc(quietLine(x, m))}</p>` + stop;
+}
+
+document.addEventListener('change', (ev) => { const s = ev.target.closest && ev.target.closest('[data-pvsel]'); if (s) { const w = $('pfw' + s.dataset.pvsel); if (w) w.hidden = !s.value; } });
+
+/** The buttons on the Pay the family panel. */
+export async function payoutAct(d, t) {
+  const i = Number(d.pp ?? d.pap ?? d.ppd ?? d.pcallrec ?? d.pstop ?? d.pfinish ?? d.bletter), x = S.todo.requests[i]; if (!x) return;
+  const back2 = (msg) => () => { toast(msg); todoView('requests'); };
+  const err = (e) => toast(e.message, 'err');
+  if (d.pp != null) {
+    const f = $('paf' + i) && $('paf' + i).files[0];
+    let ask;
+    if (f) { try { ask = { file: await fileForUpload(f), how: $('pah' + i).value, fromCell: $('pac' + i).checked }; } catch (e) { return err(e); } }
+    return run('adminPayoutPrepare', { no: x.no, amount: Number($('pa' + i).value), paidTo: $('pt' + i).value, account: $('pk' + i).value, ...(ask ? { ask } : {}), ...($('pv' + i).value ? { via: $('pv' + i).value, fee: Number($('pf' + i).value || 0) } : {}) }, 'Saving…')
+      .then((r) => back2(r.locked ? 'Sent. The account is not the account on file: a different admin must phone the claimant before anyone can approve.' : 'Sent to the approvers')(), err);
+  }
+  if (d.pap != null) return twoStep(t, () => run('adminPayoutApprove', { no: x.no, version: x.payout.version, part: x.payout.part || undefined }, 'Saving…').then((r) => back2(r.agreed ? 'Approved. Everyone has approved: it can be paid.' : 'Approved')(), err));
+  if (d.pcallrec != null) return run('adminPayoutCall', { no: x.no, version: x.payout.version, answer: $('pcr' + i).value, note: $('pcn' + i).value }, 'Saving…').then((r) => back2(r.unlocked ? 'Saved. Approval is unlocked.' : 'Saved. Approval stays locked.')(), err);
+  if (d.pstop != null) return twoStep(t, () => run('adminPartsStop', { no: x.no, op: d.op, reason: $('psr' + i) ? $('psr' + i).value : '' }, 'Saving…').then((r) => back2(r.asked ? 'Asked. A different full admin must confirm it.' : r.stopped === true ? 'Further payments are stopped.' : r.stopped === false ? 'Payments can start again.' : 'Saved')(), err));
+  if (d.pfinish != null) return twoStep(t, () => run('adminPayoutFinish', { no: x.no }, 'Saving…').then((r) => back2(r.asked ? 'Asked. A different full admin must confirm it.' : 'Finished. The thank-you can now be sent from Money.')(), err));
+  if (d.bletter != null) return run('adminBankLetterFacts', { no: x.no, holder: $('blh' + i).value, bank: $('blb' + i).value, last4: $('bl4' + i).value }, 'Saving…').then(back2('Saved: the letter\'s account is the account on file.'), err);
+  return twoStep(t, () => run('adminPayoutPaid', { no: x.no, bankRef: $('br' + i).value }, 'Saving…').then((r) => {
+    toast(x.payout && x.payout.via ? `Saved: the society paid ${x.payout.via.name}. Add the proof the family was paid.` : r.final ? 'Paid. It is in the money ledger. Add the bank\'s proof under Money.' : `Part ${r.part} paid. Add the bank's proof here before the next part.`);
+    return r.final ? callsView() : todoView('requests');
+  }, err));
+}

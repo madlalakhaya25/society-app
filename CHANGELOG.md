@@ -2,6 +2,29 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.20.0] - 2026-12-11
+
+A family can be **paid in parts** while members are still contributing, and a family can send a **bank confirmation letter** when they report a death. The owner approved the eight rules on 11 December. **The safety rules do not change**: every part is filled in by one full admin, approved by every approver, paid at the bank by a different full admin and proven with the bank's proof, the same as one payment today; never more than R15,000 in total, and never more than what members paid and an admin confirmed. Paying everything at once, after collection ends, stays the normal way.
+
+### Admins
+- **To do > a support request > Pay the family** now shows **Collected and confirmed**, **Paid to the family so far**, **Kept back** (R300, in case a payment is undone; only on early parts) and **Can pay now**, with when collection ends: when R15,000 is reached, 7 days after the contribution opened, or when a full admin closes it.
+- **Parts.** Up to 3 payments for a death: two early parts and the final part. An early part is at least R2,000 and is paid only when the family asks on WhatsApp or in writing from the cellphone on file: the admin adds a screenshot or photo of the ask, and ticks that it came from that number. The final part has no minimum, nothing is kept back, and it can be filled in only once collection ended. Nothing is ever topped up from the fund, and no part is paid to an undertaker.
+- **One part at a time.** Only one part can wait for approval; the next part can be filled in only after the last part's bank proof is uploaded ("Part 2 can only be filled in after this part's proof is uploaded."). A bank reference or a proof file can never be used for two parts (checked on this request and across the society). The amount is checked when it is filled in and again when it is recorded as paid.
+- **A changed bank account locks approval.** If a part goes to another account than the one on file (the bank letter's, or part 1's), every approver sees a red flag ("Different bank account from part 1 (••••4417)"), and approval is locked until a different full admin phones the claimant and records "The claimant confirmed the new account".
+- **The request stays Approved** until the final part, then becomes Paid with the total. After part 1 it cannot be set to Disputed or Rejected; instead **Stop further payments** (two full admins to stop, two to restart) holds every later part. When everything collected was paid in parts, two full admins can **Finish** it.
+- **Money ledger.** Each part is its own line ("Paid to the family · C-0008 · part 1", "… · final part"); the ledger check counts every part. Requests paid before this version keep their one line.
+- **Thank-you.** The thank-you note and picture come only after the final part (or the one payment), with the total the family received. Before, an open contribution offered a thank-you picture that showed R15,000 before anything was paid: that button is gone. Progress, posts and pictures always count everything collected, never less a part. Before the final part the contribution shows "Paid to the family so far: R… in N parts".
+- **Bank confirmation letter.** On the request card and next to the bank details when filling in a payment, with **View** (full admins only). The robot reads the account holder, the bank and the last 4 digits; a full admin can type or correct them. Red flags: the holder is not the claimant or the member, or the account being paid is not the letter's. With no letter: "No bank confirmation letter: phone the family to confirm the account." A letter is never required. A new letter after a payment was filled in means it must be filled in again.
+
+### Members
+- **Report a death, step 3** has an optional **Bank confirmation letter (photo or PDF)**: Take a photo or Choose from phone. A missing letter never stops a request. On **Your requests** the family can add or replace it until the family is paid.
+- **Your requests**, while parts are paid: "R4,500 has been sent to you so far.", "Paid on 14 Dec into the account ending 4417." and "Members are still contributing. An admin will phone you before the next payment." Never an amount still to come. Checking a request by its number says "Approved. Part of the money has been sent. Members are still contributing."
+
+### Notes
+- The rules live in one small file (parts.js) shared by the server and the admin site (a test keeps the copies the same), so "Can pay now" on the page is what the server allows.
+- Tests: the limits, R300 kept back, one part waiting, the final part, at most 3 payments, the changed-account lock, progress never less a part, the thank-you only after the final part, the ledger check with parts, the bank letter read and the account-holder check (unit); filling in, approving and paying parts end to end, a reused reference or proof refused, stopping payments, and the bank letter upload (integration).
+- The new member sentences have isiZulu, isiXhosa, Sesotho and Setswana drafts, for a first-language speaker to read. Both saved copies of the sites are renewed.
+
 ## [2.19.1] - 2026-12-10
 
 On To do > Phone the family, admins can also **WhatsApp the person who reported the death**, with a kind message ready. An admin asked for it: a WhatsApp reaches a family that does not answer the phone, and they can send the right certificate straight back. **The rules do not change**: only the certificate counts, nothing is decided by a message, and a rejection still needs two different full admins.

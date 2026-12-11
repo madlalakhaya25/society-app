@@ -47,6 +47,10 @@
 //       it in the app (2.17.2; you cannot): the old file and your read of it stay in the request's history, and the new file
 //       comes back in your queue to read. Give confidence honestly ("high" only when both lines are sharp and you are sure of
 //       every letter); it is shown to the admins.
+//       A family's bank confirmation letter (2.20.0, "letters" in the queue, saved as C-0003-letter.jpg): { "kind": "bankletter",
+//       "no": "C-0003", "fields": { "holder": "...", "bank": "...", "last4": "7731" }, "confidence": "high" }. Only the account
+//       holder exactly as printed, the bank, and the LAST 4 digits of the account: never the whole account number. The admins see
+//       it next to the payment they fill in; a holder who is not the claimant or the member is a red flag for them, never a decision.
 //   node tools/money/robot.mjs note notes.json
 //       a note on each pair of possible doubles: [{ "pair": "P-0101+P-0102", "text": "Same slip time and reference ...",
 //       "verdict": "same-money" | "both-real" | "unsure" }]. Advice only: the pair stays on the Doubles page until an admin decides.
@@ -153,16 +157,17 @@ async function queue(dir = 'robot-queue') {
   fs.mkdirSync(dir, { recursive: true });
   const done = new Set();
   // The links work for a few minutes only: they are replaced by the saved file's name in what is printed.
-  const out = { payments: [], requests: [], pairs: [], more: q.more };
+  const out = { payments: [], requests: [], letters: [], pairs: [], more: q.more };
   for (const p of q.payments) { const { proofs, ...rest } = p; out.payments.push({ ...rest, files: [await save(dir, p.no, proofs[0], done)].filter(Boolean) }); }
   for (const r of q.requests) { const { certificate, ...rest } = r; out.requests.push({ ...rest, file: await save(dir, r.no, certificate, done) }); }
+  for (const l of q.letters || []) { const { letter, ...rest } = l; out.letters.push({ ...rest, file: await save(dir, `${l.no}-letter`, letter, done) }); }
   for (const x of q.pairs) {
     const side = async (s) => { const { proof, ...rest } = s; return { ...rest, file: await save(dir, s.no, proof, done) }; };
     out.pairs.push({ ...x, a: await side(x.a), b: await side(x.b) });
   }
   console.log(JSON.stringify(out, null, 2));
-  console.error(`${out.payments.length} proofs, ${out.requests.length} certificates, ${out.pairs.length} pairs. ${done.size} file(s) in ${dir}/ (delete the folder when done).` +
-    (q.more && (q.more.payments || q.more.requests || q.more.pairs) ? ' More are waiting: run queue again after sending these.' : ''));
+  console.error(`${out.payments.length} proofs, ${out.requests.length} certificates, ${out.letters.length} bank letters, ${out.pairs.length} pairs. ${done.size} file(s) in ${dir}/ (delete the folder when done).` +
+    (q.more && (q.more.payments || q.more.requests || q.more.letters || q.more.pairs) ? ' More are waiting: run queue again after sending these.' : ''));
 }
 
 /** A JSON file holding a list. */

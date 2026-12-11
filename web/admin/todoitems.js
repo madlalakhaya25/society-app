@@ -16,6 +16,7 @@ import { icon } from './ui.js';
 import { run, toast, loadTodo, runBg, sameSlipMsg, kv, collectedNow, twoStep } from './shell.js';
 import { renderTodo, swipe, updateTitle, todoView } from './todo.js';
 import { callsView } from './calls.js';
+import { payoutPanel, letterBox } from './payouts.js';
 
 /* ---------- possible doubles: two payments that may be the same money ---------- */
 function dblSide(p, i, side) {
@@ -384,12 +385,14 @@ export function reqCard(x, i) {
     ${checksHtml(x)}
     ${x.keyedBy && x.keyedBy !== 'Member' ? `<p class="muted">Reported by ${esc(x.keyedBy)} for the member.</p>` : ''}
     ${slipBtn(x, 'View death certificate')}${certHistoryHtml(x)}
+    ${st !== 'approved' && x.bankLetter ? letterBox(x, i) : ''}
     ${st === 'pending' || st === 'disputed' ? robotReqHtml(x) + replaceCertHtml(x, i) : ''}
     ${x.nameHold ? '' : phoneHtml(x, i)}
     <div class="fin">
       ${rejectAskHtml(x, i)}${nameHoldHtml(x, i)}${clearedHtml(x)}
-      <label for="st${i}">Status</label><select id="st${i}">${(x.nameHold ? ['pending', 'disputed'] : ['pending', 'approved', 'disputed', 'rejected']).map((s) => `<option value="${s}"${s === st ? ' selected' : ''}>${sc(s)}</option>`).join('')}</select>
+      <label for="st${i}">Status</label><select id="st${i}">${(x.nameHold ? ['pending', 'disputed'] : (x.parts || []).length ? ['approved'] : ['pending', 'approved', 'disputed', 'rejected']).map((s) => `<option value="${s}"${s === st ? ' selected' : ''}>${sc(s)}</option>`).join('')}</select>
       ${x.nameHold ? '<p class="msg err lock lockln">Locked: Approved is not possible while the names do not match.</p>' : ''}
+      ${(x.parts || []).length ? '<p class="muted lockln">Part of the money was already paid, so this stays Approved until the final part. To stop further payments, use Stop further payments below.</p>' : ''}
       ${st === 'pending' && x.firstApproval && !x.nameHold ? `<div class="card infocard"><p><b>First approval by ${esc(x.firstApproval.by)}</b>${x.firstApproval.at ? ', ' + esc(fmtWhen(x.firstApproval.at)) : ''}: ${esc(x.firstApproval.reason)}</p>
         <ul class="checks bad il">${(x.firstApproval.warns || []).map((c) => `<li class="no">${esc(c)}</li>`).join('')}</ul>
         <p class="muted">${x.firstApproval.email === S.me.email ? 'A different full admin must approve it too.' : 'Check every point in the red box yourself. Choose Approved and Save to open the contribution, or Disputed / Rejected.'} Certificate no. ${esc(x.firstApproval.certNo)}, ID ending ${esc(x.firstApproval.idLast4)}.</p></div>` : ''}
@@ -693,47 +696,8 @@ document.addEventListener('input', async (ev) => {
   const line = robotIdLine(x.robotRead, { typedHash: hash });
   if (line) { box.textContent = line.text; box.className = `${line.bad ? 'msg err' : 'muted'} robotid`; }
 });
-/** Paying the family: filled in by one admin, approved by every approver, then recorded with the bank reference. */
-export const approvers = () => (S.soc.payoutApprovers || []).filter((a) => a && a.email);
-const amApprover = () => approvers().some((a) => a.email === S.me.email);
-function payoutPanel(x, i) {
-  const got = collectedNow(x.callId), limit = Number(S.soc.payout || 15000), most = Math.min(limit, got.amount);
-  const p = x.payout, list = approvers();
-  const form = (v) => `<label for="pa${i}">Amount for the family (R)</label><input id="pa${i}" inputmode="numeric" value="${esc(v.amount || most || '')}">
-    <label for="pt${i}">Paid to (name)</label><input id="pt${i}" value="${esc(v.paidTo || x.claimant || '')}">
-    <label for="pk${i}">Bank and account number</label><input id="pk${i}" value="${esc(v.account || '')}" autocomplete="off">
-    <label for="pv${i}">How is the family paid?</label><select id="pv${i}" data-pvsel="${i}"><option value="">Straight from the society's account</option>${list.map((a) => `<option value="${esc(a.email)}" ${v.via && v.via.email === a.email ? 'selected' : ''}>Through ${esc(a.name)}</option>`).join('')}</select>
-    <div id="pfw${i}" ${v.via ? '' : 'hidden'}><label for="pf${i}">Bank fees for that admin (R)</label><input id="pf${i}" inputmode="numeric" value="${esc(v.fee ?? 50)}"><p class="muted">The society pays that admin the amount plus their bank fees, and the admin pays the family and sends proof. Only the admins are on the society's bank profile, so members never see its balance.</p></div>
-    <button class="btn" type="button" data-pp="${i}">${p ? 'Save: approvals start again' : 'Send to the approvers'}</button>`;
-  const head = `<h2 class="sec">Pay the family</h2><div class="card infocard">${kv([['Collected so far', `${R(got.amount)} from ${got.n} members`], ['Family receives', `${R(most)} (what was collected, up to ${R(limit)})`]])}</div>`;
-  if (list.length < 2) return head + `<p class="msg err">${S.me.owner ? 'First choose who approves payouts, under Admins and PINs.' : 'The owner must first choose who approves payouts.'}</p>`;
-  if (!p) return head + form({});
-  const has = (a) => (p.approvals || []).find((y) => y.email === a.email);
-  const agreed = list.every(has);
-  const mine = amApprover() && !has({ email: S.me.email });
-  const viaTxt = p.via ? `${p.via.name}: the society pays ${R(p.amount + Number(p.fee || 0))} (${R(p.amount)} + ${R(p.fee || 0)} bank fees)` : 'Straight from the society\'s account';
-  const iFilled = p.preparedByEmail === S.me.email;
-  const changed = p.accountWas ? `<p class="msg err">The bank account was changed${p.accountChangedBy ? ` by ${esc(p.accountChangedBy)}` : ''}: it was ${esc(p.accountWas)}. Check the new account with the family before you approve.</p>` : '';
-  const flags = (p.flags || []).length ? `<div class="msg warn">${p.flags.map((f) => esc(f)).join('<br>')}<br><span class="muted">Phone the family and check before you approve.</span></div>` : '';
-  return head + `<div class="card">${kv([['Amount', R(p.amount)], ['Paid to', p.paidTo], ['Account', p.account], ['Paid through', viaTxt], ['Filled in by', `${p.preparedBy}, ${fmtWhen(p.preparedAt)}`]])}${changed}${flags}
-    ${list.map((a) => { const y = has(a); return `<div class="urow"><span class="iline ${y ? 'yes' : 'open'}"><b>${esc(a.name)}</b><span class="sr-only">${y ? ' (approved)' : ' (not yet)'}</span></span><span class="${y ? 'chip ok' : 'chip warn'}">${y ? 'Approved ' + esc(fmtDate(y.at)) : 'Waiting'}</span></div>`; }).join('')}</div>
-    ${mine ? `<button class="btn ok" type="button" data-pap="${i}">I approve this payout</button>` : ''}
-    ${agreed && iFilled ? `<p class="msg ok">Everyone approved.</p><p class="muted">You filled in this payout, so a different full admin pays it at the bank and records the reference.</p>`
-      : agreed ? (p.via ? `<p class="msg ok">Everyone approved. Pay ${esc(R(p.amount + Number(p.fee || 0)))} to ${esc(p.via.name)} at the bank (${esc(R(p.amount))} for the family + ${esc(R(p.fee || 0))} bank fees), then type the reference here. ${esc(p.via.name)} then pays the family and sends the proof.</p>
-      <label for="br${i}">Bank payment reference</label><input id="br${i}"><button class="btn" type="button" data-ppd="${i}">The society has paid ${esc(p.via.name)}</button>`
-      : `<p class="msg ok">Everyone approved. Pay ${esc(R(p.amount))} at the bank, then type the reference here.</p>
-      <label for="br${i}">Bank payment reference</label><input id="br${i}"><button class="btn" type="button" data-ppd="${i}">The family has been paid</button>`)
-      : `<p class="muted">Money is sent only after everyone has approved.</p>`}
-    <details class="card fold"><summary><h2>Change the payout</h2></summary>${form(p)}</details>`;
-}
-document.addEventListener('change', (ev) => { const s = ev.target.closest && ev.target.closest('[data-pvsel]'); if (s) { const w = $('pfw' + s.dataset.pvsel); if (w) w.hidden = !s.value; } });
-export function payoutAct(d, t) {
-  const i = Number(d.pp ?? d.pap ?? d.ppd), x = S.todo.requests[i]; if (!x) return;
-  const back2 = (msg) => () => { toast(msg); todoView('requests'); };
-  if (d.pp != null) return run('adminPayoutPrepare', { no: x.no, amount: Number($('pa' + i).value), paidTo: $('pt' + i).value, account: $('pk' + i).value, ...($('pv' + i).value ? { via: $('pv' + i).value, fee: Number($('pf' + i).value || 0) } : {}) }, 'Saving…').then(back2('Sent to the approvers'), (e) => toast(e.message, 'err'));
-  if (d.pap != null) return twoStep(t, () => run('adminPayoutApprove', { no: x.no, version: x.payout.version }, 'Saving…').then((r) => back2(r.agreed ? 'Approved. Everyone has approved: it can be paid.' : 'Approved')(), (e) => toast(e.message, 'err')));
-  return twoStep(t, () => run('adminPayoutPaid', { no: x.no, bankRef: $('br' + i).value }, 'Saving…').then(() => { toast(x.payout && x.payout.via ? `Saved: the society paid ${x.payout.via.name}. Add the proof the family was paid under Contributions.` : 'Paid. It is in the money ledger. Add the proof under Contributions.'); callsView(); }, (e) => toast(e.message, 'err')));
-}
+/** Paying the family moved to payouts.js in 2.20.0 (a family can be paid in parts); these stay importable from here. */
+export { approvers, payoutAct } from './payouts.js';
 export function addThanks(t) {
   const d = document.createElement('div'); d.className = 'card thanks';
   d.innerHTML = `<div class="tkhead"><span class="tkok">${icon('check')}</span><div><h2 style="margin:0">Payment confirmed</h2><p class="muted" style="margin:4px 0 0">${esc(t.name)}</p></div></div><p>Send a quick thank-you so they know their payment was received.</p><a class="btn wa" href="${esc(t.wa)}" target="_blank" rel="noopener">Send thank-you on WhatsApp</a><button class="btn alt" type="button">Close</button>`;

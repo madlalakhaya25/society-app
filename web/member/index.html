@@ -311,6 +311,17 @@
     <div id="rep-s3" class="hide">
       <h2 class="step">Check and send</h2>
       <dl class="kv" id="rep-sum"></dl>
+      <div class="field">
+        <span class="lbl" id="bank-l">Bank confirmation letter (photo or PDF)</span>
+        <p class="hint" id="bank-h">Optional. A letter or stamped page from the bank that shows the name and account number the money should go to. It helps us pay the right account. You can also add it later.</p>
+        <div class="row">
+          <button type="button" class="filebtn" data-pick="bank-cam" aria-describedby="bank-l bank-h"><svg class="i" aria-hidden="true"><use href="#i-camera"/></svg>Take a photo</button>
+          <button type="button" class="filebtn" data-pick="bank-file" aria-describedby="bank-l bank-h"><svg class="i" aria-hidden="true"><use href="#i-image"/></svg>Choose from phone</button>
+        </div>
+        <input id="bank-cam" type="file" accept="image/*" capture="environment" class="sr" tabindex="-1" aria-hidden="true">
+        <input id="bank-file" type="file" accept="image/*,application/pdf" class="sr" tabindex="-1" aria-hidden="true">
+        <div class="preview hide" id="bank-prev"><img alt="" class="hide"><div aria-live="polite"></div></div>
+      </div>
       <div class="field"><label for="rep-name">Your full name</label><input id="rep-name" type="text" autocomplete="name"></div>
       <div class="field"><label for="rep-cell">Your cellphone number</label><p class="hint" id="rep-cell-h">An admin will phone you on this number.</p><input id="rep-cell" type="tel" inputmode="tel" autocomplete="tel-national" aria-describedby="rep-cell-h"></div>
       <label class="check"><input type="checkbox" id="rep-ok"><span>I confirm that this information is true.</span></label>

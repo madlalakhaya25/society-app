@@ -245,6 +245,8 @@ export const adminLedgerBackfill = onCall(async (req) => {
     if (!have.has(id)) add.push(ledger.paymentEntry(p, society, callAmounts, { by: p.decidedBy || '', byEmail: p.decidedByEmail || '', at: p.decidedAt || p.receivedAt || new Date(`${p.paidOn}T10:00:00Z`) }));
   }
   for (const r of reqs) {
+    // 2.20.0: a request paid in parts already has an entry for every part, made when each part was paid.
+    if (Array.isArray(r.parts) && r.parts.length) continue;
     const id = ledger.payoutEntryId(r.no);
     if (have.has(id)) continue;
     if (!(Number(r.paidAmount) > 0)) { skipped.push(r.no); continue; }

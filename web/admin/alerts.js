@@ -81,7 +81,7 @@ export function onwardHtml(a) {
   const list = (a && a.onward) || [];
   if (!list.length) return '';
   return `<p class="muted">The family was paid through an admin. Ask that admin for the proof that the family received it, then add it on the contribution in Money.</p>
-    <div class="card">${list.map((x) => `<p>${esc(x.no)}: paid through ${esc(x.via)} on ${esc(x.paidAt)}${x.amount ? ` (${R(x.amount)})` : ''}. Ask ${esc(x.via)} for the proof that the family received it.</p>`).join('')}</div>
+    <div class="card">${list.map((x) => `<p>${esc(x.no)}${x.part ? (x.final ? ' (final part)' : ` (part ${x.part})`) : ''}: paid through ${esc(x.via)} on ${esc(x.paidAt)}${x.amount ? ` (${R(x.amount)})` : ''}. Ask ${esc(x.via)} for the proof that the family received it.</p>`).join('')}</div>
     <button class="btn" type="button" data-go="calls">Add the proof in Money</button>`;
 }
 /** The same, as a warning at the top of Money. */

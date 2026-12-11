@@ -76,7 +76,7 @@ test('what the family received goes into the ledger when the payout is recorded'
   await A.call('adminPayoutApprove', { sid: SID, no: 'C-0002', version });
   await B.call('adminPayoutApprove', { sid: SID, no: 'C-0002', version });
   await B.call('adminPayoutPaid', { sid: SID, no: 'C-0002', bankRef: 'L-0001 PAYOUT' });
-  const e = await entry('out-C-0002');
+  const e = await entry('out-C-0002-p1'); // 2.20.0: one line per part; paying at once is part 1, the final part
   assert.deepStrictEqual([e.dir, e.kind, e.amount, e.callId, e.by], ['out', 'payout', 150, 'L-0001', 'Admin B']);
   assert.match(e.note, /L-0001 PAYOUT/);
   assert.strictEqual((await readDoc(`societies/${SID}/requests/C-0002`)).status, 'paid');

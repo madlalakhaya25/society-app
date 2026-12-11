@@ -7,7 +7,8 @@ import { env } from '../../supabase/functions/api/lib/core.js';
 import { memberRequestView } from '../../supabase/functions/api/lib/rules.js';
 import { memberRequests } from '../../supabase/functions/api/lib/member.js';
 
-const SAFE = ['amount', 'checked', 'due', 'no', 'paid', 'person', 'received', 'status'];
+// 2.20.0: whether the family's bank letter is on the request (when it was added, never the file) and whether it can still be changed.
+const SAFE = ['amount', 'canLetter', 'checked', 'due', 'letter', 'no', 'paid', 'person', 'received', 'status'];
 const D = (s) => new Date(s);
 /** A request as an admin sees it, with everything a member must never get back. */
 const full = (extra = {}) => ({
@@ -21,7 +22,7 @@ const full = (extra = {}) => ({
 test('only the safe fields come back, and the first name only', () => {
   const v = memberRequestView(full(), null);
   assert.deepStrictEqual(Object.keys(v).sort(), SAFE);
-  assert.deepStrictEqual(v, { no: 'C-0012', status: 'pending', person: 'Thabo', received: '2026-12-02T08:00:00.000Z', checked: '', due: '', paid: '', amount: 0 });
+  assert.deepStrictEqual(v, { no: 'C-0012', status: 'pending', person: 'Thabo', received: '2026-12-02T08:00:00.000Z', checked: '', due: '', paid: '', amount: 0, letter: '', canLetter: true });
   const text = JSON.stringify(memberRequestView(full({ status: 'paid', paidAmount: 15000, paidAt: D('2026-12-06T10:00:00Z'), payout: { account: 'Sample Bank 1234567890' } }), null));
   for (const secret of ['0086', '0820000001', '0820000002', 'B1234567', 'Madeup', 'Sample Bank', 'phoned', 'hash', 'BP-0001', 'Made Up Member']) assert.ok(!text.includes(secret), `left out: ${secret}`);
 });
