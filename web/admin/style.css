@@ -514,3 +514,4 @@ details.acc.req>summary .srqs .pill{margin:0}
 /* The full card inside an open row: no second box, and no second heading (the row above says the same). */
 details.acc.req>.card{margin:0;border:0;box-shadow:none;background:transparent}
 details.acc.req>.card>h2:first-child{display:none}
+.fold-t{display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:0}.fold-t>h2{margin:0}
