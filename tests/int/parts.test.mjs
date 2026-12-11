@@ -1,8 +1,9 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // Paying a family in parts (2.20.0, the owner's eight rules of 11 December): every part is filled in, approved by every approver,
-// paid by a different full admin and proven; an early part only on the family's ask, at least R2,000 and R300 kept back; one part
+// paid by a different full admin and proven; an early part only on the family's ask, at least R2,000, nothing kept back (2.20.1); one part
 // waiting at a time and the next only after the proof; a bank reference or proof never used twice; a changed account locked until
 // the claimant is phoned; at most 3 payments; stopping payments needs two full admins; the thank-you only after the final part.
+// 2.20.1: R500 held back from the final part (the release of the held amount: tests/int/heldback.test.mjs).
 // Made-up data only.
 import test from 'node:test';
 import assert from 'node:assert';
@@ -44,15 +45,15 @@ test.before(async () => {
 
 const base = (amount, account = 'Sample Bank 62000005678') => ({ ...PAY, amount, paidTo: 'Member1 Partstest', account });
 
-test('an early part: only on the family\'s ask, at least R2,000, and R300 kept back', async () => {
+test('an early part: only on the family\'s ask, at least R2,000, and nothing kept back', async () => {
   assert.match(await errOf(A.call('adminPayoutPrepare', base(3000))), /screenshot of the family's ask/);
   assert.match(await errOf(A.call('adminPayoutPrepare', { ...base(3000), ask: { ...ask(), fromCell: false } })), /cellphone on file/);
   assert.match(await errOf(A.call('adminPayoutPrepare', { ...base(1999), ask: ask() })), /at least R2000/);
-  assert.match(await errOf(A.call('adminPayoutPrepare', { ...base(4701), ask: ask() })), /at most R4700: R5000 was collected .* R300 is kept back/);
+  assert.match(await errOf(A.call('adminPayoutPrepare', { ...base(5001), ask: ask() })), /at most R5000: R5000 was collected \(up to the limit\), and R0 was already paid/);
   const r = await A.call('adminPayoutPrepare', { ...base(3000), ask: ask() });
   assert.deepStrictEqual([r.version, r.part, r.final, r.locked], [1, 1, false, false]);
   const p = (await req()).payout;
-  assert.deepStrictEqual([p.part, p.final, p.keep, p.amount, p.ask.how, p.noLetter], [1, false, 300, 3000, 'whatsapp', true]);
+  assert.deepStrictEqual([p.part, p.final, p.keep, p.amount, p.ask.how, p.noLetter], [1, false, 0, 3000, 'whatsapp', true]);
   assert.match(p.ask.file, /requests\/C-0001\/part1-ask-/);
   // The family's ask is a private file: full admins only.
   assert.match(await errOf(D.call('adminFileLink', { sid: SID, path: p.ask.file })), /Only full admins/);
@@ -89,7 +90,7 @@ test('after part 1 the request cannot be disputed or rejected, and the next part
 });
 
 test('a different account for part 2 is a red flag, and approval is locked until the claimant confirms it on the phone', async () => {
-  assert.match(await errOf(A.call('adminPayoutPrepare', { ...base(4701), ask: ask() })), /at most R4700/); // 8000 − 3000 − 300
+  assert.match(await errOf(A.call('adminPayoutPrepare', { ...base(5001), ask: ask() })), /at most R5000/); // 8000 − 3000, nothing kept back
   const r = await A.call('adminPayoutPrepare', { ...base(4000, 'Other Bank 1100009999'), ask: ask() });
   assert.deepStrictEqual([r.version, r.part, r.locked], [2, 2, true]);
   assert.strictEqual(r.flags[0], 'Different bank account from part 1 (••••5678)');
@@ -129,20 +130,24 @@ test('stopping further payments needs two full admins, and so does restarting th
   assert.strictEqual((await C.call('adminPartsStop', { ...PAY, op: 'restart' })).stopped, false);
 });
 
-test('the final part: no ask, nothing kept back; the request is paid with the total and the thank-you unlocks', async () => {
-  assert.match(await errOf(A.call('adminPayoutPrepare', base(1001))), /final part can be at most R1000/);
-  const r = await A.call('adminPayoutPrepare', base(1000));
+test('the final part: no ask, R500 held back; the request stays approved until the release, and the thank-you unlocks now', async () => {
+  assert.match(await errOf(A.call('adminPayoutPrepare', base(501))), /final part can be at most R500: R8000 was collected .* R7000 was already paid .* R500 is held back for 7 days/);
+  const r = await A.call('adminPayoutPrepare', base(500));
   assert.deepStrictEqual([r.part, r.final, r.locked], [3, true, false]);
+  assert.strictEqual((await req()).payout.keep, 500);
   for (const who of [A, B]) await who.call('adminPayoutApprove', { ...PAY, version: r.version, part: 3 });
   const paid = await C.call('adminPayoutPaid', { ...PAY, bankRef: 'REF FINAL' });
-  assert.deepStrictEqual([paid.part, paid.final, paid.paidSoFar], [3, true, 8000]);
+  assert.deepStrictEqual([paid.part, paid.final, paid.held, paid.paidSoFar], [3, true, 500, 7500]);
   const x = await req();
-  assert.deepStrictEqual([x.status, x.paidAmount, x.paidSoFar, x.parts.map((p) => p.amount)], ['paid', 8000, 8000, [3000, 4000, 1000]]);
+  assert.deepStrictEqual([x.status, x.paidAmount, x.paidSoFar, x.parts.map((p) => p.amount), x.heldBack.amount, x.heldBack.finalPart], ['approved', undefined, 7500, [3000, 4000, 500], 500, 3]);
   const c = await callDoc();
-  assert.deepStrictEqual([c.paidAmount, c.paidSoFar, c.partsPaid, c.collected], [8000, 8000, 3, 8000]);
+  assert.deepStrictEqual([c.paidAmount, c.paidSoFar, c.partsPaid, c.collected, c.heldBack.amount], [7500, 7500, 3, 8000, 500], 'the thank-you does not wait for the release');
   assert.strictEqual((await readDoc(`societies/${SID}/ledger/out-C-0001-p3`)).final, true);
   assert.strictEqual(await readDoc(`societies/${SID}/ledger/out-C-0001`), null, 'no one-line entry for a request paid in parts');
   const L = await A.call('adminLedger', { sid: SID });
-  assert.deepStrictEqual([L.totals.payouts, L.check.ok], [8000, true]);
-  assert.match(await errOf(A.call('adminPayoutPrepare', base(10))), /approved request/);
+  assert.deepStrictEqual([L.totals.payouts, L.check.ok], [7500, true]);
+  // The family is not told members are still contributing, and nothing about the held amount.
+  const mine = (await M.call('memberRequests', {})).requests.find((y) => y.no === 'C-0001');
+  assert.deepStrictEqual([mine.status, mine.sent, mine.ended], ['approved', 7500, true]);
+  assert.match(await errOf(A.call('adminPayoutPrepare', base(10))), /Part 3's proof must be uploaded/);
 });

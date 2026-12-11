@@ -612,4 +612,6 @@ export default {
   "The bank letter was already changed many times. Please speak to an admin.": "Incwadi yasebhange isishintshwe kaningi. Sicela ukhulume nomphathi.",
   "This is the same bank letter as before.": "Le yincwadi yasebhange efanayo naleyo yangaphambili.",
   "Approved. Part of the money has been sent. Members are still contributing.": "Kuvunyiwe. Ingxenye yemali isithunyelwe. Amalungu asanikela.",
+  // 2.20.1: collection ended and money was sent (an amount held back is never promised). DRAFT for first-language review.
+  "Approved. Money has been sent.": "Kuvunyiwe. Imali isithunyelwe.",
 };

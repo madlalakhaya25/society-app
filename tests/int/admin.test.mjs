@@ -147,6 +147,13 @@ test('support request: approve opens a contribution; a different admin pays; the
   await bothReal(A, SID, payNo);
   await B.call('adminDecidePayment', { sid: SID, no: payNo, decision: 'confirmed' });
   assert.ok(!(await readDoc(`societies/${SID}/members/BP-0001`)).onHold, 'paying lifts the hold');
+  // 2.20.1: R65 is left when collection ended (R500 or less): all of it is held back. Two full admins finish the final part, and
+  // 7 days later (no payment undone) it is released to the family as one payment.
+  assert.match(await errOf(B.call('adminPayoutPrepare', { sid: SID, no: requestNo, amount: 65, paidTo: 'Thandi Testone', account: 'Capitec 1234567890' })), /R65 is left: all of it is held back/);
+  await B.call('adminPayoutFinish', { sid: SID, no: requestNo });
+  assert.strictEqual((await A.call('adminPayoutFinish', { sid: SID, no: requestNo })).held, 65);
+  assert.match(await errOf(B.call('adminPayoutPrepare', { sid: SID, no: requestNo, amount: 65, paidTo: 'Thandi Testone', account: 'Capitec 1234567890' })), /R65 held until/);
+  await seed({ [`societies/${SID}/requests/${requestNo}`]: { heldBack: { from: new Date(Date.now() - 8 * 864e5) } } }, true);
   assert.match(await errOf(B.call('adminPayoutPrepare', { sid: SID, no: requestNo, amount: 100, paidTo: 'Thandi Testone', account: 'Capitec 1234567890' })), /at most R65/);
   const { version } = await B.call('adminPayoutPrepare', { sid: SID, no: requestNo, amount: 65, paidTo: 'Thandi Testone', account: 'Capitec 1234567890' });
   await A.call('adminPayoutApprove', { sid: SID, no: requestNo, version });

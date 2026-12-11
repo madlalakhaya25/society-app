@@ -1,13 +1,14 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
-// Paying a family in parts (2.20.0): the limits, R300 kept back, at most 3 payments, the final part, the changed-account lock,
-// progress never less a part, the thank-you only after the final part, the ledger check, and the bank confirmation letter.
+// Paying a family in parts (2.20.0): the limits, at most 3 payments, the final part, the changed-account lock, progress never less
+// a part, the thank-you only after the final part, the ledger check, and the bank confirmation letter. 2.20.1: nothing kept back on
+// an early part; R500 held back from the final part and released after 7 days with no payment undone or rejected.
 // Made-up data only.
 import test from 'node:test';
 import assert from 'node:assert';
 import * as P from '../../supabase/functions/api/lib/parts.js';
 import * as L from '../../supabase/functions/api/lib/ledger.js';
 import { onwardLate } from '../../supabase/functions/api/lib/checks.js';
-import { memberRequestView, requestStatusText, PART_SENT_TEXT } from '../../supabase/functions/api/lib/rules.js';
+import { memberRequestView, requestStatusText, PART_SENT_TEXT, MONEY_SENT_TEXT } from '../../supabase/functions/api/lib/rules.js';
 import { cleanSuggest } from '../../supabase/functions/api/lib/robotread.js';
 import { holderFits } from '../../supabase/functions/api/lib/names.js';
 import zu from '../../web/member/lang/zu.js';
@@ -19,40 +20,130 @@ const D = (s) => new Date(s);
 const DAY = 864e5;
 const part = (n, amount, extra = {}) => ({ n, amount, paidAt: D(`2026-12-0${n + 1}T10:00:00Z`), account: 'Sample Bank 62000004417', bankRef: `REF ${n}`, ...extra });
 
-test('can be paid now = min(R15,000, collected) − already paid − R300 on an early part', () => {
+test('2.20.1: an early part keeps nothing back: can be paid now = min(R15,000, collected) − already paid', () => {
+  assert.strictEqual(P.KEEP_BACK, 500);
   const r = P.partRoom({ collected: 4800, limit: 15000, paid: 0, count: 0, ended: false });
-  assert.deepStrictEqual([r.cap, r.keep, r.room, r.final, r.next, r.can], [4800, 300, 4500, false, 1, true]);
+  assert.deepStrictEqual([r.cap, r.keep, r.room, r.final, r.next, r.can], [4800, 0, 4800, false, 1, true]);
   const r2 = P.partRoom({ collected: 9000, limit: 15000, paid: 4500, count: 1, ended: false });
-  assert.deepStrictEqual([r2.room, r2.next, r2.can], [4200, 2, true]);
+  assert.deepStrictEqual([r2.keep, r2.room, r2.next, r2.can], [0, 4500, 2, true]);
   // Over the limit: never more than R15,000 in all.
-  const fin = P.partRoom({ collected: 16200, limit: 15000, paid: 8700, count: 2, ended: true });
-  assert.deepStrictEqual([fin.cap, fin.keep, fin.room, fin.final, fin.next, fin.can], [15000, 0, 6300, true, 3, true]);
+  assert.strictEqual(P.partRoom({ collected: 16200, limit: 15000, paid: 0, count: 0, ended: false }).room, 15000);
+  // A family already paid more than is collected now (a payment undone): nothing, never a negative amount.
+  const over = P.partRoom({ collected: 4000, limit: 15000, paid: 4500, count: 1, ended: false });
+  assert.deepStrictEqual([over.room, over.can, over.why], [0, false, 'nothing']);
+});
+
+test('the live case: R9,300 collected and confirmed, nothing paid, collection open: an early part of R9,150 is allowed', () => {
+  const r = P.partRoom({ collected: 9300, limit: 15000, paid: 0, count: 0, ended: false });
+  assert.deepStrictEqual([r.room, r.final, r.can], [9300, false, true]);
+  assert.strictEqual(P.partAmountError(9150, r), '');
+  assert.strictEqual(P.partAmountError(9300, r), '', 'everything collected can be paid in an early part');
+  assert.match(P.partAmountError(9301, r), /at most R9300: R9300 was collected \(up to the limit\), and R0 was already paid/);
+  // When collection ends, what is left (R150) is all held back: nothing to pay in the final part, two admins finish it.
+  const fin = P.partRoom({ collected: 9300, limit: 15000, paid: 9150, count: 1, ended: true });
+  assert.deepStrictEqual([fin.keep, fin.room, fin.can, fin.finish, fin.why], [150, 0, false, true, 'held']);
 });
 
 test('an early part is at least R2,000; the final part has no minimum', () => {
-  const small = P.partRoom({ collected: 2200, limit: 15000, paid: 0, count: 0, ended: false });
+  const small = P.partRoom({ collected: 1900, limit: 15000, paid: 0, count: 0, ended: false });
   assert.deepStrictEqual([small.room, small.can, small.why], [1900, false, 'small']);
   const early = P.partRoom({ collected: 6000, limit: 15000, paid: 0, count: 0, ended: false });
   assert.match(P.partAmountError(1999, early), /at least R2000/);
-  assert.match(P.partAmountError(5701, early), /at most R5700: R6000 was collected .* R300 is kept back/);
-  assert.strictEqual(P.partAmountError(5700, early), '');
+  assert.match(P.partAmountError(6001, early), /at most R6000: R6000 was collected/);
+  assert.ok(!/kept back|held back/.test(P.partAmountError(6001, early)), 'nothing is kept back on an early part');
+  assert.strictEqual(P.partAmountError(6000, early), '');
   assert.match(P.partAmountError(2500.5, early), /whole rands/);
-  const fin = P.partRoom({ collected: 6000, limit: 15000, paid: 5700, count: 1, ended: true });
-  assert.deepStrictEqual([fin.room, fin.can], [300, true]);
+  const fin = P.partRoom({ collected: 6000, limit: 15000, paid: 5200, count: 1, ended: true });
+  assert.deepStrictEqual([fin.keep, fin.room, fin.can], [500, 300, true]);
   assert.strictEqual(P.partAmountError(300, fin), '', 'the final part can be small');
-  assert.match(P.partAmountError(301, fin), /final part can be at most R300/);
+  assert.match(P.partAmountError(301, fin), /final part can be at most R300: .* R500 is held back for 7 days/);
+});
+
+test('2.20.1: R500 is held back from the final part; all of it when R500 or less is left', () => {
+  const fin = P.partRoom({ collected: 16200, limit: 15000, paid: 8700, count: 2, ended: true });
+  assert.deepStrictEqual([fin.cap, fin.keep, fin.room, fin.final, fin.next, fin.can], [15000, 500, 5800, true, 3, true]);
+  const fin1 = P.partRoom({ collected: 9000, limit: 15000, paid: 0, count: 0, ended: true });
+  assert.deepStrictEqual([fin1.keep, fin1.room, fin1.next], [500, 8500, 1], 'paid in one go: the final part less R500');
+  const exactly = P.partRoom({ collected: 6500, limit: 15000, paid: 6000, count: 2, ended: true });
+  assert.deepStrictEqual([exactly.keep, exactly.room, exactly.can, exactly.finish, exactly.why], [500, 0, false, true, 'held']);
+  const less = P.partRoom({ collected: 400, limit: 15000, paid: 0, count: 0, ended: true });
+  assert.deepStrictEqual([less.keep, less.room, less.finish, less.why], [400, 0, true, 'held'], 'R400 collected: all of it held');
 });
 
 test('at most 3 payments: after two early parts, only the final part', () => {
   const r = P.partRoom({ collected: 12000, limit: 15000, paid: 6000, count: 2, ended: false });
   assert.deepStrictEqual([r.can, r.why, r.room], [false, 'max', 0]);
   const f = P.partRoom({ collected: 12000, limit: 15000, paid: 6000, count: 2, ended: true });
-  assert.deepStrictEqual([f.can, f.final, f.next, f.room], [true, true, 3, 6000]);
+  assert.deepStrictEqual([f.can, f.final, f.next, f.room, f.keep], [true, true, 3, 5500, 500]);
+});
+
+test('2.20.1: the release after 7 days with no payment undone or rejected', () => {
+  const ended = D('2026-12-08T10:00:00Z').getTime();
+  const base = { collected: 9000, limit: 15000, paid: 8500, held: 500, fromMs: ended };
+  const before = P.releaseRoom({ ...base, now: ended + 6 * DAY });
+  assert.deepStrictEqual([before.release, before.amount, before.ready, before.room, before.can, before.finish, before.why, before.untilMs], [true, 500, false, 0, false, false, 'wait', ended + 7 * DAY]);
+  assert.strictEqual(P.heldUntilText(before, (ms) => new Date(ms).toISOString().slice(0, 10)), 'R500 held until 2026-12-15: released if no payment is undone.');
+  const after = P.releaseRoom({ ...base, now: ended + 7 * DAY });
+  assert.deepStrictEqual([after.amount, after.undone, after.over, after.ready, after.room, after.can, after.min], [500, 0, 0, true, 500, true, 1]);
+  assert.strictEqual(P.partAmountError(500, after), '');
+  assert.strictEqual(P.partAmountError(1, after), '', 'no minimum');
+  assert.match(P.partAmountError(501, after), /release can be at most R500: R500 was held back/);
+  // Money confirmed after collection ended never makes the release more than what was held.
+  assert.strictEqual(P.releaseRoom({ ...base, collected: 12000, now: ended + 8 * DAY }).amount, 500);
+  // An undo or a rejection in the 7 days starts them again.
+  const undoMs = ended + 5 * DAY;
+  const again = P.releaseRoom({ ...base, lastUndoMs: undoMs, now: ended + 8 * DAY });
+  assert.deepStrictEqual([again.ready, again.untilMs, again.can], [false, undoMs + 7 * DAY, false]);
+  assert.strictEqual(P.releaseRoom({ ...base, lastUndoMs: undoMs, now: undoMs + 7 * DAY }).can, true);
+});
+
+test('2.20.1: a smaller release after an undo; never a negative amount; the family paid more than collected', () => {
+  const ended = D('2026-12-08T10:00:00Z').getTime(), now = ended + 30 * DAY;
+  const r = P.releaseRoom({ collected: 8800, limit: 15000, paid: 8500, held: 500, fromMs: ended, now }); // R200 undone
+  assert.deepStrictEqual([r.amount, r.undone, r.over, r.room, r.can], [300, 200, 0, 300, true]);
+  assert.match(P.partAmountError(301, r), /at most R300: R500 was held back, less R200 undone since collection ended/);
+  const none = P.releaseRoom({ collected: 8500, limit: 15000, paid: 8500, held: 500, fromMs: ended, now });
+  assert.deepStrictEqual([none.amount, none.room, none.can, none.finish], [0, 0, false, true], 'R0: two admins finish it');
+  const over = P.releaseRoom({ collected: 7500, limit: 15000, paid: 8500, held: 500, fromMs: ended, now });
+  assert.deepStrictEqual([over.amount, over.room, over.over, over.can, over.finish], [0, 0, 1000, false, true], 'never negative; R1,000 over');
+  assert.ok(P.partAmountError(1, over), 'nothing can be paid');
+  assert.ok(P.partAmountError(-200, over), 'a negative amount is refused');
+});
+
+test('2.20.1: the release does not count toward the limit of 3 payments', () => {
+  const ended = D('2026-12-08T10:00:00Z').getTime();
+  // Two early parts and the final part were paid (3 payments): the release can still be paid, with no minimum.
+  const r = { status: 'approved', parts: [part(1, 3000), part(2, 3000), part(3, 2500, { final: true })], heldBack: { amount: 500, from: new Date(ended) } };
+  const x = P.releaseRoom({ collected: 9000, limit: 15000, paid: P.paidSoFar(r), held: r.heldBack.amount, fromMs: r.heldBack.from, now: ended + 7 * DAY });
+  assert.deepStrictEqual([P.partsOf(r).length, x.can, x.room, x.min], [3, true, 500, 1]);
+  assert.strictEqual(P.partAmountError(100, x), '', 'R100 (under R2,000) is fine for the release');
+});
+
+test('2.20.1: when collection ended, for the 7 days', () => {
+  const opened = D('2026-12-01T10:00:00Z').getTime(), now = opened + 9 * DAY;
+  assert.strictEqual(P.endedAt({ end: { ended: true, why: 'days', endsMs: opened + 7 * DAY }, now }), opened + 7 * DAY);
+  assert.strictEqual(P.endedAt({ end: { ended: true, why: 'closed', endsMs: opened + 7 * DAY }, closedAt: D('2026-12-05T10:00:00Z'), now: opened + 5 * DAY + 3600e3 }), opened + 4 * DAY);
+  assert.strictEqual(P.endedAt({ end: { ended: true, why: 'limit', endsMs: opened + 7 * DAY }, now: opened + 3 * DAY }), opened + 3 * DAY, 'R15,000 reached: from now');
+});
+
+test('2.20.1: the last payment undone or rejected for a contribution, after collection ended', () => {
+  const from = D('2026-12-08T10:00:00Z').getTime(), at = (d) => D(`2026-12-${d}T09:00:00Z`);
+  const ps = [
+    { no: 'P-0001', status: 'undone', items: ['L-0009'], undoneAt: at(10) },
+    { no: 'P-0002', status: 'rejected', items: ['L-0009'], decidedAt: at(12) },
+    { no: 'P-0003', status: 'undone', items: ['L-0008'], undoneAt: at(14) }, // another contribution
+    { no: 'P-0004', status: 'undone', items: ['ADV2'], undoOwes: ['L-0009'], undoneAt: at('07') }, // before collection ended
+    { no: 'P-0005', status: 'to-check', items: ['L-0009'], earlier: [{ items: ['L-0009'], undoneAt: at(11) }] },
+  ];
+  assert.strictEqual(P.lastUndoAt(ps, 'L-0009', from), at(12).getTime());
+  assert.strictEqual(P.lastUndoAt(ps.slice(0, 1), 'L-0009', from), at(10).getTime());
+  assert.strictEqual(P.lastUndoAt([ps[2], ps[3]], 'L-0009', from), 0);
+  assert.strictEqual(P.lastUndoAt([{ status: 'undone', items: ['ADV1'], applied: { paid: ['L-0009'] }, undoneAt: at(13) }], 'L-0009', from), at(13).getTime(), 'paid from money paid ahead');
 });
 
 test('everything already paid in parts: nothing to send, two admins finish it', () => {
   const r = P.partRoom({ collected: 6000, limit: 15000, paid: 6000, count: 2, ended: true });
-  assert.deepStrictEqual([r.can, r.finish, r.why], [false, true, 'nothing']);
+  assert.deepStrictEqual([r.can, r.finish, r.why, r.keep], [false, true, 'nothing', 0]);
   assert.strictEqual(P.partRoom({ collected: 0, limit: 15000, paid: 0, count: 0, ended: true }).finish, false, 'nothing collected: nothing to finish');
 });
 
@@ -125,6 +216,14 @@ test('the family sees what was sent so far, when and the last 4 digits; never wh
   assert.strictEqual(requestStatusText('approved', r), PART_SENT_TEXT);
   assert.strictEqual(requestStatusText('approved', { ...r, parts: [] }), 'Approved. The payment is being arranged.');
   for (const [name, lang] of Object.entries({ zu, xh, st, tn })) assert.ok(lang[PART_SENT_TEXT], `${name} has the parts sentence`);
+  // 2.20.1: after collection ended an amount is held back: never mentioned, never promised, and no "still contributing".
+  const held = { ...r, heldBack: { amount: 500, from: D('2026-12-08T10:00:00Z') } };
+  const hv = memberRequestView(held, null);
+  assert.deepStrictEqual([hv.sent, hv.ended, hv.amount], [4500, true, 0]);
+  assert.ok(!/500|held/i.test(JSON.stringify({ ...hv, sent: 0 })), 'nothing about the held amount');
+  assert.strictEqual(memberRequestView(r, null).ended, undefined);
+  assert.strictEqual(requestStatusText('approved', held), MONEY_SENT_TEXT);
+  for (const [name, lang] of Object.entries({ zu, xh, st, tn })) assert.ok(lang[MONEY_SENT_TEXT], `${name} has the sentence after collection ended`);
 });
 
 test('the bank letter on Your requests: when it was added, and whether it can still be changed', () => {
@@ -154,6 +253,13 @@ test('the ledger: one line per part, each fee with its part; the check counts ev
   assert.match(e3.note, /^Final part of the support for C-0022/);
   assert.ok(L.ledgerCheck([e1, f1, e2, e3], [], [fin]).ok);
   assert.deepStrictEqual(L.ledgerCheck([e1, f1, e2, e3, { id: 'out-C-0022', dir: 'out', kind: 'payout', amount: 9000 }], [], [fin]).extra, ['out-C-0022'], 'no one-line entry for a request paid in parts');
+  // 2.20.1: the release of the held amount is its own line, out-C-…-pN like the other parts.
+  const rel = { ...fin, parts: [...fin.parts, part(4, 500, { release: true })], paidSoFar: 9500, paidAmount: 9500 };
+  const e4 = L.payoutEntry(rel, { amount: 500, bankRef: 'REF 4', by: 'Admin B', at, part: { n: 4, final: false, release: true } });
+  assert.deepStrictEqual([e4.id, e4.release, e4.final], ['out-C-0022-p4', true, false]);
+  assert.match(e4.note, /^Release of the held amount of the support for C-0022 · /);
+  assert.ok(L.ledgerCheck([e1, f1, e2, e3, e4], [], [rel]).ok);
+  assert.deepStrictEqual(L.ledgerCheck([e1, f1, e2, e3], [], [rel]).missing, ['out-C-0022-p4']);
   // A request paid before 2.20.0 keeps its one line.
   const old = { no: 'C-0001', status: 'paid', paidAmount: 15000 };
   assert.ok(L.ledgerCheck([L.payoutEntry(old, { amount: 15000, bankRef: 'OLD', at })], [], [old]).ok);

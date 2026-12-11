@@ -612,4 +612,6 @@ export default {
   "The bank letter was already changed many times. Please speak to an admin.": "Lekwalo la banka le setse le fetotswe makgetlo a mantsi. Tsweetswee bua le motsamaisi.",
   "This is the same bank letter as before.": "Le ke lekwalo la banka le le tshwanang le la pele.",
   "Approved. Part of the money has been sent. Members are still contributing.": "E amogetswe. Karolo ya madi e rometswe. Maloko a sa ntse a ntsha seabe.",
+  // 2.20.1: collection ended and money was sent (an amount held back is never promised). DRAFT for first-language review.
+  "Approved. Money has been sent.": "E amogetswe. Madi a rometswe.",
 };

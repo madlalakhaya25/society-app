@@ -18,13 +18,19 @@ Check the source when it matters: the app's code (`supabase/functions/api/lib/`)
 - The family receives **up to R15,000** (`payout.js`: at most min(limit, collected)). If fewer members pay, the family receives
   what was collected. Anything above R15,000 goes to the society fund.
 - **Paying in parts** (2.20.0, the owner's rules of 11 Dec 2026): the family may ask (on WhatsApp or in writing, from the cellphone on
-  file) for what has come in so far. At most 3 payments for a death: two early parts (each at least R2,000, with R300 kept back) and
-  the final part when collection ends (R15,000 reached, 7 days after the contribution opened, or a full admin closed it). Never more
+  file) for what has come in so far. At most 3 payments for a death: two early parts (each at least R2,000, nothing kept back since
+  2.20.1) and the final part when collection ends (R15,000 reached, 7 days after the contribution opened, or a full admin closed it).
+  **R500 is held back** from the final part (all of it when R500 or less is left) and paid to the family as one last payment once no
+  payment for that contribution was undone or rejected for 7 days after collection ended: R500 less anything undone, never negative
+  (2.20.1; before, R300 was kept back on each early part). That release goes through the same steps, is not one of the 3 payments
+  and has no minimum. Never promise the R500 to a family: it depends on no payment being undone. Never more
   than R15,000 in all, never more than what was collected and confirmed, no top-up from the fund, no part paid to an undertaker.
   Every part goes through the same steps (filled in, every approver approves, a different full admin pays, the bank's proof). The
   family sees "R… has been sent to you so far. Members are still contributing.", the date and the last 4 digits of the account,
-  never an amount still to come. Paying everything at once after collection ends stays the normal way. The thank-you post and picture
-  come only after the final part, with the total. Progress posts always show everything collected, never less a part.
+  never an amount still to come (after collection ends, without "Members are still contributing", and never the held amount).
+  Paying everything at once after collection ends stays the normal way. The thank-you post and picture come only after the final
+  part, with the total paid by then (they do not wait for the held amount). Progress posts always show everything collected, never
+  less a part.
 - **Bank confirmation letter** (2.20.0): optional when reporting a death (or added later on Your requests until the family is paid).
   It helps the admins pay the right account; a missing letter never stops a request (the admins phone the family instead).
 - Up to **15 people** on one membership (the member plus 14), any age, **no health questions**.

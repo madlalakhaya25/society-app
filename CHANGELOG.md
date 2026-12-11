@@ -2,13 +2,33 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.20.1] - 2026-12-11
+
+**The keep-back moves to the end and becomes R500** (the owner's choice of 11 December). Nothing is kept back on an early part any more; R500 is held back when collection ends and paid to the family a week later, if no payment was undone. **The safety rules do not change**: every payment, the release too, is filled in by one full admin, approved by every approver, paid at the bank by a different full admin and proven with the bank's proof; never more than R15,000 in all, and never more than what members paid and an admin confirmed.
+
+### Admins
+- **Early parts: nothing kept back.** An early part can be up to what was collected and confirmed (at most R15,000), less what was already paid to the family. The R2,000 minimum, the family's ask and the limit of 3 payments stay. The **Kept back** line is gone from **Pay the family** while members are still contributing.
+- **The final part: R500 held back.** When collection ends, the final part pays what is left less R500 (**Held back (in case a payment is undone)**). When R500 or less is left, all of it is held: there is nothing to pay in the final part, and two full admins use **Finish: the final part has nothing to pay**.
+- **Releasing the held amount.** Pay the family shows "R500 held until 18 Dec 2026: released if no payment is undone." The date is 7 days after collection ended, and starts again after any payment for that contribution is undone or rejected. Then the held amount is paid as one last payment, **Release of the held amount**, through the same steps (fill in, approve, a different admin pays, then the proof). It is not one of the 3 payments and has no minimum. It is R500 less anything undone since collection ended; if that comes to R0, two full admins **Finish: nothing is left to release**. It is never a negative amount. If the family was already paid more than was finally collected and confirmed, a red note says so ("Nothing more is paid to them; tell the owner").
+- **The request stays Approved** until the release is paid (or finished at R0), then becomes Paid with the total. The **thank-you** note and picture still unlock with the final part (with what was paid by then); they do not wait for the release. The contribution card says "R500 is held back for 7 days after collection ended…" until then. Progress still counts everything collected.
+- **Money ledger.** The release is its own line, "Release of the held amount of the support for C-…", numbered like the other parts (out-C-…-p and the next number).
+- Money already paid at the bank can be recorded as a part as before: the bank reference must be one not used for another part, and the part's paid date is the day it is recorded (there is no date to type).
+
+### Members
+- **Your requests**: once collection has ended, the family still sees "R… has been sent to you so far." and when and into which account, but no longer "Members are still contributing." The held amount is never shown or promised. Checking a request by its number then says "Approved. Money has been sent."
+
+### Notes
+- The rules stay in parts.js (the server and the admin site share it): `KEEP_BACK = 500`, applied only to the final part, and `HOLD_DAYS = 7`. A new read, adminPayoutHeld, gives To do the dates of the 7 days (when collection ended, and the last payment undone or rejected since).
+- Tests: no keep-back on early parts, R500 held on the final part (or all of a smaller rest), the release after 7 days with no undo, the 7 days starting again after an undo, a smaller release after an undo, never a negative amount, and the release not counting toward the 3 payments (unit and integration). The earlier integration tests that paid a family a few rand in one go now hold it back and release it.
+- The new member sentence has isiZulu, isiXhosa, Sesotho and Setswana drafts, for a first-language speaker to read. Both saved copies of the sites are renewed.
+
 ## [2.20.0] - 2026-12-11
 
 A family can be **paid in parts** while members are still contributing, and a family can send a **bank confirmation letter** when they report a death. The owner approved the eight rules on 11 December. **The safety rules do not change**: every part is filled in by one full admin, approved by every approver, paid at the bank by a different full admin and proven with the bank's proof, the same as one payment today; never more than R15,000 in total, and never more than what members paid and an admin confirmed. Paying everything at once, after collection ends, stays the normal way.
 
 ### Admins
-- **To do > a support request > Pay the family** now shows **Collected and confirmed**, **Paid to the family so far**, **Kept back** (R300, in case a payment is undone; only on early parts) and **Can pay now**, with when collection ends: when R15,000 is reached, 7 days after the contribution opened, or when a full admin closes it.
-- **Parts.** Up to 3 payments for a death: two early parts and the final part. An early part is at least R2,000 and is paid only when the family asks on WhatsApp or in writing from the cellphone on file: the admin adds a screenshot or photo of the ask, and ticks that it came from that number. The final part has no minimum, nothing is kept back, and it can be filled in only once collection ended. Nothing is ever topped up from the fund, and no part is paid to an undertaker.
+- **To do > a support request > Pay the family** now shows **Collected and confirmed**, **Paid to the family so far**, **Kept back** (R300, in case a payment is undone; only on early parts; 2.20.1 replaced it with R500 held back at the end) and **Can pay now**, with when collection ends: when R15,000 is reached, 7 days after the contribution opened, or when a full admin closes it.
+- **Parts.** Up to 3 payments for a death: two early parts and the final part. An early part is at least R2,000 and is paid only when the family asks on WhatsApp or in writing from the cellphone on file: the admin adds a screenshot or photo of the ask, and ticks that it came from that number. The final part has no minimum, nothing is kept back (2.20.1: R500 is held back from it instead), and it can be filled in only once collection ended. Nothing is ever topped up from the fund, and no part is paid to an undertaker.
 - **One part at a time.** Only one part can wait for approval; the next part can be filled in only after the last part's bank proof is uploaded ("Part 2 can only be filled in after this part's proof is uploaded."). A bank reference or a proof file can never be used for two parts (checked on this request and across the society). The amount is checked when it is filled in and again when it is recorded as paid.
 - **A changed bank account locks approval.** If a part goes to another account than the one on file (the bank letter's, or part 1's), every approver sees a red flag ("Different bank account from part 1 (••••4417)"), and approval is locked until a different full admin phones the claimant and records "The claimant confirmed the new account".
 - **The request stays Approved** until the final part, then becomes Paid with the total. After part 1 it cannot be set to Disputed or Rejected; instead **Stop further payments** (two full admins to stop, two to restart) holds every later part. When everything collected was paid in parts, two full admins can **Finish** it.
@@ -22,7 +42,7 @@ A family can be **paid in parts** while members are still contributing, and a fa
 
 ### Notes
 - The rules live in one small file (parts.js) shared by the server and the admin site (a test keeps the copies the same), so "Can pay now" on the page is what the server allows.
-- Tests: the limits, R300 kept back, one part waiting, the final part, at most 3 payments, the changed-account lock, progress never less a part, the thank-you only after the final part, the ledger check with parts, the bank letter read and the account-holder check (unit); filling in, approving and paying parts end to end, a reused reference or proof refused, stopping payments, and the bank letter upload (integration).
+- Tests: the limits, R300 kept back (2.20.1: R500 held at the end instead), one part waiting, the final part, at most 3 payments, the changed-account lock, progress never less a part, the thank-you only after the final part, the ledger check with parts, the bank letter read and the account-holder check (unit); filling in, approving and paying parts end to end, a reused reference or proof refused, stopping payments, and the bank letter upload (integration).
 - The new member sentences have isiZulu, isiXhosa, Sesotho and Setswana drafts, for a first-language speaker to read. Both saved copies of the sites are renewed.
 
 ## [2.19.1] - 2026-12-10

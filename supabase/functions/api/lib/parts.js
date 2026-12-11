@@ -4,23 +4,30 @@
 // copies the same, so the "Can pay now" an admin sees is worked out by the rule the server checks. Plain functions only: no
 // database, no page. Unit tests: tests/unit/parts.test.mjs.
 //
-// The rules (the owner approved all eight recommendations):
+// The rules (the owner approved all eight recommendations; rule 4 changed in 2.20.1, the owner's choice of 11 December):
 //   1. every part except the final one is at least R2,000; the final part has no minimum;
 //   2. the family asks by WhatsApp or in writing from the cellphone on file, and a screenshot of the ask is kept with the part;
-//   3. at most 3 payments for one death: two parts, then the final part;
-//   4. R300 is kept back on the early parts (in case a payment is undone); nothing is kept back on the final part;
+//   3. at most 3 payments for one death: two parts, then the final part (the release of the held amount does not count);
+//   4. nothing is kept back on the early parts. R500 is held back when collection ends: the final part pays what is left less R500
+//      (all of it is held when R500 or less is left). The held amount is released to the family as one last payment once no
+//      payment for that contribution has been undone or rejected for 7 days after collection ended: the held amount less anything
+//      undone since then, never less than R0. It goes through the same steps as a part, has no minimum, and is not one of the 3;
 //   5. collection ends when R15,000 is collected and confirmed, 7 days after the contribution opened, or when a full admin closes
 //      it; the final part is due then;
 //   6. no top-up from the society fund: the family receives everything collected, up to R15,000, and nothing more;
 //   7. never paid straight to the undertaker (the payee checks of every payout stay);
 //   8. a bank account other than the account on file sets off a red flag for every approver, and approval is locked until a
 //      phone call to the claimant is recorded.
-// Progress, posts and pictures count everything collected and never subtract a part; the thank-you comes once, after the final part.
+// Progress, posts and pictures count everything collected and never subtract a part; the thank-you comes once, after the final part
+// (it does not wait for the release of the held amount).
 
 export const PART_MIN = 2000;
 export const MAX_PAYMENTS = 3;
-export const KEEP_BACK = 300;
+/** Held back when collection ends (2.20.1; before, R300 was kept back on every early part instead). Only ever at the end. */
+export const KEEP_BACK = 500;
 export const COLLECT_DAYS = 7;
+/** The held amount is released once no payment for the contribution was undone or rejected for this many days after collection ended. */
+export const HOLD_DAYS = 7;
 const DAY = 864e5;
 
 const whole = (v) => { const n = Math.round(Number(v)); return isFinite(n) ? n : 0; };
@@ -47,37 +54,98 @@ export function collectionEnded({ collected, limit, open, openedAt, now = Date.n
 }
 
 /**
+ * When collection ended, for the 7 days of the held amount: the 7th day when it ended by days, when a full admin closed it, and
+ * otherwise (R15,000 reached: the moment is not stored) now, the moment the hold starts. The earliest that applies.
+ * end: collectionEnded's answer; closedAt: the contribution's closedAt.
+ */
+export function endedAt({ end, closedAt, now = Date.now() }) {
+  const t = [now];
+  if (end && end.endsMs && end.endsMs <= now) t.push(end.endsMs);
+  if (end && end.why === 'closed' && msOf(closedAt)) t.push(msOf(closedAt));
+  return Math.min(...t);
+}
+
+/**
  * What can be paid now, the one rule for the fill-in screen and for the server (checked when a part is filled in and again inside
- * the transaction that records it as paid):
- *   can be paid now = min(limit, collected and confirmed) − already paid − R300 (the R300 only on an early part).
+ * the transaction that records it as paid). 2.20.1: nothing is kept back on an early part; R500 is held back from the final part.
+ *   early part: can be paid now = min(limit, collected and confirmed) − already paid
+ *   final part: can be paid now = min(limit, collected and confirmed) − already paid − R500 (held: R500, or all of it when less is left)
  * collected: what members paid and an admin confirmed (or paid from money paid ahead). paid: already paid in parts. count: parts
  * already paid. ended: collection has ended (collectionEnded), so the next payment is the final part.
  * Returns { cap, paid, keep, room, final, next, min, can, finish, why }:
- *   final: the next payment is the final part. room: the most it can be. min: its smallest amount. can: a payment can be filled
- *   in now. finish: collection ended and nothing is left to pay (everything was paid in parts): two admins close it at R0.
+ *   keep: held back (the final part only). final: the next payment is the final part. room: the most it can be. min: its smallest
+ *   amount. can: a payment can be filled in now. finish: collection ended and nothing is left for the final part (everything was
+ *   paid in parts, or what is left is R500 or less and is all held): two admins finish it with no bank payment.
  *   why (when it cannot): 'max' (two parts were paid: the rest is the final part, when collection ends), 'small' (less than
- *   R2,000 can be paid now), 'nothing' (nothing left to pay).
+ *   R2,000 can be paid now), 'held' (collection ended and what is left is all held), 'nothing' (nothing left to pay).
  */
 export function partRoom({ collected, limit, paid = 0, count = 0, ended = false }) {
-  const l = whole(limit), cap = Math.max(0, l > 0 ? Math.min(l, whole(collected)) : whole(collected)), done = whole(paid);
-  const final = !!ended, next = whole(count) + 1;
-  const keep = final ? 0 : KEEP_BACK;
-  const room = Math.max(0, cap - done - keep), min = final ? 1 : PART_MIN;
+  const cap = capOf(collected, limit), done = whole(paid);
+  const final = !!ended, next = whole(count) + 1, left = Math.max(0, cap - done);
+  const keep = final ? Math.min(KEEP_BACK, left) : 0;
+  const room = Math.max(0, left - keep), min = final ? 1 : PART_MIN;
   const out = { cap, paid: done, keep, room, final, next, min, can: false, finish: false, why: '' };
   if (!final && whole(count) >= MAX_PAYMENTS - 1) return { ...out, room: 0, why: 'max' };
-  if (final && room <= 0) return { ...out, finish: whole(count) > 0, why: 'nothing' };
+  if (final && room <= 0) return { ...out, finish: whole(count) > 0 || keep > 0, why: keep > 0 ? 'held' : 'nothing' };
   if (!final && room < PART_MIN) return { ...out, why: cap > done ? 'small' : 'nothing' }; // 'nothing': nothing collected (or all paid)
   return { ...out, can: true };
 }
+const capOf = (collected, limit) => { const l = whole(limit); return Math.max(0, l > 0 ? Math.min(l, whole(collected)) : whole(collected)); };
+
+/**
+ * The payments that undo or reject money for a contribution (callId), and the last time that happened after fromMs (0: none).
+ * A payment is for the contribution when the contribution is among what it paid for (items), what it was used for (applied.paid)
+ * or what became owed again when it was undone (undoOwes), now or in an earlier round (a payment undone and re-opened keeps the
+ * undo in earlier). undone: undoneAt; rejected: decidedAt; a rejected payment re-opened keeps it in reopened.wasDecidedAt.
+ */
+export function lastUndoAt(payments, callId, fromMs = 0) {
+  let last = 0;
+  const has = (x) => !!x && [x.items, x.undoOwes, x.applied && x.applied.paid].some((l) => Array.isArray(l) && l.includes(callId));
+  const seen = (v) => { const t = msOf(v); if (t > fromMs && t > last) last = t; };
+  for (const p of payments || []) {
+    if (!p) continue;
+    const earlier = Array.isArray(p.earlier) ? p.earlier : [];
+    if (!has(p) && !earlier.some(has)) continue;
+    if (p.status === 'undone') seen(p.undoneAt);
+    if (p.status === 'rejected') seen(p.decidedAt);
+    if (p.reopened && p.reopened.was === 'rejected') seen(p.reopened.wasDecidedAt);
+    for (const e of earlier) seen(e.undoneAt);
+  }
+  return last;
+}
+
+/**
+ * The release of the held amount (2.20.1): one last payment to the family, after the final part (or after two admins finished a
+ * final part that had nothing to pay). held: what was held back when collection ended (R500 or less). fromMs: when collection
+ * ended. lastUndoMs: the last payment for the contribution undone or rejected since then (lastUndoAt). The 7 days start again
+ * after each one.
+ *   release = the held amount − anything undone since collection ended = min(held, min(limit, collected now) − already paid),
+ *   never less than R0. over: the family was already paid more than was finally collected and confirmed (shown in red to admins).
+ * Returns { release: true, cap, paid, held, amount, undone, over, untilMs, ready, room, min, can, finish, final: false, keep: 0 }:
+ *   ready: the 7 days are up. room: what can be paid now (0 before the 7 days). can: a release can be filled in now. finish: the
+ *   held amount is R0 (payments were undone): two admins close the request with no bank payment.
+ */
+export function releaseRoom({ collected, limit, paid = 0, held = 0, fromMs = 0, lastUndoMs = 0, now = Date.now() }) {
+  const cap = capOf(collected, limit), done = whole(paid), h = Math.max(0, whole(held));
+  const from = msOf(fromMs), undoMs = msOf(lastUndoMs);
+  const untilMs = Math.max(from, undoMs > from ? undoMs : 0) + HOLD_DAYS * DAY;
+  const amount = Math.max(0, Math.min(h, cap - done)), over = Math.max(0, done - cap), ready = now >= untilMs;
+  return { release: true, final: false, keep: 0, cap, paid: done, held: h, amount, undone: h - amount, over, untilMs, ready,
+    room: ready ? amount : 0, min: 1, can: ready && amount > 0, finish: amount <= 0, why: amount <= 0 ? 'nothing' : ready ? '' : 'wait' };
+}
+
+/** "R500 held until 18 Dec 2026: released if no payment is undone." day and rand: how the server or the admin site writes them. */
+export const heldUntilText = (room, day, rand = (v) => `R${v}`) => `${rand(room.held)} held until ${day(room.untilMs)}: released if no payment is undone.`;
 
 /** Why an amount cannot be paid as this part, or '' when it can (whole rands, at least the minimum, at most what can be paid now). */
 export function partAmountError(amount, room) {
   const a = Number(amount);
   if (!(a > 0) || a !== Math.round(a)) return 'Type the amount for the family in whole rands.';
-  if (!room.final && a < PART_MIN) return `A part must be at least R${PART_MIN}. Only the final part can be smaller.`;
+  if (!room.final && !room.release && a < PART_MIN) return `A part must be at least R${PART_MIN}. Only the final part can be smaller.`;
   if (a > room.room) {
-    return room.final ? `The final part can be at most R${room.room}: R${room.cap} was collected (up to the limit), and R${room.paid} was already paid to the family.`
-      : `This part can be at most R${room.room}: R${room.cap} was collected (up to the limit), R${room.paid} was already paid, and R${KEEP_BACK} is kept back until the final part.`;
+    if (room.release) return `The release can be at most R${room.room}: R${room.held} was held back${room.undone ? `, less R${room.undone} undone since collection ended` : ''}.`;
+    return room.final ? `The final part can be at most R${room.room}: R${room.cap} was collected (up to the limit), R${room.paid} was already paid to the family, and R${room.keep} is held back for ${HOLD_DAYS} days in case a payment is undone.`
+      : `This part can be at most R${room.room}: R${room.cap} was collected (up to the limit), and R${room.paid} was already paid to the family.`;
   }
   return '';
 }
@@ -153,7 +221,8 @@ export function progressFigures({ done, total, each }) {
 
 /**
  * The thank-you note and picture come once, after the final part: when the contribution (or request) has the total the family
- * received (paidAmount is written only with the final part, or with a payout made in one go before 2.20.0).
+ * received (paidAmount is written only with the final part, or with a payout made in one go before 2.20.0). 2.20.1: it does not wait
+ * for the release of the held amount; the contribution's paidAmount grows by the release when it is paid.
  */
 export const thanksReady = (c) => !!c && whole(c.paidAmount) > 0;
 
