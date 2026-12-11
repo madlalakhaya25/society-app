@@ -41,7 +41,7 @@ test('only the owner chooses the approvers: 2 to 5 full admins', async () => {
 test('filling in a payout: approved requests only, what was collected up to the limit, name and account needed', async () => {
   assert.match(await errOf(D.call('adminPayoutPrepare', { ...PAY, amount: 200, paidTo: 'Member One', account: 'Bank 12345678' })), /full admins/);
   assert.match(await errOf(A.call('adminPayoutPrepare', { sid: SID, no: 'C-0002', amount: 200, paidTo: 'Member One', account: 'Bank 12345678' })), /approved request/);
-  assert.match(await errOf(A.call('adminPayoutPrepare', { ...PAY, amount: 201, paidTo: 'Member One', account: 'Bank 12345678' })), /at most R200: R225 was collected/);
+  assert.match(await errOf(A.call('adminPayoutPrepare', { ...PAY, amount: 201, paidTo: 'Member One', account: 'Bank 12345678' })), /at most R200: R200 was collected \(up to the limit\)/);
   assert.match(await errOf(A.call('adminPayoutPrepare', { ...PAY, amount: 99.5, paidTo: 'Member One', account: 'Bank 12345678' })), /whole rands/);
   assert.match(await errOf(A.call('adminPayoutPrepare', { ...PAY, amount: 200, paidTo: '', account: 'Bank 12345678' })), /name of the person/);
   assert.match(await errOf(A.call('adminPayoutPrepare', { ...PAY, amount: 200, paidTo: 'Member One', account: '' })), /account number/);
@@ -74,7 +74,8 @@ test('recording the payment: bank reference needed; paid, in the ledger, and not
   await A.call('adminPayoutPaid', { ...PAY, bankRef: 'CAPITEC PAY 77' });
   const r = await readDoc(`societies/${SID}/requests/C-0001`);
   assert.deepStrictEqual([r.status, r.paidAmount, r.paidTo, r.bankRef, r.paidBy], ['paid', 200, 'Member One', 'CAPITEC PAY 77', 'Admin A']);
-  const e = await readDoc(`societies/${SID}/ledger/out-C-0001`);
+  // 2.20.0: paying everything at once is the final part (part 1), with its own ledger line.
+  const e = await readDoc(`societies/${SID}/ledger/out-C-0001-p1`);
   assert.deepStrictEqual([e.dir, e.amount, e.callId], ['out', 200, 'L-0001']);
   assert.strictEqual((await readDoc(`societies/${SID}/calls/L-0001`)).paidAmount, 200);
   assert.match(await errOf(B.call('adminPayoutPaid', { ...PAY, bankRef: 'AGAIN' })), /no payout to record/);
@@ -126,8 +127,8 @@ test('paying through an admin: the society pays the admin the amount plus bank f
   await B.call('adminPayoutPaid', { ...P4, bankRef: 'PAY TO ADMIN C' });
   const r = await readDoc(`societies/${SID}/requests/C-0004`);
   assert.deepStrictEqual([r.status, r.paidAmount, r.payoutFee, r.paidVia.name], ['paid', 75, 50, 'Admin C']);
-  assert.strictEqual((await readDoc(`societies/${SID}/ledger/out-C-0004`)).amount, 75);
-  const fee = await readDoc(`societies/${SID}/ledger/out-C-0004-fee`);
+  assert.strictEqual((await readDoc(`societies/${SID}/ledger/out-C-0004-p1`)).amount, 75);
+  const fee = await readDoc(`societies/${SID}/ledger/out-C-0004-p1-fee`);
   assert.deepStrictEqual([fee.dir, fee.amount, fee.kind], ['out', 50, 'payout']);
   assert.match(fee.note, /Bank fees for Admin C/);
   // The proof that the family was paid: full admins only, a photo or PDF, kept on the request and the contribution.

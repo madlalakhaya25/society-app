@@ -27,6 +27,8 @@ export const QUEUE_MAX = 40;
 const LINK_SECONDS = 600;
 /** Support requests the robot may read: still open (not approved, paid or rejected). */
 const OPEN_REQUEST = ['pending', 'disputed'];
+/** Bank confirmation letters the robot may read (2.20.0): on a request not yet paid or rejected. */
+const LETTER_REQUEST = ['pending', 'approved', 'disputed'];
 
 const iso = (v) => { const t = rules.toMs(v); return t ? new Date(t).toISOString() : ''; };
 const ext = (path) => (String(path).match(/\.[a-z0-9]{2,5}$/i) || [''])[0].toLowerCase();
@@ -49,10 +51,11 @@ export const adminRobotQueue = onCall(async (req) => {
   const { sid } = req.data || {};
   const { admin } = await asAdmin(req, sid, { full: true, robot: true });
   const col = (c) => db().collection(`societies/${sid}/${c}`);
-  const [waiting, reqs] = await Promise.all([
+  const [waiting, live] = await Promise.all([
     col('payments').where('status', '==', 'to-check').limit(ledger.LEDGER_MAX).get().then((s) => s.docs.map((d) => d.data())),
-    col('requests').where('status', 'in', OPEN_REQUEST).limit(ledger.LEDGER_MAX).get().then((s) => s.docs.map((d) => d.data())),
+    col('requests').where('status', 'in', LETTER_REQUEST).limit(ledger.LEDGER_MAX).get().then((s) => s.docs.map((d) => d.data())),
   ]);
+  const reqs = live.filter((r) => OPEN_REQUEST.includes(r.status));
   const byAge = (x, y) => (rules.toMs(x.receivedAt) || 0) - (rules.toMs(y.receivedAt) || 0);
 
   const payTodo = waiting.filter((p) => p.file && !p.robotRead).sort(byAge);
@@ -66,6 +69,10 @@ export const adminRobotQueue = onCall(async (req) => {
   const requests = await Promise.all(reqTodo.slice(0, QUEUE_MAX).map(async (r) => ({
     no: r.no, dateOfDeath: r.dateOfDeath || '', receivedAt: iso(r.receivedAt), certificate: { url: await link(r.file), ext: ext(r.file) },
   })));
+
+  // 2.20.0: the families' bank confirmation letters not read yet (nor typed by an admin): only the number and the file.
+  const letterTodo = live.filter((r) => r.bankLetter && r.bankLetter.file && !r.bankLetter.robotRead && !r.bankLetter.facts).sort(byAge);
+  const letters = await Promise.all(letterTodo.slice(0, QUEUE_MAX).map(async (r) => ({ no: r.no, letter: { url: await link(r.bankLetter.file), ext: ext(r.bankLetter.file) } })));
 
   const { open, pays } = await openDoubles(sid);
   const pairTodo = open.filter((x) => !x.robotNote);
@@ -93,10 +100,10 @@ export const adminRobotQueue = onCall(async (req) => {
     pair: x.key, kinds: x.kinds || [], stops: x.stops || [], needsBankLine: !!x.line, sameFile: !!x.sameFile, a: await side(x.a.no), b: await side(x.b.no),
   })));
 
-  await log(sid, admin, 'Robot queue', `${payments.length} proofs, ${requests.length} certificates, ${pairs.length} pairs to look at (links to the files)`);
+  await log(sid, admin, 'Robot queue', `${payments.length} proofs, ${requests.length} certificates, ${letters.length} bank letters, ${pairs.length} pairs to look at (links to the files)`);
   return {
-    payments, requests, pairs,
-    more: { payments: Math.max(0, payTodo.length - QUEUE_MAX), requests: Math.max(0, reqTodo.length - QUEUE_MAX), pairs: Math.max(0, pairTodo.length - QUEUE_MAX) },
+    payments, requests, letters, pairs,
+    more: { payments: Math.max(0, payTodo.length - QUEUE_MAX), requests: Math.max(0, reqTodo.length - QUEUE_MAX), letters: Math.max(0, letterTodo.length - QUEUE_MAX), pairs: Math.max(0, pairTodo.length - QUEUE_MAX) },
     linkMinutes: LINK_SECONDS / 60,
   };
 });
@@ -112,6 +119,7 @@ export const adminRobotQueue = onCall(async (req) => {
 export const adminRobotSuggest = onCall(async (req) => {
   const { sid, kind, no, fields, confidence, notes } = req.data || {};
   const { admin } = await asAdmin(req, sid, { full: true, robot: true });
+  if (kind === 'bankletter') return letterSuggest(sid, admin, { no, fields, confidence, notes });
   const isPay = kind === 'payment';
   if (!(isPay ? /^P-\d{4,6}$/ : /^C-\d{4,6}$/).test(String(no || ''))) fail(isPay ? 'Payment not found.' : kind === 'request' ? 'Request not found.' : 'Say what was read: a payment or a request.');
   const clean = cleanSuggest(kind, fields);
@@ -145,6 +153,29 @@ export const adminRobotSuggest = onCall(async (req) => {
   const { idHash, ...shown } = robotRead;
   return { ok: true, no, kind, robotRead: shown, ...(check ? { nameCheck: check.nameCheck.result, held: !!check.hold } : {}), ...(clean.dropped.length ? { dropped: clean.dropped } : {}) };
 });
+
+/**
+ * What was read from a family's bank confirmation letter (2.20.0): the account holder, the bank and the last 4 digits, kept as
+ * bankLetter.robotRead. A help for the admin who fills in the payment (they still open the letter): its account becomes the account
+ * on file, and a holder who is not the claimant or the member is a red flag on the payment. What an admin typed is never replaced.
+ */
+async function letterSuggest(sid, admin, { no, fields, confidence, notes }) {
+  if (!/^C-\d{4,6}$/.test(String(no || ''))) fail('Request not found.');
+  const clean = cleanSuggest('bankletter', fields);
+  const robotRead = { ...clean.fields, confidence: cleanConfidence(confidence), notes: cleanNotes(notes), at: new Date(), robot: admin.robot === true, by: admin.name };
+  const ref = db().doc(`societies/${sid}/requests/${no}`);
+  const again = await db().runTransaction(async (tx) => {
+    const r = (await tx.get(ref)).data();
+    if (!r) fail('Request not found.');
+    if (!LETTER_REQUEST.includes(r.status)) fail(`${no} is ${r.status}: its bank letter is no longer read.`);
+    if (!r.bankLetter || !r.bankLetter.file) fail(`${no} has no bank letter to read.`);
+    if (r.bankLetter.facts) fail(`An admin already typed what ${no}'s bank letter says.`);
+    tx.update(ref, { bankLetter: { ...r.bankLetter, robotRead, changedAt: new Date() } });
+    return !!r.bankLetter.robotRead;
+  });
+  await log(sid, admin, 'Robot read a bank letter', `${no}: ${Object.keys(clean.fields).join(', ')} (${robotRead.confidence})${again ? ', read again' : ''}`);
+  return { ok: true, no, kind: 'bankletter', robotRead, ...(clean.dropped.length ? { dropped: clean.dropped } : {}) };
+}
 
 /**
  * Full admins and the robot: a note on a pair of possible doubles that is open on the Doubles page ({ pair, text, verdict }),

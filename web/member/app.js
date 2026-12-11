@@ -82,7 +82,8 @@ function mask(name) { // "Sipho Mokoena" -> "Sipho M." so a shoulder-glance show
 const PICK = {};
 // Report a death (2.18.0): the certificate is added only after "I checked: the names on the certificate are the same".
 document.querySelectorAll('[data-pick]').forEach((b) => { b.onclick = () => { if (/^rep-/.test(b.dataset.pick) && !namesTicked()) return; $(b.dataset.pick).click(); }; });
-for (const pre of ['pay', 'rep']) for (const id of [pre + '-cam', pre + '-file']) {
+// 'bank' (2.20.0): the optional bank confirmation letter on Report a death, step 3.
+for (const pre of ['pay', 'rep', 'bank']) for (const id of [pre + '-cam', pre + '-file']) {
   $(id).onchange = () => {
     const f = $(id).files && $(id).files[0]; if (!f) return;
     $(id).value = ''; if (pre === 'pay') SHARED = null; usePick(pre, f);
@@ -817,11 +818,11 @@ function repGo(n) {
 const repWho = () => document.querySelector('input[name="rep-person"]:checked');
 function repSummary() {
   const w = repWho(), f = PICK.rep;
-  const rows = [['Who', w ? w.dataset.name : ''], ['Date of death', dodWords()], ['Death certificate', f ? t('Added') : '']];
+  const rows = [['Who', w ? w.dataset.name : ''], ['Date of death', dodWords()], ['Death certificate', f ? t('Added') : ''], ['Bank confirmation letter', PICK.bank ? t('Added') : t('Not added (optional)')]];
   $('rep-sum').innerHTML = rows.map(([k, v]) => `<dt>${esc(t(k))}</dt><dd>${esc(v)}</dd>`).join('');
 }
 function renderReport() {
-  clearPick('rep'); $('rep-ok').checked = false; $('rep-namesok').checked = false;
+  clearPick('rep'); clearPick('bank'); $('rep-ok').checked = false; $('rep-namesok').checked = false;
   document.querySelectorAll('input[name="rep-when"]').forEach((r) => { r.checked = false; });
   $('rep-other').classList.add('hide'); $('rep-dod').value = ''; $('rep-echo').textContent = '';
   const fee = Number(SOC.regFee) > 0 && SOC.regFeeLive !== false && (ME.regFee || {}).status !== 'paid';
@@ -866,6 +867,7 @@ function requestCard(r) {
     .map((x, i) => `<li class="${i + 1 < now ? 'done' : i + 1 === now ? 'now' : ''}"><i></i>${esc(x)}</li>`).join('');
   const due = msOf(r.due), day = (v) => shortDay(v);
   const hint = r.status === 'pending' ? t('Our admins are checking it and will phone you.')
+    : r.status === 'approved' && r.sent > 0 ? '' // part of the money was sent (2.20.0): the lines below say what and when
     : r.status === 'approved' ? (due > Date.now() ? t('Members pay by {date}. An admin will phone you when the money is sent.', { date: day(r.due) }) : t('An admin will phone you when the money is sent.'))
       : r.status === 'paid' ? (r.amount > 0 && msOf(r.paid) ? t('The family received R{amount} on {date}.', { amount: num(r.amount), date: day(r.paid) }) : t('The family has been paid.'))
         : r.status === 'rejected' ? t('Not approved. An admin will contact you to explain.') : t('On hold. An admin will contact you.');
@@ -873,8 +875,41 @@ function requestCard(r) {
   const head = `<div class="trk steps4"><div class="th"><b>${esc(r.no)}</b>${esc(who)}</div>${bad || r.why ? '' : `<ol class="steps">${steps}</ol>`}</div>`;
   if (r.why === 'name-hold') return heldCard(r, who);
   if (r.status === 'rejected' && r.why === 'name') return head + nameMismatchHtml(r);
-  return head + `<p class="hint">${esc(hint)}</p>`;
+  return head + (hint ? `<p class="hint">${esc(hint)}</p>` : '') + sentHtml(r) + letterHtml(r);
 }
+/**
+ * Paid in parts (2.20.0): what was sent so far, when, and the last 4 digits of the account. Never what is still to come: it
+ * depends on what members still pay.
+ */
+function sentHtml(r) {
+  if (!(r.status === 'approved' && r.sent > 0)) return '';
+  return `<p class="hint"><b>${esc(t('R{amount} has been sent to you so far.', { amount: num(r.sent) }))}</b></p>
+    ${msOf(r.sentAt) && r.last4 ? `<p class="hint">${esc(t('Paid on {date} into the account ending {last4}.', { date: shortDay(r.sentAt), last4: r.last4 }))}</p>` : ''}
+    <p class="hint">${esc(t('Members are still contributing. An admin will phone you before the next payment.'))}</p>`;
+}
+/** The bank confirmation letter (2.20.0): optional; it can be added or replaced until the family is paid. */
+function letterHtml(r) {
+  const has = r.letter ? `<p class="hint">${esc(t('Bank confirmation letter added.'))}</p>` : '';
+  if (!r.canLetter) return has;
+  return `${has}<button class="link" type="button" data-rqletter="${esc(r.no)}">${esc(r.letter ? t('Replace the bank letter') : t('Add a bank confirmation letter'))}</button>
+    <input id="rql-${esc(r.no)}" type="file" accept="image/*,application/pdf" class="sr" tabindex="-1" aria-hidden="true" data-rqfile="${esc(r.no)}">
+    <div class="msg err" id="e-rql-${esc(r.no)}" role="alert"></div>`;
+}
+$('rep-mine').addEventListener('click', (ev) => {
+  const b = ev.target.closest('[data-rqletter]'); if (b) $('rql-' + b.dataset.rqletter).click();
+});
+$('rep-mine').addEventListener('change', async (ev) => {
+  const inp = ev.target.closest('[data-rqfile]'); if (!inp) return;
+  const no = inp.dataset.rqfile, f = inp.files && inp.files[0]; if (!f) return;
+  inp.value = '';
+  try {
+    PICK.rql = f;
+    const file = await readFile('rql');
+    delete PICK.rql;
+    await run('memberBankLetter', { rid: rid(), no, file }, 'Sending the letter…');
+    MYREQ = null; await paintMyRequests();
+  } catch (e) { delete PICK.rql; const box = $('e-rql-' + no); if (box) fail('e-rql-' + no, e); }
+});
 /**
  * A request on a name hold (2.18.0, "Names being checked"): gold, not red (a grieving family should not feel accused, and the
  * robot may have misread). The four steps with Received done and Checked held (!), what the rule is in one sentence, both names
@@ -954,8 +989,9 @@ $('b-report').onclick = async () => {
     if (!dod) { repGo(2); return; }
     if (!$('rep-namesok').checked) { repGo(2); namesTicked(); return; }
     const file = await readFile('rep');
-    const r = await run('submitRequest', { rid: rid(), personId: w.value, dateOfDeath: dod, claimant: $('rep-name').value, claimantCell: $('rep-cell').value, consent: $('rep-ok').checked, file }, 'Sending your request…');
-    clearPick('rep');
+    const bankLetter = PICK.bank ? await readFile('bank') : undefined; // optional: a missing letter never stops the request
+    const r = await run('submitRequest', { rid: rid(), personId: w.value, dateOfDeath: dod, claimant: $('rep-name').value, claimantCell: $('rep-cell').value, consent: $('rep-ok').checked, file, ...(bankLetter ? { bankLetter } : {}) }, 'Sending your request…');
+    clearPick('rep'); clearPick('bank');
     done(t('Request received'), t('Request {no} received', { no: r.requestNo }), t('For the late {who}. Membership: {bp}.', { who: w.dataset.name, bp: ME.bp }),
       t('Our admins will check a few details and phone you. Please keep your request number.'));
     ME = null; MYREQ = null; await loadMe();

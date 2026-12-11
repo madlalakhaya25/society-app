@@ -12,7 +12,9 @@ export const CONFIDENCE = ['high', 'medium', 'low'];
 /** The robot's word on a pair of possible doubles (advice only: an admin still decides on the Doubles page). */
 export const VERDICTS = ['same-money', 'both-real', 'unsure'];
 /** The fields the robot may suggest, for each kind of record. Anything else it sends is left out (and named back to it). */
-export const SUGGEST_FIELDS = { payment: ['amount', 'date', 'reference', 'payer'], request: ['idNumber', 'names', 'surname', 'certNo', 'dateOfDeath'] };
+// bankletter (2.20.0): a family's bank confirmation letter, read for the account holder, the bank and the last 4 digits of the
+// account only (never the whole account number).
+export const SUGGEST_FIELDS = { payment: ['amount', 'date', 'reference', 'payer'], request: ['idNumber', 'names', 'surname', 'certNo', 'dateOfDeath'], bankletter: ['holder', 'bank', 'last4'] };
 export const NOTE_MAX = 400;
 export const NOTES_MAX = 300;
 
@@ -50,6 +52,14 @@ export function cleanSuggest(kind, fields) {
     }
     if (given('reference')) { const t = textField(f.reference, 60, 'The reference'); if (t) out.reference = t; }
     if (given('payer')) { const t = textField(f.payer, 60, 'The payer'); if (t) out.payer = t; }
+  } else if (kind === 'bankletter') {
+    if (given('holder')) { const t = textField(f.holder, 80, 'The account holder'); if (t) out.holder = t; }
+    if (given('bank')) { const t = textField(f.bank, 40, 'The bank'); if (t) out.bank = t; }
+    if (given('last4')) {
+      const d = String(f.last4).replace(/\s/g, '');
+      if (!/^\d{4}$/.test(d)) fail('last4 must be the last 4 digits of the account number (never the whole number).');
+      out.last4 = d;
+    }
   } else {
     if (given('idNumber')) {
       id = String(f.idNumber).replace(/[\s-]/g, '');

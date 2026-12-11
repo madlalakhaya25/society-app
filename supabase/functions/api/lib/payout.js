@@ -7,8 +7,18 @@
 //   4. an admin uploads the proof that the family was paid.
 // The money can go straight to the family, or through an admin (only admins are on the society's bank profile, so members
 // never see its balance): the society pays the admin the amount plus their bank fees, the admin pays the family and sends proof.
+//
+// Paying in parts (2.20.0, parts.js has the rules): every payment made since 2.20.0 is a part and goes through exactly the four
+// steps above. Up to two early parts (each at least R2,000, with R300 kept back, each asked for by the family in writing) while
+// members are still contributing, then the final part when collection ends (R15,000 collected, 7 days, or the contribution
+// closed). Only one part waits at a time, and the next can be filled in only once the last one's proof is in. The request stays
+// "approved" until the final part, then becomes "paid" with the total (paidAmount), so everything that reads paidAmount (the
+// thank-you, certificate deletion, reports) works as before. A family paid in one go is simply paid one final part. A payout
+// filled in before 2.20.0 (no part number) is still paid the old way: one payment, out-C-…, the request paid.
 import * as rules from './rules.js';
 import * as ledger from './ledger.js';
+import * as parts from './parts.js';
+import { holderFits } from './names.js';
 import { onCall, fail, db, HttpsError, env } from './core.js';
 import { asAdmin, log } from './adminauth.js';
 import { takeFile, MAX_PAY_BYTES } from './member.js';
@@ -22,14 +32,37 @@ const approversOf = (society) => (Array.isArray(society.payoutApprovers) ? socie
 /** Every approver on the list now has approved this version of the payout. */
 export const allApproved = (payout, approvers) => approvers.length >= MIN_APPROVERS && approvers.every((a) => (payout.approvals || []).some((x) => rules.sameAdmin(x.email, a.email)));
 const cleanText = (v, n) => String(v || '').replace(/\s+/g, ' ').trim().slice(0, n);
+const sha256 = async (buf) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', buf))).map((b) => b.toString(16).padStart(2, '0')).join('');
+/** "part 2", "the final part", or "the payment" (a payout filled in before 2.20.0). */
+const partWords = (p) => (!p || !p.part ? 'the payment' : p.final ? 'the final part' : `part ${p.part}`);
+/** One small record per bank reference and per proof file used for a part (parts.refKey): it can be made only once. */
+const usedRef = (sid, kind, key) => db().doc(`societies/${sid}/private/partrefs/${kind}/${key}`);
 
-/** What a contribution brought in so far: members who have paid it, times the amount. */
+/** What a contribution brought in so far: members who have paid it, times the amount; with the contribution itself. */
 async function collectedFor(sid, callId) {
-  if (!callId) return { members: 0, collected: 0 };
+  if (!callId) return { members: 0, collected: 0, call: null };
   const c = (await db().doc(`societies/${sid}/calls/${callId}`).get()).data() || {};
   const ms = (await db().collection(`societies/${sid}/members`).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data());
   const members = ms.filter((m) => (m.calls || {})[callId]).length;
-  return { members, collected: members * Number(c.amount || 0) };
+  return { members, collected: members * Number(c.amount || 0), call: c };
+}
+/** Where the money stands for a request now: collected, whether collection has ended, and what can be paid (parts.partRoom). */
+function roomFor(r, t, society) {
+  const limit = Number(society.payout || 15000);
+  const end = parts.collectionEnded({ collected: t.collected, limit, open: t.call ? t.call.open !== false : true, openedAt: t.call && t.call.openedAt });
+  return { limit, end, room: parts.partRoom({ collected: t.collected, limit, paid: parts.paidSoFar(r), count: parts.partsOf(r).length, ended: end.ended }) };
+}
+/** Paying is stopped on this request (two full admins: adminPartsStop). */
+const stopped = (r) => !!(r.partsStop && r.partsStop.stopped);
+/** The family's bank letter changed (a new letter, or its details read or typed) after this payout was filled in. */
+const letterChanged = (r, p) => !!(r.bankLetter && rules.toMs(r.bankLetter.changedAt) > rules.toMs(p.preparedAt));
+/** The checks every approval and the paid step make on a waiting payout, besides the approvers themselves. */
+function waitingBlock(r) {
+  const p = r.payout;
+  if (stopped(r)) return 'Further payments to this family are stopped (two full admins). Two full admins can restart them.';
+  if (p.part && parts.callLocked(p)) return 'Locked: the bank account is not the account on file. An admin who did not fill in this payment must first phone the claimant on the number on file and record that they confirmed the account.';
+  if (p.part && letterChanged(r, p)) return 'The family\'s bank confirmation letter changed after this payment was filled in. Fill it in again, so every approver sees the letter as it is now.';
+  return '';
 }
 
 /** Owners: choose who must approve every payout (full admins only, 2 to 5 people). */
@@ -54,24 +87,43 @@ export const adminSetPayoutApprovers = onCall(async (req) => {
   return { ok: true, approvers };
 });
 
-/** A full admin fills in the payout for an approved request. Any earlier approvals of it are cleared. */
+/** Why nothing can be filled in now, in the admin's words (parts.partRoom's why). */
+function roomWords(x, end) {
+  const { room } = x;
+  const when = end.endsMs ? new Date(end.endsMs + 2 * 36e5).toISOString().slice(0, 10) : '';
+  if (room.why === 'max') return `Two parts were already paid. The rest is paid in the final part, when collection ends (R${x.limit} collected, the contribution closed${when ? `, or on ${when}` : ''}).`;
+  if (room.why === 'small') return `R${room.room} can be paid now. A part must be at least R${parts.PART_MIN}. Try again when more members have paid.`;
+  if (room.why === 'nothing' && room.finish) return 'Everything collected was already paid in parts. Use "Finish: the family has received everything" (two full admins).';
+  if (room.why === 'nothing' && room.paid > 0) return 'Everything collected so far was already paid to the family. The next part can be filled in when more members have paid.';
+  return 'Nothing can be paid to the family yet: no contribution has been collected and confirmed.';
+}
+
+/**
+ * A full admin fills in the next payment for an approved request: the next part, or the final part once collection has ended.
+ * Any earlier approvals of it are cleared. ask (an early part): { file, how: 'whatsapp' | 'written', fromCell: true }, the
+ * family's own written ask from the cellphone on file; kept when the same part is filled in again without a new file.
+ */
 export const adminPayoutPrepare = onCall(async (req) => {
-  const { sid, no, amount, paidTo, account, via, fee } = req.data || {};
+  const { sid, no, amount, paidTo, account, via, fee, ask } = req.data || {};
   const { admin, society } = await asAdmin(req, sid, { full: true });
   if (approversOf(society).length < MIN_APPROVERS) fail('The owner must first choose who approves payouts (Admins and PINs).');
   const ref = db().doc(`societies/${sid}/requests/${no}`);
   const r = (await ref.get()).data();
   if (!r) fail('Request not found.');
   if (r.status !== 'approved') fail('Only an approved request can be paid.');
+  if (r.nameHold) fail('Payments are possible only after the death is approved.');
+  if (stopped(r)) fail('Further payments to this family are stopped (two full admins). Two full admins can restart them.');
+  const done = parts.partsOf(r), last = parts.lastPart(r);
+  if (last && !(last.proof && last.proof.file)) fail(`Part ${last.n}'s proof must be uploaded before the next payment is filled in.`);
   const t = await collectedFor(sid, r.callId);
-  const limit = Number(society.payout || 15000), most = Math.min(limit, t.collected);
+  const x = roomFor(r, t, society);
+  if (!x.room.can) fail(roomWords(x, x.end));
   const amt = Number(amount);
-  if (!(amt > 0) || amt !== Math.round(amt)) fail('Type the amount for the family in whole rands.');
-  if (amt > most) fail(`The family can receive at most R${most}: R${t.collected} was collected (limit R${limit}).`);
+  const bad = parts.partAmountError(amt, x.room);
+  if (bad) fail(bad);
   const to = cleanText(paidTo, 80), acc = cleanText(account, 80);
   if (to.length < 3) fail('Type the name of the person who receives the money.');
   if (acc.length < 6) fail('Type the bank and account number the money goes to.');
-  const version = Number((r.payout || {}).version || 0) + 1;
   // Through an admin: the society pays that admin (amount + their bank fees), and the admin pays the family.
   let through = null, feeAmt = 0;
   if (via) {
@@ -81,6 +133,17 @@ export const adminPayoutPrepare = onCall(async (req) => {
     feeAmt = Math.round(Number(fee || 0));
     if (!(feeAmt >= 0 && feeAmt <= 500)) fail('Type the bank fees for the admin: R0 to R500.');
   }
+  const prev = r.payout || null, n = x.room.next, final = x.room.final;
+  // The family's ask (rule 2): needed for an early part, kept from the same part when no new file is sent.
+  let askRec = prev && prev.part === n && prev.ask ? prev.ask : null, askFile = null;
+  if (ask && ask.file) {
+    const how = ask.how === 'written' ? 'written' : ask.how === 'whatsapp' ? 'whatsapp' : '';
+    if (!how) fail('Say how the family asked: on WhatsApp or in writing.');
+    if (ask.fromCell !== true) fail('The family must ask from the cellphone on file (the reporter\'s or the member\'s). Tick the box once you checked the number.');
+    askFile = takeFile(ask.file, MAX_PAY_BYTES, 'The picture of the family\'s ask is too large (3 MB at most). Please use a screenshot.');
+    askRec = { how, by: admin.name, byEmail: admin.email, at: new Date() };
+  }
+  if (!final && !askRec) fail('Add a screenshot of the family\'s ask (WhatsApp or a letter from the cellphone on file). An early part is paid only when the family asks.');
   // Red flags for every approver (checks.js): the payee is not the claimant, member or next of kin; the payee is an admin;
   // the same bank account was used on another request (compared by a peppered hash of its digits, not the number).
   const digits = accountDigits(acc);
@@ -90,27 +153,65 @@ export const adminPayoutPrepare = onCall(async (req) => {
     db().collection(`societies/${sid}/admins`).get().then((q) => q.docs.map((d) => d.data())),
     accountKey ? db().collection(`societies/${sid}/requests`).where('payAccountKey', '==', accountKey).limit(50).get() : null,
   ]);
-  const reused = reusedSnap ? reusedSnap.docs.map((d) => d.data()).filter((x) => x.no !== no && x.status !== 'rejected') : [];
+  const reused = reusedSnap ? reusedSnap.docs.map((d) => d.data()).filter((y) => y.no !== no && y.status !== 'rejected') : [];
   const flags = payeeFlags({ payee: to, request: r, member: mem, admins, reused });
-  // A bank account other than the first one filled in stays marked on the payout (shown to every approver) until it is paid.
-  const prev = r.payout || null;
-  const accountWas = prev ? prev.accountWas || prev.account : '';
-  const payout = { version, amount: amt, paidTo: to, account: acc, via: through, fee: feeAmt, collected: t.collected, contributors: t.members,
-    preparedBy: admin.name, preparedByEmail: admin.email, preparedAt: new Date(), approvals: [], flags,
-    ...(accountWas && accountWas !== acc ? { accountWas, accountChangedBy: prev.account !== acc ? admin.name : prev.accountChangedBy || '' } : {}) };
+  // The account on file (rule 8 and the bank confirmation letter): another account is a red flag, and approval is locked until a
+  // phone call to the claimant is recorded (adminPayoutCall).
+  const change = parts.accountChangeFlag(r, acc, accountKey);
+  if (change) flags.unshift(change);
+  const facts = parts.letterFacts(r);
+  if (facts && facts.holder && !holderFits(facts.holder, [r.claimant, `${mem.name || ''} ${mem.surname || ''}`])) flags.unshift(`Account holder on the bank letter (${facts.holder}) is not the claimant or the member`);
+  // A bank account other than the first one filled in for this part stays marked on it (shown to every approver) until it is paid.
+  const same = prev && prev.part === n ? prev : null;
+  const accountWas = same ? same.accountWas || same.account : '';
+  const version = Math.max(Number(r.payoutVersion || 0), Number((prev || {}).version || 0)) + 1;
+  if (askFile) {
+    askRec.file = `societies/${sid}/requests/${no}/part${n}-ask-${Date.now()}${askFile.ext}`;
+    await env.files.upload(askRec.file, askFile.buf, askFile.type);
+  }
+  const payout = { version, part: n, final, keep: x.room.keep, amount: amt, paidTo: to, account: acc, via: through, fee: feeAmt, collected: t.collected, contributors: t.members,
+    preparedBy: admin.name, preparedByEmail: admin.email, preparedAt: new Date(), approvals: [], flags, ...(askRec ? { ask: askRec } : {}), ...(facts ? {} : { noLetter: true }),
+    ...(change ? { accountChange: change } : {}),
+    ...(accountWas && accountWas !== acc ? { accountWas, accountChangedBy: same.account !== acc ? admin.name : same.accountChangedBy || '' } : {}) };
   await db().runTransaction(async (tx) => {
     const cur = (await tx.get(ref)).data();
     if (cur.status !== 'approved') fail('Another admin already changed this request. Please open it again.');
-    if (Number((cur.payout || {}).version || 0) !== version - 1) fail('Another admin changed this payout. Please open it again.');
-    tx.update(ref, { payout, payAccountKey: accountKey || null });
-    log(sid, admin, r.payout ? 'Changed a payout (approvals start again)' : 'Filled in a payout', `${no} R${amt} to ${to}${prev && prev.account !== acc ? `; bank account changed from ${prev.account} to ${acc}` : ''}${flags.length ? `; flags: ${flags.join('; ')}` : ''}`, tx);
+    if (Number((cur.payout || {}).version || 0) !== Number((prev || {}).version || 0) || parts.partsOf(cur).length !== done.length) fail('Another admin changed this payout. Please open it again.');
+    if (stopped(cur)) fail('Further payments to this family are stopped (two full admins).');
+    tx.update(ref, { payout, payoutVersion: version, payAccountKey: accountKey || null });
+    log(sid, admin, same || (prev && !prev.part) ? 'Changed a payout (approvals start again)' : 'Filled in a payout', `${no} ${partWords(payout)} R${amt} to ${to}${same && same.account !== acc ? `; bank account changed from ${same.account} to ${acc}` : ''}${flags.length ? `; flags: ${flags.join('; ')}` : ''}`, tx);
   });
-  return { ok: true, version, flags };
+  return { ok: true, version, part: n, final, flags, locked: !!change };
+});
+
+/**
+ * Rule 8: the account is not the account on file, so before anyone can approve, a full admin who did not fill in this payment
+ * phones the claimant on the number on file and records what they said. Only "confirmed" unlocks approval; filling the payment
+ * in again asks for a new call.
+ */
+export const adminPayoutCall = onCall(async (req) => {
+  const { sid, no, version, answer, note } = req.data || {};
+  const { admin } = await asAdmin(req, sid, { full: true });
+  if (!parts.CALL_ANSWERS[answer]) fail('Choose what the claimant said.');
+  const said = cleanText(note, 200);
+  if (answer === 'confirmed' && said.length < 3) fail('Write what the claimant said (for example the bank and the last 4 digits they gave).');
+  const ref = db().doc(`societies/${sid}/requests/${no}`);
+  return db().runTransaction(async (tx) => {
+    const r = (await tx.get(ref)).data();
+    if (!r) fail('Request not found.');
+    const p = r.payout;
+    if (r.status !== 'approved' || !p || !p.accountChange) fail('There is no changed bank account to check on this request.');
+    if (Number(p.version) !== Number(version)) fail('The payout was changed. Please open it again.');
+    if (rules.sameAdmin(p.preparedByEmail, admin.email)) fail(`${p.preparedBy} filled in this payment, so a different full admin phones the claimant.`);
+    tx.update(ref, { payout: { ...p, callCheck: { answer, note: said, by: admin.name, byEmail: admin.email, at: new Date() } } });
+    log(sid, admin, 'Phoned the claimant about a changed bank account', `${no} ${partWords(p)}: ${parts.CALL_ANSWERS[answer]}${said ? ` (${said})` : ''}`, tx);
+    return { ok: true, unlocked: answer === 'confirmed' };
+  });
 });
 
 /** An approver agrees to the payout exactly as shown to them (version). */
 export const adminPayoutApprove = onCall(async (req) => {
-  const { sid, no, version } = req.data || {};
+  const { sid, no, version, part } = req.data || {};
   const { admin } = await asAdmin(req, sid, { full: true });
   const society = await checkNoWaitingChange(sid);
   const approvers = approversOf(society);
@@ -120,13 +221,14 @@ export const adminPayoutApprove = onCall(async (req) => {
     const r = (await tx.get(ref)).data();
     if (!r) fail('Request not found.');
     if (r.status !== 'approved' || !r.payout) fail('There is no payout waiting for approval on this request.');
-    if (Number(r.payout.version) !== Number(version)) fail('The payout was changed. Please open it again and check it before you approve.');
+    if (Number(r.payout.version) !== Number(version) || (part != null && Number(r.payout.part || 0) !== Number(part))) fail('The payout was changed. Please open it again and check it before you approve.');
+    const block = waitingBlock(r); if (block) fail(block);
     if ((r.payout.approvals || []).some((x) => rules.sameAdmin(x.email, admin.email))) fail('You already approved this payout.');
     const payout = { ...r.payout, approvals: (r.payout.approvals || []).concat([{ name: admin.name, email: admin.email, at: new Date() }]) };
     const done = allApproved(payout, approvers);
     if (done) payout.agreedAt = new Date();
     tx.update(ref, { payout });
-    log(sid, admin, 'Approved a payout', `${no} R${payout.amount} to ${payout.paidTo}${done ? ' · all approvers agreed' : ''}`, tx);
+    log(sid, admin, 'Approved a payout', `${no} ${partWords(payout)} R${payout.amount} to ${payout.paidTo}${done ? ' · all approvers agreed' : ''}`, tx);
     return { ok: true, agreed: done };
   });
 });
@@ -134,7 +236,7 @@ export const adminPayoutApprove = onCall(async (req) => {
 /** After all approvers agreed, a full admin pays at the bank and records the reference: paid, and in the ledger. */
 export const adminPayoutPaid = onCall(async (req) => {
   const { sid, no, bankRef } = req.data || {};
-  const { admin } = await asAdmin(req, sid, { full: true });
+  const { admin, society: soc0 } = await asAdmin(req, sid, { full: true });
   const society = await checkNoWaitingChange(sid);
   const approvers = approversOf(society);
   const bref = cleanText(bankRef, 60);
@@ -143,42 +245,209 @@ export const adminPayoutPaid = onCall(async (req) => {
   const r0 = (await ref.get()).data();
   if (!r0) fail('Request not found.');
   const callRef = r0.callId ? db().doc(`societies/${sid}/calls/${r0.callId}`) : null;
-  await db().runTransaction(async (tx) => {
+  const key = parts.refKey(bref);
+  const out = await db().runTransaction(async (tx) => {
     const r = (await tx.get(ref)).data();
     if (r.status !== 'approved' || !r.payout) fail('There is no payout to record on this request.');
     if (!allApproved(r.payout, approvers)) fail('Not every approver has approved this payout yet.');
     // Separation of duties: the admin who filled in the payout does not also record it as paid.
     if (rules.sameAdmin(r.payout.preparedByEmail, admin.email)) fail(`${r.payout.preparedBy} filled in this payout, so a different full admin records that it was paid.`);
+    const block = waitingBlock(r); if (block) fail(block);
     const p = r.payout, now = new Date();
     const fee = p.via ? Number(p.fee || 0) : 0;
-    tx.update(ref, { status: 'paid', paidAmount: p.amount, paidTo: p.paidTo, bankRef: bref, collected: p.collected, contributors: p.contributors,
-      paidBy: admin.name, paidByEmail: admin.email, paidAt: now, updatedAt: now, ...(p.via ? { paidVia: p.via, payoutFee: fee } : {}) });
-    if (callRef) tx.update(callRef, { paidAmount: p.amount, collected: p.collected, contributors: p.contributors, paidAt: now, ...(p.via ? { paidVia: p.via } : {}) });
-    tx.create(ledger.ledgerRef(sid, ledger.payoutEntryId(no)), ledger.payoutEntry({ ...r, no }, { amount: p.amount, bankRef: bref, by: admin.name, byEmail: admin.email, at: now }));
-    if (fee > 0) tx.create(ledger.ledgerRef(sid, ledger.payoutFeeEntryId(no)), ledger.payoutFeeEntry({ ...r, no }, { amount: fee, via: p.via.name, by: admin.name, byEmail: admin.email, at: now }));
-    log(sid, admin, 'Paid the family', `${no} R${p.amount} to ${p.paidTo}${p.via ? ` through ${p.via.name} (+ R${fee} bank fees)` : ''} (${bref}); approved by ${(p.approvals || []).map((a) => a.name).join(', ')}`, tx);
+    // The limit again, as it is now (inside the transaction): what was collected and confirmed may have gone down (a payment undone).
+    if (callRef) await tx.get(callRef);
+    const t = await collectedFor(sid, r.callId);
+    const x = roomFor(r, t, { ...soc0, ...society });
+    if (!p.part) {
+      // A payout filled in before 2.20.0: paid the old way, in one go, with the limit checked again.
+      if (p.amount > Math.min(x.limit, t.collected)) fail(`The family can receive at most R${Math.min(x.limit, t.collected)} now: R${t.collected} was collected (limit R${x.limit}). Fill in the payout again.`);
+      tx.update(ref, { status: 'paid', paidAmount: p.amount, paidTo: p.paidTo, bankRef: bref, collected: p.collected, contributors: p.contributors,
+        paidBy: admin.name, paidByEmail: admin.email, paidAt: now, updatedAt: now, ...(p.via ? { paidVia: p.via, payoutFee: fee } : {}) });
+      if (callRef) tx.update(callRef, { paidAmount: p.amount, collected: p.collected, contributors: p.contributors, paidAt: now, ...(p.via ? { paidVia: p.via } : {}) });
+      tx.create(ledger.ledgerRef(sid, ledger.payoutEntryId(no)), ledger.payoutEntry({ ...r, no }, { amount: p.amount, bankRef: bref, by: admin.name, byEmail: admin.email, at: now }));
+      if (fee > 0) tx.create(ledger.ledgerRef(sid, ledger.payoutFeeEntryId(no)), ledger.payoutFeeEntry({ ...r, no }, { amount: fee, via: p.via.name, by: admin.name, byEmail: admin.email, at: now }));
+      log(sid, admin, 'Paid the family', `${no} R${p.amount} to ${p.paidTo}${p.via ? ` through ${p.via.name} (+ R${fee} bank fees)` : ''} (${bref}); approved by ${(p.approvals || []).map((a) => a.name).join(', ')}`, tx);
+      return { part: 0, final: true };
+    }
+    // A part (2.20.0): the next number, the same kind (early or final) as when it was filled in, and the limit again.
+    const done = parts.partsOf(r), n = done.length + 1;
+    if (Number(p.part) !== n) fail('Another admin already recorded this part. Please open the request again.');
+    if (p.final && !x.end.ended) fail(`Collection has not ended any more (R${t.collected} collected and confirmed). Fill in the payment again as a part.`);
+    if (!p.final && n > parts.MAX_PAYMENTS - 1) fail('Two parts were already paid. The rest is the final part.');
+    const room = parts.partRoom({ collected: t.collected, limit: x.limit, paid: parts.paidSoFar(r), count: done.length, ended: !!p.final });
+    const bad = parts.partAmountError(p.amount, room);
+    if (bad) fail(`${bad} Fill in the payment again.`);
+    // The same bank reference is never used for two parts (here, or on any other request).
+    if (done.some((y) => parts.refKey(y.bankRef) === key)) fail(`This bank reference was already used for part ${done.find((y) => parts.refKey(y.bankRef) === key).n}. Type the reference of this payment, as the bank shows it.`);
+    const refDoc = usedRef(sid, 'refs', key), seen = (await tx.get(refDoc)).data();
+    if (seen) fail(`This bank reference was already used for ${seen.no} part ${seen.part}. Type the reference of this payment, as the bank shows it.`);
+    const total = parts.paidSoFar(r) + p.amount;
+    const part = { n, final: !!p.final, amount: p.amount, keep: p.keep || 0, paidTo: p.paidTo, account: p.account, accountKey: r.payAccountKey || '', ...(p.via ? { via: p.via, fee } : {}),
+      bankRef: bref, version: p.version, preparedBy: p.preparedBy, preparedByEmail: p.preparedByEmail, approvals: p.approvals || [], flags: p.flags || [],
+      ...(p.ask ? { ask: p.ask } : {}), ...(p.accountChange ? { accountChange: p.accountChange, callCheck: p.callCheck } : {}),
+      collected: t.collected, contributors: t.members, paidBy: admin.name, paidByEmail: admin.email, paidAt: now };
+    const list = done.concat([part]);
+    tx.create(refDoc, { no, part: n, at: now });
+    tx.create(ledger.ledgerRef(sid, ledger.partEntryId(no, n)), ledger.payoutEntry({ ...r, no }, { amount: p.amount, bankRef: bref, by: admin.name, byEmail: admin.email, at: now, part: { n, final: p.final } }));
+    if (fee > 0) tx.create(ledger.ledgerRef(sid, ledger.partFeeEntryId(no, n)), ledger.payoutFeeEntry({ ...r, no }, { amount: fee, via: p.via.name, by: admin.name, byEmail: admin.email, at: now, part: { n, final: p.final } }));
+    if (p.final) {
+      // The final part: the request is paid with the total, and the contribution gets the same totals (the thank-you unlocks).
+      tx.update(ref, { parts: list, paidSoFar: total, payout: null, status: 'paid', paidAmount: total, paidTo: p.paidTo, bankRef: bref, collected: t.collected, contributors: t.members,
+        paidBy: admin.name, paidByEmail: admin.email, paidAt: now, updatedAt: now, ...(p.via ? { paidVia: p.via, payoutFee: fee } : {}) });
+      if (callRef) tx.update(callRef, { paidSoFar: total, partsPaid: n, paidAmount: total, collected: t.collected, contributors: t.members, paidAt: now, ...(p.via ? { paidVia: p.via } : {}) });
+    } else {
+      // An early part: the request stays approved, and only what was paid so far is written (never paidAmount: no thank-you yet).
+      tx.update(ref, { parts: list, paidSoFar: total, payout: null, updatedAt: now });
+      if (callRef) tx.update(callRef, { paidSoFar: total, partsPaid: n, lastPartAt: now });
+    }
+    log(sid, admin, p.final ? 'Paid the family: final part' : `Paid the family: part ${n}`, `${no} R${p.amount} to ${p.paidTo}${p.via ? ` through ${p.via.name} (+ R${fee} bank fees)` : ''} (${bref}); paid so far R${total}; approved by ${(p.approvals || []).map((a) => a.name).join(', ')}`, tx);
+    return { part: n, final: !!p.final, paidSoFar: total };
   });
-  return { ok: true };
+  return { ok: true, ...out };
 });
 
 /**
- * The proof that the family was paid (from the bank, or from the admin who paid them): kept with the request and the
- * contribution, so the record shows the money reached the family. Can be replaced; every upload is logged.
+ * The proof that the family was paid (from the bank, or from the admin who paid them): kept with the part (2.20.0), and with the
+ * request and the contribution, so the record shows the money reached the family. part: the part number (the last part when not
+ * given). The same proof file is never used for two parts or two requests. Can be replaced; every upload is logged.
  */
 export const adminPayoutProof = onCall(async (req) => {
-  const { sid, no, file } = req.data || {};
+  const { sid, no, file, part } = req.data || {};
   const { admin } = await asAdmin(req, sid, { full: true });
   if (!/^C-\d{4,6}$/.test(String(no || ''))) fail('Request not found.');
   const ref = db().doc(`societies/${sid}/requests/${no}`);
   const r = (await ref.get()).data();
   if (!r) fail('Request not found.');
-  if (r.status !== 'paid') fail('Record that the family has been paid first.');
+  const list = parts.partsOf(r);
+  if (r.status !== 'paid' && !(r.status === 'approved' && list.length)) fail('Record that the family has been paid first.');
+  const n = list.length ? Number(part || list[list.length - 1].n) : 0;
+  if (list.length && !list.some((y) => y.n === n)) fail(`There is no part ${n} on ${no}.`);
   const f = takeFile(file, MAX_PAY_BYTES, 'The file is too large (3 MB at most). Please use a photo or a smaller PDF.');
-  const path = `societies/${sid}/requests/${no}/payout-proof-${Date.now()}${f.ext}`;
+  const hash = await sha256(f.buf);
+  if (list.some((y) => y.proof && y.proof.hash === hash)) fail(`This proof is already on ${list.find((y) => y.proof && y.proof.hash === hash).n === n ? 'this part' : `part ${list.find((y) => y.proof && y.proof.hash === hash).n}`}. Each part needs its own proof from the bank.`);
+  const path = `societies/${sid}/requests/${no}/payout-proof-${n ? `p${n}-` : ''}${Date.now()}${f.ext}`;
   await env.files.upload(path, f.buf, f.type);
-  const proof = { file: path, at: new Date(), by: admin.name, byEmail: admin.email };
-  await ref.update({ payoutProof: proof });
-  if (r.callId) await db().doc(`societies/${sid}/calls/${r.callId}`).update({ payoutProof: proof });
-  await log(sid, admin, r.payoutProof ? 'Replaced the proof the family was paid' : 'Added the proof the family was paid', `${no}${r.callId ? ' ' + r.callId : ''}`);
-  return { ok: true, file: path };
+  const proof = { file: path, hash, at: new Date(), by: admin.name, byEmail: admin.email };
+  const callRef = r.callId ? db().doc(`societies/${sid}/calls/${r.callId}`) : null;
+  const hashDoc = usedRef(sid, 'proofs', hash);
+  await db().runTransaction(async (tx) => {
+    const cur = (await tx.get(ref)).data();
+    const seen = (await tx.get(hashDoc)).data();
+    if (seen) fail(`This proof file was already used for ${seen.no}${seen.part ? ` part ${seen.part}` : ''}. Each payment needs its own proof from the bank.`);
+    tx.create(hashDoc, { no, part: n, at: proof.at });
+    const now = parts.partsOf(cur);
+    if (now.length) {
+      const was = now.find((y) => y.n === n);
+      const next = now.map((y) => (y.n === n ? { ...y, proof, ...(y.proof ? { proofsBefore: (y.proofsBefore || []).concat([y.proof]).slice(-5) } : {}) } : y));
+      const isLast = n === now[now.length - 1].n;
+      tx.update(ref, { parts: next, ...(isLast ? { payoutProof: proof } : {}) });
+      if (callRef && isLast) tx.update(callRef, { payoutProof: proof });
+      log(sid, admin, was && was.proof ? `Replaced the proof for part ${n}` : `Added the proof for part ${n}`, `${no}${r.callId ? ' ' + r.callId : ''}`, tx);
+    } else {
+      tx.update(ref, { payoutProof: proof });
+      if (callRef) tx.update(callRef, { payoutProof: proof });
+      log(sid, admin, r.payoutProof ? 'Replaced the proof the family was paid' : 'Added the proof the family was paid', `${no}${r.callId ? ' ' + r.callId : ''}`, tx);
+    }
+  });
+  return { ok: true, file: path, part: n };
+});
+
+/**
+ * Collection ended and everything collected was already paid in parts (only when a payment was undone after the parts): there is
+ * nothing left to send, so the request is closed at R0 and the thank-you unlocks. Two full admins: the first asks, a different
+ * one confirms. No bank payment and no ledger entry (each part has its own).
+ */
+export const adminPayoutFinish = onCall(async (req) => {
+  const { sid, no } = req.data || {};
+  const { admin, society } = await asAdmin(req, sid, { full: true });
+  const ref = db().doc(`societies/${sid}/requests/${no}`);
+  const r0 = (await ref.get()).data();
+  if (!r0) fail('Request not found.');
+  const t = await collectedFor(sid, r0.callId);
+  const x = roomFor(r0, t, society);
+  if (r0.status !== 'approved' || !x.room.finish) fail('There is still money to pay to this family: fill in the final part instead.');
+  const last = parts.lastPart(r0);
+  if (r0.payout) fail('A payment is still waiting on this request.');
+  if (last && !(last.proof && last.proof.file)) fail(`Part ${last.n}'s proof must be uploaded first.`);
+  const callRef = r0.callId ? db().doc(`societies/${sid}/calls/${r0.callId}`) : null;
+  return db().runTransaction(async (tx) => {
+    const r = (await tx.get(ref)).data();
+    if (r.status !== 'approved' || parts.partsOf(r).length !== parts.partsOf(r0).length) fail('Another admin changed this request. Please open it again.');
+    const ask = r.finishAsk;
+    if (!ask) {
+      tx.update(ref, { finishAsk: { by: admin.name, byEmail: admin.email, at: new Date() } });
+      log(sid, admin, 'Asked to finish paying the family', `${no}: everything collected was paid in parts (R${parts.paidSoFar(r)})`, tx);
+      return { ok: true, asked: true };
+    }
+    if (rules.sameAdmin(ask.byEmail, admin.email)) fail('You asked for this. A different full admin must confirm it.');
+    const total = parts.paidSoFar(r), now = new Date();
+    tx.update(ref, { status: 'paid', paidAmount: total, paidAt: now, collected: t.collected, contributors: t.members, finishAsk: null, finished: { ...ask, confirmedBy: admin.name, confirmedByEmail: admin.email, at: now }, updatedAt: now });
+    if (callRef) tx.update(callRef, { paidAmount: total, paidSoFar: total, collected: t.collected, contributors: t.members, paidAt: now });
+    log(sid, admin, 'Finished paying the family', `${no}: R${total} in ${parts.partsOf(r).length} parts; asked by ${ask.by}`, tx);
+    return { ok: true, finished: true };
+  });
+});
+
+/**
+ * "Stop further payments" (after a part was paid, when the family disputes who should receive the money or a doubt is found): two
+ * full admins stop them, and two full admins restart them. op: 'stop' (ask, or confirm a stop another admin asked for), 'restart'
+ * (the same, to restart), 'cancel' (take back an ask). While stopped nothing can be filled in, approved or paid.
+ */
+export const adminPartsStop = onCall(async (req) => {
+  const { sid, no, op, reason } = req.data || {};
+  const { admin } = await asAdmin(req, sid, { full: true });
+  if (!['stop', 'restart', 'cancel'].includes(op)) fail('Choose what to do.');
+  const why = cleanText(reason, 200);
+  const ref = db().doc(`societies/${sid}/requests/${no}`);
+  return db().runTransaction(async (tx) => {
+    const r = (await tx.get(ref)).data();
+    if (!r) fail('Request not found.');
+    if (r.status !== 'approved' || !parts.partsOf(r).length) fail('Payments can be stopped only after part 1 was paid, while the request is still open.');
+    const s = r.partsStop || {}, ask = s.ask || null;
+    if (op === 'cancel') {
+      if (!ask) fail('Nothing was asked.');
+      tx.update(ref, { partsStop: { ...s, ask: null } });
+      log(sid, admin, 'Took back an ask to stop or restart payments', no, tx);
+      return { ok: true };
+    }
+    const want = op === 'stop';
+    if (want === !!s.stopped) fail(want ? 'Further payments are already stopped.' : 'Payments are not stopped.');
+    if (!ask || ask.op !== op) {
+      if (why.length < 3) fail(want ? 'Say why further payments should stop.' : 'Say why payments can start again.');
+      tx.update(ref, { partsStop: { ...s, ask: { op, reason: why, by: admin.name, byEmail: admin.email, at: new Date() } } });
+      log(sid, admin, want ? 'Asked to stop further payments' : 'Asked to restart payments', `${no}: ${why}`, tx);
+      return { ok: true, asked: true };
+    }
+    if (rules.sameAdmin(ask.byEmail, admin.email)) fail('You asked for this. A different full admin must confirm it.');
+    const done = { ...ask, confirmedBy: admin.name, confirmedByEmail: admin.email, confirmedAt: new Date() };
+    tx.update(ref, { partsStop: { stopped: want, ask: null, last: done, history: (s.history || []).concat([done]).slice(-10) } });
+    log(sid, admin, want ? 'Stopped further payments' : 'Restarted payments', `${no}: ${ask.reason}; asked by ${ask.by}`, tx);
+    return { ok: true, stopped: want };
+  });
+});
+
+/**
+ * The family's bank confirmation letter (2.20.0): a full admin types what it says (the account holder, the bank, the last 4
+ * digits of the account), when the robot has not read it or read it wrongly. Only the last 4 digits are kept. What an admin types
+ * wins over the robot's read. The letter's account becomes the account on file for every part (parts.accountOnFile).
+ */
+export const adminBankLetterFacts = onCall(async (req) => {
+  const { sid, no, holder, bank, last4 } = req.data || {};
+  const { admin } = await asAdmin(req, sid, { full: true });
+  const h = cleanText(holder, 80), b = cleanText(bank, 40), d = String(last4 || '').replace(/\D/g, '');
+  if (h.length < 3) fail('Type the account holder\'s name as it is on the letter.');
+  if (b.length < 2) fail('Type the bank\'s name.');
+  if (d.length !== 4) fail('Type the last 4 digits of the account number.');
+  const ref = db().doc(`societies/${sid}/requests/${no}`);
+  return db().runTransaction(async (tx) => {
+    const r = (await tx.get(ref)).data();
+    if (!r) fail('Request not found.');
+    if (!r.bankLetter || !r.bankLetter.file) fail('There is no bank confirmation letter on this request.');
+    if (!['pending', 'approved', 'disputed'].includes(r.status)) fail(`${no} is ${r.status}: the letter can no longer change.`);
+    const now = new Date();
+    tx.update(ref, { bankLetter: { ...r.bankLetter, facts: { holder: h, bank: b, last4: d, by: admin.name, byEmail: admin.email, at: now }, changedAt: now } });
+    log(sid, admin, 'Typed the bank letter\'s details', `${no}: ${b} ••••${d}`, tx);
+    return { ok: true };
+  });
 });

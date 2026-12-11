@@ -17,6 +17,16 @@ Check the source when it matters: the app's code (`supabase/functions/api/lib/`)
   Draft 2 adds: one reminder, then removal after 7 days unpaid. Draft 2 still says the society aims to pay the family within 2 days of approval (3.4); check with the owner before repeating that. Treat removal as draft, not practice.
 - The family receives **up to R15,000** (`payout.js`: at most min(limit, collected)). If fewer members pay, the family receives
   what was collected. Anything above R15,000 goes to the society fund.
+- **Paying in parts** (2.20.0, the owner's rules of 11 Dec 2026): the family may ask (on WhatsApp or in writing, from the cellphone on
+  file) for what has come in so far. At most 3 payments for a death: two early parts (each at least R2,000, with R300 kept back) and
+  the final part when collection ends (R15,000 reached, 7 days after the contribution opened, or a full admin closed it). Never more
+  than R15,000 in all, never more than what was collected and confirmed, no top-up from the fund, no part paid to an undertaker.
+  Every part goes through the same steps (filled in, every approver approves, a different full admin pays, the bank's proof). The
+  family sees "R… has been sent to you so far. Members are still contributing.", the date and the last 4 digits of the account,
+  never an amount still to come. Paying everything at once after collection ends stays the normal way. The thank-you post and picture
+  come only after the final part, with the total. Progress posts always show everything collected, never less a part.
+- **Bank confirmation letter** (2.20.0): optional when reporting a death (or added later on Your requests until the family is paid).
+  It helps the admins pay the right account; a missing letter never stops a request (the admins phone the family instead).
 - Up to **15 people** on one membership (the member plus 14), any age, **no health questions**.
 - **The next of kin is supported too**, the same as a dependant (the owner, 10 Dec 2026). **One entry per person**: the next of kin is
   never listed again as a dependant. Since 2.19.0 the app refuses a person whose name and surname are already on the same list (or

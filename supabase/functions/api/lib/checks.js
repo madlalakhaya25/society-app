@@ -67,11 +67,23 @@ export function payeeFlags({ payee, request, member, admins, reused }) {
   return out;
 }
 
-/** Paid through an admin, and the proof that the family was paid is still missing after this many days. */
+/**
+ * Paid through an admin, and the proof that the family was paid is still missing after this many days. 2.20.0: every part paid
+ * to a family counts (approved requests while parts are paid, and paid ones), each with its own proof; a request paid in one go
+ * before 2.20.0 is checked as before. part: the part number (0 for a request paid in one go).
+ */
 export const ONWARD_DAYS = 7;
 export function onwardLate(requests, now = Date.now()) {
-  return (requests || []).filter((r) => r.status === 'paid' && r.paidVia && !r.payoutProof && toMs(r.paidAt) && now - toMs(r.paidAt) > ONWARD_DAYS * DAY)
-    .map((r) => ({ no: r.no, via: r.paidVia.name, paidAt: saDay(toMs(r.paidAt)), amount: Number(r.paidAmount || 0) }));
+  const late = (at) => toMs(at) && now - toMs(at) > ONWARD_DAYS * DAY;
+  const out = [];
+  for (const r of requests || []) {
+    const list = Array.isArray(r.parts) ? r.parts.filter((p) => p && Number(p.amount) > 0) : [];
+    if (list.length) {
+      if (r.status !== 'paid' && r.status !== 'approved') continue;
+      for (const p of list) if (p.via && !(p.proof && p.proof.file) && late(p.paidAt)) out.push({ no: r.no, part: p.n, final: !!p.final, via: p.via.name, paidAt: saDay(toMs(p.paidAt)), amount: Number(p.amount || 0) });
+    } else if (r.status === 'paid' && r.paidVia && !r.payoutProof && late(r.paidAt)) out.push({ no: r.no, part: 0, via: r.paidVia.name, paidAt: saDay(toMs(r.paidAt)), amount: Number(r.paidAmount || 0) });
+  }
+  return out;
 }
 
 /* ---------------- claims ---------------- */

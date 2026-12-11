@@ -131,12 +131,12 @@ test('support request: approve opens a contribution; a different admin pays; the
   assert.match(await errOf(B.call('adminUpdateRequest', { sid: SID, no: requestNo, status: 'paid', bankRef: 'X1', paidAmount: 10 })), /Pay the family/, 'paying goes through the approvers now');
   assert.match(await errOf(A.call('adminPayoutPrepare', { sid: SID, no: requestNo, amount: 10, paidTo: 'Thandi Testone', account: 'Capitec 1234567890' })), /choose who approves/);
   await A.call('adminSetPayoutApprovers', { sid: SID, emails: [EMAIL.a, EMAIL.b] });
-  assert.match(await errOf(A.call('adminPayoutPrepare', { sid: SID, no: requestNo, amount: 10, paidTo: 'Thandi Testone', account: 'Capitec 1234567890' })), /at most R0/, 'nothing collected yet, nothing to pay');
+  assert.match(await errOf(A.call('adminPayoutPrepare', { sid: SID, no: requestNo, amount: 10, paidTo: 'Thandi Testone', account: 'Capitec 1234567890' })), /Nothing can be paid to the family yet/, 'nothing collected yet, nothing to pay');
 
   // A member who has not paid registration does not owe the contribution, so is not put on hold (same rule as the admin counts).
   await seed({ [`societies/${SID}/members/BP-0090`]: { bp: 'BP-0090', name: 'Unpaid', surname: 'Testreg', cell: '0830000090', status: 'active', joinedAt: new Date('2026-10-01'), regFee: { status: 'unpaid', due: new Date(Date.now() + 5 * 864e5) }, calls: {}, family: [] } });
-  // 5 days later (it opened 6 days ago and was due an hour ago).
-  await seed({ [`societies/${SID}/calls/${callId}`]: { openedAt: new Date(Date.now() - 6 * 864e5), due: new Date(Date.now() - 36e5) } }, true);
+  // Later: it was due an hour ago, and it opened 8 days ago, so collection has ended (2.20.0: 7 days) and the family is paid at once.
+  await seed({ [`societies/${SID}/calls/${callId}`]: { openedAt: new Date(Date.now() - 8 * 864e5), due: new Date(Date.now() - 36e5) } }, true);
   assert.strictEqual((await A.call('adminRunHoldCheck', { sid: SID })).onHold, 1);
   assert.ok((await readDoc(`societies/${SID}/members/BP-0001`)).onHold);
   assert.ok(!(await readDoc(`societies/${SID}/members/BP-0090`)).onHold, 'registration not paid: not on hold');

@@ -9,6 +9,7 @@ import { deathNotice, progressCard, thanksCard, thanksAmount, sharePicture, fami
 import { S, $, sp, full } from './state.js';
 import { toast, view, back, backMore, backMoney, twoStep, run, samsungNet, chromeLink } from './shell.js';
 import { callsView, plural } from './calls.js';
+import { thanksReady } from './parts.js';
 
 /* ---------- Pictures to share on WhatsApp: death notice and contribution progress (drawn on this phone, cards.js) ---------- */
 const MOTTO = () => (S.soc.motto != null ? S.soc.motto : 'Izandla Ziyagezana');
@@ -90,6 +91,8 @@ export async function thanksView(id) {
     first = !!c && !all.some((x) => x.id !== id && ms(x.openedAt) < ms(c.openedAt));
   } catch (e) { toast(e.message, 'err'); }
   if (!c) return;
+  // 2.20.0: only once the family has received everything (the final part, or the one payment). Before, an empty amount showed the limit.
+  if (!thanksReady(c)) { toast('The thank-you picture can be made once the family has received the money (after the final part).', 'err'); return callsView(); }
   const limit = Number(S.soc.payout || 15000), amount0 = thanksAmount(c.paidAmount, limit);
   const data = () => ({ society: S.soc.name || SOCIETY_NAME, motto: MOTTO(), id, person: $('th-p').value.trim(), amount: Math.min(Number($('th-a').value) || amount0, limit || Infinity), first: $('th-1').checked, from: $('th-f').value.trim() });
   const box = pictureBox(() => `${id} thank you`, () => thanksCard(data()));

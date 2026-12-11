@@ -91,7 +91,9 @@ export function calls(list, callDocs, society, { owing }) {
   const out = {};
   for (const c of callDocs) {
     const owe = liable[c.id].filter((e) => !paidCall(e, c.id));
-    const r = { liable: liable[c.id].length, done: liable[c.id].length - owe.length, oweN: owe.length, collected: list.filter((e) => paidCall(e, c.id)).length };
+    // open and openedMs (2.20.0): when collection ends for paying a family in parts (7 days after it opened, or closed).
+    const r = { liable: liable[c.id].length, done: liable[c.id].length - owe.length, oweN: owe.length, collected: list.filter((e) => paidCall(e, c.id)).length,
+      open: c.open !== false, openedMs: rules.toMs(c.openedAt) };
     if (owing) {
       r.owe = owe.map((e) => ({ ...pub(e), owes: openOldest.filter((x) => !paidCall(e, x.id) && liable[x.id].some((y) => y.bp === e.bp)).map((x) => x.id) }));
       if (!c.open) {

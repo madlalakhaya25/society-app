@@ -211,7 +211,7 @@ document.addEventListener('click', (ev) => {
   if (d.rmdup) return removeListed(d.rmdup);
   if (d.merge != null) return mergeTwice(Number(d.merge));
   if (d.filter != null) { S.filter = S.filter === d.filter ? '' : d.filter; return findView($('fq') ? $('fq').value : ''); }
-  if (d.pp != null || d.pap != null || d.ppd != null) return payoutAct(d, t);
+  if (d.pp != null || d.pap != null || d.ppd != null || d.pcallrec != null || d.pstop != null || d.pfinish != null || d.bletter != null) return payoutAct(d, t);
   if (d.readproof != null) { phoneClaim(S.todo && S.todo.payments[Number(d.readproof)]); return readProofFor(Number(d.readproof), t); }
   if (d.notice != null) { const x = S.todo.requests[Number(d.notice)]; if (x) { pushNav({ v: 'picture' }); deathNoticeView(x); } return; }
   if (d.prog) { pushNav({ v: 'picture' }); return progressView(d.prog, Number(d.got) || 0); }
@@ -236,7 +236,9 @@ document.addEventListener('click', (ev) => {
   if (d.pproof) {
     const f = $('ppf-' + d.pcall) && $('ppf-' + d.pcall).files[0];
     if (!f) return toast('Choose the proof of payment first.');
-    return fileForUpload(f).then((file) => run('adminPayoutProof', { no: d.pproof, file }, 'Saving…')).then(() => { toast('Proof saved.'); callsView(); }, (e) => toast(e.message, 'err'));
+    // 2.20.0: a part's proof (data-ppart) is added on the request under To do, and the page goes back there.
+    const part = Number(d.ppart) || undefined;
+    return fileForUpload(f).then((file) => run('adminPayoutProof', { no: d.pproof, file, ...(part ? { part } : {}) }, 'Saving…')).then(() => { toast('Proof saved.'); return d.pfrom === 'todo' ? loadTodo().then(() => todoView('requests')) : callsView(); }, (e) => toast(e.message, 'err'));
   }
   if (d.req != null) {
     const i = Number(d.req), x = S.todo.requests[i], v = (id) => ($(id + i) ? $(id + i).value : undefined);
