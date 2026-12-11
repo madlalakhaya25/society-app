@@ -53,7 +53,7 @@ function callCard(c, x, owe, liableN) {
       <p class="muted" style="margin:8px 0 0">${R(done * c.amount)} of ${R(total * c.amount)}${c.due ? ` · due ${esc(fmtWhen(c.due))}` : ''}</p>
       ${noProof ? `<p class="msg warn">${c.paidVia ? `The family was paid through ${esc(c.paidVia.name)}: their proof is still missing.` : 'The family was paid: add the bank\'s proof.'}</p>` : ''}
       <details class="ccmore"><summary class="btn alt">See who still owes</summary>`
-    : `<details class="card fold"><summary><span class="fold-t"><h2>${esc(c.id)} · ${esc(nameCase(c.person))}</h2> <span class="chip ${noProof ? 'warn' : 'ok'}">${noProof ? 'No proof yet' : 'Closed'}</span></span></summary>
+    : `<details class="card fold"><summary><span class="fold-t"><h2>${esc(c.id)} · ${esc(nameCase(c.person))}</h2> <span class="chip ${noProof ? 'warn' : 'ok'}" data-desc>${noProof ? 'No proof yet' : 'Closed'}</span></span></summary>
       <div class="ring-row">${ring(pct)}<div><div class="big">${done} <small>of ${total} members have contributed</small></div><div class="muted">${R(done * c.amount)} of ${R(total * c.amount)}</div></div></div>`;
   return `${top}
       <div class="clist">
