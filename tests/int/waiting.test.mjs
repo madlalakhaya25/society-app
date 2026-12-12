@@ -31,7 +31,8 @@ test.before(async () => {
     [`societies/${SID}/admins/${E.b}`]: { email: E.b, name: 'Admin B', role: 'full', popia: { version: '1' } },
     [`societies/${SID}/admins/${E.l}`]: { email: E.l, name: 'Admin L', role: 'limited', popia: { version: '1' } },
     // A grandparent who listed a newborn grandchild, and the baby's parent.
-    [`societies/${SID}/members/BP-0001`]: member(1, [nok(1), { id: 'g1', name: 'Lwazi Waittest', role: 'dependent', relationship: 'Grandchild', addedAt: ago(5) }]),
+    [`societies/${SID}/members/BP-0001`]: member(1, [nok(1), { id: 'g1', name: 'Lwazi Waittest', role: 'dependent', relationship: 'Grandchild', addedAt: ago(5) },
+      { id: 'm1', name: 'Mandla Waittest', role: 'dependent', relationship: 'Sibling', addedAt: OLD }]),
     [`societies/${SID}/members/BP-0002`]: member(2, [nok(2), { id: 't2', name: 'Thandi Waittest', role: 'dependent', relationship: 'Child', addedAt: OLD }]),
     // Two new people since the start date already: the limit is reached.
     [`societies/${SID}/members/BP-0003`]: member(3, [nok(3), { id: 's3', name: 'Lindiwe Waittest', role: 'dependent', relationship: 'Sibling', addedAt: ago(10) },
@@ -89,12 +90,12 @@ test('a new main member who died in the wait: the request cannot be approved, an
 });
 
 test('the same person on a second member\'s list: allowed, marked with the day of the other listing (never which member)', async () => {
-  const r = await A.call('adminFamily', { sid: SID, bp: 'BP-0005', op: 'add', person: { name: 'Zanele1', surname: 'Waittest', relationship: 'Cousin' } });
+  const r = await A.call('adminFamily', { sid: SID, bp: 'BP-0005', op: 'add', person: { name: 'Mandla', surname: 'Waittest', relationship: 'Cousin' } });
   await B.call('adminDecideApproval', { sid: SID, id: r.approvalId, approve: true });
-  const z = (await fam('BP-0005')).family.find((p) => p.name === 'Zanele1 Waittest');
+  const z = (await fam('BP-0005')).family.find((p) => p.name === 'Mandla Waittest');
   assert.deepStrictEqual(z.alsoOn, { since: '2026-10-01' });
   // "Not the same person" (2.19.0) takes the mark away.
-  await A.call('adminNotDuplicate', { sid: SID, key: [`BP-0001:k1`, `BP-0005:${z.id}`].sort().join('~') });
+  await A.call('adminNotDuplicate', { sid: SID, key: [`BP-0001:m1`, `BP-0005:${z.id}`].sort().join('~') });
   assert.strictEqual((await fam('BP-0005')).family.find((p) => p.id === z.id).alsoOn, undefined);
 });
 
