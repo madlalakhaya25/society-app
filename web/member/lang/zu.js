@@ -614,4 +614,9 @@ export default {
   "Approved. Part of the money has been sent. Members are still contributing.": "Kuvunyiwe. Ingxenye yemali isithunyelwe. Amalungu asanikela.",
   // 2.20.1: collection ended and money was sent (an amount held back is never promised). DRAFT for first-language review.
   "Approved. Money has been sent.": "Kuvunyiwe. Imali isithunyelwe.",
+  // 2.21.0: the waiting period for new people on a family list. DRAFT for first-language review.
+  "Supported from {date}": "Uyasizwa kusukela ngo-{date}",
+  "New people are supported {days} days after they are added.": "Abantu abasha basizwa ngemuva kwezinsuku ezingu-{days} befakiwe ohlwini.",
+  "{name} is supported from {date}. New people are supported {days} days after they are added to a family list. A death before that date cannot be supported. If you have questions, WhatsApp an admin.": "U-{name} uyasizwa kusukela ngo-{date}. Abantu abasha basizwa ngemuva kwezinsuku ezingu-{days} befakiwe ohlwini lomndeni. Ukufa okwenzeke ngaphambi kwalolo suku akunakusizwa. Uma unemibuzo, bhalela umphathi ku-WhatsApp.",
+  "You have already added 2 new people in the last 12 months. To add more, please speak to an admin.": "Usufake abantu abasha aba-2 ezinyangeni eziyi-12 ezedlule. Ukuze ufake abanye, sicela ukhulume nomphathi.",
 };

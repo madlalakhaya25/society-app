@@ -20,7 +20,8 @@ export function sameOnList(name, family, waiting = [], exceptId = '') {
   if (!k) return null;
   const p = (family || []).find((x) => x && !x.deceasedAt && x.id !== exceptId && personKey(x.name) === k);
   if (p) return { where: 'list', name: p.name, role: p.role, id: p.id };
-  const a = (waiting || []).find((x) => x && x.kind === 'add' && x.person && personKey(x.person.name) === k);
+  // 2.21.0: a person waiting to replace someone (a name change that is not a spelling fix) is waiting to be added too.
+  const a = (waiting || []).find((x) => x && ['add', 'replace'].includes(x.kind) && x.person && personKey(x.person.name) === k);
   if (a) return { where: 'waiting', name: a.person.name, role: a.person.role, id: a.id };
   return null;
 }
@@ -47,6 +48,14 @@ export function refuseMember(name, found) {
   if (found.where === 'waiting') fail(`${name} is already waiting for approval, so there is no need to add them again.`);
   if (found.role === 'next-of-kin') fail(`${name} is already on your family list. Your next of kin is supported too, so there is no need to add them again.`);
   fail(`${name} is already on your family list, so there is no need to add them again.`);
+}
+
+/**
+ * 2.21.0: a member may add at most 2 new people in 12 months (waiting.js MAX_NEW) without two full admins and a written reason,
+ * which only admins can give. Members are told kindly to speak to an admin.
+ */
+export function refuseMemberLimit() {
+  fail('You have already added 2 new people in the last 12 months. To add more, please speak to an admin.');
 }
 
 /** The same, for an admin (English only). bp: the member. */

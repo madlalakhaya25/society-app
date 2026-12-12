@@ -26,6 +26,7 @@ export function moved(v, who = {}) {
   if (v === 'deposits') return full ? { v: 'reconcile', at: 'deposits' } : { v: 'todo' };
   if (v === 'report') return full ? { v: 'ledger', mode: 'month' } : { v: 'todo' };
   if (v === 'money') return { v: 'calls' };
+  if (v === 'waiting' && !who.super) return { v: 'more' }; // 2.21.0: the start of the waiting period is for super admins
   if (['quick', 'reconcile', 'ledger', 'add', 'tools', 'helpcell'].includes(v) && !full) return { v: v === 'add' ? 'find' : v === 'tools' || v === 'helpcell' ? 'more' : 'todo' }; // money and repair screens are for full admins
   return { v };
 }
@@ -34,7 +35,7 @@ export function moved(v, who = {}) {
 export const NAV_GROUP = {
   todo: 'todo', find: 'find', add: 'find', member: 'find',
   calls: 'calls', quick: 'calls', reconcile: 'calls', ledger: 'calls',
-  more: 'more', how: 'more', log: 'more', pin: 'more', look: 'more', notice: 'more', helpcell: 'more', admins: 'more', popiastats: 'more', usage: 'more', tools: 'more',
+  more: 'more', how: 'more', log: 'more', pin: 'more', look: 'more', notice: 'more', helpcell: 'more', waiting: 'more', admins: 'more', popiastats: 'more', usage: 'more', tools: 'more',
 };
 
 /**

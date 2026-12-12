@@ -10,6 +10,7 @@ import { SOCIETY_NAME } from './config.js';
 import { readProof, compare, slipNote } from './proofread.js';
 import { robotPayLine, robotPayDiffs, robotReqFill, robotIdLine, robotReqDiffs, idHashFor, nameCheckLines, nameHoldView, VERDICT } from './robotread.js';
 import { nameWords } from './names.js';
+import { waitOn, newbornNoWait, WAIT_DAYS, NEWBORN_DAYS, MAX_NEW } from './waiting.js';
 import { planHtml, sourceText } from './record.js';
 import { S, $, full, superAdmin } from './state.js';
 import { icon } from './ui.js';
@@ -337,7 +338,7 @@ export function dismissCode(i) {
 /** How long the member's family list would be once this change (and the ones before it for the same member) is approved. */
 function listAfter(x, i) {
   const e = (S.brief || {})[x.bp]; if (!e) return null;
-  const step = (y) => (y.kind === 'remove' || y.kind === 'merge' ? -1 : y.kind === 'fix' ? 0 : 1); // a merge takes one entry off (2.19.0)
+  const step = (y) => (y.kind === 'remove' || y.kind === 'merge' || y.kind === 'move' ? -1 : y.kind === 'fix' || y.kind === 'replace' ? 0 : 1); // a merge takes one entry off (2.19.0); a move off this list, a replacement swaps one (2.21.0)
   const before = (S.todo.approvals || []).slice(0, i).filter((y) => y.bp === x.bp).reduce((a, y) => a + step(y), 0);
   return Math.max(0, Number(e.fam || 0) + before + step(x));
 }
@@ -359,9 +360,32 @@ export function appCard(x, i) {
     <p class="muted">The same person is on the list twice. The next of kin is covered too, so the dependant entry is removed; the next of kin keeps its cellphone and the earlier date added. A different full admin approves it.</p>
     <button class="btn bad" type="button" data-app="${i}" data-ok="0">Reject</button>${swipe('app', i, '1', 'Slide to approve')}</div>`;
   }
-  return `<div class="card"><h2 style="margin-top:0">${esc(x.person.name)}</h2>
-    ${kv([['Member', x.bp + ' · ' + x.member], ['Relationship', x.person.relationship], ['As', x.person.role === 'next-of-kin' ? 'Next of kin' : 'Dependant'], ...(x.person.cell ? [['Cellphone', x.person.cell]] : []), ['Keyed in by', x.keyedBy], ['Sent', fmtWhen(x.submittedAt)], ...(n ? [['List after', `${n} of 14${n > 14 ? ' (too many: the list holds 14)' : ''}`]] : [])])}
+  // 2.21.0: a different person in the place of one listed (a name change that is not a spelling fix): a new date.
+  if (x.kind === 'replace') return `<div class="card"><h2 style="margin-top:0">New person: ${esc(x.person.name)}</h2>
+    ${kv([['Member', x.bp + ' · ' + x.member], ['In place of', `${x.from}${x.fromAddedAt ? ' (on the list since ' + fmtDate(x.fromAddedAt) + ')' : ''}`], ['Relationship', x.person.relationship || ''], ...waitKv(x), ...(x.reason ? [['Why', x.reason]] : []), ['Asked by', x.keyedBy], ['Sent', fmtWhen(x.submittedAt)]])}
+    <p class="muted">Every first name is different, so this is another person, not a spelling fix. ${esc(x.from)} leaves the list (kept under Removed), and ${esc(x.person.name)} is added with today's date.</p>
     <button class="btn bad" type="button" data-app="${i}" data-ok="0">Reject</button>${swipe('app', i, '1', 'Slide to approve')}</div>`;
+  // 2.21.0: a baby moved to a parent's list. A different full admin approves; both lists change together.
+  if (x.kind === 'move') {
+    const soon = newbornNoWait({ ...x.person, addedAt: Date.now() });
+    return `<div class="card"><h2 style="margin-top:0">Move: ${esc(x.person.name)}</h2>
+    ${kv([['From', `${x.bp} · ${x.member}${x.fromRelationship ? ' (' + x.fromRelationship + ')' : ''}, on the list since ${fmtDate(x.fromAddedAt) || '(no date)'}`], ['To (a parent)', `${x.toBp} · ${x.toMember} (${x.person.relationship})`], ['Born', `${fmtDate(x.person.born)} · birth certificate seen`],
+      ['Waiting period', soon ? `None: a parent adds their baby within ${NEWBORN_DAYS} days of birth` : `More than ${NEWBORN_DAYS} days after birth: support starts on the earlier of the two lists' dates`], ['Asked by', x.keyedBy], ['Sent', fmtWhen(x.submittedAt)]])}
+    <p class="muted">One person, one entry: the baby leaves ${esc(x.bp)}'s list in the same step. A different full admin approves it.</p>
+    <button class="btn bad" type="button" data-app="${i}" data-ok="0">Reject</button>${swipe('app', i, '1', 'Slide to approve')}</div>`;
+  }
+  return `<div class="card"><h2 style="margin-top:0">${esc(x.person.name)}</h2>
+    ${kv([['Member', x.bp + ' · ' + x.member], ['Relationship', x.person.relationship], ['As', x.person.role === 'next-of-kin' ? 'Next of kin' : 'Dependant'], ...(x.person.cell ? [['Cellphone', x.person.cell]] : []), ...(x.person.born ? [['Born', `${fmtDate(x.person.born)}${x.person.bornSeen ? ' · birth certificate seen' : ''}`]] : []), ...waitKv(x), ['Keyed in by', x.keyedBy], ['Sent', fmtWhen(x.submittedAt)], ...(n ? [['List after', `${n} of 14${n > 14 ? ' (too many: the list holds 14)' : ''}`]] : [])])}
+    ${x.overLimit ? '<p class="muted">Over the limit: only a full admin can approve it (the second of two full admins).</p>' : ''}
+    <button class="btn bad" type="button" data-app="${i}" data-ok="0">Reject</button>${swipe('app', i, '1', 'Slide to approve')}</div>`;
+}
+/** The waiting period and the limit of 2 on an addition (2.21.0), for the admin who approves it. Nothing while the rule is off. */
+function waitKv(x) {
+  if (!waitOn(S.soc)) return [];
+  const soon = newbornNoWait({ ...x.person, addedAt: Date.now() });
+  return [['Waiting period', soon ? `None: a parent adds their baby within ${NEWBORN_DAYS} days of birth` : `Supported ${WAIT_DAYS} days after approval`],
+    ...(x.firstList ? [['First family list', `Not counted in the limit of ${MAX_NEW} new people in 12 months`]] : []),
+    ...(x.overLimit ? [['Over the limit', `New person number ${x.overLimit.n} in 12 months (the limit is ${MAX_NEW}). Why: ${x.overLimit.reason}`, 'kvbad']] : [])];
 }
 /** The red "Name hold" label (2.18.0) beside a held request's title, on To do and in Phone the family. */
 const HOLD_PILL = ' <span class="pill">Name hold</span>';
@@ -370,10 +394,15 @@ const HOLD_PILL = ' <span class="pill">Name hold</span>';
  * the hold is the first ✗, so it cannot be scrolled past.
  */
 function checksHtml(x) {
-  const bad = [...(x.nameHold ? ['Names on the certificate do not match the family list (see below)'] : []), ...(x.checks ? x.checks.split('; ') : [])];
-  return `${bad.length ? `<ul class="checks bad il">${bad.map((c, k) => `<li class="no${x.nameHold && !k ? ' top' : ''}">${esc(c)}</li>`).join('')}</ul>` : ''}
+  const bad = [...(x.waitBlock ? [waitBlockText(x)] : []), ...(x.nameHold ? ['Names on the certificate do not match the family list (see below)'] : []), ...(x.checks ? x.checks.split('; ') : [])];
+  return `${bad.length ? `<ul class="checks bad il">${bad.map((c, k) => `<li class="no${(x.nameHold || x.waitBlock) && !k ? ' top' : ''}">${esc(c)}</li>`).join('')}</ul>` : ''}
     ${x.passed ? `<ul class="checks ok il">${x.passed.split('; ').map((c) => `<li class="yes">${esc(c)}</li>`).join('')}</ul>` : ''}`;
 }
+/**
+ * A death in the waiting period (2.21.0, waitBlock): marked by the server on an open request when the start date was set. A stop:
+ * the request cannot be approved; the admins decide what to do with it (Disputed or Rejected, and phone the family).
+ */
+const waitBlockText = (x) => `Waiting period: added on ${fmtDate(x.waitBlock.listed)}, supported from ${fmtDate(x.waitBlock.from)}. The death is before that, so this cannot be approved`;
 export function reqCard(x, i) {
   const st = x.status;
   // The approve form's boxes are new (empty) each time the card is drawn: fill the names and certificate number from what the
@@ -391,8 +420,9 @@ export function reqCard(x, i) {
     ${x.nameHold ? '' : phoneHtml(x, i)}
     <div class="fin">
       ${rejectAskHtml(x, i)}${nameHoldHtml(x, i)}${clearedHtml(x)}
-      <label for="st${i}">Status</label><select id="st${i}">${(x.nameHold ? ['pending', 'disputed'] : (x.parts || []).length ? ['approved'] : ['pending', 'approved', 'disputed', 'rejected']).map((s) => `<option value="${s}"${s === st ? ' selected' : ''}>${sc(s)}</option>`).join('')}</select>
+      <label for="st${i}">Status</label><select id="st${i}">${(x.nameHold ? ['pending', 'disputed'] : x.waitBlock && st !== 'approved' ? ['pending', 'disputed', 'rejected'] : (x.parts || []).length ? ['approved'] : ['pending', 'approved', 'disputed', 'rejected']).map((s) => `<option value="${s}"${s === st ? ' selected' : ''}>${sc(s)}</option>`).join('')}</select>
       ${x.nameHold ? '<p class="msg err lock lockln">Locked: Approved is not possible while the names do not match.</p>' : ''}
+      ${x.waitBlock && st !== 'approved' ? '<p class="msg err lock lockln">Locked: Approved is not possible. The death is in the waiting period.</p>' : ''}
       ${(x.parts || []).length ? '<p class="muted lockln">Part of the money was already paid, so this stays Approved until the final part. To stop further payments, use Stop further payments below.</p>' : ''}
       ${st === 'pending' && x.firstApproval && !x.nameHold ? `<div class="card infocard"><p><b>First approval by ${esc(x.firstApproval.by)}</b>${x.firstApproval.at ? ', ' + esc(fmtWhen(x.firstApproval.at)) : ''}: ${esc(x.firstApproval.reason)}</p>
         <ul class="checks bad il">${(x.firstApproval.warns || []).map((c) => `<li class="no">${esc(c)}</li>`).join('')}</ul>
@@ -406,7 +436,7 @@ export function reqCard(x, i) {
         <label for="cno${i}">Death certificate number</label><input id="cno${i}" autocomplete="off" maxlength="24" value="${esc(fill.cno)}">
         <label class="check"><input type="checkbox" id="sc${i}"><span>I checked with the member (needed if a note about the age or the ID number shows)</span></label>
         <label for="rs${i}">Why approve with the warnings above (needed if any show; then a second full admin approves too)</label><input id="rs${i}" maxlength="200">
-        <p class="muted">Never approved: support on hold on the date of death, a death before the person was listed or before the group went live, or the joining fee not paid.</p>` : ''}
+        <p class="muted">Never approved: support on hold on the date of death, a death before the person was listed, in the waiting period or before the group went live, or the joining fee not paid.</p>` : ''}
       ${st === 'approved' ? payoutPanel(x, i) + `<button class="btn alt" type="button" data-notice="${i}">Make a death notice picture</button>` : ''}
     </div>
     <label for="nt${i}">Note (optional)</label><input id="nt${i}">
@@ -803,14 +833,14 @@ export function askText(title, { label = '', value = '', ok = 'Save', required =
     input.focus(); input.select();
   });
 }
-/** One family person: what can be done, in a bottom sheet. Resolves to 'fix' | 'nok' | 'cell' | 'rm' or null. */
-export function personSheet(p) {
+/** One family person: what can be done, in a bottom sheet. Resolves to 'fix' | 'nok' | 'cell' | 'move' | 'rm' or null. */
+export function personSheet(p, { move = false } = {}) {
   return new Promise((resolve) => {
     const old = $('ask'); if (old) old.remove();
     const d = document.createElement('div'); d.id = 'ask';
     const nok = p.role === 'next-of-kin';
     d.innerHTML = `<div class="askbox" role="dialog" aria-modal="true" aria-labelledby="ask-t"><h2 id="ask-t">${esc(p.name)}</h2><p class="muted">${nok ? 'Next of kin' : 'Dependant'}${p.relationship ? ' · ' + esc(p.relationship) : ''}</p>
-      <button type="button" class="btn alt" data-a="fix">Fix name</button>${nok ? '' : '<button type="button" class="btn alt" data-a="nok">Make next of kin</button>'}${nok ? '<button type="button" class="btn alt" data-a="cell">Change cellphone</button>' : ''}<button type="button" class="btn alt bad" data-a="rm">Remove</button><button type="button" class="btn alt" data-a="">Cancel</button></div>`;
+      <button type="button" class="btn alt" data-a="fix">Fix name</button>${nok ? '' : '<button type="button" class="btn alt" data-a="nok">Make next of kin</button>'}${nok ? '<button type="button" class="btn alt" data-a="cell">Change cellphone</button>' : ''}${move ? '<button type="button" class="btn alt" data-a="move">Move to a parent\'s list</button>' : ''}<button type="button" class="btn alt bad" data-a="rm">Remove</button><button type="button" class="btn alt" data-a="">Cancel</button></div>`;
     document.body.appendChild(d);
     const done = (v) => { document.removeEventListener('keydown', key, true); d.remove(); resolve(v || null); };
     const key = (e) => { if (e.key === 'Escape') { e.preventDefault(); done(null); } };

@@ -614,4 +614,9 @@ export default {
   "Approved. Part of the money has been sent. Members are still contributing.": "E amogetswe. Karolo ya madi e rometswe. Maloko a sa ntse a ntsha seabe.",
   // 2.20.1: collection ended and money was sent (an amount held back is never promised). DRAFT for first-language review.
   "Approved. Money has been sent.": "E amogetswe. Madi a rometswe.",
+  // 2.21.0: the waiting period for new people on a family list. DRAFT for first-language review.
+  "Supported from {date}": "O tshegediwa go simolola ka {date}",
+  "New people are supported {days} days after they are added.": "Batho ba basha ba tshegediwa morago ga malatsi a le {days} ba tsentswe mo lenaaneng.",
+  "{name} is supported from {date}. New people are supported {days} days after they are added to a family list. A death before that date cannot be supported. If you have questions, WhatsApp an admin.": "{name} o tshegediwa go simolola ka {date}. Batho ba basha ba tshegediwa morago ga malatsi a le {days} ba tsentswe mo lenaaneng la lelapa. Loso lo lo diragetseng pele ga letlha leo ga lo kitla lo tshegediwa. Fa o na le dipotso, kwalela motsamaisi mo WhatsApp.",
+  "You have already added 2 new people in the last 12 months. To add more, please speak to an admin.": "O setse o tsentse batho ba basha ba le 2 mo dikgweding di le 12 tse di fetileng. Go tsenya ba bangwe, tsweetswee bua le motsamaisi.",
 };

@@ -3,6 +3,7 @@
 import * as codes from './codes.js';
 import { certNameCheck, similarName } from './names.js';
 import { familyPartsView, partsOf } from './parts.js';
+import * as waiting from './waiting.js';
 
 const DAY = 864e5;
 /** A time as its South African date, yyyy-mm-dd (Africa/Johannesburg is UTC+2 all year: no daylight saving). */
@@ -460,6 +461,22 @@ function listedOn(addedAt) {
   return t ? saDay(t) : '';
 }
 
+/**
+ * The waiting period (2.21.0, waiting.js): a death before the day a person added on or after the society's start date is
+ * supported from is a stop, like a death before the person was listed. The ✓ says why there was no wait, or that it had passed.
+ * Nothing is added while the start date is not set (society.waitFrom).
+ */
+function waitReview(person, dod, society, ok, no) {
+  const start = waiting.waitOn(society);
+  if (!start) return;
+  const w = waiting.waitFor(person, start), stop = waiting.waitStop(person, dod, start);
+  if (stop) no(`Waiting period: added on ${w.listed}, supported from ${stop} (${waiting.WAIT_DAYS} days). The date of death is before that`);
+  else if (w.newborn && w.listed >= start) ok.push(`No waiting period: a parent added their baby within ${waiting.NEWBORN_DAYS} days of birth (born ${person.born})`);
+  else if (w.waits) ok.push(`Waiting period passed: supported from ${w.from}`);
+  else if (w.listed < start) ok.push(`Listed before the waiting period started (${start}): no waiting period`);
+  else if (w.from < w.listed) ok.push(`Moved from another family list: supported from ${w.from}`);
+}
+
 /** Things admins should look at before approving a support request. */
 function requestChecks(a) { return requestReview(a).warn; }
 
@@ -468,6 +485,7 @@ function requestChecks(a) { return requestReview(a).warn; }
  * society.coverFrom ('YYYY-MM-DD'): the day the group went live; feePaidAt: when the joining fee was confirmed.
  * stop (2.7.0): the warnings no admin can approve past (also in warn): support on hold on the date of death, a death before the
  * person was on the list or before the group went live, and the joining fee not paid. Every other warning needs two admins.
+ * 2.21.0: also a death in the waiting period (waitReview), once the society's start date is set.
  */
 function requestReview({ member, person, dod, claimantCell, society = {}, feePaidAt = 0, now = Date.now() }) {
   const warn = [], ok = [], stop = [];
@@ -483,7 +501,10 @@ function requestReview({ member, person, dod, claimantCell, society = {}, feePai
   // 2.20.3: calendar dates in South African time, not hours (until 2.20.2 a death the day before the person was listed got
   // through with a day of slack and only a warning two admins could approve past). Both are yyyy-mm-dd, so text order is date order.
   else if (listed && String(dod) < listed) no(`Date of death is before this person was listed (${listed})`);
-  else if (listed) ok.push(`On the family list since ${listed}`);
+  else if (listed) {
+    ok.push(`On the family list since ${listed}`);
+    waitReview(person, dod, society, ok, no);
+  }
   const from = String(society.coverFrom || '');
   if (from) { if (dod < from) no(`Date of death is before the group went live (${from})`); else ok.push(`Died after the group went live (${from})`); }
   if (Number(society.regFee || 0) > 0) {

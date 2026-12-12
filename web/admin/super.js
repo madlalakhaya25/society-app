@@ -4,9 +4,10 @@
 // or undone) or undo it (confirmed; "Undo and check it again" sends it straight back to Payments). The server checks all of it
 // again (adminsuper.js, admindoubles.js) and logs every change. Nobody confirms a payment they recorded or re-opened, super
 // admins included.
-import { esc, R, sc, fmtDate } from './format.js';
-import { $ } from './state.js';
-import { run, toast, twoStep } from './shell.js';
+import { esc, R, sc, fmtDate, fmtWhen } from './format.js';
+import { $, S } from './state.js';
+import { run, toast, twoStep, view, backMore } from './shell.js';
+import { waitOn, WAIT_DAYS, NEWBORN_DAYS, MAX_NEW } from './waiting.js';
 import { fileForUpload, askSure, askUndo, undoneWhere } from './todoitems.js';
 
 /** The "Super admin" fold on the member page. */
@@ -80,4 +81,31 @@ export function superWire(bp, pays, again) {
     run('adminUndoPayment', { no, reason: got.reason, file, ...(got.again ? { again: true } : {}) }, 'Undoing…')
       .then((res) => { toast(`${undoneWhere(no, res)}${(res.owes || []).length ? ` · ${r.bp} owes ${res.owes.join(', ')} again` : ''}`, 'ok'); again(); }, (e) => toast(e.message, 'err'));
   };
+}
+
+/** The owner's start date for the waiting period (30 November 2026, when the rule was agreed): suggested, never saved by itself. */
+const SUGGESTED_START = '2026-11-30';
+/**
+ * More > Waiting period (2.21.0, super admins only): the day the waiting period starts (society.waitFrom). Until a super admin saves
+ * it, nothing waits. Saving checks the open support requests again: one with a death in the waiting period is marked on To do and
+ * cannot be approved (requests already approved, paid or closed are never touched).
+ */
+export function waitView() {
+  const cur = waitOn(S.soc), set = S.soc.waitSet || null;
+  view(`<section>${backMore()}<h1>Waiting period</h1>
+    <div class="card"><p>People added to a family list on or after this date are supported ${WAIT_DAYS} days after the day they are added, for every cause of death. People added before it are supported as before.</p>
+    <p class="muted">A baby added by a parent or step-parent within ${NEWBORN_DAYS} days of birth (birth certificate seen) does not wait. At most ${MAX_NEW} new people per member in 12 months, counted from this date; more needs two full admins and a reason. A member's first family list is not counted in that limit (it still waits).</p>
+    <p class="${cur ? 'msg ok' : 'msg warn'}">${cur ? `On: people added on or after ${esc(fmtDate(cur))} wait ${WAIT_DAYS} days.` : 'Off: nobody waits. Nothing changes until you save a date.'}</p>
+    ${set ? `<p class="muted">Last changed by ${esc(set.by)}, ${esc(fmtWhen(set.at))}${set.was ? ` (it was ${esc(fmtDate(set.was))})` : ''}.</p>` : ''}
+    <label for="wf-d">Start date</label><input id="wf-d" type="date" value="${esc(cur || SUGGESTED_START)}">
+    ${cur ? '' : `<p class="muted">Suggested: ${esc(fmtDate(SUGGESTED_START))}, the day the rule was agreed. It is not saved until you tap Save.</p>`}
+    <p class="muted">Saving checks the open support requests again. A death in the waiting period is marked on the request and it cannot be approved. Requests already approved, paid or closed are not changed.</p>
+    <p class="msg err" id="wf-e" role="alert"></p><button class="btn" type="button" id="wf-go">Save</button>${cur ? '<button class="btn alt bad" type="button" id="wf-off">Switch off (nobody waits)</button>' : ''}</div></section>`);
+  const save = (d) => run('adminSetWaitFrom', { waitFrom: d }, 'Saving…').then((r) => {
+    S.soc.waitFrom = r.waitFrom; S.soc.waitSet = { by: S.me.name || '', at: new Date(), was: cur || null };
+    toast(r.waitFrom ? `Saved. ${r.marked} open support ${r.marked === 1 ? 'request is' : 'requests are'} in the waiting period (see To do).` : 'Switched off. Nobody waits.');
+    waitView();
+  }, (e) => { $('wf-e').textContent = e.message; });
+  $('wf-go').onclick = () => { const d = $('wf-d').value; if (!d) { $('wf-e').textContent = 'Choose a date.'; return; } save(d); };
+  if ($('wf-off')) $('wf-off').onclick = (ev) => twoStep(ev.target, () => save(''));
 }

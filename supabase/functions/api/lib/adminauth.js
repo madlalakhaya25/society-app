@@ -76,6 +76,28 @@ export async function withMember(sid, bp, fn) {
   }).then(async (out) => { if (missingRoster) await roster.rebuild(sid); return out; });
 }
 
+/**
+ * Two members in one transaction (2.21.0: a baby moved from a grandparent's list to a parent's): fn changes both, and both are
+ * saved with the roster together, or neither is.
+ */
+export async function withTwoMembers(sid, bpA, bpB, fn) {
+  let missingRoster = false;
+  const aRef = db().doc(`societies/${sid}/members/${bpA}`), bRef = db().doc(`societies/${sid}/members/${bpB}`);
+  const rRef = db().doc(`societies/${sid}/stats/roster`);
+  return db().runTransaction(async (tx) => {
+    const [a, b, r] = await Promise.all([tx.get(aRef), tx.get(bRef), tx.get(rRef)]);
+    if (!a.exists || !b.exists) fail('Member not found.');
+    const ma = a.data(), mb = b.data();
+    const out = await fn(ma, mb, tx);
+    tx.set(aRef, ma); tx.set(bRef, mb);
+    // The roster gets both entries: the second put starts from the list with the first one already in it.
+    const list = ((r.data() && r.data().list) || []).filter((e) => e.bp !== ma.bp).concat([roster.entry(ma)]);
+    roster.put(tx, sid, { list }, mb);
+    missingRoster = !r.exists;
+    return out;
+  }).then(async (out) => { if (missingRoster) await roster.rebuild(sid); return out; });
+}
+
 export async function nextNo(sid, key, prefix) {
   const ref = db().doc(`societies/${sid}/private/counters`);
   return db().runTransaction(async (tx) => {
