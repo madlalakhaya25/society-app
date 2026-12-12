@@ -402,7 +402,7 @@ function checksHtml(x) {
  * A death in the waiting period (2.21.0, waitBlock): marked by the server on an open request when the start date was set. A stop:
  * the request cannot be approved; the admins decide what to do with it (Disputed or Rejected, and phone the family).
  */
-const waitBlockText = (x) => `Waiting period: added on ${fmtDate(x.waitBlock.listed)}, supported from ${fmtDate(x.waitBlock.from)}. The death is before that, so this cannot be approved`;
+const waitBlockText = (x) => `Waiting period: ${x.personId === 'main' ? 'the main member joined on' : 'added on'} ${fmtDate(x.waitBlock.listed)}, supported from ${fmtDate(x.waitBlock.from)}. The death is before that, so this cannot be approved`;
 export function reqCard(x, i) {
   const st = x.status;
   // The approve form's boxes are new (empty) each time the card is drawn: fill the names and certificate number from what the

@@ -5,7 +5,7 @@ import * as codes from './codes.js';
 import * as rules from './rules.js';
 import { onCall, HttpsError, fail, db } from './core.js';
 import { asAdmin, log, withMember } from './adminauth.js';
-import { assertNotLocked } from './adminfamily.js';
+import { assertNotLocked, otherLists, alsoOnFor } from './adminfamily.js';
 import { firstTwice, refuseMember, refuseMemberLimit } from './twice.js';
 import * as waiting from './waiting.js';
 
@@ -39,6 +39,8 @@ export const memberSaveFamily = onCall(async (req) => {
   // 2.19.0: one entry per person. Someone already on the list or waiting for approval is refused (the next of kin is supported
   // too, so they are never added again as a dependant).
   const waitingList = (await db().collection(`societies/${sid}/approvals`).where('bp', '==', bp).where('status', '==', 'waiting').get()).docs.map((d) => d.data());
+  // 2.21.0: the same person on another member's list waits 30 days from this date (read only while the waiting period is on).
+  const others = await otherLists(sid, soc);
   let added = 0;
   await withMember(sid, bp, async (m, tx) => {
     if (m.status === 'left') fail('This membership has ended. Please speak to an admin.');
@@ -57,10 +59,11 @@ export const memberSaveFamily = onCall(async (req) => {
       if (counted && waiting.newThisYear(m, start, Date.now(), waitingList) + counted > waiting.MAX_NEW) refuseMemberLimit();
     }
     const now = new Date();
-    m.family = (m.family || []).concat(people.map((p) => ({
-      id: crypto.randomUUID().slice(0, 8), name: `${p.name} ${p.surname}`, relationship: p.relationship, role: p.role,
-      ...(p.cell ? { cell: p.cell } : {}), addedAt: now, keyedBy: 'Member', ...(first ? { firstList: true } : {}),
-    })));
+    m.family = (m.family || []).concat(people.map((p) => {
+      const e = { id: crypto.randomUUID().slice(0, 8), name: `${p.name} ${p.surname}`, relationship: p.relationship, role: p.role,
+        ...(p.cell ? { cell: p.cell } : {}), addedAt: now, keyedBy: 'Member', ...(first ? { firstList: true } : {}) };
+      return { ...e, ...alsoOnFor(others, e, bp) };
+    }));
     added = people.length;
     log(sid, { name: 'Member', email: '' }, 'Family list filled in', `${bp}: ${people.map((p) => p.name + ' ' + p.surname).join(', ')}`, tx);
   });

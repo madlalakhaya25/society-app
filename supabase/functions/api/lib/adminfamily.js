@@ -7,6 +7,79 @@ import { onCall, HttpsError, fail, db } from './core.js';
 import { asAdmin, log, withMember, withTwoMembers } from './adminauth.js';
 import { firstTwice, sameOnList, refuseMember, refuseMemberLimit, adminTwiceText, mergeBlock, applyMerge } from './twice.js';
 import * as waiting from './waiting.js';
+import * as ledger from './ledger.js';
+
+/* ---------------- the same person on another member's list (2.21.0) ---------------- */
+
+/**
+ * The other members' lists and the 2.19.0 "not the same person" marks, to find the same person on a second member's list (the
+ * owner, 13 December 2026: allowed, but that listing waits 30 days from its own date). Only while the waiting period is on: before
+ * that nothing is read and nothing is marked. null when it is off.
+ */
+export async function otherLists(sid, society) {
+  if (!waiting.waitOn(society)) return null;
+  const [members, notSame] = await Promise.all([
+    db().collection(`societies/${sid}/members`).limit(ledger.LEDGER_MAX).get().then((q) => q.docs.map((d) => d.data())),
+    db().doc(`societies/${sid}/private/notdup`).get().then((d) => (d.data() || {}).keys || []),
+  ]);
+  return { members, notSame };
+}
+/**
+ * { alsoOn: { since } } for an entry that is the same person as someone on another member's list since that day (or before), or {}.
+ * Only the day is kept, never which member: members read their own list. Admins see the other list under To do, Possible doubles,
+ * and on a support request ("Same name on BP-…'s family list"). skip: "bp:id" of an entry being moved away.
+ */
+export function alsoOnFor(others, entry, bp, skip = '') {
+  if (!others) return {};
+  const since = waiting.alsoListedSince(entry, bp, others.members, others.notSame, skip);
+  return since ? { alsoOn: { since } } : {};
+}
+/**
+ * The entries added on or after the start date (waitFrom) that are the same person as someone on another member's list, marked
+ * when the date is saved (people added since 30 November, before this release). Entries are marked, never unmarked here. Returns
+ * how many were marked.
+ */
+export async function markAlsoListed(sid, waitFrom) {
+  const others = await otherLists(sid, { waitFrom });
+  if (!others) return 0;
+  const marks = {};
+  for (const m of others.members) {
+    if (!m || m.status === 'left') continue;
+    for (const p of m.family || []) {
+      if (!p || p.deceasedAt || p.alsoOn || waiting.dayOf(p.addedAt) < waitFrom) continue;
+      const since = waiting.alsoListedSince(p, m.bp, others.members, others.notSame);
+      if (since) (marks[m.bp] = marks[m.bp] || {})[p.id] = since;
+    }
+  }
+  let n = 0;
+  for (const [bp, ids] of Object.entries(marks)) {
+    await withMember(sid, bp, async (m) => {
+      for (const p of m.family || []) if (ids[p.id] && !p.alsoOn) { p.alsoOn = { since: ids[p.id] }; n += 1; }
+    });
+  }
+  return n;
+}
+/**
+ * After two entries were marked "not the same person" (2.19.0), work out again whether each is still the same person as someone on
+ * another list: the mark is updated, or taken away when nobody is left.
+ */
+export async function recheckAlsoListed(sid, key) {
+  const society = (await db().doc(`societies/${sid}`).get()).data() || {};
+  const others = await otherLists(sid, society);
+  if (!others) return;
+  for (const side of String(key).split('~')) {
+    const [bp, id] = side.split(':');
+    const m = others.members.find((x) => x && x.bp === bp);
+    const p = m && (m.family || []).find((x) => x.id === id);
+    if (!p || !p.alsoOn) continue;
+    const since = waiting.alsoListedSince(p, bp, others.members, others.notSame);
+    await withMember(sid, bp, async (mm) => {
+      const q = (mm.family || []).find((x) => x.id === id);
+      if (!q) return;
+      if (since) q.alsoOn = { since }; else delete q.alsoOn;
+    });
+  }
+}
 
 /* ---------------- family lists ---------------- */
 
@@ -390,7 +463,8 @@ async function decideApproval(sid, admin, id, approve) {
   if (!a0.exists) fail('Not found. It may have been dealt with already.');
   const bp = a0.data().bp;
   const society = (await db().doc(`societies/${sid}`).get()).data() || {};
-  if (a0.data().kind === 'move' && approve) return decideMove(sid, admin, aRef, a0.data());
+  if (a0.data().kind === 'move' && approve) return decideMove(sid, admin, aRef, a0.data(), society);
+  const others = approve && ['add', 'replace', undefined].includes(a0.data().kind) ? await otherLists(sid, society) : null;
   await withMember(sid, bp, async (m, tx) => {
     const a = (await tx.get(aRef)).data();
     if (a.status !== 'waiting') fail('Another admin already dealt with this.');
@@ -406,7 +480,8 @@ async function decideApproval(sid, admin, id, approve) {
       if (twice) fail(`${adminTwiceText(a.person.name, bp, twice)} Reject this one. Nothing was approved.`);
       limitAtApproval(society, m, a, admin);
       const role = a.person.role === 'next-of-kin' && !live.some((p) => p.role === 'next-of-kin') ? 'next-of-kin' : 'dependent';
-      m.family = (m.family || []).concat([newEntry(a, admin, { role, ...(a.person.cell ? { cell: a.person.cell } : {}) })]);
+      const e = newEntry(a, admin, { role, ...(a.person.cell ? { cell: a.person.cell } : {}) });
+      m.family = (m.family || []).concat([{ ...e, ...alsoOnFor(others, e, bp) }]);
     }
     if (approve && a.kind === 'replace') {
       // 2.21.0: a different person in the place of one listed (not a spelling fix): the old entry leaves the list, the new person is
@@ -420,7 +495,8 @@ async function decideApproval(sid, admin, id, approve) {
       limitAtApproval(society, m, a, admin);
       const at = new Date(), by = `${String(a.keyedBy || '').replace(/^Admin: /, '')} and ${admin.name}`;
       const role = p.role === 'next-of-kin' ? 'next-of-kin' : 'dependent';
-      m.family = m.family.filter((x) => x.id !== p.id).concat([newEntry(a, admin, { role, relationship: a.person.relationship || p.relationship || '', replaced: { id: p.id, name: p.name, addedAt: p.addedAt || null } })]);
+      const e = newEntry(a, admin, { role, relationship: a.person.relationship || p.relationship || '', replaced: { id: p.id, name: p.name, addedAt: p.addedAt || null } });
+      m.family = m.family.filter((x) => x.id !== p.id).concat([{ ...e, ...alsoOnFor(others, e, bp) }]);
       m.removed = (m.removed || []).concat([{ ...p, removedAt: at, removedBy: by, reason: `Replaced by ${a.person.name} (a different person, not a spelling fix)${a.reason ? ': ' + a.reason : ''}`.slice(0, 300) }]).slice(-50);
       log(sid, admin, 'Approved a new person in place of another', `${bp}: ${p.name} -> ${a.person.name}. On the list from today (new date). Asked by ${String(a.keyedBy || '').replace(/^Admin: /, '')}.`, tx);
       return;
@@ -461,9 +537,10 @@ async function decideApproval(sid, admin, id, approve) {
  * in one step, and the entry on the parent's list keeps where it came from (movedFrom), so support never starts later than it would
  * have on the first list.
  */
-async function decideMove(sid, admin, aRef, a0) {
+async function decideMove(sid, admin, aRef, a0, society = {}) {
   if (admin.role !== 'full') fail('Only a full admin can approve moving a person to another list (the second of two full admins).');
   if (a0.keyedByEmail && rules.sameAdmin(admin.email, a0.keyedByEmail)) fail('You keyed this in yourself. A different admin must approve it.');
+  const others = await otherLists(sid, society);
   await withTwoMembers(sid, a0.bp, a0.toBp, async (m, t, tx) => {
     const a = (await tx.get(aRef)).data();
     if (a.status !== 'waiting') fail('Another admin already dealt with this.');
@@ -481,8 +558,11 @@ async function decideMove(sid, admin, aRef, a0) {
     const at = new Date(), by = `${String(a.keyedBy || '').replace(/^Admin: /, '')} and ${admin.name}`;
     const was = { bp: a.bp, id: p.id, addedAt: p.addedAt || null, relationship: p.relationship || '', ...(p.born ? { born: p.born } : {}), ...(p.bornSeen === true ? { bornSeen: true } : {}), ...(p.movedFrom ? { movedFrom: p.movedFrom } : {}) };
     m.family = m.family.filter((x) => x.id !== p.id);
-    m.removed = (m.removed || []).concat([{ ...p, removedAt: at, removedBy: by, reason: `Moved to ${a.toBp}'s family list (a parent)` }]).slice(-50);
-    t.family = (t.family || []).concat([newEntry(a, admin, { movedFrom: was })]);
+    // The owner (13 December): the move gives the first member's place back (moved: not counted in their limit of 2). The reason
+    // does not name the parent's BP number: members read their own list (the log and the approval keep it).
+    m.removed = (m.removed || []).concat([{ ...p, removedAt: at, removedBy: by, moved: true, reason: "Moved to a parent's family list" }]).slice(-50);
+    const e = newEntry(a, admin, { movedFrom: was });
+    t.family = (t.family || []).concat([{ ...e, ...alsoOnFor(others, e, a.toBp, `${a.bp}:${p.id}`) }]);
     log(sid, admin, "Moved a person to a parent's family list", `${p.name}: ${a.bp} -> ${a.toBp} (${a.person.relationship}, born ${a.person.born}). Asked by ${String(a.keyedBy || '').replace(/^Admin: /, '')}, approved by ${admin.name}.`, tx);
   });
 }
