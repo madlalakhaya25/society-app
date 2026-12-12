@@ -16,6 +16,13 @@
 //     list (people added in the first 7 days anybody was on it; it still waits), a baby with no wait, a person moved from another list, spelling fixes and merges. More needs two full admins and a
 //     written reason.
 //   - A name change that keeps none of the first names is a different person, not a spelling fix: a new person with a new date.
+//   - The same person on a second member's list (the owner, 13 December 2026): allowed, but that listing waits 30 days from its own
+//     date like any new person, even when the other listing is from before the start date, and a baby listed there gets no newborn
+//     exemption (the move is the way to a parent's list). Support through the earlier listing does not change. Marked on the
+//     entry as alsoOn: { since } (the day of the earlier listing; never which member, so members never see it).
+//   - A baby moved to a parent's list gives the first member's place back: the moved entry is not counted in their limit.
+//   - A new main member waits too (the owner, 13 December 2026): their own death is supported 30 days after they joined (joinedAt),
+//     or after they came back (rejoinedAt), when that is on or after the start date. Members who joined before it are not touched.
 import { personKey, listNameParts, similarName } from './names.js';
 
 /** Days a new person waits before they are supported. */
@@ -54,6 +61,15 @@ export const today = (now = Date.now()) => saDay(now);
 export const waitOn = (society) => (society && isDay(society.waitFrom) ? society.waitFrom : '');
 
 /**
+ * The main member as an entry for the waiting period (mainEntry(member).addedAt: the later of joining and coming back after leaving),
+ * so the same supportedFrom, waitFor and waitStop work for them. rejoined: the date is when they came back.
+ */
+export function mainEntry(member) {
+  const m = member || {}, joined = msOf(m.joinedAt), back = msOf(m.rejoinedAt);
+  return { id: 'main', name: `${m.name || ''} ${m.surname || ''}`.trim(), role: 'Main member', relationship: '', addedAt: Math.max(joined, back) || null, ...(back > joined ? { rejoined: true } : {}) };
+}
+
+/**
  * The member is this person's parent or step-parent: the relationship is the member's child, son, daughter or stepchild
  * (stepson, step-daughter). Not a grandchild, niece, nephew or "Other": those wait.
  */
@@ -66,7 +82,7 @@ export function parentRel(relationship) {
  * baby was added on the day of birth or up to 60 days after it (South African days).
  */
 export function newbornNoWait(p) {
-  if (!p || p.bornSeen !== true || !isDay(p.born) || !parentRel(p.relationship)) return false;
+  if (!p || p.alsoOn || p.bornSeen !== true || !isDay(p.born) || !parentRel(p.relationship)) return false;
   const listed = dayOf(p.addedAt);
   if (!listed || p.born > listed) return false;
   return daysBetween(p.born, listed) <= NEWBORN_DAYS;
@@ -93,7 +109,7 @@ export function supportedFrom(p, waitFrom, depth = 0) {
  */
 export function waitFor(p, waitFrom, now = Date.now()) {
   const listed = dayOf(p && p.addedAt), from = supportedFrom(p, waitFrom);
-  return { listed, from, waits: !!from && from > listed, waiting: !!from && today(now) < from, newborn: newbornNoWait(p) };
+  return { listed, from, waits: !!from && from > listed, waiting: !!from && today(now) < from, newborn: newbornNoWait(p), also: !!(p && p.alsoOn) };
 }
 
 /**
@@ -110,6 +126,8 @@ export function waitStop(p, dod, waitFrom) {
 
 /** A person who left the list because they were listed twice (2.19.0 merge): not a new person. */
 const MERGED = /^Merged a person listed twice/;
+/** A baby moved to a parent's list (p.moved, or the reason the move gives): the place is given back. */
+const MOVED = /^Moved to (a parent's|\S+'s) family list/;
 /** People added up to this many days after the first person ever on a member's list are that member's first family list. */
 export const FIRST_DAYS = 7;
 /**
@@ -128,7 +146,7 @@ export function firstListEnd(member) {
  */
 export function countsAsNew(p, waitFrom, firstEnd = '') {
   const listed = dayOf(p && p.addedAt);
-  return !!listed && isDay(waitFrom) && listed >= waitFrom && !p.firstList && !(firstEnd && listed <= firstEnd) && !p.movedFrom && !newbornNoWait(p) && !MERGED.test(String(p.reason || ''));
+  return !!listed && isDay(waitFrom) && listed >= waitFrom && !p.firstList && !(firstEnd && listed <= firstEnd) && !p.movedFrom && !p.moved && !MOVED.test(String(p.reason || '')) && !newbornNoWait(p) && !MERGED.test(String(p.reason || ''));
 }
 /**
  * New people this member added in the 12 months before today (rolling: the last 365 days), counted from the start date: the
@@ -148,6 +166,40 @@ export function pendingCounts(a, waitFrom, now = Date.now(), firstEnd = '') {
 }
 /** The member's first family list: nobody was ever on it (none listed, none removed). Not counted in the limit. */
 export const firstListOf = (member) => !((member && member.family) || []).length && !((member && member.removed) || []).length;
+
+/* ---------------- the same person on another member's list ---------------- */
+
+/**
+ * Two entries for one person, matched as 2.19.0 matches people (names.js personKey: the same name and surname, in any order). When
+ * both entries have a date of birth, it must be the same too. Family entries carry no ID number, so there is none to compare.
+ */
+export function sameListed(a, b) {
+  const k = personKey(a && a.name);
+  if (!k || k !== personKey(b && b.name)) return false;
+  return !(isDay(a.born) && isDay(b.born) && a.born !== b.born);
+}
+/**
+ * The day this person was first on ANOTHER member's list (or is that member), on or before the day this entry was added, or ''.
+ *   p: the entry; bp: its member; members: every member ({ bp, name, surname, status, joinedAt, family });
+ *   notSame: the 2.19.0 "not the same person" keys ("BP-0001:id~BP-0002:id"); skip: "bp:id" of an entry to leave out (a baby being
+ *   moved away). Members who left and people who passed away are left out, as in 2.19.0.
+ */
+export function alsoListedSince(p, bp, members, notSame = [], skip = '') {
+  const listed = dayOf(p && p.addedAt) || today();
+  const no = new Set(notSame || []);
+  let since = '';
+  for (const m of members || []) {
+    if (!m || m.bp === bp || m.status === 'left') continue;
+    const people = [{ id: 'main', name: `${m.name || ''} ${m.surname || ''}`, addedAt: m.joinedAt }].concat((m.family || []).filter((x) => x && !x.deceasedAt));
+    for (const x of people) {
+      if (`${m.bp}:${x.id}` === skip || !sameListed(p, x)) continue;
+      if (no.has([`${bp}:${p.id}`, `${m.bp}:${x.id}`].sort().join('~'))) continue;
+      const d = dayOf(x.addedAt) || listed;
+      if (d <= listed && (!since || d < since)) since = d;
+    }
+  }
+  return since;
+}
 
 /* ---------------- spelling fixes ---------------- */
 

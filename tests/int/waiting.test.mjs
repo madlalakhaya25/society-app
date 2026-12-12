@@ -40,6 +40,10 @@ test.before(async () => {
     // A person added 3 days ago who died yesterday: one request still open, one approved before the rule (with a contribution).
     [`societies/${SID}/members/BP-0004`]: member(4, [nok(4), { id: 'd4', name: 'Nandi Waittest', role: 'dependent', relationship: 'Sibling', addedAt: ago(3), requestNo: 'C-0001' }]),
     [`societies/${SID}/members/BP-0005`]: member(5, [nok(5), { id: 'd5', name: 'Musa Waittest', role: 'dependent', relationship: 'Sibling', addedAt: ago(3), requestNo: 'C-0002' }]),
+    // A new main member (joined 4 days ago, after the start date) who died yesterday: the request is still open.
+    [`societies/${SID}/members/BP-0006`]: member(6, [nok(6)], { joinedAt: ago(4), mainRequestNo: 'C-0003' }),
+    [`societies/${SID}/requests/C-0003`]: { no: 'C-0003', bp: 'BP-0006', personId: 'main', person: 'Member6 Waittest', claimant: 'Zanele6 Waittest', claimantCell: '0821110006', loginCell: '0821110006',
+      dateOfDeath: dayAgo(1), status: 'pending', submittedAt: new Date() },
     [`societies/${SID}/requests/C-0001`]: { no: 'C-0001', bp: 'BP-0004', personId: 'd4', person: 'Nandi Waittest', claimant: 'Member4 Waittest', claimantCell: '0820000004', loginCell: '0820000004',
       dateOfDeath: dayAgo(1), status: 'pending', submittedAt: new Date() },
     [`societies/${SID}/requests/C-0002`]: { no: 'C-0002', bp: 'BP-0005', personId: 'd5', person: 'Musa Waittest', claimant: 'Member5 Waittest', claimantCell: '0820000005', loginCell: '0820000005',
@@ -62,7 +66,9 @@ test('only a super admin sets the start date; 30 November 2026 (in the past) wor
   assert.match(await errOf(S.call('adminSetWaitFrom', { sid: SID, waitFrom: '2025-12-31' })), /Choose a date from 2026-01-01/);
   assert.match(await errOf(S.call('adminSetWaitFrom', { sid: SID, waitFrom: '2026-02-30' })), /Choose a date/);
   const r = await S.call('adminSetWaitFrom', { sid: SID, waitFrom: START });
-  assert.deepStrictEqual([r.ok, r.waitFrom, r.marked], [true, START, 1]);
+  assert.deepStrictEqual([r.ok, r.waitFrom, r.marked], [true, START, 2]);
+  const mainReq = await req('C-0003');
+  assert.deepStrictEqual([mainReq.waitBlock.from, mainReq.waitBlock.listed], [dayOn(dayAgo(4), 30), dayAgo(4)], 'a new main member waits too');
   const soc = await readDoc(`societies/${SID}`);
   assert.deepStrictEqual([soc.waitFrom, soc.waitSet.by, soc.waitSet.email, soc.waitSet.was], [START, 'Sipho Super', E.s, null]);
   const open = await req('C-0001');
@@ -75,6 +81,21 @@ test('only a super admin sets the start date; 30 November 2026 (in the past) wor
   await S.call('adminSetWaitFrom', { sid: SID, waitFrom: START });
   assert.strictEqual((await readDoc(`societies/${SID}`)).waitSet.was, null);
   assert.ok((await req('C-0001')).waitBlock);
+});
+
+test('a new main member who died in the wait: the request cannot be approved, and the message names the date', async () => {
+  const e = await errOf(A.call('adminUpdateRequest', { sid: SID, no: 'C-0003', status: 'approved', phoned: true, idNumber: '8001015009087' }));
+  assert.match(e, new RegExp(`Waiting period: the main member joined on ${dayAgo(4)}, supported from ${dayOn(dayAgo(4), 30)} \\(30 days\\)`));
+});
+
+test('the same person on a second member\'s list: allowed, marked with the day of the other listing (never which member)', async () => {
+  const r = await A.call('adminFamily', { sid: SID, bp: 'BP-0005', op: 'add', person: { name: 'Zanele1', surname: 'Waittest', relationship: 'Cousin' } });
+  await B.call('adminDecideApproval', { sid: SID, id: r.approvalId, approve: true });
+  const z = (await fam('BP-0005')).family.find((p) => p.name === 'Zanele1 Waittest');
+  assert.deepStrictEqual(z.alsoOn, { since: '2026-10-01' });
+  // "Not the same person" (2.19.0) takes the mark away.
+  await A.call('adminNotDuplicate', { sid: SID, key: [`BP-0001:k1`, `BP-0005:${z.id}`].sort().join('~') });
+  assert.strictEqual((await fam('BP-0005')).family.find((p) => p.id === z.id).alsoOn, undefined);
 });
 
 test('an open request with the death in the wait cannot be approved: a hard stop that names the date', async () => {
@@ -116,7 +137,8 @@ test("a baby on a grandparent's list is moved to the parent's list by two full a
   await B.call('adminDecideApproval', { sid: SID, id: r.approvalId, approve: true });
   const g = await fam('BP-0001'), p = await fam('BP-0002');
   assert.ok(!g.family.some((x) => x.id === 'g1'));
-  assert.match(g.removed.find((x) => x.id === 'g1').reason, /^Moved to BP-0002's family list \(a parent\)$/);
+  const gone = g.removed.find((x) => x.id === 'g1');
+  assert.deepStrictEqual([gone.reason, gone.moved], ["Moved to a parent's family list", true], 'the place is given back; no BP number on the member\'s own list');
   const baby = p.family.find((x) => x.name === 'Lwazi Waittest');
   assert.deepStrictEqual([baby.relationship, baby.born, baby.bornSeen, baby.movedFrom.bp, baby.movedFrom.id, baby.movedFrom.relationship], ['Son', born, true, 'BP-0001', 'g1', 'Grandchild']);
   assert.strictEqual(saDay(Date.parse(baby.movedFrom.addedAt.$date || baby.movedFrom.addedAt)), dayAgo(5), 'the first date is kept');

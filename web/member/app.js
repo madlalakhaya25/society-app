@@ -8,7 +8,7 @@ import { fmtDay, fmtWhen, rand } from './fmt.js';
 import { LANGS, startLang, setLang, watch, getLang, locale, toEnglish, t } from './i18n.js';
 import { planFor, defaultItems, quickSteps } from './money.js';
 import { listNameParts, nameCase } from './names.js';
-import { waitOn, waitFor, waitStop, WAIT_DAYS } from './waiting.js';
+import { waitOn, waitFor, waitStop, mainEntry, WAIT_DAYS } from './waiting.js';
 // An amount for a sentence that already says "R{amount}": "1 500" (the same format as everywhere, rand in fmt.js).
 const num = (n) => rand(n).replace('R', '');
 
@@ -491,21 +491,24 @@ function renderFamily() {
   renderFamilyForm();
   $('fam-list').innerHTML = people.map((p) => `<li><div class="n">${esc(mask(p.name))}${p.requestNo ? '<span class="tag">Request ' + esc(p.requestNo) + '</span>' : ''}</div><div class="r">${esc(p.role === 'next-of-kin' ? 'Next of kin · supported' : p.role === 'Main member' ? 'Main member' : 'Dependant')}${p.relationship ? ' · ' + esc(p.relationship) : ''}</div>${waitTag(p)}</li>`).join('')
     + (people.length === 1 ? '<li><div class="r">Only the main member can be supported until the family list is registered.</div></li>' : '')
-    + (people.some((p) => waitDay(p)) ? `<li><div class="r">${esc(t('New people are supported {days} days after they are added.', { days: WAIT_DAYS }))}</div></li>` : '');
+    + (people.some((p) => waitDay(p)) ? `<li><div class="r">${esc(t(waitDay(people[0]) ? 'New members and new people are supported {days} days after they join or are added.' : 'New people are supported {days} days after they are added.', { days: WAIT_DAYS }))}</div></li>` : '');
 }
 /**
  * The waiting period (2.21.0, waiting.js: the same rule as the server): the day a person still waiting is supported from, or ''.
- * Never for the main member or a person who passed away.
+ * The main member waits too when they joined (or came back) on or after the start date (mainEntry). Never a person who passed away.
  */
+const isMain = (p) => !!p && (p.role === 'Main member' || p.id === 'main');
 function waitDay(p) {
-  if (!p || p.role === 'Main member' || p.id === 'main' || p.deceasedAt) return '';
-  const w = waitFor(p, waitOn(SOC));
+  if (!p || p.deceasedAt) return '';
+  const w = waitFor(isMain(p) ? mainEntry(ME) : p, waitOn(SOC));
   return w.waiting ? w.from : '';
 }
-const waitTag = (p) => (waitDay(p) ? `<div class="r"><span class="tag">${esc(t('Supported from {date}', { date: shortDay(waitDay(p)) }))}</span></div>` : '');
+// The same person on another member's list (p.alsoOn, 2.21.0): this listing waits from its own date. Which member is never shown.
+const waitTag = (p) => (waitDay(p) ? `<div class="r"><span class="tag">${esc(t('Supported from {date}', { date: shortDay(waitDay(p)) }))}</span></div>${p.alsoOn ? `<div class="r">${esc(t('Also on another member’s list, so this listing waits {days} days.', { days: WAIT_DAYS }))}</div>` : ''}` : '');
 /** Why a death on this day cannot be reported for this person (the waiting period), in the member's language, or ''. */
 function waitWhy(p, dod) {
-  const from = p && p.id !== 'main' ? waitStop(p, dod, waitOn(SOC)) : '';
+  const from = p ? waitStop(isMain(p) ? mainEntry(ME) : p, dod, waitOn(SOC)) : '';
+  if (from && isMain(p)) return t('{name} is supported from {date}. New members are supported {days} days after they join. A death before that date cannot be supported. If you have questions, WhatsApp an admin.', { name: nameCase(p.name), date: shortDay(from), days: WAIT_DAYS });
   return from ? t('{name} is supported from {date}. New people are supported {days} days after they are added to a family list. A death before that date cannot be supported. If you have questions, WhatsApp an admin.', { name: nameCase(p.name), date: shortDay(from), days: WAIT_DAYS }) : '';
 }
 
@@ -964,7 +967,7 @@ function nameMismatchHtml(r) {
     <p class="hint hide" id="rqnowa-${esc(r.no)}">${esc(t('Please speak to an admin.'))}</p></div>`;
 }
 /** The chosen person as kept on the family list (for the waiting period), or null for the main member. */
-const repPerson = (w) => (w && w.value !== 'main' ? (ME.family || []).find((p) => p.id === w.value) || null : null);
+const repPerson = (w) => (!w ? null : w.value === 'main' ? { id: 'main', role: 'Main member', name: `${ME.name} ${ME.surname}` } : (ME.family || []).find((p) => p.id === w.value) || null);
 $('rep-next1').onclick = () => {
   const w = repWho();
   if (!w) return fail('e-rep1', new Error(t('Please choose the person who passed away.')));

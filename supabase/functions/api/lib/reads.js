@@ -64,6 +64,12 @@ function hide(path, data, token) {
   // waitSet (2.21.0): which admin set the start of the waiting period. Members see the date (waitFrom), not who set it.
   if (isMember && p.length === 2) { const { owners, migrators, waitSet, ...rest } = data; return rest; }
   if (isMember && p[2] === 'payments') { const { robotRead, ...rest } = data; return rest; }
+  // 2.21.0: a baby moved from another member's list keeps where it came from (movedFrom) for the admins; members see the dates, never
+  // the other member's BP number or entry.
+  if (isMember && p[2] === 'members' && p.length === 4) {
+    const plain = (x) => { if (!x || !x.movedFrom) return x; const { bp, id, ...was } = x.movedFrom; return { ...x, movedFrom: plain(was) }; };
+    return { ...data, ...(Array.isArray(data.family) ? { family: data.family.map(plain) } : {}), ...(Array.isArray(data.removed) ? { removed: data.removed.map(plain) } : {}) };
+  }
   return data;
 }
 

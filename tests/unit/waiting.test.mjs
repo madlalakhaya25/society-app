@@ -8,6 +8,8 @@
 //     not count; removed people do. A 3rd needs a full admin with a written reason, and a full admin to approve it.
 //   - A name change that keeps none of the first names is a different person (a new date), not a spelling fix.
 //   - rules.requestReview: a death in the wait is a stop. A request approved before is never blocked (never reopen or undo).
+//   - The owner's answers of 13 December: a new main member waits 30 days from joining (or coming back); the same person on a
+//     second member's list waits 30 days from that listing's own date, with no newborn exemption; a move gives the place back.
 // Made-up names and data only.
 import test from 'node:test';
 import assert from 'node:assert';
@@ -49,8 +51,8 @@ test('requestReview: a death in the wait is a stop that names the date; on day 3
   const after = review(person, '2026-12-31', society, now);
   assert.deepStrictEqual(after.stop, []);
   assert.ok(after.ok.includes('Waiting period passed: supported from 2026-12-31'));
-  // The main member never waits.
-  assert.deepStrictEqual(review({ role: 'Main member', addedAt: person.addedAt }, '2026-12-05', society, now).stop, []);
+  // A main member with no joining date on or after the start date does not wait (the main member's own rule is tested below).
+  assert.deepStrictEqual(review({ id: 'main', role: 'Main member', addedAt: person.addedAt }, '2026-12-05', society, now).stop, []);
 });
 
 test('start date not set, or people added before it: nothing changes', () => {
@@ -226,4 +228,83 @@ test('idBorn: the date of birth in an ID number, for the newborn check', () => {
   assert.strictEqual(idBorn('0501015800085', '2026-12-12'), '2005-01-01');
   assert.strictEqual(idBorn('2613015800083', '2026-12-12'), '', 'no 13th month');
   assert.strictEqual(idBorn('26120158000', '2026-12-12'), '', 'too short');
+});
+
+test('the same person on a second member\'s list: matched as 2.19.0 matches, and that listing waits from its own date', () => {
+  const others = [
+    { bp: 'BP0100', name: 'Sipho', surname: 'Ndlovu', status: 'active', joinedAt: SA('2026-09-01T10:00'), family: [
+      { id: 'x1', name: 'Lerato Mokoena', addedAt: SA('2026-10-01T10:00') },
+      { id: 'x2', name: 'Ayanda Mokoena', born: '2026-11-20', addedAt: SA('2026-11-25T10:00') },
+      { id: 'x3', name: 'Nomsa Dube', addedAt: SA('2026-10-01T10:00'), deceasedAt: '2026-11-01' },
+    ] },
+    { bp: 'BP0300', name: 'Gone', surname: 'Member', status: 'left', family: [{ id: 'y1', name: 'Zola Khumalo', addedAt: SA('2026-09-01T10:00') }] },
+    { bp: 'BP0400', name: 'Late', surname: 'Lister', status: 'active', family: [{ id: 'z1', name: 'Kagiso Sithole', addedAt: SA('2026-12-20T10:00') }] },
+  ];
+  const at = (name, extra = {}) => ({ id: 'n1', name, addedAt: SA('2026-12-05T10:00'), ...extra });
+  assert.strictEqual(waiting.alsoListedSince(at('MOKOENA Lerato'), 'BP0200', others), '2026-10-01', 'same name and surname, any order');
+  assert.strictEqual(waiting.alsoListedSince(at('Sipho Ndlovu'), 'BP0200', others), '2026-09-01', 'the other member themself');
+  assert.strictEqual(waiting.alsoListedSince(at('Ayanda Mokoena', { born: '2026-11-20' }), 'BP0200', others), '2026-11-25', 'the same date of birth');
+  assert.strictEqual(waiting.alsoListedSince(at('Ayanda Mokoena', { born: '2026-11-21' }), 'BP0200', others), '', 'a different date of birth: another person');
+  assert.strictEqual(waiting.alsoListedSince(at('Nomsa Dube'), 'BP0200', others), '', 'a person who passed away');
+  assert.strictEqual(waiting.alsoListedSince(at('Zola Khumalo'), 'BP0200', others), '', 'a member who left');
+  assert.strictEqual(waiting.alsoListedSince(at('Kagiso Sithole'), 'BP0200', others), '', 'listed elsewhere later: this one is the earlier');
+  assert.strictEqual(waiting.alsoListedSince(at('Lerato Mokoena'), 'BP0100', others), '', 'the same member\'s list is 2.19.0, not this');
+  assert.strictEqual(waiting.alsoListedSince(at('Lerato Mokoena'), 'BP0200', others, ['BP0100:x1~BP0200:n1']), '', 'marked "not the same person"');
+  assert.strictEqual(waiting.alsoListedSince(at('Lerato Mokoena'), 'BP0200', others, [], 'BP0100:x1'), '', 'the entry being moved away');
+  // The second listing waits 30 days from its own date, although the first is from before the start date; the first is unchanged.
+  const second = at('Lerato Mokoena', { alsoOn: { since: '2026-10-01' } });
+  assert.strictEqual(waiting.supportedFrom(second, START), '2027-01-04');
+  assert.strictEqual(waiting.supportedFrom(others[0].family[0], START), '2026-10-01');
+  assert.strictEqual(waiting.waitFor(second, START).also, true);
+  const now = SA('2026-12-20T09:00');
+  const r = review(second, '2026-12-15', { waitFrom: START }, now);
+  assert.ok(r.stop.some((w) => w === "Waiting period: added on 2026-12-05, supported from 2027-01-04 (30 days). The date of death is before that. Also on another member's list (since 2026-10-01): this listing waits 30 days from its own date"), r.stop.join('; '));
+  assert.ok(review(second, '2027-01-04', { waitFrom: START }, SA('2027-01-06T09:00')).ok.some((w) => /^Waiting period passed: supported from 2027-01-04\. Also on another member's list/.test(w)));
+  assert.deepStrictEqual(review(others[0].family[0], '2026-12-15', { waitFrom: START }, now).stop, [], 'support through the earlier list is unchanged');
+  // No newborn exemption for a second listing: the move is the way to a parent's list.
+  const baby = { relationship: 'Son', born: '2026-12-01', bornSeen: true, addedAt: SA('2026-12-05T10:00') };
+  assert.strictEqual(waiting.newbornNoWait(baby), true);
+  assert.strictEqual(waiting.newbornNoWait({ ...baby, alsoOn: { since: '2026-12-02' } }), false);
+  assert.strictEqual(waiting.supportedFrom({ ...baby, alsoOn: { since: '2026-12-02' } }, START), '2027-01-04');
+  // A second listing from before the start date is never affected.
+  assert.strictEqual(waiting.supportedFrom(at('Lerato Mokoena', { addedAt: SA('2026-11-01T10:00'), alsoOn: { since: '2026-10-01' } }), START), '2026-11-01');
+});
+
+test("a baby moved to a parent's list gives the first member's place back", () => {
+  const now = SA('2027-03-01T10:00');
+  const gran = { bp: 'BP0500', family: [
+    { id: 'f', name: 'First Person', addedAt: SA('2026-10-01T10:00') },
+    { id: 'c', name: 'Sipho Zulu', relationship: 'Nephew', addedAt: SA('2027-01-10T10:00') },
+  ], removed: [
+    { id: 'g1', name: 'Lwazi Zulu', relationship: 'Grandchild', addedAt: SA('2027-01-20T10:00'), moved: true, reason: "Moved to a parent's family list" },
+    { id: 'g2', name: 'Lindo Zulu', relationship: 'Grandchild', addedAt: SA('2027-02-01T10:00'), reason: "Moved to BP-0002's family list (a parent)" },
+    { id: 'e', name: 'Zanele Zulu', relationship: 'Cousin', addedAt: SA('2027-02-05T10:00'), reason: 'Moved away' },
+  ] };
+  assert.strictEqual(waiting.countsAsNew(gran.removed[0], START), false, 'moved: the place is given back');
+  assert.strictEqual(waiting.countsAsNew(gran.removed[1], START), false, 'the reason of a move');
+  assert.strictEqual(waiting.countsAsNew(gran.removed[2], START), true, 'any other removal still counts');
+  assert.strictEqual(waiting.newThisYear(gran, START, now), 2, 'the nephew and the cousin; not the moved babies');
+});
+
+test('a new main member waits 30 days from joining or coming back; members who joined before the start date do not', () => {
+  const society = { waitFrom: START }, now = SA('2027-01-10T09:00');
+  const main = (m) => rules.requestReview({ member: { status: 'active', cell: '0821234567', name: 'Thabo', surname: 'Mokoena', ...m }, person: rules.mainAsPerson({ name: 'Thabo', surname: 'Mokoena', ...m }), dod: m.dod, claimantCell: '0821234567', society: m.society || society, now });
+  const joined = SA('2026-12-03T10:00');
+  assert.deepStrictEqual(waiting.mainEntry({ name: 'Thabo', surname: 'Mokoena', joinedAt: joined }), { id: 'main', name: 'Thabo Mokoena', role: 'Main member', relationship: '', addedAt: joined });
+  assert.strictEqual(waiting.supportedFrom(waiting.mainEntry({ joinedAt: joined }), START), '2027-01-02');
+  const inWait = main({ joinedAt: joined, dod: '2026-12-20' });
+  assert.ok(inWait.stop.includes('Waiting period: the main member joined on 2026-12-03, supported from 2027-01-02 (30 days). The date of death is before that'), inWait.stop.join('; '));
+  assert.deepStrictEqual(main({ joinedAt: joined, dod: '2027-01-02' }).stop, [], 'day 30: supported');
+  const before = main({ joinedAt: SA('2026-11-01T10:00'), dod: '2026-12-20' });
+  assert.deepStrictEqual(before.stop, []);
+  assert.ok(before.ok.includes(`Main member joined before the waiting period started (${START}): no waiting period`));
+  assert.deepStrictEqual(main({ joinedAt: joined, dod: '2026-12-20', society: {} }).stop, [], 'no start date: nothing changes');
+  assert.deepStrictEqual(main({ dod: '2026-12-20' }).stop, [], 'no joining date: nothing changes');
+  // Came back after leaving on or after the start date: 30 days from coming back. Came back before it: no wait.
+  const back = { joinedAt: SA('2025-05-01T10:00'), rejoinedAt: SA('2026-12-05T10:00') };
+  assert.strictEqual(waiting.mainEntry(back).rejoined, true);
+  assert.ok(main({ ...back, dod: '2026-12-20' }).stop.includes('Waiting period: the main member came back on 2026-12-05, supported from 2027-01-04 (30 days). The date of death is before that'));
+  assert.deepStrictEqual(main({ joinedAt: SA('2025-05-01T10:00'), rejoinedAt: SA('2026-11-15T10:00'), dod: '2026-12-20' }).stop, []);
+  // An open request for a new main member is blocked like a new one; one approved before never is.
+  assert.deepStrictEqual(main({ joinedAt: joined, dod: '2026-12-20', society: reviewSociety(society, { approvedAt: SA('2026-12-21T10:00') }) }).stop, []);
 });

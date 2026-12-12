@@ -619,4 +619,8 @@ export default {
   "New people are supported {days} days after they are added.": "Abantu abasha basekelwa ngemuva kwezinsuku {days} bengeziwe.",
   "{name} is supported from {date}. New people are supported {days} days after they are added to a family list. A death before that date cannot be supported. If you have questions, WhatsApp an admin.": "U-{name} uyasekelwa kusukela ngo-{date}. Abantu abasha basekelwa ngemuva kwezinsuku {days} bengeziwe ohlwini lomndeni. Ukufa okwenzeke ngaphambi kwalolo suku akunakusekelwa. Uma unemibuzo, bhalela umphathi ku-WhatsApp.",
   "You have already added 2 new people in the last 12 months. To add more, please speak to an admin.": "Usengeze abantu abasha aba-2 ezinyangeni eziyi-12 ezedlule. Ukuze wengeze abanye, sicela ukhulume nomphathi.",
+  // 2.21.0 (the owner's answers of 13 December): new main members wait too; the same person on a second list. DRAFT for first-language review.
+  "Also on another member’s list, so this listing waits {days} days.": "Usohlwini lwelinye ilungu futhi, ngakho lokhu kufakwa kulinda izinsuku {days}.",
+  "{name} is supported from {date}. New members are supported {days} days after they join. A death before that date cannot be supported. If you have questions, WhatsApp an admin.": "U-{name} uyasekelwa kusukela ngo-{date}. Amalungu amasha asekelwa ngemuva kwezinsuku {days} ejoyinile. Ukufa okwenzeke ngaphambi kwalolo suku akunakusekelwa. Uma unemibuzo, bhalela umphathi ku-WhatsApp.",
+  "New members and new people are supported {days} days after they join or are added.": "Amalungu amasha nabantu abasha basekelwa ngemuva kwezinsuku {days} bejoyinile noma bengeziwe.",
 };

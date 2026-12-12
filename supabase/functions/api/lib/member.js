@@ -189,7 +189,9 @@ export async function fileDeathRequest(sid, bp, d, keyedBy) {
     if (!rules.validPastDate(dod, 2000)) fail('Please check the date of death.');
     // 2.21.0: a death in the waiting period cannot be sent (and never approved, rules.requestReview). The member page says so before
     // anything is uploaded; this is the same sentence, for an older page or an admin reporting for the member.
-    const waitDay = person.id === 'main' ? '' : waiting.waitStop(person, dod, waiting.waitOn(society));
+    // 2.21.0: a new main member (joined or came back on or after the start date) waits 30 days too, from that date.
+    const waitDay = waiting.waitStop(person.id === 'main' ? waiting.mainEntry(member) : person, dod, waiting.waitOn(society));
+    if (waitDay && person.id === 'main') fail(`${person.name} is supported from ${fmtDay(waitDay)}. New members are supported ${waiting.WAIT_DAYS} days after they join. A death before that date cannot be supported. If you have questions, WhatsApp an admin.`);
     if (waitDay) fail(`${person.name} is supported from ${fmtDay(waitDay)}. New people are supported ${waiting.WAIT_DAYS} days after they are added to a family list. A death before that date cannot be supported. If you have questions, WhatsApp an admin.`);
     const claimant = String(d.claimant || '').replace(/\s+/g, ' ').trim().slice(0, 80);
     if (claimant.length < 2) fail('Please enter your full name.');

@@ -619,4 +619,8 @@ export default {
   "New people are supported {days} days after they are added.": "Abantu abatsha baxhaswa emva kweentsuku {days} bongeziwe.",
   "{name} is supported from {date}. New people are supported {days} days after they are added to a family list. A death before that date cannot be supported. If you have questions, WhatsApp an admin.": "U-{name} uyaxhaswa ukusukela ngomhla we-{date}. Abantu abatsha baxhaswa emva kweentsuku {days} bongeziwe kuluhlu losapho. Ukusweleka phambi kwaloo mhla akunakuxhaswa. Ukuba unemibuzo, thumelela umlawuli umyalezo kwi-WhatsApp.",
   "You have already added 2 new people in the last 12 months. To add more, please speak to an admin.": "Sele wongeze abantu abatsha aba-2 kwiinyanga ezili-12 ezidlulileyo. Ukuze wongeze abanye, nceda uthethe nomlawuli.",
+  // 2.21.0 (the owner's answers of 13 December): new main members wait too; the same person on a second list. DRAFT for first-language review.
+  "Also on another member’s list, so this listing waits {days} days.": "Ukwakuluhlu lwelinye ilungu, ngoko olu fakelo lulinda iintsuku {days}.",
+  "{name} is supported from {date}. New members are supported {days} days after they join. A death before that date cannot be supported. If you have questions, WhatsApp an admin.": "U-{name} uyaxhaswa ukusukela ngomhla we-{date}. Amalungu amatsha axhaswa emva kweentsuku {days} ejoyinile. Ukusweleka phambi kwaloo mhla akunakuxhaswa. Ukuba unemibuzo, thumelela umlawuli umyalezo kwi-WhatsApp.",
+  "New members and new people are supported {days} days after they join or are added.": "Amalungu amatsha nabantu abatsha baxhaswa emva kweentsuku {days} bejoyinile okanye bongeziwe.",
 };

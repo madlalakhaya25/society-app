@@ -10,6 +10,7 @@ import { newCode, pepper, inviteWithLink } from './adminmembers.js';
 import * as ledger from './ledger.js';
 import { personKey } from './names.js';
 import { listedTwice, mergeBlock } from './twice.js';
+import { recheckAlsoListed } from './adminfamily.js';
 
 const first = (n) => String(n || '').split(' ')[0];
 const { groupOf } = roster;
@@ -220,5 +221,6 @@ export const adminNotDuplicate = onCall(async (req) => {
     if (!keys.includes(key)) tx.set(ref, { keys: keys.concat([key]) });
   });
   await log(sid, admin, 'Marked as not the same person', key);
+  await recheckAlsoListed(sid, key); // 2.21.0: a listing marked "also on another member's list" only because of this pair loses the mark
   return { ok: true };
 });
