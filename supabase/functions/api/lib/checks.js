@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // Fraud and mistake checks (2.2). Pure functions only: each gives the admin a warning to look at; none of them
 // refuses or changes anything by itself. Unit tests: tests/unit/checks.test.mjs.
-import { similarName, toMs } from './rules.js';
+import { similarName, toMs, listedOn } from './rules.js';
 import { personKey } from './names.js';
 
 const DAY = 864e5;
@@ -115,13 +115,19 @@ export function ageNote(age, relationship) {
   return '';
 }
 
-/** Added to the family list shortly before the death. */
+/**
+ * Added to the family list shortly before the death. 2.20.3: counted in calendar days in South African time, the same as the
+ * stop in rules.requestReview (rules.listedOn). A death on an earlier day than the person was listed is that stop, so no warning
+ * here; a death on the same day gets this warning ("on the day of the death"), never "-1 days". Up to and including 90 calendar
+ * days: never fewer days than the old count in hours from noon on the date of death (which could be one day less).
+ */
 export const RECENT_DAYS = 90;
 export function addedShortlyBefore(addedAt, dod) {
-  const added = toMs(addedAt), died = Date.parse(String(dod) + 'T12:00:00+02:00');
-  if (!added || isNaN(died) || died < added - DAY) return '';
-  const days = Math.floor((died - added) / DAY);
-  return days < RECENT_DAYS ? `Added to the family list ${days} day${days === 1 ? '' : 's'} before the death` : '';
+  const listed = listedOn(addedAt), died = String(dod);
+  if (!listed || !/^\d{4}-\d\d-\d\d$/.test(died) || died < listed) return '';
+  const days = Math.round((Date.parse(died) - Date.parse(listed)) / DAY);
+  if (days > RECENT_DAYS) return '';
+  return days === 0 ? 'Added to the family list on the day of the death' : `Added to the family list ${days} day${days === 1 ? '' : 's'} before the death`;
 }
 
 /** A person whose name was changed on the family list ("Fix spelling") shortly before the death: maybe someone else put in their place. */
