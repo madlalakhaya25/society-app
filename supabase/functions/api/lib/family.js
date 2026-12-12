@@ -6,7 +6,8 @@ import * as rules from './rules.js';
 import { onCall, HttpsError, fail, db } from './core.js';
 import { asAdmin, log, withMember } from './adminauth.js';
 import { assertNotLocked } from './adminfamily.js';
-import { firstTwice, refuseMember } from './twice.js';
+import { firstTwice, refuseMember, refuseMemberLimit } from './twice.js';
+import * as waiting from './waiting.js';
 
 const MAX = 14, ALLOW_DAYS = 7;
 const clean = (v, n) => String(v || '').replace(/\s+/g, ' ').trim().slice(0, n);
@@ -23,7 +24,7 @@ export const memberSaveFamily = onCall(async (req) => {
   const t = req.auth && req.auth.token;
   if (!t || t.role !== 'member') throw new HttpsError('unauthenticated', 'Please sign in again.');
   const { sid, bp } = t;
-  const { at: lockAt } = await assertNotLocked(sid);
+  const { at: lockAt, soc } = await assertNotLocked(sid);
   const people = (Array.isArray(req.data?.people) ? req.data.people : []).map((p) => ({
     name: clean(p.name, 60), surname: clean(p.surname, 40), relationship: clean(p.relationship, 40),
     role: p.role === 'next-of-kin' ? 'next-of-kin' : 'dependent', cell: codes.normCell(p.cell) || '',
@@ -37,7 +38,7 @@ export const memberSaveFamily = onCall(async (req) => {
   if (req.data?.confirm !== true) fail('Please tick the box to confirm the information is true.');
   // 2.19.0: one entry per person. Someone already on the list or waiting for approval is refused (the next of kin is supported
   // too, so they are never added again as a dependant).
-  const waiting = (await db().collection(`societies/${sid}/approvals`).where('bp', '==', bp).where('status', '==', 'waiting').get()).docs.map((d) => d.data());
+  const waitingList = (await db().collection(`societies/${sid}/approvals`).where('bp', '==', bp).where('status', '==', 'waiting').get()).docs.map((d) => d.data());
   let added = 0;
   await withMember(sid, bp, async (m, tx) => {
     if (m.status === 'left') fail('This membership has ended. Please speak to an admin.');
@@ -46,12 +47,19 @@ export const memberSaveFamily = onCall(async (req) => {
     if (live.length + people.length > MAX) fail(`A family list can have ${MAX} people. You can add ${Math.max(0, MAX - live.length)} more.`);
     const hasNok = live.some((p) => p.role === 'next-of-kin');
     if (hasNok && people.some((p) => p.role === 'next-of-kin')) fail('There is already a next of kin. Ask an admin to change it.');
-    const twice = firstTwice(people.map((p) => `${p.name} ${p.surname}`), live, waiting);
+    const twice = firstTwice(people.map((p) => `${p.name} ${p.surname}`), live, waitingList);
     if (twice) refuseMember(twice.name, twice.found);
+    // 2.21.0: a member's first family list is not counted in the limit of 2 new people in 12 months (it still waits 30 days from
+    // the start date); later additions are, and a member cannot go over it (only two full admins with a reason can).
+    const first = waiting.firstListOf(m), start = waiting.waitOn(soc);
+    if (start && !first) {
+      const end = waiting.firstListEnd(m), counted = people.filter((p) => waiting.pendingCounts({ person: p }, start, Date.now(), end)).length;
+      if (counted && waiting.newThisYear(m, start, Date.now(), waitingList) + counted > waiting.MAX_NEW) refuseMemberLimit();
+    }
     const now = new Date();
     m.family = (m.family || []).concat(people.map((p) => ({
       id: crypto.randomUUID().slice(0, 8), name: `${p.name} ${p.surname}`, relationship: p.relationship, role: p.role,
-      ...(p.cell ? { cell: p.cell } : {}), addedAt: now, keyedBy: 'Member',
+      ...(p.cell ? { cell: p.cell } : {}), addedAt: now, keyedBy: 'Member', ...(first ? { firstList: true } : {}),
     })));
     added = people.length;
     log(sid, { name: 'Member', email: '' }, 'Family list filled in', `${bp}: ${people.map((p) => p.name + ' ' + p.surname).join(', ')}`, tx);

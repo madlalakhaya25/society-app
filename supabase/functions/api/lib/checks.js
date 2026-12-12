@@ -103,6 +103,24 @@ export function idAge(id, onDay) {
   return age;
 }
 
+/**
+ * The date of birth in a South African ID number (YYMMDD…), as yyyy-mm-dd, for someone alive on onDay (the century is the one
+ * that does not put the birth after that day). '' when it is not a real date. 2.21.0: a baby with no waiting period was listed
+ * with a date of birth; at the death it is compared with the ID number on the certificate (admincalls.js).
+ */
+export function idBorn(id, onDay) {
+  const d = String(id || '').replace(/\D/g, '');
+  if (d.length !== 13) return '';
+  const on = new Date(String(onDay) + 'T12:00:00Z');
+  if (isNaN(on)) return '';
+  const yy = +d.slice(0, 2), mm = +d.slice(2, 4), dd = +d.slice(4, 6);
+  let year = 2000 + yy > on.getUTCFullYear() ? 1900 + yy : 2000 + yy;
+  let born = new Date(Date.UTC(year, mm - 1, dd));
+  if (born > on) { year -= 100; born = new Date(Date.UTC(year, mm - 1, dd)); } // born later this year: the century before
+  if (born.getUTCMonth() !== mm - 1 || born.getUTCDate() !== dd) return '';
+  return born.toISOString().slice(0, 10);
+}
+
 /** The age on the ID does not fit how the person is related to the member ("child" aged 80, "mother" aged 20). */
 export function ageNote(age, relationship) {
   if (age == null) return '';

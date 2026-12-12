@@ -3,6 +3,7 @@
 // Beyond a full admin, a super admin can:
 //   - view any member's page as the member sees it, read only (every open is logged; app.js refuses every change in that view)
 //   - correct a payment's paid date, move a bank statement line to the right payment, add or replace the proof of any payment
+//   - set the day the waiting period starts (2.21.0, adminSetWaitFrom)
 //   - re-open a rejected payment, so it waits for a check again (undoing a confirmed payment is adminUndoPayment, for full admins;
 //     re-opening an undone one is adminReopenPayment too, for every full admin, 2.15.0)
 // Each correction needs a reason and writes a log line; what it replaced is kept on the record. The two-admin rule stays: nobody
@@ -14,6 +15,7 @@ import { onCall, fail, db, HttpsError } from './core.js';
 import { asAdmin, log } from './adminauth.js';
 import { saveProof } from './adminpay.js';
 import { signViewToken, VIEW_MINUTES } from './signin.js';
+import * as waiting from './waiting.js';
 
 /** The calling admin, who must be a super admin. */
 export async function asSuper(req, sid) {
@@ -144,3 +146,46 @@ export const adminReopenPayment = onCall(async (req) => {
     return { ok: true, where: 'to-check' };
   });
 });
+
+/**
+ * The day the waiting period starts (2.21.0, waiting.js): society.waitFrom, yyyy-mm-dd. Only a super admin sets, changes or clears
+ * it. The owner's date is 30 November 2026, the day the rule was agreed, so a past date is allowed (not before the group went live,
+ * at most a year ahead). Until it is saved nothing waits, so deploying the release changes nothing. Who set it, when and what it was
+ * before are kept on the society (waitSet, never shown to members) and in the log.
+ * Support requests still open (waiting for a check or on hold, never approved) are checked again at once: a death in the waiting
+ * period is marked on the request (waitBlock), shown to admins as a stop, and the request cannot be approved. Requests that were
+ * approved, paid or closed are never touched. Admins then decide what to do with the open ones.
+ */
+export const adminSetWaitFrom = onCall(async (req) => {
+  const { sid, waitFrom } = req.data || {};
+  const { admin, society } = await asAdmin(req, sid, { full: true });
+  if (!admin.super) throw new HttpsError('permission-denied', 'Only a super admin can set when the waiting period starts.');
+  const day = String(waitFrom || '').trim();
+  const floor = waiting.isDay(society.coverFrom) ? society.coverFrom : '2020-01-01', ceiling = waiting.addDays(waiting.today(), 365);
+  if (day && (!waiting.isDay(day) || day < floor || day > ceiling)) fail(`Choose a date from ${floor} (when the group went live) to ${ceiling}.`);
+  const was = waiting.waitOn(society) || null;
+  await db().doc(`societies/${sid}`).set({ waitFrom: day || null, waitSet: { by: admin.name, email: admin.email, at: new Date(), was } }, { merge: true });
+  const marked = await markOpenRequests(sid, day);
+  await log(sid, admin, day ? 'Set the start of the waiting period' : 'Cleared the start of the waiting period',
+    `${day ? `People added on or after ${day} are supported ${waiting.WAIT_DAYS} days after they are added.` : 'Nobody waits.'}${was ? ` It was ${was}.` : ''} Open support requests in the waiting period: ${marked}.`);
+  return { ok: true, waitFrom: day || null, marked };
+});
+
+/**
+ * Mark the open support requests whose death falls in the waiting period (waitBlock: { from, listed }), and clear the mark where it
+ * no longer applies. Only requests waiting for a check or on hold that were never approved. Returns how many are marked.
+ */
+export async function markOpenRequests(sid, waitFrom) {
+  const open = (await db().collection(`societies/${sid}/requests`).where('status', 'in', ['pending', 'disputed']).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data())
+    .filter((r) => r && r.no && !r.approvedAt && !r.callId && r.personId !== 'main');
+  const bps = [...new Set(open.map((r) => r.bp))];
+  const members = bps.length ? Object.fromEntries((await db().getAll(...bps.map((bp) => db().doc(`societies/${sid}/members/${bp}`)))).filter((x) => x.exists).map((x) => [x.id, x.data()])) : {};
+  let n = 0;
+  for (const r of open) {
+    const person = ((members[r.bp] || {}).family || []).find((p) => p.id === r.personId);
+    const from = person ? waiting.waitStop(person, r.dateOfDeath, waitFrom) : '';
+    if (from) n += 1;
+    if (from || r.waitBlock) await db().doc(`societies/${sid}/requests/${r.no}`).update({ waitBlock: from ? { from, listed: waiting.dayOf(person.addedAt), at: new Date() } : null });
+  }
+  return n;
+}

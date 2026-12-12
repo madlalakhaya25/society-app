@@ -5,6 +5,8 @@ import * as rules from './rules.js';
 import * as ledger from './ledger.js';
 import * as checks_ from './checks.js';
 import { stopContext, heldNote } from './confirmgate.js';
+import * as waiting from './waiting.js';
+import { fmtDay } from './fmt.js';
 import { FieldValue } from './store.js';
 import { onCall, HttpsError, fail, db, env } from './core.js';
 export const MAX_PAY_BYTES = 3 * 1024 * 1024;
@@ -185,6 +187,10 @@ export async function fileDeathRequest(sid, bp, d, keyedBy) {
     if (person.requestNo) fail(`A support request for ${person.name} was already received (${person.requestNo}). An admin will contact you.`);
     const dod = String(d.dateOfDeath || '');
     if (!rules.validPastDate(dod, 2000)) fail('Please check the date of death.');
+    // 2.21.0: a death in the waiting period cannot be sent (and never approved, rules.requestReview). The member page says so before
+    // anything is uploaded; this is the same sentence, for an older page or an admin reporting for the member.
+    const waitDay = person.id === 'main' ? '' : waiting.waitStop(person, dod, waiting.waitOn(society));
+    if (waitDay) fail(`${person.name} is supported from ${fmtDay(waitDay)}. New people are supported ${waiting.WAIT_DAYS} days after they are added to a family list. A death before that date cannot be supported. If you have questions, WhatsApp an admin.`);
     const claimant = String(d.claimant || '').replace(/\s+/g, ' ').trim().slice(0, 80);
     if (claimant.length < 2) fail('Please enter your full name.');
     const claimantCell = codes.normCell(d.claimantCell || member.cell);

@@ -7,10 +7,20 @@ import { FieldValue } from './store.js';
 import { onCall, HttpsError, fail, db, env } from './core.js';
 import * as ledger from './ledger.js';
 import { asAdmin, REQUEST_STATUSES, nextNo, withMember, log } from './adminauth.js';
-import { idAge, ageNote, addedShortlyBefore, renamedShortlyBefore, listedElsewhere } from './checks.js';
+import { idAge, idBorn, ageNote, addedShortlyBefore, renamedShortlyBefore, listedElsewhere } from './checks.js';
+import * as waiting from './waiting.js';
 import { idKey } from './adminmembers.js';
 
 /* ---------------- support requests and contribution calls ---------------- */
+
+/**
+ * 2.21.0: the waiting period is never applied to a request that was approved before (approvedAt, or a contribution call): one set
+ * back to Disputed and approved again is not blocked by a rule that started after it was approved (the owner: never reopen, block
+ * or undo what was approved, paid or closed). A request never approved is checked like a new one, so a death in the wait is a stop.
+ */
+export const approvedBefore = (r) => !!(r && (r.approvedAt || r.callId));
+/** The society as the checks see it for this request: without the start of the waiting period when it was approved before. */
+export const reviewSociety = (society, r) => (approvedBefore(r) ? { ...society, waitFrom: null } : society);
 
 /** The same ID number or death certificate number on another claim that was not rejected: never approved twice. */
 async function claimClashes(sid, no, f) {
@@ -98,7 +108,8 @@ export const adminUpdateRequest = onCall(async (req) => {
     if (!member) fail('Member not found.');
     const person = old.personId === 'main' ? rules.mainAsPerson(member) : (member.family || []).find((p) => p.id === old.personId);
     if (!person) fail('The person is no longer on the family list. Check before approving.');
-    const review = rules.requestReview({ member, person, dod: old.dateOfDeath, claimantCell: old.claimantCell, society, feePaidAt: await feePaidAt(sid, member) });
+    const wasApproved = approvedBefore(old);
+    const review = rules.requestReview({ member, person, dod: old.dateOfDeath, claimantCell: old.claimantCell, society: reviewSociety(society, old), feePaidAt: await feePaidAt(sid, member) });
     if (review.stop.length) fail(`This claim cannot be approved: ${review.stop.join('; ')}. If this is wrong, fix the member's record first.`);
     const first = old.firstApproval || null;
     let fields;
@@ -122,6 +133,15 @@ export const adminUpdateRequest = onCall(async (req) => {
       if (certNumber.length < 5 || certNumber.length > 20) fail('Type the death certificate number (printed on the certificate, usually at the top).');
       // The age on the ID against how the person is related ("child" aged 80), and the ID of a living main member (checks.js).
       const more = [ageNote(idAge(id, old.dateOfDeath), old.relationship || old.role)];
+      // 2.21.0: a baby listed with a date of birth (no waiting period when a parent added them within 60 days of birth): the ID
+      // number's date of birth must agree. When it does not, the wait is worked out again with the ID's date, and is a stop if the
+      // death falls in it.
+      const bornId = person.born && !wasApproved ? idBorn(id, old.dateOfDeath) : '';
+      if (bornId && bornId !== person.born) {
+        const stop = waiting.waitStop({ ...person, born: bornId }, old.dateOfDeath, waiting.waitOn(society));
+        if (stop) fail(`This claim cannot be approved: by the date of birth in the ID number (${bornId}, not ${person.born} as on the family list), ${person.name} was not added within ${waiting.NEWBORN_DAYS} days of birth, so the waiting period applies: supported from ${stop}. If the ID number was typed wrong, type it again.`);
+        more.push(`ID number says born ${bornId}; the family list says ${person.born}`);
+      }
       const key = await idKey(id);
       const alive = key ? (await db().collection(`societies/${sid}/members`).where('idHash', '==', key).limit(5).get()).docs.map((d) => d.data()).filter((m) => m.bp !== old.bp || old.personId !== 'main') : [];
       for (const m of alive) more.push(`This ID number is ${m.bp}'s own (main member ${m.name} ${m.surname})`);

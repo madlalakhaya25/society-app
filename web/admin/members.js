@@ -11,6 +11,7 @@ import { superHtml, superWire } from './super.js';
 import { loading, view, backFind, backMoney, roster, busy, toast, kv, run, twoStep, empty, runBg, sameSlipMsg } from './shell.js';
 import { findCounts } from './adminnav.js';
 import { slipLink, certHistoryHtml, personSheet, askText, askSure, recDeps, fileForUpload } from './todoitems.js';
+import { waitOn, waitFor, samePerson, parentRel, WAIT_DAYS, NEWBORN_DAYS, MAX_NEW } from './waiting.js';
 
 /* ---------- find and member page ---------- */
 const FILTERS = [['fee', 'Fee not paid'], ['nofam', 'No family list'], ['paused', 'Paused'], ['hold', 'On hold'], ['waiting', 'Waiting list']];
@@ -117,6 +118,45 @@ function reqLine(r) {
   // 2.17.2: a certificate an admin replaced is listed under it, with who, when, why and the old file.
   return `<p><b>${esc(r.no)}</b> · ${esc(nameCase(r.person))} · ${esc(label)}${slipLink(r)}${why ? `<br><span class="muted">${esc(why)}</span>` : ''}</p>${certHistoryHtml(r)}`;
 }
+/**
+ * The waiting period on a family-list row (2.21.0): "Supported from …" while the person waits, a baby with no wait, or nothing.
+ * The same rule as the server (waiting.js, kept identical by a test).
+ */
+function waitLine(p) {
+  if (p.deceasedAt) return '';
+  const w = waitFor(p, waitOn(S.soc));
+  if (w.waiting) return ` · <b class="bad-t">Supported from ${esc(fmtDate(w.from))} (waiting period)</b>`;
+  if (w.newborn && waitOn(S.soc) && w.listed >= waitOn(S.soc)) return ` · born ${esc(fmtDate(p.born))}, no waiting period (a parent added their baby)`;
+  return p.movedFrom ? ` · moved from ${esc(p.movedFrom.bp)}` : '';
+}
+/**
+ * Move a baby to a parent's list (2.21.0): the parent's BP number, how the baby is related to them, the date of birth and that the
+ * birth certificate was seen. A different full admin approves it. Resolves to the form's values, or null.
+ */
+function askMoveForm(p) {
+  return new Promise((resolve) => {
+    const old = $('ask'); if (old) old.remove();
+    const d = document.createElement('div'); d.id = 'ask';
+    d.innerHTML = `<div class="askbox" role="dialog" aria-modal="true" aria-labelledby="ask-t"><h2 id="ask-t">Move ${esc(p.name)} to a parent's list</h2>
+      <p class="muted">A parent or step-parent who is a member and adds their own baby within ${NEWBORN_DAYS} days of birth: no waiting period. The baby leaves this list in the same step. Support never starts later than it would have here. A different full admin approves it.</p>
+      <label for="mv-bp">Parent's BP number</label><input id="mv-bp" autocomplete="off" placeholder="e.g. BP-0123">
+      <label for="mv-rel">The baby is the parent's</label><select id="mv-rel"><option value="Child">Child</option><option value="Stepchild">Stepchild</option></select>
+      <label for="mv-born">Date of birth (from the birth certificate)</label><input id="mv-born" type="date" value="${esc(p.born || '')}" max="${new Date(Date.now() + 2 * 36e5).toISOString().slice(0, 10)}">
+      <label class="check"><input type="checkbox" id="mv-seen"><span>I saw the birth certificate. It shows this member (or their spouse, for a stepchild) as a parent.</span></label>
+      <p class="msg err hide" id="ask-e" role="alert"></p><button type="button" class="btn" id="ask-ok">Send for approval</button><button type="button" class="btn alt" id="ask-no">Cancel</button></div>`;
+    document.body.appendChild(d);
+    const done = (v) => { d.remove(); resolve(v); };
+    const err = (t) => { const e = d.querySelector('#ask-e'); e.textContent = t; e.classList.remove('hide'); };
+    d.querySelector('#ask-ok').onclick = () => {
+      const v = { toBp: $('mv-bp').value.trim(), relationship: $('mv-rel').value, born: $('mv-born').value, bornSeen: $('mv-seen').checked };
+      if (!v.toBp) return err("Type the parent's BP number.");
+      if (!v.born) return err('Type the date of birth.');
+      if (!v.bornSeen) return err('Tick that you saw the birth certificate.');
+      done(v);
+    };
+    d.querySelector('#ask-no').onclick = () => done(null); d.onclick = (e) => { if (e.target === d) done(null); };
+  });
+}
 export async function memberView(bp) {
   view(`<section>${backFind()}<h1>${esc(bp)}</h1>${loading()}</section>`);
   busy(true);
@@ -143,11 +183,12 @@ export async function memberView(bp) {
     ${m.status !== 'left' ? '<details class="card fold fin" id="rec-fold"><summary><h2>Record a payment</h2></summary><p class="muted">For cash given to you, or a bank payment the member sent you proof of (for example on WhatsApp).</p><div id="rec-box"></div></details>' : ''}
     <div class="fin"><h2 class="sec">Payments</h2><div class="card">${creditPaid(m).map((c) => `<div class="urow"><span><b>${esc(c.id)}</b> &middot; ${R(c.amount)}<br><span class="muted">Paid from credit (money paid ahead)${c.at ? ' · ' + esc(fmtDate(c.at)) : ''}</span></span></div>`).join('')}${pays.length ? pays.sort((a, b) => (a.no < b.no ? 1 : -1)).map((p) => `<div class="urow"><span><b>${esc(p.no)}</b> &middot; ${R(p.amount)}${slipLink(p)}<br><span class="muted">${esc((p.items || []).map((it) => (it === 'REG' ? 'Reg. fee' : it)).join(', '))}</span>${undoneHtml(p)}</span><span class="chip ${p.status === 'confirmed' ? 'ok' : p.status === 'rejected' || p.status === 'undone' ? 'bad' : 'warn'}">${esc(sc(p.status))}</span></div>`).join('') : creditPaid(m).length ? '' : '<p class="muted">No payments yet.</p>'}</div></div>
     <h2 class="sec">Family list (${fam.length})</h2><div class="card">
-      ${fam.length ? `<div id="famrows">${fam.map((p, n) => `<button type="button" class="urow frow${fam.length > 5 && n >= 5 ? ' hide' : ''}" data-person="${esc(p.id)}"><span><b>${esc(p.name)}</b><br><span class="muted">${p.role === 'next-of-kin' ? 'Next of kin · covered' : 'Dependant'}${p.relationship ? ' · ' + esc(p.relationship) : ''}${p.cell ? ' · ' + esc(p.cell) : ''}${p.deceasedAt ? ' · passed away ' + esc(p.deceasedAt) : ''}${p.requestNo ? ' · ' + esc(p.requestNo) : ''}</span></span><span aria-hidden="true">›</span></button>`).join('')}</div>${fam.length > 5 ? `<button type="button" class="btn alt" id="fam-all">Show all ${fam.length}</button>` : ''}` : '<p class="muted">No family list yet.</p>'}
+      ${fam.length ? `<div id="famrows">${fam.map((p, n) => `<button type="button" class="urow frow${fam.length > 5 && n >= 5 ? ' hide' : ''}" data-person="${esc(p.id)}"><span><b>${esc(p.name)}</b><br><span class="muted">${p.role === 'next-of-kin' ? 'Next of kin · covered' : 'Dependant'}${p.relationship ? ' · ' + esc(p.relationship) : ''}${p.cell ? ' · ' + esc(p.cell) : ''}${p.deceasedAt ? ' · passed away ' + esc(p.deceasedAt) : ''}${p.requestNo ? ' · ' + esc(p.requestNo) : ''}${waitLine(p)}</span></span><span aria-hidden="true">›</span></button>`).join('')}</div>${waitOn(S.soc) ? `<p class="muted">Waiting period: people added on or after ${esc(fmtDate(waitOn(S.soc)))} are supported ${WAIT_DAYS} days after they are added. A baby added by a parent within ${NEWBORN_DAYS} days of birth does not wait.</p>` : ''}${fam.length > 5 ? `<button type="button" class="btn alt" id="fam-all">Show all ${fam.length}</button>` : ''}` : '<p class="muted">No family list yet.</p>'}
       <details class="card fold"><summary><h2>Add people</h2></summary>
         <p class="plc ${placesLeft ? '' : 'full'}" id="ap-places"><b>${Math.min(14, taken)} of 14 · ${placesLeft ? `${placesLeft} ${placesLeft === 1 ? 'place' : 'places'} left` : 'full'}</b></p>
         ${placesLeft ? `<p class="muted">Fill in one block for each person. Tap "Add another person" for more.</p>
         <div id="ap-rows"></div><button class="btn alt" type="button" id="ap-more">Add another person</button>
+        ${waitOn(S.soc) ? `<label for="ap-why">Why (only for more than ${MAX_NEW} new people in 12 months: full admins, and a different full admin approves)</label><input id="ap-why" autocomplete="off" maxlength="300">` : ''}
         <p class="muted">A different admin approves them before they are added.</p><button class="btn" type="button" id="ap-go">Send for approval</button>` : '<p class="muted">This list is full. Remove someone first.</p>'}</details>
       <details class="card fold"><summary><h2>Let member add</h2></summary><p class="muted">Opens their family list on the member page for 7 days, so they can add people themselves (as with the old family form).${m.familyOpenUntil && m.familyOpenUntil.toMillis && m.familyOpenUntil.toMillis() > Date.now() ? ` Open now until ${esc(fmtDate(m.familyOpenUntil))}.` : ''}</p><button class="btn alt" type="button" id="al-go">Allow 7 days</button><div id="al-out"></div></details></div>
     ${full() && m.status === 'left' && (Number(m.credit) > 0 || m.refund) ? refundHtml(m) : ''}
@@ -190,29 +231,42 @@ export async function memberView(bp) {
   const famAll = $('fam-all'); if (famAll) famAll.onclick = () => { $('app').querySelectorAll('.frow.hide').forEach((r) => r.classList.remove('hide')); famAll.remove(); };
   $('app').querySelectorAll('[data-person]').forEach((b) => { b.onclick = async () => {
     const p = fam.find((x) => x.id === b.dataset.person); if (!p) return;
-    const act = await personSheet(p);
-    if (act === 'fix') { const n = await askText('Correct the name', { label: 'Full name', value: p.name, ok: 'Save name' }); if (n && n !== p.name) famOp('fix', p.id, { person: { name: n } }, 'Name fixed'); }
+    const act = await personSheet(p, { move: full() && !!waitOn(S.soc) && !p.deceasedAt && !p.requestNo && p.role !== 'next-of-kin' });
+    if (act === 'fix') {
+      const n = await askText('Correct the name', { label: 'Full name', value: p.name, ok: 'Save name' });
+      if (!n || n === p.name) return;
+      // 2.21.0: a change that keeps none of the first names is a different person: sent for approval as a new person (new date).
+      if (waitOn(S.soc) && !samePerson(p.name, n)) {
+        const why = await askText(`${n} is a different person, not a spelling fix`, { label: `Why is ${n} taking ${p.name}'s place? They are sent for approval as a new person: a new date, so the ${WAIT_DAYS}-day waiting period starts again.`, ok: 'Send for approval' });
+        if (why) famOp('fix', p.id, { person: { name: n }, reason: why }, 'Sent for approval');
+        return;
+      }
+      famOp('fix', p.id, { person: { name: n } }, 'Name fixed');
+    }
+    else if (act === 'move') { const v = await askMoveForm(p); if (v) famOp('move', p.id, v, 'Sent for approval'); }
     else if (act === 'nok') { if (await askSure('Make ' + p.name + ' the next of kin?', 'Make next of kin')) famOp('nok', p.id, {}, 'Next of kin changed'); }
     else if (act === 'cell') { const c = await askText('Next of kin cellphone', { label: 'Cellphone number', value: p.cell || '', ok: 'Save number' }); if (c && c !== p.cell) famOp('cell', p.id, { person: { cell: c } }, 'Cellphone saved'); }
     else if (act === 'rm') { const r = await askText('Remove this person', { label: 'Why? (kept on record). If they passed away, do not remove them: use “Report a death” instead.', ok: 'Remove', danger: true }); if (r) famOp('remove', p.id, { reason: r }, 'Removed'); }
   }; });
-  const RELS = ['Spouse', 'Child', 'Parent', 'Sibling', 'Grandchild', 'Cousin', 'Other'];
+  const RELS = ['Spouse', 'Child', 'Stepchild', 'Parent', 'Sibling', 'Grandchild', 'Cousin', 'Other'];
   let apN = 0;
   const addRow = () => {
     apN += 1; const i = apN;
     const d = document.createElement('div'); d.className = 'card aprow'; d.dataset.i = i;
-    d.innerHTML = `<label for="apn${i}">Name(s)</label><input id="apn${i}" autocomplete="off"><label for="aps${i}">Surname</label><input id="aps${i}" autocomplete="off" value="${esc(m.surname || '')}"><label for="apr${i}">Relationship</label><input id="apr${i}" list="aprl" placeholder="e.g. Son, Mother, Cousin" autocomplete="off"><label class="check"><input type="checkbox" id="apk${i}"><span>Next of kin</span></label><div id="apc${i}w" hidden><label for="apc${i}">Next of kin cellphone</label><input id="apc${i}" type="tel" inputmode="tel" placeholder="e.g. 0821234567" autocomplete="off"></div>${i > 1 ? `<button class="mini alt" type="button" data-aprm="${i}">Remove this block</button>` : ''}`;
+    d.innerHTML = `<label for="apn${i}">Name(s)</label><input id="apn${i}" autocomplete="off"><label for="aps${i}">Surname</label><input id="aps${i}" autocomplete="off" value="${esc(m.surname || '')}"><label for="apr${i}">Relationship</label><input id="apr${i}" list="aprl" placeholder="e.g. Son, Mother, Cousin" autocomplete="off"><label class="check"><input type="checkbox" id="apk${i}"><span>Next of kin</span></label><div id="apc${i}w" hidden><label for="apc${i}">Next of kin cellphone</label><input id="apc${i}" type="tel" inputmode="tel" placeholder="e.g. 0821234567" autocomplete="off"></div>${waitOn(S.soc) ? `<label for="apb${i}">Date of birth (only for a baby)</label><input id="apb${i}" type="date" max="${new Date(Date.now() + 2 * 36e5).toISOString().slice(0, 10)}"><label class="check"><input type="checkbox" id="apbs${i}"><span>I saw the birth certificate. It shows this member as a parent (no waiting period if added within ${NEWBORN_DAYS} days of birth).</span></label>` : ''}${i > 1 ? `<button class="mini alt" type="button" data-aprm="${i}">Remove this block</button>` : ''}`;
     $('ap-rows').appendChild(d);
     $('apk' + i).onchange = () => { $('apc' + i + 'w').hidden = !$('apk' + i).checked; };
     const rm = d.querySelector('[data-aprm]'); if (rm) rm.onclick = () => d.remove();
   };
   if ($('ap-rows') && placesLeft) { const dl = document.createElement('datalist'); dl.id = 'aprl'; dl.innerHTML = RELS.map((r) => `<option value="${r}">`).join(''); $('ap-rows').before(dl); addRow(); $('ap-more').onclick = () => { addRow(); const l = $('ap-rows').lastElementChild; l.querySelector('input').focus(); if ($('ap-rows').children.length >= placesLeft) $('ap-more').classList.add('hide'); }; if (placesLeft <= 1) $('ap-more').classList.add('hide'); }
   if ($('ap-go')) $('ap-go').onclick = () => {
-    const people = [...document.querySelectorAll('.aprow')].map((d) => { const i = d.dataset.i; return { name: $('apn' + i).value, surname: $('aps' + i).value, relationship: $('apr' + i).value, role: $('apk' + i).checked ? 'next-of-kin' : 'dependent', cell: $('apk' + i).checked ? $('apc' + i).value : '' }; })
+    const born = (i) => ($('apb' + i) && $('apb' + i).value ? { born: $('apb' + i).value, bornSeen: $('apbs' + i).checked } : {});
+    const people = [...document.querySelectorAll('.aprow')].map((d) => { const i = d.dataset.i; return { name: $('apn' + i).value, surname: $('aps' + i).value, relationship: $('apr' + i).value, role: $('apk' + i).checked ? 'next-of-kin' : 'dependent', cell: $('apk' + i).checked ? $('apc' + i).value : '', ...born(i) }; })
       .filter((p) => p.name.trim() || p.relationship.trim());
     if (!people.length) return toast('Fill in at least one person.');
     if (people.length > placesLeft) return toast(`Only ${placesLeft} ${placesLeft === 1 ? 'place is' : 'places are'} left on this list.`);
-    run('adminFamily', { bp, op: 'addMany', persons: people }, 'Saving…').then((r) => { toast(r.note); again(); }, (e) => toast(e.message, 'err'));
+    if (people.some((p) => p.bornSeen && !parentRel(p.relationship))) toast('A baby with a grandparent, aunt or anyone but a parent waits like everyone.', 'info');
+    run('adminFamily', { bp, op: 'addMany', persons: people, ...($('ap-why') && $('ap-why').value.trim() ? { reason: $('ap-why').value.trim() } : {}) }, 'Saving…').then((r) => { toast(r.note); again(); }, (e) => toast(e.message, 'err'));
   };
   if (!full()) return;
   // An undone payment goes back to Payments to check: a different admin confirms it, and only then does its money count again.

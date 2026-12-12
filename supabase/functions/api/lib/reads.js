@@ -61,7 +61,8 @@ function hide(path, data, token) {
     return { ...rest, hasPin: !!(pinHash || legacyPinHash) };
   }
   if (isMember && p[2] === 'calls') return Object.fromEntries(MEMBER_CALL_FIELDS.filter((k) => k in data).map((k) => [k, data[k]]));
-  if (isMember && p.length === 2) { const { owners, migrators, ...rest } = data; return rest; }
+  // waitSet (2.21.0): which admin set the start of the waiting period. Members see the date (waitFrom), not who set it.
+  if (isMember && p.length === 2) { const { owners, migrators, waitSet, ...rest } = data; return rest; }
   if (isMember && p[2] === 'payments') { const { robotRead, ...rest } = data; return rest; }
   return data;
 }

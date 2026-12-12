@@ -8,6 +8,7 @@ import { fmtDay, fmtWhen, rand } from './fmt.js';
 import { LANGS, startLang, setLang, watch, getLang, locale, toEnglish, t } from './i18n.js';
 import { planFor, defaultItems, quickSteps } from './money.js';
 import { listNameParts, nameCase } from './names.js';
+import { waitOn, waitFor, waitStop, WAIT_DAYS } from './waiting.js';
 // An amount for a sentence that already says "R{amount}": "1 500" (the same format as everywhere, rand in fmt.js).
 const num = (n) => rand(n).replace('R', '');
 
@@ -488,8 +489,24 @@ function renderFamily() {
   fc.textContent = !liveN ? '' : left ? (left === 1 ? t('{n} of 14 people on your list. 1 place left.', { n: liveN }) : t('{n} of 14 people on your list. {left} places left.', { n: liveN, left })) : t('Your list is full: 14 people.');
   fc.classList.toggle('hide', !liveN); fc.classList.toggle('full', !left);
   renderFamilyForm();
-  $('fam-list').innerHTML = people.map((p) => `<li><div class="n">${esc(mask(p.name))}${p.requestNo ? '<span class="tag">Request ' + esc(p.requestNo) + '</span>' : ''}</div><div class="r">${esc(p.role === 'next-of-kin' ? 'Next of kin · supported' : p.role === 'Main member' ? 'Main member' : 'Dependant')}${p.relationship ? ' · ' + esc(p.relationship) : ''}</div></li>`).join('')
-    + (people.length === 1 ? '<li><div class="r">Only the main member can be supported until the family list is registered.</div></li>' : '');
+  $('fam-list').innerHTML = people.map((p) => `<li><div class="n">${esc(mask(p.name))}${p.requestNo ? '<span class="tag">Request ' + esc(p.requestNo) + '</span>' : ''}</div><div class="r">${esc(p.role === 'next-of-kin' ? 'Next of kin · supported' : p.role === 'Main member' ? 'Main member' : 'Dependant')}${p.relationship ? ' · ' + esc(p.relationship) : ''}</div>${waitTag(p)}</li>`).join('')
+    + (people.length === 1 ? '<li><div class="r">Only the main member can be supported until the family list is registered.</div></li>' : '')
+    + (people.some((p) => waitDay(p)) ? `<li><div class="r">${esc(t('New people are supported {days} days after they are added.', { days: WAIT_DAYS }))}</div></li>` : '');
+}
+/**
+ * The waiting period (2.21.0, waiting.js: the same rule as the server): the day a person still waiting is supported from, or ''.
+ * Never for the main member or a person who passed away.
+ */
+function waitDay(p) {
+  if (!p || p.role === 'Main member' || p.id === 'main' || p.deceasedAt) return '';
+  const w = waitFor(p, waitOn(SOC));
+  return w.waiting ? w.from : '';
+}
+const waitTag = (p) => (waitDay(p) ? `<div class="r"><span class="tag">${esc(t('Supported from {date}', { date: shortDay(waitDay(p)) }))}</span></div>` : '');
+/** Why a death on this day cannot be reported for this person (the waiting period), in the member's language, or ''. */
+function waitWhy(p, dod) {
+  const from = p && p.id !== 'main' ? waitStop(p, dod, waitOn(SOC)) : '';
+  return from ? t('{name} is supported from {date}. New people are supported {days} days after they are added to a family list. A death before that date cannot be supported. If you have questions, WhatsApp an admin.', { name: nameCase(p.name), date: shortDay(from), days: WAIT_DAYS }) : '';
 }
 
 /** Open: first time, or for 7 days after an admin allows changes (as with the old family form). */
@@ -824,7 +841,7 @@ function repSummary() {
 function renderReport() {
   clearPick('rep'); clearPick('bank'); $('rep-ok').checked = false; $('rep-namesok').checked = false;
   document.querySelectorAll('input[name="rep-when"]').forEach((r) => { r.checked = false; });
-  $('rep-other').classList.add('hide'); $('rep-dod').value = ''; $('rep-echo').textContent = '';
+  $('rep-other').classList.add('hide'); $('rep-dod').value = ''; $('rep-echo').textContent = ''; $('rep-wait').textContent = ''; $('rep-wait').classList.add('hide');
   const fee = Number(SOC.regFee) > 0 && SOC.regFeeLive !== false && (ME.regFee || {}).status !== 'paid';
   const closed = SOC.supportOpen === false;
   $('rep-block').classList.toggle('hide', !fee && !closed);
@@ -832,7 +849,7 @@ function renderReport() {
   $('rep-form').classList.toggle('hide', fee || closed);
   const people = [{ id: 'main', name: `${ME.name} ${ME.surname}`, role: 'Main member', requestNo: ME.mainRequestNo }].concat((ME.family || []).filter((p) => !p.deceasedAt || p.requestNo));
   const role = (p) => (p.role === 'next-of-kin' ? 'Next of kin' : p.role === 'Main member' ? 'Main member' : 'Dependant') + (p.relationship ? ' · ' + p.relationship : '');
-  $('rep-people').innerHTML = people.map((p) => `<label class="choice"><input type="radio" name="rep-person" value="${esc(p.id)}" data-name="${esc(p.name)}"${p.requestNo ? ' disabled' : ''}><span><em class="who"><b>${esc(p.name)}</b><small>${esc(p.requestNo ? t('Request {no}', { no: p.requestNo }) : role(p))}</small></em></span></label>`).join('');
+  $('rep-people').innerHTML = people.map((p) => `<label class="choice"><input type="radio" name="rep-person" value="${esc(p.id)}" data-name="${esc(p.name)}"${p.requestNo ? ' disabled' : ''}><span><em class="who"><b>${esc(p.name)}</b><small>${esc(p.requestNo ? t('Request {no}', { no: p.requestNo }) : role(p))}</small>${!p.requestNo && waitDay(p) ? `<small>${esc(t('Supported from {date}', { date: shortDay(waitDay(p)) }))}</small>` : ''}</em></span></label>`).join('');
   $('rep-dod').max = today();
   if (!$('rep-cell').value) $('rep-cell').value = ME.cell || '';
   if (!$('rep-name').value) $('rep-name').value = `${ME.name} ${ME.surname}`;
@@ -946,9 +963,15 @@ function nameMismatchHtml(r) {
     <a class="btn btn2 hide" id="rqwa-${esc(r.no)}" href="#" target="_blank" rel="noopener">${esc(t('WhatsApp an admin'))}</a>
     <p class="hint hide" id="rqnowa-${esc(r.no)}">${esc(t('Please speak to an admin.'))}</p></div>`;
 }
+/** The chosen person as kept on the family list (for the waiting period), or null for the main member. */
+const repPerson = (w) => (w && w.value !== 'main' ? (ME.family || []).find((p) => p.id === w.value) || null : null);
 $('rep-next1').onclick = () => {
   const w = repWho();
   if (!w) return fail('e-rep1', new Error(t('Please choose the person who passed away.')));
+  // 2.21.0: a person still in the waiting period today: any death so far is before the day they are supported from. Said here,
+  // before anything is uploaded.
+  const why = waitWhy(repPerson(w), today());
+  if (why) return fail('e-rep1', new Error(why));
   paintNameCheck(w);
   repGo(2);
 };
@@ -975,8 +998,15 @@ function namesTicked() {
   return false;
 }
 $('rep-namesok').onchange = () => { if ($('rep-namesok').checked) $('e-rep2').textContent = ''; };
+/** A date of death in the waiting period: said as soon as the date is chosen, above the certificate (2.21.0). */
+function repWaitCheck() {
+  const why = dodValue() ? waitWhy(repPerson(repWho()), dodValue()) : '';
+  $('rep-wait').textContent = why; $('rep-wait').classList.toggle('hide', !why);
+  return !why;
+}
 $('rep-next2').onclick = () => {
   if (!dodValue()) return fail('e-rep2', new Error(t('Please choose the date of death.')));
+  if (!repWaitCheck()) return;
   if (!namesTicked()) return;
   if (!PICK.rep) return fail('e-rep2', new Error(t('Please add a photo or PDF.')));
   repGo(3);
@@ -1012,8 +1042,9 @@ document.querySelectorAll('input[name="rep-when"]').forEach((r) => r.addEventLis
   $('rep-other').classList.toggle('hide', !(r.value === 'other' && r.checked));
   if (r.value === 'other') $('rep-dod').focus();
   $('rep-echo').textContent = dodWords();
+  repWaitCheck();
 }));
-$('rep-dod').addEventListener('change', () => { $('rep-echo').textContent = dodWords(); });
+$('rep-dod').addEventListener('change', () => { $('rep-echo').textContent = dodWords(); repWaitCheck(); });
 
 /** Every payment, newest first, with the contributions paid from money paid ahead (dated when the credit was used). Needs loadAcct. */
 function historyList() {

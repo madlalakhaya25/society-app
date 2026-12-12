@@ -8,7 +8,8 @@ import { call, admin, isLocal, VERSION, trackView, db, doc, getDoc } from './bac
 import { SOCIETY_NAME } from './config.js';
 import { setSocietyLook, icon, bigWriting } from './ui.js';
 import { esc, R } from './format.js';
-import { S, $, sp, full } from './state.js';
+import { S, $, sp, full, superAdmin } from './state.js';
+import { waitView } from './super.js';
 import { view, busy, run, loadTodo, toast } from './shell.js';
 import { todoView, phoneClaim, selPay, decidePay, decideApp, doUndo, flushUndo, updateTitle } from './todo.js';
 import { openFile, decideCredit, sendCode, dismissCode, zoomToggle, closeLightbox, dblUndo, dblKeep, dblProof, takeOver, payoutAct, readProofFor, askSure, fileForUpload, nameHoldAct, phonedDone, phoneCall, familyWa, openReplace, replaceCert } from './todoitems.js';
@@ -119,9 +120,9 @@ const MORE = [
   ['Help and records', [['how', 'How-to videos', 'all'], ['log', 'Activity log', 'all']]],
   ['My settings', [['pin', 'Change my PIN', 'all'], ['look', 'Colours and writing', 'all']]],
   ['For members', [['notice', 'Member notice', 'all'], ['helpcell', 'Help number', 'fin']]],
-  ['Owner', [['admins', 'Admins and PINs', 'owner'], ['popiastats', 'Privacy and rules', 'owner'], ['usage', 'Insights', 'owner'], ['tools', 'Repair tools', 'fin']]],
+  ['Owner', [['admins', 'Admins and PINs', 'owner'], ['popiastats', 'Privacy and rules', 'owner'], ['waiting', 'Waiting period', 'super'], ['usage', 'Insights', 'owner'], ['tools', 'Repair tools', 'fin']]],
 ];
-const mayOpen = (who) => who === 'all' || (who === 'fin' && full()) || (who === 'owner' && S.me.owner);
+const mayOpen = (who) => who === 'all' || (who === 'fin' && full()) || (who === 'owner' && S.me.owner) || (who === 'super' && superAdmin());
 export function moreView() {
   const item = ([go, label]) => `<button type="button" data-go="${go}">${esc(label)}${go === 'notice' && S.soc.notice ? ' <span class="badge">On</span>' : ''} <span>›</span></button>`;
   const groups = MORE.map(([title, items]) => {
@@ -151,7 +152,7 @@ try { history.replaceState({ v: 'todo', d: 0 }, '', location.href); } catch (e) 
  * taken away in 2.9.0) open the place where that job is now (moved() in adminnav.js), so old links and Back keep working.
  */
 function navTo(name, tabIn) {
-    const to = moved(name, { owner: !!S.me.owner, full: full() }), v = to.v, tab = to.tab || tabIn;
+    const to = moved(name, { owner: !!S.me.owner, full: full(), super: superAdmin() }), v = to.v, tab = to.tab || tabIn;
     S.navOn = v; trackView(S.sid, 'a', v);
     if (v === 'todo') return todoView(tab);
     if (v === 'find') { if (to.filter) S.filter = to.filter; return findView(''); }
@@ -168,6 +169,7 @@ function navTo(name, tabIn) {
     if (v === 'pin') return pinView();
     if (v === 'popiastats') return popiaStatsView();
     if (v === 'helpcell') return helpCellView();
+    if (v === 'waiting') return waitView();
     if (v === 'how') return howView();
     if (v === 'more') return moreView();
     if (v === 'look') return lookView();
