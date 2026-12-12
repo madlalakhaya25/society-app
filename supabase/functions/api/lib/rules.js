@@ -5,6 +5,8 @@ import { certNameCheck, similarName } from './names.js';
 import { familyPartsView, partsOf } from './parts.js';
 
 const DAY = 864e5;
+/** A time as its South African date, yyyy-mm-dd (Africa/Johannesburg is UTC+2 all year: no daylight saving). */
+const saDay = (ms) => new Date(ms + 2 * 36e5).toISOString().slice(0, 10);
 
 /** Has the member accepted the current privacy notice, and the current rules when the society has set a rules version? */
 function popiaOk(member, society) {
@@ -446,6 +448,18 @@ function validPastDate(s, minYear) {
   return t <= Date.now() + 14 * 36e5 && new Date(t).getFullYear() >= minYear;
 }
 
+/**
+ * The South African date a person was put on the family list (yyyy-mm-dd), or '' when the entry has no date. addedAt is stored
+ * as a timestamp ({ $date } in the database, a Timestamp when read, a Date, an ISO text or milliseconds), so whenMs reads them all.
+ * 2.20.3: support for a person starts on this calendar day. A death on any earlier day is a stop (requestReview), however close
+ * in hours: someone added today at 00:30 who died yesterday is never approved. A death on the same day is allowed, with the
+ * 90-day warning (checks.js addedShortlyBefore). A merged entry keeps the earlier of its two dates (twice.js applyMerge).
+ */
+function listedOn(addedAt) {
+  const t = whenMs(addedAt);
+  return t ? saDay(t) : '';
+}
+
 /** Things admins should look at before approving a support request. */
 function requestChecks(a) { return requestReview(a).warn; }
 
@@ -458,16 +472,18 @@ function requestChecks(a) { return requestReview(a).warn; }
 function requestReview({ member, person, dod, claimantCell, society = {}, feePaidAt = 0, now = Date.now() }) {
   const warn = [], ok = [], stop = [];
   const no = (t) => { warn.push(t); stop.push(t); };
-  const day = (t) => new Date(t).toISOString().slice(0, 10);
+  const day = saDay; // dates in the messages are South African dates, as the admins know them
   const dodT = Date.parse(dod + 'T12:00:00+02:00');
-  const added = toMs(person.addedAt);
+  const listed = listedOn(person.addedAt);
   if (member.status && member.status !== 'active') warn.push(member.status === 'waiting' ? 'Member is on the waiting list, not the main list' : `Member status is "${member.status}"`);
   const back = toMs(member.rejoinedAt);
   if (back && dodT < back + 91 * DAY) warn.push(`Member came back after leaving on ${day(back)}, less than 3 months before the death`);
   else if (back) ok.push(`Member came back after leaving on ${day(back)}`);
   if (person.role === 'Main member') ok.push('The main member themself');
-  else if (added && dodT < added - DAY) no(`Date of death is before this person was listed (${day(added)})`);
-  else if (added) ok.push(`On the family list since ${day(added)}`);
+  // 2.20.3: calendar dates in South African time, not hours (until 2.20.2 a death the day before the person was listed got
+  // through with a day of slack and only a warning two admins could approve past). Both are yyyy-mm-dd, so text order is date order.
+  else if (listed && String(dod) < listed) no(`Date of death is before this person was listed (${listed})`);
+  else if (listed) ok.push(`On the family list since ${listed}`);
   const from = String(society.coverFrom || '');
   if (from) { if (dod < from) no(`Date of death is before the group went live (${from})`); else ok.push(`Died after the group went live (${from})`); }
   if (Number(society.regFee || 0) > 0) {
@@ -818,4 +834,4 @@ function thanksLink(societyName, member, payment) {
  *  that still has 'sunrise' saved gets Shweshwe navy (ui.js), and it can no longer be chosen. */
 export const LOOKS = ['shweshwe', 'shweshwe-gold', 'night'];
 export { pairKey, LIVE, CLAIM_MIN, claimEnd, claimState, claimBlock, SECOND_DAYS, aheadNow, secondPayments, doubleStops, doubleStopText };
-export { undoPlan, oldPlan, reopenUndone, whenMs, possibleDoubles, sameSlip, doubleOf, doubleNote, DOUBLE_DAYS, PAY_DAYS, PAY_MS, callDue, joinBy, holdEndsEarly, joinedInTime, owesAtClose, feeInUse, regPaid, sameAdmin, confirmBlock, proofAddBlock, isPaused, regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestReview, certNameFits, certNameCheck, nameCheckText, nameDiff, nameHoldFor, robotNameCheck, CALL_ANSWERS, KEEPS_OPEN, MAX_CALLS, phoneCallUpdate, disagreeHold, certReplaceUpdate, replacedCert, SAME_CERT, NEW_CERT, MAX_CERT_FILES, NAME_MISMATCH, NAME_CHECK_BY, NAME_MISMATCH_TEXT, NAME_HOLD_TEXT, PART_SENT_TEXT, MONEY_SENT_TEXT, deathReason, requestStatusText, memberRequestView, similarName, toMs, advanceCount, advanceRoom, creditRoom, overLimitNote, defaultItems, planFor, MAX_ADVANCE, allocate, ROUND, amountNote, fullyActive, saIdOk, holdsDue, thanksLink, missedWhileAway };
+export { undoPlan, oldPlan, reopenUndone, whenMs, saDay, listedOn, possibleDoubles, sameSlip, doubleOf, doubleNote, DOUBLE_DAYS, PAY_DAYS, PAY_MS, callDue, joinBy, holdEndsEarly, joinedInTime, owesAtClose, feeInUse, regPaid, sameAdmin, confirmBlock, proofAddBlock, isPaused, regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestReview, certNameFits, certNameCheck, nameCheckText, nameDiff, nameHoldFor, robotNameCheck, CALL_ANSWERS, KEEPS_OPEN, MAX_CALLS, phoneCallUpdate, disagreeHold, certReplaceUpdate, replacedCert, SAME_CERT, NEW_CERT, MAX_CERT_FILES, NAME_MISMATCH, NAME_CHECK_BY, NAME_MISMATCH_TEXT, NAME_HOLD_TEXT, PART_SENT_TEXT, MONEY_SENT_TEXT, deathReason, requestStatusText, memberRequestView, similarName, toMs, advanceCount, advanceRoom, creditRoom, overLimitNote, defaultItems, planFor, MAX_ADVANCE, allocate, ROUND, amountNote, fullyActive, saIdOk, holdsDue, thanksLink, missedWhileAway };

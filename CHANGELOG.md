@@ -2,6 +2,24 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.20.3] - 2026-12-12
+
+**A death before the day a person was put on the family list is never approved** (the owner's rule of 12 December). Until now the check had a day of slack: someone added today at 10:00 who died yesterday only got the "Added to the family list … before the death" warning, which two full admins could approve past. Now days are compared as **calendar dates in South African time**, not hours. The other rules, the holds, the two-admin rules and the R15,000 limit do not change.
+
+### Admins
+- **A stop, not a warning.** If the date of death is on any day before the day the person was added, the request shows "Date of death is before this person was listed (2026-12-12)" and cannot be approved by any admin, at whatever hour the person was added (00:30 or 23:30). If this is wrong, fix the member's record first, as with the other stops.
+- **A death on the same day the person was added is still allowed**, with the warning, now worded "Added to the family list on the day of the death" (it could say "-1 days" before). The warning counts calendar days, up to and including 90, so it never shows for fewer days than before.
+- **Dates in these checks are South African dates.** A person added at 00:30 shows that day, not the day before (the date in UTC). The same for "Member came back after leaving on …" and "Joining fee was confirmed after the date of death (…)".
+- **Main members do not change.** A person listed twice and merged (2.19.0) keeps the earlier of the two dates added, so the earlier day still counts.
+
+### Members
+- Nothing changes on the member page: it never checked this date. A death reported for someone added later is still received, and the admins see the stop.
+
+### Notes
+- One rule in rules.js, `listedOn(addedAt)`: the South African date (UTC+2, no daylight saving) of when the person was added, from any stored form ({ $date }, a Timestamp, a Date, an ISO text or milliseconds). `requestReview` and checks.js `addedShortlyBefore` both use it, so the stop and the warning agree. The admin site only shows the server's checks and has no copy of the rule.
+- Unit tests (tests/unit/listedday.test.mjs): added today at 00:30, 10:00 and 23:30 with a death yesterday (a stop), a death the same day and the day after (allowed), 22:30 UTC on the 11th being the 12th in South Africa (and the message showing the 12th), every stored form, the 90-day boundary, main members, and a merged entry keeping the earlier day. No earlier test relied on the day of slack.
+- No new member text, so no new translations. No page files changed, so the saved copies of the sites stay as they are.
+
 ## [2.20.2] - 2026-12-11
 
 A tidier Support list, clean fold arrows, and **one way to show names** (the owner's request of 11 December). **Nothing about the rules or the money changes**: the name check, the holds, the two-admin rules and the R15,000 limit work exactly as before, and no stored name is changed.
