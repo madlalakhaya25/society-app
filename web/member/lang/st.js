@@ -616,7 +616,7 @@ export default {
   "Approved. Money has been sent.": "E amohetsoe. Chelete e rometsoe.",
   // 2.21.0: the waiting period for new people on a family list. DRAFT for first-language review.
   "Supported from {date}": "O tšehetsoa ho tloha ka {date}",
-  "New people are supported {days} days after they are added.": "Batho ba bacha ba tšehetsoa ka mor'a matsatsi a {days} ba kentsoe lethathamong.",
-  "{name} is supported from {date}. New people are supported {days} days after they are added to a family list. A death before that date cannot be supported. If you have questions, WhatsApp an admin.": "{name} o tšehetsoa ho tloha ka {date}. Batho ba bacha ba tšehetsoa ka mor'a matsatsi a {days} ba kentsoe lethathamong la lelapa. Lefu le etsahetseng pele ho letsatsi leo le ke ke la tšehetsoa. Haeba u na le lipotso, romella motsamaisi molaetsa ka WhatsApp.",
+  "New people are supported {days} days after they are added.": "Batho ba bacha ba tšehetsoa matsatsi a {days} ka mor'a hore ba kengoe.",
+  "{name} is supported from {date}. New people are supported {days} days after they are added to a family list. A death before that date cannot be supported. If you have questions, WhatsApp an admin.": "{name} o tšehetsoa ho tloha ka {date}. Batho ba bacha ba tšehetsoa matsatsi a {days} ka mor'a hore ba kengoe lethathamong la lelapa. Lefu le etsahetseng pele ho letsatsi leo le ke ke la tšehetsoa. Haeba u na le lipotso, romella motsamaisi molaetsa ka WhatsApp.",
   "You have already added 2 new people in the last 12 months. To add more, please speak to an admin.": "U se u kentse batho ba bacha ba 2 likhoeling tse 12 tse fetileng. Ho kenya ba bang, ka kopo bua le motsamaisi.",
 };
