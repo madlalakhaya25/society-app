@@ -107,11 +107,6 @@ export function robotReqDiffs(rr, x) {
 export const VERDICT = { 'same-money': 'Probably the same money', 'both-real': 'Probably both real', unsure: 'Not sure' };
 
 /* ---------- 2.22.0: Undo the robot's copies ---------- */
-/**
- * What the admin Claude acts for sees (the owner's decision: a different admin approves, as for confirming). n: how many of the
- * list were suggested for them. The server says the same for each one (robotread.FOR_YOU).
- */
-export const copyForYou = (n) => (n === 1 ? 'Claude suggested this on your behalf. A different admin approves it.' : 'Claude suggested these on your behalf. A different admin approves them.');
 /** The bank line Claude gave for a copy: "Thu, 3 Dec · R75 · balance after R1 234.50". */
 export function copyLineText(l) {
   if (!l) return '';

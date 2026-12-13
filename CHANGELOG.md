@@ -2,6 +2,23 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.22.1] - 2026-12-13
+
+**The owner can approve Claude's undo suggestions themselves** (the owner's decision of 13 December, reversing the two-admin rule added in 2.22.0). Undo the robot's copies now needs one full admin, the same as Undo on one payment. Claude still cannot confirm, reject or undo anything. The undo itself, the copy checks, the two-admin rules for confirming, the holds and the R15,000 limit do not change.
+
+### Admins
+- **To do > Undo the robot's copies** works the same for every full admin, the owner Claude works for too: every copy is ticked, you see what each member will owe again, and **Undo the N ticked** undoes them, by you, with Claude's reason. The "Claude suggested these on your behalf. A different admin approves them." message and the read-only list are gone.
+- A full admin who sends a suggestion themselves can also undo it, as with Undo on one payment.
+
+### Members
+- Nothing changes. No new member text, so no new translations.
+
+### Notes
+- `adminUndoRobotCopies` no longer refuses the admin a suggestion was made for, in the dry run or the undo (the check inside the undo's transaction is gone too). `robotread.approveBlock`, `FOR_YOU` and `suggestedBy` are removed, `adminDoubles` no longer returns `byEmail` or `robot` with each copy, and the admin page's `copyForYou` is removed. `robotUndo.byEmail` is still kept on the payment, for the record.
+- Still refused: Claude (the robot) for `adminUndoRobotCopies`, `adminRobotUndoDismiss` and `adminUndoPayment`; limited admins; and every copy check (`copyBlock`), checked again in the same step.
+- `robot.mjs` usage, the money-checker agent and the bank statement check skill (step 6d) say any full admin approves, the owner too.
+- Unit tests (tests/unit/robotundo.test.mjs): the owner approves Claude's suggestions in the dry run and the undo, as the actor; an older suggestion without `byEmail` too; a full admin approves one they sent; the robot is refused from the list and one at a time with nothing changed. Integration test: the owner's dry run and undo. The admin site's saved copy is renewed.
+
 ## [2.22.0] - 2026-12-13
 
 **Undo the robot's copies in one tap** (the owner's choice: "the robot prepares, a person approves in one tap"). On 13 December an admin confirmed 14 payments that Claude had said were copies of payments already confirmed (the same member, the same bank line), and undoing them one by one was slow. Now Claude can say which confirmed payments are copies, and a full admin undoes the ones they tick with one button. **That admin is never the one Claude works for** (the owner's decision: the same two-admin rule as confirming). Claude still cannot confirm, reject or undo anything. The undo itself, the two-admin rules, the holds and the R15,000 limit do not change.

@@ -166,9 +166,9 @@ second), do not leave it as a note and never try to undo it (you cannot: `adminU
    that is not confirmed or is another member's, a line amount that is not the copy's money (R5 either way), a suggestion an
    admin already dismissed, and a copy of a payment that is itself suggested as a copy. Sending one again while it is open
    replaces it (to correct your reason or line).
-4. Tell the owner: "N confirmed copies are ready in To do > Undo the robot's copies" (payment numbers only). They count as
-   suggested for the owner, so **a different full admin approves them** (two-admin rule; the owner sees the list read only). That admin opens
-   the list: every one is ticked, they untick any that is not a copy, see what each member will owe again (the same dry run as
+4. Tell the owner: "N confirmed copies are ready in To do > Undo the robot's copies" (payment numbers only). **Any full admin
+   approves them, the owner too** (since 2.22.1, the owner's decision: one admin is enough, as for Undo on one payment; you, the
+   robot, never can). That admin opens the list: every one is ticked, they untick any that is not a copy, see what each member will owe again (the same dry run as
    Undo on one payment), and press one button. Each is undone with the normal undo, by that admin, with your reason; the page
    says which were undone and which were not (for example one that paid the joining fee is undone by hand). An admin can also
    dismiss one ("Not a copy"); you cannot suggest that one again.
