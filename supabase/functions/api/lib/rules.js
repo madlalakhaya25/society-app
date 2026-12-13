@@ -194,7 +194,8 @@ function doubleStopText(no, stops) {
  * Takes off the credit the payment gave and marks unpaid what it paid. Credit that was already used for an open contribution
  * comes back from it (newest first), so that contribution is owed again. Returns { credit, calls, unpay: [ids owed again],
  * back: [ids whose credit came back], took } or { error } when it must be done by hand (a part payment, the joining fee,
- * a closed contribution, or credit that is no longer there).
+ * a closed contribution, or credit that is no longer there). A contribution the payment was filed against but put nothing
+ * towards (applied.short, partPaid) is not a part payment: the undo leaves it as it is (owed, on hold or paid since).
  * others: the member's other payments. A payment confirmed before the app kept where its money went (no p.applied) is worked
  * out from them when that is certain (oldPlan); without them, or when it is not certain, it must be done by hand.
  */
@@ -205,8 +206,10 @@ function undoPlan(member, p, calls = [], levy = 0, others = null) {
     ap = oldPlan(member, p, calls, levy, others);
     if (ap.error) return ap;
   }
-  if (Object.keys(ap.short || {}).length) return { error: `${p.no} paid part of ${Object.keys(ap.short).join(', ')}. Undo it by hand.` };
   const byId = Object.fromEntries((calls || []).map((c) => [c.id, c]));
+  // A contribution the payment was filed against but put nothing towards (its money ran out first) stays as it is (2.22.2).
+  const part = partPaid(ap, byId, levy);
+  if (part.length) return { error: `${p.no} paid part of ${part.join(', ')}. Undo it by hand.` };
   const now = { ...(member.calls || {}) }, unpay = [], back = [];
   for (const it of ap.paid || []) {
     if (it === 'REG') return { error: `${p.no} paid the joining fee. Undo it by hand.` };
@@ -222,6 +225,22 @@ function undoPlan(member, p, calls = [], levy = 0, others = null) {
   }
   if (credit < 0) return { error: `${member.bp || 'The member'} does not have R${took} credit left to take off. Undo it by hand.` };
   return { credit, calls: now, unpay, back, took };
+}
+
+/**
+ * The items of a confirmed payment's plan (applied) that it really part-paid: some of its money went to them, not enough to count
+ * as paid, so the money is kept towards them (member.part) and the undo must be done by hand. applied.short also lists the
+ * contributions the payment was filed against and put nothing towards, because its money ran out first: those are left out.
+ * applied keeps what was still to pay (short), not what each item took, so "nothing" is a contribution still short by its full
+ * amount (a contribution's amount is set when it opens and never changes). Anything else counts as part-paid: the joining fee,
+ * a contribution not found, or one short by less than its full amount (money from this payment, or from an earlier part payment).
+ */
+function partPaid(ap, byId, levy = 0) {
+  return Object.keys((ap && ap.short) || {}).filter((id) => {
+    const c = id !== 'REG' && byId[id];
+    const full = c ? Number(c.amount || levy || 0) : 0;
+    return !(full > 0) || !(Number(ap.short[id]) >= full - 0.005);
+  });
 }
 
 /**
@@ -875,4 +894,4 @@ function thanksLink(societyName, member, payment) {
  *  that still has 'sunrise' saved gets Shweshwe navy (ui.js), and it can no longer be chosen. */
 export const LOOKS = ['shweshwe', 'shweshwe-gold', 'night'];
 export { pairKey, LIVE, CLAIM_MIN, claimEnd, claimState, claimBlock, SECOND_DAYS, aheadNow, secondPayments, doubleStops, doubleStopText };
-export { undoPlan, oldPlan, reopenUndone, whenMs, saDay, listedOn, possibleDoubles, sameSlip, doubleOf, doubleNote, DOUBLE_DAYS, PAY_DAYS, PAY_MS, callDue, joinBy, holdEndsEarly, joinedInTime, owesAtClose, feeInUse, regPaid, sameAdmin, confirmBlock, proofAddBlock, isPaused, regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestReview, certNameFits, certNameCheck, nameCheckText, nameDiff, nameHoldFor, robotNameCheck, CALL_ANSWERS, KEEPS_OPEN, MAX_CALLS, phoneCallUpdate, disagreeHold, certReplaceUpdate, replacedCert, SAME_CERT, NEW_CERT, MAX_CERT_FILES, NAME_MISMATCH, NAME_CHECK_BY, NAME_MISMATCH_TEXT, NAME_HOLD_TEXT, PART_SENT_TEXT, MONEY_SENT_TEXT, deathReason, requestStatusText, memberRequestView, similarName, toMs, advanceCount, advanceRoom, creditRoom, overLimitNote, defaultItems, planFor, MAX_ADVANCE, allocate, ROUND, amountNote, fullyActive, saIdOk, holdsDue, thanksLink, missedWhileAway };
+export { undoPlan, partPaid, oldPlan, reopenUndone, whenMs, saDay, listedOn, possibleDoubles, sameSlip, doubleOf, doubleNote, DOUBLE_DAYS, PAY_DAYS, PAY_MS, callDue, joinBy, holdEndsEarly, joinedInTime, owesAtClose, feeInUse, regPaid, sameAdmin, confirmBlock, proofAddBlock, isPaused, regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestReview, certNameFits, certNameCheck, nameCheckText, nameDiff, nameHoldFor, robotNameCheck, CALL_ANSWERS, KEEPS_OPEN, MAX_CALLS, phoneCallUpdate, disagreeHold, certReplaceUpdate, replacedCert, SAME_CERT, NEW_CERT, MAX_CERT_FILES, NAME_MISMATCH, NAME_CHECK_BY, NAME_MISMATCH_TEXT, NAME_HOLD_TEXT, PART_SENT_TEXT, MONEY_SENT_TEXT, deathReason, requestStatusText, memberRequestView, similarName, toMs, advanceCount, advanceRoom, creditRoom, overLimitNote, defaultItems, planFor, MAX_ADVANCE, allocate, ROUND, amountNote, fullyActive, saIdOk, holdsDue, thanksLink, missedWhileAway };

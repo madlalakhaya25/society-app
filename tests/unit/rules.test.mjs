@@ -390,6 +390,42 @@ test('undo a payment recorded twice: credit taken off; credit already used gives
   assert.strictEqual(r.possibleDoubles({ bp: 'BP-1', amount: 75, paidOn: '2026-12-01' }, [{ no: 'P-5', bp: 'BP-1', amount: 75, paidOn: '2026-12-01', status: 'undone' }]).length, 0);
 });
 
+test('undo (2.22.2): a contribution the payment put nothing towards is left as it is; a real part payment is still by hand', () => {
+  const calls = [{ id: 'L-0003', open: true, amount: 75, openedAt: '2026-12-05' }, { id: 'L-0004', open: true, amount: 75, openedAt: '2026-12-08' }];
+  // Made up: R70 filed for L-0003 and L-0004. L-0003 counts as paid (R5 either way); the money ran out, so L-0004 got nothing.
+  const a = r.allocate({ amount: 70, items: ['L-0003', 'L-0004'], levy: 75, callAmounts: { 'L-0003': 75, 'L-0004': 75 } });
+  assert.deepStrictEqual([a.paid, a.took, a.short, a.part, a.credit, a.roundup], [['L-0003'], { 'L-0003': 70, 'L-0004': 0 }, { 'L-0004': 75 }, {}, 0, 0]);
+  const applied = { paid: a.paid, credit: a.credit, roundup: a.roundup, short: a.short, parts: a.parts }; // as adminDecidePayment keeps it (no took)
+  const p = { no: 'P-0910', status: 'confirmed', amount: 70, items: ['L-0003', 'L-0004'], applied };
+  const hold = { callId: 'L-0004', since: '2026-12-13' };
+  let u = r.undoPlan({ bp: 'BP-0910', credit: 0, calls: { 'L-0003': 'paid' }, onHold: hold }, p, calls, 75);
+  assert.deepStrictEqual([u.error, u.credit, u.calls, u.unpay, u.back, u.took], [undefined, 0, {}, ['L-0003'], [], 0], 'L-0003 owed again; L-0004 not touched');
+  assert.deepStrictEqual(r.partPaid(applied, Object.fromEntries(calls.map((c) => [c.id, c])), 75), []);
+  // L-0004 was paid later by another payment: it stays paid. Credit she has is not touched either.
+  u = r.undoPlan({ bp: 'BP-0910', credit: 30, calls: { 'L-0003': 'paid', 'L-0004': 'paid' } }, p, calls, 75);
+  assert.deepStrictEqual([u.credit, u.calls, u.unpay], [30, { 'L-0004': 'paid' }, ['L-0003']]);
+  // A contribution amount left to the levy works the same.
+  u = r.undoPlan({ credit: 0, calls: { 'L-0003': 'paid' } }, p, calls.map((c) => ({ ...c, amount: 0 })), 75);
+  assert.deepStrictEqual(u.unpay, ['L-0003']);
+  // Still by hand: some of this payment went to L-0004 (R100: R75 to L-0003, R25 kept towards L-0004).
+  const b = r.allocate({ amount: 100, items: ['L-0003', 'L-0004'], levy: 75, callAmounts: { 'L-0003': 75, 'L-0004': 75 } });
+  assert.deepStrictEqual([b.short, b.part], [{ 'L-0004': 50 }, { 'L-0004': 25 }]);
+  const real = { ...p, no: 'P-0911', amount: 100, applied: { paid: b.paid, credit: b.credit, roundup: b.roundup, short: b.short, parts: b.parts } };
+  assert.match(r.undoPlan({ credit: 0, calls: { 'L-0003': 'paid' }, part: { 'L-0004': 25 } }, real, calls, 75).error, /^P-0911 paid part of L-0004\. Undo it by hand\.$/);
+  // Still by hand: L-0004 already had R30 from an earlier payment (short by less than its full amount), the joining fee short,
+  // and a contribution that is not found or has no amount: never assumed to have had nothing.
+  const short = (sh, cs = calls, lv = 75) => r.undoPlan({ credit: 0, calls: { 'L-0003': 'paid' } }, { ...p, applied: { ...applied, short: sh } }, cs, lv).error;
+  assert.match(short({ 'L-0004': 45 }), /paid part of L-0004/);
+  assert.match(short({ REG: 65 }), /paid part of REG/);
+  assert.match(short({ 'L-0009': 75 }), /paid part of L-0009/);
+  assert.match(short({ 'L-0004': 75 }, calls.map((c) => ({ ...c, amount: 0 })), 0), /paid part of L-0004/);
+  assert.match(short({ 'L-0004': 75, 'L-0005': 10 }, [...calls, { id: 'L-0005', open: true, amount: 75 }]), /paid part of L-0005\./, 'only the real part payment is named');
+  // The other refusals still come first or after as before: the joining fee paid, a closed contribution, missing credit.
+  assert.match(r.undoPlan({ credit: 0 }, { ...p, applied: { ...applied, paid: ['REG'] } }, calls, 75).error, /joining fee/);
+  assert.match(r.undoPlan({ credit: 0, calls: { 'L-0003': 'paid' } }, p, [{ ...calls[0], open: false }, calls[1]], 75).error, /L-0003, which is closed/);
+  assert.match(r.undoPlan({ bp: 'BP-0910', credit: 0, calls: { 'L-0003': 'paid' } }, { ...p, applied: { ...applied, credit: 20 } }, calls, 75).error, /BP-0910 does not have R20 credit left/);
+});
+
 test('the same slip: the same amount on the same date at the same minute, whoever it was filed under', () => {
   const facts = { amounts: [75, 1075], dates: ['2026-12-03'], times: ['10:06'] };
   const o = (no, read, extra) => ({ no, bp: 'BP-0002', amount: 75, status: 'confirmed', proofRead: read, ...extra });
