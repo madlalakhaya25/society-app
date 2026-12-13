@@ -52,7 +52,10 @@ export const adminDecidePayment = onCall(async (req) => {
       // Where the money goes: items paid in full (R5 either way counts), part payments kept towards an item, extra as credit.
       const already = [...(rules.regPaid(member) ? ['REG'] : []), ...Object.keys(member.calls || {})];
       const a = rules.allocate({ amount: p.amount, items: p.items, regFee: society.regFee, levy: society.levy, callAmounts, part: member.part || {}, paid: already });
-      const applied = { paid: a.paid, credit: a.credit, roundup: a.roundup, short: a.short, parts: a.parts };
+      // 2.22.4: what earlier part payments had put towards the contributions this payment finishes, so an undo takes back only
+      // this payment's own share and the earlier money still counts (rules.partBefore).
+      const partBefore = Object.fromEntries(a.paid.filter((it) => Number((member.part || {})[it]) > 0).map((it) => [it, Number(member.part[it])]));
+      const applied = { paid: a.paid, credit: a.credit, roundup: a.roundup, short: a.short, parts: a.parts, partBefore };
       upd.applied = applied;
       // The money is now in the fund: one ledger entry, made in this same transaction (it fails if the entry already exists).
       // A payment confirmed again after it was undone and re-opened gets the entry of its new round (pay-P-…-r2), so the first stays.

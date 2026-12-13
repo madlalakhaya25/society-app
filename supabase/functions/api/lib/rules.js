@@ -198,6 +198,10 @@ function doubleStopText(no, stops) {
  * towards (applied.short, partPaid) is not a part payment: the undo leaves it as it is (owed, on hold or paid since).
  * others: the member's other payments. A payment confirmed before the app kept where its money went (no p.applied) is worked
  * out from them when that is certain (oldPlan); without them, or when it is not certain, it must be done by hand.
+ * 2.22.4: a contribution the payment finished after an earlier part payment (member.part) is owed again only for this payment's
+ * own share: the earlier part counts again (part, kept: { id: rand }, partBefore). Credit given back for a contribution that
+ * credit finished after a part payment (member.partBeforeCredit) is what credit paid, and the part counts again too.
+ * Also returns part and partBeforeCredit (the member's maps as they become; empty when none).
  */
 function undoPlan(member, p, calls = [], levy = 0, others = null) {
   if (!p || p.status !== 'confirmed') return { error: 'Only a confirmed payment can be undone.' };
@@ -208,23 +212,76 @@ function undoPlan(member, p, calls = [], levy = 0, others = null) {
   }
   const byId = Object.fromEntries((calls || []).map((c) => [c.id, c]));
   // A contribution the payment was filed against but put nothing towards (its money ran out first) stays as it is (2.22.2).
-  const part = partPaid(ap, byId, levy);
-  if (part.length) return { error: `${p.no} paid part of ${part.join(', ')}. Undo it by hand.` };
+  const halfPaid = partPaid(ap, byId, levy);
+  if (halfPaid.length) return { error: `${p.no} paid part of ${halfPaid.join(', ')}. Undo it by hand.` };
   const now = { ...(member.calls || {}) }, unpay = [], back = [];
   for (const it of ap.paid || []) {
     if (it === 'REG') return { error: `${p.no} paid the joining fee. Undo it by hand.` };
     if (!byId[it] || byId[it].open === false) return { error: `${p.no} paid ${it}, which is closed. Undo it by hand.` };
-    if (now[it]) { delete now[it]; unpay.push(it); }
+  }
+  // Money from an earlier part payment towards a contribution this payment finished stays towards it (2.22.4).
+  const before = partBefore(ap, p, byId, levy, others);
+  if (before.error) return before;
+  const part = { ...(member.part || {}) }, pbc = { ...(member.partBeforeCredit || {}) }, kept = {};
+  for (const it of ap.paid || []) {
+    if (!now[it]) continue;
+    delete now[it]; unpay.push(it);
+    if (before[it] > 0) { part[it] = before[it]; kept[it] = before[it]; }
   }
   const took = Number(ap.credit || 0);
   let credit = Number(member.credit || 0) - took;
   const used = (calls || []).filter((c) => c.open !== false && now[c.id] === 'credit').sort((a, b) => toMs(b.openedAt) - toMs(a.openedAt));
+  const backAmount = {};
   for (const c of used) {
     if (credit >= 0) break;
-    credit += Number(c.amount || levy || 0); delete now[c.id]; unpay.push(c.id); back.push(c.id);
+    // Credit that finished a part-paid contribution paid only the rest: that comes back, and the part counts again.
+    const had = Math.max(0, Number(pbc[c.id] || 0));
+    backAmount[c.id] = r2(Number(c.amount || levy || 0) - had);
+    credit += backAmount[c.id]; delete now[c.id]; unpay.push(c.id); back.push(c.id);
+    if (had > 0) { part[c.id] = had; kept[c.id] = had; delete pbc[c.id]; }
   }
+  credit = r2(credit);
   if (credit < 0) return { error: `${member.bp || 'The member'} does not have R${took} credit left to take off. Undo it by hand.` };
-  return { credit, calls: now, unpay, back, took };
+  return { credit, calls: now, unpay, back, backAmount, took, part, partBeforeCredit: pbc, kept };
+}
+
+const r2 = (n) => Math.round(Number(n || 0) * 100) / 100;
+
+/**
+ * 2.22.4: what was already paid towards each contribution a confirmed payment finished (applied.paid), from an earlier part
+ * payment: { id: rand }, only those with some, or { error } when it cannot be known for certain. Undoing the payment takes back
+ * only its own share; the earlier part counts again.
+ * Kept on the payment when it is confirmed (applied.partBefore, 2.22.4). For a payment confirmed before that, it is worked out
+ * from her other payments: the latest confirmed one before it that left the contribution short says what had been paid by then
+ * (the contribution's amount less what was still to pay; a contribution's amount never changes). That is checked against what
+ * this payment put towards contributions (applied.parts.contrib): what was left to pay on them must be that, or up to R5 more
+ * for each (R5 short still counts as paid). If not, the undo is done by hand. A part payment is only ever made by a confirmed
+ * payment that left a contribution short, so a contribution with no such payment had no earlier part.
+ */
+function partBefore(ap, p, byId, levy = 0, others = null) {
+  const ls = (ap.paid || []).filter((id) => id !== 'REG');
+  const full = (id) => Number((byId[id] || {}).amount || levy || 0);
+  const out = {};
+  if (ap.partBefore && typeof ap.partBefore === 'object') {
+    for (const id of ls) { const v = r2(ap.partBefore[id]); if (v > 0) out[id] = v; }
+    return out;
+  }
+  const mine = toMs(p.decidedAt);
+  for (const id of ls) {
+    const ev = (others || []).filter((q) => q && q.no !== p.no && q.status === 'confirmed' && q.applied && q.applied.short && q.applied.short[id] != null
+      && (!mine || !toMs(q.decidedAt) || toMs(q.decidedAt) < mine)).sort((a, b) => toMs(b.decidedAt) - toMs(a.decidedAt))[0];
+    if (!ev) continue;
+    const had = r2(full(id) - Number(ev.applied.short[id]));
+    if (had > 0) out[id] = had;
+  }
+  const contrib = ap.parts && ap.parts.contrib;
+  if (contrib != null && ls.length) {
+    const gap = ls.reduce((t, id) => t + full(id) - (out[id] || 0), 0) - Number(contrib);
+    if (gap < -0.005 || gap > ROUND * ls.length + 0.005) {
+      return { error: `${p.no} paid the rest of ${ls.join(', ')} after an earlier part payment, and how much was paid before cannot be worked out for certain. Undo it by hand.` };
+    }
+  }
+  return out;
 }
 
 /**
@@ -332,6 +389,70 @@ function creditRoom(society, member, pending) {
   if (!(levy > 0)) return 0;
   const waiting = (pending || []).reduce((t, p) => t + (p.plan ? Number(p.plan.credit || 0) : advanceCount(p.items) * levy), 0);
   return Math.max(0, MAX_ADVANCE * levy - Number(member.credit || 0) - waiting);
+}
+
+/**
+ * 2.22.4: what credit must pay to finish a contribution: its amount less what the member already part-paid towards it
+ * (member.part). Before 2.22.4 credit paid a contribution only when it covered the full amount, so a member with R15 paid
+ * towards a R75 contribution and R65 credit stayed owing (and on hold) although R60 was enough.
+ */
+function creditNeed(member, call, levy = 0) {
+  const full = Number(call.amount || levy || 0);
+  const part = Math.max(0, Number(((member || {}).part || {})[call.id] || 0));
+  return r2(Math.max(0, full - part));
+}
+
+/**
+ * Pay one contribution from the member's credit when the credit covers what is still to pay (creditNeed). Changes member:
+ * credit goes down by that amount (logged as "Used for L-…", which the money pages read), the contribution is marked 'credit',
+ * a part payment towards it is cleared and kept in partBeforeCredit (so an undo gives back only what credit paid, and the part
+ * counts again), and a hold for it is lifted. Returns the rand used, or 0 when it was not paid (already paid or credit too low).
+ * Who owes it (active, joining fee paid, joined in time) is checked by the caller.
+ */
+function payFromCredit(member, call, levy = 0, at = new Date()) {
+  if ((member.calls || {})[call.id] || !(Number(call.amount || levy || 0) > 0)) return 0;
+  const need = creditNeed(member, call, levy);
+  if (!(need > 0) || !(Number(member.credit || 0) >= need - 0.005)) return 0;
+  const had = Math.max(0, Number((member.part || {})[call.id] || 0));
+  member.credit = r2(Number(member.credit) - need);
+  member.creditLog = (member.creditLog || []).concat([{ amount: -need, reason: `Used for ${call.id}`, by: 'The app', at }]).slice(-20);
+  member.calls = { ...(member.calls || {}), [call.id]: 'credit' };
+  if (had > 0) {
+    const { [call.id]: _gone, ...rest } = member.part;
+    if (Object.keys(rest).length) member.part = rest; else delete member.part;
+    member.partBeforeCredit = { ...(member.partBeforeCredit || {}), [call.id]: r2(had) };
+  }
+  if (member.onHold && member.onHold.callId === call.id) delete member.onHold;
+  return need;
+}
+
+/**
+ * 2.22.4, a repair: the member's part payments towards contributions she has not paid, counted again from her confirmed payments
+ * (each payment keeps what was still to pay on each item it was for, applied.short). For each such contribution, the latest
+ * confirmed payment that left it short says how much had been paid towards it: its amount less what was still to pay.
+ *   payments: all her payments   calls: all contributions
+ * Returns { part: the map as it becomes, changes: [{ id, was, now, from }], unsure: [{ id, why }] }. Never changes the joining fee,
+ * a contribution marked paid or paid from credit, or one that is unsure: a part payment towards it that is no longer confirmed
+ * (undone by hand), or a part on her record that no confirmed payment shows. Those are left as they are, for an admin to check.
+ */
+function partsFromPayments(member, payments = [], calls = [], levy = 0) {
+  const part = { ...((member || {}).part || {}) }, changes = [], unsure = [];
+  const done = (member || {}).calls || {};
+  const short = (q, id) => q && q.applied && q.applied.short && q.applied.short[id] != null;
+  for (const c of calls || []) {
+    const id = c.id, full = Number(c.amount || levy || 0);
+    if (!/^L-\d+$/.test(String(id)) || done[id] || !(full > 0)) continue;
+    const was = Math.max(0, Number(part[id] || 0));
+    const gone = (payments || []).find((q) => q && q.status !== 'confirmed' && short(q, id) && Number(q.applied.short[id]) < full - 0.005);
+    if (gone) { unsure.push({ id, why: `${gone.no} put money towards ${id} and is ${gone.status} now` }); continue; }
+    const ev = (payments || []).filter((q) => q && q.status === 'confirmed' && short(q, id)).sort((a, b) => toMs(b.decidedAt) - toMs(a.decidedAt))[0];
+    if (!ev) { if (was > 0) unsure.push({ id, why: `R${was} kept towards ${id}, but no confirmed payment shows it` }); continue; }
+    const now = r2(Math.max(0, full - Number(ev.applied.short[id])));
+    if (Math.abs(now - was) < 0.005) continue;
+    if (now > 0) part[id] = now; else delete part[id];
+    changes.push({ id, was, now, from: ev.no });
+  }
+  return { part, changes, unsure };
 }
 
 /** Money already paid is never refused for the credit limit: whatever is over it is kept as credit all the same. This is the
@@ -894,4 +1015,4 @@ function thanksLink(societyName, member, payment) {
  *  that still has 'sunrise' saved gets Shweshwe navy (ui.js), and it can no longer be chosen. */
 export const LOOKS = ['shweshwe', 'shweshwe-gold', 'night'];
 export { pairKey, LIVE, CLAIM_MIN, claimEnd, claimState, claimBlock, SECOND_DAYS, aheadNow, secondPayments, doubleStops, doubleStopText };
-export { undoPlan, partPaid, oldPlan, reopenUndone, whenMs, saDay, listedOn, possibleDoubles, sameSlip, doubleOf, doubleNote, DOUBLE_DAYS, PAY_DAYS, PAY_MS, callDue, joinBy, holdEndsEarly, joinedInTime, owesAtClose, feeInUse, regPaid, sameAdmin, confirmBlock, proofAddBlock, isPaused, regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestReview, certNameFits, certNameCheck, nameCheckText, nameDiff, nameHoldFor, robotNameCheck, CALL_ANSWERS, KEEPS_OPEN, MAX_CALLS, phoneCallUpdate, disagreeHold, certReplaceUpdate, replacedCert, SAME_CERT, NEW_CERT, MAX_CERT_FILES, NAME_MISMATCH, NAME_CHECK_BY, NAME_MISMATCH_TEXT, NAME_HOLD_TEXT, PART_SENT_TEXT, MONEY_SENT_TEXT, deathReason, requestStatusText, memberRequestView, similarName, toMs, advanceCount, advanceRoom, creditRoom, overLimitNote, defaultItems, planFor, MAX_ADVANCE, allocate, ROUND, amountNote, fullyActive, saIdOk, holdsDue, thanksLink, missedWhileAway };
+export { undoPlan, partPaid, partBefore, creditNeed, payFromCredit, partsFromPayments, oldPlan, reopenUndone, whenMs, saDay, listedOn, possibleDoubles, sameSlip, doubleOf, doubleNote, DOUBLE_DAYS, PAY_DAYS, PAY_MS, callDue, joinBy, holdEndsEarly, joinedInTime, owesAtClose, feeInUse, regPaid, sameAdmin, confirmBlock, proofAddBlock, isPaused, regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestReview, certNameFits, certNameCheck, nameCheckText, nameDiff, nameHoldFor, robotNameCheck, CALL_ANSWERS, KEEPS_OPEN, MAX_CALLS, phoneCallUpdate, disagreeHold, certReplaceUpdate, replacedCert, SAME_CERT, NEW_CERT, MAX_CERT_FILES, NAME_MISMATCH, NAME_CHECK_BY, NAME_MISMATCH_TEXT, NAME_HOLD_TEXT, PART_SENT_TEXT, MONEY_SENT_TEXT, deathReason, requestStatusText, memberRequestView, similarName, toMs, advanceCount, advanceRoom, creditRoom, overLimitNote, defaultItems, planFor, MAX_ADVANCE, allocate, ROUND, amountNote, fullyActive, saIdOk, holdsDue, thanksLink, missedWhileAway };

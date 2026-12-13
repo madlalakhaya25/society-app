@@ -123,8 +123,11 @@ export function copyDryText(r) {
   if (!r.ok) return `Cannot be undone, so it is left out: ${r.error || 'unknown reason'}`;
   const owes = r.owes || [];
   return [`${rand(r.amount)} comes out of the money record.`, owes.length ? `${r.bp} will owe ${owes.join(', ')} again.` : 'Nothing is owed again.',
-    Number(r.took) ? `Credit goes down by ${rand(r.took)} (to ${rand(r.credit)}).` : ''].filter(Boolean).join(' ');
+    keptText(r), Number(r.took) ? `Credit goes down by ${rand(r.took)} (to ${rand(r.credit)}).` : ''].filter(Boolean).join(' ');
 }
+
+/** 2.22.4: money an earlier part payment put towards a contribution the undo makes owed again still counts: "R55 paid before still counts towards L-0004." */
+export const keptText = (r) => Object.entries((r && r.kept) || {}).map(([id, v]) => `${rand(v)} paid before still counts towards ${id}.`).join(' ');
 
 /**
  * After the button: one line per payment, undone or not, and a summary. results: the server's ({ no, ok, bp, owes, error }).
@@ -136,4 +139,16 @@ export function copyResults(results) {
     text: r.ok ? `${r.no} undone${(r.owes || []).length ? ` · ${r.bp} owes ${r.owes.join(', ')} again` : ''}` : `${r.no} NOT undone: ${r.error || 'unknown reason'}` }));
   const done = lines.filter((l) => l.ok).length, failed = lines.length - done;
   return { done, failed, lines, summary: `${done} of ${lines.length} undone${failed ? `. ${failed} not undone: see why below` : ''}.` };
+}
+
+/**
+ * 2.22.4, Repair tools > Part payments: what counting a member's part payments again changes (adminRecountParts' check), in
+ * words, one line each: "L-0004: R0 → R55 paid towards it (as P-0820 shows)", then what is left as it is and why. saved: after saving.
+ */
+export function recountText(r, saved = false) {
+  if (!r) return [];
+  const ch = (r.changes || []).map((c) => `${c.id}: ${rand(c.was)} → ${rand(c.now)} paid towards it (as ${c.from} shows)`);
+  const un = (r.unsure || []).map((u) => `${u.id} left as it is: ${u.why}. Check it by hand.`);
+  const head = ch.length ? (saved ? `Saved for ${r.bp}:` : `${r.bp}: this will change`) : `${r.bp}: the part payments are already right. Nothing to change.`;
+  return [head, ...ch, ...un];
 }
