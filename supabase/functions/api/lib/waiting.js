@@ -21,6 +21,9 @@
 //     exemption (the move is the way to a parent's list). Support through the earlier listing does not change. Marked on the
 //     entry as alsoOn: { since } (the day of the earlier listing; never which member, so members never see it).
 //   - A baby moved to a parent's list gives the first member's place back: the moved entry is not counted in their limit.
+//   - 2.21.1: the wait counts from when the member asked (askedOn), when that is earlier than the day the person was added and a
+//     super admin verified it (askedVerified, with the proof). Until then it is recorded and shown, and the wait counts from the day
+//     added. When that day is before the start date, there is no wait. The limit of 2 still counts the day added.
 //   - A new main member waits too (the owner, 13 December 2026): their own death is supported 30 days after they joined (joinedAt),
 //     or after they came back (rejoinedAt), when that is on or after the start date. Members who joined before it are not touched.
 import { personKey, listNameParts, similarName } from './names.js';
@@ -60,6 +63,18 @@ export const today = (now = Date.now()) => saDay(now);
 /** The society's start date, or '' while it is not set (then nothing waits). */
 export const waitOn = (society) => (society && isDay(society.waitFrom) ? society.waitFrom : '');
 
+/** How a member asked for a person to be added (2.21.1). */
+export const ASKED_HOW = ['WhatsApp', 'phone call', 'in person', 'other'];
+/**
+ * The day the wait counts from (2.21.1): the day the member asked for the person (askedOn) when a super admin verified it and it is
+ * earlier than the day the person was added; otherwise the day added. Never later than the day added. '' when there is no date.
+ */
+export function countedDay(p) {
+  const listed = dayOf(p && p.addedAt);
+  if (!listed) return '';
+  return p.askedVerified && isDay(p.askedOn) && p.askedOn < listed ? p.askedOn : listed;
+}
+
 /**
  * The main member as an entry for the waiting period (mainEntry(member).addedAt: the later of joining and coming back after leaving),
  * so the same supportedFrom, waitFor and waitStop work for them. rejoined: the date is when they came back.
@@ -83,7 +98,7 @@ export function parentRel(relationship) {
  */
 export function newbornNoWait(p) {
   if (!p || p.alsoOn || p.bornSeen !== true || !isDay(p.born) || !parentRel(p.relationship)) return false;
-  const listed = dayOf(p.addedAt);
+  const listed = countedDay(p);
   if (!listed || p.born > listed) return false;
   return daysBetween(p.born, listed) <= NEWBORN_DAYS;
 }
@@ -95,7 +110,7 @@ export function newbornNoWait(p) {
  *   Moved from another list (movedFrom, the entry as it was there): the earlier of the two.
  */
 export function supportedFrom(p, waitFrom, depth = 0) {
-  const listed = dayOf(p && p.addedAt);
+  const listed = countedDay(p); // 2.21.1: the day asked, when verified and earlier
   if (!listed) return '';
   let from = listed;
   if (isDay(waitFrom) && listed >= waitFrom && !newbornNoWait(p)) from = addDays(listed, WAIT_DAYS);
@@ -104,12 +119,13 @@ export function supportedFrom(p, waitFrom, depth = 0) {
 }
 
 /**
- * Where a person is with the waiting period on a day: { listed, from, waits (their support starts after the day they were
- * added), waiting (not supported yet today), newborn (a baby with no wait) }.
+ * Where a person is with the waiting period on a day: { listed (the day added), counted (the day the wait counts from: the day
+ * added, or the day asked when verified), asked (counted from the day asked), from, waits (their support starts after the day it
+ * counts from), waiting (not supported yet today), newborn (a baby with no wait), also (on another member's list) }.
  */
 export function waitFor(p, waitFrom, now = Date.now()) {
-  const listed = dayOf(p && p.addedAt), from = supportedFrom(p, waitFrom);
-  return { listed, from, waits: !!from && from > listed, waiting: !!from && today(now) < from, newborn: newbornNoWait(p), also: !!(p && p.alsoOn) };
+  const listed = dayOf(p && p.addedAt), counted = countedDay(p), from = supportedFrom(p, waitFrom);
+  return { listed, counted, asked: !!counted && counted < listed, from, waits: !!from && from > counted, waiting: !!from && today(now) < from, newborn: newbornNoWait(p), also: !!(p && p.alsoOn) };
 }
 
 /**

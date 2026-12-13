@@ -6,6 +6,7 @@
 //   - rules.requestReview: the stop at the boundaries, the message's date, and main members unchanged.
 //   - checks.addedShortlyBefore: the 90-day warning agrees with the stop (none before, one on the same day).
 //   - twice.js applyMerge (2.19.0): a merged entry keeps the earlier date, so the earlier day counts.
+// 2.21.1 (the owner, 13 December): a death on the same day the person was listed is a stop too; support starts the day after.
 // Made-up names and data only.
 import test from 'node:test';
 import assert from 'node:assert';
@@ -19,7 +20,7 @@ const TODAY = '2026-12-12', YESTERDAY = '2026-12-11', TOMORROW = '2026-12-13';
 const NOW = Date.parse('2026-12-14T09:00:00+02:00');
 const member = { status: 'active', cell: '0821234567' };
 const review = (addedAt, dod, extra = {}) => rules.requestReview({ member, person: { role: 'dependent', addedAt, ...extra }, dod, claimantCell: '0821234567', society: {}, now: NOW });
-const stopped = (x) => x.stop.some((w) => /before this person was listed/.test(w));
+const stopped = (x) => x.stop.some((w) => /on or before the day this person was listed/.test(w));
 
 test('listedOn: the South African date of addedAt, in every stored form', () => {
   const late = '2026-12-11T22:30:00.000Z'; // 22:30 UTC on the 11th is 00:30 on the 12th in South Africa
@@ -35,21 +36,23 @@ test('listedOn: the South African date of addedAt, in every stored form', () => 
 test('a death the day before the person was listed is a stop, at any hour of the day they were added', () => {
   for (const at of ['00:30', '10:00', '23:30']) {
     const x = review(SA(`${TODAY}T${at}`), YESTERDAY);
-    assert.deepStrictEqual(x.stop, [`Date of death is before this person was listed (${TODAY})`], `added today at ${at}`);
+    assert.deepStrictEqual(x.stop, [`Date of death is on or before the day this person was listed (${TODAY})`], `added today at ${at}`);
     assert.ok(x.warn.includes(x.stop[0]), 'a stop is also shown as a warning');
     assert.strictEqual(addedShortlyBefore(SA(`${TODAY}T${at}`), YESTERDAY), '', 'the stop, not the 90-day warning');
   }
   assert.ok(stopped(review(SA(`${TODAY}T10:00`), '2026-11-01')), 'weeks before: a stop as before');
 });
 
-test('a death on the same day or after the person was listed is allowed, with the 90-day warning', () => {
+test('2.21.1: a death on the same day the person was listed is a stop too; the day after is allowed, with the 90-day warning', () => {
   for (const at of ['00:30', '23:30']) {
     const added = SA(`${TODAY}T${at}`);
     const same = review(added, TODAY);
-    assert.deepStrictEqual(same.stop, [], `same day, added at ${at}`);
-    assert.ok(same.ok.includes(`On the family list since ${TODAY}`));
-    assert.strictEqual(addedShortlyBefore(added, TODAY), 'Added to the family list on the day of the death', `same day, added at ${at}`);
-    assert.deepStrictEqual(review(added, TOMORROW).stop, [], `the day after, added at ${at}`);
+    assert.deepStrictEqual(same.stop, [`Date of death is on or before the day this person was listed (${TODAY})`], `same day, added at ${at}`);
+    assert.ok(same.warn.includes(same.stop[0]), 'a stop is also shown as a warning');
+    assert.strictEqual(addedShortlyBefore(added, TODAY), 'Added to the family list on the day of the death', `the warning text itself is unchanged (${at})`);
+    const next = review(added, TOMORROW);
+    assert.deepStrictEqual(next.stop, [], `the day after, added at ${at}`);
+    assert.ok(next.ok.includes(`On the family list since ${TODAY}`));
     assert.strictEqual(addedShortlyBefore(added, TOMORROW), 'Added to the family list 1 day before the death');
   }
 });
@@ -59,7 +62,8 @@ test('late in the evening UTC is already the next day in South Africa', () => {
   const x = review(added, YESTERDAY);
   assert.ok(stopped(x), 'a death on the 11th is before the South African day the person was listed');
   assert.match(x.stop[0], /\(2026-12-12\)$/, 'the message shows the South African date, not the UTC date');
-  assert.deepStrictEqual(review(added, TODAY).stop, []);
+  assert.ok(stopped(review(added, TODAY)), 'the 12th itself: the same day, a stop (2.21.1)');
+  assert.deepStrictEqual(review(added, TOMORROW).stop, []);
   assert.deepStrictEqual(review({ $date: added }, YESTERDAY).stop, x.stop, 'the stored form gives the same answer');
   assert.deepStrictEqual(review(Date.parse(added), YESTERDAY).stop, x.stop, 'and milliseconds');
 });
@@ -80,12 +84,13 @@ test('main members and entries without a date are unchanged', () => {
 test('a merged entry (2.19.0) keeps the earlier date added, so the earlier day counts', () => {
   const nok = { id: 'k1', name: 'Zanele Testdate', role: 'next-of-kin', relationship: 'Child', cell: '0821110000', addedAt: SA(`${TODAY}T00:30`) };
   const dep = { id: 'd2', name: 'Zanele Testdate', role: 'dependent', relationship: 'Child', addedAt: SA(`${YESTERDAY}T23:30`) };
-  assert.ok(stopped(review(nok.addedAt, YESTERDAY, { role: nok.role })), 'the next of kin entry alone would stop it');
+  assert.ok(stopped(review(nok.addedAt, TODAY, { role: nok.role })), 'the next of kin entry alone would stop a death today');
   const m = { bp: 'BP-0902', name: 'Main', surname: 'Testdate', status: 'active', family: [nok, dep] };
   const r = applyMerge(m, 'k1', 'd2', { by: 'Admin A and Admin B' });
   const k = m.family.find((p) => p.id === 'k1');
   assert.strictEqual(r.earlier, true);
   assert.strictEqual(rules.listedOn(k.addedAt), YESTERDAY);
-  assert.deepStrictEqual(review(k.addedAt, YESTERDAY, { role: k.role }).stop, [], 'died on the day the dependant entry was added: allowed');
+  assert.deepStrictEqual(review(k.addedAt, TODAY, { role: k.role }).stop, [], 'died the day after the earlier date: allowed');
+  assert.ok(stopped(review(k.addedAt, YESTERDAY, { role: k.role })), 'on the earlier day itself: a stop (2.21.1)');
   assert.ok(stopped(review(k.addedAt, '2026-12-10', { role: k.role })), 'a day before the earlier date: still a stop');
 });

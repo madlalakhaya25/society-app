@@ -453,8 +453,8 @@ function validPastDate(s, minYear) {
  * The South African date a person was put on the family list (yyyy-mm-dd), or '' when the entry has no date. addedAt is stored
  * as a timestamp ({ $date } in the database, a Timestamp when read, a Date, an ISO text or milliseconds), so whenMs reads them all.
  * 2.20.3: support for a person starts on this calendar day. A death on any earlier day is a stop (requestReview), however close
- * in hours: someone added today at 00:30 who died yesterday is never approved. A death on the same day is allowed, with the
- * 90-day warning (checks.js addedShortlyBefore). A merged entry keeps the earlier of its two dates (twice.js applyMerge).
+ * in hours: someone added today at 00:30 who died yesterday is never approved. 2.21.1 (the owner, 13 December): a death on the
+ * same day is a stop too; support starts the day after. A merged entry keeps the earlier of its two dates (twice.js applyMerge).
  */
 function listedOn(addedAt) {
   const t = whenMs(addedAt);
@@ -466,20 +466,30 @@ function listedOn(addedAt) {
  * supported from is a stop, like a death before the person was listed. The ✓ says why there was no wait, or that it had passed.
  * Nothing is added while the start date is not set (society.waitFrom).
  */
-function waitReview(person, dod, society, ok, no) {
+function waitReview(person, dod, society, ok, no, warn = []) {
   const start = waiting.waitOn(society);
   if (!start) return;
   const w = waiting.waitFor(person, start), stop = waiting.waitStop(person, dod, start);
   const main = person.id === 'main', added = main ? (person.rejoined ? 'came back on' : 'joined on') : 'added on';
+  // 2.21.1: the wait counts from the day the member asked, once a super admin verified it (waiting.countedDay).
+  const asked = w.asked ? `asked on ${w.counted} (verified by super admin), ` : '';
   // The same person on another member's list (the owner, 13 December): this listing waits from its own date; the other is unchanged.
-  const also = w.also && w.listed >= start ? ` Also on another member's list (since ${person.alsoOn.since}): this listing waits ${waiting.WAIT_DAYS} days from its own date.` : '';
-  if (stop) no(`Waiting period: ${main ? 'the main member ' : ''}${added} ${w.listed}, supported from ${stop} (${waiting.WAIT_DAYS} days). The date of death is before that${also ? '.' + also.replace(/\.$/, '') : ''}`);
+  const also = w.also && w.counted >= start ? ` Also on another member's list (since ${person.alsoOn.since}): this listing waits ${waiting.WAIT_DAYS} days from its own date.` : '';
+  if (stop) no(`Waiting period: ${main ? 'the main member ' : ''}${asked}${added} ${w.listed}, supported from ${stop} (${waiting.WAIT_DAYS} days). The date of death is before that${also ? '.' + also.replace(/\.$/, '') : ''}`);
   else if (also && w.waits) ok.push(`Waiting period passed: supported from ${w.from}.${also}`);
-  else if (w.newborn && w.listed >= start) ok.push(`No waiting period: a parent added their baby within ${waiting.NEWBORN_DAYS} days of birth (born ${person.born})`);
+  else if (w.newborn && w.counted >= start) ok.push(`No waiting period: a parent added their baby within ${waiting.NEWBORN_DAYS} days of birth (born ${person.born})`);
   else if (w.waits) ok.push(`Waiting period passed: supported from ${w.from}`);
   else if (main && w.listed && w.listed < start) ok.push(`Main member joined before the waiting period started (${start}): no waiting period`);
+  else if (w.asked && w.counted < start && w.listed >= start) ok.push(`Asked for on ${w.counted}, before the waiting period started (${start}), verified by super admin: no waiting period`);
   else if (w.listed && w.listed < start) ok.push(`Listed before the waiting period started (${start}): no waiting period`);
-  else if (w.from < w.listed) ok.push(`Moved from another family list: supported from ${w.from}`);
+  else if (w.from < w.counted) ok.push(`Moved from another family list: supported from ${w.from}`);
+  if (main || !w.listed) return;
+  // What the admins are shown the wait counts from, and an asked date not (yet) verified, which does not count.
+  ok.push(w.asked ? `Counted from: asked on ${w.counted} (verified by super admin)` : `Counted from: approved on ${w.listed}`);
+  if (!person.askedVerified && waiting.isDay(person.askedOn) && person.askedOn < w.listed) ok.push(`The member asked on ${person.askedOn} (${person.askedHow || 'how not recorded'}); not verified by a super admin, so not counted`);
+  // Verified only after the death: a ✗, so a second full admin looks at it before approving.
+  const at = whenMs(person.askedVerified && person.askedVerified.at);
+  if (w.asked && at && saDay(at) > String(dod)) warn.push(`The day asked was verified after the death (on ${saDay(at)}, by ${person.askedVerified.by || 'a super admin'})`);
 }
 
 /** Things admins should look at before approving a support request. */
@@ -509,10 +519,11 @@ function requestReview({ member, person, dod, claimantCell, society = {}, feePai
   }
   // 2.20.3: calendar dates in South African time, not hours (until 2.20.2 a death the day before the person was listed got
   // through with a day of slack and only a warning two admins could approve past). Both are yyyy-mm-dd, so text order is date order.
-  else if (listed && String(dod) < listed) no(`Date of death is before this person was listed (${listed})`);
+  // 2.21.1: on the same day too (the owner, 13 December): a person added on the day they died is never approved.
+  else if (listed && String(dod) <= listed) no(`Date of death is on or before the day this person was listed (${listed})`);
   else if (listed) {
     ok.push(`On the family list since ${listed}`);
-    waitReview(person, dod, society, ok, no);
+    waitReview(person, dod, society, ok, no, warn);
   }
   const from = String(society.coverFrom || '');
   if (from) { if (dod < from) no(`Date of death is before the group went live (${from})`); else ok.push(`Died after the group went live (${from})`); }

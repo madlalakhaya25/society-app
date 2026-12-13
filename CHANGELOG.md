@@ -2,6 +2,26 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.21.1] - 2026-12-13
+
+Two changes the owner asked for on 13 December. **A death on the same day a person was put on the list is now a stop**, and **the waiting period can count from the day the member asked** for a person, once a super admin has checked the proof. The holds, the two-admin rules and the R15,000 limit do not change.
+
+### Admins
+- **A same-day death is a stop.** If the date of death is on or before the day the person was added (South African date), the request shows "Date of death is on or before the day this person was listed (2026-12-12)" and no admin can approve it. Until now only an earlier day was a stop; the same day was a ✗ two admins could approve past. Support starts the day after a person is added. The main member and the go-live rule do not change.
+- **When did the member ask?** Adding people in the family editor now asks "When did the member ask?" (today unless you change it) and "How?" (WhatsApp, phone call, in person, other). If the day is before today, it also asks for the proof (what shows they asked that day, at least 10 letters). The approving admin sees all of it on the family-change card, with a note that an earlier day counts only after a super admin checks the proof.
+- **Super admin > "Fix the date a person was asked for"** (on the member's page, super admins only). Choose the person, the day the member asked, how, the proof note and, if there is one, a picture of the proof. It is saved as verified. The waiting period then counts from that day when it is earlier than the day the person was added, and a day before the start of the waiting period (30 November) means no wait. The day can never be after the day the person was added or before the member joined. The old values are kept on the person, the log has before and after, and open support requests are checked again at once. It works for anyone already on a list.
+- **"Counted from"** shows what the waiting period counts from, in the family editor and on the request card: "Counted from: asked on 25 Nov (verified by super admin)" or "Counted from: approved on 5 Dec". A day asked that is not verified yet is shown ("asked on …, not verified") but not counted. If the day was verified only after the death, the request card shows a ✗, so a second full admin looks at it.
+- The limit of 2 new people in 12 months still counts the day a person was added, not the day asked.
+
+### Members
+- No new text. A member's "Supported from" date uses the verified day asked, the same date the server checks. Members never see the proof, the old values or which admin verified it.
+
+### Notes
+- waiting.js `countedDay(p)`: the earlier of the day added and a verified `askedOn`, never later than the day added. `supportedFrom`, `waitStop`, the newborn rule and the request checks use it, so the request card, the family editor and the member's page agree. A same-day death is still compared with the day added (`listedOn`), as the owner asked.
+- Stored on a person: `askedOn`, `askedHow`, `askedProof` ({ note, file }), `askedVerified` ({ by, email, at }) and `askedWas` (the old values). Entries without them work exactly as before. New call: `adminFixAsked`.
+- Unit tests: the same-day and next-day boundaries (tests/unit/listedday.test.mjs, updated with rules.test.mjs and twice.test.mjs), and tests/unit/asked.test.mjs (a verified earlier day lifting the wait before the start date, an unverified day ignored, never later than the day added, verified after the death, old entries unchanged, the limit on the day added, what an admin may key in). Integration tests (tests/int/asked.test.mjs): super admins only, the checks on the day, the log entry with before and after, the old values, the open request checked again, what members can read, and the day keyed in with an addition.
+- No new member text, so no new translations. Both saved copies of the sites are renewed.
+
 ## [2.21.0] - 2026-12-12
 
 **A waiting period for new people on family lists** (the owner's decisions of 12 December). A person added to a family list on or after the start date is supported **30 days after the day they were added**, whatever the cause of death, with no exemptions. **A new main member waits too**: 30 days after joining (or after coming back after leaving), when that is on or after the start date. A death before that day cannot be sent or approved. People added before the start date are never affected. **Nothing changes when this release goes live**: the start date is a society setting that only a super admin saves (the owner's date is 30 November 2026). Until it is saved, nothing waits and nothing is counted. The holds, the two-admin rules and the R15,000 limit do not change.

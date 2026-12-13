@@ -11,8 +11,9 @@
 import * as codes from './codes.js';
 import * as rules from './rules.js';
 import * as ledger from './ledger.js';
-import { onCall, fail, db, HttpsError } from './core.js';
-import { asAdmin, log } from './adminauth.js';
+import { onCall, fail, db, HttpsError, env } from './core.js';
+import { asAdmin, log, withMember } from './adminauth.js';
+import { takeFile, MAX_CERT_BYTES } from './member.js';
 import { saveProof } from './adminpay.js';
 import { signViewToken, VIEW_MINUTES } from './signin.js';
 import * as waiting from './waiting.js';
@@ -194,3 +195,51 @@ export async function markOpenRequests(sid, waitFrom) {
   }
   return n;
 }
+
+/**
+ * "Fix the date a person was asked for" (2.21.1, super admins only, Members > BP > Super admin): the day the member asked for a
+ * person on their list (askedOn), how (waiting.ASKED_HOW), a proof note of at least 10 letters and, if there is one, a picture of the
+ * proof (a WhatsApp message, a note). It is saved as verified: the waiting period then counts from that day when it is earlier
+ * than the day the person was added (waiting.countedDay), and a day before the start of the waiting period means no wait. The day is
+ * never after the day the person was added and never before the member joined. The old values are kept on the person (askedWas)
+ * and the log has before and after. Works for anyone already on a list. Open support requests are checked again at once.
+ */
+export const adminFixAsked = onCall(async (req) => {
+  const { sid, bp, personId, askedOn, askedHow, note, file } = req.data || {};
+  const { admin, society } = await asAdmin(req, sid, { full: true });
+  if (!admin.super) throw new HttpsError('permission-denied', 'Only a super admin can fix the date a person was asked for.');
+  const B = codes.normBp(bp);
+  const day = String(askedOn || '').trim(), how = String(askedHow || '').trim();
+  const why = String(note || '').replace(/\s+/g, ' ').trim().slice(0, 300);
+  if (!waiting.isDay(day)) fail('Choose the day the member asked.');
+  if (!waiting.ASKED_HOW.includes(how)) fail(`Choose how the member asked: ${waiting.ASKED_HOW.join(', ')}.`);
+  if (why.length < 10) fail('Write the proof (at least 10 letters): what shows the member asked on that day, for example "WhatsApp to Admin A on 25 Nov at 09:14".');
+  // A picture of the proof, if there is one: saved first, as a replaced certificate is (it is only linked once the change is saved).
+  let pic = '';
+  if (file && file.data) {
+    const f = takeFile(file, MAX_CERT_BYTES, 'The picture is too large. Please use a smaller photo or PDF.');
+    pic = `societies/${sid}/members/${B}/asked-${String(personId || '').replace(/[^\w-]/g, '')}-${Date.now()}${f.ext}`;
+    await env.files.upload(pic, f.buf, f.type);
+  }
+  let name = '', before = null, counted = '';
+  await withMember(sid, B, async (m, tx) => {
+    const p = (m.family || []).find((x) => x.id === personId);
+    if (!p) fail('Person not found.');
+    const listed = waiting.dayOf(p.addedAt);
+    if (!listed) fail(`${p.name} has no date added on the list, so there is nothing to count from.`);
+    if (day > listed) fail(`The day asked cannot be after the day ${p.name} was added (${listed}).`);
+    const joined = waiting.dayOf(m.joinedAt);
+    if (joined && day < joined) fail(`The day asked cannot be before ${B} joined (${joined}).`);
+    name = p.name;
+    before = { askedOn: p.askedOn || null, askedHow: p.askedHow || null, askedProof: p.askedProof || null, askedVerified: p.askedVerified || null };
+    p.askedWas = (p.askedWas || []).concat([{ ...before, changedAt: new Date(), changedBy: admin.name }]).slice(-10);
+    Object.assign(p, { askedOn: day, askedHow: how, askedProof: { note: why, ...(pic ? { file: pic } : {}) }, askedVerified: { by: admin.name, email: admin.email, at: new Date() } });
+    counted = waiting.countedDay(p);
+    const was = before.askedOn ? `${before.askedOn} (${before.askedHow || 'how not recorded'}${before.askedVerified ? ', verified' : ', not verified'})` : 'none';
+    log(sid, admin, 'Fixed the date a person was asked for', `${B}: ${p.name}. Asked on: ${was} -> ${day} (${how}), verified by ${admin.name}. Proof: ${why}${pic ? ' (picture added)' : ''}. Added on ${listed}; the waiting period counts from ${counted}.`, tx);
+  });
+  // Open support requests: a death that is no longer (or is now) in the waiting period is marked again.
+  const start = waiting.waitOn(society);
+  const marked = start ? await markOpenRequests(sid, start) : 0;
+  return { ok: true, name, counted, before, marked };
+});

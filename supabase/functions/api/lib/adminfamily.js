@@ -108,6 +108,25 @@ function bornOf(person) {
 }
 
 /**
+ * When and how the member asked for this person (2.21.1), for an addition an admin keys in: askedOn (yyyy-mm-dd, South African
+ * date, not after today and not before the member joined), askedHow (waiting.ASKED_HOW) and, when the day is before today, a proof
+ * note of at least 10 letters. Recorded and shown to the approving admin; a day earlier than the day the person is added counts for
+ * the waiting period only once a super admin verified it (adminFixAsked). {} when no day was given (as before 2.21.1).
+ */
+export function askedOf(person, member, now = Date.now()) {
+  const day = String((person && person.askedOn) || '').trim();
+  if (!day) return {};
+  const today = waiting.today(now), joined = waiting.dayOf(member && member.joinedAt);
+  if (!waiting.isDay(day) || day > today) fail('The day the member asked cannot be after today.');
+  if (joined && day < joined) fail(`The day the member asked cannot be before they joined (${joined}).`);
+  const how = String(person.askedHow || '').trim();
+  if (!waiting.ASKED_HOW.includes(how)) fail(`Choose how the member asked: ${waiting.ASKED_HOW.join(', ')}.`);
+  const note = String((person.askedProof && person.askedProof.note) || person.askedProof || '').replace(/\s+/g, ' ').trim().slice(0, 300);
+  if (day < today && note.length < 10) fail('The member asked before today: write the proof (at least 10 letters), for example "WhatsApp to Admin A on 25 Nov at 09:14".');
+  return { askedOn: day, askedHow: how, ...(note ? { askedProof: { note } } : {}) };
+}
+
+/**
  * The limit of 2 new people in 12 months (2.21.0, waiting.js): for each person being sent, whether it is over the limit, and the
  * mark kept on the approval. Over the limit, only a full admin can send it, with a written reason, and a different full admin
  * approves it; a member is told to speak to an admin. Nothing is counted while the society has no start date.
@@ -141,9 +160,9 @@ function addition(bp, m, p, extra, mark, first, keyedBy, keyedByEmail) {
 /** who: { member: true } for a member, or { name, role, reason } for an admin. */
 async function queueAddPerson(sid, bp, person, keyedBy, keyedByEmail, society = {}, who = {}) {
   const { name, surname, relationship, role, cell } = cleanPerson(person);
-  const extra = who.member ? {} : bornOf(person);
   const m = (await db().doc(`societies/${sid}/members/${bp}`).get()).data();
   if (!m || m.status === 'left') fail('Member not found.');
+  const extra = who.member ? {} : { ...bornOf(person), ...askedOf(person, m) };
   const live = (m.family || []).filter((p) => !p.deceasedAt);
   if (live.length >= 14) fail('This family list is full (14 people).');
   if (role === 'next-of-kin' && live.some((p) => p.role === 'next-of-kin')) fail('There is already a next of kin. Ask an admin to change it.');
@@ -163,9 +182,9 @@ async function queueAddMany(sid, bp, persons, keyedBy, keyedByEmail, society = {
   if (!Array.isArray(persons) || !persons.length) fail('Add at least one person.');
   if (persons.length > 14) fail('A family list holds at most 14 people.');
   const clean = persons.map(cleanPerson);
-  const extras = persons.map(bornOf);
   const m = (await db().doc(`societies/${sid}/members/${bp}`).get()).data();
   if (!m || m.status === 'left') fail('Member not found.');
+  const extras = persons.map((p) => ({ ...bornOf(p), ...askedOf(p, m) }));
   const live = (m.family || []).filter((p) => !p.deceasedAt);
   const all = (await db().collection(`societies/${sid}/approvals`).where('bp', '==', bp).where('status', '==', 'waiting').get()).docs.map((d) => d.data());
   const waitingAdds = all.filter((a) => a.kind === 'add');
@@ -454,6 +473,8 @@ export function limitAtApproval(society, m, a, admin) {
 function newEntry(a, admin, extra = {}) {
   const p = a.person || {};
   return { id: crypto.randomUUID().slice(0, 8), name: p.name, relationship: p.relationship, role: 'dependent', ...(p.born ? { born: p.born } : {}), ...(p.bornSeen === true ? { bornSeen: true } : {}),
+    // 2.21.1: when and how the member asked, as keyed in. Not verified: it counts only once a super admin verified it.
+    ...(waiting.isDay(p.askedOn) ? { askedOn: p.askedOn, askedHow: p.askedHow || '', ...(p.askedProof ? { askedProof: p.askedProof } : {}) } : {}),
     ...(a.firstList ? { firstList: true } : {}), ...(a.overLimit ? { overLimit: a.overLimit } : {}), addedAt: new Date(), keyedBy: a.keyedBy || '', approvedBy: admin.name, approval: a.id, ...extra };
 }
 
