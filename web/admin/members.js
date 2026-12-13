@@ -11,7 +11,7 @@ import { superHtml, superWire } from './super.js';
 import { loading, view, backFind, backMoney, roster, busy, toast, kv, run, twoStep, empty, runBg, sameSlipMsg } from './shell.js';
 import { findCounts } from './adminnav.js';
 import { slipLink, certHistoryHtml, personSheet, askText, askSure, recDeps, fileForUpload } from './todoitems.js';
-import { waitOn, waitFor, samePerson, parentRel, mainEntry, WAIT_DAYS, NEWBORN_DAYS, MAX_NEW } from './waiting.js';
+import { waitOn, waitFor, samePerson, parentRel, mainEntry, ASKED_HOW, WAIT_DAYS, NEWBORN_DAYS, MAX_NEW } from './waiting.js';
 
 /* ---------- find and member page ---------- */
 const FILTERS = [['fee', 'Fee not paid'], ['nofam', 'No family list'], ['paused', 'Paused'], ['hold', 'On hold'], ['waiting', 'Waiting list']];
@@ -130,6 +130,29 @@ function waitLine(p) {
   if (w.newborn && waitOn(S.soc) && w.listed >= waitOn(S.soc)) return ` · born ${esc(fmtDate(p.born))}, no waiting period (a parent added their baby)`;
   return p.movedFrom ? ` · moved from ${esc(p.movedFrom.bp)}` : '';
 }
+/** South African today, yyyy-mm-dd (the server's date for "today"). */
+const saToday = () => new Date(Date.now() + 2 * 36e5).toISOString().slice(0, 10);
+/**
+ * When and how the member asked for this person (2.21.1): the day (today unless changed), how, and the proof when the day is
+ * earlier than today. Recorded for the approving admin; an earlier day counts for the waiting period only after a super admin
+ * verified it (Super admin on the member page).
+ */
+function askFields(i) {
+  return `<label for="aqd${i}">When did the member ask?</label><input id="aqd${i}" type="date" value="${saToday()}" max="${saToday()}">
+    <label for="aqh${i}">How?</label><select id="aqh${i}">${ASKED_HOW.map((h) => `<option value="${esc(h)}">${esc(h)}</option>`).join('')}</select>
+    <div id="aqp${i}w" hidden><label for="aqp${i}">Proof (what shows they asked that day, at least 10 letters)</label><input id="aqp${i}" autocomplete="off" maxlength="300" placeholder="e.g. WhatsApp to Admin A on 25 Nov at 09:14">
+    <p class="muted">An earlier day counts for the waiting period only after a super admin checks the proof.</p></div>`;
+}
+function askWire(i) { const d = $('aqd' + i); d.onchange = () => { $('aqp' + i + 'w').hidden = !(d.value && d.value < saToday()); }; }
+const askedVals = (i) => ($('aqd' + i) && $('aqd' + i).value ? { askedOn: $('aqd' + i).value, askedHow: $('aqh' + i).value, ...($('aqd' + i).value < saToday() ? { askedProof: { note: $('aqp' + i).value } } : {}) } : {});
+/** "Counted from: …" for a person on the list (2.21.1): the day the waiting period counts from, and a day asked not yet verified. */
+function countedLine(p) {
+  if (!waitOn(S.soc) || p.deceasedAt) return '';
+  const w = waitFor(p, waitOn(S.soc));
+  if (!w.listed) return '';
+  const unverified = !p.askedVerified && p.askedOn && p.askedOn < w.listed ? ` · asked on ${esc(fmtDate(p.askedOn))}, not verified` : '';
+  return ` · Counted from: ${w.asked ? `asked on ${esc(fmtDate(w.counted))} (verified by super admin)` : `approved on ${esc(fmtDate(w.listed))}`}${unverified}`;
+}
 /** The main member's own waiting period (2.21.0): joined or came back on or after the start date, and not supported yet. */
 function mainWait(m) {
   const e = mainEntry(m), w = waitFor(e, waitOn(S.soc));
@@ -189,7 +212,7 @@ export async function memberView(bp) {
     ${m.status !== 'left' ? '<details class="card fold fin" id="rec-fold"><summary><h2>Record a payment</h2></summary><p class="muted">For cash given to you, or a bank payment the member sent you proof of (for example on WhatsApp).</p><div id="rec-box"></div></details>' : ''}
     <div class="fin"><h2 class="sec">Payments</h2><div class="card">${creditPaid(m).map((c) => `<div class="urow"><span><b>${esc(c.id)}</b> &middot; ${R(c.amount)}<br><span class="muted">Paid from credit (money paid ahead)${c.at ? ' · ' + esc(fmtDate(c.at)) : ''}</span></span></div>`).join('')}${pays.length ? pays.sort((a, b) => (a.no < b.no ? 1 : -1)).map((p) => `<div class="urow"><span><b>${esc(p.no)}</b> &middot; ${R(p.amount)}${slipLink(p)}<br><span class="muted">${esc((p.items || []).map((it) => (it === 'REG' ? 'Reg. fee' : it)).join(', '))}</span>${undoneHtml(p)}</span><span class="chip ${p.status === 'confirmed' ? 'ok' : p.status === 'rejected' || p.status === 'undone' ? 'bad' : 'warn'}">${esc(sc(p.status))}</span></div>`).join('') : creditPaid(m).length ? '' : '<p class="muted">No payments yet.</p>'}</div></div>
     <h2 class="sec">Family list (${fam.length})</h2><div class="card">
-      ${fam.length ? `<div id="famrows">${fam.map((p, n) => `<button type="button" class="urow frow${fam.length > 5 && n >= 5 ? ' hide' : ''}" data-person="${esc(p.id)}"><span><b>${esc(p.name)}</b><br><span class="muted">${p.role === 'next-of-kin' ? 'Next of kin · covered' : 'Dependant'}${p.relationship ? ' · ' + esc(p.relationship) : ''}${p.cell ? ' · ' + esc(p.cell) : ''}${p.deceasedAt ? ' · passed away ' + esc(p.deceasedAt) : ''}${p.requestNo ? ' · ' + esc(p.requestNo) : ''}${waitLine(p)}</span></span><span aria-hidden="true">›</span></button>`).join('')}</div>${waitOn(S.soc) ? `<p class="muted">Waiting period: people added on or after ${esc(fmtDate(waitOn(S.soc)))} are supported ${WAIT_DAYS} days after they are added, and so is a main member who joined (or came back) since then. A baby added by a parent within ${NEWBORN_DAYS} days of birth does not wait.${mainWait(m)}</p>` : ''}${fam.length > 5 ? `<button type="button" class="btn alt" id="fam-all">Show all ${fam.length}</button>` : ''}` : '<p class="muted">No family list yet.</p>'}
+      ${fam.length ? `<div id="famrows">${fam.map((p, n) => `<button type="button" class="urow frow${fam.length > 5 && n >= 5 ? ' hide' : ''}" data-person="${esc(p.id)}"><span><b>${esc(p.name)}</b><br><span class="muted">${p.role === 'next-of-kin' ? 'Next of kin · covered' : 'Dependant'}${p.relationship ? ' · ' + esc(p.relationship) : ''}${p.cell ? ' · ' + esc(p.cell) : ''}${p.deceasedAt ? ' · passed away ' + esc(p.deceasedAt) : ''}${p.requestNo ? ' · ' + esc(p.requestNo) : ''}${waitLine(p)}${countedLine(p)}</span></span><span aria-hidden="true">›</span></button>`).join('')}</div>${waitOn(S.soc) ? `<p class="muted">Waiting period: people added on or after ${esc(fmtDate(waitOn(S.soc)))} are supported ${WAIT_DAYS} days after they are added, and so is a main member who joined (or came back) since then. A baby added by a parent within ${NEWBORN_DAYS} days of birth does not wait.${mainWait(m)}</p>` : ''}${fam.length > 5 ? `<button type="button" class="btn alt" id="fam-all">Show all ${fam.length}</button>` : ''}` : '<p class="muted">No family list yet.</p>'}
       <details class="card fold"><summary><h2>Add people</h2></summary>
         <p class="plc ${placesLeft ? '' : 'full'}" id="ap-places"><b>${Math.min(14, taken)} of 14 · ${placesLeft ? `${placesLeft} ${placesLeft === 1 ? 'place' : 'places'} left` : 'full'}</b></p>
         ${placesLeft ? `<p class="muted">Fill in one block for each person. Tap "Add another person" for more.</p>
@@ -259,15 +282,16 @@ export async function memberView(bp) {
   const addRow = () => {
     apN += 1; const i = apN;
     const d = document.createElement('div'); d.className = 'card aprow'; d.dataset.i = i;
-    d.innerHTML = `<label for="apn${i}">Name(s)</label><input id="apn${i}" autocomplete="off"><label for="aps${i}">Surname</label><input id="aps${i}" autocomplete="off" value="${esc(m.surname || '')}"><label for="apr${i}">Relationship</label><input id="apr${i}" list="aprl" placeholder="e.g. Son, Mother, Cousin" autocomplete="off"><label class="check"><input type="checkbox" id="apk${i}"><span>Next of kin</span></label><div id="apc${i}w" hidden><label for="apc${i}">Next of kin cellphone</label><input id="apc${i}" type="tel" inputmode="tel" placeholder="e.g. 0821234567" autocomplete="off"></div>${waitOn(S.soc) ? `<label for="apb${i}">Date of birth (only for a baby)</label><input id="apb${i}" type="date" max="${new Date(Date.now() + 2 * 36e5).toISOString().slice(0, 10)}"><label class="check"><input type="checkbox" id="apbs${i}"><span>I saw the birth certificate. It shows this member as a parent (no waiting period if added within ${NEWBORN_DAYS} days of birth).</span></label>` : ''}${i > 1 ? `<button class="mini alt" type="button" data-aprm="${i}">Remove this block</button>` : ''}`;
+    d.innerHTML = `<label for="apn${i}">Name(s)</label><input id="apn${i}" autocomplete="off"><label for="aps${i}">Surname</label><input id="aps${i}" autocomplete="off" value="${esc(m.surname || '')}"><label for="apr${i}">Relationship</label><input id="apr${i}" list="aprl" placeholder="e.g. Son, Mother, Cousin" autocomplete="off"><label class="check"><input type="checkbox" id="apk${i}"><span>Next of kin</span></label><div id="apc${i}w" hidden><label for="apc${i}">Next of kin cellphone</label><input id="apc${i}" type="tel" inputmode="tel" placeholder="e.g. 0821234567" autocomplete="off"></div>${waitOn(S.soc) ? `<label for="apb${i}">Date of birth (only for a baby)</label><input id="apb${i}" type="date" max="${new Date(Date.now() + 2 * 36e5).toISOString().slice(0, 10)}"><label class="check"><input type="checkbox" id="apbs${i}"><span>I saw the birth certificate. It shows this member as a parent (no waiting period if added within ${NEWBORN_DAYS} days of birth).</span></label>` : ''}${askFields(i)}${i > 1 ? `<button class="mini alt" type="button" data-aprm="${i}">Remove this block</button>` : ''}`;
     $('ap-rows').appendChild(d);
+    askWire(i);
     $('apk' + i).onchange = () => { $('apc' + i + 'w').hidden = !$('apk' + i).checked; };
     const rm = d.querySelector('[data-aprm]'); if (rm) rm.onclick = () => d.remove();
   };
   if ($('ap-rows') && placesLeft) { const dl = document.createElement('datalist'); dl.id = 'aprl'; dl.innerHTML = RELS.map((r) => `<option value="${r}">`).join(''); $('ap-rows').before(dl); addRow(); $('ap-more').onclick = () => { addRow(); const l = $('ap-rows').lastElementChild; l.querySelector('input').focus(); if ($('ap-rows').children.length >= placesLeft) $('ap-more').classList.add('hide'); }; if (placesLeft <= 1) $('ap-more').classList.add('hide'); }
   if ($('ap-go')) $('ap-go').onclick = () => {
     const born = (i) => ($('apb' + i) && $('apb' + i).value ? { born: $('apb' + i).value, bornSeen: $('apbs' + i).checked } : {});
-    const people = [...document.querySelectorAll('.aprow')].map((d) => { const i = d.dataset.i; return { name: $('apn' + i).value, surname: $('aps' + i).value, relationship: $('apr' + i).value, role: $('apk' + i).checked ? 'next-of-kin' : 'dependent', cell: $('apk' + i).checked ? $('apc' + i).value : '', ...born(i) }; })
+    const people = [...document.querySelectorAll('.aprow')].map((d) => { const i = d.dataset.i; return { name: $('apn' + i).value, surname: $('aps' + i).value, relationship: $('apr' + i).value, role: $('apk' + i).checked ? 'next-of-kin' : 'dependent', cell: $('apk' + i).checked ? $('apc' + i).value : '', ...born(i), ...askedVals(i) }; })
       .filter((p) => p.name.trim() || p.relationship.trim());
     if (!people.length) return toast('Fill in at least one person.');
     if (people.length > placesLeft) return toast(`Only ${placesLeft} ${placesLeft === 1 ? 'place is' : 'places are'} left on this list.`);
@@ -282,7 +306,7 @@ export async function memberView(bp) {
     if (!why) return;
     run('adminReopenPayment', { no, reason: why }, 'Saving…').then(() => { toast(`${no} is back in Payments to check. A different admin confirms it.`, 'ok'); again(); }, (e) => toast(e.message, 'err'));
   }; });
-  if (superAdmin()) superWire(bp, pays, again);
+  if (superAdmin()) superWire(bp, pays, again, m);
   const rf = $('rec-fold');
   if (rf) rf.ontoggle = () => { if (rf.open && !rf.dataset.on) { rf.dataset.on = '1'; recordForm($('rec-box'), { bp, save: (d) => run('adminRecordCash', d, 'Saving…'), done: (r) => { toast(`${r.payNo} saved. Another admin (not you) confirms it.`); setTimeout(again, 1500); } }, recDeps); } };
   /* Credit (correct): taking credit off only. Money that came in is recorded as a payment (the button opens Record a payment). */

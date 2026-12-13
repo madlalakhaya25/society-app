@@ -65,9 +65,18 @@ function hide(path, data, token) {
   if (isMember && p.length === 2) { const { owners, migrators, waitSet, ...rest } = data; return rest; }
   if (isMember && p[2] === 'payments') { const { robotRead, ...rest } = data; return rest; }
   // 2.21.0: a baby moved from another member's list keeps where it came from (movedFrom) for the admins; members see the dates, never
-  // the other member's BP number or entry.
+  // the other member's BP number or entry. 2.21.1: nor who verified the day a person was asked for, or the proof.
   if (isMember && p[2] === 'members' && p.length === 4) {
-    const plain = (x) => { if (!x || !x.movedFrom) return x; const { bp, id, ...was } = x.movedFrom; return { ...x, movedFrom: plain(was) }; };
+    // 2.21.1: who verified the day asked, the proof and the old values are for the admins; members get only that it was verified,
+    // so their "Supported from" date is the date the server uses.
+    const plain = (x) => {
+      if (!x || typeof x !== 'object') return x;
+      const { askedProof, askedWas, askedVerified, ...y } = x;
+      if (askedVerified) y.askedVerified = true;
+      if (!y.movedFrom) return y;
+      const { bp, id, ...was } = y.movedFrom;
+      return { ...y, movedFrom: plain(was) };
+    };
     return { ...data, ...(Array.isArray(data.family) ? { family: data.family.map(plain) } : {}), ...(Array.isArray(data.removed) ? { removed: data.removed.map(plain) } : {}) };
   }
   return data;

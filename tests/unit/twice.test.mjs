@@ -105,7 +105,7 @@ test('applyMerge: when the dependant entry is older, its date is kept, so suppor
   const dod = '2026-11-15'; // between the two dates: after the dependant entry, before the next of kin entry
   const review = (person) => rules.requestReview({ member: { status: 'active' }, person, dod, claimantCell: '', society: {}, now: D('2026-11-16').getTime() });
   const before = nok({ addedAt: D('2026-11-20') });
-  assert.match(review(before).stop.join(), /Date of death is before this person was listed/, 'the next of kin entry alone would stop it');
+  assert.match(review(before).stop.join(), /Date of death is on or before the day this person was listed/, 'the next of kin entry alone would stop it');
   const m = member([before, dep({ addedAt: D('2026-10-01') })]);
   const r = applyMerge(m, 'k1', 'd2', { by: 'Admin A and Admin B' });
   const k = m.family[0];

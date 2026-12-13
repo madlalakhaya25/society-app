@@ -381,9 +381,13 @@ export function appCard(x, i) {
 }
 /** The waiting period and the limit of 2 on an addition (2.21.0), for the admin who approves it. Nothing while the rule is off. */
 function waitKv(x) {
-  if (!waitOn(S.soc)) return [];
+  // 2.21.1: when and how the member asked, as keyed in (shown whether or not the waiting period is on).
+  const p = x.person || {}, asked = p.askedOn ? [['Member asked', `${fmtDate(p.askedOn)} · ${p.askedHow || 'how not recorded'}${p.askedProof && p.askedProof.note ? ` · Proof: ${p.askedProof.note}` : ''}`]] : [];
+  if (!waitOn(S.soc)) return asked;
+  const today = new Date(Date.now() + 2 * 36e5).toISOString().slice(0, 10);
+  const early = p.askedOn && p.askedOn < today ? [['Counted from', 'The day of approval. The earlier day asked counts only after a super admin checks the proof (Super admin on the member page).']] : [];
   const soon = newbornNoWait({ ...x.person, addedAt: Date.now() });
-  return [['Waiting period', soon ? `None: a parent adds their baby within ${NEWBORN_DAYS} days of birth` : `Supported ${WAIT_DAYS} days after approval`],
+  return [...asked, ...early, ['Waiting period', soon ? `None: a parent adds their baby within ${NEWBORN_DAYS} days of birth` : `Supported ${WAIT_DAYS} days after approval`],
     ...(x.firstList ? [['First family list', `Not counted in the limit of ${MAX_NEW} new people in 12 months`]] : []),
     ...(x.overLimit ? [['Over the limit', `New person number ${x.overLimit.n} in 12 months (the limit is ${MAX_NEW}). Why: ${x.overLimit.reason}`, 'kvbad']] : [])];
 }
