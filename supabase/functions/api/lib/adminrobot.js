@@ -6,6 +6,9 @@
 //                          requests, and open pairs on the Doubles page, with 10-minute links to the files
 //   adminRobotSuggest      what it read from one proof or certificate, kept as robotRead on that record
 //   adminRobotDoubleNote   its note on one pair of possible doubles, kept as robotNote on doubleChecks/<pair>
+//   adminRobotSuggestUndo  (2.22.0) a CONFIRMED payment that is a copy of another confirmed payment (the same bank line recorded
+//                          twice), kept as robotUndo on the copy. A full admin undoes it in one tap (To do > Undo the robot's
+//                          copies, admindoubles.js adminUndoRobotCopies) or dismisses it; the robot never undoes anything.
 // Suggestions only. Nothing here changes an amount, the items, a hold or anything an admin typed, and a note never decides a
 // pair (only a decision takes a pair off the Doubles page or frees a payment: admindoubles.js, confirmgate.js). The admin who
 // checks sees the suggestion next to the record and decides as always. Full admins may call these too.
@@ -19,7 +22,7 @@ import * as ledger from './ledger.js';
 import { asAdmin, log } from './adminauth.js';
 import { idKey } from './adminmembers.js';
 import { openDoubles } from './admindoubles.js';
-import { cleanSuggest, cleanConfidence, cleanNotes, cleanNote, pairOf, refFacts } from './robotread.js';
+import { cleanSuggest, cleanConfidence, cleanNotes, cleanNote, pairOf, refFacts, cleanUndo, copyBlock } from './robotread.js';
 
 /** At most this many of each kind in one queue (the robot asks again when it has done them). */
 export const QUEUE_MAX = 40;
@@ -201,4 +204,34 @@ export const adminRobotDoubleNote = onCall(async (req) => {
   });
   await log(sid, admin, 'Robot note on a possible double', `${two.join(' and ')}: ${note.verdict} (advice only)`);
   return { ok: true, pair: key, robotNote };
+});
+
+/**
+ * Full admins and the robot (2.22.0): "P-0102 is a copy of P-0101" for a payment that is already CONFIRMED (a waiting one is rejected
+ * in Payments by an admin, as always). { no, copyOf, line: { date, amount, bal }, reason }: the copy, the confirmed payment of the
+ * same member it copies, the bank line both were recorded from, and why. Kept as robotUndo on the copy, with who and when. A
+ * suggestion only: the status, the money, the ledger and the member do not change. A full admin sees it under To do > Undo the
+ * robot's copies and undoes it with the normal undo, as themselves, or dismisses it. Refused: a payment that is not confirmed or
+ * is already undone, a copy of a payment that is not confirmed or is another member's, a bank line that is not the copy's
+ * money, a suggestion an admin already dismissed, and a copy of a payment that is itself suggested as a copy (so the two are
+ * never both undone). Sending it again while it is open replaces it (the robot corrects itself).
+ */
+export const adminRobotSuggestUndo = onCall(async (req) => {
+  const { sid, no, copyOf, line, reason } = req.data || {};
+  const { admin } = await asAdmin(req, sid, { full: true, robot: true });
+  const s = cleanUndo({ no, copyOf, line, reason });
+  const ref = db().doc(`societies/${sid}/payments/${s.no}`), oRef = db().doc(`societies/${sid}/payments/${s.copyOf}`);
+  const robotUndo = { copyOf: s.copyOf, line: s.line, reason: s.reason, at: new Date(), robot: admin.robot === true, by: admin.name };
+  const { p, again } = await db().runTransaction(async (tx) => {
+    const [p, o] = (await Promise.all([tx.get(ref), tx.get(oRef)])).map((x) => x.data());
+    if (p && p.robotUndo && p.robotUndo.dismissed) fail(`${p.robotUndo.dismissed.by || 'An admin'} already said ${s.no} is not to be undone. Leave it; tell the owner if you are sure.`);
+    const b = copyBlock(p, o, s);
+    if (b) fail(b);
+    if (o.robotUndo && !o.robotUndo.dismissed) fail(`${s.copyOf} is itself suggested as a copy of ${o.robotUndo.copyOf}. Only one of two payments can be the copy: an admin decides that one first.`);
+    // Only robotUndo is written: the status, amount, items and everything an admin typed stay as they are.
+    tx.update(ref, { robotUndo });
+    return { p, again: !!p.robotUndo };
+  });
+  await log(sid, admin, 'Robot suggested undoing a copy', `${s.no} ${p.bp} R${p.amount}: copy of ${s.copyOf} (bank line ${s.line.date} R${s.line.amount}, balance after R${s.line.bal})${again ? ', suggested again' : ''}. Advice only: a full admin decides`);
+  return { ok: true, no: s.no, copyOf: s.copyOf, again };
 });

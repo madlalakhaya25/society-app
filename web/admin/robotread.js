@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // Robot suggestions (2.8.0): what Claude (the robot) read from a proof or a death certificate (robotRead) and its note on a pair
 // of possible doubles (robotNote), in plain words for the To do cards. Only a help: the admin looks at the picture and decides.
+// 2.22.0: its suggestions to undo a confirmed copy (robotUndo), and what undoing them changes (To do > Undo the robot's copies).
 // Nothing here talks to the server or the page, so the unit tests can check it.
 
 // Amounts and dates as everywhere in the app (fmt.js): "R150", "R150.50", "Thu, 3 Dec".
@@ -104,3 +105,35 @@ export function robotReqDiffs(rr, x) {
 
 /** The robot's word on a pair, in plain words. */
 export const VERDICT = { 'same-money': 'Probably the same money', 'both-real': 'Probably both real', unsure: 'Not sure' };
+
+/* ---------- 2.22.0: Undo the robot's copies ---------- */
+/** The bank line Claude gave for a copy: "Thu, 3 Dec · R75 · balance after R1 234.50". */
+export function copyLineText(l) {
+  if (!l) return '';
+  const bal = Number(l.bal);
+  return [shortDay(l.date) || String(l.date || ''), Number(l.amount) > 0 ? rand(l.amount) : '', Number.isFinite(bal) ? `balance after ${rand(bal)}` : ''].filter(Boolean).join(' · ');
+}
+
+/**
+ * What undoing one copy changes, from the server's dry run (the same as "Undo" on one payment): "R75 comes out of the money record.
+ * BP-0042 will owe L-0007 again. Credit goes down by R75 (to R0)." Or, when it cannot be undone, why: it is then left out.
+ */
+export function copyDryText(r) {
+  if (!r) return '';
+  if (!r.ok) return `Cannot be undone, so it is left out: ${r.error || 'unknown reason'}`;
+  const owes = r.owes || [];
+  return [`${rand(r.amount)} comes out of the money record.`, owes.length ? `${r.bp} will owe ${owes.join(', ')} again.` : 'Nothing is owed again.',
+    Number(r.took) ? `Credit goes down by ${rand(r.took)} (to ${rand(r.credit)}).` : ''].filter(Boolean).join(' ');
+}
+
+/**
+ * After the button: one line per payment, undone or not, and a summary. results: the server's ({ no, ok, bp, owes, error }).
+ * Returns { done, failed, summary, lines: [{ no, ok, text }] }.
+ */
+export function copyResults(results) {
+  const list = results || [];
+  const lines = list.map((r) => ({ no: r.no, ok: !!r.ok,
+    text: r.ok ? `${r.no} undone${(r.owes || []).length ? ` · ${r.bp} owes ${r.owes.join(', ')} again` : ''}` : `${r.no} NOT undone: ${r.error || 'unknown reason'}` }));
+  const done = lines.filter((l) => l.ok).length, failed = lines.length - done;
+  return { done, failed, lines, summary: `${done} of ${lines.length} undone${failed ? `. ${failed} not undone: see why below` : ''}.` };
+}

@@ -43,6 +43,10 @@ member before; initial + surname when one active member fits; surname alone (mar
   in `deposits` (status assigned). The script treats those lines as taken.
 - **Rejected or undone payments whose money is in the bank** (a member's own upload rejected without a reason). Do not record
   again: list it for the admins, the rejecting admin may know why.
+- **One bank line, two confirmed payments** (the same money recorded twice and both confirmed: same member, same line, often a
+  member's slip and a capture from the statement). Never record anything for it; use `suggest-undo` (step 6d) so a full admin
+  undoes the copy in one tap. A copy still **waiting** for a check is not for `suggest-undo`: put it on the "please check" list
+  (an admin rejects it in Payments) or, for a pair on the Doubles page, `note` it as `same-money`.
 - **Slips in the app** carry `proofRead` (reference, dates, amounts, accounts read from the slip) on many payments, and
   `bankRef` on some. Use them to tie a payment to a line when the payer name differs. The slip images themselves are in file
   storage and need an admin login to open.
@@ -140,10 +144,33 @@ There is no AI inside the app: you are the reader. Suggestions only: you never c
 4. Doubles: for each pair, compare the two proofs, times, references, items and the statement lines in the queue, then
    `node tools/money/robot.mjs note notes.json` (`[{ "pair": "P-0101+P-0102", "text": "...", "verdict": "same-money" | "both-real" |
    "unsure" }]`, text up to 400 characters, no names). Say what you compared. `unsure` is a fine answer. The pair stays on the
-   Possible doubles list (To do) until an admin decides.
+   Possible doubles list (To do) until an admin decides. When **both** payments of a pair are already confirmed and you are sure
+   they are one bank line, also send `suggest-undo` for the copy (step 6d), so an admin can undo it in one tap.
 5. Delete the queue folder. Tell the owner in a few lines: how many read, how many differ from what was captured (payment
    numbers only), how many certificates the name check put on a hold (request numbers only), how many pairs noted and with
    which verdict. Never confirm anything, and never say a payment "is fine".
+
+## 6d. Confirmed copies: suggest the undo, a person approves (robot key only, 2.22.0)
+The owner's rule: **the robot prepares, a person approves in one tap.** When the check shows that a **confirmed** payment is a copy
+of another **confirmed** payment of the same member (both tied to one and the same bank line, nothing else on the statement for the
+second), do not leave it as a note and never try to undo it (you cannot: `adminUndoPayment` refuses the robot). Suggest it:
+1. Be sure, as in "100% sure": the same member, the same line (date, amount, balance after), and no second line of that amount
+   within 3 days that could be the copy's own money. Keep the earlier payment (usually the one with the member's slip, or the one
+   already tied to the line in the money check); the later one is the copy. If you are not sure which, or whether both are real,
+   do not suggest: list it for the admins.
+2. Write undo.json in the scratchpad: `[{ "no": "P-0102", "copyOf": "P-0101", "line": { "date": "2026-12-03", "amount": 75,
+   "bal": 1234.5 }, "reason": "Same bank line as P-0101 (3 Dec R75), recorded twice" }]`. `reason` up to 160 characters, no
+   names: it becomes the undo reason in the log and on the payment.
+3. `node tools/money/robot.mjs suggest-undo undo.json`. Each one is kept on the payment for the admins; nothing about the payment,
+   the money or the member changes. Refused (and said why): a payment that is not confirmed or already undone, a copy of a payment
+   that is not confirmed or is another member's, a line amount that is not the copy's money (R5 either way), a suggestion an
+   admin already dismissed, and a copy of a payment that is itself suggested as a copy. Sending one again while it is open
+   replaces it (to correct your reason or line).
+4. Tell the owner: "N confirmed copies are ready in To do > Undo the robot's copies" (payment numbers only). A full admin opens
+   the list: every one is ticked, they untick any that is not a copy, see what each member will owe again (the same dry run as
+   Undo on one payment), and press one button. Each is undone with the normal undo, by that admin, with your reason; the page
+   says which were undone and which were not (for example one that paid the joining fee is undone by hand). An admin can also
+   dismiss one ("Not a copy"); you cannot suggest that one again.
 
 ## 7. Telling the owner and the admins
 - Owner: a few short lines. How many recorded (payment numbers), how many to check, how much money that is, and the honest

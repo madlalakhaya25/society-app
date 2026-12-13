@@ -9,19 +9,21 @@ import { guardHtml, wireGuard, reloadSociety, sameHtml, onwardHtml, listedHtml, 
 import { todoRows, waitingCount, nextList, FIN_LISTS, TODO_ROWS, requestGroups } from './adminnav.js';
 import { db, collection, query, where, orderBy, limit, getDocs } from './backend.js';
 import { findView } from './members.js';
+import { copiesHtml, copiesWire } from './copies.js';
 import { icon } from './ui.js';
 
 /* ---------- to do ---------- */
-const ICON = { payments: 'i-pay', approvals: 'i-family', requests: 'i-candle', phone: 'i-chat', codes: 'i-chat', credits: 'i-coins', doubles: 'i-dups', onward: 'i-receipt' };
+const ICON = { payments: 'i-pay', approvals: 'i-family', requests: 'i-candle', phone: 'i-chat', codes: 'i-chat', credits: 'i-coins', doubles: 'i-dups', copies: 'i-coins', onward: 'i-receipt' };
 const LISTS = TODO_ROWS.map((r) => r[0]);
 /** The rows as this admin sees them (money rows only for full admins). */
 export const rowsNow = () => todoRows(S.todo, S.extra, full());
 /**
  * To do. With no list: the rows of work (the first screen). With a list (payments, approvals, requests, codes, credits, doubles,
- * onward): that list, then a button to the next one. An old list name (notseen, before 2.11.2) opens the rows.
+ * copies, onward): that list, then a button to the next one. An old list name (notseen, before 2.11.2) opens the rows.
  */
 export async function todoView(tab) {
   S.tab = LISTS.includes(tab) && (full() || !FIN_LISTS.includes(tab)) ? tab : '';
+  S.copyRes = null; // the results of the last "Undo the robot's copies" press show only until the list is opened again
   if (!S.tab) { S.filter = ''; return rowsView(); } // as Home did, the first screen clears the Find filter
   const label = TODO_ROWS.find((r) => r[0] === S.tab)[1];
   view(`<section>${back()}<h1>${esc(label)}</h1>
@@ -62,6 +64,7 @@ export function renderTodo() {
   if (!box) return; // the admin moved to another page while the list was loading
   paintNext();
   if (S.tab === 'doubles') { box.classList.remove('splitmode'); box.innerHTML = doublesHtml(); return; }
+  if (S.tab === 'copies') { box.classList.remove('splitmode'); box.innerHTML = copiesHtml(S.todo.copies || []); copiesWire(box); return; }
   if (S.tab === 'onward') { box.innerHTML = onwardHtml((S.extra && S.extra.alerts) || {}) || empty(); return; }
   const list = S.todo[S.tab] || [];
   if (S.tab === 'requests') { box.classList.remove('splitmode'); box.innerHTML = supportHtml(list); wireFolds(box); return; }

@@ -3,7 +3,8 @@
 // lets the robot do (supabase/functions/api/lib/robot.js): look up what a member owes, record a payment from the bank statement
 // (shown as "Claude for <owner>"; it counts as recorded by that owner, so a different admin confirms it in the app), and add a
 // proof to a payment that has none, while it waits for a check or after it was confirmed. It never replaces a proof, never touches
-// a rejected or undone payment, and can never confirm, approve, reject, pay out or change members or admins. A death certificate
+// a rejected or undone payment, and can never confirm, approve, reject, undo, pay out or change members or admins (it can suggest
+// that a full admin undoes a confirmed copy: suggest-undo, 2.22.0). A death certificate
 // it reads whose names do not match the family list puts that request on a name hold for the admins (2.17.0, below).
 //
 // The key is read from the environment variable BP_ROBOT_KEY and is never printed or written anywhere. Set it in the shell or
@@ -54,6 +55,16 @@
 //   node tools/money/robot.mjs note notes.json
 //       a note on each pair of possible doubles: [{ "pair": "P-0101+P-0102", "text": "Same slip time and reference ...",
 //       "verdict": "same-money" | "both-real" | "unsure" }]. Advice only: the pair stays on the Doubles page until an admin decides.
+//   node tools/money/robot.mjs suggest-undo undo.json
+//       (2.22.0) a CONFIRMED payment that is a copy of another confirmed payment of the same member (the same bank line recorded
+//       twice): [{ "no": "P-0102", "copyOf": "P-0101", "line": { "date": "2026-12-03", "amount": 75, "bal": 1234.5 },
+//       "reason": "Same bank line as P-0101 (3 Dec R75)" }]. line: the bank statement line both were recorded from, bal the balance
+//       after it. reason: up to 160 characters, no names; it becomes the undo reason. A suggestion only: the payment, the money and
+//       the member do not change. A full admin sees it under To do > Undo the robot's copies and undoes the ticked ones in one press
+//       (as themselves, with your reason), or dismisses one. Refused: a payment that is not confirmed or already undone (a waiting
+//       copy is rejected in Payments by an admin: use note or tell the owner), a copy of a payment that is not confirmed or is another
+//       member's, a line amount that is not the copy's money, one an admin dismissed, and a copy of a payment that is itself
+//       suggested as a copy. You can never undo a payment yourself.
 //
 // Other settings (optional): BP_API (default the live api), BP_SID (default busizwe-phuthuma).
 import fs from 'fs';
@@ -202,6 +213,17 @@ async function note(file) {
   if (problems) { console.log(`${problems} not saved.`); process.exitCode = 2; }
 }
 
+async function suggestUndo(file) {
+  let problems = 0;
+  for (const u of list(file, 'suggest-undo')) {
+    try {
+      const r = await call('adminRobotSuggestUndo', { no: u.no, copyOf: u.copyOf, line: u.line, reason: u.reason });
+      console.log(`${r.no}: suggested as a copy of ${r.copyOf}${r.again ? ' (replaced your earlier suggestion)' : ''}. Nothing changed: a full admin undoes it in To do > Undo the robot's copies, or dismisses it.`);
+    } catch (e) { console.log(`${u.no}: NOT saved: ${e.message}`); problems++; }
+  }
+  if (problems) { console.log(`${problems} not saved.`); process.exitCode = 2; }
+}
+
 async function settle(file) {
   if (!file) stop('usage: node tools/money/robot.mjs settle lines.json');
   const lines = JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -216,6 +238,6 @@ async function settle(file) {
 if (!KEY) stop('Set BP_ROBOT_KEY first (the robot key; never put it in a file in the repository).');
 const rest = args.filter((x) => !x.startsWith('--')).slice(3);
 const run = { owed: () => owed(a1), record: () => record(a1), proof: () => proof(a1, a2), seen: () => seen(a1, a2, rest), settle: () => settle(a1),
-  queue: () => queue(a1), suggest: () => suggest(a1), note: () => note(a1) }[cmd];
-if (!run) stop('usage: node tools/money/robot.mjs owed BP-0042 | record entries.json [--dry-run] [--allow-dup] | proof P-0101 picture.png | seen FROM TO P-0101 ... | settle lines.json | queue [folder] | suggest suggestions.json | note notes.json');
+  queue: () => queue(a1), suggest: () => suggest(a1), note: () => note(a1), 'suggest-undo': () => suggestUndo(a1) }[cmd];
+if (!run) stop('usage: node tools/money/robot.mjs owed BP-0042 | record entries.json [--dry-run] [--allow-dup] | proof P-0101 picture.png | seen FROM TO P-0101 ... | settle lines.json | queue [folder] | suggest suggestions.json | note notes.json | suggest-undo undo.json');
 run().catch((e) => stop(e.message));

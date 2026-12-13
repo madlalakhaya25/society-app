@@ -52,6 +52,8 @@ export const TODO_ROWS = [
   ['codes', 'Code requests', 'Members who asked for a new secret code', true],
   ['credits', 'Credit changes', 'Waiting for a second admin', true],
   ['doubles', 'Possible doubles', 'Money twice, a person on two lists, one member twice', false],
+  // 2.22.0: confirmed payments Claude says are copies; a full admin undoes the ticked ones in one press (copies.js).
+  ['copies', "Undo the robot's copies", 'Confirmed payments Claude says were recorded twice', true],
   ['onward', 'Family payment proof', 'Paid through an admin, no proof after 7 days', true],
 ];
 /** The lists only full admins (money) see. */
@@ -59,7 +61,7 @@ export const FIN_LISTS = TODO_ROWS.filter((r) => r[3]).map((r) => r[0]);
 
 /**
  * The To do rows with their counts. todo: the lists loaded from the server (payments, approvals, requests, codes, credits,
- * doubles); extra: { alerts (adminAlerts, full admins), dups (adminDuplicates: people listed twice) }. Limited admins never get
+ * doubles, copies); extra: { alerts (adminAlerts, full admins), dups (adminDuplicates: people listed twice) }. Limited admins never get
  * a money row, and their "Possible doubles" counts only people listed twice. Returns every row (n may be 0).
  */
 export function todoRows(todo, extra, isFull) {
@@ -71,7 +73,7 @@ export function todoRows(todo, extra, isFull) {
     payments: len(t.payments), approvals: len(t.approvals), requests: len(t.requests), phone: len(t.phone),
     codes: (t.codes || []).filter((c) => !c.sent).length, credits: len(t.credits),
     doubles: (isFull ? len(t.doubles) + len(a.same) : 0) + listed + twice,
-    onward: len(a.onward),
+    onward: len(a.onward), copies: isFull ? len(t.copies) : 0,
   };
   const seen = (t.payments || []).filter((p) => p.seenOnStatement).length;
   // 2.18.0: how many support requests are on a name hold, for the red "Name hold" label on the Support requests row.

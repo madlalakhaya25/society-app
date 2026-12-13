@@ -52,7 +52,7 @@ const extra = { alerts: { notSeen: [{ no: 'P-0009' }], notSeenBy: [{ name: 'Admi
 test('To do rows: counts, the grey line, and the order they are worked', () => {
   const rows = todoRows(todo, extra, true);
   const n = Object.fromEntries(rows.map((r) => [r.key, r.n]));
-  assert.deepStrictEqual(n, { payments: 3, approvals: 1, requests: 0, phone: 1, codes: 1, credits: 0, doubles: 4, onward: 0 });
+  assert.deepStrictEqual(n, { payments: 3, approvals: 1, requests: 0, phone: 1, codes: 1, credits: 0, doubles: 4, copies: 0, onward: 0 });
   assert.strictEqual(rows[0].sub, '2 already seen in the bank');
   assert.strictEqual(waitingCount(rows), 10, 'an old server answer with notSeen adds nothing (2.11.2)');
   assert.strictEqual(nextList(rows), 'payments', 'Start with the next one: the first row with something waiting');
@@ -69,7 +69,7 @@ test('2.11.2: confirmed payments are not a "Not found in the bank" row (the bank
   const rows = todoRows(todo, extra, true);
   assert.ok(rows.every((r) => r.key !== 'notseen' && !/found in the bank/i.test(r.label)), 'no Not found in the bank row');
   assert.ok(!FIN_LISTS.includes('notseen'));
-  assert.deepStrictEqual(rows.map((r) => r.key), ['payments', 'approvals', 'requests', 'phone', 'codes', 'credits', 'doubles', 'onward']);
+  assert.deepStrictEqual(rows.map((r) => r.key), ['payments', 'approvals', 'requests', 'phone', 'codes', 'credits', 'doubles', 'copies', 'onward']);
 });
 
 test('limited admins get no money rows, and their doubles are only people listed twice', () => {
@@ -84,6 +84,16 @@ test('2.19.0: the next of kin listed again as a dependant counts in Possible dou
   const twice = [{ key: 'a' }, { key: 'b', waiting: 'Admin A' }, { key: 'c' }];
   assert.strictEqual(todoRows({}, { dups: { pairs: [], total: 0, twice } }, false).find((r) => r.key === 'doubles').n, 2, 'the waiting one is in Family changes');
   assert.strictEqual(todoRows({ doubles: [{}] }, { dups: { pairs: [{}], total: 1, twice } }, true).find((r) => r.key === 'doubles').n, 4);
+});
+
+test("2.22.0: Undo the robot's copies is a money row: full admins only, counted from the suggestions the server sent", () => {
+  assert.ok(FIN_LISTS.includes('copies'), 'limited admins never see it');
+  const copies = [{ no: 'P-0102' }, { no: 'P-0202' }];
+  const rows = todoRows({ copies }, null, true);
+  assert.strictEqual(rows.find((r) => r.key === 'copies').n, 2);
+  assert.strictEqual(rows.find((r) => r.key === 'copies').label, "Undo the robot's copies");
+  assert.strictEqual(waitingCount(rows), 2);
+  assert.ok(!todoRows({ copies }, null, false).some((r) => r.key === 'copies'), 'not for a limited admin, even if the list came');
 });
 
 test('people listed twice count the server total, not only the pairs sent', () => {
