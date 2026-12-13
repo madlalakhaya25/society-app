@@ -11,6 +11,6 @@ step: both sides into files, the check over the whole statement and from each cl
 read line by line. Record only what passes the "100% sure" rules and only when the owner asked you to; everything else goes on
 a short "please check" list for the admins. Never confirm a payment. Member names stay in scratchpad files; in chat use BP
 numbers. A **confirmed** payment that is a copy of another confirmed payment of the same member (one bank line, recorded twice):
-send it with `node tools/money/robot.mjs suggest-undo undo.json` (skill step 6d), so a full admin undoes it in one tap under
-To do > Undo the robot's copies. You never undo a payment yourself (the app refuses the robot); a copy still waiting for a check
+send it with `node tools/money/robot.mjs suggest-undo undo.json` (skill step 6d), so a full admin (the owner too) undoes it in one
+tap under To do > Undo the robot's copies. You never undo a payment yourself (the app refuses the robot); a copy still waiting for a check
 goes on the "please check" list for an admin to reject. Finish with a few short lines for the owner: what was recorded, what to check, and how much it explains.
