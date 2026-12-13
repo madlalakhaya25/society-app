@@ -325,6 +325,68 @@ test('a copy is never undone after the payment it copies was undone (checked aga
   assert.strictEqual(member('BP-0043').credit, 75);
 });
 
+/**
+ * 2.22.2, made up: BP-0045 paid R70 for L-0003 and L-0004 (P-0501, a copy of P-0500). L-0003 counts as paid (R5 either way);
+ * the money ran out, so L-0004 got nothing and her support is on hold for it. P-0601 (R100 for both, a copy of P-0600) really
+ * part-paid L-0004 (R25 kept towards it).
+ */
+function shortWorld() {
+  const S = `societies/${SID}`;
+  const plan = (paid, short, contrib) => ({ paid, credit: 0, roundup: 0, short, parts: { reg: 0, contrib, ahead: 0, extra: 0 } });
+  const two = { items: ['L-0003', 'L-0004'] };
+  Object.assign(docs, {
+    [`${S}/calls/L-0003`]: { id: 'L-0003', amount: 75, open: true, openedAt: at(60) },
+    [`${S}/calls/L-0004`]: { id: 'L-0004', amount: 75, open: true, openedAt: at(70) },
+    [`${S}/members/BP-0045`]: { bp: 'BP-0045', name: 'Fourth', surname: 'Madeup', status: 'active', credit: 0, calls: { 'L-0001': 'paid', 'L-0003': 'paid' }, onHold: { callId: 'L-0004', since: at(200) } },
+    [`${S}/members/BP-0046`]: { bp: 'BP-0046', name: 'Fifth', surname: 'Invented', status: 'active', credit: 0, calls: { 'L-0001': 'paid', 'L-0003': 'paid' }, part: { 'L-0004': 25 } },
+    [`${S}/payments/P-0500`]: conf('P-0500', 'BP-0045', { amount: 70, ...two, applied: plan(['L-0003'], { 'L-0004': 75 }, 70) }),
+    [`${S}/payments/P-0501`]: conf('P-0501', 'BP-0045', { amount: 70, ...two, applied: plan(['L-0003'], { 'L-0004': 75 }, 70), receivedAt: at(1), ...sugg('P-0500', { line: { ...LINE, amount: 70 } }) }),
+    [`${S}/payments/P-0600`]: conf('P-0600', 'BP-0046', { amount: 100, ...two, applied: plan(['L-0003'], { 'L-0004': 50 }, 100) }),
+    [`${S}/payments/P-0601`]: conf('P-0601', 'BP-0046', { amount: 100, ...two, applied: plan(['L-0003'], { 'L-0004': 50 }, 100), receivedAt: at(1), ...sugg('P-0600', { line: { ...LINE, amount: 100 } }) }),
+  });
+  for (const [no, amount] of [['P-0500', 70], ['P-0501', 70], ['P-0600', 100], ['P-0601', 100]]) {
+    docs[`${S}/ledger/pay-${no}`] = { id: `pay-${no}`, dir: 'in', kind: 'payment', amount, parts: { reg: 0, contrib: amount, ahead: 0, extra: 0 }, ref: no };
+  }
+}
+
+test('2.22.2: a contribution the payment put nothing towards does not stop the undo, one at a time or ticked; it is left as it was', async () => {
+  shortWorld();
+  const hold = structuredClone(member('BP-0045').onHold);
+  // Dry runs (one payment, and the ticked list): L-0003 owed again, nothing about L-0004.
+  const dry = await adminUndoPayment(as(B, { no: 'P-0501', dryRun: true }));
+  assert.deepStrictEqual([dry.ok, dry.owes, dry.took, dry.credit], [true, ['L-0003'], 0, 0]);
+  const list = await adminUndoRobotCopies(as(B, { nos: ['P-0501'], dryRun: true }));
+  assert.deepStrictEqual(list.results.map((x) => [x.no, x.ok, x.owes, x.copyOf]), [['P-0501', true, ['L-0003'], 'P-0500']]);
+  // Undo the robot's copy: undone, L-0003 owed again; L-0004 is not marked owed or paid and the hold stays.
+  const r = await adminUndoRobotCopies(as(OWNER, { nos: ['P-0501'] }));
+  assert.deepStrictEqual(r.results, [{ no: 'P-0501', ok: true, bp: 'BP-0045', copyOf: 'P-0500', owes: ['L-0003'] }]);
+  const m = member('BP-0045');
+  assert.deepStrictEqual([m.calls, m.credit, m.onHold, m.part], [{ 'L-0001': 'paid' }, 0, hold, undefined]);
+  assert.deepStrictEqual([pay('P-0501').status, pay('P-0501').undoOwes, pay('P-0501').undonePair], ['undone', ['L-0003'], 'P-0500']);
+  assert.deepStrictEqual([docs[`societies/${SID}/ledger/pay-P-0501-undo`].amount, docs[`societies/${SID}/ledger/pay-P-0501-undo`].parts.contrib], [-70, -70], 'the money record takes out what it put in');
+  assert.strictEqual(pay('P-0500').status, 'confirmed', 'the real payment stays');
+  // The same with Undo on one payment (P-0500 itself, in a fresh world).
+  docs = world(); env.db = memDb(docs); shortWorld();
+  const one = await adminUndoPayment(as(B, { no: 'P-0500', reason: 'Recorded for the wrong member' }));
+  assert.deepStrictEqual(one, { ok: true, owes: ['L-0003'], where: 'undone' });
+  assert.deepStrictEqual([member('BP-0045').calls, member('BP-0045').onHold], [{ 'L-0001': 'paid' }, hold]);
+  assert.strictEqual(docs[`societies/${SID}/ledger/pay-P-0500-undo`].amount, -70);
+});
+
+test('2.22.2: a payment that really part-paid a contribution is still undone by hand only; nothing changes', async () => {
+  shortWorld();
+  const before = structuredClone(docs);
+  const why = 'P-0601 paid part of L-0004. Undo it by hand.';
+  await assert.rejects(adminUndoPayment(as(B, { no: 'P-0601', dryRun: true })), { message: why });
+  await assert.rejects(adminUndoPayment(as(B, { no: 'P-0601', reason: 'same money', pair: 'P-0600' })), { message: why });
+  const dry = await adminUndoRobotCopies(as(B, { nos: ['P-0601'], dryRun: true }));
+  assert.deepStrictEqual(dry.results, [{ no: 'P-0601', ok: false, error: why }]);
+  for (const [p, d] of Object.entries(before)) assert.deepStrictEqual(docs[p], d, `${p} unchanged`);
+  const r = await adminUndoRobotCopies(as(B, { nos: ['P-0601', 'P-0501'] }));
+  assert.deepStrictEqual(r.results.map((x) => [x.no, x.ok, x.ok ? x.owes : x.error]), [['P-0601', false, why], ['P-0501', true, ['L-0003']]]);
+  assert.deepStrictEqual([pay('P-0601').status, member('BP-0046'), docs[`societies/${SID}/ledger/pay-P-0601-undo`]], ['confirmed', before[`societies/${SID}/members/BP-0046`], undefined]);
+});
+
 test('only full admins: limited admins, members and the robot are refused; bad lists are refused', async () => {
   docs[`societies/${SID}/payments/P-0102`] = { ...pay('P-0102'), ...sugg('P-0101') };
   const before = structuredClone(docs);

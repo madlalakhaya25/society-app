@@ -2,6 +2,21 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.22.2] - 2026-12-13
+
+**A payment whose money ran out before the last contribution it was for can be undone.** For example, R70 recorded for two contributions: the first counts as paid (R5 either way), the second got nothing. Undo refused it ("paid part of …. Undo it by hand.") although nothing of it went to the second contribution, so neither Undo on one payment nor Undo the robot's copies could undo it. The two-admin rules, the holds and the R15,000 limit do not change.
+
+### Admins
+- **Undo** (on one payment, and Undo the robot's copies) now undoes such a payment: the contribution it paid is owed again, and the contribution it put nothing towards stays exactly as it is (still owed, still on hold, or paid since by another payment). The money record and the credit change as before.
+- Still undone by hand only: a payment that really paid part of a contribution (some of its money is kept towards it), one that paid the joining fee, one that paid a closed contribution, and one whose credit is no longer there.
+
+### Members
+- Nothing changes. No new member text, so no new translations.
+
+### Notes
+- `rules.undoPlan` now refuses only for `rules.partPaid(applied, …)`: the items in `applied.short` that this payment put money towards. `applied` keeps what was still to pay (`short`), not what each item took, so a contribution still short by its full amount (its amount is set when it opens and never changes) had nothing from this payment and is ignored. The joining fee, a contribution not found or without an amount, and one short by less than its full amount (money from this payment or an earlier part payment) are still refused. Payments confirmed before `applied` was kept (`oldPlan`) are unchanged: they never have a `short`, and anything uncertain stays by hand.
+- Unit tests (tests/unit/rules.test.mjs, tests/unit/robotundo.test.mjs): R70 for two contributions is undone with `undoPlan`, `adminUndoPayment` and `adminUndoRobotCopies` (dry run and undo), the first contribution owed again and the second, with its hold, untouched; a real part payment (R100 for two, R25 kept towards the second) is still refused in each, with nothing changed.
+
 ## [2.22.1] - 2026-12-13
 
 **The owner can approve Claude's undo suggestions themselves** (the owner's decision of 13 December, reversing the two-admin rule added in 2.22.0). Undo the robot's copies now needs one full admin, the same as Undo on one payment. Claude still cannot confirm, reject or undo anything. The undo itself, the copy checks, the two-admin rules for confirming, the holds and the R15,000 limit do not change.
