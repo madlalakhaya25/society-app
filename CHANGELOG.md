@@ -2,6 +2,23 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.22.3] - 2026-12-13
+
+**Possible doubles: reject the waiting copy on the card, and the Undo of a confirmed payment no longer looks like the way.** On 13 December an admin who wanted to remove the waiting copies of three payments saw only the red **Undo** on the confirmed ones (the waiting one only said "reject it in Payments") and undid three real confirmed payments. The two-admin rules, the holds and the R15,000 limit do not change.
+
+### Admins
+- **To do > Possible doubles > Money recorded twice:** a payment still waiting for a check now has its own **Reject P-…** button. You are asked first (what rejecting does, and why, filled in as "Same money as P-…", which you can change), then it is rejected exactly as Reject in Payments to check: full admins only, not while another admin is checking it. The pair leaves the list and the other payment can be confirmed. Why is kept in the activity log.
+- While the other payment of the pair is still waiting, a confirmed payment's **Undo** is plain (no longer red), under the warning "P-… is still waiting. If they are the same money, reject P-… instead. Undo P-… only if it is itself wrong." The undo question repeats it. When both are confirmed, Undo is as before.
+- The words above the list now say: reject the waiting one; undo a confirmed one only when both are confirmed.
+
+### Members
+- Nothing changes. A payment rejected here shows as "Not accepted", as any rejected payment. No new member text, so no new translations.
+
+### Notes
+- `adminDecidePayment` takes an optional `note` when rejecting (cleaned, at most 120 letters), added to the "Payment rejected" log line only, never kept on the payment (members can read their payments). Nothing else in it changes: the claim, the two-admin rule for confirming, and the Doubles stop on confirming are as before. Payments to check sends no note, so its log lines read as before.
+- The pair's card moved to `web/admin/doubles.js` (no page access, so the unit tests check it); `todoitems.js` keeps the actions (`dblReject` new, `dblUndo`/`askUndo` with the warning). Admin page file added, so the admin site's saved copy is renewed (v43).
+- Unit tests (tests/unit/dblreject.test.mjs): the card with one waiting (Reject on it, warning and plain Undo on the confirmed one, either way round), both confirmed (unchanged), both waiting; the words; the wiring to `adminDecidePayment`; and on the server, rejecting the waiting payment with why in the log only, the pair leaving the list, confirming still refused while the pair is open, limited admins refused, refused while another admin holds it, a confirmed payment never rejected. The screens check has a pair with one waiting and opens the reject question.
+
 ## [2.22.2] - 2026-12-13
 
 **A payment whose money ran out before the last contribution it was for can be undone.** For example, R70 recorded for two contributions: the first counts as paid (R5 either way), the second got nothing. Undo refused it ("paid part of …. Undo it by hand.") although nothing of it went to the second contribution, so neither Undo on one payment nor Undo the robot's copies could undo it. The two-admin rules, the holds and the R15,000 limit do not change.

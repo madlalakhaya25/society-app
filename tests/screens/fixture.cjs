@@ -171,7 +171,11 @@ const actions = {
   adminDoubles: { days: 2,
     open: [{ key: 'P-0431+P-0433', bp: 'BP-0103', member: 'Lindiwe Zulu', sameFile: true,
       a: { no: 'P-0431', amount: 75, paidOn: '2026-11-29', items: ['L-0007'], by: 'the member', status: 'confirmed', at: Date.parse('2026-11-29T09:10Z'), file: 'slips/x.jpg' },
-      b: { no: 'P-0433', amount: 75, paidOn: '2026-11-29', items: ['ADV1'], by: 'Admin Two', status: 'confirmed', at: Date.parse('2026-11-29T09:14Z'), file: 'slips/y.jpg' } }],
+      b: { no: 'P-0433', amount: 75, paidOn: '2026-11-29', items: ['ADV1'], by: 'Admin Two', status: 'confirmed', at: Date.parse('2026-11-29T09:14Z'), file: 'slips/y.jpg' } },
+    // 2.22.3: one confirmed and one still waiting: Reject on the waiting one, and a plain Undo under a warning on the confirmed one.
+    { key: 'P-0436+P-0438', bp: 'BP-0106', member: 'Bongani Mthembu', sameFile: false, kinds: ['double'], stops: ['P-0438'],
+      a: { no: 'P-0436', amount: 75, paidOn: '2026-11-30', items: ['L-0007'], by: 'the member', status: 'confirmed', at: Date.parse('2026-11-30T08:02Z'), file: 'slips/x.jpg' },
+      b: { no: 'P-0438', amount: 75, paidOn: '2026-11-30', items: ['L-0007'], by: 'Admin Two', status: 'to-check', at: Date.parse('2026-11-30T08:40Z'), file: '' } }],
     done: [{ key: 'P-0420+P-0421', bp: 'BP-0106', member: 'Bongani Mthembu', pair: ['P-0420', 'P-0421'], decision: 'both-real', reason: 'two R75 on the statement', by: 'Owner', at: Date.parse('2026-11-28T10:00Z'), proof: '' }] },
   adminDoubleProof: { ok: true, proof: 'societies/x/payments/P-0420/P-0420 pair proof-1.png' },
   adminUndoPayment: (d) => (d.dryRun ? { ok: true, no: d.no, bp: 'BP-0103', amount: 75, took: 75, credit: 0, owes: ['L-0007'] } : { ok: true, owes: ['L-0007'] }),

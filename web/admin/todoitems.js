@@ -8,7 +8,7 @@ import { familyWaMsg, certNamesOf } from './familymsg.js';
 import { toDate } from './fmt.js';
 import { SOCIETY_NAME } from './config.js';
 import { readProof, compare, slipNote } from './proofread.js';
-import { robotPayLine, robotPayDiffs, robotReqFill, robotIdLine, robotReqDiffs, idHashFor, nameCheckLines, nameHoldView, VERDICT } from './robotread.js';
+import { robotPayLine, robotPayDiffs, robotReqFill, robotIdLine, robotReqDiffs, idHashFor, nameCheckLines, nameHoldView } from './robotread.js';
 import { nameWords } from './names.js';
 import { waitOn, newbornNoWait, WAIT_DAYS, NEWBORN_DAYS, MAX_NEW } from './waiting.js';
 import { planHtml, sourceText } from './record.js';
@@ -18,36 +18,14 @@ import { run, toast, loadTodo, runBg, sameSlipMsg, kv, collectedNow, twoStep } f
 import { renderTodo, swipe, updateTitle, todoView } from './todo.js';
 import { callsView } from './calls.js';
 import { payoutPanel, letterBox } from './payouts.js';
+import { dblCard, DBL_INTRO, sameMoney, undoWarnFor, rejectText } from './doubles.js';
 
 /* ---------- possible doubles: two payments that may be the same money ---------- */
-function dblSide(p, i, side) {
-  const when = p.at ? fmtWhen(new Date(p.at)) : '';
-  return `<div class="dside"><p><b>${esc(p.no)}</b> <span class="chip ${p.status === 'confirmed' ? 'ok' : 'warn'}">${esc(sc(p.status))}</span></p>
-    <p class="muted">${p.by === 'the member' ? 'From the member' : 'Recorded by ' + esc(p.by)}${when ? ' · ' + esc(when) : ''}<br>Paid ${esc(fmtDate(p.paidOn))} · ${esc((p.items || []).map(itemText).join(', '))}</p>
-    ${p.file ? `<button class="btn alt" type="button" data-file="${esc(p.file)}">Open proof</button>` : '<p class="muted">No proof (from the bank statement)</p>'}
-    ${p.status === 'confirmed' ? `<button class="btn bad" type="button" data-dundo="${i}:${side}">Undo ${esc(p.no)}</button>` : '<p class="muted">Waiting for a check: reject it in Payments if it is the double.</p>'}</div>`;
-}
-/** Why the pair is on the list (rules.doubleStops kinds), in plain words. */
-const KIND = { double: 'same amount within 2 days', file: 'the same proof file', slip: 'the same slip', second: 'paid ahead within 3 days of about the same amount' };
-function dblCard(x, i) {
-  const two = x.a.bp && x.b.bp && x.a.bp !== x.b.bp;
-  const why = (x.kinds || []).filter((k) => k !== 'file' || !x.sameFile).map((k) => KIND[k] || k);
-  return `<div class="card dbl"><h3>${two ? `Same proof on ${esc(x.a.bp)} and ${esc(x.b.bp)}` : `${esc(x.member || x.bp)} · ${R(x.a.amount)}${x.a.amount === x.b.amount ? ' twice' : ` and ${R(x.b.amount)}`}`}</h3>
-    <p class="muted">${esc(two ? `${R(x.a.amount)} and ${R(x.b.amount)}` : x.bp)}${x.sameFile ? ' · <b class="bad-t">exactly the same proof file</b>' : ''}${why.length ? ' · ' + esc(why.join(', ')) : ''}</p>
-    ${(x.stops || []).length ? `<p class="msg warn stop">${esc(x.stops.join(' and '))} cannot be confirmed until this is decided.${x.line ? ' "Both are real" needs why and the bank line.' : ''}</p>` : ''}
-    <div class="dpair">${dblSide(x.a, i, 'a')}${dblSide(x.b, i, 'b')}</div>
-    ${robotNoteHtml(x.robotNote)}
-    <button class="btn alt" type="button" data-dkeep="${i}">Both are real</button></div>`;
-}
-/** Claude's note on a pair (adminRobotDoubleNote): advice only, the admin still opens both proofs and decides. */
-function robotNoteHtml(n) {
-  if (!n || !n.text) return '';
-  return `<div class="msg warn robotnote"><p><b>Robot's note (advice only):</b> ${esc(n.text)}</p><p class="muted">${esc(VERDICT[n.verdict] || VERDICT.unsure)}. You decide.</p></div>`;
-}
+// The pair's card is built in doubles.js (no page access, so the unit tests check it); the actions on it are here.
 export function dblList(list) {
   const done = S.dblDone || [];
   const row = (d) => `<div class="urow"><span><b>${esc((d.pair || []).join(' and '))}</b> · ${esc(d.bp)}<br><span class="muted">${d.decision === 'undone' ? `Undone ${esc(d.undone)}` : 'Both are real'}${d.reason ? ': ' + esc(d.reason) : ''}${d.line ? ` (bank: ${esc(d.line)})` : ''} · ${esc(d.by)}${d.at ? ', ' + esc(fmtDate(new Date(d.at))) : ''}</span></span><span class="dpf">${d.proof ? `<button class="link inl" type="button" data-file="${esc(d.proof)}">Proof</button>` : ''}<button class="link inl" type="button" data-dproof="${esc(d.key)}">${d.proof ? 'Replace proof' : 'Add proof'}</button></span></div>`;
-  return `<p class="muted">The same member and amount within 2 days, the same proof on two payments, or money paid ahead within 3 days of about the same amount. Open both proofs and compare. The later payment cannot be confirmed until you decide here. If it is the same money, reject the waiting one, or undo the extra confirmed one: its credit comes off, and anything it paid is owed again.</p>
+  return `<p class="muted">${esc(DBL_INTRO)}</p>
     ${list.length ? list.map(dblCard).join('') : '<div class="card"><p>No possible doubles right now.</p></div>'}
     ${done.length ? `<details class="card fold"><summary><h2>Done (${done.length})</h2></summary>${done.map(row).join('')}</details>` : ''}`;
 }
@@ -60,7 +38,8 @@ export async function dblUndo(i, side) {
   const x = (S.todo.doubles || [])[i]; if (!x) return;
   const p = x[side], other = x[side === 'a' ? 'b' : 'a'];
   let r; try { r = await run('adminUndoPayment', { no: p.no, dryRun: true }, 'Checking…'); } catch (e) { return toast(e.message, 'err'); }
-  const got = await askUndo(p.no, r, { reason: 'Same money as ' + other.no, pair: other.no }); if (!got) return;
+  // 2.22.3: while the other one is still waiting, the question repeats the card's warning (reject that one instead).
+  const got = await askUndo(p.no, r, { reason: sameMoney(other.no), pair: other.no, warn: undoWarnFor(p, other) }); if (!got) return;
   let file = null;
   if (got.file) { try { file = await fileForUpload(got.file); } catch (e) { return toast(e.message, 'err'); } }
   run('adminUndoPayment', { no: p.no, reason: got.reason, ...(got.again ? { again: true } : { pair: other.no }), file }, 'Undoing…').then((res) => {
@@ -68,18 +47,35 @@ export async function dblUndo(i, side) {
     return loadTodo().then(renderTodo);
   }, (e) => toast(e.message, 'err'));
 }
+/**
+ * Reject the waiting payment of a pair (2.22.3): the same rejection as Reject in Payments to check (adminDecidePayment, full
+ * admins, refused while another admin holds the payment), after a question, with why (filled in "Same money as P-…", kept in
+ * the activity log). The pair then leaves the list, and the other payment can be confirmed.
+ */
+export async function dblReject(i, side) {
+  const x = (S.todo.doubles || [])[i]; if (!x) return;
+  const p = x[side], other = x[side === 'a' ? 'b' : 'a'];
+  if (!p || p.status !== 'to-check') return;
+  const note = await askText(`Reject ${p.no}?`, { label: `${rejectText(p, other)} Why? (kept in the activity log)`, value: sameMoney(other.no), ok: `Reject ${p.no}`, danger: true });
+  if (!note) return;
+  run('adminDecidePayment', { no: p.no, decision: 'rejected', note }, 'Rejecting…').then(() => {
+    toast(`${p.no} rejected. ${other.no} stays ${other.status === 'confirmed' ? 'confirmed' : 'waiting for a check'}.`, 'ok');
+    return loadTodo().then(renderTodo);
+  }, (e) => toast(e.message, 'err'));
+}
 /** Where the payment is after an undo (the server's where): back in Payments to check, or undone. */
 export const undoneWhere = (no, res) => (res && res.where === 'to-check' ? `${no} is back in Payments to check. A different admin confirms it.` : `${no} is undone`);
 /**
  * Ask before undoing: what changes (the dry run), why, a screenshot if there is one, and two choices: "Undo it", or "Undo and
- * check it again". Resolves to { reason, file, again } or null. pair: the other payment of a possible double, if any.
+ * check it again". Resolves to { reason, file, again } or null. pair: the other payment of a possible double, if any. warn: shown
+ * first, in a warning box (2.22.3: the other payment of the pair is still waiting, so rejecting that one is usually right).
  */
-export function askUndo(no, r, { reason = '', pair = '' } = {}) {
+export function askUndo(no, r, { reason = '', pair = '', warn = '' } = {}) {
   return new Promise((resolve) => {
     const old = $('ask'); if (old) old.remove();
     const d = document.createElement('div'); d.id = 'ask';
     const owes = (r.owes || []).length ? `<p class="msg warn">${esc(r.bp)} will owe ${esc(r.owes.join(', '))} again: the credit from ${esc(no)} already paid it.</p>` : '';
-    d.innerHTML = `<div class="askbox" role="dialog" aria-modal="true" aria-labelledby="ask-t"><h2 id="ask-t">Undo ${esc(no)}?</h2>
+    d.innerHTML = `<div class="askbox" role="dialog" aria-modal="true" aria-labelledby="ask-t"><h2 id="ask-t">Undo ${esc(no)}?</h2>${warn ? `<p class="msg warn">${esc(warn)}</p>` : ''}
       <p>${R(r.amount)} comes out of the money record. ${esc(r.bp)}'s credit goes down by ${R(r.took)} (to ${R(r.credit)}).</p>${owes}
       <label for="ask-i">Why?</label><input id="ask-i" autocomplete="off" value="${esc(reason)}">
       <label for="ask-f">Screenshot of the bank lines (if you have one)</label><input id="ask-f" type="file" accept="image/*,application/pdf">

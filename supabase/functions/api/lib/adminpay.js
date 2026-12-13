@@ -13,11 +13,16 @@ import { stopContext, heldNote } from './confirmgate.js';
 
 /* ---------------- payments ---------------- */
 
-/** Confirm or reject a proof of payment. Cash recorded by an admin must be confirmed by a different admin. */
+/**
+ * Confirm or reject a proof of payment. Cash recorded by an admin must be confirmed by a different admin. note (2.22.3, optional,
+ * rejecting only): why, for example "Same money as P-0431" from To do > Possible doubles. Kept in the activity log only (admins),
+ * never on the payment, which the member can read.
+ */
 export const adminDecidePayment = onCall(async (req) => {
-  const { sid, no, decision } = req.data || {};
+  const { sid, no, decision, note } = req.data || {};
   const { admin, society } = await asAdmin(req, sid, { full: true });
   if (!['confirmed', 'rejected'].includes(decision)) fail('Choose Confirm or Reject.');
+  const why = decision === 'rejected' ? String(note || '').replace(/\s+/g, ' ').trim().slice(0, 120) : '';
   const pRef = db().doc(`societies/${sid}/payments/${no}`);
   const p0 = await pRef.get();
   if (!p0.exists) fail('Payment not found.');
@@ -72,7 +77,7 @@ export const adminDecidePayment = onCall(async (req) => {
       thanks = rules.thanksLink(society.name || 'The society', member, { ...p, applied });
     }
     tx.update(pRef, upd);
-    log(sid, admin, decision === 'confirmed' ? 'Payment confirmed' : 'Payment rejected', `${p.no} ${bp} R${p.amount}`, tx);
+    log(sid, admin, decision === 'confirmed' ? 'Payment confirmed' : 'Payment rejected', `${p.no} ${bp} R${p.amount}${why ? ': ' + why : ''}`, tx);
   });
   return { ok: true, thanks };
 });
