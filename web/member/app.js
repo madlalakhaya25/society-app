@@ -1051,10 +1051,11 @@ $('rep-dod').addEventListener('change', () => { $('rep-echo').textContent = dodW
 
 /** Every payment, newest first, with the contributions paid from money paid ahead (dated when the credit was used). Needs loadAcct. */
 function historyList() {
-  const used = (id) => (ME.creditLog || []).find((c) => c.amount < 0 && c.reason === `Used for ${id}`);
+  // The last time credit paid it: it can be paid again after an undo, and credit may pay only the rest after a part payment (2.22.4).
+  const used = (id) => (ME.creditLog || []).filter((c) => c.amount < 0 && c.reason === `Used for ${id}`).pop();
   const fromCredit = Object.entries(ME.calls || {}).filter(([, v]) => v === 'credit').map(([id]) => {
     const u = used(id), at = u ? u.at : null;
-    return { no: id, amount: u ? Math.abs(u.amount) : Number(SOC.levy || 0), credit: true, status: 'confirmed', receivedAt: at, paidOn: ms(at) ? new Date(ms(at)).toISOString().slice(0, 10) : '' };
+    return { no: id, amount: u ? Math.abs(u.amount) : Number(SOC.levy || 0) - Number((ME.partBeforeCredit || {})[id] || 0), credit: true, status: 'confirmed', receivedAt: at, paidOn: ms(at) ? new Date(ms(at)).toISOString().slice(0, 10) : '' };
   });
   return ACCT.payments.concat(fromCredit).sort((a, b) => ms(b.receivedAt) - ms(a.receivedAt));
 }

@@ -173,8 +173,16 @@ export async function undoDry(sid, society, no, { chain = null, calls = null } =
   const others = before ? f.others.map((q) => (before.undone.includes(q.no) ? { ...q, status: 'undone' } : q)) : f.others;
   const u = rules.undoPlan(m, f.p0, f.calls, society.levy, others);
   if (u.error) fail(u.error);
-  if (chain) chain[f.p0.bp] = { m: { ...m, calls: u.calls, credit: u.credit }, undone: [...((before && before.undone) || []), no] };
-  return { ok: true, no, bp: f.p0.bp, amount: Number(f.p0.amount), took: u.took, credit: u.credit, owes: u.unpay };
+  if (chain) chain[f.p0.bp] = { m: setUndone({ ...m }, u), undone: [...((before && before.undone) || []), no] };
+  return { ok: true, no, bp: f.p0.bp, amount: Number(f.p0.amount), took: u.took, credit: u.credit, owes: u.unpay, kept: u.kept };
+}
+
+/** The member's record after an undo (rules.undoPlan): contributions, credit, and the part payments that count again (2.22.4). */
+function setUndone(m, u) {
+  m.calls = u.calls; m.credit = u.credit;
+  if (Object.keys(u.part).length) m.part = u.part; else delete m.part;
+  if (Object.keys(u.partBeforeCredit).length) m.partBeforeCredit = u.partBeforeCredit; else delete m.partBeforeCredit;
+  return m;
 }
 
 /**
@@ -205,9 +213,9 @@ export async function undoPayment(sid, admin, society, { no, reason, pair, file,
     if (check) await check(tx, p);
     const u = rules.undoPlan(m, p, allCalls, society.levy, others);
     if (u.error) fail(p.status === 'undone' ? 'Another admin already undid this payment.' : u.error);
-    const at = new Date(), amt = (id) => Number((allCalls.find((c) => c.id === id) || {}).amount || society.levy || 0);
-    m.calls = u.calls; m.credit = u.credit;
-    const notes = u.back.map((id) => ({ amount: amt(id), reason: `${id} owed again: it was paid from ${no}, now undone`, ref: no, by: admin.name, at }));
+    const at = new Date();
+    setUndone(m, u);
+    const notes = u.back.map((id) => ({ amount: u.backAmount[id], reason: `${id} owed again: it was paid from ${no}, now undone`, ref: no, by: admin.name, at }));
     if (u.took) notes.push({ amount: -u.took, reason: `Undone: ${no} (${why})`.slice(0, 120), ref: no, by: admin.name, at });
     m.creditLog = (m.creditLog || []).concat(notes).slice(-20);
     const undone = { status: 'undone', undoneBy: admin.name, undoneByEmail: admin.email, undoneAt: at, undoneReason: why, undoProof: proof, undoOwes: u.unpay, ...(other ? { undonePair: other } : {}) };
@@ -217,11 +225,14 @@ export async function undoPayment(sid, admin, society, { no, reason, pair, file,
     tx.update(pRef, back ? { ...undone, ...back.update } : undone);
     tx.create(ledger.ledgerRef(sid, ledger.undoEntryId(no, ledger.payRound(p))), ledger.undoEntry(p, ls.exists ? ls.data() : null, { reason: why, by: admin.name, byEmail: admin.email, at }));
     if (other) tx.set(db().doc(`societies/${sid}/doubleChecks/${pairKey(no, other)}`), { key: pairKey(no, other), pair: [no, other].sort(), bp: p.bp, member: p.member || '', decision: 'undone', undone: no, reason: why, proof, by: admin.name, byEmail: admin.email, at, ...note });
-    log(sid, admin, back ? 'Payment undone and sent back to check' : 'Payment undone', `${no} ${p.bp} R${p.amount}: ${why}${u.unpay.length ? ' · owed again: ' + u.unpay.join(', ') : ''}${back ? ' · back in Payments to check; ' + admin.name + ' cannot confirm it' : ''}`, tx);
+    log(sid, admin, back ? 'Payment undone and sent back to check' : 'Payment undone', `${no} ${p.bp} R${p.amount}: ${why}${u.unpay.length ? ' · owed again: ' + u.unpay.join(', ') : ''}${keptWords(u.kept)}${back ? ' · back in Payments to check; ' + admin.name + ' cannot confirm it' : ''}`, tx);
     return u.unpay;
   });
   return { ok: true, owes, where: recheck ? 'to-check' : 'undone' };
 }
+
+/** " · R55 paid before still counts towards L-0004" for the log (2.22.4), or nothing. */
+const keptWords = (kept) => Object.entries(kept || {}).map(([id, v]) => ` · R${v} paid before still counts towards ${id}`).join('');
 
 /* ---------------- 2.22.0: undo the robot's copies ("the robot prepares, a person approves in one tap") ---------------- */
 /** At most this many payments in one press (one night's copies; the rest in a second press). */
@@ -410,4 +421,43 @@ export const adminCloseCall = onCall(async (req) => {
   await ref.update({ open: false, closedAt: FieldValue.serverTimestamp(), closedBy: admin.name, keptOwing: kept, removedAtClose: removed });
   await log(sid, admin, 'Closed contribution', `${callId}${kept.length ? ` · ${kept.length} kept owing` : ''}${removed.length ? ` · ${removed.length} removed (${why})` : ''}`);
   return { ok: true, kept, removed };
+});
+
+/* ---------------- 2.22.4: count a member's part payments again ---------------- */
+/** What the admin saw in the check, to compare with what saving would change: "L-0004:0>55". */
+const changesKey = (changes) => (changes || []).map((c) => `${c.id}:${c.was}>${c.now}`).join(',');
+
+/**
+ * Full admins (not Claude, the robot): a repair for a member whose part payments are wrong, for example after an undo before 2.22.4
+ * that lost an earlier part payment. Her part payments towards contributions she has not paid are counted again from her confirmed
+ * payments (rules.partsFromPayments); nothing else on her record changes (contributions, credit, holds, the joining fee). One full
+ * admin is enough: it only puts her record back in line with payments that two admins already checked, and it is logged.
+ * dryRun: what would change, saving nothing; the admin sees it first. Saving sends seen (the check's changes, as changesKey) and is
+ * refused if anything changed since. Credit she has pays what is still to pay at the next check (or "Check unpaid now").
+ */
+export const adminRecountParts = onCall(async (req) => {
+  const { sid, bp, dryRun, seen } = req.data || {};
+  const { admin, society } = await asAdmin(req, sid, { full: true });
+  const B = codes.normBp(bp);
+  if (!B) fail('Type the member number, for example BP-0101.');
+  const calls = (await db().collection(`societies/${sid}/calls`).get()).docs.map((d) => ({ id: d.id, ...d.data() }));
+  const refs = (await db().collection(`societies/${sid}/payments`).where('bp', '==', B).limit(ledger.LEDGER_MAX).get()).docs
+    .map((d) => db().doc(`societies/${sid}/payments/${d.data().no || d.id}`));
+  if (dryRun) {
+    const m = (await db().doc(`societies/${sid}/members/${B}`).get()).data();
+    if (!m) fail('Member not found.');
+    const pays = await Promise.all(refs.map(async (r) => (await r.get()).data()));
+    const k = rules.partsFromPayments(m, pays, calls, society.levy);
+    return { ok: true, bp: B, changes: k.changes, unsure: k.unsure, seen: changesKey(k.changes) };
+  }
+  const out = await withMember(sid, B, async (m, tx) => {
+    const pays = await Promise.all(refs.map(async (r) => (await tx.get(r)).data()));
+    const k = rules.partsFromPayments(m, pays, calls, society.levy);
+    if (changesKey(k.changes) !== String(seen ?? '')) fail('Something changed since you checked. Check again.');
+    if (!k.changes.length) return k;
+    if (Object.keys(k.part).length) m.part = k.part; else delete m.part;
+    log(sid, admin, 'Part payments counted again', `${B}: ${k.changes.map((c) => `${c.id} R${c.was} → R${c.now} (from ${c.from})`).join('; ')}`, tx);
+    return k;
+  });
+  return { ok: true, bp: B, changes: out.changes, unsure: out.unsure };
 });

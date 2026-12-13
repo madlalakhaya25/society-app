@@ -426,22 +426,22 @@ export const adminReportDeath = onCall(async (req) => {
 /**
  * A new contribution call is paid straight away for members whose credit covers it (for example after paying twice).
  * call: the contribution (its due times decide who owes it, rules.joinedInTime), or null when it has just opened.
+ * 2.22.4: credit pays what is still to pay (rules.creditNeed: the amount less any part payment towards it), so members with less
+ * credit than the full amount are looked at too; those whose credit does not cover it are skipped before any write.
  */
 export async function applyCredit(sid, callId, amount, society = {}, call = null) {
   if (!(amount > 0)) return 0;
-  const snap = await db().collection(`societies/${sid}/members`).where('credit', '>=', amount).limit(ledger.LEDGER_MAX).get();
+  const c = { ...(call || {}), id: callId, amount };
+  const covers = (m) => !(m.calls || {})[callId] && Number(m.credit || 0) >= rules.creditNeed(m, c) - 0.005;
+  const snap = await db().collection(`societies/${sid}/members`).where('credit', '>', 0).limit(ledger.LEDGER_MAX).get();
   let n = 0;
-  for (const d of snap.docs) {
+  for (const d of snap.docs.filter((x) => x.data().status === 'active' && covers(x.data()))) {
     const bp = d.data().bp;
     const used = await withMember(sid, bp, async (m) => {
-      if (m.status !== 'active' || (m.calls || {})[callId] || !(Number(m.credit || 0) >= amount)) return false;
+      if (m.status !== 'active' || !covers(m)) return false;
       if (rules.feeInUse(society) && !rules.regPaid(m)) return false; // does not owe contributions until registration is paid
       if (!rules.joinedInTime(m, call || {})) return false; // joined after it was due: does not owe it
-      m.credit = Number(m.credit) - amount;
-      m.creditLog = (m.creditLog || []).concat([{ amount: -amount, reason: `Used for ${callId}`, by: 'The app', at: new Date() }]).slice(-20);
-      m.calls = { ...(m.calls || {}), [callId]: 'credit' };
-      if (m.onHold && m.onHold.callId === callId) delete m.onHold; // paid now, so the hold for this call ends
-      return true;
+      return rules.payFromCredit(m, c) > 0; // a hold for this call ends with it
     });
     if (used) n++;
   }
@@ -453,13 +453,8 @@ export function payOpenFromCredit(m, openCalls, society) {
   const paid = [];
   if (m.status !== 'active' || (rules.feeInUse(society) && !rules.regPaid(m))) return paid; // owes contributions only once registration is paid
   for (const c of openCalls) {
-    const amt = Number(c.amount || society.levy || 0);
-    if ((m.calls || {})[c.id] || !rules.joinedInTime(m, c) || !(amt > 0) || Number(m.credit || 0) < amt) continue;
-    m.credit = Number(m.credit) - amt;
-    m.creditLog = (m.creditLog || []).concat([{ amount: -amt, reason: `Used for ${c.id}`, by: 'The app', at: new Date() }]).slice(-20);
-    m.calls = { ...(m.calls || {}), [c.id]: 'credit' };
-    if (m.onHold && m.onHold.callId === c.id) delete m.onHold;
-    paid.push(c.id);
+    if (!rules.joinedInTime(m, c)) continue;
+    if (rules.payFromCredit(m, c, Number(society.levy || 0)) > 0) paid.push(c.id); // what is still to pay, after any part payment
   }
   return paid;
 }

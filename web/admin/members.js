@@ -96,8 +96,9 @@ export function findView(q) {
 /** Contributions a member paid from credit (money paid ahead), with the amount and date from the credit history when it is still there. */
 function creditPaid(m) {
   return Object.entries(m.calls || {}).filter(([, v]) => v === 'credit').map(([id]) => {
-    const u = (m.creditLog || []).find((c) => c.amount < 0 && c.reason === `Used for ${id}`);
-    return { id, amount: u ? Math.abs(u.amount) : Number(S.soc.levy || 0), at: u ? u.at : null };
+    // The last time credit paid it (it can be paid again after an undo); without it, the levy less any part paid first (2.22.4).
+    const u = (m.creditLog || []).filter((c) => c.amount < 0 && c.reason === `Used for ${id}`).pop();
+    return { id, amount: u ? Math.abs(u.amount) : Number(S.soc.levy || 0) - Number((m.partBeforeCredit || {})[id] || 0), at: u ? u.at : null };
   });
 }
 /**

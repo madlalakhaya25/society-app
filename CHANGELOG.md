@@ -2,6 +2,26 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.22.4] - 2026-12-14
+
+**An undo no longer loses an earlier part payment, and credit finishes a part-paid contribution.** On 13 December a payment undone as a copy had finished a contribution that an earlier payment had already part-paid (R55 of R75). The undo made the whole R75 owed again and the R55 no longer counted. Separately, a member with R15 paid towards a contribution and R65 credit stayed owing and on hold: credit paid a contribution only when it covered the full R75, not the R60 still to pay. The two-admin rules, the holds and the R15,000 limit do not change.
+
+### Admins
+- **Undo** (on one payment, and Undo the robot's copies): when the payment finished a contribution that was part-paid before, only this payment's own share is owed again; the earlier part payment still counts. The undo question says so ("R55 paid before still counts towards L-…"), and so does the activity log. If how much was paid before cannot be worked out for certain, the undo is refused ("Undo it by hand") instead of losing the money.
+- **Credit** now pays what is still to pay on a part-paid open contribution (its amount less the part), at the usual times: when a payment or a credit change is confirmed, when a contribution opens, and at the check every 30 minutes (or **Check unpaid now** in Repair tools). The contribution shows as paid from credit, the part is cleared, the hold ends, and the credit goes down by the rest only.
+- **More > Repair tools > Part payments** (full admins): type a member number and press **Check part payments**. It counts the member's part payments again from their confirmed payments and shows what would change; **Save these part payments** (tap twice) saves exactly that. Only part payments change, never contributions, credit or holds. Anything it cannot be sure of is shown and left for you to check by hand. It is logged ("Part payments counted again"). Claude cannot use it.
+- Money ahead (Contributions page) counts the credit really used: R60, not R75, for a contribution finished from credit after a R15 part payment. A member's page shows the credit used for each contribution from the latest credit line.
+
+### Members
+- A member who part-paid a contribution and has enough credit for the rest is paid up and taken off hold by the app. Your payments shows the credit used (for example R60). No new member text, so no new translations.
+
+### Notes
+- `rules.undoPlan` returns the member's `part` and `partBeforeCredit` as they become (and `kept`, `backAmount`); `rules.partBefore` gives what was paid before on each contribution the payment finished: `applied.partBefore`, kept from now on by `adminDecidePayment`, or, for payments confirmed before 2.22.4, the latest confirmed payment before it that left the contribution short, checked against `applied.parts.contrib` (R5 either way for each). Without that certainty it is by hand.
+- `rules.creditNeed` / `rules.payFromCredit` (used by `applyCredit` and `payOpenFromCredit`): credit pays the amount less `member.part`; the part moves to `member.partBeforeCredit`, so an undo of the money that gave the credit gives back only what credit paid and the part counts again. `applyCredit` now reads members with any credit and skips, before writing, those whose credit does not cover what is still to pay. `advance.js` takes `partBeforeCredit` off the credit used.
+- New `adminRecountParts` (`rules.partsFromPayments`), full admins only, not on Claude's list: dry run first; saving sends what was shown and is refused if anything changed. Contributions marked paid or paid from credit and the joining fee are never touched; a part payment that is no longer confirmed, or a part no confirmed payment shows, is listed as unsure and left.
+- Admin and member page files changed, so both sites' saved copies are renewed (admin v44, member v42).
+- Tests: tests/unit/partundo.test.mjs (undo keeping the earlier part, with and without `partBefore`, by hand when unsure; credit finishing a part-paid contribution; undoing the credit; the money ahead figures; the recount and its route; the admin words) and tests/int/partcredit.test.mjs (the hold check, confirm and undo, the recount).
+
 ## [2.22.3] - 2026-12-13
 
 **Possible doubles: reject the waiting copy on the card, and the Undo of a confirmed payment no longer looks like the way.** On 13 December an admin who wanted to remove the waiting copies of three payments saw only the red **Undo** on the confirmed ones (the waiting one only said "reject it in Payments") and undid three real confirmed payments. The two-admin rules, the holds and the R15,000 limit do not change.
