@@ -83,7 +83,7 @@ export async function loadTodo() {
   const dblP = full() ? run('adminDoubles', {}, false).catch(() => null) : Promise.resolve(null); // possible doubles: worked out on the server
   const [[a, r, p, c, k], dbl, ph] = await Promise.all([Promise.all(qs), dblP, phone]);
   const sortT = (x, k) => x.sort((m, n) => ((m[k] && m[k].toMillis ? m[k].toMillis() : 0) - (n[k] && n[k].toMillis ? n[k].toMillis() : 0)));
-  S.todo = { approvals: sortT(a.docs.map((d) => d.data()), 'submittedAt'), requests: sortT(r.docs.map((d) => d.data()), 'receivedAt'), phone: ph ? sortT(ph.docs.map((d) => d.data()), 'receivedAt') : [], payments: p ? sortT(p.docs.map((d) => d.data()), 'receivedAt') : [], codes: c ? sortT(c.docs.map((d) => d.data()), 'at') : [], credits: k ? sortT(k.docs.map((d) => d.data()), 'at') : [], doubles: dbl ? dbl.open : [] };
+  S.todo = { approvals: sortT(a.docs.map((d) => d.data()), 'submittedAt'), requests: sortT(r.docs.map((d) => d.data()), 'receivedAt'), phone: ph ? sortT(ph.docs.map((d) => d.data()), 'receivedAt') : [], payments: p ? sortT(p.docs.map((d) => d.data()), 'receivedAt') : [], codes: c ? sortT(c.docs.map((d) => d.data()), 'at') : [], credits: k ? sortT(k.docs.map((d) => d.data()), 'at') : [], doubles: dbl ? dbl.open : [], copies: (dbl && dbl.copies) || [] };
   S.dblDone = dbl ? dbl.done : [];
   // "List after: N of 14" on family changes, and the money collected for an approved support request (payout figures).
   const bps = [...new Set(S.todo.approvals.map((x) => x.bp))], ids = [...new Set(S.todo.requests.filter((x) => x.status === 'approved' && x.callId).map((x) => x.callId))];

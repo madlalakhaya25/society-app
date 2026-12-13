@@ -12,6 +12,7 @@ import { S, $, sp, full, superAdmin } from './state.js';
 import { waitView } from './super.js';
 import { view, busy, run, loadTodo, toast } from './shell.js';
 import { todoView, phoneClaim, selPay, decidePay, decideApp, doUndo, flushUndo, updateTitle } from './todo.js';
+import { copiesGo, copyDismiss } from './copies.js';
 import { openFile, decideCredit, sendCode, dismissCode, zoomToggle, closeLightbox, dblUndo, dblKeep, dblProof, takeOver, payoutAct, readProofFor, askSure, fileForUpload, nameHoldAct, phonedDone, phoneCall, familyWa, openReplace, replaceCert } from './todoitems.js';
 import { takeShared, quickView, findView, memberView } from './members.js';
 import { reconcileView } from './moneycheck.js';
@@ -206,6 +207,8 @@ document.addEventListener('click', (ev) => {
   if (d.undo) return doUndo();
   if (d.dundo) { const [i, side] = d.dundo.split(':'); return dblUndo(Number(i), side); }
   if (d.dkeep != null) return dblKeep(Number(d.dkeep));
+  if (d.cpygo) return copiesGo();
+  if (d.cpyno) return copyDismiss(d.cpyno);
   if (d.takeover != null) return takeOver(Number(d.takeover));
   if (d.dproof) return dblProof(d.dproof);
   if (d.notsame != null) return notSamePerson(Number(d.notsame));

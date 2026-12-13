@@ -2,6 +2,26 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.22.0] - 2026-12-13
+
+**Undo the robot's copies in one tap** (the owner's choice: "the robot prepares, a person approves in one tap"). On 13 December an admin confirmed 14 payments that Claude had said were copies of payments already confirmed (the same member, the same bank line), and undoing them one by one was slow. Now Claude can say which confirmed payments are copies, and a full admin undoes the ones they tick with one button. Claude still cannot confirm, reject or undo anything. The undo itself, the two-admin rules, the holds and the R15,000 limit do not change.
+
+### Admins
+- **To do > Undo the robot's copies** (full admins only, the same people who can undo a payment). Each payment Claude says is a copy shows its number, the BP number, the amount, the payment it copies, the bank line (date, amount, balance after) and Claude's reason. All are ticked. Untick any that is not a copy and press **Undo the N ticked**.
+- **Before anything is saved** you see, for each payment, what changes: the money that comes out, the credit that goes down and what the member will owe again (the same check as Undo on one payment; two copies of one member are counted together). Then press **Undo N**.
+- **Each payment is undone with the normal undo**, by you, with Claude's reason, as a double of the payment it copies: the credit, what is owed again, the money record, the log and the Done list in Possible doubles are exactly as when you undo one payment. One that cannot be undone (for example one that paid the joining fee, which is undone by hand) is shown with the reason, and the others are still undone. The page then says which were undone and which were not.
+- **Not a copy: dismiss** takes a suggestion off the list without undoing anything (why, if you like). It is kept on the payment and in the log, and Claude cannot suggest that payment again.
+- A copy is never undone once the payment it copies is no longer confirmed (checked again at the moment of the undo), so the real money is never taken out with the copy.
+
+### Members
+- Nothing changes. Members never see Claude's suggestion on their payments. No new member text, so no new translations.
+
+### Notes
+- New robot action `adminRobotSuggestUndo` (in `ROBOT_ACTIONS`): `{ no, copyOf, line: { date, amount, bal }, reason }`, checked in robotread.js (`cleanUndo`, `copyBlock`) and kept as `robotUndo` on the payment. Only for a confirmed payment that is not undone, a copy of a confirmed payment of the same member, a bank line of the copy's amount (R5 either way), not dismissed, and not a copy of a payment that is itself suggested as a copy. Nothing else on the payment, the member or the ledger is written. `node tools/money/robot.mjs suggest-undo undo.json` sends them.
+- New full-admin actions `adminUndoRobotCopies` (`{ nos, dryRun }`, at most 50 at a time) and `adminRobotUndoDismiss` (`{ no, note }`). Both refuse the robot and limited admins. `adminUndoPayment` now calls the same `undoDry` and `undoPayment` the list uses; what it does is unchanged. `adminDoubles` also returns `copies`. The robot is still refused `adminUndoPayment`.
+- The money-checker agent and the bank statement check skill (step 6d) say when to use `suggest-undo`: confirmed copies only; a copy still waiting for a check is for an admin to reject.
+- Unit tests (tests/unit/robotundo.test.mjs): the checks on what Claude sends, refusals for payments that are not confirmed or already undone, nothing about the money changing, the list using the same undo as one payment (the same payment, member, ledger and log), the dry run counting two copies together, one failure not stopping the others, a copy of a payment undone meanwhile, full admins only, and dismissing. Integration test (tests/int/robotundo.test.mjs). Both saved copies of the sites are renewed.
+
 ## [2.21.1] - 2026-12-13
 
 Two changes the owner asked for on 13 December. **A death on the same day a person was put on the list is now a stop**, and **the waiting period can count from the day the member asked** for a person, once a super admin has checked the proof. The holds, the two-admin rules and the R15,000 limit do not change.

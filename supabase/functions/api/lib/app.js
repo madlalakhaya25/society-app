@@ -37,6 +37,7 @@ const ACTIONS = {
   adminDecideApproval: admin.adminDecideApproval, adminUpdateRequest: admin.adminUpdateRequest, adminNameHold: admin.adminNameHold, adminReplaceCert: admin.adminReplaceCert, adminCloseCall: admin.adminCloseCall, adminReportDeath: admin.adminReportDeath, adminRecordFromStatement: admin.adminRecordFromStatement, adminChecking: admin.adminChecking,
   adminAddMember: admin.adminAddMember, adminMember: admin.adminMember, adminFileLink: admin.adminFileLink,
   adminRobotQueue: admin.adminRobotQueue, adminRobotSuggest: admin.adminRobotSuggest, adminRobotDoubleNote: admin.adminRobotDoubleNote,
+  adminRobotSuggestUndo: admin.adminRobotSuggestUndo, adminUndoRobotCopies: admin.adminUndoRobotCopies, adminRobotUndoDismiss: admin.adminRobotUndoDismiss,
   adminRebuildRoster: admin.adminRebuildRoster, adminRoster, adminRunHoldCheck: admin.adminRunHoldCheck,
   adminRegExtend: admin.adminRegExtend, adminChangePin: admin.adminChangePin, adminPopiaStats: admin.adminPopiaStats,
   adminNames: adminpin.adminNames, adminPinSignIn: adminpin.adminPinSignIn, adminNewPin: admin.adminNewPin,
