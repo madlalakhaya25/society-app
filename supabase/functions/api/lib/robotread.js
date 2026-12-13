@@ -171,8 +171,26 @@ export function copyBlock(p, o, s) {
   return '';
 }
 
+/** What the admin the robot acts for is told (2.22.0, the owner's decision: the same two-admin rule as confirming). */
+export const FOR_YOU = 'Claude suggested this on your behalf. A different admin approves it.';
+/**
+ * Who suggested an undo, for the two-admin rule: s.byEmail (the admin the robot acted for, or the full admin who suggested it), or,
+ * for a robot suggestion kept without it, boss: the admin the robot works for now (robot.robotFor).
+ */
+export const suggestedBy = (s, boss = '') => String((s && s.byEmail) || (s && s.robot ? boss : '') || '').toLowerCase();
+/**
+ * Why this admin may not approve undoing a suggested copy, '' when they may (the owner's decision of 13 Dec 2026): never the admin
+ * Claude suggested it for (the owner the robot works for), nor a full admin who suggested it themselves. The same two-admin rule
+ * as confirming a payment Claude recorded (rules.confirmBlock). Plain Undo on one payment (adminUndoPayment) is not changed.
+ */
+export function approveBlock(email, s, boss = '') {
+  const who = suggestedBy(s, boss);
+  if (!who || !rules.sameAdmin(String(email || '').toLowerCase(), who)) return '';
+  return s.robot ? FOR_YOU : 'You suggested undoing this yourself. A different admin approves it.';
+}
+
 /** The suggestions full admins see under To do > Undo the robot's copies: confirmed payments with one not dismissed, oldest first. */
-export function copyRows(pays) {
+export function copyRows(pays, boss = '') {
   const byNo = Object.fromEntries((pays || []).map((p) => [p.no, p]));
   return (pays || []).filter((p) => p && p.status === 'confirmed' && p.robotUndo && !p.robotUndo.dismissed).map((p) => {
     const s = p.robotUndo, o = byNo[s.copyOf] || null;
@@ -180,7 +198,7 @@ export function copyRows(pays) {
       no: p.no, bp: p.bp, member: p.member || '', amount: Number(p.amount), paidOn: p.paidOn || '', items: p.items || [],
       copyOf: s.copyOf, copy: o ? { no: o.no, amount: Number(o.amount), paidOn: o.paidOn || '', status: o.status || '' } : null,
       line: { date: (s.line && s.line.date) || '', amount: Number(s.line && s.line.amount), bal: Number(s.line && s.line.bal) },
-      reason: s.reason || '', by: s.by || '', at: rules.toMs(s.at) || null, block: copyBlock(p, o, s),
+      reason: s.reason || '', by: s.by || '', byEmail: suggestedBy(s, boss), robot: !!s.robot, at: rules.toMs(s.at) || null, block: copyBlock(p, o, s),
     };
   }).sort((x, y) => (x.no < y.no ? -1 : 1));
 }

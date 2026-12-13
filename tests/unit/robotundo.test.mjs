@@ -7,10 +7,11 @@ import assert from 'node:assert';
 import { env } from '../../supabase/functions/api/lib/core.js';
 import { handle } from '../../supabase/functions/api/lib/app.js';
 import * as robot from '../../supabase/functions/api/lib/robot.js';
-import { cleanUndo, copyBlock, copyRows, UNDO_REASON_MAX } from '../../supabase/functions/api/lib/robotread.js';
+import { cleanUndo, copyBlock, copyRows, approveBlock, FOR_YOU, UNDO_REASON_MAX } from '../../supabase/functions/api/lib/robotread.js';
+import { adminRobotSuggestUndo } from '../../supabase/functions/api/lib/adminrobot.js';
 import { adminUndoPayment, adminUndoRobotCopies, adminRobotUndoDismiss, adminDoubles, COPIES_MAX } from '../../supabase/functions/api/lib/admindoubles.js';
 import { read } from '../../supabase/functions/api/lib/reads.js';
-import { copyLineText, copyDryText, copyResults } from '../../web/admin/robotread.js';
+import { copyLineText, copyDryText, copyResults, copyForYou } from '../../web/admin/robotread.js';
 
 const KEY = 'unit-test-robot-key-robotundo-0123456789-made-up';
 const SID = 'demo';
@@ -73,6 +74,23 @@ test('copyRows: confirmed payments with an open suggestion, with the payment the
   assert.match(rows[1].block, /P-0900, the payment it copies, was not found/, 'shown, but it cannot be ticked');
 });
 
+test('two admins: never the admin Claude suggested it for (or who suggested it); anyone else may approve', () => {
+  const robotS = { copyOf: 'P-0101', robot: true, byEmail: 'o@test.local' };
+  assert.strictEqual(approveBlock('o@test.local', robotS), FOR_YOU);
+  assert.strictEqual(FOR_YOU, 'Claude suggested this on your behalf. A different admin approves it.');
+  assert.strictEqual(approveBlock('O@Test.local', robotS), FOR_YOU, 'emails compared in lower case');
+  assert.strictEqual(approveBlock('b@test.local', robotS), '');
+  // A robot suggestion kept without byEmail: the admin the robot works for now.
+  assert.strictEqual(approveBlock('o@test.local', { copyOf: 'P-0101', robot: true }, 'o@test.local'), FOR_YOU);
+  assert.strictEqual(approveBlock('b@test.local', { copyOf: 'P-0101', robot: true }, 'o@test.local'), '');
+  // A full admin who sent the suggestion themselves.
+  assert.match(approveBlock('b@test.local', { copyOf: 'P-0101', robot: false, byEmail: 'b@test.local' }), /You suggested undoing this yourself/);
+  assert.strictEqual(approveBlock('o@test.local', { copyOf: 'P-0101', robot: false, byEmail: 'b@test.local' }), '');
+  assert.strictEqual(copyRows([{ no: 'P-0102', bp: 'BP-0042', amount: 75, status: 'confirmed', robotUndo: { copyOf: 'P-0101', line: LINE, robot: true } }], 'o@test.local')[0].byEmail, 'o@test.local');
+  assert.strictEqual(copyForYou(2), 'Claude suggested these on your behalf. A different admin approves them.');
+  assert.strictEqual(copyForYou(1), FOR_YOU, 'the page and the server say the same');
+});
+
 test('the admin page words: the bank line, what the dry run says, and what happened to each payment', () => {
   assert.match(copyLineText(LINE), /^Thu, 3 Dec · R75 · balance after R1\s234\.50$/, 'the app\'s own amounts (a thin space in thousands)');
   assert.strictEqual(copyDryText({ ok: true, no: 'P-0102', bp: 'BP-0042', amount: 75, took: 75, credit: 0, owes: ['L-0002'] }),
@@ -116,7 +134,7 @@ function memDb(docs) {
 
 const at = (h) => new Date(Date.parse('2026-12-03T08:00:00Z') + h * 36e5);
 const conf = (no, bp, extra = {}) => ({ no, bp, amount: 75, items: ['L-0001'], paidOn: '2026-12-03', status: 'confirmed', decidedBy: 'Admin B', receivedAt: at(0), ...extra });
-const sugg = (copyOf, extra = {}) => ({ robotUndo: { copyOf, line: LINE, reason: `Same bank line as ${copyOf} (3 Dec R75)`, by: 'Claude for Owner', robot: true, at: at(200), ...extra } });
+const sugg = (copyOf, extra = {}) => ({ robotUndo: { copyOf, line: LINE, reason: `Same bank line as ${copyOf} (3 Dec R75)`, by: 'Claude for Owner', byEmail: OWNER, robot: true, at: at(200), ...extra } });
 /**
  * Made-up society. BP-0042: P-0101 paid L-0001; P-0102 (the copy) became R75 credit, which then paid L-0002, so undoing it makes
  * L-0002 owed again. BP-0043: P-0201 paid L-0001; P-0202 and P-0203 (two copies) each became R75 credit, and one R75 of it paid
@@ -179,7 +197,8 @@ test('the robot suggests undoing a confirmed copy: only robotUndo is kept; statu
   assert.deepStrictEqual(r.body.result, { ok: true, no: 'P-0102', copyOf: 'P-0101', again: false });
   const { robotUndo, ...rest } = pay('P-0102');
   assert.deepStrictEqual(rest, before[`societies/${SID}/payments/P-0102`], 'nothing else on the payment changed');
-  assert.deepStrictEqual([robotUndo.copyOf, robotUndo.line, robotUndo.reason, robotUndo.robot, robotUndo.by], ['P-0101', LINE, 'Same bank line as P-0101 (3 Dec R75)', true, 'Claude for Owner']);
+  assert.deepStrictEqual([robotUndo.copyOf, robotUndo.line, robotUndo.reason, robotUndo.robot, robotUndo.by, robotUndo.byEmail], ['P-0101', LINE, 'Same bank line as P-0101 (3 Dec R75)', true, 'Claude for Owner', OWNER],
+    'kept with the admin Claude acted for, who never approves it');
   assert.ok(robotUndo.at instanceof Date);
   // Everything else is as it was: the members, the other payments, the ledger. Only the log and the robot's call records are new.
   for (const [p, d] of Object.entries(before)) if (!p.endsWith('/payments/P-0102')) assert.deepStrictEqual(docs[p], d, `${p} unchanged`);
@@ -356,4 +375,35 @@ test('an admin dismisses a suggestion without undoing it; it leaves the list and
   assert.deepStrictEqual((await adminUndoRobotCopies(as(B, { nos: ['P-0102'] }))).results, [{ no: 'P-0102', ok: false, error: 'Admin B dismissed the suggestion on P-0102.' }]);
   await assert.rejects(adminRobotUndoDismiss(as(B, { no: 'P-0102' })), /already dismissed/);
   await assert.rejects(adminRobotUndoDismiss(as(B, { no: 'P-0101' })), /no suggestion to dismiss/);
+});
+
+test('two admins: the owner Claude acts for is refused (dry run and undo), nothing changes; a different full admin undoes them', async () => {
+  for (const [no, of] of [['P-0102', 'P-0101'], ['P-0202', 'P-0201']]) docs[`societies/${SID}/payments/${no}`] = { ...pay(no), ...sugg(of) };
+  const before = structuredClone(docs);
+  const dry = await adminUndoRobotCopies(as(OWNER, { nos: ['P-0102', 'P-0202'], dryRun: true }));
+  assert.deepStrictEqual(dry.results, [{ no: 'P-0102', ok: false, error: FOR_YOU }, { no: 'P-0202', ok: false, error: FOR_YOU }]);
+  const r = await adminUndoRobotCopies(as(OWNER, { nos: ['P-0102', 'P-0202'] }));
+  assert.deepStrictEqual([r.done, r.failed, r.results.map((x) => x.error)], [[], ['P-0102', 'P-0202'], [FOR_YOU, FOR_YOU]]);
+  const money = (all) => Object.fromEntries(Object.entries(all).filter(([p]) => /\/(payments|members|ledger|doubleChecks)\//.test(p)));
+  assert.deepStrictEqual(money(docs), money(before), 'nothing was undone');
+  // Plain Undo on one payment is unchanged: the owner may still use it (one admin is enough there).
+  assert.deepStrictEqual((await adminUndoPayment(as(OWNER, { no: 'P-0202', dryRun: true }))).owes, []);
+  // A different full admin approves them.
+  const ok = await adminUndoRobotCopies(as(B, { nos: ['P-0102', 'P-0202'] }));
+  assert.deepStrictEqual(ok.done, ['P-0102', 'P-0202']);
+  assert.deepStrictEqual([pay('P-0102').undoneBy, pay('P-0202').undoneBy], ['Admin B', 'Admin B']);
+  // The list says whom each one was suggested for, so that admin's page shows it read only.
+  docs[`societies/${SID}/payments/P-0203`] = { ...pay('P-0203'), ...sugg('P-0201') };
+  delete docs[`societies/${SID}/payments/P-0203`].robotUndo.byEmail;
+  docs[`societies/${SID}/payments/P-0201`].status = 'confirmed';
+  assert.deepStrictEqual((await adminDoubles(as(B, {}))).copies.map((x) => [x.no, x.byEmail]), [['P-0203', OWNER]], 'an older suggestion: the owner the robot works for');
+  assert.deepStrictEqual((await adminUndoRobotCopies(as(OWNER, { nos: ['P-0203'] }))).results[0].error, FOR_YOU);
+});
+
+test('two admins: a full admin who sent a suggestion themselves cannot approve it; another admin can', async () => {
+  await adminRobotSuggestUndo(as(B, { no: 'P-0102', copyOf: 'P-0101', line: LINE, reason: 'Same bank line as P-0101' }));
+  assert.deepStrictEqual([pay('P-0102').robotUndo.robot, pay('P-0102').robotUndo.byEmail], [false, B]);
+  assert.match((await adminUndoRobotCopies(as(B, { nos: ['P-0102'] }))).results[0].error, /You suggested undoing this yourself\. A different admin approves it/);
+  assert.strictEqual(pay('P-0102').status, 'confirmed');
+  assert.deepStrictEqual((await adminUndoRobotCopies(as(OWNER, { nos: ['P-0102'] }))).done, ['P-0102']);
 });
