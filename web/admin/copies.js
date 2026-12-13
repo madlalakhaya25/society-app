@@ -6,23 +6,28 @@
 // one at a time); then each ticked payment is undone with the normal undo, by this admin, with Claude's reason, and the page says
 // which were undone and which were not. "Not a copy" dismisses one without undoing it. The server checks all of it again
 // (admindoubles.js adminUndoRobotCopies, adminRobotUndoDismiss).
+// Two admins (the owner's decision): the admin Claude suggested them for (the owner it works for) sees the list read only, with no
+// ticks and no button; a different full admin approves them, as for confirming a payment Claude recorded.
 import { esc, R, fmtDate, fmtWhen, itemText } from './format.js';
 import { S, $ } from './state.js';
 import { run, toast, loadTodo, empty } from './shell.js';
 import { askText } from './todoitems.js';
 import { renderTodo } from './todo.js';
-import { copyLineText, copyDryText, copyResults } from './robotread.js';
+import { copyLineText, copyDryText, copyResults, copyForYou } from './robotread.js';
 
-/** One suggestion: ticked unless the server already says it cannot be undone (then why, in yellow). */
+/** Suggested for this admin (Claude acted for them, or they sent it): they never approve it. */
+const forMe = (x) => !!x.byEmail && x.byEmail === S.me.email;
+/** One suggestion: ticked unless the server already says it cannot be undone (then why, in yellow), or it was suggested for you. */
 function copyCard(x) {
+  const mine = forMe(x);
   const c = x.copy;
   const copied = c ? `${c.no} · ${R(c.amount)}${c.paidOn ? ' · paid ' + fmtDate(c.paidOn) : ''} · ${c.status === 'confirmed' ? 'confirmed' : c.status.replace(/-/g, ' ')}` : `${x.copyOf} (not found)`;
   const rows = [['Copy of', copied], ['Bank line', copyLineText(x.line)], ['Why', x.reason], ['For', (x.items || []).map(itemText).join(', ')],
     ['Suggested by', `${x.by || 'Claude'}${x.at ? ', ' + fmtWhen(new Date(x.at)) : ''}`]].filter((r) => r[1]);
   return `<div class="card cpy">
-    <label class="check"><input type="checkbox" data-cpytick="${esc(x.no)}"${x.block ? ' disabled' : ' checked'}><span><b>${esc(x.no)}</b> · ${esc(x.bp)} · ${R(x.amount)}${x.paidOn ? `<small>Paid ${esc(fmtDate(x.paidOn))}, confirmed</small>` : ''}</span></label>
+    <label class="check"><input type="checkbox" data-cpytick="${esc(x.no)}"${x.block || mine ? ' disabled' : ' checked'}><span><b>${esc(x.no)}</b> · ${esc(x.bp)} · ${R(x.amount)}${x.paidOn ? `<small>Paid ${esc(fmtDate(x.paidOn))}, confirmed</small>` : ''}</span></label>
     <div class="kv">${rows.map((r) => `<b>${esc(r[0])}</b><span>${esc(r[1])}</span>`).join('')}</div>
-    ${x.block ? `<p class="msg warn">${esc(x.block)}</p>` : ''}
+    ${x.block ? `<p class="msg warn">${esc(x.block)}</p>` : ''}${mine && !x.block ? `<p class="msg info">${esc(x.robot ? copyForYou(1) : 'You suggested undoing this yourself. A different admin approves it.')}</p>` : ''}
     <button class="link inl" type="button" data-cpyno="${esc(x.no)}">Not a copy: dismiss</button></div>`;
 }
 
@@ -37,9 +42,11 @@ function resultsHtml() {
 export function copiesHtml(list) {
   const top = resultsHtml();
   if (!list.length) return top + empty('Claude has not suggested undoing any payment.');
-  return `${top}<div class="card"><p>Claude found confirmed payments that look like copies of another confirmed payment of the same member: the same bank line recorded twice. Look at each one. Untick any that is not a copy.</p>
+  const can = list.filter((x) => !x.block && !forMe(x)).length, mine = list.filter(forMe).length;
+  const note = mine ? `<p class="msg info">${esc(copyForYou(mine))}${can ? '' : ' You can still dismiss one that is not a copy.'}</p>` : '';
+  return `${top}<div class="card">${note}<p>Claude found confirmed payments that look like copies of another confirmed payment of the same member: the same bank line recorded twice. Look at each one. Untick any that is not a copy.</p>
     <p class="muted">Undoing works the same as Undo on one payment: the money comes out of the money record, the credit goes down, and anything it paid is owed again. You are the one who undoes them; it goes in the log with Claude's reason. Before anything is saved you see what each member will owe again.</p>
-    <button class="btn bad" type="button" data-cpygo="1" id="cpy-go">Undo the ${list.filter((x) => !x.block).length} ticked</button></div>
+    ${can ? `<button class="btn bad" type="button" data-cpygo="1" id="cpy-go">Undo the ${can} ticked</button>` : ''}</div>
     ${list.map(copyCard).join('')}`;
 }
 

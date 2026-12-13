@@ -8,7 +8,8 @@ import { onCall, fail, db, env } from './core.js';
 import * as ledger from './ledger.js';
 import { asAdmin, log, withMember, nextNo } from './adminauth.js';
 import { openCallsOldestFirst, owesOpen, payOpenFromCredit, applyCredit } from './admincalls.js';
-import { copyBlock, copyRows } from './robotread.js';
+import { copyBlock, copyRows, approveBlock } from './robotread.js';
+import { robotFor } from './robot.js';
 
 /* ---------------- possible doubles: the list, "both are real", and undo ---------------- */
 const { pairKey, LIVE } = rules;
@@ -28,8 +29,10 @@ export const adminDoubles = onCall(async (req) => {
   const { sid } = req.data || {};
   await asAdmin(req, sid, { full: true });
   const { open, done, pays } = await openDoubles(sid);
-  // 2.22.0: Claude's suggestions to undo a confirmed copy, for To do > Undo the robot's copies (full admins only, as this call).
-  return { open, done, copies: copyRows(pays), days: rules.DOUBLE_DAYS, secondDays: rules.SECOND_DAYS };
+  // 2.22.0: Claude's suggestions to undo a confirmed copy, for To do > Undo the robot's copies (full admins only, as this call), with
+  // who they were suggested for, so that admin sees them read only.
+  const boss = pays.some((p) => p.robotUndo) ? ((await robotFor(sid)) || {}).email || '' : '';
+  return { open, done, copies: copyRows(pays, boss), days: rules.DOUBLE_DAYS, secondDays: rules.SECOND_DAYS };
 });
 
 /**
@@ -233,6 +236,8 @@ export const COPIES_MAX = 50;
  * the payment it copies. The admin pressing the button is the one who undoes them. Each payment is done on its own, one after the
  * other: one that cannot be undone is reported and the others go on. Before each, in the same transaction: it still has a
  * suggestion not dismissed, it and the payment it copies are confirmed and the same member's (robotread.copyBlock).
+ * Two admins (the owner's decision): the admin Claude suggested it for (the owner it works for) is refused, in the dry run too,
+ * with robotread.FOR_YOU; a different full admin approves (robotread.approveBlock). Plain Undo on one payment is not changed.
  * dryRun: what each would change (undoDry, as adminUndoPayment's dry run), saving nothing.
  * Returns { results: [{ no, ok, bp, copyOf, owes, error, ...dry run }], done, failed }.
  */
@@ -244,13 +249,20 @@ export const adminUndoRobotCopies = onCall(async (req) => {
   if (list.length > COPIES_MAX) fail(`At most ${COPIES_MAX} at a time. Untick some and press again for the rest.`);
   if (!list.every((n) => /^P-\d{4,6}$/.test(n))) fail('Payment numbers look like P-0101.');
   const calls = (await db().collection(`societies/${sid}/calls`).get()).docs.map((d) => ({ id: d.id, ...d.data() }));
+  const boss = ((await robotFor(sid)) || {}).email || '';
   const chain = {}, results = [];
   for (const no of list) {
     try {
       const s = await openCopy(sid, no);
+      const mine = approveBlock(admin.email, s, boss);
+      if (mine) fail(mine);
       if (dryRun) { results.push({ ...(await undoDry(sid, society, no, { chain, calls })), copyOf: s.copyOf }); continue; }
       const oRef = db().doc(`societies/${sid}/payments/${s.copyOf}`);
-      const check = async (tx, p) => { const b = copyBlock(p, (await tx.get(oRef)).data(), p && p.robotUndo && !p.robotUndo.dismissed ? p.robotUndo : null); if (b) fail(b); };
+      const check = async (tx, p) => {
+        const s2 = p && p.robotUndo && !p.robotUndo.dismissed ? p.robotUndo : null;
+        const b = copyBlock(p, (await tx.get(oRef)).data(), s2) || approveBlock(admin.email, s2, boss);
+        if (b) fail(b);
+      };
       const r = await undoPayment(sid, admin, society, { no, reason: s.reason, pair: s.copyOf }, { check, calls });
       results.push({ no, ok: true, bp: s.bp, copyOf: s.copyOf, owes: r.owes });
     } catch (e) {

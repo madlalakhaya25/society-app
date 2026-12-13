@@ -61,7 +61,7 @@
 //       "reason": "Same bank line as P-0101 (3 Dec R75)" }]. line: the bank statement line both were recorded from, bal the balance
 //       after it. reason: up to 160 characters, no names; it becomes the undo reason. A suggestion only: the payment, the money and
 //       the member do not change. A full admin sees it under To do > Undo the robot's copies and undoes the ticked ones in one press
-//       (as themselves, with your reason), or dismisses one. Refused: a payment that is not confirmed or already undone (a waiting
+//       (as themselves, with your reason), or dismisses one. That admin is never the owner you work for: a different admin approves. Refused: a payment that is not confirmed or already undone (a waiting
 //       copy is rejected in Payments by an admin: use note or tell the owner), a copy of a payment that is not confirmed or is another
 //       member's, a line amount that is not the copy's money, one an admin dismissed, and a copy of a payment that is itself
 //       suggested as a copy. You can never undo a payment yourself.

@@ -211,7 +211,8 @@ export const adminRobotDoubleNote = onCall(async (req) => {
  * in Payments by an admin, as always). { no, copyOf, line: { date, amount, bal }, reason }: the copy, the confirmed payment of the
  * same member it copies, the bank line both were recorded from, and why. Kept as robotUndo on the copy, with who and when. A
  * suggestion only: the status, the money, the ledger and the member do not change. A full admin sees it under To do > Undo the
- * robot's copies and undoes it with the normal undo, as themselves, or dismisses it. Refused: a payment that is not confirmed or
+ * robot's copies and undoes it with the normal undo, as themselves, or dismisses it. That admin is never the one Claude acts for
+ * (byEmail; the same two-admin rule as confirming). Refused: a payment that is not confirmed or
  * is already undone, a copy of a payment that is not confirmed or is another member's, a bank line that is not the copy's
  * money, a suggestion an admin already dismissed, and a copy of a payment that is itself suggested as a copy (so the two are
  * never both undone). Sending it again while it is open replaces it (the robot corrects itself).
@@ -221,7 +222,8 @@ export const adminRobotSuggestUndo = onCall(async (req) => {
   const { admin } = await asAdmin(req, sid, { full: true, robot: true });
   const s = cleanUndo({ no, copyOf, line, reason });
   const ref = db().doc(`societies/${sid}/payments/${s.no}`), oRef = db().doc(`societies/${sid}/payments/${s.copyOf}`);
-  const robotUndo = { copyOf: s.copyOf, line: s.line, reason: s.reason, at: new Date(), robot: admin.robot === true, by: admin.name };
+  // byEmail: the admin Claude acts for (asRobot), or the full admin who sent it: they never approve the undo (approveBlock).
+  const robotUndo = { copyOf: s.copyOf, line: s.line, reason: s.reason, at: new Date(), robot: admin.robot === true, by: admin.name, byEmail: admin.email };
   const { p, again } = await db().runTransaction(async (tx) => {
     const [p, o] = (await Promise.all([tx.get(ref), tx.get(oRef)])).map((x) => x.data());
     if (p && p.robotUndo && p.robotUndo.dismissed) fail(`${p.robotUndo.dismissed.by || 'An admin'} already said ${s.no} is not to be undone. Leave it; tell the owner if you are sure.`);

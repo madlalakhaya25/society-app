@@ -76,10 +76,14 @@ test('the robot can never undo, one at a time or from the list; limited admins c
 test('a full admin sees the list, the dry run, then undoes the ticked ones with the normal undo, as themselves', async () => {
   await suggest('P-0022', 'P-0021');
   const list = await B.call('adminDoubles', { sid: SID });
-  assert.deepStrictEqual(list.copies.map((x) => [x.no, x.copyOf, x.block]), [['P-0012', 'P-0011', ''], ['P-0022', 'P-0021', '']]);
+  assert.deepStrictEqual(list.copies.map((x) => [x.no, x.copyOf, x.block, x.byEmail]), [['P-0012', 'P-0011', '', E.s], ['P-0022', 'P-0021', '', E.s]]);
   const dry = await B.call('adminUndoRobotCopies', { sid: SID, nos: ['P-0012', 'P-0030'], dryRun: true });
   assert.deepStrictEqual(dry.results.map((r) => [r.no, r.ok, r.took, r.owes]), [['P-0012', true, 75, []], ['P-0030', false, undefined, undefined]]);
   assert.strictEqual((await doc('payments/P-0012')).status, 'confirmed', 'the dry run saves nothing');
+  // Two admins: the owner Claude acts for cannot approve them (plain Undo on one payment is not changed).
+  const own = await S.call('adminUndoRobotCopies', { sid: SID, nos: ['P-0012'] });
+  assert.deepStrictEqual([own.done, own.results[0].error], [[], 'Claude suggested this on your behalf. A different admin approves it.']);
+  assert.strictEqual((await doc('payments/P-0012')).status, 'confirmed');
   // P-0030 has no suggestion: it is reported and P-0012 is undone anyway.
   const r = await B.call('adminUndoRobotCopies', { sid: SID, nos: ['P-0030', 'P-0012'] });
   assert.deepStrictEqual([r.done, r.failed], [['P-0012'], ['P-0030']]);
