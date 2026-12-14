@@ -623,4 +623,12 @@ export default {
   "Also on another member’s list, so this listing waits {days} days.": "O gape mo lenaaneng la leloko le lengwe, ka jalo go tsenngwa mo go emela malatsi a le {days}.",
   "{name} is supported from {date}. New members are supported {days} days after they join. A death before that date cannot be supported. If you have questions, WhatsApp an admin.": "{name} o tshegediwa go simolola ka {date}. Maloko a masha a tshegediwa malatsi a le {days} morago ga go tsena. Loso lo lo diragetseng pele ga letlha leo ga lo kitla lo tshegediwa. Fa o na le dipotso, kwalela motsamaisi mo WhatsApp.",
   "New members and new people are supported {days} days after they join or are added.": "Maloko a masha le batho ba basha ba tshegediwa malatsi a le {days} morago ga go tsena kana go tsenngwa.",
+  // 2.22.5: a saved sign-in that cannot be used, no connection, and an invite link for another member. DRAFT for first-language review.
+  "Could not load your account. Check your connection and try again.": "Tsebe ya gago ga e a bulega. Leba inthanete ya gago o bo o leka gape.",
+  "Try again": "Leka gape",
+  "This phone is signed in as {bp}. The link is for {link}.": "Mogala ono o tsene jaaka {bp}. Kgolagano ke ya {link}.",
+  "Sign out and use {link}": "Tswa o bo o dirisa {link}",
+  "Stay as {bp}": "Nna o le {bp}",
+  "Your secret code was changed, so this phone was signed out. Please sign in with your new secret code.": "Khoutu ya gago ya sephiri e fetotswe, ka jalo mogala ono o ntshitswe. Tsweetswee tsena ka khoutu ya gago e ntšha ya sephiri.",
+  "Your sign-in on this phone has ended. Please sign in again.": "Go tsena ga gago mo mogaleng ono go fedile. Tsweetswee tsena gape.",
 };

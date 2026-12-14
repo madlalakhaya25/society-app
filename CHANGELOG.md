@@ -2,6 +2,26 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.22.5] - 2026-12-14
+
+**A saved sign-in that no longer works now signs the member out, and an invite link is never ignored.** On 14 December an admin gave a member a new secret code. That ends every "This is my own phone" sign-in made with the old code, but her phones kept it: Home showed the signed-in tiles with no account card, the top button said "My details" instead of her BP number, My details said "You do not have access to that", and both the invite link and the sign-in link opened that same Home, because the phone counted as signed in. The two-admin rules, the holds, the R15,000 limit and how sign-ins end on the server do not change.
+
+### Members
+- When the server refuses the sign-in saved on the phone (a new secret code was given, the invite was sent again, the code was changed on another phone, or the membership ended) or the member record is not there, the phone signs out and shows the normal signed-out Home, or the sign-in when a tile (My details, Pay, My family, Report a death) was tapped. A line says why: "Your secret code was changed, so this phone was signed out. Please sign in with your new secret code." (a "This is my own phone" sign-in), or "Your sign-in on this phone has ended. Please sign in again."
+- No connection (or a problem on our side) while loading the account: the member stays signed in and Home says "Could not load your account. Check your connection and try again." with **Try again**. A tile says the same instead of "You do not have access to that".
+- An invite link (/?bp=…) or the sign-in link (/?bp=…&k=…) opened on a phone that is already signed in is checked with the server first. A sign-in that no longer works is signed out and the link opens as on any phone: the sign-in with the link's BP number filled in, or "Confirm it is you" for the sign-in link. A working sign-in for the same member opens Home, as before. A working sign-in for another member asks: "This phone is signed in as BP-…. The link is for BP-…." with **Sign out and use BP-…** and **Stay as BP-…**.
+- New member text, with isiZulu, isiXhosa, Sesotho and Setswana translations (drafts for a first-language speaker to read).
+
+### Admins
+- Nothing changes on the admin site. After giving a new secret code or sending the invite again, the member's phones that stayed signed in now go to the sign-in on their own; no need to tell the member to clear anything.
+- A super admin viewing a member's page sees it as before (never signed out by this; a link is left alone).
+
+### Notes
+- What the page receives for a refused saved sign-in: app.js `caller` treats a kept sign-in whose `cv` no longer matches (or a member who left) as not signed in, so a read is refused with `permission-denied` "Missing or insufficient permissions.", which backend.js shows as "You do not have access to that…". backend.js signs out only on `unauthenticated`, so the token stayed. Both are unchanged; the page now decides.
+- New `web/member/saved.js` (plain functions): `meTrouble` ('out' for no record, `permission-denied`, `unauthenticated`, `not-found`; 'retry' for `e.network` and anything else), `outReason` (which line), `linkPlan` (what an invite link does), `sameBp`, `tokenClaims`. app.js: `meState` loads the member once for Home, `needMember` (every signed-in tile) and the links, and signs out a refused sign-in (`dropSignIn`, never while viewing as a member); `loadMe` shares a read already on its way; `openInvite`, `inviteWhenSignedIn`, `askOther`.
+- Member page files changed (and saved.js added), so the member site's saved copy is renewed (v43).
+- Tests: tests/unit/savedsignin.test.mjs runs the real api in memory with the page's backend.js: a kept sign-in refused after a new code (permission-denied, the "no access" message, signed out, "Your secret code was changed"), a member who left, another society, a 12-hour sign-in, no record, no connection and a 503 (kept, Try again); every invite-link case; and the page wiring (Home, My details and the tiles, both links). The screens check opens a refused kept sign-in (My details tapped on the way, Home, the invite link and the sign-in link of the same member) and another member's link (asked, then signed out with the BP filled in).
+
 ## [2.22.4] - 2026-12-14
 
 **An undo no longer loses an earlier part payment, and credit finishes a part-paid contribution.** On 13 December a payment undone as a copy had finished a contribution that an earlier payment had already part-paid (R55 of R75). The undo made the whole R75 owed again and the R55 no longer counted. Separately, a member with R15 paid towards a contribution and R65 credit stayed owing and on hold: credit paid a contribution only when it covered the full R75, not the R60 still to pay. The two-admin rules, the holds and the R15,000 limit do not change.

@@ -623,4 +623,12 @@ export default {
   "Also on another member’s list, so this listing waits {days} days.": "Ukwakuluhlu lwelinye ilungu, ngoko olu fakelo lulinda iintsuku {days}.",
   "{name} is supported from {date}. New members are supported {days} days after they join. A death before that date cannot be supported. If you have questions, WhatsApp an admin.": "U-{name} uyaxhaswa ukusukela ngomhla we-{date}. Amalungu amatsha axhaswa emva kweentsuku {days} ejoyinile. Ukusweleka phambi kwaloo mhla akunakuxhaswa. Ukuba unemibuzo, thumelela umlawuli umyalezo kwi-WhatsApp.",
   "New members and new people are supported {days} days after they join or are added.": "Amalungu amatsha nabantu abatsha baxhaswa emva kweentsuku {days} bejoyinile okanye bongeziwe.",
+  // 2.22.5: a saved sign-in that cannot be used, no connection, and an invite link for another member. DRAFT for first-language review.
+  "Could not load your account. Check your connection and try again.": "Iphepha lakho alivulekanga. Khangela i-intanethi yakho uze uzame kwakhona.",
+  "Try again": "Zama kwakhona",
+  "This phone is signed in as {bp}. The link is for {link}.": "Le fowuni ingene njengo-{bp}. Ikhonkco lelika-{link}.",
+  "Sign out and use {link}": "Phuma uze usebenzise u-{link}",
+  "Stay as {bp}": "Hlala ungu-{bp}",
+  "Your secret code was changed, so this phone was signed out. Please sign in with your new secret code.": "Ikhowudi yakho eyimfihlo itshintshiwe, ngoko le fowuni ikhutshiwe. Nceda ungene ngekhowudi yakho entsha eyimfihlo.",
+  "Your sign-in on this phone has ended. Please sign in again.": "Ukungena kwakho kule fowuni kuphelile. Nceda ungene kwakhona.",
 };

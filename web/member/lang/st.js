@@ -623,4 +623,12 @@ export default {
   "Also on another member’s list, so this listing waits {days} days.": "O boetse o le lethathamong la setho se seng, kahoo ho kenngoa hona ho emela matsatsi a {days}.",
   "{name} is supported from {date}. New members are supported {days} days after they join. A death before that date cannot be supported. If you have questions, WhatsApp an admin.": "{name} o tšehetsoa ho tloha ka {date}. Litho tse ncha li tšehetsoa matsatsi a {days} ka mor'a hore li kene. Lefu le etsahetseng pele ho letsatsi leo le ke ke la tšehetsoa. Haeba u na le lipotso, romella motsamaisi molaetsa ka WhatsApp.",
   "New members and new people are supported {days} days after they join or are added.": "Litho tse ncha le batho ba bacha ba tšehetsoa matsatsi a {days} ka mor'a hore ba kene kapa ba kengoe.",
+  // 2.22.5: a saved sign-in that cannot be used, no connection, and an invite link for another member. DRAFT for first-language review.
+  "Could not load your account. Check your connection and try again.": "Leqephe la hao ha lea buleha. Sheba inthanete ea hao ebe u leka hape.",
+  "Try again": "Leka hape",
+  "This phone is signed in as {bp}. The link is for {link}.": "Mohala ona o kene e le {bp}. Lehokela ke la {link}.",
+  "Sign out and use {link}": "Tsoa ebe u sebelisa {link}",
+  "Stay as {bp}": "Lula u le {bp}",
+  "Your secret code was changed, so this phone was signed out. Please sign in with your new secret code.": "Khoutu ea hao ea lekunutu e fetotsoe, kahoo mohala ona o ntšitsoe. Ka kopo kena ka khoutu ea hao e ncha ea lekunutu.",
+  "Your sign-in on this phone has ended. Please sign in again.": "Ho kena ha hao mohaleng ona ho felile. Ka kopo kena hape.",
 };

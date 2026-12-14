@@ -312,6 +312,46 @@ function audit() {
   const linked2 = await lk2.evaluate(() => ({ url: location.search, shown: !document.getElementById('v-link').classList.contains('hide'), bp: document.getElementById('lk-bp').textContent }));
   if (!linked2.shown || linked2.url || linked2.bp !== 'BP-0101') { famBad = true; console.log('SIGN-IN LINK: expected the last-4-digits screen for BP-0101 and a clean address, got ' + JSON.stringify(linked2)); }
   await shot(lk2, 'm-signin-link');
+  // 2.22.5: a kept sign-in the server refuses (BP-0990: a new secret code was given). My details tapped on the way: the sign-in
+  // form with why, never "You do not have access to that", and the saved sign-in is gone.
+  const tokS = 'e30.' + Buffer.from(JSON.stringify({ bp: 'BP-0990', role: 'member', trusted: true })).toString('base64url') + '.s';
+  const staleAt = async (q) => { const pg = await make((t) => { localStorage.setItem('memberToken', JSON.stringify(t)); }, tokS); await pg.goto(`${BASE}/member/index.html${q}`); return pg; };
+  const stState = (pg) => pg.evaluate(() => ({ signin: !document.getElementById('v-signin').classList.contains('hide'), link: !document.getElementById('v-link').classList.contains('hide'),
+    home: !document.getElementById('v-home').classList.contains('hide'), in: document.body.classList.contains('in'), tok: localStorage.getItem('memberToken') || sessionStorage.getItem('memberToken'),
+    why: (document.querySelector('#v-signin .ended') || {}).textContent || '', whyHome: (document.querySelector('#v-home .ended') || {}).textContent || '', whyLink: (document.querySelector('#v-link .ended') || {}).textContent || '',
+    bp: document.getElementById('in-bp').value, lk: document.getElementById('lk-bp').textContent, noAccess: /do not have access/.test(document.body.innerText), url: location.search }));
+  const WHY = 'Your secret code was changed, so this phone was signed out. Please sign in with your new secret code.';
+  const st1 = await staleAt(''); await st1.waitForTimeout(150); await st1.evaluate(() => document.getElementById('mebtn').click()); await st1.waitForTimeout(1800);
+  const s1 = await stState(st1);
+  if (!s1.signin || s1.in || s1.tok || s1.why !== WHY || s1.noAccess) { famBad = true; console.log('STALE SIGN-IN, MY DETAILS: expected the sign-in form with why, signed out, no "no access", got ' + JSON.stringify(s1)); }
+  await shot(st1, 'm-signin-stale');
+  const st2 = await staleAt(''); await st2.waitForTimeout(1800);
+  const s2 = await stState(st2);
+  if (!s2.home || s2.in || s2.tok || s2.whyHome !== WHY) { famBad = true; console.log('STALE SIGN-IN, HOME: expected the signed-out home with why, got ' + JSON.stringify(s2)); }
+  await shot(st2, 'm-home-stale');
+  // The same refused sign-in opening the invite link for the same member (/?bp=0990), and the one-time link (/?bp=0990&k=…).
+  const st3 = await staleAt('?bp=0990'); await st3.waitForTimeout(1800);
+  const s3 = await stState(st3);
+  if (!s3.signin || s3.in || s3.tok || s3.bp !== 'BP-0990' || s3.why !== WHY || s3.url) { famBad = true; console.log('STALE SIGN-IN, INVITE LINK: expected the sign-in with BP-0990 and why, got ' + JSON.stringify(s3)); }
+  const st4 = await staleAt('?bp=0990&k=abcdefghjkmnpqrstuvw'); await st4.waitForTimeout(1800);
+  const s4 = await stState(st4);
+  if (!s4.link || s4.in || s4.tok || s4.lk !== 'BP-0990' || s4.whyLink !== WHY || s4.url) { famBad = true; console.log('STALE SIGN-IN, ONE-TIME LINK: expected the last-4-digits screen for BP-0990 with why, got ' + JSON.stringify(s4)); }
+  await shot(st4, 'm-signin-link-stale');
+  // A working sign-in (BP-0101) and the invite link of another member (BP-0102): asked which one, then "Sign out and use BP-0102".
+  const ob = await make((t) => { sessionStorage.setItem('memberToken', JSON.stringify(t)); }, tok);
+  await ob.goto(`${BASE}/member/index.html?bp=0102`); await ob.waitForTimeout(1200);
+  const o1 = await ob.evaluate(() => ({ shown: !document.getElementById('otherbp').classList.contains('hide'), text: (document.querySelector('#otherbp p') || {}).textContent || '',
+    btns: [...document.querySelectorAll('#otherbp button')].map((b) => b.textContent), in: document.body.classList.contains('in'), url: location.search }));
+  if (!o1.shown || o1.text !== 'This phone is signed in as BP-0101. The link is for BP-0102.' || o1.btns.join('|') !== 'Sign out and use BP-0102|Stay as BP-0101' || !o1.in || o1.url) { famBad = true; console.log('OTHER MEMBER\'S LINK: expected the question with both buttons, still signed in, got ' + JSON.stringify(o1)); }
+  await shot(ob, 'm-home-otherbp');
+  await ob.click('#ob-out'); await ob.waitForTimeout(500);
+  const o2 = await ob.evaluate(() => ({ signin: !document.getElementById('v-signin').classList.contains('hide'), bp: document.getElementById('in-bp').value, tok: sessionStorage.getItem('memberToken') || localStorage.getItem('memberToken'), in: document.body.classList.contains('in') }));
+  if (!o2.signin || o2.bp !== 'BP-0102' || o2.tok || o2.in) { famBad = true; console.log('OTHER MEMBER\'S LINK, SIGN OUT: expected the sign-in with BP-0102 and signed out, got ' + JSON.stringify(o2)); }
+  // The link of the member already signed in: Home as before, nothing asked.
+  const same = await make((t) => { sessionStorage.setItem('memberToken', JSON.stringify(t)); }, tok);
+  await same.goto(`${BASE}/member/index.html?bp=0101`); await same.waitForTimeout(1200);
+  const o3 = await same.evaluate(() => ({ asked: !document.getElementById('otherbp').classList.contains('hide'), in: document.body.classList.contains('in'), card: !!document.querySelector('#acct #okcard') }));
+  if (o3.asked || !o3.in || !o3.card) { famBad = true; console.log('OWN LINK: expected Home signed in with the card and no question, got ' + JSON.stringify(o3)); }
   // A member on hold (fee paid, family listed) must be told support is on hold, never "fully active".
   const tokH = 'e30.' + Buffer.from(JSON.stringify({ bp: 'BP-0105', role: 'member' })).toString('base64url') + '.s';
   const hm = await make((t) => { sessionStorage.setItem('memberToken', JSON.stringify(t)); }, tokH);
