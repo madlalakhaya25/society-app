@@ -44,6 +44,10 @@
   <!-- 2.11.0: signed in, the title says hello, then ONE card says what to do (what is owed, or all paid), then the admins' notice
        and five tiles. Signed out it is as before. body.in (set in renderAcct) shows the .only-in parts and hides the .only-out ones. -->
   <h1 tabindex="-1" id="home-h">How can we help?</h1>
+  <!-- 2.22.5: why this phone was signed out (filled in by app.js endedLine; empty, it is hidden) -->
+  <div class="msg warn ended" role="status"></div>
+  <!-- 2.22.5: an invite link for another member opened on a phone signed in as someone else (app.js askOther) -->
+  <div class="msg warn hide" id="otherbp" role="alert"></div>
   <div class="langrow hide" id="langrow"><label for="lang">Language · Ulimi · Puo</label><select id="lang"></select></div>
   <div class="msg note hide" id="outbox" role="status"></div>
   <p class="lead only-out">Choose what you want to do.</p>
@@ -87,6 +91,7 @@
   <h1 tabindex="-1">Find your membership</h1>
   <p class="lead">Use the main member’s cellphone number, or the next of kin’s if the main member has passed away.</p>
   <div class="msg kept hide" id="in-kept"><span>Welcome back, <b id="in-kept-bp"></b>. Just enter your secret code.</span><button class="link inl" type="button" id="in-notme">Not you?</button></div>
+  <div class="msg warn ended" role="status"></div>
   <div class="field" id="f-bp">
     <label for="in-bp">BP number</label>
     <p class="hint" id="in-bp-h">Just the number is fine, e.g. 123</p>
@@ -116,6 +121,7 @@
   <p class="prog">Sign in</p>
   <h1 tabindex="-1">Confirm it is you</h1>
   <p class="lead">Type the last 4 digits of your cellphone number to continue.</p>
+  <div class="msg warn ended" role="status"></div>
   <p class="receipt" id="lk-bp"></p>
   <div class="field"><label for="lk-last">Last 4 digits of your cellphone number</label><input id="lk-last" type="text" inputmode="numeric" maxlength="4" autocomplete="off"></div>
   <label class="check"><input type="checkbox" id="lk-keep"><span>This is my own phone<br><small class="muted">Stay signed in for 6 months</small></span></label>

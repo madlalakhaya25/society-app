@@ -9,6 +9,7 @@ import { LANGS, startLang, setLang, watch, getLang, locale, toEnglish, t } from 
 import { planFor, defaultItems, quickSteps } from './money.js';
 import { listNameParts, nameCase } from './names.js';
 import { waitOn, waitFor, waitStop, mainEntry, WAIT_DAYS } from './waiting.js';
+import { meTrouble, linkPlan, outReason } from './saved.js';
 // An amount for a sentence that already says "R{amount}": "1 500" (the same format as everywhere, rand in fmt.js).
 const num = (n) => rand(n).replace('R', '');
 
@@ -167,9 +168,42 @@ if (member.viewing) {
 }
 $('signout').onclick = () => {
   if (member.viewing) return stopViewing();
-  member.signOut(); ME = null; ACCT = null; NEXT = 'home';
+  dropSignIn();
   renderAcct(); show('home');
 };
+/** Sign out on this phone and forget what was loaded for the member (Sign out, and a saved sign-in that cannot be used). */
+function dropSignIn() {
+  member.signOut(); ME = null; ACCT = null; MYREQ = null; NEXT = 'home';
+  $('otherbp').classList.add('hide');
+}
+/**
+ * Load the signed-in member (2.22.5): 'none' (not signed in), 'ok', 'out' or 'retry' (saved.js meTrouble). 'out': the record is
+ * not there or the server refuses this saved sign-in (the half signed-in home of 14 December), so the phone is signed out here.
+ * A super admin viewing a member is never signed out here: the page shows that the viewing has ended, as before.
+ */
+async function meState() {
+  const tok = member.token;
+  if (!tok) return 'none';
+  let err = null;
+  try { if (!ME) await loadMe(); } catch (e) { err = e; }
+  if (ME) return 'ok';
+  const st = meTrouble(err);
+  if (st === 'out' && !member.viewing) { dropSignIn(); endedLine(outReason(tok, err)); }
+  return st;
+}
+/** One line on Home, the sign-in and the link screen saying why this phone was signed out ('' clears it: .msg:empty is hidden). */
+function endedLine(why) {
+  const text = why === 'code' ? t('Your secret code was changed, so this phone was signed out. Please sign in with your new secret code.')
+    : why === 'ended' ? t('Your sign-in on this phone has ended. Please sign in again.') : '';
+  document.querySelectorAll('.ended').forEach((e) => { e.textContent = text; });
+}
+/** No connection while loading the account: say so with Try again, and keep the sign-in (never sign out an offline member). */
+function acctRetry(box) {
+  box.innerHTML = `<p class="msg warn">${esc(t('Could not load your account. Check your connection and try again.'))}</p>`
+    + `<button class="btn btn2" type="button" id="acct-retry">${esc(t('Try again'))}</button>`;
+  $('acct-retry').onclick = () => renderAcct();
+  box.classList.remove('hide');
+}
 /** Home's title: "Sawubona, Nomsa" for a signed-in member (2.11.0: the greeting is the title), else "How can we help?". */
 function homeTitle() {
   const first = member.token && ME ? String(ME.name || '').trim().split(/\s+/)[0] : '';
@@ -185,11 +219,11 @@ async function renderAcct() {
   $('langrow').classList.toggle('hide', !LANGUAGE_PICKER || signed); // signed in, the language is under My details
   homeTitle();
   if (!signed) { box.classList.add('hide'); $('notice').classList.add('hide'); nudge('tile-family', 0); $('tile-pay').classList.remove('main'); return; }
-  try {
-    if (!ME) await loadMe();
-    if (!ME) { box.classList.add('hide'); return; }
-    await loadAcct();
-  } catch { box.classList.add('hide'); return; }
+  // A saved sign-in that cannot be used is signed out and Home is shown signed out; no connection: Try again (2.22.5).
+  const st = await meState();
+  if (st === 'none' || (st === 'out' && !member.viewing)) return renderAcct();
+  if (st !== 'ok') { if (st === 'retry' && !member.viewing) acctRetry(box); else box.classList.add('hide'); return; }
+  try { await loadAcct(); } catch (e) { if (meTrouble(e) === 'retry' && !member.viewing) acctRetry(box); else box.classList.add('hide'); return; }
   homeTitle();
   $('mebtn').textContent = ME.bp;
   const s = homeState();
@@ -364,15 +398,18 @@ function paintLookPicker() {
 applyLook();
 function setName(n) { $('sname').textContent = n; document.title = n; document.querySelectorAll('.socname').forEach((e) => { e.textContent = n; }); }
 if (SOCIETY_NAME) setName(SOCIETY_NAME);
+let MELOAD = null; // the read in progress: Home and an invite link opened at the same time share it (2.22.5)
 async function loadMe() {
   const bp = member.bp;
   if (!bp) return null;
+  if (MELOAD) return MELOAD;
   busy(true);
-  try {
+  MELOAD = (async () => {
     await loadSociety();
     ME = (await getDoc(doc(db, `societies/${SID}/members/${bp}`))).data() || null;
     return ME;
-  } finally { busy(false); }
+  })().finally(() => { MELOAD = null; busy(false); });
+  return MELOAD;
 }
 const popiaOk = () => !!(ME && ME.popia && ME.popia.version === (SOC.popiaVersion || '1') && (!SOC.rulesVersion || (ME.rules && ME.rules.version === SOC.rulesVersion)));
 
@@ -381,8 +418,11 @@ async function needMember(v) {
   NEXT = v;
   if (member.viewing && !member.token) return viewEnded();
   if (!member.token) { $('si-step').textContent = v === 'report' ? 'Step 1 of 2' : 'Sign in'; show('signin'); if (!$('in-kept').classList.contains('hide')) setTimeout(() => $('in-code').focus(), 50); return; }
-  if (!ME) await loadMe();
-  if (!ME) { if (member.viewing) return viewEnded(); member.signOut(); return show('signin'); }
+  // 2.22.5: a saved sign-in the server refuses (or with no record) signs out and shows the sign-in, never "You do not have access
+  // to that" on the half signed-in home; with no connection the member is told to try again and stays signed in.
+  const st = await meState();
+  if (st === 'retry') throw new Error(t('Could not load your account. Check your connection and try again.'));
+  if (!ME) { if (member.viewing) return viewEnded(); renderAcct(); return needMember(v); }
   if (!popiaOk() && !member.viewing) return show('popia'); // a super admin viewing the page sees it as it is, without accepting for the member
   return open(v);
 }
@@ -418,7 +458,7 @@ $('b-signin').onclick = async () => {
     const own = $('in-keep').checked; // "This is my own phone": stay signed in for 6 months
     const r = await run('memberSignIn', { sid: SID, bp: $('in-bp').value, cell: $('in-cell').value, code: $('in-code').value, ...(own ? { trusted: true } : {}) }, t('Signing in…'));
     member.set(r.token, own); // otherwise kept only until this tab closes (shared phones)
-    keepDetails();
+    keepDetails(); endedLine('');
     $('in-code').value = ''; $('in-code').type = 'password'; $('in-code-show').textContent = 'Show';
     ME = null; await needMember(NEXT);
   } catch (e) { fail('e-signin', e); offerHelp(); }
@@ -457,7 +497,7 @@ $('b-link').onclick = async () => {
   try {
     const own = $('lk-keep').checked;
     const r = await run('memberLinkSignIn', { sid: SID, bp: LINK.bp, k: LINK.k, last4, ...(own ? { trusted: true } : {}) }, t('Signing in…'));
-    member.set(r.token, own); $('lk-last').value = ''; LINK = null; ME = null; await needMember('home');
+    member.set(r.token, own); endedLine(''); $('lk-last').value = ''; LINK = null; ME = null; await needMember('home');
   } catch (e) { fail('e-link', e); }
 };
 $('b-newcode').onclick = async () => {
@@ -1219,12 +1259,39 @@ loadSociety().catch(() => {});
 renderAcct();
 
 /* An invite link carries only the BP number (/?bp=0101): fill it in, show the sign-in screen, and take it out of the address bar. */
+/** The link's sign-in: the last-4-digits screen with the one-time link (k), else the sign-in screen with the BP number filled in. */
+function openInvite(bp, k) {
+  if (k) { LINK = { bp, k }; $('lk-bp').textContent = bp; $('in-bp').value = bp; keptMode(false); show('link'); return; }
+  keptMode(false); $('in-bp').value = bp; $('in-cell').value = ''; $('in-keep').checked = false; needMember('home').catch((e) => alertBox(e));
+}
+/**
+ * 2.22.5: an invite link opened on a phone that is already signed in is no longer ignored. A saved sign-in that cannot be used is
+ * signed out (meState) and the link opens as on any phone; the link's own member opens Home as before; another member's working
+ * sign-in asks which one to use (saved.js linkPlan).
+ */
+async function inviteWhenSignedIn(bp, k) {
+  const as = member.bp, plan = linkPlan({ link: bp, k, signedAs: as, state: await meState() });
+  if (plan === 'link' || plan === 'signin') openInvite(bp, k);
+  else if (plan === 'ask') askOther(as, bp, k);
+}
+/** "This phone is signed in as BP-0101. The link is for BP-0102." with Sign out and use BP-0102 / Stay as BP-0101. */
+function askOther(as, bp, k) {
+  const box = $('otherbp');
+  box.innerHTML = `<p>${esc(t('This phone is signed in as {bp}. The link is for {link}.', { bp: as, link: bp }))}</p>`
+    + `<button class="btn" type="button" id="ob-out">${esc(t('Sign out and use {link}', { link: bp }))}</button>`
+    + `<button class="btn btn2" type="button" id="ob-stay">${esc(t('Stay as {bp}', { bp: as }))}</button>`;
+  $('ob-out').onclick = () => { dropSignIn(); renderAcct(); openInvite(bp, k); };
+  $('ob-stay').onclick = () => box.classList.add('hide');
+  box.classList.remove('hide');
+  if (!$('v-home').classList.contains('hide')) box.scrollIntoView({ block: 'center' });
+}
 try {
   const params = new URLSearchParams(location.search), q = params.get('bp');
   if (q !== null) {
-    const n = q.replace(/\D/g, '').slice(0, 6), k = String(params.get('k') || '');
-    if (n && /^[a-z0-9]{10,40}$/.test(k) && !member.token) { LINK = { bp: 'BP-' + n.padStart(4, '0'), k }; $('lk-bp').textContent = LINK.bp; $('in-bp').value = LINK.bp; keptMode(false); show('link'); }
-    else if (n && !member.token) { keptMode(false); $('in-bp').value = 'BP-' + n.padStart(4, '0'); $('in-cell').value = ''; $('in-keep').checked = false; needMember('home'); }
+    const n = q.replace(/\D/g, '').slice(0, 6), k0 = String(params.get('k') || ''), k = /^[a-z0-9]{10,40}$/.test(k0) ? k0 : '';
+    const bp = 'BP-' + n.padStart(4, '0');
+    if (n && !member.token) openInvite(bp, k);
+    else if (n && !member.viewing) inviteWhenSignedIn(bp, k).catch(() => {}); // a super admin viewing a member: the link is left alone, as before
     params.delete('bp'); params.delete('k'); const rest = params.toString();
     history.replaceState(null, '', location.pathname + (rest ? '?' + rest : '') + location.hash);
   }

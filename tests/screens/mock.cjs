@@ -10,10 +10,18 @@ function read(q) {
   return { docs: rows.slice(0, q.limit || 1000) };
 }
 const memberActions = { memberSignIn: { token: 'x' }, requestStatus: { no: 'C-0007', status: 'pending', person: 'Sipho Zulu' } };
+// 2.22.5: a kept sign-in the server no longer accepts (a new secret code was given since): every read is refused as lib/reads.js
+// refuses it, a little late so a tile can be tapped on the way. BP-0990 is made up and is not in the fixture.
+const STALE = 'BP-0990';
+const tokenBp = (route) => { try { return JSON.parse(Buffer.from(String(route.request().headers()['x-member-token'] || '').split('.')[1], 'base64url').toString()).bp || ''; } catch (e) { return ''; } };
 module.exports = async function handle(route, log) {
   const body = JSON.parse(route.request().postData() || '{}');
   const { fn, data } = body;
   let result;
+  if (fn === 'read' && tokenBp(route) === STALE) {
+    await new Promise((ok) => setTimeout(ok, 800));
+    return route.fulfill({ status: 403, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, body: JSON.stringify({ error: { code: 'permission-denied', message: 'Missing or insufficient permissions.' } }) });
+  }
   if (fn === 'read') result = read(data);
   else if (fn in actions) result = typeof actions[fn] === 'function' ? await actions[fn](data || {}) : actions[fn];
   else if (fn in memberActions) result = memberActions[fn];

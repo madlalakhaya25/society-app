@@ -623,4 +623,12 @@ export default {
   "Also on another member’s list, so this listing waits {days} days.": "Usohlwini lwelinye ilungu futhi, ngakho lokhu kufakwa kulinda izinsuku {days}.",
   "{name} is supported from {date}. New members are supported {days} days after they join. A death before that date cannot be supported. If you have questions, WhatsApp an admin.": "U-{name} uyasekelwa kusukela ngo-{date}. Amalungu amasha asekelwa ngemuva kwezinsuku {days} ejoyinile. Ukufa okwenzeke ngaphambi kwalolo suku akunakusekelwa. Uma unemibuzo, bhalela umphathi ku-WhatsApp.",
   "New members and new people are supported {days} days after they join or are added.": "Amalungu amasha nabantu abasha basekelwa ngemuva kwezinsuku {days} bejoyinile noma bengeziwe.",
+  // 2.22.5: a saved sign-in that cannot be used, no connection, and an invite link for another member. DRAFT for first-language review.
+  "Could not load your account. Check your connection and try again.": "Ikhasi lakho alivulekanga. Hlola i-inthanethi yakho bese uzama futhi.",
+  "Try again": "Zama futhi",
+  "This phone is signed in as {bp}. The link is for {link}.": "Le foni ingene njengo-{bp}. Isixhumanisi esika-{link}.",
+  "Sign out and use {link}": "Phuma bese usebenzisa u-{link}",
+  "Stay as {bp}": "Hlala ungu-{bp}",
+  "Your secret code was changed, so this phone was signed out. Please sign in with your new secret code.": "Ikhodi yakho eyimfihlo ishintshiwe, ngakho le foni ikhishiwe. Sicela ungene ngekhodi yakho entsha eyimfihlo.",
+  "Your sign-in on this phone has ended. Please sign in again.": "Ukungena kwakho kule foni kuphelile. Sicela ungene futhi.",
 };
