@@ -459,7 +459,7 @@ export default {
   "An admin recorded it for you": "Motsamaisi o e kentse lebitsong la hao",
   "There is nothing to pay right now.": "Ha ho letho le lokelang ho patoa hona joale.",
   "Your family’s support is still on hold. We have your payment. Once it is checked, support is back from {date}. There is a 48-hour gap after a payment reaches us. A death before then cannot be supported.": "Tšehetso ea lelapa la hao e ntse e emisitsoe. Re fumane tefo ea hao. Ha e se e hlahlobiloe, tšehetso e khutla ho tloha ka {date}. Ho na le nako ea ho leta ea lihora tse 48 ka mor'a hore tefo e fihle ho rona. Lefu le etsahetseng pele ho moo le ke ke la tšehetsoa.",
-  "Thank you for paying. Your family’s support is back from {date}. There is a 48-hour gap after a payment reaches us. A death before then cannot be supported.": "Re a leboha ha u lefile. Tšehetso ea lelapa la hao e khutla ho tloha ka {date}. Ho na le nako ea ho leta ea lihora tse 48 ka mor'a hore tefo e fihle ho rona. Lefu le etsahetseng pele ho moo le ke ke la tšehetsoa.",
+  "Thank you for paying. Your family’s support is back from {date}. There is a 48-hour gap after a payment reaches us. A death before then cannot be supported.": "Re a leboha ha u patetse. Tšehetso ea lelapa la hao e khutla ho tloha ka {date}. Ho na le nako ea ho leta ea lihora tse 48 ka mor'a hore tefo e fihle ho rona. Lefu le etsahetseng pele ho moo le ke ke la tšehetsoa.",
   // Payments pay the oldest contribution first, named after the person (1.53.1)
   "R{amount} for the late {name} ({id})": "R{amount} ka lebaka la lefu la {name} ({id})",
   "R{amount} towards the late {name} ({id}): R{rest} still to pay": "R{amount} e lebisitsoe lefung la {name} ({id}): ho sa setse R{rest}",
