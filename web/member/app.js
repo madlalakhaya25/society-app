@@ -7,6 +7,9 @@ import { applyLook, setSocietyLook, chooseLook, hasOwnLook, lookPicker, icon, bi
 import { fmtDay, fmtWhen, rand } from './fmt.js';
 import { LANGS, startLang, setLang, watch, getLang, locale, toEnglish, t } from './i18n.js';
 import { planFor, defaultItems, quickSteps } from './money.js';
+import { listNameParts, nameCase } from './names.js';
+import { waitOn, waitFor, waitStop, mainEntry, WAIT_DAYS } from './waiting.js';
+import { meTrouble, linkPlan, outReason } from './saved.js';
 // An amount for a sentence that already says "R{amount}": "1 500" (the same format as everywhere, rand in fmt.js).
 const num = (n) => rand(n).replace('R', '');
 
@@ -74,13 +77,15 @@ function fail(boxId, e) {
 }
 function today() { return new Date(Date.now() + 2 * 36e5).toISOString().slice(0, 10); }
 function rid() { return Math.random().toString(36).slice(2) + Date.now().toString(36); }
-function mask(name) { // "Sipho Mokoena" -> "Sipho M." so a shoulder-glance shows less
-  const p = String(name || '').trim().split(/\s+/); return p.length > 1 ? `${p[0]} ${p[p.length - 1][0]}.` : p[0] || '';
+function mask(name) { // "Sipho Mokoena" -> "Sipho M." so a shoulder-glance shows less; 2.20.2: "SIPHO MOKOENA" too (nameCase)
+  const p = nameCase(name).split(' '); return p.length > 1 ? `${p[0]} ${p[p.length - 1][0]}.` : p[0] || '';
 }
 /* Photo or PDF: "Take a photo" and "Choose from phone" fill the same slot per form. */
 const PICK = {};
-document.querySelectorAll('[data-pick]').forEach((b) => { b.onclick = () => $(b.dataset.pick).click(); });
-for (const pre of ['pay', 'rep']) for (const id of [pre + '-cam', pre + '-file']) {
+// Report a death (2.18.0): the certificate is added only after "I checked: the names on the certificate are the same".
+document.querySelectorAll('[data-pick]').forEach((b) => { b.onclick = () => { if (/^rep-/.test(b.dataset.pick) && !namesTicked()) return; $(b.dataset.pick).click(); }; });
+// 'bank' (2.20.0): the optional bank confirmation letter on Report a death, step 3.
+for (const pre of ['pay', 'rep', 'bank']) for (const id of [pre + '-cam', pre + '-file']) {
   $(id).onchange = () => {
     const f = $(id).files && $(id).files[0]; if (!f) return;
     $(id).value = ''; if (pre === 'pay') SHARED = null; usePick(pre, f);
@@ -163,9 +168,42 @@ if (member.viewing) {
 }
 $('signout').onclick = () => {
   if (member.viewing) return stopViewing();
-  member.signOut(); ME = null; ACCT = null; NEXT = 'home';
+  dropSignIn();
   renderAcct(); show('home');
 };
+/** Sign out on this phone and forget what was loaded for the member (Sign out, and a saved sign-in that cannot be used). */
+function dropSignIn() {
+  member.signOut(); ME = null; ACCT = null; MYREQ = null; NEXT = 'home';
+  $('otherbp').classList.add('hide');
+}
+/**
+ * Load the signed-in member (2.22.5): 'none' (not signed in), 'ok', 'out' or 'retry' (saved.js meTrouble). 'out': the record is
+ * not there or the server refuses this saved sign-in (the half signed-in home of 14 December), so the phone is signed out here.
+ * A super admin viewing a member is never signed out here: the page shows that the viewing has ended, as before.
+ */
+async function meState() {
+  const tok = member.token;
+  if (!tok) return 'none';
+  let err = null;
+  try { if (!ME) await loadMe(); } catch (e) { err = e; }
+  if (ME) return 'ok';
+  const st = meTrouble(err);
+  if (st === 'out' && !member.viewing) { dropSignIn(); endedLine(outReason(tok, err)); }
+  return st;
+}
+/** One line on Home, the sign-in and the link screen saying why this phone was signed out ('' clears it: .msg:empty is hidden). */
+function endedLine(why) {
+  const text = why === 'code' ? t('Your secret code was changed, so this phone was signed out. Please sign in with your new secret code.')
+    : why === 'ended' ? t('Your sign-in on this phone has ended. Please sign in again.') : '';
+  document.querySelectorAll('.ended').forEach((e) => { e.textContent = text; });
+}
+/** No connection while loading the account: say so with Try again, and keep the sign-in (never sign out an offline member). */
+function acctRetry(box) {
+  box.innerHTML = `<p class="msg warn">${esc(t('Could not load your account. Check your connection and try again.'))}</p>`
+    + `<button class="btn btn2" type="button" id="acct-retry">${esc(t('Try again'))}</button>`;
+  $('acct-retry').onclick = () => renderAcct();
+  box.classList.remove('hide');
+}
 /** Home's title: "Sawubona, Nomsa" for a signed-in member (2.11.0: the greeting is the title), else "How can we help?". */
 function homeTitle() {
   const first = member.token && ME ? String(ME.name || '').trim().split(/\s+/)[0] : '';
@@ -181,15 +219,16 @@ async function renderAcct() {
   $('langrow').classList.toggle('hide', !LANGUAGE_PICKER || signed); // signed in, the language is under My details
   homeTitle();
   if (!signed) { box.classList.add('hide'); $('notice').classList.add('hide'); nudge('tile-family', 0); $('tile-pay').classList.remove('main'); return; }
-  try {
-    if (!ME) await loadMe();
-    if (!ME) { box.classList.add('hide'); return; }
-    await loadAcct();
-  } catch { box.classList.add('hide'); return; }
+  // A saved sign-in that cannot be used is signed out and Home is shown signed out; no connection: Try again (2.22.5).
+  const st = await meState();
+  if (st === 'none' || (st === 'out' && !member.viewing)) return renderAcct();
+  if (st !== 'ok') { if (st === 'retry' && !member.viewing) acctRetry(box); else box.classList.add('hide'); return; }
+  try { await loadAcct(); } catch (e) { if (meTrouble(e) === 'retry' && !member.viewing) acctRetry(box); else box.classList.add('hide'); return; }
   homeTitle();
   $('mebtn').textContent = ME.bp;
   const s = homeState();
-  box.innerHTML = homeCard(s) + checklist(s);
+  box.innerHTML = homeCard(s) + '<div id="homehold"></div>' + checklist(s);
+  paintHomeHold();
   $('tile-pay').classList.toggle('main', s.owed.length > 0); // something is owed: Pay stands out
   nudge('tile-family', s.live ? 0 : '!');
   renderNotice();
@@ -279,6 +318,31 @@ function homeCard(s) {
   if (need.length) return `<div class="st todo">${esc(t('To be fully active: {things}.', { things: need.map((x) => t(x)).join(' ' + t('and') + ' ') }))}${extra}</div>`;
   return `<div class="okcard" id="okcard"><p class="big">${icon('check')}<span>${esc(t('All paid. Your family is supported.'))}</span></p>${payLine ? `<p>${payLine}</p>` : ''}${ahead ? `<p>${esc(ahead)}</p>` : ''}</div>`;
 }
+/**
+ * This member's own requests as memberRequests sent them (only theirs, only safe fields), kept for 2 minutes so Home does not ask
+ * the server on every visit (members are on low data). Report a death always asks again.
+ */
+let MYREQ = null;
+async function myRequests(fresh) {
+  if (!fresh && MYREQ && MYREQ.bp === ME.bp && Date.now() - MYREQ.at < 2 * 60e3) return MYREQ.list;
+  const list = (await call('memberRequests', {})).requests || [];
+  MYREQ = { at: Date.now(), bp: ME.bp, list };
+  return list;
+}
+/**
+ * Home (2.18.0): while one of the member's requests is on a name hold, one gold line under the money card, and "See my request"
+ * (Report a death, where Your requests is at the top). Asked only when the member has reported a death (a request number on the
+ * main member or someone on the list); no signal: nothing is shown.
+ */
+async function paintHomeHold() {
+  if (!$('homehold') || !ME) return;
+  if (!ME.mainRequestNo && !(ME.family || []).some((p) => p.requestNo)) return;
+  let list = []; try { list = await myRequests(); } catch { return; }
+  const held = list.filter((r) => r.status === 'pending' && r.why === 'name-hold'), box = $('homehold');
+  if (!box || !held.length) return;
+  box.innerHTML = held.map((r) => `<div class="msg warn homehold"><span class="mh">${esc(t('Request {no}: names being checked', { no: r.no }))}</span>${esc(t('For the late {name}. An admin will phone you soon.', { name: mask(r.listName || r.person).replace(/\.$/, '') }))}</div>`).join('')
+    + `<button class="btn btn2 homehold-go" type="button" data-go="report">${esc(t('See my request'))}</button>`;
+}
 /** The account checklist: a row only while something is missing (the registration fee, the family list). */
 function checklist(s) {
   const row = (ok, label, text) => `<div class="ar ${ok ? 'yes' : 'todo'}"><span class="ai">${icon(ok ? 'check' : 'warn')}</span><span class="al">${esc(t(label))}</span><b>${esc(t(text))}</b></div>`;
@@ -334,15 +398,18 @@ function paintLookPicker() {
 applyLook();
 function setName(n) { $('sname').textContent = n; document.title = n; document.querySelectorAll('.socname').forEach((e) => { e.textContent = n; }); }
 if (SOCIETY_NAME) setName(SOCIETY_NAME);
+let MELOAD = null; // the read in progress: Home and an invite link opened at the same time share it (2.22.5)
 async function loadMe() {
   const bp = member.bp;
   if (!bp) return null;
+  if (MELOAD) return MELOAD;
   busy(true);
-  try {
+  MELOAD = (async () => {
     await loadSociety();
     ME = (await getDoc(doc(db, `societies/${SID}/members/${bp}`))).data() || null;
     return ME;
-  } finally { busy(false); }
+  })().finally(() => { MELOAD = null; busy(false); });
+  return MELOAD;
 }
 const popiaOk = () => !!(ME && ME.popia && ME.popia.version === (SOC.popiaVersion || '1') && (!SOC.rulesVersion || (ME.rules && ME.rules.version === SOC.rulesVersion)));
 
@@ -351,8 +418,11 @@ async function needMember(v) {
   NEXT = v;
   if (member.viewing && !member.token) return viewEnded();
   if (!member.token) { $('si-step').textContent = v === 'report' ? 'Step 1 of 2' : 'Sign in'; show('signin'); if (!$('in-kept').classList.contains('hide')) setTimeout(() => $('in-code').focus(), 50); return; }
-  if (!ME) await loadMe();
-  if (!ME) { if (member.viewing) return viewEnded(); member.signOut(); return show('signin'); }
+  // 2.22.5: a saved sign-in the server refuses (or with no record) signs out and shows the sign-in, never "You do not have access
+  // to that" on the half signed-in home; with no connection the member is told to try again and stays signed in.
+  const st = await meState();
+  if (st === 'retry') throw new Error(t('Could not load your account. Check your connection and try again.'));
+  if (!ME) { if (member.viewing) return viewEnded(); renderAcct(); return needMember(v); }
   if (!popiaOk() && !member.viewing) return show('popia'); // a super admin viewing the page sees it as it is, without accepting for the member
   return open(v);
 }
@@ -388,7 +458,7 @@ $('b-signin').onclick = async () => {
     const own = $('in-keep').checked; // "This is my own phone": stay signed in for 6 months
     const r = await run('memberSignIn', { sid: SID, bp: $('in-bp').value, cell: $('in-cell').value, code: $('in-code').value, ...(own ? { trusted: true } : {}) }, t('Signing in…'));
     member.set(r.token, own); // otherwise kept only until this tab closes (shared phones)
-    keepDetails();
+    keepDetails(); endedLine('');
     $('in-code').value = ''; $('in-code').type = 'password'; $('in-code-show').textContent = 'Show';
     ME = null; await needMember(NEXT);
   } catch (e) { fail('e-signin', e); offerHelp(); }
@@ -427,7 +497,7 @@ $('b-link').onclick = async () => {
   try {
     const own = $('lk-keep').checked;
     const r = await run('memberLinkSignIn', { sid: SID, bp: LINK.bp, k: LINK.k, last4, ...(own ? { trusted: true } : {}) }, t('Signing in…'));
-    member.set(r.token, own); $('lk-last').value = ''; LINK = null; ME = null; await needMember('home');
+    member.set(r.token, own); endedLine(''); $('lk-last').value = ''; LINK = null; ME = null; await needMember('home');
   } catch (e) { fail('e-link', e); }
 };
 $('b-newcode').onclick = async () => {
@@ -459,8 +529,27 @@ function renderFamily() {
   fc.textContent = !liveN ? '' : left ? (left === 1 ? t('{n} of 14 people on your list. 1 place left.', { n: liveN }) : t('{n} of 14 people on your list. {left} places left.', { n: liveN, left })) : t('Your list is full: 14 people.');
   fc.classList.toggle('hide', !liveN); fc.classList.toggle('full', !left);
   renderFamilyForm();
-  $('fam-list').innerHTML = people.map((p) => `<li><div class="n">${esc(mask(p.name))}${p.requestNo ? '<span class="tag">Request ' + esc(p.requestNo) + '</span>' : ''}</div><div class="r">${esc(p.role === 'next-of-kin' ? 'Next of kin' : p.role === 'Main member' ? 'Main member' : 'Dependant')}${p.relationship ? ' · ' + esc(p.relationship) : ''}</div></li>`).join('')
-    + (people.length === 1 ? '<li><div class="r">Only the main member can be supported until the family list is registered.</div></li>' : '');
+  $('fam-list').innerHTML = people.map((p) => `<li><div class="n">${esc(mask(p.name))}${p.requestNo ? '<span class="tag">Request ' + esc(p.requestNo) + '</span>' : ''}</div><div class="r">${esc(p.role === 'next-of-kin' ? 'Next of kin · supported' : p.role === 'Main member' ? 'Main member' : 'Dependant')}${p.relationship ? ' · ' + esc(p.relationship) : ''}</div>${waitTag(p)}</li>`).join('')
+    + (people.length === 1 ? '<li><div class="r">Only the main member can be supported until the family list is registered.</div></li>' : '')
+    + (people.some((p) => waitDay(p)) ? `<li><div class="r">${esc(t(waitDay(people[0]) ? 'New members and new people are supported {days} days after they join or are added.' : 'New people are supported {days} days after they are added.', { days: WAIT_DAYS }))}</div></li>` : '');
+}
+/**
+ * The waiting period (2.21.0, waiting.js: the same rule as the server): the day a person still waiting is supported from, or ''.
+ * The main member waits too when they joined (or came back) on or after the start date (mainEntry). Never a person who passed away.
+ */
+const isMain = (p) => !!p && (p.role === 'Main member' || p.id === 'main');
+function waitDay(p) {
+  if (!p || p.deceasedAt) return '';
+  const w = waitFor(isMain(p) ? mainEntry(ME) : p, waitOn(SOC));
+  return w.waiting ? w.from : '';
+}
+// The same person on another member's list (p.alsoOn, 2.21.0): this listing waits from its own date. Which member is never shown.
+const waitTag = (p) => (waitDay(p) ? `<div class="r"><span class="tag">${esc(t('Supported from {date}', { date: shortDay(waitDay(p)) }))}</span></div>${p.alsoOn ? `<div class="r">${esc(t('Also on another member’s list, so this listing waits {days} days.', { days: WAIT_DAYS }))}</div>` : ''}` : '');
+/** Why a death on this day cannot be reported for this person (the waiting period), in the member's language, or ''. */
+function waitWhy(p, dod) {
+  const from = p ? waitStop(isMain(p) ? mainEntry(ME) : p, dod, waitOn(SOC)) : '';
+  if (from && isMain(p)) return t('{name} is supported from {date}. New members are supported {days} days after they join. A death before that date cannot be supported. If you have questions, WhatsApp an admin.', { name: nameCase(p.name), date: shortDay(from), days: WAIT_DAYS });
+  return from ? t('{name} is supported from {date}. New people are supported {days} days after they are added to a family list. A death before that date cannot be supported. If you have questions, WhatsApp an admin.', { name: nameCase(p.name), date: shortDay(from), days: WAIT_DAYS }) : '';
 }
 
 /** Open: first time, or for 7 days after an admin allows changes (as with the old family form). */
@@ -646,7 +735,7 @@ const payPlanItems = () => defaultItems(OWED, payAmount(), SOC.levy);
 function payPlanLines(plan) {
   const took = plan.took || {}, out = [];
   // Contributions are named after the person who passed away: members know the deaths by name, not by L-number.
-  const who = (it) => (OWED.find((o) => o.no === it) || {}).person || '';
+  const who = (it) => nameCase((OWED.find((o) => o.no === it) || {}).person);
   (plan.paid || []).forEach((it) => out.push(['ok', it === 'REG' ? t('R{amount} for the registration fee', { amount: num(took[it]) })
     : who(it) ? t('R{amount} for the late {name} ({id})', { amount: num(took[it]), name: who(it), id: it }) : t('R{amount} for contribution {id}', { amount: num(took[it]), id: it })]));
   Object.entries(plan.short || {}).forEach(([it, rest]) => out.push(['no', took[it] > 0
@@ -685,7 +774,7 @@ async function renderPay() {
     const canAhead = ROOM >= levy && levy > 0 && !paused;
     // What is owed, oldest first (the order the money pays it, the server's rule): the same list as Home's card.
     OWED = owedNow(pending).map((o) => {
-      if (o.no !== 'REG') return { ...o, label: `Bereavement contribution for the late ${o.person}` };
+      if (o.no !== 'REG') return { ...o, label: `Bereavement contribution for the late ${nameCase(o.person)}` };
       const due = msOf(o.due), when = due ? shortDay(due) : '';
       return { ...o, label: 'Once-off registration fee' + (when ? (due < Date.now() ? ` (was due by ${when})` : ` (pay by ${when})`) : '') };
     });
@@ -789,13 +878,13 @@ function repGo(n) {
 const repWho = () => document.querySelector('input[name="rep-person"]:checked');
 function repSummary() {
   const w = repWho(), f = PICK.rep;
-  const rows = [['Who', w ? w.dataset.name : ''], ['Date of death', dodWords()], ['Death certificate', f ? t('Added') : '']];
+  const rows = [['Who', w ? w.dataset.name : ''], ['Date of death', dodWords()], ['Death certificate', f ? t('Added') : ''], ['Bank confirmation letter', PICK.bank ? t('Added') : t('Not added (optional)')]];
   $('rep-sum').innerHTML = rows.map(([k, v]) => `<dt>${esc(t(k))}</dt><dd>${esc(v)}</dd>`).join('');
 }
 function renderReport() {
-  clearPick('rep'); $('rep-ok').checked = false;
+  clearPick('rep'); clearPick('bank'); $('rep-ok').checked = false; $('rep-namesok').checked = false;
   document.querySelectorAll('input[name="rep-when"]').forEach((r) => { r.checked = false; });
-  $('rep-other').classList.add('hide'); $('rep-dod').value = ''; $('rep-echo').textContent = '';
+  $('rep-other').classList.add('hide'); $('rep-dod').value = ''; $('rep-echo').textContent = ''; $('rep-wait').textContent = ''; $('rep-wait').classList.add('hide');
   const fee = Number(SOC.regFee) > 0 && SOC.regFeeLive !== false && (ME.regFee || {}).status !== 'paid';
   const closed = SOC.supportOpen === false;
   $('rep-block').classList.toggle('hide', !fee && !closed);
@@ -803,7 +892,7 @@ function renderReport() {
   $('rep-form').classList.toggle('hide', fee || closed);
   const people = [{ id: 'main', name: `${ME.name} ${ME.surname}`, role: 'Main member', requestNo: ME.mainRequestNo }].concat((ME.family || []).filter((p) => !p.deceasedAt || p.requestNo));
   const role = (p) => (p.role === 'next-of-kin' ? 'Next of kin' : p.role === 'Main member' ? 'Main member' : 'Dependant') + (p.relationship ? ' · ' + p.relationship : '');
-  $('rep-people').innerHTML = people.map((p) => `<label class="choice"><input type="radio" name="rep-person" value="${esc(p.id)}" data-name="${esc(p.name)}"${p.requestNo ? ' disabled' : ''}><span><em class="who"><b>${esc(p.name)}</b><small>${esc(p.requestNo ? t('Request {no}', { no: p.requestNo }) : role(p))}</small></em></span></label>`).join('');
+  $('rep-people').innerHTML = people.map((p) => `<label class="choice"><input type="radio" name="rep-person" value="${esc(p.id)}" data-name="${esc(p.name)}"${p.requestNo ? ' disabled' : ''}><span><em class="who"><b>${esc(p.name)}</b><small>${esc(p.requestNo ? t('Request {no}', { no: p.requestNo }) : role(p))}</small>${!p.requestNo && waitDay(p) ? `<small>${esc(t('Supported from {date}', { date: shortDay(waitDay(p)) }))}</small>` : ''}</em></span></label>`).join('');
   $('rep-dod').max = today();
   if (!$('rep-cell').value) $('rep-cell').value = ME.cell || '';
   if (!$('rep-name').value) $('rep-name').value = `${ME.name} ${ME.surname}`;
@@ -818,13 +907,17 @@ let REQ_SEQ = 0;
 async function paintMyRequests() {
   const box = $('rep-mine'), seq = ++REQ_SEQ;
   let list = [];
-  try { list = (await call('memberRequests', {})).requests || []; } catch { list = []; } // no signal: the form still works
+  try { list = await myRequests(true); } catch { list = []; } // no signal: the form still works
   if (seq !== REQ_SEQ) return; // the screen was opened again meanwhile
   box.classList.toggle('hide', !list.length); $('rep-newh').classList.toggle('hide', !list.length);
   box.innerHTML = list.length ? `<h2 class="sech">${esc(t('Your requests'))}</h2>` + list.map(requestCard).join('') : '';
   // Not accepted for the names: the WhatsApp button goes to the help number with a first message; no number, "speak to an admin".
   for (const r of list.filter((x) => x.status === 'rejected' && x.why === 'name')) {
     waAdmin('rqwa-' + r.no, t('Sawubona, my request {no} was not accepted because of the names. Please check it with me.', { no: r.no })).then((ok) => { const n = $('rqnowa-' + r.no); if (n) n.classList.toggle('hide', ok); });
+  }
+  // 2.18.0: on a name hold too, with a ready first message.
+  for (const r of list.filter((x) => x.status === 'pending' && x.why === 'name-hold')) {
+    waAdmin('rqwa-' + r.no, t('Sawubona, the names on my request {no} are being checked. Please help me with it.', { no: r.no })).then((ok) => { const n = $('rqnowa-' + r.no); if (n) n.classList.toggle('hide', ok); });
   }
 }
 function requestCard(r) {
@@ -834,15 +927,66 @@ function requestCard(r) {
     .map((x, i) => `<li class="${i + 1 < now ? 'done' : i + 1 === now ? 'now' : ''}"><i></i>${esc(x)}</li>`).join('');
   const due = msOf(r.due), day = (v) => shortDay(v);
   const hint = r.status === 'pending' ? t('Our admins are checking it and will phone you.')
+    : r.status === 'approved' && r.sent > 0 ? '' // part of the money was sent (2.20.0): the lines below say what and when
     : r.status === 'approved' ? (due > Date.now() ? t('Members pay by {date}. An admin will phone you when the money is sent.', { date: day(r.due) }) : t('An admin will phone you when the money is sent.'))
       : r.status === 'paid' ? (r.amount > 0 && msOf(r.paid) ? t('The family received R{amount} on {date}.', { amount: num(r.amount), date: day(r.paid) }) : t('The family has been paid.'))
         : r.status === 'rejected' ? t('Not approved. An admin will contact you to explain.') : t('On hold. An admin will contact you.');
-  const who = r.person ? ' · ' + t('for the late {name}', { name: r.person }) : '';
+  const who = r.person ? ' · ' + t('for the late {name}', { name: nameCase(r.person) }) : ''; // 2.20.2: capitals per word
   const head = `<div class="trk steps4"><div class="th"><b>${esc(r.no)}</b>${esc(who)}</div>${bad || r.why ? '' : `<ol class="steps">${steps}</ol>`}</div>`;
-  // The same sentence as rules.NAME_HOLD_TEXT ("Check a request with its number"), so one translation serves both.
-  if (r.why === 'name-hold') return head + `<p class="hint">${esc(t('We are checking the names on request {no}. The names on the death certificate must match your family list: the surname and at least one first name. An admin will phone you soon. If a wrong or unclear file was sent, please tell the admin. You can then send the right certificate.', { no: r.no }))}</p>`;
+  if (r.why === 'name-hold') return heldCard(r, who);
   if (r.status === 'rejected' && r.why === 'name') return head + nameMismatchHtml(r);
-  return head + `<p class="hint">${esc(hint)}</p>`;
+  return head + (hint ? `<p class="hint">${esc(hint)}</p>` : '') + sentHtml(r) + letterHtml(r);
+}
+/**
+ * Paid in parts (2.20.0): what was sent so far, when, and the last 4 digits of the account. Never what is still to come: it
+ * depends on what members still pay. 2.20.1: once collection ended (r.ended, an amount is held back for 7 days) the line about
+ * members still contributing goes, and the held amount is never mentioned or promised.
+ */
+function sentHtml(r) {
+  if (!(r.status === 'approved' && r.sent > 0)) return '';
+  return `<p class="hint"><b>${esc(t('R{amount} has been sent to you so far.', { amount: num(r.sent) }))}</b></p>
+    ${msOf(r.sentAt) && r.last4 ? `<p class="hint">${esc(t('Paid on {date} into the account ending {last4}.', { date: shortDay(r.sentAt), last4: r.last4 }))}</p>` : ''}
+    ${r.ended ? '' : `<p class="hint">${esc(t('Members are still contributing. An admin will phone you before the next payment.'))}</p>`}`;
+}
+/** The bank confirmation letter (2.20.0): optional; it can be added or replaced until the family is paid. */
+function letterHtml(r) {
+  const has = r.letter ? `<p class="hint">${esc(t('Bank confirmation letter added.'))}</p>` : '';
+  if (!r.canLetter) return has;
+  return `${has}<button class="link" type="button" data-rqletter="${esc(r.no)}">${esc(r.letter ? t('Replace the bank letter') : t('Add a bank confirmation letter'))}</button>
+    <input id="rql-${esc(r.no)}" type="file" accept="image/*,application/pdf" class="sr" tabindex="-1" aria-hidden="true" data-rqfile="${esc(r.no)}">
+    <div class="msg err" id="e-rql-${esc(r.no)}" role="alert"></div>`;
+}
+$('rep-mine').addEventListener('click', (ev) => {
+  const b = ev.target.closest('[data-rqletter]'); if (b) $('rql-' + b.dataset.rqletter).click();
+});
+$('rep-mine').addEventListener('change', async (ev) => {
+  const inp = ev.target.closest('[data-rqfile]'); if (!inp) return;
+  const no = inp.dataset.rqfile, f = inp.files && inp.files[0]; if (!f) return;
+  inp.value = '';
+  try {
+    PICK.rql = f;
+    const file = await readFile('rql');
+    delete PICK.rql;
+    await run('memberBankLetter', { rid: rid(), no, file }, 'Sending the letter…');
+    MYREQ = null; await paintMyRequests();
+  } catch (e) { delete PICK.rql; const box = $('e-rql-' + no); if (box) fail('e-rql-' + no, e); }
+});
+/**
+ * A request on a name hold (2.18.0, "Names being checked"): gold, not red (a grieving family should not feel accused, and the
+ * robot may have misread). The four steps with Received done and Checked held (!), what the rule is in one sentence, both names
+ * side by side so the family can spot a wrong file themselves, what happens now, and a WhatsApp button with a ready first message
+ * (paintMyRequests points it). The server sends the names for this member's own request only (rules.memberRequestView).
+ */
+function heldCard(r, who) {
+  const steps = [[t('Received'), 'done', ''], [t('Checked'), 'held', '!'], [t('Members paying'), '', ''], [t('Family receives'), '', '']]
+    .map(([x, c, mark]) => `<li class="${c}"><i>${mark}</i>${esc(x)}</li>`).join('');
+  const names = r.listName || r.certName ? `<div class="namecmp"><p><small>${esc(t('On your family list'))}</small><b>${esc(nameCase(r.listName))}</b></p><p><small>${esc(t('On the certificate (as we read it)'))}</small><b>${esc(r.certName)}</b></p></div>` : '';
+  return `<div class="trk steps4"><div class="th"><b>${esc(r.no)}</b>${esc(who)} <span class="chip warn">${esc(t('Names being checked'))}</span></div><ol class="steps">${steps}</ol></div>
+    <div class="msg warn heldmsg"><span class="mh">${esc(t('The names do not match yet'))}</span>${esc(t('We are checking the names on the death certificate. They must match your family list: the same surname and at least one first name.'))}</div>
+    ${names}
+    <p class="hint"><b>${esc(t('What happens now?'))}</b> ${esc(t('An admin will phone you soon. If a wrong or unclear file was sent, tell the admin and send the right certificate on WhatsApp.'))}</p>
+    <a class="btn btn2 hide" id="rqwa-${esc(r.no)}" href="#" target="_blank" rel="noopener">${esc(t('WhatsApp an admin'))}</a>
+    <p class="hint hide" id="rqnowa-${esc(r.no)}">${esc(t('Please speak to an admin.'))}</p>`;
 }
 /**
  * A request not accepted because the names did not match (2.17.0, the owner's wording): what is on the list and on the
@@ -853,7 +997,7 @@ function nameMismatchHtml(r) {
   const p = (x) => `<p class="hint">${esc(x)}</p>`;
   return `<div class="namemiss">${p(t('We are sorry for your loss.'))}
     ${p(t('Request {no} could not be accepted because the name on the death certificate is not the same as the name on your family list.', { no: r.no }))}
-    ${p(t('On your list: {name}', { name: r.listName }))}${p(t('On the certificate (as we read it): {name}', { name: r.certName }))}
+    ${p(t('On your list: {name}', { name: nameCase(r.listName) }))}${p(t('On the certificate (as we read it): {name}', { name: r.certName }))}
     ${p(t(DIFF[r.diff] || DIFF.both))}
     ${p(t('All members agreed that names must match before support is given. This keeps support safe for every family.'))}
     <h3 class="sech">${esc(t('What can I do?'))}</h3>
@@ -862,15 +1006,51 @@ function nameMismatchHtml(r) {
     <a class="btn btn2 hide" id="rqwa-${esc(r.no)}" href="#" target="_blank" rel="noopener">${esc(t('WhatsApp an admin'))}</a>
     <p class="hint hide" id="rqnowa-${esc(r.no)}">${esc(t('Please speak to an admin.'))}</p></div>`;
 }
+/** The chosen person as kept on the family list (for the waiting period), or null for the main member. */
+const repPerson = (w) => (!w ? null : w.value === 'main' ? { id: 'main', role: 'Main member', name: `${ME.name} ${ME.surname}` } : (ME.family || []).find((p) => p.id === w.value) || null);
 $('rep-next1').onclick = () => {
   const w = repWho();
   if (!w) return fail('e-rep1', new Error(t('Please choose the person who passed away.')));
-  // 2.17.0: before the upload, the name the certificate is checked against.
-  $('rep-namehint').innerHTML = `<b>${esc(t('On your list: {name}', { name: w.dataset.name }))}</b><br>${esc(t('Before you upload: the certificate must show the same surname as {name}, and at least one of the same first names.', { name: w.dataset.name }))}`;
+  // 2.21.0: a person still in the waiting period today: any death so far is before the day they are supported from. Said here,
+  // before anything is uploaded.
+  const why = waitWhy(repPerson(w), today());
+  if (why) return fail('e-rep1', new Error(why));
+  paintNameCheck(w);
   repGo(2);
 };
+/**
+ * Step 2, before the upload (2.18.0): the name on the family list, large, with the surname in capitals as on a certificate, and the
+ * name check's two rules as a checklist (the rule itself is the server's, names.js). The main member's own name is split as it is
+ * kept (name, surname); a name on the list is split as the name check splits it (the last word, with van, der, du before it).
+ */
+function paintNameCheck(w) {
+  const p = w.value === 'main' ? { first: ME.name, surname: ME.surname } : listNameParts(w.dataset.name);
+  const surname = String(p.surname || '').trim().toUpperCase();
+  const firsts = String(p.first || '').trim().split(/\s+/).filter((x) => x.replace(/[^A-Za-z\u00C0-\u024F]/g, '').length > 1);
+  const names = firsts.length > 1 ? `${firsts.slice(0, -1).join(', ')} ${t('or')} ${firsts[firsts.length - 1]}` : firsts[0] || '';
+  $('rep-ncname').textContent = [String(p.first || '').trim(), surname].filter(Boolean).join(' ');
+  $('rep-ncrules').innerHTML = [t('Surname on the certificate: {surname}, exactly', { surname }), names ? t('And at least one first name: {names}', { names }) : '']
+    .filter(Boolean).map((x) => `<li class="yes">${esc(x)}</li>`).join('');
+  $('rep-namesok').checked = false;
+}
+/** "I checked: the names on the certificate are the same" is needed before the certificate is added (2.18.0). */
+function namesTicked() {
+  if ($('rep-namesok').checked) return true;
+  fail('e-rep2', new Error(t('Please check the names first, and tick the box.')));
+  $('rep-namesok').focus();
+  return false;
+}
+$('rep-namesok').onchange = () => { if ($('rep-namesok').checked) $('e-rep2').textContent = ''; };
+/** A date of death in the waiting period: said as soon as the date is chosen, above the certificate (2.21.0). */
+function repWaitCheck() {
+  const why = dodValue() ? waitWhy(repPerson(repWho()), dodValue()) : '';
+  $('rep-wait').textContent = why; $('rep-wait').classList.toggle('hide', !why);
+  return !why;
+}
 $('rep-next2').onclick = () => {
   if (!dodValue()) return fail('e-rep2', new Error(t('Please choose the date of death.')));
+  if (!repWaitCheck()) return;
+  if (!namesTicked()) return;
   if (!PICK.rep) return fail('e-rep2', new Error(t('Please add a photo or PDF.')));
   repGo(3);
 };
@@ -881,12 +1061,14 @@ $('b-report').onclick = async () => {
     const w = repWho(), dod = dodValue();
     if (!w) { repGo(1); return; }
     if (!dod) { repGo(2); return; }
+    if (!$('rep-namesok').checked) { repGo(2); namesTicked(); return; }
     const file = await readFile('rep');
-    const r = await run('submitRequest', { rid: rid(), personId: w.value, dateOfDeath: dod, claimant: $('rep-name').value, claimantCell: $('rep-cell').value, consent: $('rep-ok').checked, file }, 'Sending your request…');
-    clearPick('rep');
-    done(t('Request received'), t('Request {no} received', { no: r.requestNo }), t('For the late {who}. Membership: {bp}.', { who: w.dataset.name, bp: ME.bp }),
+    const bankLetter = PICK.bank ? await readFile('bank') : undefined; // optional: a missing letter never stops the request
+    const r = await run('submitRequest', { rid: rid(), personId: w.value, dateOfDeath: dod, claimant: $('rep-name').value, claimantCell: $('rep-cell').value, consent: $('rep-ok').checked, file, ...(bankLetter ? { bankLetter } : {}) }, 'Sending your request…');
+    clearPick('rep'); clearPick('bank');
+    done(t('Request received'), t('Request {no} received', { no: r.requestNo }), t('For the late {who}. Membership: {bp}.', { who: nameCase(w.dataset.name), bp: ME.bp }),
       t('Our admins will check a few details and phone you. Please keep your request number.'));
-    ME = null; await loadMe();
+    ME = null; MYREQ = null; await loadMe();
   } catch (e) { fail('e-report', e); }
 };
 
@@ -903,15 +1085,17 @@ document.querySelectorAll('input[name="rep-when"]').forEach((r) => r.addEventLis
   $('rep-other').classList.toggle('hide', !(r.value === 'other' && r.checked));
   if (r.value === 'other') $('rep-dod').focus();
   $('rep-echo').textContent = dodWords();
+  repWaitCheck();
 }));
-$('rep-dod').addEventListener('change', () => { $('rep-echo').textContent = dodWords(); });
+$('rep-dod').addEventListener('change', () => { $('rep-echo').textContent = dodWords(); repWaitCheck(); });
 
 /** Every payment, newest first, with the contributions paid from money paid ahead (dated when the credit was used). Needs loadAcct. */
 function historyList() {
-  const used = (id) => (ME.creditLog || []).find((c) => c.amount < 0 && c.reason === `Used for ${id}`);
+  // The last time credit paid it: it can be paid again after an undo, and credit may pay only the rest after a part payment (2.22.4).
+  const used = (id) => (ME.creditLog || []).filter((c) => c.amount < 0 && c.reason === `Used for ${id}`).pop();
   const fromCredit = Object.entries(ME.calls || {}).filter(([, v]) => v === 'credit').map(([id]) => {
     const u = used(id), at = u ? u.at : null;
-    return { no: id, amount: u ? Math.abs(u.amount) : Number(SOC.levy || 0), credit: true, status: 'confirmed', receivedAt: at, paidOn: ms(at) ? new Date(ms(at)).toISOString().slice(0, 10) : '' };
+    return { no: id, amount: u ? Math.abs(u.amount) : Number(SOC.levy || 0) - Number((ME.partBeforeCredit || {})[id] || 0), credit: true, status: 'confirmed', receivedAt: at, paidOn: ms(at) ? new Date(ms(at)).toISOString().slice(0, 10) : '' };
   });
   return ACCT.payments.concat(fromCredit).sort((a, b) => ms(b.receivedAt) - ms(a.receivedAt));
 }
@@ -1075,12 +1259,39 @@ loadSociety().catch(() => {});
 renderAcct();
 
 /* An invite link carries only the BP number (/?bp=0101): fill it in, show the sign-in screen, and take it out of the address bar. */
+/** The link's sign-in: the last-4-digits screen with the one-time link (k), else the sign-in screen with the BP number filled in. */
+function openInvite(bp, k) {
+  if (k) { LINK = { bp, k }; $('lk-bp').textContent = bp; $('in-bp').value = bp; keptMode(false); show('link'); return; }
+  keptMode(false); $('in-bp').value = bp; $('in-cell').value = ''; $('in-keep').checked = false; needMember('home').catch((e) => alertBox(e));
+}
+/**
+ * 2.22.5: an invite link opened on a phone that is already signed in is no longer ignored. A saved sign-in that cannot be used is
+ * signed out (meState) and the link opens as on any phone; the link's own member opens Home as before; another member's working
+ * sign-in asks which one to use (saved.js linkPlan).
+ */
+async function inviteWhenSignedIn(bp, k) {
+  const as = member.bp, plan = linkPlan({ link: bp, k, signedAs: as, state: await meState() });
+  if (plan === 'link' || plan === 'signin') openInvite(bp, k);
+  else if (plan === 'ask') askOther(as, bp, k);
+}
+/** "This phone is signed in as BP-0101. The link is for BP-0102." with Sign out and use BP-0102 / Stay as BP-0101. */
+function askOther(as, bp, k) {
+  const box = $('otherbp');
+  box.innerHTML = `<p>${esc(t('This phone is signed in as {bp}. The link is for {link}.', { bp: as, link: bp }))}</p>`
+    + `<button class="btn" type="button" id="ob-out">${esc(t('Sign out and use {link}', { link: bp }))}</button>`
+    + `<button class="btn btn2" type="button" id="ob-stay">${esc(t('Stay as {bp}', { bp: as }))}</button>`;
+  $('ob-out').onclick = () => { dropSignIn(); renderAcct(); openInvite(bp, k); };
+  $('ob-stay').onclick = () => box.classList.add('hide');
+  box.classList.remove('hide');
+  if (!$('v-home').classList.contains('hide')) box.scrollIntoView({ block: 'center' });
+}
 try {
   const params = new URLSearchParams(location.search), q = params.get('bp');
   if (q !== null) {
-    const n = q.replace(/\D/g, '').slice(0, 6), k = String(params.get('k') || '');
-    if (n && /^[a-z0-9]{10,40}$/.test(k) && !member.token) { LINK = { bp: 'BP-' + n.padStart(4, '0'), k }; $('lk-bp').textContent = LINK.bp; $('in-bp').value = LINK.bp; keptMode(false); show('link'); }
-    else if (n && !member.token) { keptMode(false); $('in-bp').value = 'BP-' + n.padStart(4, '0'); $('in-cell').value = ''; $('in-keep').checked = false; needMember('home'); }
+    const n = q.replace(/\D/g, '').slice(0, 6), k0 = String(params.get('k') || ''), k = /^[a-z0-9]{10,40}$/.test(k0) ? k0 : '';
+    const bp = 'BP-' + n.padStart(4, '0');
+    if (n && !member.token) openInvite(bp, k);
+    else if (n && !member.viewing) inviteWhenSignedIn(bp, k).catch(() => {}); // a super admin viewing a member: the link is left alone, as before
     params.delete('bp'); params.delete('k'); const rest = params.toString();
     history.replaceState(null, '', location.pathname + (rest ? '?' + rest : '') + location.hash);
   }

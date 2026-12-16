@@ -3,7 +3,8 @@
 // lets the robot do (supabase/functions/api/lib/robot.js): look up what a member owes, record a payment from the bank statement
 // (shown as "Claude for <owner>"; it counts as recorded by that owner, so a different admin confirms it in the app), and add a
 // proof to a payment that has none, while it waits for a check or after it was confirmed. It never replaces a proof, never touches
-// a rejected or undone payment, and can never confirm, approve, reject, pay out or change members or admins. A death certificate
+// a rejected or undone payment, and can never confirm, approve, reject, undo, pay out or change members or admins (it can suggest
+// that a full admin undoes a confirmed copy: suggest-undo, 2.22.0). A death certificate
 // it reads whose names do not match the family list puts that request on a name hold for the admins (2.17.0, below).
 //
 // The key is read from the environment variable BP_ROBOT_KEY and is never printed or written anywhere. Set it in the shell or
@@ -47,9 +48,23 @@
 //       it in the app (2.17.2; you cannot): the old file and your read of it stay in the request's history, and the new file
 //       comes back in your queue to read. Give confidence honestly ("high" only when both lines are sharp and you are sure of
 //       every letter); it is shown to the admins.
+//       A family's bank confirmation letter (2.20.0, "letters" in the queue, saved as C-0003-letter.jpg): { "kind": "bankletter",
+//       "no": "C-0003", "fields": { "holder": "...", "bank": "...", "last4": "7731" }, "confidence": "high" }. Only the account
+//       holder exactly as printed, the bank, and the LAST 4 digits of the account: never the whole account number. The admins see
+//       it next to the payment they fill in; a holder who is not the claimant or the member is a red flag for them, never a decision.
 //   node tools/money/robot.mjs note notes.json
 //       a note on each pair of possible doubles: [{ "pair": "P-0101+P-0102", "text": "Same slip time and reference ...",
 //       "verdict": "same-money" | "both-real" | "unsure" }]. Advice only: the pair stays on the Doubles page until an admin decides.
+//   node tools/money/robot.mjs suggest-undo undo.json
+//       (2.22.0) a CONFIRMED payment that is a copy of another confirmed payment of the same member (the same bank line recorded
+//       twice): [{ "no": "P-0102", "copyOf": "P-0101", "line": { "date": "2026-12-03", "amount": 75, "bal": 1234.5 },
+//       "reason": "Same bank line as P-0101 (3 Dec R75)" }]. line: the bank statement line both were recorded from, bal the balance
+//       after it. reason: up to 160 characters, no names; it becomes the undo reason. A suggestion only: the payment, the money and
+//       the member do not change. A full admin sees it under To do > Undo the robot's copies and undoes the ticked ones in one press
+//       (as themselves, with your reason), or dismisses one. Since 2.22.1 that may be the owner you work for. Refused: a payment
+//       that is not confirmed or already undone (a waiting copy is rejected in Payments by an admin: use note or tell the owner), a
+//       copy of a payment that is not confirmed or is another member's, a line amount that is not the copy's money, one an admin
+//       dismissed, and a copy of a payment that is itself suggested as a copy. You can never undo a payment yourself.
 //
 // Other settings (optional): BP_API (default the live api), BP_SID (default busizwe-phuthuma).
 import fs from 'fs';
@@ -153,16 +168,17 @@ async function queue(dir = 'robot-queue') {
   fs.mkdirSync(dir, { recursive: true });
   const done = new Set();
   // The links work for a few minutes only: they are replaced by the saved file's name in what is printed.
-  const out = { payments: [], requests: [], pairs: [], more: q.more };
+  const out = { payments: [], requests: [], letters: [], pairs: [], more: q.more };
   for (const p of q.payments) { const { proofs, ...rest } = p; out.payments.push({ ...rest, files: [await save(dir, p.no, proofs[0], done)].filter(Boolean) }); }
   for (const r of q.requests) { const { certificate, ...rest } = r; out.requests.push({ ...rest, file: await save(dir, r.no, certificate, done) }); }
+  for (const l of q.letters || []) { const { letter, ...rest } = l; out.letters.push({ ...rest, file: await save(dir, `${l.no}-letter`, letter, done) }); }
   for (const x of q.pairs) {
     const side = async (s) => { const { proof, ...rest } = s; return { ...rest, file: await save(dir, s.no, proof, done) }; };
     out.pairs.push({ ...x, a: await side(x.a), b: await side(x.b) });
   }
   console.log(JSON.stringify(out, null, 2));
-  console.error(`${out.payments.length} proofs, ${out.requests.length} certificates, ${out.pairs.length} pairs. ${done.size} file(s) in ${dir}/ (delete the folder when done).` +
-    (q.more && (q.more.payments || q.more.requests || q.more.pairs) ? ' More are waiting: run queue again after sending these.' : ''));
+  console.error(`${out.payments.length} proofs, ${out.requests.length} certificates, ${out.letters.length} bank letters, ${out.pairs.length} pairs. ${done.size} file(s) in ${dir}/ (delete the folder when done).` +
+    (q.more && (q.more.payments || q.more.requests || q.more.letters || q.more.pairs) ? ' More are waiting: run queue again after sending these.' : ''));
 }
 
 /** A JSON file holding a list. */
@@ -197,6 +213,17 @@ async function note(file) {
   if (problems) { console.log(`${problems} not saved.`); process.exitCode = 2; }
 }
 
+async function suggestUndo(file) {
+  let problems = 0;
+  for (const u of list(file, 'suggest-undo')) {
+    try {
+      const r = await call('adminRobotSuggestUndo', { no: u.no, copyOf: u.copyOf, line: u.line, reason: u.reason });
+      console.log(`${r.no}: suggested as a copy of ${r.copyOf}${r.again ? ' (replaced your earlier suggestion)' : ''}. Nothing changed: a full admin undoes it in To do > Undo the robot's copies, or dismisses it.`);
+    } catch (e) { console.log(`${u.no}: NOT saved: ${e.message}`); problems++; }
+  }
+  if (problems) { console.log(`${problems} not saved.`); process.exitCode = 2; }
+}
+
 async function settle(file) {
   if (!file) stop('usage: node tools/money/robot.mjs settle lines.json');
   const lines = JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -211,6 +238,6 @@ async function settle(file) {
 if (!KEY) stop('Set BP_ROBOT_KEY first (the robot key; never put it in a file in the repository).');
 const rest = args.filter((x) => !x.startsWith('--')).slice(3);
 const run = { owed: () => owed(a1), record: () => record(a1), proof: () => proof(a1, a2), seen: () => seen(a1, a2, rest), settle: () => settle(a1),
-  queue: () => queue(a1), suggest: () => suggest(a1), note: () => note(a1) }[cmd];
-if (!run) stop('usage: node tools/money/robot.mjs owed BP-0042 | record entries.json [--dry-run] [--allow-dup] | proof P-0101 picture.png | seen FROM TO P-0101 ... | settle lines.json | queue [folder] | suggest suggestions.json | note notes.json');
+  queue: () => queue(a1), suggest: () => suggest(a1), note: () => note(a1), 'suggest-undo': () => suggestUndo(a1) }[cmd];
+if (!run) stop('usage: node tools/money/robot.mjs owed BP-0042 | record entries.json [--dry-run] [--allow-dup] | proof P-0101 picture.png | seen FROM TO P-0101 ... | settle lines.json | queue [folder] | suggest suggestions.json | note notes.json | suggest-undo undo.json');
 run().catch((e) => stop(e.message));

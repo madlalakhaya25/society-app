@@ -171,6 +171,8 @@ const MEMBER = {
     await d.scroll('#rep-people'); await d.say('To report a new death, choose who passed away.');
     await d.tap('#rep-people .choice:not(:has(input[disabled])) >> nth=1'); await d.tap('#rep-next1');
     await d.scroll('#rep-s2'); await d.say('Choose the date of death.'); await d.tap('#v-report .choice:has(input[value="yesterday"])');
+    // 2.18.0: "I checked: the names on the certificate are the same" comes before the certificate (no new voice line: clips are kept).
+    await d.scroll('#rep-namesok'); await d.tap('#rep-namesok');
     await d.say('Add a photo or PDF of the death certificate.'); await d.file('#rep-file', 'certificate.pdf'); await d.tap('#rep-next2');
     await d.scroll('#rep-s3'); await d.say('Check the details, then type your name and cellphone number.', 2800);
     await d.type('#rep-name', 'Thabo Dube'); await d.type('#rep-cell', '072 999 0000');

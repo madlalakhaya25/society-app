@@ -1,8 +1,13 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // The society's rules, as plain functions with no database access, so they can be tested on their own.
 import * as codes from './codes.js';
+import { certNameCheck, similarName } from './names.js';
+import { familyPartsView, partsOf } from './parts.js';
+import * as waiting from './waiting.js';
 
 const DAY = 864e5;
+/** A time as its South African date, yyyy-mm-dd (Africa/Johannesburg is UTC+2 all year: no daylight saving). */
+const saDay = (ms) => new Date(ms + 2 * 36e5).toISOString().slice(0, 10);
 
 /** Has the member accepted the current privacy notice, and the current rules when the society has set a rules version? */
 function popiaOk(member, society) {
@@ -189,9 +194,14 @@ function doubleStopText(no, stops) {
  * Takes off the credit the payment gave and marks unpaid what it paid. Credit that was already used for an open contribution
  * comes back from it (newest first), so that contribution is owed again. Returns { credit, calls, unpay: [ids owed again],
  * back: [ids whose credit came back], took } or { error } when it must be done by hand (a part payment, the joining fee,
- * a closed contribution, or credit that is no longer there).
+ * a closed contribution, or credit that is no longer there). A contribution the payment was filed against but put nothing
+ * towards (applied.short, partPaid) is not a part payment: the undo leaves it as it is (owed, on hold or paid since).
  * others: the member's other payments. A payment confirmed before the app kept where its money went (no p.applied) is worked
  * out from them when that is certain (oldPlan); without them, or when it is not certain, it must be done by hand.
+ * 2.22.4: a contribution the payment finished after an earlier part payment (member.part) is owed again only for this payment's
+ * own share: the earlier part counts again (part, kept: { id: rand }, partBefore). Credit given back for a contribution that
+ * credit finished after a part payment (member.partBeforeCredit) is what credit paid, and the part counts again too.
+ * Also returns part and partBeforeCredit (the member's maps as they become; empty when none).
  */
 function undoPlan(member, p, calls = [], levy = 0, others = null) {
   if (!p || p.status !== 'confirmed') return { error: 'Only a confirmed payment can be undone.' };
@@ -200,23 +210,94 @@ function undoPlan(member, p, calls = [], levy = 0, others = null) {
     ap = oldPlan(member, p, calls, levy, others);
     if (ap.error) return ap;
   }
-  if (Object.keys(ap.short || {}).length) return { error: `${p.no} paid part of ${Object.keys(ap.short).join(', ')}. Undo it by hand.` };
   const byId = Object.fromEntries((calls || []).map((c) => [c.id, c]));
+  // A contribution the payment was filed against but put nothing towards (its money ran out first) stays as it is (2.22.2).
+  const halfPaid = partPaid(ap, byId, levy);
+  if (halfPaid.length) return { error: `${p.no} paid part of ${halfPaid.join(', ')}. Undo it by hand.` };
   const now = { ...(member.calls || {}) }, unpay = [], back = [];
   for (const it of ap.paid || []) {
     if (it === 'REG') return { error: `${p.no} paid the joining fee. Undo it by hand.` };
     if (!byId[it] || byId[it].open === false) return { error: `${p.no} paid ${it}, which is closed. Undo it by hand.` };
-    if (now[it]) { delete now[it]; unpay.push(it); }
+  }
+  // Money from an earlier part payment towards a contribution this payment finished stays towards it (2.22.4).
+  const before = partBefore(ap, p, byId, levy, others);
+  if (before.error) return before;
+  const part = { ...(member.part || {}) }, pbc = { ...(member.partBeforeCredit || {}) }, kept = {};
+  for (const it of ap.paid || []) {
+    if (!now[it]) continue;
+    delete now[it]; unpay.push(it);
+    if (before[it] > 0) { part[it] = before[it]; kept[it] = before[it]; }
   }
   const took = Number(ap.credit || 0);
   let credit = Number(member.credit || 0) - took;
   const used = (calls || []).filter((c) => c.open !== false && now[c.id] === 'credit').sort((a, b) => toMs(b.openedAt) - toMs(a.openedAt));
+  const backAmount = {};
   for (const c of used) {
     if (credit >= 0) break;
-    credit += Number(c.amount || levy || 0); delete now[c.id]; unpay.push(c.id); back.push(c.id);
+    // Credit that finished a part-paid contribution paid only the rest: that comes back, and the part counts again.
+    const had = Math.max(0, Number(pbc[c.id] || 0));
+    backAmount[c.id] = r2(Number(c.amount || levy || 0) - had);
+    credit += backAmount[c.id]; delete now[c.id]; unpay.push(c.id); back.push(c.id);
+    if (had > 0) { part[c.id] = had; kept[c.id] = had; delete pbc[c.id]; }
   }
+  credit = r2(credit);
   if (credit < 0) return { error: `${member.bp || 'The member'} does not have R${took} credit left to take off. Undo it by hand.` };
-  return { credit, calls: now, unpay, back, took };
+  return { credit, calls: now, unpay, back, backAmount, took, part, partBeforeCredit: pbc, kept };
+}
+
+const r2 = (n) => Math.round(Number(n || 0) * 100) / 100;
+
+/**
+ * 2.22.4: what was already paid towards each contribution a confirmed payment finished (applied.paid), from an earlier part
+ * payment: { id: rand }, only those with some, or { error } when it cannot be known for certain. Undoing the payment takes back
+ * only its own share; the earlier part counts again.
+ * Kept on the payment when it is confirmed (applied.partBefore, 2.22.4). For a payment confirmed before that, it is worked out
+ * from her other payments: the latest confirmed one before it that left the contribution short says what had been paid by then
+ * (the contribution's amount less what was still to pay; a contribution's amount never changes). That is checked against what
+ * this payment put towards contributions (applied.parts.contrib): what was left to pay on them must be that, or up to R5 more
+ * for each (R5 short still counts as paid). If not, the undo is done by hand. A part payment is only ever made by a confirmed
+ * payment that left a contribution short, so a contribution with no such payment had no earlier part.
+ */
+function partBefore(ap, p, byId, levy = 0, others = null) {
+  const ls = (ap.paid || []).filter((id) => id !== 'REG');
+  const full = (id) => Number((byId[id] || {}).amount || levy || 0);
+  const out = {};
+  if (ap.partBefore && typeof ap.partBefore === 'object') {
+    for (const id of ls) { const v = r2(ap.partBefore[id]); if (v > 0) out[id] = v; }
+    return out;
+  }
+  const mine = toMs(p.decidedAt);
+  for (const id of ls) {
+    const ev = (others || []).filter((q) => q && q.no !== p.no && q.status === 'confirmed' && q.applied && q.applied.short && q.applied.short[id] != null
+      && (!mine || !toMs(q.decidedAt) || toMs(q.decidedAt) < mine)).sort((a, b) => toMs(b.decidedAt) - toMs(a.decidedAt))[0];
+    if (!ev) continue;
+    const had = r2(full(id) - Number(ev.applied.short[id]));
+    if (had > 0) out[id] = had;
+  }
+  const contrib = ap.parts && ap.parts.contrib;
+  if (contrib != null && ls.length) {
+    const gap = ls.reduce((t, id) => t + full(id) - (out[id] || 0), 0) - Number(contrib);
+    if (gap < -0.005 || gap > ROUND * ls.length + 0.005) {
+      return { error: `${p.no} paid the rest of ${ls.join(', ')} after an earlier part payment, and how much was paid before cannot be worked out for certain. Undo it by hand.` };
+    }
+  }
+  return out;
+}
+
+/**
+ * The items of a confirmed payment's plan (applied) that it really part-paid: some of its money went to them, not enough to count
+ * as paid, so the money is kept towards them (member.part) and the undo must be done by hand. applied.short also lists the
+ * contributions the payment was filed against and put nothing towards, because its money ran out first: those are left out.
+ * applied keeps what was still to pay (short), not what each item took, so "nothing" is a contribution still short by its full
+ * amount (a contribution's amount is set when it opens and never changes). Anything else counts as part-paid: the joining fee,
+ * a contribution not found, or one short by less than its full amount (money from this payment, or from an earlier part payment).
+ */
+function partPaid(ap, byId, levy = 0) {
+  return Object.keys((ap && ap.short) || {}).filter((id) => {
+    const c = id !== 'REG' && byId[id];
+    const full = c ? Number(c.amount || levy || 0) : 0;
+    return !(full > 0) || !(Number(ap.short[id]) >= full - 0.005);
+  });
 }
 
 /**
@@ -308,6 +389,70 @@ function creditRoom(society, member, pending) {
   if (!(levy > 0)) return 0;
   const waiting = (pending || []).reduce((t, p) => t + (p.plan ? Number(p.plan.credit || 0) : advanceCount(p.items) * levy), 0);
   return Math.max(0, MAX_ADVANCE * levy - Number(member.credit || 0) - waiting);
+}
+
+/**
+ * 2.22.4: what credit must pay to finish a contribution: its amount less what the member already part-paid towards it
+ * (member.part). Before 2.22.4 credit paid a contribution only when it covered the full amount, so a member with R15 paid
+ * towards a R75 contribution and R65 credit stayed owing (and on hold) although R60 was enough.
+ */
+function creditNeed(member, call, levy = 0) {
+  const full = Number(call.amount || levy || 0);
+  const part = Math.max(0, Number(((member || {}).part || {})[call.id] || 0));
+  return r2(Math.max(0, full - part));
+}
+
+/**
+ * Pay one contribution from the member's credit when the credit covers what is still to pay (creditNeed). Changes member:
+ * credit goes down by that amount (logged as "Used for L-…", which the money pages read), the contribution is marked 'credit',
+ * a part payment towards it is cleared and kept in partBeforeCredit (so an undo gives back only what credit paid, and the part
+ * counts again), and a hold for it is lifted. Returns the rand used, or 0 when it was not paid (already paid or credit too low).
+ * Who owes it (active, joining fee paid, joined in time) is checked by the caller.
+ */
+function payFromCredit(member, call, levy = 0, at = new Date()) {
+  if ((member.calls || {})[call.id] || !(Number(call.amount || levy || 0) > 0)) return 0;
+  const need = creditNeed(member, call, levy);
+  if (!(need > 0) || !(Number(member.credit || 0) >= need - 0.005)) return 0;
+  const had = Math.max(0, Number((member.part || {})[call.id] || 0));
+  member.credit = r2(Number(member.credit) - need);
+  member.creditLog = (member.creditLog || []).concat([{ amount: -need, reason: `Used for ${call.id}`, by: 'The app', at }]).slice(-20);
+  member.calls = { ...(member.calls || {}), [call.id]: 'credit' };
+  if (had > 0) {
+    const { [call.id]: _gone, ...rest } = member.part;
+    if (Object.keys(rest).length) member.part = rest; else delete member.part;
+    member.partBeforeCredit = { ...(member.partBeforeCredit || {}), [call.id]: r2(had) };
+  }
+  if (member.onHold && member.onHold.callId === call.id) delete member.onHold;
+  return need;
+}
+
+/**
+ * 2.22.4, a repair: the member's part payments towards contributions she has not paid, counted again from her confirmed payments
+ * (each payment keeps what was still to pay on each item it was for, applied.short). For each such contribution, the latest
+ * confirmed payment that left it short says how much had been paid towards it: its amount less what was still to pay.
+ *   payments: all her payments   calls: all contributions
+ * Returns { part: the map as it becomes, changes: [{ id, was, now, from }], unsure: [{ id, why }] }. Never changes the joining fee,
+ * a contribution marked paid or paid from credit, or one that is unsure: a part payment towards it that is no longer confirmed
+ * (undone by hand), or a part on her record that no confirmed payment shows. Those are left as they are, for an admin to check.
+ */
+function partsFromPayments(member, payments = [], calls = [], levy = 0) {
+  const part = { ...((member || {}).part || {}) }, changes = [], unsure = [];
+  const done = (member || {}).calls || {};
+  const short = (q, id) => q && q.applied && q.applied.short && q.applied.short[id] != null;
+  for (const c of calls || []) {
+    const id = c.id, full = Number(c.amount || levy || 0);
+    if (!/^L-\d+$/.test(String(id)) || done[id] || !(full > 0)) continue;
+    const was = Math.max(0, Number(part[id] || 0));
+    const gone = (payments || []).find((q) => q && q.status !== 'confirmed' && short(q, id) && Number(q.applied.short[id]) < full - 0.005);
+    if (gone) { unsure.push({ id, why: `${gone.no} put money towards ${id} and is ${gone.status} now` }); continue; }
+    const ev = (payments || []).filter((q) => q && q.status === 'confirmed' && short(q, id)).sort((a, b) => toMs(b.decidedAt) - toMs(a.decidedAt))[0];
+    if (!ev) { if (was > 0) unsure.push({ id, why: `R${was} kept towards ${id}, but no confirmed payment shows it` }); continue; }
+    const now = r2(Math.max(0, full - Number(ev.applied.short[id])));
+    if (Math.abs(now - was) < 0.005) continue;
+    if (now > 0) part[id] = now; else delete part[id];
+    changes.push({ id, was, now, from: ev.no });
+  }
+  return { part, changes, unsure };
 }
 
 /** Money already paid is never refused for the credit limit: whatever is over it is kept as credit all the same. This is the
@@ -444,6 +589,49 @@ function validPastDate(s, minYear) {
   return t <= Date.now() + 14 * 36e5 && new Date(t).getFullYear() >= minYear;
 }
 
+/**
+ * The South African date a person was put on the family list (yyyy-mm-dd), or '' when the entry has no date. addedAt is stored
+ * as a timestamp ({ $date } in the database, a Timestamp when read, a Date, an ISO text or milliseconds), so whenMs reads them all.
+ * 2.20.3: support for a person starts on this calendar day. A death on any earlier day is a stop (requestReview), however close
+ * in hours: someone added today at 00:30 who died yesterday is never approved. 2.21.1 (the owner, 13 December): a death on the
+ * same day is a stop too; support starts the day after. A merged entry keeps the earlier of its two dates (twice.js applyMerge).
+ */
+function listedOn(addedAt) {
+  const t = whenMs(addedAt);
+  return t ? saDay(t) : '';
+}
+
+/**
+ * The waiting period (2.21.0, waiting.js): a death before the day a person added on or after the society's start date is
+ * supported from is a stop, like a death before the person was listed. The ✓ says why there was no wait, or that it had passed.
+ * Nothing is added while the start date is not set (society.waitFrom).
+ */
+function waitReview(person, dod, society, ok, no, warn = []) {
+  const start = waiting.waitOn(society);
+  if (!start) return;
+  const w = waiting.waitFor(person, start), stop = waiting.waitStop(person, dod, start);
+  const main = person.id === 'main', added = main ? (person.rejoined ? 'came back on' : 'joined on') : 'added on';
+  // 2.21.1: the wait counts from the day the member asked, once a super admin verified it (waiting.countedDay).
+  const asked = w.asked ? `asked on ${w.counted} (verified by super admin), ` : '';
+  // The same person on another member's list (the owner, 13 December): this listing waits from its own date; the other is unchanged.
+  const also = w.also && w.counted >= start ? ` Also on another member's list (since ${person.alsoOn.since}): this listing waits ${waiting.WAIT_DAYS} days from its own date.` : '';
+  if (stop) no(`Waiting period: ${main ? 'the main member ' : ''}${asked}${added} ${w.listed}, supported from ${stop} (${waiting.WAIT_DAYS} days). The date of death is before that${also ? '.' + also.replace(/\.$/, '') : ''}`);
+  else if (also && w.waits) ok.push(`Waiting period passed: supported from ${w.from}.${also}`);
+  else if (w.newborn && w.counted >= start) ok.push(`No waiting period: a parent added their baby within ${waiting.NEWBORN_DAYS} days of birth (born ${person.born})`);
+  else if (w.waits) ok.push(`Waiting period passed: supported from ${w.from}`);
+  else if (main && w.listed && w.listed < start) ok.push(`Main member joined before the waiting period started (${start}): no waiting period`);
+  else if (w.asked && w.counted < start && w.listed >= start) ok.push(`Asked for on ${w.counted}, before the waiting period started (${start}), verified by super admin: no waiting period`);
+  else if (w.listed && w.listed < start) ok.push(`Listed before the waiting period started (${start}): no waiting period`);
+  else if (w.from < w.counted) ok.push(`Moved from another family list: supported from ${w.from}`);
+  if (main || !w.listed) return;
+  // What the admins are shown the wait counts from, and an asked date not (yet) verified, which does not count.
+  ok.push(w.asked ? `Counted from: asked on ${w.counted} (verified by super admin)` : `Counted from: approved on ${w.listed}`);
+  if (!person.askedVerified && waiting.isDay(person.askedOn) && person.askedOn < w.listed) ok.push(`The member asked on ${person.askedOn} (${person.askedHow || 'how not recorded'}); not verified by a super admin, so not counted`);
+  // Verified only after the death: a ✗, so a second full admin looks at it before approving.
+  const at = whenMs(person.askedVerified && person.askedVerified.at);
+  if (w.asked && at && saDay(at) > String(dod)) warn.push(`The day asked was verified after the death (on ${saDay(at)}, by ${person.askedVerified.by || 'a super admin'})`);
+}
+
 /** Things admins should look at before approving a support request. */
 function requestChecks(a) { return requestReview(a).warn; }
 
@@ -452,20 +640,31 @@ function requestChecks(a) { return requestReview(a).warn; }
  * society.coverFrom ('YYYY-MM-DD'): the day the group went live; feePaidAt: when the joining fee was confirmed.
  * stop (2.7.0): the warnings no admin can approve past (also in warn): support on hold on the date of death, a death before the
  * person was on the list or before the group went live, and the joining fee not paid. Every other warning needs two admins.
+ * 2.21.0: also a death in the waiting period (waitReview), once the society's start date is set.
  */
 function requestReview({ member, person, dod, claimantCell, society = {}, feePaidAt = 0, now = Date.now() }) {
   const warn = [], ok = [], stop = [];
   const no = (t) => { warn.push(t); stop.push(t); };
-  const day = (t) => new Date(t).toISOString().slice(0, 10);
+  const day = saDay; // dates in the messages are South African dates, as the admins know them
   const dodT = Date.parse(dod + 'T12:00:00+02:00');
-  const added = toMs(person.addedAt);
+  const listed = listedOn(person.addedAt);
   if (member.status && member.status !== 'active') warn.push(member.status === 'waiting' ? 'Member is on the waiting list, not the main list' : `Member status is "${member.status}"`);
   const back = toMs(member.rejoinedAt);
   if (back && dodT < back + 91 * DAY) warn.push(`Member came back after leaving on ${day(back)}, less than 3 months before the death`);
   else if (back) ok.push(`Member came back after leaving on ${day(back)}`);
-  if (person.role === 'Main member') ok.push('The main member themself');
-  else if (added && dodT < added - DAY) no(`Date of death is before this person was listed (${day(added)})`);
-  else if (added) ok.push(`On the family list since ${day(added)}`);
+  if (person.role === 'Main member') {
+    ok.push('The main member themself');
+    // 2.21.0 (the owner, 13 December): a main member who joined, or came back, on or after the start date waits 30 days too.
+    waitReview(waiting.mainEntry(member), dod, society, ok, no);
+  }
+  // 2.20.3: calendar dates in South African time, not hours (until 2.20.2 a death the day before the person was listed got
+  // through with a day of slack and only a warning two admins could approve past). Both are yyyy-mm-dd, so text order is date order.
+  // 2.21.1: on the same day too (the owner, 13 December): a person added on the day they died is never approved.
+  else if (listed && String(dod) <= listed) no(`Date of death is on or before the day this person was listed (${listed})`);
+  else if (listed) {
+    ok.push(`On the family list since ${listed}`);
+    waitReview(person, dod, society, ok, no, warn);
+  }
   const from = String(society.coverFrom || '');
   if (from) { if (dod < from) no(`Date of death is before the group went live (${from})`); else ok.push(`Died after the group went live (${from})`); }
   if (Number(society.regFee || 0) > 0) {
@@ -480,67 +679,7 @@ function requestReview({ member, person, dod, claimantCell, society = {}, feePai
   return { warn, ok, stop };
 }
 
-/**
- * The name check on a death certificate (2.17.0, the owner's decision of 9 December 2026). The members agreed at the start to be
- * strict on names, because the name is the only thing the society can check (no date of birth).
- *   list: the name on the family list ("Thandi Grace Mokoena"). cert: { surname, names } as printed on the certificate, or one
- *   typed line ("Grace Nomsa Mokoena": the last word is the surname).
- * It matches when the certificate's surname is exactly the end of the list name (one word, or more: "Dlamini Zulu", "van der
- * Merwe"; spaces and hyphens are the same) AND at least one of the list's first names is among the certificate's first names. A
- * first name of more than 3 letters may have one typing slip (similarName); a surname may not. Case, accents and apostrophes
- * do not count; an initial is not a first name.
- * Some differences are close (result 'soft', never a reason to suggest a rejection), so the admins look at the certificate
- * carefully in case it was misread. They are held like any other: only the certificate counts, never what the family says on the
- * phone (2.17.1, the owner). Close means: the list in swapped order (its first word is the certificate's surname), one part of a
- * double surname on one side only, or a first name that is the start of the other (Thandi and Thandiwe).
- * Returns { fits, result: 'match' | 'soft' | 'mismatch' | 'incomplete', why, surname, first, list, certSurname, certNames }:
- * surname: the surname is exactly the same; first: how many of the list's first names match; why: the soft reason, or for
- * 'incomplete' which side is missing ('list': no first name and surname on the list; 'certificate').
- */
-const foldName = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/['’‘`]/g, '');
-/** The letters of one word ("Ndlovu-Khumalo" -> "ndlovukhumalo"), and its parts (["ndlovu", "khumalo"]). */
-const joinedName = (s) => foldName(s).replace(/[^a-z]/g, '');
-const nameParts = (s) => foldName(s).split(/[^a-z]+/).filter(Boolean);
-/** Small words that belong to the surname that follows them (van der Merwe, du Plessis, de Bruyn). */
-const PARTICLES = new Set(['van', 'der', 'den', 'de', 'du', 'le', 'la', 'von', 'ten', 'ter', 'da', 'dos']);
-const plainName = (s) => String(s || '').replace(/\s+/g, ' ').trim();
-/** The certificate as { surname, names }: one typed line is split at its last word. */
-function certParts(cert) {
-  if (cert && typeof cert === 'object') return { surname: plainName(cert.surname), names: plainName(cert.names) };
-  const words = plainName(cert).split(' ').filter(Boolean);
-  return { surname: words.length > 1 ? words[words.length - 1] : '', names: words.slice(0, -1).join(' ') };
-}
-const slipOk = (a, b) => a === b || (a.length > 3 && b.length > 3 && similarName(a, b));
-/** A short form: one first name is the start of the other, at least 3 letters (Thandi, Thandiwe). */
-const shortForm = (a, b) => a !== b && Math.min(a.length, b.length) >= 3 && (a.startsWith(b) || b.startsWith(a));
-function certNameCheck(listName, cert) {
-  const list = plainName(listName), c = certParts(cert);
-  const words = list.split(' ').filter((w) => joinedName(w));
-  const cs = joinedName(c.surname), cn = nameParts(c.names).filter((w) => w.length > 1);
-  const out = { fits: false, result: 'mismatch', why: '', surname: false, first: 0, list, certSurname: c.surname, certNames: c.names };
-  // Where the list's surname starts: as many words from the end as make up the certificate's surname exactly, else the last word
-  // with the small words before it (van der Merwe).
-  let at = -1;
-  for (let k = 1; k < words.length && at < 0; k++) if (words.slice(-k).map(joinedName).join('') === cs) at = words.length - k;
-  // "van der" before it on the list belongs to the surname: then the certificate has only part of it.
-  out.surname = at > 0 && !PARTICLES.has(joinedName(words[at - 1]));
-  if (!out.surname) { at = at > 0 ? at : words.length - 1; while (at > 1 && PARTICLES.has(joinedName(words[at - 1]))) at--; }
-  const listFirst = [...new Set(nameParts(words.slice(0, at).join(' ')).filter((w) => w.length > 1))];
-  const listSurname = nameParts(words.slice(at).join(' '));
-  if (!listFirst.length || !listSurname.length) return { ...out, result: 'incomplete', why: 'list' };
-  if (!cs || !cn.length) return { ...out, result: 'incomplete', why: 'certificate' };
-  out.first = listFirst.filter((w) => cn.some((x) => slipOk(x, w))).length;
-  const short = listFirst.some((w) => cn.some((x) => shortForm(x, w)));
-  if (out.surname && out.first) return { ...out, fits: true, result: 'match' };
-  if (out.surname && short) return { ...out, result: 'soft', why: 'a first name may be a short form of the other' };
-  // One part of a double surname on one side only (Dlamini-Zulu and Zulu).
-  const certSurnameParts = nameParts(c.surname);
-  const shared = listSurname.filter((w) => certSurnameParts.includes(w)).length;
-  if (shared && shared < Math.max(listSurname.length, certSurnameParts.length) && (out.first || short)) return { ...out, result: 'soft', why: 'one part of a double surname is on one side only' };
-  // The list in swapped order: its first word is the certificate's surname, and another word is one of its first names.
-  if (joinedName(words[0]) === cs && words.slice(1).some((w) => cn.includes(joinedName(w)))) return { ...out, result: 'soft', why: 'the names may be in a different order on the list' };
-  return out;
-}
+// The name check itself (certNameCheck, similarName) is in names.js since 2.18.0: the admin and member sites keep a copy of it.
 /** Does the name on the death certificate fit the name on the list? (certNameCheck, as true or false.) */
 const certNameFits = (listName, cert) => certNameCheck(listName, cert).fits;
 /**
@@ -568,6 +707,44 @@ const NAME_CHECK_BY = 'System (name check)';
  */
 function nameHoldFor(k, by, byEmail = '') {
   return { list: k.list, certSurname: k.certSurname, certNames: k.certNames, result: k.result, why: nameCheckText(k), diff: nameDiff(k), by, byEmail, at: new Date() };
+}
+/**
+ * What the family said when an admin phoned about a name hold (2.18.0, To do > Phone the family). Three answers replace "Done: I
+ * phoned the family"; the rule does not change (only the certificate counts, and a phone call never settles who it is):
+ *   'new-cert'   they will send a new certificate: the phone item ends; a full admin puts it on the request (Replace the certificate).
+ *   'differ'     the certificate is right and the names differ: the phone item ends; a full admin can ask to reject it, and a
+ *                different full admin confirms (nothing is rejected by the answer itself).
+ *   'no-answer'  nobody answered: the try is kept with its time, and the item stays in To do to try again.
+ *   'whatsapp'   (2.19.1) an admin sent the person who reported the death a WhatsApp message from the card: kept with who and when,
+ *                and, like 'no-answer', the item stays in To do, because the family still has to answer. Also on a request not
+ *                accepted for the names, where "Done: we spoke to the family" still ends the item.
+ */
+const CALL_ANSWERS = { 'new-cert': 'They will send a new certificate', differ: 'The certificate is right: the names differ', 'no-answer': 'No answer: try again later', whatsapp: 'Sent a WhatsApp message' };
+/** The answers that keep "Phone the family" open: nobody has answered yet. */
+const KEEPS_OPEN = ['no-answer', 'whatsapp'];
+/** At most this many calls are kept on one request (phoneFamily.calls); the log keeps every one. */
+const MAX_CALLS = 20;
+/**
+ * The request's phone fields after a call (2.18.0): every call (who, when, the answer) goes into phoneFamily.calls. An answer ends
+ * the phone item (phoneOpen false, phoneFamily.done as "Done: I phoned the family" kept it), except "No answer" and a WhatsApp
+ * message (KEEPS_OPEN), which keep it open.
+ *   r: the request as stored   who: { name, email } of the admin   answer: a key of CALL_ANSWERS
+ */
+function phoneCallUpdate(r, who, answer, at = new Date()) {
+  const pf = (r && r.phoneFamily) || {}, call = { by: who.name, byEmail: who.email, at, answer };
+  const calls = [...(pf.calls || []), call].slice(-MAX_CALLS);
+  if (KEEPS_OPEN.includes(answer)) return { phoneOpen: true, phoneFamily: { ...pf, calls } };
+  return { phoneOpen: false, phoneFamily: { ...pf, calls, done: call } };
+}
+/**
+ * "I don't agree: keep it on hold" (2.18.0): a different full admin does not confirm another admin's ask to reject. The ask is
+ * taken off, the hold stays (it is still never approved), and who did not agree, when and why is kept on the hold
+ * (nameHold.disagreements, the last 10; the log keeps every one) with the ask they did not agree with. Anyone may ask to reject
+ * again later; a rejection still needs two different full admins.
+ */
+function disagreeHold(h, who, reason, at = new Date()) {
+  const { rejectAsk, ...rest } = h || {};
+  return { ...rest, disagreements: [...((h && h.disagreements) || []), { by: who.name, byEmail: who.email, at, reason, ask: rejectAsk || null }].slice(-10) };
 }
 /**
  * What the robot's read of a certificate (rr: { names, surname, confidence }) means for a support request r (2.17.0):
@@ -633,6 +810,9 @@ function deathReason(reason) {
  * What a signed-in member may see of one of their own support requests (2.11.0, Report a death > Your requests): the number,
  * where it is, the date of each step, what the family received, and the first name of the person who passed away. Nothing
  * else: never the ID number, the certificate, the cellphone numbers, the admins' notes and checks, or the payout's bank details.
+ * 2.20.0: while the family is paid in parts (the request is still approved), what was sent so far, the date of the last part and
+ * the last 4 digits of the account it went to; never what is still to come (it is not certain). Whether the family's bank
+ * confirmation letter is on the request and when it was added (never the file), and whether the member may still add or replace it.
  *   x: the request as stored   call: its contribution (for the date members must pay by), or null
  */
 const MEMBER_REQUEST_STATUSES = ['pending', 'approved', 'paid', 'rejected', 'disputed'];
@@ -649,9 +829,18 @@ function memberRequestView(x, call) {
     due: checked && call ? iso(call.due) : '',
     paid: status === 'paid' ? iso(x.paidAt) : '',
     amount: status === 'paid' ? Math.max(0, Math.round(Number(x.paidAmount || 0))) : 0,
+    ...(status === 'approved' && familyPartsView(x) ? { sent: familyPartsView(x).sent, sentAt: familyPartsView(x).lastAt, last4: familyPartsView(x).last4 } : {}),
+    // 2.20.1: collection ended and an amount is held back (never shown, never promised): the family is not told members are still
+    // contributing any more.
+    ...(status === 'approved' && x.heldBack ? { ended: true } : {}),
+    letter: x && x.bankLetter && x.bankLetter.file ? iso(x.bankLetter.at) || 'yes' : '',
+    canLetter: ['pending', 'approved', 'disputed'].includes(status),
     // 2.17.0: the names on the certificate are being checked (a name hold), or did not match the family list. Then, and only
     // then, the member also sees the name on their list and the certificate's names as read, and what differs.
-    ...(status === 'pending' && x.nameHold ? { why: 'name-hold' } : {}),
+    // 2.18.0: on a hold the member also sees the name on their list and the certificate's names as read (first names, then the
+    // surname), so a family can see a wrong file for themselves. Only their own request: memberRequests sends nothing else.
+    ...(status === 'pending' && x.nameHold ? { why: 'name-hold', listName: String(x.person || '').slice(0, 80),
+      certName: [x.nameHold.certNames, x.nameHold.certSurname].filter(Boolean).join(' ').slice(0, 120) } : {}),
     ...(status === 'rejected' && x.rejectedFor === NAME_MISMATCH ? { why: 'name', listName: String(x.person || '').slice(0, 80),
       certName: [x.certNamesRead, x.certSurnameRead].filter(Boolean).join(' ').slice(0, 120), diff: ['surname', 'first', 'both'].includes(x.nameDiff) ? x.nameDiff : 'both' } : {}),
   };
@@ -665,8 +854,13 @@ function memberRequestView(x, call) {
 const NAME_HOLD_TEXT = 'We are checking the names on request {no}. The names on the death certificate must match your family list: the surname and at least one first name. An admin will phone you soon. If a wrong or unclear file was sent, please tell the admin. You can then send the right certificate.';
 const NAME_MISMATCH_TEXT = 'We are sorry for your loss. Request {no} could not be accepted because the name on the death certificate is not the same as the name on your family list. If a wrong file was sent, you can report the death again with the right certificate. Questions? WhatsApp an admin.';
 /** Where a request is, for "Check a request with its number". x: the request, for a name hold or why it was not accepted. */
+/** 2.20.0: part of the money was sent and members are still contributing (no amounts: anyone with the number can see this). */
+const PART_SENT_TEXT = 'Approved. Part of the money has been sent. Members are still contributing.';
+/** 2.20.1: collection ended and money was sent; an amount may still be held back, but that is never promised. */
+const MONEY_SENT_TEXT = 'Approved. Money has been sent.';
 function requestStatusText(s, x) {
   if (s === 'pending' && x && x.nameHold) return NAME_HOLD_TEXT;
+  if (s === 'approved' && x && partsOf(x).length) return x.heldBack ? MONEY_SENT_TEXT : PART_SENT_TEXT;
   if (s === 'rejected' && x && x.rejectedFor === NAME_MISMATCH) return NAME_MISMATCH_TEXT;
   return ({
     pending: 'Received. Our admins are checking it and will phone you.',
@@ -675,21 +869,6 @@ function requestStatusText(s, x) {
     rejected: 'Not approved. An admin will contact you to explain.',
     disputed: 'On hold. An admin will contact you.',
   })[s] || 'Received.';
-}
-
-/** Loose surname match: ignores case, spaces and one typing mistake. */
-function similarName(a, b) {
-  const x = String(a || '').toLowerCase().replace(/[^a-z]/g, ''), y = String(b || '').toLowerCase().replace(/[^a-z]/g, '');
-  if (!x || !y) return false;
-  if (x === y) return true;
-  if (Math.abs(x.length - y.length) > 1 || Math.min(x.length, y.length) < 4) return false;
-  let i = 0, j = 0, edits = 0;
-  while (i < x.length && j < y.length) {
-    if (x[i] === y[j]) { i++; j++; continue; }
-    if (++edits > 1) return false;
-    if (x.length > y.length) i++; else if (y.length > x.length) j++; else { i++; j++; }
-  }
-  return edits + (x.length - i) + (y.length - j) <= 1;
 }
 
 function toMs(v) {
@@ -836,4 +1015,4 @@ function thanksLink(societyName, member, payment) {
  *  that still has 'sunrise' saved gets Shweshwe navy (ui.js), and it can no longer be chosen. */
 export const LOOKS = ['shweshwe', 'shweshwe-gold', 'night'];
 export { pairKey, LIVE, CLAIM_MIN, claimEnd, claimState, claimBlock, SECOND_DAYS, aheadNow, secondPayments, doubleStops, doubleStopText };
-export { undoPlan, oldPlan, reopenUndone, whenMs, possibleDoubles, sameSlip, doubleOf, doubleNote, DOUBLE_DAYS, PAY_DAYS, PAY_MS, callDue, joinBy, holdEndsEarly, joinedInTime, owesAtClose, feeInUse, regPaid, sameAdmin, confirmBlock, proofAddBlock, isPaused, regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestReview, certNameFits, certNameCheck, nameCheckText, nameDiff, nameHoldFor, robotNameCheck, certReplaceUpdate, replacedCert, SAME_CERT, NEW_CERT, MAX_CERT_FILES, NAME_MISMATCH, NAME_CHECK_BY, NAME_MISMATCH_TEXT, NAME_HOLD_TEXT, deathReason, requestStatusText, memberRequestView, similarName, toMs, advanceCount, advanceRoom, creditRoom, overLimitNote, defaultItems, planFor, MAX_ADVANCE, allocate, ROUND, amountNote, fullyActive, saIdOk, holdsDue, thanksLink, missedWhileAway };
+export { undoPlan, partPaid, partBefore, creditNeed, payFromCredit, partsFromPayments, oldPlan, reopenUndone, whenMs, saDay, listedOn, possibleDoubles, sameSlip, doubleOf, doubleNote, DOUBLE_DAYS, PAY_DAYS, PAY_MS, callDue, joinBy, holdEndsEarly, joinedInTime, owesAtClose, feeInUse, regPaid, sameAdmin, confirmBlock, proofAddBlock, isPaused, regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestReview, certNameFits, certNameCheck, nameCheckText, nameDiff, nameHoldFor, robotNameCheck, CALL_ANSWERS, KEEPS_OPEN, MAX_CALLS, phoneCallUpdate, disagreeHold, certReplaceUpdate, replacedCert, SAME_CERT, NEW_CERT, MAX_CERT_FILES, NAME_MISMATCH, NAME_CHECK_BY, NAME_MISMATCH_TEXT, NAME_HOLD_TEXT, PART_SENT_TEXT, MONEY_SENT_TEXT, deathReason, requestStatusText, memberRequestView, similarName, toMs, advanceCount, advanceRoom, creditRoom, overLimitNote, defaultItems, planFor, MAX_ADVANCE, allocate, ROUND, amountNote, fullyActive, saIdOk, holdsDue, thanksLink, missedWhileAway };

@@ -3,13 +3,16 @@
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 // Dates and amounts read the same on both sites (fmt.js, shared): "Tue, 8 Dec", "Tue, 8 Dec, 08:33", "R1 500".
 import { fmtDay, fmtWhen as when, fmtMonth, rand } from './fmt.js';
+import { nameCase } from './names.js';
+export { nameCase };
 export const fmtDate = (v) => fmtDay(v);
 export const fmtWhen = (v) => when(v);
 export { fmtMonth };
 export const R = (n) => rand(n);
 export const itemText = (it) => (it === 'REG' ? 'Registration fee' : /^ADV[1-6]$/.test(it) ? `${it[3]} contribution${it[3] > 1 ? 's' : ''} paid in advance` : 'Contribution ' + it);
 export const wa = (cell, msg) => { const c = String(cell || '').replace(/\D/g, ''); return c.length === 10 ? 'https://wa.me/27' + c.slice(1) + '?text=' + encodeURIComponent(msg) : ''; };
-export const first = (n) => String(n || '').split(' ')[0];
+// 2.20.2: names show with capitals per word (names.js nameCase), so "Phone THABO" reads "Phone Thabo". Display only.
+export const first = (n) => nameCase(n).split(' ')[0];
 /** How a payment method reads on screen. The stored word stays as it is: members tell us they sent the proof or the EFT through an admin, not cash. */
 export const methodLabel = (m) => (m === 'Cash to an admin' ? 'Sent through an admin' : m || '');
 /** Sentence case for a stored word such as "to-check" or "active": first letter capital, dashes as spaces. */

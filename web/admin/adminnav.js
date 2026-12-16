@@ -26,6 +26,7 @@ export function moved(v, who = {}) {
   if (v === 'deposits') return full ? { v: 'reconcile', at: 'deposits' } : { v: 'todo' };
   if (v === 'report') return full ? { v: 'ledger', mode: 'month' } : { v: 'todo' };
   if (v === 'money') return { v: 'calls' };
+  if (v === 'waiting' && !who.super) return { v: 'more' }; // 2.21.0: the start of the waiting period is for super admins
   if (['quick', 'reconcile', 'ledger', 'add', 'tools', 'helpcell'].includes(v) && !full) return { v: v === 'add' ? 'find' : v === 'tools' || v === 'helpcell' ? 'more' : 'todo' }; // money and repair screens are for full admins
   return { v };
 }
@@ -34,7 +35,7 @@ export function moved(v, who = {}) {
 export const NAV_GROUP = {
   todo: 'todo', find: 'find', add: 'find', member: 'find',
   calls: 'calls', quick: 'calls', reconcile: 'calls', ledger: 'calls',
-  more: 'more', how: 'more', log: 'more', pin: 'more', look: 'more', notice: 'more', helpcell: 'more', admins: 'more', popiastats: 'more', usage: 'more', tools: 'more',
+  more: 'more', how: 'more', log: 'more', pin: 'more', look: 'more', notice: 'more', helpcell: 'more', waiting: 'more', admins: 'more', popiastats: 'more', usage: 'more', tools: 'more',
 };
 
 /**
@@ -51,6 +52,8 @@ export const TODO_ROWS = [
   ['codes', 'Code requests', 'Members who asked for a new secret code', true],
   ['credits', 'Credit changes', 'Waiting for a second admin', true],
   ['doubles', 'Possible doubles', 'Money twice, a person on two lists, one member twice', false],
+  // 2.22.0: confirmed payments Claude says are copies; a full admin undoes the ticked ones in one press (copies.js).
+  ['copies', "Undo the robot's copies", 'Confirmed payments Claude says were recorded twice', true],
   ['onward', 'Family payment proof', 'Paid through an admin, no proof after 7 days', true],
 ];
 /** The lists only full admins (money) see. */
@@ -58,22 +61,27 @@ export const FIN_LISTS = TODO_ROWS.filter((r) => r[3]).map((r) => r[0]);
 
 /**
  * The To do rows with their counts. todo: the lists loaded from the server (payments, approvals, requests, codes, credits,
- * doubles); extra: { alerts (adminAlerts, full admins), dups (adminDuplicates: people listed twice) }. Limited admins never get
+ * doubles, copies); extra: { alerts (adminAlerts, full admins), dups (adminDuplicates: people listed twice) }. Limited admins never get
  * a money row, and their "Possible doubles" counts only people listed twice. Returns every row (n may be 0).
  */
 export function todoRows(todo, extra, isFull) {
   const t = todo || {}, x = extra || {}, a = (isFull && x.alerts) || {}, len = (v) => (Array.isArray(v) ? v.length : 0);
   const listed = len(x.dups && x.dups.pairs) && Math.max(len(x.dups.pairs), Number(x.dups.total) || 0);
+  // 2.19.0: the next of kin listed again as a dependant on one list; a merge already waiting is counted in Family changes instead.
+  const twice = ((x.dups && x.dups.twice) || []).filter((p) => !p.waiting).length;
   const count = {
     payments: len(t.payments), approvals: len(t.approvals), requests: len(t.requests), phone: len(t.phone),
     codes: (t.codes || []).filter((c) => !c.sent).length, credits: len(t.credits),
-    doubles: (isFull ? len(t.doubles) + len(a.same) : 0) + listed,
-    onward: len(a.onward),
+    doubles: (isFull ? len(t.doubles) + len(a.same) : 0) + listed + twice,
+    onward: len(a.onward), copies: isFull ? len(t.copies) : 0,
   };
   const seen = (t.payments || []).filter((p) => p.seenOnStatement).length;
+  // 2.18.0: how many support requests are on a name hold, for the red "Name hold" label on the Support requests row.
+  const held = (t.requests || []).filter((x) => x && x.nameHold).length;
   return TODO_ROWS.filter(([, , , fin]) => isFull || !fin).map(([key, label, sub]) => ({
     key, label, n: count[key],
-    sub: key === 'payments' ? (seen ? `${seen} already seen in the bank` : '') : key === 'doubles' && !isFull ? 'The same name on two family lists' : sub,
+    sub: key === 'payments' ? (seen ? `${seen} already seen in the bank` : '') : key === 'doubles' && !isFull ? 'The same name on two family lists, or twice on one' : sub,
+    ...(key === 'requests' && held ? { hold: held } : {}),
   }));
 }
 /** Everything waiting, for the bottom-bar number, the tab title and "N things are waiting". */
@@ -108,4 +116,33 @@ export function byMonth(entries) {
 export function findCounts(s) {
   const x = s || {};
   return { fee: Math.max(0, (x.all || 0) - (x.fee || 0)), nofam: x.nofam || 0, paused: x.paused || 0, hold: x.hold || 0, waiting: x.waiting || 0 };
+}
+
+/**
+ * Support requests in groups (2.20.2, the owner: "the list gets long"): [key, label, open at first]. Work first: a name hold, then
+ * Pending (to check), then Disputed (more checks needed), then Approved (members contributing, the family being paid). Paid and
+ * Rejected are finished and start closed. These are the app's own statuses (adminauth.js REQUEST_STATUSES); a name hold is a
+ * pending or disputed request with nameHold set.
+ */
+export const REQUEST_GROUPS = [
+  ['hold', 'Name hold', true], ['pending', 'Pending', true], ['disputed', 'Disputed', true], ['approved', 'Approved', true],
+  ['paid', 'Paid', false], ['rejected', 'Rejected', false],
+];
+/** The group of one request: 'hold' for a name hold, else its status. */
+export const requestGroup = (x) => (x && x.nameHold && ['pending', 'disputed'].includes(x.status) ? 'hold' : String((x && x.status) || 'pending'));
+/**
+ * The requests in their groups, in REQUEST_GROUPS order, each with { key, label, open, items: [{ x, i }] } (i: the place in
+ * `list`, which the cards' buttons use). Only groups with something in them. A status the app does not know yet gets its own
+ * group at the end, open, so a request is never hidden. Within a group the order of `list` is kept.
+ */
+export function requestGroups(list) {
+  const known = new Map(REQUEST_GROUPS.map(([key, label, open]) => [key, { key, label, open, items: [] }]));
+  const other = new Map();
+  (list || []).forEach((x, i) => {
+    if (!x) return;
+    const k = requestGroup(x);
+    const g = known.get(k) || other.get(k) || other.set(k, { key: k, label: k.charAt(0).toUpperCase() + k.slice(1).replace(/-/g, ' '), open: true, items: [] }).get(k);
+    g.items.push({ x, i });
+  });
+  return [...known.values(), ...other.values()].filter((g) => g.items.length);
 }

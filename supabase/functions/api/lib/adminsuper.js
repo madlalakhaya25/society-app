@@ -3,6 +3,7 @@
 // Beyond a full admin, a super admin can:
 //   - view any member's page as the member sees it, read only (every open is logged; app.js refuses every change in that view)
 //   - correct a payment's paid date, move a bank statement line to the right payment, add or replace the proof of any payment
+//   - set the day the waiting period starts (2.21.0, adminSetWaitFrom)
 //   - re-open a rejected payment, so it waits for a check again (undoing a confirmed payment is adminUndoPayment, for full admins;
 //     re-opening an undone one is adminReopenPayment too, for every full admin, 2.15.0)
 // Each correction needs a reason and writes a log line; what it replaced is kept on the record. The two-admin rule stays: nobody
@@ -10,10 +11,13 @@
 import * as codes from './codes.js';
 import * as rules from './rules.js';
 import * as ledger from './ledger.js';
-import { onCall, fail, db, HttpsError } from './core.js';
-import { asAdmin, log } from './adminauth.js';
+import { onCall, fail, db, HttpsError, env } from './core.js';
+import { asAdmin, log, withMember } from './adminauth.js';
+import { takeFile, MAX_CERT_BYTES } from './member.js';
 import { saveProof } from './adminpay.js';
 import { signViewToken, VIEW_MINUTES } from './signin.js';
+import * as waiting from './waiting.js';
+import { markAlsoListed } from './adminfamily.js';
 
 /** The calling admin, who must be a super admin. */
 export async function asSuper(req, sid) {
@@ -143,4 +147,99 @@ export const adminReopenPayment = onCall(async (req) => {
     log(sid, admin, 'Re-opened a rejected payment', `${n} ${p.bp} R${p.amount} (rejected by ${by}): ${why}`, tx);
     return { ok: true, where: 'to-check' };
   });
+});
+
+/**
+ * The day the waiting period starts (2.21.0, waiting.js): society.waitFrom, yyyy-mm-dd. Only a super admin sets, changes or clears
+ * it. The owner's date is 30 November 2026, the day the rule was agreed, so a past date is allowed (not before the group went live,
+ * at most a year ahead). Until it is saved nothing waits, so deploying the release changes nothing. Who set it, when and what it was
+ * before are kept on the society (waitSet, never shown to members) and in the log.
+ * Support requests still open (waiting for a check or on hold, never approved, the main member's too) are checked again at once: a death in the waiting
+ * period is marked on the request (waitBlock), shown to admins as a stop, and the request cannot be approved. Requests that were
+ * approved, paid or closed are never touched. Admins then decide what to do with the open ones.
+ */
+export const adminSetWaitFrom = onCall(async (req) => {
+  const { sid, waitFrom } = req.data || {};
+  const { admin, society } = await asAdmin(req, sid, { full: true });
+  if (!admin.super) throw new HttpsError('permission-denied', 'Only a super admin can set when the waiting period starts.');
+  const day = String(waitFrom || '').trim();
+  const floor = waiting.isDay(society.coverFrom) ? society.coverFrom : '2020-01-01', ceiling = waiting.addDays(waiting.today(), 365);
+  if (day && (!waiting.isDay(day) || day < floor || day > ceiling)) fail(`Choose a date from ${floor} (when the group went live) to ${ceiling}.`);
+  const was = waiting.waitOn(society) || null;
+  await db().doc(`societies/${sid}`).set({ waitFrom: day || null, waitSet: { by: admin.name, email: admin.email, at: new Date(), was } }, { merge: true });
+  // People added since the start date who are also on another member's list are marked first (their listing waits 30 days and
+  // gets no newborn exemption), so the open requests are checked with the marks.
+  const also = day ? await markAlsoListed(sid, day) : 0;
+  const marked = await markOpenRequests(sid, day);
+  await log(sid, admin, day ? 'Set the start of the waiting period' : 'Cleared the start of the waiting period',
+    `${day ? `People added on or after ${day} are supported ${waiting.WAIT_DAYS} days after they are added.` : 'Nobody waits.'}${was ? ` It was ${was}.` : ''} Open support requests in the waiting period: ${marked}.${also ? ` Also on another member's list (marked): ${also}.` : ''}`);
+  return { ok: true, waitFrom: day || null, marked, also };
+});
+
+/**
+ * Mark the open support requests whose death falls in the waiting period (waitBlock: { from, listed }), and clear the mark where it
+ * no longer applies. Only requests waiting for a check or on hold that were never approved. Returns how many are marked.
+ */
+export async function markOpenRequests(sid, waitFrom) {
+  const open = (await db().collection(`societies/${sid}/requests`).where('status', 'in', ['pending', 'disputed']).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data())
+    .filter((r) => r && r.no && !r.approvedAt && !r.callId);
+  const bps = [...new Set(open.map((r) => r.bp))];
+  const members = bps.length ? Object.fromEntries((await db().getAll(...bps.map((bp) => db().doc(`societies/${sid}/members/${bp}`)))).filter((x) => x.exists).map((x) => [x.id, x.data()])) : {};
+  let n = 0;
+  for (const r of open) {
+    // A main member who joined (or came back) on or after the start date waits too (mainEntry: the later of the two dates).
+    const person = r.personId === 'main' ? (members[r.bp] ? waiting.mainEntry(members[r.bp]) : null) : ((members[r.bp] || {}).family || []).find((p) => p.id === r.personId);
+    const from = person ? waiting.waitStop(person, r.dateOfDeath, waitFrom) : '';
+    if (from) n += 1;
+    if (from || r.waitBlock) await db().doc(`societies/${sid}/requests/${r.no}`).update({ waitBlock: from ? { from, listed: waiting.dayOf(person.addedAt), at: new Date() } : null });
+  }
+  return n;
+}
+
+/**
+ * "Fix the date a person was asked for" (2.21.1, super admins only, Members > BP > Super admin): the day the member asked for a
+ * person on their list (askedOn), how (waiting.ASKED_HOW), a proof note of at least 10 letters and, if there is one, a picture of the
+ * proof (a WhatsApp message, a note). It is saved as verified: the waiting period then counts from that day when it is earlier
+ * than the day the person was added (waiting.countedDay), and a day before the start of the waiting period means no wait. The day is
+ * never after the day the person was added and never before the member joined. The old values are kept on the person (askedWas)
+ * and the log has before and after. Works for anyone already on a list. Open support requests are checked again at once.
+ */
+export const adminFixAsked = onCall(async (req) => {
+  const { sid, bp, personId, askedOn, askedHow, note, file } = req.data || {};
+  const { admin, society } = await asAdmin(req, sid, { full: true });
+  if (!admin.super) throw new HttpsError('permission-denied', 'Only a super admin can fix the date a person was asked for.');
+  const B = codes.normBp(bp);
+  const day = String(askedOn || '').trim(), how = String(askedHow || '').trim();
+  const why = String(note || '').replace(/\s+/g, ' ').trim().slice(0, 300);
+  if (!waiting.isDay(day)) fail('Choose the day the member asked.');
+  if (!waiting.ASKED_HOW.includes(how)) fail(`Choose how the member asked: ${waiting.ASKED_HOW.join(', ')}.`);
+  if (why.length < 10) fail('Write the proof (at least 10 letters): what shows the member asked on that day, for example "WhatsApp to Admin A on 25 Nov at 09:14".');
+  // A picture of the proof, if there is one: saved first, as a replaced certificate is (it is only linked once the change is saved).
+  let pic = '';
+  if (file && file.data) {
+    const f = takeFile(file, MAX_CERT_BYTES, 'The picture is too large. Please use a smaller photo or PDF.');
+    pic = `societies/${sid}/members/${B}/asked-${String(personId || '').replace(/[^\w-]/g, '')}-${Date.now()}${f.ext}`;
+    await env.files.upload(pic, f.buf, f.type);
+  }
+  let name = '', before = null, counted = '';
+  await withMember(sid, B, async (m, tx) => {
+    const p = (m.family || []).find((x) => x.id === personId);
+    if (!p) fail('Person not found.');
+    const listed = waiting.dayOf(p.addedAt);
+    if (!listed) fail(`${p.name} has no date added on the list, so there is nothing to count from.`);
+    if (day > listed) fail(`The day asked cannot be after the day ${p.name} was added (${listed}).`);
+    const joined = waiting.dayOf(m.joinedAt);
+    if (joined && day < joined) fail(`The day asked cannot be before ${B} joined (${joined}).`);
+    name = p.name;
+    before = { askedOn: p.askedOn || null, askedHow: p.askedHow || null, askedProof: p.askedProof || null, askedVerified: p.askedVerified || null };
+    p.askedWas = (p.askedWas || []).concat([{ ...before, changedAt: new Date(), changedBy: admin.name }]).slice(-10);
+    Object.assign(p, { askedOn: day, askedHow: how, askedProof: { note: why, ...(pic ? { file: pic } : {}) }, askedVerified: { by: admin.name, email: admin.email, at: new Date() } });
+    counted = waiting.countedDay(p);
+    const was = before.askedOn ? `${before.askedOn} (${before.askedHow || 'how not recorded'}${before.askedVerified ? ', verified' : ', not verified'})` : 'none';
+    log(sid, admin, 'Fixed the date a person was asked for', `${B}: ${p.name}. Asked on: ${was} -> ${day} (${how}), verified by ${admin.name}. Proof: ${why}${pic ? ' (picture added)' : ''}. Added on ${listed}; the waiting period counts from ${counted}.`, tx);
+  });
+  // Open support requests: a death that is no longer (or is now) in the waiting period is marked again.
+  const start = waiting.waitOn(society);
+  const marked = start ? await markOpenRequests(sid, start) : 0;
+  return { ok: true, name, counted, before, marked };
 });

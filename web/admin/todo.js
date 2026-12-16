@@ -1,33 +1,36 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // To do, the first screen (2.10.0): the rows of work with their counts, each list with a button to the next one, payments on a
 // laptop, swipe to confirm with 5 seconds to undo, live counts and the tab title, and keyboard shortcuts on a computer.
-import { esc, R, first } from './format.js';
-import { S, full, $ } from './state.js';
+import { esc, R, first, nameCase } from './format.js';
+import { S, full, $, sp } from './state.js';
 import { view, back, busy, loadTodo, loadExtras, toast, empty, run, paintNavBadge, loading } from './shell.js';
-import { dblList, loadThumbs, autoReadProofs, payCard, codeCard, creditCard, reqCard, phoneCard, askSure, addThanks, checkingNow, appCard, checkingMarks, closeLightbox, claimFor, releaseClaim } from './todoitems.js';
-import { guardHtml, wireGuard, reloadSociety, sameHtml, onwardHtml, listedHtml, certsNote } from './alerts.js';
-import { todoRows, waitingCount, nextList, FIN_LISTS, TODO_ROWS } from './adminnav.js';
+import { dblList, loadThumbs, autoReadProofs, payCard, codeCard, creditCard, reqCard, doneReqCard, phoneCard, askSure, addThanks, checkingNow, appCard, checkingMarks, closeLightbox, claimFor, releaseClaim } from './todoitems.js';
+import { guardHtml, wireGuard, reloadSociety, sameHtml, onwardHtml, listedHtml, twiceHtml, certsNote } from './alerts.js';
+import { todoRows, waitingCount, nextList, FIN_LISTS, TODO_ROWS, requestGroups } from './adminnav.js';
+import { db, collection, query, where, orderBy, limit, getDocs } from './backend.js';
 import { findView } from './members.js';
+import { copiesHtml, copiesWire } from './copies.js';
 import { icon } from './ui.js';
 
 /* ---------- to do ---------- */
-const ICON = { payments: 'i-pay', approvals: 'i-family', requests: 'i-candle', phone: 'i-chat', codes: 'i-chat', credits: 'i-coins', doubles: 'i-dups', onward: 'i-receipt' };
+const ICON = { payments: 'i-pay', approvals: 'i-family', requests: 'i-candle', phone: 'i-chat', codes: 'i-chat', credits: 'i-coins', doubles: 'i-dups', copies: 'i-coins', onward: 'i-receipt' };
 const LISTS = TODO_ROWS.map((r) => r[0]);
 /** The rows as this admin sees them (money rows only for full admins). */
 export const rowsNow = () => todoRows(S.todo, S.extra, full());
 /**
  * To do. With no list: the rows of work (the first screen). With a list (payments, approvals, requests, codes, credits, doubles,
- * onward): that list, then a button to the next one. An old list name (notseen, before 2.11.2) opens the rows.
+ * copies, onward): that list, then a button to the next one. An old list name (notseen, before 2.11.2) opens the rows.
  */
 export async function todoView(tab) {
   S.tab = LISTS.includes(tab) && (full() || !FIN_LISTS.includes(tab)) ? tab : '';
+  S.copyRes = null; // the results of the last "Undo the robot's copies" press show only until the list is opened again
   if (!S.tab) { S.filter = ''; return rowsView(); } // as Home did, the first screen clears the Find filter
   const label = TODO_ROWS.find((r) => r[0] === S.tab)[1];
   view(`<section>${back()}<h1>${esc(label)}</h1>
     <div id="thanksbox" aria-live="polite"></div><div id="todolist">${loading()}</div><div id="todonext"></div></section>`);
   S.cur = 'todo';
   const extras = ['doubles', 'onward'].includes(S.tab);
-  await Promise.all([loadTodo(), extras ? loadExtras() : null]).catch((e) => toast(e.message, 'err'));
+  await Promise.all([loadTodo(), extras ? loadExtras() : null, S.tab === 'requests' ? loadFinished() : null]).catch((e) => toast(e.message, 'err'));
   renderTodo();
 }
 /** Today's date in words, for the greeting: "Monday 7 December". */
@@ -48,7 +51,7 @@ function paintRows() {
   const box = $('todorows'); if (!box) return;
   const rows = rowsNow(), n = waitingCount(rows), next = nextList(rows);
   $('todowait').textContent = `${todayWords()} · ${n ? `${n} ${n === 1 ? 'thing is' : 'things are'} waiting` : 'nothing is waiting'}`;
-  const row = (r) => `<button type="button" data-go="todo" data-tab="${r.key}"><span class="tic" aria-hidden="true"><svg class="i"><use href="#${ICON[r.key]}"/></svg></span><span class="tl">${esc(r.label)}${r.sub ? `<small>${esc(r.sub)}</small>` : ''}</span><span class="badge">${r.n}</span></button>`;
+  const row = (r) => `<button type="button" data-go="todo" data-tab="${r.key}"><span class="tic" aria-hidden="true"><svg class="i"><use href="#${ICON[r.key]}"/></svg></span><span class="tl">${esc(r.label)}${r.sub || r.hold ? `<small>${r.hold ? `<span class="pill">Name hold${r.hold > 1 ? ` (${r.hold})` : ''}</span> ` : ''}${esc(r.sub || '')}</small>` : ''}</span><span class="badge">${r.n}</span></button>`;
   const a = (S.extra && S.extra.alerts) || null;
   box.innerHTML = `${guardHtml()}
     ${next ? `<button class="btn" type="button" data-go="todo" data-tab="${next}">Start with the next one ›</button>` : `<div class="card alldone"><span class="adk">${icon('celebrate')}</span><div><b>All done for today</b><p class="muted" style="margin:4px 0 0">Nothing is waiting. Thank you, ${esc(first(S.me.name))}.</p></div></div>`}
@@ -61,8 +64,10 @@ export function renderTodo() {
   if (!box) return; // the admin moved to another page while the list was loading
   paintNext();
   if (S.tab === 'doubles') { box.classList.remove('splitmode'); box.innerHTML = doublesHtml(); return; }
+  if (S.tab === 'copies') { box.classList.remove('splitmode'); box.innerHTML = copiesHtml(S.todo.copies || []); copiesWire(box); return; }
   if (S.tab === 'onward') { box.innerHTML = onwardHtml((S.extra && S.extra.alerts) || {}) || empty(); return; }
   const list = S.todo[S.tab] || [];
+  if (S.tab === 'requests') { box.classList.remove('splitmode'); box.innerHTML = supportHtml(list); wireFolds(box); return; }
   // A code just made stays on the list (with its WhatsApp button) even when no request is left open: it still has to be sent.
   if (!list.length) { box.innerHTML = empty(); return; }
   if (S.tab === 'approvals') { box.innerHTML = appGroups(list); return; }
@@ -73,6 +78,47 @@ export function renderTodo() {
   box.innerHTML = bankBar + list.map((x, i) => (S.tab === 'payments' ? payCard(x, i) : S.tab === 'codes' ? codeCard(x, i) : S.tab === 'credits' ? creditCard(x, i) : S.tab === 'phone' ? phoneCard(x, i) : reqCard(x, i))).join('');
   if (S.tab === 'payments') { seenWire(); loadThumbs(); autoReadProofs(); }
 }
+/* ---------- Support requests in folds (2.20.2) ---------- */
+/**
+ * Paid and rejected requests, newest first, read when Support requests opens (not on every refresh, and never counted as waiting):
+ * the last FINISHED_MAX, to look back on. A failed read only leaves the two groups out.
+ */
+const FINISHED_MAX = 30;
+async function loadFinished() {
+  const q = query(collection(db, sp() + '/requests'), where('status', 'in', ['paid', 'rejected']), orderBy('receivedAt', 'desc'), limit(FINISHED_MAX));
+  S.reqDone = await getDocs(q).then((r) => r.docs.map((d) => d.data()), () => S.reqDone || []);
+}
+/** What is open, kept while the admin stays on the site (this tab only). A private window may refuse: then nothing is remembered. */
+const FOLDS_KEY = 'bp-support-folds';
+function foldsNow() { try { return JSON.parse(sessionStorage.getItem(FOLDS_KEY) || '{}') || {}; } catch { return {}; } }
+function foldSave(k, open) { try { const f = foldsNow(); f[k] = open; sessionStorage.setItem(FOLDS_KEY, JSON.stringify(f)); } catch { /* not remembered */ } }
+const isOpen = (k, dflt) => { const v = foldsNow()[k]; return typeof v === 'boolean' ? v : dflt; };
+/** The status label on a closed row: the app's words, coloured like the rest of the site (a name hold is the red label). */
+const PILL = { hold: '<span class="pill">Name hold</span>', pending: '<span class="chip warn">Pending</span>', disputed: '<span class="chip bad">Disputed</span>', approved: '<span class="chip info">Approved</span>', paid: '<span class="chip ok">Paid</span>', rejected: '<span class="chip bad">Rejected</span>' };
+/**
+ * Support requests (2.20.2, the owner: "the list gets long"): a fold for each group (Name hold, Pending, Disputed, Approved, then
+ * Paid and Rejected, adminnav.js requestGroups) with its count, and in it one short row per request: the number, the person who
+ * passed away, the member's BP number and the status. A row opens to the full card, which works as before. The groups with work
+ * open at first, Paid and Rejected closed, and the rows closed; what the admin opens or closes is remembered (foldsNow).
+ */
+function supportHtml(list) {
+  const open = new Set(list.map((x) => x.no));
+  const done = (S.reqDone || []).filter((x) => x && !open.has(x.no));
+  const groups = requestGroups(list.concat(done));
+  if (!groups.length) return empty();
+  const row = ({ x, i }, g) => {
+    const k = 'r:' + x.no, card = i < list.length ? reqCard(x, i) : doneReqCard(x);
+    return `<details class="acc req" data-fold="${esc(k)}"${isOpen(k, false) ? ' open' : ''}><summary><span class="srq"><span class="srqh"><b>${esc(x.no)}</b> · ${esc(nameCase(x.person))}</span>
+      <small class="srqs">${PILL[g.key] || `<span class="chip">${esc(g.label)}</span>`} <span>${esc(x.bp)}</span></small></span></summary>${card}</details>`;
+  };
+  return (list.length ? '' : empty()) + groups.map((g) => {
+    const k = 'g:' + g.key;
+    return `<details class="acc grp" data-fold="${esc(k)}"${isOpen(k, g.open) ? ' open' : ''}><summary><span>${esc(g.label)} <span class="accn">· ${g.items.length}</span></span></summary>
+      ${g.key === 'paid' || g.key === 'rejected' ? `<p class="muted accnote">Finished${done.length >= FINISHED_MAX ? `: the last ${FINISHED_MAX} paid or rejected` : ''}. Nothing to do here.</p>` : ''}${g.items.map((it) => row(it, g)).join('')}</details>`;
+  }).join('');
+}
+/** Remember each fold the admin opens or closes. */
+function wireFolds(box) { box.querySelectorAll('details[data-fold]').forEach((d) => { d.addEventListener('toggle', () => foldSave(d.dataset.fold, d.open)); }); }
 /** At the end of each list: a button to the next list with something waiting (this replaces the row of tabs). */
 function paintNext() {
   const box = $('todonext'); if (!box) return;
@@ -85,11 +131,12 @@ function paintNext() {
  * admin; was "Listed twice" in More) and main members who may be the same person (full admins; was a warning on Home).
  */
 function doublesHtml() {
-  const a = (S.extra && S.extra.alerts) || {}, d = (S.extra && S.extra.dups) || { pairs: [], total: 0 };
+  const a = (S.extra && S.extra.alerts) || {}, d = (S.extra && S.extra.dups) || { pairs: [], total: 0 }, twice = d.twice || [];
   const money = S.todo.doubles || [], same = full() ? a.same || [] : [];
   const head = (t, n) => `<h2 class="sec">${esc(t)} <small>${n}</small></h2>`;
   const parts = [];
   if (full() && (money.length || (S.dblDone || []).length)) parts.push(head('Money recorded twice', money.length) + dblList(money));
+  if (twice.length) parts.push(head('Listed twice on one family list', twice.length) + twiceHtml(twice));
   if (d.pairs.length) parts.push(head('People on two family lists', d.total || d.pairs.length) + listedHtml(d));
   if (same.length) parts.push(head('Possible same person', same.length) + sameHtml(same));
   return parts.join('') || empty('No possible doubles right now.');
@@ -253,7 +300,8 @@ export function decideApp(i, ok) {
   const x = S.todo.approvals[i]; if (!x) return;
   S.todo.approvals.splice(i, 1); renderTodo(); updateTitle();
   queueUndo(ok ? 'Approving…' : 'Rejecting…',
-    () => run('adminDecideApproval', { id: x.id, approve: ok }, false),
+    // A merge (2.19.0) also ends a pair in Possible doubles: read that list again next time.
+    () => run('adminDecideApproval', { id: x.id, approve: ok }, false).then((r) => { if (x.kind === 'merge' && S.extra) S.extra.at = 0; return r; }),
     () => { S.todo.approvals.splice(i, 0, x); renderTodo(); updateTitle(); });
 }
 

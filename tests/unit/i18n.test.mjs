@@ -14,8 +14,9 @@ const fixed = [...new Set([...body.matchAll(/>([^<>]+)</g)].map((m) => norm(m[1]
 const app = read('../../web/member/app.js');
 const inCode = [...app.matchAll(/\bt\('((?:[^'\\]|\\.)*)'/g)].map((m) => m[1].replace(/\\'/g, "'"));
 const libDir = new URL('../../supabase/functions/api/lib/', import.meta.url);
-// Messages a member can be shown by the server: fail('...'), HttpsError(code, '...'), and the sign-in messages.
-const serverFiles = ['member.js', 'family.js', 'signin.js'].map((f) => readFileSync(new URL(f, libDir), 'utf8')).join('\n')
+// Messages a member can be shown by the server: fail('...'), HttpsError(code, '...'), and the sign-in messages. twice.js (2.19.0):
+// a person already on the family list.
+const serverFiles = ['member.js', 'family.js', 'signin.js', 'twice.js'].map((f) => readFileSync(new URL(f, libDir), 'utf8')).join('\n')
   + '\n' + (readFileSync(new URL('adminmembers.js', libDir), 'utf8').match(/export const joinSociety[\s\S]*?\n\}\);/) || [''])[0]
   + '\n' + (readFileSync(new URL('adminfamily.js', libDir), 'utf8').match(/function cleanPerson[\s\S]*?\n\}/) || [''])[0];
 const serverMsgs = [...new Set([...serverFiles.matchAll(/(?:fail|HttpsError\('[a-z-]+',|refused\('[a-z-]+',|ApiError\('[a-z-]+',)\s*\(?(`(?:[^`\\]|\\.)*`|'(?:[^'\\]|\\.)*')/g)].map((m) => m[1].slice(1, -1)))]

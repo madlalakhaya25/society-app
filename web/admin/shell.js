@@ -2,12 +2,13 @@
 // Plumbing every admin screen uses (loader, messages, server calls, showing a screen, the bottom bar),
 // and loading the roster and the To do lists.
 import { call, db, collection, query, where, getDocs } from './backend.js';
-import { esc, fmtDate, fmtWhen, R, first } from './format.js';
+import { esc, fmtDate, fmtWhen, R, first, nameCase } from './format.js';
 import { popiaView } from './app.js';
 import { $, S, sp, full } from './state.js';
 import { NAV_GROUP } from './adminnav.js';
 import { emptyState, loadingState } from './ui.js';
 import { flushUndo, todoCount, updateTitle } from './todo.js';
+import { collectionEnded } from './parts.js';
 
 /* ---------- plumbing ---------- */
 let ldN = 0;
@@ -58,7 +59,8 @@ export function twoStep(b, fn) {
   b.dataset.armed = 1; const t = b.textContent; b.textContent = 'Tap again to ' + t.toLowerCase();
   setTimeout(() => { if (b.dataset.armed) { delete b.dataset.armed; b.textContent = t; } }, 4000);
 }
-export const kv = (pairs) => '<div class="kv">' + pairs.filter((p) => p[1] !== '' && p[1] != null && p[1] !== false).map((p) => `<b>${esc(p[0])}</b><span>${esc(p[1])}</span>`).join('') + '</div>';
+/** Label and value rows. A third item is a class for the value (2.18.0: 'kvbad' for a red status, "On hold: names do not match"). */
+export const kv = (pairs) => '<div class="kv">' + pairs.filter((p) => p[1] !== '' && p[1] != null && p[1] !== false).map((p) => `<b>${esc(p[0])}</b><span${p[2] ? ` class="${esc(p[2])}"` : ''}>${esc(p[1])}</span>`).join('') + '</div>';
 // Empty and loading: one calm style on both sites (ui.js: a round icon and one line).
 export const empty = (t) => emptyState(`<b>All done.</b> ${esc(t || 'Nothing waiting here.')}`);
 export const loading = (t) => loadingState(esc(t || 'Loading…'));
@@ -81,12 +83,19 @@ export async function loadTodo() {
   const dblP = full() ? run('adminDoubles', {}, false).catch(() => null) : Promise.resolve(null); // possible doubles: worked out on the server
   const [[a, r, p, c, k], dbl, ph] = await Promise.all([Promise.all(qs), dblP, phone]);
   const sortT = (x, k) => x.sort((m, n) => ((m[k] && m[k].toMillis ? m[k].toMillis() : 0) - (n[k] && n[k].toMillis ? n[k].toMillis() : 0)));
-  S.todo = { approvals: sortT(a.docs.map((d) => d.data()), 'submittedAt'), requests: sortT(r.docs.map((d) => d.data()), 'receivedAt'), phone: ph ? sortT(ph.docs.map((d) => d.data()), 'receivedAt') : [], payments: p ? sortT(p.docs.map((d) => d.data()), 'receivedAt') : [], codes: c ? sortT(c.docs.map((d) => d.data()), 'at') : [], credits: k ? sortT(k.docs.map((d) => d.data()), 'at') : [], doubles: dbl ? dbl.open : [] };
+  S.todo = { approvals: sortT(a.docs.map((d) => d.data()), 'submittedAt'), requests: sortT(r.docs.map((d) => d.data()), 'receivedAt'), phone: ph ? sortT(ph.docs.map((d) => d.data()), 'receivedAt') : [], payments: p ? sortT(p.docs.map((d) => d.data()), 'receivedAt') : [], codes: c ? sortT(c.docs.map((d) => d.data()), 'at') : [], credits: k ? sortT(k.docs.map((d) => d.data()), 'at') : [], doubles: dbl ? dbl.open : [], copies: (dbl && dbl.copies) || [] };
   S.dblDone = dbl ? dbl.done : [];
   // "List after: N of 14" on family changes, and the money collected for an approved support request (payout figures).
   const bps = [...new Set(S.todo.approvals.map((x) => x.bp))], ids = [...new Set(S.todo.requests.filter((x) => x.status === 'approved' && x.callId).map((x) => x.callId))];
   const [b, cf] = await Promise.all([bps.length ? roster('brief', { bps }).catch(() => null) : null, ids.length ? roster('calls', { ids }).catch(() => null) : null]);
   S.brief = Object.fromEntries(((b && b.list) || []).map((e) => [e.bp, e])); S.callFig = (cf && cf.calls) || {};
+  // The held amount's 7 days (2.20.1): asked for only when a request holds an amount back or its collection has ended (rare).
+  const limit = Number((S.soc || {}).payout || 15000), nos = S.todo.requests.filter((x) => x.status === 'approved' && x.callId && (x.heldBack || (() => {
+    const f = S.callFig[x.callId] || {};
+    return collectionEnded({ collected: collectedNow(x.callId).amount, limit, open: f.open !== false, openedAt: f.openedMs || 0 }).ended;
+  })())).map((x) => x.no);
+  const held = nos.length ? await run('adminPayoutHeld', { nos }, false).catch(() => null) : null;
+  S.held = (held && held.held) || {};
   updateTitle();
   return S.todo;
 }
@@ -113,21 +122,23 @@ export function callRemindMsg(c, e, owes) {
   const site = (S.soc.memberUrl || '').replace(/\/$/, '');
   const list = owes && owes.length ? owes : [c];
   const pay = `Your payment reference: ${e.bp}\n${site ? `Pay here: ${site}/?go=pay` : 'Pay on the member page'}`;
-  if (list.length === 1) return `Sawubona ${first(e.n)}. A reminder from ${S.soc.name || 'the society'}: the ${R(c.amount)} bereavement contribution for the late ${c.person} (${c.id}) is due.\n\n${pay}\n\nTip: you can pay ahead for up to 6 contributions in the app, and they are paid for you automatically.\n\nThank you!`;
+  if (list.length === 1) return `Sawubona ${first(e.n)}. A reminder from ${S.soc.name || 'the society'}: the ${R(c.amount)} bereavement contribution for the late ${nameCase(c.person)} (${c.id}) is due.\n\n${pay}\n\nTip: you can pay ahead for up to 6 contributions in the app, and they are paid for you automatically.\n\nThank you!`;
   const total = list.reduce((t, x) => t + Number(x.amount || 0), 0), old = list[0];
-  return `Sawubona ${first(e.n)}. A reminder from ${S.soc.name || 'the society'}: you owe ${list.length} contributions.\n\n${list.map((x) => `• ${R(x.amount)} for the late ${x.person} (${x.id})`).join('\n')}\n\nTotal: ${R(total)}. A payment pays the oldest one first: ${R(old.amount)} pays ${old.id} for the late ${old.person}.${e.hold ? `\nYour family's support is on hold until ${old.id} is paid.` : ''}\n\n${pay}\n\nThank you!`;
+  return `Sawubona ${first(e.n)}. A reminder from ${S.soc.name || 'the society'}: you owe ${list.length} contributions.\n\n${list.map((x) => `• ${R(x.amount)} for the late ${nameCase(x.person)} (${x.id})`).join('\n')}\n\nTotal: ${R(total)}. A payment pays the oldest one first: ${R(old.amount)} pays ${old.id} for the late ${nameCase(old.person)}.${e.hold ? `\nYour family's support is on hold until ${old.id} is paid.` : ''}\n\n${pay}\n\nThank you!`;
 }
 /** Contributions still open that opened before this one (oldest first): members who owe them pay those first. */
 const olderOpen = (c) => (S.openOldest || []).filter((x) => x.id !== c.id && (x.openedAt && x.openedAt.toMillis ? x.openedAt.toMillis() : 0) < (c.openedAt && c.openedAt.toMillis ? c.openedAt.toMillis() : Infinity));
-/** WhatsApp text for the members' group when a contribution opens. */
+/** WhatsApp text for the members' group when a contribution opens. Names with capitals per word (2.20.2), as on the pictures. */
 export function groupMsg(c) {
   const site = (S.soc.memberUrl || '').replace(/\/$/, '');
-  return `${S.soc.name || 'Busizwe Phuthuma'}: With sadness we share that our member ${c.member || ''}${c.bp ? ` (${c.bp})` : ''} has lost ${c.person}, who passed away on ${fmtDate(c.dateOfDeath) || c.dateOfDeath || ''}. The death has been verified by our admins.\n\nPlease pay your ${R(c.amount)} contribution (${c.id}) by ${fmtWhen(c.due)}.${olderOpen(c).length ? ` If you have not yet paid ${olderOpen(c).map((x) => `${x.id} for the late ${x.person}`).join(' or ')}, you now owe ${R(olderOpen(c).reduce((t, x) => t + Number(x.amount || 0), 0) + Number(c.amount || 0))}: a payment pays the oldest contribution first.` : ''} Please use your BP number as the payment reference (for example BP-0123). Pay here${site ? `: ${site}/?go=pay` : ' on the member page'}, or send your proof of payment to an admin.\n\nTip: you can pay ahead for up to 6 contributions in the app, and they are paid for you automatically.\n\nIzandla Ziyagezana. Thank you.`;
+  return `${S.soc.name || 'Busizwe Phuthuma'}: With sadness we share that our member ${nameCase(c.member)}${c.bp ? ` (${c.bp})` : ''} has lost ${nameCase(c.person)}, who passed away on ${fmtDate(c.dateOfDeath) || c.dateOfDeath || ''}. The death has been verified by our admins.\n\nPlease pay your ${R(c.amount)} contribution (${c.id}) by ${fmtWhen(c.due)}.${olderOpen(c).length ? ` If you have not yet paid ${olderOpen(c).map((x) => `${x.id} for the late ${nameCase(x.person)}`).join(' or ')}, you now owe ${R(olderOpen(c).reduce((t, x) => t + Number(x.amount || 0), 0) + Number(c.amount || 0))}: a payment pays the oldest contribution first.` : ''} Please use your BP number as the payment reference (for example BP-0123). Pay here${site ? `: ${site}/?go=pay` : ' on the member page'}, or send your proof of payment to an admin.\n\nTip: you can pay ahead for up to 6 contributions in the app, and they are paid for you automatically.\n\nIzandla Ziyagezana. Thank you.`;
 }
 /** WhatsApp text for members after the family was paid (rule 6.2: how much was collected and how much the family received). */
 export function afterMsg(c) {
+  // 2.20.0: only after the final part (the page shows the button then); never the limit or a part as if it were everything.
+  if (!(Number(c.paidAmount) > 0)) return '';
   // Members see what the family received, never the total collected (it can be more than the payout limit).
-  return `${S.soc.name || 'Busizwe Phuthuma'}: Thank you to everyone who contributed for the late ${c.person} (${c.id}). ${c.contributors} members contributed, and the family of ${c.member || 'our member'} received ${R(Math.min(Number(c.paidAmount || 0), Number(S.soc.payout || 15000)))} on ${fmtDate(c.paidAt)}. Izandla Ziyagezana.`;
+  return `${S.soc.name || 'Busizwe Phuthuma'}: Thank you to everyone who contributed for the late ${nameCase(c.person)} (${c.id}). ${c.contributors} members contributed, and the family of ${nameCase(c.member) || 'our member'} received ${R(Math.min(Number(c.paidAmount || 0), Number(S.soc.payout || 15000)))} on ${fmtDate(c.paidAt)}. Izandla Ziyagezana.`;
 }
 export const shareWa = (text) => 'https://wa.me/?text=' + encodeURIComponent(text);
 /** Collected so far for a contribution (members who have paid it), as loadTodo got it from the server. */

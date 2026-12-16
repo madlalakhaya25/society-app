@@ -247,7 +247,9 @@ export const adminFileLink = onCall(async (req) => {
   const { sid, path } = req.data || {};
   const p = String(path || '');
   if (!p.startsWith(`societies/${sid}/`) || p.includes('..')) fail('File not found.');
-  const isPay = p.startsWith(`societies/${sid}/payments/`);
+  // Proofs of payment, and (2.20.0) a family's bank confirmation letter and their written ask for part of the money: bank
+  // details, so full admins only.
+  const isPay = p.startsWith(`societies/${sid}/payments/`) || /\/(bank-letter-|part\d+-ask-)[^/]*$/.test(p);
   const { admin } = await asAdmin(req, sid, { full: isPay });
   const url = await env.files.signedUrl(p, 600);
   await log(sid, admin, 'Opened document', p.split('/').slice(2, 4).join(' '));

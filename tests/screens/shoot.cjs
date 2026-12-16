@@ -149,6 +149,24 @@ function audit() {
   const openFolds = (pg) => pg.evaluate(() => document.querySelectorAll('details').forEach((d) => { d.open = true; }));
   // Pictures to share: the death notice (approved request C-0006) and the contribution progress card.
   await go(a, 'todo', { tab: 'requests' }); await a.waitForTimeout(600);
+  // 2.20.2: Support requests in folds: the groups in the order of the work, with their counts; the groups with work open and Paid
+  // and Rejected closed; each request a closed row with its number, name (capitals per word), BP number and status label.
+  const folds = await a.evaluate(() => ({
+    groups: [...document.querySelectorAll('#todolist details.acc.grp')].map((d) => `${d.dataset.fold}:${d.open ? 'open' : 'closed'}:${d.querySelector('summary').textContent.replace(/\s+/g, ' ').trim()}`),
+    rows: [...document.querySelectorAll('#todolist details.acc.req')].map((d) => `${d.open ? 'open' : 'closed'}:${d.querySelector('summary').textContent.replace(/\s+/g, ' ').trim()}`),
+    chev: getComputedStyle(document.querySelector('#todolist details.acc.req>summary'), '::after').content }));
+  const wantG = ['g:hold:open:Name hold · 1', 'g:pending:open:Pending · 1', 'g:approved:open:Approved · 1', 'g:paid:closed:Paid · 1', 'g:rejected:closed:Rejected · 1'];
+  const wantR = ['closed:C-0009 · Florence Sample Name hold BP-0104', 'closed:C-0007 · Sipho Zulu Pending BP-0103', 'closed:C-0006 · Mavis Ndlovu Approved BP-0107', 'closed:C-0005 · Thandi Sample Paid BP-0102', 'closed:C-0012 · Thandiwe Sample Rejected BP-0108'];
+  if (folds.groups.join('|') !== wantG.join('|') || folds.rows.join('|') !== wantR.join('|') || folds.chev !== '""') { payBad = true; console.log('SUPPORT FOLDS (2.20.2): expected ' + JSON.stringify({ wantG, wantR, chev: '""' }) + ', got ' + JSON.stringify(folds)); }
+  else console.log('ok: support requests in folds: groups in order with counts, work open, finished closed, short rows');
+  await shot(a, 'a-todo-support-folds');
+  // Money: a closed contribution's fold has the same drawn chevron, not a typed arrow.
+  await go(a, 'calls'); await a.waitForTimeout(800);
+  const mchev = await a.evaluate(() => { const s = [...document.querySelectorAll('details.card.fold>summary')].find((e) => /^L-0006/.test(e.textContent.trim())); return s ? getComputedStyle(s, '::after').content + '|' + getComputedStyle(s).listStyleType + '|' + s.textContent.replace(/\s+/g, ' ').trim() : ''; });
+  if (mchev !== '""|none|L-0006 · Thandi Sample Closed') { payBad = true; console.log('MONEY FOLD (2.20.2): expected the drawn chevron on "L-0006 · Thandi Sample Closed", got ' + JSON.stringify(mchev)); }
+  // The rows open to the full cards (the folds are remembered from here on, so the screens below show the cards).
+  await go(a, 'todo', { tab: 'requests' }); await a.waitForTimeout(600);
+  await a.evaluate(() => document.querySelectorAll('#todolist details.acc').forEach((d) => { d.open = true; })); await a.waitForTimeout(200);
   await a.click('[data-notice]'); await a.waitForTimeout(1200); await shot(a, 'a-deathnotice');
   const savePic = async (n) => { const u = await a.evaluate(() => (document.getElementById('pic-img') || {}).src || ''); if (u.startsWith('data:image/png')) fs.writeFileSync(path.join(OUT, `pic-${n}.png`), Buffer.from(u.split(',')[1], 'base64')); else { payBad = true; console.log('PICTURE: no ' + n + ' picture was drawn'); } };
   await savePic('notice');
@@ -161,6 +179,7 @@ function audit() {
   // 2.17.1: a request on a name hold shows the names once, in one "Names to check" panel: no separate robot flag or red name
   // lines, one Phone button (inside the panel), and the two choices folded so the card stays short.
   await go(a, 'todo', { tab: 'requests' }); await a.waitForTimeout(600);
+  await a.evaluate(() => document.querySelectorAll('#todolist details.acc').forEach((d) => { d.open = true; })); // 2.20.2: open the rows
   const held = await a.evaluate(() => {
     const c = [...document.querySelectorAll('.card')].find((e) => /^C-0009/.test((e.querySelector('h2') || {}).textContent || '')); if (!c) return null;
     const txt = c.innerText;
@@ -169,9 +188,13 @@ function audit() {
       boxes: [...c.querySelectorAll('input[id^="hs"],input[id^="hrs"]')].filter((e) => !e.closest('details:not([open])')).length, h: Math.round(c.getBoundingClientRect().height),
       // 2.17.2: "The family sent a new certificate" (third choice) and the card's "Replace the death certificate" fold, closed.
       pick: c.querySelectorAll('[data-rcopen]').length, rcFolded: c.querySelectorAll('details.rcfold:not([open])').length,
-      rcBoxes: [...c.querySelectorAll('input[id^="rc"]')].filter((e) => !e.closest('details:not([open])')).length };
+      rcBoxes: [...c.querySelectorAll('input[id^="rc"]')].filter((e) => !e.closest('details:not([open])')).length,
+      // 2.18.0: the red "Name hold" label, the hold first in the red box above the green one, and each word marked.
+      pill: c.querySelectorAll('h2 .pill').length, first: ((c.querySelector('ul.checks') || {}).className || '') + '|' + ((c.querySelector('ul.checks li') || {}).textContent || ''),
+      red: c.querySelectorAll('.namehold .nw-no').length, green: c.querySelectorAll('.namehold .nw-ok').length };
   });
   console.log(`held request card: ${held ? held.h : '?'}px`);
+  if (!held || held.pill !== 1 || !/^checks bad il\|Names on the certificate do not match/.test(held.first) || held.red !== 3 || held.green !== 2) { payBad = true; console.log('NAME HOLD (2.18.0): expected the red label, the hold first in the red box, 3 red and 2 green words; got ' + JSON.stringify(held)); }
   if (!held || held.panels !== 1 || held.certTimes !== 1 || held.redName || held.flag || held.phones !== 1 || held.folded !== 2 || held.boxes || held.pick !== 1 || held.rcFolded !== 1 || held.rcBoxes) { payBad = true; console.log('NAME HOLD: expected one panel with the certificate names once, one Phone button, two folded choices, "The family sent a new certificate" and a closed "Replace the death certificate"; got ' + JSON.stringify(held)); }
   else console.log('ok: name hold: the names shown once, one Phone button, two folded choices, a third choice and the replace fold closed');
   // The third choice opens the replace fold (file, the names as printed, why).
@@ -179,11 +202,33 @@ function audit() {
   const rcOpen = await a.evaluate(() => { const d = document.querySelector('details.rcfold[open]'); return d ? d.querySelectorAll('input').length : 0; });
   if (rcOpen !== 4) { payBad = true; console.log('REPLACE CERTIFICATE: "The family sent a new certificate" should open the fold with 4 boxes; got ' + rcOpen); }
   await shot(a, 'a-todo-replace-cert');
+  // 2.18.0: Phone the family on a hold: the words marked, what to say, and three answers instead of "Done".
+  await go(a, 'todo', { tab: 'phone' }); await a.waitForTimeout(600);
+  // 2.19.1: both kinds of card (the hold C-0009 and C-0012, not accepted) have one green WhatsApp button under Phone, opening
+  // WhatsApp in a new tab with the message ready; the hold card shows the WhatsApp already sent; the rejected card keeps "Done".
+  const ph = await a.evaluate(() => {
+    const card = (no) => [...document.querySelectorAll('#todolist > .card')].find((e) => ((e.querySelector('h2') || {}).textContent || '').startsWith(no));
+    const h = card('C-0009'), r = card('C-0012');
+    const waBtn = (c) => (c ? [...c.querySelectorAll('a.btn.wagreen[data-fwa]')].filter((x) => x.href.startsWith('https://wa.me/27') && x.target === '_blank' && /noopener/.test(x.rel)) : []);
+    const msg = (c) => (waBtn(c)[0] ? decodeURIComponent(waBtn(c)[0].href.split('?text=')[1] || '') : '');
+    return { answers: h ? h.querySelectorAll('[data-fcall]').length : 0, say: !!(h && h.querySelector('.card.say')), words: h ? h.querySelectorAll('.nhcmp .nw-no,.nhcmp .nw-ok').length : 0, done: h ? h.querySelectorAll('[data-phoned]').length : -1,
+      wa: waBtn(h).length, sent: !!h && /WhatsApp sent .*\(Admin Two\)\./.test(h.innerText), hmsg: msg(h).includes('the death certificate says ZODWA FLORRA SAMPLE'),
+      rwa: waBtn(r).length, rdone: r ? r.querySelectorAll('[data-phoned]').length : 0, rsent: !r || /WhatsApp sent/.test(r.innerText), rmsg: msg(r).includes('(NOMVULA THANDI SAMPLE)') };
+  });
+  if (ph.answers !== 3 || !ph.say || !ph.words || ph.done) { payBad = true; console.log('PHONE THE FAMILY: expected 3 answers, "What to say" and the marked names, got ' + JSON.stringify(ph)); }
+  if (ph.wa !== 1 || !ph.sent || !ph.hmsg || ph.rwa !== 1 || ph.rdone !== 1 || ph.rsent || !ph.rmsg) { payBad = true; console.log('PHONE THE FAMILY (2.19.1): expected one WhatsApp button with the message on each card, "WhatsApp sent" on the hold only, and Done on the rejected card; got ' + JSON.stringify(ph)); }
+  else console.log('ok: Phone the family: a WhatsApp button with the message ready on both cards');
+  await shot(a, 'a-todo-phone');
   // Possible doubles (money twice, people on two lists, possibly the same person): the pair side by side, then the undo
   // question (what changes, why, a screenshot).
   await go(a, 'todo', { tab: 'doubles' }); await a.waitForTimeout(700); await shot(a, 'a-todo-doubles');
   await a.evaluate(() => { const b = document.querySelector('[data-dundo="0:b"]'); if (b) b.click(); }); await a.waitForTimeout(600);
   if (!(await a.$('#ask'))) console.log('UNDO: the undo question did not open'); await shot(a, 'a-undo');
+  await a.click('#ask-no').catch(() => {}); await a.waitForTimeout(200);
+  // 2.22.3: the waiting payment of a pair has its own Reject, with a question first ("Same money as P-…" filled in).
+  if (!(await a.$('[data-dreject="1:b"]'))) { payBad = true; console.log('DOUBLES (2.22.3): no Reject button on the waiting payment'); }
+  await a.evaluate(() => { const b = document.querySelector('[data-dreject="1:b"]'); if (b) { b.scrollIntoView(); b.click(); } }); await a.waitForTimeout(400);
+  if (!(await a.$('#ask'))) { payBad = true; console.log('DOUBLES (2.22.3): the reject question did not open'); } await shot(a, 'a-dbl-reject');
   await a.click('#ask-no').catch(() => {}); await a.waitForTimeout(200);
   await a.evaluate(() => { const f = document.querySelector('details.fold'); if (f) { f.open = true; f.scrollIntoView(); } }); await a.waitForTimeout(300);
   if (!(await a.$('[data-dproof]'))) console.log('DOUBLES: no Add proof button in Done'); await shot(a, 'a-doubles-done');
@@ -229,16 +274,28 @@ function audit() {
   const home = await s.evaluate(() => ({ h: document.getElementById('home-h').textContent, ok: !!document.querySelector('#acct #okcard'), owe: !!document.querySelector('#acct #owecard'),
     tiles: [...document.querySelectorAll('#v-home .tile')].filter((e) => e.offsetParent).map((e) => e.querySelector('.ti').innerText.trim()), main: document.getElementById('tile-pay').classList.contains('main') }));
   if (home.h !== 'Sawubona, Thandi' || !home.ok || home.owe || home.main || home.tiles.join('|') !== 'Pay|My family|Report a death|Help|My details') { famBad = true; console.log('HOME: expected "Sawubona, Thandi", the paid card and five tiles, got ' + JSON.stringify(home)); }
+  // 2.18.0: one gold line while a request is on a name hold, and "See my request".
+  const hh = await s.evaluate(() => ({ line: (document.querySelector('#homehold .msg.warn .mh') || {}).textContent || '', go: !!document.querySelector('#homehold [data-go="report"]') }));
+  if (hh.line !== 'Request C-0010: names being checked' || !hh.go) { famBad = true; console.log('HOME NAME HOLD: expected "Request C-0010: names being checked" and "See my request", got ' + JSON.stringify(hh)); }
   for (const v of ['pay', 'family', 'report', 'history', 'me', 'help']) { await go(s, v); await s.waitForTimeout(700); await shot(s, 'm-' + v + '-in'); await go(s, 'home'); }
   // Report a death, steps 2 and 3 (a person, a date and a certificate filled in).
   await go(s, 'report'); await s.waitForTimeout(700);
   await s.click('#rep-people .choice:not(:has(input[disabled]))'); await s.click('#rep-next1'); await s.click('#v-report .choice:has(input[value="yesterday"])');
+  // 2.18.0: the name on the list with the two rules, and "I checked" before the certificate is added.
+  const nc = await s.evaluate(() => ({ name: (document.getElementById('rep-ncname') || {}).textContent || '', rules: document.querySelectorAll('#rep-ncrules li').length }));
+  if (!/[A-Z]{2,}$/.test(nc.name) || nc.rules < 1) { famBad = true; console.log('NAME CHECK: expected the family-list name with the surname in capitals and the rules, got ' + JSON.stringify(nc)); }
+  await s.check('#rep-namesok');
   await s.setInputFiles('#rep-file', { name: 'certificate.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 test') }); await shot(s, 'm-report-2');
   await s.click('#rep-next2'); await s.waitForTimeout(300); await shot(s, 'm-report-3'); await go(s, 'home');
   // Report a death shows the member's own requests with their steps (2.11.0); Pay shows "Your payments" under the steps.
   await go(s, 'report'); await s.waitForTimeout(700);
   const reqs = await s.evaluate(() => ({ cards: document.querySelectorAll('#rep-mine .trk').length, steps: document.querySelectorAll('#rep-mine .trk .steps li').length, newh: !document.getElementById('rep-newh').classList.contains('hide') }));
-  if (reqs.cards !== 2 || reqs.steps !== 8 || !reqs.newh) { famBad = true; console.log('YOUR REQUESTS: expected 2 requests with 4 steps each and "Report a new death", got ' + JSON.stringify(reqs)); }
+  if (reqs.cards !== 3 || reqs.steps !== 12 || !reqs.newh) { famBad = true; console.log('YOUR REQUESTS: expected 3 requests with 4 steps each and "Report a new death", got ' + JSON.stringify(reqs)); }
+  // 2.18.0: the request on a name hold: a gold label, Checked held, the gold box, both names, and the WhatsApp button.
+  const hq = await s.evaluate(() => ({ chip: !!document.querySelector('#rep-mine .trk .chip.warn'), held: document.querySelectorAll('#rep-mine .steps li.held').length, box: !!document.querySelector('#rep-mine .msg.warn.heldmsg'),
+    names: document.querySelectorAll('#rep-mine .namecmp p').length, wa: !!document.getElementById('rqwa-C-0010') }));
+  if (!hq.chip || hq.held !== 1 || !hq.box || hq.names !== 2 || !hq.wa) { famBad = true; console.log('NAME HOLD (member): expected the gold label, Checked held, the gold box, both names and WhatsApp, got ' + JSON.stringify(hq)); }
+  await shot(s, 'm-report-held');
   await go(s, 'pay'); await s.waitForTimeout(700);
   const mine = await s.evaluate(() => ({ head: (document.querySelector('#pay-mine .sech') || {}).textContent, trk: !!document.querySelector('#pay-mine .trk'), all: !!document.querySelector('#pay-mine [data-go="history"]') }));
   if (mine.head !== 'Your payments' || !mine.trk || !mine.all) { famBad = true; console.log('YOUR PAYMENTS: expected the heading, the newest payment with its steps and "See all", got ' + JSON.stringify(mine)); }
@@ -255,6 +312,46 @@ function audit() {
   const linked2 = await lk2.evaluate(() => ({ url: location.search, shown: !document.getElementById('v-link').classList.contains('hide'), bp: document.getElementById('lk-bp').textContent }));
   if (!linked2.shown || linked2.url || linked2.bp !== 'BP-0101') { famBad = true; console.log('SIGN-IN LINK: expected the last-4-digits screen for BP-0101 and a clean address, got ' + JSON.stringify(linked2)); }
   await shot(lk2, 'm-signin-link');
+  // 2.22.5: a kept sign-in the server refuses (BP-0990: a new secret code was given). My details tapped on the way: the sign-in
+  // form with why, never "You do not have access to that", and the saved sign-in is gone.
+  const tokS = 'e30.' + Buffer.from(JSON.stringify({ bp: 'BP-0990', role: 'member', trusted: true })).toString('base64url') + '.s';
+  const staleAt = async (q) => { const pg = await make((t) => { localStorage.setItem('memberToken', JSON.stringify(t)); }, tokS); await pg.goto(`${BASE}/member/index.html${q}`); return pg; };
+  const stState = (pg) => pg.evaluate(() => ({ signin: !document.getElementById('v-signin').classList.contains('hide'), link: !document.getElementById('v-link').classList.contains('hide'),
+    home: !document.getElementById('v-home').classList.contains('hide'), in: document.body.classList.contains('in'), tok: localStorage.getItem('memberToken') || sessionStorage.getItem('memberToken'),
+    why: (document.querySelector('#v-signin .ended') || {}).textContent || '', whyHome: (document.querySelector('#v-home .ended') || {}).textContent || '', whyLink: (document.querySelector('#v-link .ended') || {}).textContent || '',
+    bp: document.getElementById('in-bp').value, lk: document.getElementById('lk-bp').textContent, noAccess: /do not have access/.test(document.body.innerText), url: location.search }));
+  const WHY = 'Your secret code was changed, so this phone was signed out. Please sign in with your new secret code.';
+  const st1 = await staleAt(''); await st1.waitForTimeout(150); await st1.evaluate(() => document.getElementById('mebtn').click()); await st1.waitForTimeout(1800);
+  const s1 = await stState(st1);
+  if (!s1.signin || s1.in || s1.tok || s1.why !== WHY || s1.noAccess) { famBad = true; console.log('STALE SIGN-IN, MY DETAILS: expected the sign-in form with why, signed out, no "no access", got ' + JSON.stringify(s1)); }
+  await shot(st1, 'm-signin-stale');
+  const st2 = await staleAt(''); await st2.waitForTimeout(1800);
+  const s2 = await stState(st2);
+  if (!s2.home || s2.in || s2.tok || s2.whyHome !== WHY) { famBad = true; console.log('STALE SIGN-IN, HOME: expected the signed-out home with why, got ' + JSON.stringify(s2)); }
+  await shot(st2, 'm-home-stale');
+  // The same refused sign-in opening the invite link for the same member (/?bp=0990), and the one-time link (/?bp=0990&k=…).
+  const st3 = await staleAt('?bp=0990'); await st3.waitForTimeout(1800);
+  const s3 = await stState(st3);
+  if (!s3.signin || s3.in || s3.tok || s3.bp !== 'BP-0990' || s3.why !== WHY || s3.url) { famBad = true; console.log('STALE SIGN-IN, INVITE LINK: expected the sign-in with BP-0990 and why, got ' + JSON.stringify(s3)); }
+  const st4 = await staleAt('?bp=0990&k=abcdefghjkmnpqrstuvw'); await st4.waitForTimeout(1800);
+  const s4 = await stState(st4);
+  if (!s4.link || s4.in || s4.tok || s4.lk !== 'BP-0990' || s4.whyLink !== WHY || s4.url) { famBad = true; console.log('STALE SIGN-IN, ONE-TIME LINK: expected the last-4-digits screen for BP-0990 with why, got ' + JSON.stringify(s4)); }
+  await shot(st4, 'm-signin-link-stale');
+  // A working sign-in (BP-0101) and the invite link of another member (BP-0102): asked which one, then "Sign out and use BP-0102".
+  const ob = await make((t) => { sessionStorage.setItem('memberToken', JSON.stringify(t)); }, tok);
+  await ob.goto(`${BASE}/member/index.html?bp=0102`); await ob.waitForTimeout(1200);
+  const o1 = await ob.evaluate(() => ({ shown: !document.getElementById('otherbp').classList.contains('hide'), text: (document.querySelector('#otherbp p') || {}).textContent || '',
+    btns: [...document.querySelectorAll('#otherbp button')].map((b) => b.textContent), in: document.body.classList.contains('in'), url: location.search }));
+  if (!o1.shown || o1.text !== 'This phone is signed in as BP-0101. The link is for BP-0102.' || o1.btns.join('|') !== 'Sign out and use BP-0102|Stay as BP-0101' || !o1.in || o1.url) { famBad = true; console.log('OTHER MEMBER\'S LINK: expected the question with both buttons, still signed in, got ' + JSON.stringify(o1)); }
+  await shot(ob, 'm-home-otherbp');
+  await ob.click('#ob-out'); await ob.waitForTimeout(500);
+  const o2 = await ob.evaluate(() => ({ signin: !document.getElementById('v-signin').classList.contains('hide'), bp: document.getElementById('in-bp').value, tok: sessionStorage.getItem('memberToken') || localStorage.getItem('memberToken'), in: document.body.classList.contains('in') }));
+  if (!o2.signin || o2.bp !== 'BP-0102' || o2.tok || o2.in) { famBad = true; console.log('OTHER MEMBER\'S LINK, SIGN OUT: expected the sign-in with BP-0102 and signed out, got ' + JSON.stringify(o2)); }
+  // The link of the member already signed in: Home as before, nothing asked.
+  const same = await make((t) => { sessionStorage.setItem('memberToken', JSON.stringify(t)); }, tok);
+  await same.goto(`${BASE}/member/index.html?bp=0101`); await same.waitForTimeout(1200);
+  const o3 = await same.evaluate(() => ({ asked: !document.getElementById('otherbp').classList.contains('hide'), in: document.body.classList.contains('in'), card: !!document.querySelector('#acct #okcard') }));
+  if (o3.asked || !o3.in || !o3.card) { famBad = true; console.log('OWN LINK: expected Home signed in with the card and no question, got ' + JSON.stringify(o3)); }
   // A member on hold (fee paid, family listed) must be told support is on hold, never "fully active".
   const tokH = 'e30.' + Buffer.from(JSON.stringify({ bp: 'BP-0105', role: 'member' })).toString('base64url') + '.s';
   const hm = await make((t) => { sessionStorage.setItem('memberToken', JSON.stringify(t)); }, tokH);

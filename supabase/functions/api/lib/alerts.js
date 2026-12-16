@@ -22,14 +22,15 @@ export const adminAlerts = onCall(async (req) => {
   const { society } = await asAdmin(req, sid, { full: true });
   const [members, requests, notSame] = await Promise.all([
     db().collection(`societies/${sid}/members`).where('status', 'in', ['active', 'waiting']).limit(ledger.LEDGER_MAX).get().then((q) => q.docs.map((d) => d.data())),
-    db().collection(`societies/${sid}/requests`).where('status', '==', 'paid').limit(ledger.LEDGER_MAX).get().then((q) => q.docs.map((d) => d.data())),
+    // Paid requests, and approved ones (2.20.0: parts paid while members are still contributing).
+    db().collection(`societies/${sid}/requests`).where('status', 'in', ['paid', 'approved']).limit(ledger.LEDGER_MAX).get().then((q) => q.docs.map((d) => d.data())),
     db().doc(`societies/${sid}/stats/samePeople`).get().then((d) => (d.data() || {}).notSame || []),
   ]);
   const names = Object.fromEntries(members.map((m) => [m.bp, `${m.name} ${m.surname}`.trim()]));
   return {
     same: samePeople(members, notSame).map((x) => ({ ...x, an: names[x.a] || '', bn: names[x.b] || '' })),
     onward: onwardLate(requests),
-    certs: { months: Number(society.certMonths || 0), due: certsDue(requests, society.certMonths).length },
+    certs: { months: Number(society.certMonths || 0), due: certsDue(requests.filter((r) => r.status === 'paid'), society.certMonths).length },
   };
 });
 

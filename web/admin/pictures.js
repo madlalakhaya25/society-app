@@ -4,11 +4,13 @@
 import { db, doc, getDoc, collection, getDocs } from './backend.js';
 import { SOCIETY_NAME } from './config.js';
 import { setSocietyLook, chooseLook, hasOwnLook, lookPicker, bigWriting } from './ui.js';
-import { esc, fmtWhen, R } from './format.js';
+import { esc, fmtWhen, R, nameCase } from './format.js';
 import { deathNotice, progressCard, thanksCard, thanksAmount, sharePicture, familiesLine } from './cards.js';
 import { S, $, sp, full } from './state.js';
 import { toast, view, back, backMore, backMoney, twoStep, run, samsungNet, chromeLink } from './shell.js';
 import { callsView, plural } from './calls.js';
+import { thanksReady } from './parts.js';
+import { recountText } from './robotread.js';
 
 /* ---------- Pictures to share on WhatsApp: death notice and contribution progress (drawn on this phone, cards.js) ---------- */
 const MOTTO = () => (S.soc.motto != null ? S.soc.motto : 'Izandla Ziyagezana');
@@ -17,7 +19,8 @@ function pictureBox(name, make) {
     async draw() { const c = await make(); $('pic-img').src = c.toDataURL('image/png'); $('pic-share').onclick = async () => { const r = await sharePicture(await make(), name()); if (r === 'downloaded') toast('Picture saved to Downloads'); }; } };
 }
 export function deathNoticeView(x) {
-  const memberName = x.member || '', person = x.certName || x.person || '';
+  // 2.20.2: names with capitals per word on the pictures, however they were typed (the boxes can still be changed).
+  const memberName = nameCase(x.member), person = nameCase(x.certName || x.person);
   const isMain = () => $('dn-w2').checked; // who passed away: a dependant on the member's family list (most often), or the member
   const data = () => ({ society: S.soc.name || SOCIETY_NAME, motto: MOTTO(), person: $('dn-p').value.trim(), born: $('dn-b').value, died: $('dn-d').value, member: $('dn-m').value.trim(), bp: x.bp, main: isMain(), families: $('dn-f').value.trim() });
   const box = pictureBox(() => 'Death notice ' + $('dn-p').value.trim(), () => deathNotice(data()));
@@ -44,8 +47,8 @@ export async function progressView(id, collected) {
   try { c = (await getDoc(doc(db, sp() + '/calls/' + id))).data(); } catch (e) { toast(e.message, 'err'); }
   if (!c) return;
   const site = String(S.soc.memberUrl || '').replace(/^https?:\/\//, '').replace(/\/$/, '');
-  const box = pictureBox(() => `${id} progress`, () => progressCard({ society: S.soc.name || SOCIETY_NAME, motto: MOTTO(), id, person: c.person, collected, limit: Number(S.soc.payout || 15000), due: c.open && c.due ? (c.due.toDate ? c.due.toDate() : new Date(c.due)) : null, each: c.amount, site }));
-  view(`<section>${backMoney()}<h1>Progress picture</h1><p class="muted">${esc(id)} · for the late ${esc(c.person)}. Collected so far: ${R(collected)}.${collected > Number(S.soc.payout || 15000) ? ` That is ${R(collected - Number(S.soc.payout || 15000))} over the ${R(S.soc.payout || 15000)} limit: only admins see this. The picture shows ${R(S.soc.payout || 15000)}.` : ''} Share it to thank members and remind those who have not paid.</p>${box.html}</section>`);
+  const box = pictureBox(() => `${id} progress`, () => progressCard({ society: S.soc.name || SOCIETY_NAME, motto: MOTTO(), id, person: nameCase(c.person), collected, limit: Number(S.soc.payout || 15000), due: c.open && c.due ? (c.due.toDate ? c.due.toDate() : new Date(c.due)) : null, each: c.amount, site }));
+  view(`<section>${backMoney()}<h1>Progress picture</h1><p class="muted">${esc(id)} · for the late ${esc(nameCase(c.person))}. Collected so far: ${R(collected)}.${collected > Number(S.soc.payout || 15000) ? ` That is ${R(collected - Number(S.soc.payout || 15000))} over the ${R(S.soc.payout || 15000)} limit: only admins see this. The picture shows ${R(S.soc.payout || 15000)}.` : ''} Share it to thank members and remind those who have not paid.</p>${box.html}</section>`);
   box.draw();
 }
 /**
@@ -58,7 +61,7 @@ export function closeCallView(id) {
   const owe = S.oweOf ? S.oweOf(c) : [];
   const due = c.due && c.due.toMillis ? c.due.toMillis() : 0, days = due ? Math.floor((Date.now() - due) / 864e5) : 0;
   view(`<section>${backMoney()}<h1>Close ${esc(c.id)}</h1>
-    <p class="muted">For the late ${esc(c.person)}. ${owe.length ? `<b>${plural(owe.length, 'member')} still ${owe.length === 1 ? 'owes' : 'owe'} it</b>${due ? ` (it was due ${esc(fmtWhen(c.due))}, ${days >= 0 ? plural(days, 'day') + ' ago' : 'not yet'})` : ''}. Choose for each one before closing. Members with enough credit are paid from it first.` : 'Everyone who owes it has paid.'}</p>
+    <p class="muted">For the late ${esc(nameCase(c.person))}. ${owe.length ? `<b>${plural(owe.length, 'member')} still ${owe.length === 1 ? 'owes' : 'owe'} it</b>${due ? ` (it was due ${esc(fmtWhen(c.due))}, ${days >= 0 ? plural(days, 'day') + ' ago' : 'not yet'})` : ''}. Choose for each one before closing. Members with enough credit are paid from it first.` : 'Everyone who owes it has paid.'}</p>
     ${owe.length ? `<div class="card"><p><b>Keep owing</b> (the default): it stays on their account, with their hold, until they pay it.<br><b>Remove (rule 7.2)</b>: marked as left; their family is no longer supported.</p>
       <div class="row tools"><button class="btn alt" type="button" data-clall="keep">Keep all owing</button><button class="btn alt" type="button" data-clall="remove">Remove all</button></div>
       <label for="cl-r">Reason for removing (kept on record)</label><input id="cl-r" value="Did not pay within 7 days (rule 7.2)"></div>
@@ -90,11 +93,13 @@ export async function thanksView(id) {
     first = !!c && !all.some((x) => x.id !== id && ms(x.openedAt) < ms(c.openedAt));
   } catch (e) { toast(e.message, 'err'); }
   if (!c) return;
+  // 2.20.0: only once the family has received everything (the final part, or the one payment). Before, an empty amount showed the limit.
+  if (!thanksReady(c)) { toast('The thank-you picture can be made once the family has received the money (after the final part).', 'err'); return callsView(); }
   const limit = Number(S.soc.payout || 15000), amount0 = thanksAmount(c.paidAmount, limit);
   const data = () => ({ society: S.soc.name || SOCIETY_NAME, motto: MOTTO(), id, person: $('th-p').value.trim(), amount: Math.min(Number($('th-a').value) || amount0, limit || Infinity), first: $('th-1').checked, from: $('th-f').value.trim() });
   const box = pictureBox(() => `${id} thank you`, () => thanksCard(data()));
   view(`<section>${backMoney()}<h1>Thank-you picture</h1><p class="muted">To thank the members after a support payment. Share it once the family has received the money. Nothing here is saved.</p>
-    <div class="card"><label for="th-p">Name of the person who passed away</label><input id="th-p" value="${esc(c.person || '')}">
+    <div class="card"><label for="th-p">Name of the person who passed away</label><input id="th-p" value="${esc(nameCase(c.person))}">
     <label for="th-a">Amount the family received (R)</label><input id="th-a" inputmode="numeric" value="${esc(amount0)}"><p class="muted">At most the ${R(limit)} payout limit: anything collected over it is not shown to members.</p>
     <label class="check"><input type="checkbox" id="th-1" ${first ? 'checked' : ''}><span>Our first official support payment</span></label>
     <label for="th-f">From</label><input id="th-f" value="${esc(`the ${S.soc.name || SOCIETY_NAME} admins`)}"></div>${box.html}</section>`);
@@ -120,7 +125,17 @@ export function lookView() {
 export function toolsView() {
   view(`<section>${backMore()}<h1>Repair tools</h1><div class="card"><p>Rebuild the member list used by the admin screens from the member records.</p><button class="btn alt" type="button" id="t-ro">Rebuild member list</button>
     <p style="margin-top:16px">Check unpaid contributions now (members have 5 days to pay) instead of waiting for the next automatic check.</p><button class="btn alt" type="button" id="t-hold">Check unpaid now</button>
+    <h2 style="margin-top:24px">Part payments</h2><p>Count a member's part payments again from their confirmed payments, for example after an undo lost money an earlier payment put towards a contribution. Only part payments change; you see what changes first.</p>
+    <label for="t-bp">Member number</label><input id="t-bp" placeholder="BP-0101" autocomplete="off"><button class="btn alt" type="button" id="t-pc">Check part payments</button>
+    <div id="t-pr"></div>
     ${samsungNet() ? `<p style="margin-top:16px">Open Admin in Chrome instead of the Samsung browser, for example to add it to the home screen from Chrome.</p><a class="btn alt" href="${esc(chromeLink())}">Open Admin in Chrome</a>` : ''}</div></section>`);
   $('t-ro').onclick = () => run('adminRebuildRoster', {}, 'Rebuilding…').then((r) => toast(`Done: ${r.members} members.`), (e) => toast(e.message, 'err'));
   $('t-hold').onclick = () => run('adminRunHoldCheck', {}, 'Checking…').then((r) => toast(`${r.onHold} member(s) put on hold.`), (e) => toast(e.message, 'err'));
+  // 2.22.4: count part payments again (adminRecountParts): check first, then save what was shown.
+  const lines = (r, saved) => recountText(r, saved).map((l) => `<p>${esc(l)}</p>`).join('');
+  $('t-pc').onclick = () => run('adminRecountParts', { bp: $('t-bp').value, dryRun: true }, 'Checking…').then((r) => {
+    $('t-pr').innerHTML = `<div class="card">${lines(r)}${(r.changes || []).length ? '<button class="btn" type="button" id="t-ps">Save these part payments</button>' : ''}</div>`;
+    if ($('t-ps')) $('t-ps').onclick = (ev) => twoStep(ev.target, () => run('adminRecountParts', { bp: r.bp, seen: r.seen }, 'Saving…')
+      .then((s) => { $('t-pr').innerHTML = `<div class="card">${lines(s, true)}</div>`; toast('Saved'); }, (e) => toast(e.message, 'err')));
+  }, (e) => toast(e.message, 'err'));
 }

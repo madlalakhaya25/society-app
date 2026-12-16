@@ -8,15 +8,17 @@ import { call, admin, isLocal, VERSION, trackView, db, doc, getDoc } from './bac
 import { SOCIETY_NAME } from './config.js';
 import { setSocietyLook, icon, bigWriting } from './ui.js';
 import { esc, R } from './format.js';
-import { S, $, sp, full } from './state.js';
+import { S, $, sp, full, superAdmin } from './state.js';
+import { waitView } from './super.js';
 import { view, busy, run, loadTodo, toast } from './shell.js';
 import { todoView, phoneClaim, selPay, decidePay, decideApp, doUndo, flushUndo, updateTitle } from './todo.js';
-import { openFile, decideCredit, sendCode, dismissCode, zoomToggle, closeLightbox, dblUndo, dblKeep, dblProof, takeOver, payoutAct, readProofFor, askSure, fileForUpload, nameHoldAct, phonedDone, openReplace, replaceCert } from './todoitems.js';
+import { copiesGo, copyDismiss } from './copies.js';
+import { openFile, decideCredit, sendCode, dismissCode, zoomToggle, closeLightbox, dblUndo, dblReject, dblKeep, dblProof, takeOver, payoutAct, readProofFor, askSure, fileForUpload, nameHoldAct, phonedDone, phoneCall, familyWa, openReplace, replaceCert } from './todoitems.js';
 import { takeShared, quickView, findView, memberView } from './members.js';
 import { reconcileView } from './moneycheck.js';
 import { callsView, logView, addView, adminsView } from './calls.js';
 import { ledgerView, usageView, pinView, popiaStatsView, howView, noticeView } from './more.js';
-import { notSamePerson, notDuplicate, removeListed } from './alerts.js';
+import { notSamePerson, notDuplicate, removeListed, mergeTwice } from './alerts.js';
 import { moved } from './adminnav.js';
 import { toolsView, helpCellView, lookView, deathNoticeView, progressView, thanksView, closeCallView } from './pictures.js';
 
@@ -119,9 +121,9 @@ const MORE = [
   ['Help and records', [['how', 'How-to videos', 'all'], ['log', 'Activity log', 'all']]],
   ['My settings', [['pin', 'Change my PIN', 'all'], ['look', 'Colours and writing', 'all']]],
   ['For members', [['notice', 'Member notice', 'all'], ['helpcell', 'Help number', 'fin']]],
-  ['Owner', [['admins', 'Admins and PINs', 'owner'], ['popiastats', 'Privacy and rules', 'owner'], ['usage', 'Insights', 'owner'], ['tools', 'Repair tools', 'fin']]],
+  ['Owner', [['admins', 'Admins and PINs', 'owner'], ['popiastats', 'Privacy and rules', 'owner'], ['waiting', 'Waiting period', 'super'], ['usage', 'Insights', 'owner'], ['tools', 'Repair tools', 'fin']]],
 ];
-const mayOpen = (who) => who === 'all' || (who === 'fin' && full()) || (who === 'owner' && S.me.owner);
+const mayOpen = (who) => who === 'all' || (who === 'fin' && full()) || (who === 'owner' && S.me.owner) || (who === 'super' && superAdmin());
 export function moreView() {
   const item = ([go, label]) => `<button type="button" data-go="${go}">${esc(label)}${go === 'notice' && S.soc.notice ? ' <span class="badge">On</span>' : ''} <span>›</span></button>`;
   const groups = MORE.map(([title, items]) => {
@@ -151,7 +153,7 @@ try { history.replaceState({ v: 'todo', d: 0 }, '', location.href); } catch (e) 
  * taken away in 2.9.0) open the place where that job is now (moved() in adminnav.js), so old links and Back keep working.
  */
 function navTo(name, tabIn) {
-    const to = moved(name, { owner: !!S.me.owner, full: full() }), v = to.v, tab = to.tab || tabIn;
+    const to = moved(name, { owner: !!S.me.owner, full: full(), super: superAdmin() }), v = to.v, tab = to.tab || tabIn;
     S.navOn = v; trackView(S.sid, 'a', v);
     if (v === 'todo') return todoView(tab);
     if (v === 'find') { if (to.filter) S.filter = to.filter; return findView(''); }
@@ -168,6 +170,7 @@ function navTo(name, tabIn) {
     if (v === 'pin') return pinView();
     if (v === 'popiastats') return popiaStatsView();
     if (v === 'helpcell') return helpCellView();
+    if (v === 'waiting') return waitView();
     if (v === 'how') return howView();
     if (v === 'more') return moreView();
     if (v === 'look') return lookView();
@@ -203,14 +206,18 @@ document.addEventListener('click', (ev) => {
   if (d.lbclose) return closeLightbox();
   if (d.undo) return doUndo();
   if (d.dundo) { const [i, side] = d.dundo.split(':'); return dblUndo(Number(i), side); }
+  if (d.dreject) { const [i, side] = d.dreject.split(':'); return dblReject(Number(i), side); }
   if (d.dkeep != null) return dblKeep(Number(d.dkeep));
+  if (d.cpygo) return copiesGo();
+  if (d.cpyno) return copyDismiss(d.cpyno);
   if (d.takeover != null) return takeOver(Number(d.takeover));
   if (d.dproof) return dblProof(d.dproof);
   if (d.notsame != null) return notSamePerson(Number(d.notsame));
   if (d.nd) return notDuplicate(d.nd);
   if (d.rmdup) return removeListed(d.rmdup);
+  if (d.merge != null) return mergeTwice(Number(d.merge));
   if (d.filter != null) { S.filter = S.filter === d.filter ? '' : d.filter; return findView($('fq') ? $('fq').value : ''); }
-  if (d.pp != null || d.pap != null || d.ppd != null) return payoutAct(d, t);
+  if (d.pp != null || d.pap != null || d.ppd != null || d.pcallrec != null || d.pstop != null || d.pfinish != null || d.bletter != null) return payoutAct(d, t);
   if (d.readproof != null) { phoneClaim(S.todo && S.todo.payments[Number(d.readproof)]); return readProofFor(Number(d.readproof), t); }
   if (d.notice != null) { const x = S.todo.requests[Number(d.notice)]; if (x) { pushNav({ v: 'picture' }); deathNoticeView(x); } return; }
   if (d.prog) { pushNav({ v: 'picture' }); return progressView(d.prog, Number(d.got) || 0); }
@@ -235,7 +242,9 @@ document.addEventListener('click', (ev) => {
   if (d.pproof) {
     const f = $('ppf-' + d.pcall) && $('ppf-' + d.pcall).files[0];
     if (!f) return toast('Choose the proof of payment first.');
-    return fileForUpload(f).then((file) => run('adminPayoutProof', { no: d.pproof, file }, 'Saving…')).then(() => { toast('Proof saved.'); callsView(); }, (e) => toast(e.message, 'err'));
+    // 2.20.0: a part's proof (data-ppart) is added on the request under To do, and the page goes back there.
+    const part = Number(d.ppart) || undefined;
+    return fileForUpload(f).then((file) => run('adminPayoutProof', { no: d.pproof, file, ...(part ? { part } : {}) }, 'Saving…')).then(() => { toast('Proof saved.'); return d.pfrom === 'todo' ? loadTodo().then(() => todoView('requests')) : callsView(); }, (e) => toast(e.message, 'err'));
   }
   if (d.req != null) {
     const i = Number(d.req), x = S.todo.requests[i], v = (id) => ($(id + i) ? $(id + i).value : undefined);
@@ -245,7 +254,10 @@ document.addEventListener('click', (ev) => {
   if (d.nhreject != null) return nameHoldAct(Number(d.nhreject), 'reject');
   if (d.nhconfirm != null) return nameHoldAct(Number(d.nhconfirm), 'confirm');
   if (d.nhmisread != null) return nameHoldAct(Number(d.nhmisread), 'misread');
+  if (d.nhdisagree != null) return nameHoldAct(Number(d.nhdisagree), 'disagree');
+  if (d.fcall != null) return phoneCall(Number(d.fcall), d.ans);
   if (d.phoned != null) return phonedDone(Number(d.phoned));
+  if (d.fwa != null) return familyWa(Number(d.fwa)); // the link still opens WhatsApp: the save runs in the background
   if (d.rcopen != null) return openReplace(Number(d.rcopen));
   if (d.rcsave != null) return replaceCert(Number(d.rcsave));
   if (d.close) { pushNav({ v: 'close' }); return closeCallView(d.close); }

@@ -5,6 +5,8 @@ import * as rules from './rules.js';
 import * as ledger from './ledger.js';
 import * as checks_ from './checks.js';
 import { stopContext, heldNote } from './confirmgate.js';
+import * as waiting from './waiting.js';
+import { fmtDay } from './fmt.js';
 import { FieldValue } from './store.js';
 import { onCall, HttpsError, fail, db, env } from './core.js';
 export const MAX_PAY_BYTES = 3 * 1024 * 1024;
@@ -185,12 +187,21 @@ export async function fileDeathRequest(sid, bp, d, keyedBy) {
     if (person.requestNo) fail(`A support request for ${person.name} was already received (${person.requestNo}). An admin will contact you.`);
     const dod = String(d.dateOfDeath || '');
     if (!rules.validPastDate(dod, 2000)) fail('Please check the date of death.');
+    // 2.21.0: a death in the waiting period cannot be sent (and never approved, rules.requestReview). The member page says so before
+    // anything is uploaded; this is the same sentence, for an older page or an admin reporting for the member.
+    // 2.21.0: a new main member (joined or came back on or after the start date) waits 30 days too, from that date.
+    const waitDay = waiting.waitStop(person.id === 'main' ? waiting.mainEntry(member) : person, dod, waiting.waitOn(society));
+    if (waitDay && person.id === 'main') fail(`${person.name} is supported from ${fmtDay(waitDay)}. New members are supported ${waiting.WAIT_DAYS} days after they join. A death before that date cannot be supported. If you have questions, WhatsApp an admin.`);
+    if (waitDay) fail(`${person.name} is supported from ${fmtDay(waitDay)}. New people are supported ${waiting.WAIT_DAYS} days after they are added to a family list. A death before that date cannot be supported. If you have questions, WhatsApp an admin.`);
     const claimant = String(d.claimant || '').replace(/\s+/g, ' ').trim().slice(0, 80);
     if (claimant.length < 2) fail('Please enter your full name.');
     const claimantCell = codes.normCell(d.claimantCell || member.cell);
     if (!claimantCell) fail('Please enter your cellphone number.');
     if (d.consent !== true) fail('Please tick the box to confirm the information is true.');
     const f = takeFile(d.file, MAX_CERT_BYTES, 'The file is too large. Please take a new photo of the certificate.');
+    // 2.20.0: the bank's account confirmation letter for the account the money should go to. Optional: a missing letter never
+    // stops a report (the admins phone the family to confirm the account instead).
+    const letter = d.bankLetter && d.bankLetter.data ? takeLetter(d.bankLetter) : null;
 
     const review = rules.requestReview({ member, person, dod, claimantCell, society, feePaidAt: await feePaidAt(sid, member) });
     // The same certificate file on another request, and a person added to the list shortly before the death (checks.js).
@@ -204,6 +215,7 @@ export async function fileDeathRequest(sid, bp, d, keyedBy) {
     const no = await nextNo(sid, 'nextRequest', 'C-');
     const path = `societies/${sid}/requests/${no}/${no} ${bp}${f.ext}`;
     await env.files.upload(path, f.buf, f.type);
+    const bankLetter = letter ? await saveLetter(sid, no, bp, letter, keyedBy === 'Member' ? 'Member' : keyedBy, await letterHash(letter)) : null;
     const memberRef = db().doc(`societies/${sid}/members/${bp}`);
     await db().runTransaction(async (tx) => {
       const m = (await tx.get(memberRef)).data();
@@ -213,12 +225,60 @@ export async function fileDeathRequest(sid, bp, d, keyedBy) {
         no, bp, member: `${member.name} ${member.surname}`.trim(), personId: person.id, person: person.name,
         role: person.role, relationship: person.relationship || '', dateOfDeath: dod, claimant, claimantCell,
         loginCell: codes.normCell(member.cell), file: path, certHash, checks: review.warn.join('; '), passed: review.ok.join('; '), status: 'pending',
-        keyedBy, receivedAt: FieldValue.serverTimestamp(),
+        keyedBy, receivedAt: FieldValue.serverTimestamp(), ...(bankLetter ? { bankLetter } : {}),
       });
     });
     return { requestNo: no, person: person.name };
   }
 }
+
+/**
+ * The family's bank confirmation letter (2.20.0): the bank's letter for the account the money should go to, a photo or a PDF
+ * (the same kinds as a certificate, at most 8 MB). Admins see it next to the bank details when they fill in a payment; the robot
+ * may read the account holder, the bank and the last 4 digits of the account (adminrobot.js). Never shown to anyone but admins.
+ */
+const MAX_LETTERS = 5;
+function takeLetter(file) {
+  return takeFile(file, MAX_CERT_BYTES, 'The bank letter is too large. Please take a new photo of it, or use a smaller PDF.');
+}
+const letterHash = async (f) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', f.buf))).map((b) => b.toString(16).padStart(2, '0')).join('');
+async function saveLetter(sid, no, bp, f, by, hash) {
+  const file = `societies/${sid}/requests/${no}/bank-letter-${Date.now()}${f.ext}`;
+  await env.files.upload(file, f.buf, f.type);
+  const now = new Date();
+  return { file, hash, at: now, by, changedAt: now };
+}
+
+/**
+ * Report a death > Your requests (2.20.0): the member adds the family's bank confirmation letter to their own request, or replaces
+ * it, while the request is not yet paid (waiting, approved or on hold). The letter it replaces is kept in the request's history
+ * (the admins can still open it). A new letter while a payment waits for approval means that payment must be filled in again
+ * (payout.js), so every approver sees the letter as it is now.
+ */
+export const memberBankLetter = onCall(async (req) => {
+  const { sid, bp } = who(req);
+  const d = req.data || {};
+  return once(sid, d.rid, async () => {
+    await load(sid, bp);
+    const no = String(d.no || '');
+    if (!/^C-\d{4,6}$/.test(no)) fail('We could not find that request.');
+    const f = takeLetter(d.file);
+    const ref = db().doc(`societies/${sid}/requests/${no}`);
+    const r0 = (await ref.get()).data();
+    if (!r0 || r0.bp !== bp) fail('We could not find that request.');
+    if (!['pending', 'approved', 'disputed'].includes(r0.status)) fail('This request is closed, so the bank letter can no longer be changed.');
+    if ((r0.bankLetterBefore || []).length >= MAX_LETTERS) fail('The bank letter was already changed many times. Please speak to an admin.');
+    const hash = await letterHash(f);
+    if (r0.bankLetter && r0.bankLetter.hash === hash) fail('This is the same bank letter as before.');
+    const letter = await saveLetter(sid, no, bp, f, 'Member', hash);
+    await db().runTransaction(async (tx) => {
+      const r = (await tx.get(ref)).data();
+      if (!r || r.bp !== bp || !['pending', 'approved', 'disputed'].includes(r.status)) fail('This request is closed, so the bank letter can no longer be changed.');
+      tx.update(ref, { bankLetter: letter, ...(r.bankLetter ? { bankLetterBefore: (r.bankLetterBefore || []).concat([{ ...r.bankLetter, replacedAt: letter.at }]).slice(-MAX_LETTERS) } : {}) });
+    });
+    return { ok: true, no, replaced: !!r0.bankLetter };
+  });
+});
 
 /**
  * The member's own ID number (optional, My details): kept only as a peppered hash and the last 4 digits, so the admins can

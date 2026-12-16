@@ -8,6 +8,11 @@ const day = (v) => { const t = rules.toMs(v); return t ? new Date(t + 2 * 36e5).
 const isAdv = (reason) => /^Paid .* in advance/.test(String(reason || ''));
 const isUsed = (reason) => /^Used for /.test(String(reason || ''));
 
+/** 2.22.4: what a member had part-paid towards a contribution before credit paid the rest (rules.payFromCredit), or 0. */
+const partFirst = (m, id) => Math.max(0, Number((m.partBeforeCredit || {})[id] || 0));
+/** The last "Used for L-…" line in a member's credit history: credit can pay a contribution again after an undo. */
+const lastUsed = (m, id) => (m.creditLog || []).filter((e) => String(e.reason || '') === `Used for ${id}`).pop();
+
 /** Today's date in South Africa. */
 export const saToday = (now = Date.now()) => new Date(now + 2 * 36e5).toISOString().slice(0, 10);
 
@@ -38,8 +43,8 @@ export function advanceFigures({ members, calls, payments, levy, today, society 
       if (a > 0) { if (isAdv(why)) receivedMember += a; else receivedAdmin += a; } else removed += -a;
     }
     for (const [id, how] of Object.entries(m.calls || {})) {
-      per[id] = per[id] || { paid: 0, fromCredit: 0 };
-      if (how === 'credit') per[id].fromCredit += 1; else if (how === 'paid') per[id].paid += 1;
+      per[id] = per[id] || { paid: 0, fromCredit: 0, partFirst: 0 };
+      if (how === 'credit') { per[id].fromCredit += 1; per[id].partFirst += partFirst(m, id); } else if (how === 'paid') per[id].paid += 1;
     }
   }
   const callList = calls.map((c) => {
@@ -52,10 +57,12 @@ export function advanceFigures({ members, calls, payments, levy, today, society 
       if (how === 'paid') paidLiable += 1; else if (how === 'credit') creditLiable += 1;
     }
     const covered = p.paid + p.fromCredit;
-    return { id: c.id, amount: Number(c.amount || 0), open: !!c.open, person: c.person || '', openedOn: day(c.openedAt), paid: p.paid, fromCredit: p.fromCredit, covered,
+    // Credit used: the amount for each member it paid, less any part payment made before credit paid the rest (2.22.4).
+    const usedAmount = r2(p.fromCredit * Number(c.amount || 0) - (p.partFirst || 0));
+    return { id: c.id, amount: Number(c.amount || 0), open: !!c.open, person: c.person || '', openedOn: day(c.openedAt), paid: p.paid, fromCredit: p.fromCredit, usedAmount, covered,
       liable, paidLiable, creditLiable, notYet: liable - paidLiable - creditLiable, others: covered - paidLiable - creditLiable };
   }).sort((a, b) => (a.id < b.id ? -1 : 1));
-  const used = r2(callList.reduce((t, c) => t + c.fromCredit * c.amount, 0));
+  const used = r2(callList.reduce((t, c) => t + c.usedAmount, 0));
   holders.sort((a, b) => b.credit - a.credit || (a.bp < b.bp ? -1 : 1));
   returning.sort((a, b) => (a.bp < b.bp ? -1 : 1));
   const expected = r2(receivedMember + receivedAdmin - removed - used);
@@ -68,13 +75,13 @@ export function advanceFigures({ members, calls, payments, levy, today, society 
   for (const m of members) {
     for (const [id, how] of Object.entries(m.calls || {})) {
       if (how !== 'credit' || !callById[id]) continue;
-      const logged = (m.creditLog || []).find((e) => String(e.reason || '') === `Used for ${id}`);
+      const logged = lastUsed(m, id);
       let d = logged ? day(logged.at) : '';
       if (!d) {
         const opened = callById[id].openedOn, ds = (advDays[m.bp] || []).filter(Boolean).sort();
         d = ds.some((x) => x <= opened) || !ds.length ? opened : (ds.find((x) => x >= opened) || opened);
       }
-      if (d === today) { usedToday.n += 1; usedToday.amount += callById[id].amount; }
+      if (d === today) { usedToday.n += 1; usedToday.amount += callById[id].amount - partFirst(m, id); }
     }
   }
   const direct = new Set(), advance = { n: 0, amount: 0 };

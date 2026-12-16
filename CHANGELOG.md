@@ -2,6 +2,305 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.22.5] - 2026-12-14
+
+**A saved sign-in that no longer works now signs the member out, and an invite link is never ignored.** On 14 December an admin gave a member a new secret code. That ends every "This is my own phone" sign-in made with the old code, but her phones kept it: Home showed the signed-in tiles with no account card, the top button said "My details" instead of her BP number, My details said "You do not have access to that", and both the invite link and the sign-in link opened that same Home, because the phone counted as signed in. The two-admin rules, the holds, the R15,000 limit and how sign-ins end on the server do not change.
+
+### Members
+- When the server refuses the sign-in saved on the phone (a new secret code was given, the invite was sent again, the code was changed on another phone, or the membership ended) or the member record is not there, the phone signs out and shows the normal signed-out Home, or the sign-in when a tile (My details, Pay, My family, Report a death) was tapped. A line says why: "Your secret code was changed, so this phone was signed out. Please sign in with your new secret code." (a "This is my own phone" sign-in), or "Your sign-in on this phone has ended. Please sign in again."
+- No connection (or a problem on our side) while loading the account: the member stays signed in and Home says "Could not load your account. Check your connection and try again." with **Try again**. A tile says the same instead of "You do not have access to that".
+- An invite link (/?bp=…) or the sign-in link (/?bp=…&k=…) opened on a phone that is already signed in is checked with the server first. A sign-in that no longer works is signed out and the link opens as on any phone: the sign-in with the link's BP number filled in, or "Confirm it is you" for the sign-in link. A working sign-in for the same member opens Home, as before. A working sign-in for another member asks: "This phone is signed in as BP-…. The link is for BP-…." with **Sign out and use BP-…** and **Stay as BP-…**.
+- New member text, with isiZulu, isiXhosa, Sesotho and Setswana translations (drafts for a first-language speaker to read).
+
+### Admins
+- Nothing changes on the admin site. After giving a new secret code or sending the invite again, the member's phones that stayed signed in now go to the sign-in on their own; no need to tell the member to clear anything.
+- A super admin viewing a member's page sees it as before (never signed out by this; a link is left alone).
+
+### Notes
+- What the page receives for a refused saved sign-in: app.js `caller` treats a kept sign-in whose `cv` no longer matches (or a member who left) as not signed in, so a read is refused with `permission-denied` "Missing or insufficient permissions.", which backend.js shows as "You do not have access to that…". backend.js signs out only on `unauthenticated`, so the token stayed. Both are unchanged; the page now decides.
+- New `web/member/saved.js` (plain functions): `meTrouble` ('out' for no record, `permission-denied`, `unauthenticated`, `not-found`; 'retry' for `e.network` and anything else), `outReason` (which line), `linkPlan` (what an invite link does), `sameBp`, `tokenClaims`. app.js: `meState` loads the member once for Home, `needMember` (every signed-in tile) and the links, and signs out a refused sign-in (`dropSignIn`, never while viewing as a member); `loadMe` shares a read already on its way; `openInvite`, `inviteWhenSignedIn`, `askOther`.
+- Member page files changed (and saved.js added), so the member site's saved copy is renewed (v43).
+- Tests: tests/unit/savedsignin.test.mjs runs the real api in memory with the page's backend.js: a kept sign-in refused after a new code (permission-denied, the "no access" message, signed out, "Your secret code was changed"), a member who left, another society, a 12-hour sign-in, no record, no connection and a 503 (kept, Try again); every invite-link case; and the page wiring (Home, My details and the tiles, both links). The screens check opens a refused kept sign-in (My details tapped on the way, Home, the invite link and the sign-in link of the same member) and another member's link (asked, then signed out with the BP filled in).
+
+## [2.22.4] - 2026-12-14
+
+**An undo no longer loses an earlier part payment, and credit finishes a part-paid contribution.** On 13 December a payment undone as a copy had finished a contribution that an earlier payment had already part-paid (R55 of R75). The undo made the whole R75 owed again and the R55 no longer counted. Separately, a member with R15 paid towards a contribution and R65 credit stayed owing and on hold: credit paid a contribution only when it covered the full R75, not the R60 still to pay. The two-admin rules, the holds and the R15,000 limit do not change.
+
+### Admins
+- **Undo** (on one payment, and Undo the robot's copies): when the payment finished a contribution that was part-paid before, only this payment's own share is owed again; the earlier part payment still counts. The undo question says so ("R55 paid before still counts towards L-…"), and so does the activity log. If how much was paid before cannot be worked out for certain, the undo is refused ("Undo it by hand") instead of losing the money.
+- **Credit** now pays what is still to pay on a part-paid open contribution (its amount less the part), at the usual times: when a payment or a credit change is confirmed, when a contribution opens, and at the check every 30 minutes (or **Check unpaid now** in Repair tools). The contribution shows as paid from credit, the part is cleared, the hold ends, and the credit goes down by the rest only.
+- **More > Repair tools > Part payments** (full admins): type a member number and press **Check part payments**. It counts the member's part payments again from their confirmed payments and shows what would change; **Save these part payments** (tap twice) saves exactly that. Only part payments change, never contributions, credit or holds. Anything it cannot be sure of is shown and left for you to check by hand. It is logged ("Part payments counted again"). Claude cannot use it.
+- Money ahead (Contributions page) counts the credit really used: R60, not R75, for a contribution finished from credit after a R15 part payment. A member's page shows the credit used for each contribution from the latest credit line.
+
+### Members
+- A member who part-paid a contribution and has enough credit for the rest is paid up and taken off hold by the app. Your payments shows the credit used (for example R60). No new member text, so no new translations.
+
+### Notes
+- `rules.undoPlan` returns the member's `part` and `partBeforeCredit` as they become (and `kept`, `backAmount`); `rules.partBefore` gives what was paid before on each contribution the payment finished: `applied.partBefore`, kept from now on by `adminDecidePayment`, or, for payments confirmed before 2.22.4, the latest confirmed payment before it that left the contribution short, checked against `applied.parts.contrib` (R5 either way for each). Without that certainty it is by hand.
+- `rules.creditNeed` / `rules.payFromCredit` (used by `applyCredit` and `payOpenFromCredit`): credit pays the amount less `member.part`; the part moves to `member.partBeforeCredit`, so an undo of the money that gave the credit gives back only what credit paid and the part counts again. `applyCredit` now reads members with any credit and skips, before writing, those whose credit does not cover what is still to pay. `advance.js` takes `partBeforeCredit` off the credit used.
+- New `adminRecountParts` (`rules.partsFromPayments`), full admins only, not on Claude's list: dry run first; saving sends what was shown and is refused if anything changed. Contributions marked paid or paid from credit and the joining fee are never touched; a part payment that is no longer confirmed, or a part no confirmed payment shows, is listed as unsure and left.
+- Admin and member page files changed, so both sites' saved copies are renewed (admin v44, member v42).
+- Tests: tests/unit/partundo.test.mjs (undo keeping the earlier part, with and without `partBefore`, by hand when unsure; credit finishing a part-paid contribution; undoing the credit; the money ahead figures; the recount and its route; the admin words) and tests/int/partcredit.test.mjs (the hold check, confirm and undo, the recount).
+
+## [2.22.3] - 2026-12-13
+
+**Possible doubles: reject the waiting copy on the card, and the Undo of a confirmed payment no longer looks like the way.** On 13 December an admin who wanted to remove the waiting copies of three payments saw only the red **Undo** on the confirmed ones (the waiting one only said "reject it in Payments") and undid three real confirmed payments. The two-admin rules, the holds and the R15,000 limit do not change.
+
+### Admins
+- **To do > Possible doubles > Money recorded twice:** a payment still waiting for a check now has its own **Reject P-…** button. You are asked first (what rejecting does, and why, filled in as "Same money as P-…", which you can change), then it is rejected exactly as Reject in Payments to check: full admins only, not while another admin is checking it. The pair leaves the list and the other payment can be confirmed. Why is kept in the activity log.
+- While the other payment of the pair is still waiting, a confirmed payment's **Undo** is plain (no longer red), under the warning "P-… is still waiting. If they are the same money, reject P-… instead. Undo P-… only if it is itself wrong." The undo question repeats it. When both are confirmed, Undo is as before.
+- The words above the list now say: reject the waiting one; undo a confirmed one only when both are confirmed.
+
+### Members
+- Nothing changes. A payment rejected here shows as "Not accepted", as any rejected payment. No new member text, so no new translations.
+
+### Notes
+- `adminDecidePayment` takes an optional `note` when rejecting (cleaned, at most 120 letters), added to the "Payment rejected" log line only, never kept on the payment (members can read their payments). Nothing else in it changes: the claim, the two-admin rule for confirming, and the Doubles stop on confirming are as before. Payments to check sends no note, so its log lines read as before.
+- The pair's card moved to `web/admin/doubles.js` (no page access, so the unit tests check it); `todoitems.js` keeps the actions (`dblReject` new, `dblUndo`/`askUndo` with the warning). Admin page file added, so the admin site's saved copy is renewed (v43).
+- Unit tests (tests/unit/dblreject.test.mjs): the card with one waiting (Reject on it, warning and plain Undo on the confirmed one, either way round), both confirmed (unchanged), both waiting; the words; the wiring to `adminDecidePayment`; and on the server, rejecting the waiting payment with why in the log only, the pair leaving the list, confirming still refused while the pair is open, limited admins refused, refused while another admin holds it, a confirmed payment never rejected. The screens check has a pair with one waiting and opens the reject question.
+
+## [2.22.2] - 2026-12-13
+
+**A payment whose money ran out before the last contribution it was for can be undone.** For example, R70 recorded for two contributions: the first counts as paid (R5 either way), the second got nothing. Undo refused it ("paid part of …. Undo it by hand.") although nothing of it went to the second contribution, so neither Undo on one payment nor Undo the robot's copies could undo it. The two-admin rules, the holds and the R15,000 limit do not change.
+
+### Admins
+- **Undo** (on one payment, and Undo the robot's copies) now undoes such a payment: the contribution it paid is owed again, and the contribution it put nothing towards stays exactly as it is (still owed, still on hold, or paid since by another payment). The money record and the credit change as before.
+- Still undone by hand only: a payment that really paid part of a contribution (some of its money is kept towards it), one that paid the joining fee, one that paid a closed contribution, and one whose credit is no longer there.
+
+### Members
+- Nothing changes. No new member text, so no new translations.
+
+### Notes
+- `rules.undoPlan` now refuses only for `rules.partPaid(applied, …)`: the items in `applied.short` that this payment put money towards. `applied` keeps what was still to pay (`short`), not what each item took, so a contribution still short by its full amount (its amount is set when it opens and never changes) had nothing from this payment and is ignored. The joining fee, a contribution not found or without an amount, and one short by less than its full amount (money from this payment or an earlier part payment) are still refused. Payments confirmed before `applied` was kept (`oldPlan`) are unchanged: they never have a `short`, and anything uncertain stays by hand.
+- Unit tests (tests/unit/rules.test.mjs, tests/unit/robotundo.test.mjs): R70 for two contributions is undone with `undoPlan`, `adminUndoPayment` and `adminUndoRobotCopies` (dry run and undo), the first contribution owed again and the second, with its hold, untouched; a real part payment (R100 for two, R25 kept towards the second) is still refused in each, with nothing changed.
+
+## [2.22.1] - 2026-12-13
+
+**The owner can approve Claude's undo suggestions themselves** (the owner's decision of 13 December, reversing the two-admin rule added in 2.22.0). Undo the robot's copies now needs one full admin, the same as Undo on one payment. Claude still cannot confirm, reject or undo anything. The undo itself, the copy checks, the two-admin rules for confirming, the holds and the R15,000 limit do not change.
+
+### Admins
+- **To do > Undo the robot's copies** works the same for every full admin, the owner Claude works for too: every copy is ticked, you see what each member will owe again, and **Undo the N ticked** undoes them, by you, with Claude's reason. The "Claude suggested these on your behalf. A different admin approves them." message and the read-only list are gone.
+- A full admin who sends a suggestion themselves can also undo it, as with Undo on one payment.
+
+### Members
+- Nothing changes. No new member text, so no new translations.
+
+### Notes
+- `adminUndoRobotCopies` no longer refuses the admin a suggestion was made for, in the dry run or the undo (the check inside the undo's transaction is gone too). `robotread.approveBlock`, `FOR_YOU` and `suggestedBy` are removed, `adminDoubles` no longer returns `byEmail` or `robot` with each copy, and the admin page's `copyForYou` is removed. `robotUndo.byEmail` is still kept on the payment, for the record.
+- Still refused: Claude (the robot) for `adminUndoRobotCopies`, `adminRobotUndoDismiss` and `adminUndoPayment`; limited admins; and every copy check (`copyBlock`), checked again in the same step.
+- `robot.mjs` usage, the money-checker agent and the bank statement check skill (step 6d) say any full admin approves, the owner too.
+- Unit tests (tests/unit/robotundo.test.mjs): the owner approves Claude's suggestions in the dry run and the undo, as the actor; an older suggestion without `byEmail` too; a full admin approves one they sent; the robot is refused from the list and one at a time with nothing changed. Integration test: the owner's dry run and undo. The admin site's saved copy is renewed.
+
+## [2.22.0] - 2026-12-13
+
+**Undo the robot's copies in one tap** (the owner's choice: "the robot prepares, a person approves in one tap"). On 13 December an admin confirmed 14 payments that Claude had said were copies of payments already confirmed (the same member, the same bank line), and undoing them one by one was slow. Now Claude can say which confirmed payments are copies, and a full admin undoes the ones they tick with one button. **That admin is never the one Claude works for** (the owner's decision: the same two-admin rule as confirming). Claude still cannot confirm, reject or undo anything. The undo itself, the two-admin rules, the holds and the R15,000 limit do not change.
+
+### Admins
+- **To do > Undo the robot's copies** (full admins only, the same people who can undo a payment). Each payment Claude says is a copy shows its number, the BP number, the amount, the payment it copies, the bank line (date, amount, balance after) and Claude's reason. All are ticked. Untick any that is not a copy and press **Undo the N ticked**.
+- **Two admins.** Claude's suggestions count as made for the admin it works for (the owner), so that admin cannot approve them: they see the list read only, with "Claude suggested these on your behalf. A different admin approves them." and no Undo button (they can still dismiss one that is not a copy). A different full admin approves them. A full admin who sends a suggestion themselves cannot approve it either. Plain Undo on one payment does not change.
+- **Before anything is saved** you see, for each payment, what changes: the money that comes out, the credit that goes down and what the member will owe again (the same check as Undo on one payment; two copies of one member are counted together). Then press **Undo N**.
+- **Each payment is undone with the normal undo**, by you, with Claude's reason, as a double of the payment it copies: the credit, what is owed again, the money record, the log and the Done list in Possible doubles are exactly as when you undo one payment. One that cannot be undone (for example one that paid the joining fee, which is undone by hand) is shown with the reason, and the others are still undone. The page then says which were undone and which were not.
+- **Not a copy: dismiss** takes a suggestion off the list without undoing anything (why, if you like). It is kept on the payment and in the log, and Claude cannot suggest that payment again.
+- A copy is never undone once the payment it copies is no longer confirmed (checked again at the moment of the undo), so the real money is never taken out with the copy.
+
+### Members
+- Nothing changes. Members never see Claude's suggestion on their payments. No new member text, so no new translations.
+
+### Notes
+- New robot action `adminRobotSuggestUndo` (in `ROBOT_ACTIONS`): `{ no, copyOf, line: { date, amount, bal }, reason }`, checked in robotread.js (`cleanUndo`, `copyBlock`) and kept as `robotUndo` on the payment. Only for a confirmed payment that is not undone, a copy of a confirmed payment of the same member, a bank line of the copy's amount (R5 either way), not dismissed, and not a copy of a payment that is itself suggested as a copy. Nothing else on the payment, the member or the ledger is written. `node tools/money/robot.mjs suggest-undo undo.json` sends them.
+- New full-admin actions `adminUndoRobotCopies` (`{ nos, dryRun }`, at most 50 at a time) and `adminRobotUndoDismiss` (`{ no, note }`). Both refuse the robot and limited admins. `adminUndoRobotCopies` refuses, for each payment and in the dry run too, the admin the suggestion was made for (`robotUndo.byEmail`, the admin Claude acts for; for a suggestion without it, the admin it works for now): robotread.js `approveBlock`, checked again inside the undo's transaction. `adminUndoPayment` now calls the same `undoDry` and `undoPayment` the list uses; what it does is unchanged. `adminDoubles` also returns `copies`. The robot is still refused `adminUndoPayment`.
+- The money-checker agent and the bank statement check skill (step 6d) say when to use `suggest-undo`: confirmed copies only; a copy still waiting for a check is for an admin to reject.
+- Unit tests (tests/unit/robotundo.test.mjs): the checks on what Claude sends, refusals for payments that are not confirmed or already undone, nothing about the money changing, the list using the same undo as one payment (the same payment, member, ledger and log), the dry run counting two copies together, one failure not stopping the others, a copy of a payment undone meanwhile, full admins only, dismissing, and the two-admin rule (the owner Claude acts for refused in the dry run and the undo with nothing changed, a different full admin allowed, a full admin who sent a suggestion refused). Integration test (tests/int/robotundo.test.mjs). Both saved copies of the sites are renewed.
+
+## [2.21.1] - 2026-12-13
+
+Two changes the owner asked for on 13 December. **A death on the same day a person was put on the list is now a stop**, and **the waiting period can count from the day the member asked** for a person, once a super admin has checked the proof. The holds, the two-admin rules and the R15,000 limit do not change.
+
+### Admins
+- **A same-day death is a stop.** If the date of death is on or before the day the person was added (South African date), the request shows "Date of death is on or before the day this person was listed (2026-12-12)" and no admin can approve it. Until now only an earlier day was a stop; the same day was a ✗ two admins could approve past. Support starts the day after a person is added. The main member and the go-live rule do not change.
+- **When did the member ask?** Adding people in the family editor now asks "When did the member ask?" (today unless you change it) and "How?" (WhatsApp, phone call, in person, other). If the day is before today, it also asks for the proof (what shows they asked that day, at least 10 letters). The approving admin sees all of it on the family-change card, with a note that an earlier day counts only after a super admin checks the proof.
+- **Super admin > "Fix the date a person was asked for"** (on the member's page, super admins only). Choose the person, the day the member asked, how, the proof note and, if there is one, a picture of the proof. It is saved as verified. The waiting period then counts from that day when it is earlier than the day the person was added, and a day before the start of the waiting period (30 November) means no wait. The day can never be after the day the person was added or before the member joined. The old values are kept on the person, the log has before and after, and open support requests are checked again at once. It works for anyone already on a list.
+- **"Counted from"** shows what the waiting period counts from, in the family editor and on the request card: "Counted from: asked on 25 Nov (verified by super admin)" or "Counted from: approved on 5 Dec". A day asked that is not verified yet is shown ("asked on …, not verified") but not counted. If the day was verified only after the death, the request card shows a ✗, so a second full admin looks at it.
+- The limit of 2 new people in 12 months still counts the day a person was added, not the day asked.
+
+### Members
+- No new text. A member's "Supported from" date uses the verified day asked, the same date the server checks. Members never see the proof, the old values or which admin verified it.
+
+### Notes
+- waiting.js `countedDay(p)`: the earlier of the day added and a verified `askedOn`, never later than the day added. `supportedFrom`, `waitStop`, the newborn rule and the request checks use it, so the request card, the family editor and the member's page agree. A same-day death is still compared with the day added (`listedOn`), as the owner asked.
+- Stored on a person: `askedOn`, `askedHow`, `askedProof` ({ note, file }), `askedVerified` ({ by, email, at }) and `askedWas` (the old values). Entries without them work exactly as before. New call: `adminFixAsked`.
+- Unit tests: the same-day and next-day boundaries (tests/unit/listedday.test.mjs, updated with rules.test.mjs and twice.test.mjs), and tests/unit/asked.test.mjs (a verified earlier day lifting the wait before the start date, an unverified day ignored, never later than the day added, verified after the death, old entries unchanged, the limit on the day added, what an admin may key in). Integration tests (tests/int/asked.test.mjs): super admins only, the checks on the day, the log entry with before and after, the old values, the open request checked again, what members can read, and the day keyed in with an addition.
+- No new member text, so no new translations. Both saved copies of the sites are renewed.
+
+## [2.21.0] - 2026-12-12
+
+**A waiting period for new people on family lists** (the owner's decisions of 12 December). A person added to a family list on or after the start date is supported **30 days after the day they were added**, whatever the cause of death, with no exemptions. **A new main member waits too**: 30 days after joining (or after coming back after leaving), when that is on or after the start date. A death before that day cannot be sent or approved. People added before the start date are never affected. **Nothing changes when this release goes live**: the start date is a society setting that only a super admin saves (the owner's date is 30 November 2026). Until it is saved, nothing waits and nothing is counted. The holds, the two-admin rules and the R15,000 limit do not change.
+
+### Admins
+- **More > Waiting period (super admins only).** Shows whether the waiting period is on, from which date, and who last changed it and when. The date box suggests 30 November 2026 but saves nothing until you press Save. A past date is allowed (not before the group went live). "Switch off" clears it (two taps). Every change is kept in the log with who did it and the date before.
+- **When the date is saved, open support requests are checked again.** A request still waiting for a check or disputed, never approved, whose date of death is in the person's waiting period, is marked and shows a stop at the top of the card: "Waiting period: added on …, supported from … (30 days)". It cannot be approved, the same as a new request. Admins decide what to do with it. **Requests that were approved, paid or closed are never reopened, blocked or changed**, and one approved before and later set to Disputed is not blocked by the waiting period either.
+- **The request card** shows the waiting period among the checks: a stop when the death is in it, or a ✓ that says why there was none (listed before the start date, the waiting period passed, a parent's newborn, moved from another list). If the ID number's date of birth differs from the one on the family list, the wait is worked out again with the ID's date.
+- **The family editor** shows "Supported from 14 Jan (waiting period)" next to a person who still waits, and a note under the list.
+- **New main members wait too** (the owner's answer of 13 December). A main member who joined on or after the start date is supported 30 days after their joining date; one who came back after leaving on or after it, 30 days after coming back. A request for their own death before that shows "Waiting period: the main member joined on …, supported from … (30 days)" and cannot be approved. Members who joined before the start date are not touched. The family editor's note shows the main member's own date while they wait.
+- **The same person on a second member's list** (the owner's answer of 13 December) is allowed, but that listing waits 30 days from its own date, even when the person has been on the other member's list since before the start date. Support through the earlier list does not change, and a baby listed a second time gets no newborn exemption (moving the baby is the way to a parent's list). People are matched as in 2.19.0: the same name and surname in any order, and the same date of birth when both lists have one. The family editor shows "Supported from … (waiting period: also on another member's list since …, this listing waits 30 days)", and the request card adds "Also on another member's list (since …): this listing waits 30 days from its own date". The other list is under To do, Possible doubles, as before; "These are different people" there takes the mark away. People added since the start date are marked when the date is saved.
+- **Newborns.** When you add a baby, type the date of birth and tick "I saw the birth certificate". A parent or step-parent (relationship Child, Son, Daughter or Stepchild) who adds their own baby within 60 days of birth: no waiting period. A grandparent, aunt or anyone else adding a baby: the 30 days, like everyone.
+- **Move a baby to a parent's list.** On a baby listed by a grandparent (or anyone), "Move to a parent's list" (full admins): the parent's BP number, Child or Stepchild, the date of birth and the birth certificate tick. A different full admin approves it in To do, Family changes. In one step the baby leaves the first list (kept under "Removed from the list") and joins the parent's list. Support never starts later than it would have on the first list. **The move gives the first member's place back**: the moved baby no longer counts in their limit of 2 (the owner's answer of 13 December). The first list says "Moved to a parent's family list", without the parent's BP number.
+- **At most 2 new people per member in 12 months**, counted from the start date. Not counted: a member's first family list (it still waits), a parent's baby with no wait, a moved baby, spelling fixes and merges. Removing someone does not give a place back. A 3rd person or more: only a full admin can send it, with a written reason (kept with the change), and a different full admin approves it.
+- **"Fix spelling" is for spelling only.** With the waiting period on, a change that keeps none of the first names ("Thandi Mokoena" to "Sipho Mokoena") is a different person. It is sent for approval as a new person in the other one's place: a full admin sends it with a reason, a different admin approves, the new person gets a new date (so the 30 days start again) and counts in the limit of 2. Spelling fixes, short forms (Thandi to Thandiwe), a changed surname and the same words in another order stay one-admin fixes, as before.
+
+### Members
+- **The family list shows "Supported from 14 Jan"** next to a person who is still in the waiting period, with a short line explaining that new people are supported 30 days after they are added. A new main member sees their own "Supported from" line too. A person who is also on another member's list shows "Also on another member's list, so this listing waits 30 days." The other member's name and BP number are never shown to members, and a baby moved from another member's list does not show that member's BP number.
+- Reporting the death of a new main member in the wait shows "{name} is supported from {date}. New members are supported 30 days after they join. A death before that date cannot be supported. If you have questions, WhatsApp an admin."
+- **Report a death** shows the waiting period before anything is uploaded: if the person is still waiting, or the date of death is before the day they are supported from, the member sees "{name} is supported from {date}. New people are supported 30 days after they are added to a family list. A death before that date cannot be supported. If you have questions, WhatsApp an admin." The server says the same if it is sent anyway.
+- A member who already added 2 new people in the last 12 months is told: "You have already added 2 new people in the last 12 months. To add more, please speak to an admin."
+- A stillbirth stays condolences only, as before.
+
+### Notes
+- One rule file, waiting.js, kept the same on the server, the admin site and the member site (a test checks the three copies), so the date a phone shows is the date the server checks. Days are South African dates, the same as 2.20.3.
+- Stored: society `waitFrom` and `waitSet` (who, when, what it was; never sent to members); on a person `born`, `bornSeen`, `firstList`, `overLimit`, `movedFrom` and `alsoOn` ({ since }: the day of the other listing, never which member); on a moved-away entry `moved`; on a request `waitBlock`. New family changes: `replace` and `move`. New call: `adminSetWaitFrom`.
+- Unit tests (tests/unit/waiting.test.mjs): the 29th and 30th day in South African dates, no start date and people added before it, a past start date (30 November 2026), a parent and a step-parent at 60 and 61 days, a grandparent's baby waiting and the move removing the wait, the limit of 2 (the 3rd needing a full admin with a reason and a full admin to approve, babies, merges, spelling fixes and a first list not counting), a rename that swaps the person, an open request in the wait and one approved before, the ID number's date of birth, a new main member (joined or came back before and after the start date), the same person on a second member's list (matching, "not the same person", the entry being moved, that listing's own wait, no newborn exemption, the earlier listing unchanged), and a move giving the place back. Integration tests (tests/int/waiting.test.mjs) for the super admin setting, marking open requests (a new main member's too), the limit, the move, the replacement, and the second-list mark and its removal.
+- New member text has translations in zu, xh, st and tn. **They are drafts for first-language review.** Both saved copies of the sites are renewed.
+
+## [2.20.3] - 2026-12-12
+
+**A death before the day a person was put on the family list is never approved** (the owner's rule of 12 December). Until now the check had a day of slack: someone added today at 10:00 who died yesterday only got the "Added to the family list … before the death" warning, which two full admins could approve past. Now days are compared as **calendar dates in South African time**, not hours. The other rules, the holds, the two-admin rules and the R15,000 limit do not change.
+
+### Admins
+- **A stop, not a warning.** If the date of death is on any day before the day the person was added, the request shows "Date of death is before this person was listed (2026-12-12)" and cannot be approved by any admin, at whatever hour the person was added (00:30 or 23:30). If this is wrong, fix the member's record first, as with the other stops.
+- **A death on the same day the person was added is still allowed**, with the warning, now worded "Added to the family list on the day of the death" (it could say "-1 days" before). The warning counts calendar days, up to and including 90, so it never shows for fewer days than before.
+- **Dates in these checks are South African dates.** A person added at 00:30 shows that day, not the day before (the date in UTC). The same for "Member came back after leaving on …" and "Joining fee was confirmed after the date of death (…)".
+- **Main members do not change.** A person listed twice and merged (2.19.0) keeps the earlier of the two dates added, so the earlier day still counts.
+
+### Members
+- Nothing changes on the member page: it never checked this date. A death reported for someone added later is still received, and the admins see the stop.
+
+### Notes
+- One rule in rules.js, `listedOn(addedAt)`: the South African date (UTC+2, no daylight saving) of when the person was added, from any stored form ({ $date }, a Timestamp, a Date, an ISO text or milliseconds). `requestReview` and checks.js `addedShortlyBefore` both use it, so the stop and the warning agree. The admin site only shows the server's checks and has no copy of the rule.
+- Unit tests (tests/unit/listedday.test.mjs): added today at 00:30, 10:00 and 23:30 with a death yesterday (a stop), a death the same day and the day after (allowed), 22:30 UTC on the 11th being the 12th in South Africa (and the message showing the 12th), every stored form, the 90-day boundary, main members, and a merged entry keeping the earlier day. No earlier test relied on the day of slack.
+- No new member text, so no new translations. No page files changed, so the saved copies of the sites stay as they are.
+
+## [2.20.2] - 2026-12-11
+
+A tidier Support list, clean fold arrows, and **one way to show names** (the owner's request of 11 December). **Nothing about the rules or the money changes**: the name check, the holds, the two-admin rules and the R15,000 limit work exactly as before, and no stored name is changed.
+
+### Admins
+- **To do > Support requests is in folds.** The requests are grouped, work first: **Name hold**, **Pending**, **Disputed**, **Approved** (members contributing, the family being paid), then **Paid** and **Rejected**. Each group shows its name and count ("Approved · 3") and opens and closes. The groups with work start open; Paid and Rejected start closed. In a group, each request is one short row (the request number, the person who passed away, the member's BP number and a status label) that opens to the full card, which works as before. What you open or close is remembered while you stay on the site.
+- **Paid and Rejected are new in this list**: the last 30 finished requests, to look back on (who, when, the certificate, and for full admins what the family received). Nothing can be changed there, and they are never counted as waiting.
+- **Clean fold arrows everywhere.** Every fold in the admin site (Money's closed contributions, the bank statement check's groups, Add proof, More about …) has the same drawn chevron on the right that turns when it opens, instead of the browser's triangle or a sideways "›". A fold opened with a tap eases open, unless the phone asks for less motion. The same in all three looks.
+- **Names with capitals per word.** A name typed "SIPHO DAVID MFEKAYI" or "sipho david mfekayi" now shows as "Sipho David Mfekayi" on request cards and rows, Phone the family, the member page's support requests, Money's contributions and who still owes, the WhatsApp messages (a contribution opens, reminders, the thank-you note) and the death notice, progress and thank-you pictures. Hyphens, O'Neil, kaZodwa and ka-Zodwa, McDonald, "Pieter van der Merwe" and initials ("S Mtshazo", "TG Mokoena") are kept right. The names on a death certificate as read are still shown exactly as printed, because they are what is checked.
+
+### Members
+- **Your requests** and Home show the family-list name with capitals per word ("for the late Zodwa", "On your family list: Zodwa Sample"). The certificate's names stay as read. The help videos and the questions on the start page fold with the same chevron as the admin site.
+
+### Notes
+- One shared helper, names.js `nameCase()`, kept the same on the server, the admin site and the member site (a test checks the three copies). It is for display only: the 2.17.0 name check still ignores capitals, and a test shows its results, the marked words, the person key and the bank letter holder check are the same for names in any case.
+- The groups are one small rule (adminnav.js `requestGroups`), with a unit test for the order, the counts, which groups open first, and a status the app does not know yet (shown in its own open group, never hidden).
+- The fold style is in the shared theme.css and the easing in the shared ui.js, so both sites match. The screens check has a paid request typed in capitals, checks the groups, rows and chevrons, and opens the rows before it uses the cards.
+- No new member text, so no new translations. Both saved copies of the sites are renewed.
+
+## [2.20.1] - 2026-12-11
+
+**The keep-back moves to the end and becomes R500** (the owner's choice of 11 December). Nothing is kept back on an early part any more; R500 is held back when collection ends and paid to the family a week later, if no payment was undone. **The safety rules do not change**: every payment, the release too, is filled in by one full admin, approved by every approver, paid at the bank by a different full admin and proven with the bank's proof; never more than R15,000 in all, and never more than what members paid and an admin confirmed.
+
+### Admins
+- **Early parts: nothing kept back.** An early part can be up to what was collected and confirmed (at most R15,000), less what was already paid to the family. The R2,000 minimum, the family's ask and the limit of 3 payments stay. The **Kept back** line is gone from **Pay the family** while members are still contributing.
+- **The final part: R500 held back.** When collection ends, the final part pays what is left less R500 (**Held back (in case a payment is undone)**). When R500 or less is left, all of it is held: there is nothing to pay in the final part, and two full admins use **Finish: the final part has nothing to pay**.
+- **Releasing the held amount.** Pay the family shows "R500 held until 18 Dec 2026: released if no payment is undone." The date is 7 days after collection ended, and starts again after any payment for that contribution is undone or rejected. Then the held amount is paid as one last payment, **Release of the held amount**, through the same steps (fill in, approve, a different admin pays, then the proof). It is not one of the 3 payments and has no minimum. It is R500 less anything undone since collection ended; if that comes to R0, two full admins **Finish: nothing is left to release**. It is never a negative amount. If the family was already paid more than was finally collected and confirmed, a red note says so ("Nothing more is paid to them; tell the owner").
+- **The request stays Approved** until the release is paid (or finished at R0), then becomes Paid with the total. The **thank-you** note and picture still unlock with the final part (with what was paid by then); they do not wait for the release. The contribution card says "R500 is held back for 7 days after collection ended…" until then. Progress still counts everything collected.
+- **Money ledger.** The release is its own line, "Release of the held amount of the support for C-…", numbered like the other parts (out-C-…-p and the next number).
+- Money already paid at the bank can be recorded as a part as before: the bank reference must be one not used for another part, and the part's paid date is the day it is recorded (there is no date to type).
+
+### Members
+- **Your requests**: once collection has ended, the family still sees "R… has been sent to you so far." and when and into which account, but no longer "Members are still contributing." The held amount is never shown or promised. Checking a request by its number then says "Approved. Money has been sent."
+
+### Notes
+- The rules stay in parts.js (the server and the admin site share it): `KEEP_BACK = 500`, applied only to the final part, and `HOLD_DAYS = 7`. A new read, adminPayoutHeld, gives To do the dates of the 7 days (when collection ended, and the last payment undone or rejected since).
+- Tests: no keep-back on early parts, R500 held on the final part (or all of a smaller rest), the release after 7 days with no undo, the 7 days starting again after an undo, a smaller release after an undo, never a negative amount, and the release not counting toward the 3 payments (unit and integration). The earlier integration tests that paid a family a few rand in one go now hold it back and release it.
+- The new member sentence has isiZulu, isiXhosa, Sesotho and Setswana drafts, for a first-language speaker to read. Both saved copies of the sites are renewed.
+
+## [2.20.0] - 2026-12-11
+
+A family can be **paid in parts** while members are still contributing, and a family can send a **bank confirmation letter** when they report a death. The owner approved the eight rules on 11 December. **The safety rules do not change**: every part is filled in by one full admin, approved by every approver, paid at the bank by a different full admin and proven with the bank's proof, the same as one payment today; never more than R15,000 in total, and never more than what members paid and an admin confirmed. Paying everything at once, after collection ends, stays the normal way.
+
+### Admins
+- **To do > a support request > Pay the family** now shows **Collected and confirmed**, **Paid to the family so far**, **Kept back** (R300, in case a payment is undone; only on early parts; 2.20.1 replaced it with R500 held back at the end) and **Can pay now**, with when collection ends: when R15,000 is reached, 7 days after the contribution opened, or when a full admin closes it.
+- **Parts.** Up to 3 payments for a death: two early parts and the final part. An early part is at least R2,000 and is paid only when the family asks on WhatsApp or in writing from the cellphone on file: the admin adds a screenshot or photo of the ask, and ticks that it came from that number. The final part has no minimum, nothing is kept back (2.20.1: R500 is held back from it instead), and it can be filled in only once collection ended. Nothing is ever topped up from the fund, and no part is paid to an undertaker.
+- **One part at a time.** Only one part can wait for approval; the next part can be filled in only after the last part's bank proof is uploaded ("Part 2 can only be filled in after this part's proof is uploaded."). A bank reference or a proof file can never be used for two parts (checked on this request and across the society). The amount is checked when it is filled in and again when it is recorded as paid.
+- **A changed bank account locks approval.** If a part goes to another account than the one on file (the bank letter's, or part 1's), every approver sees a red flag ("Different bank account from part 1 (••••4417)"), and approval is locked until a different full admin phones the claimant and records "The claimant confirmed the new account".
+- **The request stays Approved** until the final part, then becomes Paid with the total. After part 1 it cannot be set to Disputed or Rejected; instead **Stop further payments** (two full admins to stop, two to restart) holds every later part. When everything collected was paid in parts, two full admins can **Finish** it.
+- **Money ledger.** Each part is its own line ("Paid to the family · C-0008 · part 1", "… · final part"); the ledger check counts every part. Requests paid before this version keep their one line.
+- **Thank-you.** The thank-you note and picture come only after the final part (or the one payment), with the total the family received. Before, an open contribution offered a thank-you picture that showed R15,000 before anything was paid: that button is gone. Progress, posts and pictures always count everything collected, never less a part. Before the final part the contribution shows "Paid to the family so far: R… in N parts".
+- **Bank confirmation letter.** On the request card and next to the bank details when filling in a payment, with **View** (full admins only). The robot reads the account holder, the bank and the last 4 digits; a full admin can type or correct them. Red flags: the holder is not the claimant or the member, or the account being paid is not the letter's. With no letter: "No bank confirmation letter: phone the family to confirm the account." A letter is never required. A new letter after a payment was filled in means it must be filled in again.
+
+### Members
+- **Report a death, step 3** has an optional **Bank confirmation letter (photo or PDF)**: Take a photo or Choose from phone. A missing letter never stops a request. On **Your requests** the family can add or replace it until the family is paid.
+- **Your requests**, while parts are paid: "R4,500 has been sent to you so far.", "Paid on 14 Dec into the account ending 4417." and "Members are still contributing. An admin will phone you before the next payment." Never an amount still to come. Checking a request by its number says "Approved. Part of the money has been sent. Members are still contributing."
+
+### Notes
+- The rules live in one small file (parts.js) shared by the server and the admin site (a test keeps the copies the same), so "Can pay now" on the page is what the server allows.
+- Tests: the limits, R300 kept back (2.20.1: R500 held at the end instead), one part waiting, the final part, at most 3 payments, the changed-account lock, progress never less a part, the thank-you only after the final part, the ledger check with parts, the bank letter read and the account-holder check (unit); filling in, approving and paying parts end to end, a reused reference or proof refused, stopping payments, and the bank letter upload (integration).
+- The new member sentences have isiZulu, isiXhosa, Sesotho and Setswana drafts, for a first-language speaker to read. Both saved copies of the sites are renewed.
+
+## [2.19.1] - 2026-12-10
+
+On To do > Phone the family, admins can also **WhatsApp the person who reported the death**, with a kind message ready. An admin asked for it: a WhatsApp reaches a family that does not answer the phone, and they can send the right certificate straight back. **The rules do not change**: only the certificate counts, nothing is decided by a message, and a rejection still needs two different full admins.
+
+### Admins
+- **WhatsApp {first name}**, a green button under the Phone button, on both kinds of card (a name hold, and a request not accepted for the names). It opens WhatsApp in a new tab with the message written; the admin can change it there before sending. It is not shown when the reporter's number cannot be used on WhatsApp.
+- **The message.** On a hold: sorry for the loss, the names on the certificate next to the name on the family list, the rule the members agreed, "Was a wrong or unclear certificate sent by mistake? If you have the right one, please send a clear photo of it here." On a request not accepted: sorry for the loss, both names, why it could not be accepted, and that they can report the death again with the right certificate or send it on WhatsApp. Only the names and the request number: never an ID number or an amount, and no promises.
+- **It is saved.** Tapping the button also saves "Sent a WhatsApp message" with who and when on the request and in the log ("WhatsApp to the family"), in the background, so WhatsApp opens at once (a failed save shows a message only). The card shows "WhatsApp sent Thu, 10 Dec, 08:15 (Admin B)." with the "Tried … no answer" lines. Like "No answer", it keeps the item in Phone the family: the family still has to answer. A limited admin can send it too.
+- On a hold, the question under the buttons is now "What did the family say (on the phone or WhatsApp)?". On a request not accepted, "Done: I phoned the family" is now **"Done: we spoke to the family"** and still ends the item.
+- The request card's "Phoned by …" line shows phone calls only, not WhatsApp messages.
+
+### Members
+- Nothing new in the member app.
+
+### Notes
+- The message is built in its own small file (web/admin/familymsg.js) so it can be tested: both kinds, the certificate names as read, no ID or cellphone digits, no amounts, no words members should not read (unit). The new answer keeps the item open, on a hold and after a rejection (unit and integration). The screens check has a request not accepted for the names in Phone the family, and checks the WhatsApp button and its message on both cards.
+- Both saved copies of the sites are renewed.
+
+## [2.19.0] - 2026-12-10
+
+One person, one entry on a family list. The owner decided on 10 December: **a next of kin is supported too**, the same as a dependant. So a person who is the next of kin is not listed again as a dependant. Nothing in the data is changed automatically: people already listed twice are merged one by one, by two different full admins.
+
+### Members
+- **No one is added twice.** Adding a person whose name and surname are already on the family list (in any order, with or without capitals) is refused kindly: "Zanele Mokoena is already on your family list. Your next of kin is supported too, so there is no need to add them again." When that person is a dependant: "… is already on your family list, so there is no need to add them again." The same for a person already waiting for approval, and for the same person twice on one form ("… is on this form twice. Please add each person once.").
+- **My family** shows the next of kin as **"Next of kin · supported"**, so it is clear they are helped too.
+
+### Admins
+- **Adding a person** (one or several) is refused the same way: "… is already on BP-…'s family list as the next of kin. The next of kin is covered too, so they are not added again as a dependant. Nothing was sent." A change sent before this version for a person already on the list cannot be approved ("Reject this one"). "Fix name" cannot make a name the same as another person's on the same list.
+- **The member page** shows the next of kin as "Next of kin · covered".
+- **To do > Possible doubles > Listed twice on one family list** (new): each member with the next of kin listed again as a dependant, both entries side by side (role, relationship, date added). When the two relationships differ they are in red: look before merging, and choose the right one. Full admins have **Merge: keep the next of kin**; every admin has "Not the same person". These count on the To do row like the other doubles (a merge already asked for counts in Family changes instead).
+- **A merge needs two full admins.** It goes to To do > Family changes for a different full admin, like a protected name fix, with "List after: N of 14" one lower. On approval the next of kin entry stays, with its cellphone (for signing in), and the dependant entry is removed and kept under "Removed from the list" with the reason. The log says "Merged a person listed twice".
+- **The date added never gets later.** If the dependant entry was added before the next of kin entry, the next of kin keeps the earlier date: a death after that date is not stopped as "before this person was listed", and the "added N days before the death" check counts from it. A name change on either entry is kept too, so the "name changed shortly before the death" check is not lost.
+- **A merge is refused** when either entry has a support request, the person passed away, a request was not accepted for the names, the two names no longer match, or only one entry has a date added (ask the owner). All of it is checked again when the second admin approves.
+
+### Notes
+- Names are compared with one rule everywhere (names.js, shared with both sites): the same words, in any order, without capitals, accents, apostrophes, hyphens or initials. The check for the same name on another member's list uses it too.
+- Tests: refusing a person twice, the pairs, when a merge is refused, the date kept and that support never starts later, the label's translation (unit); members, admins, an old change, and a merge by two full admins end to end (integration).
+- The new member sentences have isiZulu, isiXhosa, Sesotho and Setswana drafts, for a first-language speaker to read. The facts for posts say the next of kin is supported and one entry per person. Both saved copies of the sites are renewed.
+
+## [2.18.0] - 2026-12-10
+
+A name hold is clearer for everyone, and members are asked to check the names before they upload, so fewer requests are held at all. **The rules do not change**: only the certificate counts; the surname must be exactly the surname on the family list and at least one first name must be the same; a request on a name hold can never be approved; a rejection needs two different full admins; the robot never decides.
+
+### Members
+- **Report a death, step 2 (the certificate).** Before the upload: "Check the certificate before you upload", the name on the family list in large letters with the surname in capitals, the two rules ("Surname on the certificate: MOKOENA, exactly" and "And at least one first name: Lerato or Grace"), and "If the names are different, talk to an admin before you upload." The member must tick **"I checked: the names on the certificate are the same"** before choosing the file or going on. This replaces the short hint under the upload.
+- **Your requests, on a name hold.** A gold "Names being checked" label; the four steps with "Received" done and "Checked" held (an orange !); a gold box "The names do not match yet" with the rule in one sentence; the name on the family list next to the name on the certificate as we read it; "What happens now? An admin will phone you soon…"; and a **WhatsApp an admin** button with a first message ready ("Sawubona, the names on my request C-… are being checked. Please help me with it."). The certificate names are sent only for the member's own request, and nothing about the admins.
+- **Home.** While a request is on a name hold: "Request C-…: names being checked. For the late Sipho M. An admin will phone you soon.", with **See my request**, which opens Report a death and Your requests. The name is shortened as everywhere on Home. Home asks for the requests only when the member has one, and keeps the answer for two minutes (less data).
+
+### Admins
+- **The request card on a hold.** A red "Name hold" pill beside the title (also on the To do list's requests row, with the number held); Status reads "On hold: names do not match" in red; the first ✗ line is "Names on the certificate do not match the family list (see below)", and the red box comes before the green one. The panel is now a red problem box: "Names do not match. It cannot be approved until this is sorted." Each word of both names is marked: green when it matches, red and underlined when it does not, by the same check the server uses. The ✓/✗ lines for the surname and the first names stay, and a small red line says "Locked: Approved is not possible while the names do not match."
+- **To do > Phone the family.** The same marked names, a "What to say" box with the words to use ("Do not promise anything. Only the certificate counts."), and three answers instead of "Done: I phoned the family": **They will send a new certificate** (saved, the item ends, and Replace the certificate opens on the request), **The certificate is right: the names differ** (saved, the item ends, and Ask to reject opens, with the reason filled in), and **No answer: try again later** (saved with the time; the item stays and shows the earlier tries). Who phoned, when and the answer are saved on the request and in the log. A limited admin can save the answer; the next steps stay with full admins. On a request already rejected, "Done: I phoned the family" works as before.
+- **Ask to reject** now needs a short reason, shown to the second admin.
+- **The second admin, confirming a rejection.** "Reject: 1 of 2 admins", with who asked, when and why, three small steps (asked, you confirm, the member is told), **Confirm: names differ** (red) and a new **I don't agree: keep it on hold**. Not agreeing needs a reason; it clears the ask, keeps the hold, is in the log, and the card shows who did not agree, when and why. Only a different full admin can do it: the admin who asked cannot disagree with their own ask, and neither a limited admin nor the robot can.
+
+### Notes
+- The name check moved to its own file, shared by the server and both sites (a test keeps the three copies the same), so the green and red words always agree with the server's rule.
+- Tests: the word marking and that it never disagrees with the name check, the saved phone answers, "I don't agree", the To do pill (unit); the screens check now covers the tick box, the member's held request and Home line, the marked words and the three answers.
+- The new member sentences have isiZulu, isiXhosa, Sesotho and Setswana drafts, for a first-language speaker to read.
+- The facts for posts describe the new screens. Both saved copies of the sites are renewed.
+
 ## [2.17.2] - 2026-12-09
 
 Admins can replace the death certificate on an open support request. When the family sent a wrong or unclear certificate and the right one came another way (usually on WhatsApp), an admin puts it on the request instead of two admins rejecting it and the member reporting the death again. The rule does not change (the owner, 9 December): **only the documents count**. The certificate's surname must be exactly the surname on the family list, and at least one first name must match.

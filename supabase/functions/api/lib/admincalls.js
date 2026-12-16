@@ -7,10 +7,20 @@ import { FieldValue } from './store.js';
 import { onCall, HttpsError, fail, db, env } from './core.js';
 import * as ledger from './ledger.js';
 import { asAdmin, REQUEST_STATUSES, nextNo, withMember, log } from './adminauth.js';
-import { idAge, ageNote, addedShortlyBefore, renamedShortlyBefore, listedElsewhere } from './checks.js';
+import { idAge, idBorn, ageNote, addedShortlyBefore, renamedShortlyBefore, listedElsewhere } from './checks.js';
+import * as waiting from './waiting.js';
 import { idKey } from './adminmembers.js';
 
 /* ---------------- support requests and contribution calls ---------------- */
+
+/**
+ * 2.21.0: the waiting period is never applied to a request that was approved before (approvedAt, or a contribution call): one set
+ * back to Disputed and approved again is not blocked by a rule that started after it was approved (the owner: never reopen, block
+ * or undo what was approved, paid or closed). A request never approved is checked like a new one, so a death in the wait is a stop.
+ */
+export const approvedBefore = (r) => !!(r && (r.approvedAt || r.callId));
+/** The society as the checks see it for this request: without the start of the waiting period when it was approved before. */
+export const reviewSociety = (society, r) => (approvedBefore(r) ? { ...society, waitFrom: null } : society);
 
 /** The same ID number or death certificate number on another claim that was not rejected: never approved twice. */
 async function claimClashes(sid, no, f) {
@@ -75,6 +85,10 @@ export const adminUpdateRequest = onCall(async (req) => {
   if (!r0.exists) fail('Request not found.');
   const old = r0.data();
   if (old.status === 'paid' && status !== 'paid') fail('The family has been paid, so this request can no longer be changed.');
+  // 2.20.0: once part of the money was paid to the family, the request is never set back (pending), disputed or rejected as if no
+  // money was sent: "Stop further payments" (two full admins, adminPartsStop) is the way to stop it.
+  // 2.20.1: the same while an amount is held back after collection ended (heldBack), even when no part was paid.
+  if (status !== old.status && ((Array.isArray(old.parts) && old.parts.length) || old.heldBack)) fail(`Part of the money was already paid to the family, so ${old.no || 'this request'} stays approved until the final part. To stop further payments, use "Stop further payments" (two full admins).`);
   // The name check (2.17.0): two full admins rejected it because the names do not match (the member may report again), or it is on
   // a name hold: never approved as it is, and rejected for the names only by two full admins (adminNameHold).
   if (old.status === 'rejected' && old.rejectedFor === rules.NAME_MISMATCH && status !== 'rejected') fail('Two full admins agreed the names do not match, so this request stays as it is. The member can report the death again with the right certificate.');
@@ -94,7 +108,8 @@ export const adminUpdateRequest = onCall(async (req) => {
     if (!member) fail('Member not found.');
     const person = old.personId === 'main' ? rules.mainAsPerson(member) : (member.family || []).find((p) => p.id === old.personId);
     if (!person) fail('The person is no longer on the family list. Check before approving.');
-    const review = rules.requestReview({ member, person, dod: old.dateOfDeath, claimantCell: old.claimantCell, society, feePaidAt: await feePaidAt(sid, member) });
+    const wasApproved = approvedBefore(old);
+    const review = rules.requestReview({ member, person, dod: old.dateOfDeath, claimantCell: old.claimantCell, society: reviewSociety(society, old), feePaidAt: await feePaidAt(sid, member) });
     if (review.stop.length) fail(`This claim cannot be approved: ${review.stop.join('; ')}. If this is wrong, fix the member's record first.`);
     const first = old.firstApproval || null;
     let fields;
@@ -118,6 +133,15 @@ export const adminUpdateRequest = onCall(async (req) => {
       if (certNumber.length < 5 || certNumber.length > 20) fail('Type the death certificate number (printed on the certificate, usually at the top).');
       // The age on the ID against how the person is related ("child" aged 80), and the ID of a living main member (checks.js).
       const more = [ageNote(idAge(id, old.dateOfDeath), old.relationship || old.role)];
+      // 2.21.0: a baby listed with a date of birth (no waiting period when a parent added them within 60 days of birth): the ID
+      // number's date of birth must agree. When it does not, the wait is worked out again with the ID's date, and is a stop if the
+      // death falls in it.
+      const bornId = person.born && !wasApproved ? idBorn(id, old.dateOfDeath) : '';
+      if (bornId && bornId !== person.born) {
+        const stop = waiting.waitStop({ ...person, born: bornId }, old.dateOfDeath, waiting.waitOn(society));
+        if (stop) fail(`This claim cannot be approved: by the date of birth in the ID number (${bornId}, not ${person.born} as on the family list), ${person.name} was not added within ${waiting.NEWBORN_DAYS} days of birth, so the waiting period applies: supported from ${stop}. If the ID number was typed wrong, type it again.`);
+        more.push(`ID number says born ${bornId}; the family list says ${person.born}`);
+      }
       const key = await idKey(id);
       const alive = key ? (await db().collection(`societies/${sid}/members`).where('idHash', '==', key).limit(5).get()).docs.map((d) => d.data()).filter((m) => m.bp !== old.bp || old.personId !== 'main') : [];
       for (const m of alive) more.push(`This ID number is ${m.bp}'s own (main member ${m.name} ${m.surname})`);
@@ -193,17 +217,32 @@ export function freeRequestNo(m, r, no) {
  *              differs, the person's request number is cleared so the member can report again, and "Phone the family" opens.
  *   'misread'  (any full admin, also instead of confirming) the certificate was misread: the names typed from it are checked again,
  *              and if they match the hold is cleared (that admin cannot give the final approval). If not, the hold stays.
- *   'phoned'   (any admin) the family was phoned: the "Phone the family" item leaves To do.
+ *   'phoned'   (any admin) the family was phoned: the "Phone the family" item leaves To do. Still used after a rejection, and by
+ *              pages from before 2.18.0.
+ *   'call'     (any admin, 2.18.0) the family was phoned about a hold, with what they said (answer: rules.CALL_ANSWERS): "They
+ *              will send a new certificate" and "The certificate is right: names differ" end the phone item; "No answer" keeps it,
+ *              with the try and its time. Saved on the request (phoneFamily.calls: who, when, the answer) and in the log. The
+ *              answer decides nothing: only the certificate counts.
+ *              2.19.1: answer 'whatsapp' when an admin sent the person who reported it a WhatsApp message from the card. It keeps
+ *              the item (the family still has to answer), is logged as "WhatsApp to the family", and is also allowed on a request
+ *              not accepted for the names (there "Done: we spoke to the family" still ends the item).
+ *   'disagree' (a full admin who did not ask, 2.18.0) "I don't agree: keep it on hold", with a reason: the ask to reject is taken
+ *              off, the hold stays, and who did not agree and why is kept on the hold (nameHold.disagreements) and in the log.
+ *   'reject' may carry a reason (2.18.0) for the second admin, for example what the family said; it is shown with the ask.
  * The robot can do none of these.
  */
+const HOLD_ACTIONS = ['reject', 'confirm', 'misread', 'phoned', 'call', 'disagree'];
+/** A short reason typed by an admin, in one line. */
+const oneLine = (v, n = 200) => String(v || '').replace(/\s+/g, ' ').trim().slice(0, n);
 export const adminNameHold = onCall(async (req) => {
   const { sid, no, action } = req.data || {};
-  const { admin } = await asAdmin(req, sid, { full: action !== 'phoned' });
+  const { admin } = await asAdmin(req, sid, { full: action !== 'phoned' && action !== 'call' });
   if (!/^C-\d{4,6}$/.test(String(no || ''))) fail('Request not found.');
-  if (!['reject', 'confirm', 'misread', 'phoned'].includes(action)) fail('Choose what to do.');
+  if (!HOLD_ACTIONS.includes(action)) fail('Choose what to do.');
   const ref = db().doc(`societies/${sid}/requests/${no}`);
   const r0 = (await ref.get()).data();
   if (!r0) fail('Request not found.');
+  const held = (r) => r && ['pending', 'disputed'].includes(r.status) && r.nameHold;
   if (action === 'phoned') {
     await db().runTransaction(async (tx) => {
       const r = (await tx.get(ref)).data();
@@ -213,20 +252,48 @@ export const adminNameHold = onCall(async (req) => {
     });
     return { ok: true };
   }
-  const held = (r) => r && ['pending', 'disputed'].includes(r.status) && r.nameHold;
+  if (action === 'call') {
+    const answer = String((req.data || {}).answer || '');
+    if (!Object.prototype.hasOwnProperty.call(rules.CALL_ANSWERS, answer)) fail('Choose what the family said.');
+    await db().runTransaction(async (tx) => {
+      const r = (await tx.get(ref)).data();
+      if (!r.phoneOpen) fail(`${no} is not waiting for a phone call.`);
+      const wa = answer === 'whatsapp';
+      if (!wa && !held(r)) fail(`${no} is not on a name hold. Use "Done: we spoke to the family".`);
+      tx.update(ref, { ...rules.phoneCallUpdate(r, admin, answer), updatedAt: FieldValue.serverTimestamp() });
+      const kind = (r.phoneFamily || {}).kind === 'rejected' ? 'names did not match' : 'name hold';
+      log(sid, admin, wa ? 'WhatsApp to the family' : 'Phoned the family', `${no} ${r.bp} (${kind}): ${rules.CALL_ANSWERS[answer]}`, tx);
+    });
+    return { ok: true, answer, open: rules.KEEPS_OPEN.includes(answer) };
+  }
   if (!held(r0)) fail(`${no} is not on a name hold.`);
+  if (action === 'disagree') {
+    const reason = oneLine((req.data || {}).reason);
+    const ask = r0.nameHold.rejectAsk;
+    if (!ask) fail('Nobody has asked to reject it.');
+    if (rules.sameAdmin(ask.byEmail, admin.email)) fail('You asked to reject it, so you cannot disagree with your own ask. A different full admin decides.');
+    if (reason.length < 5) fail('Say why you do not agree, for example "The robot misread the first name".');
+    await db().runTransaction(async (tx) => {
+      const r = (await tx.get(ref)).data();
+      if (!held(r) || !r.nameHold.rejectAsk || r.nameHold.rejectAsk.byEmail !== ask.byEmail) fail(`${no} was changed meanwhile. Open To do again.`);
+      tx.update(ref, { nameHold: rules.disagreeHold(r.nameHold, admin, reason), updatedAt: FieldValue.serverTimestamp() });
+      log(sid, admin, 'Name hold: did not agree to reject', `${no} ${r.bp}: ${admin.name} did not agree with ${ask.by}'s ask to reject. Why: ${reason}. The hold stays.`, tx);
+    });
+    return { ok: true, kept: true };
+  }
   if (action === 'reject' || action === 'misread') {
     const cert = typedCert(req.data || {});
     if (cert.surname.length < 2 || cert.names.length < 2) fail('Type the surname and the first names exactly as printed on the death certificate.');
     const k = rules.certNameCheck(r0.person, { surname: cert.surname, names: cert.names });
     if (action === 'reject') {
       if (k.fits) fail(`The names you typed match the family list (${r0.person}). If the certificate was misread, use "Robot misread" instead.`);
+      const reason = oneLine((req.data || {}).reason);
       await db().runTransaction(async (tx) => {
         const r = (await tx.get(ref)).data();
         if (!held(r)) fail(`${no} was changed meanwhile. Open To do again.`);
         if (r.nameHold.rejectAsk) fail(`${r.nameHold.rejectAsk.by} already asked to reject it. A different full admin confirms it.`);
-        tx.update(ref, { nameHold: { ...r.nameHold, rejectAsk: { by: admin.name, byEmail: admin.email, at: new Date(), certSurname: cert.surname, certNames: cert.names, why: rules.nameCheckText(k), diff: rules.nameDiff(k) } } });
-        log(sid, admin, 'Name hold: asked to reject', `${no} ${r.bp}: ${rules.nameCheckText(k)} A different full admin must confirm.`, tx);
+        tx.update(ref, { nameHold: { ...r.nameHold, rejectAsk: { by: admin.name, byEmail: admin.email, at: new Date(), certSurname: cert.surname, certNames: cert.names, why: rules.nameCheckText(k), diff: rules.nameDiff(k), ...(reason ? { reason } : {}) } } });
+        log(sid, admin, 'Name hold: asked to reject', `${no} ${r.bp}: ${rules.nameCheckText(k)}${reason ? ` Why: ${reason}.` : ''} A different full admin must confirm.`, tx);
       });
       return { ok: true, asked: true };
     }
@@ -248,7 +315,7 @@ export const adminNameHold = onCall(async (req) => {
     if (!held(r) || !r.nameHold.rejectAsk || r.nameHold.rejectAsk.byEmail !== ask.byEmail) fail(`${no} was changed meanwhile. Open To do again.`);
     tx.update(ref, { status: 'rejected', rejectedFor: rules.NAME_MISMATCH, rejectedBy: `${ask.by} and ${admin.name}`, rejectedByEmails: [ask.byEmail, admin.email], rejectedAt: new Date(),
       certSurnameRead: ask.certSurname, certNamesRead: ask.certNames, nameDiff: ask.diff, nameRejected: { ...r.nameHold, confirmedBy: admin.name, confirmedByEmail: admin.email },
-      nameHold: null, phoneOpen: true, phoneFamily: { kind: 'rejected', at: new Date() }, updatedAt: FieldValue.serverTimestamp() });
+      nameHold: null, phoneOpen: true, phoneFamily: { kind: 'rejected', at: new Date(), ...(r.phoneFamily && r.phoneFamily.calls ? { calls: r.phoneFamily.calls } : {}) }, updatedAt: FieldValue.serverTimestamp() });
     freeRequestNo(m, r, no);
     log(sid, admin, 'Support request rejected: names do not match', `${no} ${r.bp}: asked by ${ask.by}, confirmed by ${admin.name}. ${ask.why}`, tx);
   });
@@ -359,22 +426,22 @@ export const adminReportDeath = onCall(async (req) => {
 /**
  * A new contribution call is paid straight away for members whose credit covers it (for example after paying twice).
  * call: the contribution (its due times decide who owes it, rules.joinedInTime), or null when it has just opened.
+ * 2.22.4: credit pays what is still to pay (rules.creditNeed: the amount less any part payment towards it), so members with less
+ * credit than the full amount are looked at too; those whose credit does not cover it are skipped before any write.
  */
 export async function applyCredit(sid, callId, amount, society = {}, call = null) {
   if (!(amount > 0)) return 0;
-  const snap = await db().collection(`societies/${sid}/members`).where('credit', '>=', amount).limit(ledger.LEDGER_MAX).get();
+  const c = { ...(call || {}), id: callId, amount };
+  const covers = (m) => !(m.calls || {})[callId] && Number(m.credit || 0) >= rules.creditNeed(m, c) - 0.005;
+  const snap = await db().collection(`societies/${sid}/members`).where('credit', '>', 0).limit(ledger.LEDGER_MAX).get();
   let n = 0;
-  for (const d of snap.docs) {
+  for (const d of snap.docs.filter((x) => x.data().status === 'active' && covers(x.data()))) {
     const bp = d.data().bp;
     const used = await withMember(sid, bp, async (m) => {
-      if (m.status !== 'active' || (m.calls || {})[callId] || !(Number(m.credit || 0) >= amount)) return false;
+      if (m.status !== 'active' || !covers(m)) return false;
       if (rules.feeInUse(society) && !rules.regPaid(m)) return false; // does not owe contributions until registration is paid
       if (!rules.joinedInTime(m, call || {})) return false; // joined after it was due: does not owe it
-      m.credit = Number(m.credit) - amount;
-      m.creditLog = (m.creditLog || []).concat([{ amount: -amount, reason: `Used for ${callId}`, by: 'The app', at: new Date() }]).slice(-20);
-      m.calls = { ...(m.calls || {}), [callId]: 'credit' };
-      if (m.onHold && m.onHold.callId === callId) delete m.onHold; // paid now, so the hold for this call ends
-      return true;
+      return rules.payFromCredit(m, c) > 0; // a hold for this call ends with it
     });
     if (used) n++;
   }
@@ -386,13 +453,8 @@ export function payOpenFromCredit(m, openCalls, society) {
   const paid = [];
   if (m.status !== 'active' || (rules.feeInUse(society) && !rules.regPaid(m))) return paid; // owes contributions only once registration is paid
   for (const c of openCalls) {
-    const amt = Number(c.amount || society.levy || 0);
-    if ((m.calls || {})[c.id] || !rules.joinedInTime(m, c) || !(amt > 0) || Number(m.credit || 0) < amt) continue;
-    m.credit = Number(m.credit) - amt;
-    m.creditLog = (m.creditLog || []).concat([{ amount: -amt, reason: `Used for ${c.id}`, by: 'The app', at: new Date() }]).slice(-20);
-    m.calls = { ...(m.calls || {}), [c.id]: 'credit' };
-    if (m.onHold && m.onHold.callId === c.id) delete m.onHold;
-    paid.push(c.id);
+    if (!rules.joinedInTime(m, c)) continue;
+    if (rules.payFromCredit(m, c, Number(society.levy || 0)) > 0) paid.push(c.id); // what is still to pay, after any part payment
   }
   return paid;
 }

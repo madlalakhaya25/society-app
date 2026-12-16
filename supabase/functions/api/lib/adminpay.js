@@ -13,11 +13,16 @@ import { stopContext, heldNote } from './confirmgate.js';
 
 /* ---------------- payments ---------------- */
 
-/** Confirm or reject a proof of payment. Cash recorded by an admin must be confirmed by a different admin. */
+/**
+ * Confirm or reject a proof of payment. Cash recorded by an admin must be confirmed by a different admin. note (2.22.3, optional,
+ * rejecting only): why, for example "Same money as P-0431" from To do > Possible doubles. Kept in the activity log only (admins),
+ * never on the payment, which the member can read.
+ */
 export const adminDecidePayment = onCall(async (req) => {
-  const { sid, no, decision } = req.data || {};
+  const { sid, no, decision, note } = req.data || {};
   const { admin, society } = await asAdmin(req, sid, { full: true });
   if (!['confirmed', 'rejected'].includes(decision)) fail('Choose Confirm or Reject.');
+  const why = decision === 'rejected' ? String(note || '').replace(/\s+/g, ' ').trim().slice(0, 120) : '';
   const pRef = db().doc(`societies/${sid}/payments/${no}`);
   const p0 = await pRef.get();
   if (!p0.exists) fail('Payment not found.');
@@ -47,7 +52,10 @@ export const adminDecidePayment = onCall(async (req) => {
       // Where the money goes: items paid in full (R5 either way counts), part payments kept towards an item, extra as credit.
       const already = [...(rules.regPaid(member) ? ['REG'] : []), ...Object.keys(member.calls || {})];
       const a = rules.allocate({ amount: p.amount, items: p.items, regFee: society.regFee, levy: society.levy, callAmounts, part: member.part || {}, paid: already });
-      const applied = { paid: a.paid, credit: a.credit, roundup: a.roundup, short: a.short, parts: a.parts };
+      // 2.22.4: what earlier part payments had put towards the contributions this payment finishes, so an undo takes back only
+      // this payment's own share and the earlier money still counts (rules.partBefore).
+      const partBefore = Object.fromEntries(a.paid.filter((it) => Number((member.part || {})[it]) > 0).map((it) => [it, Number(member.part[it])]));
+      const applied = { paid: a.paid, credit: a.credit, roundup: a.roundup, short: a.short, parts: a.parts, partBefore };
       upd.applied = applied;
       // The money is now in the fund: one ledger entry, made in this same transaction (it fails if the entry already exists).
       // A payment confirmed again after it was undone and re-opened gets the entry of its new round (pay-P-…-r2), so the first stays.
@@ -72,7 +80,7 @@ export const adminDecidePayment = onCall(async (req) => {
       thanks = rules.thanksLink(society.name || 'The society', member, { ...p, applied });
     }
     tx.update(pRef, upd);
-    log(sid, admin, decision === 'confirmed' ? 'Payment confirmed' : 'Payment rejected', `${p.no} ${bp} R${p.amount}`, tx);
+    log(sid, admin, decision === 'confirmed' ? 'Payment confirmed' : 'Payment rejected', `${p.no} ${bp} R${p.amount}${why ? ': ' + why : ''}`, tx);
   });
   return { ok: true, thanks };
 });

@@ -206,10 +206,10 @@ test('death report review: cover start, fee confirmed after the death, late repo
   assert.ok(r.requestReview({ member: { ...member, regFee: { status: 'unpaid' } }, person, dod: '2026-11-24', claimantCell: '0821234567', society, now }).warn.includes('Joining fee not paid'));
   // 2.7.0 hard stops (never approved): fee not paid, before the group went live, before the person was listed, on hold that day.
   assert.deepStrictEqual(good.stop, []);
-  assert.deepStrictEqual(late.stop, ['Date of death is before this person was listed (2026-11-06)'], 'the late report itself is a ✗ for two admins, not a stop');
+  assert.deepStrictEqual(late.stop, ['Date of death is on or before the day this person was listed (2026-11-06)'], 'the late report itself is a ✗ for two admins, not a stop');
   assert.ok(early.stop.some((w) => /before the group went live/.test(w)) && !early.stop.some((w) => /confirmed after/.test(w)));
   assert.deepStrictEqual(r.requestReview({ member: { ...member, regFee: { status: 'unpaid' } }, person, dod: '2026-11-24', claimantCell: '0821234567', society, now }).stop, ['Joining fee not paid']);
-  assert.match(r.requestReview({ member, person: { ...person, addedAt: new Date('2026-11-25T12:00:00Z') }, dod: '2026-11-24', claimantCell: '0821234567', society, now }).stop.join(), /before this person was listed/);
+  assert.match(r.requestReview({ member, person: { ...person, addedAt: new Date('2026-11-25T12:00:00Z') }, dod: '2026-11-24', claimantCell: '0821234567', society, now }).stop.join(), /on or before the day this person was listed/);
   assert.match(r.requestReview({ member: { ...member, onHold: { since: new Date('2026-11-23T12:00:00Z'), callId: 'L-0002' } }, person, dod: '2026-11-24', claimantCell: '0821234567', society, now }).stop.join(), /ON HOLD.*L-0002/);
   assert.ok(r.certNameFits('Sihle Ngcobo', 'SIHLE VUSI NGCOBO'));
   assert.ok(r.certNameFits('Ntombifuthi Ngcamu', 'Ntombifuthi Nomusa Ngcamu'));
@@ -388,6 +388,42 @@ test('undo a payment recorded twice: credit taken off; credit already used gives
   assert.deepStrictEqual(u.unpay, ['L-0002']);
   // An undone payment is no longer a possible double.
   assert.strictEqual(r.possibleDoubles({ bp: 'BP-1', amount: 75, paidOn: '2026-12-01' }, [{ no: 'P-5', bp: 'BP-1', amount: 75, paidOn: '2026-12-01', status: 'undone' }]).length, 0);
+});
+
+test('undo (2.22.2): a contribution the payment put nothing towards is left as it is; a real part payment is still by hand', () => {
+  const calls = [{ id: 'L-0003', open: true, amount: 75, openedAt: '2026-12-05' }, { id: 'L-0004', open: true, amount: 75, openedAt: '2026-12-08' }];
+  // Made up: R70 filed for L-0003 and L-0004. L-0003 counts as paid (R5 either way); the money ran out, so L-0004 got nothing.
+  const a = r.allocate({ amount: 70, items: ['L-0003', 'L-0004'], levy: 75, callAmounts: { 'L-0003': 75, 'L-0004': 75 } });
+  assert.deepStrictEqual([a.paid, a.took, a.short, a.part, a.credit, a.roundup], [['L-0003'], { 'L-0003': 70, 'L-0004': 0 }, { 'L-0004': 75 }, {}, 0, 0]);
+  const applied = { paid: a.paid, credit: a.credit, roundup: a.roundup, short: a.short, parts: a.parts }; // as adminDecidePayment keeps it (no took)
+  const p = { no: 'P-0910', status: 'confirmed', amount: 70, items: ['L-0003', 'L-0004'], applied };
+  const hold = { callId: 'L-0004', since: '2026-12-13' };
+  let u = r.undoPlan({ bp: 'BP-0910', credit: 0, calls: { 'L-0003': 'paid' }, onHold: hold }, p, calls, 75);
+  assert.deepStrictEqual([u.error, u.credit, u.calls, u.unpay, u.back, u.took], [undefined, 0, {}, ['L-0003'], [], 0], 'L-0003 owed again; L-0004 not touched');
+  assert.deepStrictEqual(r.partPaid(applied, Object.fromEntries(calls.map((c) => [c.id, c])), 75), []);
+  // L-0004 was paid later by another payment: it stays paid. Credit she has is not touched either.
+  u = r.undoPlan({ bp: 'BP-0910', credit: 30, calls: { 'L-0003': 'paid', 'L-0004': 'paid' } }, p, calls, 75);
+  assert.deepStrictEqual([u.credit, u.calls, u.unpay], [30, { 'L-0004': 'paid' }, ['L-0003']]);
+  // A contribution amount left to the levy works the same.
+  u = r.undoPlan({ credit: 0, calls: { 'L-0003': 'paid' } }, p, calls.map((c) => ({ ...c, amount: 0 })), 75);
+  assert.deepStrictEqual(u.unpay, ['L-0003']);
+  // Still by hand: some of this payment went to L-0004 (R100: R75 to L-0003, R25 kept towards L-0004).
+  const b = r.allocate({ amount: 100, items: ['L-0003', 'L-0004'], levy: 75, callAmounts: { 'L-0003': 75, 'L-0004': 75 } });
+  assert.deepStrictEqual([b.short, b.part], [{ 'L-0004': 50 }, { 'L-0004': 25 }]);
+  const real = { ...p, no: 'P-0911', amount: 100, applied: { paid: b.paid, credit: b.credit, roundup: b.roundup, short: b.short, parts: b.parts } };
+  assert.match(r.undoPlan({ credit: 0, calls: { 'L-0003': 'paid' }, part: { 'L-0004': 25 } }, real, calls, 75).error, /^P-0911 paid part of L-0004\. Undo it by hand\.$/);
+  // Still by hand: L-0004 already had R30 from an earlier payment (short by less than its full amount), the joining fee short,
+  // and a contribution that is not found or has no amount: never assumed to have had nothing.
+  const short = (sh, cs = calls, lv = 75) => r.undoPlan({ credit: 0, calls: { 'L-0003': 'paid' } }, { ...p, applied: { ...applied, short: sh } }, cs, lv).error;
+  assert.match(short({ 'L-0004': 45 }), /paid part of L-0004/);
+  assert.match(short({ REG: 65 }), /paid part of REG/);
+  assert.match(short({ 'L-0009': 75 }), /paid part of L-0009/);
+  assert.match(short({ 'L-0004': 75 }, calls.map((c) => ({ ...c, amount: 0 })), 0), /paid part of L-0004/);
+  assert.match(short({ 'L-0004': 75, 'L-0005': 10 }, [...calls, { id: 'L-0005', open: true, amount: 75 }]), /paid part of L-0005\./, 'only the real part payment is named');
+  // The other refusals still come first or after as before: the joining fee paid, a closed contribution, missing credit.
+  assert.match(r.undoPlan({ credit: 0 }, { ...p, applied: { ...applied, paid: ['REG'] } }, calls, 75).error, /joining fee/);
+  assert.match(r.undoPlan({ credit: 0, calls: { 'L-0003': 'paid' } }, p, [{ ...calls[0], open: false }, calls[1]], 75).error, /L-0003, which is closed/);
+  assert.match(r.undoPlan({ bp: 'BP-0910', credit: 0, calls: { 'L-0003': 'paid' } }, { ...p, applied: { ...applied, credit: 20 } }, calls, 75).error, /BP-0910 does not have R20 credit left/);
 });
 
 test('the same slip: the same amount on the same date at the same minute, whoever it was filed under', () => {
@@ -570,8 +606,15 @@ test('a new death certificate (2.17.2): the old file and everything about it go 
 });
 
 test('the member sees a name hold, and why a request was not accepted for the names, and nothing more', () => {
-  const held = r.memberRequestView({ no: 'C-0009', status: 'pending', person: 'Made Up Person', nameHold: { by: r.NAME_CHECK_BY, list: 'Made Up Person' } }, null);
-  assert.deepStrictEqual([held.status, held.why, held.listName], ['pending', 'name-hold', undefined], 'while held: no names yet');
+  // 2.18.0: while held, the member sees both names (their list, and the certificate as read: first names, then the surname), so a
+  // family can spot a wrong file; never who held it, the robot's confidence or what the admins wrote.
+  const hold = { by: r.NAME_CHECK_BY, byEmail: 'a@example.com', list: 'Made Up Person', certSurname: 'PERSON', certNames: 'OTHER NAME', why: 'Name does not match.', diff: 'first',
+    rejectAsk: { by: 'Admin A', byEmail: 'a@example.com', reason: 'Family says it is right' }, disagreements: [{ by: 'Admin B', reason: 'Misread' }] };
+  const held = r.memberRequestView({ no: 'C-0009', status: 'pending', person: 'Made Up Person', nameHold: hold, phoneFamily: { calls: [{ by: 'Admin B', answer: 'no-answer' }] } }, null);
+  assert.deepStrictEqual([held.status, held.why, held.listName, held.certName], ['pending', 'name-hold', 'Made Up Person', 'OTHER NAME PERSON']);
+  assert.deepStrictEqual(Object.keys(held).sort(), ['amount', 'canLetter', 'certName', 'checked', 'due', 'letter', 'listName', 'no', 'paid', 'person', 'received', 'status', 'why']);
+  for (const secret of ['Admin', 'System', 'example.com', 'Family says', 'Misread', 'no-answer', 'does not match']) assert.ok(!JSON.stringify(held).includes(secret), `left out: ${secret}`);
+  assert.deepStrictEqual([r.memberRequestView({ no: 'C-0009', status: 'pending', person: 'Made Up Person', nameHold: { result: 'incomplete' } }, null).certName], [''], 'nothing read: no name');
   const x = { no: 'C-0009', status: 'rejected', rejectedFor: r.NAME_MISMATCH, person: 'Made Up Person', rejectedBy: 'Admin A and Admin B', certSurnameRead: 'PERSON', certNamesRead: 'OTHER NAME', nameDiff: 'first' };
   const v = r.memberRequestView(x, null);
   assert.deepStrictEqual([v.status, v.why, v.listName, v.certName, v.diff], ['rejected', 'name', 'Made Up Person', 'OTHER NAME PERSON', 'first']);
@@ -593,8 +636,12 @@ test('the member sees a name hold, and why a request was not accepted for the na
 test('the name texts members see are the same in the member app and on the server, and translated in every language', async () => {
   const { readFileSync } = await import('node:fs');
   const app = readFileSync(new URL('../../web/member/app.js', import.meta.url), 'utf8');
-  // Your requests shows the server's hold sentence word for word, so "Check a request with its number" uses the same translation.
-  assert.ok(app.includes(`t('${r.NAME_HOLD_TEXT}'`), 'the member app uses rules.NAME_HOLD_TEXT');
+  // 2.18.0: Your requests shows a hold in its own gold box ("The names do not match yet", the rule in one sentence, both names);
+  // "Check a request with its number" still shows the server's hold sentence, translated the same way.
+  for (const k of ['The names do not match yet', 'We are checking the names on the death certificate. They must match your family list: the same surname and at least one first name.']) {
+    assert.ok(app.includes(`t('${k}'`), k);
+    for (const w of ['fraud', 'rejected', 'denied', 'claim', 'payout', 'blame']) assert.ok(!new RegExp('\\b' + w, 'i').test(k), w);
+  }
   for (const code of ['zu', 'xh', 'st', 'tn']) {
     const d = (await import(`../../web/member/lang/${code}.js`)).default;
     for (const k of [r.NAME_HOLD_TEXT, r.NAME_MISMATCH_TEXT]) assert.ok(d[k] && d[k].includes('{no}'), `${code}: ${k.slice(0, 40)}`);

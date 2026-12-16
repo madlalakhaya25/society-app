@@ -1,7 +1,8 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // Fraud and mistake checks (2.2). Pure functions only: each gives the admin a warning to look at; none of them
 // refuses or changes anything by itself. Unit tests: tests/unit/checks.test.mjs.
-import { similarName, toMs } from './rules.js';
+import { similarName, toMs, listedOn } from './rules.js';
+import { personKey } from './names.js';
 
 const DAY = 864e5;
 const saDay = (ms) => new Date(ms + 2 * 3600e3).toISOString().slice(0, 10); // South African date
@@ -66,11 +67,23 @@ export function payeeFlags({ payee, request, member, admins, reused }) {
   return out;
 }
 
-/** Paid through an admin, and the proof that the family was paid is still missing after this many days. */
+/**
+ * Paid through an admin, and the proof that the family was paid is still missing after this many days. 2.20.0: every part paid
+ * to a family counts (approved requests while parts are paid, and paid ones), each with its own proof; a request paid in one go
+ * before 2.20.0 is checked as before. part: the part number (0 for a request paid in one go).
+ */
 export const ONWARD_DAYS = 7;
 export function onwardLate(requests, now = Date.now()) {
-  return (requests || []).filter((r) => r.status === 'paid' && r.paidVia && !r.payoutProof && toMs(r.paidAt) && now - toMs(r.paidAt) > ONWARD_DAYS * DAY)
-    .map((r) => ({ no: r.no, via: r.paidVia.name, paidAt: saDay(toMs(r.paidAt)), amount: Number(r.paidAmount || 0) }));
+  const late = (at) => toMs(at) && now - toMs(at) > ONWARD_DAYS * DAY;
+  const out = [];
+  for (const r of requests || []) {
+    const list = Array.isArray(r.parts) ? r.parts.filter((p) => p && Number(p.amount) > 0) : [];
+    if (list.length) {
+      if (r.status !== 'paid' && r.status !== 'approved') continue;
+      for (const p of list) if (p.via && !(p.proof && p.proof.file) && late(p.paidAt)) out.push({ no: r.no, part: p.n, final: !!p.final, via: p.via.name, paidAt: saDay(toMs(p.paidAt)), amount: Number(p.amount || 0) });
+    } else if (r.status === 'paid' && r.paidVia && !r.payoutProof && late(r.paidAt)) out.push({ no: r.no, part: 0, via: r.paidVia.name, paidAt: saDay(toMs(r.paidAt)), amount: Number(r.paidAmount || 0) });
+  }
+  return out;
 }
 
 /* ---------------- claims ---------------- */
@@ -90,6 +103,24 @@ export function idAge(id, onDay) {
   return age;
 }
 
+/**
+ * The date of birth in a South African ID number (YYMMDD…), as yyyy-mm-dd, for someone alive on onDay (the century is the one
+ * that does not put the birth after that day). '' when it is not a real date. 2.21.0: a baby with no waiting period was listed
+ * with a date of birth; at the death it is compared with the ID number on the certificate (admincalls.js).
+ */
+export function idBorn(id, onDay) {
+  const d = String(id || '').replace(/\D/g, '');
+  if (d.length !== 13) return '';
+  const on = new Date(String(onDay) + 'T12:00:00Z');
+  if (isNaN(on)) return '';
+  const yy = +d.slice(0, 2), mm = +d.slice(2, 4), dd = +d.slice(4, 6);
+  let year = 2000 + yy > on.getUTCFullYear() ? 1900 + yy : 2000 + yy;
+  let born = new Date(Date.UTC(year, mm - 1, dd));
+  if (born > on) { year -= 100; born = new Date(Date.UTC(year, mm - 1, dd)); } // born later this year: the century before
+  if (born.getUTCMonth() !== mm - 1 || born.getUTCDate() !== dd) return '';
+  return born.toISOString().slice(0, 10);
+}
+
 /** The age on the ID does not fit how the person is related to the member ("child" aged 80, "mother" aged 20). */
 export function ageNote(age, relationship) {
   if (age == null) return '';
@@ -102,13 +133,19 @@ export function ageNote(age, relationship) {
   return '';
 }
 
-/** Added to the family list shortly before the death. */
+/**
+ * Added to the family list shortly before the death. 2.20.3: counted in calendar days in South African time, the same as the
+ * stop in rules.requestReview (rules.listedOn). A death on an earlier day than the person was listed is that stop, so no warning
+ * here; a death on the same day gets this warning ("on the day of the death"), never "-1 days". Up to and including 90 calendar
+ * days: never fewer days than the old count in hours from noon on the date of death (which could be one day less).
+ */
 export const RECENT_DAYS = 90;
 export function addedShortlyBefore(addedAt, dod) {
-  const added = toMs(addedAt), died = Date.parse(String(dod) + 'T12:00:00+02:00');
-  if (!added || isNaN(died) || died < added - DAY) return '';
-  const days = Math.floor((died - added) / DAY);
-  return days < RECENT_DAYS ? `Added to the family list ${days} day${days === 1 ? '' : 's'} before the death` : '';
+  const listed = listedOn(addedAt), died = String(dod);
+  if (!listed || !/^\d{4}-\d\d-\d\d$/.test(died) || died < listed) return '';
+  const days = Math.round((Date.parse(died) - Date.parse(listed)) / DAY);
+  if (days > RECENT_DAYS) return '';
+  return days === 0 ? 'Added to the family list on the day of the death' : `Added to the family list ${days} day${days === 1 ? '' : 's'} before the death`;
 }
 
 /** A person whose name was changed on the family list ("Fix spelling") shortly before the death: maybe someone else put in their place. */
@@ -121,8 +158,8 @@ export function renamedShortlyBefore(person, dod) {
   return days < RECENT_DAYS ? `Name changed on the family list ${days} day${days === 1 ? '' : 's'} before the death${person.previousName ? ` (was ${person.previousName})` : ''}` : '';
 }
 
-/** The words of a name, for comparing (lower case, sorted). */
-const nameKey = (n) => String(n || '').toLowerCase().replace(/[^a-z' -]/g, ' ').split(/[\s-]+/).filter((w) => w.length > 1).sort().join(' ');
+/** The words of a name, for comparing (lower case, sorted). 2.19.0: the same key as one family list uses (names.js personKey). */
+const nameKey = (n) => personKey(n);
 /**
  * The same person on another membership: the same names and surname on another member's family list, or as another main member.
  * Members who left are skipped. Returns the warnings (✗).

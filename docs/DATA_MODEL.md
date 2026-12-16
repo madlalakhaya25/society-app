@@ -18,7 +18,14 @@ societies/{sid}                      Society profile and settings (name, cap, fe
   payments/{paymentNo}               Proof-of-payment uploads and cash entries, with the check/confirm trail
   calls/{callId}                     Contribution calls (one per death), who has paid
   requests/{requestNo}               Support requests (claims): certNo, idHash/idLast4, firstApproval { by, email, at, reason, warns, ... } while a second admin must approve (any ✗; 2.7.0), approvedBy, secondApprovalBy, payout
-  approvals/{id}                     Family changes waiting for an admin
+                                     (the one waiting payment: version, part, final, release, held, keep, ask, accountChange, callCheck; 2.20.0), parts
+                                     [{ n, final, release, amount, keep, account, bankRef, approvals, proof, paidBy, paidAt, ... }] and paidSoFar (paid
+                                     in parts, 2.20.0), heldBack { amount, from, at, finalPart, cap, released { amount, part, at, by } } (2.20.1: R500
+                                     held back from the final part, from when collection ended, until released as one last part; the request stays
+                                     approved until then; also on calls/{callId}),
+                                     payoutVersion, partsStop { stopped, ask, last, history }, finishAsk, bankLetter { file, hash, at, by, changedAt,
+                                     robotRead, facts { holder, bank, last4 } } and bankLetterBefore (the family's bank confirmation letter, 2.20.0)
+  approvals/{id}                     Family changes waiting for an admin (kind add, fix, or merge since 2.19.0)
   doubleChecks/{P-a+P-b}             A possible double an admin decided: "both are real" (with why, and the bank line when needed) or one undone;
                                      or only robotNote (Claude's note, 2.8.0) while the pair is still open (no decision field)
   admins/{email}                     Admin: name, role (full | limited), privacy acceptance, super (true: super admin, set by data only)
@@ -27,6 +34,7 @@ societies/{sid}                      Society profile and settings (name, cap, fe
   errors/{autoId}                    System errors and refused requests, for the problems list in Insights (owner)
   stats/roster                       One small list of every member's key facts (admin screens read it in 1 read)
   private/...                        Code hashes, wrong-code counters, number counters (never readable from any browser)
+                                     private/partrefs/refs|proofs/{key}: a bank reference or proof file used for a part (once only, 2.20.0)
 ```
 
 ## Member document (`societies/{sid}/members/{bp}`)
@@ -39,7 +47,7 @@ societies/{sid}                      Society profile and settings (name, cap, fe
 | status | string | `active`, `waiting`, `left` |
 | joinedAt, leftAt | timestamp | |
 | regFee | map | `{ status: 'paid' \| 'unpaid' \| 'checking', paymentNo, paidAt }` |
-| family | array (max 14) | `{ id, name, surname, role: 'next-of-kin' \| 'dependent', relationship, cell?, addedAt, approved, deceasedAt? }` |
+| family | array (max 14) | `{ id, name, surname, role: 'next-of-kin' \| 'dependent', relationship, cell?, addedAt, approved, deceasedAt? }` One entry per person (2.19.0): a merge keeps the next of kin with the earlier `addedAt` (its own in `addedAtWas`) and lists the removed entry in `merged`. |
 | popia | map | `{ version, acceptedAt }` |
 | onHold | map | `{ since, callId }` when a contribution is unpaid after 5 days (`rules.PAY_DAYS`; 48 hours before 2.16.0) |
 | fullyActive | bool | derived: active + registration fee paid + family list registered |

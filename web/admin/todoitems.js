@@ -3,45 +3,29 @@
 // doubles, reading proofs, and the small pieces they share: ask-to-confirm, person sheet, file links, lightbox.
 // Robot suggestions (2.8.0): what Claude (the robot) read from a proof or certificate, and its note on a pair of possible
 // doubles, shown on the cards as advice only (robotread.js). Boxes it can fill are filled only when empty.
-import { esc, fmtDate, fmtWhen, R, itemText, first, methodLabel, sc } from './format.js';
+import { esc, fmtDate, fmtWhen, R, itemText, first, methodLabel, sc, wa, nameCase } from './format.js';
+import { familyWaMsg, certNamesOf } from './familymsg.js';
+import { toDate } from './fmt.js';
+import { SOCIETY_NAME } from './config.js';
 import { readProof, compare, slipNote } from './proofread.js';
-import { robotPayLine, robotPayDiffs, robotReqFill, robotIdLine, robotReqDiffs, idHashFor, nameCheckLines, nameHoldView, VERDICT } from './robotread.js';
+import { robotPayLine, robotPayDiffs, robotReqFill, robotIdLine, robotReqDiffs, idHashFor, nameCheckLines, nameHoldView, keptText } from './robotread.js';
+import { nameWords } from './names.js';
+import { waitOn, newbornNoWait, WAIT_DAYS, NEWBORN_DAYS, MAX_NEW } from './waiting.js';
 import { planHtml, sourceText } from './record.js';
 import { S, $, full, superAdmin } from './state.js';
 import { icon } from './ui.js';
 import { run, toast, loadTodo, runBg, sameSlipMsg, kv, collectedNow, twoStep } from './shell.js';
 import { renderTodo, swipe, updateTitle, todoView } from './todo.js';
 import { callsView } from './calls.js';
+import { payoutPanel, letterBox } from './payouts.js';
+import { dblCard, DBL_INTRO, sameMoney, undoWarnFor, rejectText } from './doubles.js';
 
 /* ---------- possible doubles: two payments that may be the same money ---------- */
-function dblSide(p, i, side) {
-  const when = p.at ? fmtWhen(new Date(p.at)) : '';
-  return `<div class="dside"><p><b>${esc(p.no)}</b> <span class="chip ${p.status === 'confirmed' ? 'ok' : 'warn'}">${esc(sc(p.status))}</span></p>
-    <p class="muted">${p.by === 'the member' ? 'From the member' : 'Recorded by ' + esc(p.by)}${when ? ' · ' + esc(when) : ''}<br>Paid ${esc(fmtDate(p.paidOn))} · ${esc((p.items || []).map(itemText).join(', '))}</p>
-    ${p.file ? `<button class="btn alt" type="button" data-file="${esc(p.file)}">Open proof</button>` : '<p class="muted">No proof (from the bank statement)</p>'}
-    ${p.status === 'confirmed' ? `<button class="btn bad" type="button" data-dundo="${i}:${side}">Undo ${esc(p.no)}</button>` : '<p class="muted">Waiting for a check: reject it in Payments if it is the double.</p>'}</div>`;
-}
-/** Why the pair is on the list (rules.doubleStops kinds), in plain words. */
-const KIND = { double: 'same amount within 2 days', file: 'the same proof file', slip: 'the same slip', second: 'paid ahead within 3 days of about the same amount' };
-function dblCard(x, i) {
-  const two = x.a.bp && x.b.bp && x.a.bp !== x.b.bp;
-  const why = (x.kinds || []).filter((k) => k !== 'file' || !x.sameFile).map((k) => KIND[k] || k);
-  return `<div class="card dbl"><h3>${two ? `Same proof on ${esc(x.a.bp)} and ${esc(x.b.bp)}` : `${esc(x.member || x.bp)} · ${R(x.a.amount)}${x.a.amount === x.b.amount ? ' twice' : ` and ${R(x.b.amount)}`}`}</h3>
-    <p class="muted">${esc(two ? `${R(x.a.amount)} and ${R(x.b.amount)}` : x.bp)}${x.sameFile ? ' · <b class="bad-t">exactly the same proof file</b>' : ''}${why.length ? ' · ' + esc(why.join(', ')) : ''}</p>
-    ${(x.stops || []).length ? `<p class="msg warn stop">${esc(x.stops.join(' and '))} cannot be confirmed until this is decided.${x.line ? ' "Both are real" needs why and the bank line.' : ''}</p>` : ''}
-    <div class="dpair">${dblSide(x.a, i, 'a')}${dblSide(x.b, i, 'b')}</div>
-    ${robotNoteHtml(x.robotNote)}
-    <button class="btn alt" type="button" data-dkeep="${i}">Both are real</button></div>`;
-}
-/** Claude's note on a pair (adminRobotDoubleNote): advice only, the admin still opens both proofs and decides. */
-function robotNoteHtml(n) {
-  if (!n || !n.text) return '';
-  return `<div class="msg warn robotnote"><p><b>Robot's note (advice only):</b> ${esc(n.text)}</p><p class="muted">${esc(VERDICT[n.verdict] || VERDICT.unsure)}. You decide.</p></div>`;
-}
+// The pair's card is built in doubles.js (no page access, so the unit tests check it); the actions on it are here.
 export function dblList(list) {
   const done = S.dblDone || [];
   const row = (d) => `<div class="urow"><span><b>${esc((d.pair || []).join(' and '))}</b> · ${esc(d.bp)}<br><span class="muted">${d.decision === 'undone' ? `Undone ${esc(d.undone)}` : 'Both are real'}${d.reason ? ': ' + esc(d.reason) : ''}${d.line ? ` (bank: ${esc(d.line)})` : ''} · ${esc(d.by)}${d.at ? ', ' + esc(fmtDate(new Date(d.at))) : ''}</span></span><span class="dpf">${d.proof ? `<button class="link inl" type="button" data-file="${esc(d.proof)}">Proof</button>` : ''}<button class="link inl" type="button" data-dproof="${esc(d.key)}">${d.proof ? 'Replace proof' : 'Add proof'}</button></span></div>`;
-  return `<p class="muted">The same member and amount within 2 days, the same proof on two payments, or money paid ahead within 3 days of about the same amount. Open both proofs and compare. The later payment cannot be confirmed until you decide here. If it is the same money, reject the waiting one, or undo the extra confirmed one: its credit comes off, and anything it paid is owed again.</p>
+  return `<p class="muted">${esc(DBL_INTRO)}</p>
     ${list.length ? list.map(dblCard).join('') : '<div class="card"><p>No possible doubles right now.</p></div>'}
     ${done.length ? `<details class="card fold"><summary><h2>Done (${done.length})</h2></summary>${done.map(row).join('')}</details>` : ''}`;
 }
@@ -54,7 +38,8 @@ export async function dblUndo(i, side) {
   const x = (S.todo.doubles || [])[i]; if (!x) return;
   const p = x[side], other = x[side === 'a' ? 'b' : 'a'];
   let r; try { r = await run('adminUndoPayment', { no: p.no, dryRun: true }, 'Checking…'); } catch (e) { return toast(e.message, 'err'); }
-  const got = await askUndo(p.no, r, { reason: 'Same money as ' + other.no, pair: other.no }); if (!got) return;
+  // 2.22.3: while the other one is still waiting, the question repeats the card's warning (reject that one instead).
+  const got = await askUndo(p.no, r, { reason: sameMoney(other.no), pair: other.no, warn: undoWarnFor(p, other) }); if (!got) return;
   let file = null;
   if (got.file) { try { file = await fileForUpload(got.file); } catch (e) { return toast(e.message, 'err'); } }
   run('adminUndoPayment', { no: p.no, reason: got.reason, ...(got.again ? { again: true } : { pair: other.no }), file }, 'Undoing…').then((res) => {
@@ -62,18 +47,36 @@ export async function dblUndo(i, side) {
     return loadTodo().then(renderTodo);
   }, (e) => toast(e.message, 'err'));
 }
+/**
+ * Reject the waiting payment of a pair (2.22.3): the same rejection as Reject in Payments to check (adminDecidePayment, full
+ * admins, refused while another admin holds the payment), after a question, with why (filled in "Same money as P-…", kept in
+ * the activity log). The pair then leaves the list, and the other payment can be confirmed.
+ */
+export async function dblReject(i, side) {
+  const x = (S.todo.doubles || [])[i]; if (!x) return;
+  const p = x[side], other = x[side === 'a' ? 'b' : 'a'];
+  if (!p || p.status !== 'to-check') return;
+  const note = await askText(`Reject ${p.no}?`, { label: `${rejectText(p, other)} Why? (kept in the activity log)`, value: sameMoney(other.no), ok: `Reject ${p.no}`, danger: true });
+  if (!note) return;
+  run('adminDecidePayment', { no: p.no, decision: 'rejected', note }, 'Rejecting…').then(() => {
+    toast(`${p.no} rejected. ${other.no} stays ${other.status === 'confirmed' ? 'confirmed' : 'waiting for a check'}.`, 'ok');
+    return loadTodo().then(renderTodo);
+  }, (e) => toast(e.message, 'err'));
+}
 /** Where the payment is after an undo (the server's where): back in Payments to check, or undone. */
 export const undoneWhere = (no, res) => (res && res.where === 'to-check' ? `${no} is back in Payments to check. A different admin confirms it.` : `${no} is undone`);
 /**
  * Ask before undoing: what changes (the dry run), why, a screenshot if there is one, and two choices: "Undo it", or "Undo and
- * check it again". Resolves to { reason, file, again } or null. pair: the other payment of a possible double, if any.
+ * check it again". Resolves to { reason, file, again } or null. pair: the other payment of a possible double, if any. warn: shown
+ * first, in a warning box (2.22.3: the other payment of the pair is still waiting, so rejecting that one is usually right).
  */
-export function askUndo(no, r, { reason = '', pair = '' } = {}) {
+export function askUndo(no, r, { reason = '', pair = '', warn = '' } = {}) {
   return new Promise((resolve) => {
     const old = $('ask'); if (old) old.remove();
     const d = document.createElement('div'); d.id = 'ask';
-    const owes = (r.owes || []).length ? `<p class="msg warn">${esc(r.bp)} will owe ${esc(r.owes.join(', '))} again: the credit from ${esc(no)} already paid it.</p>` : '';
-    d.innerHTML = `<div class="askbox" role="dialog" aria-modal="true" aria-labelledby="ask-t"><h2 id="ask-t">Undo ${esc(no)}?</h2>
+    const kept = keptText(r);
+    const owes = (r.owes || []).length ? `<p class="msg warn">${esc(r.bp)} will owe ${esc(r.owes.join(', '))} again: the credit from ${esc(no)} already paid it.${kept ? ' ' + esc(kept) : ''}</p>` : '';
+    d.innerHTML = `<div class="askbox" role="dialog" aria-modal="true" aria-labelledby="ask-t"><h2 id="ask-t">Undo ${esc(no)}?</h2>${warn ? `<p class="msg warn">${esc(warn)}</p>` : ''}
       <p>${R(r.amount)} comes out of the money record. ${esc(r.bp)}'s credit goes down by ${R(r.took)} (to ${R(r.credit)}).</p>${owes}
       <label for="ask-i">Why?</label><input id="ask-i" autocomplete="off" value="${esc(reason)}">
       <label for="ask-f">Screenshot of the bank lines (if you have one)</label><input id="ask-f" type="file" accept="image/*,application/pdf">
@@ -332,7 +335,7 @@ export function dismissCode(i) {
 /** How long the member's family list would be once this change (and the ones before it for the same member) is approved. */
 function listAfter(x, i) {
   const e = (S.brief || {})[x.bp]; if (!e) return null;
-  const step = (y) => (y.kind === 'remove' ? -1 : y.kind === 'fix' ? 0 : 1);
+  const step = (y) => (y.kind === 'remove' || y.kind === 'merge' || y.kind === 'move' ? -1 : y.kind === 'fix' || y.kind === 'replace' ? 0 : 1); // a merge takes one entry off (2.19.0); a move off this list, a replacement swaps one (2.21.0)
   const before = (S.todo.approvals || []).slice(0, i).filter((y) => y.bp === x.bp).reduce((a, y) => a + step(y), 0);
   return Math.max(0, Number(e.fam || 0) + before + step(x));
 }
@@ -344,27 +347,84 @@ export function appCard(x, i) {
     <p class="muted">A support request is checked against this name. Approve only if the name on the list was really spelt wrong, not to make it fit a certificate. A different full admin approves it.</p>
     <button class="btn bad" type="button" data-app="${i}" data-ok="0">Reject</button>${swipe('app', i, '1', 'Slide to approve')}</div>`;
   const n = listAfter(x, i);
+  // 2.19.0: a person listed twice on one family list (next of kin and dependant) becomes one entry. A different full admin approves.
+  if (x.kind === 'merge') {
+    const k = x.keep || {}, dr = x.drop || {}, ms = (v) => { const d = toDate(v); return d ? d.getTime() : 0; }, earlier = ms(dr.addedAt) && ms(dr.addedAt) < ms(k.addedAt);
+    return `<div class="card"><h2 style="margin-top:0">Merge: ${esc(x.person.name)}</h2>
+    ${kv([['Member', x.bp + ' · ' + x.member], ['Keep', `Next of kin · covered · ${k.relationship || 'no relationship'} · added ${fmtDate(k.addedAt) || '(no date)'}`], ['Remove', `Dependant · ${dr.relationship || 'no relationship'} · added ${fmtDate(dr.addedAt) || '(no date)'}`],
+      ...(k.relationship !== dr.relationship ? [['Relationship after', x.person.relationship || 'none', 'kvbad']] : []), ['On the list since', `${fmtDate(earlier ? dr.addedAt : k.addedAt) || '(no date)'}${earlier ? ' (the earlier date, of the dependant entry)' : ''}`],
+      ['Asked by', x.keyedBy], ['Sent', fmtWhen(x.submittedAt)], ...(n ? [['List after', `${n} of 14`]] : [])])}
+    <p class="muted">The same person is on the list twice. The next of kin is covered too, so the dependant entry is removed; the next of kin keeps its cellphone and the earlier date added. A different full admin approves it.</p>
+    <button class="btn bad" type="button" data-app="${i}" data-ok="0">Reject</button>${swipe('app', i, '1', 'Slide to approve')}</div>`;
+  }
+  // 2.21.0: a different person in the place of one listed (a name change that is not a spelling fix): a new date.
+  if (x.kind === 'replace') return `<div class="card"><h2 style="margin-top:0">New person: ${esc(x.person.name)}</h2>
+    ${kv([['Member', x.bp + ' · ' + x.member], ['In place of', `${x.from}${x.fromAddedAt ? ' (on the list since ' + fmtDate(x.fromAddedAt) + ')' : ''}`], ['Relationship', x.person.relationship || ''], ...waitKv(x), ...(x.reason ? [['Why', x.reason]] : []), ['Asked by', x.keyedBy], ['Sent', fmtWhen(x.submittedAt)]])}
+    <p class="muted">Every first name is different, so this is another person, not a spelling fix. ${esc(x.from)} leaves the list (kept under Removed), and ${esc(x.person.name)} is added with today's date.</p>
+    <button class="btn bad" type="button" data-app="${i}" data-ok="0">Reject</button>${swipe('app', i, '1', 'Slide to approve')}</div>`;
+  // 2.21.0: a baby moved to a parent's list. A different full admin approves; both lists change together.
+  if (x.kind === 'move') {
+    const soon = newbornNoWait({ ...x.person, addedAt: Date.now() });
+    return `<div class="card"><h2 style="margin-top:0">Move: ${esc(x.person.name)}</h2>
+    ${kv([['From', `${x.bp} · ${x.member}${x.fromRelationship ? ' (' + x.fromRelationship + ')' : ''}, on the list since ${fmtDate(x.fromAddedAt) || '(no date)'}`], ['To (a parent)', `${x.toBp} · ${x.toMember} (${x.person.relationship})`], ['Born', `${fmtDate(x.person.born)} · birth certificate seen`],
+      ['Waiting period', soon ? `None: a parent adds their baby within ${NEWBORN_DAYS} days of birth` : `More than ${NEWBORN_DAYS} days after birth: support starts on the earlier of the two lists' dates`], ['Asked by', x.keyedBy], ['Sent', fmtWhen(x.submittedAt)]])}
+    <p class="muted">One person, one entry: the baby leaves ${esc(x.bp)}'s list in the same step. A different full admin approves it.</p>
+    <button class="btn bad" type="button" data-app="${i}" data-ok="0">Reject</button>${swipe('app', i, '1', 'Slide to approve')}</div>`;
+  }
   return `<div class="card"><h2 style="margin-top:0">${esc(x.person.name)}</h2>
-    ${kv([['Member', x.bp + ' · ' + x.member], ['Relationship', x.person.relationship], ['As', x.person.role === 'next-of-kin' ? 'Next of kin' : 'Dependant'], ...(x.person.cell ? [['Cellphone', x.person.cell]] : []), ['Keyed in by', x.keyedBy], ['Sent', fmtWhen(x.submittedAt)], ...(n ? [['List after', `${n} of 14${n > 14 ? ' (too many: the list holds 14)' : ''}`]] : [])])}
+    ${kv([['Member', x.bp + ' · ' + x.member], ['Relationship', x.person.relationship], ['As', x.person.role === 'next-of-kin' ? 'Next of kin' : 'Dependant'], ...(x.person.cell ? [['Cellphone', x.person.cell]] : []), ...(x.person.born ? [['Born', `${fmtDate(x.person.born)}${x.person.bornSeen ? ' · birth certificate seen' : ''}`]] : []), ...waitKv(x), ['Keyed in by', x.keyedBy], ['Sent', fmtWhen(x.submittedAt)], ...(n ? [['List after', `${n} of 14${n > 14 ? ' (too many: the list holds 14)' : ''}`]] : [])])}
+    ${x.overLimit ? '<p class="muted">Over the limit: only a full admin can approve it (the second of two full admins).</p>' : ''}
     <button class="btn bad" type="button" data-app="${i}" data-ok="0">Reject</button>${swipe('app', i, '1', 'Slide to approve')}</div>`;
 }
+/** The waiting period and the limit of 2 on an addition (2.21.0), for the admin who approves it. Nothing while the rule is off. */
+function waitKv(x) {
+  // 2.21.1: when and how the member asked, as keyed in (shown whether or not the waiting period is on).
+  const p = x.person || {}, asked = p.askedOn ? [['Member asked', `${fmtDate(p.askedOn)} · ${p.askedHow || 'how not recorded'}${p.askedProof && p.askedProof.note ? ` · Proof: ${p.askedProof.note}` : ''}`]] : [];
+  if (!waitOn(S.soc)) return asked;
+  const today = new Date(Date.now() + 2 * 36e5).toISOString().slice(0, 10);
+  const early = p.askedOn && p.askedOn < today ? [['Counted from', 'The day of approval. The earlier day asked counts only after a super admin checks the proof (Super admin on the member page).']] : [];
+  const soon = newbornNoWait({ ...x.person, addedAt: Date.now() });
+  return [...asked, ...early, ['Waiting period', soon ? `None: a parent adds their baby within ${NEWBORN_DAYS} days of birth` : `Supported ${WAIT_DAYS} days after approval`],
+    ...(x.firstList ? [['First family list', `Not counted in the limit of ${MAX_NEW} new people in 12 months`]] : []),
+    ...(x.overLimit ? [['Over the limit', `New person number ${x.overLimit.n} in 12 months (the limit is ${MAX_NEW}). Why: ${x.overLimit.reason}`, 'kvbad']] : [])];
+}
+/** The red "Name hold" label (2.18.0) beside a held request's title, on To do and in Phone the family. */
+const HOLD_PILL = ' <span class="pill">Name hold</span>';
+/**
+ * The ✗ and ✓ lists on a request card. 2.18.0: problems first (the red box above the green one) on every card, and on a name hold
+ * the hold is the first ✗, so it cannot be scrolled past.
+ */
+function checksHtml(x) {
+  const bad = [...(x.waitBlock ? [waitBlockText(x)] : []), ...(x.nameHold ? ['Names on the certificate do not match the family list (see below)'] : []), ...(x.checks ? x.checks.split('; ') : [])];
+  return `${bad.length ? `<ul class="checks bad il">${bad.map((c, k) => `<li class="no${(x.nameHold || x.waitBlock) && !k ? ' top' : ''}">${esc(c)}</li>`).join('')}</ul>` : ''}
+    ${x.passed ? `<ul class="checks ok il">${x.passed.split('; ').map((c) => `<li class="yes">${esc(c)}</li>`).join('')}</ul>` : ''}`;
+}
+/**
+ * A death in the waiting period (2.21.0, waitBlock): marked by the server on an open request when the start date was set. A stop:
+ * the request cannot be approved; the admins decide what to do with it (Disputed or Rejected, and phone the family).
+ */
+const waitBlockText = (x) => `Waiting period: ${x.personId === 'main' ? 'the main member joined on' : 'added on'} ${fmtDate(x.waitBlock.listed)}, supported from ${fmtDate(x.waitBlock.from)}. The death is before that, so this cannot be approved`;
 export function reqCard(x, i) {
   const st = x.status;
   // The approve form's boxes are new (empty) each time the card is drawn: fill the names and certificate number from what the
   // robot read. The ID number is never filled: only its last 4 digits are kept, and the line under the box compares the typed one.
   const fill = robotReqFill(x.robotRead), idLine = robotIdLine(x.robotRead);
-  return `<div class="card"><h2 style="margin-top:0">${esc(x.no)} · ${esc(x.person)}</h2>
-    ${kv([['Member', x.bp + ' · ' + x.member], ['Who passed away', `${x.person} (${x.role === 'Main member' ? 'main member' : x.relationship || x.role})`], ['Date of death', fmtDate(x.dateOfDeath)], ['Reported by', x.claimant + ' · ' + x.claimantCell], ['Received', fmtWhen(x.receivedAt)], ['Status', sc(st)], ['Approved by', x.approvedBy], ['Contribution', x.callId]])}
-    ${x.passed ? `<ul class="checks ok il">${x.passed.split('; ').map((c) => `<li class="yes">${esc(c)}</li>`).join('')}</ul>` : ''}
-    ${x.checks ? `<ul class="checks bad il">${x.checks.split('; ').map((c) => `<li class="no">${esc(c)}</li>`).join('')}</ul>` : ''}
+  const status = x.nameHold ? ['Status', 'On hold: names do not match', 'kvbad'] : ['Status', sc(st)];
+  const person = nameCase(x.person); // 2.20.2: capitals per word, as typed or not (display only)
+  return `<div class="card"><h2 style="margin-top:0">${esc(x.no)} · ${esc(person)}${x.nameHold ? HOLD_PILL : ''}</h2>
+    ${kv([['Member', x.bp + ' · ' + nameCase(x.member)], ['Who passed away', `${person} (${x.role === 'Main member' ? 'main member' : x.relationship || x.role})`], ['Date of death', fmtDate(x.dateOfDeath)], ['Reported by', nameCase(x.claimant) + ' · ' + x.claimantCell], ['Received', fmtWhen(x.receivedAt)], status, ['Approved by', x.approvedBy], ['Contribution', x.callId]])}
+    ${checksHtml(x)}
     ${x.keyedBy && x.keyedBy !== 'Member' ? `<p class="muted">Reported by ${esc(x.keyedBy)} for the member.</p>` : ''}
     ${slipBtn(x, 'View death certificate')}${certHistoryHtml(x)}
+    ${st !== 'approved' && x.bankLetter ? letterBox(x, i) : ''}
     ${st === 'pending' || st === 'disputed' ? robotReqHtml(x) + replaceCertHtml(x, i) : ''}
     ${x.nameHold ? '' : phoneHtml(x, i)}
     <div class="fin">
-      ${nameHoldHtml(x, i)}${clearedHtml(x)}
-      <label for="st${i}">Status</label><select id="st${i}">${(x.nameHold ? ['pending', 'disputed'] : ['pending', 'approved', 'disputed', 'rejected']).map((s) => `<option value="${s}"${s === st ? ' selected' : ''}>${sc(s)}</option>`).join('')}</select>
-      ${x.nameHold ? '<p class="muted">Approved is not possible while the names are checked.</p>' : ''}
+      ${rejectAskHtml(x, i)}${nameHoldHtml(x, i)}${clearedHtml(x)}
+      <label for="st${i}">Status</label><select id="st${i}">${(x.nameHold ? ['pending', 'disputed'] : x.waitBlock && st !== 'approved' ? ['pending', 'disputed', 'rejected'] : (x.parts || []).length ? ['approved'] : ['pending', 'approved', 'disputed', 'rejected']).map((s) => `<option value="${s}"${s === st ? ' selected' : ''}>${sc(s)}</option>`).join('')}</select>
+      ${x.nameHold ? '<p class="msg err lock lockln">Locked: Approved is not possible while the names do not match.</p>' : ''}
+      ${x.waitBlock && st !== 'approved' ? '<p class="msg err lock lockln">Locked: Approved is not possible. The death is in the waiting period.</p>' : ''}
+      ${(x.parts || []).length ? '<p class="muted lockln">Part of the money was already paid, so this stays Approved until the final part. To stop further payments, use Stop further payments below.</p>' : ''}
       ${st === 'pending' && x.firstApproval && !x.nameHold ? `<div class="card infocard"><p><b>First approval by ${esc(x.firstApproval.by)}</b>${x.firstApproval.at ? ', ' + esc(fmtWhen(x.firstApproval.at)) : ''}: ${esc(x.firstApproval.reason)}</p>
         <ul class="checks bad il">${(x.firstApproval.warns || []).map((c) => `<li class="no">${esc(c)}</li>`).join('')}</ul>
         <p class="muted">${x.firstApproval.email === S.me.email ? 'A different full admin must approve it too.' : 'Check every point in the red box yourself. Choose Approved and Save to open the contribution, or Disputed / Rejected.'} Certificate no. ${esc(x.firstApproval.certNo)}, ID ending ${esc(x.firstApproval.idLast4)}.</p></div>` : ''}
@@ -373,15 +433,32 @@ export function reqCard(x, i) {
         ${idLine ? `<p id="idr${i}" class="${idLine.bad ? 'msg err' : 'muted'} robotid">${esc(idLine.text)}</p>` : ''}
         <label for="cs${i}">Surname on the death certificate</label><input id="cs${i}" autocomplete="off" value="${esc(fill.cs)}">
         <label for="cn${i}">First names on the death certificate</label><input id="cn${i}" autocomplete="off" value="${esc(fill.cn)}">
-        <p class="muted">Names must match the family list (${esc(x.person)}): the same surname and at least one of the first names. If they do not, the request goes on a name hold: it cannot be approved, and only two full admins can reject it.</p>
+        <p class="muted">Names must match the family list (${esc(person)}): the same surname and at least one of the first names. If they do not, the request goes on a name hold: it cannot be approved, and only two full admins can reject it.</p>
         <label for="cno${i}">Death certificate number</label><input id="cno${i}" autocomplete="off" maxlength="24" value="${esc(fill.cno)}">
         <label class="check"><input type="checkbox" id="sc${i}"><span>I checked with the member (needed if a note about the age or the ID number shows)</span></label>
         <label for="rs${i}">Why approve with the warnings above (needed if any show; then a second full admin approves too)</label><input id="rs${i}" maxlength="200">
-        <p class="muted">Never approved: support on hold on the date of death, a death before the person was listed or before the group went live, or the joining fee not paid.</p>` : ''}
+        <p class="muted">Never approved: support on hold on the date of death, a death before the person was listed, in the waiting period or before the group went live, or the joining fee not paid.</p>` : ''}
       ${st === 'approved' ? payoutPanel(x, i) + `<button class="btn alt" type="button" data-notice="${i}">Make a death notice picture</button>` : ''}
     </div>
     <label for="nt${i}">Note (optional)</label><input id="nt${i}">
     <button class="btn" type="button" data-req="${i}">Save</button></div>`;
+}
+/**
+ * A finished support request (2.20.2: Paid or Rejected, folded at the end of Support requests): what happened, to look back on.
+ * Nothing can be changed here: a paid request can no longer change, and the server refuses changes to a request rejected for the
+ * names. The money is under Money (the contribution), and for full admins only.
+ */
+export function doneReqCard(x) {
+  const paid = x.status === 'paid', notes = (x.notes || []).slice(-1);
+  const why = x.rejectedFor === 'name-mismatch' ? 'The names on the certificate are not the same as on the family list (two full admins)' : '';
+  return `<div class="card donereq"><h2 style="margin-top:0">${esc(x.no)} · ${esc(nameCase(x.person))}</h2>
+    ${kv([['Member', x.bp + ' · ' + nameCase(x.member)], ['Who passed away', `${nameCase(x.person)} (${x.role === 'Main member' ? 'main member' : x.relationship || x.role || 'family'})`], ['Date of death', fmtDate(x.dateOfDeath)], ['Reported by', nameCase(x.claimant)], ['Received', fmtWhen(x.receivedAt)],
+      ['Status', sc(x.status)], ['Why', why], [paid ? 'Approved by' : 'Rejected by', paid ? x.approvedBy : x.rejectedBy], ['Contribution', x.callId],
+      // Money only for full admins, as everywhere.
+      ['Family received', paid && full() && Number(x.paidAmount) > 0 ? `${R(x.paidAmount)}${x.paidAt ? ' on ' + fmtDate(x.paidAt) : ''}` : '']])}
+    ${notes.map((n) => `<p class="muted">Last note: ${esc(n)}</p>`).join('')}
+    ${slipBtn(x, 'View death certificate')}
+    <p class="muted">Finished: nothing to do here.${paid && x.callId ? ` The payment and its proof are under Money, ${esc(x.callId)}.` : ''}</p></div>`;
 }
 /**
  * What Claude read from the death certificate (robotRead), with what differs from the report or the first approval in red. After
@@ -389,7 +466,7 @@ export function reqCard(x, i) {
  */
 function robotReqHtml(x) {
   const rr = x.robotRead; if (!rr) return nameCheckHtml(x);
-  // 2.17.1: on a name hold the names are shown once, in the "Names to check" panel.
+  // 2.17.1: on a name hold the names are shown once, in the names box ("Names do not match" since 2.18.0).
   const name = x.nameHold ? '' : [rr.names, rr.surname].filter(Boolean).join(' ');
   const bits = [name, rr.certNo ? `certificate no. ${rr.certNo}` : '', rr.dateOfDeath ? `died ${fmtDate(rr.dateOfDeath)}` : ''].filter(Boolean).join(' · ');
   const f = x.firstApproval, idLine = f ? robotIdLine(rr, { onRequest: f }) : null;
@@ -408,44 +485,90 @@ function nameCheckHtml(x) {
 const phoneHtml = (x, i) => `<a class="btn wa" href="tel:${esc(x.claimantCell)}">Phone ${esc(first(x.claimant))}</a>
   <label class="check"><input type="checkbox" id="ph${i}" ${x.phoned ? 'checked' : ''}><span>I phoned the member</span></label>`;
 /**
- * A request on a name hold (2.17.0; one panel since 2.17.1): the names on the certificate do not match the family list, so it
- * cannot be approved. The mismatch is shown once, side by side, with what to do in order: 1. phone the family, kindly, and ask
- * whether a wrong or unclear certificate was sent (a phone call never confirms who it is: only the certificate counts); 2. one
- * of two choices, each folded until opened so the card stays short:
- *   "The robot misread the certificate": the names as printed are checked again (adminNameHold 'misread'); if they match, the
- *     hold is cleared and a different full admin gives the final approval.
- *   "The names really are different": ask to reject (adminNameHold 'reject'); a different full admin confirms ('confirm'), and
- *     only then is the member told.
+ * The two names side by side (2.18.0), each word green when it counts as the same and red, underlined, when it does not. The words
+ * are marked by names.js nameWords: the server's own name check, so the page never says a word matches that the server would not
+ * count (one letter slip only in a first name of more than 3 letters; the whole surname exactly).
+ */
+function namesCmpHtml(listName, certSurname, certNames, listLabel, certLabel) {
+  // 2.20.2: the family-list name with capitals per word; the certificate's names stay as printed (they are what is checked). The
+  // marks do not change: the name check ignores capitals.
+  const list = nameCase(listName), m = nameWords(list, { surname: certSurname, names: certNames });
+  const words = (ws) => ws.map((x) => `<span class="${x.ok === true ? 'nw-ok' : x.ok === false ? 'nw-no' : 'nw'}">${esc(x.w)}</span>`).join(' ');
+  return `<div class="nhcmp"><p><small>${esc(listLabel)}</small><b>${words(m.list) || esc(list || '(no name)')}</b></p><p><small>${esc(certLabel)}</small><b>${words(m.cert) || '(no names read)'}</b></p></div>`;
+}
+/** What the family said on the phone about a hold (2.18.0, To do > Phone the family), in the admins' words. */
+const ANSWER = { 'new-cert': 'They will send a new certificate', differ: 'The certificate is right: names differ', 'no-answer': 'No answer' };
+/** The phone calls about the hold, without the WhatsApp messages sent from Phone the family (2.19.1). */
+const phoneCalls = (x) => ((x.phoneFamily && x.phoneFamily.calls) || []).filter((c) => c.answer !== 'whatsapp');
+/** The last phone call about the hold, for the request card: "Phoned by Admin B, Thu, 10 Dec 08:12: No answer". */
+function lastCallHtml(x) {
+  const c = phoneCalls(x).slice(-1)[0]; if (!c) return '';
+  return `<p class="muted nhcall">Phoned by ${esc(c.by)}${c.at ? ', ' + esc(fmtWhen(c.at)) : ''}: <b>${esc(ANSWER[c.answer] || c.answer)}</b>.</p>`;
+}
+/** An admin who did not agree to reject it (2.18.0, "I don't agree: keep it on hold"): who, when and why. */
+function disagreedHtml(h) {
+  return (h.disagreements || []).map((d) => `<p class="msg warn nhdis"><b>${esc(d.by)} did not agree to reject it</b>${d.at ? ', ' + esc(fmtWhen(d.at)) : ''}${d.ask && d.ask.by ? ` (${esc(d.ask.by)} asked)` : ''}. Why: "${esc(d.reason)}". The hold stays.</p>`).join('');
+}
+/**
+ * A request on a name hold (2.17.0; one panel since 2.17.1; a red problem box since 2.18.0): the names on the certificate do not
+ * match the family list, so it cannot be approved. The mismatch is shown once, side by side with each word marked, with what to do
+ * in order: 1. phone the family, kindly, and ask whether a wrong or unclear certificate was sent (a phone call never confirms who it
+ * is: only the certificate counts); 2. one of the choices, each folded until opened so the card stays short:
+ *   "The robot misread it": the names as printed are checked again (adminNameHold 'misread'); if they match, the hold is cleared
+ *     and a different full admin gives the final approval.
+ *   "The names really differ": ask to reject (adminNameHold 'reject', with a reason for the second admin); a different full admin
+ *     confirms or does not agree (rejectAskHtml). Only then is the member told. While an ask waits, this fold is not shown.
+ *   "The family sent a new certificate": the card's "Replace the death certificate" fold.
  * The server rules are the same as in 2.17.0; this is how they are shown.
  */
 function nameHoldHtml(x, i) {
   const h = x.nameHold, v = nameHoldView(h, x.nameCheck); if (!v) return '';
-  const ask = h.rejectAsk, mine = ask && ask.byEmail === S.me.email, rf = robotReqFill(x.robotRead);
+  const ask = h.rejectAsk, rf = robotReqFill(x.robotRead);
   const fill = rf.cs || rf.cn ? rf : { cs: h.certSurname || '', cn: h.certNames || '' };
   const boxes = (p) => `<label for="${p}s${i}">Surname as printed</label><input id="${p}s${i}" autocomplete="off" value="${esc(fill.cs)}">
     <label for="${p}n${i}">First names as printed</label><input id="${p}n${i}" autocomplete="off" value="${esc(fill.cn)}">`;
-  const askRead = ask ? [ask.certNames, ask.certSurname].filter(Boolean).join(' ') : '';
   const who = v.robot ? `Read by the robot (${v.robot})` : h.via === 'new certificate' ? `Held by ${h.by} after a new certificate${h.reason ? ` (${h.reason})` : ''}` : `Held by ${h.by}`;
   const misread = `<details class="nhopt"><summary>The robot misread it</summary>
       <p class="muted">Type the names exactly as printed. If they match the family list, the hold is cleared and a different full admin approves as usual.</p>
       ${boxes('h')}<button class="btn alt" type="button" data-nhmisread="${i}">Check the names</button></details>`;
-  const reject = `<details class="nhopt"${ask && !mine ? ' open' : ''}><summary>The names really differ</summary>
-      ${ask ? `<p class="msg warn"><b>${esc(ask.by)} asked to reject it</b>${ask.at ? ', ' + esc(fmtWhen(ask.at)) : ''}.${askRead && askRead !== v.cert ? ` They read: ${esc(askRead)}.` : ''}</p>
-        ${mine ? '<p class="muted">You asked. A different full admin confirms it.</p>' : `<p class="muted">Look at the certificate yourself. If you agree, the member is told kindly and can report the death again with the right certificate.</p>
-        <button class="btn bad" type="button" data-nhconfirm="${i}">Confirm: names differ</button>`}`
-      : `<p class="muted">A different full admin confirms. Only then is the member told, kindly, and they can report the death again with the right certificate.</p>
-        ${boxes('hr')}<button class="btn bad" type="button" data-nhreject="${i}">Ask to reject</button>`}</details>`;
+  // The family's answer on the phone, for the second admin (they still look at the certificate themselves).
+  const said = (phoneCalls(x).slice(-1)[0] || {}).answer === 'differ' ? 'The family says it is the right certificate. The names are different.' : '';
+  const reject = ask ? '' : `<details class="nhopt" id="nhrj${i}"><summary>The names really differ</summary>
+      <p class="muted">A different full admin confirms. Only then is the member told, kindly, and they can report the death again with the right certificate.</p>
+      ${boxes('hr')}<label for="hrw${i}">Why (the second admin reads this)</label><input id="hrw${i}" maxlength="200" value="${esc(said)}" placeholder="Family says it is the right certificate">
+      <button class="btn bad" type="button" data-nhreject="${i}">Ask to reject</button></details>`;
   // 2.17.2: the third choice opens the card's "Replace the death certificate" fold (replaceCertHtml), so there is one form.
   const newCert = `<button class="nhpick" type="button" data-rcopen="${i}" aria-controls="rcf${i}">The family sent a new certificate</button>`;
-  return `<div class="card infocard namehold"><p class="nhh"><b>Names to check</b></p>
-    <div class="nhcmp"><p><small>On the family list</small><b>${esc(v.list)}</b></p><p><small>On the death certificate</small><b>${esc(v.cert)}</b></p></div>
+  return `<div class="card nhbad namehold"><div class="nhhead">${icon('warn')}<p><b>Names do not match</b><small>It cannot be approved until this is sorted.</small></p></div>
+    ${namesCmpHtml(v.list, h.certSurname, h.certNames, 'On the family list', 'On the death certificate')}
     <ul class="il nhparts">${v.parts.map((p) => `<li class="${p.ok ? 'yes' : 'no'}">${esc(p.text)}</li>`).join('')}</ul>
-    <p class="muted">${esc(who)}${h.at ? ', ' + esc(fmtWhen(h.at)) : ''}.</p>
+    <p class="muted">${esc(who)}${h.at ? ', ' + esc(fmtWhen(h.at)) : ''}. Only the certificate counts: the surname and at least one first name must match the family list.</p>
     ${v.close ? '<p class="msg warn">The names are close. Look at the certificate carefully: the robot may have misread it.</p>' : ''}
-    <p class="muted">Only the certificate counts: the surname and at least one first name must match the family list.</p>
+    ${disagreedHtml(h)}
     <ol class="nhsteps"><li><b>Phone ${esc(first(x.claimant))}.</b> Tell them kindly the names are being checked. Ask if a wrong or unclear certificate was sent.
-      ${phoneHtml(x, i)}</li>
+      ${phoneHtml(x, i)}${lastCallHtml(x)}</li>
     <li><b>Then choose one.</b>${full() ? misread + reject + newCert : '<p class="muted">A full admin decides it.</p>'}</li></ol></div>`;
+}
+/**
+ * An ask to reject a held request, waiting for a second full admin (2.18.0): "Reject: 1 of 2 admins", who asked, when and why,
+ * three small steps (asked, a second admin confirms, the member is told), then "Confirm: names differ" or "I don't agree: keep it
+ * on hold" (adminNameHold 'disagree', with a reason). The admin who asked sees it waiting, with no buttons: they can neither
+ * confirm nor disagree with their own ask. The rule does not change: a rejection needs two different full admins.
+ */
+function rejectAskHtml(x, i) {
+  const h = x.nameHold, ask = h && h.rejectAsk; if (!ask) return '';
+  const mine = ask.byEmail === S.me.email, read = [ask.certNames, ask.certSurname].filter(Boolean).join(' ');
+  const cert = [h.certNames, h.certSurname].filter(Boolean).join(' ');
+  const why = ask.reason ? `Reason: "${esc(ask.reason)}"` : `They read: ${esc(read)}. ${esc(ask.why || '')}`;
+  const act = !full() ? '<p class="muted">A full admin decides it.</p>' : mine ? '<p class="muted">You asked. A different full admin confirms it, or does not agree and keeps it on hold.</p>'
+    : `<p class="muted">Look at the certificate yourself before you confirm.</p>
+      <button class="btn bad" type="button" data-nhconfirm="${i}">Confirm: names differ</button>
+      <div id="hdw${i}" hidden><label for="hd${i}">Why you do not agree (needed)</label><input id="hd${i}" maxlength="200" placeholder="The robot misread the first name"></div>
+      <button class="btn alt" type="button" data-nhdisagree="${i}">I don't agree: keep it on hold</button>`;
+  return `<div class="card nhbad nhask"><div class="nhhead">${icon('warn')}<p><b>Reject: 1 of 2 admins</b><small>${esc(ask.by)} asked to reject it${ask.at ? ', ' + esc(fmtWhen(ask.at)) : ''}.</small></p></div>
+    <ol class="nsteps"><li class="done"><i>✓</i>${esc(first(ask.by))} asked</li><li class="now"><i>2</i>${mine ? 'Another admin confirms' : 'You confirm'}</li><li><i></i>Member told</li></ol>
+    <p>${why}</p>${ask.reason && read && read !== cert ? `<p class="muted">They read: ${esc(read)}.</p>` : ''}
+    ${act}</div>`;
 }
 /**
  * How a name hold ended, under the hold: "Robot misread" (2.17.0), or a new certificate whose names match (2.17.2). The admin who did
@@ -478,14 +601,14 @@ export function certHistoryHtml(x) {
 function replaceCertHtml(x, i) {
   if (!full()) return '';
   return `<details class="rcfold" id="rcf${i}"><summary>Replace the death certificate</summary>
-    <p class="muted">Keep the first one: it stays in the history. The names on the new certificate are checked against the family list again (${esc(x.person)}). A different full admin gives the final approval.</p>
+    <p class="muted">Keep the first one: it stays in the history. The names on the new certificate are checked against the family list again (${esc(nameCase(x.person))}). A different full admin gives the final approval.</p>
     <label for="rcfile${i}">New certificate (photo or PDF)</label><input id="rcfile${i}" type="file" accept="image/*,application/pdf">
     <label for="rcs${i}">Surname as printed on the new certificate</label><input id="rcs${i}" autocomplete="off">
     <label for="rcn${i}">First names as printed on the new certificate</label><input id="rcn${i}" autocomplete="off">
     <label for="rcr${i}">Why</label><input id="rcr${i}" maxlength="200" placeholder="Right one sent on WhatsApp">
     <button class="btn alt" type="button" data-rcsave="${i}">Save the new certificate</button></details>`;
 }
-/** "The family sent a new certificate" in the "Names to check" panel: open the card's replace fold and bring it into view. */
+/** "The family sent a new certificate" in the names box: open the card's replace fold and bring it into view. */
 export function openReplace(i) {
   const d = $('rcf' + i); if (!d) return;
   d.open = true; d.scrollIntoView({ block: 'start', behavior: 'smooth' });
@@ -503,34 +626,115 @@ export function replaceCert(i) {
     return loadTodo().then(() => todoView('requests'));
   }, (e) => toast(e.message, 'err'));
 }
-/** Reject, confirm or "Robot misread" on a name hold (adminNameHold). */
+/**
+ * Reject, confirm, "Robot misread" or "I don't agree" on a name hold (adminNameHold). An ask to reject carries a reason for the
+ * second admin (2.18.0); "I don't agree" needs one: the first tap shows the box, the next one saves.
+ */
 export function nameHoldAct(i, action) {
   const x = S.todo.requests[i]; if (!x) return;
-  // The names typed under the choice that was opened: "Robot misread" (hs, hn) or "The names really are different" (hrs, hrn).
+  // The names typed under the choice that was opened: "Robot misread" (hs, hn) or "The names really differ" (hrs, hrn).
   const p = action === 'reject' ? 'hr' : 'h', box = (k) => ($(p + k + i) ? $(p + k + i).value : '');
   const certSurname = box('s'), certNames = box('n');
-  const go = () => run('adminNameHold', { no: x.no, action, certSurname, certNames }, 'Saving…').then((r) => {
-    toast(r.rejected ? `${x.no}: not accepted (two admins). The member can report the death again. Phone the family.` : r.cleared ? `${x.no}: the hold is cleared. A different full admin gives the final approval.` : `${x.no}: a different full admin must confirm.`, 'ok');
+  const val = (id) => ($(id + i) ? $(id + i).value.trim() : '');
+  if (action === 'reject' && val('hrw').length < 5) { toast('Say why, for the second admin (for example what the family said).'); return $('hrw' + i) && $('hrw' + i).focus(); }
+  if (action === 'disagree') {
+    const w = $('hdw' + i);
+    if (w && w.hidden) { w.hidden = false; return $('hd' + i).focus(); }
+    if (val('hd').length < 5) { toast('Say why you do not agree.'); return $('hd' + i) && $('hd' + i).focus(); }
+  }
+  const extra = action === 'reject' ? { reason: val('hrw') } : action === 'disagree' ? { reason: val('hd') } : {};
+  const go = () => run('adminNameHold', { no: x.no, action, certSurname, certNames, ...extra }, 'Saving…').then((r) => {
+    toast(r.rejected ? `${x.no}: not accepted (two admins). The member can report the death again. Phone the family.` : r.cleared ? `${x.no}: the hold is cleared. A different full admin gives the final approval.`
+      : r.kept ? `${x.no}: kept on hold. The ask to reject is taken off.` : `${x.no}: a different full admin must confirm.`, 'ok');
     return loadTodo().then(() => todoView('requests'));
   }, (e) => toast(e.message, 'err'));
   if (action !== 'confirm') return go();
   return askSure(`Confirm that the names on ${x.no} do not match? The member is then told, and can report the death again.`, 'Confirm').then((ok) => ok && go());
 }
-/** "Phone the family" in To do (2.17.0): a name hold, or a request not accepted for the names, until an admin has phoned. */
+/** "The names really differ" on a request card, opened from Phone the family (2.18.0): the fold open, its boxes in view. */
+function openReject(i) {
+  const d = $('nhrj' + i); if (!d) return;
+  d.open = true; d.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  const f = $('hrw' + i); if (f) f.focus({ preventScroll: true });
+}
+/**
+ * "Phone the family" in To do (2.17.0): a name hold, or a request not accepted for the names, until an admin has phoned.
+ * 2.18.0, on a hold: the names with each word marked (as on the request card), a short kind script so every admin says the same,
+ * the Phone button, then what the family said, in three answers (adminNameHold 'call'). The answers decide nothing: only the
+ * certificate counts. After a rejection: what to explain, and "Done: I phoned the family" as before (2.19.1: "Done: we spoke to
+ * the family", as they may answer on WhatsApp).
+ * 2.19.1: under the Phone button, a green "WhatsApp {first name}" with a kind message ready (familymsg.js) for the person who
+ * reported it, on both kinds of card (not shown when their number cannot be used on WhatsApp). Sending it is saved (familyWa)
+ * and shown under the buttons (triedHtml); the item stays until the family has answered.
+ */
 export function phoneCard(x, i) {
   const h = x.nameHold || x.nameRejected || {}, rej = x.status === 'rejected';
-  // 2.17.1: the names in the same order as the "Names to check" panel (first names, then the surname), and the same framing:
-  // only the certificate counts, so the call is to tell the family kindly and ask about the file, not to confirm who it is.
-  const cert = (rej ? [x.certNamesRead, x.certSurnameRead] : [h.certNames, h.certSurname]).filter(Boolean).join(' ');
-  return `<div class="card"><h2 style="margin-top:0">${esc(x.no)} · ${esc(x.person)}</h2>
-    ${kv([['Member', x.bp + ' · ' + x.member], ['Why', rej ? 'Not accepted: the names are not the same (two admins)' : 'Names to check: not the same as the family list'], ['On the family list', x.person], ['On the certificate', cert], ['Reported by', x.claimant + ' · ' + x.claimantCell]])}
-    <p class="muted">${rej ? 'Explain kindly: the members agreed names must match. If a wrong file was sent, they can report the death again with the right certificate.' : 'Tell them kindly the names are being checked, and ask whether a wrong or unclear certificate was sent. Only the certificate counts: the surname and at least one first name must match the family list. Do not promise anything yet.'}</p>
-    <a class="btn wa" href="tel:${esc(x.claimantCell)}">Phone ${esc(first(x.claimant))}</a>
-    <button class="btn" type="button" data-phoned="${i}">Done: I phoned the family</button></div>`;
+  const link = wa(x.claimantCell, familyWaMsg(x, S.me && S.me.name, S.soc.name || SOCIETY_NAME));
+  const phone = `<a class="btn wa" href="tel:${esc(x.claimantCell)}">Phone ${esc(first(x.claimant))} · ${esc(x.claimantCell)}</a>`
+    + (link ? `<a class="btn wagreen" href="${esc(link)}" target="_blank" rel="noopener" data-fwa="${i}">${icon('chat')}WhatsApp ${esc(first(x.claimant))}</a>` : '')
+    + triedHtml(x, rej);
+  if (rej || !x.nameHold) {
+    const cert = certNamesOf(x);
+    return `<div class="card"><h2 style="margin-top:0">${esc(x.no)} · ${esc(nameCase(x.person))}</h2>
+      ${kv([['Member', x.bp + ' · ' + nameCase(x.member)], ['Why', rej ? 'Not accepted: the names are not the same (two admins)' : 'Names to check: not the same as the family list'], ['On the family list', nameCase(x.person)], ['On the certificate', cert], ['Reported by', nameCase(x.claimant) + ' · ' + x.claimantCell]])}
+      <p class="muted">${rej ? 'Explain kindly: the members agreed names must match. If a wrong file was sent, they can report the death again with the right certificate.' : 'Tell them kindly the names are being checked, and ask whether a wrong or unclear certificate was sent. Only the certificate counts: the surname and at least one first name must match the family list. Do not promise anything yet.'}</p>
+      ${phone}<button class="btn" type="button" data-phoned="${i}">Done: we spoke to the family</button></div>`;
+  }
+  return `<div class="card"><h2 style="margin-top:0">${esc(x.no)} · ${esc(nameCase(x.person))}${HOLD_PILL}</h2>
+    ${kv([['Member', x.bp + ' · ' + nameCase(x.member)], ['Reported by', nameCase(x.claimant) + ' · ' + x.claimantCell]])}
+    ${namesCmpHtml(x.person, h.certSurname, h.certNames, 'On the family list', 'On the certificate')}
+    <div class="card infocard say"><p><b>What to say</b></p>
+      <p>"We are sorry for your loss. We are checking the names on the certificate, because they are not the same as on the family list. Was the right certificate sent?"</p>
+      <p class="muted">Do not promise anything. Only the certificate counts.</p></div>
+    ${phone}
+    <p class="muted">What did the family say (on the phone or WhatsApp)?</p>
+    <button class="btn alt" type="button" data-fcall="${i}" data-ans="new-cert">They will send a new certificate</button>
+    <button class="btn alt" type="button" data-fcall="${i}" data-ans="differ">The certificate is right: names differ</button>
+    <button class="btn alt" type="button" data-fcall="${i}" data-ans="no-answer">No answer: try again later</button></div>`;
+}
+/**
+ * What was tried so far, under the buttons, oldest first: "Tried Thu, 10 Dec, 08:12 (Admin B): no answer." and (2.19.1) "WhatsApp
+ * sent Thu, 10 Dec, 08:15 (Admin B).". After a rejection, only the WhatsApp messages sent since (the earlier tries were about the hold).
+ */
+function triedHtml(x, rej) {
+  const pf = x.phoneFamily || {}, since = rej ? toDate(pf.at) : null;
+  const after = (c) => !since || !toDate(c.at) || toDate(c.at) >= since;
+  const when = (c) => (c.at ? esc(fmtWhen(c.at)) + ' ' : '');
+  return (pf.calls || []).filter((c) => (c.answer === 'whatsapp' && after(c)) || (c.answer === 'no-answer' && !rej))
+    .map((c) => `<p class="muted nhcall">${c.answer === 'whatsapp' ? `WhatsApp sent ${when(c)}(${esc(c.by)}).` : `Tried ${when(c)}(${esc(c.by)}): no answer.`}</p>`).join('');
+}
+/**
+ * The WhatsApp button on Phone the family (2.19.1): the link opens WhatsApp in a new tab as usual, and the message is saved in the
+ * background (adminNameHold 'call', answer 'whatsapp') so WhatsApp is never held up. The item stays; a failed save is a toast only.
+ */
+export function familyWa(i) {
+  const x = (S.todo.phone || [])[i]; if (!x) return;
+  runBg('adminNameHold', { no: x.no, action: 'call', answer: 'whatsapp' }, () => {
+    toast(`${x.no}: WhatsApp saved. It stays here until the family answers.`, 'ok');
+    return loadTodo().then(() => { if (S.tab === 'phone') renderTodo(); }, () => {});
+  });
 }
 export function phonedDone(i) {
   const x = (S.todo.phone || [])[i]; if (!x) return;
   run('adminNameHold', { no: x.no, action: 'phoned' }, 'Saving…').then(() => { toast('Done', 'ok'); return loadTodo().then(() => todoView('phone')); }, (e) => toast(e.message, 'err'));
+}
+/**
+ * What the family said on the phone (2.18.0, adminNameHold 'call'). "No answer" keeps the item here to try again. The other two
+ * end it and take a full admin to the request: "They will send a new certificate" to Replace the death certificate, "The
+ * certificate is right" to "The names really differ" (ask to reject; a different full admin confirms). A limited admin is told a
+ * full admin does that.
+ */
+export function phoneCall(i, answer) {
+  const x = (S.todo.phone || [])[i]; if (!x) return;
+  return run('adminNameHold', { no: x.no, action: 'call', answer }, 'Saving…').then(async () => {
+    if (answer === 'no-answer') { toast('Saved: no answer. It stays here to try again later.', 'ok'); return loadTodo().then(() => todoView('phone')); }
+    const newCert = answer === 'new-cert';
+    if (!full()) { toast(newCert ? 'Saved. A full admin puts the new certificate on the request when it comes.' : 'Saved. A full admin decides: ask to reject, and a different full admin confirms.', 'ok'); return loadTodo().then(() => todoView('phone')); }
+    toast(newCert ? 'Saved. When the new certificate comes, put it on the request here: Replace the death certificate.' : 'Saved. Ask to reject it here: a different full admin confirms.', 'ok');
+    await todoView('requests');
+    const k = (S.todo.requests || []).findIndex((y) => y.no === x.no);
+    if (k >= 0) { if (newCert) openReplace(k); else openReject(k); }
+  }, (e) => toast(e.message, 'err'));
 }
 /** As the admin types the ID number, say whether it is the one the robot read (compared by hash: only its last 4 digits are kept). */
 document.addEventListener('input', async (ev) => {
@@ -543,47 +747,8 @@ document.addEventListener('input', async (ev) => {
   const line = robotIdLine(x.robotRead, { typedHash: hash });
   if (line) { box.textContent = line.text; box.className = `${line.bad ? 'msg err' : 'muted'} robotid`; }
 });
-/** Paying the family: filled in by one admin, approved by every approver, then recorded with the bank reference. */
-export const approvers = () => (S.soc.payoutApprovers || []).filter((a) => a && a.email);
-const amApprover = () => approvers().some((a) => a.email === S.me.email);
-function payoutPanel(x, i) {
-  const got = collectedNow(x.callId), limit = Number(S.soc.payout || 15000), most = Math.min(limit, got.amount);
-  const p = x.payout, list = approvers();
-  const form = (v) => `<label for="pa${i}">Amount for the family (R)</label><input id="pa${i}" inputmode="numeric" value="${esc(v.amount || most || '')}">
-    <label for="pt${i}">Paid to (name)</label><input id="pt${i}" value="${esc(v.paidTo || x.claimant || '')}">
-    <label for="pk${i}">Bank and account number</label><input id="pk${i}" value="${esc(v.account || '')}" autocomplete="off">
-    <label for="pv${i}">How is the family paid?</label><select id="pv${i}" data-pvsel="${i}"><option value="">Straight from the society's account</option>${list.map((a) => `<option value="${esc(a.email)}" ${v.via && v.via.email === a.email ? 'selected' : ''}>Through ${esc(a.name)}</option>`).join('')}</select>
-    <div id="pfw${i}" ${v.via ? '' : 'hidden'}><label for="pf${i}">Bank fees for that admin (R)</label><input id="pf${i}" inputmode="numeric" value="${esc(v.fee ?? 50)}"><p class="muted">The society pays that admin the amount plus their bank fees, and the admin pays the family and sends proof. Only the admins are on the society's bank profile, so members never see its balance.</p></div>
-    <button class="btn" type="button" data-pp="${i}">${p ? 'Save: approvals start again' : 'Send to the approvers'}</button>`;
-  const head = `<h2 class="sec">Pay the family</h2><div class="card infocard">${kv([['Collected so far', `${R(got.amount)} from ${got.n} members`], ['Family receives', `${R(most)} (what was collected, up to ${R(limit)})`]])}</div>`;
-  if (list.length < 2) return head + `<p class="msg err">${S.me.owner ? 'First choose who approves payouts, under Admins and PINs.' : 'The owner must first choose who approves payouts.'}</p>`;
-  if (!p) return head + form({});
-  const has = (a) => (p.approvals || []).find((y) => y.email === a.email);
-  const agreed = list.every(has);
-  const mine = amApprover() && !has({ email: S.me.email });
-  const viaTxt = p.via ? `${p.via.name}: the society pays ${R(p.amount + Number(p.fee || 0))} (${R(p.amount)} + ${R(p.fee || 0)} bank fees)` : 'Straight from the society\'s account';
-  const iFilled = p.preparedByEmail === S.me.email;
-  const changed = p.accountWas ? `<p class="msg err">The bank account was changed${p.accountChangedBy ? ` by ${esc(p.accountChangedBy)}` : ''}: it was ${esc(p.accountWas)}. Check the new account with the family before you approve.</p>` : '';
-  const flags = (p.flags || []).length ? `<div class="msg warn">${p.flags.map((f) => esc(f)).join('<br>')}<br><span class="muted">Phone the family and check before you approve.</span></div>` : '';
-  return head + `<div class="card">${kv([['Amount', R(p.amount)], ['Paid to', p.paidTo], ['Account', p.account], ['Paid through', viaTxt], ['Filled in by', `${p.preparedBy}, ${fmtWhen(p.preparedAt)}`]])}${changed}${flags}
-    ${list.map((a) => { const y = has(a); return `<div class="urow"><span class="iline ${y ? 'yes' : 'open'}"><b>${esc(a.name)}</b><span class="sr-only">${y ? ' (approved)' : ' (not yet)'}</span></span><span class="${y ? 'chip ok' : 'chip warn'}">${y ? 'Approved ' + esc(fmtDate(y.at)) : 'Waiting'}</span></div>`; }).join('')}</div>
-    ${mine ? `<button class="btn ok" type="button" data-pap="${i}">I approve this payout</button>` : ''}
-    ${agreed && iFilled ? `<p class="msg ok">Everyone approved.</p><p class="muted">You filled in this payout, so a different full admin pays it at the bank and records the reference.</p>`
-      : agreed ? (p.via ? `<p class="msg ok">Everyone approved. Pay ${esc(R(p.amount + Number(p.fee || 0)))} to ${esc(p.via.name)} at the bank (${esc(R(p.amount))} for the family + ${esc(R(p.fee || 0))} bank fees), then type the reference here. ${esc(p.via.name)} then pays the family and sends the proof.</p>
-      <label for="br${i}">Bank payment reference</label><input id="br${i}"><button class="btn" type="button" data-ppd="${i}">The society has paid ${esc(p.via.name)}</button>`
-      : `<p class="msg ok">Everyone approved. Pay ${esc(R(p.amount))} at the bank, then type the reference here.</p>
-      <label for="br${i}">Bank payment reference</label><input id="br${i}"><button class="btn" type="button" data-ppd="${i}">The family has been paid</button>`)
-      : `<p class="muted">Money is sent only after everyone has approved.</p>`}
-    <details class="card fold"><summary><h2>Change the payout</h2></summary>${form(p)}</details>`;
-}
-document.addEventListener('change', (ev) => { const s = ev.target.closest && ev.target.closest('[data-pvsel]'); if (s) { const w = $('pfw' + s.dataset.pvsel); if (w) w.hidden = !s.value; } });
-export function payoutAct(d, t) {
-  const i = Number(d.pp ?? d.pap ?? d.ppd), x = S.todo.requests[i]; if (!x) return;
-  const back2 = (msg) => () => { toast(msg); todoView('requests'); };
-  if (d.pp != null) return run('adminPayoutPrepare', { no: x.no, amount: Number($('pa' + i).value), paidTo: $('pt' + i).value, account: $('pk' + i).value, ...($('pv' + i).value ? { via: $('pv' + i).value, fee: Number($('pf' + i).value || 0) } : {}) }, 'Saving…').then(back2('Sent to the approvers'), (e) => toast(e.message, 'err'));
-  if (d.pap != null) return twoStep(t, () => run('adminPayoutApprove', { no: x.no, version: x.payout.version }, 'Saving…').then((r) => back2(r.agreed ? 'Approved. Everyone has approved: it can be paid.' : 'Approved')(), (e) => toast(e.message, 'err')));
-  return twoStep(t, () => run('adminPayoutPaid', { no: x.no, bankRef: $('br' + i).value }, 'Saving…').then(() => { toast(x.payout && x.payout.via ? `Saved: the society paid ${x.payout.via.name}. Add the proof the family was paid under Contributions.` : 'Paid. It is in the money ledger. Add the proof under Contributions.'); callsView(); }, (e) => toast(e.message, 'err')));
-}
+/** Paying the family moved to payouts.js in 2.20.0 (a family can be paid in parts); these stay importable from here. */
+export { approvers, payoutAct } from './payouts.js';
 export function addThanks(t) {
   const d = document.createElement('div'); d.className = 'card thanks';
   d.innerHTML = `<div class="tkhead"><span class="tkok">${icon('check')}</span><div><h2 style="margin:0">Payment confirmed</h2><p class="muted" style="margin:4px 0 0">${esc(t.name)}</p></div></div><p>Send a quick thank-you so they know their payment was received.</p><a class="btn wa" href="${esc(t.wa)}" target="_blank" rel="noopener">Send thank-you on WhatsApp</a><button class="btn alt" type="button">Close</button>`;
@@ -669,20 +834,36 @@ export function askText(title, { label = '', value = '', ok = 'Save', required =
     input.focus(); input.select();
   });
 }
-/** One family person: what can be done, in a bottom sheet. Resolves to 'fix' | 'nok' | 'cell' | 'rm' or null. */
-export function personSheet(p) {
+/** One family person: what can be done, in a bottom sheet. Resolves to 'fix' | 'nok' | 'cell' | 'move' | 'rm' or null. */
+export function personSheet(p, { move = false } = {}) {
   return new Promise((resolve) => {
     const old = $('ask'); if (old) old.remove();
     const d = document.createElement('div'); d.id = 'ask';
     const nok = p.role === 'next-of-kin';
     d.innerHTML = `<div class="askbox" role="dialog" aria-modal="true" aria-labelledby="ask-t"><h2 id="ask-t">${esc(p.name)}</h2><p class="muted">${nok ? 'Next of kin' : 'Dependant'}${p.relationship ? ' · ' + esc(p.relationship) : ''}</p>
-      <button type="button" class="btn alt" data-a="fix">Fix name</button>${nok ? '' : '<button type="button" class="btn alt" data-a="nok">Make next of kin</button>'}${nok ? '<button type="button" class="btn alt" data-a="cell">Change cellphone</button>' : ''}<button type="button" class="btn alt bad" data-a="rm">Remove</button><button type="button" class="btn alt" data-a="">Cancel</button></div>`;
+      <button type="button" class="btn alt" data-a="fix">Fix name</button>${nok ? '' : '<button type="button" class="btn alt" data-a="nok">Make next of kin</button>'}${nok ? '<button type="button" class="btn alt" data-a="cell">Change cellphone</button>' : ''}${move ? '<button type="button" class="btn alt" data-a="move">Move to a parent\'s list</button>' : ''}<button type="button" class="btn alt bad" data-a="rm">Remove</button><button type="button" class="btn alt" data-a="">Cancel</button></div>`;
     document.body.appendChild(d);
     const done = (v) => { document.removeEventListener('keydown', key, true); d.remove(); resolve(v || null); };
     const key = (e) => { if (e.key === 'Escape') { e.preventDefault(); done(null); } };
     document.addEventListener('keydown', key, true);
     d.querySelectorAll('[data-a]').forEach((b) => { b.onclick = () => done(b.dataset.a); });
     d.onclick = (e) => { if (e.target === d) done(null); };
+  });
+}
+/** Choose one of a few answers in the same bottom sheet. options: [[value, label]]. Resolves to the value, or null if cancelled. */
+export function askChoice(title, options, ok) {
+  return new Promise((resolve) => {
+    const old = $('ask'); if (old) old.remove();
+    const d = document.createElement('div'); d.id = 'ask';
+    d.innerHTML = `<div class="askbox" role="dialog" aria-modal="true" aria-labelledby="ask-t"><h2 id="ask-t">${esc(title)}</h2>${options.map(([v, label], k) => `<label class="check"><input type="radio" name="ask-c" value="${esc(v)}" data-k="${k}"><span>${esc(label)}</span></label>`).join('')}<p class="msg err hide" id="ask-e" role="alert"></p><button type="button" class="btn" id="ask-ok">${esc(ok)}</button><button type="button" class="btn alt" id="ask-no">Cancel</button></div>`;
+    document.body.appendChild(d);
+    const done = (v) => { d.remove(); resolve(v); };
+    d.querySelector('#ask-ok').onclick = () => {
+      const c = d.querySelector('input[name="ask-c"]:checked');
+      if (!c) { const e = d.querySelector('#ask-e'); e.textContent = 'Please choose one.'; e.classList.remove('hide'); return; }
+      done(options[Number(c.dataset.k)][0]);
+    };
+    d.querySelector('#ask-no').onclick = () => done(null); d.onclick = (e) => { if (e.target === d) done(null); };
   });
 }
 /** A plain yes/no question in the same bottom sheet. */

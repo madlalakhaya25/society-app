@@ -6,6 +6,9 @@
 //                          requests, and open pairs on the Doubles page, with 10-minute links to the files
 //   adminRobotSuggest      what it read from one proof or certificate, kept as robotRead on that record
 //   adminRobotDoubleNote   its note on one pair of possible doubles, kept as robotNote on doubleChecks/<pair>
+//   adminRobotSuggestUndo  (2.22.0) a CONFIRMED payment that is a copy of another confirmed payment (the same bank line recorded
+//                          twice), kept as robotUndo on the copy. A full admin undoes it in one tap (To do > Undo the robot's
+//                          copies, admindoubles.js adminUndoRobotCopies) or dismisses it; the robot never undoes anything.
 // Suggestions only. Nothing here changes an amount, the items, a hold or anything an admin typed, and a note never decides a
 // pair (only a decision takes a pair off the Doubles page or frees a payment: admindoubles.js, confirmgate.js). The admin who
 // checks sees the suggestion next to the record and decides as always. Full admins may call these too.
@@ -19,7 +22,7 @@ import * as ledger from './ledger.js';
 import { asAdmin, log } from './adminauth.js';
 import { idKey } from './adminmembers.js';
 import { openDoubles } from './admindoubles.js';
-import { cleanSuggest, cleanConfidence, cleanNotes, cleanNote, pairOf, refFacts } from './robotread.js';
+import { cleanSuggest, cleanConfidence, cleanNotes, cleanNote, pairOf, refFacts, cleanUndo, copyBlock } from './robotread.js';
 
 /** At most this many of each kind in one queue (the robot asks again when it has done them). */
 export const QUEUE_MAX = 40;
@@ -27,6 +30,8 @@ export const QUEUE_MAX = 40;
 const LINK_SECONDS = 600;
 /** Support requests the robot may read: still open (not approved, paid or rejected). */
 const OPEN_REQUEST = ['pending', 'disputed'];
+/** Bank confirmation letters the robot may read (2.20.0): on a request not yet paid or rejected. */
+const LETTER_REQUEST = ['pending', 'approved', 'disputed'];
 
 const iso = (v) => { const t = rules.toMs(v); return t ? new Date(t).toISOString() : ''; };
 const ext = (path) => (String(path).match(/\.[a-z0-9]{2,5}$/i) || [''])[0].toLowerCase();
@@ -49,10 +54,11 @@ export const adminRobotQueue = onCall(async (req) => {
   const { sid } = req.data || {};
   const { admin } = await asAdmin(req, sid, { full: true, robot: true });
   const col = (c) => db().collection(`societies/${sid}/${c}`);
-  const [waiting, reqs] = await Promise.all([
+  const [waiting, live] = await Promise.all([
     col('payments').where('status', '==', 'to-check').limit(ledger.LEDGER_MAX).get().then((s) => s.docs.map((d) => d.data())),
-    col('requests').where('status', 'in', OPEN_REQUEST).limit(ledger.LEDGER_MAX).get().then((s) => s.docs.map((d) => d.data())),
+    col('requests').where('status', 'in', LETTER_REQUEST).limit(ledger.LEDGER_MAX).get().then((s) => s.docs.map((d) => d.data())),
   ]);
+  const reqs = live.filter((r) => OPEN_REQUEST.includes(r.status));
   const byAge = (x, y) => (rules.toMs(x.receivedAt) || 0) - (rules.toMs(y.receivedAt) || 0);
 
   const payTodo = waiting.filter((p) => p.file && !p.robotRead).sort(byAge);
@@ -66,6 +72,10 @@ export const adminRobotQueue = onCall(async (req) => {
   const requests = await Promise.all(reqTodo.slice(0, QUEUE_MAX).map(async (r) => ({
     no: r.no, dateOfDeath: r.dateOfDeath || '', receivedAt: iso(r.receivedAt), certificate: { url: await link(r.file), ext: ext(r.file) },
   })));
+
+  // 2.20.0: the families' bank confirmation letters not read yet (nor typed by an admin): only the number and the file.
+  const letterTodo = live.filter((r) => r.bankLetter && r.bankLetter.file && !r.bankLetter.robotRead && !r.bankLetter.facts).sort(byAge);
+  const letters = await Promise.all(letterTodo.slice(0, QUEUE_MAX).map(async (r) => ({ no: r.no, letter: { url: await link(r.bankLetter.file), ext: ext(r.bankLetter.file) } })));
 
   const { open, pays } = await openDoubles(sid);
   const pairTodo = open.filter((x) => !x.robotNote);
@@ -93,10 +103,10 @@ export const adminRobotQueue = onCall(async (req) => {
     pair: x.key, kinds: x.kinds || [], stops: x.stops || [], needsBankLine: !!x.line, sameFile: !!x.sameFile, a: await side(x.a.no), b: await side(x.b.no),
   })));
 
-  await log(sid, admin, 'Robot queue', `${payments.length} proofs, ${requests.length} certificates, ${pairs.length} pairs to look at (links to the files)`);
+  await log(sid, admin, 'Robot queue', `${payments.length} proofs, ${requests.length} certificates, ${letters.length} bank letters, ${pairs.length} pairs to look at (links to the files)`);
   return {
-    payments, requests, pairs,
-    more: { payments: Math.max(0, payTodo.length - QUEUE_MAX), requests: Math.max(0, reqTodo.length - QUEUE_MAX), pairs: Math.max(0, pairTodo.length - QUEUE_MAX) },
+    payments, requests, letters, pairs,
+    more: { payments: Math.max(0, payTodo.length - QUEUE_MAX), requests: Math.max(0, reqTodo.length - QUEUE_MAX), letters: Math.max(0, letterTodo.length - QUEUE_MAX), pairs: Math.max(0, pairTodo.length - QUEUE_MAX) },
     linkMinutes: LINK_SECONDS / 60,
   };
 });
@@ -112,6 +122,7 @@ export const adminRobotQueue = onCall(async (req) => {
 export const adminRobotSuggest = onCall(async (req) => {
   const { sid, kind, no, fields, confidence, notes } = req.data || {};
   const { admin } = await asAdmin(req, sid, { full: true, robot: true });
+  if (kind === 'bankletter') return letterSuggest(sid, admin, { no, fields, confidence, notes });
   const isPay = kind === 'payment';
   if (!(isPay ? /^P-\d{4,6}$/ : /^C-\d{4,6}$/).test(String(no || ''))) fail(isPay ? 'Payment not found.' : kind === 'request' ? 'Request not found.' : 'Say what was read: a payment or a request.');
   const clean = cleanSuggest(kind, fields);
@@ -147,6 +158,29 @@ export const adminRobotSuggest = onCall(async (req) => {
 });
 
 /**
+ * What was read from a family's bank confirmation letter (2.20.0): the account holder, the bank and the last 4 digits, kept as
+ * bankLetter.robotRead. A help for the admin who fills in the payment (they still open the letter): its account becomes the account
+ * on file, and a holder who is not the claimant or the member is a red flag on the payment. What an admin typed is never replaced.
+ */
+async function letterSuggest(sid, admin, { no, fields, confidence, notes }) {
+  if (!/^C-\d{4,6}$/.test(String(no || ''))) fail('Request not found.');
+  const clean = cleanSuggest('bankletter', fields);
+  const robotRead = { ...clean.fields, confidence: cleanConfidence(confidence), notes: cleanNotes(notes), at: new Date(), robot: admin.robot === true, by: admin.name };
+  const ref = db().doc(`societies/${sid}/requests/${no}`);
+  const again = await db().runTransaction(async (tx) => {
+    const r = (await tx.get(ref)).data();
+    if (!r) fail('Request not found.');
+    if (!LETTER_REQUEST.includes(r.status)) fail(`${no} is ${r.status}: its bank letter is no longer read.`);
+    if (!r.bankLetter || !r.bankLetter.file) fail(`${no} has no bank letter to read.`);
+    if (r.bankLetter.facts) fail(`An admin already typed what ${no}'s bank letter says.`);
+    tx.update(ref, { bankLetter: { ...r.bankLetter, robotRead, changedAt: new Date() } });
+    return !!r.bankLetter.robotRead;
+  });
+  await log(sid, admin, 'Robot read a bank letter', `${no}: ${Object.keys(clean.fields).join(', ')} (${robotRead.confidence})${again ? ', read again' : ''}`);
+  return { ok: true, no, kind: 'bankletter', robotRead, ...(clean.dropped.length ? { dropped: clean.dropped } : {}) };
+}
+
+/**
  * Full admins and the robot: a note on a pair of possible doubles that is open on the Doubles page ({ pair, text, verdict }),
  * kept as robotNote on doubleChecks/<pair>. Advice only: the pair stays open and every payment it holds stays held until an
  * admin decides it. A pair already decided is refused.
@@ -170,4 +204,37 @@ export const adminRobotDoubleNote = onCall(async (req) => {
   });
   await log(sid, admin, 'Robot note on a possible double', `${two.join(' and ')}: ${note.verdict} (advice only)`);
   return { ok: true, pair: key, robotNote };
+});
+
+/**
+ * Full admins and the robot (2.22.0): "P-0102 is a copy of P-0101" for a payment that is already CONFIRMED (a waiting one is rejected
+ * in Payments by an admin, as always). { no, copyOf, line: { date, amount, bal }, reason }: the copy, the confirmed payment of the
+ * same member it copies, the bank line both were recorded from, and why. Kept as robotUndo on the copy, with who and when. A
+ * suggestion only: the status, the money, the ledger and the member do not change. A full admin sees it under To do > Undo the
+ * robot's copies and undoes it with the normal undo, as themselves, or dismisses it; since 2.22.1 that may be the admin Claude
+ * acts for (the owner), as for Undo on one payment. Refused: a payment that is not confirmed or
+ * is already undone, a copy of a payment that is not confirmed or is another member's, a bank line that is not the copy's
+ * money, a suggestion an admin already dismissed, and a copy of a payment that is itself suggested as a copy (so the two are
+ * never both undone). Sending it again while it is open replaces it (the robot corrects itself).
+ */
+export const adminRobotSuggestUndo = onCall(async (req) => {
+  const { sid, no, copyOf, line, reason } = req.data || {};
+  const { admin } = await asAdmin(req, sid, { full: true, robot: true });
+  const s = cleanUndo({ no, copyOf, line, reason });
+  const ref = db().doc(`societies/${sid}/payments/${s.no}`), oRef = db().doc(`societies/${sid}/payments/${s.copyOf}`);
+  // byEmail: the admin Claude acts for (asRobot), or the full admin who sent it. Kept for the record only (since 2.22.1 it does not
+  // stop that admin approving the undo).
+  const robotUndo = { copyOf: s.copyOf, line: s.line, reason: s.reason, at: new Date(), robot: admin.robot === true, by: admin.name, byEmail: admin.email };
+  const { p, again } = await db().runTransaction(async (tx) => {
+    const [p, o] = (await Promise.all([tx.get(ref), tx.get(oRef)])).map((x) => x.data());
+    if (p && p.robotUndo && p.robotUndo.dismissed) fail(`${p.robotUndo.dismissed.by || 'An admin'} already said ${s.no} is not to be undone. Leave it; tell the owner if you are sure.`);
+    const b = copyBlock(p, o, s);
+    if (b) fail(b);
+    if (o.robotUndo && !o.robotUndo.dismissed) fail(`${s.copyOf} is itself suggested as a copy of ${o.robotUndo.copyOf}. Only one of two payments can be the copy: an admin decides that one first.`);
+    // Only robotUndo is written: the status, amount, items and everything an admin typed stay as they are.
+    tx.update(ref, { robotUndo });
+    return { p, again: !!p.robotUndo };
+  });
+  await log(sid, admin, 'Robot suggested undoing a copy', `${s.no} ${p.bp} R${p.amount}: copy of ${s.copyOf} (bank line ${s.line.date} R${s.line.amount}, balance after R${s.line.bal})${again ? ', suggested again' : ''}. Advice only: a full admin decides`);
+  return { ok: true, no: s.no, copyOf: s.copyOf, again };
 });

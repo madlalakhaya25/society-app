@@ -19,6 +19,8 @@ names.forEach(([n, s], i) => {
   const m = { bp, name: n, surname: s, cell: '07' + String(21234560 + i), status: 'active', joinedAt: D('2026-11-1' + (i % 9) + 'T08:00Z'),
     regFee: paid ? { status: 'paid', paymentNo: 'P-0' + (400 + i) } : { status: 'unpaid', due: D(i === 3 ? '2026-11-20T21:59Z' : '2026-11-29T21:59Z'), paymentNo: '' },
     family: fam(f), calls: {}, credit: i === 1 ? 150 : 0, popia: { version: '2026-11-20' }, invite: { group: 'A', sentAt: D('2026-11-18T08:00Z') } };
+  // 2.18.0: BP-0101 reported a death that is on a name hold (C-0010 in memberRequests below), so Home shows the gold line.
+  if (i === 0) m.family[0].requestNo = 'C-0010';
   if (i === 0) { m.calls = { 'L-0007': { status: 'owed' }, 'L-0006': 'credit' }; m.credit = 75; m.creditLog = [{ amount: 150, reason: 'Paid 2 contributions in advance (P-0399)', by: 'Owner', at: D('2026-11-15T09:00Z') }, { amount: -75, reason: 'Used for L-0006', by: 'The app', at: D('2026-11-20T10:00Z') }]; } // BP-0101: L-0006 paid from money paid ahead
   if (i === 4) m.onHold = { since: D('2026-11-26T10:10Z'), callId: 'L-0007' }; // BP-0105: paid up and family listed, but on hold for L-0007
   if (i !== 9) m.rules = { version: '2026-11-27' }; // BP-0110 has not accepted the updated rules yet, so the rules screen is checked too
@@ -52,13 +54,27 @@ put(`${P}/requests/C-0007`, { no: 'C-0007', bp: 'BP-0103', member: 'Lindiwe Zulu
   nameCleared: { by: 'Admin Two', byEmail: 'two@example.com', at: D('2026-11-25T09:10Z'), certSurname: 'ZULU', certNames: 'SIPHO', was: null, via: 'new certificate', reason: 'Family sent the right certificate on WhatsApp' } });
 put(`${P}/requests/C-0006`, { no: 'C-0006', bp: 'BP-0107', member: 'Mavis Ndlovu', person: 'Mavis Ndlovu', role: 'Main member', dateOfDeath: '2026-11-22', claimant: 'Thabo Ndlovu', claimantCell: '0725550000', status: 'approved', approvedBy: 'Owner', callId: 'L-0007', passed: 'Member is fully active; Name on the certificate matches', receivedAt: D('2026-11-23T07:40Z'),
   payout: { version: 1, amount: 225, paidTo: 'Thabo Ndlovu', account: 'Sample Bank 1234567890', accountWas: 'Sample Bank 5550001111', accountChangedBy: 'Admin Two', collected: 225, contributors: 3, preparedBy: 'Admin Two', preparedAt: D('2026-11-29T09:00Z'), approvals: [{ name: 'Admin Two', email: 'two@example.com', at: D('2026-11-29T09:05Z') }] } });
-// 2.17.1: a request on a name hold (the robot read other first names; made-up people), shown once in "Names to check".
-put(`${P}/requests/C-0009`, { no: 'C-0009', bp: 'BP-0104', member: 'Jabu Nkosi', person: 'Florence Sample', relationship: 'Parent', dateOfDeath: '2026-12-01', claimant: 'Jabu Nkosi', claimantCell: '0721110000', status: 'pending', file: 'certs/x.jpg', receivedAt: D('2026-12-02T07:40Z'), phoneOpen: true, phoneFamily: { kind: 'hold', at: D('2026-12-02T07:45Z') },
+// 2.17.1: a request on a name hold (the robot read other first names; made-up people), shown once in the names box (2.18.0: "Names do not match").
+put(`${P}/requests/C-0009`, { no: 'C-0009', bp: 'BP-0104', member: 'Jabu Nkosi', person: 'Florence Sample', relationship: 'Parent', dateOfDeath: '2026-12-01', claimant: 'Jabu Nkosi', claimantCell: '0721110000', status: 'pending', file: 'certs/x.jpg', receivedAt: D('2026-12-02T07:40Z'), phoneOpen: true,
+  // 2.19.1: a WhatsApp already sent from Phone the family (shown there as "WhatsApp sent …"; the request card shows phone calls only).
+  phoneFamily: { kind: 'hold', at: D('2026-12-02T07:45Z'), calls: [{ by: 'Admin Two', byEmail: 'two@example.com', at: D('2026-12-02T08:10Z'), answer: 'whatsapp' }] },
   robotRead: { names: 'ZODWA FLORRA', surname: 'SAMPLE', certNo: 'A1234567', dateOfDeath: '2026-12-01', confidence: 'high' },
   nameCheck: { result: 'mismatch', text: 'Name does not match. List: Florence Sample. Certificate: SAMPLE, ZODWA FLORRA. The surname matches; no first name matches.', list: 'Florence Sample', surname: 'SAMPLE', names: 'ZODWA FLORRA', surnameMatches: true, firstMatches: 0, confidence: 'high', by: 'robot', flag: 'Name may not match — check the certificate' },
   nameHold: { list: 'Florence Sample', certSurname: 'SAMPLE', certNames: 'ZODWA FLORRA', result: 'mismatch', why: 'Name does not match. List: Florence Sample. Certificate: SAMPLE, ZODWA FLORRA. The surname matches; no first name matches.', diff: 'first', by: 'System (name check)', at: D('2026-12-02T07:45Z') } });
+// 2.19.1: a request not accepted for the names, still in Phone the family (the second kind of card). The WhatsApp sent during
+// the hold is not shown on it (it was about the hold).
+put(`${P}/requests/C-0012`, { no: 'C-0012', bp: 'BP-0108', member: 'Sample Member', person: 'Thandiwe Sample', relationship: 'Parent', dateOfDeath: '2026-11-28', claimant: 'Nomsa Sample', claimantCell: '0722220000',
+  status: 'rejected', rejectedFor: 'name-mismatch', rejectedBy: 'Owner and Admin Two', certSurnameRead: 'SAMPLE', certNamesRead: 'NOMVULA THANDI', nameDiff: 'first', receivedAt: D('2026-11-29T07:40Z'),
+  nameRejected: { list: 'Thandiwe Sample', certSurname: 'SAMPLE', certNames: 'NOMVULA THANDI', result: 'close', by: 'System (name check)' }, phoneOpen: true,
+  phoneFamily: { kind: 'rejected', at: D('2026-12-01T09:00Z'), calls: [{ by: 'Owner', byEmail: 'owner@example.com', at: D('2026-11-30T09:00Z'), answer: 'whatsapp' }] } });
+// 2.20.2: a paid request, with the names typed in capitals (made-up people): Support requests shows it folded under Paid, with
+// capitals per word ("Thandi Sample").
+put(`${P}/requests/C-0005`, { no: 'C-0005', bp: 'BP-0102', member: 'SIPHO DLAMINI', person: 'THANDI SAMPLE', relationship: 'Parent', dateOfDeath: '2026-11-08', claimant: 'sipho dlamini', claimantCell: '0723330000',
+  status: 'paid', approvedBy: 'Owner', callId: 'L-0006', paidAmount: 1500, paidAt: D('2026-11-21T10:00Z'), file: 'certs/x.jpg', receivedAt: D('2026-11-09T07:40Z') });
 // A closed contribution: two members were kept owing it (one has paid since) and one was removed (rule 7.2).
-put(`${P}/calls/L-0006`, { id: 'L-0006', requestNo: 'C-0005', person: 'Thandi Sample', bp: 'BP-0102', amount: 75, open: false, status: 'closed', openedAt: D('2026-11-10T10:00Z'), due: D('2026-11-12T10:00Z'), closedAt: D('2026-11-20T10:00Z'), keptOwing: ['BP-0105', 'BP-0101'], removedAtClose: ['BP-0110'] });
+put(`${P}/calls/L-0006`, { id: 'L-0006', requestNo: 'C-0005', person: 'Thandi Sample', bp: 'BP-0102', amount: 75, open: false, status: 'closed', openedAt: D('2026-11-10T10:00Z'), due: D('2026-11-12T10:00Z'), closedAt: D('2026-11-20T10:00Z'), keptOwing: ['BP-0105', 'BP-0101'], removedAtClose: ['BP-0110'],
+  // 2.20.0: the thank-you note and picture show only once the family was paid (made-up figures).
+  paidAmount: 1500, paidAt: D('2026-11-21T10:00Z'), collected: 1500, contributors: 20, payoutProof: { file: `${P}/requests/C-0005/payout-proof-1.pdf`, by: 'Owner', at: D('2026-11-21T12:00Z') } });
 put(`${P}/calls/L-0007`, { id: 'L-0007', requestNo: 'C-0006', person: 'Mavis Ndlovu', bp: 'BP-0107', amount: 75, open: true, status: 'open', openedAt: D('2026-11-24T10:05Z'), due: D('2026-11-26T10:05Z'), paid: 212, expected: 335 });
 ['Approved family change', 'Payment confirmed', 'Recorded cash', 'Keyed in family change', 'Signed in with PIN'].forEach((a, i) => put(`${P}/log/l${i}`, { action: a, admin: ['Admin Two', 'Helper', 'Owner'][i % 3], email: 'two@example.com', details: 'BP-010' + i, at: D(`2026-11-25T${String(8 + i).padStart(2, "0")}:00Z`) }));
 put(`${P}/errors/e1`, { kind: 'refused', fn: 'memberSignIn', message: 'We could not match those details. Please check your BP number, cellphone number and secret code.', at: D('2026-11-25T09:00Z'), who: 'member' });
@@ -69,6 +85,8 @@ const actions = {
   helpInfo: { helpCell: '0820000000' },
   // Report a death > Your requests (2.11.0): the signed-in member's own requests, only the safe fields (lib/rules.js memberRequestView).
   memberRequests: { requests: [
+    // 2.18.0: a request on a name hold, with both names (made-up people).
+    { no: 'C-0010', status: 'pending', person: 'Zodwa', received: '2026-12-08T07:40:00.000Z', checked: '', due: '', paid: '', amount: 0, why: 'name-hold', listName: 'Zodwa Sample', certName: 'ZANELE SAMPLE' },
     { no: 'C-0008', status: 'approved', person: 'Mavis', received: '2026-12-05T07:40:00.000Z', checked: '2026-12-06T09:00:00.000Z', due: '2099-12-31T10:00:00.000Z', paid: '', amount: 0 },
     { no: 'C-0004', status: 'paid', person: 'Thandi', received: '2026-11-02T07:40:00.000Z', checked: '2026-11-03T09:00:00.000Z', due: '2026-11-05T09:00:00.000Z', paid: '2026-11-12T10:00:00.000Z', amount: 15000 },
   ] },
@@ -153,7 +171,11 @@ const actions = {
   adminDoubles: { days: 2,
     open: [{ key: 'P-0431+P-0433', bp: 'BP-0103', member: 'Lindiwe Zulu', sameFile: true,
       a: { no: 'P-0431', amount: 75, paidOn: '2026-11-29', items: ['L-0007'], by: 'the member', status: 'confirmed', at: Date.parse('2026-11-29T09:10Z'), file: 'slips/x.jpg' },
-      b: { no: 'P-0433', amount: 75, paidOn: '2026-11-29', items: ['ADV1'], by: 'Admin Two', status: 'confirmed', at: Date.parse('2026-11-29T09:14Z'), file: 'slips/y.jpg' } }],
+      b: { no: 'P-0433', amount: 75, paidOn: '2026-11-29', items: ['ADV1'], by: 'Admin Two', status: 'confirmed', at: Date.parse('2026-11-29T09:14Z'), file: 'slips/y.jpg' } },
+    // 2.22.3: one confirmed and one still waiting: Reject on the waiting one, and a plain Undo under a warning on the confirmed one.
+    { key: 'P-0436+P-0438', bp: 'BP-0106', member: 'Bongani Mthembu', sameFile: false, kinds: ['double'], stops: ['P-0438'],
+      a: { no: 'P-0436', amount: 75, paidOn: '2026-11-30', items: ['L-0007'], by: 'the member', status: 'confirmed', at: Date.parse('2026-11-30T08:02Z'), file: 'slips/x.jpg' },
+      b: { no: 'P-0438', amount: 75, paidOn: '2026-11-30', items: ['L-0007'], by: 'Admin Two', status: 'to-check', at: Date.parse('2026-11-30T08:40Z'), file: '' } }],
     done: [{ key: 'P-0420+P-0421', bp: 'BP-0106', member: 'Bongani Mthembu', pair: ['P-0420', 'P-0421'], decision: 'both-real', reason: 'two R75 on the statement', by: 'Owner', at: Date.parse('2026-11-28T10:00Z'), proof: '' }] },
   adminDoubleProof: { ok: true, proof: 'societies/x/payments/P-0420/P-0420 pair proof-1.png' },
   adminUndoPayment: (d) => (d.dryRun ? { ok: true, no: d.no, bp: 'BP-0103', amount: 75, took: 75, credit: 0, owes: ['L-0007'] } : { ok: true, owes: ['L-0007'] }),

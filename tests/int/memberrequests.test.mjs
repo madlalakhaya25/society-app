@@ -42,7 +42,7 @@ test('a member sees only their own requests, with only the safe fields', async (
   // Asking for another member's BP number or another society changes nothing: the token decides.
   const r = await a.call('memberRequests', { sid: OTHER, bp: 'BP-0002', no: 'C-0002' });
   assert.deepStrictEqual(r.requests.map((x) => x.no), ['C-0001']);
-  assert.deepStrictEqual(r.requests[0], { no: 'C-0001', status: 'approved', person: 'Person1', received: '2026-12-01T08:00:00.000Z', checked: '2026-12-02T08:00:00.000Z', due: '2026-12-07T08:00:00.000Z', paid: '', amount: 0 });
+  assert.deepStrictEqual(r.requests[0], { no: 'C-0001', status: 'approved', person: 'Person1', received: '2026-12-01T08:00:00.000Z', checked: '2026-12-02T08:00:00.000Z', due: '2026-12-07T08:00:00.000Z', paid: '', amount: 0, letter: '', canLetter: true });
   const text = JSON.stringify(r);
   for (const secret of ['0086', 'hash-made-up', '0829990001', '0829990002', 'B7654321', 'Certname', 'Madeupsurname', 'phoned', '9000', 'C-0002']) assert.ok(!text.includes(secret), `left out: ${secret}`);
   const b = await signIn('BP-0002', '0821110002');

@@ -1,0 +1,235 @@
+// Copyright (c) 2026 Khaya Madlala. All rights reserved.
+// The waiting period for people added to family lists (2.21.0, the owner's decisions of 12 December 2026), in one file kept the
+// same in three places: the server (supabase/functions/api/lib/waiting.js), the admin site and the member site
+// (web/admin/waiting.js, web/member/waiting.js). tests/unit/copies.test.mjs keeps the three copies the same, so the "Supported
+// from" date a phone shows is the date the server checks. Plain functions only: no database, no page.
+//   - The start date (society.waitFrom, yyyy-mm-dd) is set by a super admin (the owner's date is 30 November 2026, when the rule
+//     was agreed; it may be in the past). While it is not set, nothing waits and nothing is counted: the app works as before.
+//   - A person added on or after the start date is supported 30 days after the South African day they were added, whatever
+//     the cause of death (no exemptions). A death before that day is a stop: it cannot be sent or approved.
+//   - People added before the start date are supported from the day they were added, as before (2.20.3).
+//   - A parent or step-parent (the member) who adds their own baby within 60 days of birth, with the birth certificate seen:
+//     no wait. Anyone else adding a baby (a grandparent, an aunt) waits like everyone.
+//   - A baby moved from another list (a grandparent's) to a parent's list keeps the earlier of the two dates: a move never
+//     makes support start later.
+//   - At most 2 new people per member in any 12 months, counted only from the start date. Not counted: a member's first family
+//     list (people added in the first 7 days anybody was on it; it still waits), a baby with no wait, a person moved from another list, spelling fixes and merges. More needs two full admins and a
+//     written reason.
+//   - A name change that keeps none of the first names is a different person, not a spelling fix: a new person with a new date.
+//   - The same person on a second member's list (the owner, 13 December 2026): allowed, but that listing waits 30 days from its own
+//     date like any new person, even when the other listing is from before the start date, and a baby listed there gets no newborn
+//     exemption (the move is the way to a parent's list). Support through the earlier listing does not change. Marked on the
+//     entry as alsoOn: { since } (the day of the earlier listing; never which member, so members never see it).
+//   - A baby moved to a parent's list gives the first member's place back: the moved entry is not counted in their limit.
+//   - 2.21.1: the wait counts from when the member asked (askedOn), when that is earlier than the day the person was added and a
+//     super admin verified it (askedVerified, with the proof). Until then it is recorded and shown, and the wait counts from the day
+//     added. When that day is before the start date, there is no wait. The limit of 2 still counts the day added.
+//   - A new main member waits too (the owner, 13 December 2026): their own death is supported 30 days after they joined (joinedAt),
+//     or after they came back (rejoinedAt), when that is on or after the start date. Members who joined before it are not touched.
+import { personKey, listNameParts, similarName } from './names.js';
+
+/** Days a new person waits before they are supported. */
+export const WAIT_DAYS = 30;
+/** A baby added by a parent this many days after birth, or fewer, does not wait. */
+export const NEWBORN_DAYS = 60;
+/** New people a member may add in any 12 months without two full admins and a reason. */
+export const MAX_NEW = 2;
+/** The 12 months of the limit, rolling: the days before today that count. */
+export const YEAR_DAYS = 365;
+
+const DAY = 864e5;
+/** A real yyyy-mm-dd date. */
+export const isDay = (s) => /^\d{4}-\d\d-\d\d$/.test(String(s || '')) && new Date(String(s) + 'T00:00:00Z').toISOString().slice(0, 10) === String(s);
+/** Milliseconds from any stored form of a time ({ $date }, a Timestamp, a Date, an ISO text or a number); 0 when none. */
+function msOf(v) {
+  if (v == null || v === '') return 0;
+  if (typeof v === 'number') return v;
+  if (typeof v.toMillis === 'function') return v.toMillis();
+  if (v instanceof Date) return v.getTime();
+  if (typeof v === 'object' && v.$date) return msOf(v.$date);
+  const t = Date.parse(v);
+  return isNaN(t) ? 0 : t;
+}
+/** A time as its South African date (UTC+2 all year), yyyy-mm-dd. */
+export const saDay = (ms) => new Date(ms + 2 * 36e5).toISOString().slice(0, 10);
+/** The South African day a person was added (the same as rules.listedOn), or ''. */
+export const dayOf = (v) => { const t = msOf(v); return t ? saDay(t) : ''; };
+/** A yyyy-mm-dd date n days later (or earlier, for a negative n). */
+export const addDays = (day, n) => new Date(Date.parse(day + 'T00:00:00Z') + n * DAY).toISOString().slice(0, 10);
+/** Whole days from one yyyy-mm-dd date to another. */
+export const daysBetween = (a, b) => Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / DAY);
+/** Today in South Africa. */
+export const today = (now = Date.now()) => saDay(now);
+/** The society's start date, or '' while it is not set (then nothing waits). */
+export const waitOn = (society) => (society && isDay(society.waitFrom) ? society.waitFrom : '');
+
+/** How a member asked for a person to be added (2.21.1). */
+export const ASKED_HOW = ['WhatsApp', 'phone call', 'in person', 'other'];
+/**
+ * The day the wait counts from (2.21.1): the day the member asked for the person (askedOn) when a super admin verified it and it is
+ * earlier than the day the person was added; otherwise the day added. Never later than the day added. '' when there is no date.
+ */
+export function countedDay(p) {
+  const listed = dayOf(p && p.addedAt);
+  if (!listed) return '';
+  return p.askedVerified && isDay(p.askedOn) && p.askedOn < listed ? p.askedOn : listed;
+}
+
+/**
+ * The main member as an entry for the waiting period (mainEntry(member).addedAt: the later of joining and coming back after leaving),
+ * so the same supportedFrom, waitFor and waitStop work for them. rejoined: the date is when they came back.
+ */
+export function mainEntry(member) {
+  const m = member || {}, joined = msOf(m.joinedAt), back = msOf(m.rejoinedAt);
+  return { id: 'main', name: `${m.name || ''} ${m.surname || ''}`.trim(), role: 'Main member', relationship: '', addedAt: Math.max(joined, back) || null, ...(back > joined ? { rejoined: true } : {}) };
+}
+
+/**
+ * The member is this person's parent or step-parent: the relationship is the member's child, son, daughter or stepchild
+ * (stepson, step-daughter). Not a grandchild, niece, nephew or "Other": those wait.
+ */
+export function parentRel(relationship) {
+  return /^(step)?(child|son|daughter)$/.test(String(relationship || '').toLowerCase().replace(/[^a-z]/g, ''));
+}
+
+/**
+ * A baby with no wait: the member is a parent or step-parent (parentRel), an admin saw the birth certificate (bornSeen), and the
+ * baby was added on the day of birth or up to 60 days after it (South African days).
+ */
+export function newbornNoWait(p) {
+  if (!p || p.alsoOn || p.bornSeen !== true || !isDay(p.born) || !parentRel(p.relationship)) return false;
+  const listed = countedDay(p);
+  if (!listed || p.born > listed) return false;
+  return daysBetween(p.born, listed) <= NEWBORN_DAYS;
+}
+
+/**
+ * The day this person is supported from (yyyy-mm-dd), or '' when the entry has no date added.
+ *   Added before the start date, no start date, or a baby with no wait: the day they were added.
+ *   Otherwise: 30 days after the day they were added.
+ *   Moved from another list (movedFrom, the entry as it was there): the earlier of the two.
+ */
+export function supportedFrom(p, waitFrom, depth = 0) {
+  const listed = countedDay(p); // 2.21.1: the day asked, when verified and earlier
+  if (!listed) return '';
+  let from = listed;
+  if (isDay(waitFrom) && listed >= waitFrom && !newbornNoWait(p)) from = addDays(listed, WAIT_DAYS);
+  const was = p.movedFrom && depth < 5 ? supportedFrom(p.movedFrom, waitFrom, depth + 1) : '';
+  return was && was < from ? was : from;
+}
+
+/**
+ * Where a person is with the waiting period on a day: { listed (the day added), counted (the day the wait counts from: the day
+ * added, or the day asked when verified), asked (counted from the day asked), from, waits (their support starts after the day it
+ * counts from), waiting (not supported yet today), newborn (a baby with no wait), also (on another member's list) }.
+ */
+export function waitFor(p, waitFrom, now = Date.now()) {
+  const listed = dayOf(p && p.addedAt), counted = countedDay(p), from = supportedFrom(p, waitFrom);
+  return { listed, counted, asked: !!counted && counted < listed, from, waits: !!from && from > counted, waiting: !!from && today(now) < from, newborn: newbornNoWait(p), also: !!(p && p.alsoOn) };
+}
+
+/**
+ * A death in the waiting period: the day the person is supported from, or ''. A death before the day the person was added is
+ * the other stop (rules.requestReview), so it is not counted here.
+ */
+export function waitStop(p, dod, waitFrom) {
+  const listed = dayOf(p && p.addedAt), from = supportedFrom(p, waitFrom);
+  if (!isDay(dod) || !listed || !from || dod < listed || dod >= from) return '';
+  return from;
+}
+
+/* ---------------- the limit of 2 new people in 12 months ---------------- */
+
+/** A person who left the list because they were listed twice (2.19.0 merge): not a new person. */
+const MERGED = /^Merged a person listed twice/;
+/** A baby moved to a parent's list (p.moved, or the reason the move gives): the place is given back. */
+const MOVED = /^Moved to (a parent's|\S+'s) family list/;
+/** People added up to this many days after the first person ever on a member's list are that member's first family list. */
+export const FIRST_DAYS = 7;
+/**
+ * The last day of the member's first family list: FIRST_DAYS after the first day anybody was on it (listed or removed since), or ''
+ * when nobody ever was. Worked out from the dates, so a member who joined before 2.21.0 (after the start date) is counted the same
+ * way as one who joins later.
+ */
+export function firstListEnd(member) {
+  const days = [...((member && member.family) || []), ...((member && member.removed) || [])].map((p) => dayOf(p && p.addedAt)).filter(Boolean).sort();
+  return days.length ? addDays(days[0], FIRST_DAYS) : '';
+}
+/**
+ * Does this entry (on the list, or removed from it) count as a new person in the limit? Added on or after the start date, and not
+ * part of the member's first family list (p.firstList, or added by firstEnd), a baby with no wait, a person moved from another
+ * list, or the entry a merge removed.
+ */
+export function countsAsNew(p, waitFrom, firstEnd = '') {
+  const listed = dayOf(p && p.addedAt);
+  return !!listed && isDay(waitFrom) && listed >= waitFrom && !p.firstList && !(firstEnd && listed <= firstEnd) && !p.movedFrom && !p.moved && !MOVED.test(String(p.reason || '')) && !newbornNoWait(p) && !MERGED.test(String(p.reason || ''));
+}
+/**
+ * New people this member added in the 12 months before today (rolling: the last 365 days), counted from the start date: the
+ * people on the list and the people removed since (a removal never gives a place back, or swapping would be free), and the
+ * additions still waiting for approval. 0 while there is no start date.
+ *   waiting: the member's approvals still waiting ({ kind, person, firstList }).
+ */
+export function newThisYear(member, waitFrom, now = Date.now(), waiting = []) {
+  if (!isDay(waitFrom)) return 0;
+  const since = addDays(today(now), -YEAR_DAYS), end = firstListEnd(member);
+  const listed = [...((member && member.family) || []), ...((member && member.removed) || [])].filter((p) => p && countsAsNew(p, waitFrom, end) && dayOf(p.addedAt) > since);
+  return listed.length + (waiting || []).filter((a) => a && ['add', 'replace'].includes(a.kind) && a.status !== 'rejected' && pendingCounts(a, waitFrom, now, end)).length;
+}
+/** Would this addition, waiting for approval, count as a new person if it were approved today? firstEnd: firstListEnd(member). */
+export function pendingCounts(a, waitFrom, now = Date.now(), firstEnd = '') {
+  return countsAsNew({ ...(a.person || {}), addedAt: now, firstList: !!a.firstList }, waitFrom, firstEnd);
+}
+/** The member's first family list: nobody was ever on it (none listed, none removed). Not counted in the limit. */
+export const firstListOf = (member) => !((member && member.family) || []).length && !((member && member.removed) || []).length;
+
+/* ---------------- the same person on another member's list ---------------- */
+
+/**
+ * Two entries for one person, matched as 2.19.0 matches people (names.js personKey: the same name and surname, in any order). When
+ * both entries have a date of birth, it must be the same too. Family entries carry no ID number, so there is none to compare.
+ */
+export function sameListed(a, b) {
+  const k = personKey(a && a.name);
+  if (!k || k !== personKey(b && b.name)) return false;
+  return !(isDay(a.born) && isDay(b.born) && a.born !== b.born);
+}
+/**
+ * The day this person was first on ANOTHER member's list (or is that member), on or before the day this entry was added, or ''.
+ *   p: the entry; bp: its member; members: every member ({ bp, name, surname, status, joinedAt, family });
+ *   notSame: the 2.19.0 "not the same person" keys ("BP-0001:id~BP-0002:id"); skip: "bp:id" of an entry to leave out (a baby being
+ *   moved away). Members who left and people who passed away are left out, as in 2.19.0.
+ */
+export function alsoListedSince(p, bp, members, notSame = [], skip = '') {
+  const listed = dayOf(p && p.addedAt) || today();
+  const no = new Set(notSame || []);
+  let since = '';
+  for (const m of members || []) {
+    if (!m || m.bp === bp || m.status === 'left') continue;
+    const people = [{ id: 'main', name: `${m.name || ''} ${m.surname || ''}`, addedAt: m.joinedAt }].concat((m.family || []).filter((x) => x && !x.deceasedAt));
+    for (const x of people) {
+      if (`${m.bp}:${x.id}` === skip || !sameListed(p, x)) continue;
+      if (no.has([`${bp}:${p.id}`, `${m.bp}:${x.id}`].sort().join('~'))) continue;
+      const d = dayOf(x.addedAt) || listed;
+      if (d <= listed && (!since || d < since)) since = d;
+    }
+  }
+  return since;
+}
+
+/* ---------------- spelling fixes ---------------- */
+
+const firstWords = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').split(/[^a-z]+/).filter((w) => w.length > 1);
+/** Two first names that can be the same person's: the same, one typing slip (more than 3 letters), or a short form (Thandi, Thandiwe). */
+const sameFirst = (a, b) => a === b || (a.length > 3 && b.length > 3 && similarName(a, b)) || (Math.min(a.length, b.length) >= 3 && (a.startsWith(b) || b.startsWith(a)));
+/**
+ * Is a name change a spelling fix of the same person? Yes when the words are the same in another order, or at least one first
+ * name stays (exactly, with one typing slip, or as a short form); the surname may change (a marriage, a wrong surname). No when
+ * every first name is different ("Thandi Mokoena" to "Sipho Mokoena", or to "Sipho Dlamini"): that is a different person, so a
+ * new addition with a new date, not a fix that keeps the old date.
+ */
+export function samePerson(from, to) {
+  if (personKey(from) && personKey(from) === personKey(to)) return true;
+  const a = firstWords(listNameParts(from).first), b = firstWords(listNameParts(to).first);
+  return a.some((x) => b.some((y) => sameFirst(x, y)));
+}

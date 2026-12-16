@@ -52,7 +52,7 @@ const extra = { alerts: { notSeen: [{ no: 'P-0009' }], notSeenBy: [{ name: 'Admi
 test('To do rows: counts, the grey line, and the order they are worked', () => {
   const rows = todoRows(todo, extra, true);
   const n = Object.fromEntries(rows.map((r) => [r.key, r.n]));
-  assert.deepStrictEqual(n, { payments: 3, approvals: 1, requests: 0, phone: 1, codes: 1, credits: 0, doubles: 4, onward: 0 });
+  assert.deepStrictEqual(n, { payments: 3, approvals: 1, requests: 0, phone: 1, codes: 1, credits: 0, doubles: 4, copies: 0, onward: 0 });
   assert.strictEqual(rows[0].sub, '2 already seen in the bank');
   assert.strictEqual(waitingCount(rows), 10, 'an old server answer with notSeen adds nothing (2.11.2)');
   assert.strictEqual(nextList(rows), 'payments', 'Start with the next one: the first row with something waiting');
@@ -69,7 +69,7 @@ test('2.11.2: confirmed payments are not a "Not found in the bank" row (the bank
   const rows = todoRows(todo, extra, true);
   assert.ok(rows.every((r) => r.key !== 'notseen' && !/found in the bank/i.test(r.label)), 'no Not found in the bank row');
   assert.ok(!FIN_LISTS.includes('notseen'));
-  assert.deepStrictEqual(rows.map((r) => r.key), ['payments', 'approvals', 'requests', 'phone', 'codes', 'credits', 'doubles', 'onward']);
+  assert.deepStrictEqual(rows.map((r) => r.key), ['payments', 'approvals', 'requests', 'phone', 'codes', 'credits', 'doubles', 'copies', 'onward']);
 });
 
 test('limited admins get no money rows, and their doubles are only people listed twice', () => {
@@ -77,7 +77,23 @@ test('limited admins get no money rows, and their doubles are only people listed
   assert.deepStrictEqual(rows.map((r) => r.key), ['approvals', 'requests', 'phone', 'doubles'], 'every admin can phone the family');
   assert.ok(rows.every((r) => !FIN_LISTS.includes(r.key)));
   assert.strictEqual(rows.find((r) => r.key === 'doubles').n, 2, 'alerts (same person) are for full admins only');
-  assert.strictEqual(rows.find((r) => r.key === 'doubles').sub, 'The same name on two family lists');
+  assert.strictEqual(rows.find((r) => r.key === 'doubles').sub, 'The same name on two family lists, or twice on one');
+});
+
+test('2.19.0: the next of kin listed again as a dependant counts in Possible doubles, until a merge is waiting', () => {
+  const twice = [{ key: 'a' }, { key: 'b', waiting: 'Admin A' }, { key: 'c' }];
+  assert.strictEqual(todoRows({}, { dups: { pairs: [], total: 0, twice } }, false).find((r) => r.key === 'doubles').n, 2, 'the waiting one is in Family changes');
+  assert.strictEqual(todoRows({ doubles: [{}] }, { dups: { pairs: [{}], total: 1, twice } }, true).find((r) => r.key === 'doubles').n, 4);
+});
+
+test("2.22.0: Undo the robot's copies is a money row: full admins only, counted from the suggestions the server sent", () => {
+  assert.ok(FIN_LISTS.includes('copies'), 'limited admins never see it');
+  const copies = [{ no: 'P-0102' }, { no: 'P-0202' }];
+  const rows = todoRows({ copies }, null, true);
+  assert.strictEqual(rows.find((r) => r.key === 'copies').n, 2);
+  assert.strictEqual(rows.find((r) => r.key === 'copies').label, "Undo the robot's copies");
+  assert.strictEqual(waitingCount(rows), 2);
+  assert.ok(!todoRows({ copies }, null, false).some((r) => r.key === 'copies'), 'not for a limited admin, even if the list came');
 });
 
 test('people listed twice count the server total, not only the pairs sent', () => {
@@ -115,4 +131,26 @@ test('the admin service worker keeps every admin page file', () => {
   const list = JSON.parse(sw.match(/const SHELL = (\[[^\]]*\])/)[1].replace(/'/g, '"'));
   for (const f of ['adminnav.js', 'todo.js', 'alerts.js', 'members.js', 'calls.js', 'moneycheck.js', 'more.js']) assert.ok(list.includes(f), f);
   for (const f of list.filter((x) => x.endsWith('.js'))) readFileSync(new URL('../../web/admin/' + f, import.meta.url)); // each one exists
+});
+
+// 2.20.2: Support requests in groups (made-up requests): work first, finished last; the place in the list is kept for the buttons.
+test('support requests are grouped by status, work first', async () => {
+  const { requestGroups, requestGroup, REQUEST_GROUPS } = await import('../../web/admin/adminnav.js');
+  const list = [
+    { no: 'C-0001', status: 'approved' }, { no: 'C-0002', status: 'pending' }, { no: 'C-0003', status: 'pending', nameHold: { result: 'mismatch' } },
+    { no: 'C-0004', status: 'paid' }, { no: 'C-0005', status: 'disputed', nameHold: { result: 'soft' } }, { no: 'C-0006', status: 'rejected' },
+    { no: 'C-0007', status: 'disputed' }, { no: 'C-0008', status: 'approved' }, null,
+  ];
+  const g = requestGroups(list);
+  assert.deepStrictEqual(g.map((x) => `${x.key}:${x.label}:${x.open}:${x.items.map((it) => it.x.no + '@' + it.i).join(',')}`), [
+    'hold:Name hold:true:C-0003@2,C-0005@4', 'pending:Pending:true:C-0002@1', 'disputed:Disputed:true:C-0007@6',
+    'approved:Approved:true:C-0001@0,C-0008@7', 'paid:Paid:false:C-0004@3', 'rejected:Rejected:false:C-0006@5',
+  ]);
+  // A rejected request is never in the name hold group (a rejection clears the hold anyway).
+  assert.strictEqual(requestGroup({ status: 'rejected', nameHold: { result: 'mismatch' } }), 'rejected');
+  // Empty groups are left out, and a status the app does not know yet is still shown, open, at the end.
+  assert.deepStrictEqual(requestGroups([{ no: 'C-0009', status: 'on-ice' }, { no: 'C-0010', status: 'pending' }]).map((x) => [x.key, x.label, x.open]), [['pending', 'Pending', true], ['on-ice', 'On ice', true]]);
+  assert.deepStrictEqual(requestGroups([]), []);
+  // Only Paid and Rejected start closed.
+  assert.deepStrictEqual(REQUEST_GROUPS.filter((r) => !r[2]).map((r) => r[0]), ['paid', 'rejected']);
 });

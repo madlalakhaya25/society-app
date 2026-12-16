@@ -44,6 +44,10 @@
   <!-- 2.11.0: signed in, the title says hello, then ONE card says what to do (what is owed, or all paid), then the admins' notice
        and five tiles. Signed out it is as before. body.in (set in renderAcct) shows the .only-in parts and hides the .only-out ones. -->
   <h1 tabindex="-1" id="home-h">How can we help?</h1>
+  <!-- 2.22.5: why this phone was signed out (filled in by app.js endedLine; empty, it is hidden) -->
+  <div class="msg warn ended" role="status"></div>
+  <!-- 2.22.5: an invite link for another member opened on a phone signed in as someone else (app.js askOther) -->
+  <div class="msg warn hide" id="otherbp" role="alert"></div>
   <div class="langrow hide" id="langrow"><label for="lang">Language · Ulimi · Puo</label><select id="lang"></select></div>
   <div class="msg note hide" id="outbox" role="status"></div>
   <p class="lead only-out">Choose what you want to do.</p>
@@ -87,6 +91,7 @@
   <h1 tabindex="-1">Find your membership</h1>
   <p class="lead">Use the main member’s cellphone number, or the next of kin’s if the main member has passed away.</p>
   <div class="msg kept hide" id="in-kept"><span>Welcome back, <b id="in-kept-bp"></b>. Just enter your secret code.</span><button class="link inl" type="button" id="in-notme">Not you?</button></div>
+  <div class="msg warn ended" role="status"></div>
   <div class="field" id="f-bp">
     <label for="in-bp">BP number</label>
     <p class="hint" id="in-bp-h">Just the number is fine, e.g. 123</p>
@@ -116,6 +121,7 @@
   <p class="prog">Sign in</p>
   <h1 tabindex="-1">Confirm it is you</h1>
   <p class="lead">Type the last 4 digits of your cellphone number to continue.</p>
+  <div class="msg warn ended" role="status"></div>
   <p class="receipt" id="lk-bp"></p>
   <div class="field"><label for="lk-last">Last 4 digits of your cellphone number</label><input id="lk-last" type="text" inputmode="numeric" maxlength="4" autocomplete="off"></div>
   <label class="check"><input type="checkbox" id="lk-keep"><span>This is my own phone<br><small class="muted">Stay signed in for 6 months</small></span></label>
@@ -285,8 +291,16 @@
         </div>
         <div class="hide" id="rep-other" style="margin-top:12px"><label for="rep-dod" class="sr">Choose the date</label><input id="rep-dod" type="date"></div>
         <div class="echo" id="rep-echo" aria-live="polite"></div>
+        <div class="msg err hide" id="rep-wait" role="alert"></div>
       </fieldset>
-      <p class="hint namehint" id="rep-namehint"></p>
+      <div class="namechk" id="rep-namechk">
+        <p class="nct">Check the certificate before you upload</p>
+        <p class="hint">On your family list:</p>
+        <p class="ncname" id="rep-ncname"></p>
+        <ul class="il ncrules" id="rep-ncrules"></ul>
+        <p class="hint">If the names are different, talk to an admin before you upload.</p>
+      </div>
+      <label class="check" id="rep-namesok-l"><input type="checkbox" id="rep-namesok"><span>I checked: the names on the certificate are the same</span></label>
       <div class="field">
         <span class="lbl" id="rep-l">Death certificate</span>
         <p class="hint">A clear photo of the whole certificate, or a PDF.</p>
@@ -304,6 +318,17 @@
     <div id="rep-s3" class="hide">
       <h2 class="step">Check and send</h2>
       <dl class="kv" id="rep-sum"></dl>
+      <div class="field">
+        <span class="lbl" id="bank-l">Bank confirmation letter (photo or PDF)</span>
+        <p class="hint" id="bank-h">Optional. A letter or stamped page from the bank that shows the name and account number the money should go to. It helps us pay the right account. You can also add it later.</p>
+        <div class="row">
+          <button type="button" class="filebtn" data-pick="bank-cam" aria-describedby="bank-l bank-h"><svg class="i" aria-hidden="true"><use href="#i-camera"/></svg>Take a photo</button>
+          <button type="button" class="filebtn" data-pick="bank-file" aria-describedby="bank-l bank-h"><svg class="i" aria-hidden="true"><use href="#i-image"/></svg>Choose from phone</button>
+        </div>
+        <input id="bank-cam" type="file" accept="image/*" capture="environment" class="sr" tabindex="-1" aria-hidden="true">
+        <input id="bank-file" type="file" accept="image/*,application/pdf" class="sr" tabindex="-1" aria-hidden="true">
+        <div class="preview hide" id="bank-prev"><img alt="" class="hide"><div aria-live="polite"></div></div>
+      </div>
       <div class="field"><label for="rep-name">Your full name</label><input id="rep-name" type="text" autocomplete="name"></div>
       <div class="field"><label for="rep-cell">Your cellphone number</label><p class="hint" id="rep-cell-h">An admin will phone you on this number.</p><input id="rep-cell" type="tel" inputmode="tel" autocomplete="tel-national" aria-describedby="rep-cell-h"></div>
       <label class="check"><input type="checkbox" id="rep-ok"><span>I confirm that this information is true.</span></label>
