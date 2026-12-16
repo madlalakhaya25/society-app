@@ -2,6 +2,13 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.23.1] - 2026-12-16
+
+Translations of the hold lines checked (Zulu, Xhosa, Sesotho, Setswana). Still drafts for a first-language speaker to read.
+
+### Members
+- A few words changed so the hold lines read more naturally and use the same words as the rest of the app (Sesotho and Setswana thank-you lines, Setswana "support is back from", Xhosa "checked").
+
 ## [2.23.0] - 2026-12-16
 
 **A death while support was on hold, or less than 48 hours after the hold ended, can never be approved, and every hold is now kept.** The owner's decision of 16 December 2026. Until now the app deleted a hold when the payment was confirmed, so a death reported later could not be checked against it. Now every hold is kept, it ends when the payment reached the app (not when an admin confirmed it, and not the date on the slip, which can be typed earlier), and a death from the day the hold began until 48 hours after it ended is a hard stop: on hold 12 Dec at 20:21 and the payment reached the app on 16 Dec at 09:08 means deaths on 12 to 18 Dec are stopped and 19 Dec is fine. The two-admin rules, the R15,000 limit and when a hold starts (5 days after a contribution opens, at the first hold check after that) do not change.
