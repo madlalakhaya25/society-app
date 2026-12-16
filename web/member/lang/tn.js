@@ -458,7 +458,7 @@ export default {
   "Type the amount you paid.": "Kwala madi a o a duetseng.",
   "An admin recorded it for you": "Motsamaisi o e tsentse mo leineng la gago",
   "There is nothing to pay right now.": "Ga go sepe se se tshwanetseng go duelwa jaanong.",
-  "We have your payment. Once it is checked, your family’s support is back from {date}. There is a 48-hour gap after a payment reaches us. A death before then cannot be supported.": "Re amogetse tuelo ya gago. Fa e sena go tlhatlhobiwa, tshegetso ya lelapa la gago e boa go simolola ka {date}. Go na le nako ya go leta ya diura di le 48 morago ga fa tuelo e goroga kwa go rona. Loso lo lo diragetseng pele ga moo ga lo kitla lo tshegediwa.",
+  "Your family’s support is still on hold. We have your payment. Once it is checked, support is back from {date}. There is a 48-hour gap after a payment reaches us. A death before then cannot be supported.": "Tshegetso ya lelapa la gago e sa ntse e emisitswe. Re amogetse tuelo ya gago. Fa e sena go tlhatlhobiwa, tshegetso e boa go simolola ka {date}. Go na le nako ya go leta ya diura di le 48 morago ga fa tuelo e goroga kwa go rona. Loso lo lo diragetseng pele ga moo ga lo kitla lo tshegediwa.",
   "Thank you for paying. Your family’s support is back from {date}. There is a 48-hour gap after a payment reaches us. A death before then cannot be supported.": "Re a leboga go bo o duetse. Tshegetso ya lelapa la gago e boa go simolola ka {date}. Go na le nako ya go leta ya diura di le 48 morago ga fa tuelo e goroga kwa go rona. Loso lo lo diragetseng pele ga moo ga lo kitla lo tshegediwa.",
   // Payments pay the oldest contribution first, named after the person (1.53.1)
   "R{amount} for the late {name} ({id})": "R{amount} ka ntlha ya loso lwa {name} ({id})",
