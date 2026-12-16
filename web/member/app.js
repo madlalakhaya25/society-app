@@ -292,7 +292,7 @@ function holdLine(payments) {
   const h = holdState(ME, payments, msOf);
   if (!h) return '';
   if (h.kind === 'unpaid') return t('Your family’s support is on hold because a contribution is not paid yet. Pay it to switch your support back on. There is a 48-hour gap: if your payment reaches us on a Monday, support is back from Thursday.');
-  return h.kind === 'sent' ? t('We have your payment. Once it is checked, your family’s support is back from {date}. There is a 48-hour gap after a payment reaches us. A death before then cannot be supported.', { date: shortDay(h.from) })
+  return h.kind === 'sent' ? t('Your family’s support is still on hold. We have your payment. Once it is checked, support is back from {date}. There is a 48-hour gap after a payment reaches us. A death before then cannot be supported.', { date: shortDay(h.from) })
     : t('Thank you for paying. Your family’s support is back from {date}. There is a 48-hour gap after a payment reaches us. A death before then cannot be supported.', { date: shortDay(h.from) });
 }
 /**

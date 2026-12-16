@@ -458,7 +458,7 @@ export default {
   "Type the amount you paid.": "Bhala inani olikhokhile.",
   "An admin recorded it for you": "Umphathi ukufakile egameni lakho",
   "There is nothing to pay right now.": "Akukho okufanele kukhokhwe manje.",
-  "We have your payment. Once it is checked, your family’s support is back from {date}. There is a 48-hour gap after a payment reaches us. A death before then cannot be supported.": "Siyitholile inkokhelo yakho. Uma isihloliwe, usizo lomndeni wakho lubuya kusukela ngo-{date}. Kunesikhathi sokulinda samahora angu-48 ngemuva kokuba inkokhelo ifike kithi. Ukufa okwenzeke ngaphambi kwalokho akunakusekelwa.",
+  "Your family’s support is still on hold. We have your payment. Once it is checked, support is back from {date}. There is a 48-hour gap after a payment reaches us. A death before then cannot be supported.": "Usizo lomndeni wakho lusamisiwe. Siyitholile inkokhelo yakho. Uma isihloliwe, usizo lubuya kusukela ngo-{date}. Kunesikhathi sokulinda samahora angu-48 ngemuva kokuba inkokhelo ifike kithi. Ukufa okwenzeke ngaphambi kwalokho akunakusekelwa.",
   "Thank you for paying. Your family’s support is back from {date}. There is a 48-hour gap after a payment reaches us. A death before then cannot be supported.": "Siyabonga ngokukhokha. Usizo lomndeni wakho lubuya kusukela ngo-{date}. Kunesikhathi sokulinda samahora angu-48 ngemuva kokuba inkokhelo ifike kithi. Ukufa okwenzeke ngaphambi kwalokho akunakusekelwa.",
   // Payments pay the oldest contribution first, named after the person (1.53.1)
   "R{amount} for the late {name} ({id})": "R{amount} ngenxa yokushona kuka-{name} ({id})",
