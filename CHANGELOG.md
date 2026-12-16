@@ -2,6 +2,23 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.24.0] - 2026-12-16
+
+**The gap after a hold is now 72 hours, not 48.** The owner's decision of 16 December 2026: 48 hours was decided first (2.23.0), then changed to 72 hours the same day. A death from the day a hold began until 72 hours after the payment reached the app can never be approved. On hold 12 Dec at 20:21 and the payment reached the app on 16 Dec at 09:08 now means deaths on 12 to 19 Dec are stopped and 20 Dec is fine (it was 12 to 18 Dec). Everything else in 2.23.0 stays the same: a hold ends when the payment reached the app, it counts from the day the member was put on hold, holds the app lifted itself never count, and the two-admin rules and the R15,000 limit do not change.
+
+### Members
+- The hold text says 72 hours, and the example moves one day: "Your family’s support is on hold because a contribution is not paid yet. Pay it to switch your support back on. There is a 72-hour gap: if your payment reaches us on a Monday, support is back from Friday." The other hold lines say "There is a 72-hour gap after a payment reaches us." and the day support is back is one day later (paid on Monday: back from Friday). The FAQ says the same.
+- The isiZulu, isiXhosa, Sesotho and Setswana lines from 2.23.1 change only in the number (72) and the weekday (Friday: ngoLwesihlanu, ngoLwesihlanu, Labohlano, Labotlhano). Still drafts for a first-language speaker to read.
+
+### Admins
+- "Hold clash", the request card, the member page's "Support holds" and More > Repair tools > Past holds all say 72 hours. The server refuses Approved for a death up to 72 hours after a hold ended.
+- **The past-hold rebuild does not need running again.** A hold keeps only when it began and when it ended; the 72 hours are worked out from those each time, so every kept hold (also the ones the rebuild added) now stops deaths up to 72 hours after it ended. A request reported before this release with a death in the extra day has no red "Hold clash" label yet, but Approved is still refused for it (the server checks again when you save, and then adds the label). To see such requests now, a super admin can tap **Check past holds** (it saves nothing) and, if it says open requests would get a Hold clash, **Save past holds**: nothing is added twice.
+
+### Notes
+- `rules.HOLD_GAP_HOURS = 72` (the one place the number is set, with the owner's decision) and `web/member/holdtext.js` `HOLD_GAP_HOURS = 72` (a unit test checks they agree). Nothing stored changes: `member.holds` has `since` and `until` only, and `requests.holdClash` is set again at approval.
+- Both sites' saved copies are renewed (admin v46, member v46). docs/DATA_MODEL.md and the society facts say 72 hours.
+- Tests: tests/unit/holdgap.test.mjs (the 12 to 19 Dec example; just inside: paid 16 Dec 00:00, a death on 19 Dec is stopped; just outside: paid 15 Dec 23:59, a death on 19 Dec is fine; on hold Saturday, paid Monday 09:00, Thursday stopped and Friday supported; the member page from the fourth day; the translated lines say 72 and Friday) and tests/int/holdgap.test.mjs (a death 3 days after a hold ended is a Hold clash and refused; the day after is not).
+
 ## [2.23.1] - 2026-12-16
 
 Translations of the hold lines checked (Zulu, Xhosa, Sesotho, Setswana). Still drafts for a first-language speaker to read.

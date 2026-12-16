@@ -182,7 +182,7 @@ const HOLD_CHECK_BY = { name: 'System (hold check)', email: '' };
 
 /**
  * The shared death report, used by the member page and by admins reporting for a member.
- * 2.23.0: the hold check runs at once (rules.requestReview: on hold on the date of death, or less than 48 hours before the hold
+ * 2.23.0: the hold check runs at once (rules.requestReview: on hold on the date of death, or less than 72 hours before the hold
  * ended). A request with a hold stop is still received as usual (the member is told nothing new) and carries holdClash from the
  * start: a red "Hold clash" for the admins, and a line in the activity log. The server checks again at approval, as always.
  */

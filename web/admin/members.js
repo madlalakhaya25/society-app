@@ -114,12 +114,12 @@ function undoneHtml(p) {
 }
 /**
  * Support holds on the member page (2.23.0), folded: each hold, newest first, with when it ended (when the payment reached the app).
- * A death on hold or less than 48 hours after a hold ended is never approved; a hold the app lifted itself never counts.
+ * A death on hold or less than 72 hours after a hold ended is never approved; a hold the app lifted itself never counts.
  */
 function holdsFold(m) {
   const list = memberHolds(m);
   if (!list.length) return '';
-  return `<details class="card fold"><summary><h2>Support holds <span class="muted">(${list.length})</span></h2></summary><p class="muted">A death while on hold, or less than 48 hours after a hold ended, is never approved. A hold ends when the payment reached the app. "Lifted by the app" never counts.</p>${holdsList(list, esc, 20)}</details>`;
+  return `<details class="card fold"><summary><h2>Support holds <span class="muted">(${list.length})</span></h2></summary><p class="muted">A death while on hold, or less than 72 hours after a hold ended, is never approved. A hold ends when the payment reached the app. "Lifted by the app" never counts.</p>${holdsList(list, esc, 20)}</details>`;
 }
 /** One support request on the member page, with the name check (2.17.0): on a name hold, or not accepted for the names. */
 function reqLine(r) {

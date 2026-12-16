@@ -286,14 +286,14 @@ function aheadLine(s) {
 }
 /**
  * What the member is told about a support hold (2.23.0, holdtext.js): not paid yet; paid and waiting for a check, with the day
- * support is back; or paid, and the 48-hour gap is not over yet. '' when there is nothing to say.
+ * support is back; or paid, and the 72-hour gap is not over yet. '' when there is nothing to say.
  */
 function holdLine(payments) {
   const h = holdState(ME, payments, msOf);
   if (!h) return '';
-  if (h.kind === 'unpaid') return t('Your family’s support is on hold because a contribution is not paid yet. Pay it to switch your support back on. There is a 48-hour gap: if your payment reaches us on a Monday, support is back from Thursday.');
-  return h.kind === 'sent' ? t('Your family’s support is still on hold. We have your payment. Once it is checked, support is back from {date}. There is a 48-hour gap after a payment reaches us. A death before then cannot be supported.', { date: shortDay(h.from) })
-    : t('Thank you for paying. Your family’s support is back from {date}. There is a 48-hour gap after a payment reaches us. A death before then cannot be supported.', { date: shortDay(h.from) });
+  if (h.kind === 'unpaid') return t('Your family’s support is on hold because a contribution is not paid yet. Pay it to switch your support back on. There is a 72-hour gap: if your payment reaches us on a Monday, support is back from Friday.');
+  return h.kind === 'sent' ? t('Your family’s support is still on hold. We have your payment. Once it is checked, support is back from {date}. There is a 72-hour gap after a payment reaches us. A death before then cannot be supported.', { date: shortDay(h.from) })
+    : t('Thank you for paying. Your family’s support is back from {date}. There is a 72-hour gap after a payment reaches us. A death before then cannot be supported.', { date: shortDay(h.from) });
 }
 /**
  * The one status card at the top of Home (2.11.0). It replaces the Pay-now box, the "Contributions: N to pay" row, the number on
@@ -531,7 +531,7 @@ $('b-popia').onclick = async () => {
 /* ---------- My family ---------- */
 function renderFamily() {
   $('fam-who').textContent = `${ME.bp} · ${mask(ME.name + ' ' + ME.surname)}`;
-  const hold = holdLine((ACCT && ACCT.payments) || []); // 2.23.0: with the 48-hour gap
+  const hold = holdLine((ACCT && ACCT.payments) || []); // 2.23.0: with the 72-hour gap (48 hours until 2.24.0)
   $('fam-hold').classList.toggle('hide', !hold);
   if (hold) $('fam-hold').textContent = hold;
   const people = [{ name: `${ME.name} ${ME.surname}`, role: 'Main member' }].concat(ME.family || []);
@@ -796,8 +796,8 @@ async function renderPay() {
     $('pay-none').classList.toggle('hide', OWED.length > 0 || canAhead);
     $('pay-oweh').classList.toggle('hide', !OWED.length);
     $('pay-mine').innerHTML = paymentsBox(historyList());
-    // On hold: say so here too. 2.23.0: support is back 48 hours after the payment reached us (from the next day), not when an
-    // admin checks it; once paid, the day it is back shows until then.
+    // On hold: say so here too. 2.23.0: support is back 72 hours after the payment reached us (48 until 2.24.0), from the next
+    // day, not when an admin checks it; once paid, the day it is back shows until then.
     const hold = holdLine(ACCT.payments);
     $('pay-hold').classList.toggle('hide', !hold);
     if (hold) $('pay-hold').textContent = hold;

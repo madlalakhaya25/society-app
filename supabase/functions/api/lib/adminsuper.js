@@ -256,12 +256,13 @@ async function allRows(q, what) {
 
 /**
  * Super admins only, a one-off after 2.23.0 is deployed (it can be run again: nothing is added twice). Before 2.23.0 a hold that
- * ended was deleted, so the 48-hour rule could not see it; the activity log still has each start ('Support on hold') and each hold
+ * ended was deleted, so the hold-gap rule could not see it; the activity log still has each start ('Support on hold') and each hold
  * the app lifted ('Support hold lifted'). For every member this works out her past holds (holds.pastHolds: ended by the confirmed
  * payment that paid that contribution, at the time that payment reached the app; by credit; or lifted by the app, kept void) and
  * adds the ones not yet in member.holds. Then the open support requests (waiting for a check or disputed, never approved) are
- * checked again: one whose death falls in a hold or less than 48 hours after it is marked holdClash (and the mark is taken off one
- * that no longer has a hold stop). Approved, paid and closed requests are never touched; how many of them would clash is counted.
+ * checked again: one whose death falls in a hold or less than 72 hours after it (rules.HOLD_GAP_HOURS) is marked holdClash (and
+ * the mark is taken off one that no longer has a hold stop). Approved, paid and closed requests are never touched; how many of them
+ * would clash is counted.
  * dryRun: counts only, nothing saved. Logged ("Past holds rebuilt"). Claude (the robot) cannot use it.
  * Returns { ok, dryRun, members (members with holds to add), found, already, current, added, void, unsure, flagged, cleared,
  * approvedClash }.

@@ -40,7 +40,7 @@ export function holdsList(list, esc, max = 8, now = Date.now()) {
   return `<ul class="holds">${lines.slice(0, max).map(({ h, t }) => `<li${h.void ? ' class="muted"' : ''}>${esc(t)}</li>`).join('')}${more}</ul>`;
 }
 /** The red line on a request with a hold stop (holdClash, 2.23.0), first in its ✗ list. */
-export const CLASH_TOP = 'Hold clash: support was on hold on the date of death, or less than 48 hours before the hold ended. This cannot be approved.';
+export const CLASH_TOP = 'Hold clash: support was on hold on the date of death, or less than 72 hours before the hold ended. This cannot be approved.';
 
 /**
  * Repair tools > Past holds (2.23.0, super admins): what the rebuild found (adminRebuildHolds), in lines. r: its answer; counts only.

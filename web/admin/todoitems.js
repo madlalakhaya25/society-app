@@ -391,10 +391,10 @@ function waitKv(x) {
 }
 /** The red "Name hold" label (2.18.0) beside a held request's title, on To do and in Phone the family. */
 const HOLD_PILL = ' <span class="pill">Name hold</span>';
-/** The red "Hold clash" label (2.23.0): support was on hold on the date of death or less than 48 hours before it ended. */
+/** The red "Hold clash" label (2.23.0): support was on hold on the date of death or less than 72 hours before it ended. */
 const CLASH_PILL = ' <span class="pill">Hold clash</span>';
 /** The member's holds when the death was reported (2.23.0, kept on the request), compact, under the checks. */
-const holdsHtml = (x) => (Array.isArray(x.holds) && x.holds.length ? `<div class="holdsbox"><p class="muted"><b>Support holds</b> (the end is when the payment reached the app; a death up to 48 hours later is still stopped)</p>${holdsList(x.holds, esc)}</div>` : '');
+const holdsHtml = (x) => (Array.isArray(x.holds) && x.holds.length ? `<div class="holdsbox"><p class="muted"><b>Support holds</b> (the end is when the payment reached the app; a death up to 72 hours later is still stopped)</p>${holdsList(x.holds, esc)}</div>` : '');
 /**
  * The ✗ and ✓ lists on a request card. 2.18.0: problems first (the red box above the green one) on every card, and on a name hold
  * the hold is the first ✗, so it cannot be scrolled past.
@@ -430,7 +430,7 @@ export function reqCard(x, i) {
       <label for="st${i}">Status</label><select id="st${i}">${(x.nameHold ? ['pending', 'disputed'] : x.waitBlock && st !== 'approved' ? ['pending', 'disputed', 'rejected'] : (x.parts || []).length ? ['approved'] : ['pending', 'approved', 'disputed', 'rejected']).map((s) => `<option value="${s}"${s === st ? ' selected' : ''}>${sc(s)}</option>`).join('')}</select>
       ${x.nameHold ? '<p class="msg err lock lockln">Locked: Approved is not possible while the names do not match.</p>' : ''}
       ${x.waitBlock && st !== 'approved' ? '<p class="msg err lock lockln">Locked: Approved is not possible. The death is in the waiting period.</p>' : ''}
-      ${x.holdClash && st !== 'approved' ? '<p class="msg err lock lockln">Hold clash: Approved is refused while support was on hold on the date of death or less than 48 hours before it ended. The app checks again when you save.</p>' : ''}
+      ${x.holdClash && st !== 'approved' ? '<p class="msg err lock lockln">Hold clash: Approved is refused while support was on hold on the date of death or less than 72 hours before it ended. The app checks again when you save.</p>' : ''}
       ${(x.parts || []).length ? '<p class="muted lockln">Part of the money was already paid, so this stays Approved until the final part. To stop further payments, use Stop further payments below.</p>' : ''}
       ${st === 'pending' && x.firstApproval && !x.nameHold ? `<div class="card infocard"><p><b>First approval by ${esc(x.firstApproval.by)}</b>${x.firstApproval.at ? ', ' + esc(fmtWhen(x.firstApproval.at)) : ''}: ${esc(x.firstApproval.reason)}</p>
         <ul class="checks bad il">${(x.firstApproval.warns || []).map((c) => `<li class="no">${esc(c)}</li>`).join('')}</ul>
@@ -444,7 +444,7 @@ export function reqCard(x, i) {
         <label for="cno${i}">Death certificate number</label><input id="cno${i}" autocomplete="off" maxlength="24" value="${esc(fill.cno)}">
         <label class="check"><input type="checkbox" id="sc${i}"><span>I checked with the member (needed if a note about the age or the ID number shows)</span></label>
         <label for="rs${i}">Why approve with the warnings above (needed if any show; then a second full admin approves too)</label><input id="rs${i}" maxlength="200">
-        <p class="muted">Never approved: support on hold on the date of death or less than 48 hours before the hold ended, a death before the person was listed, in the waiting period or before the group went live, or the joining fee not paid.</p>` : ''}
+        <p class="muted">Never approved: support on hold on the date of death or less than 72 hours before the hold ended, a death before the person was listed, in the waiting period or before the group went live, or the joining fee not paid.</p>` : ''}
       ${st === 'approved' ? payoutPanel(x, i) + `<button class="btn alt" type="button" data-notice="${i}">Make a death notice picture</button>` : ''}
     </div>
     <label for="nt${i}">Note (optional)</label><input id="nt${i}">

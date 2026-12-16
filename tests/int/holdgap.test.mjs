@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
-// 2.23.0: a death while support was on hold, or less than 48 hours after it ended, is a hard stop. Confirming a payment keeps the
-// hold (ended when the payment reached the app), reporting the death marks a Hold clash at once, approval is refused, and the
-// super admin's rebuild adds past holds from the activity log once. All data is made up.
+// 2.23.0: a death while support was on hold, or less than 72 hours after it ended (2.24.0; 48 hours in 2.23.0), is a hard stop.
+// Confirming a payment keeps the hold (ended when the payment reached the app), reporting the death marks a Hold clash at once,
+// approval is refused, and the super admin's rebuild adds past holds from the activity log once. All data is made up.
 import test from 'node:test';
 import assert from 'node:assert';
 import { client, seed, readDoc, newSid, adminToken, errOf, PDF } from './helpers.mjs';
@@ -31,7 +31,12 @@ test.before(async () => {
     [`${S}/payments/P-0901`]: { no: 'P-0901', bp: 'BP-0002', amount: 75, items: ['L-0003'], paidOn: '2026-12-15', status: 'confirmed', receivedAt: PAID,
       decidedAt: SA('2026-12-16 12:00'), applied: { paid: ['L-0003'], credit: 0, roundup: 0, short: {}, parts: { reg: 0, contrib: 75, ahead: 0, extra: 0 } } },
     [`${S}/log/h1`]: { action: 'Support on hold', details: 'BP-0002: L-0003 not paid in 5 days', at: ON, admin: 'System', email: '' },
-    [`${S}/private/counters`]: { nextBp: 2 },
+    // BP-0003: a hold that ended 4 Dec 09:00 (kept in holds). 72 hours later is 7 Dec 09:00: a death on 7 Dec is stopped, 8 Dec is fine.
+    [`${S}/members/BP-0003`]: member('BP-0003', { calls: { 'L-0003': 'paid' },
+      holds: [{ callId: 'L-0003', since: SA('2026-12-01 10:00'), until: SA('2026-12-04 09:00'), endedBy: 'payment', ref: 'P-0902' }],
+      family: [{ id: 'f1', name: 'Pretend Inside', role: 'dependent', relationship: 'Aunt', addedAt: new Date('2026-10-02'), approved: true },
+        { id: 'f2', name: 'Pretend Outside', role: 'dependent', relationship: 'Uncle', addedAt: new Date('2026-10-02'), approved: true }] }),
+    [`${S}/private/counters`]: { nextBp: 3 },
   });
   const signIn = async (who, email) => { who.asAdmin(await adminToken(email)); await who.call('adminActivate', {}); await who.call('adminAcceptPopia', { sid: SID, agree: true }); };
   await signIn(A, EMAIL.a); await signIn(B, EMAIL.b);
@@ -50,8 +55,18 @@ test('confirming the payment keeps the hold, ended when the payment reached the 
 test('a death during the hold is marked Hold clash when reported, and approval is refused', async () => {
   const r = await A.call('adminReportDeath', { sid: SID, bp: 'BP-0001', personId: 'f1', dateOfDeath: '2026-12-14', claimant: 'Made Up Reporter', consent: true, file: { type: 'application/pdf', data: PDF } });
   const q = await readDoc(`${S}/requests/${r.requestNo}`);
-  assert.deepStrictEqual(q.holdClash.lines, ['SUPPORT WAS ON HOLD on the date of death or less than 48 hours before it ended (L-0003: on hold 12 Dec to 16 Dec 09:08)']);
+  assert.deepStrictEqual(q.holdClash.lines, ['SUPPORT WAS ON HOLD on the date of death or less than 72 hours before it ended (L-0003: on hold 12 Dec to 16 Dec 09:08)']);
   assert.match(await errOf(B.call('adminUpdateRequest', { sid: SID, no: r.requestNo, status: 'approved', phoned: true })), /SUPPORT WAS ON HOLD/);
+});
+
+test('72 hours: a death 3 days after the hold ended (just inside) is a Hold clash; the day after (just outside) is not', async () => {
+  const file = { type: 'application/pdf', data: PDF };
+  const inside = await A.call('adminReportDeath', { sid: SID, bp: 'BP-0003', personId: 'f1', dateOfDeath: '2026-12-07', claimant: 'Made Up Reporter', consent: true, file });
+  const q = await readDoc(`${S}/requests/${inside.requestNo}`);
+  assert.deepStrictEqual(q.holdClash.lines, ['SUPPORT WAS ON HOLD on the date of death or less than 72 hours before it ended (L-0003: on hold 1 Dec to 4 Dec 09:00)']);
+  assert.match(await errOf(B.call('adminUpdateRequest', { sid: SID, no: inside.requestNo, status: 'approved', phoned: true })), /SUPPORT WAS ON HOLD/);
+  const outside = await A.call('adminReportDeath', { sid: SID, bp: 'BP-0003', personId: 'f2', dateOfDeath: '2026-12-08', claimant: 'Made Up Reporter', consent: true, file });
+  assert.ok(!(await readDoc(`${S}/requests/${outside.requestNo}`)).holdClash, '8 Dec: more than 72 hours after, no Hold clash');
 });
 
 test('the rebuild: super admin only, the dry run saves nothing, saving adds the past hold once', async () => {
