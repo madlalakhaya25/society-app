@@ -110,7 +110,11 @@ export const adminUpdateRequest = onCall(async (req) => {
     if (!person) fail('The person is no longer on the family list. Check before approving.');
     const wasApproved = approvedBefore(old);
     const review = rules.requestReview({ member, person, dod: old.dateOfDeath, claimantCell: old.claimantCell, society: reviewSociety(society, old), feePaidAt: await feePaidAt(sid, member) });
+    // 2.23.0: a hold stop found only now (for example a hold rebuilt from the log after the report) is marked on the request first,
+    // so the card shows "Hold clash" from now on. One marked at reporting that no longer applies is cleared below on approval.
+    if (review.hold.length && !old.holdClash) await rRef.update({ holdClash: { lines: review.hold, at: new Date(), by: 'approval' }, holds: rules.holdsShown(member) });
     if (review.stop.length) fail(`This claim cannot be approved: ${review.stop.join('; ')}. If this is wrong, fix the member's record first.`);
+    if (old.holdClash) upd.holdClash = null;
     const first = old.firstApproval || null;
     let fields;
     if (first) {
@@ -156,7 +160,7 @@ export const adminUpdateRequest = onCall(async (req) => {
         const why = String(reason || '').replace(/\s+/g, ' ').trim().slice(0, 200);
         if (why.length < 3) fail(`This claim has ${warnWords(warns.length)}. Write why you approve it anyway; then a different full admin approves it too.`);
         const firstApproval = { by: admin.name, email: admin.email, at: new Date(), reason: why, warns, ...fields };
-        await rRef.update({ firstApproval, phoned: true, updatedAt: FieldValue.serverTimestamp(), ...(note ? { notes: FieldValue.arrayUnion(`${admin.name}: ${String(note).slice(0, 300)}`) } : {}) });
+        await rRef.update({ firstApproval, phoned: true, ...(old.holdClash ? { holdClash: null } : {}), updatedAt: FieldValue.serverTimestamp(), ...(note ? { notes: FieldValue.arrayUnion(`${admin.name}: ${String(note).slice(0, 300)}`) } : {}) });
         await log(sid, admin, 'Support request: first approval', `${no} ${old.bp} ${old.person} · ${warnWords(warns.length)}: ${why}`.slice(0, 500));
         return { ok: true, second: true, warns };
       }
@@ -448,13 +452,17 @@ export async function applyCredit(sid, callId, amount, society = {}, call = null
   return n;
 }
 
-/** Pay a member's open contributions (oldest first) from their credit, inside a member transaction. Returns the call ids paid. */
-export function payOpenFromCredit(m, openCalls, society) {
+/**
+ * Pay a member's open contributions (oldest first) from their credit, inside a member transaction. Returns the call ids paid.
+ * end (2.23.0): how a hold this ends is kept (rules.endHold): { why: 'payment', at: the payment's receivedAt, ref: P-… } while a
+ * payment is confirmed (its own money pays them), { why: 'credit', at: now, ref: K-… } for a credit change; none: credit, now.
+ */
+export function payOpenFromCredit(m, openCalls, society, end = null) {
   const paid = [];
   if (m.status !== 'active' || (rules.feeInUse(society) && !rules.regPaid(m))) return paid; // owes contributions only once registration is paid
   for (const c of openCalls) {
     if (!rules.joinedInTime(m, c)) continue;
-    if (rules.payFromCredit(m, c, Number(society.levy || 0)) > 0) paid.push(c.id); // what is still to pay, after any part payment
+    if (rules.payFromCredit(m, c, Number(society.levy || 0), new Date(), end) > 0) paid.push(c.id); // what is still to pay, after any part payment
   }
   return paid;
 }

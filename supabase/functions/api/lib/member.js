@@ -9,6 +9,7 @@ import * as waiting from './waiting.js';
 import { fmtDay } from './fmt.js';
 import { FieldValue } from './store.js';
 import { onCall, HttpsError, fail, db, env } from './core.js';
+import { log } from './adminauth.js';
 export const MAX_PAY_BYTES = 3 * 1024 * 1024;
 /** What a super admin viewing as a member is told when something would change. */
 export const VIEW_ONLY = 'Viewing as a member is read only. Nothing can be changed.';
@@ -176,7 +177,15 @@ export async function feePaidAt(sid, member) {
   return p ? rules.toMs(p.decidedAt) || Date.parse(String(p.paidOn || '') + 'T12:00:00+02:00') || 0 : 0;
 }
 
-/** The shared death report, used by the member page and by admins reporting for a member. */
+/** Who the activity log names for a hold stop found when a death is reported (2.23.0). */
+const HOLD_CHECK_BY = { name: 'System (hold check)', email: '' };
+
+/**
+ * The shared death report, used by the member page and by admins reporting for a member.
+ * 2.23.0: the hold check runs at once (rules.requestReview: on hold on the date of death, or less than 48 hours before the hold
+ * ended). A request with a hold stop is still received as usual (the member is told nothing new) and carries holdClash from the
+ * start: a red "Hold clash" for the admins, and a line in the activity log. The server checks again at approval, as always.
+ */
 export async function fileDeathRequest(sid, bp, d, keyedBy) {
   {
     const { society, member } = await load(sid, bp, { needPopia: keyedBy === 'Member' });
@@ -212,6 +221,7 @@ export async function fileDeathRequest(sid, bp, d, keyedBy) {
     const renamed = checks_.renamedShortlyBefore(person, dod); if (renamed) review.warn.push(renamed);
     const all = (await db().collection(`societies/${sid}/members`).limit(ledger.LEDGER_MAX).get()).docs.map((x) => x.data());
     review.warn.push(...checks_.listedElsewhere(person.name, bp, all));
+    const holds = rules.holdsShown(member);
     const no = await nextNo(sid, 'nextRequest', 'C-');
     const path = `societies/${sid}/requests/${no}/${no} ${bp}${f.ext}`;
     await env.files.upload(path, f.buf, f.type);
@@ -226,7 +236,11 @@ export async function fileDeathRequest(sid, bp, d, keyedBy) {
         role: person.role, relationship: person.relationship || '', dateOfDeath: dod, claimant, claimantCell,
         loginCell: codes.normCell(member.cell), file: path, certHash, checks: review.warn.join('; '), passed: review.ok.join('; '), status: 'pending',
         keyedBy, receivedAt: FieldValue.serverTimestamp(), ...(bankLetter ? { bankLetter } : {}),
+        // 2.23.0: the member's holds as they are now, for the admins' card, and a hold stop found at once (Hold clash). Admins only:
+        // members never read requests directly, and memberRequests sends none of this, so the member sees the usual "Received".
+        ...(holds.length ? { holds } : {}), ...(review.hold.length ? { holdClash: { lines: review.hold, at: new Date() } } : {}),
       });
+      if (review.hold.length) log(sid, HOLD_CHECK_BY, 'Hold clash at reporting', `${no} ${bp} ${person.name} (died ${dod}): ${review.hold.join('; ')}`, tx);
     });
     return { requestNo: no, person: person.name };
   }

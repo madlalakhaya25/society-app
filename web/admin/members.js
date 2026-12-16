@@ -4,6 +4,7 @@
 // reminders one after another.
 import { db, doc, getDoc, collection, query, where, getDocs } from './backend.js';
 import { esc, fmtDate, R, wa, first, sc, nameCase } from './format.js';
+import { holdsList, memberHolds } from './holds.js';
 import { proofText, factsFrom, editedNote } from './proofread.js';
 import { recordForm } from './record.js';
 import { PZ, S, $, sp, full, superAdmin } from './state.js';
@@ -111,6 +112,15 @@ function undoneHtml(p) {
   if (p.undonePair) return `${who}<br><span class="muted">Undone as a double of ${esc(p.undonePair)}. If it was real money, record a new payment.</span>`;
   return `${who}<br><button class="btn alt" type="button" data-reopen="${esc(p.no)}">Re-open: back to To do</button>`;
 }
+/**
+ * Support holds on the member page (2.23.0), folded: each hold, newest first, with when it ended (when the payment reached the app).
+ * A death on hold or less than 48 hours after a hold ended is never approved; a hold the app lifted itself never counts.
+ */
+function holdsFold(m) {
+  const list = memberHolds(m);
+  if (!list.length) return '';
+  return `<details class="card fold"><summary><h2>Support holds <span class="muted">(${list.length})</span></h2></summary><p class="muted">A death while on hold, or less than 48 hours after a hold ended, is never approved. A hold ends when the payment reached the app. "Lifted by the app" never counts.</p>${holdsList(list, esc, 20)}</details>`;
+}
 /** One support request on the member page, with the name check (2.17.0): on a name hold, or not accepted for the names. */
 function reqLine(r) {
   const named = r.status === 'rejected' && r.rejectedFor === 'name-mismatch';
@@ -210,6 +220,7 @@ export async function memberView(bp) {
   view(`<section>${backFind()}<h1>${esc(m.name)} ${esc(m.surname)}</h1>
     <div class="card">${kv([['BP number', m.bp], ['Cellphone', m.cell], ['Status', sc(m.status)], ['Registration fee', (m.regFee || {}).status === 'paid' ? 'Paid' : (m.status === 'active' && m.regFee && m.regFee.due && m.regFee.due.toMillis && m.regFee.due.toMillis() < Date.now() ? 'Not paid: membership PAUSED until an admin confirms it' : 'Not paid')], ['Joined', fmtDate(m.joinedAt)], ...(m.rejoinedAt ? [['Came back', fmtDate(m.rejoinedAt)]] : []), ...(full() ? [['Credit', Number(m.credit) > 0 ? R(m.credit) + ' (pays the next contribution call)' : 'None']] : []), ['Support', m.onHold ? 'On hold (' + m.onHold.callId + ' not paid)' : 'Normal'], ['Privacy accepted', m.popia ? 'Yes' : 'Not yet']])}
       <a class="btn wa" href="${esc(wa(m.cell, `Sawubona ${first(m.name)}. `))}" target="_blank" rel="noopener">WhatsApp ${esc(first(m.name))}</a></div>
+    ${holdsFold(m)}
     ${m.status !== 'left' ? '<details class="card fold fin" id="rec-fold"><summary><h2>Record a payment</h2></summary><p class="muted">For cash given to you, or a bank payment the member sent you proof of (for example on WhatsApp).</p><div id="rec-box"></div></details>' : ''}
     <div class="fin"><h2 class="sec">Payments</h2><div class="card">${creditPaid(m).map((c) => `<div class="urow"><span><b>${esc(c.id)}</b> &middot; ${R(c.amount)}<br><span class="muted">Paid from credit (money paid ahead)${c.at ? ' · ' + esc(fmtDate(c.at)) : ''}</span></span></div>`).join('')}${pays.length ? pays.sort((a, b) => (a.no < b.no ? 1 : -1)).map((p) => `<div class="urow"><span><b>${esc(p.no)}</b> &middot; ${R(p.amount)}${slipLink(p)}<br><span class="muted">${esc((p.items || []).map((it) => (it === 'REG' ? 'Reg. fee' : it)).join(', '))}</span>${undoneHtml(p)}</span><span class="chip ${p.status === 'confirmed' ? 'ok' : p.status === 'rejected' || p.status === 'undone' ? 'bad' : 'warn'}">${esc(sc(p.status))}</span></div>`).join('') : creditPaid(m).length ? '' : '<p class="muted">No payments yet.</p>'}</div></div>
     <h2 class="sec">Family list (${fam.length})</h2><div class="card">

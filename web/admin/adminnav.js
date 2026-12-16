@@ -78,10 +78,13 @@ export function todoRows(todo, extra, isFull) {
   const seen = (t.payments || []).filter((p) => p.seenOnStatement).length;
   // 2.18.0: how many support requests are on a name hold, for the red "Name hold" label on the Support requests row.
   const held = (t.requests || []).filter((x) => x && x.nameHold).length;
+  // 2.23.0: how many open requests have a hold stop (holdClash), for the red "Hold clash" label.
+  const clash = (t.requests || []).filter((x) => x && x.holdClash && ['pending', 'disputed'].includes(x.status)).length;
   return TODO_ROWS.filter(([, , , fin]) => isFull || !fin).map(([key, label, sub]) => ({
     key, label, n: count[key],
     sub: key === 'payments' ? (seen ? `${seen} already seen in the bank` : '') : key === 'doubles' && !isFull ? 'The same name on two family lists, or twice on one' : sub,
     ...(key === 'requests' && held ? { hold: held } : {}),
+    ...(key === 'requests' && clash ? { clash } : {}),
   }));
 }
 /** Everything waiting, for the bottom-bar number, the tab title and "N things are waiting". */

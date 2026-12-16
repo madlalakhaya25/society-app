@@ -49,6 +49,9 @@ export const adminDecidePayment = onCall(async (req) => {
     }
     const upd = { status: decision, decidedBy: admin.name, decidedByEmail: admin.email, decidedAt: FieldValue.serverTimestamp() };
     if (decision === 'confirmed') {
+      // 2.23.0 (the owner, 16 Dec): a hold this payment ends, ends when the payment REACHED THE APP (receivedAt, set by the server
+      // when it was sent or recorded), not when it is confirmed now and not on the paid date typed on it (that can be backdated).
+      const end = { why: 'payment', at: new Date(rules.whenMs(p.receivedAt) || Date.now()), ref: p.no };
       // Where the money goes: items paid in full (R5 either way counts), part payments kept towards an item, extra as credit.
       const already = [...(rules.regPaid(member) ? ['REG'] : []), ...Object.keys(member.calls || {})];
       const a = rules.allocate({ amount: p.amount, items: p.items, regFee: society.regFee, levy: society.levy, callAmounts, part: member.part || {}, paid: already });
@@ -74,9 +77,10 @@ export const adminDecidePayment = onCall(async (req) => {
         member.credit = Number(member.credit || 0) + a.credit;
         member.creditLog = (member.creditLog || []).concat([{ amount: a.credit, reason, ref: p.no, by: admin.name, at: new Date() }]).slice(-20);
         // Money paid ahead pays any contribution that is already open (oldest first), as if it had been there when it opened.
-        payOpenFromCredit(member, openCalls, society);
+        payOpenFromCredit(member, openCalls, society, end);
       }
-      if (member.onHold && (member.calls || {})[member.onHold.callId]) delete member.onHold;
+      // 2.23.0: the hold ends when this payment reached the app (end.at), not now, and is kept in member.holds (rules.endHold).
+      if (rules.holdPaid(member)) rules.endHold(member, end.why, end.at, end.ref);
       thanks = rules.thanksLink(society.name || 'The society', member, { ...p, applied });
     }
     tx.update(pRef, upd);

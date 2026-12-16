@@ -10,6 +10,7 @@ import { planFor, defaultItems, quickSteps } from './money.js';
 import { listNameParts, nameCase } from './names.js';
 import { waitOn, waitFor, waitStop, mainEntry, WAIT_DAYS } from './waiting.js';
 import { meTrouble, linkPlan, outReason } from './saved.js';
+import { holdState } from './holdtext.js';
 // An amount for a sentence that already says "R{amount}": "1 500" (the same format as everywhere, rand in fmt.js).
 const num = (n) => rand(n).replace('R', '');
 
@@ -284,6 +285,17 @@ function aheadLine(s) {
       : t('You have R{amount} paid ahead for your next contribution.', { amount: num(s.credit) });
 }
 /**
+ * What the member is told about a support hold (2.23.0, holdtext.js): not paid yet; paid and waiting for a check, with the day
+ * support is back; or paid, and the 48-hour gap is not over yet. '' when there is nothing to say.
+ */
+function holdLine(payments) {
+  const h = holdState(ME, payments, msOf);
+  if (!h) return '';
+  if (h.kind === 'unpaid') return t('Your family’s support is on hold because a contribution is not paid yet. Pay it to switch your support back on. There is a 48-hour gap: if your payment reaches us on a Monday, support is back from Thursday.');
+  return h.kind === 'sent' ? t('We have your payment. Once it is checked, your family’s support is back from {date}. There is a 48-hour gap after a payment reaches us. A death before then cannot be supported.', { date: shortDay(h.from) })
+    : t('Thank you for paying. Your family’s support is back from {date}. There is a 48-hour gap after a payment reaches us. A death before then cannot be supported.', { date: shortDay(h.from) });
+}
+/**
  * The one status card at the top of Home (2.11.0). It replaces the Pay-now box, the "Contributions: N to pay" row, the number on
  * the Pay tile and the Pay-ahead box. It always tells the truth about the waiting list, a paused membership, support on hold and
  * when support starts, and says a sent payment arrived (so it is not sent again).
@@ -291,8 +303,7 @@ function aheadLine(s) {
 function homeCard(s) {
   const payLine = payStatLine(s.payments);
   if (ME.status === 'waiting') return `<p class="st wait">${esc(t('You are on the waiting list. An admin will let you know when a place opens.'))}</p>`;
-  const holdTxt = !s.hold ? '' : s.pending.has(ME.onHold.callId) ? t('Your family’s support is on hold. It switches back on when an admin confirms your payment.')
-    : t('Your family’s support is on hold because a contribution is not paid yet. Pay it to switch your support back on.');
+  const holdTxt = holdLine(s.payments);
   const pausedTxt = !s.paused ? '' : t('Your membership is paused.') + ' ' + (s.pending.has('REG')
     ? t('Thank you, your registration fee is being checked. An admin will reactivate you once it is confirmed.')
     : t('The registration fee was due by {date}. An admin will reactivate you once it is checked.', { date: shortDay(ME.regFee.due) }));
@@ -520,9 +531,9 @@ $('b-popia').onclick = async () => {
 /* ---------- My family ---------- */
 function renderFamily() {
   $('fam-who').textContent = `${ME.bp} · ${mask(ME.name + ' ' + ME.surname)}`;
-  const hold = ME.onHold && ME.onHold.since;
+  const hold = holdLine((ACCT && ACCT.payments) || []); // 2.23.0: with the 48-hour gap
   $('fam-hold').classList.toggle('hide', !hold);
-  if (hold) $('fam-hold').textContent = 'Your family’s support is on hold because a contribution is not paid yet. Pay it to switch your support back on.';
+  if (hold) $('fam-hold').textContent = hold;
   const people = [{ name: `${ME.name} ${ME.surname}`, role: 'Main member' }].concat(ME.family || []);
   const liveN = (ME.family || []).filter((p) => !p.deceasedAt).length, left = Math.max(0, 14 - liveN);
   const fc = $('fam-count');
@@ -785,10 +796,11 @@ async function renderPay() {
     $('pay-none').classList.toggle('hide', OWED.length > 0 || canAhead);
     $('pay-oweh').classList.toggle('hide', !OWED.length);
     $('pay-mine').innerHTML = paymentsBox(historyList());
-    // On hold: say so here too. If the payment for it is already sent, support comes back when an admin confirms it.
-    const hold = ME.onHold && ME.onHold.since;
+    // On hold: say so here too. 2.23.0: support is back 48 hours after the payment reached us (from the next day), not when an
+    // admin checks it; once paid, the day it is back shows until then.
+    const hold = holdLine(ACCT.payments);
     $('pay-hold').classList.toggle('hide', !hold);
-    if (hold) $('pay-hold').textContent = pending.has(ME.onHold.callId) ? t('Your family’s support is on hold. It switches back on when an admin confirms your payment.') : t('Your family’s support is on hold because a contribution is not paid yet. Pay it to switch your support back on.');
+    if (hold) $('pay-hold').textContent = hold;
     // Good news in the green "done" box, what is waiting in the gold box (2.14.0).
     $('pay-other').innerHTML = ((ME.regFee || {}).status === 'paid' ? '<p class="msg ok">Already paid: Registration fee.</p>' : '')
       + (pendNos.length ? `<p class="msg note">Waiting for an admin to check: ${esc(pendNos.map((n) => n.replace('-', '-\u2060')).join(', '))}.</p>` : '');
