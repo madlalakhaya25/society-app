@@ -51,7 +51,7 @@ function paintRows() {
   const box = $('todorows'); if (!box) return;
   const rows = rowsNow(), n = waitingCount(rows), next = nextList(rows);
   $('todowait').textContent = `${todayWords()} · ${n ? `${n} ${n === 1 ? 'thing is' : 'things are'} waiting` : 'nothing is waiting'}`;
-  const row = (r) => `<button type="button" data-go="todo" data-tab="${r.key}"><span class="tic" aria-hidden="true"><svg class="i"><use href="#${ICON[r.key]}"/></svg></span><span class="tl">${esc(r.label)}${r.sub || r.hold ? `<small>${r.hold ? `<span class="pill">Name hold${r.hold > 1 ? ` (${r.hold})` : ''}</span> ` : ''}${esc(r.sub || '')}</small>` : ''}</span><span class="badge">${r.n}</span></button>`;
+  const row = (r) => `<button type="button" data-go="todo" data-tab="${r.key}"><span class="tic" aria-hidden="true"><svg class="i"><use href="#${ICON[r.key]}"/></svg></span><span class="tl">${esc(r.label)}${r.sub || r.hold || r.clash ? `<small>${r.clash ? `<span class="pill">Hold clash${r.clash > 1 ? ` (${r.clash})` : ''}</span> ` : ''}${r.hold ? `<span class="pill">Name hold${r.hold > 1 ? ` (${r.hold})` : ''}</span> ` : ''}${esc(r.sub || '')}</small>` : ''}</span><span class="badge">${r.n}</span></button>`;
   const a = (S.extra && S.extra.alerts) || null;
   box.innerHTML = `${guardHtml()}
     ${next ? `<button class="btn" type="button" data-go="todo" data-tab="${next}">Start with the next one ›</button>` : `<div class="card alldone"><span class="adk">${icon('celebrate')}</span><div><b>All done for today</b><p class="muted" style="margin:4px 0 0">Nothing is waiting. Thank you, ${esc(first(S.me.name))}.</p></div></div>`}
@@ -109,7 +109,7 @@ function supportHtml(list) {
   const row = ({ x, i }, g) => {
     const k = 'r:' + x.no, card = i < list.length ? reqCard(x, i) : doneReqCard(x);
     return `<details class="acc req" data-fold="${esc(k)}"${isOpen(k, false) ? ' open' : ''}><summary><span class="srq"><span class="srqh"><b>${esc(x.no)}</b> · ${esc(nameCase(x.person))}</span>
-      <small class="srqs">${PILL[g.key] || `<span class="chip">${esc(g.label)}</span>`} <span>${esc(x.bp)}</span></small></span></summary>${card}</details>`;
+      <small class="srqs">${x.holdClash && ['pending', 'disputed'].includes(x.status) ? '<span class="pill">Hold clash</span> ' : ''}${PILL[g.key] || `<span class="chip">${esc(g.label)}</span>`} <span>${esc(x.bp)}</span></small></span></summary>${card}</details>`;
   };
   return (list.length ? '' : empty()) + groups.map((g) => {
     const k = 'g:' + g.key;

@@ -18,6 +18,7 @@ import { saveProof } from './adminpay.js';
 import { signViewToken, VIEW_MINUTES } from './signin.js';
 import * as waiting from './waiting.js';
 import { markAlsoListed } from './adminfamily.js';
+import * as holds from './holds.js';
 
 /** The calling admin, who must be a super admin. */
 export async function asSuper(req, sid) {
@@ -242,4 +243,77 @@ export const adminFixAsked = onCall(async (req) => {
   const start = waiting.waitOn(society);
   const marked = start ? await markOpenRequests(sid, start) : 0;
   return { ok: true, name, counted, before, marked };
+});
+
+/* ---------------- 2.23.0: rebuild the past support holds from the activity log (one-off, re-runnable) ---------------- */
+
+/** Every row of one read, or a clear refusal when a read came back full (rows would be left out). */
+async function allRows(q, what) {
+  const docs = (await q.limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data());
+  if (docs.length >= ledger.LEDGER_MAX) fail(`Too many ${what} to rebuild the holds in one go (${docs.length}). Ask a developer.`);
+  return docs;
+}
+
+/**
+ * Super admins only, a one-off after 2.23.0 is deployed (it can be run again: nothing is added twice). Before 2.23.0 a hold that
+ * ended was deleted, so the 48-hour rule could not see it; the activity log still has each start ('Support on hold') and each hold
+ * the app lifted ('Support hold lifted'). For every member this works out her past holds (holds.pastHolds: ended by the confirmed
+ * payment that paid that contribution, at the time that payment reached the app; by credit; or lifted by the app, kept void) and
+ * adds the ones not yet in member.holds. Then the open support requests (waiting for a check or disputed, never approved) are
+ * checked again: one whose death falls in a hold or less than 48 hours after it is marked holdClash (and the mark is taken off one
+ * that no longer has a hold stop). Approved, paid and closed requests are never touched; how many of them would clash is counted.
+ * dryRun: counts only, nothing saved. Logged ("Past holds rebuilt"). Claude (the robot) cannot use it.
+ * Returns { ok, dryRun, members (members with holds to add), found, already, current, added, void, unsure, flagged, cleared,
+ * approvedClash }.
+ */
+export const adminRebuildHolds = onCall(async (req) => {
+  const { sid, dryRun } = req.data || {};
+  const { admin } = await asSuper(req, sid);
+  const S = `societies/${sid}`;
+  const [startRows, liftRows, pays, members] = await Promise.all([
+    allRows(db().collection(`${S}/log`).where('action', '==', 'Support on hold'), 'hold lines in the log'),
+    allRows(db().collection(`${S}/log`).where('action', '==', 'Support hold lifted'), 'lifted lines in the log'),
+    allRows(db().collection(`${S}/payments`).where('status', '==', 'confirmed'), 'confirmed payments'),
+    allRows(db().collection(`${S}/members`), 'members'),
+  ]);
+  const by = (list, f) => { const o = {}; for (const x of list) { const v = x && f(x); if (v) (o[v.bp] = o[v.bp] || []).push({ ...v, at: x.at }); } return o; };
+  const starts = by(startRows, (x) => holds.startOf(x.details)), lifts = by(liftRows, (x) => holds.liftOf(x.details));
+  const paysOf = {}; for (const p of pays) (paysOf[p.bp] = paysOf[p.bp] || []).push(p);
+  const plan = (m) => holds.pastHolds(m, starts[m.bp] || [], lifts[m.bp] || [], paysOf[m.bp] || []);
+  const each = members.filter((m) => m && starts[m.bp]).map((m) => ({ m, r: plan(m) }));
+  const counts = holds.sumCounts(each.map((x) => x.r.counts));
+  const touched = each.filter((x) => x.r.add.length);
+  // The members as they will be, for checking the open requests (saved below, or only worked out in a dry run).
+  const after = Object.fromEntries(members.map((m) => [m.bp, m]));
+  if (!dryRun) {
+    for (const { m: m0 } of touched) {
+      await withMember(sid, m0.bp, async (m) => {
+        const r = plan(m); // again on the record as it is now, in the transaction
+        if (r.add.length) m.holds = holds.withPastHolds(m, r.add);
+        after[m.bp] = { ...m };
+      });
+    }
+  } else {
+    for (const { m, r } of touched) after[m.bp] = { ...m, holds: holds.withPastHolds(m, r.add) };
+  }
+  // The support requests: open ones are marked or cleared; approved or finished ones are only counted.
+  const reqs = await allRows(db().collection(`${S}/requests`), 'support requests');
+  let flagged = 0, cleared = 0, approvedClash = 0;
+  for (const r of reqs) {
+    const m = after[r.bp];
+    if (!r || !r.no || !m || !/^\d{4}-\d\d-\d\d$/.test(String(r.dateOfDeath || ''))) continue;
+    const lines = rules.holdStops(m, r.dateOfDeath);
+    const open = ['pending', 'disputed'].includes(r.status) && !r.approvedAt && !r.callId;
+    if (!open) { if (lines.length && r.status !== 'rejected') approvedClash++; continue; }
+    if (lines.length && !r.holdClash) flagged++;
+    if (!lines.length && r.holdClash) cleared++;
+    if (dryRun || (!lines.length && !r.holdClash)) continue;
+    await db().doc(`${S}/requests/${r.no}`).update({ holdClash: lines.length ? { lines, at: new Date(), by: 'rebuild' } : null, holds: rules.holdsShown(m) });
+    if (lines.length && !r.holdClash) await log(sid, admin, 'Hold clash found by the rebuild', `${r.no} ${r.bp} (died ${r.dateOfDeath}): ${lines.join('; ')}`);
+  }
+  const out = { ok: true, dryRun: !!dryRun, members: touched.length, ...counts, flagged, cleared, approvedClash };
+  if (!dryRun) {
+    await log(sid, admin, 'Past holds rebuilt', `${counts.added} past holds added for ${touched.length} members (${counts.void} lifted by the app, so they never stop a death); ${counts.found} found in the log, ${counts.already} already kept, ${counts.current} still on hold, ${counts.unsure} with no end found (check by hand). Open requests with a hold clash: ${flagged} new, ${cleared} cleared. Approved or paid requests that would clash: ${approvedClash} (not changed).`);
+  }
+  return out;
 });

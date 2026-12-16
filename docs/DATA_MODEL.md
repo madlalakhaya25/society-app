@@ -49,7 +49,8 @@ societies/{sid}                      Society profile and settings (name, cap, fe
 | regFee | map | `{ status: 'paid' \| 'unpaid' \| 'checking', paymentNo, paidAt }` |
 | family | array (max 14) | `{ id, name, surname, role: 'next-of-kin' \| 'dependent', relationship, cell?, addedAt, approved, deceasedAt? }` One entry per person (2.19.0): a merge keeps the next of kin with the earlier `addedAt` (its own in `addedAtWas`) and lists the removed entry in `merged`. |
 | popia | map | `{ version, acceptedAt }` |
-| onHold | map | `{ since, callId }` when a contribution is unpaid after 5 days (`rules.PAY_DAYS`; 48 hours before 2.16.0) |
+| onHold | map | `{ since, callId }` when a contribution is unpaid after 5 days (`rules.PAY_DAYS`; 48 hours before 2.16.0) . Since 2.23.0 also `also: [callId]` (an undone payment made another contribution owed again while on hold: one hold, from the earlier start, ending when all are paid) and `again: [{ ref, at, was }]` (the undone payments that put it back on). |
+| holds | array | 2.23.0: every hold that ended, oldest first: `{ callId, since, until, endedBy: 'payment' \| 'credit' \| 'joined-late' \| 'not-due', ref, also?, again?, void?, rebuilt? }`. Written only by `rules.endHold`. `until` is when the payment reached the app (`payments.receivedAt`) or the credit was applied, never before `since`. `void: true` for holds the app lifted itself (never a stop). `rebuilt: true` for holds worked out from the activity log by `adminRebuildHolds`. A death from the SA day of `since` to the SA day of `until` + 48 hours (`rules.HOLD_GAP_HOURS`) is a hard stop. An undone payment takes its record out again (`rules.holdBack`). |
 | fullyActive | bool | derived: active + registration fee paid + family list registered |
 
 Why the family list is inside the member document: a member lookup is then a single read
@@ -136,6 +137,8 @@ git. With no hash set, robot access is off. The local test stack (only) accepts 
 | Field | Type | Meaning |
 |---|---|---|
 | payments.robotRead | map | What Claude read from the proof: `{ amount?, date?, reference?, payer?, confidence: 'high' \| 'medium' \| 'low', notes, at, robot, by }`. Only for a payment waiting for a check, with a proof. The card shows it and marks in red an amount or BP reference that differs from what was captured. |
+| requests.holdClash | map or null | 2.23.0: `{ lines, at, by? }`, the hold lines (`rules.holdStops`) found when the death was reported, at approval (`by: 'approval'`) or by the rebuild (`by: 'rebuild'`). Admins only (not in `memberRequestView`); a hard stop the server checks again at approval, cleared there when it no longer applies. |
+| requests.holds | array | 2.23.0: the member's holds when reported (`rules.holdsShown`), for the request card. |
 | requests.robotRead | map | What Claude read from the death certificate: `{ names?, surname?, certNo?, dateOfDeath?, idLast4?, idHash?, idOnMember?, confidence, notes, at, robot, by }`. The full ID number is never kept: `idHash` is SHA-256 of `<sid>\|<ID>`, the same as `requests.idHash` when approving, so the form can say whether the ID typed (or the first approval's) is the one read; `idOnMember` (`same` \| `different`) when the deceased is a main member with an ID on file. Open requests only (pending, disputed). |
 | doubleChecks.robotNote | map | Claude's note on a pair: `{ text (up to 400 characters), verdict: 'same-money' \| 'both-real' \| 'unsure', at, robot, by }`. Advice only: a record with no `decision` leaves the pair open and frees no payment (`confirmgate.decided` reads `decision: 'both-real'` only). Kept when an admin then decides the pair. |
 

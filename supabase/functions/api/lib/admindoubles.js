@@ -173,8 +173,10 @@ export async function undoDry(sid, society, no, { chain = null, calls = null } =
   const others = before ? f.others.map((q) => (before.undone.includes(q.no) ? { ...q, status: 'undone' } : q)) : f.others;
   const u = rules.undoPlan(m, f.p0, f.calls, society.levy, others);
   if (u.error) fail(u.error);
-  if (chain) chain[f.p0.bp] = { m: setUndone({ ...m }, u), undone: [...((before && before.undone) || []), no] };
-  return { ok: true, no, bp: f.p0.bp, amount: Number(f.p0.amount), took: u.took, credit: u.credit, owes: u.unpay, kept: u.kept };
+  // 2.23.0: which holds would be on again (rules.holdBack), worked out on a copy.
+  const after = setUndone({ ...m, ...(m.onHold ? { onHold: { ...m.onHold } } : {}) }, u), holdsBack = rules.holdBack(after, u.unpay, no).map((h) => h.callId);
+  if (chain) chain[f.p0.bp] = { m: after, undone: [...((before && before.undone) || []), no] };
+  return { ok: true, no, bp: f.p0.bp, amount: Number(f.p0.amount), took: u.took, credit: u.credit, owes: u.unpay, kept: u.kept, ...(holdsBack.length ? { holdsBack } : {}) };
 }
 
 /** The member's record after an undo (rules.undoPlan): contributions, credit, and the part payments that count again (2.22.4). */
@@ -215,6 +217,10 @@ export async function undoPayment(sid, admin, society, { no, reason, pair, file,
     if (u.error) fail(p.status === 'undone' ? 'Another admin already undid this payment.' : u.error);
     const at = new Date();
     setUndone(m, u);
+    // 2.23.0: a hold that ended because this money paid a contribution did not really end: it is on again from when it began, and
+    // its record leaves the hold history (rules.holdBack), so a death in that time is still stopped.
+    const holdsBack = rules.holdBack(m, u.unpay, no, at);
+    for (const h of holdsBack) log(sid, admin, 'Support on hold again', `${p.bp}: ${h.callId} owed again after ${no} was undone; on hold since ${rules.saShort(h.since.getTime(), true)}`, tx);
     const notes = u.back.map((id) => ({ amount: u.backAmount[id], reason: `${id} owed again: it was paid from ${no}, now undone`, ref: no, by: admin.name, at }));
     if (u.took) notes.push({ amount: -u.took, reason: `Undone: ${no} (${why})`.slice(0, 120), ref: no, by: admin.name, at });
     m.creditLog = (m.creditLog || []).concat(notes).slice(-20);
@@ -365,7 +371,7 @@ export const adminCreditDecide = onCall(async (req) => {
     if (k.amount < 0 && open.some((c) => owesOpen(m, c, society))) fail('This member owes an open contribution: credit pays it by itself, so it cannot be taken off now.');
     m.credit = Number(m.credit || 0) + k.amount;
     m.creditLog = (m.creditLog || []).concat([{ amount: k.amount, reason: k.reason, ref: k.ref || undefined, by: `${k.recordedBy}, confirmed by ${admin.name}`, at: new Date() }]).slice(-20);
-    const paid = k.amount > 0 ? payOpenFromCredit(m, open, society) : [];
+    const paid = k.amount > 0 ? payOpenFromCredit(m, open, society, { why: 'credit', at: new Date(), ref: no }) : []; // a hold it ends is kept (2.23.0)
     log(sid, admin, k.amount < 0 ? 'Took credit off' : 'Added credit', `${no} ${k.bp} R${Math.abs(k.amount)}: ${k.reason}${k.ref ? ' (' + k.ref + ')' : ''}, asked by ${k.recordedBy}${paid.length ? ' · used for ' + paid.join(', ') : ''}`, tx);
     return paid;
   });

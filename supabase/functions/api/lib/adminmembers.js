@@ -330,7 +330,7 @@ async function applyHolds(sid, now = Date.now()) {
     await withMember(sid, m0.bp, async (m, tx) => {
       if (!m.onHold || !byId[m.onHold.callId] || rules.joinedInTime(m, byId[m.onHold.callId])) return;
       log(sid, SYSTEM, 'Support hold lifted', `${m.bp}: joined after ${m.onHold.callId} was due, so does not owe it`, tx);
-      delete m.onHold;
+      rules.endHold(m, 'joined-late', new Date(now)); // 2.23.0: kept, marked void (the app's own correction never stops a death)
     });
   }
   // A hold for an open contribution that is not due yet, now that members have 5 days (2.16.0), is lifted, unless something
@@ -340,7 +340,7 @@ async function applyHolds(sid, now = Date.now()) {
       if (!rules.holdEndsEarly(m, calls, now, society)) return;
       const c = byId[m.onHold.callId];
       log(sid, SYSTEM, 'Support hold lifted', `${m.bp}: Payment time is now ${rules.PAY_DAYS} days, so ${c.id} is not due until ${saDay(rules.callDue(c))}`, tx);
-      delete m.onHold;
+      rules.endHold(m, 'not-due', new Date(now)); // 2.23.0: kept, marked void (the app's own correction never stops a death)
     });
   }
   let n = 0;

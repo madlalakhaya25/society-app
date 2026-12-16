@@ -406,10 +406,10 @@ function creditNeed(member, call, levy = 0) {
  * Pay one contribution from the member's credit when the credit covers what is still to pay (creditNeed). Changes member:
  * credit goes down by that amount (logged as "Used for L-…", which the money pages read), the contribution is marked 'credit',
  * a part payment towards it is cleared and kept in partBeforeCredit (so an undo gives back only what credit paid, and the part
- * counts again), and a hold for it is lifted. Returns the rand used, or 0 when it was not paid (already paid or credit too low).
+ * counts again), and a hold for it ends (endHold, kept in member.holds; end: how, when and by what, 2.23.0). Returns the rand used, or 0 when it was not paid (already paid or credit too low).
  * Who owes it (active, joining fee paid, joined in time) is checked by the caller.
  */
-function payFromCredit(member, call, levy = 0, at = new Date()) {
+function payFromCredit(member, call, levy = 0, at = new Date(), end = null) {
   if ((member.calls || {})[call.id] || !(Number(call.amount || levy || 0) > 0)) return 0;
   const need = creditNeed(member, call, levy);
   if (!(need > 0) || !(Number(member.credit || 0) >= need - 0.005)) return 0;
@@ -422,7 +422,12 @@ function payFromCredit(member, call, levy = 0, at = new Date()) {
     if (Object.keys(rest).length) member.part = rest; else delete member.part;
     member.partBeforeCredit = { ...(member.partBeforeCredit || {}), [call.id]: r2(had) };
   }
-  if (member.onHold && member.onHold.callId === call.id) delete member.onHold;
+  // 2.23.0: the hold ends and is kept (endHold): when the credit was applied, or, when this credit came with a payment that is
+  // being confirmed (end: { why: 'payment', at: its receivedAt, ref }), when that payment reached the app.
+  if (member.onHold && holdIds(member.onHold).includes(String(call.id)) && holdPaid(member)) {
+    const e = end || {};
+    endHold(member, e.why || 'credit', e.at || at, e.ref || '');
+  }
   return need;
 }
 
@@ -641,6 +646,8 @@ function requestChecks(a) { return requestReview(a).warn; }
  * stop (2.7.0): the warnings no admin can approve past (also in warn): support on hold on the date of death, a death before the
  * person was on the list or before the group went live, and the joining fee not paid. Every other warning needs two admins.
  * 2.21.0: also a death in the waiting period (waitReview), once the society's start date is set.
+ * 2.23.0: support on hold means any hold in the member's history too, up to HOLD_GAP_HOURS after it ended (holdStops); those stops
+ * are also returned on their own as hold.
  */
 function requestReview({ member, person, dod, claimantCell, society = {}, feePaidAt = 0, now = Date.now() }) {
   const warn = [], ok = [], stop = [];
@@ -675,8 +682,11 @@ function requestReview({ member, person, dod, claimantCell, society = {}, feePai
   const daysLate = Math.floor((now - dodT) / DAY);
   if (daysLate > 90) warn.push(`Reported ${daysLate} days after the death (more than 90)`); else if (daysLate >= 0) ok.push(`Reported ${daysLate} day${daysLate === 1 ? '' : 's'} after the death`);
   if (person.role !== 'Main member' && claimantCell !== normCell(member.cell)) warn.push('Claimant cellphone differs from login cellphone');
-  if (member.onHold && member.onHold.since && toMs(member.onHold.since) <= dodT + DAY) no(`SUPPORT WAS ON HOLD on the date of death (${member.onHold.callId || 'unpaid contribution'})`);
-  return { warn, ok, stop };
+  // 2.23.0 (the owner, 16 Dec): a hold that has ended counts too, up to 48 hours after the money reached the app (holdStops).
+  // hold: these stops on their own, so a report that has one is marked at once (fileDeathRequest: "Hold clash").
+  const hold = holdStops(member, dod, now);
+  hold.forEach(no);
+  return { warn, ok, stop, hold };
 }
 
 // The name check itself (certNameCheck, similarName) is in names.js since 2.18.0: the admin and member sites keep a copy of it.
@@ -990,6 +1000,147 @@ function missedWhileAway(member, calls, society = {}) {
     .sort((a, b) => (toMs(a.openedAt) - toMs(b.openedAt)) || String(a.id).localeCompare(String(b.id)));
 }
 
+/* ---------------- 2.23.0: every support hold is kept, and the 48-hour gap after it ---------------- */
+
+/**
+ * The owner's decision of 16 Dec 2026: a death while support was on hold, or on any day up to HOLD_GAP_HOURS after the hold ended,
+ * is a hard stop (requestReview: no admin can approve past it). The one place the number is set. "A clear gap between the last hold
+ * and the date of death, so there is nothing to investigate about timelines."
+ */
+const HOLD_GAP_HOURS = 48;
+const HOLD_GAP_MS = HOLD_GAP_HOURS * 36e5;
+
+/**
+ * How a hold ended (member.holds[].endedBy). 'payment' and 'credit' are real ends. The other two are the app correcting itself
+ * (adminmembers.js applyHolds): the member joined after the contribution was due, or the contribution was not due yet once
+ * members had 5 days (2.16.0). Those holds should never have been on, so they are kept marked void and never stop a death.
+ */
+const HOLD_ENDS = ['payment', 'credit', 'joined-late', 'not-due'];
+const VOID_ENDS = ['joined-late', 'not-due'];
+
+/** The contributions a hold is for: its own, and any put back on it after an undo (holdBack: also). */
+const holdIds = (h) => (h ? [h.callId, ...(Array.isArray(h.also) ? h.also : [])].filter(Boolean).map(String) : []);
+/** Is every contribution the member's current hold is for paid now (so the hold ends)? */
+function holdPaid(member) {
+  const h = member && member.onHold, paid = (member && member.calls) || {};
+  return !!h && holdIds(h).length > 0 && holdIds(h).every((id) => paid[id]);
+}
+
+/**
+ * End the member's current hold and keep it in member.holds (2.23.0). Every place a hold ends uses this, so no hold is ever lost.
+ *   why: one of HOLD_ENDS   ref: the payment (P-…) or credit change (K-…) that ended it, or ''
+ *   at:  when it ended. For a payment, when the payment REACHED THE APP (its receivedAt, set by the server), never when an admin
+ *        confirmed it (that can be days later) and never the date the member typed on the slip (that can be backdated). For credit,
+ *        when the credit was applied. Never before the hold began.
+ * Changes member: onHold is gone, and { callId, since, until, endedBy, ref, void? } is added to holds (all of them are kept: a
+ * few small objects for each member). Returns that record, or null when there was no hold.
+ */
+function endHold(member, why, at, ref = '') {
+  const h = member && member.onHold;
+  if (!h) return null;
+  const since = whenMs(h.since), end = whenMs(at) || Date.now();
+  const rec = { callId: String(h.callId || ''), since: since ? new Date(since) : null, until: new Date(Math.max(end, since || 0)), endedBy: HOLD_ENDS.includes(why) ? why : 'payment', ref: String(ref || '') };
+  if (Array.isArray(h.also) && h.also.length) rec.also = h.also.slice();
+  if (Array.isArray(h.again) && h.again.length) rec.again = h.again.slice(-5);
+  if (VOID_ENDS.includes(why)) rec.void = true;
+  member.holds = (Array.isArray(member.holds) ? member.holds : []).concat([rec]);
+  delete member.onHold;
+  return rec;
+}
+
+/**
+ * A payment was undone (2.23.0), so the contributions it paid are owed again (owedAgain, from rules.undoPlan's unpay). A hold that
+ * ended because they were paid did not really end: its record is taken out of member.holds and the member is on hold again from
+ * when that hold first began (onHold.since as it was), so the history never says the hold ended at money that does not count. If
+ * the member is already on hold for another contribution, it stays one hold, from the earlier of the two starts, for both (also).
+ * A void hold (lifted by the app) is never put back. Returns [{ callId, since }] for the log. Changes member.
+ */
+function holdBack(member, owedAgain, ref, at = new Date()) {
+  const back = [];
+  for (const id of owedAgain || []) {
+    const list = Array.isArray(member.holds) ? member.holds : [];
+    let k = -1;
+    for (let j = list.length - 1; j >= 0; j--) if (list[j] && !list[j].void && holdIds(list[j]).includes(String(id))) { k = j; break; }
+    if (k < 0) continue;
+    const h = list[k];
+    const rest = list.filter((_, j) => j !== k);
+    if (rest.length) member.holds = rest; else delete member.holds;
+    const since = new Date(whenMs(h.since) || whenMs(at) || Date.now());
+    const again = (Array.isArray(h.again) ? h.again : []).concat([{ ref: String(ref || ''), at, was: h.until || null }]).slice(-5);
+    const ids = holdIds(h);
+    if (!member.onHold) {
+      member.onHold = { since, callId: h.callId, ...(ids.length > 1 ? { also: ids.slice(1) } : {}), again };
+    } else {
+      const cur = member.onHold;
+      if (!whenMs(cur.since) || since.getTime() < whenMs(cur.since)) cur.since = since;
+      const also = [...new Set([...(cur.also || []), ...ids])].filter((x) => x !== cur.callId);
+      if (also.length) cur.also = also;
+      cur.again = (Array.isArray(cur.again) ? cur.again : []).concat(again).slice(-5);
+    }
+    back.push({ callId: h.callId, since });
+  }
+  return back;
+}
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** "12 Dec", or "16 Dec 09:08" with the time, in South African time (UTC+2), with the year when it is not `year`. */
+function saShort(ms, time = false, year = 0) {
+  const d = new Date(ms + 2 * 36e5), hm = (n) => String(n).padStart(2, '0');
+  return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}${year && d.getUTCFullYear() !== year ? ' ' + d.getUTCFullYear() : ''}${time ? ` ${hm(d.getUTCHours())}:${hm(d.getUTCMinutes())}` : ''}`;
+}
+
+/**
+ * The first date of death a hold stops: the South African day it began (yyyy-mm-dd). The owner, 16 Dec 2026: "as long as the
+ * member is fully active, it's fine; the death is blocked from the minute a person is placed on hold." A date of death has no time,
+ * so a death dated on the day the hold began is stopped (as a person added on the day they died is never approved); a death the
+ * day before is not, even while the hold is still on. Until 2.23.0 a hold put on up to noon the next day also stopped it.
+ */
+function holdFrom(sinceMs) {
+  return saDay(sinceMs);
+}
+
+/**
+ * The days a past hold stops a death: from the first date it stops (holdFrom) to the South African day of its end plus HOLD_GAP_HOURS,
+ * both included, as yyyy-mm-dd ({ from, to }), or null for a void hold or one without both times. Example: on hold 12 Dec 20:21,
+ * the payment reached the app 16 Dec 09:08: from 2026-12-12 to 2026-12-18 (18 Dec 09:08 is 48 hours later); 19 Dec is fine.
+ */
+function holdWindow(h) {
+  const s = whenMs(h && h.since), u = whenMs(h && h.until);
+  if (!h || h.void || !s || !u) return null;
+  return { from: holdFrom(s), to: saDay(Math.max(u, s) + HOLD_GAP_MS) };
+}
+
+/**
+ * The hold stops for a death on dod (yyyy-mm-dd), as the admins read them (requestReview puts each in stop and warn):
+ *   - the current hold (member.onHold): from the day it began (holdFrom), open-ended;
+ *   - any past hold in member.holds (not void) whose window (holdWindow) holds the date of death.
+ */
+function holdStops(member, dod, now = Date.now()) {
+  const out = [], year = new Date(now + 2 * 36e5).getUTCFullYear();
+  const h = member && member.onHold;
+  if (h && whenMs(h.since) && String(dod) >= holdFrom(whenMs(h.since))) {
+    out.push(`SUPPORT WAS ON HOLD on the date of death (${holdIds(h).join(', ') || 'unpaid contribution'}: on hold since ${saShort(whenMs(h.since), true, year)}, still on hold)`);
+  }
+  for (const p of (member && Array.isArray(member.holds) ? member.holds : [])) {
+    const w = holdWindow(p);
+    if (!w || String(dod) < w.from || String(dod) > w.to) continue;
+    out.push(`SUPPORT WAS ON HOLD on the date of death or less than ${HOLD_GAP_HOURS} hours before it ended (${holdIds(p).join(', ') || 'unpaid contribution'}: on hold ${saShort(whenMs(p.since), false, year)} to ${saShort(whenMs(p.until), true, year)})`);
+  }
+  return out;
+}
+
+/**
+ * The member's holds, small, for a support request (kept on it when it is reported, so the admins see them on the card): the past
+ * ones (void ones marked) and the current one (until: null, now: true). At most the last `max`.
+ */
+function holdsShown(member, max = 12) {
+  const at = (v) => (whenMs(v) ? new Date(whenMs(v)) : null);
+  const past = (member && Array.isArray(member.holds) ? member.holds : []).map((h) => ({ callId: h.callId || '', ...(h.also ? { also: h.also } : {}), since: at(h.since), until: at(h.until), endedBy: h.endedBy || '', ref: h.ref || '', ...(h.void ? { void: true } : {}) }));
+  const h = member && member.onHold;
+  const now = h ? [{ callId: h.callId || '', ...(h.also ? { also: h.also } : {}), since: at(h.since), until: null, now: true }] : [];
+  return past.concat(now).slice(-max);
+}
+
 /** Thank-you WhatsApp link after a confirmed payment. */
 function thanksLink(societyName, member, payment) {
   const cell = String(member.cell || '').replace(/\D/g, '');
@@ -1013,6 +1164,7 @@ function thanksLink(societyName, member, payment) {
 
 /** The looks a society can choose as its default (the app's colours and pattern). Sunrise went in 2.14.0: a society or phone
  *  that still has 'sunrise' saved gets Shweshwe navy (ui.js), and it can no longer be chosen. */
+export { HOLD_GAP_HOURS, HOLD_GAP_MS, holdFrom, HOLD_ENDS, VOID_ENDS, holdIds, holdPaid, endHold, holdBack, holdWindow, holdStops, holdsShown, saShort };
 export const LOOKS = ['shweshwe', 'shweshwe-gold', 'night'];
 export { pairKey, LIVE, CLAIM_MIN, claimEnd, claimState, claimBlock, SECOND_DAYS, aheadNow, secondPayments, doubleStops, doubleStopText };
 export { undoPlan, partPaid, partBefore, creditNeed, payFromCredit, partsFromPayments, oldPlan, reopenUndone, whenMs, saDay, listedOn, possibleDoubles, sameSlip, doubleOf, doubleNote, DOUBLE_DAYS, PAY_DAYS, PAY_MS, callDue, joinBy, holdEndsEarly, joinedInTime, owesAtClose, feeInUse, regPaid, sameAdmin, confirmBlock, proofAddBlock, isPaused, regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestReview, certNameFits, certNameCheck, nameCheckText, nameDiff, nameHoldFor, robotNameCheck, CALL_ANSWERS, KEEPS_OPEN, MAX_CALLS, phoneCallUpdate, disagreeHold, certReplaceUpdate, replacedCert, SAME_CERT, NEW_CERT, MAX_CERT_FILES, NAME_MISMATCH, NAME_CHECK_BY, NAME_MISMATCH_TEXT, NAME_HOLD_TEXT, PART_SENT_TEXT, MONEY_SENT_TEXT, deathReason, requestStatusText, memberRequestView, similarName, toMs, advanceCount, advanceRoom, creditRoom, overLimitNote, defaultItems, planFor, MAX_ADVANCE, allocate, ROUND, amountNote, fullyActive, saIdOk, holdsDue, thanksLink, missedWhileAway };
