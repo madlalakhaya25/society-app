@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
-// 2.23.0, the owner's decision of 16 Dec 2026: a death while support was on hold, or less than 48 hours after the hold ended, is a
-// hard stop, counted from the day the member was put on hold. Every hold is kept (rules.endHold); it ends when the payment REACHED
-// THE APP; holds the app lifted itself are void; an undone payment puts the hold back; the stop is found when the death is reported
+// 2.23.0, the owner's decision of 16 Dec 2026: a death while support was on hold, or less than 72 hours after the hold ended, is a
+// hard stop (48 hours in 2.23.0, 72 since 2.24.0, the same day), counted from the day the member was put on hold. Every hold is
+// kept (rules.endHold); it ends when the payment REACHED THE APP; holds the app lifted itself are void; an undone payment puts the hold back; the stop is found when the death is reported
 // (Hold clash); past holds are rebuilt from the log once (holds.js, adminRebuildHolds). The member pages say when support is back.
 // All names, numbers and dates are made up.
 import test from 'node:test';
@@ -24,11 +24,11 @@ const stops = (member, dod) => rules.requestReview({ member: { status: 'active',
 
 /* ---------- the rule, with no store ---------- */
 
-test('the gap is one number, 48 hours (the owner, 16 Dec 2026), and the member page uses the same', () => {
-  assert.strictEqual(rules.HOLD_GAP_HOURS, 48);
+test('the gap is one number, 72 hours (the owner, 16 Dec 2026: 48 first, then 72), and the member page uses the same', () => {
+  assert.strictEqual(rules.HOLD_GAP_HOURS, 72);
   assert.strictEqual(holdtext.HOLD_GAP_HOURS, rules.HOLD_GAP_HOURS);
   const src = readFileSync(new URL('../../supabase/functions/api/lib/rules.js', import.meta.url), 'utf8');
-  assert.match(src, /16 Dec 2026[\s\S]{0,500}const HOLD_GAP_HOURS = 48;/, 'the constant names the decision');
+  assert.match(src, /16 Dec 2026[\s\S]{0,500}const HOLD_GAP_HOURS = 72;/, 'the constant names the decision');
 });
 
 test('endHold keeps every hold; the end is when the payment reached the app, never before the hold began', () => {
@@ -46,15 +46,43 @@ test('endHold keeps every hold; the end is when the payment reached the app, nev
   assert.strictEqual(rules.endHold({}, 'payment', PAID), null, 'no hold: nothing kept');
 });
 
-test('on hold 12 Dec 20:21, payment reached the app 16 Dec 09:08: deaths 12 to 18 Dec are stopped, 11 and 19 Dec are fine', () => {
+test('on hold 12 Dec 20:21, payment reached the app 16 Dec 09:08: deaths 12 to 19 Dec are stopped, 11 and 20 Dec are fine', () => {
   const member = { holds: [{ callId: 'L-0003', since: ON, until: PAID, endedBy: 'payment', ref: 'P-0900' }] };
-  for (const dod of ['2026-12-12', '2026-12-14', '2026-12-16', '2026-12-17', '2026-12-18']) {
+  for (const dod of ['2026-12-12', '2026-12-14', '2026-12-16', '2026-12-17', '2026-12-18', '2026-12-19']) {
     const r = stops(member, dod);
-    assert.deepStrictEqual(r.hold, ['SUPPORT WAS ON HOLD on the date of death or less than 48 hours before it ended (L-0003: on hold 12 Dec to 16 Dec 09:08)'], dod);
+    assert.deepStrictEqual(r.hold, ['SUPPORT WAS ON HOLD on the date of death or less than 72 hours before it ended (L-0003: on hold 12 Dec to 16 Dec 09:08)'], dod);
     assert.ok(r.stop.includes(r.hold[0]) && r.warn.includes(r.hold[0]), `${dod}: a hard stop`);
   }
-  for (const dod of ['2026-12-11', '2026-12-19', '2026-12-20']) assert.deepStrictEqual(stops(member, dod).hold, [], dod);
+  for (const dod of ['2026-12-11', '2026-12-20', '2026-12-21']) assert.deepStrictEqual(stops(member, dod).hold, [], dod);
+  assert.deepStrictEqual(rules.holdWindow(member.holds[0]), { from: '2026-12-12', to: '2026-12-19' });
+});
+
+test('72 hours, just inside: the payment reached the app 16 Dec 00:00, so a death dated 19 Dec (72 hours later) is stopped', () => {
+  // 19 Dec 00:00 is exactly 72 hours later, so the whole of 19 Dec is in the gap (a date of death has no time).
+  const member = { holds: [{ callId: 'L-0003', since: ON, until: SA('2026-12-16 00:00'), endedBy: 'payment', ref: 'P-0900' }] };
+  assert.strictEqual(stops(member, '2026-12-19').hold.length, 1, '19 Dec: stopped');
+  assert.deepStrictEqual(stops(member, '2026-12-20').hold, [], '20 Dec: fine');
+  // A death 2 days and more after the payment: under the 48 hours of 2.23.0 this passed; now it is stopped.
+  assert.strictEqual(stops(member, '2026-12-18').hold.length, 1, '18 Dec: stopped (it passed with 48 hours)');
+});
+
+test('72 hours, just outside: the payment reached the app 15 Dec 23:59, so a death dated 19 Dec is more than 72 hours later and fine', () => {
+  // 72 hours later is 18 Dec 23:59: the last day stopped is 18 Dec.
+  const member = { holds: [{ callId: 'L-0003', since: ON, until: SA('2026-12-15 23:59'), endedBy: 'payment', ref: 'P-0900' }] };
+  assert.strictEqual(stops(member, '2026-12-18').hold.length, 1, '18 Dec: stopped');
+  assert.deepStrictEqual(stops(member, '2026-12-19').hold, [], '19 Dec: fine');
   assert.deepStrictEqual(rules.holdWindow(member.holds[0]), { from: '2026-12-12', to: '2026-12-18' });
+});
+
+test('the member example: on hold Saturday, the payment reached the app Monday 09:00, so deaths dated Friday or later are supported', () => {
+  // Saturday 12 Dec to Monday 14 Dec 09:00; 72 hours later is Thursday 17 Dec 09:00. Support is back from Friday 18 Dec.
+  const member = { holds: [{ callId: 'L-0003', since: SA('2026-12-12 10:00'), until: SA('2026-12-14 09:00'), endedBy: 'payment', ref: 'P-0900' }] };
+  const weekday = (d) => new Date(d + 'T12:00:00Z').getUTCDay();
+  assert.deepStrictEqual([weekday('2026-12-12'), weekday('2026-12-14'), weekday('2026-12-17'), weekday('2026-12-18')], [6, 1, 4, 5]);
+  assert.strictEqual(stops(member, '2026-12-17').hold.length, 1, 'Thursday: stopped');
+  assert.deepStrictEqual(stops(member, '2026-12-18').hold, [], 'Friday: supported');
+  assert.strictEqual(holdtext.backFrom(SA('2026-12-14 09:00').getTime()), '2026-12-18', 'the member page says Friday too');
+  assert.strictEqual(holdtext.backFrom(SA('2026-12-14 23:59').getTime()), '2026-12-18', 'any time on Monday: from Friday');
 });
 
 test('counted from the day the member was put on hold (the owner, 16 Dec): the day before passes, the same day is stopped', () => {
@@ -208,7 +236,8 @@ test('on hold, pays, reports a death from during the hold: confirming late with 
   assert.deepStrictEqual(member().holds.map((h) => [h.callId, h.since.getTime(), h.until.getTime(), h.endedBy, h.ref]), [['L-0003', ON.getTime(), PAID.getTime(), 'payment', 'P-0900']]);
   assert.strictEqual(stops(member(), '2026-12-14').hold.length, 1, 'a death during the hold');
   assert.strictEqual(stops(member(), '2026-12-18').hold.length, 1, 'still stopped 2 days after the money reached the app');
-  assert.deepStrictEqual(stops(member(), '2026-12-19').hold, [], 'the late confirmation does not make the hold longer');
+  assert.strictEqual(stops(member(), '2026-12-19').hold.length, 1, 'still stopped 3 days after (72 hours end 19 Dec 09:08)');
+  assert.deepStrictEqual(stops(member(), '2026-12-20').hold, [], 'the late confirmation does not make the hold longer');
   assert.deepStrictEqual(stops(member(), '2026-12-11').hold, [], 'the backdated slip does not make it start earlier or end earlier');
 });
 
@@ -225,7 +254,7 @@ test('caught at reporting: the request carries the Hold clash at once, admins on
   await adminDecidePayment(as(A, { no: 'P-0900', decision: 'confirmed' }));
   const r = await report('2026-12-14');
   const x = requests().find((q) => q.no === r.requestNo);
-  assert.deepStrictEqual(x.holdClash.lines, ['SUPPORT WAS ON HOLD on the date of death or less than 48 hours before it ended (L-0003: on hold 12 Dec to 16 Dec 09:08)']);
+  assert.deepStrictEqual(x.holdClash.lines, ['SUPPORT WAS ON HOLD on the date of death or less than 72 hours before it ended (L-0003: on hold 12 Dec to 16 Dec 09:08)']);
   assert.strictEqual(x.status, 'pending');
   assert.deepStrictEqual(x.holds.map((h) => [h.callId, h.until.getTime()]), [['L-0003', PAID.getTime()]], 'the holds for the card');
   assert.ok(logs().some((l) => l.action === 'Hold clash at reporting' && l.admin === 'System (hold check)' && l.details.startsWith(`${r.requestNo} BP-0901 Pretend Relative (died 2026-12-14): SUPPORT WAS ON HOLD`)));
@@ -271,25 +300,35 @@ test('adminRebuildHolds: super admins only; the dry run counts; saving adds the 
 
 /* ---------- what members and admins read ---------- */
 
-test('member page: unpaid, paid and waiting for a check (back from the day after the 48 hours), and the gap after it ended', () => {
+test('member page: unpaid, paid and waiting for a check (back from the day after the 72 hours), and the gap after it ended', () => {
   const ms = (v) => (v instanceof Date ? v.getTime() : Date.parse(v) || 0);
-  assert.strictEqual(holdtext.backFrom(PAID.getTime()), '2026-12-19');
-  assert.strictEqual(holdtext.backFrom(SA('2026-12-16 23:59').getTime()), '2026-12-19', 'any time on the day: from the third day');
+  assert.strictEqual(holdtext.backFrom(PAID.getTime()), '2026-12-20');
+  assert.strictEqual(holdtext.backFrom(SA('2026-12-16 23:59').getTime()), '2026-12-20', 'any time on the day: from the fourth day');
   assert.strictEqual(holdtext.backFrom(PAID.getTime()), new Date(Date.parse(rules.holdWindow({ since: ON, until: PAID }).to + 'T12:00:00Z') + 864e5).toISOString().slice(0, 10), 'the day after the server\'s window');
   const me = { onHold: { since: ON, callId: 'L-0003' } };
   assert.deepStrictEqual(holdtext.holdState(me, [], ms), { kind: 'unpaid' });
-  assert.deepStrictEqual(holdtext.holdState(me, [{ status: 'to-check', items: ['L-0003'], receivedAt: PAID }], ms), { kind: 'sent', from: '2026-12-19' });
+  assert.deepStrictEqual(holdtext.holdState(me, [{ status: 'to-check', items: ['L-0003'], receivedAt: PAID }], ms), { kind: 'sent', from: '2026-12-20' });
   assert.deepStrictEqual(holdtext.holdState(me, [{ status: 'to-check', items: ['ADV1'], receivedAt: PAID }], ms), { kind: 'unpaid' }, 'money for something else');
   const ended = { holds: [{ callId: 'L-0003', since: ON, until: PAID, endedBy: 'payment' }] };
-  assert.deepStrictEqual(holdtext.holdState(ended, [], ms, SA('2026-12-18 22:00').getTime()), { kind: 'gap', from: '2026-12-19' });
-  assert.strictEqual(holdtext.holdState(ended, [], ms, SA('2026-12-19 00:10').getTime()), null, 'support is back');
+  assert.deepStrictEqual(holdtext.holdState(ended, [], ms, SA('2026-12-19 22:00').getTime()), { kind: 'gap', from: '2026-12-20' });
+  assert.strictEqual(holdtext.holdState(ended, [], ms, SA('2026-12-20 00:10').getTime()), null, 'support is back');
   assert.strictEqual(holdtext.holdState({ holds: [{ ...ended.holds[0], void: true }] }, [], ms, SA('2026-12-17 10:00').getTime()), null, 'lifted by the app: nothing to say');
   // The words: the old "when an admin confirms" sentence is gone from the member site, and no word members must not see.
   const app = readFileSync(new URL('../../web/member/app.js', import.meta.url), 'utf8');
   assert.doesNotMatch(app, /switches back on when an admin confirms/);
   for (const l of ['zu', 'xh', 'st', 'tn']) assert.doesNotMatch(readFileSync(new URL(`../../web/member/lang/${l}.js`, import.meta.url), 'utf8'), /It switches back on when an admin confirms/);
-  const said = [...app.matchAll(/t\('((?:[^'\\]|\\.)*48-hour gap(?:[^'\\]|\\.)*)'/g)].map((m) => m[1]);
+  const said = [...app.matchAll(/t\('((?:[^'\\]|\\.)*72-hour gap(?:[^'\\]|\\.)*)'/g)].map((m) => m[1]);
   assert.strictEqual(said.length, 3);
+  assert.ok(said.some((s) => s.includes('if your payment reaches us on a Monday, support is back from Friday.')), 'the weekday example fits 72 hours');
+  assert.doesNotMatch(app, /48-hour gap|back from Thursday/, 'no 48-hour line left');
+  // The translations: 72 and Friday, in the weekday names the files already use (2.24.0).
+  const friday = { zu: 'ngoLwesihlanu', xh: 'ngoLwesihlanu', st: 'Labohlano', tn: 'Labotlhano' };
+  for (const [l, day] of Object.entries(friday)) {
+    const src = readFileSync(new URL(`../../web/member/lang/${l}.js`, import.meta.url), 'utf8');
+    const line = src.split('\n').find((x) => x.includes('if your payment reaches us on a Monday'));
+    assert.ok(line && line.includes('72') && line.endsWith(`${day}.",`) && !/48|Lwesine|Labone/.test(line), `${l}: 72 hours, back from Friday`);
+    assert.doesNotMatch(src, /48-hour gap/, `${l}: no 48-hour key left`);
+  }
   for (const s of said) assert.doesNotMatch(s, /\b(claim|payout|cover|covered|insurance|premium|policy|guaranteed)\b/i);
   assert.match(readFileSync(new URL('../../web/member/sw.js', import.meta.url), 'utf8'), /'holdtext\.js'/);
 });

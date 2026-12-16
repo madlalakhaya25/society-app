@@ -129,7 +129,7 @@ export function toolsView() {
     <h2 style="margin-top:24px">Part payments</h2><p>Count a member's part payments again from their confirmed payments, for example after an undo lost money an earlier payment put towards a contribution. Only part payments change; you see what changes first.</p>
     <label for="t-bp">Member number</label><input id="t-bp" placeholder="BP-0101" autocomplete="off"><button class="btn alt" type="button" id="t-pc">Check part payments</button>
     <div id="t-pr"></div>
-    ${superAdmin() ? `<h2 style="margin-top:24px">Past holds</h2><p>Once, after 2.23.0: put the support holds that ended before it back in each member's record, from the activity log, so a death while on hold or less than 48 hours after is stopped. Check first (nothing is saved), then save. It can be run again: nothing is added twice. Super admins only.</p>
+    ${superAdmin() ? `<h2 style="margin-top:24px">Past holds</h2><p>Once, after 2.23.0: put the support holds that ended before it back in each member's record, from the activity log, so a death while on hold or less than 72 hours after is stopped. Check first (nothing is saved), then save. It can be run again: nothing is added twice. Super admins only.</p>
     <button class="btn alt" type="button" id="t-hc">Check past holds</button><div id="t-hr"></div>` : ''}
     ${samsungNet() ? `<p style="margin-top:16px">Open Admin in Chrome instead of the Samsung browser, for example to add it to the home screen from Chrome.</p><a class="btn alt" href="${esc(chromeLink())}">Open Admin in Chrome</a>` : ''}</div></section>`);
   $('t-ro').onclick = () => run('adminRebuildRoster', {}, 'Rebuilding…').then((r) => toast(`Done: ${r.members} members.`), (e) => toast(e.message, 'err'));

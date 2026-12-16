@@ -682,7 +682,8 @@ function requestReview({ member, person, dod, claimantCell, society = {}, feePai
   const daysLate = Math.floor((now - dodT) / DAY);
   if (daysLate > 90) warn.push(`Reported ${daysLate} days after the death (more than 90)`); else if (daysLate >= 0) ok.push(`Reported ${daysLate} day${daysLate === 1 ? '' : 's'} after the death`);
   if (person.role !== 'Main member' && claimantCell !== normCell(member.cell)) warn.push('Claimant cellphone differs from login cellphone');
-  // 2.23.0 (the owner, 16 Dec): a hold that has ended counts too, up to 48 hours after the money reached the app (holdStops).
+  // 2.23.0 (the owner, 16 Dec): a hold that has ended counts too, up to 72 hours after the money reached the app (holdStops;
+  // 48 hours in 2.23.0, 72 since 2.24.0, both the owner's decision of 16 Dec).
   // hold: these stops on their own, so a report that has one is marked at once (fileDeathRequest: "Hold clash").
   const hold = holdStops(member, dod, now);
   hold.forEach(no);
@@ -1000,14 +1001,16 @@ function missedWhileAway(member, calls, society = {}) {
     .sort((a, b) => (toMs(a.openedAt) - toMs(b.openedAt)) || String(a.id).localeCompare(String(b.id)));
 }
 
-/* ---------------- 2.23.0: every support hold is kept, and the 48-hour gap after it ---------------- */
+/* ---------------- 2.23.0: every support hold is kept, and the 72-hour gap after it ---------------- */
 
 /**
  * The owner's decision of 16 Dec 2026: a death while support was on hold, or on any day up to HOLD_GAP_HOURS after the hold ended,
  * is a hard stop (requestReview: no admin can approve past it). The one place the number is set. "A clear gap between the last hold
- * and the date of death, so there is nothing to investigate about timelines."
+ * and the date of death, so there is nothing to investigate about timelines." The owner first set 48 hours (2.23.0), then 72 hours
+ * the same day (2.24.0, 16 Dec 2026). Holds keep only their start and end (member.holds), so the window is always worked out from
+ * this number and nothing stored needs changing when it changes.
  */
-const HOLD_GAP_HOURS = 48;
+const HOLD_GAP_HOURS = 72;
 const HOLD_GAP_MS = HOLD_GAP_HOURS * 36e5;
 
 /**
@@ -1102,7 +1105,7 @@ function holdFrom(sinceMs) {
 /**
  * The days a past hold stops a death: from the first date it stops (holdFrom) to the South African day of its end plus HOLD_GAP_HOURS,
  * both included, as yyyy-mm-dd ({ from, to }), or null for a void hold or one without both times. Example: on hold 12 Dec 20:21,
- * the payment reached the app 16 Dec 09:08: from 2026-12-12 to 2026-12-18 (18 Dec 09:08 is 48 hours later); 19 Dec is fine.
+ * the payment reached the app 16 Dec 09:08: from 2026-12-12 to 2026-12-19 (19 Dec 09:08 is 72 hours later); 20 Dec is fine.
  */
 function holdWindow(h) {
   const s = whenMs(h && h.since), u = whenMs(h && h.until);

@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // 2.23.0, a one-off repair: the support holds that ended before 2.23.0 were deleted without a record (only the activity log has
-// them). This works out each member's past holds from the log, so the 48-hour rule (rules.holdStops) sees them too. Plain
+// them). This works out each member's past holds from the log, so the hold-gap rule (rules.holdStops) sees them too. Plain
 // functions with no database access, so they can be tested on their own; adminRebuildHolds (adminsuper.js) reads and saves.
 import * as rules from './rules.js';
 

@@ -1,13 +1,14 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // 2.23.0: what the member is told about a support hold (the owner's rule of 16 Dec 2026). A hold ends when the payment REACHES US
-// (not when an admin checks it), and support is back after a 48-hour gap: from the day after the day the 48 hours end. The same
-// rule as the server (rules.HOLD_GAP_HOURS and holdWindow; a unit test checks they agree). Plain functions, no page access.
+// (not when an admin checks it), and support is back after a 72-hour gap: from the day after the day the 72 hours end (2.24.0;
+// it was 48 hours in 2.23.0, both the owner's decision of 16 Dec 2026). The same rule as the server (rules.HOLD_GAP_HOURS and
+// holdWindow; a unit test checks they agree). Plain functions, no page access.
 
 /** The gap after a payment reaches us, in hours (rules.HOLD_GAP_HOURS). */
-export const HOLD_GAP_HOURS = 48;
+export const HOLD_GAP_HOURS = 72;
 const saDay = (ms) => new Date(ms + 2 * 36e5).toISOString().slice(0, 10); // South African date (UTC+2, no daylight saving)
 
-/** The first South African day support is back for a hold that ended at endMs: the day after endMs + 48 hours (yyyy-mm-dd). */
+/** The first South African day support is back for a hold that ended at endMs: the day after endMs + 72 hours (yyyy-mm-dd). */
 export function backFrom(endMs) {
   return saDay(endMs + HOLD_GAP_HOURS * 36e5 + 864e5);
 }
@@ -16,7 +17,7 @@ export function backFrom(endMs) {
  * The member's hold as the page tells it, or null when there is nothing to say:
  *   { kind: 'unpaid' }        on hold, no payment for it sent yet
  *   { kind: 'sent', from }    on hold, a payment for it is waiting for a check: support is back from `from` once it is checked
- *   { kind: 'gap', from }     the hold ended and the 48 hours (to the end of that day) are not over yet: back from `from`
+ *   { kind: 'gap', from }     the hold ended and the 72 hours (to the end of that day) are not over yet: back from `from`
  * me: the member record (onHold, holds)   payments: her payments   msOf: reads a stored time as ms   now: ms
  */
 export function holdState(me, payments, msOf, now = Date.now()) {
