@@ -41,8 +41,9 @@ Check the source when it matters: the app's code (`supabase/functions/api/lib/`)
   A person already listed twice is merged by two different full admins (To do, Possible doubles, "Listed twice on one family list"):
   the next of kin entry stays (cellphone, sign-in) with the earlier of the two dates added, so support never starts later; the
   dependant entry is removed and logged. Nothing is merged automatically. In member text say "supported", not "covered".
-- **Waiting period of 30 days** (2.21.0, the owner's decisions of 12 and 13 December 2026; `waiting.js`, the same file on the
-  server, admin and member sites). It starts from the society's start date, **30 November 2026** (`society.waitFrom`):
+- **Waiting period of 30 days**, agreed on **30 November 2026** and in force from that day. The app has enforced it since 2.21.0
+  (12 December 2026), with details the owner settled on 12 and 13 December (`waiting.js`, the same file on the server, admin and
+  member sites; start date `society.waitFrom` = 2026-11-30). Never say the rule started on 12 December: only the app caught up then.
   - A person added to a family list **on or after 30 Nov 2026** is supported **30 days after the South African day they were added**
     (the day the admin approved the addition), whatever the cause of death. No exemptions for accidents. Example: added 3 Dec,
     supported from 2 Jan. A death before that day is a stop: the request cannot be sent or approved.
