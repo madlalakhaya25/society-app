@@ -62,8 +62,9 @@ function hide(path, data, token) {
     return { ...rest, hasPin: !!(pinHash || legacyPinHash) };
   }
   if (isMember && p[2] === 'calls') return Object.fromEntries(MEMBER_CALL_FIELDS.filter((k) => k in data).map((k) => [k, data[k]]));
-  // waitSet (2.21.0): which admin set the start of the waiting period. Members see the date (waitFrom), not who set it.
-  if (isMember && p.length === 2) { const { owners, migrators, waitSet, ...rest } = data; return rest; }
+  // waitSet (2.21.0): which admin set the start of the waiting period. Members see the date (waitFrom), not who set it. rulesSet
+  // (2.25.0): the same for the rules version (rulesVersion is still sent: the member page needs it).
+  if (isMember && p.length === 2) { const { owners, migrators, waitSet, rulesSet, ...rest } = data; return rest; }
   if (isMember && p[2] === 'payments') { const { robotRead, robotUndo, ...rest } = data; return rest; } // robotUndo (2.22.0): Claude's undo suggestion, admins only
   // 2.21.0: a baby moved from another member's list keeps where it came from (movedFrom) for the admins; members see the dates, never
   // the other member's BP number or entry. 2.21.1: nor who verified the day a person was asked for, or the proof.

@@ -132,7 +132,7 @@ const MEMBER = {
     await d.say('You get your BP number and your secret code straight away.', 3200);
     await d.say('Save the code on your own WhatsApp now. It is shown only once.'); await d.scroll('#jn-wa');
     await d.say('Then open your account to pay the joining fee and add your family.'); await d.scroll('#b-jn-in');
-    await d.end('Support starts when an admin confirms your joining fee.');
+    await d.end('Support starts 30 days after you join, once an admin confirms your joining fee.');
   } },
   'm-signin': { title: 'Sign in', start: 'home', signinAs: 'BP-0108', run: async (d) => {
     await d.say('Tap Sign in on the home page.'); await d.tap('#signbtn');

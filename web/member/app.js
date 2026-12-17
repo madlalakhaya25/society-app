@@ -316,7 +316,9 @@ function homeCard(s) {
     }).join('');
     // Why it matters, in this member's case: paused, on hold, support not started yet, or keep support on.
     const why = [pausedTxt, holdTxt].filter(Boolean);
-    if (!why.length) why.push(s.fee && !s.paid ? t('Support starts when an admin confirms your registration fee.') : t('Pay by the date so your family’s support stays on.'));
+    // 2.25.0: a new member also waits 30 days from joining (waiting.js), so the day is said when it is still ahead.
+    const mainFrom = waitDay({ role: 'Main member' });
+    if (!why.length) why.push(s.fee && !s.paid ? (mainFrom ? t('Support starts once an admin confirms your registration fee, and not before {date}.', { date: shortDay(mainFrom) }) : t('Support starts when an admin confirms your registration fee.')) : t('Pay by the date so your family’s support stays on.'));
     return `<div class="owecard" id="owecard"><p class="big">${esc(t('You owe R{amount}', { amount: num(s.total) }))}</p>${lines}`
       + `<button class="btn" type="button" data-go="pay">${esc(t('Pay R{amount} now', { amount: num(s.total) }))}</button>`
       + why.map((x) => `<p class="sm">${esc(x)}</p>`).join('') + (payLine ? `<p class="sm">${payLine}</p>` : '') + '</div>';
@@ -327,7 +329,10 @@ function homeCard(s) {
   if (s.fee && !s.paid) need.push(s.pending.has('REG') ? 'wait for your registration fee to be checked' : 'pay the registration fee');
   if (!s.live) need.push('register your family list');
   if (need.length) return `<div class="st todo">${esc(t('To be fully active: {things}.', { things: need.map((x) => t(x)).join(' ' + t('and') + ' ') }))}${extra}</div>`;
-  return `<div class="okcard" id="okcard"><p class="big">${icon('check')}<span>${esc(t('All paid. Your family is supported.'))}</span></p>${payLine ? `<p>${payLine}</p>` : ''}${ahead ? `<p>${esc(ahead)}</p>` : ''}</div>`;
+  // 2.25.0: a new member in the 30-day waiting period is not supported yet: say from when, not "Your family is supported".
+  const mainWait = waitDay({ role: 'Main member' });
+  const okTxt = mainWait ? t('All paid. You are supported from {date}. New members are supported {days} days after they join.', { date: shortDay(mainWait), days: WAIT_DAYS }) : t('All paid. Your family is supported.');
+  return `<div class="okcard" id="okcard"><p class="big">${icon('check')}<span>${esc(okTxt)}</span></p>${payLine ? `<p>${payLine}</p>` : ''}${ahead ? `<p>${esc(ahead)}</p>` : ''}</div>`;
 }
 /**
  * This member's own requests as memberRequests sent them (only theirs, only safe fields), kept for 2 minutes so Home does not ask
@@ -700,7 +705,7 @@ $('b-join').onclick = async () => {
     $('jn-wa').href = `https://wa.me/27${digits.slice(1)}?text=${encodeURIComponent(msg)}`;
     $('jn-next').textContent = r.status === 'waiting'
       ? t('The main list is full, so you are number {n} on the waiting list. An admin will let you know when a place opens.', { n: r.place || 1 })
-      : t('Support starts when an admin confirms your joining fee. Open your account to pay it and add your family.');
+      : t('Support starts {days} days after you join, once an admin confirms your joining fee. People you add to your family list are supported {days} days after they are added. Open your account to pay the fee and add your family.', { days: WAIT_DAYS });
     $('jn-steps').classList.toggle('hide', r.status === 'waiting');
     $('jn-done').classList.remove('hide');
   } catch (e) { fail('e-join', e); }

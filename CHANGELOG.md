@@ -2,6 +2,26 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.25.0] - 2026-12-17
+
+**The rules members accept now include the 30-day waiting period, and the app no longer says support starts once the joining fee is confirmed.** The waiting period was agreed on 30 November 2026 and the app has enforced it since 2.21.0; only the rules box and a few answers still said the old thing. Nothing about who is supported changes: the waiting-period rules, holds, the two-admin rules and the R15,000 limit are the same.
+
+### Members
+- **The rules box** ("Our updated rules", on the privacy and rules screen) has one new line: "New people on your family list are supported 30 days after they are added, and a new member 30 days after joining. Your own baby, added within 60 days of birth with the birth certificate, is supported straight away. This applies from 30 November 2026; people added before then do not wait."
+- **"When does support start?"** (the front page and Help) now says: "30 days after you join, once an admin has confirmed your joining fee. People on your family list are supported 30 days after they are added. Your own baby, added within 60 days of birth with the birth certificate, does not wait." It used to say "Once your joining fee is confirmed by an admin."
+- **Join:** the rules on the Join screen add "Support starts 30 days after you join. People you add to your family list are supported 30 days after they are added." The steps after joining end with "Support starts after 30 days", and the line under them says "Support starts 30 days after you join, once an admin confirms your joining fee. People you add to your family list are supported 30 days after they are added. Open your account to pay the fee and add your family."
+- **Home**, for a new member still in their 30 days: with the registration fee unpaid, "Support starts once an admin confirms your registration fee, and not before {date}."; all paid, "All paid. You are supported from {date}. New members are supported 30 days after they join." (it said "All paid. Your family is supported."). Members who joined before 30 November see the same as before.
+- isiZulu, isiXhosa, Sesotho and Setswana for every new or changed line. Drafts for a first-language speaker to read.
+
+### Admins
+- **More > Privacy and rules** (super admins): a new card, "Updated rules", with **Ask members to accept the updated rules** (tap twice). It saves the rules version the member page shows now (2026-12-17). Every active member then sees the rules and privacy screen at their next visit and ticks the rules again before paying, changing the family list or reporting a death, as the app has done for rules since 1.23.0. Nothing is sent to members. Until a super admin taps it, members are not asked again. Open the member page first and check that the rules show the waiting period. The page then counts who has accepted, with the Remind button as before.
+
+### Notes
+- `rules.RULES_VERSION = '2026-12-17'`: the version of the rules box the member page shows. `adminSetRulesVersion` (super admin only, Claude cannot use it) saves exactly that as `society.rulesVersion`, with `society.rulesSet { by, email, at, was }` and a log line; members never receive `rulesSet`. `adminPopiaStats` also returns `latestRules` and `rulesSet`. No stored data changes with this release.
+- The button is on the admin site, which is published together with the member site, so members cannot be asked to accept the new rules before the member page shows them.
+- Both sites' saved copies are renewed (admin v47, member v47). docs/DATA_MODEL.md describes the new setting. The member how-to video "Join the society" still ends with the old caption until it is recorded again (tests/demos/record.cjs has the new one).
+- Tests: tests/unit/rulesversion.test.mjs (the new rules line and answers, the old answer gone, a member who accepted the old rules is asked again only once the new version is saved, the translations keep 30, 60 and 2026) and tests/int/rulesversion.test.mjs (only a super admin saves it, only the current version, saving again changes nothing, members never see who saved it, a member must accept the new rules before paying).
+
 ## [2.24.0] - 2026-12-16
 
 **The gap after a hold is now 72 hours, not 48.** The owner's decision of 16 December 2026: 48 hours was decided first (2.23.0), then changed to 72 hours the same day. A death from the day a hold began until 72 hours after the payment reached the app can never be approved. On hold 12 Dec at 20:21 and the payment reached the app on 16 Dec at 09:08 now means deaths on 12 to 19 Dec are stopped and 20 Dec is fine (it was 12 to 18 Dec). Everything else in 2.23.0 stays the same: a hold ends when the payment reached the app, it counts from the day the member was put on hold, holds the app lifted itself never count, and the two-admin rules and the R15,000 limit do not change.
