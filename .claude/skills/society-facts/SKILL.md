@@ -41,7 +41,25 @@ Check the source when it matters: the app's code (`supabase/functions/api/lib/`)
   A person already listed twice is merged by two different full admins (To do, Possible doubles, "Listed twice on one family list"):
   the next of kin entry stays (cellphone, sign-in) with the earlier of the two dates added, so support never starts later; the
   dependant entry is removed and logged. Nothing is merged automatically. In member text say "supported", not "covered".
-- **No waiting period** in the current rules or the app (only a warning when a member who came back reports a death within 3 months).
+- **Waiting period of 30 days** (2.21.0, the owner's decisions of 12 and 13 December 2026; `waiting.js`, the same file on the
+  server, admin and member sites). It starts from the society's start date, **30 November 2026** (`society.waitFrom`):
+  - A person added to a family list **on or after 30 Nov 2026** is supported **30 days after the South African day they were added**
+    (the day the admin approved the addition), whatever the cause of death. No exemptions for accidents. Example: added 3 Dec,
+    supported from 2 Jan. A death before that day is a stop: the request cannot be sent or approved.
+  - People added **before 30 Nov 2026** are supported from the day they were added, as before.
+  - A **new main member** waits too: their own death is supported 30 days after they joined (or came back after leaving), when that
+    is on or after 30 Nov 2026. Members who joined before that are not affected.
+  - **Newborns:** a parent or step-parent (the member) who adds their own baby within **60 days of birth**, with the birth
+    certificate seen, has no wait. Anyone else adding a baby (a grandparent, an aunt) waits like everyone. A baby moved from another
+    member's list to a parent's list keeps the earlier date.
+  - The same person on a second member's list is allowed, but that listing waits 30 days from its own date.
+  - **Asked earlier:** when a member asked for a person on an earlier day (WhatsApp, phone call, in person) and a super admin
+    verified it with proof, the wait counts from that day (2.21.1). Until verified, it counts from the day added.
+  - **Limit:** at most **2 new people per member in any 12 months**, counted from 30 Nov 2026. Not counted: the member's first family
+    list (people added in the first 7 days; they still wait), a baby with no wait, a person moved from another list, spelling fixes
+    and merges. More needs two full admins and a written reason.
+  - Members and admins see a "Supported from" date for each person. In member text say "supported from {date}", never "covered" or
+    "insured".
 - Members can **pay ahead**; credit pays the next contributions automatically.
 - Maximum **400** members.
 - Members get a short report **after every death**. Do not promise a money report every 3 months (not in place).
