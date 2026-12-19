@@ -52,12 +52,16 @@ export const NAV_GROUP = {
 export const TODO_ROWS = [
   ['payments', 'Payments to check', '', true],
   ['approvals', 'Family changes', '', false],
+  // 2.34.0: family payment proof (payouts with no proof after 7 days) is back under Support requests.
   ['requests', 'Support requests', 'Death reports to check, and families to phone', false],
-  // 2.32.0: everything one admin asked and a different full admin decides, in one group (fixes, money paid ahead, cellphone
-  // numbers, extra days, and who pays for whom). Each part says who asked.
-  ['second', 'Second admin needed', 'Asked by one admin, for a different full admin', true],
+  // 2.32.0: everything one admin asked and a different full admin decides, in one group. 2.34.0 (the owner's trim of 19 Dec 2026):
+  // only the things that still need a second admin (TWO_ADMIN_FIXES, and cellphone numbers). Each part says who asked.
+  ['second', 'Needs a second admin', 'Asked by one admin, for a different full admin', true],
+  // 2.34.0: what one full admin confirms with one tap: Claude's payer links, and what was asked of a second admin before 2.34.0
+  // that now needs only one (any full admin, the one who asked included).
+  ['confirm', 'Confirm with one tap', 'Who pays for whom, and things asked before this update', true],
   ['doubles', 'Possible doubles', 'Money twice, a person on two lists, one member twice', false],
-  ['check', 'Check these', "Claude's warnings and family payment proof", true],
+  // 2.34.0: "Check these" (Claude's warnings) is gone from To do; the warnings are on each member's page, read only.
   ['codes', 'Sign-in links to send', 'Members who asked for a new secret code', true],
   // 2.26.0: members who still owe on day 3 or 4, before the hold on day 5 (the page writes each WhatsApp message).
   ['remind', 'Remind today', 'Still to pay on day 3 or 4 of a contribution', true],
@@ -67,19 +71,38 @@ export const TODO_ROWS = [
  * its key is still the list's name, so old links (todoTab) and the code that draws each list keep working.
  *   copies (2.22.0): confirmed payments Claude says are copies, a full admin undoes the ticked ones (copies.js).
  *   phone (2.17.0): names on a death certificate that do not match the list, until an admin has phoned the family.
- *   fixes (2.31.0), credits, cells (2.29.0), extra and payerlinks (2.26.0): waiting for a different full admin.
- *   flags (2.26.0): Claude's warnings (linked accounts, paid late twice, a death soon after a hold); onward: no proof after 7 days.
+ *   fixes (2.31.0) and cells (2.29.0): waiting for a different full admin (2.34.0: only the TWO_ADMIN_FIXES kinds of fixes).
+ *   payerlinks (2.26.0): Claude's suggestions, one full admin confirms. 2.34.0: oldfixes (fixes of the other kinds), credits and
+ *   extra, asked of a second admin before 2.34.0, now confirmed by any full admin, the one who asked included.
+ *   onward: a family payment with no proof after 7 days (2.34.0: under Support requests again).
+ *   2.34.0: flags (Claude's warnings) are no longer a part; an old link to them opens the rows.
  */
 export const TODO_PARTS = [
   ['payments', 'payments', 'Payments to check'], ['copies', 'payments', 'Payments recorded twice'],
   ['approvals', 'approvals', 'Family changes'],
-  ['phone', 'requests', 'Phone the family'], ['requests', 'requests', 'Death reports to check'],
-  ['fixes', 'second', 'Fixes and undos'], ['credits', 'second', 'Money paid ahead'], ['cells', 'second', 'Cellphone changes'],
-  ['extra', 'second', 'Extra days to confirm'], ['payerlinks', 'second', 'Who pays for whom'],
+  ['phone', 'requests', 'Phone the family'], ['requests', 'requests', 'Death reports to check'], ['onward', 'requests', 'Family payment proof'],
+  ['fixes', 'second', 'Undos and fixes'], ['cells', 'second', 'Cellphone changes'],
+  ['payerlinks', 'confirm', 'Who pays for whom'], ['oldfixes', 'confirm', 'Fixes asked before this update'], ['credits', 'confirm', 'Money paid ahead'],
+  ['extra', 'confirm', 'Extra days asked before this update'],
   ['doubles', 'doubles', 'Possible doubles'],
-  ['flags', 'check', 'Warnings from Claude'], ['onward', 'check', 'Family payment proof'],
   ['codes', 'codes', 'Sign-in links to send'], ['remind', 'remind', 'Remind today'],
 ];
+/**
+ * 2.34.0 (the owner's trim of 19 Dec 2026): the fixes that still need a different full admin, the same list as the server's
+ * (supabase/functions/api/lib/fixes.js TWO_ADMIN_FIXES; a unit test checks): undoing a confirmed payment, paying a family more than
+ * the bank has shown, moving a bank line, the day a person was asked for and the start of the waiting period. A fix of another
+ * kind waiting from before 2.34.0 is for any full admin.
+ */
+export const TWO_ADMIN_FIXES = Object.freeze(['undoPayment', 'overBanked', 'moveLine', 'askedDay', 'waitFrom']);
+/** A fix still for a different full admin than the one who asked. A fix with no kind is treated as one (the safe side). */
+export const needsSecond = (f) => !f || !f.kind || TWO_ADMIN_FIXES.includes(f.kind);
+/**
+ * Approving a fix that needs a second admin is tap twice, as before. Of the fixes asked before 2.34.0 that now need one full admin,
+ * the destructive ones (undoing Claude's copies, marking members as left) are tap twice too, as the buttons that asked for them
+ * were; a paid date or a proof is one tap.
+ */
+export const TAP_TWICE_FIXES = Object.freeze(['undoCopies', 'memberLeft', 'closeRemove']);
+export const tapTwice = (f) => needsSecond(f) || TAP_TWICE_FIXES.includes(f.kind);
 /** The parts of one group, in order: [[part, heading], …]. */
 export const partsOf = (group) => TODO_PARTS.filter((p) => p[1] === group).map((p) => [p[0], p[2]]);
 /**
@@ -104,15 +127,17 @@ export const toPayCount = (todo) => ((todo && todo.requests) || []).filter((x) =
 /**
  * The To do rows with their counts. todo: the lists loaded from the server (payments, approvals, requests, phone, codes, credits,
  * cells, fixes, doubles, copies); extra: { alerts (adminAlerts, full admins), dups (adminDuplicates: people listed twice), more
- * (adminTodoMore, 2.26.0: remind, extra, payerLinks, flags) }. me: this admin's email (what they asked for themselves is not
+ * (adminTodoMore, 2.26.0: remind, extra, payerLinks) }. me: this admin's email (what they asked for themselves is not
  * counted: a different admin decides it). Limited admins never get a money row, and their "Possible doubles" counts only people
  * listed twice. Returns every row (n may be 0), each with parts: { part: count } for its page.
  * 2.32.0: Support requests counts each request once, by its number, even when it is also in Phone the family (a name hold).
+ * 2.34.0: Claude's warnings (flags) are never counted; what one full admin confirms (Confirm with one tap) is counted for every full
+ * admin, the one who asked included; only Needs a second admin leaves out what this admin asked.
  */
 export function todoRows(todo, extra, isFull, me = '') {
   const t = todo || {}, x = extra || {}, a = (isFull && x.alerts) || {}, len = (v) => (Array.isArray(v) ? v.length : 0);
   const m = x.more || {}, list = (v) => (Array.isArray(v) ? v : []);
-  const more = { remind: list(m.remind), extra: list(m.extra), payerLinks: list(m.payerLinks), flags: list(m.flags) };
+  const more = { remind: list(m.remind), extra: list(m.extra), payerLinks: list(m.payerLinks) };
   const listed = len(x.dups && x.dups.pairs) && Math.max(len(x.dups.pairs), Number(x.dups.total) || 0);
   // 2.19.0: the next of kin listed again as a dependant on one list; a merge already waiting is counted in Family changes instead.
   const twice = ((x.dups && x.dups.twice) || []).filter((p) => !p.waiting).length;
@@ -120,14 +145,16 @@ export function todoRows(todo, extra, isFull, me = '') {
   const open = list(t.requests).filter(openRequest), phone = list(t.phone);
   const count = {
     payments: len(t.payments), approvals: len(t.approvals), requests: open.length, phone: phone.length,
-    codes: list(t.codes).filter((c) => !c.sent).length, credits: isFull ? list(t.credits).filter((c) => !mine(c.recordedByEmail)).length : 0,
+    codes: list(t.codes).filter((c) => !c.sent).length, credits: isFull ? list(t.credits).filter((c) => !c.done).length : 0,
     cells: isFull ? list(t.cells).filter((c) => !c.done && !mine(c.askedByEmail)).length : 0,
-    fixes: isFull ? list(t.fixes).filter((f) => !f.done && !mine(f.askedByEmail)).length : 0,
+    fixes: isFull ? list(t.fixes).filter((f) => !f.done && needsSecond(f) && !mine(f.askedByEmail)).length : 0,
+    oldfixes: isFull ? list(t.fixes).filter((f) => !f.done && !needsSecond(f)).length : 0,
     doubles: (isFull ? len(t.doubles) + len(a.same) : 0) + listed + twice,
     onward: len(a.onward), copies: isFull ? len(t.copies) : 0,
-    // 2.26.0 (adminTodoMore, full admins): reminders not yet sent today, extra time asked by another admin, payer links, new flags.
-    remind: isFull ? more.remind.filter((r) => !r.reminded).length : 0, extra: isFull ? more.extra.filter((e) => !mine(e.askedByEmail)).length : 0,
-    payerlinks: isFull ? len(more.payerLinks) : 0, flags: isFull ? more.flags.filter((f) => f.status === 'open').length : 0,
+    // 2.26.0 (adminTodoMore, full admins): reminders not yet sent today, extra time still waiting (2.34.0: asked before 2.34.0, for
+    // any full admin), payer links.
+    remind: isFull ? more.remind.filter((r) => !r.reminded).length : 0, extra: isFull ? more.extra.length : 0,
+    payerlinks: isFull ? len(more.payerLinks) : 0,
   };
   const seen = list(t.payments).filter((p) => p.seenOnStatement).length;
   // 2.18.0: how many support requests are on a name hold, for the red "Names do not match" label on the Support requests row.
@@ -137,10 +164,11 @@ export function todoRows(todo, extra, isFull, me = '') {
   const requests = new Set([...open, ...phone].map((r) => r && r.no).filter(Boolean)).size;
   return TODO_ROWS.filter(([, , , fin]) => isFull || !fin).map(([key, label, sub]) => {
     const parts = Object.fromEntries(partsOf(key).map(([p]) => [p, count[p] || 0]));
-    const n = key === 'requests' ? requests : Object.values(parts).reduce((s, v) => s + v, 0);
+    const n = key === 'requests' ? requests + parts.onward : Object.values(parts).reduce((s, v) => s + v, 0);
     const named = partsOf(key).filter(([p]) => p !== key && parts[p]).map(([p, h]) => `${h} ${parts[p]}`);
     const grey = key === 'payments' ? [seen ? `${seen} already seen in the bank` : '', ...named].filter(Boolean).join(' · ')
-      : key === 'doubles' && !isFull ? 'The same name on two family lists, or twice on one' : named.length && key !== 'requests' ? named.join(' · ') : sub;
+      : key === 'doubles' && !isFull ? 'The same name on two family lists, or twice on one' : named.length && key !== 'requests' ? named.join(' · ')
+        : key === 'requests' && parts.onward ? `${sub} · Family payment proof ${parts.onward}` : sub;
     return { key, label, n, parts, sub: grey, ...(key === 'requests' && held ? { hold: held } : {}), ...(key === 'requests' && clash ? { clash } : {}) };
   });
 }

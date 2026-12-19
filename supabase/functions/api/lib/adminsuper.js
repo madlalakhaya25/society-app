@@ -11,12 +11,15 @@
 // confirms a payment they recorded or re-opened, super admins included (adminDecidePayment). Payout rules are unchanged.
 // 2.31.0: correcting a paid date, moving a bank line, adding or replacing a proof, fixing the day a person was asked for and changing
 // the start of the waiting period are asked by the super admin and made only when a different full admin approves them (fixes.js,
-// To do > Second admin). A corrected paid date is a new ledger entry (a correction); the payment's own entry is never edited.
+// To do > Needs a second admin). A corrected paid date is a new ledger entry (a correction); the payment's own entry is never edited.
+// 2.34.0 (the owner's trim of 19 December 2026): correcting a paid date and adding or replacing a proof are made at once by the super
+// admin, with the reason, as before 2.31.0. Moving a bank line, the day a person was asked for and the start of the waiting period
+// still wait for a different full admin (To do > Needs a second admin).
 import * as codes from './codes.js';
 import * as rules from './rules.js';
 import * as ledger from './ledger.js';
 import { onCall, fail, db, HttpsError, env } from './core.js';
-import { asAdmin, log, withMember } from './adminauth.js';
+import { asAdmin, log, withMember, notOwnBp } from './adminauth.js';
 import { takeFile, MAX_CERT_BYTES } from './member.js';
 import { saveProof } from './adminpay.js';
 import { signViewToken, VIEW_MINUTES } from './signin.js';
@@ -24,7 +27,7 @@ import * as waiting from './waiting.js';
 import { markAlsoListed } from './adminfamily.js';
 import * as holds from './holds.js';
 import * as credits from './credits.js';
-import { askFix, registerFix } from './fixes.js';
+import { askFix, registerFix, noWaitingFix } from './fixes.js';
 
 /** The calling admin, who must be a super admin. */
 export async function asSuper(req, sid) {
@@ -59,9 +62,10 @@ export const adminViewAs = onCall(async (req) => {
 });
 
 /**
- * Correct the date a payment was paid. 2.31.0: asked by a super admin, made when a different full admin approves it (fixes.js). The
- * payment gets the new date (the old one is kept in its fixes); the money ledger gets a correction entry for R0 that moves the
- * payment's entry to the new day on the pages (ledger.paidDateCorrection). The payment's own entry is never edited.
+ * Correct the date a payment was paid. The payment gets the new date (the old one is kept in its fixes); the money ledger gets a
+ * correction entry for R0 that moves the payment's entry to the new day on the pages (ledger.paidDateCorrection). The payment's own
+ * entry is never edited. 2.34.0: made at once by the super admin, with the reason (2.31.0 had it wait for a second full admin);
+ * never on a payment of their own membership.
  */
 export const adminFixPaidDate = onCall(async (req) => {
   const { sid, no, paidOn, reason } = req.data || {};
@@ -71,12 +75,14 @@ export const adminFixPaidDate = onCall(async (req) => {
   const p = (await db().doc(`societies/${sid}/payments/${n}`).get()).data();
   if (!p) fail('Payment not found.');
   if (String(p.paidOn || '') === d) fail(`${n} already has the paid date ${d}.`);
-  return askFix(sid, admin, { kind: 'paidDate', data: { no: n, paidOn: d, reason: why }, key: n, bp: p.bp || '', reason: why,
-    summary: `${n} ${p.bp || ''}: paid date ${p.paidOn || 'none'} to ${d}` });
+  notOwnBp(admin, p.bp, 'a change to its payments');
+  await noWaitingFix(sid, 'paidDate', n);
+  return fixPaidDate(sid, admin, { no: n, paidOn: d, reason: why });
 });
+// 2.34.0: kept for paid dates asked before 2.34.0; any full admin approves them (fixes.js).
 registerFix('paidDate', { label: 'Correct the paid date of a payment', run: (sid, admin, society, d) => fixPaidDate(sid, admin, d) });
 
-/** The paid-date fix itself, once approved: the payment's date, and a correction entry in the ledger (never an edit). */
+/** The paid-date fix itself: the payment's date, and a correction entry in the ledger (never an edit). */
 export async function fixPaidDate(sid, admin, { no: n, paidOn: d, reason: why }) {
   const pRef = db().doc(`societies/${sid}/payments/${n}`);
   return db().runTransaction(async (tx) => {
@@ -138,8 +144,8 @@ export async function moveBankLine(sid, admin, { from: a, to: b, reason: why }) 
 }
 
 /**
- * Add or replace the proof of a payment in any state. A replaced proof stays in storage and is listed on the payment. 2.31.0: the
- * file is saved when it is asked (not linked to the payment), and linked when a different full admin approves it.
+ * Add or replace the proof of a payment in any state. A replaced proof stays in storage and is listed on the payment. 2.34.0: linked
+ * at once by the super admin, with the reason (2.31.0 had it wait for a second full admin); never on a payment of their own membership.
  */
 export const adminFixProof = onCall(async (req) => {
   const { sid, no, file, reason, allowDup } = req.data || {};
@@ -147,13 +153,15 @@ export const adminFixProof = onCall(async (req) => {
   const n = payNo(no), why = reasonOf(reason);
   const p = (await db().doc(`societies/${sid}/payments/${n}`).get()).data();
   if (!p) fail('Payment not found.');
+  notOwnBp(admin, p.bp, 'a change to its payments');
+  await noWaitingFix(sid, 'fixProof', n);
   const { path, fileHash } = await saveProof(sid, p, file, allowDup === true);
-  return askFix(sid, admin, { kind: 'fixProof', data: { no: n, path, fileHash, reason: why }, key: n, bp: p.bp || '', reason: why,
-    summary: `${n} ${p.bp || ''} (${p.status}): ${p.file ? 'replace the proof' : 'add a proof'}` });
+  return fixProof(sid, admin, { no: n, path, fileHash, reason: why });
 });
+// 2.34.0: kept for proofs asked before 2.34.0; any full admin approves them (fixes.js).
 registerFix('fixProof', { label: 'Add or replace the proof of a payment', run: (sid, admin, society, d) => fixProof(sid, admin, d) });
 
-/** Link the saved proof to the payment, once approved. */
+/** Link the saved proof to the payment. */
 export async function fixProof(sid, admin, { no: n, path, fileHash, reason: why }) {
   const ref = db().doc(`societies/${sid}/payments/${n}`);
   const p = (await ref.get()).data();
@@ -292,7 +300,7 @@ export async function markOpenRequests(sid, waitFrom) {
  * than the day the person was added (waiting.countedDay), and a day before the start of the waiting period means no wait. The day is
  * never after the day the person was added and never before the member joined. The old values are kept on the person (askedWas)
  * and the log has before and after. Works for anyone already on a list. Open support requests are checked again at once.
- * 2.31.0: made when a different full admin approves it (fixes.js, To do > Second admin).
+ * 2.31.0: made when a different full admin approves it (fixes.js, To do > Needs a second admin).
  */
 export const adminFixAsked = onCall(async (req) => {
   const { sid, bp, personId, askedOn, askedHow, note, file } = req.data || {};

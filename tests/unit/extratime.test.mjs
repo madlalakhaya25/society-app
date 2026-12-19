@@ -1,7 +1,8 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // 2.26.0, the owner's decision of 19 Dec 2026: extra time on one contribution. At most 3 extra days, once per contribution per member,
 // asked before the due time with a reason, and a different full admin confirms it. No hold for that contribution until the new
-// time; after it the normal hold applies. All names, numbers and dates are made up.
+// time; after it the normal hold applies. 2.34.0 (the owner's trim of 19 Dec 2026): one full admin gives it at once, with the
+// reason; an ask from before 2.34.0 any full admin gives, the one who asked included. All names, numbers and dates are made up.
 import test from 'node:test';
 import assert from 'node:assert';
 import * as rules from '../../supabase/functions/api/lib/rules.js';
@@ -49,7 +50,7 @@ test('asking: before the due time, 1 to 3 days, a reason, not on hold, once per 
   assert.match(X.askBlock({ ...ok, society: { extraTime: { on: false, maxDays: 3 } } }), /switched off/);
 });
 
-/* ---------- the server: two different full admins ---------- */
+/* ---------- the server: one full admin (2.34.0) ---------- */
 
 const SID = 'demo', S = `societies/${SID}`;
 const OWNER = 'o@test.local', A = 'a@test.local', B = 'b@test.local', L = 'l@test.local';
@@ -75,19 +76,30 @@ test.beforeEach(() => {
   env.db = memDb(docs);
 });
 
-test('one full admin asks, the same admin cannot confirm it, a different full admin does; then no hold until the new time', async () => {
+test('2.34.0: one full admin gives it at once, with the reason; the limits stay; then no hold until the new time', async () => {
   const id = 'L-0901_BP-0901';
-  await assert.rejects(adminExtraTime(as(L, { op: 'ask', bp: 'BP-0901', callId: 'L-0901', days: 2, reason: 'Paid on Friday' })), /full admin|Full admins|permission/i);
-  await adminExtraTime(as(A, { op: 'ask', bp: 'BP-0901', callId: 'L-0901', days: 2, reason: 'Paid on Friday' }));
-  assert.strictEqual(member().extra, undefined, 'nothing changes on the member until a second admin confirms');
-  await assert.rejects(adminExtraTime(as(A, { op: 'give', id })), /different full admin/);
-  await assert.rejects(adminExtraTime(as(A, { op: 'ask', bp: 'BP-0901', callId: 'L-0901', days: 1, reason: 'Asked again today' })), /already waiting/);
-  await assert.rejects(adminExtraTime({ auth: { token: { robot: true, email: ROBOT_EMAIL } }, data: { sid: SID, op: 'give', id } }), /Claude \(the robot\) cannot do this/);
-  const r = await adminExtraTime(as(B, { op: 'give', id }));
-  assert.strictEqual(new Date(r.until).getTime(), DUE + 2 * DAY);
-  assert.deepStrictEqual([member().extra['L-0901'].days, member().extra['L-0901'].askedBy, member().extra['L-0901'].givenBy], [2, 'Admin A', 'Admin B']);
-  assert.ok(logs().includes('Extra time asked') && logs().includes('Extra time given'));
-  await assert.rejects(adminExtraTime(as(B, { op: 'ask', bp: 'BP-0901', callId: 'L-0901', days: 1, reason: 'Wants more time' })), /once per contribution/);
+  const give = (who, extra = {}) => adminExtraTime(as(who, { op: 'ask', bp: 'BP-0901', callId: 'L-0901', days: 2, reason: 'Paid on Friday', ...extra }));
+  await assert.rejects(give(L), /full admin|Full admins|permission/i);
+  await assert.rejects(adminExtraTime({ auth: { token: { robot: true, email: ROBOT_EMAIL } }, data: { sid: SID, op: 'ask', bp: 'BP-0901', callId: 'L-0901', days: 2, reason: 'Paid on Friday' } }), /Claude \(the robot\) cannot do this/);
+  // The limits stay: at most the configured days, a reason, before the due time.
+  await assert.rejects(give(A, { days: 4 }), /Choose 1 to 3 extra days/);
+  await assert.rejects(give(A, { reason: 'ok' }), /reason/);
+  assert.strictEqual(member().extra, undefined, 'nothing changed');
+  const r = await give(A);
+  assert.deepStrictEqual([r.status, new Date(r.until).getTime()], ['given', DUE + 2 * DAY]);
+  const x = member().extra['L-0901'];
+  assert.deepStrictEqual([x.days, x.reason, x.askedBy, x.givenBy, x.givenByEmail], [2, 'Paid on Friday', 'Admin A', 'Admin A', A], 'given by the one admin, with the reason');
+  const ask = docs[`${S}/extraTime/${id}`];
+  assert.deepStrictEqual([ask.status, ask.askedBy, ask.decidedBy, ask.oneAdmin], ['given', 'Admin A', 'Admin A', true]);
+  assert.ok(logs().includes('Extra time given') && !logs().includes('Extra time asked'));
+  // Once per contribution per member, whoever asks.
+  await assert.rejects(give(B, { days: 1, reason: 'Wants more time' }), /once per contribution/);
+  await assert.rejects(give(A, { days: 1, reason: 'Wants more time' }), /once per contribution/);
+  // Never for the admin's own membership (2.29.0).
+  docs[`${S}/admins/${B}`].bp = 'BP-0902';
+  await assert.rejects(adminExtraTime(as(B, { op: 'ask', bp: 'BP-0902', callId: 'L-0901', days: 1, reason: 'My own extra days' })), /your own membership/);
+  assert.strictEqual(docs[`${S}/members/BP-0902`].extra, undefined);
+  delete docs[`${S}/admins/${B}`].bp;
 
   await holdCheck(DUE + H);
   assert.strictEqual(member().onHold, undefined, 'during the extra days: no hold');
@@ -96,16 +108,36 @@ test('one full admin asks, the same admin cannot confirm it, a different full ad
   assert.strictEqual(member().onHold.callId, 'L-0901', 'after the extra days: the normal hold');
 });
 
+/** An ask from before 2.34.0, still waiting for a second admin (made up). */
+const oldAsk = (by = A, name = 'Admin A', days = 2) => {
+  docs[`${S}/extraTime/L-0901_BP-0901`] = { callId: 'L-0901', bp: 'BP-0901', days, reason: 'Waiting for her pension', status: 'asked', askedBy: name, askedByEmail: by,
+    askedAt: new Date(T0 - H), until: new Date(DUE + days * DAY) };
+};
+
+test('2.34.0: an ask from before 2.34.0 does not get stuck: any full admin gives it, the one who asked included; nothing is given by itself', async () => {
+  oldAsk();
+  await holdCheck(T0);
+  assert.strictEqual(member().extra, undefined, 'never given by itself');
+  await assert.rejects(adminExtraTime(as(B, { op: 'ask', bp: 'BP-0901', callId: 'L-0901', days: 1, reason: 'Another ask now' })), /already asked and is waiting in To do/);
+  const r = await adminExtraTime(as(A, { op: 'give', id: 'L-0901_BP-0901' }));
+  assert.deepStrictEqual([r.status, new Date(r.until).getTime()], ['given', DUE + 2 * DAY]);
+  assert.deepStrictEqual([member().extra['L-0901'].askedBy, member().extra['L-0901'].givenBy], ['Admin A', 'Admin A']);
+  await assert.rejects(adminExtraTime(as(B, { op: 'give', id: 'L-0901_BP-0901' })), /no longer waiting/);
+});
+
 test('a refused ask may be asked again; super admins set the limits; only super admins', async () => {
-  await adminExtraTime(as(A, { op: 'ask', bp: 'BP-0901', callId: 'L-0901', days: 3, reason: 'Waiting for her pension' }));
+  oldAsk(A, 'Admin A', 3);
   await adminExtraTime(as(B, { op: 'refuse', id: 'L-0901_BP-0901', note: 'Ask her to pay part' }));
   assert.ok(logs().includes('Extra time refused'));
   await assert.rejects(adminSetExtraTime(as(A, { on: true, maxDays: 2 })), /Only a super admin/);
   await adminSetExtraTime(as(OWNER, { on: true, maxDays: 2 }));
   await assert.rejects(adminExtraTime(as(A, { op: 'ask', bp: 'BP-0901', callId: 'L-0901', days: 3, reason: 'Waiting for her pension' })), /Choose 1 to 2 extra days/);
   await adminExtraTime(as(A, { op: 'ask', bp: 'BP-0901', callId: 'L-0901', days: 2, reason: 'Waiting for her pension' }));
+  assert.deepStrictEqual([member().extra['L-0901'].days, docs[`${S}/extraTime/L-0901_BP-0901`].before.status], [2, 'refused'], 'a refused ask was asked again, and given');
+  // Switched off: nothing is given, neither a new one nor one asked before 2.34.0.
   await adminSetExtraTime(as(OWNER, { on: false, maxDays: 2 }));
-  await assert.rejects(adminExtraTime(as(B, { op: 'give', id: 'L-0901_BP-0901' })), /switched off/);
+  docs[`${S}/extraTime/L-0901_BP-0902`] = { callId: 'L-0901', bp: 'BP-0902', days: 1, reason: 'Paid on Friday', status: 'asked', askedBy: 'Admin A', askedByEmail: A, askedAt: new Date(T0 - H) };
+  await assert.rejects(adminExtraTime(as(B, { op: 'give', id: 'L-0901_BP-0902' })), /switched off/);
   await assert.rejects(adminSetExtraTime(as(OWNER, { on: true, maxDays: 8 })), /1 to 7/);
 });
 

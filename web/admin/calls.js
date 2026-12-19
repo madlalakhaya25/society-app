@@ -121,7 +121,7 @@ export async function callsView() {
     if (calls.length) fig = (await roster('calls', { ids: calls.map((c) => c.id), owing: true })).calls;
   } catch (e) { toast(e.message, 'err'); } finally { busy(false); }
   // Full admins: money paid ahead and the bank lines not linked to a member (the number on "Check the bank statement"). 2.32.0:
-  // payouts with no proof after 7 days are in To do > Check these (Family payment proof); the families to pay are counted from
+  // payouts with no proof after 7 days are in To do > Support requests (Family payment proof, 2.34.0); the families to pay are counted from
   // the To do lists (approved requests), read now if they were not read yet.
   if (full()) [adv, dep] = await Promise.all([run('adminAdvanceFigures', {}, false).catch(() => null), run('adminDeposits', {}, false).catch(() => null), S.todo ? null : loadTodo().catch(() => null)]);
   const toPay = toPayCount(S.todo);

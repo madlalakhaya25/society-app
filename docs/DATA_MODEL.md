@@ -52,7 +52,9 @@ societies/{sid}                      Society profile and settings (name, cap, fe
                                      whySeen leaves out the number of holds (2.27.2), so a "Watch" flag said fine does not reopen when it changes
   extraTime/{callId}_{bp}            2.26.0: extra time asked for one member on one contribution: { callId, bp, days, reason, status: asked |
                                      given | refused | taken back, askedBy, askedByEmail, askedAt, until, givenBy, givenByEmail, givenAt, ... }.
-                                     Once per contribution per member (the id). When given, also members/{bp}.extra[callId]
+                                     Once per contribution per member (the id). When given, also members/{bp}.extra[callId]. 2.34.0: given
+                                     at once by one full admin (status given, asked and decided by them, oneAdmin: true); an ask from
+                                     before 2.34.0 still asked is given or refused by any full admin
   credits/{bp-ms-hash}               2.30.0: every change to a member's credit (money paid ahead), kept for good: { id, bp, amount, reason, ref, by,
                                      at, balance (the credit it left), callId?, payNo?, copied? (a line from before 2.30.0, copied from the
                                      member), rebuilt?/approx? (put back by Repair tools > Credit history) }. Written in the member's own
@@ -66,7 +68,9 @@ societies/{sid}                      Society profile and settings (name, cap, fe
                                      summary (record numbers only), reason, bp?, bps?, status: to-check | running | done | rejected, askedBy,
                                      askedByEmail, askedSuper, askedBp?, at, decidedBy, decidedByEmail, decidedAt, note, result, lastTry { by, at, error } (it
                                      could not be done when approved; still to-check) }. The asker never approves; a fix older than 7 days cannot
-                                     be approved (ask again). Full admins only
+                                     be approved (ask again). Full admins only. 2.34.0: only undoPayment, overBanked, moveLine, askedDay and
+                                     waitFrom are still asked (fixes.TWO_ADMIN_FIXES); the other kinds are made at once by one full admin, and a
+                                     fix of those kinds from before 2.34.0 still waiting is approved by any full admin, the asker included
   robotCalls/{autoId}                One line per call by Claude (the robot): when, which action, about what, allowed or refused
   log/{autoId}                       Admin activity log (never edited, never deleted; 2.31.0: a database trigger refuses any change or delete)
   ledger/{id}                        The money ledger (2.10.0): one entry per payment, payout, credit and other money. 2.31.0: never edited or
@@ -260,7 +264,8 @@ Google client set in `BACKUP_CLIENT_IDS`. Death certificates are deleted on the 
   Claude (the robot) cannot claim, take over, confirm or decide a double.
 - Extra time (2.26.0, the owner's decision of 19 Dec 2026): a full admin asks for at most 3 extra days (`societies.extraTime.maxDays`,
   1 to 7, set by a super admin; `on: false` switches it off) on one open contribution for one member, before its due time, once per
-  contribution, with a reason; a different full admin confirms it, also before the due time. No hold for that contribution until
+  contribution, with a reason; a different full admin confirms it, also before the due time. 2.34.0 (the owner's trim of 19 Dec
+  2026): one full admin gives it at once, with the reason, before the due time. No hold for that contribution until
   `members.extra[callId].until`; after it the normal hold applies.
 - Death soon after a hold (2.26.0): a death within 14 days after the member's last hold ended, past the 72-hour stop, is a
   warning on the request ("Hold ended 4 Dec, death 6 days later: second look"), never a stop.
@@ -275,11 +280,17 @@ Google client set in `BACKUP_CLIENT_IDS`. Death certificates are deleted on the 
 - Cellphone numbers (2.29.0): a member's or next of kin's new number is changed only when a different full admin confirms it, never
   for their own membership; the admin then gets a WhatsApp message for the old number.
 - Own membership (2.29.0): an admin linked to a BP number never confirms or approves its payments, support request, credit, family
-  changes, cellphone changes or extra time, and never fills in or marks paid its payout.
+  changes, cellphone changes or extra time, and never fills in or marks paid its payout. 2.34.0: nor does it, alone, mark that
+  membership as left, remove it at closing, undo Claude's copies of its payments, or fix the paid date or proof of its payments.
 - Second admin (2.31.0, fixes.js): undoing a confirmed payment or Claude's copies, marking a member as left, closing a contribution
   with removals, a paid date, a payment's proof, moving a bank line, the start of the waiting period and the day a person was asked
   are only asked; they happen when a different full admin approves them in To do > Second admin, never for their own membership.
-  The record then says "Asker, approved by Approver".
+  The record then says "Asker, approved by Approver". 2.34.0 (the owner's trim of 19 Dec 2026): only undoing one confirmed payment,
+  paying a family more than banked, moving a bank line, the day a person was asked and the start of the waiting period are still
+  asked (To do > Needs a second admin), with cellphone changes. Undoing Claude's copies, marking a member as left, closing with
+  removals, a paid date (still a correction entry) and a proof are made by one full admin with a reason, never for their own
+  membership; so are extra time, taking credit off (creditChanges K-… saved as confirmed by them) and payer links. Claude's
+  warnings (flags) are no longer in To do: they are shown, read only, on the member's page.
 - Payout capped at the bank (2.31.0, banked.js): the final part, the release and a payout in one go are never more in all than the
   money of that contribution seen in the bank (a confirmed payment with its bank line linked or marked seen on a statement; cash only
   once its deposit or statement line is linked). Earlier parts are not checked. More needs a second full admin and a reason, for that

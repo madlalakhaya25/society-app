@@ -4,7 +4,7 @@
 // dismisses one (adminRobotUndoDismiss). The robot can never undo. Made-up data only.
 import test from 'node:test';
 import assert from 'node:assert';
-import { client, seed, readDoc, codeHash, newSid, adminToken, errOf, approved } from './helpers.mjs';
+import { client, seed, readDoc, codeHash, newSid, adminToken, errOf } from './helpers.mjs';
 import { LOCAL_TEST_KEY } from '../../supabase/functions/api/lib/robot.js';
 
 const SID = newSid('robotundo');
@@ -73,7 +73,7 @@ test('the robot can never undo, one at a time or from the list; limited admins c
   assert.ok(mine.exists && !('robotUndo' in mine.data), 'admins only');
 });
 
-test('a full admin (here the owner Claude acts for) sees the list and the dry run, asks, and a second full admin approves the undo', async () => {
+test('a full admin (here the owner Claude acts for) sees the list and the dry run, and undoes them at once (2.34.0: one full admin)', async () => {
   await suggest('P-0022', 'P-0021');
   const list = await B.call('adminDoubles', { sid: SID });
   assert.deepStrictEqual(list.copies.map((x) => [x.no, x.copyOf, x.block]), [['P-0012', 'P-0011', ''], ['P-0022', 'P-0021', '']]);
@@ -82,17 +82,16 @@ test('a full admin (here the owner Claude acts for) sees the list and the dry ru
   assert.strictEqual((await doc('payments/P-0012')).status, 'confirmed', 'the dry run saves nothing');
   const own = await S.call('adminUndoRobotCopies', { sid: SID, nos: ['P-0012'], dryRun: true });
   assert.deepStrictEqual(own.results.map((r) => [r.no, r.ok, r.took]), [['P-0012', true, 75]]);
-  // 2.31.0 (replacing 2.22.1's one admin): the owner asks; P-0030 has no suggestion, so it is reported and only P-0012 is asked.
-  const asked = await S.call('adminUndoRobotCopies', { sid: SID, nos: ['P-0030', 'P-0012'] });
-  assert.deepStrictEqual([asked.waiting, asked.done, asked.failed], [true, ['P-0012'], ['P-0030']]);
-  assert.match(asked.results[0].error, /no suggestion to undo it/);
-  assert.strictEqual((await doc('payments/P-0012')).status, 'confirmed', 'asked, not undone');
-  assert.match(await errOf(S.call('adminFixDecide', { sid: SID, no: asked.no, decision: 'confirmed' })), /You asked for this yourself/);
-  assert.match(await errOf(R.call('adminFixDecide', { sid: SID, no: asked.no, decision: 'confirmed' })), /Claude \(the robot\) cannot do this/);
-  const r = (await B.call('adminFixDecide', { sid: SID, no: asked.no, decision: 'confirmed' })).result;
-  assert.deepStrictEqual([r.done, r.failed], [['P-0012'], []]);
+  // Claude itself can never undo them.
+  assert.match(await errOf(R.call('adminUndoRobotCopies', { sid: SID, nos: ['P-0012'] })), /Claude \(the robot\) cannot do this/);
+  assert.strictEqual((await doc('payments/P-0012')).status, 'confirmed');
+  // 2.34.0 (the owner's trim; 2.31.0 had it wait for a second admin): the owner undoes them at once. P-0030 has no suggestion, so it
+  // is reported and only P-0012 is undone.
+  const r = await S.call('adminUndoRobotCopies', { sid: SID, nos: ['P-0030', 'P-0012'] });
+  assert.deepStrictEqual([!!r.waiting, r.done, r.failed], [false, ['P-0012'], ['P-0030']]);
+  assert.match(r.results[0].error, /no suggestion to undo it/);
   const p = await doc('payments/P-0012');
-  assert.deepStrictEqual([p.status, p.undoneBy, p.undoneByEmail, p.undonePair, p.undoneReason], ['undone', 'Sipho Super, approved by Admin B', E.s, 'P-0011', 'Same bank line as P-0011 (3 Dec R75)']);
+  assert.deepStrictEqual([p.status, p.undoneBy, p.undoneByEmail, p.undonePair, p.undoneReason], ['undone', 'Sipho Super', E.s, 'P-0011', 'Same bank line as P-0011 (3 Dec R75)']);
   assert.strictEqual((await doc('members/BP-0001')).credit, 0);
   assert.strictEqual((await doc('ledger/pay-P-0012-undo')).amount, -75);
   assert.strictEqual((await doc('doubleChecks/P-0011+P-0012')).decision, 'undone');

@@ -194,8 +194,9 @@ function audit() {
   // Closing a contribution members still owe: a choice for each (keep owing or remove, rule 7.2).
   await go(a, 'calls'); await a.waitForTimeout(800); await openFolds(a); await a.click('[data-close]'); await a.waitForTimeout(600); await shot(a, 'a-close-call');
   // Each To do list on its own (a row on To do opens it; the button at the end opens the next list).
-  // 2.32.0: credits opens Second admin needed (at Money paid ahead), onward opens Check these (at Family payment proof).
-  for (const [t, n] of [['approvals', 'family'], ['requests', 'support'], ['codes', 'codes'], ['second', 'second'], ['check', 'check'], ['credits', 'credits'], ['onward', 'onward']]) { await go(a, 'todo', { tab: t }); await a.waitForTimeout(600); await shot(a, 'a-todo-' + n); }
+  // 2.32.0: credits opens its group at Money paid ahead, onward at Family payment proof. 2.34.0: credits is in Confirm with one tap
+  // (asked before 2.34.0), onward under Support requests; Check these is gone.
+  for (const [t, n] of [['approvals', 'family'], ['requests', 'support'], ['codes', 'codes'], ['second', 'second'], ['confirm', 'confirm'], ['credits', 'credits'], ['onward', 'onward']]) { await go(a, 'todo', { tab: t }); await a.waitForTimeout(600); await shot(a, 'a-todo-' + n); }
   // 2.17.1: a request on a name hold shows the names once, in one "Names to check" panel: no separate robot flag or red name
   // lines, one Phone button (inside the panel), and the two choices folded so the card stays short.
   await go(a, 'todo', { tab: 'requests' }); await a.waitForTimeout(600);

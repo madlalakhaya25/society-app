@@ -74,8 +74,9 @@ const seen = (pg, sel) => pg.waitForSelector(sel, { timeout: 4000 }).then(() => 
   // the rows. The bank statement check still lists app payments with no bank line (section E, checked below).
   ok(await a.$('#todorows [data-tab="notseen"]') === null, 'admin: To do has no "Not found in the bank" row');
   await go(a, 'todo', { tab: 'notseen' }); ok(await seen(a, '#todorows .today, #todorows .alldone'), 'admin: the old notseen list opens the To do rows');
-  // 2.32.0: 8 groups; the old list names (credits, onward, phone, copies) open their group at that part.
-  for (const t of ['payments', 'approvals', 'requests', 'second', 'doubles', 'check', 'codes', 'remind', 'credits', 'onward', 'phone', 'copies']) {
+  // 2.32.0: 8 groups; the old list names (credits, onward, phone, copies) open their group at that part. 2.34.0: Confirm with one
+  // tap instead of Check these.
+  for (const t of ['payments', 'approvals', 'requests', 'second', 'confirm', 'doubles', 'codes', 'remind', 'credits', 'onward', 'phone', 'copies']) {
     await go(a, 'todo', { tab: t }); await a.waitForTimeout(500);
     ok(await a.$('#app .back') !== null && await a.$('#todonext') !== null, `admin: the To do list ${t} has a Back button and the next-list button`);
   }

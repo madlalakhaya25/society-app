@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // 2.31.0, the checks and controls release: risky fixes need a second full admin (the owner's decision of 19 December 2026).
 // The same steps as a credit change or a cellphone change (admindoubles adminAddCredit, admincells.js): the admin who asks gives a
-// reason and nothing changes; a different full admin approves it in To do > Second admin, and only then is the fix made. The admin
+// reason and nothing changes; a different full admin approves it in To do > Needs a second admin, and only then is the fix made. The admin
 // who asked can never approve it, Claude (the robot) can do neither, and with only the owner and one other full admin the other one
 // approves. Fixes already made before 2.31.0 are not touched.
 //   societies/{sid}/fixes/{F-0001}   { no, kind, label, data, summary, reason, bp?, bps? (a fix about several members), key, status: to-check | running | done | rejected,
@@ -9,6 +9,9 @@
 // The kinds (each module registers how its own fix is made, registerFix, so this file needs none of them):
 //   undoPayment (admindoubles)   undoCopies (admindoubles)   closeRemove (admindoubles)   memberLeft (adminmembers)
 //   paidDate, moveLine, fixProof, askedDay, waitFrom (adminsuper)   overBanked (payout: pay a family more than the bank has shown)
+// 2.34.0 (the owner's trim of 19 December 2026, "tedious for a small team"): only the TWO_ADMIN_FIXES kinds (and cellphone changes,
+// admincells.js) still need a second full admin. The others are made at once by the one full admin who does them, with a reason, logged as before; a fix of
+// those kinds already waiting when 2.34.0 went live may be approved by any full admin, the one who asked included, so none is stuck.
 // What a fix needs (files, the reason) is checked and saved when it is asked, and everything is checked again when it is approved:
 // if anything changed meanwhile, approving fails with why and the fix stays waiting, so the approver can turn it down.
 import * as rules from './rules.js';
@@ -24,6 +27,14 @@ export const FIX_DAYS = 7;
 /** A fix being made that has not finished after this long (the server stopped) can be approved again. */
 const RUNNING_MS = 2 * 60e3;
 const fixRef = (sid, no) => db().doc(`societies/${sid}/fixes/${no}`);
+/**
+ * 2.34.0: the only fixes that still wait for a different full admin: undoing a confirmed payment (Claude's copies are one admin
+ * again), paying a family more than the bank has shown, moving a bank line to another payment, back-dating the day a person was
+ * asked for, and changing or clearing the start of the waiting period. With a cellphone change (admincells.js, its own list) these
+ * are the only things that still need a second admin. The admin site keeps the same list (web/admin/adminnav.js); a unit test checks.
+ */
+export const TWO_ADMIN_FIXES = Object.freeze(['undoPayment', 'overBanked', 'moveLine', 'askedDay', 'waitFrom']);
+export const needsSecond = (kind) => TWO_ADMIN_FIXES.includes(kind);
 const clean = (v, n) => String(v || '').replace(/\s+/g, ' ').trim().slice(0, n);
 
 /** The reason every fix needs (kept on the fix and in the log). */
@@ -41,17 +52,34 @@ export function fixReason(v) {
 export async function askFix(sid, admin, { kind, data, key, summary, reason, bp = '', bps = [] }) {
   const def = KINDS.get(kind);
   if (!def) fail('Unknown fix.');
+  if (!needsSecond(kind)) fail('This no longer needs a second admin: one full admin does it.');
   if (!admin || admin.robot) fail('Claude (the robot) cannot do this. A person must do it in the app.');
   const why = fixReason(reason);
   const k = `${kind}:${String(key || '')}`;
   const waiting = (await db().collection(`societies/${sid}/fixes`).where('key', '==', k).limit(20).get()).docs.map((d) => d.data())
     .filter((f) => f.status === 'to-check' || f.status === 'running');
-  if (waiting.length) fail(`This is already waiting for a second admin (To do, Second admin, ${waiting[0].no}). Approve or turn that one down first.`);
+  if (waiting.length) fail(`This is already waiting for a second admin (To do, Needs a second admin, ${waiting[0].no}). Approve or turn that one down first.`);
   const no = await nextNo(sid, 'nextFix', 'F-');
   await db().runTransaction(async (tx) => tx.create(fixRef(sid, no), { no, kind, label: def.label, data: data || {}, key: k, summary: clean(summary, 300), reason: why, ...(bp ? { bp } : {}), ...(bps.length ? { bps: [...new Set(bps)].slice(0, 100) } : {}),
     status: 'to-check', askedBy: admin.name, askedByEmail: admin.email, askedSuper: !!admin.super, ...(admin.bp ? { askedBp: admin.bp } : {}), at: new Date() }));
   await log(sid, admin, 'Asked a second admin', `${no} ${def.label}: ${clean(summary, 200)}. Why: ${why}. Waiting for a different full admin`);
-  return { ok: true, waiting: true, no, note: `Sent to a second admin: a different full admin approves it in To do, Second admin (${no}). Nothing has changed yet.` };
+  return { ok: true, waiting: true, no, note: `Sent to a second admin: a different full admin approves it in To do, Needs a second admin (${no}). Nothing has changed yet.` };
+}
+
+/**
+ * 2.34.0: the number of a fix of this kind about key that is still waiting from before 2.34.0, or ''. The one-admin actions refuse
+ * while one waits and point at it, so the same change is never made twice: any full admin approves it in To do with one tap.
+ */
+export async function waitingFix(sid, kind, key) {
+  const k = `${kind}:${String(key || '')}`;
+  const f = (await db().collection(`societies/${sid}/fixes`).where('key', '==', k).limit(20).get()).docs.map((d) => d.data())
+    .find((x) => x.status === 'to-check' || x.status === 'running');
+  return f ? f.no : '';
+}
+/** Fail when a fix of this kind about key waits from before 2.34.0 (waitingFix). */
+export async function noWaitingFix(sid, kind, key) {
+  const no = await waitingFix(sid, kind, key);
+  if (no) fail(`This was already asked before and is waiting in To do (${no}). Any full admin can approve it there with one tap, or turn it down.`);
 }
 
 /** The number of a fix still waiting that would undo payment no (alone or with Claude's copies), or ''. */
@@ -65,21 +93,26 @@ export async function waitingFixFor(sid, no) {
  * Who makes the fix when it is approved: the admin who asked (their email, so every rule about who did what still applies to
  * them), named with the admin who approved it ("Admin A, approved by Admin B") on the records and in the log.
  */
-const doer = (f, approver) => ({ email: f.askedByEmail, name: `${f.askedBy}, approved by ${approver.name}`.slice(0, 80), role: 'full', super: !!f.askedSuper,
-  bp: f.askedBp || '', askedBy: f.askedBy, approvedBy: approver.name, approvedByEmail: approver.email });
+const doer = (f, approver) => (rules.sameAdmin(approver.email, f.askedByEmail)
+  // 2.34.0: a one-admin fix from before 2.34.0 approved by the admin who asked is simply theirs.
+  ? { email: f.askedByEmail, name: String(f.askedBy || approver.name).slice(0, 80), role: 'full', super: !!f.askedSuper, bp: f.askedBp || '', askedBy: f.askedBy, approvedBy: approver.name, approvedByEmail: approver.email }
+  : { email: f.askedByEmail, name: `${f.askedBy}, approved by ${approver.name}`.slice(0, 80), role: 'full', super: !!f.askedSuper,
+    bp: f.askedBp || '', askedBy: f.askedBy, approvedBy: approver.name, approvedByEmail: approver.email });
 
 /** Why this admin may not approve this fix now, or ''. */
 export function approveBlock(f, admin, now = Date.now()) {
   if (!f) return 'Fix not found.';
   if (f.status === 'done' || f.status === 'rejected') return 'Another admin already dealt with this.';
   if (f.status === 'running' && now - (rules.toMs(f.runAt) || 0) < RUNNING_MS) return 'Another admin is approving this right now.';
-  if (rules.sameAdmin(admin.email, f.askedByEmail)) return 'You asked for this yourself. A different full admin must approve it.';
+  // 2.34.0: only the five kinds that still need a second admin keep the asker out; the others any full admin approves.
+  if (needsSecond(f.kind) && rules.sameAdmin(admin.email, f.askedByEmail)) return 'You asked for this yourself. A different full admin must approve it.';
   return '';
 }
 
 /**
  * A different full admin approves a fix (it is then made, as the admin who asked, "approved by" this admin) or turns it down
- * (with a reason). Never the admin who asked, never for their own membership, never Claude. Returns { ok, no, done, result } with
+ * (with a reason). Never the admin who asked (2.34.0: for the five TWO_ADMIN_FIXES kinds; a one-admin fix from before 2.34.0 any
+ * full admin approves), never for their own membership, never Claude. Returns { ok, no, done, result } with
  * the fix's own answer as result.
  */
 export const adminFixDecide = onCall(async (req) => {

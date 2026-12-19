@@ -7,7 +7,7 @@ import { setSocietyLook, chooseLook, hasOwnLook, lookPicker, bigWriting } from '
 import { esc, fmtWhen, R, nameCase } from './format.js';
 import { deathNotice, progressCard, thanksCard, thanksAmount, sharePicture, familiesLine } from './cards.js';
 import { S, $, sp, full, superAdmin } from './state.js';
-import { toast, view, back, backMore, backMoney, twoStep, run, sentToSecond } from './shell.js';
+import { toast, view, back, backMore, backMoney, twoStep, run } from './shell.js';
 import { callsView, plural } from './calls.js';
 import { thanksReady } from './parts.js';
 import { recountText } from './robotread.js';
@@ -67,7 +67,6 @@ export function closeCallView(id) {
       <label for="cl-r">Reason for removing (kept on record)</label><input id="cl-r" value="Did not pay within 7 days (rule 7.2)"></div>
       <div class="card" id="cl-list">${owe.map((e) => `<div class="urow cl-row"><span><b>${esc(e.bp)}</b> · ${esc(e.n)} ${esc(e.s)}${e.hold ? ' · on hold' : ''}</span><select data-cl="${esc(e.bp)}" aria-label="${esc(e.bp)}"><option value="keep">Keep owing</option><option value="remove">Remove (rule 7.2)</option></select></div>`).join('')}</div>
       <p id="cl-sum" class="muted"></p>` : ''}
-    ${owe.length ? '<p class="muted">Removing members needs a second admin: a different full admin approves the close in To do, Second admin. Nothing changes until they do.</p>' : ''}
     <button class="btn bad" type="button" id="cl-go">Close ${esc(c.id)}</button></section>`);
   const sum = () => {
     if (!$('cl-sum')) return;
@@ -80,7 +79,6 @@ export function closeCallView(id) {
   $('cl-go').onclick = (ev) => {
     const decisions = Object.fromEntries([...document.querySelectorAll('[data-cl]')].map((x) => [x.dataset.cl, x.value]));
     twoStep(ev.target, () => run('adminCloseCall', { callId: c.id, decisions, others: 'keep', reason: $('cl-r') ? $('cl-r').value : '' }, 'Closing…').then((r) => {
-      if (sentToSecond(r)) return callsView();
       toast(`${c.id} closed.${r.kept.length ? ` ${plural(r.kept.length, 'member')} kept owing.` : ''}${r.removed.length ? ` ${plural(r.removed.length, 'member')} removed.` : ''}`); callsView();
     }, (e) => toast(e.message, 'err')));
   };
