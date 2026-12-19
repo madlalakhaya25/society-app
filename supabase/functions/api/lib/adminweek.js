@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // 2.26.0 (the owner's list of 19 Dec 2026), the admin side (the rules are in week.js):
-//   adminTodoMore   what the To do rows need in one call: payer links to confirm, extra time asked before 2.34.0 and still waiting,
+//   adminTodoMore   what the To do rows need in one call: payer links to confirm (2.36.0: grouped by payer, only the ones to
+//                   check: payers.payerReview), extra time asked before 2.34.0 and still waiting,
 //                   and "Remind today" (members who still owe on day 3 or 4, before the hold on day 5). 2.34.0 (the owner's trim of
 //                   19 Dec 2026): Claude's warnings (flags) are no longer in To do, so they are not read here; they are worked out
 //                   every night (daily.js) and when a member's page opens (adminFlags), and shown there, read only.
@@ -10,6 +11,7 @@ import { onCall, db } from './core.js';
 import * as ledger from './ledger.js';
 import { asAdmin } from './adminauth.js';
 import { remindToday, weekNumbers, weekText } from './week.js';
+import { reviewNow } from './adminpayers.js';
 
 const col = (sid, c) => db().collection(`societies/${sid}/${c}`);
 const rows = (q) => q.limit(ledger.LEDGER_MAX).get().then((s) => s.docs.map((d) => d.data()));
@@ -22,18 +24,23 @@ async function remindRows(sid, society, now) {
   return remindToday(members, calls, now, society).map((r) => ({ ...r, call: callRow(byId[r.callId]), owesCalls: r.owes.map((id) => callRow(byId[id])) }));
 }
 
-/** Full admins: { payerLinks, extra, remind } for To do. */
+/**
+ * Full admins: { payerLinks, payerTidy, extra, remind } for To do. 2.36.0: payerLinks are the payers to check, one item per payer
+ * (payers.payerReview: a payer of two or more BP numbers, most first, then a name that is not the member's); payerTidy: how many
+ * waiting from before need no check ({ quiet: own name, junk: no payer in it }), for the one-tap tidy (adminPayerTidy).
+ */
 export const adminTodoMore = onCall(async (req) => {
   const { sid } = req.data || {};
   const { society } = await asAdmin(req, sid, { full: true });
   const now = Date.now();
-  const [links, extra, remind] = await Promise.all([
-    rows(col(sid, 'payerLinks').where('status', '==', 'suggested')),
+  const [review, extra, remind] = await Promise.all([
+    reviewNow(sid),
     rows(col(sid, 'extraTime').where('status', '==', 'asked')),
     remindRows(sid, society, now),
   ]);
   return {
-    payerLinks: links.map((s) => ({ key: s.key, payer: s.payer, payerId: s.payerId || '', bp: s.bp, from: s.from || [], refSays: s.refSays || [], by: s.by || '', robot: !!s.robot })).sort((a, b) => (a.bp < b.bp ? -1 : 1)),
+    payerLinks: review.items,
+    payerTidy: { quiet: review.counts.quiet, quietPayers: review.counts.quietPayers, junk: review.counts.junk },
     extra: extra.map((a) => ({ id: `${a.callId}_${a.bp}`, callId: a.callId, bp: a.bp, days: Number(a.days), reason: a.reason || '', askedBy: a.askedBy || '', askedByEmail: a.askedByEmail || '', until: a.until || null })),
     remind,
   };

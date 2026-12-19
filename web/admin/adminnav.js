@@ -149,6 +149,8 @@ export function todoRows(todo, extra, isFull, me = '') {
   const t = todo || {}, x = extra || {}, a = (isFull && x.alerts) || {}, len = (v) => (Array.isArray(v) ? v.length : 0);
   const m = x.more || {}, list = (v) => (Array.isArray(v) ? v : []);
   const more = { remind: list(m.remind), extra: list(m.extra), payerLinks: list(m.payerLinks) };
+  // 2.36.0: Who pays for whom counts the payers to check (one per payer), and 1 for the "No check needed" card when it is there.
+  const tidy = m.payerTidy || {}, tidyOne = Number(tidy.quietPayers || 0) + Number(tidy.junk || 0) > 0 ? 1 : 0;
   const listed = len(x.dups && x.dups.pairs) && Math.max(len(x.dups.pairs), Number(x.dups.total) || 0);
   // 2.19.0: the next of kin listed again as a dependant on one list; a merge already waiting is counted in Family changes instead.
   const twice = ((x.dups && x.dups.twice) || []).filter((p) => !p.waiting).length;
@@ -165,7 +167,7 @@ export function todoRows(todo, extra, isFull, me = '') {
     // 2.26.0 (adminTodoMore, full admins): reminders not yet sent today, extra time still waiting (2.34.0: asked before 2.34.0, for
     // any full admin), payer links.
     remind: isFull ? more.remind.filter((r) => !r.reminded).length : 0, extra: isFull ? more.extra.length : 0,
-    payerlinks: isFull ? len(more.payerLinks) : 0,
+    payerlinks: isFull ? len(more.payerLinks) + tidyOne : 0,
   };
   const seen = list(t.payments).filter((p) => p.seenOnStatement).length;
   // 2.18.0: how many support requests are on a name hold, for the red "Names do not match" label on the Support requests row.

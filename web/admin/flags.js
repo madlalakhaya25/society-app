@@ -2,7 +2,8 @@
 // 2.26.0: how the new admin lists read, as small functions with no screen and no server call, so the unit tests can check them.
 //   Claude's warnings (linked accounts, "Watch" for a repeat late payer, a death soon after a hold): 2.34.0, on the member page
 //   only, read only (no longer in To do)
-//   Payer links to confirm (the payer register), Remind today, Extra time asked before 2.34.0, and the member page's "Paid by".
+//   Payer links to confirm (the payer register; 2.36.0: one card per payer), Remind today, Extra time asked before 2.34.0, and the
+//   member page's "Paid by".
 // Admins only: members never see any of this.
 import { esc, R, fmtWhen } from './format.js';
 
@@ -29,14 +30,42 @@ export function payerName(p) {
 }
 /** Where a suggestion came from: "bank line 16 Dec R75 (P-0958, confirmed)" or "slip of P-0958 (confirmed)" (2.27.2: only confirmed payments suggest). */
 export const fromText = (f) => (f.kind === 'slip' ? `slip of ${f.pay || f.ref}${f.pay ? ' (confirmed)' : ''}` : f.kind === 'admin' ? 'added by an admin' : `bank line${f.day ? ' ' + f.day : ''}${f.amount ? ' ' + R(f.amount) : ''}${f.pay ? ` (${f.pay}, confirmed)` : ''}`);
-/** One suggestion in To do > Confirm with one tap > Who pays for whom (2.34.0: Confirm is one tap). */
-export function linkCard(s, i) {
-  return `<div class="card plink" data-i="${i}"><h2 style="margin-top:0">${esc(payerName(s.payer))} pays for ${esc(s.bp)}?</h2>
-    <p class="muted">Suggested by ${esc(s.by || 'Claude')} from ${esc((s.from || []).map(fromText).join(', ') || 'the records')}${s.payerId ? ` · adds ${esc(s.bp)} to ${esc(s.payerId)}` : ' · a new payer'}.</p>
-    ${(s.refSays || []).length ? `<p class="msg warn">The reference says ${esc(s.refSays.join(', '))}, but the money was confirmed for ${esc(s.bp)}.</p>` : ''}
-    ${(s.from || []).filter((f) => f.kind === 'statement' && f.ref).slice(0, 2).map((f) => `<p class="muted mono">${esc(f.ref)}</p>`).join('')}
-    <div class="row tools"><button class="btn" type="button" data-plink="${i}" data-d="confirm">Confirm</button><button class="btn alt" type="button" data-plink="${i}" data-d="reject">Not this member</button><button class="mini alt" type="button" data-bp="${esc(s.bp)}">${esc(s.bp)}</button></div></div>`;
+/**
+ * One payer to check in Confirm with one tap > Who pays for whom (2.36.0: one card per payer, the owner's "check the payer once, not
+ * each payment"). it: an item of payers.payerReview (adminTodoMore): kind 'many' (one person, two or more BP numbers: each with its
+ * member, the payments and whether it is already in the register) or 'other' (one BP number, a name that is not the member's).
+ * "Yes, pays for all" confirms every waiting BP number into one payer; "Not this one" rejects one BP number (asks why).
+ */
+export function payerItemCard(it, i) {
+  const many = it.kind === 'many', rows = it.bps || [];
+  const pays = (r) => (r.pays || []).map((x) => `${x.pay} ${R(x.amount)}${x.day ? ' ' + x.day : ''}`).join(', ');
+  const row = (r, j) => `<div class="urow"><span><b>${esc(r.bp)}</b>${r.who ? ` · ${esc(r.who)}` : ''}<br><span class="muted">${(r.keys || []).length ? esc(pays(r) || 'confirmed payment') : 'Already linked in the register'}</span>${(r.refSays || []).length ? `<br><span class="muted">The reference said ${esc(r.refSays.join(', '))}</span>` : ''}</span>
+    <span class="row">${(r.keys || []).length && many ? `<button class="mini alt bad" type="button" data-pnot="${i}:${j}">Not this one</button>` : ''}<button class="mini alt" type="button" data-bp="${esc(r.bp)}">Open</button></span></div>`;
+  const others = (it.names || []).filter((n) => n !== it.label);
+  return `<div class="card plink" data-i="${i}"><h2 style="margin-top:0">${esc(it.label)}${it.last4 ? ` <span class="muted">${esc(it.bank)} …${esc(it.last4)}</span>` : ''}</h2>
+    <p>${many ? `Paid for <b>${rows.length} members</b>. Check once that this person pays for each of them.` : 'The name is not the member\'s. Check that this person pays for this member.'}</p>
+    ${others.length ? `<p class="muted">Also written as: ${esc(others.join(' · '))}</p>` : ''}
+    <div class="card">${rows.map(row).join('')}</div>
+    <div class="row tools"><button class="btn" type="button" data-pyes="${i}">${many ? `Yes, pays for all ${rows.length}` : 'Confirm'}</button>${many ? '' : `<button class="btn alt" type="button" data-pnot="${i}:0">Not this member</button>`}</div></div>`;
 }
+/**
+ * 2.36.0: the payers waiting from before that need no check (t: adminTodoMore payerTidy { quiet, quietPayers, junk }), with one
+ * button to link and close them (adminPayerTidy). '' when there are none.
+ */
+export function tidyCard(t) {
+  const x = t || {}, q = Number(x.quietPayers || 0), j = Number(x.junk || 0);
+  if (!q && !j) return '';
+  return `<div class="card"><h2 style="margin-top:0">No check needed</h2>
+    ${q ? `<p>${q} ${q === 1 ? 'payer pays' : 'payers pay'} only for their own BP number: the name on the bank line is the member's.</p>` : ''}
+    ${j ? `<p>${j} ${j === 1 ? 'suggestion has' : 'suggestions have'} no payer in ${j === 1 ? 'it' : 'them'}: only a reference, a bank or one word.</p>` : ''}
+    <p class="muted">One tap links each payer to their own BP number and closes the ones with no payer. Each one is kept in the activity log.</p>
+    <button class="btn alt" type="button" id="py-tidy">Link and close them</button></div>`;
+}
+/** 2.36.0: what waits in Who pays for whom: the payers to check, and one more when the tidy card is there (adminnav counts it). */
+export const payerWaiting = (m) => {
+  const x = m || {}, t = x.payerTidy || {};
+  return (Array.isArray(x.payerLinks) ? x.payerLinks.length : 0) + (Number(t.quietPayers || 0) + Number(t.junk || 0) > 0 ? 1 : 0);
+};
 /** The register's word on a payment, for the admin who checks it (payerCheck, saved when a slip was read or a bank line recorded). */
 export function payerCheckLine(pc) {
   if (!pc) return '';

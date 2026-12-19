@@ -57,12 +57,17 @@ export function parseStatement(rows) {
   return { opening, closing, lines, issues, from: lines.length ? lines[0].d : '', to: lines.length ? lines[lines.length - 1].d : '' };
 }
 
-/** The member number in a statement reference ("Bp 0002", "BP-0067", "0134", "(0075)"), or 0. */
+/**
+ * The member number in a statement reference ("Bp 0002", "BP-0067", "BP Number 0104", "0134", "(0075)"), or 0. 2.36.0: also a
+ * reference that is only a number ("Payment Received: 294", "Bp 181" was already read).
+ */
 export function bpIn(desc) {
   const t = String(desc).replace(/\d{6,}/g, ' ');
   let m = t.match(/bp[\s-]*(?:no\.?|number)?[\s-]*0*(\d{1,3})(?!\d)/i);
   if (m) return Number(m[1]);
   m = t.match(/(?<!\d)0(\d{3})(?!\d)/);
+  if (m) return Number(m[1]);
+  m = t.replace(/^\s*(?:payshap payment received|immediate payment received|payment received|received)\s*:?/i, '').match(/^\s*0*(\d{1,3})\s*$/);
   return m ? Number(m[1]) : 0;
 }
 
@@ -163,10 +168,12 @@ export function reconcile({ parsed, figures, roster, coverFrom }) {
       continue;
     }
     // The name on the bank statement that the admin typed, or the reference read from the proof: links a line in someone else's name.
-    const byRef = pays.filter((p) => !p.seenNow && (refIn(p.bankRef, l.desc) || refIn(p.proofRef, l.desc)) && Math.abs(p.amount - l.in) <= NEAR + 0.001 && dayDiff(p.paidOn, l.d) <= 3)
+    // 2.36.0: a BP number in the reference wins. One payer who pays for two members has the same name on both members' lines, so
+    // the name ties a line only to the member its reference names, and to anyone only when the reference names no BP number.
+    const bp = bpIn(l.desc);
+    const byRef = pays.filter((p) => !p.seenNow && (!bp || p.n === bp) && (refIn(p.bankRef, l.desc) || refIn(p.proofRef, l.desc)) && Math.abs(p.amount - l.in) <= NEAR + 0.001 && dayDiff(p.paidOn, l.d) <= 3)
       .sort((a, b) => Math.abs(a.amount - l.in) - Math.abs(b.amount - l.in) || dayDiff(a.paidOn, l.d) - dayDiff(b.paidOn, l.d))[0];
     if (byRef) { byRef.seenNow = l; matched.push({ line: l, key: l.key, n: byRef.n, nos: [byRef.no], extra: r2(l.in - byRef.amount), byRef: true }); continue; }
-    const bp = bpIn(l.desc);
     const members = bp ? [bp] : byName(l.desc, people);
     const hit = members.length ? take(l, members, byMember) : null;
     if (hit) {

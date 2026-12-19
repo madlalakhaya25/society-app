@@ -12,6 +12,7 @@ import { findView } from './members.js';
 import { copiesHtml, copiesWire } from './copies.js';
 import { icon } from './ui.js';
 import { moreHtml, moreWire } from './todomore.js';
+import { payerWaiting } from './flags.js';
 import { loadMoneyCheck, moneyLineHtml } from './nightcheck.js';
 
 /* ---------- to do ---------- */
@@ -213,9 +214,10 @@ function secondHtml() {
  */
 function confirmHtml() {
   const t = S.todo, m = (S.extra && S.extra.more) || {}, old = (t.fixes || []).map((f, i) => [f, i]).filter(([f]) => !needsSecond(f));
-  const parts = { payerlinks: (m.payerLinks || []).length ? [moreHtml('payerlinks')] : [], oldfixes: old.map(([f, i]) => fixCard(f, i)),
+  const pw = payerWaiting(m); // 2.36.0: the payers to check, and the "No check needed" card
+  const parts = { payerlinks: pw ? [moreHtml('payerlinks')] : [], oldfixes: old.map(([f, i]) => fixCard(f, i)),
     credits: (t.credits || []).map(creditCard), extra: (m.extra || []).length ? [moreHtml('extra')] : [] };
-  const size = { payerlinks: (m.payerLinks || []).length, oldfixes: old.length, credits: (t.credits || []).length, extra: (m.extra || []).length };
+  const size = { payerlinks: pw, oldfixes: old.length, credits: (t.credits || []).length, extra: (m.extra || []).length };
   const html = partsOf('confirm').filter(([k]) => size[k]).map(([k, label]) => partHead(k, label, size[k]) + parts[k].join('')).join('');
   return (html || empty()) + '<button class="btn alt" type="button" data-go="payers">Payer register ›</button>';
 }

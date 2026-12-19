@@ -15,12 +15,8 @@ export const BANKS = [
   ['African Bank', /\bafrican\s?bank\b/i], ['Investec', /\binvestec\b/i], ['Old Mutual', /\bold\s?mutual\b/i], ['Postbank', /\bpost\s?bank\b/i],
   ['Bidvest', /\bbidvest\b/i],
 ];
-/** Words on a statement line that say how money came in, not who sent it. */
-const GENERIC = new Set(('payment payments received receive recv rec immediate imm instant transfer trf trfr tfr deposit dep credit cr from to ref reference '
-  + 'internet banking online app eft inward inwards real time rtc payshap send money cash atm branch bank ib pmt pymt acb debit order fee fees service '
-  + 'charge transaction cellphone cell mobile notific notification the and for via int ltd pty account acc acct no nr capitec mr mrs ms miss dr prof').split(' '));
-/** A reference that names a BP number: "BP0907", "Bp 7", "bp-0939", "Bpoo42" (letter o, as members type it). */
-const BP_RE = /\bb\s?p[\s\-.:#]*([0-9oO]{1,4})(?![0-9a-z])/gi;
+/** A reference that names a BP number: "BP0907", "Bp 7", "bp-0939", "Bpoo42" (letter o, as members type it), "BP Number 0104" (2.36.0). */
+const BP_RE = /\bb\s?p[\s\-.:#]*(?:(?:no|nr|number)\b\.?[\s\-.:#]*)?([0-9oO]{1,4})(?![0-9a-z])/gi;
 /** A 4-digit number starting with 0 is usually a BP number when there is no "BP" (the bank-statement-check skill). */
 const BARE_RE = /(?:^|[^\d.,/])(0\d{3})(?![\d.,/])/g;
 const DATES_RE = /\b\d{1,4}[/-]\d{1,2}[/-]\d{2,4}\b/g;
@@ -36,6 +32,107 @@ const up = (s) => String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f]/g, '
  */
 const ACCOUNT_RE = /(?:\b(?:acc(?:oun)?t?|a\/c)\.?\s*(?:no\.?)?\s*[:#-]?\s*\d+|[*xX•]{2,}\s?\d+|\.{3}\s?\d+|…\s?\d+)/gi;
 const noAccount = (text) => String(text || '').replace(ACCOUNT_RE, ' ');
+
+/* ---------- 2.36.0: a payer's name, and the same person written another way ---------- */
+// The owner, 19 Dec 2026: the payer list was far too long. It took a reference ("BP0907", "Ref payment"), a bank ("Capitec",
+// "Immediate payment") or one person written two ways ("T Mokoena", "Mokoena Thandi") for new payers. A payer's name is now only what
+// is left of a person's name, and two ways of writing one person are one payer.
+
+/**
+ * Words that are never part of a person's name on a statement line or a slip: how the money came (payment, transfer, PayShap, ATM),
+ * banks and money-transfer shops, the society's own words, titles (Mr, Mrs, Ms) and family words (Mama, Gogo). Lower case.
+ */
+const NOT_NAME = new Set((
+  'bp pp ref refs reference payment payments paymnt pmt pymt pay paid payer payee received receive recv rec rcvd immediate imm instant '
+  + 'transfer transfers trf trfr tfr xfer deposit deposits dep credit cr debit dr order from to by of for the and via own int ltd pty '
+  + 'internet banking online app digital eft inward inwards real time rtc rpp payshap shapid shap send sent money cash atm branch bank '
+  + 'banks ib acb magtape fee fees service charge charges transaction txn cellphone cell mobile notific notification notify account '
+  + 'acc acct accnt no nr num number id savings saving cheque current '
+  + 'capitec fnb first national absa nedbank standard sbsa tyme tymebank discovery african zero investec old mutual postbank post '
+  + 'bidvest ubank sasfin mercantile grindrod finbond access albaraka hbz shoprite checkers usave pnp pick boxer spar market momo mtn '
+  + 'vodacom vodapay ewallet wallet mukuru paisa hello easypay kazang flash voucher ott retail store '
+  + 'contribution contributions contr levy joining join membership member members subs subscription monthly month burial funeral '
+  + 'society stokvel busizwe phuthuma claim late death '
+  + 'mr mrs ms miss mx dr prof rev pastor mnr mev me sir madam '
+  + 'mama mom mother mme gogo granny ma baba tata papa dad father sis bro brother sister aunt uncle malume son daughter wife husband family'
+).split(' '));
+/** Phrases taken out before the words are read (so the "n" in "Pick n Pay" is never read as an initial). */
+const NOT_NAME_PHRASES = [/\bpick\s?['’]?n['’]?\s?pay\b/gi, /\bp\s?n\s?p\b/gi, /\bbank\s?zero\b/gi, /\bmoney\s?(?:market|transfer|send)\b/gi,
+  /\bcash\s?send\b/gi, /\binstant\s?money\b/gi, /\bmama\s?money\b/gi, /\bhello\s?paisa\b/gi, /\bimmediate\s?payment\b/gi, /\breal[\s-]?time\b/gi,
+  /\bshop\s?rite\b/gi, /\bpick\s?n\b/gi];
+/** Other numbers a reference carries: P-0958 (a payment), L-0001 (a contribution), C-0001 (a request), "PP0907" (BP typed as PP). */
+const OTHER_REFS = [/\b[PLC]\s?-?\s?\d{3,6}(?!\d)/gi, /\bp\s?p[\s\-.:#]*[0-9oO]{1,4}(?![0-9a-z])/gi];
+/** Initials: one letter, or two or three letters with no vowel ("NP", "TMK"). */
+const isInitials = (w) => w.length === 1 || (w.length <= 3 && !/[AEIOUY]/.test(w));
+
+/**
+ * What is left of a person's name in a statement line, a slip's payer or a name an admin typed, in capitals ("T MOKOENA",
+ * "MOKOENA THANDI"), or '' when nothing real is left. Taken out: account and masked digits, dates, amounts, BP and payment numbers,
+ * any other digits, banks, money-transfer shops and words like "Payment", "Ref" or "Transfer", titles and family words. What is left
+ * must be at least two parts, one a word of 3 letters or more (a surname alone, or initials alone, is not enough to know a person).
+ */
+export function cleanName(text) {
+  let t = noAccount(text).replace(DATES_RE, ' ').replace(AMOUNTS_RE, ' ');
+  for (const [, re] of BANKS) t = t.replace(new RegExp(re.source, 'gi'), ' ');
+  for (const re of NOT_NAME_PHRASES) t = t.replace(re, ' ');
+  t = t.replace(BP_RE, ' ');
+  for (const re of OTHER_REFS) t = t.replace(re, ' ');
+  const words = (t.replace(/\d+/g, ' ').toUpperCase().replace(/['’`]/g, '').match(/[A-Z]+/g) || [])
+    .map((w) => (w.length >= 5 && w.startsWith('BP') ? w.slice(2) : w)) // "BP0907MOKOENA": the digits went, "BP" is not the name
+    .filter((w) => !NOT_NAME.has(w.toLowerCase()) && !/^X{2,}$/.test(w) && !(w.length >= 4 && !/[AEIOUY]/.test(w)));
+  if (words.length < 2 || !words.some((w) => w.length >= 3 && !isInitials(w))) return '';
+  return words.join(' ').slice(0, 60).trim();
+}
+
+/** The parts of a payer's name, cleaned ([] when it is not a person's name). */
+const toks = (name) => { const c = cleanName(name); return c ? c.split(' ') : []; };
+/** The name without one copy of the surname S. */
+const givenOf = (T, S) => { const i = T.indexOf(S); return T.slice(0, i).concat(T.slice(i + 1)); };
+
+/** samePerson on names already split by toks. */
+function sameToks(A, B) {
+  if (!A.length || !B.length) return false;
+  for (const S of new Set(A.filter((w) => w.length >= 3 && !isInitials(w)))) {
+    if (!B.includes(S)) continue;
+    const ga = givenOf(A, S), gb = givenOf(B, S);
+    if (!ga.length || !gb.length) continue; // a surname alone is not enough
+    const wa = ga.filter((w) => !isInitials(w)), wb = gb.filter((w) => !isInitials(w));
+    // Both give a first name: one must be the same ("THABO MOKOENA" is not "THANDI MOKOENA").
+    if (wa.length && wb.length) { if (wa.some((w) => wb.includes(w))) return true; continue; }
+    // An initial on one side: the first letters must be the same ("T MOKOENA" is "THANDI MOKOENA", not "N MOKOENA").
+    if (ga[0][0] === gb[0][0]) return true;
+  }
+  return false;
+}
+
+/**
+ * Are two payer names one person (2.36.0)? Case, dots, commas, extra spaces, titles and the order do not matter: "T Mokoena",
+ * "T. Mokoena", "MR T MOKOENA", "MOKOENA T", "Thandi Mokoena" and "Mokoena Thandi" are one person. Careful on purpose: the surname
+ * must be the same and something more must agree (the same first name, or the first letter of the first name or initial):
+ * "T Mokoena" and "N Mokoena" are two people, "Thabo Mokoena" and "Thandi Mokoena" are two people, and a surname alone is never enough.
+ */
+export const samePerson = (a, b) => sameToks(toks(a), toks(b));
+
+/** Surname parts that are not enough on their own ("van der Merwe": Merwe must be there). */
+const PARTICLES = new Set(['VAN', 'DER', 'DEN', 'DE', 'DU', 'LE', 'LA', 'VON', 'DA', 'DOS', 'TER']);
+const letters = (s) => String(s || '').toUpperCase().replace(/['’`]/g, '').match(/[A-Z]+/g) || [];
+
+/**
+ * Is the payer's name the member's own (2.36.0)? member: { name, surname } as on the member record. A surname of the member must
+ * be in the payer's name, and what is left must agree with one of the member's first names: the same name (a short form of 4 letters
+ * or more counts: "Thandi" for "Thandiwe"), or, with only initials, the same first letter. A surname alone is not a match.
+ */
+export function nameIsMember(name, member) {
+  const P = toks(name), m = member || {};
+  const sur = letters(m.surname).filter((w) => w.length >= 3 && !PARTICLES.has(w)), first = letters(m.name).filter((w) => w.length >= 2);
+  if (!P.length || !sur.length || !first.length || !sur.some((w) => P.includes(w))) return false;
+  const given = P.filter((w) => !sur.includes(w) && !PARTICLES.has(w));
+  if (!given.length) return false;
+  const words = given.filter((w) => !isInitials(w));
+  const close = (a, b) => a === b || (Math.min(a.length, b.length) >= 4 && (a.startsWith(b) || b.startsWith(a)));
+  if (words.length) return words.some((w) => first.some((f) => close(w, f)));
+  return first.some((f) => f[0] === given[0][0]);
+}
 
 /**
  * The BP numbers a reference names, as BP-0907, in the order written (no repeats). skip: the last digits of the payer's account
@@ -70,11 +167,8 @@ export function lineFacts(desc) {
   const raw = String(desc || '');
   // The account and masked digits come out first (refBps does the same), so they are never read as a BP number (2.27.2).
   const bank = bankOf(raw), last4 = last4Of(raw), bps = refBps(raw, last4);
-  let t = noAccount(raw).replace(DATES_RE, ' ').replace(AMOUNTS_RE, ' ');
-  for (const [, re] of BANKS) t = t.replace(new RegExp(re.source, 'gi'), ' ');
-  t = t.replace(BP_RE, ' ');
-  const words = (t.match(/[A-Za-z][A-Za-z'-]*/g) || []).map((w) => w.toUpperCase()).filter((w) => !GENERIC.has(w.toLowerCase()));
-  const name = words.join(' ').slice(0, 60);
+  // 2.36.0: the name is what is left of a person's name (cleanName): never a reference, a bank or a word like "Payment".
+  const name = cleanName(raw);
   const ref = [...bps.map((b) => 'BP' + b.slice(3)), name].filter(Boolean).join(' ').slice(0, 60);
   // A cash or ATM deposit says where the money was paid in (often a town), not who paid it.
   const cash = /\b(?:atm|cash)\b/i.test(raw);
@@ -94,35 +188,36 @@ export function slipFacts(read) {
 export const norm = (s) => up(s).replace(/[^A-Z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
 
 /**
- * Enough to know the payer again: a name with a word of 3 letters or more, or the bank with the last digits of the account, or the
- * bank with a reference. A line with only "BP0001" says who the money is for, not who sent it, and a cash or ATM deposit says where
- * the money was paid in.
+ * Enough to know the payer again (2.36.0, tighter): a person's name (cleanName: an initial or first name with a surname), or the
+ * bank with the last digits of the account. A reference ("BP0001", "Capitec BP0907") says who the money is for, not who sent it, a
+ * bank or "Immediate payment" says how it came, and a cash or ATM deposit says where it was paid in: none of them is a payer.
  */
 export function canRecognise(f) {
   const x = f || {};
   if (x.cash && !x.last4) return false;
-  return /[A-Z]{3,}/.test(norm(x.name)) || !!(x.bank && x.last4) || !!(x.bank && norm(x.ref));
+  return !!cleanName(x.name) || !!(x.bank && x.last4);
 }
 
-/** One key for "the same payer": the bank, then the last digits when known, else the name, else the reference. */
+/** One key for "the same payer": the bank, then the last digits when known, else the name (2.36.0: never the reference). */
 export function identity(f) {
   const x = f || {};
   if (x.bank && x.last4) return `${x.bank}|#${x.last4}`;
-  if (/[A-Z]{3,}/.test(norm(x.name))) return `${x.bank || ''}|n:${norm(x.name)}`;
+  const name = cleanName(x.name);
+  if (name) return `${x.bank || ''}|n:${name}`;
   return `${x.bank || ''}|r:${norm(x.ref)}`;
 }
 
 /**
  * Does a register payer fit what a line or slip says? The bank must not differ (either may be unknown); then the same last digits
- * of the account, or a name it is known by, or a reference it uses. payer: { bank, last4, names: [], refs: [] }.
+ * of the account, or (2.36.0) a name that is the same person as one it is known by (samePerson: "T MOKOENA" is "THANDI MOKOENA").
+ * A reference alone never fits: it names the member, not the payer. payer: { bank, last4, names: [], refs: [] }.
  */
 export function fits(payer, f) {
   const p = payer || {}, x = f || {};
   if (p.bank && x.bank && p.bank !== x.bank) return false;
   if (p.last4 && x.last4) return p.last4 === x.last4;
-  const name = norm(x.name), ref = norm(x.ref);
-  if (name && /[A-Z]{3,}/.test(name) && (p.names || []).map(norm).includes(name)) return true;
-  return !!(ref && (p.refs || []).map(norm).includes(ref) && (p.bank || x.bank));
+  const name = toks(x.name);
+  return !!name.length && (p.names || []).some((n) => sameToks(toks(n), name));
 }
 
 /** The register payers that fit (usually one). */
@@ -237,4 +332,79 @@ export function backfillPlan({ payments = [], deposits = [], statementLines = []
   counts.links = out.length;
   counts.payers = idents.size;
   return { suggestions: out.sort((a, b) => (a.bp < b.bp ? -1 : a.bp > b.bp ? 1 : a.key < b.key ? -1 : 1)), counts };
+}
+
+/**
+ * What the admins are asked to check (2.36.0, the owner's words of 19 Dec 2026: "able to identify a certain payer that has paid into
+ * different BP numbers, instead of checking one person [at a time]"). From the suggestions waiting, the register and the members:
+ *   - a suggestion with no payer in it (only a reference, a bank, a word like "Payment", or one word) is junk: never a new payer;
+ *   - the suggestions of one person (samePerson, or the same bank and account digits) are one payer, with the register payers that
+ *     are that person;
+ *   - that payer pays for two or more different BP numbers: ONE item ('many') with each BP number, its member and the payments;
+ *   - it pays for one BP number and its name is not that member's: one item ('other');
+ *   - it pays for one BP number and its name is that member's (or the register already links it to that member): quiet, no item.
+ *     The admins can link those all at once (adminPayerTidy) and new ones are linked as their payment is confirmed (payerLearn).
+ * Careful matching: a name that could be either of two different full names (an initial "T MOKOENA" with "THABO MOKOENA" and
+ * "THANDI MOKOENA") stays on its own. Nothing is saved here.
+ *   suggestions: payerLinks (status suggested)   payers: the register   members: { [bp]: { name, surname } }
+ * Returns { items: [{ id, kind: 'many' | 'other', label, names, bank, last4, keys, payerIds, bps: [{ bp, who, linked, keys, pays:
+ *   [{ pay, day, amount }], refSays }] }], quiet: [{ keys, bp, payerId }], junk: [key], counts }. Items: most BP numbers first.
+ */
+export function payerReview({ suggestions = [], payers = [], members = {} } = {}) {
+  const ents = [], junk = [];
+  for (const s of suggestions || []) {
+    if (!s || !s.key || (s.status && s.status !== 'suggested')) continue;
+    const p = s.payer || {}, name = cleanName(p.name), f = { bank: p.bank || '', last4: p.last4 || '', name };
+    if (!canRecognise(f)) { junk.push(s.key); continue; }
+    ents.push({ s, name, T: name ? name.split(' ') : [], bank: f.bank, last4: f.last4 });
+  }
+  const full = (e) => e.T.filter((w) => !isInitials(w)).length >= 2;
+  const acct = (a, b) => !!(a.bank && a.last4 && a.bank === b.bank && a.last4 === b.last4);
+  const same = (a, b) => acct(a, b) || sameToks(a.T, b.T);
+  // One person: union-find. First the pairs that cannot be unclear (two full names, or two names with only an initial).
+  const up = ents.map((_, i) => i);
+  const root = (i) => (up[i] === i ? i : (up[i] = root(up[i])));
+  const join = (i, j) => { up[root(i)] = root(j); };
+  for (let i = 0; i < ents.length; i++) for (let j = i + 1; j < ents.length; j++) {
+    if ((acct(ents[i], ents[j]) || full(ents[i]) === full(ents[j])) && same(ents[i], ents[j])) join(i, j);
+  }
+  // Then a name with only an initial joins a full name only when exactly one person (group) fits it.
+  const groupsOf = () => { const g = new Map(); ents.forEach((_, i) => { const r = root(i); g.set(r, (g.get(r) || []).concat([i])); }); return g; };
+  for (const [r, idx] of groupsOf()) {
+    if (idx.some((i) => full(ents[i]))) continue;
+    const hits = new Set();
+    ents.forEach((e, k) => { if (full(e) && idx.some((i) => same(ents[i], e))) hits.add(root(k)); });
+    if (hits.size === 1) join(r, [...hits][0]);
+  }
+  const reg = (payers || []).filter((p) => p && !p.removed).map((p) => ({ p, N: (p.names || []).map(toks).filter((x) => x.length) }));
+  const items = [], quiet = [];
+  for (const idx of groupsOf().values()) {
+    const G = idx.map((i) => ents[i]);
+    const mine = reg.filter(({ p, N }) => G.some((e) => (e.s.payerId && e.s.payerId === p.id) || acct(e, p) || N.some((n) => sameToks(n, e.T))));
+    const rows = new Map();
+    const row = (bp) => { if (!rows.has(bp)) rows.set(bp, { bp, who: '', linked: false, keys: [], pays: [], refSays: [] }); return rows.get(bp); };
+    for (const { p } of mine) for (const bp of p.pays || []) row(bp).linked = true;
+    for (const e of G) {
+      const r = row(e.s.bp);
+      r.keys.push(e.s.key);
+      for (const f of e.s.from || []) if (f && f.pay && r.pays.length < 5 && !r.pays.some((x) => x.pay === f.pay)) r.pays.push({ pay: f.pay, day: f.day || '', amount: Number(f.amount || 0) });
+      for (const b of e.s.refSays || []) if (!r.refSays.includes(b)) r.refSays.push(b);
+    }
+    for (const r of rows.values()) { const m = members[r.bp]; r.who = m ? [m.name, m.surname].filter(Boolean).join(' ') : ''; }
+    const keys = G.map((e) => e.s.key), payerIds = mine.map(({ p }) => p.id);
+    const names = [...new Set(G.map((e) => e.name).filter(Boolean))];
+    if (rows.size === 1) {
+      const [r] = rows.values();
+      // Quiet: the register already links this person to the member, or every way the name is written is the member's own.
+      if (r.linked || G.every((e) => e.name && nameIsMember(e.name, members[r.bp]))) { quiet.push({ keys, bp: r.bp, payerId: payerIds[0] || '' }); continue; }
+    }
+    const label = names.slice().sort((a, b) => b.split(' ').filter((w) => !isInitials(w)).length - a.split(' ').filter((w) => !isInitials(w)).length || b.length - a.length)[0]
+      || payerLabel({ bank: G[0].bank, last4: G[0].last4 });
+    items.push({ id: keys[0], kind: rows.size >= 2 ? 'many' : 'other', label, names, bank: G[0].bank, last4: G[0].last4, keys, payerIds,
+      bps: [...rows.values()].sort((a, b) => (a.linked === b.linked ? (a.bp < b.bp ? -1 : 1) : a.linked ? -1 : 1)) });
+  }
+  items.sort((a, b) => b.bps.length - a.bps.length || (a.label < b.label ? -1 : a.label > b.label ? 1 : 0));
+  const counts = { waiting: (suggestions || []).length, items: items.length, many: items.filter((x) => x.kind === 'many').length,
+    other: items.filter((x) => x.kind === 'other').length, quiet: quiet.reduce((n, q) => n + q.keys.length, 0), quietPayers: quiet.length, junk: junk.length };
+  return { items, quiet, junk, counts };
 }

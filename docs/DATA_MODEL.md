@@ -38,14 +38,19 @@ societies/{sid}                      Society profile and settings (name, cap, fe
   payers/{PY-0001}                   2.26.0: the payer register: { id, bank, last4 (3 or 4 digits, never the whole account), names: [as the bank
                                      or slip shows them], refs: [references it uses], pays: [BP numbers], links: [{ bp, from { kind: statement |
                                      slip | admin, ref, pay, day, amount }, suggestedBy, confirmedBy, confirmedByEmail, confirmedAt }], removedLinks
-                                     (taken off, with removedBy, removedAt, why), createdAt, createdBy, updatedAt }. Admins only, via actions
+                                     (taken off, with removedBy, removedAt, why), createdAt, createdBy, updatedAt }. Admins only, via actions.
+                                     2.36.0: names are only people's names (payers.cleanName); refs are kept but no longer recognise a payer. A
+                                     link with confirmedBy "Own name (the app)" was made when a payment was confirmed for a member whose own name
+                                     is on the line (payerLearn); it is taken off (removedLinks) when that payment is undone or rejected
   payerLinks/{pl + 16 hex}           2.26.0: a suggestion "this payer pays for BP-…" (from Claude or the backfill): { key, ident, payer { bank,
                                      last4, name, ref }, payerId, bp, from: [...], refSays: [BP numbers the reference names instead], status:
                                      suggested | confirmed | rejected | withdrawn, by, robot?, backfill?, at, decidedBy, decidedByEmail, decidedAt,
                                      note, withdrawnAt?, withdrawnBy?, withdrawnWhy? }. The key is a hash of the payer and the BP number, so a
                                      rejected suggestion is never made again. 2.27.2: made only from confirmed payments (from[].pay), when an
                                      admin confirms one (adminpayers.payerLearn) or by the backfill; withdrawn when the only payment it came from
-                                     is undone or rejected (it may then be suggested again from another payment)
+                                     is undone or rejected (it may then be suggested again from another payment). 2.36.0: read through
+                                     payers.payerReview (one item per payer for the admins; no-payer junk left out); adminPayerTidy confirms the
+                                     own-name ones and closes the junk (status withdrawn, withdrawnWhy "No payer in it: …", withdrawnByEmail)
   flags/{kind_…}                     2.26.0: a flag for admins (linked:BP-a+BP-b, late:BP-…, soon:C-…; ':' kept as '_'): { key, kind, bps, why,
                                      firstSeen, status: kept | fine, note, by, byEmail, at, whySeen, history: [{ status, note, by, at }] }. Worked
                                      out from the records (flags.js) every night and when opened; only the record of what an admin said is kept.
