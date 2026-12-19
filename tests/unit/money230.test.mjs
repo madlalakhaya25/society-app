@@ -203,3 +203,20 @@ test('a due-time hold ended by a payment sent before it is void; one paid later 
   assert.strictEqual(rules.holdStops(n, '2026-12-11', SA('2026-12-20 10:00').getTime()).length, 1, 'inside the 72 hours');
   assert.deepStrictEqual(rules.holdStops(n, '2026-12-12', SA('2026-12-20 10:00').getTime()), []);
 });
+
+test('the short allowance is one switch, off (strict) for now, the same on the server and on both sites', async () => {
+  const admin = await import('../../web/admin/money.js');
+  assert.strictEqual(rules.SHORT_OK, 0, 'strict: R70 for a R75 contribution leaves R5 owed (the owner decides whether to bring back R5)');
+  assert.strictEqual(webMoney.SHORT_OK, rules.SHORT_OK);
+  assert.strictEqual(admin.SHORT_OK, rules.SHORT_OK);
+});
+
+test('a payment number that already has a payment is skipped, never written over (a counter behind the records)', async () => {
+  const { nextNo } = await import('../../supabase/functions/api/lib/adminauth.js');
+  const docs = { 'societies/S1/payments/P-0001': { no: 'P-0001' }, 'societies/S1/payments/P-0002': { no: 'P-0002' }, 'societies/S1/private/counters': { nextBp: 3 } };
+  env.db = memDb(docs);
+  const used = (no) => env.db.doc(`societies/S1/payments/${no}`);
+  assert.strictEqual(await nextNo('S1', 'nextPay', 'P-', used), 'P-0003');
+  assert.strictEqual(docs['societies/S1/private/counters'].nextPay, 3);
+  assert.strictEqual(await nextNo('S1', 'nextPay', 'P-', used), 'P-0004');
+});

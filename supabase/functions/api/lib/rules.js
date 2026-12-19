@@ -127,6 +127,7 @@ function amountNote(amount, due) {
   if (Math.abs(a - d) < CENT) return '';
   if (a > d + ROUND) return `R${a} paid, R${d} due: the extra R${r2(a - d)} becomes credit`;
   if (a > d) return `R${a} paid, R${d} due: the extra R${r2(a - d)} is a round-up kept by the fund`;
+  if (SHORT_OK > 0 && d - a <= SHORT_OK + CENT) return `R${a} paid, R${d} due: R${r2(d - a)} short, counted as paid in full (up to R${SHORT_OK} short is allowed)`;
   return `R${a} paid, R${d} due: R${r2(d - a)} short, so what it does not cover stays owed (money paid ahead: R${a} credit)`;
 }
 
@@ -387,6 +388,14 @@ function oldPlan(member, p, calls = [], levy = 0, others = null) {
 const ROUND = 5;
 /** Less than a cent: what is left to pay when an item is paid in full (amounts are kept to the cent). */
 const CENT = 0.005;
+/**
+ * THE ONE SWITCH for a contribution paid a little short (2.30.0). How many rand short a contribution (L-…) may be and still count
+ * as paid in full. 0 (strict, the money safety release, 19 Dec 2026): R70 for a R75 contribution is R70 paid and R5 still owed.
+ * Set it to 5 to go back to the R5 allowance of before 2.30.0 (R70 counts as R75 paid; the fund carries the R5). Change it here
+ * and in the sites' copies (web/member/money.js and web/admin/money.js, kept the same by the unit tests), nowhere else. It never
+ * applies to the registration fee or to money paid ahead: credit is always exactly the money paid.
+ */
+const SHORT_OK = 0;
 
 /**
  * Where the money of a confirmed payment goes, when the amount is not exactly what was due.
@@ -413,7 +422,7 @@ function allocate({ amount, items, regFee = 0, levy = 0, callAmounts = {}, part 
     left -= take;
     out.took[it] = Math.round(take * 100) / 100;
     out.parts[it === 'REG' ? 'reg' : 'contrib'] += take;
-    if (need - take <= CENT) { out.paid.push(it); delete out.part[it]; } else {
+    if (need - take <= CENT + (it === 'REG' ? 0 : SHORT_OK)) { out.paid.push(it); delete out.part[it]; } else {
       if (take > 0) out.part[it] = Math.round((before + take) * 100) / 100;
       out.short[it] = Math.round((need - take) * 100) / 100;
     }
@@ -1333,4 +1342,4 @@ function thanksLink(societyName, member, payment) {
 export { SOON_DAYS, deathSoonAfterHold, memberDue, paidInTime, holdStart, extraArrearsDue, HOLD_GAP_HOURS, HOLD_GAP_MS, holdFrom, HOLD_ENDS, VOID_ENDS, holdIds, holdPaid, endHold, holdBack, holdWindow, holdStops, holdsShown, saShort };
 export const LOOKS = ['shweshwe', 'shweshwe-gold', 'night'];
 export { pairKey, LIVE, LEGACY_CLAIM_MIN, TOUCH_IDLE_MIN, CLAIM_IDLE_MIN, claimEnd, claimState, claimLook, claimBlock, SECOND_DAYS, aheadNow, secondPayments, doubleStops, doubleStopText };
-export { RULES_VERSION, RULES_VERSIONS, RULES_HASH, RULES_WAIT_FROM, RULES_NEW, rulesAccepted, rulesSeen, privacyOk, undoPlan, partPaid, partBefore, creditNeed, payFromCredit, partsFromPayments, oldPlan, reopenUndone, whenMs, saDay, listedOn, possibleDoubles, sameSlip, doubleOf, doubleNote, DOUBLE_DAYS, PAY_DAYS, PAY_MS, callDue, joinBy, holdEndsEarly, joinedInTime, owesAtClose, feeInUse, regPaid, sameAdmin, confirmBlock, proofAddBlock, isPaused, regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestReview, certNameFits, certNameCheck, nameCheckText, nameDiff, nameHoldFor, robotNameCheck, CALL_ANSWERS, KEEPS_OPEN, MAX_CALLS, phoneCallUpdate, disagreeHold, certReplaceUpdate, replacedCert, SAME_CERT, NEW_CERT, MAX_CERT_FILES, NAME_MISMATCH, NAME_CHECK_BY, NAME_MISMATCH_TEXT, NAME_HOLD_TEXT, PART_SENT_TEXT, MONEY_SENT_TEXT, deathReason, requestStatusText, memberRequestView, similarName, toMs, advanceCount, advanceRoom, creditRoom, overLimitNote, defaultItems, planFor, MAX_ADVANCE, allocate, ROUND, CENT, amountNote, creditTowards, creditNote, creditMoves, creditBefore, fullyActive, saIdOk, holdsDue, thanksLink, missedWhileAway };
+export { RULES_VERSION, RULES_VERSIONS, RULES_HASH, RULES_WAIT_FROM, RULES_NEW, rulesAccepted, rulesSeen, privacyOk, undoPlan, partPaid, partBefore, creditNeed, payFromCredit, partsFromPayments, oldPlan, reopenUndone, whenMs, saDay, listedOn, possibleDoubles, sameSlip, doubleOf, doubleNote, DOUBLE_DAYS, PAY_DAYS, PAY_MS, callDue, joinBy, holdEndsEarly, joinedInTime, owesAtClose, feeInUse, regPaid, sameAdmin, confirmBlock, proofAddBlock, isPaused, regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestReview, certNameFits, certNameCheck, nameCheckText, nameDiff, nameHoldFor, robotNameCheck, CALL_ANSWERS, KEEPS_OPEN, MAX_CALLS, phoneCallUpdate, disagreeHold, certReplaceUpdate, replacedCert, SAME_CERT, NEW_CERT, MAX_CERT_FILES, NAME_MISMATCH, NAME_CHECK_BY, NAME_MISMATCH_TEXT, NAME_HOLD_TEXT, PART_SENT_TEXT, MONEY_SENT_TEXT, deathReason, requestStatusText, memberRequestView, similarName, toMs, advanceCount, advanceRoom, creditRoom, overLimitNote, defaultItems, planFor, MAX_ADVANCE, allocate, ROUND, CENT, SHORT_OK, amountNote, creditTowards, creditNote, creditMoves, creditBefore, fullyActive, saIdOk, holdsDue, thanksLink, missedWhileAway };

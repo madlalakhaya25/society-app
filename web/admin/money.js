@@ -8,6 +8,8 @@
 const ROUND = 5;
 /** Less than a cent: what is left to pay when an item is paid in full. */
 const CENT = 0.005;
+/** How much short a contribution may be and still count as paid in full: the same as the server's rules.SHORT_OK (0: none). */
+const SHORT_OK = 0;
 
 /**
  * Where the money of a confirmed payment goes, when the amount is not exactly what was due.
@@ -34,7 +36,7 @@ function allocate({ amount, items, regFee = 0, levy = 0, callAmounts = {}, part 
     left -= take;
     out.took[it] = Math.round(take * 100) / 100;
     out.parts[it === 'REG' ? 'reg' : 'contrib'] += take;
-    if (need - take <= CENT) { out.paid.push(it); delete out.part[it]; } else {
+    if (need - take <= CENT + (it === 'REG' ? 0 : SHORT_OK)) { out.paid.push(it); delete out.part[it]; } else {
       if (take > 0) out.part[it] = Math.round((before + take) * 100) / 100;
       out.short[it] = Math.round((need - take) * 100) / 100;
     }
@@ -89,4 +91,4 @@ function quickSteps({ owed = [], levy = 0, room = 0 }) {
   return out;
 }
 
-export { allocate, ROUND, MAX_ADVANCE, advanceCount, defaultItems, planFor, quickSteps };
+export { allocate, ROUND, SHORT_OK, MAX_ADVANCE, advanceCount, defaultItems, planFor, quickSteps };

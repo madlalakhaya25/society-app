@@ -41,11 +41,15 @@ async function load(sid, bp, { needPopia = true } = {}) {
   return { society, member };
 }
 
-/** Next number in a series (P-0001, C-0001), safe when many people submit at once. */
-async function nextNo(sid, key, prefix) {
+/**
+ * Next number in a series (P-0001, C-0001), safe when many people submit at once. 2.30.0: col, the collection the numbers are
+ * for: a number that already has a record there (a counter behind the records) is skipped, so a record is never written over.
+ */
+async function nextNo(sid, key, prefix, col = '') {
   const ref = db().doc(`societies/${sid}/private/counters`);
   return db().runTransaction(async (tx) => {
-    const n = ((await tx.get(ref)).data()?.[key] || 0) + 1;
+    let n = ((await tx.get(ref)).data()?.[key] || 0) + 1;
+    for (let k = 0; col && k < 50 && (await tx.get(db().doc(`societies/${sid}/${col}/${prefix}${String(n).padStart(4, '0')}`))).exists; k++) n += 1;
     tx.set(ref, { [key]: n }, { merge: true });
     return prefix + String(n).padStart(4, '0');
   });
@@ -178,7 +182,7 @@ export const submitPayment = onCall(async (req) => {
     const draft = { bp, amount, paidOn, items, plan, fileHash, doubles, status: 'to-check', receivedAt: new Date() };
     const held = heldNote(rules.doubleStops(draft, { ...(await stopContext(sid, draft)), member }));
     if (held) checks.push(`Held: decide on the Doubles page before confirming (${held.pairs.join(', ')})`);
-    const no = await nextNo(sid, 'nextPay', 'P-');
+    const no = await nextNo(sid, 'nextPay', 'P-', 'payments');
     const path = `societies/${sid}/payments/${no}/${no} ${bp}${f.ext}`;
     await env.files.upload(path, f.buf, f.type);
     await db().doc(`societies/${sid}/payments/${no}`).set({
@@ -250,7 +254,7 @@ export async function fileDeathRequest(sid, bp, d, keyedBy) {
     const all = (await db().collection(`societies/${sid}/members`).limit(ledger.LEDGER_MAX).get()).docs.map((x) => x.data());
     review.warn.push(...checks_.listedElsewhere(person.name, bp, all));
     const holds = rules.holdsShown(member);
-    const no = await nextNo(sid, 'nextRequest', 'C-');
+    const no = await nextNo(sid, 'nextRequest', 'C-', 'requests');
     const path = `societies/${sid}/requests/${no}/${no} ${bp}${f.ext}`;
     await env.files.upload(path, f.buf, f.type);
     const bankLetter = letter ? await saveLetter(sid, no, bp, letter, keyedBy === 'Member' ? 'Member' : keyedBy, await letterHash(letter)) : null;
