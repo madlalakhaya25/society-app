@@ -52,6 +52,8 @@ test('Home: each amount once; one thing owed is one line with its date; no vague
   assert.ok(!app.includes("t('R{amount} for the late {name} is due"), 'the countdown does not say the amount again');
   assert.match(card, /one \? `<div class="ln one"><span>\$\{esc\(text\)\}<\/span><\/div>` : `<div class="ln"><b>\$\{esc\(rand\(o\.amount\)\)\}<\/b>/);
   assert.match(card, /const dated = cd \? cd\.id : s\.owed\[0\]\.no;/);
+  // A contribution's due time comes in ms (streak.js dueFor), which msOf alone reads as no date: the date would go missing.
+  assert.match(fn('dueWords'), /const d = typeof due === 'number' \? due : msOf\(due\);/);
   // 2.30.0 stays: "R70 already paid" and "R70 from your money paid ahead", once, with the line.
   assert.ok(card.includes("t('R{n} already paid'") && card.includes("t('R{n} from your money paid ahead'"));
   assert.doesNotMatch(fn('checklist'), /fee/i, 'the joining fee is in the money card, not in the checklist too');

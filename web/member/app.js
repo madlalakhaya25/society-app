@@ -322,7 +322,7 @@ function holdLine(payments, short) {
  * Mon, 21 Dec" (2.26.0 counted the days in a sentence of its own, with the amount again). '' with no date.
  */
 function dueWords(due) {
-  const d = msOf(due);
+  const d = typeof due === 'number' ? due : msOf(due); // a contribution's due time comes as ms (streak.js dueFor); the fee's as stored
   if (!d) return '';
   if (d < Date.now()) return t('was due {date}', { date: shortDay(due) });
   const n = daysLeft(d);
