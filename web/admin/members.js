@@ -9,7 +9,7 @@ import { proofText, factsFrom, editedNote } from './proofread.js';
 import { recordForm } from './record.js';
 import { PZ, S, $, sp, full, superAdmin } from './state.js';
 import { superHtml, superWire } from './super.js';
-import { loading, view, backFind, backMoney, roster, busy, toast, kv, run, twoStep, empty, runBg, sameSlipMsg, linkOut, wireCopy } from './shell.js';
+import { loading, view, backFind, backMoney, roster, busy, toast, kv, run, twoStep, empty, runBg, sameSlipMsg, linkOut, wireCopy, sentToSecond } from './shell.js';
 import { findCounts } from './adminnav.js';
 import { slipLink, certHistoryHtml, personSheet, askText, askSure, recDeps, fileForUpload } from './todoitems.js';
 import { memberMore } from './todomore.js';
@@ -268,7 +268,7 @@ export async function memberView(bp) {
       <details class="card fold"><summary><h2>Send sign-in link</h2></summary><p class="muted">For a member who forgot their secret code, or thinks someone else knows it. They open the link, type the last 4 digits of their cellphone number and choose their own new code. Admins never see codes. It works once, for 48 hours. Their old code works until they choose the new one.</p><button class="btn alt" type="button" id="ln-go">Make a sign-in link</button><div id="ln-out"></div></details>
       ${m.status === 'waiting' ? '<button class="btn" type="button" id="act-go">Move onto the main list</button>' : ''}
       ${m.status === 'left' ? `<details class="card fold"><summary><h2>Bring back</h2></summary><p class="muted">Left${m.leftAt ? ' on ' + esc(fmtDate(m.leftAt)) : ''}${m.leftReason ? ': ' + esc(m.leftReason) : ''}.</p><p class="muted">${esc(first(m.name))} comes back with the same BP number and family list. Every contribution missed while away is added to what they owe, and support stays on hold until it is all paid.</p><label for="bk-r">Why are they coming back?</label><input id="bk-r" placeholder="e.g. Explained why she could not be reached"><button class="btn" type="button" id="bk-go">Bring back</button></details>` : ''}
-      ${m.status !== 'left' ? `<details class="card fold"><summary><h2>Mark as left</h2></summary><p class="muted">Their whole family stops being supported. Their BP number is never reused.</p><label for="lf-r">Reason</label><input id="lf-r"><button class="btn bad" type="button" id="lf-go">Mark as left</button></details>` : ''}
+      ${m.status !== 'left' ? `<details class="card fold"><summary><h2>Mark as left</h2></summary><p class="muted">Their whole family stops being supported. Their BP number is never reused. A different full admin approves it in To do, Second admin.</p><label for="lf-r">Reason</label><input id="lf-r"><button class="btn bad" type="button" id="lf-go">Mark as left</button></details>` : ''}
     </div></section>`);
   const again = () => memberView(bp);
   const famOp = (op, personId, extra, msg) => run('adminFamily', { bp, op, personId, ...extra }, 'Saving…').then((r) => { toast(r && r.second ? r.note : msg); again(); }, (e) => toast(e.message, 'err')); // r.second: a protected name, for a second full admin (2.17.0)
@@ -363,7 +363,7 @@ export async function memberView(bp) {
     toast(owes.length ? `Back on the main list. Owes ${owes.map((c) => c.id).join(', ')} (${R(owes.reduce((t, c) => t + c.amount, 0))}).` : 'Back on the main list.');
     again();
   }, (e) => toast(e.message, 'err')));
-  if ($('lf-go')) $('lf-go').onclick = (ev) => twoStep(ev.target, () => run('adminMember', { bp, op: 'left', data: { reason: $('lf-r').value } }, 'Saving…').then(() => { toast('Marked as left'); again(); }, (e) => toast(e.message, 'err')));
+  if ($('lf-go')) $('lf-go').onclick = (ev) => twoStep(ev.target, () => run('adminMember', { bp, op: 'left', data: { reason: $('lf-r').value } }, 'Saving…').then((r) => { if (!sentToSecond(r)) toast('Marked as left'); again(); }, (e) => toast(e.message, 'err')));
 }
 
 /* ---------- download for Excel, and send reminders one after another ---------- */

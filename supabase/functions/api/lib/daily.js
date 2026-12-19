@@ -9,6 +9,7 @@ import { applyIfDue } from './guard.js';
 import { certsDue, certFilePaths, certFilesDeleted } from './checks.js';
 import { syncFlags } from './adminflags.js';
 import { maybeApplyHolds } from './adminmembers.js';
+import { nightMoneyCheck } from './nightcheck.js';
 
 const dayKey = (now) => new Date(now + 2 * 3600e3).toISOString().slice(0, 10); // South African date
 
@@ -48,6 +49,9 @@ async function nightlyExtras(sid, society, now) {
   try { await applyIfDue(sid, now); } catch (e) { console.error('daily: change', sid, e && e.message); }
   // 2.30.0: the hold check runs at night too (and every 15 minutes, holdCheck), not only when someone opens the app.
   try { await maybeApplyHolds(sid, now); } catch (e) { console.error('daily: holds', sid, e && e.message); }
+  // 2.31.0: the nightly money check, after the hold check (nightcheck.js): once a day, saved in stats/moneyCheck and logged. A
+  // check that cannot run is saved as "could not check" inside it; this catch is only for a failure to save at all.
+  try { await nightMoneyCheck(sid, now); } catch (e) { console.error('daily: money check', sid, e && e.message); }
   // 2.26.0: the robot works out the fraud flags every night too, so a new one is counted on the day it appears ("This week").
   try { await syncFlags(sid, now); } catch (e) { console.error('daily: flags', sid, e && e.message); }
   if (!(Number(society.certMonths) > 0)) return;

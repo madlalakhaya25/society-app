@@ -25,6 +25,16 @@ export async function run(name, data, text) {
   catch (e) { if (/POPIA/.test(e.message)) { popiaView(); throw new Error('Please accept the admin privacy rules first.'); } throw new Error(e.message || 'Could not reach the system.'); }
   finally { if (text !== false) busy(false); }
 }
+/**
+ * 2.31.0: risky fixes (undo a payment, mark as left, paid date, proof, bank line, waiting period, day asked, close with removals)
+ * are only asked here; a different full admin approves them in To do, Second admin. True (and the note shown) when the answer
+ * says it is waiting, so the caller does not say it was done.
+ */
+export function sentToSecond(r) {
+  if (!r || !r.waiting) return false;
+  toast(r.note || 'Sent to a second admin. Nothing has changed yet.', 'info');
+  return true;
+}
 /** Background save: the screen moves on at once; a problem is shown when the server answers. */
 export function runBg(name, data, onOk, onFail) { run(name, data, false).then(onOk || (() => {}), (e) => { toast(e.message, 'err'); if (onFail) onFail(e); }); }
 /** After the slip's facts are saved: the same slip (same amount, date and minute) already on another payment, any member. */
@@ -80,11 +90,11 @@ export async function loadTodo() {
   ];
   // "Phone the family" (2.17.0): name holds and requests not accepted for the names, until an admin has phoned (phonedDone).
   const phone = getDocs(query(collection(db, sp() + '/requests'), where('phoneOpen', '==', true))).catch(() => null);
-  if (full()) { qs.push(getDocs(query(collection(db, sp() + '/payments'), where('status', '==', 'to-check')))); qs.push(getDocs(query(collection(db, sp() + '/codeRequests'), where('status', '==', 'waiting')))); qs.push(getDocs(query(collection(db, sp() + '/creditChanges'), where('status', '==', 'to-check')))); qs.push(getDocs(query(collection(db, sp() + '/cellChanges'), where('status', '==', 'to-check'))).catch(() => null)); }
+  if (full()) { qs.push(getDocs(query(collection(db, sp() + '/payments'), where('status', '==', 'to-check')))); qs.push(getDocs(query(collection(db, sp() + '/codeRequests'), where('status', '==', 'waiting')))); qs.push(getDocs(query(collection(db, sp() + '/creditChanges'), where('status', '==', 'to-check')))); qs.push(getDocs(query(collection(db, sp() + '/cellChanges'), where('status', '==', 'to-check'))).catch(() => null)); qs.push(getDocs(query(collection(db, sp() + '/fixes'), where('status', '==', 'to-check'))).catch(() => null)); }
   const dblP = full() ? run('adminDoubles', {}, false).catch(() => null) : Promise.resolve(null); // possible doubles: worked out on the server
-  const [[a, r, p, c, k, n], dbl, ph] = await Promise.all([Promise.all(qs), dblP, phone]);
+  const [[a, r, p, c, k, n, f], dbl, ph] = await Promise.all([Promise.all(qs), dblP, phone]);
   const sortT = (x, k) => x.sort((m, n) => ((m[k] && m[k].toMillis ? m[k].toMillis() : 0) - (n[k] && n[k].toMillis ? n[k].toMillis() : 0)));
-  S.todo = { approvals: sortT(a.docs.map((d) => d.data()), 'submittedAt'), requests: sortT(r.docs.map((d) => d.data()), 'receivedAt'), phone: ph ? sortT(ph.docs.map((d) => d.data()), 'receivedAt') : [], payments: p ? sortT(p.docs.map((d) => d.data()), 'receivedAt') : [], codes: c ? sortT(c.docs.map((d) => d.data()), 'at') : [], credits: k ? sortT(k.docs.map((d) => d.data()), 'at') : [], cells: n ? sortT(n.docs.map((d) => d.data()), 'at') : [], doubles: dbl ? dbl.open : [], copies: (dbl && dbl.copies) || [] };
+  S.todo = { approvals: sortT(a.docs.map((d) => d.data()), 'submittedAt'), requests: sortT(r.docs.map((d) => d.data()), 'receivedAt'), phone: ph ? sortT(ph.docs.map((d) => d.data()), 'receivedAt') : [], payments: p ? sortT(p.docs.map((d) => d.data()), 'receivedAt') : [], codes: c ? sortT(c.docs.map((d) => d.data()), 'at') : [], credits: k ? sortT(k.docs.map((d) => d.data()), 'at') : [], cells: n ? sortT(n.docs.map((d) => d.data()), 'at') : [], fixes: f ? sortT(f.docs.map((d) => d.data()), 'at') : [], doubles: dbl ? dbl.open : [], copies: (dbl && dbl.copies) || [] };
   S.dblDone = dbl ? dbl.done : [];
   // "List after: N of 14" on family changes, and the money collected for an approved support request (payout figures).
   const bps = [...new Set(S.todo.approvals.map((x) => x.bp))], ids = [...new Set(S.todo.requests.filter((x) => x.status === 'approved' && x.callId).map((x) => x.callId))];
@@ -97,6 +107,11 @@ export async function loadTodo() {
   })())).map((x) => x.no);
   const held = nos.length ? await run('adminPayoutHeld', { nos }, false).catch(() => null) : null;
   S.held = (held && held.held) || {};
+  // 2.31.0: the money seen in the bank, for a final part, a release or a payout in one go waiting to be paid (adminPayoutBanked,
+  // full admins). Rare: only requests with such a payment filled in are asked about.
+  const capNos = full() ? S.todo.requests.filter((x) => x.status === 'approved' && x.payout && (!x.payout.part || x.payout.final || x.payout.release)).map((x) => x.no) : [];
+  const bk = await Promise.all(capNos.slice(0, 10).map((no) => run('adminPayoutBanked', { no }, false).then((b) => [no, b], () => null)));
+  S.banked = Object.fromEntries(bk.filter(Boolean));
   updateTitle();
   return S.todo;
 }

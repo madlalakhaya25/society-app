@@ -9,6 +9,9 @@
 //     re-opening an undone one is adminReopenPayment too, for every full admin, 2.15.0)
 // Each correction needs a reason and writes a log line; what it replaced is kept on the record. The two-admin rule stays: nobody
 // confirms a payment they recorded or re-opened, super admins included (adminDecidePayment). Payout rules are unchanged.
+// 2.31.0: correcting a paid date, moving a bank line, adding or replacing a proof, fixing the day a person was asked for and changing
+// the start of the waiting period are asked by the super admin and made only when a different full admin approves them (fixes.js,
+// To do > Second admin). A corrected paid date is a new ledger entry (a correction); the payment's own entry is never edited.
 import * as codes from './codes.js';
 import * as rules from './rules.js';
 import * as ledger from './ledger.js';
@@ -21,6 +24,7 @@ import * as waiting from './waiting.js';
 import { markAlsoListed } from './adminfamily.js';
 import * as holds from './holds.js';
 import * as credits from './credits.js';
+import { askFix, registerFix } from './fixes.js';
 
 /** The calling admin, who must be a super admin. */
 export async function asSuper(req, sid) {
@@ -54,36 +58,63 @@ export const adminViewAs = onCall(async (req) => {
   return { token, bp: B, minutes: VIEW_MINUTES, url: String(society.memberUrl || '').trim().replace(/\/+$/, '') };
 });
 
-/** Correct the date a payment was paid (on the payment and on its money ledger entry). */
+/**
+ * Correct the date a payment was paid. 2.31.0: asked by a super admin, made when a different full admin approves it (fixes.js). The
+ * payment gets the new date (the old one is kept in its fixes); the money ledger gets a correction entry for R0 that moves the
+ * payment's entry to the new day on the pages (ledger.paidDateCorrection). The payment's own entry is never edited.
+ */
 export const adminFixPaidDate = onCall(async (req) => {
   const { sid, no, paidOn, reason } = req.data || {};
   const { admin } = await asSuper(req, sid);
   const n = payNo(no), why = reasonOf(reason), d = String(paidOn || '');
   if (!rules.validPastDate(d, 2020)) fail('Please check the date.');
+  const p = (await db().doc(`societies/${sid}/payments/${n}`).get()).data();
+  if (!p) fail('Payment not found.');
+  if (String(p.paidOn || '') === d) fail(`${n} already has the paid date ${d}.`);
+  return askFix(sid, admin, { kind: 'paidDate', data: { no: n, paidOn: d, reason: why }, key: n, bp: p.bp || '', reason: why,
+    summary: `${n} ${p.bp || ''}: paid date ${p.paidOn || 'none'} to ${d}` });
+});
+registerFix('paidDate', { label: 'Correct the paid date of a payment', run: (sid, admin, society, d) => fixPaidDate(sid, admin, d) });
+
+/** The paid-date fix itself, once approved: the payment's date, and a correction entry in the ledger (never an edit). */
+export async function fixPaidDate(sid, admin, { no: n, paidOn: d, reason: why }) {
   const pRef = db().doc(`societies/${sid}/payments/${n}`);
   return db().runTransaction(async (tx) => {
     const ps = await tx.get(pRef);
     if (!ps.exists) fail('Payment not found.');
     // The ledger entry of the payment's current round (pay-P-…, or pay-P-…-r2 once re-opened and confirmed again).
-    const lRef = ledger.ledgerRef(sid, ledger.payEntryId(n, ledger.payRound(ps.data()))), ls = await tx.get(lRef);
+    const target = ledger.payEntryId(n, ledger.payRound(ps.data()));
+    const ls = await tx.get(ledger.ledgerRef(sid, target));
     const p = ps.data(), was = String(p.paidOn || '');
     if (was === d) fail(`${n} already has the paid date ${d}.`);
-    tx.update(pRef, { paidOn: d, fixes: keep(p.fixes, { what: 'paid date', was, now: d, reason: why, by: admin.name, byEmail: admin.email, at: new Date() }) });
-    if (ls.exists) tx.update(lRef, { day: d, dayWas: ls.data().dayWas || ls.data().day || was });
-    log(sid, admin, 'Corrected the paid date of a payment', `${n} ${p.bp}: ${was || 'none'} to ${d}: ${why}`, tx);
+    const at = new Date();
+    tx.update(pRef, { paidOn: d, fixes: keep(p.fixes, { what: 'paid date', was, now: d, reason: why, by: admin.name, byEmail: admin.email, at }) });
+    if (ls.exists) {
+      const c = ledger.paidDateCorrection(p, target, { day: d, was: ls.data().day || was, reason: why, by: admin.name, byEmail: admin.email, at });
+      tx.create(ledger.ledgerRef(sid, c.id), c);
+    }
+    log(sid, admin, 'Corrected the paid date of a payment', `${n} ${p.bp}: ${was || 'none'} to ${d}: ${why}${ls.exists ? ' (a correction entry was added to the ledger)' : ''}`, tx);
     return { ok: true, was, paidOn: d };
   });
-});
+}
 
 /**
  * Move a bank statement line to the right payment: the statement line saved when a payment was recorded from it (deposits) and
  * the lines saved as dealt with in the money check (statementLines) that point at one payment are pointed at another.
- * Nothing about the money changes; the move is kept on each line and in the log.
+ * Nothing about the money changes; the move is kept on each line and in the log. 2.31.0: made when a different full admin approves it.
  */
 export const adminMoveBankLine = onCall(async (req) => {
   const { sid, from, to, reason } = req.data || {};
   const { admin } = await asSuper(req, sid);
   const a = payNo(from), b = payNo(to), why = reasonOf(reason);
+  const { target, deps, lines } = await moveFacts(sid, a, b);
+  return askFix(sid, admin, { kind: 'moveLine', data: { from: a, to: b, reason: why }, key: a, bp: target.bp || '', reason: why,
+    summary: `${deps.length + lines.length} bank line(s) from ${a} to ${b} (${target.bp || ''})` });
+});
+registerFix('moveLine', { label: 'Move a bank statement line to another payment', run: (sid, admin, society, d) => moveBankLine(sid, admin, d) });
+
+/** What moving the bank lines of payment a to payment b would move; fails with why it cannot. */
+async function moveFacts(sid, a, b) {
   if (a === b) fail('Choose a different payment to move the bank line to.');
   const target = (await db().doc(`societies/${sid}/payments/${b}`).get()).data();
   if (!target) fail(`${b} was not found.`);
@@ -91,6 +122,12 @@ export const adminMoveBankLine = onCall(async (req) => {
   const deps = (await db().collection(`societies/${sid}/deposits`).where('payNo', '==', a).limit(ledger.LEDGER_MAX).get()).docs;
   const lines = (await ledger.readAll(db().collection(`societies/${sid}/statementLines`), 'key', 'statement lines')).filter((x) => (x.data().payNos || []).includes(a));
   if (!deps.length && !lines.length) fail(`No bank statement line is linked to ${a}.`);
+  return { target, deps, lines };
+}
+
+/** The move itself, once approved (everything checked again first). */
+export async function moveBankLine(sid, admin, { from: a, to: b, reason: why }) {
+  const { target, deps, lines } = await moveFacts(sid, a, b);
   const moved = { from: a, to: b, reason: why, by: admin.name, byEmail: admin.email, at: new Date() };
   await db().runTransaction(async (tx) => {
     for (const x of deps) tx.update(db().doc(x.ref.path), { payNo: b, bp: target.bp, moved: keep(x.data().moved, moved) });
@@ -98,24 +135,36 @@ export const adminMoveBankLine = onCall(async (req) => {
     log(sid, admin, 'Moved a bank statement line to another payment', `${deps.length + lines.length} line(s) from ${a} to ${b} (${target.bp}): ${why}`, tx);
   });
   return { ok: true, moved: deps.length + lines.length };
-});
+}
 
-/** Add or replace the proof of a payment in any state. A replaced proof stays in storage and is listed on the payment. */
+/**
+ * Add or replace the proof of a payment in any state. A replaced proof stays in storage and is listed on the payment. 2.31.0: the
+ * file is saved when it is asked (not linked to the payment), and linked when a different full admin approves it.
+ */
 export const adminFixProof = onCall(async (req) => {
   const { sid, no, file, reason, allowDup } = req.data || {};
   const { admin } = await asSuper(req, sid);
   const n = payNo(no), why = reasonOf(reason);
+  const p = (await db().doc(`societies/${sid}/payments/${n}`).get()).data();
+  if (!p) fail('Payment not found.');
+  const { path, fileHash } = await saveProof(sid, p, file, allowDup === true);
+  return askFix(sid, admin, { kind: 'fixProof', data: { no: n, path, fileHash, reason: why }, key: n, bp: p.bp || '', reason: why,
+    summary: `${n} ${p.bp || ''} (${p.status}): ${p.file ? 'replace the proof' : 'add a proof'}` });
+});
+registerFix('fixProof', { label: 'Add or replace the proof of a payment', run: (sid, admin, society, d) => fixProof(sid, admin, d) });
+
+/** Link the saved proof to the payment, once approved. */
+export async function fixProof(sid, admin, { no: n, path, fileHash, reason: why }) {
   const ref = db().doc(`societies/${sid}/payments/${n}`);
   const p = (await ref.get()).data();
   if (!p) fail('Payment not found.');
-  const { path, fileHash } = await saveProof(sid, p, file, allowDup === true);
   const at = new Date();
   await ref.update({ file: path, fileHash, proofAddedBy: admin.name, proofAddedAt: at,
     ...(p.file ? { oldProofs: keep(p.oldProofs, { file: p.file, fileHash: p.fileHash || '', replacedBy: admin.name, reason: why, at }) } : {}),
     fixes: keep(p.fixes, { what: p.file ? 'proof replaced' : 'proof added', reason: why, by: admin.name, byEmail: admin.email, at }) });
   await log(sid, admin, p.file ? 'Replaced the proof of a payment (super admin)' : 'Added the proof of a payment (super admin)', `${n} ${p.bp} (${p.status}): ${why}`);
   return { ok: true, file: path };
-});
+}
 
 /**
  * Re-open a payment: it waits for a check again, with the reason in its checks. The admin who re-opened it cannot confirm it
@@ -163,12 +212,29 @@ export const adminReopenPayment = onCall(async (req) => {
  * approved, paid or closed are never touched. Admins then decide what to do with the open ones.
  */
 export const adminSetWaitFrom = onCall(async (req) => {
-  const { sid, waitFrom } = req.data || {};
+  const { sid, waitFrom, reason } = req.data || {};
   const { admin, society } = await asAdmin(req, sid, { full: true });
   if (!admin.super) throw new HttpsError('permission-denied', 'Only a super admin can set when the waiting period starts.');
-  const day = String(waitFrom || '').trim();
+  const day = waitDay(society, waitFrom);
+  const was = waiting.waitOn(society) || null;
+  if ((day || null) === was) fail(day ? `The waiting period already starts on ${day}.` : 'The waiting period has no start date to clear.');
+  // 2.31.0: made when a different full admin approves it (fixes.js). The reason is kept with it; an older page sends none.
+  return askFix(sid, admin, { kind: 'waitFrom', data: { waitFrom: day }, key: 'society', reason: reason || `${day ? 'Set' : 'Clear'} the start of the waiting period`,
+    summary: `Start of the waiting period: ${was || 'none'} to ${day || 'none (nobody waits)'}` });
+});
+registerFix('waitFrom', { label: 'Change the start of the waiting period', run: (sid, admin, society, d) => setWaitFrom(sid, admin, society, d) });
+
+/** The start date asked for, checked ('' clears it). */
+function waitDay(society, v) {
+  const day = String(v || '').trim();
   const floor = waiting.isDay(society.coverFrom) ? society.coverFrom : '2020-01-01', ceiling = waiting.addDays(waiting.today(), 365);
   if (day && (!waiting.isDay(day) || day < floor || day > ceiling)) fail(`Choose a date from ${floor} (when the group went live) to ${ceiling}.`);
+  return day;
+}
+
+/** Save the start of the waiting period, once approved, and check the open support requests again. */
+export async function setWaitFrom(sid, admin, society, { waitFrom }) {
+  const day = waitDay(society, waitFrom);
   const was = waiting.waitOn(society) || null;
   await db().doc(`societies/${sid}`).set({ waitFrom: day || null, waitSet: { by: admin.name, email: admin.email, at: new Date(), was } }, { merge: true });
   // People added since the start date who are also on another member's list are marked first (their listing waits 30 days and
@@ -178,7 +244,7 @@ export const adminSetWaitFrom = onCall(async (req) => {
   await log(sid, admin, day ? 'Set the start of the waiting period' : 'Cleared the start of the waiting period',
     `${day ? `People added on or after ${day} are supported ${waiting.WAIT_DAYS} days after they are added.` : 'Nobody waits.'}${was ? ` It was ${was}.` : ''} Open support requests in the waiting period: ${marked}.${also ? ` Also on another member's list (marked): ${also}.` : ''}`);
   return { ok: true, waitFrom: day || null, marked, also };
-});
+}
 
 /**
  * Ask every member to accept the updated rules (2.27.0, More > Privacy and rules, super admins only): saves rules.RULES_VERSION, the
@@ -226,10 +292,11 @@ export async function markOpenRequests(sid, waitFrom) {
  * than the day the person was added (waiting.countedDay), and a day before the start of the waiting period means no wait. The day is
  * never after the day the person was added and never before the member joined. The old values are kept on the person (askedWas)
  * and the log has before and after. Works for anyone already on a list. Open support requests are checked again at once.
+ * 2.31.0: made when a different full admin approves it (fixes.js, To do > Second admin).
  */
 export const adminFixAsked = onCall(async (req) => {
   const { sid, bp, personId, askedOn, askedHow, note, file } = req.data || {};
-  const { admin, society } = await asAdmin(req, sid, { full: true });
+  const { admin } = await asAdmin(req, sid, { full: true });
   if (!admin.super) throw new HttpsError('permission-denied', 'Only a super admin can fix the date a person was asked for.');
   const B = codes.normBp(bp);
   const day = String(askedOn || '').trim(), how = String(askedHow || '').trim();
@@ -237,22 +304,40 @@ export const adminFixAsked = onCall(async (req) => {
   if (!waiting.isDay(day)) fail('Choose the day the member asked.');
   if (!waiting.ASKED_HOW.includes(how)) fail(`Choose how the member asked: ${waiting.ASKED_HOW.join(', ')}.`);
   if (why.length < 10) fail('Write the proof (at least 10 letters): what shows the member asked on that day, for example "WhatsApp to Admin A on 25 Nov at 09:14".');
-  // A picture of the proof, if there is one: saved first, as a replaced certificate is (it is only linked once the change is saved).
+  // 2.31.0: checked now, so the admin hears at once; checked again when a different full admin approves it.
+  const m = (await db().doc(`societies/${sid}/members/${B}`).get()).data();
+  if (!m) fail('Member not found.');
+  const p = askedCheck(m, B, personId, day);
+  // A picture of the proof, if there is one: saved first, as a replaced certificate is (it is only linked once the change is made).
   let pic = '';
   if (file && file.data) {
     const f = takeFile(file, MAX_CERT_BYTES, 'The picture is too large. Please use a smaller photo or PDF.');
     pic = `societies/${sid}/members/${B}/asked-${String(personId || '').replace(/[^\w-]/g, '')}-${Date.now()}${f.ext}`;
     await env.files.upload(pic, f.buf, f.type);
   }
+  return askFix(sid, admin, { kind: 'askedDay', data: { bp: B, personId: String(personId || ''), day, how, why, pic }, key: `${B}/${personId}`, bp: B, reason: why,
+    summary: `${B} person ${p.id}: asked on ${p.askedOn || 'none'} to ${day} (${how})${pic ? ', with a picture' : ''}` });
+});
+registerFix('askedDay', { label: 'Fix the date a person was asked for', run: (sid, admin, society, d) => fixAsked(sid, admin, society, d) });
+
+/** The person on the list, if the day asked can be saved for them; fails with why not. */
+function askedCheck(m, B, personId, day) {
+  const p = (m.family || []).find((x) => x.id === personId);
+  if (!p) fail('Person not found.');
+  const listed = waiting.dayOf(p.addedAt);
+  if (!listed) fail(`${p.name} has no date added on the list, so there is nothing to count from.`);
+  if (day > listed) fail(`The day asked cannot be after the day ${p.name} was added (${listed}).`);
+  const joined = waiting.dayOf(m.joinedAt);
+  if (joined && day < joined) fail(`The day asked cannot be before ${B} joined (${joined}).`);
+  return p;
+}
+
+/** The fix itself, once approved: saved as verified on the person, and the open support requests checked again. */
+export async function fixAsked(sid, admin, society, { bp: B, personId, day, how, why, pic }) {
   let name = '', before = null, counted = '';
   await withMember(sid, B, async (m, tx) => {
-    const p = (m.family || []).find((x) => x.id === personId);
-    if (!p) fail('Person not found.');
+    const p = askedCheck(m, B, personId, day);
     const listed = waiting.dayOf(p.addedAt);
-    if (!listed) fail(`${p.name} has no date added on the list, so there is nothing to count from.`);
-    if (day > listed) fail(`The day asked cannot be after the day ${p.name} was added (${listed}).`);
-    const joined = waiting.dayOf(m.joinedAt);
-    if (joined && day < joined) fail(`The day asked cannot be before ${B} joined (${joined}).`);
     name = p.name;
     before = { askedOn: p.askedOn || null, askedHow: p.askedHow || null, askedProof: p.askedProof || null, askedVerified: p.askedVerified || null };
     p.askedWas = (p.askedWas || []).concat([{ ...before, changedAt: new Date(), changedBy: admin.name }]).slice(-10);
@@ -265,7 +350,7 @@ export const adminFixAsked = onCall(async (req) => {
   const start = waiting.waitOn(society);
   const marked = start ? await markOpenRequests(sid, start) : 0;
   return { ok: true, name, counted, before, marked };
-});
+}
 
 /* ---------------- 2.23.0: rebuild the past support holds from the activity log (one-off, re-runnable) ---------------- */
 

@@ -25,7 +25,9 @@
 //   node tools/money/robot.mjs settle lines.json
 //       saves statement lines as dealt with in the money check: [{ "key": "L<16 hex>", "d": "2026-12-01", "desc": "...",
 //       "amount": 75, "payNos": ["P-0101"], "bp": "BP-0042", "note": "" }] (key as the money check makes it, or leave it out and
-//       give "bal", the balance after the line, and "fee" if any: the key is made the same way; a line with no payNos needs a note). Lines already saved by anyone are skipped; Claude never takes a line back off the list.
+//       give "bal", the balance after the line, and "fee" if any: the key is made the same way). Lines already saved by anyone are skipped; Claude never takes a line back off the list.
+//       2.31.0: a line with no payNos needs "reason", one of: bank-charges, interest, payout, refund, other-money, reversal,
+//       own-transfer (the note may add more). Without one nothing is saved. Every such line shows in the nightly money check.
 //
 // "Read today's slips" (2.8.0, robot suggestions; the routine is in .claude/skills/bank-statement-check/SKILL.md):
 //   node tools/money/robot.mjs queue [folder]
@@ -227,7 +229,7 @@ async function suggestUndo(file) {
 async function settle(file) {
   if (!file) stop('usage: node tools/money/robot.mjs settle lines.json');
   const lines = JSON.parse(fs.readFileSync(file, 'utf8'));
-  if (!Array.isArray(lines) || !lines.length) stop('lines.json must be a list of { key, d, desc, amount, payNos, bp, note }.');
+  if (!Array.isArray(lines) || !lines.length) stop('lines.json must be a list of { key, d, desc, amount, payNos, bp, note, reason }.');
   // No key: make it the way the money check does, from the date, money in, fee and the balance after the line.
   for (const l of lines) if (!l.key && l.d && Number.isFinite(Number(l.bal))) l.key = lineKey({ d: l.d, in: l.amount, out: 0, fee: l.fee || 0, bal: l.bal });
   let saved = 0, skipped = 0;

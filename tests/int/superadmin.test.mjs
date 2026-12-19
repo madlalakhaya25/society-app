@@ -3,7 +3,7 @@
 // Made-up data only.
 import test from 'node:test';
 import assert from 'node:assert';
-import { client, seed, readDoc, newSid, adminToken, errOf, freshPdf, bothReal } from './helpers.mjs';
+import { client, seed, readDoc, listDocs, newSid, adminToken, errOf, freshPdf, bothReal, approved } from './helpers.mjs';
 
 const SID = newSid('super');
 const tag = SID.slice(-6);
@@ -54,14 +54,24 @@ test('view as member: the member page as they see it, read only, logged, and it 
   await seed({ [`societies/${SID}/admins/${E.s}`]: { super: true } }, true);
 });
 
-test('fix the paid date: needs a reason, changes the payment and its ledger day, keeps what it was', async () => {
+test('fix the paid date: needs a reason and a second admin; the payment changes, the ledger gets a correction entry (never an edit)', async () => {
   const r = await A.call('adminRecordCash', { sid: SID, bp: 'BP-0001', amount: 75, paidOn: '2026-12-01' });
   await S.call('adminDecidePayment', { sid: SID, no: r.payNo, decision: 'confirmed' });
   assert.match(await errOf(S.call('adminFixPaidDate', { sid: SID, no: r.payNo, paidOn: '2026-11-30', reason: '' })), /Say why/);
-  await S.call('adminFixPaidDate', { sid: SID, no: r.payNo, paidOn: '2026-11-30', reason: 'Bank statement shows 30 Nov' });
+  assert.match(await errOf(S.call('adminFixPaidDate', { sid: SID, no: r.payNo, paidOn: '2026-12-01', reason: 'Same day' })), /already has the paid date 2026-12-01/);
+  // 2.31.0: asked by the super admin, made when a different full admin approves it.
+  const asked = await S.call('adminFixPaidDate', { sid: SID, no: r.payNo, paidOn: '2026-11-30', reason: 'Bank statement shows 30 Nov' });
+  assert.strictEqual((await doc(`payments/${r.payNo}`)).paidOn, '2026-12-01', 'nothing changed yet');
+  assert.match(await errOf(S.call('adminFixDecide', { sid: SID, no: asked.no, decision: 'confirmed' })), /You asked for this yourself/);
+  await A.call('adminFixDecide', { sid: SID, no: asked.no, decision: 'confirmed' });
   const p = await doc(`payments/${r.payNo}`), l = await doc(`ledger/pay-${r.payNo}`);
   assert.deepStrictEqual([p.paidOn, p.status, p.fixes[0].was, p.fixes[0].reason], ['2026-11-30', 'confirmed', '2026-12-01', 'Bank statement shows 30 Nov']);
-  assert.deepStrictEqual([l.day, l.dayWas, l.amount], ['2026-11-30', '2026-12-01', 75]);
+  assert.deepStrictEqual([l.day, l.dayWas, l.amount], ['2026-12-01', undefined, 75], 'the entry itself is never changed');
+  const fix = (await listDocs(`societies/${SID}/ledger`)).filter((e) => e.kind === 'correction');
+  assert.deepStrictEqual(fix.map((e) => [e.fixes, e.amount, e.was, e.now, e.by]), [[`pay-${r.payNo}`, 0, '2026-12-01', '2026-11-30', 'Sipho Super, approved by Admin A']]);
+  const L = await A.call('adminLedger', { sid: SID });
+  assert.deepStrictEqual(L.entries.filter((e) => e.id === `pay-${r.payNo}`).map((e) => [e.day, e.dayWas]), [['2026-11-30', '2026-12-01']], 'shown on the corrected day');
+  assert.strictEqual(L.check.ok, true, JSON.stringify(L.check));
   assert.ok((await logged('Corrected the paid date of a payment')).some((x) => x.details.includes(`${r.payNo} BP-0001: 2026-12-01 to 2026-11-30`)));
 });
 
@@ -70,7 +80,7 @@ test('add or replace a proof on a payment in any state; the old proof is kept', 
   await S.call('adminDecidePayment', { sid: SID, no: r.payNo, decision: 'confirmed' });
   const before = (await doc(`payments/${r.payNo}`)).file;
   assert.match(await errOf(A.call('adminPaymentProof', { sid: SID, no: r.payNo, file: freshPdf() })), /only be added while the payment is waiting/, 'full admins still cannot');
-  await S.call('adminFixProof', { sid: SID, no: r.payNo, file: freshPdf(), reason: 'The right slip from the member' });
+  await approved(S, A, 'adminFixProof', { sid: SID, no: r.payNo, file: freshPdf(), reason: 'The right slip from the member' });
   const p = await doc(`payments/${r.payNo}`);
   assert.notStrictEqual(p.file, before);
   assert.deepStrictEqual([p.oldProofs[0].file, p.oldProofs[0].reason, p.status], [before, 'The right slip from the member', 'confirmed']);
@@ -81,10 +91,10 @@ test('move a bank statement line to the right payment', async () => {
   const two = await A.call('adminRecordCash', { sid: SID, bp: 'BP-0002', amount: 75, paidOn: '2026-12-03', allowDup: true });
   await seed({ [`societies/${SID}/statementLines/L0123456789abcdef`]: { key: 'L0123456789abcdef', d: '2026-12-03', amount: 75, payNos: [one.payNo], bp: 'BP-0001' } });
   assert.match(await errOf(S.call('adminMoveBankLine', { sid: SID, from: one.payNo, to: two.payNo })), /Say why/);
-  const r = await S.call('adminMoveBankLine', { sid: SID, from: one.payNo, to: two.payNo, reason: 'BP-0002 paid with her mother\'s reference' });
+  const r = await approved(S, A, 'adminMoveBankLine', { sid: SID, from: one.payNo, to: two.payNo, reason: 'BP-0002 paid with her mother\'s reference' });
   assert.strictEqual(r.moved, 2);
   const saved = await doc('statementLines/L0123456789abcdef'); // statement lines are never readable from a browser
-  assert.deepStrictEqual([saved.payNos, saved.bp, saved.moved[0].from, saved.moved[0].by], [[two.payNo], 'BP-0002', one.payNo, 'Sipho Super']);
+  assert.deepStrictEqual([saved.payNos, saved.bp, saved.moved[0].from, saved.moved[0].by], [[two.payNo], 'BP-0002', one.payNo, 'Sipho Super, approved by Admin A']);
   assert.match(await errOf(S.call('adminMoveBankLine', { sid: SID, from: one.payNo, to: two.payNo, reason: 'again' })), /No bank statement line is linked/);
   for (const no of [one.payNo, two.payNo]) await S.call('adminDecidePayment', { sid: SID, no, decision: 'rejected' });
 });

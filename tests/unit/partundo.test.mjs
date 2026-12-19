@@ -9,6 +9,7 @@ import { env } from '../../supabase/functions/api/lib/core.js';
 import { adminUndoPayment, adminRecountParts } from '../../supabase/functions/api/lib/admindoubles.js';
 import { payOpenFromCredit } from '../../supabase/functions/api/lib/admincalls.js';
 import { adminDecidePayment } from '../../supabase/functions/api/lib/adminpay.js';
+import { adminFixDecide } from '../../supabase/functions/api/lib/fixes.js';
 import { advanceFigures } from '../../supabase/functions/api/lib/advance.js';
 import * as robot from '../../supabase/functions/api/lib/robot.js';
 import { copyDryText, keptText, recountText } from '../../web/admin/robotread.js';
@@ -193,6 +194,12 @@ function memDb(d) {
   };
 }
 const as = (email, data) => ({ auth: { token: { email, email_verified: true } }, data: { sid: SID, ...data } });
+/** 2.31.0: undoing a confirmed payment is asked by one admin and approved by a different full admin; the undo is made then. */
+async function undoApproved(asker, approver, data) {
+  const asked = await adminUndoPayment(as(asker, data));
+  assert.ok(asked.waiting && asked.no, 'asked, not done yet');
+  return (await adminFixDecide(as(approver, { no: asked.no, decision: 'confirmed' }))).result;
+}
 const member = (bp) => docs[`${S}/members/${bp}`];
 const logs = () => Object.entries(docs).filter(([p]) => p.startsWith(`${S}/log/`)).map(([, x]) => x);
 
@@ -223,7 +230,7 @@ test.beforeEach(() => {
 test('adminUndoPayment: undoing the copy keeps the first payment\'s R55 towards L-0008; the dry run and the log say so', async () => {
   const dry = await adminUndoPayment(as(A, { no: 'P-0702', dryRun: true }));
   assert.deepStrictEqual([dry.owes, dry.kept, dry.took, dry.credit], [['L-0008'], { 'L-0008': 55 }, 110, 0]);
-  await adminUndoPayment(as(A, { no: 'P-0702', reason: 'Copy of P-0701: same slip', pair: 'P-0701' }));
+  await undoApproved(A, B, { no: 'P-0702', reason: 'Copy of P-0701: same slip', pair: 'P-0701' });
   const m = member('BP-0901');
   assert.deepStrictEqual([m.calls, m.part, m.credit], [{ 'L-0007': 'paid' }, { 'L-0008': 55 }, 0]);
   assert.match(logs().find((l) => l.action === 'Payment undone').details, /owed again: L-0008 · R55 paid before still counts towards L-0008$/);
@@ -263,6 +270,6 @@ test('adminDecidePayment keeps what was paid before (applied.partBefore), so a l
   assert.deepStrictEqual([p.status, p.applied.paid, p.applied.partBefore], ['confirmed', ['L-0008'], { 'L-0008': 55 }]);
   assert.deepStrictEqual([member('BP-0901').calls, member('BP-0901').part], [{ 'L-0007': 'paid', 'L-0008': 'paid' }, undefined]);
   docs[`${S}/payments/P-0709`] = { ...p, decidedAt: new Date('2026-12-14T09:00:00Z') }; // the store's time (this little store keeps a placeholder)
-  await adminUndoPayment(as(B, { no: 'P-0709', reason: 'Recorded on the wrong member' }));
+  await undoApproved(B, A, { no: 'P-0709', reason: 'Recorded on the wrong member' });
   assert.deepStrictEqual([member('BP-0901').calls, member('BP-0901').part], [{ 'L-0007': 'paid' }, { 'L-0008': 55 }]);
 });

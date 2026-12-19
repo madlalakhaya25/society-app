@@ -27,13 +27,14 @@ export function moved(v, who = {}) {
   if (v === 'report') return full ? { v: 'ledger', mode: 'month' } : { v: 'todo' };
   if (v === 'money') return { v: 'calls' };
   if (v === 'waiting' && !who.super) return { v: 'more' }; // 2.21.0: the start of the waiting period is for super admins
+  if (v === 'nightcheck' && !full) return { v: 'todo' }; // 2.31.0: the nightly money check is for full admins
   if (['quick', 'reconcile', 'ledger', 'add', 'tools', 'helpcell', 'thisweek', 'payers'].includes(v) && !full) return { v: v === 'add' ? 'find' : ['tools', 'helpcell', 'thisweek', 'payers'].includes(v) ? 'more' : 'todo' }; // money and repair screens are for full admins (2.26.0: This week and Payers too)
   return { v };
 }
 
 /** Which bottom-bar button (To do, Find, Money, More) is lit on each screen. */
 export const NAV_GROUP = {
-  todo: 'todo', find: 'find', add: 'find', member: 'find',
+  todo: 'todo', nightcheck: 'todo', find: 'find', add: 'find', member: 'find',
   calls: 'calls', quick: 'calls', reconcile: 'calls', ledger: 'calls',
   more: 'more', how: 'more', log: 'more', thisweek: 'more', payers: 'more', pin: 'more', look: 'more', notice: 'more', helpcell: 'more', waiting: 'more', admins: 'more', popiastats: 'more', usage: 'more', tools: 'more',
 };
@@ -55,6 +56,9 @@ export const TODO_ROWS = [
   ['credits', 'Credit changes', 'Waiting for a second admin', true],
   // 2.29.0: a member's or next of kin's new cellphone number, asked by one admin, waiting for a different full admin.
   ['cells', 'Cellphone changes', 'Waiting for a second admin', true],
+  // 2.31.0: undoing a payment, fixing a record, marking a member as left, paying more than banked: asked by one full admin,
+  // made when a different full admin approves it (fixes.js on the server).
+  ['fixes', 'Second admin', 'Fixes and undos waiting for a different full admin', true],
   // 2.26.0: extra days on one contribution, asked by a full admin, waiting for a different full admin.
   ['extra', 'Extra time to confirm', 'Extra days on a contribution, waiting for a second admin', true],
   ['doubles', 'Possible doubles', 'Money twice, a person on two lists, one member twice', false],
@@ -86,6 +90,7 @@ export function todoRows(todo, extra, isFull, me = '') {
     payments: len(t.payments), approvals: len(t.approvals), requests: len(t.requests), phone: len(t.phone),
     codes: (t.codes || []).filter((c) => !c.sent).length, credits: len(t.credits),
     cells: isFull ? (t.cells || []).filter((c) => !c.done && (!me || c.askedByEmail !== me)).length : 0,
+    fixes: isFull ? (t.fixes || []).filter((f) => !f.done && (!me || String(f.askedByEmail || '').toLowerCase() !== me)).length : 0,
     doubles: (isFull ? len(t.doubles) + len(a.same) : 0) + listed + twice,
     onward: len(a.onward), copies: isFull ? len(t.copies) : 0,
     // 2.26.0 (adminTodoMore, full admins): reminders not yet sent today, extra time asked by another admin, payer links, new flags.

@@ -1,0 +1,130 @@
+// Copyright (c) 2026 Khaya Madlala. All rights reserved.
+// 2.31.0, the checks and controls release (the owner's decision of 19 December 2026): a family's payout is capped at money a bank
+// statement shows arrived. Before the final part (or the release of the held amount) is marked paid, everything paid to the family
+// for a contribution may not be more than the money "banked" for it:
+//   - a contribution a member paid with a confirmed payment counts when that payment (and any part paid earlier towards it) has a
+//     bank line: a deposit or statement line it was recorded from or linked to (deposits payNo, statementLines payNos), or it was
+//     marked as seen on a bank statement (seenOnStatement);
+//   - cash handed to an admin counts only once its bank deposit is linked to the payment (a statement line saved as dealt with with
+//     the payment's number, or a deposit linked to it). A "seen" mark alone is not enough for cash: the admin paid it in later;
+//   - a contribution paid from money paid ahead counts for the part of that credit that came from banked payments (the credit
+//     history, oldest money used first; an undo takes back its own payment's credit first). Credit with no payment behind it
+//     (a credit change, credit added by hand before 1.48.4) is not banked.
+// Earlier parts are never stopped by this. To pay more anyway, a different full admin must approve it, with a reason (fixes.js
+// kind overBanked, adminPayoutBankedAsk). This file only reads; nothing about the money changes.
+import * as ledger from './ledger.js';
+import * as rules from './rules.js';
+import { db } from './core.js';
+import { readCredits, withFullCredit } from './credits.js';
+
+const c2 = ledger.cents;
+/** "Cash to an admin" (adminRecordCash), the only way money reaches the society without passing the bank first. */
+export const isCash = (p) => !!p && (p.method === 'Cash to an admin' || p.source === 'cash');
+/** The payment number a credit line is about (its ref, or "(P-…)" in its words). */
+const payOf = (e) => (e && e.payNo) || (/^P-\d+$/.test(String((e && e.ref) || '')) ? String(e.ref) : (/\((?:more than due on )?(P-\d+)\)/.exec(String((e && e.reason) || '')) || [])[1] || '');
+/** The contributions a confirmed payment paid in full (applied, since 2.22) or, for an older payment, the items it was for. */
+const paidBy = (p) => (p && p.applied && Array.isArray(p.applied.paid) ? p.applied.paid : (p && p.items) || []);
+
+/**
+ * Which confirmed payments have money seen in the bank. payments: every payment (any status); lineNos: payment numbers a bank line
+ * points at (deposits, statement lines). Returns (no) => boolean.
+ */
+export function seenIn(payments, lineNos) {
+  const byNo = new Map((payments || []).map((p) => [p.no, p]));
+  return (no) => {
+    const p = byNo.get(no);
+    if (!p || p.status !== 'confirmed') return false;
+    if (lineNos.has(no)) return true;
+    return !!p.seenOnStatement && !isCash(p);
+  };
+}
+
+/**
+ * Credit used for each contribution and how much of it came from banked money, from one member's whole credit history (oldest
+ * first). seen: seenIn's function. Returns { [callId]: { used, banked } }.
+ */
+export function creditUse(history, seen) {
+  const pot = [], out = {};
+  const lines = [...(history || [])].sort((a, b) => (rules.whenMs(a && a.at) || 0) - (rules.whenMs(b && b.at) || 0));
+  for (const e of lines) {
+    const a = c2(e.amount);
+    if (!a) continue;
+    const ref = payOf(e);
+    if (a > 0) { pot.push({ left: a, ref, banked: !!ref && seen(ref) }); continue; }
+    let need = -a, banked = 0;
+    // An undo (or a refund naming a payment) takes back that payment's own credit first; anything else, the oldest money first.
+    const order = ref ? pot.filter((s) => s.ref === ref).concat(pot.filter((s) => s.ref !== ref)) : pot;
+    for (const s of order) {
+      if (need <= 0.004) break;
+      const t = Math.min(s.left, need);
+      s.left = c2(s.left - t); need = c2(need - t);
+      if (s.banked) banked = c2(banked + t);
+    }
+    const call = /^Used for (L-\d+)$/.exec(String(e.reason || ''));
+    if (call) { const u = out[call[1]] || (out[call[1]] = { used: 0, banked: 0 }); u.used = c2(u.used - a); u.banked = c2(u.banked + banked); }
+  }
+  return out;
+}
+
+/**
+ * How much of one contribution's money was seen in the bank (pure: tested with made-up data).
+ *   callId, amount: the contribution and what each member pays   members: the members counted for it (calls[callId] set), each with
+ *   creditLog as the whole credit history   payments: every payment (any status)   lineNos: Set of payment numbers a bank line points at
+ * Returns { collected, banked, notSeen, cash, members, unseen: [payment numbers with no bank line yet], noPayment: n }.
+ */
+export function bankedFor({ callId, amount, members, payments, lineNos }) {
+  const amt = c2(amount), seen = seenIn(payments, lineNos);
+  const conf = new Map();
+  for (const p of payments || []) if (p && p.status === 'confirmed') (conf.get(p.bp) || conf.set(p.bp, []).get(p.bp)).push(p);
+  let banked = 0, cash = 0, noPayment = 0;
+  const unseen = new Set();
+  const counted = (members || []).filter((m) => m && (m.calls || {})[callId]);
+  for (const m of counted) {
+    const mine = conf.get(m.bp) || [];
+    // Every confirmed payment that put money towards it: the one that finished it, and any part paid before.
+    const towards = mine.filter((p) => paidBy(p).includes(callId) || (p.items || []).includes(callId));
+    const how = m.calls[callId];
+    let got = 0;
+    if (how === 'credit') {
+      const u = creditUse(m.creditLog, seen)[callId] || { used: 0, banked: 0 };
+      const before = Math.max(0, c2(amt - u.used)); // a part paid by a payment before credit finished it (partBeforeCredit)
+      const partSeen = towards.length > 0 && towards.every((p) => seen(p.no));
+      got = c2(Math.min(amt, u.banked + (partSeen ? before : 0)));
+      if (u.banked < u.used) for (const e of m.creditLog || []) { const r = payOf(e); if (r && c2(e.amount) > 0 && !seen(r)) unseen.add(r); }
+    } else if (towards.length) {
+      if (towards.every((p) => seen(p.no))) got = amt;
+      else towards.filter((p) => !seen(p.no)).forEach((p) => { unseen.add(p.no); if (isCash(p)) cash = c2(cash + amt); });
+    } else noPayment += 1;
+    banked = c2(banked + got);
+  }
+  const collected = c2(counted.length * amt);
+  banked = Math.min(banked, collected);
+  return { collected, banked, notSeen: c2(collected - banked), cash: Math.min(cash, collected), members: counted.length, unseen: [...unseen].sort(), noPayment };
+}
+
+/** Payment numbers a bank line points at: deposits recorded from or linked to a payment, and statement lines saved with payments. */
+export function bankLineNos(deposits, lines) {
+  const s = new Set();
+  for (const d of deposits || []) if (d && d.payNo && d.status === 'assigned') s.add(d.payNo);
+  for (const l of lines || []) for (const n of (l && l.payNos) || []) s.add(n);
+  return s;
+}
+
+/** What bankedFor needs that does not change in a transaction: payments, bank lines and the credit history (read whole). */
+export async function bankEvidence(sid) {
+  const all = (c, key) => ledger.allData(db().collection(`societies/${sid}/${c}`), key, c);
+  const [payments, deposits, lines, credits] = await Promise.all([all('payments', 'no'), all('deposits', 'id'), all('statementLines', 'key'), readCredits(sid)]);
+  return { payments, lineNos: bankLineNos(deposits, lines), credits };
+}
+
+/** bankedFor for a contribution, with the counted members (read in the caller's transaction when it has one). */
+export function bankedWith(ev, { callId, amount, members }) {
+  return bankedFor({ callId, amount, members: withFullCredit(members, ev.credits), payments: ev.payments, lineNos: ev.lineNos });
+}
+
+/** The words for an admin when a payout would be more than the money banked (the paid step refuses with them). */
+export function overBankedText({ banked, collected, notSeen, cash }, { paidSoFar, amount }) {
+  const most = Math.max(0, c2(banked - paidSoFar));
+  return `This would pay the family R${c2(paidSoFar + amount)} in all, but only R${banked} of the R${collected} collected has been seen in the bank (R${notSeen} still to be seen${cash ? `, of which R${cash} is cash handed to an admin` : ''}). `
+    + `${most > 0 ? `Up to R${most} can be paid now. ` : ''}Upload a newer bank statement in the bank statement check and link its lines, then try again. To pay it anyway, ask a second admin (Pay more than banked).`;
+}

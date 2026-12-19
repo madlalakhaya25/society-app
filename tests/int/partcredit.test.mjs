@@ -3,7 +3,7 @@
 // Part payments (adminRecountParts) puts back a part payment an earlier undo lost. All data is made up.
 import test from 'node:test';
 import assert from 'node:assert';
-import { client, seed, readDoc, newSid, adminToken, errOf } from './helpers.mjs';
+import { client, seed, readDoc, newSid, adminToken, errOf, approved } from './helpers.mjs';
 
 const SID = newSid('partcr');
 const A = client(), B = client();
@@ -53,7 +53,7 @@ test('undoing a payment that finished a part-paid contribution keeps the earlier
   assert.deepStrictEqual((await readDoc(`societies/${SID}/payments/${p2.payNo}`)).applied.partBefore, { 'L-0002': 25 });
   const dry = await A.call('adminUndoPayment', { sid: SID, no: p2.payNo, dryRun: true });
   assert.deepStrictEqual([dry.owes, dry.kept], [['L-0002'], { 'L-0002': 25 }]);
-  await A.call('adminUndoPayment', { sid: SID, no: p2.payNo, reason: 'Recorded twice by mistake' });
+  await approved(A, B, 'adminUndoPayment', { sid: SID, no: p2.payNo, reason: 'Recorded twice by mistake' }); // 2.31.0: a second admin approves
   m = await mem('BP-0002');
   assert.deepStrictEqual([m.calls['L-0002'], m.credit, m.part], [undefined, 0, { 'L-0002': 25 }]);
 });

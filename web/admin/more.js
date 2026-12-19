@@ -37,13 +37,14 @@ export async function ledgerView(shown = LEDGER_PAGE, mode) {
   // 2.30.0: when not every entry could be read, the server says so and shows no totals (never a wrong total): say why here.
   if (!r) return view(`<section>${backMoney()}<h1>Money ledger</h1><p class="msg err">${esc(/no total is wrong/.test(err) ? err : 'Could not load. Please try again.')}</p><button class="btn" type="button" data-go="ledger">Try again</button></section>`);
   const t = r.totals, c = r.check;
-  const sign = (e) => (e.dir === 'in' ? '+' : '−') + R(e.amount);
-  const what = (e) => (e.kind === 'payment' ? `Payment ${e.ref} · ${e.bp}` : e.kind === 'credit' ? `Added as credit · ${e.bp}` : e.kind === 'payout' ? `Paid to the family · ${e.ref}${e.part ? (e.final ? ' · final part' : ` · part ${e.part}`) : ''}` : `${e.dir === 'in' ? 'Other money in' : 'Money out'} · ${e.ref}`);
-  const row = (e) => `<div class="urow"><span><b>${esc(what(e))}</b><br><span class="muted">${esc(fmtDate(e.day))}${e.note ? ' · ' + esc(e.note) : ''}${e.by ? ' · ' + esc(e.recordedBy ? `${e.recordedBy}, confirmed by ${e.by}` : e.by) : ''}</span></span><b class="amt${e.dir === 'in' ? ' ok' : ''}">${esc(sign(e))}</b></div>`;
+  // 2.31.0: a correction entry (R0) puts a mistake right without changing the entry; the corrected entry shows the day it had before.
+  const sign = (e) => (e.kind === 'correction' ? R(0) : (e.dir === 'in' ? '+' : '−') + R(e.amount));
+  const what = (e) => (e.kind === 'correction' ? `Correction · ${e.ref}` : e.kind === 'payment' ? `Payment ${e.ref} · ${e.bp}` : e.kind === 'credit' ? `Added as credit · ${e.bp}` : e.kind === 'payout' ? `Paid to the family · ${e.ref}${e.part ? (e.final ? ' · final part' : ` · part ${e.part}`) : ''}` : `${e.dir === 'in' ? 'Other money in' : 'Money out'} · ${e.ref}`);
+  const row = (e) => `<div class="urow"><span><b>${esc(what(e))}</b><br><span class="muted">${esc(fmtDate(e.day))}${e.dayWas ? ` (corrected, was ${esc(fmtDate(e.dayWas))})` : ''}${e.note ? ' · ' + esc(e.note) : ''}${e.by ? ' · ' + esc(e.recordedBy ? `${e.recordedBy}, confirmed by ${e.by}` : e.by) : ''}</span></span><b class="amt${e.dir === 'in' && e.kind !== 'correction' ? ' ok' : ''}">${esc(sign(e))}</b></div>`;
   const wait = (o) => `<div class="urow"><span><b>${o.dir === 'in' ? 'Money in' : 'Money out'} · ${esc(R(o.amount))}</b> · ${esc(o.no)}<br><span class="muted">${esc(fmtDate(o.day))} · ${esc(o.reason)} · ref ${esc(o.bankRef)} · recorded by ${esc(o.recordedBy)}</span></span>
     ${o.mine ? '<span class="chip warn">Another admin confirms</span>' : `<span class="row"><button class="mini" type="button" data-oc="${esc(o.no)}">Confirm</button><button class="mini alt" type="button" data-or="${esc(o.no)}">Not accepted</button></span>`}</div>`;
   const checkHtml = c.ok
-    ? '<p class="msg ok">Every confirmed payment and every payout to a family is in the ledger.</p>'
+    ? '<p class="msg ok">Every confirmed payment, payout to a family, other money and refund is in the ledger.</p>'
     : `<div class="card"><p class="msg err"><b>The ledger does not match the payments yet.</b></p><p class="muted">${c.missing.length ? `${c.missing.length} not in the ledger yet. ` : ''}${c.wrong.length ? `${c.wrong.length} with a different amount: ${esc(c.wrong.join(', '))}. ` : ''}${c.extra.length ? `${c.extra.length} for a payment or request that is not confirmed or paid: ${esc(c.extra.join(', '))}.` : ''}</p>
       ${S.me.owner && c.missing.length ? '<button class="btn" type="button" id="lg-fill">Add the earlier money to the ledger</button>' : ''}</div>`;
   view(`<section>${backMoney()}<h1>Money ledger</h1>

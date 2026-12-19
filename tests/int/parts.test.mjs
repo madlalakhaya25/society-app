@@ -7,7 +7,7 @@
 // Made-up data only.
 import test from 'node:test';
 import assert from 'node:assert';
-import { client, seed, readDoc, codeHash, newSid, adminToken, errOf, freshPdf } from './helpers.mjs';
+import { client, seed, readDoc, codeHash, newSid, adminToken, errOf, freshPdf, bankIt } from './helpers.mjs';
 
 const SID = newSid('parts');
 const tag = SID.slice(-6);
@@ -136,6 +136,8 @@ test('the final part: no ask, R500 held back; the request stays approved until t
   assert.deepStrictEqual([r.part, r.final, r.locked], [3, true, false]);
   assert.strictEqual((await req()).payout.keep, 500);
   for (const who of [A, B]) await who.call('adminPayoutApprove', { ...PAY, version: r.version, part: 3 });
+  // 2.31.0: the final part is capped at money seen in the bank: every member's payment has a bank line here (payoutcap.test.mjs).
+  await bankIt(SID, 'L-0001', { bps: ['BP-0001', 'BP-0002', 'BP-0003', 'BP-0004', 'BP-0005', 'BP-0006', 'BP-0007', 'BP-0008'], amount: 1000 });
   const paid = await C.call('adminPayoutPaid', { ...PAY, bankRef: 'REF FINAL' });
   assert.deepStrictEqual([paid.part, paid.final, paid.held, paid.paidSoFar], [3, true, 500, 7500]);
   const x = await req();

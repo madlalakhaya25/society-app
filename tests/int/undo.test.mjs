@@ -2,7 +2,7 @@
 // Possible doubles: the list, "both are real", and undoing a payment that was the same money recorded twice. Made-up data only.
 import test from 'node:test';
 import assert from 'node:assert';
-import { client, seed, readDoc, newSid, adminToken, errOf } from './helpers.mjs';
+import { client, seed, readDoc, newSid, adminToken, errOf, approved } from './helpers.mjs';
 
 const SID = newSid('undo');
 const tag = SID.slice(-6);
@@ -61,25 +61,32 @@ test('undo: says what changes first, needs a reason, then takes the credit off a
   assert.strictEqual((await doc('payments/P-0002')).status, 'confirmed', 'the dry run changed nothing');
   assert.match(await errOf(A.call('adminUndoPayment', { sid: SID, no: 'P-0002', reason: '' })), /Say why/);
   assert.match(await errOf(C.call('adminUndoPayment', { sid: SID, no: 'P-0002', reason: 'same slip' })), /full admins|Only full/);
-  const r = await A.call('adminUndoPayment', { sid: SID, no: 'P-0002', reason: 'Same slip as P-0001', pair: 'P-0001' });
+  // 2.31.0: Admin A asks; nothing changes until a different full admin (Admin B) approves it. A cannot approve it.
+  const asked = await A.call('adminUndoPayment', { sid: SID, no: 'P-0002', reason: 'Same slip as P-0001', pair: 'P-0001' });
+  assert.deepStrictEqual([asked.waiting, asked.dry.took], [true, 75]);
+  assert.strictEqual((await doc('payments/P-0002')).status, 'confirmed', 'asked, not undone');
+  assert.match(await errOf(A.call('adminUndoPayment', { sid: SID, no: 'P-0002', reason: 'Same slip as P-0001', pair: 'P-0001' })), /already waiting for a second admin/);
+  assert.match(await errOf(A.call('adminFixDecide', { sid: SID, no: asked.no, decision: 'confirmed' })), /You asked for this yourself/);
+  assert.match(await errOf(C.call('adminFixDecide', { sid: SID, no: asked.no, decision: 'confirmed' })), /full admins|Only full/);
+  const r = (await B.call('adminFixDecide', { sid: SID, no: asked.no, decision: 'confirmed' })).result;
   assert.deepStrictEqual(r.owes, []);
   const p = await doc('payments/P-0002'), m = await doc('members/BP-0001');
-  assert.deepStrictEqual([p.status, p.undoneBy, p.undoneReason, p.undonePair], ['undone', 'Admin A', 'Same slip as P-0001', 'P-0001']);
+  assert.deepStrictEqual([p.status, p.undoneBy, p.undoneByEmail, p.undoneReason, p.undonePair], ['undone', 'Admin A, approved by Admin B', E.a, 'Same slip as P-0001', 'P-0001']);
   assert.deepStrictEqual([m.credit, m.calls['L-0001']], [0, 'credit']);
   assert.match(m.creditLog[m.creditLog.length - 1].reason, /Undone: P-0002 \(Same slip as P-0001\)/);
   const back = await doc('ledger/pay-P-0002-undo');
-  assert.deepStrictEqual([back.amount, back.parts.ahead, back.ref, back.by], [-75, -75, 'P-0002', 'Admin A']);
+  assert.deepStrictEqual([back.amount, back.parts.ahead, back.ref, back.by], [-75, -75, 'P-0002', 'Admin A, approved by Admin B']);
   assert.strictEqual((await doc('ledger/pay-P-0002')).amount, 75, 'the payment\'s own entry stays');
   assert.match(await errOf(B.call('adminUndoPayment', { sid: SID, no: 'P-0002', reason: 'again' })), /already undid/);
   const list = await A.call('adminDoubles', { sid: SID });
   assert.ok(!list.open.some((x) => x.key === 'P-0001+P-0002'));
   const d = list.done.find((x) => x.key === 'P-0001+P-0002');
-  assert.deepStrictEqual([d.decision, d.undone, d.by], ['undone', 'P-0002', 'Admin A']);
+  assert.deepStrictEqual([d.decision, d.undone, d.by], ['undone', 'P-0002', 'Admin A, approved by Admin B']);
 });
 
 test('undo when the credit already paid a contribution: that contribution is owed again', async () => {
   assert.strictEqual((await doc('members/BP-0002')).calls['L-0001'], 'credit');
-  const r = await A.call('adminUndoPayment', { sid: SID, no: 'P-0003', reason: 'Not on the bank statement' });
+  const r = await approved(A, B, 'adminUndoPayment', { sid: SID, no: 'P-0003', reason: 'Not on the bank statement' });
   assert.deepStrictEqual(r.owes, ['L-0001']);
   const m = await doc('members/BP-0002');
   assert.deepStrictEqual([m.calls['L-0001'], m.credit], [undefined, 0]);

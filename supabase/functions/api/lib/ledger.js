@@ -11,6 +11,10 @@
 //   societies/{sid}/ledger/out-C-0008-p1   money out: part 1 of the support for that request (2.20.0; -p2, -p3, the last is the final part)
 //   societies/{sid}/ledger/oth-M-0001   other money in or out (costs, bank charges, corrections), confirmed by a second admin
 //   societies/{sid}/ledger/crd-BP-0007-1764494239745   money in that an admin added as credit before 1.48.4 (no payment): added once by the owner
+//   societies/{sid}/ledger/ref-BP-0007-1764494239745   money out: credit given back to a member who left (refunds.js)
+//   societies/{sid}/ledger/fix-P-0123-1766150000000   2.31.0: a correction, R0: the paid date of P-0123 was corrected (the payment's own
+//                                                      entry is never edited; the pages show it on the corrected day)
+// 2.31.0: the database itself refuses to change or delete a ledger entry (migration 20261219200000_append_only.sql).
 import * as rules from './rules.js';
 import { db, fail } from './core.js';
 
@@ -78,6 +82,31 @@ export const partFeeEntryId = (requestNo, n) => `${partEntryId(requestNo, n)}-fe
 export const otherEntryId = (no) => `oth-${no}`;
 export const creditEntryId = (bp, atMs) => `crd-${bp}-${atMs}`;
 export const refundEntryId = (bp, atMs) => `ref-${bp}-${atMs}`;
+export const correctionEntryId = (no, atMs) => `fix-${no}-${atMs}`;
+
+/**
+ * 2.31.0: the paid date of a payment was corrected (adminFixPaidDate, two admins). Ledger entries are never changed, so the
+ * correction is its own entry for R0 that points at the entry it corrects (fixes) and says the new day. withCorrections shows the
+ * corrected entry on its new day; the totals do not change (R0).
+ */
+export function paidDateCorrection(p, target, { day: d, was, reason, by, byEmail, at }) {
+  const id = correctionEntryId(p.no, at.getTime());
+  return { id, dir: 'in', kind: 'correction', amount: 0, cents: true, day: d, ref: p.no, bp: p.bp || '', fixes: target, field: 'day', now: d, was: was || '',
+    note: `Paid date of ${p.no} corrected from ${was || 'none'} to ${d}: ${reason}`.slice(0, 160), by: by || '', byEmail: byEmail || '', at };
+}
+/**
+ * The entries as the pages show them: an entry whose paid date was corrected (a correction entry points at it) is on the corrected
+ * day (the latest correction wins), with dayWas. The correction entries stay in the list (R0). Nothing is saved.
+ */
+export function withCorrections(entries) {
+  const last = new Map();
+  for (const e of entries || []) {
+    if (!e || e.kind !== 'correction' || e.field !== 'day' || !e.fixes) continue;
+    const t = rules.toMs(e.at) || 0, cur = last.get(e.fixes);
+    if (!cur || t >= cur.t) last.set(e.fixes, { t, day: e.now });
+  }
+  return (entries || []).map((e) => (e && last.has(e.id) && last.get(e.id).day !== e.day ? { ...e, dayWas: e.day, day: last.get(e.id).day } : e));
+}
 
 /**
  * Credit an admin added by hand for money a member paid, with no payment behind it (before 1.48.4 "Add credit" allowed that).
@@ -180,8 +209,10 @@ export function otherEntry(o, { by, byEmail, at }) {
  * how much came in for joining fees, contributions and money paid ahead.
  */
 export function ledgerTotals(entries) {
-  const t = { in: 0, out: 0, balance: 0, reg: 0, contrib: 0, ahead: 0, extra: 0, payouts: 0, otherIn: 0, otherOut: 0, count: entries.length };
-  for (const e of entries) {
+  // 2.31.0: a correction entry (R0, paidDateCorrection) is not money: it is not counted.
+  const money = entries.filter((e) => e && e.kind !== 'correction');
+  const t = { in: 0, out: 0, balance: 0, reg: 0, contrib: 0, ahead: 0, extra: 0, payouts: 0, otherIn: 0, otherOut: 0, count: money.length };
+  for (const e of money) {
     const a = Number(e.amount || 0);
     if (e.dir === 'in') t.in += a; else t.out += a;
     if (e.kind === 'payment' || e.kind === 'credit') for (const k of ['reg', 'contrib', 'ahead', 'extra']) t[k] += Number((e.parts || {})[k] || 0);
@@ -212,8 +243,11 @@ function entryMatches(e, amt) {
  * 2.20.0: a request paid in parts (approved while parts are paid, paid after the final part) has one entry for every part
  * (out-C-…-p1, -p2 …, with its fee entry when paid through an admin) and no out-C-… entry; its parts must add up to what the
  * request says was paid (paidSoFar, and paidAmount once paid). A difference is listed under wrong as "C-… parts".
+ * 2.31.0, with others (the other money records) and members: every confirmed other money record has its entry (same amount and
+ * direction) and no other-money entry is without one; every refund paid to a member has its entry ("refund BP-…" when missing);
+ * a correction entry points at an entry that exists and is R0. Without them, other money and refunds are not checked (as before).
  */
-export function ledgerCheck(entries, payments, requests) {
+export function ledgerCheck(entries, payments, requests, { others = null, members = null } = {}) {
   const byId = new Map(entries.map((e) => [e.id, e]));
   const missing = [], wrong = [], extra = [];
   const want = new Map();
@@ -242,10 +276,31 @@ export function ledgerCheck(entries, payments, requests) {
     if (r.status === 'paid' && Number(r.paidAmount) > 0) want.set(payoutEntryId(r.no), cents(r.paidAmount));
     if (r.status === 'paid' && Number(r.payoutFee) > 0) want.set(payoutFeeEntryId(r.no), cents(r.payoutFee));
   }
+  // 2.31.0: other money a second admin confirmed has its entry, in the same direction (when the list of other money is given).
+  const otherWant = new Map();
+  for (const o of others || []) if (o && o.status === 'confirmed' && o.no) otherWant.set(otherEntryId(o.no), o);
   for (const [id, amt] of want) {
     const e = byId.get(id);
     if (!e) missing.push(id); else if (!entryMatches(e, amt)) wrong.push(id);
   }
-  for (const e of entries) if (e.kind !== 'other' && e.kind !== 'credit' && e.kind !== 'refund' && !want.has(e.id)) extra.push(e.id);
+  for (const [id, o] of otherWant) {
+    const e = byId.get(id);
+    if (!e) missing.push(id); else if (e.dir !== o.dir || !sameAmount(e.amount, o.amount)) wrong.push(id);
+  }
+  // 2.31.0: credit given back to a member who left has its entry (money out, the same amount, the member's BP number).
+  const refundIds = new Set();
+  for (const m of members || []) {
+    const r = m && m.refund;
+    if (!r || !r.paidAt) continue;
+    const e = entries.find((x) => x.kind === 'refund' && x.bp === m.bp && !refundIds.has(x.id) && sameAmount(x.amount, r.amount) && x.dir === 'out');
+    if (e) refundIds.add(e.id); else missing.push(`refund ${m.bp}`);
+  }
+  for (const e of entries) {
+    // 2.31.0: a correction points at an entry that exists and changes no money (R0).
+    if (e.kind === 'correction') { if (!byId.has(e.fixes) || Number(e.amount || 0) !== 0) wrong.push(e.id); continue; }
+    if (e.kind === 'other') { if (others && !otherWant.has(e.id)) extra.push(e.id); continue; }
+    if (e.kind === 'refund') { if (members && e.dir !== 'out') wrong.push(e.id); continue; }
+    if (e.kind !== 'credit' && !want.has(e.id)) extra.push(e.id);
+  }
   return { ok: !missing.length && !wrong.length && !extra.length, missing, wrong, extra };
 }

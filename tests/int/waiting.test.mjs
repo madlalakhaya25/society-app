@@ -6,7 +6,7 @@
 // goes for approval as a new person with a new date. Made-up data only.
 import test from 'node:test';
 import assert from 'node:assert';
-import { client, seed, readDoc, codeHash, newSid, adminToken, errOf } from './helpers.mjs';
+import { client, seed, readDoc, codeHash, newSid, adminToken, errOf, approved } from './helpers.mjs';
 
 const SID = newSid('wait');
 const tag = SID.slice(-6);
@@ -66,20 +66,25 @@ test('only a super admin sets the start date; 30 November 2026 (in the past) wor
   for (const who of [A, L]) assert.match(await errOf(who.call('adminSetWaitFrom', { sid: SID, waitFrom: START })), /super admin|full admins/);
   assert.match(await errOf(S.call('adminSetWaitFrom', { sid: SID, waitFrom: '2025-12-31' })), /Choose a date from 2026-01-01/);
   assert.match(await errOf(S.call('adminSetWaitFrom', { sid: SID, waitFrom: '2026-02-30' })), /Choose a date/);
-  const r = await S.call('adminSetWaitFrom', { sid: SID, waitFrom: START });
+  // 2.31.0: a super admin asks; it is saved when a different full admin approves it (To do, Second admin).
+  const asked = await S.call('adminSetWaitFrom', { sid: SID, waitFrom: START, reason: 'The owner agreed the start date on 30 Nov' });
+  assert.strictEqual(asked.waiting, true);
+  assert.ok(!(await readDoc(`societies/${SID}`)).waitFrom, 'nothing saved yet');
+  const r = (await A.call('adminFixDecide', { sid: SID, no: asked.no, decision: 'confirmed' })).result;
   assert.deepStrictEqual([r.ok, r.waitFrom, r.marked], [true, START, 2]);
   const mainReq = await req('C-0003');
   assert.deepStrictEqual([mainReq.waitBlock.from, mainReq.waitBlock.listed], [dayOn(dayAgo(4), 30), dayAgo(4)], 'a new main member waits too');
   const soc = await readDoc(`societies/${SID}`);
-  assert.deepStrictEqual([soc.waitFrom, soc.waitSet.by, soc.waitSet.email, soc.waitSet.was], [START, 'Sipho Super', E.s, null]);
+  assert.deepStrictEqual([soc.waitFrom, soc.waitSet.by, soc.waitSet.email, soc.waitSet.was], [START, 'Sipho Super, approved by Admin A', E.s, null]);
+  assert.match(await errOf(S.call('adminSetWaitFrom', { sid: SID, waitFrom: START })), /already starts on 2026-11-30/);
   const open = await req('C-0001');
   assert.deepStrictEqual([open.waitBlock.from, open.waitBlock.listed, open.status], [dayOn(dayAgo(3), 30), dayAgo(3), 'pending']);
   const done = await req('C-0002');
   assert.deepStrictEqual([done.waitBlock || null, done.status, done.callId], [null, 'approved', 'L-0001'], 'an approved request is never touched');
   // Clearing it takes the marks away; setting it again puts them back.
-  assert.deepStrictEqual((await S.call('adminSetWaitFrom', { sid: SID, waitFrom: '' })).marked, 0);
+  assert.deepStrictEqual((await approved(S, B, 'adminSetWaitFrom', { sid: SID, waitFrom: '' })).marked, 0);
   assert.strictEqual((await req('C-0001')).waitBlock, null);
-  await S.call('adminSetWaitFrom', { sid: SID, waitFrom: START });
+  await approved(S, A, 'adminSetWaitFrom', { sid: SID, waitFrom: START });
   assert.strictEqual((await readDoc(`societies/${SID}`)).waitSet.was, null);
   assert.ok((await req('C-0001')).waitBlock);
 });

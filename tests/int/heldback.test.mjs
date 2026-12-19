@@ -5,7 +5,7 @@
 // undone since then, never negative, has no minimum, and is not one of the 3 payments. Made-up data only.
 import test from 'node:test';
 import assert from 'node:assert';
-import { client, seed, readDoc, codeHash, newSid, adminToken, errOf, freshPdf } from './helpers.mjs';
+import { client, seed, readDoc, codeHash, newSid, adminToken, errOf, freshPdf, bankIt } from './helpers.mjs';
 
 const SID = newSid('held');
 const tag = SID.slice(-6);
@@ -58,6 +58,12 @@ test.before(async () => {
   };
   for (let n = 1; n <= 34; n++) docs[`societies/${SID}/members/${member(n).bp}`] = member(n);
   await seed(docs);
+  // 2.31.0: the final part and the release are capped at money seen in the bank: every member's payment has a bank line here
+  // (made-up payments with their ledger entries; payoutcap.test.mjs tests the cap itself).
+  const bps = (most) => Array.from({ length: most }, (_, i) => member(i + 1).bp);
+  await bankIt(SID, 'L-0001', { bps: bps(6), amount: 1550 });
+  await bankIt(SID, 'L-0002', { bps: bps(32), amount: 250 });
+  await bankIt(SID, 'L-0003', { bps: bps(5), amount: 1000 });
   const signIn = async (who, email) => { who.asAdmin(await adminToken(email)); await who.call('adminActivate', {}); await who.call('adminAcceptPopia', { sid: SID, agree: true }); };
   await signIn(A, E.a); await signIn(B, E.b); await signIn(C, E.c);
   await A.call('adminSetPayoutApprovers', { sid: SID, emails: [E.a, E.b] });
