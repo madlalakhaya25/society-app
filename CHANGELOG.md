@@ -2,7 +2,7 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
-## [2.25.0] - 2026-12-17
+## [2.27.0] - 2026-12-19
 
 **The rules members accept now include the 30-day waiting period, and the app no longer says support starts once the joining fee is confirmed.** The waiting period was agreed on 30 November 2026 and the app has enforced it since 2.21.0; only the rules box and a few answers still said the old thing. Nothing about who is supported changes: the waiting-period rules, holds, the two-admin rules and the R15,000 limit are the same.
 
@@ -19,8 +19,72 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 ### Notes
 - `rules.RULES_VERSION = '2026-12-17'`: the version of the rules box the member page shows. `adminSetRulesVersion` (super admin only, Claude cannot use it) saves exactly that as `society.rulesVersion`, with `society.rulesSet { by, email, at, was }` and a log line; members never receive `rulesSet`. `adminPopiaStats` also returns `latestRules` and `rulesSet`. No stored data changes with this release.
 - The button is on the admin site, which is published together with the member site, so members cannot be asked to accept the new rules before the member page shows them.
-- Both sites' saved copies are renewed (admin v47, member v47). docs/DATA_MODEL.md describes the new setting. The member how-to video "Join the society" still ends with the old caption until it is recorded again (tests/demos/record.cjs has the new one).
+- Both sites' saved copies are renewed (admin v49, member v48). docs/DATA_MODEL.md describes the new setting. The member how-to video "Join the society" still ends with the old caption until it is recorded again (tests/demos/record.cjs has the new one).
 - Tests: tests/unit/rulesversion.test.mjs (the new rules line and answers, the old answer gone, a member who accepted the old rules is asked again only once the new version is saved, the translations keep 30, 60 and 2026) and tests/int/rulesversion.test.mjs (only a super admin saves it, only the current version, saving again changes nothing, members never see who saved it, a member must accept the new rules before paying).
+
+## [2.26.0] - 2026-12-19
+
+**Five things in one release, all asked for by the owner on 19 December 2026: a register of who pays for which member, flags for admins to look at, reminders on day 3 and 4, extra time on one contribution (a rule change), and a weekly summary.** Throughout, Claude (the robot) only suggests: it never confirms or rejects a payment, never changes a member and never decides. An admin confirms each suggestion. The two-admin rules, the holds, the 72-hour gap and the R15,000 limit do not change.
+
+### Payer register (who pays for which member)
+- **New: More > Payers** (full admins). Each payer is a bank account as the statement or the slip shows it: the bank, the last 3 or 4 digits of the account when shown, the name the bank or slip shows and the references it uses, and the members it pays for. Each link keeps who suggested it, who confirmed it, when, and where it came from (a bank line or a slip). Search by BP number, name, reference or last digits. An admin can add a payer, change how it is recognised, add a member to it, or take a member off (tap twice, with a reason; the old link is kept).
+- **Claude fills it, an admin confirms.** More > Repair tools > **Payer register** (super admin only, once, after this release): **Check payer register** shows counts only (confirmed payments looked at, bank lines and slips, links to suggest, already in the register, could not be recognised, references that name another member); **Save the suggestions** (tap twice) puts each one in To do > **Payer links to confirm**. One full admin confirms or rejects each. Nothing is linked until then; a rejected suggestion is never made again. It only uses confirmed payments, and the member each payment was confirmed for, never the reference: for example an ABSA line with the reference "Bp0907" whose money was confirmed for BP-0939 becomes "this ABSA payer pays for BP-0939".
+- **A warning when the reference and the register disagree.** When a payment is recorded from the bank statement, or Claude reads a slip, and the payer is in the register: if the reference names one member but the payer pays for another, the payment card says in red "Payer: Reference says BP-0907 but this account pays for BP-0939. Check which member the money is for before confirming." The app never picks the member: the admin does. This is what made one payment count twice on 16 Dec. An unknown payer is suggested as a new register entry.
+- **The member page** (full admins) shows **Paid by**: the payer, the members it pays for and its last payments.
+- Claude may read the register (`adminPayers`) and suggest a link (`adminPayerSuggest`); it cannot confirm, reject, change the register or run the backfill.
+
+### Flags (Claude fills, admins look)
+- **New: To do > Flags to look at**, and the flags on the member page. Admins only: members never see them. An admin taps **Looked at: fine** (with a short note) or **Keep it to watch**; both are logged and kept with the flag. A flag marked fine comes back only if a new reason appears.
+- **Linked accounts**: two members who share a payer, sent the same slip file, have the same cellphone (the member's or a family member's), the same ID number (where the app keeps one), the same person (exact name) on both family lists, or joined within 30 minutes of each other: "BP-0101 and BP-0102 linked, because same cellphone (ending 4567)".
+- **Repeat late payer**: on hold 2 or more times in the last 60 days (holds the app lifted itself do not count): "Watch".
+- **Death soon after catching up**: a death within 14 days after the member's last hold ended (past the 72-hour stop): the request card says "Hold ended 4 Dec, death 6 days later: second look". A warning, not a stop: Approved still works.
+- Flags are worked out every night (with the daily check) and again when the list is opened.
+
+### Reminders (day 3 and day 4)
+- **New: To do > Remind today** (full admins): members who still owe an open contribution on day 3 and day 4 after it opened (the day it opened is day 0), not on hold and not on extra time for it. Each has a WhatsApp button with the usual reminder message, and **Remind all** sends them one by one, as on the contribution page. Ticked as reminded for today. The app cannot send WhatsApp messages itself: the admin sends each one.
+- **Member Home**, while a contribution is unpaid and not yet due: "R75 for the late Sipho M. is due in 2 days (Mon, 21 Dec)." (or "due in 1 day", "due today"). When everything is paid: "4 in a row paid on time. Thank you!" (or "Your last contribution was paid on time. Thank you!"). On time means the payment reached us before the due time (or the extra time), or it was paid from credit, and the member was never on hold for it.
+- The isiZulu, isiXhosa, Sesotho and Setswana lines are drafts for the translator (and a first-language speaker) to check.
+
+### Extra time on one contribution (rule change)
+- **The owner's decision of 19 December 2026:** a full admin can give a member extra days to pay one open contribution, **at most 3 extra days, once per contribution per member, asked before the due time, with a reason, and a different full admin confirms it**. During the extra days the member is not put on hold for that contribution; after the new time the normal hold applies. Everything is logged ("Extra time asked", "Extra time given", "Extra time refused").
+- On the member page: **Extra time** (choose the contribution, the days and why); the second admin confirms or refuses it in To do > **Extra time to confirm**. The confirmation must also come before the due time. The member's Home says "You have until Thu, 24 Dec for the late Sipho M."
+- Super admins can switch extra time off, or change the most days (1 to 7), in More > Repair tools > **Extra time**. The defaults are the owner's decision: on, at most 3 days.
+
+### This week (summary and workload)
+- **New: More > This week** (full admins): money in over the last 7 days (confirmed payments by day), the open contributions with what is collected against R15,000 and the days left, how many are on hold now and new holds this week, payments waiting and the oldest wait, flags opened and looked at, and reminders sent.
+- **Copy for WhatsApp** (and Share on WhatsApp): the same in a few lines for the owner. Counts and contribution numbers only, never a member's name.
+- **Admins' work** over 7 and 30 days: payments decided, the middle time from sent to decided, take-overs and reminders sent.
+
+### Notes
+- New collections: `payers`, `payerLinks`, `flags`, `extraTime`. New fields: `members.extra`, `payments.payerCheck`, `societies.extraTime`. All read through admin actions only (members see their own `extra` as `{ until, days }` only); docs/DATA_MODEL.md has them.
+- `rules.holdsDue` uses `rules.memberDue` (the member's own due time with extra time); `rules.requestReview` adds the death-soon warning (`rules.deathSoonAfterHold`, 14 days, never when a hold already stops it).
+- New server actions: `adminPayers`, `adminPayerSuggest` (Claude may use both), `adminPayerBackfill`, `adminPayerDecide`, `adminPayerSave`, `adminFlags`, `adminFlagReview`, `adminExtraTime`, `adminSetExtraTime`, `adminTodoMore`, `adminThisWeek` (Claude cannot use these). The weekly numbers are worked out when the page opens; the flags every night in the daily check.
+- Both sites' saved copies are renewed (admin v48, member v47).
+- Tests: tests/unit/payers.test.mjs, flags.test.mjs, remind.test.mjs, extratime.test.mjs, week.test.mjs, and robot.test.mjs (Claude refused the new actions it may not use).
+
+## [2.25.0] - 2026-12-19
+
+**"Is checking" now shows whether the admin is really checking, or opened the payment and left.** The owner asked for this on 19 December 2026. Until now an admin who opened a payment to decide it held it for 10 minutes, even after closing the app or locking the phone, and the others could not tell whether that admin was working or gone. Now the admin site says "still checking" once a minute while the payment is open on a screen that is showing, and the claim ends 3 minutes after the last time it did. The two-admin rules, the holds, the R15,000 limit and the owner's take-over (with a reason) do not change, and the server still decides who may confirm or reject, with its own clock.
+
+### Admins
+- **What the others see**, on the To do row (laptop) and on the payment card:
+  - Checking now: "Ntombi is checking now (active 20 s ago)". Confirm and Reject stay hidden, as before.
+  - Opened but not active: "Ntombi opened this 6 min ago but has not been active for 2 min. Free in 1 min."
+  - Free: nothing is shown, and opening it (or Reject and the slide) just works, as before.
+  - A payment opened on an admin site from before this release (not reloaded yet) still reads "… is checking this (opened 3 min ago). You can take it over in 7 min." and lasts 10 minutes.
+- These words are brought up to date every 30 seconds while To do is open.
+- **When a claim ends.** The admin site sends "still checking" once a minute while that admin has the payment open and the page is showing. It stops when the admin moves to another payment, leaves Payments to check, decides it, or the page is hidden (the app closed, the phone locked, another tab). Moving on or leaving gives the payment back at once, as before; otherwise it is free 3 minutes after the last "still checking". It also stops 10 minutes after the admin last touched, typed or scrolled, so a laptop left open on a payment does not hold it for ever.
+- **Coming back.** An admin who comes back after their claim ended and another admin took it is told "Admin B is checking this now. Pick a different one." Their site never takes it back.
+- Confirm and Reject refused by the server say the same: "Ntombi is checking this payment now (active 20 s ago). Ask them, or pick a different one." or "Ntombi opened this payment 6 min ago but has not been active for 2 min. Wait 1 min: then you can take it over."
+- **Activity log:** taking a payment whose admin was not active reads "P-0601 BP-0103 from Ntombi (the other admin was not active)". A claim with no "still checking" (an older admin site) reads "(their 10 minutes had run out)", as before. "Still checking" itself is never logged. The owner's early take-over reads as before.
+
+### Notes
+- Only payments have a claim: support requests and Possible doubles do not use it, so they did not change.
+- New `claim.js`, the same file on the server and the admin site (tests/unit/copies.test.mjs): `CLAIM_MIN = 10` (a claim with no heartbeat, and how long after the last touch heartbeats go on), `CLAIM_IDLE_MIN = 3` (free this long after the last heartbeat), `CLAIM_ACTIVE_SEC = 120` ("checking now" while the last heartbeat is less than 2 minutes old), `claimEnd` / `claimState` (use `seen` when there is one), `claimLook` (the words) and `claimBlock`. rules.js takes them from there.
+- `payments.checking` gains `seen` (the server's time of the last heartbeat); `until` is seen + 3 minutes. `adminChecking` takes `live: true` (this admin site sends heartbeats: the claim starts with `seen`) and `beat: true` (only the holder's counts; it never makes or takes a claim: `{ free: true }` when nobody holds it, `{ by, …, lost: true, text }` when another admin does).
+- One heartbeat a minute for the one open card. Between the once-a-minute reads of To do, only the payments to check are read again, and only when another admin holds one of them.
+- The admin site's saved copy is renewed (admin v47). docs/DATA_MODEL.md: `payments.checking.seen`.
+- Tests: tests/unit/activecheck.test.mjs (a heartbeat extends the claim; none for 3 minutes frees it; a claim without `seen` lasts 10 minutes; the active, idle, free and older words; only the holder's heartbeat counts; after an idle take-over the first admin's heartbeat does not take it back and says who is checking it; the log lines) and tests/int/onedecision.test.mjs (the heartbeat, the idle take-over and its log line, through the real server).
 
 ## [2.24.0] - 2026-12-16
 

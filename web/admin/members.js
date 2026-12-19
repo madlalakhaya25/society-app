@@ -12,6 +12,7 @@ import { superHtml, superWire } from './super.js';
 import { loading, view, backFind, backMoney, roster, busy, toast, kv, run, twoStep, empty, runBg, sameSlipMsg } from './shell.js';
 import { findCounts } from './adminnav.js';
 import { slipLink, certHistoryHtml, personSheet, askText, askSure, recDeps, fileForUpload } from './todoitems.js';
+import { memberMore } from './todomore.js';
 import { waitOn, waitFor, samePerson, parentRel, mainEntry, ASKED_HOW, WAIT_DAYS, NEWBORN_DAYS, MAX_NEW } from './waiting.js';
 
 /* ---------- find and member page ---------- */
@@ -221,6 +222,7 @@ export async function memberView(bp) {
     <div class="card">${kv([['BP number', m.bp], ['Cellphone', m.cell], ['Status', sc(m.status)], ['Registration fee', (m.regFee || {}).status === 'paid' ? 'Paid' : (m.status === 'active' && m.regFee && m.regFee.due && m.regFee.due.toMillis && m.regFee.due.toMillis() < Date.now() ? 'Not paid: membership PAUSED until an admin confirms it' : 'Not paid')], ['Joined', fmtDate(m.joinedAt)], ...(m.rejoinedAt ? [['Came back', fmtDate(m.rejoinedAt)]] : []), ...(full() ? [['Credit', Number(m.credit) > 0 ? R(m.credit) + ' (pays the next contribution call)' : 'None']] : []), ['Support', m.onHold ? 'On hold (' + m.onHold.callId + ' not paid)' : 'Normal'], ['Privacy accepted', m.popia ? 'Yes' : 'Not yet']])}
       <a class="btn wa" href="${esc(wa(m.cell, `Sawubona ${first(m.name)}. `))}" target="_blank" rel="noopener">WhatsApp ${esc(first(m.name))}</a></div>
     ${holdsFold(m)}
+    ${full() ? '<div id="m-more"></div>' : ''}
     ${m.status !== 'left' ? '<details class="card fold fin" id="rec-fold"><summary><h2>Record a payment</h2></summary><p class="muted">For cash given to you, or a bank payment the member sent you proof of (for example on WhatsApp).</p><div id="rec-box"></div></details>' : ''}
     <div class="fin"><h2 class="sec">Payments</h2><div class="card">${creditPaid(m).map((c) => `<div class="urow"><span><b>${esc(c.id)}</b> &middot; ${R(c.amount)}<br><span class="muted">Paid from credit (money paid ahead)${c.at ? ' · ' + esc(fmtDate(c.at)) : ''}</span></span></div>`).join('')}${pays.length ? pays.sort((a, b) => (a.no < b.no ? 1 : -1)).map((p) => `<div class="urow"><span><b>${esc(p.no)}</b> &middot; ${R(p.amount)}${slipLink(p)}<br><span class="muted">${esc((p.items || []).map((it) => (it === 'REG' ? 'Reg. fee' : it)).join(', '))}</span>${undoneHtml(p)}</span><span class="chip ${p.status === 'confirmed' ? 'ok' : p.status === 'rejected' || p.status === 'undone' ? 'bad' : 'warn'}">${esc(sc(p.status))}</span></div>`).join('') : creditPaid(m).length ? '' : '<p class="muted">No payments yet.</p>'}</div></div>
     <h2 class="sec">Family list (${fam.length})</h2><div class="card">
@@ -269,6 +271,7 @@ export async function memberView(bp) {
     </div></section>`);
   const again = () => memberView(bp);
   const famOp = (op, personId, extra, msg) => run('adminFamily', { bp, op, personId, ...extra }, 'Saving…').then((r) => { toast(r && r.second ? r.note : msg); again(); }, (e) => toast(e.message, 'err')); // r.second: a protected name, for a second full admin (2.17.0)
+  memberMore(bp, m, $('m-more')).catch(() => {}); // 2.26.0: Paid by, flags and Extra time (full admins, loaded after the page)
   const famAll = $('fam-all'); if (famAll) famAll.onclick = () => { $('app').querySelectorAll('.frow.hide').forEach((r) => r.classList.remove('hide')); famAll.remove(); };
   $('app').querySelectorAll('[data-person]').forEach((b) => { b.onclick = async () => {
     const p = fam.find((x) => x.id === b.dataset.person); if (!p) return;

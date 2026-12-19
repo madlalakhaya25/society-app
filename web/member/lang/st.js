@@ -632,9 +632,16 @@ export default {
   "Stay as {bp}": "Lula u le {bp}",
   "Your secret code was changed, so this phone was signed out. Please sign in with your new secret code.": "Khoutu ea hao ea lekunutu e fetotsoe, kahoo mohala ona o ntšitsoe. Ka kopo kena ka khoutu ea hao e ncha ea lekunutu.",
   "Your sign-in on this phone has ended. Please sign in again.": "Ho kena ha hao mohaleng ona ho felile. Ka kopo kena hape.",
-  // 2.25.0: the 30-day waiting period (agreed on 30 November 2026) in the rules, the join page and Home. DRAFT for first-language review.
+  // 2.27.0: the 30-day waiting period (agreed on 30 November 2026) in the rules, the join page and Home. DRAFT for first-language review.
   "New people on your family list are supported 30 days after they are added, and a new member 30 days after joining. Your own baby, added within 60 days of birth with the birth certificate, is supported straight away. This applies from 30 November 2026; people added before then do not wait.": "Batho ba bacha lenaneng la lelapa la hao ba tšehetsoa matsatsi a 30 ka mor'a hore ba kengoe, le setho se secha matsatsi a 30 ka mor'a hore se kene. Lesea la hao, le kentsoeng nakong ea matsatsi a 60 ka mor'a ho hlaha le setifikeiti sa tsoalo, le tšehetsoa hang-hang. Sena se sebetsa ho tloha ka la 30 Pudungwana 2026; batho ba kentsoeng pele ho moo ha ba eme.",
   "Support starts 30 days after you join. People you add to your family list are supported 30 days after they are added.": "Tšehetso e qala matsatsi a 30 ka mor'a hore u kene. Batho bao u ba kenyang lenaneng la lelapa la hao ba tšehetsoa matsatsi a 30 ka mor'a hore ba kengoe.",
   "Support starts once an admin confirms your registration fee, and not before {date}.": "Tšehetso e qala ha motsamaisi a tiisa tefo ea hao ea ngoliso, empa eseng pele ho {date}.",
   "All paid. You are supported from {date}. New members are supported {days} days after they join.": "Tsohle li patetsoe. O tšehetsoa ho tloha ka {date}. Litho tse ncha li tšehetsoa matsatsi a {days} ka mor'a hore li kene.",
+  // 2.26.0: Home, the days left to pay and paid on time in a row (drafts: the translator checks them).
+  "You have until {date} for the late {name}.": "O na le nako ho fihlela {date} bakeng sa lefu la {name}.",
+  "R{amount} for the late {name} is due today ({date}).": "R{amount} bakeng sa lefu la {name} e lokela ho patalwa kajeno ({date}).",
+  "R{amount} for the late {name} is due in 1 day ({date}).": "R{amount} bakeng sa lefu la {name} e lokela ho patalwa ka letsatsi le 1 ({date}).",
+  "R{amount} for the late {name} is due in {n} days ({date}).": "R{amount} bakeng sa lefu la {name} e lokela ho patalwa ka matsatsi a {n} ({date}).",
+  "{n} in a row paid on time. Thank you!": "O patetse ka nako makhetlo a {n} ka tatellano. Re a leboha!",
+  "Your last contribution was paid on time. Thank you!": "Monehelo oa hao oa ho qetela o patetsoe ka nako. Re a leboha!",
 };

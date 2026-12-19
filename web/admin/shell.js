@@ -7,7 +7,7 @@ import { popiaView } from './app.js';
 import { $, S, sp, full } from './state.js';
 import { NAV_GROUP } from './adminnav.js';
 import { emptyState, loadingState } from './ui.js';
-import { flushUndo, todoCount, updateTitle } from './todo.js';
+import { flushUndo, todoCount, updateTitle, claimCheck } from './todo.js';
 import { collectionEnded } from './parts.js';
 
 /* ---------- plumbing ---------- */
@@ -31,7 +31,8 @@ export function runBg(name, data, onOk, onFail) { run(name, data, false).then(on
 export const sameSlipMsg = (no, r) => (r && r.same && r.same.length ? `Same slip as ${r.same.map((x) => `${x.no} (${x.bp}, ${R(x.amount)})`).join(', ')}. Check before ${no} is confirmed.` : '');
 window.__screen = () => S.cur || '';
 window.__sid = () => S.sid;
-export function view(html) { flushUndo(); S.cur = ''; $('app').innerHTML = html; $('app').focus(); window.scrollTo(0, 0); paintNav(); }
+// A payment card being closed gives its claim back (2.25.0, todo.js claimCheck): looked at once the new page has said what it is.
+export function view(html) { flushUndo(); S.cur = ''; $('app').innerHTML = html; $('app').focus(); window.scrollTo(0, 0); paintNav(); setTimeout(claimCheck, 0); }
 /**
  * The Back button, with a left arrow, at the top of every inner screen. It goes to the screen its label names (To do unless
  * another is given; tab opens one To do list). The four bottom-bar screens (To do, Find, Money, More) have none.
@@ -108,8 +109,10 @@ export async function loadTodo() {
 const EXTRA_MS = 2 * 60e3;
 export async function loadExtras(force) {
   if (!force && S.extra && Date.now() - S.extra.at < EXTRA_MS) return S.extra;
-  const [alerts, dups] = await Promise.all([full() ? run('adminAlerts', {}, false).catch(() => null) : null, run('adminDuplicates', {}, false).catch(() => null)]);
-  S.extra = { alerts, dups, at: Date.now() };
+  // 2.26.0: Remind today, extra time, payer links and flags (adminTodoMore, full admins), in one call.
+  const [alerts, dups, more] = await Promise.all([full() ? run('adminAlerts', {}, false).catch(() => null) : null, run('adminDuplicates', {}, false).catch(() => null),
+    full() ? run('adminTodoMore', {}, false).catch(() => null) : null]);
+  S.extra = { alerts, dups, more, at: Date.now() };
   updateTitle();
   return S.extra;
 }

@@ -632,9 +632,16 @@ export default {
   "Stay as {bp}": "Nna o le {bp}",
   "Your secret code was changed, so this phone was signed out. Please sign in with your new secret code.": "Khoutu ya gago ya sephiri e fetotswe, ka jalo mogala ono o ntshitswe. Tsweetswee tsena ka khoutu ya gago e ntšha ya sephiri.",
   "Your sign-in on this phone has ended. Please sign in again.": "Go tsena ga gago mo mogaleng ono go fedile. Tsweetswee tsena gape.",
-  // 2.25.0: the 30-day waiting period (agreed on 30 November 2026) in the rules, the join page and Home. DRAFT for first-language review.
+  // 2.27.0: the 30-day waiting period (agreed on 30 November 2026) in the rules, the join page and Home. DRAFT for first-language review.
   "New people on your family list are supported 30 days after they are added, and a new member 30 days after joining. Your own baby, added within 60 days of birth with the birth certificate, is supported straight away. This applies from 30 November 2026; people added before then do not wait.": "Batho ba basha mo lenaaneng la lelapa la gago ba tshegediwa malatsi a le 30 morago ga go tsenngwa, mme leloko le lesha malatsi a le 30 morago ga go tsena. Lesea la gago, le le tsenngwang mo malatsing a le 60 morago ga go tsalwa le setifikeiti sa tsalo, le tshegediwa ka bonako. Se se dira go simolola ka 30 Ngwanatsele 2026; batho ba ba tsentsweng pele ga moo ga ba emele.",
   "Support starts 30 days after you join. People you add to your family list are supported 30 days after they are added.": "Tshegetso e simolola malatsi a le 30 morago ga o tsena. Batho ba o ba tsenyang mo lenaaneng la lelapa la gago ba tshegediwa malatsi a le 30 morago ga go tsenngwa.",
   "Support starts once an admin confirms your registration fee, and not before {date}.": "Tshegetso e simolola fa motsamaisi a tlhomamisa tuelo ya gago ya kwadiso, mme e seng pele ga {date}.",
   "All paid. You are supported from {date}. New members are supported {days} days after they join.": "Tsotlhe di duetswe. O tshegediwa go simolola ka {date}. Maloko a masha a tshegediwa malatsi a le {days} morago ga go tsena.",
+  // 2.26.0: Home, the days left to pay and paid on time in a row (drafts: the translator checks them).
+  "You have until {date} for the late {name}.": "O na le nako go fitlha {date} go duelela loso lwa {name}.",
+  "R{amount} for the late {name} is due today ({date}).": "R{amount} ya loso lwa {name} e tshwanetse go duelwa gompieno ({date}).",
+  "R{amount} for the late {name} is due in 1 day ({date}).": "R{amount} ya loso lwa {name} e tshwanetse go duelwa mo letsatsing le le 1 ({date}).",
+  "R{amount} for the late {name} is due in {n} days ({date}).": "R{amount} ya loso lwa {name} e tshwanetse go duelwa mo malatsing a le {n} ({date}).",
+  "{n} in a row paid on time. Thank you!": "O duetse ka nako makgetlo a le {n} ka tatelano. Re a leboga!",
+  "Your last contribution was paid on time. Thank you!": "Moneelo wa gago wa bofelo o duetswe ka nako. Re a leboga!",
 };

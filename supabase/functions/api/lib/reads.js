@@ -63,9 +63,10 @@ function hide(path, data, token) {
   }
   if (isMember && p[2] === 'calls') return Object.fromEntries(MEMBER_CALL_FIELDS.filter((k) => k in data).map((k) => [k, data[k]]));
   // waitSet (2.21.0): which admin set the start of the waiting period. Members see the date (waitFrom), not who set it. rulesSet
-  // (2.25.0): the same for the rules version (rulesVersion is still sent: the member page needs it).
+  // (2.27.0): the same for the rules version (rulesVersion is still sent: the member page needs it).
   if (isMember && p.length === 2) { const { owners, migrators, waitSet, rulesSet, ...rest } = data; return rest; }
-  if (isMember && p[2] === 'payments') { const { robotRead, robotUndo, ...rest } = data; return rest; } // robotUndo (2.22.0): Claude's undo suggestion, admins only
+  // robotUndo (2.22.0): Claude's undo suggestion, admins only. payerCheck (2.26.0): what the payer register says, admins only.
+  if (isMember && p[2] === 'payments') { const { robotRead, robotUndo, payerCheck, ...rest } = data; return rest; }
   // 2.21.0: a baby moved from another member's list keeps where it came from (movedFrom) for the admins; members see the dates, never
   // the other member's BP number or entry. 2.21.1: nor who verified the day a person was asked for, or the proof.
   if (isMember && p[2] === 'members' && p.length === 4) {
@@ -79,7 +80,9 @@ function hide(path, data, token) {
       const { bp, id, ...was } = y.movedFrom;
       return { ...y, movedFrom: plain(was) };
     };
-    return { ...data, ...(Array.isArray(data.family) ? { family: data.family.map(plain) } : {}), ...(Array.isArray(data.removed) ? { removed: data.removed.map(plain) } : {}) };
+    // 2.26.0: extra time on a contribution: the member sees until when, not the reason or which admins gave it.
+    const extra = data.extra && typeof data.extra === 'object' ? { extra: Object.fromEntries(Object.entries(data.extra).map(([id, x]) => [id, { until: x && x.until, days: x && x.days }])) } : {};
+    return { ...data, ...extra, ...(Array.isArray(data.family) ? { family: data.family.map(plain) } : {}), ...(Array.isArray(data.removed) ? { removed: data.removed.map(plain) } : {}) };
   }
   return data;
 }

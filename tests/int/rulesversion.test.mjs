@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
-// 2.25.0: a super admin asks every member to accept the updated rules (the 30-day waiting period). Only a super admin can save it,
+// 2.27.0: a super admin asks every member to accept the updated rules (the 30-day waiting period). Only a super admin can save it,
 // only the version the member page shows now is saved, saving again changes nothing, members never see who saved it, and a member
 // who accepted the old rules must tick the rules again before paying. Made-up data only.
 import test from 'node:test';

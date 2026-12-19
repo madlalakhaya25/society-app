@@ -4,19 +4,23 @@
 import { esc, R, first, nameCase } from './format.js';
 import { S, full, $, sp } from './state.js';
 import { view, back, busy, loadTodo, loadExtras, toast, empty, run, paintNavBadge, loading } from './shell.js';
-import { dblList, loadThumbs, autoReadProofs, payCard, codeCard, creditCard, reqCard, doneReqCard, phoneCard, askSure, addThanks, checkingNow, appCard, checkingMarks, closeLightbox, claimFor, releaseClaim } from './todoitems.js';
+import { dblList, loadThumbs, autoReadProofs, payCard, codeCard, creditCard, reqCard, doneReqCard, phoneCard, askSure, addThanks, checkingNow, appCard, checkingMarks, closeLightbox, claimFor, releaseClaim, claimNow, paintClaims, beating, beatStart, beatStop } from './todoitems.js';
 import { guardHtml, wireGuard, reloadSociety, sameHtml, onwardHtml, listedHtml, twiceHtml, certsNote } from './alerts.js';
 import { todoRows, waitingCount, nextList, FIN_LISTS, TODO_ROWS, requestGroups } from './adminnav.js';
 import { db, collection, query, where, orderBy, limit, getDocs } from './backend.js';
 import { findView } from './members.js';
 import { copiesHtml, copiesWire } from './copies.js';
 import { icon } from './ui.js';
+import { moreHtml, moreWire } from './todomore.js';
+
+/** 2.26.0: the To do lists drawn by todomore.js (Remind today, Extra time, Payer links, Flags). */
+const MORE_TABS = ['remind', 'extra', 'payerlinks', 'flags'];
 
 /* ---------- to do ---------- */
-const ICON = { payments: 'i-pay', approvals: 'i-family', requests: 'i-candle', phone: 'i-chat', codes: 'i-chat', credits: 'i-coins', doubles: 'i-dups', copies: 'i-coins', onward: 'i-receipt' };
+const ICON = { payments: 'i-pay', approvals: 'i-family', requests: 'i-candle', phone: 'i-chat', remind: 'i-bell', codes: 'i-chat', credits: 'i-coins', extra: 'i-cal', doubles: 'i-dups', copies: 'i-coins', payerlinks: 'i-bank', flags: 'i-search', onward: 'i-receipt' };
 const LISTS = TODO_ROWS.map((r) => r[0]);
 /** The rows as this admin sees them (money rows only for full admins). */
-export const rowsNow = () => todoRows(S.todo, S.extra, full());
+export const rowsNow = () => todoRows(S.todo, S.extra, full(), String((S.me && S.me.email) || '').toLowerCase());
 /**
  * To do. With no list: the rows of work (the first screen). With a list (payments, approvals, requests, codes, credits, doubles,
  * copies, onward): that list, then a button to the next one. An old list name (notseen, before 2.11.2) opens the rows.
@@ -29,7 +33,7 @@ export async function todoView(tab) {
   view(`<section>${back()}<h1>${esc(label)}</h1>
     <div id="thanksbox" aria-live="polite"></div><div id="todolist">${loading()}</div><div id="todonext"></div></section>`);
   S.cur = 'todo';
-  const extras = ['doubles', 'onward'].includes(S.tab);
+  const extras = ['doubles', 'onward', ...MORE_TABS].includes(S.tab);
   await Promise.all([loadTodo(), extras ? loadExtras() : null, S.tab === 'requests' ? loadFinished() : null]).catch((e) => toast(e.message, 'err'));
   renderTodo();
 }
@@ -66,6 +70,7 @@ export function renderTodo() {
   if (S.tab === 'doubles') { box.classList.remove('splitmode'); box.innerHTML = doublesHtml(); return; }
   if (S.tab === 'copies') { box.classList.remove('splitmode'); box.innerHTML = copiesHtml(S.todo.copies || []); copiesWire(box); return; }
   if (S.tab === 'onward') { box.innerHTML = onwardHtml((S.extra && S.extra.alerts) || {}) || empty(); return; }
+  if (MORE_TABS.includes(S.tab)) { box.classList.remove('splitmode'); box.innerHTML = moreHtml(S.tab); moreWire(box, S.tab); return; } // 2.26.0 (todomore.js)
   const list = S.todo[S.tab] || [];
   if (S.tab === 'requests') { box.classList.remove('splitmode'); box.innerHTML = supportHtml(list); wireFolds(box); return; }
   // A code just made stays on the list (with its WhatsApp button) even when no request is left open: it still has to be sent.
@@ -174,13 +179,13 @@ function paySplit(list) {
   S.sel = Math.max(0, Math.min(S.sel, list.length - 1));
   const x = list[S.sel];
   claimPay(x);
-  const row = (p, i) => `<button type="button" class="srow${i === S.sel ? ' on' : ''}" data-sel="${i}" aria-current="${i === S.sel}"><b>${esc(p.no)} · ${R(p.amount)}</b><span class="muted">${esc(p.bp)} · ${esc(p.member)}</span>${p.seenOnStatement ? '<span class="chip ok">In the bank</span>' : ''}${checkingNow(p) ? `<span class="chip warn">${esc(p.checking.by)} is checking</span>` : ''}</button>`;
+  const row = (p, i) => `<button type="button" class="srow${i === S.sel ? ' on' : ''}" data-sel="${i}" aria-current="${i === S.sel}"><b>${esc(p.no)} · ${R(p.amount)}</b><span class="muted">${esc(p.bp)} · ${esc(p.member)}</span>${p.seenOnStatement ? '<span class="chip ok">In the bank</span>' : ''}${checkingNow(p) ? `<span class="chip warn" data-chk="${esc(p.no)}">${esc(claimNow(p).chip)}</span>` : ''}</button>`;
   return `<div class="split"><div class="slist" aria-label="Payments to check">${list.map(row).join('')}</div>
     <div class="sdetail">${payCard(x, S.sel)}<p class="muted keys">Keys: <kbd>C</kbd> confirm · <kbd>R</kbd> reject · <kbd>Z</kbd> undo · <kbd aria-label="Up arrow">${icon('up')}</kbd> <kbd aria-label="Down arrow">${icon('down')}</kbd> another payment</p></div></div>`;
 }
 /**
- * One admin, one decision (2.6.0): showing a payment on the right claims it for 10 minutes (the server refuses everyone else's
- * Confirm or Reject meanwhile); moving to another payment gives the last one back.
+ * One admin, one decision (2.6.0): showing a payment on the right claims it (the server refuses everyone else's Confirm or Reject
+ * meanwhile, and since 2.25.0 the heartbeat keeps it while it is on screen); moving to another payment gives the last one back.
  */
 function claimPay(x) {
   if (!x || claimPay.last === x.no) return;
@@ -192,7 +197,24 @@ const mineNow = (x) => ((S.mine || {})[x.no] || 0) > Date.now();
  * On a phone there is no "shown on the right": touching a payment's card to decide it (the proof, Read the proof, Reject or the
  * slide) claims it, so an admin who confirms without opening the proof still holds it first.
  */
-export function phoneClaim(x) { if (x && S.cur === 'todo' && S.tab === 'payments' && !wide() && !mineNow(x) && !checkingNow(x)) claimFor(x); }
+export function phoneClaim(x) {
+  if (!x || S.cur !== 'todo' || S.tab !== 'payments' || wide()) return;
+  // 2.25.0: one payment at a time. Touching another one gives the last one back (as moving on a laptop does).
+  if (beating() && beating() !== x.no) releaseClaim(beating());
+  if (mineNow(x)) beatStart(x.no); // still this admin's (for example after Undo): the heartbeat goes on
+  else if (!checkingNow(x)) claimFor(x);
+}
+/**
+ * The card was closed (2.25.0): the admin left Payments to check, or the payment is no longer on the list. Its claim is given back
+ * at once and the heartbeat stops. Called after every page change (shell.js view) and after each refresh of the list.
+ */
+export function claimCheck() {
+  const no = beating(); if (!no) return;
+  const open = S.cur === 'todo' && S.tab === 'payments' && (S.todo.payments || []).some((p) => p.no === no) && (!wide() || claimPay.last === no);
+  if (open) return;
+  releaseClaim(no);
+  if (claimPay.last === no) claimPay.last = '';
+}
 document.addEventListener('pointerdown', (ev) => {
   const c = ev.target.closest && ev.target.closest('.card.pay[data-i]');
   if (c && !wide()) phoneClaim((S.todo.payments || [])[Number(c.dataset.i)]);
@@ -291,6 +313,7 @@ export function decidePay(i, d, onUndo) {
   // Another admin holds it: the server would refuse, so say so now and keep the card.
   if (checkingNow(x)) { toast(`${x.checking.by} is checking ${x.no}. Pick a different one.`); if ($('todolist')) renderTodo(); return; }
   phoneClaim(x);
+  if (beating() === x.no) beatStop(); // decided: nothing more to say "still checking" about
   S.todo.payments.splice(i, 1); if ($('todolist')) renderTodo(); updateTitle();
   queueUndo(`${x.no} ${d === 'confirmed' ? 'confirmed' : 'rejected'}`,
     () => run('adminDecidePayment', { no: x.no, decision: d }, false).then((r) => { if (r.thanks) addThanks(r.thanks); }),
@@ -325,18 +348,35 @@ export const openCodes = () => S.todo.codes.filter((c) => !c.sent);
 /** Everything waiting: the same sum as the rows on To do (the bottom-bar number and the tab title). */
 export const todoCount = () => (S.me ? waitingCount(rowsNow()) : 0);
 export function updateTitle() { const n = todoCount(); document.title = (n ? `(${n}) ` : '') + (S.name || 'Admin') + ' · Admin'; paintNavBadge(); }
+/**
+ * Every 30 seconds while To do is open. Every other time (once a minute, as before) the whole of To do is read again. In between
+ * (2.25.0), only when another admin holds a payment on the list, just the payments to check are read again (one small read), so
+ * "checking now (active 20 s ago)", "has not been active for 2 min" and the chip going away when it is free stay right.
+ */
+let tick = 0;
 setInterval(async () => {
   if (!S.me || document.hidden || U || drag || S.cur !== 'todo') return;
+  tick += 1;
   try {
     const before = todoCount(), marks = checkingMarks();
-    await loadTodo();
+    if (tick % 2) {
+      if (S.tab !== 'payments' || !(S.todo.payments || []).some(checkingNow)) return;
+      await loadClaims();
+    } else await loadTodo();
     if (!S.tab) paintRows();
     else if (!($('todolist') && $('todolist').contains(document.activeElement))) {
       // Redraw when new items arrive, or when another admin starts or stops checking a payment.
-      if (todoCount() !== before) { renderTodo(); toast('New items to check'); } else if (checkingMarks() !== marks) renderTodo();
-    }
-  } catch (e) { /* try again next minute */ }
-}, 60000);
+      if (todoCount() !== before) { renderTodo(); toast('New items to check'); } else if (checkingMarks() !== marks) renderTodo(); else paintClaims();
+    } else paintClaims();
+    claimCheck();
+  } catch (e) { /* try again next time */ }
+}, 30000);
+/** Who is checking which payment, read again on its own: the claim marks of the payments to check (2.25.0). */
+async function loadClaims() {
+  const snap = await getDocs(query(collection(db, sp() + '/payments'), where('status', '==', 'to-check')));
+  const marks = Object.fromEntries(snap.docs.map((d) => { const p = d.data(); return [p.no, p.checking || null]; }));
+  for (const x of S.todo.payments || []) if (x.no in marks) x.checking = marks[x.no];
+}
 export const mLabel = (k) => new Date(k + '-01T00:00:00').toLocaleDateString('en-ZA', { month: 'short' });
 export function ring(pct) {
   const r = 26, c = 2 * Math.PI * r;

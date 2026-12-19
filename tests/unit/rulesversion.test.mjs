@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
-// 2.25.0: the rules members accept include the 30-day waiting period (agreed on 30 November 2026), and the wrong "support starts
+// 2.27.0: the rules members accept include the 30-day waiting period (agreed on 30 November 2026), and the wrong "support starts
 // once your joining fee is confirmed" text is gone. A new rules version (rules.RULES_VERSION) asks every member to accept again,
 // but only once a super admin saves it on the society. Made-up data only.
 import test from 'node:test';

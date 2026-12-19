@@ -632,9 +632,16 @@ export default {
   "Stay as {bp}": "Hlala ungu-{bp}",
   "Your secret code was changed, so this phone was signed out. Please sign in with your new secret code.": "Ikhodi yakho eyimfihlo ishintshiwe, ngakho le foni ikhishiwe. Sicela ungene ngekhodi yakho entsha eyimfihlo.",
   "Your sign-in on this phone has ended. Please sign in again.": "Ukungena kwakho kule foni kuphelile. Sicela ungene futhi.",
-  // 2.25.0: the 30-day waiting period (agreed on 30 November 2026) in the rules, the join page and Home. DRAFT for first-language review.
+  // 2.27.0: the 30-day waiting period (agreed on 30 November 2026) in the rules, the join page and Home. DRAFT for first-language review.
   "New people on your family list are supported 30 days after they are added, and a new member 30 days after joining. Your own baby, added within 60 days of birth with the birth certificate, is supported straight away. This applies from 30 November 2026; people added before then do not wait.": "Abantu abasha ohlwini lomndeni wakho basekelwa ngemuva kwezinsuku ezingama-30 bengeziwe, nelungu elisha ngemuva kwezinsuku ezingama-30 lijoyinile. Ingane yakho, engezwe zingakapheli izinsuku ezingama-60 izelwe kanye nesitifiketi sokuzalwa, isekelwa ngokushesha. Lokhu kusebenza kusukela zi-30 kuNovemba 2026; abantu abangezwa ngaphambi kwalolo suku abalindi.",
   "Support starts 30 days after you join. People you add to your family list are supported 30 days after they are added.": "Usizo luqala ngemuva kwezinsuku ezingama-30 ujoyinile. Abantu obengeza ohlwini lomndeni wakho basekelwa ngemuva kwezinsuku ezingama-30 bengeziwe.",
   "Support starts once an admin confirms your registration fee, and not before {date}.": "Usizo luqala uma umphathi eqinisekisa imali yakho yokubhalisa, kodwa hhayi ngaphambi kuka-{date}.",
   "All paid. You are supported from {date}. New members are supported {days} days after they join.": "Konke kukhokhiwe. Uyasekelwa kusukela ngo-{date}. Amalungu amasha asekelwa ngemuva kwezinsuku {days} ejoyinile.",
+  // 2.26.0: Home, the days left to pay and paid on time in a row (drafts: the translator checks them).
+  "You have until {date} for the late {name}.": "Unesikhathi kuze kube ngu-{date} sokukhokhela ukushona kuka-{name}.",
+  "R{amount} for the late {name} is due today ({date}).": "U-R{amount} wokushona kuka-{name} kufanele ukhokhwe namuhla ({date}).",
+  "R{amount} for the late {name} is due in 1 day ({date}).": "U-R{amount} wokushona kuka-{name} kufanele ukhokhwe ngosuku olu-1 ({date}).",
+  "R{amount} for the late {name} is due in {n} days ({date}).": "U-R{amount} wokushona kuka-{name} kufanele ukhokhwe ezinsukwini ezingu-{n} ({date}).",
+  "{n} in a row paid on time. Thank you!": "Ukhokhe ngesikhathi izikhathi ezingu-{n} zilandelana. Siyabonga!",
+  "Your last contribution was paid on time. Thank you!": "Umnikelo wakho wokugcina ukhokhwe ngesikhathi. Siyabonga!",
 };

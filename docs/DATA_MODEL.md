@@ -13,7 +13,7 @@ Changes that must happen together (a payment and the member it pays for) are wri
 transaction; if someone else changed the same records first, the server retries.
 
 ```
-societies/{sid}                      Society profile and settings (name, cap, fees, bank details, branding)
+societies/{sid}                      Society profile and settings (name, cap, fees, bank details, branding; extraTime { on, maxDays, by, at } 2.26.0)
   members/{bp}                       One member: details + whole family list in one document (one read per lookup)
   payments/{paymentNo}               Proof-of-payment uploads and cash entries, with the check/confirm trail
   calls/{callId}                     Contribution calls (one per death), who has paid
@@ -29,6 +29,20 @@ societies/{sid}                      Society profile and settings (name, cap, fe
   doubleChecks/{P-a+P-b}             A possible double an admin decided: "both are real" (with why, and the bank line when needed) or one undone;
                                      or only robotNote (Claude's note, 2.8.0) while the pair is still open (no decision field)
   admins/{email}                     Admin: name, role (full | limited), privacy acceptance, super (true: super admin, set by data only)
+  payers/{PY-0001}                   2.26.0: the payer register: { id, bank, last4 (3 or 4 digits, never the whole account), names: [as the bank
+                                     or slip shows them], refs: [references it uses], pays: [BP numbers], links: [{ bp, from { kind: statement |
+                                     slip | admin, ref, pay, day, amount }, suggestedBy, confirmedBy, confirmedByEmail, confirmedAt }], removedLinks
+                                     (taken off, with removedBy, removedAt, why), createdAt, createdBy, updatedAt }. Admins only, via actions
+  payerLinks/{pl + 16 hex}           2.26.0: a suggestion "this payer pays for BP-…" (from Claude or the backfill): { key, ident, payer { bank,
+                                     last4, name, ref }, payerId, bp, from: [...], refSays: [BP numbers the reference names instead], status:
+                                     suggested | confirmed | rejected, by, robot?, backfill?, at, decidedBy, decidedByEmail, decidedAt, note }.
+                                     The key is a hash of the payer and the BP number, so a rejected suggestion is never made again
+  flags/{kind_…}                     2.26.0: a flag for admins (linked:BP-a+BP-b, late:BP-…, soon:C-…; ':' kept as '_'): { key, kind, bps, why,
+                                     firstSeen, status: kept | fine, note, by, byEmail, at, whySeen, history: [{ status, note, by, at }] }. Worked
+                                     out from the records (flags.js) every night and when opened; only the record of what an admin said is kept
+  extraTime/{callId}_{bp}            2.26.0: extra time asked for one member on one contribution: { callId, bp, days, reason, status: asked |
+                                     given | refused | taken back, askedBy, askedByEmail, askedAt, until, givenBy, givenByEmail, givenAt, ... }.
+                                     Once per contribution per member (the id). When given, also members/{bp}.extra[callId]
   robotCalls/{autoId}                One line per call by Claude (the robot): when, which action, about what, allowed or refused
   log/{autoId}                       Admin activity log (never edited, never deleted)
   errors/{autoId}                    System errors and refused requests, for the problems list in Insights (owner)
@@ -51,6 +65,7 @@ societies/{sid}                      Society profile and settings (name, cap, fe
 | popia | map | `{ version, acceptedAt }` |
 | onHold | map | `{ since, callId }` when a contribution is unpaid after 5 days (`rules.PAY_DAYS`; 48 hours before 2.16.0) . Since 2.23.0 also `also: [callId]` (an undone payment made another contribution owed again while on hold: one hold, from the earlier start, ending when all are paid) and `again: [{ ref, at, was }]` (the undone payments that put it back on). |
 | holds | array | 2.23.0: every hold that ended, oldest first: `{ callId, since, until, endedBy: 'payment' \| 'credit' \| 'joined-late' \| 'not-due', ref, also?, again?, void?, rebuilt? }`. Written only by `rules.endHold`. `until` is when the payment reached the app (`payments.receivedAt`) or the credit was applied, never before `since`. `void: true` for holds the app lifted itself (never a stop). `rebuilt: true` for holds worked out from the activity log by `adminRebuildHolds`. A death from the SA day of `since` to the SA day of `until` + 72 hours (`rules.HOLD_GAP_HOURS`; 48 hours in 2.23.0) is a hard stop. The window is worked out from `since` and `until` each time; it is not stored. An undone payment takes its record out again (`rules.holdBack`). |
+| extra | map | 2.26.0: `{ [callId]: { until, days, reason, askedBy, givenBy, givenByEmail, at } }`, extra time given on one contribution (the owner's decision of 19 Dec 2026: at most 3 days, `societies.extraTime.maxDays`; once per contribution; asked before the due time with a reason; a different full admin confirms it). Until `until` there is no hold for that contribution (`rules.memberDue`, used by `rules.holdsDue`). The member reads only `{ until, days }`. |
 | fullyActive | bool | derived: active + registration fee paid + family list registered |
 
 Why the family list is inside the member document: a member lookup is then a single read
@@ -62,7 +77,7 @@ Fields on `payments/{paymentNo}` and `doubleChecks/{key}` that keep two admins f
 
 | Field | Type | Meaning |
 |---|---|---|
-| payments.checking | map or null | `{ by, email, at, until }`: the admin who opened the payment to decide it. Theirs until `until` (10 minutes); written in a transaction, so of two admins opening it at once exactly one gets it. Given back with `release`; after `until` another admin takes it by opening it; the super admin can take it over earlier with a reason (log: "Took over a payment"). |
+| payments.checking | map or null | `{ by, email, at, until, seen? }`: the admin who opened the payment to decide it. Theirs until `until` (10 minutes with no heartbeat; since 2.25.0 `seen` is the server's time of the admin site's last "still checking", sent once a minute while the payment is open on a screen that is showing, and `until` is seen + 3 minutes: lib/claim.js); written in a transaction, so of two admins opening it at once exactly one gets it. Given back with `release`; after `until` another admin takes it by opening it; the super admin can take it over earlier with a reason (log: "Took over a payment"). |
 | payments.held | map | `{ at, pairs: [paymentNo], kinds, line }`: when it was saved, it looked like the same money as these earlier payments (`kinds`: `double` same member and amount within 2 days or the same paid date, `file` the same proof file, `slip` the same slip, `second` paid ahead within 3 days of about the same amount). `line: true`: "Both are real" needs the bank line. Shown to the admin and the member; the server works it out again at Confirm. |
 | doubleChecks.line | string | The bank statement line of the second payment, required when the pair is `second`. |
 | doubleChecks.bps | array | Both members' BP numbers, when one slip or file paid for two members. |
@@ -99,7 +114,7 @@ A full admin whose admin record has `super: true` (the owner). There is no butto
 - **Fix records**, each with a reason, a log line and the old value kept on the record: a payment's paid date (and its ledger day),
   which payment a bank statement line belongs to (`deposits` and `statementLines`), and the proof of a payment in any state.
 - **Re-open** a rejected payment (back to "to check"). Undoing a confirmed payment is `adminUndoPayment`, as for full admins.
-- **Ask members to accept the updated rules** (2.25.0, `adminSetRulesVersion`, More > Privacy and rules): saves
+- **Ask members to accept the updated rules** (2.27.0, `adminSetRulesVersion`, More > Privacy and rules): saves
   `rules.RULES_VERSION` (the version of the rules box the member page shows now, `2026-12-17` for the waiting period) as
   `society.rulesVersion`, with `society.rulesSet { by, email, at, was }` (never sent to members). Every active member whose
   `member.rules.version` differs sees the rules and privacy screen at their next visit. Only that one version can be saved.
@@ -131,6 +146,9 @@ git. With no hash set, robot access is off. The local test stack (only) accepts 
   payment already marked is left as it is) and save statement lines as dealt with (`adminSettleLines`: `statementLines/{key}` gets
   `robot: true`; a key already saved is skipped). Notes only. It can never take a line back off (`undo`). To do's "Confirm the N
   on the statement" leaves out payments with `seenOnStatement.robot`, so a person opens each of those.
+- Payer register (2.26.0, `adminpayers.js`): it may read the register (`adminPayers`) and suggest a link (`adminPayerSuggest`,
+  saved in `payerLinks` as suggested). It never confirms or rejects a link, never changes the register and cannot run the backfill
+  (`adminPayerBackfill`, super admins). Flags, extra time and This week are full admins' only; Claude cannot use them.
 - At most 300 calls an hour per society; every call is kept in `robotCalls`.
 - Robot suggestions (2.8.0, `adminrobot.js`; full admins may call them too): `adminRobotQueue` lists what still needs reading
   (proofs of payments waiting for a check, certificates of open support requests, open pairs in Possible doubles) with 10-minute
@@ -145,6 +163,7 @@ git. With no hash set, robot access is off. The local test stack (only) accepts 
 | requests.holds | array | 2.23.0: the member's holds when reported (`rules.holdsShown`), for the request card. |
 | requests.robotRead | map | What Claude read from the death certificate: `{ names?, surname?, certNo?, dateOfDeath?, idLast4?, idHash?, idOnMember?, confidence, notes, at, robot, by }`. The full ID number is never kept: `idHash` is SHA-256 of `<sid>\|<ID>`, the same as `requests.idHash` when approving, so the form can say whether the ID typed (or the first approval's) is the one read; `idOnMember` (`same` \| `different`) when the deceased is a main member with an ID on file. Open requests only (pending, disputed). |
 | doubleChecks.robotNote | map | Claude's note on a pair: `{ text (up to 400 characters), verdict: 'same-money' \| 'both-real' \| 'unsure', at, robot, by }`. Advice only: a record with no `decision` leaves the pair open and frees no payment (`confirmgate.decided` reads `decision: 'both-real'` only). Kept when an admin then decides the pair. |
+| payments.payerCheck | map | 2.26.0: the payer register's word on a payment, saved when it was recorded from a bank line or Claude read its slip: `{ known, suggest: [BP numbers the payer pays for], payers?, warn, from: 'statement' \| 'slip', at }`. `warn` is "Reference says BP-0907 but this account pays for BP-0939" (or "Recorded for … but this account pays for …"): shown in red on the payment card. Advice only: the admin decides which member the money is for. Members never see it (`reads.js`). |
 
 ## Files (Supabase Storage, private bucket `files`)
 
@@ -166,17 +185,24 @@ retention schedule.
 | Support requests | own only | yes | yes |
 | Approvals, admins, activity log, roster | no | yes | yes |
 | Errors, robot calls | no | no | yes |
+| Payers, payer links, flags, extra time (2.26.0, through admin actions only) | no (own `extra` as `{ until, days }`) | no | yes |
 | Code hashes, counters (`private/`) | no | no | no |
 
 ## Rules enforced by the server
 
 - Payments: full admins only; cash recorded by an admin is confirmed by a different admin.
-- One admin, one decision (2.6.0): Confirm and Reject are refused while another admin holds the payment's 10-minute claim.
+- One admin, one decision (2.6.0): Confirm and Reject are refused while another admin holds the payment's claim (10 minutes, or since 2.25.0 3 minutes after the last heartbeat).
   Confirm is also refused while the payment may be the same money as an earlier live payment (the same member and amount within
   2 days or the same paid date, the same proof file, the same slip, or paid ahead within 3 days of about the same amount) until an
   admin decides in Possible doubles (To do): "Both are real" (with a reason and the bank line for paid ahead within 3 days), or reject or
   undo one. A similar slip picture alone never holds a payment. A member's upload is never refused for this; it is saved and held.
   Claude (the robot) cannot claim, take over, confirm or decide a double.
+- Extra time (2.26.0, the owner's decision of 19 Dec 2026): a full admin asks for at most 3 extra days (`societies.extraTime.maxDays`,
+  1 to 7, set by a super admin; `on: false` switches it off) on one open contribution for one member, before its due time, once per
+  contribution, with a reason; a different full admin confirms it, also before the due time. No hold for that contribution until
+  `members.extra[callId].until`; after it the normal hold applies.
+- Death soon after a hold (2.26.0): a death within 14 days after the member's last hold ended, past the 72-hour stop, is a
+  warning on the request ("Hold ended 4 Dec, death 6 days later: second look"), never a stop.
 - Family changes: whoever keyed a change in cannot approve it; only full admins remove people.
 - Support requests: full admins approve (after phoning, with a valid 13-digit ID, no duplicate ID);
   a different admin marks it paid, with the bank reference. Approval opens a contribution call.

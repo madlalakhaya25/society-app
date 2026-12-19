@@ -20,6 +20,10 @@ export * from './admindoubles.js';
 export * from './adminmembers.js';
 export * from './adminsuper.js';
 export * from './adminrobot.js';
+export * from './adminpayers.js';
+export * from './adminflags.js';
+export * from './adminextra.js';
+export * from './adminweek.js';
 export { adminConfirmChange, adminStopChange } from './guard.js';
 
 /* ---------------- sign-in and admin management ---------------- */
@@ -112,6 +116,6 @@ export const adminPopiaStats = onCall(async (req) => {
     .sort((a, b) => (a.bp < b.bp ? -1 : 1));
   const admins = (await db().collection(`societies/${sid}/admins`).get()).docs.map((d) => d.data())
     .map((a) => ({ name: a.name, ok: !!(a.popia && a.popia.version === v), when: a.popia && a.popia.acceptedAt ? a.popia.acceptedAt : null }));
-  // latestRules (2.25.0): the version of the rules the member page shows now, so a super admin can ask members to accept it.
+  // latestRules (2.27.0): the version of the rules the member page shows now, so a super admin can ask members to accept it.
   return { version: v, rulesVersion: rv, latestRules: RULES_VERSION, rulesSet: society.rulesSet || null, active: act.length, accepted: act.length - missing.length, rulesAccepted: rv ? act.filter(rulesOk).length : null, waiting: ms.length - act.length, missing, admins };
 });

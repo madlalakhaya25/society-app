@@ -27,7 +27,7 @@ export function moved(v, who = {}) {
   if (v === 'report') return full ? { v: 'ledger', mode: 'month' } : { v: 'todo' };
   if (v === 'money') return { v: 'calls' };
   if (v === 'waiting' && !who.super) return { v: 'more' }; // 2.21.0: the start of the waiting period is for super admins
-  if (['quick', 'reconcile', 'ledger', 'add', 'tools', 'helpcell'].includes(v) && !full) return { v: v === 'add' ? 'find' : v === 'tools' || v === 'helpcell' ? 'more' : 'todo' }; // money and repair screens are for full admins
+  if (['quick', 'reconcile', 'ledger', 'add', 'tools', 'helpcell', 'thisweek', 'payers'].includes(v) && !full) return { v: v === 'add' ? 'find' : ['tools', 'helpcell', 'thisweek', 'payers'].includes(v) ? 'more' : 'todo' }; // money and repair screens are for full admins (2.26.0: This week and Payers too)
   return { v };
 }
 
@@ -35,7 +35,7 @@ export function moved(v, who = {}) {
 export const NAV_GROUP = {
   todo: 'todo', find: 'find', add: 'find', member: 'find',
   calls: 'calls', quick: 'calls', reconcile: 'calls', ledger: 'calls',
-  more: 'more', how: 'more', log: 'more', pin: 'more', look: 'more', notice: 'more', helpcell: 'more', waiting: 'more', admins: 'more', popiastats: 'more', usage: 'more', tools: 'more',
+  more: 'more', how: 'more', log: 'more', thisweek: 'more', payers: 'more', pin: 'more', look: 'more', notice: 'more', helpcell: 'more', waiting: 'more', admins: 'more', popiastats: 'more', usage: 'more', tools: 'more',
 };
 
 /**
@@ -49,11 +49,18 @@ export const TODO_ROWS = [
   ['approvals', 'Family changes', '', false],
   ['requests', 'Support requests', 'Death reports to check, and families to pay', false],
   ['phone', 'Phone the family', 'Names on a death certificate that do not match the list', false],
+  // 2.26.0: members who still owe on day 3 or 4, before the hold on day 5 (the page writes each WhatsApp message).
+  ['remind', 'Remind today', 'Still to pay on day 3 or 4 of a contribution', true],
   ['codes', 'Code requests', 'Members who asked for a new secret code', true],
   ['credits', 'Credit changes', 'Waiting for a second admin', true],
+  // 2.26.0: extra days on one contribution, asked by a full admin, waiting for a different full admin.
+  ['extra', 'Extra time to confirm', 'Extra days on a contribution, waiting for a second admin', true],
   ['doubles', 'Possible doubles', 'Money twice, a person on two lists, one member twice', false],
   // 2.22.0: confirmed payments Claude says are copies; a full admin undoes the ticked ones in one press (copies.js).
   ['copies', "Undo the robot's copies", 'Confirmed payments Claude says were recorded twice', true],
+  // 2.26.0: the robot's suggestions for the payer register, and its fraud flags (an admin looks at each).
+  ['payerlinks', 'Payer links to confirm', 'Claude says who pays for which member', true],
+  ['flags', 'Flags to look at', 'Linked accounts, repeat late payers, a death soon after a hold', true],
   ['onward', 'Family payment proof', 'Paid through an admin, no proof after 7 days', true],
 ];
 /** The lists only full admins (money) see. */
@@ -61,11 +68,15 @@ export const FIN_LISTS = TODO_ROWS.filter((r) => r[3]).map((r) => r[0]);
 
 /**
  * The To do rows with their counts. todo: the lists loaded from the server (payments, approvals, requests, codes, credits,
- * doubles, copies); extra: { alerts (adminAlerts, full admins), dups (adminDuplicates: people listed twice) }. Limited admins never get
+ * doubles, copies); extra: { alerts (adminAlerts, full admins), dups (adminDuplicates: people listed twice), more (adminTodoMore,
+ * 2.26.0: remind, extra, payerLinks, flags) }. me: this admin's email (extra time they asked for themselves is not counted: a
+ * different admin confirms it). Limited admins never get
  * a money row, and their "Possible doubles" counts only people listed twice. Returns every row (n may be 0).
  */
-export function todoRows(todo, extra, isFull) {
+export function todoRows(todo, extra, isFull, me = '') {
   const t = todo || {}, x = extra || {}, a = (isFull && x.alerts) || {}, len = (v) => (Array.isArray(v) ? v.length : 0);
+  const m = x.more || {}, list = (v) => (Array.isArray(v) ? v : []);
+  const more = { remind: list(m.remind), extra: list(m.extra), payerLinks: list(m.payerLinks), flags: list(m.flags) };
   const listed = len(x.dups && x.dups.pairs) && Math.max(len(x.dups.pairs), Number(x.dups.total) || 0);
   // 2.19.0: the next of kin listed again as a dependant on one list; a merge already waiting is counted in Family changes instead.
   const twice = ((x.dups && x.dups.twice) || []).filter((p) => !p.waiting).length;
@@ -74,6 +85,9 @@ export function todoRows(todo, extra, isFull) {
     codes: (t.codes || []).filter((c) => !c.sent).length, credits: len(t.credits),
     doubles: (isFull ? len(t.doubles) + len(a.same) : 0) + listed + twice,
     onward: len(a.onward), copies: isFull ? len(t.copies) : 0,
+    // 2.26.0 (adminTodoMore, full admins): reminders not yet sent today, extra time asked by another admin, payer links, new flags.
+    remind: isFull ? more.remind.filter((r) => !r.reminded).length : 0, extra: isFull ? more.extra.filter((e) => !me || e.askedByEmail !== me).length : 0,
+    payerlinks: isFull ? len(more.payerLinks) : 0, flags: isFull ? more.flags.filter((f) => f.status === 'open').length : 0,
   };
   const seen = (t.payments || []).filter((p) => p.seenOnStatement).length;
   // 2.18.0: how many support requests are on a name hold, for the red "Name hold" label on the Support requests row.

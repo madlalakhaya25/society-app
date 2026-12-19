@@ -222,7 +222,7 @@ export async function popiaStatsView() {
   if ($('ru-go')) $('ru-go').onclick = (ev) => twoStep(ev.target, () => run('adminSetRulesVersion', {}, 'Saving…').then((x) => { S.soc.rulesVersion = x.rulesVersion; toast('Saved. Every active member accepts the rules again at their next visit.'); popiaStatsView(); }, (e) => toast(e.message, 'err')));
 }
 /**
- * Ask every member to accept the updated rules (2.25.0, super admins only): saves the version of the rules box the member page shows
+ * Ask every member to accept the updated rules (2.27.0, super admins only): saves the version of the rules box the member page shows
  * now (r.latestRules). Every active member then sees the rules and privacy screen at their next visit. Tap twice. Nothing is sent.
  */
 function rulesCard(r) {

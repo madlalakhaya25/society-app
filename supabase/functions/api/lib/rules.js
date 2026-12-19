@@ -4,6 +4,7 @@ import * as codes from './codes.js';
 import { certNameCheck, similarName } from './names.js';
 import { familyPartsView, partsOf } from './parts.js';
 import * as waiting from './waiting.js';
+import * as claim from './claim.js';
 
 const DAY = 864e5;
 /** A time as its South African date, yyyy-mm-dd (Africa/Johannesburg is UTC+2 all year: no daylight saving). */
@@ -12,7 +13,7 @@ const saDay = (ms) => new Date(ms + 2 * 36e5).toISOString().slice(0, 10);
 /**
  * The version of the rules the member page shows now (the "Our updated rules" box in web/member/index.html). Change it whenever
  * that box changes. It is only a suggestion: members are asked again only when a super admin saves it on the society
- * (society.rulesVersion, adminSetRulesVersion), after the new member page is live. 2026-12-17 (2.25.0): the 30-day waiting period,
+ * (society.rulesVersion, adminSetRulesVersion), after the new member page is live. 2026-12-17 (2.27.0): the 30-day waiting period,
  * agreed on 30 November 2026. 2026-11-27: the first rules box.
  */
 const RULES_VERSION = '2026-12-17';
@@ -110,26 +111,9 @@ const pairKey = (a, b) => [a, b].sort().join('+');
 /** Payments that still count: waiting for a check or confirmed (not rejected or undone). */
 const LIVE = ['to-check', 'confirmed'];
 
-/** How long an admin's claim on a payment lasts. Opening a payment claims it; another admin can take it over after this. */
-const CLAIM_MIN = 10;
-/** When a claim ends: its stored end, or 10 minutes after it was made (marks from before 2.6.0 have no end). */
-const claimEnd = (c) => whenMs(c && c.until) || (whenMs(c && c.at) + CLAIM_MIN * 60e3);
-/**
- * Who holds a payment now, for the admin with this email. c: the payment's checking mark { by, email, at, until }.
- * 'free': nobody; 'mine'; 'other': another admin, still within the 10 minutes; 'lapsed': another admin's claim has run out,
- * so anyone may take it.
- */
-function claimState(c, email, now = Date.now()) {
-  if (!c || !c.email) return 'free';
-  if (c.email === email) return 'mine';
-  return now < claimEnd(c) ? 'other' : 'lapsed';
-}
-/** Why this admin may not decide this payment now (another admin holds it), or ''. */
-function claimBlock(email, p, now = Date.now()) {
-  if (!p || claimState(p.checking, email, now) !== 'other') return '';
-  const since = Math.max(0, Math.round((now - whenMs(p.checking.at)) / 60e3)), left = Math.max(1, Math.ceil((claimEnd(p.checking) - now) / 60e3));
-  return `${p.checking.by} is checking this payment (since ${since} min). Ask them, or wait ${left} min: then you can take it over.`;
-}
+// The claim itself (how long it lasts, the heartbeat since 2.25.0, and the words other admins read) is in claim.js, the same
+// file as the admin site's: CLAIM_MIN, CLAIM_IDLE_MIN, claimEnd, claimState, claimLook, claimBlock.
+const { CLAIM_MIN, CLAIM_IDLE_MIN, claimEnd, claimState, claimLook, claimBlock } = claim;
 
 /** How close in time a second payment of about the same amount must be to need a reason and its bank line (when it becomes credit). */
 const SECOND_DAYS = 3;
@@ -695,6 +679,9 @@ function requestReview({ member, person, dod, claimantCell, society = {}, feePai
   // hold: these stops on their own, so a report that has one is marked at once (fileDeathRequest: "Hold clash").
   const hold = holdStops(member, dod, now);
   hold.forEach(no);
+  // 2.26.0: a death soon after a hold ended, but past the 72-hour stop, is a warning (never a stop), so two full admins approve it.
+  const soon = deathSoonAfterHold(member, dod);
+  if (soon && !hold.length) warn.push(soon);
   return { warn, ok, stop, hold };
 }
 
@@ -935,6 +922,19 @@ function callDue(call) {
 }
 
 /**
+ * When this member must pay this contribution (2.26.0): its due time (callDue), or later when two different full admins gave the
+ * member extra time on it (member.extra[callId].until, adminextra.js; the owner's decision of 19 Dec 2026: at most 3 days, once).
+ * Only ever later than callDue, never earlier. The hold check (holdsDue) uses it, so the member is not put on hold for that
+ * contribution until the new time; after it the normal hold applies. Returns ms (0 when the contribution has no due time).
+ */
+function memberDue(member, call) {
+  const base = callDue(call);
+  const x = member && member.extra && call && member.extra[call.id];
+  const until = whenMs(x && x.until);
+  return base && until > base ? until : base;
+}
+
+/**
  * The due time that decides who owes a contribution: the one it had when it opened. A contribution given more time later
  * (2.16.0) keeps its first due time as firstDue, so members who joined after that do not start owing it.
  */
@@ -963,6 +963,7 @@ function holdsDue(members, openCalls, now, society = {}) {
     if (!due || now < due) return;
     members.forEach((m) => {
       if (m.status !== 'active' || (m.calls || {})[c.id] || out[m.bp]) return;
+      if (now < memberDue(m, c)) return; // 2.26.0: extra time two full admins gave this member on this contribution (extratime.js)
       if (feeInUse(society) && !regPaid(m)) return; // registration not paid: does not owe contributions yet
       if (!joinedInTime(m, c)) return; // joined after it was due: does not owe it
       out[m.bp] = c.id;
@@ -1140,6 +1141,29 @@ function holdStops(member, dod, now = Date.now()) {
   return out;
 }
 
+/** How many days after a hold ended a death still gets a second look (2.26.0). */
+const SOON_DAYS = 14;
+/**
+ * "Hold ended 16 Dec, death 9 days later: second look" (2.26.0, the owner's list of 19 Dec 2026): the date of death is within
+ * SOON_DAYS days after the member's last hold ended, but after its 72-hour stop (holdWindow). The hold that ended last before the
+ * death counts; void holds (the app lifted them itself) never do. A warning only: the usual two-admin approval applies. '' when not.
+ */
+function deathSoonAfterHold(member, dod) {
+  const d = String(dod || '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return '';
+  let last = null;
+  for (const h of (member && Array.isArray(member.holds) ? member.holds : [])) {
+    const w = holdWindow(h);
+    if (!w || w.to >= d) continue; // void, or the date of death is inside the stop (holdStops says so)
+    if (!last || whenMs(h.until) > whenMs(last.until)) last = h;
+  }
+  if (!last) return '';
+  const ended = saDay(whenMs(last.until));
+  const n = Math.round((Date.parse(d + 'T00:00:00Z') - Date.parse(ended + 'T00:00:00Z')) / DAY);
+  if (n < 1 || n > SOON_DAYS) return '';
+  return `Hold ended ${saShort(whenMs(last.until), false)}, death ${n} days later: second look`;
+}
+
 /**
  * The member's holds, small, for a support request (kept on it when it is reported, so the admins see them on the card): the past
  * ones (void ones marked) and the current one (until: null, now: true). At most the last `max`.
@@ -1175,7 +1199,7 @@ function thanksLink(societyName, member, payment) {
 
 /** The looks a society can choose as its default (the app's colours and pattern). Sunrise went in 2.14.0: a society or phone
  *  that still has 'sunrise' saved gets Shweshwe navy (ui.js), and it can no longer be chosen. */
-export { HOLD_GAP_HOURS, HOLD_GAP_MS, holdFrom, HOLD_ENDS, VOID_ENDS, holdIds, holdPaid, endHold, holdBack, holdWindow, holdStops, holdsShown, saShort };
+export { SOON_DAYS, deathSoonAfterHold, memberDue, HOLD_GAP_HOURS, HOLD_GAP_MS, holdFrom, HOLD_ENDS, VOID_ENDS, holdIds, holdPaid, endHold, holdBack, holdWindow, holdStops, holdsShown, saShort };
 export const LOOKS = ['shweshwe', 'shweshwe-gold', 'night'];
-export { pairKey, LIVE, CLAIM_MIN, claimEnd, claimState, claimBlock, SECOND_DAYS, aheadNow, secondPayments, doubleStops, doubleStopText };
+export { pairKey, LIVE, CLAIM_MIN, CLAIM_IDLE_MIN, claimEnd, claimState, claimLook, claimBlock, SECOND_DAYS, aheadNow, secondPayments, doubleStops, doubleStopText };
 export { RULES_VERSION, undoPlan, partPaid, partBefore, creditNeed, payFromCredit, partsFromPayments, oldPlan, reopenUndone, whenMs, saDay, listedOn, possibleDoubles, sameSlip, doubleOf, doubleNote, DOUBLE_DAYS, PAY_DAYS, PAY_MS, callDue, joinBy, holdEndsEarly, joinedInTime, owesAtClose, feeInUse, regPaid, sameAdmin, confirmBlock, proofAddBlock, isPaused, regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestReview, certNameFits, certNameCheck, nameCheckText, nameDiff, nameHoldFor, robotNameCheck, CALL_ANSWERS, KEEPS_OPEN, MAX_CALLS, phoneCallUpdate, disagreeHold, certReplaceUpdate, replacedCert, SAME_CERT, NEW_CERT, MAX_CERT_FILES, NAME_MISMATCH, NAME_CHECK_BY, NAME_MISMATCH_TEXT, NAME_HOLD_TEXT, PART_SENT_TEXT, MONEY_SENT_TEXT, deathReason, requestStatusText, memberRequestView, similarName, toMs, advanceCount, advanceRoom, creditRoom, overLimitNote, defaultItems, planFor, MAX_ADVANCE, allocate, ROUND, amountNote, fullyActive, saIdOk, holdsDue, thanksLink, missedWhileAway };

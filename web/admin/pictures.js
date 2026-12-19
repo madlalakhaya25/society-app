@@ -12,6 +12,7 @@ import { callsView, plural } from './calls.js';
 import { thanksReady } from './parts.js';
 import { recountText } from './robotread.js';
 import { rebuildText } from './holds.js';
+import { toolsMoreHtml, toolsMoreWire } from './payers.js';
 
 /* ---------- Pictures to share on WhatsApp: death notice and contribution progress (drawn on this phone, cards.js) ---------- */
 const MOTTO = () => (S.soc.motto != null ? S.soc.motto : 'Izandla Ziyagezana');
@@ -131,7 +132,9 @@ export function toolsView() {
     <div id="t-pr"></div>
     ${superAdmin() ? `<h2 style="margin-top:24px">Past holds</h2><p>Once, after 2.23.0: put the support holds that ended before it back in each member's record, from the activity log, so a death while on hold or less than 72 hours after is stopped. Check first (nothing is saved), then save. It can be run again: nothing is added twice. Super admins only.</p>
     <button class="btn alt" type="button" id="t-hc">Check past holds</button><div id="t-hr"></div>` : ''}
+    ${toolsMoreHtml()}
     ${samsungNet() ? `<p style="margin-top:16px">Open Admin in Chrome instead of the Samsung browser, for example to add it to the home screen from Chrome.</p><a class="btn alt" href="${esc(chromeLink())}">Open Admin in Chrome</a>` : ''}</div></section>`);
+  toolsMoreWire(); // 2.26.0: payer register backfill and extra-time settings (super admins, payers.js)
   $('t-ro').onclick = () => run('adminRebuildRoster', {}, 'Rebuilding…').then((r) => toast(`Done: ${r.members} members.`), (e) => toast(e.message, 'err'));
   $('t-hold').onclick = () => run('adminRunHoldCheck', {}, 'Checking…').then((r) => toast(`${r.onHold} member(s) put on hold.`), (e) => toast(e.message, 'err'));
   // 2.23.0: rebuild the past holds (adminRebuildHolds): check (counts only), then save.

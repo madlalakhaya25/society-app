@@ -4,7 +4,7 @@
 //   - view any member's page as the member sees it, read only (every open is logged; app.js refuses every change in that view)
 //   - correct a payment's paid date, move a bank statement line to the right payment, add or replace the proof of any payment
 //   - set the day the waiting period starts (2.21.0, adminSetWaitFrom)
-//   - ask every member to accept the updated rules (2.25.0, adminSetRulesVersion)
+//   - ask every member to accept the updated rules (2.27.0, adminSetRulesVersion)
 //   - re-open a rejected payment, so it waits for a check again (undoing a confirmed payment is adminUndoPayment, for full admins;
 //     re-opening an undone one is adminReopenPayment too, for every full admin, 2.15.0)
 // Each correction needs a reason and writes a log line; what it replaced is kept on the record. The two-admin rule stays: nobody
@@ -179,7 +179,7 @@ export const adminSetWaitFrom = onCall(async (req) => {
 });
 
 /**
- * Ask every member to accept the updated rules (2.25.0, More > Privacy and rules, super admins only): saves rules.RULES_VERSION, the
+ * Ask every member to accept the updated rules (2.27.0, More > Privacy and rules, super admins only): saves rules.RULES_VERSION, the
  * version of the rules box the member page shows now, as society.rulesVersion. Every active member then sees the rules and privacy
  * screen at their next visit and ticks the rules again, as the app has done since 1.23.0. Nothing is sent and no member record
  * changes. Only that one version can be saved, so the version always names rules the member page really shows; saving it again

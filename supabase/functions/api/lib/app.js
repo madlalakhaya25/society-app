@@ -38,6 +38,10 @@ const ACTIONS = {
   adminAddMember: admin.adminAddMember, adminMember: admin.adminMember, adminFileLink: admin.adminFileLink,
   adminRobotQueue: admin.adminRobotQueue, adminRobotSuggest: admin.adminRobotSuggest, adminRobotDoubleNote: admin.adminRobotDoubleNote,
   adminRobotSuggestUndo: admin.adminRobotSuggestUndo, adminUndoRobotCopies: admin.adminUndoRobotCopies, adminRobotUndoDismiss: admin.adminRobotUndoDismiss,
+  // 2.26.0: the payer register, fraud flags, extra time on a contribution, To do's new rows and the "This week" page.
+  adminPayers: admin.adminPayers, adminPayerSuggest: admin.adminPayerSuggest, adminPayerBackfill: admin.adminPayerBackfill, adminPayerDecide: admin.adminPayerDecide, adminPayerSave: admin.adminPayerSave,
+  adminFlags: admin.adminFlags, adminFlagReview: admin.adminFlagReview, adminExtraTime: admin.adminExtraTime, adminSetExtraTime: admin.adminSetExtraTime,
+  adminTodoMore: admin.adminTodoMore, adminThisWeek: admin.adminThisWeek,
   adminRebuildRoster: admin.adminRebuildRoster, adminRoster, adminRunHoldCheck: admin.adminRunHoldCheck,
   adminRegExtend: admin.adminRegExtend, adminChangePin: admin.adminChangePin, adminPopiaStats: admin.adminPopiaStats,
   adminNames: adminpin.adminNames, adminPinSignIn: adminpin.adminPinSignIn, adminNewPin: admin.adminNewPin,
