@@ -159,6 +159,17 @@ export function paymentEntry(p, society, callAmounts, { by, byEmail, at }) {
 }
 
 /**
+ * 2.37.0: the entry for a payment restored after it was undone by mistake as a copy (adminrestore.js): money in again, the entry of
+ * its next round (pay-P-…-r2), so the first entry and the undo stay as they are. It is on the day it was restored, as the undo is on
+ * the day it was undone: the two belong together, and the money check against a bank statement adds them up with the bank. The
+ * payment itself keeps its paid date (the note says it).
+ */
+export function restoredEntry(p, society, { by, byEmail, at, pair }) {
+  return { ...paymentEntry(p, society, {}, { by, byEmail, at }), day: day(at),
+    note: `Restored: undone by mistake as a copy of ${pair}${p.paidOn ? ` (paid ${p.paidOn})` : ''}`.slice(0, 160) };
+}
+
+/**
  * The ledger entry that takes an undone payment back out (the same money recorded twice). The payment's own entry stays, so the
  * history shows both: this one has the same amount and parts, negative, on the day it was undone.
  */

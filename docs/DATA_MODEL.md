@@ -27,7 +27,8 @@ societies/{sid}                      Society profile and settings (name, cap, fe
                                      robotRead, facts { holder, bank, last4 } } and bankLetterBefore (the family's bank confirmation letter, 2.20.0)
   approvals/{id}                     Family changes waiting for an admin (kind add, fix, or merge since 2.19.0)
   doubleChecks/{P-a+P-b}             A possible double an admin decided: "both are real" (with why, and the bank line when needed) or one undone;
-                                     or only robotNote (Claude's note, 2.8.0) while the pair is still open (no decision field)
+                                     or only robotNote (Claude's note, 2.8.0) while the pair is still open (no decision field). 2.37.0: a restore
+                                     (payments.restored) makes it both-real and keeps what it said before in was { decision, undone, reason, by, at }
   admins/{email}                     Admin: name, role (full | limited), privacy acceptance, super (true: super admin, set by data only), bp (2.29.0:
                                      their own BP number when they are also a member, set by the owner; they never confirm or approve for it),
                                      pinHash, pv (PIN version: a new PIN signs out every phone), pinLink (2.29.0: the id of the one-time link to
@@ -66,15 +67,18 @@ societies/{sid}                      Society profile and settings (name, cap, fe
                                      transaction (adminauth.withMember, credits.saveCreditMoves); the member keeps only the last 20 in creditLog
   deposits/{id}                      Bank lines: unlinked deposits ({ id, date, desc, amount, status: open | assigned | set aside, ... }) and,
                                      since 2.30.0 created in the same transaction as the payment, each statement line recorded as a payment
-                                     (id: line + hash of its date and amounts; payNo), so one bank line is one payment
+                                     (id: line + hash of its date and amounts; payNo), so one bank line is one payment. 2.37.0: alsoPays [payNo]
+                                     (a payment restored after it was undone as a copy of payNo: one R150 line, two R75 payments; the money
+                                     check and banked.bankLineNos count it as banked) and tied [{ no, why: 'restored', by, at }]; statementLines
+                                     get the restored payment added to payNos, with the same tied list
   fixes/{F-0001}                     2.31.0: a risky fix asked by one admin, waiting for a different full admin (fixes.js, To do > Second
                                      admin): { no, kind (undoPayment | undoCopies | closeRemove | memberLeft | paidDate | moveLine | fixProof |
-                                     waitFrom | askedDay | overBanked), label, data (what to do once approved), key (one waiting fix per thing),
+                                     waitFrom | askedDay | overBanked | restorePayment (2.37.0)), label, data (what to do once approved), key (one waiting fix per thing),
                                      summary (record numbers only), reason, bp?, bps?, status: to-check | running | done | rejected, askedBy,
                                      askedByEmail, askedSuper, askedBp?, at, decidedBy, decidedByEmail, decidedAt, note, result, lastTry { by, at, error } (it
                                      could not be done when approved; still to-check) }. The asker never approves; a fix older than 7 days cannot
                                      be approved (ask again). Full admins only. 2.34.0: only undoPayment, overBanked, moveLine, askedDay and
-                                     waitFrom are still asked (fixes.TWO_ADMIN_FIXES); the other kinds are made at once by one full admin, and a
+                                     waitFrom are still asked (fixes.TWO_ADMIN_FIXES; 2.37.0 adds restorePayment, asked by a super admin only); the other kinds are made at once by one full admin, and a
                                      fix of those kinds from before 2.34.0 still waiting is approved by any full admin, the asker included
   robotCalls/{autoId}                One line per call by Claude (the robot): when, which action, about what, allowed or refused
   log/{autoId}                       Admin activity log (never edited, never deleted; 2.31.0: a database trigger refuses any change or delete)
@@ -110,7 +114,7 @@ societies/{sid}                      Society profile and settings (name, cap, fe
 | family | array (max 14) | `{ id, name, surname, role: 'next-of-kin' \| 'dependent', relationship, cell?, addedAt, approved, deceasedAt? }` One entry per person (2.19.0): a merge keeps the next of kin with the earlier `addedAt` (its own in `addedAtWas`) and lists the removed entry in `merged`. |
 | popia | map | `{ version, acceptedAt }` |
 | onHold | map | `{ since, callId, fromDue? }` when a contribution is unpaid after 5 days (`rules.PAY_DAYS`; 48 hours before 2.16.0). 2.30.0: `since` is the member's own due time (with any extra time, `rules.holdStart`) and `fromDue: true`; before, it was when the check ran. A payment that reached the app before `since` ends such a hold as void (`endedBy: 'paid-in-time'`). Since 2.23.0 also `also: [callId]` (an undone payment made another contribution owed again while on hold: one hold, from the earlier start, ending when all are paid) and `again: [{ ref, at, was }]` (the undone payments that put it back on). |
-| holds | array | 2.23.0: every hold that ended, oldest first: `{ callId, since, until, endedBy: 'payment' \| 'credit' \| 'joined-late' \| 'not-due' \| 'paid-in-time', ref, also?, again?, void?, rebuilt? }`. Written only by `rules.endHold`. `until` is when the payment reached the app (`payments.receivedAt`) or the credit was applied, never before `since`. `void: true` for holds the app lifted itself (never a stop). `rebuilt: true` for holds worked out from the activity log by `adminRebuildHolds`. A death from the SA day of `since` to the SA day of `until` + 72 hours (`rules.HOLD_GAP_HOURS`; 48 hours in 2.23.0) is a hard stop. The window is worked out from `since` and `until` each time; it is not stored. An undone payment takes its record out again (`rules.holdBack`). |
+| holds | array | 2.23.0: every hold that ended, oldest first: `{ callId, since, until, endedBy: 'payment' \| 'credit' \| 'joined-late' \| 'not-due' \| 'paid-in-time', ref, also?, again?, void?, rebuilt? }`. Written only by `rules.endHold`. `until` is when the payment reached the app (`payments.receivedAt`) or the credit was applied, never before `since`. `void: true` for holds the app lifted itself (never a stop). `rebuilt: true` for holds worked out from the activity log by `adminRebuildHolds`. A death from the SA day of `since` to the SA day of `until` + 72 hours (`rules.HOLD_GAP_HOURS`; 48 hours in 2.23.0) is a hard stop. The window is worked out from `since` and `until` each time; it is not stored. An undone payment takes its record out again (`rules.holdBack`). 2.37.0: a record put right by a restore has `restored: { from: paymentNo, at, was: { until, endedBy, ref, void } }` (what it said before); `void`/`endedBy`/`until`/`ref` are then the restore's. |
 | extra | map | 2.26.0: `{ [callId]: { until, days, reason, askedBy, givenBy, givenByEmail, at } }`, extra time given on one contribution (the owner's decision of 19 Dec 2026: at most 3 days, `societies.extraTime.maxDays`; once per contribution; asked before the due time with a reason; a different full admin confirms it). Until `until` there is no hold for that contribution (`rules.memberDue`, used by `rules.holdsDue`). The member reads only `{ until, days }`. |
 | credit, creditLog, creditKept | number, array, bool | Money paid ahead, to the cent. `creditLog`: the last 20 changes for the pages; every change is also in `credits/{id}` (2.30.0). `creditKept`: the lines from before 2.30.0 were copied there. |
 | part | map | `{ [callId or 'REG']: rands }` paid towards something not yet paid in full. 2.30.0: a contribution is paid only when money (or credit) covers all of it, to the cent; before, R5 short counted as paid. |
@@ -131,6 +135,7 @@ Fields on `payments/{paymentNo}` and `doubleChecks/{key}` that keep two admins f
 | payments.held | map | `{ at, pairs: [paymentNo], kinds, line }`: when it was saved, it looked like the same money as these earlier payments (`kinds`: `double` same member and amount within 2 days or the same paid date, `file` the same proof file, `slip` the same slip, `second` paid ahead within 3 days of about the same amount). `line: true`: "Both are real" needs the bank line. Shown to the admin and the member; the server works it out again at Confirm. |
 | doubleChecks.line | string | The bank statement line of the second payment, required when the pair is `second`. |
 | doubleChecks.bps | array | Both members' BP numbers, when one slip or file paid for two members. |
+| payments.restored | map | 2.37.0: the payment was undone as the same money as `pair` by mistake and confirmed again (adminrestore.js, asked by a super admin, approved by a different full admin): `{ at, by, byEmail, approvedBy, approvedByEmail, reason, pair, proof: 'bank' \| 'slip' \| 'asker', proofWords, line?, receivedAt, paidOn }`. `receivedAt` and `paidOn` are the payment's own, unchanged. The round the undo ended is in `earlier` (with its `undonePair`) and `undonePair` is null. A payment with `restored` is never restored again. Its new ledger entry is `pay-P-…-r{round}`, dated the day of the restore. |
 
 ## Secret codes
 

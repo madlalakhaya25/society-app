@@ -1,0 +1,177 @@
+// Copyright (c) 2026 Khaya Madlala. All rights reserved.
+// 2.37.0: "Restore a payment undone by mistake" (the owner's request of 19 December 2026). A super admin asks for it, with a reason,
+// on the member page (Super admin > Fix a payment); a different full admin approves it in More > Other tasks > Needs a second admin
+// (fixes.js kind restorePayment, the same steps as undoing a confirmed payment). Only a payment undone as a copy of another one
+// ("same money", undonePair) whose pair is still confirmed, once, and only when the bank line or the slip shows the money of both
+// (restore.js restoreProof). The payment is confirmed again with the time it reached the app and the paid date it had; its money is
+// applied as of now as a confirmation applies it; holds this money would have prevented are put right (restore.js restorePlan); a
+// new ledger entry is added (pay-P-…-r2: entries are never changed); the bank line is tied to it. Claude (the robot) can do none of it.
+import * as rules from './rules.js';
+import * as ledger from './ledger.js';
+import { onCall, fail, db } from './core.js';
+import { log, withMember, notOwnBp } from './adminauth.js';
+import { asSuper, reasonOf } from './adminsuper.js';
+import { askFix, registerFix } from './fixes.js';
+import * as restore from './restore.js';
+
+const payNo = (v) => { if (!/^P-\d{4,6}$/.test(String(v || ''))) fail('Payment not found.'); return String(v); };
+const keep = (list, entry) => (Array.isArray(list) ? list : []).concat([entry]).slice(-20);
+const S = (sid) => `societies/${sid}`;
+
+/**
+ * Super admins: ask to restore payment no (undone by mistake as the same money as its pair). dryRun: what it would do, saving nothing
+ * (the asker sees it before sending): { dry: { no, bp, amount, pair, receivedAt, paidOn, items, paid, credit, creditNow, holds,
+ * proof: { how, words, total, needsTick? } } }. Otherwise the reason (at least 3 letters) and, when the app cannot show the money of
+ * both on a bank line or the slip, slipShowsAll: true with the slip's amount named in the reason. Nothing changes until a different
+ * full admin approves it. Never for the super admin's own membership.
+ */
+export const adminRestorePayment = onCall(async (req) => {
+  const { sid, no, reason, slipShowsAll, dryRun } = req.data || {};
+  const { admin, society } = await asSuper(req, sid);
+  const n = payNo(no);
+  const f = await restoreFacts(sid, n);
+  notOwnBp(admin, f.b.bp, 'a change to its payments');
+  const ticked = slipShowsAll === true;
+  const dry = dryPlan(f, society, { ticked, reason: String(reason || '') });
+  if (dryRun) return { ok: true, dry };
+  const why = reasonOf(reason);
+  if (dry.proof.error) fail(dry.proof.error);
+  const r = await askFix(sid, admin, { kind: 'restorePayment', data: { no: n, reason: why, slipShowsAll: ticked }, key: n, bp: f.b.bp, reason: why, summary: summaryOf(dry) });
+  return { ...r, dry };
+});
+registerFix('restorePayment', { label: 'Restore a payment undone by mistake', run: (sid, admin, society, d) => restorePayment(sid, admin, society, d) });
+
+/** The payment, its pair, the bank lines tied to either, the payments on those lines and every contribution. */
+async function restoreFacts(sid, no) {
+  const bRef = db().doc(`${S(sid)}/payments/${no}`);
+  const b = (await bRef.get()).data();
+  if (!b) fail('Payment not found.');
+  const aNo = /^P-\d{4,6}$/.test(String(b.undonePair || '')) ? b.undonePair : '';
+  const aRef = aNo ? db().doc(`${S(sid)}/payments/${aNo}`) : null;
+  const a = aRef ? (await aRef.get()).data() || null : null;
+  const block = restore.restoreBlock(b, a);
+  if (block) fail(block);
+  const ids = [a.no, b.no];
+  const deposits = (await ledger.readAll(db().collection(`${S(sid)}/deposits`), 'id', 'bank lines'))
+    .map((d) => ({ ...d.data(), id: d.id })).filter((d) => ids.includes(d.payNo) || (d.alsoPays || []).some((x) => ids.includes(x)));
+  const lines = (await ledger.readAll(db().collection(`${S(sid)}/statementLines`), 'key', 'statement lines'))
+    .map((d) => ({ ...d.data(), id: d.id })).filter((l) => (l.payNos || []).some((x) => ids.includes(x)));
+  const ties = restore.pairLines(a, b, deposits, lines);
+  const others = [...new Set(ties.flatMap((t) => t.nos))].filter((x) => !ids.includes(x));
+  const payments = { [a.no]: a, [b.no]: b };
+  for (const x of others) { const p = (await db().doc(`${S(sid)}/payments/${x}`).get()).data(); if (p) payments[x] = p; }
+  const calls = (await db().collection(`${S(sid)}/calls`).get()).docs.map((d) => ({ id: d.id, ...d.data() }));
+  const member = (await db().doc(`${S(sid)}/members/${b.bp}`).get()).data();
+  if (!member) fail('Member not found.');
+  return { a, b, aRef, bRef, ties, payments, calls, member };
+}
+
+/** What restoring would do, worked out on a copy of the member (nothing saved). */
+function dryPlan(f, society, { ticked, reason }) {
+  const proof = restore.restoreProof(f.a, f.b, f.ties, f.payments, { ticked, reason });
+  const m = structuredClone(f.member);
+  const plan = restore.restorePlan(m, f.b, { calls: f.calls, society, at: new Date() });
+  return {
+    no: f.b.no, bp: f.b.bp, amount: Number(f.b.amount), pair: f.a.no, receivedAt: new Date(rules.whenMs(f.b.receivedAt)), paidOn: f.b.paidOn || '',
+    items: plan.items, paid: plan.applied.paid, credit: plan.applied.credit, byCredit: plan.byCredit, creditNow: plan.credit, holds: plan.holds,
+    proof: proof.error ? { error: proof.error, total: proof.total, ...(proof.needsTick ? { needsTick: true } : {}) } : { how: proof.how, total: proof.total, words: restore.proofWords(proof, f.a, f.b) },
+  };
+}
+
+/** One line for Needs a second admin and the log: record numbers and amounts only, never a name. */
+function summaryOf(d) {
+  const paid = d.paid.concat(d.byCredit || []).filter((x) => x !== 'REG');
+  return `${d.no} ${d.bp} R${d.amount}, undone as a copy of ${d.pair}: confirmed again from ${rules.saShort(rules.whenMs(d.receivedAt), true)}`
+    + ` · pays ${paid.length ? paid.join(', ') : d.paid.includes('REG') ? 'the joining fee' : 'nothing owed now'}${d.paid.includes('REG') && paid.length ? ' and the joining fee' : ''}`
+    + `${d.credit > 0 ? ` · R${d.credit} paid ahead` : ''}${d.holds.length ? ` · holds: ${restore.holdWords(d.holds)}` : ''} · proof: ${d.proof.words || ''}`;
+}
+
+/**
+ * The restore itself, once a different full admin approved it (admin: the asker, "approved by" the approver, fixes.js). Everything is
+ * checked again in the member's transaction, with the payment, its pair and the bank lines read in it. Returns { ok, no, restored,
+ * paid, credit, holds, proof, requests } (requests: open support requests whose hold stop changed).
+ */
+export async function restorePayment(sid, admin, society, { no, reason, slipShowsAll } = {}) {
+  const n = payNo(no), why = reasonOf(reason);
+  const f = await restoreFacts(sid, n);
+  notOwnBp(admin, f.b.bp, 'a change to its payments');
+  const tieRef = (t) => db().doc(`${S(sid)}/${t.kind === 'deposit' ? 'deposits' : 'statementLines'}/${t.id}`);
+  const otherNos = Object.keys(f.payments).filter((x) => x !== f.a.no && x !== f.b.no);
+  const out = await withMember(sid, f.b.bp, async (m, tx) => {
+    const at = new Date();
+    const dRef = db().doc(`${S(sid)}/doubleChecks/${rules.pairKey(f.a.no, n)}`);
+    const [bs, as_, ds, ...rest] = await Promise.all([tx.get(f.bRef), tx.get(f.aRef), tx.get(dRef), ...f.ties.map((t) => tx.get(tieRef(t))), ...otherNos.map((x) => tx.get(db().doc(`${S(sid)}/payments/${x}`)))]);
+    const b = bs.data(), a = as_.data();
+    const block = restore.restoreBlock(b, a);
+    if (block) fail(block);
+    if (ledger.payRound(b) !== ledger.payRound(f.b)) fail('Another admin just changed this payment. Open it again.');
+    // The bank lines and the payments on them as they are now (read in this transaction): the 2.30.0 limit is checked on these.
+    const lineDocs = f.ties.map((t, i) => ({ ...(rest[i].data() || {}), id: t.id, kind: t.kind }));
+    const ties = restore.pairLines(a, b, lineDocs.filter((x) => x.kind === 'deposit'), lineDocs.filter((x) => x.kind === 'line'));
+    const payments = { [a.no]: a, [b.no]: b };
+    otherNos.forEach((x, i) => { const p = rest[f.ties.length + i].data(); if (p) payments[x] = p; });
+    const proof = restore.restoreProof(a, b, ties, payments, { ticked: slipShowsAll === true, reason: why });
+    if (proof.error) fail(proof.error);
+    const plan = restore.restorePlan(m, b, { calls: f.calls, society, at, by: admin.name });
+    const round = ledger.payRound(b);
+    // The round the mistaken undo ended is kept with the payment (as a re-open keeps it), so the ledger check finds its two entries.
+    const ended = { round, amount: Number(b.amount || 0), items: b.items || [], applied: b.applied || null, confirmedBy: b.decidedBy || '', confirmedAt: b.decidedAt || null,
+      undoneBy: b.undoneBy || '', undoneAt: b.undoneAt || null, undoneReason: b.undoneReason || '', undoOwes: b.undoOwes || [], undonePair: b.undonePair };
+    const words = restore.proofWords(proof, a, b);
+    const restored = { at, by: admin.askedBy || admin.name, byEmail: admin.email, approvedBy: admin.approvedBy || '', approvedByEmail: admin.approvedByEmail || '', reason: why,
+      pair: a.no, proof: proof.how, proofWords: words, ...(proof.line ? { line: proof.line.id } : {}), receivedAt: b.receivedAt, paidOn: b.paidOn || '' };
+    const say = `Restored by ${admin.name}: ${why}. It was undone as the same money as ${a.no} by mistake; it keeps the time it reached the app and its paid date.`;
+    const next = { ...b, round: round + 1, items: plan.items, applied: plan.applied };
+    tx.update(f.bRef, {
+      status: 'confirmed', round: round + 1, items: plan.items, applied: plan.applied, decidedBy: admin.name, decidedByEmail: admin.email, decidedAt: at,
+      earlier: (Array.isArray(b.earlier) ? b.earlier : []).concat([ended]), undonePair: null, restored,
+      fixes: keep(b.fixes, { what: 'restored', was: 'undone', now: 'confirmed', reason: why, by: admin.name, byEmail: admin.email, at }),
+      checks: [b.checks || '', say].filter(Boolean).join('; '), ...(plan.byCredit.length ? { paidByCredit: plan.byCredit } : {}),
+    });
+    // Money in again: a new entry of the payment's next round. Entries are never changed: the first one and the undo stay.
+    tx.create(ledger.ledgerRef(sid, ledger.payEntryId(n, round + 1)), ledger.restoredEntry(next, society, { by: admin.name, byEmail: admin.email, at, pair: a.no }));
+    // The money check: the bank line of the pair is tied to this payment too (a deposit keeps its first payment in payNo).
+    if (proof.tie) {
+      const t = lineDocs.find((x) => x.id === proof.tie.id && x.kind === proof.tie.kind);
+      const tied = keep(t.tied, { no: n, why: 'restored', by: admin.name, at });
+      if (proof.tie.kind === 'deposit') tx.update(tieRef(proof.tie), { alsoPays: [...new Set([...(t.alsoPays || []), n])], tied });
+      else tx.update(tieRef(proof.tie), { payNos: [...new Set([...(t.payNos || []), n])], tied });
+    }
+    // The pair on the Doubles page: both are real money now. What it said before (undone) is kept with it.
+    const d0 = ds.exists ? ds.data() : null;
+    tx.set(dRef, { key: rules.pairKey(a.no, n), pair: [a.no, n].sort(), bp: b.bp, member: b.member || '', decision: 'both-real', reason: `Restored: ${why}`.slice(0, 160),
+      by: admin.name, byEmail: admin.email, at, ...(d0 ? { was: { decision: d0.decision || '', undone: d0.undone || '', reason: d0.reason || '', by: d0.by || '', at: d0.at || null } } : {}),
+      ...(d0 && d0.robotNote ? { robotNote: d0.robotNote } : {}) });
+    const paid = plan.applied.paid.concat(plan.byCredit);
+    log(sid, admin, 'Restored a payment undone by mistake', `${n} ${b.bp} R${b.amount} (undone as a copy of ${a.no}): ${why}. Confirmed again from ${rules.saShort(rules.whenMs(b.receivedAt), true)}, paid ${b.paidOn || 'no date'}`
+      + `${paid.length ? ' · pays ' + paid.join(', ') : ''}${plan.applied.credit > 0 ? ` · R${plan.applied.credit} paid ahead` : ''} · proof: ${words}`, tx);
+    for (const h of plan.holds) {
+      if (h.how === 'stays') continue;
+      log(sid, admin, 'Support hold put right after a restore', `${b.bp}: ${[h.callId, ...(h.also || [])].join(', ')}${h.current ? ' (current hold)' : ''}, on hold from ${rules.saShort(rules.whenMs(h.since), true)}: `
+        + `${h.how === 'void' ? 'void, paid in time' : `ends ${rules.saShort(rules.whenMs(h.until), true)}`} (${n} reached the app ${rules.saShort(rules.whenMs(b.receivedAt), true)})${h.was ? `; it was until ${rules.saShort(rules.whenMs(h.was), true)}` : ''}`, tx);
+    }
+    return { ok: true, no: n, restored: true, paid, credit: plan.applied.credit, creditNow: plan.credit, holds: plan.holds, proof: proof.how };
+  });
+  out.requests = await recheckRequests(sid, admin, f.b.bp);
+  return out;
+}
+
+/**
+ * The member's open support requests (waiting for a check or disputed, never approved) are checked against her holds as they are
+ * now, as the past-holds rebuild does: a hold stop that no longer applies is taken off the card (holdClash), one that does is put on.
+ * Approving reads the member's holds again anyway (admincalls). Returns how many changed.
+ */
+async function recheckRequests(sid, admin, bp) {
+  const m = (await db().doc(`${S(sid)}/members/${bp}`).get()).data();
+  const reqs = (await db().collection(`${S(sid)}/requests`).where('bp', '==', bp).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data());
+  let n = 0;
+  for (const r of reqs) {
+    if (!r || !r.no || !['pending', 'disputed'].includes(r.status) || r.approvedAt || r.callId || !/^\d{4}-\d\d-\d\d$/.test(String(r.dateOfDeath || ''))) continue;
+    const lines = rules.holdStops(m, r.dateOfDeath);
+    if (!lines.length && !r.holdClash) continue;
+    await db().doc(`${S(sid)}/requests/${r.no}`).update({ holdClash: lines.length ? { lines, at: new Date(), by: 'restore' } : null, holds: rules.holdsShown(m) });
+    if (!lines.length) await log(sid, admin, 'Hold clash cleared after a restore', `${r.no} ${bp} (died ${r.dateOfDeath}): no hold stop any more`);
+    n++;
+  }
+  return n;
+}
