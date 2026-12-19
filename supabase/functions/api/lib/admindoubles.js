@@ -10,7 +10,7 @@ import { asAdmin, log, withMember, nextNo, notOwnBp } from './adminauth.js';
 import { openCallsOldestFirst, owesOpen, payOpenFromCredit, applyCredit } from './admincalls.js';
 import { copyBlock, copyRows } from './robotread.js';
 import { payerUnlearn } from './adminpayers.js';
-import { askFix, registerFix, fixReason, waitingFixFor } from './fixes.js';
+import { askFix, registerFix, fixReason, waitingFixFor, noWaitingFix } from './fixes.js';
 
 /* ---------------- possible doubles: the list, "both are real", and undo ---------------- */
 const { pairKey, LIVE } = rules;
@@ -153,7 +153,7 @@ registerFix('undoPayment', { label: 'Undo a confirmed payment', run: (sid, admin
 
 /**
  * 2.31.0 (the owner's decision of 19 Dec 2026): undoing a confirmed payment needs a second full admin. Everything the undo checks is
- * checked now (undoDry), the screenshot is saved, and the undo waits in To do > Second admin (fixes.js); a different full admin
+ * checked now (undoDry), the screenshot is saved, and the undo waits in To do > Needs a second admin (fixes.js); a different full admin
  * approves it and only then is it made (undoPayment, checked again). Returns askFix's answer with what the undo would change (dry).
  */
 async function askUndo(sid, admin, society, { no, reason, pair, file, again } = {}) {
@@ -165,7 +165,7 @@ async function askUndo(sid, admin, society, { no, reason, pair, file, again } = 
   const other = /^P-\d{4,6}$/.test(String(pair || '')) && pair !== no ? pair : '';
   if (again === true && other) fail(`This was undone as a double of ${other}; record a new payment instead.`);
   const busy = await waitingFixFor(sid, no);
-  if (busy) fail(`Undoing ${no} is already waiting for a second admin (To do, Second admin, ${busy}).`);
+  if (busy) fail(`Undoing ${no} is already waiting for a second admin (To do, Needs a second admin, ${busy}).`);
   let proof = '';
   if (file && file.data) {
     const f = takeFile(file, MAX_PAY_BYTES, 'The file is too large (3 MB at most). Please use a screenshot.');
@@ -283,13 +283,12 @@ export const COPIES_MAX = 50;
  * the payment it copies. The admin pressing the button is the one who undoes them. Each payment is done on its own, one after the
  * other: one that cannot be undone is reported and the others go on. Before each, in the same transaction: it still has a
  * suggestion not dismissed, it and the payment it copies are confirmed and the same member's (robotread.copyBlock).
- * 2.31.0 (the owner's decision of 19 Dec 2026, replacing 2.22.1's "one full admin is enough"): undoing a confirmed payment needs a
- * second full admin, so pressing the button asks (fixes.js, To do > Second admin) and a different full admin approves; only then
- * are they undone (undoCopies), each checked again. The robot itself is still refused (asAdmin without robot), here and in
+ * 2.34.0 (the owner's trim of 19 Dec 2026): one full admin is enough again, as from 2.22.1 to 2.31.0 (2.31.0 had made it wait for a
+ * second full admin). Undoing one confirmed payment (adminUndoPayment) still needs a second full admin. The admin pressing the
+ * button may not undo payments of their own membership. The robot itself is still refused (asAdmin without robot), here and in
  * adminUndoPayment.
  * dryRun: what each would change (undoDry, as adminUndoPayment's dry run), saving nothing.
- * Returns { results: [{ no, ok, ...dry run, copyOf } or { no, ok: false, error }], done, failed } (what would be undone), and when
- * any can be undone, askFix's answer ({ waiting, no: 'F-…', note }). Approving returns undoCopies' { results, done, failed }.
+ * Returns undoCopies' { results: [{ no, ok, bp, copyOf, owes } or { no, ok: false, error }], done, failed }.
  */
 export const adminUndoRobotCopies = onCall(async (req) => {
   const { sid, nos, dryRun } = req.data || {};
@@ -298,19 +297,18 @@ export const adminUndoRobotCopies = onCall(async (req) => {
   const calls = await allCallsOf(sid);
   const dry = await copiesDry(sid, society, list, calls);
   if (dryRun) return dry;
-  // 2.31.0: the ones that can be undone wait for a second full admin (fixes.js); nothing is undone now.
-  const can = dry.results.filter((r) => r.ok).map((r) => r.no);
+  // 2.34.0: undone now by this admin, each checked again in undoCopies (one of their own membership's payments is reported as not
+  // undone). Not while an undo from before 2.34.0 is still waiting for one of them (that one is approved in To do).
+  const can = dry.results.filter((r) => r.ok);
   if (!can.length) return { ...dry, waiting: false };
-  for (const no of can) {
-    const busy = await waitingFixFor(sid, no);
-    if (busy) fail(`Undoing ${no} is already waiting for a second admin (To do, Second admin, ${busy}). Untick it and press again.`);
+  for (const r of can) {
+    const busy = await waitingFixFor(sid, r.no);
+    if (busy) fail(`Undoing ${r.no} is already waiting in To do (${busy}). Untick it and press again, or deal with ${busy} first.`);
   }
-  const bps = dry.results.filter((r) => r.ok).map((r) => r.bp);
-  const asked = await askFix(sid, admin, { kind: 'undoCopies', data: { nos: can }, key: can.join(','), bps, reason: 'Claude says these payments were recorded twice',
-    summary: `${can.length} payment(s) Claude says are copies: ${can.join(', ')}` });
-  return { ...dry, ...asked };
+  return undoCopies(sid, admin, society, list);
 });
-registerFix('undoCopies', { label: "Undo the robot's copies", run: (sid, admin, society, d) => undoCopies(sid, admin, society, copiesList(d.nos)) });
+// 2.34.0: kept for undos of Claude's copies asked before 2.34.0; any full admin approves them (fixes.js TWO_ADMIN_FIXES).
+registerFix('undoCopies', { label: "Undo Claude's copies", run: (sid, admin, society, d) => undoCopies(sid, admin, society, copiesList(d.nos)) });
 
 /** The ticked payment numbers, checked. */
 function copiesList(nos) {
@@ -336,13 +334,14 @@ async function copiesDry(sid, society, list, calls) {
   return { ok: true, results, done: results.filter((r) => r.ok).map((r) => r.no), failed: results.filter((r) => !r.ok).map((r) => r.no) };
 }
 
-/** Undo each, once a second admin approved: the normal undo with the suggestion's reason, each on its own. */
+/** Undo each (2.34.0: by the one full admin who pressed; before, once a second admin approved): the normal undo with the suggestion's reason, each on its own. */
 export async function undoCopies(sid, admin, society, list) {
   const calls = await allCallsOf(sid);
   const results = [];
   for (const no of list) {
     try {
       const s = await openCopy(sid, no);
+      notOwnBp(admin, s.bp, `undoing ${no}`); // 2.34.0: one full admin undoes them, never for their own membership
       const oRef = db().doc(`societies/${sid}/payments/${s.copyOf}`);
       const check = async (tx, p) => {
         const s2 = p && p.robotUndo && !p.robotUndo.dismissed ? p.robotUndo : null;
@@ -394,10 +393,12 @@ export const adminRobotUndoDismiss = onCall(async (req) => {
 });
 
 /**
- * Full admins: ask to change a member's credit (money paid ahead). Nothing changes until a different full admin confirms it
- * (adminCreditDecide), as with other money. Adding credit needs the member's confirmed payment it comes from (for example
- * "paid twice"); money a member paid ahead is recorded with "Record a payment" (paid in advance), so it is checked and goes
- * into the ledger. Credit cannot be taken off to pay a contribution: credit pays open contributions by itself.
+ * Full admins: change a member's credit (money paid ahead). Since 2.29.0 this only takes off credit added by mistake: money a member
+ * paid ahead is recorded with "Record a payment" (paid in advance), so a second admin checks it and it goes into the money ledger.
+ * Credit cannot be taken off to pay a contribution: credit pays open contributions by itself.
+ * 2.34.0 (the owner's trim of 19 Dec 2026): one full admin makes the change at once, with a reason, logged and kept as a credit
+ * change (creditChanges/K-…, confirmed by them); before, a different full admin confirmed it (adminCreditDecide, still used for
+ * changes asked before 2.34.0). Never for the admin's own membership.
  */
 export const adminAddCredit = onCall(async (req) => {
   const { sid, bp, amount, reason, ref } = req.data || {};
@@ -416,14 +417,29 @@ export const adminAddCredit = onCall(async (req) => {
   if (Number(m.credit || 0) + amt < 0) fail(`${B} only has R${Number(m.credit || 0)} credit, so R${-amt} cannot be taken off.`);
   const owed = (await openCallsOldestFirst(sid)).filter((c) => owesOpen(m, c, society));
   if (owed.length) fail(`Do not take credit off to pay ${owed.map((c) => c.id).join(', ')}: credit pays open contributions by itself. If ${B} has enough credit, it is paid at the next check (or tap "Check unpaid now" in Repair tools).`);
+  notOwnBp(admin, B, 'a change to its credit'); // 2.29.0
   const no = await nextNo(sid, 'nextCreditChange', 'K-');
-  await db().doc(`societies/${sid}/creditChanges/${no}`).create({ no, bp: B, member: `${m.name || ''} ${m.surname || ''}`.trim(), amount: amt, reason: why, ref: reference || '',
-    status: 'to-check', recordedBy: admin.name, recordedByEmail: admin.email, at: new Date() });
-  await log(sid, admin, amt < 0 ? 'Asked to take credit off' : 'Asked to add credit', `${no} ${B} R${Math.abs(amt)}: ${why}${reference ? ' (' + reference + ')' : ''}, waiting for a second admin`);
-  return { ok: true, no, waiting: true };
+  const kRef = db().doc(`societies/${sid}/creditChanges/${no}`);
+  // 2.34.0: made at once, in one transaction with the member, every check made again on the member as saved.
+  const open = await openCallsOldestFirst(sid);
+  const credit = await withMember(sid, B, async (m2, tx) => {
+    if (Number(m2.credit || 0) + amt < 0) fail(`${B} only has R${Number(m2.credit || 0)} credit now, so R${-amt} cannot be taken off.`);
+    if (open.some((c) => owesOpen(m2, c, society))) fail('This member owes an open contribution: credit pays it by itself, so it cannot be taken off now.');
+    const at = new Date();
+    tx.create(kRef, { no, bp: B, member: `${m2.name || ''} ${m2.surname || ''}`.trim(), amount: amt, reason: why, ref: reference || '',
+      status: 'confirmed', recordedBy: admin.name, recordedByEmail: admin.email, at, decidedBy: admin.name, decidedByEmail: admin.email, decidedAt: at, oneAdmin: true });
+    m2.credit = Number(m2.credit || 0) + amt;
+    rules.creditNote(m2, { amount: amt, reason: why, ref: reference || undefined, by: admin.name, at });
+    log(sid, admin, 'Took credit off', `${no} ${B} R${Math.abs(amt)}: ${why}${reference ? ' (' + reference + ')' : ''}`, tx);
+    return m2.credit;
+  });
+  return { ok: true, no, done: true, credit };
 });
 
-/** A different full admin confirms a credit change (it is then made, and added credit pays open contributions at once) or turns it down. */
+/**
+ * A full admin confirms a credit change asked before 2.34.0 (it is then made, and added credit pays open contributions at once) or
+ * turns it down. 2.34.0: any full admin, the one who asked included (a different full admin before); never for their own membership.
+ */
 export const adminCreditDecide = onCall(async (req) => {
   const { sid, no, decision, note } = req.data || {};
   const { admin, society } = await asAdmin(req, sid, { full: true });
@@ -439,13 +455,12 @@ export const adminCreditDecide = onCall(async (req) => {
   const usedFor = await withMember(sid, first.bp, async (m, tx) => {
     const k = (await tx.get(ref)).data();
     if (k.status !== 'to-check') fail('Another admin already dealt with this credit change.');
-    if (rules.sameAdmin(admin.email, k.recordedByEmail)) fail('You asked for this change yourself. A different admin must confirm it.');
     tx.update(ref, { status: decision, decidedBy: admin.name, decidedByEmail: admin.email, decidedAt: new Date(), note: why });
     if (decision !== 'confirmed') { log(sid, admin, 'Did not accept a credit change', `${no} ${k.bp} R${k.amount}: ${why}`, tx); return []; }
     if (k.amount < 0 && Number(m.credit || 0) + k.amount < 0) fail(`${k.bp} only has R${Number(m.credit || 0)} credit now, so R${-k.amount} cannot be taken off.`);
     if (k.amount < 0 && open.some((c) => owesOpen(m, c, society))) fail('This member owes an open contribution: credit pays it by itself, so it cannot be taken off now.');
     m.credit = Number(m.credit || 0) + k.amount;
-    rules.creditNote(m, { amount: k.amount, reason: k.reason, ref: k.ref || undefined, by: `${k.recordedBy}, confirmed by ${admin.name}`, at: new Date() });
+    rules.creditNote(m, { amount: k.amount, reason: k.reason, ref: k.ref || undefined, by: rules.sameAdmin(admin.email, k.recordedByEmail) ? admin.name : `${k.recordedBy}, confirmed by ${admin.name}`, at: new Date() });
     const paid = k.amount > 0 ? payOpenFromCredit(m, open, society, { why: 'credit', at: new Date(), ref: no }) : []; // a hold it ends is kept (2.23.0)
     log(sid, admin, k.amount < 0 ? 'Took credit off' : 'Added credit', `${no} ${k.bp} R${Math.abs(k.amount)}: ${k.reason}${k.ref ? ' (' + k.ref + ')' : ''}, asked by ${k.recordedBy}${paid.length ? ' · used for ' + paid.join(', ') : ''}`, tx);
     return paid;
@@ -458,19 +473,18 @@ export const adminCreditDecide = onCall(async (req) => {
  * who still owes it must then have a choice (decisions: { bp: 'keep' | 'remove' }, others: the choice for anyone not
  * listed): "keep" leaves it owing on their account (member.arrears) with their hold, until they pay it; "remove" marks the
  * member as left (rule 7.2), with the reason. A member with a payment for it still waiting for a check cannot be removed.
- * 2.27.2: a member still inside extra time two full admins gave them on it (rules.memberDue) cannot be removed either, and keeping
+ * 2.27.2: a member still inside extra time an admin gave them on it (rules.memberDue) cannot be removed either, and keeping
  * them owing does not put them on hold: the hold check does that once the extra time is over (arrears[callId].extraUntil).
+ * 2.34.0 (the owner's trim of 19 Dec 2026): one full admin closes it, removals included, with the reason (2.31.0 had made removals
+ * wait for a second full admin). Never removing their own membership.
  */
 export const adminCloseCall = onCall(async (req) => {
   const { sid, callId, decisions, others, reason } = req.data || {};
   const { admin, society } = await asAdmin(req, sid, { full: true });
+  if (/^L-\d{4,6}$/.test(String(callId || ''))) await noWaitingFix(sid, 'closeRemove', callId);
   const x = await closePlan(sid, society, { callId, decisions, others, reason });
-  if (!x.removing.length) return closeRun(sid, admin, x);
-  // 2.31.0 (the owner's decision of 19 Dec 2026): marking members as left at closing needs a second full admin. Nothing changes now;
-  // the contribution stays open until a different full admin approves it (fixes.js, To do > Second admin).
-  const bps = x.removing.map((m) => m.bp);
-  return askFix(sid, admin, { kind: 'closeRemove', data: { callId, decisions: x.dec, others: x.others, reason: x.why }, key: callId, bps, reason: x.why,
-    summary: `Close ${callId}: mark ${bps.length} member(s) as left (${bps.slice(0, 12).join(', ')}${bps.length > 12 ? ` and ${bps.length - 12} more` : ''}), keep ${x.owing.length - bps.length} owing` });
+  for (const m of x.removing) notOwnBp(admin, m.bp, 'removing it');
+  return closeRun(sid, admin, x);
 });
 registerFix('closeRemove', { label: 'Close a contribution and mark members who did not pay as left',
   run: async (sid, admin, society, d) => closeRun(sid, admin, await closePlan(sid, society, d)) });

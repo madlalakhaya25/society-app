@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
-// 2.26.0: the payer register (full admins; 2.32.0: opened from To do > Check these and from a member's page). Who pays for which
+// 2.26.0: the payer register (full admins; 2.32.0: opened from To do (2.34.0: Confirm with one tap) and from a member's page). Who pays for which
 // member: a bank account (bank and last digits), the name the bank or the slip shows, and the references it uses. Claude suggests
-// links (To do > Second admin needed > Who pays for whom); an admin confirms each, and can add a payer, change how it is recognised,
+// links (To do > Confirm with one tap > Who pays for whom); an admin confirms each, and can add a payer, change how it is recognised,
 // add a member to it or take one off (asked twice, with a reason).
 // Also the extra-time settings, on Society settings (super admins, super.js). 2.32.0: the one-off payer register backfill button
 // is gone (it was run once, on 19 Dec 2026); its server action stays for one more release.
@@ -88,7 +88,7 @@ function paint() {
 export function extraTimeHtml() {
   if (!superAdmin()) return '';
   const x = (S.soc && S.soc.extraTime) || {}, on = x.on !== false, max = Number(x.maxDays) || 3;
-  return `<div class="card"><h2>Extra time</h2><p>A full admin can give a member extra days on one open contribution, before its due time, once per contribution, with a reason; a different full admin confirms it. No hold for it during the extra days.</p>
+  return `<div class="card"><h2>Extra time</h2><p>A full admin can give a member extra days on one open contribution, before its due time, once per contribution, with a reason. It is given at once (since 2.34.0). No hold for it during the extra days.</p>
     <label for="t-xon">Extra time</label><select id="t-xon"><option value="1"${on ? ' selected' : ''}>On</option><option value="0"${on ? '' : ' selected'}>Off</option></select>
     <label for="t-xmax">Most extra days</label><select id="t-xmax">${[1, 2, 3, 4, 5, 6, 7].map((n) => `<option value="${n}"${n === max ? ' selected' : ''}>${n}${n === 3 ? ' (as decided)' : ''}</option>`).join('')}</select>
     <button class="btn alt" type="button" id="t-xs">Save extra-time settings</button></div>`;

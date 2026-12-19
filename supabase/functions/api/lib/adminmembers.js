@@ -8,24 +8,23 @@ import * as rules from './rules.js';
 import * as roster from './roster.js';
 import { onCall, HttpsError, fail, db, env } from './core.js';
 import * as ledger from './ledger.js';
-import { log, asAdmin, withMember } from './adminauth.js';
+import { log, asAdmin, withMember, notOwnBp } from './adminauth.js';
 import { nameLocked, protectedFix } from './adminfamily.js';
 import { openCallsOldestFirst, applyCredit } from './admincalls.js';
 import { askCellChange } from './admincells.js';
-import { askFix, registerFix } from './fixes.js';
+import { registerFix, noWaitingFix } from './fixes.js';
 
-/** 2.31.0: marking a member as left, once a second full admin approved it (adminMember op 'left' asks; fixes.js). */
-registerFix('memberLeft', {
-  label: 'Mark a member as left',
-  run: async (sid, admin, society, { bp, reason }) => {
-    await withMember(sid, bp, async (m, tx) => {
-      if (m.status === 'left') fail('Already marked as left.');
-      Object.assign(m, { status: 'left', leftAt: new Date(), leftReason: String(reason || '').slice(0, 200) });
-      log(sid, admin, 'Marked as left', `${bp}: ${reason}`, tx);
-    });
-    return { ok: true };
-  },
-});
+/** Mark a member as left, with the reason (kept on the member and in the log). */
+async function markLeft(sid, admin, bp, reason) {
+  await withMember(sid, bp, async (m, tx) => {
+    if (m.status === 'left') fail('Already marked as left.');
+    Object.assign(m, { status: 'left', leftAt: new Date(), leftReason: String(reason || '').slice(0, 200) });
+    log(sid, admin, 'Marked as left', `${bp}: ${reason}`, tx);
+  });
+  return { ok: true };
+}
+/** 2.31.0: marking a member as left once a second full admin approved it. 2.34.0: only for asks from before 2.34.0 (fixes.js). */
+registerFix('memberLeft', { label: 'Mark a member as left', run: (sid, admin, society, { bp, reason }) => markLeft(sid, admin, bp, reason) });
 
 /* ---------------- members ---------------- */
 
@@ -190,14 +189,13 @@ export const adminMember = onCall(async (req) => {
     return { ok: true, same: same.map((x) => x.bp) };
   }
   if (op === 'left') {
-    // 2.31.0 (the owner's decision of 19 Dec 2026): marking a member as left needs a second full admin (fixes.js, To do > Second
-    // admin). Nothing changes until a different full admin approves it.
+    // 2.34.0 (the owner's trim of 19 Dec 2026): one full admin marks a member as left, with the reason (the page asks twice), as
+    // before 2.31.0, when it needed a second full admin. Never their own membership, and not while an ask from before 2.34.0 waits.
     const reason = String((data || {}).reason || '').replace(/\s+/g, ' ').trim();
     if (reason.length < 3) fail('Please give a reason.');
-    const m = (await db().doc(`societies/${sid}/members/${B}`).get()).data();
-    if (!m) fail('Member not found.');
-    if (m.status === 'left') fail('Already marked as left.');
-    return askFix(sid, admin, { kind: 'memberLeft', data: { bp: B, reason: reason.slice(0, 200) }, key: B, bp: B, reason, summary: `${B}: mark as left` });
+    notOwnBp(admin, B, 'marking it as left');
+    await noWaitingFix(sid, 'memberLeft', B);
+    return markLeft(sid, admin, B, reason.slice(0, 200));
   }
   if (op === 'back') {
     // A member who left comes back with the same BP number, family list and history (decided 4 Dec). Every contribution

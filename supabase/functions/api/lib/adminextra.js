@@ -2,9 +2,11 @@
 // Extra time on a contribution (2.26.0, the owner's decision of 19 Dec 2026; the rules are in extratime.js):
 //   extraTime/{callId}_{bp}   one ask per contribution per member: { callId, bp, days, reason, status: asked | given | refused,
 //                             askedBy, askedByEmail, askedAt, decidedBy, decidedByEmail, decidedAt, until, note }
-//   members/{bp}.extra        { [callId]: { until, days, reason, askedBy, givenBy, givenByEmail, at } } once a second admin gave it
-// A full admin asks (with a reason); a DIFFERENT full admin gives or refuses it. The robot can do none of this. While it applies the
-// member is not put on hold for that contribution (rules.holdsDue, rules.memberDue); after the new time the normal hold applies.
+//   members/{bp}.extra        { [callId]: { until, days, reason, askedBy, givenBy, givenByEmail, at } } once it is given
+// 2.34.0 (the owner's trim of 19 Dec 2026): one full admin gives it at once, with a reason (the ask is kept as given, by them). Asks
+// from before 2.34.0 still waiting are given or refused by any full admin, the one who asked included. The robot can do none of
+// this. While it applies the member is not put on hold for that contribution (rules.holdsDue, rules.memberDue); after the new time
+// the normal hold applies.
 import { onCall, fail, db, HttpsError } from './core.js';
 import * as rules from './rules.js';
 import * as ledger from './ledger.js';
@@ -18,10 +20,12 @@ const row = (a) => ({ id: askId(a.callId, a.bp), callId: a.callId, bp: a.bp, day
 
 /**
  * Full admins (never the robot):
- *   { op: 'ask', bp, callId, days, reason }   ask for extra days on one open contribution (before its due time)
- *   { op: 'give' | 'refuse', id, note }        a DIFFERENT full admin decides; give writes member.extra[callId]
+ *   { op: 'ask', bp, callId, days, reason }   give extra days on one open contribution (before its due time); 2.34.0: at once,
+ *                                              by this admin (before, it waited for a different full admin)
+ *   { op: 'give' | 'refuse', id, note }        an ask from before 2.34.0: any full admin gives it (writes member.extra[callId]) or
+ *                                              refuses it
  *   { op: 'list', bp? }                        the asks waiting (and, with bp, that member's asks of any status)
- * Each ask and decision is logged.
+ * Never for the admin's own membership. Each is logged.
  */
 export const adminExtraTime = onCall(async (req) => {
   const { sid, op, bp, callId, days, reason, id, note } = req.data || {};
@@ -37,18 +41,25 @@ export const adminExtraTime = onCall(async (req) => {
     if (!/^BP-\d{4}$/.test(B)) fail('Member not found.');
     if (!/^L-\d{4,6}$/.test(C)) fail('Choose the contribution.');
     const why = clean(reason, 160), n = Number(days);
+    notOwnBp(admin, B, 'extra time for it'); // 2.29.0
     const ref = col.doc(askId(C, B));
-    const out = await db().runTransaction(async (tx) => {
-      const [m, c, before] = await Promise.all([tx.get(db().doc(`societies/${sid}/members/${B}`)), tx.get(db().doc(`societies/${sid}/calls/${C}`)), tx.get(ref)]).then((x) => x.map((d) => d.data()));
+    // 2.34.0: given at once, in one transaction with the member: the owner's limits (askBlock) checked on the member as saved.
+    const out = await withMember(sid, B, async (m, tx) => {
+      const [c, before] = await Promise.all([tx.get(db().doc(`societies/${sid}/calls/${C}`)), tx.get(ref)]).then((x) => x.map((d) => d.data()));
       const b = askBlock({ member: m, call: c ? { id: C, ...c } : null, days: n, reason: why, society, before: before || null });
       if (b) fail(b);
-      const ask = { callId: C, bp: B, days: n, reason: why, status: 'asked', askedBy: admin.name, askedByEmail: admin.email, askedAt: new Date(), until: new Date(extraUntil({ id: C, ...c }, n)),
+      const at = new Date();
+      const ask = { callId: C, bp: B, days: n, reason: why, status: 'given', askedBy: admin.name, askedByEmail: admin.email, askedAt: at,
+        decidedBy: admin.name, decidedByEmail: admin.email, decidedAt: at, oneAdmin: true,
         ...(before ? { before: { status: before.status, decidedBy: before.decidedBy || '', note: before.note || '' } } : {}) };
+      const r = extraRecord(ask, { id: C, ...c }, admin);
+      ask.until = r.until;
+      m.extra = { ...(m.extra || {}), [C]: r };
       tx.set(ref, ask);
-      log(sid, admin, 'Extra time asked', `${B} ${C}: ${n} ${n === 1 ? 'day' : 'days'}, until ${rules.saShort(rules.toMs(ask.until), true)}: ${why}. A different full admin must confirm it`, tx);
+      log(sid, admin, 'Extra time given', `${B} ${C}: ${n} ${n === 1 ? 'day' : 'days'}, no hold until ${rules.saShort(r.until.getTime(), true)}: ${why}`, tx);
       return ask;
     });
-    return { ok: true, id: askId(C, B), until: out.until };
+    return { ok: true, id: askId(C, B), status: 'given', until: out.until };
   }
   if (op === 'give' || op === 'refuse') {
     if (!/^L-\d{4,6}_BP-\d{4}$/.test(String(id || ''))) fail('Not found.');
@@ -69,12 +80,12 @@ export const adminExtraTime = onCall(async (req) => {
     const call = (await db().doc(`societies/${sid}/calls/${a0.callId}`).get()).data();
     const rec = await withMember(sid, a0.bp, async (m, tx) => {
       const a = (await tx.get(ref)).data();
-      const b = giveBlock({ ask: a, adminEmail: admin.email, member: m, call: call ? { id: a0.callId, ...call } : null, society });
+      const b = giveBlock({ ask: a, member: m, call: call ? { id: a0.callId, ...call } : null, society });
       if (b) fail(b);
       const r = extraRecord(a, { id: a0.callId, ...call }, admin);
       m.extra = { ...(m.extra || {}), [a0.callId]: r };
       tx.update(ref, { status: 'given', decidedBy: admin.name, decidedByEmail: admin.email, decidedAt: new Date(), until: r.until, note: why });
-      log(sid, admin, 'Extra time given', `${a.bp} ${a.callId}: ${a.days} ${a.days === 1 ? 'day' : 'days'}, no hold until ${rules.saShort(r.until.getTime(), true)} (asked by ${a.askedBy}: ${a.reason})`, tx);
+      log(sid, admin, 'Extra time given', `${a.bp} ${a.callId}: ${a.days} ${a.days === 1 ? 'day' : 'days'}, no hold until ${rules.saShort(r.until.getTime(), true)} (asked by ${a.askedBy}${a.askedByEmail === admin.email ? ' before 2.34.0' : ''}: ${a.reason})`, tx);
       return r;
     });
     return { ok: true, status: 'given', until: rec.until };

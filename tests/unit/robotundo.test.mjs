@@ -165,8 +165,8 @@ const pay = (no) => docs[`societies/${SID}/payments/${no}`];
 const member = (bp) => docs[`societies/${SID}/members/${bp}`];
 const logs = () => Object.entries(docs).filter(([p]) => p.startsWith(`societies/${SID}/log/`)).map(([, d]) => d);
 /**
- * 2.31.0: undoing confirmed payments (one, or Claude's copies) is asked by one full admin and approved by a different one
- * (fixes.js). Asks as asker, approves as approver, and returns what the undo answered.
+ * 2.31.0: undoing a confirmed payment is asked by one full admin and approved by a different one (fixes.js). Asks as asker,
+ * approves as approver, and returns what the undo answered. 2.34.0: Claude's copies are undone by one full admin (no second).
  */
 async function approved(fn, asker, approver, data) {
   const asked = await fn(as(asker, data));
@@ -261,7 +261,8 @@ test('the ticked list uses the same undo as one payment at a time: same payment,
   // Two copies of the same world: one undone through "Undo the robot's copies", the other with Undo on one payment.
   docs[`societies/${SID}/payments/P-0102`] = { ...pay('P-0102'), ...sugg('P-0101') };
   const reason = pay('P-0102').robotUndo.reason;
-  const r = await approved(adminUndoRobotCopies, B, OWNER, { nos: ['P-0102'] });
+  // 2.34.0: Claude's copies are undone at once by one full admin; one payment at a time still needs a second admin.
+  const r = await adminUndoRobotCopies(as(B, { nos: ['P-0102'] }));
   assert.deepStrictEqual(r.results, [{ no: 'P-0102', ok: true, bp: 'BP-0042', copyOf: 'P-0101', owes: ['L-0002'] }]);
   const batch = docs;
 
@@ -273,23 +274,25 @@ test('the ticked list uses the same undo as one payment at a time: same payment,
   // Dates differ by milliseconds; log entries have their own ids. Everything else must be the same.
   // 2.30.0: credit lines are kept as documents named after the moment they were made: compared by member and words instead.
   const named = ([p, v]) => (p.includes('/credits/') ? [`credits/${v.bp} ${v.reason}`, { ...v, id: 'ID' }] : [p, v]);
+  // 2.34.0: who undid it differs only by ", approved by Owner Person" (one at a time still needs a second admin).
+  const unApproved = (v) => String(v).replace(/, approved by Owner Person$/, '');
   // 2.31.0: the second-admin requests themselves (and their numbers) differ by what was asked; the undo they made must not.
-  const plain = (all) => JSON.parse(JSON.stringify(Object.fromEntries(Object.entries(all).filter(([p]) => !/\/(log|fixes)\/|\/private\/counters$/.test(p)).map(named)), (k, v) => (typeof v === 'string' && /^\d{4}-\d\d-\d\dT/.test(v) ? 'DATE' : v)));
+  const plain = (all) => JSON.parse(JSON.stringify(Object.fromEntries(Object.entries(all).filter(([p]) => !/\/(log|fixes)\/|\/private\/counters$/.test(p)).map(named)), (k, v) => (typeof v !== 'string' ? v : /^\d{4}-\d\d-\d\dT/.test(v) ? 'DATE' : unApproved(v))));
   assert.deepStrictEqual(plain(batch), plain(docs));
-  const undoLogs = (all) => Object.entries(all).filter(([p]) => p.includes('/log/')).map(([, l]) => [l.admin, l.email, l.via, l.action, l.details]).filter((l) => !["Undid the robot's copies", 'Asked a second admin', 'Approved a fix'].includes(l[3]));
+  const undoLogs = (all) => Object.entries(all).filter(([p]) => p.includes('/log/')).map(([, l]) => [unApproved(l.admin), l.email, l.via, l.action, l.details]).filter((l) => !["Undid the robot's copies", 'Asked a second admin', 'Approved a fix'].includes(l[3]));
   assert.deepStrictEqual(undoLogs(batch), undoLogs(docs));
 
-  // What it is: undone by Admin B (a person, not the robot), approved by the owner, as a double of P-0101, with Claude's reason;
-  // L-0002 owed again.
+  // What it is: undone by Admin B (a person, not the robot), as a double of P-0101, with Claude's reason; L-0002 owed again.
+  // (One at a time it says "approved by Owner Person" too: compared without who undid it.)
   const p = batch[`societies/${SID}/payments/P-0102`];
-  assert.deepStrictEqual([p.status, p.undoneBy, p.undoneByEmail, p.undoneReason, p.undonePair, p.undoOwes], ['undone', 'Admin B, approved by Owner Person', B, reason, 'P-0101', ['L-0002']]);
+  assert.deepStrictEqual([p.status, p.undoneBy, p.undoneByEmail, p.undoneReason, p.undonePair, p.undoOwes], ['undone', 'Admin B', B, reason, 'P-0101', ['L-0002']]);
+  assert.strictEqual(docs[`societies/${SID}/payments/P-0102`].undoneBy, 'Admin B, approved by Owner Person');
   assert.deepStrictEqual([batch[`societies/${SID}/members/BP-0042`].credit, batch[`societies/${SID}/members/BP-0042`].calls], [0, { 'L-0001': 'paid' }]);
   assert.strictEqual(batch[`societies/${SID}/ledger/pay-P-0102-undo`].amount, -75);
   assert.strictEqual(batch[`societies/${SID}/doubleChecks/P-0101+P-0102`].decision, 'undone');
   const lines = Object.entries(batch).filter(([q]) => q.includes('/log/')).map(([, l]) => l);
   assert.ok(lines.every((l) => !l.via), 'people, never the robot');
-  assert.deepStrictEqual(lines.map((l) => [l.action, l.admin, l.email]).sort(), [['Approved a fix', 'Owner Person', OWNER], ['Asked a second admin', 'Admin B', B],
-    ['Payment undone', 'Admin B, approved by Owner Person', B], ["Undid the robot's copies", 'Admin B, approved by Owner Person', B]]);
+  assert.deepStrictEqual(lines.map((l) => [l.action, l.admin, l.email]).sort(), [['Payment undone', 'Admin B', B], ["Undid the robot's copies", 'Admin B', B]]);
 });
 
 test('the dry run changes nothing and says what each member will owe again, counting two copies of one member together', async () => {
@@ -303,8 +306,8 @@ test('the dry run changes nothing and says what each member will owe again, coun
   assert.deepStrictEqual((await adminUndoPayment(as(B, { no: 'P-0203', dryRun: true }))).owes, [], 'one at a time, it looks like nothing');
   assert.deepStrictEqual([by['P-0202'].owes, by['P-0203'].owes, by['P-0203'].credit], [[], ['L-0002'], 0]);
   assert.deepStrictEqual([by['P-0301'].ok, by['P-0301'].error], [false, 'P-0301 paid the joining fee. Undo it by hand.']);
-  // The real press, once approved, leaves the same as the dry run said.
-  const real = await approved(adminUndoRobotCopies, B, OWNER, { nos: ['P-0202', 'P-0203'] });
+  // The real press (2.34.0: at once, by one full admin) leaves the same as the dry run said.
+  const real = await adminUndoRobotCopies(as(B, { nos: ['P-0202', 'P-0203'] }));
   assert.deepStrictEqual(real.results.map((x) => [x.no, x.ok, x.owes]), [['P-0202', true, []], ['P-0203', true, ['L-0002']]]);
   assert.deepStrictEqual([member('BP-0043').credit, member('BP-0043').calls], [0, { 'L-0001': 'paid' }]);
 });
@@ -321,17 +324,14 @@ test('one payment that cannot be undone does not stop the others; each is report
     ['P-0202', true, []],
   ], 'each number once, in the order ticked');
   assert.deepStrictEqual([r.done, r.failed], [['P-0102', 'P-0202'], ['P-0301', 'P-0203', 'P-0999']]);
-  // 2.31.0: only the two that can be undone are sent to a second admin; nothing is undone until a different full admin approves.
-  assert.ok(r.waiting);
-  assert.deepStrictEqual(docs[`societies/${SID}/fixes/${r.no}`].data, { nos: ['P-0102', 'P-0202'] });
-  assert.deepStrictEqual(['P-0102', 'P-0202'].map((n) => pay(n).status), ['confirmed', 'confirmed'], 'asked, not undone');
-  const ok = (await adminFixDecide(as(OWNER, { no: r.no, decision: 'confirmed' }))).result;
-  assert.deepStrictEqual([ok.done, ok.failed], [['P-0102', 'P-0202'], []]);
+  // 2.34.0: undone at once by one full admin (2.31.0 sent them to a second admin); nothing waits in To do.
+  assert.ok(!r.waiting);
+  assert.deepStrictEqual(Object.keys(docs).filter((p) => p.includes('/fixes/')), [], 'nothing asked of a second admin');
   assert.deepStrictEqual(['P-0102', 'P-0202', 'P-0301', 'P-0203'].map((n) => pay(n).status), ['undone', 'undone', 'confirmed', 'confirmed']);
   assert.strictEqual(member('BP-0044').regFee.status, 'paid', 'the one that failed left its member as it was');
   const sum = logs().find((l) => l.action === "Undid the robot's copies");
-  assert.strictEqual(sum.details, '2 of 2 undone: P-0102, P-0202');
-  // Pressed again: the ones already undone are reported, not asked or undone twice.
+  assert.strictEqual(sum.details, '2 of 5 undone: P-0102, P-0202 · not undone: P-0301, P-0203, P-0999');
+  // Pressed again: the ones already undone are reported, not undone twice.
   const again = await adminUndoRobotCopies(as(B, { nos: ['P-0102'] }));
   assert.deepStrictEqual([again.results, again.waiting], [[{ no: 'P-0102', ok: false, error: 'P-0102 is already undone.' }], false]);
 });
@@ -379,7 +379,7 @@ test('2.22.2: a contribution the payment put nothing towards does not stop the u
   const list = await adminUndoRobotCopies(as(B, { nos: ['P-0501'], dryRun: true }));
   assert.deepStrictEqual(list.results.map((x) => [x.no, x.ok, x.owes, x.copyOf]), [['P-0501', true, ['L-0003'], 'P-0500']]);
   // Undo the robot's copy: undone, L-0003 owed again; L-0004 is not marked owed or paid and the hold stays.
-  const r = await approved(adminUndoRobotCopies, OWNER, B, { nos: ['P-0501'] });
+  const r = await adminUndoRobotCopies(as(OWNER, { nos: ['P-0501'] }));
   assert.deepStrictEqual(r.results, [{ no: 'P-0501', ok: true, bp: 'BP-0045', copyOf: 'P-0500', owes: ['L-0003'] }]);
   const m = member('BP-0045');
   assert.deepStrictEqual([m.calls, m.credit, m.onHold, m.part], [{ 'L-0001': 'paid' }, 0, hold, undefined]);
@@ -443,7 +443,7 @@ test('an admin dismisses a suggestion without undoing it; it leaves the list and
   await assert.rejects(adminRobotUndoDismiss(as(B, { no: 'P-0101' })), /no suggestion to dismiss/);
 });
 
-test('2.31.0: a second full admin approves undoing Claude\'s copies (replacing 2.22.1\'s one admin); the robot never can', async () => {
+test('2.34.0: one full admin undoes Claude\'s copies at once (2.31.0 needed a second); the robot never can', async () => {
   for (const [no, of] of [['P-0102', 'P-0101'], ['P-0202', 'P-0201']]) docs[`societies/${SID}/payments/${no}`] = { ...pay(no), ...sugg(of) };
   assert.strictEqual(pay('P-0102').robotUndo.byEmail, OWNER, 'suggested for the owner, kept for the record');
   const before = structuredClone(docs);
@@ -453,28 +453,49 @@ test('2.31.0: a second full admin approves undoing Claude\'s copies (replacing 2
   }
   const money = (all) => Object.fromEntries(Object.entries(all).filter(([p]) => /\/(payments|members|ledger|doubleChecks|log)\//.test(p)));
   assert.deepStrictEqual(money(docs), money(before), 'the robot changed nothing');
-  // The owner sees what each would change, then asks; nothing changes until Admin B approves. The owner cannot approve it.
+  // The owner sees what each would change, then undoes them: at once, by the owner alone, nothing sent to a second admin.
   const dry = await adminUndoRobotCopies(as(OWNER, { nos: ['P-0102', 'P-0202'], dryRun: true }));
   assert.deepStrictEqual(dry.results.map((r) => [r.no, r.ok, r.copyOf]), [['P-0102', true, 'P-0101'], ['P-0202', true, 'P-0201']]);
   assert.deepStrictEqual(money(docs), money(before), 'the dry run saves nothing');
-  const asked = await adminUndoRobotCopies(as(OWNER, { nos: ['P-0102', 'P-0202'] }));
-  assert.deepStrictEqual(['P-0102', 'P-0202'].map((n) => pay(n).status), ['confirmed', 'confirmed']);
-  await assert.rejects(adminFixDecide(as(OWNER, { no: asked.no, decision: 'confirmed' })), /You asked for this yourself/);
-  assert.match((await call('adminFixDecide', { no: asked.no, decision: 'confirmed' })).body.error.message, /Claude \(the robot\) cannot do this/);
-  const ok = (await adminFixDecide(as(B, { no: asked.no, decision: 'confirmed' }))).result;
-  assert.deepStrictEqual([ok.done, ok.failed], [['P-0102', 'P-0202'], []]);
-  assert.deepStrictEqual([pay('P-0102').undoneBy, pay('P-0102').undoneByEmail, pay('P-0202').undoneBy], ['Owner Person, approved by Admin B', OWNER, 'Owner Person, approved by Admin B']);
+  const ok = await adminUndoRobotCopies(as(OWNER, { nos: ['P-0102', 'P-0202'] }));
+  assert.deepStrictEqual([ok.done, ok.failed, !!ok.waiting], [['P-0102', 'P-0202'], [], false]);
+  assert.deepStrictEqual(Object.keys(docs).filter((p) => p.includes('/fixes/')), [], 'nothing waits in To do');
+  assert.deepStrictEqual([pay('P-0102').undoneBy, pay('P-0102').undoneByEmail, pay('P-0202').undoneBy], ['Owner Person', OWNER, 'Owner Person']);
   assert.ok(logs().filter((l) => l.action === 'Payment undone').every((l) => l.email === OWNER && !l.via), 'the owner is the actor, not the robot');
   // An older suggestion kept without byEmail: the same.
   docs[`societies/${SID}/payments/P-0203`] = { ...pay('P-0203'), ...sugg('P-0201') };
   delete docs[`societies/${SID}/payments/P-0203`].robotUndo.byEmail;
   docs[`societies/${SID}/payments/P-0201`].status = 'confirmed';
-  assert.deepStrictEqual((await approved(adminUndoRobotCopies, OWNER, B, { nos: ['P-0203'] })).done, ['P-0203']);
+  assert.deepStrictEqual((await adminUndoRobotCopies(as(B, { nos: ['P-0203'] }))).done, ['P-0203']);
 });
 
-test('a full admin who sent a suggestion themselves may ask for it; a different full admin approves (2.31.0)', async () => {
+test('2.34.0: a full admin never undoes a copy on their own membership; it is reported and the others are undone', async () => {
+  docs[`societies/${SID}/payments/P-0102`] = { ...pay('P-0102'), ...sugg('P-0101') };
+  docs[`societies/${SID}/payments/P-0202`] = { ...pay('P-0202'), ...sugg('P-0201') };
+  docs[`societies/${SID}/admins/${B}`] = { ...docs[`societies/${SID}/admins/${B}`], bp: 'BP-0042' };
+  const r = await adminUndoRobotCopies(as(B, { nos: ['P-0102', 'P-0202'] }));
+  assert.deepStrictEqual([r.done, r.failed], [['P-0202'], ['P-0102']]);
+  assert.match(r.results[0].error, /own membership/);
+  assert.deepStrictEqual([pay('P-0102').status, pay('P-0202').status], ['confirmed', 'undone']);
+});
+
+test('2.34.0: an undo of Claude\'s copies asked before 2.34.0 is approved by any full admin, the asker included; until then the list waits for it', async () => {
+  docs[`societies/${SID}/payments/P-0102`] = { ...pay('P-0102'), ...sugg('P-0101') };
+  docs[`societies/${SID}/fixes/F-0001`] = { no: 'F-0001', kind: 'undoCopies', label: "Undo the robot's copies", data: { nos: ['P-0102'] }, key: 'undoCopies:P-0102',
+    summary: 'P-0102', reason: 'Same bank line as P-0101', status: 'to-check', askedBy: 'Admin B', askedByEmail: B, askedSuper: false, at: new Date() };
+  // Not undone twice: pressing Undo on the list points at the one waiting.
+  await assert.rejects(adminUndoRobotCopies(as(OWNER, { nos: ['P-0102'] })), /already waiting in To do \(F-0001\)/);
+  assert.strictEqual(pay('P-0102').status, 'confirmed');
+  // The admin who asked approves it themselves now; it is theirs alone (no "approved by").
+  const ok = (await adminFixDecide(as(B, { no: 'F-0001', decision: 'confirmed' }))).result;
+  assert.deepStrictEqual(ok.done, ['P-0102']);
+  assert.deepStrictEqual([pay('P-0102').status, pay('P-0102').undoneBy, docs[`societies/${SID}/fixes/F-0001`].status], ['undone', 'Admin B', 'done']);
+  assert.match((await call('adminFixDecide', { no: 'F-0001', decision: 'confirmed' })).body.error.message, /Claude \(the robot\) cannot do this/);
+});
+
+test('a full admin who sent a suggestion themselves may undo it (2.34.0: at once, by one full admin)', async () => {
   await adminRobotSuggestUndo(as(B, { no: 'P-0102', copyOf: 'P-0101', line: LINE, reason: 'Same bank line as P-0101' }));
   assert.deepStrictEqual([pay('P-0102').robotUndo.robot, pay('P-0102').robotUndo.byEmail], [false, B]);
-  assert.deepStrictEqual((await approved(adminUndoRobotCopies, B, OWNER, { nos: ['P-0102'] })).done, ['P-0102']);
-  assert.deepStrictEqual([pay('P-0102').status, pay('P-0102').undoneBy], ['undone', 'Admin B, approved by Owner Person']);
+  assert.deepStrictEqual((await adminUndoRobotCopies(as(B, { nos: ['P-0102'] }))).done, ['P-0102']);
+  assert.deepStrictEqual([pay('P-0102').status, pay('P-0102').undoneBy], ['undone', 'Admin B']);
 });

@@ -120,7 +120,7 @@ function start() { S.navOn = 'todo'; trackView(S.sid, 'a', 'todo'); return todoV
  * with nothing to show is left out. 2.10.0: Add a member is in Find, Listed twice in To do (Possible doubles), the Monthly report in
  * the Money ledger ("By month") and Bank deposits under the bank statement check in Money.
  * 2.32.0: This week (the summary, the admins' work and, for the owner, More numbers: was Insights) and Society settings (the
- * waiting period and extra time) are in Super admin; Payers is in To do > Check these and on each member's page.
+ * waiting period and extra time) are in Super admin; Payers is in To do > Confirm with one tap (2.34.0) and on each member's page.
  */
 const MORE = [
   ['Help and records', [['how', 'How-to videos', 'all'], ['log', 'Activity log', 'all']]],

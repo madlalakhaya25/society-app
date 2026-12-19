@@ -17,6 +17,7 @@ import { planHtml, sourceText } from './record.js';
 import { S, $, full, superAdmin } from './state.js';
 import { icon } from './ui.js';
 import { payerCheckLine } from './flags.js';
+import { needsSecond, tapTwice } from './adminnav.js';
 import { run, toast, loadTodo, runBg, sameSlipMsg, kv, collectedNow, twoStep, sentToSecond } from './shell.js';
 import { renderTodo, swipe, updateTitle, todoView } from './todo.js';
 import { callsView } from './calls.js';
@@ -389,11 +390,14 @@ export async function loadThumbs() {
   };
   await Promise.all([worker(), worker(), worker()]);
 }
-/** A credit change waiting for a second full admin (adminCreditDecide). */
+/**
+ * A credit change asked before 2.34.0, still waiting (adminCreditDecide). 2.34.0 (the owner's trim of 19 Dec 2026): any full admin
+ * confirms it with one tap, the one who asked included; new credit changes are made at once by one full admin (members.js).
+ */
 export function creditCard(x, i) {
-  const mine = x.recordedByEmail === S.me.email;
   return `<div class="card"><h2 style="margin-top:0">${esc(x.bp)} · ${esc(x.member || '')}</h2>${kv([['Change', `${x.amount < 0 ? 'Take off' : 'Add'} ${R(Math.abs(x.amount))}`], ['Why', x.reason], ...(x.ref ? [['Payment', x.ref]] : []), ['Asked by', `${x.recordedBy} · ${fmtWhen(x.at)}`]])}
-    ${mine ? '<p class="muted">You asked for this. A different full admin must confirm it.</p>' : `<button class="btn" type="button" data-credit="${i}" data-ok="1">Confirm</button><button class="btn alt" type="button" data-credit="${i}" data-ok="0">Not accepted</button>`}</div>`;
+    <p class="muted">Asked before this update. One full admin is enough now: check it, then confirm.</p>
+    <button class="btn" type="button" data-credit="${i}" data-ok="1">Confirm</button><button class="btn alt" type="button" data-credit="${i}" data-ok="0">Not accepted</button></div>`;
 }
 export function decideCredit(i, ok) {
   const x = S.todo.credits[i]; if (!x) return;
@@ -424,24 +428,30 @@ export function decideCell(i, ok) {
   }, (e) => toast(e.message, 'err'));
 }
 /**
- * 2.31.0: a fix asked by one full admin, waiting for a different full admin (adminFixDecide): undoing a confirmed payment (or
- * Claude's copies), a paid date, a bank line, a proof, the day a person was asked for, the start of the waiting period, marking a
- * member as left, closing a contribution with removals, or paying a family more than the bank has shown. The card shows what it
- * does in numbers (the summary), why, and who asked; the admin who asked sees that a different admin must approve it.
+ * 2.31.0: a fix asked by one full admin, waiting for a different full admin (adminFixDecide). 2.34.0 (the owner's trim of 19 Dec
+ * 2026): only undoing a confirmed payment, paying a family more than the bank has shown, moving a bank line, the day a person was
+ * asked for and the start of the waiting period still need a different full admin (adminnav.js needsSecond); a fix of another kind
+ * asked before 2.34.0 (Claude's copies, a paid date, a proof, marking a member as left, closing with removals) any full admin
+ * approves, the one who asked included. The card shows what it does in numbers (the summary), why, and who asked.
  */
 export function fixCard(x, i) {
   if (x.done) return `<div class="card"><h2 style="margin-top:0">${esc(x.no)} · ${esc(x.label || '')}</h2><p class="msg ok">${x.done === 'confirmed' ? 'Approved and done.' : 'Not accepted. Nothing was changed.'}</p>${x.doneNote ? `<p class="muted">${esc(x.doneNote)}</p>` : ''}</div>`;
-  const mine = String(x.askedByEmail || '').toLowerCase() === String(S.me.email || '').toLowerCase();
+  const two = needsSecond(x);
+  const mine = two && String(x.askedByEmail || '').toLowerCase() === String(S.me.email || '').toLowerCase();
   const tried = x.lastTry && x.lastTry.error ? `<p class="msg err">Last try by ${esc(x.lastTry.by || 'an admin')}: ${esc(x.lastTry.error)} Nothing was changed. If it cannot be made any more, choose Not accepted.</p>` : '';
   return `<div class="card"><h2 style="margin-top:0">${esc(x.no)} · ${esc(x.label || '')}</h2>${kv([['What', x.summary || ''], ['Why', x.reason || ''], ['Asked by', `${x.askedBy || ''} · ${fmtWhen(x.at)}`]])}
-    <p class="muted">Check it against the records before you approve. Nothing has changed yet; both names are kept in the log.</p>${tried}
+    <p class="muted">${two ? 'Check it against the records before you approve. Nothing has changed yet; both names are kept in the log.' : 'Asked before this update. One full admin is enough now: check it against the records, then approve. Nothing has changed yet.'}</p>${tried}
     ${mine ? '<p class="muted">You asked for this. A different full admin must approve it.</p>' : `<button class="btn" type="button" data-fix="${i}" data-ok="1">Approve</button><button class="btn alt" type="button" data-fix="${i}" data-ok="0">Not accepted</button>`}</div>`;
 }
-/** Approve (tap twice: it is done at once, as the asker's own action) or Not accepted (with why). */
+/**
+ * Approve (tap twice: it is done at once, as the asker's own action) or Not accepted (with why). 2.34.0: a paid date or a proof
+ * asked before 2.34.0 is one tap (adminnav.js tapTwice).
+ */
 export async function decideFix(i, ok, btn) {
   const x = (S.todo.fixes || [])[i]; if (!x || x.done) return;
-  if (ok && btn) return twoStep(btn, () => sendFix(x, true, ''));
-  const note = ok ? '' : await askText(`${x.no}: not accepted?`, { label: 'Why? (the admin who asked sees this)', ok: 'Not accepted', danger: true });
+  if (ok && btn && tapTwice(x)) return twoStep(btn, () => sendFix(x, true, ''));
+  if (ok) return sendFix(x, true, '');
+  const note = await askText(`${x.no}: not accepted?`, { label: 'Why? (the admin who asked sees this)', ok: 'Not accepted', danger: true });
   if (note == null) return;
   if (!ok && note.trim().length < 3) return toast('Say why it is not accepted.');
   return sendFix(x, ok, note);

@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
-// 2.26.0 against the local stack: extra time needs two different full admins and stops the hold until the new time; the payer
+// 2.26.0 against the local stack: extra time stops the hold until the new time (2.34.0: given at once by one full admin; it needed
+// two different full admins before); the payer
 // register backfill (super admin) suggests only, and one full admin confirms; This week and the To do lists answer full admins.
 // All data is made up.
 import test from 'node:test';
@@ -31,13 +32,14 @@ test.before(async () => {
   await signIn(A, EMAIL.a); await signIn(B, EMAIL.b);
 });
 
-test('extra time: asked by one full admin, refused to the same admin, given by a different one; kept on the member', async () => {
-  await A.call('adminExtraTime', { sid: SID, op: 'ask', bp: 'BP-0001', callId: 'L-0001', days: 2, reason: 'Paid on Friday when she gets paid' });
-  assert.match(await errOf(A.call('adminExtraTime', { sid: SID, op: 'give', id: 'L-0001_BP-0001' })), /different full admin/);
-  assert.match(await errOf(A.call('adminExtraTime', { sid: SID, op: 'ask', bp: 'BP-0001', callId: 'L-0001', days: 4, reason: 'Four days please' })), /already waiting|Choose 1 to 3/);
-  await B.call('adminExtraTime', { sid: SID, op: 'give', id: 'L-0001_BP-0001' });
+test('2.34.0: extra time is given at once by one full admin, within the limits; once per contribution; kept on the member', async () => {
+  assert.match(await errOf(A.call('adminExtraTime', { sid: SID, op: 'ask', bp: 'BP-0001', callId: 'L-0001', days: 4, reason: 'Four days please' })), /Choose 1 to 3/);
+  const r = await A.call('adminExtraTime', { sid: SID, op: 'ask', bp: 'BP-0001', callId: 'L-0001', days: 2, reason: 'Paid on Friday when she gets paid' });
+  assert.strictEqual(r.status, 'given');
   const m = await readDoc(`${S}/members/BP-0001`);
-  assert.deepStrictEqual([m.extra['L-0001'].days, m.extra['L-0001'].givenBy], [2, 'Admin B']);
+  assert.deepStrictEqual([m.extra['L-0001'].days, m.extra['L-0001'].givenBy], [2, 'Admin A']);
+  const ask = await readDoc(`${S}/extraTime/L-0001_BP-0001`);
+  assert.deepStrictEqual([ask.status, ask.askedByEmail, ask.decidedByEmail, ask.oneAdmin], ['given', EMAIL.a, EMAIL.a, true]);
   assert.match(await errOf(B.call('adminExtraTime', { sid: SID, op: 'ask', bp: 'BP-0001', callId: 'L-0001', days: 1, reason: 'One more day please' })), /once per contribution/);
 });
 
@@ -59,5 +61,6 @@ test('This week and the To do lists answer a full admin', async () => {
   assert.strictEqual(w.days.length, 7);
   assert.match(w.text, /this week/);
   const more = await A.call('adminTodoMore', { sid: SID });
-  assert.ok(Array.isArray(more.remind) && Array.isArray(more.extra) && Array.isArray(more.payerLinks) && Array.isArray(more.flags));
+  assert.ok(Array.isArray(more.remind) && Array.isArray(more.extra) && Array.isArray(more.payerLinks));
+  assert.ok(!('flags' in more), '2.34.0: warnings are not in To do any more');
 });

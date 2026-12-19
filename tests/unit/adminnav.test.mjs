@@ -4,7 +4,8 @@
 import test from 'node:test';
 import assert from 'node:assert';
 import { readFileSync } from 'node:fs';
-import { moved, NAV_GROUP, todoRows, waitingCount, nextList, byMonth, findCounts, FIN_LISTS, todoTab, partsOf, toPayCount, TODO_ROWS } from '../../web/admin/adminnav.js';
+import { moved, NAV_GROUP, todoRows, waitingCount, nextList, byMonth, findCounts, FIN_LISTS, todoTab, partsOf, toPayCount, TODO_ROWS, TWO_ADMIN_FIXES, needsSecond, tapTwice } from '../../web/admin/adminnav.js';
+import * as fixes from '../../supabase/functions/api/lib/fixes.js';
 
 const FULL = { full: true, owner: false }, OWNER = { full: true, owner: true, super: true }, LIMITED = { full: false, owner: false };
 
@@ -49,24 +50,30 @@ test('limited admins are never sent to a money screen by an old link', () => {
 
 test('2.32.0: the old To do list names open their group at that part, so old links and Back keep working', () => {
   const at = (name) => moved('todo', FULL, name);
-  assert.deepStrictEqual(at('credits'), { v: 'todo', tab: 'second', at: 'credits' });
+  // 2.34.0: what one full admin confirms is in Confirm with one tap; only fixes and cellphone numbers stay in Needs a second admin.
+  assert.deepStrictEqual(at('credits'), { v: 'todo', tab: 'confirm', at: 'credits' });
   assert.deepStrictEqual(at('cells'), { v: 'todo', tab: 'second', at: 'cells' });
   assert.deepStrictEqual(at('fixes'), { v: 'todo', tab: 'second', at: 'fixes' });
-  assert.deepStrictEqual(at('extra'), { v: 'todo', tab: 'second', at: 'extra' });
-  assert.deepStrictEqual(at('payerlinks'), { v: 'todo', tab: 'second', at: 'payerlinks' });
-  assert.deepStrictEqual(at('flags'), { v: 'todo', tab: 'check', at: 'flags' });
-  assert.deepStrictEqual(at('onward'), { v: 'todo', tab: 'check', at: 'onward' });
+  assert.deepStrictEqual(at('extra'), { v: 'todo', tab: 'confirm', at: 'extra' });
+  assert.deepStrictEqual(at('payerlinks'), { v: 'todo', tab: 'confirm', at: 'payerlinks' });
+  assert.deepStrictEqual(at('oldfixes'), { v: 'todo', tab: 'confirm', at: 'oldfixes' });
+  // 2.34.0: Check these is gone. Family payment proof is under Support requests; a link to Claude's warnings opens the rows.
+  assert.deepStrictEqual(at('onward'), { v: 'todo', tab: 'requests', at: 'onward' });
+  assert.deepStrictEqual(at('flags'), { v: 'todo', tab: '' });
+  assert.deepStrictEqual(at('check'), { v: 'todo', tab: '' });
   assert.deepStrictEqual(at('copies'), { v: 'todo', tab: 'payments', at: 'copies' });
   assert.deepStrictEqual(at('phone'), { v: 'todo', tab: 'requests', at: 'phone' });
-  for (const g of ['payments', 'approvals', 'requests', 'second', 'doubles', 'check', 'codes', 'remind']) assert.deepStrictEqual(at(g), { v: 'todo', tab: g }, g);
+  for (const g of ['payments', 'approvals', 'requests', 'second', 'confirm', 'doubles', 'codes', 'remind']) assert.deepStrictEqual(at(g), { v: 'todo', tab: g }, g);
   assert.deepStrictEqual(at('notseen'), { v: 'todo', tab: '' }, 'a list that is gone opens the rows');
   assert.deepStrictEqual(todoTab('dups'), { tab: '' });
   assert.deepStrictEqual(moved('todo', FULL), { v: 'todo' }, 'no list: the rows');
   // Every part belongs to one of the 8 groups, and every group has its own part first or only named ones.
   assert.strictEqual(TODO_ROWS.length, 8);
   for (const [g] of TODO_ROWS) assert.ok(partsOf(g).length >= 1, g);
-  assert.deepStrictEqual(partsOf('second').map(([p]) => p), ['fixes', 'credits', 'cells', 'extra', 'payerlinks']);
-  assert.deepStrictEqual(partsOf('requests').map(([p]) => p), ['phone', 'requests'], 'Phone the family first');
+  assert.deepStrictEqual(partsOf('second').map(([p]) => p), ['fixes', 'cells']);
+  assert.deepStrictEqual(partsOf('confirm').map(([p]) => p), ['payerlinks', 'oldfixes', 'credits', 'extra']);
+  assert.deepStrictEqual(partsOf('requests').map(([p]) => p), ['phone', 'requests', 'onward'], 'Phone the family first, family payment proof last');
+  assert.ok(!partsOf('check').length && !TODO_ROWS.some((r) => r[0] === 'check'), '2.34.0: no Check these');
 });
 
 test('2.32.0: Families to pay (approved support requests) is counted for Money, not in To do', () => {
@@ -96,7 +103,7 @@ const extra = { alerts: { notSeen: [{ no: 'P-0009' }], notSeenBy: [{ name: 'Admi
 test('To do rows: counts, the grey line, and the order they are worked', () => {
   const rows = todoRows(todo, extra, true);
   const n = Object.fromEntries(rows.map((r) => [r.key, r.n]));
-  assert.deepStrictEqual(n, { payments: 3, approvals: 1, requests: 1, second: 0, doubles: 4, check: 0, codes: 1, remind: 0 });
+  assert.deepStrictEqual(n, { payments: 3, approvals: 1, requests: 1, second: 0, confirm: 0, doubles: 4, codes: 1, remind: 0 });
   assert.strictEqual(rows[0].sub, '2 already seen in the bank');
   assert.strictEqual(waitingCount(rows), 10, 'an old server answer with notSeen adds nothing (2.11.2)');
   assert.strictEqual(nextList(rows), 'payments', 'Start with the next one: the first row with something waiting');
@@ -114,33 +121,43 @@ test('2.11.2: confirmed payments are not a "Not found in the bank" row (the bank
   const rows = todoRows(todo, extra, true);
   assert.ok(rows.every((r) => r.key !== 'notseen' && !/found in the bank/i.test(r.label)), 'no Not found in the bank row');
   assert.ok(!FIN_LISTS.includes('notseen'));
-  assert.deepStrictEqual(rows.map((r) => r.key), ['payments', 'approvals', 'requests', 'second', 'doubles', 'check', 'codes', 'remind'], '2.32.0: 15 rows became 8 groups');
-  assert.deepStrictEqual(rows.map((r) => r.label), ['Payments to check', 'Family changes', 'Support requests', 'Second admin needed', 'Possible doubles', 'Check these', 'Sign-in links to send', 'Remind today']);
+  assert.deepStrictEqual(rows.map((r) => r.key), ['payments', 'approvals', 'requests', 'second', 'confirm', 'doubles', 'codes', 'remind'], '2.32.0: 15 rows became 8 groups (2.34.0: Confirm with one tap, no Check these)');
+  assert.deepStrictEqual(rows.map((r) => r.label), ['Payments to check', 'Family changes', 'Support requests', 'Needs a second admin', 'Confirm with one tap', 'Possible doubles', 'Sign-in links to send', 'Remind today']);
 });
 
 test('2.32.0: a request on a name hold is in Support requests and in Phone the family, and is counted once', () => {
   const t = { requests: [{ no: 'C-0001', status: 'pending', nameHold: { by: 'x' } }, { no: 'C-0002', status: 'pending' }], phone: [{ no: 'C-0001' }, { no: 'C-0003' }] };
   const req = todoRows(t, null, false).find((r) => r.key === 'requests');
-  assert.deepStrictEqual([req.n, req.hold, req.parts], [3, 1, { phone: 2, requests: 2 }], 'C-0001, C-0002 and C-0003');
+  assert.deepStrictEqual([req.n, req.hold, req.parts], [3, 1, { phone: 2, requests: 2, onward: 0 }], 'C-0001, C-0002 and C-0003');
 });
 
-test('2.29.0: Cellphone changes are for full admins (2.32.0: in Second admin needed); a change I asked for myself is not mine to confirm', () => {
-  assert.ok(FIN_LISTS.includes('second'), 'limited admins never see it (2.32.0: in Second admin needed)');
+test('2.34.0: family payment proof is counted under Support requests (full admins), with a grey line', () => {
+  const alerts = { onward: [{ no: 'C-0005', via: 'Admin Two', paidAt: '2026-11-21' }] };
+  const req = todoRows({ requests: [{ no: 'C-0002', status: 'pending' }] }, { alerts }, true).find((r) => r.key === 'requests');
+  assert.deepStrictEqual([req.n, req.parts.onward, req.sub], [2, 1, 'Death reports to check, and families to phone · Family payment proof 1']);
+  assert.strictEqual(todoRows({ requests: [{ no: 'C-0002', status: 'pending' }] }, { alerts }, false).find((r) => r.key === 'requests').n, 1, 'limited admins: the alerts are for full admins');
+});
+
+test('2.29.0: Cellphone changes are for full admins (2.34.0: in Needs a second admin); a change I asked for myself is not mine to confirm', () => {
+  assert.ok(FIN_LISTS.includes('second'), 'limited admins never see it (2.34.0: in Needs a second admin)');
   const cells = [{ no: 'N-0001', askedByEmail: 'me@example.org' }, { no: 'N-0002', askedByEmail: 'other@example.org' }, { no: 'N-0003', askedByEmail: 'other@example.org', done: 'confirmed' }];
   const second = todoRows({ cells }, null, true, 'me@example.org').find((r) => r.key === 'second');
   assert.deepStrictEqual([second.n, second.parts.cells, second.sub], [1, 1, 'Cellphone changes 1']);
   assert.ok(!todoRows({ cells }, null, false, 'me@example.org').some((r) => r.key === 'second'));
 });
 
-test('2.26.0: Remind today, Extra time, Payer links and Flags count from adminTodoMore; extra time I asked myself is not mine to confirm', () => {
+test('2.26.0: Remind today, Extra time and Payer links count from adminTodoMore (2.34.0: extra time asked before 2.34.0 counts for every full admin; flags never count)', () => {
   const more = { remind: [{ bp: 'BP-0001', reminded: false }, { bp: 'BP-0002', reminded: true }], extra: [{ askedByEmail: 'me@example.org' }, { askedByEmail: 'other@example.org' }],
     payerLinks: [{ key: 'pl1' }], flags: [{ status: 'open' }, { status: 'kept' }, { status: 'open' }] };
   const rows = todoRows({}, { more }, true, 'me@example.org'), r = (k) => rows.find((x) => x.key === k);
-  assert.deepStrictEqual([r('remind').n, r('second').parts.extra, r('second').parts.payerlinks, r('check').parts.flags], [1, 1, 1, 2]);
-  assert.deepStrictEqual([r('second').n, r('check').n], [2, 2]);
-  assert.strictEqual(r('second').sub, 'Extra days to confirm 1 · Who pays for whom 1');
+  assert.deepStrictEqual([r('remind').n, r('confirm').parts.extra, r('confirm').parts.payerlinks], [1, 2, 1], 'my own ask from before 2.34.0 is mine to confirm too');
+  assert.deepStrictEqual([r('second').n, r('confirm').n], [0, 3]);
+  assert.strictEqual(r('confirm').sub, 'Who pays for whom 1 · Extra days asked before this update 2');
+  // 2.34.0: Claude's warnings feed no To do count, even when an old server still sends them.
+  assert.ok(rows.every((x) => !('flags' in x.parts)), 'no part counts flags');
+  assert.strictEqual(waitingCount(rows), 4, 'remind 1 + extra 2 + payer link 1; the 3 flags add nothing');
   const lim = todoRows({}, { more }, false, 'me@example.org').map((x) => x.key);
-  assert.ok(!lim.includes('remind') && !lim.includes('second') && !lim.includes('check'), 'limited admins: none of these');
+  assert.ok(!lim.includes('remind') && !lim.includes('second') && !lim.includes('confirm'), 'limited admins: none of these');
 });
 
 test('limited admins get no money rows, and their doubles are only people listed twice', () => {
@@ -227,13 +244,34 @@ test('support requests are grouped by status, work first', async () => {
 });
 
 test('2.31.0: Second admin is a row for full admins; a fix I asked for myself, or one already done, is not counted', () => {
-  const fixes = [{ no: 'F-0001', askedByEmail: 'a@example.test' }, { no: 'F-0002', askedByEmail: 'B@example.test' }, { no: 'F-0003', askedByEmail: 'b@example.test', done: true }];
+  const fixes = [{ no: 'F-0001', kind: 'undoPayment', askedByEmail: 'a@example.test' }, { no: 'F-0002', kind: 'moveLine', askedByEmail: 'B@example.test' }, { no: 'F-0003', kind: 'waitFrom', askedByEmail: 'b@example.test', done: true }];
   const n = (me) => todoRows({ fixes }, null, true, me).find((r) => r.key === 'second').parts.fixes;
   assert.strictEqual(n('a@example.test'), 1, 'my own ask is for a different admin');
   assert.strictEqual(n('c@example.test'), 2);
   assert.ok(!todoRows({ fixes }, null, false, 'c@example.test').some((r) => r.key === 'second'), 'limited admins cannot approve fixes: no row');
   assert.strictEqual(nextList(todoRows({ fixes }, null, true, 'c@example.test'), 'requests'), 'second');
-  // 2.32.0: money paid ahead (credit changes) I asked for myself is for a different full admin too.
-  const credits = [{ no: 'K-0001', recordedByEmail: 'a@example.test' }, { no: 'K-0002', recordedByEmail: 'b@example.test' }];
-  assert.strictEqual(todoRows({ credits }, null, true, 'a@example.test').find((r) => r.key === 'second').parts.credits, 1);
+});
+
+test('2.34.0: Needs a second admin has only the five kinds; what was asked before 2.34.0 that now needs one admin is for everyone, the asker too', () => {
+  // The same list on the admin site and on the server.
+  assert.deepStrictEqual([...TWO_ADMIN_FIXES], [...fixes.TWO_ADMIN_FIXES]);
+  assert.deepStrictEqual([...TWO_ADMIN_FIXES].sort(), ['askedDay', 'moveLine', 'overBanked', 'undoPayment', 'waitFrom']);
+  for (const k of TWO_ADMIN_FIXES) assert.ok(needsSecond({ kind: k }) && fixes.needsSecond(k), k);
+  for (const k of ['undoCopies', 'closeRemove', 'memberLeft', 'paidDate', 'fixProof']) assert.ok(!needsSecond({ kind: k }) && !fixes.needsSecond(k), k);
+  assert.ok(needsSecond({}), 'a fix with no kind stays with a second admin (the safe side)');
+  // Approving: tap twice for the five and for the destructive old ones (undo Claude's copies, mark as left, close with removals).
+  assert.deepStrictEqual(['undoPayment', 'moveLine', 'undoCopies', 'memberLeft', 'closeRemove', 'paidDate', 'fixProof'].map((k) => tapTwice({ kind: k })), [true, true, true, true, true, false, false]);
+  const all = [
+    { no: 'F-0001', kind: 'undoPayment', askedByEmail: 'me@example.test' }, { no: 'F-0002', kind: 'overBanked', askedByEmail: 'b@example.test' },
+    { no: 'F-0003', kind: 'paidDate', askedByEmail: 'me@example.test' }, { no: 'F-0004', kind: 'memberLeft', askedByEmail: 'b@example.test' },
+    { no: 'F-0005', kind: 'undoCopies', askedByEmail: 'me@example.test', done: 'confirmed' },
+  ];
+  const credits = [{ no: 'K-0001', recordedByEmail: 'me@example.test' }, { no: 'K-0002', recordedByEmail: 'b@example.test' }];
+  const cells = [{ no: 'N-0001', askedByEmail: 'me@example.test' }, { no: 'N-0002', askedByEmail: 'b@example.test' }];
+  const rows = todoRows({ fixes: all, credits, cells }, null, true, 'me@example.test'), r = (k) => rows.find((x) => x.key === k);
+  assert.deepStrictEqual([r('second').label, r('second').parts], ['Needs a second admin', { fixes: 1, cells: 1 }], 'the two-admin ones I did not ask');
+  assert.deepStrictEqual(r('confirm').parts, { payerlinks: 0, oldfixes: 2, credits: 2, extra: 0 }, 'the old one-admin ones, mine included; a done one is not counted');
+  assert.strictEqual(r('confirm').n, 4);
+  // Hidden when empty, as before.
+  assert.strictEqual(todoRows({ fixes: [all[2]] }, null, true, 'me@example.test').find((x) => x.key === 'second').n, 0);
 });

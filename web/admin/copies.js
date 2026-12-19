@@ -6,11 +6,12 @@
 // one at a time); then each ticked payment is undone with the normal undo, by this admin, with Claude's reason, and the page says
 // which were undone and which were not. "Not a copy" dismisses one without undoing it. The server checks all of it again
 // (admindoubles.js adminUndoRobotCopies, adminRobotUndoDismiss).
-// One full admin is enough, as for Undo on one payment (2.22.1, the owner's decision): the admin Claude works for (the owner) may
-// approve them too. Claude itself never can (the server refuses it).
+// One full admin is enough (2.22.1, the owner's decision; 2.31.0 made it wait for a second full admin; 2.34.0, the owner's trim of
+// 19 Dec 2026, made it one full admin again): the admin Claude works for (the owner) may approve them too. Never a payment of the
+// admin's own membership, and Claude itself never can (the server refuses both).
 import { esc, R, fmtDate, fmtWhen, itemText } from './format.js';
 import { S, $ } from './state.js';
-import { run, toast, loadTodo, empty, sentToSecond } from './shell.js';
+import { run, toast, loadTodo, empty } from './shell.js';
 import { askText } from './todoitems.js';
 import { renderTodo } from './todo.js';
 import { copyLineText, copyDryText, copyResults } from './robotread.js';
@@ -84,8 +85,6 @@ export async function copiesGo() {
   let dry; try { dry = await run('adminUndoRobotCopies', { nos, dryRun: true }, 'Checking…'); } catch (e) { return toast(e.message, 'err'); }
   const go = await askCopies(dry.results || []); if (!go) return;
   let res; try { res = await run('adminUndoRobotCopies', { nos: go }, 'Undoing…'); } catch (e) { return toast(e.message, 'err'); }
-  // 2.31.0: a different full admin approves the undo in To do, Second admin; nothing is undone yet.
-  if (sentToSecond(res)) { S.copyRes = null; return again(); }
   S.copyRes = copyResults(res.results);
   toast(S.copyRes.summary, S.copyRes.failed ? 'err' : 'ok');
   return again();

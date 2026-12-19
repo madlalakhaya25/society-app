@@ -26,8 +26,8 @@ export async function run(name, data, text) {
   finally { if (text !== false) busy(false); }
 }
 /**
- * 2.31.0: risky fixes (undo a payment, mark as left, paid date, proof, bank line, waiting period, day asked, close with removals)
- * are only asked here; a different full admin approves them in To do, Second admin. True (and the note shown) when the answer
+ * 2.31.0: risky fixes are only asked here; a different full admin approves them in To do, Needs a second admin. 2.34.0: only
+ * undoing a payment, paying more than banked, a bank line, the waiting period and the day asked. True (and the note shown) when the answer
  * says it is waiting, so the caller does not say it was done.
  */
 export function sentToSecond(r) {

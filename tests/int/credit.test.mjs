@@ -42,15 +42,20 @@ test('credit pays the next contribution call, only when it covers it', async () 
   // Money a member paid is never added as credit: it is recorded as a payment, with its proof, and confirmed by a second admin.
   assert.match(await errOf(ask(A, 'BP-0001', 65, 'Advance payment', 'FNB 20 Nov 8841')), /Record a payment/);
   assert.match(await errOf(ask(A, 'BP-0001', 65, 'Paid R130 for the R65 registration', 'P-0001')), /recorded as a payment/);
-  // Credit the member has (here put in place by the test): taking some off needs a different admin, and can be turned down.
-  await seed({ [`societies/${SID}/members/BP-0001`]: { credit: 65 } }, true);
+  // Credit the member has (here put in place by the test). 2.34.0: one full admin takes some off at once, with a reason (a
+  // different admin confirmed it before).
+  await seed({ [`societies/${SID}/members/BP-0001`]: { credit: 85 } }, true);
   assert.match(await errOf(ask(A, 'BP-0001', -100, 'Correction')), /cannot be taken off/);
   const off = await ask(A, 'BP-0001', -20, 'Counted twice');
-  assert.ok(off.waiting && /^K-\d{4}$/.test(off.no));
-  assert.match(await errOf(decide(A, off.no, 'confirmed')), /different admin/);
-  assert.match(await errOf(decide(C, off.no, 'rejected', '')), /why/);
-  await decide(C, off.no, 'rejected', 'It was right');
-  assert.match(await errOf(decide(C, off.no, 'confirmed')), /already dealt with/);
+  assert.deepStrictEqual([off.done, off.credit, /^K-\d{4}$/.test(off.no)], [true, 65, true]);
+  const k = await readDoc(`societies/${SID}/creditChanges/${off.no}`);
+  assert.deepStrictEqual([k.status, k.amount, k.decidedBy, k.oneAdmin], ['confirmed', -20, 'Admin A', true]);
+  assert.strictEqual((await readDoc(`societies/${SID}/members/BP-0001`)).credit, 65);
+  // One asked before 2.34.0 and still waiting: any full admin decides it (turned down here, with why).
+  await seed({ [`societies/${SID}/creditChanges/K-0099`]: { no: 'K-0099', bp: 'BP-0001', amount: -10, reason: 'Asked before 2.34.0', status: 'to-check', recordedBy: 'Admin A', recordedByEmail: EMAIL.a, at: new Date() } });
+  assert.match(await errOf(decide(A, 'K-0099', 'rejected', '')), /why/);
+  await decide(A, 'K-0099', 'rejected', 'It was right');
+  assert.match(await errOf(decide(C, 'K-0099', 'confirmed')), /already dealt with/);
   assert.strictEqual((await readDoc(`societies/${SID}/members/BP-0001`)).credit, 65, 'turned down: nothing taken off');
 
   const { token } = await M.call('memberSignIn', { sid: SID, bp: 'BP-0003', cell: '0821230000', code: '1234' });

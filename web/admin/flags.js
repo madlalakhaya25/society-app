@@ -1,43 +1,25 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // 2.26.0: how the new admin lists read, as small functions with no screen and no server call, so the unit tests can check them.
-//   Flags to look at (Claude's warnings: linked accounts, "Watch" for a repeat late payer, a death soon after a hold)
-//   Payer links to confirm (the payer register), Remind today, Extra time to confirm, and the member page's "Paid by" and flags.
+//   Claude's warnings (linked accounts, "Watch" for a repeat late payer, a death soon after a hold): 2.34.0, on the member page
+//   only, read only (no longer in To do)
+//   Payer links to confirm (the payer register), Remind today, Extra time asked before 2.34.0, and the member page's "Paid by".
 // Admins only: members never see any of this.
 import { esc, R, fmtWhen } from './format.js';
 
-/** A flag's title for the admins. */
-export function flagTitle(f) {
-  if (f.kind === 'linked') return `${f.bps[0]} and ${f.bps[1]} linked`;
-  if (f.kind === 'late') return `${f.bps[0]} · Paid late twice (60 days)`;
-  return `${f.no || f.bps[0]} · death soon after a hold`;
-}
 /** What a flag says on the member page: "linked to BP-0002, because same cellphone (ending 1234)", "Paid late twice (60 days): on hold 2 times …". */
 export function flagLine(f, bp) {
   if (f.kind === 'linked') return `Linked to ${f.bps.find((b) => b !== bp) || f.bps[1]}, because ${f.why.join('; ')}`;
   if (f.kind === 'late') return `Paid late twice (60 days): ${f.why.join('; ')}`;
   return f.why.join('; ');
 }
-/** The label for what admins said: kept open, or looked at and fine (by whom, when, the note). */
-export function flagSaid(f) {
+/**
+ * What admins said about a warning before 2.34.0 (when it was in To do), for the member page, which shows warnings read only:
+ * "Looked at: fine · Admin A, …: note" or "Kept open · …", or '' when nobody said anything.
+ */
+export function flagSaidRead(f) {
   if (f.status === 'fine') return `Looked at: fine · ${f.by}${f.at ? ', ' + fmtWhen(f.at) : ''}${f.note ? ': ' + f.note : ''}`;
   if (f.status === 'kept') return `Kept open · ${f.by}${f.at ? ', ' + fmtWhen(f.at) : ''}${f.note ? ': ' + f.note : ''}`;
-  return f.again ? 'New reason since an admin said it was fine' : 'Not looked at yet';
-}
-/** One flag card in To do, with "Looked at: fine" and "Keep it" (i: its place in the list). */
-export function flagCard(f, i) {
-  const bps = f.bps.map((b) => `<button class="mini alt" type="button" data-bp="${esc(b)}">${esc(b)}</button>`).join(' ');
-  return `<div class="card flag" data-i="${i}"><h2 style="margin-top:0">${esc(flagTitle(f))}</h2>
-    <p>${esc(f.kind === 'linked' ? 'Because ' + f.why.join('; ') : f.why.join('; '))}.</p><p class="muted">${esc(flagSaid(f))}</p><p>${bps}</p>
-    <label for="fl-n${i}">Note (needed for "fine")</label><input id="fl-n${i}" maxlength="160" autocomplete="off" placeholder="e.g. Mother and son, same family">
-    <div class="row tools"><button class="btn" type="button" data-flag="${i}" data-st="fine">Looked at: fine</button><button class="btn alt" type="button" data-flag="${i}" data-st="kept">Keep it open</button></div></div>`;
-}
-/** Warnings from Claude (2.32.0: was Flags to look at): new ones first, then the ones kept open. */
-export function flagsHtml(flags) {
-  const list = flags || [], open = list.map((f, i) => ({ f, i })).filter((x) => x.f.status === 'open'), kept = list.map((f, i) => ({ f, i })).filter((x) => x.f.status === 'kept');
-  if (!list.length) return '';
-  return `<p class="muted">Claude works these out from the records. A warning stops nothing and decides nothing: look at it, then say it is fine (with a short note) or keep it open. Members never see these.</p>`
-    + open.map(({ f, i }) => flagCard(f, i)).join('')
-    + (kept.length ? `<details class="acc grp"><summary><span>Kept open <span class="accn">· ${kept.length}</span></span></summary>${kept.map(({ f, i }) => flagCard(f, i)).join('')}</details>` : '');
+  return '';
 }
 
 /** "ABSA N PRETEND …1234" for a payer or a suggestion's payer. */
@@ -47,7 +29,7 @@ export function payerName(p) {
 }
 /** Where a suggestion came from: "bank line 16 Dec R75 (P-0958, confirmed)" or "slip of P-0958 (confirmed)" (2.27.2: only confirmed payments suggest). */
 export const fromText = (f) => (f.kind === 'slip' ? `slip of ${f.pay || f.ref}${f.pay ? ' (confirmed)' : ''}` : f.kind === 'admin' ? 'added by an admin' : `bank line${f.day ? ' ' + f.day : ''}${f.amount ? ' ' + R(f.amount) : ''}${f.pay ? ` (${f.pay}, confirmed)` : ''}`);
-/** One suggestion in To do > Second admin needed > Who pays for whom. */
+/** One suggestion in To do > Confirm with one tap > Who pays for whom (2.34.0: Confirm is one tap). */
 export function linkCard(s, i) {
   return `<div class="card plink" data-i="${i}"><h2 style="margin-top:0">${esc(payerName(s.payer))} pays for ${esc(s.bp)}?</h2>
     <p class="muted">Suggested by ${esc(s.by || 'Claude')} from ${esc((s.from || []).map(fromText).join(', ') || 'the records')}${s.payerId ? ` · adds ${esc(s.bp)} to ${esc(s.payerId)}` : ' · a new payer'}.</p>
@@ -67,9 +49,12 @@ export function payerCheckLine(pc) {
 export function remindLine(r, href) {
   return `<div class="urow"><span>${esc(r.bp)} · ${esc(r.n)} ${esc(r.s)}<br><span class="muted">${esc(r.callId)} · day ${r.day} of 5${r.owes.length > 1 ? ` · owes ${r.owes.length}` : ''}</span></span>${href ? `<a class="mini ${r.reminded ? 'done' : ''}" data-remind="${esc(r.callId)}|${esc(r.bp)}" target="_blank" rel="noopener" href="${esc(href)}">${r.reminded ? 'Reminded' : 'Remind'}</a>` : '<span class="muted">No cellphone</span>'}</div>`;
 }
-/** One ask in To do > Second admin needed > Extra days to confirm. mine: this admin asked it (a different full admin must confirm it). */
-export function extraCard(a, i, mine) {
+/**
+ * One ask in To do > Confirm with one tap > Extra days asked before this update (2.34.0: any full admin confirms it with one tap,
+ * the one who asked included; new extra time is given at once on the member's page).
+ */
+export function extraCard(a, i) {
   return `<div class="card xtra" data-i="${i}"><h2 style="margin-top:0">${esc(a.bp)} · ${esc(a.callId)}: ${a.days} extra ${a.days === 1 ? 'day' : 'days'}</h2>
-    <p>No hold until ${esc(fmtWhen(a.until))}. Why: ${esc(a.reason)}</p><p class="muted">Asked by ${esc(a.askedBy)}.${mine ? ' You asked: a different full admin must confirm it.' : ''}</p>
-    <div class="row tools">${mine ? '' : `<button class="btn" type="button" data-xtra="${i}" data-d="give">Confirm extra time</button>`}<button class="btn alt" type="button" data-xtra="${i}" data-d="refuse">${mine ? 'Take it back' : 'Refuse'}</button><button class="mini alt" type="button" data-bp="${esc(a.bp)}">${esc(a.bp)}</button></div></div>`;
+    <p>No hold until ${esc(fmtWhen(a.until))}. Why: ${esc(a.reason)}</p><p class="muted">Asked by ${esc(a.askedBy)} before this update. One full admin is enough now.</p>
+    <div class="row tools"><button class="btn" type="button" data-xtra="${i}" data-d="give">Confirm extra time</button><button class="btn alt" type="button" data-xtra="${i}" data-d="refuse">Refuse</button><button class="mini alt" type="button" data-bp="${esc(a.bp)}">${esc(a.bp)}</button></div></div>`;
 }

@@ -1,8 +1,10 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // Extra time on a contribution (2.26.0, the owner's decision of 19 Dec 2026): a full admin may give a member extra days on one open
-// contribution, with a reason, and a DIFFERENT full admin confirms it (the two-admin rule). The owner's limits: at most 3 extra days,
-// once per contribution per member, asked before the due time, and no hold during the extra days. After the new time the normal
-// hold applies. The super admin can change the most days and switch it off (society.extraTime); the defaults are the owner's.
+// contribution, with a reason. The owner's limits: at most 3 extra days, once per contribution per member, given before the due
+// time, and no hold during the extra days. After the new time the normal hold applies. The super admin can change the most days
+// and switch it off (society.extraTime); the defaults are the owner's.
+// 2.34.0 (the owner's trim of 19 Dec 2026, changing the rule of 19 Dec "a different full admin confirms it"): one full admin gives
+// it at once, with the reason. An ask from before 2.34.0 still waiting may be given by any full admin, the one who asked included.
 // Pure functions only: the actions are in adminextra.js, and the hold check reads member.extra through rules.memberDue.
 import * as rules from './rules.js';
 
@@ -50,18 +52,18 @@ export function askBlock({ member, call, days, reason, society = {}, now = Date.
   if (!Number.isInteger(days) || days < 1 || days > set.maxDays) return `Choose 1 to ${set.maxDays} extra ${set.maxDays === 1 ? 'day' : 'days'}.`;
   if (String(reason || '').replace(/[^A-Za-z]/g, '').length < REASON_MIN) return 'Write the reason (a few words).';
   if (before && before.status === 'given') return `${member.bp} already had extra time on ${call.id}. It is once per contribution.`;
-  if (before && before.status === 'asked') return `Extra time for ${member.bp} on ${call.id} is already waiting for a second admin.`;
+  if (before && before.status === 'asked') return `Extra time for ${member.bp} on ${call.id} was already asked and is waiting in To do. Any full admin can give it there.`;
   if (member.extra && member.extra[call.id]) return `${member.bp} already had extra time on ${call.id}. It is once per contribution.`;
   return '';
 }
 
 /**
- * Why the second admin cannot give it, '' when they can. { ask, adminEmail, member, call, society, now }: a different full admin than
- * the one who asked (rules.sameAdmin), still before the due time and while the member still owes it and is not on hold.
+ * Why an ask from before 2.34.0 cannot be given now, '' when it can. { ask, member, call, society, now }: still before the due time
+ * and while the member still owes it and is not on hold. 2.34.0: any full admin gives it, the one who asked included (before, a
+ * different full admin than the one who asked).
  */
-export function giveBlock({ ask, adminEmail, member, call, society = {}, now = Date.now() }) {
+export function giveBlock({ ask, member, call, society = {}, now = Date.now() }) {
   if (!ask || ask.status !== 'asked') return 'This is no longer waiting.';
-  if (rules.sameAdmin(String(adminEmail || '').toLowerCase(), String(ask.askedByEmail || '').toLowerCase())) return 'You asked for it. A different full admin must confirm it.';
   if (!extraSettings(society).on) return 'Extra time is switched off. A super admin can switch it on.';
   if (!member) return 'Member not found.';
   if (!call || !call.open) return 'That contribution is not open any more.';
@@ -73,5 +75,5 @@ export function giveBlock({ ask, adminEmail, member, call, society = {}, now = D
   return '';
 }
 
-/** What is kept on the member when it is given: member.extra[callId]. */
+/** What is kept on the member when it is given: member.extra[callId] (askedBy: who asked, the giver too since 2.34.0). */
 export const extraRecord = (ask, call, giver) => ({ until: new Date(extraUntil(call, ask.days)), days: Number(ask.days), reason: ask.reason, askedBy: ask.askedBy, givenBy: giver.name, givenByEmail: giver.email, at: new Date() });

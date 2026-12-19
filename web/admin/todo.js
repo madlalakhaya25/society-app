@@ -6,7 +6,7 @@ import { S, full, $, sp } from './state.js';
 import { view, back, busy, loadTodo, loadExtras, toast, empty, run, paintNavBadge, loading, roster } from './shell.js';
 import { dblList, loadThumbs, autoReadProofs, payCard, codeCard, creditCard, cellCard, fixCard, reqCard, doneReqCard, phoneCard, askSure, addThanks, checkingNow, appCard, checkingMarks, closeLightbox, claimFor, releaseClaim, claimNow, paintClaims, beating, beatStart, beatStop, confirmBlocked } from './todoitems.js';
 import { guardHtml, wireGuard, reloadSociety, sameHtml, onwardHtml, listedHtml, twiceHtml, certsNote } from './alerts.js';
-import { todoRows, waitingCount, nextList, TODO_ROWS, requestGroups, todoTab, partsOf } from './adminnav.js';
+import { todoRows, waitingCount, nextList, TODO_ROWS, requestGroups, todoTab, partsOf, needsSecond } from './adminnav.js';
 import { db, collection, query, where, orderBy, limit, getDocs } from './backend.js';
 import { findView } from './members.js';
 import { copiesHtml, copiesWire } from './copies.js';
@@ -15,14 +15,15 @@ import { moreHtml, moreWire } from './todomore.js';
 import { loadMoneyCheck, moneyLineHtml } from './nightcheck.js';
 
 /* ---------- to do ---------- */
-const ICON = { payments: 'i-pay', approvals: 'i-family', requests: 'i-candle', second: 'i-check', remind: 'i-bell', codes: 'i-chat', doubles: 'i-dups', check: 'i-search' };
+const ICON = { payments: 'i-pay', approvals: 'i-family', requests: 'i-candle', second: 'i-check', confirm: 'i-search', remind: 'i-bell', codes: 'i-chat', doubles: 'i-dups' };
 /** The rows as this admin sees them (money rows only for full admins). */
 export const rowsNow = () => todoRows(S.todo, S.extra, full(), String((S.me && S.me.email) || '').toLowerCase());
 /**
  * To do. With no list: the rows of work (the first screen). With a group (2.32.0: payments, approvals, requests, second, doubles,
- * check, codes, remind): its parts, each under its own heading, then a button to the next group. An old list name (credits, extra,
- * payerlinks, flags, onward, copies, phone, cells, fixes) opens its group at that part (adminnav.js todoTab); at: the part to show.
- * A name the app does not know (notseen, before 2.11.2), or a money group for a limited admin, opens the rows.
+ * codes, remind; 2.34.0: confirm, and no check): its parts, each under its own heading, then a button to the next group. An old
+ * list name (credits, extra, payerlinks, onward, copies, phone, cells, fixes) opens its group at that part (adminnav.js todoTab);
+ * at: the part to show. A name the app does not know (notseen, before 2.11.2; check and flags, before 2.34.0), or a money group for
+ * a limited admin, opens the rows.
  */
 export async function todoView(tab, at) {
   const to = todoTab(tab || '', !!full());
@@ -33,7 +34,7 @@ export async function todoView(tab, at) {
   view(`<section>${back()}<h1>${esc(label)}</h1>
     <div id="thanksbox" aria-live="polite"></div><div id="todopre"></div><div id="todolist">${loading()}</div><div id="todopost"></div><div id="todonext"></div></section>`);
   S.cur = 'todo';
-  const extras = ['doubles', 'check', 'second', 'remind'].includes(S.tab);
+  const extras = ['doubles', 'requests', 'confirm', 'remind'].includes(S.tab);
   await Promise.all([loadTodo(), extras ? loadExtras() : null]).catch((e) => toast(e.message, 'err'));
   renderTodo();
   showPart();
@@ -120,15 +121,18 @@ export function renderTodo() {
   if (S.tab !== 'payments') box.classList.remove('splitmode');
   if (S.tab === 'topay') { box.innerHTML = toPayHtml(S.todo.requests || []); wireFolds(box); return; }
   if (S.tab === 'doubles') { box.innerHTML = doublesHtml(); return; }
-  if (S.tab === 'second') { box.innerHTML = secondHtml(); moreWire(box, S.tab); return; }
-  if (S.tab === 'check') { box.innerHTML = checkHtml(); moreWire(box, S.tab); return; }
+  if (S.tab === 'second') { box.innerHTML = secondHtml(); return; }
+  if (S.tab === 'confirm') { box.innerHTML = confirmHtml(); moreWire(box, S.tab); return; }
   if (S.tab === 'remind') { box.innerHTML = moreHtml('remind'); moreWire(box, 'remind'); return; } // 2.26.0 (todomore.js)
   if (S.tab === 'requests') {
     // 2.32.0: Phone the family first, then the requests to check (a name hold, pending, disputed).
     const phone = S.todo.phone || [];
     if (pre && phone.length) pre.innerHTML = partHead('phone', 'Phone the family', phone.length) + phone.map((x, i) => phoneCard(x, i)).join('');
-    box.innerHTML = supportHtml(S.todo.requests || [], !phone.length); wireFolds(box);
-    if (post && !full()) post.innerHTML = '<button class="btn alt" type="button" data-go="topay">Approved and finished requests ›</button>';
+    // 2.34.0: family payment proof is back here, after the requests (full admins; adminAlerts).
+    const a = (S.extra && S.extra.alerts) || {}, onward = full() ? a.onward || [] : [];
+    box.innerHTML = supportHtml(S.todo.requests || [], !phone.length && !onward.length); wireFolds(box);
+    if (post) post.innerHTML = (onward.length ? partHead('onward', 'Family payment proof', onward.length) + onwardHtml(a) : '')
+      + (!full() ? '<button class="btn alt" type="button" data-go="topay">Approved and finished requests ›</button>' : '');
     return;
   }
   if (S.tab === 'payments') paintCopies(post);
@@ -151,22 +155,28 @@ function paintCopies(post) {
   copiesWire(post);
 }
 /**
- * Second admin needed (2.32.0): one group for everything one admin asked and a different full admin decides. Each part keeps its
- * own cards and buttons (fixes, money paid ahead, cellphone numbers, extra days, who pays for whom); each card says who asked.
+ * Needs a second admin (2.32.0, Second admin needed; 2.34.0, the owner's trim of 19 Dec 2026): only what still needs a different
+ * full admin: undoing a confirmed payment, paying a family more than banked, moving a bank line, the day a person was asked for,
+ * the start of the waiting period (adminnav.js TWO_ADMIN_FIXES) and cellphone numbers. Each card says who asked. A fix's buttons use
+ * its place in S.todo.fixes, so the cards keep it.
  */
 function secondHtml() {
-  const t = S.todo, m = (S.extra && S.extra.more) || {};
-  const parts = { fixes: (t.fixes || []).map(fixCard), credits: (t.credits || []).map(creditCard), cells: (t.cells || []).map(cellCard),
-    extra: (m.extra || []).length ? [moreHtml('extra')] : [], payerlinks: (m.payerLinks || []).length ? [moreHtml('payerlinks')] : [] };
-  const size = { fixes: (t.fixes || []).length, credits: (t.credits || []).length, cells: (t.cells || []).length, extra: (m.extra || []).length, payerlinks: (m.payerLinks || []).length };
-  const html = partsOf('second').filter(([k]) => size[k]).map(([k, label]) => partHead(k, label, size[k]) + parts[k].join('')).join('');
+  const t = S.todo, fixes = (t.fixes || []).map((f, i) => [f, i]).filter(([f]) => needsSecond(f));
+  const parts = { fixes: fixes.map(([f, i]) => fixCard(f, i)), cells: (t.cells || []).map(cellCard) };
+  const html = partsOf('second').filter(([k]) => parts[k].length).map(([k, label]) => partHead(k, label, parts[k].length) + parts[k].join('')).join('');
   return html || empty();
 }
-/** Check these (2.32.0): Claude's warnings (flags) and family payment proof, then the payer register. */
-function checkHtml() {
-  const m = (S.extra && S.extra.more) || {}, a = (S.extra && S.extra.alerts) || {};
-  const flags = moreHtml('flags'), onward = onwardHtml(a), nFlags = (m.flags || []).length, nOnward = (a.onward || []).length;
-  const html = (nFlags ? partHead('flags', 'Warnings from Claude', nFlags) + flags : '') + (nOnward ? partHead('onward', 'Family payment proof', nOnward) + onward : '');
+/**
+ * Confirm with one tap (2.34.0): Claude's payer links (one full admin confirms each), then what was asked of a second admin before
+ * 2.34.0 and now needs only one full admin, the one who asked included: fixes of the other kinds, money paid ahead, extra days.
+ * Then the payer register.
+ */
+function confirmHtml() {
+  const t = S.todo, m = (S.extra && S.extra.more) || {}, old = (t.fixes || []).map((f, i) => [f, i]).filter(([f]) => !needsSecond(f));
+  const parts = { payerlinks: (m.payerLinks || []).length ? [moreHtml('payerlinks')] : [], oldfixes: old.map(([f, i]) => fixCard(f, i)),
+    credits: (t.credits || []).map(creditCard), extra: (m.extra || []).length ? [moreHtml('extra')] : [] };
+  const size = { payerlinks: (m.payerLinks || []).length, oldfixes: old.length, credits: (t.credits || []).length, extra: (m.extra || []).length };
+  const html = partsOf('confirm').filter(([k]) => size[k]).map(([k, label]) => partHead(k, label, size[k]) + parts[k].join('')).join('');
   return (html || empty()) + '<button class="btn alt" type="button" data-go="payers">Payer register ›</button>';
 }
 /* ---------- Support requests in folds (2.20.2) ---------- */

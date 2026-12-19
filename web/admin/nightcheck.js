@@ -10,7 +10,7 @@ import { icon } from './ui.js';
 /** What an admin does about each check that failed: calm, plain steps. */
 export const WHAT_TO_DO = {
   ledger: 'Open Money, Ledger: its check lists the same numbers. Entries are never changed; a developer puts a mistake right with a new entry.',
-  credit: 'Open the member (Find) and look at the credit history. A credit change, approved by a second admin, puts it right.',
+  credit: 'Open the member (Find) and look at the credit history. A credit change (with a reason) puts it right.',
   calls: 'Open the member and the payment. If the payment was undone or never confirmed, the contribution is owed again. Ask a developer if it is not clear.',
   fee: 'Open the member: a joining fee marked paid should have a confirmed payment.',
   collected: 'Compare who paid the contribution (Money) with its confirmed payments. Ask a developer if the numbers do not add up.',

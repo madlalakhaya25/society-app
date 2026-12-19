@@ -2,6 +2,31 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.34.0] - 2026-12-19
+
+**Fewer second-admin steps** (the owner's trim of 19 December 2026: "tedious and not really necessary" for a small team). A second full admin is now needed only where money leaves or a sign-in can be taken over: undoing a confirmed payment, paying a family more than the bank has shown, a cellphone change (member or next of kin), back-dating the day a person was asked for, changing the start of the waiting period, and moving a bank line to another payment. Everything else is done by one full admin with a reason, kept in the activity log as before. **Check these** is gone from To do. Two admins confirming a payment, the payout approvers, the nightly money check, the money ledger and log that are only ever added to, tap twice on destructive buttons, holds, the waiting period, the R15,000 limit and what members see are the same.
+
+**For the owner, after this is live:**
+- **Nothing has to be run.**
+- **This changes your rule of 19 December 2026 for extra time.** Extra time is no longer asked and then given by a different full admin: one full admin gives it, with the reason, and it is given at once. The limits stay: at most the number of days set in Society settings (3 unless changed), once per contribution per member, and only before it is due.
+- Anything already waiting that no longer needs a second admin is under **To do > Confirm with one tap**. Any full admin approves it with one tap, the one who asked included. Nothing is approved by itself.
+- No member-facing text changed, so there are no new translations.
+
+### Members
+- Nothing changes for members.
+
+### Admins
+- **To do > Needs a second admin** (was Second admin needed) has only the five kinds above and cellphone changes. It is hidden when empty. What you asked yourself is not counted for you, and you still cannot approve it ("You asked for this yourself. A different full admin must approve it.").
+- **To do > Confirm with one tap** (new): who pays for whom (one tap, still only from confirmed payments), and fixes, money paid ahead and extra days asked before this update.
+- **Check these is gone from To do**, and its count with it. Family payment proof is back under **Support requests**. Claude's warnings are still on the member's page, to read only ("A warning stops nothing and decides nothing."). The warning on a support request card when a death comes soon after a hold is the same.
+- **Done at once by one full admin, with a reason:** undoing Claude's copies (Payments recorded twice), correcting a paid date (still a correction entry in the money ledger, never an edit), adding or replacing a payment's proof, extra time, taking credit off a member (Money paid ahead), marking a member as left (still tap twice) and closing a contribution with removals (still tap twice). Never for your own membership, as before. Claude cannot do any of them.
+- If one of these was already asked before this update and is still waiting, the button says so and points at it in To do (for example "This was already asked before and is waiting in To do (F-0003)."), so it is never done twice.
+
+### Notes
+- Server: `lib/fixes.js` `TWO_ADMIN_FIXES` (`undoPayment`, `overBanked`, `moveLine`, `askedDay`, `waitFrom`) and `needsSecond`; `askFix` refuses the other kinds; `approveBlock` keeps the asker out only for those; `waitingFix`/`noWaitingFix`. The other kinds stay registered, so fixes asked before 2.34.0 can still be approved (7 days, never for the approver's own membership). `admindoubles.js`: `adminUndoRobotCopies` undoes at once (each item checked for the admin's own membership), `adminAddCredit` makes the change at once (`oneAdmin: true`), `adminCreditDecide` and `adminCloseCall` one admin. `adminmembers.js` `markLeft`; `adminsuper.js` `adminFixPaidDate` and `adminFixProof` at once. `adminextra.js`/`extratime.js`: extra time is given when asked (`status: 'given'`, `oneAdmin: true`); old asks can still be given or refused. `adminweek.adminTodoMore` no longer returns warnings (the nightly warning work in `daily.js` and `adminFlags` for the member page are unchanged). Cellphone changes (`admincells.js`), payment confirming, payouts and the payout cap are unchanged.
+- Admin site: `adminnav.js` (`TODO_ROWS`: requests with family payment proof, **Needs a second admin**, **Confirm with one tap**; no **Check these**; `TWO_ADMIN_FIXES`, `needsSecond`, `tapTwice`), `todo.js`, `todoitems.js`, `todomore.js`, `flags.js` (`flagSaidRead`), and the words in `members.js`, `pictures.js`, `copies.js`, `super.js`, `payers.js` and `nightcheck.js`. The admin site's saved copy is renewed (admin v56). docs/DATA_MODEL.md updated.
+- Tests: tests/unit/secondadmin.test.mjs (new: each of the five kinds and a cellphone change still needs a different full admin and the asker is refused; the one-admin kinds are not asked; old waiting fixes approved by their asker; marking as left, credit and paid date at once; no warnings in To do); adminnav, extratime and robotundo updated. Integration: fixes (the start of the waiting period as the two-admin example; marking as left at once, and one asked before approved by its asker), closecall, credit, release226, robotundo and superadmin (paid date and proof at once; moving a bank line still refused to the admin who asked) updated. Through the api, the five kinds and cellphone changes stay covered in undo, payoutcap, superadmin, asked, fixes and familymany. The screens and Back checks use the **Confirm with one tap** tab instead of Check these.
+
 ## [2.33.0] - 2026-12-19
 
 **The member site cleanup** (the member half of the cleanup plan of 19 December 2026; 2.32.0 was the admin half). The member pages are shorter and say each thing once: Home says each amount once, the hold is explained in full on Home and in one short line elsewhere, "joining fee" replaces "registration fee", and Help starts with WhatsApp an admin. Only the layout and the words change. The rules box and the privacy notice, the name check and its tick, the hold, the 72-hour gap, the waiting period, extra time, every amount (R75 exactly, part payments, money paid ahead) and the WhatsApp messages are the same. No server change.
