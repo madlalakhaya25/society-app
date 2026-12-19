@@ -4,6 +4,7 @@
 //   - view any member's page as the member sees it, read only (every open is logged; app.js refuses every change in that view)
 //   - correct a payment's paid date, move a bank statement line to the right payment, add or replace the proof of any payment
 //   - set the day the waiting period starts (2.21.0, adminSetWaitFrom)
+//   - ask every member to accept the updated rules (2.27.0, adminSetRulesVersion)
 //   - re-open a rejected payment, so it waits for a check again (undoing a confirmed payment is adminUndoPayment, for full admins;
 //     re-opening an undone one is adminReopenPayment too, for every full admin, 2.15.0)
 // Each correction needs a reason and writes a log line; what it replaced is kept on the record. The two-admin rule stays: nobody
@@ -175,6 +176,24 @@ export const adminSetWaitFrom = onCall(async (req) => {
   await log(sid, admin, day ? 'Set the start of the waiting period' : 'Cleared the start of the waiting period',
     `${day ? `People added on or after ${day} are supported ${waiting.WAIT_DAYS} days after they are added.` : 'Nobody waits.'}${was ? ` It was ${was}.` : ''} Open support requests in the waiting period: ${marked}.${also ? ` Also on another member's list (marked): ${also}.` : ''}`);
   return { ok: true, waitFrom: day || null, marked, also };
+});
+
+/**
+ * Ask every member to accept the updated rules (2.27.0, More > Privacy and rules, super admins only): saves rules.RULES_VERSION, the
+ * version of the rules box the member page shows now, as society.rulesVersion. Every active member then sees the rules and privacy
+ * screen at their next visit and ticks the rules again, as the app has done since 1.23.0. Nothing is sent and no member record
+ * changes. Only that one version can be saved, so the version always names rules the member page really shows; saving it again
+ * changes nothing. Who saved it, when and what it was before are kept on the society (rulesSet) and in the log.
+ */
+export const adminSetRulesVersion = onCall(async (req) => {
+  const { sid } = req.data || {};
+  const { admin, society } = await asAdmin(req, sid, { full: true });
+  if (!admin.super) throw new HttpsError('permission-denied', 'Only a super admin can ask members to accept the updated rules.');
+  const was = society.rulesVersion || null, now = rules.RULES_VERSION;
+  if (was === now) return { ok: true, rulesVersion: now, same: true };
+  await db().doc(`societies/${sid}`).set({ rulesVersion: now, rulesSet: { by: admin.name, email: admin.email, at: new Date(), was } }, { merge: true });
+  await log(sid, admin, 'Asked members to accept the updated rules', `Rules version ${now}${was ? ` (it was ${was})` : ''}. Every active member accepts the rules again at their next visit.`);
+  return { ok: true, rulesVersion: now, was };
 });
 
 /**

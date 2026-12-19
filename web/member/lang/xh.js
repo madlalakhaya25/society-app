@@ -383,7 +383,7 @@ export default {
   "people on your family list": "abantu kuluhlu losapho lwakho",
   "Questions people ask": "Imibuzo ebuzwa ngabantu",
   "When does support start?": "Inkxaso iqala nini?",
-  "Once your joining fee is confirmed by an admin.": "Xa umlawuli eqinisekisile imali yakho yokujoyina.",
+  "30 days after you join, once an admin has confirmed your joining fee. People on your family list are supported 30 days after they are added. Your own baby, added within 60 days of birth with the birth certificate, does not wait.": "Emva kweentsuku ezingama-30 ujoyinile, xa umlawuli eqinisekisile imali yakho yokujoyina. Abantu abakuluhlu losapho lwakho baxhaswa emva kweentsuku ezingama-30 bongeziwe. Usana lwakho, olongezwe phambi kokuba kudlule iintsuku ezingama-60 luzelwe kunye nesatifikethi sokuzalwa, alulindi.",
   "What if I miss a contribution?": "Kuthekani ukuba andinikelanga?",
   "Your family's support is on hold until it is paid, and for a 72-hour gap after the payment reaches us. You get a reminder first.": "Uncedo losapho lwakho luyimiswa kude kuhlawulwe, nangeeyure ezingama-72 emva kokuba intlawulo ifike kuthi. Uza kufumana isikhumbuzo kuqala.",
   "Can I pay ahead?": "Ndingahlawula kwangaphambili?",
@@ -396,7 +396,7 @@ export default {
   "Joining fee: R{n}, paid once": "Imali yokujoyina: R{n}, ihlawulwa kube kanye",
   "Joined": "Ujoyinile",
   "Pay the joining fee": "Hlawula imali yokujoyina",
-  "Support starts": "Inkxaso iyaqala",
+  "Support starts after 30 days": "Inkxaso iqala emva kweentsuku ezingama-30",
   // 1.41: My details, My payments, Report a death in steps
   "Everything you have paid": "Yonke into osele uyihlawulile",
   "My details": "Iinkcukacha zam",
@@ -425,7 +425,7 @@ export default {
   "If you do not have your secret code, ask for a new one on the sign-in page.": "Ukuba awunayo ikhowudi yakho eyimfihlo, cela entsha kwiphepha lokungena.",
   "Welcome, {name}. Your BP number is {bp}.": "Wamkelekile, {name}. Inombolo yakho ye-BP ngu-{bp}.",
   "The main list is full, so you are number {n} on the waiting list. An admin will let you know when a place opens.": "Uluhlu oluphambili lugcwele, ngoko ungowe-{n} kuluhlu lokulinda. Umlawuli uza kukwazisa xa kuvuleka indawo.",
-  "Support starts when an admin confirms your joining fee. Open your account to pay it and add your family.": "Inkxaso iqala xa umlawuli eqinisekisa imali yakho yokujoyina. Vula iakhawunti yakho ukuze uyihlawule kwaye wongeze usapho lwakho.",
+  "Support starts {days} days after you join, once an admin confirms your joining fee. People you add to your family list are supported {days} days after they are added. Open your account to pay the fee and add your family.": "Inkxaso iqala emva kweentsuku {days} ujoyinile, xa umlawuli eqinisekisile imali yakho yokujoyina. Abantu obongeza kuluhlu losapho lwakho baxhaswa emva kweentsuku {days} bongeziwe. Vula iakhawunti yakho ukuze uhlawule imali kwaye wongeze usapho lwakho.",
   "Add me to the waiting list": "Ndifake kuluhlu lokulinda",
   "Help": "Uncedo",
   "Videos, questions, WhatsApp an admin": "Iividiyo, imibuzo, umyalezo kumlawuli kwi-WhatsApp",
@@ -632,6 +632,11 @@ export default {
   "Stay as {bp}": "Hlala ungu-{bp}",
   "Your secret code was changed, so this phone was signed out. Please sign in with your new secret code.": "Ikhowudi yakho eyimfihlo itshintshiwe, ngoko le fowuni ikhutshiwe. Nceda ungene ngekhowudi yakho entsha eyimfihlo.",
   "Your sign-in on this phone has ended. Please sign in again.": "Ukungena kwakho kule fowuni kuphelile. Nceda ungene kwakhona.",
+  // 2.27.0: the 30-day waiting period (agreed on 30 November 2026) in the rules, the join page and Home. DRAFT for first-language review.
+  "New people on your family list are supported 30 days after they are added, and a new member 30 days after joining. Your own baby, added within 60 days of birth with the birth certificate, is supported straight away. This applies from 30 November 2026; people added before then do not wait.": "Abantu abatsha kuluhlu losapho lwakho baxhaswa emva kweentsuku ezingama-30 bongeziwe, nelungu elitsha emva kweentsuku ezingama-30 lijoyinile. Usana lwakho, olongezwe phambi kokuba kudlule iintsuku ezingama-60 luzelwe kunye nesatifikethi sokuzalwa, luxhaswa kwangoko. Oku kusebenza ukususela nge-30 kuNovemba 2026; abantu abongezwa phambi koko abalindi.",
+  "Support starts 30 days after you join. People you add to your family list are supported 30 days after they are added.": "Inkxaso iqala emva kweentsuku ezingama-30 ujoyinile. Abantu obongeza kuluhlu losapho lwakho baxhaswa emva kweentsuku ezingama-30 bongeziwe.",
+  "Support starts once an admin confirms your registration fee, and not before {date}.": "Inkxaso iqala xa umlawuli eqinisekisa intlawulo yakho yokubhalisa, kodwa hayi phambi komhla we-{date}.",
+  "All paid. You are supported from {date}. New members are supported {days} days after they join.": "Yonke into ihlawulwe. Uyaxhaswa ukusukela ngomhla we-{date}. Amalungu amatsha axhaswa emva kweentsuku {days} ejoyinile.",
   // 2.26.0: Home, the days left to pay and paid on time in a row (drafts: the translator checks them).
   "You have until {date} for the late {name}.": "Unexesha kude kube ngomhla we-{date} ukuhlawulela ukusweleka kuka-{name}.",
   "R{amount} for the late {name} is due today ({date}).": "I-R{amount} yokusweleka kuka-{name} kufuneka ihlawulwe namhlanje ({date}).",
