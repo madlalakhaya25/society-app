@@ -10,7 +10,7 @@ import { asAdmin, withMember, log, nextNo } from './adminauth.js';
 import { payOpenFromCredit } from './admincalls.js';
 import { slipBeforeCall, accountNote, nearCopies } from './checks.js';
 import { stopContext, heldNote } from './confirmgate.js';
-import { payerNote } from './adminpayers.js';
+import { payerNote, payerLearn, payerUnlearn } from './adminpayers.js';
 
 /* ---------------- payments ---------------- */
 
@@ -33,11 +33,11 @@ export const adminDecidePayment = onCall(async (req) => {
   const callAmounts = Object.fromEntries(allCalls.map((c) => [c.id, Number(c.amount || society.levy || 0)]));
   // Possible doubles of this payment and the pairs already decided on the Doubles page (read once; checked in the transaction).
   const ctx = decision === 'confirmed' ? await stopContext(sid, p0.data()) : null;
-  let thanks = null;
+  let thanks = null, decided = null;
   await withMember(sid, bp, async (member, tx) => {
     const p = (await tx.get(pRef)).data();
     if (p.status !== 'to-check') fail('Another admin already dealt with this payment.');
-    // One admin, one decision: while another admin holds the payment (opened it in the last 10 minutes), nobody else decides it.
+    // One admin, one decision: while another admin holds the payment (still checking it, claim.js), nobody else decides it.
     const claimed = rules.claimBlock(admin.email, p, Date.now());
     if (claimed) fail(claimed);
     // Two-admin rule: not the admin who recorded it, who re-opened it, or for whom Claude recorded it or added its proof.
@@ -86,7 +86,12 @@ export const adminDecidePayment = onCall(async (req) => {
     }
     tx.update(pRef, upd);
     log(sid, admin, decision === 'confirmed' ? 'Payment confirmed' : 'Payment rejected', `${p.no} ${bp} R${p.amount}${why ? ': ' + why : ''}`, tx);
+    decided = p;
   });
+  // 2.27.2, the payer register: it learns only from confirmed money, for the member it was confirmed for (payerLearn: a suggestion
+  // for an admin to confirm). A rejected payment withdraws a suggestion that came only from it. Neither can fail the decision.
+  if (decided && decision === 'confirmed') await payerLearn(sid, { ...decided, status: 'confirmed' });
+  if (decided && decision === 'rejected') await payerUnlearn(sid, admin, decided.no, 'was rejected');
   return { ok: true, thanks };
 });
 
@@ -440,7 +445,8 @@ export const adminRecordFromStatement = onCall(async (req) => {
   await log(sid, admin, 'Recorded from the bank statement', `${r.no} ${r.bp} R${r.amt}`);
   // 2.26.0, the payer register: what it says about this line, kept on the payment for the admin who checks it (admins only). A
   // reference that names one member while the register says this account pays for another is a warning, never a choice (one payment was counted twice this way on 16 Dec 2026).
-  const check = await payerNote(sid, admin, { kind: 'statement', text, bp: r.bp, no: r.no, day: paidOn, amount: amt });
+  // 2.27.2: nothing is suggested for the register yet; that waits until the payment is confirmed (payerLearn).
+  const check = await payerNote(sid, admin, { kind: 'statement', text, bp: r.bp });
   const payerCheck = check && (check.known || check.warn) ? { known: !!check.known, suggest: check.suggest || [], ...(check.payers ? { payers: check.payers } : {}), warn: check.warn || '', from: 'statement', at: new Date() } : null;
   if (payerCheck) await db().doc(`societies/${sid}/payments/${r.no}`).update({ payerCheck });
   if (payerCheck && payerCheck.warn) await log(sid, admin, 'Payer warning', `${r.no} ${r.bp}: ${payerCheck.warn}. No automatic choice: the admin who checks decides`);

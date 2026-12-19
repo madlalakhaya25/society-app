@@ -29,12 +29,23 @@ const AMOUNTS_RE = /\b\d{1,3}(?:[ ,]\d{3})*[.,]\d{2}\b|\bR\s?\d+(?:[.,]\d{2})?\b
 const bpOf = (digits) => 'BP-' + String(digits).replace(/[oO]/g, '0').replace(/^0+(?=\d)/, '').padStart(4, '0');
 const up = (s) => String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().toUpperCase();
 
-/** The BP numbers a reference names, as BP-0907, in the order written (no repeats). */
-export function refBps(text) {
-  const t = String(text || '').replace(DATES_RE, ' ').replace(AMOUNTS_RE, ' ');
+/**
+ * The payer's account digits as a line shows them ("acc 0456", "a/c no: 1234", "****0123", "...0123"). 2.27.2: they are taken out
+ * before the line is read for BP numbers, so "ABSA ****0123" is never read as BP-0123 (a 4-digit number starting with 0 is read as a
+ * BP number when there is no "BP").
+ */
+const ACCOUNT_RE = /(?:\b(?:acc(?:oun)?t?|a\/c)\.?\s*(?:no\.?)?\s*[:#-]?\s*\d+|[*xX•]{2,}\s?\d+|\.{3}\s?\d+|…\s?\d+)/gi;
+const noAccount = (text) => String(text || '').replace(ACCOUNT_RE, ' ');
+
+/**
+ * The BP numbers a reference names, as BP-0907, in the order written (no repeats). skip: the last digits of the payer's account
+ * (last4Of), never read as a bare BP number even where they stand on their own.
+ */
+export function refBps(text, skip = '') {
+  const t = noAccount(text).replace(DATES_RE, ' ').replace(AMOUNTS_RE, ' ');
   const out = [];
   for (const m of t.matchAll(BP_RE)) { const b = bpOf(m[1]); if (b !== 'BP-0000' && !out.includes(b)) out.push(b); }
-  if (!out.length) for (const m of t.matchAll(BARE_RE)) { const b = bpOf(m[1]); if (b !== 'BP-0000' && !out.includes(b)) out.push(b); }
+  if (!out.length) for (const m of t.matchAll(BARE_RE)) { const b = bpOf(m[1]); if (b !== 'BP-0000' && m[1] !== skip && !out.includes(b)) out.push(b); }
   return out;
 }
 
@@ -57,10 +68,11 @@ export function last4Of(text) {
  */
 export function lineFacts(desc) {
   const raw = String(desc || '');
-  const bank = bankOf(raw), last4 = last4Of(raw), bps = refBps(raw);
-  let t = raw.replace(DATES_RE, ' ').replace(AMOUNTS_RE, ' ');
+  // The account and masked digits come out first (refBps does the same), so they are never read as a BP number (2.27.2).
+  const bank = bankOf(raw), last4 = last4Of(raw), bps = refBps(raw, last4);
+  let t = noAccount(raw).replace(DATES_RE, ' ').replace(AMOUNTS_RE, ' ');
   for (const [, re] of BANKS) t = t.replace(new RegExp(re.source, 'gi'), ' ');
-  t = t.replace(BP_RE, ' ').replace(/(?:acc(?:oun)?t?|a\/c)\.?\s*(?:no\.?)?\s*[:#-]?\s*\d+/gi, ' ').replace(/[*xX•]{2,}\s?\d+/g, ' ');
+  t = t.replace(BP_RE, ' ');
   const words = (t.match(/[A-Za-z][A-Za-z'-]*/g) || []).map((w) => w.toUpperCase()).filter((w) => !GENERIC.has(w.toLowerCase()));
   const name = words.join(' ').slice(0, 60);
   const ref = [...bps.map((b) => 'BP' + b.slice(3)), name].filter(Boolean).join(' ').slice(0, 60);
@@ -74,7 +86,7 @@ export function slipFacts(read) {
   const r = read || {};
   const payer = String(r.payer || ''), refText = String(r.reference || '');
   const f = lineFacts(payer);
-  const bps = refBps(refText);
+  const bps = refBps(refText, f.last4);
   return { bank: bankOf(payer) || bankOf(refText), last4: f.last4, name: f.name, ref: [...bps.map((b) => 'BP' + b.slice(3)), f.name].filter(Boolean).join(' ').slice(0, 60), bps };
 }
 

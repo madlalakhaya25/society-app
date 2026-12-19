@@ -101,8 +101,13 @@ export function allFlags({ members = [], payers = [], payments = [], requests = 
   return [...linkedPairs({ members, payers, payments }), ...latePayers(members, now), ...deathsSoon(requests, byBp)];
 }
 
-/** The reasons as one text, for knowing whether a flag an admin looked at has new reasons since. */
-export const whyKey = (why) => (why || []).slice().sort().join(' · ');
+/**
+ * The reasons as one text, for knowing whether a flag an admin looked at has new reasons since. 2.27.2: without the count of holds
+ * ("on hold 3 times" and "on hold 2 times" are the same reason), so a "Watch" flag an admin said is fine does not come back when an
+ * old hold drops out of the 60 days. Stored keys from 2.26.0 (with the count) compare the same way (keyNoCount).
+ */
+const keyNoCount = (s) => String(s || '').replace(/\bon hold \d+ times\b/g, 'on hold more than once');
+export const whyKey = (why) => keyNoCount((why || []).slice().sort().join(' · '));
 
 /**
  * A flag with what admins said about it (flags/{key}): status 'open' (not looked at yet, or new reasons since an admin said fine),
@@ -110,7 +115,7 @@ export const whyKey = (why) => (why || []).slice().sort().join(' · ');
  */
 export function withReview(f, review) {
   const r = review || {};
-  const same = r.whySeen && r.whySeen === whyKey(f.why);
+  const same = r.whySeen && keyNoCount(r.whySeen) === whyKey(f.why);
   const status = r.status === 'fine' && same ? 'fine' : r.status === 'kept' ? 'kept' : 'open';
   return { ...f, status, note: status === 'open' ? '' : r.note || '', by: status === 'open' ? '' : r.by || '', at: status === 'open' ? null : ms(r.at) || null, firstSeen: ms(r.firstSeen) || null, again: r.status === 'fine' && !same };
 }

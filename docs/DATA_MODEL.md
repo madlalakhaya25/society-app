@@ -35,11 +35,15 @@ societies/{sid}                      Society profile and settings (name, cap, fe
                                      (taken off, with removedBy, removedAt, why), createdAt, createdBy, updatedAt }. Admins only, via actions
   payerLinks/{pl + 16 hex}           2.26.0: a suggestion "this payer pays for BP-…" (from Claude or the backfill): { key, ident, payer { bank,
                                      last4, name, ref }, payerId, bp, from: [...], refSays: [BP numbers the reference names instead], status:
-                                     suggested | confirmed | rejected, by, robot?, backfill?, at, decidedBy, decidedByEmail, decidedAt, note }.
-                                     The key is a hash of the payer and the BP number, so a rejected suggestion is never made again
+                                     suggested | confirmed | rejected | withdrawn, by, robot?, backfill?, at, decidedBy, decidedByEmail, decidedAt,
+                                     note, withdrawnAt?, withdrawnBy?, withdrawnWhy? }. The key is a hash of the payer and the BP number, so a
+                                     rejected suggestion is never made again. 2.27.2: made only from confirmed payments (from[].pay), when an
+                                     admin confirms one (adminpayers.payerLearn) or by the backfill; withdrawn when the only payment it came from
+                                     is undone or rejected (it may then be suggested again from another payment)
   flags/{kind_…}                     2.26.0: a flag for admins (linked:BP-a+BP-b, late:BP-…, soon:C-…; ':' kept as '_'): { key, kind, bps, why,
                                      firstSeen, status: kept | fine, note, by, byEmail, at, whySeen, history: [{ status, note, by, at }] }. Worked
-                                     out from the records (flags.js) every night and when opened; only the record of what an admin said is kept
+                                     out from the records (flags.js) every night and when opened; only the record of what an admin said is kept.
+                                     whySeen leaves out the number of holds (2.27.2), so a "Watch" flag said fine does not reopen when it changes
   extraTime/{callId}_{bp}            2.26.0: extra time asked for one member on one contribution: { callId, bp, days, reason, status: asked |
                                      given | refused | taken back, askedBy, askedByEmail, askedAt, until, givenBy, givenByEmail, givenAt, ... }.
                                      Once per contribution per member (the id). When given, also members/{bp}.extra[callId]

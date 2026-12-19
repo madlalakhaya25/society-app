@@ -45,8 +45,8 @@ export function payerName(p) {
   const x = p || {};
   return [x.bank, (x.names || [])[0] || x.name || '', x.last4 ? `…${x.last4}` : '', !(x.names || []).length && !x.name ? (x.refs || [])[0] || x.ref || '' : ''].filter(Boolean).join(' ') || 'Payer';
 }
-/** Where a suggestion came from: "bank line 16 Dec R75 (P-0958)" or "slip P-0958". */
-export const fromText = (f) => (f.kind === 'slip' ? `slip ${f.pay || f.ref}` : f.kind === 'admin' ? 'added by an admin' : `bank line${f.day ? ' ' + f.day : ''}${f.amount ? ' ' + R(f.amount) : ''}${f.pay ? ` (${f.pay})` : ''}`);
+/** Where a suggestion came from: "bank line 16 Dec R75 (P-0958, confirmed)" or "slip of P-0958 (confirmed)" (2.27.2: only confirmed payments suggest). */
+export const fromText = (f) => (f.kind === 'slip' ? `slip of ${f.pay || f.ref}${f.pay ? ' (confirmed)' : ''}` : f.kind === 'admin' ? 'added by an admin' : `bank line${f.day ? ' ' + f.day : ''}${f.amount ? ' ' + R(f.amount) : ''}${f.pay ? ` (${f.pay}, confirmed)` : ''}`);
 /** One suggestion in To do > Payer links to confirm. */
 export function linkCard(s, i) {
   return `<div class="card plink" data-i="${i}"><h2 style="margin-top:0">${esc(payerName(s.payer))} pays for ${esc(s.bp)}?</h2>

@@ -306,11 +306,11 @@ function holdLine(payments) {
  * 2.26.0 (streak.js): the days left to pay the contribution due first, or the extra time an admin gave. '' when nothing is due
  * ahead (everything owed is past its time: the card already says "was due").
  */
-function countdownLine(s) {
-  const c = countdown(ME, s.owed, ACCT.calls, msOf);
+function countdownLine(c) {
   if (!c) return '';
   const name = mask(c.person) || c.id;
-  if (c.kind === 'extra') return t('You have until {date} for the late {name}.', { date: shortDay(c.until), name });
+  // 2.27.2: extra time ends at the due time plus the extra days (15:00 when the contribution was due at 15:00), so the time is said.
+  if (c.kind === 'extra') return t('You have until {when} for the late {name}.', { when: fmtWhen(c.until, locale()), name });
   if (c.n === 0) return t('R{amount} for the late {name} is due today ({date}).', { amount: num(c.amount), name, date: shortDay(c.due) });
   if (c.n === 1) return t('R{amount} for the late {name} is due in 1 day ({date}).', { amount: num(c.amount), name, date: shortDay(c.due) });
   return t('R{amount} for the late {name} is due in {n} days ({date}).', { amount: num(c.amount), name, n: c.n, date: shortDay(c.due) });
@@ -334,14 +334,17 @@ function homeCard(s) {
     ? t('Thank you, your registration fee is being checked. An admin will reactivate you once it is confirmed.')
     : t('The registration fee was due by {date}. An admin will reactivate you once it is checked.', { date: shortDay(ME.regFee.due) }));
   if (s.owed.length) {
+    // 2.27.2: the countdown line below already says when the contribution due first must be paid (or the extra time), so its own
+    // line does not say it again (and never an earlier "pay by" or "was due" than the extra time an admin gave).
+    const cd = countdown(ME, s.owed, ACCT.calls, msOf);
     const lines = s.owed.map((o) => {
-      const due = msOf(o.due), when = !due ? '' : ' · ' + (due < Date.now() ? t('was due {date}', { date: shortDay(o.due) }) : t('pay by {date}', { date: shortDay(o.due) }));
+      const due = msOf(o.due), when = !due || (cd && cd.id === o.no) ? '' : ' · ' + (due < Date.now() ? t('was due {date}', { date: shortDay(o.due) }) : t('pay by {date}', { date: shortDay(o.due) }));
       const what = o.no === 'REG' ? t('Registration fee') : t('for the late {name}', { name: mask(o.person) || o.no });
       const part = o.part > 0 ? ` (${t('R{n} already paid', { n: num(o.part) })})` : '';
       return `<div class="ln"><b>${esc(rand(o.amount))}</b><span>${esc(what + when + part)}</span></div>`;
     }).join('');
     // Why it matters, in this member's case: paused, on hold, support not started yet, or keep support on.
-    const why = [countdownLine(s), pausedTxt, holdTxt].filter(Boolean);
+    const why = [countdownLine(cd), pausedTxt, holdTxt].filter(Boolean);
     // 2.27.0: a new member also waits 30 days from joining (waiting.js), so the day is said when it is still ahead.
     const mainFrom = waitDay({ role: 'Main member' });
     if (!why.length) why.push(s.fee && !s.paid ? (mainFrom ? t('Support starts once an admin confirms your registration fee, and not before {date}.', { date: shortDay(mainFrom) }) : t('Support starts when an admin confirms your registration fee.')) : t('Pay by the date so your family’s support stays on.'));

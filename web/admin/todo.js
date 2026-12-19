@@ -4,7 +4,7 @@
 import { esc, R, first, nameCase } from './format.js';
 import { S, full, $, sp } from './state.js';
 import { view, back, busy, loadTodo, loadExtras, toast, empty, run, paintNavBadge, loading } from './shell.js';
-import { dblList, loadThumbs, autoReadProofs, payCard, codeCard, creditCard, reqCard, doneReqCard, phoneCard, askSure, addThanks, checkingNow, appCard, checkingMarks, closeLightbox, claimFor, releaseClaim, claimNow, paintClaims, beating, beatStart, beatStop } from './todoitems.js';
+import { dblList, loadThumbs, autoReadProofs, payCard, codeCard, creditCard, reqCard, doneReqCard, phoneCard, askSure, addThanks, checkingNow, appCard, checkingMarks, closeLightbox, claimFor, releaseClaim, claimNow, paintClaims, beating, beatStart, beatStop, confirmBlocked } from './todoitems.js';
 import { guardHtml, wireGuard, reloadSociety, sameHtml, onwardHtml, listedHtml, twiceHtml, certsNote } from './alerts.js';
 import { todoRows, waitingCount, nextList, FIN_LISTS, TODO_ROWS, requestGroups } from './adminnav.js';
 import { db, collection, query, where, orderBy, limit, getDocs } from './backend.js';
@@ -186,21 +186,25 @@ function paySplit(list) {
 /**
  * One admin, one decision (2.6.0): showing a payment on the right claims it (the server refuses everyone else's Confirm or Reject
  * meanwhile, and since 2.25.0 the heartbeat keeps it while it is on screen); moving to another payment gives the last one back.
+ * 2.27.2: a payment this admin cannot confirm (confirmBlocked, for example the owner on one Claude recorded for them) is not claimed
+ * by showing it, so the other admins can confirm it. Rejecting it still claims it first (decidePay).
  */
 function claimPay(x) {
   if (!x || claimPay.last === x.no) return;
   releaseClaim(claimPay.last); claimPay.last = x.no;
-  claimFor(x);
+  if (!confirmBlocked(x)) claimFor(x);
 }
 const mineNow = (x) => ((S.mine || {})[x.no] || 0) > Date.now();
 /**
  * On a phone there is no "shown on the right": touching a payment's card to decide it (the proof, Read the proof, Reject or the
- * slide) claims it, so an admin who confirms without opening the proof still holds it first.
+ * slide) claims it, so an admin who confirms without opening the proof still holds it first. 2.27.2: touching a payment this admin
+ * cannot confirm does not claim it; rejecting it does (reject: true).
  */
-export function phoneClaim(x) {
+export function phoneClaim(x, reject = false) {
   if (!x || S.cur !== 'todo' || S.tab !== 'payments' || wide()) return;
   // 2.25.0: one payment at a time. Touching another one gives the last one back (as moving on a laptop does).
   if (beating() && beating() !== x.no) releaseClaim(beating());
+  if (!reject && confirmBlocked(x)) return;
   if (mineNow(x)) beatStart(x.no); // still this admin's (for example after Undo): the heartbeat goes on
   else if (!checkingNow(x)) claimFor(x);
 }
@@ -312,7 +316,9 @@ export function decidePay(i, d, onUndo) {
   const x = S.todo.payments[i]; if (!x) return;
   // Another admin holds it: the server would refuse, so say so now and keep the card.
   if (checkingNow(x)) { toast(`${x.checking.by} is checking ${x.no}. Pick a different one.`); if ($('todolist')) renderTodo(); return; }
-  phoneClaim(x);
+  phoneClaim(x, d === 'rejected');
+  // 2.27.2: on a laptop a payment this admin cannot confirm was not claimed when shown; rejecting it claims it first.
+  if (wide() && d === 'rejected' && confirmBlocked(x) && !mineNow(x)) claimFor(x);
   if (beating() === x.no) beatStop(); // decided: nothing more to say "still checking" about
   S.todo.payments.splice(i, 1); if ($('todolist')) renderTodo(); updateTitle();
   queueUndo(`${x.no} ${d === 'confirmed' ? 'confirmed' : 'rejected'}`,

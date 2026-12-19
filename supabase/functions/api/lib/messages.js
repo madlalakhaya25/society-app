@@ -56,7 +56,10 @@ export const adminMarkSent = onCall(async (req) => {
   return { ok: true };
 });
 
-/** Tick a contribution reminder as sent (shown on the Contributions screen). */
+/**
+ * Tick a contribution reminder as sent (shown on the Contributions screen). reminded[bp] is the latest one { at, by }; 2.27.2: the
+ * earlier ones for the same member are kept in before: [{ at, by }] (the last 12), so This week counts every reminder sent.
+ */
 export const adminMarkReminded = onCall(async (req) => {
   const { sid, callId, bp } = req.data || {};
   const { admin } = await asAdmin(req, sid);
@@ -64,7 +67,9 @@ export const adminMarkReminded = onCall(async (req) => {
   await db().runTransaction(async (tx) => {
     const c = (await tx.get(ref)).data();
     if (!c) fail('Contribution not found.');
-    tx.update(ref, { reminded: { ...(c.reminded || {}), [codes.normBp(bp)]: { at: new Date(), by: admin.name } } });
+    const B = codes.normBp(bp), was = (c.reminded || {})[B];
+    const before = was && was.at ? [...(Array.isArray(was.before) ? was.before : []), { at: was.at, by: was.by || '' }].slice(-12) : [];
+    tx.update(ref, { reminded: { ...(c.reminded || {}), [B]: { at: new Date(), by: admin.name, ...(before.length ? { before } : {}) } } });
   });
   return { ok: true };
 });

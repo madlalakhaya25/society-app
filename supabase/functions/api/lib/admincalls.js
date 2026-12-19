@@ -384,7 +384,8 @@ export const adminReplaceCert = onCall(async (req) => {
  * One admin, one decision (2.6.0): an admin opened a payment to decide it, so it is theirs while they check it. Saved in a
  * transaction, so of two admins opening it at the same moment exactly one gets it; adminDecidePayment refuses everyone else while
  * the claim lasts. Returns { mine: true, until, seen? } or, when another admin holds it, { by, at, until, seen, canTakeOver }.
- * How long a claim lasts is in claim.js (rules.claimEnd): 3 minutes after the last heartbeat, or 10 minutes for a claim with none.
+ * How long a claim lasts is in claim.js (rules.claimEnd): 3 minutes after the last heartbeat, or 10 minutes for a claim with none
+ * (LEGACY_CLAIM_MIN, an admin site from before 2.25.0).
  *   live: true      (2.25.0) this admin site sends heartbeats: the claim starts with `seen` now, so it is free 3 minutes after
  *                   the admin went away. An admin site from before 2.25.0 sends no live: its claim lasts 10 minutes, as before.
  *   beat: true      (2.25.0) "still checking", once a minute while the payment is open on a screen that is showing. Only the
@@ -400,7 +401,7 @@ export const adminChecking = onCall(async (req) => {
   const { admin } = await asAdmin(req, sid, { full: true });
   if (!/^P-\d{4,}$/.test(String(no || ''))) fail('Unknown payment.');
   const why = String(reason || '').replace(/\s+/g, ' ').trim().slice(0, 160);
-  if (takeOver === true && !admin.super) fail('Only the owner (super admin) can take a payment over before the 10 minutes are up.');
+  if (takeOver === true && !admin.super) fail('Only the owner (super admin) can take a payment over while another admin is still checking it.');
   if (takeOver === true && why.length < 3) fail('Say why you are taking it over.');
   const ref = db().doc(`societies/${sid}/payments/${no}`);
   return db().runTransaction(async (tx) => {
@@ -420,16 +421,18 @@ export const adminChecking = onCall(async (req) => {
         return { mine: true, seen, until };
       }
       if (state === 'free') return { free: true };
-      // Another admin took it (after this admin's claim ended, or the owner took it over): it stays theirs.
-      return { ...holder(), lost: true, text: state === 'other' ? `${c.by} is checking this now.` : `${c.by} took this payment over.` };
+      // 2.27.2: the other admin's claim has ended too (lapsed): nobody holds it now, so the admin site opens it again (as free).
+      if (state === 'lapsed') return { free: true };
+      // Another admin took it (after this admin's claim ended, or the owner took it over) and is still checking: it stays theirs.
+      return { ...holder(), lost: true, text: `${c.by} is checking this now.` };
     }
     if (state === 'other' && takeOver !== true) return holder();
-    const at = new Date(now), until = new Date(now + (live === true ? rules.CLAIM_IDLE_MIN : rules.CLAIM_MIN) * 60e3);
+    const at = new Date(now), until = new Date(now + (live === true ? rules.CLAIM_IDLE_MIN : rules.LEGACY_CLAIM_MIN) * 60e3);
     tx.update(ref, { checking: { by: admin.name, email: admin.email, at, until, ...(live === true ? { seen: at } : {}) } });
     if (state === 'other' || state === 'lapsed') {
       // A claim with heartbeats ends when they stop: the other admin was not active. One with none ran out after 10 minutes.
       const ended = rules.whenMs(c.seen) ? ' (the other admin was not active)' : ' (their 10 minutes had run out)';
-      log(sid, admin, 'Took over a payment', `${no} ${p.bp} from ${c.by}${state === 'other' ? `, before the 10 minutes were up: ${why}` : ended}`, tx);
+      log(sid, admin, 'Took over a payment', `${no} ${p.bp} from ${c.by}${state === 'other' ? `, while they were still checking it: ${why}` : ended}`, tx);
     }
     return { mine: true, until, ...(live === true ? { seen: at } : {}), ...(state === 'other' ? { tookOver: true } : {}) };
   });

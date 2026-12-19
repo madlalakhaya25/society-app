@@ -9,6 +9,7 @@ import * as ledger from './ledger.js';
 import { asAdmin, log, withMember, nextNo } from './adminauth.js';
 import { openCallsOldestFirst, owesOpen, payOpenFromCredit, applyCredit } from './admincalls.js';
 import { copyBlock, copyRows } from './robotread.js';
+import { payerUnlearn } from './adminpayers.js';
 
 /* ---------------- possible doubles: the list, "both are real", and undo ---------------- */
 const { pairKey, LIVE } = rules;
@@ -234,6 +235,8 @@ export async function undoPayment(sid, admin, society, { no, reason, pair, file,
     log(sid, admin, back ? 'Payment undone and sent back to check' : 'Payment undone', `${no} ${p.bp} R${p.amount}: ${why}${u.unpay.length ? ' · owed again: ' + u.unpay.join(', ') : ''}${keptWords(u.kept)}${back ? ' · back in Payments to check; ' + admin.name + ' cannot confirm it' : ''}`, tx);
     return u.unpay;
   });
+  // 2.27.2: a payer link suggestion still waiting that came only from this payment is withdrawn (the money was not what it seemed).
+  await payerUnlearn(sid, admin, no, 'was undone');
   return { ok: true, owes, where: recheck ? 'to-check' : 'undone' };
 }
 
@@ -383,6 +386,8 @@ export const adminCreditDecide = onCall(async (req) => {
  * who still owes it must then have a choice (decisions: { bp: 'keep' | 'remove' }, others: the choice for anyone not
  * listed): "keep" leaves it owing on their account (member.arrears) with their hold, until they pay it; "remove" marks the
  * member as left (rule 7.2), with the reason. A member with a payment for it still waiting for a check cannot be removed.
+ * 2.27.2: a member still inside extra time two full admins gave them on it (rules.memberDue) cannot be removed either, and keeping
+ * them owing does not put them on hold: the hold check does that once the extra time is over (arrears[callId].extraUntil).
  */
 export const adminCloseCall = onCall(async (req) => {
   const { sid, callId, decisions, others, reason } = req.data || {};
@@ -405,21 +410,28 @@ export const adminCloseCall = onCall(async (req) => {
   const removing = owing.filter((m) => choice(m.bp) === 'remove');
   const blocked = removing.filter((m) => waiting.has(m.bp));
   if (blocked.length) fail(`${blocked.map((m) => m.bp).join(', ')} ${blocked.length === 1 ? 'has' : 'have'} a payment for ${callId} waiting for a check: confirm or reject it first, or keep ${blocked.length === 1 ? 'them' : 'them'} owing.`);
+  const now = new Date(), dueMs = rules.callDue(c), call = { ...c, id: callId };
+  // 2.27.2: each member's own due time (rules.memberDue): later than the contribution's when two full admins gave them extra time.
+  const extraUntil = (m) => { const t = rules.memberDue(m, call); return t > dueMs && now.getTime() < t ? t : 0; };
+  const inExtra = removing.filter((m) => extraUntil(m));
+  if (inExtra.length) fail(`${inExtra.map((m) => m.bp).join(', ')} ${inExtra.length === 1 ? 'has' : 'have'} extra time to pay ${callId} (until ${inExtra.map((m) => rules.saShort(extraUntil(m), true)).join(', ')}): keep ${inExtra.length === 1 ? 'them' : 'them'} owing. They cannot be marked as left for ${callId} while the extra time lasts.`);
   const why = String(reason || '').replace(/\s+/g, ' ').trim().slice(0, 160);
   if (removing.length && why.length < 3) fail('Say why the members are removed, for example "Did not pay within 7 days (rule 7.2)".');
-  const now = new Date(), dueMs = rules.callDue(c), duePassed = dueMs && now.getTime() >= dueMs; // the due time members have now (2.16.0)
   const kept = [], removed = [];
   for (const m0 of owing) {
     const how = choice(m0.bp);
     await withMember(sid, m0.bp, async (m, tx) => {
       if (m.status !== 'active' || (m.calls || {})[callId]) return; // paid (or left) meanwhile: nothing to do
+      const extra = extraUntil(m); // this member's extra time on it, still running (0 when none)
+      if (how === 'remove' && extra) fail(`${m.bp} has extra time to pay ${callId}: keep them owing.`);
       if (how === 'remove') {
         Object.assign(m, { status: 'left', leftAt: now, leftReason: `${why} (${callId} not paid)`.slice(0, 200) });
         log(sid, admin, 'Marked as left', `${m.bp}: ${why} (${callId} not paid, at closing)`, tx);
         removed.push(m.bp);
       } else {
-        m.arrears = { ...(m.arrears || {}), [callId]: { amount, person: c.person || '', openedAt: c.openedAt || null, due: dueMs ? new Date(dueMs) : null, closedAt: now } };
-        if (!m.onHold && duePassed) m.onHold = { since: now, callId };
+        m.arrears = { ...(m.arrears || {}), [callId]: { amount, person: c.person || '', openedAt: c.openedAt || null, due: dueMs ? new Date(dueMs) : null, closedAt: now, ...(extra ? { extraUntil: new Date(extra) } : {}) } };
+        // On hold now only when their own due time has passed; inside extra time, the hold check puts them on hold once it is over.
+        if (!m.onHold && dueMs && !extra && now.getTime() >= rules.memberDue(m, call)) m.onHold = { since: now, callId };
         kept.push(m.bp);
       }
     });

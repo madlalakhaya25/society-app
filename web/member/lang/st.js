@@ -638,7 +638,8 @@ export default {
   "Support starts once an admin confirms your registration fee, and not before {date}.": "Tšehetso e qala ha motsamaisi a tiisa tefo ea hao ea ngoliso, empa eseng pele ho {date}.",
   "All paid. You are supported from {date}. New members are supported {days} days after they join.": "Tsohle li patetsoe. O tšehetsoa ho tloha ka {date}. Litho tse ncha li tšehetsoa matsatsi a {days} ka mor'a hore li kene.",
   // 2.26.0: Home, the days left to pay and paid on time in a row (drafts: the translator checks them).
-  "You have until {date} for the late {name}.": "O na le nako ho fihlela {date} bakeng sa lefu la {name}.",
+  // 2.27.2: the extra time ends at a time of day too ({when} is the date and the time, e.g. "Thu, 24 Dec, 15:00"); drafts.
+  "You have until {when} for the late {name}.": "O na le nako ho fihlela {when} bakeng sa lefu la {name}.",
   "R{amount} for the late {name} is due today ({date}).": "R{amount} bakeng sa lefu la {name} e lokela ho patalwa kajeno ({date}).",
   "R{amount} for the late {name} is due in 1 day ({date}).": "R{amount} bakeng sa lefu la {name} e lokela ho patalwa ka letsatsi le 1 ({date}).",
   "R{amount} for the late {name} is due in {n} days ({date}).": "R{amount} bakeng sa lefu la {name} e lokela ho patalwa ka matsatsi a {n} ({date}).",

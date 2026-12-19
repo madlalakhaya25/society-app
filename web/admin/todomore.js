@@ -33,7 +33,7 @@ export function moreHtml(tab) {
       ${left.length ? `<div class="row tools"><button class="btn" type="button" id="rt-all">Remind all ${left.length} on WhatsApp</button></div>` : ''}<div class="card">${m.remind.map((r) => remindLine(r, wa(r.c, msgFor(r)))).join('')}</div>`;
   }
   if (tab === 'extra') return m.extra.length ? m.extra.map((a, i) => extraCard(a, i, a.askedByEmail === me())).join('') : empty();
-  if (tab === 'payerlinks') return m.payerLinks.length ? `<p class="muted">Claude worked these out from the bank lines and slips of confirmed payments. Confirm the ones that are right: the payer register then knows who pays for whom, and warns when a reference names a different member.</p>${m.payerLinks.map(linkCard).join('')}` : empty();
+  if (tab === 'payerlinks') return m.payerLinks.length ? `<p class="muted">Claude suggests these only after a payment is confirmed: from its bank line or slip, for the member the money was confirmed for (never the BP number in the reference). Confirm the ones that are right: the payer register then knows who pays for whom, and warns when a reference names a different member. A suggestion is taken back if its payment is undone.</p>${m.payerLinks.map(linkCard).join('')}` : empty();
   if (tab === 'flags') return flagsHtml(m.flags) || empty('No flags right now.');
   return null;
 }

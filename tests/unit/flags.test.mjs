@@ -6,7 +6,7 @@ import assert from 'node:assert';
 import * as F from '../../supabase/functions/api/lib/flags.js';
 import * as rules from '../../supabase/functions/api/lib/rules.js';
 import { env } from '../../supabase/functions/api/lib/core.js';
-import { adminFlags, adminFlagReview } from '../../supabase/functions/api/lib/adminflags.js';
+import { adminFlags, adminFlagReview, syncFlags } from '../../supabase/functions/api/lib/adminflags.js';
 import { memDb } from './memdb.mjs';
 
 const SA = (s) => new Date(s.replace(' ', 'T') + ':00+02:00');
@@ -76,6 +76,16 @@ test('an admin looks: fine (with a note) closes it until a new reason appears; k
   assert.strictEqual(F.withReview(f, { status: 'kept', whySeen: 'x' }).status, 'kept');
 });
 
+test('2.27.2: a "Watch" flag said fine stays fine when the number of holds changes (3 holds become 2, or a saved 2.26.0 key)', () => {
+  const late = (n) => ({ key: 'late:BP-0901', kind: 'late', bps: ['BP-0901'], why: [`on hold ${n} times in the last 60 days`] });
+  const fine = { status: 'fine', note: 'Paid late twice, talked to her', whySeen: F.whyKey(late(3).why), by: 'Admin A', at: SA('2026-12-18 10:00') };
+  assert.strictEqual(F.whyKey(late(3).why), F.whyKey(late(2).why), 'the key has no count');
+  assert.deepStrictEqual([F.withReview(late(2), fine).status, F.withReview(late(2), fine).again], ['fine', false]);
+  const saved = { ...fine, whySeen: 'on hold 3 times in the last 60 days' }; // as 2.26.0 saved it, with the count
+  assert.strictEqual(F.withReview(late(2), saved).status, 'fine');
+  assert.strictEqual(F.withReview(late(2), saved).why[0], 'on hold 2 times in the last 60 days', 'the admins still read the count');
+});
+
 /* ---------- the server ---------- */
 
 const SID = 'demo', S = `societies/${SID}`, A = 'a@test.local', L = 'l@test.local';
@@ -107,4 +117,18 @@ test('adminFlags and adminFlagReview: full admins only; "fine" needs a note; bot
   assert.ok(logs.includes('Flag looked at: fine'));
   assert.strictEqual(docs[`${S}/members/BP-0901`].flags, undefined, 'nothing is written on the member');
   assert.strictEqual(docs[`${S}/flags/linked_BP-0901+BP-0902`].status, 'fine', 'the record of what the admin said');
+});
+
+test('2.27.2: a flag sync that overlaps an admin\'s review never overwrites what the admin said', async () => {
+  const id = `${S}/flags/linked_BP-0901+BP-0902`;
+  // The admin said "fine" after this sync read the flags (it read none) and before it wrote the new record.
+  docs[id] = { key: 'linked:BP-0901+BP-0902', kind: 'linked', bps: ['BP-0901', 'BP-0902'], why: ['same cellphone (ending 0111)'], firstSeen: new Date('2026-12-18T08:00:00Z'),
+    status: 'fine', note: 'Husband and wife, one phone', by: 'Admin A', byEmail: A, at: new Date('2026-12-18T09:00:00Z'), whySeen: 'same cellphone (ending 0111)', history: [] };
+  const base = env.db;
+  env.db = { ...base, collection: (p) => (p.endsWith('/flags') ? { ...base.collection(p), limit: () => ({ get: async () => ({ docs: [] }) }) } : base.collection(p)) };
+  try {
+    const flags = await syncFlags(SID);
+    assert.deepStrictEqual([docs[id].status, docs[id].note, docs[id].by], ['fine', 'Husband and wife, one phone', 'Admin A'], 'the review is kept');
+    assert.strictEqual(flags.find((f) => f.key === 'linked:BP-0901+BP-0902').status, 'fine');
+  } finally { env.db = base; }
 });
