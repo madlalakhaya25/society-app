@@ -18,7 +18,7 @@ test('the claim: free, mine, another admin for 10 minutes, then anyone may take 
   assert.strictEqual(r.claimState(c, 'k@test.local', T0 + 9 * MIN), 'other');
   assert.strictEqual(r.claimState(c, 'k@test.local', T0 + 10 * MIN), 'lapsed', 'a mark from before 2.6.0 lasts 10 minutes from when it was made');
   assert.strictEqual(r.claimState({ ...c, until: at(T0 + 4 * MIN) }, 'k@test.local', T0 + 5 * MIN), 'lapsed', 'a stored end counts');
-  assert.strictEqual(r.CLAIM_MIN, 10);
+  assert.strictEqual(r.LEGACY_CLAIM_MIN, 10);
 });
 
 test('claimBlock: says who has it and for how long; nothing when it is free, mine or ran out', () => {

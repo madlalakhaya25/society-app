@@ -10,7 +10,7 @@ import { SOCIETY_NAME } from './config.js';
 import { readProof, compare, slipNote } from './proofread.js';
 import { robotPayLine, robotPayDiffs, robotReqFill, robotIdLine, robotReqDiffs, idHashFor, nameCheckLines, nameHoldView, keptText } from './robotread.js';
 import { holdsList, CLASH_TOP } from './holds.js';
-import { claimState, claimLook, msOf, CLAIM_MIN } from './claim.js';
+import { claimState, claimLook, msOf, TOUCH_IDLE_MIN, confirmBlock } from './claim.js';
 import { nameWords } from './names.js';
 import { waitOn, newbornNoWait, WAIT_DAYS, NEWBORN_DAYS, MAX_NEW } from './waiting.js';
 import { planHtml, sourceText } from './record.js';
@@ -160,8 +160,12 @@ function fixAmount(x, i) {
 }
 /** "Slip shows a different amount?": opens fixAmount. Its spoken label names the payment, as a screen reader reads it out of the card. */
 const fixOpen = (x, i) => (full() && !checkingNow(x) ? `<button class="btn alt sm fixbtn" type="button" data-fixopen="${i}" aria-controls="fx${i}" aria-expanded="false" aria-label="Slip shows a different amount? Change the amount of ${esc(x.no)}">${icon('pen')}Slip shows a different amount?</button>` : '');
-/** The admin who changed the amount cannot confirm it (rules.confirmBlock): say so on the card instead of offering the slide. */
-const fixedByMe = (x) => !!(x.amountFixedBy && S.me && String(x.amountFixedBy.byEmail || '').toLowerCase() === String(S.me.email || '').toLowerCase());
+/**
+ * Why this admin cannot confirm this payment (claim.js confirmBlock, the server's two-admin rule), or '': for example the owner on a
+ * payment Claude recorded for them, or the admin who changed the amount. The card says so instead of offering the slide, and since
+ * 2.27.2 the payment is not held for this admin just by being shown or touched, so another admin can confirm it.
+ */
+export const confirmBlocked = (x) => (S.me && S.me.email ? confirmBlock(S.me.email, x) : '');
 export function payCard(x, i) {
   // What a slip says is kept on the payment once read (here, or in Record a payment): show it without reading again.
   if (!x.read && x.proofRead && Array.isArray(x.proofRead.amounts)) x.read = { refs: [], dates: [], times: [], ...x.proofRead };
@@ -204,7 +208,8 @@ function payActions(x, i) {
   if (checkingNow(x)) return superAdmin() ? `<button class="btn alt" type="button" data-takeover="${i}">Take it over (owner)</button>` : '';
   const reject = `<button class="btn bad" type="button" data-pay="${i}" data-d="rejected">Reject</button>`;
   if (heldNow(x)) return reject + '<button class="btn alt" type="button" data-go="todo" data-tab="doubles">Open Doubles</button>';
-  if (fixedByMe(x)) return reject + '<p class="msg infonote">You changed the amount, so a different admin must confirm this payment.</p>';
+  const blocked = confirmBlocked(x);
+  if (blocked) return reject + `<p class="msg infonote">${esc(blocked)}</p>`;
   return reject + swipe('pay', i, 'confirmed', 'Slide to confirm');
 }
 /** The payments a pair on the Doubles page holds back from Confirm (adminDoubles stops), for this payment; null when none. */
@@ -256,7 +261,8 @@ export function releaseClaim(no) {
  * the claim for 3 more minutes (claim.js CLAIM_IDLE_MIN), and the other admins read "checking now". The heartbeat stops when the
  * card is closed or the admin opens another payment (releaseClaim, which also gives it back), when they decide it (beatStop),
  * and while the page is hidden (the app closed, the phone locked, another tab): then the claim is free 3 minutes later. It also
- * stops 10 minutes (CLAIM_MIN) after the admin last touched, typed or scrolled, so a laptop left open does not keep a payment.
+ * stops 10 minutes (TOUCH_IDLE_MIN) after the admin last touched, typed, scrolled or came back to the page (2.27.2: the page
+ * shown again counts, so the heartbeat starts again after a long phone lock), so a laptop left open does not keep a payment.
  * One call a minute for the one open card; nothing is logged.
  */
 const BEAT_MS = 60e3;
@@ -272,7 +278,7 @@ export function beatStart(no) {
 export function beatStop() { clearInterval(B.t); B.t = 0; B.no = ''; }
 async function beat() {
   const no = B.no;
-  if (!no || document.visibilityState !== 'visible' || Date.now() - usedAt > CLAIM_MIN * 60e3) return;
+  if (!no || document.visibilityState !== 'visible' || Date.now() - usedAt > TOUCH_IDLE_MIN * 60e3) return;
   const x = ((S.todo && S.todo.payments) || []).find((p) => p.no === no);
   if (!x) { beatStop(); return; } // decided (here or by another admin): nothing to hold
   let r;
@@ -290,7 +296,9 @@ async function beat() {
 }
 // Back on the page (the phone unlocked, the tab shown again): say so at once, then once a minute again.
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState !== 'visible' || !B.no) return;
+  if (document.visibilityState !== 'visible') return;
+  usedAt = Date.now(); // 2.27.2: coming back to the page is the admin being there
+  if (!B.no) return;
   clearInterval(B.t); B.t = setInterval(beat, BEAT_MS); beat();
 });
 /** "Read the proof": what the proof itself says, next to the payment (proofread.js). Only a help for the admin. */

@@ -2,8 +2,10 @@
 // The payer register (2.26.0): who pays for which member, filled by the robot and confirmed by an admin (payers.js has the rules).
 //   payers/{PY-0001}       a payer: how the bank or the slip shows them (bank, last digits of the account when known, names,
 //                          references) and pays: [BP numbers], each link with where it came from and who confirmed it when
-//   payerLinks/{pl…}       a suggestion "this payer pays for BP-…" (from the backfill, the robot's slip reads or a statement line it
-//                          recorded), until one full admin confirms or rejects it (To do > Payer links to confirm)
+//   payerLinks/{pl…}       a suggestion "this payer pays for BP-…" (from the backfill, or the bank line or slip of a payment an admin
+//                          has just confirmed), until one full admin confirms or rejects it (To do > Payer links to confirm).
+//                          2.27.2: only ever from CONFIRMED payments, for the member each was confirmed for (never while a payment
+//                          waits for a check, never from the BP number in the reference); withdrawn when that payment is undone
 // The robot only suggests: it may read the register and send a suggestion (adminPayers, adminPayerSuggest). It can never confirm or
 // reject a link, add, edit or remove one, or run the backfill. Nothing here changes a payment, a hold or a member. Admins only:
 // browsers cannot read these collections (reads.js), and members never see them.
@@ -44,6 +46,20 @@ function cleanPayer(p) {
 }
 
 /**
+ * Save a suggestion row (payerLinks/{key}) unless one is there already: waiting, rejected or confirmed before, it is never suggested
+ * twice. One withdrawn because the payment it came from was undone (2.27.2) may be suggested again from another payment. true: saved.
+ */
+async function saveSuggestion(sid, row) {
+  const ref = db().doc(`societies/${sid}/payerLinks/${row.key}`);
+  return db().runTransaction(async (tx) => {
+    const cur = await tx.get(ref);
+    if (cur.exists && (cur.data() || {}).status !== 'withdrawn') return false;
+    tx.set(ref, row);
+    return true;
+  });
+}
+
+/**
  * Save one suggestion "this payer pays for bp" unless the register already says so, or it is already waiting or was rejected. Returns
  * the key, or '' when nothing was saved. from: { kind: 'statement' | 'slip' | 'admin', ref, pay?, day?, amount? }.
  */
@@ -53,18 +69,12 @@ export async function suggestLink(sid, by, { facts, bp, from, refSays = [] }) {
   const fit = matchPayers(facts, payers)[0] || null;
   if (fit && (fit.pays || []).includes(bp)) return '';
   const ident = identity(facts), key = linkKey(ident, bp);
-  const ref = db().doc(`societies/${sid}/payerLinks/${key}`);
   const row = {
     key, ident, payer: { bank: facts.bank || '', last4: facts.last4 || '', name: facts.name || '', ref: facts.ref || '' }, payerId: fit ? fit.id : '', bp,
     from: [{ kind: KINDS.includes(from && from.kind) ? from.kind : 'statement', ref: clean(from && from.ref, 120), pay: clean(from && from.pay, 12), day: clean(from && from.day, 10), amount: Number((from && from.amount) || 0) }],
     refSays: (refSays.length ? refSays : (facts.bps || []).filter((b) => b !== bp)).slice(0, 3), status: 'suggested', by: by.name, byEmail: by.email || '', ...(by.robot ? { robot: true } : {}), at: new Date(),
   };
-  const saved = await db().runTransaction(async (tx) => {
-    if ((await tx.get(ref)).exists) return false; // waiting, rejected or confirmed before: never suggested twice
-    tx.set(ref, row);
-    return true;
-  });
-  if (!saved) return '';
+  if (!(await saveSuggestion(sid, row))) return '';
   await log(sid, by, 'Payer link suggested', `${payerLabel(row.payer)} pays for ${bp} (from ${row.from[0].kind} ${row.from[0].pay || row.from[0].ref.slice(0, 40)})${row.refSays.length ? `; reference says ${row.refSays.join(', ')}` : ''}. Advice only: an admin confirms`);
   return key;
 }
@@ -101,16 +111,25 @@ export const adminPayers = onCall(async (req) => {
 
 /**
  * The robot (and full admins): "this payer pays for BP-…", as a suggestion for an admin to confirm. { bp, payer: { bank, last4, name,
- * ref }, from: { kind: 'statement' | 'slip', ref } }. Refused: a payer that cannot be recognised (only a BP number, or a cash deposit).
+ * ref }, from: { kind: 'statement' | 'slip', ref, pay } }. Refused: a payer that cannot be recognised (only a BP number, or a cash
+ * deposit), and (2.27.2) a suggestion that does not come from a CONFIRMED payment for that same member: from.pay must be the P-number
+ * of a payment an admin confirmed for bp. The register learns only from money a second admin checked, never from a reference.
  */
 export const adminPayerSuggest = onCall(async (req) => {
   const { sid, bp, payer, from } = req.data || {};
   const { admin } = await asAdmin(req, sid, { full: true, robot: true });
-  if (!bpOk(codes.normBp(bp))) fail('Give the member number, for example BP-0939.');
+  const B = codes.normBp(bp);
+  if (!bpOk(B)) fail('Give the member number, for example BP-0939.');
+  const no = String((from && from.pay) || '').trim().toUpperCase();
+  if (!/^P-\d{4,6}$/.test(no)) fail('Give the confirmed payment this comes from (from.pay, for example P-0958). Only confirmed payments can suggest a payer link.');
+  const p = (await db().doc(`societies/${sid}/payments/${no}`).get()).data();
+  if (!p) fail(`${no} was not found.`);
+  if (p.status !== 'confirmed') fail(`${no} is not confirmed (${String(p.status || 'not decided').replace(/-/g, ' ')}). Only confirmed payments can suggest a payer link.`);
+  if (p.bp !== B) fail(`${no} was confirmed for ${p.bp}, not ${B}. A payer link is only suggested for the member the payment was confirmed for.`);
   const f = cleanPayer(payer);
   const facts = { ...f, bps: [] };
   if (!canRecognise(facts)) fail('Say how the payer can be known again: a name, or the bank with the last digits of the account or a reference.');
-  const key = await suggestLink(sid, admin, { facts, bp: codes.normBp(bp), from: { kind: from && from.kind === 'slip' ? 'slip' : 'statement', ref: from && from.ref } });
+  const key = await suggestLink(sid, admin, { facts, bp: B, from: { kind: from && from.kind === 'slip' ? 'slip' : 'statement', ref: from && from.ref, pay: no, day: p.paidOn || '', amount: Number(p.amount || 0) } });
   return { ok: true, key, saved: !!key };
 });
 
@@ -135,9 +154,7 @@ export const adminPayerBackfill = onCall(async (req) => {
   if (dryRun) return { dryRun: true, counts: plan.counts };
   let saved = 0;
   for (const s of plan.suggestions) {
-    const ref = db().doc(`societies/${sid}/payerLinks/${s.key}`);
-    const row = { ...s, status: 'suggested', by: PAYER_ROBOT.name, byEmail: '', ...BY_ROBOT, backfill: true, at: new Date() };
-    if (await db().runTransaction(async (tx) => { if ((await tx.get(ref)).exists) return false; tx.set(ref, row); return true; })) saved += 1;
+    if (await saveSuggestion(sid, { ...s, status: 'suggested', by: PAYER_ROBOT.name, byEmail: '', ...BY_ROBOT, backfill: true, at: new Date() })) saved += 1;
   }
   await log(sid, admin, 'Payer register backfill', `${saved} payer links suggested from ${plan.counts.payments} confirmed payments (${plan.counts.lines} bank lines, ${plan.counts.slips} slips; ${plan.counts.unclear} could not be recognised, ${plan.counts.already} already in the register, ${plan.counts.refDiffers} with a reference that names another member). Advice only: an admin confirms each`);
   return { dryRun: false, counts: { ...plan.counts, saved } };
@@ -276,16 +293,64 @@ export const adminPayerSave = onCall(async (req) => {
 });
 
 /**
- * For a bank line the robot (or an admin) recorded, or a slip the robot read: what the register says, and when no payer fits, a
- * suggestion for a new entry (the payment's member, from this line or slip). Returns payers.payerCheck (or null). Never fails.
+ * For a bank line the robot (or an admin) recorded, or a slip the robot read: what the register says (payers.payerCheck, or null).
+ * Never fails. 2.27.2: it suggests nothing. The payment is still waiting for a check and its member may be the wrong one (often the
+ * BP number in the reference), so the register learns only once an admin confirms it (payerLearn). The warning for a payer the
+ * register knows, whose reference names another member, stays: it helps the admin who checks.
  */
-export async function payerNote(sid, admin, { kind, text, read, bp, no, day, amount }) {
+export async function payerNote(sid, admin, { kind, text, read, bp }) {
   try {
-    const facts = kind === 'slip' ? slipFacts(read) : lineFacts(text);
-    const check = await registerCheck(sid, facts, bp);
-    if (check && !check.known && check.newPayer) {
-      await suggestLink(sid, admin.robot ? admin : PAYER_ROBOT, { facts, bp, from: { kind, ref: kind === 'slip' ? no : String(text || '').slice(0, 120), pay: no, day, amount } });
-    }
-    return check;
+    return await registerCheck(sid, kind === 'slip' ? slipFacts(read) : lineFacts(text), bp);
   } catch { return null; }
+}
+
+/**
+ * 2.27.2: a payment was just confirmed (adminDecidePayment). From its bank line (the statement line it was recorded from) and the
+ * slip the robot read, suggest "this payer pays for <the member it was confirmed for>" for an admin to confirm, the same way as the
+ * backfill (payers.backfillPlan, with this one payment). Nothing is suggested when the register already says so, or it was
+ * suggested or rejected before. p: the payment as confirmed. Never fails the confirmation; returns how many were saved.
+ */
+export async function payerLearn(sid, p) {
+  try {
+    if (!p || !bpOk(p.bp) || !/^P-\d{4,6}$/.test(String(p.no || ''))) return 0;
+    const [deposits, payers] = await Promise.all([
+      SID_COL(sid, 'deposits').where('payNo', '==', p.no).limit(5).get().then((s) => s.docs.map((d) => d.data())), loadPayers(sid),
+    ]);
+    const plan = backfillPlan({ payments: [{ ...p, status: 'confirmed' }], deposits, payers, links: [] });
+    let saved = 0;
+    for (const s of plan.suggestions) {
+      if (!(await saveSuggestion(sid, { ...s, status: 'suggested', by: PAYER_ROBOT.name, byEmail: '', ...BY_ROBOT, at: new Date() }))) continue;
+      saved += 1;
+      await log(sid, PAYER_ROBOT, 'Payer link suggested', `${payerLabel(s.payer)} pays for ${s.bp} (from ${p.no}, confirmed)${s.refSays.length ? `; reference says ${s.refSays.join(', ')}` : ''}. Advice only: an admin confirms`);
+    }
+    return saved;
+  } catch { return 0; }
+}
+
+/**
+ * 2.27.2: a payment was undone or rejected. A suggestion still waiting that came only from it is withdrawn (status 'withdrawn',
+ * logged); one that also came from other payments keeps those and loses this one. Confirmed links in the register stay: taking a
+ * member off a payer is an admin's choice (adminPayerSave unlink). Never fails the caller; returns how many were withdrawn.
+ */
+export async function payerUnlearn(sid, by, no, why = '') {
+  try {
+    const waiting = (await SID_COL(sid, 'payerLinks').where('status', '==', 'suggested').limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data())
+      .filter((s) => (s.from || []).some((f) => f && f.pay === no));
+    let n = 0;
+    for (const s0 of waiting) {
+      const ref = db().doc(`societies/${sid}/payerLinks/${s0.key}`);
+      const gone = await db().runTransaction(async (tx) => {
+        const s = (await tx.get(ref)).data();
+        if (!s || s.status !== 'suggested') return false;
+        const left = (s.from || []).filter((f) => !(f && f.pay === no));
+        if (left.length) { tx.update(ref, { from: left }); return false; }
+        tx.update(ref, { status: 'withdrawn', withdrawnAt: new Date(), withdrawnBy: by.name || '', withdrawnWhy: `${no} ${why || 'was undone'}`.slice(0, 160) });
+        return true;
+      });
+      if (!gone) continue;
+      n += 1;
+      await log(sid, by, 'Payer link withdrawn', `${payerLabel(s0.payer)} for ${s0.bp}: it came only from ${no}, which ${why || 'was undone'}`);
+    }
+    return n;
+  } catch { return 0; }
 }

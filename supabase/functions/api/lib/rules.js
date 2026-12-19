@@ -112,8 +112,9 @@ const pairKey = (a, b) => [a, b].sort().join('+');
 const LIVE = ['to-check', 'confirmed'];
 
 // The claim itself (how long it lasts, the heartbeat since 2.25.0, and the words other admins read) is in claim.js, the same
-// file as the admin site's: CLAIM_MIN, CLAIM_IDLE_MIN, claimEnd, claimState, claimLook, claimBlock.
-const { CLAIM_MIN, CLAIM_IDLE_MIN, claimEnd, claimState, claimLook, claimBlock } = claim;
+// file as the admin site's: LEGACY_CLAIM_MIN, TOUCH_IDLE_MIN, CLAIM_IDLE_MIN, claimEnd, claimState, claimLook, claimBlock, and
+// (2.27.2) the two-admin rule for confirming, confirmBlock, so the admin site does not hold a payment its admin cannot confirm.
+const { LEGACY_CLAIM_MIN, TOUCH_IDLE_MIN, CLAIM_IDLE_MIN, claimEnd, claimState, claimLook, claimBlock, confirmBlock } = claim;
 
 /** How close in time a second payment of about the same amount must be to need a reason and its bank line (when it becomes credit). */
 const SECOND_DAYS = 3;
@@ -523,20 +524,10 @@ function reopenUndone(p, admin, why, at = new Date(), { atOnce = false } = {}) {
   } };
 }
 
-/**
- * Why this admin may not confirm this payment (the two-admin rule), or ''. Nobody confirms a payment they recorded or re-opened
- * (a rejected one, or an undone one, 2.15.0: both set reopened).
- * What Claude (the robot) did counts as done by the admin it works for (recordedVia / proofAddedVia): that admin cannot confirm a
- * payment Claude recorded for them, or one whose proof Claude added for them.
- */
-function confirmBlock(email, p) {
-  if (!p) return '';
-  if (sameAdmin(email, p.recordedBy)) return p.recordedVia ? 'Claude recorded this payment for you. A different admin must confirm it.' : 'You recorded this cash yourself. A different admin must confirm it.';
-  if (p.proofAddedVia && sameAdmin(email, p.proofAddedByEmail)) return 'Claude added the proof of this payment for you. A different admin must confirm it.';
-  if (p.reopened && sameAdmin(email, p.reopened.byEmail)) return 'You re-opened this payment. A different admin must confirm it.';
-  if (p.amountFixedBy && sameAdmin(email, p.amountFixedBy.byEmail)) return 'You changed the amount, so a different admin must confirm this payment.';
-  return '';
-}
+// confirmBlock (the two-admin rule for confirming a payment) is in claim.js since 2.27.2, shared with the admin site. Nobody
+// confirms a payment they recorded or re-opened (a rejected one, or an undone one, 2.15.0: both set reopened). What Claude (the
+// robot) did counts as done by the admin it works for (recordedVia / proofAddedVia): that admin cannot confirm a payment Claude
+// recorded for them, or one whose proof Claude added for them.
 
 /**
  * Why this proof may not be added to this payment through adminPaymentProof, or ''. A person (full admin) adds or replaces the
@@ -973,6 +964,21 @@ function holdsDue(members, openCalls, now, society = {}) {
 }
 
 /**
+ * 2.27.2: members kept owing a contribution that was closed while they were inside extra time (admindoubles adminCloseCall keeps
+ * arrears[callId].extraUntil and no hold). Once that time is over and it is still not paid, the normal hold applies, as it would
+ * have for the open contribution (holdsDue). Returns { bp: callId } for active members not on hold now.
+ */
+function extraArrearsDue(members, now) {
+  const out = {};
+  for (const m of members || []) {
+    if (!m || m.status !== 'active' || m.onHold) continue;
+    const id = Object.keys(m.arrears || {}).sort().find((k) => { const t = whenMs((m.arrears[k] || {}).extraUntil); return t && now >= t && !(m.calls || {})[k]; });
+    if (id) out[m.bp] = id;
+  }
+  return out;
+}
+
+/**
  * Should this member's hold end because the contribution it is for is not due yet (2.16.0: members now have PAY_DAYS days, so a
  * hold put on after 48 hours comes off)? Only when the hold is for an open contribution in openCalls that is not paid and whose
  * due time (callDue) has not come, and nothing else would keep them on hold: no other open contribution past its due time that
@@ -1199,7 +1205,7 @@ function thanksLink(societyName, member, payment) {
 
 /** The looks a society can choose as its default (the app's colours and pattern). Sunrise went in 2.14.0: a society or phone
  *  that still has 'sunrise' saved gets Shweshwe navy (ui.js), and it can no longer be chosen. */
-export { SOON_DAYS, deathSoonAfterHold, memberDue, HOLD_GAP_HOURS, HOLD_GAP_MS, holdFrom, HOLD_ENDS, VOID_ENDS, holdIds, holdPaid, endHold, holdBack, holdWindow, holdStops, holdsShown, saShort };
+export { SOON_DAYS, deathSoonAfterHold, memberDue, extraArrearsDue, HOLD_GAP_HOURS, HOLD_GAP_MS, holdFrom, HOLD_ENDS, VOID_ENDS, holdIds, holdPaid, endHold, holdBack, holdWindow, holdStops, holdsShown, saShort };
 export const LOOKS = ['shweshwe', 'shweshwe-gold', 'night'];
-export { pairKey, LIVE, CLAIM_MIN, CLAIM_IDLE_MIN, claimEnd, claimState, claimLook, claimBlock, SECOND_DAYS, aheadNow, secondPayments, doubleStops, doubleStopText };
+export { pairKey, LIVE, LEGACY_CLAIM_MIN, TOUCH_IDLE_MIN, CLAIM_IDLE_MIN, claimEnd, claimState, claimLook, claimBlock, SECOND_DAYS, aheadNow, secondPayments, doubleStops, doubleStopText };
 export { RULES_VERSION, undoPlan, partPaid, partBefore, creditNeed, payFromCredit, partsFromPayments, oldPlan, reopenUndone, whenMs, saDay, listedOn, possibleDoubles, sameSlip, doubleOf, doubleNote, DOUBLE_DAYS, PAY_DAYS, PAY_MS, callDue, joinBy, holdEndsEarly, joinedInTime, owesAtClose, feeInUse, regPaid, sameAdmin, confirmBlock, proofAddBlock, isPaused, regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestReview, certNameFits, certNameCheck, nameCheckText, nameDiff, nameHoldFor, robotNameCheck, CALL_ANSWERS, KEEPS_OPEN, MAX_CALLS, phoneCallUpdate, disagreeHold, certReplaceUpdate, replacedCert, SAME_CERT, NEW_CERT, MAX_CERT_FILES, NAME_MISMATCH, NAME_CHECK_BY, NAME_MISMATCH_TEXT, NAME_HOLD_TEXT, PART_SENT_TEXT, MONEY_SENT_TEXT, deathReason, requestStatusText, memberRequestView, similarName, toMs, advanceCount, advanceRoom, creditRoom, overLimitNote, defaultItems, planFor, MAX_ADVANCE, allocate, ROUND, amountNote, fullyActive, saIdOk, holdsDue, thanksLink, missedWhileAway };

@@ -84,7 +84,7 @@ test('after 10 minutes another admin takes it over by opening it (logged); the o
   assert.deepStrictEqual([t.mine, t.tookOver], [true, true]);
   assert.match(await errOf(A.call('adminDecidePayment', { sid: SID, no: payNo, decision: 'confirmed' })), /Sipho Super is checking this payment/);
   const logs = (await B.read({ parent: `societies/${SID}/log`, where: [['action', '==', 'Took over a payment']] })).docs.map((d) => d.data);
-  assert.ok(logs.some((x) => x.admin === 'Sipho Super' && x.details === `${payNo} BP-0002 from Admin A, before the 10 minutes were up: Admin A is offline`), JSON.stringify(logs));
+  assert.ok(logs.some((x) => x.admin === 'Sipho Super' && x.details === `${payNo} BP-0002 from Admin A, while they were still checking it: Admin A is offline`), JSON.stringify(logs));
   // Giving it back: only the holder's own claim is released.
   assert.ok(!(await A.call('adminChecking', { sid: SID, no: payNo, release: true })).released, 'Admin A cannot give back the owner\'s claim');
   assert.strictEqual((await S.call('adminChecking', { sid: SID, no: payNo, release: true })).released, true);

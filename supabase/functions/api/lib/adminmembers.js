@@ -313,10 +313,31 @@ async function giveOpenCallsTheFullTime(sid, calls) {
   return out;
 }
 
+/**
+ * 2.27.2: members kept owing a contribution that was closed during their extra time go on hold once the extra time is over and it is
+ * still not paid (rules.extraArrearsDue). Returns how many were put on hold.
+ */
+async function extraArrearsHolds(sid, now) {
+  const members = (await db().collection(`societies/${sid}/members`).where('status', '==', 'active').limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data());
+  const due = rules.extraArrearsDue(members.filter((m) => m.arrears), now);
+  let n = 0;
+  for (const bp of Object.keys(due)) {
+    await withMember(sid, bp, async (m, tx) => {
+      const id = rules.extraArrearsDue([m], now)[bp];
+      if (!id) return;
+      m.onHold = { since: new Date(now), callId: id };
+      log(sid, SYSTEM, 'Support on hold', `${bp}: ${id} not paid by the end of the extra time`, tx);
+      n++;
+    });
+  }
+  return n;
+}
+
 /** Every 30 minutes: members who have not paid an open contribution within 5 days (rules.PAY_DAYS) go on hold. */
 async function applyHolds(sid, now = Date.now()) {
+  const late = await extraArrearsHolds(sid, now);
   const calls = await giveOpenCallsTheFullTime(sid, await openCallsOldestFirst(sid));
-  if (!calls.length) return 0;
+  if (!calls.length) return late;
   // Members whose credit (money paid ahead) covers an open contribution are paid from it first, oldest contribution
   // first, so nobody with enough credit is put on hold (for example credit an admin added after the call opened).
   const soc = (await db().doc(`societies/${sid}`).get()).data() || {};
@@ -352,7 +373,7 @@ async function applyHolds(sid, now = Date.now()) {
       n++;
     });
   }
-  return n;
+  return late + n;
 }
 /**
  * The hold check is run before admin and member screens load (at most every 30 minutes per

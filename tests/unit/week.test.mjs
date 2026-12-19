@@ -45,6 +45,15 @@ test('the numbers: money in by day, open deaths against R15,000, holds, waiting,
   assert.strictEqual(w.reminders, 1);
 });
 
+test('2.27.2: a member reminded on day 3 and again on day 4 counts twice (the earlier reminders are kept in before)', () => {
+  const data = world();
+  data.calls[0].reminded['BP-0903'] = { at: SA('2026-12-19 09:00'), by: 'Admin B', before: [{ at: SA('2026-12-18 09:00'), by: 'Admin A' }, { at: SA('2026-11-20 09:00'), by: 'Admin A' }] };
+  const w = weekNumbers({ ...data, now: NOW });
+  assert.strictEqual(w.reminders, 2, 'both this week; the one in November is not');
+  const by = Object.fromEntries(w.admins.map((a) => [a.name, a]));
+  assert.deepStrictEqual([by['Admin A'].d7.reminders, by['Admin A'].d30.reminders, by['Admin B'].d7.reminders], [1, 2, 1]);
+});
+
 test('each admin\'s work over 7 and 30 days: decided, the middle time from sent to decided, take-overs, reminders', () => {
   const w = weekNumbers({ ...world(), now: NOW });
   const by = Object.fromEntries(w.admins.map((a) => [a.name, a]));

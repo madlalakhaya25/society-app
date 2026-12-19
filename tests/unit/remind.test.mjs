@@ -5,8 +5,11 @@ import test from 'node:test';
 import assert from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { remindToday, remindDay, REMIND_DAYS } from '../../supabase/functions/api/lib/week.js';
-import { whenMs } from '../../supabase/functions/api/lib/rules.js';
-import { countdown, daysLeft, onTimeStreak } from '../../web/member/streak.js';
+import { whenMs, callDue as serverCallDue, memberDue, PAY_DAYS as SERVER_PAY_DAYS } from '../../supabase/functions/api/lib/rules.js';
+import { countdown, daysLeft, onTimeStreak, callDue, dueFor, PAY_DAYS } from '../../web/member/streak.js';
+import { env } from '../../supabase/functions/api/lib/core.js';
+import { adminMarkReminded } from '../../supabase/functions/api/lib/messages.js';
+import { memDb } from './memdb.mjs';
 
 const SA = (s) => new Date(s.replace(' ', 'T') + ':00+02:00');
 const DAY = 864e5;
@@ -52,21 +55,58 @@ test('Home: the days left to pay, and "You have until" with extra time', () => {
 test('Home: paid on time in a row, newest first; stops at one paid late, on hold for, or not paid; credit counts as on time', () => {
   const c = (n, opened) => ({ id: `L-09${n}`, open: false, openedAt: SA(`${opened} 15:00`), due: new Date(SA(`${opened} 15:00`).getTime() + 5 * DAY) });
   const calls = [c('01', '2026-10-01'), c('02', '2026-10-20'), c('03', '2026-11-10'), c('04', '2026-12-01')];
-  const pay = (no, at) => ({ no, receivedAt: SA(at) });
-  const me = M('BP-0901', { calls: { 'L-0901': 'P-1', 'L-0902': 'P-2', 'L-0903': 'credit', 'L-0904': 'P-4' } });
-  const pays = [pay('P-1', '2026-10-08 10:00'), pay('P-2', '2026-10-21 10:00'), pay('P-4', '2026-12-02 10:00')];
+  // As the server keeps them (2.27.2): member.calls says 'paid' or 'credit', never which payment; the payment says what it paid.
+  const pay = (no, at, id) => ({ no, status: 'confirmed', items: [id], applied: { paid: [id] }, receivedAt: SA(at) });
+  const me = M('BP-0901', { calls: { 'L-0901': 'paid', 'L-0902': 'paid', 'L-0903': 'credit', 'L-0904': 'paid' } });
+  const pays = [pay('P-1', '2026-10-08 10:00', 'L-0901'), pay('P-2', '2026-10-21 10:00', 'L-0902'), pay('P-4', '2026-12-02 10:00', 'L-0904')];
   assert.strictEqual(onTimeStreak(me, calls, pays, whenMs), 3, 'P-1 came after its due time: the streak is the last 3');
   assert.strictEqual(onTimeStreak({ ...me, holds: [{ callId: 'L-0904', since: SA('2026-12-06 16:00'), until: SA('2026-12-06 18:00') }] }, calls, pays, whenMs), 0, 'on hold for the newest');
   assert.strictEqual(onTimeStreak({ ...me, holds: [{ callId: 'L-0904', since: SA('2026-12-06 16:00'), until: SA('2026-12-06 18:00'), void: true }] }, calls, pays, whenMs), 3, 'a hold the app lifted itself does not count');
   assert.strictEqual(onTimeStreak({ ...me, joinedAt: SA('2026-11-01 10:00') }, calls, pays, whenMs), 2, 'only the ones owed since joining');
   const extra = { ...me, extra: { 'L-0904': { until: SA('2026-12-09 15:00') } } };
-  assert.strictEqual(onTimeStreak(extra, calls, [...pays.slice(0, 2), pay('P-4', '2026-12-08 10:00')], whenMs), 3, 'paid inside the extra time: on time');
-  const unpaid = { ...me, calls: { 'L-0901': 'P-1', 'L-0902': 'P-2', 'L-0903': 'credit' } };
+  assert.strictEqual(onTimeStreak(extra, calls, [...pays.slice(0, 2), pay('P-4', '2026-12-08 10:00', 'L-0904')], whenMs), 3, 'paid inside the extra time: on time');
+  const unpaid = { ...me, calls: { 'L-0901': 'paid', 'L-0902': 'paid', 'L-0903': 'credit' } };
   assert.strictEqual(onTimeStreak(unpaid, calls, pays, whenMs), 0, 'the newest not paid');
+  // 2.27.2: lateness is really checked now. The newest paid after its due time (and before any hold): not on time.
+  assert.strictEqual(onTimeStreak(me, calls, [...pays.slice(0, 2), pay('P-4', '2026-12-06 16:00', 'L-0904')], whenMs), 0, 'L-0904 paid an hour late');
+  assert.strictEqual(onTimeStreak(me, calls, [...pays.slice(0, 2), { ...pay('P-4', '2026-12-02 10:00', 'L-0904'), status: 'rejected' }], whenMs), 0, 'only a confirmed payment counts');
+  assert.strictEqual(onTimeStreak(me, calls, pays.slice(0, 2), whenMs), 0, 'paid, but no payment to show when: never said to be on time');
+  const older = { no: 'P-4', status: 'confirmed', items: ['L-0904'], receivedAt: SA('2026-12-02 10:00') }; // confirmed before applied was kept
+  assert.strictEqual(onTimeStreak(me, calls, [...pays.slice(0, 2), older], whenMs), 3, 'an older payment: the items it was sent for');
+  // The due time is the server's: a contribution saved with 48 hours (before 2.16.0) still had 5 days.
+  const old48 = [{ id: 'L-0905', open: false, openedAt: SA('2026-11-01 15:00'), due: SA('2026-11-03 15:00') }];
+  const me5 = M('BP-0901', { calls: { 'L-0905': 'paid' } });
+  assert.strictEqual(onTimeStreak(me5, old48, [pay('P-5', '2026-11-05 10:00', 'L-0905')], whenMs), 1, 'paid on day 4: on time');
+});
+
+test('2.27.2: the member page works out the due time as the server does (rules.callDue and memberDue)', () => {
+  assert.strictEqual(PAY_DAYS, SERVER_PAY_DAYS);
+  const calls = [CALL, { id: 'L-0905', openedAt: SA('2026-11-01 15:00'), due: SA('2026-11-03 15:00') }, { id: 'L-0906', openedAt: SA('2026-11-01 15:00'), due: SA('2026-11-09 15:00') }, { id: 'L-0907' }];
+  const m = M('BP-0901', { extra: { 'L-0901': { until: SA('2026-12-21 15:00') }, 'L-0905': { until: SA('2026-11-02 15:00') } } });
+  for (const c of calls) {
+    assert.strictEqual(callDue(c, whenMs), serverCallDue(c), c.id);
+    assert.strictEqual(dueFor(m, c, whenMs), memberDue(m, c), c.id);
+  }
 });
 
 test('the new Home lines are said with t() so they are translated', () => {
   const app = readFileSync(new URL('../../web/member/app.js', import.meta.url), 'utf8');
-  for (const s of ['R{amount} for the late {name} is due in {n} days ({date}).', 'You have until {date} for the late {name}.', '{n} in a row paid on time. Thank you!'])
+  for (const s of ['R{amount} for the late {name} is due in {n} days ({date}).', 'You have until {when} for the late {name}.', '{n} in a row paid on time. Thank you!'])
     assert.ok(app.includes(`t('${s}'`), s);
+  // 2.27.2: the extra time is said with its time of day ("Thu, 24 Dec, 15:00"), and the card does not say the due date twice.
+  assert.match(app, /t\('You have until \{when\} for the late \{name\}\.', \{ when: fmtWhen\(c\.until, locale\(\)\), name \}\)/);
+  assert.match(app, /when = !due \|\| \(cd && cd\.id === o\.no\) \? ''/);
+});
+
+test('2.27.2: ticking a reminder again keeps the earlier one (before), so This week counts each reminder', async () => {
+  const S = 'societies/demo', A = 'a@test.local';
+  const docs = { [S]: { name: 'Demo', levy: 75, popiaVersion: '2' }, [`${S}/admins/${A}`]: { email: A, name: 'Admin A', role: 'full', popia: { version: '2' } }, [`${S}/calls/L-0901`]: { ...CALL } };
+  env.secret = async () => 'unit-test-pepper';
+  env.db = memDb(docs);
+  const tick = () => adminMarkReminded({ auth: { token: { email: A, email_verified: true } }, data: { sid: 'demo', callId: 'L-0901', bp: 'BP-0901' } });
+  await tick();
+  assert.strictEqual(docs[`${S}/calls/L-0901`].reminded['BP-0901'].before, undefined, 'the first one');
+  await tick(); await tick();
+  const r = docs[`${S}/calls/L-0901`].reminded['BP-0901'];
+  assert.deepStrictEqual([r.by, r.before.length, r.before.every((x) => x.at && x.by === 'Admin A')], ['Admin A', 2, true]);
 });

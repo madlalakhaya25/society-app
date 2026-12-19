@@ -32,8 +32,15 @@ export async function syncFlags(sid, now = Date.now()) {
   for (const f of flags) {
     if (byKey[f.key]) continue;
     const rec = { key: f.key, kind: f.kind, bps: f.bps, why: f.why, firstSeen: new Date(now) };
-    await col('flags').doc(flagId(f.key)).set(rec);
-    byKey[f.key] = rec;
+    // 2.27.2: in a transaction that writes only when there is no record yet, so a sync that overlaps an admin's "Looked at: fine"
+    // (both started before the record existed) never overwrites what the admin said.
+    const ref = col('flags').doc(flagId(f.key));
+    byKey[f.key] = await db().runTransaction(async (tx) => {
+      const cur = await tx.get(ref);
+      if (cur.exists) return cur.data();
+      tx.set(ref, rec);
+      return rec;
+    });
   }
   return flags.map((f) => withReview(f, byKey[f.key]));
 }

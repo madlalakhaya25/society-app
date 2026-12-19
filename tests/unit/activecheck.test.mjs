@@ -21,8 +21,10 @@ const read = (p) => readFileSync(new URL('../../' + p, import.meta.url), 'utf8')
 /* ---------- the rule (claim.js, the same file on the server and the admin site) ---------- */
 
 test('the times: 10 minutes without a heartbeat, 3 minutes after the last one, "active" for 2 minutes', () => {
-  assert.deepStrictEqual([r.CLAIM_MIN, r.CLAIM_IDLE_MIN, site.CLAIM_ACTIVE_SEC], [10, 3, 120]);
-  assert.strictEqual(site.CLAIM_MIN, r.CLAIM_MIN);
+  assert.deepStrictEqual([r.LEGACY_CLAIM_MIN, r.TOUCH_IDLE_MIN, r.CLAIM_IDLE_MIN, site.CLAIM_ACTIVE_SEC], [10, 10, 3, 120]);
+  assert.deepStrictEqual([site.LEGACY_CLAIM_MIN, site.TOUCH_IDLE_MIN], [r.LEGACY_CLAIM_MIN, r.TOUCH_IDLE_MIN]);
+  assert.strictEqual(r.CLAIM_MIN, undefined, '2.27.2: split into LEGACY_CLAIM_MIN and TOUCH_IDLE_MIN');
+  assert.strictEqual(lib.confirmBlock, r.confirmBlock, 'the two-admin rule for confirming is claim.js too, the same on the admin site');
   assert.strictEqual(lib.claimEnd, r.claimEnd, 'rules.js uses claim.js itself, not a copy of the rule');
 });
 
@@ -202,6 +204,11 @@ test('idle: anyone may take it, logged with "(the other admin was not active)"; 
   assert.deepStrictEqual(mark(), before, 'still Admin B\'s, unchanged');
   await assert.rejects(adminDecidePayment(as(A, { decision: 'confirmed' })), /Admin B is checking this payment now/);
   assert.strictEqual(logs().filter((l) => l.action === 'Took over a payment').length, 1, 'one log line, none for the heartbeats');
+  // 2.27.2: Admin B walked away too. Admin A's heartbeat is not told "Admin B took this payment over": nobody holds it now.
+  ageBy(4);
+  const lapsed = structuredClone(mark());
+  assert.deepStrictEqual(await adminChecking(as(A, { beat: true })), { free: true });
+  assert.deepStrictEqual(mark(), lapsed, 'a heartbeat still never takes it: the admin site opens it again');
 });
 
 test('an older claim that ran out is logged as before; the owner\'s take-over with a reason is unchanged', async () => {
@@ -213,7 +220,7 @@ test('an older claim that ran out is logged as before; the owner\'s take-over wi
   await assert.rejects(adminChecking(as(A, { takeOver: true, reason: 'in a hurry' })), /Only the owner \(super admin\)/);
   const t = await adminChecking(as(O, { live: true, takeOver: true, reason: 'Admin B is offline' }));
   assert.deepStrictEqual([t.mine, t.tookOver], [true, true]);
-  assert.ok(logs().some((l) => l.details === 'P-0601 BP-0103 from Admin B, before the 10 minutes were up: Admin B is offline'));
+  assert.ok(logs().some((l) => l.details === 'P-0601 BP-0103 from Admin B, while they were still checking it: Admin B is offline'));
 });
 
 test('a heartbeat when nobody holds it says so; one for a decided payment changes nothing', async () => {
@@ -234,7 +241,8 @@ test('the admin site: a heartbeat a minute only while the page shows and the pay
   assert.match(items, /document\.visibilityState !== 'visible'/);
   assert.match(items, /run\('adminChecking', \{ no, beat: true \}, false\)/);
   assert.match(items, /run\('adminChecking', \{ no: x\.no, live: true, \.\.\.extra \}/);
-  assert.match(items, /Date\.now\(\) - usedAt > CLAIM_MIN \* 60e3/, 'a laptop left open stops sending heartbeats');
+  assert.match(items, /Date\.now\(\) - usedAt > TOUCH_IDLE_MIN \* 60e3/, 'a laptop left open stops sending heartbeats');
+  assert.match(items, /if \(document\.visibilityState !== 'visible'\) return;\n  usedAt = Date\.now\(\);/, '2.27.2: the page shown again counts as the admin being there');
   assert.match(items, /data-chk="\$\{esc\(x\.no\)\}">\$\{esc\(claimNow\(x\)\.line\)\}/, 'the card line');
   assert.match(todo, /class="chip warn" data-chk="\$\{esc\(p\.no\)\}">\$\{esc\(claimNow\(p\)\.chip\)\}/, 'the row chip');
   assert.match(todo, /\}, 30000\);/, 'the To do refresh runs every 30 seconds');
@@ -242,4 +250,17 @@ test('the admin site: a heartbeat a minute only while the page shows and the pay
   assert.match(todo, /if \(beating\(\) === x\.no\) beatStop\(\);/, 'deciding stops the heartbeat');
   assert.match(read('web/admin/shell.js'), /setTimeout\(claimCheck, 0\)/, 'leaving the list gives the claim back');
   assert.match(read('web/admin/sw.js'), /'claim\.js'/, 'the new page file is saved for offline use');
+});
+
+test('2.27.2: a payment this admin cannot confirm (confirmBlock) is not held by showing or touching it; rejecting it is', () => {
+  const p = { no: 'P-0601', recordedBy: O, recordedVia: 'robot' };
+  assert.match(site.confirmBlock(O, p), /Claude recorded this payment for you/);
+  assert.strictEqual(site.confirmBlock(A, p), '', 'another admin can confirm it');
+  assert.strictEqual(site.confirmBlock(A, { amountFixedBy: { byEmail: A } }), 'You changed the amount, so a different admin must confirm this payment.');
+  const todo = read('web/admin/todo.js'), items = read('web/admin/todoitems.js');
+  assert.match(todo, /releaseClaim\(claimPay\.last\); claimPay\.last = x\.no;\n  if \(!confirmBlocked\(x\)\) claimFor\(x\);/, 'a laptop: shown, not claimed');
+  assert.match(todo, /if \(!reject && confirmBlocked\(x\)\) return;/, 'a phone: touched, not claimed');
+  assert.match(todo, /phoneClaim\(x, d === 'rejected'\);/, 'a phone: Reject claims it');
+  assert.match(todo, /if \(wide\(\) && d === 'rejected' && confirmBlocked\(x\) && !mineNow\(x\)\) claimFor\(x\);/, 'a laptop: Reject claims it');
+  assert.match(items, /const blocked = confirmBlocked\(x\);\n  if \(blocked\) return reject \+/, 'the card says why instead of the slide');
 });

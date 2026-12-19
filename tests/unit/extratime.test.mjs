@@ -10,6 +10,7 @@ import { env } from '../../supabase/functions/api/lib/core.js';
 import { ROBOT_EMAIL } from '../../supabase/functions/api/lib/robot.js';
 import { adminExtraTime, adminSetExtraTime } from '../../supabase/functions/api/lib/adminextra.js';
 import { maybeApplyHolds } from '../../supabase/functions/api/lib/adminmembers.js';
+import { adminCloseCall } from '../../supabase/functions/api/lib/admindoubles.js';
 import { dueFor } from '../../web/member/streak.js';
 import { memDb } from './memdb.mjs';
 
@@ -106,4 +107,26 @@ test('a refused ask may be asked again; super admins set the limits; only super 
   await adminSetExtraTime(as(OWNER, { on: false, maxDays: 2 }));
   await assert.rejects(adminExtraTime(as(B, { op: 'give', id: 'L-0901_BP-0901' })), /switched off/);
   await assert.rejects(adminSetExtraTime(as(OWNER, { on: true, maxDays: 8 })), /1 to 7/);
+});
+
+test('2.27.2: closing a contribution during a member\'s extra time: no hold and not marked as left; after it, the normal hold', async () => {
+  // L-0901 was due yesterday; BP-0901 has extra time until tomorrow (two admins gave it), BP-0902 has none.
+  docs[`${S}/calls/L-0901`] = { ...CALL, openedAt: new Date(T0 - 6 * DAY), due: new Date(T0 - DAY) };
+  const until = T0 + DAY;
+  docs[`${S}/members/BP-0901`].extra = { 'L-0901': { until: new Date(until), days: 2 } };
+  const close = (decisions) => adminCloseCall(as(A, { callId: 'L-0901', decisions, reason: 'Did not pay within 7 days (rule 7.2)' }));
+  await assert.rejects(close({ 'BP-0901': 'remove', 'BP-0902': 'keep' }), /BP-0901 has extra time to pay L-0901 \(until .+\): keep them owing/);
+  assert.strictEqual(member().status, 'active', 'nothing changed');
+  assert.notStrictEqual(docs[`${S}/calls/L-0901`].open, false, 'still open');
+  const r = await close({ 'BP-0901': 'keep', 'BP-0902': 'keep' });
+  assert.deepStrictEqual(r.kept.sort(), ['BP-0901', 'BP-0902']);
+  assert.strictEqual(member().onHold, undefined, 'inside the extra time: not on hold');
+  assert.strictEqual(rules.whenMs(member().arrears['L-0901'].extraUntil), until, 'kept owing, with the end of the extra time');
+  assert.strictEqual(docs[`${S}/members/BP-0902`].onHold.callId, 'L-0901', 'no extra time: on hold as before');
+  // The hold check: nothing while the extra time lasts; once it is over and still not paid, the normal hold.
+  await holdCheck(until - 60e3);
+  assert.strictEqual(member().onHold, undefined);
+  await holdCheck(until + 60e3);
+  assert.strictEqual(member().onHold.callId, 'L-0901');
+  assert.ok(logs().includes('Support on hold'));
 });

@@ -9,14 +9,19 @@
 //     once a minute (adminChecking with beat). Each one saves `seen` (the server's time) and moves `until` to seen + 3 minutes,
 //     so with no heartbeat for 3 minutes (the app was closed, the phone locked, the admin went to something else) it is free.
 //     A claim made by a 2.25.0 admin site has `seen` from the start.
-//   - CLAIM_MIN (10 minutes): a claim with no `seen` (made by an admin site from before 2.25.0, which sends no heartbeat) lasts
-//     10 minutes from when it was opened, as before. It is also how long after the admin last touched, typed or scrolled the
-//     admin site keeps sending heartbeats, so a laptop left open on a payment does not hold it for ever.
+//   - LEGACY_CLAIM_MIN (10 minutes): a claim with no `seen` (made by an admin site from before 2.25.0, which sends no heartbeat)
+//     lasts 10 minutes from when it was opened, as before.
+//   - TOUCH_IDLE_MIN (10 minutes): how long after the admin last touched, typed, scrolled or came back to the page the admin site
+//     keeps sending heartbeats, so a laptop left open on a payment does not hold it for ever. (Until 2.27.2 both were CLAIM_MIN.)
 //   - CLAIM_ACTIVE_SEC (2 minutes): the other admins read "checking now" while the last heartbeat is less than 2 minutes old
 //     (one late heartbeat is fine), then "has not been active for 2 min. Free in 1 min." until the 3 minutes are up.
 // The server decides who may act, with its own clock (claimState). The words use the phone's clock and are only what admins read.
+//
+// confirmBlock (2.27.2, moved here from rules.js) is the two-admin rule for confirming a payment. The admin site uses the same rule
+// so it does not hold a payment its admin cannot confirm (the others can then confirm it), and the server refuses with it.
 
-export const CLAIM_MIN = 10;
+export const LEGACY_CLAIM_MIN = 10;
+export const TOUCH_IDLE_MIN = 10;
 export const CLAIM_IDLE_MIN = 3;
 export const CLAIM_ACTIVE_SEC = 120;
 
@@ -33,7 +38,7 @@ export function msOf(v) {
 export function claimEnd(c) {
   const seen = msOf(c && c.seen);
   if (seen) return seen + CLAIM_IDLE_MIN * 60e3;
-  return msOf(c && c.until) || (msOf(c && c.at) + CLAIM_MIN * 60e3);
+  return msOf(c && c.until) || (msOf(c && c.at) + LEGACY_CLAIM_MIN * 60e3);
 }
 /**
  * Who holds a payment now, for the admin with this email. 'free': nobody; 'mine'; 'other': another admin, whose claim has not
@@ -74,4 +79,18 @@ export function claimBlock(email, p, now = Date.now()) {
   if (k.state !== 'opened') return '';
   const since = Math.max(0, Math.round((now - msOf(c.at)) / 60e3));
   return `${c.by} is checking this payment (since ${since} min). Ask them, or wait ${k.left} min: then you can take it over.`;
+}
+/**
+ * Two-admin rule: why the admin with this email may not CONFIRM this payment, or '' (rejecting is not stopped by it). Not the admin
+ * who recorded it (or for whom Claude recorded it), who had Claude add its proof, who re-opened it, or who changed its amount.
+ */
+export function confirmBlock(email, p) {
+  if (!p) return '';
+  // The same admin: the same email, whatever its capitals (it can only ever stop more, never less).
+  const me = (e) => !!email && !!e && String(e).toLowerCase() === String(email).toLowerCase();
+  if (me(p.recordedBy)) return p.recordedVia ? 'Claude recorded this payment for you. A different admin must confirm it.' : 'You recorded this cash yourself. A different admin must confirm it.';
+  if (p.proofAddedVia && me(p.proofAddedByEmail)) return 'Claude added the proof of this payment for you. A different admin must confirm it.';
+  if (p.reopened && me(p.reopened.byEmail)) return 'You re-opened this payment. A different admin must confirm it.';
+  if (p.amountFixedBy && me(p.amountFixedBy.byEmail)) return 'You changed the amount, so a different admin must confirm this payment.';
+  return '';
 }

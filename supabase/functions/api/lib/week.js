@@ -90,9 +90,14 @@ export function weekNumbers({ payments = [], members = [], calls = [], flags = [
   const oldest = waitingList.reduce((t, p) => (ms(p.receivedAt) && (!t || ms(p.receivedAt) < t) ? ms(p.receivedAt) : t), 0);
   const flagsOpened = flags.filter((f) => f && inWeek(ms(f.firstSeen))).length;
   const flagsClosed = flags.filter((f) => f && f.status === 'fine' && inWeek(ms(f.at))).length;
-  // Reminders ticked as sent (any contribution), by day and by admin.
+  // Reminders ticked as sent (any contribution), by day and by admin. 2.27.2: with the earlier ones for the same member (before),
+  // not only the latest, so a member reminded on day 3 and again on day 4 counts twice.
   const reminds = [];
-  for (const c of calls) for (const r of Object.values((c && c.reminded) || {})) if (r && ms(r.at)) reminds.push({ at: ms(r.at), by: r.by || '' });
+  for (const c of calls) {
+    for (const r of Object.values((c && c.reminded) || {})) {
+      for (const x of [r, ...((r && Array.isArray(r.before)) ? r.before : [])]) if (x && ms(x.at)) reminds.push({ at: ms(x.at), by: x.by || '' });
+    }
+  }
   const reminders = reminds.filter((r) => inWeek(r.at)).length;
   // Each admin's work: payments decided (confirmed or rejected), the median minutes from reaching the app to the decision,
   // take-overs and reminders.
