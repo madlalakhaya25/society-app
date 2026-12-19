@@ -23,6 +23,7 @@ import { asAdmin, log } from './adminauth.js';
 import { idKey } from './adminmembers.js';
 import { openDoubles } from './admindoubles.js';
 import { cleanSuggest, cleanConfidence, cleanNotes, cleanNote, pairOf, refFacts, cleanUndo, copyBlock } from './robotread.js';
+import { payerNote } from './adminpayers.js';
 
 /** At most this many of each kind in one queue (the robot asks again when it has done them). */
 export const QUEUE_MAX = 40;
@@ -153,9 +154,27 @@ export const adminRobotSuggest = onCall(async (req) => {
   });
   const what = [...Object.keys(clean.fields), ...(clean.id ? [`ID ending ${robotRead.idLast4}`] : [])].join(', ');
   await log(sid, admin, isPay ? 'Robot read a proof' : 'Robot read a death certificate', `${no}: ${what} (${robotRead.confidence})${again ? ', read again' : ''}`);
+  // 2.26.0: the payer register. A payer it knows: the BP numbers it pays for; a reference that names another member: a warning
+  // ("Reference says BP-0907 but this account pays for BP-0939"), never a choice; a payer it does not know: a suggested new entry.
+  // Kept as payerCheck on the payment (admins only), for the admin who checks it.
+  const payer = isPay && (clean.fields.payer || clean.fields.reference) ? await payerSlip(sid, admin, no, robotRead) : null;
   const { idHash, ...shown } = robotRead;
-  return { ok: true, no, kind, robotRead: shown, ...(check ? { nameCheck: check.nameCheck.result, held: !!check.hold } : {}), ...(clean.dropped.length ? { dropped: clean.dropped } : {}) };
+  return { ok: true, no, kind, robotRead: shown, ...(payer ? { payerCheck: payer } : {}), ...(check ? { nameCheck: check.nameCheck.result, held: !!check.hold } : {}), ...(clean.dropped.length ? { dropped: clean.dropped } : {}) };
 });
+
+/** The register's word on a slip the robot read (2.26.0), saved as payerCheck on the payment while it waits for a check. */
+async function payerSlip(sid, admin, no, read) {
+  const ref = db().doc(`societies/${sid}/payments/${no}`);
+  const p = (await ref.get()).data();
+  if (!p || p.status !== 'to-check') return null;
+  const check = await payerNote(sid, admin, { kind: 'slip', read, bp: p.bp, no, day: read.date || p.paidOn || '', amount: read.amount || p.amount });
+  if (!check) return null;
+  const keep = { known: !!check.known, suggest: check.suggest || [], ...(check.payers ? { payers: check.payers } : {}), warn: check.warn || '', from: 'slip', at: new Date() };
+  if (!keep.known && !keep.warn) return keep; // an unknown payer: suggested for the register (payerNote), nothing to say on the payment
+  await ref.update({ payerCheck: keep });
+  if (keep.warn) await log(sid, admin, 'Payer warning', `${no} ${p.bp}: ${keep.warn}. No automatic choice: the admin who checks decides`);
+  return keep;
+}
 
 /**
  * What was read from a family's bank confirmation letter (2.20.0): the account holder, the bank and the last 4 digits, kept as

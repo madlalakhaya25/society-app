@@ -20,6 +20,8 @@ import { callsView, logView, addView, adminsView } from './calls.js';
 import { ledgerView, usageView, pinView, popiaStatsView, howView, noticeView } from './more.js';
 import { notSamePerson, notDuplicate, removeListed, mergeTwice } from './alerts.js';
 import { moved } from './adminnav.js';
+import { weekView } from './week.js';
+import { payersView } from './payers.js';
 import { toolsView, helpCellView, lookView, deathNoticeView, progressView, thanksView, closeCallView } from './pictures.js';
 
 // Bigger writing, if this phone chose it (More, Colours and writing; 2.14.0, as on the member site).
@@ -118,7 +120,8 @@ function start() { S.navOn = 'todo'; trackView(S.sid, 'a', 'todo'); return todoV
  * ("By month") and Bank deposits under the bank statement check in Money.
  */
 const MORE = [
-  ['Help and records', [['how', 'How-to videos', 'all'], ['log', 'Activity log', 'all']]],
+  // 2.26.0: This week (the owner's summary and the admins' work) and Payers (the payer register), full admins.
+  ['Help and records', [['how', 'How-to videos', 'all'], ['log', 'Activity log', 'all'], ['thisweek', 'This week', 'fin'], ['payers', 'Payers', 'fin']]],
   ['My settings', [['pin', 'Change my PIN', 'all'], ['look', 'Colours and writing', 'all']]],
   ['For members', [['notice', 'Member notice', 'all'], ['helpcell', 'Help number', 'fin']]],
   ['Owner', [['admins', 'Admins and PINs', 'owner'], ['popiastats', 'Privacy and rules', 'owner'], ['waiting', 'Waiting period', 'super'], ['usage', 'Insights', 'owner'], ['tools', 'Repair tools', 'fin']]],
@@ -175,6 +178,8 @@ function navTo(name, tabIn) {
     if (v === 'more') return moreView();
     if (v === 'look') return lookView();
     if (v === 'notice') return noticeView();
+    if (v === 'thisweek') return weekView(); // not 'week': that old name (2.9.0) opens Insights
+    if (v === 'payers') return payersView();
 }
 window.addEventListener('popstate', (e) => {
   if (!S.me) return;

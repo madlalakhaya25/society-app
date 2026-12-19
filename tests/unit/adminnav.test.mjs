@@ -52,7 +52,7 @@ const extra = { alerts: { notSeen: [{ no: 'P-0009' }], notSeenBy: [{ name: 'Admi
 test('To do rows: counts, the grey line, and the order they are worked', () => {
   const rows = todoRows(todo, extra, true);
   const n = Object.fromEntries(rows.map((r) => [r.key, r.n]));
-  assert.deepStrictEqual(n, { payments: 3, approvals: 1, requests: 0, phone: 1, codes: 1, credits: 0, doubles: 4, copies: 0, onward: 0 });
+  assert.deepStrictEqual(n, { payments: 3, approvals: 1, requests: 0, phone: 1, remind: 0, codes: 1, credits: 0, extra: 0, doubles: 4, copies: 0, payerlinks: 0, flags: 0, onward: 0 });
   assert.strictEqual(rows[0].sub, '2 already seen in the bank');
   assert.strictEqual(waitingCount(rows), 10, 'an old server answer with notSeen adds nothing (2.11.2)');
   assert.strictEqual(nextList(rows), 'payments', 'Start with the next one: the first row with something waiting');
@@ -69,7 +69,16 @@ test('2.11.2: confirmed payments are not a "Not found in the bank" row (the bank
   const rows = todoRows(todo, extra, true);
   assert.ok(rows.every((r) => r.key !== 'notseen' && !/found in the bank/i.test(r.label)), 'no Not found in the bank row');
   assert.ok(!FIN_LISTS.includes('notseen'));
-  assert.deepStrictEqual(rows.map((r) => r.key), ['payments', 'approvals', 'requests', 'phone', 'codes', 'credits', 'doubles', 'copies', 'onward']);
+  assert.deepStrictEqual(rows.map((r) => r.key), ['payments', 'approvals', 'requests', 'phone', 'remind', 'codes', 'credits', 'extra', 'doubles', 'copies', 'payerlinks', 'flags', 'onward']);
+});
+
+test('2.26.0: Remind today, Extra time, Payer links and Flags count from adminTodoMore; extra time I asked myself is not mine to confirm', () => {
+  const more = { remind: [{ bp: 'BP-0001', reminded: false }, { bp: 'BP-0002', reminded: true }], extra: [{ askedByEmail: 'me@example.org' }, { askedByEmail: 'other@example.org' }],
+    payerLinks: [{ key: 'pl1' }], flags: [{ status: 'open' }, { status: 'kept' }, { status: 'open' }] };
+  const n = Object.fromEntries(todoRows({}, { more }, true, 'me@example.org').map((r) => [r.key, r.n]));
+  assert.deepStrictEqual([n.remind, n.extra, n.payerlinks, n.flags], [1, 1, 1, 2]);
+  const lim = Object.fromEntries(todoRows({}, { more }, false, 'me@example.org').map((r) => [r.key, r.n]));
+  assert.deepStrictEqual([lim.remind || 0, lim.extra || 0, lim.payerlinks || 0, lim.flags || 0], [0, 0, 0, 0], 'limited admins: none of these');
 });
 
 test('limited admins get no money rows, and their doubles are only people listed twice', () => {
