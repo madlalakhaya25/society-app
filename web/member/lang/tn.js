@@ -643,5 +643,5 @@ export default {
   "R{amount} for the late {name} is due in 1 day ({date}).": "R{amount} ya loso lwa {name} e tshwanetse go duelwa mo letsatsing le le 1 ({date}).",
   "R{amount} for the late {name} is due in {n} days ({date}).": "R{amount} ya loso lwa {name} e tshwanetse go duelwa mo malatsing a le {n} ({date}).",
   "{n} in a row paid on time. Thank you!": "O duetse ka nako makgetlo a le {n} ka tatelano. Re a leboga!",
-  "Your last contribution was paid on time. Thank you!": "Moneelo wa gago wa bofelo o duetswe ka nako. Re a leboga!",
+  "Your last contribution was paid on time. Thank you!": "Kabelo ya gago ya bofelo o duetswe ka nako. Re a leboga!",
 };

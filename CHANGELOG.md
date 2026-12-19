@@ -2,6 +2,14 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.27.1] - 2026-12-19
+
+Translations of the 2.26.0 lines checked (Zulu, Xhosa, Sesotho, Setswana). Still drafts for a first-language speaker to read.
+
+### Members
+- "You have until {date}" now uses the same way of writing the date as "was due {date}" in Zulu and Xhosa.
+- Sesotho and Setswana "Your last contribution was paid on time" now use "kabelo", the word used for contributions everywhere else in the app.
+
 ## [2.27.0] - 2026-12-19
 
 **The rules members accept now include the 30-day waiting period, and the app no longer says support starts once the joining fee is confirmed.** The waiting period was agreed on 30 November 2026 and the app has enforced it since 2.21.0; only the rules box and a few answers still said the old thing. Nothing about who is supported changes: the waiting-period rules, holds, the two-admin rules and the R15,000 limit are the same.

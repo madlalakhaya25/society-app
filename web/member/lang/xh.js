@@ -638,7 +638,7 @@ export default {
   "Support starts once an admin confirms your registration fee, and not before {date}.": "Inkxaso iqala xa umlawuli eqinisekisa intlawulo yakho yokubhalisa, kodwa hayi phambi komhla we-{date}.",
   "All paid. You are supported from {date}. New members are supported {days} days after they join.": "Yonke into ihlawulwe. Uyaxhaswa ukusukela ngomhla we-{date}. Amalungu amatsha axhaswa emva kweentsuku {days} ejoyinile.",
   // 2.26.0: Home, the days left to pay and paid on time in a row (drafts: the translator checks them).
-  "You have until {date} for the late {name}.": "Unexesha ukuya kutsho ku-{date} ukuhlawulela ukusweleka kuka-{name}.",
+  "You have until {date} for the late {name}.": "Unexesha kude kube ngomhla we-{date} ukuhlawulela ukusweleka kuka-{name}.",
   "R{amount} for the late {name} is due today ({date}).": "I-R{amount} yokusweleka kuka-{name} kufuneka ihlawulwe namhlanje ({date}).",
   "R{amount} for the late {name} is due in 1 day ({date}).": "I-R{amount} yokusweleka kuka-{name} kufuneka ihlawulwe kwisuku olu-1 ({date}).",
   "R{amount} for the late {name} is due in {n} days ({date}).": "I-R{amount} yokusweleka kuka-{name} kufuneka ihlawulwe kwiintsuku ezi-{n} ({date}).",
