@@ -13,10 +13,12 @@ const saDay = (ms) => new Date(ms + 2 * 36e5).toISOString().slice(0, 10);
 /**
  * The version of the rules the member page shows now (the "Our updated rules" box in web/member/index.html). Change it whenever
  * that box changes. It is only a suggestion: members are asked again only when a super admin saves it on the society
- * (society.rulesVersion, adminSetRulesVersion), after the new member page is live. 2026-12-17 (2.27.0): the 30-day waiting period,
- * agreed on 30 November 2026. 2026-11-27: the first rules box.
+ * (society.rulesVersion, adminSetRulesVersion), after the new member page is live. 2026-12-19 (2.27.2): extra time on one
+ * contribution (2.26.0), and the hold with its 72-hour gap in place of "a reminder, then a final notice, then removal" (there is no
+ * final notice; removal is an admin's choice when a contribution closes). 2026-12-17 (2.27.0): the 30-day waiting period, agreed on
+ * 30 November 2026. 2026-11-27: the first rules box.
  */
-const RULES_VERSION = '2026-12-17';
+const RULES_VERSION = '2026-12-19';
 
 /** Has the member accepted the current privacy notice, and the current rules when the society has set a rules version? */
 function popiaOk(member, society) {

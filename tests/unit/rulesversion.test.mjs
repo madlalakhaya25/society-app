@@ -16,8 +16,8 @@ const LINE = 'New people on your family list are supported 30 days after they ar
 const FAQ = '<p><b>When does support start?</b><br>30 days after you join, once an admin has confirmed your joining fee. People on your family list are supported 30 days after they are added. Your own baby, added within 60 days of birth with the birth certificate, does not wait.</p>';
 
 test('the rules version is new and is a date', () => {
-  assert.strictEqual(r.RULES_VERSION, '2026-12-17');
-  assert.ok(r.RULES_VERSION > '2026-11-27', 'newer than the first rules box, so every member is asked again once it is saved');
+  assert.strictEqual(r.RULES_VERSION, '2026-12-19'); // 2.27.2: extra time and the hold (rulesbox.test.mjs)
+  assert.ok(r.RULES_VERSION > '2026-12-17', 'newer than the 2.27.0 rules box, so every member is asked again once it is saved');
 });
 
 test('a member who accepted the old rules is asked again once the new version is saved, and not before', () => {

@@ -27,28 +27,28 @@ test.before(async () => {
 
 test('the owner sees the version the member page shows now; only a super admin can ask members to accept it', async () => {
   const st = await A.call('adminPopiaStats', { sid: SID });
-  assert.deepStrictEqual([st.rulesVersion, st.latestRules, st.rulesAccepted, st.active], ['2026-11-27', '2026-12-17', 1, 1]);
+  assert.deepStrictEqual([st.rulesVersion, st.latestRules, st.rulesAccepted, st.active], ['2026-11-27', '2026-12-19', 1, 1]);
   assert.match(await errOf(A.call('adminSetRulesVersion', { sid: SID })), /super admin/);
   assert.strictEqual((await readDoc(`societies/${SID}`)).rulesVersion, '2026-11-27', 'nothing changed');
 });
 
 test('saving asks every member again, is logged, and saving again changes nothing', async () => {
   const r = await S.call('adminSetRulesVersion', { sid: SID, version: '2099-01-01' }); // a version sent by the page is ignored
-  assert.deepStrictEqual([r.ok, r.rulesVersion, r.was], [true, '2026-12-17', '2026-11-27']);
+  assert.deepStrictEqual([r.ok, r.rulesVersion, r.was], [true, '2026-12-19', '2026-11-27']);
   const soc = await readDoc(`societies/${SID}`);
-  assert.deepStrictEqual([soc.rulesVersion, soc.rulesSet.by, soc.rulesSet.email, soc.rulesSet.was], ['2026-12-17', 'Sipho Super', E.s, '2026-11-27']);
+  assert.deepStrictEqual([soc.rulesVersion, soc.rulesSet.by, soc.rulesSet.email, soc.rulesSet.was], ['2026-12-19', 'Sipho Super', E.s, '2026-11-27']);
   assert.strictEqual((await S.call('adminSetRulesVersion', { sid: SID })).same, true);
   const st = await A.call('adminPopiaStats', { sid: SID });
-  assert.deepStrictEqual([st.rulesVersion, st.rulesAccepted, st.missing.map((m) => [m.bp, m.privacy, m.rules])], ['2026-12-17', 0, [['BP-0001', true, false]]]);
+  assert.deepStrictEqual([st.rulesVersion, st.rulesAccepted, st.missing.map((m) => [m.bp, m.privacy, m.rules])], ['2026-12-19', 0, [['BP-0001', true, false]]]);
 });
 
 test('members see the rules version but never who saved it, and must accept the new rules before paying', async () => {
   const soc = (await M.read({ path: `societies/${SID}` })).data;
-  assert.strictEqual(soc.rulesVersion, '2026-12-17');
+  assert.strictEqual(soc.rulesVersion, '2026-12-19');
   assert.strictEqual(soc.rulesSet, undefined, 'who saved it is for the admins');
   const pay = { items: ['REG'], amount: 65, paidOn: '2026-12-16', method: 'EFT', rid: 'rv1', file: { type: 'application/pdf', data: PDF } };
   assert.match(await errOf(M.call('submitPayment', pay)), /privacy notice/);
   assert.match(await errOf(M.call('acceptPopia', { agree: true })), /accept the updated rules/);
   await M.call('acceptPopia', { agree: true, rules: true });
-  assert.strictEqual((await readDoc(`societies/${SID}/members/BP-0001`)).rules.version, '2026-12-17');
+  assert.strictEqual((await readDoc(`societies/${SID}/members/BP-0001`)).rules.version, '2026-12-19');
 });

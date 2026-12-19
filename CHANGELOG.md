@@ -2,6 +2,21 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.27.2] - 2026-12-19
+
+**The rules members accept now mention extra time, and say what really happens when a contribution is not paid.** Asked for by the owner on 19 December 2026. The rules themselves do not change: the box only catches up with 2.24.0 (the 72-hour gap) and 2.26.0 (extra time).
+
+### Members
+- The "Our updated rules" box had "If a contribution is not paid, you get a reminder, then a final notice, then removal." There is no final notice in the app, and the hold comes first. It now says: "If a contribution is not paid in time, your family’s support goes on hold until it is paid, and for a 72-hour gap after the payment reaches us. A death in that time cannot be supported. If it is still not paid when the contribution closes, an admin may remove you." (Removal stays an admin's choice when a contribution closes, as before.) The 24 months after a family was helped stay.
+- New line: "Need more time to pay? Ask an admin before the due time and say why. If two admins agree before then, you can have up to 3 extra days, once per contribution. Your family’s support does not go on hold during those days." This is the 2.26.0 rule (extratime.js): members ask an admin, who enters it on the member page, and a different full admin confirms it before the due time.
+- The isiZulu, isiXhosa, Sesotho and Setswana lines are drafts for the translator (and a first-language speaker) to check.
+
+### Admins
+- The rules version is now **2026-12-19** (it was 2026-12-17 in 2.27.0). In More > Privacy and rules a super admin sees that the member page shows new rules; nobody is asked again until a super admin taps "Ask members to accept the updated rules". The card now lists extra time and the hold too.
+
+### Notes
+- `rules.RULES_VERSION` = '2026-12-19'. New unit test `tests/unit/rulesbox.test.mjs`: the box says the same as the code (`EXTRA_DEFAULTS.maxDays`, `HOLD_GAP_HOURS`), the final notice is gone, none of the words we never use, and the translations keep 3, 72 and 24.
+
 ## [2.27.1] - 2026-12-19
 
 Translations of the 2.26.0 lines checked (Zulu, Xhosa, Sesotho, Setswana). Still drafts for a first-language speaker to read.

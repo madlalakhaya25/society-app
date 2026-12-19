@@ -115,7 +115,7 @@ A full admin whose admin record has `super: true` (the owner). There is no butto
   which payment a bank statement line belongs to (`deposits` and `statementLines`), and the proof of a payment in any state.
 - **Re-open** a rejected payment (back to "to check"). Undoing a confirmed payment is `adminUndoPayment`, as for full admins.
 - **Ask members to accept the updated rules** (2.27.0, `adminSetRulesVersion`, More > Privacy and rules): saves
-  `rules.RULES_VERSION` (the version of the rules box the member page shows now, `2026-12-17` for the waiting period) as
+  `rules.RULES_VERSION` (the version of the rules box the member page shows now, `2026-12-19` since 2.27.2: the waiting period, extra time and the hold; `2026-12-17` in 2.27.0) as
   `society.rulesVersion`, with `society.rulesSet { by, email, at, was }` (never sent to members). Every active member whose
   `member.rules.version` differs sees the rules and privacy screen at their next visit. Only that one version can be saved.
 
