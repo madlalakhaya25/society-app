@@ -261,7 +261,9 @@ test('the ticked list uses the same undo as one payment at a time: same payment,
   assert.deepStrictEqual(one, { ok: true, owes: ['L-0002'], where: 'undone' });
 
   // Dates differ by milliseconds; log entries have their own ids. Everything else must be the same.
-  const plain = (all) => JSON.parse(JSON.stringify(Object.fromEntries(Object.entries(all).filter(([p]) => !p.includes('/log/'))), (k, v) => (typeof v === 'string' && /^\d{4}-\d\d-\d\dT/.test(v) ? 'DATE' : v)));
+  // 2.30.0: credit lines are kept as documents named after the moment they were made: compared by member and words instead.
+  const named = ([p, v]) => (p.includes('/credits/') ? [`credits/${v.bp} ${v.reason}`, { ...v, id: 'ID' }] : [p, v]);
+  const plain = (all) => JSON.parse(JSON.stringify(Object.fromEntries(Object.entries(all).filter(([p]) => !p.includes('/log/')).map(named)), (k, v) => (typeof v === 'string' && /^\d{4}-\d\d-\d\dT/.test(v) ? 'DATE' : v)));
   assert.deepStrictEqual(plain(batch), plain(docs));
   const undoLogs = (all) => Object.entries(all).filter(([p]) => p.includes('/log/')).map(([, l]) => [l.admin, l.email, l.via, l.action, l.details]).filter((l) => l[3] !== "Undid the robot's copies");
   assert.deepStrictEqual(undoLogs(batch), undoLogs(docs));

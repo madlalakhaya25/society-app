@@ -74,7 +74,8 @@ export const adminUsage = onCall(async (req) => {
   const { society } = await asAdmin(req, sid);
   const now = Date.now(), d24 = now - DAY, d7 = now - 7 * DAY;
   const col = async (c) => (await db().collection(`societies/${sid}/${c}`).limit(ledger.LEDGER_MAX).get()).docs.map((d) => ({ id: d.id, ...d.data() }));
-  const [members, seen, usage, payments, errors] = await Promise.all([col('members'), col('seen'), col('usage'), col('payments'), col('errors')]);
+  const pays = async () => (await ledger.readAll(db().collection(`societies/${sid}/payments`), 'no', 'payments')).map((d) => ({ id: d.id, ...d.data() })); // 2.30.0: page by page
+  const [members, seen, usage, payments, errors] = await Promise.all([col('members'), col('seen'), col('usage'), pays(), col('errors')]);
 
   const active = members.filter((m) => m.status === 'active');
   const paused = active.filter((m) => rules.isPaused(society, m, now));
@@ -123,8 +124,9 @@ export const adminInsights = onCall(async (req) => {
   if (!(society.owners || []).includes(admin.email)) throw new HttpsError('permission-denied', 'Only the society owner can see this.');
   const now = Date.now(), d7 = now - 7 * DAY, today = dayKey(now);
   const col = async (c) => (await db().collection(`societies/${sid}/${c}`).limit(ledger.LEDGER_MAX).get()).docs.map((d) => ({ id: d.id, ...d.data() }));
+  const pays = async () => (await ledger.readAll(db().collection(`societies/${sid}/payments`), 'no', 'payments')).map((d) => ({ id: d.id, ...d.data() })); // 2.30.0: page by page
   const [members, seen, usage, payments, errors, approvals, requests, logAll] = await Promise.all([
-    col('members'), col('seen'), col('usage'), col('payments'), col('errors'), col('approvals'), col('requests'),
+    col('members'), col('seen'), col('usage'), pays(), col('errors'), col('approvals'), col('requests'),
     db().collection(`societies/${sid}/log`).orderBy('at', 'desc').limit(3000).get().then((r) => r.docs.map((d) => d.data())),
   ]);
   const active = members.filter((m) => m.status === 'active');

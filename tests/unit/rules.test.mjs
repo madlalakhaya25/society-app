@@ -237,7 +237,7 @@ test('looks the society can choose (Sunrise went in 2.14.0)', () => {
   assert.ok(!r.LOOKS.includes('sunrise'));
 });
 
-test('odd amounts: more than due becomes credit, R5 either way counts as paid', () => {
+test('odd amounts: more than due becomes credit; R5 or less over is a round-up; short is short (2.30.0)', () => {
   const base = { regFee: 150, levy: 75, callAmounts: { 'L-0001': 75, 'L-0002': 75 } };
   let a = r.allocate({ ...base, amount: 100, items: ['L-0001'] });
   assert.deepStrictEqual(a.paid, ['L-0001']); assert.strictEqual(a.credit, 25); assert.strictEqual(a.roundup, 0);
@@ -247,8 +247,13 @@ test('odd amounts: more than due becomes credit, R5 either way counts as paid', 
   a = r.allocate({ ...base, amount: 80, items: ['L-0001'] });
   assert.deepStrictEqual(a.paid, ['L-0001']); assert.strictEqual(a.credit, 0); assert.strictEqual(a.roundup, 5);
   assert.deepStrictEqual(a.parts, { reg: 0, contrib: 75, ahead: 0, extra: 5 });
+  // 2.30.0: R70 no longer pays a R75 contribution: it is a part payment and R5 is still owed.
   a = r.allocate({ ...base, amount: 70, items: ['L-0001'] });
-  assert.deepStrictEqual(a.paid, ['L-0001']); assert.deepStrictEqual(a.part, {}); assert.deepStrictEqual(a.parts, { reg: 0, contrib: 70, ahead: 0, extra: 0 });
+  assert.deepStrictEqual([a.paid, a.part, a.short], [[], { 'L-0001': 70 }, { 'L-0001': 5 }]); assert.deepStrictEqual(a.parts, { reg: 0, contrib: 70, ahead: 0, extra: 0 });
+  a = r.allocate({ ...base, amount: 74.99, items: ['L-0001'] });
+  assert.deepStrictEqual([a.paid, a.part, a.short], [[], { 'L-0001': 74.99 }, { 'L-0001': 0.01 }], 'one cent short is short');
+  a = r.allocate({ ...base, amount: 5, items: ['L-0001'], part: { 'L-0001': 70 } });
+  assert.deepStrictEqual([a.paid, a.part], [['L-0001'], {}], 'the R5 still owed finishes it');
   a = r.allocate({ ...base, amount: 225, items: ['REG', 'L-0001'] });
   assert.deepStrictEqual(a.paid, ['REG', 'L-0001']); assert.strictEqual(a.credit, 0);
 });
@@ -274,12 +279,40 @@ test('odd amounts: short payments stay unpaid until topped up', () => {
 test('odd amounts: paid in advance', () => {
   const base = { regFee: 150, levy: 75 };
   assert.strictEqual(r.allocate({ ...base, amount: 150, items: ['ADV2'] }).credit, 150);
+  // 2.30.0: never more credit than the money (before, R145 for two ahead became R150 and R70 for one became R75).
   let a = r.allocate({ ...base, amount: 145, items: ['ADV2'] });
-  assert.strictEqual(a.credit, 150); assert.deepStrictEqual(a.parts, { reg: 0, contrib: 0, ahead: 145, extra: 0 });
+  assert.strictEqual(a.credit, 145); assert.deepStrictEqual(a.parts, { reg: 0, contrib: 0, ahead: 145, extra: 0 });
+  a = r.allocate({ ...base, amount: 70, items: ['ADV1'] });
+  assert.deepStrictEqual([a.credit, a.roundup, a.parts.ahead], [70, 0, 70], 'R70 ahead is R70 credit');
+  for (let amount = 1; amount <= 500; amount += 0.25) {
+    const x = r.allocate({ ...base, amount, items: ['ADV2'] });
+    assert.ok(x.credit <= amount + 1e-9, `R${amount}: no credit that was not paid`);
+  }
   a = r.allocate({ ...base, amount: 154, items: ['ADV2'] });
   assert.strictEqual(a.credit, 150); assert.strictEqual(a.roundup, 4);
   assert.strictEqual(r.allocate({ ...base, amount: 100, items: ['ADV2'] }).credit, 100);
   assert.strictEqual(r.allocate({ ...base, amount: 200, items: ['ADV2'] }).credit, 200);
+});
+
+test('owed (2.30.0): money paid ahead that is less than a contribution counts towards it; the member sees what is still to pay', () => {
+  const calls = [{ id: 'L-0002', open: true, person: 'S. Nkosi', amount: 75, openedAt: '2026-12-01' }, { id: 'L-0003', open: true, person: 'T. Dube', amount: 75, openedAt: '2026-12-05' }];
+  const m = { ...active, regFee: { status: 'paid' }, credit: 70 };
+  const o = r.owedItems(society, m, calls, []);
+  assert.deepStrictEqual(o.map((x) => [x.no, x.amount, x.credit]), [['L-0002', 5, 70], ['L-0003', 75, undefined]], 'oldest first, once');
+  const plan = r.planFor(5, ['L-0002'], o, { levy: 75 });
+  assert.deepStrictEqual([plan.paid, plan.short, plan.credit], [['L-0002'], {}, 0], 'R5 plus the R70 pays it');
+  // At confirm the payment is a part, and the credit pays the rest (payFromCredit): R75 really covered, nothing made up.
+  const a = r.allocate({ amount: 5, items: ['L-0002'], levy: 75, callAmounts: { 'L-0002': 75 } });
+  const after = { ...m, part: a.part };
+  assert.strictEqual(r.payFromCredit(after, calls[0], 75, new Date('2026-12-06')), 70);
+  assert.deepStrictEqual([after.calls['L-0002'], after.credit, after.part, after.partBeforeCredit], ['credit', 0, undefined, { 'L-0002': 5 }]);
+  // Credit that covers a whole contribution is left to pay it by itself; the registration fee not paid: credit is not counted.
+  assert.strictEqual(r.owedItems(society, { ...m, credit: 80 }, calls, [])[0].amount, 75);
+  assert.strictEqual(r.owedItems({ ...society, regFee: 65 }, { ...m, regFee: { status: 'unpaid' } }, calls, []).find((x) => x.no === 'L-0002').amount, 75);
+  // Credit of R70 alone never pays a R75 contribution.
+  const alone = { ...m, calls: {} };
+  assert.strictEqual(r.payFromCredit(alone, calls[0], 75), 0);
+  assert.strictEqual(alone.credit, 70);
 });
 
 test('owed: a part payment lowers what is still due', () => {
@@ -392,10 +425,9 @@ test('undo a payment recorded twice: credit taken off; credit already used gives
 
 test('undo (2.22.2): a contribution the payment put nothing towards is left as it is; a real part payment is still by hand', () => {
   const calls = [{ id: 'L-0003', open: true, amount: 75, openedAt: '2026-12-05' }, { id: 'L-0004', open: true, amount: 75, openedAt: '2026-12-08' }];
-  // Made up: R70 filed for L-0003 and L-0004. L-0003 counts as paid (R5 either way); the money ran out, so L-0004 got nothing.
-  const a = r.allocate({ amount: 70, items: ['L-0003', 'L-0004'], levy: 75, callAmounts: { 'L-0003': 75, 'L-0004': 75 } });
-  assert.deepStrictEqual([a.paid, a.took, a.short, a.part, a.credit, a.roundup], [['L-0003'], { 'L-0003': 70, 'L-0004': 0 }, { 'L-0004': 75 }, {}, 0, 0]);
-  const applied = { paid: a.paid, credit: a.credit, roundup: a.roundup, short: a.short, parts: a.parts }; // as adminDecidePayment keeps it (no took)
+  // Made up: R70 filed for L-0003 and L-0004, confirmed before 2.30.0: L-0003 counted as paid (R5 either way, as then); the money
+  // ran out, so L-0004 got nothing. (Since 2.30.0 R70 is a part payment of L-0003: see 'odd amounts'.)
+  const applied = { paid: ['L-0003'], credit: 0, roundup: 0, short: { 'L-0004': 75 }, parts: { reg: 0, contrib: 70, ahead: 0, extra: 0 } }; // as adminDecidePayment kept it (no took)
   const p = { no: 'P-0910', status: 'confirmed', amount: 70, items: ['L-0003', 'L-0004'], applied };
   const hold = { callId: 'L-0004', since: '2026-12-13' };
   let u = r.undoPlan({ bp: 'BP-0910', credit: 0, calls: { 'L-0003': 'paid' }, onHold: hold }, p, calls, 75);

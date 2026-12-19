@@ -20,6 +20,7 @@ import { signViewToken, VIEW_MINUTES } from './signin.js';
 import * as waiting from './waiting.js';
 import { markAlsoListed } from './adminfamily.js';
 import * as holds from './holds.js';
+import * as credits from './credits.js';
 
 /** The calling admin, who must be a super admin. */
 export async function asSuper(req, sid) {
@@ -88,7 +89,7 @@ export const adminMoveBankLine = onCall(async (req) => {
   if (!target) fail(`${b} was not found.`);
   if (['rejected', 'undone'].includes(target.status)) fail(`${b} is ${target.status}. Move the bank line to a payment that is confirmed or waiting for a check.`);
   const deps = (await db().collection(`societies/${sid}/deposits`).where('payNo', '==', a).limit(ledger.LEDGER_MAX).get()).docs;
-  const lines = (await db().collection(`societies/${sid}/statementLines`).limit(ledger.LEDGER_MAX).get()).docs.filter((x) => (x.data().payNos || []).includes(a));
+  const lines = (await ledger.readAll(db().collection(`societies/${sid}/statementLines`), 'key', 'statement lines')).filter((x) => (x.data().payNos || []).includes(a));
   if (!deps.length && !lines.length) fail(`No bank statement line is linked to ${a}.`);
   const moved = { from: a, to: b, reason: why, by: admin.name, byEmail: admin.email, at: new Date() };
   await db().runTransaction(async (tx) => {
@@ -339,3 +340,42 @@ export const adminRebuildHolds = onCall(async (req) => {
   }
   return out;
 });
+
+/* ---------------- 2.30.0: keep every credit line (one-off, re-runnable) ---------------- */
+
+/**
+ * Super admins only, once after 2.30.0 (it can be run again: nothing is added twice). Keeps every member's credit lines as their
+ * own documents (credits.js), and rebuilds the lines that dropped off the 20 kept on the member before 2.30.0, from the confirmed
+ * payments, the contributions paid from credit and the confirmed credit changes (credits.repairPlan). Nobody's credit changes.
+ * dryRun: counts only (how many members, never who). Saving is logged ("Credit history kept"). Claude (the robot) cannot use it.
+ * Returns { ok, dryRun, members, copied, rebuilt, rebuiltMembers }.
+ */
+export const adminCreditHistory = onCall(async (req) => {
+  const { sid, dryRun } = req.data || {};
+  const { admin, society } = await asSuper(req, sid);
+  const S = `societies/${sid}`;
+  const [members, docs, pays, calls, changes] = await Promise.all([
+    ledger.allData(db().collection(`${S}/members`), 'bp', 'members'),
+    credits.readCredits(sid),
+    ledger.allData(db().collection(`${S}/payments`).where('status', '==', 'confirmed'), 'no', 'confirmed payments'),
+    ledger.allData(db().collection(`${S}/calls`), 'id', 'contributions'),
+    ledger.allData(db().collection(`${S}/creditChanges`).where('status', '==', 'confirmed'), 'no', 'credit changes'),
+  ]);
+  const group = (list) => { const o = {}; for (const x of list) if (x && x.bp) (o[x.bp] = o[x.bp] || []).push(x); return o; };
+  const docsOf = group(docs), paysOf = group(pays), changesOf = group(changes), levy = Number(society.levy || 0);
+  const plans = members.map((m) => ({ m, r: credits.repairPlan(m, { docs: docsOf[m.bp] || [], pays: paysOf[m.bp] || [], calls, changes: changesOf[m.bp] || [], levy }) }))
+    .filter((x) => x.r.copy.length || x.r.rebuild.length);
+  const out = { ok: true, dryRun: !!dryRun, members: plans.length, copied: plans.reduce((t, x) => t + x.r.copy.length, 0),
+    rebuilt: plans.reduce((t, x) => t + x.r.rebuild.length, 0), rebuiltMembers: plans.filter((x) => x.r.rebuild.length).length };
+  if (dryRun || !plans.length) return out;
+  const rows = plans.flatMap(({ m, r }) => r.copy.map((e) => [m.bp, e, { copied: true }])
+    .concat(r.rebuild.map((e) => [m.bp, e, { rebuilt: true, ...(e.approx ? { approx: true } : {}) }])));
+  for (let i = 0; i < rows.length; i += credits.BATCH) {
+    const b = db().batch();
+    rows.slice(i, i + credits.BATCH).forEach(([bp, e, more]) => { const id = credits.lineId(bp, e); b.set(credits.creditRef(sid, id), credits.lineDoc(bp, e, id, more)); });
+    await b.commit();
+  }
+  await log(sid, admin, 'Credit history kept', `${out.copied} lines copied and ${out.rebuilt} lost lines rebuilt for ${out.members} members (from confirmed payments, contributions paid from credit and credit changes). Nobody's credit changed.`);
+  return out;
+});
+

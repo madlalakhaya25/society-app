@@ -666,4 +666,6 @@ export default {
   "Please accept the updated rules first.": "Tsweetswee amogela melao e e ntšhafaditsweng pele.",
   "Please accept the updated rules and the privacy notice first.": "Tsweetswee amogela melao e e ntšhafaditsweng le tsebiso ya bosephiri pele.",
   "The rules have been updated. Please close the app, open it again and read the new rules.": "Melao e ntšhafaditswe. Tsweetswee tswala app, o e bule gape mme o bale melao e mesha.",
+  "This was already sent and is still being saved. Please wait a moment, then look under My payments or Your requests.": "Se se setse se rometswe mme se sa ntse se bolokwa. Tsweetswee ema go se kae, o bo o leba ka fa tlase ga Dituelo tsa me kgotsa Dikopo tsa gago.",
+  "R{n} from your money paid ahead": "R{n} go tswa mo mading a gago a a duetsweng pele",
 };

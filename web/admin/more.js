@@ -32,9 +32,10 @@ export async function ledgerView(shown = LEDGER_PAGE, mode) {
   if (mode) S.ledgerMode = mode;
   const m = S.ledgerMode === 'month' ? 'month' : 'entries';
   busy(true);
-  let r;
-  try { r = await run('adminLedger', {}, false); } catch (e) { toast(e.message, 'err'); } finally { busy(false); }
-  if (!r) return view(`<section>${backMoney()}<h1>Money ledger</h1><p class="msg err">Could not load. Please try again.</p><button class="btn" type="button" data-go="ledger">Try again</button></section>`);
+  let r, err = '';
+  try { r = await run('adminLedger', {}, false); } catch (e) { err = e.message || ''; toast(err, 'err'); } finally { busy(false); }
+  // 2.30.0: when not every entry could be read, the server says so and shows no totals (never a wrong total): say why here.
+  if (!r) return view(`<section>${backMoney()}<h1>Money ledger</h1><p class="msg err">${esc(/no total is wrong/.test(err) ? err : 'Could not load. Please try again.')}</p><button class="btn" type="button" data-go="ledger">Try again</button></section>`);
   const t = r.totals, c = r.check;
   const sign = (e) => (e.dir === 'in' ? '+' : '−') + R(e.amount);
   const what = (e) => (e.kind === 'payment' ? `Payment ${e.ref} · ${e.bp}` : e.kind === 'credit' ? `Added as credit · ${e.bp}` : e.kind === 'payout' ? `Paid to the family · ${e.ref}${e.part ? (e.final ? ' · final part' : ` · part ${e.part}`) : ''}` : `${e.dir === 'in' ? 'Other money in' : 'Money out'} · ${e.ref}`);
@@ -66,7 +67,7 @@ export async function ledgerView(shown = LEDGER_PAGE, mode) {
     <details class="card fold"><summary><h2>Record other money</h2></summary>
       <p class="muted">For money in or out that is not a member's payment or a family's payout: costs, bank charges, corrections. A different admin confirms it before it counts.</p>
       <label>In or out<select id="lg-dir"><option value="out">Money out</option><option value="in">Money in</option></select></label>
-      <label>Amount (R, whole rands)<input id="lg-amt" inputmode="numeric"></label><label>Date (as on the bank statement)<input id="lg-day" type="date"></label>
+      <label>Amount (R, with cents if any, for example 12.50)<input id="lg-amt" inputmode="decimal"></label><label>Date (as on the bank statement)<input id="lg-day" type="date"></label>
       <label>What was it for?<input id="lg-why" maxlength="120" placeholder="e.g. Admin costs"></label><label>Reference on the bank statement<input id="lg-ref" maxlength="60"></label>
       <button class="btn" type="button" id="lg-add">Save: a different admin confirms</button></details>
     ${r.entries.length ? '<button class="btn alt" type="button" id="lg-csv">Download for Excel</button>' : ''}</section>`);

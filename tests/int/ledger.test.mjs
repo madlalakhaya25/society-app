@@ -94,7 +94,7 @@ test('what the family received goes into the ledger when the payout is recorded'
 test('other money counts only once a different full admin confirms it', async () => {
   assert.match(await errOf(C.call('adminOtherAdd', { sid: SID, dir: 'out', amount: 500, day: '2026-11-23', reason: 'Admin costs', bankRef: 'COSTS 1' })), /full admins/);
   assert.match(await errOf(A.call('adminOtherAdd', { sid: SID, dir: 'up', amount: 500, day: '2026-11-23', reason: 'Admin costs', bankRef: 'COSTS 1' })), /money in or money out/);
-  assert.match(await errOf(A.call('adminOtherAdd', { sid: SID, dir: 'out', amount: 12.5, day: '2026-11-23', reason: 'Admin costs', bankRef: 'COSTS 1' })), /whole rands/);
+  assert.match(await errOf(A.call('adminOtherAdd', { sid: SID, dir: 'out', amount: 12.555, day: '2026-11-23', reason: 'Admin costs', bankRef: 'COSTS 1' })), /rands and cents/);
   assert.match(await errOf(A.call('adminOtherAdd', { sid: SID, dir: 'out', amount: 500, day: '2026-11-23', reason: '', bankRef: 'COSTS 1' })), /what the money was for/);
   assert.match(await errOf(A.call('adminOtherAdd', { sid: SID, dir: 'out', amount: 500, day: '2026-11-23', reason: 'Admin costs', bankRef: '' })), /reference/);
   const { no } = await A.call('adminOtherAdd', { sid: SID, dir: 'out', amount: 500, day: '2026-11-23', reason: 'Admin costs', bankRef: 'COSTS 1' });

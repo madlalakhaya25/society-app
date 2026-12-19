@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
-// Payments that are not the exact amount: extra becomes credit, R5 either way counts as paid, short stays unpaid until topped up.
+// Payments that are not the exact amount: extra becomes credit, up to R5 over is a round-up kept by the fund, short stays unpaid
+// until topped up (2.30.0: by any amount; before, R5 short counted as paid).
 import test from 'node:test';
 import assert from 'node:assert';
 import { client, seed, readDoc, newSid, adminToken } from './helpers.mjs';
@@ -60,13 +61,18 @@ test('odd amounts are applied when a second admin confirms', async () => {
   m = await mem('BP-0002');
   assert.strictEqual(m.calls['L-0001'], 'paid'); assert.ok(!m.part); assert.ok(!m.onHold);
 
-  // R80: paid, R5 round-up kept by the fund (no credit). R70: paid in full.
+  // R80: paid, R5 round-up kept by the fund (no credit). R70 (2.30.0): R5 short, so it stays owed until the R5 is paid.
   const p4 = await rec('BP-0003', ['L-0001'], 80); await ok(p4.payNo);
   m = await mem('BP-0003');
   assert.strictEqual(m.calls['L-0001'], 'paid'); assert.ok(!(m.credit > 0));
   assert.deepStrictEqual((await entry(p4.payNo)).parts, { reg: 0, contrib: 75, ahead: 0, extra: 5 });
   const p5 = await rec('BP-0004', ['L-0001'], 70); await ok(p5.payNo);
   m = await mem('BP-0004');
-  assert.strictEqual(m.calls['L-0001'], 'paid'); assert.ok(!m.part);
+  assert.ok(!m.calls['L-0001']); assert.deepStrictEqual(m.part, { 'L-0001': 70 });
+  assert.deepStrictEqual((await pay(p5.payNo)).applied.short, { 'L-0001': 5 });
+  assert.match((await pay(p5.payNo)).checks, /R5 short, so what it does not cover stays owed/);
   assert.deepStrictEqual((await entry(p5.payNo)).parts, { reg: 0, contrib: 70, ahead: 0, extra: 0 });
+  const p6 = await rec('BP-0004', ['L-0001'], 5); await ok(p6.payNo);
+  m = await mem('BP-0004');
+  assert.strictEqual(m.calls['L-0001'], 'paid'); assert.ok(!m.part);
 });

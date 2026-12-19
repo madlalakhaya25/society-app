@@ -4,6 +4,7 @@ import * as roster from './roster.js';
 import { FieldValue } from './store.js';
 import { HttpsError, fail, db } from './core.js';
 import { ROBOT_EMAIL, robotFor, robotName } from './robot.js';
+import { saveCreditMoves } from './credits.js';
 
 const SID_RE = /^[a-z0-9-]{3,40}$/;
 export const REQUEST_STATUSES = ['pending', 'approved', 'paid', 'rejected', 'disputed'];
@@ -70,7 +71,10 @@ export function log(sid, admin, action, details, tx) {
   return tx ? tx.set(ref, data) : ref.set(data);
 }
 
-/** Read a member and the roster, let fn change the member, then save both together. */
+/**
+ * Read a member and the roster, let fn change the member, then save both together. 2.30.0: every credit line fn added
+ * (rules.creditNote) is saved as its own document in the same transaction (credits.js), so the history is never cut at 20.
+ */
 export async function withMember(sid, bp, fn) {
   let missingRoster = false;
   const mRef = db().doc(`societies/${sid}/members/${bp}`);
@@ -80,6 +84,7 @@ export async function withMember(sid, bp, fn) {
     if (!m.exists) fail('Member not found.');
     const member = m.data();
     const out = await fn(member, tx);
+    saveCreditMoves(tx, sid, member);
     tx.set(mRef, member);
     roster.put(tx, sid, r.data(), member);
     missingRoster = !r.exists;
@@ -100,6 +105,7 @@ export async function withTwoMembers(sid, bpA, bpB, fn) {
     if (!a.exists || !b.exists) fail('Member not found.');
     const ma = a.data(), mb = b.data();
     const out = await fn(ma, mb, tx);
+    saveCreditMoves(tx, sid, ma); saveCreditMoves(tx, sid, mb);
     tx.set(aRef, ma); tx.set(bRef, mb);
     // The roster gets both entries: the second put starts from the list with the first one already in it.
     const list = ((r.data() && r.data().list) || []).filter((e) => e.bp !== ma.bp).concat([roster.entry(ma)]);
@@ -107,6 +113,16 @@ export async function withTwoMembers(sid, bpA, bpB, fn) {
     missingRoster = !r.exists;
     return out;
   }).then(async (out) => { if (missingRoster) await roster.rebuild(sid); return out; });
+}
+
+/**
+ * 2.30.0: the next number in a series, inside a transaction that also writes what the number is for (a payment and the bank line
+ * it was recorded from), so a number is used only when that is saved. Read before any write in tx.
+ */
+export async function takeNo(tx, sid, key, prefix) {
+  const ref = db().doc(`societies/${sid}/private/counters`);
+  const n = ((await tx.get(ref)).data()?.[key] || 0) + 1;
+  return { no: prefix + String(n).padStart(4, '0'), save: () => tx.set(ref, { [key]: n }, { merge: true }) };
 }
 
 export async function nextNo(sid, key, prefix) {

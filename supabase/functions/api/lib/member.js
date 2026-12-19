@@ -63,14 +63,28 @@ export function takeFile(file, maxBytes, tooBig) {
   return { buf, ext, type: file.type };
 }
 
-/** Same request sent twice (weak signal, page retried) returns the first answer instead of saving twice. */
+/**
+ * Same request sent twice (weak signal, page retried) returns the first answer instead of saving twice. 2.30.0: the request's id
+ * is taken first with create (only one of two copies sent at once can), so the second never runs fn while the first is still
+ * saving; it is asked to wait and look. If fn fails, the id is let go, so trying again works.
+ */
 async function once(sid, rid, fn) {
   const id = String(rid || '').replace(/[^a-zA-Z0-9]/g, '').slice(0, 40);
   if (!id) return fn();
   const ref = db().doc(`societies/${sid}/private/requests/ids/${id}`);
   const prev = await ref.get();
-  if (prev.exists) return prev.data().result;
-  const result = await fn();
+  if (prev.exists && prev.data().result !== undefined) return prev.data().result;
+  try {
+    await ref.create({ busy: true, at: FieldValue.serverTimestamp() });
+  } catch (e) {
+    if (!/already exists/i.test(String(e && e.message))) throw e;
+    const now = (await ref.get()).data() || {};
+    if (now.result !== undefined) return now.result;
+    // A first copy that stopped half way (more than 2 minutes ago) does not block the request for ever.
+    if (!(Date.now() - rules.toMs(now.at) > 120e3)) fail('This was already sent and is still being saved. Please wait a moment, then look under My payments or Your requests.');
+  }
+  let result;
+  try { result = await fn(); } catch (e) { await ref.delete().catch(() => {}); throw e; }
   await ref.set({ result, at: FieldValue.serverTimestamp() });
   return result;
 }
@@ -108,7 +122,7 @@ export const submitPayment = onCall(async (req) => {
       db().collection(`societies/${sid}/payments`).where('bp', '==', bp).where('status', '==', 'to-check').get(),
     ]);
     const owed = rules.owedItems(society, member, callsSnap.docs.map((x) => ({ id: x.id, ...x.data() })), pendingSnap.docs.map((x) => x.data()));
-    const amount = Number(d.amount);
+    const amount = Math.round(Number(d.amount) * 100) / 100; // 2.30.0: to the cent
     if (!(amount > 0 && amount < 100000)) fail('Please check the amount.');
     const pend = pendingSnap.docs.map((x) => x.data());
     // What the member typed is the amount; with nothing chosen it is for everything owed (registration, then the oldest
@@ -136,9 +150,9 @@ export const submitPayment = onCall(async (req) => {
       .filter((x) => x.status !== 'rejected' && x.status !== 'undone');
     if (sameFile.some((x) => x.bp === bp)) fail('You already sent this slip. Look under My payments: it is waiting for a check or already counted.');
 
-    const due = owed.filter((o) => items.includes(o.no)).reduce((t, o) => t + o.amount, 0) + adv * Number(society.levy || 0);
+    const due = Math.round((owed.filter((o) => items.includes(o.no)).reduce((t, o) => t + o.amount, 0) + adv * Number(society.levy || 0)) * 100) / 100;
     const checks = [];
-    if (amount !== due) checks.push(rules.amountNote(amount, due));
+    if (rules.amountNote(amount, due)) checks.push(rules.amountNote(amount, due));
 
     const a = rules.planFor(amount, items, owed, society);
     const over = rules.overLimitNote(a.credit, rules.creditRoom(society, member, pend), society.levy); // already paid: kept, never refused

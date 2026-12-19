@@ -263,7 +263,17 @@ function owedNow(pending) {
     const full = Number(c.amount || SOC.levy);
     if (!(ME.calls || {})[c.id] && !pending.has(c.id) && ME.status === 'active') out.push({ no: c.id, person: c.person || '', amount: full - partOf(c.id), full, part: partOf(c.id), due: dueFor(ME, c, msOf) || c.due }); // 2.26.0: with extra time, the member's own time
   });
-  return out;
+  // 2.30.0, the server's rule (rules.creditTowards): money paid ahead that is less than a contribution counts towards the oldest
+  // one still owed, so only the rest is asked for (once the registration fee is paid). When the rest is paid, the two together pay it.
+  let credit = Math.round(Number(ME.credit || 0) * 100) / 100;
+  const feeOpen = Number(SOC.regFee) > 0 && SOC.regFeeLive !== false && (ME.regFee || {}).status !== 'paid';
+  if (!(credit > 0) || feeOpen) return out;
+  return out.map((o) => {
+    if (!(credit > 0) || o.no === 'REG' || !(credit < o.amount)) return o;
+    const use = credit;
+    credit = 0;
+    return { ...o, amount: Math.round((o.amount - use) * 100) / 100, credit: use };
+  });
 }
 /** Where this member stands, from what loadAcct loaded (no extra server call). */
 function homeState() {
@@ -340,7 +350,7 @@ function homeCard(s) {
     const lines = s.owed.map((o) => {
       const due = msOf(o.due), when = !due || (cd && cd.id === o.no) ? '' : ' · ' + (due < Date.now() ? t('was due {date}', { date: shortDay(o.due) }) : t('pay by {date}', { date: shortDay(o.due) }));
       const what = o.no === 'REG' ? t('Registration fee') : t('for the late {name}', { name: mask(o.person) || o.no });
-      const part = o.part > 0 ? ` (${t('R{n} already paid', { n: num(o.part) })})` : '';
+      const part = (o.part > 0 ? ` (${t('R{n} already paid', { n: num(o.part) })})` : '') + (o.credit > 0 ? ` (${t('R{n} from your money paid ahead', { n: num(o.credit) })})` : '');
       return `<div class="ln"><b>${esc(rand(o.amount))}</b><span>${esc(what + when + part)}</span></div>`;
     }).join('');
     // Why it matters, in this member's case: paused, on hold, support not started yet, or keep support on.
@@ -790,7 +800,8 @@ function trackCard(p) {
   const steps = [t('Sent'), t('Being checked'), t('Confirmed')].map((x, i) => `<li class="${bad ? '' : i + 1 < st ? 'done' : i + 1 === st ? (st === 3 ? 'done' : 'now') : ''}"><i></i>${esc(x)}</li>`).join('');
   return `<div class="trk"><div class="th"><b>${esc(p.no)}</b> · ${esc(rand(p.amount))} · ${esc(forTxt(p))}</div>${bad ? `<p class="msg err">${esc(t('This payment was not accepted. Please speak to an admin.'))}</p>` : `<ol class="steps">${steps}</ol>`}</div>`;
 }
-const partTxt = (o) => (o.part > 0 ? ` <span class="muted">(${esc(t('R{n} already paid', { n: num(o.part) }))})</span>` : '');
+const partTxt = (o) => (o.part > 0 ? ` <span class="muted">(${esc(t('R{n} already paid', { n: num(o.part) }))})</span>` : '')
+  + (o.credit > 0 ? ` <span class="muted">(${esc(t('R{n} from your money paid ahead', { n: num(o.credit) }))})</span>` : '');
 let ROOM = 0;
 const payAmount = () => Number(String($('pay-amt').value || '').replace(',', '.').replace(/[^\d.]/g, ''));
 const payPlanItems = () => defaultItems(OWED, payAmount(), SOC.levy);

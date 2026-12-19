@@ -6,7 +6,7 @@ import * as rules from './rules.js';
 import { FieldValue } from './store.js';
 import { onCall, fail, db, env } from './core.js';
 import * as ledger from './ledger.js';
-import { asAdmin, withMember, log, nextNo, notOwnBp } from './adminauth.js';
+import { asAdmin, withMember, log, nextNo, takeNo, notOwnBp } from './adminauth.js';
 import { resetBlock } from './resets.js';
 import { payOpenFromCredit } from './admincalls.js';
 import { slipBeforeCall, accountNote, nearCopies } from './checks.js';
@@ -61,7 +61,8 @@ export const adminDecidePayment = onCall(async (req) => {
       // 2.23.0 (the owner, 16 Dec): a hold this payment ends, ends when the payment REACHED THE APP (receivedAt, set by the server
       // when it was sent or recorded), not when it is confirmed now and not on the paid date typed on it (that can be backdated).
       const end = { why: 'payment', at: new Date(rules.whenMs(p.receivedAt) || Date.now()), ref: p.no };
-      // Where the money goes: items paid in full (R5 either way counts), part payments kept towards an item, extra as credit.
+      // Where the money goes: items paid in full (2.30.0: only when the money covers all of it), part payments kept towards an
+      // item, extra as credit.
       const already = [...(rules.regPaid(member) ? ['REG'] : []), ...Object.keys(member.calls || {})];
       const a = rules.allocate({ amount: p.amount, items: p.items, regFee: society.regFee, levy: society.levy, callAmounts, part: member.part || {}, paid: already });
       // 2.22.4: what earlier part payments had put towards the contributions this payment finishes, so an undo takes back only
@@ -83,14 +84,19 @@ export const adminDecidePayment = onCall(async (req) => {
       if (a.credit > 0) {
         const n = rules.advanceCount(p.items), levy = Number(society.levy || 0);
         const reason = n && a.credit === n * levy ? `Paid ${n} contribution${n > 1 ? 's' : ''} in advance (${p.no})` : `Paid R${a.credit} in advance (${n ? '' : 'more than due on '}${p.no})`;
-        member.credit = Number(member.credit || 0) + a.credit;
-        member.creditLog = (member.creditLog || []).concat([{ amount: a.credit, reason, ref: p.no, by: admin.name, at: new Date() }]).slice(-20);
-        // Money paid ahead pays any contribution that is already open (oldest first), as if it had been there when it opened.
-        payOpenFromCredit(member, openCalls, society, end);
+        member.credit = Math.round((Number(member.credit || 0) + a.credit) * 100) / 100;
+        rules.creditNote(member, { amount: a.credit, reason, ref: p.no, by: admin.name, at: new Date() }); // kept for good (2.30.0)
       }
+      // Money paid ahead pays any contribution that is already open (oldest first), as if it had been there when it opened. 2.30.0:
+      // also when this payment paid only the rest of a contribution that the member's credit was less than (rules.creditTowards):
+      // the credit finishes it now.
+      const byCredit = Number(member.credit || 0) > 0 ? payOpenFromCredit(member, openCalls, society, end) : [];
       // 2.23.0: the hold ends when this payment reached the app (end.at), not now, and is kept in member.holds (rules.endHold).
       if (rules.holdPaid(member)) rules.endHold(member, end.why, end.at, end.ref);
-      thanks = rules.thanksLink(society.name || 'The society', member, { ...p, applied });
+      // The thank-you message says what is still to pay: not what credit has just paid.
+      const stillShort = Object.fromEntries(Object.entries(a.short).filter(([it]) => !byCredit.includes(it)));
+      thanks = rules.thanksLink(society.name || 'The society', member, { ...p, applied: { ...applied, short: stillShort } });
+      if (byCredit.length) upd.paidByCredit = byCredit;
     }
     tx.update(pRef, upd);
     log(sid, admin, decision === 'confirmed' ? 'Payment confirmed' : 'Payment rejected', `${p.no} ${bp} R${p.amount}${why ? ': ' + why : ''}`, tx);
@@ -200,10 +206,13 @@ export const adminFixAmount = onCall(async (req) => {
  * Shared by every way an admin records money: checks the items and amount, then files a to-check payment for a different
  * admin to confirm. With no items chosen it is for everything owed (oldest first), or, with nothing owed, paid ahead.
  * Stores the plan (rules.allocate now) so the confirm card can show where the money goes.
+ * claim (2.30.0, money from a bank line): { refs, check(snaps), write(tx, no, bp) }. The payment, its number and the bank line's
+ * record are saved in one transaction that reads refs first; check fails when the line was already used. So the same line
+ * recorded twice at once (two admins, or Claude and an admin, or a page sent twice) gives one payment, never two.
  */
-async function filePayment(sid, admin, society, { bp, items, amount, paidOn, method, from, source, file, note, allowDup, bankRef }) {
+async function filePayment(sid, admin, society, { bp, items, amount, paidOn, method, from, source, file, note, allowDup, bankRef, claim }) {
   const { member, pend, owed } = await owedNow(sid, society, bp);
-  const amt = Number(amount);
+  const amt = Math.round(Number(amount) * 100) / 100; // 2.30.0: to the cent, as on the slip or the bank line
   if (!(amt > 0 && amt < 100000)) fail('Please check the amount.');
   let asked = (items || []).map(String);
   const picked = asked.length > 0; // chosen by hand; otherwise the credit limit below decides
@@ -256,17 +265,34 @@ async function filePayment(sid, admin, society, { bp, items, amount, paidOn, met
   if (warn && !allowDup) fail(`Possible duplicate: ${warn}`);
   const anyway = warn ? `Saved anyway by ${admin.name} after the warning: ${warn}` : '';
   const held = heldNote(stops);
-  const no = await nextNo(sid, 'nextPay', 'P-');
-  let path = '';
-  if (f) { path = `societies/${sid}/payments/${no}/${no} ${member.bp}${f.ext}`; await env.files.upload(path, f.buf, f.type); }
   const heldTxt = held ? `Held: decide on the Doubles page before confirming (${held.pairs.join(', ')})` : '';
   const checks = [anyway, heldTxt, rules.amountNote(amt, due), over, rules.doubleNote(doubles), note || ''].filter(Boolean).join('; ');
-  await db().doc(`societies/${sid}/payments/${no}`).set({
+  const row = (no, path) => ({
     no, bp: member.bp, member: `${member.name} ${member.surname}`.trim(), items: its, amount: amt, due, plan, paidOn, method, from,
     recordedBy: admin.email, recordedByName: admin.name, ...(admin.via ? { recordedVia: admin.via } : {}), source: SOURCES.includes(source) ? source : 'cash', file: path, fileHash, checks, doubles,
     ...(held ? { held } : {}), ...(cleanRef(bankRef) ? { bankRef: cleanRef(bankRef) } : {}),
     status: 'to-check', receivedAt: FieldValue.serverTimestamp(),
   });
+  const payRef = (no) => db().doc(`societies/${sid}/payments/${no}`);
+  let no;
+  if (claim) {
+    // A bank line: no file. Read the line's record, take the number and save both, all in one go (claim above).
+    no = await db().runTransaction(async (tx) => {
+      const snaps = [];
+      for (const r of claim.refs) snaps.push(await tx.get(r));
+      claim.check(snaps);
+      const t = await takeNo(tx, sid, 'nextPay', 'P-');
+      t.save();
+      tx.create(payRef(t.no), row(t.no, ''));
+      claim.write(tx, t.no, member.bp);
+      return t.no;
+    });
+  } else {
+    no = await nextNo(sid, 'nextPay', 'P-');
+    let path = '';
+    if (f) { path = `societies/${sid}/payments/${no}/${no} ${member.bp}${f.ext}`; await env.files.upload(path, f.buf, f.type); }
+    await payRef(no).create(row(no, path)); // a new number is never used twice; create says so if it ever were
+  }
   if (anyway) await log(sid, admin, 'Saved a possible duplicate', `${no} ${member.bp} R${amt}: ${warn}`.slice(0, 500));
   return { no, bp: member.bp, amt, items: its, plan, ...(held ? { held: held.pairs } : {}) };
 }
@@ -379,7 +405,7 @@ const depPub = (d) => ({ id: d.id, date: d.date, desc: d.desc, amount: d.amount,
 export const adminDeposits = onCall(async (req) => {
   const { sid } = req.data || {};
   await asAdmin(req, sid, { robot: true });
-  const all = (await db().collection(`societies/${sid}/deposits`).limit(ledger.LEDGER_MAX).get()).docs.map((d) => depPub({ id: d.id, ...d.data() }));
+  const all = (await ledger.readAll(db().collection(`societies/${sid}/deposits`), 'id', 'bank deposits')).map((d) => depPub({ id: d.id, ...d.data() }));
   const open = all.filter((d) => d.status === 'open').sort((a, b) => String(a.date).localeCompare(String(b.date)));
   return { open, done: all.length - open.length, total: open.reduce((t, d) => t + Number(d.amount || 0), 0) };
 });
@@ -387,13 +413,13 @@ export const adminDeposits = onCall(async (req) => {
 export const adminDepositAdd = onCall(async (req) => {
   const { sid, date, desc, amount } = req.data || {};
   const { admin } = await asAdmin(req, sid, { full: true });
-  const amt = Number(amount);
+  const amt = Math.round(Number(amount) * 100) / 100; // to the cent (2.30.0)
   const d = String(desc || '').replace(/\s+/g, ' ').trim().slice(0, 120);
   if (d.length < 3) fail('Copy the description from the bank statement.');
   if (!(amt > 0 && amt < 100000)) fail('Please check the amount.');
   if (!rules.validPastDate(String(date || ''), 2020)) fail('Please check the date.');
   const ref = db().collection(`societies/${sid}/deposits`).doc();
-  await ref.set({ id: ref.id, date, desc: d, amount: amt, status: 'open', addedBy: admin.name || 'Admin', at: new Date() });
+  await ref.create({ id: ref.id, date, desc: d, amount: amt, status: 'open', addedBy: admin.name || 'Admin', at: new Date() });
   await log(sid, admin, 'Added unlinked deposit', `R${amt} ${d}`);
   return { ok: true, id: ref.id };
 });
@@ -406,15 +432,26 @@ export const adminDepositAssign = onCall(async (req) => {
   const cur = await ref.get();
   if (!cur.exists) fail('That deposit was not found.');
   const d = cur.data();
-  if (d.status && d.status !== 'open') fail('That deposit has already been dealt with.');
+  // 2.30.0: checked again in the transaction that saves it, so two admins pressing at once deal with it once.
+  const stillOpen = (snap) => {
+    const x = snap.exists ? snap.data() : null;
+    if (!x) fail('That deposit was not found.');
+    if (x.status && x.status !== 'open') fail(`That deposit has already been dealt with${x.payNo ? ` (recorded as ${x.payNo})` : ''}.`);
+    return x;
+  };
+  stillOpen(cur);
   if (ignore) {
     if (String(reason || '').trim().length < 3) fail('Say why it is being set aside (for example "not a member payment").');
-    await ref.set({ ...d, status: 'set aside', note: String(reason).trim().slice(0, 120), by: admin.name || 'Admin', decidedAt: new Date() });
+    await db().runTransaction(async (tx) => {
+      stillOpen(await tx.get(ref));
+      tx.update(ref, { status: 'set aside', note: String(reason).trim().slice(0, 120), by: admin.name || 'Admin', decidedAt: new Date() });
+    });
     await log(sid, admin, 'Set aside a deposit', `R${d.amount} ${d.desc}`);
     return { ok: true };
   }
-  const r = await filePayment(sid, admin, society, { bp, items, amount: d.amount, paidOn: d.date, method: 'Bank deposit', from: `Bank statement: ${d.desc}`.slice(0, 120), source: 'deposit' });
-  await ref.set({ ...d, status: 'assigned', bp: r.bp, payNo: r.no, by: admin.name || 'Admin', decidedAt: new Date() });
+  const r = await filePayment(sid, admin, society, { bp, items, amount: d.amount, paidOn: d.date, method: 'Bank deposit', from: `Bank statement: ${d.desc}`.slice(0, 120), source: 'deposit',
+    claim: { refs: [ref], check: ([snap]) => stillOpen(snap),
+      write: (tx, no, mbp) => tx.update(ref, { status: 'assigned', bp: mbp, payNo: no, by: admin.name || 'Admin', decidedAt: new Date() }) } });
   await log(sid, admin, 'Linked a deposit', `${r.no} ${r.bp} R${r.amt}`);
   return { payNo: r.no, items: r.items, plan: r.plan, ...(r.held ? { held: r.held } : {}) };
 });
@@ -430,8 +467,9 @@ export const adminRecordFromStatement = onCall(async (req) => {
   const { admin, society } = await asAdmin(req, sid, { full: true, robot: true });
   const text = String(line || '').replace(/\s+/g, ' ').trim().slice(0, 200);
   if (text.length < 6) fail('The statement line is missing.');
-  const amt = Math.round(Number(amount));
-  const paidOn = rules.validPastDate(String(date || ''), 2020) ? String(date) : new Date().toISOString().slice(0, 10);
+  const amt = Math.round(Number(amount) * 100) / 100; // 2.30.0: to the cent, as on the bank line (before, R75.50 became R76)
+  // 2.30.0: with no date on the line, today in South Africa (before, the UTC day: yesterday between midnight and 02:00).
+  const paidOn = rules.validPastDate(String(date || ''), 2020) ? String(date) : rules.saDay(Date.now());
   // The line's key: its date and every amount on it (money in and the running balance after it), so the same line from
   // another download of the statement, where the description may be cut at a different place, is still caught. Lines
   // recorded before this key existed are found by their text.
@@ -439,17 +477,17 @@ export const adminRecordFromStatement = onCall(async (req) => {
   const textId = 'line' + (await bytesHash(new TextEncoder().encode(text))).slice(0, 24);
   const id = nums.length >= 2 ? 'line' + (await bytesHash(new TextEncoder().encode(`${paidOn}|${nums.map((v) => v.toFixed(2)).join('|')}`))).slice(0, 24) : textId;
   const ref = db().doc(`societies/${sid}/deposits/${id}`);
-  for (const r of [ref, db().doc(`societies/${sid}/deposits/${textId}`)]) {
-    const cur = await r.get();
-    if (cur.exists) fail(`This statement line was already recorded${cur.data().payNo ? ` (${cur.data().payNo})` : ''}.`);
-  }
+  const refs = id === textId ? [ref] : [ref, db().doc(`societies/${sid}/deposits/${textId}`)];
+  // 2.30.0: "already recorded as P-…". Checked here for a quick answer, and again in the transaction that saves the payment (claim).
+  const used = (snaps) => { const x = snaps.find((c) => c.exists); if (x) fail(`This statement line was already recorded${x.data().payNo ? ` as ${x.data().payNo}` : ''}.`); };
+  used(await Promise.all(refs.map((r) => r.get())));
   // How the member was found on the line, for the confirming admin: their BP number, or only their name (the money check).
   const num = Number(codes.normBp(bp).replace(/\D/g, ''));
   const byBp = num > 0 && new RegExp(`(?:bp[\\s\\-.:no]*|\\b)0*${num}(?!\\d)`, 'i').test(text.replace(/\d{1,3}(?:[ ,]\d{3})*[.,]\d{2}/g, ' '));
   // No items: what they owe (oldest first, extra kept as credit), or with nothing owed, paid ahead.
   const r = await filePayment(sid, admin, society, { bp, items, amount: amt, paidOn, method: 'Bank deposit', from: `Bank statement: ${text}`.slice(0, 120), source: 'statement',
-    note: `Recorded by ${admin.name} from the bank statement (${byBp ? 'BP number' : 'the member\'s name, no BP number'} in the reference).`, allowDup: allowDup === true });
-  await ref.set({ id, date: paidOn, desc: text, amount: amt, status: 'assigned', bp: r.bp, payNo: r.no, by: admin.name, at: new Date(), decidedAt: new Date() });
+    note: `Recorded by ${admin.name} from the bank statement (${byBp ? 'BP number' : 'the member\'s name, no BP number'} in the reference).`, allowDup: allowDup === true,
+    claim: { refs, check: used, write: (tx, no, mbp) => tx.create(ref, { id, date: paidOn, desc: text, amount: amt, status: 'assigned', bp: mbp, payNo: no, by: admin.name, at: new Date(), decidedAt: new Date() }) } });
   await log(sid, admin, 'Recorded from the bank statement', `${r.no} ${r.bp} R${r.amt}`);
   // 2.26.0, the payer register: what it says about this line, kept on the payment for the admin who checks it (admins only). A
   // reference that names one member while the register says this account pays for another is a warning, never a choice (one payment was counted twice this way on 16 Dec 2026).

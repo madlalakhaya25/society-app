@@ -666,4 +666,6 @@ export default {
   "Please accept the updated rules first.": "Sicela uqale wamukele imithetho emisha.",
   "Please accept the updated rules and the privacy notice first.": "Sicela uqale wamukele imithetho emisha nesaziso sobumfihlo.",
   "The rules have been updated. Please close the app, open it again and read the new rules.": "Imithetho ibuyekeziwe. Sicela uvale i-app, uyivule futhi, bese ufunda imithetho emisha.",
+  "This was already sent and is still being saved. Please wait a moment, then look under My payments or Your requests.": "Lokhu sekuthunyelwe futhi kusagcinwa. Sicela ulinde kancane, bese ubheka ngaphansi kokuthi Ukukhokha kwami noma Izicelo zakho.",
+  "R{n} from your money paid ahead": "R{n} evela emalini yakho ekhokhwe kusenesikhathi",
 };

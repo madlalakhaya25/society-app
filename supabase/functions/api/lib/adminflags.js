@@ -23,7 +23,7 @@ export async function syncFlags(sid, now = Date.now()) {
   const [members, payers, payments, requests, kept] = await Promise.all([
     col('members').limit(ledger.LEDGER_MAX).get().then((s) => s.docs.map((d) => d.data())),
     loadPayers(sid),
-    col('payments').where('status', 'in', ['to-check', 'confirmed']).limit(ledger.LEDGER_MAX).get().then((s) => s.docs.map((d) => d.data())),
+    ledger.allData(col('payments').where('status', 'in', ['to-check', 'confirmed']), 'no', 'payments'), // page by page (2.30.0)
     col('requests').where('status', 'in', ['pending', 'disputed']).limit(ledger.LEDGER_MAX).get().then((s) => s.docs.map((d) => d.data())),
     col('flags').limit(ledger.LEDGER_MAX).get().then((s) => s.docs.map((d) => d.data())),
   ]);

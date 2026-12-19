@@ -37,7 +37,7 @@ export const adminRefundPaid = onCall(async (req) => {
     if (rules.sameAdmin(r.preparedByEmail, admin.email)) fail(`${r.preparedBy} filled in this refund, so a different full admin records that it was paid.`);
     if (Math.abs(Number(m.credit || 0) - r.amount) > 0.009) fail('The credit changed since the refund was filled in. Fill it in again.');
     m.credit = 0;
-    m.creditLog = (m.creditLog || []).concat([{ amount: -r.amount, reason: `Given back after leaving (${ref})`, ref, by: admin.name, at: now }]).slice(-20);
+    rules.creditNote(m, { amount: -r.amount, reason: `Given back after leaving (${ref})`, ref, by: admin.name, at: now }); // kept for good (2.30.0)
     m.refund = { ...r, paidBy: admin.name, paidByEmail: admin.email, paidAt: now, bankRef: ref };
     tx.create(ledger.ledgerRef(sid, ledger.refundEntryId(m.bp, now.getTime())), {
       id: ledger.refundEntryId(m.bp, now.getTime()), dir: 'out', kind: 'refund', amount: r.amount, day: new Date(now.getTime() + 2 * 3600e3).toISOString().slice(0, 10),

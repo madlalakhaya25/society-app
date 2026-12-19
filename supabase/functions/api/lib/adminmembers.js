@@ -338,19 +338,38 @@ async function extraArrearsHolds(sid, now) {
   const due = rules.extraArrearsDue(members.filter((m) => m.arrears), now);
   let n = 0;
   for (const bp of Object.keys(due)) {
-    await withMember(sid, bp, async (m, tx) => {
+    const ok = await withMember(sid, bp, async (m, tx) => {
       const id = rules.extraArrearsDue([m], now)[bp];
-      if (!id) return;
-      m.onHold = { since: new Date(now), callId: id };
+      if (!id) return false;
+      // 2.30.0: from the end of the extra time (their own due time), not from when this check ran.
+      const until = rules.whenMs((m.arrears[id] || {}).extraUntil);
+      m.onHold = { since: new Date(until && until <= now ? until : now), callId: id, fromDue: true };
       log(sid, SYSTEM, 'Support on hold', `${bp}: ${id} not paid by the end of the extra time`, tx);
-      n++;
+      return true;
     });
+    if (ok) n++;
   }
   return n;
 }
 
-/** Every 30 minutes: members who have not paid an open contribution within 5 days (rules.PAY_DAYS) go on hold. */
+/**
+ * 2.30.0: is there anything the hold check could do? An open contribution, or one closed in the last 10 days (members kept owing it
+ * inside extra time go on hold when that ends: at most 7 days after it was due). Otherwise the check reads nothing more, so running
+ * it every 15 minutes costs almost nothing.
+ */
+const EXTRA_CLOSED_DAYS = 10;
+async function holdWorkToDo(sid, now) {
+  const calls = (await db().collection(`societies/${sid}/calls`).get()).docs.map((d) => d.data());
+  return calls.some((c) => c.open !== false || rules.toMs(c.closedAt) > now - EXTRA_CLOSED_DAYS * 864e5);
+}
+
+/**
+ * Every 30 minutes (2.30.0: also every 15 minutes from the database's own job, holdCheck): members who have not paid an open
+ * contribution within 5 days (rules.PAY_DAYS) go on hold, from their own due time (rules.holdStart), not from when this ran.
+ * A member whose payment for it reached the app before that time and waits for a check is not put on hold (rules.paidInTime).
+ */
 async function applyHolds(sid, now = Date.now()) {
+  if (!(await holdWorkToDo(sid, now))) return 0;
   const late = await extraArrearsHolds(sid, now);
   const calls = await giveOpenCallsTheFullTime(sid, await openCallsOldestFirst(sid));
   if (!calls.length) return late;
@@ -360,7 +379,8 @@ async function applyHolds(sid, now = Date.now()) {
   for (const c of calls) await applyCredit(sid, c.id, Number(c.amount || soc.levy || 0), soc, c);
   const [mSnap, sSnap] = await Promise.all([db().collection(`societies/${sid}/members`).where('status', '==', 'active').limit(ledger.LEDGER_MAX).get(), db().doc(`societies/${sid}`).get()]);
   const members = mSnap.docs.map((d) => d.data()), society = sSnap.data() || {};
-  const due = rules.holdsDue(members.filter((m) => !m.onHold), calls, now, society);
+  const waiting = (await db().collection(`societies/${sid}/payments`).where('status', '==', 'to-check').limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data());
+  const due = rules.holdsDue(members.filter((m) => !m.onHold), calls, now, society, waiting);
   // A hold for a contribution that was due before the member joined is lifted: they do not owe it (decided 2 Dec).
   const byId = Object.fromEntries(calls.map((c) => [c.id, c]));
   for (const m0 of members.filter((m) => m.onHold && byId[m.onHold.callId] && !rules.joinedInTime(m, byId[m.onHold.callId]))) {
@@ -382,23 +402,25 @@ async function applyHolds(sid, now = Date.now()) {
   }
   let n = 0;
   for (const bp of Object.keys(due)) {
-    await withMember(sid, bp, async (m, tx) => {
-      if (m.onHold || (m.calls || {})[due[bp]]) return;
-      m.onHold = { since: new Date(now), callId: due[bp] };
-      log(sid, SYSTEM, 'Support on hold', `${bp}: ${due[bp]} not paid in ${rules.PAY_DAYS} days`, tx);
-      n++;
+    const ok = await withMember(sid, bp, async (m, tx) => {
+      if (m.onHold || (m.calls || {})[due[bp]]) return false;
+      m.onHold = rules.holdStart(m, byId[due[bp]], now); // 2.30.0: from the member's own due time
+      log(sid, SYSTEM, 'Support on hold', `${bp}: ${due[bp]} not paid in ${rules.PAY_DAYS} days (on hold from ${saDay(rules.toMs(m.onHold.since))})`, tx);
+      return true;
     });
+    if (ok) n++; // 2.30.0: counted after the save, so a retried transaction is not counted twice
   }
   return late + n;
 }
 /**
- * The hold check is run before admin and member screens load (at most every 30 minutes per
- * society), so nobody ever sees an out-of-date hold, without a separate timer job.
+ * The hold check is run before admin and member screens load (at most every 30 minutes per society), so nobody ever sees an
+ * out-of-date hold. 2.30.0: also from the database's own job every 15 minutes and at midnight (daily.js holdCheck), so holds no
+ * longer wait for someone to open the app.
  */
-export async function maybeApplyHolds(sid, now = Date.now()) {
+export async function maybeApplyHolds(sid, now = Date.now(), every = 30 * 60e3) {
   const ref = db().doc(`societies/${sid}/private/holdcheck`);
   const last = (await ref.get()).data();
-  if (last && last.at && now - rules.toMs(last.at) < 30 * 60e3) return 0;
+  if (last && last.at && now - rules.toMs(last.at) < every) return 0;
   await ref.set({ at: new Date(now) });
   return applyHolds(sid, now);
 }

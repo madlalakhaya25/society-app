@@ -96,16 +96,38 @@ function owedItems(society, member, openCalls, pendingPayments) {
     const full = Number(c.amount || society.levy || 0), already = Math.max(0, Number(part[c.id] || 0));
     out.push({ no: c.id, label: `Bereavement contribution for the late ${c.person}`, amount: Math.max(0, full - already), full, part: already, due: c.due || null });
   });
-  return out;
+  return creditTowards(society, member, out);
 }
 
-/** What the admin checking a payment should know when the amount is not what was due (empty when it is). */
+/**
+ * 2.30.0: money paid ahead that is less than an open contribution still counts towards it, so the member sees what they really
+ * still owe (R70 paid ahead and a R75 contribution: R5 to pay, not R75). Credit pays open contributions oldest first and only
+ * once the registration fee is paid (admincalls payOpenFromCredit), so the same here. Nothing is taken off the credit now: when a
+ * payment for the rest is confirmed, the credit pays what is left of the contribution (rules.payFromCredit). The item keeps
+ * amount (still to pay after the credit) and credit (what the credit covers). Credit that covers a whole contribution pays it by
+ * itself and is left as it is.
+ */
+function creditTowards(society, member, owed) {
+  let credit = r2(member && member.credit);
+  if (!(credit > 0) || (feeInUse(society) && !regPaid(member))) return owed;
+  return owed.map((o) => {
+    if (!(credit > 0) || o.no === 'REG' || o.closed || !(credit < o.amount)) return o;
+    const use = credit;
+    credit = 0;
+    return { ...o, amount: r2(o.amount - use), credit: use };
+  });
+}
+
+/**
+ * What the admin checking a payment should know when the amount is not what was due (empty when it is). 2.30.0: short is short,
+ * by any amount: what it does not cover stays owed (paid ahead: the credit is the money paid).
+ */
 function amountNote(amount, due) {
-  const a = Number(amount || 0), d = Number(due || 0);
-  if (a === d) return '';
-  if (a > d + ROUND) return `R${a} paid, R${d} due: the extra R${a - d} becomes credit`;
-  if (a < d - ROUND) return `R${a} paid, R${d} due: R${d - a} short, so it stays unpaid until topped up`;
-  return `R${a} paid, R${d} due: counts as paid in full (R${ROUND} or less either way)`;
+  const a = r2(amount), d = r2(due);
+  if (Math.abs(a - d) < CENT) return '';
+  if (a > d + ROUND) return `R${a} paid, R${d} due: the extra R${r2(a - d)} becomes credit`;
+  if (a > d) return `R${a} paid, R${d} due: the extra R${r2(a - d)} is a round-up kept by the fund`;
+  return `R${a} paid, R${d} due: R${r2(d - a)} short, so what it does not cover stays owed (money paid ahead: R${a} credit)`;
 }
 
 /** How close in time two payments for the same member and amount must be to look like the same money entered twice. */
@@ -356,16 +378,25 @@ function oldPlan(member, p, calls = [], levy = 0, others = null) {
   return { paid: ls, credit: extra > ROUND ? extra : 0, short: {} };
 }
 
-/** Up to this many rand short of what is due still counts as paid in full; up to this much over is a round-up kept by the fund. */
+/**
+ * Up to this much over what is due is a round-up kept by the fund. 2.30.0 (the money safety release, the owner's decision of
+ * 19 Dec 2026): it is never used the other way any more. Before, R5 or less short counted as paid in full (R70 paid a R75
+ * contribution) and R70 paid ahead became R75 credit: money that was never paid. Payments confirmed before 2.30.0 keep what
+ * they were given (oldPlan and partBefore still allow it when they work out an old payment).
+ */
 const ROUND = 5;
+/** Less than a cent: what is left to pay when an item is paid in full (amounts are kept to the cent). */
+const CENT = 0.005;
 
 /**
  * Where the money of a confirmed payment goes, when the amount is not exactly what was due.
  *   amount: rand paid   items: what it was for ('REG', 'L-…', 'ADVn')   regFee, levy: the society's amounts
  *   callAmounts: { callId: rand }   part: what the member already part-paid ({ callId: rand })   paid: items already paid (skipped)
- * The registration fee first, then contributions in the order given. A shortfall of R5 or less counts as paid in full.
- * A bigger shortfall is a part payment: the item stays unpaid and the money is kept towards it. Money left over becomes
- * credit (paid in advance) when the payment was for advance contributions or is more than R5; R5 or less is a round-up.
+ * The registration fee first, then contributions in the order given. An item counts as paid only when the money covers all of
+ * it (2.30.0). Less is a part payment: the item stays unpaid, the money is kept towards it, and the member owes the rest.
+ * Money left over becomes credit (paid in advance) when the payment was for advance contributions or is more than R5; R5 or
+ * less is a round-up kept by the fund. Paid ahead, the credit is exactly the money left (2.30.0: R70 for one contribution
+ * ahead is R70 credit, not R75); up to R5 over the advance asked for is a round-up.
  * Returns { paid: [items now paid in full], took: { item: rand used for it }, part: { callId: rand still part-paid }, credit, roundup, short: { item: rand
  * still to pay }, parts: { reg, contrib, ahead, extra } } where the parts add up to the amount (for the ledger).
  */
@@ -382,16 +413,16 @@ function allocate({ amount, items, regFee = 0, levy = 0, callAmounts = {}, part 
     left -= take;
     out.took[it] = Math.round(take * 100) / 100;
     out.parts[it === 'REG' ? 'reg' : 'contrib'] += take;
-    if (need - take <= ROUND) { out.paid.push(it); delete out.part[it]; } else {
-      if (take > 0) out.part[it] = before + take;
-      out.short[it] = need - take;
+    if (need - take <= CENT) { out.paid.push(it); delete out.part[it]; } else {
+      if (take > 0) out.part[it] = Math.round((before + take) * 100) / 100;
+      out.short[it] = Math.round((need - take) * 100) / 100;
     }
   }
   const adv = advanceCount(list);
   if (adv) {
     const want = adv * Number(levy || 0);
-    // Paid ahead: the credit is what was paid; within R5 of the advance asked for, the full advance.
-    if (left > want + ROUND) out.credit = left; else if (left >= want - ROUND) { out.credit = want; out.roundup = Math.max(0, left - want); } else out.credit = left;
+    // Paid ahead: the credit is what was paid. Up to R5 over the advance asked for is a round-up; less is never made up (2.30.0).
+    if (left > want + ROUND || left < want) out.credit = left; else { out.credit = want; out.roundup = Math.max(0, left - want); }
     out.parts.ahead = left - out.roundup;
   } else if (left > ROUND) { out.credit = left; out.parts.ahead = left; } else { out.roundup = left; }
   out.parts.extra = out.roundup;
@@ -436,6 +467,29 @@ function creditNeed(member, call, levy = 0) {
 }
 
 /**
+ * 2.30.0: every change to a member's credit is kept whole. member.creditLog keeps the last 20 lines for the pages; each line is
+ * also kept for good in its own document (societies/{sid}/credits/{id}, credits.js), saved in the same transaction as the member
+ * (adminauth withMember). creditNote adds the line to both: to the member's 20, and to the list of lines to save
+ * (creditMoves, not stored on the member). Every place credit changes uses it. Returns the line.
+ */
+const CREDIT_MOVES = Symbol('creditMoves'), CREDIT_BEFORE = Symbol('creditBefore');
+function creditNote(member, line) {
+  const e = Object.fromEntries(Object.entries(line).filter(([, v]) => v !== undefined));
+  if (!member[CREDIT_MOVES]) {
+    Object.defineProperty(member, CREDIT_MOVES, { value: [], enumerable: false, configurable: true });
+    // The lines the member had when it was read, before any can drop off the 20 (credits.saveCreditMoves copies them once).
+    Object.defineProperty(member, CREDIT_BEFORE, { value: (member.creditLog || []).slice(), enumerable: false, configurable: true });
+  }
+  member.creditLog = (member.creditLog || []).concat([e]).slice(-20);
+  member[CREDIT_MOVES].push({ ...e, balance: r2(member.credit) });
+  return e;
+}
+/** The credit lines added to this member since it was read (creditNote), each with the credit it left. */
+const creditMoves = (member) => (member && member[CREDIT_MOVES]) || [];
+/** The credit lines the member had when it was read (all of them, also those the new lines pushed off the 20). */
+const creditBefore = (member) => (member && member[CREDIT_BEFORE]) || (member && member.creditLog) || [];
+
+/**
  * Pay one contribution from the member's credit when the credit covers what is still to pay (creditNeed). Changes member:
  * credit goes down by that amount (logged as "Used for L-…", which the money pages read), the contribution is marked 'credit',
  * a part payment towards it is cleared and kept in partBeforeCredit (so an undo gives back only what credit paid, and the part
@@ -448,7 +502,7 @@ function payFromCredit(member, call, levy = 0, at = new Date(), end = null) {
   if (!(need > 0) || !(Number(member.credit || 0) >= need - 0.005)) return 0;
   const had = Math.max(0, Number((member.part || {})[call.id] || 0));
   member.credit = r2(Number(member.credit) - need);
-  member.creditLog = (member.creditLog || []).concat([{ amount: -need, reason: `Used for ${call.id}`, by: 'The app', at }]).slice(-20);
+  creditNote(member, { amount: -need, reason: `Used for ${call.id}`, by: 'The app', at });
   member.calls = { ...(member.calls || {}), [call.id]: 'credit' };
   if (had > 0) {
     const { [call.id]: _gone, ...rest } = member.part;
@@ -513,7 +567,8 @@ function defaultItems(owed, amount, levy) {
 /** allocate() for a payment being recorded now, from the member's owed list (each item's full amount and part already paid). */
 function planFor(amount, items, owed, society) {
   const callAmounts = {}, part = {};
-  (owed || []).forEach((o) => { if (o.no !== 'REG') callAmounts[o.no] = o.full; if (o.part) part[o.no] = o.part; });
+  // 2.30.0: credit that counts towards a contribution (owedItems) is planned as already paid towards it, as a part payment is.
+  (owed || []).forEach((o) => { if (o.no !== 'REG') callAmounts[o.no] = o.full; if (o.part || o.credit) part[o.no] = Math.round((Number(o.part || 0) + Number(o.credit || 0)) * 100) / 100; });
   const regRow = (owed || []).find((o) => o.no === 'REG');
   const plan = allocate({ amount, items, regFee: regRow ? regRow.full : Number(society.regFee || 0), levy: Number(society.levy || 0), callAmounts, part });
   // Contributions that were closed with this member kept owing: named on the payment card so admins see the old debt was paid.
@@ -986,8 +1041,11 @@ function joinedInTime(member, call) {
  * A member owes a call when they are active and (while the registration fee is in use) have paid the registration fee, also when
  * they joined after it opened (but before it was due): the same members the admins' counts and reminders use (decided 1 and 2 Dec).
  * Nobody goes on hold before callDue (PAY_DAYS after it opened). Returns { bp: callId } for members to put on hold.
+ * waiting (2.30.0): payments waiting for a check. A member whose payment for the contribution reached the app before their own
+ * due time (paidInTime) is never put on hold for it while it waits: they paid in time, the admins were only slower. If it is
+ * rejected, or covers less than all of it, the next check puts them on hold from their due time (holdStart).
  */
-function holdsDue(members, openCalls, now, society = {}) {
+function holdsDue(members, openCalls, now, society = {}, waiting = []) {
   const out = {};
   openCalls.forEach((c) => {
     const due = callDue(c);
@@ -997,10 +1055,33 @@ function holdsDue(members, openCalls, now, society = {}) {
       if (now < memberDue(m, c)) return; // 2.26.0: extra time two full admins gave this member on this contribution (extratime.js)
       if (feeInUse(society) && !regPaid(m)) return; // registration not paid: does not owe contributions yet
       if (!joinedInTime(m, c)) return; // joined after it was due: does not owe it
+      if (paidInTime(m, c, waiting)) return; // 2.30.0: paid before the due time, waiting for an admin to check it
       out[m.bp] = c.id;
     });
   });
   return out;
+}
+
+/**
+ * 2.30.0: did this member send a payment that pays all of this contribution before their own due time (memberDue, with any extra
+ * time), now waiting for a check? Its plan (worked out when it was sent) must pay the contribution in full; an older payment with
+ * no plan must name it. The time is when the payment reached the app (receivedAt, set by the server), never the date typed on it.
+ */
+function paidInTime(member, call, waiting = []) {
+  const due = memberDue(member, call);
+  return !!due && (waiting || []).some((p) => p && p.bp === member.bp && p.status === 'to-check' && whenMs(p.receivedAt) && whenMs(p.receivedAt) < due
+    && (p.plan && Array.isArray(p.plan.paid) ? p.plan.paid.includes(call.id) : (p.items || []).includes(call.id)));
+}
+
+/**
+ * 2.30.0 (the owner's decision of 19 Dec 2026): a hold starts at the member's own due time (memberDue: the contribution's due time,
+ * or the end of extra time two full admins gave), not when the check happened to run (that could be hours or days later, and a death
+ * in between was not stopped). Never earlier than that. Returns the hold for member.onHold: { since, callId, fromDue: true }.
+ * fromDue marks holds that start at the due time: a payment that reached the app before it makes such a hold void (endHold).
+ */
+function holdStart(member, call, now = Date.now()) {
+  const due = memberDue(member, call);
+  return { since: new Date(due && due <= now ? due : now), callId: call.id, fromDue: true };
 }
 
 /**
@@ -1073,8 +1154,9 @@ const HOLD_GAP_MS = HOLD_GAP_HOURS * 36e5;
  * (adminmembers.js applyHolds): the member joined after the contribution was due, or the contribution was not due yet once
  * members had 5 days (2.16.0). Those holds should never have been on, so they are kept marked void and never stop a death.
  */
-const HOLD_ENDS = ['payment', 'credit', 'joined-late', 'not-due'];
-const VOID_ENDS = ['joined-late', 'not-due'];
+const HOLD_ENDS = ['payment', 'credit', 'joined-late', 'not-due', 'paid-in-time'];
+/** 2.30.0: 'paid-in-time': the payment that paid it reached the app before the hold began (its due time), so it was never late. */
+const VOID_ENDS = ['joined-late', 'not-due', 'paid-in-time'];
 
 /** The contributions a hold is for: its own, and any put back on it after an undo (holdBack: also). */
 const holdIds = (h) => (h ? [h.callId, ...(Array.isArray(h.also) ? h.also : [])].filter(Boolean).map(String) : []);
@@ -1097,6 +1179,9 @@ function endHold(member, why, at, ref = '') {
   const h = member && member.onHold;
   if (!h) return null;
   const since = whenMs(h.since), end = whenMs(at) || Date.now();
+  // 2.30.0: a hold that starts at the due time (holdStart), ended by a payment that reached the app before that time: the member paid
+  // in time (it waited for a check), so the hold is kept marked void and never stops a death. Older holds started at the check.
+  if (why === 'payment' && h.fromDue && since && end < since) why = 'paid-in-time';
   const rec = { callId: String(h.callId || ''), since: since ? new Date(since) : null, until: new Date(Math.max(end, since || 0)), endedBy: HOLD_ENDS.includes(why) ? why : 'payment', ref: String(ref || '') };
   if (Array.isArray(h.also) && h.also.length) rec.also = h.also.slice();
   if (Array.isArray(h.again) && h.again.length) rec.again = h.again.slice(-5);
@@ -1245,7 +1330,7 @@ function thanksLink(societyName, member, payment) {
 
 /** The looks a society can choose as its default (the app's colours and pattern). Sunrise went in 2.14.0: a society or phone
  *  that still has 'sunrise' saved gets Shweshwe navy (ui.js), and it can no longer be chosen. */
-export { SOON_DAYS, deathSoonAfterHold, memberDue, extraArrearsDue, HOLD_GAP_HOURS, HOLD_GAP_MS, holdFrom, HOLD_ENDS, VOID_ENDS, holdIds, holdPaid, endHold, holdBack, holdWindow, holdStops, holdsShown, saShort };
+export { SOON_DAYS, deathSoonAfterHold, memberDue, paidInTime, holdStart, extraArrearsDue, HOLD_GAP_HOURS, HOLD_GAP_MS, holdFrom, HOLD_ENDS, VOID_ENDS, holdIds, holdPaid, endHold, holdBack, holdWindow, holdStops, holdsShown, saShort };
 export const LOOKS = ['shweshwe', 'shweshwe-gold', 'night'];
 export { pairKey, LIVE, LEGACY_CLAIM_MIN, TOUCH_IDLE_MIN, CLAIM_IDLE_MIN, claimEnd, claimState, claimLook, claimBlock, SECOND_DAYS, aheadNow, secondPayments, doubleStops, doubleStopText };
-export { RULES_VERSION, RULES_VERSIONS, RULES_HASH, RULES_WAIT_FROM, RULES_NEW, rulesAccepted, rulesSeen, privacyOk, undoPlan, partPaid, partBefore, creditNeed, payFromCredit, partsFromPayments, oldPlan, reopenUndone, whenMs, saDay, listedOn, possibleDoubles, sameSlip, doubleOf, doubleNote, DOUBLE_DAYS, PAY_DAYS, PAY_MS, callDue, joinBy, holdEndsEarly, joinedInTime, owesAtClose, feeInUse, regPaid, sameAdmin, confirmBlock, proofAddBlock, isPaused, regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestReview, certNameFits, certNameCheck, nameCheckText, nameDiff, nameHoldFor, robotNameCheck, CALL_ANSWERS, KEEPS_OPEN, MAX_CALLS, phoneCallUpdate, disagreeHold, certReplaceUpdate, replacedCert, SAME_CERT, NEW_CERT, MAX_CERT_FILES, NAME_MISMATCH, NAME_CHECK_BY, NAME_MISMATCH_TEXT, NAME_HOLD_TEXT, PART_SENT_TEXT, MONEY_SENT_TEXT, deathReason, requestStatusText, memberRequestView, similarName, toMs, advanceCount, advanceRoom, creditRoom, overLimitNote, defaultItems, planFor, MAX_ADVANCE, allocate, ROUND, amountNote, fullyActive, saIdOk, holdsDue, thanksLink, missedWhileAway };
+export { RULES_VERSION, RULES_VERSIONS, RULES_HASH, RULES_WAIT_FROM, RULES_NEW, rulesAccepted, rulesSeen, privacyOk, undoPlan, partPaid, partBefore, creditNeed, payFromCredit, partsFromPayments, oldPlan, reopenUndone, whenMs, saDay, listedOn, possibleDoubles, sameSlip, doubleOf, doubleNote, DOUBLE_DAYS, PAY_DAYS, PAY_MS, callDue, joinBy, holdEndsEarly, joinedInTime, owesAtClose, feeInUse, regPaid, sameAdmin, confirmBlock, proofAddBlock, isPaused, regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestReview, certNameFits, certNameCheck, nameCheckText, nameDiff, nameHoldFor, robotNameCheck, CALL_ANSWERS, KEEPS_OPEN, MAX_CALLS, phoneCallUpdate, disagreeHold, certReplaceUpdate, replacedCert, SAME_CERT, NEW_CERT, MAX_CERT_FILES, NAME_MISMATCH, NAME_CHECK_BY, NAME_MISMATCH_TEXT, NAME_HOLD_TEXT, PART_SENT_TEXT, MONEY_SENT_TEXT, deathReason, requestStatusText, memberRequestView, similarName, toMs, advanceCount, advanceRoom, creditRoom, overLimitNote, defaultItems, planFor, MAX_ADVANCE, allocate, ROUND, CENT, amountNote, creditTowards, creditNote, creditMoves, creditBefore, fullyActive, saIdOk, holdsDue, thanksLink, missedWhileAway };

@@ -4,16 +4,20 @@
 // both copies are the same and agree with the server. The server works it out again when a payment is saved and confirmed:
 // this is only to show the split beforehand.
 
-/** Up to this many rand short of what is due still counts as paid in full; up to this much over is a round-up kept by the fund. */
+/** Up to this much over what is due is a round-up kept by the fund. 2.30.0: never the other way: short is short, by any amount. */
 const ROUND = 5;
+/** Less than a cent: what is left to pay when an item is paid in full. */
+const CENT = 0.005;
 
 /**
  * Where the money of a confirmed payment goes, when the amount is not exactly what was due.
  *   amount: rand paid   items: what it was for ('REG', 'L-…', 'ADVn')   regFee, levy: the society's amounts
  *   callAmounts: { callId: rand }   part: what the member already part-paid ({ callId: rand })   paid: items already paid (skipped)
- * The registration fee first, then contributions in the order given. A shortfall of R5 or less counts as paid in full.
- * A bigger shortfall is a part payment: the item stays unpaid and the money is kept towards it. Money left over becomes
- * credit (paid in advance) when the payment was for advance contributions or is more than R5; R5 or less is a round-up.
+ * The registration fee first, then contributions in the order given. An item counts as paid only when the money covers all of
+ * it (2.30.0). Less is a part payment: the item stays unpaid, the money is kept towards it, and the member owes the rest.
+ * Money left over becomes credit (paid in advance) when the payment was for advance contributions or is more than R5; R5 or
+ * less is a round-up kept by the fund. Paid ahead, the credit is exactly the money left (2.30.0: R70 for one contribution
+ * ahead is R70 credit, not R75); up to R5 over the advance asked for is a round-up.
  * Returns { paid: [items now paid in full], took: { item: rand used for it }, part: { callId: rand still part-paid }, credit, roundup, short: { item: rand
  * still to pay }, parts: { reg, contrib, ahead, extra } } where the parts add up to the amount (for the ledger).
  */
@@ -30,16 +34,16 @@ function allocate({ amount, items, regFee = 0, levy = 0, callAmounts = {}, part 
     left -= take;
     out.took[it] = Math.round(take * 100) / 100;
     out.parts[it === 'REG' ? 'reg' : 'contrib'] += take;
-    if (need - take <= ROUND) { out.paid.push(it); delete out.part[it]; } else {
-      if (take > 0) out.part[it] = before + take;
-      out.short[it] = need - take;
+    if (need - take <= CENT) { out.paid.push(it); delete out.part[it]; } else {
+      if (take > 0) out.part[it] = Math.round((before + take) * 100) / 100;
+      out.short[it] = Math.round((need - take) * 100) / 100;
     }
   }
   const adv = advanceCount(list);
   if (adv) {
     const want = adv * Number(levy || 0);
-    // Paid ahead: the credit is what was paid; within R5 of the advance asked for, the full advance.
-    if (left > want + ROUND) out.credit = left; else if (left >= want - ROUND) { out.credit = want; out.roundup = Math.max(0, left - want); } else out.credit = left;
+    // Paid ahead: the credit is what was paid. Up to R5 over the advance asked for is a round-up; less is never made up (2.30.0).
+    if (left > want + ROUND || left < want) out.credit = left; else { out.credit = want; out.roundup = Math.max(0, left - want); }
     out.parts.ahead = left - out.roundup;
   } else if (left > ROUND) { out.credit = left; out.parts.ahead = left; } else { out.roundup = left; }
   out.parts.extra = out.roundup;
@@ -65,7 +69,8 @@ function defaultItems(owed, amount, levy) {
 /** allocate() for a payment being recorded now, from the member's owed list (each item's full amount and part already paid). */
 function planFor(amount, items, owed, society) {
   const callAmounts = {}, part = {};
-  (owed || []).forEach((o) => { if (o.no !== 'REG') callAmounts[o.no] = o.full; if (o.part) part[o.no] = o.part; });
+  // 2.30.0: credit that counts towards a contribution (owedItems) is planned as already paid towards it, as a part payment is.
+  (owed || []).forEach((o) => { if (o.no !== 'REG') callAmounts[o.no] = o.full; if (o.part || o.credit) part[o.no] = Math.round((Number(o.part || 0) + Number(o.credit || 0)) * 100) / 100; });
   const regRow = (owed || []).find((o) => o.no === 'REG');
   const plan = allocate({ amount, items, regFee: regRow ? regRow.full : Number(society.regFee || 0), levy: Number(society.levy || 0), callAmounts, part });
   // Contributions that were closed with this member kept owing: named on the payment card so admins see the old debt was paid.
