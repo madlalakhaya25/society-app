@@ -171,6 +171,14 @@ test('creditUse: credit used for a contribution is banked when the money behind 
   // An undo of P-0010 takes its own credit back first, so L-0001 is paid from P-0011's money.
   const undo = [history[0], history[1], { amount: -50, reason: 'P-0010 undone', ref: 'P-0010', at: at('2026-12-02T09') }, history[3]].map((e, i) => ({ ...e, at: new Date(Date.parse('2026-12-01T08:00:00Z') + i * 864e5) }));
   assert.deepStrictEqual(creditUse(undo, seenAll(payments, ['P-0011'])), { 'L-0001': { used: 75, banked: 75 } });
+  // A payment paying ahead whose credit pays an open contribution at once: the "Used for" line has the time the payment reached
+  // the app, earlier than the "Paid … in advance" line. The money is still the payment's.
+  const atOnce = [{ amount: -75, reason: 'Used for L-0003', at: at('2026-11-24') }, { amount: 150, reason: 'Paid 2 contributions in advance (P-0011)', ref: 'P-0011', at: at('2026-12-19') }];
+  assert.deepStrictEqual(creditUse(atOnce, seenAll(payments, ['P-0011'])), { 'L-0003': { used: 75, banked: 75 } });
+  assert.deepStrictEqual(creditUse(atOnce, seenAll(payments, [])), { 'L-0003': { used: 75, banked: 0 } });
+  // The rest of that money is still there for the next contribution.
+  assert.deepStrictEqual(creditUse([...atOnce, { amount: -75, reason: 'Used for L-0004', at: at('2026-12-20') }], seenAll(payments, ['P-0011'])),
+    { 'L-0003': { used: 75, banked: 75 }, 'L-0004': { used: 75, banked: 75 } });
 });
 
 test('bankedFor: banked of collected; cash counts only once its bank deposit is linked; payments with no bank line are named by number', () => {

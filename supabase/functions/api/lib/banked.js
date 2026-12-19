@@ -42,15 +42,30 @@ export function seenIn(payments, lineNos) {
 /**
  * Credit used for each contribution and how much of it came from banked money, from one member's whole credit history (oldest
  * first). seen: seenIn's function. Returns { [callId]: { used, banked } }.
+ * The times on the lines do not always follow the order they were written: when a payment pays ahead and its credit pays an open
+ * contribution at once, the "Used for" line has the time the payment reached the app, earlier than the "Paid … in advance" line.
+ * So credit used before any money is there is owed, and the next money in pays that first (as if it had come first).
  */
 export function creditUse(history, seen) {
-  const pot = [], out = {};
+  const pot = [], owed = [], out = {};
   const lines = [...(history || [])].sort((a, b) => (rules.whenMs(a && a.at) || 0) - (rules.whenMs(b && b.at) || 0));
+  const add = (call, banked) => { if (call && banked) out[call].banked = c2(out[call].banked + banked); };
   for (const e of lines) {
     const a = c2(e.amount);
     if (!a) continue;
     const ref = payOf(e);
-    if (a > 0) { pot.push({ left: a, ref, banked: !!ref && seen(ref) }); continue; }
+    if (a > 0) {
+      const s = { left: a, ref, banked: !!ref && seen(ref) };
+      for (const o of owed) {
+        if (s.left <= 0.004) break;
+        if (o.need <= 0.004) continue;
+        const t = Math.min(s.left, o.need);
+        s.left = c2(s.left - t); o.need = c2(o.need - t);
+        if (s.banked) add(o.call, t);
+      }
+      if (s.left > 0.004) pot.push(s);
+      continue;
+    }
     let need = -a, banked = 0;
     // An undo (or a refund naming a payment) takes back that payment's own credit first; anything else, the oldest money first.
     const order = ref ? pot.filter((s) => s.ref === ref).concat(pot.filter((s) => s.ref !== ref)) : pot;
@@ -60,8 +75,9 @@ export function creditUse(history, seen) {
       s.left = c2(s.left - t); need = c2(need - t);
       if (s.banked) banked = c2(banked + t);
     }
-    const call = /^Used for (L-\d+)$/.exec(String(e.reason || ''));
-    if (call) { const u = out[call[1]] || (out[call[1]] = { used: 0, banked: 0 }); u.used = c2(u.used - a); u.banked = c2(u.banked + banked); }
+    const call = (/^Used for (L-\d+)$/.exec(String(e.reason || '')) || [])[1] || null;
+    if (call) { const u = out[call] || (out[call] = { used: 0, banked: 0 }); u.used = c2(u.used - a); u.banked = c2(u.banked + banked); }
+    if (need > 0.004) owed.push({ call, need });
   }
   return out;
 }
