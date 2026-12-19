@@ -62,7 +62,7 @@ Fields on `payments/{paymentNo}` and `doubleChecks/{key}` that keep two admins f
 
 | Field | Type | Meaning |
 |---|---|---|
-| payments.checking | map or null | `{ by, email, at, until }`: the admin who opened the payment to decide it. Theirs until `until` (10 minutes); written in a transaction, so of two admins opening it at once exactly one gets it. Given back with `release`; after `until` another admin takes it by opening it; the super admin can take it over earlier with a reason (log: "Took over a payment"). |
+| payments.checking | map or null | `{ by, email, at, until, seen? }`: the admin who opened the payment to decide it. Theirs until `until` (10 minutes with no heartbeat; since 2.25.0 `seen` is the server's time of the admin site's last "still checking", sent once a minute while the payment is open on a screen that is showing, and `until` is seen + 3 minutes: lib/claim.js); written in a transaction, so of two admins opening it at once exactly one gets it. Given back with `release`; after `until` another admin takes it by opening it; the super admin can take it over earlier with a reason (log: "Took over a payment"). |
 | payments.held | map | `{ at, pairs: [paymentNo], kinds, line }`: when it was saved, it looked like the same money as these earlier payments (`kinds`: `double` same member and amount within 2 days or the same paid date, `file` the same proof file, `slip` the same slip, `second` paid ahead within 3 days of about the same amount). `line: true`: "Both are real" needs the bank line. Shown to the admin and the member; the server works it out again at Confirm. |
 | doubleChecks.line | string | The bank statement line of the second payment, required when the pair is `second`. |
 | doubleChecks.bps | array | Both members' BP numbers, when one slip or file paid for two members. |
@@ -167,7 +167,7 @@ retention schedule.
 ## Rules enforced by the server
 
 - Payments: full admins only; cash recorded by an admin is confirmed by a different admin.
-- One admin, one decision (2.6.0): Confirm and Reject are refused while another admin holds the payment's 10-minute claim.
+- One admin, one decision (2.6.0): Confirm and Reject are refused while another admin holds the payment's claim (10 minutes, or since 2.25.0 3 minutes after the last heartbeat).
   Confirm is also refused while the payment may be the same money as an earlier live payment (the same member and amount within
   2 days or the same paid date, the same proof file, the same slip, or paid ahead within 3 days of about the same amount) until an
   admin decides in Possible doubles (To do): "Both are real" (with a reason and the bank line for paid ahead within 3 days), or reject or

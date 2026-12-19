@@ -36,7 +36,7 @@ test.before(async () => {
     [`societies/${SID}/calls/L-0002`]: { id: 'L-0002', amount: 75, open: true, person: 'Made Up Two', openedAt: new Date('2026-12-01'), due: new Date(Date.now() + 5 * 864e5) },
     [`societies/${SID}/private/counters`]: { nextPay: 0 },
   };
-  for (let n = 1; n <= 10; n++) {
+  for (let n = 1; n <= 11; n++) {
     docs[`societies/${SID}/members/${bp(n)}`] = member(n, n === 7 ? { calls: { 'L-0001': 'paid' } } : n === 10 ? { calls: { 'L-0001': 'paid', 'L-0002': 'paid' } } : {});
     docs[`societies/${SID}/private/codes/members/${bp(n)}`] = { hash: await codeHash(SID, bp(n), '1234') };
   }
@@ -98,6 +98,37 @@ test('after 10 minutes another admin takes it over by opening it (logged); the o
   await B.call('adminDecidePayment', { sid: SID, no: payNo, decision: 'confirmed' });
   // A decided payment cannot be claimed any more.
   assert.ok(!(await A.call('adminChecking', { sid: SID, no: payNo })).mine);
+});
+
+test('2.25.0: a heartbeat keeps the claim; with none for 3 minutes another admin takes it ("the other admin was not active"), and a late heartbeat does not take it back', async () => {
+  const { payNo } = await upload(11);
+  const ms = (v) => Date.parse(v && v.$date ? v.$date : v);
+  const path = `societies/${SID}/payments/${payNo}`;
+  const o = await A.call('adminChecking', { sid: SID, no: payNo, live: true });
+  assert.ok(o.mine && o.seen, JSON.stringify(o));
+  // Admin B's heartbeat does not extend Admin A's claim; Admin B is told who has it.
+  const before = (await doc(`payments/${payNo}`)).checking;
+  const notB = await B.call('adminChecking', { sid: SID, no: payNo, beat: true });
+  assert.deepStrictEqual([notB.mine, notB.by], [undefined, 'Admin A']);
+  assert.deepStrictEqual((await doc(`payments/${payNo}`)).checking, before);
+  // Admin A's heartbeat, 2 minutes after the last one: seen is now, until is seen + 3 minutes, and it is still Admin A's.
+  await seed({ [path]: { checking: { by: 'Admin A', email: E.a, at: new Date(Date.now() - 5 * 60e3), seen: new Date(Date.now() - 2 * 60e3), until: new Date(Date.now() + 60e3) } } }, true);
+  assert.ok((await A.call('adminChecking', { sid: SID, no: payNo, beat: true })).mine);
+  const c = (await doc(`payments/${payNo}`)).checking;
+  assert.ok(Math.abs(ms(c.seen) - Date.now()) < 60e3, 'seen is the server\'s time now');
+  assert.strictEqual(ms(c.until) - ms(c.seen), 3 * 60e3);
+  assert.match(await errOf(B.call('adminDecidePayment', { sid: SID, no: payNo, decision: 'confirmed' })), /Admin A is checking this payment now \(active/);
+  // Admin A walked away: no heartbeat for 4 minutes. Admin B takes it by opening it, and the log says why.
+  await seed({ [path]: { checking: { by: 'Admin A', email: E.a, at: new Date(Date.now() - 7 * 60e3), seen: new Date(Date.now() - 4 * 60e3), until: new Date(Date.now() - 60e3) } } }, true);
+  assert.ok((await B.call('adminChecking', { sid: SID, no: payNo, live: true })).mine);
+  const logs = (await B.read({ parent: `societies/${SID}/log`, where: [['action', '==', 'Took over a payment']] })).docs.map((d) => d.data);
+  assert.ok(logs.some((x) => x.admin === 'Admin B' && x.details === `${payNo} BP-0011 from Admin A (the other admin was not active)`), JSON.stringify(logs));
+  // Admin A comes back: the heartbeat does not take it back, and says who is checking it now.
+  const back = await A.call('adminChecking', { sid: SID, no: payNo, beat: true });
+  assert.deepStrictEqual([back.mine, back.lost, back.text], [undefined, true, 'Admin B is checking this now.']);
+  assert.strictEqual((await doc(`payments/${payNo}`)).checking.email, E.b);
+  await B.call('adminDecidePayment', { sid: SID, no: payNo, decision: 'confirmed' });
+  assert.strictEqual((await doc(`payments/${payNo}`)).status, 'confirmed');
 });
 
 test('a second copy that becomes paid ahead is held: Confirm waits for "Both are real" with why and the bank line', async () => {

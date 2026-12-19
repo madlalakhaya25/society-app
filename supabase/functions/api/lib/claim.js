@@ -1,0 +1,77 @@
+// Copyright (c) 2026 Khaya Madlala. All rights reserved.
+// One admin, one decision (2.6.0): an admin who opens a payment to decide it holds it, and nobody else confirms or rejects it
+// meanwhile. Since 2.25.0 (the owner, 19 December 2026) the other admins can also see whether that admin is still there. Kept the
+// same in two places: the server (supabase/functions/api/lib/claim.js) and the admin site (web/admin/claim.js);
+// tests/unit/copies.test.mjs keeps them the same, so the words on the card follow the server's rule. Plain functions only.
+//
+// A claim is the payment's `checking` mark: { by, email, at, until, seen? }. How the times work together:
+//   - CLAIM_IDLE_MIN (3 minutes): while the payment is open on a screen that is showing, the admin site says "still checking"
+//     once a minute (adminChecking with beat). Each one saves `seen` (the server's time) and moves `until` to seen + 3 minutes,
+//     so with no heartbeat for 3 minutes (the app was closed, the phone locked, the admin went to something else) it is free.
+//     A claim made by a 2.25.0 admin site has `seen` from the start.
+//   - CLAIM_MIN (10 minutes): a claim with no `seen` (made by an admin site from before 2.25.0, which sends no heartbeat) lasts
+//     10 minutes from when it was opened, as before. It is also how long after the admin last touched, typed or scrolled the
+//     admin site keeps sending heartbeats, so a laptop left open on a payment does not hold it for ever.
+//   - CLAIM_ACTIVE_SEC (2 minutes): the other admins read "checking now" while the last heartbeat is less than 2 minutes old
+//     (one late heartbeat is fine), then "has not been active for 2 min. Free in 1 min." until the 3 minutes are up.
+// The server decides who may act, with its own clock (claimState). The words use the phone's clock and are only what admins read.
+
+export const CLAIM_MIN = 10;
+export const CLAIM_IDLE_MIN = 3;
+export const CLAIM_ACTIVE_SEC = 120;
+
+/** A stored time as ms: a Date, a stored timestamp ({ toMillis }, { $date }), an ISO text or ms. 0 when none. */
+export function msOf(v) {
+  if (!v) return 0;
+  if (typeof v === 'number') return v;
+  if (typeof v.toMillis === 'function') return v.toMillis();
+  if (v instanceof Date) return v.getTime();
+  if (v.$date) return Date.parse(v.$date) || 0;
+  return Date.parse(v) || 0;
+}
+/** When a claim ends: 3 minutes after the last heartbeat (seen); with none, its stored end, or 10 minutes after it was made. */
+export function claimEnd(c) {
+  const seen = msOf(c && c.seen);
+  if (seen) return seen + CLAIM_IDLE_MIN * 60e3;
+  return msOf(c && c.until) || (msOf(c && c.at) + CLAIM_MIN * 60e3);
+}
+/**
+ * Who holds a payment now, for the admin with this email. 'free': nobody; 'mine'; 'other': another admin, whose claim has not
+ * ended (claimEnd); 'lapsed': another admin's claim has ended, so anyone may take it.
+ */
+export function claimState(c, email, now = Date.now()) {
+  if (!c || !c.email) return 'free';
+  if (c.email === email) return 'mine';
+  return now < claimEnd(c) ? 'other' : 'lapsed';
+}
+/** "just now", "6 min ago". */
+function minsAgo(ms, now) { const m = Math.max(0, Math.round((now - ms) / 60e3)); return m < 1 ? 'just now' : `${m} min ago`; }
+/** "just now", "20 s ago", "1 min ago": how long since the last heartbeat. */
+function beatAgo(ms) { const s = Math.floor(Math.max(0, ms) / 1e3); return s < 5 ? 'just now' : s < 60 ? `${s} s ago` : `${Math.floor(s / 60)} min ago`; }
+/**
+ * Another admin's claim as the admins read it (the To do row and the payment card). state: 'active' (a heartbeat in the last
+ * 2 minutes), 'idle' (none for 2 minutes, not free yet), 'opened' (no heartbeat at all: an older admin site, 10 minutes), or
+ * the claimState when nobody else holds it ('free', 'mine', 'lapsed'), with no words: no chip, and "Take it" just works.
+ */
+export function claimLook(c, email, now = Date.now()) {
+  const state = claimState(c, email, now);
+  if (state !== 'other') return { state, line: '', chip: '' };
+  const left = Math.max(1, Math.ceil((claimEnd(c) - now) / 60e3)), opened = minsAgo(msOf(c.at) || now, now), seen = msOf(c.seen);
+  if (!seen) return { state: 'opened', left, line: `${c.by} is checking this (opened ${opened}). You can take it over in ${left} min.`, chip: `${c.by} is checking` };
+  const quiet = Math.max(0, now - seen);
+  if (quiet < CLAIM_ACTIVE_SEC * 1e3) {
+    const line = `${c.by} is checking now (active ${beatAgo(quiet)})`;
+    return { state: 'active', left, line, chip: line };
+  }
+  const line = `${c.by} opened this ${opened} but has not been active for ${Math.floor(quiet / 60e3)} min. Free in ${left} min.`;
+  return { state: 'idle', left, line, chip: line };
+}
+/** Why this admin may not decide this payment now (another admin holds it), or ''. The server refuses Confirm and Reject with it. */
+export function claimBlock(email, p, now = Date.now()) {
+  const c = p && p.checking, k = claimLook(c, email, now);
+  if (k.state === 'active') return `${c.by} is checking this payment now (active ${beatAgo(now - msOf(c.seen))}). Ask them, or pick a different one.`;
+  if (k.state === 'idle') return `${c.by} opened this payment ${minsAgo(msOf(c.at) || now, now)} but has not been active for ${Math.floor((now - msOf(c.seen)) / 60e3)} min. Wait ${k.left} min: then you can take it over.`;
+  if (k.state !== 'opened') return '';
+  const since = Math.max(0, Math.round((now - msOf(c.at)) / 60e3));
+  return `${c.by} is checking this payment (since ${since} min). Ask them, or wait ${k.left} min: then you can take it over.`;
+}
