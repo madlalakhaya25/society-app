@@ -121,7 +121,7 @@ export function bankedFor({ callId, amount, members, payments, lineNos }) {
 /** Payment numbers a bank line points at: deposits recorded from or linked to a payment, and statement lines saved with payments. */
 export function bankLineNos(deposits, lines) {
   const s = new Set();
-  for (const d of deposits || []) if (d && d.payNo && d.status === 'assigned') s.add(d.payNo);
+  for (const d of deposits || []) if (d && d.payNo && d.status === 'assigned') { s.add(d.payNo); for (const n of d.alsoPays || []) s.add(n); } // alsoPays: 2.37.0, a restored payment
   for (const l of lines || []) for (const n of (l && l.payNos) || []) s.add(n);
   return s;
 }

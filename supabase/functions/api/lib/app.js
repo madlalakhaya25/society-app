@@ -53,6 +53,8 @@ const ACTIONS = {
   adminPinLinkSet: admin.adminPinLinkSet, adminCellDecide: admin.adminCellDecide,
   joinSociety: admin.joinSociety, memberSaveFamily: family.memberSaveFamily, adminAllowFamily: family.adminAllowFamily,
   adminViewAs: admin.adminViewAs, adminSetWaitFrom: admin.adminSetWaitFrom, adminSetRulesVersion: admin.adminSetRulesVersion, adminRebuildHolds: admin.adminRebuildHolds, adminCreditHistory: admin.adminCreditHistory, adminFixAsked: admin.adminFixAsked, adminFixPaidDate: admin.adminFixPaidDate, adminMoveBankLine: admin.adminMoveBankLine, adminFixProof: admin.adminFixProof, adminReopenPayment: admin.adminReopenPayment,
+  // 2.37.0: restore a payment undone by mistake as a copy (a super admin asks, a different full admin approves).
+  adminRestorePayment: admin.adminRestorePayment,
   // 2.31.0: a second full admin approves risky fixes (fixes.js); the nightly money check; the payout capped at money seen in the bank.
   adminFixDecide, adminMoneyCheck, adminPayoutBanked: payout.adminPayoutBanked, adminPayoutBankedAsk: payout.adminPayoutBankedAsk,
   adminSendList: messages.adminSendList, adminSendInvite: messages.adminSendInvite, adminMarkSent: messages.adminMarkSent,

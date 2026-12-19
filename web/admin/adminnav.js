@@ -91,10 +91,10 @@ export const TODO_PARTS = [
 /**
  * 2.34.0 (the owner's trim of 19 Dec 2026): the fixes that still need a different full admin, the same list as the server's
  * (supabase/functions/api/lib/fixes.js TWO_ADMIN_FIXES; a unit test checks): undoing a confirmed payment, paying a family more than
- * the bank has shown, moving a bank line, the day a person was asked for and the start of the waiting period. A fix of another
- * kind waiting from before 2.34.0 is for any full admin.
+ * the bank has shown, moving a bank line, the day a person was asked for and the start of the waiting period; 2.37.0: and restoring a
+ * payment undone by mistake as a copy. A fix of another kind waiting from before 2.34.0 is for any full admin.
  */
-export const TWO_ADMIN_FIXES = Object.freeze(['undoPayment', 'overBanked', 'moveLine', 'askedDay', 'waitFrom']);
+export const TWO_ADMIN_FIXES = Object.freeze(['undoPayment', 'overBanked', 'moveLine', 'askedDay', 'waitFrom', 'restorePayment']);
 /** A fix still for a different full admin than the one who asked. A fix with no kind is treated as one (the safe side). */
 export const needsSecond = (f) => !f || !f.kind || TWO_ADMIN_FIXES.includes(f.kind);
 /**

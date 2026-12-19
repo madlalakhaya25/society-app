@@ -471,6 +471,10 @@ function fixDoneNote(r) {
   if (Array.isArray(r.done) && Array.isArray(r.failed)) return `${r.done.length} undone${r.failed.length ? `; not undone: ${r.failed.join(', ')}` : ''}.`;
   if (Array.isArray(r.owes)) return r.owes.length ? `Owed again: ${r.owes.join(', ')}.` : 'Nothing is owed again.';
   if (Array.isArray(r.removed)) return `Closed. Kept owing: ${(r.kept || []).length}; marked as left: ${r.removed.length}.`;
+  if (r.restored) { // 2.37.0: a payment undone by mistake, confirmed again
+    const holds = (r.holds || []).filter((h) => h.how !== 'stays').map((h) => `${h.callId} ${h.how === 'void' ? 'void' : 'ended'}`);
+    return `${r.no} is confirmed again.${(r.paid || []).length ? ` Paid: ${r.paid.join(', ')}.` : ''}${r.credit > 0 ? ` R${r.credit} to credit.` : ''}${holds.length ? ` Holds: ${holds.join(', ')}.` : ''}`;
+  }
   return '';
 }
 /**

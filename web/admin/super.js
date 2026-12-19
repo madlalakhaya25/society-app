@@ -1,10 +1,11 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // Super admin tools on a member's page (only a super admin sees them): open the member page as the member sees it (read only),
 // and fix one of their payments with a reason: its paid date, its proof, which bank statement line it has, re-open it (rejected
-// or undone) or undo it (confirmed; "Undo and check it again" sends it straight back to Payments). The server checks all of it
-// again (adminsuper.js, admindoubles.js) and logs every change. Nobody confirms a payment they recorded or re-opened, super
+// or undone) or undo it (confirmed; "Undo and check it again" sends it straight back to Payments), or restore one undone by mistake
+// as a copy of another (2.37.0, adminrestore.js: a different full admin approves it). The server checks all of it again
+// (adminsuper.js, admindoubles.js) and logs every change. Nobody confirms a payment they recorded or re-opened, super
 // admins included.
-import { esc, R, sc, fmtDate, fmtWhen } from './format.js';
+import { esc, R, sc, fmtDate, fmtWhen, itemText } from './format.js';
 import { $, S } from './state.js';
 import { run, toast, twoStep, view, backMore, sentToSecond } from './shell.js';
 import { waitOn, waitFor, dayOf, ASKED_HOW, WAIT_DAYS, NEWBORN_DAYS, MAX_NEW } from './waiting.js';
@@ -26,7 +27,10 @@ export function superHtml(m, pays) {
     <label for="su-f">Proof (photo or PDF)</label><input id="su-f" type="file" accept="image/*,application/pdf"><button class="btn alt" type="button" id="su-proof">Add or replace the proof</button>
     <label for="su-to">Move its bank statement line to payment</label><input id="su-to" autocomplete="off" placeholder="e.g. P-0123"><button class="btn alt" type="button" id="su-move">Move the bank line</button>
     <button class="btn alt" type="button" id="su-reopen">Re-open: back to To do</button>
-    <button class="btn bad" type="button" id="su-undo">Undo this confirmed payment</button>` : '<p class="muted">No payments to fix.</p>'}
+    <button class="btn bad" type="button" id="su-undo">Undo this confirmed payment</button>
+    <p class="muted">Restore: only for a payment undone by mistake as the same money as another. The bank line or the slip must show both amounts. If the app cannot see that, tick the box and write the slip's amount in Why.</p>
+    <label class="check"><input type="checkbox" id="su-full"><span>The slip shows the full amount</span></label>
+    <button class="btn alt" type="button" id="su-restore">Restore: undone by mistake</button>` : '<p class="muted">No payments to fix.</p>'}
   </details>`;
 }
 
@@ -92,7 +96,8 @@ export function superWire(bp, pays, again, m = null) {
   const why = () => $('su-r').value.trim();
   const need = () => { if (why().length >= 3) return true; toast('Say why (it is kept in the log).'); $('su-r').focus(); return false; };
   const done = (msg) => (r) => { if (!sentToSecond(r)) toast(msg); again(); };
-  const paint = () => { const p = sel(); $('su-d').value = p.paidOn || ''; $('su-reopen').disabled = !['rejected', 'undone'].includes(p.status) || !!p.undonePair; $('su-undo').disabled = p.status !== 'confirmed'; };
+  const paint = () => { const p = sel(); $('su-d').value = p.paidOn || ''; $('su-reopen').disabled = !['rejected', 'undone'].includes(p.status) || !!p.undonePair; $('su-undo').disabled = p.status !== 'confirmed';
+    const can = p.status === 'undone' && !!p.undonePair && !p.restored; $('su-restore').disabled = !can; $('su-full').disabled = !can; };
   $('su-p').onchange = paint; paint();
   $('su-d').max = new Date(Date.now() + 2 * 36e5).toISOString().slice(0, 10);
   $('su-date').onclick = () => { if (!need()) return; const no = sel().no; run('adminFixPaidDate', { no, paidOn: $('su-d').value, reason: why() }, 'Saving…').then(done(`${no}: paid date corrected`), (e) => toast(e.message, 'err')); };
@@ -125,6 +130,35 @@ export function superWire(bp, pays, again, m = null) {
     run('adminUndoPayment', { no, reason: got.reason, file, ...(got.again ? { again: true } : {}) }, 'Undoing…')
       .then((res) => { if (sentToSecond(res)) return again(); toast(`${undoneWhere(no, res)}${(res.owes || []).length ? ` · ${r.bp} owes ${res.owes.join(', ')} again` : ''}`, 'ok'); again(); }, (e) => toast(e.message, 'err'));
   };
+  $('su-restore').onclick = async () => {
+    if (!need()) return;
+    const no = sel().no, args = { no, reason: why(), slipShowsAll: $('su-full').checked };
+    let r; try { r = await run('adminRestorePayment', { ...args, dryRun: true }, 'Checking…'); } catch (e) { return toast(e.message, 'err'); }
+    if (r.dry.proof.error) { toast(r.dry.proof.error, 'err'); return (r.dry.proof.needsTick && !args.slipShowsAll ? $('su-full') : $('su-r')).focus(); }
+    if (!(await askRestore(r.dry))) return;
+    run('adminRestorePayment', args, 'Sending…').then((res) => { if (!sentToSecond(res)) toast(`${no} restored`, 'ok'); again(); }, (e) => toast(e.message, 'err'));
+  };
+}
+
+/** One hold, in words: void, ends at a time, or stays. */
+const holdLine = (h) => `${h.current ? 'Current hold' : 'Past hold'} for ${[h.callId, ...(h.also || [])].join(' and ')}: ${h.how === 'void' ? 'void (paid in time)' : h.how === 'ends' ? `ends ${fmtWhen(h.until)}` : 'stays on hold'}`;
+/** Before a restore is sent (2.37.0): what it pays, the credit, the holds and the proof. Resolves to true (send) or false. */
+function askRestore(d) {
+  return new Promise((resolve) => {
+    const old = $('ask'); if (old) old.remove();
+    const box = document.createElement('div'); box.id = 'ask';
+    const pays = d.paid.concat(d.byCredit || []);
+    box.innerHTML = `<div class="askbox" role="dialog" aria-modal="true" aria-labelledby="ask-t"><h2 id="ask-t">Restore ${esc(d.no)}?</h2>
+      <p>${R(d.amount)} is confirmed again as it reached the app on ${esc(fmtWhen(d.receivedAt))}${d.paidOn ? ` (paid ${esc(fmtDate(d.paidOn))})` : ''}. ${esc(d.pair)} stays as it is.</p>
+      <p><b>Pays:</b> ${pays.length ? esc(pays.map(itemText).join(', ')) : 'nothing owed now'}${d.credit > 0 ? `. ${R(d.credit)} goes to credit (paid ahead)` : ''}. Credit after: ${R(d.creditNow)}.</p>
+      <p><b>Holds:</b> ${d.holds.length ? d.holds.map((h) => esc(holdLine(h))).join('<br>') : 'no change'}</p>
+      <p><b>Proof:</b> ${esc(d.proof.words)}</p>
+      <p class="muted">A different full admin approves it in More, Other tasks, Needs a second admin. Nothing changes until they do. A payment is restored only once.</p>
+      <button type="button" class="btn" id="ask-ok">Send for approval</button><button type="button" class="btn alt" id="ask-no">Cancel</button></div>`;
+    document.body.appendChild(box);
+    const done = (v) => { box.remove(); resolve(v); };
+    box.querySelector('#ask-ok').onclick = () => done(true); box.querySelector('#ask-no').onclick = () => done(false);
+  });
 }
 
 /** The owner's start date for the waiting period (30 November 2026, when the rule was agreed): suggested, never saved by itself. */
