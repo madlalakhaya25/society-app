@@ -72,12 +72,12 @@ test('the queue gives the robot only the BP numbers in a reference, never the na
   assert.deepStrictEqual(refFacts(''), { bps: [], other: false });
 });
 
-test('the payment card: one line of what the robot read, and red lines where the amount or BP reference differs', () => {
+test('the payment card: one line of what Claude read (2.32.0: was "Robot read"), and red lines where the amount or BP reference differs', () => {
   const rr = { amount: 150, date: '2026-12-03', reference: 'BP123', confidence: 'high' };
-  assert.strictEqual(robotPayLine(rr), `Robot read: R150 · ${fmtDay('2026-12-03')} · ref BP123 (high)`);
-  assert.strictEqual(robotPayLine({ confidence: 'low' }), 'Robot read: no amount (low)');
-  assert.deepStrictEqual(robotPayDiffs({ amount: 100, reference: 'bp 42' }, { amount: 150, bp: 'BP-0042' }), ['Robot read R100, captured R150 — check']);
-  assert.deepStrictEqual(robotPayDiffs({ amount: 150, reference: 'BP0043' }, { amount: 150, bp: 'BP-0042' }), ['Robot read ref BP0043, the payment is for BP-0042 — check']);
+  assert.strictEqual(robotPayLine(rr), `Claude read: R150 · ${fmtDay('2026-12-03')} · ref BP123 (high)`);
+  assert.strictEqual(robotPayLine({ confidence: 'low' }), 'Claude read: no amount (low)');
+  assert.deepStrictEqual(robotPayDiffs({ amount: 100, reference: 'bp 42' }, { amount: 150, bp: 'BP-0042' }), ['Claude read R100, captured R150 — check']);
+  assert.deepStrictEqual(robotPayDiffs({ amount: 150, reference: 'BP0043' }, { amount: 150, bp: 'BP-0042' }), ['Claude read ref BP0043, the payment is for BP-0042 — check']);
   assert.deepStrictEqual(robotPayDiffs({ amount: 150.004, reference: 'Made Up Name' }, { amount: 150, bp: 'BP-0042' }), [], 'a reference with no BP number is not called different');
   assert.deepStrictEqual(robotPayDiffs(null, { amount: 1 }), []);
 });
@@ -89,8 +89,8 @@ test('the approve form: names and certificate number to fill; the ID compared by
   assert.strictEqual(h, await digestHex('SHA-256', `demo|${ID}`));
   assert.strictEqual(await idHashFor('demo', '123'), '');
   const rr = { idLast4: '0086', idHash: h };
-  assert.deepStrictEqual(robotIdLine(rr), { text: 'Robot read ID ending 0086', bad: false });
-  assert.deepStrictEqual(robotIdLine(rr, { typedHash: h }), { text: 'Robot read ID ending 0086 — matches the ID typed here', bad: false });
+  assert.deepStrictEqual(robotIdLine(rr), { text: 'Claude read ID ending 0086', bad: false });
+  assert.deepStrictEqual(robotIdLine(rr, { typedHash: h }), { text: 'Claude read ID ending 0086 — matches the ID typed here', bad: false });
   assert.strictEqual(robotIdLine(rr, { typedHash: await idHashFor('demo', ID2) }).bad, true);
   // 2.29.0: what the robot reads now is kept with the server's secret (idPep): the request's own is compared as it is, an ID typed
   // on the page by its last 4 digits.
@@ -103,7 +103,7 @@ test('the approve form: names and certificate number to fill; the ID compared by
   assert.strictEqual(robotIdLine({ ...rr, idOnMember: 'different' }).bad, true);
   assert.strictEqual(robotIdLine({ names: 'X' }), null);
   assert.deepStrictEqual(robotReqDiffs({ dateOfDeath: '2026-11-29', certNo: 'B1' }, { dateOfDeath: '2026-11-30', firstApproval: { certNo: 'B2' } }),
-    [`Robot read date of death ${fmtDay('2026-11-29')}; the report says ${fmtDay('2026-11-30')} — check`, 'Robot read certificate no. B1; the first approval typed B2 — check']);
+    [`Claude read date of death ${fmtDay('2026-11-29')}; the report says ${fmtDay('2026-11-30')} — check`, 'Claude read certificate no. B1; the first approval typed B2 — check']);
 });
 
 /* ---------- the actions, with a small in-memory store ---------- */

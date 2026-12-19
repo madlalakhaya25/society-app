@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
-// Find a member (2.10.0: with the lists that were on Home: registration fee not paid, no family list, paused, on hold, and the
+// Find a member (2.10.0: with the lists that were on Home: joining fee not paid, no family list, paused, on hold, and the
 // numbers as filter counts; Add a member is here too), the member page, Record a payment, and downloads for Excel with
 // reminders one after another.
 import { db, doc, getDoc, collection, query, where, getDocs } from './backend.js';
@@ -13,6 +13,7 @@ import { loading, view, backFind, backMoney, roster, busy, toast, kv, run, twoSt
 import { findCounts } from './adminnav.js';
 import { slipLink, certHistoryHtml, personSheet, askText, askSure, recDeps, fileForUpload } from './todoitems.js';
 import { memberMore } from './todomore.js';
+import { owesLine } from './owes.js';
 import { waitOn, waitFor, samePerson, parentRel, mainEntry, ASKED_HOW, WAIT_DAYS, NEWBORN_DAYS, MAX_NEW } from './waiting.js';
 /** The member accepted the rules the society asks for, or newer ones (2.28.0, the same rule as rules.rulesAccepted on the server). */
 const rulesAccepted = (m, soc) => { const want = soc.rulesVersion, v = String((m.rules && m.rules.version) || ''); return !want || v === want || (/^\d{4}-\d{2}-\d{2}$/.test(v) && v > want); };
@@ -21,7 +22,7 @@ const rulesAccepted = (m, soc) => { const want = soc.rulesVersion, v = String((m
 const FILTERS = [['fee', 'Fee not paid'], ['nofam', 'No family list'], ['paused', 'Paused'], ['hold', 'On hold'], ['waiting', 'Waiting list']];
 const GROUPS = ['A', 'B', 'C', 'D'];
 const filterName = (f) => (FILTERS.find((x) => x[0] === f) || [])[1] || (/^g[A-D]$/.test(f) ? 'Group ' + f.slice(1) : '');
-/** Lists that send a reminder on WhatsApp (as the Registration fees and No family list screens on Home did). Paused is the fee, overdue. */
+/** Lists that send a reminder on WhatsApp (as the Joining fees and No family list screens on Home did). Paused is the fee, overdue. */
 const REMIND = { fee: 'reg', paused: 'reg', nofam: 'nofam' };
 /** The reminder for one member on such a list. */
 function remindMsg(kind, e) {
@@ -37,17 +38,18 @@ async function summaryNow() {
 /** One line under the filters: the numbers, or what the chosen list is. */
 function sumLine(s, f, total) {
   if (!s) return '';
-  if (f === 'fee') return `${total} of ${s.all} active members have not paid the registration fee.`;
+  if (f === 'fee') return `${total} of ${s.all} active members have not paid the joining fee.`;
   if (f === 'nofam') return `${total} of ${s.active} active members have no family list.`;
-  if (f === 'paused') return `${total} ${total === 1 ? 'member is' : 'members are'} paused: the registration fee is not paid after the pay-by date.`;
+  if (f === 'paused') return `${total} ${total === 1 ? 'member is' : 'members are'} paused: the joining fee is not paid after the pay-by date.`;
   if (f === 'hold') return `${total} ${total === 1 ? 'member has' : 'members have'} support on hold (a contribution not paid).`;
   if (f === 'waiting') return `${total} on the waiting list (${s.all} of ${s.max} places taken).`;
   if (f) return `${total} ${total === 1 ? 'member' : 'members'} in ${filterName(f)}.`;
-  return `${s.active} active members${s.paused ? `, ${s.paused} paused` : ''}. Registration fee paid: ${s.fee} of ${s.all}.`;
+  return `${s.active} active members${s.paused ? `, ${s.paused} paused` : ''}. Joining fee paid: ${s.fee} of ${s.all}.`;
 }
 /**
  * Find a member: the search and the filters run on the server (adminRoster find), so the member list never comes to the phone.
- * Each filter shows its count. With a list that has reminders on, "Remind all" and "Download for Excel" (and "Extend the
+ * Each filter shows its count. With a list that has reminders on, "Remind about the joining fee" or "Remind to add a family
+ * list" (2.32.0: was "Remind all", named for what it sends), and "Download for Excel" (and "Extend the
  * deadline" for the fee) show above the names, and each name has a Remind link.
  */
 export function findView(q) {
@@ -57,7 +59,7 @@ export function findView(q) {
     <div class="chips" role="group" aria-label="Filters">${FILTERS.map(([k, l]) => `<button type="button" class="chip2 ${f === k ? 'on' : ''}" aria-pressed="${f === k}" data-filter="${k}">${l}<b id="fc-${k}"></b></button>`).join('')}
       <label for="fgrp" class="sr-only">Group</label><select id="fgrp" class="chipsel${/^g[A-D]$/.test(f) ? ' on' : ''}"><option value="">Group</option>${GROUPS.map((g) => `<option value="g${g}" ${f === 'g' + g ? 'selected' : ''}>Group ${g}</option>`).join('')}</select></div>
     <p class="muted" id="fsum" aria-live="polite"></p>
-    ${kind ? `<div class="row tools"><button class="btn" type="button" id="f-all">Remind all on WhatsApp</button><button class="btn alt" type="button" id="f-csv">Download for Excel</button></div>` : ''}
+    ${kind ? `<button class="btn" type="button" id="f-all">${kind === 'nofam' ? 'Remind to add a family list' : 'Remind about the joining fee'}</button><button class="btn alt" type="button" id="f-csv">Download for Excel</button>` : ''}
     ${f === 'fee' && full() ? `<details class="card fold"><summary><h2>Extend the deadline</h2></summary><p>Gives everyone who has not paid more days.</p><label for="rx-d">Extra days</label><input id="rx-d" type="number" min="1" max="60" value="7"><button class="btn" type="button" id="rx-go">Extend the deadline</button></details>` : ''}
     <div id="fres"></div>
     <button class="btn alt fin" type="button" data-go="add">Add a member</button></section>`);
@@ -127,7 +129,7 @@ function holdsFold(m) {
 /** One support request on the member page, with the name check (2.17.0): on a name hold, or not accepted for the names. */
 function reqLine(r) {
   const named = r.status === 'rejected' && r.rejectedFor === 'name-mismatch';
-  const label = named ? 'Not accepted: names do not match' : r.nameHold ? 'Name hold' : sc(r.status);
+  const label = named ? 'Not accepted: names do not match' : r.nameHold ? 'Names do not match' : sc(r.status);
   const why = named ? `${(r.nameRejected && r.nameRejected.rejectAsk && r.nameRejected.rejectAsk.why) || ''} Rejected by ${r.rejectedBy || ''}.` : r.nameHold ? r.nameHold.why : '';
   // 2.17.2: a certificate an admin replaced is listed under it, with who, when, why and the old file.
   return `<p><b>${esc(r.no)}</b> · ${esc(nameCase(r.person))} · ${esc(label)}${slipLink(r)}${why ? `<br><span class="muted">${esc(why)}</span>` : ''}</p>${certHistoryHtml(r)}`;
@@ -220,13 +222,17 @@ export async function memberView(bp) {
   if (loadErr) toast(loadErr, 'err');
   const fam = m.family || [];
   const taken = fam.filter((p) => !p.deceasedAt).length + waitAdds, placesLeft = Math.max(0, 14 - taken);
+  // 2.32.0, the member page in the order it is used: the name and what they owe now (full admins, owes.js), WhatsApp, the facts,
+  // Record a payment, their payments, the family list with Add people (and "let the member add"), support requests and holds, then
+  // one "More" fold for the rest (full admins), and the Super admin fold last. Every button and its two-admin or tap-twice step is
+  // as before.
   view(`<section>${backFind()}<h1>${esc(m.name)} ${esc(m.surname)}</h1>
-    <div class="card">${kv([['BP number', m.bp], ['Cellphone', m.cell], ['Status', sc(m.status)], ['Registration fee', (m.regFee || {}).status === 'paid' ? 'Paid' : (m.status === 'active' && m.regFee && m.regFee.due && m.regFee.due.toMillis && m.regFee.due.toMillis() < Date.now() ? 'Not paid: membership PAUSED until an admin confirms it' : 'Not paid')], ['Joined', fmtDate(m.joinedAt)], ...(m.rejoinedAt ? [['Came back', fmtDate(m.rejoinedAt)]] : []), ...(full() ? [['Credit', Number(m.credit) > 0 ? R(m.credit) + ' (pays the next contribution call)' : 'None']] : []), ['Support', m.onHold ? 'On hold (' + m.onHold.callId + ' not paid)' : 'Normal'], ['Privacy accepted', m.popia ? 'Yes' : 'Not yet']])}
-      <a class="btn wa" href="${esc(wa(m.cell, `Sawubona ${first(m.name)}. `))}" target="_blank" rel="noopener">WhatsApp ${esc(first(m.name))}</a></div>
-    ${holdsFold(m)}
-    ${full() ? '<div id="m-more"></div>' : ''}
+    ${full() ? '<p class="lead0 owes" id="m-owes" aria-live="polite"></p>' : ''}
+    <a class="btn wa" href="${esc(wa(m.cell, `Sawubona ${first(m.name)}. `))}" target="_blank" rel="noopener">WhatsApp ${esc(first(m.name))}</a>
+    <div class="card">${kv([['BP number', m.bp], ['Cellphone', m.cell], ['Status', sc(m.status)], ['Joining fee', (m.regFee || {}).status === 'paid' ? 'Paid' : (m.status === 'active' && m.regFee && m.regFee.due && m.regFee.due.toMillis && m.regFee.due.toMillis() < Date.now() ? 'Not paid: membership PAUSED until an admin confirms it' : 'Not paid')], ['Joined', fmtDate(m.joinedAt)], ...(m.rejoinedAt ? [['Came back', fmtDate(m.rejoinedAt)]] : []), ...(full() ? [['Credit', Number(m.credit) > 0 ? R(m.credit) + ' (pays the next contribution)' : 'None']] : []), ['Support', m.onHold ? 'On hold (' + m.onHold.callId + ' not paid)' : 'Normal'], ['Privacy accepted', m.popia ? 'Yes' : 'Not yet']])}</div>
+    ${m.status === 'waiting' ? '<button class="btn" type="button" id="act-go">Move onto the main list</button>' : ''}
     ${m.status !== 'left' ? '<details class="card fold fin" id="rec-fold"><summary><h2>Record a payment</h2></summary><p class="muted">For cash given to you, or a bank payment the member sent you proof of (for example on WhatsApp).</p><div id="rec-box"></div></details>' : ''}
-    <div class="fin"><h2 class="sec">Payments</h2><div class="card">${creditPaid(m).map((c) => `<div class="urow"><span><b>${esc(c.id)}</b> &middot; ${R(c.amount)}<br><span class="muted">Paid from credit (money paid ahead)${c.at ? ' · ' + esc(fmtDate(c.at)) : ''}</span></span></div>`).join('')}${pays.length ? pays.sort((a, b) => (a.no < b.no ? 1 : -1)).map((p) => `<div class="urow"><span><b>${esc(p.no)}</b> &middot; ${R(p.amount)}${slipLink(p)}<br><span class="muted">${esc((p.items || []).map((it) => (it === 'REG' ? 'Reg. fee' : it)).join(', '))}</span>${undoneHtml(p)}</span><span class="chip ${p.status === 'confirmed' ? 'ok' : p.status === 'rejected' || p.status === 'undone' ? 'bad' : 'warn'}">${esc(sc(p.status))}</span></div>`).join('') : creditPaid(m).length ? '' : '<p class="muted">No payments yet.</p>'}</div></div>
+    <div class="fin"><h2 class="sec">Payments</h2><div class="card">${creditPaid(m).map((c) => `<div class="urow"><span><b>${esc(c.id)}</b> &middot; ${R(c.amount)}<br><span class="muted">Paid from credit (money paid ahead)${c.at ? ' · ' + esc(fmtDate(c.at)) : ''}</span></span></div>`).join('')}${pays.length ? pays.sort((a, b) => (a.no < b.no ? 1 : -1)).map((p) => `<div class="urow"><span><b>${esc(p.no)}</b> &middot; ${R(p.amount)}${slipLink(p)}<br><span class="muted">${esc((p.items || []).map((it) => (it === 'REG' ? 'Joining fee' : it)).join(', '))}</span>${undoneHtml(p)}</span><span class="chip ${p.status === 'confirmed' ? 'ok' : p.status === 'rejected' || p.status === 'undone' ? 'bad' : 'warn'}">${esc(sc(p.status))}</span></div>`).join('') : creditPaid(m).length ? '' : '<p class="muted">No payments yet.</p>'}</div></div>
     <h2 class="sec">Family list (${fam.length})</h2><div class="card">
       ${fam.length ? `<div id="famrows">${fam.map((p, n) => `<button type="button" class="urow frow${fam.length > 5 && n >= 5 ? ' hide' : ''}" data-person="${esc(p.id)}"><span><b>${esc(p.name)}</b><br><span class="muted">${p.role === 'next-of-kin' ? 'Next of kin · covered' : 'Dependant'}${p.relationship ? ' · ' + esc(p.relationship) : ''}${p.cell ? ' · ' + esc(p.cell) : ''}${p.deceasedAt ? ' · passed away ' + esc(p.deceasedAt) : ''}${p.requestNo ? ' · ' + esc(p.requestNo) : ''}${waitLine(p)}${countedLine(p)}</span></span><span aria-hidden="true">›</span></button>`).join('')}</div>${waitOn(S.soc) ? `<p class="muted">Waiting period: people added on or after ${esc(fmtDate(waitOn(S.soc)))} are supported ${WAIT_DAYS} days after they are added, and so is a main member who joined (or came back) since then. A baby added by a parent within ${NEWBORN_DAYS} days of birth does not wait.${mainWait(m)}</p>` : ''}${fam.length > 5 ? `<button type="button" class="btn alt" id="fam-all">Show all ${fam.length}</button>` : ''}` : '<p class="muted">No family list yet.</p>'}
       <details class="card fold"><summary><h2>Add people</h2></summary>
@@ -234,16 +240,18 @@ export async function memberView(bp) {
         ${placesLeft ? `<p class="muted">Fill in one block for each person. Tap "Add another person" for more.</p>
         <div id="ap-rows"></div><button class="btn alt" type="button" id="ap-more">Add another person</button>
         ${waitOn(S.soc) ? `<label for="ap-why">Why (only for more than ${MAX_NEW} new people in 12 months: full admins, and a different full admin approves)</label><input id="ap-why" autocomplete="off" maxlength="300">` : ''}
-        <p class="muted">A different admin approves them before they are added.</p><button class="btn" type="button" id="ap-go">Send for approval</button>` : '<p class="muted">This list is full. Remove someone first.</p>'}</details>
-      <details class="card fold"><summary><h2>Let member add</h2></summary><p class="muted">Opens their family list on the member page for 7 days, so they can add people themselves (as with the old family form).${m.familyOpenUntil && m.familyOpenUntil.toMillis && m.familyOpenUntil.toMillis() > Date.now() ? ` Open now until ${esc(fmtDate(m.familyOpenUntil))}.` : ''}</p><button class="btn alt" type="button" id="al-go">Allow 7 days</button><div id="al-out"></div></details></div>
-    ${full() && m.status === 'left' && (Number(m.credit) > 0 || m.refund) ? refundHtml(m) : ''}
-    ${superAdmin() ? superHtml(m, pays) : ''}
+        <p class="muted">A different admin approves them before they are added.</p><button class="btn" type="button" id="ap-go">Send for approval</button>` : '<p class="muted">This list is full. Remove someone first.</p>'}
+        <h3>Or let ${esc(first(m.name))} add them</h3><p class="muted">Opens their family list on the member page for 7 days, so they can add people themselves (as with the old family form).${m.familyOpenUntil && m.familyOpenUntil.toMillis && m.familyOpenUntil.toMillis() > Date.now() ? ` Open now until ${esc(fmtDate(m.familyOpenUntil))}.` : ''}</p><button class="btn alt" type="button" id="al-go">Allow 7 days</button><div id="al-out"></div></details></div>
     ${reqs.length ? `<h2 class="sec">Support requests</h2><div class="card">${reqs.map(reqLine).join('')}</div>` : ''}
-    ${(m.creditLog || []).length ? `<div class="fin"><h2 class="sec">Credit history (now ${R(m.credit || 0)})</h2><div class="card">${(m.creditLog || []).slice().reverse().map((c) => `<p><b>${c.amount < 0 ? '−' : '+'}${R(Math.abs(c.amount))}</b> · ${esc(c.reason)}${c.ref ? ' · ' + esc(c.ref) : ''}<br><span class="muted">${esc(c.by || '')} · ${esc(fmtDate(c.at))}</span></p>`).join('')}</div></div>` : ''}
-    <div class="fin">
+    ${holdsFold(m)}
+    ${full() ? '<div id="m-more"></div>' : ''}
+    ${full() && m.status === 'left' && (Number(m.credit) > 0 || m.refund) ? refundHtml(m) : ''}
+    <details class="acc grp fin" id="m-fold"><summary><span>More</span></summary>
+      ${(m.creditLog || []).length ? `<details class="card fold"><summary><h2>Credit history <span class="muted">· now ${R(m.credit || 0)}</span></h2></summary><div>${(m.creditLog || []).slice().reverse().map((c) => `<p><b>${c.amount < 0 ? '−' : '+'}${R(Math.abs(c.amount))}</b> · ${esc(c.reason)}${c.ref ? ' · ' + esc(c.ref) : ''}<br><span class="muted">${esc(c.by || '')} · ${esc(fmtDate(c.at))}</span></p>`).join('')}</div></details>` : ''}
       <details class="card fold fin"><summary><h2>Credit (correct)</h2></summary><p class="muted"><b>Money they paid that is not in the app</b> (paid ahead, paid twice, or more than was recorded) is recorded as a payment with its proof: a different admin confirms it, and the extra is kept as their credit.</p><button class="btn" type="button" id="cr-pay">Record it as a payment</button><p class="muted" style="margin-top:12px">Take credit off only to correct credit added by mistake. Credit pays open contributions by itself: never take it off to pay one. A different full admin confirms it.</p><input type="hidden" id="cr-d" value="-1"><p class="muted" id="cr-h" style="margin:8px 0 0">Current credit: ${R(m.credit || 0)}.</p><label for="cr-a" id="cr-al">Amount to take off (R)</label><input id="cr-a" inputmode="numeric"><label for="cr-f" id="cr-fl">Payment number (optional)</label><input id="cr-f" placeholder="Optional"><label for="cr-r">Why</label><input id="cr-r" placeholder="e.g. Added by mistake"><button class="btn bad" type="button" id="cr-go">Take credit off</button></details>
       <details class="card fold fin"><summary><h2>ID number${m.idLast4 ? ` <span class="muted">…${esc(m.idLast4)}</span>` : ''}</h2></summary><p class="muted">Optional. Only a scrambled copy and the last 4 digits are kept. It shows in To do (Possible doubles) when another member has the same ID number (one person, two memberships).</p><label for="id-n">ID number</label><input id="id-n" inputmode="numeric" maxlength="13" autocomplete="off" placeholder="${m.idLast4 ? 'Saved: ending ' + esc(m.idLast4) : '13 digits'}"><button class="btn" type="button" id="id-go">Save</button>${m.idLast4 ? ' <button class="btn alt" type="button" id="id-rm">Remove</button>' : ''}</details>
       <details class="card fold"><summary><h2>Edit details</h2></summary><label for="ed-n">Name(s)</label><input id="ed-n" value="${esc(m.name)}"><label for="ed-s">Surname</label><input id="ed-s" value="${esc(m.surname)}"><label for="ed-c">Cellphone</label><input id="ed-c" value="${esc(m.cell)}" inputmode="tel"><button class="btn" type="button" id="ed-go">Save</button></details>
+      <details class="card fold"><summary><h2>Help them sign in</h2></summary><p class="muted">For a member who forgot their secret code, or thinks someone else knows it. They open the link, type the last 4 digits of their cellphone number and choose their own new code. Admins never see codes. It works once, for 48 hours. Their old code works until they choose the new one.</p><button class="btn alt" type="button" id="ln-go">Send sign-in link</button><div id="ln-out"></div></details>
       ${(() => {
         const pOk = !!(m.popia && m.popia.version === (S.soc.popiaVersion || '1')), rOk = rulesAccepted(m, S.soc);
         const title = S.soc.rulesVersion ? 'Rules and privacy' : 'Privacy notice';
@@ -265,14 +273,15 @@ export async function memberView(bp) {
           <button class="btn" type="button" id="rd-go">Send the report</button></details>`;
       })()}
       ${(m.removed || []).length ? `<details class="card fold"><summary><h2>Removed from the list (${m.removed.length})</h2></summary>${m.removed.map((p) => `<div class="urow"><span><b>${esc(p.name)}</b> · ${esc(p.role === 'next-of-kin' ? 'Next of kin' : 'Dependant')}<br><span class="muted">Added ${esc(fmtDate(p.addedAt))} · removed ${esc(fmtDate(p.removedAt))} by ${esc(p.removedBy)}: ${esc(p.reason)}</span></span></div>`).join('')}</details>` : ''}
-      <details class="card fold"><summary><h2>Send sign-in link</h2></summary><p class="muted">For a member who forgot their secret code, or thinks someone else knows it. They open the link, type the last 4 digits of their cellphone number and choose their own new code. Admins never see codes. It works once, for 48 hours. Their old code works until they choose the new one.</p><button class="btn alt" type="button" id="ln-go">Make a sign-in link</button><div id="ln-out"></div></details>
-      ${m.status === 'waiting' ? '<button class="btn" type="button" id="act-go">Move onto the main list</button>' : ''}
       ${m.status === 'left' ? `<details class="card fold"><summary><h2>Bring back</h2></summary><p class="muted">Left${m.leftAt ? ' on ' + esc(fmtDate(m.leftAt)) : ''}${m.leftReason ? ': ' + esc(m.leftReason) : ''}.</p><p class="muted">${esc(first(m.name))} comes back with the same BP number and family list. Every contribution missed while away is added to what they owe, and support stays on hold until it is all paid.</p><label for="bk-r">Why are they coming back?</label><input id="bk-r" placeholder="e.g. Explained why she could not be reached"><button class="btn" type="button" id="bk-go">Bring back</button></details>` : ''}
       ${m.status !== 'left' ? `<details class="card fold"><summary><h2>Mark as left</h2></summary><p class="muted">Their whole family stops being supported. Their BP number is never reused. A different full admin approves it in To do, Second admin.</p><label for="lf-r">Reason</label><input id="lf-r"><button class="btn bad" type="button" id="lf-go">Mark as left</button></details>` : ''}
-    </div></section>`);
+    </details>
+    ${superAdmin() ? superHtml(m, pays) : ''}</section>`);
   const again = () => memberView(bp);
   const famOp = (op, personId, extra, msg) => run('adminFamily', { bp, op, personId, ...extra }, 'Saving…').then((r) => { toast(r && r.second ? r.note : msg); again(); }, (e) => toast(e.message, 'err')); // r.second: a protected name, for a second full admin (2.17.0)
-  memberMore(bp, m, $('m-more')).catch(() => {}); // 2.26.0: Paid by, flags and Extra time (full admins, loaded after the page)
+  memberMore(bp, m, $('m-more')).catch(() => {}); // 2.26.0: Paid by, Claude's warnings and Extra time (full admins, loaded after the page)
+  // 2.32.0: what they owe now, under the name (full admins, active members; the same answer as Record a payment, owes.js).
+  if (full() && m.status === 'active' && $('m-owes')) run('adminOwed', { bp }, false).then((r) => { const l = owesLine(r), el = $('m-owes'); if (el && l) { el.textContent = l.text; el.classList.toggle('paid', l.paid); } }, () => {});
   const famAll = $('fam-all'); if (famAll) famAll.onclick = () => { $('app').querySelectorAll('.frow.hide').forEach((r) => r.classList.remove('hide')); famAll.remove(); };
   $('app').querySelectorAll('[data-person]').forEach((b) => { b.onclick = async () => {
     const p = fam.find((x) => x.id === b.dataset.person); if (!p) return;
@@ -376,7 +385,7 @@ export function downloadCsv(name, head, rows) {
   toast('Downloaded. It opens in Excel or Google Sheets.');
 }
 export const rosterRows = (L) => L.map((e) => [e.bp, e.n, e.s, e.c, e.st, e.g || '', e.fee === 'paid' ? 'Paid' : 'Not paid', e.fam || 0, e.fa ? 'Yes' : 'No', e.hold ? 'Yes' : 'No']);
-export const ROSTER_HEAD = ['BP number', 'Name', 'Surname', 'Cellphone', 'Status', 'Group', 'Registration fee', 'Family people', 'Fully active', 'On hold'];
+export const ROSTER_HEAD = ['BP number', 'Name', 'Surname', 'Cellphone', 'Status', 'Group', 'Joining fee', 'Family people', 'Fully active', 'On hold'];
 /** Opens WhatsApp for each person in turn: tap Send, come back, tap Next. */
 export function remindQueue(list, msg, onSent) {
   const q = list.filter((e) => wa(e.c, '')); let i = 0;

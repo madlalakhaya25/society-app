@@ -9,6 +9,7 @@ import { $, S } from './state.js';
 import { run, toast, twoStep, view, backMore, sentToSecond } from './shell.js';
 import { waitOn, waitFor, dayOf, ASKED_HOW, WAIT_DAYS, NEWBORN_DAYS, MAX_NEW } from './waiting.js';
 import { fileForUpload, askSure, askUndo, undoneWhere } from './todoitems.js';
+import { extraTimeHtml, extraTimeWire } from './payers.js';
 
 /** The "Super admin" fold on the member page. */
 export function superHtml(m, pays) {
@@ -129,14 +130,15 @@ export function superWire(bp, pays, again, m = null) {
 /** The owner's start date for the waiting period (30 November 2026, when the rule was agreed): suggested, never saved by itself. */
 const SUGGESTED_START = '2026-11-30';
 /**
- * More > Waiting period (2.21.0, super admins only): the day the waiting period starts (society.waitFrom). Until a super admin saves
- * it, nothing waits. Saving checks the open support requests again: one with a death in the waiting period is marked on To do and
- * cannot be approved (requests already approved, paid or closed are never touched).
+ * More > Society settings (2.32.0, super admins only): the waiting period and extra time on one page.
+ * Waiting period (2.21.0): the day it starts (society.waitFrom). Until a super admin saves it, nothing waits. Saving checks the open
+ * support requests again: one with a death in the waiting period is marked on To do and cannot be approved (requests already
+ * approved, paid or closed are never touched). Extra time (2.26.0, was in Repair tools): on or off, and the most days (payers.js).
  */
-export function waitView() {
+export function societyView() {
   const cur = waitOn(S.soc), set = S.soc.waitSet || null;
-  view(`<section>${backMore()}<h1>Waiting period</h1>
-    <div class="card"><p>People added to a family list on or after this date are supported ${WAIT_DAYS} days after the day they are added, for every cause of death. People added before it are supported as before.</p>
+  view(`<section>${backMore()}<h1>Society settings</h1>
+    <div class="card"><h2>Waiting period</h2><p>People added to a family list on or after this date are supported ${WAIT_DAYS} days after the day they are added, for every cause of death. People added before it are supported as before.</p>
     <p class="muted">A baby added by a parent or step-parent within ${NEWBORN_DAYS} days of birth (birth certificate seen) does not wait. At most ${MAX_NEW} new people per member in 12 months, counted from this date; more needs two full admins and a reason. A member's first family list is not counted in that limit (it still waits).</p>
     <p class="${cur ? 'msg ok' : 'msg warn'}">${cur ? `On: people added on or after ${esc(fmtDate(cur))} wait ${WAIT_DAYS} days.` : 'Off: nobody waits. Nothing changes until you save a date.'}</p>
     ${set ? `<p class="muted">Last changed by ${esc(set.by)}, ${esc(fmtWhen(set.at))}${set.was ? ` (it was ${esc(fmtDate(set.was))})` : ''}.</p>` : ''}
@@ -145,12 +147,14 @@ export function waitView() {
     <p class="muted">Saving checks the open support requests again. A death in the waiting period is marked on the request and it cannot be approved. Requests already approved, paid or closed are not changed.</p>
     <p class="muted">A different full admin approves the change in To do, Second admin. Nothing changes until they do.</p>
     <label for="wf-r">Why (kept in the log)</label><input id="wf-r" maxlength="200" placeholder="e.g. The date agreed at the meeting">
-    <p class="msg err" id="wf-e" role="alert"></p><button class="btn" type="button" id="wf-go">Save</button>${cur ? '<button class="btn alt bad" type="button" id="wf-off">Switch off (nobody waits)</button>' : ''}</div></section>`);
+    <p class="msg err" id="wf-e" role="alert"></p><button class="btn" type="button" id="wf-go">Save</button>${cur ? '<button class="btn alt bad" type="button" id="wf-off">Switch off (nobody waits)</button>' : ''}</div>
+    ${extraTimeHtml()}</section>`);
+  extraTimeWire();
   const save = (d) => run('adminSetWaitFrom', { waitFrom: d, reason: $('wf-r').value.trim() }, 'Saving…').then((r) => {
     if (sentToSecond(r)) { $('wf-e').textContent = ''; return; }
     S.soc.waitFrom = r.waitFrom; S.soc.waitSet = { by: S.me.name || '', at: new Date(), was: cur || null };
     toast(r.waitFrom ? `Saved. ${r.marked} open support ${r.marked === 1 ? 'request is' : 'requests are'} in the waiting period (see To do).` : 'Switched off. Nobody waits.');
-    waitView();
+    societyView();
   }, (e) => { $('wf-e').textContent = e.message; });
   const why = () => { if ($('wf-r').value.trim().length >= 3) return true; $('wf-e').textContent = 'Say why (it is kept in the log).'; $('wf-r').focus(); return false; };
   $('wf-go').onclick = () => { const d = $('wf-d').value; if (!d) { $('wf-e').textContent = 'Choose a date.'; return; } if (why()) save(d); };

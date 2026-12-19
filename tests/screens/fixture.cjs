@@ -91,7 +91,7 @@ const actions = {
     { no: 'C-0004', status: 'paid', person: 'Thandi', received: '2026-11-02T07:40:00.000Z', checked: '2026-11-03T09:00:00.000Z', due: '2026-11-05T09:00:00.000Z', paid: '2026-11-12T10:00:00.000Z', amount: 15000 },
   ] },
   joinSociety: { bp: 'BP-0352', status: 'active', code: '4821' },
-  adminActivate: { societies: [{ sid: SID, name: 'Busizwe Phuthuma', adminName: 'Owner', role: 'full', owner: true, popiaOk: true }, { sid: 'demo-khaya', name: 'Demo society (practice only)', adminName: 'Owner', role: 'full', owner: true, popiaOk: true }] },
+  adminActivate: { societies: [{ sid: SID, name: 'Busizwe Phuthuma', adminName: 'Owner', role: 'full', owner: true, super: true, popiaOk: true }, { sid: 'demo-khaya', name: 'Demo society (practice only)', adminName: 'Owner', role: 'full', owner: true, popiaOk: true }] },
   adminNames: { names: ['Owner', 'Admin Two', 'Helper'] },
   adminInsights: { version: '1.18.2', at: Date.now(), used: { ever: 10, last7: 9, today: 4, everN: 32, last7N: 30, active: 337, trend: [{ week: '2026-11-02', share: 3 }, { week: '2026-11-09', share: 5 }, { week: '2026-11-16', share: 7 }, { week: '2026-11-23', share: 9 }] },
     signIn: { ok: 99, fail: 30, ratePct: 77, reasons: { noMember: 6, cell: 14, code: 10, blocked: 0 } },
@@ -180,6 +180,12 @@ const actions = {
   adminDoubleProof: { ok: true, proof: 'societies/x/payments/P-0420/P-0420 pair proof-1.png' },
   adminUndoPayment: (d) => (d.dryRun ? { ok: true, no: d.no, bp: 'BP-0103', amount: 75, took: 75, credit: 0, owes: ['L-0007'] } : { ok: true, owes: ['L-0007'] }),
   adminWeekly: { text: '*Busizwe Phuthuma admin summary · 25 Nov 2026*\n\nActive members: 335 of 400\nJoined in the last 7 days: 4\nInvites not sent yet: 12\nFamily lists not registered: 40\nRegistration fee paid: 300 of 335\nFamily changes waiting: 3\nSupport requests being worked on: 1\n\nMembers who signed in this week: 30\nSign-in success this week: 77%\nPayments sent by members themselves: 13%\nItems still waiting: 7\n\nPayments to check: 3\nSupport on hold (contribution not paid): 12' },
+  // 2.32.0: This week (lib/week.js adminThisWeek), all made up: counts, contribution numbers and admins' names only.
+  adminThisWeek: { from: '2026-11-19', to: '2026-11-25', moneyIn: 1275, moneyN: 15,
+    days: ['2026-11-19', '2026-11-20', '2026-11-21', '2026-11-22', '2026-11-23', '2026-11-24', '2026-11-25'].map((day, i) => ({ day, n: i % 3, amount: (i % 3) * 75 + (i === 6 ? 600 : 0) })),
+    deaths: [{ id: 'L-0007', collected: 600, limit: 15000, paidBy: 8, short: 0, daysLeft: 1 }], onHold: 12, newHolds: 2, waiting: { n: 3, oldestHours: 30 }, flags: { opened: 1, closed: 2 }, reminders: 9,
+    admins: [{ name: 'Owner', d7: { decided: 9, medianMinutes: 42, takeovers: 0, reminders: 4 }, d30: { decided: 31, medianMinutes: 55, takeovers: 1, reminders: 12 } }, { name: 'Admin Two', d7: { decided: 6, medianMinutes: 130, takeovers: 1, reminders: 5 }, d30: { decided: 20, medianMinutes: 95, takeovers: 2, reminders: 9 } }],
+    text: '*This week (19 to 25 Nov)*\nMoney in: R1 275 (15 payments)\nL-0007: R600 of R15 000, 8 paid, 1 day left\nOn hold: 12 (2 new)\nPayments waiting: 3' },
   adminIdeas: { items: [] },
   adminPopiaStats: { version: '2026-11-20', rulesVersion: '2026-11-27', accepted: 214, rulesAccepted: 220, active: 337, waiting: 0, admins: [{ name: 'Owner', ok: true, when: Date.now() }, { name: 'Helper', ok: false }], missing: [{ bp: 'BP-0104', name: 'Jabu Nkosi', cell: '0721234563', privacy: true, rules: false }, { bp: 'BP-0105', name: 'Thandi Zulu', cell: '0721234564', privacy: false, rules: false }] },
 };

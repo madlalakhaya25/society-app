@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // The cards on To do (payments, credits, codes, approvals, support requests and payouts), possible
 // doubles, reading proofs, and the small pieces they share: ask-to-confirm, person sheet, file links, lightbox.
-// Robot suggestions (2.8.0): what Claude (the robot) read from a proof or certificate, and its note on a pair of possible
+// Claude's suggestions (2.8.0): what Claude read from a proof or certificate, and its note on a pair of possible
 // doubles, shown on the cards as advice only (robotread.js). Boxes it can fill are filled only when empty.
 import { esc, fmtDate, fmtWhen, R, itemText, first, methodLabel, sc, wa, nameCase } from './format.js';
 import { familyWaMsg, certNamesOf } from './familymsg.js';
@@ -166,6 +166,12 @@ const fixOpen = (x, i) => (full() && !checkingNow(x) ? `<button class="btn alt s
  * 2.27.2 the payment is not held for this admin just by being shown or touched, so another admin can confirm it.
  */
 export const confirmBlocked = (x) => (S.me && S.me.email ? confirmBlock(S.me.email, x) : '');
+/**
+ * One payment to check. 2.32.0, phone first: the member and amount, the proof, one line about the slip (what Claude read, or else
+ * what this page read: slipLineHtml), the warnings (only when there are any), then Reject and Slide to confirm. Everything else is
+ * in a "Details" fold: the number and BP, when it was sent and from whom, how and when it was paid, what it pays, the payer, the
+ * full slip reading (#ro, with Read the proof), the amount fix and Add proof. The ids (#pw, #ro, #fx) and the buttons are as before.
+ */
 export function payCard(x, i) {
   // What a slip says is kept on the payment once read (here, or in Record a payment): show it without reading again.
   if (!x.read && x.proofRead && Array.isArray(x.proofRead.amounts)) x.read = { refs: [], dates: [], times: [], ...x.proofRead };
@@ -173,23 +179,32 @@ export function payCard(x, i) {
   // No proof yet (recorded from the statement, or sent without one): a full admin can add it, for example a picture of the bank line.
   const addProof = !x.file && !x.driveUrl && full() ? `<details class="fold addproof"><summary>Add proof</summary><label for="apf${i}">Photo or PDF (for example the bank statement line)</label><input id="apf${i}" type="file" accept="image/*,application/pdf"><button class="btn" type="button" data-addproof="${i}">Save the proof</button></details>` : '';
   const slip = isImg ? `<button type="button" class="pthumb" data-file="${esc(x.file)}" data-thumb="${esc(x.file)}" aria-label="Open the proof of payment"><span class="pth">Loading proof…</span></button>` : slipBtn(x, 'View proof of payment');
-  const proof = slip + (x.proofAddedBy ? `<p class="muted pgrey">Proof added by ${esc(x.proofAddedBy)}</p>` : '') + addProof;
+  const proof = slip + (x.proofAddedBy ? `<p class="muted pgrey">Proof added by ${esc(x.proofAddedBy)}</p>` : '');
   // Sent the same day it was paid: the day is on the line above, so only the time (keeps the card short on a phone).
   const sentWhen = (p) => (fmtDate(p.receivedAt) && fmtDate(p.receivedAt) === fmtDate(p.paidOn) ? fmtWhen(p.receivedAt).slice(-5) : fmtWhen(p.receivedAt));
+  const payerWarn = !!(x.payerCheck && x.payerCheck.warn);
   return `<div class="card pay" data-i="${i}"><h2 style="margin-top:0">${esc(x.member)} · ${R(x.amount)}</h2>
     ${proof}
+    <div id="pl${i}">${slipLineHtml(x)}</div>
+    ${heldNow(x) ? `<p class="msg warn stop">Held: it may be the same money as ${esc(heldNow(x).join(', '))}. Decide on the Doubles page first.</p>` : ''}
+    ${x.seenOnStatement ? `<p class="onbank iline yes">In the bank: seen on the statement ${esc(fmtDate(x.seenOnStatement.from))} to ${esc(fmtDate(x.seenOnStatement.to))}${x.seenOnStatement.by ? ` (checked by ${esc(x.seenOnStatement.by)})` : ''}${x.seenOnStatement.robot ? '. Matched by Claude: open the proof and check it yourself before confirming.' : ''}</p>` : ''}
+    ${checkingNow(x) ? `<p class="msg chk" data-chk="${esc(x.no)}">${esc(claimNow(x).line)}</p>` : ''}
+    <div id="pw${i}">${payWarn(x)}</div>
+    ${!x.plan && x.checks ? `<div class="msg warn">${esc(x.checks)}</div>` : ''}
+    ${payerWarn ? payerCheckLine(x.payerCheck) : ''}
+    ${payActions(x, i)}
+    <details class="fold pdet"><summary>Details</summary>
     <p class="pfor">${x.plan ? '' : `<b>${esc((x.items || []).map(itemText).join(', '))}</b><br>`}Paid ${esc(fmtDate(x.paidOn))}${x.method ? ' · ' + esc(methodLabel(x.method)) : ''}</p>
     <p class="muted pgrey">${esc(x.no)} · ${esc(x.bp)}${!x.plan && x.from && x.from !== x.member ? ' · From ' + esc(x.from) : ''} · Sent ${esc(sentWhen(x))}</p>
-    ${x.seenOnStatement ? `<p class="onbank iline yes">In the bank: seen on the statement ${esc(fmtDate(x.seenOnStatement.from))} to ${esc(fmtDate(x.seenOnStatement.to))}${x.seenOnStatement.by ? ` (checked by ${esc(x.seenOnStatement.by)})` : ''}${x.seenOnStatement.robot ? '. Matched by Claude: open the proof and check it yourself before confirming.' : ''}</p>` : ''}
-    <div id="pw${i}">${payWarn(x)}</div>
-    ${checkingNow(x) ? `<p class="msg chk" data-chk="${esc(x.no)}">${esc(claimNow(x).line)}</p>` : ''}
-    ${heldNow(x) ? `<p class="msg warn stop">Held: it may be the same money as ${esc(heldNow(x).join(', '))}. Decide on the Doubles page first.</p>` : ''}
-    ${robotPayHtml(x)}
-    ${payerCheckLine(x.payerCheck)}
+    ${x.plan ? `${planHtml(x.plan, S.soc.levy, (S.callList || []).filter((c) => c.open === false).map((c) => c.id))}${x.recordedBy ? `<p class="psrc">${esc(sourceText(x))}${x.bankRef ? ` · Name on the bank: ${esc(x.bankRef)}` : ''}</p>` : ''}${x.checks ? `<div class="msg warn">${esc(x.checks)}</div>` : ''}` : ''}
+    ${payerWarn ? '' : payerCheckLine(x.payerCheck)}
     ${x.file ? `<div class="readout" id="ro${i}">${x.read ? readoutHtml(x) : `<button class="btn alt" type="button" data-readproof="${i}">Read the proof</button>`}</div>` : ''}
-    ${x.plan ? `${planHtml(x.plan, S.soc.levy, (S.callList || []).filter((c) => c.open === false).map((c) => c.id))}${x.recordedBy ? `<p class="psrc">${esc(sourceText(x))}${x.bankRef ? ` · Name on the bank: ${esc(x.bankRef)}` : ''}</p>` : ''}` : x.checks ? `<div class="msg warn">${esc(x.checks)}</div>` : ''}
-    ${fixOpen(x, i)}${fixAmount(x, i)}
-    ${payActions(x, i)}</div>`;
+    ${fixOpen(x, i)}${fixAmount(x, i)}${addProof}</details></div>`;
+}
+/** The one line about the slip on the payment card (2.32.0): what Claude read, or else what this page read from the slip. */
+function slipLineHtml(x) {
+  if (x.robotRead) return robotPayHtml(x);
+  return x.read && !x.read.error ? `<p class="muted robotread">${readLine(x)}</p>` : '';
 }
 /**
  * What Claude read from the proof (robotRead): one short line, and in red where its amount or reference is not what was
@@ -205,7 +220,7 @@ function robotPayHtml(x) {
  * or it waits for a decision on the Doubles page (Reject stays: rejecting the double is one way to decide).
  */
 function payActions(x, i) {
-  if (checkingNow(x)) return superAdmin() ? `<button class="btn alt" type="button" data-takeover="${i}">Take it over (owner)</button>` : '';
+  if (checkingNow(x)) return superAdmin() ? `<button class="btn alt" type="button" data-takeover="${i}">Take it over (super admin)</button>` : '';
   const reject = `<button class="btn bad" type="button" data-pay="${i}" data-d="rejected">Reject</button>`;
   if (heldNow(x)) return reject + '<button class="btn alt" type="button" data-go="todo" data-tab="doubles">Open Doubles</button>';
   const blocked = confirmBlocked(x);
@@ -302,17 +317,25 @@ document.addEventListener('visibilitychange', () => {
   clearInterval(B.t); B.t = setInterval(beat, BEAT_MS); beat();
 });
 /** "Read the proof": what the proof itself says, next to the payment (proofread.js). Only a help for the admin. */
+const slipDay = (d) => fmtDate(new Date(d + 'T12:00:00'));
+/**
+ * The slip as this page read it, in one line ("Slip: R75 · 3 Dec · BP0042"), each part ticked or crossed against the payment.
+ * 2.14.0: drawn ticks and crosses (theme.css .il, .rb), never "?": what was not found on the slip is left out of the short line,
+ * and a slip with nothing read from it says so in words.
+ */
+function readLine(x) {
+  const f = x.read, c = compare({ refs: [], ...f }, x);
+  const bit = (v, t) => (v === 'none' ? '' : `<span class="rb ro-${v}">${esc(t)}<span class="sr-only">${v === 'ok' ? ' (same)' : ' (different)'}</span></span>`);
+  const bits = [bit(c.amount, (f.amounts || []).map(R).join(', ')), bit(c.date, (f.dates || []).length ? slipDay(f.dates[0]) : ''), bit(c.ref, (f.refs || []).length ? f.refs[0] : '')].filter(Boolean);
+  return bits.length ? `Slip: ${bits.join(' · ')}` : 'Slip not read yet';
+}
 function readoutHtml(x) {
   if (x.read.error) return `<p class="muted">${esc(x.read.error)}</p>`;
-  // 2.14.0: drawn ticks and crosses (theme.css .il, .rb), never "?": what was not found on the slip is left out of the short line,
-  // and a slip with nothing read from it says so in words.
   const f = x.read, c = compare({ refs: [], ...f }, x), cls = { ok: 'yes', differs: 'no', none: 'open' };
   const row = (k, v, label, found) => `<li class="ro-${v} ${cls[v]}">${label}: ${v === 'none' ? 'not found on the proof' : esc(found)}${v === 'ok' ? ' (same)' : v === 'differs' ? ' (different)' : ''}</li>`;
-  const day = (d) => fmtDate(new Date(d + 'T12:00:00'));
-  // One line on the card (it must stay under 700px); the full reading opens with a tap.
-  const bit = (v, t) => (v === 'none' ? '' : `<span class="rb ro-${v}">${esc(t)}<span class="sr-only">${v === 'ok' ? ' (same)' : ' (different)'}</span></span>`);
-  const bits = [bit(c.amount, f.amounts.map(R).join(', ')), bit(c.date, (f.dates || []).length ? day(f.dates[0]) : ''), bit(c.ref, (f.refs || []).length ? f.refs[0] : '')].filter(Boolean);
-  const line = bits.length ? `Slip: ${bits.join(' · ')}` : 'Slip not read yet';
+  const day = slipDay;
+  // The full reading, in the card's Details (2.32.0: its one line is at the top of the card, slipLineHtml).
+  const line = readLine(x);
   return `<details class="fold ro-fold"><summary>${line}</summary><ul class="ro il">${row('a', c.amount, 'Amount', f.amounts.map(R).join(', '))}${row('r', c.ref, 'Reference', (f.refs || []).join(', '))}${row('d', c.date, 'Date', (f.dates || []).map(day).join(', '))}${(f.times || []).length ? `<li class="info">Time: ${esc(f.times.join(', '))}</li>` : ''}${f.ref ? `<li class="info">Reference typed by the payer: ${esc(f.ref)}</li>` : ''}</ul>
     <p class="muted">Machine reading can be wrong. Always look at the proof yourself.</p></details>`;
 }
@@ -330,6 +353,7 @@ export async function readProofFor(i, btn) {
   } catch (e) { x.read = { error: 'Could not read this proof. Look at it yourself.' }; }
   const box = $('ro' + i); if (box) box.innerHTML = readoutHtml(x);
   const w = $('pw' + i); if (w) w.innerHTML = payWarn(x);
+  const ln = $('pl' + i); if (ln) ln.innerHTML = slipLineHtml(x); // 2.32.0: the one line at the top of the card
 }
 /** Read the proofs on the payment cards by themselves, one at a time, while the cards are showing (no tap needed). */
 let autoReading = false;
@@ -509,10 +533,10 @@ function waitKv(x) {
     ...(x.firstList ? [['First family list', `Not counted in the limit of ${MAX_NEW} new people in 12 months`]] : []),
     ...(x.overLimit ? [['Over the limit', `New person number ${x.overLimit.n} in 12 months (the limit is ${MAX_NEW}). Why: ${x.overLimit.reason}`, 'kvbad']] : [])];
 }
-/** The red "Name hold" label (2.18.0) beside a held request's title, on To do and in Phone the family. */
-const HOLD_PILL = ' <span class="pill">Name hold</span>';
-/** The red "Hold clash" label (2.23.0): support was on hold on the date of death or less than 72 hours before it ended. */
-const CLASH_PILL = ' <span class="pill">Hold clash</span>';
+/** The red "Names do not match" label (2.18.0; 2.32.0: was "Name hold") beside a held request's title, on To do and in Phone the family. */
+const HOLD_PILL = ' <span class="pill">Names do not match</span>';
+/** The red "Support was on hold" label (2.23.0; 2.32.0: was "Hold clash"): on hold on the date of death or less than 72 hours before it ended. */
+const CLASH_PILL = ' <span class="pill">Support was on hold</span>';
 /** The member's holds when the death was reported (2.23.0, kept on the request), compact, under the checks. */
 const holdsHtml = (x) => (Array.isArray(x.holds) && x.holds.length ? `<div class="holdsbox"><p class="muted"><b>Support holds</b> (the end is when the payment reached the app; a death up to 72 hours later is still stopped)</p>${holdsList(x.holds, esc)}</div>` : '');
 /**
@@ -550,12 +574,12 @@ export function reqCard(x, i) {
       <label for="st${i}">Status</label><select id="st${i}">${(x.nameHold ? ['pending', 'disputed'] : x.waitBlock && st !== 'approved' ? ['pending', 'disputed', 'rejected'] : (x.parts || []).length ? ['approved'] : ['pending', 'approved', 'disputed', 'rejected']).map((s) => `<option value="${s}"${s === st ? ' selected' : ''}>${sc(s)}</option>`).join('')}</select>
       ${x.nameHold ? '<p class="msg err lock lockln">Locked: Approved is not possible while the names do not match.</p>' : ''}
       ${x.waitBlock && st !== 'approved' ? '<p class="msg err lock lockln">Locked: Approved is not possible. The death is in the waiting period.</p>' : ''}
-      ${x.holdClash && st !== 'approved' ? '<p class="msg err lock lockln">Hold clash: Approved is refused while support was on hold on the date of death or less than 72 hours before it ended. The app checks again when you save.</p>' : ''}
+      ${x.holdClash && st !== 'approved' ? '<p class="msg err lock lockln">Support was on hold: Approved is refused while support was on hold on the date of death or less than 72 hours before it ended. The app checks again when you save.</p>' : ''}
       ${(x.parts || []).length ? '<p class="muted lockln">Part of the money was already paid, so this stays Approved until the final part. To stop further payments, use Stop further payments below.</p>' : ''}
       ${st === 'pending' && x.firstApproval && !x.nameHold ? `<div class="card infocard"><p><b>First approval by ${esc(x.firstApproval.by)}</b>${x.firstApproval.at ? ', ' + esc(fmtWhen(x.firstApproval.at)) : ''}: ${esc(x.firstApproval.reason)}</p>
         <ul class="checks bad il">${(x.firstApproval.warns || []).map((c) => `<li class="no">${esc(c)}</li>`).join('')}</ul>
         <p class="muted">${x.firstApproval.email === S.me.email ? 'A different full admin must approve it too.' : 'Check every point in the red box yourself. Choose Approved and Save to open the contribution, or Disputed / Rejected.'} Certificate no. ${esc(x.firstApproval.certNo)}, ID ending ${esc(x.firstApproval.idLast4)}.</p></div>` : ''}
-      ${st === 'pending' && !x.firstApproval && !x.nameHold ? `${fill.cs || fill.cn || fill.cno ? '<p class="msg warn robotfill">Filled in by the robot — check it against the certificate.</p>' : ''}
+      ${st === 'pending' && !x.firstApproval && !x.nameHold ? `${fill.cs || fill.cn || fill.cno ? '<p class="msg warn robotfill">Filled in by Claude — check it against the certificate.</p>' : ''}
         <label for="id${i}">ID number on the death certificate</label><input id="id${i}" inputmode="numeric" maxlength="13" data-idcheck="${i}">
         ${idLine ? `<p id="idr${i}" class="${idLine.bad ? 'msg err' : 'muted'} robotid">${esc(idLine.text)}</p>` : ''}
         <label for="cs${i}">Surname on the death certificate</label><input id="cs${i}" autocomplete="off" value="${esc(fill.cs)}">
@@ -597,7 +621,7 @@ function robotReqHtml(x) {
   const name = x.nameHold ? '' : [rr.names, rr.surname].filter(Boolean).join(' ');
   const bits = [name, rr.certNo ? `certificate no. ${rr.certNo}` : '', rr.dateOfDeath ? `died ${fmtDate(rr.dateOfDeath)}` : ''].filter(Boolean).join(' · ');
   const f = x.firstApproval, idLine = f ? robotIdLine(rr, { onRequest: f }) : null;
-  return `<p class="muted robotread">Robot read the certificate: ${esc(bits || 'nothing clear')} (${esc(rr.confidence || 'low')})${rr.notes ? '. ' + esc(rr.notes) : ''}</p>
+  return `<p class="muted robotread">Claude read the certificate: ${esc(bits || 'nothing clear')} (${esc(rr.confidence || 'low')})${rr.notes ? '. ' + esc(rr.notes) : ''}</p>
     ${nameCheckHtml(x)}${robotReqDiffs(rr, x).map((d) => `<p class="msg err robotdiff">${esc(d)}</p>`).join('')}${idLine ? `<p class="${idLine.bad ? 'msg err' : 'muted'} robotid">${esc(idLine.text)}</p>` : ''}`;
 }
 /**
@@ -641,7 +665,7 @@ function disagreedHtml(h) {
  * match the family list, so it cannot be approved. The mismatch is shown once, side by side with each word marked, with what to do
  * in order: 1. phone the family, kindly, and ask whether a wrong or unclear certificate was sent (a phone call never confirms who it
  * is: only the certificate counts); 2. one of the choices, each folded until opened so the card stays short:
- *   "The robot misread it": the names as printed are checked again (adminNameHold 'misread'); if they match, the hold is cleared
+ *   "Claude misread it": the names as printed are checked again (adminNameHold 'misread'); if they match, the hold is cleared
  *     and a different full admin gives the final approval.
  *   "The names really differ": ask to reject (adminNameHold 'reject', with a reason for the second admin); a different full admin
  *     confirms or does not agree (rejectAskHtml). Only then is the member told. While an ask waits, this fold is not shown.
@@ -654,8 +678,8 @@ function nameHoldHtml(x, i) {
   const fill = rf.cs || rf.cn ? rf : { cs: h.certSurname || '', cn: h.certNames || '' };
   const boxes = (p) => `<label for="${p}s${i}">Surname as printed</label><input id="${p}s${i}" autocomplete="off" value="${esc(fill.cs)}">
     <label for="${p}n${i}">First names as printed</label><input id="${p}n${i}" autocomplete="off" value="${esc(fill.cn)}">`;
-  const who = v.robot ? `Read by the robot (${v.robot})` : h.via === 'new certificate' ? `Held by ${h.by} after a new certificate${h.reason ? ` (${h.reason})` : ''}` : `Held by ${h.by}`;
-  const misread = `<details class="nhopt"><summary>The robot misread it</summary>
+  const who = v.robot ? `Read by Claude (${v.robot})` : h.via === 'new certificate' ? `Held by ${h.by} after a new certificate${h.reason ? ` (${h.reason})` : ''}` : `Held by ${h.by}`;
+  const misread = `<details class="nhopt"><summary>Claude misread it</summary>
       <p class="muted">Type the names exactly as printed. If they match the family list, the hold is cleared and a different full admin approves as usual.</p>
       ${boxes('h')}<button class="btn alt" type="button" data-nhmisread="${i}">Check the names</button></details>`;
   // The family's answer on the phone, for the second admin (they still look at the certificate themselves).
@@ -670,7 +694,7 @@ function nameHoldHtml(x, i) {
     ${namesCmpHtml(v.list, h.certSurname, h.certNames, 'On the family list', 'On the death certificate')}
     <ul class="il nhparts">${v.parts.map((p) => `<li class="${p.ok ? 'yes' : 'no'}">${esc(p.text)}</li>`).join('')}</ul>
     <p class="muted">${esc(who)}${h.at ? ', ' + esc(fmtWhen(h.at)) : ''}. Only the certificate counts: the surname and at least one first name must match the family list.</p>
-    ${v.close ? '<p class="msg warn">The names are close. Look at the certificate carefully: the robot may have misread it.</p>' : ''}
+    ${v.close ? '<p class="msg warn">The names are close. Look at the certificate carefully: Claude may have misread it.</p>' : ''}
     ${disagreedHtml(h)}
     <ol class="nhsteps"><li><b>Phone ${esc(first(x.claimant))}.</b> Tell them kindly the names are being checked. Ask if a wrong or unclear certificate was sent.
       ${phoneHtml(x, i)}${lastCallHtml(x)}</li>
@@ -690,7 +714,7 @@ function rejectAskHtml(x, i) {
   const act = !full() ? '<p class="muted">A full admin decides it.</p>' : mine ? '<p class="muted">You asked. A different full admin confirms it, or does not agree and keeps it on hold.</p>'
     : `<p class="muted">Look at the certificate yourself before you confirm.</p>
       <button class="btn bad" type="button" data-nhconfirm="${i}">Confirm: names differ</button>
-      <div id="hdw${i}" hidden><label for="hd${i}">Why you do not agree (needed)</label><input id="hd${i}" maxlength="200" placeholder="The robot misread the first name"></div>
+      <div id="hdw${i}" hidden><label for="hd${i}">Why you do not agree (needed)</label><input id="hd${i}" maxlength="200" placeholder="Claude misread the first name"></div>
       <button class="btn alt" type="button" data-nhdisagree="${i}">I don't agree: keep it on hold</button>`;
   return `<div class="card nhbad nhask"><div class="nhhead">${icon('warn')}<p><b>Reject: 1 of 2 admins</b><small>${esc(ask.by)} asked to reject it${ask.at ? ', ' + esc(fmtWhen(ask.at)) : ''}.</small></p></div>
     <ol class="nsteps"><li class="done"><i>✓</i>${esc(first(ask.by))} asked</li><li class="now"><i>2</i>${mine ? 'Another admin confirms' : 'You confirm'}</li><li><i></i>Member told</li></ol>
@@ -698,7 +722,7 @@ function rejectAskHtml(x, i) {
     ${act}</div>`;
 }
 /**
- * How a name hold ended, under the hold: "Robot misread" (2.17.0), or a new certificate whose names match (2.17.2). The admin who did
+ * How a name hold ended, under the hold: "Claude misread" (2.17.0), or a new certificate whose names match (2.17.2). The admin who did
  * it is told a different full admin gives the final approval.
  */
 function clearedHtml(x) {
@@ -741,7 +765,7 @@ export function openReplace(i) {
   d.open = true; d.scrollIntoView({ block: 'start', behavior: 'smooth' });
   const f = $('rcfile' + i); if (f) f.focus({ preventScroll: true });
 }
-/** Save the new certificate (adminReplaceCert), then To do again: the hold, the robot's read and the history change. */
+/** Save the new certificate (adminReplaceCert), then To do again: the hold, Claude's read and the history change. */
 export function replaceCert(i) {
   const x = S.todo.requests[i]; if (!x) return;
   const f = $('rcfile' + i) && $('rcfile' + i).files[0], v = (id) => ($(id + i) ? $(id + i).value.trim() : '');
@@ -754,12 +778,12 @@ export function replaceCert(i) {
   }, (e) => toast(e.message, 'err'));
 }
 /**
- * Reject, confirm, "Robot misread" or "I don't agree" on a name hold (adminNameHold). An ask to reject carries a reason for the
+ * Reject, confirm, "Claude misread" or "I don't agree" on a name hold (adminNameHold). An ask to reject carries a reason for the
  * second admin (2.18.0); "I don't agree" needs one: the first tap shows the box, the next one saves.
  */
 export function nameHoldAct(i, action) {
   const x = S.todo.requests[i]; if (!x) return;
-  // The names typed under the choice that was opened: "Robot misread" (hs, hn) or "The names really differ" (hrs, hrn).
+  // The names typed under the choice that was opened: "Claude misread" (hs, hn) or "The names really differ" (hrs, hrn).
   const p = action === 'reject' ? 'hr' : 'h', box = (k) => ($(p + k + i) ? $(p + k + i).value : '');
   const certSurname = box('s'), certNames = box('n');
   const val = (id) => ($(id + i) ? $(id + i).value.trim() : '');
@@ -838,7 +862,7 @@ export function familyWa(i) {
   const x = (S.todo.phone || [])[i]; if (!x) return;
   runBg('adminNameHold', { no: x.no, action: 'call', answer: 'whatsapp' }, () => {
     toast(`${x.no}: WhatsApp saved. It stays here until the family answers.`, 'ok');
-    return loadTodo().then(() => { if (S.tab === 'phone') renderTodo(); }, () => {});
+    return loadTodo().then(() => { if (S.tab === 'requests') renderTodo(); }, () => {});
   });
 }
 export function phonedDone(i) {
@@ -863,7 +887,7 @@ export function phoneCall(i, answer) {
     if (k >= 0) { if (newCert) openReplace(k); else openReject(k); }
   }, (e) => toast(e.message, 'err'));
 }
-/** As the admin types the ID number, say whether it is the one the robot read (compared by hash: only its last 4 digits are kept). */
+/** As the admin types the ID number, say whether it is the one Claude read (compared by hash: only its last 4 digits are kept). */
 document.addEventListener('input', async (ev) => {
   const el = ev.target.closest && ev.target.closest('[data-idcheck]'); if (!el) return;
   const i = Number(el.dataset.idcheck), x = (S.todo.requests || [])[i], box = $('idr' + i);

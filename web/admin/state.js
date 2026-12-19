@@ -12,5 +12,5 @@ export const full = () => S.me && S.me.role === 'full';
 export const superAdmin = () => full() && S.me.super === true;
 export const sp = (sid) => `societies/${sid || S.sid}`;
 
-/** Paused: active, registration fee unpaid after the pay-by date (the same rule the server uses). */
+/** Paused: active, joining fee unpaid after the pay-by date (the same rule the server uses). */
 export const PZ = (e) => e.st === 'active' && e.fee !== 'paid' && e.fd > 0 && e.fd < Date.now();

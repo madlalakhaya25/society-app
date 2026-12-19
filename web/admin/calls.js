@@ -1,17 +1,18 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
-// Money (2.10.0, the Money button): the contributions open now with their progress bar (the card that was on Home), then the
-// three money tools (Record a payment, Check the bank statement, Money ledger), money paid ahead, today and the closed
-// contributions. Also the activity log, Add a member and Admins.
+// Money (2.10.0, the Money button): Families to pay (2.32.0: the approved support requests, todo.js toPayView), the contributions
+// open now with their progress bar (the card that was on Home), then the three money tools (Record a payment, Check the bank
+// statement, Money ledger), money paid ahead, today and the closed contributions in one fold. Also the activity log, Add a member
+// and Admins.
 import { db, collection, query, orderBy, limit, getDocs, admin } from './backend.js';
 import { esc, fmtDate, fmtWhen, R, wa, sc, nameCase, first } from './format.js';
 import { $, sp, S, full } from './state.js';
-import { kv, shareWa, afterMsg, callRemindMsg, groupMsg, busy, roster, toast, run, view, backMore, backFind, empty, twoStep, loadExtras, linkOut, wireCopy } from './shell.js';
+import { kv, shareWa, afterMsg, callRemindMsg, groupMsg, busy, roster, toast, run, view, backMore, backFind, empty, twoStep, loadTodo, linkOut, wireCopy } from './shell.js';
 import { ring } from './todo.js';
 import { approvers } from './todoitems.js';
 import { thanksReady, HOLD_DAYS } from './parts.js';
 import { icon } from './ui.js';
-import { onwardBox } from './alerts.js';
-import { remindQueue, downloadCsv, ROSTER_HEAD, rosterRows } from './members.js';
+import { downloadCsv, ROSTER_HEAD, rosterRows } from './members.js';
+import { toPayCount } from './adminnav.js';
 
 /* ---------- contributions: who has contributed, money paid ahead, today ---------- */
 export const plural = (n, one, many) => `${n} ${n === 1 ? one : (many || one + 's')}`;
@@ -52,6 +53,7 @@ function callCard(c, x, owe, liableN) {
       <span class="ccn"><b>${done} of ${total}</b> members have contributed · <b>${still}</b> still to pay</span><span class="bar"><i style="width:${pct}%"></i></span>
       <p class="muted" style="margin:8px 0 0">${R(done * c.amount)} of ${R(total * c.amount)}${c.due ? ` · due ${esc(fmtWhen(c.due))}` : ''}</p>
       ${noProof ? `<p class="msg warn">${c.paidVia ? `The family was paid through ${esc(c.paidVia.name)}: their proof is still missing.` : 'The family was paid: add the bank\'s proof.'}</p>` : ''}
+      ${full() ? '<button class="btn" type="button" data-go="todo" data-tab="remind">Remind today ›</button>' : ''}<a class="btn wa" href="${esc(shareWa(groupMsg(c)))}" target="_blank" rel="noopener">Share with the members' group</a>
       <details class="ccmore"><summary class="btn alt">See who still owes</summary>`
     : `<details class="card fold"><summary><span class="fold-t"><h2>${esc(c.id)} · ${esc(nameCase(c.person))}</h2> <span class="chip ${noProof ? 'warn' : 'ok'}" data-desc>${noProof ? 'No proof yet' : 'Closed'}</span></span></summary>
       <div class="ring-row">${ring(pct)}<div><div class="big">${done} <small>of ${total} members have contributed</small></div><div class="muted">${R(done * c.amount)} of ${R(total * c.amount)}</div></div></div>`;
@@ -60,9 +62,9 @@ function callCard(c, x, owe, liableN) {
         ${cline('check', `${plural(paidSelf, 'member')} paid themselves`, R(paidSelf * c.amount))}
         ${x ? cline('check', `${plural(fromAhead, 'member')} paid from money they had paid ahead`, R(fromAhead * c.amount)) : ''}
         ${c.open ? cline('open', `${plural(still, 'member')} still to pay`, R(still * c.amount)) : ''}
-        ${x && x.others ? cline('plus', `${plural(x.others, 'member')} who ${x.others === 1 ? 'has' : 'have'} not paid registration also paid`, R(x.others * c.amount)) : ''}
+        ${x && x.others ? cline('plus', `${plural(x.others, 'member')} who ${x.others === 1 ? 'has' : 'have'} not paid the joining fee also paid`, R(x.others * c.amount)) : ''}
       </div>
-      <p class="muted">Only active members who have paid the registration fee owe it (also those who joined after ${esc(c.id)} opened, but not those who joined after it was due): ${total} members.</p>
+      <p class="muted">Only active members who have paid the joining fee owe it (also those who joined after ${esc(c.id)} opened, but not those who joined after it was due): ${total} members.</p>
       ${!c.open && ((c.keptOwing || []).length || (c.removedAtClose || []).length) ? (() => {
         const still = ((S.callFig || {})[c.id] || {}).kept || []; // kept owing at closing and not paid yet (from the server)
         return `<p><b>At closing:</b> ${plural((c.keptOwing || []).length, 'member')} kept owing${(c.removedAtClose || []).length ? `, ${plural(c.removedAtClose.length, 'member')} removed (rule 7.2)` : ''}.</p>
@@ -74,10 +76,11 @@ function callCard(c, x, owe, liableN) {
         ${full() && c.requestNo ? `<details class="fold"><summary>${c.payoutProof ? 'Replace the proof' : 'Add the proof the family was paid'}</summary><label for="ppf-${esc(c.id)}">Proof of payment (photo or PDF)</label><input id="ppf-${esc(c.id)}" type="file" accept="image/*,application/pdf"><button class="btn" type="button" data-pproof="${esc(c.requestNo)}" data-pcall="${esc(c.id)}">Save the proof</button></details>` : ''}<a class="btn wa" href="${esc(shareWa(afterMsg(c)))}" target="_blank" rel="noopener">Send the thank-you note to the group</a><button class="btn alt" type="button" data-thanks="${esc(c.id)}">Make a thank-you picture</button>` : partsLine(c)}
       <details><summary>More about ${esc(c.id)}</summary>${kv([['Amount', R(c.amount)], ['Opened', fmtWhen(c.openedAt)], ['Due', fmtWhen(c.due)], ['Request', c.requestNo]])}</details>
       ${c.open ? `<h3>Still to pay (${still})</h3>${owe.slice(0, 400).map((e) => `<div class="urow"><span>${esc(e.bp)} · ${esc(nameCase(`${e.n} ${e.s}`))}${e.hold ? ' · on hold' : ''}</span>${wa(e.c, '') ? `<a class="mini ${(c.reminded || {})[e.bp] ? 'done' : ''}" data-remind="${esc(c.id)}|${esc(e.bp)}" target="_blank" rel="noopener" href="${esc(wa(e.c, callRemindMsg(c, e, S.owesAll ? S.owesAll(e) : null)))}">${(c.reminded || {})[e.bp] ? `${icon('check')}Reminded` : 'Remind'}</a>` : ''}</div>`).join('')}
-        <a class="btn wa" href="${esc(shareWa(groupMsg(c)))}" target="_blank" rel="noopener">Share with the members' group</a>
+` : ''}</details>${c.open ? `
+      <details class="ccmore"><summary class="btn alt">More</summary>
+        <button class="btn alt" type="button" data-callcsv="${esc(c.id)}">Download for Excel</button>
         <button class="btn alt" type="button" data-prog="${esc(c.id)}" data-got="${done * c.amount}">Make a progress picture</button>
-        <div class="row tools"><button class="btn" type="button" data-rqall="${esc(c.id)}">Remind all</button><button class="btn alt" type="button" data-callcsv="${esc(c.id)}">Download for Excel</button></div>
-        <button class="btn bad" type="button" data-close="${esc(c.id)}">Close this contribution</button>` : ''}</details>${c.open ? '</div>' : ''}`;
+        <button class="btn bad" type="button" data-close="${esc(c.id)}">Close this contribution</button></details></div>` : ''}`;
 }
 /** Money members paid ahead: how much is held now, and a short sum showing how it got there. */
 function aheadCard(a) {
@@ -110,16 +113,18 @@ const tile = (go, icon, label, n) => `<button type="button" class="tile" data-go
 /** Money: one place for the money jobs. */
 export async function callsView() {
   busy(true);
-  let calls = [], adv = null, dep = null, al = null;
+  let calls = [], adv = null, dep = null;
   let fig = {};
   try {
     calls = (await getDocs(query(collection(db, sp() + '/calls'), orderBy('openedAt', 'desc'), limit(30)))).docs.map((d) => d.data());
     // Who owes each contribution is worked out on the server (the member list stays there).
     if (calls.length) fig = (await roster('calls', { ids: calls.map((c) => c.id), owing: true })).calls;
   } catch (e) { toast(e.message, 'err'); } finally { busy(false); }
-  // Full admins: money paid ahead, the bank lines not linked to a member (the number on "Check the bank statement"), and
-  // payouts with no proof after 7 days (a warning at the top, as on Home before).
-  if (full()) [adv, dep, al] = await Promise.all([run('adminAdvanceFigures', {}, false).catch(() => null), run('adminDeposits', {}, false).catch(() => null), loadExtras().then((x) => x.alerts, () => null)]);
+  // Full admins: money paid ahead and the bank lines not linked to a member (the number on "Check the bank statement"). 2.32.0:
+  // payouts with no proof after 7 days are in To do > Check these (Family payment proof); the families to pay are counted from
+  // the To do lists (approved requests), read now if they were not read yet.
+  if (full()) [adv, dep] = await Promise.all([run('adminAdvanceFigures', {}, false).catch(() => null), run('adminDeposits', {}, false).catch(() => null), S.todo ? null : loadTodo().catch(() => null)]);
+  const toPay = toPayCount(S.todo);
   const oweOf = (c) => (fig[c.id] || {}).owe || [];
   // Every open contribution a member still owes, oldest first (what their money pays first).
   const msOf = (v) => (v && v.toMillis ? v.toMillis() : v ? Date.parse(v) || 0 : 0);
@@ -129,7 +134,7 @@ export async function callsView() {
   const card = (c) => callCard(c, adv && adv.calls.find((z) => z.id === c.id), oweOf(c), (fig[c.id] || {}).liable || 0);
   const open = calls.filter((c) => c.open), closed = calls.filter((c) => !c.open);
   view(`<section><h1>Money</h1>
-    ${onwardBox(al)}
+    <div class="today fin"><button type="button" data-go="topay"><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-candle"/></svg></span><span class="tl">Families to pay<small>${toPay ? 'Approved support: fill in, approve, pay, add the proof' : 'No family is waiting to be paid'}</small></span>${toPay ? `<span class="badge">${toPay}</span>` : ''}</button></div>
     <h2 class="sec">Contributions open now</h2>
     ${open.length ? open.map(card).join('') : `<p class="muted">No contribution is open now. One opens when a support request is approved.</p>`}
     <h2 class="sec fin">Money work</h2><div class="grid one fin">
@@ -138,13 +143,9 @@ export async function callsView() {
       ${tile('reconcile', 'i-bank', 'Check the bank statement', dep && dep.open ? dep.open.length : 0)}</div>
     ${adv ? aheadCard(adv) : ''}
     ${adv ? todayLine(adv) : ''}
-    ${closed.length ? `<h2 class="sec">Closed contributions <small>${closed.length}</small></h2>${closed.map(card).join('')}` : ''}</section>`);
+    ${closed.length ? `<details class="acc grp" id="closedcalls"><summary><span>Closed contributions <span class="accn">· ${closed.length}</span></span></summary>${closed.map(card).join('')}</details>` : ''}</section>`);
   S.cur = 'calls';
-  $('app').querySelectorAll('[data-rqall]').forEach((b) => { b.onclick = () => {
-    const c = calls.find((x) => x.id === b.dataset.rqall); if (!c) return;
-    remindQueue(oweOf(c).filter((e) => !(c.reminded || {})[e.bp]), (e) => callRemindMsg(c, e, owesAll(e)),
-      (e) => run('adminMarkReminded', { callId: c.id, bp: e.bp }, false).catch(() => {}));
-  }; });
+  // 2.32.0: no "Remind all" here: "Remind today ›" opens To do > Remind today (day 3 or 4); each "Still to pay" row keeps its Remind.
   $('app').querySelectorAll('[data-callcsv]').forEach((b) => { b.onclick = () => { const c = calls.find((x) => x.id === b.dataset.callcsv); if (c) downloadCsv(`${c.id} still to pay`, ROSTER_HEAD, rosterRows(oweOf(c))); }; });
 }
 export async function logView() {

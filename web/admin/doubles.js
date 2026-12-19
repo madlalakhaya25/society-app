@@ -55,7 +55,7 @@ export function dblCard(x, i) {
 /** Claude's note on a pair (adminRobotDoubleNote): advice only, the admin still opens both proofs and decides. */
 function robotNoteHtml(n) {
   if (!n || !n.text) return '';
-  return `<div class="msg warn robotnote"><p><b>Robot's note (advice only):</b> ${esc(n.text)}</p><p class="muted">${esc(VERDICT[n.verdict] || VERDICT.unsure)}. You decide.</p></div>`;
+  return `<div class="msg warn robotnote"><p><b>Claude's note (advice only):</b> ${esc(n.text)}</p><p class="muted">${esc(VERDICT[n.verdict] || VERDICT.unsure)}. You decide.</p></div>`;
 }
 
 /** What rejecting the waiting payment p does, for the question before it is rejected. */

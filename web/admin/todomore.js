@@ -2,10 +2,12 @@
 // 2.26.0 (the owner's list of 19 Dec 2026): the four new To do lists and the member page's new parts. Full admins only.
 //   Remind today            members who still owe on day 3 or 4 of a contribution: each Remind opens WhatsApp with the message
 //                           (shell.js callRemindMsg) and ticks it (adminMarkReminded); "Remind all" goes through them one by one
-//   Extra time to confirm   extra days on one contribution, asked by a full admin; a DIFFERENT full admin confirms or refuses
-//   Payer links to confirm  the robot's suggestions for the payer register; one full admin confirms or rejects each
-//   Flags to look at        the robot's fraud flags; "Looked at: fine" (with a note) or keep it
-// The robot only suggests; everything here is a person's decision, and the server checks each one again.
+//   Extra days to confirm   extra days on one contribution, asked by a full admin; a DIFFERENT full admin confirms or refuses
+//   Who pays for whom       Claude's suggestions for the payer register; one full admin confirms or rejects each
+//   Warnings from Claude    linked accounts, paid late twice (60 days), a death soon after a hold; "Looked at: fine" (with a
+//                           note) or keep it open
+// 2.32.0: the first two are parts of To do > Second admin needed, the warnings of To do > Check these (todo.js).
+// Claude only suggests; everything here is a person's decision, and the server checks each one again.
 import { esc, R, fmtWhen, wa } from './format.js';
 import { S, $, full, sp } from './state.js';
 import { run, toast, loadExtras, callRemindMsg, empty } from './shell.js';
@@ -62,13 +64,13 @@ export function moreWire(box, tab) {
     const i = Number(b.dataset.flag), f = m.flags[i]; if (!f) return;
     const note = ($('fl-n' + i) && $('fl-n' + i).value.trim()) || '';
     if (b.dataset.st === 'fine' && note.length < 3) { toast('Write a short note: why it is fine.'); if ($('fl-n' + i)) $('fl-n' + i).focus(); return; }
-    run('adminFlagReview', { key: f.key, status: b.dataset.st, note }, 'Saving…').then(() => { toast(b.dataset.st === 'fine' ? 'Saved: looked at, fine.' : 'Kept to watch.'); again(); }, (e) => toast(e.message, 'err'));
+    run('adminFlagReview', { key: f.key, status: b.dataset.st, note }, 'Saving…').then(() => { toast(b.dataset.st === 'fine' ? 'Saved: looked at, fine.' : 'Kept open.'); again(); }, (e) => toast(e.message, 'err'));
   }; });
 }
 
-/* ---------- the member page (full admins): Paid by, flags, extra time ---------- */
+/* ---------- the member page (full admins): Paid by, Claude's warnings, extra time ---------- */
 
-/** The member page's new parts: "Paid by" (the payer register), the member's flags and extra time on an open contribution. */
+/** The member page's new parts: "Paid by" (the payer register), Claude's warnings about the member and extra time on an open contribution. */
 export async function memberMore(bp, m, box) {
   if (!full() || !box) return;
   const [payers, flags, asks, calls] = await Promise.all([
@@ -81,12 +83,12 @@ export async function memberMore(bp, m, box) {
   const set = (asks && asks.settings) || { on: true, maxDays: 3 }, mine = (asks && asks.asks) || [];
   const given = Object.entries(m.extra || {});
   box.innerHTML = `<h2 class="sec">Paid by</h2><div class="card">${paidBy.length ? paidBy.map((p) => `<div class="urow"><span><b>${esc(p.id)}</b> · ${esc(p.label)}<br><span class="muted">Pays for ${esc(p.pays.join(', '))}${p.recent.length ? ` · last: ${esc(p.recent.map((x) => `${x.no} ${R(x.amount)}`).join(', '))}` : ''}</span></span></div>`).join('') : '<p class="muted">No payer in the register yet.</p>'}
-      ${waitingLinks.length ? `<p class="muted">${waitingLinks.length} payer ${waitingLinks.length === 1 ? 'link waits' : 'links wait'} in To do (Payer links to confirm).</p>` : ''}<button class="btn alt" type="button" data-go="payers">Payers</button></div>
-    ${fl.length ? `<h2 class="sec">Flags (${fl.filter((f) => f.status !== 'fine').length})</h2><div class="card">${fl.map((f) => `<p>${f.kind === 'late' && f.status !== 'fine' ? '<span class="pill">Watch</span> ' : ''}${esc(flagLine(f, bp))}<br><span class="muted">${esc(flagSaid(f))}</span></p>`).join('')}<p class="muted">Admins only. Look at them in To do (Flags to look at).</p></div>` : ''}
+      ${waitingLinks.length ? `<p class="muted">${waitingLinks.length} payer ${waitingLinks.length === 1 ? 'link waits' : 'links wait'} in To do (Second admin needed, Who pays for whom).</p>` : ''}<button class="btn alt" type="button" data-go="payers">Payers</button></div>
+    ${fl.length ? `<h2 class="sec">Warnings from Claude (${fl.filter((f) => f.status !== 'fine').length})</h2><div class="card">${fl.map((f) => `<p>${esc(flagLine(f, bp))}<br><span class="muted">${esc(flagSaid(f))}</span></p>`).join('')}<p class="muted">Admins only. Look at them in To do (Check these).</p></div>` : ''}
     <details class="card fold"><summary><h2>Extra time${given.length ? ` <span class="muted">· ${given.length}</span>` : ''}</h2></summary>
       ${given.map(([id, x]) => `<p class="msg ok">${esc(id)}: no hold until ${esc(fmtWhen(x.until))} (${x.days} ${x.days === 1 ? 'day' : 'days'}, ${esc(x.reason || '')}; asked by ${esc(x.askedBy || '')}, given by ${esc(x.givenBy || '')}).</p>`).join('')}
       ${mine.filter((a) => a.status === 'asked').map((a) => `<p class="msg warn">${esc(a.callId)}: ${a.days} extra ${a.days === 1 ? 'day' : 'days'} waiting for a second admin (asked by ${esc(a.askedBy)}).</p>`).join('')}
-      ${!set.on ? '<p class="muted">Extra time is switched off (a super admin can switch it on in Repair tools).</p>'
+      ${!set.on ? '<p class="muted">Extra time is switched off (a super admin can switch it on in More, Society settings).</p>'
         : owe.length && !m.onHold ? `<p class="muted">Give extra days to pay one open contribution, before its due time, once per contribution. At most ${set.maxDays} ${set.maxDays === 1 ? 'day' : 'days'}. A different full admin confirms it. No hold for it until the new time; after that the normal hold applies.</p>
           <label for="xt-c">Contribution</label><select id="xt-c">${owe.map((c) => `<option value="${esc(c.id)}">${esc(c.id)} · due ${esc(fmtWhen(c.due))}</option>`).join('')}</select>
           <label for="xt-d">Extra days</label><select id="xt-d">${Array.from({ length: set.maxDays }, (_, i) => `<option value="${i + 1}">${i + 1}</option>`).join('')}</select>
@@ -95,6 +97,6 @@ export async function memberMore(bp, m, box) {
     </details>`;
   const go = $('xt-go');
   if (go) go.onclick = () => run('adminExtraTime', { op: 'ask', bp, callId: $('xt-c').value, days: Number($('xt-d').value), reason: $('xt-r').value }, 'Saving…')
-    .then((r) => { toast(`Asked: a different full admin confirms it in To do (Extra time to confirm). No hold until ${fmtWhen(r.until)} once confirmed.`); memberMore(bp, m, box); }, (e) => toast(e.message, 'err'));
+    .then((r) => { toast(`Asked: a different full admin confirms it in To do (Second admin needed). No hold until ${fmtWhen(r.until)} once confirmed.`); memberMore(bp, m, box); }, (e) => toast(e.message, 'err'));
 }
 

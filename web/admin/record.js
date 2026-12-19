@@ -9,7 +9,7 @@ import { planFor, defaultItems, planLines, quickAmounts, ROUND } from './plan.js
 let seq = 0;
 // Each line of where the money goes gets a drawn icon (theme.css .il): paid, part paid, not paid, kept ahead, to the fund.
 const MARK = { ok: 'yes', part: 'wait', no: 'no', ahead: 'ahead', fund: 'fund' };
-const itemName = (it) => (it === 'REG' ? 'Registration fee' : 'Contribution ' + it);
+const itemName = (it) => (it === 'REG' ? 'Joining fee' : 'Contribution ' + it);
 
 /** The plan lines as a list (the confirm card uses the same). */
 export function planHtml(plan, levy, closedIds) {
@@ -60,7 +60,7 @@ export async function recordForm(box, { bp, askBp, fixed, shared, prefill, save,
 
   const owedText = () => {
     const tot = info.owed.reduce((t, o) => t + o.amount, 0);
-    const list = info.owed.map((o) => `<span class="nw">${esc(o.no === 'REG' ? 'registration' : o.no)} ${R(o.amount)}</span>${o.part ? ` (${R(o.part)} already paid)` : ''}`).join(' · ');
+    const list = info.owed.map((o) => `<span class="nw">${esc(o.no === 'REG' ? 'joining fee' : o.no)} ${R(o.amount)}</span>${o.part ? ` (${R(o.part)} already paid)` : ''}`).join(' · ');
     const wait = info.waiting.length ? `<br><span class="muted">Waiting for a check: ${info.waiting.map((w) => `${esc(w.no)} ${R(w.amount)}`).join(', ')}</span>` : '';
     return `<p class="rec-owe"><b>${esc(info.bp)} · ${esc(info.name)}</b><br>${tot ? `Owes <b>${R(tot)}</b>: ${list}` : 'Owes nothing right now.'}${info.credit ? ` · Credit ${R(info.credit)}` : ''}${wait}</p>`;
   };

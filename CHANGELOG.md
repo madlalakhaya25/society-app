@@ -2,6 +2,39 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.32.0] - 2026-12-19
+
+**The admin site cleanup** (approved by the owner on 19 December 2026). The admin site has fewer screens and shorter pages: To do has 8 groups instead of 15 rows, the families to pay are at the top of Money, a payment card shows what is needed to decide it first, a member's page starts with what they owe, and This week, Insights and the workload of each admin are one page. Only the layout, grouping and words change. Every two-admin step, every tap-twice button, Slide to confirm, the rules, holds, the waiting period, the R15,000 limit and the WhatsApp messages are the same. No server change.
+
+**For the owner, after this is live:**
+- **Nothing has to be run.** Old links, notifications and the phone's Back button open the new place of each screen.
+- **Three one-off buttons are gone** (each ran once, as the activity log shows): **Past holds**, **Payer register backfill** and **Money added as credit**. Their server actions stay for one more release, then go. **Add the earlier money to the ledger** stays in More > Money ledger.
+- **Credit history** (from 2.30.0) is now in More > Repair tools > **Advanced**. If it has not been run yet, run it there once.
+- **This week** is for every full admin (it was Insights, the owner's page). The extra numbers from Insights (sign-ins, members, screens, problems on the site) are under **More numbers** at the bottom of This week, for the owner only, as before.
+- No member-facing text changed, so there are no new translations.
+
+### Members
+- Nothing changes for members.
+
+### Admins
+- **To do: 8 groups.** Payments to check (with **Payments recorded twice**, Claude's copies, at the end), Family changes, Support requests (with **Phone the family** first), **Second admin needed** (fixes and undos, money paid ahead, cellphone changes, extra days to confirm, who pays for whom; each part says who asked), Possible doubles, **Check these** (warnings from Claude and family payment proof, with a button to the payer register), **Sign-in links to send** and Remind today. Empty groups are not shown. What one admin asked is not counted for them: a different full admin decides it.
+- **The first screen** starts with the money check line and one line about the open contribution, for example "R75 · L-0007 · 12 still owe · Remind today ›". The button reads "Start with the next one (7 waiting)".
+- **Support requests** has only the ones to check: pending, disputed and names that do not match. Approved requests are now **Families to pay**, the first row on **Money**, with its number on the Money button. The last paid and rejected ones are in a **Finished** fold at the bottom of Families to pay.
+- **A payment card, in phone order:** who and how much, the proof, one line from Claude (with red lines where it differs), warnings only when there are any, then Reject and Slide to confirm. The payment number, when it was sent, from whom, the plan, the slip readout, Fix the amount and Add proof are in **Details** under the buttons.
+- **A member's page** starts with what they owe: "Owes R75 now (L-0007, due Tue, 26 Nov)", "Owes R140 now (joining fee, L-0007)" or "All paid", with "· R75 waiting for a check" when a payment is not checked yet (full admins). Then the WhatsApp button, the facts, Record a payment, Payments, the family list (Add people now also offers to let the member add them), support requests and holds. The rest is in one **More** fold: credit history, credit, ID, edit details, **Help them sign in** (**Send sign-in link**), the privacy record, report a death, removed people, Mark as left (still tap twice) and Bring back. The super admin fold stays last.
+- **Money:** Families to pay, then the open contributions. Each shows **Remind today ›** and **Share with the members' group**; **See who still owes** keeps the remind links; Download for Excel, the progress picture and **Close this contribution** (still tap twice) are under **More**. Closed contributions are in one fold at the bottom.
+- **This week** (More > Super admin, full admins): the summary first, with **Share on WhatsApp** and **Copy**, then money in, open contributions, Claude's warnings and the admins' work.
+- **Society settings** (super admins): the start of the waiting period and extra time on one page (was More > Waiting period, and extra time in Repair tools).
+- **More** has four groups: Help and records; My settings (with **Open Admin in Chrome** on Samsung phones); For members; Super admin (Admins and PINs, Privacy and rules, Society settings, This week, Repair tools). **Repair tools** keeps Rebuild the member list, Check unpaid now and Part payments, with Credit history under Advanced.
+- **New words:** Claude (never "the robot"), super admin, joining fee, Who pays for whom, Check these, Paid late twice (60 days), Support was on hold (was Hold clash), Names do not match (was Name hold), Money paid ahead (was Credit changes), Extra days to confirm, Contribution (was contribution call), Payments recorded twice (was Undo the robot's copies).
+
+### Notes
+- Admin site only (`web/admin`); no server, rule or money change. `adminnav.js`: `TODO_ROWS` is 8 groups, `TODO_PARTS` the old lists as parts of a group, `partsOf`, `todoTab` (an old list name opens its group at that part), `toPayCount`; `moved()` takes the asked tab and sends week, errors, usage and thisweek to This week (full admins) and waiting to Society settings (super admins). The support-request count is the union of open and phone requests by number. Money paid ahead asked by this admin is not counted for them (as cells and fixes already were).
+- `todo.js`: group pages (`#todopre`, `#todolist`, `#todopost`, a part per heading `#part-…`), `toPayView` (Families to pay, nav group Money), `reopenRequests`, the open-contribution line (`loadOpenCalls`, cached 2 minutes). `todoitems.js`: payment card order, `slipLineHtml`. `owes.js` (new): `owesLine` from `adminOwed`. `super.js`: `societyView`; `payers.js`: `extraTimeHtml`/`extraTimeWire`, the backfill UI removed. `more.js`: `moreNumbersHtml` (was `usageView`), the "Money added as credit" fold removed. `pictures.js`: Past holds and extra time removed, Credit history under Advanced. `week.js`: the summary first, More numbers for the owner (adminInsights stays owner-only on the server).
+- Server-shared files (`reconcile.js`, `parts.js`, `money.js` and the others kept identical to the server) are unchanged, so a few server messages still say "registration fee"; they change with the next server release.
+- The admin site's saved copy is renewed (admin v55).
+- Tests: tests/unit/owes.test.mjs (new); adminnav and robotread updated. Screens: topay, thisweek and society added, the member page's More fold, This week's More numbers; nav.cjs uses the new group and part names. The admin walk-through opens This week instead of Insights.
+
 ## [2.31.0] - 2026-12-19
 
 **The checks and controls release** (approved by the owner on 19 December 2026). Every night the app now checks that its money records agree with each other and tells full admins what does not. The money ledger and the activity log can only ever be added to, by a rule in the database itself. The final payment to a family is never more than the money seen in the bank. Risky fixes and undos need a second full admin. Claude must give a reason from a fixed list for a bank line it saves without a payment. Who is supported, holds, the waiting period, the R15,000 limit and what members see are the same.
