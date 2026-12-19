@@ -39,8 +39,32 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 - New collections: `payers`, `payerLinks`, `flags`, `extraTime`. New fields: `members.extra`, `payments.payerCheck`, `societies.extraTime`. All read through admin actions only (members see their own `extra` as `{ until, days }` only); docs/DATA_MODEL.md has them.
 - `rules.holdsDue` uses `rules.memberDue` (the member's own due time with extra time); `rules.requestReview` adds the death-soon warning (`rules.deathSoonAfterHold`, 14 days, never when a hold already stops it).
 - New server actions: `adminPayers`, `adminPayerSuggest` (Claude may use both), `adminPayerBackfill`, `adminPayerDecide`, `adminPayerSave`, `adminFlags`, `adminFlagReview`, `adminExtraTime`, `adminSetExtraTime`, `adminTodoMore`, `adminThisWeek` (Claude cannot use these). The weekly numbers are worked out when the page opens; the flags every night in the daily check.
-- Both sites' saved copies are renewed (admin v47, member v47).
+- Both sites' saved copies are renewed (admin v48, member v47).
 - Tests: tests/unit/payers.test.mjs, flags.test.mjs, remind.test.mjs, extratime.test.mjs, week.test.mjs, and robot.test.mjs (Claude refused the new actions it may not use).
+
+## [2.25.0] - 2026-12-19
+
+**"Is checking" now shows whether the admin is really checking, or opened the payment and left.** The owner asked for this on 19 December 2026. Until now an admin who opened a payment to decide it held it for 10 minutes, even after closing the app or locking the phone, and the others could not tell whether that admin was working or gone. Now the admin site says "still checking" once a minute while the payment is open on a screen that is showing, and the claim ends 3 minutes after the last time it did. The two-admin rules, the holds, the R15,000 limit and the owner's take-over (with a reason) do not change, and the server still decides who may confirm or reject, with its own clock.
+
+### Admins
+- **What the others see**, on the To do row (laptop) and on the payment card:
+  - Checking now: "Ntombi is checking now (active 20 s ago)". Confirm and Reject stay hidden, as before.
+  - Opened but not active: "Ntombi opened this 6 min ago but has not been active for 2 min. Free in 1 min."
+  - Free: nothing is shown, and opening it (or Reject and the slide) just works, as before.
+  - A payment opened on an admin site from before this release (not reloaded yet) still reads "… is checking this (opened 3 min ago). You can take it over in 7 min." and lasts 10 minutes.
+- These words are brought up to date every 30 seconds while To do is open.
+- **When a claim ends.** The admin site sends "still checking" once a minute while that admin has the payment open and the page is showing. It stops when the admin moves to another payment, leaves Payments to check, decides it, or the page is hidden (the app closed, the phone locked, another tab). Moving on or leaving gives the payment back at once, as before; otherwise it is free 3 minutes after the last "still checking". It also stops 10 minutes after the admin last touched, typed or scrolled, so a laptop left open on a payment does not hold it for ever.
+- **Coming back.** An admin who comes back after their claim ended and another admin took it is told "Admin B is checking this now. Pick a different one." Their site never takes it back.
+- Confirm and Reject refused by the server say the same: "Ntombi is checking this payment now (active 20 s ago). Ask them, or pick a different one." or "Ntombi opened this payment 6 min ago but has not been active for 2 min. Wait 1 min: then you can take it over."
+- **Activity log:** taking a payment whose admin was not active reads "P-0601 BP-0103 from Ntombi (the other admin was not active)". A claim with no "still checking" (an older admin site) reads "(their 10 minutes had run out)", as before. "Still checking" itself is never logged. The owner's early take-over reads as before.
+
+### Notes
+- Only payments have a claim: support requests and Possible doubles do not use it, so they did not change.
+- New `claim.js`, the same file on the server and the admin site (tests/unit/copies.test.mjs): `CLAIM_MIN = 10` (a claim with no heartbeat, and how long after the last touch heartbeats go on), `CLAIM_IDLE_MIN = 3` (free this long after the last heartbeat), `CLAIM_ACTIVE_SEC = 120` ("checking now" while the last heartbeat is less than 2 minutes old), `claimEnd` / `claimState` (use `seen` when there is one), `claimLook` (the words) and `claimBlock`. rules.js takes them from there.
+- `payments.checking` gains `seen` (the server's time of the last heartbeat); `until` is seen + 3 minutes. `adminChecking` takes `live: true` (this admin site sends heartbeats: the claim starts with `seen`) and `beat: true` (only the holder's counts; it never makes or takes a claim: `{ free: true }` when nobody holds it, `{ by, …, lost: true, text }` when another admin does).
+- One heartbeat a minute for the one open card. Between the once-a-minute reads of To do, only the payments to check are read again, and only when another admin holds one of them.
+- The admin site's saved copy is renewed (admin v47). docs/DATA_MODEL.md: `payments.checking.seen`.
+- Tests: tests/unit/activecheck.test.mjs (a heartbeat extends the claim; none for 3 minutes frees it; a claim without `seen` lasts 10 minutes; the active, idle, free and older words; only the holder's heartbeat counts; after an idle take-over the first admin's heartbeat does not take it back and says who is checking it; the log lines) and tests/int/onedecision.test.mjs (the heartbeat, the idle take-over and its log line, through the real server).
 
 ## [2.24.0] - 2026-12-16
 

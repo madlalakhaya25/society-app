@@ -10,6 +10,7 @@ import { SOCIETY_NAME } from './config.js';
 import { readProof, compare, slipNote } from './proofread.js';
 import { robotPayLine, robotPayDiffs, robotReqFill, robotIdLine, robotReqDiffs, idHashFor, nameCheckLines, nameHoldView, keptText } from './robotread.js';
 import { holdsList, CLASH_TOP } from './holds.js';
+import { claimState, claimLook, msOf, CLAIM_MIN } from './claim.js';
 import { nameWords } from './names.js';
 import { waitOn, newbornNoWait, WAIT_DAYS, NEWBORN_DAYS, MAX_NEW } from './waiting.js';
 import { planHtml, sourceText } from './record.js';
@@ -177,7 +178,7 @@ export function payCard(x, i) {
     <p class="muted pgrey">${esc(x.no)} · ${esc(x.bp)}${!x.plan && x.from && x.from !== x.member ? ' · From ' + esc(x.from) : ''} · Sent ${esc(sentWhen(x))}</p>
     ${x.seenOnStatement ? `<p class="onbank iline yes">In the bank: seen on the statement ${esc(fmtDate(x.seenOnStatement.from))} to ${esc(fmtDate(x.seenOnStatement.to))}${x.seenOnStatement.by ? ` (checked by ${esc(x.seenOnStatement.by)})` : ''}${x.seenOnStatement.robot ? '. Matched by Claude: open the proof and check it yourself before confirming.' : ''}</p>` : ''}
     <div id="pw${i}">${payWarn(x)}</div>
-    ${checkingNow(x) ? `<p class="msg chk">${esc(x.checking.by)} is checking this (opened ${esc(ago(x.checking.at))}). You can take it over in ${esc(minsLeft(x.checking))} min.</p>` : ''}
+    ${checkingNow(x) ? `<p class="msg chk" data-chk="${esc(x.no)}">${esc(claimNow(x).line)}</p>` : ''}
     ${heldNow(x) ? `<p class="msg warn stop">Held: it may be the same money as ${esc(heldNow(x).join(', '))}. Decide on the Doubles page first.</p>` : ''}
     ${robotPayHtml(x)}
     ${payerCheckLine(x.payerCheck)}
@@ -219,29 +220,79 @@ export async function takeOver(i) {
   claimFor(x, { takeOver: true, reason: why });
 }
 /**
- * Claim a payment for this admin (adminChecking, 10 minutes). Another admin holding it: the card shows who and the controls hide.
+ * Claim a payment for this admin (adminChecking). Another admin holding it: the card shows who and the controls hide.
  * Resolves to true when it is this admin's. A failed call does not stop the admin: the server checks again on Confirm.
+ * 2.25.0: the claim says this admin site sends heartbeats (live), and the heartbeat starts (beatStart).
  */
 export async function claimFor(x, extra = {}) {
   if (!x || !full()) return false;
   try {
-    const r = await run('adminChecking', { no: x.no, ...extra }, extra.takeOver ? 'Taking it over…' : false);
+    const r = await run('adminChecking', { no: x.no, live: true, ...extra }, extra.takeOver ? 'Taking it over…' : false);
     if (r && r.by) {
-      x.checking = { by: r.by, email: '(another admin)', at: r.at, until: r.until }; delete (S.mine || {})[x.no];
-      toast(`${r.by} is checking ${x.no} (opened ${ago(r.at)}). Pick a different one, or wait ${minsLeft(x.checking)} min.`);
+      x.checking = { by: r.by, email: '(another admin)', at: r.at, until: r.until, seen: r.seen || null }; delete (S.mine || {})[x.no];
+      const line = claimNow(x).line || `${r.by} is checking it`;
+      toast(`${x.no}: ${/[.!?]$/.test(line) ? line : line + '.'} Pick a different one.`);
       if ($('todolist')) renderTodo();
       return false;
     }
-    if (r && r.mine) { (S.mine = S.mine || {})[x.no] = new Date(r.until).getTime(); x.checking = { by: S.me.name || 'You', email: S.me.email, at: new Date(), until: r.until }; if (r.tookOver) { toast(`${x.no} is yours now.`); if ($('todolist')) renderTodo(); } }
+    if (r && r.mine) {
+      (S.mine = S.mine || {})[x.no] = msOf(r.until); x.checking = { by: S.me.name || 'You', email: S.me.email, at: new Date(), until: r.until, seen: r.seen || null };
+      beatStart(x.no);
+      if (r.tookOver) { toast(`${x.no} is yours now.`); if ($('todolist')) renderTodo(); }
+    }
     return true;
   } catch (e) { if (extra.takeOver) toast(e.message, 'err'); return !extra.takeOver; }
 }
-/** Give back this admin's claim (moving to another payment on a laptop). */
+/** Give back this admin's claim (moving to another payment, or leaving the list): the other admins can take it at once. */
 export function releaseClaim(no) {
+  if (no && B.no === no) beatStop();
   if (!no || !(S.mine || {})[no]) return;
   delete S.mine[no];
   run('adminChecking', { no, release: true }, false).catch(() => {});
 }
+/*
+ * Still checking (2.25.0, the owner, 19 December 2026): while this admin has a payment they hold open, and the page is showing
+ * (document.visibilityState 'visible'), the site tells the server once a minute (adminChecking with beat). The server then keeps
+ * the claim for 3 more minutes (claim.js CLAIM_IDLE_MIN), and the other admins read "checking now". The heartbeat stops when the
+ * card is closed or the admin opens another payment (releaseClaim, which also gives it back), when they decide it (beatStop),
+ * and while the page is hidden (the app closed, the phone locked, another tab): then the claim is free 3 minutes later. It also
+ * stops 10 minutes (CLAIM_MIN) after the admin last touched, typed or scrolled, so a laptop left open does not keep a payment.
+ * One call a minute for the one open card; nothing is logged.
+ */
+const BEAT_MS = 60e3;
+const B = { no: '', t: 0 };
+let usedAt = Date.now();
+for (const ev of ['pointerdown', 'keydown', 'wheel', 'scroll', 'touchstart']) addEventListener(ev, () => { usedAt = Date.now(); }, { capture: true, passive: true });
+/** The payment this admin's site is sending heartbeats for, or ''. */
+export const beating = () => B.no;
+export function beatStart(no) {
+  if (!no || (B.no === no && B.t)) return;
+  beatStop(); B.no = no; B.t = setInterval(beat, BEAT_MS);
+}
+export function beatStop() { clearInterval(B.t); B.t = 0; B.no = ''; }
+async function beat() {
+  const no = B.no;
+  if (!no || document.visibilityState !== 'visible' || Date.now() - usedAt > CLAIM_MIN * 60e3) return;
+  const x = ((S.todo && S.todo.payments) || []).find((p) => p.no === no);
+  if (!x) { beatStop(); return; } // decided (here or by another admin): nothing to hold
+  let r;
+  try { r = await run('adminChecking', { no, beat: true }, false); } catch (e) { return; } // no connection: try again next minute
+  if (B.no !== no) return; // the admin moved on meanwhile
+  if (r && r.mine) { (S.mine = S.mine || {})[no] = msOf(r.until); x.checking = { ...(x.checking || {}), seen: r.seen, until: r.until }; return; }
+  beatStop(); delete (S.mine || {})[no];
+  if (r && r.free) { claimFor(x); return; } // nobody holds it: it is this admin's again, as when it is opened
+  if (r && r.by) {
+    // Another admin took it after this admin's claim ended: it stays theirs, and this admin is told.
+    x.checking = { by: r.by, email: '(another admin)', at: r.at, until: r.until, seen: r.seen || null };
+    toast(`${no}: ${r.text || `${r.by} is checking this now.`} Pick a different one.`);
+    if ($('todolist')) renderTodo();
+  }
+}
+// Back on the page (the phone unlocked, the tab shown again): say so at once, then once a minute again.
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible' || !B.no) return;
+  clearInterval(B.t); B.t = setInterval(beat, BEAT_MS); beat();
+});
 /** "Read the proof": what the proof itself says, next to the payment (proofread.js). Only a help for the admin. */
 function readoutHtml(x) {
   if (x.read.error) return `<p class="muted">${esc(x.read.error)}</p>`;
@@ -807,16 +858,24 @@ export function fileForUpload(f) {
 }
 /** Which payments other admins are checking now (to notice a change). */
 export const checkingMarks = () => S.todo.payments.filter(checkingNow).map((x) => x.no + ':' + x.checking.by).join(',');
-const msOf = (v) => (v && v.toMillis ? v.toMillis() : v ? new Date(v).getTime() : 0);
-/** When a claim ends: its stored end, or 10 minutes after it was made (the server's rule, rules.claimEnd). */
-const claimEnd = (c) => msOf(c.until) || msOf(c.at) + 10 * 60e3;
-const minsLeft = (c) => Math.max(1, Math.ceil((claimEnd(c) - Date.now()) / 60e3));
-/** Another admin holds this payment: they opened it and their 10 minutes have not run out. */
+/** Another admin's claim as the admins read it now (claim.js): "Ntombi is checking now (active 20 s ago)", or idle, or opened. */
+export const claimNow = (x) => claimLook(x && x.checking, S.me && S.me.email);
+/**
+ * The claim words on screen again (every 30 seconds while To do is open, todo.js), without drawing the list again: the row chip
+ * and the card line of each payment another admin holds. Drawing again is only needed when one becomes free (checkingMarks).
+ */
+export function paintClaims() {
+  document.querySelectorAll('[data-chk]').forEach((el) => {
+    const x = (S.todo.payments || []).find((p) => p.no === el.dataset.chk), k = claimNow(x);
+    const t = el.classList.contains('chip') ? k.chip : k.line;
+    if (t && el.textContent !== t) el.textContent = t;
+  });
+}
+/** Another admin holds this payment: they opened it and their claim has not ended (claim.js: heartbeats, or 10 minutes). */
 export function checkingNow(x) {
   const c = x && x.checking; if (!c || !c.by) return false;
-  return c.email !== S.me.email && Date.now() < claimEnd(c);
+  return claimState(c, S.me.email) === 'other';
 }
-export function ago(v) { const t = v && v.toMillis ? v.toMillis() : new Date(v).getTime(), m = Math.max(0, Math.round((Date.now() - t) / 60e3)); return m < 1 ? 'just now' : `${m} min ago`; }
 export async function openFile(path) {
   // Opening a payment's proof on To do claims it (app.js: phoneClaim; on a laptop the payment shown is claimed already).
   try {
