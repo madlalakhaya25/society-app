@@ -7,7 +7,7 @@ import { popiaView } from './app.js';
 import { $, S, sp, full } from './state.js';
 import { NAV_GROUP, toPayCount } from './adminnav.js';
 import { emptyState, loadingState } from './ui.js';
-import { flushUndo, todoCount, updateTitle, claimCheck } from './todo.js';
+import { flushUndo, todoCount, otherCount, updateTitle, claimCheck } from './todo.js';
 import { collectionEnded } from './parts.js';
 
 /* ---------- plumbing ---------- */
@@ -67,6 +67,9 @@ export function paintNavBadge() {
   // 2.32.0: the families to pay (approved support requests) are counted on the Money button, not in To do (full admins see it).
   const m = $('nb-calls'), p = full() ? toPayCount(S.todo) : 0;
   if (m) { m.textContent = p; m.classList.toggle('zero', !p); m.setAttribute('aria-label', p ? `${p} ${p === 1 ? 'family' : 'families'} to pay` : 'no family to pay'); }
+  // 2.35.0: Other tasks (Needs a second admin, Confirm with one tap) are counted on the More button, not in To do (full admins).
+  const o = $('nb-more'), k = full() ? otherCount() : 0;
+  if (o) { o.textContent = k > 99 ? '99+' : k; o.classList.toggle('zero', !k); o.setAttribute('aria-label', k ? `${k} other ${k === 1 ? 'task' : 'tasks'} waiting` : 'no other tasks waiting'); }
 }
 export function twoStep(b, fn) {
   if (b.dataset.armed) { delete b.dataset.armed; fn(b); return; }

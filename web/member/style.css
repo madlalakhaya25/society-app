@@ -157,6 +157,13 @@ a.btn{text-decoration:none}
   .tiles.other .tile:last-child{border-bottom:0}
   .tiles.other .tile .ts{font-size:var(--fs-small)}
 }
+/* 2.35.0, Home layout A, signed in: My family, Report a death, Help and My details are small tiles under the card (Pay across the
+   top only when nothing is owed; when something is owed, the card's button is Pay). */
+@media (max-width:899px){
+  body.in .tiles:not(.other) .tile:not(:first-child){min-height:96px;gap:var(--s2);padding:var(--s3) var(--s4)}
+  body.in .tiles:not(.other) .tile:not(:first-child) .tic{width:44px;height:44px}
+  body.in .tiles:not(.other) .tile:first-child{min-height:72px}
+}
 @media (max-width:359px){.tiles:not(.other) .tile:first-child .ti{font-size:18px}}
 .note .btn{margin-top:var(--s2)}
 .nudge{position:absolute;top:-8px;right:-4px;box-sizing:border-box;min-width:22px;height:22px;padding:0 8px;border-radius:11px;background:var(--gold2);color:var(--deep);font-size:14px;font-weight:800;line-height:1;display:inline-flex;align-items:center;justify-content:center;box-shadow:0 0 0 2px var(--card);animation:npop .4s ease-out}
@@ -175,18 +182,21 @@ body.in .only-out,body:not(.in) .only-in{display:none!important}
 /* The one status card on Home (2.11.0): what is owed, each item, one button; or a calm "all paid" card. */
 /* 2.14.0: "You owe" is a calm white card with a light-gold line (a muted blue line in Night sky), not an orange glow. */
 .owecard,.okcard{border-radius:var(--r-m);padding:16px;box-shadow:var(--shadow);margin:4px 0 16px}
-.owecard{border:2px solid var(--owe-line);background:var(--card)}
+/* 2.35.0, Home layout A: when money is owed, one big card: "You owe", the amount big, who it is for, the date, and a big Pay button */
+.owecard{border:2px solid var(--owe-line);background:var(--card);padding:20px}
 .owecard .big,.okcard .big{margin:0 0 8px;font-weight:800;line-height:1.2;color:var(--navy)}
-.owecard .big{font-size:var(--fs-h1)}
+.owecard .big{font-size:var(--fs-big);font-weight:700}
+.owecard .big .amt{display:block;margin-top:2px;font-size:calc(var(--fs-num) * 1.6);font-weight:800;line-height:1.05;font-variant-numeric:tabular-nums}
 .owecard .ln{display:flex;gap:12px;align-items:baseline;padding:8px 0;border-top:1px solid var(--card-line);font-size:var(--fs-big);line-height:1.4;color:var(--text)}
 .owecard .ln b{flex:0 0 auto;min-width:48px;color:var(--navy)}
 .owecard .ln span{min-width:0;overflow-wrap:anywhere}
-.owecard .btn{width:100%;min-height:52px;margin:12px 0 0}
+.owecard .btn{width:100%;min-height:60px;margin:16px 0 0;font-size:var(--fs-h2)}
 .owecard .sm{margin:12px 0 0;font-size:var(--fs-body);line-height:1.4;color:var(--muted)}
 .owecard .st-pay{border-top:0;padding-top:0}
 .okcard{border:2px solid var(--ok);background:linear-gradient(160deg,var(--ok-bg),var(--card));color:var(--ok)}
-.okcard .big{display:flex;gap:8px;align-items:flex-start;font-size:var(--fs-h2);color:var(--ok)}
-.okcard .big .i{width:26px;height:26px;margin-top:1px}
+/* 2.35.0: nothing owed: the calm status of layout B, in big words ("All paid." on its own line) */
+.okcard .big{display:flex;gap:12px;align-items:flex-start;font-size:var(--fs-h1);line-height:1.25;color:var(--ok)}
+.okcard .big .i{width:32px;height:32px;margin-top:2px;flex-shrink:0}
 .okcard p{margin:8px 0 0;font-size:var(--fs-body);line-height:1.4;color:var(--text)}
 .okcard .st-pay{margin-top:var(--s2)}
 .ar{display:flex;flex-wrap:nowrap;align-items:center;gap:12px;padding:12px;margin:8px 0;font-size:var(--fs-big);background:var(--card);border:1px solid var(--card-line);border-radius:var(--r-s)}
@@ -353,6 +363,9 @@ body.in .only-out,body:not(.in) .only-in{display:none!important}
   #v-home .tiles:not(.other) .tile{flex-direction:column;align-items:flex-start;min-height:190px;padding:24px}
   #v-home .tiles:not(.other) .tile .chev{display:none}
   #v-home .tiles.other .tile{min-height:88px}
+  body.in #v-home .tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
+  body.in #v-home .tiles:not(.other) .tile{min-height:120px}
+  body.in #v-home #tile-pay{grid-column:1/-1;flex-direction:row;align-items:center;min-height:96px}
   .tile{transition:border-color .12s,box-shadow .12s}
   .tile:hover{border-color:var(--gold);box-shadow:var(--shadow)}
   .copy{max-width:720px;margin-left:auto;margin-right:auto}
@@ -394,8 +407,19 @@ ul.plan li.yes::before{background:var(--ok)}ul.plan li.wait::before{background:v
 /* 2.33.0: Add to home screen sits under the tiles */
 #inst{margin:16px 0 0}
 /* 2.33.0: one thing owed is one line with its date and no amount (the amount is the big line) */
-.owecard .ln.one{display:block}
+.owecard .ln.one{display:block;border-top:0;padding:4px 0 0}
+.owecard .ln.one .when{display:block;color:var(--muted)}
+.owecard .ln.one .when::first-letter{text-transform:uppercase}
+.owecard .ln.one .sep{display:none}
 /* 2.33.0: the date on Pay is folded under "Paid today. Change"; the bank letter on Report a death too */
 #pay-datebox,#bank-fold{margin-top:8px}
+/* 2.35.0, Pay layout B: one step per screen with the progress bar of Report a death. Step 1: the amount big (said once), what it is
+   for, our bank details and the warning; step 2: how much, how and when; step 3: the proof. */
+.paybig .big{margin:4px 0;font-size:var(--fs-big);font-weight:700;line-height:1.2;color:var(--navy)}
+.paybig .big .amt{display:block;margin-top:2px;font-size:calc(var(--fs-num) * 1.6);font-weight:800;line-height:1.05;font-variant-numeric:tabular-nums}
+.oneowe.one{margin:0 0 8px;padding:0;border:0;background:none}
+#pay-s2>.step:first-child,#pay-s3>.step:first-child{margin-top:8px}
+.bankwarn{margin-top:12px}
+#pay-next1,#pay-next2,#b-pay{margin-top:16px}
 #rep-another{margin-top:16px}
 /* Bigger writing (My details): the rule is shared, in theme.css. */

@@ -94,6 +94,8 @@ export default {
   "What you are paying for": "Okukhokhelayo",
   "Total to pay": "Isamba sokukhokha",
   "Pay into this account": "Khokha kule akhawunti",
+  "Open your bank app, then come back here.": "Vula i-app yakho yasebhange, bese ubuyela lapha.",
+  "I have paid. Next": "Ngikhokhile. Okulandelayo",
   "Our bank account never changes.": "I-akhawunti yethu yasebhange ayiguquki.",
   "Never pay into any other account, even if someone sends you new details.": "Ungalokothi ukhokhe kunoma iyiphi enye i-akhawunti, noma umuntu ekuthumelela imininingwane emisha.",
   "Tell us you paid": "Sitshele ukuthi ukhokhile",

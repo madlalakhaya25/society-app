@@ -2,6 +2,35 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.35.0] - 2026-12-19
+
+**The owner's layouts** (four screens chosen from the mockups on 19 December 2026). Admin **To do** shows one next thing to do, the **payment card** puts the slip first and the buttons at the bottom, member **Home** says what is owed in one big card, and member **Pay** is one step per screen. Only the layout and a few words change. Who may approve what, every second-admin rule of 2.34.0, Slide to confirm and Reject, holds, the 72-hour gap, the waiting period, every amount (R75 exactly, nothing short counts as paid), the R15,000 limit and the bank warning are the same.
+
+**For the owner, after this is live:**
+- **Nothing has to be run.** Members and admins see the new pages the next time they open the app.
+- isiZulu, isiXhosa, Sesotho and Setswana for the two new member lines ("Open your bank app, then come back here." and "I have paid. Next") are drafts for a first-language speaker to read (the `translator` agent can prepare them for review).
+- **Needs a second admin** and **Confirm with one tap** are now under **More > Other tasks** (More shows how many are waiting). The server's messages to admins say so ("… waiting in More, Other tasks …").
+
+### Members
+- **Home, something owed:** one big card: "You owe **R75**" (the amount big), what it is for and when it is due, and a big **Pay R75 now** button. The Pay tile is not shown as well; My family, Report a death, Help and My details are smaller tiles under the card. The hold is still explained in full on Home, as in 2.33.0.
+- **Home, nothing owed:** a calm card, "All paid. Your family is supported." in big words (with the on-time line when there is one), and the Pay tile back at the top for Your payments and paying ahead.
+- **Pay, one step per screen** with a bar and "Step 1 of 3":
+  1. The amount, big and once, what it is for, then our bank account with Copy, "Open your bank app, then come back here." and **Our bank account never changes.** Button: **I have paid. Next**. Your payments stays under this step.
+  2. How much you paid (the quick amounts and the box, and where the money goes), the date (folded under **Paid today. Change**), and how you paid (EFT / app, Cash deposit, Cash to an admin). **Next** checks the amount, the date and how you paid first.
+  3. The proof (Take a photo, Choose from phone) and **Send proof of payment**, which checks everything again, as before.
+- **Back** (at the top, and the phone's Back button) goes to the step before, with what was typed kept; from step 1 it leaves Pay. The "Total to pay" bar is gone: the big amount at the top is the total.
+
+### Admins
+- **To do:** the money check line on top, then one **Next thing to do** card: the most urgent group (Payments to check first), how many are waiting ("The oldest is first."), the oldest one (for a payment: the member, BP number, amount and when it was sent) and one big **Start with the next one** button. Under it, **Also waiting**: one short row for each other group with something in it, and the open contribution lines. Last, one **Other tasks (n)** row when something waits there.
+- **More > Other tasks** (new page, first in More, with a count on the More button): **Needs a second admin** and **Confirm with one tap**, each opening its list as before. Back goes to Other tasks, then More. The next-list button at the end of a list stays within To do's groups or within Other tasks.
+- **Payment card:** under the name and amount (and a short line with the BP number and how they paid), the slip picture comes first and fills the space on a phone, then the slip reading and Claude's notes, and Reject and Slide to confirm sit at the bottom, within one thumb's reach. Details stays folded under it. Every action is the same (no new buttons), and so are all the second-admin rules: undoing a confirmed payment, paying more than banked, the day a person was asked, the start of the waiting period, moving a bank line and cellphone changes.
+
+### Notes
+- Admin site: `adminnav.js` (`OTHER_TASKS`, `isOther`, `mainRows`, `otherRows`; `nextList` stays within the same set; `othertasks` is under More), `todo.js` (`paintRows` with the next card and Also waiting, `nextPreview`, `otherTasksView`, `otherCount`), `todoitems.js` (`payCard`: `.pmain` with the picture, `.pact` with the buttons), `app.js` (More > Tasks > Other tasks), `shell.js` and `index.html` (the count on More), `style.css`, and the words in `super.js`, `todomore.js` and `payers.js`. The admin site's saved copy is renewed (admin v57).
+- Server: only the words of admin messages in `lib/fixes.js`, `admindoubles.js`, `admincells.js` and `extratime.js` (To do → More, Other tasks), and comments in `adminsuper.js` and `payout.js`. No rule changes. docs/DATA_MODEL.md updated.
+- Member site: `app.js` (`oweBig`, `homeCard`, `renderAcct` hides the Pay tile only while the card's Pay button is there, `renderPay`, `payGo` with a history entry per step and `popstate`, `payStep2Problem`), `index.html` (`#pay-s1`…`#pay-s3`, `#pay-bar`, `#pay-step`, `#pay-big`), `style.css`, and the four language files. The member site's saved copy is renewed (member v56).
+- Tests: tests/unit/layouts235.test.mjs (new: the three Pay steps and what is on each, Back between steps, step 2 checks what Send checks, SHORT_OK 0, the Home card and the Pay tile, the translations); adminnav (Other tasks, the next card, the payment card keeps every action), membercleanup, extratime, robotundo and secondadmin updated; integration fixes, waiting and asked updated for the new message words. Screens: a To do check (one next card, Other tasks as one row), a-othertasks, m-pay-2 and m-pay-3 added, m-pay-date on step 2, and the Home checks (no Pay tile while owing). The Back check covers Pay steps 3 → 2 → 1 → Home and More > Other tasks. The walk-throughs and the how-to video scripts tap through the Pay steps.
+
 ## [2.34.0] - 2026-12-19
 
 **Fewer second-admin steps** (the owner's trim of 19 December 2026: "tedious and not really necessary" for a small team). A second full admin is now needed only where money leaves or a sign-in can be taken over: undoing a confirmed payment, paying a family more than the bank has shown, a cellphone change (member or next of kin), back-dating the day a person was asked for, changing the start of the waiting period, and moving a bank line to another payment. Everything else is done by one full admin with a reason, kept in the activity log as before. **Check these** is gone from To do. Two admins confirming a payment, the payout approvers, the nightly money check, the money ledger and log that are only ever added to, tap twice on destructive buttons, holds, the waiting period, the R15,000 limit and what members see are the same.

@@ -111,7 +111,7 @@ test('2.34.0: a one-admin fix already waiting from before is approved by any ful
   oldFix('F-0001', 'memberLeft', { bp: 'BP-0043', reason: 'Moved away, asked to leave' }, 'BP-0043', B, 'Admin B', { bp: 'BP-0043' });
   assert.strictEqual(approveBlock(docs[`${S}/fixes/F-0001`], ADMIN_B), '');
   // The one-admin button refuses while it waits, so it is never done twice.
-  await assert.rejects(adminMember(as(C, { op: 'left', bp: 'BP-0043', data: { reason: 'Moved away' } })), /already asked before and is waiting in To do \(F-0001\)/);
+  await assert.rejects(adminMember(as(C, { op: 'left', bp: 'BP-0043', data: { reason: 'Moved away' } })), /already asked before and is waiting in More, Other tasks \(F-0001\)/);
   const r = await adminFixDecide(as(B, { no: 'F-0001', decision: 'confirmed' }));
   assert.ok(r.done);
   assert.deepStrictEqual([docs[`${S}/members/BP-0043`].status, docs[`${S}/fixes/F-0001`].status], ['left', 'done']);
@@ -164,7 +164,7 @@ test('2.34.0: a paid date is corrected at once by the super admin, with a reason
   assert.deepStrictEqual(fixes(), []);
   // Not while one asked before 2.34.0 waits for the same payment.
   oldFix('F-0001', 'paidDate', { no: 'P-0101', paidOn: '2026-12-01', reason: 'Made-up' }, 'P-0101');
-  await assert.rejects(adminFixPaidDate(as(OWNER, { no: 'P-0101', paidOn: '2026-12-01', reason: 'Bank statement' })), /waiting in To do \(F-0001\)/);
+  await assert.rejects(adminFixPaidDate(as(OWNER, { no: 'P-0101', paidOn: '2026-12-01', reason: 'Bank statement' })), /waiting in More, Other tasks \(F-0001\)/);
 });
 
 test('2.34.0: To do no longer gets the warnings (Check these is gone); the member page still reads them', async () => {

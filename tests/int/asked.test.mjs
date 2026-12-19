@@ -40,7 +40,7 @@ test.before(async () => {
 
 const args = (extra = {}) => ({ sid: SID, bp: 'BP-0001', personId: 'p1', askedOn: '2026-11-25', askedHow: 'WhatsApp', note: 'WhatsApp to Admin A on 25 Nov at 09:14', ...extra });
 const fix = (who, extra = {}) => who.call('adminFixAsked', args(extra));
-/** 2.31.0: asked by the super admin, made when a different full admin approves it (To do, Needs a second admin). */
+/** 2.31.0: asked by the super admin, made when a different full admin approves it (More, Other tasks, Needs a second admin). */
 const fixOk = (approver, extra = {}) => approved(S, approver, 'adminFixAsked', args(extra));
 const BY = 'Sipho Super, approved by Admin A';
 

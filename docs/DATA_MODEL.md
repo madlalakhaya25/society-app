@@ -287,7 +287,7 @@ Google client set in `BACKUP_CLIENT_IDS`. Death certificates are deleted on the 
   are only asked; they happen when a different full admin approves them in To do > Second admin, never for their own membership.
   The record then says "Asker, approved by Approver". 2.34.0 (the owner's trim of 19 Dec 2026): only undoing one confirmed payment,
   paying a family more than banked, moving a bank line, the day a person was asked and the start of the waiting period are still
-  asked (To do > Needs a second admin), with cellphone changes. Undoing Claude's copies, marking a member as left, closing with
+  asked (More > Other tasks > Needs a second admin; 2.34.0 had it in To do), with cellphone changes. Undoing Claude's copies, marking a member as left, closing with
   removals, a paid date (still a correction entry) and a proof are made by one full admin with a reason, never for their own
   membership; so are extra time, taking credit off (creditChanges K-… saved as confirmed by them) and payer links. Claude's
   warnings (flags) are no longer in To do: they are shown, read only, on the member's page.

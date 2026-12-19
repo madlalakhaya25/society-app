@@ -5,6 +5,8 @@ import { wipe, seed, codeHash } from '../int/helpers.mjs';
 import { serve, launchOptions } from './serve.mjs';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const SID = 'busizwe-phuthuma';
+// 2.35.0: while something is owed, Pay opens from the big "Pay R… now" button (no Pay tile as well); with nothing owed, the tile.
+const PAY = '#owecard [data-go="pay"]:visible, #tile-pay:visible';
 (async () => {
   await wipe(SID);
   await seed({
@@ -27,9 +29,12 @@ const SID = 'busizwe-phuthuma';
   await p.click('[data-go="family"]'); await p.fill('#in-bp', 'bp1'); await p.fill('#in-cell', '082 123 4567'); await p.fill('#in-code', '1234'); await p.check('#in-keep'); await shot('2-signin');
   await p.click('#b-signin'); await p.waitForSelector('#v-popia:not(.hide)'); log('signed in'); await shot('3-popia');
   await p.check('#popia-ok'); await p.click('#b-popia'); await p.waitForSelector('#v-family:not(.hide)'); log('family'); await shot('4-family');
-  await p.click('#v-family [data-go="home"]'); await p.click('#tile-pay'); await p.waitForSelector('#v-pay:not(.hide)'); await p.waitForTimeout(800); log('pay'); await shot('5-pay');
+  await p.click('#v-family [data-go="home"]'); await p.click(PAY); await p.waitForSelector('#v-pay:not(.hide)'); await p.waitForTimeout(800); log('pay'); await shot('5-pay');
   fs.writeFileSync('/tmp/slip.pdf', '%PDF-1.4 test slip');
-  await p.click('#v-pay .choice:has(input[value="EFT"])'); await p.setInputFiles('#pay-file', '/tmp/slip.pdf'); await p.click('#b-pay');
+  // 2.35.0: Pay is one step per screen: the bank details and "I have paid. Next", then how much and how, then the proof and Send.
+  await p.click('#pay-next1'); await p.waitForSelector('#pay-s2:not(.hide)');
+  await p.click('#v-pay .choice:has(input[value="EFT"])'); await p.click('#pay-next2'); await p.waitForSelector('#pay-s3:not(.hide)');
+  await p.setInputFiles('#pay-file', '/tmp/slip.pdf'); await p.click('#b-pay');
   await p.waitForSelector('#v-done:not(.hide)', { timeout: 30000 }); log('paid: ' + await p.textContent('#ok-box')); await shot('6-paid');
   if (!(await p.getAttribute('#ok-wa', 'href')).startsWith('https://wa.me/?text=')) throw new Error('no WhatsApp share link');
   await p.click('#v-done [data-go="home"]'); await p.waitForFunction(() => /being checked/i.test(document.getElementById('acct').textContent), null, { timeout: 15000 }); if (!(await p.isVisible('#notice'))) throw new Error('notice missing'); if (await p.$('#socard')) throw new Error('the society card is for admins only');
@@ -37,7 +42,7 @@ const SID = 'busizwe-phuthuma';
   if (!(await p.$('#acct .st, #acct .owecard, #acct .okcard'))) throw new Error('the status card is missing');
   if (!/Sawubona, Thandi/.test(await p.textContent('#home-h'))) throw new Error('the title should greet the member');
   if (!/arrived and is being checked/.test(await p.textContent('#acct'))) throw new Error('the card should say the payment arrived');
-  log('account summary: ' + (await p.textContent('#acct')).replace(/\s+/g, ' ').slice(0, 90)); await shot('6b-home-signed-in'); await p.click("#tile-pay"); await p.waitForTimeout(1200); await p.waitForSelector('#pay-mine .trk .steps'); await shot('7-pay-again'); if (!(await p.$('[data-copy]'))) throw new Error('no copy button'); log('pay again: ' + (await p.textContent('#pay-mine')).replace(/\s+/g, ' ').slice(0, 60));
+  log('account summary: ' + (await p.textContent('#acct')).replace(/\s+/g, ' ').slice(0, 90)); await shot('6b-home-signed-in'); await p.click(PAY); await p.waitForTimeout(1200); await p.waitForSelector('#pay-mine .trk .steps'); await shot('7-pay-again'); if (!(await p.$('[data-copy]'))) throw new Error('no copy button'); log('pay again: ' + (await p.textContent('#pay-mine')).replace(/\s+/g, ' ').slice(0, 60));
   { const goTo = (v) => p.evaluate((v) => { const b = document.createElement('button'); b.dataset.go = v; document.body.appendChild(b); b.click(); b.remove(); }, v); await goTo('history'); } // the old "My payments" screen name still opens every payment
   await p.waitForSelector('#v-history:not(.hide) .prow'); await shot('7b-history'); log('history: ' + (await p.textContent('#hist-list')).replace(/\s+/g, ' ').slice(0, 60));
   await p.click('#mebtn'); await p.waitForSelector('#v-me:not(.hide)'); if (!/BP-0001/.test(await p.textContent('#me-kv'))) throw new Error('My details does not show the BP number'); await shot('7c-me');

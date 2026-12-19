@@ -184,7 +184,11 @@ export function payCard(x, i) {
   // Sent the same day it was paid: the day is on the line above, so only the time (keeps the card short on a phone).
   const sentWhen = (p) => (fmtDate(p.receivedAt) && fmtDate(p.receivedAt) === fmtDate(p.paidOn) ? fmtWhen(p.receivedAt).slice(-5) : fmtWhen(p.receivedAt));
   const payerWarn = !!(x.payerCheck && x.payerCheck.warn);
-  return `<div class="card pay" data-i="${i}"><h2 style="margin-top:0">${esc(x.member)} · ${R(x.amount)}</h2>
+  // 2.35.0 (layout A, the owner's choice of 19 Dec 2026): on a phone the slip comes first and fills the space (.pmain is about one
+  // screen tall), Claude's reading or the page's reading of the slip is under it, and Reject and Slide to confirm sit at the bottom
+  // of the screen for one thumb (.pact). The actions and every two-admin step in Details are the same as before.
+  return `<div class="card pay" data-i="${i}"><div class="pmain"><h2 style="margin-top:0">${esc(x.member)} · ${R(x.amount)}</h2>
+    <p class="muted pwho">${esc(x.bp)}${x.method ? ' · ' + esc(methodLabel(x.method)) : ''}</p>
     ${proof}
     <div id="pl${i}">${slipLineHtml(x)}</div>
     ${heldNow(x) ? `<p class="msg warn stop">Held: it may be the same money as ${esc(heldNow(x).join(', '))}. Decide on the Doubles page first.</p>` : ''}
@@ -193,7 +197,7 @@ export function payCard(x, i) {
     <div id="pw${i}">${payWarn(x)}</div>
     ${!x.plan && x.checks ? `<div class="msg warn">${esc(x.checks)}</div>` : ''}
     ${payerWarn ? payerCheckLine(x.payerCheck) : ''}
-    ${payActions(x, i)}
+    <div class="pact">${payActions(x, i)}</div></div>
     <details class="fold pdet"><summary>Details</summary>
     <p class="pfor">${x.plan ? '' : `<b>${esc((x.items || []).map(itemText).join(', '))}</b><br>`}Paid ${esc(fmtDate(x.paidOn))}${x.method ? ' · ' + esc(methodLabel(x.method)) : ''}</p>
     <p class="muted pgrey">${esc(x.no)} · ${esc(x.bp)}${!x.plan && x.from && x.from !== x.member ? ' · From ' + esc(x.from) : ''} · Sent ${esc(sentWhen(x))}</p>

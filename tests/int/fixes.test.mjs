@@ -41,11 +41,11 @@ test.before(async () => {
 test('the start of the waiting period is asked, changes nothing, and the asker can never approve it', async () => {
   const asked = await waitFrom(O, '2026-11-30');
   assert.deepStrictEqual([asked.waiting, asked.no], [true, 'F-0001']);
-  assert.match(asked.note, /^Sent to a second admin: a different full admin approves it in To do, Needs a second admin \(F-0001\)\. Nothing has changed yet\.$/);
+  assert.match(asked.note, /^Sent to a second admin: a different full admin approves it in More, Other tasks, Needs a second admin \(F-0001\)\. Nothing has changed yet\.$/);
   assert.ok(!(await soc()).waitFrom, 'nothing changed yet');
   const f = await doc('fixes/F-0001');
   assert.deepStrictEqual([f.kind, f.status, f.askedBy, f.askedByEmail, f.summary], ['waitFrom', 'to-check', 'Owner O', E.o, 'Start of the waiting period: none to 2026-11-30']);
-  assert.match(await errOf(waitFrom(O, '2026-12-01')), /already waiting for a second admin \(To do, Needs a second admin, F-0001\)/);
+  assert.match(await errOf(waitFrom(O, '2026-12-01')), /already waiting for a second admin \(More, Other tasks, Needs a second admin, F-0001\)/);
   assert.match(await errOf(O.call('adminFixDecide', { sid: SID, no: 'F-0001', decision: 'confirmed' })), /You asked for this yourself/);
   assert.match(await errOf(L.call('adminFixDecide', { sid: SID, no: 'F-0001', decision: 'confirmed' })), /Only full admins/);
   assert.ok(!(await soc()).waitFrom);
@@ -96,7 +96,7 @@ test('2.34.0: marking a member as left is one full admin with a reason, at once;
 
 test('2.34.0: marking as left asked before 2.34.0 is approved by any full admin, the asker included; the button points at it meanwhile', async () => {
   await oldLeft('F-0090', 'BP-0002', E.x, 'Admin X');
-  assert.match(await errOf(left(O, 'BP-0002')), /already asked before and is waiting in To do \(F-0090\)/);
+  assert.match(await errOf(left(O, 'BP-0002')), /already asked before and is waiting in More, Other tasks \(F-0090\)/);
   assert.strictEqual((await doc('members/BP-0002')).status, 'active');
   const r = await X.call('adminFixDecide', { sid: SID, no: 'F-0090', decision: 'confirmed' });
   assert.deepStrictEqual([r.done, r.result], [true, { ok: true }]);

@@ -145,7 +145,7 @@ export function societyView() {
     <label for="wf-d">Start date</label><input id="wf-d" type="date" value="${esc(cur || SUGGESTED_START)}">
     ${cur ? '' : `<p class="muted">Suggested: ${esc(fmtDate(SUGGESTED_START))}, the day the rule was agreed. It is not saved until you tap Save.</p>`}
     <p class="muted">Saving checks the open support requests again. A death in the waiting period is marked on the request and it cannot be approved. Requests already approved, paid or closed are not changed.</p>
-    <p class="muted">A different full admin approves the change in To do, Needs a second admin. Nothing changes until they do.</p>
+    <p class="muted">A different full admin approves the change in More, Other tasks, Needs a second admin. Nothing changes until they do.</p>
     <label for="wf-r">Why (kept in the log)</label><input id="wf-r" maxlength="200" placeholder="e.g. The date agreed at the meeting">
     <p class="msg err" id="wf-e" role="alert"></p><button class="btn" type="button" id="wf-go">Save</button>${cur ? '<button class="btn alt bad" type="button" id="wf-off">Switch off (nobody waits)</button>' : ''}</div>
     ${extraTimeHtml()}</section>`);

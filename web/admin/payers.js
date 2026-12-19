@@ -18,7 +18,7 @@ const bankSelect = (id, v = '') => `<select id="${id}">${BANK_LIST.map((b) => `<
 const fits = (p, q) => !q || [p.id, p.label, ...(p.pays || []), ...(p.names || []), ...(p.refs || []), p.last4].join(' ').toUpperCase().includes(q);
 
 export async function payersView() {
-  view(`<section>${backMore()}<h1>Payers</h1><p class="muted">Who pays for which member: the bank account, the name the bank or slip shows, and the reference. Claude suggests links in To do; an admin confirms each one.</p>
+  view(`<section>${backMore()}<h1>Payers</h1><p class="muted">Who pays for which member: the bank account, the name the bank or slip shows, and the reference. Claude suggests links in More, Other tasks; an admin confirms each one.</p>
     <label for="py-q">Search (BP number, name, reference or last digits)</label><input id="py-q" autocomplete="off" placeholder="BP-0939">
     <div id="py-list">${loading()}</div>
     <details class="card fold"><summary><h2>Add a payer</h2></summary>

@@ -119,7 +119,7 @@ function statementReader() {
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
 
 /* ---------------- the videos ---------------- */
-// 2.11.0 member page: signed in, Home is one card (what you owe and "Pay R… now") and five tiles; Pay ends with Your payments;
+// 2.11.0 member page: signed in, Home is one card (what you owe and "Pay R… now") and the tiles (2.35.0: no Pay tile while owing); Pay ends with Your payments;
 // Report a death starts with Your requests. 2.10.0 admin: To do is the first screen; the bottom bar is To do · Find · Money · More.
 const MEMBER = {
   'm-join': { title: 'Join the society', start: 'home', run: async (d) => {
@@ -141,20 +141,23 @@ const MEMBER = {
     await d.say('On your own phone, tick this to stay signed in.'); await d.tap('#in-keep');
     await d.tap('#b-signin'); await d.top(); await d.room(70);
     await d.say('Home greets you by name. One card shows what you owe, with one button to pay it.', 3600);
-    await d.scroll('#tile-me'); await d.say('Under it are five tiles: Pay, My family, Report a death, Help and My details.', 3600);
+    await d.scroll('#tile-me'); await d.say('Under it are smaller tiles: My family, Report a death, Help and My details.', 3600);
     await d.end('Forgot your code? Tap "I forgot my secret code" on the sign-in page.');
   } },
   'm-pay': { title: 'Pay and send proof', member: 'BP-0108', start: 'home', run: async (d) => {
     await d.say('Home shows what you owe. Tap the Pay now button.'); await d.tap('#owecard [data-go="pay"]');
-    await d.say('Pay shows what you owe at the top. Pay it at the bank or with your banking app.', 3000);
+    // 2.35.0: one step per screen (Step 1 of 3, 2 of 3, 3 of 3).
+    await d.say('Step 1 shows what you owe, big, and our bank account. Pay it at the bank or with your banking app.', 3400);
     await d.scroll('#v-pay [data-copy]'); await d.say('Use your BP number as the reference. Copy buttons help.');
+    await d.scroll('#v-pay .bankwarn'); await d.say('Our bank account never changes. Never pay into any other account.', 3200);
+    await d.say('When you have paid, tap I have paid. Next.'); await d.tap('#pay-next1');
     // 2.33.0: the quick amounts show only when there is a choice (one amount: the box is already filled with it).
-    await d.scroll('#pay-amt'); await d.say('Then tap how much you paid, or type the amount.'); if (await d.pg.$('#pay-quick .mini')) await d.tap('#pay-quick .mini');
-    await d.say('These lines show what it pays. Extra is kept for your next contribution.', 3400);
-    await d.say('Add the proof: a photo or the PDF from your bank.'); await d.file('#pay-file', 'proof.png');
+    await d.say('Step 2: how much you paid, and how. Tap an amount, or type it.'); if (await d.pg.$('#pay-quick .mini')) await d.tap('#pay-quick .mini');
+    await d.tap('#v-pay .choice:has(input[value="EFT"])'); await d.tap('#pay-next2');
+    await d.say('Step 3: add the proof, a photo or the PDF from your bank.'); await d.file('#pay-file', 'proof.png');
     await d.tap('#b-pay');
     await d.say('Sent. An admin checks it against the bank statement.', 3000);
-    await d.tap('#v-done [data-go="home"]'); await d.tap('#tile-pay');
+    await d.tap('#v-done [data-go="home"]'); await d.tap('#owecard [data-go="pay"]:visible, #tile-pay:visible');
     await d.scroll('#pay-mine'); await d.end('Then open Pay again. Your payments, at the end, shows where each payment is.');
   } },
   'm-family': { title: 'Add your family', member: 'BP-0104', start: 'home', run: async (d) => {
@@ -184,7 +187,7 @@ const MEMBER = {
 };
 const ADMIN = {
   'a-payment': { title: 'Check a payment', run: async (d) => {
-    await d.say('To do is the first screen. Tap Payments to check.', 2600); await d.tap('#todorows [data-tab="payments"]');
+    await d.say('To do is the first screen. Next thing to do: tap the big button.', 2600); await d.tap('#todorows [data-tab="payments"]');
     await d.say('Payments seen on the bank statement say so. Confirm them in one go here.', 3400);
     await d.scroll('.card.pay .pthumb, .card.pay'); await d.say('Open the proof. Check the amount, date and reference against the bank statement.', 3600);
     await d.scroll('.card.pay .swipe');

@@ -37,7 +37,7 @@ const SID = 'busizwe-phuthuma';
   await p.waitForSelector('#lname option:nth-child(2)', { state: 'attached' }); await p.selectOption('#lname', 'Khaya (test)'); await p.fill('#lpin', '1357'); await shot('1b-pin');
   await p.click('#lpingo'); await p.waitForSelector('#pok'); await shot('2-popia'); await p.check('#pchk'); await p.click('#pok');
   // 2.10.0: signing in lands on To do (a row per list with what is waiting); there is no Home.
-  await p.waitForSelector('#todorows .today', { timeout: 20000 }); await p.waitForTimeout(800); await shot('3-todo'); log('to do rows: ' + await p.textContent('#todowait'));
+  await p.waitForSelector('#todorows .today, #todorows .nextup, #todorows .alldone', { timeout: 20000 }); await p.waitForTimeout(800); await shot('3-todo'); log('to do rows: ' + await p.textContent('#todowait'));
   await p.click('[data-tab="payments"][data-go="todo"]'); await p.waitForSelector('[data-pay]'); await shot('4-todo');
   if (!(await p.$('a.btn[href^="https://drive.google.com/"]'))) throw new Error('old-app slip has no View proof of payment button');
   // swipe to confirm (real mouse drag), then Undo, then swipe again and let the 5 seconds run out
@@ -48,7 +48,7 @@ const SID = 'busizwe-phuthuma';
   await drag(); await p.waitForSelector('#undo'); await p.waitForSelector('.thanks', { timeout: 20000 }); await shot('5-confirmed'); log('swiped, confirmed after undo window, thanks card shown');
   if (await p.title().then((t) => !/Admin/.test(t))) throw new Error('tab title');
   log('tab title: ' + await p.title());
-  await p.click('#botnav [data-go="todo"]'); await p.waitForSelector('#todorows .today');
+  await p.click('#botnav [data-go="todo"]'); await p.waitForSelector('#todorows .today, #todorows .nextup, #todorows .alldone');
   await p.click('#todorows [data-go="todo"][data-tab="approvals"]'); await p.waitForSelector('.swipe'); await p.keyboard.press('c'); await p.waitForSelector('#undo'); await p.waitForTimeout(5600); log('approved with the C shortcut');
   await p.click('#botnav [data-go="more"]'); await p.waitForSelector('#inst-adm', { state: 'attached' }); await shot('3b-more'); log('more, with the install item');
   await p.click('#botnav [data-go="todo"]'); await p.waitForSelector('#todorows'); await p.evaluate(() => document.activeElement && document.activeElement.blur());

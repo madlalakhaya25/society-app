@@ -50,7 +50,9 @@ test('Home: each amount once; one thing owed is one line with its date; no vague
   const card = fn('homeCard');
   assert.ok(!app.includes('Pay by the date so your family'), 'the line with no date is gone');
   assert.ok(!app.includes("t('R{amount} for the late {name} is due"), 'the countdown does not say the amount again');
-  assert.match(card, /one \? `<div class="ln one"><span>\$\{esc\(text\)\}<\/span><\/div>` : `<div class="ln"><b>\$\{esc\(rand\(o\.amount\)\)\}<\/b>/);
+  // 2.35.0: one thing owed is still one line with its date (no amount: the big "You owe" says it); the date may go under it.
+  assert.match(card, /if \(one\) return `<div class="ln one"><span>\$\{esc\(what\)\}\$\{when \? `<span class="when">/);
+  assert.match(card, /`<div class="ln"><b>\$\{esc\(rand\(o\.amount\)\)\}<\/b>/);
   assert.match(card, /const dated = cd \? cd\.id : s\.owed\[0\]\.no;/);
   // A contribution's due time comes in ms (streak.js dueFor), which msOf alone reads as no date: the date would go missing.
   assert.match(fn('dueWords'), /const d = typeof due === 'number' \? due : msOf\(due\);/);
@@ -79,7 +81,9 @@ test('Pay: no "who" line or extra notes; the date folded; the reference, the ban
   assert.match(pay, /<details class="small" id="pay-datebox"><summary id="pay-datesum">Paid today\. Change<\/summary>/);
   assert.ok(pay.includes('<b>Our bank account never changes.</b>') && pay.includes('name="pay-how"') && pay.includes('data-pick="pay-cam"'));
   assert.match(fn('renderPay'), /quick\.length < 2 \? ''/);
-  assert.match(fn('renderPay'), /classList\.toggle\('hide', !owedTotal \|\| OWED\.length < 2\)/);
+  // 2.35.0: the total is said once, big, at the top of step 1 (no "Total to pay" bar under the list as well).
+  assert.ok(!pay.includes('pay-total') && !pay.includes('Total to pay'));
+  assert.match(fn('renderPay'), /\$\('pay-big'\)\.innerHTML = OWED\.length \? `<p class="big">\$\{oweBig\(owedTotal\)\}<\/p>` : '';/);
 });
 
 test('My family: no "who" line, no 30-day footer (each person keeps "Supported from"), Report a death is a text link', () => {
@@ -105,5 +109,5 @@ test('Report a death: every step and check stays; the bank letter is folded; wit
 });
 
 test('the service worker copy is renewed', () => {
-  assert.match(read('../../web/member/sw.js'), /const V = 'v55';/);
+  assert.match(read('../../web/member/sw.js'), /const V = 'v56';/);
 });

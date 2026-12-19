@@ -111,8 +111,14 @@ function audit() {
   // 2.10.0: signing in lands on To do (the rows); Home is gone. reg, nofam and paused are Find filters, report is the ledger
   // "By month", deposits are under the bank statement check: the old names still open those places.
   await a.goto(`${BASE}/admin/index.html`); await a.waitForTimeout(1200); await shot(a, 'a-todo');
+  // 2.35.0: To do is the money line, one "Next thing to do" card with one button, "Also waiting", and one Other tasks row (Needs a
+  // second admin and Confirm with one tap, also in More).
+  const td = await a.evaluate(() => ({ next: document.querySelectorAll('#todorows .nextup .nxgo, #todorows .alldone').length, also: [...document.querySelectorAll('#todorows h2.sec')].map((h) => h.textContent).join('|'),
+    other: (document.querySelector('#todorows .othert') || {}).textContent || '', inTodo: [...document.querySelectorAll('#todorows [data-tab]')].map((b) => b.dataset.tab).filter((k) => k === 'second' || k === 'confirm') }));
+  if (td.next !== 1 || (td.other && !/^Other tasks \(\d+\)/.test(td.other.trim())) || td.inTodo.length) { payBad = true; console.log('TO DO (2.35.0): expected one next card, Other tasks as one row (when something waits) and no Needs a second admin or Confirm with one tap rows; got ' + JSON.stringify(td)); }
+  else console.log('ok: To do: one next card, ' + (td.also || 'nothing else waiting') + ', ' + (td.other.trim() || 'no Other tasks'));
   // 2.32.0: thisweek (with Insights), society (Society settings) and topay (Families to pay, in Money) are new screens.
-  for (const v of ['find', 'reg', 'nofam', 'paused', 'calls', 'topay', 'quick', 'report', 'log', 'add', 'admins', 'deposits', 'ledger', 'thisweek', 'society', 'pin', 'popiastats', 'notice', 'tools', 'reconcile', 'look', 'how', 'more']) {
+  for (const v of ['find', 'reg', 'nofam', 'paused', 'calls', 'topay', 'quick', 'report', 'log', 'add', 'admins', 'deposits', 'ledger', 'thisweek', 'society', 'pin', 'popiastats', 'notice', 'tools', 'reconcile', 'look', 'how', 'more', 'othertasks']) {
     await go(a, v); await a.waitForTimeout(700); await shot(a, 'a-' + v);
   }
   // 2.32.0: This week, the owner's "More numbers" fold (was Insights) with the problems list open.
@@ -297,8 +303,8 @@ function audit() {
   await s.goto(`${BASE}/member/index.html`); await s.waitForTimeout(1200); await shot(s, 'm-home-in');
   // 2.11.0: "Sawubona, Thandi", one calm card when nothing is owed (BP-0101 has paid; a payment is being checked), and five tiles.
   const home = await s.evaluate(() => ({ h: document.getElementById('home-h').textContent, ok: !!document.querySelector('#acct #okcard'), owe: !!document.querySelector('#acct #owecard'),
-    tiles: [...document.querySelectorAll('#v-home .tile')].filter((e) => e.offsetParent).map((e) => e.querySelector('.ti').innerText.trim()), main: document.getElementById('tile-pay').classList.contains('main') }));
-  if (home.h !== 'Sawubona, Thandi' || !home.ok || home.owe || home.main || home.tiles.join('|') !== 'Pay|My family|Report a death|Help|My details') { famBad = true; console.log('HOME: expected "Sawubona, Thandi", the paid card and five tiles, got ' + JSON.stringify(home)); }
+    tiles: [...document.querySelectorAll('#v-home .tile')].filter((e) => e.offsetParent).map((e) => e.querySelector('.ti').innerText.trim()), big: ((document.querySelector('#okcard .big') || {}).textContent || '').trim() }));
+  if (home.h !== 'Sawubona, Thandi' || !home.ok || home.owe || !/^All paid\./.test(home.big) || home.tiles.join('|') !== 'Pay|My family|Report a death|Help|My details') { famBad = true; console.log('HOME: expected "Sawubona, Thandi", the calm "All paid." card and five tiles, got ' + JSON.stringify(home)); }
   // 2.18.0: one gold line while a request is on a name hold, and "See my request".
   const hh = await s.evaluate(() => ({ line: (document.querySelector('#homehold .msg.warn .mh') || {}).textContent || '', go: !!document.querySelector('#homehold [data-go="report"]') }));
   if (hh.line !== 'Request C-0010: names being checked' || !hh.go) { famBad = true; console.log('HOME NAME HOLD: expected "Request C-0010: names being checked" and "See my request", got ' + JSON.stringify(hh)); }
@@ -308,8 +314,18 @@ function audit() {
   const hp = await s.evaluate(() => ({ first: (document.querySelector('#v-help > :not(.backtop):not(h1)') || {}).id || '', folds: document.querySelectorAll('#v-help .faq details').length, r15: /up to R15,000/.test(document.getElementById('v-help').textContent) }));
   if (hp.first !== 'help-wa' || hp.folds !== 7 || !hp.r15) { famBad = true; console.log('HELP (2.33.0): expected WhatsApp an admin first, 7 folded questions and "up to R15,000", got ' + JSON.stringify(hp)); }
   await s.evaluate(() => { const d = document.querySelector('#v-help .faq details'); if (d) d.open = true; }); await shot(s, 'm-help-question'); await go(s, 'home');
+  // 2.35.0: Pay is one step per screen: 1 the amount and our bank details, 2 how much, how and when, 3 the proof and Send.
   await go(s, 'pay'); await s.waitForTimeout(700);
-  await s.evaluate(() => { const d = document.getElementById('pay-datebox'); if (d) d.open = true; }); await shot(s, 'm-pay-date'); await go(s, 'home');
+  const ps1 = await s.evaluate(() => ({ step: (document.getElementById('pay-step') || {}).textContent || '', s2: !document.getElementById('pay-s2').classList.contains('hide'), warn: /Our bank account never changes/.test(document.getElementById('pay-s1').textContent) }));
+  await s.click('#pay-next1'); await s.waitForTimeout(300);
+  const ps2 = await s.evaluate(() => ({ step: document.getElementById('pay-step').textContent, s1: !document.getElementById('pay-s1').classList.contains('hide'), s2: !document.getElementById('pay-s2').classList.contains('hide') }));
+  await shot(s, 'm-pay-2');
+  await s.evaluate(() => { const d = document.getElementById('pay-datebox'); if (d) d.open = true; }); await shot(s, 'm-pay-date');
+  await s.click('#pay-next2'); await s.waitForTimeout(300);
+  const ps3 = await s.evaluate(() => ({ step: document.getElementById('pay-step').textContent, s3: !document.getElementById('pay-s3').classList.contains('hide'), send: !!document.querySelector('#pay-s3 #b-pay') }));
+  await shot(s, 'm-pay-3');
+  if (ps1.step !== 'Step 1 of 3' || ps1.s2 || !ps1.warn || ps2.step !== 'Step 2 of 3' || ps2.s1 || !ps2.s2 || ps3.step !== 'Step 3 of 3' || !ps3.s3 || !ps3.send) { famBad = true; console.log('PAY STEPS (2.35.0): expected Step 1 of 3 with the bank warning, then 2, then 3 with Send; got ' + JSON.stringify({ ps1, ps2, ps3 })); }
+  await go(s, 'home');
   // Report a death, steps 2 and 3 (a person, a date and a certificate filled in). 2.33.0: BP-0101 has requests, so the form opens
   // with "Report another death" under Your requests.
   await go(s, 'report'); await s.waitForTimeout(700);
@@ -400,8 +416,9 @@ function audit() {
   const o = await make((t) => { sessionStorage.setItem('memberToken', JSON.stringify(t)); }, tok5);
   await o.goto(`${BASE}/member/index.html`); await o.waitForTimeout(1200); await shot(o, 'm-home-owes');
   // The one card says the total and each item (registration fee R65 and L-0007 R75), and the membership is paused; Pay stands out.
-  const owes = await o.evaluate(() => ({ big: (document.querySelector('#owecard .big') || {}).textContent, lines: document.querySelectorAll('#owecard .ln').length, btn: (document.querySelector('#owecard .btn') || {}).textContent, paused: /paused/.test((document.getElementById('owecard') || {}).textContent || ''), main: document.getElementById('tile-pay').classList.contains('main') }));
-  if (owes.big !== 'You owe R140' || owes.lines !== 2 || owes.btn !== 'Pay R140 now' || !owes.paused || !owes.main) { famBad = true; console.log('OWE CARD: expected "You owe R140", 2 lines, "Pay R140 now", paused, Pay standing out, got ' + JSON.stringify(owes)); }
+  const owes = await o.evaluate(() => ({ big: (document.querySelector('#owecard .big') || {}).textContent, lines: document.querySelectorAll('#owecard .ln').length, btn: (document.querySelector('#owecard .btn') || {}).textContent, paused: /paused/.test((document.getElementById('owecard') || {}).textContent || ''), tile: !document.getElementById('tile-pay').classList.contains('hide') }));
+  // 2.35.0: the big button is the way to Pay: no Pay tile as well while something is owed.
+  if (owes.big !== 'You owe R140' || owes.lines !== 2 || owes.btn !== 'Pay R140 now' || !owes.paused || owes.tile) { famBad = true; console.log('OWE CARD: expected "You owe R140", 2 lines, "Pay R140 now", paused and no Pay tile, got ' + JSON.stringify(owes)); }
   // A member who only owes a contribution (BP-0102): 2.33.0: one line with its date and no amount (the amount is the big line and
   // the button), and no vague "Pay by the date…" line.
   const tokC = 'e30.' + Buffer.from(JSON.stringify({ bp: 'BP-0102', role: 'member' })).toString('base64url') + '.s';
