@@ -49,6 +49,7 @@ test.before(async () => {
 });
 
 const doc = (p) => readDoc(`societies/${SID}/${p}`);
+const msOf = (v) => new Date(v && v.$date ? v.$date : v).getTime(); // a stored time reads as { $date }
 
 test('the mistake as it is: undone as a copy, re-open refused', async () => {
   const p = await doc('payments/P-0002');
@@ -76,7 +77,7 @@ test('asked by the super admin, approved by a different full admin: confirmed ag
   const r = (await A.call('adminFixDecide', { sid: SID, no: asked.no, decision: 'confirmed' })).result;
   assert.deepStrictEqual([r.restored, r.paid, r.proof], [true, ['L-0002'], 'bank']);
   const p = await doc('payments/P-0002');
-  assert.deepStrictEqual([p.status, p.round, p.paidOn, new Date(p.receivedAt).getTime(), p.undonePair, p.restored.pair, p.restored.approvedBy],
+  assert.deepStrictEqual([p.status, p.round, p.paidOn, msOf(p.receivedAt), p.undonePair, p.restored.pair, p.restored.approvedBy],
     ['confirmed', 2, '2026-12-01', GOT.getTime(), null, 'P-0001', 'Admin A']);
   const m = await doc('members/BP-0001');
   assert.strictEqual(m.calls['L-0002'], 'paid');

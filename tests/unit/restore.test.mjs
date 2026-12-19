@@ -11,6 +11,7 @@ import * as restore from '../../supabase/functions/api/lib/restore.js';
 import * as rules from '../../supabase/functions/api/lib/rules.js';
 import * as ledger from '../../supabase/functions/api/lib/ledger.js';
 import { bankLineNos } from '../../supabase/functions/api/lib/banked.js';
+import { Timestamp } from '../../supabase/functions/api/lib/store.js';
 import { memDb } from './memdb.mjs';
 
 const SID = 'demo', S = `societies/${SID}`;
@@ -80,6 +81,17 @@ test('the dry run shows what it pays, the credit, the holds and the proof, and s
   assert.deepStrictEqual([dry.proof.how, dry.proof.total], ['bank', 150]);
   assert.match(dry.proof.words, /bank line of P-0101 shows R150 \(2026-12-06\); P-0102 is tied to it/);
   assert.strictEqual(JSON.stringify(docs), before, 'nothing saved');
+});
+
+test('stored times (store.js Timestamp, as the real store gives them) are read as times: the hold is still void', () => {
+  // memdb copies documents with structuredClone, which turns a Timestamp into a plain object, so this is checked on the rules.
+  // (2.37.0 found in CI: the dry run had copied the member with structuredClone and every hold looked as if it began at no time.)
+  const ts = (d) => Timestamp.fromDate(d);
+  const m = { ...member(), onHold: { since: ts(DUE2), callId: 'L-0002', fromDue: true }, joinedAt: ts(t('2026-11-01')) };
+  const calls = [{ id: 'L-0002', amount: 75, open: true, openedAt: ts(t('2026-12-08T08:00:00Z')), due: ts(DUE2) }];
+  const plan = restore.restorePlan(m, { ...pay('P-0102'), receivedAt: ts(T0) }, { calls, society: { levy: 75, regFee: 65 }, at: new Date() });
+  assert.deepStrictEqual(plan.holds.map((h) => [h.callId, h.current, h.how]), [['L-0002', true, 'void']]);
+  assert.deepStrictEqual(structuredClone(ts(DUE2)).toMillis, undefined, 'why the dry run must not copy the member with structuredClone');
 });
 
 test('asked by the super admin, approved by a different full admin: confirmed again with its own time and date, money applied now, hold void, a new ledger entry, the bank line tied', async () => {

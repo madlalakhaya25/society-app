@@ -69,7 +69,9 @@ async function restoreFacts(sid, no) {
 /** What restoring would do, worked out on a copy of the member (nothing saved). */
 function dryPlan(f, society, { ticked, reason }) {
   const proof = restore.restoreProof(f.a, f.b, f.ties, f.payments, { ticked, reason });
-  const m = structuredClone(f.member);
+  // The member as read for this call only (never saved from here). Not structuredClone: it would turn the stored times (store.js
+  // Timestamp) into plain objects that read as no time at all, and every hold would look as if it began before the money came.
+  const m = f.member;
   const plan = restore.restorePlan(m, f.b, { calls: f.calls, society, at: new Date() });
   return {
     no: f.b.no, bp: f.b.bp, amount: Number(f.b.amount), pair: f.a.no, receivedAt: new Date(rules.whenMs(f.b.receivedAt)), paidOn: f.b.paidOn || '',
