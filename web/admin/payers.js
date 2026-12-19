@@ -56,8 +56,8 @@ function paint() {
   if (!ALL) { box.innerHTML = '<p class="msg err">Could not load the register.</p>'; return; }
   const q = ($('py-q').value || '').trim().toUpperCase();
   const list = ALL.payers.filter((p) => fits(p, q));
-  const waiting = ALL.suggestions.length;
-  box.innerHTML = `${waiting ? `<p class="msg warn">${waiting} payer ${waiting === 1 ? 'link waits' : 'links wait'} for an admin. <button class="btn alt" type="button" data-go="todo" data-tab="payerlinks">Open</button></p>` : ''}
+  const waiting = (ALL.items || ALL.suggestions).length; // 2.36.0: payers to check, one per payer
+  box.innerHTML = `${waiting ? `<p class="msg warn">${waiting} ${waiting === 1 ? 'payer waits' : 'payers wait'} to be checked. <button class="btn alt" type="button" data-go="todo" data-tab="payerlinks">Open</button></p>` : ''}
     <p class="muted">${ALL.payers.length} ${ALL.payers.length === 1 ? 'payer' : 'payers'} in the register${q ? `, ${list.length} shown` : ''}.</p>
     ${list.length ? list.map((p) => payerCard(p, ALL.payers.indexOf(p))).join('') : empty(q ? 'No payer matches.' : 'No payers yet.')}`;
   const P = (b, k) => ALL.payers[Number(b.dataset[k])];
