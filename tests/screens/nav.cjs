@@ -49,7 +49,7 @@ const seen = (pg, sel) => pg.waitForSelector(sel, { timeout: 4000 }).then(() => 
   // The old how-to videos screen (2.9.0) opens Help, where the videos now are.
   await go(s, 'how'); ok(await seen(s, '#v-help:not(.hide) #how-list details.how'), 'member: an old link to the how-to videos opens Help with the videos'); await go(s, 'home');
   // Signed in, Join and Find my BP number are not on the start page.
-  ok(!(await s.isVisible('#tile-join')) && !(await s.isVisible('#tile-find')), 'member: Join and Find my BP number are hidden when signed in');
+  ok(!(await s.isVisible('#front [data-go="join"]')) && !(await s.isVisible('#tile-find')), 'member: Join and Find my BP number are hidden when signed in');
   await go(s, 'family'); await seen(s, '#v-family:not(.hide)');
   await s.click('#v-family .backtop'); ok(await seen(s, '#v-home:not(.hide)'), 'member: the Back button on Your family returns to the start page');
   await go(s, 'pay'); await seen(s, '#v-pay:not(.hide)');

@@ -2,6 +2,37 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.33.0] - 2026-12-19
+
+**The member site cleanup** (the member half of the cleanup plan of 19 December 2026; 2.32.0 was the admin half). The member pages are shorter and say each thing once: Home says each amount once, the hold is explained in full on Home and in one short line elsewhere, "joining fee" replaces "registration fee", and Help starts with WhatsApp an admin. Only the layout and the words change. The rules box and the privacy notice, the name check and its tick, the hold, the 72-hour gap, the waiting period, extra time, every amount (R75 exactly, part payments, money paid ahead) and the WhatsApp messages are the same. No server change.
+
+**For the owner, after this is live:**
+- **Nothing has to be run.** Members see the new pages the next time they open the app.
+- isiZulu, isiXhosa, Sesotho and Setswana for the new and changed member lines are drafts for a first-language speaker to read (the `translator` agent can prepare them for review).
+- The privacy notice still says "registration fee" (it is not changed in this release), and a few messages from the server still say "registration fee" until the next server release.
+- Possible follow-up, not in this release: on This week, **More numbers** is still for the owner only, because the server's numbers for it (adminInsights) are owner-only.
+
+### Members
+- **Home, money card:** the big "You owe R75" and the "Pay R75 now" button. One thing owed is one line with its date and no amount again, for example "For the late Sipho M. · due Mon, 21 Dec (2 days left)", "· due today" or "· was due …". Several things owed are each "R75 · for the late …" (or "R65 · Joining fee"), and only the one due next has its date. A part payment still says "(R70 already paid)" and money paid ahead "(R70 from your money paid ahead)", once. Extra time still says "You have until Thu, 24 Dec, 15:00 for the late …". The vague "Pay by the date so your family's support stays on" line is gone.
+- **The hold, once:** Home explains it: "Your family's support is on hold until you pay. There is a 72-hour gap: if your payment reaches us on a Monday, support is back from Friday." Once paid: "… back from {date}, after the 72-hour gap. A death before then cannot be supported." Pay and My family say it in one short line ("… on hold until you pay. The start page says when it is back.", or the day it is back).
+- **A paused membership** is one line: "Your membership is paused until your joining fee is paid and checked." The joining fee row under the card is gone (the card says it); the Family list row stays.
+- **Add this app to your home screen:** under the tiles, and once closed it stays closed (it came back after 30 days); My details still has the button.
+- **Signed out, Home:** Join and Sign in, then one row of three links: Help, Find my BP number, Check a request. The second Join tile and the questions (they are in Help) are gone. "How we use your information" stays.
+- **Pay:** no "BP · name" line, no "Already paid" or "Waiting for an admin to check" notes (Your payments shows each payment's step). "Total to pay" only when there is more than one thing; the quick amount buttons only when there is a choice; "where the money goes" only when the amount typed is not exactly what is owed. The date is folded under **Paid today. Change**. The reference and Copy, "Our bank account never changes", how you paid and the proof buttons are the same.
+- **My family:** no "BP · name" line, the hold in one short line, no footer about the 30 days (each person still shows "Supported from …"), and **Report a death** is a text link at the bottom.
+- **Report a death:** a member who already reported a death sees **Your requests** first and opens the form with **Report another death**. Step 3: your name and cellphone, then the bank letter folded under **Add a bank confirmation letter (optional)**, then the tick and Send. Every step, the name check and its tick, and the waiting-period stop are the same.
+- **Help:** **WhatsApp an admin** first, then the videos, then each question as a fold. "How much does the family receive?" now says "up to R15,000" (it said "up to the most shown above", which Help never showed).
+- **"Joining fee"** instead of "registration fee" on Home, Pay, Your payments and Report a death, in all five languages.
+
+### Admins
+- Nothing changes for admins.
+
+### Notes
+- Member site only (`web/member`) and its four language files; the server, admin pages, rules box (RULES_HASH) and privacy notice are unchanged. `app.js`: `homeCard` (one line per thing owed, `dueWords`, one dated item, the extra-time sentence kept), `holdLine(payments, short)`, `checklist` (family list only), `renderPay` (no who line or notes, total and quick amounts only with a choice, `payShow` hidden for the exact amount, `payDateSum`), `renderFamily`, `renderReport`/`repFormShown`/`rep-another`, `instClosed`. `index.html`: signed-out Home `.linkrow`, Help order and folds, `#pay-datebox`, `#bank-fold`, `#rep-another`. `style.css`: the new parts.
+- Removed member text needs no translation; the replaced keys are taken out of the language files. "Support is only open … registration fee" and "Once-off registration fee" stay, because the server still sends them.
+- The member site's saved copy is renewed (member v55).
+- Tests: tests/unit/membercleanup.test.mjs (new); remind and rulesversion updated. Screens: m-report-another, m-report-3-letter, m-help-question and m-pay-date added, with checks for "Report another death", Help's order and folds, and one line for one thing owed. The walk-through and the Back check look for the Join button on the front instead of the old tile; the how-to video script taps "Report another death".
+
 ## [2.32.0] - 2026-12-19
 
 **The admin site cleanup** (approved by the owner on 19 December 2026). The admin site has fewer screens and shorter pages: To do has 8 groups instead of 15 rows, the families to pay are at the top of Money, a payment card shows what is needed to decide it first, a member's page starts with what they owe, and This week, Insights and the workload of each admin are one page. Only the layout, grouping and words change. Every two-admin step, every tap-twice button, Slide to confirm, the rules, holds, the waiting period, the R15,000 limit and the WhatsApp messages are the same. No server change.

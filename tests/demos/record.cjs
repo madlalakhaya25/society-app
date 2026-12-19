@@ -148,7 +148,8 @@ const MEMBER = {
     await d.say('Home shows what you owe. Tap the Pay now button.'); await d.tap('#owecard [data-go="pay"]');
     await d.say('Pay shows what you owe at the top. Pay it at the bank or with your banking app.', 3000);
     await d.scroll('#v-pay [data-copy]'); await d.say('Use your BP number as the reference. Copy buttons help.');
-    await d.scroll('#pay-quick'); await d.say('Then tap how much you paid, or type the amount.'); await d.tap('#pay-quick .mini');
+    // 2.33.0: the quick amounts show only when there is a choice (one amount: the box is already filled with it).
+    await d.scroll('#pay-amt'); await d.say('Then tap how much you paid, or type the amount.'); if (await d.pg.$('#pay-quick .mini')) await d.tap('#pay-quick .mini');
     await d.say('These lines show what it pays. Extra is kept for your next contribution.', 3400);
     await d.say('Add the proof: a photo or the PDF from your bank.'); await d.file('#pay-file', 'proof.png');
     await d.tap('#b-pay');
@@ -168,7 +169,8 @@ const MEMBER = {
   'm-report': { title: 'Report a death', member: 'BP-0101', start: 'home', run: async (d) => {
     await d.say('We are sorry for your loss. Tap Report a death.'); await d.tap('#tile-report');
     await d.say('Your requests are at the top. Each one shows its steps, up to Family receives.', 3800);
-    await d.scroll('#rep-people'); await d.say('To report a new death, choose who passed away.');
+    // 2.33.0: with requests already, "Report another death" opens the form (no new voice line: clips are kept).
+    await d.tap('#rep-another'); await d.scroll('#rep-people'); await d.say('To report a new death, choose who passed away.');
     await d.tap('#rep-people .choice:not(:has(input[disabled])) >> nth=1'); await d.tap('#rep-next1');
     await d.scroll('#rep-s2'); await d.say('Choose the date of death.'); await d.tap('#v-report .choice:has(input[value="yesterday"])');
     // 2.18.0: "I checked: the names on the certificate are the same" comes before the certificate (no new voice line: clips are kept).

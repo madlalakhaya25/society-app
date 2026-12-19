@@ -383,4 +383,19 @@ ul.plan li.yes::before{background:var(--ok)}ul.plan li.wait::before{background:v
 .front2h{margin:0 0 12px}
 @media (max-width:340px){.front2{grid-template-columns:1fr}}
 .faq p{margin:0 0 12px}
+/* 2.33.0: Help's questions, one fold each (the answer shows under its question) */
+.faq details{border-top:1px solid var(--line)}
+.faq details:last-child{border-bottom:1px solid var(--line)}
+.faq details summary{text-decoration:none;padding:8px 0;line-height:1.3}
+.faq details p{margin:0 0 12px}
+#help-wa{margin-top:8px}
+/* 2.33.0: signed out, Help, Find my BP number and Check a request in one row (wraps on a small phone; each a 44px target) */
+.linkrow{display:flex;flex-wrap:wrap;gap:0 20px;margin:8px 0 4px}
+/* 2.33.0: Add to home screen sits under the tiles */
+#inst{margin:16px 0 0}
+/* 2.33.0: one thing owed is one line with its date and no amount (the amount is the big line) */
+.owecard .ln.one{display:block}
+/* 2.33.0: the date on Pay is folded under "Paid today. Change"; the bank letter on Report a death too */
+#pay-datebox,#bank-fold{margin-top:8px}
+#rep-another{margin-top:16px}
 /* Bigger writing (My details): the rule is shared, in theme.css. */

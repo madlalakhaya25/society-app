@@ -91,11 +91,16 @@ test('2.27.2: the member page works out the due time as the server does (rules.c
 
 test('the new Home lines are said with t() so they are translated', () => {
   const app = readFileSync(new URL('../../web/member/app.js', import.meta.url), 'utf8');
-  for (const s of ['R{amount} for the late {name} is due in {n} days ({date}).', 'You have until {when} for the late {name}.', '{n} in a row paid on time. Thank you!'])
+  // 2.33.0: the days left are said after the name of the one item that carries a date ("due Mon, 21 Dec (2 days left)"), no
+  // longer in a sentence of their own with the amount again.
+  for (const s of ['due {date} ({n} days left)', 'due {date} (1 day left)', 'due today', 'You have until {when} for the late {name}.', '{n} in a row paid on time. Thank you!'])
     assert.ok(app.includes(`t('${s}'`), s);
-  // 2.27.2: the extra time is said with its time of day ("Thu, 24 Dec, 15:00"), and the card does not say the due date twice.
-  assert.match(app, /t\('You have until \{when\} for the late \{name\}\.', \{ when: fmtWhen\(c\.until, locale\(\)\), name \}\)/);
-  assert.match(app, /when = !due \|\| \(cd && cd\.id === o\.no\) \? ''/);
+  assert.ok(!app.includes("t('R{amount} for the late {name} is due"), 'the old countdown sentence, with the amount a second time, is gone');
+  // 2.27.2: the extra time is said with its time of day ("Thu, 24 Dec, 15:00"); 2.33.0: only one item has a date, and never a
+  // "due" date for the one with extra time.
+  assert.match(app, /t\('You have until \{when\} for the late \{name\}\.', \{ when: fmtWhen\(cd\.until, locale\(\)\), name: mask\(cd\.person\) \|\| cd\.id \}\)/);
+  assert.match(app, /const dated = cd \? cd\.id : s\.owed\[0\]\.no;/);
+  assert.match(app, /const when = o\.no === dated && !extra \? dueWords\(o\.due\) : '';/);
 });
 
 test('2.27.2: ticking a reminder again keeps the earlier one (before), so This week counts each reminder', async () => {

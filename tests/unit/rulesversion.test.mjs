@@ -51,7 +51,8 @@ const BOX = [
   'This applies from 30 November 2026. People who joined or were added before then do not wait.',
 ];
 const NEW_LINE = 'New: the waiting period, holds and the 72-hour gap are now in the rules.';
-const FAQ = '<p><b>When does support start?</b><br>30 days after you join, once an admin has confirmed your joining fee. People on your family list are supported 30 days after they are added. Your own baby, added within 60 days of birth with the birth certificate, does not wait.</p>';
+// 2.33.0: the questions are only in Help (no longer on the signed-out front page), each one folded.
+const FAQ = '<details class="small"><summary>When does support start?</summary><p>30 days after you join, once an admin has confirmed your joining fee. People on your family list are supported 30 days after they are added. Your own baby, added within 60 days of birth with the birth certificate, does not wait.</p></details>';
 
 test('the rules version is the newest date, and the box, its data-version and its "From" line agree', () => {
   assert.strictEqual(r.RULES_VERSION, '2026-12-19');
@@ -91,10 +92,13 @@ test('the old lines and their translations are gone', () => {
 
 test('other member text agrees with the box: no removal or final notice; support starts after 30 days', () => {
   assert.doesNotMatch(html + app, /final notice|then removal|24 months/i);
-  assert.strictEqual(html.split(FAQ).length - 1, 2, 'the front page and Help say the same');
+  assert.strictEqual(html.split(FAQ).length - 1, 1, 'Help says it, once');
   assert.ok(html.includes('<li><i></i>Support starts after 30 days</li>'), 'the join steps');
   assert.ok(html.includes('<li>Support starts 30 days after you join. People you add to your family list are supported 30 days after they are added.</li>'), 'the rules on the Join screen');
-  assert.ok(html.includes('<p><b>What if I miss a contribution?</b><br>Your family\'s support is on hold until it is paid, and for a 72-hour gap after the payment reaches us. You get a reminder first.</p>'));
+  assert.ok(html.includes('<details class="small"><summary>What if I miss a contribution?</summary><p>Your family\'s support is on hold until it is paid, and for a 72-hour gap after the payment reaches us. You get a reminder first.</p></details>'));
+  // 2.33.0: the family receives up to R15,000 (it said "up to the most shown above", which Help never showed).
+  assert.ok(html.includes('<p>What the members contribute for that death, up to R15,000. After every death you are told how much was collected and how much the family received.</p>'));
+  assert.ok(!html.includes('up to the most shown above'));
   assert.ok(!/no waiting period|cover starts/i.test(html + app));
 });
 
