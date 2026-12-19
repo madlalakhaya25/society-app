@@ -51,6 +51,9 @@ export function decode(v) {
 
 export class StoreError extends Error {}
 
+/** The most rows the database returns for one read (doc_query caps max_rows at 5000). */
+export const READ_CAP = 5000;
+
 /** Create a store bound to one project. url: project URL; key: service key (server only). */
 export function createStore({ url, key, fetchImpl = fetch }) {
   const rpc = async (fn, body) => {
@@ -112,12 +115,19 @@ export function createStore({ url, key, fetchImpl = fetch }) {
     constructor(path, opts = {}) { this.path = path; this.o = { filters: [], order: null, desc: false, limit: 1000, group: false, ...opts }; }
     where(f, op, v) { return new Query(this.path, { ...this.o, filters: this.o.filters.concat([{ f, op, v: encode(v) }]) }); }
     orderBy(f, dir = 'asc') { return new Query(this.path, { ...this.o, order: f, desc: dir === 'desc' }); }
-    limit(n) { return new Query(this.path, { ...this.o, limit: n }); }
+    limit(n) { return new Query(this.path, { ...this.o, limit: n, paged: false }); }
+    /** 2.30.0: one page of a read that goes on to the next page itself (ledger.readAll): a full page is expected, not a warning. */
+    page(n) { return new Query(this.path, { ...this.o, limit: n, paged: true }); }
     async get() {
       const rows = await rpc('doc_query', { parent_path: this.path, filters: this.o.filters, order_field: this.o.order,
         order_desc: this.o.desc, max_rows: this.o.limit, grp: this.o.group, count_only: false });
+      const n = (rows || []).length;
+      // 2.30.0: the database never returns more than READ_CAP rows. A read that asked for that many and came back full has left
+      // rows out, so it fails loudly instead of giving a part as if it were all (money totals above all). Reads of collections
+      // that grow past it go page by page (ledger.readAll).
+      if (!this.o.paged && this.o.limit >= READ_CAP && n >= READ_CAP) throw new StoreError(`Too many rows in ${this.path.split('/').pop()} to read in one go (${n}): nothing was shown, so no total is wrong. Ask a developer.`);
       // A read that comes back full may have left rows out: say so loudly (the function logs), never quietly.
-      if ((rows || []).length >= this.o.limit && this.o.limit >= 1000) console.error(`store: ${this.path} read stopped at ${this.o.limit} rows; later rows were left out`);
+      if (!this.o.paged && n >= this.o.limit && this.o.limit >= 1000) console.error(`store: ${this.path} read stopped at ${this.o.limit} rows; later rows were left out`);
       return new QuerySnapshot((rows || []).map((x) => new DocSnapshot(new DocRef(x.path), x.data, x.version)));
     }
     count() {
@@ -165,6 +175,14 @@ export function createStore({ url, key, fetchImpl = fetch }) {
       const [s] = await getAll(ref);
       if (!this.reads.has(ref.path)) this.reads.set(ref.path, s.version || 0);
       return s;
+    }
+    /** 2.30.0: many documents in one read, each remembered like get() (a change to any of them before the commit retries it). */
+    async getAll(...refs) {
+      if (this.writes.length) throw new StoreError('Read before writing in a transaction');
+      if (refs.some((r) => !(r instanceof DocRef))) throw new StoreError('Transactions read documents only');
+      const snaps = await getAll(...refs);
+      snaps.forEach((s) => { if (!this.reads.has(s.ref.path)) this.reads.set(s.ref.path, s.version || 0); });
+      return snaps;
     }
     set(ref, data, opts) { this.writes.push(toWrite('set', ref, data, opts)); return this; }
     update(ref, data) { this.writes.push(toWrite('update', ref, data)); return this; }

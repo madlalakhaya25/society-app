@@ -38,7 +38,7 @@ export const adminDoubles = onCall(async (req) => {
  * robot's queue (adminrobot.js). pays: every payment, for callers that need more facts about them.
  */
 export async function openDoubles(sid) {
-  const pays = (await db().collection(`societies/${sid}/payments`).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data()); // all of them, not the first 1000
+  const pays = await ledger.allData(db().collection(`societies/${sid}/payments`), 'no', 'payments'); // all of them, page by page (2.30.0)
   const all = (await db().collection(`societies/${sid}/doubleChecks`).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data());
   // Only a decision takes a pair off the list; a record with only Claude's note does not.
   const checks = all.filter((c) => c.decision);
@@ -224,7 +224,7 @@ export async function undoPayment(sid, admin, society, { no, reason, pair, file,
     for (const h of holdsBack) log(sid, admin, 'Support on hold again', `${p.bp}: ${h.callId} owed again after ${no} was undone; on hold since ${rules.saShort(h.since.getTime(), true)}`, tx);
     const notes = u.back.map((id) => ({ amount: u.backAmount[id], reason: `${id} owed again: it was paid from ${no}, now undone`, ref: no, by: admin.name, at }));
     if (u.took) notes.push({ amount: -u.took, reason: `Undone: ${no} (${why})`.slice(0, 120), ref: no, by: admin.name, at });
-    m.creditLog = (m.creditLog || []).concat(notes).slice(-20);
+    notes.forEach((e) => rules.creditNote(m, e)); // 2.30.0: each line is also kept for good (credits.js)
     const undone = { status: 'undone', undoneBy: admin.name, undoneByEmail: admin.email, undoneAt: at, undoneReason: why, undoProof: proof, undoOwes: u.unpay, ...(other ? { undonePair: other } : {}) };
     // "Undo and check it again": the undone payment goes straight back to Payments (same reason, same admin, who cannot confirm it).
     const back = recheck ? rules.reopenUndone({ ...p, ...undone }, admin, why, at, { atOnce: true }) : null;
@@ -374,7 +374,7 @@ export const adminCreditDecide = onCall(async (req) => {
     if (k.amount < 0 && Number(m.credit || 0) + k.amount < 0) fail(`${k.bp} only has R${Number(m.credit || 0)} credit now, so R${-k.amount} cannot be taken off.`);
     if (k.amount < 0 && open.some((c) => owesOpen(m, c, society))) fail('This member owes an open contribution: credit pays it by itself, so it cannot be taken off now.');
     m.credit = Number(m.credit || 0) + k.amount;
-    m.creditLog = (m.creditLog || []).concat([{ amount: k.amount, reason: k.reason, ref: k.ref || undefined, by: `${k.recordedBy}, confirmed by ${admin.name}`, at: new Date() }]).slice(-20);
+    rules.creditNote(m, { amount: k.amount, reason: k.reason, ref: k.ref || undefined, by: `${k.recordedBy}, confirmed by ${admin.name}`, at: new Date() });
     const paid = k.amount > 0 ? payOpenFromCredit(m, open, society, { why: 'credit', at: new Date(), ref: no }) : []; // a hold it ends is kept (2.23.0)
     log(sid, admin, k.amount < 0 ? 'Took credit off' : 'Added credit', `${no} ${k.bp} R${Math.abs(k.amount)}: ${k.reason}${k.ref ? ' (' + k.ref + ')' : ''}, asked by ${k.recordedBy}${paid.length ? ' · used for ' + paid.join(', ') : ''}`, tx);
     return paid;
@@ -421,21 +421,26 @@ export const adminCloseCall = onCall(async (req) => {
   const kept = [], removed = [];
   for (const m0 of owing) {
     const how = choice(m0.bp);
-    await withMember(sid, m0.bp, async (m, tx) => {
-      if (m.status !== 'active' || (m.calls || {})[callId]) return; // paid (or left) meanwhile: nothing to do
+    // 2.30.0: the lists are filled after each member is saved, from what was saved: a transaction that runs again (another change at
+    // the same moment) no longer adds the same member twice.
+    const done = await withMember(sid, m0.bp, async (m, tx) => {
+      if (m.status !== 'active' || (m.calls || {})[callId]) return ''; // paid (or left) meanwhile: nothing to do
       const extra = extraUntil(m); // this member's extra time on it, still running (0 when none)
       if (how === 'remove' && extra) fail(`${m.bp} has extra time to pay ${callId}: keep them owing.`);
       if (how === 'remove') {
         Object.assign(m, { status: 'left', leftAt: now, leftReason: `${why} (${callId} not paid)`.slice(0, 200) });
         log(sid, admin, 'Marked as left', `${m.bp}: ${why} (${callId} not paid, at closing)`, tx);
-        removed.push(m.bp);
+        return 'removed';
       } else {
         m.arrears = { ...(m.arrears || {}), [callId]: { amount, person: c.person || '', openedAt: c.openedAt || null, due: dueMs ? new Date(dueMs) : null, closedAt: now, ...(extra ? { extraUntil: new Date(extra) } : {}) } };
         // On hold now only when their own due time has passed; inside extra time, the hold check puts them on hold once it is over.
-        if (!m.onHold && dueMs && !extra && now.getTime() >= rules.memberDue(m, call)) m.onHold = { since: now, callId };
-        kept.push(m.bp);
+        // 2.30.0: from their own due time (rules.holdStart), as the hold check does, not from the moment of closing.
+        if (!m.onHold && dueMs && !extra && now.getTime() >= rules.memberDue(m, call)) m.onHold = rules.holdStart(m, call, now.getTime());
+        return 'kept';
       }
     });
+    if (done === 'kept' && !kept.includes(m0.bp)) kept.push(m0.bp);
+    if (done === 'removed' && !removed.includes(m0.bp)) removed.push(m0.bp);
   }
   await ref.update({ open: false, closedAt: FieldValue.serverTimestamp(), closedBy: admin.name, keptOwing: kept, removedAtClose: removed });
   await log(sid, admin, 'Closed contribution', `${callId}${kept.length ? ` · ${kept.length} kept owing` : ''}${removed.length ? ` · ${removed.length} removed (${why})` : ''}`);

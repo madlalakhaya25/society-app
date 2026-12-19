@@ -36,6 +36,11 @@ export async function readDoc(path) {
   const [row] = await rpc('doc_get', { paths: [path] });
   return row.data;
 }
+/** 2.30.0: every document of one collection (up to 5,000), data only, straight from the database (for checking what was saved). */
+export async function listDocs(parent, filters = []) {
+  const rows = await rpc('doc_query', { parent_path: parent, filters: filters.map(([f, op, v]) => ({ f, op, v })), order_field: null, order_desc: false, max_rows: 5000, grp: false, count_only: false });
+  return (rows || []).map((r) => r.data);
+}
 
 let pepper;
 export async function codeHash(sid, bp, code) {

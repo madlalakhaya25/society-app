@@ -82,7 +82,7 @@ export const adminRobotQueue = onCall(async (req) => {
   const pairTodo = open.filter((x) => !x.robotNote);
   const lines = {};
   if (pairTodo.length) {
-    for (const d of (await col('statementLines').limit(ledger.LEDGER_MAX).get()).docs) {
+    for (const d of await ledger.readAll(col('statementLines'), 'key', 'statement lines')) {
       const l = d.data();
       for (const n of l.payNos || []) (lines[n] = lines[n] || []).push({ key: d.id, date: l.d || '', amount: Number(l.amount || 0), bps: refFacts(l.desc).bps, robot: !!l.robot });
     }

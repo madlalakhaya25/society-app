@@ -12,9 +12,49 @@
 //   societies/{sid}/ledger/oth-M-0001   other money in or out (costs, bank charges, corrections), confirmed by a second admin
 //   societies/{sid}/ledger/crd-BP-0007-1764494239745   money in that an admin added as credit before 1.48.4 (no payment): added once by the owner
 import * as rules from './rules.js';
-import { db } from './core.js';
+import { db, fail } from './core.js';
 
-export const LEDGER_MAX = 5000; // the most rows one read returns (doc_query)
+export const LEDGER_MAX = 5000; // the most rows one read returns (doc_query); a read that comes back this full fails (store.js)
+/** 2.30.0: amounts are kept to the cent (R75.50 stays R75.50); only the pages round them for showing. */
+export const cents = (n) => Math.round(Number(n || 0) * 100) / 100;
+/** Rows per page for readAll, and the most a money read goes to before it stops and says so (never a part shown as the whole). */
+export const PAGE = 1000;
+export const READ_MAX = 100000;
+
+/**
+ * 2.30.0: every row of a query, never part of them. One read first, as before (up to the database's 5,000-row limit): when fewer
+ * come back, that is all of them. When it comes back full, the rows are counted and read again page by page, ordered by key (a
+ * field every row has and no two rows share: id, no, bp), so a collection past the limit is read whole. If fewer come back than
+ * were counted (a row without the key, or past READ_MAX), the read fails loudly with what: no total is ever worked out from part
+ * of the rows. Returns the document snapshots. first: the size of the first read (the tests make it small).
+ */
+export async function readAll(query, key, what = 'rows', { first = LEDGER_MAX } = {}) {
+  // A store that cannot read in pages (the small test stores): one read, refused when it comes back full.
+  if (typeof query.page !== 'function' || typeof query.orderBy !== 'function') {
+    const docs = (await query.limit(LEDGER_MAX).get()).docs;
+    if (docs.length >= LEDGER_MAX) fail(`Too many ${what} to read (${docs.length}). Nothing was shown, so no total is wrong. Ask a developer.`);
+    return docs;
+  }
+  const one = (await query.page(first).get()).docs;
+  if (one.length < first) return one;
+  const counted = query.count ? Number((await query.count().get()).data().count) || 0 : null;
+  const out = [];
+  let last;
+  for (;;) {
+    let q = query.orderBy(key);
+    if (last !== undefined) q = q.where(key, '>', last);
+    const docs = (await q.page(PAGE).get()).docs;
+    out.push(...docs);
+    if (docs.length < PAGE) break;
+    const next = (docs[docs.length - 1].data() || {})[key];
+    if (next == null || next === last || out.length >= READ_MAX) fail(`Too many ${what} to read (${out.length} so far). Nothing was shown, so no total is wrong. Ask a developer.`);
+    last = next;
+  }
+  if (counted != null && out.length < counted) fail(`Only ${out.length} of ${counted} ${what} could be read. Nothing was shown, so no total is wrong. Ask a developer.`);
+  return out;
+}
+/** readAll, the data only. */
+export const allData = async (query, key, what, o) => (await readAll(query, key, what, o)).map((d) => d.data());
 const day = (v) => { const t = rules.toMs(v); return t ? new Date(t + 2 * 36e5).toISOString().slice(0, 10) : ''; }; // South African date (UTC+2)
 
 export const ledgerRef = (sid, id) => db().doc(`societies/${sid}/ledger/${id}`);
@@ -46,7 +86,7 @@ export const refundEntryId = (bp, atMs) => `ref-${bp}-${atMs}`;
 export function creditMoneyIn(m) {
   const out = [];
   for (const e of m.creditLog || []) {
-    const amt = Math.round(Number(e.amount || 0)), by = String(e.by || ''), why = String(e.reason || ''), ref = String(e.ref || '');
+    const amt = cents(e.amount), by = String(e.by || ''), why = String(e.reason || ''), ref = String(e.ref || '');
     if (!(amt > 0) || by === 'The app' || !rules.toMs(e.at)) continue;
     if (/^P-?\d+$/i.test(ref) || /^Paid \d contributions? in advance \(P-/.test(why) || /^Correction/i.test(why) || /, confirmed by /.test(by)) continue;
     out.push({ id: creditEntryId(m.bp, rules.toMs(e.at)), bp: m.bp, member: `${m.name || ''} ${m.surname || ''}`.trim(), amount: amt, day: day(e.at), at: e.at,
@@ -76,14 +116,14 @@ export function paymentParts(p, society = {}, callAmounts = {}) {
     else if (it === 'REG') parts.reg += Number(society.regFee || 0);
     else if (/^L-\d+$/.test(it)) parts.contrib += Number(callAmounts[it] ?? levy);
   }
-  parts.extra = Math.round(Number(p.amount || 0)) - parts.reg - parts.contrib - parts.ahead;
+  parts.extra = cents(cents(p.amount) - parts.reg - parts.contrib - parts.ahead);
   return parts;
 }
 
 /** The ledger entry for a confirmed payment. */
 export function paymentEntry(p, society, callAmounts, { by, byEmail, at }) {
   return {
-    id: payEntryId(p.no, payRound(p)), dir: 'in', kind: 'payment', amount: Math.round(Number(p.amount || 0)), parts: p.applied && p.applied.parts ? p.applied.parts : paymentParts(p, society, callAmounts),
+    id: payEntryId(p.no, payRound(p)), dir: 'in', kind: 'payment', amount: cents(p.amount), cents: true, parts: p.applied && p.applied.parts ? p.applied.parts : paymentParts(p, society, callAmounts),
     day: String(p.paidOn || day(at)), ref: p.no, bp: p.bp || '', method: p.method || '', note: '',
     by: by || '', byEmail: byEmail || '', at,
   };
@@ -94,9 +134,10 @@ export function paymentEntry(p, society, callAmounts, { by, byEmail, at }) {
  * history shows both: this one has the same amount and parts, negative, on the day it was undone.
  */
 export function undoEntry(p, orig, { reason, by, byEmail, at }) {
-  const amount = Math.round(Number((orig && orig.amount) ?? p.amount ?? 0)), parts = (orig && orig.parts) || {};
+  // 2.30.0: exactly what the payment's own entry put in (a whole rand for an entry made before 2.30.0), so the two add up to 0.
+  const amount = cents((orig && orig.amount) ?? p.amount ?? 0), parts = (orig && orig.parts) || {};
   return {
-    id: undoEntryId(p.no, payRound(p)), dir: 'in', kind: 'payment', amount: -amount, parts: Object.fromEntries(['reg', 'contrib', 'ahead', 'extra'].map((k) => [k, -Number(parts[k] || 0)])),
+    id: undoEntryId(p.no, payRound(p)), dir: 'in', kind: 'payment', amount: -amount, ...(orig && !orig.cents ? {} : { cents: true }), parts: Object.fromEntries(['reg', 'contrib', 'ahead', 'extra'].map((k) => [k, -Number(parts[k] || 0)])),
     day: day(at), ref: p.no, bp: p.bp || '', method: p.method || '', note: `Undone: ${reason}`.slice(0, 160),
     by: by || '', byEmail: byEmail || '', at,
   };
@@ -110,7 +151,7 @@ export function payoutEntry(r, { amount, bankRef, by, byEmail, at, part }) {
   // 2.20.1: the release of the held amount is a part too (out-C-…-pN), with its own words.
   const what = part ? `${part.release ? 'Release of the held amount' : part.final ? 'Final part' : `Part ${part.n}`} of the support for ${r.no} · ` : '';
   return {
-    id: part ? partEntryId(r.no, part.n) : payoutEntryId(r.no), dir: 'out', kind: 'payout', amount: Math.round(Number(amount)), day: day(at),
+    id: part ? partEntryId(r.no, part.n) : payoutEntryId(r.no), dir: 'out', kind: 'payout', amount: cents(amount), cents: true, day: day(at),
     ref: r.no, bp: r.bp || '', callId: r.callId || '', note: `${what}${r.person || ''}${bankRef ? ' · ' + bankRef : ''}`.slice(0, 160),
     ...(part ? { part: part.n, final: !!part.final, ...(part.release ? { release: true } : {}) } : {}), by: by || '', byEmail: byEmail || '', at,
   };
@@ -119,7 +160,7 @@ export function payoutEntry(r, { amount, bankRef, by, byEmail, at, part }) {
 /** The bank fees for an admin who passed a payout (or one part of it) on to the family: money out, next to the payout itself. */
 export function payoutFeeEntry(r, { amount, via, by, byEmail, at, part }) {
   return {
-    id: part ? partFeeEntryId(r.no, part.n) : payoutFeeEntryId(r.no), dir: 'out', kind: 'payout', amount: Math.round(Number(amount)), day: day(at),
+    id: part ? partFeeEntryId(r.no, part.n) : payoutFeeEntryId(r.no), dir: 'out', kind: 'payout', amount: cents(amount), cents: true, day: day(at),
     ref: r.no, bp: r.bp || '', callId: r.callId || '', note: `Bank fees for ${via || 'the admin'}, who paid the family${part ? ` (${part.release ? 'the held amount' : part.final ? 'final part' : `part ${part.n}`})` : ''}`.slice(0, 160),
     ...(part ? { part: part.n } : {}), by: by || '', byEmail: byEmail || '', at,
   };
@@ -128,7 +169,7 @@ export function payoutFeeEntry(r, { amount, via, by, byEmail, at, part }) {
 /** The ledger entry for other money, once a second admin has confirmed it. */
 export function otherEntry(o, { by, byEmail, at }) {
   return {
-    id: otherEntryId(o.no), dir: o.dir, kind: 'other', amount: Math.round(Number(o.amount)), day: o.day, ref: o.no,
+    id: otherEntryId(o.no), dir: o.dir, kind: 'other', amount: cents(o.amount), cents: true, day: o.day, ref: o.no,
     note: `${o.reason}${o.bankRef ? ' · ' + o.bankRef : ''}`.slice(0, 160), recordedBy: o.recordedBy || '',
     by: by || '', byEmail: byEmail || '', at,
   };
@@ -147,8 +188,21 @@ export function ledgerTotals(entries) {
     else if (e.kind === 'payout') t.payouts += a;
     else if (e.dir === 'in') t.otherIn += a; else t.otherOut += a;
   }
-  t.balance = t.in - t.out;
+  // 2.30.0: amounts in cents add up to tiny fractions in floating point (0.1 + 0.2); the totals are kept to the cent.
+  for (const k of Object.keys(t)) if (k !== 'count') t[k] = cents(t[k]);
+  t.balance = cents(t.in - t.out);
   return t;
+}
+
+/** Two amounts the same to the cent (a whole rand for parts saved before 2.30.0 is compared the same way). */
+const sameAmount = (a, b) => Math.abs(cents(a) - cents(b)) < 0.005;
+/**
+ * 2.30.0: an entry has the amount it should. Entries made since 2.30.0 (cents: true) must match to the cent. Entries made before
+ * were saved in whole rands, so one for R75.50 says R76: it still matches (it stays as it is: entries are never changed).
+ */
+function entryMatches(e, amt) {
+  if (sameAmount(e.amount, amt)) return true;
+  return !e.cents && Number(e.amount) === Math.sign(amt) * Math.round(Math.abs(amt)); // an undo entry took out -R76 for R75.50
 }
 
 /**
@@ -166,10 +220,10 @@ export function ledgerCheck(entries, payments, requests) {
   for (const p of payments) {
     // Earlier rounds of a payment that was undone and re-opened (2.15.0): each kept its entry and the one taking it back out.
     for (const e of Array.isArray(p.earlier) ? p.earlier : []) {
-      const r = payRound(e), a = Math.round(Number(e.amount || 0));
+      const r = payRound(e), a = cents(e.amount);
       want.set(payEntryId(p.no, r), a); want.set(undoEntryId(p.no, r), -a);
     }
-    const r = payRound(p), a = Math.round(Number(p.amount || 0));
+    const r = payRound(p), a = cents(p.amount);
     if (p.status === 'confirmed' || p.status === 'undone') want.set(payEntryId(p.no, r), a);
     if (p.status === 'undone') want.set(undoEntryId(p.no, r), -a); // taken back out
   }
@@ -178,19 +232,19 @@ export function ledgerCheck(entries, payments, requests) {
     const parts = partsOf(r);
     if (parts.length) {
       for (const p of parts) {
-        want.set(partEntryId(r.no, p.n), Math.round(Number(p.amount)));
-        if (Number(p.fee) > 0) want.set(partFeeEntryId(r.no, p.n), Math.round(Number(p.fee)));
+        want.set(partEntryId(r.no, p.n), cents(p.amount));
+        if (Number(p.fee) > 0) want.set(partFeeEntryId(r.no, p.n), cents(p.fee));
       }
-      const sum = parts.reduce((t, p) => t + Math.round(Number(p.amount)), 0);
-      if (sum !== Math.round(Number(r.paidSoFar || 0)) || (r.status === 'paid' && sum !== Math.round(Number(r.paidAmount || 0)))) wrong.push(`${r.no} parts`);
+      const sum = cents(parts.reduce((t, p) => t + cents(p.amount), 0));
+      if (!sameAmount(sum, r.paidSoFar) || (r.status === 'paid' && !sameAmount(sum, r.paidAmount))) wrong.push(`${r.no} parts`);
       continue;
     }
-    if (r.status === 'paid' && Number(r.paidAmount) > 0) want.set(payoutEntryId(r.no), Math.round(Number(r.paidAmount)));
-    if (r.status === 'paid' && Number(r.payoutFee) > 0) want.set(payoutFeeEntryId(r.no), Math.round(Number(r.payoutFee)));
+    if (r.status === 'paid' && Number(r.paidAmount) > 0) want.set(payoutEntryId(r.no), cents(r.paidAmount));
+    if (r.status === 'paid' && Number(r.payoutFee) > 0) want.set(payoutFeeEntryId(r.no), cents(r.payoutFee));
   }
   for (const [id, amt] of want) {
     const e = byId.get(id);
-    if (!e) missing.push(id); else if (Number(e.amount) !== amt) wrong.push(id);
+    if (!e) missing.push(id); else if (!entryMatches(e, amt)) wrong.push(id);
   }
   for (const e of entries) if (e.kind !== 'other' && e.kind !== 'credit' && e.kind !== 'refund' && !want.has(e.id)) extra.push(e.id);
   return { ok: !missing.length && !wrong.length && !extra.length, missing, wrong, extra };

@@ -14,7 +14,8 @@ import { migrateImport, backupExport, archiveSlips } from './migrate.js';
 import * as adminpin from './adminpin.js';
 import * as family from './family.js';
 import * as messages from './messages.js';
-import { dailyCheck } from './daily.js';
+import { dailyCheck, holdCheck } from './daily.js';
+import { StoreError } from './store.js';
 import * as ideas from './ideas.js';
 import * as usage from './usage.js';
 import * as money from './money.js';
@@ -49,7 +50,7 @@ const ACTIONS = {
   // 2.29.0: an admin chooses their PIN with the owner's one-time link; a different full admin confirms a cellphone change.
   adminPinLinkSet: admin.adminPinLinkSet, adminCellDecide: admin.adminCellDecide,
   joinSociety: admin.joinSociety, memberSaveFamily: family.memberSaveFamily, adminAllowFamily: family.adminAllowFamily,
-  adminViewAs: admin.adminViewAs, adminSetWaitFrom: admin.adminSetWaitFrom, adminSetRulesVersion: admin.adminSetRulesVersion, adminRebuildHolds: admin.adminRebuildHolds, adminFixAsked: admin.adminFixAsked, adminFixPaidDate: admin.adminFixPaidDate, adminMoveBankLine: admin.adminMoveBankLine, adminFixProof: admin.adminFixProof, adminReopenPayment: admin.adminReopenPayment,
+  adminViewAs: admin.adminViewAs, adminSetWaitFrom: admin.adminSetWaitFrom, adminSetRulesVersion: admin.adminSetRulesVersion, adminRebuildHolds: admin.adminRebuildHolds, adminCreditHistory: admin.adminCreditHistory, adminFixAsked: admin.adminFixAsked, adminFixPaidDate: admin.adminFixPaidDate, adminMoveBankLine: admin.adminMoveBankLine, adminFixProof: admin.adminFixProof, adminReopenPayment: admin.adminReopenPayment,
   adminSendList: messages.adminSendList, adminSendInvite: messages.adminSendInvite, adminMarkSent: messages.adminMarkSent,
   adminMarkReminded: messages.adminMarkReminded, adminWeekly: messages.adminWeekly, adminSetNotice: messages.adminSetNotice, adminDuplicates: messages.adminDuplicates,
   adminMoneyFigures: money.adminMoneyFigures, adminAdvanceFigures: money.adminAdvanceFigures, adminMarkSeen: money.adminMarkSeen, adminSettleLines: money.adminSettleLines, adminLedger: money.adminLedger, adminOtherAdd: money.adminOtherAdd, adminOtherDecide: money.adminOtherDecide, adminLedgerBackfill: money.adminLedgerBackfill, adminLedgerCredits: money.adminLedgerCredits, adminSetPayoutApprovers: payout.adminSetPayoutApprovers, adminPayoutPrepare: payout.adminPayoutPrepare, adminPayoutApprove: payout.adminPayoutApprove, adminPayoutPaid: payout.adminPayoutPaid, adminPayoutProof: payout.adminPayoutProof, adminPayoutCall: payout.adminPayoutCall, adminPayoutFinish: payout.adminPayoutFinish, adminPayoutHeld: payout.adminPayoutHeld, adminPartsStop: payout.adminPartsStop, adminBankLetterFacts: payout.adminBankLetterFacts, adminNotDuplicate: messages.adminNotDuplicate, helpInfo: messages.helpInfo, joinInfo: messages.joinInfo, adminSetHelpCell: messages.adminSetHelpCell, adminSetLook: messages.adminSetLook,
@@ -189,6 +190,10 @@ export async function handle(req) {
     if (!(await cronKeyOk(req.headers.get('x-cron-key')))) return json(403, { error: { code: 'permission-denied', message: 'Not allowed.' } });
     try { return json(200, { result: await dailyCheck() }); } catch (e) { console.error('dailyCheck', e); return json(500, { error: { code: 'internal', message: 'Check failed.' } }); }
   }
+  if (fn === 'holdCheck') { // 2.30.0: the hold check every 15 minutes (the database's own job, with the same cron key); cheap when nothing is due
+    if (!(await cronKeyOk(req.headers.get('x-cron-key')))) return json(403, { error: { code: 'permission-denied', message: 'Not allowed.' } });
+    try { return json(200, { result: await holdCheck() }); } catch (e) { console.error('holdCheck', e); return json(500, { error: { code: 'internal', message: 'Check failed.' } }); }
+  }
   let token = null;
   if (fn === 'trackView') { // a page says which screens were opened (anonymous counts; see usage.recordViews)
     const ip = clientIp(req);
@@ -230,6 +235,8 @@ export async function handle(req) {
     }
     console.error(fn, e);
     await recordIssue(token, fn, data, e, 'error');
+    // 2.30.0: a read that would have left rows out failed on purpose (store.js): say so plainly, so nobody trusts a page without it.
+    if (e instanceof StoreError && /^Too many rows/.test(String(e.message))) return json(500, { error: { code: 'internal', message: e.message } });
     return json(500, { error: { code: 'internal', message: 'Something went wrong. Please try again.' } });
   }
 }

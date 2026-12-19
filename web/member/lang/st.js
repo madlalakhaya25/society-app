@@ -666,4 +666,6 @@ export default {
   "Please accept the updated rules first.": "Ka kopo qala u amohele melao e ntjhafaditsweng.",
   "Please accept the updated rules and the privacy notice first.": "Ka kopo qala u amohele melao e ntjhafaditsweng le tsebiso ea lekunutu.",
   "The rules have been updated. Please close the app, open it again and read the new rules.": "Melao e ntjhafaditswe. Ka kopo kwala app, o e bule hape mme o bale melao e metjha.",
+  "This was already sent and is still being saved. Please wait a moment, then look under My payments or Your requests.": "Sena se se se rometsoe mme se ntse se bolokoa. Ka kopo ema hanyane, ebe o sheba tlas'a Litefo tsa ka kapa Likopo tsa hao.",
+  "R{n} from your money paid ahead": "R{n} e tswang chelete ya hao e lefiloeng esale pele",
 };

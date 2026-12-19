@@ -98,7 +98,7 @@ export const adminPayers = onCall(async (req) => {
   const [payers, links, pays] = await Promise.all([
     loadPayers(sid),
     SID_COL(sid, 'payerLinks').where('status', '==', 'suggested').limit(ledger.LEDGER_MAX).get().then((s) => s.docs.map((d) => d.data())),
-    SID_COL(sid, 'payments').where('status', '==', 'confirmed').limit(ledger.LEDGER_MAX).get().then((s) => s.docs.map((d) => d.data())),
+    ledger.allData(SID_COL(sid, 'payments').where('status', '==', 'confirmed'), 'no', 'payments'), // page by page (2.30.0)
   ]);
   const paysByBp = {};
   for (const p of pays) (paysByBp[p.bp] = paysByBp[p.bp] || []).push({ no: p.no, amount: Number(p.amount || 0), paidOn: p.paidOn || '' });

@@ -54,7 +54,7 @@ test('recording from the statement asks first when the member already sent a sli
   assert.ok(logs.docs.some((x) => String(x.data.details).startsWith(`${r.payNo} BP-0001 R75`)), 'in the admin log');
   // The same line from another download, its description cut at another place: the date and amounts still find it.
   assert.match(await errOf(A.call('adminRecordFromStatement', { sid: SID, bp: 'BP-0001', amount: 75, date: '2026-12-02', line: '02/12/2026 BP0001 MEMBER1 75.00 1 075.00', amounts: [75, 1075], allowDup: true })),
-    new RegExp(`already recorded \\(${r.payNo}\\)`));
+    new RegExp(`already recorded as ${r.payNo}`));
   // A line recorded before the key existed (by its text) is still found.
   const old = '01/12/2026 BP0003 MEMBER3 DUPTEST 65.00';
   await A.call('adminRecordFromStatement', { sid: SID, bp: 'BP-0003', amount: 65, date: '2026-12-01', line: old });

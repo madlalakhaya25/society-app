@@ -8,13 +8,23 @@ export function memDb(docs) {
   const write = (path, d, merge) => { docs[path] = merge && docs[path] ? { ...docs[path], ...stamp(d) } : stamp(d); };
   const update = (path, d) => { if (!(path in docs)) throw new Error(`No document to update: ${path}`); docs[path] = { ...docs[path], ...stamp(d) }; };
   const create = (path, d) => { if (path in docs) throw new Error(`Already exists: ${path}`); docs[path] = stamp(d); };
-  const query = (path, filters = [], n = Infinity) => ({
-    where: (f, op, v) => query(path, [...filters, [f, op, v]], n),
-    limit: (k) => query(path, filters, k),
-    orderBy: () => query(path, filters, n),
-    get: async () => ({ docs: Object.keys(docs).filter((p) => p.startsWith(path + '/') && p.split('/').length === path.split('/').length + 1)
-      .filter((p) => filters.every(([f, op, v]) => (op === 'in' ? v.includes(docs[p][f]) : docs[p][f] === v))).slice(0, n).map(snap) }),
-  });
+  // 2.30.0: also count(), orderBy(field) and > (ledger.readAll reads page by page), and page(n) (a limit for one page).
+  const ops = { in: (a, v) => v.includes(a), '>': (a, v) => a != null && String(a) > String(v), '==': (a, v) => a === v };
+  const query = (path, filters = [], n = Infinity, order = null) => {
+    const rows = () => {
+      const out = Object.keys(docs).filter((p) => p.startsWith(path + '/') && p.split('/').length === path.split('/').length + 1)
+        .filter((p) => filters.every(([f, op, v]) => (ops[op] || ops['=='])(docs[p][f], v)));
+      return order ? out.sort((a, b) => (docs[a][order] == null) - (docs[b][order] == null) || (String(docs[a][order]) < String(docs[b][order]) ? -1 : 1)) : out;
+    };
+    return {
+      where: (f, op, v) => query(path, [...filters, [f, op, v]], n, order),
+      limit: (k) => query(path, filters, k, order),
+      page: (k) => query(path, filters, k, order),
+      orderBy: (f) => query(path, filters, n, f || null),
+      count: () => ({ get: async () => ({ data: () => ({ count: rows().length }) }) }),
+      get: async () => ({ docs: rows().slice(0, n).map(snap) }),
+    };
+  };
   let auto = 0;
   const ref = (path) => ({ path, get: async () => snap(path), set: async (d, o) => write(path, d, o && o.merge), update: async (d) => update(path, d), create: async (d) => create(path, d), delete: async () => { delete docs[path]; } });
   return {
@@ -24,7 +34,7 @@ export function memDb(docs) {
     getAll: async (...refs) => refs.map((r) => snap(r.path)),
     runTransaction: async (fn) => {
       const writes = [];
-      const out = await fn({ get: async (r) => snap(r.path), set: (r, d, o) => writes.push(() => write(r.path, d, o && o.merge)), update: (r, d) => writes.push(() => update(r.path, d)), create: (r, d) => writes.push(() => create(r.path, d)), delete: (r) => writes.push(() => { delete docs[r.path]; }) });
+      const out = await fn({ get: async (r) => snap(r.path), getAll: async (...rs) => rs.map((r) => snap(r.path)), set: (r, d, o) => writes.push(() => write(r.path, d, o && o.merge)), update: (r, d) => writes.push(() => update(r.path, d)), create: (r, d) => writes.push(() => create(r.path, d)), delete: (r) => writes.push(() => { delete docs[r.path]; }) });
       writes.forEach((w) => w());
       return out;
     },

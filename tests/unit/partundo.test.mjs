@@ -61,9 +61,10 @@ test('undo: kept since 2.22.4 (applied.partBefore) it needs nothing else; a paym
   const p = { no: 'P-0703', status: 'confirmed', amount: 75, items: ['L-0008'], applied: keep(full, { partBefore: {} }) };
   const v = r.undoPlan({ credit: 0, calls: { 'L-0008': 'paid' } }, p, calls, 75, []);
   assert.deepStrictEqual([v.unpay, v.part, v.kept], [['L-0008'], {}, {}]);
-  // Old payment with no partBefore and no earlier part: R75 for one contribution (or R70, R5 short) is certain without evidence.
+  // Old payment with no partBefore and no earlier part: R75 for one contribution (or R70, R5 short, which counted as paid before
+  // 2.30.0) is certain without evidence.
   for (const amount of [75, 70]) {
-    const a = r.allocate({ amount, items: ['L-0008'], levy: 75, callAmounts });
+    const a = { paid: ['L-0008'], credit: 0, roundup: 0, short: {}, parts: { reg: 0, contrib: amount, ahead: 0, extra: 0 } }; // as kept before 2.30.0
     const w = r.undoPlan({ credit: 0, calls: { 'L-0008': 'paid' } }, { ...p, amount, applied: keep(a) }, calls, 75, []);
     assert.deepStrictEqual([w.error, w.unpay, w.part], [undefined, ['L-0008'], {}], `R${amount}`);
   }

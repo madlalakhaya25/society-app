@@ -131,7 +131,9 @@ export function toolsView() {
     <label for="t-bp">Member number</label><input id="t-bp" placeholder="BP-0101" autocomplete="off"><button class="btn alt" type="button" id="t-pc">Check part payments</button>
     <div id="t-pr"></div>
     ${superAdmin() ? `<h2 style="margin-top:24px">Past holds</h2><p>Once, after 2.23.0: put the support holds that ended before it back in each member's record, from the activity log, so a death while on hold or less than 72 hours after is stopped. Check first (nothing is saved), then save. It can be run again: nothing is added twice. Super admins only.</p>
-    <button class="btn alt" type="button" id="t-hc">Check past holds</button><div id="t-hr"></div>` : ''}
+    <button class="btn alt" type="button" id="t-hc">Check past holds</button><div id="t-hr"></div>
+    <h2 style="margin-top:24px">Credit history</h2><p>Once, after 2.30.0: keep every member's full credit history (money paid ahead, and what it paid). Members used to keep only their last 20 lines. This copies the lines they still have, and puts back older ones from confirmed payments, contributions paid from credit and credit changes. Nobody's credit changes. Check first (nothing is saved), then save. It can be run again: nothing is added twice. Super admins only.</p>
+    <button class="btn alt" type="button" id="t-cc">Check credit history</button><div id="t-cr"></div>` : ''}
     ${toolsMoreHtml()}
     ${samsungNet() ? `<p style="margin-top:16px">Open Admin in Chrome instead of the Samsung browser, for example to add it to the home screen from Chrome.</p><a class="btn alt" href="${esc(chromeLink())}">Open Admin in Chrome</a>` : ''}</div></section>`);
   toolsMoreWire(); // 2.26.0: payer register backfill and extra-time settings (super admins, payers.js)
@@ -143,6 +145,14 @@ export function toolsView() {
     $('t-hr').innerHTML = `<div class="card">${holdLines(r)}${r.added || r.flagged || r.cleared ? '<button class="btn" type="button" id="t-hs">Save past holds</button>' : ''}</div>`;
     if ($('t-hs')) $('t-hs').onclick = (ev) => twoStep(ev.target, () => run('adminRebuildHolds', {}, 'Saving…')
       .then((x) => { $('t-hr').innerHTML = `<div class="card">${holdLines(x)}</div>`; toast('Saved'); }, (e) => toast(e.message, 'err')));
+  }, (e) => toast(e.message, 'err'));
+  // 2.30.0: keep the full credit history (adminCreditHistory): check (counts only, no names), then save.
+  const creditLines = (r) => [`${r.dryRun ? 'To keep' : 'Kept'}: ${r.copied} lines copied from ${r.members} members' records${r.rebuilt ? `, and ${r.rebuilt} older lines put back for ${r.rebuiltMembers} members` : ''}.`,
+    r.members ? 'Nobody\'s credit changes.' : 'Nothing to do: every member\'s credit history is already kept.'].map((l) => `<p>${esc(l)}</p>`).join('');
+  if ($('t-cc')) $('t-cc').onclick = () => run('adminCreditHistory', { dryRun: true }, 'Checking…').then((r) => {
+    $('t-cr').innerHTML = `<div class="card">${creditLines(r)}${r.members ? '<button class="btn" type="button" id="t-cs">Save credit history</button>' : ''}</div>`;
+    if ($('t-cs')) $('t-cs').onclick = (ev) => twoStep(ev.target, () => run('adminCreditHistory', {}, 'Saving…')
+      .then((x) => { $('t-cr').innerHTML = `<div class="card">${creditLines(x)}</div>`; toast('Saved'); }, (e) => toast(e.message, 'err')));
   }, (e) => toast(e.message, 'err'));
   // 2.22.4: count part payments again (adminRecountParts): check first, then save what was shown.
   const lines = (r, saved) => recountText(r, saved).map((l) => `<p>${esc(l)}</p>`).join('');

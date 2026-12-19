@@ -44,12 +44,16 @@ const saDay = (ms) => new Date(ms + 2 * 36e5).toISOString().slice(0, 10);
 const usedRef = (sid, kind, key) => db().doc(`societies/${sid}/private/partrefs/${kind}/${key}`);
 
 /** What a contribution brought in so far: members who have paid it, times the amount; with the contribution itself. */
-async function collectedFor(sid, callId) {
+async function collectedFor(sid, callId, tx = null) {
   if (!callId) return { members: 0, collected: 0, call: null };
-  const c = (await db().doc(`societies/${sid}/calls/${callId}`).get()).data() || {};
-  const ms = (await db().collection(`societies/${sid}/members`).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data());
-  const members = ms.filter((m) => (m.calls || {})[callId]).length;
-  return { members, collected: members * Number(c.amount || 0), call: c };
+  const cRef = db().doc(`societies/${sid}/calls/${callId}`);
+  const c = (tx ? await tx.get(cRef) : await cRef.get()).data() || {};
+  const ms = await ledger.allData(db().collection(`societies/${sid}/members`), 'bp', 'members');
+  let paid = ms.filter((m) => (m.calls || {})[callId]);
+  // 2.30.0: inside a transaction (the paid step's last check), every member counted is read again in it, so a payment undone
+  // between this read and the save makes the transaction run again with the lower total, instead of paying on the old one.
+  if (tx && paid.length) paid = (await tx.getAll(...paid.map((m) => db().doc(`societies/${sid}/members/${m.bp}`)))).map((d) => d.data()).filter((m) => m && (m.calls || {})[callId]);
+  return { members: paid.length, collected: paid.length * Number(c.amount || 0), call: c };
 }
 /** Where the money stands for a request now: collected, whether collection has ended, and what can be paid (parts.partRoom). */
 function roomFor(r, t, society) {
@@ -63,7 +67,7 @@ function roomFor(r, t, society) {
  */
 async function lastUndoFor(sid, callId, fromMs) {
   if (!callId) return 0;
-  const ps = (await db().collection(`societies/${sid}/payments`).where('status', 'in', ['undone', 'rejected', 'to-check']).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data());
+  const ps = await ledger.allData(db().collection(`societies/${sid}/payments`).where('status', 'in', ['undone', 'rejected', 'to-check']), 'no', 'payments');
   return parts.lastUndoAt(ps, callId, fromMs);
 }
 /**
@@ -287,8 +291,8 @@ export const adminPayoutPaid = onCall(async (req) => {
     const p = r.payout, now = new Date();
     const fee = p.via ? Number(p.fee || 0) : 0;
     // The limit again, as it is now (inside the transaction): what was collected and confirmed may have gone down (a payment undone).
-    if (callRef) await tx.get(callRef);
-    const t = await collectedFor(sid, r.callId);
+    // 2.30.0: read in the transaction (collectedFor with tx): the contribution and every member counted.
+    const t = await collectedFor(sid, r.callId, tx);
     const x = await stageFor(sid, r, t, { ...soc0, ...society });
     if (!p.part) {
       // A payout filled in before 2.20.0: paid the old way, in one go, with the limit checked again.
@@ -471,7 +475,7 @@ export const adminPayoutHeld = onCall(async (req) => {
   const out = {};
   if (!list.length) return { held: out };
   const docs = (await db().getAll(...list.map((n) => db().doc(`societies/${sid}/requests/${n}`)))).map((d) => d.data()).filter((r) => r && r.status === 'approved' && r.callId);
-  const ps = docs.length ? (await db().collection(`societies/${sid}/payments`).where('status', 'in', ['undone', 'rejected', 'to-check']).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data()) : [];
+  const ps = docs.length ? await ledger.allData(db().collection(`societies/${sid}/payments`).where('status', 'in', ['undone', 'rejected', 'to-check']), 'no', 'payments') : [];
   for (const r of docs) {
     let fromMs = r.heldBack ? rules.toMs(r.heldBack.from) : 0;
     if (!fromMs) {

@@ -8,6 +8,7 @@ import * as ledger from './ledger.js';
 import { applyIfDue } from './guard.js';
 import { certsDue, certFilePaths, certFilesDeleted } from './checks.js';
 import { syncFlags } from './adminflags.js';
+import { maybeApplyHolds } from './adminmembers.js';
 
 const dayKey = (now) => new Date(now + 2 * 3600e3).toISOString().slice(0, 10); // South African date
 
@@ -45,6 +46,8 @@ export async function dailyCheck(now = Date.now()) {
  */
 async function nightlyExtras(sid, society, now) {
   try { await applyIfDue(sid, now); } catch (e) { console.error('daily: change', sid, e && e.message); }
+  // 2.30.0: the hold check runs at night too (and every 15 minutes, holdCheck), not only when someone opens the app.
+  try { await maybeApplyHolds(sid, now); } catch (e) { console.error('daily: holds', sid, e && e.message); }
   // 2.26.0: the robot works out the fraud flags every night too, so a new one is counted on the day it appears ("This week").
   try { await syncFlags(sid, now); } catch (e) { console.error('daily: flags', sid, e && e.message); }
   if (!(Number(society.certMonths) > 0)) return;
@@ -62,4 +65,19 @@ async function nightlyExtras(sid, society, now) {
         details: `${due.map((r) => r.no).join(', ')}: ${society.certMonths} months after the family was paid` });
     }
   } catch (e) { console.error('daily: certificates', sid, e && e.message); }
+}
+
+/**
+ * 2.30.0: the hold check for every society, from the database's own job every 15 minutes (migration 20261219180000_hold_check.sql,
+ * with the cron key). Each society is checked each run (at most every 14 minutes: maybeApplyHolds, one small read when it ran just now), and
+ * a society with no open contribution reads nothing more (adminmembers holdWorkToDo). A failure for one society does not stop the
+ * others. Returns [{ sid, onHold }].
+ */
+export async function holdCheck(now = Date.now()) {
+  const out = [];
+  for (const s of (await env.db.collection('societies').get()).docs) {
+    // At most every 14 minutes, so each 15-minute run checks.
+    try { out.push({ sid: s.id, onHold: await maybeApplyHolds(s.id, now, 14 * 60e3) }); } catch (e) { console.error('holdCheck', s.id, e && e.message); out.push({ sid: s.id, error: true }); }
+  }
+  return out;
 }

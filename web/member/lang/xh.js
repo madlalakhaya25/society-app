@@ -666,4 +666,6 @@ export default {
   "Please accept the updated rules first.": "Nceda uqale wamkele imithetho emitsha.",
   "Please accept the updated rules and the privacy notice first.": "Nceda uqale wamkele imithetho emitsha nesaziso sobumfihlo.",
   "The rules have been updated. Please close the app, open it again and read the new rules.": "Imithetho ihlaziyiwe. Nceda uvale i-app, uyivule kwakhona, ufunde imithetho emitsha.",
+  "This was already sent and is still being saved. Please wait a moment, then look under My payments or Your requests.": "Oku sele kuthunyelwe kwaye kusagcinwa. Nceda ulinde kancinci, uze ujonge phantsi kwe-Iintlawulo zam okanye Izicelo zakho.",
+  "R{n} from your money paid ahead": "R{n} evela kwimali yakho ehlawulwe kwangaphambili",
 };

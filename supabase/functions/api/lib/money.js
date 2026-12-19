@@ -6,6 +6,11 @@ import { onCall, fail, db, HttpsError } from './core.js';
 import { asAdmin, log, nextNo } from './adminauth.js';
 import * as ledger from './ledger.js';
 import { advanceFigures, saToday } from './advance.js';
+import { readCredits, withFullCredit } from './credits.js';
+
+// 2.30.0: every money read here goes page by page (ledger.allData) and fails loudly if it cannot read every row: a total is
+// never worked out from part of the rows. Credit history is read whole (credits.js), not only the 20 lines kept on each member.
+const all = (sid, c, key, q = (x) => x) => ledger.allData(q(db().collection(`societies/${sid}/${c}`)), key, c);
 
 const day = (v) => { const t = rules.toMs(v); return t ? new Date(t + 2 * 36e5).toISOString().slice(0, 10) : ''; }; // South African date (UTC+2)
 const payRow = (p) => ({ no: p.no, bp: p.bp, amount: Number(p.amount || 0), paidOn: String(p.paidOn || ''), decidedOn: day(p.decidedAt), method: p.method || '', k: kindOf(p.items), seen: !!p.seenOnStatement,
@@ -20,12 +25,12 @@ export const adminMoneyFigures = onCall(async (req) => {
 });
 /** The figures themselves (also used by the money check in adminroster.js). */
 export async function moneyFigures(sid, society) {
-  const pays = (await db().collection(`societies/${sid}/payments`).where('status', '==', 'confirmed').limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data());
-  const waiting = (await db().collection(`societies/${sid}/payments`).where('status', '==', 'to-check').limit(ledger.LEDGER_MAX).get()).docs.map((d) => payRow(d.data()));
+  const pays = await all(sid, 'payments', 'no', (q) => q.where('status', '==', 'confirmed'));
+  const waiting = (await all(sid, 'payments', 'no', (q) => q.where('status', '==', 'to-check'))).map(payRow);
   // Statement lines (and app payments) an admin saved as dealt with: the money check does not show them as problems again.
-  const settled = Object.fromEntries((await db().collection(`societies/${sid}/statementLines`).limit(ledger.LEDGER_MAX).get()).docs.map((d) => [d.id, { payNos: d.data().payNos || [], bp: d.data().bp || '', note: d.data().note || '', by: d.data().by || '' }]));
-  const members = (await db().collection(`societies/${sid}/members`).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data());
-  const calls = (await db().collection(`societies/${sid}/calls`).get()).docs.map((d) => d.data());
+  const settled = Object.fromEntries((await all(sid, 'statementLines', 'key')).map((l) => [l.key, { payNos: l.payNos || [], bp: l.bp || '', note: l.note || '', by: l.by || '' }]));
+  const members = withFullCredit(await all(sid, 'members', 'bp'), await readCredits(sid));
+  const calls = await all(sid, 'calls', 'id');
   const entries = [];
   let creditNow = 0, creditMembers = 0;
   const per = {};
@@ -50,9 +55,9 @@ export async function moneyFigures(sid, society) {
 export const adminAdvanceFigures = onCall(async (req) => {
   const { sid } = req.data || {};
   const { society } = await asAdmin(req, sid, { full: true });
-  const pays = (await db().collection(`societies/${sid}/payments`).where('status', '==', 'confirmed').limit(ledger.LEDGER_MAX).get()).docs.map((d) => payRow(d.data()));
-  const members = (await db().collection(`societies/${sid}/members`).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data());
-  const calls = (await db().collection(`societies/${sid}/calls`).get()).docs.map((d) => d.data());
+  const pays = (await all(sid, 'payments', 'no', (q) => q.where('status', '==', 'confirmed'))).map(payRow);
+  const members = withFullCredit(await all(sid, 'members', 'bp'), await readCredits(sid));
+  const calls = await all(sid, 'calls', 'id');
   return advanceFigures({ members, calls, payments: pays, levy: society.levy, today: saToday(), society });
 });
 
@@ -138,16 +143,13 @@ export const adminLedger = onCall(async (req) => {
   const { admin } = await asAdmin(req, sid, { full: true });
   const [pays, reqs, members, others, entries] = await Promise.all([
     // Every payment, not only confirmed ones: an undone payment keeps its entries, and so do the earlier rounds of a re-opened one.
-    db().collection(`societies/${sid}/payments`).limit(ledger.LEDGER_MAX).get(),
-    db().collection(`societies/${sid}/requests`).limit(ledger.LEDGER_MAX).get(),
-    db().collection(`societies/${sid}/members`).limit(ledger.LEDGER_MAX).get(),
-    db().collection(`societies/${sid}/others`).limit(ledger.LEDGER_MAX).get(),
-    db().collection(`societies/${sid}/ledger`).limit(ledger.LEDGER_MAX).get(),
-  ]).then((all) => all.map((q) => q.docs.map((d) => d.data())));
-  const held = members.reduce((t, m) => t + Math.max(0, Number(m.credit || 0)), 0);
+    all(sid, 'payments', 'no'), all(sid, 'requests', 'no'), all(sid, 'members', 'bp'), all(sid, 'others', 'no'),
+    all(sid, 'ledger', 'id'), // 2.30.0: every entry, page by page (before, the first 5,000 only, and the page did not say so)
+  ]);
+  const held = ledger.cents(members.reduce((t, m) => t + Math.max(0, Number(m.credit || 0)), 0));
   const rows = entries.map(entryRow).sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : a.id < b.id ? 1 : -1));
   return {
-    totals: ledger.ledgerTotals(entries), held, check: ledger.ledgerCheck(entries, pays, reqs), full: entries.length >= ledger.LEDGER_MAX,
+    totals: ledger.ledgerTotals(entries), held, check: ledger.ledgerCheck(entries, pays, reqs), complete: true,
     entries: rows,
     waiting: others.filter((o) => o.status === 'to-check').map((o) => ({ ...otherRow(o), mine: rules.sameAdmin(admin.email, o.recordedByEmail) }))
       .sort((a, b) => (a.no < b.no ? -1 : 1)),
@@ -160,8 +162,9 @@ export const adminOtherAdd = onCall(async (req) => {
   const { sid, dir, amount, day: on, reason, bankRef } = req.data || {};
   const { admin } = await asAdmin(req, sid, { full: true });
   if (!['in', 'out'].includes(dir)) fail('Choose money in or money out.');
-  const amt = Math.round(Number(amount));
-  if (!(amt >= 1 && amt <= 100000) || Number(amount) !== amt) fail('Type the amount in whole rands, from R1 to R100,000.');
+  // 2.30.0: to the cent (bank charges are often R7.50); before, whole rands only.
+  const amt = ledger.cents(amount);
+  if (!(amt >= 0.01 && amt <= 100000) || Math.abs(Number(amount) - amt) > 1e-9) fail('Type the amount in rands and cents, from R0.01 to R100,000.');
   if (!rules.validPastDate(String(on || ''), 2020)) fail('Please check the date.');
   const why = String(reason || '').replace(/\s+/g, ' ').trim().slice(0, 120);
   if (why.length < 3) fail('Say what the money was for, for example "Admin costs".');
@@ -205,11 +208,12 @@ export const adminLedgerCredits = onCall(async (req) => {
   const { admin } = await asAdmin(req, sid, { full: true });
   const society = (await db().doc(`societies/${sid}`).get()).data() || {};
   if (!(society.owners || []).includes(admin.email)) throw new HttpsError('permission-denied', 'Only the society owner can do this.');
-  const members = (await db().collection(`societies/${sid}/members`).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data());
-  const have = new Set((await db().collection(`societies/${sid}/ledger`).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.id));
-  const all = members.flatMap(ledger.creditMoneyIn).filter((c) => !have.has(c.id)).sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
+  // 2.30.0: the whole credit history of every member (credits.js), not only the last 20 lines.
+  const members = withFullCredit(await all(sid, 'members', 'bp'), await readCredits(sid));
+  const have = new Set((await all(sid, 'ledger', 'id')).map((e) => e.id));
+  const found = members.flatMap(ledger.creditMoneyIn).filter((c) => !have.has(c.id)).sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
   const leave = new Set(Array.isArray(skip) ? skip.map(String) : []);
-  const add = all.filter((c) => !leave.has(c.id));
+  const add = found.filter((c) => !leave.has(c.id));
   if (!dry) {
     const at = new Date();
     for (let i = 0; i < add.length; i += 100) {
@@ -219,7 +223,7 @@ export const adminLedgerCredits = onCall(async (req) => {
     }
     await log(sid, admin, 'Added credit money to the ledger', `${add.length} entries, R${add.reduce((t, c) => t + c.amount, 0)}${leave.size ? `; left out: ${[...leave].join(', ')}` : ''}`);
   }
-  return { dry: !!dry, found: all.map(({ at, ...c }) => c), added: dry ? 0 : add.length, total: add.reduce((t, c) => t + c.amount, 0) };
+  return { dry: !!dry, found: found.map(({ at, ...c }) => c), added: dry ? 0 : add.length, total: ledger.cents(add.reduce((t, c) => t + c.amount, 0)) };
 });
 
 /**
@@ -232,12 +236,11 @@ export const adminLedgerBackfill = onCall(async (req) => {
   if (!(society.owners || []).includes(admin.email)) throw new HttpsError('permission-denied', 'Only the society owner can do this.');
   // Payments and requests first, then the ledger: anything confirmed after the first read already has its entry.
   const [pays, reqs, calls] = await Promise.all([
-    db().collection(`societies/${sid}/payments`).where('status', '==', 'confirmed').limit(ledger.LEDGER_MAX).get(),
-    db().collection(`societies/${sid}/requests`).where('status', '==', 'paid').limit(ledger.LEDGER_MAX).get(),
-    db().collection(`societies/${sid}/calls`).limit(ledger.LEDGER_MAX).get(),
-  ]).then((all) => all.map((q) => q.docs.map((d) => d.data())));
-  if (pays.length >= ledger.LEDGER_MAX) fail('Too many payments to add in one go.');
-  const have = new Set((await db().collection(`societies/${sid}/ledger`).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.id));
+    all(sid, 'payments', 'no', (q) => q.where('status', '==', 'confirmed')),
+    all(sid, 'requests', 'no', (q) => q.where('status', '==', 'paid')),
+    all(sid, 'calls', 'id'),
+  ]);
+  const have = new Set((await all(sid, 'ledger', 'id')).map((e) => e.id));
   const callAmounts = Object.fromEntries(calls.map((c) => [c.id, Number(c.amount || society.levy || 0)]));
   const add = [], skipped = [];
   for (const p of pays) {
