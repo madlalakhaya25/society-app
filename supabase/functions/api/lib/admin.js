@@ -9,6 +9,7 @@ import { newPin, changePin } from './adminpin.js';
 import * as ledger from './ledger.js';
 import { asAdmin, log } from './adminauth.js';
 import { maybeApplyHolds } from './adminmembers.js';
+import { RULES_VERSION } from './rules.js';
 import { adminChangeWaits, propose, applyIfDue } from './guard.js';
 
 export * from './adminauth.js';
@@ -115,5 +116,6 @@ export const adminPopiaStats = onCall(async (req) => {
     .sort((a, b) => (a.bp < b.bp ? -1 : 1));
   const admins = (await db().collection(`societies/${sid}/admins`).get()).docs.map((d) => d.data())
     .map((a) => ({ name: a.name, ok: !!(a.popia && a.popia.version === v), when: a.popia && a.popia.acceptedAt ? a.popia.acceptedAt : null }));
-  return { version: v, rulesVersion: rv, active: act.length, accepted: act.length - missing.length, rulesAccepted: rv ? act.filter(rulesOk).length : null, waiting: ms.length - act.length, missing, admins };
+  // latestRules (2.27.0): the version of the rules the member page shows now, so a super admin can ask members to accept it.
+  return { version: v, rulesVersion: rv, latestRules: RULES_VERSION, rulesSet: society.rulesSet || null, active: act.length, accepted: act.length - missing.length, rulesAccepted: rv ? act.filter(rulesOk).length : null, waiting: ms.length - act.length, missing, admins };
 });

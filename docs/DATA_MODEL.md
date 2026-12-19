@@ -114,6 +114,10 @@ A full admin whose admin record has `super: true` (the owner). There is no butto
 - **Fix records**, each with a reason, a log line and the old value kept on the record: a payment's paid date (and its ledger day),
   which payment a bank statement line belongs to (`deposits` and `statementLines`), and the proof of a payment in any state.
 - **Re-open** a rejected payment (back to "to check"). Undoing a confirmed payment is `adminUndoPayment`, as for full admins.
+- **Ask members to accept the updated rules** (2.27.0, `adminSetRulesVersion`, More > Privacy and rules): saves
+  `rules.RULES_VERSION` (the version of the rules box the member page shows now, `2026-12-17` for the waiting period) as
+  `society.rulesVersion`, with `society.rulesSet { by, email, at, was }` (never sent to members). Every active member whose
+  `member.rules.version` differs sees the rules and privacy screen at their next visit. Only that one version can be saved.
 
 The two-admin rule stays: nobody confirms a payment they recorded or re-opened, a super admin included. Payout rules are unchanged.
 
