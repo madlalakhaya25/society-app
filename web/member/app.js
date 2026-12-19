@@ -228,13 +228,15 @@ async function renderAcct() {
   $('mebtn').classList.toggle('hide', !signed); $('mebtn').textContent = signed && ME ? ME.bp : t('My details');
   $('langrow').classList.toggle('hide', !LANGUAGE_PICKER || signed); // signed in, the language is under My details
   homeTitle();
-  $('tile-pay').classList.remove('hide'); // shown until we know something is owed (then the big card's button is Pay)
-  if (!signed) { box.classList.add('hide'); $('notice').classList.add('hide'); nudge('tile-family', 0); return; }
+  // 2.35.0: the Pay tile is hidden only while the big card's own Pay button is on screen. Signed out, or when the card cannot be
+  // drawn, the tile is shown, so Pay can always be reached from Home. While the card loads, the tile stays as it was (no flicker).
+  const payTile = (on) => $('tile-pay').classList.toggle('hide', !on);
+  if (!signed) { payTile(true); box.classList.add('hide'); $('notice').classList.add('hide'); nudge('tile-family', 0); return; }
   // A saved sign-in that cannot be used is signed out and Home is shown signed out; no connection: Try again (2.22.5).
   const st = await meState();
   if (st === 'none' || (st === 'out' && !member.viewing)) return renderAcct();
-  if (st !== 'ok') { if (st === 'retry' && !member.viewing) acctRetry(box); else box.classList.add('hide'); return; }
-  try { await loadAcct(); } catch (e) { if (meTrouble(e) === 'retry' && !member.viewing) acctRetry(box); else box.classList.add('hide'); return; }
+  if (st !== 'ok') { payTile(true); if (st === 'retry' && !member.viewing) acctRetry(box); else box.classList.add('hide'); return; }
+  try { await loadAcct(); } catch (e) { payTile(true); if (meTrouble(e) === 'retry' && !member.viewing) acctRetry(box); else box.classList.add('hide'); return; }
   homeTitle();
   $('mebtn').textContent = ME.bp;
   const s = homeState();
@@ -242,7 +244,7 @@ async function renderAcct() {
   paintHomeHold();
   // 2.35.0 (layout A): something owed: the big card says it and its button opens Pay, so the Pay tile is not shown again (only when
   // that button is there); the other tiles are small under it. Nothing owed: the Pay tile is back across the top (payments, paying ahead).
-  $('tile-pay').classList.toggle('hide', !!box.querySelector('#owecard [data-go="pay"]'));
+  payTile(!box.querySelector('#owecard [data-go="pay"]'));
   nudge('tile-family', s.live ? 0 : '!');
   renderNotice();
   box.classList.remove('hide');

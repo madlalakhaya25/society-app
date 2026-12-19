@@ -68,7 +68,11 @@ test('Home: something owed is one big card with one big button and no Pay tile a
   assert.match(card, /data-go="pay">\$\{esc\(t\('Pay R\{amount\} now', \{ amount: num\(s\.total\) \}\)\)\}<\/button>/);
   assert.ok(app.includes("t('All paid. Your family is supported.')"));
   // The Pay tile is hidden only while the card's own Pay button is there, so Pay can always be reached.
-  assert.match(fn('renderAcct'), /\$\('tile-pay'\)\.classList\.toggle\('hide', !!box\.querySelector\('#owecard \[data-go="pay"\]'\)\);/);
+  const acct = fn('renderAcct');
+  assert.match(acct, /payTile\(!box\.querySelector\('#owecard \[data-go="pay"\]'\)\);/);
+  // Signed out, and when the card cannot be drawn (no signal, a refused sign-in), the tile is shown; it is never hidden early.
+  assert.strictEqual((acct.match(/payTile\(true\)/g) || []).length, 3);
+  assert.ok(!acct.includes("$('tile-pay').classList.remove('hide')"), 'no show-then-hide flicker while the card loads');
   // The big amount keeps its translation: the template is split only to make the amount bigger.
   const big = fn('oweBig');
   assert.match(big, /t\('You owe R\{amount\}'\)/);

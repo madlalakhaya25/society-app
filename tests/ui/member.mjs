@@ -29,7 +29,7 @@ const PAY = '#owecard [data-go="pay"]:visible, #tile-pay:visible';
   await p.click('[data-go="family"]'); await p.fill('#in-bp', 'bp1'); await p.fill('#in-cell', '082 123 4567'); await p.fill('#in-code', '1234'); await p.check('#in-keep'); await shot('2-signin');
   await p.click('#b-signin'); await p.waitForSelector('#v-popia:not(.hide)'); log('signed in'); await shot('3-popia');
   await p.check('#popia-ok'); await p.click('#b-popia'); await p.waitForSelector('#v-family:not(.hide)'); log('family'); await shot('4-family');
-  await p.click('#v-family [data-go="home"]'); await p.click(PAY); await p.waitForSelector('#v-pay:not(.hide)'); await p.waitForTimeout(800); log('pay'); await shot('5-pay');
+  await p.click('#v-family [data-go="home"]'); await p.waitForSelector('#acct:not(.hide) #owecard, #acct:not(.hide) #okcard, #acct:not(.hide) .st'); await p.click(PAY); await p.waitForSelector('#v-pay:not(.hide)'); await p.waitForTimeout(800); log('pay'); await shot('5-pay');
   fs.writeFileSync('/tmp/slip.pdf', '%PDF-1.4 test slip');
   // 2.35.0: Pay is one step per screen: the bank details and "I have paid. Next", then how much and how, then the proof and Send.
   await p.click('#pay-next1'); await p.waitForSelector('#pay-s2:not(.hide)');
