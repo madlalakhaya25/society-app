@@ -180,8 +180,9 @@ export const adminSetWaitFrom = onCall(async (req) => {
 
 /**
  * Ask every member to accept the updated rules (2.27.0, More > Privacy and rules, super admins only): saves rules.RULES_VERSION, the
- * version of the rules box the member page shows now, as society.rulesVersion. Every active member then sees the rules and privacy
- * screen at their next visit and ticks the rules again, as the app has done since 1.23.0. Nothing is sent and no member record
+ * version of the rules box the member page shows now, as society.rulesVersion. Every active member who has not accepted these rules
+ * (or newer ones) then sees the rules and privacy screen at their next visit and ticks the rules again, as the app has done since
+ * 1.23.0. 2.28.0: a member who already accepted the rules the page shows (rules.rulesSeen) is not asked again. Nothing is sent and no member record
  * changes. Only that one version can be saved, so the version always names rules the member page really shows; saving it again
  * changes nothing. Who saved it, when and what it was before are kept on the society (rulesSet) and in the log.
  */
@@ -192,7 +193,7 @@ export const adminSetRulesVersion = onCall(async (req) => {
   const was = society.rulesVersion || null, now = rules.RULES_VERSION;
   if (was === now) return { ok: true, rulesVersion: now, same: true };
   await db().doc(`societies/${sid}`).set({ rulesVersion: now, rulesSet: { by: admin.name, email: admin.email, at: new Date(), was } }, { merge: true });
-  await log(sid, admin, 'Asked members to accept the updated rules', `Rules version ${now}${was ? ` (it was ${was})` : ''}. Every active member accepts the rules again at their next visit.`);
+  await log(sid, admin, 'Asked members to accept the updated rules', `Rules version ${now}${was ? ` (it was ${was})` : ''}. Every active member who has not accepted these rules yet is asked at their next visit.`);
   return { ok: true, rulesVersion: now, was };
 });
 

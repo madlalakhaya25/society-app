@@ -14,6 +14,8 @@ import { findCounts } from './adminnav.js';
 import { slipLink, certHistoryHtml, personSheet, askText, askSure, recDeps, fileForUpload } from './todoitems.js';
 import { memberMore } from './todomore.js';
 import { waitOn, waitFor, samePerson, parentRel, mainEntry, ASKED_HOW, WAIT_DAYS, NEWBORN_DAYS, MAX_NEW } from './waiting.js';
+/** The member accepted the rules the society asks for, or newer ones (2.28.0, the same rule as rules.rulesAccepted on the server). */
+const rulesAccepted = (m, soc) => { const want = soc.rulesVersion, v = String((m.rules && m.rules.version) || ''); return !want || v === want || (/^\d{4}-\d{2}-\d{2}$/.test(v) && v > want); };
 
 /* ---------- find and member page ---------- */
 const FILTERS = [['fee', 'Fee not paid'], ['nofam', 'No family list'], ['paused', 'Paused'], ['hold', 'On hold'], ['waiting', 'Waiting list']];
@@ -243,9 +245,9 @@ export async function memberView(bp) {
       <details class="card fold fin"><summary><h2>ID number${m.idLast4 ? ` <span class="muted">…${esc(m.idLast4)}</span>` : ''}</h2></summary><p class="muted">Optional. Only a scrambled copy and the last 4 digits are kept. It shows in To do (Possible doubles) when another member has the same ID number (one person, two memberships).</p><label for="id-n">ID number</label><input id="id-n" inputmode="numeric" maxlength="13" autocomplete="off" placeholder="${m.idLast4 ? 'Saved: ending ' + esc(m.idLast4) : '13 digits'}"><button class="btn" type="button" id="id-go">Save</button>${m.idLast4 ? ' <button class="btn alt" type="button" id="id-rm">Remove</button>' : ''}</details>
       <details class="card fold"><summary><h2>Edit details</h2></summary><label for="ed-n">Name(s)</label><input id="ed-n" value="${esc(m.name)}"><label for="ed-s">Surname</label><input id="ed-s" value="${esc(m.surname)}"><label for="ed-c">Cellphone</label><input id="ed-c" value="${esc(m.cell)}" inputmode="tel"><button class="btn" type="button" id="ed-go">Save</button></details>
       ${(() => {
-        const pOk = !!(m.popia && m.popia.version === (S.soc.popiaVersion || '1')), rOk = !S.soc.rulesVersion || !!(m.rules && m.rules.version === S.soc.rulesVersion);
+        const pOk = !!(m.popia && m.popia.version === (S.soc.popiaVersion || '1')), rOk = rulesAccepted(m, S.soc);
         const title = S.soc.rulesVersion ? 'Rules and privacy' : 'Privacy notice';
-        if (pOk && rOk) { const a = S.soc.rulesVersion ? m.rules : m.popia; return `<div class="card"><h2>${title}</h2><p class="msg ok">Accepted ${esc(fmtDate(a.acceptedAt))} · ${esc(a.where || 'Member page')}</p></div>`; }
+        if (pOk && rOk) { const a = S.soc.rulesVersion ? m.rules : m.popia; return `<div class="card"><h2>${title}</h2><p class="msg ok">Accepted ${esc(fmtDate(a.acceptedAt))} · ${esc(a.where || 'Member page')}${S.soc.rulesVersion && m.rules && m.rules.version ? ` · rules of ${esc(m.rules.version)}` : ''}</p></div>`; }
         return `<details class="card fold" open><summary><h2>${title}: not accepted yet</h2></summary><p class="muted">If ${esc(first(m.name))} cannot use the app, ask them on WhatsApp or in person, then record their yes here. Keep the WhatsApp message or voice note.</p>
           ${wa(m.cell, '') ? `<a class="btn wa" href="${esc(wa(m.cell, `Sawubona ${first(m.name)}. ${S.soc.name || 'Our group'} has updated ${S.soc.rulesVersion ? 'rules (shared in the WhatsApp group) and its privacy notice' : 'privacy notice'}. Please reply YES if you accept them. Thank you!`))}" target="_blank" rel="noopener">Ask on WhatsApp</a>` : ''}
           <label for="ac-h">How did they accept?</label><select id="ac-h"><option value="">Choose…</option><option>WhatsApp message</option><option>WhatsApp voice note</option><option>Phone call</option><option>In person</option></select>

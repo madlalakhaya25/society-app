@@ -30,7 +30,14 @@ async function load(sid, bp, { needPopia = true } = {}) {
   if (!s.exists || !m.exists) throw new HttpsError('not-found', 'We could not find your membership. Please ask an admin for help.');
   const society = s.data(), member = m.data();
   if (member.status === 'left') fail('This membership has ended. Please speak to an admin.');
-  if (needPopia && !rules.popiaOk(member, society)) fail('Please accept the privacy notice first.');
+  // 2.28.0: say what is still to accept (it said "the privacy notice" when only the rules were missing).
+  if (needPopia && !rules.popiaOk(member, society)) {
+    if (!rules.rulesAccepted(member, society)) {
+      if (rules.privacyOk(member, society)) fail('Please accept the updated rules first.');
+      fail('Please accept the updated rules and the privacy notice first.');
+    }
+    fail('Please accept the privacy notice first.');
+  }
   return { society, member };
 }
 
@@ -68,19 +75,26 @@ async function once(sid, rid, fn) {
   return result;
 }
 
+/**
+ * The member accepts the privacy notice and, when the society asks for rules, the rules box. 2.28.0: the rules are recorded against
+ * the version of the box the page showed (data.rulesVersion, checked by rules.rulesSeen), so a member who accepts before a super admin
+ * asks everyone again is not recorded against older rules than the ones they read.
+ */
 export const acceptPopia = onCall(async (req) => {
   const { sid, bp } = who(req);
   const { society, member } = await load(sid, bp, { needPopia: false });
   if (req.data?.agree !== true) fail('Please tick the box to show you agree.');
   if (society.rulesVersion && req.data?.rules !== true) fail('Please tick the box to accept the updated rules.');
+  const seen = rules.rulesSeen(req.data?.rulesVersion, society);
+  if (seen === 'old') fail('The rules have been updated. Please close the app, open it again and read the new rules.');
   if (!rules.popiaOk(member, society)) {
     const at = FieldValue.serverTimestamp();
     await db().doc(`societies/${sid}/members/${bp}`).update({
       popia: { version: society.popiaVersion || '1', acceptedAt: at, where: 'Member page' },
-      ...(society.rulesVersion ? { rules: { version: society.rulesVersion, acceptedAt: at, where: 'Member page' } } : {}),
+      ...(seen ? { rules: { version: seen, acceptedAt: at, where: 'Member page' } } : {}),
     });
   }
-  return { ok: true };
+  return { ok: true, ...(seen ? { rulesVersion: seen } : {}) };
 });
 
 /** Proof of payment for the registration fee and/or contribution calls. */

@@ -37,7 +37,7 @@ function show(v) {
   trackView(SID, 'm', v);
   if (read) v = 'popia';
   $('popia-accept').classList.toggle('hide', read);
-  if (v === 'popia') { const r = !!(SOC && SOC.rulesVersion); $('rules-box').classList.toggle('hide', !r); $('rules-ok-l').classList.toggle('hide', !r); }
+  if (v === 'popia') { const r = !!(SOC && SOC.rulesVersion); $('rules-box').classList.toggle('hide', !r); $('rules-ok-l').classList.toggle('hide', !r); $('rules-new').classList.toggle('hide', !(r && !read && rulesChanged())); }
   document.querySelectorAll('section.card').forEach((s) => s.classList.toggle('hide', s.id !== 'v-' + v));
   if (v === 'join') paintJoin();
   if (v === 'help') paintHelp();
@@ -457,7 +457,16 @@ async function loadMe() {
   })().finally(() => { MELOAD = null; busy(false); });
   return MELOAD;
 }
-const popiaOk = () => !!(ME && ME.popia && ME.popia.version === (SOC.popiaVersion || '1') && (!SOC.rulesVersion || (ME.rules && ME.rules.version === SOC.rulesVersion)));
+/** The version of the rules box this page shows (data-version on "Our updated rules"; rules.RULES_VERSION on the server). */
+function rulesShown() { return $('rules-box').dataset.version || ''; }
+/** Has the member accepted the rules the society asks for, or newer ones (2.28.0, the same rule as rules.rulesAccepted on the server)? */
+const rulesOk = () => { const want = SOC.rulesVersion, v = String((ME && ME.rules && ME.rules.version) || ''); return !want || v === want || (/^\d{4}-\d{2}-\d{2}$/.test(v) && v > want); };
+const popiaOk = () => !!(ME && ME.popia && ME.popia.version === (SOC.popiaVersion || '1') && rulesOk());
+/**
+ * 2.28.0: the member accepted older rules than the ones this page shows, so the screen says in one line what is new. The line names
+ * the rules it was written for (data-for): when the box changes again it stays hidden until it is written for the new rules.
+ */
+function rulesChanged() { const v = String((ME && ME.rules && ME.rules.version) || ''); return !!v && v < rulesShown() && $('rules-new').dataset.for === rulesShown(); }
 
 /** Screens that need a signed-in member go through here: sign in -> privacy -> screen. */
 async function needMember(v) {
@@ -559,7 +568,8 @@ $('b-popia').onclick = async () => {
   const needRules = !!(SOC && SOC.rulesVersion);
   if (needRules && !$('rules-ok').checked) { $('e-popia').textContent = 'Please tick the box to accept the updated rules.'; return; }
   if (!$('popia-ok').checked) { $('e-popia').textContent = 'Please tick the box to show you agree.'; return; }
-  try { await run('acceptPopia', { agree: true, rules: needRules }, 'Saving…'); ME.popia = { version: SOC.popiaVersion || '1' }; if (needRules) ME.rules = { version: SOC.rulesVersion }; open(NEXT); }
+  // 2.28.0: the page sends the version of the rules box it shows, so the member is recorded against the rules they read.
+  try { const r = await run('acceptPopia', { agree: true, rules: needRules, rulesVersion: rulesShown() }, 'Saving…'); ME.popia = { version: SOC.popiaVersion || '1' }; if (needRules) ME.rules = { version: (r && r.rulesVersion) || SOC.rulesVersion }; open(NEXT); }
   catch (e) { fail('e-popia', e); }
 };
 

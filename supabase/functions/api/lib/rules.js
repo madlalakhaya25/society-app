@@ -11,18 +11,58 @@ const DAY = 864e5;
 const saDay = (ms) => new Date(ms + 2 * 36e5).toISOString().slice(0, 10);
 
 /**
- * The version of the rules the member page shows now (the "Our updated rules" box in web/member/index.html). Change it whenever
- * that box changes. It is only a suggestion: members are asked again only when a super admin saves it on the society
- * (society.rulesVersion, adminSetRulesVersion), after the new member page is live. 2026-12-17 (2.27.0): the 30-day waiting period,
- * agreed on 30 November 2026. 2026-11-27: the first rules box.
+ * The versions of the rules box the member page has shown ("Our updated rules" in web/member/index.html), oldest first. The last
+ * one is the box the member page shows now (RULES_VERSION, also on the box as data-version). Add a new date whenever that box
+ * changes, in English or in a translation: tests/unit/rulesversion.test.mjs keeps a hash of the box in every language (RULES_HASH)
+ * and fails when the box changes without a new version. Members are asked again only when a super admin saves it on the society
+ * (society.rulesVersion, adminSetRulesVersion), after the new member page is live.
+ * 2026-11-27: the first rules box. 2026-12-17 (2.27.0): the 30-day waiting period, agreed on 30 November 2026. 2026-12-19
+ * (2.28.0): the rules box the owner checked: holds and the 72-hour gap, the waiting period line by line, the same person on a second
+ * list; the lines about a final notice, removal and 24 months are gone (the owner's decision of 19 December 2026).
  */
-const RULES_VERSION = '2026-12-17';
+const RULES_VERSIONS = ['2026-11-27', '2026-12-17', '2026-12-19'];
+const RULES_VERSION = RULES_VERSIONS[RULES_VERSIONS.length - 1];
+/** The first 16 hex digits of the sha-256 of the rules box text in English, isiZulu, isiXhosa, Sesotho and Setswana (see the test). */
+const RULES_HASH = '009177062fb9fedd';
+/** The day the rules box says the waiting period applies from ("This applies from 30 November 2026"): society.waitFrom should match. */
+const RULES_WAIT_FROM = '2026-11-30';
+/** What is new in RULES_VERSION, in one line for the super admin who asks members to accept it (More > Privacy and rules). */
+const RULES_NEW = 'New since the first rules (2026-11-27): the waiting period (30 days for new people on a family list and for new members, from 30 November 2026; the same person on a second list waits 30 days from its own date; at most 2 new people in any 12 months; a parent’s own baby added within 60 days of birth, with the birth certificate, does not wait), holds and the 72-hour gap. Gone: the lines about a reminder, a final notice, removal and 24 months, and that money left over is used to run the group.';
+
+/**
+ * Has the member accepted the rules the society asks for, or newer ones? Versions are dates (yyyy-mm-dd), so a newer one sorts
+ * after. 2.28.0: a member who accepted the rules the member page showed before a super admin asked everyone again (a newer version
+ * than the society's) has accepted; before, only the society's exact version counted.
+ */
+function rulesAccepted(member, society) {
+  const want = society.rulesVersion;
+  if (!want) return true;
+  const v = String((member.rules && member.rules.version) || '');
+  return v === want || (/^\d{4}-\d{2}-\d{2}$/.test(v) && v > want);
+}
+
+/** Has the member accepted the current privacy notice? */
+const privacyOk = (member, society) => !!(member.popia && member.popia.version === (society.popiaVersion || '1'));
 
 /** Has the member accepted the current privacy notice, and the current rules when the society has set a rules version? */
 function popiaOk(member, society) {
-  const privacy = !!(member.popia && member.popia.version === (society.popiaVersion || '1'));
-  const rulesOk = !society.rulesVersion || !!(member.rules && member.rules.version === society.rulesVersion);
-  return privacy && rulesOk;
+  return privacyOk(member, society) && rulesAccepted(member, society);
+}
+
+/**
+ * The rules version to record when a member accepts (2.28.0): the version of the box the member page showed them (the page sends
+ * it), so a member who accepts before a super admin asks everyone again is recorded against the rules they read, not the older ones
+ * the society still asks for. Only a version the member page has really shown (RULES_VERSIONS) is kept. A page from before 2.28.0
+ * sends none, or an unknown one: the society's version is recorded, as before. null: the society asks for no rules. 'old': the page
+ * showed rules older than the ones the society asks for (a page left open since before the update): nothing is recorded and the
+ * member is asked to open the app again.
+ */
+function rulesSeen(sent, society) {
+  const want = society.rulesVersion || null;
+  if (!want) return null;
+  const v = String(sent || '');
+  if (!RULES_VERSIONS.includes(v)) return want;
+  return v === want || v > want ? v : 'old';
 }
 
 /**
@@ -1208,4 +1248,4 @@ function thanksLink(societyName, member, payment) {
 export { SOON_DAYS, deathSoonAfterHold, memberDue, extraArrearsDue, HOLD_GAP_HOURS, HOLD_GAP_MS, holdFrom, HOLD_ENDS, VOID_ENDS, holdIds, holdPaid, endHold, holdBack, holdWindow, holdStops, holdsShown, saShort };
 export const LOOKS = ['shweshwe', 'shweshwe-gold', 'night'];
 export { pairKey, LIVE, LEGACY_CLAIM_MIN, TOUCH_IDLE_MIN, CLAIM_IDLE_MIN, claimEnd, claimState, claimLook, claimBlock, SECOND_DAYS, aheadNow, secondPayments, doubleStops, doubleStopText };
-export { RULES_VERSION, undoPlan, partPaid, partBefore, creditNeed, payFromCredit, partsFromPayments, oldPlan, reopenUndone, whenMs, saDay, listedOn, possibleDoubles, sameSlip, doubleOf, doubleNote, DOUBLE_DAYS, PAY_DAYS, PAY_MS, callDue, joinBy, holdEndsEarly, joinedInTime, owesAtClose, feeInUse, regPaid, sameAdmin, confirmBlock, proofAddBlock, isPaused, regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestReview, certNameFits, certNameCheck, nameCheckText, nameDiff, nameHoldFor, robotNameCheck, CALL_ANSWERS, KEEPS_OPEN, MAX_CALLS, phoneCallUpdate, disagreeHold, certReplaceUpdate, replacedCert, SAME_CERT, NEW_CERT, MAX_CERT_FILES, NAME_MISMATCH, NAME_CHECK_BY, NAME_MISMATCH_TEXT, NAME_HOLD_TEXT, PART_SENT_TEXT, MONEY_SENT_TEXT, deathReason, requestStatusText, memberRequestView, similarName, toMs, advanceCount, advanceRoom, creditRoom, overLimitNote, defaultItems, planFor, MAX_ADVANCE, allocate, ROUND, amountNote, fullyActive, saIdOk, holdsDue, thanksLink, missedWhileAway };
+export { RULES_VERSION, RULES_VERSIONS, RULES_HASH, RULES_WAIT_FROM, RULES_NEW, rulesAccepted, rulesSeen, privacyOk, undoPlan, partPaid, partBefore, creditNeed, payFromCredit, partsFromPayments, oldPlan, reopenUndone, whenMs, saDay, listedOn, possibleDoubles, sameSlip, doubleOf, doubleNote, DOUBLE_DAYS, PAY_DAYS, PAY_MS, callDue, joinBy, holdEndsEarly, joinedInTime, owesAtClose, feeInUse, regPaid, sameAdmin, confirmBlock, proofAddBlock, isPaused, regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestReview, certNameFits, certNameCheck, nameCheckText, nameDiff, nameHoldFor, robotNameCheck, CALL_ANSWERS, KEEPS_OPEN, MAX_CALLS, phoneCallUpdate, disagreeHold, certReplaceUpdate, replacedCert, SAME_CERT, NEW_CERT, MAX_CERT_FILES, NAME_MISMATCH, NAME_CHECK_BY, NAME_MISMATCH_TEXT, NAME_HOLD_TEXT, PART_SENT_TEXT, MONEY_SENT_TEXT, deathReason, requestStatusText, memberRequestView, similarName, toMs, advanceCount, advanceRoom, creditRoom, overLimitNote, defaultItems, planFor, MAX_ADVANCE, allocate, ROUND, amountNote, fullyActive, saIdOk, holdsDue, thanksLink, missedWhileAway };
