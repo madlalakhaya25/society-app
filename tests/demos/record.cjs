@@ -283,11 +283,11 @@ const ADMIN = {
     await d.say('Check the person against what the member asked for.', 2800);
     await d.end('Approve, or decline with a reason. You cannot approve your own change.');
   } },
-  'a-code': { title: 'Send a member a new code', run: async (d) => {
+  'a-code': { title: 'Send a member a sign-in link', run: async (d) => {
     await d.say('To do: tap Code requests. These members asked for a new secret code.', 3200); await d.tap('#todorows [data-tab="codes"]');
-    await d.say('Tap Make a new code. The old code stops working.'); await d.tap('[data-codesend]');
+    await d.say('Tap Send sign-in link. The member chooses their own new code with it.'); await d.tap('[data-codesend]');
     await d.say('Send it on WhatsApp. It goes to the number we have on file.', 3000);
-    await d.end('Never send a code to a different number.');
+    await d.end('Never send a link to a different number. Admins never see codes.');
   } },
   'a-payout': { title: 'Pay a family', run: async (d) => {
     await d.say('To do: tap Support requests. An approved request has a Pay the family part.', 3400); await d.tap('#todorows [data-tab="requests"]');
