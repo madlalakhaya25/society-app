@@ -31,6 +31,7 @@ export function moved(v, who = {}, tab = '') {
   // 2.21.0: the start of the waiting period is for super admins; 2.32.0: with Extra time, on one page, Society settings.
   if (v === 'waiting' || v === 'society') return { v: who.super ? 'society' : 'more' };
   if (v === 'nightcheck' && !full) return { v: 'todo' }; // 2.31.0: the nightly money check is for full admins
+  if (v === 'othertasks' && !full) return { v: 'more' }; // 2.35.0: Other tasks (both its groups are for full admins)
   if (v === 'todo' && tab) return { v: 'todo', ...todoTab(tab, full) };
   if (['quick', 'reconcile', 'ledger', 'add', 'tools', 'helpcell', 'payers'].includes(v) && !full) return { v: v === 'add' ? 'find' : ['tools', 'helpcell', 'payers'].includes(v) ? 'more' : 'todo' }; // money and repair screens are for full admins (2.26.0: Payers too)
   return { v };
@@ -40,7 +41,7 @@ export function moved(v, who = {}, tab = '') {
 export const NAV_GROUP = {
   todo: 'todo', nightcheck: 'todo', find: 'find', add: 'find', member: 'find',
   calls: 'calls', quick: 'calls', reconcile: 'calls', ledger: 'calls', topay: 'calls',
-  more: 'more', how: 'more', log: 'more', thisweek: 'more', payers: 'more', pin: 'more', look: 'more', notice: 'more', helpcell: 'more', society: 'more', admins: 'more', popiastats: 'more', tools: 'more',
+  more: 'more', othertasks: 'more', how: 'more', log: 'more', thisweek: 'more', payers: 'more', pin: 'more', look: 'more', notice: 'more', helpcell: 'more', society: 'more', admins: 'more', popiastats: 'more', tools: 'more',
 };
 
 /**
@@ -103,6 +104,16 @@ export const needsSecond = (f) => !f || !f.kind || TWO_ADMIN_FIXES.includes(f.ki
  */
 export const TAP_TWICE_FIXES = Object.freeze(['undoCopies', 'memberLeft', 'closeRemove']);
 export const tapTwice = (f) => needsSecond(f) || TAP_TWICE_FIXES.includes(f.kind);
+/**
+ * 2.35.0 (To do layout A, the owner's choice of 19 Dec 2026: "the dashboard looks too busy"): Needs a second admin and Confirm with
+ * one tap are not on To do any more. They are Other tasks: one row at the end of To do and a page in More, with their count on the
+ * More button instead of To do's. Who may approve what is the same; only where the groups are shown changes.
+ */
+export const OTHER_TASKS = Object.freeze(['second', 'confirm']);
+export const isOther = (key) => OTHER_TASKS.includes(key);
+/** The rows To do shows (and counts on its button), and the rows of Other tasks (counted on the More button). */
+export const mainRows = (rows) => rows.filter((r) => !isOther(r.key));
+export const otherRows = (rows) => rows.filter((r) => isOther(r.key));
 /** The parts of one group, in order: [[part, heading], …]. */
 export const partsOf = (group) => TODO_PARTS.filter((p) => p[1] === group).map((p) => [p[0], p[2]]);
 /**
@@ -172,12 +183,16 @@ export function todoRows(todo, extra, isFull, me = '') {
     return { key, label, n, parts, sub: grey, ...(key === 'requests' && held ? { hold: held } : {}), ...(key === 'requests' && clash ? { clash } : {}) };
   });
 }
-/** Everything waiting, for the bottom-bar number, the tab title and "N things are waiting". */
+/** Everything waiting in these rows: for the To do button and the tab title (mainRows), and the More button (otherRows, 2.35.0). */
 export const waitingCount = (rows) => rows.reduce((n, r) => n + r.n, 0);
-/** The row to open after the list `from`: the next one down with something waiting, then from the top. '' when nothing else waits. */
+/**
+ * The row to open after the list `from`: the next one down with something waiting, then from the top. '' when nothing else waits.
+ * 2.35.0: within the same page: To do's rows go to To do's rows, Other tasks to Other tasks (no `from`: To do's rows).
+ */
 export function nextList(rows, from = '') {
-  const i = rows.findIndex((r) => r.key === from);
-  const order = i < 0 ? rows : rows.slice(i + 1).concat(rows.slice(0, i));
+  const same = rows.filter((r) => isOther(r.key) === isOther(from));
+  const i = same.findIndex((r) => r.key === from);
+  const order = i < 0 ? same : same.slice(i + 1).concat(same.slice(0, i));
   const hit = order.find((r) => r.n > 0);
   return hit ? hit.key : '';
 }

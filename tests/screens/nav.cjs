@@ -54,6 +54,13 @@ const seen = (pg, sel) => pg.waitForSelector(sel, { timeout: 4000 }).then(() => 
   await s.click('#v-family .backtop'); ok(await seen(s, '#v-home:not(.hide)'), 'member: the Back button on Your family returns to the start page');
   await go(s, 'pay'); await seen(s, '#v-pay:not(.hide)');
   await s.goBack(); ok(await seen(s, '#v-home:not(.hide)'), "member: the phone's Back button on the pay screen returns to the start page");
+  // 2.35.0: Pay is one step per screen. Back (the phone's, and the Back button at the top) goes to the step before, then Home.
+  await go(s, 'pay'); await seen(s, '#pay-s1:not(.hide)');
+  await s.click('#pay-next1'); await seen(s, '#pay-s2:not(.hide)');
+  await s.fill('#pay-amt', '75'); await s.click('#pay-next2'); await seen(s, '#pay-s3:not(.hide)');
+  await s.goBack(); ok(await seen(s, '#pay-s2:not(.hide)') && (await s.inputValue('#pay-amt')) === '75', "member: the phone's Back button on Pay step 3 returns to step 2, with the amount kept");
+  await s.click('#v-pay .backtop'); ok(await seen(s, '#pay-s1:not(.hide)'), 'member: the Back button at the top of Pay step 2 returns to step 1');
+  await s.goBack(); ok(await seen(s, '#v-home:not(.hide)'), "member: the phone's Back button on Pay step 1 returns to the start page");
   // 2.11.0: five tiles and no "Other help" when signed in; every payment is opened from Pay, and Back returns to Pay.
   ok(!(await s.isVisible('#v-home .tiles.other')) && await s.isVisible('#tile-help') && await s.isVisible('#tile-me'), 'member: signed in, Home has Help and My details tiles and no Other help');
   await go(s, 'pay'); await seen(s, '#pay-mine [data-go="history"]');
@@ -68,26 +75,27 @@ const seen = (pg, sel) => pg.waitForSelector(sel, { timeout: 4000 }).then(() => 
   // Back button; every list and inner screen has one.
   const a = await make(() => { localStorage.setItem('adminSession', JSON.stringify({ access: 'x', refresh: 'y', exp: Date.now() + 864e5, email: 'owner@example.com' })); });
   await a.goto(`${BASE}/admin/index.html`);
-  ok(await seen(a, '#todorows .today, #todorows .alldone'), 'admin: signing in lands on To do, with its rows');
+  ok(await seen(a, '#todorows .today, #todorows .nextup, #todorows .alldone'), 'admin: signing in lands on To do, with its rows');
   ok(await a.$('#botnav [data-nav="home"]') === null, 'admin: there is no Home button on the bottom bar');
   // 2.11.2: a confirmed payment is taken as received, so To do has no "Not found in the bank" row, and the old list name opens
   // the rows. The bank statement check still lists app payments with no bank line (section E, checked below).
   ok(await a.$('#todorows [data-tab="notseen"]') === null, 'admin: To do has no "Not found in the bank" row');
-  await go(a, 'todo', { tab: 'notseen' }); ok(await seen(a, '#todorows .today, #todorows .alldone'), 'admin: the old notseen list opens the To do rows');
+  await go(a, 'todo', { tab: 'notseen' }); ok(await seen(a, '#todorows .today, #todorows .nextup, #todorows .alldone'), 'admin: the old notseen list opens the To do rows');
   // 2.32.0: 8 groups; the old list names (credits, onward, phone, copies) open their group at that part. 2.34.0: Confirm with one
   // tap instead of Check these.
   for (const t of ['payments', 'approvals', 'requests', 'second', 'confirm', 'doubles', 'codes', 'remind', 'credits', 'onward', 'phone', 'copies']) {
     await go(a, 'todo', { tab: t }); await a.waitForTimeout(500);
     ok(await a.$('#app .back') !== null && await a.$('#todonext') !== null, `admin: the To do list ${t} has a Back button and the next-list button`);
   }
-  for (const v of ['quick', 'log', 'add', 'admins', 'ledger', 'thisweek', 'society', 'topay', 'payers', 'pin', 'popiastats', 'notice', 'tools', 'reconcile', 'look', 'how']) {
+  // 2.35.0: Other tasks (Needs a second admin and Confirm with one tap) is a page of its own, reached from More.
+  for (const v of ['quick', 'log', 'add', 'admins', 'ledger', 'thisweek', 'society', 'topay', 'payers', 'pin', 'popiastats', 'notice', 'tools', 'reconcile', 'look', 'how', 'othertasks']) {
     await go(a, v); await a.waitForTimeout(500);
     ok(await a.$('#app .back') !== null, `admin: ${v} page has a Back button`);
   }
   // A row on To do opens its list; Back on the list returns to the rows.
-  await go(a, 'todo'); await seen(a, '#todorows .today');
+  await go(a, 'todo'); await seen(a, '#todorows .today, #todorows .nextup, #todorows .alldone');
   await a.click('#todorows [data-tab="payments"]'); ok(await seen(a, '#todolist .card.pay'), 'admin: a To do row opens its list');
-  await a.click('#app .back'); ok(await seen(a, '#todorows .today'), 'admin: Back on a To do list returns to the rows');
+  await a.click('#app .back'); ok(await seen(a, '#todorows .today, #todorows .nextup, #todorows .alldone'), 'admin: Back on a To do list returns to the rows');
   // A new secret code: its card with the WhatsApp button stays after the last request is answered (2.10.0 hid it as "All done").
   await a.click('#todorows [data-tab="codes"]'); await seen(a, '[data-codesend]');
   await a.click('[data-codesend]', { timeout: 4000 }).catch(() => {});
@@ -103,6 +111,13 @@ const seen = (pg, sel) => pg.waitForSelector(sel, { timeout: 4000 }).then(() => 
   await go(a, 'todo'); await a.waitForTimeout(400);
   await a.click('#botnav [data-go="more"]'); ok(await seen(a, '#app h2.mg') && await seen(a, '#out'), 'admin: More opens from the bottom bar, in groups, with Sign out');
   await a.click('#app [data-go="pin"]'); await seen(a, '#pn-go'); await a.click('#app .back'); ok(await seen(a, '#app h2.mg'), 'admin: Back on a screen opened from More returns to More');
+  // 2.35.0: More > Other tasks; Back returns to More. A group opened from there goes back to Other tasks.
+  await a.click('#app [data-go="othertasks"]'); ok(await seen(a, '#otherrows'), 'admin: More opens Other tasks');
+  if (await a.$('#otherrows [data-tab="confirm"]')) {
+    await a.click('#otherrows [data-tab="confirm"]'); await seen(a, '#todolist');
+    await a.click('#app .back'); ok(await seen(a, '#otherrows'), 'admin: Back on Confirm with one tap returns to Other tasks');
+  }
+  await a.click('#app .back'); ok(await seen(a, '#app h2.mg'), 'admin: Back on Other tasks returns to More');
   // The phone's Back button: To do, then Find, then Money; Back returns to Find, then to To do.
   await go(a, 'todo'); await seen(a, '#todorows');
   await a.click('#botnav [data-go="find"]'); await a.waitForSelector('#fq', { timeout: 4000 }).catch(() => {});

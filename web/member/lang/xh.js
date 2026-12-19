@@ -94,6 +94,8 @@ export default {
   "What you are paying for": "Oko uhlawulela",
   "Total to pay": "Isixa sokuhlawula",
   "Pay into this account": "Hlawula kule akhawunti",
+  "Open your bank app, then come back here.": "Vula i-app yakho yebhanki, uze ubuye apha.",
+  "I have paid. Next": "Ndihlawulile. Okulandelayo",
   "Our bank account never changes.": "I-akhawunti yethu yebhanki ayitshintshi.",
   "Never pay into any other account, even if someone sends you new details.": "Ungaze uhlawule kuyo nayiphi na enye i-akhawunti, nokuba umntu akuthumelela iinkcukacha ezintsha.",
   "Tell us you paid": "Sixelele ukuba uhlawulile",

@@ -94,6 +94,8 @@ export default {
   "What you are paying for": "Se o se duelelang",
   "Total to pay": "Palogotlhe ya go duela",
   "Pay into this account": "Duela mo akhaonteng eno",
+  "Open your bank app, then come back here.": "Bula app ya gago ya banka, morago o boele fano.",
+  "I have paid. Next": "Ke duetse. Se se latelang",
   "Our bank account never changes.": "Akhaonte ya rona ya banka ga e fetoge.",
   "Never pay into any other account, even if someone sends you new details.": "Se ke wa tsa duela mo akhaonteng epe e nngwe, le fa motho a go romela dintlha tse dintšha.",
   "Tell us you paid": "Re bolelele gore o duetse",

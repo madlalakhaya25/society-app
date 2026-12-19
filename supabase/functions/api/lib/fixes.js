@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // 2.31.0, the checks and controls release: risky fixes need a second full admin (the owner's decision of 19 December 2026).
 // The same steps as a credit change or a cellphone change (admindoubles adminAddCredit, admincells.js): the admin who asks gives a
-// reason and nothing changes; a different full admin approves it in To do > Needs a second admin, and only then is the fix made. The admin
+// reason and nothing changes; a different full admin approves it in More > Other tasks > Needs a second admin, and only then is the fix made. The admin
 // who asked can never approve it, Claude (the robot) can do neither, and with only the owner and one other full admin the other one
 // approves. Fixes already made before 2.31.0 are not touched.
 //   societies/{sid}/fixes/{F-0001}   { no, kind, label, data, summary, reason, bp?, bps? (a fix about several members), key, status: to-check | running | done | rejected,
@@ -58,12 +58,12 @@ export async function askFix(sid, admin, { kind, data, key, summary, reason, bp 
   const k = `${kind}:${String(key || '')}`;
   const waiting = (await db().collection(`societies/${sid}/fixes`).where('key', '==', k).limit(20).get()).docs.map((d) => d.data())
     .filter((f) => f.status === 'to-check' || f.status === 'running');
-  if (waiting.length) fail(`This is already waiting for a second admin (To do, Needs a second admin, ${waiting[0].no}). Approve or turn that one down first.`);
+  if (waiting.length) fail(`This is already waiting for a second admin (More, Other tasks, Needs a second admin, ${waiting[0].no}). Approve or turn that one down first.`);
   const no = await nextNo(sid, 'nextFix', 'F-');
   await db().runTransaction(async (tx) => tx.create(fixRef(sid, no), { no, kind, label: def.label, data: data || {}, key: k, summary: clean(summary, 300), reason: why, ...(bp ? { bp } : {}), ...(bps.length ? { bps: [...new Set(bps)].slice(0, 100) } : {}),
     status: 'to-check', askedBy: admin.name, askedByEmail: admin.email, askedSuper: !!admin.super, ...(admin.bp ? { askedBp: admin.bp } : {}), at: new Date() }));
   await log(sid, admin, 'Asked a second admin', `${no} ${def.label}: ${clean(summary, 200)}. Why: ${why}. Waiting for a different full admin`);
-  return { ok: true, waiting: true, no, note: `Sent to a second admin: a different full admin approves it in To do, Needs a second admin (${no}). Nothing has changed yet.` };
+  return { ok: true, waiting: true, no, note: `Sent to a second admin: a different full admin approves it in More, Other tasks, Needs a second admin (${no}). Nothing has changed yet.` };
 }
 
 /**
@@ -79,7 +79,7 @@ export async function waitingFix(sid, kind, key) {
 /** Fail when a fix of this kind about key waits from before 2.34.0 (waitingFix). */
 export async function noWaitingFix(sid, kind, key) {
   const no = await waitingFix(sid, kind, key);
-  if (no) fail(`This was already asked before and is waiting in To do (${no}). Any full admin can approve it there with one tap, or turn it down.`);
+  if (no) fail(`This was already asked before and is waiting in More, Other tasks (${no}). Any full admin can approve it there with one tap, or turn it down.`);
 }
 
 /** The number of a fix still waiting that would undo payment no (alone or with Claude's copies), or ''. */

@@ -94,6 +94,8 @@ export default {
   "What you are paying for": "Seo u se patelang",
   "Total to pay": "Kakaretso ea ho patala",
   "Pay into this account": "Patala ho akhaonto ena",
+  "Open your bank app, then come back here.": "Bula app ya hao ya banka, ebe o kgutlela mona.",
+  "I have paid. Next": "Ke lefile. E latelang",
   "Our bank account never changes.": "Akhaonto ea rona ea banka ha e fetohe.",
   "Never pay into any other account, even if someone sends you new details.": "Le ka mohla u se ke ua patala ho akhaonto e 'ngoe, leha motho a u romella lintlha tse ncha.",
   "Tell us you paid": "Re bolelle hore u patetse",

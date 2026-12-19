@@ -67,7 +67,10 @@ function histPush(v) {
 }
 try { history.replaceState({ v: 'home', d: 0 }, '', location.href); } catch (e) { /* ignore */ }
 window.addEventListener('popstate', (e) => {
-  const st = e.state || { v: 'home', d: 0 }; DEPTH = st.d || 0; POPPING = true;
+  const st = e.state || { v: 'home', d: 0 }; DEPTH = st.d || 0;
+  // 2.35.0: Back between the steps of Pay, while Pay is on screen: the step before, with what was typed kept.
+  if (st.v === 'pay' && !$('v-pay').classList.contains('hide')) { payGo(st.ps || 1, false); return; }
+  POPPING = true;
   let r = null;
   try { if (MEMBER_ONLY.includes(st.v)) r = needMember(st.v); else show(st.v || 'home'); } catch (x) { r = null; }
   Promise.resolve(r).catch(() => show('home')).finally(() => { POPPING = false; });
@@ -225,7 +228,8 @@ async function renderAcct() {
   $('mebtn').classList.toggle('hide', !signed); $('mebtn').textContent = signed && ME ? ME.bp : t('My details');
   $('langrow').classList.toggle('hide', !LANGUAGE_PICKER || signed); // signed in, the language is under My details
   homeTitle();
-  if (!signed) { box.classList.add('hide'); $('notice').classList.add('hide'); nudge('tile-family', 0); $('tile-pay').classList.remove('main'); return; }
+  $('tile-pay').classList.remove('hide'); // shown until we know something is owed (then the big card's button is Pay)
+  if (!signed) { box.classList.add('hide'); $('notice').classList.add('hide'); nudge('tile-family', 0); return; }
   // A saved sign-in that cannot be used is signed out and Home is shown signed out; no connection: Try again (2.22.5).
   const st = await meState();
   if (st === 'none' || (st === 'out' && !member.viewing)) return renderAcct();
@@ -236,7 +240,9 @@ async function renderAcct() {
   const s = homeState();
   box.innerHTML = homeCard(s) + '<div id="homehold"></div>' + checklist(s);
   paintHomeHold();
-  $('tile-pay').classList.toggle('main', s.owed.length > 0); // something is owed: Pay stands out
+  // 2.35.0 (layout A): something owed: the big card says it and its button opens Pay, so the Pay tile is not shown again (only when
+  // that button is there); the other tiles are small under it. Nothing owed: the Pay tile is back across the top (payments, paying ahead).
+  $('tile-pay').classList.toggle('hide', !!box.querySelector('#owecard [data-go="pay"]'));
   nudge('tile-family', s.live ? 0 : '!');
   renderNotice();
   box.classList.remove('hide');
@@ -335,6 +341,17 @@ function streakLine() {
   return n === 1 ? t('Your last contribution was paid on time. Thank you!') : '';
 }
 /**
+ * "You owe R75" in the member's language, with the amount in its own span so it can be shown big on a line of its own (2.35.0,
+ * layout A). The words around it are the translation of 'You owe R{amount}' (no new text to translate); a word joined to the amount
+ * (isiZulu "u-R75") stays with it. The text reads the same: "You owe R75".
+ */
+function oweBig(total) {
+  const tpl = t('You owe R{amount}'), m = tpl.match(/\S*\{amount\}\S*/);
+  if (!m) return esc(t('You owe R{amount}', { amount: num(total) }));
+  const amt = m[0].replace('{amount}', num(total));
+  return `${esc(tpl.slice(0, m.index))}<span class="amt">${esc(amt)}</span>${esc(tpl.slice(m.index + m[0].length))}`;
+}
+/**
  * The one status card at the top of Home (2.11.0). It replaces the Pay-now box, the "Contributions: N to pay" row, the number on
  * the Pay tile and the Pay-ahead box. It always tells the truth about the waiting list, a paused membership, support on hold and
  * when support starts, and says a sent payment arrived (so it is not sent again).
@@ -361,14 +378,16 @@ function homeCard(s) {
       const what = o.no === 'REG' ? t('Joining fee') : one ? t('For the late {name}', { name }) : t('for the late {name}', { name });
       const when = o.no === dated && !extra ? dueWords(o.due) : '';
       const text = what + (when ? ' · ' + when : '') + part;
-      return one ? `<div class="ln one"><span>${esc(text)}</span></div>` : `<div class="ln"><b>${esc(rand(o.amount))}</b><span>${esc(text)}</span></div>`;
+      // 2.35.0: one thing owed: who it is for, then the date on a line of its own (the " · " stays for screen readers and copying).
+      if (one) return `<div class="ln one"><span>${esc(what)}${when ? `<span class="when"><span class="sep"> · </span>${esc(when)}</span>` : ''}${esc(part)}</span></div>`;
+      return `<div class="ln"><b>${esc(rand(o.amount))}</b><span>${esc(text)}</span></div>`;
     }).join('');
     // Why it matters, in this member's case: extra time (several things owed), paused, on hold, or support not started yet.
     const why = [one ? '' : extra, pausedTxt, holdTxt].filter(Boolean);
     // 2.27.0: a new member also waits 30 days from joining (waiting.js), so the day is said when it is still ahead.
     const mainFrom = waitDay({ role: 'Main member' });
     if (!why.length && s.fee && !s.paid) why.push(mainFrom ? t('Support starts once an admin confirms your joining fee, and not before {date}.', { date: shortDay(mainFrom) }) : t('Support starts when an admin confirms your joining fee.'));
-    return `<div class="owecard" id="owecard"><p class="big">${esc(t('You owe R{amount}', { amount: num(s.total) }))}</p>${lines}`
+    return `<div class="owecard" id="owecard"><p class="big">${oweBig(s.total)}</p>${lines}`
       + `<button class="btn" type="button" data-go="pay">${esc(t('Pay R{amount} now', { amount: num(s.total) }))}</button>`
       + (payLine ? `<p class="sm">${payLine}</p>` : '') + why.map((x) => `<p class="sm">${esc(x)}</p>`).join('') + '</div>';
   }
@@ -382,7 +401,8 @@ function homeCard(s) {
   const mainWait = waitDay({ role: 'Main member' });
   const okTxt = mainWait ? t('All paid. You are supported from {date}. New members are supported {days} days after they join.', { date: shortDay(mainWait), days: WAIT_DAYS }) : t('All paid. Your family is supported.');
   const streak = streakLine();
-  return `<div class="okcard" id="okcard"><p class="big">${icon('check')}<span>${esc(okTxt)}</span></p>${streak ? `<p>${esc(streak)}</p>` : ''}${payLine ? `<p>${payLine}</p>` : ''}${ahead ? `<p>${esc(ahead)}</p>` : ''}</div>`;
+  // 2.35.0 (the calm status of layout B): "All paid." on its own line, then the rest, in big words.
+  return `<div class="okcard" id="okcard"><p class="big">${icon('check')}<span>${esc(okTxt).replace('. ', '.<br>')}</span></p>${streak ? `<p>${esc(streak)}</p>` : ''}${payLine ? `<p>${payLine}</p>` : ''}${ahead ? `<p>${esc(ahead)}</p>` : ''}</div>`;
 }
 /**
  * This member's own requests as memberRequests sent them (only theirs, only safe fields), kept for 2 minutes so Home does not ask
@@ -862,12 +882,17 @@ async function renderPay() {
       const due = msOf(o.due), when = due ? shortDay(due) : '';
       return { ...o, label: 'Once-off joining fee' + (when ? (due < Date.now() ? ` (was due by ${when})` : ` (pay by ${when})`) : '') };
     });
-    // What they owe, as a list (no ticks): the amount they type pays it in this order.
-    $('pay-owed').innerHTML = OWED.map((o) => `<p class="oneowe"><span class="amt">${esc(rand(o.amount))}</span> · <span>${esc(o.label)}</span>${partTxt(o)}</p>`).join('');
+    // 2.35.0 (step 1): the amount big, said once ("You owe R75"), then what it is for. One thing: what and when, with no amount
+    // again; several: each with its amount, in the order the money pays them (the server's rule).
+    const owedTotal = OWED.reduce((t, o) => t + o.amount, 0);
+    $('pay-big').innerHTML = OWED.length ? `<p class="big">${oweBig(owedTotal)}</p>` : '';
+    $('pay-big').classList.toggle('hide', !OWED.length);
+    $('pay-owed').innerHTML = OWED.length === 1
+      ? OWED.map((o) => `<p class="oneowe one"><span>${esc(o.label)}</span>${o.no !== 'REG' && dueWords(o.due) ? ` <span class="muted">· ${esc(dueWords(o.due))}</span>` : ''}${partTxt(o)}</p>`).join('')
+      : OWED.map((o) => `<p class="oneowe"><span class="amt">${esc(rand(o.amount))}</span> · <span>${esc(o.label)}</span>${partTxt(o)}</p>`).join('');
     $('pay-uptodate').classList.toggle('hide', !(OWED.length === 0 && canAhead));
     $('pay-uptodate').textContent = t('You are up to date.') + ' ' + t('Pay ahead so you do not have to pay each time someone passes away.');
     $('pay-none').classList.toggle('hide', OWED.length > 0 || canAhead);
-    $('pay-oweh').classList.toggle('hide', !OWED.length);
     $('pay-mine').innerHTML = paymentsBox(historyList());
     // On hold: say so here too, in one short line (2.33.0; Home has the whole explanation). 2.23.0: support is back 72 hours after
     // the payment reached us (48 until 2.24.0), from the next day, not when an admin checks it; once paid, the day it is back.
@@ -879,10 +904,8 @@ async function renderPay() {
     $('pay-bank').innerHTML = `<div class="refbig"><span>${esc(t('Your payment reference'))}</span><b>${esc(ME.bp)}</b><button class="cpy" type="button" data-copy="${esc(ME.bp)}" aria-label="Copy the reference">Copy</button><p>${esc(t('Type this as the reference when you pay, so we can find your payment on the bank statement.'))}</p></div>` + [['Bank', b.bank], ['Account name', b.accountName], ['Account no.', b.accountNumber, 1], ['Branch code', b.branchCode]]
       .filter((x) => x[1]).map((x) => `<div class="bk${x[2] ? ' hascpy' : ''}"><span>${esc(x[0])}</span><b>${esc(x[1])}</b>${x[2] ? `<button class="cpy" type="button" data-copy="${esc(x[1])}" aria-label="Copy ${esc(x[0])}">Copy</button>` : ''}</div>`).join('');
     $('pay-date').value = today(); $('pay-date').max = today(); $('pay-datebox').open = false; payDateSum();
-    const owedTotal = OWED.reduce((t, o) => t + o.amount, 0);
     OWED_TOTAL = owedTotal;
-    // 2.33.0: "Total to pay" only when there is more than one thing to add up (one thing: its amount is already on the line above).
-    $('pay-total').textContent = rand(owedTotal); document.querySelector('#v-pay .totalbar').classList.toggle('hide', !owedTotal || OWED.length < 2);
+    // 2.35.0: no "Total to pay" bar: the big "You owe R…" at the top of step 1 is the total, said once.
     $('pay-order').classList.toggle('hide', OWED.length < 2); // more than one thing owed: the money pays them from the top
     // Quick amounts fill the box (what you owe, then more ahead); the box can always be typed over. 2.33.0: only when there is a
     // choice: with one amount, the box below is already filled with it.
@@ -892,8 +915,41 @@ async function renderPay() {
     $('pay-amt').value = owedTotal || (canAhead ? levy : '');
     $('pay-amt').oninput = payShow; payShow();
     $('pay-steps').classList.toggle('hide', !OWED.length && !canAhead);
+    // A fresh Pay starts at step 1. Opened again from the phone's history at a later step, that entry becomes step 1 too.
+    try { if (history.state && history.state.v === 'pay' && history.state.ps > 1) history.replaceState({ v: 'pay', d: history.state.d }, '', location.href); } catch { /* ignore */ }
+    payGo(1, false);
   } finally { busy(false); }
 }
+/**
+ * Pay, one step per screen (2.35.0, layout B): 1 what to pay and our bank details, 2 how much, how and when, 3 the proof and Send.
+ * Going forward adds a step to the phone's history, so the Back button at the top (it goes back in history) and the phone's Back
+ * button go to the step before, keeping what was typed (popstate). push false: drawing a step without adding to the history.
+ */
+function payGo(n, push = true) {
+  [1, 2, 3].forEach((i) => $('pay-s' + i).classList.toggle('hide', i !== n));
+  $('pay-bar').querySelectorAll('i').forEach((x, i) => x.classList.toggle('on', i < n));
+  $('pay-step').textContent = t('Step {n} of 3', { n });
+  $('pay-mine').classList.toggle('hide', n !== 1); // Your payments: under step 1 only
+  ['e-pay2', 'e-pay'].forEach((id) => { $(id).textContent = ''; });
+  if (push && !POPPING) { DEPTH += 1; try { history.pushState({ v: 'pay', d: DEPTH, ps: n }, '', location.href); } catch (e) { /* ignore */ } }
+  if ($('v-pay').classList.contains('hide')) return;
+  const h = n === 1 ? $('v-pay').querySelector('h1') : $('pay-s' + n).querySelector('h2');
+  if (h) { h.setAttribute('tabindex', '-1'); h.focus(); }
+  window.scrollTo(0, 0);
+}
+/** Step 2's checks before step 3: the same as on Send (the amount, the date, how it was paid). '' when all is well. */
+function payStep2Problem() {
+  if (!(payAmount() > 0)) return t('Type the amount you paid.');
+  if (!$('pay-date').value) { $('pay-datebox').open = true; return 'Please choose the date you paid.'; }
+  if (!document.querySelector('input[name="pay-how"]:checked')) return 'Please choose how you paid.';
+  return '';
+}
+$('pay-next1').onclick = () => payGo(2);
+$('pay-next2').onclick = () => {
+  const bad = payStep2Problem();
+  if (bad) { fail('e-pay2', new Error(bad)); return; }
+  payGo(3);
+};
 /** 2.33.0: the folded date says which day is set: "Paid today. Change", or "Paid on Mon, 21 Dec. Change". */
 function payDateSum() {
   const v = $('pay-date').value;

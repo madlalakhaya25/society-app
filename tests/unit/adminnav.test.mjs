@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert';
 import { readFileSync } from 'node:fs';
-import { moved, NAV_GROUP, todoRows, waitingCount, nextList, byMonth, findCounts, FIN_LISTS, todoTab, partsOf, toPayCount, TODO_ROWS, TWO_ADMIN_FIXES, needsSecond, tapTwice } from '../../web/admin/adminnav.js';
+import { moved, NAV_GROUP, todoRows, waitingCount, nextList, byMonth, findCounts, FIN_LISTS, todoTab, partsOf, toPayCount, TODO_ROWS, TWO_ADMIN_FIXES, needsSecond, tapTwice, OTHER_TASKS, isOther, mainRows, otherRows } from '../../web/admin/adminnav.js';
 import * as fixes from '../../supabase/functions/api/lib/fixes.js';
 
 const FULL = { full: true, owner: false }, OWNER = { full: true, owner: true, super: true }, LIMITED = { full: false, owner: false };
@@ -249,7 +249,64 @@ test('2.31.0: Second admin is a row for full admins; a fix I asked for myself, o
   assert.strictEqual(n('a@example.test'), 1, 'my own ask is for a different admin');
   assert.strictEqual(n('c@example.test'), 2);
   assert.ok(!todoRows({ fixes }, null, false, 'c@example.test').some((r) => r.key === 'second'), 'limited admins cannot approve fixes: no row');
-  assert.strictEqual(nextList(todoRows({ fixes }, null, true, 'c@example.test'), 'requests'), 'second');
+  // 2.35.0: Needs a second admin is in Other tasks: To do's next list does not go there; from Other tasks it does.
+  assert.strictEqual(nextList(todoRows({ fixes }, null, true, 'c@example.test'), 'requests'), '');
+  assert.strictEqual(nextList(todoRows({ fixes }, null, true, 'c@example.test'), 'confirm'), 'second');
+});
+
+test('2.35.0: Needs a second admin and Confirm with one tap are Other tasks: off To do and its count, on the More button', () => {
+  assert.deepStrictEqual([...OTHER_TASKS], ['second', 'confirm']);
+  assert.ok(isOther('second') && isOther('confirm') && !isOther('payments') && !isOther(''));
+  const fixes = [{ no: 'F-0001', kind: 'undoPayment', askedByEmail: 'b@example.test' }];
+  const more = { payerLinks: [{ key: 'pl1' }], extra: [{ askedByEmail: 'a@example.test' }] };
+  const rows = todoRows({ ...todo, fixes, cells: [{ no: 'N-0001', askedByEmail: 'b@example.test' }] }, { ...extra, more }, true, 'a@example.test');
+  assert.deepStrictEqual(mainRows(rows).map((r) => r.key), ['payments', 'approvals', 'requests', 'doubles', 'codes', 'remind']);
+  assert.deepStrictEqual(otherRows(rows).map((r) => [r.key, r.n]), [['second', 2], ['confirm', 2]]);
+  assert.strictEqual(waitingCount(mainRows(rows)), 10, 'To do counts the same as before for its own rows');
+  assert.strictEqual(waitingCount(otherRows(rows)), 4, 'the number on the More button');
+  assert.strictEqual(waitingCount(rows), 14, 'nothing is lost: the two add up to every row');
+  // The "Next thing to do" card: payments first (the oldest is first in the list), then down To do's rows; never an Other task.
+  assert.strictEqual(nextList(rows), 'payments');
+  assert.strictEqual(nextList(todoRows({ fixes }, null, true, 'a@example.test')), '', 'only Other tasks waiting: To do is all done');
+  assert.strictEqual(nextList(rows, 'remind'), 'payments', 'To do wraps to its own top');
+  assert.strictEqual(nextList(rows, 'second'), 'confirm', 'Other tasks go to Other tasks');
+  assert.strictEqual(nextList(rows, 'confirm'), 'second');
+  // Old links to the two groups still open them (in To do's list view); the page is in More, for full admins only.
+  assert.deepStrictEqual(moved('todo', FULL, 'second'), { v: 'todo', tab: 'second' });
+  assert.deepStrictEqual(moved('todo', FULL, 'credits'), { v: 'todo', tab: 'confirm', at: 'credits' });
+  assert.deepStrictEqual(moved('othertasks', FULL), { v: 'othertasks' });
+  assert.deepStrictEqual(moved('othertasks', LIMITED), { v: 'more' }, 'limited admins never see either group');
+  assert.strictEqual(NAV_GROUP.othertasks, 'more', 'Other tasks lights the More button');
+  // Who may approve what is the same: my own ask stays out of Needs a second admin, and the two groups stay for full admins.
+  assert.strictEqual(todoRows({ fixes }, null, true, 'b@example.test').find((r) => r.key === 'second').n, 0);
+  assert.ok(FIN_LISTS.includes('second') && FIN_LISTS.includes('confirm'));
+});
+
+test('2.35.0: the admin site draws To do as one next card, Also waiting and Other tasks; the More button has its own count', () => {
+  const read = (f) => readFileSync(new URL('../../web/admin/' + f, import.meta.url), 'utf8');
+  const todoJs = read('todo.js'), shell = read('shell.js'), app = read('app.js'), html = read('index.html');
+  assert.match(todoJs, /export const todoCount = \(\) => \(S\.me \? waitingCount\(mainRows\(rowsNow\(\)\)\) : 0\);/, 'the To do button and the tab title count To do only');
+  assert.match(todoJs, /export const otherCount = \(\) => \(S\.me \? waitingCount\(otherRows\(rowsNow\(\)\)\) : 0\);/);
+  assert.match(todoJs, /<p class="nxk">Next thing to do<\/p>/);
+  assert.match(todoJs, /<h2 class="sec">Also waiting<\/h2>/);
+  assert.match(todoJs, /data-go="othertasks"><span class="tic"[^`]*Other tasks \(\$\{on\}\)/);
+  assert.match(shell, /const o = \$\('nb-more'\), k = full\(\) \? otherCount\(\) : 0;/);
+  assert.match(html, /data-go="more" data-nav="more">[\s\S]*?<b class="badge nb zero" id="nb-more">0<\/b><\/button>/);
+  assert.match(app, /\['Tasks', \[\['othertasks', 'Other tasks', 'fin'\]\]\]/);
+  assert.match(app, /if \(v === 'othertasks'\) return otherTasksView\(\);/);
+});
+
+test('2.35.0: the payment card keeps every action: Reject, Slide to confirm, and the Details with the two-admin fixes', () => {
+  const items = readFileSync(new URL('../../web/admin/todoitems.js', import.meta.url), 'utf8');
+  const card = items.slice(items.indexOf('export function payCard('), items.indexOf('function slipLineHtml('));
+  // The slip first, Claude's reading under it, the buttons at the bottom of the first part; Details (undo, fix the amount, proof) after.
+  const at = (t) => { const i = card.indexOf(t); assert.ok(i >= 0, t); return i; };
+  assert.ok(at('${proof}') < at('${slipLineHtml(x)}') && at('${slipLineHtml(x)}') < at('<div class="pact">${payActions(x, i)}</div></div>'));
+  assert.ok(at('<div class="pact">') < at('<details class="fold pdet">') && at('<details class="fold pdet">') < at('${fixOpen(x, i)}${fixAmount(x, i)}${addProof}'));
+  const acts = items.slice(items.indexOf('function payActions('), items.indexOf('export function heldNow('));
+  assert.match(acts, /data-pay="\$\{i\}" data-d="rejected">Reject<\/button>/);
+  assert.match(acts, /swipe\('pay', i, 'confirmed', 'Slide to confirm'\)/);
+  assert.doesNotMatch(items, /Not received|Ask a question/, 'the mockup\'s placeholder buttons are not added');
 });
 
 test('2.34.0: Needs a second admin has only the five kinds; what was asked before 2.34.0 that now needs one admin is for everyone, the asker too', () => {

@@ -66,7 +66,7 @@ test('only a super admin sets the start date; 30 November 2026 (in the past) wor
   for (const who of [A, L]) assert.match(await errOf(who.call('adminSetWaitFrom', { sid: SID, waitFrom: START })), /super admin|full admins/);
   assert.match(await errOf(S.call('adminSetWaitFrom', { sid: SID, waitFrom: '2025-12-31' })), /Choose a date from 2026-01-01/);
   assert.match(await errOf(S.call('adminSetWaitFrom', { sid: SID, waitFrom: '2026-02-30' })), /Choose a date/);
-  // 2.31.0: a super admin asks; it is saved when a different full admin approves it (To do, Needs a second admin).
+  // 2.31.0: a super admin asks; it is saved when a different full admin approves it (More, Other tasks, Needs a second admin).
   const asked = await S.call('adminSetWaitFrom', { sid: SID, waitFrom: START, reason: 'The owner agreed the start date on 30 Nov' });
   assert.strictEqual(asked.waiting, true);
   assert.ok(!(await readDoc(`societies/${SID}`)).waitFrom, 'nothing saved yet');

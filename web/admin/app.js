@@ -11,7 +11,7 @@ import { esc, R } from './format.js';
 import { S, $, sp, full, superAdmin } from './state.js';
 import { societyView } from './super.js';
 import { view, busy, run, loadTodo, toast, samsungNet, chromeLink } from './shell.js';
-import { todoView, toPayView, reopenRequests, phoneClaim, selPay, decidePay, decideApp, doUndo, flushUndo, updateTitle } from './todo.js';
+import { todoView, toPayView, otherTasksView, otherCount, reopenRequests, phoneClaim, selPay, decidePay, decideApp, doUndo, flushUndo, updateTitle } from './todo.js';
 import { copiesGo, copyDismiss } from './copies.js';
 import { moneyCheckView } from './nightcheck.js';
 import { openFile, decideCredit, decideCell, decideFix, sendCode, dismissCode, zoomToggle, closeLightbox, dblUndo, dblReject, dblKeep, dblProof, takeOver, payoutAct, readProofFor, askSure, fileForUpload, nameHoldAct, phonedDone, phoneCall, familyWa, openReplace, replaceCert } from './todoitems.js';
@@ -121,8 +121,10 @@ function start() { S.navOn = 'todo'; trackView(S.sid, 'a', 'todo'); return todoV
  * the Money ledger ("By month") and Bank deposits under the bank statement check in Money.
  * 2.32.0: This week (the summary, the admins' work and, for the owner, More numbers: was Insights) and Society settings (the
  * waiting period and extra time) are in Super admin; Payers is in To do > Confirm with one tap (2.34.0) and on each member's page.
+ * 2.35.0: Other tasks (Needs a second admin and Confirm with one tap, off To do) first, with its count.
  */
 const MORE = [
+  ['Tasks', [['othertasks', 'Other tasks', 'fin']]],
   ['Help and records', [['how', 'How-to videos', 'all'], ['log', 'Activity log', 'all']]],
   ['My settings', [['pin', 'Change my PIN', 'all'], ['look', 'Colours and writing', 'all']]],
   ['For members', [['notice', 'Member notice', 'all'], ['helpcell', 'Help number', 'fin']]],
@@ -130,7 +132,9 @@ const MORE = [
 ];
 const mayOpen = (who) => who === 'all' || (who === 'fin' && full()) || (who === 'owner' && S.me.owner) || (who === 'super' && superAdmin());
 export function moreView() {
-  const item = ([go, label]) => `<button type="button" data-go="${go}">${esc(label)}${go === 'notice' && S.soc.notice ? ' <span class="badge">On</span>' : ''} <span>›</span></button>`;
+  const other = otherCount();
+  const item = ([go, label]) => (go === 'othertasks' ? `<button type="button" data-go="${go}"><span>${esc(label)} <span class="badge${other ? '' : ' zero'}">${other}</span></span> <span>›</span></button>`
+    : `<button type="button" data-go="${go}">${esc(label)}${go === 'notice' && S.soc.notice ? ' <span class="badge">On</span>' : ''} <span>›</span></button>`);
   const groups = MORE.map(([title, items]) => {
     const shown = items.filter(([, , who]) => mayOpen(who));
     // A full admin who is not a super admin only has This week and Repair tools in the last group: call it what it is.
@@ -161,6 +165,7 @@ function navTo(name, tabIn) {
     const to = moved(name, { owner: !!S.me.owner, full: full(), super: superAdmin() }), v = to.v, tab = 'tab' in to ? to.tab : tabIn;
     S.navOn = v; trackView(S.sid, 'a', v);
     if (v === 'todo') return todoView(tab, to.at);
+    if (v === 'othertasks') return otherTasksView(); // 2.35.0: Needs a second admin and Confirm with one tap, from More
     if (v === 'topay') return toPayView(); // 2.32.0: Families to pay, at the top of Money
     if (v === 'find') { if (to.filter) S.filter = to.filter; return findView(''); }
     if (v === 'calls') return callsView();

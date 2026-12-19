@@ -27,12 +27,12 @@ export async function askCellChange(sid, admin, m, { who, to }) {
   const from = codes.normCell(who === 'main' ? m.cell : p.cell);
   if (from === cell) fail('That is already the number on file.');
   const waiting = (await db().collection(`societies/${sid}/cellChanges`).where('bp', '==', m.bp).where('status', '==', 'to-check').get()).docs.map((d) => d.data());
-  if (waiting.some((c) => c.who === who)) fail('A change of this cellphone number is already waiting for a different full admin (To do, Cellphone changes). Confirm or turn that one down first.');
+  if (waiting.some((c) => c.who === who)) fail('A change of this cellphone number is already waiting for a different full admin (More, Other tasks, Cellphone changes). Confirm or turn that one down first.');
   const no = await nextNo(sid, 'nextCellChange', 'N-');
   await db().doc(`societies/${sid}/cellChanges/${no}`).create({ no, bp: m.bp, member: `${m.name || ''} ${m.surname || ''}`.trim(), who, ...(p ? { person: p.name } : {}),
     from, to: cell, status: 'to-check', askedBy: admin.name, askedByEmail: admin.email, at: new Date() });
   await log(sid, admin, 'Asked to change a cellphone number', `${no} ${m.bp} (${who === 'main' ? 'the member' : 'next of kin'}): number ending ${ending(from) || 'none'} to one ending ${ending(cell)}, waiting for a different full admin`);
-  return { no, note: `Sent: a different full admin confirms the new cellphone number in To do, Cellphone changes (${no}).` };
+  return { no, note: `Sent: a different full admin confirms the new cellphone number in More, Other tasks, Cellphone changes (${no}).` };
 }
 
 /**
