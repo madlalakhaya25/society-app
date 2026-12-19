@@ -4,7 +4,7 @@
 // bank statement check in 2.10.0.)
 import { admin, db, collection, query, orderBy, limit, getDocs } from './backend.js';
 import { esc, fmtDate, fmtWhen, fmtMonth, R, wa, first } from './format.js';
-import { $, S, sp } from './state.js';
+import { $, S, sp, superAdmin } from './state.js';
 import { view, backMore, backMoney, run, toast, empty, busy, kv, twoStep, shareWa } from './shell.js';
 import { ring, barsSvg, todoView } from './todo.js';
 import { askText } from './todoitems.js';
@@ -215,9 +215,26 @@ export async function popiaStatsView() {
   const lacks = (m) => (r.rulesVersion && m.rules === false && m.privacy === false ? 'Rules and privacy' : r.rulesVersion && m.rules === false ? 'Rules' : 'Privacy');
   view(`<section>${backMore()}<h1>${r.rulesVersion ? 'Privacy and rules' : 'POPIA acceptance'}</h1><div class="card">${kv(rows)}
     <div class="bar"><i style="width:${r.active ? Math.round(100 * r.accepted / r.active) : 0}%"></i></div></div>
+    ${rulesCard(r)}
     <div class="card"><h2>Admins</h2>${r.admins.map((a) => `<div class="urow"><span>${esc(a.name)}</span><span>${a.ok ? 'Accepted ' + esc(fmtDate(a.when)) : 'Not yet'}</span></div>`).join('')}</div>
     <h2 class="sec">Not accepted yet (${r.missing.length})</h2>
     ${r.missing.length ? r.missing.map((m) => `<div class="urow"><button class="item" type="button" data-bp="${esc(m.bp)}"><span class="nm">${esc(m.bp)} · ${esc(m.name)}</span><span class="muted">Still to accept: ${esc(lacks(m))}</span></button>${wa(m.cell, '') ? `<a class="mini" href="${esc(wa(m.cell, msg(m)))}" target="_blank" rel="noopener">Remind</a>` : ''}</div>`).join('') : empty('Everyone has accepted.')}</section>`);
+  if ($('ru-go')) $('ru-go').onclick = (ev) => twoStep(ev.target, () => run('adminSetRulesVersion', {}, 'Saving…').then((x) => { S.soc.rulesVersion = x.rulesVersion; toast('Saved. Every active member accepts the rules again at their next visit.'); popiaStatsView(); }, (e) => toast(e.message, 'err')));
+}
+/**
+ * Ask every member to accept the updated rules (2.27.0, super admins only): saves the version of the rules box the member page shows
+ * now (r.latestRules). Every active member then sees the rules and privacy screen at their next visit. Tap twice. Nothing is sent.
+ */
+function rulesCard(r) {
+  if (!superAdmin() || !r.latestRules) return '';
+  const set = r.rulesSet || null;
+  if (r.rulesVersion === r.latestRules) {
+    return `<div class="card"><h2>Updated rules</h2><p class="msg ok">Members are asked to accept the rules of ${esc(r.latestRules)}, the rules the member page shows now.</p>${set ? `<p class="muted">Saved by ${esc(set.by)}, ${esc(fmtWhen(set.at))}${set.was ? ` (it was ${esc(set.was)})` : ''}.</p>` : ''}</div>`;
+  }
+  return `<div class="card"><h2>Updated rules</h2><p class="msg warn">The member page shows new rules (${esc(r.latestRules)}). Members are asked to accept ${r.rulesVersion ? `the rules of ${esc(r.rulesVersion)}` : 'no rules yet'}.</p>
+    ${r.latestRules === '2026-12-17' ? '<p>New in these rules: the 30-day waiting period agreed on 30 November 2026 (new people on a family list and new members are supported 30 days after they are added or join; a parent\'s own baby added within 60 days of birth, with the birth certificate, does not wait).</p>' : ''}
+    <p class="muted">First open the member page and check that the rules show the waiting period. Then tap the button: every active member sees the rules and privacy screen at their next visit and must tick the rules again before paying, changing the family list or reporting a death. Nothing is sent to members.</p>
+    <button class="btn" type="button" id="ru-go">Ask members to accept the updated rules</button></div>`;
 }
 export function noticeView() {
   const n = S.soc.notice;

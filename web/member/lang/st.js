@@ -383,7 +383,7 @@ export default {
   "people on your family list": "batho lethathamong la lelapa la hau",
   "Questions people ask": "Lipotso tseo batho ba li botsang",
   "When does support start?": "Tšehetso e qala neng?",
-  "Once your joining fee is confirmed by an admin.": "Ha moetapele a netefatsa tefo ea hau ea ho kena.",
+  "30 days after you join, once an admin has confirmed your joining fee. People on your family list are supported 30 days after they are added. Your own baby, added within 60 days of birth with the birth certificate, does not wait.": "Matsatsi a 30 ka mor'a hore u kene, ha motsamaisi a se a netefalitse tefo ea hau ea ho kena. Batho ba lenaneng la lelapa la hao ba tšehetsoa matsatsi a 30 ka mor'a hore ba kengoe. Lesea la hao, le kentsoeng nakong ea matsatsi a 60 ka mor'a ho hlaha le setifikeiti sa tsoalo, ha le eme.",
   "What if I miss a contribution?": "Ho thoe'ng haeba ke sa faele?",
   "Your family's support is on hold until it is paid, and for a 72-hour gap after the payment reaches us. You get a reminder first.": "Tšehetso ea lelapa la hau e emisoa ho fihlela ho lefuoa, le lihora tse 72 ka mor'a hore tefo e fihle ho rona. U fumana sehopotso pele.",
   "Can I pay ahead?": "Na nka lefa esale pele?",
@@ -396,7 +396,7 @@ export default {
   "Joining fee: R{n}, paid once": "Tefo ea ho kena: R{n}, e lefuoa hang feela",
   "Joined": "U kene",
   "Pay the joining fee": "Lefa tefo ea ho kena",
-  "Support starts": "Tšehetso e a qala",
+  "Support starts after 30 days": "Tšehetso e qala ka mor'a matsatsi a 30",
   // 1.41: My details, My payments, Report a death in steps
   "Everything you have paid": "Tsohle tseo o li lefileng",
   "My details": "Lintlha tsa ka",
@@ -425,7 +425,7 @@ export default {
   "If you do not have your secret code, ask for a new one on the sign-in page.": "Haeba o se na khoutu ya hao ya lekunutu, kopa e ntjha leqepheng la ho kena.",
   "Welcome, {name}. Your BP number is {bp}.": "Rea o amohela, {name}. Nomoro ya hao ya BP ke {bp}.",
   "The main list is full, so you are number {n} on the waiting list. An admin will let you know when a place opens.": "Lenane le leholo le tletse, kahoo o wa {n} lenaneng la ho emela. Motsamaisi o tla o tsebisa ha sebaka se buleha.",
-  "Support starts when an admin confirms your joining fee. Open your account to pay it and add your family.": "Tšehetso e qala ha motsamaisi a netefatsa tefo ya hao ya ho kena. Bula akhaonto ya hao ho e lefa le ho kenya lelapa la hao.",
+  "Support starts {days} days after you join, once an admin confirms your joining fee. People you add to your family list are supported {days} days after they are added. Open your account to pay the fee and add your family.": "Tšehetso e qala matsatsi a {days} ka mor'a hore u kene, ha motsamaisi a netefatsa tefo ya hao ya ho kena. Batho bao u ba kenyang lenaneng la lelapa la hao ba tšehetsoa matsatsi a {days} ka mor'a hore ba kengoe. Bula akhaonto ya hao ho lefa tefo le ho kenya lelapa la hao.",
   "Add me to the waiting list": "Nkenye lenaneng la ho emela",
   "Help": "Thuso",
   "Videos, questions, WhatsApp an admin": "Divideo, lipotso, romella motsamaisi molaetsa ka WhatsApp",
@@ -632,6 +632,11 @@ export default {
   "Stay as {bp}": "Lula u le {bp}",
   "Your secret code was changed, so this phone was signed out. Please sign in with your new secret code.": "Khoutu ea hao ea lekunutu e fetotsoe, kahoo mohala ona o ntšitsoe. Ka kopo kena ka khoutu ea hao e ncha ea lekunutu.",
   "Your sign-in on this phone has ended. Please sign in again.": "Ho kena ha hao mohaleng ona ho felile. Ka kopo kena hape.",
+  // 2.27.0: the 30-day waiting period (agreed on 30 November 2026) in the rules, the join page and Home. DRAFT for first-language review.
+  "New people on your family list are supported 30 days after they are added, and a new member 30 days after joining. Your own baby, added within 60 days of birth with the birth certificate, is supported straight away. This applies from 30 November 2026; people added before then do not wait.": "Batho ba bacha lenaneng la lelapa la hao ba tšehetsoa matsatsi a 30 ka mor'a hore ba kengoe, le setho se secha matsatsi a 30 ka mor'a hore se kene. Lesea la hao, le kentsoeng nakong ea matsatsi a 60 ka mor'a ho hlaha le setifikeiti sa tsoalo, le tšehetsoa hang-hang. Sena se sebetsa ho tloha ka la 30 Pudungwana 2026; batho ba kentsoeng pele ho moo ha ba eme.",
+  "Support starts 30 days after you join. People you add to your family list are supported 30 days after they are added.": "Tšehetso e qala matsatsi a 30 ka mor'a hore u kene. Batho bao u ba kenyang lenaneng la lelapa la hao ba tšehetsoa matsatsi a 30 ka mor'a hore ba kengoe.",
+  "Support starts once an admin confirms your registration fee, and not before {date}.": "Tšehetso e qala ha motsamaisi a tiisa tefo ea hao ea ngoliso, empa eseng pele ho {date}.",
+  "All paid. You are supported from {date}. New members are supported {days} days after they join.": "Tsohle li patetsoe. O tšehetsoa ho tloha ka {date}. Litho tse ncha li tšehetsoa matsatsi a {days} ka mor'a hore li kene.",
   // 2.26.0: Home, the days left to pay and paid on time in a row (drafts: the translator checks them).
   "You have until {date} for the late {name}.": "O na le nako ho fihlela {date} bakeng sa lefu la {name}.",
   "R{amount} for the late {name} is due today ({date}).": "R{amount} bakeng sa lefu la {name} e lokela ho patalwa kajeno ({date}).",
