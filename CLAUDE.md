@@ -2,7 +2,8 @@
 
 ## Commits and pull requests
 - No AI attribution anywhere: no `Co-Authored-By` lines, no session links, no "Generated with" notes in commit messages, pull request titles or descriptions, or issues.
-- Use a feature branch and a pull request for every change; wait for CI to pass before merging (rebase merge).
+- Use a feature branch and a pull request for every change; wait for CI to pass before merging (rebase merge). Use a squash merge instead when the branch has commits by anyone other than the owner, or a merge commit: a squash merge is credited to the owner.
+- Commit as the owner: before the first commit in a new clone or worktree, run `git config user.name "Khaya Madlala"` and `git config user.email "144236210+madlalakhaya25@users.noreply.github.com"` (or set `GIT_AUTHOR_*` and `GIT_COMMITTER_*`). Never commit as Claude or noreply@anthropic.com. Tell agents to do the same.
 
 ## Releases
 - Bump the version in `supabase/functions/api/lib/version.js`, `web/member/backend.js` and `web/admin/backend.js` (all three the same) and add an entry to `CHANGELOG.md`.
