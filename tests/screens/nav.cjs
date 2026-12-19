@@ -89,7 +89,7 @@ const seen = (pg, sel) => pg.waitForSelector(sel, { timeout: 4000 }).then(() => 
   // A new secret code: its card with the WhatsApp button stays after the last request is answered (2.10.0 hid it as "All done").
   await a.click('#todorows [data-tab="codes"]'); await seen(a, '[data-codesend]');
   await a.click('[data-codesend]', { timeout: 4000 }).catch(() => {});
-  ok(await seen(a, '#todolist .btn.wa'), 'admin: after Make a new code, the button to send it on WhatsApp shows');
+  ok(await seen(a, '#todolist .btn.wa'), 'admin: after Send sign-in link, the button to send it on WhatsApp shows');
   // Old screen names (2.9.0 and 2.10.0) still open the place where that job is now, so old links and Back keep working.
   for (const [v, sel, what] of [['home', '#todorows', 'To do'], ['send', '#fq', 'Find'], ['week', '#ins-prob', 'Insights'], ['errors', '#ins-prob', 'Insights'], ['ideas', '#out', 'More'],
     ['bank', '#mc-f', 'the bank statement check'], ['reg', '.chip2.on[data-filter="fee"]', 'Find with Fee not paid on'], ['nofam', '.chip2.on[data-filter="nofam"]', 'Find with No family list on'],
