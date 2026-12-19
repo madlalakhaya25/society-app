@@ -4,6 +4,7 @@ import * as codes from './codes.js';
 import { certNameCheck, similarName } from './names.js';
 import { familyPartsView, partsOf } from './parts.js';
 import * as waiting from './waiting.js';
+import * as claim from './claim.js';
 
 const DAY = 864e5;
 /** A time as its South African date, yyyy-mm-dd (Africa/Johannesburg is UTC+2 all year: no daylight saving). */
@@ -102,26 +103,9 @@ const pairKey = (a, b) => [a, b].sort().join('+');
 /** Payments that still count: waiting for a check or confirmed (not rejected or undone). */
 const LIVE = ['to-check', 'confirmed'];
 
-/** How long an admin's claim on a payment lasts. Opening a payment claims it; another admin can take it over after this. */
-const CLAIM_MIN = 10;
-/** When a claim ends: its stored end, or 10 minutes after it was made (marks from before 2.6.0 have no end). */
-const claimEnd = (c) => whenMs(c && c.until) || (whenMs(c && c.at) + CLAIM_MIN * 60e3);
-/**
- * Who holds a payment now, for the admin with this email. c: the payment's checking mark { by, email, at, until }.
- * 'free': nobody; 'mine'; 'other': another admin, still within the 10 minutes; 'lapsed': another admin's claim has run out,
- * so anyone may take it.
- */
-function claimState(c, email, now = Date.now()) {
-  if (!c || !c.email) return 'free';
-  if (c.email === email) return 'mine';
-  return now < claimEnd(c) ? 'other' : 'lapsed';
-}
-/** Why this admin may not decide this payment now (another admin holds it), or ''. */
-function claimBlock(email, p, now = Date.now()) {
-  if (!p || claimState(p.checking, email, now) !== 'other') return '';
-  const since = Math.max(0, Math.round((now - whenMs(p.checking.at)) / 60e3)), left = Math.max(1, Math.ceil((claimEnd(p.checking) - now) / 60e3));
-  return `${p.checking.by} is checking this payment (since ${since} min). Ask them, or wait ${left} min: then you can take it over.`;
-}
+// The claim itself (how long it lasts, the heartbeat since 2.25.0, and the words other admins read) is in claim.js, the same
+// file as the admin site's: CLAIM_MIN, CLAIM_IDLE_MIN, claimEnd, claimState, claimLook, claimBlock.
+const { CLAIM_MIN, CLAIM_IDLE_MIN, claimEnd, claimState, claimLook, claimBlock } = claim;
 
 /** How close in time a second payment of about the same amount must be to need a reason and its bank line (when it becomes credit). */
 const SECOND_DAYS = 3;
@@ -1169,5 +1153,5 @@ function thanksLink(societyName, member, payment) {
  *  that still has 'sunrise' saved gets Shweshwe navy (ui.js), and it can no longer be chosen. */
 export { HOLD_GAP_HOURS, HOLD_GAP_MS, holdFrom, HOLD_ENDS, VOID_ENDS, holdIds, holdPaid, endHold, holdBack, holdWindow, holdStops, holdsShown, saShort };
 export const LOOKS = ['shweshwe', 'shweshwe-gold', 'night'];
-export { pairKey, LIVE, CLAIM_MIN, claimEnd, claimState, claimBlock, SECOND_DAYS, aheadNow, secondPayments, doubleStops, doubleStopText };
+export { pairKey, LIVE, CLAIM_MIN, CLAIM_IDLE_MIN, claimEnd, claimState, claimLook, claimBlock, SECOND_DAYS, aheadNow, secondPayments, doubleStops, doubleStopText };
 export { undoPlan, partPaid, partBefore, creditNeed, payFromCredit, partsFromPayments, oldPlan, reopenUndone, whenMs, saDay, listedOn, possibleDoubles, sameSlip, doubleOf, doubleNote, DOUBLE_DAYS, PAY_DAYS, PAY_MS, callDue, joinBy, holdEndsEarly, joinedInTime, owesAtClose, feeInUse, regPaid, sameAdmin, confirmBlock, proofAddBlock, isPaused, regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestReview, certNameFits, certNameCheck, nameCheckText, nameDiff, nameHoldFor, robotNameCheck, CALL_ANSWERS, KEEPS_OPEN, MAX_CALLS, phoneCallUpdate, disagreeHold, certReplaceUpdate, replacedCert, SAME_CERT, NEW_CERT, MAX_CERT_FILES, NAME_MISMATCH, NAME_CHECK_BY, NAME_MISMATCH_TEXT, NAME_HOLD_TEXT, PART_SENT_TEXT, MONEY_SENT_TEXT, deathReason, requestStatusText, memberRequestView, similarName, toMs, advanceCount, advanceRoom, creditRoom, overLimitNote, defaultItems, planFor, MAX_ADVANCE, allocate, ROUND, amountNote, fullyActive, saIdOk, holdsDue, thanksLink, missedWhileAway };
