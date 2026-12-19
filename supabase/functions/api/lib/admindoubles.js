@@ -6,7 +6,7 @@ import * as rules from './rules.js';
 import { FieldValue } from './store.js';
 import { onCall, fail, db, env } from './core.js';
 import * as ledger from './ledger.js';
-import { asAdmin, log, withMember, nextNo } from './adminauth.js';
+import { asAdmin, log, withMember, nextNo, notOwnBp } from './adminauth.js';
 import { openCallsOldestFirst, owesOpen, payOpenFromCredit, applyCredit } from './admincalls.js';
 import { copyBlock, copyRows } from './robotread.js';
 import { payerUnlearn } from './adminpayers.js';
@@ -363,6 +363,7 @@ export const adminCreditDecide = onCall(async (req) => {
   const ref = db().doc(`societies/${sid}/creditChanges/${no}`);
   const first = (await ref.get()).data();
   if (!first) fail('Credit change not found.');
+  if (decision === 'confirmed') notOwnBp(admin, first.bp, 'a change to its credit'); // 2.29.0
   const open = await openCallsOldestFirst(sid);
   const usedFor = await withMember(sid, first.bp, async (m, tx) => {
     const k = (await tx.get(ref)).data();

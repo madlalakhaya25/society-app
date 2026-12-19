@@ -9,11 +9,11 @@ const SID = newSid('feat');
 const tag = SID.slice(-6);
 const FULL = `full-${tag}@test.local`, LIM = `lim-${tag}@test.local`;
 const anon = client(), A = client(), L = client(), M = client();
-const codeFrom = (wa) => decodeURIComponent(wa.split('?text=')[1]).match(/secret code is (\d{4})/)[1];
+const linkFrom = (wa) => new URL(decodeURIComponent(wa.split('?text=')[1]).match(/https:\/\/\S+/)[0]).searchParams.get('k');
 
 test.before(async () => {
   await seed({
-    [`societies/${SID}`]: { name: 'Feature Test Society', regFee: 65, levy: 65, maxMembers: 50, popiaVersion: '1', supportOpen: true, owners: [FULL] },
+    [`societies/${SID}`]: { name: 'Feature Test Society', memberUrl: 'https://members.example.org', regFee: 65, levy: 65, maxMembers: 50, popiaVersion: '1', supportOpen: true, owners: [FULL] },
     [`societies/${SID}/admins/${FULL}`]: { email: FULL, name: 'Full', role: 'full', popia: { version: '1' } },
     [`societies/${SID}/admins/${LIM}`]: { email: LIM, name: 'Limited', role: 'limited', popia: { version: '1' } },
     [`societies/${SID}/members/BP-0001`]: { bp: 'BP-0001', name: 'Thandi', surname: 'Testone', cell: '0821111111', status: 'active', joinedAt: new Date('2026-10-01'),
@@ -36,7 +36,7 @@ test('join page: new member gets the next BP number with their real name; joinin
   assert.deepStrictEqual([info.full, info.max, info.waiting], [false, 50, undefined], 'room on the main list: no waiting count');
   const r = await anon.call('joinSociety', { sid: SID, name: '  Nomvula  Grace ', surname: 'Testfour', cell: '083 444 4444' });
   assert.deepStrictEqual([r.bp, r.status, r.place], ['BP-0004', 'active', undefined]);
-  assert.match(r.code, /^\d{4}$/, 'the secret code is shown on the join page');
+  assert.match(r.code, /^\d{6}$/, 'the secret code is shown on the join page (2.29.0: 6 digits)');
   const m = await readDoc(`societies/${SID}/members/BP-0004`);
   assert.deepStrictEqual([m.name, m.surname, m.cell, m.joinedOnline, m.invite.group, m.invite.by], ['Nomvula Grace', 'Testfour', '0834444444', true, 'D', 'Shown on the join page']);
   assert.ok(m.invite.sentAt, 'not on the admins\' invite list');
@@ -79,20 +79,23 @@ test('family list: members fill it in directly the first time; then it closes un
   assert.strictEqual((await readDoc(`societies/${SID}/stats/roster`)).list.find((e) => e.bp === 'BP-0001').fam, 3);
 });
 
-test('WhatsApp work list: invites give a new code that works; family reminders are ticked off', async () => {
-  const inv = (await L.call('adminSendList', { sid: SID, kind: 'invite' })).list.map((x) => x.bp);
+test('WhatsApp work list (2.29.0: full admins only): invites give a sign-in link that works, never a code; family reminders are ticked off', async () => {
+  assert.match(await errOf(L.call('adminSendList', { sid: SID, kind: 'invite' })), /Only full admins/, 'the list has members\' cellphone numbers');
+  assert.match(await errOf(L.call('adminSendInvite', { sid: SID, bp: 'BP-0002' })), /Only full admins/);
+  const inv = (await A.call('adminSendList', { sid: SID, kind: 'invite' })).list.map((x) => x.bp);
   assert.ok(!inv.includes('BP-0001'), 'invite already sent (from the old app) is not repeated');
   assert.ok(!inv.includes('BP-0004'), 'joined online: the code was shown on the join page');
   assert.ok(inv.includes('BP-0002'));
-  assert.deepStrictEqual((await L.call('adminSendList', { sid: SID, kind: 'invite', group: 'D' })).list.map((x) => x.bp), []);
-  const { wa } = await L.call('adminSendInvite', { sid: SID, bp: 'BP-0002' });
-  assert.ok(wa.startsWith('https://wa.me/27822222222'));
-  assert.ok((await anon.call('memberSignIn', { sid: SID, bp: 'BP-0002', cell: '0822222222', code: codeFrom(wa) })).token, 'the code in the invite works');
-  assert.ok(!(await L.call('adminSendList', { sid: SID, kind: 'invite' })).list.some((x) => x.bp === 'BP-0002'));
-  const fam = (await L.call('adminSendList', { sid: SID, kind: 'family' })).list.map((x) => x.bp);
+  assert.deepStrictEqual((await A.call('adminSendList', { sid: SID, kind: 'invite', group: 'D' })).list.map((x) => x.bp), []);
+  const r = await A.call('adminSendInvite', { sid: SID, bp: 'BP-0002' });
+  assert.ok(r.wa.startsWith('https://wa.me/27822222222'));
+  assert.ok(!('code' in r) && !/secret code is \d/.test(decodeURIComponent(r.wa)), 'no code in the invite');
+  assert.ok((await anon.call('memberLinkSignIn', { sid: SID, bp: 'BP-0002', k: linkFrom(r.wa), last4: '2222', newCode: '396184' })).token, 'the link in the invite works');
+  assert.ok(!(await A.call('adminSendList', { sid: SID, kind: 'invite' })).list.some((x) => x.bp === 'BP-0002'));
+  const fam = (await A.call('adminSendList', { sid: SID, kind: 'family' })).list.map((x) => x.bp);
   assert.ok(fam.includes('BP-0004') && !fam.includes('BP-0001'));
-  await L.call('adminMarkSent', { sid: SID, bp: 'BP-0004' });
-  assert.ok(!(await L.call('adminSendList', { sid: SID, kind: 'family' })).list.some((x) => x.bp === 'BP-0004'), 'not again this week');
+  await A.call('adminMarkSent', { sid: SID, bp: 'BP-0004' });
+  assert.ok(!(await A.call('adminSendList', { sid: SID, kind: 'family' })).list.some((x) => x.bp === 'BP-0004'), 'not again this week');
 });
 
 test('weekly summary and contribution reminder ticks', async () => {

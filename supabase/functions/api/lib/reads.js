@@ -42,9 +42,45 @@ export async function canRead(token, path, data, cache = {}) {
     case 'requests': return admin;
     case 'approvals': case 'admins': case 'log': return admin;
     case 'stats': return admin && id !== 'roster'; // the member list stays on the server (adminRoster)
-    case 'errors': case 'codeRequests': case 'creditChanges': case 'robotCalls': return full;
+    case 'errors': case 'codeRequests': case 'creditChanges': case 'robotCalls': case 'cellChanges': return full;
     default: return false;
   }
+}
+
+/**
+ * 2.29.0: no admin's email address ever reaches a member's page. Taken out at any depth: every field whose name has "email" in it
+ * (askedByEmail, decidedByEmail, payoutApprovers' email, ...), and any text that is an email address (owners, recordedBy, ...).
+ * Dates and other values are left as they are.
+ */
+const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+export function noEmails(x) {
+  if (typeof x === 'string') return EMAIL_RE.test(x.trim()) ? undefined : x;
+  if (Array.isArray(x)) return x.map(noEmails).filter((v) => v !== undefined);
+  if (!x || typeof x !== 'object' || typeof x.toMillis === 'function' || x instanceof Date) return x;
+  const o = {};
+  for (const [k, v] of Object.entries(x)) {
+    if (/email/i.test(k)) continue;
+    const w = noEmails(v);
+    if (w !== undefined) o[k] = w;
+  }
+  return o;
+}
+/**
+ * 2.29.0: a limited admin reads support requests without the bank account a family is paid into, or the cellphone numbers of the
+ * person who reported the death (full admins pay the family and phone them). Fields named account… and …Cell are taken out, at any
+ * depth (the payout, each part paid, the bank letter as read).
+ */
+export function noAccounts(x) {
+  if (Array.isArray(x)) return x.map(noAccounts);
+  if (!x || typeof x !== 'object' || typeof x.toMillis === 'function' || x instanceof Date) return x;
+  const o = {};
+  for (const [k, v] of Object.entries(x)) {
+    if (/^(account|payAccount)/i.test(k) || /Cell$/.test(k)) continue;
+    // The bank confirmation letter: only that there is one (its file opens for full admins only, adminFileLink), not what it says.
+    if (k === 'bankLetter' && v && typeof v === 'object') { const { facts, robotRead, ...rest } = v; o[k] = noAccounts(rest); continue; }
+    o[k] = noAccounts(v);
+  }
+  return o;
 }
 
 /** What a member's app needs from a contribution call: nothing about who paid, who was reminded or how much was collected. */
@@ -54,22 +90,34 @@ const MEMBER_CALL_FIELDS = ['id', 'person', 'amount', 'open', 'openedAt', 'due',
  * admin emails, and what Claude (the robot) read from their proof (robotRead, 2.8.0: a help for the admins only) or said about it
  * (robotUndo, 2.22.0). Members never read requests here.
  */
-function hide(path, data, token) {
+function hide(path, data, token, role) {
   if (!data) return data;
   const p = path.split('/'), isMember = !!(token && token.role === 'member');
+  if (isMember) return noEmails(hideForMember(p, data));
+  if (role === 'limited' && p[2] === 'requests') return noAccounts(data);
+  return hideAdmins(p, data);
+}
+/** Admins: never a PIN hash (or the one-time PIN link, 2.29.0). */
+function hideAdmins(p, data) {
   if (p[2] === 'admins') {
-    const { pinHash, legacyPinHash, ...rest } = data;
+    const { pinHash, legacyPinHash, pinLink, ...rest } = data;
     return { ...rest, hasPin: !!(pinHash || legacyPinHash) };
   }
-  if (isMember && p[2] === 'calls') return Object.fromEntries(MEMBER_CALL_FIELDS.filter((k) => k in data).map((k) => [k, data[k]]));
+  return data;
+}
+/** What a member reads of their own records. */
+function hideForMember(p, data) {
+  if (p[2] === 'calls') return Object.fromEntries(MEMBER_CALL_FIELDS.filter((k) => k in data).map((k) => [k, data[k]]));
   // waitSet (2.21.0): which admin set the start of the waiting period. Members see the date (waitFrom), not who set it. rulesSet
   // (2.27.0): the same for the rules version (rulesVersion is still sent: the member page needs it).
-  if (isMember && p.length === 2) { const { owners, migrators, waitSet, rulesSet, ...rest } = data; return rest; }
+  // 2.29.0: nor the admins' pending or recent changes, or who approves payouts (noEmails then takes out any email left).
+  if (p.length === 2) { const { owners, migrators, waitSet, rulesSet, pendingChange, recentChange, payoutApprovers, ...rest } = data; return rest; }
   // robotUndo (2.22.0): Claude's undo suggestion, admins only. payerCheck (2.26.0): what the payer register says, admins only.
-  if (isMember && p[2] === 'payments') { const { robotRead, robotUndo, payerCheck, ...rest } = data; return rest; }
+  // 2.29.0: recordedBy holds the admin's email: the member page only needs to know an admin recorded it.
+  if (p[2] === 'payments') { const { robotRead, robotUndo, payerCheck, ...rest } = data; return { ...rest, ...(rest.recordedBy ? { recordedBy: true } : {}) }; }
   // 2.21.0: a baby moved from another member's list keeps where it came from (movedFrom) for the admins; members see the dates, never
   // the other member's BP number or entry. 2.21.1: nor who verified the day a person was asked for, or the proof.
-  if (isMember && p[2] === 'members' && p.length === 4) {
+  if (p[2] === 'members' && p.length === 4) {
     // 2.21.1: who verified the day asked, the proof and the old values are for the admins; members get only that it was verified,
     // so their "Supported from" date is the date the server uses.
     const plain = (x) => {
@@ -82,7 +130,9 @@ function hide(path, data, token) {
     };
     // 2.26.0: extra time on a contribution: the member sees until when, not the reason or which admins gave it.
     const extra = data.extra && typeof data.extra === 'object' ? { extra: Object.fromEntries(Object.entries(data.extra).map(([id, x]) => [id, { until: x && x.until, days: x && x.days }])) } : {};
-    return { ...data, ...extra, ...(Array.isArray(data.family) ? { family: data.family.map(plain) } : {}), ...(Array.isArray(data.removed) ? { removed: data.removed.map(plain) } : {}) };
+    // 2.29.0: which admin sent a sign-in link or changed the cellphone number (resets) is for the admins only.
+    const { resets, ...own } = data;
+    return { ...own, ...extra, ...(Array.isArray(data.family) ? { family: data.family.map(plain) } : {}), ...(Array.isArray(data.removed) ? { removed: data.removed.map(plain) } : {}) };
   }
   return data;
 }
@@ -99,7 +149,7 @@ export async function read(token, q) {
     const s = await db().doc(String(q.path)).get().catch(() => null);
     if (!s) throw new ApiError('invalid-argument', 'Bad path.');
     if (!(await canRead(token, s.ref.path, s.exists ? s.data() : null, cache))) throw new ApiError('permission-denied', 'Missing or insufficient permissions.');
-    return { exists: s.exists, data: s.exists ? hide(s.ref.path, s.data(), token) : null };
+    return { exists: s.exists, data: s.exists ? hide(s.ref.path, s.data(), token, await adminRole(token, s.ref.path.split('/')[1], cache)) : null };
   }
   const parent = String((q && q.parent) || '');
   if (parent.split('/').length !== 3) throw new ApiError('invalid-argument', 'Bad collection.');
@@ -122,7 +172,7 @@ export async function read(token, q) {
   for (const d of snap.docs) {
     const data = d.data();
     if (!(await canRead(token, d.ref.path, data, cache))) throw new ApiError('permission-denied', 'Missing or insufficient permissions.');
-    docs.push({ id: d.id, data: hide(d.ref.path, data, token) });
+    docs.push({ id: d.id, data: hide(d.ref.path, data, token, await adminRole(token, d.ref.path.split('/')[1], cache)) });
   }
   return { docs };
 }

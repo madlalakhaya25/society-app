@@ -92,6 +92,13 @@ test('the approve form: names and certificate number to fill; the ID compared by
   assert.deepStrictEqual(robotIdLine(rr), { text: 'Robot read ID ending 0086', bad: false });
   assert.deepStrictEqual(robotIdLine(rr, { typedHash: h }), { text: 'Robot read ID ending 0086 — matches the ID typed here', bad: false });
   assert.strictEqual(robotIdLine(rr, { typedHash: await idHashFor('demo', ID2) }).bad, true);
+  // 2.29.0: what the robot reads now is kept with the server's secret (idPep): the request's own is compared as it is, an ID typed
+  // on the page by its last 4 digits.
+  const rp = { idLast4: '0086', idPep: 'pep-a' };
+  assert.strictEqual(robotIdLine(rp, { onRequest: { idPep: 'pep-a', idLast4: '0086' } }).bad, false);
+  assert.strictEqual(robotIdLine(rp, { onRequest: { idPep: 'pep-b', idLast4: '3080' } }).bad, true);
+  assert.match(robotIdLine(rp, { typedLast4: '0086' }).text, /last 4 digits match the ID typed here/);
+  assert.strictEqual(robotIdLine(rp, { typedLast4: '1111' }).bad, true);
   assert.match(robotIdLine(rr, { onRequest: { idHash: 'other', idLast4: '3080' } }).text, /does not match the ID on the request \(ending 3080\)/);
   assert.strictEqual(robotIdLine({ ...rr, idOnMember: 'different' }).bad, true);
   assert.strictEqual(robotIdLine({ names: 'X' }), null);
@@ -197,9 +204,11 @@ test('a suggestion on a death certificate: names and certificate number kept, th
   assert.strictEqual(r.status, 200, JSON.stringify(r.body));
   const x = docs[`societies/${SID}/requests/C-0003`];
   assert.deepStrictEqual([x.status, x.robotRead.idLast4, x.robotRead.idOnMember, x.robotRead.certNo], ['pending', '0086', 'same', 'B1234567']);
-  assert.strictEqual(x.robotRead.idHash, await digestHex('SHA-256', `${SID}|${ID}`), 'the same hash the approve form keeps');
+  // 2.29.0: kept with the server's secret (as a member's own ID and the request's), never the easy `${sid}|id` hash.
+  assert.strictEqual(x.robotRead.idPep, await digestHex('SHA-256', `unit-test-pepper|id|${ID}`), 'the same hash the approve form keeps');
+  assert.ok(!('idHash' in x.robotRead), 'no hash without the secret');
   assert.ok(!JSON.stringify(docs).includes(ID), 'the full ID number is kept nowhere');
-  assert.ok(!('idHash' in r.body.result.robotRead), 'the hash is not sent back');
+  assert.ok(!('idPep' in r.body.result.robotRead), 'the hash is not sent back');
   assert.ok(!x.idHash && !x.certNo, 'nothing the approve form fills was set on the request');
   // A different ID from the main member's own: said so.
   await call('adminRobotSuggest', { kind: 'request', no: 'C-0003', fields: { idNumber: ID2 } });

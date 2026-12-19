@@ -1,12 +1,12 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
-// Admin WhatsApp work lists (invites with a secret code, family-list reminders), the weekly summary,
+// Admin WhatsApp work lists (invites with a sign-in link, family-list reminders), the weekly summary,
 // the "people listed twice" worklist and contribution reminder ticks, as in the old app.
 import * as codes from './codes.js';
 import * as rules from './rules.js';
 import * as roster from './roster.js';
 import { onCall, fail, db, HttpsError } from './core.js';
 import { asAdmin, log } from './adminauth.js';
-import { newCode, pepper, inviteWithLink } from './adminmembers.js';
+import { signInLink } from './adminmembers.js';
 import * as ledger from './ledger.js';
 import { personKey } from './names.js';
 import { listedTwice, mergeBlock } from './twice.js';
@@ -15,10 +15,13 @@ import { recheckAlsoListed } from './adminfamily.js';
 const first = (n) => String(n || '').split(' ')[0];
 const { groupOf } = roster;
 
-/** Who still needs a message. kind: 'invite' (secret code not sent) or 'family' (no family list, not reminded this week). */
+/**
+ * Who still needs a message. kind: 'invite' (no sign-in link sent yet) or 'family' (no family list, not reminded this week).
+ * 2.29.0: full admins only (it is a list of members' cellphone numbers).
+ */
 export const adminSendList = onCall(async (req) => {
   const { sid, kind, group } = req.data || {};
-  await asAdmin(req, sid);
+  await asAdmin(req, sid, { full: true });
   const now = Date.now();
   const ms = (await db().collection(`societies/${sid}/members`).where('status', '==', 'active').limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data())
     .sort((a, b) => (a.bp < b.bp ? -1 : 1));
@@ -29,21 +32,18 @@ export const adminSendList = onCall(async (req) => {
   return { list };
 });
 
-/** Send an invite: a new secret code for this member (their old one stops working), and the WhatsApp message. */
+/**
+ * Send an invite (2.29.0, full admins): a one-time sign-in link with which the member chooses their own secret code, and the
+ * WhatsApp message. No code is made, so nobody but the member ever sees it (adminmembers.signInLink).
+ */
 export const adminSendInvite = onCall(async (req) => {
   const { sid, bp } = req.data || {};
-  const { admin, society } = await asAdmin(req, sid);
+  const { admin, society } = await asAdmin(req, sid, { full: true });
   const B = codes.normBp(bp);
-  const ref = db().doc(`societies/${sid}/members/${B}`);
-  const m = (await ref.get()).data();
+  const m = (await db().doc(`societies/${sid}/members/${B}`).get()).data();
   if (!m || m.status === 'left') fail('Member not found.');
-  if (!codes.normCell(m.cell)) fail('This member has no valid cellphone number. Fix it on the member page first.');
-  const code = newCode();
-  await db().doc(`societies/${sid}/private/codes/members/${B}`).set({ hash: await codes.hashCode(await pepper(), sid, B, code), setAt: new Date() });
-  await db().doc(`societies/${sid}/private/limits/members/${B}`).set({ fails: [] });
-  await ref.update({ invite: { ...(m.invite || {}), sentAt: new Date(), by: admin.name }, cv: (Number(m.cv) || 0) + 1 });
-  await log(sid, admin, 'Sent invite', B);
-  return { wa: await inviteWithLink(sid, society, m, code) };
+  const r = await signInLink(sid, society, m, admin, 'invite');
+  return { wa: r.wa, link: r.url, text: r.text };
 });
 
 /** Tick a family-list reminder as sent. */

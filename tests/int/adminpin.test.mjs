@@ -11,6 +11,16 @@ const OWNER = `owner-${tag}@test.local`, LUNGI = `lungi-${tag}@test.local`, OUT 
 const legacy = (pin) => createHash('sha256').update('bp-admin-2026|' + pin).digest('hex');
 const anon = client();
 const withToken = (token) => { const c = client(); c.asAdminPin(token); return c; };
+/**
+ * 2.29.0: the owner resets another admin's PIN with a one-time link; the admin chooses the new PIN with it. The owner never sees it.
+ * Returns the PIN chosen here.
+ */
+async function resetPin(O, email, pin = '581302') {
+  const r = await O.call('adminNewPin', { sid: SID, email });
+  assert.ok(!('pin' in r) && /^[a-z0-9]{20}$/.test(r.link), 'a link, never the PIN');
+  await anon.call('adminPinLinkSet', { sid: SID, k: r.link, pin });
+  return pin;
+}
 
 test.before(async () => {
   await seed({
@@ -53,32 +63,46 @@ test('PIN hashes never reach a browser', async () => {
   assert.deepStrictEqual(rows.filter((a) => a.hasPin).map((a) => a.name), ['Lungi']);
 });
 
-test('five wrong PINs lock that admin; a full admin gives a new PIN, which also unlocks', async () => {
+test('five wrong PINs lock that admin; the owner resets the PIN with a link the admin uses to choose a new one, which also unlocks', async () => {
   for (let i = 0; i < 5; i++) assert.match(await errOf(anon.call('adminPinSignIn', { sid: SID, name: 'Lungi', pin: '0000' })), /Wrong PIN/);
   assert.match(await errOf(anon.call('adminPinSignIn', { sid: SID, name: 'Lungi', pin: '2468' })), /Too many wrong PINs/);
   const O = client(); O.asAdmin(await adminToken(OWNER));
-  const { pin } = await O.call('adminNewPin', { sid: SID, email: LUNGI });
-  assert.match(pin, /^\d{6}$/);
-  assert.match(await errOf(anon.call('adminPinSignIn', { sid: SID, name: 'Lungi', pin: '2468' })), /Wrong PIN/, 'old PIN stops working');
-  const r = await anon.call('adminPinSignIn', { sid: SID, name: 'Lungi', pin });
-  assert.match(await errOf(withToken(r.token).call('adminNewPin', { sid: SID, email: OWNER })), /Only full admins/);
+  const { link } = await O.call('adminNewPin', { sid: SID, email: LUNGI });
+  assert.match(await errOf(anon.call('adminPinSignIn', { sid: SID, name: 'Lungi', pin: '2468' })), /Wrong PIN|Choose your name/, 'the old PIN stops working at once');
+  assert.match(await errOf(anon.call('adminPinLinkSet', { sid: SID, k: link, pin: '111111' })), /too easy/);
+  const set = await anon.call('adminPinLinkSet', { sid: SID, k: link, pin: '736205' });
+  assert.ok(set.token && set.email === LUNGI);
+  assert.match(await errOf(anon.call('adminPinLinkSet', { sid: SID, k: link, pin: '736205' })), /expired or was already used/, 'the link works once');
+  const r = await anon.call('adminPinSignIn', { sid: SID, name: 'Lungi', pin: '736205' });
+  assert.match(await errOf(withToken(r.token).call('adminNewPin', { sid: SID, email: OWNER })), /Only the society owner/);
+  assert.match(await errOf(withToken(r.token).call('adminNewPin', { sid: SID })), /sign in with Google/, 'a new PIN for oneself needs a Google sign-in');
+  const log = (await O.read({ parent: `societies/${SID}/log` })).docs.map((d) => d.data.action);
+  assert.ok(log.includes("Reset an admin's PIN") && log.includes('Chose a new PIN with a link'), 'the admin can see it was done');
+});
+
+test('a newer reset link replaces the older one; only the owner resets another admin\'s PIN', async () => {
+  const O = client(); O.asAdmin(await adminToken(OWNER));
+  const first = (await O.call('adminNewPin', { sid: SID, email: LUNGI })).link;
+  const second = (await O.call('adminNewPin', { sid: SID, email: LUNGI })).link;
+  assert.match(await errOf(anon.call('adminPinLinkSet', { sid: SID, k: first, pin: '736205' })), /expired or was already used/);
+  await anon.call('adminPinLinkSet', { sid: SID, k: second, pin: '736205' });
 });
 
 test('a 7-day (trusted) PIN session stops working after a new PIN or a changed PIN', async () => {
   const O = client(); O.asAdmin(await adminToken(OWNER));
-  const { pin } = await O.call('adminNewPin', { sid: SID, email: LUNGI });
+  const pin = await resetPin(O, LUNGI);
   const trusted = (await anon.call('adminPinSignIn', { sid: SID, name: 'Lungi', pin, trusted: true })).token;
   const L = withToken(trusted);
   assert.deepStrictEqual((await L.call('adminActivate', {})).societies.map((x) => x.sid), [SID], 'works while the PIN is unchanged');
   await O.call('adminNewPin', { sid: SID, email: LUNGI });
-  assert.match(await errOf(L.call('adminRebuildRoster', { sid: SID })), /PIN was changed/);
+  assert.match(await errOf(L.call('adminRebuildRoster', { sid: SID })), /PIN was changed/, 'a reset signs out every phone at once');
   assert.deepStrictEqual((await L.call('adminActivate', {})).societies, [], 'no society is listed for the old token');
   assert.match(await errOf(L.read({ path: `societies/${SID}/members/BP-0001` })), /permissions/);
 });
 
 test('removing an admin ends their PIN session at once; forged tokens are refused', async () => {
   const O = client(); O.asAdmin(await adminToken(OWNER));
-  const { pin } = await O.call('adminNewPin', { sid: SID, email: LUNGI });
+  const pin = await resetPin(O, LUNGI, '529417');
   const L = withToken((await anon.call('adminPinSignIn', { sid: SID, name: 'Lungi', pin })).token);
   await O.call('adminSetAdmin', { sid: SID, email: LUNGI, role: null });
   assert.match(await errOf(L.read({ path: `societies/${SID}/members/BP-0001` })), /permissions/);
@@ -93,6 +117,10 @@ test('change my PIN: the current PIN is needed; Google-only admins can set a fir
   assert.match(await errOf(O.call('adminChangePin', { sid: SID, oldPin: '000000', newPin: '246800' })), /current PIN is wrong/);
   await O.call('adminChangePin', { sid: SID, oldPin: '135790', newPin: '246800' });
   assert.ok((await anon.call('adminPinSignIn', { sid: SID, name: 'Owner', pin: '246800' })).token);
+  // An owner who forgot their PIN signs in with Google and makes themselves a new one (shown only to them).
+  const own = await O.call('adminNewPin', { sid: SID, email: OWNER });
+  assert.match(own.pin, /^\d{6}$/);
+  assert.ok((await anon.call('adminPinSignIn', { sid: SID, name: 'Owner', pin: own.pin })).token);
 });
 
 test('POPIA acceptance list: owners only', async () => {

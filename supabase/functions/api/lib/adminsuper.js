@@ -47,7 +47,8 @@ export const adminViewAs = onCall(async (req) => {
   const B = codes.normBp(bp);
   const m = /^BP-\d{4,6}$/.test(B) ? (await db().doc(`societies/${sid}/members/${B}`).get()).data() : null;
   if (!m) fail('Member not found.');
-  const token = await signViewToken({ role: 'member', sid, bp: B, viewAs: admin.email });
+  // 2.29.0: with the code's version (cv), so the view ends when the member gets a new code or leaves (app.js memberStillValid).
+  const token = await signViewToken({ role: 'member', sid, bp: B, viewAs: admin.email, cv: Number(m.cv) || 0 });
   await log(sid, admin, 'Viewed as a member (read only)', B);
   return { token, bp: B, minutes: VIEW_MINUTES, url: String(society.memberUrl || '').trim().replace(/\/+$/, '') };
 });

@@ -2,10 +2,10 @@
 // Money (2.10.0, the Money button): the contributions open now with their progress bar (the card that was on Home), then the
 // three money tools (Record a payment, Check the bank statement, Money ledger), money paid ahead, today and the closed
 // contributions. Also the activity log, Add a member and Admins.
-import { db, collection, query, orderBy, limit, getDocs } from './backend.js';
-import { esc, fmtDate, fmtWhen, R, wa, sc, nameCase } from './format.js';
+import { db, collection, query, orderBy, limit, getDocs, admin } from './backend.js';
+import { esc, fmtDate, fmtWhen, R, wa, sc, nameCase, first } from './format.js';
 import { $, sp, S, full } from './state.js';
-import { kv, shareWa, afterMsg, callRemindMsg, groupMsg, busy, roster, toast, run, view, backMore, backFind, empty, twoStep, loadExtras } from './shell.js';
+import { kv, shareWa, afterMsg, callRemindMsg, groupMsg, busy, roster, toast, run, view, backMore, backFind, empty, twoStep, loadExtras, linkOut, wireCopy } from './shell.js';
 import { ring } from './todo.js';
 import { approvers } from './todoitems.js';
 import { thanksReady, HOLD_DAYS } from './parts.js';
@@ -169,10 +169,14 @@ export async function logView() {
 export function addView() {
   view(`<section>${backFind()}<h1>Add a member</h1><div class="card">
     <label for="nm-n">Name(s)</label><input id="nm-n"><label for="nm-s">Surname</label><input id="nm-s"><label for="nm-c">Cellphone</label><input id="nm-c" inputmode="tel">
-    <p class="muted">They join the main list if there is space, otherwise the waiting list. They get a BP number and a secret code.</p>
+    <p class="muted">They join the main list if there is space, otherwise the waiting list. They get a BP number and a sign-in link, with which they choose their own secret code.</p>
     <div class="msg err" id="nm-e" role="alert"></div><button class="btn" type="button" id="nm-go">Add member</button><div id="nm-out"></div></div></section>`);
   $('nm-go').onclick = () => run('adminAddMember', { name: $('nm-n').value, surname: $('nm-s').value, cell: $('nm-c').value }, 'Saving…').then((r) => {
-    $('nm-out').innerHTML = `<p class="msg ok">${esc(r.bp)} added (${esc(r.status === 'active' ? 'main list' : 'waiting list')}). Secret code: <b>${esc(r.code)}</b>. It is shown only now.</p><a class="btn wa" href="${esc(r.invite)}" target="_blank" rel="noopener">Send welcome on WhatsApp</a>`;
+    const added = `${r.bp} added (${r.status === 'active' ? 'main list' : 'waiting list'}).`;
+    // 2.29.0: no secret code: the welcome message has a sign-in link, and they choose their own code with it.
+    $('nm-out').innerHTML = r.invite ? linkOut({ wa: r.invite, text: r.text, note: `${added} Send the welcome with their sign-in link.` })
+      : `<p class="msg ok">${esc(added)} The member site address is not set, so there is no sign-in link yet.</p>`;
+    wireCopy($('nm-out'));
   }, (e) => { $('nm-e').textContent = e.message; });
 }
 const waitMsg = (r) => `Asked. It takes effect on ${fmtWhen(r.applyAtMs)} unless an admin stops it (shown at the top of To do). Payouts are paused until then.`;
@@ -180,7 +184,12 @@ export async function adminsView() {
   busy(true);
   let rows = [];
   try { rows = (await getDocs(collection(db, sp() + '/admins'))).docs.map((d) => d.data()); } catch (e) { toast(e.message, 'err'); } finally { busy(false); }
-  view(`<section>${backMore()}<h1>Admins</h1><div class="card">${rows.map((a) => `<div class="urow"><span><b>${esc(a.name)}</b> · ${esc(a.email)} · ${esc(sc(a.role))}${a.hasPin ? ' · has a PIN' : ''}</span><span>${full() ? `<button class="mini alt" type="button" data-pin="${esc(a.email)}" data-name="${esc(a.name)}">New PIN</button>` : ''}${a.email !== S.me.email ? ` <button class="mini alt" type="button" data-rmadm="${esc(a.email)}">Remove</button>` : ''}</span></div>`).join('')}</div>
+  // 2.29.0: an admin makes only their own new PIN (signed in with Google, so a stolen PIN cannot make another); the owner resets
+  // another admin's PIN with a one-time link that admin uses to choose a new one. Nobody else ever sees a PIN.
+  const google = !(admin.session && admin.session.pin);
+  const pinBtn = (a) => (a.email === S.me.email ? (google ? `<button class="mini alt" type="button" data-pin="${esc(a.email)}" data-name="${esc(a.name)}">New PIN</button>` : '')
+    : S.me.owner ? `<button class="mini alt" type="button" data-pin="${esc(a.email)}" data-name="${esc(a.name)}">Reset PIN</button>` : '');
+  view(`<section>${backMore()}<h1>Admins</h1><div class="card">${rows.map((a) => `<div class="urow"><span><b>${esc(a.name)}</b> · ${esc(a.email)} · ${esc(sc(a.role))}${a.bp ? ` · member ${esc(a.bp)}` : ''}${a.hasPin ? ' · has a PIN' : ''}</span><span>${pinBtn(a)}${a.email !== S.me.email ? ` <button class="mini alt" type="button" data-rmadm="${esc(a.email)}">Remove</button>` : ''}</span></div>`).join('')}</div>
     <div id="pin-out"></div>
     ${S.me.owner ? `<h2 class="sec">Who approves payouts</h2><div class="card"><p class="muted">Every person ticked must approve a payout to a family before the money is sent.</p>
       ${rows.filter((a) => a.role === 'full').map((a) => `<label class="check"><input type="checkbox" data-appr="${esc(a.email)}" ${approvers().some((x) => x.email === a.email) ? 'checked' : ''}><span>${esc(a.name)}</span></label>`).join('')}
@@ -190,13 +199,19 @@ export async function adminsView() {
       <button class="btn" type="button" id="cm-go">Save</button></div>` : ''}
     <details class="card fold"><summary><h2>Add or change an admin</h2></summary><label for="ad-n">Name</label><input id="ad-n"><label for="ad-e">Google account email</label><input id="ad-e" type="email">
     <label for="ad-r">Role</label><select id="ad-r"><option value="full">Full (money and payouts)</option><option value="limited">Limited (no money)</option></select>
+    <label for="ad-bp">Their own BP number, if they are also a member</label><input id="ad-bp" inputmode="numeric" placeholder="For example BP-0012">
+    <p class="muted">They then never confirm or approve anything for their own membership. Leave it empty to keep it as it is.</p>
     <button class="btn" type="button" id="ad-go">Save</button></details></section>`);
   if ($('ap-go')) $('ap-go').onclick = () => run('adminSetPayoutApprovers', { emails: [...document.querySelectorAll('[data-appr]:checked')].map((c) => c.dataset.appr) }, 'Saving…')
     .then((r) => { S.soc.payoutApprovers = r.approvers; toast(r.waiting ? waitMsg(r) : 'Saved'); adminsView(); }, (e) => toast(e.message, 'err'));
-  $('ad-go').onclick = () => run('adminSetAdmin', { email: $('ad-e').value, name: $('ad-n').value, role: $('ad-r').value }, 'Saving…').then((r) => { toast(r && r.waiting ? waitMsg(r) : 'Saved'); adminsView(); }, (e) => toast(e.message, 'err'));
+  $('ad-go').onclick = () => run('adminSetAdmin', { email: $('ad-e').value, name: $('ad-n').value, role: $('ad-r').value, ...($('ad-bp').value.trim() ? { bp: $('ad-bp').value.trim() } : {}) }, 'Saving…').then((r) => { toast(r && r.waiting ? waitMsg(r) : 'Saved'); adminsView(); }, (e) => toast(e.message, 'err'));
   if ($('cm-go')) $('cm-go').onclick = () => run('adminSetCertMonths', { months: Number($('cm-m').value) }, 'Saving…').then((r) => { S.soc.certMonths = r.months; toast('Saved'); }, (e) => toast(e.message, 'err'));
-  $('app').querySelectorAll('[data-pin]').forEach((b) => { b.onclick = () => twoStep(b, () => run('adminNewPin', { email: b.dataset.pin }, 'Making a new PIN…').then((r) => {
-    $('pin-out').innerHTML = `<div class="card"><p class="msg ok">New PIN for ${esc(b.dataset.name)}: <b>${esc(r.pin)}</b>. It is shown only now. Their old PIN no longer works.</p><p class="muted">Give it to them in person or by phone, not in a group chat.</p></div>`;
+  $('app').querySelectorAll('[data-pin]').forEach((b) => { b.onclick = () => twoStep(b, () => run('adminNewPin', { email: b.dataset.pin }, 'Saving…').then((r) => {
+    if (r.pin) { $('pin-out').innerHTML = `<div class="card"><p class="msg ok">Your new PIN: <b>${esc(r.pin)}</b>. It is shown only now. Your old PIN no longer works, and your other phones were signed out.</p><p class="muted">Keep it to yourself. You can change it on More, Change my PIN.</p></div>`; return; }
+    const url = `${location.origin}${location.pathname}?s=${encodeURIComponent(S.sid)}&pin=${encodeURIComponent(r.link)}`;
+    const text = `Hello ${first(b.dataset.name)}. Your admin PIN for ${S.soc.name || 'the society'} was reset. Open this link to choose a new PIN. It works once, for ${r.hours || 48} hours. Do not share it. ${url}`;
+    $('pin-out').innerHTML = linkOut({ text, link: url, note: `${b.dataset.name}'s old PIN stopped working and their phones were signed out. Send them this link to choose a new PIN. You never see it.` });
+    wireCopy($('pin-out'));
   }, (e) => toast(e.message, 'err'))); });
   $('app').querySelectorAll('[data-rmadm]').forEach((b) => { b.onclick = () => twoStep(b, () => run('adminSetAdmin', { email: b.dataset.rmadm, role: null }, 'Removing…').then(() => { toast('Removed. Their access stopped at once.'); adminsView(); }, (e) => toast(e.message, 'err'))); });
 }

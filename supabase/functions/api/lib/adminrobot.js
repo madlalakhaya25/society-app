@@ -117,7 +117,8 @@ export const adminRobotQueue = onCall(async (req) => {
  * 'request', C-number), kept as robotRead on that record. Only for a payment waiting for a check or an open request, with its
  * file. The fields are checked and only the allowed ones kept (robotread.js); the record's own fields never change.
  * A full ID number is never kept (the app never keeps one): only its last 4 digits and the same hash the approve form keeps on
- * a request (`${sid}|id`, admincalls.js), so the form can say whether the ID the admin types is the one the robot read. For a
+ * a request (2.29.0: idPep, with a server secret; admincalls.js), so the page can say whether the request's ID is the one the robot
+ * read (an ID the admin types is compared by its last 4 digits). For a
  * main member who has an ID on file, it is also compared with that (the peppered hash, adminmembers.idKey): idOnMember.
  */
 export const adminRobotSuggest = onCall(async (req) => {
@@ -131,11 +132,12 @@ export const adminRobotSuggest = onCall(async (req) => {
   const ref = db().doc(`societies/${sid}/${isPay ? 'payments' : 'requests'}/${no}`);
   if (clean.id) {
     robotRead.idLast4 = clean.id.slice(-4);
-    robotRead.idHash = await codes.digestHex('SHA-256', `${sid}|${clean.id}`);
+    // 2.29.0: kept only as a hash with a server secret (idPep, as on the request and a member's own ID), never the easy older hash.
+    robotRead.idPep = await idKey(clean.id);
     const r = (await ref.get()).data();
     if (r && r.personId === 'main') {
       const m = (await db().doc(`societies/${sid}/members/${r.bp}`).get()).data();
-      if (m && m.idHash) robotRead.idOnMember = m.idHash === (await idKey(clean.id)) ? 'same' : 'different';
+      if (m && m.idHash) robotRead.idOnMember = m.idHash === robotRead.idPep ? 'same' : 'different';
     }
   }
   const { again, check } = await db().runTransaction(async (tx) => {
@@ -159,7 +161,7 @@ export const adminRobotSuggest = onCall(async (req) => {
   // register only once an admin confirms the payment (2.27.2, adminpayers.payerLearn), never from a slip still waiting for a check.
   // Kept as payerCheck on the payment (admins only), for the admin who checks it.
   const payer = isPay && (clean.fields.payer || clean.fields.reference) ? await payerSlip(sid, admin, no, robotRead) : null;
-  const { idHash, ...shown } = robotRead;
+  const { idPep, ...shown } = robotRead;
   return { ok: true, no, kind, robotRead: shown, ...(payer ? { payerCheck: payer } : {}), ...(check ? { nameCheck: check.nameCheck.result, held: !!check.hold } : {}), ...(clean.dropped.length ? { dropped: clean.dropped } : {}) };
 });
 

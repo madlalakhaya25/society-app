@@ -63,9 +63,12 @@ test.beforeEach(() => {
   };
   env.db = memDb(docs);
 });
-/** "This is my own phone" (trusted, kept in localStorage) or a 12-hour sign-in (sessionStorage), as the page keeps it. */
-async function signedIn(bp, trusted) {
-  const token = await signMemberToken({ role: 'member', sid: SID, bp, ...(trusted ? { trusted: true, cv: Number(docs[`${S}/members/${bp}`].cv) || 0 } : {}) }, Date.now(), trusted);
+/**
+ * "This is my own phone" (trusted, kept in localStorage) or a 12-hour sign-in (sessionStorage), as the page keeps it. Both carry the
+ * code's version (cv) since 2.29.0; old: a 12-hour sign-in made before 2.29.0, without it.
+ */
+async function signedIn(bp, trusted, { old = false } = {}) {
+  const token = await signMemberToken({ role: 'member', sid: SID, bp, ...(old ? {} : { cv: Number(docs[`${S}/members/${bp}`].cv) || 0 }), ...(trusted ? { trusted: true } : {}) }, Date.now(), trusted);
   web.member.set(token, trusted);
   return token;
 }
@@ -109,13 +112,23 @@ test('a member who left, and a token from another society, are refused the same 
   assert.strictEqual(outReason(t2, e2), 'ended', 'not a kept sign-in: "Your sign-in on this phone has ended"');
 });
 
-test('a 12-hour sign-in is not ended by a new code; a record that is not there is signed out', async () => {
-  await signedIn(BP, false);
+test('2.29.0: a 12-hour sign-in is ended by a new code too (one from before 2.29.0 lasts its 12 hours); a record that is not there is signed out', async () => {
+  const token = await signedIn(BP, false);
   giveNewCode(BP);
-  assert.strictEqual((await loadMe(BP)).name, 'Made');
+  const e = await loadMe(BP).catch((x) => x);
+  assert.strictEqual(e.code, 'permission-denied', 'refused like a kept sign-in');
+  assert.strictEqual(meTrouble(e), 'out');
+  assert.strictEqual(outReason(token, e), 'code', '"Your secret code was changed…"');
+  await signedIn(BP, false, { old: true });
+  assert.strictEqual((await loadMe(BP)).name, 'Made', 'a 12-hour sign-in from before 2.29.0 (no cv) keeps working until it ends');
+  docs[`${S}/members/${BP}`].status = 'left';
+  assert.strictEqual(meTrouble(await loadMe(BP).catch((x) => x)), 'out', 'but not once the member left');
+  docs[`${S}/members/${BP}`].status = 'active';
   delete docs[`${S}/members/${BP}`];
-  assert.strictEqual(await loadMe(BP), null);
-  assert.strictEqual(meTrouble(null), 'out', 'no record: signed out');
+  const e3 = await loadMe(BP).catch((x) => x);
+  assert.strictEqual(e3.code, 'permission-denied', 'no record: refused, as for a member who left');
+  assert.strictEqual(meTrouble(e3), 'out', 'no record: signed out');
+  assert.strictEqual(meTrouble(null), 'out');
 });
 
 test('no connection, or a problem on our side: try again, and the member stays signed in', async () => {
@@ -141,7 +154,8 @@ test('outReason and tokenClaims read the token without trusting it for anything 
   const pd = { code: 'permission-denied' }, un = { code: 'unauthenticated' };
   assert.strictEqual(outReason(tok({ bp: BP, trusted: true }), pd), 'code');
   assert.strictEqual(outReason(tok({ bp: BP, trusted: true }), un), 'code');
-  assert.strictEqual(outReason(tok({ bp: BP }), pd), 'ended');
+  assert.strictEqual(outReason(tok({ bp: BP }), pd), 'ended', 'a 12-hour sign-in from before 2.29.0');
+  assert.strictEqual(outReason(tok({ bp: BP, cv: 2 }), pd), 'code', '2.29.0: every sign-in carries cv');
   assert.strictEqual(outReason(tok({ bp: BP, trusted: true }), null), 'ended', 'no record: not about the code');
   assert.strictEqual(outReason('nonsense', pd), 'ended');
 });

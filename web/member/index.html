@@ -105,8 +105,8 @@
   </div>
   <div class="field">
     <label for="in-code">Secret code</label>
-    <p class="hint" id="in-code-h">The 4-digit code we sent you on WhatsApp. Lost it? Ask for a new one below.</p>
-    <div class="pw"><input id="in-code" type="password" inputmode="numeric" maxlength="4" autocomplete="off" aria-describedby="in-code-h"><button type="button" class="pwbtn" id="in-code-show" aria-pressed="false" aria-controls="in-code">Show</button></div>
+    <p class="hint" id="in-code-h">The 6-digit code you chose, or the 4-digit code we sent you before. Lost it? Ask for a new one below.</p>
+    <div class="pw"><input id="in-code" type="password" inputmode="numeric" maxlength="6" autocomplete="off" aria-describedby="in-code-h"><button type="button" class="pwbtn" id="in-code-show" aria-pressed="false" aria-controls="in-code">Show</button></div>
     <button class="link inl" type="button" data-go="newcode">Forgot your secret code?</button>
   </div>
   <label class="check" style="margin-top:16px"><input type="checkbox" id="in-keep"><span>This is my own phone<br><small class="muted">Stay signed in for 6 months</small></span></label>
@@ -120,10 +120,13 @@
 <section class="card hide" id="v-link">
   <p class="prog">Sign in</p>
   <h1 tabindex="-1">Confirm it is you</h1>
-  <p class="lead">Type the last 4 digits of your cellphone number to continue.</p>
+  <p class="lead">Type the last 4 digits of your cellphone number, then choose your own secret code.</p>
   <div class="msg warn ended" role="status"></div>
   <p class="receipt" id="lk-bp"></p>
   <div class="field"><label for="lk-last">Last 4 digits of your cellphone number</label><input id="lk-last" type="text" inputmode="numeric" maxlength="4" autocomplete="off"></div>
+  <div class="field"><label for="lk-code">Choose your secret code (6 digits)</label><input id="lk-code" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password" aria-describedby="lk-code-h"></div>
+  <div class="field"><label for="lk-code2">Type the code again</label><input id="lk-code2" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password"></div>
+  <p class="hint" id="lk-code-h">6 digits that only you know. You sign in with it from now on. Never tell anyone your code, not even an admin.</p>
   <label class="check"><input type="checkbox" id="lk-keep"><span>This is my own phone<br><small class="muted">Stay signed in for 6 months</small></span></label>
   <div class="msg err" id="e-link" role="alert"></div>
   <button class="btn" type="button" id="b-link">Continue</button>
@@ -134,11 +137,11 @@
 <section class="card hide" id="v-newcode">
   <p class="prog">New secret code</p>
   <h1 tabindex="-1">Ask for a new secret code</h1>
-  <p class="lead">Type your BP number and your cellphone number. An admin will send a new code to your WhatsApp. This can take up to a day.</p>
+  <p class="lead">Type your BP number and your cellphone number. An admin will send a sign-in link to your WhatsApp, and you choose your new code with it. This can take up to a day.</p>
   <div class="field"><label for="nc-bp">BP number</label><input id="nc-bp" type="text" inputmode="numeric" autocomplete="off" autocapitalize="characters"></div>
   <div class="field"><label for="nc-cell">Cellphone number</label><input id="nc-cell" type="tel" inputmode="tel" autocomplete="tel-national"></div>
   <div class="msg err" id="e-newcode" role="alert"></div>
-  <div class="msg ok hide" id="nc-done" role="status">Thank you. If these details match a member, an admin will send a new secret code on WhatsApp. If your cellphone number has changed, use "Need help? WhatsApp an admin" on the sign-in page.</div>
+  <div class="msg ok hide" id="nc-done" role="status">Thank you. If these details match a member, an admin will send a sign-in link on WhatsApp. With it you choose your new secret code. If your cellphone number has changed, use "Need help? WhatsApp an admin" on the sign-in page.</div>
   <button class="btn" type="button" id="b-newcode">Ask for a new code</button>
   <button class="link" type="button" data-go="signin">Back</button>
 </section>
@@ -384,7 +387,7 @@
   <input id="me-newcode" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password">
   <label for="me-newcode2">Type the new code again</label>
   <input id="me-newcode2" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password">
-  <p class="hint">4 to 6 digits that only you know. Other phones signed in with the old code will be signed out.</p>
+  <p class="hint">6 digits that only you know. Other phones signed in with the old code will be signed out.</p>
   <div class="msg err" id="e-me-code" role="alert"></div>
   <button class="btn alt" type="button" id="b-me-code">Change my secret code</button>
   <h2 class="sech">Colours</h2>
@@ -448,7 +451,7 @@
       <p><b>Can I pay ahead?</b><br>Yes. Money paid ahead pays your next contributions by itself.</p>
       <p><b>How much does the family receive?</b><br>What the members contribute for that death, up to the most shown above. After every death you are told how much was collected and how much the family received.</p>
       <p><b>Who can be on my family list?</b><br>Up to 14 people: your next of kin and close family, such as your spouse, children, parents, brothers and sisters. An admin checks each person.</p>
-      <p><b>I forgot my secret code.</b><br>Ask for a new one on the sign-in page. An admin sends it to you on WhatsApp.</p>
+      <p><b>I forgot my secret code.</b><br>Ask for a new one on the sign-in page. An admin sends you a sign-in link on WhatsApp, and you choose your new code with it. Never tell anyone your code, not even an admin.</p>
       <p><b>How do I report a death?</b><br>Use "Report a death" on the start page, with a photo of the death certificate.</p>
   </div>
   <h2 class="sech">Still need help?</h2>

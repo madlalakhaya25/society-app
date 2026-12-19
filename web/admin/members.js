@@ -9,7 +9,7 @@ import { proofText, factsFrom, editedNote } from './proofread.js';
 import { recordForm } from './record.js';
 import { PZ, S, $, sp, full, superAdmin } from './state.js';
 import { superHtml, superWire } from './super.js';
-import { loading, view, backFind, backMoney, roster, busy, toast, kv, run, twoStep, empty, runBg, sameSlipMsg } from './shell.js';
+import { loading, view, backFind, backMoney, roster, busy, toast, kv, run, twoStep, empty, runBg, sameSlipMsg, linkOut, wireCopy } from './shell.js';
 import { findCounts } from './adminnav.js';
 import { slipLink, certHistoryHtml, personSheet, askText, askSure, recDeps, fileForUpload } from './todoitems.js';
 import { memberMore } from './todomore.js';
@@ -265,8 +265,7 @@ export async function memberView(bp) {
           <button class="btn" type="button" id="rd-go">Send the report</button></details>`;
       })()}
       ${(m.removed || []).length ? `<details class="card fold"><summary><h2>Removed from the list (${m.removed.length})</h2></summary>${m.removed.map((p) => `<div class="urow"><span><b>${esc(p.name)}</b> · ${esc(p.role === 'next-of-kin' ? 'Next of kin' : 'Dependant')}<br><span class="muted">Added ${esc(fmtDate(p.addedAt))} · removed ${esc(fmtDate(p.removedAt))} by ${esc(p.removedBy)}: ${esc(p.reason)}</span></span></div>`).join('')}</details>` : ''}
-      <details class="card fold"><summary><h2>Sign-in link</h2></summary><p class="muted">Sends a link on WhatsApp. They open it and type the last 4 digits of their cellphone number. No secret code needed. It works once, for 48 hours.</p><button class="btn alt" type="button" id="ln-go">Make a sign-in link</button><div id="ln-out"></div></details>
-      <details class="card fold"><summary><h2>Secret code</h2></summary><p class="muted">Give a new code if someone else knows theirs, or they forgot it.</p><button class="btn alt" type="button" id="cd-go">Give a new secret code</button><div id="cd-out"></div></details>
+      <details class="card fold"><summary><h2>Send sign-in link</h2></summary><p class="muted">For a member who forgot their secret code, or thinks someone else knows it. They open the link, type the last 4 digits of their cellphone number and choose their own new code. Admins never see codes. It works once, for 48 hours. Their old code works until they choose the new one.</p><button class="btn alt" type="button" id="ln-go">Make a sign-in link</button><div id="ln-out"></div></details>
       ${m.status === 'waiting' ? '<button class="btn" type="button" id="act-go">Move onto the main list</button>' : ''}
       ${m.status === 'left' ? `<details class="card fold"><summary><h2>Bring back</h2></summary><p class="muted">Left${m.leftAt ? ' on ' + esc(fmtDate(m.leftAt)) : ''}${m.leftReason ? ': ' + esc(m.leftReason) : ''}.</p><p class="muted">${esc(first(m.name))} comes back with the same BP number and family list. Every contribution missed while away is added to what they owe, and support stays on hold until it is all paid.</p><label for="bk-r">Why are they coming back?</label><input id="bk-r" placeholder="e.g. Explained why she could not be reached"><button class="btn" type="button" id="bk-go">Bring back</button></details>` : ''}
       ${m.status !== 'left' ? `<details class="card fold"><summary><h2>Mark as left</h2></summary><p class="muted">Their whole family stops being supported. Their BP number is never reused.</p><label for="lf-r">Reason</label><input id="lf-r"><button class="btn bad" type="button" id="lf-go">Mark as left</button></details>` : ''}
@@ -349,12 +348,12 @@ export async function memberView(bp) {
     run('adminReportDeath', { bp, personId: $('rd-p').value, dateOfDeath: $('rd-d').value, claimant: $('rd-c').value, claimantCell: $('rd-cc').value, consent: true, file }, 'Sending…')
       .then((r) => { toast(`${r.requestNo} received for ${nameCase(r.person)}. It is now under To do, in Support.`); again(); }, (e) => toast(e.message, 'err'));
   };
-  $('ln-go').onclick = () => run('adminMember', { bp, op: 'link' }, 'Making a link…').then((r) => { $('ln-out').innerHTML = `<a class="btn wa" href="${esc(r.wa)}" target="_blank" rel="noopener">Send the link on WhatsApp</a>`; }, (e) => toast(e.message, 'err'));
+  // 2.29.0: the one way to give a member a new secret code: they choose it with this link. It goes to the number on file.
+  $('ln-go').onclick = (ev) => twoStep(ev.target, () => run('adminMember', { bp, op: 'link' }, 'Making a link…').then((r) => { $('ln-out').innerHTML = linkOut({ wa: r.wa, text: r.text }); wireCopy($('ln-out')); }, (e) => toast(e.message, 'err')));
   if ($('ac-go')) {
     $('ac-d').value = new Date().toISOString().slice(0, 10);
     $('ac-go').onclick = () => { if (!$('ac-h').value) return toast('Choose how they accepted.'); run('adminMember', { bp, op: 'accepted', data: { how: $('ac-h').value, on: $('ac-d').value } }, 'Saving…').then(() => { toast('Acceptance recorded'); again(); }, (e) => toast(e.message, 'err')); };
   }
-  $('cd-go').onclick = (ev) => twoStep(ev.target, () => run('adminMember', { bp, op: 'code' }, 'Saving…').then((r) => { $('cd-out').innerHTML = `<p class="msg ok">New code: <b>${esc(r.code)}</b>. It is shown only now.</p><a class="btn wa" href="${esc(r.invite)}" target="_blank" rel="noopener">Send it on WhatsApp</a>`; }, (e) => toast(e.message, 'err')));
   $('al-go').onclick = (ev) => twoStep(ev.target, () => run('adminAllowFamily', { bp }, 'Saving…').then((r) => {
     $('al-out').innerHTML = `<p class="msg ok">Open until ${esc(fmtDate(r.until))}.</p>${r.wa ? `<a class="btn wa" href="${esc(r.wa)}" target="_blank" rel="noopener">Tell them on WhatsApp</a>` : ''}`;
   }, (e) => toast(e.message, 'err')));

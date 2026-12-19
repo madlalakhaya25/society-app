@@ -23,7 +23,7 @@ import * as ledger from './ledger.js';
 import * as parts from './parts.js';
 import { holderFits } from './names.js';
 import { onCall, fail, db, HttpsError, env } from './core.js';
-import { asAdmin, log } from './adminauth.js';
+import { asAdmin, log, notOwnBp } from './adminauth.js';
 import { takeFile, MAX_PAY_BYTES } from './member.js';
 import { approversChangeWait, propose, checkNoWaitingChange } from './guard.js';
 import { payeeFlags, accountDigits } from './checks.js';
@@ -139,6 +139,7 @@ export const adminPayoutPrepare = onCall(async (req) => {
   const ref = db().doc(`societies/${sid}/requests/${no}`);
   const r = (await ref.get()).data();
   if (!r) fail('Request not found.');
+  notOwnBp(admin, r.bp, 'a payment to its family'); // 2.29.0: never fill in the bank account for your own family's payment
   if (r.status !== 'approved') fail('Only an approved request can be paid.');
   if (r.nameHold) fail('Payments are possible only after the death is approved.');
   if (stopped(r)) fail('Further payments to this family are stopped (two full admins). Two full admins can restart them.');
@@ -273,6 +274,7 @@ export const adminPayoutPaid = onCall(async (req) => {
   const ref = db().doc(`societies/${sid}/requests/${no}`);
   const r0 = (await ref.get()).data();
   if (!r0) fail('Request not found.');
+  notOwnBp(admin, r0.bp, 'a payment to its family'); // 2.29.0
   const callRef = r0.callId ? db().doc(`societies/${sid}/calls/${r0.callId}`) : null;
   const key = parts.refKey(bref);
   const out = await db().runTransaction(async (tx) => {

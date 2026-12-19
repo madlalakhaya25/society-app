@@ -4,8 +4,9 @@
 // This file holds sign-in and admin management; the other admin actions live in the admin*.js files
 // next to it and are passed on from here, so app.js finds every admin action in one place.
 import { FieldValue } from './store.js';
+import * as codes from './codes.js';
 import { onCall, HttpsError, fail, db } from './core.js';
-import { newPin, changePin } from './adminpin.js';
+import { newPin, changePin, pinResetLink } from './adminpin.js';
 import * as ledger from './ledger.js';
 import { asAdmin, log } from './adminauth.js';
 import { maybeApplyHolds } from './adminmembers.js';
@@ -25,6 +26,8 @@ export * from './adminflags.js';
 export * from './adminextra.js';
 export * from './adminweek.js';
 export { adminConfirmChange, adminStopChange } from './guard.js';
+export { adminPinLinkSet } from './adminpin.js';
+export { adminCellDecide } from './admincells.js';
 
 /* ---------------- sign-in and admin management ---------------- */
 
@@ -57,7 +60,7 @@ export const adminAcceptPopia = onCall(async (req) => {
 
 /** Owners add, change or remove admins. Removing takes effect at once. */
 export const adminSetAdmin = onCall(async (req) => {
-  const { sid, email, role, name } = req.data || {};
+  const { sid, email, role, name, bp } = req.data || {};
   const { admin, society } = await asAdmin(req, sid);
   if (!(society.owners || []).includes(admin.email)) throw new HttpsError('permission-denied', 'Only the society owner can manage admins.');
   const e = String(email || '').trim().toLowerCase();
@@ -73,23 +76,38 @@ export const adminSetAdmin = onCall(async (req) => {
     if (!clean) fail('Please enter the admin’s name.');
     const same = await db().collection(`societies/${sid}/admins`).where('name', '==', clean).get();
     if (same.docs.some((d) => d.id !== e)) fail('Another admin already has this name. Add a surname or initial, so the sign-in list is clear.');
+    // 2.29.0: the admin's own BP number when they are also a member (empty: not a member). They never confirm or approve for it.
+    const own = bp == null ? null : String(bp).trim() ? codes.normBp(bp) : '';
+    if (own) { const m = (await db().doc(`societies/${sid}/members/${own}`).get()).data(); if (!m) fail(`${own} is not a member. Check the BP number.`); }
     // More power (a new admin, or limited to full) waits 48 hours and is shown to every full admin (guard.js).
     const cur = (await ref.get()).data();
     if (adminChangeWaits(cur, role)) {
-      const c = await propose(sid, admin, { kind: 'admin', admin: { email: e, name: clean, role } });
+      const c = await propose(sid, admin, { kind: 'admin', admin: { email: e, name: clean, role, ...(own !== null ? { bp: own } : {}) } });
       return { ok: true, waiting: true, applyAtMs: c.applyAtMs };
     }
-    await ref.set({ email: e, name: clean, role }, { merge: true });
-    await log(sid, admin, 'Set admin', `${clean} (${e}): ${role}`);
+    await ref.set({ email: e, name: clean, role, ...(own !== null ? { bp: own } : {}) }, { merge: true });
+    await log(sid, admin, 'Set admin', `${clean} (${e}): ${role}${own ? `, own membership ${own}` : own === '' ? ', not a member' : ''}`);
   }
   return { ok: true };
 });
 
-/** Full admins give an admin (themselves included) a new sign-in PIN, shown once. */
+/**
+ * A new sign-in PIN (2.29.0, the owner's decision of 19 Dec 2026).
+ * - For yourself: signed in with Google (the way back when you lost your PIN), shown once, to you only.
+ * - For another admin: the society owner only. Their PIN stops working and their phones are signed out at once, and the owner gets
+ *   a one-time link to send them, with which they choose a new PIN themselves. Nobody else ever sees it.
+ */
 export const adminNewPin = onCall(async (req) => {
   const { sid, email } = req.data || {};
-  const { admin } = await asAdmin(req, sid, { full: true });
-  return { pin: await newPin(sid, admin, email || admin.email) };
+  const { admin, society } = await asAdmin(req, sid);
+  const e = String(email || admin.email).trim().toLowerCase();
+  if (e === admin.email) {
+    if (admin.signedIn !== 'google') throw new HttpsError('permission-denied', 'To make yourself a new PIN, sign in with Google first. To change your PIN, use More > My PIN.');
+    return { pin: await newPin(sid, admin, e) };
+  }
+  if (!(society.owners || []).map((x) => String(x).toLowerCase()).includes(admin.email)) throw new HttpsError('permission-denied', "Only the society owner can reset another admin's PIN. Each admin can change their own PIN on More > My PIN.");
+  const r = await pinResetLink(sid, admin, e);
+  return { link: r.token, name: r.name, hours: r.hours };
 });
 
 /** An admin sets or changes their own sign-in PIN. */

@@ -13,7 +13,7 @@ import { waitView } from './super.js';
 import { view, busy, run, loadTodo, toast } from './shell.js';
 import { todoView, phoneClaim, selPay, decidePay, decideApp, doUndo, flushUndo, updateTitle } from './todo.js';
 import { copiesGo, copyDismiss } from './copies.js';
-import { openFile, decideCredit, sendCode, dismissCode, zoomToggle, closeLightbox, dblUndo, dblReject, dblKeep, dblProof, takeOver, payoutAct, readProofFor, askSure, fileForUpload, nameHoldAct, phonedDone, phoneCall, familyWa, openReplace, replaceCert } from './todoitems.js';
+import { openFile, decideCredit, decideCell, sendCode, dismissCode, zoomToggle, closeLightbox, dblUndo, dblReject, dblKeep, dblProof, takeOver, payoutAct, readProofFor, askSure, fileForUpload, nameHoldAct, phonedDone, phoneCall, familyWa, openReplace, replaceCert } from './todoitems.js';
 import { takeShared, quickView, findView, memberView } from './members.js';
 import { reconcileView } from './moneycheck.js';
 import { callsView, logView, addView, adminsView } from './calls.js';
@@ -202,6 +202,7 @@ document.addEventListener('click', (ev) => {
   if (d.bp) { S.navOn = 'find'; trackView(S.sid, 'a', 'member'); pushNav({ m: d.bp }); return memberView(d.bp); }
   if (d.file) { phoneClaim(S.todo && (S.todo.payments || []).find((p) => p.file === d.file)); return openFile(d.file); }
   if (d.credit != null) return decideCredit(Number(d.credit), d.ok === '1');
+  if (d.cell != null) return decideCell(Number(d.cell), d.ok === '1');
   if (d.codesend != null) return sendCode(Number(d.codesend));
   if (d.codeno != null) return dismissCode(Number(d.codeno));
   if (d.sel != null) return selPay(Number(d.sel));
@@ -268,9 +269,41 @@ document.addEventListener('click', (ev) => {
   if (d.close) { pushNav({ v: 'close' }); return closeCallView(d.close); }
 });
 
+/*
+ * 2.29.0: the owner reset this admin's PIN and sent a one-time link (?pin=…). The admin chooses a new PIN here (6 to 8 digits) and is
+ * signed in with it. The link works once, for 48 hours; the server says so plainly when it no longer works.
+ */
+let PIN_LINK = (() => { try { const k = new URLSearchParams(location.search).get('pin'); return k && /^[a-z0-9]{10,40}$/.test(k) ? k : ''; } catch (e) { return ''; } })();
+function pinLinkView() {
+  S.nonav = true;
+  view(`<section class="lg"><div class="lghero"><img src="logo.jpg" alt=""><h1>Choose a new PIN</h1><p>The owner reset your PIN. Choose a new one that only you know.</p></div>
+    <div class="msg err" id="plerr" role="alert"></div>
+    <div class="card lgcard">
+      <label for="plpin">New PIN (6 to 8 digits)</label><input id="plpin" type="password" inputmode="numeric" autocomplete="new-password" maxlength="8">
+      <label for="plpin2">Type it again</label><input id="plpin2" type="password" inputmode="numeric" autocomplete="new-password" maxlength="8">
+      <label class="check"><input type="checkbox" id="pltrust"><span>This is my own phone<br><small class="muted">Stay signed in for 7 days</small></span></label>
+      <button class="btn" id="plgo" type="button">Save my PIN</button>
+      <button class="btn alt" id="plno" type="button">Not now: sign in another way</button>
+    </div></section>`);
+  const k = PIN_LINK, plain = () => location.pathname + `?s=${encodeURIComponent(S.sid)}`;
+  $('plno').onclick = () => location.replace(plain());
+  $('plgo').onclick = async () => {
+    $('plerr').textContent = '';
+    const p1 = $('plpin').value.trim(), p2 = $('plpin2').value.trim();
+    if (!/^\d{6,8}$/.test(p1)) { $('plerr').textContent = 'Use 6 to 8 digits.'; return; }
+    if (p1 !== p2) { $('plerr').textContent = 'The two PINs are not the same.'; return; }
+    busy(true, 'Saving…');
+    PIN_LINK = ''; // so the sign-in that follows opens the app
+    try { await admin.setPinWithLink(S.sid, k, p1, $('pltrust').checked); history.replaceState(null, '', plain()); toast('Your new PIN is saved.'); }
+    catch (e) { PIN_LINK = k; $('plerr').textContent = e.message; $('plpin').value = ''; $('plpin2').value = ''; }
+    finally { busy(false); }
+  };
+}
+
 // Act only when someone signs in or out (not when the sign-in is quietly renewed).
 let signedInAs;
 admin.onChange((s) => {
+  if (PIN_LINK) { pinLinkView(); return; } // the link from the owner comes first, even on a phone already signed in
   const now = (s && s.access && s.email) || null;
   if (now === signedInAs) return;
   signedInAs = now;

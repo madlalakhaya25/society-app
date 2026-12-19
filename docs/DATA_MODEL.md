@@ -17,7 +17,7 @@ societies/{sid}                      Society profile and settings (name, cap, fe
   members/{bp}                       One member: details + whole family list in one document (one read per lookup)
   payments/{paymentNo}               Proof-of-payment uploads and cash entries, with the check/confirm trail
   calls/{callId}                     Contribution calls (one per death), who has paid
-  requests/{requestNo}               Support requests (claims): certNo, idHash/idLast4, firstApproval { by, email, at, reason, warns, ... } while a second admin must approve (any ✗; 2.7.0), approvedBy, secondApprovalBy, payout
+  requests/{requestNo}               Support requests (claims): certNo, idPep (2.29.0; idHash on requests approved before)/idLast4, firstApproval { by, email, at, reason, warns, ... } while a second admin must approve (any ✗; 2.7.0), approvedBy, secondApprovalBy, payout
                                      (the one waiting payment: version, part, final, release, held, keep, ask, accountChange, callCheck; 2.20.0), parts
                                      [{ n, final, release, amount, keep, account, bankRef, approvals, proof, paidBy, paidAt, ... }] and paidSoFar (paid
                                      in parts, 2.20.0), heldBack { amount, from, at, finalPart, cap, released { amount, part, at, by } } (2.20.1: R500
@@ -28,7 +28,13 @@ societies/{sid}                      Society profile and settings (name, cap, fe
   approvals/{id}                     Family changes waiting for an admin (kind add, fix, or merge since 2.19.0)
   doubleChecks/{P-a+P-b}             A possible double an admin decided: "both are real" (with why, and the bank line when needed) or one undone;
                                      or only robotNote (Claude's note, 2.8.0) while the pair is still open (no decision field)
-  admins/{email}                     Admin: name, role (full | limited), privacy acceptance, super (true: super admin, set by data only)
+  admins/{email}                     Admin: name, role (full | limited), privacy acceptance, super (true: super admin, set by data only), bp (2.29.0:
+                                     their own BP number when they are also a member, set by the owner; they never confirm or approve for it),
+                                     pinHash, pv (PIN version: a new PIN signs out every phone), pinLink (2.29.0: the id of the one-time link to
+                                     choose a new PIN after the owner reset it; never sent to a browser)
+  cellChanges/{N-0001}               2.29.0: a new cellphone number asked by one admin, waiting for a different full admin: { no, bp, member, who:
+                                     'main' | family person id, person?, from, to, status: to-check | confirmed | rejected, askedBy, askedByEmail,
+                                     at, decidedBy, decidedByEmail, decidedAt, note }. Full admins only
   payers/{PY-0001}                   2.26.0: the payer register: { id, bank, last4 (3 or 4 digits, never the whole account), names: [as the bank
                                      or slip shows them], refs: [references it uses], pays: [BP numbers], links: [{ bp, from { kind: statement |
                                      slip | admin, ref, pay, day, amount }, suggestedBy, confirmedBy, confirmedByEmail, confirmedAt }], removedLinks
@@ -52,6 +58,11 @@ societies/{sid}                      Society profile and settings (name, cap, fe
   errors/{autoId}                    System errors and refused requests, for the problems list in Insights (owner)
   stats/roster                       One small list of every member's key facts (admin screens read it in 1 read)
   private/...                        Code hashes, wrong-code counters, number counters (never readable from any browser)
+                                     2.29.0: private/limits/ip/{hash} (wrong tries from one internet address, a peppered hash of it; never the
+                                     address), private/limits/joinip/{hash} (joins a day from one address), private/links/members/{bp} (the
+                                     member's sign-in link: hash, exp, tries, set: the member chooses a code with it, by), private/links/admins/{id}
+                                     (the one-time link to choose a new PIN), private/calls/requests/{requestNo} ({ callId }: the one contribution
+                                     a support request ever opens)
                                      private/partrefs/refs|proofs/{key}: a bank reference or proof file used for a part (once only, 2.20.0)
 ```
 
@@ -70,6 +81,8 @@ societies/{sid}                      Society profile and settings (name, cap, fe
 | onHold | map | `{ since, callId }` when a contribution is unpaid after 5 days (`rules.PAY_DAYS`; 48 hours before 2.16.0) . Since 2.23.0 also `also: [callId]` (an undone payment made another contribution owed again while on hold: one hold, from the earlier start, ending when all are paid) and `again: [{ ref, at, was }]` (the undone payments that put it back on). |
 | holds | array | 2.23.0: every hold that ended, oldest first: `{ callId, since, until, endedBy: 'payment' \| 'credit' \| 'joined-late' \| 'not-due', ref, also?, again?, void?, rebuilt? }`. Written only by `rules.endHold`. `until` is when the payment reached the app (`payments.receivedAt`) or the credit was applied, never before `since`. `void: true` for holds the app lifted itself (never a stop). `rebuilt: true` for holds worked out from the activity log by `adminRebuildHolds`. A death from the SA day of `since` to the SA day of `until` + 72 hours (`rules.HOLD_GAP_HOURS`; 48 hours in 2.23.0) is a hard stop. The window is worked out from `since` and `until` each time; it is not stored. An undone payment takes its record out again (`rules.holdBack`). |
 | extra | map | 2.26.0: `{ [callId]: { until, days, reason, askedBy, givenBy, givenByEmail, at } }`, extra time given on one contribution (the owner's decision of 19 Dec 2026: at most 3 days, `societies.extraTime.maxDays`; once per contribution; asked before the due time with a reason; a different full admin confirms it). Until `until` there is no hold for that contribution (`rules.memberDue`, used by `rules.holdsDue`). The member reads only `{ until, days }`. |
+| cv | number | The secret code's version. 2.29.0: every member session carries it, and a new code (or leaving) ends them all at once. |
+| resets | array | 2.29.0: the latest 10 `{ what: 'link' \| 'cell', by, byEmail, at }`: who sent a sign-in link or asked to change the cellphone number. For 30 days that admin does not confirm a payment sent from this member's account (`resets.js`). Admins only. |
 | fullyActive | bool | derived: active + registration fee paid + family list registered |
 
 Why the family list is inside the member document: a member lookup is then a single read
@@ -93,14 +106,24 @@ created inside the Supabase Vault (a copy of the tables alone is not enough to t
 inside the server. Wrong-code limits (5 an hour, 15 in 6 hours per member; admin alert at 30/100/300
 society-wide) are kept in the function, as in the current app.
 
+2.29.0 (the owner's decision of 19 Dec 2026): admins never see a member's code. A member chooses their own code (6 digits) with a
+one-time sign-in link an admin sends on WhatsApp (48 hours, once, replaced by a newer one); codes from before keep working. Every try
+is counted in a transaction before the code is checked; one internet address may have 20 wrong tries an hour, and after 600 wrong
+codes in an hour in one society, codes wait until the hour is over (a sign-in link still works). ID numbers (on members, requests and
+what Claude read) are kept as a hash with the vault pepper (`idHash` on members, `idPep` on requests); requests approved before keep
+their older `idHash` and both are compared.
+
 ## Sign-in
 
 - **Members:** BP number + cellphone (or their next of kin's) + secret code -> `memberSignIn` -> a session
   token `{ sid, bp, role: 'member' }` signed by the server, valid 12 hours and kept only until the tab
   closes. The server then lets that browser read only its own member document, payments and requests.
+  2.29.0: every member session (and a super admin's "view as member") carries the code's version `cv` and ends when the code
+  changes or the member leaves.
 - **Admins, option 1: name + PIN** (as in the old app). The sign-in list shows only admin names. PINs are stored
   as HMAC hashes with the vault pepper; PINs from the old app arrive as their old hashes and are re-stored on first
-  use. 5 wrong PINs an hour (15 in six hours) lock that admin; a full admin can give a new PIN, shown once. The
+  use. 5 wrong PINs an hour (15 in six hours) lock that admin. 2.29.0: an admin makes only their own new PIN (signed in with
+  Google); the owner resets another admin's PIN with a one-time link with which that admin chooses a new one (logged). The
   session lasts 6 hours, ends when the tab closes, and counts only for its own society.
 - **Admins, option 2:** Google sign-in through Supabase Auth (2-step verification on the Google account). Roles come
   from `societies/{sid}/admins/{email}`; every request re-checks that document, so removing an admin stops
@@ -169,7 +192,7 @@ git. With no hash set, robot access is off. The local test stack (only) accepts 
 | payments.robotRead | map | What Claude read from the proof: `{ amount?, date?, reference?, payer?, confidence: 'high' \| 'medium' \| 'low', notes, at, robot, by }`. Only for a payment waiting for a check, with a proof. The card shows it and marks in red an amount or BP reference that differs from what was captured. |
 | requests.holdClash | map or null | 2.23.0: `{ lines, at, by? }`, the hold lines (`rules.holdStops`) found when the death was reported, at approval (`by: 'approval'`) or by the rebuild (`by: 'rebuild'`). Admins only (not in `memberRequestView`); a hard stop the server checks again at approval, cleared there when it no longer applies. |
 | requests.holds | array | 2.23.0: the member's holds when reported (`rules.holdsShown`), for the request card. |
-| requests.robotRead | map | What Claude read from the death certificate: `{ names?, surname?, certNo?, dateOfDeath?, idLast4?, idHash?, idOnMember?, confidence, notes, at, robot, by }`. The full ID number is never kept: `idHash` is SHA-256 of `<sid>\|<ID>`, the same as `requests.idHash` when approving, so the form can say whether the ID typed (or the first approval's) is the one read; `idOnMember` (`same` \| `different`) when the deceased is a main member with an ID on file. Open requests only (pending, disputed). |
+| requests.robotRead | map | What Claude read from the death certificate: `{ names?, surname?, certNo?, dateOfDeath?, idLast4?, idHash?, idOnMember?, confidence, notes, at, robot, by }`. The full ID number is never kept: since 2.29.0 `idPep` is a hash with the vault pepper, the same as `requests.idPep` when approving, so the form can say whether the first approval's ID is the one read (an ID typed on the form is compared by its last 4 digits); reads from before 2.29.0 have `idHash`, SHA-256 of `<sid>\|<ID>`; `idOnMember` (`same` \| `different`) when the deceased is a main member with an ID on file. Open requests only (pending, disputed). |
 | doubleChecks.robotNote | map | Claude's note on a pair: `{ text (up to 400 characters), verdict: 'same-money' \| 'both-real' \| 'unsure', at, robot, by }`. Advice only: a record with no `decision` leaves the pair open and frees no payment (`confirmgate.decided` reads `decision: 'both-real'` only). Kept when an admin then decides the pair. |
 | payments.payerCheck | map | 2.26.0: the payer register's word on a payment, saved when it was recorded from a bank line or Claude read its slip: `{ known, suggest: [BP numbers the payer pays for], payers?, warn, from: 'statement' \| 'slip', at }`. `warn` is "Reference says BP-0907 but this account pays for BP-0939" (or "Recorded for … but this account pays for …"): shown in red on the payment card. Advice only: the admin decides which member the money is for. Members never see it (`reads.js`). |
 
@@ -179,9 +202,10 @@ git. With no hash set, robot access is off. The local test stack (only) accepts 
 societies/{sid}/payments/{paymentNo}/{file}
 societies/{sid}/requests/{requestNo}/{file}
 ```
-Never public. Admins open files through a 10-minute signed link from the server (payment slips: full admins only). A monthly job moves files older
-than 3 months to the society's Google Drive archive; death certificates are deleted on the POPIA
-retention schedule.
+Never public. Admins open files through a 10-minute signed link from the server (payment slips: full admins only). The owner's backup
+script copies slips older than 3 months to the owner's Google Drive (`payments.driveUrl`, `archived { at, from, by, pendingDelete }`).
+2.29.0: the app's copy is deleted only when a different owner's script agrees (`op: 'delete'`); the backup and archive accept only the
+Google client set in `BACKUP_CLIENT_IDS`. Death certificates are deleted on the POPIA retention schedule.
 
 ## Who may read what
 
@@ -190,9 +214,10 @@ retention schedule.
 | Society settings, open contributions | yes | yes | yes |
 | Member record | own only | yes | yes |
 | Payments | own only | no | yes |
-| Support requests | own only | yes | yes |
+| Support requests | own only | yes, without the family's bank account or the claimant's cellphone (2.29.0) | yes |
 | Approvals, admins, activity log, roster | no | yes | yes |
-| Errors, robot calls | no | no | yes |
+| Errors, robot calls, code requests, credit and cellphone changes | no | no | yes |
+| Admins' email addresses (anywhere, 2.29.0) | no | yes | yes |
 | Payers, payer links, flags, extra time (2.26.0, through admin actions only) | no (own `extra` as `{ until, days }`) | no | yes |
 | Code hashes, counters (`private/`) | no | no | no |
 
@@ -218,4 +243,10 @@ retention schedule.
   after it opened go on hold; confirming their payment lifts the hold. A call opened with less time gets the later due time (only ever later; its first due
   time is kept as `firstDue` and still decides who owes it), and a hold for an open call that is not due yet is lifted unless the member owes something else past due.
 - New members get the next free BP number (never reused), join the waiting list when the cap is reached,
-  and receive a secret code shown once to the admin.
+  and (2.29.0) get a sign-in link with which they choose their own secret code; admins never see it.
+- Cellphone numbers (2.29.0): a member's or next of kin's new number is changed only when a different full admin confirms it, never
+  for their own membership; the admin then gets a WhatsApp message for the old number.
+- Own membership (2.29.0): an admin linked to a BP number never confirms or approves its payments, support request, credit, family
+  changes, cellphone changes or extra time, and never fills in or marks paid its payout.
+- One request, one contribution (2.29.0): the final approval is one transaction; a request set back and approved again keeps its
+  contribution. Only full admins change a request's status.

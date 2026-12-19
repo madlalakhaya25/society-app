@@ -42,12 +42,13 @@ export function tokenClaims(token) {
 }
 
 /**
- * Why a saved sign-in was signed out, for the line on Home and the sign-in screen. 'code': a "This is my own phone" sign-in the
- * server refused. Only those carry the code's version (cv), and the server refuses them when an admin gives a new secret code,
- * sends the invite again, or the member changes the code on another phone (it also refuses them when the member has left).
- * 'ended': anything else (a record not found, a 12-hour sign-in refused).
+ * Why a saved sign-in was signed out, for the line on Home and the sign-in screen. 'code': a sign-in that carries the code's version
+ * (cv: "This is my own phone" ones, and since 2.29.0 every sign-in) the server refused. The server refuses them when the member
+ * chooses a new secret code (with a sign-in link, or on another phone), and when the member has left. 'ended': anything else (a
+ * record not found, a 12-hour sign-in from before 2.29.0 refused).
  */
 export function outReason(token, error) {
   const refused = !!error && ['permission-denied', 'unauthenticated'].includes(String(error.code || ''));
-  return refused && tokenClaims(token).trusted === true ? 'code' : 'ended';
+  const c = tokenClaims(token);
+  return refused && (c.trusted === true || 'cv' in c) ? 'code' : 'ended';
 }

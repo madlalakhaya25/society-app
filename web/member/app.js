@@ -543,16 +543,23 @@ async function offerHelp() {
   const text = `Sawubona, I cannot sign in to the member page. My BP number is ${bp}.`;
   $('b-help').href = `https://wa.me/27${HELP.slice(1)}?text=${encodeURIComponent(text)}`; $('b-help').classList.remove('hide');
 }
-/* The one-time link from the invite message: BP number in the link, the last 4 digits of the cellphone typed here. */
+/*
+ * The one-time link from the invite message (or "Send sign-in link"): BP number in the link, the last 4 digits of the cellphone typed
+ * here, and (2.29.0) the secret code the member chooses now. Admins never see it.
+ */
 let LINK = null;
 $('b-link').onclick = async () => {
   $('e-link').textContent = '';
   const last4 = $('lk-last').value.replace(/\D/g, '');
+  const c1 = $('lk-code').value.trim(), c2 = $('lk-code2').value.trim();
+  ['lk-code', 'lk-code2'].forEach((id) => fieldError($(id), ''));
   if (last4.length !== 4) { $('e-link').textContent = t('Please type the 4 digits.'); return; }
+  if (!/^\d{6}$/.test(c1)) { fieldError($('lk-code'), t('Your secret code must be 6 digits.')); $('lk-code').focus(); return; }
+  if (c1 !== c2) { fieldError($('lk-code2'), t('The two new codes are not the same.')); $('lk-code2').focus(); return; }
   try {
     const own = $('lk-keep').checked;
-    const r = await run('memberLinkSignIn', { sid: SID, bp: LINK.bp, k: LINK.k, last4, ...(own ? { trusted: true } : {}) }, t('Signing in…'));
-    member.set(r.token, own); endedLine(''); $('lk-last').value = ''; LINK = null; ME = null; await needMember('home');
+    const r = await run('memberLinkSignIn', { sid: SID, bp: LINK.bp, k: LINK.k, last4, newCode: c1, ...(own ? { trusted: true } : {}) }, t('Signing in…'));
+    member.set(r.token, own); endedLine(''); ['lk-last', 'lk-code', 'lk-code2'].forEach((id) => { $(id).value = ''; }); LINK = null; ME = null; await needMember('home');
   } catch (e) { fail('e-link', e); }
 };
 $('b-newcode').onclick = async () => {

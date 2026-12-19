@@ -4,10 +4,11 @@ import * as codes from './codes.js';
 import * as rules from './rules.js';
 import { FieldValue } from './store.js';
 import { onCall, HttpsError, fail, db } from './core.js';
-import { asAdmin, log, withMember, withTwoMembers } from './adminauth.js';
+import { asAdmin, log, withMember, withTwoMembers, notOwnBp } from './adminauth.js';
 import { firstTwice, sameOnList, refuseMember, refuseMemberLimit, adminTwiceText, mergeBlock, applyMerge } from './twice.js';
 import * as waiting from './waiting.js';
 import * as ledger from './ledger.js';
+import { askCellChange } from './admincells.js';
 
 /* ---------------- the same person on another member's list (2.21.0) ---------------- */
 
@@ -261,16 +262,11 @@ export const adminFamily = onCall(async (req) => {
     return { ok: true };
   }
   if (op === 'cell') {
-    // The next of kin's cellphone, the same rule as "Fix spelling": a correction, so no second admin is needed.
-    const cell = codes.normCell((person || {}).cell);
-    if (!cell) fail('Please enter a valid cellphone number, for example 082 123 4567.');
-    await withMember(sid, B, async (m, tx) => {
-      const p = (m.family || []).find((x) => x.id === personId); if (!p) fail('Person not found.');
-      if (p.role !== 'next-of-kin') fail('Only the next of kin has a cellphone number.');
-      log(sid, admin, 'Changed next of kin cellphone', `${B}: ${p.name}`, tx);
-      p.cell = cell;
-    });
-    return { ok: true };
+    // The next of kin's cellphone. 2.29.0: it can be used to sign in as the member, so it changes only when a different full admin
+    // confirms it (admincells.js, To do > Cellphone changes), like the member's own number.
+    const m = (await db().doc(`societies/${sid}/members/${B}`).get()).data();
+    const r = await askCellChange(sid, admin, m, { who: personId, to: (person || {}).cell });
+    return { ok: true, second: true, note: r.note, cellChange: r.no };
   }
   if (op === 'remove') {
     if (admin.role !== 'full') throw new HttpsError('permission-denied', 'Only full admins can remove a person.');
@@ -483,6 +479,7 @@ async function decideApproval(sid, admin, id, approve) {
   const a0 = await aRef.get();
   if (!a0.exists) fail('Not found. It may have been dealt with already.');
   const bp = a0.data().bp;
+  if (approve) notOwnBp(admin, bp, 'a change to its family list'); // 2.29.0
   const society = (await db().doc(`societies/${sid}`).get()).data() || {};
   if (a0.data().kind === 'move' && approve) return decideMove(sid, admin, aRef, a0.data(), society);
   const others = approve && ['add', 'replace', undefined].includes(a0.data().kind) ? await otherLists(sid, society) : null;

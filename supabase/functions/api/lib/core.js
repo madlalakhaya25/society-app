@@ -18,8 +18,9 @@ export const STATUS = {
  *   db      document store (store.js)
  *   files   { upload(path, bytes, type), signedUrl(path, seconds) }
  *   secret  async (name) => server secret kept in the database vault
+ *   migrateOn, migrateClientIds, backupClientIds (2.29.0)  who may use /migrate, /backup and /archive (migrate.js)
  */
-export const env = { db: null, files: null, secret: null, firstMigrators: [] };
+export const env = { db: null, files: null, secret: null, firstMigrators: [], migrateOn: false, migrateClientIds: [], backupClientIds: [] };
 export const db = () => env.db;
 
 /** Define a callable action. The handler receives { auth: { token }, data }. */

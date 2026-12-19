@@ -7,15 +7,19 @@
  *   1. script.google.com -> New project, name it "Society app backup".
  *   2. Paste this file as Code.gs, and appsscript.json from the same folder (Project settings ->
  *      Show "appsscript.json" manifest file in editor).
- *   3. Run setupNightly() and allow the permissions. It makes the first backup straight away.
+ *   3. Run showClientId() and send the id it logs to the developer (2.29.0: the app accepts backups only from this script's Google
+ *      client; the id is set as the Supabase secret BACKUP_CLIENT_IDS. It is not secret). Until it is set, the backup is refused and
+ *      the error names the same id.
+ *   4. Run setupNightly() and allow the permissions. It makes the first backup straight away.
  * Every night at about 02:00 a file "<society>-<date>.json" is added to the Drive folder below; the
  * newest 30 are kept. If a night fails, Google emails the owner the error.
  * To restore, give the file to the developer: every record is in it, in the app's own format.
  *
- * Payment slips: after each backup, slips of payments settled more than 90 days ago are moved from the app into
- * "Society app backups/Payment slips/<year-month>" in this Drive (up to 200 a night), so the app's free file storage
- * never fills up. Admins still see a "View (Google Drive)" link on the payment; only people this folder is shared
- * with can open it. The app deletes its own copy only after the Drive copy is saved.
+ * Payment slips: after each backup, slips of payments settled more than 90 days ago are copied from the app into
+ * "Society app backups/Payment slips/<year-month>" in this Drive (up to 200 a night). Admins then see a "View (Google Drive)"
+ * link on the payment; only people this folder is shared with can open it. 2.29.0: the app deletes its own copy only when a
+ * second owner agrees: this script also asks the app to delete the copies that ANOTHER owner's script saved to their Drive.
+ * With one owner, the app keeps its copies (and the Drive copy is there too).
  */
 var BACKUP_URL = 'https://aobqjeejzbsyxapeykwn.supabase.co/functions/v1/api/backup';
 var BACKUP_SID = 'busizwe-phuthuma';
@@ -48,7 +52,7 @@ function backupNow() {
   return out.count;
 }
 
-/** Move old payment slips from the app into Drive (see the note at the top). Safe to run at any time. */
+/** Copy old payment slips from the app into Drive (see the note at the top). Safe to run at any time. */
 function archiveSlips() {
   var total = 0;
   for (var round = 0; round < ARCHIVE_ROUNDS; round++) {
@@ -65,8 +69,24 @@ function archiveSlips() {
     total += archiveCall_({ sid: BACKUP_SID, op: 'done', items: done }).archived || 0;
     if (list.items.length < 40) break;
   }
-  Logger.log('Archived ' + total + ' slips to Drive.');
+  Logger.log('Copied ' + total + ' slips to Drive.');
+  // 2.29.0: the second owner's agreement: delete the app's copies of slips another owner's script already saved to Drive.
+  var deleted = 0;
+  for (var d = 0; d < ARCHIVE_ROUNDS; d++) {
+    var n = archiveCall_({ sid: BACKUP_SID, op: 'delete' }).deleted || 0;
+    deleted += n;
+    if (n < 40) break;
+  }
+  if (deleted) Logger.log('Deleted ' + deleted + ' slips from the app (saved to Drive by another owner).');
   return total;
+}
+
+/** 2.29.0: the Google client id of this script, for the Supabase secret BACKUP_CLIENT_IDS (see the set-up steps at the top). */
+function showClientId() {
+  var p = ScriptApp.getIdentityToken().split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+  var claims = JSON.parse(Utilities.newBlob(Utilities.base64Decode(p + '==='.slice((p.length + 3) % 4))).getDataAsString());
+  Logger.log('This script\'s Google client id: ' + (claims.azp || claims.aud));
+  return claims.azp || claims.aud;
 }
 
 function archiveCall_(payload) {

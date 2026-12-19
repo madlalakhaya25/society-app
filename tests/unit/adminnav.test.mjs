@@ -52,7 +52,7 @@ const extra = { alerts: { notSeen: [{ no: 'P-0009' }], notSeenBy: [{ name: 'Admi
 test('To do rows: counts, the grey line, and the order they are worked', () => {
   const rows = todoRows(todo, extra, true);
   const n = Object.fromEntries(rows.map((r) => [r.key, r.n]));
-  assert.deepStrictEqual(n, { payments: 3, approvals: 1, requests: 0, phone: 1, remind: 0, codes: 1, credits: 0, extra: 0, doubles: 4, copies: 0, payerlinks: 0, flags: 0, onward: 0 });
+  assert.deepStrictEqual(n, { payments: 3, approvals: 1, requests: 0, phone: 1, remind: 0, codes: 1, credits: 0, cells: 0, extra: 0, doubles: 4, copies: 0, payerlinks: 0, flags: 0, onward: 0 });
   assert.strictEqual(rows[0].sub, '2 already seen in the bank');
   assert.strictEqual(waitingCount(rows), 10, 'an old server answer with notSeen adds nothing (2.11.2)');
   assert.strictEqual(nextList(rows), 'payments', 'Start with the next one: the first row with something waiting');
@@ -69,7 +69,15 @@ test('2.11.2: confirmed payments are not a "Not found in the bank" row (the bank
   const rows = todoRows(todo, extra, true);
   assert.ok(rows.every((r) => r.key !== 'notseen' && !/found in the bank/i.test(r.label)), 'no Not found in the bank row');
   assert.ok(!FIN_LISTS.includes('notseen'));
-  assert.deepStrictEqual(rows.map((r) => r.key), ['payments', 'approvals', 'requests', 'phone', 'remind', 'codes', 'credits', 'extra', 'doubles', 'copies', 'payerlinks', 'flags', 'onward']);
+  assert.deepStrictEqual(rows.map((r) => r.key), ['payments', 'approvals', 'requests', 'phone', 'remind', 'codes', 'credits', 'cells', 'extra', 'doubles', 'copies', 'payerlinks', 'flags', 'onward']);
+});
+
+test('2.29.0: Cellphone changes is a money row for full admins; a change I asked for myself is not mine to confirm', () => {
+  assert.ok(FIN_LISTS.includes('cells'), 'limited admins never see it');
+  const cells = [{ no: 'N-0001', askedByEmail: 'me@example.org' }, { no: 'N-0002', askedByEmail: 'other@example.org' }, { no: 'N-0003', askedByEmail: 'other@example.org', done: 'confirmed' }];
+  assert.strictEqual(todoRows({ cells }, null, true, 'me@example.org').find((r) => r.key === 'cells').n, 1);
+  assert.strictEqual(todoRows({ cells }, null, true, 'me@example.org').find((r) => r.key === 'cells').sub, 'Waiting for a second admin');
+  assert.ok(!todoRows({ cells }, null, false, 'me@example.org').some((r) => r.key === 'cells'));
 });
 
 test('2.26.0: Remind today, Extra time, Payer links and Flags count from adminTodoMore; extra time I asked myself is not mine to confirm', () => {

@@ -28,7 +28,14 @@ function sameHash(a, b) {
 }
 
 const HOUR = 3600e3;
-const LIMITS = { perHour: 5, perSixHours: 15, alertAt: [30, 100, 300] };
+/**
+ * Wrong tries. perHour / perSixHours: for one member (or one admin's PIN). ipPerHour (2.29.0): wrong tries from one internet address
+ * across every member in an hour. societyPerHour (2.29.0): wrong secret codes across the whole society in an hour; past it, signing
+ * in with a code waits until the hour is over (a sign-in link still works), so nobody can try codes for every member at once.
+ */
+const LIMITS = { perHour: 5, perSixHours: 15, alertAt: [30, 100, 300], ipPerHour: 20, societyPerHour: 600 };
+/** 2.29.0: new secret codes have 6 digits. Codes of 4 or 5 digits given before keep working for signing in. */
+const NEW_CODE_DIGITS = 6;
 
 /**
  * Decide whether a member is blocked, given their recent wrong-code timestamps (ms).
@@ -65,13 +72,17 @@ function memberLink(site, bp) {
   return base && n ? `${base}/?bp=${n}` : base;
 }
 
+/** Wrong tries from one internet address in the last hour (timestamps in ms), after pruning; blocked at LIMITS.ipPerHour. */
+function ipBlocked(fails, now) { return fails.filter((t) => now - t < HOUR).length >= LIMITS.ipPerHour; }
+
 /**
- * Why a secret code a member chose is too easy to guess ('' when it is fine): the same digit over and over, a run of digits
- * going up or down (1234, 6543), or the last 4 digits of their own cellphone number (the sign-in link asks for those).
+ * Why a secret code a member chose is too easy to guess ('' when it is fine): not 6 digits (2.29.0; it was 4 to 6), the same digit
+ * over and over, a run of digits going up or down (123456, 654321), or ending in the last 4 digits of their own cellphone number
+ * (the sign-in link asks for those).
  */
 function weakCode(code, cell) {
   const c = String(code || '');
-  if (!/^\d{4,6}$/.test(c)) return 'Your secret code must be 4 to 6 digits.';
+  if (!/^\d{6}$/.test(c)) return 'Your secret code must be 6 digits.';
   if (/^(\d)\1+$/.test(c)) return 'That code is too easy to guess. Please do not repeat one digit.';
   const d = [...c].map(Number);
   if (d.every((x, i) => i === 0 || x === d[i - 1] + 1) || d.every((x, i) => i === 0 || x === d[i - 1] - 1)) return 'That code is too easy to guess. Please do not use digits in a row, like 1234.';
@@ -80,4 +91,4 @@ function weakCode(code, cell) {
   return '';
 }
 
-export { weakCode, hashCode, digestHex, randomInt, sameHash, isBlocked, pruneFails, normCell, normBp, memberLink, LIMITS, HOUR };
+export { weakCode, ipBlocked, NEW_CODE_DIGITS, hashCode, digestHex, randomInt, sameHash, isBlocked, pruneFails, normCell, normBp, memberLink, LIMITS, HOUR };

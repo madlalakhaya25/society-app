@@ -96,9 +96,27 @@ async function countBack(sid) {
   };
 }
 
-/** Check a Google ID token (from the old app's ScriptApp.getIdentityToken) and return its email. */
+/**
+ * Which Google client a token was made for (2.29.0). A Google ID token names the client it was made for (aud, and azp for the
+ * client that asked). Without this check, a Google sign-in token made for any other website could be sent here. ok when aud is
+ * one of the allowed client ids and azp, if there is one, is too. Pure, for tests.
+ */
+export function audienceOk(claims, allowed) {
+  const list = (allowed || []).map((x) => String(x).trim()).filter(Boolean);
+  if (!list.length || !claims) return false;
+  const auds = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
+  return auds.some((a) => list.includes(String(a))) && (claims.azp == null || list.includes(String(claims.azp)));
+}
+
+/** Check a Google ID token (from ScriptApp.getIdentityToken in the owner's script) and return its email and client (aud, azp). */
+export async function googleIdentity(token, now = Date.now()) {
+  const t = await googleClaims(token, now);
+  return { email: String(t.email).toLowerCase(), aud: t.aud, azp: t.azp };
+}
+export async function googleEmail(token, now = Date.now()) { return (await googleIdentity(token, now)).email; }
+
 let certs = null;
-export async function googleEmail(token, now = Date.now()) {
+async function googleClaims(token, now = Date.now()) {
   const [h, p, sig] = String(token || '').split('.');
   if (!sig) throw new Error('token');
   const dec = (x) => JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(x.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0))));
@@ -113,16 +131,36 @@ export async function googleEmail(token, now = Date.now()) {
   if (t.iss !== 'https://accounts.google.com' && t.iss !== 'accounts.google.com') throw new Error('issuer');
   if (!(t.exp * 1000 > now)) throw new Error('expired');
   if (!t.email_verified) throw new Error('email');
-  return String(t.email).toLowerCase();
+  return t;
 }
 
-/** The old app's script posts its data here. Returns { status, body }. */
+/**
+ * The owner's script (backup.gs) checked for the right Google client (2.29.0). The allowed client ids are set on the server
+ * (BACKUP_CLIENT_IDS, a Supabase secret; index.ts). Until it is set, nothing is sent: the reply tells a signed-in owner the client
+ * id their script uses, so they can set it (client ids are not secret). Returns null when it may go on, or { status, body }.
+ */
+function clientRefused(who, allowed, what) {
+  if (audienceOk(who, allowed)) return null;
+  const id = String(who.azp || (Array.isArray(who.aud) ? who.aud[0] : who.aud) || '');
+  if (!(allowed || []).length) return { status: 403, body: { error: `The ${what} is not switched on yet: set the Supabase secret ${what === 'import' ? 'MIGRATE_CLIENT_IDS' : 'BACKUP_CLIENT_IDS'} to ${id} (this script's Google client id), then run it again.` } };
+  return { status: 403, body: { error: `This Google sign-in was not made by the society's ${what} script (client ${id}).` } };
+}
+
+/**
+ * The old app's script posts its data here. Returns { status, body }. 2.29.0: switched off unless the server is told to allow it
+ * (the Supabase secret MIGRATE_ON=yes, index.ts), and then only from the old app's script (MIGRATE_CLIENT_IDS). The switch-over is
+ * done, so it stays off.
+ */
 export async function migrateImport(authHeader, body) {
   const res = { status: (code) => ({ json: (b) => ({ status: code, body: b }) }), json: (b) => ({ status: 200, body: b }) };
+  if (env.migrateOn !== true) return res.status(403).json({ error: 'The import from the old app is switched off.' });
   try {
     const token = String(authHeader || '').replace(/^Bearer\s+/i, '');
-    let email = '';
-    try { email = await googleEmail(token); } catch (e) { return res.status(401).json({ error: 'Not signed in with Google.' }); }
+    let who = null;
+    try { who = await googleIdentity(token); } catch (e) { return res.status(401).json({ error: 'Not signed in with Google.' }); }
+    const email = who.email;
+    const wrongClient = clientRefused(who, env.migrateClientIds, 'import');
+    if (wrongClient) return wrongClient;
     const { sid, mode, data } = body || {};
     if (!/^[a-z0-9-]{3,40}$/.test(String(sid || ''))) return res.status(400).json({ error: 'Unknown society.' });
     let s = await db().doc(`societies/${sid}`).get();
@@ -175,13 +213,16 @@ export { prepare, writeAll, countBack };
  * Only the society's owners and migrators may do this.
  */
 export async function backupExport(authHeader, body) {
-  let email = '';
-  try { email = await googleEmail(String(authHeader || '').replace(/^Bearer\s+/i, '')); } catch { return { status: 401, body: { error: 'Not signed in with Google.' } }; }
+  let who = null;
+  try { who = await googleIdentity(String(authHeader || '').replace(/^Bearer\s+/i, '')); } catch { return { status: 401, body: { error: 'Not signed in with Google.' } }; }
+  const email = who.email;
   const sid = String((body && body.sid) || '');
   if (!/^[a-z0-9-]{3,40}$/.test(sid)) return { status: 400, body: { error: 'Unknown society.' } };
   const s = (await db().doc(`societies/${sid}`).get()).data();
   const allowed = s ? [...(s.owners || []), ...(s.migrators || [])].map((x) => String(x).toLowerCase()) : [];
   if (!allowed.includes(email)) return { status: 403, body: { error: `${email} may not back up ${sid}.` } };
+  const wrongClient = clientRefused(who, env.backupClientIds, 'backup');
+  if (wrongClient) return wrongClient;
   const docs = await db().rpc('doc_export', { sid });
   await db().collection(`societies/${sid}/log`).add({ at: new Date(), admin: 'System', email, action: 'Nightly backup', details: `${docs.length} records` });
   return { status: 200, body: { sid, at: new Date().toISOString(), count: docs.length, docs } };
@@ -189,31 +230,46 @@ export async function backupExport(authHeader, body) {
 
 
 /**
- * Slip archive: payment slips of settled payments (confirmed or rejected more than ARCHIVE_DAYS ago) move from the app's
+ * Slip archive: payment slips of settled payments (confirmed or rejected more than ARCHIVE_DAYS ago) are copied from the app's
  * file storage to the owner's Google Drive, so the free storage never fills up. The owner's backup script asks for a
- * batch ("list": short-lived download links), saves each file in Drive, then reports the Drive file ids ("done").
- * Only then is the app's copy deleted; the payment keeps a link to the Drive copy. Same Google check as the backup.
+ * batch ("list": short-lived download links), saves each file in Drive, then reports the Drive file ids ("done"); the payment
+ * keeps a link to the Drive copy. 2.29.0: the app's copy is deleted only when a second owner agrees ("delete", slipsToDelete).
+ * Same Google check as the backup.
  */
 export const ARCHIVE_DAYS = 90;
 const ARCHIVE_BATCH = 40;
 const ms = (v) => (v && typeof v.toMillis === 'function' ? v.toMillis() : v instanceof Date ? v.getTime() : v && v.$date ? Date.parse(v.$date) : Number(v) || 0);
 
-/** Which payments' slips may be archived now (pure, for tests). */
+/** Which payments' slips may be archived now (pure, for tests). 2.29.0: not one already copied to Drive (archived). */
 export function slipsToArchive(payments, now = Date.now(), days = ARCHIVE_DAYS, limit = ARCHIVE_BATCH) {
   const cutoff = now - days * 864e5;
   return payments
-    .filter((p) => p && p.file && (p.status === 'confirmed' || p.status === 'rejected') && ms(p.decidedAt) && ms(p.decidedAt) < cutoff)
+    .filter((p) => p && p.file && !p.archived && (p.status === 'confirmed' || p.status === 'rejected') && ms(p.decidedAt) && ms(p.decidedAt) < cutoff)
     .sort((a, b) => ms(a.decidedAt) - ms(b.decidedAt))
     .slice(0, limit);
 }
 
+/**
+ * 2.29.0: the app's own copy of a slip is deleted only when a second owner agrees. "done" (the script of the owner who copied the
+ * slips to Drive) keeps the Drive link on the payment (archived) and marks the app's copy to be deleted (archived.pendingDelete);
+ * "delete" deletes the marked copies, but only when it comes from a different owner's script than the one that copied them. With
+ * one owner nothing is deleted: the app keeps its copy, and the Drive copy is there too. Pure, for tests: which may be deleted now.
+ */
+export function slipsToDelete(payments, email, limit = ARCHIVE_BATCH) {
+  const me = String(email || '').toLowerCase();
+  return payments.filter((p) => p && p.file && p.archived && p.archived.pendingDelete && String(p.archived.by || '').toLowerCase() !== me).slice(0, limit);
+}
+
 export async function archiveSlips(authHeader, body) {
-  let email = '';
-  try { email = await googleEmail(String(authHeader || '').replace(/^Bearer\s+/i, '')); } catch { return { status: 401, body: { error: 'Not signed in with Google.' } }; }
+  let who = null;
+  try { who = await googleIdentity(String(authHeader || '').replace(/^Bearer\s+/i, '')); } catch { return { status: 401, body: { error: 'Not signed in with Google.' } }; }
+  const email = who.email;
   const sid = String((body && body.sid) || '');
   if (!/^[a-z0-9-]{3,40}$/.test(sid)) return { status: 400, body: { error: 'Unknown society.' } };
   const s = (await db().doc(`societies/${sid}`).get()).data();
   if (!s || !(s.owners || []).map((x) => String(x).toLowerCase()).includes(email)) return { status: 403, body: { error: `${email} may not archive files for ${sid}.` } };
+  const wrongClient = clientRefused(who, env.backupClientIds, 'backup');
+  if (wrongClient) return wrongClient;
   const col = `societies/${sid}/payments`;
   if (body.op === 'list') {
     const all = (await db().collection(col).get()).docs.map((d) => d.data());
@@ -233,12 +289,24 @@ export async function archiveSlips(authHeader, body) {
       const ref = db().doc(`${col}/${no}`);
       const p = (await ref.get()).data();
       if (!p || !p.file || !slipsToArchive([p]).length) continue;
-      await env.files.remove(p.file);
-      await ref.update({ file: '', driveUrl: `https://drive.google.com/file/d/${id}/view`, archived: { at: new Date(), from: p.file, by: email } });
+      // The app's copy stays until a second owner agrees ("delete"); the payment links to the Drive copy from now on.
+      await ref.update({ driveUrl: `https://drive.google.com/file/d/${id}/view`, archived: { at: new Date(), from: p.file, by: email, pendingDelete: true } });
       n++;
     }
-    if (n) await db().collection(`societies/${sid}/log`).add({ at: new Date(), admin: 'System', email, action: 'Archived slips to Google Drive', details: `${n} slips` });
+    if (n) await db().collection(`societies/${sid}/log`).add({ at: new Date(), admin: 'System', email, action: 'Copied slips to Google Drive', details: `${n} slips; the app's copies are deleted only when a second owner agrees` });
     return { status: 200, body: { archived: n } };
+  }
+  if (body.op === 'delete') {
+    const all = (await db().collection(col).get()).docs.map((d) => d.data());
+    const pick = slipsToDelete(all, email);
+    let n = 0;
+    for (const p of pick) {
+      await env.files.remove(p.file);
+      await db().doc(`${col}/${p.no}`).update({ file: '', archived: { ...p.archived, pendingDelete: false, deletedAt: new Date(), deletedBy: email } });
+      n++;
+    }
+    if (n) await db().collection(`societies/${sid}/log`).add({ at: new Date(), admin: 'System', email, action: 'Deleted slips kept in Google Drive', details: `${n} slips, agreed by a second owner` });
+    return { status: 200, body: { deleted: n, waiting: all.filter((p) => p && p.file && p.archived && p.archived.pendingDelete).length - n } };
   }
   return { status: 400, body: { error: 'Unknown step.' } };
 }

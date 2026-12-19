@@ -80,11 +80,11 @@ export async function loadTodo() {
   ];
   // "Phone the family" (2.17.0): name holds and requests not accepted for the names, until an admin has phoned (phonedDone).
   const phone = getDocs(query(collection(db, sp() + '/requests'), where('phoneOpen', '==', true))).catch(() => null);
-  if (full()) { qs.push(getDocs(query(collection(db, sp() + '/payments'), where('status', '==', 'to-check')))); qs.push(getDocs(query(collection(db, sp() + '/codeRequests'), where('status', '==', 'waiting')))); qs.push(getDocs(query(collection(db, sp() + '/creditChanges'), where('status', '==', 'to-check')))); }
+  if (full()) { qs.push(getDocs(query(collection(db, sp() + '/payments'), where('status', '==', 'to-check')))); qs.push(getDocs(query(collection(db, sp() + '/codeRequests'), where('status', '==', 'waiting')))); qs.push(getDocs(query(collection(db, sp() + '/creditChanges'), where('status', '==', 'to-check')))); qs.push(getDocs(query(collection(db, sp() + '/cellChanges'), where('status', '==', 'to-check'))).catch(() => null)); }
   const dblP = full() ? run('adminDoubles', {}, false).catch(() => null) : Promise.resolve(null); // possible doubles: worked out on the server
-  const [[a, r, p, c, k], dbl, ph] = await Promise.all([Promise.all(qs), dblP, phone]);
+  const [[a, r, p, c, k, n], dbl, ph] = await Promise.all([Promise.all(qs), dblP, phone]);
   const sortT = (x, k) => x.sort((m, n) => ((m[k] && m[k].toMillis ? m[k].toMillis() : 0) - (n[k] && n[k].toMillis ? n[k].toMillis() : 0)));
-  S.todo = { approvals: sortT(a.docs.map((d) => d.data()), 'submittedAt'), requests: sortT(r.docs.map((d) => d.data()), 'receivedAt'), phone: ph ? sortT(ph.docs.map((d) => d.data()), 'receivedAt') : [], payments: p ? sortT(p.docs.map((d) => d.data()), 'receivedAt') : [], codes: c ? sortT(c.docs.map((d) => d.data()), 'at') : [], credits: k ? sortT(k.docs.map((d) => d.data()), 'at') : [], doubles: dbl ? dbl.open : [], copies: (dbl && dbl.copies) || [] };
+  S.todo = { approvals: sortT(a.docs.map((d) => d.data()), 'submittedAt'), requests: sortT(r.docs.map((d) => d.data()), 'receivedAt'), phone: ph ? sortT(ph.docs.map((d) => d.data()), 'receivedAt') : [], payments: p ? sortT(p.docs.map((d) => d.data()), 'receivedAt') : [], codes: c ? sortT(c.docs.map((d) => d.data()), 'at') : [], credits: k ? sortT(k.docs.map((d) => d.data()), 'at') : [], cells: n ? sortT(n.docs.map((d) => d.data()), 'at') : [], doubles: dbl ? dbl.open : [], copies: (dbl && dbl.copies) || [] };
   S.dblDone = dbl ? dbl.done : [];
   // "List after: N of 14" on family changes, and the money collected for an approved support request (payout figures).
   const bps = [...new Set(S.todo.approvals.map((x) => x.bp))], ids = [...new Set(S.todo.requests.filter((x) => x.status === 'approved' && x.callId).map((x) => x.callId))];
@@ -144,6 +144,19 @@ export function afterMsg(c) {
   return `${S.soc.name || 'Busizwe Phuthuma'}: Thank you to everyone who contributed for the late ${nameCase(c.person)} (${c.id}). ${c.contributors} members contributed, and the family of ${nameCase(c.member) || 'our member'} received ${R(Math.min(Number(c.paidAmount || 0), Number(S.soc.payout || 15000)))} on ${fmtDate(c.paidAt)}. Izandla Ziyagezana.`;
 }
 export const shareWa = (text) => 'https://wa.me/?text=' + encodeURIComponent(text);
+/**
+ * 2.29.0: a one-time link for one person (a member's sign-in link, an admin's link to choose a new PIN): send it on WhatsApp, or copy
+ * it. Never a code or a PIN: the person chooses it themselves. wa: a wa.me link with the message (to the number on file), or ''
+ * (then Share on WhatsApp lets the admin choose the chat). Wire the Copy button with wireCopy.
+ */
+export function linkOut({ wa: waUrl = '', text = '', link = '', note = '' }) {
+  return `<div class="card">${note ? `<p class="msg ok">${esc(note)}</p>` : ''}<a class="btn wa" href="${esc(waUrl || shareWa(text || link))}" target="_blank" rel="noopener">${waUrl ? 'Send it on WhatsApp' : 'Share on WhatsApp'}</a>
+    <button class="btn alt" type="button" data-copy="${esc(text || link)}">Copy the message</button><p class="muted">It works once and stops working when it expires or a newer one is sent. Do not post it in a group.</p></div>`;
+}
+/** The Copy buttons made by linkOut, inside el. */
+export function wireCopy(el) {
+  (el || document).querySelectorAll('[data-copy]').forEach((b) => { b.onclick = () => navigator.clipboard.writeText(b.dataset.copy).then(() => toast('Copied. Paste it in WhatsApp.'), () => toast('Could not copy: use Send it on WhatsApp.', 'err')); });
+}
 /** Collected so far for a contribution (members who have paid it), as loadTodo got it from the server. */
 export function collectedNow(callId) {
   const n = ((S.callFig || {})[callId] || {}).collected || 0;

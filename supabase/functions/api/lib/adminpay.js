@@ -6,7 +6,8 @@ import * as rules from './rules.js';
 import { FieldValue } from './store.js';
 import { onCall, fail, db, env } from './core.js';
 import * as ledger from './ledger.js';
-import { asAdmin, withMember, log, nextNo } from './adminauth.js';
+import { asAdmin, withMember, log, nextNo, notOwnBp } from './adminauth.js';
+import { resetBlock } from './resets.js';
 import { payOpenFromCredit } from './admincalls.js';
 import { slipBeforeCall, accountNote, nearCopies } from './checks.js';
 import { stopContext, heldNote } from './confirmgate.js';
@@ -43,6 +44,13 @@ export const adminDecidePayment = onCall(async (req) => {
     // Two-admin rule: not the admin who recorded it, who re-opened it, or for whom Claude recorded it or added its proof.
     const blocked = decision === 'confirmed' ? rules.confirmBlock(admin.email, p) : '';
     if (blocked) fail(blocked);
+    // 2.29.0: never for your own membership; and not a payment sent from a member's account by the admin who sent that member a
+    // sign-in link or asked to change their cellphone number in the last 30 days (resets.js).
+    if (decision === 'confirmed') {
+      notOwnBp(admin, p.bp, 'its payments');
+      const reset = resetBlock(admin.email, member, p, Date.now());
+      if (reset) fail(reset);
+    }
     // Not while it may be the same money as an earlier payment that nobody has decided on the Doubles page (rejecting is always allowed).
     if (decision === 'confirmed') {
       const stops = rules.doubleStops(p, { ...ctx, member });
