@@ -2,6 +2,14 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.26.1] - 2026-12-19
+
+Translations of the 2.26.0 lines checked (Zulu, Xhosa, Sesotho, Setswana). Still drafts for a first-language speaker to read.
+
+### Members
+- "You have until {date}" now uses the same way of writing the date as "was due {date}" in Zulu and Xhosa.
+- Sesotho and Setswana "Your last contribution was paid on time" now use "kabelo", the word used for contributions everywhere else in the app.
+
 ## [2.26.0] - 2026-12-19
 
 **Five things in one release, all asked for by the owner on 19 December 2026: a register of who pays for which member, flags for admins to look at, reminders on day 3 and 4, extra time on one contribution (a rule change), and a weekly summary.** Throughout, Claude (the robot) only suggests: it never confirms or rejects a payment, never changes a member and never decides. An admin confirms each suggestion. The two-admin rules, the holds, the 72-hour gap and the R15,000 limit do not change.
