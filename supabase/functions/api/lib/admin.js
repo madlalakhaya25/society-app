@@ -9,7 +9,7 @@ import { newPin, changePin } from './adminpin.js';
 import * as ledger from './ledger.js';
 import { asAdmin, log } from './adminauth.js';
 import { maybeApplyHolds } from './adminmembers.js';
-import { RULES_VERSION } from './rules.js';
+import { RULES_VERSION, RULES_NEW, RULES_WAIT_FROM, rulesAccepted } from './rules.js';
 import { adminChangeWaits, propose, applyIfDue } from './guard.js';
 
 export * from './adminauth.js';
@@ -110,12 +110,14 @@ export const adminPopiaStats = onCall(async (req) => {
   const act = ms.filter((m) => m.status === 'active');
   const rv = society.rulesVersion || null;
   const privOk = (m) => !!(m.popia && m.popia.version === v);
-  const rulesOk = (m) => !rv || !!(m.rules && m.rules.version === rv);
+  const rulesOk = (m) => rulesAccepted(m, society); // 2.28.0: these rules or newer ones (accepted before a super admin asked everyone)
   const missing = act.filter((m) => !(privOk(m) && rulesOk(m)))
     .map((m) => ({ bp: m.bp, name: `${m.name} ${m.surname}`.trim(), cell: m.cell || '', privacy: privOk(m), rules: rulesOk(m) }))
     .sort((a, b) => (a.bp < b.bp ? -1 : 1));
   const admins = (await db().collection(`societies/${sid}/admins`).get()).docs.map((d) => d.data())
     .map((a) => ({ name: a.name, ok: !!(a.popia && a.popia.version === v), when: a.popia && a.popia.acceptedAt ? a.popia.acceptedAt : null }));
   // latestRules (2.27.0): the version of the rules the member page shows now, so a super admin can ask members to accept it.
-  return { version: v, rulesVersion: rv, latestRules: RULES_VERSION, rulesSet: society.rulesSet || null, active: act.length, accepted: act.length - missing.length, rulesAccepted: rv ? act.filter(rulesOk).length : null, waiting: ms.length - act.length, missing, admins };
+  // latestNew (2.28.0): what is new in it; rulesWaitFrom: the day the rules box says the waiting period applies from, next to the
+  // society's own start date (waitFrom), so the owner can check they agree before asking members.
+  return { version: v, rulesVersion: rv, latestRules: RULES_VERSION, latestNew: RULES_NEW, rulesWaitFrom: RULES_WAIT_FROM, waitFrom: society.waitFrom || null, rulesSet: society.rulesSet || null, active: act.length, accepted: act.length - missing.length, rulesAccepted: rv ? act.filter(rulesOk).length : null, waiting: ms.length - act.length, missing, admins };
 });
