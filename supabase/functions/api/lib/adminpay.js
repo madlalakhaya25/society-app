@@ -281,14 +281,14 @@ async function filePayment(sid, admin, society, { bp, items, amount, paidOn, met
       const snaps = [];
       for (const r of claim.refs) snaps.push(await tx.get(r));
       claim.check(snaps);
-      const t = await takeNo(tx, sid, 'nextPay', 'P-');
+      const t = await takeNo(tx, sid, 'nextPay', 'P-', payRef);
       t.save();
       tx.create(payRef(t.no), row(t.no, ''));
       claim.write(tx, t.no, member.bp);
       return t.no;
     });
   } else {
-    no = await nextNo(sid, 'nextPay', 'P-');
+    no = await nextNo(sid, 'nextPay', 'P-', payRef); // a number that already has a payment is skipped (takeNo)
     let path = '';
     if (f) { path = `societies/${sid}/payments/${no}/${no} ${member.bp}${f.ext}`; await env.files.upload(path, f.buf, f.type); }
     await payRef(no).create(row(no, path)); // a new number is never used twice; create says so if it ever were

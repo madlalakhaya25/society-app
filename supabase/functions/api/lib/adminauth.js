@@ -119,17 +119,31 @@ export async function withTwoMembers(sid, bpA, bpB, fn) {
  * 2.30.0: the next number in a series, inside a transaction that also writes what the number is for (a payment and the bank line
  * it was recorded from), so a number is used only when that is saved. Read before any write in tx.
  */
-export async function takeNo(tx, sid, key, prefix) {
+/** The most numbers skipped past records that already have them (a counter behind the records). */
+export const MAX_SKIP = 50;
+/**
+ * The next number in a series inside a transaction: { no, save() } (save writes the counter). used (2.30.0): the record a number
+ * is for (no => ref). A number that already has a record, because the counter is behind the records (old or copied data), is
+ * skipped, so a record is never written over and never fails as already existing.
+ */
+export async function takeNo(tx, sid, key, prefix, used = null) {
   const ref = db().doc(`societies/${sid}/private/counters`);
-  const n = ((await tx.get(ref)).data()?.[key] || 0) + 1;
-  return { no: prefix + String(n).padStart(4, '0'), save: () => tx.set(ref, { [key]: n }, { merge: true }) };
+  const fmt = (n) => prefix + String(n).padStart(4, '0');
+  let n = ((await tx.get(ref)).data()?.[key] || 0) + 1;
+  if (used) {
+    let k = 0;
+    while ((await tx.get(used(fmt(n)))).exists) {
+      if (++k > MAX_SKIP) fail(`The ${prefix} numbers are out of step with the records. Ask a developer.`);
+      n += 1;
+    }
+  }
+  return { no: fmt(n), save: () => tx.set(ref, { [key]: n }, { merge: true }) };
 }
 
-export async function nextNo(sid, key, prefix) {
-  const ref = db().doc(`societies/${sid}/private/counters`);
+export async function nextNo(sid, key, prefix, used = null) {
   return db().runTransaction(async (tx) => {
-    const n = ((await tx.get(ref)).data()?.[key] || 0) + 1;
-    tx.set(ref, { [key]: n }, { merge: true });
-    return prefix + String(n).padStart(4, '0');
+    const t = await takeNo(tx, sid, key, prefix, used);
+    t.save();
+    return t.no;
   });
 }
