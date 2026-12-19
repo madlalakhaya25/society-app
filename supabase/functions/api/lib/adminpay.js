@@ -10,6 +10,7 @@ import { asAdmin, withMember, log, nextNo } from './adminauth.js';
 import { payOpenFromCredit } from './admincalls.js';
 import { slipBeforeCall, accountNote, nearCopies } from './checks.js';
 import { stopContext, heldNote } from './confirmgate.js';
+import { payerNote } from './adminpayers.js';
 
 /* ---------------- payments ---------------- */
 
@@ -437,5 +438,11 @@ export const adminRecordFromStatement = onCall(async (req) => {
     note: `Recorded by ${admin.name} from the bank statement (${byBp ? 'BP number' : 'the member\'s name, no BP number'} in the reference).`, allowDup: allowDup === true });
   await ref.set({ id, date: paidOn, desc: text, amount: amt, status: 'assigned', bp: r.bp, payNo: r.no, by: admin.name, at: new Date(), decidedAt: new Date() });
   await log(sid, admin, 'Recorded from the bank statement', `${r.no} ${r.bp} R${r.amt}`);
-  return { payNo: r.no, items: r.items, plan: r.plan, ...(r.held ? { held: r.held } : {}) };
+  // 2.26.0, the payer register: what it says about this line, kept on the payment for the admin who checks it (admins only). A
+  // reference that names one member while the register says this account pays for another is a warning, never a choice (one payment was counted twice this way on 16 Dec 2026).
+  const check = await payerNote(sid, admin, { kind: 'statement', text, bp: r.bp, no: r.no, day: paidOn, amount: amt });
+  const payerCheck = check && (check.known || check.warn) ? { known: !!check.known, suggest: check.suggest || [], ...(check.payers ? { payers: check.payers } : {}), warn: check.warn || '', from: 'statement', at: new Date() } : null;
+  if (payerCheck) await db().doc(`societies/${sid}/payments/${r.no}`).update({ payerCheck });
+  if (payerCheck && payerCheck.warn) await log(sid, admin, 'Payer warning', `${r.no} ${r.bp}: ${payerCheck.warn}. No automatic choice: the admin who checks decides`);
+  return { payNo: r.no, items: r.items, plan: r.plan, ...(r.held ? { held: r.held } : {}), ...(payerCheck ? { payerCheck } : {}) };
 });

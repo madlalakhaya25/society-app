@@ -2,6 +2,46 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.26.0] - 2026-12-19
+
+**Five things in one release, all asked for by the owner on 19 December 2026: a register of who pays for which member, flags for admins to look at, reminders on day 3 and 4, extra time on one contribution (a rule change), and a weekly summary.** Throughout, Claude (the robot) only suggests: it never confirms or rejects a payment, never changes a member and never decides. An admin confirms each suggestion. The two-admin rules, the holds, the 72-hour gap and the R15,000 limit do not change.
+
+### Payer register (who pays for which member)
+- **New: More > Payers** (full admins). Each payer is a bank account as the statement or the slip shows it: the bank, the last 3 or 4 digits of the account when shown, the name the bank or slip shows and the references it uses, and the members it pays for. Each link keeps who suggested it, who confirmed it, when, and where it came from (a bank line or a slip). Search by BP number, name, reference or last digits. An admin can add a payer, change how it is recognised, add a member to it, or take a member off (tap twice, with a reason; the old link is kept).
+- **Claude fills it, an admin confirms.** More > Repair tools > **Payer register** (super admin only, once, after this release): **Check payer register** shows counts only (confirmed payments looked at, bank lines and slips, links to suggest, already in the register, could not be recognised, references that name another member); **Save the suggestions** (tap twice) puts each one in To do > **Payer links to confirm**. One full admin confirms or rejects each. Nothing is linked until then; a rejected suggestion is never made again. It only uses confirmed payments, and the member each payment was confirmed for, never the reference: for example an ABSA line with the reference "Bp0907" whose money was confirmed for BP-0939 becomes "this ABSA payer pays for BP-0939".
+- **A warning when the reference and the register disagree.** When a payment is recorded from the bank statement, or Claude reads a slip, and the payer is in the register: if the reference names one member but the payer pays for another, the payment card says in red "Payer: Reference says BP-0907 but this account pays for BP-0939. Check which member the money is for before confirming." The app never picks the member: the admin does. This is what made one payment count twice on 16 Dec. An unknown payer is suggested as a new register entry.
+- **The member page** (full admins) shows **Paid by**: the payer, the members it pays for and its last payments.
+- Claude may read the register (`adminPayers`) and suggest a link (`adminPayerSuggest`); it cannot confirm, reject, change the register or run the backfill.
+
+### Flags (Claude fills, admins look)
+- **New: To do > Flags to look at**, and the flags on the member page. Admins only: members never see them. An admin taps **Looked at: fine** (with a short note) or **Keep it to watch**; both are logged and kept with the flag. A flag marked fine comes back only if a new reason appears.
+- **Linked accounts**: two members who share a payer, sent the same slip file, have the same cellphone (the member's or a family member's), the same ID number (where the app keeps one), the same person (exact name) on both family lists, or joined within 30 minutes of each other: "BP-0101 and BP-0102 linked, because same cellphone (ending 4567)".
+- **Repeat late payer**: on hold 2 or more times in the last 60 days (holds the app lifted itself do not count): "Watch".
+- **Death soon after catching up**: a death within 14 days after the member's last hold ended (past the 72-hour stop): the request card says "Hold ended 4 Dec, death 6 days later: second look". A warning, not a stop: Approved still works.
+- Flags are worked out every night (with the daily check) and again when the list is opened.
+
+### Reminders (day 3 and day 4)
+- **New: To do > Remind today** (full admins): members who still owe an open contribution on day 3 and day 4 after it opened (the day it opened is day 0), not on hold and not on extra time for it. Each has a WhatsApp button with the usual reminder message, and **Remind all** sends them one by one, as on the contribution page. Ticked as reminded for today. The app cannot send WhatsApp messages itself: the admin sends each one.
+- **Member Home**, while a contribution is unpaid and not yet due: "R75 for the late Sipho M. is due in 2 days (Mon, 21 Dec)." (or "due in 1 day", "due today"). When everything is paid: "4 in a row paid on time. Thank you!" (or "Your last contribution was paid on time. Thank you!"). On time means the payment reached us before the due time (or the extra time), or it was paid from credit, and the member was never on hold for it.
+- The isiZulu, isiXhosa, Sesotho and Setswana lines are drafts for the translator (and a first-language speaker) to check.
+
+### Extra time on one contribution (rule change)
+- **The owner's decision of 19 December 2026:** a full admin can give a member extra days to pay one open contribution, **at most 3 extra days, once per contribution per member, asked before the due time, with a reason, and a different full admin confirms it**. During the extra days the member is not put on hold for that contribution; after the new time the normal hold applies. Everything is logged ("Extra time asked", "Extra time given", "Extra time refused").
+- On the member page: **Extra time** (choose the contribution, the days and why); the second admin confirms or refuses it in To do > **Extra time to confirm**. The confirmation must also come before the due time. The member's Home says "You have until Thu, 24 Dec for the late Sipho M."
+- Super admins can switch extra time off, or change the most days (1 to 7), in More > Repair tools > **Extra time**. The defaults are the owner's decision: on, at most 3 days.
+
+### This week (summary and workload)
+- **New: More > This week** (full admins): money in over the last 7 days (confirmed payments by day), the open contributions with what is collected against R15,000 and the days left, how many are on hold now and new holds this week, payments waiting and the oldest wait, flags opened and looked at, and reminders sent.
+- **Copy for WhatsApp** (and Share on WhatsApp): the same in a few lines for the owner. Counts and contribution numbers only, never a member's name.
+- **Admins' work** over 7 and 30 days: payments decided, the middle time from sent to decided, take-overs and reminders sent.
+
+### Notes
+- New collections: `payers`, `payerLinks`, `flags`, `extraTime`. New fields: `members.extra`, `payments.payerCheck`, `societies.extraTime`. All read through admin actions only (members see their own `extra` as `{ until, days }` only); docs/DATA_MODEL.md has them.
+- `rules.holdsDue` uses `rules.memberDue` (the member's own due time with extra time); `rules.requestReview` adds the death-soon warning (`rules.deathSoonAfterHold`, 14 days, never when a hold already stops it).
+- New server actions: `adminPayers`, `adminPayerSuggest` (Claude may use both), `adminPayerBackfill`, `adminPayerDecide`, `adminPayerSave`, `adminFlags`, `adminFlagReview`, `adminExtraTime`, `adminSetExtraTime`, `adminTodoMore`, `adminThisWeek` (Claude cannot use these). The weekly numbers are worked out when the page opens; the flags every night in the daily check.
+- Both sites' saved copies are renewed (admin v48, member v47).
+- Tests: tests/unit/payers.test.mjs, flags.test.mjs, remind.test.mjs, extratime.test.mjs, week.test.mjs, and robot.test.mjs (Claude refused the new actions it may not use).
+
 ## [2.25.0] - 2026-12-19
 
 **"Is checking" now shows whether the admin is really checking, or opened the payment and left.** The owner asked for this on 19 December 2026. Until now an admin who opened a payment to decide it held it for 10 minutes, even after closing the app or locking the phone, and the others could not tell whether that admin was working or gone. Now the admin site says "still checking" once a minute while the payment is open on a screen that is showing, and the claim ends 3 minutes after the last time it did. The two-admin rules, the holds, the R15,000 limit and the owner's take-over (with a reason) do not change, and the server still decides who may confirm or reject, with its own clock.

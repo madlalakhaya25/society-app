@@ -16,6 +16,7 @@ import { waitOn, newbornNoWait, WAIT_DAYS, NEWBORN_DAYS, MAX_NEW } from './waiti
 import { planHtml, sourceText } from './record.js';
 import { S, $, full, superAdmin } from './state.js';
 import { icon } from './ui.js';
+import { payerCheckLine } from './flags.js';
 import { run, toast, loadTodo, runBg, sameSlipMsg, kv, collectedNow, twoStep } from './shell.js';
 import { renderTodo, swipe, updateTitle, todoView } from './todo.js';
 import { callsView } from './calls.js';
@@ -180,6 +181,7 @@ export function payCard(x, i) {
     ${checkingNow(x) ? `<p class="msg chk" data-chk="${esc(x.no)}">${esc(claimNow(x).line)}</p>` : ''}
     ${heldNow(x) ? `<p class="msg warn stop">Held: it may be the same money as ${esc(heldNow(x).join(', '))}. Decide on the Doubles page first.</p>` : ''}
     ${robotPayHtml(x)}
+    ${payerCheckLine(x.payerCheck)}
     ${x.file ? `<div class="readout" id="ro${i}">${x.read ? readoutHtml(x) : `<button class="btn alt" type="button" data-readproof="${i}">Read the proof</button>`}</div>` : ''}
     ${x.plan ? `${planHtml(x.plan, S.soc.levy, (S.callList || []).filter((c) => c.open === false).map((c) => c.id))}${x.recordedBy ? `<p class="psrc">${esc(sourceText(x))}${x.bankRef ? ` · Name on the bank: ${esc(x.bankRef)}` : ''}</p>` : ''}` : x.checks ? `<div class="msg warn">${esc(x.checks)}</div>` : ''}
     ${fixOpen(x, i)}${fixAmount(x, i)}

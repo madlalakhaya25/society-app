@@ -7,6 +7,7 @@ import * as rules from './rules.js';
 import * as ledger from './ledger.js';
 import { applyIfDue } from './guard.js';
 import { certsDue, certFilePaths, certFilesDeleted } from './checks.js';
+import { syncFlags } from './adminflags.js';
 
 const dayKey = (now) => new Date(now + 2 * 3600e3).toISOString().slice(0, 10); // South African date
 
@@ -44,6 +45,8 @@ export async function dailyCheck(now = Date.now()) {
  */
 async function nightlyExtras(sid, society, now) {
   try { await applyIfDue(sid, now); } catch (e) { console.error('daily: change', sid, e && e.message); }
+  // 2.26.0: the robot works out the fraud flags every night too, so a new one is counted on the day it appears ("This week").
+  try { await syncFlags(sid, now); } catch (e) { console.error('daily: flags', sid, e && e.message); }
   if (!(Number(society.certMonths) > 0)) return;
   try {
     const paid = (await env.db.collection(`societies/${sid}/requests`).where('status', '==', 'paid').limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data());

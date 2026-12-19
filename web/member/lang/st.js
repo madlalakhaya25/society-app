@@ -632,4 +632,11 @@ export default {
   "Stay as {bp}": "Lula u le {bp}",
   "Your secret code was changed, so this phone was signed out. Please sign in with your new secret code.": "Khoutu ea hao ea lekunutu e fetotsoe, kahoo mohala ona o ntšitsoe. Ka kopo kena ka khoutu ea hao e ncha ea lekunutu.",
   "Your sign-in on this phone has ended. Please sign in again.": "Ho kena ha hao mohaleng ona ho felile. Ka kopo kena hape.",
+  // 2.26.0: Home, the days left to pay and paid on time in a row (drafts: the translator checks them).
+  "You have until {date} for the late {name}.": "O na le nako ho fihlela {date} bakeng sa lefu la {name}.",
+  "R{amount} for the late {name} is due today ({date}).": "R{amount} bakeng sa lefu la {name} e lokela ho patalwa kajeno ({date}).",
+  "R{amount} for the late {name} is due in 1 day ({date}).": "R{amount} bakeng sa lefu la {name} e lokela ho patalwa ka letsatsi le 1 ({date}).",
+  "R{amount} for the late {name} is due in {n} days ({date}).": "R{amount} bakeng sa lefu la {name} e lokela ho patalwa ka matsatsi a {n} ({date}).",
+  "{n} in a row paid on time. Thank you!": "O patetse ka nako makhetlo a {n} ka tatellano. Re a leboha!",
+  "Your last contribution was paid on time. Thank you!": "Monehelo oa hao oa ho qetela o patetsoe ka nako. Re a leboha!",
 };

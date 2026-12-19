@@ -109,8 +109,10 @@ export async function loadTodo() {
 const EXTRA_MS = 2 * 60e3;
 export async function loadExtras(force) {
   if (!force && S.extra && Date.now() - S.extra.at < EXTRA_MS) return S.extra;
-  const [alerts, dups] = await Promise.all([full() ? run('adminAlerts', {}, false).catch(() => null) : null, run('adminDuplicates', {}, false).catch(() => null)]);
-  S.extra = { alerts, dups, at: Date.now() };
+  // 2.26.0: Remind today, extra time, payer links and flags (adminTodoMore, full admins), in one call.
+  const [alerts, dups, more] = await Promise.all([full() ? run('adminAlerts', {}, false).catch(() => null) : null, run('adminDuplicates', {}, false).catch(() => null),
+    full() ? run('adminTodoMore', {}, false).catch(() => null) : null]);
+  S.extra = { alerts, dups, more, at: Date.now() };
   updateTitle();
   return S.extra;
 }

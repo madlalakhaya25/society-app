@@ -19,6 +19,10 @@ export * from './admindoubles.js';
 export * from './adminmembers.js';
 export * from './adminsuper.js';
 export * from './adminrobot.js';
+export * from './adminpayers.js';
+export * from './adminflags.js';
+export * from './adminextra.js';
+export * from './adminweek.js';
 export { adminConfirmChange, adminStopChange } from './guard.js';
 
 /* ---------------- sign-in and admin management ---------------- */

@@ -78,6 +78,9 @@ const FORBIDDEN = [
   'adminDepositAdd', 'adminOtherAdd', 'adminSaveProofFacts', 'adminDoubleKeep', 'adminDoubleProof', 'adminCloseCall',
   // one admin, one decision (2.6.0): never takes, takes over or gives back a claim on a payment
   'adminChecking',
+  // 2.26.0: it may read the payer register and suggest a link, never decide one, change the register or run the backfill; flags,
+  // extra time (a rule change with two full admins), the To do lists and This week are people's work
+  'adminPayerDecide', 'adminPayerSave', 'adminPayerBackfill', 'adminFlags', 'adminFlagReview', 'adminExtraTime', 'adminSetExtraTime', 'adminTodoMore', 'adminThisWeek',
   // members, families and support requests
   'adminMember', 'adminAddMember', 'adminFamily', 'adminAllowFamily', 'adminDecideApproval', 'adminUpdateRequest', 'adminReportDeath', 'adminRegExtend',
   // admins and settings
@@ -99,7 +102,7 @@ test('the robot is refused every action it may never do, before the action runs'
 });
 
 test('the robot may read, record from the statement, add a proof, look up what is owed, run the money check and leave suggestions; nothing else', () => {
-  assert.deepStrictEqual([...robot.ROBOT_ACTIONS].sort(), ['adminDeposits', 'adminMarkSeen', 'adminMoneyFigures', 'adminOwed', 'adminPaymentProof', 'adminRecordFromStatement',
+  assert.deepStrictEqual([...robot.ROBOT_ACTIONS].sort(), ['adminDeposits', 'adminMarkSeen', 'adminMoneyFigures', 'adminOwed', 'adminPayerSuggest', 'adminPayers', 'adminPaymentProof', 'adminRecordFromStatement',
     'adminRobotDoubleNote', 'adminRobotQueue', 'adminRobotSuggest', 'adminRobotSuggestUndo', 'adminRoster', 'adminSettleLines']);
   assert.ok(robot.robotMay('read'));
 });

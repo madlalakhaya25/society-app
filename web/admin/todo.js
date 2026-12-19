@@ -11,12 +11,16 @@ import { db, collection, query, where, orderBy, limit, getDocs } from './backend
 import { findView } from './members.js';
 import { copiesHtml, copiesWire } from './copies.js';
 import { icon } from './ui.js';
+import { moreHtml, moreWire } from './todomore.js';
+
+/** 2.26.0: the To do lists drawn by todomore.js (Remind today, Extra time, Payer links, Flags). */
+const MORE_TABS = ['remind', 'extra', 'payerlinks', 'flags'];
 
 /* ---------- to do ---------- */
-const ICON = { payments: 'i-pay', approvals: 'i-family', requests: 'i-candle', phone: 'i-chat', codes: 'i-chat', credits: 'i-coins', doubles: 'i-dups', copies: 'i-coins', onward: 'i-receipt' };
+const ICON = { payments: 'i-pay', approvals: 'i-family', requests: 'i-candle', phone: 'i-chat', remind: 'i-bell', codes: 'i-chat', credits: 'i-coins', extra: 'i-cal', doubles: 'i-dups', copies: 'i-coins', payerlinks: 'i-bank', flags: 'i-search', onward: 'i-receipt' };
 const LISTS = TODO_ROWS.map((r) => r[0]);
 /** The rows as this admin sees them (money rows only for full admins). */
-export const rowsNow = () => todoRows(S.todo, S.extra, full());
+export const rowsNow = () => todoRows(S.todo, S.extra, full(), String((S.me && S.me.email) || '').toLowerCase());
 /**
  * To do. With no list: the rows of work (the first screen). With a list (payments, approvals, requests, codes, credits, doubles,
  * copies, onward): that list, then a button to the next one. An old list name (notseen, before 2.11.2) opens the rows.
@@ -29,7 +33,7 @@ export async function todoView(tab) {
   view(`<section>${back()}<h1>${esc(label)}</h1>
     <div id="thanksbox" aria-live="polite"></div><div id="todolist">${loading()}</div><div id="todonext"></div></section>`);
   S.cur = 'todo';
-  const extras = ['doubles', 'onward'].includes(S.tab);
+  const extras = ['doubles', 'onward', ...MORE_TABS].includes(S.tab);
   await Promise.all([loadTodo(), extras ? loadExtras() : null, S.tab === 'requests' ? loadFinished() : null]).catch((e) => toast(e.message, 'err'));
   renderTodo();
 }
@@ -66,6 +70,7 @@ export function renderTodo() {
   if (S.tab === 'doubles') { box.classList.remove('splitmode'); box.innerHTML = doublesHtml(); return; }
   if (S.tab === 'copies') { box.classList.remove('splitmode'); box.innerHTML = copiesHtml(S.todo.copies || []); copiesWire(box); return; }
   if (S.tab === 'onward') { box.innerHTML = onwardHtml((S.extra && S.extra.alerts) || {}) || empty(); return; }
+  if (MORE_TABS.includes(S.tab)) { box.classList.remove('splitmode'); box.innerHTML = moreHtml(S.tab); moreWire(box, S.tab); return; } // 2.26.0 (todomore.js)
   const list = S.todo[S.tab] || [];
   if (S.tab === 'requests') { box.classList.remove('splitmode'); box.innerHTML = supportHtml(list); wireFolds(box); return; }
   // A code just made stays on the list (with its WhatsApp button) even when no request is left open: it still has to be sent.

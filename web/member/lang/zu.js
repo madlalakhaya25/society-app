@@ -632,4 +632,11 @@ export default {
   "Stay as {bp}": "Hlala ungu-{bp}",
   "Your secret code was changed, so this phone was signed out. Please sign in with your new secret code.": "Ikhodi yakho eyimfihlo ishintshiwe, ngakho le foni ikhishiwe. Sicela ungene ngekhodi yakho entsha eyimfihlo.",
   "Your sign-in on this phone has ended. Please sign in again.": "Ukungena kwakho kule foni kuphelile. Sicela ungene futhi.",
+  // 2.26.0: Home, the days left to pay and paid on time in a row (drafts: the translator checks them).
+  "You have until {date} for the late {name}.": "Unesikhathi kuze kube ngu-{date} sokukhokhela ukushona kuka-{name}.",
+  "R{amount} for the late {name} is due today ({date}).": "U-R{amount} wokushona kuka-{name} kufanele ukhokhwe namuhla ({date}).",
+  "R{amount} for the late {name} is due in 1 day ({date}).": "U-R{amount} wokushona kuka-{name} kufanele ukhokhwe ngosuku olu-1 ({date}).",
+  "R{amount} for the late {name} is due in {n} days ({date}).": "U-R{amount} wokushona kuka-{name} kufanele ukhokhwe ezinsukwini ezingu-{n} ({date}).",
+  "{n} in a row paid on time. Thank you!": "Ukhokhe ngesikhathi izikhathi ezingu-{n} zilandelana. Siyabonga!",
+  "Your last contribution was paid on time. Thank you!": "Umnikelo wakho wokugcina ukhokhwe ngesikhathi. Siyabonga!",
 };

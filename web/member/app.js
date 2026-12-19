@@ -11,6 +11,7 @@ import { listNameParts, nameCase } from './names.js';
 import { waitOn, waitFor, waitStop, mainEntry, WAIT_DAYS } from './waiting.js';
 import { meTrouble, linkPlan, outReason } from './saved.js';
 import { holdState } from './holdtext.js';
+import { dueFor, countdown, onTimeStreak } from './streak.js';
 // An amount for a sentence that already says "R{amount}": "1 500" (the same format as everywhere, rand in fmt.js).
 const num = (n) => rand(n).replace('R', '');
 
@@ -146,12 +147,18 @@ let ACCT = null; // { calls, payments } for the signed-in member
 const msOf = (v) => (v && v.toMillis ? v.toMillis() : v && v.$date ? Date.parse(v.$date) || 0 : v ? Date.parse(v) || 0 : 0);
 // The due time a contribution had when it opened decides who owes it (firstDue when it was given more time later, 2.16.0).
 const joinedInTime = (c) => { const due = msOf(c.firstDue || c.due), j = msOf(ME && ME.joinedAt); return !due || !j || j < due; };
+// 2.26.0: the closed contributions, read once per visit (they do not change), for "paid on time in a row" (streak.js).
+let CLOSED = null;
 async function loadAcct() {
-  const [calls, mine] = await Promise.all([
+  const [calls, mine, closed] = await Promise.all([
     getDocs(query(collection(db, `societies/${SID}/calls`), where('open', '==', true))),
     getDocs(query(collection(db, `societies/${SID}/payments`), where('bp', '==', ME.bp))),
+    CLOSED && CLOSED.sid === SID ? CLOSED : getDocs(query(collection(db, `societies/${SID}/calls`), where('open', '==', false)))
+      .then((r) => ({ sid: SID, list: r.docs.map((d) => ({ id: d.id, ...d.data() })) }), () => ({ sid: SID, list: [] })),
   ]);
-  ACCT = { calls: keptOwing().concat(calls.docs.map((d) => ({ id: d.id, ...d.data() })).filter((c) => !(ME.arrears || {})[c.id] && joinedInTime(c))), payments: mine.docs.map((d) => d.data()) };
+  CLOSED = closed;
+  const open = calls.docs.map((d) => ({ id: d.id, ...d.data() }));
+  ACCT = { calls: keptOwing().concat(open.filter((c) => !(ME.arrears || {})[c.id] && joinedInTime(c))), allCalls: open.concat(closed.list), payments: mine.docs.map((d) => d.data()) };
   return ACCT;
 }
 /** Contributions that were closed while this member still owed them, kept owing by the admins: shown and paid like open ones, first. */
@@ -254,7 +261,7 @@ function owedNow(pending) {
   }
   ACCT.calls.slice().sort((a, b) => (ms(a.openedAt) - ms(b.openedAt)) || String(a.id).localeCompare(String(b.id))).forEach((c) => {
     const full = Number(c.amount || SOC.levy);
-    if (!(ME.calls || {})[c.id] && !pending.has(c.id) && ME.status === 'active') out.push({ no: c.id, person: c.person || '', amount: full - partOf(c.id), full, part: partOf(c.id), due: c.due });
+    if (!(ME.calls || {})[c.id] && !pending.has(c.id) && ME.status === 'active') out.push({ no: c.id, person: c.person || '', amount: full - partOf(c.id), full, part: partOf(c.id), due: dueFor(ME, c, msOf) || c.due }); // 2.26.0: with extra time, the member's own time
   });
   return out;
 }
@@ -296,6 +303,25 @@ function holdLine(payments) {
     : t('Thank you for paying. Your family’s support is back from {date}. There is a 72-hour gap after a payment reaches us. A death before then cannot be supported.', { date: shortDay(h.from) });
 }
 /**
+ * 2.26.0 (streak.js): the days left to pay the contribution due first, or the extra time an admin gave. '' when nothing is due
+ * ahead (everything owed is past its time: the card already says "was due").
+ */
+function countdownLine(s) {
+  const c = countdown(ME, s.owed, ACCT.calls, msOf);
+  if (!c) return '';
+  const name = mask(c.person) || c.id;
+  if (c.kind === 'extra') return t('You have until {date} for the late {name}.', { date: shortDay(c.until), name });
+  if (c.n === 0) return t('R{amount} for the late {name} is due today ({date}).', { amount: num(c.amount), name, date: shortDay(c.due) });
+  if (c.n === 1) return t('R{amount} for the late {name} is due in 1 day ({date}).', { amount: num(c.amount), name, date: shortDay(c.due) });
+  return t('R{amount} for the late {name} is due in {n} days ({date}).', { amount: num(c.amount), name, n: c.n, date: shortDay(c.due) });
+}
+/** 2.26.0 (streak.js): "4 in a row paid on time." when everything is paid; '' when the last one was not on time. */
+function streakLine() {
+  const n = onTimeStreak(ME, ACCT.allCalls || [], ACCT.payments, msOf);
+  if (n >= 2) return t('{n} in a row paid on time. Thank you!', { n });
+  return n === 1 ? t('Your last contribution was paid on time. Thank you!') : '';
+}
+/**
  * The one status card at the top of Home (2.11.0). It replaces the Pay-now box, the "Contributions: N to pay" row, the number on
  * the Pay tile and the Pay-ahead box. It always tells the truth about the waiting list, a paused membership, support on hold and
  * when support starts, and says a sent payment arrived (so it is not sent again).
@@ -315,7 +341,7 @@ function homeCard(s) {
       return `<div class="ln"><b>${esc(rand(o.amount))}</b><span>${esc(what + when + part)}</span></div>`;
     }).join('');
     // Why it matters, in this member's case: paused, on hold, support not started yet, or keep support on.
-    const why = [pausedTxt, holdTxt].filter(Boolean);
+    const why = [countdownLine(s), pausedTxt, holdTxt].filter(Boolean);
     if (!why.length) why.push(s.fee && !s.paid ? t('Support starts when an admin confirms your registration fee.') : t('Pay by the date so your family’s support stays on.'));
     return `<div class="owecard" id="owecard"><p class="big">${esc(t('You owe R{amount}', { amount: num(s.total) }))}</p>${lines}`
       + `<button class="btn" type="button" data-go="pay">${esc(t('Pay R{amount} now', { amount: num(s.total) }))}</button>`
@@ -327,7 +353,8 @@ function homeCard(s) {
   if (s.fee && !s.paid) need.push(s.pending.has('REG') ? 'wait for your registration fee to be checked' : 'pay the registration fee');
   if (!s.live) need.push('register your family list');
   if (need.length) return `<div class="st todo">${esc(t('To be fully active: {things}.', { things: need.map((x) => t(x)).join(' ' + t('and') + ' ') }))}${extra}</div>`;
-  return `<div class="okcard" id="okcard"><p class="big">${icon('check')}<span>${esc(t('All paid. Your family is supported.'))}</span></p>${payLine ? `<p>${payLine}</p>` : ''}${ahead ? `<p>${esc(ahead)}</p>` : ''}</div>`;
+  const streak = streakLine();
+  return `<div class="okcard" id="okcard"><p class="big">${icon('check')}<span>${esc(t('All paid. Your family is supported.'))}</span></p>${streak ? `<p>${esc(streak)}</p>` : ''}${payLine ? `<p>${payLine}</p>` : ''}${ahead ? `<p>${esc(ahead)}</p>` : ''}</div>`;
 }
 /**
  * This member's own requests as memberRequests sent them (only theirs, only safe fields), kept for 2 minutes so Home does not ask

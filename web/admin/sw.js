@@ -1,7 +1,7 @@
 // Keeps the app opening when the phone is offline or on poor data. Always asks the network first,
 // so a new version of the site shows at once; the saved copy is only used when the network fails.
-const V = 'v47';
-const SHELL = ['./', 'index.html', 'app.js', 'state.js', 'shell.js', 'todo.js', 'todoitems.js', 'members.js', 'moneycheck.js', 'calls.js', 'more.js', 'pictures.js', 'reconcile.js', 'cards.js', 'proofread.js', 'slipfacts.js', 'slipmeta.js', 'robotread.js', 'copies.js', 'doubles.js', 'names.js', 'waiting.js', 'familymsg.js', 'payouts.js', 'parts.js', 'alerts.js', 'adminnav.js', 'super.js', 'holds.js', 'claim.js', 'style.css', 'theme.css', 'ui.js', 'format.js', 'fmt.js', 'record.js', 'plan.js', 'money.js', 'backend.js', 'config.js', 'logo.jpg'];
+const V = 'v48';
+const SHELL = ['./', 'index.html', 'app.js', 'state.js', 'shell.js', 'todo.js', 'todoitems.js', 'members.js', 'moneycheck.js', 'calls.js', 'more.js', 'pictures.js', 'reconcile.js', 'cards.js', 'proofread.js', 'slipfacts.js', 'slipmeta.js', 'robotread.js', 'copies.js', 'doubles.js', 'names.js', 'waiting.js', 'familymsg.js', 'payouts.js', 'parts.js', 'alerts.js', 'adminnav.js', 'super.js', 'holds.js', 'claim.js', 'flags.js', 'todomore.js', 'payers.js', 'week.js', 'style.css', 'theme.css', 'ui.js', 'format.js', 'fmt.js', 'record.js', 'plan.js', 'money.js', 'backend.js', 'config.js', 'logo.jpg'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(V).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 // A new version clears the old saved copies, but never a proof just shared into the app ('shared'): it is often
 // installed by the very page load that the share opened, before the page has taken the proof.
