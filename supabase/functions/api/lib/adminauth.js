@@ -28,7 +28,8 @@ export async function asAdmin(req, sid, { full = false, popia = true, robot = fa
   if (!a.exists || !['full', 'limited'].includes(a.data().role)) throw new HttpsError('permission-denied', 'You are not an admin for this society.');
   // A PIN session is only good while the admin's PIN version is the one it was signed with (a new PIN signs out every phone).
   if (t.via === 'pin' && (Number(t.pv) || 0) !== (Number(a.data().pv) || 0)) throw new HttpsError('unauthenticated', 'Your PIN was changed. Please sign in again.');
-  const admin = { email, name: a.data().name || email, role: a.data().role, popia: a.data().popia || null, super: a.data().role === 'full' && a.data().super === true };
+  // bp (2.29.0): the admin's own BP number when they are also a member (set by the owner). They never confirm or approve for it.
+  const admin = { email, name: a.data().name || email, role: a.data().role, popia: a.data().popia || null, super: a.data().role === 'full' && a.data().super === true, bp: a.data().bp || '', signedIn: t.via === 'pin' ? 'pin' : 'google' };
   const society = s.data() || {};
   if (full && admin.role !== 'full') throw new HttpsError('permission-denied', 'Only full admins can do this.');
   if (popia && !(admin.popia && admin.popia.version === (society.popiaVersion || '1'))) fail('POPIA');
@@ -49,7 +50,17 @@ async function asRobot(sid, { robot, popia }) {
   if (!boss) throw new HttpsError('permission-denied', 'Claude (the robot) works only for a super admin, and this society has none.');
   const society = s.data() || {};
   if (popia && !(boss.popia && boss.popia.version === (society.popiaVersion || '1'))) fail('POPIA');
-  return { admin: { email: String(boss.email).toLowerCase(), via: ROBOT_EMAIL, name: robotName(boss.name), role: 'robot', robot: true, forEmail: String(boss.email).toLowerCase(), popia: boss.popia || null, super: false }, society };
+  return { admin: { email: String(boss.email).toLowerCase(), via: ROBOT_EMAIL, name: robotName(boss.name), role: 'robot', robot: true, forEmail: String(boss.email).toLowerCase(), popia: boss.popia || null, super: false, bp: boss.bp || '' }, society };
+}
+
+/**
+ * 2.29.0: an admin who is also a member is linked to their own BP number (admin.bp, set by the owner on More > Admins). They never
+ * confirm or approve anything for it: their own payments, support requests, payouts, credit, family changes, cellphone changes or
+ * extra time. Refuses with a plain message; does nothing when the BP number is someone else's.
+ */
+export function notOwnBp(admin, bp, what = 'this') {
+  const mine = String((admin && admin.bp) || '').toUpperCase(), it = String(bp || '').toUpperCase();
+  if (mine && it && mine === it) fail(`${it} is your own membership, so you cannot confirm or approve ${what}. A different admin must do it.`);
 }
 
 /** Write an entry to the activity log (inside a transaction when one is given). */

@@ -6,7 +6,7 @@ import * as rules from './rules.js';
 import { FieldValue } from './store.js';
 import { onCall, HttpsError, fail, db, env } from './core.js';
 import * as ledger from './ledger.js';
-import { asAdmin, REQUEST_STATUSES, nextNo, withMember, log } from './adminauth.js';
+import { asAdmin, REQUEST_STATUSES, withMember, log, notOwnBp } from './adminauth.js';
 import { idAge, idBorn, ageNote, addedShortlyBefore, renamedShortlyBefore, listedElsewhere } from './checks.js';
 import * as waiting from './waiting.js';
 import { idKey } from './adminmembers.js';
@@ -22,11 +22,18 @@ export const approvedBefore = (r) => !!(r && (r.approvedAt || r.callId));
 /** The society as the checks see it for this request: without the start of the waiting period when it was approved before. */
 export const reviewSociety = (society, r) => (approvedBefore(r) ? { ...society, waitFrom: null } : society);
 
-/** The same ID number or death certificate number on another claim that was not rejected: never approved twice. */
-async function claimClashes(sid, no, f) {
+/**
+ * The same ID number or death certificate number on another claim that was not rejected: never approved twice.
+ * 2.29.0: the ID number is kept as a hash with a server secret (idPep, the same as a member's own ID: adminmembers.idKey); requests
+ * approved before keep their older hash (idHash, `${sid}|id`). Both are compared: oldHash is this ID's older hash, worked out only
+ * to compare and never saved.
+ */
+async function claimClashes(sid, no, f, oldHash = '') {
   const col = db().collection(`societies/${sid}/requests`);
   const live = (q) => q.docs.map((d) => d.data()).find((x) => x.no !== no && x.status !== 'rejected');
-  const byId = live(await col.where('idHash', '==', f.idHash).limit(ledger.LEDGER_MAX).get());
+  const byPep = f.idPep ? live(await col.where('idPep', '==', f.idPep).limit(ledger.LEDGER_MAX).get()) : null;
+  const old = f.idHash || oldHash;
+  const byId = byPep || (old ? live(await col.where('idHash', '==', old).limit(ledger.LEDGER_MAX).get()) : null);
   if (byId) fail(`This ID number was already used on ${byId.no} (${byId.bp}). Check before approving.`);
   const byCert = live(await col.where('certNo', '==', f.certNo).limit(ledger.LEDGER_MAX).get());
   if (byCert) fail(`This death certificate number was already used on ${byCert.no} (${byCert.bp}). Check before approving.`);
@@ -76,6 +83,37 @@ async function holdForName(sid, no, old, admin, k) {
   return { ok: true, held: true, text: `${nameHold.why} The request is now on a name hold: it cannot be approved. Phone the family.` };
 }
 
+/**
+ * 2.29.0: the final approval, in one transaction. The request must still be as it was read (two admins approving at the same moment:
+ * the second is told it was already approved), and one request opens one contribution, ever: a request that had one before (it was
+ * set back to Disputed or Pending, then approved again) keeps it, and a record tied to the request (private/calls/requests/{no},
+ * created only once) makes sure no second one is opened. Returns { callId, isNew }.
+ */
+export async function approveOnce(sid, no, old, upd, society, admin, now = Date.now()) {
+  const rRef = db().doc(`societies/${sid}/requests/${no}`);
+  const lockRef = db().doc(`societies/${sid}/private/calls/requests/${no}`);
+  const ctrRef = db().doc(`societies/${sid}/private/counters`);
+  return db().runTransaction(async (tx) => {
+    const r = await tx.get(rRef), lock = await tx.get(lockRef), ctr = await tx.get(ctrRef);
+    const cur = r.data();
+    if (!cur) fail('Request not found.');
+    if (cur.status === 'approved') fail(`${no} was already approved by another admin. Open it again.`);
+    if (cur.status !== old.status) fail(`${no} was changed by another admin meanwhile. Open it again.`);
+    let callId = cur.callId || (lock.exists && lock.data().callId) || '', isNew = false;
+    if (!callId) {
+      const n = Number((ctr.data() || {}).nextCall || 0) + 1;
+      callId = 'L-' + String(n).padStart(4, '0');
+      tx.set(ctrRef, { nextCall: n }, { merge: true });
+      tx.create(lockRef, { callId, requestNo: no, at: new Date(now) });
+      tx.create(db().doc(`societies/${sid}/calls/${callId}`), { id: callId, open: true, person: upd.certName, requestNo: no, amount: Number(society.levy || 0),
+        bp: old.bp, member: old.member, dateOfDeath: old.dateOfDeath, openedAt: new Date(now), due: new Date(now + rules.PAY_MS), openedBy: admin.name }); // members have rules.PAY_DAYS days to pay
+      isNew = true;
+    }
+    tx.update(rRef, { ...upd, callId });
+    return { callId, isNew };
+  });
+}
+
 export const adminUpdateRequest = onCall(async (req) => {
   const { sid, no, status, phoned, idNumber, note, certNo, sameChecked, reason } = req.data || {};
   const { admin, society } = await asAdmin(req, sid);
@@ -93,14 +131,16 @@ export const adminUpdateRequest = onCall(async (req) => {
   // a name hold: never approved as it is, and rejected for the names only by two full admins (adminNameHold).
   if (old.status === 'rejected' && old.rejectedFor === rules.NAME_MISMATCH && status !== 'rejected') fail('Two full admins agreed the names do not match, so this request stays as it is. The member can report the death again with the right certificate.');
   if (old.nameHold && old.status !== 'rejected' && (status === 'approved' || status === 'rejected')) fail(heldWords(old.nameHold));
-  if (status !== old.status && ['approved', 'paid', 'rejected', 'disputed'].includes(status) && admin.role !== 'full') {
-    throw new HttpsError('permission-denied', 'Only full admins can approve, pay, reject or dispute a request.');
+  // 2.29.0: a limited admin changes no status at all (before, they could set an approved request back to pending).
+  if (status !== old.status && admin.role !== 'full') {
+    throw new HttpsError('permission-denied', 'Only full admins can approve, pay, reject or dispute a request, or set it back.');
   }
   const upd = { updatedAt: FieldValue.serverTimestamp() };
   if (note) upd.notes = FieldValue.arrayUnion(`${admin.name}: ${String(note).slice(0, 300)}`);
   if (phoned === true) upd.phoned = true;
-  let callId = null;
+  let callId = null, newCall = false, saved = false;
   if (status === 'approved' && old.status !== 'approved') {
+    notOwnBp(admin, old.bp, 'its support request'); // 2.29.0
     if (society.supportOpen === false) fail('Support is not open yet.');
     if (!(phoned === true || old.phoned)) fail('Phone the member first, then tick "I phoned".');
     // The checks again, as they are now (2.7.0): a hard stop is never approved; any other ✗ needs a second full admin.
@@ -122,8 +162,8 @@ export const adminUpdateRequest = onCall(async (req) => {
       // The name check again on the names the first admin typed: a first approval from before 2.17.0 may hold names that differ.
       const k = rules.certNameCheck(old.person, firstCert(first));
       if (!k.fits) return holdForName(sid, no, old, admin, k);
-      fields = { idHash: first.idHash, idLast4: first.idLast4, certName: first.certName, certSurname: first.certSurname ?? k.certSurname, certNames: first.certNames ?? k.certNames, certNo: first.certNo, nameMatched: true, extra: first.extra || [] };
-      await claimClashes(sid, no, fields);
+      fields = { ...(first.idPep ? { idPep: first.idPep } : {}), ...(first.idHash ? { idHash: first.idHash } : {}), idLast4: first.idLast4, certName: first.certName, certSurname: first.certSurname ?? k.certSurname, certNames: first.certNames ?? k.certNames, certNo: first.certNo, nameMatched: true, extra: first.extra || [] };
+      await claimClashes(sid, no, fields); // requests from before 2.29.0 were compared at the first approval
     } else {
       const id = String(idNumber || '').replace(/\D/g, '');
       if (!rules.saIdOk(id)) fail('Type the 13-digit ID number from the death certificate.');
@@ -151,8 +191,9 @@ export const adminUpdateRequest = onCall(async (req) => {
       for (const m of alive) more.push(`This ID number is ${m.bp}'s own (main member ${m.name} ${m.surname})`);
       const extra = more.filter(Boolean);
       if (extra.length && sameChecked !== true) fail(`${extra.join('. ')}. Check with the member, then tick "I checked with the member" and approve again.`);
-      fields = { idHash: await codes.digestHex('SHA-256', `${sid}|${id}`), idLast4: id.slice(-4), certName: cert.line, certSurname: cert.surname, certNames: cert.names, certNo: certNumber, nameMatched: true, extra };
-      await claimClashes(sid, no, fields);
+      // 2.29.0: kept only with a server secret (idPep); the older hash is worked out to compare with requests from before, not kept.
+      fields = { idPep: key, idLast4: id.slice(-4), certName: cert.line, certSurname: cert.surname, certNames: cert.names, certNo: certNumber, nameMatched: true, extra };
+      await claimClashes(sid, no, fields, await codes.digestHex('SHA-256', `${sid}|${id}`));
       // Every ✗ as it is now: the report's own checks, the same certificate file on another claim, and the checks above.
       const warns = await claimWarnings(sid, old, person, review);
       warns.push(...extra.filter((x) => !warns.includes(x)));
@@ -170,20 +211,17 @@ export const adminUpdateRequest = onCall(async (req) => {
     if (rules.replacedCert(old, admin.email)) fail('You replaced the death certificate on this request. A different full admin must give the final approval.');
     if (old.nameCleared && rules.sameAdmin(old.nameCleared.byEmail, admin.email)) fail('You cleared the name hold on this request. A different full admin must give the final approval.');
     if (fields.extra.length) upd.checks = [old.checks || '', ...fields.extra].filter(Boolean).join('; ');
-    Object.assign(upd, { status: 'approved', idHash: fields.idHash, idLast4: fields.idLast4, certName: fields.certName, certSurname: fields.certSurname, certNames: fields.certNames, certNo: fields.certNo, nameMatched: fields.nameMatched,
+    Object.assign(upd, { status: 'approved', ...(fields.idPep ? { idPep: fields.idPep } : {}), ...(fields.idHash ? { idHash: fields.idHash } : {}), idLast4: fields.idLast4, certName: fields.certName, certSurname: fields.certSurname, certNames: fields.certNames, certNo: fields.certNo, nameMatched: fields.nameMatched,
       approvedBy: admin.name, approvedByEmail: admin.email, approvedAt: FieldValue.serverTimestamp(), ...(first ? { secondApprovalBy: admin.name } : {}) });
-    const cert = fields.certName;
-    callId = await nextNo(sid, 'nextCall', 'L-');
-    const now = Date.now();
-    await db().doc(`societies/${sid}/calls/${callId}`).set({ id: callId, open: true, person: cert, requestNo: no, amount: Number(society.levy || 0),
-      bp: old.bp, member: old.member, dateOfDeath: old.dateOfDeath, openedAt: new Date(now), due: new Date(now + rules.PAY_MS), openedBy: admin.name }); // members have rules.PAY_DAYS days to pay
-    upd.callId = callId;
+    // 2.29.0: approved in one transaction, and one request opens one contribution, ever (approveOnce).
+    ({ callId, isNew: newCall } = await approveOnce(sid, no, old, upd, society, admin));
+    saved = true;
   } else if (status === 'paid' && old.status !== 'paid') {
     fail('Use "Pay the family" on this request: every approver must approve the payout first.');
   } else if (status !== old.status) {
     upd.status = status;
   }
-  await rRef.update(upd);
+  if (!saved) await rRef.update(upd);
   if (status === 'approved' && old.status !== 'approved') {
     await withMember(sid, old.bp, async (m) => {
       if (old.personId === 'main') m.mainDeceasedAt = old.dateOfDeath;
@@ -194,8 +232,8 @@ export const adminUpdateRequest = onCall(async (req) => {
       });
     });
   }
-  const usedCredit = callId ? await applyCredit(sid, callId, Number(society.levy || 0), society) : 0;
-  await log(sid, admin, 'Support request ' + (upd.status || 'note'), `${no} ${old.bp} ${old.person}${callId ? ' · call ' + callId + ' opened' : ''}${usedCredit ? ` · credit used for ${usedCredit} members` : ''}`);
+  const usedCredit = newCall ? await applyCredit(sid, callId, Number(society.levy || 0), society) : 0;
+  await log(sid, admin, 'Support request ' + (upd.status || 'note'), `${no} ${old.bp} ${old.person}${callId ? (newCall ? ' · call ' + callId + ' opened' : ' · its contribution ' + callId + ' (opened before) is kept; no new one') : ''}${usedCredit ? ` · credit used for ${usedCredit} members` : ''}`);
   return { ok: true, callId };
 });
 

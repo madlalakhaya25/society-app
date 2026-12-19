@@ -9,7 +9,7 @@ import { onCall, fail, db, HttpsError } from './core.js';
 import * as rules from './rules.js';
 import * as ledger from './ledger.js';
 import * as codes from './codes.js';
-import { asAdmin, log, withMember } from './adminauth.js';
+import { asAdmin, log, withMember, notOwnBp } from './adminauth.js';
 import { askBlock, giveBlock, extraRecord, extraSettings, askId, extraUntil, EXTRA_DAYS_CAP } from './extratime.js';
 
 const clean = (v, n) => String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
@@ -65,6 +65,7 @@ export const adminExtraTime = onCall(async (req) => {
       });
       return { ok: true, status: 'refused' };
     }
+    notOwnBp(admin, a0.bp, 'extra time for it'); // 2.29.0
     const call = (await db().doc(`societies/${sid}/calls/${a0.callId}`).get()).data();
     const rec = await withMember(sid, a0.bp, async (m, tx) => {
       const a = (await tx.get(ref)).data();

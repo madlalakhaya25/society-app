@@ -4,7 +4,7 @@
 import { esc, R, first, nameCase } from './format.js';
 import { S, full, $, sp } from './state.js';
 import { view, back, busy, loadTodo, loadExtras, toast, empty, run, paintNavBadge, loading } from './shell.js';
-import { dblList, loadThumbs, autoReadProofs, payCard, codeCard, creditCard, reqCard, doneReqCard, phoneCard, askSure, addThanks, checkingNow, appCard, checkingMarks, closeLightbox, claimFor, releaseClaim, claimNow, paintClaims, beating, beatStart, beatStop, confirmBlocked } from './todoitems.js';
+import { dblList, loadThumbs, autoReadProofs, payCard, codeCard, creditCard, cellCard, reqCard, doneReqCard, phoneCard, askSure, addThanks, checkingNow, appCard, checkingMarks, closeLightbox, claimFor, releaseClaim, claimNow, paintClaims, beating, beatStart, beatStop, confirmBlocked } from './todoitems.js';
 import { guardHtml, wireGuard, reloadSociety, sameHtml, onwardHtml, listedHtml, twiceHtml, certsNote } from './alerts.js';
 import { todoRows, waitingCount, nextList, FIN_LISTS, TODO_ROWS, requestGroups } from './adminnav.js';
 import { db, collection, query, where, orderBy, limit, getDocs } from './backend.js';
@@ -17,7 +17,7 @@ import { moreHtml, moreWire } from './todomore.js';
 const MORE_TABS = ['remind', 'extra', 'payerlinks', 'flags'];
 
 /* ---------- to do ---------- */
-const ICON = { payments: 'i-pay', approvals: 'i-family', requests: 'i-candle', phone: 'i-chat', remind: 'i-bell', codes: 'i-chat', credits: 'i-coins', extra: 'i-cal', doubles: 'i-dups', copies: 'i-coins', payerlinks: 'i-bank', flags: 'i-search', onward: 'i-receipt' };
+const ICON = { payments: 'i-pay', approvals: 'i-family', requests: 'i-candle', phone: 'i-chat', remind: 'i-bell', codes: 'i-chat', credits: 'i-coins', cells: 'i-chat', extra: 'i-cal', doubles: 'i-dups', copies: 'i-coins', payerlinks: 'i-bank', flags: 'i-search', onward: 'i-receipt' };
 const LISTS = TODO_ROWS.map((r) => r[0]);
 /** The rows as this admin sees them (money rows only for full admins). */
 export const rowsNow = () => todoRows(S.todo, S.extra, full(), String((S.me && S.me.email) || '').toLowerCase());
@@ -80,7 +80,7 @@ export function renderTodo() {
   const onBank = S.tab === 'payments' ? seenToConfirm() : [];
   const bankBar = onBank.length ? `<div class="card onbankbar"><p><b>${onBank.length} ${onBank.length === 1 ? 'payment is' : 'payments are'} in the bank</b>: seen on the statement in the bank statement check.</p><button class="btn" type="button" id="seen-go">Confirm the ${onBank.length} on the statement</button></div>` : '';
   if (S.tab === 'payments' && wide()) { box.innerHTML = bankBar + paySplit(list); seenWire(); loadThumbs(); autoReadProofs(); return; }
-  box.innerHTML = bankBar + list.map((x, i) => (S.tab === 'payments' ? payCard(x, i) : S.tab === 'codes' ? codeCard(x, i) : S.tab === 'credits' ? creditCard(x, i) : S.tab === 'phone' ? phoneCard(x, i) : reqCard(x, i))).join('');
+  box.innerHTML = bankBar + list.map((x, i) => (S.tab === 'payments' ? payCard(x, i) : S.tab === 'codes' ? codeCard(x, i) : S.tab === 'credits' ? creditCard(x, i) : S.tab === 'cells' ? cellCard(x, i) : S.tab === 'phone' ? phoneCard(x, i) : reqCard(x, i))).join('');
   if (S.tab === 'payments') { seenWire(); loadThumbs(); autoReadProofs(); }
 }
 /* ---------- Support requests in folds (2.20.2) ---------- */

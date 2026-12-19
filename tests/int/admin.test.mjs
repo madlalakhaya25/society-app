@@ -13,7 +13,7 @@ const roster = async () => (await readDoc(`societies/${SID}/stats/roster`)).list
 
 test.before(async () => {
   await seed({
-    [`societies/${SID}`]: { name: 'Admin Test Society', regFee: 65, levy: 65, maxMembers: 3, popiaVersion: '2026-11', supportOpen: true, owners: [EMAIL.a] },
+    [`societies/${SID}`]: { name: 'Admin Test Society', memberUrl: 'https://members.example.org', regFee: 65, levy: 65, maxMembers: 3, popiaVersion: '2026-11', supportOpen: true, owners: [EMAIL.a] },
     [`societies/${SID}/admins/${EMAIL.a}`]: { email: EMAIL.a, name: 'Admin A', role: 'full' },
     [`societies/${SID}/admins/${EMAIL.b}`]: { email: EMAIL.b, name: 'Admin B', role: 'full' },
     [`societies/${SID}/admins/${EMAIL.c}`]: { email: EMAIL.c, name: 'Admin C', role: 'limited' },
@@ -253,13 +253,16 @@ test('bank statement: a line with a BP number becomes a payment once (advance wh
   await B.call('adminDecidePayment', { sid: SID, no: r.payNo, decision: 'rejected' });
 });
 
-test('new members get a working code; the cap sends extras to the waiting list', async () => {
+test('new members get a sign-in link and choose their own code (2.29.0: the admin never sees it); the cap sends extras to the waiting list', async () => {
   const one = await A.call('adminAddMember', { sid: SID, name: 'Nomsa', surname: 'Testtwo', cell: '0830000001' });
   assert.strictEqual(one.bp, 'BP-0002', 'never reuses an existing BP number');
   assert.strictEqual(one.status, 'active');
   assert.match(one.invite, /^https:\/\/wa\.me\/27830000001/);
-  const signIn = await M.call('memberSignIn', { sid: SID, bp: one.bp, cell: '0830000001', code: one.code });
+  assert.ok(!('code' in one), 'no secret code for the admin');
+  const k = new URL(one.link).searchParams.get('k');
+  const signIn = await M.call('memberLinkSignIn', { sid: SID, bp: one.bp, k, last4: '0001', newCode: '850362' });
   assert.ok(signIn.token);
+  assert.ok((await M.call('memberSignIn', { sid: SID, bp: one.bp, cell: '0830000001', code: '850362' })).token, 'then the code they chose works');
   await A.call('adminAddMember', { sid: SID, name: 'Peter', surname: 'Testthree', cell: '0830000002' });
   const four = await A.call('adminAddMember', { sid: SID, name: 'Zanele', surname: 'Testfour', cell: '0830000003' });
   assert.strictEqual(four.status, 'waiting', 'cap of 3 reached');
@@ -272,7 +275,7 @@ test('join page when the main list is full: says so, shows how many wait, and gi
   assert.deepStrictEqual([info.full, info.max, info.waiting], [true, 3, 1]);
   const r = await anon.call('joinSociety', { sid: SID, name: 'Lerato', surname: 'Testwait', cell: '0830000044' });
   assert.deepStrictEqual([r.status, r.place], ['waiting', 2]);
-  assert.match(r.code, /^\d{4}$/);
+  assert.match(r.code, /^\d{6}$/, '2.29.0: 6 digits, shown only to the person who joined');
   assert.ok((await M.call('memberSignIn', { sid: SID, bp: r.bp, cell: '0830000044', code: r.code })).token, 'a waiting joiner can sign in too');
   assert.strictEqual((await anon.call('joinInfo', { sid: SID })).waiting, 2);
 });

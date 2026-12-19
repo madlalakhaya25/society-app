@@ -379,16 +379,39 @@ export function decideCredit(i, ok) {
     S.todo.credits.splice(i, 1); toast(ok ? `Done${r.usedFor && r.usedFor.length ? ': paid ' + r.usedFor.join(', ') + ' from it' : ''}` : 'Not accepted'); renderTodo(); updateTitle();
   }, (e) => toast(e.message, 'err'));
 }
-/** A member asked for a new secret code: one tap makes it, then the admin sends it on WhatsApp to the number on file. */
+/**
+ * 2.29.0: a new cellphone number (the member's own or the next of kin's), asked by one admin, waiting for a different full admin
+ * (adminCellDecide). Once confirmed, a WhatsApp message for the OLD number, so the member hears about it if they did not ask.
+ */
+export function cellCard(x, i) {
+  const whose = x.who === 'main' ? 'Member\'s own number' : `Next of kin ${x.person || ''}`.trim();
+  if (x.done) return `<div class="card"><h2 style="margin-top:0">${esc(x.bp)} · ${esc(x.member || '')}</h2><p class="msg ok">${x.done === 'confirmed' ? 'Changed. Tell the old number, in case the member did not ask for this.' : 'Not accepted. Nothing was changed.'}</p>${x.wa ? `<a class="btn wa" href="${esc(x.wa)}" target="_blank" rel="noopener">WhatsApp the old number</a>` : ''}</div>`;
+  const mine = x.askedByEmail === S.me.email;
+  return `<div class="card"><h2 style="margin-top:0">${esc(x.bp)} · ${esc(x.member || '')}</h2>${kv([['Whose', whose], ['From', x.from || 'none'], ['To', x.to], ['Asked by', `${x.askedBy} · ${fmtWhen(x.at)}`]])}
+    <p class="muted">The cellphone number is used to sign in, so check with the member (phone the old number if you can) before you confirm.</p>
+    ${mine ? '<p class="muted">You asked for this. A different full admin must confirm it.</p>' : `<button class="btn" type="button" data-cell="${i}" data-ok="1">Confirm</button><button class="btn alt" type="button" data-cell="${i}" data-ok="0">Not accepted</button>`}</div>`;
+}
+export function decideCell(i, ok) {
+  const x = S.todo.cells[i]; if (!x || x.done) return;
+  const note = ok ? '' : prompt('Why is it not accepted?') || '';
+  if (!ok && note.trim().length < 3) return toast('Say why it is not accepted.');
+  run('adminCellDecide', { no: x.no, decision: ok ? 'confirmed' : 'rejected', note }, 'Saving…').then((r) => {
+    x.done = ok ? 'confirmed' : 'rejected'; x.wa = (r && r.wa) || ''; toast(ok ? 'Changed' : 'Not accepted'); renderTodo(); updateTitle();
+  }, (e) => toast(e.message, 'err'));
+}
+/**
+ * A member asked for a new secret code: one tap makes a sign-in link (2.29.0: admins never see codes; the member chooses the new one
+ * with it), then the admin sends it on WhatsApp to the number on file.
+ */
 export function codeCard(x, i) {
-  if (x.sent) return `<div class="card"><h2 style="margin-top:0">${esc(x.member)}</h2><p class="msg ok">The new code is ready. Send it to ${esc(first(x.member))} on WhatsApp. The old code no longer works.</p><a class="btn wa" href="${esc(x.wa)}" target="_blank" rel="noopener">WhatsApp ${esc(first(x.member))}</a></div>`;
+  if (x.sent) return `<div class="card"><h2 style="margin-top:0">${esc(x.member)}</h2><p class="msg ok">The sign-in link is ready. Send it to ${esc(first(x.member))} on WhatsApp. They choose their new code with it.</p><a class="btn wa" href="${esc(x.wa)}" target="_blank" rel="noopener">WhatsApp ${esc(first(x.member))}</a></div>`;
   return `<div class="card"><h2 style="margin-top:0">${esc(x.member)}</h2>${kv([['BP number', x.bp], ['Asked', fmtWhen(x.at)]])}
-    <p class="muted">Asked for a new secret code. It goes to the WhatsApp number we have on file.</p>
-    <button class="btn" type="button" data-codesend="${i}">Make a new code</button><button class="btn alt" type="button" data-codeno="${i}">Close without sending</button></div>`;
+    <p class="muted">Asked for a new secret code. A sign-in link goes to the WhatsApp number we have on file, and they choose their own new code with it.</p>
+    <button class="btn" type="button" data-codesend="${i}">Send sign-in link</button><button class="btn alt" type="button" data-codeno="${i}">Close without sending</button></div>`;
 }
 export function sendCode(i) {
   const x = S.todo.codes[i]; if (!x || x.sent) return;
-  run('adminMember', { bp: x.bp, op: 'code' }, 'Making a new code…').then((r) => { x.sent = true; x.wa = r.invite; renderTodo(); updateTitle(); }, (e) => toast(e.message, 'err'));
+  run('adminMember', { bp: x.bp, op: 'link' }, 'Making a link…').then((r) => { x.sent = true; x.wa = r.wa; renderTodo(); updateTitle(); }, (e) => toast(e.message, 'err'));
 }
 export function dismissCode(i) {
   const x = S.todo.codes[i]; if (!x) return;
@@ -812,7 +835,8 @@ document.addEventListener('input', async (ev) => {
   const typed = el.value;
   const hash = await idHashFor(S.sid, typed).catch(() => '');
   if (el.value !== typed) return; // typed on meanwhile
-  const line = robotIdLine(x.robotRead, { typedHash: hash });
+  const d = String(typed).replace(/\D/g, ''); // 2.29.0: a read kept with the server's secret is compared by its last 4 digits
+  const line = robotIdLine(x.robotRead, { typedHash: hash, typedLast4: d.length === 13 ? d.slice(-4) : '' });
   if (line) { box.textContent = line.text; box.className = `${line.bad ? 'msg err' : 'muted'} robotid`; }
 });
 /** Paying the family moved to payouts.js in 2.20.0 (a family can be paid in parts); these stay importable from here. */

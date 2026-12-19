@@ -14,7 +14,7 @@ const KEY = LOCAL ? 'sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH' : SUPABASE_
 const API = `${URL_}/functions/v1/api`;
 export const isLocal = LOCAL;
 /** The app's version (Semantic Versioning); a test keeps it in step with CHANGELOG.md. */
-export const VERSION = '2.28.0';
+export const VERSION = '2.29.0';
 
 /* ---------- dates: stored as { $date }, used as Timestamp-like objects ---------- */
 class Stamp {
@@ -112,6 +112,16 @@ export const admin = {
   /** trusted = "This is my own phone": the session is kept on this phone for 7 days. Otherwise only until the tab closes (6 hours). */
   async signInWithPin(sid, name, pin, trusted = false) {
     const r = await call('adminPinSignIn', { sid, name, pin, ...(trusted ? { trusted: true } : {}) });
+    put(trusted ? 'local' : 'session', 'adminPin', { token: r.token, email: r.email, exp: Date.now() + (trusted ? 168 : 6) * 36e5 - 60e3 });
+    put(trusted ? 'session' : 'local', 'adminPin', null);
+    listeners.forEach((f) => f(admin.session));
+  },
+  /**
+   * 2.29.0: the owner reset this admin's PIN and sent a one-time link (?pin=…): the admin chooses a new PIN with it and is signed in,
+   * kept as a PIN sign-in is.
+   */
+  async setPinWithLink(sid, k, pin, trusted = false) {
+    const r = await call('adminPinLinkSet', { sid, k, pin, ...(trusted ? { trusted: true } : {}) });
     put(trusted ? 'local' : 'session', 'adminPin', { token: r.token, email: r.email, exp: Date.now() + (trusted ? 168 : 6) * 36e5 - 60e3 });
     put(trusted ? 'session' : 'local', 'adminPin', null);
     listeners.forEach((f) => f(admin.session));

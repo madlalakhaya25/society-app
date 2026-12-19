@@ -39,12 +39,20 @@ test('nothing is sent if one person is wrong, if there are two next of kin, or i
   assert.match(await errOf(A.call('adminFamily', { sid: SID, bp: 'BP-0001', op: 'addMany', persons: many })), /only 11 more can be added/);
 });
 
-test('the next of kin cellphone can be changed: a valid number is saved, a bad one is refused, only for the next of kin', async () => {
+test('the next of kin cellphone can be changed (2.29.0: when a different full admin confirms it); a bad one is refused, only for the next of kin', async () => {
   const m0 = (await A.read({ path: `societies/${SID}/members/BP-0001` })).data;
   const nok = m0.family.find((p) => p.role === 'next-of-kin'), dep = m0.family.find((p) => p.role !== 'next-of-kin');
-  await A.call('adminFamily', { sid: SID, bp: 'BP-0001', op: 'cell', personId: nok.id, person: { cell: '+27 83 555 1212' } });
+  const ask = await A.call('adminFamily', { sid: SID, bp: 'BP-0001', op: 'cell', personId: nok.id, person: { cell: '+27 83 555 1212' } });
+  assert.ok(ask.second && /^N-\d{4}$/.test(ask.cellChange), 'waits for a second full admin');
+  assert.strictEqual((await A.read({ path: `societies/${SID}/members/BP-0001` })).data.family.find((p) => p.id === nok.id).cell, '0821234567', 'not changed yet');
+  assert.match(await errOf(A.call('adminFamily', { sid: SID, bp: 'BP-0001', op: 'cell', personId: nok.id, person: { cell: '0835551213' } })), /already waiting/);
+  assert.match(await errOf(A.call('adminCellDecide', { sid: SID, no: ask.cellChange, decision: 'confirmed' })), /different full admin/);
+  const done = await B.call('adminCellDecide', { sid: SID, no: ask.cellChange, decision: 'confirmed' });
+  assert.ok(done.wa.startsWith('https://wa.me/27821234567'), 'a WhatsApp notice for the OLD number');
+  assert.ok(!decodeURIComponent(done.wa).includes('0835551212') && decodeURIComponent(done.wa).includes('1212'), 'only the last 4 digits of the new number');
   const m1 = (await A.read({ path: `societies/${SID}/members/BP-0001` })).data;
   assert.strictEqual(m1.family.find((p) => p.id === nok.id).cell, '0835551212');
+  assert.match(await errOf(B.call('adminCellDecide', { sid: SID, no: ask.cellChange, decision: 'confirmed' })), /already dealt with/);
   assert.match(await errOf(A.call('adminFamily', { sid: SID, bp: 'BP-0001', op: 'cell', personId: nok.id, person: { cell: '12345' } })), /valid cellphone/);
   assert.match(await errOf(A.call('adminFamily', { sid: SID, bp: 'BP-0001', op: 'cell', personId: dep.id, person: { cell: '0835551212' } })), /next of kin/);
 });

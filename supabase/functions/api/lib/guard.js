@@ -50,7 +50,7 @@ export async function propose(sid, admin, change) {
 async function apply(sid, tx, s, c, who) {
   const ref = db().doc(`societies/${sid}`);
   if (c.kind === 'admin') {
-    tx.set(db().doc(`societies/${sid}/admins/${c.admin.email}`), { email: c.admin.email, name: c.admin.name, role: c.admin.role }, { merge: true });
+    tx.set(db().doc(`societies/${sid}/admins/${c.admin.email}`), { email: c.admin.email, name: c.admin.name, role: c.admin.role, ...(c.admin.bp != null ? { bp: c.admin.bp } : {}) }, { merge: true });
   } else {
     const docs = await Promise.all(c.approvers.map((a) => tx.get(db().doc(`societies/${sid}/admins/${a.email}`))));
     if (docs.some((d) => !d.exists || d.data().role !== 'full')) {

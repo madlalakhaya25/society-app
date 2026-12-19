@@ -53,6 +53,8 @@ export const TODO_ROWS = [
   ['remind', 'Remind today', 'Still to pay on day 3 or 4 of a contribution', true],
   ['codes', 'Code requests', 'Members who asked for a new secret code', true],
   ['credits', 'Credit changes', 'Waiting for a second admin', true],
+  // 2.29.0: a member's or next of kin's new cellphone number, asked by one admin, waiting for a different full admin.
+  ['cells', 'Cellphone changes', 'Waiting for a second admin', true],
   // 2.26.0: extra days on one contribution, asked by a full admin, waiting for a different full admin.
   ['extra', 'Extra time to confirm', 'Extra days on a contribution, waiting for a second admin', true],
   ['doubles', 'Possible doubles', 'Money twice, a person on two lists, one member twice', false],
@@ -83,6 +85,7 @@ export function todoRows(todo, extra, isFull, me = '') {
   const count = {
     payments: len(t.payments), approvals: len(t.approvals), requests: len(t.requests), phone: len(t.phone),
     codes: (t.codes || []).filter((c) => !c.sent).length, credits: len(t.credits),
+    cells: isFull ? (t.cells || []).filter((c) => !c.done && (!me || c.askedByEmail !== me)).length : 0,
     doubles: (isFull ? len(t.doubles) + len(a.same) : 0) + listed + twice,
     onward: len(a.onward), copies: isFull ? len(t.copies) : 0,
     // 2.26.0 (adminTodoMore, full admins): reminders not yet sent today, extra time asked by another admin, payer links, new flags.

@@ -72,7 +72,11 @@ export function nameHoldView(h, nc) {
   return { list: h.list || '', cert: cert || '(no names read)', parts, close, robot };
 }
 
-/** The same hash the server keeps for an ID number on a request (`${sid}|${id}`, SHA-256 hex): to compare without the number. */
+/**
+ * The hash the server kept for an ID number on a request before 2.29.0 (`${sid}|${id}`, SHA-256 hex): to compare a typed ID with
+ * what the robot read before 2.29.0. Since 2.29.0 the server keeps the ID only with a server secret (idPep), which this page cannot
+ * make: a typed ID is then compared by its last 4 digits.
+ */
 export async function idHashFor(sid, id) {
   const d = String(id || '').replace(/\D/g, '');
   if (d.length !== 13) return '';
@@ -81,15 +85,18 @@ export async function idHashFor(sid, id) {
 }
 
 /**
- * The ID line under the approve form: what the robot read, and whether it is the same ID as the one typed (typedHash) or the one
- * on the request (onRequest: { idHash, idLast4 } from the first approval). { text, bad } or null when the robot read no ID.
+ * The ID line under the approve form: what the robot read, and whether it is the same ID as the one typed or the one on the request
+ * (onRequest: the first approval). { text, bad } or null when the robot read no ID. 2.29.0: the server's hashes with its secret
+ * (idPep) are compared as they are; one typed here (typedLast4) by its last 4 digits; hashes from before 2.29.0 (idHash) as before.
  */
-export function robotIdLine(rr, { typedHash = '', onRequest = null } = {}) {
+export function robotIdLine(rr, { typedHash = '', typedLast4 = '', onRequest = null } = {}) {
   if (!rr || !rr.idLast4) return null;
   const head = `Robot read ID ending ${rr.idLast4}`;
-  const cmp = (hash, what) => (hash === rr.idHash ? { text: `${head} — matches ${what}`, bad: false } : { text: `${head} — does not match ${what}. Check the certificate.`, bad: true });
-  if (onRequest && onRequest.idHash && rr.idHash) return cmp(onRequest.idHash, `the ID on the request (ending ${onRequest.idLast4})`);
-  if (typedHash && rr.idHash) return cmp(typedHash, 'the ID typed here');
+  const cmp = (same, what) => (same ? { text: `${head} — matches ${what}`, bad: false } : { text: `${head} — does not match ${what}. Check the certificate.`, bad: true });
+  if (onRequest && onRequest.idPep && rr.idPep) return cmp(onRequest.idPep === rr.idPep, `the ID on the request (ending ${onRequest.idLast4})`);
+  if (onRequest && onRequest.idHash && rr.idHash) return cmp(onRequest.idHash === rr.idHash, `the ID on the request (ending ${onRequest.idLast4})`);
+  if (typedHash && rr.idHash) return cmp(typedHash === rr.idHash, 'the ID typed here');
+  if (/^\d{4}$/.test(typedLast4) && rr.idPep) return typedLast4 === rr.idLast4 ? { text: `${head} — the last 4 digits match the ID typed here`, bad: false } : cmp(false, 'the ID typed here');
   if (rr.idOnMember === 'different') return { text: `${head} — does not match the member's own ID on file. Check the certificate.`, bad: true };
   return { text: `${head}${rr.idOnMember === 'same' ? ' (the same as the member\'s own ID on file)' : ''}`, bad: false };
 }

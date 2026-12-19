@@ -26,6 +26,7 @@ import * as refunds from './refunds.js';
 import * as robot from './robot.js';
 import { VIEW_ONLY } from './member.js';
 import { VERSION } from './version.js';
+import { clientIp } from './throttle.js';
 
 const ACTIONS = {
   memberSignIn: signin.memberSignIn, memberLinkSignIn: signin.memberLinkSignIn, requestNewCode: signin.requestNewCode, memberChangeCode: signin.memberChangeCode,
@@ -45,12 +46,25 @@ const ACTIONS = {
   adminRebuildRoster: admin.adminRebuildRoster, adminRoster, adminRunHoldCheck: admin.adminRunHoldCheck,
   adminRegExtend: admin.adminRegExtend, adminChangePin: admin.adminChangePin, adminPopiaStats: admin.adminPopiaStats,
   adminNames: adminpin.adminNames, adminPinSignIn: adminpin.adminPinSignIn, adminNewPin: admin.adminNewPin,
+  // 2.29.0: an admin chooses their PIN with the owner's one-time link; a different full admin confirms a cellphone change.
+  adminPinLinkSet: admin.adminPinLinkSet, adminCellDecide: admin.adminCellDecide,
   joinSociety: admin.joinSociety, memberSaveFamily: family.memberSaveFamily, adminAllowFamily: family.adminAllowFamily,
   adminViewAs: admin.adminViewAs, adminSetWaitFrom: admin.adminSetWaitFrom, adminSetRulesVersion: admin.adminSetRulesVersion, adminRebuildHolds: admin.adminRebuildHolds, adminFixAsked: admin.adminFixAsked, adminFixPaidDate: admin.adminFixPaidDate, adminMoveBankLine: admin.adminMoveBankLine, adminFixProof: admin.adminFixProof, adminReopenPayment: admin.adminReopenPayment,
   adminSendList: messages.adminSendList, adminSendInvite: messages.adminSendInvite, adminMarkSent: messages.adminMarkSent,
   adminMarkReminded: messages.adminMarkReminded, adminWeekly: messages.adminWeekly, adminSetNotice: messages.adminSetNotice, adminDuplicates: messages.adminDuplicates,
   adminMoneyFigures: money.adminMoneyFigures, adminAdvanceFigures: money.adminAdvanceFigures, adminMarkSeen: money.adminMarkSeen, adminSettleLines: money.adminSettleLines, adminLedger: money.adminLedger, adminOtherAdd: money.adminOtherAdd, adminOtherDecide: money.adminOtherDecide, adminLedgerBackfill: money.adminLedgerBackfill, adminLedgerCredits: money.adminLedgerCredits, adminSetPayoutApprovers: payout.adminSetPayoutApprovers, adminPayoutPrepare: payout.adminPayoutPrepare, adminPayoutApprove: payout.adminPayoutApprove, adminPayoutPaid: payout.adminPayoutPaid, adminPayoutProof: payout.adminPayoutProof, adminPayoutCall: payout.adminPayoutCall, adminPayoutFinish: payout.adminPayoutFinish, adminPayoutHeld: payout.adminPayoutHeld, adminPartsStop: payout.adminPartsStop, adminBankLetterFacts: payout.adminBankLetterFacts, adminNotDuplicate: messages.adminNotDuplicate, helpInfo: messages.helpInfo, joinInfo: messages.joinInfo, adminSetHelpCell: messages.adminSetHelpCell, adminSetLook: messages.adminSetLook,
 };
+
+/**
+ * The midnight job's key (2.29.0): a server secret in the database vault (server_secret('cron_key')). The database's own scheduled job
+ * reads it there and sends it as x-cron-key (migration 20261219120000_cron_key.sql); nobody else has it.
+ */
+async function cronKeyOk(sent) {
+  const k = String(sent || '');
+  if (!k || !env.secret) return false;
+  const want = String((await env.secret('cron_key').catch(() => '')) || '');
+  return !!want && codes.sameHash(await codes.digestHex('SHA-256', k), await codes.digestHex('SHA-256', want));
+}
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -82,10 +96,16 @@ async function adminFromToken(jwt) {
   return token;
 }
 
-/** A phone that stayed signed in for 30 days stops working at once when the member leaves or is given a new secret code (checked on every request, like an admin's PIN version). */
-async function trustedStillValid(c) {
+/**
+ * A member session stops working at once when the member leaves or gets a new secret code (checked on every request, like an admin's
+ * PIN version). 2.29.0: every session carries the code's version (cv), the 12-hour ones and "view as member" too, not only the ones
+ * kept on the member's own phone. A 12-hour session from before 2.29.0 has no cv: it still ends when the member leaves, and lasts at
+ * most 12 hours anyway.
+ */
+export async function memberStillValid(c) {
   const d = (await env.db.doc(`societies/${c.sid}/members/${c.bp}`).get()).data();
-  return !!d && d.status !== 'left' && (Number(d.cv) || 0) === (Number(c.cv) || 0);
+  if (!d || d.status === 'left') return false;
+  return !('cv' in c) && !c.trusted ? true : (Number(d.cv) || 0) === (Number(c.cv) || 0);
 }
 
 /** A super admin's "view as member" session works only while that admin is still a full, super admin. */
@@ -101,8 +121,8 @@ async function caller(req) {
   const m = req.headers.get('x-member-token');
   if (m) {
     const c = await signin.verifyMemberToken(m);
-    // A phone that stayed signed in for 30 days stops working when the member leaves or is given a new secret code.
-    if (c && c.trusted && !(await trustedStillValid(c))) return null;
+    // Any member session stops working when the member leaves or is given a new secret code (2.29.0: not only "own phone" ones).
+    if (c && !(await memberStillValid(c))) return null;
     if (c && c.viewAs && !(await viewerStillSuper(c))) return null;
     return c;
   }
@@ -165,10 +185,13 @@ export async function handle(req) {
   const fn = String((body && body.fn) || '');
   const data = (body && body.data) || {};
   if (fn === 'ping') return json(200, { result: 'ok', version: VERSION }); // the 6-hourly keep-alive ping (see the keep_warm migration)
-  if (fn === 'dailyCheck') { try { return json(200, { result: await dailyCheck() }); } catch (e) { console.error('dailyCheck', e); return json(500, { error: { code: 'internal', message: 'Check failed.' } }); } } // the midnight job; safe to repeat
+  if (fn === 'dailyCheck') { // the midnight job; safe to repeat. 2.29.0: only the database's own job, which sends the cron key.
+    if (!(await cronKeyOk(req.headers.get('x-cron-key')))) return json(403, { error: { code: 'permission-denied', message: 'Not allowed.' } });
+    try { return json(200, { result: await dailyCheck() }); } catch (e) { console.error('dailyCheck', e); return json(500, { error: { code: 'internal', message: 'Check failed.' } }); }
+  }
   let token = null;
   if (fn === 'trackView') { // a page says which screens were opened (anonymous counts; see usage.recordViews)
-    const ip = String(req.headers.get('x-forwarded-for') || req.headers.get('cf-connecting-ip') || '').split(',')[0].trim();
+    const ip = clientIp(req);
     await usage.recordViews({ sid: data.sid, side: data.side, screens: data.screens || (data.screen ? [data.screen] : []) }, ip);
     return json(200, { result: null });
   }
@@ -191,7 +214,8 @@ export async function handle(req) {
     if (token && token.robot) await robot.robotGate(fn, data);
     let result;
     if (fn === 'read') result = await read(token, data);
-    else if (ACTIONS[fn]) result = await ACTIONS[fn]({ auth: token ? { uid: token.uid || '', token } : null, data });
+    // ip (2.29.0): the caller's internet address, for the wrong-try limits (throttle.js keeps only a peppered hash of it).
+    else if (ACTIONS[fn]) result = await ACTIONS[fn]({ auth: token ? { uid: token.uid || '', token } : null, data, ip: clientIp(req) });
     else throw new ApiError('not-found', 'Unknown action.');
     if (COUNTED[fn]) await usage.track(String(data.sid || (token && token.sid) || ''), COUNTED[fn], fn === 'memberSignIn' ? codes.normBp(data.bp) : undefined);
     if (token && token.robot) await robot.robotRecord(fn, data, null);

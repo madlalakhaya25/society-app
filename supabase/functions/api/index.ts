@@ -23,6 +23,13 @@ env.files = createFiles({ url, publicUrl: local ? 'http://127.0.0.1:54321' : url
 env.adminProviders = local ? ['google', 'email'] : ['google'];
 // Google accounts that may run the import from the old app (either editor of the old app's script).
 env.firstMigrators = list(Deno.env.get('FIRST_MIGRATORS'), 'madlalantosh@gmail.com,madlalakhaya@yahoo.com');
+// 2.29.0: the import from the old app is off unless `supabase secrets set MIGRATE_ON=yes`, and then only from the old app's own
+// script (MIGRATE_CLIENT_IDS: its Google client id). The nightly backup and slip archive accept only the owner's backup script
+// (BACKUP_CLIENT_IDS: its Google client id, comma-separated if there are several). Not set: refused, and the reply names the id.
+const ids = (v: string | undefined) => String(v || '').split(',').map((x) => x.trim()).filter(Boolean);
+env.migrateOn = String(Deno.env.get('MIGRATE_ON') || '').trim().toLowerCase() === 'yes';
+env.migrateClientIds = ids(Deno.env.get('MIGRATE_CLIENT_IDS'));
+env.backupClientIds = ids(Deno.env.get('BACKUP_CLIENT_IDS'));
 
 // Claude (the robot, lib/robot.js): the SHA-256 hash of its key, set with `supabase secrets set ROBOT_KEY_SHA256=<hash>`.
 // Not set: robot access is off. The local test stack only, with no hash set, accepts the public test key (never the live server).

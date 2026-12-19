@@ -20,7 +20,7 @@ const serverFiles = ['member.js', 'family.js', 'signin.js', 'twice.js'].map((f) 
   + '\n' + (readFileSync(new URL('adminmembers.js', libDir), 'utf8').match(/export const joinSociety[\s\S]*?\n\}\);/) || [''])[0]
   + '\n' + (readFileSync(new URL('adminfamily.js', libDir), 'utf8').match(/function cleanPerson[\s\S]*?\n\}/) || [''])[0];
 const serverMsgs = [...new Set([...serverFiles.matchAll(/(?:fail|HttpsError\('[a-z-]+',|refused\('[a-z-]+',|ApiError\('[a-z-]+',)\s*\(?(`(?:[^`\\]|\\.)*`|'(?:[^'\\]|\\.)*')/g)].map((m) => m[1].slice(1, -1)))]
-  .concat([...serverFiles.matchAll(/(?:NO_MATCH|const NO) = '((?:[^'\\]|\\.)*)'/g)].map((m) => m[1]))
+  .concat([...serverFiles.matchAll(/(?:NO_MATCH|const NO|const [A-Z]+_MSG) = '((?:[^'\\]|\\.)*)'/g)].map((m) => m[1]))
   .map((m) => m.replace(/\\'/g, "'").replace(/\$\{[^}]*\}/g, '{v}'))
   .filter((m) => /[A-Za-z]{4}/.test(m) && !/^(permission|not-found|unauth)/.test(m));
 const LANGS = ['zu', 'xh', 'st', 'tn'];
@@ -44,7 +44,7 @@ for (const code of LANGS) {
   test(`${code}: every reason a chosen secret code is refused is translated`, async () => {
     const d = (await import(`../../web/member/lang/${code}.js`)).default;
     const { weakCode } = await import('../../supabase/functions/api/lib/codes.js');
-    const reasons = new Set(['12', '1111', '1234', '1230'].map((c) => weakCode(c, '0821231230')));
+    const reasons = new Set(['12', '111111', '123456', '591230'].map((c) => weakCode(c, '0821231230')));
     assert.deepStrictEqual([...reasons].filter((r) => !d[r]), []);
   });
   test(`${code}: {values} are kept, nothing is empty, and there are no duplicates of an English sentence`, async () => {

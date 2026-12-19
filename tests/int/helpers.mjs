@@ -43,6 +43,9 @@ export async function codeHash(sid, bp, code) {
   return hashCode(pepper, sid, bp, code);
 }
 
+/** 2.29.0: the key the database's midnight job sends with dailyCheck (x-cron-key); without it the api refuses the check. */
+export const cronKey = () => rpc('server_secret', { secret_name: 'cron_key' });
+
 /** Call the api as nobody, a member (token), an admin (person from adminUser) or Claude (the robot, with a key). */
 export function client() {
   const who = { member: null, admin: null, adminPin: null, robot: null };

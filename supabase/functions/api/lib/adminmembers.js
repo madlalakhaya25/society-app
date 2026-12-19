@@ -2,6 +2,8 @@
 // Admin actions for members (add, change, join, invite codes), and the scheduled hold check (5 days to pay, rules.PAY_DAYS).
 import * as codes from './codes.js';
 import { createLoginLink, LINK_HOURS } from './loginlink.js';
+import { dailyIpTry } from './throttle.js';
+import { addReset } from './resets.js';
 import * as rules from './rules.js';
 import * as roster from './roster.js';
 import { onCall, HttpsError, fail, db, env } from './core.js';
@@ -9,17 +11,20 @@ import * as ledger from './ledger.js';
 import { log, asAdmin, withMember } from './adminauth.js';
 import { nameLocked, protectedFix } from './adminfamily.js';
 import { openCallsOldestFirst, applyCredit } from './admincalls.js';
+import { askCellChange } from './admincells.js';
 
 /* ---------------- members ---------------- */
 
-export function newCode() { return String(codes.randomInt(10000)).padStart(4, '0'); }
+/** A new secret code: 6 digits (2.29.0; it was 4). Only the public join page makes one, shown to the person joining. */
+export function newCode() { return String(codes.randomInt(10 ** codes.NEW_CODE_DIGITS)).padStart(codes.NEW_CODE_DIGITS, '0'); }
 export const pepper = () => env.secret('code_pepper');
 /** A main member's or a deceased person's ID number, kept only as a peppered hash (and the last 4 digits), to notice the same person twice. */
 export async function idKey(id) { const d = String(id || '').replace(/\D/g, ''); return d.length === 13 ? codes.digestHex('SHA-256', `${await pepper()}|id|${d}`) : ''; }
 
 /**
  * Create a member with the next free BP number (never reusing or overwriting one). Joins the main list,
- * or the waiting list when it is full. Used by admins (with a code to send) and by the public join page.
+ * or the waiting list when it is full. Used by admins (2.29.0: with a sign-in link to send, no code) and by the public join page
+ * (withCode: the code is shown to the person joining).
  */
 async function createMember(sid, society, { name, surname, cell }, { actor, action, withCode, extra = {} }) {
   const n = String(name || '').replace(/\s+/g, ' ').trim().slice(0, 60), s = String(surname || '').replace(/\s+/g, ' ').trim().slice(0, 40), c = codes.normCell(cell);
@@ -56,19 +61,21 @@ async function createMember(sid, society, { name, surname, cell }, { actor, acti
   return { bp, status, place, code, name: n, surname: s, cell: c };
 }
 
+/** 2.29.0: a new member gets a BP number and a sign-in link to send; they choose their own secret code with it. No code is made. */
 export const adminAddMember = onCall(async (req) => {
   const { sid, name, surname, cell } = req.data || {};
   const { admin, society } = await asAdmin(req, sid, { full: true });
-  const m = await createMember(sid, society, { name, surname, cell }, { actor: admin, action: 'Added member', withCode: true,
-    extra: { invite: { sentAt: new Date(), by: admin.name } } });
-  return { bp: m.bp, status: m.status, code: m.code, invite: await inviteWithLink(sid, society, m, m.code) };
+  const m = await createMember(sid, society, { name, surname, cell }, { actor: admin, action: 'Added member', withCode: false });
+  const link = society.memberUrl ? await signInLink(sid, society, m, admin, 'invite') : null;
+  return { bp: m.bp, status: m.status, ...(link ? { invite: link.wa, link: link.url, text: link.text } : {}) };
 });
 
 /**
- * Public join page: name, surname and cellphone. The new member's secret code is shown once on the screen, so they can sign in
- * at once without waiting for an admin (decided 30 Nov). Nobody checks the phone number here: cover still starts only when an admin
- * confirms the joining fee and its proof of payment. When the cellphone and surname match an existing member, no code is given
- * (that member asks for a new code as usual), so joining can never be used to take over someone's account.
+ * Public join page: name, surname and cellphone. The new member's secret code (6 digits since 2.29.0) is shown once on the screen,
+ * to the person joining only, so they can sign in at once without waiting for an admin (decided 30 Nov). Nobody checks the phone
+ * number here: cover still starts only when an admin confirms the joining fee and its proof of payment. When the cellphone and
+ * surname match an existing member, no code is given (that member asks for a new code as usual), so joining can never be used to
+ * take over someone's account. At most 5 joins a day from one cellphone number, and (2.29.0) 10 from one internet address.
  */
 export const joinSociety = onCall(async (req) => {
   const sid = String(req.data?.sid || '');
@@ -83,6 +90,7 @@ export const joinSociety = onCall(async (req) => {
   const limitRef = db().doc(`societies/${sid}/private/limits/join/${c}`);
   const now = Date.now(), tries = (((await limitRef.get()).data() || {}).at || []).filter((t) => now - t < 864e5);
   if (tries.length >= 5) fail('Too many tries with this cellphone number today. Please speak to an admin.');
+  if (!(await dailyIpTry(sid, 'joinip', req.ip, now, JOIN_PER_IP))) fail('Too many people joined from this phone or network today. Please try again tomorrow, or speak to an admin.');
   await limitRef.set({ at: tries.concat([now]) });
   try {
     const m = await createMember(sid, society, req.data || {}, { actor: { name: 'Member', email: '' }, action: 'Joined online', withCode: true,
@@ -93,19 +101,38 @@ export const joinSociety = onCall(async (req) => {
     throw e;
   }
 });
+/** 2.29.0: joins a day from one internet address (a family may join together on one phone). */
+export const JOIN_PER_IP = 10;
 
-export function inviteLink(society, m, code, token) {
+/**
+ * 2.29.0 (the owner's decision of 19 Dec 2026: admins no longer see members' secret codes): the sign-in link an admin sends a
+ * member on WhatsApp, as an invite or when they forgot their code. The member opens it, types the last 4 digits of their cellphone
+ * number and chooses their own secret code (6 digits). It works once, for 48 hours, and a newer link replaces it. Their old code
+ * keeps working until they choose the new one. Kept on the member (resets): the admin who sent it does not confirm payments sent
+ * from that member's account for 30 days (resets.js). Returns { wa, url, text } for the admin to copy or share on WhatsApp.
+ */
+export async function signInLink(sid, society, m, admin, kind = 'link') {
   const site = codes.memberLink(society.memberUrl, m.bp);
-  const link = site && token ? `${site}&k=${token}` : '';
-  const msg = `Sawubona ${String(m.name).split(' ')[0]}. Welcome to ${society.name || 'the society'}. Your BP number is ${m.bp} and your secret code is ${code}. ` +
-    (link ? `The easy way: open ${link} and type the last 4 digits of your cellphone number (the link works once, for ${LINK_HOURS} hours). Or use your BP number, cellphone number and code${site ? ' at ' + site : ''}. `
-      : `Use them with your cellphone number${site ? ' at ' + site : ''} to see your family, pay and ask for support. `) + 'Please keep your code private.';
-  return 'https://wa.me/27' + m.cell.slice(1) + '?text=' + encodeURIComponent(msg);
+  if (!site) fail('The member site address is not set up yet.');
+  if (!codes.normCell(m.cell)) fail('This member has no valid cellphone number. Fix it on the member page first.');
+  const token = await createLoginLink(sid, m.bp, Date.now(), { set: true, by: admin.name });
+  await withMember(sid, m.bp, async (mm, tx) => {
+    addReset(mm, 'link', admin);
+    if (kind === 'invite') mm.invite = { ...(mm.invite || {}), sentAt: new Date(), by: admin.name };
+    log(sid, admin, kind === 'invite' ? 'Sent invite (sign-in link)' : 'Sent a sign-in link', `${m.bp}: they choose their own secret code with it`, tx);
+  });
+  const req = await db().doc(`societies/${sid}/codeRequests/${m.bp}`).get();
+  if (req.exists && req.data().status === 'waiting') await req.ref.set({ status: 'done', doneBy: admin.name, doneAt: new Date() }, { merge: true });
+  const url = `${site}&k=${token}`, text = linkMessage(society, m, url, kind);
+  return { url, text, wa: 'https://wa.me/27' + String(codes.normCell(m.cell)).slice(1) + '?text=' + encodeURIComponent(text) };
 }
-/** The WhatsApp invite for a member: the code, plus a one-time sign-in link. */
-export async function inviteWithLink(sid, society, m, code) {
-  const token = society.memberUrl ? await createLoginLink(sid, m.bp) : '';
-  return inviteLink(society, m, code, token);
+/** The WhatsApp message with a sign-in link. Never a secret code: the member chooses it. */
+export function linkMessage(society, m, url, kind = 'link') {
+  const first = String(m.name || '').split(' ')[0];
+  const how = `Open it, type the last 4 digits of your cellphone number and choose your own secret code (6 digits that only you know). The link works once, for ${LINK_HOURS} hours. Please do not share it, and never tell anyone your code, not even an admin.`;
+  return kind === 'invite'
+    ? `Sawubona ${first}. Welcome to ${society.name || 'the society'}. Your BP number is ${m.bp}. To sign in the first time, use this link: ${url} ${how}`
+    : `Sawubona ${first}. Here is your sign-in link for ${society.name || 'our group'}: ${url} ${how}`;
 }
 
 export const adminMember = onCall(async (req) => {
@@ -117,19 +144,23 @@ export const adminMember = onCall(async (req) => {
     const n = String(d.name || '').trim().slice(0, 60), s = String(d.surname || '').trim().slice(0, 40), c = codes.normCell(d.cell);
     if (n.length < 2 || s.length < 2 || !c) fail('Please check the name, surname and cellphone number.');
     // 2.17.0: the main member's own name, once they died, have a support request or had one not accepted for the names, changes
-    // only with two full admins (adminfamily.protectedFix); the cellphone is saved as usual.
+    // only with two full admins (adminfamily.protectedFix).
+    // 2.29.0: a new cellphone number is how someone signs in as the member, so it changes only when a different full admin confirms
+    // it (admincells.js, To do > Cellphone changes). The name is saved as before.
     const m0 = (await db().doc(`societies/${sid}/members/${B}`).get()).data() || {};
+    const cellAsk = c !== codes.normCell(m0.cell) ? await askCellChange(sid, admin, m0, { who: 'main', to: c }) : null;
     const locked = nameLocked({ deceasedAt: m0.mainDeceasedAt, requestNo: m0.mainRequestNo, nameRejectedNo: m0.mainNameRejectedNo });
     if (locked && (n !== m0.name || s !== m0.surname)) {
       const r = await protectedFix(sid, B, admin, { personId: 'main', from: `${m0.name} ${m0.surname}`, name: n, surname: s, why: locked });
-      if (c !== m0.cell) await withMember(sid, B, async (m, tx) => { log(sid, admin, 'Edited member', `${B}: cellphone ${m.cell} -> ${c}`, tx); m.cell = c; });
-      return r;
+      return cellAsk ? { ...r, second: true, note: `${r.note || ''} ${cellAsk.note}`.trim(), cellChange: cellAsk.no } : r;
     }
-    await withMember(sid, B, async (m, tx) => {
-      log(sid, admin, 'Edited member', `${B}: ${m.name} ${m.surname} ${m.cell} -> ${n} ${s} ${c}`, tx);
-      Object.assign(m, { name: n, surname: s, cell: c });
-    });
-    return { ok: true };
+    if (n !== m0.name || s !== m0.surname) {
+      await withMember(sid, B, async (m, tx) => {
+        log(sid, admin, 'Edited member', `${B}: ${m.name} ${m.surname} -> ${n} ${s}`, tx);
+        Object.assign(m, { name: n, surname: s });
+      });
+    }
+    return cellAsk ? { ok: true, second: true, note: cellAsk.note, cellChange: cellAsk.no } : { ok: true };
   }
   if (op === 'idnumber') {
     // The main member's ID number: kept only as a peppered hash and the last 4 digits, to notice one person with two
@@ -181,28 +212,13 @@ export const adminMember = onCall(async (req) => {
       return { ok: true, owes: missed.map((c) => ({ id: c.id, amount: Number(c.amount || levy) })) };
     });
   }
-  if (op === 'code') {
-    const code = newCode();
-    const m = (await db().doc(`societies/${sid}/members/${B}`).get()).data();
-    if (!m) fail('Member not found.');
-    await db().doc(`societies/${sid}/private/codes/members/${B}`).set({ hash: await codes.hashCode(await pepper(), sid, B, code), setAt: new Date() });
-    await db().doc(`societies/${sid}/private/limits/members/${B}`).set({ fails: [] });
-    await db().doc(`societies/${sid}/members/${B}`).set({ cv: (Number(m.cv) || 0) + 1 }, { merge: true }); // phones that stayed signed in with the old code are signed out
-    await log(sid, admin, 'Gave a new secret code', B);
-    await db().doc(`societies/${sid}/codeRequests/${B}`).set({ status: 'done', doneBy: admin.name, doneAt: new Date() }, { merge: true }).catch(() => {});
-    return { code, invite: await inviteWithLink(sid, society, m, code) };
-  }
-  if (op === 'link') {
-    // A one-time sign-in link on WhatsApp. The secret code stays the same.
+  if (op === 'code' || op === 'link') {
+    // 2.29.0 (the owner's decision: admins no longer see members' secret codes): "Send sign-in link". The member opens it, types
+    // the last 4 digits of their cellphone number and chooses their own secret code. 'code' is the name older admin pages use.
     const m = (await db().doc(`societies/${sid}/members/${B}`).get()).data();
     if (!m || m.status === 'left') fail('Member not found.');
-    const site = codes.memberLink(society.memberUrl, B);
-    if (!site) fail('The member site address is not set up yet.');
-    const token = await createLoginLink(sid, B);
-    await log(sid, admin, 'Sent a sign-in link', B);
-    const msg = `Sawubona ${String(m.name).split(' ')[0]}. Here is your sign-in link for ${society.name || 'our group'}: ${site}&k=${token} ` +
-      `Open it and type the last 4 digits of your cellphone number. It works once, for ${LINK_HOURS} hours. Please do not share it.`;
-    return { wa: 'https://wa.me/27' + String(m.cell).slice(1) + '?text=' + encodeURIComponent(msg) };
+    const r = await signInLink(sid, society, m, admin, 'link');
+    return { wa: r.wa, invite: r.wa, link: r.url, text: r.text };
   }
   if (op === 'accepted') {
     // An admin records that a member accepted the privacy notice and the rules outside the app (on WhatsApp, a call or in person).
