@@ -9,7 +9,7 @@ export const fmtDate = (v) => fmtDay(v);
 export const fmtWhen = (v) => when(v);
 export { fmtMonth };
 export const R = (n) => rand(n);
-export const itemText = (it) => (it === 'REG' ? 'Registration fee' : /^ADV[1-6]$/.test(it) ? `${it[3]} contribution${it[3] > 1 ? 's' : ''} paid in advance` : 'Contribution ' + it);
+export const itemText = (it) => (it === 'REG' ? 'Joining fee' : /^ADV[1-6]$/.test(it) ? `${it[3]} contribution${it[3] > 1 ? 's' : ''} paid in advance` : 'Contribution ' + it);
 export const wa = (cell, msg) => { const c = String(cell || '').replace(/\D/g, ''); return c.length === 10 ? 'https://wa.me/27' + c.slice(1) + '?text=' + encodeURIComponent(msg) : ''; };
 // 2.20.2: names show with capitals per word (names.js nameCase), so "Phone THABO" reads "Phone Thabo". Display only.
 export const first = (n) => nameCase(n).split(' ')[0];

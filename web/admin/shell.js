@@ -5,7 +5,7 @@ import { call, db, collection, query, where, getDocs } from './backend.js';
 import { esc, fmtDate, fmtWhen, R, first, nameCase } from './format.js';
 import { popiaView } from './app.js';
 import { $, S, sp, full } from './state.js';
-import { NAV_GROUP } from './adminnav.js';
+import { NAV_GROUP, toPayCount } from './adminnav.js';
 import { emptyState, loadingState } from './ui.js';
 import { flushUndo, todoCount, updateTitle, claimCheck } from './todo.js';
 import { collectionEnded } from './parts.js';
@@ -64,6 +64,9 @@ export function paintNavBadge() {
   const b = $('nb-todo'); if (!b || !S.todo) return;
   const n = todoCount(); b.textContent = n > 99 ? '99+' : n; b.classList.toggle('zero', !n);
   b.setAttribute('aria-label', n ? `${n} waiting` : 'nothing waiting');
+  // 2.32.0: the families to pay (approved support requests) are counted on the Money button, not in To do (full admins see it).
+  const m = $('nb-calls'), p = full() ? toPayCount(S.todo) : 0;
+  if (m) { m.textContent = p; m.classList.toggle('zero', !p); m.setAttribute('aria-label', p ? `${p} ${p === 1 ? 'family' : 'families'} to pay` : 'no family to pay'); }
 }
 export function twoStep(b, fn) {
   if (b.dataset.armed) { delete b.dataset.armed; fn(b); return; }

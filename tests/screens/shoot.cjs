@@ -111,15 +111,21 @@ function audit() {
   // 2.10.0: signing in lands on To do (the rows); Home is gone. reg, nofam and paused are Find filters, report is the ledger
   // "By month", deposits are under the bank statement check: the old names still open those places.
   await a.goto(`${BASE}/admin/index.html`); await a.waitForTimeout(1200); await shot(a, 'a-todo');
-  for (const v of ['find', 'reg', 'nofam', 'paused', 'calls', 'quick', 'report', 'log', 'add', 'admins', 'deposits', 'ledger', 'usage', 'pin', 'popiastats', 'notice', 'tools', 'reconcile', 'look', 'how', 'more']) {
+  // 2.32.0: thisweek (with Insights), society (Society settings) and topay (Families to pay, in Money) are new screens.
+  for (const v of ['find', 'reg', 'nofam', 'paused', 'calls', 'topay', 'quick', 'report', 'log', 'add', 'admins', 'deposits', 'ledger', 'thisweek', 'society', 'pin', 'popiastats', 'notice', 'tools', 'reconcile', 'look', 'how', 'more']) {
     await go(a, v); await a.waitForTimeout(700); await shot(a, 'a-' + v);
   }
-  // Insights with the problems list open (it was its own screen before 2.9.0).
-  await go(a, 'usage'); await a.waitForTimeout(700); await a.evaluate(() => { const d = document.getElementById('ins-prob'); if (d) d.open = true; }); await shot(a, 'a-usage-problems');
+  // 2.32.0: This week, the owner's "More numbers" fold (was Insights) with the problems list open.
+  await go(a, 'thisweek'); await a.waitForTimeout(700);
+  const wk = await a.evaluate(() => ({ share: ((document.getElementById('wk-wa') || {}).href || '').startsWith('https://wa.me/'), copy: !!document.getElementById('wk-copy'), more: !!document.getElementById('wk-more'), top: (document.querySelector('#wk .card pre.week') || {}).textContent || '' }));
+  if (!wk.share || !wk.copy || !wk.more || !wk.top) { payBad = true; console.log('THIS WEEK (2.32.0): expected the summary first with Share and Copy, and the More numbers fold; got ' + JSON.stringify(wk)); }
+  await a.evaluate(() => { const d = document.getElementById('wk-more'); if (d) d.open = true; }); await a.waitForSelector('#ins-prob', { timeout: 5000 }).catch(() => {});
+  await a.evaluate(() => { const d = document.getElementById('ins-prob'); if (d) d.open = true; }); await shot(a, 'a-thisweek-more');
+  if (!(await a.$('#wk-mn .ring-row'))) { payBad = true; console.log('THIS WEEK (2.32.0): More numbers did not load'); }
+  // Repair tools (2.32.0): the Advanced fold (Credit history) open; Past holds and Payer register backfill are gone.
+  await go(a, 'tools'); await a.waitForTimeout(500); await a.evaluate(() => { const d = document.getElementById('t-adv'); if (d) d.open = true; }); await shot(a, 'a-tools-advanced');
+  if ((await a.$('#t-hc')) || (await a.$('#t-pyc')) || !(await a.$('#t-cc'))) { payBad = true; console.log('REPAIR TOOLS (2.32.0): expected Credit history and no Past holds or Payer register buttons'); }
   // Record a payment: search, pick a member, the form appears.
-  // Money ledger, owner: "Money added as credit" lists what can be added.
-  await go(a, 'ledger'); await a.waitForTimeout(700); await a.evaluate(() => { const d = document.getElementById('lg-cr'); if (d) d.open = true; });
-  await a.click('#lg-crf').catch(() => {}); await a.waitForTimeout(400); await shot(a, 'a-ledger-credits');
   await go(a, 'quick'); await a.waitForTimeout(500); await a.fill('#qk-q', '101'); await a.waitForTimeout(200);
   await a.click('[data-qk]').catch(() => {}); await a.waitForTimeout(300); await shot(a, 'a-quick-form');
   // Record a payment from a slip (made-up, tests/screens/slip.png): read on the page, the member suggested, the form filled in.
@@ -149,23 +155,36 @@ function audit() {
   const openFolds = (pg) => pg.evaluate(() => document.querySelectorAll('details').forEach((d) => { d.open = true; }));
   // Pictures to share: the death notice (approved request C-0006) and the contribution progress card.
   await go(a, 'todo', { tab: 'requests' }); await a.waitForTimeout(600);
-  // 2.20.2: Support requests in folds: the groups in the order of the work, with their counts; the groups with work open and Paid
-  // and Rejected closed; each request a closed row with its number, name (capitals per word), BP number and status label.
-  const folds = await a.evaluate(() => ({
+  // 2.20.2: Support requests in folds: the groups in the order of the work, with their counts, open; each request a closed row
+  // with its number, name (capitals per word), BP number and status label. 2.32.0: only the requests to check (Names do not
+  // match, Pending, Disputed); Approved, Paid and Rejected are on Families to pay, in Money.
+  const foldsOf = () => a.evaluate(() => ({
     groups: [...document.querySelectorAll('#todolist details.acc.grp')].map((d) => `${d.dataset.fold}:${d.open ? 'open' : 'closed'}:${d.querySelector('summary').textContent.replace(/\s+/g, ' ').trim()}`),
     rows: [...document.querySelectorAll('#todolist details.acc.req')].map((d) => `${d.open ? 'open' : 'closed'}:${d.querySelector('summary').textContent.replace(/\s+/g, ' ').trim()}`),
     chev: getComputedStyle(document.querySelector('#todolist details.acc.req>summary'), '::after').content }));
-  const wantG = ['g:hold:open:Name hold · 1', 'g:pending:open:Pending · 1', 'g:approved:open:Approved · 1', 'g:paid:closed:Paid · 1', 'g:rejected:closed:Rejected · 1'];
-  const wantR = ['closed:C-0009 · Florence Sample Name hold BP-0104', 'closed:C-0007 · Sipho Zulu Pending BP-0103', 'closed:C-0006 · Mavis Ndlovu Approved BP-0107', 'closed:C-0005 · Thandi Sample Paid BP-0102', 'closed:C-0012 · Thandiwe Sample Rejected BP-0108'];
+  const folds = await foldsOf();
+  const wantG = ['g:hold:open:Names do not match · 1', 'g:pending:open:Pending · 1'];
+  const wantR = ['closed:C-0009 · Florence Sample Names do not match BP-0104', 'closed:C-0007 · Sipho Zulu Pending BP-0103'];
   if (folds.groups.join('|') !== wantG.join('|') || folds.rows.join('|') !== wantR.join('|') || folds.chev !== '""') { payBad = true; console.log('SUPPORT FOLDS (2.20.2): expected ' + JSON.stringify({ wantG, wantR, chev: '""' }) + ', got ' + JSON.stringify(folds)); }
-  else console.log('ok: support requests in folds: groups in order with counts, work open, finished closed, short rows');
+  else console.log('ok: support requests in folds: groups in order with counts, work open, short rows');
+  // 2.32.0: Phone the family comes first on Support requests, above the requests to check.
+  const pre = await a.evaluate(() => [...document.querySelectorAll('#todopre > .card h2')].map((h) => h.textContent.slice(0, 6)).sort().join('|'));
+  if (pre !== 'C-0009|C-0012') { payBad = true; console.log('PHONE THE FAMILY (2.32.0): expected the two phone cards first on Support requests, got ' + JSON.stringify(pre)); }
   await shot(a, 'a-todo-support-folds');
+  // 2.32.0: Families to pay (Money): the approved request, then the finished ones closed.
+  await go(a, 'topay'); await a.waitForTimeout(600);
+  const pay = await foldsOf();
+  const wantPG = ['g:approved:open:Approved · 1', 'g:paid:closed:Paid · 1', 'g:rejected:closed:Rejected · 1'];
+  const wantPR = ['closed:C-0006 · Mavis Ndlovu Approved BP-0107', 'closed:C-0005 · Thandi Sample Paid BP-0102', 'closed:C-0012 · Thandiwe Sample Rejected BP-0108'];
+  if (pay.groups.join('|') !== wantPG.join('|') || pay.rows.join('|') !== wantPR.join('|')) { payBad = true; console.log('FAMILIES TO PAY (2.32.0): expected ' + JSON.stringify({ wantPG, wantPR }) + ', got ' + JSON.stringify(pay)); }
+  else console.log('ok: Families to pay: approved first, paid and rejected closed');
+  await shot(a, 'a-topay-folds');
   // Money: a closed contribution's fold has the same drawn chevron, not a typed arrow.
-  await go(a, 'calls'); await a.waitForTimeout(800);
+  await go(a, 'calls'); await a.waitForTimeout(800); await a.evaluate(() => { const d = document.getElementById('closedcalls'); if (d) d.open = true; });
   const mchev = await a.evaluate(() => { const s = [...document.querySelectorAll('details.card.fold>summary')].find((e) => /^L-0006/.test(e.textContent.trim())); return s ? getComputedStyle(s, '::after').content + '|' + getComputedStyle(s).listStyleType + '|' + s.textContent.replace(/\s+/g, ' ').trim() : ''; });
   if (mchev !== '""|none|L-0006 · Thandi Sample Closed') { payBad = true; console.log('MONEY FOLD (2.20.2): expected the drawn chevron on "L-0006 · Thandi Sample Closed", got ' + JSON.stringify(mchev)); }
   // The rows open to the full cards (the folds are remembered from here on, so the screens below show the cards).
-  await go(a, 'todo', { tab: 'requests' }); await a.waitForTimeout(600);
+  await go(a, 'topay'); await a.waitForTimeout(600);
   await a.evaluate(() => document.querySelectorAll('#todolist details.acc').forEach((d) => { d.open = true; })); await a.waitForTimeout(200);
   await a.click('[data-notice]'); await a.waitForTimeout(1200); await shot(a, 'a-deathnotice');
   const savePic = async (n) => { const u = await a.evaluate(() => (document.getElementById('pic-img') || {}).src || ''); if (u.startsWith('data:image/png')) fs.writeFileSync(path.join(OUT, `pic-${n}.png`), Buffer.from(u.split(',')[1], 'base64')); else { payBad = true; console.log('PICTURE: no ' + n + ' picture was drawn'); } };
@@ -175,13 +194,14 @@ function audit() {
   // Closing a contribution members still owe: a choice for each (keep owing or remove, rule 7.2).
   await go(a, 'calls'); await a.waitForTimeout(800); await openFolds(a); await a.click('[data-close]'); await a.waitForTimeout(600); await shot(a, 'a-close-call');
   // Each To do list on its own (a row on To do opens it; the button at the end opens the next list).
-  for (const [t, n] of [['approvals', 'family'], ['requests', 'support'], ['codes', 'codes'], ['credits', 'credits'], ['onward', 'onward']]) { await go(a, 'todo', { tab: t }); await a.waitForTimeout(600); await shot(a, 'a-todo-' + n); }
+  // 2.32.0: credits opens Second admin needed (at Money paid ahead), onward opens Check these (at Family payment proof).
+  for (const [t, n] of [['approvals', 'family'], ['requests', 'support'], ['codes', 'codes'], ['second', 'second'], ['check', 'check'], ['credits', 'credits'], ['onward', 'onward']]) { await go(a, 'todo', { tab: t }); await a.waitForTimeout(600); await shot(a, 'a-todo-' + n); }
   // 2.17.1: a request on a name hold shows the names once, in one "Names to check" panel: no separate robot flag or red name
   // lines, one Phone button (inside the panel), and the two choices folded so the card stays short.
   await go(a, 'todo', { tab: 'requests' }); await a.waitForTimeout(600);
   await a.evaluate(() => document.querySelectorAll('#todolist details.acc').forEach((d) => { d.open = true; })); // 2.20.2: open the rows
   const held = await a.evaluate(() => {
-    const c = [...document.querySelectorAll('.card')].find((e) => /^C-0009/.test((e.querySelector('h2') || {}).textContent || '')); if (!c) return null;
+    const c = [...document.querySelectorAll('#todolist .card')].find((e) => /^C-0009/.test((e.querySelector('h2') || {}).textContent || '')); if (!c) return null;
     const txt = c.innerText;
     return { panels: c.querySelectorAll('.namehold').length, certTimes: (txt.match(/ZODWA FLORRA/g) || []).length, redName: c.querySelectorAll('.namecheck').length,
       flag: /Name may not match|Name does not match/.test(txt), phones: c.querySelectorAll('a[href^="tel:"]').length, folded: c.querySelectorAll('details.nhopt:not([open])').length,
@@ -203,11 +223,11 @@ function audit() {
   if (rcOpen !== 4) { payBad = true; console.log('REPLACE CERTIFICATE: "The family sent a new certificate" should open the fold with 4 boxes; got ' + rcOpen); }
   await shot(a, 'a-todo-replace-cert');
   // 2.18.0: Phone the family on a hold: the words marked, what to say, and three answers instead of "Done".
-  await go(a, 'todo', { tab: 'phone' }); await a.waitForTimeout(600);
+  await go(a, 'todo', { tab: 'phone' }); await a.waitForTimeout(600); // 2.32.0: opens Support requests, Phone the family first
   // 2.19.1: both kinds of card (the hold C-0009 and C-0012, not accepted) have one green WhatsApp button under Phone, opening
   // WhatsApp in a new tab with the message ready; the hold card shows the WhatsApp already sent; the rejected card keeps "Done".
   const ph = await a.evaluate(() => {
-    const card = (no) => [...document.querySelectorAll('#todolist > .card')].find((e) => ((e.querySelector('h2') || {}).textContent || '').startsWith(no));
+    const card = (no) => [...document.querySelectorAll('#todopre > .card')].find((e) => ((e.querySelector('h2') || {}).textContent || '').startsWith(no));
     const h = card('C-0009'), r = card('C-0012');
     const waBtn = (c) => (c ? [...c.querySelectorAll('a.btn.wagreen[data-fwa]')].filter((x) => x.href.startsWith('https://wa.me/27') && x.target === '_blank' && /noopener/.test(x.rel)) : []);
     const msg = (c) => (waBtn(c)[0] ? decodeURIComponent(waBtn(c)[0].href.split('?text=')[1] || '') : '');
@@ -234,6 +254,10 @@ function audit() {
   if (!(await a.$('[data-dproof]'))) console.log('DOUBLES: no Add proof button in Done'); await shot(a, 'a-doubles-done');
   await a.evaluate(() => { const b = document.createElement('button'); b.dataset.bp = 'BP-0101'; document.body.appendChild(b); b.click(); b.remove(); });
   await a.waitForTimeout(800); await shot(a, 'a-member');
+  // 2.32.0: the member page: what they owe now under the name, and the rest in one "More" fold.
+  const mp = await a.evaluate(() => ({ owes: (document.getElementById('m-owes') || {}).textContent || '', more: !!document.getElementById('m-fold'), link: [...document.querySelectorAll('#ln-go')].map((b) => b.textContent).join('') }));
+  if (!/^Owes R\d|^All paid/.test(mp.owes) || !mp.more || mp.link !== 'Send sign-in link') { payBad = true; console.log('MEMBER PAGE (2.32.0): expected the Owes now line, the More fold and "Send sign-in link"; got ' + JSON.stringify(mp)); }
+  await a.evaluate(() => { const d = document.getElementById('m-fold'); if (d) d.open = true; }); await a.waitForTimeout(200); await shot(a, 'a-member-more');
   // Record a payment (amount first): the form near the top of the member page, with quick amounts and where the money goes.
   await a.evaluate(() => { const d = document.getElementById('rec-fold'); if (d) d.open = true; }); await a.waitForTimeout(500);
   await a.click('.qbtns .mini >> nth=1').catch(() => {}); await a.waitForTimeout(200); await shot(a, 'a-member-record');

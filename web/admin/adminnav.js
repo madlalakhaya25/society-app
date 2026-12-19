@@ -5,20 +5,22 @@
 
 /**
  * Old screen names open the place where that job is now, so old links, WhatsApp messages, notifications and the phone's Back
- * button still land somewhere sensible. who: { owner, full }. Returns { v } (the screen) and, for some, the Find filter, the
- * To do list, the ledger view or the part of the page to show.
- *   2.9.0: send (WhatsApp messages), week and errors (now in Insights), ideas, bank (Match bank statement).
+ * button still land somewhere sensible. who: { owner, full, super }. tab: the To do list asked for, if any. Returns { v } (the
+ * screen) and, for some, the Find filter, the To do group (tab) and the part of it to show (at), the ledger view or the part of the
+ * page to show.
+ *   2.9.0: send (WhatsApp messages), ideas, bank (Match bank statement).
  *   2.10.0: home (To do is the first screen); reg, nofam and paused (Find filters); dups (Possible doubles in To do);
  *   deposits (under the bank statement check); report (the ledger's "By month" view); money (the Money button).
+ *   2.32.0: week, errors, usage (Insights) and thisweek are one page, This week (full admins); waiting is Society settings (super
+ *   admins); the old To do lists are parts of the 8 groups (todoTab), so an old list name opens its group at that part.
  */
-export function moved(v, who = {}) {
-  const full = !!who.full, owner = !!who.owner;
+export function moved(v, who = {}, tab = '') {
+  const full = !!who.full;
   if (v === 'home') return { v: 'todo' };
   if (v === 'send') return { v: 'find' };
-  if (v === 'week' || v === 'errors') return { v: owner ? 'usage' : 'more' };
+  if (['week', 'errors', 'usage', 'thisweek'].includes(v)) return { v: full ? 'thisweek' : 'more' }; // 2.32.0: one page, This week
   if (v === 'ideas') return { v: 'more' };
   if (v === 'bank') return { v: full ? 'reconcile' : 'todo' };
-  if (v === 'usage' && !owner) return { v: 'more' }; // Insights is the owner's page
   if (v === 'reg') return { v: 'find', filter: 'fee' };
   if (v === 'nofam') return { v: 'find', filter: 'nofam' };
   if (v === 'paused') return { v: 'find', filter: 'paused' };
@@ -26,58 +28,86 @@ export function moved(v, who = {}) {
   if (v === 'deposits') return full ? { v: 'reconcile', at: 'deposits' } : { v: 'todo' };
   if (v === 'report') return full ? { v: 'ledger', mode: 'month' } : { v: 'todo' };
   if (v === 'money') return { v: 'calls' };
-  if (v === 'waiting' && !who.super) return { v: 'more' }; // 2.21.0: the start of the waiting period is for super admins
+  // 2.21.0: the start of the waiting period is for super admins; 2.32.0: with Extra time, on one page, Society settings.
+  if (v === 'waiting' || v === 'society') return { v: who.super ? 'society' : 'more' };
   if (v === 'nightcheck' && !full) return { v: 'todo' }; // 2.31.0: the nightly money check is for full admins
-  if (['quick', 'reconcile', 'ledger', 'add', 'tools', 'helpcell', 'thisweek', 'payers'].includes(v) && !full) return { v: v === 'add' ? 'find' : ['tools', 'helpcell', 'thisweek', 'payers'].includes(v) ? 'more' : 'todo' }; // money and repair screens are for full admins (2.26.0: This week and Payers too)
+  if (v === 'todo' && tab) return { v: 'todo', ...todoTab(tab, full) };
+  if (['quick', 'reconcile', 'ledger', 'add', 'tools', 'helpcell', 'payers'].includes(v) && !full) return { v: v === 'add' ? 'find' : ['tools', 'helpcell', 'payers'].includes(v) ? 'more' : 'todo' }; // money and repair screens are for full admins (2.26.0: Payers too)
   return { v };
 }
 
-/** Which bottom-bar button (To do, Find, Money, More) is lit on each screen. */
+/** Which bottom-bar button (To do, Find, Money, More) is lit on each screen. 2.32.0: Families to pay (topay) is in Money. */
 export const NAV_GROUP = {
   todo: 'todo', nightcheck: 'todo', find: 'find', add: 'find', member: 'find',
-  calls: 'calls', quick: 'calls', reconcile: 'calls', ledger: 'calls',
-  more: 'more', how: 'more', log: 'more', thisweek: 'more', payers: 'more', pin: 'more', look: 'more', notice: 'more', helpcell: 'more', waiting: 'more', admins: 'more', popiastats: 'more', usage: 'more', tools: 'more',
+  calls: 'calls', quick: 'calls', reconcile: 'calls', ledger: 'calls', topay: 'calls',
+  more: 'more', how: 'more', log: 'more', thisweek: 'more', payers: 'more', pin: 'more', look: 'more', notice: 'more', helpcell: 'more', society: 'more', admins: 'more', popiastats: 'more', tools: 'more',
 };
 
 /**
- * The To do rows, in the order they show and are worked: [key, label, grey line, money only]. "Start with the next one" opens
- * the first row with something waiting; the button at the end of each list opens the next one. 2.11.2: no "Not found in the
- * bank" row: a payment the admins confirmed is taken as received (it may be in the bank under another name, or in a cash
- * deposit). The bank statement check still lists app payments with no bank line (section E) when an admin asks for it.
+ * The To do rows (2.32.0: 15 rows became 8 groups), in the order they show and are worked: [key, label, grey line, money only].
+ * "Start with the next one" opens the first row with something waiting; the button at the end of each list opens the next one.
+ * Empty rows are not shown. Approved support requests are not here: they are "Families to pay" in Money (toPayCount).
+ * 2.11.2: no "Not found in the bank" row: a payment the admins confirmed is taken as received.
  */
 export const TODO_ROWS = [
   ['payments', 'Payments to check', '', true],
   ['approvals', 'Family changes', '', false],
-  ['requests', 'Support requests', 'Death reports to check, and families to pay', false],
-  ['phone', 'Phone the family', 'Names on a death certificate that do not match the list', false],
+  ['requests', 'Support requests', 'Death reports to check, and families to phone', false],
+  // 2.32.0: everything one admin asked and a different full admin decides, in one group (fixes, money paid ahead, cellphone
+  // numbers, extra days, and who pays for whom). Each part says who asked.
+  ['second', 'Second admin needed', 'Asked by one admin, for a different full admin', true],
+  ['doubles', 'Possible doubles', 'Money twice, a person on two lists, one member twice', false],
+  ['check', 'Check these', "Claude's warnings and family payment proof", true],
+  ['codes', 'Sign-in links to send', 'Members who asked for a new secret code', true],
   // 2.26.0: members who still owe on day 3 or 4, before the hold on day 5 (the page writes each WhatsApp message).
   ['remind', 'Remind today', 'Still to pay on day 3 or 4 of a contribution', true],
-  ['codes', 'Code requests', 'Members who asked for a new secret code', true],
-  ['credits', 'Credit changes', 'Waiting for a second admin', true],
-  // 2.29.0: a member's or next of kin's new cellphone number, asked by one admin, waiting for a different full admin.
-  ['cells', 'Cellphone changes', 'Waiting for a second admin', true],
-  // 2.31.0: undoing a payment, fixing a record, marking a member as left, paying more than banked: asked by one full admin,
-  // made when a different full admin approves it (fixes.js on the server).
-  ['fixes', 'Second admin', 'Fixes and undos waiting for a different full admin', true],
-  // 2.26.0: extra days on one contribution, asked by a full admin, waiting for a different full admin.
-  ['extra', 'Extra time to confirm', 'Extra days on a contribution, waiting for a second admin', true],
-  ['doubles', 'Possible doubles', 'Money twice, a person on two lists, one member twice', false],
-  // 2.22.0: confirmed payments Claude says are copies; a full admin undoes the ticked ones in one press (copies.js).
-  ['copies', "Undo the robot's copies", 'Confirmed payments Claude says were recorded twice', true],
-  // 2.26.0: the robot's suggestions for the payer register, and its fraud flags (an admin looks at each).
-  ['payerlinks', 'Payer links to confirm', 'Claude says who pays for which member', true],
-  ['flags', 'Flags to look at', 'Linked accounts, repeat late payers, a death soon after a hold', true],
-  ['onward', 'Family payment proof', 'Paid through an admin, no proof after 7 days', true],
 ];
-/** The lists only full admins (money) see. */
+/**
+ * The parts of a group (2.32.0), in the order they show on its page: [part, group, heading]. A part is one of the old To do lists;
+ * its key is still the list's name, so old links (todoTab) and the code that draws each list keep working.
+ *   copies (2.22.0): confirmed payments Claude says are copies, a full admin undoes the ticked ones (copies.js).
+ *   phone (2.17.0): names on a death certificate that do not match the list, until an admin has phoned the family.
+ *   fixes (2.31.0), credits, cells (2.29.0), extra and payerlinks (2.26.0): waiting for a different full admin.
+ *   flags (2.26.0): Claude's warnings (linked accounts, paid late twice, a death soon after a hold); onward: no proof after 7 days.
+ */
+export const TODO_PARTS = [
+  ['payments', 'payments', 'Payments to check'], ['copies', 'payments', 'Payments recorded twice'],
+  ['approvals', 'approvals', 'Family changes'],
+  ['phone', 'requests', 'Phone the family'], ['requests', 'requests', 'Death reports to check'],
+  ['fixes', 'second', 'Fixes and undos'], ['credits', 'second', 'Money paid ahead'], ['cells', 'second', 'Cellphone changes'],
+  ['extra', 'second', 'Extra days to confirm'], ['payerlinks', 'second', 'Who pays for whom'],
+  ['doubles', 'doubles', 'Possible doubles'],
+  ['flags', 'check', 'Warnings from Claude'], ['onward', 'check', 'Family payment proof'],
+  ['codes', 'codes', 'Sign-in links to send'], ['remind', 'remind', 'Remind today'],
+];
+/** The parts of one group, in order: [[part, heading], …]. */
+export const partsOf = (group) => TODO_PARTS.filter((p) => p[1] === group).map((p) => [p[0], p[2]]);
+/**
+ * A To do list name, old or new, as { tab: the group, at: the part to show } (2.32.0). Old names (credits, extra, payerlinks,
+ * flags, onward, copies, phone, cells, fixes) open their group at that part. A money group for a limited admin, or a name the app
+ * does not know (notseen, before 2.11.2), opens the rows: { tab: '' }.
+ */
+export function todoTab(name, full = true) {
+  const p = TODO_PARTS.find((x) => x[0] === name), group = p ? p[1] : TODO_ROWS.some((r) => r[0] === name) ? name : '';
+  const row = TODO_ROWS.find((r) => r[0] === group);
+  if (!row || (row[3] && !full)) return { tab: '' };
+  return p && p[0] !== group ? { tab: group, at: p[0] } : { tab: group };
+}
+/** The groups only full admins (money) see. */
 export const FIN_LISTS = TODO_ROWS.filter((r) => r[3]).map((r) => r[0]);
 
+/** An open support request (to check): pending or disputed. A name hold is one too. Approved, paid and rejected are not. */
+const openRequest = (x) => !!x && (!x.status || ['pending', 'disputed'].includes(x.status));
+/** Approved support requests: Families to pay, at the top of Money (2.32.0), counted on the Money button, not in To do. */
+export const toPayCount = (todo) => ((todo && todo.requests) || []).filter((x) => x && x.status === 'approved').length;
+
 /**
- * The To do rows with their counts. todo: the lists loaded from the server (payments, approvals, requests, codes, credits,
- * doubles, copies); extra: { alerts (adminAlerts, full admins), dups (adminDuplicates: people listed twice), more (adminTodoMore,
- * 2.26.0: remind, extra, payerLinks, flags) }. me: this admin's email (extra time they asked for themselves is not counted: a
- * different admin confirms it). Limited admins never get
- * a money row, and their "Possible doubles" counts only people listed twice. Returns every row (n may be 0).
+ * The To do rows with their counts. todo: the lists loaded from the server (payments, approvals, requests, phone, codes, credits,
+ * cells, fixes, doubles, copies); extra: { alerts (adminAlerts, full admins), dups (adminDuplicates: people listed twice), more
+ * (adminTodoMore, 2.26.0: remind, extra, payerLinks, flags) }. me: this admin's email (what they asked for themselves is not
+ * counted: a different admin decides it). Limited admins never get a money row, and their "Possible doubles" counts only people
+ * listed twice. Returns every row (n may be 0), each with parts: { part: count } for its page.
+ * 2.32.0: Support requests counts each request once, by its number, even when it is also in Phone the family (a name hold).
  */
 export function todoRows(todo, extra, isFull, me = '') {
   const t = todo || {}, x = extra || {}, a = (isFull && x.alerts) || {}, len = (v) => (Array.isArray(v) ? v.length : 0);
@@ -86,28 +116,33 @@ export function todoRows(todo, extra, isFull, me = '') {
   const listed = len(x.dups && x.dups.pairs) && Math.max(len(x.dups.pairs), Number(x.dups.total) || 0);
   // 2.19.0: the next of kin listed again as a dependant on one list; a merge already waiting is counted in Family changes instead.
   const twice = ((x.dups && x.dups.twice) || []).filter((p) => !p.waiting).length;
+  const mine = (e) => !!me && String(e || '').toLowerCase() === me;
+  const open = list(t.requests).filter(openRequest), phone = list(t.phone);
   const count = {
-    payments: len(t.payments), approvals: len(t.approvals), requests: len(t.requests), phone: len(t.phone),
-    codes: (t.codes || []).filter((c) => !c.sent).length, credits: len(t.credits),
-    cells: isFull ? (t.cells || []).filter((c) => !c.done && (!me || c.askedByEmail !== me)).length : 0,
-    fixes: isFull ? (t.fixes || []).filter((f) => !f.done && (!me || String(f.askedByEmail || '').toLowerCase() !== me)).length : 0,
+    payments: len(t.payments), approvals: len(t.approvals), requests: open.length, phone: phone.length,
+    codes: list(t.codes).filter((c) => !c.sent).length, credits: isFull ? list(t.credits).filter((c) => !mine(c.recordedByEmail)).length : 0,
+    cells: isFull ? list(t.cells).filter((c) => !c.done && !mine(c.askedByEmail)).length : 0,
+    fixes: isFull ? list(t.fixes).filter((f) => !f.done && !mine(f.askedByEmail)).length : 0,
     doubles: (isFull ? len(t.doubles) + len(a.same) : 0) + listed + twice,
     onward: len(a.onward), copies: isFull ? len(t.copies) : 0,
     // 2.26.0 (adminTodoMore, full admins): reminders not yet sent today, extra time asked by another admin, payer links, new flags.
-    remind: isFull ? more.remind.filter((r) => !r.reminded).length : 0, extra: isFull ? more.extra.filter((e) => !me || e.askedByEmail !== me).length : 0,
+    remind: isFull ? more.remind.filter((r) => !r.reminded).length : 0, extra: isFull ? more.extra.filter((e) => !mine(e.askedByEmail)).length : 0,
     payerlinks: isFull ? len(more.payerLinks) : 0, flags: isFull ? more.flags.filter((f) => f.status === 'open').length : 0,
   };
-  const seen = (t.payments || []).filter((p) => p.seenOnStatement).length;
-  // 2.18.0: how many support requests are on a name hold, for the red "Name hold" label on the Support requests row.
-  const held = (t.requests || []).filter((x) => x && x.nameHold).length;
-  // 2.23.0: how many open requests have a hold stop (holdClash), for the red "Hold clash" label.
-  const clash = (t.requests || []).filter((x) => x && x.holdClash && ['pending', 'disputed'].includes(x.status)).length;
-  return TODO_ROWS.filter(([, , , fin]) => isFull || !fin).map(([key, label, sub]) => ({
-    key, label, n: count[key],
-    sub: key === 'payments' ? (seen ? `${seen} already seen in the bank` : '') : key === 'doubles' && !isFull ? 'The same name on two family lists, or twice on one' : sub,
-    ...(key === 'requests' && held ? { hold: held } : {}),
-    ...(key === 'requests' && clash ? { clash } : {}),
-  }));
+  const seen = list(t.payments).filter((p) => p.seenOnStatement).length;
+  // 2.18.0: how many support requests are on a name hold, for the red "Names do not match" label on the Support requests row.
+  const held = open.filter((r) => r.nameHold).length;
+  // 2.23.0: how many open requests have a hold stop (holdClash), for the red "Support was on hold" label.
+  const clash = open.filter((r) => r.holdClash).length;
+  const requests = new Set([...open, ...phone].map((r) => r && r.no).filter(Boolean)).size;
+  return TODO_ROWS.filter(([, , , fin]) => isFull || !fin).map(([key, label, sub]) => {
+    const parts = Object.fromEntries(partsOf(key).map(([p]) => [p, count[p] || 0]));
+    const n = key === 'requests' ? requests : Object.values(parts).reduce((s, v) => s + v, 0);
+    const named = partsOf(key).filter(([p]) => p !== key && parts[p]).map(([p, h]) => `${h} ${parts[p]}`);
+    const grey = key === 'payments' ? [seen ? `${seen} already seen in the bank` : '', ...named].filter(Boolean).join(' · ')
+      : key === 'doubles' && !isFull ? 'The same name on two family lists, or twice on one' : named.length && key !== 'requests' ? named.join(' · ') : sub;
+    return { key, label, n, parts, sub: grey, ...(key === 'requests' && held ? { hold: held } : {}), ...(key === 'requests' && clash ? { clash } : {}) };
+  });
 }
 /** Everything waiting, for the bottom-bar number, the tab title and "N things are waiting". */
 export const waitingCount = (rows) => rows.reduce((n, r) => n + r.n, 0);
@@ -150,7 +185,7 @@ export function findCounts(s) {
  * pending or disputed request with nameHold set.
  */
 export const REQUEST_GROUPS = [
-  ['hold', 'Name hold', true], ['pending', 'Pending', true], ['disputed', 'Disputed', true], ['approved', 'Approved', true],
+  ['hold', 'Names do not match', true], ['pending', 'Pending', true], ['disputed', 'Disputed', true], ['approved', 'Approved', true],
   ['paid', 'Paid', false], ['rejected', 'Rejected', false],
 ];
 /** The group of one request: 'hold' for a name hold, else its status. */

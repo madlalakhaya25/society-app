@@ -68,7 +68,7 @@ function lineFor(x, parsed) {
 }
 const MC_GROUPS = [
   ['W', 'In the bank, waiting for a check (can be confirmed)'],
-  ['A', 'In the bank, member known, not in the app'], ['B', 'Paid twice (an extra registration fee)'], ['C', 'In the bank, payer not identified'],
+  ['A', 'In the bank, member known, not in the app'], ['B', 'Paid twice (an extra joining fee)'], ['C', 'In the bank, payer not identified'],
   ['D', 'Odd amounts'], ['E', 'In the app, not found in the bank'], ['S', 'Dealt with before'],
 ];
 function renderMoney(res, parsed, fig) {
@@ -81,13 +81,13 @@ function renderMoney(res, parsed, fig) {
     <h2 class="sec">The statement</h2><div class="card">${kv([['Period', `${fmtDate(res.from)} to ${fmtDate(res.to)}`], ['Balance when cover started', `${R(c.balanceAtCover)} (${fmtDate(c.coverFrom)})`], ['Balance now', R(c.closing)], ['Lines read', res.counts.lines]])}
       ${res.counts.unread ? `<p class="msg err">${res.counts.unread} line(s) could not be read exactly. Check the totals against the statement.</p>` : ''}</div>
     <h2 class="sec">Money in: bank against the app</h2><div class="card">
-      ${row('Registration fees', `Bank ${R(t.bankFees)} · App ${R(t.appFees)}`, diff(t.bankFees, t.appFees))}
+      ${row('Joining fees', `Bank ${R(t.bankFees)} · App ${R(t.appFees)}`, diff(t.bankFees, t.appFees))}
       ${row('Contributions (with paid ahead)', `Bank ${R(t.bankContrib)} · App ${R(t.appContrib)}`, diff(t.bankContrib, t.appContrib))}
       ${row('Everything received', `Bank ${R(t.bankIn)} · App ${R(t.appPaid + t.adminCredit)}`, diff(t.bankIn, t.appPaid + t.adminCredit))}
-      <p class="muted">The app side is its confirmed payments plus ${R(t.adminCredit)} that admins added as credit. A bank line that is the fee (${R(fig.regFee)}, or ${R(fig.regFee + 5)} for a deposit) counts as a registration fee; everything else counts as contributions. ${t.unrecorded >= 0 ? `In the bank but not in the app: <b>${R(t.unrecorded)}</b>.` : `The app has <b>${R(-t.unrecorded)}</b> more than the bank.`}</p></div>
+      <p class="muted">The app side is its confirmed payments plus ${R(t.adminCredit)} that admins added as credit. A bank line that is the fee (${R(fig.regFee)}, or ${R(fig.regFee + 5)} for a deposit) counts as a joining fee; everything else counts as contributions. ${t.unrecorded >= 0 ? `In the bank but not in the app: <b>${R(t.unrecorded)}</b>.` : `The app has <b>${R(-t.unrecorded)}</b> more than the bank.`}</p></div>
     <h2 class="sec">Since cover started (${esc(fmtDate(c.coverFrom))})</h2><div class="card">
       ${row('Balance when cover started', R(c.balanceAtCover), ' <span class="muted">money from before the claim</span>')}
-      ${row('Registration fees in', R(c.feeAfter))}${row('Contributions in', R(c.contribAfter))}
+      ${row('Joining fees in', R(c.feeAfter))}${row('Contributions in', R(c.contribAfter))}
       ${row('Money out', R(c.outAfter))}${row('Bank charges', R(c.feesAfter))}${row('Balance now', R(c.closing))}
       ${c.outLines.length ? `<details><summary>Money out (${c.outLines.length})</summary>${c.outLines.map((x) => `<p class="muted" style="margin:8px 0">${esc(fmtDate(x.date))} · ${esc(x.desc)} · <b>${R(x.amount)}</b></p>`).join('')}</details>` : ''}</div>
     <h2 class="sec">The claim and the advance, from the app</h2><div class="card">

@@ -1,11 +1,11 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
-// The money ledger (in Money, with the monthly report inside since 2.10.0), and the More screens: Insights (with the weekly
-// summary and the problems list), PIN, POPIA, notices and how-to videos. (Listed twice moved to To do and Bank deposits to the
+// The money ledger (in Money, with the monthly report inside since 2.10.0), and the More screens: PIN, POPIA, notices and how-to
+// videos; and More numbers, the owner's fold on This week (2.32.0: was Insights, with the problems list). (Listed twice moved to To do and Bank deposits to the
 // bank statement check in 2.10.0.)
 import { admin, db, collection, query, orderBy, limit, getDocs } from './backend.js';
 import { esc, fmtDate, fmtWhen, fmtMonth, R, wa, first } from './format.js';
 import { $, S, sp, superAdmin } from './state.js';
-import { view, backMore, backMoney, run, toast, empty, busy, kv, twoStep, shareWa } from './shell.js';
+import { view, backMore, backMoney, run, toast, empty, busy, kv, twoStep } from './shell.js';
 import { ring, barsSvg, todoView } from './todo.js';
 import { askText } from './todoitems.js';
 import { downloadCsv } from './members.js';
@@ -62,9 +62,6 @@ export async function ledgerView(shown = LEDGER_PAGE, mode) {
     <h2 class="sec">Entries <small>${t.count}, newest first</small></h2>
     <div class="card">${r.entries.length ? r.entries.slice(0, shown).map(row).join('') : '<p class="muted">Nothing in the ledger yet.</p>'}</div>
     ${r.entries.length > shown ? '<button class="btn alt" type="button" id="lg-more">Show more</button>' : ''}</div>
-    ${S.me.owner ? `<details class="card fold" id="lg-cr"><summary><h2>Money added as credit</h2></summary>
-      <p class="muted">Before 1.48.4, admins could add a member's advance payment straight onto their credit, so the money never came into the ledger. This finds those entries. Untick any that are not real money in (for example credit that was later taken off as counted twice), then add the rest once.</p>
-      <div id="lg-crl"></div><button class="btn alt" type="button" id="lg-crf">Find them</button></details>` : ''}
     <details class="card fold"><summary><h2>Record other money</h2></summary>
       <p class="muted">For money in or out that is not a member's payment or a family's payout: costs, bank charges, corrections. A different admin confirms it before it counts.</p>
       <label>In or out<select id="lg-dir"><option value="out">Money out</option><option value="in">Money in</option></select></label>
@@ -88,22 +85,7 @@ export async function ledgerView(shown = LEDGER_PAGE, mode) {
   if ($('lg-more')) $('lg-more').onclick = () => ledgerView(shown + LEDGER_PAGE, 'entries');
   if ($('lg-csv')) $('lg-csv').onclick = () => downloadCsv('money-ledger', ['Date', 'Entry', 'In or out', 'Amount', 'Reference', 'BP', 'Joining fee', 'Contributions', 'Paid ahead', 'More or less than due', 'Note', 'Confirmed by'],
     r.entries.map((e) => [e.day, e.id, e.dir === 'in' ? 'In' : 'Out', e.amount, e.ref, e.bp, ...(e.parts ? [e.parts.reg, e.parts.contrib, e.parts.ahead, e.parts.extra] : ['', '', '', '']), e.note, e.by]));
-  if ($('lg-crf')) $('lg-crf').onclick = async () => {
-    let d; try { d = await run('adminLedgerCredits', { dry: true }, 'Checking…'); } catch (e) { return toast(e.message, 'err'); }
-    if (!d.found.length) { $('lg-crl').innerHTML = '<p class="msg ok">Nothing left to add: every credit entry is in the ledger.</p>'; $('lg-crf').classList.add('hide'); return; }
-    const sum = () => [...document.querySelectorAll('[data-crid]')].filter((x) => x.checked).reduce((t, x) => t + Number(x.dataset.amt), 0);
-    $('lg-crl').innerHTML = `${d.found.map((c) => `<label class="check"><input type="checkbox" data-crid="${esc(c.id)}" data-amt="${c.amount}" checked><span><b>${esc(c.bp)} · ${R(c.amount)}</b> · ${esc(c.kind === 'ahead' ? 'paid ahead' : 'paid more')}<br><span class="muted">${esc(fmtDate(c.day) || c.day)} · ${esc(c.member)} · added by ${esc(c.by)}: ${esc(c.reason)}${c.ref ? ' (' + esc(c.ref) + ')' : ''}</span></span></label>`).join('')}
-      <p><b id="lg-crs"></b></p><button class="btn" type="button" id="lg-cra">Add the ticked ones to the ledger</button>`;
-    const paint = () => { $('lg-crs').textContent = `Ticked: ${R(sum())}`; }; paint();
-    $('lg-crl').onchange = paint; $('lg-crf').classList.add('hide');
-    $('lg-cra').onclick = async () => {
-      const skip = [...document.querySelectorAll('[data-crid]')].filter((x) => !x.checked).map((x) => x.dataset.crid);
-      const ok = await askText('Add money added as credit', { label: `This adds ${d.found.length - skip.length} entries, ${R(sum())} money in, to the ledger. It cannot be undone (a mistake is put right with a new entry). Type ADD to go ahead.` });
-      if (!ok) return;
-      if (ok.trim().toUpperCase() !== 'ADD') return toast('Nothing was added.');
-      run('adminLedgerCredits', { skip }, 'Adding…').then((x) => { toast(`${x.added} entries added (${R(x.total)}).`); again(); }, (e) => toast(e.message, 'err'));
-    };
-  };
+  // 2.32.0: the one-off "Money added as credit" button is gone (run once, on 1 Dec 2026); adminLedgerCredits stays one more release.
   if ($('lg-fill')) $('lg-fill').onclick = async () => {
     let d; try { d = await run('adminLedgerBackfill', { dry: true }, 'Checking…'); } catch (e) { return toast(e.message, 'err'); }
     const ok = await askText('Add the earlier money', { label: `This adds ${d.payments} confirmed payment${d.payments === 1 ? '' : 's'} (${R(d.totals.in)} in) and ${d.payouts} payout${d.payouts === 1 ? '' : 's'} (${R(d.totals.out)} out)${d.skipped.length ? `. Paid requests without an amount are left out: ${d.skipped.join(', ')}` : ''}. Type ADD to go ahead.`, ok: 'Add to the ledger' });
@@ -113,14 +95,14 @@ export async function ledgerView(shown = LEDGER_PAGE, mode) {
   };
 }
 
-/** Screen names as people know them (for the Insights page). */
+/** Screen names as people know them (for More numbers). */
 const SCREEN_NAME = { home: 'Home', signin: 'Sign in', popia: 'Privacy', privacy: 'Privacy notice', family: 'My family', pay: 'Pay', report: 'Report a death', status: 'Check a request', find: 'Find', join: 'Join',
-  link: 'Link sign-in', newcode: 'New code', todo: 'To do', member: 'Member page', reg: 'Registration fees', nofam: 'No family list', calls: 'Money', log: 'Activity log', add: 'Add a member', admins: 'Admins', send: 'WhatsApp', week: 'Weekly summary',
+  link: 'Link sign-in', newcode: 'New code', todo: 'To do', member: 'Member page', reg: 'Joining fees', nofam: 'No family list', calls: 'Money', log: 'Activity log', add: 'Add a member', admins: 'Admins', send: 'WhatsApp', week: 'Weekly summary',
   dups: 'Listed twice', deposits: 'Bank deposits', ledger: 'Money ledger', errors: 'Problems', usage: 'Insights', ideas: 'Ideas', pin: 'My PIN', popiastats: 'Privacy and rules', bank: 'Bank statement', notice: 'Member notice', tools: 'Repair tools', paused: 'Paused', helpcell: 'Help number', how: 'How-to videos', picture: 'Picture', look: 'Colours and writing', more: 'More', help: 'Help',
   quick: 'Record a payment', reconcile: 'Bank statement check', report: 'Monthly report' };
 const REASON_HINT = { noMember: ['No such member', 'Check the BP number: it may be mistyped, or the person has left.'], cell: ['Cellphone does not match', 'Update the member\'s number on their page.'],
   code: ['Wrong code', 'Give the member a new secret code.'], blocked: ['Blocked after too many tries', 'Wait an hour, or give a new secret code.'] };
-/** The weekly summary (adminWeekly) as boxes: one per "Label: value" line; "12 of 300" gets a bar. */
+/** The weekly sign-in summary (adminWeekly) as boxes: one per "Label: value" line; "12 of 300" gets a bar. */
 function weekBoxes(text) {
   const rows = text.split('\n').slice(1).map((l) => l.match(/^([^:]+):\s*(.+)$/)).filter((m) => m && !/^Admin page$/.test(m[1]));
   const cell = (m) => { const f = m[2].match(/^(\d+) of (\d+)(.*)$/);
@@ -133,23 +115,19 @@ function problemsHtml(rows) {
   const sys = rows.filter((r) => r.kind === 'error' || r.kind === 'browser' || (!r.kind && !r.code)).length, ref = rows.length - sys;
   const TAG = { 'permission-denied': 'Not allowed', unauthenticated: 'Signed out', 'invalid-argument': 'Bad details', 'failed-precondition': 'Rule', 'resource-exhausted': 'Locked', 'not-found': 'Not found', 'already-exists': 'Already there', internal: 'System error', browser: 'Seen on the page' };
   return `<details class="card fold" id="ins-prob"><summary><h2>Problems <span class="chip ${sys ? 'warn' : 'ok'}">${sys} errors · ${ref} refused</span></h2></summary>
-    <p class="muted">Members and admins were shown a friendly message each time. "Not allowed" is usually a wrong BP number, cellphone or secret code, or a sign-in that ran out. A "System error" is a fault: tell the owner if it keeps coming back. Nothing here includes codes or PINs.</p>
+    <p class="muted">Members and admins were shown a friendly message each time. "Not allowed" is usually a wrong BP number, cellphone or secret code, or a sign-in that ran out. A "System error" is a fault: tell a super admin if it keeps coming back. Nothing here includes codes or PINs.</p>
     ${rows.length ? rows.map((r) => `<div class="urow"><span><b>${esc(fmtWhen(r.at))}</b> · ${esc(TAG[r.code] || (r.kind === 'error' ? 'System error' : 'Refused'))}${r.fn ? ' · ' + esc(r.fn) : ''}<br>
       <span class="muted">${esc(r.who || '')}${r.what ? ' · ' + esc(r.what) : ''}<br>${esc(r.message || '')}</span></span></div>`).join('') : '<p class="muted">Nothing yet. All good.</p>'}</details>`;
 }
 /**
- * Insights, the owner's page (2.9.0: with the weekly summary, its Share on WhatsApp button, and the problems list, which were
- * separate screens). Counts only; the only names are admins' names in the workload card.
+ * More numbers (2.32.0: the fold at the end of This week, week.js; was Insights, its own page since 2.9.0, with the problems list):
+ * sign-ins, self-service, funnels, the most used screens, the admins' workload, busy hours, refusals and problems. The owner only:
+ * the server answers adminInsights for the owner. Counts only; the only names are admins' names in the workload card.
  */
-export async function usageView() {
-  busy(true);
-  let r, wk = null, errs = [];
-  try {
-    [r, wk, errs] = await Promise.all([run('adminInsights', {}, false),
-      run('adminWeekly', {}, false).catch(() => null),
-      getDocs(query(collection(db, sp() + '/errors'), orderBy('at', 'desc'), limit(100))).then((x) => x.docs.map((d) => d.data()), () => [])]);
-  } catch (e) { toast(e.message, 'err'); } finally { busy(false); }
-  if (!r) return view(`<section>${backMore()}<h1>Insights</h1><p class="msg err">Could not load the numbers. Please try again.</p><button class="btn" type="button" data-go="usage">Try again</button></section>`);
+export async function moreNumbersHtml() {
+  const [r, wk, errs] = await Promise.all([run('adminInsights', {}, false),
+    run('adminWeekly', {}, false).catch(() => null),
+    getDocs(query(collection(db, sp() + '/errors'), orderBy('at', 'desc'), limit(100))).then((x) => x.docs.map((d) => d.data()), () => [])]);
   // Chart labels stay short ("1 Dec") so eight bars fit a phone; every other date uses the one format (fmt.js).
   const wkd = (w) => new Date(w + 'T12:00:00').toLocaleDateString('en-ZA', { day: 'numeric', month: 'short' });
   const dy = (d) => fmtDate(d);
@@ -161,14 +139,8 @@ export async function usageView() {
   const hrs = (h) => `${String(h).padStart(2, '0')}`;
   const maxBusy = Math.max(1, ...r.busy);
   const busySvg = `<svg class="chart" viewBox="0 0 320 120" role="img" aria-label="Admin actions by hour of day">${r.busy.map((n, h) => { const bh = Math.round(80 * n / maxBusy), x = 8 + h * 12.5; return `<rect x="${x}" y="${96 - bh}" width="9" height="${Math.max(bh, 1)}" rx="2" class="bar1"/>${h % 3 === 0 ? `<text x="${x + 4.5}" y="112" text-anchor="middle" class="ax">${hrs(h)}</text>` : ''}`; }).join('')}</svg>`;
-  // The weekly summary, ready to share with the admins on WhatsApp (counts only, as before).
-  const week = wk && wk.text ? `<div class="card"><h2>This week</h2>${weekBoxes(wk.text)}
-      <details><summary>Show the message</summary><pre class="week">${esc(wk.text)}</pre></details>
-      <a class="btn wa" id="ins-share" href="${esc(shareWa(wk.text))}" target="_blank" rel="noopener">Share on WhatsApp</a>
-      <button class="btn alt" type="button" id="ins-copy">Copy</button></div>` : '';
-  view(`<section>${backMore()}<h1>Insights</h1>
-    <p class="muted">Counts only. The only names are admins' names in the workload card.</p>
-    ${week}
+  return `<p class="muted">Counts only. The only names are admins' names in the workload card.</p>
+    ${wk && wk.text ? `<div class="card"><h2>Sign-ins this week</h2>${weekBoxes(wk.text)}</div>` : ''}
     <div class="card"><h2>Members using the app</h2>
       <div class="ring-row">${ring(u.ever)}<div><div class="n">${u.everN} of ${u.active}</div><div class="l">have signed in at least once</div></div></div>
       ${row('Signed in the last 7 days', u.last7 + '%', `${u.last7N} of ${u.active} active members`)}${row('Signed in today', u.today + '%')}
@@ -189,8 +161,7 @@ export async function usageView() {
     <div class="card"><h2>Busy hours</h2><p class="muted">Admin actions by hour of day (South African time), last 14 days.</p>${busySvg}</div>
     <div class="card"><h2>Top refusals this week</h2>${r.refusals.length ? r.refusals.map((x) => row(x.message, x.n)).join('') : '<p class="muted">Nothing was refused this week.</p>'}</div>
     ${problemsHtml(errs || [])}
-    <p class="muted ver">Version ${esc(r.version)}. Page counts began on 25 Nov 2026, so earlier days show no data.</p></section>`);
-  if ($('ins-copy')) $('ins-copy').onclick = () => navigator.clipboard.writeText(wk.text).then(() => toast('Copied'), () => toast('Could not copy. Select the text instead.'));
+    <p class="muted ver">Version ${esc(r.version)}. Page counts began on 25 Nov 2026, so earlier days show no data.</p>`;
 }
 export function pinView() {
   view(`<section>${backMore()}<h1>Change my PIN</h1><div class="card"><p>Your PIN is for signing in with your name. Use 6 to 8 digits and keep it private.</p>
@@ -233,8 +204,8 @@ function rulesCard(r) {
   if (!superAdmin() || !r.latestRules) return '';
   const set = r.rulesSet || null;
   const wait = r.rulesWaitFrom ? (r.waitFrom === r.rulesWaitFrom
-    ? `<p class="msg ok">Waiting period starts ${esc(fmtDate(r.waitFrom))} (More > Waiting period), the same day the rules name.</p>`
-    : `<p class="msg warn">The rules say the waiting period applies from ${esc(fmtDate(r.rulesWaitFrom))}, but More > Waiting period says ${r.waitFrom ? esc(fmtDate(r.waitFrom)) : 'it is off'}. Check it before you ask members.</p>`) : '';
+    ? `<p class="msg ok">Waiting period starts ${esc(fmtDate(r.waitFrom))} (More > Society settings), the same day the rules name.</p>`
+    : `<p class="msg warn">The rules say the waiting period applies from ${esc(fmtDate(r.rulesWaitFrom))}, but More > Society settings says ${r.waitFrom ? esc(fmtDate(r.waitFrom)) : 'it is off'}. Check it before you ask members.</p>`) : '';
   if (r.rulesVersion === r.latestRules) {
     return `<div class="card"><h2>Updated rules</h2><p class="msg ok">Members are asked to accept the rules of ${esc(r.latestRules)}, the rules the member page shows now.</p>${wait}${set ? `<p class="muted">Saved by ${esc(set.by)}, ${esc(fmtWhen(set.at))}${set.was ? ` (it was ${esc(set.was)})` : ''}.</p>` : ''}</div>`;
   }

@@ -2,7 +2,7 @@
 // Plain English lines for where a payment's money goes, for the admin record form and the confirm card (rules in money.js).
 import { R } from './format.js';
 import { allocate, ROUND, MAX_ADVANCE, advanceCount, defaultItems, planFor, quickSteps } from './money.js';
-const itemName = (it, closed) => (it === 'REG' ? 'Registration fee' : 'Contribution ' + it + (closed && closed.has(it) ? ' (closed, was owing)' : ''));
+const itemName = (it, closed) => (it === 'REG' ? 'Joining fee' : 'Contribution ' + it + (closed && closed.has(it) ? ' (closed, was owing)' : ''));
 
 /**
  * Plain lines for a plan: what is paid, what stays unpaid, what is kept as credit. kind: ok | part | no | ahead | fund.

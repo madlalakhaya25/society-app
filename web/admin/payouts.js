@@ -9,7 +9,7 @@
 import { esc, fmtDate, fmtWhen, R, nameCase } from './format.js';
 import { S, $, full } from './state.js';
 import { run, toast, kv, collectedNow, twoStep, sentToSecond } from './shell.js';
-import { todoView } from './todo.js';
+import { reopenRequests } from './todo.js';
 import { callsView } from './calls.js';
 import { fileForUpload } from './todoitems.js';
 import { holderFits } from './names.js';
@@ -42,11 +42,11 @@ const heldLine = (hold) => parts.heldUntilText(hold, fmtDate, R);
 /** The family was already paid more than was finally collected and confirmed (payments undone after they were paid): in red. */
 function overNote(m) {
   const over = Math.max(0, m.room.paid - m.room.cap);
-  return over > 0 ? `<p class="msg err ppover"><b>The family has already been paid ${esc(R(m.room.paid))}: ${esc(R(over))} more than was finally collected and confirmed (${esc(R(m.room.cap))}).</b> Payments were undone after the family was paid. Nothing more is paid to them; tell the owner.</p>` : '';
+  return over > 0 ? `<p class="msg err ppover"><b>The family has already been paid ${esc(R(m.room.paid))}: ${esc(R(over))} more than was finally collected and confirmed (${esc(R(m.room.cap))}).</b> Payments were undone after the family was paid. Nothing more is paid to them; tell a super admin.</p>` : '';
 }
 
 /**
- * The family's bank confirmation letter (2.20.0), next to the bank details: View, what it says (read by the robot or typed by an
+ * The family's bank confirmation letter (2.20.0), next to the bank details: View, what it says (read by Claude or typed by an
  * admin) and the red flags; or, with no letter, "phone the family to confirm the account".
  */
 export function letterBox(x, i, { form } = {}) {
@@ -54,7 +54,7 @@ export function letterBox(x, i, { form } = {}) {
   if (!b || !b.file) return `<p class="msg warn bl-none">No bank confirmation letter: phone the family to confirm the account.</p>`;
   const f = parts.letterFacts(x), people = [x.claimant, x.member];
   const head = `<p class="bl-head"><b>Bank confirmation letter</b> · added ${esc(fmtDate(b.at))}${b.by && b.by !== 'Member' ? ` by ${esc(b.by)}` : ' by the family'}${full() ? ` <button class="lnk" type="button" data-file="${esc(b.file)}">View</button>` : ''}</p>`;
-  const facts = f ? `${kv([['Account holder', f.holder], ['Bank', f.bank], ['Account', f.last4 ? `••••${f.last4}` : '']])}<p class="muted">${f.by === 'admin' ? `Typed by ${esc(b.facts.by)}` : `Read by the robot (${esc(f.confidence || 'low')}): check it against the letter`}.</p>` : '<p class="muted">Not read yet. Open the letter and type what it says.</p>';
+  const facts = f ? `${kv([['Account holder', f.holder], ['Bank', f.bank], ['Account', f.last4 ? `••••${f.last4}` : '']])}<p class="muted">${f.by === 'admin' ? `Typed by ${esc(b.facts.by)}` : `Read by Claude (${esc(f.confidence || 'low')}): check it against the letter`}.</p>` : '<p class="muted">Not read yet. Open the letter and type what it says.</p>';
   const flag = f && f.holder && !holderFits(f.holder, people) ? `<p class="msg err bl-flag">The account holder on the letter (${esc(f.holder)}) is not the claimant (${esc(nameCase(x.claimant))}) or the member (${esc(nameCase(x.member))}).</p>` : '';
   const typeIt = form && full() ? `<details class="fold bl-type"><summary>${f ? 'Correct what the letter says' : 'Type what the letter says'}</summary>
     <label for="blh${i}">Account holder (as on the letter)</label><input id="blh${i}" value="${esc(f ? f.holder : '')}" autocomplete="off">
@@ -234,7 +234,7 @@ document.addEventListener('change', (ev) => { const s = ev.target.closest && ev.
 /** The buttons on the Pay the family panel. */
 export async function payoutAct(d, t) {
   const i = Number(d.pp ?? d.pap ?? d.ppd ?? d.pcallrec ?? d.pstop ?? d.pfinish ?? d.bletter ?? d.pbank), x = S.todo.requests[i]; if (!x) return;
-  const back2 = (msg) => () => { toast(msg); todoView('requests'); };
+  const back2 = (msg) => () => { toast(msg); reopenRequests(); };
   const err = (e) => toast(e.message, 'err');
   if (d.pp != null) {
     const f = $('paf' + i) && $('paf' + i).files[0];
@@ -250,12 +250,12 @@ export async function payoutAct(d, t) {
   if (d.pbank != null) {
     const why = $('pbr' + i) ? $('pbr' + i).value.trim() : '';
     if (why.length < 3) { toast('Say why (it is kept in the log).'); if ($('pbr' + i)) $('pbr' + i).focus(); return; }
-    return run('adminPayoutBankedAsk', { no: x.no, reason: why }, 'Saving…').then((r) => { sentToSecond(r); todoView('requests'); }, err);
+    return run('adminPayoutBankedAsk', { no: x.no, reason: why }, 'Saving…').then((r) => { sentToSecond(r); reopenRequests(); }, err);
   }
   if (d.bletter != null) return run('adminBankLetterFacts', { no: x.no, holder: $('blh' + i).value, bank: $('blb' + i).value, last4: $('bl4' + i).value }, 'Saving…').then(back2('Saved: the letter\'s account is the account on file.'), err);
   return twoStep(t, () => run('adminPayoutPaid', { no: x.no, bankRef: $('br' + i).value }, 'Saving…').then((r) => {
     toast(x.payout && x.payout.via ? `Saved: the society paid ${x.payout.via.name}. Add the proof the family was paid.` : r.release ? 'Paid: the held amount was released. It is in the money ledger. Add the bank\'s proof under Money.'
       : r.final ? `Paid. It is in the money ledger. Add the bank's proof under Money.${r.held > 0 ? ` ${R(r.held)} is held back for ${parts.HOLD_DAYS} days.` : ''}` : `Part ${r.part} paid. Add the bank's proof here before the next part.`);
-    return r.final || r.release ? callsView() : todoView('requests');
+    return r.final || r.release ? callsView() : reopenRequests();
   }, err));
 }

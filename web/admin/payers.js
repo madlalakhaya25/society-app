@@ -1,8 +1,10 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
-// 2.26.0: the payer register (More > Payers, full admins). Who pays for which member: a bank account (bank and last digits), the
-// name the bank or the slip shows, and the references it uses. Claude suggests links (To do > Payer links to confirm); an admin
-// confirms each, and can add a payer, change how it is recognised, add a member to it or take one off (asked twice, with a reason).
-// Also the two super-admin blocks for Repair tools: the payer register backfill and the extra-time settings.
+// 2.26.0: the payer register (full admins; 2.32.0: opened from To do > Check these and from a member's page). Who pays for which
+// member: a bank account (bank and last digits), the name the bank or the slip shows, and the references it uses. Claude suggests
+// links (To do > Second admin needed > Who pays for whom); an admin confirms each, and can add a payer, change how it is recognised,
+// add a member to it or take one off (asked twice, with a reason).
+// Also the extra-time settings, on Society settings (super admins, super.js). 2.32.0: the one-off payer register backfill button
+// is gone (it was run once, on 19 Dec 2026); its server action stays for one more release.
 import { esc, R, fmtDate } from './format.js';
 import { S, $, superAdmin } from './state.js';
 import { view, backMore, loading, run, toast, twoStep, empty } from './shell.js';
@@ -80,38 +82,19 @@ function paint() {
   }; });
 }
 
-/* ---------- Repair tools (super admins): payer register backfill, extra-time settings ---------- */
+/* ---------- Society settings (super admins, 2.32.0; was in Repair tools): extra time ---------- */
 
-/** What a backfill check found, in lines. */
-export function backfillText(r) {
-  const c = r.counts || {};
-  return [
-    `${c.payments || 0} confirmed payments looked at: ${c.lines || 0} with a bank line, ${c.slips || 0} with a slip Claude read.`,
-    `${c.links || 0} payer ${c.links === 1 ? 'link' : 'links'} to suggest (${c.payers || 0} new ${c.payers === 1 ? 'payer' : 'payers'}).`,
-    `${c.already || 0} already in the register, ${c.waiting || 0} already waiting, ${c.rejected || 0} rejected before, ${c.unclear || 0} could not be recognised (cash, or a BP number only).`,
-    ...(c.refDiffers ? [`${c.refDiffers} where the reference names a different member than the payment: check these carefully.`] : []),
-    ...(r.dryRun === false ? [`Saved ${c.saved || 0} suggestions. Admins confirm each in To do (Payer links to confirm).`] : ['Nothing is saved yet.']),
-  ];
-}
-
-export function toolsMoreHtml() {
+/** Extra time: on or off, and the most extra days a full admin may give (a different full admin confirms each). */
+export function extraTimeHtml() {
   if (!superAdmin()) return '';
   const x = (S.soc && S.soc.extraTime) || {}, on = x.on !== false, max = Number(x.maxDays) || 3;
-  return `<h2 style="margin-top:24px">Payer register</h2><p>Once, after 2.26.0: Claude looks at the confirmed payments, their bank lines and the slips it read, and suggests which payer pays for which member. Nothing is linked until an admin confirms each suggestion in To do. Check first (nothing is saved), then save. It can be run again: nothing is suggested twice. Super admins only.</p>
-    <button class="btn alt" type="button" id="t-pyc">Check payer register</button><div id="t-pyr"></div>
-    <h2 style="margin-top:24px">Extra time</h2><p>A full admin can give a member extra days on one open contribution, before its due time, once per contribution, with a reason; a different full admin confirms it. No hold for it during the extra days.</p>
+  return `<div class="card"><h2>Extra time</h2><p>A full admin can give a member extra days on one open contribution, before its due time, once per contribution, with a reason; a different full admin confirms it. No hold for it during the extra days.</p>
     <label for="t-xon">Extra time</label><select id="t-xon"><option value="1"${on ? ' selected' : ''}>On</option><option value="0"${on ? '' : ' selected'}>Off</option></select>
     <label for="t-xmax">Most extra days</label><select id="t-xmax">${[1, 2, 3, 4, 5, 6, 7].map((n) => `<option value="${n}"${n === max ? ' selected' : ''}>${n}${n === 3 ? ' (as decided)' : ''}</option>`).join('')}</select>
-    <button class="btn alt" type="button" id="t-xs">Save extra-time settings</button>`;
+    <button class="btn alt" type="button" id="t-xs">Save extra-time settings</button></div>`;
 }
 
-export function toolsMoreWire() {
-  const lines = (r) => backfillText(r).map((l) => `<p>${esc(l)}</p>`).join('');
-  if ($('t-pyc')) $('t-pyc').onclick = () => run('adminPayerBackfill', { dryRun: true }, 'Checking…').then((r) => {
-    $('t-pyr').innerHTML = `<div class="card">${lines(r)}${(r.counts || {}).links ? '<button class="btn" type="button" id="t-pys">Save the suggestions</button>' : ''}</div>`;
-    if ($('t-pys')) $('t-pys').onclick = (ev) => twoStep(ev.target, () => run('adminPayerBackfill', {}, 'Saving…')
-      .then((s) => { $('t-pyr').innerHTML = `<div class="card">${lines(s)}</div>`; toast('Saved'); }, (e) => toast(e.message, 'err')));
-  }, (e) => toast(e.message, 'err'));
+export function extraTimeWire() {
   if ($('t-xs')) $('t-xs').onclick = () => run('adminSetExtraTime', { on: $('t-xon').value === '1', maxDays: Number($('t-xmax').value) }, 'Saving…')
     .then((r) => { S.soc.extraTime = r.settings; toast('Saved'); }, (e) => toast(e.message, 'err'));
 }

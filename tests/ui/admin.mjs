@@ -64,9 +64,12 @@ const SID = 'busizwe-phuthuma';
   // Add a member is at the end of Find (2.10.0).
   await p.click('#botnav [data-go="find"]'); await p.waitForSelector('#fq'); await p.click('#app [data-go="add"]'); await p.fill('#nm-n', 'Peter'); await p.fill('#nm-s', 'Testfive'); await p.fill('#nm-c', '0830000099'); await p.click('#nm-go'); await p.waitForSelector('#nm-out .ok', { timeout: 20000 }); await shot('8-added'); log('added: ' + await p.textContent('#nm-out .ok'));
   await p.click('#botnav [data-go="more"]'); await p.click('#app [data-go="log"]'); await p.waitForTimeout(800); await shot('9-log'); log('log');
-  // Insights (the owner): the weekly summary with its Share on WhatsApp button, and the problems list (2.9.0).
-  await p.click('#botnav [data-go="more"]'); await p.click('#app [data-go="usage"]'); await p.waitForSelector('.wkgrid .wk'); await p.waitForSelector('#ins-prob', { state: 'attached' });
-  if (!(await p.getAttribute('#ins-share', 'href')).startsWith('https://wa.me/?text=')) throw new Error('Insights has no WhatsApp share link'); await shot('11-insights'); log('insights with the weekly summary ok');
+  // This week (2.32.0: one page with Insights): the summary with its Share on WhatsApp button first, then the owner's "More
+  // numbers" fold with the weekly sign-in boxes and the problems list.
+  await p.click('#botnav [data-go="more"]'); await p.click('#app [data-go="thisweek"]'); await p.waitForSelector('#wk-wa');
+  if (!(await p.getAttribute('#wk-wa', 'href')).startsWith('https://wa.me/?text=')) throw new Error('This week has no WhatsApp share link');
+  await p.click('#wk-more summary'); await p.waitForSelector('.wkgrid .wk', { timeout: 20000 }); await p.waitForSelector('#ins-prob', { state: 'attached' });
+  await shot('11-thisweek'); log('this week with the summary and More numbers ok');
   // People listed twice are a section of Possible doubles in To do (2.10.0).
   await p.click('#botnav [data-go="todo"]'); await p.waitForSelector('#todorows [data-tab="doubles"]', { timeout: 20000 }); await p.click('#todorows [data-tab="doubles"]');
   await p.waitForSelector('.dupact'); await shot('12-dups'); log('possible doubles: people on two lists ok');

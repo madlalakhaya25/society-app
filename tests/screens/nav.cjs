@@ -74,11 +74,12 @@ const seen = (pg, sel) => pg.waitForSelector(sel, { timeout: 4000 }).then(() => 
   // the rows. The bank statement check still lists app payments with no bank line (section E, checked below).
   ok(await a.$('#todorows [data-tab="notseen"]') === null, 'admin: To do has no "Not found in the bank" row');
   await go(a, 'todo', { tab: 'notseen' }); ok(await seen(a, '#todorows .today, #todorows .alldone'), 'admin: the old notseen list opens the To do rows');
-  for (const t of ['payments', 'approvals', 'requests', 'codes', 'credits', 'doubles', 'onward']) {
+  // 2.32.0: 8 groups; the old list names (credits, onward, phone, copies) open their group at that part.
+  for (const t of ['payments', 'approvals', 'requests', 'second', 'doubles', 'check', 'codes', 'remind', 'credits', 'onward', 'phone', 'copies']) {
     await go(a, 'todo', { tab: t }); await a.waitForTimeout(500);
     ok(await a.$('#app .back') !== null && await a.$('#todonext') !== null, `admin: the To do list ${t} has a Back button and the next-list button`);
   }
-  for (const v of ['quick', 'log', 'add', 'admins', 'ledger', 'usage', 'pin', 'popiastats', 'notice', 'tools', 'reconcile', 'look', 'how']) {
+  for (const v of ['quick', 'log', 'add', 'admins', 'ledger', 'thisweek', 'society', 'topay', 'payers', 'pin', 'popiastats', 'notice', 'tools', 'reconcile', 'look', 'how']) {
     await go(a, v); await a.waitForTimeout(500);
     ok(await a.$('#app .back') !== null, `admin: ${v} page has a Back button`);
   }
@@ -91,7 +92,7 @@ const seen = (pg, sel) => pg.waitForSelector(sel, { timeout: 4000 }).then(() => 
   await a.click('[data-codesend]', { timeout: 4000 }).catch(() => {});
   ok(await seen(a, '#todolist .btn.wa'), 'admin: after Send sign-in link, the button to send it on WhatsApp shows');
   // Old screen names (2.9.0 and 2.10.0) still open the place where that job is now, so old links and Back keep working.
-  for (const [v, sel, what] of [['home', '#todorows', 'To do'], ['send', '#fq', 'Find'], ['week', '#ins-prob', 'Insights'], ['errors', '#ins-prob', 'Insights'], ['ideas', '#out', 'More'],
+  for (const [v, sel, what] of [['home', '#todorows', 'To do'], ['send', '#fq', 'Find'], ['week', '#wk-more', 'This week'], ['errors', '#wk-more', 'This week'], ['usage', '#wk-more', 'This week (with Insights)'], ['waiting', '#wf-go', 'Society settings'], ['ideas', '#out', 'More'],
     ['bank', '#mc-f', 'the bank statement check'], ['reg', '.chip2.on[data-filter="fee"]', 'Find with Fee not paid on'], ['nofam', '.chip2.on[data-filter="nofam"]', 'Find with No family list on'],
     ['paused', '.chip2.on[data-filter="paused"]', 'Find with Paused on'], ['dups', '#todolist h2.sec, #todolist .empty', 'Possible doubles'], ['deposits', '#dep', 'the bank money under the bank statement check'],
     ['report', '#lg-month:not(.hide)', 'the ledger by month'], ['money', '.curcall, #app h1', 'Money']]) {

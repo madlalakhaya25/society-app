@@ -9,16 +9,16 @@ import { SOCIETY_NAME } from './config.js';
 import { setSocietyLook, icon, bigWriting } from './ui.js';
 import { esc, R } from './format.js';
 import { S, $, sp, full, superAdmin } from './state.js';
-import { waitView } from './super.js';
-import { view, busy, run, loadTodo, toast } from './shell.js';
-import { todoView, phoneClaim, selPay, decidePay, decideApp, doUndo, flushUndo, updateTitle } from './todo.js';
+import { societyView } from './super.js';
+import { view, busy, run, loadTodo, toast, samsungNet, chromeLink } from './shell.js';
+import { todoView, toPayView, reopenRequests, phoneClaim, selPay, decidePay, decideApp, doUndo, flushUndo, updateTitle } from './todo.js';
 import { copiesGo, copyDismiss } from './copies.js';
 import { moneyCheckView } from './nightcheck.js';
 import { openFile, decideCredit, decideCell, decideFix, sendCode, dismissCode, zoomToggle, closeLightbox, dblUndo, dblReject, dblKeep, dblProof, takeOver, payoutAct, readProofFor, askSure, fileForUpload, nameHoldAct, phonedDone, phoneCall, familyWa, openReplace, replaceCert } from './todoitems.js';
 import { takeShared, quickView, findView, memberView } from './members.js';
 import { reconcileView } from './moneycheck.js';
 import { callsView, logView, addView, adminsView } from './calls.js';
-import { ledgerView, usageView, pinView, popiaStatsView, howView, noticeView } from './more.js';
+import { ledgerView, pinView, popiaStatsView, howView, noticeView } from './more.js';
 import { notSamePerson, notDuplicate, removeListed, mergeTwice } from './alerts.js';
 import { moved } from './adminnav.js';
 import { weekView } from './week.js';
@@ -72,7 +72,7 @@ async function activate() {
   try {
     const r = await call('adminActivate', {});
     const mine = r.societies.find((s) => s.sid === S.sid) || r.societies[0];
-    if (!mine) { await admin.signOut(); return loginView('This account is not an admin. Ask the society owner to add you.'); }
+    if (!mine) { await admin.signOut(); return loginView('This account is not an admin. Ask a super admin to add you.'); }
     S.sid = mine.sid; S.societies = r.societies;
     S.me = { email: admin.session.email.toLowerCase(), name: mine.adminName || admin.session.email, role: mine.role, owner: mine.owner, popiaOk: mine.popiaOk, super: mine.super === true };
     S.soc = (await getDoc(doc(db, sp()))).data() || {};
@@ -116,25 +116,26 @@ function start() { S.navOn = 'todo'; trackView(S.sid, 'a', 'todo'); return todoV
 
 /* ---------- More: the screens that are needed, but not every day, in groups (a bottom-bar button since 2.9.0) ---------- */
 /**
- * Each item: [screen, label, who sees it]: 'all' admins, 'fin' full admins (money) or 'owner' only. A group with nothing to show
- * is left out. 2.10.0: Add a member is in Find, Listed twice in To do (Possible doubles), the Monthly report in the Money ledger
- * ("By month") and Bank deposits under the bank statement check in Money.
+ * Each item: [screen, label, who sees it]: 'all' admins, 'fin' full admins (money), 'super' super admins or 'owner' only. A group
+ * with nothing to show is left out. 2.10.0: Add a member is in Find, Listed twice in To do (Possible doubles), the Monthly report in
+ * the Money ledger ("By month") and Bank deposits under the bank statement check in Money.
+ * 2.32.0: This week (the summary, the admins' work and, for the owner, More numbers: was Insights) and Society settings (the
+ * waiting period and extra time) are in Super admin; Payers is in To do > Check these and on each member's page.
  */
 const MORE = [
-  // 2.26.0: This week (the owner's summary and the admins' work) and Payers (the payer register), full admins.
-  ['Help and records', [['how', 'How-to videos', 'all'], ['log', 'Activity log', 'all'], ['thisweek', 'This week', 'fin'], ['payers', 'Payers', 'fin']]],
+  ['Help and records', [['how', 'How-to videos', 'all'], ['log', 'Activity log', 'all']]],
   ['My settings', [['pin', 'Change my PIN', 'all'], ['look', 'Colours and writing', 'all']]],
   ['For members', [['notice', 'Member notice', 'all'], ['helpcell', 'Help number', 'fin']]],
-  ['Owner', [['admins', 'Admins and PINs', 'owner'], ['popiastats', 'Privacy and rules', 'owner'], ['waiting', 'Waiting period', 'super'], ['usage', 'Insights', 'owner'], ['tools', 'Repair tools', 'fin']]],
+  ['Super admin', [['admins', 'Admins and PINs', 'owner'], ['popiastats', 'Privacy and rules', 'owner'], ['society', 'Society settings', 'super'], ['thisweek', 'This week', 'fin'], ['tools', 'Repair tools', 'fin']]],
 ];
 const mayOpen = (who) => who === 'all' || (who === 'fin' && full()) || (who === 'owner' && S.me.owner) || (who === 'super' && superAdmin());
 export function moreView() {
   const item = ([go, label]) => `<button type="button" data-go="${go}">${esc(label)}${go === 'notice' && S.soc.notice ? ' <span class="badge">On</span>' : ''} <span>›</span></button>`;
   const groups = MORE.map(([title, items]) => {
     const shown = items.filter(([, , who]) => mayOpen(who));
-    // A full admin who is not the owner only has Repair tools in the last group: call it what it is.
-    const name = title === 'Owner' && !S.me.owner ? 'Repairs' : title;
-    const extra = title === 'My settings' ? `${S.societies.length > 1 ? `<button type="button" data-go="switchsoc"><span>Switch society<br><span class="muted">${esc(S.soc.name || S.sid)}</span></span> <span>›</span></button>` : ''}<button type="button" id="inst-adm" class="hide">Add this app to your home screen <span>›</span></button><p class="hint hide" id="inst-help"></p>` : '';
+    // A full admin who is not a super admin only has This week and Repair tools in the last group: call it what it is.
+    const name = title === 'Super admin' && !S.me.owner && !superAdmin() ? 'Weekly and repairs' : title;
+    const extra = title === 'My settings' ? `${S.societies.length > 1 ? `<button type="button" data-go="switchsoc"><span>Switch society<br><span class="muted">${esc(S.soc.name || S.sid)}</span></span> <span>›</span></button>` : ''}<button type="button" id="inst-adm" class="hide">Add this app to your home screen <span>›</span></button><p class="hint hide" id="inst-help"></p>${samsungNet() ? `<a href="${esc(chromeLink())}">Open Admin in Chrome <span>›</span></a>` : ''}` : '';
     return shown.length || extra ? `<h2 class="mg">${esc(name)}</h2><div class="menu">${shown.map(item).join('')}${extra}</div>` : '';
   }).join('');
   view(`<section><h1>More</h1>${groups}<p class="muted ver">Version ${esc(VERSION)}</p><button class="btn alt" id="out" type="button">Sign out</button></section>`);
@@ -157,9 +158,10 @@ try { history.replaceState({ v: 'todo', d: 0 }, '', location.href); } catch (e) 
  * taken away in 2.9.0) open the place where that job is now (moved() in adminnav.js), so old links and Back keep working.
  */
 function navTo(name, tabIn) {
-    const to = moved(name, { owner: !!S.me.owner, full: full(), super: superAdmin() }), v = to.v, tab = to.tab || tabIn;
+    const to = moved(name, { owner: !!S.me.owner, full: full(), super: superAdmin() }), v = to.v, tab = 'tab' in to ? to.tab : tabIn;
     S.navOn = v; trackView(S.sid, 'a', v);
-    if (v === 'todo') return todoView(tab);
+    if (v === 'todo') return todoView(tab, to.at);
+    if (v === 'topay') return toPayView(); // 2.32.0: Families to pay, at the top of Money
     if (v === 'find') { if (to.filter) S.filter = to.filter; return findView(''); }
     if (v === 'calls') return callsView();
     if (v === 'quick') return quickView();
@@ -169,17 +171,16 @@ function navTo(name, tabIn) {
     if (v === 'tools') return toolsView();
     if (v === 'ledger') return ledgerView(undefined, to.mode);
     if (v === 'reconcile') return reconcileView(to.at);
-    if (v === 'usage') return usageView();
     if (v === 'switchsoc') { const o = S.societies.find((x) => x.sid !== S.sid); if (o) { try { sessionStorage.setItem('sid', o.sid); } catch (e) { /* ignore */ } location.reload(); } return; }
     if (v === 'pin') return pinView();
     if (v === 'popiastats') return popiaStatsView();
     if (v === 'helpcell') return helpCellView();
-    if (v === 'waiting') return waitView();
+    if (v === 'society') return societyView(); // 2.32.0: the waiting period and extra time
     if (v === 'how') return howView();
     if (v === 'more') return moreView();
     if (v === 'look') return lookView();
     if (v === 'notice') return noticeView();
-    if (v === 'thisweek') return weekView(); // not 'week': that old name (2.9.0) opens Insights
+    if (v === 'thisweek') return weekView(); // 2.32.0: with Insights (old names week, errors, usage)
     if (v === 'payers') return payersView();
     if (v === 'nightcheck') return moneyCheckView(); // 2.31.0
 }
@@ -253,12 +254,12 @@ document.addEventListener('click', (ev) => {
     if (!f) return toast('Choose the proof of payment first.');
     // 2.20.0: a part's proof (data-ppart) is added on the request under To do, and the page goes back there.
     const part = Number(d.ppart) || undefined;
-    return fileForUpload(f).then((file) => run('adminPayoutProof', { no: d.pproof, file, ...(part ? { part } : {}) }, 'Saving…')).then(() => { toast('Proof saved.'); return d.pfrom === 'todo' ? loadTodo().then(() => todoView('requests')) : callsView(); }, (e) => toast(e.message, 'err'));
+    return fileForUpload(f).then((file) => run('adminPayoutProof', { no: d.pproof, file, ...(part ? { part } : {}) }, 'Saving…')).then(() => { toast('Proof saved.'); return d.pfrom === 'todo' ? loadTodo().then(reopenRequests) : callsView(); }, (e) => toast(e.message, 'err'));
   }
   if (d.req != null) {
     const i = Number(d.req), x = S.todo.requests[i], v = (id) => ($(id + i) ? $(id + i).value : undefined);
     return run('adminUpdateRequest', { no: x.no, status: v('st') || x.status, phoned: $('ph' + i) ? $('ph' + i).checked : undefined, idNumber: v('id'), certSurname: v('cs'), certNames: v('cn'), certNo: v('cno'), reason: v('rs'), sameChecked: $('sc' + i) ? $('sc' + i).checked : undefined, note: v('nt') }, 'Saving…')
-      .then((r) => { toast(r.callId ? `Approved. Contribution ${r.callId} opened.` : r.second ? `First approval saved (${r.warns.length} ${r.warns.length === 1 ? 'warning' : 'warnings'}). A different full admin must approve it too.` : r.held ? r.text : 'Saved', r.held ? 'err' : undefined); if (r.callId) return callsView(); if (r.held) return loadTodo().then(() => todoView('requests')); return todoView('requests'); }, (e) => toast(e.message, 'err'));
+      .then((r) => { toast(r.callId ? `Approved. Contribution ${r.callId} opened.` : r.second ? `First approval saved (${r.warns.length} ${r.warns.length === 1 ? 'warning' : 'warnings'}). A different full admin must approve it too.` : r.held ? r.text : 'Saved', r.held ? 'err' : undefined); if (r.callId) return callsView(); if (r.held) return loadTodo().then(reopenRequests); return reopenRequests(); }, (e) => toast(e.message, 'err'));
   }
   if (d.nhreject != null) return nameHoldAct(Number(d.nhreject), 'reject');
   if (d.nhconfirm != null) return nameHoldAct(Number(d.nhconfirm), 'confirm');
@@ -279,7 +280,7 @@ document.addEventListener('click', (ev) => {
 let PIN_LINK = (() => { try { const k = new URLSearchParams(location.search).get('pin'); return k && /^[a-z0-9]{10,40}$/.test(k) ? k : ''; } catch (e) { return ''; } })();
 function pinLinkView() {
   S.nonav = true;
-  view(`<section class="lg"><div class="lghero"><img src="logo.jpg" alt=""><h1>Choose a new PIN</h1><p>The owner reset your PIN. Choose a new one that only you know.</p></div>
+  view(`<section class="lg"><div class="lghero"><img src="logo.jpg" alt=""><h1>Choose a new PIN</h1><p>A super admin reset your PIN. Choose a new one that only you know.</p></div>
     <div class="msg err" id="plerr" role="alert"></div>
     <div class="card lgcard">
       <label for="plpin">New PIN (6 to 8 digits)</label><input id="plpin" type="password" inputmode="numeric" autocomplete="new-password" maxlength="8">

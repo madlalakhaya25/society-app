@@ -1,13 +1,13 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
-// To do > Undo the robot's copies (2.22.0, the owner's choice: "the robot prepares, a person approves in one tap"). Claude (the
-// robot) says which CONFIRMED payments are copies of another confirmed payment of the same member: the same bank line recorded
+// To do > Payments to check > Payments recorded twice (2.22.0, was "Undo the robot's copies"; the owner's choice: "Claude prepares,
+// a person approves in one tap"). Claude says which CONFIRMED payments are copies of another confirmed payment of the same member: the same bank line recorded
 // twice. Only full admins see this list (the same people who can undo a payment). Every copy is ticked; the admin unticks any that
 // are not copies and presses one button. First the server's dry run shows what each member will owe again (the same as undoing
 // one at a time); then each ticked payment is undone with the normal undo, by this admin, with Claude's reason, and the page says
 // which were undone and which were not. "Not a copy" dismisses one without undoing it. The server checks all of it again
 // (admindoubles.js adminUndoRobotCopies, adminRobotUndoDismiss).
 // One full admin is enough, as for Undo on one payment (2.22.1, the owner's decision): the admin Claude works for (the owner) may
-// approve them too. Claude itself never can (the server refuses the robot).
+// approve them too. Claude itself never can (the server refuses it).
 import { esc, R, fmtDate, fmtWhen, itemText } from './format.js';
 import { S, $ } from './state.js';
 import { run, toast, loadTodo, empty, sentToSecond } from './shell.js';

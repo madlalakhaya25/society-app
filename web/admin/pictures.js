@@ -7,12 +7,10 @@ import { setSocietyLook, chooseLook, hasOwnLook, lookPicker, bigWriting } from '
 import { esc, fmtWhen, R, nameCase } from './format.js';
 import { deathNotice, progressCard, thanksCard, thanksAmount, sharePicture, familiesLine } from './cards.js';
 import { S, $, sp, full, superAdmin } from './state.js';
-import { toast, view, back, backMore, backMoney, twoStep, run, samsungNet, chromeLink, sentToSecond } from './shell.js';
+import { toast, view, back, backMore, backMoney, twoStep, run, sentToSecond } from './shell.js';
 import { callsView, plural } from './calls.js';
 import { thanksReady } from './parts.js';
 import { recountText } from './robotread.js';
-import { rebuildText } from './holds.js';
-import { toolsMoreHtml, toolsMoreWire } from './payers.js';
 
 /* ---------- Pictures to share on WhatsApp: death notice and contribution progress (drawn on this phone, cards.js) ---------- */
 const MOTTO = () => (S.soc.motto != null ? S.soc.motto : 'Izandla Ziyagezana');
@@ -27,7 +25,7 @@ export function deathNoticeView(x) {
   const data = () => ({ society: S.soc.name || SOCIETY_NAME, motto: MOTTO(), person: $('dn-p').value.trim(), born: $('dn-b').value, died: $('dn-d').value, member: $('dn-m').value.trim(), bp: x.bp, main: isMain(), families: $('dn-f').value.trim() });
   const box = pictureBox(() => 'Death notice ' + $('dn-p').value.trim(), () => deathNotice(data()));
   const main0 = x.role === 'Main member';
-  view(`<section>${back('todo', 'Support requests', 'requests')}<h1>Death notice picture</h1><p class="muted">Check the details, then share the picture with the members' group. Nothing here is saved.</p>
+  view(`<section>${S.tab === 'topay' ? back('topay', 'Families to pay') : back('todo', 'Support requests', 'requests')}<h1>Death notice picture</h1><p class="muted">Check the details, then share the picture with the members' group. Nothing here is saved.</p>
     <div class="card"><fieldset class="plain"><legend>Who passed away?</legend>
       <label class="check"><input type="radio" name="dn-w" id="dn-w1" ${main0 ? '' : 'checked'}><span>Someone on the member's family list</span></label>
       <label class="check"><input type="radio" name="dn-w" id="dn-w2" ${main0 ? 'checked' : ''}><span>The member</span></label></fieldset>
@@ -126,28 +124,22 @@ export function lookView() {
   $('lk-reset').onclick = () => { chooseLook(''); lookView(); };
   if (full()) lookPicker($('lk-pick'), (l) => run('adminSetLook', { look: l }, 'Saving…').then((r) => { S.soc.look = r.look; setSocietyLook(r.look); toast('Saved'); if (!hasOwnLook()) lookView(); }, (e) => { $('lk-e').textContent = e.message; }), S.soc.look || 'shweshwe');
 }
+/**
+ * Repair tools (full admins): rebuild the member list, check unpaid now, part payments; for super admins, Credit history in an
+ * "Advanced" fold (once, after 2.30.0). 2.32.0: the one-off Past holds and Payer register backfill buttons are gone (each was run
+ * once; their server actions stay for one more release); extra time is on Society settings and Open in Chrome is in More.
+ */
 export function toolsView() {
   view(`<section>${backMore()}<h1>Repair tools</h1><div class="card"><p>Rebuild the member list used by the admin screens from the member records.</p><button class="btn alt" type="button" id="t-ro">Rebuild member list</button>
     <p style="margin-top:16px">Check unpaid contributions now (members have 5 days to pay) instead of waiting for the next automatic check.</p><button class="btn alt" type="button" id="t-hold">Check unpaid now</button>
     <h2 style="margin-top:24px">Part payments</h2><p>Count a member's part payments again from their confirmed payments, for example after an undo lost money an earlier payment put towards a contribution. Only part payments change; you see what changes first.</p>
     <label for="t-bp">Member number</label><input id="t-bp" placeholder="BP-0101" autocomplete="off"><button class="btn alt" type="button" id="t-pc">Check part payments</button>
-    <div id="t-pr"></div>
-    ${superAdmin() ? `<h2 style="margin-top:24px">Past holds</h2><p>Once, after 2.23.0: put the support holds that ended before it back in each member's record, from the activity log, so a death while on hold or less than 72 hours after is stopped. Check first (nothing is saved), then save. It can be run again: nothing is added twice. Super admins only.</p>
-    <button class="btn alt" type="button" id="t-hc">Check past holds</button><div id="t-hr"></div>
-    <h2 style="margin-top:24px">Credit history</h2><p>Once, after 2.30.0: keep every member's full credit history (money paid ahead, and what it paid). Members used to keep only their last 20 lines. This copies the lines they still have, and puts back older ones from confirmed payments, contributions paid from credit and credit changes. Nobody's credit changes. Check first (nothing is saved), then save. It can be run again: nothing is added twice. Super admins only.</p>
-    <button class="btn alt" type="button" id="t-cc">Check credit history</button><div id="t-cr"></div>` : ''}
-    ${toolsMoreHtml()}
-    ${samsungNet() ? `<p style="margin-top:16px">Open Admin in Chrome instead of the Samsung browser, for example to add it to the home screen from Chrome.</p><a class="btn alt" href="${esc(chromeLink())}">Open Admin in Chrome</a>` : ''}</div></section>`);
-  toolsMoreWire(); // 2.26.0: payer register backfill and extra-time settings (super admins, payers.js)
+    <div id="t-pr"></div></div>
+    ${superAdmin() ? `<details class="acc grp" id="t-adv"><summary><span>Advanced</span></summary>
+    <h2>Credit history</h2><p>Once, after 2.30.0: keep every member's full credit history (money paid ahead, and what it paid). Members used to keep only their last 20 lines. This copies the lines they still have, and puts back older ones from confirmed payments, contributions paid from credit and credit changes. Nobody's credit changes. Check first (nothing is saved), then save. It can be run again: nothing is added twice. Super admins only.</p>
+    <button class="btn alt" type="button" id="t-cc">Check credit history</button><div id="t-cr"></div></details>` : ''}</section>`);
   $('t-ro').onclick = () => run('adminRebuildRoster', {}, 'Rebuilding…').then((r) => toast(`Done: ${r.members} members.`), (e) => toast(e.message, 'err'));
   $('t-hold').onclick = () => run('adminRunHoldCheck', {}, 'Checking…').then((r) => toast(`${r.onHold} member(s) put on hold.`), (e) => toast(e.message, 'err'));
-  // 2.23.0: rebuild the past holds (adminRebuildHolds): check (counts only), then save.
-  const holdLines = (r) => rebuildText(r).map((l) => `<p>${esc(l)}</p>`).join('');
-  if ($('t-hc')) $('t-hc').onclick = () => run('adminRebuildHolds', { dryRun: true }, 'Checking…').then((r) => {
-    $('t-hr').innerHTML = `<div class="card">${holdLines(r)}${r.added || r.flagged || r.cleared ? '<button class="btn" type="button" id="t-hs">Save past holds</button>' : ''}</div>`;
-    if ($('t-hs')) $('t-hs').onclick = (ev) => twoStep(ev.target, () => run('adminRebuildHolds', {}, 'Saving…')
-      .then((x) => { $('t-hr').innerHTML = `<div class="card">${holdLines(x)}</div>`; toast('Saved'); }, (e) => toast(e.message, 'err')));
-  }, (e) => toast(e.message, 'err'));
   // 2.30.0: keep the full credit history (adminCreditHistory): check (counts only, no names), then save.
   const creditLines = (r) => [`${r.dryRun ? 'To keep' : 'Kept'}: ${r.copied} lines copied from ${r.members} members' records${r.rebuilt ? `, and ${r.rebuilt} older lines put back for ${r.rebuiltMembers} members` : ''}.`,
     r.members ? 'Nobody\'s credit changes.' : 'Nothing to do: every member\'s credit history is already kept.'].map((l) => `<p>${esc(l)}</p>`).join('');
