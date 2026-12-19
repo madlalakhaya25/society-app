@@ -23,7 +23,7 @@ const SID = 'busizwe-phuthuma';
   const shot = (n) => p.screenshot({ path: `shots/${n}.png`, fullPage: true });
   fs.mkdirSync('shots', { recursive: true });
   const t0 = Date.now(), log = (s) => console.log(((Date.now() - t0) / 1000).toFixed(1) + 's ' + s);
-  await p.goto('http://127.0.0.1:5005/'); await p.waitForTimeout(1500); await shot('1-home'); if (!(await p.isVisible('#tile-join')) || !(await p.isVisible('#tile-find'))) throw new Error('Join and Find my BP number missing when signed out'); log('home');
+  await p.goto('http://127.0.0.1:5005/'); await p.waitForTimeout(1500); await shot('1-home'); if (!(await p.isVisible('#front [data-go="join"]')) || !(await p.isVisible('#tile-find'))) throw new Error('Join and Find my BP number missing when signed out'); log('home');
   await p.click('[data-go="family"]'); await p.fill('#in-bp', 'bp1'); await p.fill('#in-cell', '082 123 4567'); await p.fill('#in-code', '1234'); await p.check('#in-keep'); await shot('2-signin');
   await p.click('#b-signin'); await p.waitForSelector('#v-popia:not(.hide)'); log('signed in'); await shot('3-popia');
   await p.check('#popia-ok'); await p.click('#b-popia'); await p.waitForSelector('#v-family:not(.hide)'); log('family'); await shot('4-family');
@@ -32,7 +32,7 @@ const SID = 'busizwe-phuthuma';
   await p.click('#v-pay .choice:has(input[value="EFT"])'); await p.setInputFiles('#pay-file', '/tmp/slip.pdf'); await p.click('#b-pay');
   await p.waitForSelector('#v-done:not(.hide)', { timeout: 30000 }); log('paid: ' + await p.textContent('#ok-box')); await shot('6-paid');
   if (!(await p.getAttribute('#ok-wa', 'href')).startsWith('https://wa.me/?text=')) throw new Error('no WhatsApp share link');
-  await p.click('#v-done [data-go="home"]'); await p.waitForFunction(() => /Being checked/.test(document.getElementById('acct').textContent), null, { timeout: 15000 }); if (!(await p.isVisible('#notice'))) throw new Error('notice missing'); if (await p.$('#socard')) throw new Error('the society card is for admins only');
+  await p.click('#v-done [data-go="home"]'); await p.waitForFunction(() => /being checked/i.test(document.getElementById('acct').textContent), null, { timeout: 15000 }); if (!(await p.isVisible('#notice'))) throw new Error('notice missing'); if (await p.$('#socard')) throw new Error('the society card is for admins only');
   // 2.11.0: one card at the top of Home ("Sawubona, Thandi"); the payments are on Pay under "Your payments".
   if (!(await p.$('#acct .st, #acct .owecard, #acct .okcard'))) throw new Error('the status card is missing');
   if (!/Sawubona, Thandi/.test(await p.textContent('#home-h'))) throw new Error('the title should greet the member');
@@ -43,7 +43,7 @@ const SID = 'busizwe-phuthuma';
   await p.click('#mebtn'); await p.waitForSelector('#v-me:not(.hide)'); if (!/BP-0001/.test(await p.textContent('#me-kv'))) throw new Error('My details does not show the BP number'); await shot('7c-me');
   await p.click('#v-me > button.link[data-go="home"]'); await p.click('#tile-report'); await p.waitForTimeout(600); await shot('8-report'); log('report: ' + (await p.textContent('#rep-block')).slice(0, 60));
   if (await p.isVisible('#rep-mine')) throw new Error('Your requests should be hidden for a member with no requests');
-  await p.click('#v-report [data-go="home"]'); if ((await p.isVisible('#tile-join')) || (await p.isVisible('#tile-find'))) throw new Error('Join and Find my BP number should be hidden when signed in');
+  await p.click('#v-report [data-go="home"]'); if ((await p.isVisible('#front [data-go="join"]')) || (await p.isVisible('#tile-find'))) throw new Error('Join and Find my BP number should be hidden when signed in');
   await p.click('#tile-help'); await p.waitForSelector('#v-help:not(.hide) #how-list details.how'); await shot('9a-help'); log('help with the videos');
   await p.click('#v-help [data-go="status"]'); await p.waitForSelector('#v-status:not(.hide)'); await p.click('#v-status [data-go="home"]');
   // Find my BP number and Join are only on the signed-out start page; open them directly (signing out here would end the own-phone check below).

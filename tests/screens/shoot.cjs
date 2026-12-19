@@ -302,19 +302,31 @@ function audit() {
   const hh = await s.evaluate(() => ({ line: (document.querySelector('#homehold .msg.warn .mh') || {}).textContent || '', go: !!document.querySelector('#homehold [data-go="report"]') }));
   if (hh.line !== 'Request C-0010: names being checked' || !hh.go) { famBad = true; console.log('HOME NAME HOLD: expected "Request C-0010: names being checked" and "See my request", got ' + JSON.stringify(hh)); }
   for (const v of ['pay', 'family', 'report', 'history', 'me', 'help']) { await go(s, v); await s.waitForTimeout(700); await shot(s, 'm-' + v + '-in'); await go(s, 'home'); }
-  // Report a death, steps 2 and 3 (a person, a date and a certificate filled in).
+  // 2.33.0: Help starts with WhatsApp an admin and each question is a fold (one open here); Pay folds the date ("Paid today. Change").
+  await go(s, 'help'); await s.waitForTimeout(500);
+  const hp = await s.evaluate(() => ({ first: (document.querySelector('#v-help > :not(.backtop):not(h1)') || {}).id || '', folds: document.querySelectorAll('#v-help .faq details').length, r15: /up to R15,000/.test(document.getElementById('v-help').textContent) }));
+  if (hp.first !== 'help-wa' || hp.folds !== 7 || !hp.r15) { famBad = true; console.log('HELP (2.33.0): expected WhatsApp an admin first, 7 folded questions and "up to R15,000", got ' + JSON.stringify(hp)); }
+  await s.evaluate(() => { const d = document.querySelector('#v-help .faq details'); if (d) d.open = true; }); await shot(s, 'm-help-question'); await go(s, 'home');
+  await go(s, 'pay'); await s.waitForTimeout(700);
+  await s.evaluate(() => { const d = document.getElementById('pay-datebox'); if (d) d.open = true; }); await shot(s, 'm-pay-date'); await go(s, 'home');
+  // Report a death, steps 2 and 3 (a person, a date and a certificate filled in). 2.33.0: BP-0101 has requests, so the form opens
+  // with "Report another death" under Your requests.
   await go(s, 'report'); await s.waitForTimeout(700);
+  await s.click('#rep-another'); await s.waitForTimeout(300); await shot(s, 'm-report-another');
   await s.click('#rep-people .choice:not(:has(input[disabled]))'); await s.click('#rep-next1'); await s.click('#v-report .choice:has(input[value="yesterday"])');
   // 2.18.0: the name on the list with the two rules, and "I checked" before the certificate is added.
   const nc = await s.evaluate(() => ({ name: (document.getElementById('rep-ncname') || {}).textContent || '', rules: document.querySelectorAll('#rep-ncrules li').length }));
   if (!/[A-Z]{2,}$/.test(nc.name) || nc.rules < 1) { famBad = true; console.log('NAME CHECK: expected the family-list name with the surname in capitals and the rules, got ' + JSON.stringify(nc)); }
   await s.check('#rep-namesok');
   await s.setInputFiles('#rep-file', { name: 'certificate.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 test') }); await shot(s, 'm-report-2');
-  await s.click('#rep-next2'); await s.waitForTimeout(300); await shot(s, 'm-report-3'); await go(s, 'home');
+  await s.click('#rep-next2'); await s.waitForTimeout(300); await shot(s, 'm-report-3');
+  // 2.33.0: the optional bank letter is folded; open, it shows the two picture buttons.
+  await s.evaluate(() => { const d = document.getElementById('bank-fold'); if (d) d.open = true; }); await shot(s, 'm-report-3-letter'); await go(s, 'home');
   // Report a death shows the member's own requests with their steps (2.11.0); Pay shows "Your payments" under the steps.
   await go(s, 'report'); await s.waitForTimeout(700);
-  const reqs = await s.evaluate(() => ({ cards: document.querySelectorAll('#rep-mine .trk').length, steps: document.querySelectorAll('#rep-mine .trk .steps li').length, newh: !document.getElementById('rep-newh').classList.contains('hide') }));
-  if (reqs.cards !== 3 || reqs.steps !== 12 || !reqs.newh) { famBad = true; console.log('YOUR REQUESTS: expected 3 requests with 4 steps each and "Report a new death", got ' + JSON.stringify(reqs)); }
+  const reqs = await s.evaluate(() => ({ cards: document.querySelectorAll('#rep-mine .trk').length, steps: document.querySelectorAll('#rep-mine .trk .steps li').length, newh: !document.getElementById('rep-newh').classList.contains('hide'),
+    another: !document.getElementById('rep-another').classList.contains('hide'), form: !document.getElementById('rep-form').classList.contains('hide') }));
+  if (reqs.cards !== 3 || reqs.steps !== 12 || !reqs.newh || !reqs.another || reqs.form) { famBad = true; console.log('YOUR REQUESTS: expected 3 requests with 4 steps each, "Report another death" and the form closed, got ' + JSON.stringify(reqs)); }
   // 2.18.0: the request on a name hold: a gold label, Checked held, the gold box, both names, and the WhatsApp button.
   const hq = await s.evaluate(() => ({ chip: !!document.querySelector('#rep-mine .trk .chip.warn'), held: document.querySelectorAll('#rep-mine .steps li.held').length, box: !!document.querySelector('#rep-mine .msg.warn.heldmsg'),
     names: document.querySelectorAll('#rep-mine .namecmp p').length, wa: !!document.getElementById('rqwa-C-0010') }));
@@ -389,10 +401,13 @@ function audit() {
   // The one card says the total and each item (registration fee R65 and L-0007 R75), and the membership is paused; Pay stands out.
   const owes = await o.evaluate(() => ({ big: (document.querySelector('#owecard .big') || {}).textContent, lines: document.querySelectorAll('#owecard .ln').length, btn: (document.querySelector('#owecard .btn') || {}).textContent, paused: /paused/.test((document.getElementById('owecard') || {}).textContent || ''), main: document.getElementById('tile-pay').classList.contains('main') }));
   if (owes.big !== 'You owe R140' || owes.lines !== 2 || owes.btn !== 'Pay R140 now' || !owes.paused || !owes.main) { famBad = true; console.log('OWE CARD: expected "You owe R140", 2 lines, "Pay R140 now", paused, Pay standing out, got ' + JSON.stringify(owes)); }
-  // A member who only owes a contribution (BP-0102): one line and "Pay by the date so your family’s support stays on."
+  // A member who only owes a contribution (BP-0102): 2.33.0: one line with its date and no amount (the amount is the big line and
+  // the button), and no vague "Pay by the date…" line.
   const tokC = 'e30.' + Buffer.from(JSON.stringify({ bp: 'BP-0102', role: 'member' })).toString('base64url') + '.s';
   const oc = await make((t) => { sessionStorage.setItem('memberToken', JSON.stringify(t)); }, tokC);
   await oc.goto(`${BASE}/member/index.html`); await oc.waitForTimeout(1200); await shot(oc, 'm-home-owes-call');
+  const one = await oc.evaluate(() => ({ lines: document.querySelectorAll('#owecard .ln').length, one: (document.querySelector('#owecard .ln.one') || {}).textContent || '', vague: /Pay by the date/.test((document.getElementById('owecard') || {}).textContent || '') }));
+  if (one.lines !== 1 || !/^For the late .+ · (was due|due) /.test(one.one) || /R\d/.test(one.one) || one.vague) { famBad = true; console.log('ONE THING OWED (2.33.0): expected one line "For the late … · due …" with no amount and no "Pay by the date", got ' + JSON.stringify(one)); }
   // Member who has not accepted the updated rules: the privacy and rules screen.
   const tok6 = 'e30.' + Buffer.from(JSON.stringify({ bp: 'BP-0110', role: 'member' })).toString('base64url') + '.s';
   const ru = await make((t) => { sessionStorage.setItem('memberToken', JSON.stringify(t)); }, tok6);
