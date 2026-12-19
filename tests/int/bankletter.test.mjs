@@ -5,7 +5,7 @@
 // is a red flag, and another account locks approval until the claimant is phoned. Made-up data only.
 import test from 'node:test';
 import assert from 'node:assert';
-import { client, seed, readDoc, codeHash, newSid, adminToken, errOf, freshPdf } from './helpers.mjs';
+import { client, seed, readDoc, codeHash, newSid, adminToken, errOf, freshPdf, bankIt } from './helpers.mjs';
 import { LOCAL_TEST_KEY } from '../../supabase/functions/api/lib/robot.js';
 
 const SID = newSid('bankletter');
@@ -114,6 +114,8 @@ test('the letter\'s account is the account on file: another account and a holder
   assert.strictEqual(ok.locked, false);
   assert.ok(!ok.flags.some((f) => /not the one on the bank confirmation letter/.test(f)));
   for (const who of [S, B]) await who.call('adminPayoutApprove', { sid: SID, no: 'C-0900', version: ok.version });
+  // 2.31.0: the final part is capped at money seen in the bank: both members' payments have a bank line (payoutcap.test.mjs).
+  await bankIt(SID, 'L-0002', { bps: ['BP-0001', 'BP-0002'], amount: 1000 });
   await S.call('adminPayoutPaid', { sid: SID, no: 'C-0900', bankRef: 'LETTER TEST PAY' });
   // 2.20.1: R500 is held back, so the request stays approved until it is released (7 days with no payment undone).
   assert.deepStrictEqual([(await doc('requests/C-0900')).status, (await doc('requests/C-0900')).heldBack.amount], ['approved', 500]);

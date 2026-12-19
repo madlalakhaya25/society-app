@@ -13,6 +13,7 @@ import { env } from '../../supabase/functions/api/lib/core.js';
 import { adminDecidePayment } from '../../supabase/functions/api/lib/adminpay.js';
 import { adminReportDeath, adminUpdateRequest, payOpenFromCredit } from '../../supabase/functions/api/lib/admincalls.js';
 import { adminUndoPayment } from '../../supabase/functions/api/lib/admindoubles.js';
+import { adminFixDecide } from '../../supabase/functions/api/lib/fixes.js';
 import { adminRebuildHolds } from '../../supabase/functions/api/lib/adminsuper.js';
 import * as holdtext from '../../web/member/holdtext.js';
 import { holdText, memberHolds, holdsList, rebuildText } from '../../web/admin/holds.js';
@@ -245,7 +246,9 @@ test('undoing that payment puts the hold back from 12 Dec, so the history never 
   await adminDecidePayment(as(A, { no: 'P-0900', decision: 'confirmed' }));
   const dry = await adminUndoPayment(as(B, { no: 'P-0900', dryRun: true }));
   assert.deepStrictEqual(dry.holdsBack, ['L-0003'], 'the undo question can say the hold comes back');
-  await adminUndoPayment(as(B, { no: 'P-0900', reason: 'Not in the bank' }));
+  const asked = await adminUndoPayment(as(B, { no: 'P-0900', reason: 'Not in the bank' }));
+  assert.ok(asked.waiting, 'undoing a confirmed payment needs a second admin (2.31.0)');
+  await adminFixDecide(as(A, { no: asked.no, decision: 'confirmed' }));
   assert.deepStrictEqual([member().onHold.callId, member().onHold.since.getTime(), member().holds], ['L-0003', ON.getTime(), undefined]);
   assert.ok(logs().some((l) => l.action === 'Support on hold again' && l.details === 'BP-0901: L-0003 owed again after P-0900 was undone; on hold since 12 Dec 20:21'));
 });

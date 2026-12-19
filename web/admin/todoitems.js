@@ -17,7 +17,7 @@ import { planHtml, sourceText } from './record.js';
 import { S, $, full, superAdmin } from './state.js';
 import { icon } from './ui.js';
 import { payerCheckLine } from './flags.js';
-import { run, toast, loadTodo, runBg, sameSlipMsg, kv, collectedNow, twoStep } from './shell.js';
+import { run, toast, loadTodo, runBg, sameSlipMsg, kv, collectedNow, twoStep, sentToSecond } from './shell.js';
 import { renderTodo, swipe, updateTitle, todoView } from './todo.js';
 import { callsView } from './calls.js';
 import { payoutPanel, letterBox } from './payouts.js';
@@ -46,7 +46,7 @@ export async function dblUndo(i, side) {
   let file = null;
   if (got.file) { try { file = await fileForUpload(got.file); } catch (e) { return toast(e.message, 'err'); } }
   run('adminUndoPayment', { no: p.no, reason: got.reason, ...(got.again ? { again: true } : { pair: other.no }), file }, 'Undoing…').then((res) => {
-    toast(`${undoneWhere(p.no, res)}${res.owes && res.owes.length ? ` · ${x.bp} owes ${res.owes.join(', ')} again` : ''}`, 'ok');
+    if (!sentToSecond(res)) toast(`${undoneWhere(p.no, res)}${res.owes && res.owes.length ? ` · ${x.bp} owes ${res.owes.join(', ')} again` : ''}`, 'ok');
     return loadTodo().then(renderTodo);
   }, (e) => toast(e.message, 'err'));
 }
@@ -398,6 +398,42 @@ export function decideCell(i, ok) {
   run('adminCellDecide', { no: x.no, decision: ok ? 'confirmed' : 'rejected', note }, 'Saving…').then((r) => {
     x.done = ok ? 'confirmed' : 'rejected'; x.wa = (r && r.wa) || ''; toast(ok ? 'Changed' : 'Not accepted'); renderTodo(); updateTitle();
   }, (e) => toast(e.message, 'err'));
+}
+/**
+ * 2.31.0: a fix asked by one full admin, waiting for a different full admin (adminFixDecide): undoing a confirmed payment (or
+ * Claude's copies), a paid date, a bank line, a proof, the day a person was asked for, the start of the waiting period, marking a
+ * member as left, closing a contribution with removals, or paying a family more than the bank has shown. The card shows what it
+ * does in numbers (the summary), why, and who asked; the admin who asked sees that a different admin must approve it.
+ */
+export function fixCard(x, i) {
+  if (x.done) return `<div class="card"><h2 style="margin-top:0">${esc(x.no)} · ${esc(x.label || '')}</h2><p class="msg ok">${x.done === 'confirmed' ? 'Approved and done.' : 'Not accepted. Nothing was changed.'}</p>${x.doneNote ? `<p class="muted">${esc(x.doneNote)}</p>` : ''}</div>`;
+  const mine = String(x.askedByEmail || '').toLowerCase() === String(S.me.email || '').toLowerCase();
+  const tried = x.lastTry && x.lastTry.error ? `<p class="msg err">Last try by ${esc(x.lastTry.by || 'an admin')}: ${esc(x.lastTry.error)} Nothing was changed. If it cannot be made any more, choose Not accepted.</p>` : '';
+  return `<div class="card"><h2 style="margin-top:0">${esc(x.no)} · ${esc(x.label || '')}</h2>${kv([['What', x.summary || ''], ['Why', x.reason || ''], ['Asked by', `${x.askedBy || ''} · ${fmtWhen(x.at)}`]])}
+    <p class="muted">Check it against the records before you approve. Nothing has changed yet; both names are kept in the log.</p>${tried}
+    ${mine ? '<p class="muted">You asked for this. A different full admin must approve it.</p>' : `<button class="btn" type="button" data-fix="${i}" data-ok="1">Approve</button><button class="btn alt" type="button" data-fix="${i}" data-ok="0">Not accepted</button>`}</div>`;
+}
+/** Approve (tap twice: it is done at once, as the asker's own action) or Not accepted (with why). */
+export async function decideFix(i, ok, btn) {
+  const x = (S.todo.fixes || [])[i]; if (!x || x.done) return;
+  if (ok && btn) return twoStep(btn, () => sendFix(x, true, ''));
+  const note = ok ? '' : await askText(`${x.no}: not accepted?`, { label: 'Why? (the admin who asked sees this)', ok: 'Not accepted', danger: true });
+  if (note == null) return;
+  if (!ok && note.trim().length < 3) return toast('Say why it is not accepted.');
+  return sendFix(x, ok, note);
+}
+function sendFix(x, ok, note) {
+  return run('adminFixDecide', { no: x.no, decision: ok ? 'confirmed' : 'rejected', note }, 'Saving…').then((r) => {
+    x.done = ok ? 'confirmed' : 'rejected'; x.doneNote = ok ? fixDoneNote(r && r.result) : ''; toast(ok ? 'Approved and done' : 'Not accepted'); renderTodo(); updateTitle();
+  }, (e) => { toast(e.message, 'err'); loadTodo().then(renderTodo, () => {}); });
+}
+/** What an approved fix answered, in a line (contributions owed again after an undo, what was undone from Claude's copies). */
+function fixDoneNote(r) {
+  if (!r || typeof r !== 'object') return '';
+  if (Array.isArray(r.done) && Array.isArray(r.failed)) return `${r.done.length} undone${r.failed.length ? `; not undone: ${r.failed.join(', ')}` : ''}.`;
+  if (Array.isArray(r.owes)) return r.owes.length ? `Owed again: ${r.owes.join(', ')}.` : 'Nothing is owed again.';
+  if (Array.isArray(r.removed)) return `Closed. Kept owing: ${(r.kept || []).length}; marked as left: ${r.removed.length}.`;
+  return '';
 }
 /**
  * A member asked for a new secret code: one tap makes a sign-in link (2.29.0: admins never see codes; the member chooses the new one

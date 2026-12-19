@@ -2,7 +2,7 @@
 // The money ledger: every rand in and out of the fund, added once and never changed. Made-up data only.
 import test from 'node:test';
 import assert from 'node:assert';
-import { client, seed, readDoc, newSid, adminToken, errOf, wipe } from './helpers.mjs';
+import { client, seed, readDoc, newSid, adminToken, errOf, bankIt } from './helpers.mjs';
 
 const SID = newSid('ledger');
 const tag = SID.slice(-6);
@@ -63,11 +63,19 @@ test('confirming a payment adds its entry, split into what it was for; a rejecte
 });
 
 test('a payment whose entry already exists is not confirmed at all (nothing half-saved)', async () => {
-  await seed({ [`societies/${SID}/ledger/pay-P-0005`]: { id: 'pay-P-0005', dir: 'in', kind: 'payment', amount: 75 } });
-  assert.match(await errOf(A.call('adminDecidePayment', { sid: SID, no: 'P-0005', decision: 'confirmed' })), /went wrong/);
-  assert.strictEqual((await readDoc(`societies/${SID}/payments/P-0005`)).status, 'to-check', 'the payment was not changed');
-  assert.ok(!(await readDoc(`societies/${SID}/members/BP-0003`)).calls['L-0001'], 'the member was not changed');
-  await wipe(`${SID}/ledger/pay-P-0005`);
+  // 2.31.0: a ledger entry can never be deleted again (append-only), so this uses a made-up society of its own.
+  const S2 = newSid('ledger-dup');
+  await seed({
+    [`societies/${S2}`]: { name: 'Ledger Dup Test', regFee: 65, levy: 75, payout: 15000, maxMembers: 10, popiaVersion: '2026-11', supportOpen: true, owners: [E.a] },
+    [`societies/${S2}/admins/${E.a}`]: { email: E.a, name: 'Admin A', role: 'full', popia: { version: '2026-11', at: new Date() } },
+    [`societies/${S2}/members/BP-0003`]: member(3),
+    [`societies/${S2}/calls/L-0001`]: { id: 'L-0001', amount: 75, open: true, person: 'New Person', requestNo: 'C-0002', openedAt: new Date('2026-11-27') },
+    [`societies/${S2}/payments/P-0005`]: pay('P-0005', 'BP-0003', 75, ['L-0001'], 'to-check'),
+    [`societies/${S2}/ledger/pay-P-0005`]: { id: 'pay-P-0005', dir: 'in', kind: 'payment', amount: 75 },
+  });
+  assert.match(await errOf(A.call('adminDecidePayment', { sid: S2, no: 'P-0005', decision: 'confirmed' })), /went wrong/);
+  assert.strictEqual((await readDoc(`societies/${S2}/payments/P-0005`)).status, 'to-check', 'the payment was not changed');
+  assert.ok(!(await readDoc(`societies/${S2}/members/BP-0003`)).calls['L-0001'], 'the member was not changed');
 });
 
 test('what the family received goes into the ledger when the payout is recorded', async () => {
@@ -83,6 +91,8 @@ test('what the family received goes into the ledger when the payout is recorded'
   const { version } = await A.call('adminPayoutPrepare', { sid: SID, no: 'C-0002', amount: 150, paidTo: 'Member Two', account: 'Bank 12345678' });
   await A.call('adminPayoutApprove', { sid: SID, no: 'C-0002', version });
   await B.call('adminPayoutApprove', { sid: SID, no: 'C-0002', version });
+  // 2.31.0: the release is capped at money seen in the bank: P-0002 and P-0003 (whose credit paid L-0001) have a bank line.
+  await bankIt(SID, 'L-0001', { nos: ['P-0002', 'P-0003'] });
   await B.call('adminPayoutPaid', { sid: SID, no: 'C-0002', bankRef: 'L-0001 PAYOUT' });
   const e = await entry('out-C-0002-p1'); // 2.20.0: one line per part (here the release of the held amount, part 1)
   assert.deepStrictEqual([e.dir, e.kind, e.amount, e.callId, e.by], ['out', 'payout', 150, 'L-0001', 'Admin B']);

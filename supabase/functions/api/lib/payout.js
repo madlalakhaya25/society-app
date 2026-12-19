@@ -29,6 +29,8 @@ import { approversChangeWait, propose, checkNoWaitingChange } from './guard.js';
 import { payeeFlags, accountDigits } from './checks.js';
 import { pepper } from './adminmembers.js';
 import * as codes from './codes.js';
+import { bankEvidence, bankedWith, overBankedText } from './banked.js';
+import { askFix, registerFix, fixReason } from './fixes.js';
 
 const MIN_APPROVERS = 2, MAX_APPROVERS = 5;
 const approversOf = (society) => (Array.isArray(society.payoutApprovers) ? society.payoutApprovers : []).filter((a) => a && a.email);
@@ -53,8 +55,13 @@ async function collectedFor(sid, callId, tx = null) {
   // 2.30.0: inside a transaction (the paid step's last check), every member counted is read again in it, so a payment undone
   // between this read and the save makes the transaction run again with the lower total, instead of paying on the old one.
   if (tx && paid.length) paid = (await tx.getAll(...paid.map((m) => db().doc(`societies/${sid}/members/${m.bp}`)))).map((d) => d.data()).filter((m) => m && (m.calls || {})[callId]);
-  return { members: paid.length, collected: paid.length * Number(c.amount || 0), call: c };
+  // 2.31.0: list, the members counted, for the money seen in the bank (banked.js).
+  return { members: paid.length, collected: paid.length * Number(c.amount || 0), call: c, list: paid };
 }
+/** 2.31.0: the payment that is capped at money seen in the bank: the final part, the release of the held amount, or a payout in one go. */
+const capped = (p) => !!p && (!p.part || !!p.final || !!p.release);
+/** The bypass a second full admin approved for this version of the payout (adminPayoutBankedAsk), or null. */
+const bypassFor = (p) => (p && p.bankedOk && Number(p.bankedOk.version) === Number(p.version) ? p.bankedOk : null);
 /** Where the money stands for a request now: collected, whether collection has ended, and what can be paid (parts.partRoom). */
 function roomFor(r, t, society) {
   const limit = Number(society.payout || 15000);
@@ -281,6 +288,9 @@ export const adminPayoutPaid = onCall(async (req) => {
   notOwnBp(admin, r0.bp, 'a payment to its family'); // 2.29.0
   const callRef = r0.callId ? db().doc(`societies/${sid}/calls/${r0.callId}`) : null;
   const key = parts.refKey(bref);
+  // 2.31.0: the final part (and the release, and a payout in one go) is capped at the money seen in the bank (banked.js). What does
+  // not change in the transaction is read first; the counted members are read in it.
+  const ev = capped(r0.payout) ? await bankEvidence(sid) : null;
   const out = await db().runTransaction(async (tx) => {
     const r = (await tx.get(ref)).data();
     if (r.status !== 'approved' || !r.payout) fail('There is no payout to record on this request.');
@@ -294,11 +304,20 @@ export const adminPayoutPaid = onCall(async (req) => {
     // 2.30.0: read in the transaction (collectedFor with tx): the contribution and every member counted.
     const t = await collectedFor(sid, r.callId, tx);
     const x = await stageFor(sid, r, t, { ...soc0, ...society });
+    // 2.31.0: never more in all than the money seen in the bank, unless a different full admin approved it for this version.
+    let bankNote = null;
+    if (capped(p)) {
+      if (!ev) fail('The payout was changed. Please open the request again.');
+      const b = bankedWith(ev, { callId: r.callId, amount: Number((t.call || {}).amount || 0), members: t.list });
+      const paidSoFar = p.part ? parts.paidSoFar(r) : 0, ok = bypassFor(p);
+      if (paidSoFar + Number(p.amount) > b.banked + 0.004 && !ok) fail(overBankedText(b, { paidSoFar, amount: Number(p.amount) }));
+      bankNote = { banked: b.banked, collected: b.collected, ...(ok && paidSoFar + Number(p.amount) > b.banked + 0.004 ? { over: true, approvedBy: ok.approvedBy, askedBy: ok.askedBy, reason: ok.reason } : {}) };
+    }
     if (!p.part) {
       // A payout filled in before 2.20.0: paid the old way, in one go, with the limit checked again.
       if (p.amount > Math.min(x.limit, t.collected)) fail(`The family can receive at most R${Math.min(x.limit, t.collected)} now: R${t.collected} was collected (limit R${x.limit}). Fill in the payout again.`);
       tx.update(ref, { status: 'paid', paidAmount: p.amount, paidTo: p.paidTo, bankRef: bref, collected: p.collected, contributors: p.contributors,
-        paidBy: admin.name, paidByEmail: admin.email, paidAt: now, updatedAt: now, ...(p.via ? { paidVia: p.via, payoutFee: fee } : {}) });
+        paidBy: admin.name, paidByEmail: admin.email, paidAt: now, updatedAt: now, ...(p.via ? { paidVia: p.via, payoutFee: fee } : {}), ...(bankNote ? { banked: bankNote } : {}) });
       if (callRef) tx.update(callRef, { paidAmount: p.amount, collected: p.collected, contributors: p.contributors, paidAt: now, ...(p.via ? { paidVia: p.via } : {}) });
       tx.create(ledger.ledgerRef(sid, ledger.payoutEntryId(no)), ledger.payoutEntry({ ...r, no }, { amount: p.amount, bankRef: bref, by: admin.name, byEmail: admin.email, at: now }));
       if (fee > 0) tx.create(ledger.ledgerRef(sid, ledger.payoutFeeEntryId(no)), ledger.payoutFeeEntry({ ...r, no }, { amount: fee, via: p.via.name, by: admin.name, byEmail: admin.email, at: now }));
@@ -329,7 +348,7 @@ export const adminPayoutPaid = onCall(async (req) => {
     const part = { n, final: !!p.final, ...(p.release ? { release: true, held: Number(p.held || 0) } : {}), amount: p.amount, keep: p.keep || 0, paidTo: p.paidTo, account: p.account, accountKey: r.payAccountKey || '', ...(p.via ? { via: p.via, fee } : {}),
       bankRef: bref, version: p.version, preparedBy: p.preparedBy, preparedByEmail: p.preparedByEmail, approvals: p.approvals || [], flags: p.flags || [],
       ...(p.ask ? { ask: p.ask } : {}), ...(p.accountChange ? { accountChange: p.accountChange, callCheck: p.callCheck } : {}),
-      collected: t.collected, contributors: t.members, paidBy: admin.name, paidByEmail: admin.email, paidAt: now };
+      collected: t.collected, contributors: t.members, paidBy: admin.name, paidByEmail: admin.email, paidAt: now, ...(bankNote ? { banked: bankNote } : {}) };
     const list = done.concat([part]);
     tx.create(refDoc, { no, part: n, at: now });
     const kind = { n, final: !!p.final, release: !!p.release };
@@ -361,7 +380,7 @@ export const adminPayoutPaid = onCall(async (req) => {
       tx.update(ref, { parts: list, paidSoFar: total, payout: null, updatedAt: now });
       if (callRef) tx.update(callRef, { paidSoFar: total, partsPaid: n, lastPartAt: now });
     }
-    log(sid, admin, p.release ? 'Paid the family: the held amount released' : p.final ? 'Paid the family: final part' : `Paid the family: part ${n}`, `${no} R${p.amount} to ${p.paidTo}${p.via ? ` through ${p.via.name} (+ R${fee} bank fees)` : ''} (${bref}); paid so far R${total}${held > 0 ? `; R${held} held back for ${parts.HOLD_DAYS} days` : ''}; approved by ${(p.approvals || []).map((a) => a.name).join(', ')}`, tx);
+    log(sid, admin, p.release ? 'Paid the family: the held amount released' : p.final ? 'Paid the family: final part' : `Paid the family: part ${n}`, `${no} R${p.amount} to ${p.paidTo}${p.via ? ` through ${p.via.name} (+ R${fee} bank fees)` : ''} (${bref}); paid so far R${total}${held > 0 ? `; R${held} held back for ${parts.HOLD_DAYS} days` : ''}; approved by ${(p.approvals || []).map((a) => a.name).join(', ')}${bankNote ? `; R${bankNote.banked} of R${bankNote.collected} seen in the bank${bankNote.over ? ` (more than banked: approved by ${bankNote.approvedBy})` : ''}` : ''}`, tx);
     return { part: n, final: !!p.final, release: !!p.release, held, paidSoFar: total };
   });
   return { ok: true, ...out };
@@ -550,3 +569,74 @@ export const adminBankLetterFacts = onCall(async (req) => {
     return { ok: true };
   });
 });
+
+/* ---------------- 2.31.0: the payout is capped at money seen in the bank ---------------- */
+
+/**
+ * Full admins: how much of the money collected for this request's contribution has been seen in the bank (banked.js), for the
+ * payout card: { collected, banked, notSeen, cash, unseen (payment numbers, at most 30), paidSoFar, capped (the payment waiting
+ * is the final part, the release or a payout in one go), waiting (its amount), over (it would pay more than banked), bypass }.
+ * Reads only.
+ */
+export const adminPayoutBanked = onCall(async (req) => {
+  const { sid, no } = req.data || {};
+  await asAdmin(req, sid, { full: true });
+  if (!/^C-\d{4,6}$/.test(String(no || ''))) fail('Request not found.');
+  const r = (await db().doc(`societies/${sid}/requests/${no}`).get()).data();
+  if (!r) fail('Request not found.');
+  return bankedNow(sid, r);
+});
+
+/** The banked figures for a request as it is now (see adminPayoutBanked). */
+async function bankedNow(sid, r) {
+  const t = await collectedFor(sid, r.callId);
+  const b = bankedWith(await bankEvidence(sid), { callId: r.callId, amount: Number((t.call || {}).amount || 0), members: t.list || [] });
+  const p = r.payout || null, paidSoFar = parts.paidSoFar(r), waiting = p ? Number(p.amount || 0) : 0;
+  const isCapped = capped(p);
+  return { ...b, unseen: b.unseen.slice(0, 30), paidSoFar, capped: isCapped, waiting, over: isCapped && paidSoFar + waiting > b.banked + 0.004,
+    most: Math.max(0, ledger.cents(b.banked - paidSoFar)), bypass: p ? bypassFor(p) : null };
+}
+
+/**
+ * Ask to pay a family's final part (or the release) although it is more than the money seen in the bank: a different full admin
+ * must approve it, with the reason (fixes.js, To do > Second admin). The approval holds only for this version of the payout (filling
+ * it in again needs a new one). Nothing else changes: every approver still approves, and a different admin pays it.
+ */
+export const adminPayoutBankedAsk = onCall(async (req) => {
+  const { sid, no, reason } = req.data || {};
+  const { admin } = await asAdmin(req, sid, { full: true });
+  if (!/^C-\d{4,6}$/.test(String(no || ''))) fail('Request not found.');
+  const r = (await db().doc(`societies/${sid}/requests/${no}`).get()).data();
+  if (!r) fail('Request not found.');
+  const why = fixReason(reason);
+  const x = await overCheck(sid, r);
+  return askFix(sid, admin, { kind: 'overBanked', data: { no, version: Number(r.payout.version), reason: why }, key: `${no}/${r.payout.version}`, bp: r.bp || '', reason: why,
+    summary: `${no} ${partWords(r.payout)}: R${ledger.cents(x.paidSoFar + x.waiting)} in all, R${x.banked} of R${x.collected} seen in the bank` });
+});
+registerFix('overBanked', {
+  label: 'Pay a family more than the bank has shown',
+  run: async (sid, admin, society, { no, version, reason }) => {
+    const ref = db().doc(`societies/${sid}/requests/${no}`);
+    const x = await overCheck(sid, (await ref.get()).data(), version);
+    return db().runTransaction(async (tx) => {
+      const r = (await tx.get(ref)).data();
+      if (!r || r.status !== 'approved' || !r.payout || Number(r.payout.version) !== Number(version)) fail('The payout was changed since this was asked. Turn this down and ask again.');
+      const ok = { version: Number(version), banked: x.banked, collected: x.collected, askedBy: admin.askedBy || '', approvedBy: admin.approvedBy || '', approvedByEmail: admin.approvedByEmail || '', reason: reason || '', at: new Date() };
+      tx.update(ref, { payout: { ...r.payout, bankedOk: ok } });
+      log(sid, admin, 'Allowed a payout above the money seen in the bank', `${no} ${partWords(r.payout)}: R${ledger.cents(x.paidSoFar + x.waiting)} in all, R${x.banked} of R${x.collected} seen in the bank`, tx);
+      return { ok: true, banked: x.banked };
+    });
+  },
+});
+
+/** A waiting final part (or release) that is more than banked; fails with why there is nothing to allow. */
+async function overCheck(sid, r, version = null) {
+  if (!r) fail('Request not found.');
+  const p = r.payout;
+  if (r.status !== 'approved' || !p) fail('There is no payment waiting on this request.');
+  if (version != null && Number(p.version) !== Number(version)) fail('The payout was changed since this was asked. Turn this down and ask again.');
+  if (!capped(p)) fail('Only the final part (or the held amount) is checked against the bank. An earlier part is never stopped by it.');
+  const x = await bankedNow(sid, r);
+  if (!x.over) fail(`Nothing to allow: R${ledger.cents(x.paidSoFar + x.waiting)} in all is not more than the R${x.banked} seen in the bank.`);
+  return x;
+}

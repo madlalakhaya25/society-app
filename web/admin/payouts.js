@@ -8,7 +8,7 @@
 // payment for the contribution was undone or rejected for 7 days after collection ended (S.held: those dates, from the server).
 import { esc, fmtDate, fmtWhen, R, nameCase } from './format.js';
 import { S, $, full } from './state.js';
-import { run, toast, kv, collectedNow, twoStep } from './shell.js';
+import { run, toast, kv, collectedNow, twoStep, sentToSecond } from './shell.js';
 import { todoView } from './todo.js';
 import { callsView } from './calls.js';
 import { fileForUpload } from './todoitems.js';
@@ -133,6 +133,30 @@ function callHtml(x, i, p) {
     ${parts.callLocked(p) ? '<p class="lockln"><b>Locked: approval is not possible until the call is recorded.</b></p>' : ''}</div>`;
 }
 
+/**
+ * 2.31.0: the final part, the release, or a payout in one go is never more in all than the money seen in the bank (the server
+ * checks it again when it is recorded as paid; S.banked comes from adminPayoutBanked). Calm words: the money is still on its way to
+ * the bank statement, nothing is wrong with the family. Cash counts once its bank deposit is linked. Earlier parts are never stopped.
+ * over: true when this payment would pay more than banked and no second admin allowed it, so it must not be paid at the bank yet.
+ */
+export function bankedFor(x) {
+  const b = (S.banked || {})[x.no];
+  if (!b || !b.capped) return null;
+  return { ...b, stop: !!b.over && !b.bypass };
+}
+function bankedHtml(x, i) {
+  const b = bankedFor(x); if (!b) return '';
+  const line = `${R(b.banked)} of the ${R(b.collected)} collected has been seen in the bank${b.notSeen > 0 ? `; ${R(b.notSeen)} is still to be seen there` : ''}.`;
+  const cash = b.cash > 0 ? ` ${R(b.cash)} of that is cash given to an admin: cash counts once its bank deposit is linked.` : '';
+  if (!b.over) return `<p class="muted ppbank">${esc(line)}${esc(cash)}</p>`;
+  if (b.bypass) return `<p class="msg ok ppbank">${esc(line)} ${esc(b.bypass.approvedBy || 'A second admin')} allowed paying more than that${b.bypass.askedBy ? ` (asked by ${esc(b.bypass.askedBy)})` : ''}: ${esc(b.bypass.reason || '')}</p>`;
+  const most = Number(b.most || 0), unseen = (b.unseen || []).slice(0, 12);
+  return `<div class="msg warn ppbank"><p><b>Do not pay this at the bank yet.</b> ${esc(line)} This payment would make ${esc(R(Number(b.paidSoFar || 0) + Number(b.waiting || 0)))} in all, so it waits until more of the money is seen in the bank.${most > 0 ? ` Up to ${esc(R(most))} can be paid now.` : ''}</p>
+    <p class="muted">What to do: upload the newest bank statement in the bank statement check and link its lines.${esc(cash)}${unseen.length ? ` Not seen in the bank yet: ${esc(unseen.join(', '))}${(b.unseen || []).length > unseen.length ? ' and more' : ''}.` : ''}</p>
+    <p class="muted">To pay it anyway, a different full admin must agree, with the reason.</p>
+    <label for="pbr${i}">Why pay more than the bank has shown</label><input id="pbr${i}" maxlength="160"><button class="btn alt" type="button" data-pbank="${i}">Pay more than banked: ask a second admin</button></div>`;
+}
+
 /** A payment waiting for approval or to be paid: the same steps as before, for each part. */
 function waitingHtml(x, i, m, p) {
   const list = approvers();
@@ -146,14 +170,16 @@ function waitingHtml(x, i, m, p) {
   const flags = (p.flags || []).filter((f) => f !== p.accountChange);
   const flagHtml = flags.length ? `<div class="msg warn">${flags.map((f) => esc(f)).join('<br>')}<br><span class="muted">Phone the family and check before you approve.</span></div>` : '';
   const ask = p.ask && p.ask.file ? `The family asked ${p.ask.how === 'written' ? 'in writing' : 'on WhatsApp'} · <button class="lnk" type="button" data-file="${esc(p.ask.file)}">View</button>` : '';
-  const pay = agreed && iFilled ? `<p class="msg ok">Everyone approved.</p><p class="muted">You filled in this payout, so a different full admin pays it at the bank and records the reference.</p>`
+  const bk = bankedFor(x);
+  const pay = agreed && bk && bk.stop ? '<p class="muted">Everyone approved. It is paid once the money is seen in the bank, or a second admin allows paying more (above).</p>'
+    : agreed && iFilled ? `<p class="msg ok">Everyone approved.</p><p class="muted">You filled in this payout, so a different full admin pays it at the bank and records the reference.</p>`
     : agreed ? (p.via ? `<p class="msg ok">Everyone approved. Pay ${esc(R(p.amount + Number(p.fee || 0)))} to ${esc(p.via.name)} at the bank (${esc(R(p.amount))} for the family + ${esc(R(p.fee || 0))} bank fees), then type the reference here. ${esc(p.via.name)} then pays the family and sends the proof.</p>
       <label for="br${i}">Bank payment reference</label><input id="br${i}"><button class="btn" type="button" data-ppd="${i}">The society has paid ${esc(p.via.name)}</button>`
       : `<p class="msg ok">Everyone approved. Pay ${esc(R(p.amount))} at the bank, then type the reference here.</p>
       <label for="br${i}">Bank payment reference</label><input id="br${i}" placeholder="e.g. BP ${esc(x.callId || x.no)} P${p.part || 1}"><button class="btn" type="button" data-ppd="${i}">I paid it at the bank</button>`)
       : `<p class="muted">Money is sent only after everyone has approved.</p>`;
   return `<div class="card"><p class="pph"><b>${esc(kindOf(p))}</b> · ${esc(x.no)}</p>${kv([['Amount', R(p.amount)], ['Paid to', p.paidTo], ['Account', p.account], ['Paid through', viaTxt], ['Filled in by', `${p.preparedBy}, ${fmtWhen(p.preparedAt)}`]])}
-    ${ask ? `<p class="muted">${ask}</p>` : ''}${was}${callHtml(x, i, p)}${flagHtml}
+    ${ask ? `<p class="muted">${ask}</p>` : ''}${was}${bankedHtml(x, i)}${callHtml(x, i, p)}${flagHtml}
     ${changed ? '<p class="msg err">The family\'s bank letter changed after this was filled in. Fill it in again so every approver sees it.</p>' : ''}
     ${list.map((a) => { const y = has(a); return `<div class="urow"><span class="iline ${y ? 'yes' : 'open'}"><b>${esc(a.name)}</b><span class="sr-only">${y ? ' (approved)' : ' (not yet)'}</span></span><span class="${y ? 'chip ok' : 'chip warn'}">${y ? 'Approved ' + esc(fmtDate(y.at)) : 'Waiting'}</span></div>`; }).join('')}</div>
     ${mine ? `<button class="btn ok" type="button" data-pap="${i}">I approve this payout</button>` : ''}
@@ -207,7 +233,7 @@ document.addEventListener('change', (ev) => { const s = ev.target.closest && ev.
 
 /** The buttons on the Pay the family panel. */
 export async function payoutAct(d, t) {
-  const i = Number(d.pp ?? d.pap ?? d.ppd ?? d.pcallrec ?? d.pstop ?? d.pfinish ?? d.bletter), x = S.todo.requests[i]; if (!x) return;
+  const i = Number(d.pp ?? d.pap ?? d.ppd ?? d.pcallrec ?? d.pstop ?? d.pfinish ?? d.bletter ?? d.pbank), x = S.todo.requests[i]; if (!x) return;
   const back2 = (msg) => () => { toast(msg); todoView('requests'); };
   const err = (e) => toast(e.message, 'err');
   if (d.pp != null) {
@@ -221,6 +247,11 @@ export async function payoutAct(d, t) {
   if (d.pcallrec != null) return run('adminPayoutCall', { no: x.no, version: x.payout.version, answer: $('pcr' + i).value, note: $('pcn' + i).value }, 'Saving…').then((r) => back2(r.unlocked ? 'Saved. Approval is unlocked.' : 'Saved. Approval stays locked.')(), err);
   if (d.pstop != null) return twoStep(t, () => run('adminPartsStop', { no: x.no, op: d.op, reason: $('psr' + i) ? $('psr' + i).value : '' }, 'Saving…').then((r) => back2(r.asked ? 'Asked. A different full admin must confirm it.' : r.stopped === true ? 'Further payments are stopped.' : r.stopped === false ? 'Payments can start again.' : 'Saved')(), err));
   if (d.pfinish != null) return twoStep(t, () => run('adminPayoutFinish', { no: x.no }, 'Saving…').then((r) => back2(r.asked ? 'Asked. A different full admin must confirm it.' : r.held > 0 ? `Finished. ${R(r.held)} is held back for ${parts.HOLD_DAYS} days, then released to the family.` : 'Finished. The thank-you can now be sent from Money.')(), err));
+  if (d.pbank != null) {
+    const why = $('pbr' + i) ? $('pbr' + i).value.trim() : '';
+    if (why.length < 3) { toast('Say why (it is kept in the log).'); if ($('pbr' + i)) $('pbr' + i).focus(); return; }
+    return run('adminPayoutBankedAsk', { no: x.no, reason: why }, 'Saving…').then((r) => { sentToSecond(r); todoView('requests'); }, err);
+  }
   if (d.bletter != null) return run('adminBankLetterFacts', { no: x.no, holder: $('blh' + i).value, bank: $('blb' + i).value, last4: $('bl4' + i).value }, 'Saving…').then(back2('Saved: the letter\'s account is the account on file.'), err);
   return twoStep(t, () => run('adminPayoutPaid', { no: x.no, bankRef: $('br' + i).value }, 'Saving…').then((r) => {
     toast(x.payout && x.payout.via ? `Saved: the society paid ${x.payout.via.name}. Add the proof the family was paid.` : r.release ? 'Paid: the held amount was released. It is in the money ledger. Add the bank\'s proof under Money.'

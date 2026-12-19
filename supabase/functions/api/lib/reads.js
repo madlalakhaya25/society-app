@@ -41,8 +41,10 @@ export async function canRead(token, path, data, cache = {}) {
     // Members see their own support requests only through memberRequests (member.js), which returns the safe fields alone (2.11.0).
     case 'requests': return admin;
     case 'approvals': case 'admins': case 'log': return admin;
-    case 'stats': return admin && id !== 'roster'; // the member list stays on the server (adminRoster)
-    case 'errors': case 'codeRequests': case 'creditChanges': case 'robotCalls': case 'cellChanges': return full;
+    // The member list stays on the server (adminRoster); 2.31.0: the nightly money check is for full admins.
+    case 'stats': return admin && id !== 'roster' && (id !== 'moneyCheck' || full);
+    // 2.31.0: fixes waiting for a second full admin (fixes.js).
+    case 'errors': case 'codeRequests': case 'creditChanges': case 'robotCalls': case 'cellChanges': case 'fixes': return full;
     default: return false;
   }
 }

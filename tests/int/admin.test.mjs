@@ -2,7 +2,7 @@
 // End-to-end admin journeys against the local Supabase stack (made-up data only).
 import test from 'node:test';
 import assert from 'node:assert';
-import { client, seed, readDoc, codeHash, newSid, adminToken, errOf, PDF, freshPdf, bothReal } from './helpers.mjs';
+import { client, seed, readDoc, codeHash, newSid, adminToken, errOf, PDF, freshPdf, bothReal, bankIt } from './helpers.mjs';
 
 const SID = newSid('admin');
 const A = client(), B = client(), C = client(), M = client();
@@ -158,6 +158,7 @@ test('support request: approve opens a contribution; a different admin pays; the
   const { version } = await B.call('adminPayoutPrepare', { sid: SID, no: requestNo, amount: 65, paidTo: 'Thandi Testone', account: 'Capitec 1234567890' });
   await A.call('adminPayoutApprove', { sid: SID, no: requestNo, version });
   await B.call('adminPayoutApprove', { sid: SID, no: requestNo, version });
+  await bankIt(SID, callId, { nos: [payNo] }); // 2.31.0: the release is capped at money seen in the bank (payoutcap.test.mjs)
   await A.call('adminPayoutPaid', { sid: SID, no: requestNo, bankRef: 'CAPITEC-123' }); // B filled it in, so A records it paid
   assert.match(await errOf(A.call('adminUpdateRequest', { sid: SID, no: requestNo, status: 'rejected' })), /can no longer be changed/);
   const call = await readDoc(`societies/${SID}/calls/${callId}`);

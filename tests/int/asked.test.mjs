@@ -5,7 +5,7 @@
 // or who verified it. Made-up data only.
 import test from 'node:test';
 import assert from 'node:assert';
-import { client, seed, readDoc, codeHash, newSid, adminToken, errOf, freshPdf } from './helpers.mjs';
+import { client, seed, readDoc, codeHash, newSid, adminToken, errOf, freshPdf, approved } from './helpers.mjs';
 
 const SID = newSid('asked');
 const tag = SID.slice(-6);
@@ -38,7 +38,11 @@ test.before(async () => {
   M.asMember((await M.call('memberSignIn', { sid: SID, bp: 'BP-0001', cell: '0820000101', code: '1234' })).token);
 });
 
-const fix = (who, extra = {}) => who.call('adminFixAsked', { sid: SID, bp: 'BP-0001', personId: 'p1', askedOn: '2026-11-25', askedHow: 'WhatsApp', note: 'WhatsApp to Admin A on 25 Nov at 09:14', ...extra });
+const args = (extra = {}) => ({ sid: SID, bp: 'BP-0001', personId: 'p1', askedOn: '2026-11-25', askedHow: 'WhatsApp', note: 'WhatsApp to Admin A on 25 Nov at 09:14', ...extra });
+const fix = (who, extra = {}) => who.call('adminFixAsked', args(extra));
+/** 2.31.0: asked by the super admin, made when a different full admin approves it (To do, Second admin). */
+const fixOk = (approver, extra = {}) => approved(S, approver, 'adminFixAsked', args(extra));
+const BY = 'Sipho Super, approved by Admin A';
 
 test('only a super admin can fix the date asked, and the date is checked', async () => {
   assert.match(await errOf(fix(A)), /Only a super admin/);
@@ -50,21 +54,27 @@ test('only a super admin can fix the date asked, and the date is checked', async
 });
 
 test('a super admin verifies the day asked: no wait (before the start date), old values kept, logged, the open request checked again', async () => {
-  const r = await fix(S, { file: freshPdf() });
+  // 2.31.0: asking changes nothing; the super admin cannot approve it; a different full admin does.
+  const asked = await fix(S, { file: freshPdf() });
+  assert.strictEqual(asked.waiting, true);
+  assert.strictEqual((await fam('BP-0001')).find((x) => x.id === 'p1').askedOn, undefined, 'nothing changed yet');
+  assert.match(await errOf(S.call('adminFixDecide', { sid: SID, no: asked.no, decision: 'confirmed' })), /You asked for this yourself/);
+  assert.match(await errOf(fix(S)), /already waiting for a second admin/);
+  const r = (await A.call('adminFixDecide', { sid: SID, no: asked.no, decision: 'confirmed' })).result;
   assert.deepStrictEqual([r.ok, r.name, r.counted, r.marked], [true, 'Nandi Askedtest', '2026-11-25', 0]);
   const p = (await fam('BP-0001')).find((x) => x.id === 'p1');
-  assert.deepStrictEqual([p.askedOn, p.askedHow, p.askedProof.note, p.askedVerified.by, p.askedVerified.email], ['2026-11-25', 'WhatsApp', 'WhatsApp to Admin A on 25 Nov at 09:14', 'Sipho Super', E.s]);
+  assert.deepStrictEqual([p.askedOn, p.askedHow, p.askedProof.note, p.askedVerified.by, p.askedVerified.email], ['2026-11-25', 'WhatsApp', 'WhatsApp to Admin A on 25 Nov at 09:14', BY, E.s]);
   assert.match(p.askedProof.file, new RegExp(`^societies/${SID}/members/BP-0001/asked-p1-\\d+\\.pdf$`));
-  assert.deepStrictEqual([p.askedWas.length, p.askedWas[0].askedOn, p.askedWas[0].askedVerified, p.askedWas[0].changedBy], [1, null, null, 'Sipho Super']);
+  assert.deepStrictEqual([p.askedWas.length, p.askedWas[0].askedOn, p.askedWas[0].askedVerified, p.askedWas[0].changedBy], [1, null, null, BY]);
   assert.strictEqual((await readDoc(`societies/${SID}/requests/C-0001`)).waitBlock, null, 'no longer in the waiting period');
   const logs = (await A.read({ parent: `societies/${SID}/log`, where: [['action', '==', 'Fixed the date a person was asked for']] })).docs.map((d) => d.data);
   assert.strictEqual(logs.length, 1);
-  assert.match(logs[0].details, /^BP-0001: Nandi Askedtest\. Asked on: none -> 2026-11-25 \(WhatsApp\), verified by Sipho Super\. Proof: WhatsApp to Admin A on 25 Nov at 09:14 \(picture added\)\. Added on \d{4}-\d\d-\d\d; the waiting period counts from 2026-11-25\.$/);
-  assert.strictEqual(logs[0].admin, 'Sipho Super');
+  assert.match(logs[0].details, /^BP-0001: Nandi Askedtest\. Asked on: none -> 2026-11-25 \(WhatsApp\), verified by Sipho Super, approved by Admin A\. Proof: WhatsApp to Admin A on 25 Nov at 09:14 \(picture added\)\. Added on \d{4}-\d\d-\d\d; the waiting period counts from 2026-11-25\.$/);
+  assert.deepStrictEqual([logs[0].admin, logs[0].email], [BY, E.s]);
   // Changed again: the earlier verified values are kept too, and the log shows them.
-  await fix(S, { askedOn: '2026-11-26', askedHow: 'phone call', note: 'Phoned Admin B on 26 Nov, noted in the call book' });
+  await fixOk(B, { askedOn: '2026-11-26', askedHow: 'phone call', note: 'Phoned Admin B on 26 Nov, noted in the call book' });
   const q = (await fam('BP-0001')).find((x) => x.id === 'p1');
-  assert.deepStrictEqual([q.askedWas.length, q.askedWas[1].askedOn, q.askedWas[1].askedVerified.by], [2, '2026-11-25', 'Sipho Super']);
+  assert.deepStrictEqual([q.askedWas.length, q.askedWas[1].askedOn, q.askedWas[1].askedVerified.by], [2, '2026-11-25', BY]);
   const logs2 = (await A.read({ parent: `societies/${SID}/log`, where: [['action', '==', 'Fixed the date a person was asked for']] })).docs.map((d) => d.data.details);
   assert.ok(logs2.some((d) => /Asked on: 2026-11-25 \(WhatsApp, verified\) -> 2026-11-26 \(phone call\)/.test(d)));
 });

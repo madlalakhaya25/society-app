@@ -3,7 +3,7 @@
 // The money counts once per confirm, the ledger stays balanced, and the two-admin rule holds. Made-up data only.
 import test from 'node:test';
 import assert from 'node:assert';
-import { client, seed, readDoc, codeHash, newSid, adminToken, errOf } from './helpers.mjs';
+import { client, seed, readDoc, codeHash, newSid, adminToken, errOf, approved } from './helpers.mjs';
 
 const SID = newSid('reopen');
 const tag = SID.slice(-6);
@@ -50,7 +50,8 @@ test.before(async () => {
 test('confirm, undo, re-open, correct the amount, confirm again: the money counts once per confirm and the ledger stays balanced', async () => {
   await B.call('adminDecidePayment', { sid: SID, no: 'P-0001', decision: 'confirmed' });
   assert.strictEqual((await doc('members/BP-0001')).calls['L-0001'], 'paid');
-  const u = await A.call('adminUndoPayment', { sid: SID, no: 'P-0001', reason: 'Wrong amount: the slip shows R150' });
+  // 2.31.0: Admin A asks, Admin B approves (a second full admin); the undo is Admin A's, "approved by Admin B".
+  const u = await approved(A, B, 'adminUndoPayment', { sid: SID, no: 'P-0001', reason: 'Wrong amount: the slip shows R150' });
   assert.deepStrictEqual([u.where, u.owes], ['undone', ['L-0001']]);
   assert.strictEqual((await doc('payments/P-0001')).status, 'undone');
 
@@ -64,10 +65,10 @@ test('confirm, undo, re-open, correct the amount, confirm again: the money count
   assert.strictEqual(r.where, 'to-check');
   let p = await doc('payments/P-0001');
   assert.deepStrictEqual([p.status, p.round, p.decidedBy, p.decidedAt, p.undoneBy, p.undoneReason, p.reopened.by, p.reopened.was],
-    ['to-check', 2, null, null, 'Admin A', 'Wrong amount: the slip shows R150', 'Admin A', 'undone']);
-  assert.deepStrictEqual([p.earlier.length, p.earlier[0].round, p.earlier[0].amount, p.earlier[0].confirmedBy, p.earlier[0].undoneBy], [1, 1, 75, 'Admin B', 'Admin A']);
+    ['to-check', 2, null, null, 'Admin A, approved by Admin B', 'Wrong amount: the slip shows R150', 'Admin A', 'undone']);
+  assert.deepStrictEqual([p.earlier.length, p.earlier[0].round, p.earlier[0].amount, p.earlier[0].confirmedBy, p.earlier[0].undoneBy], [1, 1, 75, 'Admin B', 'Admin A, approved by Admin B']);
   assert.deepStrictEqual([p.fixes.at(-1).what, p.fixes.at(-1).was, p.fixes.at(-1).now, p.fixes.at(-1).reason, p.fixes.at(-1).by], ['re-opened', 'undone', 'to-check', 'Check the amount again', 'Admin A']);
-  assert.match(p.checks, /Re-opened by Admin A after Admin A undid it/);
+  assert.match(p.checks, /Re-opened by Admin A after Admin A, approved by Admin B undid it/);
   assert.strictEqual((await logged('Re-opened an undone payment')).length, 1);
   // Its money is not counted again yet: the undo took it out (L-0001 owed again, no credit), and no new ledger entry.
   let m = await doc('members/BP-0001');
@@ -96,11 +97,11 @@ test('confirm, undo, re-open, correct the amount, confirm again: the money count
 test('"Undo and check it again": undone and back in Payments in one step; the next confirm gets the next round', async () => {
   const dry = await C.call('adminUndoPayment', { sid: SID, no: 'P-0001', dryRun: true });
   assert.deepStrictEqual([dry.amount, dry.took, dry.credit, dry.owes], [150, 75, 0, ['L-0001']]);
-  const u = await C.call('adminUndoPayment', { sid: SID, no: 'P-0001', reason: 'Paid by the wrong member', again: true });
+  const u = await approved(C, B, 'adminUndoPayment', { sid: SID, no: 'P-0001', reason: 'Paid by the wrong member', again: true });
   assert.deepStrictEqual([u.where, u.owes], ['to-check', ['L-0001']]);
   const p = await doc('payments/P-0001');
-  assert.deepStrictEqual([p.status, p.round, p.undoneBy, p.reopened.by, p.earlier.map((e) => [e.round, e.amount])], ['to-check', 3, 'Admin C', 'Admin C', [[1, 75], [2, 150]]]);
-  assert.match(p.checks, /Undone and sent back to check by Admin C: Paid by the wrong member/);
+  assert.deepStrictEqual([p.status, p.round, p.undoneBy, p.reopened.by, p.earlier.map((e) => [e.round, e.amount])], ['to-check', 3, 'Admin C, approved by Admin B', 'Admin C, approved by Admin B', [[1, 75], [2, 150]]]);
+  assert.match(p.checks, /Undone and sent back to check by Admin C, approved by Admin B: Paid by the wrong member/);
   assert.strictEqual((await doc('ledger/pay-P-0001-r2-undo')).amount, -150);
   const m = await doc('members/BP-0001');
   assert.deepStrictEqual([m.calls['L-0001'], Number(m.credit)], [undefined, 0]);
@@ -119,7 +120,7 @@ test('a payment undone as a double of another is never re-opened: record a new p
   assert.strictEqual((await doc('payments/P-0004')).status, 'confirmed', 'nothing changed');
   // Her credit may already have paid the open L-0001 by itself, so compare with what it is just before the undo.
   const before = Number((await doc('members/BP-0002')).credit || 0);
-  await A.call('adminUndoPayment', { sid: SID, no: 'P-0004', reason: 'Same slip as P-0003', pair: 'P-0003' });
+  await approved(A, B, 'adminUndoPayment', { sid: SID, no: 'P-0004', reason: 'Same slip as P-0003', pair: 'P-0003' });
   assert.match(await errOf(B.call('adminReopenPayment', { sid: SID, no: 'P-0004', reason: 'try' })), /This was undone as a double of P-0003; record a new payment instead\./);
   const p = await doc('payments/P-0004');
   assert.deepStrictEqual([p.status, p.undonePair, p.round], ['undone', 'P-0003', undefined]);

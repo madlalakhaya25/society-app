@@ -12,6 +12,20 @@ import { log, asAdmin, withMember } from './adminauth.js';
 import { nameLocked, protectedFix } from './adminfamily.js';
 import { openCallsOldestFirst, applyCredit } from './admincalls.js';
 import { askCellChange } from './admincells.js';
+import { askFix, registerFix } from './fixes.js';
+
+/** 2.31.0: marking a member as left, once a second full admin approved it (adminMember op 'left' asks; fixes.js). */
+registerFix('memberLeft', {
+  label: 'Mark a member as left',
+  run: async (sid, admin, society, { bp, reason }) => {
+    await withMember(sid, bp, async (m, tx) => {
+      if (m.status === 'left') fail('Already marked as left.');
+      Object.assign(m, { status: 'left', leftAt: new Date(), leftReason: String(reason || '').slice(0, 200) });
+      log(sid, admin, 'Marked as left', `${bp}: ${reason}`, tx);
+    });
+    return { ok: true };
+  },
+});
 
 /* ---------------- members ---------------- */
 
@@ -176,14 +190,14 @@ export const adminMember = onCall(async (req) => {
     return { ok: true, same: same.map((x) => x.bp) };
   }
   if (op === 'left') {
-    const reason = String((data || {}).reason || '').trim();
-    if (!reason) fail('Please give a reason.');
-    await withMember(sid, B, async (m, tx) => {
-      if (m.status === 'left') fail('Already marked as left.');
-      Object.assign(m, { status: 'left', leftAt: new Date(), leftReason: reason.slice(0, 200) });
-      log(sid, admin, 'Marked as left', `${B}: ${reason}`, tx);
-    });
-    return { ok: true };
+    // 2.31.0 (the owner's decision of 19 Dec 2026): marking a member as left needs a second full admin (fixes.js, To do > Second
+    // admin). Nothing changes until a different full admin approves it.
+    const reason = String((data || {}).reason || '').replace(/\s+/g, ' ').trim();
+    if (reason.length < 3) fail('Please give a reason.');
+    const m = (await db().doc(`societies/${sid}/members/${B}`).get()).data();
+    if (!m) fail('Member not found.');
+    if (m.status === 'left') fail('Already marked as left.');
+    return askFix(sid, admin, { kind: 'memberLeft', data: { bp: B, reason: reason.slice(0, 200) }, key: B, bp: B, reason, summary: `${B}: mark as left` });
   }
   if (op === 'back') {
     // A member who left comes back with the same BP number, family list and history (decided 4 Dec). Every contribution

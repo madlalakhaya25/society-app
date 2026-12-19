@@ -10,6 +10,7 @@ import { asAdmin, log, withMember, nextNo, notOwnBp } from './adminauth.js';
 import { openCallsOldestFirst, owesOpen, payOpenFromCredit, applyCredit } from './admincalls.js';
 import { copyBlock, copyRows } from './robotread.js';
 import { payerUnlearn } from './adminpayers.js';
+import { askFix, registerFix, fixReason, waitingFixFor } from './fixes.js';
 
 /* ---------------- possible doubles: the list, "both are real", and undo ---------------- */
 const { pairKey, LIVE } = rules;
@@ -146,8 +147,35 @@ export const adminDoubleProof = onCall(async (req) => {
 export const adminUndoPayment = onCall(async (req) => {
   const { sid, ...data } = req.data || {};
   const { admin, society } = await asAdmin(req, sid, { full: true });
-  return data.dryRun ? undoDry(sid, society, data.no) : undoPayment(sid, admin, society, data);
+  return data.dryRun ? undoDry(sid, society, data.no) : askUndo(sid, admin, society, data);
 });
+registerFix('undoPayment', { label: 'Undo a confirmed payment', run: (sid, admin, society, d) => undoPayment(sid, admin, society, d) });
+
+/**
+ * 2.31.0 (the owner's decision of 19 Dec 2026): undoing a confirmed payment needs a second full admin. Everything the undo checks is
+ * checked now (undoDry), the screenshot is saved, and the undo waits in To do > Second admin (fixes.js); a different full admin
+ * approves it and only then is it made (undoPayment, checked again). Returns askFix's answer with what the undo would change (dry).
+ */
+async function askUndo(sid, admin, society, { no, reason, pair, file, again } = {}) {
+  const p0 = /^P-\d{4,6}$/.test(String(no || '')) ? (await db().doc(`societies/${sid}/payments/${no}`).get()).data() : null;
+  if (p0 && p0.status === 'undone') fail('Another admin already undid this payment.');
+  const dry = await undoDry(sid, society, no);
+  const why = String(reason || '').replace(/\s+/g, ' ').trim().slice(0, 160);
+  if (why.length < 3) fail('Say why, for example "same slip as P-0490".');
+  const other = /^P-\d{4,6}$/.test(String(pair || '')) && pair !== no ? pair : '';
+  if (again === true && other) fail(`This was undone as a double of ${other}; record a new payment instead.`);
+  const busy = await waitingFixFor(sid, no);
+  if (busy) fail(`Undoing ${no} is already waiting for a second admin (To do, Second admin, ${busy}).`);
+  let proof = '';
+  if (file && file.data) {
+    const f = takeFile(file, MAX_PAY_BYTES, 'The file is too large (3 MB at most). Please use a screenshot.');
+    proof = `societies/${sid}/payments/${no}/${no} undo proof${f.ext}`;
+    await env.files.upload(proof, f.buf, f.type);
+  }
+  const r = await askFix(sid, admin, { kind: 'undoPayment', data: { no, reason: why, pair: other, again: again === true, proof }, key: no, bp: dry.bp, reason: why,
+    summary: `${no} ${dry.bp} R${dry.amount}${other ? ` (a double of ${other})` : ''}${again === true ? ', then check it again' : ''}${dry.owes.length ? ` · owed again: ${dry.owes.join(', ')}` : ''}${dry.took ? ` · credit down R${dry.took}` : ''}` });
+  return { ...r, dry };
+}
 
 /** The payment, every contribution and the member's other payments: what an undo is worked out from. calls: already read, if so. */
 async function undoFacts(sid, no, calls = null) {
@@ -189,18 +217,20 @@ function setUndone(m, u) {
 }
 
 /**
- * Undo one confirmed payment (see adminUndoPayment): { no, reason, pair, file, again }. admin: who undoes it (always a person).
+ * Undo one confirmed payment (see adminUndoPayment): { no, reason, pair, file, again, proof }. admin: who undoes it (always a person;
+ * since 2.31.0 the admin who asked, "approved by" the second admin). proof: a screenshot already saved when it was asked.
  * check(tx, p): an extra check made in the same transaction before anything is written (2.22.0: the payment a copy copies is
  * still confirmed); it fails to stop the undo. calls: the contributions, read once for a batch.
  */
-export async function undoPayment(sid, admin, society, { no, reason, pair, file, again } = {}, { check = null, calls = null } = {}) {
+export async function undoPayment(sid, admin, society, { no, reason, pair, file, again, proof: saved } = {}, { check = null, calls = null } = {}) {
   const why = String(reason || '').replace(/\s+/g, ' ').trim().slice(0, 160);
   const { pRef, p0, calls: allCalls, others } = await undoFacts(sid, no, calls);
   if (why.length < 3) fail('Say why, for example "same slip as P-0490".');
   const other = /^P-\d{4,6}$/.test(String(pair || '')) && pair !== no ? pair : '';
   const recheck = again === true;
   if (recheck && other) fail(`This was undone as a double of ${other}; record a new payment instead.`);
-  let proof = '';
+  // 2.31.0: the screenshot saved when the undo was asked (askUndo), or one sent now.
+  let proof = typeof saved === 'string' && saved.startsWith(`societies/${sid}/payments/${no}/`) ? saved : '';
   if (file && file.data) {
     const f = takeFile(file, MAX_PAY_BYTES, 'The file is too large (3 MB at most). Please use a screenshot.');
     proof = `societies/${sid}/payments/${no}/${no} undo proof${f.ext}`;
@@ -253,25 +283,66 @@ export const COPIES_MAX = 50;
  * the payment it copies. The admin pressing the button is the one who undoes them. Each payment is done on its own, one after the
  * other: one that cannot be undone is reported and the others go on. Before each, in the same transaction: it still has a
  * suggestion not dismissed, it and the payment it copies are confirmed and the same member's (robotread.copyBlock).
- * One full admin is enough, as for Undo on one payment (2.22.1, the owner's decision of 13 Dec 2026, reversing 2.22.0): the admin
- * Claude works for (the owner) may approve Claude's suggestions, and a full admin may approve one they sent. The robot itself is
- * still refused (asAdmin without robot), here and in adminUndoPayment.
+ * 2.31.0 (the owner's decision of 19 Dec 2026, replacing 2.22.1's "one full admin is enough"): undoing a confirmed payment needs a
+ * second full admin, so pressing the button asks (fixes.js, To do > Second admin) and a different full admin approves; only then
+ * are they undone (undoCopies), each checked again. The robot itself is still refused (asAdmin without robot), here and in
+ * adminUndoPayment.
  * dryRun: what each would change (undoDry, as adminUndoPayment's dry run), saving nothing.
- * Returns { results: [{ no, ok, bp, copyOf, owes, error, ...dry run }], done, failed }.
+ * Returns { results: [{ no, ok, ...dry run, copyOf } or { no, ok: false, error }], done, failed } (what would be undone), and when
+ * any can be undone, askFix's answer ({ waiting, no: 'F-…', note }). Approving returns undoCopies' { results, done, failed }.
  */
 export const adminUndoRobotCopies = onCall(async (req) => {
   const { sid, nos, dryRun } = req.data || {};
   const { admin, society } = await asAdmin(req, sid, { full: true });
+  const list = copiesList(nos);
+  const calls = await allCallsOf(sid);
+  const dry = await copiesDry(sid, society, list, calls);
+  if (dryRun) return dry;
+  // 2.31.0: the ones that can be undone wait for a second full admin (fixes.js); nothing is undone now.
+  const can = dry.results.filter((r) => r.ok).map((r) => r.no);
+  if (!can.length) return { ...dry, waiting: false };
+  for (const no of can) {
+    const busy = await waitingFixFor(sid, no);
+    if (busy) fail(`Undoing ${no} is already waiting for a second admin (To do, Second admin, ${busy}). Untick it and press again.`);
+  }
+  const bps = dry.results.filter((r) => r.ok).map((r) => r.bp);
+  const asked = await askFix(sid, admin, { kind: 'undoCopies', data: { nos: can }, key: can.join(','), bps, reason: 'Claude says these payments were recorded twice',
+    summary: `${can.length} payment(s) Claude says are copies: ${can.join(', ')}` });
+  return { ...dry, ...asked };
+});
+registerFix('undoCopies', { label: "Undo the robot's copies", run: (sid, admin, society, d) => undoCopies(sid, admin, society, copiesList(d.nos)) });
+
+/** The ticked payment numbers, checked. */
+function copiesList(nos) {
   const list = [...new Set(Array.isArray(nos) ? nos.map(String) : [])];
   if (!list.length) fail('Tick at least one payment.');
   if (list.length > COPIES_MAX) fail(`At most ${COPIES_MAX} at a time. Untick some and press again for the rest.`);
   if (!list.every((n) => /^P-\d{4,6}$/.test(n))) fail('Payment numbers look like P-0101.');
-  const calls = (await db().collection(`societies/${sid}/calls`).get()).docs.map((d) => ({ id: d.id, ...d.data() }));
+  return list;
+}
+const allCallsOf = async (sid) => (await db().collection(`societies/${sid}/calls`).get()).docs.map((d) => ({ id: d.id, ...d.data() }));
+
+/** What undoing each would change (undoDry, one after the other for the same member), saving nothing: { ok, results, done, failed }. */
+async function copiesDry(sid, society, list, calls) {
   const chain = {}, results = [];
   for (const no of list) {
     try {
       const s = await openCopy(sid, no);
-      if (dryRun) { results.push({ ...(await undoDry(sid, society, no, { chain, calls })), copyOf: s.copyOf }); continue; }
+      results.push({ ...(await undoDry(sid, society, no, { chain, calls })), copyOf: s.copyOf });
+    } catch (e) {
+      results.push({ no, ok: false, error: String((e && e.message) || e).slice(0, 300) });
+    }
+  }
+  return { ok: true, results, done: results.filter((r) => r.ok).map((r) => r.no), failed: results.filter((r) => !r.ok).map((r) => r.no) };
+}
+
+/** Undo each, once a second admin approved: the normal undo with the suggestion's reason, each on its own. */
+export async function undoCopies(sid, admin, society, list) {
+  const calls = await allCallsOf(sid);
+  const results = [];
+  for (const no of list) {
+    try {
+      const s = await openCopy(sid, no);
       const oRef = db().doc(`societies/${sid}/payments/${s.copyOf}`);
       const check = async (tx, p) => {
         const s2 = p && p.robotUndo && !p.robotUndo.dismissed ? p.robotUndo : null;
@@ -285,9 +356,9 @@ export const adminUndoRobotCopies = onCall(async (req) => {
     }
   }
   const done = results.filter((r) => r.ok).map((r) => r.no), failed = results.filter((r) => !r.ok).map((r) => r.no);
-  if (!dryRun) await log(sid, admin, "Undid the robot's copies", `${done.length} of ${list.length} undone${done.length ? ': ' + done.join(', ') : ''}${failed.length ? ' · not undone: ' + failed.join(', ') : ''}`);
+  await log(sid, admin, "Undid the robot's copies", `${done.length} of ${list.length} undone${done.length ? ': ' + done.join(', ') : ''}${failed.length ? ' · not undone: ' + failed.join(', ') : ''}`);
   return { ok: true, results, done, failed };
-});
+}
 
 /** The open suggestion on a payment, checked (copyBlock) with the payment it copies; fails with why it cannot be undone. */
 async function openCopy(sid, no) {
@@ -393,6 +464,19 @@ export const adminCreditDecide = onCall(async (req) => {
 export const adminCloseCall = onCall(async (req) => {
   const { sid, callId, decisions, others, reason } = req.data || {};
   const { admin, society } = await asAdmin(req, sid, { full: true });
+  const x = await closePlan(sid, society, { callId, decisions, others, reason });
+  if (!x.removing.length) return closeRun(sid, admin, x);
+  // 2.31.0 (the owner's decision of 19 Dec 2026): marking members as left at closing needs a second full admin. Nothing changes now;
+  // the contribution stays open until a different full admin approves it (fixes.js, To do > Second admin).
+  const bps = x.removing.map((m) => m.bp);
+  return askFix(sid, admin, { kind: 'closeRemove', data: { callId, decisions: x.dec, others: x.others, reason: x.why }, key: callId, bps, reason: x.why,
+    summary: `Close ${callId}: mark ${bps.length} member(s) as left (${bps.slice(0, 12).join(', ')}${bps.length > 12 ? ` and ${bps.length - 12} more` : ''}), keep ${x.owing.length - bps.length} owing` });
+});
+registerFix('closeRemove', { label: 'Close a contribution and mark members who did not pay as left',
+  run: async (sid, admin, society, d) => closeRun(sid, admin, await closePlan(sid, society, d)) });
+
+/** Everything closing checks (and credit paid first, as the hold check does), saving nothing else; fails with why it cannot close. */
+async function closePlan(sid, society, { callId, decisions, others, reason }) {
   if (!/^L-\d{4,6}$/.test(String(callId || ''))) fail('Contribution not found.');
   const ref = db().doc(`societies/${sid}/calls/${callId}`);
   const c = (await ref.get()).data();
@@ -402,8 +486,9 @@ export const adminCloseCall = onCall(async (req) => {
   await applyCredit(sid, callId, amount, society, c);
   const members = (await db().collection(`societies/${sid}/members`).where('status', '==', 'active').limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data());
   const owing = members.filter((m) => rules.owesAtClose(m, { ...c, id: callId }, society));
-  const dec = decisions && typeof decisions === 'object' ? decisions : {};
-  const choice = (bp) => (['keep', 'remove'].includes(dec[bp]) ? dec[bp] : ['keep', 'remove'].includes(others) ? others : '');
+  const dec = decisions && typeof decisions === 'object' ? Object.fromEntries(Object.entries(decisions).filter(([bp, v]) => /^BP-\d{4,6}$/.test(bp) && ['keep', 'remove'].includes(v))) : {};
+  const other = ['keep', 'remove'].includes(others) ? others : '';
+  const choice = (bp) => dec[bp] || other;
   const missing = owing.filter((m) => !choice(m.bp));
   if (missing.length) fail(`Choose "keep owing" or "remove" for every member who has not paid ${callId}: ${missing.slice(0, 12).map((m) => m.bp).join(', ')}${missing.length > 12 ? ` and ${missing.length - 12} more` : ''}.`);
   const waiting = new Set((await db().collection(`societies/${sid}/payments`).where('status', '==', 'to-check').limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data())
@@ -418,6 +503,11 @@ export const adminCloseCall = onCall(async (req) => {
   if (inExtra.length) fail(`${inExtra.map((m) => m.bp).join(', ')} ${inExtra.length === 1 ? 'has' : 'have'} extra time to pay ${callId} (until ${inExtra.map((m) => rules.saShort(extraUntil(m), true)).join(', ')}): keep ${inExtra.length === 1 ? 'them' : 'them'} owing. They cannot be marked as left for ${callId} while the extra time lasts.`);
   const why = String(reason || '').replace(/\s+/g, ' ').trim().slice(0, 160);
   if (removing.length && why.length < 3) fail('Say why the members are removed, for example "Did not pay within 7 days (rule 7.2)".');
+  return { ref, c, callId, amount, owing, removing, choice, dec, others: other, why, now, dueMs, call, extraUntil };
+}
+
+/** Close it, as planned (closePlan): each member who owes it kept owing or marked as left. */
+async function closeRun(sid, admin, { ref, c, callId, amount, owing, choice, why, now, dueMs, call, extraUntil }) {
   const kept = [], removed = [];
   for (const m0 of owing) {
     const how = choice(m0.bp);
@@ -445,7 +535,7 @@ export const adminCloseCall = onCall(async (req) => {
   await ref.update({ open: false, closedAt: FieldValue.serverTimestamp(), closedBy: admin.name, keptOwing: kept, removedAtClose: removed });
   await log(sid, admin, 'Closed contribution', `${callId}${kept.length ? ` · ${kept.length} kept owing` : ''}${removed.length ? ` · ${removed.length} removed (${why})` : ''}`);
   return { ok: true, kept, removed };
-});
+}
 
 /* ---------------- 2.22.4: count a member's part payments again ---------------- */
 /** What the admin saw in the check, to compare with what saving would change: "L-0004:0>55". */

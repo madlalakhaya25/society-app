@@ -13,7 +13,8 @@ import { waitView } from './super.js';
 import { view, busy, run, loadTodo, toast } from './shell.js';
 import { todoView, phoneClaim, selPay, decidePay, decideApp, doUndo, flushUndo, updateTitle } from './todo.js';
 import { copiesGo, copyDismiss } from './copies.js';
-import { openFile, decideCredit, decideCell, sendCode, dismissCode, zoomToggle, closeLightbox, dblUndo, dblReject, dblKeep, dblProof, takeOver, payoutAct, readProofFor, askSure, fileForUpload, nameHoldAct, phonedDone, phoneCall, familyWa, openReplace, replaceCert } from './todoitems.js';
+import { moneyCheckView } from './nightcheck.js';
+import { openFile, decideCredit, decideCell, decideFix, sendCode, dismissCode, zoomToggle, closeLightbox, dblUndo, dblReject, dblKeep, dblProof, takeOver, payoutAct, readProofFor, askSure, fileForUpload, nameHoldAct, phonedDone, phoneCall, familyWa, openReplace, replaceCert } from './todoitems.js';
 import { takeShared, quickView, findView, memberView } from './members.js';
 import { reconcileView } from './moneycheck.js';
 import { callsView, logView, addView, adminsView } from './calls.js';
@@ -180,6 +181,7 @@ function navTo(name, tabIn) {
     if (v === 'notice') return noticeView();
     if (v === 'thisweek') return weekView(); // not 'week': that old name (2.9.0) opens Insights
     if (v === 'payers') return payersView();
+    if (v === 'nightcheck') return moneyCheckView(); // 2.31.0
 }
 window.addEventListener('popstate', (e) => {
   if (!S.me) return;
@@ -203,6 +205,7 @@ document.addEventListener('click', (ev) => {
   if (d.file) { phoneClaim(S.todo && (S.todo.payments || []).find((p) => p.file === d.file)); return openFile(d.file); }
   if (d.credit != null) return decideCredit(Number(d.credit), d.ok === '1');
   if (d.cell != null) return decideCell(Number(d.cell), d.ok === '1');
+  if (d.fix != null) return decideFix(Number(d.fix), d.ok === '1', t);
   if (d.codesend != null) return sendCode(Number(d.codesend));
   if (d.codeno != null) return dismissCode(Number(d.codeno));
   if (d.sel != null) return selPay(Number(d.sel));
@@ -223,7 +226,7 @@ document.addEventListener('click', (ev) => {
   if (d.rmdup) return removeListed(d.rmdup);
   if (d.merge != null) return mergeTwice(Number(d.merge));
   if (d.filter != null) { S.filter = S.filter === d.filter ? '' : d.filter; return findView($('fq') ? $('fq').value : ''); }
-  if (d.pp != null || d.pap != null || d.ppd != null || d.pcallrec != null || d.pstop != null || d.pfinish != null || d.bletter != null) return payoutAct(d, t);
+  if (d.pp != null || d.pap != null || d.ppd != null || d.pcallrec != null || d.pstop != null || d.pfinish != null || d.bletter != null || d.pbank != null) return payoutAct(d, t);
   if (d.readproof != null) { phoneClaim(S.todo && S.todo.payments[Number(d.readproof)]); return readProofFor(Number(d.readproof), t); }
   if (d.notice != null) { const x = S.todo.requests[Number(d.notice)]; if (x) { pushNav({ v: 'picture' }); deathNoticeView(x); } return; }
   if (d.prog) { pushNav({ v: 'picture' }); return progressView(d.prog, Number(d.got) || 0); }

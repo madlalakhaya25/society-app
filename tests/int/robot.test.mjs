@@ -144,8 +144,19 @@ test('the robot runs the money check: marks payments seen and saves lines, never
   // Lines: the robot saves new ones, skips one a person saved, and can never take a line back off the list.
   const K1 = 'L00000000000000a1', K2 = 'L00000000000000a2';
   await Y.call('adminSettleLines', { sid: SID, lines: [{ key: K2, note: 'Kept by the fund (Admin Y)' }] });
-  const s = await R.call('adminSettleLines', { sid: SID, lines: [{ key: K1, d: '2026-12-02', desc: 'Payment Received: BP0005', amount: 75, payNos: [a.payNo], bp: 'BP-0005' }, { key: K2, note: 'robot try' }] });
+  // 2.31.0: a line with no payment needs a reason from the fixed list (robotlines.js); a free note alone is refused, nothing saved.
+  assert.match(await errOf(R.call('adminSettleLines', { sid: SID, lines: [{ key: K1, d: '2026-12-02', desc: 'Payment Received: BP0005', amount: 75, payNos: [a.payNo], bp: 'BP-0005' }, { key: K2, note: 'robot try' }] })),
+    /Claude must give a reason from the list for a line without a payment \(L00000000000000a2\): bank-charges, interest/);
+  assert.strictEqual(await doc(`statementLines/${K1}`), null, 'nothing saved');
+  const s = await R.call('adminSettleLines', { sid: SID, lines: [{ key: K1, d: '2026-12-02', desc: 'Payment Received: BP0005', amount: 75, payNos: [a.payNo], bp: 'BP-0005' }, { key: K2, reason: 'bank-charges', note: 'robot try' }] });
   assert.deepStrictEqual([s.saved, s.skipped], [1, 1]);
+  const K3 = 'L00000000000000a3';
+  await R.call('adminSettleLines', { sid: SID, lines: [{ key: K3, d: '2026-12-03', desc: 'MONTHLY FEE', amount: -7.5, reason: 'bank-charges', note: 'Monthly account fee' }] });
+  const l3 = await doc(`statementLines/${K3}`);
+  assert.deepStrictEqual([l3.reasonCode, l3.note, l3.robot], ['bank-charges', 'Bank charges or fees · Monthly account fee', true]);
+  // The nightly money check lists it for a person to look at (numbers only).
+  const mc = (await Y.call('adminMoneyCheck', { sid: SID, run: true })).check;
+  assert.match(mc.checks.find((c) => c.id === 'robotLines').items.join('\n'), /Line 000000 · R-7\.5 on 2026-12-03: Bank charges or fees\. A person should look at it/);
   assert.deepStrictEqual([(await doc(`statementLines/${K1}`)).robot, (await doc(`statementLines/${K1}`)).by], [true, 'Claude for Sipho']);
   assert.strictEqual((await doc(`statementLines/${K2}`)).note, 'Kept by the fund (Admin Y)');
   assert.strictEqual((await R.call('adminSettleLines', { sid: SID, undo: K1 }).catch((e) => e)).code, 'permission-denied');
@@ -168,6 +179,8 @@ test('every forbidden action is refused for the robot key', async () => {
     // The name check (2.17.0): the robot only reads. It never asks to reject, confirms, clears a name hold or rejects a request.
     adminNameHold: { no: 'C-0001', action: 'confirm' }, adminUpdateRequest: { no: 'C-0001', status: 'rejected' },
     adminChecking: { no }, adminDoubleKeep: { a: 'P-0001', b: no, note: 'robot try', line: '02/12/2026 robot try 75.00' }, adminDoubles: {},
+    // 2.31.0: the second-admin queue, the money check and the payout cap are for people only.
+    adminFixDecide: { no: 'F-0001', decision: 'confirmed' }, adminMoneyCheck: { run: true }, adminPayoutBanked: { no: 'C-0001' }, adminPayoutBankedAsk: { no: 'C-0001', reason: 'robot try' },
   };
   for (const [fn, data] of Object.entries(tries)) {
     const e = await R.call(fn, { sid: SID, ...data }).catch((x) => x);

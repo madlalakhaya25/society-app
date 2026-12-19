@@ -52,7 +52,7 @@ const extra = { alerts: { notSeen: [{ no: 'P-0009' }], notSeenBy: [{ name: 'Admi
 test('To do rows: counts, the grey line, and the order they are worked', () => {
   const rows = todoRows(todo, extra, true);
   const n = Object.fromEntries(rows.map((r) => [r.key, r.n]));
-  assert.deepStrictEqual(n, { payments: 3, approvals: 1, requests: 0, phone: 1, remind: 0, codes: 1, credits: 0, cells: 0, extra: 0, doubles: 4, copies: 0, payerlinks: 0, flags: 0, onward: 0 });
+  assert.deepStrictEqual(n, { payments: 3, approvals: 1, requests: 0, phone: 1, remind: 0, codes: 1, credits: 0, cells: 0, fixes: 0, extra: 0, doubles: 4, copies: 0, payerlinks: 0, flags: 0, onward: 0 });
   assert.strictEqual(rows[0].sub, '2 already seen in the bank');
   assert.strictEqual(waitingCount(rows), 10, 'an old server answer with notSeen adds nothing (2.11.2)');
   assert.strictEqual(nextList(rows), 'payments', 'Start with the next one: the first row with something waiting');
@@ -69,7 +69,7 @@ test('2.11.2: confirmed payments are not a "Not found in the bank" row (the bank
   const rows = todoRows(todo, extra, true);
   assert.ok(rows.every((r) => r.key !== 'notseen' && !/found in the bank/i.test(r.label)), 'no Not found in the bank row');
   assert.ok(!FIN_LISTS.includes('notseen'));
-  assert.deepStrictEqual(rows.map((r) => r.key), ['payments', 'approvals', 'requests', 'phone', 'remind', 'codes', 'credits', 'cells', 'extra', 'doubles', 'copies', 'payerlinks', 'flags', 'onward']);
+  assert.deepStrictEqual(rows.map((r) => r.key), ['payments', 'approvals', 'requests', 'phone', 'remind', 'codes', 'credits', 'cells', 'fixes', 'extra', 'doubles', 'copies', 'payerlinks', 'flags', 'onward']);
 });
 
 test('2.29.0: Cellphone changes is a money row for full admins; a change I asked for myself is not mine to confirm', () => {
@@ -146,7 +146,7 @@ test('Find counts come from the roster summary', () => {
 test('the admin service worker keeps every admin page file', () => {
   const sw = readFileSync(new URL('../../web/admin/sw.js', import.meta.url), 'utf8');
   const list = JSON.parse(sw.match(/const SHELL = (\[[^\]]*\])/)[1].replace(/'/g, '"'));
-  for (const f of ['adminnav.js', 'todo.js', 'alerts.js', 'members.js', 'calls.js', 'moneycheck.js', 'more.js']) assert.ok(list.includes(f), f);
+  for (const f of ['adminnav.js', 'todo.js', 'alerts.js', 'members.js', 'calls.js', 'moneycheck.js', 'nightcheck.js', 'more.js']) assert.ok(list.includes(f), f);
   for (const f of list.filter((x) => x.endsWith('.js'))) readFileSync(new URL('../../web/admin/' + f, import.meta.url)); // each one exists
 });
 
@@ -170,4 +170,13 @@ test('support requests are grouped by status, work first', async () => {
   assert.deepStrictEqual(requestGroups([]), []);
   // Only Paid and Rejected start closed.
   assert.deepStrictEqual(REQUEST_GROUPS.filter((r) => !r[2]).map((r) => r[0]), ['paid', 'rejected']);
+});
+
+test('2.31.0: Second admin is a row for full admins; a fix I asked for myself, or one already done, is not counted', () => {
+  const fixes = [{ no: 'F-0001', askedByEmail: 'a@example.test' }, { no: 'F-0002', askedByEmail: 'B@example.test' }, { no: 'F-0003', askedByEmail: 'b@example.test', done: true }];
+  const n = (me) => todoRows({ fixes }, null, true, me).find((r) => r.key === 'fixes').n;
+  assert.strictEqual(n('a@example.test'), 1, 'my own ask is for a different admin');
+  assert.strictEqual(n('c@example.test'), 2);
+  assert.ok(!todoRows({ fixes }, null, false, 'c@example.test').some((r) => r.key === 'fixes'), 'limited admins cannot approve fixes: no row');
+  assert.strictEqual(nextList(todoRows({ fixes }, null, true, 'c@example.test'), 'cells'), 'fixes');
 });

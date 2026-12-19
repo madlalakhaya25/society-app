@@ -1,0 +1,130 @@
+// Copyright (c) 2026 Khaya Madlala. All rights reserved.
+// 2.31.0, the checks and controls release: risky fixes need a second full admin (the owner's decision of 19 December 2026).
+// The same steps as a credit change or a cellphone change (admindoubles adminAddCredit, admincells.js): the admin who asks gives a
+// reason and nothing changes; a different full admin approves it in To do > Second admin, and only then is the fix made. The admin
+// who asked can never approve it, Claude (the robot) can do neither, and with only the owner and one other full admin the other one
+// approves. Fixes already made before 2.31.0 are not touched.
+//   societies/{sid}/fixes/{F-0001}   { no, kind, label, data, summary, reason, bp?, bps? (a fix about several members), key, status: to-check | running | done | rejected,
+//                                      askedBy, askedByEmail, askedSuper, at, decidedBy, decidedByEmail, decidedAt, note, result, lastTry }
+// The kinds (each module registers how its own fix is made, registerFix, so this file needs none of them):
+//   undoPayment (admindoubles)   undoCopies (admindoubles)   closeRemove (admindoubles)   memberLeft (adminmembers)
+//   paidDate, moveLine, fixProof, askedDay, waitFrom (adminsuper)   overBanked (payout: pay a family more than the bank has shown)
+// What a fix needs (files, the reason) is checked and saved when it is asked, and everything is checked again when it is approved:
+// if anything changed meanwhile, approving fails with why and the fix stays waiting, so the approver can turn it down.
+import * as rules from './rules.js';
+import { onCall, fail, db } from './core.js';
+import { asAdmin, log, nextNo, notOwnBp } from './adminauth.js';
+
+/** How each kind is made: { label, run(sid, admin, society, data) => result }. Filled in by the modules that own them. */
+const KINDS = new Map();
+export function registerFix(kind, def) { KINDS.set(kind, def); }
+export const fixKinds = () => [...KINDS.keys()];
+/** A fix asked more than this long ago is not approved: ask again, so the second admin looks at the records as they are now. */
+export const FIX_DAYS = 7;
+/** A fix being made that has not finished after this long (the server stopped) can be approved again. */
+const RUNNING_MS = 2 * 60e3;
+const fixRef = (sid, no) => db().doc(`societies/${sid}/fixes/${no}`);
+const clean = (v, n) => String(v || '').replace(/\s+/g, ' ').trim().slice(0, n);
+
+/** The reason every fix needs (kept on the fix and in the log). */
+export function fixReason(v) {
+  const w = clean(v, 160);
+  if (w.length < 3) fail('Say why (it is kept in the log).');
+  return w;
+}
+
+/**
+ * Ask for a fix: nothing changes until a different full admin approves it. kind: one of the registered kinds. data: what the fix
+ * needs (plain values and saved file paths only). key: what it is about (a payment, a member), so the same fix is not asked twice
+ * while one waits. summary: one line for To do and the log (numbers only, never a name). Returns { ok, waiting, no, note }.
+ */
+export async function askFix(sid, admin, { kind, data, key, summary, reason, bp = '', bps = [] }) {
+  const def = KINDS.get(kind);
+  if (!def) fail('Unknown fix.');
+  if (!admin || admin.robot) fail('Claude (the robot) cannot do this. A person must do it in the app.');
+  const why = fixReason(reason);
+  const k = `${kind}:${String(key || '')}`;
+  const waiting = (await db().collection(`societies/${sid}/fixes`).where('key', '==', k).limit(20).get()).docs.map((d) => d.data())
+    .filter((f) => f.status === 'to-check' || f.status === 'running');
+  if (waiting.length) fail(`This is already waiting for a second admin (To do, Second admin, ${waiting[0].no}). Approve or turn that one down first.`);
+  const no = await nextNo(sid, 'nextFix', 'F-');
+  await db().runTransaction(async (tx) => tx.create(fixRef(sid, no), { no, kind, label: def.label, data: data || {}, key: k, summary: clean(summary, 300), reason: why, ...(bp ? { bp } : {}), ...(bps.length ? { bps: [...new Set(bps)].slice(0, 100) } : {}),
+    status: 'to-check', askedBy: admin.name, askedByEmail: admin.email, askedSuper: !!admin.super, ...(admin.bp ? { askedBp: admin.bp } : {}), at: new Date() }));
+  await log(sid, admin, 'Asked a second admin', `${no} ${def.label}: ${clean(summary, 200)}. Why: ${why}. Waiting for a different full admin`);
+  return { ok: true, waiting: true, no, note: `Sent to a second admin: a different full admin approves it in To do, Second admin (${no}). Nothing has changed yet.` };
+}
+
+/** The number of a fix still waiting that would undo payment no (alone or with Claude's copies), or ''. */
+export async function waitingFixFor(sid, no) {
+  const open = (await db().collection(`societies/${sid}/fixes`).where('status', 'in', ['to-check', 'running']).limit(500).get()).docs.map((d) => d.data());
+  const f = open.find((x) => x && x.data && ((x.kind === 'undoPayment' && x.data.no === no) || (x.kind === 'undoCopies' && (x.data.nos || []).includes(no))));
+  return f ? f.no : '';
+}
+
+/**
+ * Who makes the fix when it is approved: the admin who asked (their email, so every rule about who did what still applies to
+ * them), named with the admin who approved it ("Admin A, approved by Admin B") on the records and in the log.
+ */
+const doer = (f, approver) => ({ email: f.askedByEmail, name: `${f.askedBy}, approved by ${approver.name}`.slice(0, 80), role: 'full', super: !!f.askedSuper,
+  bp: f.askedBp || '', askedBy: f.askedBy, approvedBy: approver.name, approvedByEmail: approver.email });
+
+/** Why this admin may not approve this fix now, or ''. */
+export function approveBlock(f, admin, now = Date.now()) {
+  if (!f) return 'Fix not found.';
+  if (f.status === 'done' || f.status === 'rejected') return 'Another admin already dealt with this.';
+  if (f.status === 'running' && now - (rules.toMs(f.runAt) || 0) < RUNNING_MS) return 'Another admin is approving this right now.';
+  if (rules.sameAdmin(admin.email, f.askedByEmail)) return 'You asked for this yourself. A different full admin must approve it.';
+  return '';
+}
+
+/**
+ * A different full admin approves a fix (it is then made, as the admin who asked, "approved by" this admin) or turns it down
+ * (with a reason). Never the admin who asked, never for their own membership, never Claude. Returns { ok, no, done, result } with
+ * the fix's own answer as result.
+ */
+export const adminFixDecide = onCall(async (req) => {
+  const { sid, no, decision, note } = req.data || {};
+  const { admin, society } = await asAdmin(req, sid, { full: true });
+  if (!['confirmed', 'rejected'].includes(decision)) fail('Choose Approve or Not accepted.');
+  if (!/^F-\d{4,6}$/.test(String(no || ''))) fail('Unknown fix.');
+  const why = clean(note, 160);
+  if (decision === 'rejected' && why.length < 3) fail('Say why it is not accepted.');
+  const ref = fixRef(sid, no);
+  const first = (await ref.get()).data();
+  if (!first) fail('Fix not found.');
+  if (decision === 'confirmed') for (const b of [first.bp, ...(first.bps || [])].filter(Boolean)) notOwnBp(admin, b, 'this fix');
+  const def = KINDS.get(first.kind);
+  if (decision === 'confirmed' && !def) fail('This fix can no longer be made. Turn it down and ask again.');
+  // Claim it (or turn it down) in a transaction, so two admins pressing at once make it once.
+  const f = await db().runTransaction(async (tx) => {
+    const cur = (await tx.get(ref)).data();
+    const block = approveBlock(cur, admin);
+    if (block) fail(block);
+    if (decision === 'rejected') {
+      tx.update(ref, { status: 'rejected', decidedBy: admin.name, decidedByEmail: admin.email, decidedAt: new Date(), note: why });
+      log(sid, admin, 'Did not accept a fix', `${no} ${cur.label}: ${cur.summary}. Asked by ${cur.askedBy}. Why not: ${why}`, tx);
+      return cur;
+    }
+    if (Date.now() - (rules.toMs(cur.at) || 0) > FIX_DAYS * 864e5) fail(`This was asked more than ${FIX_DAYS} days ago. Turn it down; the admin who asked can ask again if it is still needed.`);
+    tx.update(ref, { status: 'running', runBy: admin.name, runByEmail: admin.email, runAt: new Date() });
+    return cur;
+  });
+  if (decision === 'rejected') return { ok: true, no, done: false };
+  let result;
+  try {
+    result = await def.run(sid, doer(f, admin), society, f.data || {});
+  } catch (e) {
+    // Nothing was made: the fix waits again, with why, so the approver can turn it down.
+    const msg = String((e && e.message) || e).slice(0, 300);
+    await ref.update({ status: 'to-check', lastTry: { by: admin.name, byEmail: admin.email, at: new Date(), error: msg } }).catch(() => {});
+    throw e;
+  }
+  await ref.update({ status: 'done', decidedBy: admin.name, decidedByEmail: admin.email, decidedAt: new Date(), result: small(result) });
+  await log(sid, admin, 'Approved a fix', `${no} ${f.label}: ${f.summary}. Asked by ${f.askedBy}. Why: ${f.reason}`);
+  return { ok: true, no, done: true, result };
+});
+
+/** What the fix answered, kept on the fix: plain values only, cut short (never a file). */
+function small(x) {
+  try { const s = JSON.stringify(x === undefined ? null : x); return s.length > 2000 ? { cut: true } : JSON.parse(s); } catch { return null; }
+}

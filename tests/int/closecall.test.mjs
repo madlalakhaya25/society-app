@@ -52,7 +52,13 @@ test('closing asks for a choice for everyone who owes; kept owing stays owed wit
   assert.deepStrictEqual([(await readDoc(`societies/${SID}/members/BP-0004`)).calls['L-0001'], !!(await readDoc(`societies/${SID}/members/BP-0004`)).onHold], ['credit', false], 'credit paid it, hold lifted');
   assert.match(await errOf(close(A, { decisions: { 'BP-0006': 'remove' }, others: 'keep', reason: 'Did not pay within 7 days (rule 7.2)' })), /BP-0006 has a payment for L-0001 waiting for a check/);
   assert.match(await errOf(close(A, { decisions: { 'BP-0003': 'remove' }, others: 'keep', reason: '' })), /Say why/);
-  const r = await close(A, { decisions: { 'BP-0003': 'remove' }, others: 'keep', reason: 'Did not pay within 7 days (rule 7.2)' });
+  // 2.31.0: removing members at closing needs a second full admin: asked now, nothing closes until a different full admin approves.
+  const asked = await close(A, { decisions: { 'BP-0003': 'remove' }, others: 'keep', reason: 'Did not pay within 7 days (rule 7.2)' });
+  assert.strictEqual(asked.waiting, true);
+  assert.deepStrictEqual([(await readDoc(`societies/${SID}/calls/L-0001`)).open, (await readDoc(`societies/${SID}/members/BP-0003`)).status], [true, 'active'], 'nothing changed yet');
+  assert.match(await errOf(A.call('adminFixDecide', { sid: SID, no: asked.no, decision: 'confirmed' })), /You asked for this yourself/);
+  assert.match(await errOf(L.call('adminFixDecide', { sid: SID, no: asked.no, decision: 'confirmed' })), /Only full admins/);
+  const r = (await B.call('adminFixDecide', { sid: SID, no: asked.no, decision: 'confirmed' })).result;
   assert.deepStrictEqual([r.kept.sort(), r.removed], [['BP-0002', 'BP-0006'], ['BP-0003']]);
   const call = await readDoc(`societies/${SID}/calls/L-0001`);
   assert.deepStrictEqual([call.open, call.keptOwing.sort(), call.removedAtClose], [false, ['BP-0002', 'BP-0006'], ['BP-0003']]);

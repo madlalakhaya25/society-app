@@ -60,10 +60,25 @@ societies/{sid}                      Society profile and settings (name, cap, fe
   deposits/{id}                      Bank lines: unlinked deposits ({ id, date, desc, amount, status: open | assigned | set aside, ... }) and,
                                      since 2.30.0 created in the same transaction as the payment, each statement line recorded as a payment
                                      (id: line + hash of its date and amounts; payNo), so one bank line is one payment
+  fixes/{F-0001}                     2.31.0: a risky fix asked by one admin, waiting for a different full admin (fixes.js, To do > Second
+                                     admin): { no, kind (undoPayment | undoCopies | closeRemove | memberLeft | paidDate | moveLine | fixProof |
+                                     waitFrom | askedDay | overBanked), label, data (what to do once approved), key (one waiting fix per thing),
+                                     summary (record numbers only), reason, bp?, bps?, status: to-check | running | done | rejected, askedBy,
+                                     askedByEmail, askedSuper, askedBp?, at, decidedBy, decidedByEmail, decidedAt, note, result, lastTry { by, at, error } (it
+                                     could not be done when approved; still to-check) }. The asker never approves; a fix older than 7 days cannot
+                                     be approved (ask again). Full admins only
   robotCalls/{autoId}                One line per call by Claude (the robot): when, which action, about what, allowed or refused
-  log/{autoId}                       Admin activity log (never edited, never deleted)
+  log/{autoId}                       Admin activity log (never edited, never deleted; 2.31.0: a database trigger refuses any change or delete)
+  ledger/{id}                        The money ledger (2.10.0): one entry per payment, payout, credit and other money. 2.31.0: never edited or
+                                     deleted (the same trigger, `docs_append_only`); a mistake is put right with a new entry. A corrected paid date
+                                     is a correction entry `fix-{P-no}-{ms}` { kind: 'correction', amount: 0, fixes (the entry it corrects), field:
+                                     'day', now, was, note }; the pages show the corrected entry on its new day with `dayWas` (ledger.withCorrections)
+                                     and the totals leave corrections out
   errors/{autoId}                    System errors and refused requests, for the problems list in Insights (owner)
   stats/roster                       One small list of every member's key facts (admin screens read it in 1 read)
+  stats/moneyCheck                   2.31.0: the last nightly money check (nightcheck.js): { day, at, by, checks: [{ id, title, status: ok | fail |
+                                     unchecked, count, items (record and BP numbers only, at most 50), note }], failed, unchecked, passed,
+                                     counts }. Full admins only (adminMoneyCheck); the log has one line a night
   private/...                        Code hashes, wrong-code counters, number counters (never readable from any browser)
                                      2.29.0: private/limits/ip/{hash} (wrong tries from one internet address, a peppered hash of it; never the
                                      address), private/limits/joinip/{hash} (joins a day from one address), private/links/members/{bp} (the
@@ -189,6 +204,10 @@ git. With no hash set, robot access is off. The local test stack (only) accepts 
 - Payer register (2.26.0, `adminpayers.js`): it may read the register (`adminPayers`) and suggest a link (`adminPayerSuggest`,
   saved in `payerLinks` as suggested). It never confirms or rejects a link, never changes the register and cannot run the backfill
   (`adminPayerBackfill`, super admins). Flags, extra time and This week are full admins' only; Claude cannot use them.
+- 2.31.0: a statement line Claude saves without a payment needs a reason from a fixed list (`robotlines.js`: bank-charges, interest,
+  payout, refund, other-money, reversal, own-transfer), kept as `statementLines.reasonCode` with its words in the note. The nightly
+  money check lists every such line until a person saves the line themselves. Claude cannot approve a second-admin fix
+  (`adminFixDecide`), run the money check or ask to pay more than banked.
 - At most 300 calls an hour per society; every call is kept in `robotCalls`.
 - Robot suggestions (2.8.0, `adminrobot.js`; full admins may call them too): `adminRobotQueue` lists what still needs reading
   (proofs of payments waiting for a check, certificates of open support requests, open pairs in Possible doubles) with 10-minute
@@ -257,5 +276,14 @@ Google client set in `BACKUP_CLIENT_IDS`. Death certificates are deleted on the 
   for their own membership; the admin then gets a WhatsApp message for the old number.
 - Own membership (2.29.0): an admin linked to a BP number never confirms or approves its payments, support request, credit, family
   changes, cellphone changes or extra time, and never fills in or marks paid its payout.
+- Second admin (2.31.0, fixes.js): undoing a confirmed payment or Claude's copies, marking a member as left, closing a contribution
+  with removals, a paid date, a payment's proof, moving a bank line, the start of the waiting period and the day a person was asked
+  are only asked; they happen when a different full admin approves them in To do > Second admin, never for their own membership.
+  The record then says "Asker, approved by Approver".
+- Payout capped at the bank (2.31.0, banked.js): the final part, the release and a payout in one go are never more in all than the
+  money of that contribution seen in the bank (a confirmed payment with its bank line linked or marked seen on a statement; cash only
+  once its deposit or statement line is linked). Earlier parts are not checked. More needs a second full admin and a reason, for that
+  version of the payout only (`payout.bankedOk { version, banked, collected, askedBy, approvedBy, reason, at }`); the part keeps
+  `banked { banked, collected, over?, approvedBy?, reason? }`.
 - One request, one contribution (2.29.0): the final approval is one transaction; a request set back and approved again keeps its
   contribution. Only full admins change a request's status.

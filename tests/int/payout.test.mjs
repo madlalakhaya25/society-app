@@ -2,7 +2,7 @@
 // Paying a family: every approver the owner chose approves the payout before money is sent. Made-up data only.
 import test from 'node:test';
 import assert from 'node:assert';
-import { client, seed, readDoc, newSid, adminToken, errOf } from './helpers.mjs';
+import { client, seed, readDoc, newSid, adminToken, errOf, bankIt } from './helpers.mjs';
 
 const SID = newSid('payout');
 const tag = SID.slice(-6);
@@ -69,6 +69,8 @@ test('every approver must approve; changing the payout starts again; nobody reco
 
 test('recording the payment: bank reference needed; paid, in the ledger, and not changeable afterwards', async () => {
   assert.match(await errOf(A.call('adminPayoutPaid', { ...PAY, bankRef: '' })), /bank payment reference/);
+  // 2.31.0: the final part is capped at money seen in the bank; here every member's payment has a bank line (payoutcap.test.mjs).
+  await bankIt(SID, 'L-0001', { bps: ['BP-0001', 'BP-0002', 'BP-0003'], amount: 750 });
   // Admin B filled in this version: a different admin records it paid.
   assert.match(await errOf(B.call('adminPayoutPaid', { ...PAY, bankRef: 'CAPITEC PAY 77' })), /Admin B filled in this payout, so a different full admin/);
   await A.call('adminPayoutPaid', { ...PAY, bankRef: 'CAPITEC PAY 77' });
@@ -108,6 +110,7 @@ test('an approver who is taken off the list no longer counts, and the payout wai
   assert.deepStrictEqual((await readDoc(`societies/${SID}`)).payoutApprovers.map((a) => a.name), ['Admin A', 'Admin C']);
   assert.match(await errOf(B.call('adminPayoutPaid', { ...P3, bankRef: 'PAY 3' })), /Not every approver/);
   await C.call('adminPayoutApprove', { ...P3, version });
+  await bankIt(SID, 'L-0002', { bps: ['BP-0003'], amount: 750 });
   await B.call('adminPayoutPaid', { ...P3, bankRef: 'PAY 3' });
   const r3 = await readDoc(`societies/${SID}/requests/C-0003`);
   assert.deepStrictEqual([r3.status, r3.paidSoFar, r3.heldBack.amount], ['approved', 250, 500]);
@@ -127,6 +130,7 @@ test('paying through an admin: the society pays the admin the amount plus bank f
   assert.deepStrictEqual((await readDoc(`societies/${SID}/requests/C-0004`)).payout.via, { name: 'Admin C', email: E.c });
   assert.match(await errOf(A.call('adminPayoutProof', { ...P4, file: { type: 'application/pdf', data: Buffer.from('%PDF-1.4 x').toString('base64') } })), /Record that the family has been paid first/);
   for (const who of [A, C]) await who.call('adminPayoutApprove', { ...P4, version });
+  await bankIt(SID, 'L-0003', { bps: ['BP-0002'], amount: 750 });
   await B.call('adminPayoutPaid', { ...P4, bankRef: 'PAY TO ADMIN C' });
   const r = await readDoc(`societies/${SID}/requests/C-0004`);
   assert.deepStrictEqual([r.status, r.paidSoFar, r.parts[0].fee, r.parts[0].via.name, r.heldBack.amount], ['approved', 250, 50, 'Admin C', 500]);

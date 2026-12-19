@@ -6,7 +6,7 @@
 // admins included.
 import { esc, R, sc, fmtDate, fmtWhen } from './format.js';
 import { $, S } from './state.js';
-import { run, toast, twoStep, view, backMore } from './shell.js';
+import { run, toast, twoStep, view, backMore, sentToSecond } from './shell.js';
 import { waitOn, waitFor, dayOf, ASKED_HOW, WAIT_DAYS, NEWBORN_DAYS, MAX_NEW } from './waiting.js';
 import { fileForUpload, askSure, askUndo, undoneWhere } from './todoitems.js';
 
@@ -66,7 +66,7 @@ function askedWire(m, again) {
     let file = null;
     if ($('sa-f').files[0]) { try { file = await fileForUpload($('sa-f').files[0]); } catch (e) { return toast(e.message, 'err'); } }
     run('adminFixAsked', { bp: m.bp, personId: p.id, askedOn: $('sa-d').value, askedHow: $('sa-h').value, note, ...(file ? { file } : {}) }, 'Saving…')
-      .then((r) => { toast(`${r.name}: the waiting period counts from ${fmtDate(r.counted)}.${r.marked ? ` ${r.marked} open support ${r.marked === 1 ? 'request is' : 'requests are'} in the waiting period.` : ''}`, 'ok'); again(); }, (e) => toast(e.message, 'err'));
+      .then((r) => { if (sentToSecond(r)) return again(); toast(`${r.name}: the waiting period counts from ${fmtDate(r.counted)}.${r.marked ? ` ${r.marked} open support ${r.marked === 1 ? 'request is' : 'requests are'} in the waiting period.` : ''}`, 'ok'); again(); }, (e) => toast(e.message, 'err'));
   };
 }
 
@@ -90,7 +90,7 @@ export function superWire(bp, pays, again, m = null) {
   const sel = () => pays.find((p) => p.no === $('su-p').value) || {};
   const why = () => $('su-r').value.trim();
   const need = () => { if (why().length >= 3) return true; toast('Say why (it is kept in the log).'); $('su-r').focus(); return false; };
-  const done = (msg) => () => { toast(msg); again(); };
+  const done = (msg) => (r) => { if (!sentToSecond(r)) toast(msg); again(); };
   const paint = () => { const p = sel(); $('su-d').value = p.paidOn || ''; $('su-reopen').disabled = !['rejected', 'undone'].includes(p.status) || !!p.undonePair; $('su-undo').disabled = p.status !== 'confirmed'; };
   $('su-p').onchange = paint; paint();
   $('su-d').max = new Date(Date.now() + 2 * 36e5).toISOString().slice(0, 10);
@@ -100,18 +100,18 @@ export function superWire(bp, pays, again, m = null) {
     if (!need()) return;
     let file; try { file = await fileForUpload(f); } catch (e) { return toast(e.message, 'err'); }
     const no = sel().no, send = (allowDup) => run('adminFixProof', { no, file, reason: why(), ...(allowDup ? { allowDup: true } : {}) }, 'Saving…');
-    try { await send(false); } catch (e) {
+    let r; try { r = await send(false); } catch (e) {
       if (!/Possible duplicate/.test(e.message)) return toast(e.message, 'err');
       if (!(await askSure(`${e.message} Save it anyway?`, 'Save it anyway'))) return;
-      try { await send(true); } catch (e2) { return toast(e2.message, 'err'); }
+      try { r = await send(true); } catch (e2) { return toast(e2.message, 'err'); }
     }
-    done(`${no}: proof saved`)();
+    done(`${no}: proof saved`)(r);
   };
   $('su-move').onclick = () => {
     const n = $('su-to').value.replace(/\D/g, ''), to = n ? 'P-' + n.padStart(4, '0') : '';
     if (!to) return toast('Type the payment number, for example P-0123.');
     if (!need()) return;
-    run('adminMoveBankLine', { from: sel().no, to, reason: why() }, 'Moving…').then((r) => done(`${r.moved} bank line${r.moved === 1 ? '' : 's'} moved to ${to}`)(), (e) => toast(e.message, 'err'));
+    run('adminMoveBankLine', { from: sel().no, to, reason: why() }, 'Moving…').then((r) => done(`${r.moved} bank line${r.moved === 1 ? '' : 's'} moved to ${to}`)(r), (e) => toast(e.message, 'err'));
   };
   $('su-reopen').onclick = (ev) => { if (!need()) return; const no = sel().no; twoStep(ev.target, () => run('adminReopenPayment', { no, reason: why() }, 'Saving…').then(done(`${no} is back in Payments to check. A different admin confirms it.`), (e) => toast(e.message, 'err'))); };
   $('su-undo').onclick = async () => {
@@ -122,7 +122,7 @@ export function superWire(bp, pays, again, m = null) {
     let file = null;
     if (got.file) { try { file = await fileForUpload(got.file); } catch (e) { return toast(e.message, 'err'); } }
     run('adminUndoPayment', { no, reason: got.reason, file, ...(got.again ? { again: true } : {}) }, 'Undoing…')
-      .then((res) => { toast(`${undoneWhere(no, res)}${(res.owes || []).length ? ` · ${r.bp} owes ${res.owes.join(', ')} again` : ''}`, 'ok'); again(); }, (e) => toast(e.message, 'err'));
+      .then((res) => { if (sentToSecond(res)) return again(); toast(`${undoneWhere(no, res)}${(res.owes || []).length ? ` · ${r.bp} owes ${res.owes.join(', ')} again` : ''}`, 'ok'); again(); }, (e) => toast(e.message, 'err'));
   };
 }
 
@@ -143,12 +143,16 @@ export function waitView() {
     <label for="wf-d">Start date</label><input id="wf-d" type="date" value="${esc(cur || SUGGESTED_START)}">
     ${cur ? '' : `<p class="muted">Suggested: ${esc(fmtDate(SUGGESTED_START))}, the day the rule was agreed. It is not saved until you tap Save.</p>`}
     <p class="muted">Saving checks the open support requests again. A death in the waiting period is marked on the request and it cannot be approved. Requests already approved, paid or closed are not changed.</p>
+    <p class="muted">A different full admin approves the change in To do, Second admin. Nothing changes until they do.</p>
+    <label for="wf-r">Why (kept in the log)</label><input id="wf-r" maxlength="200" placeholder="e.g. The date agreed at the meeting">
     <p class="msg err" id="wf-e" role="alert"></p><button class="btn" type="button" id="wf-go">Save</button>${cur ? '<button class="btn alt bad" type="button" id="wf-off">Switch off (nobody waits)</button>' : ''}</div></section>`);
-  const save = (d) => run('adminSetWaitFrom', { waitFrom: d }, 'Saving…').then((r) => {
+  const save = (d) => run('adminSetWaitFrom', { waitFrom: d, reason: $('wf-r').value.trim() }, 'Saving…').then((r) => {
+    if (sentToSecond(r)) { $('wf-e').textContent = ''; return; }
     S.soc.waitFrom = r.waitFrom; S.soc.waitSet = { by: S.me.name || '', at: new Date(), was: cur || null };
     toast(r.waitFrom ? `Saved. ${r.marked} open support ${r.marked === 1 ? 'request is' : 'requests are'} in the waiting period (see To do).` : 'Switched off. Nobody waits.');
     waitView();
   }, (e) => { $('wf-e').textContent = e.message; });
-  $('wf-go').onclick = () => { const d = $('wf-d').value; if (!d) { $('wf-e').textContent = 'Choose a date.'; return; } save(d); };
-  if ($('wf-off')) $('wf-off').onclick = (ev) => twoStep(ev.target, () => save(''));
+  const why = () => { if ($('wf-r').value.trim().length >= 3) return true; $('wf-e').textContent = 'Say why (it is kept in the log).'; $('wf-r').focus(); return false; };
+  $('wf-go').onclick = () => { const d = $('wf-d').value; if (!d) { $('wf-e').textContent = 'Choose a date.'; return; } if (why()) save(d); };
+  if ($('wf-off')) $('wf-off').onclick = (ev) => { if (why()) twoStep(ev.target, () => save('')); };
 }

@@ -1,0 +1,259 @@
+// Copyright (c) 2026 Khaya Madlala. All rights reserved.
+// 2.31.0, the checks and controls release: the nightly money check (the owner's decision of 19 December 2026). Every night, after
+// the hold check (daily.js), the app checks that its money records agree with each other, saves the result in stats/moneyCheck,
+// writes one line in the activity log, and full admins see one line about it on To do (red when a check failed), which opens a page
+// listing each failed check with its numbers. A full admin can also run it now (adminMoneyCheck, at most every 5 minutes).
+// Only counts and record numbers (payments P-…, contributions L-…, requests C-…, members BP-…, ledger entries) are kept or shown:
+// never a name, and never the text of a bank line (it can have a name in it). Nothing is changed: it only reads (every record,
+// page by page, ledger.allData; a read that cannot get every row fails loudly). One check that cannot run is recorded as
+// "could not check" and the others still run.
+//   ledger     the money ledger matches confirmed payments, payouts, other money and refunds (ledger.ledgerCheck)
+//   credit     each member's credit is what its whole credit history adds up to, and money paid ahead is in that history (I1)
+//   calls      a contribution marked paid has a confirmed payment that paid it; "from credit" has credit used for it (I2)
+//   fee        a joining fee marked paid has a confirmed payment (I3)
+//   collected  what each contribution collected (as the payout counts it) is the money payments and credit put towards it (I4)
+//   statement  over the last bank statement saved, ledger in less out is the bank's closing less opening balance, within R50 (I5)
+//   bank       a confirmed payment (not cash to an admin) paid 3 days ago or more, in a statement's dates, has a bank line (I6)
+//   twoOpen    one support request never has two contributions open
+//   robotLines bank lines Claude saved as dealt with without a payment (each has a reason from a fixed list; a person looks at them)
+import * as rules from './rules.js';
+import * as ledger from './ledger.js';
+import { onCall, fail, db } from './core.js';
+import { asAdmin, log } from './adminauth.js';
+import { readCredits, withFullCredit } from './credits.js';
+import { isCash, bankLineNos } from './banked.js';
+import { ROBOT_LINE_REASONS } from './robotlines.js';
+
+const c2 = ledger.cents;
+/** The most numbers kept for one check (the count says how many there are in all). */
+export const MAX_ITEMS = 50;
+/** I5: how far apart the ledger and the bank may be over a statement (the owner's figure). */
+export const STATEMENT_GAP = 50;
+/** I6: a payment paid this many days ago or more should be on a bank statement by now. */
+export const BANK_DAYS = 3;
+/** A full admin can run it again after this long. */
+export const RUN_AGAIN_MS = 5 * 60e3;
+const saDay = (ms) => new Date(ms + 2 * 36e5).toISOString().slice(0, 10);
+const R = (n) => `R${c2(n)}`;
+
+/** The contributions a confirmed payment paid in full (applied, since 2.22) or, for an older payment, the items it was for. */
+const paidBy = (p) => (p && p.applied && Array.isArray(p.applied.paid) ? p.applied.paid : (p && p.items) || []);
+/** Credit used for each contribution, net (less credit given back when it was owed again), from a member's whole history. */
+function creditUsed(history) {
+  const out = {};
+  for (const e of history || []) {
+    const why = String(e.reason || ''), a = c2(e.amount);
+    const used = /^Used for (L-\d+)$/.exec(why), back = /^(L-\d+) owed again/.exec(why);
+    if (used) out[used[1]] = c2((out[used[1]] || 0) - a);
+    else if (back && a > 0) out[back[1]] = c2((out[back[1]] || 0) - a);
+  }
+  return out;
+}
+const byBp = (payments) => { const o = new Map(); for (const p of payments || []) if (p && p.status === 'confirmed') (o.get(p.bp) || o.set(p.bp, []).get(p.bp)).push(p); return o; };
+
+/** The checks, each a pure function of the records it needs (tested with made-up data that breaks each one). */
+export const CHECKS = [
+  {
+    id: 'ledger', title: 'The money ledger matches payments, payouts, other money and refunds', needs: ['ledger', 'payments', 'requests', 'others', 'members'],
+    run: (d) => {
+      const c = ledger.ledgerCheck(d.ledger, d.payments, d.requests, { others: d.others, members: d.members });
+      return [...c.missing.map((x) => `${x}: no ledger entry`), ...c.wrong.map((x) => `${x}: the amount is not the same as the record`), ...c.extra.map((x) => `${x}: a ledger entry with no record behind it`)];
+    },
+  },
+  {
+    id: 'credit', title: "Each member's credit adds up", needs: ['members', 'payments'],
+    run: (d) => {
+      const out = [], m2 = new Map(d.members.map((m) => [m.bp, m]));
+      for (const m of d.members) {
+        const sum = c2((m.creditLog || []).reduce((t, e) => t + c2(e.amount), 0)), have = c2(m.credit);
+        if (Math.abs(sum - have) > 0.009) out.push(`${m.bp}: credit ${R(have)}, its credit history adds up to ${R(sum)}`);
+      }
+      for (const p of d.payments) {
+        if (!p || p.status !== 'confirmed' || !p.applied || !(Number(p.applied.credit) > 0)) continue;
+        const m = m2.get(p.bp);
+        const has = m && (m.creditLog || []).some((e) => c2(e.amount) > 0 && (String(e.ref || '') === p.no || String(e.payNo || '') === p.no || String(e.reason || '').includes(`${p.no})`)));
+        if (!has) out.push(`${p.no}: ${R(p.applied.credit)} paid ahead is not in ${p.bp}'s credit history`);
+      }
+      return out;
+    },
+  },
+  {
+    id: 'calls', title: 'Contributions marked paid have the money behind them', needs: ['members', 'payments'],
+    run: (d) => {
+      const out = [], conf = byBp(d.payments), m2 = new Map(d.members.map((m) => [m.bp, m]));
+      for (const m of d.members) {
+        const mine = conf.get(m.bp) || [], used = creditUsed(m.creditLog);
+        for (const [id, how] of Object.entries(m.calls || {})) {
+          if (!/^L-\d+$/.test(id)) continue;
+          if (how === 'credit') { if (!(used[id] > 0.009)) out.push(`${m.bp} ${id}: marked paid from credit, but no credit was used for it`); }
+          else if (!mine.some((p) => paidBy(p).includes(id))) out.push(`${m.bp} ${id}: marked paid, but no confirmed payment paid it`);
+        }
+        for (const [id, amt] of Object.entries(used)) if (amt > 0.009 && !(m.calls || {})[id]) out.push(`${m.bp} ${id}: ${R(amt)} credit was used for it, but it is not marked paid`);
+      }
+      for (const p of d.payments) {
+        if (!p || p.status !== 'confirmed' || !p.applied) continue;
+        const m = m2.get(p.bp);
+        for (const id of p.applied.paid || []) if (/^L-\d+$/.test(id) && !(m && (m.calls || {})[id])) out.push(`${p.no}: paid ${id}, but ${p.bp} does not show it as paid`);
+      }
+      return out;
+    },
+  },
+  {
+    id: 'fee', title: 'Joining fees marked paid have a confirmed payment', needs: ['members', 'payments', 'society'],
+    run: (d) => {
+      if (!(Number(d.society.regFee || 0) > 0)) return [];
+      const out = [], conf = byBp(d.payments), all = new Map(d.payments.map((p) => [p.no, p])), m2 = new Map(d.members.map((m) => [m.bp, m]));
+      for (const m of d.members) {
+        if (!rules.regPaid(m)) continue;
+        const no = String((m.regFee || {}).paymentNo || ''), p = no ? all.get(no) : null;
+        if (p ? p.status !== 'confirmed' : !(conf.get(m.bp) || []).some((x) => paidBy(x).includes('REG'))) out.push(`${m.bp}: joining fee marked paid, but ${no ? `${no} is ${p ? String(p.status || 'not decided').replace(/-/g, ' ') : 'not found'}` : 'no confirmed payment paid it'}`);
+      }
+      for (const p of d.payments) if (p && p.status === 'confirmed' && p.applied && (p.applied.paid || []).includes('REG') && !(m2.get(p.bp) && rules.regPaid(m2.get(p.bp)))) out.push(`${p.no}: paid the joining fee, but ${p.bp} does not show it as paid`);
+      return out;
+    },
+  },
+  {
+    id: 'collected', title: 'What each contribution collected matches the money for it', needs: ['members', 'payments', 'calls', 'society'],
+    run: (d) => {
+      const out = [], conf = d.payments.filter((p) => p && p.status === 'confirmed');
+      for (const c of d.calls) {
+        const id = c.id, amt = c2(c.amount || d.society.levy || 0);
+        let counted = 0, money = 0;
+        for (const m of d.members) {
+          const how = (m.calls || {})[id];
+          if (how) counted += 1;
+          const used = creditUsed(m.creditLog)[id] || 0;
+          if (used > 0.009) money = c2(money + used + (how === 'credit' ? Math.max(0, Number((m.partBeforeCredit || {})[id] || 0)) : 0));
+        }
+        money = c2(money + conf.filter((p) => paidBy(p).includes(id)).length * amt);
+        const collected = c2(counted * amt);
+        if (Math.abs(collected - money) > 0.009) out.push(`${id}: ${R(collected)} counted for the family, ${R(money)} from confirmed payments and credit`);
+      }
+      return out;
+    },
+  },
+  {
+    id: 'statement', title: 'The ledger matches the last bank statement (within R50)', needs: ['ledger', 'statements'],
+    run: (d) => {
+      const s = [...d.statements].filter((x) => x && x.from && x.to && x.opening != null && x.closing != null).sort((a, b) => (a.to < b.to ? 1 : -1))[0];
+      if (!s) return { items: [], note: 'No bank statement with its balances saved yet.' };
+      const net = c2(ledger.withCorrections(d.ledger).filter((e) => e.day >= s.from && e.day <= s.to).reduce((t, e) => t + (e.dir === 'out' ? -1 : 1) * c2(e.amount), 0));
+      const bank = c2(Number(s.closing) - Number(s.opening)), gap = c2(bank - net);
+      const note = `Statement ${s.from} to ${s.to}.`;
+      return { items: Math.abs(gap) > STATEMENT_GAP ? [`${s.from} to ${s.to}: the bank went ${bank < 0 ? 'down' : 'up'} ${R(Math.abs(bank))}, the ledger ${net < 0 ? 'down' : 'up'} ${R(Math.abs(net))}: ${R(Math.abs(gap))} apart`] : [], note };
+    },
+  },
+  {
+    id: 'bank', title: 'Confirmed payments seen in the bank', needs: ['payments', 'deposits', 'statementLines', 'statements'],
+    run: (d, now) => {
+      const ss = d.statements.filter((x) => x && x.from && x.to);
+      if (!ss.length) return { items: [], note: 'No bank statement saved yet.' };
+      const from = ss.map((x) => x.from).sort()[0], to = ss.map((x) => x.to).sort().pop(), until = saDay(now - BANK_DAYS * 864e5);
+      const lineNos = bankLineNos(d.deposits, d.statementLines);
+      // A person saved the app payment as dealt with in the bank statement check (key pay-P-…): they looked at it. Claude's do not count.
+      const looked = new Set(d.statementLines.filter((l) => l && !l.robot && /^pay-P-\d+$/.test(String(l.key || ''))).map((l) => String(l.key).slice(4)));
+      return d.payments.filter((p) => p && p.status === 'confirmed' && !isCash(p) && p.paidOn && p.paidOn >= from && p.paidOn <= to && p.paidOn <= until
+        && !lineNos.has(p.no) && !p.seenOnStatement && !looked.has(p.no))
+        .sort((a, b) => (a.no < b.no ? -1 : 1)).map((p) => `${p.no} ${R(p.amount)} paid ${p.paidOn}: confirmed but not seen in the bank`);
+    },
+  },
+  {
+    id: 'twoOpen', title: 'One contribution per support request', needs: ['calls'],
+    run: (d) => {
+      const by = {};
+      for (const c of d.calls) if (c && c.open !== false && c.requestNo) (by[c.requestNo] = by[c.requestNo] || []).push(c.id);
+      return Object.entries(by).filter(([, ids]) => ids.length > 1).map(([no, ids]) => `${no}: ${ids.sort().join(' and ')} are both open`);
+    },
+  },
+  {
+    id: 'robotLines', title: 'Bank lines Claude saved as dealt with without a payment', needs: ['statementLines'],
+    run: (d) => d.statementLines.filter((l) => l && l.robot && !(l.payNos || []).length && /^L[0-9a-f]{16}$/.test(String(l.key || '')))
+      .sort((a, b) => (String(a.d) < String(b.d) ? -1 : 1))
+      .map((l) => `Line ${String(l.key).slice(1, 7)} · ${R(l.amount)} on ${l.d || 'no date'}: ${ROBOT_LINE_REASONS[l.reasonCode] || 'no reason given'}. A person should look at it`),
+  },
+];
+
+/**
+ * Run every check on the records (pure). data: { society, payments, members (creditLog = the whole history), ledger, requests,
+ * calls, others, deposits, statementLines, statements }; missing: the names of records that could not be read. A check whose
+ * records could not be read, or that fails while running, is "unchecked" (could not check); the others still run.
+ * Returns { checks: [{ id, title, status: ok | fail | unchecked, count, items, note }], failed, unchecked, passed }.
+ */
+export function moneyChecks(data, { now = Date.now(), missing = [] } = {}) {
+  const gone = new Set(missing), checks = [];
+  for (const c of CHECKS) {
+    if (c.needs.some((n) => gone.has(n))) { checks.push({ id: c.id, title: c.title, status: 'unchecked', count: 0, items: [], note: 'Could not check: some records could not be read.' }); continue; }
+    try {
+      const r = c.run(data, now);
+      const items = Array.isArray(r) ? r : r.items || [];
+      checks.push({ id: c.id, title: c.title, status: items.length ? 'fail' : 'ok', count: items.length, items: items.slice(0, MAX_ITEMS), ...(r && r.note ? { note: r.note } : {}) });
+    } catch (e) {
+      checks.push({ id: c.id, title: c.title, status: 'unchecked', count: 0, items: [], note: 'Could not check: something went wrong while checking.' });
+    }
+  }
+  const n = (s) => checks.filter((c) => c.status === s).length;
+  return { checks, failed: n('fail'), unchecked: n('unchecked'), passed: n('ok') };
+}
+
+/** Read every record the checks need; a read that fails is left out and named in missing (those checks say "could not check"). */
+async function loadAll(sid) {
+  const S = `societies/${sid}`, missing = [], data = {};
+  const all = (c, key) => ledger.allData(db().collection(`${S}/${c}`), key, c);
+  const jobs = {
+    society: async () => (await db().doc(S).get()).data() || {},
+    payments: () => all('payments', 'no'),
+    members: async () => withFullCredit(await all('members', 'bp'), await readCredits(sid)),
+    ledger: () => all('ledger', 'id'),
+    requests: () => all('requests', 'no'),
+    calls: () => all('calls', 'id'),
+    others: () => all('others', 'no'),
+    deposits: () => all('deposits', 'id'),
+    statementLines: () => all('statementLines', 'key'),
+    statements: async () => ((await db().doc(`${S}/stats/statements`).get()).data() || {}).list || [],
+  };
+  await Promise.all(Object.entries(jobs).map(async ([k, f]) => {
+    try { data[k] = await f(); } catch (e) { missing.push(k); console.error('moneyCheck read', sid, k, e && e.message); }
+  }));
+  return { data, missing };
+}
+
+/** The log line: counts and check names only. */
+export function logLine(r) {
+  const total = r.checks.length;
+  const bad = r.checks.filter((c) => c.status === 'fail').map((c) => `${c.title} (${c.count})`);
+  const un = r.checks.filter((c) => c.status === 'unchecked').map((c) => c.title);
+  return `${r.passed} of ${total} checks passed${bad.length ? `. Failed: ${bad.join('; ')}` : ''}${un.length ? `. Could not check: ${un.join('; ')}` : ''}`;
+}
+
+/**
+ * Run the money check for one society, save it (stats/moneyCheck) and log it. by: who ran it ('System' at night). Returns the result.
+ */
+export async function runMoneyCheck(sid, now = Date.now(), by = { name: 'System', email: '' }) {
+  const { data, missing } = await loadAll(sid);
+  const r = moneyChecks(data, { now, missing });
+  const out = { day: saDay(now), at: new Date(now), by: by.name, ...r, counts: { payments: (data.payments || []).length, members: (data.members || []).length, entries: (data.ledger || []).length } };
+  await db().doc(`societies/${sid}/stats/moneyCheck`).set(out);
+  await log(sid, by, 'Money check', logLine(r));
+  return out;
+}
+
+/** Every night, from daily.js, once a day for each society. */
+export async function nightMoneyCheck(sid, now = Date.now()) {
+  const last = (await db().doc(`societies/${sid}/stats/moneyCheck`).get()).data() || {};
+  if (last.day === saDay(now) && last.by === 'System') return null;
+  return runMoneyCheck(sid, now);
+}
+
+/**
+ * Full admins: the last money check (stats/moneyCheck), or null when it has never run. run: true runs it now (at most every 5
+ * minutes; sooner gives the last one with again: the time it can run again). Claude (the robot) cannot use it.
+ */
+export const adminMoneyCheck = onCall(async (req) => {
+  const { sid, run } = req.data || {};
+  const { admin } = await asAdmin(req, sid, { full: true });
+  const last = (await db().doc(`societies/${sid}/stats/moneyCheck`).get()).data() || null;
+  if (!run) return { check: last };
+  const at = last ? rules.toMs(last.at) : 0;
+  if (at && Date.now() - at < RUN_AGAIN_MS) return { check: last, again: at + RUN_AGAIN_MS };
+  try { return { check: await runMoneyCheck(sid, Date.now(), admin) }; } catch (e) { fail(`The money check could not run: ${String((e && e.message) || e).slice(0, 200)}`); }
+});

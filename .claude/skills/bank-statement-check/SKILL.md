@@ -111,7 +111,10 @@ After recording and proofs, mark in the app what the statement showed, so the ad
 - `node tools/money/robot.mjs seen <first date> <last date> nos.txt` (nos.txt: one P-no per line) for every payment you tied to a
   statement line with certainty (BP number or a payer used only for that member). Never mark a payment you only guessed.
 - `node tools/money/robot.mjs settle lines.json` for those lines: `[{ "d", "desc", "amount", "bal", "payNos": [...], "bp" }]`
-  (the key is made from the date, amount and balance). A line with no payment needs a `note` saying what it is.
+  (the key is made from the date, amount and balance). A line with no payment needs a `reason` from the fixed list (2.31.0):
+  `bank-charges`, `interest`, `payout`, `refund`, `other-money`, `reversal`, `own-transfer`, and may add a `note`. Without one the
+  app saves nothing. Only use a reason you are certain of; otherwise leave the line for an admin. Every line Claude saves without a
+  payment is listed in the nightly money check until a person saves it themselves.
 Notes only. Payments Claude marks are not in To do's "Confirm the N on the statement": an admin still opens each one.
 
 ## 6c. "Robot, read today's slips" (robot key only, 2.8.0)

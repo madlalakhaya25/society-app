@@ -7,6 +7,7 @@ import { asAdmin, log, nextNo } from './adminauth.js';
 import * as ledger from './ledger.js';
 import { advanceFigures, saToday } from './advance.js';
 import { readCredits, withFullCredit } from './credits.js';
+import { ROBOT_LINE_REASONS, robotLineReason } from './robotlines.js';
 
 // 2.30.0: every money read here goes page by page (ledger.allData) and fails loudly if it cannot read every row: a total is
 // never worked out from part of the rows. Credit history is read whole (credits.js), not only the 20 lines kept on each member.
@@ -91,8 +92,10 @@ export const adminMarkSeen = onCall(async (req) => {
 
 /**
  * Save statement lines (or app payments, key "pay-P-…") as dealt with, so the money check does not show them again.
- * lines: [{ key, d, desc, amount, payNos, bp, note }]. A note only: nothing about the money changes. undo: remove one key.
+ * lines: [{ key, d, desc, amount, payNos, bp, note, reason }]. A note only: nothing about the money changes. undo: remove one key.
  * Claude (the robot) may save lines too, but never undo one and never overwrite a line already saved (those are skipped).
+ * 2.31.0: a line Claude saves without a payment needs a reason from a fixed list (robotlines.js, reason: the code), kept as
+ * reasonCode with its words as the note; the nightly money check lists every such line until a person saves it themselves.
  */
 export const adminSettleLines = onCall(async (req) => {
   const { sid, lines, undo } = req.data || {};
@@ -111,8 +114,15 @@ export const adminSettleLines = onCall(async (req) => {
     key: String(l.key || ''), d: rules.validPastDate(String(l.d || ''), 2020) ? String(l.d) : '', desc: String(l.desc || '').replace(/\s+/g, ' ').trim().slice(0, 160),
     amount: Math.round(Number(l.amount || 0) * 100) / 100, payNos: (Array.isArray(l.payNos) ? l.payNos : []).map(String).filter((n) => /^P-\d{4,6}$/.test(n)).slice(0, 5),
     bp: /^BP-\d{4}$/.test(String(l.bp || '')) ? String(l.bp) : '', note: String(l.note || '').replace(/\s+/g, ' ').trim().slice(0, 160),
+    ...(admin.robot && !(Array.isArray(l.payNos) && l.payNos.length) ? { reasonCode: robotLineReason(l.reason) } : {}),
   }));
   if (!clean.every((l) => KEY.test(l.key))) fail('Unknown line.');
+  // 2.31.0: Claude says why with a reason from the list (its words become the note, with Claude's own note after them).
+  if (admin.robot) {
+    const bad = clean.filter((l) => !l.payNos.length && !l.reasonCode);
+    if (bad.length) fail(`Claude must give a reason from the list for a line without a payment (${bad.slice(0, 5).map((l) => l.key).join(', ')}): ${Object.keys(ROBOT_LINE_REASONS).join(', ')}.`);
+    clean.forEach((l) => { if (l.reasonCode) l.note = `${ROBOT_LINE_REASONS[l.reasonCode]}${l.note ? ` · ${l.note}` : ''}`.slice(0, 160); });
+  }
   if (clean.some((l) => !l.payNos.length && l.note.length < 3)) fail('Say what the line is, for example "BP-0157 extra R125, kept by the fund".');
   let saved = 0, skipped = 0;
   for (let i = 0; i < clean.length; i += 20) {
@@ -133,7 +143,7 @@ export const adminSettleLines = onCall(async (req) => {
 /* ---------------- the money ledger ---------------- */
 
 const entryRow = (e) => ({ id: e.id, dir: e.dir, kind: e.kind, amount: Number(e.amount || 0), day: e.day || day(e.at), ref: e.ref || '', bp: e.bp || '',
-  method: e.method || '', parts: e.parts || null, note: e.note || '', by: e.by || '', recordedBy: e.recordedBy || '' });
+  method: e.method || '', parts: e.parts || null, note: e.note || '', by: e.by || '', recordedBy: e.recordedBy || '', ...(e.dayWas ? { dayWas: e.dayWas } : {}) });
 const otherRow = (o) => ({ no: o.no, dir: o.dir, amount: Number(o.amount || 0), day: o.day, reason: o.reason || '', bankRef: o.bankRef || '', status: o.status,
   recordedBy: o.recordedBy || '', mine: false, decidedBy: o.decidedBy || '', note: o.note || '' });
 
@@ -147,9 +157,10 @@ export const adminLedger = onCall(async (req) => {
     all(sid, 'ledger', 'id'), // 2.30.0: every entry, page by page (before, the first 5,000 only, and the page did not say so)
   ]);
   const held = ledger.cents(members.reduce((t, m) => t + Math.max(0, Number(m.credit || 0)), 0));
-  const rows = entries.map(entryRow).sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : a.id < b.id ? 1 : -1));
+  // 2.31.0: an entry whose paid date was corrected shows on its new day (the correction is its own R0 entry; nothing is edited).
+  const rows = ledger.withCorrections(entries).map(entryRow).sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : a.id < b.id ? 1 : -1));
   return {
-    totals: ledger.ledgerTotals(entries), held, check: ledger.ledgerCheck(entries, pays, reqs), complete: true,
+    totals: ledger.ledgerTotals(entries), held, check: ledger.ledgerCheck(entries, pays, reqs, { others, members }), complete: true,
     entries: rows,
     waiting: others.filter((o) => o.status === 'to-check').map((o) => ({ ...otherRow(o), mine: rules.sameAdmin(admin.email, o.recordedByEmail) }))
       .sort((a, b) => (a.no < b.no ? -1 : 1)),
