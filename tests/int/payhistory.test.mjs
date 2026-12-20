@@ -54,7 +54,8 @@ test('a full admin reads the history and the warnings, worked out on the server,
   assert.ok(h.warnings.some((w) => w.text === 'R150 confirmed, paid 3 days before (P-0009)'));
   assert.ok(!h.warnings.some((w) => /P-0008/.test(w.text)), 'the rejected payment is ignored');
   assert.deepStrictEqual(h.payments.map((p) => [p.no, p.status, !!p.here]), [['P-0010', 'waiting', true], ['P-0008', 'rejected', false], ['P-0009', 'confirmed', false]]);
-  assert.deepStrictEqual([h.credit, h.owesTotal, h.credits[0].reason], [150, 200, 'Advance payment']);
+  // Owes R50: the R200 contribution less the R150 credit, which counts towards it (rules.creditTowards, 2.30.0).
+  assert.deepStrictEqual([h.credit, h.owesTotal, h.credits[0].reason], [150, 50, 'Advance payment']);
   const text = JSON.stringify(h);
   for (const s of ['Member1', 'Histtest', '0821237001', 'slip.jpg', E.b]) assert.ok(!text.includes(s), `${s} is not sent`);
   const counts = await B.call('adminPayHistory', { sid: SID, nos: ['P-0010', 'P-0007'] });
