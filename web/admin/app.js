@@ -206,6 +206,8 @@ document.addEventListener('click', (ev) => {
     pushNav({ v: d.go, tab: d.tab });
     return navTo(d.go, d.tab);
   }
+  // 2.38.0: "Run the money check now" after a repair: open the Money check page and run it once (not again on Back).
+  if (d.mcnow) { S.mcRunNow = true; pushNav({ v: 'nightcheck' }); return navTo('nightcheck'); }
   if (d.remind) { const [callId, bp] = d.remind.split('|'); run('adminMarkReminded', { callId, bp }, false).then(() => { t.innerHTML = `${icon('check')}Reminded`; t.classList.add('done'); }, () => {}); return; }
   if (d.bp) { S.navOn = 'find'; trackView(S.sid, 'a', 'member'); pushNav({ m: d.bp }); return memberView(d.bp); }
   if (d.file) { phoneClaim(S.todo && (S.todo.payments || []).find((p) => p.file === d.file)); return openFile(d.file); }

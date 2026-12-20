@@ -309,10 +309,10 @@ test('2.35.0: the payment card keeps every action: Reject, Slide to confirm, and
   assert.doesNotMatch(items, /Not received|Ask a question/, 'the mockup\'s placeholder buttons are not added');
 });
 
-test('2.34.0: Needs a second admin has only the five kinds (2.37.0: and restoring a payment); what was asked before 2.34.0 that now needs one admin is for everyone, the asker too', () => {
+test('2.34.0: Needs a second admin has only the five kinds (2.37.0: and restoring a payment; 2.38.0: and the missing "Used for" line repair); what was asked before 2.34.0 that now needs one admin is for everyone, the asker too', () => {
   // The same list on the admin site and on the server.
   assert.deepStrictEqual([...TWO_ADMIN_FIXES], [...fixes.TWO_ADMIN_FIXES]);
-  assert.deepStrictEqual([...TWO_ADMIN_FIXES].sort(), ['askedDay', 'moveLine', 'overBanked', 'restorePayment', 'undoPayment', 'waitFrom']);
+  assert.deepStrictEqual([...TWO_ADMIN_FIXES].sort(), ['askedDay', 'moveLine', 'overBanked', 'restorePayment', 'undoPayment', 'usedLine', 'waitFrom']);
   for (const k of TWO_ADMIN_FIXES) assert.ok(needsSecond({ kind: k }) && fixes.needsSecond(k), k);
   for (const k of ['undoCopies', 'closeRemove', 'memberLeft', 'paidDate', 'fixProof']) assert.ok(!needsSecond({ kind: k }) && !fixes.needsSecond(k), k);
   assert.ok(needsSecond({}), 'a fix with no kind stays with a second admin (the safe side)');

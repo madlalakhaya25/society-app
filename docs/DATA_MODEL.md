@@ -64,7 +64,10 @@ societies/{sid}                      Society profile and settings (name, cap, fe
   credits/{bp-ms-hash}               2.30.0: every change to a member's credit (money paid ahead), kept for good: { id, bp, amount, reason, ref, by,
                                      at, balance (the credit it left), callId?, payNo?, copied? (a line from before 2.30.0, copied from the
                                      member), rebuilt?/approx? (put back by Repair tools > Credit history) }. Written in the member's own
-                                     transaction (adminauth.withMember, credits.saveCreditMoves); the member keeps only the last 20 in creditLog
+                                     transaction (adminauth.withMember, credits.saveCreditMoves); the member keeps only the last 20 in creditLog.
+                                     2.38.0: a "Used for L-…" line added by the one-time repair (usedline.js) also has repair
+                                     ('credit-used-line-2.38.0'), repairedBy (who asked), approvedBy, repairedAt, approx? (dated when the
+                                     contribution opened) and no balance; the same fields are on its copy in members/{bp}.creditLog
   deposits/{id}                      Bank lines: unlinked deposits ({ id, date, desc, amount, status: open | assigned | set aside, ... }) and,
                                      since 2.30.0 created in the same transaction as the payment, each statement line recorded as a payment
                                      (id: line + hash of its date and amounts; payNo), so one bank line is one payment. 2.37.0: alsoPays [payNo]
@@ -73,12 +76,12 @@ societies/{sid}                      Society profile and settings (name, cap, fe
                                      get the restored payment added to payNos, with the same tied list
   fixes/{F-0001}                     2.31.0: a risky fix asked by one admin, waiting for a different full admin (fixes.js, To do > Second
                                      admin): { no, kind (undoPayment | undoCopies | closeRemove | memberLeft | paidDate | moveLine | fixProof |
-                                     waitFrom | askedDay | overBanked | restorePayment (2.37.0)), label, data (what to do once approved), key (one waiting fix per thing),
+                                     waitFrom | askedDay | overBanked | restorePayment (2.37.0) | usedLine (2.38.0, data.items [{ bp, id, amount }], bps)), label, data (what to do once approved), key (one waiting fix per thing),
                                      summary (record numbers only), reason, bp?, bps?, status: to-check | running | done | rejected, askedBy,
                                      askedByEmail, askedSuper, askedBp?, at, decidedBy, decidedByEmail, decidedAt, note, result, lastTry { by, at, error } (it
                                      could not be done when approved; still to-check) }. The asker never approves; a fix older than 7 days cannot
                                      be approved (ask again). Full admins only. 2.34.0: only undoPayment, overBanked, moveLine, askedDay and
-                                     waitFrom are still asked (fixes.TWO_ADMIN_FIXES; 2.37.0 adds restorePayment, asked by a super admin only); the other kinds are made at once by one full admin, and a
+                                     waitFrom are still asked (fixes.TWO_ADMIN_FIXES; 2.37.0 adds restorePayment and 2.38.0 usedLine, both asked by a super admin only); the other kinds are made at once by one full admin, and a
                                      fix of those kinds from before 2.34.0 still waiting is approved by any full admin, the asker included
   robotCalls/{autoId}                One line per call by Claude (the robot): when, which action, about what, allowed or refused
   log/{autoId}                       Admin activity log (never edited, never deleted; 2.31.0: a database trigger refuses any change or delete)

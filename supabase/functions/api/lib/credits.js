@@ -33,11 +33,21 @@ function about(e) {
   const pay = /^P-\d+$/.test(ref) ? ref : (/\((?:more than due on )?(P-\d+)\)/.exec(why) || [])[1] || '';
   return { ...(call ? { callId: call[1] } : {}), ...(pay ? { payNo: pay } : {}) };
 }
+/**
+ * 2.38.0: a line added by a repair says so on its document too (usedline.js: which repair, who asked, who approved, when), and
+ * approx when its time is the contribution's opening time.
+ */
+function repaired(e) {
+  if (!e.repair) return {};
+  const when = rules.whenMs(e.repairedAt);
+  return { repair: String(e.repair).slice(0, 60), repairedBy: String(e.repairedBy || '').slice(0, 80), approvedBy: String(e.approvedBy || '').slice(0, 80),
+    ...(when ? { repairedAt: new Date(when) } : {}), ...(e.approx ? { approx: true } : {}) };
+}
 /** The document for a line. */
 export function lineDoc(bp, e, id, more = {}) {
   const at = rules.whenMs(e.at) ? new Date(rules.whenMs(e.at)) : new Date();
   return { id, bp, amount: r2(e.amount), reason: String(e.reason || '').slice(0, 160), ref: String(e.ref || ''), by: String(e.by || ''), at,
-    ...(e.balance != null ? { balance: r2(e.balance) } : {}), ...about(e), ...more };
+    ...(e.balance != null ? { balance: r2(e.balance) } : {}), ...about(e), ...repaired(e), ...more };
 }
 
 /**
