@@ -26,6 +26,7 @@ export * from './adminflags.js';
 export * from './adminextra.js';
 export * from './adminweek.js';
 export * from './adminrestore.js';
+export * from './adminusedline.js';
 export { adminConfirmChange, adminStopChange } from './guard.js';
 export { adminPinLinkSet } from './adminpin.js';
 export { adminCellDecide } from './admincells.js';

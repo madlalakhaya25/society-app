@@ -38,8 +38,11 @@ const R = (n) => `R${c2(n)}`;
 
 /** The contributions a confirmed payment paid in full (applied, since 2.22) or, for an older payment, the items it was for. */
 const paidBy = (p) => (p && p.applied && Array.isArray(p.applied.paid) ? p.applied.paid : (p && p.items) || []);
-/** Credit used for each contribution, net (less credit given back when it was owed again), from a member's whole history. */
-function creditUsed(history) {
+/**
+ * Credit used for each contribution, net (less credit given back when it was owed again), from a member's whole history. 2.38.0:
+ * exported for the repair of a missing "Used for" line (usedline.js), so it counts exactly as this check does.
+ */
+export function creditUsed(history) {
   const out = {};
   for (const e of history || []) {
     const why = String(e.reason || ''), a = c2(e.amount);

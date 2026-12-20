@@ -59,6 +59,8 @@ export async function moneyCheckView() {
   S.cur = 'nightcheck';
   await loadMoneyCheck(true);
   paint();
+  // 2.38.0: opened with "Run the money check now" (after a repair): run it once, as Run it now does.
+  if (S.mcRunNow) { S.mcRunNow = false; const b = $('mc-run'); if (b) b.click(); }
 }
 
 function paint() {

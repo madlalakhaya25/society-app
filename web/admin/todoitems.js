@@ -23,6 +23,7 @@ import { renderTodo, swipe, updateTitle, todoView } from './todo.js';
 import { callsView } from './calls.js';
 import { payoutPanel, letterBox } from './payouts.js';
 import { dblCard, DBL_INTRO, sameMoney, undoWarnFor, rejectText } from './doubles.js';
+import { runCheckBtn } from './usedline.js';
 
 /* ---------- possible doubles: two payments that may be the same money ---------- */
 // The pair's card is built in doubles.js (no page access, so the unit tests check it); the actions on it are here.
@@ -439,7 +440,8 @@ export function decideCell(i, ok) {
  * approves, the one who asked included. The card shows what it does in numbers (the summary), why, and who asked.
  */
 export function fixCard(x, i) {
-  if (x.done) return `<div class="card"><h2 style="margin-top:0">${esc(x.no)} · ${esc(x.label || '')}</h2><p class="msg ok">${x.done === 'confirmed' ? 'Approved and done.' : 'Not accepted. Nothing was changed.'}</p>${x.doneNote ? `<p class="muted">${esc(x.doneNote)}</p>` : ''}</div>`;
+  // 2.38.0: after the missing "Used for" line repair, offer to run the money check now (usedline.js runCheckBtn).
+  if (x.done) return `<div class="card"><h2 style="margin-top:0">${esc(x.no)} · ${esc(x.label || '')}</h2><p class="msg ok">${x.done === 'confirmed' ? 'Approved and done.' : 'Not accepted. Nothing was changed.'}</p>${x.doneNote ? `<p class="muted">${esc(x.doneNote)}</p>` : ''}${x.done === 'confirmed' && x.kind === 'usedLine' ? runCheckBtn() : ''}</div>`;
   const two = needsSecond(x);
   const mine = two && String(x.askedByEmail || '').toLowerCase() === String(S.me.email || '').toLowerCase();
   const tried = x.lastTry && x.lastTry.error ? `<p class="msg err">Last try by ${esc(x.lastTry.by || 'an admin')}: ${esc(x.lastTry.error)} Nothing was changed. If it cannot be made any more, choose Not accepted.</p>` : '';
@@ -471,6 +473,9 @@ function fixDoneNote(r) {
   if (Array.isArray(r.done) && Array.isArray(r.failed)) return `${r.done.length} undone${r.failed.length ? `; not undone: ${r.failed.join(', ')}` : ''}.`;
   if (Array.isArray(r.owes)) return r.owes.length ? `Owed again: ${r.owes.join(', ')}.` : 'Nothing is owed again.';
   if (Array.isArray(r.removed)) return `Closed. Kept owing: ${(r.kept || []).length}; marked as left: ${r.removed.length}.`;
+  if (Array.isArray(r.added) && Array.isArray(r.skipped)) { // 2.38.0: the missing "Used for" line repair
+    return `${r.added.length} "Used for" ${r.added.length === 1 ? 'line' : 'lines'} added (${r.added.map((a) => `${a.bp} ${a.id}`).join(', ') || 'none'}). Nobody's credit changed.${r.skipped.length ? ` Skipped: ${r.skipped.map((a) => `${a.bp} ${a.id}`).join(', ')}.` : ''}${r.notFixed ? ` ${r.notFixed} not fixed: check by hand (Repair tools shows why).` : ''}`;
+  }
   if (r.restored) { // 2.37.0: a payment undone by mistake, confirmed again
     const holds = (r.holds || []).filter((h) => h.how !== 'stays').map((h) => `${h.callId} ${h.how === 'void' ? 'void' : 'ended'}`);
     return `${r.no} is confirmed again.${(r.paid || []).length ? ` Paid: ${r.paid.join(', ')}.` : ''}${r.credit > 0 ? ` R${r.credit} to credit.` : ''}${holds.length ? ` Holds: ${holds.join(', ')}.` : ''}`;
