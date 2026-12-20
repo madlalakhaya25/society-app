@@ -179,6 +179,36 @@ second), do not leave it as a note and never try to undo it (you cannot: `adminU
    says which were undone and which were not (for example one that paid the joining fee is undone by hand). An admin can also
    dismiss one ("Not a copy"); you cannot suggest that one again.
 
+## 6e. After settle: read the slips of confirmed payments not seen in the bank (robot key only, 2.40.0)
+The nightly money check lists "Confirmed payments seen in the bank" that fail: confirmed, but no bank line or deposit is tied to
+them. Many are only untied: the money is on the statement. Right after `settle` (step 6b), read their slips first:
+1. `node tools/money/robot.mjs queue --bank "<scratchpad>/robot-bank"`: ONLY the confirmed payments on that list right now (the
+   same rule as the nightly check), unread first, with their slips saved there (P-0101.jpg) and what the phone and Claude read
+   before. No other confirmed payment's file is given; links last 10 minutes, so run it again if a download failed.
+2. Read each slip as in step 6c and send it with `suggest` (`{ "kind": "payment", ... }`). On a confirmed payment only your read
+   is kept; nothing else on the payment changes. A confirmed payment not on the list is refused.
+3. Tie a line to the payment (`settle` with `payNos`, step 6b) **only** when your 100%-sure rules prove it: the slip and the line
+   have the **same amount and date**, **plus** at least one of a reference, a time, a branch or a transaction number that is the
+   same on both. The line must not be tied to anything else, and no other line of that amount within 3 days could be this
+   payment's money. Anything less goes on the "please check" list (payment number, line date and amount, what is missing).
+4. If the slip proves the payment's line is already saved but tied to the **wrong** payment, or that the payment is the same money
+   as another one, do not settle it: suggest a repair (step 6f). Delete the folder when done.
+
+## 6f. Bank line repairs: suggest, a person checks and approves (robot key only, 2.40.0)
+For lines the money check saved against the wrong payment, and confirmed payments that are the same money as another payment or
+as credit an admin added by hand (many were added as credit by hand before the payment was captured):
+1. Be 100% sure as in step 4 and 6e. A **move**: the saved line (its key, or date, amount and balance after) is tied to
+   `fromPayNo` but is the money of `toPayNo` (confirmed, with no line of its own); `"shared": true` only when the one line paid
+   both. An **undo**: `payNo` is the same money as `sameAs`, a confirmed payment of the same member and amount, or
+   `"hand credit YYYY-MM-DD R75"` (credit added by hand that day, of that amount).
+2. Write rows.json in the scratchpad (format at the top of `tools/money/robot.mjs`), with `evidence` in numbers and plain words
+   only (dates, amounts, ref numbers, line keys; never a name, up to 160 characters), then
+   `node tools/money/robot.mjs repair-suggest rows.json`. Up to 50 a call; a row already sent is left as it is.
+3. Nothing changes. Tell the owner: "N bank line repairs are ready in More > Repair tools > Advanced, Bank lines: move and undo
+   (checked again)". A super admin checks them again there (each row OK, by hand with why, or gone), asks for all OK rows with
+   one reason, and a **different** full admin approves in More > Other tasks > Needs a second admin. If the records changed
+   meanwhile, approving changes nothing. You can never apply, approve, move, undo or drop a row.
+
 ## 7. Telling the owner and the admins
 - Owner: a few short lines. How many recorded (payment numbers), how many to check, how much money that is, and the honest
   answer to "is slow paying because of missing captures" (usually: only a little of it).

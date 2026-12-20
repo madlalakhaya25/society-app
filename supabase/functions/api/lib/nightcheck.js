@@ -54,6 +54,26 @@ export function creditUsed(history) {
 }
 const byBp = (payments) => { const o = new Map(); for (const p of payments || []) if (p && p.status === 'confirmed') (o.get(p.bp) || o.set(p.bp, []).get(p.bp)).push(p); return o; };
 
+/**
+ * I6, the rule of "Confirmed payments seen in the bank" (pure): confirmed payments, not cash to an admin, paid inside the saved
+ * statements' dates and at least BANK_DAYS ago, with no bank line (a deposit or statement line tied to them), no "seen on
+ * statement" mark and no line a person saved for them (pay-P-…; Claude's do not count). 2.40.0: shared with the robot's bank queue
+ * (adminrobot.js adminRobotBankQueue), so the robot reads exactly the slips on this list. data: { payments, deposits,
+ * statementLines, statements }. Returns { payments (by number), none: true when no statement is saved }.
+ */
+export function notSeenInBank(d, now = Date.now()) {
+  const ss = (d.statements || []).filter((x) => x && x.from && x.to);
+  if (!ss.length) return { payments: [], none: true };
+  const from = ss.map((x) => x.from).sort()[0], to = ss.map((x) => x.to).sort().pop(), until = saDay(now - BANK_DAYS * 864e5);
+  const lines = d.statementLines || [];
+  const lineNos = bankLineNos(d.deposits || [], lines);
+  // A person saved the app payment as dealt with in the bank statement check (key pay-P-…): they looked at it. Claude's do not count.
+  const looked = new Set(lines.filter((l) => l && !l.robot && /^pay-P-\d+$/.test(String(l.key || ''))).map((l) => String(l.key).slice(4)));
+  const payments = (d.payments || []).filter((p) => p && p.status === 'confirmed' && !isCash(p) && p.paidOn && p.paidOn >= from && p.paidOn <= to && p.paidOn <= until
+    && !lineNos.has(p.no) && !p.seenOnStatement && !looked.has(p.no)).sort((a, b) => (a.no < b.no ? -1 : 1));
+  return { payments, none: false };
+}
+
 /** The checks, each a pure function of the records it needs (tested with made-up data that breaks each one). */
 export const CHECKS = [
   {
@@ -149,15 +169,9 @@ export const CHECKS = [
   {
     id: 'bank', title: 'Confirmed payments seen in the bank', needs: ['payments', 'deposits', 'statementLines', 'statements'],
     run: (d, now) => {
-      const ss = d.statements.filter((x) => x && x.from && x.to);
-      if (!ss.length) return { items: [], note: 'No bank statement saved yet.' };
-      const from = ss.map((x) => x.from).sort()[0], to = ss.map((x) => x.to).sort().pop(), until = saDay(now - BANK_DAYS * 864e5);
-      const lineNos = bankLineNos(d.deposits, d.statementLines);
-      // A person saved the app payment as dealt with in the bank statement check (key pay-P-…): they looked at it. Claude's do not count.
-      const looked = new Set(d.statementLines.filter((l) => l && !l.robot && /^pay-P-\d+$/.test(String(l.key || ''))).map((l) => String(l.key).slice(4)));
-      return d.payments.filter((p) => p && p.status === 'confirmed' && !isCash(p) && p.paidOn && p.paidOn >= from && p.paidOn <= to && p.paidOn <= until
-        && !lineNos.has(p.no) && !p.seenOnStatement && !looked.has(p.no))
-        .sort((a, b) => (a.no < b.no ? -1 : 1)).map((p) => `${p.no} ${R(p.amount)} paid ${p.paidOn}: confirmed but not seen in the bank`);
+      const r = notSeenInBank(d, now);
+      if (r.none) return { items: [], note: 'No bank statement saved yet.' };
+      return r.payments.map((p) => `${p.no} ${R(p.amount)} paid ${p.paidOn}: confirmed but not seen in the bank`);
     },
   },
   {

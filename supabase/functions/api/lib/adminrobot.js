@@ -26,6 +26,7 @@ import { openDoubles } from './admindoubles.js';
 import { cleanSuggest, cleanConfidence, cleanNotes, cleanNote, pairOf, refFacts, cleanUndo, copyBlock } from './robotread.js';
 import { payerNote } from './adminpayers.js';
 import { robotQueueOrder, afterRead } from './payhistory.js';
+import { notSeenInBank } from './nightcheck.js';
 
 /** At most this many of each kind in one queue (the robot asks again when it has done them). */
 export const QUEUE_MAX = 40;
@@ -118,9 +119,47 @@ export const adminRobotQueue = onCall(async (req) => {
 });
 
 /**
+ * 2.40.0: the confirmed payments on the nightly "Confirmed payments seen in the bank" list right now (nightcheck.js notSeenInBank,
+ * the same rule), as a Set of payment numbers, with the records it was worked out from. Reads every row it needs or fails.
+ */
+export async function bankListNow(sid, now = Date.now()) {
+  const S = `societies/${sid}`;
+  const all = (c, key) => ledger.allData(db().collection(`${S}/${c}`), key, c);
+  const [payments, deposits, statementLines, statements] = await Promise.all([all('payments', 'no'), all('deposits', 'id'), all('statementLines', 'key'),
+    db().doc(`${S}/stats/statements`).get().then((d) => (d.data() || {}).list || [])]);
+  const r = notSeenInBank({ payments, deposits, statementLines, statements }, now);
+  return { list: r.payments, nos: new Set(r.payments.map((p) => p.no)) };
+}
+
+/**
+ * Full admins and the robot (2.40.0, the owner's addition of 20 December 2026): the slips of the confirmed payments on the nightly
+ * "Confirmed payments seen in the bank" list (bankListNow), so Claude can tie their bank lines itself. Only those payments: no other
+ * confirmed payment's file is served, and there is no general file access for the robot (adminFileLink stays out of ROBOT_ACTIONS).
+ * Each: { no, bp, amount, paidOn, receivedAt, method, items, proofRead, robotRead (amount, date, the BP numbers in the reference,
+ * confidence: never the payer's words), proofs: [{ url, ext }] } (a 10-minute link; none when the payment has no slip), the
+ * unread ones first. Up to QUEUE_MAX; more says how many are left. Read only: it changes nothing. Opening it is logged once.
+ */
+export const adminRobotBankQueue = onCall(async (req) => {
+  const { sid } = req.data || {};
+  const { admin } = await asAdmin(req, sid, { full: true, robot: true });
+  const { list } = await bankListNow(sid);
+  const todo = [...list].sort((a, b) => (!!a.robotRead - !!b.robotRead) || (a.no < b.no ? -1 : 1));
+  const payments = await Promise.all(todo.slice(0, QUEUE_MAX).map(async (p) => {
+    const rr = p.robotRead;
+    return { no: p.no, bp: p.bp, amount: Number(p.amount), paidOn: p.paidOn || '', receivedAt: iso(p.receivedAt), method: p.method || '', items: p.items || [],
+      proofRead: phoneRead(p.proofRead), robotRead: rr ? { amount: rr.amount ?? null, date: rr.date || '', reference: refFacts(rr.reference), confidence: rr.confidence || '' } : null,
+      proofs: p.file ? [{ url: await link(p.file), ext: ext(p.file) }] : [] };
+  }));
+  await log(sid, admin, 'Robot bank queue', `${payments.length} confirmed payments not seen in the bank (links to their slips)${todo.length > QUEUE_MAX ? `, ${todo.length - QUEUE_MAX} more` : ''}`);
+  return { payments, more: Math.max(0, todo.length - QUEUE_MAX), linkMinutes: LINK_SECONDS / 60 };
+});
+
+/**
  * Full admins and the robot: what was read from a proof of payment (kind 'payment', P-number) or a death certificate (kind
  * 'request', C-number), kept as robotRead on that record. Only for a payment waiting for a check or an open request, with its
  * file. The fields are checked and only the allowed ones kept (robotread.js); the record's own fields never change.
+ * 2.40.0: also a CONFIRMED payment while it is on the nightly "Confirmed payments seen in the bank" list (bankListNow): then only
+ * robotRead is saved (no ask cleared, no payer check, nothing else on the payment changes).
  * A full ID number is never kept (the app never keeps one): only its last 4 digits and the same hash the approve form keeps on
  * a request (2.29.0: idPep, with a server secret; admincalls.js), so the page can say whether the request's ID is the one the robot
  * read (an ID the admin types is compared by its last 4 digits). For a
@@ -145,9 +184,18 @@ export const adminRobotSuggest = onCall(async (req) => {
       if (m && m.idHash) robotRead.idOnMember = m.idHash === robotRead.idPep ? 'same' : 'different';
     }
   }
-  const { again, check } = await db().runTransaction(async (tx) => {
+  // 2.40.0: a confirmed payment's slip is read only while the payment is on the bank list (worked out before the save).
+  const p0 = isPay ? (await ref.get()).data() : null;
+  const onBankList = !!p0 && p0.status === 'confirmed' && (await bankListNow(sid)).nos.has(no);
+  const { again, check, banked } = await db().runTransaction(async (tx) => {
     const d = (await tx.get(ref)).data();
     if (!d) fail(isPay ? 'Payment not found.' : 'Request not found.');
+    if (isPay && d.status === 'confirmed') {
+      if (!onBankList) fail(`${no} is confirmed and not on the "Confirmed payments seen in the bank" list: Claude reads a confirmed payment's slip only while it is on that list.`);
+      if (!d.file) fail(`${no} has no proof file to read.`);
+      tx.update(ref, { robotRead }); // only the read: the status, amount, items, holds, credit and any ask stay as they are
+      return { again: !!d.robotRead, check: null, banked: true };
+    }
     if (isPay && d.status !== 'to-check') fail(`${no} is no longer waiting for a check.`);
     if (!isPay && !OPEN_REQUEST.includes(d.status)) fail(`${no} is no longer open.`);
     if (!d.file) fail(`${no} has no ${isPay ? 'proof' : 'certificate'} file to read.`);
@@ -158,10 +206,10 @@ export const adminRobotSuggest = onCall(async (req) => {
     tx.update(ref, { ...(isPay ? afterRead(d, robotRead) : { robotRead }), ...(check ? { nameCheck: { ...check.nameCheck, at: new Date() } } : {}),
       ...(check && check.hold ? { nameHold: check.hold, phoneOpen: true, phoneFamily: { kind: 'hold', at: new Date() } } : {}) });
     if (check && check.hold) log(sid, { name: rules.NAME_CHECK_BY, email: '' }, 'Support request on a name hold', `${no} ${d.bp}: ${check.hold.why}`, tx);
-    return { again: !!d.robotRead, check };
+    return { again: !!d.robotRead, check, banked: false };
   });
   const what = [...Object.keys(clean.fields), ...(clean.id ? [`ID ending ${robotRead.idLast4}`] : [])].join(', ');
-  await log(sid, admin, isPay ? 'Robot read a proof' : 'Robot read a death certificate', `${no}: ${what} (${robotRead.confidence})${again ? ', read again' : ''}`);
+  await log(sid, admin, isPay ? 'Robot read a proof' : 'Robot read a death certificate', `${no}: ${what} (${robotRead.confidence})${again ? ', read again' : ''}${banked ? ' (confirmed, not seen in the bank: the read only)' : ''}`);
   // 2.26.0: the payer register. A payer it knows: the BP numbers it pays for; a reference that names another member: a warning
   // ("Reference says BP-0907 but this account pays for BP-0939"), never a choice. A payer it does not know is suggested for the
   // register only once an admin confirms the payment (2.27.2, adminpayers.payerLearn), never from a slip still waiting for a check.

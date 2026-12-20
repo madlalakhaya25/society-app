@@ -11,7 +11,6 @@ import { adminHoldChainRepair, holdChainPlan, restoredMembers } from '../../supa
 import * as restore from '../../supabase/functions/api/lib/restore.js';
 import * as chain from '../../supabase/functions/api/lib/holdchain.js';
 import * as rules from '../../supabase/functions/api/lib/rules.js';
-import { VERSION } from '../../supabase/functions/api/lib/version.js';
 import { holdChainText } from '../../web/admin/holdchain.js';
 import { memDb } from './memdb.mjs';
 
@@ -246,8 +245,8 @@ test('the repair: asked by the super admin, never approved by the asker, approve
   assert.strictEqual(JSON.stringify([pick('payments'), m.calls, m.credit, m.creditLog]), keep, 'money, credit and contributions do not change');
   const [, h3, h4] = m.holds;
   assert.deepStrictEqual([h3.void, h3.endedBy, h3.ref, ms(h3.until), h3.repair, h3.chain.how, h3.chain.was.void, h3.chain.by, h3.chain.approvedBy, h3.restored.from],
-    [undefined, 'payment', 'P-0320', ms(t('2026-12-15T12:00:00Z')), `hold-after-restore-${VERSION}`, 'back', true, 'Owner Person', 'Admin C', 'P-0312']);
-  assert.deepStrictEqual([h4.void, h4.endedBy, h4.ref, h4.repair, h4.chain.how, ms(h4.chain.was.until)], [true, 'paid-in-time', 'P-0312', `hold-after-restore-${VERSION}`, 'void', ms(RESTORED_AT)]);
+    [undefined, 'payment', 'P-0320', ms(t('2026-12-15T12:00:00Z')), 'hold-after-restore-2.39.1', 'back', true, 'Owner Person', 'Admin C', 'P-0312']);
+  assert.deepStrictEqual([h4.void, h4.endedBy, h4.ref, h4.repair, h4.chain.how, ms(h4.chain.was.until)], [true, 'paid-in-time', 'P-0312', 'hold-after-restore-2.39.1', 'void', ms(RESTORED_AT)]);
   assert.strictEqual(rules.holdStops(m, '2026-12-13').length, 1, 'after: a death on 13 Dec is stopped again');
   assert.strictEqual(rules.holdStops(m, '2026-12-18').length, 1);
   assert.deepStrictEqual([rules.holdStops(m, '2026-12-19'), rules.holdStops(m, '2026-12-21')], [[], []]);
@@ -276,5 +275,5 @@ test('the repair: when the holds changed after it was asked, approving changes n
 
 test('the repair is a second-admin fix on both sites', () => {
   assert.ok(TWO_ADMIN_FIXES.includes('holdChain') && fixKinds().includes('holdChain'));
-  assert.strictEqual(chain.REPAIR, `hold-after-restore-${VERSION}`);
+  assert.strictEqual(chain.REPAIR, 'hold-after-restore-2.39.1');
 });

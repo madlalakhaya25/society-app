@@ -76,13 +76,22 @@ societies/{sid}                      Society profile and settings (name, cap, fe
                                      get the restored payment added to payNos, with the same tied list
   fixes/{F-0001}                     2.31.0: a risky fix asked by one admin, waiting for a different full admin (fixes.js, To do > Second
                                      admin): { no, kind (undoPayment | undoCopies | closeRemove | memberLeft | paidDate | moveLine | fixProof |
-                                     waitFrom | askedDay | overBanked | restorePayment (2.37.0) | usedLine (2.38.0, data.items [{ bp, id, amount }], bps) | holdChain (2.39.1, data.items ['BP-…|void or back|L-…|since ms'], bps)), label, data (what to do once approved), key (one waiting fix per thing),
+                                     waitFrom | askedDay | overBanked | restorePayment (2.37.0) | usedLine (2.38.0, data.items [{ bp, id, amount }], bps) | holdChain (2.39.1, data.items ['BP-…|void or back|L-…|since ms'], bps) | bankRepair (2.40.0, data { items: the asked rows' keys 'id|move|L…|from|to|shared?' or 'id|undo|P-…|same as', left: OK rows over the 100 cap, before: ms (rows suggested later are left out), reason }, bps)), label, data (what to do once approved), key (one waiting fix per thing),
                                      summary (record numbers only), reason, bp?, bps?, status: to-check | running | done | rejected, askedBy,
                                      askedByEmail, askedSuper, askedBp?, at, decidedBy, decidedByEmail, decidedAt, note, result, lastTry { by, at, error } (it
                                      could not be done when approved; still to-check) }. The asker never approves; a fix older than 7 days cannot
                                      be approved (ask again). Full admins only. 2.34.0: only undoPayment, overBanked, moveLine, askedDay and
                                      waitFrom are still asked (fixes.TWO_ADMIN_FIXES; 2.37.0 adds restorePayment and 2.38.0 usedLine, both asked by a super admin only); the other kinds are made at once by one full admin, and a
                                      fix of those kinds from before 2.34.0 still waiting is approved by any full admin, the asker included
+  bankRepairs/{id}                   2.40.0: a bank line repair suggested by Claude or a full admin (bankrepair.js, adminbankrepair.js): id
+                                     move-{lineKey}-{toPayNo} or undo-{payNo}; { id, kind: move | undo, payNo, lineKey?, fromPayNo?, toPayNo? (= payNo),
+                                     shared? (the line stays on fromPayNo and also pays toPayNo), sameAs? (undo: a P number, or 'hand credit
+                                     YYYY-MM-DD R75'), evidence (numbers, dates, amounts and plain words only, never a name), by, byEmail, robot,
+                                     at, status: open | done | dropped, doneAt?, doneBy?, approvedBy?, fix? (the F number), droppedBy?,
+                                     droppedByEmail?, droppedAt?, dropReason? }. Created once (an id already there is skipped, never
+                                     overwritten); only a person drops one; only an approved bankRepair fix marks one done. Not readable with the
+                                     generic read: only adminBankRepair (super admins) shows them. statementLines/{key}.moved[] entries made by a
+                                     repair have repair (the row id)
   robotCalls/{autoId}                One line per call by Claude (the robot): when, which action, about what, allowed or refused
   log/{autoId}                       Admin activity log (never edited, never deleted; 2.31.0: a database trigger refuses any change or delete)
   ledger/{id}                        The money ledger (2.10.0): one entry per payment, payout, credit and other money. 2.31.0: never edited or
@@ -226,6 +235,17 @@ git. With no hash set, robot access is off. The local test stack (only) accepts 
   money check lists every such line until a person saves the line themselves. Claude cannot approve a second-admin fix
   (`adminFixDecide`), run the money check or ask to pay more than banked.
 - At most 300 calls an hour per society; every call is kept in `robotCalls`.
+- Bank line repairs (2.40.0, `adminbankrepair.js`): Claude may suggest rows (`adminBankRepairSuggest`, at most 50 a call, saved in
+  `bankRepairs` as open): move a bank line tied to the wrong payment to the confirmed payment it belongs to, or undo a confirmed
+  payment that is the same money as another payment or as credit added by hand. It never checks them, asks, drops, approves, moves a
+  line or undoes a payment. A super admin checks them again (More > Repair tools > Advanced, `adminBankRepair` with `dryRun`: each
+  row OK, by hand with why, or gone) and asks for all the OK rows at once (fix kind `bankRepair`); a different full admin approves.
+  When approved the plan is worked out again: if the OK rows are not exactly the ones asked, nothing changes. Each row is then made
+  in its own transaction: a move changes that one statementLines doc (payNos, bp, moved[]), an undo goes through `undoPayment`.
+- Slips of confirmed payments not seen in the bank (2.40.0, `adminRobotBankQueue`): only the confirmed payments on the nightly
+  "Confirmed payments seen in the bank" list right now (`nightcheck.notSeenInBank`, the same rule), with 10-minute links to their
+  slips and `proofRead` / `robotRead`. No other confirmed payment's file is given. `adminRobotSuggest` saves `robotRead` on such a
+  payment and changes nothing else on it; on any other confirmed payment it is refused.
 - Robot suggestions (2.8.0, `adminrobot.js`; full admins may call them too): `adminRobotQueue` lists what still needs reading
   (proofs of payments waiting for a check, certificates of open support requests, open pairs in Possible doubles) with 10-minute
   file links, and facts about pairs with BP numbers only (no names, cellphones or ID numbers). `adminRobotSuggest` and
@@ -239,7 +259,7 @@ git. With no hash set, robot access is off. The local test stack (only) accepts 
 
 | Field | Type | Meaning |
 |---|---|---|
-| payments.robotRead | map | What Claude read from the proof: `{ amount?, date?, reference?, payer?, confidence: 'high' \| 'medium' \| 'low', notes, at, robot, by }`. Only for a payment waiting for a check, with a proof. The card shows it and marks in red an amount or BP reference that differs from what was captured. 2.39.0: `asked { by, at }` when an admin had asked for it with Robot, read this (the ask it answered). |
+| payments.robotRead | map | What Claude read from the proof: `{ amount?, date?, reference?, payer?, confidence: 'high' \| 'medium' \| 'low', notes, at, robot, by }`. Only for a payment waiting for a check, with a proof (2.40.0: or a confirmed payment on the nightly "Confirmed payments seen in the bank" list, then only robotRead is saved). The card shows it and marks in red an amount or BP reference that differs from what was captured. 2.39.0: `asked { by, at }` when an admin had asked for it with Robot, read this (the ask it answered). |
 | payments.robotAsk | map or null | 2.39.0: "Robot, read this" (`adminRobotAsk`, any full admin, never Claude): `{ by, byEmail, at }`. Only on a payment waiting for a check, with a slip, not read by Claude yet; once per payment. `adminRobotQueue` lists these slips first (oldest ask first, with `asked { by, at }`); saving Claude's read sets it to null and keeps it as `robotRead.asked`. Nothing else on the payment changes, and the app never calls an AI service: Claude reads it when the owner runs the robot. Members never read it (`reads.js`). |
 | requests.holdClash | map or null | 2.23.0: `{ lines, at, by? }`, the hold lines (`rules.holdStops`) found when the death was reported, at approval (`by: 'approval'`) or by the rebuild (`by: 'rebuild'`). Admins only (not in `memberRequestView`); a hard stop the server checks again at approval, cleared there when it no longer applies. |
 | requests.holds | array | 2.23.0: the member's holds when reported (`rules.holdsShown`), for the request card. |

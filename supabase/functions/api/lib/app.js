@@ -59,6 +59,10 @@ const ACTIONS = {
   adminUsedLineRepair: admin.adminUsedLineRepair,
   // 2.39.1: a one-time repair, the support holds after a restore checked again (a super admin asks, a different full admin approves).
   adminHoldChainRepair: admin.adminHoldChainRepair,
+  // 2.40.0: bulk bank line repair (Claude suggests, a super admin checks and asks, a different full admin approves), and the robot's
+  // read-only queue of the slips of confirmed payments not seen in the bank.
+  adminBankRepairSuggest: admin.adminBankRepairSuggest, adminBankRepair: admin.adminBankRepair, adminBankRepairDrop: admin.adminBankRepairDrop,
+  adminRobotBankQueue: admin.adminRobotBankQueue,
   // 2.39.0: a payment's fold-out in Payments to check (the member's history and warnings) and "Robot, read this".
   adminPayHistory: admin.adminPayHistory, adminRobotAsk: admin.adminRobotAsk,
   // 2.31.0: a second full admin approves risky fixes (fixes.js); the nightly money check; the payout capped at money seen in the bank.

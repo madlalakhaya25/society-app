@@ -69,6 +69,26 @@
 //       copy of a payment that is not confirmed or is another member's, a line amount that is not the copy's money, one an admin
 //       dismissed, and a copy of a payment that is itself suggested as a copy. You can never undo a payment yourself.
 //
+// Bank line repair (2.40.0): the nightly check "Confirmed payments seen in the bank" lists confirmed payments with no bank line.
+//   node tools/money/robot.mjs queue --bank [folder]
+//       the slips of ONLY the confirmed payments on that list right now (the same rule as the nightly check: not cash to an admin,
+//       inside the saved statements, at least 3 days old, no bank line or assigned deposit, not seen on a statement), unread ones
+//       first, with what the phone and Claude read before (the BP numbers in a reference only). Saved in the folder (default
+//       ./robot-queue) as P-0101.jpg. Read only: no other confirmed payment's file can be fetched. Send what you read with suggest
+//       ({ "kind": "payment", ... } as above): on a confirmed payment only the read is kept, nothing else on it changes.
+//   node tools/money/robot.mjs repair-suggest rows.json
+//       suggestions only, for a person to check and approve: [{ "kind": "move", "payNo": "P-0102", "lineKey": "L0123456789abcdef",
+//       "fromPayNo": "P-0101", "toPayNo": "P-0102", "evidence": "same line 2026-12-03 R75 balance after R1234.50, ref BP-0042" },
+//       { "kind": "undo", "payNo": "P-0103", "sameAs": "P-0101" | "hand credit 2026-11-20 R75", "evidence": "..." }].
+//       move: the bank line (saved in the money check) is tied to the wrong payment; it is moved from fromPayNo to payNo (toPayNo
+//       is payNo). "shared": true when the line paid both (it stays on fromPayNo too; its amount must cover both). Instead of
+//       lineKey you may give "line": { "d", "amount", "bal", "fee" } and the key is made as settle makes it.
+//       undo: payNo is the same money as another confirmed payment of the member, or as credit an admin added by hand on that day.
+//       evidence: up to 160 characters, numbers and plain words only, never a name (anything else is refused).
+//       Each row is kept in bankRepairs for a super admin (More > Repair tools > Advanced > "Bank lines: move and undo (checked
+//       again)"), checked again there, and a different full admin approves. A row already sent (in any status, a dropped one too) is
+//       left as it is. You can never apply, approve, move, undo or drop anything.
+//
 // Other settings (optional): BP_API (default the live api), BP_SID (default busizwe-phuthuma).
 import fs from 'fs';
 import path from 'path';
@@ -166,6 +186,33 @@ async function save(dir, no, f, done) {
   } catch (e) { console.error(`${no}: could not fetch the file (${e.message}).`); return ''; }
 }
 
+/** 2.40.0: the slips of the confirmed payments on the nightly "not seen in the bank" list (adminRobotBankQueue), read only. */
+async function bankQueue(dir = 'robot-queue') {
+  const q = await call('adminRobotBankQueue', {});
+  fs.mkdirSync(dir, { recursive: true });
+  const done = new Set(), out = { payments: [], more: q.more };
+  for (const p of q.payments) { const { proofs, ...rest } = p; out.payments.push({ ...rest, files: [await save(dir, p.no, proofs[0], done)].filter(Boolean) }); }
+  console.log(JSON.stringify(out, null, 2));
+  const unread = out.payments.filter((p) => !p.robotRead).length;
+  console.error(`${out.payments.length} confirmed payments not seen in the bank (${unread} not read yet). ${done.size} file(s) in ${dir}/ (delete the folder when done).` + (q.more ? ` ${q.more} more: run it again after sending these.` : ''));
+}
+
+async function repairSuggest(file) {
+  const rows = list(file, 'repair-suggest');
+  // A move may give the bank line instead of its key: made the way the money check (and settle) makes it.
+  for (const r of rows) if (r.kind === 'move' && !r.lineKey && r.line && r.line.d && Number.isFinite(Number(r.line.bal))) r.lineKey = lineKey({ d: r.line.d, in: r.line.amount, out: 0, fee: r.line.fee || 0, bal: r.line.bal });
+  const send = rows.map(({ line, ...r }) => r);
+  let problems = 0;
+  for (let i = 0; i < send.length; i += 50) {
+    const r = await call('adminBankRepairSuggest', { rows: send.slice(i, i + 50) });
+    for (const id of r.saved) console.log(`${id}: saved for a super admin to check (Repair tools > Advanced).`);
+    for (const x of r.skipped) console.log(`${x.id}: already sent (${x.status}), left as it is.`);
+    for (const x of r.refused) { console.log(`row ${i + x.i + 1}${x.id ? ` (${x.id})` : ''}: NOT saved: ${x.why}`); problems++; }
+  }
+  console.log(problems ? `${problems} not saved.` : 'done. Nothing changed: a super admin checks them and a different full admin approves.');
+  if (problems) process.exitCode = 2;
+}
+
 async function queue(dir = 'robot-queue') {
   const q = await call('adminRobotQueue', {});
   fs.mkdirSync(dir, { recursive: true });
@@ -242,6 +289,6 @@ async function settle(file) {
 if (!KEY) stop('Set BP_ROBOT_KEY first (the robot key; never put it in a file in the repository).');
 const rest = args.filter((x) => !x.startsWith('--')).slice(3);
 const run = { owed: () => owed(a1), record: () => record(a1), proof: () => proof(a1, a2), seen: () => seen(a1, a2, rest), settle: () => settle(a1),
-  queue: () => queue(a1), suggest: () => suggest(a1), note: () => note(a1), 'suggest-undo': () => suggestUndo(a1) }[cmd];
-if (!run) stop('usage: node tools/money/robot.mjs owed BP-0042 | record entries.json [--dry-run] [--allow-dup] | proof P-0101 picture.png | seen FROM TO P-0101 ... | settle lines.json | queue [folder] | suggest suggestions.json | note notes.json | suggest-undo undo.json');
+  queue: () => (flag('bank') ? bankQueue(a1) : queue(a1)), 'repair-suggest': () => repairSuggest(a1), suggest: () => suggest(a1), note: () => note(a1), 'suggest-undo': () => suggestUndo(a1) }[cmd];
+if (!run) stop('usage: node tools/money/robot.mjs owed BP-0042 | record entries.json [--dry-run] [--allow-dup] | proof P-0101 picture.png | seen FROM TO P-0101 ... | settle lines.json | queue [--bank] [folder] | suggest suggestions.json | note notes.json | suggest-undo undo.json | repair-suggest rows.json');
 run().catch((e) => stop(e.message));

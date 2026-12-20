@@ -75,6 +75,8 @@ const FORBIDDEN = [
   'adminSetPayoutApprovers', 'adminRefundPrepare', 'adminRefundPaid', 'adminUndoPayment', 'adminAddCredit', 'adminRecordCash', 'adminDepositAssign',
   // 2.22.0: it may suggest undoing a confirmed copy, never undo one (one at a time or the ticked list) or dismiss a suggestion
   'adminUndoRobotCopies', 'adminRobotUndoDismiss',
+  // 2.40.0: it may suggest bank line repairs, never check, ask, drop or approve them, and never open a file by itself
+  'adminBankRepair', 'adminBankRepairDrop', 'adminFixDecide',
   'adminDepositAdd', 'adminOtherAdd', 'adminSaveProofFacts', 'adminDoubleKeep', 'adminDoubleProof', 'adminCloseCall',
   // one admin, one decision (2.6.0): never takes, takes over or gives back a claim on a payment
   'adminChecking',
@@ -103,8 +105,8 @@ test('the robot is refused every action it may never do, before the action runs'
 });
 
 test('the robot may read, record from the statement, add a proof, look up what is owed, run the money check and leave suggestions; nothing else', () => {
-  assert.deepStrictEqual([...robot.ROBOT_ACTIONS].sort(), ['adminDeposits', 'adminMarkSeen', 'adminMoneyFigures', 'adminOwed', 'adminPayerSuggest', 'adminPayers', 'adminPaymentProof', 'adminRecordFromStatement',
-    'adminRobotDoubleNote', 'adminRobotQueue', 'adminRobotSuggest', 'adminRobotSuggestUndo', 'adminRoster', 'adminSettleLines']);
+  assert.deepStrictEqual([...robot.ROBOT_ACTIONS].sort(), ['adminBankRepairSuggest', 'adminDeposits', 'adminMarkSeen', 'adminMoneyFigures', 'adminOwed', 'adminPayerSuggest', 'adminPayers', 'adminPaymentProof', 'adminRecordFromStatement',
+    'adminRobotBankQueue', 'adminRobotDoubleNote', 'adminRobotQueue', 'adminRobotSuggest', 'adminRobotSuggestUndo', 'adminRoster', 'adminSettleLines']);
   assert.ok(robot.robotMay('read'));
 });
 

@@ -194,7 +194,10 @@ test('a suggestion on a payment: robotRead saved, status, amount and items uncha
   assert.deepStrictEqual(rest, before, 'nothing else on the payment changed');
   assert.deepStrictEqual((await call('adminRobotQueue', {})).body.result.payments.map((x) => x.no), ['P-0102']);
   // Never on a payment already decided, and never a field in the wrong shape.
+  // 2.40.0: a confirmed payment only while it is on the nightly bank list (there is no statement saved here, so it is not).
   docs[`societies/${SID}/payments/P-0102`].status = 'confirmed';
+  assert.match((await call('adminRobotSuggest', { kind: 'payment', no: 'P-0102', fields: { amount: 150 } })).body.error.message, /confirmed and not on the "Confirmed payments seen in the bank" list/);
+  docs[`societies/${SID}/payments/P-0102`].status = 'rejected';
   assert.match((await call('adminRobotSuggest', { kind: 'payment', no: 'P-0102', fields: { amount: 150 } })).body.error.message, /no longer waiting/);
   assert.match((await call('adminRobotSuggest', { kind: 'payment', no: 'P-0101', fields: { amount: '150' } })).body.error.message, /must be a number/);
 });
