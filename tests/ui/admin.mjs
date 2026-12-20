@@ -41,7 +41,9 @@ const SID = 'busizwe-phuthuma';
   await p.click('[data-tab="payments"][data-go="todo"]'); await p.waitForSelector('[data-pay]'); await shot('4-todo');
   if (!(await p.$('a.btn[href^="https://drive.google.com/"]'))) throw new Error('old-app slip has no View proof of payment button');
   // swipe to confirm (real mouse drag), then Undo, then swipe again and let the 5 seconds run out
-  const drag = async () => { const k = await (await p.$('.swipe .swk')).boundingBox(), w = await (await p.$('.swipe')).boundingBox(); await p.mouse.move(k.x + 20, k.y + 20); await p.mouse.down(); await p.mouse.move(k.x + w.width / 2, k.y + 20, { steps: 5 }); await shot('4b-dragging'); await p.mouse.move(k.x + w.width, k.y + 20, { steps: 5 }); await p.mouse.up(); };
+  // 2.39.0: the payment is a fold-out, so its row is over the card and Slide to confirm can be under the bottom of the screen:
+  // scroll to it first, as an admin does (the mouse only reaches what is on screen).
+  const drag = async () => { await (await p.$('.swipe')).scrollIntoViewIfNeeded(); const k = await (await p.$('.swipe .swk')).boundingBox(), w = await (await p.$('.swipe')).boundingBox(); await p.mouse.move(k.x + 20, k.y + 20); await p.mouse.down(); await p.mouse.move(k.x + w.width / 2, k.y + 20, { steps: 5 }); await shot('4b-dragging'); await p.mouse.move(k.x + w.width, k.y + 20, { steps: 5 }); await p.mouse.up(); };
   await drag(); await p.waitForSelector('#undo'); await shot('4c-undo');
   await p.click('[data-undo]'); await p.waitForSelector('.swipe'); if ((await p.$$('[data-pay][data-d="rejected"]')).length !== 2) throw new Error('undo did not bring the payment back');
   log('undo works');
