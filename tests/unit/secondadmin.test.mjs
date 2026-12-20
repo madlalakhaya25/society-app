@@ -16,6 +16,7 @@ import { adminTodoMore } from '../../supabase/functions/api/lib/adminweek.js';
 import '../../supabase/functions/api/lib/payout.js';
 import '../../supabase/functions/api/lib/adminrestore.js';
 import '../../supabase/functions/api/lib/adminusedline.js';
+import '../../supabase/functions/api/lib/adminholdchain.js';
 import { memDb } from './memdb.mjs';
 
 const SID = 'demo';
@@ -57,8 +58,8 @@ test.beforeEach(() => {
   env.db = memDb(docs);
 });
 
-test('2.34.0: the five kinds (2.37.0: and restoring a payment; 2.38.0: and the missing "Used for" line repair) still need a second admin; every other fix kind is one full admin', () => {
-  assert.deepStrictEqual([...TWO_ADMIN_FIXES].sort(), ['askedDay', 'moveLine', 'overBanked', 'restorePayment', 'undoPayment', 'usedLine', 'waitFrom']);
+test('2.34.0: the five kinds (2.37.0: and restoring a payment; 2.38.0: and the missing "Used for" line repair; 2.39.1: and the holds after a restore) still need a second admin; every other fix kind is one full admin', () => {
+  assert.deepStrictEqual([...TWO_ADMIN_FIXES].sort(), ['askedDay', 'holdChain', 'moveLine', 'overBanked', 'restorePayment', 'undoPayment', 'usedLine', 'waitFrom']);
   for (const k of TWO_ADMIN_FIXES) assert.ok(fixKinds().includes(k), `${k} is a registered fix`);
   assert.deepStrictEqual(fixKinds().filter((k) => !needsSecond(k)).sort(), ['closeRemove', 'fixProof', 'memberLeft', 'paidDate', 'undoCopies']);
 });

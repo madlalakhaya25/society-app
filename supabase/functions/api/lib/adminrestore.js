@@ -6,6 +6,7 @@
 // (restore.js restoreProof). The payment is confirmed again with the time it reached the app and the paid date it had; its money is
 // applied as of now as a confirmation applies it; holds this money would have prevented are put right (restore.js restorePlan); a
 // new ledger entry is added (pay-P-…-r2: entries are never changed); the bank line is tied to it. Claude (the robot) can do none of it.
+// 2.39.1: the restore reads all of the member's payments, so every later hold is checked again with all her money (holdchain.js).
 import * as rules from './rules.js';
 import * as ledger from './ledger.js';
 import { onCall, fail, db } from './core.js';
@@ -63,7 +64,9 @@ async function restoreFacts(sid, no) {
   const calls = (await db().collection(`${S(sid)}/calls`).get()).docs.map((d) => ({ id: d.id, ...d.data() }));
   const member = (await db().doc(`${S(sid)}/members/${b.bp}`).get()).data();
   if (!member) fail('Member not found.');
-  return { a, b, aRef, bRef, ties, payments, calls, member };
+  // 2.39.1: all her payments, so the later holds are checked again with all her money (holdchain.js).
+  const mine = await ledger.allData(db().collection(`${S(sid)}/payments`).where('bp', '==', b.bp), 'no', 'payments');
+  return { a, b, aRef, bRef, ties, payments, calls, member, mine };
 }
 
 /** What restoring would do, worked out on a copy of the member (nothing saved). */
@@ -72,7 +75,7 @@ function dryPlan(f, society, { ticked, reason }) {
   // The member as read for this call only (never saved from here). Not structuredClone: it would turn the stored times (store.js
   // Timestamp) into plain objects that read as no time at all, and every hold would look as if it began before the money came.
   const m = f.member;
-  const plan = restore.restorePlan(m, f.b, { calls: f.calls, society, at: new Date() });
+  const plan = restore.restorePlan(m, f.b, { calls: f.calls, society, at: new Date(), payments: f.mine });
   return {
     no: f.b.no, bp: f.b.bp, amount: Number(f.b.amount), pair: f.a.no, receivedAt: new Date(rules.whenMs(f.b.receivedAt)), paidOn: f.b.paidOn || '',
     items: plan.items, paid: plan.applied.paid, credit: plan.applied.credit, byCredit: plan.byCredit, creditNow: plan.credit, holds: plan.holds,
@@ -114,7 +117,9 @@ export async function restorePayment(sid, admin, society, { no, reason, slipShow
     otherNos.forEach((x, i) => { const p = rest[f.ties.length + i].data(); if (p) payments[x] = p; });
     const proof = restore.restoreProof(a, b, ties, payments, { ticked: slipShowsAll === true, reason: why });
     if (proof.error) fail(proof.error);
-    const plan = restore.restorePlan(m, b, { calls: f.calls, society, at, by: admin.name });
+    // Her payments as read before, with the pair and this payment as they are now (read in this transaction).
+    const mine = f.mine.filter((p) => p.no !== a.no && p.no !== b.no).concat([a, b]);
+    const plan = restore.restorePlan(m, b, { calls: f.calls, society, at, by: admin.name, payments: mine });
     const round = ledger.payRound(b);
     // The round the mistaken undo ended is kept with the payment (as a re-open keeps it), so the ledger check finds its two entries.
     const ended = { round, amount: Number(b.amount || 0), items: b.items || [], applied: b.applied || null, confirmedBy: b.decidedBy || '', confirmedAt: b.decidedAt || null,
@@ -150,7 +155,8 @@ export async function restorePayment(sid, admin, society, { no, reason, slipShow
     for (const h of plan.holds) {
       if (h.how === 'stays') continue;
       log(sid, admin, 'Support hold put right after a restore', `${b.bp}: ${[h.callId, ...(h.also || [])].join(', ')}${h.current ? ' (current hold)' : ''}, on hold from ${rules.saShort(rules.whenMs(h.since), true)}: `
-        + `${h.how === 'void' ? 'void, paid in time' : `ends ${rules.saShort(rules.whenMs(h.until), true)}`} (${n} reached the app ${rules.saShort(rules.whenMs(b.receivedAt), true)})${h.was ? `; it was until ${rules.saShort(rules.whenMs(h.was), true)}` : ''}`, tx);
+        + `${h.how === 'void' ? 'void, paid in time' : h.how === 'back' ? `put back, ends ${rules.saShort(rules.whenMs(h.until), true)}` : `ends ${rules.saShort(rules.whenMs(h.until), true)}`} (${n} reached the app ${rules.saShort(rules.whenMs(b.receivedAt), true)})${h.was ? `; it was until ${rules.saShort(rules.whenMs(h.was), true)}` : ''}`
+        + `${h.chain ? `; checked again with all the member's payments: ${h.why}` : ''}`, tx);
     }
     return { ok: true, no: n, restored: true, paid, credit: plan.applied.credit, creditNow: plan.credit, holds: plan.holds, proof: proof.how };
   });
@@ -163,7 +169,7 @@ export async function restorePayment(sid, admin, society, { no, reason, slipShow
  * now, as the past-holds rebuild does: a hold stop that no longer applies is taken off the card (holdClash), one that does is put on.
  * Approving reads the member's holds again anyway (admincalls). Returns how many changed.
  */
-async function recheckRequests(sid, admin, bp) {
+export async function recheckRequests(sid, admin, bp, by = 'restore') {
   const m = (await db().doc(`${S(sid)}/members/${bp}`).get()).data();
   const reqs = (await db().collection(`${S(sid)}/requests`).where('bp', '==', bp).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data());
   let n = 0;
@@ -171,8 +177,9 @@ async function recheckRequests(sid, admin, bp) {
     if (!r || !r.no || !['pending', 'disputed'].includes(r.status) || r.approvedAt || r.callId || !/^\d{4}-\d\d-\d\d$/.test(String(r.dateOfDeath || ''))) continue;
     const lines = rules.holdStops(m, r.dateOfDeath);
     if (!lines.length && !r.holdClash) continue;
-    await db().doc(`${S(sid)}/requests/${r.no}`).update({ holdClash: lines.length ? { lines, at: new Date(), by: 'restore' } : null, holds: rules.holdsShown(m) });
+    await db().doc(`${S(sid)}/requests/${r.no}`).update({ holdClash: lines.length ? { lines, at: new Date(), by } : null, holds: rules.holdsShown(m) });
     if (!lines.length) await log(sid, admin, 'Hold clash cleared after a restore', `${r.no} ${bp} (died ${r.dateOfDeath}): no hold stop any more`);
+    else if (!r.holdClash) await log(sid, admin, 'Hold clash after a restore', `${r.no} ${bp} (died ${r.dateOfDeath}): a hold put back stops it`);
     n++;
   }
   return n;
