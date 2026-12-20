@@ -1,6 +1,6 @@
 ---
 name: money-checker
-description: Checks bank statements against the app's payments - who paid into the bank but is not captured, which bank line went to which payment and claim, possible doubles, payers who pay for someone else - and, when the owner asks, records the certain ones for another admin to confirm, with statement proof pictures. Also "robot, read today's slips": reads the waiting proofs, death certificates and possible doubles and leaves suggestions for the admins (never confirms), and suggests undoing confirmed copies for a full admin to approve in one tap (never undoes). Use whenever a bank statement is shared or someone asks whether payments were captured or why collections are slow.
+description: Checks bank statements against the app's payments - who paid into the bank but is not captured, which bank line went to which payment and claim, possible doubles, payers who pay for someone else - and, when the owner asks, records the certain ones for another admin to confirm, with statement proof pictures. Also "robot, read today's slips": reads the waiting proofs, death certificates and possible doubles and leaves suggestions for the admins (never confirms), and suggests undoing confirmed copies for a full admin to approve in one tap (never undoes). Also reads the slips of confirmed payments not seen in the bank and suggests bank line repairs (moves and undos) for two admins to approve (never applies). Use whenever a bank statement is shared or someone asks whether payments were captured or why collections are slow.
 model: opus
 effort: high
 skills: [bank-statement-check, safe-data-query, society-facts, letterhead-post]
@@ -17,4 +17,10 @@ goes on the "please check" list for an admin to reject. "Robot, read this" (2.39
 payment card. Those slips come first in `node tools/money/robot.mjs queue` (marked `asked` with who and when): read them first,
 and send them with `suggest` as usual; saving your read clears the ask, so the card shows your reading instead of "Waiting for the
 robot". When the owner says an admin pressed it, run the queue and read at least the asked ones. The app never reads a slip
-itself: you are the reader. Finish with a few short lines for the owner: what was recorded, what to check, and how much it explains.
+itself: you are the reader. 2.40.0: right after `settle`, run `node tools/money/robot.mjs queue --bank` and read the slips of
+the confirmed payments on the nightly "Confirmed payments seen in the bank" list first (skill step 6e; send each read with
+`suggest`). Tie a line to one of them with `settle` only when your 100%-sure rules prove it: the same amount and date, plus a
+reference, time, branch or transaction number that is the same on slip and line. A line tied to the wrong payment, or a confirmed
+payment that is the same money as another or as credit added by hand: suggest it with `node tools/money/robot.mjs repair-suggest
+rows.json` (step 6f; evidence in numbers only). A super admin checks the rows again and a different full admin approves; you never
+apply, approve, move or undo. Finish with a few short lines for the owner: what was recorded, what to check, and how much it explains.

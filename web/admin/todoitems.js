@@ -528,7 +528,7 @@ export function decideCell(i, ok) {
  */
 export function fixCard(x, i) {
   // 2.38.0: after the missing "Used for" line repair, offer to run the money check now (usedline.js runCheckBtn).
-  if (x.done) return `<div class="card"><h2 style="margin-top:0">${esc(x.no)} · ${esc(x.label || '')}</h2><p class="msg ok">${x.done === 'confirmed' ? 'Approved and done.' : 'Not accepted. Nothing was changed.'}</p>${x.doneNote ? `<p class="muted">${esc(x.doneNote)}</p>` : ''}${x.done === 'confirmed' && x.kind === 'usedLine' ? runCheckBtn() : ''}</div>`;
+  if (x.done) return `<div class="card"><h2 style="margin-top:0">${esc(x.no)} · ${esc(x.label || '')}</h2><p class="msg ok">${x.done === 'confirmed' ? 'Approved and done.' : 'Not accepted. Nothing was changed.'}</p>${x.doneNote ? `<p class="muted">${esc(x.doneNote)}</p>` : ''}${x.done === 'confirmed' && (x.kind === 'usedLine' || x.kind === 'bankRepair') ? runCheckBtn() : ''}</div>`;
   const two = needsSecond(x);
   const mine = two && String(x.askedByEmail || '').toLowerCase() === String(S.me.email || '').toLowerCase();
   const tried = x.lastTry && x.lastTry.error ? `<p class="msg err">Last try by ${esc(x.lastTry.by || 'an admin')}: ${esc(x.lastTry.error)} Nothing was changed. If it cannot be made any more, choose Not accepted.</p>` : '';
@@ -565,6 +565,11 @@ function fixDoneNote(r) {
   }
   if (Array.isArray(r.holds) && !r.restored) { // 2.39.1: the holds after a restore checked again
     return `${r.holds.length} ${r.holds.length === 1 ? 'hold' : 'holds'} changed (${r.holds.map((h) => `${h.bp} ${h.callId} ${h.how === 'void' ? 'void' : 'put back'}`).join(', ') || 'none'}). Nobody's money or credit changed.${r.requests ? ` ${r.requests} open support ${r.requests === 1 ? 'request' : 'requests'} checked again.` : ''}`;
+  }
+  if (Array.isArray(r.moved) && Array.isArray(r.undone)) { // 2.40.0: the bank line repair
+    const seen = r.moved.filter((m) => m.notSeen).map((m) => m.from);
+    return `${r.moved.length} bank ${r.moved.length === 1 ? 'line' : 'lines'} moved (${r.moved.map((m) => `${m.from} to ${m.to}`).join(', ') || 'none'}); ${r.undone.length} ${r.undone.length === 1 ? 'payment' : 'payments'} undone (${r.undone.map((u) => u.no).join(', ') || 'none'}).`
+      + `${seen.length ? ` Now not seen in the bank: ${seen.join(', ')}.` : ''}${r.skipped && r.skipped.length ? ` Not done, still open: ${r.skipped.map((s) => s.id).join(', ')}.` : ''}`;
   }
   if (r.restored) { // 2.37.0: a payment undone by mistake, confirmed again
     const holds = (r.holds || []).filter((h) => h.how !== 'stays').map((h) => `${h.callId} ${h.how === 'void' ? 'void' : h.how === 'back' ? 'put back' : 'ended'}`);

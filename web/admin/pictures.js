@@ -13,6 +13,7 @@ import { thanksReady } from './parts.js';
 import { recountText } from './robotread.js';
 import { usedLineHtml, wireUsedLine } from './usedline.js';
 import { holdChainHtml, wireHoldChain } from './holdchain.js';
+import { bankRepairHtml, wireBankRepair } from './bankrepair.js';
 
 /* ---------- Pictures to share on WhatsApp: death notice and contribution progress (drawn on this phone, cards.js) ---------- */
 const MOTTO = () => (S.soc.motto != null ? S.soc.motto : 'Izandla Ziyagezana');
@@ -130,6 +131,7 @@ export function lookView() {
  * once; their server actions stay for one more release); extra time is on Society settings and Open in Chrome is in More.
  * 2.38.0: in Advanced too, the one-time repair "Credit used for a contribution, missing from the history" (usedline.js).
  * 2.39.1: and, under it, the one-time repair "Support holds after a restore, checked again" (holdchain.js).
+ * 2.40.0: and, under that, "Bank lines: move and undo (checked again)" (bankrepair.js), from Claude's suggestions.
  */
 export function toolsView() {
   view(`<section>${backMore()}<h1>Repair tools</h1><div class="card"><p>Rebuild the member list used by the admin screens from the member records.</p><button class="btn alt" type="button" id="t-ro">Rebuild member list</button>
@@ -139,11 +141,12 @@ export function toolsView() {
     <div id="t-pr"></div></div>
     ${superAdmin() ? `<details class="acc grp" id="t-adv"><summary><span>Advanced</span></summary>
     <h2>Credit history</h2><p>Once, after 2.30.0: keep every member's full credit history (money paid ahead, and what it paid). Members used to keep only their last 20 lines. This copies the lines they still have, and puts back older ones from confirmed payments, contributions paid from credit and credit changes. Nobody's credit changes. Check first (nothing is saved), then save. It can be run again: nothing is added twice. Super admins only.</p>
-    <button class="btn alt" type="button" id="t-cc">Check credit history</button><div id="t-cr"></div>${usedLineHtml()}${holdChainHtml()}</details>` : ''}</section>`);
+    <button class="btn alt" type="button" id="t-cc">Check credit history</button><div id="t-cr"></div>${usedLineHtml()}${holdChainHtml()}${bankRepairHtml()}</details>` : ''}</section>`);
   $('t-ro').onclick = () => run('adminRebuildRoster', {}, 'Rebuilding…').then((r) => toast(`Done: ${r.members} members.`), (e) => toast(e.message, 'err'));
   $('t-hold').onclick = () => run('adminRunHoldCheck', {}, 'Checking…').then((r) => toast(`${r.onHold} member(s) put on hold.`), (e) => toast(e.message, 'err'));
   wireUsedLine(); // 2.38.0 (super admins: the button is only drawn for them)
   wireHoldChain({ S, $, toast, twoStep, run, sentToSecond }); // 2.39.1 (the same)
+  wireBankRepair({ S, $, toast, twoStep, run, sentToSecond }); // 2.40.0 (the same)
   // 2.30.0: keep the full credit history (adminCreditHistory): check (counts only, no names), then save.
   const creditLines = (r) => [`${r.dryRun ? 'To keep' : 'Kept'}: ${r.copied} lines copied from ${r.members} members' records${r.rebuilt ? `, and ${r.rebuilt} older lines put back for ${r.rebuiltMembers} members` : ''}.`,
     r.members ? 'Nobody\'s credit changes.' : 'Nothing to do: every member\'s credit history is already kept.'].map((l) => `<p>${esc(l)}</p>`).join('');

@@ -22,13 +22,15 @@
 // changed here. Nothing about money, credit or contributions changes: only these hold records.
 import * as rules from './rules.js';
 import * as ledger from './ledger.js';
-import { VERSION } from './version.js';
 
 const CENT = 0.005;
 const r2 = (n) => Math.round(Number(n || 0) * 100) / 100;
 const ms = (v) => rules.whenMs(v) || 0;
-/** The name the repair puts on each hold it changes (holds[].repair), so it can always be told apart. */
-export const REPAIR = `hold-after-restore-${VERSION}`;
+/**
+ * The name the repair puts on each hold it changes (holds[].repair), so it can always be told apart. 2.40.0: fixed to the release that
+ * brought it (it was made from the current version, so it would have changed with every release).
+ */
+export const REPAIR = 'hold-after-restore-2.39.1';
 /** What the second admin approves (fixes.js kind) and what Repair tools calls it. */
 export const KIND = 'holdChain';
 export const LABEL = 'Support holds after a restore, checked again';
