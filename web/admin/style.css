@@ -547,6 +547,9 @@ details.acc.req>.card>h2:first-child{display:none}
   .card.pay .pmain{display:flex;flex-direction:column;min-height:min(calc(100vh - 250px),560px);min-height:min(calc(100svh - 250px),560px)}
   .card.pay .pmain>.pthumb{flex:1 1 auto;height:auto;min-height:200px}
   .card.pay .pact{margin-top:auto;padding-top:4px}
+  /* 2.39.0: in a fold-out its row (about 75px) is over the card, so the slip is 100px shorter and Reject and Slide to confirm
+     still sit just over the menu bar when it opens. */
+  details.acc.payf .card.pay .pmain{min-height:min(calc(100vh - 350px),460px);min-height:min(calc(100svh - 350px),460px)}
 }
 /* 2.39.0, payments to check fold out (the owner, 20 Dec 2026): each payment is a row like a support request (the rules above), and
    its card keeps the 2.35.0 layout inside; the member's Payment history is under the buttons, with its warnings at the top. */
