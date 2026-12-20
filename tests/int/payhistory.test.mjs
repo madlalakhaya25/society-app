@@ -23,7 +23,9 @@ test.before(async () => {
     [`societies/${SID}/admins/${E.l}`]: { email: E.l, name: 'Limited L', role: 'limited' },
     [`societies/${SID}/members/BP-0001`]: member(1, { credit: 150, creditLog: [{ amount: 150, reason: 'Advance payment', by: 'Admin B', at: day('2026-12-08T09:00:00Z') }] }),
     [`societies/${SID}/members/BP-0002`]: member(2),
-    [`societies/${SID}/calls/L-0001`]: { id: 'L-0001', amount: 75, open: true, person: 'Made Up Person', openedAt: day('2026-12-05'), due: new Date(Date.now() + 5 * 864e5) },
+    // More than BP-0001's credit, so the app does not pay it from the credit when an admin signs in (applyHolds pays an open
+    // contribution from credit that covers it), and the credit history stays as seeded.
+    [`societies/${SID}/calls/L-0001`]: { id: 'L-0001', amount: 200, open: true, person: 'Made Up Person', openedAt: day('2026-12-05'), due: new Date(Date.now() + 5 * 864e5) },
     // The payment to check, an earlier one of the same amount 3 days before, a rejected one the same day (never counts), another
     // member's payment with the same slip, and the bank line of the first tied to that one too.
     [`societies/${SID}/payments/P-0010`]: pay('P-0010', 'BP-0001', { file: `societies/${SID}/payments/P-0010/slip.jpg`, fileHash: `hash-${tag}` }),
@@ -52,7 +54,7 @@ test('a full admin reads the history and the warnings, worked out on the server,
   assert.ok(h.warnings.some((w) => w.text === 'R150 confirmed, paid 3 days before (P-0009)'));
   assert.ok(!h.warnings.some((w) => /P-0008/.test(w.text)), 'the rejected payment is ignored');
   assert.deepStrictEqual(h.payments.map((p) => [p.no, p.status, !!p.here]), [['P-0010', 'waiting', true], ['P-0008', 'rejected', false], ['P-0009', 'confirmed', false]]);
-  assert.deepStrictEqual([h.credit, h.owesTotal, h.credits[0].reason], [150, 75, 'Advance payment']);
+  assert.deepStrictEqual([h.credit, h.owesTotal, h.credits[0].reason], [150, 200, 'Advance payment']);
   const text = JSON.stringify(h);
   for (const s of ['Member1', 'Histtest', '0821237001', 'slip.jpg', E.b]) assert.ok(!text.includes(s), `${s} is not sent`);
   const counts = await B.call('adminPayHistory', { sid: SID, nos: ['P-0010', 'P-0007'] });

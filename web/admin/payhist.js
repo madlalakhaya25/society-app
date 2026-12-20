@@ -32,10 +32,14 @@ export function foldSummary(x, b = {}) {
     <small class="srqs"><span>Paid ${esc(fmtDate(x.paidOn) || 'no date')}</span> ${badges}</small></span></summary>`;
 }
 
-/** A line in the card's warning box over the buttons: "2 warnings: see Payment history" (goes there), so nobody confirms past them unseen. */
+/**
+ * On the card, after the BP number and how they paid: " · ⚠ 2 warnings", which goes to Payment history, so nobody confirms past
+ * them unseen. On that short line rather than a line of its own, so the card stays one screen (2.35.0).
+ */
 export function histPointer(n, i) {
   if (!(n > 0)) return '';
-  return `<button class="link inl phgo" type="button" data-histgo="${i}">${n} ${n === 1 ? 'warning' : 'warnings'}: see Payment history</button>`;
+  const words = `${n} ${n === 1 ? 'warning' : 'warnings'}`;
+  return ` · <button class="link inl phgo" type="button" data-histgo="${i}" aria-label="${words}: see Payment history">⚠ ${words}</button>`;
 }
 /** The warnings at the top of the history, or one calm line that there are none. */
 export function warningsHtml(list) {
