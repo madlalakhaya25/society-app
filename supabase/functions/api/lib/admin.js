@@ -27,6 +27,7 @@ export * from './adminextra.js';
 export * from './adminweek.js';
 export * from './adminrestore.js';
 export * from './adminusedline.js';
+export * from './adminholdchain.js';
 export * from './adminhistory.js';
 export { adminConfirmChange, adminStopChange } from './guard.js';
 export { adminPinLinkSet } from './adminpin.js';

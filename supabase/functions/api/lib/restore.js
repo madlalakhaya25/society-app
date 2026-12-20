@@ -9,6 +9,7 @@
 // the start. Restoring B keeps the time it reached the app and its paid date, so the hold rules see it as they would have.
 import * as rules from './rules.js';
 import { payOpenFromCredit } from './admincalls.js';
+import * as chain from './holdchain.js';
 
 const CENT = 0.005;
 const r2 = (n) => Math.round(Number(n || 0) * 100) / 100;
@@ -122,10 +123,13 @@ export function proofWords(p, a, b) {
  * max(receivedAt, since)); it is void, "paid in time", when b reached the app before the member's own due time for that contribution
  * (rules.memberDue; a hold from the due time, fromDue, began at it). A hold that began before b reached the app is not on the list:
  * if the money paid now ends it, it ends when b reached the app, as a confirmation would.
+ * 2.39.1: short (holdchain.shortTimes, with b's money counted): a hold that began while she was still short of what was due (two
+ * contributions due at once and one hold kept, for the older one) is not put right, and ends the list: b's rands paid the older
+ * contribution, but she still owed the other, so she was rightly on hold. Without short, as in 2.37.0.
  *   calls: every contribution ({ id, amount, due, openedAt })   levy: the society's contribution amount
  * Returns { past: [{ i, h, void }], current: null | { void }, pot (rand left uncounted) }. Changes nothing.
  */
-export function holdsCovered(member, b, calls = [], levy = 0) {
+export function holdsCovered(member, b, calls = [], levy = 0, short = null) {
   const t0 = ms(b.receivedAt), byId = new Map((calls || []).map((c) => [String(c.id), c]));
   const need = (h) => r2(rules.holdIds(h).reduce((s, id) => s + Number(((byId.get(id) || {}).amount) || levy || 0), 0));
   const paidInTime = (h) => { const c = byId.get(String(h.callId)); const due = c ? rules.memberDue(member, c) : 0; return (!!due && t0 < due) || (!!h.fromDue && t0 < ms(h.since)); };
@@ -138,6 +142,7 @@ export function holdsCovered(member, b, calls = [], levy = 0) {
   for (const x of list) {
     const n = need(x.h);
     if (!(n > 0) || n > pot + CENT) break;
+    if (short && short.some((s) => s.from <= ms(x.h.since) && (!s.to || ms(x.h.since) < s.to))) break;
     pot = r2(pot - n);
     const v = paidInTime(x.h);
     if (x.i < 0) current = { void: v }; else past.push({ i: x.i, h: x.h, void: v });
@@ -215,12 +220,18 @@ export function applyMoney(member, b, { calls = [], society = {}, at = new Date(
 
 /**
  * Everything restoring b does to the member, worked out on the member given (a copy for a dry run, the record in the transaction
- * when it is made): past holds put right, the money applied as of now, the current hold ended if the money pays it. Returns what the
- * asker and the second admin are shown: { items, applied, byCredit, credit (after), took: { id: rand }, holds: [{ callId, also?,
- * since, was, until, how: 'void' | 'ends' | 'stays', current }] }.
+ * when it is made): past holds put right, the money applied as of now, the current hold ended if the money pays it, then (2.39.1)
+ * every later hold checked again with all her money (holdchain.js: void when her payments had paid everything due when it began;
+ * a hold an earlier restore voided while she was still short put back). Returns what the asker and the second admin are shown:
+ * { items, applied, byCredit, credit (after), took: { id: rand }, holds: [{ callId, also?, since, was, until, how: 'void' | 'ends' |
+ * 'back' | 'stays', current, chain?, why? }] }.
+ *   payments: all of the member's payments (2.39.1; b among them or not: b counts as confirmed). Without it, as in 2.37.0.
  */
-export function restorePlan(member, b, { calls = [], society = {}, at = new Date(), by = '' }) {
-  const cover = holdsCovered(member, b, calls, Number(society.levy || 0));
+export function restorePlan(member, b, { calls = [], society = {}, at = new Date(), by = '', payments = null }) {
+  const t0 = ms(b.receivedAt);
+  const theirs = (applied) => (payments || []).filter((p) => p && p.no !== b.no).concat([{ ...b, status: 'confirmed', ...(applied ? { applied } : {}) }]);
+  const short = payments ? chain.shortTimes(chain.moneyIn(member, theirs(null), society, calls), chain.owedCalls(member, calls, society)) : null;
+  const cover = holdsCovered(member, b, calls, Number(society.levy || 0), short);
   const past = rightPastHolds(member, b, cover, at);
   const cur = member.onHold ? { ...member.onHold } : null;
   const end = currentEnd(member, b, cover, at);
@@ -231,10 +242,25 @@ export function restorePlan(member, b, { calls = [], society = {}, at = new Date
     const rec = ended ? (member.holds || []).filter((h) => h && h.ref === b.no && ms(h.since) === ms(cur.since)).pop() : null;
     holds.push({ callId: cur.callId, ...(cur.also ? { also: cur.also } : {}), since: cur.since, was: null, until: rec ? rec.until : null, how: rec ? (rec.void ? 'void' : 'ends') : 'stays', current: true });
   }
+  if (payments) {
+    // 2.39.1: the chain. With b's money there from t0, a later payment of hers paid a contribution earlier than it did, so a later
+    // hold may never have been deserved. Every hold that began after t0 is checked again with all her confirmed money.
+    const plan = chain.chainPlan(member, { payments: theirs(money.applied), calls, society, after: t0, from: b.no });
+    chain.applyChain(member, plan, b.no, { at });
+    for (const c of plan.changes) {
+      const same = holds.find((h) => h.callId === c.callId && ms(h.since) === ms(c.since));
+      const line = { how: c.how, until: c.until, chain: true, why: c.why };
+      if (same) Object.assign(same, line);
+      else holds.push({ callId: c.callId, ...(c.also ? { also: c.also } : {}), since: c.since, was: c.was.until || null, ...line, current: false });
+    }
+    holds.sort((x, y) => ms(x.since) - ms(y.since));
+  }
   return { ...money, credit: r2(member.credit), holds };
 }
 
+/** How one hold changes, in a few words: "void (paid in time)", "ends 6 Dec 09:12", "put back, ends …" (2.39.1), "stays on hold". */
+export const howWords = (h) => (h.how === 'void' ? 'void (paid in time)' : h.how === 'ends' ? `ends ${rules.saShort(ms(h.until), true)}` : h.how === 'back' ? `put back, ends ${rules.saShort(ms(h.until), true)}` : 'stays on hold');
 /** The holds in a few words (numbers only): "L-0005 void (paid in time); now on hold for L-0007: ends 6 Dec 09:12". */
 export function holdWords(holds) {
-  return (holds || []).map((h) => `${h.current ? 'current hold ' : ''}${[h.callId, ...(h.also || [])].join('+')}: ${h.how === 'void' ? 'void (paid in time)' : h.how === 'ends' ? `ends ${rules.saShort(ms(h.until), true)}` : 'stays on hold'}`).join('; ');
+  return (holds || []).map((h) => `${h.current ? 'current hold ' : ''}${[h.callId, ...(h.also || [])].join('+')}: ${howWords(h)}`).join('; ');
 }

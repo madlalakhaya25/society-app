@@ -563,8 +563,11 @@ function fixDoneNote(r) {
   if (Array.isArray(r.added) && Array.isArray(r.skipped)) { // 2.38.0: the missing "Used for" line repair
     return `${r.added.length} "Used for" ${r.added.length === 1 ? 'line' : 'lines'} added (${r.added.map((a) => `${a.bp} ${a.id}`).join(', ') || 'none'}). Nobody's credit changed.${r.skipped.length ? ` Skipped: ${r.skipped.map((a) => `${a.bp} ${a.id}`).join(', ')}.` : ''}${r.notFixed ? ` ${r.notFixed} not fixed: check by hand (Repair tools shows why).` : ''}`;
   }
+  if (Array.isArray(r.holds) && !r.restored) { // 2.39.1: the holds after a restore checked again
+    return `${r.holds.length} ${r.holds.length === 1 ? 'hold' : 'holds'} changed (${r.holds.map((h) => `${h.bp} ${h.callId} ${h.how === 'void' ? 'void' : 'put back'}`).join(', ') || 'none'}). Nobody's money or credit changed.${r.requests ? ` ${r.requests} open support ${r.requests === 1 ? 'request' : 'requests'} checked again.` : ''}`;
+  }
   if (r.restored) { // 2.37.0: a payment undone by mistake, confirmed again
-    const holds = (r.holds || []).filter((h) => h.how !== 'stays').map((h) => `${h.callId} ${h.how === 'void' ? 'void' : 'ended'}`);
+    const holds = (r.holds || []).filter((h) => h.how !== 'stays').map((h) => `${h.callId} ${h.how === 'void' ? 'void' : h.how === 'back' ? 'put back' : 'ended'}`);
     return `${r.no} is confirmed again.${(r.paid || []).length ? ` Paid: ${r.paid.join(', ')}.` : ''}${r.credit > 0 ? ` R${r.credit} to credit.` : ''}${holds.length ? ` Holds: ${holds.join(', ')}.` : ''}`;
   }
   return '';
