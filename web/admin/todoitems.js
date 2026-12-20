@@ -149,9 +149,7 @@ function askReasonLine(title) {
  */
 function payWarn(x) {
   const slip = x.read && !x.read.error ? slipNote(x.read, x) : '';
-  // 2.39.0: "2 warnings: see Payment history" is a line of this same box, so the card stays one screen.
-  const i = (S.todo.payments || []).indexOf(x), hist = i >= 0 ? histPointer(histCount(x), i) : '';
-  const lines = (slip ? [esc(slip)] : []).concat(hist ? [hist] : []).concat((x.doubles || []).map((d) => `Possible double of <b>${esc(d.no)}</b> (${R(d.amount)}, ${d.by === 'the member' ? 'the member' : esc(d.by)}${d.status === 'confirmed' ? ', confirmed' : ''}).${d.file ? ` <button class="link inl" type="button" data-file="${esc(d.file)}">Open its proof</button>` : ''}`));
+  const lines = (slip ? [esc(slip)] : []).concat((x.doubles || []).map((d) => `Possible double of <b>${esc(d.no)}</b> (${R(d.amount)}, ${d.by === 'the member' ? 'the member' : esc(d.by)}${d.status === 'confirmed' ? ', confirmed' : ''}).${d.file ? ` <button class="link inl" type="button" data-file="${esc(d.file)}">Open its proof</button>` : ''}`));
   return lines.length ? `<div class="msg warn dbl">${lines.join('<br>')}</div>` : ''; // one box: the card must stay under 700px
 }
 /** "How much is the slip?": the amount the member typed is not what the slip shows. A full admin sets it right (adminFixAmount). */
@@ -192,7 +190,7 @@ export function payCard(x, i) {
   // screen tall), Claude's reading or the page's reading of the slip is under it, and Reject and Slide to confirm sit at the bottom
   // of the screen for one thumb (.pact). The actions and every two-admin step in Details are the same as before.
   return `<div class="card pay" data-i="${i}"><div class="pmain"><h2 style="margin-top:0">${esc(x.member)} · ${R(x.amount)}</h2>
-    <p class="muted pwho">${esc(x.bp)}${x.method ? ' · ' + esc(methodLabel(x.method)) : ''}</p>
+    <p class="muted pwho">${esc(x.bp)}${x.method ? ' · ' + esc(methodLabel(x.method)) : ''}<span id="pwh${i}">${histPointer(histCount(x), i)}</span></p>
     ${proof}
     <div id="pl${i}">${slipLineHtml(x)}</div>
     ${heldNow(x) ? `<p class="msg warn stop">Held: it may be the same money as ${esc(heldNow(x).join(', '))}. Decide on the Doubles page first.</p>` : ''}
@@ -262,7 +260,7 @@ export function paintHist(x) {
   const i = (S.todo.payments || []).indexOf(x); if (i < 0) return;
   const h = (S.hist || {})[x.no];
   const box = $('phb' + i); if (box && h && h.data) box.innerHTML = historyHtml(h.data, i);
-  const pw = $('pw' + i); if (pw) pw.innerHTML = payWarn(x);
+  paintPointer(x, i);
   paintWarnChips();
 }
 /** The warning badges on the closed fold-outs (and the laptop list), from what is known now. */
@@ -288,8 +286,10 @@ export async function loadPayWarns() {
     for (const x of list) { const h = (S.hist || {})[x.no]; if (h && h.data && !h.data.error) S.payWarn[x.no] = (h.data.warnings || []).length; }
   } catch (e) { countsAt = 0; return; }
   paintWarnChips();
-  list.forEach((x, i) => { const pw = $('pw' + i); if (pw) pw.innerHTML = payWarn(x); });
+  list.forEach((x, i) => paintPointer(x, i));
 }
+/** "⚠ 2 warnings" on the card, after the BP number (goes to Payment history): on that line, so the card stays one screen. */
+function paintPointer(x, i) { const el = $('pwh' + i); if (el) el.innerHTML = histPointer(histCount(x), i); }
 /**
  * "Robot, read this": the slip goes first in Claude's list for the next robot run (adminRobotAsk). One press per payment: the
  * button becomes "Waiting for the robot (asked by …, at …)". Nothing is read here and no AI service is called.

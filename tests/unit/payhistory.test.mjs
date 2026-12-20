@@ -195,7 +195,7 @@ test('the closed fold-out: P number, BP number, amount, paid date and the badges
   assert.match(foldSummary(x, {}), /robotasked" hidden/);
   assert.strictEqual(warnChip(0), '');
   assert.strictEqual(histPointer(0, 1), '');
-  assert.match(histPointer(2, 1), /data-histgo="1">2 warnings: see Payment history/);
+  assert.match(histPointer(2, 1), /data-histgo="1" aria-label="2 warnings: see Payment history">⚠ 2 warnings</);
   const h = { warnings: [{ kind: 'amount', text: 'R150 confirmed, paid 3 days before (P-0760)' }], payments: [{ no: 'P-0760', paidOn: '2026-12-07', amount: 150, status: 'confirmed', paid: ['L-0010', 'REG'], credit: 75 }],
     morePayments: 4, credit: 75, credits: [{ amount: -75, reason: 'Used for L-0010', at: '2026-12-08T08:00:00Z' }], moreCredits: 0, owes: [], owesTotal: 0 };
   const html = historyHtml(h, 3);

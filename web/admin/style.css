@@ -565,7 +565,7 @@ ul.phl .pha{margin-left:auto;white-space:nowrap}
 ul.phl .in{color:var(--ok)}ul.phl .out{color:var(--bad)}
 ul.phl small{color:var(--muted);font-size:var(--fs-small)}
 .phist .btn.sm{margin-top:var(--s2)}
-.card.pay .msg.dbl .phgo{min-height:32px;padding:4px 0}
+.card.pay .pwho .phgo{min-height:0;padding:2px 0;color:var(--warn);font-weight:600}
 .robotok{margin:4px 0;color:var(--ok);font-weight:600;font-size:var(--fs-small)}
 .robotwait{margin:4px 0}
 .phist .phrobot:empty{display:none}
