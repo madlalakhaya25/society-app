@@ -32,7 +32,8 @@
 // "Read today's slips" (2.8.0, robot suggestions; the routine is in .claude/skills/bank-statement-check/SKILL.md):
 //   node tools/money/robot.mjs queue [folder]
 //       what still needs reading: proofs of payments waiting for a check, death certificates of open support requests and open
-//       pairs on the Doubles page. Prints it as JSON and saves each picture in the folder (default ./robot-queue, kept out of
+//       pairs on the Doubles page. 2.39.0: slips an admin asked for with "Robot, read this" come first, with "asked": { by, at };
+//       read those first (sending the read with suggest clears the ask). Prints it as JSON and saves each picture in the folder (default ./robot-queue, kept out of
 //       git), named by its payment or request number (P-0101.jpg, C-0003.pdf). The pictures hold members' details: delete the
 //       folder when done, and never put it in the repository.
 //   node tools/money/robot.mjs suggest suggestions.json
@@ -179,7 +180,8 @@ async function queue(dir = 'robot-queue') {
     out.pairs.push({ ...x, a: await side(x.a), b: await side(x.b) });
   }
   console.log(JSON.stringify(out, null, 2));
-  console.error(`${out.payments.length} proofs, ${out.requests.length} certificates, ${out.letters.length} bank letters, ${out.pairs.length} pairs. ${done.size} file(s) in ${dir}/ (delete the folder when done).` +
+  const asked = out.payments.filter((p) => p.asked).length;
+  console.error(`${out.payments.length} proofs${asked ? ` (${asked} asked for by an admin: read those first)` : ''}, ${out.requests.length} certificates, ${out.letters.length} bank letters, ${out.pairs.length} pairs. ${done.size} file(s) in ${dir}/ (delete the folder when done).` +
     (q.more && (q.more.payments || q.more.requests || q.more.letters || q.more.pairs) ? ' More are waiting: run queue again after sending these.' : ''));
 }
 

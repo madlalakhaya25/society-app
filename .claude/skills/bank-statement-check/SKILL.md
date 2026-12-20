@@ -125,6 +125,9 @@ There is no AI inside the app: you are the reader. Suggestions only: you never c
    check, death certificates of open support requests, open pairs in Possible doubles in To do) and saves each picture there, named by
    its number (P-0101.jpg, C-0003.pdf). Use a folder in the scratchpad; never the repository (`robot-queue/` is git-ignored as a
    safety net). The links in the app last 10 minutes, so run queue again if a download failed.
+   2.39.0: slips an admin asked for with **Robot, read this** on the payment card come first and carry `asked: { by, at }`.
+   Read those first. Sending your read with `suggest` (step 3) clears the ask, so the admin's card shows "Claude read: …" instead
+   of "Waiting for the robot". Each ask is cleared only by a read; a payment decided before you read it simply leaves the list.
 2. Look at each picture yourself. Write down only what is printed on it; leave out a field you cannot read clearly and say why
    in `notes`. Confidence: `high` only when every field is sharp and unambiguous.
    - Payment proof: `amount` (number), `date` (YYYY-MM-DD), `reference` (as printed, up to 60 characters), `payer` (up to 60).

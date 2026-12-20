@@ -3,7 +3,8 @@
 // (tools/money/robot.mjs queue / suggest / note). There is no AI service inside the app: the robot session itself looks at each
 // picture and sends back what it read.
 //   adminRobotQueue        what still needs reading: proofs of payments waiting for a check, death certificates of open support
-//                          requests, and open pairs on the Doubles page, with 10-minute links to the files
+//                          requests, and open pairs on the Doubles page, with 10-minute links to the files. 2.39.0: slips an admin
+//                          asked for with "Robot, read this" (payments.robotAsk, adminhistory.js) come first, marked asked
 //   adminRobotSuggest      what it read from one proof or certificate, kept as robotRead on that record
 //   adminRobotDoubleNote   its note on one pair of possible doubles, kept as robotNote on doubleChecks/<pair>
 //   adminRobotSuggestUndo  (2.22.0) a CONFIRMED payment that is a copy of another confirmed payment (the same bank line recorded
@@ -24,6 +25,7 @@ import { idKey } from './adminmembers.js';
 import { openDoubles } from './admindoubles.js';
 import { cleanSuggest, cleanConfidence, cleanNotes, cleanNote, pairOf, refFacts, cleanUndo, copyBlock } from './robotread.js';
 import { payerNote } from './adminpayers.js';
+import { robotQueueOrder, afterRead } from './payhistory.js';
 
 /** At most this many of each kind in one queue (the robot asks again when it has done them). */
 export const QUEUE_MAX = 40;
@@ -62,10 +64,12 @@ export const adminRobotQueue = onCall(async (req) => {
   const reqs = live.filter((r) => OPEN_REQUEST.includes(r.status));
   const byAge = (x, y) => (rules.toMs(x.receivedAt) || 0) - (rules.toMs(y.receivedAt) || 0);
 
-  const payTodo = waiting.filter((p) => p.file && !p.robotRead).sort(byAge);
+  // 2.39.0: the slips an admin asked for with "Robot, read this" (robotAsk) come first, oldest ask first, then the oldest payment.
+  const payTodo = robotQueueOrder(waiting.filter((p) => p.file && !p.robotRead));
   const payments = await Promise.all(payTodo.slice(0, QUEUE_MAX).map(async (p) => ({
     no: p.no, bp: p.bp, amount: Number(p.amount), paidOn: p.paidOn || '', receivedAt: iso(p.receivedAt), items: p.items || [], method: p.method || '',
-    held: !!p.held, proofRead: phoneRead(p.proofRead), proofs: [{ url: await link(p.file), ext: ext(p.file) }],
+    held: !!p.held, ...(p.robotAsk ? { asked: { by: p.robotAsk.by || '', at: iso(p.robotAsk.at) } } : {}),
+    proofRead: phoneRead(p.proofRead), proofs: [{ url: await link(p.file), ext: ext(p.file) }],
   })));
 
   const reqTodo = reqs.filter((r) => r.file && !r.robotRead).sort(byAge);
@@ -104,7 +108,8 @@ export const adminRobotQueue = onCall(async (req) => {
     pair: x.key, kinds: x.kinds || [], stops: x.stops || [], needsBankLine: !!x.line, sameFile: !!x.sameFile, a: await side(x.a.no), b: await side(x.b.no),
   })));
 
-  await log(sid, admin, 'Robot queue', `${payments.length} proofs, ${requests.length} certificates, ${letters.length} bank letters, ${pairs.length} pairs to look at (links to the files)`);
+  const asked = payments.filter((p) => p.asked).length;
+  await log(sid, admin, 'Robot queue', `${payments.length} proofs${asked ? ` (${asked} asked for by an admin)` : ''}, ${requests.length} certificates, ${letters.length} bank letters, ${pairs.length} pairs to look at (links to the files)`);
   return {
     payments, requests, letters, pairs,
     more: { payments: Math.max(0, payTodo.length - QUEUE_MAX), requests: Math.max(0, reqTodo.length - QUEUE_MAX), letters: Math.max(0, letterTodo.length - QUEUE_MAX), pairs: Math.max(0, pairTodo.length - QUEUE_MAX) },
@@ -149,7 +154,8 @@ export const adminRobotSuggest = onCall(async (req) => {
     // A certificate: the name check (2.17.0) on what was read, kept for the admins; names that do not match put the request on a
     // name hold (it stays pending and can never be approved as it is) with a "Phone the family" item in To do.
     const check = isPay ? null : rules.robotNameCheck(d, robotRead);
-    tx.update(ref, { robotRead, ...(check ? { nameCheck: { ...check.nameCheck, at: new Date() } } : {}),
+    // 2.39.0: a read of a slip an admin asked for clears the ask (it is kept on the read as asked { by, at }).
+    tx.update(ref, { ...(isPay ? afterRead(d, robotRead) : { robotRead }), ...(check ? { nameCheck: { ...check.nameCheck, at: new Date() } } : {}),
       ...(check && check.hold ? { nameHold: check.hold, phoneOpen: true, phoneFamily: { kind: 'hold', at: new Date() } } : {}) });
     if (check && check.hold) log(sid, { name: rules.NAME_CHECK_BY, email: '' }, 'Support request on a name hold', `${no} ${d.bp}: ${check.hold.why}`, tx);
     return { again: !!d.robotRead, check };

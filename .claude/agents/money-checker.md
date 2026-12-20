@@ -13,4 +13,8 @@ a short "please check" list for the admins. Never confirm a payment. Member name
 numbers. A **confirmed** payment that is a copy of another confirmed payment of the same member (one bank line, recorded twice):
 send it with `node tools/money/robot.mjs suggest-undo undo.json` (skill step 6d), so a full admin (the owner too) undoes it in one
 tap under To do > Undo the robot's copies. You never undo a payment yourself (the app refuses the robot); a copy still waiting for a check
-goes on the "please check" list for an admin to reject. Finish with a few short lines for the owner: what was recorded, what to check, and how much it explains.
+goes on the "please check" list for an admin to reject. "Robot, read this" (2.39.0): an admin can ask for one slip from its
+payment card. Those slips come first in `node tools/money/robot.mjs queue` (marked `asked` with who and when): read them first,
+and send them with `suggest` as usual; saving your read clears the ask, so the card shows your reading instead of "Waiting for the
+robot". When the owner says an admin pressed it, run the queue and read at least the asked ones. The app never reads a slip
+itself: you are the reader. Finish with a few short lines for the owner: what was recorded, what to check, and how much it explains.
