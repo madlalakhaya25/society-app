@@ -24,6 +24,7 @@ import { callsView } from './calls.js';
 import { payoutPanel, letterBox } from './payouts.js';
 import { dblCard, DBL_INTRO, sameMoney, undoWarnFor, rejectText } from './doubles.js';
 import { runCheckBtn } from './usedline.js';
+import { historyHtml, robotAskHtml, robotMatchHtml, histPointer, warnChip } from './payhist.js';
 
 /* ---------- possible doubles: two payments that may be the same money ---------- */
 // The pair's card is built in doubles.js (no page access, so the unit tests check it); the actions on it are here.
@@ -148,7 +149,9 @@ function askReasonLine(title) {
  */
 function payWarn(x) {
   const slip = x.read && !x.read.error ? slipNote(x.read, x) : '';
-  const lines = (slip ? [esc(slip)] : []).concat((x.doubles || []).map((d) => `Possible double of <b>${esc(d.no)}</b> (${R(d.amount)}, ${d.by === 'the member' ? 'the member' : esc(d.by)}${d.status === 'confirmed' ? ', confirmed' : ''}).${d.file ? ` <button class="link inl" type="button" data-file="${esc(d.file)}">Open its proof</button>` : ''}`));
+  // 2.39.0: "2 warnings: see Payment history" is a line of this same box, so the card stays one screen.
+  const i = (S.todo.payments || []).indexOf(x), hist = i >= 0 ? histPointer(histCount(x), i) : '';
+  const lines = (slip ? [esc(slip)] : []).concat(hist ? [hist] : []).concat((x.doubles || []).map((d) => `Possible double of <b>${esc(d.no)}</b> (${R(d.amount)}, ${d.by === 'the member' ? 'the member' : esc(d.by)}${d.status === 'confirmed' ? ', confirmed' : ''}).${d.file ? ` <button class="link inl" type="button" data-file="${esc(d.file)}">Open its proof</button>` : ''}`));
   return lines.length ? `<div class="msg warn dbl">${lines.join('<br>')}</div>` : ''; // one box: the card must stay under 700px
 }
 /** "How much is the slip?": the amount the member typed is not what the slip shows. A full admin sets it right (adminFixAmount). */
@@ -219,7 +222,88 @@ function slipLineHtml(x) {
 function robotPayHtml(x) {
   const rr = x.robotRead; if (!rr) return '';
   const diffs = robotPayDiffs(rr, x);
-  return `<p class="muted robotread">${esc(robotPayLine(rr))}${rr.notes ? '. ' + esc(rr.notes) : ''}</p>${diffs.map((d) => `<p class="msg err robotdiff">${esc(d)}</p>`).join('')}`;
+  return `<p class="muted robotread">${esc(robotPayLine(rr))}${rr.notes ? '. ' + esc(rr.notes) : ''}</p>${diffs.map((d) => `<p class="msg err robotdiff">${esc(d)}</p>`).join('')}${robotMatchHtml(rr, diffs)}${rr.asked ? `<p class="muted pgrey">Asked by ${esc(rr.asked.by || 'an admin')} with Robot, read this.</p>` : ''}`;
+}
+/* ---------- 2.39.0: the payment's history and "Robot, read this" (payhist.js draws them; the server works them out) ---------- */
+/** How many warnings this payment has: from its history once read, else from the count for the closed fold-outs, else unknown. */
+export function histCount(x) {
+  const h = x && (S.hist || {})[x.no];
+  if (h && h.data && !h.data.error) return (h.data.warnings || []).length;
+  return x ? (S.payWarn || {})[x.no] : undefined;
+}
+/**
+ * The Payment history section, under the payment card in its fold-out (and under the card on a laptop): what was read already
+ * (kept while To do is open), or a line until it is read. Outside the card, so the card itself stays one screen (2.35.0).
+ */
+export function histSection(x, i) {
+  const h = (S.hist || {})[x.no];
+  return `<section class="phist" id="ph${i}" aria-label="Payment history of ${esc(x.no)}"><h3>Payment history</h3><div class="phrobot" id="rb${i}">${robotAskHtml(x, i, full())}</div><div id="phb${i}" aria-live="polite">${h ? historyHtml(h.data, i) : '<p class="muted">Loading the history…</p>'}</div></section>`;
+}
+const HIST_MS = 2 * 60e3;
+/**
+ * Read one payment's history (adminPayHistory), only when its fold-out is open (or it is the one shown on a laptop). Kept for 2
+ * minutes, so drawing the list again does not read it again; all: "Show all"; force: "Try again".
+ */
+export async function loadHist(i, { all = false, force = false } = {}) {
+  const x = (S.todo.payments || [])[i]; if (!x) return;
+  S.hist = S.hist || {};
+  const had = S.hist[x.no];
+  if (had && had.data && !force && !had.data.error && (!all || had.all) && Date.now() - had.at < HIST_MS) return paintHist(x);
+  if (had && had.busy) return;
+  S.hist[x.no] = { ...(had || { data: null }), busy: true, at: Date.now() };
+  let data;
+  try { data = await run('adminPayHistory', { no: x.no, ...(all ? { all: true } : {}) }, false); } catch (e) { data = { error: `Could not read the history: ${e.message}` }; }
+  S.hist[x.no] = { data, all, at: Date.now() };
+  if (!data.error) (S.payWarn = S.payWarn || {})[x.no] = (data.warnings || []).length;
+  paintHist(x);
+}
+/** Draw a payment's history, its warning line and its badge on the closed fold-out again (the list may have moved meanwhile). */
+export function paintHist(x) {
+  const i = (S.todo.payments || []).indexOf(x); if (i < 0) return;
+  const h = (S.hist || {})[x.no];
+  const box = $('phb' + i); if (box && h && h.data) box.innerHTML = historyHtml(h.data, i);
+  const pw = $('pw' + i); if (pw) pw.innerHTML = payWarn(x);
+  paintWarnChips();
+}
+/** The warning badges on the closed fold-outs (and the laptop list), from what is known now. */
+export function paintWarnChips() {
+  document.querySelectorAll('[data-wno]').forEach((el) => {
+    const x = (S.todo.payments || []).find((p) => p.no === el.dataset.wno);
+    const html = warnChip(histCount(x)); if (el.innerHTML !== html) el.innerHTML = html;
+  });
+}
+/**
+ * The warning counts of the payments to check, for their closed fold-outs (adminPayHistory with nos), once per list read: one call
+ * for all of them. A failed call only leaves the badges out until a fold-out is opened.
+ */
+let countsAt = 0;
+export async function loadPayWarns() {
+  const list = S.todo.payments || [];
+  const nos = list.map((x) => x.no).filter((n) => !(n in (S.payWarn || {})) || Date.now() - countsAt > HIST_MS);
+  if (!nos.length || !full()) return;
+  countsAt = Date.now();
+  try {
+    const r = await run('adminPayHistory', { nos: nos.slice(0, 60) }, false);
+    S.payWarn = { ...(S.payWarn || {}), ...((r && r.counts) || {}) };
+    for (const x of list) { const h = (S.hist || {})[x.no]; if (h && h.data && !h.data.error) S.payWarn[x.no] = (h.data.warnings || []).length; }
+  } catch (e) { countsAt = 0; return; }
+  paintWarnChips();
+  list.forEach((x, i) => { const pw = $('pw' + i); if (pw) pw.innerHTML = payWarn(x); });
+}
+/**
+ * "Robot, read this": the slip goes first in Claude's list for the next robot run (adminRobotAsk). One press per payment: the
+ * button becomes "Waiting for the robot (asked by …, at …)". Nothing is read here and no AI service is called.
+ */
+export async function robotAsk(i, btn) {
+  const x = (S.todo.payments || [])[i]; if (!x || x.robotAsk || x.robotRead) return;
+  if (btn) { btn.disabled = true; btn.textContent = 'Asking…'; }
+  try {
+    const r = await run('adminRobotAsk', { no: x.no }, false);
+    x.robotAsk = r.robotAsk;
+    toast(`${x.no} is first in the robot's list. Claude reads it at the next robot run.`);
+  } catch (e) { toast(e.message, 'err'); if (btn) { btn.disabled = false; btn.textContent = 'Robot, read this'; } return; }
+  const box = $('rb' + i); if (box) box.innerHTML = robotAskHtml(x, i, full());
+  const f = document.querySelector(`details.payf[data-fold="p:${x.no}"] .robotasked`); if (f) f.hidden = false;
 }
 /**
  * Reject and Slide to confirm, or what stops them: another admin holds the payment (the owner may take it over with a reason),
@@ -361,6 +445,8 @@ export async function readProofFor(i, btn) {
   const w = $('pw' + i); if (w) w.innerHTML = payWarn(x);
   const ln = $('pl' + i); if (ln) ln.innerHTML = slipLineHtml(x); // 2.32.0: the one line at the top of the card
 }
+/** 2.39.0: an element of a payment card that is not inside a closed fold-out (To do > Payments to check on a phone). */
+const shownNow = (el) => !!el && !el.closest('details.payf:not([open])');
 /** Read the proofs on the payment cards by themselves, one at a time, while the cards are showing (no tap needed). */
 let autoReading = false;
 export async function autoReadProofs() {
@@ -368,7 +454,7 @@ export async function autoReadProofs() {
   try {
     for (;;) {
       const list = (S.todo && S.todo.payments) || [];
-      const i = list.findIndex((x, k) => x.file && !x.read && !x.autoTried && $('ro' + k));
+      const i = list.findIndex((x, k) => x.file && !x.read && !x.autoTried && $('ro' + k) && shownNow($('ro' + k)));
       if (i < 0) break;
       list[i].autoTried = true;
       const btn = document.querySelector(`[data-readproof="${i}"]`);
@@ -378,7 +464,8 @@ export async function autoReadProofs() {
 }
 /** Proof-of-payment pictures on the payment cards: fetched a few at a time, tapping one opens the large view. */
 export async function loadThumbs() {
-  const todo = [...document.querySelectorAll('[data-thumb]:not([data-done])')];
+  // 2.39.0: only the pictures of open fold-outs (and the laptop's card): a closed payment uses no data until it is opened.
+  const todo = [...document.querySelectorAll('[data-thumb]:not([data-done])')].filter(shownNow);
   let n = 0;
   const worker = async () => {
     while (n < todo.length) {

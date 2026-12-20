@@ -57,6 +57,8 @@ const ACTIONS = {
   adminRestorePayment: admin.adminRestorePayment,
   // 2.38.0: a one-time repair, a missing "Used for" credit line (a super admin asks, a different full admin approves).
   adminUsedLineRepair: admin.adminUsedLineRepair,
+  // 2.39.0: a payment's fold-out in Payments to check (the member's history and warnings) and "Robot, read this".
+  adminPayHistory: admin.adminPayHistory, adminRobotAsk: admin.adminRobotAsk,
   // 2.31.0: a second full admin approves risky fixes (fixes.js); the nightly money check; the payout capped at money seen in the bank.
   adminFixDecide, adminMoneyCheck, adminPayoutBanked: payout.adminPayoutBanked, adminPayoutBankedAsk: payout.adminPayoutBankedAsk,
   adminSendList: messages.adminSendList, adminSendInvite: messages.adminSendInvite, adminMarkSent: messages.adminMarkSent,

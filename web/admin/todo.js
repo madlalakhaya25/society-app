@@ -4,7 +4,9 @@
 import { esc, R, first, nameCase, fmtWhen } from './format.js';
 import { S, full, $, sp } from './state.js';
 import { view, back, busy, loadTodo, loadExtras, toast, empty, run, paintNavBadge, loading, roster } from './shell.js';
-import { dblList, loadThumbs, autoReadProofs, payCard, codeCard, creditCard, cellCard, fixCard, reqCard, doneReqCard, phoneCard, askSure, addThanks, checkingNow, appCard, checkingMarks, closeLightbox, claimFor, releaseClaim, claimNow, paintClaims, beating, beatStart, beatStop, confirmBlocked } from './todoitems.js';
+import { dblList, loadThumbs, autoReadProofs, payCard, codeCard, creditCard, cellCard, fixCard, reqCard, doneReqCard, phoneCard, askSure, addThanks, checkingNow, appCard, checkingMarks, closeLightbox, claimFor, releaseClaim, claimNow, paintClaims, beating, beatStart, beatStop, confirmBlocked, heldNow, loadHist, loadPayWarns, histCount, histSection } from './todoitems.js';
+import { foldSummary, warnChip } from './payhist.js';
+import { robotPayDiffs } from './robotread.js';
 import { guardHtml, wireGuard, reloadSociety, sameHtml, onwardHtml, listedHtml, twiceHtml, certsNote } from './alerts.js';
 import { todoRows, waitingCount, nextList, TODO_ROWS, requestGroups, todoTab, partsOf, needsSecond, isOther, mainRows, otherRows } from './adminnav.js';
 import { db, collection, query, where, orderBy, limit, getDocs } from './backend.js';
@@ -184,9 +186,33 @@ export function renderTodo() {
   box.classList.toggle('splitmode', S.tab === 'payments' && wide());
   const onBank = S.tab === 'payments' ? seenToConfirm() : [];
   const bankBar = onBank.length ? `<div class="card onbankbar"><p><b>${onBank.length} ${onBank.length === 1 ? 'payment is' : 'payments are'} in the bank</b>: seen on the statement in the bank statement check.</p><button class="btn" type="button" id="seen-go">Confirm the ${onBank.length} on the statement</button></div>` : '';
-  if (S.tab === 'payments' && wide()) { box.innerHTML = bankBar + paySplit(list); seenWire(); loadThumbs(); autoReadProofs(); return; }
-  box.innerHTML = bankBar + list.map((x, i) => (S.tab === 'payments' ? payCard(x, i) : codeCard(x, i))).join('');
-  if (S.tab === 'payments') { seenWire(); loadThumbs(); autoReadProofs(); }
+  if (S.tab === 'payments' && wide()) { box.innerHTML = bankBar + paySplit(list); seenWire(); loadThumbs(); autoReadProofs(); loadHist(S.sel); loadPayWarns(); return; }
+  box.innerHTML = bankBar + list.map((x, i) => (S.tab === 'payments' ? payFold(x, i) : codeCard(x, i))).join('');
+  if (S.tab === 'payments') { seenWire(); wirePayFolds(box); loadThumbs(); autoReadProofs(); loadPayWarns(); }
+}
+/**
+ * 2.39.0 (the owner, 20 December 2026): on a phone each payment to check is its own fold-out, in the style of Support requests.
+ * Closed: the P number, BP number, amount and paid date, with the badges (warnings, held, in the bank, another admin checking,
+ * Claude asked or differs). Open: the payment card as before (2.35.0: the slip first, Reject and Slide to confirm at the bottom),
+ * then the member's Payment history (outside the card, so the card stays one screen). The oldest one is open at first; what the admin opens or closes is remembered (foldsNow).
+ * A closed one loads no picture, no reading and no history.
+ */
+function payFold(x, i) {
+  const k = 'p:' + x.no;
+  return `<details class="acc payf" data-fold="${esc(k)}" data-pi="${i}"${isOpen(k, i === 0) ? ' open' : ''}>${foldSummary(x, payBadges(x))}${payCard(x, i)}${histSection(x, i)}</details>`;
+}
+/** The badges on a closed payment, from what the card would show inside. */
+function payBadges(x) {
+  return { warn: histCount(x), held: !!heldNow(x), bank: !!x.seenOnStatement, checking: checkingNow(x) ? claimNow(x).chip : '', robotAsked: !!(x.robotAsk && !x.robotRead),
+    robotDiffers: !!(x.robotRead && robotPayDiffs(x.robotRead, x).length), payer: !!(x.payerCheck && x.payerCheck.warn) };
+}
+/** Remember each payment fold-out, and read its picture, slip and history when it opens. */
+function wirePayFolds(box) {
+  wireFolds(box);
+  box.querySelectorAll('details.payf').forEach((d) => {
+    if (d.open) loadHist(Number(d.dataset.pi));
+    d.addEventListener('toggle', () => { if (!d.open) return; loadThumbs(); autoReadProofs(); loadHist(Number(d.dataset.pi)); });
+  });
 }
 /** Payments to check > Payments recorded twice (2.32.0: was its own row, "Undo the robot's copies"), under the payments. */
 function paintCopies(post) {
@@ -331,9 +357,9 @@ function paySplit(list) {
   S.sel = Math.max(0, Math.min(S.sel, list.length - 1));
   const x = list[S.sel];
   claimPay(x);
-  const row = (p, i) => `<button type="button" class="srow${i === S.sel ? ' on' : ''}" data-sel="${i}" aria-current="${i === S.sel}"><b>${esc(p.no)} · ${R(p.amount)}</b><span class="muted">${esc(p.bp)} · ${esc(p.member)}</span>${p.seenOnStatement ? '<span class="chip ok">In the bank</span>' : ''}${checkingNow(p) ? `<span class="chip warn" data-chk="${esc(p.no)}">${esc(claimNow(p).chip)}</span>` : ''}</button>`;
+  const row = (p, i) => `<button type="button" class="srow${i === S.sel ? ' on' : ''}" data-sel="${i}" aria-current="${i === S.sel}"><b>${esc(p.no)} · ${R(p.amount)}</b><span class="muted">${esc(p.bp)} · ${esc(p.member)}</span><span data-wno="${esc(p.no)}">${warnChip(histCount(p))}</span>${p.seenOnStatement ? '<span class="chip ok">In the bank</span>' : ''}${checkingNow(p) ? `<span class="chip warn" data-chk="${esc(p.no)}">${esc(claimNow(p).chip)}</span>` : ''}</button>`;
   return `<div class="split"><div class="slist" aria-label="Payments to check">${list.map(row).join('')}</div>
-    <div class="sdetail">${payCard(x, S.sel)}<p class="muted keys">Keys: <kbd>C</kbd> confirm · <kbd>R</kbd> reject · <kbd>Z</kbd> undo · <kbd aria-label="Up arrow">${icon('up')}</kbd> <kbd aria-label="Down arrow">${icon('down')}</kbd> another payment</p></div></div>`;
+    <div class="sdetail">${payCard(x, S.sel)}${histSection(x, S.sel)}<p class="muted keys">Keys: <kbd>C</kbd> confirm · <kbd>R</kbd> reject · <kbd>Z</kbd> undo · <kbd aria-label="Up arrow">${icon('up')}</kbd> <kbd aria-label="Down arrow">${icon('down')}</kbd> another payment</p></div></div>`;
 }
 /**
  * One admin, one decision (2.6.0): showing a payment on the right claims it (the server refuses everyone else's Confirm or Reject

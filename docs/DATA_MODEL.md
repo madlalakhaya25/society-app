@@ -231,10 +231,16 @@ git. With no hash set, robot access is off. The local test stack (only) accepts 
   file links, and facts about pairs with BP numbers only (no names, cellphones or ID numbers). `adminRobotSuggest` and
   `adminRobotDoubleNote` keep what it read (below). They never change a status, amount, items, hold or anything an admin typed,
   and a note never decides a pair. Members never see `robotRead` (`reads.js`).
+- Payments to check fold out (2.39.0, `adminhistory.js`, full admins only, never Claude): `adminPayHistory` reads one payment's
+  member history for its fold-out (payments newest first, credit history, credit now, what they owe) and its warnings
+  (`payhistory.payWarnings`: the same amount within 7 days of the paid date, the same slip, credit of the same amount added by hand
+  within 7 days, a bank line also tied to another payment; rejected payments never count), or with `nos` only how many warnings each
+  has. Numbers, dates, amounts and statuses only. Nothing is saved, and a warning never stops a confirm.
 
 | Field | Type | Meaning |
 |---|---|---|
-| payments.robotRead | map | What Claude read from the proof: `{ amount?, date?, reference?, payer?, confidence: 'high' \| 'medium' \| 'low', notes, at, robot, by }`. Only for a payment waiting for a check, with a proof. The card shows it and marks in red an amount or BP reference that differs from what was captured. |
+| payments.robotRead | map | What Claude read from the proof: `{ amount?, date?, reference?, payer?, confidence: 'high' \| 'medium' \| 'low', notes, at, robot, by }`. Only for a payment waiting for a check, with a proof. The card shows it and marks in red an amount or BP reference that differs from what was captured. 2.39.0: `asked { by, at }` when an admin had asked for it with Robot, read this (the ask it answered). |
+| payments.robotAsk | map or null | 2.39.0: "Robot, read this" (`adminRobotAsk`, any full admin, never Claude): `{ by, byEmail, at }`. Only on a payment waiting for a check, with a slip, not read by Claude yet; once per payment. `adminRobotQueue` lists these slips first (oldest ask first, with `asked { by, at }`); saving Claude's read sets it to null and keeps it as `robotRead.asked`. Nothing else on the payment changes, and the app never calls an AI service: Claude reads it when the owner runs the robot. Members never read it (`reads.js`). |
 | requests.holdClash | map or null | 2.23.0: `{ lines, at, by? }`, the hold lines (`rules.holdStops`) found when the death was reported, at approval (`by: 'approval'`) or by the rebuild (`by: 'rebuild'`). Admins only (not in `memberRequestView`); a hard stop the server checks again at approval, cleared there when it no longer applies. |
 | requests.holds | array | 2.23.0: the member's holds when reported (`rules.holdsShown`), for the request card. |
 | requests.robotRead | map | What Claude read from the death certificate: `{ names?, surname?, certNo?, dateOfDeath?, idLast4?, idHash?, idOnMember?, confidence, notes, at, robot, by }`. The full ID number is never kept: since 2.29.0 `idPep` is a hash with the vault pepper, the same as `requests.idPep` when approving, so the form can say whether the first approval's ID is the one read (an ID typed on the form is compared by its last 4 digits); reads from before 2.29.0 have `idHash`, SHA-256 of `<sid>\|<ID>`; `idOnMember` (`same` \| `different`) when the deceased is a main member with an ID on file. Open requests only (pending, disputed). |

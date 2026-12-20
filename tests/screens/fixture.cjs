@@ -186,6 +186,15 @@ const actions = {
     deaths: [{ id: 'L-0007', collected: 600, limit: 15000, paidBy: 8, short: 0, daysLeft: 1 }], onHold: 12, newHolds: 2, waiting: { n: 3, oldestHours: 30 }, flags: { opened: 1, closed: 2 }, reminders: 9,
     admins: [{ name: 'Owner', d7: { decided: 9, medianMinutes: 42, takeovers: 0, reminders: 4 }, d30: { decided: 31, medianMinutes: 55, takeovers: 1, reminders: 12 } }, { name: 'Admin Two', d7: { decided: 6, medianMinutes: 130, takeovers: 1, reminders: 5 }, d30: { decided: 20, medianMinutes: 95, takeovers: 2, reminders: 9 } }],
     text: '*This week (19 to 25 Nov)*\nMoney in: R1 275 (15 payments)\nL-0007: R600 of R15 000, 8 paid, 1 day left\nOn hold: 12 (2 new)\nPayments waiting: 3' },
+  // 2.39.0: a payment's fold-out (lib/adminhistory.js): the warning counts, and one payment's history (made-up numbers only).
+  adminPayHistory: (d) => (Array.isArray(d.nos) ? { counts: Object.fromEntries(d.nos.map((n, i) => [n, i === 0 ? 2 : 0])) } : { no: d.no, bp: 'BP-0101',
+    warnings: d.no === 'P-0452' ? [{ kind: 'amount', no: 'P-0440', text: 'R150 confirmed, paid 3 days before (P-0440)' }, { kind: 'credit', text: 'R150 credit added by hand 1 day after ("Advance payment")' }] : [],
+    payments: [{ no: d.no, paidOn: '2026-11-25', receivedAt: '2026-11-25T09:12:00Z', amount: 150, status: 'waiting', paid: ['L-0007'], credit: 75, here: true },
+      { no: 'P-0440', paidOn: '2026-11-22', receivedAt: '2026-11-22T10:00:00Z', amount: 150, status: 'confirmed', paid: ['L-0006'], credit: 75 },
+      { no: 'P-0401', paidOn: '2026-11-02', receivedAt: '2026-11-02T10:00:00Z', amount: 65, status: 'rejected', paid: ['REG'], credit: 0 }],
+    morePayments: d.all ? 0 : 3, credit: 75, credits: [{ amount: 75, reason: 'Paid R75 in advance (more than due on P-0440)', at: '2026-11-22T10:05:00Z' }, { amount: -75, reason: 'Used for L-0007', at: '2026-11-24T08:00:00Z' }],
+    moreCredits: 0, owes: [{ no: 'L-0007', amount: 75 }], owesTotal: 75 }),
+  adminRobotAsk: (d) => ({ ok: true, no: d.no, robotAsk: { by: 'Owner', at: '2026-11-25T12:00:00Z' } }),
   adminIdeas: { items: [] },
   adminPopiaStats: { version: '2026-11-20', rulesVersion: '2026-11-27', accepted: 214, rulesAccepted: 220, active: 337, waiting: 0, admins: [{ name: 'Owner', ok: true, when: Date.now() }, { name: 'Helper', ok: false }], missing: [{ bp: 'BP-0104', name: 'Jabu Nkosi', cell: '0721234563', privacy: true, rules: false }, { bp: 'BP-0105', name: 'Thandi Zulu', cell: '0721234564', privacy: false, rules: false }] },
 };

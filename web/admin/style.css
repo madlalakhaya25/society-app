@@ -512,15 +512,15 @@ details.acc.grp{margin:var(--s4) 0 0}
 details.acc.grp>summary{min-height:48px;padding:0 var(--s1);border-bottom:2px solid var(--line);font-size:var(--fs-big);font-weight:800;color:var(--navy)}
 details.acc.grp>summary .accn{color:var(--muted);font-weight:700}
 details.acc.grp>.accnote{margin:var(--s2) var(--s1) 0}
-details.acc.req{margin:var(--s2) 0 0;background:var(--card);border:1px solid var(--card-line);border-radius:var(--r-m);box-shadow:var(--shadow)}
-details.acc.req>summary{min-height:60px;padding:var(--s3) var(--s4);border-radius:var(--r-m)}
-details.acc.req[open]>summary{border-bottom:1px solid var(--line);border-radius:var(--r-m) var(--r-m) 0 0}
-details.acc.req>summary .srq{display:flex;flex-direction:column;gap:var(--s1);flex:1;min-width:0}
-details.acc.req>summary .srqh{font-size:var(--fs-body);overflow-wrap:anywhere}
-details.acc.req>summary .srqs{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2);font-size:var(--fs-small);font-weight:600;color:var(--muted)}
-details.acc.req>summary .srqs .pill{margin:0}
+details.acc.req,details.acc.payf{margin:var(--s2) 0 0;background:var(--card);border:1px solid var(--card-line);border-radius:var(--r-m);box-shadow:var(--shadow)}
+details.acc.req>summary,details.acc.payf>summary{min-height:60px;padding:var(--s3) var(--s4);border-radius:var(--r-m)}
+details.acc.req[open]>summary,details.acc.payf[open]>summary{border-bottom:1px solid var(--line);border-radius:var(--r-m) var(--r-m) 0 0}
+details.acc.req>summary .srq,details.acc.payf>summary .srq{display:flex;flex-direction:column;gap:var(--s1);flex:1;min-width:0}
+details.acc.req>summary .srqh,details.acc.payf>summary .srqh{font-size:var(--fs-body);overflow-wrap:anywhere}
+details.acc.req>summary .srqs,details.acc.payf>summary .srqs{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2);font-size:var(--fs-small);font-weight:600;color:var(--muted)}
+details.acc.req>summary .srqs .pill,details.acc.payf>summary .srqs .pill{margin:0}
 /* The full card inside an open row: no second box, and no second heading (the row above says the same). */
-details.acc.req>.card{margin:0;border:0;box-shadow:none;background:transparent}
+details.acc.req>.card,details.acc.payf>.card{margin:0;border:0;box-shadow:none;background:transparent}
 details.acc.req>.card>h2:first-child{display:none}
 .fold-t{display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:0}.fold-t>h2{margin:0}
 /* 2.35.0, To do layout A (the owner's choice of 19 Dec 2026): one "Next thing to do" card, a short "Also waiting" list under it, and
@@ -548,3 +548,26 @@ details.acc.req>.card>h2:first-child{display:none}
   .card.pay .pmain>.pthumb{flex:1 1 auto;height:auto;min-height:200px}
   .card.pay .pact{margin-top:auto;padding-top:4px}
 }
+/* 2.39.0, payments to check fold out (the owner, 20 Dec 2026): each payment is a row like a support request (the rules above), and
+   its card keeps the 2.35.0 layout inside; the member's Payment history is under the buttons, with its warnings at the top. */
+.chip[hidden]{display:none}
+.phist{margin:0;padding:var(--s3) var(--s4) var(--s4);border-top:1px solid var(--line)}
+.sdetail .phist{margin-top:var(--s3);padding:var(--s3) var(--s4);border:1px solid var(--card-line);border-radius:var(--r-m);background:var(--card)}
+.phist h3{margin:0 0 var(--s2);font-size:var(--fs-big);color:var(--navy)}
+.phist h4{margin:var(--s3) 0 var(--s1);font-size:var(--fs-body);color:var(--navy)}
+.phist .phw p{margin:0 0 4px}.phist .phw p:last-child{margin:0}
+.phist .phnow{margin:var(--s2) 0;line-height:1.5}
+ul.phl{list-style:none;margin:0;padding:0}
+ul.phl li{display:flex;flex-direction:column;gap:2px;padding:var(--s2) 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+ul.phl li.here{margin:0 calc(-1 * var(--s2));padding:var(--s2);border-radius:var(--r-s);background:var(--soft)}
+ul.phl .phr{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2)}
+ul.phl .pha{margin-left:auto;white-space:nowrap}
+ul.phl .in{color:var(--ok)}ul.phl .out{color:var(--bad)}
+ul.phl small{color:var(--muted);font-size:var(--fs-small)}
+.phist .btn.sm{margin-top:var(--s2)}
+.card.pay .msg.dbl .phgo{min-height:32px;padding:4px 0}
+.robotok{margin:4px 0;color:var(--ok);font-weight:600;font-size:var(--fs-small)}
+.robotwait{margin:4px 0}
+.phist .phrobot:empty{display:none}
+.phist .phrobot{margin:0 0 var(--s3)}
+.phist .phrobot .robotask{margin:0;width:auto;padding-inline:var(--s4)}

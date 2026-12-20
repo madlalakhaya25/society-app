@@ -115,8 +115,9 @@ function hideForMember(p, data) {
   // 2.29.0: nor the admins' pending or recent changes, or who approves payouts (noEmails then takes out any email left).
   if (p.length === 2) { const { owners, migrators, waitSet, rulesSet, pendingChange, recentChange, payoutApprovers, ...rest } = data; return rest; }
   // robotUndo (2.22.0): Claude's undo suggestion, admins only. payerCheck (2.26.0): what the payer register says, admins only.
+  // robotAsk (2.39.0): which admin asked Claude to read the slip, admins only.
   // 2.29.0: recordedBy holds the admin's email: the member page only needs to know an admin recorded it.
-  if (p[2] === 'payments') { const { robotRead, robotUndo, payerCheck, ...rest } = data; return { ...rest, ...(rest.recordedBy ? { recordedBy: true } : {}) }; }
+  if (p[2] === 'payments') { const { robotRead, robotUndo, payerCheck, robotAsk, ...rest } = data; return { ...rest, ...(rest.recordedBy ? { recordedBy: true } : {}) }; }
   // 2.21.0: a baby moved from another member's list keeps where it came from (movedFrom) for the admins; members see the dates, never
   // the other member's BP number or entry. 2.21.1: nor who verified the day a person was asked for, or the proof.
   if (p[2] === 'members' && p.length === 4) {
