@@ -37,7 +37,8 @@ async function load() {
 
 /** The page: the money check line, then each group with something in it, then All clear. */
 function paint(o) {
-  const groups = groupsOf(o), clear = o.clear || [];
+  // 2.42.1: clearNotes, lines also clear (bank lines already in the ledger as one other money entry), shown under the titles.
+  const groups = groupsOf(o), clear = [...(o.clear || []), ...(o.clearNotes || [])];
   const note = S.fmNote ? `<div class="card"><p class="msg ok">${esc(S.fmNote)}</p>${runCheckBtn()}</div>` : '';
   S.fmNote = '';
   const head = `<div class="card"><p>${esc(checkLine(o.check))}${o.check && o.check.at ? ` <span class="muted">Last run ${esc(fmtWhen(o.check.at))}.</span>` : ''}</p><button class="btn alt" type="button" data-go="nightcheck">Open the money check</button></div>`;

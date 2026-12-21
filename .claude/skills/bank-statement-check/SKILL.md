@@ -218,7 +218,9 @@ When the nightly check "The ledger matches the last bank statement" is apart, li
 - **Society costs** (`cost`, one line each, for example transfers for printing, a venue, airtime) and the **bank charges** of a
   month (`charges`: the fee column and the fee lines of that month, summed).
 1. Check the other money already in the ledger (Money > Ledger, or `owed`/reads) so nothing is booked twice: a cost of the same
-   amount within 3 days of the line is shown "by hand", never booked twice.
+   amount within 3 days of the line is shown "by hand", never booked twice. Since 2.42.1, lines that together add up exactly to
+   one other money entry within 3 days (several transfers an admin recorded as one, like M-0004 and M-0005) are already in the
+   ledger: the server refuses them ("Already in the ledger as M-… (R…, n bank lines)"). Leave them out of rows.json.
 2. Write rows.json in the scratchpad (format at the top of `tools/money/robot.mjs`): each line exactly as the statement shows it
    (date, in, out, fee, balance after), the amount exactly the line's (charges: exactly the sum), and a reason in numbers and plain
    words only (never a name). Try `node tools/money/robot.mjs book-out rows.json --dry-run` first, then without `--dry-run`. The

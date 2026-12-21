@@ -161,6 +161,7 @@ export const CHECKS = [
   {
     id: 'statement', title: 'The ledger matches the last bank statement (within R50)', needs: ['ledger', 'statements'],
     // 2.41.0: with the saved money-out lines (bankOut) it also says how many are booked, and which are not yet in the ledger.
+    // 2.42.1: lines that together make up one other money entry (booked by hand as one) count as already recorded, and are named.
     run: (d) => {
       const s = [...d.statements].filter((x) => x && x.from && x.to && x.opening != null && x.closing != null).sort((a, b) => (a.to < b.to ? 1 : -1))[0];
       if (!s) return { items: [], note: 'No bank statement with its balances saved yet.' };
@@ -168,7 +169,8 @@ export const CHECKS = [
       const bank = c2(Number(s.closing) - Number(s.opening)), gap = c2(bank - net);
       const out = d.bankOut ? outState(d.bankOut, { requests: d.requests || [], others: d.others || [], from: s.from, to: s.to }) : null;
       const openTotal = out ? c2(out.open.reduce((t, p) => t + p.amount, 0)) : 0;
-      const note = `Statement ${s.from} to ${s.to}.${out && out.total ? ` Money out in the bank: ${out.total} saved, ${out.booked} booked, ${out.payout} paid to families, ${out.other} other money already recorded, ${out.open.length} not in the ledger yet.` : ''}`;
+      const note = `Statement ${s.from} to ${s.to}.${out && out.total ? ` Money out in the bank: ${out.total} saved, ${out.booked} booked, ${out.payout} paid to families, ${out.other} other money already recorded, ${out.open.length} not in the ledger yet.` : ''}`
+        + `${out && out.groups.length ? ` Already in the ledger as one entry each: ${out.groups.map((g) => `${g.no} ${R(g.amount)} (${g.lines} bank lines)`).join(', ')}.` : ''}`;
       const items = Math.abs(gap) > STATEMENT_GAP ? [`${s.from} to ${s.to}: the bank went ${bank < 0 ? 'down' : 'up'} ${R(Math.abs(bank))}, the ledger ${net < 0 ? 'down' : 'up'} ${R(Math.abs(net))}: ${R(Math.abs(gap))} apart`] : [];
       if (items.length && out && out.open.length) items.push(`${out.open.length} money-out bank ${out.open.length === 1 ? 'line' : 'lines'} (${R(openTotal)}) not in the ledger yet: Fix the money, Money out`);
       return { items, note };

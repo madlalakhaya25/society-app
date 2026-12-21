@@ -21,12 +21,19 @@
 // once; Claude never checks, asks, drops or approves. A booking that may already be in the ledger (other money of the same amount
 // within 3 days, or a payout of that amount) is by hand, never booked twice. These are the pure rules (tested with made-up data);
 // lib/adminmoneyout.js reads the records, asks and books.
+// 2.42.1: money-out lines that together make up one other money entry (an admin booked several bank lines by hand as one entry in
+// Record other money before 2.41.0, M-0004 and M-0005 in November) are already in the ledger too: inLedger finds them, and they are
+// never booked again, by anyone (one bank line to one entry; the lines add up to the entry exactly, to the cent).
 import * as rules from './rules.js';
 import { lineKey } from './reconcile.js';
 import { EVIDENCE_WORDS } from './bankrepair.js';
 
 const c2 = (n) => Math.round(Number(n || 0) * 100) / 100;
 const R = (n) => `R${c2(n).toFixed(2).replace(/\.00$/, '')}`;
+/** "R11,000", "R1,234.50": rands with a comma between thousands (the words of 2.42.1, as Fix the money writes them). */
+const Rc = (v) => { const x = c2(v), [i, f] = Math.abs(x).toFixed(2).split('.'); return `${x < 0 ? '-' : ''}R${i.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}${f === '00' ? '' : `.${f}`}`; };
+/** Whole cents, so amounts that add up are compared exactly. */
+const cents = (n) => Math.round(Number(n || 0) * 100);
 /** What the second admin approves (fixes.js kind) and what Fix the money calls it. */
 export const KIND = 'bookOut';
 export const LABEL = 'Money out from the bank statement, booked in the ledger';
@@ -205,6 +212,89 @@ export function otherFor(day, amount, others) {
   return (others || []).find((o) => o && o.status === 'confirmed' && o.dir === 'out' && Math.abs(c2(o.amount) - c2(amount)) < 0.005 && o.day && Math.abs(daysApart(o.day, day)) <= NEAR_DAYS) || null;
 }
 
+/** 2.42.1: the most bank lines one other money entry is made of, the most lines looked at for one entry, and the most steps. */
+export const GROUP_MAX = 8;
+export const GROUP_POOL = 24;
+export const GROUP_STEPS = 20000;
+
+/**
+ * 2.42.1: which of these amounts (whole cents, each more than 0) add up to target exactly (pure): the positions of 2 to max of them,
+ * or null. The search is small and always the same: positions in order, the first set found wins (so the lines nearest the entry,
+ * which come first, are used first), and it gives up after `steps` tries, so a big list never slows the app down.
+ */
+export function sumTo(amounts, target, { max = GROUP_MAX, steps = GROUP_STEPS } = {}) {
+  const a = (amounts || []).map(Number);
+  if (!(target > 0) || !a.every((x) => Number.isInteger(x) && x > 0)) return null;
+  let left = steps;
+  const pick = [];
+  const go = (from, sum) => {
+    if (sum === target) return pick.length >= 2;
+    if (pick.length >= max) return false;
+    for (let j = from; j < a.length; j++) {
+      if (--left < 0) return false;
+      if (sum + a[j] > target) continue;
+      pick.push(j);
+      if (go(j + 1, sum + a[j])) return true;
+      pick.pop();
+    }
+    return false;
+  };
+  return go(0, 0) ? pick.slice() : null;
+}
+
+/**
+ * 2.42.1: the money-out lines already in the ledger as other money (pure). lines: bankOut lines; others: other money records;
+ * payouts: payoutsOf(requests). Only a line's money out counts (its fee column is the bank's charge, never part of other money), and
+ * only lines not booked and not a payment to a family.
+ *   1. One line of the same amount as other money out within NEAR_DAYS (otherFor, as in 2.41.0): it may be that money. Such an
+ *      entry is not used for a group.
+ *   2. Then each other entry left (confirmed, money out; oldest first, then by number) takes the first set of 2 to GROUP_MAX lines
+ *      within NEAR_DAYS of its day, not used yet, that add up to it exactly, to the cent (sumTo; the nearest days first, then the
+ *      date and the key). A line belongs to one entry only.
+ * Returns { single: Map(key => other), groups: [{ no, amount, day, keys }] (in that order), byKey: Map(key => group) }.
+ */
+export function inLedger(lines, { others = [], payouts = [] } = {}) {
+  const single = new Map(), used = new Set(), free = [];
+  for (const l of lines || []) {
+    if (!l || !l.key || bookedBy(l, 'out')) continue;
+    const amount = partAmount(l, 'out');
+    if (!(amount > 0) || payoutFor(l, payouts)) continue;
+    const o = otherFor(l.d, amount, others);
+    if (o) { single.set(l.key, o); used.add(o.no); } else free.push(l);
+  }
+  const groups = [], byKey = new Map();
+  const cmp = (x, y) => (x < y ? -1 : x > y ? 1 : 0);
+  const entries = (others || []).filter((o) => o && o.no && o.status === 'confirmed' && o.dir === 'out' && DAY.test(String(o.day || '')) && cents(o.amount) > 0 && !used.has(o.no))
+    .sort((a, b) => cmp(a.day, b.day) || cmp(a.no, b.no));
+  for (const o of entries) {
+    const far = (l) => Math.abs(daysApart(o.day, l.d));
+    const pool = free.filter((l) => !byKey.has(l.key) && far(l) <= NEAR_DAYS)
+      .sort((a, b) => far(a) - far(b) || cmp(a.d, b.d) || cmp(a.key, b.key)).slice(0, GROUP_POOL);
+    const pick = sumTo(pool.map((l) => cents(partAmount(l, 'out'))), cents(o.amount));
+    if (!pick) continue;
+    const g = { no: o.no, amount: c2(o.amount), day: o.day, keys: pick.map((i) => pool[i].key) };
+    groups.push(g);
+    g.keys.forEach((k) => byKey.set(k, g));
+  }
+  return { single, groups, byKey };
+}
+/** "Already in the ledger as M-0004 (R11,000, 4 bank lines)". */
+export const inLedgerWords = (g) => `Already in the ledger as ${g.no} (${Rc(g.amount)}, ${g.keys.length} bank lines)`;
+/**
+ * 2.42.1: why a booking may never be made because a line's money out it names is part of other money already in the ledger (a
+ * group), or ''. lines: Map(key => line) holding at least the booking's lines; known: inLedger(every saved line, …).
+ */
+export function alreadyIn(r, lines, known) {
+  for (const it of (r && r.items) || []) {
+    const line = lines.get(it.key);
+    if (!line) continue;
+    const part = r.kind === 'charges' ? chargePart(it, line) : 'out';
+    const g = part === 'out' ? known.byKey.get(it.key) : null;
+    if (g) return `${inLedgerWords(g)}: bank line ${shortKey(it.key)} (${line.d}, ${Rc(partAmount(line, 'out'))}) is one of them, so it is never booked again`;
+  }
+  return '';
+}
+
 /**
  * An approved support payment not marked paid yet that a money-out line may be (the line is the payment, or the payment plus a bank
  * fee of at most FEE_MAX), or null. Such a line is never booked as a cost: the payment is in the ledger once it is marked paid.
@@ -234,7 +324,7 @@ export const chargePart = (item, line) => (item.part !== 'auto' ? item.part : pa
  * Returns { state: 'ok', parts: [{ key, part, amount }], day (the latest line's date: the ledger entry's day), bp? } or
  * { state: 'hand' | 'gone' | 'wait', why }.
  */
-export function rowCheck(r, { lines = new Map(), requests = new Map(), others = [], payouts = [], entries = new Set() } = {}) {
+export function rowCheck(r, { lines = new Map(), requests = new Map(), others = [], payouts = [], entries = new Set(), known = null } = {}) {
   if (entries.has(entryId(r))) return gone(`${entryId(r)} is in the ledger already: ${r.kind === 'payoutFee' ? 'that part\'s bank fee is booked' : 'this booking was made'}`);
   const parts = [];
   for (const it of r.items || []) {
@@ -249,6 +339,9 @@ export function rowCheck(r, { lines = new Map(), requests = new Map(), others = 
     if (r.kind === 'charges' && String(line.d).slice(0, 7) !== r.month) return hand(`${L} is dated ${line.d}, not in ${r.month}`);
     parts.push({ key: it.key, part, amount, d: line.d });
   }
+  // 2.42.1: a line that is part of other money already in the ledger (several lines booked by hand as one entry) is never booked.
+  const inL = alreadyIn(r, lines, known || inLedger([...lines.values()], { others, payouts }));
+  if (inL) return gone(inL);
   const total = c2(parts.reduce((t, p) => t + p.amount, 0)), day = parts.map((p) => p.d).sort().pop() || '';
   const done = (more = {}) => ok({ parts: parts.map(({ key, part, amount }) => ({ key, part, amount })), day, ...more });
   if (r.kind === 'charges') {
@@ -351,23 +444,30 @@ export function bookEntry(r, c, { by, byEmail, at }) {
 
 /**
  * The money-out lines of a statement, and what each part is now (pure): booked (bankOut.booked), a payout already in the ledger (the
- * part and its fee, marked paid near the line's date), other money already recorded (same amount within 3 days), or open (not in the
- * ledger: Fix the money > Money out). lines: bankOut lines. Returns { open: [{ key, part, d, amount }], booked, payout, other, total }.
+ * part and its fee, marked paid near the line's date), other money already recorded (same amount within 3 days, or, since 2.42.1,
+ * one of the lines that together make up one other money entry: inLedger), or open (not in the ledger: Fix the money > Money out).
+ * lines: bankOut lines. Returns { open: [{ key, part, d, amount }], booked, payout, other, total, groups: [{ no, amount, day, lines }]
+ * (the entries made of several lines, with a line in these dates) }.
  */
 export function outState(lines, { requests = [], others = [], from = '', to = '' } = {}) {
-  const payouts = payoutsOf(requests), out = { open: [], booked: 0, payout: 0, other: 0, total: 0 };
+  const payouts = payoutsOf(requests), out = { open: [], booked: 0, payout: 0, other: 0, total: 0, groups: [] };
+  // Matched on every saved line, so a group is the same whichever statement's dates are counted.
+  const known = inLedger(lines, { others, payouts });
+  const inside = new Set();
   for (const l of lines || []) {
     if (!l || (from && l.d < from) || (to && l.d > to)) continue;
+    inside.add(l.key);
     for (const part of PARTS) {
       const amount = partAmount(l, part);
       if (!(amount > 0)) continue;
       out.total += 1;
       if (bookedBy(l, part)) out.booked += 1;
       else if (part === 'out' && payoutFor(l, payouts)) out.payout += 1;
-      else if (part === 'out' && otherFor(l.d, amount, others)) out.other += 1;
+      else if (part === 'out' && (otherFor(l.d, amount, others) || known.byKey.has(l.key))) out.other += 1;
       else out.open.push({ key: l.key, part, d: l.d, amount });
     }
   }
   out.open.sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : a.key < b.key ? -1 : 1));
+  out.groups = known.groups.filter((g) => g.keys.some((k) => inside.has(k))).map((g) => ({ no: g.no, amount: g.amount, day: g.day, lines: g.keys.length }));
   return out;
 }

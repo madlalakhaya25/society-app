@@ -70,15 +70,27 @@ export function toolLine(id, dry) {
 }
 
 /**
+ * 2.42.1: the money-out lines already in the ledger as one other money entry each (several bank lines an admin booked by hand as one),
+ * in a line for All clear (pure): "Already in the ledger: M-0004 R11,000 (4 bank lines), M-0005 R3,000 (3 bank lines)", or ''.
+ * groups: the Money out check's counts.inLedger ([{ no, amount, lines }]).
+ */
+export function inLedgerLine(groups) {
+  const g = (Array.isArray(groups) ? groups : []).filter((x) => x && x.no && Number(x.lines) >= 2);
+  if (!g.length) return '';
+  const shown = g.slice(0, 10).map((x) => `${x.no} ${R(x.amount)} (${x.lines} bank lines)`);
+  return `Already in the ledger: ${shown.join(', ')}${g.length > 10 ? ` and ${g.length - 10} more` : ''}`;
+}
+
+/**
  * The whole page (pure). dries: { [tool id]: dry run answer | { error } } (only for a super admin; {} otherwise). check: the last
  * nightly money check (stats/moneyCheck) or null. fixes: the fixes waiting (to-check or running). me: the admin's email.
  * Returns { tools: [{ id, group, title, fn, count, ready, line, waiting?, error?, needLines? }] (those with something to fix, an
  * error, or money out when the statement check is apart and no money-out line is saved yet),
- * clear: [titles with nothing to fix], checks: [{ id, group, title, count, items }] (failed nightly checks), check: { at, passed,
+ * clear: [titles with nothing to fix], clearNotes: [lines also shown under All clear (2.42.1: money out already in the ledger)], checks: [{ id, group, title, count, items }] (failed nightly checks), check: { at, passed,
  * failed } | null, waiting: [{ no, kind, group, label, summary, reason, askedBy, at, mine }] }.
  */
 export function overview({ dries = {}, check = null, fixes = [], me = '' } = {}) {
-  const tools = [], clear = [];
+  const tools = [], clear = [], clearNotes = [];
   const checks = ((check && check.checks) || []).filter((c) => c && c.status === 'fail')
     .map((c) => ({ id: c.id, group: CHECK_GROUP[c.id] || 'payments', title: c.title, count: Number(c.count || 0), items: (c.items || []).slice(0, 5) }));
   const statementBad = checks.some((c) => c.id === 'statement');
@@ -86,6 +98,8 @@ export function overview({ dries = {}, check = null, fixes = [], me = '' } = {})
     if (!(id in dries)) continue;
     const d = dries[id] || {};
     if (d.error) { tools.push({ id, group, title, fn, count: 0, ready: 0, line: '', error: String(d.error).slice(0, 200) }); continue; }
+    // 2.42.1: bank lines that together are one other money entry are clear: say which, whatever else Money out has.
+    if (id === 'moneyOut') { const w = inLedgerLine((d.counts || {}).inLedger); if (w) clearNotes.push(w); }
     const t = toolLine(id, d);
     if (t.count || d.waiting) tools.push({ id, group, title, fn, ...t, ...(d.waiting ? { waiting: d.waiting } : {}) });
     // The statement check is apart and no money-out line is saved yet: nothing can be booked before they are.
@@ -97,5 +111,5 @@ export function overview({ dries = {}, check = null, fixes = [], me = '' } = {})
   const waiting = (fixes || []).filter((f) => f && WAITING_KINDS[f.kind] && (f.status === 'to-check' || f.status === 'running'))
     .map((f) => ({ no: f.no, kind: f.kind, group: WAITING_KINDS[f.kind], label: f.label || '', summary: f.summary || '', reason: f.reason || '', askedBy: f.askedBy || '', at: f.at || null, mine: mineOf(f), ...(f.lastTry && f.lastTry.error ? { lastTry: f.lastTry.error } : {}) }))
     .sort((a, b) => (a.no < b.no ? -1 : 1));
-  return { tools, clear, checks, check: check ? { at: check.at || null, passed: check.passed || 0, failed: check.failed || 0, unchecked: check.unchecked || 0 } : null, waiting };
+  return { tools, clear, clearNotes, checks, check: check ? { at: check.at || null, passed: check.passed || 0, failed: check.failed || 0, unchecked: check.unchecked || 0 } : null, waiting };
 }
