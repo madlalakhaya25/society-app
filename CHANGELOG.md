@@ -2,6 +2,13 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.45.0] - 2026-12-21
+
+### Added
+- Full admins can see a boost-planning estimate on **This week**: the outstanding gap for each open contribution and an equal share per fully active member, assuming everyone participates. This is a planning estimate only; it does not collect money, allocate advances or create member credit.
+- The WhatsApp summary no longer includes contribution totals, progress or contributor counts, so it is safe to share with members.
+- No member-facing text changed, so there are no new translations.
+
 ## [2.44.0] - 2026-12-21
 
 ### Added

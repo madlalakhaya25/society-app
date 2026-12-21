@@ -195,12 +195,12 @@ const actions = {
     counts: { open: 4, openTotal: 1192.9, booked: 0, payout: 1, other: 0, lines: 6 } } : { ok: true, waiting: true, no: 'F-0013' }),
   adminUndoPayment: (d) => (d.dryRun ? { ok: true, no: d.no, bp: 'BP-0103', amount: 75, took: 75, credit: 0, owes: ['L-0007'] } : { ok: true, owes: ['L-0007'] }),
   adminWeekly: { text: '*Busizwe Phuthuma admin summary · 25 Nov 2026*\n\nActive members: 335 of 400\nJoined in the last 7 days: 4\nInvites not sent yet: 12\nFamily lists not registered: 40\nRegistration fee paid: 300 of 335\nFamily changes waiting: 3\nSupport requests being worked on: 1\n\nMembers who signed in this week: 30\nSign-in success this week: 77%\nPayments sent by members themselves: 13%\nItems still waiting: 7\n\nPayments to check: 3\nSupport on hold (contribution not paid): 12' },
-  // 2.32.0: This week (lib/week.js adminThisWeek), all made up: counts, contribution numbers and admins' names only.
-  adminThisWeek: { from: '2026-11-19', to: '2026-11-25', moneyIn: 1275, moneyN: 15,
+  // 2.32.0: This week (lib/week.js adminThisWeek), made-up admin-only aggregates and names.
+  adminThisWeek: { from: '2026-11-19', to: '2026-11-25', moneyIn: 1275, moneyN: 15, fullyActive: 300,
     days: ['2026-11-19', '2026-11-20', '2026-11-21', '2026-11-22', '2026-11-23', '2026-11-24', '2026-11-25'].map((day, i) => ({ day, n: i % 3, amount: (i % 3) * 75 + (i === 6 ? 600 : 0) })),
-    deaths: [{ id: 'L-0007', collected: 600, limit: 15000, paidBy: 8, short: 0, daysLeft: 1 }], onHold: 12, newHolds: 2, waiting: { n: 3, oldestHours: 30 }, flags: { opened: 1, closed: 2 }, reminders: 9,
+    deaths: [{ id: 'L-0007', collected: 600, limit: 15000, paidBy: 8, short: 14400, equalShare: 48, daysLeft: 1 }], onHold: 12, newHolds: 2, waiting: { n: 3, oldestHours: 30 }, flags: { opened: 1, closed: 2 }, reminders: 9,
     admins: [{ name: 'Owner', d7: { decided: 9, medianMinutes: 42, takeovers: 0, reminders: 4 }, d30: { decided: 31, medianMinutes: 55, takeovers: 1, reminders: 12 } }, { name: 'Admin Two', d7: { decided: 6, medianMinutes: 130, takeovers: 1, reminders: 5 }, d30: { decided: 20, medianMinutes: 95, takeovers: 2, reminders: 9 } }],
-    text: '*This week (19 to 25 Nov)*\nMoney in: R1 275 (15 payments)\nL-0007: R600 of R15 000, 8 paid, 1 day left\nOn hold: 12 (2 new)\nPayments waiting: 3' },
+    text: '*This week (19 to 25 Nov)*\n15 payments confirmed this week.\nOpen contributions: 1.\nL-0007: 1 day left to pay\nOn hold: 12 (2 new)\nPayments waiting: 3' },
   // 2.39.0: a payment's fold-out (lib/adminhistory.js): the warning counts, and one payment's history (made-up numbers only).
   adminPayHistory: (d) => (Array.isArray(d.nos) ? { counts: Object.fromEntries(d.nos.map((n, i) => [n, i === 0 ? 2 : 0])) } : { no: d.no, bp: 'BP-0101',
     warnings: d.no === 'P-0452' ? [{ kind: 'amount', no: 'P-0440', text: 'R150 confirmed, paid 3 days before (P-0440)' }, { kind: 'credit', text: 'R150 credit added by hand 1 day after ("Advance payment")' }] : [],
