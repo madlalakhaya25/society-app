@@ -2,6 +2,13 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.43.0] - 2026-12-21
+
+### Added
+- Super admins can undo a confirmed payment that paid one or more closed contributions. The server previews the exact ledger, credit and arrears changes. A different full admin must approve it. The closed contribution is removed from the member's paid list and kept as owed again; the payment's share is returned to member credit. The ledger keeps both the original payment entry and a negative undo entry.
+
+- No member-facing text changed, so there are no new translations.
+
 ## [2.42.1] - 2026-12-21
 
 **Money out: bank lines already in the ledger as one entry are no longer shown as missing.** Since 2.41.0, Fix the money > Money out and the nightly check said "7 money-out bank lines (R14000) not in the ledger yet". Those 7 lines were already in the ledger. Before 2.41.0, an admin recorded them by hand (More > Record other money) as two entries: M-0004, R11,000 on 23 Nov (four transfers of R2,500, R2,500, R1,000 and R5,000 that day), and M-0005, R3,000 on 26 Nov (three transfers of R1,000). The app only matched one bank line to one entry of the same amount, so lines that together make up one entry looked unbooked. Someone could have booked them again as costs, and the R14,000 would have been counted twice. Now bank lines whose amounts add up exactly (to the cent) to one confirmed "other" money-out entry within 3 days count as already in the ledger. A bank line belongs to one entry only. One line that matches one entry works as before. Two admins, the log (only ever added to), holds, the 72-hour gap, the R15,000 limit, POPIA and what members see are the same. Nothing in the ledger changes, so no second admin is needed.

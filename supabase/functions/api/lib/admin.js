@@ -31,6 +31,7 @@ export * from './adminholdchain.js';
 export * from './adminbankrepair.js';
 export * from './adminmoneyout.js';
 export * from './adminfixmoney.js';
+export * from './adminclosedundo.js';
 export * from './adminhistory.js';
 export { adminConfirmChange, adminStopChange } from './guard.js';
 export { adminPinLinkSet } from './adminpin.js';

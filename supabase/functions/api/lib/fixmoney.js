@@ -23,7 +23,7 @@ export const TOOLS = Object.freeze([
 /** Which group each nightly money check (nightcheck.js CHECKS) belongs to, so its problems show with the fixes for them. */
 export const CHECK_GROUP = Object.freeze({ ledger: 'out', statement: 'out', bank: 'bank', robotLines: 'bank', credit: 'credit', calls: 'payments', fee: 'payments', collected: 'payments', twoOpen: 'payments' });
 /** The fixes waiting for a second admin that this page shows (and Needs a second admin, as before), with their group. */
-export const WAITING_KINDS = Object.freeze({ bankRepair: 'bank', moveLine: 'bank', undoPayment: 'payments', restorePayment: 'payments', usedLine: 'credit', holdChain: 'holds', bookOut: 'out' });
+export const WAITING_KINDS = Object.freeze({ bankRepair: 'bank', moveLine: 'bank', undoPayment: 'payments', undoClosedPayment: 'payments', restorePayment: 'payments', usedLine: 'credit', holdChain: 'holds', bookOut: 'out' });
 
 const c2 = (n) => Math.round(Number(n || 0) * 100) / 100;
 /** "R10,525.40", "R1,100": rands with a comma between thousands, cents only when there are any. */
