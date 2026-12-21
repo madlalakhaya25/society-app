@@ -74,3 +74,22 @@ test('dry run, ask, the asker refused, then a different full admin approves: boo
   const led = await SU.call('adminLedger', { sid: SID });
   assert.ok(!((led.check && led.check.extra) || []).some((id) => /^bank-/.test(id)), 'booked entries are not extra');
 });
+
+// 2.42.1: two lines that together make up one other money entry booked by hand (Record other money) are already in the ledger.
+test('lines that together are one other money entry: refused as a cost (person and robot) and shown under All clear', async () => {
+  const G = [L('2026-11-23', 600, 0, 8400, 'TRANSFER MADE UP'), L('2026-11-23', 400, 0, 8000, 'TRANSFER MADE UP')];
+  await seed({ [`${S}/others/M-0004`]: { no: 'M-0004', dir: 'out', amount: 1000, day: '2026-11-23', reason: 'Invented costs', status: 'confirmed' } });
+  const s = await R.call('adminSaveOutLines', { sid: SID, lines: G.map(({ d, in: i, out, fee, bal, desc, key }) => ({ d, in: i, out, fee, bal, desc, key })) });
+  assert.deepStrictEqual([s.saved, s.refused], [2, []]);
+  const rows = G.map((l) => ({ kind: 'cost', lineKey: l.key, amount: l.out, reason: 'society cost' }));
+  const r = await R.call('adminBookOutSuggest', { sid: SID, rows });
+  assert.deepStrictEqual([r.saved, r.refused.map((x) => x.i)], [[], [0, 1]]);
+  assert.match(r.refused[0].why, /^Already in the ledger as M-0004 \(R1,000, 2 bank lines\)/);
+  const p = await SU.call('adminBookOutSuggest', { sid: SID, rows: [{ ...rows[0], reason: 'Printing' }] });
+  assert.match(p.refused[0].why, /^Already in the ledger as M-0004/);
+  const dry = await SU.call('adminBookOut', { sid: SID, dryRun: true });
+  assert.deepStrictEqual([dry.counts.open, dry.counts.inLedger], [0, [{ no: 'M-0004', amount: 1000, day: '2026-11-23', lines: 2 }]]);
+  const fm = await SU.call('adminFixMoney', { sid: SID });
+  assert.ok(fm.clear.includes('Money out not in the ledger'));
+  assert.deepStrictEqual(fm.clearNotes, ['Already in the ledger: M-0004 R1,000 (2 bank lines)']);
+});

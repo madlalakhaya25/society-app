@@ -108,6 +108,8 @@
 //       inside a saved statement; a line already saved is left as it is), then the bookings are suggested (outBookings). Nothing is
 //       booked: a super admin checks them in More > Fix the money > Money out and a different full admin approves. You can never
 //       check, drop, ask, approve or book. --dry-run prints the keys and totals and sends nothing.
+//       2.42.1: lines that together add up exactly to one other money entry already in the ledger (such as M-0004, within 3 days) are
+//       refused with why ("Already in the ledger as M-0004 (R11,000, 4 bank lines)"). Never send them again as something else.
 //
 // Other settings (optional): BP_API (default the live api), BP_SID (default busizwe-phuthuma).
 import fs from 'fs';

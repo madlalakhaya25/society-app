@@ -11,6 +11,8 @@
 // be the admin who suggested any of them. Then each booking is made in its own transaction (checked once more): one ledger entry, the
 // line's part marked booked, the booking done, and one log line; one summary line at the end. Payments, members and payouts never
 // change: only the ledger (an entry added) and the saved bank lines (marked booked).
+// 2.42.1: a line that is part of other money already in the ledger (moneyout.js inLedger: several lines that add up to one entry booked
+// by hand) is refused when it is suggested, by a person or by Claude, and never booked (rowCheck: gone), with the entry's number.
 import * as rules from './rules.js';
 import * as ledger from './ledger.js';
 import { onCall, fail, db, HttpsError } from './core.js';
@@ -76,6 +78,16 @@ export const adminBookOutSuggest = onCall(async (req) => {
   const list = Array.isArray(rows) ? rows : [];
   if (!list.length || list.length > mo.MAX_SUGGEST) fail(`Send 1 to ${mo.MAX_SUGGEST} rows.`);
   const saved = [], skipped = [], refused = [];
+  // 2.42.1: what is already in the ledger as other money, read once (every saved line, other money and request).
+  let seen = null;
+  const ledgerNow = async () => {
+    if (!seen) {
+      const [lines, others, requests] = await Promise.all([ledger.allData(col(sid, 'bankOut'), 'key', 'money-out bank lines'),
+        ledger.allData(col(sid, 'others'), 'no', 'other money'), ledger.allData(col(sid, 'requests'), 'no', 'requests')]);
+      seen = { lines: new Map(lines.map((l) => [l.key, l])), known: mo.inLedger(lines, { others, payouts: mo.payoutsOf(requests) }) };
+    }
+    return seen;
+  };
   for (const [i, x] of list.entries()) {
     const c = mo.cleanRow(x, { robot: !!admin.robot });
     if (c.error) { refused.push({ i, why: c.error }); continue; }
@@ -84,6 +96,8 @@ export const adminBookOutSuggest = onCall(async (req) => {
     for (const it of r.items) if (!(await lineRef(sid, it.key).get()).exists) missing.push(mo.shortKey(it.key));
     if (missing.length) { refused.push({ i, id: r.id, why: `bank line ${missing.slice(0, 5).join(', ')}${missing.length > 5 ? ` and ${missing.length - 5} more` : ''} not saved: save the money-out lines first.` }); continue; }
     if (r.kind === 'payoutFee' && !(await db().doc(`${S(sid)}/requests/${r.request}`).get()).exists) { refused.push({ i, id: r.id, why: `${r.request} was not found.` }); continue; }
+    const now = await ledgerNow(), inL = mo.alreadyIn(r, now.lines, now.known);
+    if (inL) { refused.push({ i, id: r.id, why: `${inL}.` }); continue; }
     const ref = rowRef(sid, r.id);
     const was = await db().runTransaction(async (tx) => {
       const cur = await tx.get(ref);
@@ -128,7 +142,9 @@ async function readFacts(sid, { before = 0 } = {}) {
   const open = rows.filter((r) => r && r.id && (!before || (rules.whenMs(r.at) || 0) <= before));
   const ids = [...new Set(open.map(mo.entryId))];
   const there = await Promise.all(ids.map((id) => ledger.ledgerRef(sid, id).get().then((d) => (d.exists ? id : ''))));
-  return { open, lines, requests, others, facts: { lines: new Map(lines.map((l) => [l.key, l])), requests: new Map(requests.map((r) => [r.no, r])), others, payouts: mo.payoutsOf(requests), entries: new Set(there.filter(Boolean)) } };
+  const payouts = mo.payoutsOf(requests);
+  return { open, lines, requests, others, facts: { lines: new Map(lines.map((l) => [l.key, l])), requests: new Map(requests.map((r) => [r.no, r])), others, payouts, entries: new Set(there.filter(Boolean)),
+    known: mo.inLedger(lines, { others, payouts }) } };
 }
 
 /**
@@ -177,7 +193,8 @@ export async function bookOutDry(sid, admin) {
   return { before, plan, take, later,
     dry: { okRows: take.map(shown), hand: plan.hand.map(shown), wait: plan.wait.map(shown), gone: [...plan.gone, ...(await recentlyDropped(sid))].map(shown), later: later.length,
       summary: mo.summaryOf({ ok: take, hand: plan.hand, wait: plan.wait }), waiting: await waitingFix(sid, mo.KIND, KEY), hints,
-      counts: { open: st.open.length, openTotal: ledger.cents(st.open.reduce((t, p) => t + p.amount, 0)), booked: st.booked, payout: st.payout, other: st.other, lines: d.lines.length } } };
+      counts: { open: st.open.length, openTotal: ledger.cents(st.open.reduce((t, p) => t + p.amount, 0)), booked: st.booked, payout: st.payout, other: st.other, lines: d.lines.length,
+        inLedger: st.groups } } };
 }
 
 /**
@@ -237,15 +254,17 @@ async function makeOne(sid, admin, r, at) {
   const refs = r.items.map((i) => lineRef(sid, i.key));
   const reqRef = r.kind === 'payoutFee' ? db().doc(`${S(sid)}/requests/${r.request}`) : null;
   // A cost is checked against other money and every payment to a family (paid, or approved and waiting), read just before.
-  const others = r.kind === 'cost' ? await ledger.allData(col(sid, 'others'), 'no', 'other money') : [];
-  const allReqs = r.kind === 'cost' ? await ledger.allData(col(sid, 'requests'), 'no', 'requests') : [];
+  // 2.42.1: every booking is checked against the lines already in the ledger as other money (inLedger), from every saved line.
+  const [others, allReqs, allLines] = await Promise.all([ledger.allData(col(sid, 'others'), 'no', 'other money'), ledger.allData(col(sid, 'requests'), 'no', 'requests'),
+    ledger.allData(col(sid, 'bankOut'), 'key', 'money-out bank lines')]);
+  const known = mo.inLedger(allLines, { others, payouts: mo.payoutsOf(allReqs) });
   return db().runTransaction(async (tx) => {
     const [s, e, q, ...ls] = await Promise.all([tx.get(ref), tx.get(eRef), reqRef ? tx.get(reqRef) : Promise.resolve(null), ...refs.map((x) => tx.get(x))]);
     if (!s.exists || s.data().status !== 'open') fail(`${r.id} is not open any more.`);
     if (e.exists) fail(`${mo.entryId(r)} is in the ledger already.`);
     const lines = new Map(ls.filter((x) => x.exists).map((x) => [x.data().key, x.data()]));
-    const requests = new Map(q && q.exists ? [[r.request, q.data()]] : allReqs.map((x) => [x.no, x]));
-    const c = mo.rowCheck(s.data(), { lines, requests, others, payouts: mo.payoutsOf([...requests.values()]) });
+    const requests = new Map(q && q.exists ? [[r.request, q.data()]] : r.kind === 'cost' ? allReqs.map((x) => [x.no, x]) : []);
+    const c = mo.rowCheck(s.data(), { lines, requests, others: r.kind === 'cost' ? others : [], payouts: mo.payoutsOf([...requests.values()]), known });
     if (c.state !== 'ok') fail(`${r.id}: ${c.why}.`);
     const entry = mo.bookEntry(s.data(), c, { by: admin.name, byEmail: admin.email, at });
     tx.create(eRef, entry);

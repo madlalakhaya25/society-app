@@ -280,6 +280,10 @@ git. With no hash set, robot access is off. The local test stack (only) accepts 
   approves. A super admin checks them (More > Fix the money > Money out, `adminBookOut` with `dryRun`: OK, by hand, waiting for the
   payout to be marked paid, or gone) and asks for the OK ones at once (fix kind `bookOut`); a different full admin approves, not one
   who suggested a booking in it.
+  2.42.1: lines whose money out adds up exactly (to the cent) to one confirmed other money-out entry (`others`, M-…) within 3 days
+  are already in the ledger (`moneyout.inLedger`, matched when read; one line to one entry; 2 to 8 lines; a bounded search). They
+  are refused when suggested (person or Claude: "Already in the ledger as M-… (R…, n bank lines)"), gone when checked, not counted
+  as open by the nightly statement check, and shown under All clear in Fix the money. Nothing is saved for them.
 - Slips of confirmed payments not seen in the bank (2.40.0, `adminRobotBankQueue`): only the confirmed payments on the nightly
   "Confirmed payments seen in the bank" list right now (`nightcheck.notSeenInBank`, the same rule), with 10-minute links to their
   slips and `proofRead` / `robotRead`. No other confirmed payment's file is given. `adminRobotSuggest` saves `robotRead` on such a

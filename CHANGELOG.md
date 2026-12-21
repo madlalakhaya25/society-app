@@ -2,6 +2,26 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.42.1] - 2026-12-21
+
+**Money out: bank lines already in the ledger as one entry are no longer shown as missing.** Since 2.41.0, Fix the money > Money out and the nightly check said "7 money-out bank lines (R14000) not in the ledger yet". Those 7 lines were already in the ledger. Before 2.41.0, an admin recorded them by hand (More > Record other money) as two entries: M-0004, R11,000 on 23 Nov (four transfers of R2,500, R2,500, R1,000 and R5,000 that day), and M-0005, R3,000 on 26 Nov (three transfers of R1,000). The app only matched one bank line to one entry of the same amount, so lines that together make up one entry looked unbooked. Someone could have booked them again as costs, and the R14,000 would have been counted twice. Now bank lines whose amounts add up exactly (to the cent) to one confirmed "other" money-out entry within 3 days count as already in the ledger. A bank line belongs to one entry only. One line that matches one entry works as before. Two admins, the log (only ever added to), holds, the 72-hour gap, the R15,000 limit, POPIA and what members see are the same. Nothing in the ledger changes, so no second admin is needed.
+
+- No member-facing text changed, so there are no new translations.
+
+### Members
+- Nothing changes for members.
+
+### Admins
+- **More > Fix the money** (super admins): **All clear** has a line that names the entries: "Already in the ledger: M-0004 R11,000 (4 bank lines), M-0005 R3,000 (3 bank lines)". Money out itself is under All clear too when nothing else is left to book. Those lines are no longer under **Not suggested yet**, so there is no **Society cost…** button for them.
+- **Suggesting** such a line as a cost (or its money out as bank charges) is refused, for a super admin and for Claude (`robot.mjs book-out`): "Already in the ledger as M-0004 (R11,000, 4 bank lines): bank line L… (2026-11-23, R2,500) is one of them, so it is never booked again." A booking suggested before this release for one of these lines is shown under **Gone** when checked, and it is never booked. A line's fee column is the bank's charge, not part of the entry, so it can still be booked as bank charges.
+- **The nightly money check** ("The ledger matches the last bank statement") counts these lines as other money already recorded, not as "not in the ledger yet", and its note names the entries ("Already in the ledger as one entry each: M-0004 R11000 (4 bank lines), M-0005 R3000 (3 bank lines)"). The check still compares the bank with the ledger as before.
+- Everything else is the same: real bookings still need a second admin, each part of a bank line is booked once, a payment to a family is in the ledger when it is marked paid, a bank fee is at most R250, and Claude's limits do not change.
+
+### Notes
+- Server: `lib/moneyout.js` (new `inLedger`, `sumTo`, `alreadyIn`, `inLedgerWords`, `GROUP_MAX` 8, `GROUP_POOL` 24, `GROUP_STEPS` 20,000: the lines not booked and not a payout, one line to one entry; single matches first, as in 2.41.0; then each other confirmed money-out entry, oldest first, takes the first set of 2 to 8 lines within 3 days that adds up to it in whole cents, nearest days first; `rowCheck` returns gone for such a line; `outState` counts them as other money and returns `groups`), `lib/adminmoneyout.js` (`adminBookOutSuggest` refuses them; the check and each booking read every saved line; the check's counts have `inLedger`), `lib/nightcheck.js` (the note), `lib/fixmoney.js` (`inLedgerLine`, `overview` returns `clearNotes`).
+- Admin site: `fixmoney.js` (All clear shows `clearNotes`). The admin site's saved copy is renewed (admin v66). The member site changes only its version number. docs/DATA_MODEL.md, the `bank-statement-check` skill and the `robot.mjs` notes updated.
+- Tests: tests/unit/outgroups.test.mjs (new, invented data only: 4 lines that make one entry and 3 lines that make another are matched; a sum off by R1 or by 1 cent is not; lines more than 3 days away, booked, or a payout are not used; one line is never used by two entries; a single line matching one entry works as before; the search is bounded and always the same; a matched line is refused when suggested by a super admin and by Claude, gone at the check and never booked; the nightly statement check does not count it; Fix the money's All clear line); tests/int/moneyout.test.mjs (two lines that make one entry: refused for the robot and a super admin, and the All clear line).
+
 ## [2.42.0] - 2026-12-21
 
 **Paying a family: 2 of the approvers are enough** (the owner, 21 December 2026: "pay out to families can be two admins", any 2 of the 3). Before, every approver on the list had to approve a payment to a family, so one admin who was away held the family up. Now a payout in one go, each part and the release of the held amount can be paid once **any 2 different approvers** on the list have approved that exact version. With only 2 on the list, both still approve.
