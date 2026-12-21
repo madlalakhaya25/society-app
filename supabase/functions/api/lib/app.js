@@ -63,6 +63,10 @@ const ACTIONS = {
   // read-only queue of the slips of confirmed payments not seen in the bank.
   adminBankRepairSuggest: admin.adminBankRepairSuggest, adminBankRepair: admin.adminBankRepair, adminBankRepairDrop: admin.adminBankRepairDrop,
   adminRobotBankQueue: admin.adminRobotBankQueue,
+  // 2.41.0: money out from the bank statement booked in the ledger (the lines are saved, Claude or a super admin suggests, a super
+  // admin checks and asks, a different full admin approves), and Fix the money (every repair's check on one page).
+  adminSaveOutLines: admin.adminSaveOutLines, adminBookOutSuggest: admin.adminBookOutSuggest, adminBookOutDrop: admin.adminBookOutDrop, adminBookOut: admin.adminBookOut,
+  adminFixMoney: admin.adminFixMoney,
   // 2.39.0: a payment's fold-out in Payments to check (the member's history and warnings) and "Robot, read this".
   adminPayHistory: admin.adminPayHistory, adminRobotAsk: admin.adminRobotAsk,
   // 2.31.0: a second full admin approves risky fixes (fixes.js); the nightly money check; the payout capped at money seen in the bank.

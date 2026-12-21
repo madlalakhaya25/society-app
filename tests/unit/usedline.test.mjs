@@ -196,3 +196,53 @@ test('the repair is a second-admin fix on both sites', () => {
   assert.deepStrictEqual(used.repairLine({ bp: 'BP-0001', id: 'L-0001', amount: 75, at: OPENED.getTime(), dated: 'opened' }, { by: 'A', approvedBy: 'B', at: CREDIT_AT }),
     { amount: -75, reason: 'Used for L-0001', by: 'The app', at: OPENED, repair: used.REPAIR, repairedBy: 'A', approvedBy: 'B', repairedAt: CREDIT_AT, approx: true });
 });
+
+// 2.41.0: a contribution paid from credit with no "Used for" line, then put back to unpaid by an admin's correction that gave the
+// credit back, and later paid by a payment. The credit is right; the history is the R75 too high. One line is added before the
+// correction (just after the credit it came from); the credit does not change. A made-up member, BP-0106.
+const PUT_BACK_AT = t('2026-12-01T09:23:48Z'), SOURCE_AT = t('2026-11-29T09:03:12Z');
+const putBack = () => member('BP-0106', { credit: 105, calls: { 'L-0001': 'paid' }, creditLog: [
+  { amount: 80, reason: 'Advance payments', by: 'Admin B', at: t('2026-11-28T08:00:00Z') },
+  { amount: 75, reason: 'Paid 1 contribution in advance (P-0711)', ref: 'P-0711', at: SOURCE_AT },
+  { amount: -80, reason: 'Correction: the R80 added as credit on 28 Nov is not on the bank statement', by: 'Admin B', at: t('2026-12-01T09:20:00Z') },
+  { amount: 75, reason: 'Correction: L-0001 put back to unpaid; it had been paid from credit that came from P-0711', by: 'Admin B', at: PUT_BACK_AT },
+  { amount: -45, reason: 'Correction: P-0711 proof shows R30, not the R75 recorded', by: 'Admin B', at: t('2026-12-01T09:30:00Z') },
+  { amount: 75, reason: 'Paid 1 contribution in advance (P-0712)', ref: 'P-0712', at: t('2026-12-16T08:00:00Z') }] });
+
+test('put back to unpaid by a correction, with no "Used for" line: one line, dated just after the credit came in; never guessed', () => {
+  const calls = { 'L-0001': { id: 'L-0001', amount: 75, openedAt: OPENED }, 'L-0002': { id: 'L-0002', amount: 75, openedAt: t('2026-12-10T08:00:00Z') } };
+  const x = putBack();
+  assert.deepStrictEqual(used.putBackGaps(x.creditLog), [{ id: 'L-0001', amount: 75, at: PUT_BACK_AT.getTime(), from: 'P-0711' }]);
+  assert.deepStrictEqual(used.memberPlan(x, calls, 75), { fix: [{ bp: 'BP-0106', id: 'L-0001', amount: 75, at: SOURCE_AT.getTime() + 1000, dated: 'source', putBack: true }], refuse: [] });
+  // When credit ended a hold for it, that time; else when the contribution opened; else a minute before the correction.
+  const held = { ...x, holds: [{ callId: 'L-0001', since: OPENED, until: CREDIT_AT, endedBy: 'credit' }] };
+  assert.deepStrictEqual(used.memberPlan(held, calls, 75).fix.map((f) => f.dated), ['credit']);
+  const noSource = { ...x, creditLog: x.creditLog.map((e) => (e.ref === 'P-0711' ? { ...e, ref: 'P-0799', reason: 'Paid 1 contribution in advance (P-0799)' } : e)) };
+  assert.deepStrictEqual(used.memberPlan(noSource, calls, 75).fix.map((f) => [f.dated, f.at]), [['opened', OPENED.getTime()]]);
+  assert.deepStrictEqual(used.memberPlan(noSource, { 'L-0001': { id: 'L-0001', amount: 75 } }, 75).fix.map((f) => [f.dated, f.at]), [['before', PUT_BACK_AT.getTime() - 60e3]]);
+  // Its "Used for" line is there already: nothing to do (the history adds up).
+  const fixed = { ...x, creditLog: [...x.creditLog, { amount: -75, reason: 'Used for L-0001', by: 'The app', at: new Date(SOURCE_AT.getTime() + 1000) }] };
+  assert.deepStrictEqual(used.memberPlan(fixed, calls, 75), { fix: [], refuse: [] });
+  // Not guessed: two contributions put back, or a gap that is not the amount put back.
+  const two = { ...x, credit: 30, creditLog: [...x.creditLog, { amount: 75, reason: 'Correction: L-0002 put back to unpaid; it had been paid from credit that came from P-0712', at: t('2026-12-17T08:00:00Z') }] };
+  assert.deepStrictEqual(used.memberPlan(two, calls, 75).refuse.map((r) => r.id), ['L-0001', 'L-0002']);
+  assert.match(used.memberPlan({ ...x, credit: 85 }, calls, 75).refuse[0].why, /R95 apart, not the R75 put back for L-0001: check by hand/);
+  // The line it adds: dated before the correction, marked as such.
+  assert.deepStrictEqual((({ amount, reason, approx, putBack: pb }) => ({ amount, reason, approx, pb }))(used.repairLine(used.memberPlan(x, calls, 75).fix[0])), { amount: -75, reason: 'Used for L-0001', approx: true, pb: true });
+});
+
+test('put back, end to end: checked, approved by a different full admin; the credit and the money check agree, credit unchanged', async () => {
+  for (const p of Object.keys(docs)) if (p.startsWith(`${S}/members/`) || p.startsWith(`${S}/payments/`) || p.startsWith(`${S}/ledger/`)) delete docs[p];
+  docs[`${S}/members/BP-0106`] = putBack();
+  const dry = await adminUsedLineRepair(as(OWNER, { dryRun: true }));
+  assert.deepStrictEqual(dry.fix.map((f) => [f.bp, f.id, f.dated, f.putBack]), [['BP-0106', 'L-0001', 'source', true]]);
+  const asked = await adminUsedLineRepair(as(OWNER, { reason: 'Money check: BP-0106 history R75 too high' }));
+  const r = (await adminFixDecide(as(C, { no: asked.no, decision: 'confirmed' }))).result;
+  assert.deepStrictEqual(r.added.map((x) => [x.bp, x.id]), [['BP-0106', 'L-0001']]);
+  const mem = credits.withFullCredit([m('BP-0106')], Object.entries(docs).filter(([p]) => p.startsWith(`${S}/credits/`)).map(([, d]) => d))[0];
+  assert.strictEqual(mem.credit, 105, 'the credit does not change');
+  assert.strictEqual(mem.creditLog.reduce((s, e) => s + e.amount, 0), 105, 'the history adds up now');
+  const data = { society: docs[S], payments: [], members: [mem], ledger: [], requests: [], calls: Object.entries(docs).filter(([p]) => p.startsWith(`${S}/calls/`)).map(([, d]) => d), others: [], deposits: [], statementLines: [], statements: [] };
+  assert.deepStrictEqual(moneyChecks(data).checks.find((c) => c.id === 'credit').items, []);
+  assert.match(logs().map((l) => l.details).join(' | '), /it had been put back to unpaid by a correction/);
+});

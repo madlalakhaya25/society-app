@@ -204,10 +204,29 @@ as credit an admin added by hand (many were added as credit by hand before the p
 2. Write rows.json in the scratchpad (format at the top of `tools/money/robot.mjs`), with `evidence` in numbers and plain words
    only (dates, amounts, ref numbers, line keys; never a name, up to 160 characters), then
    `node tools/money/robot.mjs repair-suggest rows.json`. Up to 50 a call; a row already sent is left as it is.
-3. Nothing changes. Tell the owner: "N bank line repairs are ready in More > Repair tools > Advanced, Bank lines: move and undo
-   (checked again)". A super admin checks them again there (each row OK, by hand with why, or gone), asks for all OK rows with
-   one reason, and a **different** full admin approves in More > Other tasks > Needs a second admin. If the records changed
-   meanwhile, approving changes nothing. You can never apply, approve, move, undo or drop a row.
+3. Nothing changes. Tell the owner: "N bank line repairs are ready in More > Fix the money > Bank lines". A super admin taps
+   Check there (each row OK, by hand with why, or gone), sends all OK rows for approval with one reason, and a **different** full
+   admin approves (in Fix the money, or More > Other tasks > Needs a second admin). If the records changed meanwhile, approving
+   changes nothing. You can never apply, approve, move, undo or drop a row.
+
+## 6g. Money out not in the ledger: book it (robot key only, 2.41.0)
+When the nightly check "The ledger matches the last bank statement" is apart, list the statement's money-out lines and what each is:
+- A **payment to a family** (a support payout, or a part of one): never book it as a cost. It is in the ledger when an admin marks
+  it paid (Money > Families to pay). If the bank sent more than the family received (for example R15,050 for R15,000, or R9,200 for
+  R9,150 to a helper "via" an admin), the difference is the **bank fee on that payout** (`payoutFee`, at most R250): it can be
+  booked only once that part is marked paid; until then it shows as waiting. Ask the owner what a large line is if you are not sure.
+- **Society costs** (`cost`, one line each, for example transfers for printing, a venue, airtime) and the **bank charges** of a
+  month (`charges`: the fee column and the fee lines of that month, summed).
+1. Check the other money already in the ledger (Money > Ledger, or `owed`/reads) so nothing is booked twice: a cost of the same
+   amount within 3 days of the line is shown "by hand", never booked twice.
+2. Write rows.json in the scratchpad (format at the top of `tools/money/robot.mjs`): each line exactly as the statement shows it
+   (date, in, out, fee, balance after), the amount exactly the line's (charges: exactly the sum), and a reason in numbers and plain
+   words only (never a name). Try `node tools/money/robot.mjs book-out rows.json --dry-run` first, then without `--dry-run`. The
+   statement must be saved first (Save this check), or the lines are refused.
+3. Nothing is booked. Tell the owner: "N money-out bookings (R…) are ready in More > Fix the money > Money out". A super admin
+   taps Check, sends the OK ones for approval with one reason, and a **different** full admin approves, one who did not suggest
+   them (you count as the super admin you work for). Then run the money check again: say how far apart it still is, and why
+   (for example a payout marked paid after the statement's last day counts in the next statement).
 
 ## 7. Telling the owner and the admins
 - Owner: a few short lines. How many recorded (payment numbers), how many to check, how much money that is, and the honest

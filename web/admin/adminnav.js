@@ -33,7 +33,9 @@ export function moved(v, who = {}, tab = '') {
   if (v === 'nightcheck' && !full) return { v: 'todo' }; // 2.31.0: the nightly money check is for full admins
   if (v === 'othertasks' && !full) return { v: 'more' }; // 2.35.0: Other tasks (both its groups are for full admins)
   if (v === 'todo' && tab) return { v: 'todo', ...todoTab(tab, full) };
-  if (['quick', 'reconcile', 'ledger', 'add', 'tools', 'helpcell', 'payers'].includes(v) && !full) return { v: v === 'add' ? 'find' : ['tools', 'helpcell', 'payers'].includes(v) ? 'more' : 'todo' }; // money and repair screens are for full admins (2.26.0: Payers too)
+  // 2.41.0: Repair tools is Fix the money now; the old name (links, Back) opens it.
+  if (v === 'tools') v = 'fixmoney';
+  if (['quick', 'reconcile', 'ledger', 'add', 'fixmoney', 'helpcell', 'payers'].includes(v) && !full) return { v: v === 'add' ? 'find' : ['fixmoney', 'helpcell', 'payers'].includes(v) ? 'more' : 'todo' }; // money and repair screens are for full admins (2.26.0: Payers too)
   return { v };
 }
 
@@ -41,7 +43,7 @@ export function moved(v, who = {}, tab = '') {
 export const NAV_GROUP = {
   todo: 'todo', nightcheck: 'todo', find: 'find', add: 'find', member: 'find',
   calls: 'calls', quick: 'calls', reconcile: 'calls', ledger: 'calls', topay: 'calls',
-  more: 'more', othertasks: 'more', how: 'more', log: 'more', thisweek: 'more', payers: 'more', pin: 'more', look: 'more', notice: 'more', helpcell: 'more', society: 'more', admins: 'more', popiastats: 'more', tools: 'more',
+  more: 'more', othertasks: 'more', how: 'more', log: 'more', thisweek: 'more', payers: 'more', pin: 'more', look: 'more', notice: 'more', helpcell: 'more', society: 'more', admins: 'more', popiastats: 'more', fixmoney: 'more',
 };
 
 /**
@@ -92,9 +94,9 @@ export const TODO_PARTS = [
  * 2.34.0 (the owner's trim of 19 Dec 2026): the fixes that still need a different full admin, the same list as the server's
  * (supabase/functions/api/lib/fixes.js TWO_ADMIN_FIXES; a unit test checks): undoing a confirmed payment, paying a family more than
  * the bank has shown, moving a bank line, the day a person was asked for and the start of the waiting period; 2.37.0: and restoring a
- * payment undone by mistake as a copy; 2.38.0: and the one-time repair of a missing "Used for" credit line; 2.39.1: and the one-time repair of holds after a restore; 2.40.0: and the bulk bank line repair. A fix of another kind waiting from before 2.34.0 is for any full admin.
+ * payment undone by mistake as a copy; 2.38.0: and the one-time repair of a missing "Used for" credit line; 2.39.1: and the one-time repair of holds after a restore; 2.40.0: and the bulk bank line repair; 2.41.0: and money out from the bank statement booked in the ledger. A fix of another kind waiting from before 2.34.0 is for any full admin.
  */
-export const TWO_ADMIN_FIXES = Object.freeze(['undoPayment', 'overBanked', 'moveLine', 'askedDay', 'waitFrom', 'restorePayment', 'usedLine', 'holdChain', 'bankRepair']);
+export const TWO_ADMIN_FIXES = Object.freeze(['undoPayment', 'overBanked', 'moveLine', 'askedDay', 'waitFrom', 'restorePayment', 'usedLine', 'holdChain', 'bankRepair', 'bookOut']);
 /** A fix still for a different full admin than the one who asked. A fix with no kind is treated as one (the safe side). */
 export const needsSecond = (f) => !f || !f.kind || TWO_ADMIN_FIXES.includes(f.kind);
 /**

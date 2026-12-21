@@ -527,8 +527,9 @@ export function decideCell(i, ok) {
  * approves, the one who asked included. The card shows what it does in numbers (the summary), why, and who asked.
  */
 export function fixCard(x, i) {
-  // 2.38.0: after the missing "Used for" line repair, offer to run the money check now (usedline.js runCheckBtn).
-  if (x.done) return `<div class="card"><h2 style="margin-top:0">${esc(x.no)} · ${esc(x.label || '')}</h2><p class="msg ok">${x.done === 'confirmed' ? 'Approved and done.' : 'Not accepted. Nothing was changed.'}</p>${x.doneNote ? `<p class="muted">${esc(x.doneNote)}</p>` : ''}${x.done === 'confirmed' && (x.kind === 'usedLine' || x.kind === 'bankRepair') ? runCheckBtn() : ''}</div>`;
+  // 2.38.0: after the missing "Used for" line repair, offer to run the money check now (usedline.js runCheckBtn). 2.41.0: and after
+  // money out is booked from the bank statement.
+  if (x.done) return `<div class="card"><h2 style="margin-top:0">${esc(x.no)} · ${esc(x.label || '')}</h2><p class="msg ok">${x.done === 'confirmed' ? 'Approved and done.' : 'Not accepted. Nothing was changed.'}</p>${x.doneNote ? `<p class="muted">${esc(x.doneNote)}</p>` : ''}${x.done === 'confirmed' && ['usedLine', 'bankRepair', 'bookOut'].includes(x.kind) ? runCheckBtn() : ''}</div>`;
   const two = needsSecond(x);
   const mine = two && String(x.askedByEmail || '').toLowerCase() === String(S.me.email || '').toLowerCase();
   const tried = x.lastTry && x.lastTry.error ? `<p class="msg err">Last try by ${esc(x.lastTry.by || 'an admin')}: ${esc(x.lastTry.error)} Nothing was changed. If it cannot be made any more, choose Not accepted.</p>` : '';
@@ -554,14 +555,21 @@ function sendFix(x, ok, note) {
     x.done = ok ? 'confirmed' : 'rejected'; x.doneNote = ok ? fixDoneNote(r && r.result) : ''; toast(ok ? 'Approved and done' : 'Not accepted'); renderTodo(); updateTitle();
   }, (e) => { toast(e.message, 'err'); loadTodo().then(renderTodo, () => {}); });
 }
-/** What an approved fix answered, in a line (contributions owed again after an undo, what was undone from Claude's copies). */
-function fixDoneNote(r) {
+/**
+ * What an approved fix answered, in a line (contributions owed again after an undo, what was undone from Claude's copies). 2.41.0:
+ * exported for Fix the money, which approves the same fixes.
+ */
+export function fixDoneNote(r) {
   if (!r || typeof r !== 'object') return '';
+  if (Array.isArray(r.booked) && r.total != null) { // 2.41.0: money out booked from the bank statement
+    return `${r.booked.length} ${r.booked.length === 1 ? 'booking' : 'bookings'} in the ledger, ${R(r.total)} in all (${r.booked.map((b) => `${b.entry} ${R(b.amount)}`).join(', ') || 'none'}).`
+      + `${(r.skipped || []).length ? ` Not booked, still open: ${r.skipped.map((x) => x.id).join(', ')}.` : ''} Payments, members and payouts did not change.`;
+  }
   if (Array.isArray(r.done) && Array.isArray(r.failed)) return `${r.done.length} undone${r.failed.length ? `; not undone: ${r.failed.join(', ')}` : ''}.`;
   if (Array.isArray(r.owes)) return r.owes.length ? `Owed again: ${r.owes.join(', ')}.` : 'Nothing is owed again.';
   if (Array.isArray(r.removed)) return `Closed. Kept owing: ${(r.kept || []).length}; marked as left: ${r.removed.length}.`;
   if (Array.isArray(r.added) && Array.isArray(r.skipped)) { // 2.38.0: the missing "Used for" line repair
-    return `${r.added.length} "Used for" ${r.added.length === 1 ? 'line' : 'lines'} added (${r.added.map((a) => `${a.bp} ${a.id}`).join(', ') || 'none'}). Nobody's credit changed.${r.skipped.length ? ` Skipped: ${r.skipped.map((a) => `${a.bp} ${a.id}`).join(', ')}.` : ''}${r.notFixed ? ` ${r.notFixed} not fixed: check by hand (Repair tools shows why).` : ''}`;
+    return `${r.added.length} "Used for" ${r.added.length === 1 ? 'line' : 'lines'} added (${r.added.map((a) => `${a.bp} ${a.id}`).join(', ') || 'none'}). Nobody's credit changed.${r.skipped.length ? ` Skipped: ${r.skipped.map((a) => `${a.bp} ${a.id}`).join(', ')}.` : ''}${r.notFixed ? ` ${r.notFixed} not fixed: check by hand (Fix the money shows why).` : ''}`;
   }
   if (Array.isArray(r.holds) && !r.restored) { // 2.39.1: the holds after a restore checked again
     return `${r.holds.length} ${r.holds.length === 1 ? 'hold' : 'holds'} changed (${r.holds.map((h) => `${h.bp} ${h.callId} ${h.how === 'void' ? 'void' : 'put back'}`).join(', ') || 'none'}). Nobody's money or credit changed.${r.requests ? ` ${r.requests} open support ${r.requests === 1 ? 'request' : 'requests'} checked again.` : ''}`;

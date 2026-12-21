@@ -15,8 +15,18 @@
 // The line is dated when the credit was used, when that is known (a support hold for that contribution that the credit ended:
 // holds[].endedBy 'credit', its until), and otherwise when the contribution opened (marked approx). Nothing else changes:
 // member.credit, member.calls, payments and the money ledger stay as they are.
+// 2.41.0, the same repair for a second case (the owner, 21 December 2026, BP-0006): credit paid a contribution and no "Used for" line
+// was written, then an admin gave the credit back with a correction ("Correction: L-0001 put back to unpaid; it had been paid from
+// credit that came from P-0302") and the contribution was later paid by a payment. The contribution is not 'credit' any more, so
+// rule 1 does not hold, but the history is the contribution's amount more than the credit all the same. A member is fixed for it
+// when: the history has such a correction (a positive line, advance.js useBackOf) for one contribution, with fewer "Used for" lines
+// for it than lines giving it back (putBackGaps); that is the only such contribution; the gap is exactly what is missing; and the
+// contribution exists. The line is dated before the correction: when the credit ended a hold for it, else just after the credit
+// line of the payment the correction names (P-…), else when the contribution opened, else a minute before the correction (approx
+// unless the hold says when). The balance never changes.
 import * as rules from './rules.js';
 import { creditUsed } from './nightcheck.js';
+import { useBackOf } from './advance.js';
 
 const c2 = (n) => Math.round(Number(n || 0) * 100) / 100;
 const R = (n) => `R${c2(n)}`;
@@ -30,6 +40,42 @@ export const LABEL = 'Credit used for a contribution, missing from the history';
 export function creditUsedAt(member, id) {
   const ended = ((member && member.holds) || []).filter((h) => h && h.endedBy === 'credit' && (String(h.callId || '') === id || (h.also || []).includes(id)));
   return ended.reduce((t, h) => Math.max(t, rules.whenMs(h.until) || 0), 0);
+}
+
+/**
+ * 2.41.0: contributions whose use of credit was given back by an admin's "put back to unpaid … paid from credit" correction, with
+ * fewer "Used for" lines than lines giving the credit back (pure). history: the whole credit history. Returns [{ id, amount (what is
+ * missing), at (the latest such correction, ms), from (the P number the correction names, or '') }], in contribution order.
+ */
+export function putBackGaps(history) {
+  const uses = {}, backs = {}, corr = {};
+  for (const e of history || []) {
+    const why = String((e && e.reason) || ''), a = c2(e && e.amount);
+    const u = /^Used for (L-\d+)$/.exec(why);
+    if (u && a < 0) uses[u[1]] = c2((uses[u[1]] || 0) - a);
+    const b = useBackOf(why);
+    if (!b || !(a > 0)) continue;
+    backs[b] = c2((backs[b] || 0) + a);
+    if (/put back to unpaid/i.test(why)) {
+      const t = rules.whenMs(e.at) || 0;
+      if (!corr[b] || t >= corr[b].at) corr[b] = { at: t, from: (/\b(P-\d{4,6})\b/.exec(why) || [])[1] || '' };
+    }
+  }
+  return Object.keys(backs).filter((id) => corr[id] && backs[id] - (uses[id] || 0) > 0.009).sort()
+    .map((id) => ({ id, amount: c2(backs[id] - (uses[id] || 0)), at: corr[id].at, from: corr[id].from }));
+}
+
+/** 2.41.0: when the missing line of a put-back contribution goes (before the correction): { at (ms), dated }. */
+function putBackAt(member, history, g, call) {
+  const before = (t) => t > 0 && (!g.at || t < g.at);
+  const held = creditUsedAt(member, g.id);
+  if (before(held)) return { at: held, dated: 'credit' };
+  const src = g.from ? (history || []).filter((e) => e && c2(e.amount) > 0 && (String(e.ref || '') === g.from || String(e.reason || '').includes(`(${g.from})`)))
+    .map((e) => rules.whenMs(e.at) || 0).filter((t) => before(t + 1000)).sort((a, b) => a - b)[0] : 0;
+  if (src) return { at: src + 1000, dated: 'source' };
+  const opened = rules.whenMs(call && call.openedAt) || 0;
+  if (before(opened)) return { at: opened, dated: 'opened' };
+  return g.at ? { at: g.at - 60e3, dated: 'before' } : { at: 0, dated: '' };
 }
 
 /**
@@ -48,7 +94,23 @@ export function memberPlan(member, calls, levy = 0) {
   const out = { fix: [], refuse: [] };
   const apart = `credit ${R(have)}, its credit history adds up to ${R(sum)}`;
   if (!missing.length) {
-    if (Math.abs(gap) > 0.009) out.refuse.push({ bp, id: '', why: `${apart}, but every contribution paid from credit has its "Used for" line. Something else made the gap (for example a correction): check by hand` });
+    if (Math.abs(gap) <= 0.009) return out;
+    // 2.41.0: a use given back by an admin's correction, with no "Used for" line for it.
+    const pb = putBackGaps(history);
+    if (pb.length > 1) {
+      for (const g of pb) out.refuse.push({ bp, id: g.id, why: `${pb.length} contributions (${pb.map((x) => x.id).join(', ')}) were put back to unpaid with no "Used for" line; one gap of ${R(gap)} cannot tell which is which: check by hand` });
+      return out;
+    }
+    if (pb.length === 1) {
+      const g = pb[0], call = (calls || {})[g.id];
+      if (!call) { out.refuse.push({ bp, id: g.id, why: `${g.id} was put back to unpaid, but there is no contribution ${g.id}: check by hand` }); return out; }
+      if (Math.abs(gap - g.amount) > 0.009) { out.refuse.push({ bp, id: g.id, why: `${apart}: ${R(gap)} apart, not the ${R(g.amount)} put back for ${g.id}: check by hand` }); return out; }
+      const when = putBackAt(m, history, g, call);
+      if (!when.at) { out.refuse.push({ bp, id: g.id, why: `the time of the correction for ${g.id} is not known: check by hand` }); return out; }
+      out.fix.push({ bp, id: g.id, amount: g.amount, at: when.at, dated: when.dated, putBack: true });
+      return out;
+    }
+    out.refuse.push({ bp, id: '', why: `${apart}, but every contribution paid from credit has its "Used for" line. Something else made the gap (for example a correction): check by hand` });
     return out;
   }
   if (missing.length > 1) {
@@ -96,7 +158,7 @@ export function usedLinePlan(members, calls, levy = 0, { own = '' } = {}) {
  */
 export function repairLine(f, { by = '', approvedBy = '', at = new Date() } = {}) {
   return { amount: -c2(f.amount), reason: `Used for ${f.id}`, by: 'The app', at: new Date(f.at), repair: REPAIR, repairedBy: String(by || '').slice(0, 80),
-    approvedBy: String(approvedBy || '').slice(0, 80), repairedAt: at, ...(f.dated === 'opened' ? { approx: true } : {}) };
+    approvedBy: String(approvedBy || '').slice(0, 80), repairedAt: at, ...(f.dated && f.dated !== 'credit' ? { approx: true } : {}), ...(f.putBack ? { putBack: true } : {}) };
 }
 
 /** The same fix, for comparing what was asked with what the rules give when it is approved. */
@@ -111,6 +173,7 @@ export function summaryOf(plan) {
   for (const f of plan.fix) (by[`${f.id}|${c2(f.amount)}`] = by[`${f.id}|${c2(f.amount)}`] || []).push(f.bp);
   const groups = Object.entries(by).sort().map(([k, bps]) => { const [id, amt] = k.split('|'); return `${id} (${R(amt)} each): ${bps.join(', ')}`; });
   const left = [...new Set(plan.refuse.map((r) => r.bp))];
-  return `${plan.fix.length} "Used for" ${plan.fix.length === 1 ? 'line' : 'lines'} to add, credit not changed · ${groups.join(' · ') || 'none'}`
+  const back = plan.fix.filter((f) => f.putBack).map((f) => `${f.bp} ${f.id}`);
+  return `${plan.fix.length} "Used for" ${plan.fix.length === 1 ? 'line' : 'lines'} to add, credit not changed · ${groups.join(' · ') || 'none'}${back.length ? ` · put back to unpaid by a correction: ${back.join(', ')}` : ''}`
     + `${left.length ? ` · ${left.length} not fixed, check by hand: ${left.join(', ')}` : ''}`;
 }

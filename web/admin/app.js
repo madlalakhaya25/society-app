@@ -23,7 +23,8 @@ import { notSamePerson, notDuplicate, removeListed, mergeTwice } from './alerts.
 import { moved } from './adminnav.js';
 import { weekView } from './week.js';
 import { payersView } from './payers.js';
-import { toolsView, helpCellView, lookView, deathNoticeView, progressView, thanksView, closeCallView } from './pictures.js';
+import { fixMoneyView } from './fixmoney.js';
+import { helpCellView, lookView, deathNoticeView, progressView, thanksView, closeCallView } from './pictures.js';
 
 // Bigger writing, if this phone chose it (More, Colours and writing; 2.14.0, as on the member site).
 bigWriting();
@@ -124,11 +125,11 @@ function start() { S.navOn = 'todo'; trackView(S.sid, 'a', 'todo'); return todoV
  * 2.35.0: Other tasks (Needs a second admin and Confirm with one tap, off To do) first, with its count.
  */
 const MORE = [
-  ['Tasks', [['othertasks', 'Other tasks', 'fin']]],
+  ['Tasks', [['othertasks', 'Other tasks', 'fin'], ['fixmoney', 'Fix the money', 'fin']]], // 2.41.0: Fix the money (was Repair tools, in Super admin)
   ['Help and records', [['how', 'How-to videos', 'all'], ['log', 'Activity log', 'all']]],
   ['My settings', [['pin', 'Change my PIN', 'all'], ['look', 'Colours and writing', 'all']]],
   ['For members', [['notice', 'Member notice', 'all'], ['helpcell', 'Help number', 'fin']]],
-  ['Super admin', [['admins', 'Admins and PINs', 'owner'], ['popiastats', 'Privacy and rules', 'owner'], ['society', 'Society settings', 'super'], ['thisweek', 'This week', 'fin'], ['tools', 'Repair tools', 'fin']]],
+  ['Super admin', [['admins', 'Admins and PINs', 'owner'], ['popiastats', 'Privacy and rules', 'owner'], ['society', 'Society settings', 'super'], ['thisweek', 'This week', 'fin']]],
 ];
 const mayOpen = (who) => who === 'all' || (who === 'fin' && full()) || (who === 'owner' && S.me.owner) || (who === 'super' && superAdmin());
 export function moreView() {
@@ -137,8 +138,8 @@ export function moreView() {
     : `<button type="button" data-go="${go}">${esc(label)}${go === 'notice' && S.soc.notice ? ' <span class="badge">On</span>' : ''} <span>›</span></button>`);
   const groups = MORE.map(([title, items]) => {
     const shown = items.filter(([, , who]) => mayOpen(who));
-    // A full admin who is not a super admin only has This week and Repair tools in the last group: call it what it is.
-    const name = title === 'Super admin' && !S.me.owner && !superAdmin() ? 'Weekly and repairs' : title;
+    // A full admin who is not a super admin only has This week in the last group (2.41.0: Fix the money is in Tasks): call it what it is.
+    const name = title === 'Super admin' && !S.me.owner && !superAdmin() ? 'Weekly' : title;
     const extra = title === 'My settings' ? `${S.societies.length > 1 ? `<button type="button" data-go="switchsoc"><span>Switch society<br><span class="muted">${esc(S.soc.name || S.sid)}</span></span> <span>›</span></button>` : ''}<button type="button" id="inst-adm" class="hide">Add this app to your home screen <span>›</span></button><p class="hint hide" id="inst-help"></p>${samsungNet() ? `<a href="${esc(chromeLink())}">Open Admin in Chrome <span>›</span></a>` : ''}` : '';
     return shown.length || extra ? `<h2 class="mg">${esc(name)}</h2><div class="menu">${shown.map(item).join('')}${extra}</div>` : '';
   }).join('');
@@ -173,7 +174,7 @@ function navTo(name, tabIn) {
     if (v === 'log') return logView();
     if (v === 'add') return addView();
     if (v === 'admins') return adminsView();
-    if (v === 'tools') return toolsView();
+    if (v === 'fixmoney') return fixMoneyView(); // 2.41.0 (was Repair tools, 'tools': adminnav.js moved opens this)
     if (v === 'ledger') return ledgerView(undefined, to.mode);
     if (v === 'reconcile') return reconcileView(to.at);
     if (v === 'switchsoc') { const o = S.societies.find((x) => x.sid !== S.sid); if (o) { try { sessionStorage.setItem('sid', o.sid); } catch (e) { /* ignore */ } location.reload(); } return; }

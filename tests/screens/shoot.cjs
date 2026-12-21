@@ -118,7 +118,7 @@ function audit() {
   if (td.next !== 1 || (td.other && !/^Other tasks \(\d+\)/.test(td.other.trim())) || td.inTodo.length) { payBad = true; console.log('TO DO (2.35.0): expected one next card, Other tasks as one row (when something waits) and no Needs a second admin or Confirm with one tap rows; got ' + JSON.stringify(td)); }
   else console.log('ok: To do: one next card, ' + (td.also || 'nothing else waiting') + ', ' + (td.other.trim() || 'no Other tasks'));
   // 2.32.0: thisweek (with Insights), society (Society settings) and topay (Families to pay, in Money) are new screens.
-  for (const v of ['find', 'reg', 'nofam', 'paused', 'calls', 'topay', 'quick', 'report', 'log', 'add', 'admins', 'deposits', 'ledger', 'thisweek', 'society', 'pin', 'popiastats', 'notice', 'tools', 'reconcile', 'look', 'how', 'more', 'othertasks']) {
+  for (const v of ['find', 'reg', 'nofam', 'paused', 'calls', 'topay', 'quick', 'report', 'log', 'add', 'admins', 'deposits', 'ledger', 'thisweek', 'society', 'pin', 'popiastats', 'notice', 'fixmoney', 'reconcile', 'look', 'how', 'more', 'othertasks']) {
     await go(a, v); await a.waitForTimeout(700); await shot(a, 'a-' + v);
   }
   // 2.32.0: This week, the owner's "More numbers" fold (was Insights) with the problems list open.
@@ -128,9 +128,15 @@ function audit() {
   await a.evaluate(() => { const d = document.getElementById('wk-more'); if (d) d.open = true; }); await a.waitForSelector('#ins-prob', { timeout: 5000 }).catch(() => {});
   await a.evaluate(() => { const d = document.getElementById('ins-prob'); if (d) d.open = true; }); await shot(a, 'a-thisweek-more');
   if (!(await a.$('#wk-mn .ring-row'))) { payBad = true; console.log('THIS WEEK (2.32.0): More numbers did not load'); }
-  // Repair tools (2.32.0): the Advanced fold (Credit history) open; Past holds and Payer register backfill are gone.
-  await go(a, 'tools'); await a.waitForTimeout(500); await a.evaluate(() => { const d = document.getElementById('t-adv'); if (d) d.open = true; }); await shot(a, 'a-tools-advanced');
-  if ((await a.$('#t-hc')) || (await a.$('#t-pyc')) || !(await a.$('#t-cc'))) { payBad = true; console.log('REPAIR TOOLS (2.32.0): expected Credit history and no Past holds or Payer register buttons'); }
+  // Fix the money (2.41.0, was Repair tools; the old name opens it): the groups with something to fix, and the Other tools fold
+  // (Credit history) open; Past holds and Payer register backfill are gone (2.32.0).
+  await go(a, 'tools'); await a.waitForTimeout(700); await a.evaluate(() => { const d = document.getElementById('t-adv'); if (d) d.open = true; }); await shot(a, 'a-fixmoney-other');
+  if ((await a.$('#t-hc')) || (await a.$('#t-pyc')) || !(await a.$('#t-cc'))) { payBad = true; console.log('FIX THE MONEY (2.41.0): expected Credit history under Other tools and no Past holds or Payer register buttons'); }
+  const fx = await a.evaluate(() => ({ groups: [...document.querySelectorAll('#fm h2.sec')].map((h) => h.textContent), checks: document.querySelectorAll('#fm [data-fmcheck]').length, waiting: document.querySelectorAll('#fm [data-fmok]').length }));
+  if (!fx.groups.length || !fx.checks || !fx.waiting) { payBad = true; console.log('FIX THE MONEY (2.41.0): expected groups, a Check button and a fix waiting; got ' + JSON.stringify(fx)); }
+  else console.log('ok: Fix the money: ' + fx.groups.join(', '));
+  await a.click('#fm [data-fmcheck="moneyOut"]').catch(() => {}); await a.waitForTimeout(500); await shot(a, 'a-fixmoney-moneyout');
+  if (!(await a.$('#fmr-moneyOut #fms-moneyOut'))) { payBad = true; console.log('FIX THE MONEY (2.41.0): Check on Money out did not show the list and Send for approval'); }
   // Record a payment: search, pick a member, the form appears.
   await go(a, 'quick'); await a.waitForTimeout(500); await a.fill('#qk-q', '101'); await a.waitForTimeout(200);
   await a.click('[data-qk]').catch(() => {}); await a.waitForTimeout(300); await shot(a, 'a-quick-form');
