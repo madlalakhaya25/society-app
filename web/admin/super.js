@@ -30,7 +30,7 @@ export function superHtml(m, pays) {
     <button class="btn bad" type="button" id="su-undo">Undo this confirmed payment</button>
     <p class="muted">If it paid a closed contribution, choose whether to return its share to credit or re-open it for correction.</p>
     <button class="btn bad" type="button" id="su-undo-closed">Closed payment: undo to credit</button>
-    <button class="btn alt" type="button" id="su-reopen-closed">Closed payment: undo &amp; re-open to correct amount</button>
+    <button class="btn alt" type="button" id="su-reopen-closed">Undo &amp; re-open for correction</button>
     <p class="muted">Restore: only for a payment undone by mistake as the same money as another. The bank line or the slip must show both amounts. If the app cannot see that, tick the box and write the slip's amount in Why.</p>
     <label class="check"><input type="checkbox" id="su-full"><span>The slip shows the full amount</span></label>
     <button class="btn alt" type="button" id="su-restore">Restore: undone by mistake</button>` : '<p class="muted">No payments to fix.</p>'}
