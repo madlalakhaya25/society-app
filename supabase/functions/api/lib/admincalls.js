@@ -217,7 +217,7 @@ export const adminUpdateRequest = onCall(async (req) => {
     ({ callId, isNew: newCall } = await approveOnce(sid, no, old, upd, society, admin));
     saved = true;
   } else if (status === 'paid' && old.status !== 'paid') {
-    fail('Use "Pay the family" on this request: every approver must approve the payout first.');
+    fail('Use "Pay the family" on this request: 2 of the approvers must approve the payout first.');
   } else if (status !== old.status) {
     upd.status = status;
   }

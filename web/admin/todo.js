@@ -51,7 +51,7 @@ function showPart() {
 }
 /**
  * Families to pay (2.32.0, at the top of Money): the approved support requests, each with the same card as before (the payout
- * steps: filled in, every approver approves, a different full admin pays, the bank's proof). Paid and rejected requests are in a
+ * steps: filled in, 2 of the approvers approve, a different full admin pays, the bank's proof). Paid and rejected requests are in a
  * "Finished" fold at the end. Counted on the Money button, not in To do.
  */
 export async function toPayView() {

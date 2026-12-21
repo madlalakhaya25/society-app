@@ -1,8 +1,9 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // To do > a support request > Pay the family (moved here from todoitems.js in 2.20.0, when a family can be paid in parts).
 // The figures come from parts.js, the same file the server checks with (a test keeps the copies the same), so "Can pay now" here is
-// what the server allows. Every part goes through the same four steps as before: one full admin fills it in, every approver
-// approves that exact version, a different full admin pays it at the bank and types the reference, and the bank's proof is added.
+// what the server allows. Every part goes through the same four steps as before: one full admin fills it in, 2 of the approvers
+// approve that exact version (2.42.0; before, every approver), a different full admin pays it at the bank and types the reference,
+// and the bank's proof is added.
 // Progress is never shown less a part; the thank-you is on the contribution card only after the final part (calls.js).
 // 2.20.1: nothing is kept back on the early parts; R500 is held back from the final part and released as one last payment once no
 // payment for the contribution was undone or rejected for 7 days after collection ended (S.held: those dates, from the server).
@@ -15,9 +16,11 @@ import { fileForUpload } from './todoitems.js';
 import { holderFits } from './names.js';
 import * as parts from './parts.js';
 
-/** Paying the family: filled in by one admin, approved by every approver, then recorded with the bank reference. */
+/** Paying the family: filled in by one admin, approved by 2 of the approvers (2.42.0), then recorded with the bank reference. */
 export const approvers = () => (S.soc.payoutApprovers || []).filter((a) => a && a.email);
 const amApprover = () => approvers().some((a) => a.email === S.me.email);
+/** "2 of the 3 approvers" with a capital, to start a sentence. */
+const Who = () => { const w = parts.approversWords(approvers()); return w[0].toUpperCase() + w.slice(1); };
 const ENDED = { limit: 'R15,000 reached', closed: 'the contribution was closed', days: '7 days since it opened' };
 const kindOf = (p) => (!p.part ? 'The payment' : p.release ? 'Release of the held amount' : p.final ? 'Final part' : `Part ${p.part} of up to ${parts.MAX_PAYMENTS}`);
 /** The held amount is being held (after the final part, until the release is paid). */
@@ -159,11 +162,15 @@ function bankedHtml(x, i) {
 
 /** A payment waiting for approval or to be paid: the same steps as before, for each part. */
 function waitingHtml(x, i, m, p) {
+  // 2.42.0: any 2 different approvers on the list are enough (parts.enoughApproved, the server's rule); only approvals of this
+  // version count. Once 2 have approved, the others are not asked (their row says "Not needed").
   const list = approvers();
-  const has = (a) => (p.approvals || []).find((y) => y.email === a.email);
-  const agreed = list.every(has), locked = parts.callLocked(p);
+  const has = (a) => parts.approvalOf(p, a.email);
+  const agreed = parts.enoughApproved(p, list), locked = parts.callLocked(p);
+  const who = parts.approversWords(list), got = parts.approvedBy(p, list).length;
+  const okLine = `${Who()} approved.`;
   const changed = x.bankLetter && p.preparedAt && toMs(x.bankLetter.changedAt) > toMs(p.preparedAt);
-  const mine = amApprover() && !has({ email: S.me.email }) && !locked && !changed && !(x.partsStop || {}).stopped;
+  const mine = amApprover() && !has({ email: S.me.email }) && !agreed && !locked && !changed && !(x.partsStop || {}).stopped;
   const viaTxt = p.via ? `${p.via.name}: the society pays ${R(p.amount + Number(p.fee || 0))} (${R(p.amount)} + ${R(p.fee || 0)} bank fees)` : 'Straight from the society\'s account';
   const iFilled = p.preparedByEmail === S.me.email;
   const was = p.accountWas ? `<p class="msg err">The bank account was changed${p.accountChangedBy ? ` by ${esc(p.accountChangedBy)}` : ''}: it was ${esc(p.accountWas)}. Check the new account with the family before you approve.</p>` : '';
@@ -171,17 +178,18 @@ function waitingHtml(x, i, m, p) {
   const flagHtml = flags.length ? `<div class="msg warn">${flags.map((f) => esc(f)).join('<br>')}<br><span class="muted">Phone the family and check before you approve.</span></div>` : '';
   const ask = p.ask && p.ask.file ? `The family asked ${p.ask.how === 'written' ? 'in writing' : 'on WhatsApp'} · <button class="lnk" type="button" data-file="${esc(p.ask.file)}">View</button>` : '';
   const bk = bankedFor(x);
-  const pay = agreed && bk && bk.stop ? '<p class="muted">Everyone approved. It is paid once the money is seen in the bank, or a second admin allows paying more (above).</p>'
-    : agreed && iFilled ? `<p class="msg ok">Everyone approved.</p><p class="muted">You filled in this payout, so a different full admin pays it at the bank and records the reference.</p>`
-    : agreed ? (p.via ? `<p class="msg ok">Everyone approved. Pay ${esc(R(p.amount + Number(p.fee || 0)))} to ${esc(p.via.name)} at the bank (${esc(R(p.amount))} for the family + ${esc(R(p.fee || 0))} bank fees), then type the reference here. ${esc(p.via.name)} then pays the family and sends the proof.</p>
+  const pay = agreed && bk && bk.stop ? `<p class="muted">${esc(okLine)} It is paid once the money is seen in the bank, or a second admin allows paying more (above).</p>`
+    : agreed && iFilled ? `<p class="msg ok">${esc(okLine)}</p><p class="muted">You filled in this payout, so a different full admin pays it at the bank and records the reference.</p>`
+    : agreed ? (p.via ? `<p class="msg ok">${esc(okLine)} Pay ${esc(R(p.amount + Number(p.fee || 0)))} to ${esc(p.via.name)} at the bank (${esc(R(p.amount))} for the family + ${esc(R(p.fee || 0))} bank fees), then type the reference here. ${esc(p.via.name)} then pays the family and sends the proof.</p>
       <label for="br${i}">Bank payment reference</label><input id="br${i}"><button class="btn" type="button" data-ppd="${i}">The society has paid ${esc(p.via.name)}</button>`
-      : `<p class="msg ok">Everyone approved. Pay ${esc(R(p.amount))} at the bank, then type the reference here.</p>
+      : `<p class="msg ok">${esc(okLine)} Pay ${esc(R(p.amount))} at the bank, then type the reference here.</p>
       <label for="br${i}">Bank payment reference</label><input id="br${i}" placeholder="e.g. BP ${esc(x.callId || x.no)} P${p.part || 1}"><button class="btn" type="button" data-ppd="${i}">I paid it at the bank</button>`)
-      : `<p class="muted">Money is sent only after everyone has approved.</p>`;
+      : `<p class="muted">Money is sent only after ${esc(who)} have approved (${got} so far).</p>`;
   return `<div class="card"><p class="pph"><b>${esc(kindOf(p))}</b> · ${esc(x.no)}</p>${kv([['Amount', R(p.amount)], ['Paid to', p.paidTo], ['Account', p.account], ['Paid through', viaTxt], ['Filled in by', `${p.preparedBy}, ${fmtWhen(p.preparedAt)}`]])}
     ${ask ? `<p class="muted">${ask}</p>` : ''}${was}${bankedHtml(x, i)}${callHtml(x, i, p)}${flagHtml}
-    ${changed ? '<p class="msg err">The family\'s bank letter changed after this was filled in. Fill it in again so every approver sees it.</p>' : ''}
-    ${list.map((a) => { const y = has(a); return `<div class="urow"><span class="iline ${y ? 'yes' : 'open'}"><b>${esc(a.name)}</b><span class="sr-only">${y ? ' (approved)' : ' (not yet)'}</span></span><span class="${y ? 'chip ok' : 'chip warn'}">${y ? 'Approved ' + esc(fmtDate(y.at)) : 'Waiting'}</span></div>`; }).join('')}</div>
+    ${changed ? '<p class="msg err">The family\'s bank letter changed after this was filled in. Fill it in again so the approvers see it.</p>' : ''}
+    <p class="muted ppneed">${esc(`${Who()} must approve this exact payment.`)}</p>
+    ${list.map((a) => { const y = has(a), skip = !y && agreed; return `<div class="urow"><span class="iline ${y ? 'yes' : 'open'}"><b>${esc(a.name)}</b><span class="sr-only">${y ? ' (approved)' : skip ? ' (not needed)' : ' (not yet)'}</span></span><span class="${y ? 'chip ok' : skip ? 'chip info' : 'chip warn'}">${y ? 'Approved ' + esc(fmtDate(y.at)) : skip ? 'Not needed' : 'Waiting'}</span></div>`; }).join('')}</div>
     ${mine ? `<button class="btn ok" type="button" data-pap="${i}">I approve this payout</button>` : ''}
     ${pay}
     ${p.part && !p.final && !p.release ? `<p class="muted">Part ${p.part + 1} can only be filled in after this part's proof is uploaded.</p>` : ''}
@@ -243,7 +251,7 @@ export async function payoutAct(d, t) {
     return run('adminPayoutPrepare', { no: x.no, amount: Number($('pa' + i).value), paidTo: $('pt' + i).value, account: $('pk' + i).value, ...(ask ? { ask } : {}), ...($('pv' + i).value ? { via: $('pv' + i).value, fee: Number($('pf' + i).value || 0) } : {}) }, 'Saving…')
       .then((r) => back2(r.locked ? 'Sent. The account is not the account on file: a different admin must phone the claimant before anyone can approve.' : 'Sent to the approvers')(), err);
   }
-  if (d.pap != null) return twoStep(t, () => run('adminPayoutApprove', { no: x.no, version: x.payout.version, part: x.payout.part || undefined }, 'Saving…').then((r) => back2(r.agreed ? 'Approved. Everyone has approved: it can be paid.' : 'Approved')(), err));
+  if (d.pap != null) return twoStep(t, () => run('adminPayoutApprove', { no: x.no, version: x.payout.version, part: x.payout.part || undefined }, 'Saving…').then((r) => back2(r.agreed ? `Approved. ${Who()} have approved: it can be paid.` : 'Approved')(), err));
   if (d.pcallrec != null) return run('adminPayoutCall', { no: x.no, version: x.payout.version, answer: $('pcr' + i).value, note: $('pcn' + i).value }, 'Saving…').then((r) => back2(r.unlocked ? 'Saved. Approval is unlocked.' : 'Saved. Approval stays locked.')(), err);
   if (d.pstop != null) return twoStep(t, () => run('adminPartsStop', { no: x.no, op: d.op, reason: $('psr' + i) ? $('psr' + i).value : '' }, 'Saving…').then((r) => back2(r.asked ? 'Asked. A different full admin must confirm it.' : r.stopped === true ? 'Further payments are stopped.' : r.stopped === false ? 'Payments can start again.' : 'Saved')(), err));
   if (d.pfinish != null) return twoStep(t, () => run('adminPayoutFinish', { no: x.no }, 'Saving…').then((r) => back2(r.asked ? 'Asked. A different full admin must confirm it.' : r.held > 0 ? `Finished. ${R(r.held)} is held back for ${parts.HOLD_DAYS} days, then released to the family.` : 'Finished. The thank-you can now be sent from Money.')(), err));
