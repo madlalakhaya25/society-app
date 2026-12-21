@@ -132,9 +132,9 @@ function audit() {
   // (Credit history) open; Past holds and Payer register backfill are gone (2.32.0).
   await go(a, 'tools'); await a.waitForTimeout(700); await a.evaluate(() => { const d = document.getElementById('t-adv'); if (d) d.open = true; }); await shot(a, 'a-fixmoney-other');
   if ((await a.$('#t-hc')) || (await a.$('#t-pyc')) || !(await a.$('#t-cc'))) { payBad = true; console.log('FIX THE MONEY (2.41.0): expected Credit history under Other tools and no Past holds or Payer register buttons'); }
-  const fx = await a.evaluate(() => ({ groups: [...document.querySelectorAll('#fm h2.sec')].map((h) => h.textContent), checks: document.querySelectorAll('#fm [data-fmcheck]').length, waiting: document.querySelectorAll('#fm [data-fmok]').length }));
-  if (!fx.groups.length || !fx.checks || !fx.waiting) { payBad = true; console.log('FIX THE MONEY (2.41.0): expected groups, a Check button and a fix waiting; got ' + JSON.stringify(fx)); }
-  else console.log('ok: Fix the money: ' + fx.groups.join(', '));
+  const fmx = await a.evaluate(() => ({ groups: [...document.querySelectorAll('#fm h2.sec')].map((h) => h.textContent), checks: document.querySelectorAll('#fm [data-fmcheck]').length, waiting: document.querySelectorAll('#fm [data-fmok]').length }));
+  if (!fmx.groups.length || !fmx.checks || !fmx.waiting) { payBad = true; console.log('FIX THE MONEY (2.41.0): expected groups, a Check button and a fix waiting; got ' + JSON.stringify(fmx)); }
+  else console.log('ok: Fix the money: ' + fmx.groups.join(', '));
   await a.click('#fm [data-fmcheck="moneyOut"]').catch(() => {}); await a.waitForTimeout(500); await shot(a, 'a-fixmoney-moneyout');
   if (!(await a.$('#fmr-moneyOut #fms-moneyOut'))) { payBad = true; console.log('FIX THE MONEY (2.41.0): Check on Money out did not show the list and Send for approval'); }
   // Record a payment: search, pick a member, the form appears.
