@@ -1,0 +1,132 @@
+// Copyright (c) 2026 Khaya Madlala. All rights reserved.
+// 2.41.0, Fix the money: the words (pure, tested with made-up data). The page is fixmoney.js. Every fix has the same three steps:
+// Check (a dry run on the server, nothing is saved), Send for approval (with why), and a different full admin approves. The check's
+// answer differs per fix, so checkText turns each one into the same shape for the one shared list: a line at the top, the rows that
+// are OK to send, then the rows left (by hand, waiting, gone) with why. Only record numbers (BP, P, L, C, F), dates and amounts are
+// shown, never names; the money-out hints also show the bank line's own words, as the bank statement check does (admins only).
+import { R, fmtDate } from './format.js';
+import { bankRepairText } from './bankrepair.js';
+import { holdChainText } from './holdchain.js';
+import { usedLineText } from './usedline.js';
+
+/** The groups, in the order the page shows them (the server's lib/fixmoney.js has the same). */
+export const GROUPS = Object.freeze([
+  ['bank', 'Bank lines'], ['payments', 'Payments'], ['credit', 'Credit'], ['holds', 'Support holds'], ['out', 'Money out'],
+]);
+/**
+ * The fixes: [id, group, title, the server call that checks and asks, the fix kind]. The same as lib/fixmoney.js TOOLS (a unit test
+ * checks), plus what this page needs: the call that drops a suggestion ('' when there are no suggestions) and the Why placeholder.
+ */
+export const TOOLS = Object.freeze([
+  ['bankLines', 'bank', 'Bank lines on the wrong payment', 'adminBankRepair', 'bankRepair'],
+  ['moneyOut', 'out', 'Money out not in the ledger', 'adminBookOut', 'bookOut'],
+  ['usedLine', 'credit', 'Credit used, but no "Used for" line', 'adminUsedLineRepair', 'usedLine'],
+  ['holdChain', 'holds', 'Support holds after a restore', 'adminHoldChainRepair', 'holdChain'],
+]);
+export const DROP = Object.freeze({ bankLines: 'adminBankRepairDrop', moneyOut: 'adminBookOutDrop' });
+export const PLACEHOLDER = Object.freeze({
+  bankLines: 'Nightly bank check: lines tied to the wrong payment, copies',
+  moneyOut: 'Bank statement: costs, bank charges and fees not in the ledger',
+  usedLine: 'Money check: credit used, no "Used for" line',
+  holdChain: 'Holds after a payment was restored',
+});
+/** What each fix does, in one line under its title. */
+export const ABOUT = Object.freeze({
+  bankLines: 'Claude suggests, for each payment it can explain, a bank line to move to the right payment, or a payment to undo that is the same money as another.',
+  moneyOut: 'Money that left the bank (society costs, bank charges, a bank fee on a payment to a family) but is not in the ledger yet. Each bank line is booked once, for its exact amount. A payment to a family is not booked here: it is in the ledger when it is marked paid.',
+  usedLine: 'Credit paid a contribution, but the credit history has no "Used for" line. One line is added for each; nobody\'s credit changes.',
+  holdChain: 'After a payment was restored, a later support hold is checked again with all of the member\'s payments. No money or credit changes.',
+});
+
+const plural = (k, one, many) => `${k} ${k === 1 ? one : many}`;
+const rows = (list, text, drop) => list.map((x, i) => ({ text: text[i], ...(drop && x.id && !/^dropped by /.test(x.why || '') ? { id: x.id } : {}) }));
+
+/** One money-out booking in a line: its number, what it books, why it is not OK (when it is not) and who suggested it. */
+export function bookingLine(x) {
+  return [x.id, x.words, x.why, x.by ? `suggested by ${x.by}` : ''].filter(Boolean).join(' · ');
+}
+
+/**
+ * What one fix's check found, in the same shape for every fix (pure): { head, ok: [{ text, id? }], parts: [{ title, items: [{ text,
+ * id? }] }], later, ready (how many can be sent now), waiting (the F-… already asked, or '') }. An id is given where the row can be
+ * dropped. r: that fix's check answer (dryRun).
+ */
+export function checkText(id, r) {
+  const d = r || {};
+  const waiting = d.waiting || '';
+  if (id === 'bankLines') {
+    const x = bankRepairText(d);
+    return { head: x.head, ok: rows(d.okRows || [], x.ok, true), later: x.later, ready: (d.okRows || []).length, waiting,
+      parts: [['By hand', rows(d.hand || [], x.hand, true)], ['Gone: dropped, or the records changed', rows(d.gone || [], x.gone, false)]].filter(([, l]) => l.length).map(([title, items]) => ({ title, items })) };
+  }
+  if (id === 'moneyOut') {
+    const ok = d.okRows || [];
+    const part = (title, list, drop) => ({ title, items: list.map((x) => ({ text: bookingLine(x), ...(drop ? { id: x.id } : {}) })) });
+    return { head: ok.length ? `${plural(ok.length, 'booking is', 'bookings are')} OK. ${d.summary || ''}`.trim() : 'Nothing to send: no booking is OK now.',
+      ok: ok.map((x) => ({ text: bookingLine(x), id: x.id })), later: d.later ? `${d.later} more OK bookings after these are approved: check again then.` : '', ready: ok.length, waiting,
+      parts: [part('By hand', d.hand || [], true), part('Waiting for the payout to be marked paid', d.wait || [], true), part('Gone: dropped, or already booked', d.gone || [], false)].filter((p) => p.items.length) };
+  }
+  if (id === 'usedLine') {
+    const x = usedLineText(d);
+    return { head: x.head, ok: x.fix.map((text) => ({ text })), later: x.later, ready: (d.fix || []).length, waiting,
+      parts: x.refuse.length ? [{ title: 'Not fixed, check by hand', items: x.refuse.map((text) => ({ text })) }] : [] };
+  }
+  if (id === 'holdChain') {
+    const x = holdChainText(d);
+    return { head: x.head, ok: x.fix.map((text) => ({ text })), later: x.later, ready: (d.fix || []).length, waiting,
+      parts: [['Later holds left as they are', x.keep], ['Not changed, check by hand', x.refuse]].filter(([, l]) => l.length).map(([title, l]) => ({ title, items: l.map((text) => ({ text })) })) };
+  }
+  return { head: '', ok: [], parts: [], later: '', ready: 0, waiting };
+}
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** "2026-11" → "Nov 2026". */
+export const monthWords = (m) => { const [y, n] = String(m || '').split('-'); return MONTHS[Number(n) - 1] ? `${MONTHS[Number(n) - 1]} ${y}` : String(m || ''); };
+const c2 = (n) => Math.round(Number(n || 0) * 100) / 100;
+
+/**
+ * The money-out bank lines not suggested yet (the check's hints), as what a super admin can tap (pure): { lines: [{ key, part, text,
+ * fee? ({ text: a button "Bank fee on C-… part n (R…)", note, row }), cost (a button "Society cost") }], months: [{ month, text, lines, amount, row }] (one
+ * "Bank charges for Nov 2026" button each, for the lines that look like charges). row is what adminBookOutSuggest gets.
+ */
+export function hintRows(hints) {
+  const list = Array.isArray(hints) ? hints : [];
+  const lines = list.map((h) => {
+    const what = `${fmtDate(h.d)} · ${R(h.amount)}${h.part === 'fee' ? ' (the fee column)' : ''}${h.desc ? ` · ${h.desc}` : ''}`;
+    const fee = h.fee && h.part === 'out' ? { text: `Bank fee on ${h.fee.part ? `${h.fee.request} part ${h.fee.part}` : h.fee.request} (${R(h.fee.amount)})`,
+      note: `It looks like ${h.fee.part ? `part ${h.fee.part} of ${h.fee.request}` : `the payment to the family for ${h.fee.request}`} plus a bank fee of ${R(h.fee.amount)}${h.fee.waiting ? ' (not marked paid yet: the fee can be booked once it is)' : ''}.`,
+      row: { kind: 'payoutFee', lineKey: h.key, request: h.fee.request, part: h.fee.part || 0, amount: c2(h.fee.amount), reason: `Bank fee on the payment to the family for ${h.fee.request}, from the bank statement` } } : null;
+    return { key: h.key, part: h.part, text: what, ...(fee ? { fee } : {}), cost: h.part === 'out' ? { kind: 'cost', lineKey: h.key, amount: c2(h.amount) } : null };
+  });
+  const byMonth = new Map();
+  for (const h of list.filter((x) => x.looksLikeCharge)) {
+    const m = String(h.month || String(h.d || '').slice(0, 7));
+    if (!byMonth.has(m)) byMonth.set(m, []);
+    byMonth.get(m).push(h);
+  }
+  const months = [...byMonth.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([month, hs]) => {
+    const amount = c2(hs.reduce((t, h) => t + c2(h.amount), 0));
+    return { month, lines: hs.length, amount, text: `Bank charges for ${monthWords(month)}: ${plural(hs.length, 'line', 'lines')}, ${R(amount)}`,
+      row: { kind: 'charges', month, lines: hs.map((h) => ({ key: h.key, part: h.part })), amount, reason: `Bank charges for ${monthWords(month)}, from the bank statement` } };
+  });
+  return { lines, months };
+}
+
+/** The top of the page: the last nightly money check in a line (pure). c: adminFixMoney's check ({ at, passed, failed } or null). */
+export function checkLine(c) {
+  if (!c) return 'The nightly money check has not run yet.';
+  const n = (c.passed || 0) + (c.failed || 0) + (c.unchecked || 0);
+  const un = c.unchecked ? `; ${c.unchecked} could not run` : '';
+  return c.failed ? `The nightly money check: ${c.passed} of ${n} checks passed; ${c.failed} found something${un}.` : `The nightly money check: ${c.passed} of ${n} checks passed${un}.`;
+}
+
+/** What a fix waiting for a second admin is, in a line (pure). */
+export const waitingLine = (w) => [w.summary, w.reason ? `Why: ${w.reason}` : '', `Asked by ${w.askedBy || 'an admin'}`].filter(Boolean).join(' · ');
+
+/** The rows the page draws: the GROUPS that have something (a fix, a failed nightly check or a fix waiting), in order (pure). */
+export function groupsOf(o) {
+  const x = o || {};
+  return GROUPS.map(([id, title]) => ({ id, title,
+    tools: (x.tools || []).filter((t) => t.group === id), checks: (x.checks || []).filter((c) => c.group === id), waiting: (x.waiting || []).filter((w) => w.group === id) }))
+    .filter((g) => g.tools.length || g.checks.length || g.waiting.length);
+}

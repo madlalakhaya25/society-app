@@ -85,9 +85,29 @@
 //       lineKey you may give "line": { "d", "amount", "bal", "fee" } and the key is made as settle makes it.
 //       undo: payNo is the same money as another confirmed payment of the member, or as credit an admin added by hand on that day.
 //       evidence: up to 160 characters, numbers and plain words only, never a name (anything else is refused).
-//       Each row is kept in bankRepairs for a super admin (More > Repair tools > Advanced > "Bank lines: move and undo (checked
-//       again)"), checked again there, and a different full admin approves. A row already sent (in any status, a dropped one too) is
+//       Each row is kept in bankRepairs for a super admin (More > Fix the money > Bank lines, 2.41.0; was Repair tools > Advanced),
+//       checked again there, and a different full admin approves. A row already sent (in any status, a dropped one too) is
 //       left as it is. You can never apply, approve, move, undo or drop anything.
+//
+// Money out from the bank statement (2.41.0): the nightly check "The ledger matches the last bank statement" is apart when money left
+// the bank and was never booked in the ledger (society costs, bank charges, a bank fee on a payment to a family).
+//   node tools/money/robot.mjs book-out rows.json [--dry-run]
+//       rows.json: [{ "kind": "cost", "line": { "d": "2026-12-03", "out": 400, "fee": 0, "bal": 12345.67, "desc": "..." }, "amount": 400,
+//                     "reason": "Society cost: printing" },
+//                   { "kind": "charges", "month": "2026-11", "lines": [{ "d": "2026-11-30", "out": 7.5, "fee": 0, "bal": 23000.1 },
+//                     { "d": "2026-11-12", "in": 75, "fee": 2.5, "bal": 1500, "part": "fee" }], "amount": 10, "reason": "Bank charges Nov 2026" },
+//                   { "kind": "payoutFee", "line": { "d": "2026-12-11", "out": 9200, "fee": 0, "bal": 30000 }, "request": "C-0005", "part": 1,
+//                     "amount": 50, "reason": "Bank fee on the payment to the family" }]
+//       Each line exactly as the statement shows it: the date, money in ("in", 0 for money out), money out ("out"), the fee column
+//       ("fee") and the balance after the line ("bal"); "desc" the line's words (kept for the admins only). The key is made as the
+//       money check makes it. kind: "cost" (the line's money out; amount must be exactly that), "charges" (one month's bank charges:
+//       the lines' fees, or a fee line's money out, summed; amount must be exactly the sum; "part": "fee" or "out" to say which), or
+//       "payoutFee" (what the bank sent less what the family received for that part of the request, part 0 for a family paid in one
+//       go; at most R250; the part must be marked paid in the app by the admins before it can be booked). reason: up to 120
+//       characters, numbers and plain words only, never a name (anything else is refused). First the lines are saved (bankOut,
+//       inside a saved statement; a line already saved is left as it is), then the bookings are suggested (outBookings). Nothing is
+//       booked: a super admin checks them in More > Fix the money > Money out and a different full admin approves. You can never
+//       check, drop, ask, approve or book. --dry-run prints the keys and totals and sends nothing.
 //
 // Other settings (optional): BP_API (default the live api), BP_SID (default busizwe-phuthuma).
 import fs from 'fs';
@@ -205,11 +225,48 @@ async function repairSuggest(file) {
   let problems = 0;
   for (let i = 0; i < send.length; i += 50) {
     const r = await call('adminBankRepairSuggest', { rows: send.slice(i, i + 50) });
-    for (const id of r.saved) console.log(`${id}: saved for a super admin to check (Repair tools > Advanced).`);
+    for (const id of r.saved) console.log(`${id}: saved for a super admin to check (Fix the money > Bank lines).`);
     for (const x of r.skipped) console.log(`${x.id}: already sent (${x.status}), left as it is.`);
     for (const x of r.refused) { console.log(`row ${i + x.i + 1}${x.id ? ` (${x.id})` : ''}: NOT saved: ${x.why}`); problems++; }
   }
   console.log(problems ? `${problems} not saved.` : 'done. Nothing changed: a super admin checks them and a different full admin approves.');
+  if (problems) process.exitCode = 2;
+}
+
+/** 2.41.0: a money-out line as the server cleans it (moneyout.js cleanLine), with its key made the money check's way. */
+const outLine = (l) => ({ d: l.d, in: Number(l.in || 0), out: Number(l.out || 0), fee: Number(l.fee || 0), bal: Number(l.bal), desc: l.desc || '', key: lineKey({ d: l.d, in: l.in || 0, out: l.out || 0, fee: l.fee || 0, bal: l.bal }) });
+
+async function bookOut(file) {
+  const rows = list(file, 'book-out');
+  const lines = new Map(), send = [];
+  for (const [i, r] of rows.entries()) {
+    const ls = r.kind === 'charges' ? (Array.isArray(r.lines) ? r.lines : []) : [r.line].filter(Boolean);
+    if (!ls.length || !ls.every((l) => l && l.d && Number.isFinite(Number(l.bal)))) stop(`row ${i + 1}: every line needs "d" and "bal" (the balance after the line).`);
+    const made = ls.map(outLine);
+    made.forEach((l) => lines.set(l.key, l));
+    const { line, lines: _l, ...rest } = r;
+    send.push(r.kind === 'charges' ? { ...rest, lines: made.map((l, j) => (ls[j].part ? { key: l.key, part: ls[j].part } : l.key)) } : { ...rest, lineKey: made[0].key });
+  }
+  if (flag('dry-run')) {
+    for (const [i, s] of send.entries()) console.log(`row ${i + 1}: ${s.kind} R${s.amount} · ${s.lineKey || (s.lines || []).map((x) => (typeof x === 'string' ? x : `${x.key}:${x.part}`)).join(', ')}`);
+    console.log(`${lines.size} line(s), ${send.length} booking(s). Nothing sent (--dry-run).`);
+    return;
+  }
+  let problems = 0, saved = 0, had = 0;
+  const all = [...lines.values()];
+  for (let i = 0; i < all.length; i += 300) {
+    const r = await call('adminSaveOutLines', { lines: all.slice(i, i + 300) });
+    saved += r.saved; had += r.skipped;
+    for (const x of r.refused) { console.log(`line ${all[i + x.i].key} (${all[i + x.i].d}): NOT saved: ${x.why}`); problems++; }
+  }
+  console.log(`${saved} money-out line(s) saved${had ? `, ${had} already saved` : ''}.`);
+  for (let i = 0; i < send.length; i += 50) {
+    const r = await call('adminBookOutSuggest', { rows: send.slice(i, i + 50) });
+    for (const id of r.saved) console.log(`${id}: suggested for a super admin to check (Fix the money > Money out).`);
+    for (const x of r.skipped) console.log(`${x.id}: already sent (${x.status}), left as it is.`);
+    for (const x of r.refused) { console.log(`row ${i + x.i + 1}${x.id ? ` (${x.id})` : ''}: NOT saved: ${x.why}`); problems++; }
+  }
+  console.log(problems ? `${problems} not saved.` : 'done. Nothing is booked yet: a super admin checks them and a different full admin approves.');
   if (problems) process.exitCode = 2;
 }
 
@@ -289,6 +346,6 @@ async function settle(file) {
 if (!KEY) stop('Set BP_ROBOT_KEY first (the robot key; never put it in a file in the repository).');
 const rest = args.filter((x) => !x.startsWith('--')).slice(3);
 const run = { owed: () => owed(a1), record: () => record(a1), proof: () => proof(a1, a2), seen: () => seen(a1, a2, rest), settle: () => settle(a1),
-  queue: () => (flag('bank') ? bankQueue(a1) : queue(a1)), 'repair-suggest': () => repairSuggest(a1), suggest: () => suggest(a1), note: () => note(a1), 'suggest-undo': () => suggestUndo(a1) }[cmd];
-if (!run) stop('usage: node tools/money/robot.mjs owed BP-0042 | record entries.json [--dry-run] [--allow-dup] | proof P-0101 picture.png | seen FROM TO P-0101 ... | settle lines.json | queue [--bank] [folder] | suggest suggestions.json | note notes.json | suggest-undo undo.json | repair-suggest rows.json');
+  queue: () => (flag('bank') ? bankQueue(a1) : queue(a1)), 'repair-suggest': () => repairSuggest(a1), 'book-out': () => bookOut(a1), suggest: () => suggest(a1), note: () => note(a1), 'suggest-undo': () => suggestUndo(a1) }[cmd];
+if (!run) stop('usage: node tools/money/robot.mjs owed BP-0042 | record entries.json [--dry-run] [--allow-dup] | proof P-0101 picture.png | seen FROM TO P-0101 ... | settle lines.json | queue [--bank] [folder] | suggest suggestions.json | note notes.json | suggest-undo undo.json | repair-suggest rows.json | book-out rows.json [--dry-run]');
 run().catch((e) => stop(e.message));

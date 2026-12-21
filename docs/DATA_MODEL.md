@@ -63,7 +63,7 @@ societies/{sid}                      Society profile and settings (name, cap, fe
                                      before 2.34.0 still asked is given or refused by any full admin
   credits/{bp-ms-hash}               2.30.0: every change to a member's credit (money paid ahead), kept for good: { id, bp, amount, reason, ref, by,
                                      at, balance (the credit it left), callId?, payNo?, copied? (a line from before 2.30.0, copied from the
-                                     member), rebuilt?/approx? (put back by Repair tools > Credit history) }. Written in the member's own
+                                     member), rebuilt?/approx? (put back by Repair tools > Credit history, now Fix the money > Other tools) }. Written in the member's own
                                      transaction (adminauth.withMember, credits.saveCreditMoves); the member keeps only the last 20 in creditLog.
                                      2.38.0: a "Used for L-…" line added by the one-time repair (usedline.js) also has repair
                                      ('credit-used-line-2.38.0'), repairedBy (who asked), approvedBy, repairedAt, approx? (dated when the
@@ -76,7 +76,7 @@ societies/{sid}                      Society profile and settings (name, cap, fe
                                      get the restored payment added to payNos, with the same tied list
   fixes/{F-0001}                     2.31.0: a risky fix asked by one admin, waiting for a different full admin (fixes.js, To do > Second
                                      admin): { no, kind (undoPayment | undoCopies | closeRemove | memberLeft | paidDate | moveLine | fixProof |
-                                     waitFrom | askedDay | overBanked | restorePayment (2.37.0) | usedLine (2.38.0, data.items [{ bp, id, amount }], bps) | holdChain (2.39.1, data.items ['BP-…|void or back|L-…|since ms'], bps) | bankRepair (2.40.0, data { items: the asked rows' keys 'id|move|L…|from|to|shared?' or 'id|undo|P-…|same as', left: OK rows over the 100 cap, before: ms (rows suggested later are left out), reason }, bps)), label, data (what to do once approved), key (one waiting fix per thing),
+                                     waitFrom | askedDay | overBanked | restorePayment (2.37.0) | usedLine (2.38.0, data.items [{ bp, id, amount }], bps) | holdChain (2.39.1, data.items ['BP-…|void or back|L-…|since ms'], bps) | bankRepair (2.40.0, data { items: the asked rows' keys 'id|move|L…|from|to|shared?' or 'id|undo|P-…|same as', left: OK rows over the 100 cap, before: ms (rows suggested later are left out), reason }, bps) | bookOut (2.41.0, key 'all', data { items: the asked bookings' keys 'id|kind|amount|L…:part,…', left, before, reason }, bps: the BP numbers of the families whose payout fee is booked)), label, data (what to do once approved), key (one waiting fix per thing),
                                      summary (record numbers only), reason, bp?, bps?, status: to-check | running | done | rejected, askedBy,
                                      askedByEmail, askedSuper, askedBp?, at, decidedBy, decidedByEmail, decidedAt, note, result, lastTry { by, at, error } (it
                                      could not be done when approved; still to-check) }. The asker never approves; a fix older than 7 days cannot
@@ -92,13 +92,35 @@ societies/{sid}                      Society profile and settings (name, cap, fe
                                      overwritten); only a person drops one; only an approved bankRepair fix marks one done. Not readable with the
                                      generic read: only adminBankRepair (super admins) shows them. statementLines/{key}.moved[] entries made by a
                                      repair have repair (the row id)
+  bankOut/{key}                      2.41.0: a money-out line of a saved bank statement (moneyout.js, adminmoneyout.js), keyed as the money
+                                     check keys a line (reconcile.lineKey: date, in, out, fee, balance): { key, d, in, out, fee, bal, desc (the
+                                     bank's words, 160 characters), by, byEmail, robot?, at, booked? { out?, fee?: the booking id }, bookedAt? }.
+                                     Saved by a full admin (Money > Bank statement check, Save the money-out lines) or Claude (book-out), only
+                                     inside a saved statement's dates; created once, never changed except booked (by an approved bookOut fix)
+  outBookings/{id}                   2.41.0: money out to book in the ledger, suggested by Claude or a super admin: id cost-{hash8},
+                                     chg-{YYYY-MM}-{hash8} or fee-{C-…}[-p{n}]-{hash8} (of the lines and amount, so the same booking is never
+                                     saved twice); { id, kind: cost | charges | payoutFee, amount, reason (Claude's: numbers and plain words
+                                     only), items [{ key, part: out | fee | auto }], month? (charges), request? and part? (payoutFee, 0 = paid in
+                                     one go), by, byEmail, robot?, at, status: open | done | dropped, entry?, doneAt?, doneBy?, approvedBy?,
+                                     droppedBy?, droppedByEmail?, droppedAt?, dropReason? }. Created once; only a person drops one; only an
+                                     approved bookOut fix marks one done. Checked again before asking and once more in each booking's
+                                     transaction: every amount is exactly the bank line's (a cost: its money out; charges: the sum of the parts
+                                     named, all in that month; a payout fee: the line less what the family received, at most R250, the part
+                                     marked paid between 3 days before and 30 days after the line); a part of a line is booked once; a cost that
+                                     may be other money already recorded, a payout, or an approved payout not marked paid yet is by hand. The
+                                     approver is neither the asker nor the admin who suggested any of them (Claude counts as the super admin it
+                                     works for). Not readable with the generic read: only adminBookOut (super admins) shows them
   robotCalls/{autoId}                One line per call by Claude (the robot): when, which action, about what, allowed or refused
   log/{autoId}                       Admin activity log (never edited, never deleted; 2.31.0: a database trigger refuses any change or delete)
   ledger/{id}                        The money ledger (2.10.0): one entry per payment, payout, credit and other money. 2.31.0: never edited or
                                      deleted (the same trigger, `docs_append_only`); a mistake is put right with a new entry. A corrected paid date
                                      is a correction entry `fix-{P-no}-{ms}` { kind: 'correction', amount: 0, fixes (the entry it corrects), field:
                                      'day', now, was, note }; the pages show the corrected entry on its new day with `dayWas` (ledger.withCorrections)
-                                     and the totals leave corrections out
+                                     and the totals leave corrections out. 2.41.0: money out booked from the bank statement (an approved
+                                     bookOut fix) is `bank-{booking id}` (kind other, ref 'Bank statement' or 'Bank charges Nov 2026') or
+                                     `bank-fee-{C-…}[-p{n}]` (kind payout, ref the request, part n: the bank fee on that payment to the family),
+                                     with booking (the outBookings id) and lines (the bankOut keys), dated the latest line's date; the ledger
+                                     check wants one for each done booking and counts none extra
   errors/{autoId}                    System errors and refused requests, for the problems list in Insights (owner)
   stats/roster                       One small list of every member's key facts (admin screens read it in 1 read)
   stats/moneyCheck                   2.31.0: the last nightly money check (nightcheck.js): { day, at, by, checks: [{ id, title, status: ok | fail |
@@ -200,6 +222,14 @@ A full admin whose admin record has `super: true` (the owner). There is no butto
   a newer version counts as accepted (`rules.rulesAccepted`). An admin recording an acceptance outside the app still records
   `society.rulesVersion`.
 
+- **Fix the money** (2.41.0, More > Tasks > Fix the money, was Repair tools; `adminFixMoney`, `fixmoney.js`): one page that shows
+  only what is wrong now, grouped as Bank lines, Payments, Credit, Support holds and Money out: the failed nightly money checks
+  (`stats/moneyCheck`), each repair with something to fix (for a super admin, from each repair's own dry run: bank line repairs,
+  money out not in the ledger, credit used with no "Used for" line, support holds after a restore) and the fixes waiting for a
+  second admin, which can be approved there as in Needs a second admin. Every repair has the same three steps: Check (its own call
+  with `dryRun`, nothing saved), Send for approval (with why), and a different full admin approves (`adminFixDecide`). Any full admin
+  opens it and approves; only a super admin checks and sends. Claude cannot use it. It only reads.
+
 The two-admin rule stays: nobody confirms a payment they recorded or re-opened, a super admin included. Payout rules are unchanged.
 
 ## Claude (the robot)
@@ -238,10 +268,18 @@ git. With no hash set, robot access is off. The local test stack (only) accepts 
 - Bank line repairs (2.40.0, `adminbankrepair.js`): Claude may suggest rows (`adminBankRepairSuggest`, at most 50 a call, saved in
   `bankRepairs` as open): move a bank line tied to the wrong payment to the confirmed payment it belongs to, or undo a confirmed
   payment that is the same money as another payment or as credit added by hand. It never checks them, asks, drops, approves, moves a
-  line or undoes a payment. A super admin checks them again (More > Repair tools > Advanced, `adminBankRepair` with `dryRun`: each
+  line or undoes a payment. A super admin checks them again (More > Fix the money > Bank lines, 2.40.0's Repair tools, `adminBankRepair` with `dryRun`: each
   row OK, by hand with why, or gone) and asks for all the OK rows at once (fix kind `bankRepair`); a different full admin approves.
   When approved the plan is worked out again: if the OK rows are not exactly the ones asked, nothing changes. Each row is then made
   in its own transaction: a move changes that one statementLines doc (payNos, bp, moved[]), an undo goes through `undoPayment`.
+- Money out from the bank statement (2.41.0, `adminmoneyout.js`, `robot.mjs book-out rows.json`): Claude may save the money-out
+  lines of a saved statement (`adminSaveOutLines`, at most 300 a call, in `bankOut`; a line already saved is left as it is) and
+  suggest bookings (`adminBookOutSuggest`, at most 50 a call, in `outBookings` as open): a society cost (one line), one month's bank
+  charges (lines summed) or the bank fee on a payment to a family (the line less what the family received, C-… part n). A payment
+  to a family itself is never booked this way: it is in the ledger when it is marked paid. Claude never checks, drops, asks or
+  approves. A super admin checks them (More > Fix the money > Money out, `adminBookOut` with `dryRun`: OK, by hand, waiting for the
+  payout to be marked paid, or gone) and asks for the OK ones at once (fix kind `bookOut`); a different full admin approves, not one
+  who suggested a booking in it.
 - Slips of confirmed payments not seen in the bank (2.40.0, `adminRobotBankQueue`): only the confirmed payments on the nightly
   "Confirmed payments seen in the bank" list right now (`nightcheck.notSeenInBank`, the same rule), with 10-minute links to their
   slips and `proofRead` / `robotRead`. No other confirmed payment's file is given. `adminRobotSuggest` saves `robotRead` on such a

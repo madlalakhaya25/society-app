@@ -151,16 +151,17 @@ const otherRow = (o) => ({ no: o.no, dir: o.dir, amount: Number(o.amount || 0), 
 export const adminLedger = onCall(async (req) => {
   const { sid } = req.data || {};
   const { admin } = await asAdmin(req, sid, { full: true });
-  const [pays, reqs, members, others, entries] = await Promise.all([
+  const [pays, reqs, members, others, entries, bookings] = await Promise.all([
     // Every payment, not only confirmed ones: an undone payment keeps its entries, and so do the earlier rounds of a re-opened one.
     all(sid, 'payments', 'no'), all(sid, 'requests', 'no'), all(sid, 'members', 'bp'), all(sid, 'others', 'no'),
     all(sid, 'ledger', 'id'), // 2.30.0: every entry, page by page (before, the first 5,000 only, and the page did not say so)
+    all(sid, 'outBookings', 'id'), // 2.41.0: money out booked from the bank statement
   ]);
   const held = ledger.cents(members.reduce((t, m) => t + Math.max(0, Number(m.credit || 0)), 0));
   // 2.31.0: an entry whose paid date was corrected shows on its new day (the correction is its own R0 entry; nothing is edited).
   const rows = ledger.withCorrections(entries).map(entryRow).sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : a.id < b.id ? 1 : -1));
   return {
-    totals: ledger.ledgerTotals(entries), held, check: ledger.ledgerCheck(entries, pays, reqs, { others, members }), complete: true,
+    totals: ledger.ledgerTotals(entries), held, check: ledger.ledgerCheck(entries, pays, reqs, { others, members, bookings }), complete: true,
     entries: rows,
     waiting: others.filter((o) => o.status === 'to-check').map((o) => ({ ...otherRow(o), mine: rules.sameAdmin(admin.email, o.recordedByEmail) }))
       .sort((a, b) => (a.no < b.no ? -1 : 1)),

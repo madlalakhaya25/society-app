@@ -1,19 +1,15 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // Pictures to share on WhatsApp (death notice, contribution progress, thanks; drawn on this phone with cards.js),
-// closing a call, the help number, the look, and Tools.
+// closing a call, the help number and the look. 2.41.0: Tools (Repair tools) is Fix the money now (fixmoney.js).
 import { db, doc, getDoc, collection, getDocs } from './backend.js';
 import { SOCIETY_NAME } from './config.js';
 import { setSocietyLook, chooseLook, hasOwnLook, lookPicker, bigWriting } from './ui.js';
 import { esc, fmtWhen, R, nameCase } from './format.js';
 import { deathNotice, progressCard, thanksCard, thanksAmount, sharePicture, familiesLine } from './cards.js';
-import { S, $, sp, full, superAdmin } from './state.js';
-import { toast, view, back, backMore, backMoney, twoStep, run, sentToSecond } from './shell.js';
+import { S, $, sp, full } from './state.js';
+import { toast, view, back, backMore, backMoney, twoStep, run } from './shell.js';
 import { callsView, plural } from './calls.js';
 import { thanksReady } from './parts.js';
-import { recountText } from './robotread.js';
-import { usedLineHtml, wireUsedLine } from './usedline.js';
-import { holdChainHtml, wireHoldChain } from './holdchain.js';
-import { bankRepairHtml, wireBankRepair } from './bankrepair.js';
 
 /* ---------- Pictures to share on WhatsApp: death notice and contribution progress (drawn on this phone, cards.js) ---------- */
 const MOTTO = () => (S.soc.motto != null ? S.soc.motto : 'Izandla Ziyagezana');
@@ -124,42 +120,4 @@ export function lookView() {
   lookPicker($('lk-mine'), (l) => { chooseLook(l); $('lk-reset').classList.remove('hide'); });
   $('lk-reset').onclick = () => { chooseLook(''); lookView(); };
   if (full()) lookPicker($('lk-pick'), (l) => run('adminSetLook', { look: l }, 'Saving…').then((r) => { S.soc.look = r.look; setSocietyLook(r.look); toast('Saved'); if (!hasOwnLook()) lookView(); }, (e) => { $('lk-e').textContent = e.message; }), S.soc.look || 'shweshwe');
-}
-/**
- * Repair tools (full admins): rebuild the member list, check unpaid now, part payments; for super admins, Credit history in an
- * "Advanced" fold (once, after 2.30.0). 2.32.0: the one-off Past holds and Payer register backfill buttons are gone (each was run
- * once; their server actions stay for one more release); extra time is on Society settings and Open in Chrome is in More.
- * 2.38.0: in Advanced too, the one-time repair "Credit used for a contribution, missing from the history" (usedline.js).
- * 2.39.1: and, under it, the one-time repair "Support holds after a restore, checked again" (holdchain.js).
- * 2.40.0: and, under that, "Bank lines: move and undo (checked again)" (bankrepair.js), from Claude's suggestions.
- */
-export function toolsView() {
-  view(`<section>${backMore()}<h1>Repair tools</h1><div class="card"><p>Rebuild the member list used by the admin screens from the member records.</p><button class="btn alt" type="button" id="t-ro">Rebuild member list</button>
-    <p style="margin-top:16px">Check unpaid contributions now (members have 5 days to pay) instead of waiting for the next automatic check.</p><button class="btn alt" type="button" id="t-hold">Check unpaid now</button>
-    <h2 style="margin-top:24px">Part payments</h2><p>Count a member's part payments again from their confirmed payments, for example after an undo lost money an earlier payment put towards a contribution. Only part payments change; you see what changes first.</p>
-    <label for="t-bp">Member number</label><input id="t-bp" placeholder="BP-0101" autocomplete="off"><button class="btn alt" type="button" id="t-pc">Check part payments</button>
-    <div id="t-pr"></div></div>
-    ${superAdmin() ? `<details class="acc grp" id="t-adv"><summary><span>Advanced</span></summary>
-    <h2>Credit history</h2><p>Once, after 2.30.0: keep every member's full credit history (money paid ahead, and what it paid). Members used to keep only their last 20 lines. This copies the lines they still have, and puts back older ones from confirmed payments, contributions paid from credit and credit changes. Nobody's credit changes. Check first (nothing is saved), then save. It can be run again: nothing is added twice. Super admins only.</p>
-    <button class="btn alt" type="button" id="t-cc">Check credit history</button><div id="t-cr"></div>${usedLineHtml()}${holdChainHtml()}${bankRepairHtml()}</details>` : ''}</section>`);
-  $('t-ro').onclick = () => run('adminRebuildRoster', {}, 'Rebuilding…').then((r) => toast(`Done: ${r.members} members.`), (e) => toast(e.message, 'err'));
-  $('t-hold').onclick = () => run('adminRunHoldCheck', {}, 'Checking…').then((r) => toast(`${r.onHold} member(s) put on hold.`), (e) => toast(e.message, 'err'));
-  wireUsedLine(); // 2.38.0 (super admins: the button is only drawn for them)
-  wireHoldChain({ S, $, toast, twoStep, run, sentToSecond }); // 2.39.1 (the same)
-  wireBankRepair({ S, $, toast, twoStep, run, sentToSecond }); // 2.40.0 (the same)
-  // 2.30.0: keep the full credit history (adminCreditHistory): check (counts only, no names), then save.
-  const creditLines = (r) => [`${r.dryRun ? 'To keep' : 'Kept'}: ${r.copied} lines copied from ${r.members} members' records${r.rebuilt ? `, and ${r.rebuilt} older lines put back for ${r.rebuiltMembers} members` : ''}.`,
-    r.members ? 'Nobody\'s credit changes.' : 'Nothing to do: every member\'s credit history is already kept.'].map((l) => `<p>${esc(l)}</p>`).join('');
-  if ($('t-cc')) $('t-cc').onclick = () => run('adminCreditHistory', { dryRun: true }, 'Checking…').then((r) => {
-    $('t-cr').innerHTML = `<div class="card">${creditLines(r)}${r.members ? '<button class="btn" type="button" id="t-cs">Save credit history</button>' : ''}</div>`;
-    if ($('t-cs')) $('t-cs').onclick = (ev) => twoStep(ev.target, () => run('adminCreditHistory', {}, 'Saving…')
-      .then((x) => { $('t-cr').innerHTML = `<div class="card">${creditLines(x)}</div>`; toast('Saved'); }, (e) => toast(e.message, 'err')));
-  }, (e) => toast(e.message, 'err'));
-  // 2.22.4: count part payments again (adminRecountParts): check first, then save what was shown.
-  const lines = (r, saved) => recountText(r, saved).map((l) => `<p>${esc(l)}</p>`).join('');
-  $('t-pc').onclick = () => run('adminRecountParts', { bp: $('t-bp').value, dryRun: true }, 'Checking…').then((r) => {
-    $('t-pr').innerHTML = `<div class="card">${lines(r)}${(r.changes || []).length ? '<button class="btn" type="button" id="t-ps">Save these part payments</button>' : ''}</div>`;
-    if ($('t-ps')) $('t-ps').onclick = (ev) => twoStep(ev.target, () => run('adminRecountParts', { bp: r.bp, seen: r.seen }, 'Saving…')
-      .then((s) => { $('t-pr').innerHTML = `<div class="card">${lines(s, true)}</div>`; toast('Saved'); }, (e) => toast(e.message, 'err')));
-  }, (e) => toast(e.message, 'err'));
 }

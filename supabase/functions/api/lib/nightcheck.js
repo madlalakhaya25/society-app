@@ -23,6 +23,8 @@ import { asAdmin, log } from './adminauth.js';
 import { readCredits, withFullCredit } from './credits.js';
 import { isCash, bankLineNos } from './banked.js';
 import { ROBOT_LINE_REASONS } from './robotlines.js';
+import { useBackOf } from './advance.js';
+import { outState } from './moneyout.js';
 
 const c2 = ledger.cents;
 /** The most numbers kept for one check (the count says how many there are in all). */
@@ -46,9 +48,10 @@ export function creditUsed(history) {
   const out = {};
   for (const e of history || []) {
     const why = String(e.reason || ''), a = c2(e.amount);
-    const used = /^Used for (L-\d+)$/.exec(why), back = /^(L-\d+) owed again/.exec(why);
+    // 2.41.0: an admin's "Correction: L-… put back to unpaid; it had been paid from credit …" gives the use back too (advance.js).
+    const used = /^Used for (L-\d+)$/.exec(why), back = useBackOf(why);
     if (used) out[used[1]] = c2((out[used[1]] || 0) - a);
-    else if (back && a > 0) out[back[1]] = c2((out[back[1]] || 0) - a);
+    else if (back && a > 0) out[back] = c2((out[back] || 0) - a);
   }
   return out;
 }
@@ -77,9 +80,9 @@ export function notSeenInBank(d, now = Date.now()) {
 /** The checks, each a pure function of the records it needs (tested with made-up data that breaks each one). */
 export const CHECKS = [
   {
-    id: 'ledger', title: 'The money ledger matches payments, payouts, other money and refunds', needs: ['ledger', 'payments', 'requests', 'others', 'members'],
+    id: 'ledger', title: 'The money ledger matches payments, payouts, other money and refunds', needs: ['ledger', 'payments', 'requests', 'others', 'members', 'outBookings'],
     run: (d) => {
-      const c = ledger.ledgerCheck(d.ledger, d.payments, d.requests, { others: d.others, members: d.members });
+      const c = ledger.ledgerCheck(d.ledger, d.payments, d.requests, { others: d.others, members: d.members, bookings: d.outBookings });
       return [...c.missing.map((x) => `${x}: no ledger entry`), ...c.wrong.map((x) => `${x}: the amount is not the same as the record`), ...c.extra.map((x) => `${x}: a ledger entry with no record behind it`)];
     },
   },
@@ -157,13 +160,18 @@ export const CHECKS = [
   },
   {
     id: 'statement', title: 'The ledger matches the last bank statement (within R50)', needs: ['ledger', 'statements'],
+    // 2.41.0: with the saved money-out lines (bankOut) it also says how many are booked, and which are not yet in the ledger.
     run: (d) => {
       const s = [...d.statements].filter((x) => x && x.from && x.to && x.opening != null && x.closing != null).sort((a, b) => (a.to < b.to ? 1 : -1))[0];
       if (!s) return { items: [], note: 'No bank statement with its balances saved yet.' };
       const net = c2(ledger.withCorrections(d.ledger).filter((e) => e.day >= s.from && e.day <= s.to).reduce((t, e) => t + (e.dir === 'out' ? -1 : 1) * c2(e.amount), 0));
       const bank = c2(Number(s.closing) - Number(s.opening)), gap = c2(bank - net);
-      const note = `Statement ${s.from} to ${s.to}.`;
-      return { items: Math.abs(gap) > STATEMENT_GAP ? [`${s.from} to ${s.to}: the bank went ${bank < 0 ? 'down' : 'up'} ${R(Math.abs(bank))}, the ledger ${net < 0 ? 'down' : 'up'} ${R(Math.abs(net))}: ${R(Math.abs(gap))} apart`] : [], note };
+      const out = d.bankOut ? outState(d.bankOut, { requests: d.requests || [], others: d.others || [], from: s.from, to: s.to }) : null;
+      const openTotal = out ? c2(out.open.reduce((t, p) => t + p.amount, 0)) : 0;
+      const note = `Statement ${s.from} to ${s.to}.${out && out.total ? ` Money out in the bank: ${out.total} saved, ${out.booked} booked, ${out.payout} paid to families, ${out.other} other money already recorded, ${out.open.length} not in the ledger yet.` : ''}`;
+      const items = Math.abs(gap) > STATEMENT_GAP ? [`${s.from} to ${s.to}: the bank went ${bank < 0 ? 'down' : 'up'} ${R(Math.abs(bank))}, the ledger ${net < 0 ? 'down' : 'up'} ${R(Math.abs(net))}: ${R(Math.abs(gap))} apart`] : [];
+      if (items.length && out && out.open.length) items.push(`${out.open.length} money-out bank ${out.open.length === 1 ? 'line' : 'lines'} (${R(openTotal)}) not in the ledger yet: Fix the money, Money out`);
+      return { items, note };
     },
   },
   {
@@ -227,6 +235,9 @@ async function loadAll(sid) {
     deposits: () => all('deposits', 'id'),
     statementLines: () => all('statementLines', 'key'),
     statements: async () => ((await db().doc(`${S}/stats/statements`).get()).data() || {}).list || [],
+    // 2.41.0: money out booked from the bank statement, and the money-out lines saved from it (moneyout.js).
+    outBookings: () => all('outBookings', 'id'),
+    bankOut: () => all('bankOut', 'key'),
   };
   await Promise.all(Object.entries(jobs).map(async ([k, f]) => {
     try { data[k] = await f(); } catch (e) { missing.push(k); console.error('moneyCheck read', sid, k, e && e.message); }

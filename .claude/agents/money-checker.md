@@ -23,4 +23,8 @@ the confirmed payments on the nightly "Confirmed payments seen in the bank" list
 reference, time, branch or transaction number that is the same on slip and line. A line tied to the wrong payment, or a confirmed
 payment that is the same money as another or as credit added by hand: suggest it with `node tools/money/robot.mjs repair-suggest
 rows.json` (step 6f; evidence in numbers only). A super admin checks the rows again and a different full admin approves; you never
-apply, approve, move or undo. Finish with a few short lines for the owner: what was recorded, what to check, and how much it explains.
+apply, approve, move or undo. 2.41.0: when the ledger and the statement are apart, book the money out that is not in the ledger
+(society costs, a month's bank charges, the bank fee on a payment to a family) with `node tools/money/robot.mjs book-out
+rows.json` (step 6g; try `--dry-run` first). A payment to a family is never booked as a cost: it is in the ledger when it is marked
+paid, and only its bank fee is booked here, once that part is marked paid. A super admin checks them in More > Fix the money >
+Money out and a different full admin approves; you never check, ask, approve or book. Finish with a few short lines for the owner: what was recorded, what to check, and how much it explains.

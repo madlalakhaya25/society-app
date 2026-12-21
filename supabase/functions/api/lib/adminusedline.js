@@ -31,7 +31,19 @@ async function readPlan(sid, society, own) {
   return { plan: used.usedLinePlan(credits.withFullCredit(members, docs), calls, Number(society.levy || 0), { own }), calls };
 }
 /** What the admin sees: each fix with its time as a date. */
-const shown = (f) => ({ bp: f.bp, id: f.id, amount: f.amount, at: new Date(f.at), dated: f.dated });
+const shown = (f) => ({ bp: f.bp, id: f.id, amount: f.amount, at: new Date(f.at), dated: f.dated, ...(f.putBack ? { putBack: true } : {}) });
+/** How the line's date was found, in the log (2.41.0: also for a contribution put back to unpaid by a correction). */
+const DATED = { credit: 'when the credit ended the hold for it', source: 'just after the credit it came from; the real time was not kept', opened: 'when the contribution opened; the real time was not kept',
+  before: 'a minute before the correction that gave it back; the real time was not kept' };
+
+/** The check (a dry run): for adminUsedLineRepair and Fix the money's overview (2.41.0). Nothing is saved. */
+export async function usedLineDry(sid, admin, society) {
+  const { plan } = await readPlan(sid, society, admin.bp);
+  const fix = plan.fix.slice(0, MAX_FIX);
+  const later = plan.fix.length - fix.length;
+  const asked = { fix, refuse: plan.refuse };
+  return { fix, dry: { fix: fix.map(shown), refuse: plan.refuse, later, summary: used.summaryOf(asked), waiting: await waitingFix(sid, used.KIND, KEY) } };
+}
 
 /**
  * Super admins: check (dryRun: true) or ask for the repair. The check saves nothing and returns { fix: [{ bp, id, amount, at, dated }],
@@ -42,11 +54,7 @@ const shown = (f) => ({ bp: f.bp, id: f.id, amount: f.amount, at: new Date(f.at)
 export const adminUsedLineRepair = onCall(async (req) => {
   const { sid, reason, dryRun } = req.data || {};
   const { admin, society } = await asSuper(req, sid);
-  const { plan } = await readPlan(sid, society, admin.bp);
-  const fix = plan.fix.slice(0, MAX_FIX);
-  const later = plan.fix.length - fix.length;
-  const asked = { fix, refuse: plan.refuse };
-  const dry = { fix: fix.map(shown), refuse: plan.refuse, later, summary: used.summaryOf(asked), waiting: await waitingFix(sid, used.KIND, KEY) };
+  const { fix, dry } = await usedLineDry(sid, admin, society);
   if (dryRun) return { ok: true, dryRun: true, ...dry };
   const why = reasonOf(reason);
   if (!fix.length) fail('Nothing to fix: no member meets every rule. Any member listed as not fixed needs a check by hand.');
@@ -85,7 +93,7 @@ export async function addUsedLines(sid, admin, society, { items } = {}) {
       if (!f) return { skip: { bp: a.bp, id: a.id, why: (p.refuse[0] && p.refuse[0].why) || 'already has its "Used for" line' } };
       addLine(m, used.repairLine(f, { by: admin.askedBy || admin.name, approvedBy: admin.approvedBy || '', at }));
       log(sid, admin, 'Credit history line added', `${f.bp}: "Used for ${f.id}" ${R(-f.amount)} added to the credit history (repair ${used.REPAIR}), dated ${rules.saShort(f.at, true, at.getUTCFullYear())}`
-        + ` (${f.dated === 'credit' ? 'when the credit ended the hold for it' : 'when the contribution opened; the real time was not kept'}). Credit stays ${R(m.credit)}; contributions, payments and the ledger are not changed.`, tx);
+        + ` (${DATED[f.dated] || DATED.opened})${f.putBack ? '; it had been put back to unpaid by a correction' : ''}. Credit stays ${R(m.credit)}; contributions, payments and the ledger are not changed.`, tx);
       return { add: { bp: f.bp, id: f.id, amount: f.amount, dated: f.dated } };
     });
     if (one.add) added.push(one.add); else skipped.push(one.skip);

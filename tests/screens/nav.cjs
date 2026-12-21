@@ -88,7 +88,7 @@ const seen = (pg, sel) => pg.waitForSelector(sel, { timeout: 4000 }).then(() => 
     ok(await a.$('#app .back') !== null && await a.$('#todonext') !== null, `admin: the To do list ${t} has a Back button and the next-list button`);
   }
   // 2.35.0: Other tasks (Needs a second admin and Confirm with one tap) is a page of its own, reached from More.
-  for (const v of ['quick', 'log', 'add', 'admins', 'ledger', 'thisweek', 'society', 'topay', 'payers', 'pin', 'popiastats', 'notice', 'tools', 'reconcile', 'look', 'how', 'othertasks']) {
+  for (const v of ['quick', 'log', 'add', 'admins', 'ledger', 'thisweek', 'society', 'topay', 'payers', 'pin', 'popiastats', 'notice', 'fixmoney', 'reconcile', 'look', 'how', 'othertasks']) {
     await go(a, v); await a.waitForTimeout(500);
     ok(await a.$('#app .back') !== null, `admin: ${v} page has a Back button`);
   }
@@ -104,7 +104,7 @@ const seen = (pg, sel) => pg.waitForSelector(sel, { timeout: 4000 }).then(() => 
   for (const [v, sel, what] of [['home', '#todorows', 'To do'], ['send', '#fq', 'Find'], ['week', '#wk-more', 'This week'], ['errors', '#wk-more', 'This week'], ['usage', '#wk-more', 'This week (with Insights)'], ['waiting', '#wf-go', 'Society settings'], ['ideas', '#out', 'More'],
     ['bank', '#mc-f', 'the bank statement check'], ['reg', '.chip2.on[data-filter="fee"]', 'Find with Fee not paid on'], ['nofam', '.chip2.on[data-filter="nofam"]', 'Find with No family list on'],
     ['paused', '.chip2.on[data-filter="paused"]', 'Find with Paused on'], ['dups', '#todolist h2.sec, #todolist .empty', 'Possible doubles'], ['deposits', '#dep', 'the bank money under the bank statement check'],
-    ['report', '#lg-month:not(.hide)', 'the ledger by month'], ['money', '.curcall, #app h1', 'Money']]) {
+    ['report', '#lg-month:not(.hide)', 'the ledger by month'], ['money', '.curcall, #app h1', 'Money'], ['tools', '#fm', 'Fix the money (2.41.0, was Repair tools)']]) {
     await go(a, v); ok(await a.waitForSelector(sel, { state: 'attached', timeout: 4000 }).then(() => true, () => false), `admin: the old ${v} screen opens ${what}`);
   }
   // More is a bottom-bar button with the menu in groups, and Sign out at the end.

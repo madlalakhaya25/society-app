@@ -257,8 +257,10 @@ function entryMatches(e, amt) {
  * 2.31.0, with others (the other money records) and members: every confirmed other money record has its entry (same amount and
  * direction) and no other-money entry is without one; every refund paid to a member has its entry ("refund BP-…" when missing);
  * a correction entry points at an entry that exists and is R0. Without them, other money and refunds are not checked (as before).
+ * 2.41.0, with bookings (outBookings, moneyout.js): every booking done has its entry (money out, the same amount) and no entry made by
+ * a booking (it has booking) is without one. Without them, those entries are not checked.
  */
-export function ledgerCheck(entries, payments, requests, { others = null, members = null } = {}) {
+export function ledgerCheck(entries, payments, requests, { others = null, members = null, bookings = null } = {}) {
   const byId = new Map(entries.map((e) => [e.id, e]));
   const missing = [], wrong = [], extra = [];
   const want = new Map();
@@ -298,6 +300,13 @@ export function ledgerCheck(entries, payments, requests, { others = null, member
     const e = byId.get(id);
     if (!e) missing.push(id); else if (e.dir !== o.dir || !sameAmount(e.amount, o.amount)) wrong.push(id);
   }
+  // 2.41.0: money out booked from the bank statement has its entry (money out, the same amount).
+  const bookWant = new Map();
+  for (const b of bookings || []) if (b && b.status === 'done' && b.entry) bookWant.set(b.entry, b);
+  for (const [id, b] of bookWant) {
+    const e = byId.get(id);
+    if (!e) missing.push(id); else if (e.dir !== 'out' || !sameAmount(e.amount, b.amount) || e.booking !== b.id) wrong.push(id);
+  }
   // 2.31.0: credit given back to a member who left has its entry (money out, the same amount, the member's BP number).
   const refundIds = new Set();
   for (const m of members || []) {
@@ -309,6 +318,7 @@ export function ledgerCheck(entries, payments, requests, { others = null, member
   for (const e of entries) {
     // 2.31.0: a correction points at an entry that exists and changes no money (R0).
     if (e.kind === 'correction') { if (!byId.has(e.fixes) || Number(e.amount || 0) !== 0) wrong.push(e.id); continue; }
+    if (e.booking) { if (bookings && !bookWant.has(e.id)) extra.push(e.id); continue; } // 2.41.0: a booking's entry
     if (e.kind === 'other') { if (others && !otherWant.has(e.id)) extra.push(e.id); continue; }
     if (e.kind === 'refund') { if (members && e.dir !== 'out') wrong.push(e.id); continue; }
     if (e.kind !== 'credit' && !want.has(e.id)) extra.push(e.id);

@@ -105,8 +105,8 @@ test('the robot is refused every action it may never do, before the action runs'
 });
 
 test('the robot may read, record from the statement, add a proof, look up what is owed, run the money check and leave suggestions; nothing else', () => {
-  assert.deepStrictEqual([...robot.ROBOT_ACTIONS].sort(), ['adminBankRepairSuggest', 'adminDeposits', 'adminMarkSeen', 'adminMoneyFigures', 'adminOwed', 'adminPayerSuggest', 'adminPayers', 'adminPaymentProof', 'adminRecordFromStatement',
-    'adminRobotBankQueue', 'adminRobotDoubleNote', 'adminRobotQueue', 'adminRobotSuggest', 'adminRobotSuggestUndo', 'adminRoster', 'adminSettleLines']);
+  assert.deepStrictEqual([...robot.ROBOT_ACTIONS].sort(), ['adminBankRepairSuggest', 'adminBookOutSuggest', 'adminDeposits', 'adminMarkSeen', 'adminMoneyFigures', 'adminOwed', 'adminPayerSuggest', 'adminPayers', 'adminPaymentProof', 'adminRecordFromStatement',
+    'adminRobotBankQueue', 'adminRobotDoubleNote', 'adminRobotQueue', 'adminRobotSuggest', 'adminRobotSuggestUndo', 'adminRoster', 'adminSaveOutLines', 'adminSettleLines']);
   assert.ok(robot.robotMay('read'));
 });
 

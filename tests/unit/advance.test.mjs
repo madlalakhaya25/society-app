@@ -109,3 +109,30 @@ test('each call: how many owe it, how many of them contributed, and who still ha
   const c = f.calls[0];
   assert.deepStrictEqual([c.liable, c.paidLiable, c.creditLiable, c.notYet, c.others, c.covered], [4, 1, 1, 2, 1, 3]);
 });
+
+// 2.41.0: a use of credit that was taken back (the payment it came from undone, or a correction that put the contribution back to
+// unpaid) is not credit added by admins. Before, its +R75 was counted as added, while nothing counted the use (the contribution is
+// no longer 'credit'), so the pot came out R75 too high for each such member. Three made-up members, one per pattern.
+test('a use taken back is not counted as credit added: an undone payment that paid ahead, a use made twice, a put-back correction', () => {
+  const t = (s) => D(`2026-12-0${s}T08:00Z`);
+  const undone = member(21, { credit: 0, calls: {}, creditLog: [
+    { amount: 75, reason: 'Paid 1 contribution in advance (P-0501)', at: t(1) }, { amount: -75, reason: 'Used for L-0002', at: t(2) },
+    { amount: -75, reason: 'Undone: P-0501 (same money as P-0500)', at: t(3) }, { amount: 75, reason: 'L-0002 owed again: it was paid from P-0501, now undone', at: t(3) }] });
+  const twice = member(22, { credit: 0, calls: { 'L-0002': 'credit' }, creditLog: [
+    { amount: 75, reason: 'Paid 1 contribution in advance (P-0502)', at: t(1) }, { amount: 75, reason: 'Paid 1 contribution in advance (P-0503)', at: t(1) },
+    { amount: -75, reason: 'Used for L-0002', at: t(2) }, { amount: -75, reason: 'Undone: P-0502', at: t(3) },
+    { amount: 75, reason: 'L-0002 owed again: it was paid from P-0502, now undone', at: t(3) }, { amount: -75, reason: 'Used for L-0002', at: t(4) }] });
+  const putBack = member(23, { credit: 75, calls: { 'L-0001': 'paid' }, creditLog: [
+    { amount: 75, reason: 'Paid 1 contribution in advance (P-0504)', at: t(1) }, { amount: -75, reason: 'Used for L-0001', at: t(2) },
+    { amount: 75, reason: 'Correction: L-0001 put back to unpaid; it had been paid from credit that came from P-0504', at: t(3) }] });
+  for (const m of [undone, twice, putBack]) {
+    assert.strictEqual(m.creditLog.reduce((s, e) => s + e.amount, 0), m.credit, `${m.bp}: the history adds up`);
+    const f = advanceFigures({ members: [m], calls: CALLS, payments: [], levy: 75, today: '2026-12-05' }).pot;
+    assert.deepStrictEqual([f.receivedAdmin, f.expected, f.creditAll, f.balanced], [0, m.credit, m.credit, true], m.bp);
+  }
+  const all = advanceFigures({ members: [undone, twice, putBack], calls: CALLS, payments: [], levy: 75, today: '2026-12-05' }).pot;
+  assert.deepStrictEqual([all.receivedMember, all.removed, all.used, all.expected, all.balanced], [300, 150, 75, 75, true]);
+  // Credit really added by an admin is still counted as added.
+  const added = member(24, { credit: 30, creditLog: [{ amount: 30, reason: 'Paid twice on the bank statement', at: t(1) }] });
+  assert.strictEqual(advanceFigures({ members: [added], calls: CALLS, payments: [], levy: 75, today: '2026-12-05' }).pot.receivedAdmin, 30);
+});

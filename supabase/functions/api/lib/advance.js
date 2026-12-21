@@ -7,6 +7,14 @@ const r2 = (n) => Math.round(n * 100) / 100;
 const day = (v) => { const t = rules.toMs(v); return t ? new Date(t + 2 * 36e5).toISOString().slice(0, 10) : ''; }; // South African date (UTC+2)
 const isAdv = (reason) => /^Paid .* in advance/.test(String(reason || ''));
 const isUsed = (reason) => /^Used for /.test(String(reason || ''));
+/**
+ * 2.41.0: a line that gives back credit that had been used for a contribution: "L-0002 owed again: it was paid from P-…, now undone"
+ * (the app, after an undo) and an admin's "Correction: L-0001 put back to unpaid; it had been paid from credit …". Each reverses a
+ * "Used for" line, so it is counted as one (the use is taken back), not as credit an admin added. Before, the pot's "Held now" came
+ * out R75 too high for each such member (the owner saw "a difference of R600"). Returns the contribution, or ''.
+ */
+export const USE_BACK = /^(?:Correction:\s*)?(L-\d+) (?:owed again\b|put back to unpaid\b.*\bpaid from credit\b)/i;
+export const useBackOf = (reason) => { const m = USE_BACK.exec(String(reason || '')); return m ? m[1].toUpperCase() : ''; };
 
 /** 2.22.4: what a member had part-paid towards a contribution before credit paid the rest (rules.payFromCredit), or 0. */
 const partFirst = (m, id) => Math.max(0, Number((m.partBeforeCredit || {})[id] || 0));
@@ -40,6 +48,7 @@ export function advanceFigures({ members, calls, payments, levy, today, society 
     for (const e of m.creditLog || []) {
       const a = Number(e.amount || 0), why = e.reason;
       if (isUsed(why)) continue;
+      if (a > 0 && useBackOf(why)) continue; // 2.41.0: the use taken back (the call is then not 'credit', so nothing was counted as used)
       if (a > 0) { if (isAdv(why)) receivedMember += a; else receivedAdmin += a; } else removed += -a;
     }
     for (const [id, how] of Object.entries(m.calls || {})) {

@@ -180,6 +180,18 @@ async function recentlyDropped(sid) {
     .map((r) => ({ ...r, why: `dropped by ${r.droppedBy || 'an admin'}: ${r.dropReason || ''}` }));
 }
 
+/** The check (a dry run): for adminBankRepair and Fix the money's overview (2.41.0). Nothing is saved. */
+export async function bankRepairDry(sid, admin, society) {
+  const before = Date.now();
+  const { plan, bpsOf } = await readPlan(sid, society, admin.bp);
+  const { take, bps } = fit(plan.ok, bpsOf);
+  const later = plan.ok.slice(take.length);
+  const asked = { ok: take, hand: plan.hand, gone: plan.gone };
+  const dry = { okRows: take.map(shown), hand: plan.hand.map(shown), gone: [...plan.gone, ...(await recentlyDropped(sid))].map(shown), later: later.length,
+    summary: br.summaryOf(asked), waiting: await waitingFix(sid, br.KIND, KEY) };
+  return { before, take, later, bps, dry };
+}
+
 /**
  * Super admins: check (dryRun: true) or ask. The check saves nothing and returns { ok, okRows: [row], hand: [row], gone: [row], later,
  * summary, waiting } (each row: shown(); gone includes rows dropped in the last 7 days). Asking needs a reason and at least one OK
@@ -188,13 +200,7 @@ async function recentlyDropped(sid) {
 export const adminBankRepair = onCall(async (req) => {
   const { sid, reason, dryRun } = req.data || {};
   const { admin, society } = await asSuper(req, sid);
-  const before = Date.now();
-  const { plan, bpsOf } = await readPlan(sid, society, admin.bp);
-  const { take, bps } = fit(plan.ok, bpsOf);
-  const later = plan.ok.slice(take.length);
-  const asked = { ok: take, hand: plan.hand, gone: plan.gone };
-  const dry = { okRows: take.map(shown), hand: plan.hand.map(shown), gone: [...plan.gone, ...(await recentlyDropped(sid))].map(shown), later: later.length,
-    summary: br.summaryOf(asked), waiting: await waitingFix(sid, br.KIND, KEY) };
+  const { before, take, later, bps, dry } = await bankRepairDry(sid, admin, society);
   if (dryRun) return { ok: true, dryRun: true, ...dry };
   const why = reasonOf(reason);
   if (!take.length) fail('Nothing to ask for: no row is OK now. Rows shown as by hand are put right by hand.');

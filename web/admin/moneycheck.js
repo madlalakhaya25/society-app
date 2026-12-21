@@ -71,6 +71,19 @@ const MC_GROUPS = [
   ['A', 'In the bank, member known, not in the app'], ['B', 'Paid twice (an extra joining fee)'], ['C', 'In the bank, payer not identified'],
   ['D', 'Odd amounts'], ['E', 'In the app, not found in the bank'], ['S', 'Dealt with before'],
 ];
+/** 2.41.0: the statement's lines with money out or a bank fee (what Fix the money, Money out books), as adminSaveOutLines takes them. */
+export const outLinesOf = (parsed) => ((parsed && parsed.lines) || []).filter((l) => Number(l.out) > 0 || Number(l.fee) > 0)
+  .map((l) => ({ key: lineKey(l), d: l.d, in: Number(l.in || 0), out: Number(l.out || 0), fee: Number(l.fee || 0), bal: Number(l.bal || 0), desc: String(l.desc || '').slice(0, 200) }));
+/** Save them (300 at a time): { saved, skipped, refused }. The statement must be saved already (the server says so if not). */
+async function saveOutLines(parsed) {
+  const lines = outLinesOf(parsed), all = { saved: 0, skipped: 0, refused: [] };
+  for (let i = 0; i < lines.length; i += 300) {
+    const r = await run('adminSaveOutLines', { lines: lines.slice(i, i + 300) }, false);
+    all.saved += r.saved || 0; all.skipped += r.skipped || 0; all.refused.push(...(r.refused || []));
+  }
+  return all;
+}
+
 function renderMoney(res, parsed, fig) {
   const t = res.totals, c = res.cover, g = res.groups;
   const row = (label, val, extra = '') => `<div class="urow"><span>${label}</span><span><b>${val}</b>${extra}</span></div>`;
@@ -89,7 +102,8 @@ function renderMoney(res, parsed, fig) {
       ${row('Balance when cover started', R(c.balanceAtCover), ' <span class="muted">money from before the claim</span>')}
       ${row('Joining fees in', R(c.feeAfter))}${row('Contributions in', R(c.contribAfter))}
       ${row('Money out', R(c.outAfter))}${row('Bank charges', R(c.feesAfter))}${row('Balance now', R(c.closing))}
-      ${c.outLines.length ? `<details><summary>Money out (${c.outLines.length})</summary>${c.outLines.map((x) => `<p class="muted" style="margin:8px 0">${esc(fmtDate(x.date))} · ${esc(x.desc)} · <b>${R(x.amount)}</b></p>`).join('')}</details>` : ''}</div>
+      ${c.outLines.length ? `<details><summary>Money out (${c.outLines.length})</summary>${c.outLines.map((x) => `<p class="muted" style="margin:8px 0">${esc(fmtDate(x.date))} · ${esc(x.desc)} · <b>${R(x.amount)}</b></p>`).join('')}</details>` : ''}
+      ${outLinesOf(parsed).length ? `<button class="btn alt" type="button" id="mc-outsave">Save the money-out lines (${outLinesOf(parsed).length})</button><p class="muted">For Fix the money, Money out: a note of what left the bank (costs, bank charges, payments to families), so the costs and charges can be booked in the ledger there. The statement must be saved (Save this check). A line already saved is left as it is; nothing about the money changes.</p>` : ''}</div>
     <h2 class="sec">The claim and the advance, from the app</h2><div class="card">
       ${calls.length ? calls.map((x) => row(`${esc(x.id)}${x.open ? ' (open)' : ''}`, `${x.paid + x.fromCredit} member${x.paid + x.fromCredit === 1 ? '' : 's'} · ${R(x.amount * (x.paid + x.fromCredit))}`, ` <span class="muted">${x.paid} paid, ${x.fromCredit} from advance</span>`)).join('') : '<p class="muted">No contributions yet.</p>'}
       ${row('Contribution money in the bank', R(t.bankContrib))}
@@ -112,8 +126,18 @@ function renderMoney(res, parsed, fig) {
       // Keep the statement's dates and balances: Home then warns about confirmed payments it did not find, and the next
       // statement is checked to carry on from this one (same balance, no days missing).
       const st = await run('adminSaveStatement', { from: res.from, to: res.to, opening: parsed.opening, closing: parsed.closing }, false).catch(() => ({ warnings: [] }));
-      toast(`Saved: ${lines.length} lines remembered, ${r.marked} payments marked as seen.`); $('mc-seen').remove();
+      // 2.41.0: and its money-out lines, for Fix the money (a line already saved is left as it is).
+      const out = await saveOutLines(parsed).catch(() => null);
+      toast(`Saved: ${lines.length} lines remembered, ${r.marked} payments marked as seen${out && out.saved ? `, ${out.saved} money-out lines kept` : ''}.`); $('mc-seen').remove();
       if (st.warnings && st.warnings.length) $('mc-out').insertAdjacentHTML('afterbegin', `<div class="card warnbox" role="alert"><h2 class="hic">${icon('warn')}This statement does not carry on from the last one</h2>${st.warnings.map((w) => `<p>${esc(w)}</p>`).join('')}<p class="muted">Check that no statement is missing, and that the balance was not changed.</p></div>`);
+    } catch (e) { toast(e.message, 'err'); } finally { busy(false); }
+  };
+  if ($('mc-outsave')) $('mc-outsave').onclick = async () => {
+    try {
+      busy(true, 'Saving…');
+      const r = await saveOutLines(parsed);
+      toast(`${r.saved} money-out lines saved${r.skipped ? `, ${r.skipped} already saved` : ''}${r.refused.length ? `; ${r.refused.length} not saved: ${r.refused[0].why}` : ''}. Book them in Fix the money, Money out.`, r.refused.length ? 'err' : undefined);
+      if (r.saved || r.skipped) $('mc-outsave').remove();
     } catch (e) { toast(e.message, 'err'); } finally { busy(false); }
   };
   const item = (code) => g[code[0]][Number(code.slice(1))];

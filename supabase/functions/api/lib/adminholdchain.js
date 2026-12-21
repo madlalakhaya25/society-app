@@ -85,6 +85,16 @@ export function summaryOf(plan) {
   return `${n} ${n === 1 ? 'hold' : 'holds'} to change, no money or credit changes · ${each.join(' · ') || 'none'}${left.length ? ` · not changed, check by hand: ${left.join(', ')}` : ''}`;
 }
 
+/** The check (a dry run): for adminHoldChainRepair and Fix the money's overview (2.41.0). Nothing is saved. */
+export async function holdChainDry(sid, admin, society) {
+  const d = await readAll(sid);
+  const plan = holdChainPlan(d.members, d.payments, d.calls, society, { own: admin.bp });
+  const fix = plan.fix.slice(0, MAX_FIX);
+  const asked = { fix, keep: plan.keep, refuse: plan.refuse };
+  return { fix, dry: { fix: fix.map((f) => ({ bp: f.bp, from: f.from, changes: f.changes.map(shown) })), keep: plan.keep.map((k) => ({ ...k, since: new Date(rules.whenMs(k.since)) })),
+    refuse: plan.refuse, later: plan.fix.length - fix.length, summary: summaryOf(asked), waiting: await waitingFix(sid, chain.KIND, KEY) } };
+}
+
 /**
  * Super admins: check (dryRun: true) or ask for the repair. The check saves nothing and returns { fix: [{ bp, from, changes: [{ how:
  * 'void' | 'back', callId, also?, since, until, was, why }] }], keep, refuse, later, summary, waiting }. Asking needs a reason (at
@@ -93,12 +103,7 @@ export function summaryOf(plan) {
 export const adminHoldChainRepair = onCall(async (req) => {
   const { sid, reason, dryRun } = req.data || {};
   const { admin, society } = await asSuper(req, sid);
-  const d = await readAll(sid);
-  const plan = holdChainPlan(d.members, d.payments, d.calls, society, { own: admin.bp });
-  const fix = plan.fix.slice(0, MAX_FIX);
-  const asked = { fix, keep: plan.keep, refuse: plan.refuse };
-  const dry = { fix: fix.map((f) => ({ bp: f.bp, from: f.from, changes: f.changes.map(shown) })), keep: plan.keep.map((k) => ({ ...k, since: new Date(rules.whenMs(k.since)) })),
-    refuse: plan.refuse, later: plan.fix.length - fix.length, summary: summaryOf(asked), waiting: await waitingFix(sid, chain.KIND, KEY) };
+  const { fix, dry } = await holdChainDry(sid, admin, society);
   if (dryRun) return { ok: true, dryRun: true, ...dry };
   const why = reasonOf(reason);
   if (!fix.length) fail('Nothing to change: every hold after a restore is already right. Any member listed as not changed needs a check by hand.');

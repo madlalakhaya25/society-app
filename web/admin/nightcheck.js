@@ -10,12 +10,13 @@ import { icon } from './ui.js';
 /** What an admin does about each check that failed: calm, plain steps. */
 export const WHAT_TO_DO = {
   ledger: 'Open Money, Ledger: its check lists the same numbers. Entries are never changed; a developer puts a mistake right with a new entry.',
-  credit: 'Open the member (Find) and look at the credit history. A credit change (with a reason) puts it right.',
+  credit: 'Fix the money, Credit: it finds credit used with no "Used for" line. Otherwise open the member (Find) and look at the credit history: a credit change (with a reason) puts it right.',
   calls: 'Open the member and the payment. If the payment was undone or never confirmed, the contribution is owed again. Ask a developer if it is not clear.',
   fee: 'Open the member: a joining fee marked paid should have a confirmed payment.',
   collected: 'Compare who paid the contribution (Money) with its confirmed payments. Ask a developer if the numbers do not add up.',
-  statement: 'Check that the last bank statement was saved whole, and that bank charges and other costs are recorded in the ledger.',
-  bank: 'Look for these payments on the newest bank statement (the bank statement check). If one is not there, ask the member for the slip. Undo it only with a second admin.',
+  // 2.41.0: money out (costs, bank charges, a bank fee on a payout) is booked from the statement in Fix the money.
+  statement: 'Check that the last bank statement was saved whole. Save its money-out lines (Money, Bank statement check, Save the money-out lines), then book them in Fix the money, Money out. A payment to a family is in the ledger once it is marked paid.',
+  bank: 'Look for these payments on the newest bank statement (the bank statement check). If one is not there, ask the member for the slip. Undo it only with a second admin (Fix the money, Bank lines, has Claude\'s suggestions).',
   twoOpen: 'Close the extra contribution, or ask a developer.',
   robotLines: 'Claude saved these bank lines as dealt with, with a reason from the list. Look at each on the bank statement and save it yourself if it is right.',
 };
@@ -70,7 +71,9 @@ function paint() {
   const runBtn = '<button class="btn" type="button" id="mc-run">Run it now</button>';
   if (!c) { box.innerHTML = `<div class="card"><p>Not run yet. It runs every night after the hold check.</p>${runBtn}</div>`; wire(); return; }
   const bad = c.checks.filter((x) => x.status === 'fail'), un = c.checks.filter((x) => x.status === 'unchecked'), ok = c.checks.filter((x) => x.status === 'ok');
-  const head = `<div class="card"><p><b>${c.passed} of ${c.checks.length} checks passed.</b></p><p class="muted">Last run ${esc(fmtWhen(c.at))} by ${esc(c.by || 'the app')} · ${c.counts ? `${c.counts.payments} payments, ${c.counts.members} members, ${c.counts.entries} ledger entries` : ''}</p>${runBtn}</div>`;
+  // 2.41.0: when a check found something, Fix the money shows it with the fixes for it.
+  const fixBtn = bad.length ? '<button class="btn alt" type="button" data-go="fixmoney">Fix the money</button>' : '';
+  const head = `<div class="card"><p><b>${c.passed} of ${c.checks.length} checks passed.</b></p><p class="muted">Last run ${esc(fmtWhen(c.at))} by ${esc(c.by || 'the app')} · ${c.counts ? `${c.counts.payments} payments, ${c.counts.members} members, ${c.counts.entries} ledger entries` : ''}</p>${runBtn}${fixBtn}</div>`;
   const card = (x) => `<div class="card"><h2 style="margin-top:0">${esc(x.title)}</h2>
     <p><span class="pill">${x.count} found</span>${x.note ? ` <span class="muted">${esc(x.note)}</span>` : ''}</p>
     <ul class="mclist">${x.items.map((it) => `<li>${esc(it)}</li>`).join('')}</ul>${x.count > x.items.length ? `<p class="muted">The first ${x.items.length} of ${x.count}.</p>` : ''}
