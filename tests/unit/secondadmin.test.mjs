@@ -9,6 +9,8 @@ import assert from 'node:assert';
 import { env } from '../../supabase/functions/api/lib/core.js';
 import { askFix, adminFixDecide, approveBlock, needsSecond, TWO_ADMIN_FIXES, fixKinds } from '../../supabase/functions/api/lib/fixes.js';
 import { adminUndoPayment, adminAddCredit, adminCreditDecide } from '../../supabase/functions/api/lib/admindoubles.js';
+import { adminUndoClosedPayment } from '../../supabase/functions/api/lib/adminclosedundo.js';
+import { adminFixAmount } from '../../supabase/functions/api/lib/adminpay.js';
 import { adminMember } from '../../supabase/functions/api/lib/adminmembers.js';
 import { askCellChange, adminCellDecide } from '../../supabase/functions/api/lib/admincells.js';
 import { adminFixPaidDate } from '../../supabase/functions/api/lib/adminsuper.js';
@@ -91,6 +93,38 @@ test('2.34.0: undoing a confirmed payment, through the real button, waits for a 
   const ok = await adminFixDecide(as(C, { no: r.no, decision: 'confirmed' }));
   assert.ok(ok.done);
   assert.deepStrictEqual([docs[`${S}/payments/P-0101`].status, docs[`${S}/payments/P-0101`].undoneBy], ['undone', 'Admin B, approved by Admin C']);
+});
+
+test('closed payment undo: verified earlier parts, second-admin approval, and reopen for amount correction', async () => {
+  docs[`${S}/calls/L-0003`] = { id: 'L-0003', amount: 75, open: false, openedAt: at(-80), closedAt: at(-10) };
+  docs[`${S}/calls/L-0004`] = { id: 'L-0004', amount: 75, open: false, openedAt: at(-70), closedAt: at(-10) };
+  docs[`${S}/members/BP-0042`].calls = { 'L-0003': 'paid', 'L-0004': 'paid' };
+  docs[`${S}/members/BP-0042`].credit = 10;
+  docs[`${S}/payments/P-0765`] = {
+    no: 'P-0765', bp: 'BP-0042', amount: 75, items: ['L-0003', 'L-0004'], paidOn: '2026-12-03',
+    status: 'confirmed', decidedBy: 'Admin C', decidedAt: at(-1), receivedAt: at(-2),
+    applied: { paid: ['L-0003', 'L-0004'], credit: 0, short: {}, took: { 'L-0003': 50, 'L-0004': 25 }, parts: { reg: 0, contrib: 75, ahead: 0, extra: 0 } },
+  };
+  docs[`${S}/ledger/pay-P-0765`] = { id: 'pay-P-0765', dir: 'in', kind: 'payment', amount: 75, parts: { contrib: 75 }, ref: 'P-0765' };
+
+  const preview = await adminUndoClosedPayment(as(OWNER, { no: 'P-0765', reopen: true, dryRun: true }));
+  assert.deepStrictEqual(preview.dry.needsParts, [{ id: 'L-0003', full: 75 }, { id: 'L-0004', full: 75 }]);
+  const partBefore = { 'L-0003': 25, 'L-0004': 50 };
+  const asked = await adminUndoClosedPayment(as(OWNER, { no: 'P-0765', reopen: true, partBefore, reason: 'Correct amount from slip' }));
+  assert.ok(asked.waiting);
+  assert.deepStrictEqual(docs[`${S}/fixes/${asked.no}`].data.partBefore, partBefore);
+  assert.strictEqual(docs[`${S}/payments/P-0765`].status, 'confirmed', 'asking does not change the payment');
+
+  await assert.rejects(adminFixDecide(as(OWNER, { no: asked.no, decision: 'confirmed' })), /You asked for this yourself/);
+  await adminFixDecide(as(B, { no: asked.no, decision: 'confirmed' }));
+  const p = docs[`${S}/payments/P-0765`], m = docs[`${S}/members/BP-0042`];
+  assert.deepStrictEqual([p.status, p.round, p.applied, p.earlier[0].amount], ['to-check', 2, null, 75]);
+  assert.deepStrictEqual([m.credit, m.part, m.calls], [10, partBefore, {}]);
+  assert.deepStrictEqual([docs[`${S}/ledger/pay-P-0765`].amount, docs[`${S}/ledger/pay-P-0765-undo`].amount], [75, -75]);
+
+  const fixed = await adminFixAmount(as(C, { no: 'P-0765', amount: 80 }));
+  assert.strictEqual(fixed.amount, 80);
+  assert.deepStrictEqual([docs[`${S}/payments/P-0765`].status, docs[`${S}/payments/P-0765`].amount], ['to-check', 80]);
 });
 
 test('2.34.0: a cellphone change (member or next of kin) still needs a different full admin; the asker is refused', async () => {

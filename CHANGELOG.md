@@ -2,6 +2,13 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.44.0] - 2026-12-21
+
+### Added
+- Super admins can undo and re-open a confirmed payment to correct its amount from the slip, including payments against closed contributions. When earlier part amounts cannot be inferred safely, the admin must enter verified amounts that reconcile with the recorded allocation. The preview and second-admin approval show and retain those amounts. Reopened payments return to Payments to check without duplicating the closed-contribution share as member credit; the existing amount correction flow is then used before a different admin confirms it.
+- The super-admin payment controls offer a separate, previewed “Undo & re-open to correct amount” action. The existing closed-payment undo-to-credit action remains available.
+- No member-facing text changed, so there are no new translations.
+
 ## [2.43.0] - 2026-12-21
 
 ### Added

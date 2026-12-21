@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // Super admin tools on a member's page (only a super admin sees them): open the member page as the member sees it (read only),
 // and fix one of their payments with a reason: its paid date, its proof, which bank statement line it has, re-open it (rejected
-// or undone) or undo it (confirmed; "Undo and check it again" sends it straight back to Payments), or restore one undone by mistake
+// or undone) or undo it (confirmed), including closed payments that can return to credit or re-open for correction, or restore one undone by mistake
 // as a copy of another (2.37.0, adminrestore.js: a different full admin approves it). The server checks all of it again
 // (adminsuper.js, admindoubles.js) and logs every change. Nobody confirms a payment they recorded or re-opened, super
 // admins included.
@@ -28,7 +28,9 @@ export function superHtml(m, pays) {
     <label for="su-to">Move its bank statement line to payment</label><input id="su-to" autocomplete="off" placeholder="e.g. P-0123"><button class="btn alt" type="button" id="su-move">Move the bank line</button>
     <button class="btn alt" type="button" id="su-reopen">Re-open: back to To do</button>
     <button class="btn bad" type="button" id="su-undo">Undo this confirmed payment</button>
-    <button class="btn bad" type="button" id="su-undo-closed">Undo: payment paid a closed contribution</button>
+    <p class="muted">If it paid a closed contribution, choose whether to return its share to credit or re-open it for correction.</p>
+    <button class="btn bad" type="button" id="su-undo-closed">Closed payment: undo to credit</button>
+    <button class="btn alt" type="button" id="su-reopen-closed">Closed payment: undo &amp; re-open to correct amount</button>
     <p class="muted">Restore: only for a payment undone by mistake as the same money as another. The bank line or the slip must show both amounts. If the app cannot see that, tick the box and write the slip's amount in Why.</p>
     <label class="check"><input type="checkbox" id="su-full"><span>The slip shows the full amount</span></label>
     <button class="btn alt" type="button" id="su-restore">Restore: undone by mistake</button>` : '<p class="muted">No payments to fix.</p>'}
@@ -97,7 +99,7 @@ export function superWire(bp, pays, again, m = null) {
   const why = () => $('su-r').value.trim();
   const need = () => { if (why().length >= 3) return true; toast('Say why (it is kept in the log).'); $('su-r').focus(); return false; };
   const done = (msg) => (r) => { if (!sentToSecond(r)) toast(msg); again(); };
-  const paint = () => { const p = sel(); $('su-d').value = p.paidOn || ''; $('su-reopen').disabled = !['rejected', 'undone'].includes(p.status) || !!p.undonePair; $('su-undo').disabled = p.status !== 'confirmed'; $('su-undo-closed').disabled = p.status !== 'confirmed';
+  const paint = () => { const p = sel(); $('su-d').value = p.paidOn || ''; $('su-reopen').disabled = !['rejected', 'undone'].includes(p.status) || !!p.undonePair; $('su-undo').disabled = p.status !== 'confirmed'; $('su-undo-closed').disabled = p.status !== 'confirmed'; $('su-reopen-closed').disabled = p.status !== 'confirmed';
     const can = p.status === 'undone' && !!p.undonePair && !p.restored; $('su-restore').disabled = !can; $('su-full').disabled = !can; };
   $('su-p').onchange = paint; paint();
   $('su-d').max = new Date(Date.now() + 2 * 36e5).toISOString().slice(0, 10);
@@ -148,6 +150,34 @@ export function superWire(bp, pays, again, m = null) {
     run('adminUndoClosedPayment', { no, reason }, 'Sending…')
       .then((res) => { if (!sentToSecond(res)) toast(`${no} undone`, 'ok'); again(); }, (e) => toast(e.message, 'err'));
   };
+  $('su-reopen-closed').onclick = async () => {
+    if (!need()) return;
+    const no = sel().no;
+    let d;
+    try { d = (await run('adminUndoClosedPayment', { no, reopen: true, dryRun: true }, 'Checking…')).dry || {}; } catch (e) { return toast(e.message, 'err'); }
+    let verifiedBefore = null, partRows = d.needsParts || [], error = d.error || '';
+    while (partRows.length) {
+      verifiedBefore = await askVerifiedParts(no, partRows, verifiedBefore, error);
+      if (!verifiedBefore) return;
+      try {
+        d = (await run('adminUndoClosedPayment', { no, reopen: true, dryRun: true, partBefore: verifiedBefore }, 'Checking amounts…')).dry || {};
+      } catch (e) { return toast(e.message, 'err'); }
+      error = d.error || '';
+      if (!error) partRows = d.needsParts || [];
+    }
+    if (d.error) return toast(d.error, 'err');
+    const closed = (d.closed || []).join(', ') || 'closed contributions';
+    const prior = Object.entries(d.before || {}).map(([id, amount]) => `${id} R${R(amount)}`).join(', ');
+    const reason = await askText(`Undo and re-open ${no}?`, {
+      label: `${R(d.amount)} is removed from the money record. ${closed} is owed again; R${d.returned || 0} returns to credit (credit becomes ${R(d.credit || 0)}). Earlier amounts used: ${prior || 'none'}. It will return to Payments to check so the amount can be corrected from the slip; a different admin must confirm it. Why? (kept in the log)`,
+      value: why(),
+      ok: 'Send for approval',
+      danger: true,
+    });
+    if (reason == null) return;
+    run('adminUndoClosedPayment', { no, reason, reopen: true, ...(verifiedBefore ? { partBefore: verifiedBefore } : {}) }, 'Sending…')
+      .then((res) => { if (!sentToSecond(res)) toast(`${no} will return to Payments to check after approval; correct the amount from the slip before a different admin confirms it.`, 'ok'); again(); }, (e) => toast(e.message, 'err'));
+  };
   $('su-restore').onclick = async () => {
     if (!need()) return;
     const no = sel().no, args = { no, reason: why(), slipShowsAll: $('su-full').checked };
@@ -176,6 +206,41 @@ function askRestore(d) {
     document.body.appendChild(box);
     const done = (v) => { box.remove(); resolve(v); };
     box.querySelector('#ask-ok').onclick = () => done(true); box.querySelector('#ask-no').onclick = () => done(false);
+  });
+}
+
+/** Ask for the earlier part amounts that must be checked before a closed-payment undo can be previewed. */
+function askVerifiedParts(no, needsParts, values = {}, error = '') {
+  return new Promise((resolve) => {
+    const old = $('ask'); if (old) old.remove();
+    const box = document.createElement('div'); box.id = 'ask';
+    const rows = needsParts.map(({ id, full }, i) => `<label for="ask-part-${i}">Already paid on ${esc(id)} before ${esc(no)} <span class="muted">(full amount ${R(full)})</span></label>
+      <input id="ask-part-${i}" data-part="${esc(id)}" type="number" min="0" max="${esc(full)}" step="0.01" value="${values[id] == null ? '' : esc(values[id])}" inputmode="decimal" required>`).join('');
+    box.innerHTML = `<div class="askbox" role="dialog" aria-modal="true" aria-labelledby="ask-t">
+      <h2 id="ask-t">Check earlier part payments</h2>
+      <p>Use earlier confirmed payments to verify what was already paid toward each contribution before ${esc(no)}. Enter 0 if there was no earlier part. These amounts determine what remains owing.</p>
+      ${error ? `<p class="msg err" role="alert">${esc(error)}</p>` : ''}
+      ${rows}
+      <p class="msg err" id="ask-parts-error" role="alert"></p>
+      <button type="button" class="btn" id="ask-ok">Check amounts</button><button type="button" class="btn alt" id="ask-no">Cancel</button></div>`;
+    document.body.appendChild(box);
+    const done = (v) => { box.remove(); resolve(v); };
+    box.querySelector('#ask-no').onclick = () => done(null);
+    box.querySelector('#ask-ok').onclick = () => {
+      const inputs = [...box.querySelectorAll('[data-part]')], out = {};
+      for (const input of inputs) {
+        const id = input.dataset.part, full = Number(needsParts.find((p) => p.id === id)?.full || 0);
+        const value = input.value.trim() === '' ? NaN : Number(input.value);
+        if (!Number.isFinite(value) || value < 0 || value >= full) {
+          box.querySelector('#ask-parts-error').textContent = `Enter an amount from R0 up to (but not including) ${R(full)} for ${id}.`;
+          input.focus();
+          return;
+        }
+        out[id] = Math.round(value * 100) / 100;
+      }
+      done(out);
+    };
+    const first = box.querySelector('[data-part]'); if (first) first.focus();
   });
 }
 

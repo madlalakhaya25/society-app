@@ -1,7 +1,6 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // 2.43.0: a super-admin undo for a confirmed payment that paid one or more closed contributions.
-// The money is taken out of the ledger and the payment is marked undone; closed contributions
-// become arrears again and their payment share is returned to member credit.
+// 2.44.0: verified earlier parts allow uncertain payments to be reopened for amount correction.
 import * as rules from './rules.js';
 import * as ledger from './ledger.js';
 import { onCall, fail, db } from './core.js';
@@ -21,37 +20,46 @@ async function closedUndoFacts(sid, no) {
   const calls = (await db().collection(`${S(sid)}/calls`).get()).docs.map((d) => d.data());
   const member = (await db().doc(`${S(sid)}/members/${p.bp}`).get()).data();
   if (!member) fail('Member not found.');
-  return { pRef, p, calls, member };
+  const paymentDocs = (await db().collection(`${S(sid)}/payments`).where('bp', '==', p.bp).limit(ledger.LEDGER_MAX).get()).docs;
+  if (paymentDocs.length >= ledger.LEDGER_MAX) fail(`Too many payments to check the earlier contribution amounts (${paymentDocs.length}). Nothing was changed. Ask a developer.`);
+  const others = paymentDocs.map((d) => d.data());
+  return { pRef, p, calls, member, others };
 }
 
-/** Super admin: preview or ask for a two-admin closed-payment undo. */
+/** Super admin: preview or ask for a two-admin closed-payment undo, optionally reopened for correction. */
 export const adminUndoClosedPayment = onCall(async (req) => {
-  const { sid, no, reason, dryRun } = req.data || {};
+  const { sid, no, reason, dryRun, reopen = false, partBefore: verifiedBefore = null } = req.data || {};
   const { admin, society } = await asSuper(req, sid);
   const n = payNo(no);
   const f = await closedUndoFacts(sid, n);
   notOwnBp(admin, f.p.bp, 'an undo of this payment');
-  const u = rules.undoClosedPlan(f.member, f.p, f.calls, society.levy, null);
-  if (u.error) fail(u.error);
+  const u = rules.undoClosedPlan(f.member, f.p, f.calls, society.levy, f.others, verifiedBefore, !!reopen);
+  if (u.error && !u.needsParts) fail(u.error);
   const dry = {
     ok: true,
     no: n,
+    reopen: !!reopen,
     bp: f.p.bp,
     amount: r2(f.p.amount),
     credit: u.credit,
     returned: r2(Object.values(u.returnedClosed || {}).reduce((sum, n) => sum + n, 0)),
     closed: u.closed || [],
     owes: u.unpay || [],
+    before: u.needsParts ? null : u.before || {},
+    needsParts: u.needsParts || [],
+    error: u.error || '',
   };
   if (dryRun) return { ok: true, dry };
+  if (u.error) fail(u.error);
   const why = reasonOf(reason);
+  const earlier = Object.entries(dry.before).map(([id, amount]) => `${id} R${r2(amount)}`).join(', ');
   const r = await askFix(sid, admin, {
     kind: 'undoClosedPayment',
-    data: { no: n, reason: why },
+    data: { no: n, reason: why, reopen: !!reopen, partBefore: verifiedBefore || dry.before },
     key: n,
     bp: f.p.bp,
     reason: why,
-    summary: `${n} ${f.p.bp} R${dry.amount} · closed contribution${dry.closed.length === 1 ? '' : 's'} ${dry.closed.join(', ')} returned to credit R${dry.returned}; credit becomes R${dry.credit}`,
+    summary: `${n} ${f.p.bp} R${dry.amount} · closed ${dry.closed.join(', ')}; earlier parts ${earlier || 'none'}; returned to credit R${dry.returned}, credit R${dry.credit}${reopen ? '; re-open to correct amount' : ''}`,
   });
   return { ...r, dry };
 });
@@ -64,7 +72,7 @@ registerFix('undoClosedPayment', {
 const r2 = (n) => Math.round(Number(n || 0) * 100) / 100;
 
 /** Apply one approved closed-payment undo. Entries are append-only. */
-export async function undoClosedPayment(sid, admin, society, { no, reason } = {}) {
+export async function undoClosedPayment(sid, admin, society, { no, reason, reopen = false, partBefore: verifiedBefore = null } = {}) {
   const n = payNo(no);
   const why = reasonOf(reason);
   const f = await closedUndoFacts(sid, n);
@@ -88,7 +96,7 @@ export async function undoClosedPayment(sid, admin, society, { no, reason } = {}
       const snap = i >= 0 ? callSnaps[i] : null;
       return snap && snap.exists ? { id: c.id, ...snap.data() } : c;
     });
-    const u = rules.undoClosedPlan(member, p, liveCalls, society.levy, null);
+    const u = rules.undoClosedPlan(member, p, liveCalls, society.levy, f.others, verifiedBefore, !!reopen);
     if (u.error) fail(u.error);
     const at = new Date();
 
@@ -156,12 +164,19 @@ export async function undoClosedPayment(sid, admin, society, { no, reason } = {}
         now: 'undone',
         credit: u.credit,
         returnedClosed: u.returnedClosed,
+        verifiedPartBefore: u.before || verifiedBefore || null,
         by: admin.name,
         byEmail: admin.email,
         at,
       }]).slice(-20),
     };
-    tx.update(f.pRef, undone);
+    let update = undone;
+    if (reopen) {
+      const reopened = rules.reopenUndone({ ...p, ...undone }, admin, why, at, { atOnce: true });
+      if (reopened.error) fail(reopened.error);
+      update = { ...undone, ...reopened.update };
+    }
+    tx.update(f.pRef, update);
     tx.create(lRef, ledger.undoEntry(p, ledgerSnap.exists ? ledgerSnap.data() : null, {
       reason: why,
       by: admin.name,
@@ -173,9 +188,10 @@ export async function undoClosedPayment(sid, admin, society, { no, reason } = {}
     for (const h of holdsBack) {
       log(sid, admin, 'Support on hold again', `${p.bp}: ${h.callId} owed again after ${n} was undone; on hold since ${rules.saShort(h.since.getTime(), true)}`, tx);
     }
-    log(sid, admin, 'Payment undone, including closed contributions', `${n} ${p.bp} R${p.amount}: ${why}. Returned R${r2(Object.values(u.returnedClosed || {}).reduce((sum, v) => sum + v, 0))} to credit; credit now R${u.credit}.${u.closed.length ? ` Closed contribution${u.closed.length === 1 ? '' : 's'} kept as owing: ${u.closed.join(', ')}` : ''}`, tx);
+    log(sid, admin, reopen ? 'Payment undone and reopened for correction' : 'Payment undone, including closed contributions',
+      `${n} ${p.bp} R${p.amount}: ${why}. Returned R${r2(Object.values(u.returnedClosed || {}).reduce((sum, v) => sum + v, 0))} to credit; credit now R${u.credit}.${u.closed.length ? ` Closed contribution${u.closed.length === 1 ? '' : 's'} kept as owing: ${u.closed.join(', ')}` : ''}${reopen ? '. Payment sent back to Payments to check; amount must be corrected and confirmed by a different admin.' : ''}`, tx);
     return u.unpay;
   });
 
-  return { ok: true, owes, where: 'undone' };
+  return { ok: true, owes, where: reopen ? 'to-check' : 'undone' };
 }

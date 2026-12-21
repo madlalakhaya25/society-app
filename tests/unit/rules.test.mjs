@@ -448,6 +448,31 @@ test('super-admin undo of a closed contribution: it is owed again and returned t
   assert.deepStrictEqual([open.credit, open.closed, open.unpay], [75, ['L-0002'], ['L-0001', 'L-0002']]);
 });
 
+test('closed-payment undo can use verified earlier parts when the old payment history is uncertain', () => {
+  const calls = [
+    { id: 'L-0003', open: false, amount: 75 },
+    { id: 'L-0004', open: false, amount: 75 },
+  ];
+  const p = {
+    no: 'P-0765', bp: 'BP-0172', status: 'confirmed', amount: 75,
+    applied: { paid: ['L-0003', 'L-0004'], credit: 0, short: {}, took: { 'L-0003': 50, 'L-0004': 25 }, parts: { reg: 0, contrib: 75, ahead: 0, extra: 0 } },
+  };
+  const member = { bp: 'BP-0172', credit: 10, calls: { 'L-0003': 'paid', 'L-0004': 'paid' } };
+  const uncertain = r.undoClosedPlan(member, p, calls, 75, [p]);
+  assert.match(uncertain.error, /cannot be worked out for certain/);
+  assert.deepStrictEqual(uncertain.needsParts, [{ id: 'L-0003', full: 75 }, { id: 'L-0004', full: 75 }]);
+
+  const verified = { 'L-0003': 25, 'L-0004': 50 };
+  const u = r.undoClosedPlan(member, p, calls, 75, [p], verified);
+  assert.deepStrictEqual([u.error, u.credit, u.before, u.part, u.returnedClosed], [
+    undefined, 85, verified, verified, { 'L-0003': 50, 'L-0004': 25 },
+  ]);
+  const reopened = r.undoClosedPlan(member, p, calls, 75, [p], verified, true);
+  assert.deepStrictEqual([reopened.credit, reopened.returnedClosed, reopened.before], [10, {}, verified]);
+  assert.match(r.undoClosedPlan(member, p, calls, 75, [p], { 'L-0003': 75, 'L-0004': 0 }).error, /up to \(but not including\)/);
+  assert.match(r.undoClosedPlan(member, p, calls, 75, [p], { 'L-0003': 25, 'L-0004': 20 }).error, /do not reconcile/);
+});
+
 test('undo (2.22.2): a contribution the payment put nothing towards is left as it is; a real part payment is still by hand', () => {
   const calls = [{ id: 'L-0003', open: true, amount: 75, openedAt: '2026-12-05' }, { id: 'L-0004', open: true, amount: 75, openedAt: '2026-12-08' }];
   // Made up: R70 filed for L-0003 and L-0004, confirmed before 2.30.0: L-0003 counted as paid (R5 either way, as then); the money

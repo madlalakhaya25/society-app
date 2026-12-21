@@ -307,7 +307,7 @@ function undoPlan(member, p, calls = [], levy = 0, others = null) {
  * payment's share of that contribution is returned to member credit. Open
  * contributions in the payment keep the normal undo rules.
  */
-function undoClosedPlan(member, p, calls = [], levy = 0, others = null) {
+function undoClosedPlan(member, p, calls = [], levy = 0, others = null, verifiedBefore = null, reopen = false) {
   if (!p || p.status !== 'confirmed') return { error: 'Only a confirmed payment can be undone.' };
   const ap = p.applied;
   if (!ap) return { error: `${p.no} was confirmed before the app kept where its money went. Undo it by hand.` };
@@ -319,16 +319,36 @@ function undoClosedPlan(member, p, calls = [], levy = 0, others = null) {
   const openPaid = paid.filter((id) => id !== 'REG' && !closed.includes(id));
   const halfPaid = partPaid(ap, byId, levy);
   if (halfPaid.length) return { error: `${p.no} paid part of ${halfPaid.join(', ')}. Undo it by hand.` };
-  const openAp = {
-    ...ap,
-    paid: openPaid,
-    parts: {
-      ...(ap.parts || {}),
-      contrib: openPaid.reduce((sum, id) => sum + Number((ap.took || {})[id] || 0), 0),
-    },
-  };
-  const before = partBefore(openAp, p, byId, levy, others);
-  if (before.error) return before;
+  const inferred = partBefore(ap, p, byId, levy, others);
+  let before = inferred;
+  if (verifiedBefore != null) {
+    const values = {};
+    for (const id of paid) {
+      const value = Number(verifiedBefore[id]);
+      const full = Number((byId[id] || {}).amount || levy || 0);
+      if (!Number.isFinite(value) || value < 0 || value >= full) {
+        return { error: `Enter a verified earlier amount from R0 up to (but not including) R${r2(full)} for ${id}.` };
+      }
+      values[id] = r2(value);
+    }
+    if (Object.keys(verifiedBefore).some((id) => !paid.includes(String(id)))) {
+      return { error: 'The verified earlier amounts do not match the contributions on this payment.' };
+    }
+    if (ap.parts && ap.parts.contrib != null) {
+      const left = paid.reduce((sum, id) => sum + Number((byId[id] || {}).amount || levy || 0) - values[id], 0);
+      const gap = r2(left - Number(ap.parts.contrib));
+      if (gap < -0.01 || gap > ROUND * paid.length + 0.01) {
+        return { error: 'Those earlier amounts do not reconcile with the contribution amount recorded for this payment. Check the payment history before continuing.' };
+      }
+    }
+    before = values;
+  } else if (inferred.error || !ap.parts || ap.parts.contrib == null) {
+    return {
+      ...inferred,
+      error: inferred.error || `${p.no} does not have a recorded contribution allocation. Check the earlier payments and verify the amounts before continuing.`,
+      needsParts: paid.map((id) => ({ id, full: r2(Number((byId[id] || {}).amount || levy || 0)) })),
+    };
+  }
   const now = { ...(member.calls || {}) };
   const unpay = [];
   const returnedClosed = {};
@@ -341,7 +361,10 @@ function undoClosedPlan(member, p, calls = [], levy = 0, others = null) {
   let closedTotal = 0;
   for (const id of closed) {
     const c = byId[id] || {};
-    const took = r2(Number((ap.took || {})[id] || c.amount || levy || 0));
+    const recordedTook = (ap.took || {})[id];
+    const took = r2(recordedTook == null
+      ? Number(c.amount || levy || 0) - Number(before[id] || 0)
+      : Number(recordedTook));
     if (took > 0) {
       returnedClosed[id] = took;
       tookClosed[id] = took;
@@ -352,11 +375,11 @@ function undoClosedPlan(member, p, calls = [], levy = 0, others = null) {
   }
   closedTotal = r2(closedTotal);
   const part = { ...(member.part || {}) }, pbc = { ...(member.partBeforeCredit || {}) }, kept = {};
-  for (const id of openPaid) {
+  for (const id of paid) {
     if (before[id] > 0) { part[id] = before[id]; kept[id] = before[id]; }
   }
   const took = r2(Number(ap.credit || 0));
-  let credit = r2(Number(member.credit || 0) - took + closedTotal);
+  let credit = r2(Number(member.credit || 0) - took + (reopen ? 0 : closedTotal));
   const back = [], backAmount = {};
   const used = (calls || []).filter((c) => c.open !== false && now[c.id] === 'credit').sort((a, b) => toMs(b.openedAt) - toMs(a.openedAt));
   for (const c of used) {
@@ -370,7 +393,11 @@ function undoClosedPlan(member, p, calls = [], levy = 0, others = null) {
     if (had > 0) { part[c.id] = had; kept[c.id] = had; delete pbc[c.id]; }
   }
   if (credit < 0) return { error: `${member.bp || 'The member'} would have R${Math.abs(credit)} less credit after the closed undo. Undo it by hand.` };
-  return { credit, calls: now, unpay, back, backAmount, took, closed, returnedClosed, tookClosed, part, partBeforeCredit: pbc, kept };
+  return {
+    credit, calls: now, unpay, back, backAmount, took, closed, returnedClosed: reopen ? {} : returnedClosed, tookClosed,
+    before: Object.fromEntries(paid.map((id) => [id, r2(before[id] || 0)])),
+    part, partBeforeCredit: pbc, kept,
+  };
 }
 
 const r2 = (n) => Math.round(Number(n || 0) * 100) / 100;
