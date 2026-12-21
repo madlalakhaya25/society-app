@@ -2,6 +2,28 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.42.0] - 2026-12-21
+
+**Paying a family: 2 of the approvers are enough** (the owner, 21 December 2026: "pay out to families can be two admins", any 2 of the 3). Before, every approver on the list had to approve a payment to a family, so one admin who was away held the family up. Now a payout in one go, each part and the release of the held amount can be paid once **any 2 different approvers** on the list have approved that exact version. With only 2 on the list, both still approve.
+
+- Everything else stays: changing the payment clears its approvals; a changed bank account stays locked until an admin who did not fill it in has phoned the claimant; the admin who filled it in may still approve it (one of the 2); a full admin other than the one who filled it in pays at the bank; the cap at the money seen in the bank, the R500 held back, the bank letter checks, never for an admin's own membership, and the 48-hour wait on changes to the approver list.
+- No member-facing text changed, so there are no new translations.
+- The draft constitution is not changed here: that is a separate decision for the owner.
+
+### Members
+- Nothing changes for members.
+
+### Admins
+- **Money > Families to pay > a request > Pay the family**: the card says "2 of the 3 approvers must approve this exact payment." (or "Both approvers…" when there are 2). Once 2 have approved, the others' rows say **Not needed** and their **I approve this payout** button is gone; the card says "2 of the 3 approvers approved." with the usual next step (pay at the bank, or a different full admin does it). Before that: "Money is sent only after 2 of the 3 approvers have approved (1 so far)."
+- After an approval that makes 2: "Approved. 2 of the 3 approvers have approved: it can be paid."
+- **More > Admins and PINs > Who approves payouts** (owners): "Tick 2 to 5 full admins. Any 2 of the people ticked must approve a payout to a family before the money is sent (both, when 2 are ticked). A change to this list waits 48 hours, unless a second owner confirms it."
+- A payment waiting now keeps the approvals it already has: one with 2 approvals from people on the list can be paid as soon as this is live.
+
+### Notes
+- Server: `lib/parts.js` (`APPROVALS_NEEDED`, `approvalsNeeded`, `approvalOf`, `approvedBy`, `enoughApproved`, `approversWords`; the same file on the admin site), `lib/payout.js` (`enoughApproved` replaces `allApproved`: at least 2 on the list, and `parts.enoughApproved`; each new approval keeps its `version`, and an approval of another version never counts; `agreedAt` is when it first had enough; "Not enough approvers have approved this payout yet: 2 of the 3 approvers must approve it."), `lib/admincalls.js` and `lib/member.js` (words only).
+- Admin site: `payouts.js`, `calls.js`, `todo.js` (comment), `parts.js` (copy). The admin site's saved copy is renewed (admin v65). The member site changes only its version number. docs/DATA_MODEL.md (payout approvals), README.md and the `society-facts` skill updated.
+- Tests: tests/unit/twoapprovers.test.mjs (new, invented data only: 2 of 3 is enough, 1 of 3 is not, the same person twice counts once, approvals of another version never count, a list of 2 needs both, someone taken off the list no longer counts, the words; server and admin copies); tests/int/payout.test.mjs (2 of 3 approve, the one who filled it in among them; the approver list change).
+
 ## [2.41.0] - 2026-12-21
 
 **Fix the money: one page for every money repair, and money out from the bank statement booked in the ledger** (the owner, 21 December 2026: "was hoping you would record and balance out everything", and "the repair sections needs to be architected properly into a cool, simple and easy to understand section"). Repair tools is now **More > Tasks > Fix the money**. It shows only what is wrong now, grouped as an admin sees it (Bank lines, Payments, Credit, Support holds, Money out): the nightly money checks that found something, each repair with something to fix (a count and one line in plain words), and the fixes waiting for a second admin, which can be approved there. Repairs with nothing to fix are folded into **All clear**. Every repair works the same way: **Check** (nothing is saved), **Send for approval** with why, then a **different full admin approves**. New in it: **Money out**. The nightly check "The ledger matches the last bank statement" was R10,729.18 apart because money that left the bank was never booked: society costs paid by transfer, the bank's charges, and the bank fee on a payment to a family. Now the statement's money-out lines are saved, Claude or a super admin suggests what each one is, and a different full admin approves; each line is booked once, for its exact amount. A payment to a family is never booked as other money: it is in the ledger when it is marked paid, and only its bank fee is booked here, against that payout. **Also in this release:** the "Used for" repair also finds a contribution put back to unpaid by a correction with no "Used for" line (BP-0006's kind), and the paid-ahead card no longer counts a use of credit that was taken back as credit added by admins (the "difference of R600"). Two admins, the log (only ever added to), holds, the 72-hour gap, the R15,000 limit, POPIA and what members see are the same. Claude can save lines and suggest bookings; it can never check, ask, approve or book.

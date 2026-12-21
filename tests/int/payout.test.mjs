@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
-// Paying a family: every approver the owner chose approves the payout before money is sent. Made-up data only.
+// Paying a family: 2 of the approvers the owner chose approve the payout before money is sent (2.42.0; before, every approver).
+// Made-up data only.
 import test from 'node:test';
 import assert from 'node:assert';
 import { client, seed, readDoc, newSid, adminToken, errOf, bankIt } from './helpers.mjs';
@@ -51,18 +52,27 @@ test('filling in a payout: approved requests only, what was collected up to the 
   assert.deepStrictEqual([p.amount, p.paidTo, p.collected, p.contributors, p.approvals.length, p.keep], [1400, 'Member One', 2250, 3, 0, 500]);
 });
 
-test('every approver must approve; changing the payout starts again; nobody records it as paid before that', async () => {
+test('2 of the 3 approvers are enough (2.42.0); changing the payout starts again; nobody records it as paid before that', async () => {
   assert.match(await errOf(D.call('adminPayoutApprove', { ...PAY, version: 1 })), /full admins/);
-  await A.call('adminPayoutApprove', { ...PAY, version: 1 });
+  // Admin A filled in version 1 and may approve it too (one of the 2).
+  const first = await A.call('adminPayoutApprove', { ...PAY, version: 1 });
+  assert.strictEqual(first.agreed, false, '1 of 3 is not enough');
   assert.match(await errOf(A.call('adminPayoutApprove', { ...PAY, version: 1 })), /already approved/);
-  await B.call('adminPayoutApprove', { ...PAY, version: 1 });
-  assert.match(await errOf(B.call('adminPayoutPaid', { ...PAY, bankRef: 'PAY 1' })), /Not every approver/);
+  assert.match(await errOf(B.call('adminPayoutPaid', { ...PAY, bankRef: 'PAY 1' })), /Not enough approvers have approved this payout yet: 2 of the 3 approvers must approve it/);
+  const second = await C.call('adminPayoutApprove', { ...PAY, version: 1 });
+  assert.strictEqual(second.agreed, true, '2 of 3 is enough');
+  const p1 = (await readDoc(`societies/${SID}/requests/C-0001`)).payout;
+  assert.ok(p1.agreedAt);
+  assert.deepStrictEqual(p1.approvals.map((x) => [x.name, x.version]), [['Admin A', 1], ['Admin C', 1]], 'each approval keeps its version');
   // Someone changes the amount: the two approvals are gone, and an approval of the old version is refused.
   const { version } = await B.call('adminPayoutPrepare', { ...PAY, amount: 1500, paidTo: 'Member One', account: 'Bank 12345678' });
   assert.strictEqual(version, 2);
+  assert.deepStrictEqual((await readDoc(`societies/${SID}/requests/C-0001`)).payout.approvals, []);
   assert.match(await errOf(C.call('adminPayoutApprove', { ...PAY, version: 1 })), /was changed/);
-  for (const who of [A, B]) await who.call('adminPayoutApprove', { ...PAY, version: 2 });
-  const last = await C.call('adminPayoutApprove', { ...PAY, version: 2 });
+  assert.strictEqual((await A.call('adminPayoutApprove', { ...PAY, version: 2 })).agreed, false);
+  assert.match(await errOf(A.call('adminPayoutPaid', { ...PAY, bankRef: 'PAY 1' })), /Not enough approvers/);
+  // Admin B filled in version 2 and approves it: 2 of 3, so Admin C is not needed.
+  const last = await B.call('adminPayoutApprove', { ...PAY, version: 2 });
   assert.strictEqual(last.agreed, true);
   assert.ok((await readDoc(`societies/${SID}/requests/C-0001`)).payout.agreedAt);
 });
@@ -108,7 +118,8 @@ test('an approver who is taken off the list no longer counts, and the payout wai
   await seed({ [`societies/${SID}`]: { pendingChange: { ...pendingChange, applyAtMs: Date.now() - 1000 } } }, true); // 48 hours later
   assert.match(await errOf(B.call('adminPayoutApprove', { ...P3, version })), /not one of the admins/);
   assert.deepStrictEqual((await readDoc(`societies/${SID}`)).payoutApprovers.map((a) => a.name), ['Admin A', 'Admin C']);
-  assert.match(await errOf(B.call('adminPayoutPaid', { ...P3, bankRef: 'PAY 3' })), /Not every approver/);
+  // Admin B's approval no longer counts: only Admin A of the new list has approved, and a list of 2 needs both.
+  assert.match(await errOf(B.call('adminPayoutPaid', { ...P3, bankRef: 'PAY 3' })), /Not enough approvers have approved this payout yet: both approvers must approve it/);
   await C.call('adminPayoutApprove', { ...P3, version });
   await bankIt(SID, 'L-0002', { bps: ['BP-0003'], amount: 750 });
   await B.call('adminPayoutPaid', { ...P3, bankRef: 'PAY 3' });

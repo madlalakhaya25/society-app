@@ -368,6 +368,12 @@ Google client set in `BACKUP_CLIENT_IDS`. Death certificates are deleted on the 
   removals, a paid date (still a correction entry) and a proof are made by one full admin with a reason, never for their own
   membership; so are extra time, taking credit off (creditChanges K-… saved as confirmed by them) and payer links. Claude's
   warnings (flags) are no longer in To do: they are shown, read only, on the member's page.
+- Payout approvals (2.42.0, the owner's decision of 21 Dec 2026, parts.js `enoughApproved`): a payout, each part and the release of
+  the held amount can be paid once 2 different people on `society.payoutApprovers` (2 to 5 full admins, changes wait 48 hours) have
+  approved that exact version (`payout.approvals [{ name, email, at, version }]`; before 2.42.0 every approver on the list, and
+  approvals had no version). An approval of another version, or by someone no longer on the list, never counts; with 2 on the list,
+  both approve. `payout.agreedAt` is when it first had enough. Filling it in again clears the approvals. The admin who filled it in
+  may be one of the 2; a different full admin pays it at the bank.
 - Payout capped at the bank (2.31.0, banked.js): the final part, the release and a payout in one go are never more in all than the
   money of that contribution seen in the bank (a confirmed payment with its bank line linked or marked seen on a statement; cash only
   once its deposit or statement line is linked). Earlier parts are not checked. More needs a second full admin and a reason, for that

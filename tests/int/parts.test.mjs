@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
-// Paying a family in parts (2.20.0, the owner's eight rules of 11 December): every part is filled in, approved by every approver,
+// Paying a family in parts (2.20.0, the owner's eight rules of 11 December): every part is filled in, approved by 2 approvers (2.42.0),
 // paid by a different full admin and proven; an early part only on the family's ask, at least R2,000, nothing kept back (2.20.1); one part
 // waiting at a time and the next only after the proof; a bank reference or proof never used twice; a changed account locked until
 // the claimant is phoned; at most 3 payments; stopping payments needs two full admins; the thank-you only after the final part.

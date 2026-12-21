@@ -1,8 +1,10 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
-// Paying a family (an approved support request). Every approver the owners chose must agree before any money is sent:
+// Paying a family (an approved support request). 2 of the approvers the owners chose must agree before any money is sent (2.42.0;
+// before, every approver on the list):
 //   1. a full admin fills in the amount (what was collected, up to the limit) and who it is paid to;
-//   2. every approver approves that exact payout (changing it starts the approvals again; a changed bank account stays marked);
-//   3. once all have approved, a full admin other than the one who filled it in pays at the bank and types the reference: the request is paid and the
+//   2. 2 different approvers on the list approve that exact payout (changing it starts the approvals again; a changed bank account
+//      stays marked; the admin who filled it in may be one of the 2);
+//   3. once 2 have approved, a full admin other than the one who filled it in pays at the bank and types the reference: the request is paid and the
 //      ledger entry for the money that went out is saved in the same transaction;
 //   4. an admin uploads the proof that the family was paid.
 // The money can go straight to the family, or through an admin (only admins are on the society's bank profile, so members
@@ -34,8 +36,8 @@ import { askFix, registerFix, fixReason } from './fixes.js';
 
 const MIN_APPROVERS = 2, MAX_APPROVERS = 5;
 const approversOf = (society) => (Array.isArray(society.payoutApprovers) ? society.payoutApprovers : []).filter((a) => a && a.email);
-/** Every approver on the list now has approved this version of the payout. */
-export const allApproved = (payout, approvers) => approvers.length >= MIN_APPROVERS && approvers.every((a) => (payout.approvals || []).some((x) => rules.sameAdmin(x.email, a.email)));
+/** 2.42.0: at least 2 different approvers on the list now approved this version of the payout (parts.enoughApproved; was: every approver). */
+export const enoughApproved = (payout, approvers) => approvers.length >= MIN_APPROVERS && parts.enoughApproved(payout, approvers);
 const cleanText = (v, n) => String(v || '').replace(/\s+/g, ' ').trim().slice(0, n);
 const sha256 = async (buf) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', buf))).map((b) => b.toString(16).padStart(2, '0')).join('');
 /** "part 2", "the final part", "the release of the held amount", or "the payment" (a payout filled in before 2.20.0). */
@@ -98,7 +100,7 @@ function waitingBlock(r) {
   const p = r.payout;
   if (stopped(r)) return 'Further payments to this family are stopped (two full admins). Two full admins can restart them.';
   if (p.part && parts.callLocked(p)) return 'Locked: the bank account is not the account on file. An admin who did not fill in this payment must first phone the claimant on the number on file and record that they confirmed the account.';
-  if (p.part && letterChanged(r, p)) return 'The family\'s bank confirmation letter changed after this payment was filled in. Fill it in again, so every approver sees the letter as it is now.';
+  if (p.part && letterChanged(r, p)) return 'The family\'s bank confirmation letter changed after this payment was filled in. Fill it in again, so the approvers see the letter as it is now.';
   return '';
 }
 
@@ -265,16 +267,19 @@ export const adminPayoutApprove = onCall(async (req) => {
     if (Number(r.payout.version) !== Number(version) || (part != null && Number(r.payout.part || 0) !== Number(part))) fail('The payout was changed. Please open it again and check it before you approve.');
     const block = waitingBlock(r); if (block) fail(block);
     if ((r.payout.approvals || []).some((x) => rules.sameAdmin(x.email, admin.email))) fail('You already approved this payout.');
-    const payout = { ...r.payout, approvals: (r.payout.approvals || []).concat([{ name: admin.name, email: admin.email, at: new Date() }]) };
-    const done = allApproved(payout, approvers);
-    if (done) payout.agreedAt = new Date();
+    // 2.42.0: each approval keeps the version it approved, so it can never count for another version (parts.approvalOf).
+    const mine = { name: admin.name, email: admin.email, at: new Date(), ...(r.payout.version != null ? { version: Number(r.payout.version) } : {}) };
+    const before = enoughApproved(r.payout, approvers);
+    const payout = { ...r.payout, approvals: (r.payout.approvals || []).concat([mine]) };
+    const done = enoughApproved(payout, approvers);
+    if (done && !before) payout.agreedAt = new Date(); // the first time it had enough, kept if a third approver approves too
     tx.update(ref, { payout });
-    log(sid, admin, 'Approved a payout', `${no} ${partWords(payout)} R${payout.amount} to ${payout.paidTo}${done ? ' · all approvers agreed' : ''}`, tx);
+    log(sid, admin, 'Approved a payout', `${no} ${partWords(payout)} R${payout.amount} to ${payout.paidTo}${done ? ` · ${parts.approversWords(approvers)} agreed` : ''}`, tx);
     return { ok: true, agreed: done };
   });
 });
 
-/** After all approvers agreed, a full admin pays at the bank and records the reference: paid, and in the ledger. */
+/** After 2 approvers agreed (2.42.0), a full admin pays at the bank and records the reference: paid, and in the ledger. */
 export const adminPayoutPaid = onCall(async (req) => {
   const { sid, no, bankRef } = req.data || {};
   const { admin, society: soc0 } = await asAdmin(req, sid, { full: true });
@@ -294,7 +299,7 @@ export const adminPayoutPaid = onCall(async (req) => {
   const out = await db().runTransaction(async (tx) => {
     const r = (await tx.get(ref)).data();
     if (r.status !== 'approved' || !r.payout) fail('There is no payout to record on this request.');
-    if (!allApproved(r.payout, approvers)) fail('Not every approver has approved this payout yet.');
+    if (!enoughApproved(r.payout, approvers)) fail(`Not enough approvers have approved this payout yet: ${parts.approversWords(approvers)} must approve it.`);
     // Separation of duties: the admin who filled in the payout does not also record it as paid.
     if (rules.sameAdmin(r.payout.preparedByEmail, admin.email)) fail(`${r.payout.preparedBy} filled in this payout, so a different full admin records that it was paid.`);
     const block = waitingBlock(r); if (block) fail(block);
@@ -600,7 +605,7 @@ async function bankedNow(sid, r) {
 /**
  * Ask to pay a family's final part (or the release) although it is more than the money seen in the bank: a different full admin
  * must approve it, with the reason (fixes.js, More > Other tasks > Needs a second admin). The approval holds only for this version of the payout (filling
- * it in again needs a new one). Nothing else changes: every approver still approves, and a different admin pays it.
+ * it in again needs a new one). Nothing else changes: 2 approvers still approve it, and a different admin pays it.
  */
 export const adminPayoutBankedAsk = onCall(async (req) => {
   const { sid, no, reason } = req.data || {};

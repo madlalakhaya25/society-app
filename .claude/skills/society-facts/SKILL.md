@@ -28,7 +28,7 @@ Check the source when it matters: the app's code (`supabase/functions/api/lib/`)
   (2.20.1; before, R300 was kept back on each early part). That release goes through the same steps, is not one of the 3 payments
   and has no minimum. Never promise the R500 to a family: it depends on no payment being undone. Never more
   than R15,000 in all, never more than what was collected and confirmed, no top-up from the fund, no part paid to an undertaker.
-  Every part goes through the same steps (filled in, every approver approves, a different full admin pays, the bank's proof). The
+  Every part goes through the same steps (filled in, 2 of the approvers approve, a different full admin pays, the bank's proof). The
   family sees "R… has been sent to you so far. Members are still contributing.", the date and the last 4 digits of the account,
   never an amount still to come (after collection ends, without "Members are still contributing", and never the held amount).
   Paying everything at once after collection ends stays the normal way. The thank-you post and picture come only after the final

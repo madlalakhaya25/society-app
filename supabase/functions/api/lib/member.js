@@ -299,7 +299,7 @@ async function saveLetter(sid, no, bp, f, by, hash) {
  * Report a death > Your requests (2.20.0): the member adds the family's bank confirmation letter to their own request, or replaces
  * it, while the request is not yet paid (waiting, approved or on hold). The letter it replaces is kept in the request's history
  * (the admins can still open it). A new letter while a payment waits for approval means that payment must be filled in again
- * (payout.js), so every approver sees the letter as it is now.
+ * (payout.js), so the approvers see the letter as it is now.
  */
 export const memberBankLetter = onCall(async (req) => {
   const { sid, bp } = who(req);

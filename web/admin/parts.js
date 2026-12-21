@@ -192,6 +192,35 @@ export const CALL_ANSWERS = { confirmed: 'The claimant confirmed the new account
 /** Approval of this payout is locked: the account changed and no phone call confirming it is recorded. */
 export const callLocked = (payout) => !!(payout && payout.accountChange && !(payout.callCheck && payout.callCheck.answer === 'confirmed'));
 
+// Who must approve a payment to a family (2.42.0, the owner's decision of 21 December 2026: "pay out to families can be two
+// admins"). Before, every approver on the list had to approve, so one admin away held the family up. Now any 2 different people
+// on the list are enough, for every payment: a payout in one go, each part, and the release of the held amount. The rest stays:
+// changing the payment clears its approvals, and a different full admin from the one who filled it in pays it at the bank.
+/** How many different approvers must approve a payment. */
+export const APPROVALS_NEEDED = 2;
+/** The approvers on a list, each email once. */
+const uniqueApprovers = (list) => { const seen = new Set(); return (list || []).filter((a) => a && a.email && !seen.has(a.email) && seen.add(a.email)); };
+/** How many must approve for this list: 2, or every one of a shorter list (the server never allows fewer than 2 on it). */
+export const approvalsNeeded = (list) => Math.min(APPROVALS_NEEDED, uniqueApprovers(list).length);
+/**
+ * The approval that counts for this person on this version of the payment, or null. An approval saved with another version number
+ * never counts (since 2.42.0 each approval keeps the version it approved; older approvals were always cleared when it changed).
+ */
+export function approvalOf(payout, email) {
+  if (!payout || !email) return null;
+  const v = Number(payout.version);
+  return (payout.approvals || []).find((x) => x && x.email === email && (x.version == null || Number(x.version) === v)) || null;
+}
+/** The people on the list now who approved this version, each once. Someone taken off the list no longer counts. */
+export const approvedBy = (payout, list) => uniqueApprovers(list).filter((a) => approvalOf(payout, a.email));
+/**
+ * Enough different approvers on the list have approved this exact version of the payment, so it can be paid at the bank. A list
+ * with fewer than 2 different people never has enough (the server refuses such a list, and one person never pays a family alone).
+ */
+export const enoughApproved = (payout, list) => uniqueApprovers(list).length >= APPROVALS_NEEDED && approvedBy(payout, list).length >= approvalsNeeded(list);
+/** "2 of the 3 approvers", or "both approvers" when there are only 2, for the admins' words. */
+export const approversWords = (list) => { const n = uniqueApprovers(list).length, need = approvalsNeeded(list); return n <= need ? (n === 2 ? 'both approvers' : `all ${n} approvers`) : `${need} of the ${n} approvers`; };
+
 /**
  * Two pieces of paper that must never be used for two parts: a bank reference, compared without spaces, dashes or capitals,
  * and a proof file (its SHA-256). The server keeps one small record for each, made in the same transaction (it cannot be made twice).

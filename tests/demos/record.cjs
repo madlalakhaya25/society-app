@@ -297,7 +297,7 @@ const ADMIN = {
   'a-payout': { title: 'Pay a family', run: async (d) => {
     await d.say('To do: tap Support requests. An approved request has a Pay the family part.', 3400); await d.tap('#todorows [data-tab="requests"]');
     await d.scroll('h2.sec:has-text("Pay the family")'); await d.say('1. One admin fills in the amount and the bank details.', 3000);
-    await d.scroll('button:has-text("I approve this payout")'); await d.say('2. Every approver approves. A change clears the approvals.', 3000);
+    await d.scroll('button:has-text("I approve this payout")'); await d.say('2. Two of the approvers approve. A change clears the approvals.', 3000);
     await d.end('3. Pay at the bank, then record the bank reference.');
   } },
 };
