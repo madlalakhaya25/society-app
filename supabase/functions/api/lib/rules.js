@@ -301,6 +301,78 @@ function undoPlan(member, p, calls = [], levy = 0, others = null) {
   return { credit, calls: now, unpay, back, backAmount, took, part, partBeforeCredit: pbc, kept };
 }
 
+/**
+ * Super-admin undo of a confirmed payment that paid a closed contribution.
+ * The closed contribution is removed from paid status and kept as arrears; the
+ * payment's share of that contribution is returned to member credit. Open
+ * contributions in the payment keep the normal undo rules.
+ */
+function undoClosedPlan(member, p, calls = [], levy = 0, others = null) {
+  if (!p || p.status !== 'confirmed') return { error: 'Only a confirmed payment can be undone.' };
+  const ap = p.applied;
+  if (!ap) return { error: `${p.no} was confirmed before the app kept where its money went. Undo it by hand.` };
+  if ((ap.paid || []).includes('REG')) return { error: `${p.no} paid the joining fee. Undo it by hand.` };
+  const byId = Object.fromEntries((calls || []).map((c) => [c.id, c]));
+  const paid = (ap.paid || []).map(String);
+  const closed = paid.filter((id) => byId[id] && byId[id].open === false);
+  if (!closed.length) return { error: `${p.no} does not pay a closed contribution.` };
+  const openPaid = paid.filter((id) => id !== 'REG' && !closed.includes(id));
+  const halfPaid = partPaid(ap, byId, levy);
+  if (halfPaid.length) return { error: `${p.no} paid part of ${halfPaid.join(', ')}. Undo it by hand.` };
+  const openAp = {
+    ...ap,
+    paid: openPaid,
+    parts: {
+      ...(ap.parts || {}),
+      contrib: openPaid.reduce((sum, id) => sum + Number((ap.took || {})[id] || 0), 0),
+    },
+  };
+  const before = partBefore(openAp, p, byId, levy, others);
+  if (before.error) return before;
+  const now = { ...(member.calls || {}) };
+  const unpay = [];
+  const returnedClosed = {};
+  const tookClosed = {};
+  for (const id of openPaid) {
+    if (!now[id]) continue;
+    delete now[id];
+    unpay.push(id);
+  }
+  let closedTotal = 0;
+  for (const id of closed) {
+    const c = byId[id] || {};
+    const took = r2(Number((ap.took || {})[id] || c.amount || levy || 0));
+    if (took > 0) {
+      returnedClosed[id] = took;
+      tookClosed[id] = took;
+      closedTotal += took;
+    }
+    delete now[id];
+    unpay.push(id);
+  }
+  closedTotal = r2(closedTotal);
+  const part = { ...(member.part || {}) }, pbc = { ...(member.partBeforeCredit || {}) }, kept = {};
+  for (const id of openPaid) {
+    if (before[id] > 0) { part[id] = before[id]; kept[id] = before[id]; }
+  }
+  const took = r2(Number(ap.credit || 0));
+  let credit = r2(Number(member.credit || 0) - took + closedTotal);
+  const back = [], backAmount = {};
+  const used = (calls || []).filter((c) => c.open !== false && now[c.id] === 'credit').sort((a, b) => toMs(b.openedAt) - toMs(a.openedAt));
+  for (const c of used) {
+    if (credit >= 0) break;
+    const had = Math.max(0, Number(pbc[c.id] || 0));
+    backAmount[c.id] = r2(Number(c.amount || levy || 0) - had);
+    credit = r2(credit + backAmount[c.id]);
+    delete now[c.id];
+    unpay.push(c.id);
+    back.push(c.id);
+    if (had > 0) { part[c.id] = had; kept[c.id] = had; delete pbc[c.id]; }
+  }
+  if (credit < 0) return { error: `${member.bp || 'The member'} would have R${Math.abs(credit)} less credit after the closed undo. Undo it by hand.` };
+  return { credit, calls: now, unpay, back, backAmount, took, closed, returnedClosed, tookClosed, part, partBeforeCredit: pbc, kept };
+}
+
 const r2 = (n) => Math.round(Number(n || 0) * 100) / 100;
 
 /**
@@ -1342,4 +1414,4 @@ function thanksLink(societyName, member, payment) {
 export { SOON_DAYS, deathSoonAfterHold, memberDue, paidInTime, holdStart, extraArrearsDue, HOLD_GAP_HOURS, HOLD_GAP_MS, holdFrom, HOLD_ENDS, VOID_ENDS, holdIds, holdPaid, endHold, holdBack, holdWindow, holdStops, holdsShown, saShort };
 export const LOOKS = ['shweshwe', 'shweshwe-gold', 'night'];
 export { pairKey, LIVE, LEGACY_CLAIM_MIN, TOUCH_IDLE_MIN, CLAIM_IDLE_MIN, claimEnd, claimState, claimLook, claimBlock, SECOND_DAYS, aheadNow, secondPayments, doubleStops, doubleStopText };
-export { RULES_VERSION, RULES_VERSIONS, RULES_HASH, RULES_WAIT_FROM, RULES_NEW, rulesAccepted, rulesSeen, privacyOk, undoPlan, partPaid, partBefore, creditNeed, payFromCredit, partsFromPayments, oldPlan, reopenUndone, whenMs, saDay, listedOn, possibleDoubles, sameSlip, doubleOf, doubleNote, DOUBLE_DAYS, PAY_DAYS, PAY_MS, callDue, joinBy, holdEndsEarly, joinedInTime, owesAtClose, feeInUse, regPaid, sameAdmin, confirmBlock, proofAddBlock, isPaused, regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestReview, certNameFits, certNameCheck, nameCheckText, nameDiff, nameHoldFor, robotNameCheck, CALL_ANSWERS, KEEPS_OPEN, MAX_CALLS, phoneCallUpdate, disagreeHold, certReplaceUpdate, replacedCert, SAME_CERT, NEW_CERT, MAX_CERT_FILES, NAME_MISMATCH, NAME_CHECK_BY, NAME_MISMATCH_TEXT, NAME_HOLD_TEXT, PART_SENT_TEXT, MONEY_SENT_TEXT, deathReason, requestStatusText, memberRequestView, similarName, toMs, advanceCount, advanceRoom, creditRoom, overLimitNote, defaultItems, planFor, MAX_ADVANCE, allocate, ROUND, CENT, SHORT_OK, amountNote, creditTowards, creditNote, creditMoves, creditBefore, fullyActive, saIdOk, holdsDue, thanksLink, missedWhileAway };
+export { RULES_VERSION, RULES_VERSIONS, RULES_HASH, RULES_WAIT_FROM, RULES_NEW, rulesAccepted, rulesSeen, privacyOk, undoPlan, undoClosedPlan, partPaid, partBefore, creditNeed, payFromCredit, partsFromPayments, oldPlan, reopenUndone, whenMs, saDay, listedOn, possibleDoubles, sameSlip, doubleOf, doubleNote, DOUBLE_DAYS, PAY_DAYS, PAY_MS, callDue, joinBy, holdEndsEarly, joinedInTime, owesAtClose, feeInUse, regPaid, sameAdmin, confirmBlock, proofAddBlock, isPaused, regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestReview, certNameFits, certNameCheck, nameCheckText, nameDiff, nameHoldFor, robotNameCheck, CALL_ANSWERS, KEEPS_OPEN, MAX_CALLS, phoneCallUpdate, disagreeHold, certReplaceUpdate, replacedCert, SAME_CERT, NEW_CERT, MAX_CERT_FILES, NAME_MISMATCH, NAME_CHECK_BY, NAME_MISMATCH_TEXT, NAME_HOLD_TEXT, PART_SENT_TEXT, MONEY_SENT_TEXT, deathReason, requestStatusText, memberRequestView, similarName, toMs, advanceCount, advanceRoom, creditRoom, overLimitNote, defaultItems, planFor, MAX_ADVANCE, allocate, ROUND, CENT, SHORT_OK, amountNote, creditTowards, creditNote, creditMoves, creditBefore, fullyActive, saIdOk, holdsDue, thanksLink, missedWhileAway };

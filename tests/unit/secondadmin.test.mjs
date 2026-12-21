@@ -19,6 +19,7 @@ import '../../supabase/functions/api/lib/adminusedline.js';
 import '../../supabase/functions/api/lib/adminholdchain.js';
 import '../../supabase/functions/api/lib/adminbankrepair.js';
 import '../../supabase/functions/api/lib/adminmoneyout.js';
+import '../../supabase/functions/api/lib/adminclosedundo.js';
 import { memDb } from './memdb.mjs';
 
 const SID = 'demo';
@@ -60,8 +61,8 @@ test.beforeEach(() => {
   env.db = memDb(docs);
 });
 
-test('2.34.0: the five kinds (2.37.0: and restoring a payment; 2.38.0: and the missing "Used for" line repair; 2.39.1: and the holds after a restore; 2.40.0: and the bulk bank line repair; 2.41.0: and money out booked from the bank statement) still need a second admin; every other fix kind is one full admin', () => {
-  assert.deepStrictEqual([...TWO_ADMIN_FIXES].sort(), ['askedDay', 'bankRepair', 'bookOut', 'holdChain', 'moveLine', 'overBanked', 'restorePayment', 'undoPayment', 'usedLine', 'waitFrom']);
+test('2.34.0: risky undo and repair kinds still need a second admin; every other fix kind is one full admin', () => {
+  assert.deepStrictEqual([...TWO_ADMIN_FIXES].sort(), ['askedDay', 'bankRepair', 'bookOut', 'holdChain', 'moveLine', 'overBanked', 'restorePayment', 'undoClosedPayment', 'undoPayment', 'usedLine', 'waitFrom']);
   for (const k of TWO_ADMIN_FIXES) assert.ok(fixKinds().includes(k), `${k} is a registered fix`);
   assert.deepStrictEqual(fixKinds().filter((k) => !needsSecond(k)).sort(), ['closeRemove', 'fixProof', 'memberLeft', 'paidDate', 'undoCopies']);
 });

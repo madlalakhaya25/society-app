@@ -423,6 +423,31 @@ test('undo a payment recorded twice: credit taken off; credit already used gives
   assert.strictEqual(r.possibleDoubles({ bp: 'BP-1', amount: 75, paidOn: '2026-12-01' }, [{ no: 'P-5', bp: 'BP-1', amount: 75, paidOn: '2026-12-01', status: 'undone' }]).length, 0);
 });
 
+test('super-admin undo of a closed contribution: it is owed again and returned to credit', () => {
+  const calls = [
+    { id: 'L-0001', open: true, amount: 75, openedAt: '2026-12-01' },
+    { id: 'L-0002', open: false, amount: 75, openedAt: '2026-11-20', closedAt: '2026-12-10' },
+  ];
+  const p = {
+    no: 'P-0765',
+    bp: 'BP-0172',
+    status: 'confirmed',
+    amount: 75,
+    items: ['L-0002'],
+    applied: { paid: ['L-0002'], credit: 0, short: {}, took: { 'L-0002': 75 }, parts: { reg: 0, contrib: 75, ahead: 0, extra: 0 } },
+  };
+  const u = r.undoClosedPlan({ bp: 'BP-0172', credit: 20, calls: { 'L-0002': 'paid' } }, p, calls, 75);
+  assert.deepStrictEqual([u.error, u.credit, u.closed, u.unpay, u.returnedClosed], [undefined, 95, ['L-0002'], ['L-0002'], { 'L-0002': 75 }]);
+
+  const open = r.undoClosedPlan(
+    { bp: 'BP-0172', credit: 0, calls: { 'L-0001': 'paid', 'L-0002': 'paid' } },
+    { ...p, amount: 150, applied: { paid: ['L-0001', 'L-0002'], credit: 0, short: {}, took: { 'L-0001': 75, 'L-0002': 75 }, parts: { reg: 0, contrib: 150, ahead: 0, extra: 0 } } },
+    calls,
+    75,
+  );
+  assert.deepStrictEqual([open.credit, open.closed, open.unpay], [75, ['L-0002'], ['L-0001', 'L-0002']]);
+});
+
 test('undo (2.22.2): a contribution the payment put nothing towards is left as it is; a real part payment is still by hand', () => {
   const calls = [{ id: 'L-0003', open: true, amount: 75, openedAt: '2026-12-05' }, { id: 'L-0004', open: true, amount: 75, openedAt: '2026-12-08' }];
   // Made up: R70 filed for L-0003 and L-0004, confirmed before 2.30.0: L-0003 counted as paid (R5 either way, as then); the money
