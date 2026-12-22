@@ -85,16 +85,18 @@ function paint() {
 /* ---------- Society settings (super admins, 2.32.0; was in Repair tools): extra time ---------- */
 
 /** Extra time: on or off, and the most extra days a full admin may give (a different full admin confirms each). */
+const extraState = (on, max) => (on ? `On, at most ${max} ${max === 1 ? 'day' : 'days'}` : 'Off');
 export function extraTimeHtml() {
   if (!superAdmin()) return '';
   const x = (S.soc && S.soc.extraTime) || {}, on = x.on !== false, max = Number(x.maxDays) || 3;
-  return `<div class="card"><h2>Extra time</h2><p>A full admin can give a member extra days on one open contribution, before its due time, once per contribution, with a reason. It is given at once (since 2.34.0). No hold for it during the extra days.</p>
+  return `<details class="card fold" id="ss-extra"><summary><span class="fold-t"><h2>Extra time</h2><small class="muted">${extraState(on, max)}</small></span></summary>
     <label for="t-xon">Extra time</label><select id="t-xon"><option value="1"${on ? ' selected' : ''}>On</option><option value="0"${on ? '' : ' selected'}>Off</option></select>
     <label for="t-xmax">Most extra days</label><select id="t-xmax">${[1, 2, 3, 4, 5, 6, 7].map((n) => `<option value="${n}"${n === max ? ' selected' : ''}>${n}${n === 3 ? ' (as decided)' : ''}</option>`).join('')}</select>
-    <button class="btn alt" type="button" id="t-xs">Save extra-time settings</button></div>`;
+    <button class="btn alt" type="button" id="t-xs">Save extra-time settings</button>
+    <details><summary>How this works</summary><p>A full admin can give a member extra days on one open contribution, before its due time, once per contribution, with a reason. It is given at once. No hold for it during the extra days.</p></details></details>`;
 }
 
 export function extraTimeWire() {
   if ($('t-xs')) $('t-xs').onclick = () => run('adminSetExtraTime', { on: $('t-xon').value === '1', maxDays: Number($('t-xmax').value) }, 'Saving…')
-    .then((r) => { S.soc.extraTime = r.settings; toast('Saved'); }, (e) => toast(e.message, 'err'));
+    .then((r) => { S.soc.extraTime = r.settings; toast('Saved'); $('ss-extra').querySelector('summary small').textContent = extraState($('t-xon').value === '1', Number($('t-xmax').value)); }, (e) => toast(e.message, 'err'));
 }

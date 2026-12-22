@@ -137,7 +137,10 @@ function audit() {
   const fmx = await a.evaluate(() => ({ rows: document.querySelectorAll('#fm details.fmrow').length, open: document.querySelectorAll('#fm details.fmrow[open]').length, waiting: document.querySelectorAll('#fm [data-go="todo"][data-tab="second"]').length, approve: document.querySelectorAll('#fm [data-fmok]').length }));
   if (!fmx.rows || fmx.open || fmx.waiting !== 1 || fmx.approve) { payBad = true; console.log('FIX THE MONEY (2.47.0): expected closed lines and one row to To do for what waits; got ' + JSON.stringify(fmx)); }
   else console.log('ok: Fix the money: ' + fmx.rows + ' lines');
-  await a.click('#fm [data-fmrow="c-statement"] summary').catch(() => {}); await a.waitForTimeout(200); await shot(a, 'a-fixmoney-check');
+  // 2.49.0: a problem says which members it affects, and each thing found opens to its facts.
+  await a.click('#fm [data-fmrow="c-bank"] summary').catch(() => {}); await a.waitForTimeout(200); await a.click('#fm [data-fmrow="c-bank"] details.case summary').catch(() => {}); await a.waitForTimeout(200); await shot(a, 'a-fixmoney-check');
+  const fc = await a.evaluate(() => ({ chips: document.querySelectorAll('#fm [data-fmrow="c-bank"] .bpchip').length, cases: document.querySelectorAll('#fm [data-fmrow="c-bank"] details.case').length, facts: document.querySelectorAll('#fm details.case[open] .cfacts > div').length }));
+  if (fc.chips !== 2 || fc.cases !== 2 || !fc.facts) { payBad = true; console.log('FIX THE MONEY (2.49.0): expected 2 members affected and 2 lines that open to their facts; got ' + JSON.stringify(fc)); }
   await a.click('#fm [data-fmrow="t-moneyOut"] summary').catch(() => {}); await a.click('#fm [data-fmcheck="moneyOut"]').catch(() => {}); await a.waitForTimeout(500); await shot(a, 'a-fixmoney-moneyout');
   if (!(await a.$('#fmr-moneyOut #fms-moneyOut'))) { payBad = true; console.log('FIX THE MONEY (2.41.0): Check on Money out did not show the list and Send for approval'); }
   // Record a payment: search, pick a member, the form appears.
@@ -318,6 +321,8 @@ function audit() {
   const hh = await s.evaluate(() => ({ line: (document.querySelector('#homehold .msg.warn .mh') || {}).textContent || '', go: !!document.querySelector('#homehold [data-go="report"]') }));
   if (hh.line !== 'Request C-0010: names being checked' || !hh.go) { famBad = true; console.log('HOME NAME HOLD: expected "Request C-0010: names being checked" and "See my request", got ' + JSON.stringify(hh)); }
   for (const v of ['pay', 'family', 'report', 'history', 'me', 'help']) { await go(s, v); await s.waitForTimeout(700); await shot(s, 'm-' + v + '-in'); await go(s, 'home'); }
+  // 2.49.0: My details is short rows: every row open.
+  await go(s, 'me'); await s.waitForTimeout(300); await s.evaluate(() => document.querySelectorAll('#v-me details.merow').forEach((d) => { d.open = true; })); await shot(s, 'm-me-open'); await go(s, 'home');
   // 2.33.0: Help starts with WhatsApp an admin and each question is a fold (one open here); Pay folds the date ("Paid today. Change").
   await go(s, 'help'); await s.waitForTimeout(500);
   const hp = await s.evaluate(() => ({ first: (document.querySelector('#v-help > :not(.backtop):not(h1)') || {}).id || '', folds: document.querySelectorAll('#v-help .faq details').length, r15: /up to R15,000/.test(document.getElementById('v-help').textContent) }));
@@ -359,8 +364,8 @@ function audit() {
   if (!hq.chip || hq.held !== 1 || !hq.box || hq.names !== 2 || !hq.wa) { famBad = true; console.log('NAME HOLD (member): expected the gold label, Checked held, the gold box, both names and WhatsApp, got ' + JSON.stringify(hq)); }
   await shot(s, 'm-report-held');
   await go(s, 'pay'); await s.waitForTimeout(700);
-  const mine = await s.evaluate(() => ({ head: (document.querySelector('#pay-mine .sech') || {}).textContent, trk: !!document.querySelector('#pay-mine .trk'), all: !!document.querySelector('#pay-mine [data-go="history"]') }));
-  if (mine.head !== 'Your payments' || !mine.trk || !mine.all) { famBad = true; console.log('YOUR PAYMENTS: expected the heading, the newest payment with its steps and "See all", got ' + JSON.stringify(mine)); }
+  const mine = await s.evaluate(() => ({ row: (document.querySelector('#pay-mine [data-go="history"]') || {}).textContent || '', trk: !!document.querySelector('#v-history .trk .steps') }));
+  if (!/^Your paymentsP-/.test(mine.row) || !mine.trk) { famBad = true; console.log('YOUR PAYMENTS (2.49.0): expected one row on Pay with the newest payment, and its steps on the page it opens, got ' + JSON.stringify(mine)); }
   await go(s, 'home');
   // An invite link (/?bp=0101) shows the sign-in screen with BP-0101 filled in, and the address is cleaned.
   const lk = await make(() => {});

@@ -32,7 +32,7 @@ async function run(name, data, text) {
   finally { busy(false); }
 }
 function show(v) {
-  if (v === 'how') v = 'help'; // the how-to videos are part of Help since 2.9.0 (old links still open them)
+  if (v === 'how') { v = 'help'; $('help-vids').open = true; } // the how-to videos are a row in Help (old links still open them)
   const read = v === 'privacy'; // the privacy notice, opened from the start page just to read
   trackView(SID, 'm', v);
   if (read) v = 'popia';
@@ -41,12 +41,13 @@ function show(v) {
   document.querySelectorAll('section.card').forEach((s) => s.classList.toggle('hide', s.id !== 'v-' + v));
   if (v === 'join') paintJoin();
   if (v === 'help') paintHelp();
+  if (v === 'me') document.querySelectorAll('#v-me details.merow').forEach((d) => { d.open = false; }); // 2.49.0: the rows start closed
   const h = document.querySelector('#v-' + v + ' h1'); if (h) h.focus();
   window.scrollTo(0, 0);
   backTop(v); histPush(v);
   if (v === 'home') { renderAcct(); outboxSend(); }
 }
-/** A "Back" button (with a left arrow) at the top of every screen except the start page (the "Back to start" link at the bottom stays). */
+/** A "Back" button (with a left arrow) at the top of every screen except the start page. 2.49.0: the only one (no second link at the bottom). */
 const PARENT = { newcode: 'signin', history: 'pay' }; // every payment is opened from Pay (2.11.0)
 /** Screens that need a signed-in member. */
 const MEMBER_ONLY = ['family', 'pay', 'report', 'history', 'me'];
@@ -812,19 +813,15 @@ $('b-jn-in').onclick = async () => {
 
 /* ---------- Pay ---------- */
 let OWED = [];
+/** The newest payment a member sent (or an admin recorded for them), never one paid from money paid ahead. */
+const newestPayment = (all) => all.find((p) => !p.credit && ['to-check', 'confirmed', 'rejected'].includes(p.status));
 /**
- * Pay > Your payments (2.11.0; was the My payments tile, the "All my payments" link on Home and the tracker at the top of Pay):
- * the newest payment with where it is (Sent, Being checked, Confirmed), the two before it, and "See all" for every payment.
+ * Pay > Your payments (2.49.0: one row under step 1, with where the newest payment is; before, the last three payments): it opens
+ * every payment. Nothing when there are none yet.
  */
 function paymentsBox(all) {
-  const head = `<h2 class="sech">${esc(t('Your payments'))}</h2>`;
-  if (!all.length) return head + `<p class="hint">${esc(t('No payments yet.'))}</p>`;
-  const first = all.find((p) => !p.credit && ['to-check', 'confirmed', 'rejected'].includes(p.status));
-  const rest = all.filter((p) => p !== first).slice(0, first ? 2 : 3);
-  const shown = rest.length + (first ? 1 : 0);
-  return head + (first ? trackCard(first) : '') + (rest.length ? `<div class="plist">${rest.map(payRow).join('')}</div>` : '')
-    + (all.length > shown ? `<button class="link inl" type="button" data-go="history">${esc(t('See all {n} payments', { n: all.length }))}</button>` : '')
-    + (Number(ME.credit) > 0 ? `<p class="hint">${esc(t('Paid ahead: R{amount}', { amount: num(ME.credit) }))}. ${esc(t('Money paid ahead pays your next contributions by itself.'))}</p>` : '');
+  const p = newestPayment(all);
+  return all.length ? `<div class="merows"><button class="merow" type="button" data-go="history"><span>${esc(t('Your payments'))}${p ? `<small>${esc(p.no)} · ${esc(statusTxt(p))}</small>` : ''}</span></button></div>` : '';
 }
 /** One payment with its steps: Sent -> Being checked -> Confirmed. */
 function trackCard(p) {
@@ -1270,15 +1267,18 @@ function appliedTxt(p) {
   return bits.length ? ' · ' + bits.join(' · ') : '';
 }
 const PAY_LABEL = { 'to-check': 'Being checked', confirmed: 'Confirmed', rejected: 'Not accepted' };
+/** Where a payment is, in words. */
+const statusTxt = (p) => (p.credit ? t('Paid from money paid ahead') : p.status === 'to-check' && p.held ? t('Being checked with your other payment') : t(PAY_LABEL[p.status] || sc(p.status)));
 /** One payment as a stacked row, not a table: a table squeezes the columns on a phone (and more so with large text). */
-const payRow = (p) => `<div class="prow"><div class="pl"><b>${esc(p.no)}</b><b class="pamt">${esc(rand(p.amount))}</b></div><div class="pfor">${esc(p.credit ? t('Contribution {id}', { id: p.no }) : forTxt(p))}${appliedTxt(p)}${p.recordedBy ? ' · ' + esc(t('An admin recorded it for you')) : ''}</div><div class="pl"><span class="muted">${esc(shortDay(p.paidOn))}</span><span class="pst ${esc(p.status)}">${esc(p.credit ? t('Paid from money paid ahead') : p.status === 'to-check' && p.held ? t('Being checked with your other payment') : t(PAY_LABEL[p.status] || sc(p.status)))}</span></div></div>`;
-/* ---------- Every payment (Pay > "See all"; the old "history" screen name still opens it) ---------- */
+const payRow = (p) => `<div class="prow"><div class="pl"><b>${esc(p.no)}</b><b class="pamt">${esc(rand(p.amount))}</b></div><div class="pfor">${esc(p.credit ? t('Contribution {id}', { id: p.no }) : forTxt(p))}${appliedTxt(p)}${p.recordedBy ? ' · ' + esc(t('An admin recorded it for you')) : ''}</div><div class="pl"><span class="muted">${esc(shortDay(p.paidOn))}</span><span class="pst ${esc(p.status)}">${esc(statusTxt(p))}</span></div></div>`;
+/* ---------- Every payment (Pay > Your payments): the newest with its steps (2.49.0, it was on Pay), then every one ---------- */
 async function renderHistory() {
   $('hist-who').textContent = `${ME.bp} · ${mask(ME.name + ' ' + ME.surname)}`;
-  $('hist-list').innerHTML = ''; $('hist-credit').innerHTML = '';
+  $('hist-new').innerHTML = $('hist-list').innerHTML = ''; $('hist-credit').innerHTML = '';
   busy(true);
   try { await loadAcct(); } catch (e) { $('hist-list').innerHTML = `<p class="msg err">${esc(e.message || String(e))}</p>`; return; } finally { busy(false); }
-  const all = historyList();
+  const all = historyList(), newest = newestPayment(all);
+  $('hist-new').innerHTML = newest ? trackCard(newest) : '';
   $('hist-list').innerHTML = all.length
     ? `<div class="plist">${all.map(payRow).join('')}</div>`
     : `<div class="empty"><span class="eic" aria-hidden="true"><svg class="i"><use href="#i-receipt"/></svg></span><p>${esc(t('No payments yet.'))}</p><button class="btn btn2" type="button" data-go="pay">${esc(t('Pay a contribution'))}</button></div>`;

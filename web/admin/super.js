@@ -237,16 +237,16 @@ const SUGGESTED_START = '2026-11-30';
 export function societyView() {
   const cur = waitOn(S.soc), set = S.soc.waitSet || null;
   view(`<section>${backMore()}<h1>Society settings</h1>
-    <div class="card"><h2>Waiting period</h2><p>People added to a family list on or after this date are supported ${WAIT_DAYS} days after the day they are added, for every cause of death. People added before it are supported as before.</p>
-    <p class="muted">A baby added by a parent or step-parent within ${NEWBORN_DAYS} days of birth (birth certificate seen) does not wait. At most ${MAX_NEW} new people per member in 12 months, counted from this date; more needs two full admins and a reason. A member's first family list is not counted in that limit (it still waits).</p>
-    <p class="${cur ? 'msg ok' : 'msg warn'}">${cur ? `On: people added on or after ${esc(fmtDate(cur))} wait ${WAIT_DAYS} days.` : 'Off: nobody waits. Nothing changes until you save a date.'}</p>
-    ${set ? `<p class="muted">Last changed by ${esc(set.by)}, ${esc(fmtWhen(set.at))}${set.was ? ` (it was ${esc(fmtDate(set.was))})` : ''}.</p>` : ''}
+    <details class="card fold" id="ss-wait"><summary><span class="fold-t"><h2>Waiting period</h2><small class="muted">${cur ? `On from ${esc(fmtDate(cur))}, ${WAIT_DAYS} days` : 'Off: nobody waits'}</small></span></summary>
     <label for="wf-d">Start date</label><input id="wf-d" type="date" value="${esc(cur || SUGGESTED_START)}">
     ${cur ? '' : `<p class="muted">Suggested: ${esc(fmtDate(SUGGESTED_START))}, the day the rule was agreed. It is not saved until you tap Save.</p>`}
-    <p class="muted">Saving checks the open support requests again. A death in the waiting period is marked on the request and it cannot be approved. Requests already approved, paid or closed are not changed.</p>
-    <p class="muted">A different full admin approves the change in To do, Needs your approval. Nothing changes until they do.</p>
     <label for="wf-r">Why (kept in the log)</label><input id="wf-r" maxlength="200" placeholder="e.g. The date agreed at the meeting">
-    <p class="msg err" id="wf-e" role="alert"></p><button class="btn" type="button" id="wf-go">Save</button>${cur ? '<button class="btn alt bad" type="button" id="wf-off">Switch off (nobody waits)</button>' : ''}</div>
+    <p class="muted">A different full admin approves the change in To do, Needs your approval. Nothing changes until they do.</p>
+    <p class="msg err" id="wf-e" role="alert"></p><button class="btn" type="button" id="wf-go">Save</button>${cur ? '<button class="btn alt bad" type="button" id="wf-off">Switch off (nobody waits)</button>' : ''}
+    <details><summary>How this works</summary><p>People added to a family list on or after this date are supported ${WAIT_DAYS} days after the day they are added, for every cause of death. People added before it are supported as before.</p>
+    <p>A baby added by a parent or step-parent within ${NEWBORN_DAYS} days of birth (birth certificate seen) does not wait. At most ${MAX_NEW} new people per member in 12 months, counted from this date; more needs two full admins and a reason. A member's first family list is not counted in that limit (it still waits).</p>
+    <p>Saving checks the open support requests again. A death in the waiting period is marked on the request and it cannot be approved. Requests already approved, paid or closed are not changed.</p>
+    ${set ? `<p>Last changed by ${esc(set.by)}, ${esc(fmtWhen(set.at))}${set.was ? ` (it was ${esc(fmtDate(set.was))})` : ''}.</p>` : ''}</details></details>
     ${extraTimeHtml()}</section>`);
   extraTimeWire();
   const save = (d) => run('adminSetWaitFrom', { waitFrom: d, reason: $('wf-r').value.trim() }, 'Saving…').then((r) => {

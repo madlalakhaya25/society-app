@@ -6,6 +6,7 @@ import { esc, fmtWhen } from './format.js';
 import { S, $, full } from './state.js';
 import { view, back, loading, run, toast } from './shell.js';
 import { icon } from './ui.js';
+import { casesHtml, affected, affectedHtml } from './casetext.js';
 
 /** What an admin does about each check that failed: calm, plain steps. */
 export const WHAT_TO_DO = {
@@ -45,11 +46,12 @@ export async function loadMoneyCheck(force = false) {
   return S.moneyCheck.check;
 }
 
-/** The button on the first screen of To do (full admins), drawn from what loadMoneyCheck kept. */
+/** The row on the first screen of To do (full admins), drawn from what loadMoneyCheck kept. 2.49.0: only when something is wrong. */
 export function moneyLineHtml() {
   if (!full() || !S.moneyCheck || S.moneyCheck.failedToLoad) return '';
   const l = moneyLine(S.moneyCheck.check);
-  return `<button type="button" data-go="nightcheck" class="${l.red ? 'mcbad' : 'is-zero'}"><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-check"/></svg></span><span class="tl">Money check<small>${esc(l.text)}</small></span><span class="badge">${l.red ? Number(S.moneyCheck.check.failed || 0) + Number(S.moneyCheck.check.unchecked || 0) : ''}</span></button>`;
+  if (!l.red) return '';
+  return `<button type="button" data-go="nightcheck" class="mcbad"><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-check"/></svg></span><span class="tl">Money check<small>${esc(l.text)}</small></span><span class="badge">${Number(S.moneyCheck.check.failed || 0) + Number(S.moneyCheck.check.unchecked || 0)}</span></button>`;
 }
 
 /** The page: every check that found something, with its numbers and what to do; the ones that passed in one card. */
@@ -74,9 +76,10 @@ function paint() {
   // 2.41.0: when a check found something, Fix the money shows it with the fixes for it.
   const fixBtn = bad.length ? '<button class="btn alt" type="button" data-go="fixmoney">Fix the money</button>' : '';
   const head = `<div class="card"><p><b>${c.passed} of ${c.checks.length} checks passed.</b></p><p class="muted">Last run ${esc(fmtWhen(c.at))} by ${esc(c.by || 'the app')} · ${c.counts ? `${c.counts.payments} payments, ${c.counts.members} members, ${c.counts.entries} ledger entries` : ''}</p>${runBtn}${fixBtn}</div>`;
+  const found = (x) => x.cases || x.items.map((text) => ({ text })); // a check saved before 2.49.0 has only the words
   const card = (x) => `<div class="card"><h2 style="margin-top:0">${esc(x.title)}</h2>
     <p><span class="pill">${x.count} found</span>${x.note ? ` <span class="muted">${esc(x.note)}</span>` : ''}</p>
-    <ul class="mclist">${x.items.map((it) => `<li>${esc(it)}</li>`).join('')}</ul>${x.count > x.items.length ? `<p class="muted">The first ${x.items.length} of ${x.count}.</p>` : ''}
+    ${affectedHtml(affected(found(x)), Math.max(0, x.count - x.items.length))}${casesHtml(found(x))}${x.count > x.items.length ? `<p class="muted">The first ${x.items.length} of ${x.count}.</p>` : ''}
     <p class="muted"><b>What to do:</b> ${esc(WHAT_TO_DO[x.id] || 'Ask a developer.')}</p></div>`;
   const unCard = un.length ? `<div class="card"><h2 style="margin-top:0">Could not check</h2>${un.map((x) => `<p><b>${esc(x.title)}</b><br><span class="muted">${esc(x.note || '')}</span></p>`).join('')}<p class="muted">The other checks still ran. Run it again later; if it keeps happening, ask a developer.</p></div>` : '';
   const okCard = ok.length ? `<div class="card"><h2 style="margin-top:0">Passed</h2>${ok.map((x) => `<p>${icon('check')}${esc(x.title)}${x.note ? ` <span class="muted">${esc(x.note)}</span>` : ''}</p>`).join('')}</div>` : '';

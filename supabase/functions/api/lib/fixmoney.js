@@ -28,6 +28,10 @@ export const WAITING_KINDS = Object.freeze({ bankRepair: 'bank', moveLine: 'bank
 const c2 = (n) => Math.round(Number(n || 0) * 100) / 100;
 /** "R10,525.40", "R1,100": rands with a comma between thousands, cents only when there are any. */
 export const R = (v) => { const x = c2(v), [i, f] = Math.abs(x).toFixed(2).split('.'); return `${x < 0 ? '-' : ''}R${i.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}${f === '00' ? '' : `.${f}`}`; };
+/** 2.49.0: the most things found by one check that the page lists (each is one closed line). */
+export const MAX_CASES = 20;
+/** The members a repair's rows are about (their BP numbers), in order (pure). */
+export const rowBps = (d) => [...new Set(['okRows', 'hand', 'fix', 'refuse', 'wait'].flatMap((k) => (Array.isArray((d || {})[k]) ? d[k] : [])).map((r) => String((r && r.bp) || '')).filter((b) => /^BP-\d{4}$/.test(b)))].sort();
 const n = (k, one, many) => `${k} ${k === 1 ? one : many}`;
 const byHand = (h) => (h ? ` (${h} to check by hand)` : '');
 
@@ -92,7 +96,7 @@ export function inLedgerLine(groups) {
 export function overview({ dries = {}, check = null, fixes = [], me = '' } = {}) {
   const tools = [], clear = [], clearNotes = [];
   const checks = ((check && check.checks) || []).filter((c) => c && c.status === 'fail')
-    .map((c) => ({ id: c.id, group: CHECK_GROUP[c.id] || 'payments', title: c.title, count: Number(c.count || 0), items: (c.items || []).slice(0, 5) }));
+    .map((c) => ({ id: c.id, group: CHECK_GROUP[c.id] || 'payments', title: c.title, count: Number(c.count || 0), items: (c.items || []).slice(0, MAX_CASES), ...(c.cases ? { cases: c.cases.slice(0, MAX_CASES) } : {}) }));
   const statementBad = checks.some((c) => c.id === 'statement');
   for (const [id, group, title, fn] of TOOLS) {
     if (!(id in dries)) continue;
@@ -101,7 +105,7 @@ export function overview({ dries = {}, check = null, fixes = [], me = '' } = {})
     // 2.42.1: bank lines that together are one other money entry are clear: say which, whatever else Money out has.
     if (id === 'moneyOut') { const w = inLedgerLine((d.counts || {}).inLedger); if (w) clearNotes.push(w); }
     const t = toolLine(id, d);
-    if (t.count || d.waiting) tools.push({ id, group, title, fn, ...t, ...(d.waiting ? { waiting: d.waiting } : {}) });
+    if (t.count || d.waiting) tools.push({ id, group, title, fn, ...t, bps: rowBps(d), ...(d.waiting ? { waiting: d.waiting } : {}) });
     // The statement check is apart and no money-out line is saved yet: nothing can be booked before they are.
     else if (id === 'moneyOut' && statementBad && !Number((d.counts || {}).lines || 0)) {
       tools.push({ id, group, title, fn, count: 0, ready: 0, needLines: true, line: 'No money-out bank lines are saved yet. Save them from the bank statement check (Money, Bank statement check, Save the money-out lines), then check here.' });

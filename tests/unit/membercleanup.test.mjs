@@ -26,9 +26,9 @@ test('signed out, Home has Join once, no questions, and one row of Help, Find my
   assert.match(app, /const instClosed = \(\) => \{ try \{ return !!localStorage\.getItem\('bp-inst-x'\); \}/);
 });
 
-test('Help: WhatsApp an admin first, then the videos, then each question folded; the family receives up to R15,000', () => {
+test('Help: WhatsApp an admin first, then each question folded, then the videos in one row; the family receives up to R15,000', () => {
   const help = section('v-help');
-  assert.ok(help.indexOf('id="help-wa"') < help.indexOf('id="how-list"') && help.indexOf('id="how-list"') < help.indexOf('class="faq"'));
+  assert.ok(help.indexOf('id="help-wa"') < help.indexOf('class="faq"') && help.indexOf('class="faq"') < help.indexOf('id="help-vids"') && help.indexOf('id="help-vids"') < help.indexOf('id="how-list"'));
   assert.strictEqual((help.match(/<details class="small"><summary>/g) || []).length, 7);
   assert.ok(help.includes('What the members contribute for that death, up to R15,000.'));
   assert.ok(!html.includes('up to the most shown above'));
@@ -108,6 +108,17 @@ test('Report a death: every step and check stays; the bank letter is folded; wit
   assert.match(fn('repFormShown'), /REP_BLOCKED \|\| !form/);
 });
 
+test('2.49.0: My details is four short rows; Pay has one row for past payments; one Back per page and no repeated titles', () => {
+  const me = section('v-me');
+  assert.deepStrictEqual([...me.matchAll(/<(?:details|button) class="merow"/g)].length, 4);
+  for (const id of ['me-oldcode', 'me-newcode2', 'b-me-code', 'me-id', 'b-me-id', 'me-big', 'lookpick', 'signout']) assert.ok(me.includes(`id="${id}"`), id);
+  assert.ok(!/<details[^>]*open/.test(me), 'the rows start closed');
+  assert.match(fn('paymentsBox'), /data-go="history"/);
+  assert.match(fn('renderHistory'), /trackCard\(newest\)/);
+  assert.strictEqual((html.match(/>Back to start</g) || []).length, 1, 'only on the "received" screen, which has no Back at the top');
+  assert.ok(!html.includes('<p class="prog">My details</p>') && !html.includes('<p class="prog">My family</p>') && !html.includes('<p class="prog">Join</p>'));
+});
+
 test('the service worker copy is renewed', () => {
-  assert.match(read('../../web/member/sw.js'), /const V = 'v56';/);
+  assert.match(read('../../web/member/sw.js'), /const V = 'v57';/);
 });

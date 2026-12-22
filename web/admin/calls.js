@@ -46,15 +46,18 @@ function callCard(c, x, owe, liableN) {
   const done = paidSelf + fromAhead, total = x ? x.liable : liableN;
   const pct = total ? Math.round(100 * done / total) : 0;
   const noProof = c.paidAmount && !c.payoutProof; // the family was paid, the proof is not in yet
-  // An open contribution: the progress card (it was on Home), with the details folded under "See who still owes".
+  // An open contribution: the progress card (it was on Home) with one main button (2.49.0: Remind today; Share for a limited admin),
+  // and the rest under More: who still owes, sharing, Excel, the picture and closing it.
   // A closed one: a fold with the ring, as before.
+  const shareBtn = `<a class="btn wa" href="${esc(shareWa(groupMsg(c)))}" target="_blank" rel="noopener">Share with the members' group</a>`;
   const top = c.open
     ? `<div class="card curcall"><span class="cch">${esc(c.id)} · for the late ${esc(nameCase(c.person))}</span>
       <span class="ccn"><b>${done} of ${total}</b> members have contributed · <b>${still}</b> still to pay</span><span class="bar"><i style="width:${pct}%"></i></span>
       <p class="muted" style="margin:8px 0 0">${R(done * c.amount)} of ${R(total * c.amount)}${c.due ? ` · due ${esc(fmtWhen(c.due))}` : ''}</p>
       ${noProof ? `<p class="msg warn">${c.paidVia ? `The family was paid through ${esc(c.paidVia.name)}: their proof is still missing.` : 'The family was paid: add the bank\'s proof.'}</p>` : ''}
-      ${full() ? '<button class="btn" type="button" data-go="todo" data-tab="remind">Remind today ›</button>' : ''}<a class="btn wa" href="${esc(shareWa(groupMsg(c)))}" target="_blank" rel="noopener">Share with the members' group</a>
-      <details class="ccmore"><summary class="btn alt">See who still owes</summary>`
+      ${full() ? '<button class="btn" type="button" data-go="todo" data-tab="remind">Remind today ›</button>' : shareBtn}
+      <details class="ccmore"><summary class="btn alt">More</summary>
+        <details class="card fold"><summary><h2>See who still owes</h2></summary>`
     : `<details class="card fold"><summary><span class="fold-t"><h2>${esc(c.id)} · ${esc(nameCase(c.person))}</h2> <span class="chip ${noProof ? 'warn' : 'ok'}" data-desc>${noProof ? 'No proof yet' : 'Closed'}</span></span></summary>
       <div class="ring-row">${ring(pct)}<div><div class="big">${done} <small>of ${total} members have contributed</small></div><div class="muted">${R(done * c.amount)} of ${R(total * c.amount)}</div></div></div>`;
   return `${top}
@@ -77,7 +80,7 @@ function callCard(c, x, owe, liableN) {
       <details><summary>More about ${esc(c.id)}</summary>${kv([['Amount', R(c.amount)], ['Opened', fmtWhen(c.openedAt)], ['Due', fmtWhen(c.due)], ['Request', c.requestNo]])}</details>
       ${c.open ? `<h3>Still to pay (${still})</h3>${owe.slice(0, 400).map((e) => `<div class="urow"><span>${esc(e.bp)} · ${esc(nameCase(`${e.n} ${e.s}`))}${e.hold ? ' · on hold' : ''}</span>${wa(e.c, '') ? `<a class="mini ${(c.reminded || {})[e.bp] ? 'done' : ''}" data-remind="${esc(c.id)}|${esc(e.bp)}" target="_blank" rel="noopener" href="${esc(wa(e.c, callRemindMsg(c, e, S.owesAll ? S.owesAll(e) : null)))}">${(c.reminded || {})[e.bp] ? `${icon('check')}Reminded` : 'Remind'}</a>` : ''}</div>`).join('')}
 ` : ''}</details>${c.open ? `
-      <details class="ccmore"><summary class="btn alt">More</summary>
+        ${full() ? shareBtn : ''}
         <button class="btn alt" type="button" data-callcsv="${esc(c.id)}">Download for Excel</button>
         <button class="btn alt" type="button" data-prog="${esc(c.id)}" data-got="${done * c.amount}">Make a progress picture</button>
         <button class="btn bad" type="button" data-close="${esc(c.id)}">Close this contribution</button></details></div>` : ''}`;

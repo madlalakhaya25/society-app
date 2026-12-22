@@ -215,7 +215,6 @@ body.in .only-out,body:not(.in) .only-in{display:none!important}
 .trk{margin:12px 0 4px;padding:12px 16px;border:1px solid var(--card-line);border-radius:var(--r-s);background:var(--card);box-shadow:var(--shadow)}
 #v-pay .trk{margin:8px 0}
 #pay-mine{margin-top:24px}
-#pay-mine .plist{margin-top:8px}
 /* Report a death > Your requests: four steps, so the words are a little smaller */
 .steps4 .steps li{font-size:var(--fs-small);line-height:1.25}
 #rep-mine .hint{margin:8px 2px 16px}
@@ -423,3 +422,13 @@ ul.plan li.yes::before{background:var(--ok)}ul.plan li.wait::before{background:v
 #pay-next1,#pay-next2,#b-pay{margin-top:16px}
 #rep-another{margin-top:16px}
 /* Bigger writing (My details): the rule is shared, in theme.css. */
+
+/* 2.49.0: short rows that open with a tap (My details, the videos on Help) or go to another page (Your payments on Pay). */
+.merows{margin:16px 0;border-top:1px solid var(--line)}
+.merow{border-bottom:1px solid var(--line)}
+button.merow{display:flex;align-items:center;width:100%;min-height:56px;padding:8px 0;border-width:0 0 1px;border-style:solid;border-color:var(--line);background:none;color:var(--navy);font:inherit;font-weight:700;text-align:left;cursor:pointer}
+button.merow small{display:block;margin-top:2px;font-size:var(--fs-small);font-weight:500;color:var(--muted)}
+button.merow::after{content:'';flex:none;width:20px;height:20px;margin-left:auto;background:currentColor;-webkit-mask:var(--chev) center/contain no-repeat;mask:var(--chev) center/contain no-repeat;transform:rotate(-90deg)}
+details.merow>summary:not(.btn){min-height:56px;padding:8px 0;font-weight:700;color:var(--navy)}
+details.merow[open]{padding-bottom:16px}
+#me-kv+.hint{margin-top:12px}

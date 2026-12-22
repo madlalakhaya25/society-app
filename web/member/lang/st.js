@@ -458,6 +458,7 @@ export default {
   "Total: R{amount}.": "Kakaretso: R{amount}.",
   "Sign in with it": "Kena ka yona",
   "Writing size": "Boholo ba mongolo",
+  "Colours and writing size": "Mebala le boholo ba mongolo",
   "Bigger writing": "Mongolo o moholo",
   "Makes the words and buttons bigger on this phone.": "E etsa mantswe le dikonopo di be kgolo fonong ena.",
   "ID number": "Nomoro ya boitsebiso",
