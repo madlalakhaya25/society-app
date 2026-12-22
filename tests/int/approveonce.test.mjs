@@ -12,6 +12,7 @@ const E = { a: `a-${tag}@test.local`, b: `b-${tag}@test.local`, c: `c-${tag}@tes
 const A = client(), B = client(), C = client(), L = client(), M = client();
 const member = (bp, name, extra) => ({ bp, name, surname: 'Oncetest', cell: '0821230000', status: 'active', joinedAt: new Date('2026-10-01'),
   regFee: { status: 'paid' }, popia: { version: '2026-11' }, calls: {}, family: [{ id: 'p1', name: 'Gogo Oncetest', role: 'next-of-kin', relationship: 'Mother' }], ...extra });
+const dep = (id, name) => ({ id, name, role: 'dependent', relationship: 'Aunt', addedAt: new Date('2026-10-01') });
 const callsFor = async (no) => (await A.read({ parent: `societies/${SID}/calls` })).docs.map((d) => d.data).filter((c) => c.requestNo === no);
 
 test.before(async () => {
@@ -22,7 +23,7 @@ test.before(async () => {
     [`societies/${SID}/admins/${E.c}`]: { email: E.c, name: 'Admin C', role: 'full' },
     [`societies/${SID}/admins/${E.l}`]: { email: E.l, name: 'Limited L', role: 'limited' },
     [`societies/${SID}/members/BP-0001`]: member('BP-0001', 'One'),
-    [`societies/${SID}/members/BP-0002`]: member('BP-0002', 'Two'),
+    [`societies/${SID}/members/BP-0002`]: member('BP-0002', 'Two', { family: [{ id: 'p1', name: 'Gogo Oncetest', role: 'next-of-kin', relationship: 'Mother' }, dep('p2', 'Lindiwe Linetest'), dep('p3', 'Mandla Linetest')] }),
     [`societies/${SID}/private/codes/members/BP-0001`]: { hash: await codeHash(SID, 'BP-0001', '1234') },
     [`societies/${SID}/private/counters`]: { nextBp: 2 },
   });
@@ -57,4 +58,31 @@ test('approved, set back to Pending (full admins only), approved again: the same
   assert.strictEqual((await readDoc(`societies/${SID}/requests/${no}`)).status, 'approved');
   assert.strictEqual((await callsFor(no)).length, 1, 'still one contribution');
   assert.strictEqual((await readDoc(`societies/${SID}/private/counters`)).nextCall, 1, 'no contribution number was used up');
+});
+
+// 2.50.0: one contribution at a time (callline.js).
+const reportApprove = async (personId, name, idNumber, certNo) => {
+  const { requestNo } = await A.call('adminReportDeath', { sid: SID, bp: 'BP-0002', personId, dateOfDeath: '2026-12-10', claimant: 'Two Oncetest', consent: true, file: { type: 'application/pdf', data: PDF } });
+  const data = { sid: SID, no: requestNo, status: 'approved', phoned: true, idNumber, certName: name, certNo, reason: 'Checked: test family', sameChecked: true };
+  const first = await A.call('adminUpdateRequest', data);
+  assert.ok(first.second, 'the same made-up certificate file is a ✗, so a second full admin approves too');
+  return requestNo;
+};
+test('2.50.0: two more deaths approved at the same moment wait in line and open one by one, never two at once', async () => {
+  const x = await reportApprove('p2', 'Lindiwe Linetest', '6001010050088', 'LINE00001'), y = await reportApprove('p3', 'Mandla Linetest', '6001015050083', 'LINE00002');
+  const both = await Promise.all([B.call('adminUpdateRequest', { sid: SID, no: x, status: 'approved' }), C.call('adminUpdateRequest', { sid: SID, no: y, status: 'approved' })]);
+  assert.deepStrictEqual(both.map((r) => [r.callId, r.waiting]), [[null, true], [null, true]]);
+  const line = (await L.call('adminLine', { sid: SID })).line;
+  assert.deepStrictEqual([line.map((q) => q.no).sort(), line[1].opens - line[0].opens], [[x, y].sort(), 5 * 864e5]);
+  await A.call('adminRunHoldCheck', { sid: SID });
+  assert.strictEqual((await callsFor(x)).length + (await callsFor(y)).length, 0, 'members still have time to pay the first');
+  const past = { openedAt: new Date(Date.now() - 6 * 864e5), due: new Date(Date.now() - 864e5) };
+  await seed({ [`societies/${SID}/calls/${callId}`]: past }, true);
+  await Promise.all([A.call('adminRunHoldCheck', { sid: SID }), B.call('adminRunHoldCheck', { sid: SID })]);
+  assert.deepStrictEqual([(await callsFor(line[0].no)).length, (await callsFor(line[1].no)).length], [1, 0], 'two checks at the same moment open one');
+  const r = await readDoc(`societies/${SID}/requests/${line[0].no}`);
+  assert.deepStrictEqual([r.callId, r.inLine], ['L-0002', null]);
+  // Set back while it waits: it leaves the line.
+  await A.call('adminUpdateRequest', { sid: SID, no: line[1].no, status: 'pending' });
+  assert.deepStrictEqual((await A.call('adminLine', { sid: SID })).line, []);
 });

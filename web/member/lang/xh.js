@@ -528,6 +528,7 @@ export default {
   "Members paying": "Amalungu ayahlawula",
   "Family receives": "Usapho luyafumana",
   "Our admins are checking it and will phone you.": "Abalawuli bethu bayasihlola kwaye baza kukufowunela.",
+  "Members start paying about {date}. An admin will phone you when the money is sent.": "Amalungu aza kuqala ukuhlawula malunga nomhla we-{date}. Umlawuli uza kukufowunela xa imali ithunyelwe.",
   "Members pay by {date}. An admin will phone you when the money is sent.": "Amalungu ahlawula ngomhla we-{date}. Umlawuli uza kukufowunela xa imali ithunyelwe.",
   "An admin will phone you when the money is sent.": "Umlawuli uza kukufowunela xa imali ithunyelwe.",
   "The family received R{amount} on {date}.": "Usapho lufumene i-R{amount} ngomhla we-{date}.",

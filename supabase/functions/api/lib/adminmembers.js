@@ -11,6 +11,7 @@ import * as ledger from './ledger.js';
 import { log, asAdmin, withMember, notOwnBp } from './adminauth.js';
 import { nameLocked, protectedFix } from './adminfamily.js';
 import { openCallsOldestFirst, applyCredit } from './admincalls.js';
+import { openNext } from './callline.js';
 import { askCellChange } from './admincells.js';
 import { registerFix, noWaitingFix } from './fixes.js';
 
@@ -434,10 +435,13 @@ export async function maybeApplyHolds(sid, now = Date.now(), every = 30 * 60e3) 
   const last = (await ref.get()).data();
   if (last && last.at && now - rules.toMs(last.at) < every) return 0;
   await ref.set({ at: new Date(now) });
+  // 2.50.0: the next contribution in line opens once the one before it has had its days to pay. A problem there never stops the holds.
+  try { await openNext(sid, now); } catch (e) { console.error('openNext', sid, e && e.message); }
   return applyHolds(sid, now);
 }
 export const adminRunHoldCheck = onCall(async (req) => {
   const { sid } = req.data || {};
   await asAdmin(req, sid, { full: true });
+  await openNext(sid);
   return { onHold: await applyHolds(sid) };
 });

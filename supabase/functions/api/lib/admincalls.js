@@ -10,6 +10,7 @@ import { asAdmin, REQUEST_STATUSES, withMember, log, notOwnBp } from './adminaut
 import { idAge, idBorn, ageNote, addedShortlyBefore, renamedShortlyBefore, listedElsewhere } from './checks.js';
 import * as waiting from './waiting.js';
 import { idKey } from './adminmembers.js';
+import { lineRef, readLine, runningUntil, writeCall, openNext, lineNow, leaveLine } from './callline.js';
 
 /* ---------------- support requests and contribution calls ---------------- */
 
@@ -87,30 +88,33 @@ async function holdForName(sid, no, old, admin, k) {
  * 2.29.0: the final approval, in one transaction. The request must still be as it was read (two admins approving at the same moment:
  * the second is told it was already approved), and one request opens one contribution, ever: a request that had one before (it was
  * set back to Disputed or Pending, then approved again) keeps it, and a record tied to the request (private/calls/requests/{no},
- * created only once) makes sure no second one is opened. Returns { callId, isNew }.
+ * created only once) makes sure no second one is opened. 2.50.0: while members still have time to pay another contribution, or
+ * others wait already, it joins the line instead (callline.js). Returns { callId, isNew, waiting }.
  */
 export async function approveOnce(sid, no, old, upd, society, admin, now = Date.now()) {
   const rRef = db().doc(`societies/${sid}/requests/${no}`);
   const lockRef = db().doc(`societies/${sid}/private/calls/requests/${no}`);
   const ctrRef = db().doc(`societies/${sid}/private/counters`);
+  const ids = (await openCallsOldestFirst(sid)).map((c) => c.id);
   return db().runTransaction(async (tx) => {
     const r = await tx.get(rRef), lock = await tx.get(lockRef), ctr = await tx.get(ctrRef);
+    const line = await readLine(tx, sid, ids);
     const cur = r.data();
     if (!cur) fail('Request not found.');
     if (cur.status === 'approved') fail(`${no} was already approved by another admin. Open it again.`);
     if (cur.status !== old.status) fail(`${no} was changed by another admin meanwhile. Open it again.`);
-    let callId = cur.callId || (lock.exists && lock.data().callId) || '', isNew = false;
-    if (!callId) {
-      const n = Number((ctr.data() || {}).nextCall || 0) + 1;
-      callId = 'L-' + String(n).padStart(4, '0');
-      tx.set(ctrRef, { nextCall: n }, { merge: true });
-      tx.create(lockRef, { callId, requestNo: no, at: new Date(now) });
-      tx.create(db().doc(`societies/${sid}/calls/${callId}`), { id: callId, open: true, person: upd.certName, requestNo: no, amount: Number(society.levy || 0),
-        bp: old.bp, member: old.member, dateOfDeath: old.dateOfDeath, openedAt: new Date(now), due: new Date(now + rules.PAY_MS), openedBy: admin.name }); // members have rules.PAY_DAYS days to pay
-      isNew = true;
+    const had = cur.callId || (lock.exists && lock.data().callId) || '';
+    if (had) { tx.update(rRef, { ...upd, callId: had }); return { callId: had, isNew: false }; }
+    const others = line.waiting.filter((x) => x !== no); // set back and approved again: it goes to the end of the line
+    if (others.length || runningUntil(line.calls, now)) {
+      tx.set(lineRef(sid), { waiting: [...others, no] }, { merge: true });
+      tx.update(rRef, { ...upd, inLine: { at: new Date(now) } });
+      return { callId: null, isNew: false, waiting: true };
     }
+    const callId = writeCall(tx, { sid, r: { no, certName: upd.certName, bp: old.bp, member: old.member, dateOfDeath: old.dateOfDeath }, society, counters: ctr.data(), openedBy: admin.name, now });
+    tx.set(lineRef(sid), { waiting: [], callId }, { merge: true });
     tx.update(rRef, { ...upd, callId });
-    return { callId, isNew };
+    return { callId, isNew: true };
   });
 }
 
@@ -138,7 +142,7 @@ export const adminUpdateRequest = onCall(async (req) => {
   const upd = { updatedAt: FieldValue.serverTimestamp() };
   if (note) upd.notes = FieldValue.arrayUnion(`${admin.name}: ${String(note).slice(0, 300)}`);
   if (phoned === true) upd.phoned = true;
-  let callId = null, newCall = false, saved = false;
+  let callId = null, newCall = false, saved = false, inLine = false;
   if (status === 'approved' && old.status !== 'approved') {
     notOwnBp(admin, old.bp, 'its support request'); // 2.29.0
     if (society.supportOpen === false) fail('Support is not open yet.');
@@ -214,14 +218,16 @@ export const adminUpdateRequest = onCall(async (req) => {
     Object.assign(upd, { status: 'approved', ...(fields.idPep ? { idPep: fields.idPep } : {}), ...(fields.idHash ? { idHash: fields.idHash } : {}), idLast4: fields.idLast4, certName: fields.certName, certSurname: fields.certSurname, certNames: fields.certNames, certNo: fields.certNo, nameMatched: fields.nameMatched,
       approvedBy: admin.name, approvedByEmail: admin.email, approvedAt: FieldValue.serverTimestamp(), ...(first ? { secondApprovalBy: admin.name } : {}) });
     // 2.29.0: approved in one transaction, and one request opens one contribution, ever (approveOnce).
-    ({ callId, isNew: newCall } = await approveOnce(sid, no, old, upd, society, admin));
+    ({ callId, isNew: newCall, waiting: inLine = false } = await approveOnce(sid, no, old, upd, society, admin));
     saved = true;
   } else if (status === 'paid' && old.status !== 'paid') {
     fail('Use "Pay the family" on this request: 2 of the approvers must approve the payout first.');
   } else if (status !== old.status) {
     upd.status = status;
+    if (old.inLine) upd.inLine = null; // 2.50.0: no longer approved, so it leaves the line
   }
   if (!saved) await rRef.update(upd);
+  if (old.inLine && status !== old.status) await leaveLine(sid, no);
   if (status === 'approved' && old.status !== 'approved') {
     await withMember(sid, old.bp, async (m) => {
       if (old.personId === 'main') m.mainDeceasedAt = old.dateOfDeath;
@@ -233,7 +239,14 @@ export const adminUpdateRequest = onCall(async (req) => {
     });
   }
   const usedCredit = newCall ? await applyCredit(sid, callId, Number(society.levy || 0), society) : 0;
-  await log(sid, admin, 'Support request ' + (upd.status || 'note'), `${no} ${old.bp} ${old.person}${callId ? (newCall ? ' · call ' + callId + ' opened' : ' · its contribution ' + callId + ' (opened before) is kept; no new one') : ''}${usedCredit ? ` · credit used for ${usedCredit} members` : ''}`);
+  await log(sid, admin, 'Support request ' + (upd.status || 'note'), `${no} ${old.bp} ${old.person}${callId ? (newCall ? ' · call ' + callId + ' opened' : ' · its contribution ' + callId + ' (opened before) is kept; no new one') : ''}${inLine ? ' · waits in line: its contribution opens when the one before it has had its days to pay' : ''}${usedCredit ? ` · credit used for ${usedCredit} members` : ''}`);
+  if (inLine) {
+    // Others were in line but nothing is running any more (the regular check has not run yet): the first one opens now.
+    await openNext(sid);
+    const now = (await rRef.get()).data() || {};
+    if (now.callId) return { ok: true, callId: now.callId };
+    return { ok: true, callId: null, waiting: true, opens: (await lineNow(sid))[no] || null };
+  }
   return { ok: true, callId };
 });
 

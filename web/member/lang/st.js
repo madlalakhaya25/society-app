@@ -528,6 +528,7 @@ export default {
   "Members paying": "Litho li a patala",
   "Family receives": "Lelapa le a amohela",
   "Our admins are checking it and will phone you.": "Batsamaisi ba rona ba ntse ba e hlahloba 'me ba tla u founela.",
+  "Members start paying about {date}. An admin will phone you when the money is sent.": "Litho li tla qala ho patala hoo e ka bang ka {date}. Motsamaisi o tla u founela ha chelete e rometsoe.",
   "Members pay by {date}. An admin will phone you when the money is sent.": "Litho li patala ka {date}. Motsamaisi o tla u founela ha chelete e rometsoe.",
   "An admin will phone you when the money is sent.": "Motsamaisi o tla u founela ha chelete e rometsoe.",
   "The family received R{amount} on {date}.": "Lelapa le amohetse R{amount} ka {date}.",

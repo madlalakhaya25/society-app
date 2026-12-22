@@ -108,7 +108,7 @@ test('names that do not match on the new certificate keep the hold, with the new
   const z = await doc(`requests/${no2}`);
   assert.deepStrictEqual([z.nameHold, z.certFiles.length, z.certFiles.map((c) => c.by)], [null, 2, ['Admin B', 'Admin A']]);
   for (const who of [A, B]) assert.match(await errOf(who.call('adminUpdateRequest', approveData(no2, 'TESTTHREE', 'AYANDA'))), /You replaced the death certificate/);
-  assert.match((await S.call('adminUpdateRequest', approveData(no2, 'TESTTHREE', 'AYANDA'))).callId, /^L-\d{4}$/);
+  assert.strictEqual((await S.call('adminUpdateRequest', approveData(no2, 'TESTTHREE', 'AYANDA'))).waiting, true, '2.50.0: approved, and waits in line behind the one above');
 });
 
 test('the same file on another request is flagged, never silently; the same file as now is refused', async () => {

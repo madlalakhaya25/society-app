@@ -997,9 +997,10 @@ function deathReason(reason) {
  * the last 4 digits of the account it went to; never what is still to come (it is not certain). Whether the family's bank
  * confirmation letter is on the request and when it was added (never the file), and whether the member may still add or replace it.
  *   x: the request as stored   call: its contribution (for the date members must pay by), or null
+ *   opensMs (2.50.0): approved and waiting in line: when its contribution is expected to open (callline.js)
  */
 const MEMBER_REQUEST_STATUSES = ['pending', 'approved', 'paid', 'rejected', 'disputed'];
-function memberRequestView(x, call) {
+function memberRequestView(x, call, opensMs = 0) {
   const iso = (v) => { const ms = toMs(v); return ms ? new Date(ms).toISOString() : ''; };
   const status = MEMBER_REQUEST_STATUSES.includes(x && x.status) ? x.status : 'pending';
   const checked = status === 'approved' || status === 'paid';
@@ -1010,6 +1011,7 @@ function memberRequestView(x, call) {
     received: iso(x && x.receivedAt),
     checked: checked ? iso(x.approvedAt) : '',
     due: checked && call ? iso(call.due) : '',
+    ...(status === 'approved' && !call && opensMs ? { opens: new Date(opensMs).toISOString() } : {}),
     paid: status === 'paid' ? iso(x.paidAt) : '',
     amount: status === 'paid' ? Math.max(0, Math.round(Number(x.paidAmount || 0))) : 0,
     ...(status === 'approved' && familyPartsView(x) ? { sent: familyPartsView(x).sent, sentAt: familyPartsView(x).lastAt, last4: familyPartsView(x).last4 } : {}),

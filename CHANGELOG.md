@@ -2,6 +2,17 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.50.0] - 2026-12-22
+
+**One contribution at a time** (the owner, 22 December 2026: "bring in the pending or approved one at a time from now on").
+
+### Changed
+- **Approved deaths wait in line.** When a death is approved while members still have time to pay another contribution, it waits its turn. Its contribution opens by itself once the one before it has had its 5 days, in the order the deaths were approved. Members never get two new contributions to pay in the same 5 days. The due time, reminders, holds and the 7 days of collection count from the day it opens, as before.
+- **Admins** see "Waits its turn, opens about {date}" on the request, and Next in line on Money. Share the contribution with the group when it opens.
+- **The family** sees on Your requests when members start paying.
+- Contributions that are open already are not changed. A later family waits longer for the first money: a fourth one up to 15 days.
+- One new member text, in all four languages.
+
 ## [2.49.0] - 2026-12-22
 
 **Shorter pages for members and admins, and clearer money problems** (the owner, 22 December 2026: "importantly clearly show BPs affected and drop down the details").

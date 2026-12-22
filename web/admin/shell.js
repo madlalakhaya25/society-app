@@ -5,7 +5,7 @@ import { call, db, collection, query, where, getDocs } from './backend.js';
 import { esc, fmtDate, fmtWhen, R, first, nameCase } from './format.js';
 import { popiaView } from './app.js';
 import { $, S, sp, full } from './state.js';
-import { NAV_GROUP, toPayCount } from './adminnav.js';
+import { NAV_GROUP, toPayCount, waitsInLine } from './adminnav.js';
 import { emptyState, loadingState } from './ui.js';
 import { flushUndo, todoCount, otherCount, updateTitle, claimCheck } from './todo.js';
 import { collectionEnded } from './parts.js';
@@ -113,6 +113,9 @@ export async function loadTodo() {
   })())).map((x) => x.no);
   const held = nos.length ? await run('adminPayoutHeld', { nos }, false).catch(() => null) : null;
   S.held = (held && held.held) || {};
+  // 2.50.0: approved requests whose contribution waits its turn: when each is expected to open (rare, so asked for only then).
+  const line = S.todo.requests.some(waitsInLine) ? await run('adminLine', {}, false).catch(() => null) : null;
+  S.line = Object.fromEntries(((line && line.line) || []).map((x) => [x.no, x.opens]));
   // 2.31.0: the money seen in the bank, for a final part, a release or a payout in one go waiting to be paid (adminPayoutBanked,
   // full admins). Rare: only requests with such a payment filled in are asked about.
   const capNos = full() ? S.todo.requests.filter((x) => x.status === 'approved' && x.payout && (!x.payout.part || x.payout.final || x.payout.release)).map((x) => x.no) : [];

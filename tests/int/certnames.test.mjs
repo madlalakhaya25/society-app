@@ -180,7 +180,7 @@ test('names that match are noted, and an approved request is never touched', asy
   const x = await doc(`requests/${no}`);
   assert.deepStrictEqual([x.status, x.nameCheck.text, x.nameHold], ['pending', 'Names match', undefined]);
   const ok = await approve(B, Y, no, 'MOKOENA', 'GRACE NOMSA');
-  assert.match(ok.callId, /^L-\d{4}$/);
+  assert.deepStrictEqual([ok.callId, ok.waiting], [null, true], '2.50.0: the contribution opened above still has days to pay, so this one waits in line');
   assert.match(await errOf(read(no, 'NKOSI', 'SOMEONE ELSE', 'high')), /no longer open/);
   const ap = await doc(`requests/${no}`);
   assert.deepStrictEqual([ap.status, ap.certSurname, ap.certNames, ap.nameMatched, ap.nameHold], ['approved', 'MOKOENA', 'GRACE NOMSA', true, undefined]);
