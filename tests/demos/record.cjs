@@ -196,7 +196,7 @@ const LINE_ACTIONS = { adminLine: { line: [{ no: 'C-0013', opens: Date.now() + 3
 /** 2.51.0: made-up members on hold: Jabu chooses on Home, and the admins' list. */
 const inDays = (n) => new Date(Date.now() + n * 864e5 + 2 * 36e5).toISOString().slice(0, 10);
 const PICK = { amount: 75, mayStay: true, today: inDays(0), last: inDays(14) };
-const HOLD_DOCS = () => { const d = { ...LINE_DOCS(), ...PAID_UP() }, m = `${P}/members/BP-0104`; d[m] = { ...d[m], onHold: { since: new Date(Date.now() - 864e5), callId: 'L-0007' } }; d[`${P}/calls/L-0007`] = { ...d[`${P}/calls/L-0007`], due: new Date(Date.now() - 864e5) }; return d; };
+const HOLD_DOCS = () => { const d = { ...LINE_DOCS(), ...PAID_UP() }, m = `${P}/members/BP-0104`; d[m] = { ...d[m], onHold: { since: new Date(Date.now() - 864e5), callId: 'L-0007' } }; d[`${P}/calls/L-0007`] = { ...d[`${P}/calls/L-0007`], openedAt: new Date(Date.now() - 6 * 864e5), due: new Date(Date.now() - 864e5) }; return d; };
 const HOLD_ACTIONS = { memberHold: { choice: { state: 'none', ...PICK } }, memberChoose: { choice: { state: 'stay', until: inDays(7), ...PICK } } };
 const HOLDS = { adminPledge: { ok: true }, adminTodoMore: { payerLinks: [], payerTidy: {}, extra: [], remind: [], holds: [
   { bp: 'BP-0103', n: 'Sipho', s: 'Zulu', c: '0720000003', kind: 'leave', amount: 150, until: '', credit: 75, confirmFrom: inDays(3), ready: false },
@@ -208,6 +208,15 @@ const PAID_UP = () => ({ [`${P}/members/BP-0104`]: { ...docs[`${P}/members/BP-01
   ...Object.fromEntries(Object.entries(docs).filter(([k, d]) => k.startsWith(`${P}/payments/`) && d.bp === 'BP-0104').map(([k, d]) => [k, { ...d, bp: 'BP-0109' }])) });
 /** Clips to share on WhatsApp, not in the app's Help: saved in tools/posts/out/ (left out of git). */
 const SHARE = {
+  's-buddy': { title: 'Ask someone you trust to help (members)', member: 'BP-0104', start: 'home', docs: HOLD_DOCS, actions: { ...HOLD_ACTIONS, memberBuddy: { token: 'abcdefghjkmnpqrstuvw', amount: 75 }, buddyInfo: { name: 'Jabu', bp: 'BP-0104', amount: 75, levy: 75, bank: { bank: 'Sample Bank', accountName: 'Sample Society', accountNumber: '0000000000', branchCode: '000000' } } }, run: async (d) => {
+    await d.say('Is your support on hold, and money tight? You can ask one person you trust to help.', 3600);
+    await d.tap('[data-pick="help"]'); await d.tap('#pk-bud summary'); await d.say('Make your own private link. Only you choose who gets it.', 3000);
+    await d.tap('#pk-budgo'); await d.wait(400); await d.scroll('#pk-bud .btn'); await d.say('Send it on WhatsApp to that one person.', 2600);
+    await d.pg.goto(d.pg.url().split('?')[0] + '?buddy=abcdefghjkmnpqrstuvw'); await d.wait(900);
+    await d.say('They see what is late and our bank details. They do not need to sign in.', 3200);
+    await d.scroll('#bud-from'); await d.say('They pay, then add their name and the proof. An admin checks it, as always.', 3400);
+    await d.end('You settle it between yourselves. Izandla Ziyagezana. Hands wash each other.');
+  } },
   's-hold': { title: 'Your support is on hold: choose one (members)', member: 'BP-0104', start: 'home', docs: HOLD_DOCS, actions: HOLD_ACTIONS, run: async (d) => {
     await d.say('If your family\u2019s support is on hold, Home now gives you three choices. Only our admins see your answer.', 4200);
     await d.scroll('#holdpick .pk-tabs'); await d.say('I am staying: choose a day to pay what is late. You can pay R75 at a time.', 3400);

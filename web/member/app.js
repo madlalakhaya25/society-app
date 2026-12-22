@@ -91,7 +91,7 @@ const PICK = {};
 // Report a death (2.18.0): the certificate is added only after "I checked: the names on the certificate are the same".
 document.querySelectorAll('[data-pick]').forEach((b) => { b.onclick = () => { if (/^rep-/.test(b.dataset.pick) && !namesTicked()) return; $(b.dataset.pick).click(); }; });
 // 'bank' (2.20.0): the optional bank confirmation letter on Report a death, step 3.
-for (const pre of ['pay', 'rep', 'bank']) for (const id of [pre + '-cam', pre + '-file']) {
+for (const pre of ['pay', 'rep', 'bank', 'bud']) for (const id of [pre + '-cam', pre + '-file']) {
   $(id).onchange = () => {
     const f = $(id).files && $(id).files[0]; if (!f) return;
     $(id).value = ''; if (pre === 'pay') SHARED = null; usePick(pre, f);
@@ -450,6 +450,7 @@ function drawHoldPick(c, tab = '') {
   if (said && !tab) {
     box.innerHTML = `<div class="pick said" role="status"><p class="pk-said">${esc(said)}</p>${c.state === 'stay' ? `<p>${esc(t('Your support stays on hold until everything late is paid. It returns 72 hours after that.'))}</p>` : ''}
       <button class="btn btn2" type="button" id="pk-other">${esc(c.state === 'leave' ? t('I want to stay') : c.state === 'passed' ? t('I need help') : t('Choose something else'))}</button><p class="msg err hide" id="pk-err" role="alert"></p></div>`;
+    askBuddy(c);
     $('pk-other').onclick = () => (c.state === 'leave' ? choosePick({ choice: 'undo' }) : drawHoldPick(c, c.state === 'stay' || c.state === 'passed' ? 'help' : 'stay'));
     return;
   }
@@ -464,10 +465,26 @@ function drawHoldPick(c, tab = '') {
     <div class="pk-tabs" role="group">${tabs.map(([k, l]) => `<button type="button" data-pick="${k}" aria-pressed="${k === on}">${esc(l)}</button>`).join('')}</div>
     <div class="pk-body">${panel}</div><p class="msg err hide" id="pk-err" role="alert"></p></div>`;
   box.querySelectorAll('[data-pick]').forEach((b) => { b.onclick = () => { drawHoldPick(c, b.dataset.pick); const n = box.querySelector(`[data-pick="${b.dataset.pick}"]`); if (n) n.focus(); }; });
+  if (on === 'help') askBuddy(c);
   const go = $('pk-go');
   if (go) go.onclick = () => {
     if (on === 'leave' && !go.dataset.sure) { go.dataset.sure = 1; go.textContent = t('Tap again: I want to leave'); return; }
     choosePick({ choice: on, ...(on === 'stay' ? { until: $('pk-date').value } : {}) });
+  };
+}
+/** 2.52.0: "Ask a buddy": the member's own link for someone they choose (the server's buddy.js). Under I need help, and after a choice to stay. */
+function askBuddy(c) {
+  const box = $('holdpick') && $('holdpick').querySelector('.pick'); if (!box || c.state === 'leave') return;
+  box.insertAdjacentHTML('beforeend', `<details class="small" id="pk-bud"><summary>${esc(t('Ask someone you trust to help'))}</summary>
+    <p>${esc(t('We make a private link for you. You choose who gets it. They see your first name, your BP number and what is late, and pay for you.'))}</p>
+    <p>${esc(t('You settle it between yourselves. This can be done once in 6 months.'))}</p><button class="btn btn2" type="button" id="pk-budgo">${esc(t('Make my link'))}</button></details>`);
+  $('pk-budgo').onclick = async () => {
+    $('pk-err').classList.add('hide');
+    try {
+      const r = await run('memberBuddy', {}, 'Saving…'), url = `${location.origin}${location.pathname}?buddy=${r.token}`;
+      const msg = t('Hi. I am behind with my burial society contributions (R{amount}). Can you help me? This is my private link: {url}', { amount: num(r.amount), url });
+      $('pk-budgo').outerHTML = `<p class="msg ok">${esc(t('Your link is ready. It works for 14 days, for one payment.'))}</p><a class="btn" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(msg)}">${esc(t('Send it on WhatsApp'))}</a>`;
+    } catch (x) { fail('pk-err', x); }
   };
 }
 async function choosePick(data) {
@@ -494,6 +511,9 @@ function payStatLine(all) {
     : t('Thank you! Payment {no} (R{amount}) is confirmed.', { no: p.no, amount: num(p.amount) });
   return esc(text);
 }
+/** Our bank details, one line each, with Copy for the account number (Pay, and the buddy page). */
+const bankLines = (b) => [['Bank', b.bank], ['Account name', b.accountName], ['Account no.', b.accountNumber, 1], ['Branch code', b.branchCode]]
+      .filter((x) => x[1]).map((x) => `<div class="bk${x[2] ? ' hascpy' : ''}"><span>${esc(x[0])}</span><b>${esc(x[1])}</b>${x[2] ? `<button class="cpy" type="button" data-copy="${esc(x[1])}" aria-label="Copy ${esc(x[0])}">Copy</button>` : ''}</div>`).join('');
 /** A small count on a home tile when something needs doing. */
 function nudge(id, n) {
   const t = $(id); if (!t) return; let b = t.querySelector('.nudge');
@@ -942,8 +962,7 @@ async function renderPay() {
     if (hold) $('pay-hold').textContent = hold;
     // 2.33.0: no "Already paid: joining fee" or "Waiting for an admin to check" notes: Your payments (below) shows each payment's step.
     const b = SOC.bank || {};
-    $('pay-bank').innerHTML = `<div class="refbig"><span>${esc(t('Your payment reference'))}</span><b>${esc(ME.bp)}</b><button class="cpy" type="button" data-copy="${esc(ME.bp)}" aria-label="Copy the reference">Copy</button><p>${esc(t('Type this as the reference when you pay, so we can find your payment on the bank statement.'))}</p></div>` + [['Bank', b.bank], ['Account name', b.accountName], ['Account no.', b.accountNumber, 1], ['Branch code', b.branchCode]]
-      .filter((x) => x[1]).map((x) => `<div class="bk${x[2] ? ' hascpy' : ''}"><span>${esc(x[0])}</span><b>${esc(x[1])}</b>${x[2] ? `<button class="cpy" type="button" data-copy="${esc(x[1])}" aria-label="Copy ${esc(x[0])}">Copy</button>` : ''}</div>`).join('');
+    $('pay-bank').innerHTML = `<div class="refbig"><span>${esc(t('Your payment reference'))}</span><b>${esc(ME.bp)}</b><button class="cpy" type="button" data-copy="${esc(ME.bp)}" aria-label="Copy the reference">Copy</button><p>${esc(t('Type this as the reference when you pay, so we can find your payment on the bank statement.'))}</p></div>` + bankLines(b);
     $('pay-date').value = today(); $('pay-date').max = today(); $('pay-datebox').open = false; payDateSum();
     OWED_TOTAL = owedTotal;
     // 2.35.0: no "Total to pay" bar: the big "You owe R…" at the top of step 1 is the total, said once.
@@ -1492,6 +1511,35 @@ try {
     history.replaceState(null, '', location.pathname + (rest ? '?' + rest : '') + location.hash);
   }
 } catch { /* the address is left as it is */ }
+
+/* 2.52.0: a buddy opens a member's link (?buddy=…). No sign-in, whoever is signed in on this phone; the link leaves the address bar. */
+(async () => {
+  let token = '';
+  try {
+    const params = new URLSearchParams(location.search); token = params.get('buddy') || ''; if (!token) return;
+    params.delete('buddy'); const rest = params.toString();
+    history.replaceState(history.state, '', location.pathname + (rest ? '?' + rest : '') + location.hash);
+  } catch { return; }
+  const bad = (e) => { fail('e-bud', e); $('e-bud').classList.remove('hide'); };
+  show('buddy');
+  let o; try { o = await run('buddyInfo', { sid: SID, token }); } catch (e) { bad(e); return; }
+    $('bud-who').textContent = o.amount > 0 ? t('{name} asked you to help. R{amount} is late.', { name: o.name, amount: num(o.amount) }) + (o.amount > o.levy ? ' ' + t('Support is back only when all of it is paid. A smaller amount also helps.') : '')
+    : t('Nothing is late for {name} any more. Thank you!', { name: o.name });
+  $('bud-body').classList.remove('hide');
+  if (!(o.amount > 0)) { [...$('bud-body').children].forEach((x) => { if (x.id !== 'bud-who') x.classList.add('hide'); }); return; }
+  $('bud-bank').innerHTML = `<div class="refbig"><span>${esc(t('Payment reference'))}</span><b>${esc(o.bp)}</b><button class="cpy" type="button" data-copy="${esc(o.bp)}" aria-label="Copy the reference">Copy</button></div>` + bankLines(o.bank);
+  $('bud-amt').value = o.amount; $('bud-date').value = $('bud-date').max = today();
+  const id = rid();
+  $('bud-go').onclick = async () => {
+    $('e-bud').classList.add('hide');
+    try {
+      const file = await readFile('bud');
+      const r = await run('buddyPay', { sid: SID, token, rid: id, from: $('bud-from').value, amount: Number(String($('bud-amt').value).replace(',', '.')), paidOn: $('bud-date').value, file }, 'Sending…');
+      $('bud-body').classList.add('hide'); $('bud-ok').classList.remove('hide');
+      $('bud-ok').textContent = t('Thank you for helping {name}. We have your proof ({no}). An admin will check it.', { name: o.name, no: r.payNo });
+    } catch (e) { bad(e); }
+  };
+})();
 
 /*
  * "Pay here" link in the group message (/?go=pay): straight to the pay screen (after signing in).

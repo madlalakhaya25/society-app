@@ -2,6 +2,17 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.52.0] - 2026-12-23
+
+**Ask someone you trust to help** (the owner, 22 December 2026): the buddy link.
+
+### Added
+- **A private link for a member whose support is on hold.** Under I need help on Home, the member makes their own link and sends it to someone they choose. That person sees the member's first name, the reference (their BP number), what is late and our bank details, and adds the proof, without signing in. The payment is the member's own: it pays the oldest contribution first, goes through every check, and an admin confirms it as always. The admin sees who paid.
+
+### Rules
+- Nobody is ever shown a list of who owes. The link works for 14 days and for one payment; a new link replaces the old one; one buddy payment in 6 months.
+- The page says plainly that the two settle it between themselves and that the society cannot give the money back. The 72 hours before support is back count as for every payment.
+
 ## [2.51.0] - 2026-12-23
 
 **I am staying, I need help, I want to leave** (the owner, 22 December 2026).

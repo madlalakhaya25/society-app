@@ -63,7 +63,7 @@ export function choiceOf(member, p, late, now = Date.now()) {
   return { state: 'leave', confirmFrom: saDay(rules.toMs(p.at) + LEAVE_DAYS * DAY), ...base };
 }
 
-const openCallsOf = async (sid) => (await db().collection(`societies/${sid}/calls`).where('open', '==', true).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data());
+export const openCallsOf = async (sid) => (await db().collection(`societies/${sid}/calls`).where('open', '==', true).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data());
 export const sentOf = async (sid, bp) => (await db().collection(`societies/${sid}/payments`).where('bp', '==', bp).where('status', '==', 'to-check').limit(50).get()).docs.map((d) => d.data());
 const requestsOf = async (sid, bp) => (await db().collection(`societies/${sid}/requests`).where('bp', '==', bp).limit(50).get()).docs.map((d) => d.data());
 

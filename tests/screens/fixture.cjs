@@ -88,6 +88,9 @@ const actions = {
   helpInfo: { helpCell: '0820000000' },
   // Report a death > Your requests (2.11.0): the signed-in member's own requests, only the safe fields (lib/rules.js memberRequestView).
   // 2.51.0: the three choices on Home (the real server sends none to BP-0105, whose payment waits; here it checks how they look).
+  memberBuddy: { token: 'abcdefghjkmnpqrstuvw', amount: 150 },
+  buddyInfo: { name: 'Jabu', bp: 'BP-0104', amount: 150, levy: 75, society: 'Busizwe Phuthuma', bank: { bank: 'Sample Bank', accountName: 'Sample Society', accountNumber: '0000000000', branchCode: '000000' } },
+  buddyPay: { payNo: 'P-0999' },
   memberHold: { choice: { state: 'none', amount: 150, mayStay: true, today: '2026-12-23', last: '2027-01-06' } },
   memberRequests: { requests: [
     // 2.18.0: a request on a name hold, with both names (made-up people).

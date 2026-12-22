@@ -18,7 +18,7 @@ export const MAX_CERT_BYTES = 8 * 1024 * 1024;
 const FILE_TYPES = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'image/heic': '.heic', 'image/heif': '.heif', 'application/pdf': '.pdf' };
 
 /** The signed-in member, from their token. A super admin viewing as the member (viewAs) changes nothing (app.js refuses it first). */
-function who(req) {
+export function who(req) {
   const t = req.auth && req.auth.token;
   if (!t || t.role !== 'member' || !t.sid || !t.bp) throw new HttpsError('unauthenticated', 'Please sign in again.');
   if (t.viewAs) throw new HttpsError('permission-denied', VIEW_ONLY);
@@ -26,7 +26,7 @@ function who(req) {
 }
 
 /** Read society settings + member, with the POPIA check most actions need. */
-async function load(sid, bp, { needPopia = true } = {}) {
+export async function load(sid, bp, { needPopia = true } = {}) {
   const [s, m] = await db().getAll(db().doc(`societies/${sid}`), db().doc(`societies/${sid}/members/${bp}`));
   if (!s.exists || !m.exists) throw new HttpsError('not-found', 'We could not find your membership. Please ask an admin for help.');
   const society = s.data(), member = m.data();
@@ -73,7 +73,7 @@ export function takeFile(file, maxBytes, tooBig) {
  * is taken first with create (only one of two copies sent at once can), so the second never runs fn while the first is still
  * saving; it is asked to wait and look. If fn fails, the id is let go, so trying again works.
  */
-async function once(sid, rid, fn) {
+export async function once(sid, rid, fn) {
   const id = String(rid || '').replace(/[^a-zA-Z0-9]/g, '').slice(0, 40);
   if (!id) return fn();
   const ref = db().doc(`societies/${sid}/private/requests/ids/${id}`);
@@ -122,78 +122,84 @@ export const submitPayment = onCall(async (req) => {
   const d = req.data || {};
   return once(sid, d.rid, async () => {
     const { society, member } = await load(sid, bp);
-    const [callsSnap, pendingSnap] = await Promise.all([
-      db().collection(`societies/${sid}/calls`).where('open', '==', true).get(),
-      db().collection(`societies/${sid}/payments`).where('bp', '==', bp).where('status', '==', 'to-check').get(),
-    ]);
-    const owed = rules.owedItems(society, member, callsSnap.docs.map((x) => ({ id: x.id, ...x.data() })), pendingSnap.docs.map((x) => x.data()));
-    const amount = Math.round(Number(d.amount) * 100) / 100; // 2.30.0: to the cent
-    if (!(amount > 0 && amount < 100000)) fail('Please check the amount.');
-    const pend = pendingSnap.docs.map((x) => x.data());
-    // What the member typed is the amount; with nothing chosen it is for everything owed (registration, then the oldest
-    // contribution), or with nothing owed it is paid ahead. (Older pages still send ticked items.)
-    let ask = (Array.isArray(d.items) ? d.items : []).map(String);
-    const picked = ask.length > 0; // chosen by hand (older pages); otherwise the credit limit below decides
-    if (!ask.length) {
-      if (!owed.length && (member.status !== 'active' || !(Number(society.levy || 0) > 0))) fail('There is nothing to pay right now.');
-      ask = rules.defaultItems(owed, amount, society.levy);
-    }
-    const items = owed.map((o) => o.no).filter((n) => ask.includes(n)); // oldest first, the order the money pays them
-    const adv = rules.advanceCount(ask);
-    if (adv) {
-      if (picked && adv > rules.advanceRoom(society, member, pend)) fail(`You can pay at most ${rules.MAX_ADVANCE} contributions in advance, counting any credit you already have.`);
-      items.push('ADV' + adv);
-    }
-    if (!items.length) fail('Please tick what you paid for.');
-    const paidOn = String(d.paidOn || '');
-    if (!rules.validPastDate(paidOn, 2020)) fail('Please check the date you paid.');
-    const method = ['EFT', 'Cash deposit', 'Cash to an admin'].includes(d.method) ? d.method : 'Other';
-    const f = takeFile(d.file, MAX_PAY_BYTES, 'The file is too large (3 MB at most). Please send a photo of the slip instead.');
-    // The same file sent again: refused for this member (already sent), flagged when it is on someone else's payment.
-    const fileHash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', f.buf))).map((b) => b.toString(16).padStart(2, '0')).join('');
-    const sameFile = (await db().collection(`societies/${sid}/payments`).where('fileHash', '==', fileHash).limit(ledger.LEDGER_MAX).get()).docs.map((x) => x.data())
-      .filter((x) => x.status !== 'rejected' && x.status !== 'undone');
-    if (sameFile.some((x) => x.bp === bp)) fail('You already sent this slip. Look under My payments: it is waiting for a check or already counted.');
-
-    const due = Math.round((owed.filter((o) => items.includes(o.no)).reduce((t, o) => t + o.amount, 0) + adv * Number(society.levy || 0)) * 100) / 100;
-    const checks = [];
-    if (rules.amountNote(amount, due)) checks.push(rules.amountNote(amount, due));
-
-    const a = rules.planFor(amount, items, owed, society);
-    const over = rules.overLimitNote(a.credit, rules.creditRoom(society, member, pend), society.levy); // already paid: kept, never refused
-    if (over) checks.push(over);
-    // A possible double (the same money also sent to an admin): never refused, only flagged for the admin who confirms it.
-    const mine = (await db().collection(`societies/${sid}/payments`).where('bp', '==', bp).get()).docs.map((x) => x.data());
-    const doubles = rules.possibleDoubles({ bp, amount, paidOn }, mine).map(rules.doubleOf);
-    if (doubles.length) checks.push(rules.doubleNote(doubles));
-    for (const x of sameFile) { checks.push(`Same proof file as ${x.no} (${x.bp}, R${x.amount})`); if (!doubles.some((y) => y.no === x.no)) doubles.push(rules.doubleOf(x)); }
-    // The same slip picture again, cropped, resized or screenshotted (a fingerprint made on the member's phone), and a slip
-    // dated before the contribution it pays was opened: flagged for the admin, never refused (checks.js).
-    const phash = /^[0-9a-f]{16}$/.test(String((d.file || {}).phash || '')) ? d.file.phash : '';
-    if (phash) {
-      const near = checks_.nearCopies('', phash, fileHash, (await db().collection(`societies/${sid}/payments`).where('status', 'in', ['to-check', 'confirmed']).limit(ledger.LEDGER_MAX).get()).docs.map((x) => x.data()));
-      for (const x of near.slice(0, 3)) checks.push(`Slip picture looks like ${x.no} (${x.bp}, R${x.amount})`);
-    }
-    const early = checks_.slipBeforeCall([paidOn], items, callsSnap.docs.map((x) => ({ id: x.id, ...x.data() })));
-    if (early) checks.push(early.replace('Slip date', 'Date paid'));
-    const plan = { paid: a.paid, took: a.took, credit: a.credit, roundup: a.roundup, short: a.short, parts: a.parts };
-    // Never refused, but held: when it may be the same money as an earlier payment (the same amount within 2 days, the same proof
-    // file, or paid ahead within 3 days of about the same amount), nobody can confirm it until an admin decides on the Doubles
-    // page (2.6.0). The member's page says it is being checked against their other payment.
-    const draft = { bp, amount, paidOn, items, plan, fileHash, doubles, status: 'to-check', receivedAt: new Date() };
-    const held = heldNote(rules.doubleStops(draft, { ...(await stopContext(sid, draft)), member }));
-    if (held) checks.push(`Held: decide on the Doubles page before confirming (${held.pairs.join(', ')})`);
-    const no = await nextNo(sid, 'nextPay', 'P-', 'payments');
-    const path = `societies/${sid}/payments/${no}/${no} ${bp}${f.ext}`;
-    await env.files.upload(path, f.buf, f.type);
-    await db().doc(`societies/${sid}/payments/${no}`).set({
-      no, bp, member: `${member.name} ${member.surname}`.trim(), items, amount, due, plan, paidOn, method,
-      from: codes.normCell(member.cell), file: path, fileHash, ...(phash ? { phash } : {}), checks: checks.join('; '), doubles, ...(held ? { held } : {}), status: 'to-check',
-      receivedAt: FieldValue.serverTimestamp(),
-    });
-    return { payNo: no, amount, items, ...(held ? { held: true } : {}) };
+    return saveSlip(sid, bp, d, society, member);
   });
 });
+
+/** Save a proof of payment for this member (submitPayment, and 2.52.0 buddyPay: buddy, the name of the person who paid for them). */
+export async function saveSlip(sid, bp, d, society, member, buddy = '') {
+  const [callsSnap, pendingSnap] = await Promise.all([
+    db().collection(`societies/${sid}/calls`).where('open', '==', true).get(),
+    db().collection(`societies/${sid}/payments`).where('bp', '==', bp).where('status', '==', 'to-check').get(),
+  ]);
+  const owed = rules.owedItems(society, member, callsSnap.docs.map((x) => ({ id: x.id, ...x.data() })), pendingSnap.docs.map((x) => x.data()));
+  const amount = Math.round(Number(d.amount) * 100) / 100; // 2.30.0: to the cent
+  if (!(amount > 0 && amount < 100000)) fail('Please check the amount.');
+  const pend = pendingSnap.docs.map((x) => x.data());
+  // What the member typed is the amount; with nothing chosen it is for everything owed (registration, then the oldest
+  // contribution), or with nothing owed it is paid ahead. (Older pages still send ticked items.)
+  let ask = (Array.isArray(d.items) ? d.items : []).map(String);
+  const picked = ask.length > 0; // chosen by hand (older pages); otherwise the credit limit below decides
+  if (!ask.length) {
+    if (!owed.length && (member.status !== 'active' || !(Number(society.levy || 0) > 0))) fail('There is nothing to pay right now.');
+    ask = rules.defaultItems(owed, amount, society.levy);
+  }
+  const items = owed.map((o) => o.no).filter((n) => ask.includes(n)); // oldest first, the order the money pays them
+  const adv = rules.advanceCount(ask);
+  if (adv) {
+    if (picked && adv > rules.advanceRoom(society, member, pend)) fail(`You can pay at most ${rules.MAX_ADVANCE} contributions in advance, counting any credit you already have.`);
+    items.push('ADV' + adv);
+  }
+  if (!items.length) fail('Please tick what you paid for.');
+  const paidOn = String(d.paidOn || '');
+  if (!rules.validPastDate(paidOn, 2020)) fail('Please check the date you paid.');
+  const method = ['EFT', 'Cash deposit', 'Cash to an admin'].includes(d.method) ? d.method : 'Other';
+  const f = takeFile(d.file, MAX_PAY_BYTES, 'The file is too large (3 MB at most). Please send a photo of the slip instead.');
+  // The same file sent again: refused for this member (already sent), flagged when it is on someone else's payment.
+  const fileHash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', f.buf))).map((b) => b.toString(16).padStart(2, '0')).join('');
+  const sameFile = (await db().collection(`societies/${sid}/payments`).where('fileHash', '==', fileHash).limit(ledger.LEDGER_MAX).get()).docs.map((x) => x.data())
+    .filter((x) => x.status !== 'rejected' && x.status !== 'undone');
+  if (sameFile.some((x) => x.bp === bp)) fail('You already sent this slip. Look under My payments: it is waiting for a check or already counted.');
+
+  const due = Math.round((owed.filter((o) => items.includes(o.no)).reduce((t, o) => t + o.amount, 0) + adv * Number(society.levy || 0)) * 100) / 100;
+  const checks = [];
+  if (buddy) checks.push(`Paid by a buddy, ${buddy}, with the member's own link`);
+  if (rules.amountNote(amount, due)) checks.push(rules.amountNote(amount, due));
+
+  const a = rules.planFor(amount, items, owed, society);
+  const over = rules.overLimitNote(a.credit, rules.creditRoom(society, member, pend), society.levy); // already paid: kept, never refused
+  if (over) checks.push(over);
+  // A possible double (the same money also sent to an admin): never refused, only flagged for the admin who confirms it.
+  const mine = (await db().collection(`societies/${sid}/payments`).where('bp', '==', bp).get()).docs.map((x) => x.data());
+  const doubles = rules.possibleDoubles({ bp, amount, paidOn }, mine).map(rules.doubleOf);
+  if (doubles.length) checks.push(rules.doubleNote(doubles));
+  for (const x of sameFile) { checks.push(`Same proof file as ${x.no} (${x.bp}, R${x.amount})`); if (!doubles.some((y) => y.no === x.no)) doubles.push(rules.doubleOf(x)); }
+  // The same slip picture again, cropped, resized or screenshotted (a fingerprint made on the member's phone), and a slip
+  // dated before the contribution it pays was opened: flagged for the admin, never refused (checks.js).
+  const phash = /^[0-9a-f]{16}$/.test(String((d.file || {}).phash || '')) ? d.file.phash : '';
+  if (phash) {
+    const near = checks_.nearCopies('', phash, fileHash, (await db().collection(`societies/${sid}/payments`).where('status', 'in', ['to-check', 'confirmed']).limit(ledger.LEDGER_MAX).get()).docs.map((x) => x.data()));
+    for (const x of near.slice(0, 3)) checks.push(`Slip picture looks like ${x.no} (${x.bp}, R${x.amount})`);
+  }
+  const early = checks_.slipBeforeCall([paidOn], items, callsSnap.docs.map((x) => ({ id: x.id, ...x.data() })));
+  if (early) checks.push(early.replace('Slip date', 'Date paid'));
+  const plan = { paid: a.paid, took: a.took, credit: a.credit, roundup: a.roundup, short: a.short, parts: a.parts };
+  // Never refused, but held: when it may be the same money as an earlier payment (the same amount within 2 days, the same proof
+  // file, or paid ahead within 3 days of about the same amount), nobody can confirm it until an admin decides on the Doubles
+  // page (2.6.0). The member's page says it is being checked against their other payment.
+  const draft = { bp, amount, paidOn, items, plan, fileHash, doubles, status: 'to-check', receivedAt: new Date() };
+  const held = heldNote(rules.doubleStops(draft, { ...(await stopContext(sid, draft)), member }));
+  if (held) checks.push(`Held: decide on the Doubles page before confirming (${held.pairs.join(', ')})`);
+  const no = await nextNo(sid, 'nextPay', 'P-', 'payments');
+  const path = `societies/${sid}/payments/${no}/${no} ${bp}${f.ext}`;
+  await env.files.upload(path, f.buf, f.type);
+  await db().doc(`societies/${sid}/payments/${no}`).set({
+    no, bp, member: `${member.name} ${member.surname}`.trim(), items, amount, due, plan, paidOn, method,
+    from: codes.normCell(member.cell), file: path, fileHash, ...(phash ? { phash } : {}), checks: checks.join('; '), doubles, ...(buddy ? { buddy } : {}), ...(held ? { held } : {}), status: 'to-check',
+    receivedAt: FieldValue.serverTimestamp(),
+  });
+  return { payNo: no, amount, items, ...(held ? { held: true } : {}) };
+}
 
 /** Report a death (support request), with the death certificate. */
 export const submitRequest = onCall(async (req) => {

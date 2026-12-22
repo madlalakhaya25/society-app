@@ -91,7 +91,7 @@ const FORBIDDEN = [
   'adminSetNotice', 'adminSetHelpCell', 'adminSetLook', 'adminFileLink',
   // super admin, and everything a member does
   'adminViewAs', 'adminFixPaidDate', 'adminMoveBankLine', 'adminFixProof', 'adminReopenPayment',
-  'submitPayment', 'submitRequest', 'acceptPopia', 'memberSaveFamily', 'memberChangeCode', 'memberSetId', 'memberHold', 'memberChoose',
+  'submitPayment', 'submitRequest', 'acceptPopia', 'memberSaveFamily', 'memberChangeCode', 'memberSetId', 'memberHold', 'memberChoose', 'memberBuddy',
 ];
 
 test('the robot is refused every action it may never do, before the action runs', async () => {
