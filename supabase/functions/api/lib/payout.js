@@ -388,6 +388,9 @@ export const adminPayoutPaid = onCall(async (req) => {
     if (fee > 0) tx.create(ledger.ledgerRef(sid, ledger.partFeeEntryId(no, n)), ledger.payoutFeeEntry({ ...r, no }, { amount: fee, via: p.via.name, by: admin.name, byEmail: admin.email, at: now, part: kind }));
     // 2.20.1: what is held back when the final part is paid: R500, or less when less is left (never more than what is left).
     const held = p.final ? Math.max(0, Math.min(parts.KEEP_BACK, room.cap - total)) : 0;
+    // collected and contributors, here and wherever a payment is saved: a snapshot, what was confirmed when the family was paid. Late
+    // contributions come after it and it is not worked out again, so nothing on screen may show it as "collected": the screens count
+    // who has paid now (shell.js collectedNow, from adminroster.js calls).
     const paidAll = { status: 'paid', paidAmount: total, paidTo: p.paidTo, bankRef: bref, collected: t.collected, contributors: t.members,
       paidBy: admin.name, paidByEmail: admin.email, paidAt: now, updatedAt: now, ...(p.via ? { paidVia: p.via, payoutFee: fee } : {}) };
     const callAll = { paidSoFar: total, partsPaid: n, paidAmount: total, collected: t.collected, contributors: t.members, paidAt: now, ...(p.via ? { paidVia: p.via } : {}) };

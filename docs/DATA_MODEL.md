@@ -16,7 +16,9 @@ transaction; if someone else changed the same records first, the server retries.
 societies/{sid}                      Society profile and settings (name, cap, fees, bank details, branding; extraTime { on, maxDays, by, at } 2.26.0)
   members/{bp}                       One member: details + whole family list in one document (one read per lookup)
   payments/{paymentNo}               Proof-of-payment uploads and cash entries, with the check/confirm trail
-  calls/{callId}                     Contribution calls (one per death), who has paid
+  calls/{callId}                     Contribution calls (one per death), who has paid. collected, contributors (also on requests/{requestNo} and each of its
+                                     parts): a snapshot from when the family was last paid, not today's total: late contributions come after it. For
+                                     what was collected so far, count the members whose calls hold this callId, times amount
   requests/{requestNo}               Support requests (claims): certNo, idPep (2.29.0; idHash on requests approved before)/idLast4, firstApproval { by, email, at, reason, warns, ... } while a second admin must approve (any ✗; 2.7.0), approvedBy, secondApprovalBy, payout
                                      (the one waiting payment: version, part, final, release, held, keep, ask, accountChange, callCheck; 2.20.0), parts
                                      [{ n, final, release, amount, keep, account, bankRef, approvals, proof, paidBy, paidAt, ... }] and paidSoFar (paid
