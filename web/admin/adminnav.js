@@ -70,6 +70,8 @@ export const TODO_ROWS = [
   ['codes', 'Sign-in links to send', 'Members who asked for a new secret code', true],
   // 2.26.0: members who still owe on day 3 or 4, before the hold on day 5 (the page writes each WhatsApp message).
   ['remind', 'Remind today', 'Still to pay on day 3 or 4 of a contribution', true],
+  // 2.51.0: members on hold who chose I am staying, I need help or I want to leave, and those who did not answer (pledge.js).
+  ['holds', 'On hold: talk to them', 'Asked for help, asked to leave, or a promised day passed', true],
 ];
 /**
  * The parts of a group (2.32.0), in the order they show on its page: [part, group, heading]. A part is one of the old To do lists;
@@ -91,6 +93,7 @@ export const TODO_PARTS = [
   ['extra', 'confirm', 'Extra days asked before this update'],
   ['doubles', 'doubles', 'Possible doubles'],
   ['codes', 'codes', 'Sign-in links to send'], ['remind', 'remind', 'Remind today'],
+  ['holds', 'holds', 'On hold: talk to them'],
 ];
 /**
  * 2.34.0 (the owner's trim of 19 Dec 2026): the fixes that still need a different full admin, the same list as the server's
@@ -131,6 +134,12 @@ export function todoTab(name, full = true) {
   const row = TODO_ROWS.find((r) => r[0] === group);
   if (!row || (row[3] && !full)) return { tab: '' };
   return p && p[0] !== group ? { tab: group, at: p[0] } : { tab: group };
+}
+/** 2.51.0: the members on hold an admin must do something about: each one asking for help or whose day passed (not contacted yet), each
+ * ready to leave, and 1 for everyone who did not answer. A promise that still runs needs nothing. */
+export function holdsToDo(rows) {
+  const open = rows.filter((r) => !r.told);
+  return open.filter((r) => ['help', 'passed'].includes(r.kind)).length + rows.filter((r) => r.kind === 'leave' && r.ready).length + (open.some((r) => r.kind === 'silent') ? 1 : 0);
 }
 /** The groups only full admins (money) see. */
 export const FIN_LISTS = TODO_ROWS.filter((r) => r[3]).map((r) => r[0]);
@@ -174,6 +183,7 @@ export function todoRows(todo, extra, isFull, me = '') {
     // 2.26.0 (adminTodoMore, full admins): reminders not yet sent today, extra time still waiting (2.34.0: asked before 2.34.0, for
     // any full admin), payer links.
     remind: isFull ? more.remind.filter((r) => !r.reminded).length : 0, extra: isFull ? more.extra.length : 0,
+    holds: isFull ? holdsToDo(list(m.holds)) : 0,
     payerlinks: isFull ? len(more.payerLinks) + tidyOne : 0,
   };
   const seen = list(t.payments).filter((p) => p.seenOnStatement).length;

@@ -2,6 +2,21 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.51.0] - 2026-12-23
+
+**I am staying, I need help, I want to leave** (the owner, 22 December 2026).
+
+### Added
+- **Three choices on Home for a member whose support is on hold**, side by side. *I am staying*: they promise a day to pay everything that is late, at most 14 days away. *I need help*: an admin contacts them privately. *I want to leave*: they have 7 days to change their mind, then a full admin confirms it. Only full admins see the answer. The choices are not shown while the family has an open support request, or for 30 days after a death on their list.
+- **On hold: talk to them**, a new list in To do for full admins: who wants to leave, who asked for help, whose day has passed, and who has not answered after 2 weeks. Each has a private WhatsApp message ready. An admin can agree on a day, at most 28 days away.
+
+### Changed
+- **Support comes back only when everything late is paid.** Until now, paying the one contribution a hold was for could end it while an older, closed contribution was still owed.
+
+### Rules
+- A promise never ends a hold, and what is owed does not change. If the day passes there is no fine and nobody is removed; for 60 days after that, a new day goes through an admin.
+- Leaving is never automatic. Money paid ahead is given back with the refund on the member's page (two admins), as before.
+
 ## [2.50.0] - 2026-12-22
 
 **One contribution at a time** (the owner, 22 December 2026: "bring in the pending or approved one at a time from now on").

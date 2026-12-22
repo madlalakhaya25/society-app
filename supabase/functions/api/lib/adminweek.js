@@ -12,14 +12,14 @@ import * as ledger from './ledger.js';
 import { asAdmin } from './adminauth.js';
 import { remindToday, weekNumbers, weekText } from './week.js';
 import { reviewNow } from './adminpayers.js';
+import { pledgeRows } from './pledge.js';
 
 const col = (sid, c) => db().collection(`societies/${sid}/${c}`);
 const rows = (q) => q.limit(ledger.LEDGER_MAX).get().then((s) => s.docs.map((d) => d.data()));
 const callRow = (c) => ({ id: c.id, person: c.person || '', amount: Number(c.amount || 0) });
 
 /** The "Remind today" rows, with the contributions each member owes (for the WhatsApp message). */
-async function remindRows(sid, society, now) {
-  const [members, calls] = await Promise.all([rows(col(sid, 'members').where('status', '==', 'active')), rows(col(sid, 'calls').where('open', '==', true))]);
+function remindRows(members, calls, society, now) {
   const byId = Object.fromEntries(calls.map((c) => [c.id, c]));
   return remindToday(members, calls, now, society).map((r) => ({ ...r, call: callRow(byId[r.callId]), owesCalls: r.owes.map((id) => callRow(byId[id])) }));
 }
@@ -33,16 +33,18 @@ export const adminTodoMore = onCall(async (req) => {
   const { sid } = req.data || {};
   const { society } = await asAdmin(req, sid, { full: true });
   const now = Date.now();
-  const [review, extra, remind] = await Promise.all([
+  const [review, extra, members, calls] = await Promise.all([
     reviewNow(sid),
     rows(col(sid, 'extraTime').where('status', '==', 'asked')),
-    remindRows(sid, society, now),
+    rows(col(sid, 'members').where('status', '==', 'active')), rows(col(sid, 'calls').where('open', '==', true)),
   ]);
+  const remind = remindRows(members, calls, society, now);
   return {
     payerLinks: review.items,
     payerTidy: { quiet: review.counts.quiet, quietPayers: review.counts.quietPayers, junk: review.counts.junk },
     extra: extra.map((a) => ({ id: `${a.callId}_${a.bp}`, callId: a.callId, bp: a.bp, days: Number(a.days), reason: a.reason || '', askedBy: a.askedBy || '', askedByEmail: a.askedByEmail || '', until: a.until || null })),
     remind,
+    holds: await pledgeRows(sid, society, members, calls, now), // 2.51.0: what members on hold chose (pledge.js)
   };
 });
 

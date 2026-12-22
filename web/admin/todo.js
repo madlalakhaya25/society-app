@@ -15,6 +15,7 @@ import { findView } from './members.js';
 import { copiesHtml, copiesWire } from './copies.js';
 import { icon } from './ui.js';
 import { moreHtml, moreWire } from './todomore.js';
+import { holdsHtml, holdsWire } from './holdtalk.js';
 import { payerWaiting } from './flags.js';
 import { loadMoneyCheck, moneyLineHtml } from './nightcheck.js';
 
@@ -40,7 +41,7 @@ export async function todoView(tab, at) {
   view(`<section>${isOther(S.tab) ? back('more', 'More') : back()}<h1>${esc(label)}</h1>
     <div id="thanksbox" aria-live="polite"></div><div id="todopre"></div><div id="todolist">${loading()}</div><div id="todopost"></div><div id="todonext"></div></section>`);
   S.cur = 'todo';
-  const extras = ['doubles', 'requests', 'confirm', 'remind'].includes(S.tab);
+  const extras = ['doubles', 'requests', 'confirm', 'remind', 'holds'].includes(S.tab);
   await Promise.all([loadTodo(), extras ? loadExtras() : null]).catch((e) => toast(e.message, 'err'));
   renderTodo();
   showPart();
@@ -158,6 +159,7 @@ export function renderTodo() {
   if (S.tab === 'second') { box.innerHTML = secondHtml(); return; }
   if (S.tab === 'confirm') { box.innerHTML = confirmHtml(); moreWire(box, S.tab); return; }
   if (S.tab === 'remind') { box.innerHTML = moreHtml('remind'); moreWire(box, 'remind'); return; } // 2.26.0 (todomore.js)
+  if (S.tab === 'holds') { box.innerHTML = holdsHtml(); holdsWire(box); return; } // 2.51.0 (holdtalk.js)
   if (S.tab === 'requests') {
     // 2.32.0: Phone the family first, then the requests to check (a name hold, pending, disputed).
     const phone = S.todo.phone || [];

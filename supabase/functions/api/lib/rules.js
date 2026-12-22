@@ -1253,10 +1253,14 @@ const VOID_ENDS = ['joined-late', 'not-due', 'paid-in-time'];
 
 /** The contributions a hold is for: its own, and any put back on it after an undo (holdBack: also). */
 const holdIds = (h) => (h ? [h.callId, ...(Array.isArray(h.also) ? h.also : [])].filter(Boolean).map(String) : []);
-/** Is every contribution the member's current hold is for paid now (so the hold ends)? */
+/**
+ * Is every contribution the member's current hold is for paid now (so the hold ends)? 2.51.0: and nothing kept owing from a closed
+ * contribution (member.arrears) is left, so support never comes back while something late is owed. An open contribution past its
+ * due time puts the member on hold again at the next check, from its own due time (holdsDue, holdStart).
+ */
 function holdPaid(member) {
   const h = member && member.onHold, paid = (member && member.calls) || {};
-  return !!h && holdIds(h).length > 0 && holdIds(h).every((id) => paid[id]);
+  return !!h && holdIds(h).length > 0 && holdIds(h).every((id) => paid[id]) && Object.entries(member.arrears || {}).every(([id, a]) => paid[id] || whenMs((a || {}).extraUntil) > Date.now());
 }
 
 /**

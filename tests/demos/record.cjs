@@ -193,11 +193,29 @@ const LINE_DOCS = () => ({
     status: 'approved', approvedBy: 'Admin Two', inLine: { at: at(-1) }, passed: 'Member is fully active', phoned: true, file: 'certs/x.jpg', receivedAt: at(-2) },
 });
 const LINE_ACTIONS = { adminLine: { line: [{ no: 'C-0013', opens: Date.now() + 3 * 864e5 }] } };
+/** 2.51.0: made-up members on hold: Jabu chooses on Home, and the admins' list. */
+const inDays = (n) => new Date(Date.now() + n * 864e5 + 2 * 36e5).toISOString().slice(0, 10);
+const PICK = { amount: 75, mayStay: true, today: inDays(0), last: inDays(14) };
+const HOLD_DOCS = () => { const d = { ...LINE_DOCS(), ...PAID_UP() }, m = `${P}/members/BP-0104`; d[m] = { ...d[m], onHold: { since: new Date(Date.now() - 864e5), callId: 'L-0007' } }; d[`${P}/calls/L-0007`] = { ...d[`${P}/calls/L-0007`], due: new Date(Date.now() - 864e5) }; return d; };
+const HOLD_ACTIONS = { memberHold: { choice: { state: 'none', ...PICK } }, memberChoose: { choice: { state: 'stay', until: inDays(7), ...PICK } } };
+const HOLDS = { adminPledge: { ok: true }, adminTodoMore: { payerLinks: [], payerTidy: {}, extra: [], remind: [], holds: [
+  { bp: 'BP-0103', n: 'Sipho', s: 'Zulu', c: '0720000003', kind: 'leave', amount: 150, until: '', credit: 75, confirmFrom: inDays(3), ready: false },
+  { bp: 'BP-0104', n: 'Jabu', s: 'Nkosi', c: '0720000004', kind: 'help', amount: 75, until: '', credit: 0 },
+  { bp: 'BP-0106', n: 'Lerato', s: 'Sample', c: '0720000006', kind: 'passed', amount: 150, until: inDays(-2), credit: 0 },
+  { bp: 'BP-0107', n: 'Peter', s: 'Test', c: '0720000007', kind: 'stay', amount: 75, until: inDays(9), credit: 0 }] } };
 /** BP-0104 with the joining fee paid, a family list and no payment waiting, so Home shows only the contribution. */
 const PAID_UP = () => ({ [`${P}/members/BP-0104`]: { ...docs[`${P}/members/BP-0104`], regFee: { status: 'paid' }, family: docs[`${P}/members/BP-0101`].family.map((p) => { const { requestNo, ...rest } = p; return rest; }) },
   ...Object.fromEntries(Object.entries(docs).filter(([k, d]) => k.startsWith(`${P}/payments/`) && d.bp === 'BP-0104').map(([k, d]) => [k, { ...d, bp: 'BP-0109' }])) });
 /** Clips to share on WhatsApp, not in the app's Help: saved in tools/posts/out/ (left out of git). */
 const SHARE = {
+  's-hold': { title: 'Your support is on hold: choose one (members)', member: 'BP-0104', start: 'home', docs: HOLD_DOCS, actions: HOLD_ACTIONS, run: async (d) => {
+    await d.say('If your family\u2019s support is on hold, Home now gives you three choices. Only our admins see your answer.', 4200);
+    await d.scroll('#holdpick .pk-tabs'); await d.say('I am staying: choose a day to pay what is late. You can pay R75 at a time.', 3400);
+    await d.tap('[data-pick="help"]'); await d.say('I need help: if money is tight, or there was a death in the family, an admin will contact you privately.', 4200);
+    await d.tap('[data-pick="leave"]'); await d.say('I want to leave: you have 7 days to change your mind.', 3000);
+    await d.tap('[data-pick="stay"]'); await d.tap('#pk-go'); await d.wait(400); await d.say('Your support is back 72 hours after everything late is paid.', 3000);
+    await d.end('We would love you to stay. Siyabonga. Izandla Ziyagezana.');
+  } },
   's-one': { title: 'One contribution at a time (members)', member: 'BP-0104', start: 'home', docs: () => ({ ...LINE_DOCS(), ...PAID_UP() }), run: async (d) => {
     await d.say('Sometimes more than one death is approved in the same week. New contributions now open one at a time.', 4200);
     await d.say('Home shows what you owe, for whom, and the day it is due.', 3000);
@@ -208,6 +226,14 @@ const SHARE = {
   } },
 };
 const ADMIN = {
+  'a-holds': { title: 'Members on hold: talk to them', actions: HOLDS, run: async (d) => {
+    await d.say('Members on hold now choose in the app: I am staying, I need help, or I want to leave.', 3400); await d.tap('#todorows [data-tab="holds"]');
+    await d.say('Want to leave: they have 7 days to change their mind. Phone them once. Nothing happens by itself.', 3800);
+    await d.scroll('[data-htold="BP-0104"]'); await d.say('Asked for help: tap WhatsApp them. The private message is written for you.', 3400);
+    await d.tap('#hd-BP-0104 >> xpath=../summary'); await d.say('Agree on a day together, at most 28 days away. Their support stays on hold until everything late is paid.', 4000);
+    await d.scroll('[data-hcall="BP-0106"]'); await d.say('Their day has passed: send one kind reminder. There is no fine, and nobody is removed.', 3600);
+    await d.end('Only full admins see this list. Please never post it in a group.');
+  } },
   'a-line': { title: 'One contribution at a time', docs: LINE_DOCS, actions: LINE_ACTIONS, run: async (d) => {
     await d.say('Approve each death as before. The app now asks members for one new contribution at a time.', 3400); await d.tap('#botnav [data-nav="calls"]');
     await d.say('Money shows the contribution members are paying now.', 2600);

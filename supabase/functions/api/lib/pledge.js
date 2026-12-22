@@ -1,0 +1,179 @@
+// Copyright (c) 2026 Khaya Madlala. All rights reserved.
+// 2.51.0 (the owner, 22 Dec 2026): a member whose family's support is on hold chooses one of three, on Home:
+//   stay    "I am staying": pays everything that is late by a date they choose, at most STAY_DAYS away
+//   help    "I need help": an admin contacts them privately and can agree a date, at most HELP_DAYS away
+//   leave   "I want to leave": LEAVE_DAYS to change their mind, then one full admin confirms it
+// A choice never ends a hold and never changes what is owed: support is back 72 hours after everything late is paid, as before.
+// Nothing is automatic: no fine, no removal. A date that passed is only shown (to the member and the admins); a new date within
+// AGAIN_DAYS of it goes through an admin. Kept in societies/{sid}/pledges/{bp}, which no page can read (reads.js): the member sees
+// only their own through memberHold, and full admins see them in To do (adminTodoMore).
+import * as rules from './rules.js';
+import * as ledger from './ledger.js';
+import { onCall, HttpsError, fail, db } from './core.js';
+import { asAdmin, log, notOwnBp } from './adminauth.js';
+import { markLeft } from './adminmembers.js';
+
+export const STAY_DAYS = 14, HELP_DAYS = 28, LEAVE_DAYS = 7, AGAIN_DAYS = 60;
+/** No choice made: an admin phones, this many days after the hold began (or after the choices came to the app). */
+export const SILENT_DAYS = 14;
+const ASK_FROM = Date.parse('2026-12-23T00:00:00+02:00');
+/** After a death in the family the three choices are not shown, for this many days. */
+const QUIET_DAYS = 30;
+const DAY = 864e5;
+const saDay = (ms) => new Date(ms + 2 * 36e5).toISOString().slice(0, 10); // South African date
+const ref = (sid, bp) => db().doc(`societies/${sid}/pledges/${bp}`);
+const OPEN_REQUEST = ['pending', 'disputed', 'approved'];
+
+/** What the member still owes that is past its due time (their own due time, with any extra time): rules.owedItems, only the late ones. */
+export function lateItems(society, member, openCalls, now = Date.now()) {
+  const byId = Object.fromEntries((openCalls || []).map((c) => [c.id, c]));
+  return rules.owedItems(society, member, openCalls, []).filter((o) => {
+    const extra = o.closed ? rules.toMs(((member.arrears || {})[o.no] || {}).extraUntil) : 0;
+    const due = o.closed ? extra || 1 : byId[o.no] ? rules.memberDue(member, byId[o.no]) : rules.toMs(o.due);
+    return o.amount > 0 && due > 0 && due <= now;
+  });
+}
+const sum = (items) => Math.round(items.reduce((n, o) => n + o.amount, 0) * 100) / 100;
+const paidAll = (p, m) => (p.items || []).every((id) => (id === 'REG' ? (m.regFee || {}).status === 'paid' : (m.calls || {})[id]));
+/** Did the member's own date pass without everything promised being paid? */
+const datePassed = (p, m, now) => p.choice === 'stay' && !!p.until && saDay(now) > p.until && !paidAll(p, m);
+
+/** A death the family is dealing with: an open support request, or someone on the list who died in the last QUIET_DAYS. */
+export function mourning(member, requests, now = Date.now()) {
+  return (requests || []).some((r) => r && OPEN_REQUEST.includes(r.status || 'pending'))
+    || (member.family || []).some((f) => f && f.deceasedAt && now - rules.toMs(f.deceasedAt) < QUIET_DAYS * DAY);
+}
+
+/**
+ * Where the member's choice stands: { state, amount, … }, or null when there is nothing to choose (not on hold, or nothing late).
+ *   none    not chosen yet (a choice from an earlier hold does not count)
+ *   stay    { until }                    passed   { until }  the date has passed and something is still owed
+ *   help    waiting for an admin         leave    { confirmFrom }  the day an admin may confirm it
+ * mayStay: may they choose a date themselves (not within AGAIN_DAYS of a date that passed)?
+ */
+export function choiceOf(member, p, late, now = Date.now()) {
+  if (!member || member.status !== 'active' || !member.onHold || !late.length) return null;
+  const amount = sum(late), brokenAt = p && datePassed(p, member, now) ? Date.parse(p.until + 'T23:59:59+02:00') : rules.toMs(p && p.brokenAt);
+  const base = { amount, mayStay: !(brokenAt && now - brokenAt < AGAIN_DAYS * DAY), today: saDay(now), last: saDay(now + STAY_DAYS * DAY) };
+  if (!p || !p.choice || p.doneAt || rules.toMs(p.at) < rules.toMs(member.onHold.since)) return { state: 'none', ...base };
+  if (p.choice === 'stay') return { state: datePassed(p, member, now) ? 'passed' : 'stay', until: p.until, ...base };
+  if (p.choice === 'help') return { state: 'help', ...base };
+  return { state: 'leave', confirmFrom: saDay(rules.toMs(p.at) + LEAVE_DAYS * DAY), ...base };
+}
+
+const openCallsOf = async (sid) => (await db().collection(`societies/${sid}/calls`).where('open', '==', true).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data());
+const requestsOf = async (sid, bp) => (await db().collection(`societies/${sid}/requests`).where('bp', '==', bp).limit(50).get()).docs.map((d) => d.data());
+
+function who(req) {
+  const t = req.auth && req.auth.token;
+  if (!t || t.role !== 'member' || !t.sid || !t.bp) throw new HttpsError('unauthenticated', 'Please sign in again.');
+  return { sid: t.sid, bp: t.bp };
+}
+
+/** The member's own choice for Home: { choice: choiceOf(…) or null }. Never shown while the family is dealing with a death. */
+export const memberHold = onCall(async (req) => {
+  const { sid, bp } = who(req);
+  const member = (await db().doc(`societies/${sid}/members/${bp}`).get()).data();
+  if (!member || !member.onHold || member.status !== 'active') return { choice: null };
+  const [society, p, calls, requests] = await Promise.all([db().doc(`societies/${sid}`).get().then((d) => d.data() || {}), ref(sid, bp).get().then((d) => d.data()), openCallsOf(sid), requestsOf(sid, bp)]);
+  if (mourning(member, requests)) return { choice: null };
+  return { choice: choiceOf(member, p, lateItems(society, member, calls)) };
+});
+
+/** The member chooses: { choice: 'stay' (with until, yyyy-mm-dd), 'help', 'leave', or 'undo' (they no longer want to leave) }. */
+export const memberChoose = onCall(async (req) => {
+  const { sid, bp } = who(req);
+  if (req.auth.token.viewAs) throw new HttpsError('permission-denied', 'Viewing as a member is read only. Nothing can be changed.');
+  const { choice, until } = req.data || {};
+  if (!['stay', 'help', 'leave', 'undo'].includes(choice)) fail('Please choose one.');
+  const now = Date.now();
+  const [society, calls, requests] = await Promise.all([db().doc(`societies/${sid}`).get().then((d) => d.data() || {}), openCallsOf(sid), requestsOf(sid, bp)]);
+  return db().runTransaction(async (tx) => {
+    const member = (await tx.get(db().doc(`societies/${sid}/members/${bp}`))).data(), p = (await tx.get(ref(sid, bp))).data();
+    const late = member ? lateItems(society, member, calls, now) : [], cur = choiceOf(member, p, late, now);
+    if (!cur) fail('Your support is not on hold any more. Thank you.');
+    if (mourning(member, requests, now)) fail('Please speak to an admin. We will help you.');
+    const by = { name: `Member ${bp}` }, keep = { bp, at: new Date(now), items: late.map((o) => o.no), amount: cur.amount, ...(cur.state === 'passed' ? { brokenAt: new Date(Date.parse(p.until + 'T23:59:59+02:00')) } : p && p.brokenAt ? { brokenAt: p.brokenAt } : {}) };
+    if (choice === 'undo') {
+      if (cur.state !== 'leave') fail('There is nothing to change.');
+      tx.set(ref(sid, bp), { ...keep, choice: '' });
+      log(sid, by, 'Changed their mind about leaving', bp, tx);
+      return { choice: { ...cur, state: 'none' } };
+    }
+    if (cur.state === choice) return { choice: cur }; // the same choice twice (a weak signal): the first one stands
+    if (choice === 'stay') {
+      if (!cur.mayStay) fail('Please choose “I need help”. An admin will agree on a new date with you.');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(String(until || '')) || until < cur.today || until > cur.last) fail('Please choose a date in the next 14 days.');
+    }
+    const next = { ...keep, choice, ...(choice === 'stay' ? { until } : {}) };
+    tx.set(ref(sid, bp), next);
+    log(sid, by, choice === 'stay' ? 'Promised a date' : choice === 'help' ? 'Asked for help' : 'Asked to leave', `${bp}: owes R${cur.amount}${choice === 'stay' ? `, will pay by ${until}` : ''}`, tx);
+    return { choice: choiceOf(member, next, late, now) };
+  });
+});
+
+/**
+ * The To do list "On hold" for full admins (adminTodoMore), most urgent first:
+ *   leave (ready: the 7 days are over), help, passed, stay, silent (no choice after SILENT_DAYS: phone them)
+ * told: an admin already contacted them about this. members: the active members; no names of others are ever sent to a member.
+ */
+export async function pledgeRows(sid, society, members, calls, now = Date.now()) {
+  const held = members.filter((m) => m.onHold);
+  if (!held.length) return [];
+  const [pl, ...rq] = await Promise.all([db().collection(`societies/${sid}/pledges`).limit(ledger.LEDGER_MAX).get(),
+    ...OPEN_REQUEST.map((s) => db().collection(`societies/${sid}/requests`).where('status', '==', s).limit(ledger.LEDGER_MAX).get())]);
+  const by = Object.fromEntries(pl.docs.map((d) => [d.id, d.data()])), requests = rq.flatMap((r) => r.docs.map((d) => d.data()));
+  const ORDER = ['leave', 'help', 'passed', 'silent', 'stay'];
+  return held.map((m) => {
+    const p = by[m.bp], c = choiceOf(m, p, lateItems(society, m, calls, now), now);
+    if (!c || mourning(m, requests.filter((r) => r.bp === m.bp), now)) return null;
+    if (c.state === 'none' && now - Math.max(rules.toMs(m.onHold.since), ASK_FROM) < SILENT_DAYS * DAY) return null;
+    const kind = c.state === 'none' ? 'silent' : c.state, told = p && rules.toMs(p.toldAt) > rules.toMs(m.onHold.since) ? p : null;
+    return { bp: m.bp, n: m.name || '', s: m.surname || '', c: m.cell || '', kind, amount: c.amount, until: c.until || '', credit: Number(m.credit || 0),
+      ...(kind === 'leave' ? { confirmFrom: c.confirmFrom, ready: c.today >= c.confirmFrom } : {}),
+      ...(told && kind !== 'stay' && told.toldFor === kind ? { told: `${told.toldBy}, ${saDay(rules.toMs(told.toldAt))}` } : {}) };
+  }).filter(Boolean).sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind) || (a.bp < b.bp ? -1 : 1));
+}
+
+/**
+ * One full admin: { op: 'told', bp, kind }  contacted them (kept, so two admins do not phone the same person)
+ *                 { op: 'agree', bp, until } agreed a date with them, at most HELP_DAYS away
+ *                 { op: 'leave', bp }       confirms that they leave, once their LEAVE_DAYS are over
+ */
+export const adminPledge = onCall(async (req) => {
+  const { sid, op, bp, until, kind } = req.data || {};
+  const { admin, society } = await asAdmin(req, sid, { full: true });
+  const B = String(bp || '');
+  if (!/^BP-\d{4,}$/.test(B)) fail('Member not found.');
+  notOwnBp(admin, B, 'this');
+  const now = Date.now(), calls = await openCallsOf(sid);
+  const check = async (tx, m) => {
+    const p = (await tx.get(ref(sid, B))).data(), late = m ? lateItems(society, m, calls, now) : [], c = choiceOf(m, p, late, now);
+    if (!c) fail('This member has nothing late any more.');
+    return { p, late, c };
+  };
+  if (op === 'leave') {
+    if (mourning((await db().doc(`societies/${sid}/members/${B}`).get()).data() || {}, await requestsOf(sid, B), now)) fail('There is an open support request or a recent death in this family. Leaving waits.');
+    return markLeft(sid, admin, B, `Asked to leave in the app, and did not change their mind in ${LEAVE_DAYS} days`, async (tx, m) => {
+      const { p, c } = await check(tx, m);
+      if (c.state !== 'leave') fail('This member no longer asks to leave.');
+      if (c.today < c.confirmFrom) fail(`They can still change their mind. You can confirm from ${c.confirmFrom}.`);
+      tx.set(ref(sid, B), { ...p, doneAt: new Date(now), doneBy: admin.name });
+    });
+  }
+  if (!['told', 'agree'].includes(op)) fail('Unknown action.');
+  return db().runTransaction(async (tx) => {
+    const m = (await tx.get(db().doc(`societies/${sid}/members/${B}`))).data();
+    const { p, late, c } = await check(tx, m);
+    if (op === 'told') {
+      tx.set(ref(sid, B), { bp: B, ...(p || {}), toldAt: new Date(now), toldBy: admin.name, toldFor: ['leave', 'help', 'passed', 'silent'].includes(kind) ? kind : c.state });
+      log(sid, admin, 'Contacted a member on hold', B, tx);
+      return { ok: true };
+    }
+    if (c.state === 'leave') fail('This member asked to leave. They must change their mind in the app first.');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(until || '')) || until < c.today || until > saDay(now + HELP_DAYS * DAY)) fail(`Choose a date in the next ${HELP_DAYS} days.`);
+    tx.set(ref(sid, B), { bp: B, at: new Date(now), items: late.map((o) => o.no), amount: c.amount, choice: 'stay', until, agreedBy: admin.name, ...(p && p.brokenAt ? { brokenAt: p.brokenAt } : {}) });
+    log(sid, admin, 'Agreed a date', `${B}: pays R${c.amount} by ${until}`, tx);
+    return { ok: true };
+  });
+});
