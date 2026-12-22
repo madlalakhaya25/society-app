@@ -90,6 +90,9 @@ test('a payment that waits for a check: what it is for is not asked for again, b
   assert.strictEqual((await memberHold(me())).choice.amount, 75);
   setup({}, pay(['L-0001', 'L-0002']));
   assert.strictEqual((await memberHold(me())).choice, null);
+  docs[`${S}/payments/P-0001`].plan = { paid: ['L-0001'] };
+  assert.strictEqual((await memberHold(me())).choice.amount, 75, 'R75 sent for R150: the plan pays only the first');
+  delete docs[`${S}/payments/P-0001`].plan;
   assert.deepStrictEqual(await pledgeRows('demo', society, [member()], [1, 2].map((n) => docs[`${S}/calls/L-000${n}`]), NOW), []);
 });
 
