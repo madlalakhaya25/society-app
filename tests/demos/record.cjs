@@ -185,7 +185,39 @@ const MEMBER = {
     await d.end('An admin phones you. Follow each step under Your requests.');
   } },
 };
+/** 2.50.0: the made-up data with two approved deaths: one contribution running (3 days left), the next waiting its turn. */
+const at = (days) => ({ $date: new Date(Date.now() + days * 864e5).toISOString() });
+const LINE_DOCS = () => ({
+  [`${P}/calls/L-0007`]: { ...docs[`${P}/calls/L-0007`], openedAt: at(-2), due: at(3) },
+  [`${P}/requests/C-0013`]: { no: 'C-0013', bp: 'BP-0104', member: 'Jabu Nkosi', person: 'Bongani Sample', relationship: 'Parent', dateOfDeath: new Date(Date.now() - 4 * 864e5).toISOString().slice(0, 10), claimant: 'Jabu Nkosi', claimantCell: '0721110000',
+    status: 'approved', approvedBy: 'Admin Two', inLine: { at: at(-1) }, passed: 'Member is fully active', phoned: true, file: 'certs/x.jpg', receivedAt: at(-2) },
+});
+const LINE_ACTIONS = { adminLine: { line: [{ no: 'C-0013', opens: Date.now() + 3 * 864e5 }] } };
+/** BP-0104 with the joining fee paid, a family list and no payment waiting, so Home shows only the contribution. */
+const PAID_UP = () => ({ [`${P}/members/BP-0104`]: { ...docs[`${P}/members/BP-0104`], regFee: { status: 'paid' }, family: docs[`${P}/members/BP-0101`].family.map((p) => { const { requestNo, ...rest } = p; return rest; }) },
+  ...Object.fromEntries(Object.entries(docs).filter(([k, d]) => k.startsWith(`${P}/payments/`) && d.bp === 'BP-0104').map(([k, d]) => [k, { ...d, bp: 'BP-0109' }])) });
+/** Clips to share on WhatsApp, not in the app's Help: saved in tools/posts/out/ (left out of git). */
+const SHARE = {
+  's-one': { title: 'One contribution at a time (members)', member: 'BP-0104', start: 'home', docs: () => ({ ...LINE_DOCS(), ...PAID_UP() }), run: async (d) => {
+    await d.say('Sometimes more than one death is approved in the same week. New contributions now open one at a time.', 4200);
+    await d.say('Home shows what you owe, for whom, and the day it is due.', 3000);
+    await d.say('You have 5 days to pay R75. The next new contribution opens only after that.', 3600);
+    await d.tap('#owecard [data-go="pay"]');
+    await d.say('Tap Pay now, and use your BP number as the reference.', 2800);
+    await d.end('If you still owe an older contribution, please pay that one first. Siyabonga. Izandla Ziyagezana.');
+  } },
+};
 const ADMIN = {
+  'a-line': { title: 'One contribution at a time', docs: LINE_DOCS, actions: LINE_ACTIONS, run: async (d) => {
+    await d.say('Approve each death as before. The app now asks members for one new contribution at a time.', 3400); await d.tap('#botnav [data-nav="calls"]');
+    await d.say('Money shows the contribution members are paying now.', 2600);
+    await d.scroll('#inline'); await d.say('Next in line shows who is waiting, and about when each contribution opens.', 3400);
+    await d.top(); await d.tap('#app [data-go="topay"]'); await d.tap('#app summary:has-text("C-0013")');
+    await d.say('An approved request says it waits its turn. There is nothing to pay the family from yet.', 3400);
+    await d.say('It opens by itself when the one before it has had its 5 days. You do not have to open the app.', 3600);
+    await d.tap('#botnav [data-nav="calls"]'); await d.tap('#app summary:has-text("More")');
+    await d.end('When it opens, share it with the group from Money, under More.');
+  } },
   'a-payment': { title: 'Check a payment', run: async (d) => {
     await d.say('To do is the first screen. Next thing to do: tap the big button.', 2600); await d.tap('#todorows [data-tab="payments"]');
     await d.say('Payments seen on the bank statement say so. Confirm them in one go here.', 3400);
@@ -309,12 +341,13 @@ const ADMIN = {
   const issues = [];
   const record = async (side, name, v) => {
     delete docs[SENT];
+    const extra = v.docs ? v.docs() : {}, was = Object.fromEntries(Object.keys(extra).map((k) => [k, docs[k]])); Object.assign(docs, extra);
     const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 2, serviceWorkers: 'block', hasTouch: true, isMobile: true, recordVideo: { dir: TMP, size: { width: W, height: H } } });
     await ctx.route('http://127.0.0.1:54321/**', async (r) => {
       if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' } });
       const fn = (JSON.parse(r.request().postData() || '{}') || {}).fn;
       const fake = { submitPayment: { payNo: 'P-0455', amount: 140 }, adminAddMember: { bp: 'BP-0111', status: 'active', code: '5307', invite: 'https://wa.me/?text=Welcome' },
-        adminMember: { ok: true, invite: 'https://wa.me/?text=Your%20new%20code' } }[fn];
+        adminMember: { ok: true, invite: 'https://wa.me/?text=Your%20new%20code' }, ...(v.actions || {}) }[fn];
       // The payment just sent shows in Your payments as "Sent" (only in the video that sends it).
       if (fn === 'submitPayment' && v.member) docs[SENT] = { no: 'P-0455', bp: v.member, items: ['REG', 'L-0007'], amount: 140, paidOn: new Date().toISOString().slice(0, 10), method: 'EFT / app', file: 'slips/x.jpg', status: 'to-check', receivedAt: { $date: new Date().toISOString() } };
       if (fake) return r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ result: fake }) });
@@ -340,7 +373,8 @@ const ADMIN = {
     try { await v.run(demo(pg, clock, clips)); } catch (e) { issues.push(`${name}: ${e.message.split('\n')[0]}`); }
     const endAt = clock() + 0.8; // stop the video just after the last step (closing the browser adds dead seconds)
     const vid = pg.video(); await ctx.close();
-    const out = path.join(ROOT, side, 'how', name + '.mp4');
+    for (const [k, d] of Object.entries(was)) { if (d) docs[k] = d; else delete docs[k]; }
+    const out = v.share ? path.join(ROOT, '..', 'tools', 'posts', 'out', name + '.mp4') : path.join(ROOT, side, 'how', name + '.mp4');
     fs.mkdirSync(path.dirname(out), { recursive: true });
     const raw = path.join(TMP, name + '.raw.webm');
     await vid.saveAs(raw); await vid.delete();
@@ -358,6 +392,7 @@ const ADMIN = {
   const go = async (side, n, v) => { voiceMisses = 0; await record(side, n, v); if (voiceMisses) { console.log('  (new voice clips: recording again)'); await record(side, n, v); } };
   for (const [n, v] of Object.entries(MEMBER)) if (!only || only === n) await go('member', n, v);
   for (const [n, v] of Object.entries(ADMIN)) if (!only || only === n) await go('admin', n, v);
+  for (const [n, v] of Object.entries(SHARE)) if (!only || only === n) await go('member', n, { ...v, share: true });
   await browser.close();
   fs.rmSync(TMP, { recursive: true, force: true });
   const bad = issues.filter((x) => x.includes(': ')); if (bad.length) { console.log('\nPROBLEMS:\n' + [...new Set(bad)].join('\n')); process.exit(1); }

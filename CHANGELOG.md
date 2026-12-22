@@ -12,6 +12,7 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 - **The family** sees on Your requests when members start paying.
 - Contributions that are open already are not changed. A later family waits longer for the first money: a fourth one up to 15 days.
 - One new member text, in all four languages.
+- A new how-to video for admins: One contribution at a time.
 
 ## [2.49.0] - 2026-12-22
 
