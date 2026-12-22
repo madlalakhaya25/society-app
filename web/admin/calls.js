@@ -128,7 +128,7 @@ const tile = (go, icon, label, n) => `<button type="button" class="tile" data-go
 function lineCard() {
   const at = S.line || {}, list = ((S.todo && S.todo.requests) || []).filter(waitsInLine).sort((a, b) => (at[a.no] || Infinity) - (at[b.no] || Infinity));
   if (!list.length) return '';
-  return `<div class="card" id="inline"><h2 style="margin-top:0">Next in line</h2><p class="muted">Members pay one contribution at a time. Each opens by itself when the one before it has had its 5 days. Then share it with the group.</p>
+  return `<div class="card" id="inline" style="margin-top:14px"><h2 style="margin-top:0">Next in line</h2><p class="muted">Members pay one contribution at a time. Each opens by itself when the one before it has had its 5 days. Then share it with the group.</p>
       ${list.map((x) => `<div class="urow"><span><b>${esc(nameCase(x.person))}</b><br><span class="muted">${esc(x.no)}</span></span><span>${at[x.no] ? `about ${esc(fmtDate(at[x.no]))}` : ''}</span></div>`).join('')}</div>`;
 }
 /** Money: one place for the money jobs. */
