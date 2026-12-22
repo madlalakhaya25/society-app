@@ -49,13 +49,16 @@ const saDay = (ms) => new Date(ms + 2 * 36e5).toISOString().slice(0, 10);
 /** One small record per bank reference and per proof file used for a part (parts.refKey): it can be made only once. */
 const usedRef = (sid, kind, key) => db().doc(`societies/${sid}/private/partrefs/${kind}/${key}`);
 
-/** What a contribution brought in so far: members who have paid it, times the amount; with the contribution itself. */
-async function collectedFor(sid, callId, tx = null) {
+/**
+ * What a contribution brought in so far: members who have paid it, times the amount; with the contribution itself. everyone (2.55.2,
+ * with tx): every member is read again in the transaction, not only those who had paid, so one who pays meanwhile is counted too.
+ */
+async function collectedFor(sid, callId, tx = null, everyone = false) {
   if (!callId) return { members: 0, collected: 0, call: null };
   const cRef = db().doc(`societies/${sid}/calls/${callId}`);
   const c = (tx ? await tx.get(cRef) : await cRef.get()).data() || {};
   const ms = await ledger.allData(db().collection(`societies/${sid}/members`), 'bp', 'members');
-  let paid = ms.filter((m) => (m.calls || {})[callId]);
+  let paid = tx && everyone ? ms : ms.filter((m) => (m.calls || {})[callId]);
   // 2.30.0: inside a transaction (the paid step's last check), every member counted is read again in it, so a payment undone
   // between this read and the save makes the transaction run again with the lower total, instead of paying on the old one.
   if (tx && paid.length) paid = (await tx.getAll(...paid.map((m) => db().doc(`societies/${sid}/members/${m.bp}`)))).map((d) => d.data()).filter((m) => m && (m.calls || {})[callId]);
@@ -476,16 +479,18 @@ export const adminPayoutFinish = onCall(async (req) => {
   const r0 = (await ref.get()).data();
   if (!r0) fail('Request not found.');
   notOwnBp(admin, r0.bp, 'finishing the payments to its family'); // 2.55.1: as filling in, approving and paying (2.29.0)
-  const t = await collectedFor(sid, r0.callId);
-  const x = await stageFor(sid, r0, t, society);
-  if (r0.status !== 'approved' || !x.room.finish) fail(x.room.release ? 'There is still a held amount to release: fill in the release instead.' : 'There is still money to pay to this family: fill in the final part instead.');
-  const last = parts.lastPart(r0);
-  if (r0.payout) fail('A payment is still waiting on this request.');
-  if (last && !(last.proof && last.proof.file)) fail(`Part ${last.n}'s proof must be uploaded first.`);
   const callRef = r0.callId ? db().doc(`societies/${sid}/calls/${r0.callId}`) : null;
   return db().runTransaction(async (tx) => {
     const r = (await tx.get(ref)).data();
     if (r.status !== 'approved' || parts.partsOf(r).length !== parts.partsOf(r0).length || !!r.heldBack !== !!r0.heldBack) fail('Another admin changed this request. Please open it again.');
+    // 2.55.2: all of it worked out inside the transaction, as the paid step does: a payment confirmed or undone, or a part filled in,
+    // while an admin finishes makes this run again on what is true now (before, money that came in then could be left unpaid).
+    if (r.payout) fail('A payment is still waiting on this request.');
+    const last = parts.lastPart(r);
+    if (last && !(last.proof && last.proof.file)) fail(`Part ${last.n}'s proof must be uploaded first.`);
+    const t = await collectedFor(sid, r.callId, tx, true);
+    const x = await stageFor(sid, r, t, society);
+    if (!x.room.finish) fail(x.room.release ? 'There is still a held amount to release: fill in the release instead.' : 'There is still money to pay to this family: fill in the final part instead.');
     const ask = r.finishAsk, total = parts.paidSoFar(r);
     const held = x.room.release ? 0 : x.room.keep;
     if (!ask) {
