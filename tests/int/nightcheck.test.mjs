@@ -52,7 +52,8 @@ test('"Run it now": each break is found, with record numbers only; saved and log
   assert.deepStrictEqual(x.ledger.items, ['pay-P-0002: no ledger entry']);
   assert.deepStrictEqual(x.credit.items, ['BP-0003: credit R20, its credit history adds up to R0']);
   assert.deepStrictEqual(x.bank.items, ['P-0001 R75 paid 2026-12-01: confirmed but not seen in the bank', 'P-0002 R75 paid 2026-12-01: confirmed but not seen in the bank']);
-  assert.deepStrictEqual(x.statement.items, ['2026-12-01 to 2026-12-10: the bank went up R500, the ledger up R75: R425 apart']);
+  assert.deepStrictEqual(x.statement.items, ['2026-12-01 to 2026-12-10: the bank went up R500, the ledger up R75: R425 apart',
+    'Known: 2 confirmed payments (R150) not seen in the bank yet']); // 2.48.0: how much of it is known
   assert.deepStrictEqual(x.twoOpen.items, ['C-0001: L-0001 and L-0002 are both open']);
   assert.deepStrictEqual(x.robotLines.items, ['Line 000000 · R-7.5 on 2026-12-02: Bank charges or fees. A person should look at it']);
   assert.deepStrictEqual([x.calls.status, x.fee.status, x.collected.status], ['ok', 'ok', 'ok']);

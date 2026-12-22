@@ -37,7 +37,10 @@ test.before(async () => {
   });
   const signIn = async (who, email) => { who.asAdmin(await adminToken(email)); await who.call('adminActivate', {}); await who.call('adminAcceptPopia', { sid: SID, agree: true }); };
   await signIn(SU, E.s); await signIn(A, E.a); await signIn(B, E.b); await signIn(C, E.c);
-  await A.call('adminDecidePayment', { sid: SID, no: 'P-0001', decision: 'confirmed' });
+  // 2.48.0: the bank line shows R150 and the payment is R75, so the admin must say why (or correct the amount).
+  const wrong = await errOf(A.call('adminDecidePayment', { sid: SID, no: 'P-0001', decision: 'confirmed' }));
+  assert.match(wrong, /The bank line shows R150, but this payment is R75/);
+  await A.call('adminDecidePayment', { sid: SID, no: 'P-0001', decision: 'confirmed', amountWhy: 'One R150 slip, two payments of R75' });
   // The mistake: P-0002 undone as the same money as P-0001 (asked by A, approved by B).
   await approved(A, B, 'adminUndoPayment', { sid: SID, no: 'P-0002', reason: 'Same slip as P-0001', pair: 'P-0001' });
   // Later: L-0001 closed (paid from P-0001's credit), L-0002 opened, and the member went on hold at its due time.
