@@ -16,7 +16,7 @@ const PARTS = [
   ['help', 'Asked for help', 'Contact each one privately. You can agree on a day, at most 28 days away. Their support stays on hold until everything late is paid.'],
   ['passed', 'Their day has passed', 'Send one kind reminder. There is no fine, and nobody is removed.'],
   ['silent', 'No choice yet', 'On hold, and nothing chosen in the app yet. Contact each one privately. When you agree on a day together, at most 28 days away, save it here. Their support stays on hold until everything late is paid.'],
-  ['stay', 'Promised a day', 'Nothing to do. If the day passes, they move up this list.'],
+  ['stay', 'Promised a day', 'Nothing to do. If the day passes, they move up this list. Saved a wrong day, or agreed on a new one? Change it here.'],
 ];
 /** The private WhatsApp message, written for the admin. */
 export function holdMsg(r) {
@@ -31,7 +31,7 @@ const card = (r) => `<div class="card">${r.kind === 'silent' ? '' /* its row say
   ${r.told ? `<p class="msg ok">Contacted by ${esc(r.told)}</p>` : ''}
   ${r.kind === 'stay' ? '' : `${wa(r.c, '') ? `<a class="btn alt" target="_blank" rel="noopener" data-htold="${esc(r.bp)}" href="${esc(wa(r.c, holdMsg(r)))}">WhatsApp them</a>` : '<p class="muted">No cellphone number on file.</p>'}
     <button class="btn alt" type="button" data-hcall="${esc(r.bp)}">I phoned them</button>`}
-  ${['help', 'passed', 'silent'].includes(r.kind) ? `<details><summary>Agree on a day</summary><label for="hd-${esc(r.bp)}">They pay ${R(r.amount)} by</label><input type="date" id="hd-${esc(r.bp)}"><button class="btn" type="button" data-hagree="${esc(r.bp)}">Save the day</button></details>` : ''}
+  ${r.kind !== 'leave' ? `<details><summary>${r.kind === 'stay' ? 'Change the day' /* 2.55.3: a wrong day could not be put right until it passed */ : 'Agree on a day'}</summary><label for="hd-${esc(r.bp)}">They pay ${R(r.amount)} by</label><input type="date" id="hd-${esc(r.bp)}"><button class="btn" type="button" data-hagree="${esc(r.bp)}">Save the day</button></details>` : ''}
   ${r.kind === 'leave' && r.ready ? `<button class="btn bad" type="button" data-hleave="${esc(r.bp)}">Confirm that they leave</button>` : ''}</div>`;
 
 /** One member with no choice yet: a short row that opens to the card. The ones already contacted come last (pledge.js). */
