@@ -296,11 +296,13 @@ const SHARE = {
     await d.scroll('#homeboost .boost'); await d.say('Home shows a gentle line: the family, and a small amount. This time R20.', 3800);
     await d.say('It is your choice. It never puts your support on hold.', 3000);
     await d.tap('[data-boostpay]'); await d.scroll('#pay-boostbox');
-    await d.say('You can add it to a payment. The box is ticked for you here, and the total is shown.', 3800);
+    await d.say('You can add it to a payment. From Home, the box is already ticked for you, and the total is shown.', 4200);
     await d.go('home'); await d.scroll('#homeboost .boost');
-    await d.say('Or, if you have money paid ahead, use it in one tap.', 3000);
+    await d.say('Or, if you owe nothing and have money paid ahead, you can use that. Tap, then tap again.', 3800);
     await d.tap('[data-boostuse]'); await d.tap('[data-boostuse]'); await d.wait(500);
-    await d.say('What late members pay goes to the family first. Once the family has R15,000, it is given back to you as money paid ahead, up to what you gave.', 5200);
+    await d.say('What late members pay goes to the family first.', 2800);
+    await d.say('Once the family has R15,000, or has had its last payment, what late members pay is given back to you, up to what you gave.', 7000);
+    await d.say('It comes back as money paid ahead.', 2400);
     await d.end('Thank you for helping the family reach R15,000. Izandla Ziyagezana.');
   } },
   's-one': { title: 'One contribution at a time (members)', member: 'BP-0104', start: 'home', docs: () => ({ ...LINE_DOCS(), ...PAID_UP() }), run: async (d) => {
@@ -331,17 +333,19 @@ const ADMIN = {
     await d.tap('#botnav [data-nav="calls"]'); await d.tap('#app summary:has-text("More")');
     await d.end('When it opens, share it with the group from Money, under More.');
   } },
-  'a-boost': { title: 'Help to finish a family', docs: () => ({ [P]: { ...docs[P], boost: { on: true } } }), actions: BOOST_ADMIN, run: async (d) => {
+  'a-boost': { title: 'Help to finish a family', docs: () => { boosted = 0; return { [P]: { ...docs[P], boost: { on: true } } }; }, actions: BOOST_ADMIN, run: async (d) => {
     await d.say('When collection has ended and R1,500 or more is missing, members can be asked to help finish.', 4000);
     await d.tap('#botnav [data-nav="calls"]'); await d.tap('#app [data-go="topay"]'); await d.tap('#app summary:has-text("C-0006")');
     await d.scroll('.ppboost'); await d.say('Open the approved request. Under Pay the family, tap Check help to finish.', 3600);
+    await d.say('No payment to this family may be filled in and waiting when you start.', 3400);
     await d.tap('[data-pboost][data-op="check"]'); await d.scroll('.ppboost');
     await d.say('The app works out the amount: what is missing, shared by active members not on hold, rounded up to R5, at most R30.', 5000);
     await d.say('It is each member\'s choice, never owed, and never a hold. Once per death.', 3400);
     await d.tap('[data-pboost][data-op="start"]'); await d.tap('[data-pboost][data-op="start"]'); await d.wait(600);
     await d.scroll('.ppboost');
     await d.say('Members see it on Home and Pay for 7 days, or until the family can receive R15,000.', 4000);
-    await d.end('Pay the family as usual, with two approvers. Late money goes to the family first, then back to the helpers.');
+    await d.say('Then pay the family as usual, with two approvers.', 2800);
+    await d.end('Late contributions go to the family first, until it has R15,000 or its last payment. After that they go back to the helpers, up to what they gave.');
   } },
   'a-payment': { title: 'Check a payment', run: async (d) => {
     await d.say('To do is the first screen. Next thing to do: tap the big button.', 2600); await d.tap('#todorows [data-tab="payments"]');

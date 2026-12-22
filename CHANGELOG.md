@@ -2,6 +2,19 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.55.2] - 2026-12-23
+
+**A small release for Help to finish**, which is still switched off until members vote.
+
+### Fixed
+- **With two families open at once, Pay shows the family the member chose.** Before, tapping "Add it to a payment" for the second family on Home opened Pay with the first family, not ticked. Now Pay shows the one they chose, ticked, with its own amount, and the payment is sent for that family. If that family closed in the meantime, or Pay was opened by itself, the first family still open is shown and never ticked: money never goes to a family the member did not choose (`boostpick.js`).
+
+### Added
+- **How-to video for admins: Help to finish a family** (More > How-to videos, 76 seconds, with a voice and captions, made-up people and amounts).
+
+### Changed
+- The two Help to finish videos say the 2.55.1 rules: what late members pay goes to the family first; once the family has R15,000, or has had its last payment, it goes back to the members who helped, up to what they gave. The admin video also says that no payment to the family may be filled in and waiting when it starts.
+
 ## [2.55.1] - 2026-12-23
 
 **A fix release after a review of contributions and payouts.** The first three fixes are for what is live now. The rest are for Help to finish, which is still switched off in the app: they apply before a super admin switches it on.
