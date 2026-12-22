@@ -19,16 +19,18 @@ import { payerNote, payerLearn, payerUnlearn } from './adminpayers.js';
  * Confirm or reject a proof of payment. Cash recorded by an admin must be confirmed by a different admin. note (2.22.3, optional,
  * rejecting only): why, for example "Same money as P-0431" from To do > Possible doubles. Kept in the activity log only (admins),
  * never on the payment, which the member can read. superWhy (2.46.0): a super admin confirms a payment that both admins at work are
- * stopped from confirming (rules.stuckWith), with the reason, kept in the activity log.
+ * stopped from confirming (rules.stuckWith), with the reason, kept in the activity log. amountWhy (2.48.0): why the amount is right
+ * although the slip or its bank line shows another one (rules.amountStop); kept in the activity log only.
  */
 export const adminDecidePayment = onCall(async (req) => {
-  const { sid, no, decision, note, superWhy } = req.data || {};
+  const { sid, no, decision, note, superWhy, amountWhy } = req.data || {};
   const { admin, society } = await asAdmin(req, sid, { full: true });
   if (!['confirmed', 'rejected'].includes(decision)) fail('Choose Confirm or Reject.');
   const why = decision === 'rejected' ? String(note || '').replace(/\s+/g, ' ').trim().slice(0, 120) : '';
   const sWhy = decision === 'confirmed' ? String(superWhy || '').replace(/\s+/g, ' ').trim().slice(0, 160) : '';
   if (sWhy && !admin.super) fail('Only a super admin can confirm a payment this way.');
   if (superWhy != null && decision === 'confirmed' && sWhy.length < 10) fail('Say why, in at least 10 letters (it is kept in the log).');
+  const aWhy = decision === 'confirmed' ? String(amountWhy || '').replace(/\s+/g, ' ').trim().slice(0, 160) : '';
   const pRef = db().doc(`societies/${sid}/payments/${no}`);
   const p0 = await pRef.get();
   if (!p0.exists) fail('Payment not found.');
@@ -38,6 +40,10 @@ export const adminDecidePayment = onCall(async (req) => {
   const callAmounts = Object.fromEntries(allCalls.map((c) => [c.id, Number(c.amount || society.levy || 0)]));
   // Possible doubles of this payment and the pairs already decided on the Doubles page (read once; checked in the transaction).
   const ctx = decision === 'confirmed' ? await stopContext(sid, p0.data()) : null;
+  // The bank line it was recorded from (2.48.0): its amount is compared, and a rejected copy leaves a note on it of whose money it is.
+  const lines = (await db().collection(`societies/${sid}/deposits`).where('payNo', '==', String(no)).limit(20).get()).docs.filter((d) => d.data().status === 'assigned');
+  const lineAmount = lines.length ? Math.round(lines.reduce((t, d) => t + Number(d.data().amount || 0), 0) * 100) / 100 : null;
+  const copyOf = decision === 'rejected' ? (why.match(/^Same money as (P-\d{4,6})\b/i) || [])[1] || '' : '';
   let thanks = null, decided = null;
   await withMember(sid, bp, async (member, tx) => {
     const p = (await tx.get(pRef)).data();
@@ -61,6 +67,9 @@ export const adminDecidePayment = onCall(async (req) => {
       const stops = rules.doubleStops(p, { ...ctx, member });
       if (stops.length) fail(rules.doubleStopText(p.no, stops));
     }
+    const wrong = decision === 'confirmed' ? rules.amountStop(p, lineAmount) : '';
+    if (wrong && aWhy.length < 10) fail(`${wrong} Correct the amount, or say why it is right in at least 10 letters.`);
+    if (copyOf) for (const d of lines) tx.update(db().doc(d.ref.path), { sameAs: copyOf.toUpperCase() });
     const upd = { status: decision, decidedBy: admin.name, decidedByEmail: admin.email, decidedAt: FieldValue.serverTimestamp() };
     if (decision === 'confirmed') {
       // 2.23.0 (the owner, 16 Dec): a hold this payment ends, ends when the payment REACHED THE APP (receivedAt, set by the server
@@ -104,7 +113,7 @@ export const adminDecidePayment = onCall(async (req) => {
       if (byCredit.length) upd.paidByCredit = byCredit;
     }
     tx.update(pRef, upd);
-    log(sid, admin, stuck ? 'Payment confirmed by the super admin (both admins had handled it)' : decision === 'confirmed' ? 'Payment confirmed' : 'Payment rejected', `${p.no} ${bp} R${p.amount}${stuck ? ` (also handled by ${stuck}): ${sWhy}` : why ? ': ' + why : ''}`, tx);
+    log(sid, admin, stuck ? 'Payment confirmed by the super admin (both admins had handled it)' : decision === 'confirmed' ? 'Payment confirmed' : 'Payment rejected', `${p.no} ${bp} R${p.amount}${stuck ? ` (also handled by ${stuck}): ${sWhy}` : why ? ': ' + why : ''}${wrong ? ` · amount kept: ${wrong} Why: ${aWhy}` : ''}`, tx);
     decided = p;
   });
   // 2.27.2, the payer register: it learns only from confirmed money, for the member it was confirmed for (payerLearn: a suggestion
@@ -285,11 +294,11 @@ async function filePayment(sid, admin, society, { bp, items, amount, paidOn, met
     no = await db().runTransaction(async (tx) => {
       const snaps = [];
       for (const r of claim.refs) snaps.push(await tx.get(r));
-      claim.check(snaps);
+      await claim.check(snaps, tx);
       const t = await takeNo(tx, sid, 'nextPay', 'P-', payRef);
       t.save();
       tx.create(payRef(t.no), row(t.no, ''));
-      claim.write(tx, t.no, member.bp);
+      claim.write(tx, t.no, member.bp, snaps);
       return t.no;
     });
   } else {
@@ -462,6 +471,20 @@ export const adminDepositAssign = onCall(async (req) => {
 });
 
 /**
+ * Why a bank line already recorded as a payment cannot be recorded again, or '' when it is free (2.48.0): its payment was rejected or
+ * undone, and not because it was the same money as another payment (then the line is that payment's). Before, a line stayed used for
+ * ever, so when a payment was rejected for the wrong member the right member's could not be recorded from it.
+ */
+async function lineHolder(sid, d, tx) {
+  const no = String(d.payNo || '');
+  if (!/^P-\d{4,6}$/.test(no)) return 'This statement line was already recorded.';
+  const ref = db().doc(`societies/${sid}/payments/${no}`), p = (await (tx ? tx.get(ref) : ref.get())).data();
+  if (!p || !['rejected', 'undone'].includes(p.status)) return `This statement line was already recorded as ${no}.`;
+  const same = d.sameAs || p.undonePair || '';
+  return same ? `This statement line was recorded as ${no}, which was ${p.status} because it is the same money as ${same}. A super admin can move the line to ${same}.` : '';
+}
+
+/**
  * A member paid with their BP number as the reference but sent no proof: record it straight from the bank statement line.
  * Pays what they owe if the amount fits, otherwise counts as contributions in advance. The same line can only be used once.
  * Claude (the robot) may do this too: it shows as "Claude for <owner>" and counts as recorded by that owner, so a different
@@ -484,15 +507,25 @@ export const adminRecordFromStatement = onCall(async (req) => {
   const ref = db().doc(`societies/${sid}/deposits/${id}`);
   const refs = id === textId ? [ref] : [ref, db().doc(`societies/${sid}/deposits/${textId}`)];
   // 2.30.0: "already recorded as P-…". Checked here for a quick answer, and again in the transaction that saves the payment (claim).
-  const used = (snaps) => { const x = snaps.find((c) => c.exists); if (x) fail(`This statement line was already recorded${x.data().payNo ? ` as ${x.data().payNo}` : ''}.`); };
-  used(await Promise.all(refs.map((r) => r.get())));
+  // 2.48.0: a line whose payment was rejected or undone is free again, unless it is the same money as another payment (lineHolder).
+  const used = async (snaps, tx = null) => {
+    for (const x of snaps.filter((c) => c.exists)) {
+      const why = await lineHolder(sid, x.data(), tx);
+      if (why) fail(why);
+    }
+  };
+  await used(await Promise.all(refs.map((r) => r.get())));
   // How the member was found on the line, for the confirming admin: their BP number, or only their name (the money check).
   const num = Number(codes.normBp(bp).replace(/\D/g, ''));
   const byBp = num > 0 && new RegExp(`(?:bp[\\s\\-.:no]*|\\b)0*${num}(?!\\d)`, 'i').test(text.replace(/\d{1,3}(?:[ ,]\d{3})*[.,]\d{2}/g, ' '));
   // No items: what they owe (oldest first, extra kept as credit), or with nothing owed, paid ahead.
   const r = await filePayment(sid, admin, society, { bp, items, amount: amt, paidOn, method: 'Bank deposit', from: `Bank statement: ${text}`.slice(0, 120), source: 'statement',
     note: `Recorded by ${admin.name} from the bank statement (${byBp ? 'BP number' : 'the member\'s name, no BP number'} in the reference).`, allowDup: allowDup === true,
-    claim: { refs, check: used, write: (tx, no, mbp) => tx.create(ref, { id, date: paidOn, desc: text, amount: amt, status: 'assigned', bp: mbp, payNo: no, by: admin.name, at: new Date(), decidedAt: new Date() }) } });
+    claim: { refs, check: used, write: (tx, no, mbp, snaps) => {
+        const was = snaps.filter((s) => s.exists).flatMap((s) => (s.data().before || []).concat(s.data().payNo || [])); // the payments it was on before
+        const row = { id, date: paidOn, desc: text, amount: amt, status: 'assigned', bp: mbp, payNo: no, by: admin.name, at: new Date(), decidedAt: new Date(), ...(was.length ? { before: [...new Set(was)] } : {}) };
+        if (snaps[0].exists) tx.set(ref, row); else tx.create(ref, row);
+      } } });
   await log(sid, admin, 'Recorded from the bank statement', `${r.no} ${r.bp} R${r.amt}`);
   // 2.26.0, the payer register: what it says about this line, kept on the payment for the admin who checks it (admins only). A
   // reference that names one member while the register says this account pays for another is a warning, never a choice (one payment was counted twice this way on 16 Dec 2026).

@@ -10,7 +10,7 @@ import { SOCIETY_NAME } from './config.js';
 import { readProof, compare, slipNote } from './proofread.js';
 import { robotPayLine, robotPayDiffs, robotReqFill, robotIdLine, robotReqDiffs, idHashFor, nameCheckLines, nameHoldView, keptText } from './robotread.js';
 import { holdsList, CLASH_TOP } from './holds.js';
-import { claimState, claimLook, msOf, TOUCH_IDLE_MIN, confirmBlock, stuckWith } from './claim.js';
+import { claimState, claimLook, msOf, TOUCH_IDLE_MIN, confirmBlock, stuckWith, amountStop } from './claim.js';
 import { nameWords } from './names.js';
 import { waitOn, newbornNoWait, WAIT_DAYS, NEWBORN_DAYS, MAX_NEW } from './waiting.js';
 import { planHtml, sourceText } from './record.js';
@@ -333,8 +333,29 @@ export async function superConfirm(i) {
   const why = await askText(`Confirm ${x.no} (${R(x.amount)}) as super admin? You and ${other} both handled it, so neither of you can confirm it the normal way. Compare the slip and the bank line first.`, { label: 'Why, at least 10 letters (it goes in the log)', ok: 'Confirm it' });
   if (why == null) return;
   if (why.trim().length < 10) return toast('Say why, in at least 10 letters.', 'err');
-  try { await run('adminDecidePayment', { no: x.no, decision: 'confirmed', superWhy: why.trim() }, 'Confirming…'); toast(`${x.no} confirmed`); } catch (e) { toast(e.message, 'err'); }
+  const amountWhy = await askAmount(x); if (amountWhy == null) return;
+  try { await confirmNow(x, { superWhy: why.trim(), ...(amountWhy ? { amountWhy } : {}) }, 'Confirming…'); toast(`${x.no} confirmed`); } catch (e) { toast(e.message, 'err'); }
   await loadTodo(); renderTodo();
+}
+/**
+ * 2.48.0: the slip or the bank line shows another amount (claim.js amountStop, or the server's words in said). The admin says why the
+ * amount is right, or stops and corrects it. Resolves to the reason, '' when nothing differs, or null when the admin stops.
+ */
+export async function askAmount(x, said = '') {
+  const wrong = said || amountStop(x); if (!wrong) return '';
+  const why = await askText(`Check the amount of ${x.no}`, { label: `${wrong} If the slip is right, cancel and use "Slip shows a different amount?" on the payment. If ${R(x.amount)} is right, say why, in at least 10 letters (it goes in the log)`, ok: `${R(x.amount)} is right`, danger: true });
+  if (why == null) return null;
+  if (why.trim().length < 10) { toast('Say why, in at least 10 letters. Nothing was confirmed.', 'err'); return null; }
+  return why.trim();
+}
+/** Confirm on the server; when it finds another amount this page did not know of (the bank line), ask why and send it once more. */
+export async function confirmNow(x, more = {}, busyText = false) {
+  try { return await run('adminDecidePayment', { no: x.no, decision: 'confirmed', ...more }, busyText); } catch (e) {
+    const m = String(e.message).match(/^(.*) Correct the amount, or say why it is right/);
+    if (!m || more.amountWhy) throw e;
+    const amountWhy = await askAmount(x, m[1]); if (!amountWhy) throw e;
+    return run('adminDecidePayment', { no: x.no, decision: 'confirmed', ...more, amountWhy }, busyText);
+  }
 }
 /** The owner takes a payment over from another admin, with a reason (logged on the server). */
 export async function takeOver(i) {

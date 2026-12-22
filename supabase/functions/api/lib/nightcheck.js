@@ -25,6 +25,7 @@ import { isCash, bankLineNos } from './banked.js';
 import { ROBOT_LINE_REASONS } from './robotlines.js';
 import { useBackOf } from './advance.js';
 import { outState } from './moneyout.js';
+import { lineRest, probableLine } from './bankexplain.js';
 
 const c2 = ledger.cents;
 /** The most numbers kept for one check (the count says how many there are in all). */
@@ -172,6 +173,13 @@ export const CHECKS = [
       const note = `Statement ${s.from} to ${s.to}.${out && out.total ? ` Money out in the bank: ${out.total} saved, ${out.booked} booked, ${out.payout} paid to families, ${out.other} other money already recorded, ${out.open.length} not in the ledger yet.` : ''}`
         + `${out && out.groups.length ? ` Already in the ledger as one entry each: ${out.groups.map((g) => `${g.no} ${R(g.amount)} (${g.lines} bank lines)`).join(', ')}.` : ''}`;
       const items = Math.abs(gap) > STATEMENT_GAP ? [`${s.from} to ${s.to}: the bank went ${bank < 0 ? 'down' : 'up'} ${R(Math.abs(bank))}, the ledger ${net < 0 ? 'down' : 'up'} ${R(Math.abs(net))}: ${R(Math.abs(gap))} apart`] : [];
+      // 2.48.0: what is already known about the difference, so nobody looks for it twice.
+      if (items.length && d.statementLines && d.payments && d.members) {
+        const here = d.statementLines.filter((l) => l && l.d >= s.from && l.d <= s.to), left = [...lineRest({ lines: here, payments: d.payments, members: d.members }).spare.values()];
+        const more = c2(left.reduce((t, v) => t + v, 0)), un = notSeenInBank(d, Date.now()).payments.filter((p) => p.paidOn >= s.from && p.paidOn <= s.to), unTotal = c2(un.reduce((t, p) => t + c2(p.amount), 0));
+        if (left.length) items.push(`Known: ${left.length} bank ${left.length === 1 ? 'line has' : 'lines have'} ${R(more)} more than the payments and credit recorded from ${left.length === 1 ? 'it' : 'them'} (mostly R5 extra on a deposit)`);
+        if (un.length) items.push(`Known: ${un.length} confirmed ${un.length === 1 ? 'payment' : 'payments'} (${R(unTotal)}) not seen in the bank yet`);
+      }
       if (items.length && out && out.open.length) items.push(`${out.open.length} money-out bank ${out.open.length === 1 ? 'line' : 'lines'} (${R(openTotal)}) not in the ledger yet: Fix the money, Money out`);
       return { items, note };
     },
@@ -181,7 +189,12 @@ export const CHECKS = [
     run: (d, now) => {
       const r = notSeenInBank(d, now);
       if (r.none) return { items: [], note: 'No bank statement saved yet.' };
-      return r.payments.map((p) => `${p.no} ${R(p.amount)} paid ${p.paidOn}: confirmed but not seen in the bank`);
+      // 2.48.0: the ones whose money is probably on a line already saved are named with that line, first.
+      const spare = d.members ? lineRest({ lines: d.statementLines, payments: d.payments, members: d.members }).spare : new Map();
+      const rows = r.payments.map((p) => ({ p, at: probableLine(p, { lines: d.statementLines, payments: d.payments, spare }) }));
+      const n = rows.filter((x) => x.at).length;
+      return { items: [...rows.filter((x) => x.at), ...rows.filter((x) => !x.at)].map(({ p, at }) => `${p.no} ${R(p.amount)} paid ${p.paidOn}: ${at ? at.why : 'confirmed but not seen in the bank'}`),
+        note: n ? `${n} of ${rows.length} ${n === 1 ? 'is' : 'are'} probably on a bank line already saved.` : '' };
     },
   },
   {

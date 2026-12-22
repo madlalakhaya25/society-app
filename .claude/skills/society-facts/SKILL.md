@@ -24,7 +24,8 @@ Check the source when it matters: the app's code (`supabase/functions/api/lib/`)
   file) for what has come in so far. At most 3 payments for a death: two early parts (each at least R2,000, nothing kept back since
   2.20.1) and the final part when collection ends (R15,000 reached, 7 days after the contribution opened, or a full admin closed it).
   **R500 is held back** from the final part (all of it when R500 or less is left) and paid to the family as one last payment once no
-  payment for that contribution was undone or rejected for 7 days after collection ended: R500 less anything undone, never negative
+  payment for that contribution was undone or rejected for 7 days after collection ended. Since 2.48.0 that last payment is everything
+  collected up to R15,000 less what was already paid (so money members paid late goes to the family too), never negative
   (2.20.1; before, R300 was kept back on each early part). That release goes through the same steps, is not one of the 3 payments
   and has no minimum. Never promise the R500 to a family: it depends on no payment being undone. Never more
   than R15,000 in all, never more than what was collected and confirmed, no top-up from the fund, no part paid to an undertaker.

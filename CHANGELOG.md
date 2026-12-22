@@ -2,6 +2,25 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.48.0] - 2026-12-22
+
+**Money fixes** (the owner, 22 December 2026: wrong amounts were confirmed, and money that was paid did not look balanced).
+
+### Added
+- **The amount is checked before a payment is confirmed.** When the slip or the bank line shows another amount, the app says so. The admin corrects the amount, or says why it is right (kept in the log). "Confirm the N on the statement" leaves these out.
+- **Credit added by hand before members could pay ahead** is put together with its bank line again: a R150 line that was recorded as a R75 payment and R75 of credit counts as seen in the bank, also for the limit on what a family can be paid.
+- **The nightly check says more.** A confirmed payment not seen in the bank is listed with the bank line that probably holds its money, and the difference between the books and the bank says how much of it is already known. Nothing is changed by itself.
+
+### Fixed
+- **One bank line can no longer prove more money than it holds.** A line tied to payments worth more than the bank shows is not saved and is listed. A payment that came in on two lines still works.
+- **A bank line is free again** when its payment was rejected or undone, so the right member's payment can be recorded from it. Not when it was the same money as another payment: then the line is that payment's.
+- **The last payment to a family** is everything left up to R15,000. Before, it was at most the R500 held back, and money that members paid late stayed in the fund.
+
+### Removed
+- **"Closed payment: undo to credit"**: it made credit with no money behind it. "Undo & re-open for correction" does the job: correct the amount, and the admin who approved it confirms the payment again.
+
+No member-facing text changed, so there are no new translations.
+
 ## [2.47.0] - 2026-12-22
 
 **Simpler admin screens** (the owner, 22 December 2026: contributions showed in two places, Fix the money was too long and unclear, and approvals felt far away).

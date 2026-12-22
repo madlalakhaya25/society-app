@@ -107,6 +107,7 @@ test('closed payment undo: verified earlier parts, second-admin approval, and re
   };
   docs[`${S}/ledger/pay-P-0765`] = { id: 'pay-P-0765', dir: 'in', kind: 'payment', amount: 75, parts: { contrib: 75 }, ref: 'P-0765' };
 
+  await assert.rejects(adminUndoClosedPayment(as(OWNER, { no: 'P-0765', reason: 'Undo to credit' })), /Undoing to credit was removed/);
   const preview = await adminUndoClosedPayment(as(OWNER, { no: 'P-0765', reopen: true, dryRun: true }));
   assert.deepStrictEqual(preview.dry.needsParts, [{ id: 'L-0003', full: 75 }, { id: 'L-0004', full: 75 }]);
   const partBefore = { 'L-0003': 25, 'L-0004': 50 };

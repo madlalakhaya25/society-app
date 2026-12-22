@@ -28,8 +28,7 @@ export function superHtml(m, pays) {
     <label for="su-to">Move its bank statement line to payment</label><input id="su-to" autocomplete="off" placeholder="e.g. P-0123"><button class="btn alt" type="button" id="su-move">Move the bank line</button>
     <button class="btn alt" type="button" id="su-reopen">Re-open: back to To do</button>
     <button class="btn bad" type="button" id="su-undo">Undo this confirmed payment</button>
-    <p class="muted">If it paid a closed contribution, choose whether to return its share to credit or re-open it for correction.</p>
-    <button class="btn bad" type="button" id="su-undo-closed">Closed payment: undo to credit</button>
+    <p class="muted">If it paid a closed contribution, or the amount is wrong, re-open it for correction instead. You then set the right amount in To do, and the admin who approved this confirms it.</p>
     <button class="btn alt" type="button" id="su-reopen-closed">Undo &amp; re-open for correction</button>
     <p class="muted">Restore: only for a payment undone by mistake as the same money as another. The bank line or the slip must show both amounts. If the app cannot see that, tick the box and write the slip's amount in Why.</p>
     <label class="check"><input type="checkbox" id="su-full"><span>The slip shows the full amount</span></label>
@@ -99,7 +98,7 @@ export function superWire(bp, pays, again, m = null) {
   const why = () => $('su-r').value.trim();
   const need = () => { if (why().length >= 3) return true; toast('Say why (it is kept in the log).'); $('su-r').focus(); return false; };
   const done = (msg) => (r) => { if (!sentToSecond(r)) toast(msg); again(); };
-  const paint = () => { const p = sel(); $('su-d').value = p.paidOn || ''; $('su-reopen').disabled = !['rejected', 'undone'].includes(p.status) || !!p.undonePair; $('su-undo').disabled = p.status !== 'confirmed'; $('su-undo-closed').disabled = p.status !== 'confirmed'; $('su-reopen-closed').disabled = p.status !== 'confirmed';
+  const paint = () => { const p = sel(); $('su-d').value = p.paidOn || ''; $('su-reopen').disabled = !['rejected', 'undone'].includes(p.status) || !!p.undonePair; $('su-undo').disabled = p.status !== 'confirmed'; $('su-reopen-closed').disabled = p.status !== 'confirmed';
     const can = p.status === 'undone' && !!p.undonePair && !p.restored; $('su-restore').disabled = !can; $('su-full').disabled = !can; };
   $('su-p').onchange = paint; paint();
   $('su-d').max = new Date(Date.now() + 2 * 36e5).toISOString().slice(0, 10);
@@ -133,23 +132,6 @@ export function superWire(bp, pays, again, m = null) {
     run('adminUndoPayment', { no, reason: got.reason, file, ...(got.again ? { again: true } : {}) }, 'Undoing…')
       .then((res) => { if (sentToSecond(res)) return again(); toast(`${undoneWhere(no, res)}${(res.owes || []).length ? ` · ${r.bp} owes ${res.owes.join(', ')} again` : ''}`, 'ok'); again(); }, (e) => toast(e.message, 'err'));
   };
-  $('su-undo-closed').onclick = async () => {
-    if (!need()) return;
-    const no = sel().no;
-    let r;
-    try { r = await run('adminUndoClosedPayment', { no, dryRun: true }, 'Checking…'); } catch (e) { return toast(e.message, 'err'); }
-    const d = r.dry || {};
-    const closed = (d.closed || []).join(', ') || 'closed contributions';
-    const reason = await askText(`Undo ${no} to credit?`, {
-      label: `${R(d.amount)} leaves the money record. ${closed} is owed again; R${d.returned || 0} is returned to credit (credit becomes ${R(d.credit || 0)}). Why? (kept in the log)`,
-      value: why(),
-      ok: 'Send for approval',
-      danger: true,
-    });
-    if (reason == null) return;
-    run('adminUndoClosedPayment', { no, reason }, 'Sending…')
-      .then((res) => { if (!sentToSecond(res)) toast(`${no} undone`, 'ok'); again(); }, (e) => toast(e.message, 'err'));
-  };
   $('su-reopen-closed').onclick = async () => {
     if (!need()) return;
     const no = sel().no;
@@ -167,9 +149,9 @@ export function superWire(bp, pays, again, m = null) {
     }
     if (d.error) return toast(d.error, 'err');
     const closed = (d.closed || []).join(', ') || 'closed contributions';
-    const prior = Object.entries(d.before || {}).map(([id, amount]) => `${id} R${R(amount)}`).join(', ');
+    const prior = Object.entries(d.before || {}).map(([id, amount]) => `${id} ${R(amount)}`).join(', ');
     const reason = await askText(`Undo and re-open ${no}?`, {
-      label: `${R(d.amount)} is removed from the money record. ${closed} is owed again; R${d.returned || 0} returns to credit (credit becomes ${R(d.credit || 0)}). Earlier amounts used: ${prior || 'none'}. It will return to Payments to check so the amount can be corrected from the slip; a different admin must confirm it. Why? (kept in the log)`,
+      label: `${R(d.amount)} is removed from the money record. ${closed} is owed again (credit becomes ${R(d.credit || 0)}). Earlier amounts used: ${prior || 'none'}. It will return to Payments to check so the amount can be corrected from the slip; you correct it, and the admin who approves this confirms it. Why? (kept in the log)`,
       value: why(),
       ok: 'Send for approval',
       danger: true,

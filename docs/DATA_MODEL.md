@@ -20,7 +20,7 @@ societies/{sid}                      Society profile and settings (name, cap, fe
   requests/{requestNo}               Support requests (claims): certNo, idPep (2.29.0; idHash on requests approved before)/idLast4, firstApproval { by, email, at, reason, warns, ... } while a second admin must approve (any ✗; 2.7.0), approvedBy, secondApprovalBy, payout
                                      (the one waiting payment: version, part, final, release, held, keep, ask, accountChange, callCheck; 2.20.0), parts
                                      [{ n, final, release, amount, keep, account, bankRef, approvals, proof, paidBy, paidAt, ... }] and paidSoFar (paid
-                                     in parts, 2.20.0), heldBack { amount, from, at, finalPart, cap, released { amount, part, at, by } } (2.20.1: R500
+                                     in parts, 2.20.0), heldBack { amount, from, at, finalPart, cap, released { amount, part, at, by } } (2.20.1: R500; 2.48.0: the last part is everything collected up to R15,000 less what was paid
                                      held back from the final part, from when collection ended, until released as one last part; the request stays
                                      approved until then; also on calls/{callId}),
                                      payoutVersion, partsStop { stopped, ask, last, history }, finishAsk, bankLetter { file, hash, at, by, changedAt,
@@ -68,7 +68,8 @@ societies/{sid}                      Society profile and settings (name, cap, fe
                                      2.38.0: a "Used for L-…" line added by the one-time repair (usedline.js) also has repair
                                      ('credit-used-line-2.38.0'), repairedBy (who asked), approvedBy, repairedAt, approx? (dated when the
                                      contribution opened) and no balance; the same fields are on its copy in members/{bp}.creditLog
-  deposits/{id}                      Bank lines: unlinked deposits ({ id, date, desc, amount, status: open | assigned | set aside, ... }) and,
+  deposits/{id}                      (2.48.0: before [payment numbers] when its first payment was rejected or undone and it was recorded again; sameAs: the
+                                     payment it is the same money as, so the line is not free) Bank lines: unlinked deposits ({ id, date, desc, amount, status: open | assigned | set aside, ... }) and,
                                      since 2.30.0 created in the same transaction as the payment, each statement line recorded as a payment
                                      (id: line + hash of its date and amounts; payNo), so one bank line is one payment. 2.37.0: alsoPays [payNo]
                                      (a payment restored after it was undone as a copy of payNo: one R150 line, two R75 payments; the money
@@ -76,7 +77,7 @@ societies/{sid}                      Society profile and settings (name, cap, fe
                                      get the restored payment added to payNos, with the same tied list
   fixes/{F-0001}                     2.31.0: a risky fix asked by one admin, waiting for a different full admin (fixes.js, To do > Second
                                      admin): { no, kind (undoPayment | undoCopies | closeRemove | memberLeft | paidDate | moveLine | fixProof |
-                                     waitFrom | askedDay | overBanked | restorePayment (2.37.0) | undoClosedPayment (2.43.0; 2.44.0: data { no, reason, reopen?, partBefore? }; verified earlier parts are saved and shown to the approver; reopen sends it to to-check without returning closed shares to credit) | usedLine (2.38.0, data.items [{ bp, id, amount }], bps) | holdChain (2.39.1, data.items ['BP-…|void or back|L-…|since ms'], bps) | bankRepair (2.40.0, data { items: the asked rows' keys 'id|move|L…|from|to|shared?' or 'id|undo|P-…|same as', left: OK rows over the 100 cap, before: ms (rows suggested later are left out), reason }, bps) | bookOut (2.41.0, key 'all', data { items: the asked bookings' keys 'id|kind|amount|L…:part,…', left, before, reason }, bps: the BP numbers of the families whose payout fee is booked)), label, data (what to do once approved), key (one waiting fix per thing),
+                                     waitFrom | askedDay | overBanked | restorePayment (2.37.0) | undoClosedPayment (2.43.0; 2.44.0: data { no, reason, reopen?, partBefore? }; verified earlier parts are saved and shown to the approver; 2.48.0: always reopen, to-check without returning closed shares to credit) | usedLine (2.38.0, data.items [{ bp, id, amount }], bps) | holdChain (2.39.1, data.items ['BP-…|void or back|L-…|since ms'], bps) | bankRepair (2.40.0, data { items: the asked rows' keys 'id|move|L…|from|to|shared?' or 'id|undo|P-…|same as', left: OK rows over the 100 cap, before: ms (rows suggested later are left out), reason }, bps) | bookOut (2.41.0, key 'all', data { items: the asked bookings' keys 'id|kind|amount|L…:part,…', left, before, reason }, bps: the BP numbers of the families whose payout fee is booked)), label, data (what to do once approved), key (one waiting fix per thing),
                                      summary (record numbers only), reason, bp?, bps?, status: to-check | running | done | rejected, askedBy,
                                      askedByEmail, askedSuper, askedBp?, at, decidedBy, decidedByEmail, decidedAt, note, result, lastTry { by, at, error } (it
                                      could not be done when approved; still to-check) }. The asker never approves; a fix older than 7 days cannot
@@ -255,7 +256,8 @@ git. With no hash set, robot access is off. The local test stack (only) accepts 
   it and a different admin must.
 - Money check (2.6.1): it may mark payments as seen on a statement (`adminMarkSeen`: `seenOnStatement` gets `robot: true`; a
   payment already marked is left as it is) and save statement lines as dealt with (`adminSettleLines`: `statementLines/{key}` gets
-  `robot: true`; a key already saved is skipped). Notes only. It can never take a line back off (`undo`). To do's "Confirm the N
+  `robot: true`; a key already saved is skipped; 2.48.0: a line tied to payments worth more than the linked lines hold is not saved and comes
+  back in `over`, and only a person may save it, with `rest`: where the rest came in). Notes only. It can never take a line back off (`undo`). To do's "Confirm the N
   on the statement" leaves out payments with `seenOnStatement.robot`, so a person opens each of those.
 - Payer register (2.26.0, `adminpayers.js`): it may read the register (`adminPayers`) and suggest a link (`adminPayerSuggest`,
   saved in `payerLinks` as suggested). It never confirms or rejects a link, never changes the register and cannot run the backfill
