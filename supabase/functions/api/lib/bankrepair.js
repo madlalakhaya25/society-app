@@ -214,7 +214,7 @@ export function rowWords(r) {
   return `undo ${r.payNo}: the same money as ${r.sameAs}`;
 }
 
-/** One line for Needs a second admin and the log: payment numbers only, never a name. */
+/** One line for Needs your approval and the log: payment numbers only, never a name. */
 export function summaryOf(plan) {
   const moves = plan.ok.filter((r) => r.kind === 'move'), undos = plan.ok.filter((r) => r.kind === 'undo');
   const list = (rs, f) => `${rs.slice(0, 8).map(f).join(', ')}${rs.length > 8 ? ` and ${rs.length - 8} more` : ''}`;

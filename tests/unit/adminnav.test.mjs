@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert';
 import { readFileSync } from 'node:fs';
-import { moved, NAV_GROUP, todoRows, waitingCount, nextList, byMonth, findCounts, FIN_LISTS, todoTab, partsOf, toPayCount, TODO_ROWS, TWO_ADMIN_FIXES, needsSecond, tapTwice, OTHER_TASKS, isOther, mainRows, otherRows } from '../../web/admin/adminnav.js';
+import { moved, NAV_GROUP, todoRows, waitingCount, nextList, byMonth, findCounts, FIN_LISTS, todoTab, partsOf, toPayCount, TODO_ROWS, TWO_ADMIN_FIXES, needsSecond, tapTwice, OTHER_TASKS, isOther, mainRows, otherRows, waitingForOther } from '../../web/admin/adminnav.js';
 import * as fixes from '../../supabase/functions/api/lib/fixes.js';
 
 const FULL = { full: true, owner: false }, OWNER = { full: true, owner: true, super: true }, LIMITED = { full: false, owner: false };
@@ -50,7 +50,7 @@ test('limited admins are never sent to a money screen by an old link', () => {
 
 test('2.32.0: the old To do list names open their group at that part, so old links and Back keep working', () => {
   const at = (name) => moved('todo', FULL, name);
-  // 2.34.0: what one full admin confirms is in Confirm with one tap; only fixes and cellphone numbers stay in Needs a second admin.
+  // 2.34.0: what one full admin confirms is in Confirm with one tap; only fixes and cellphone numbers stay in Needs your approval.
   assert.deepStrictEqual(at('credits'), { v: 'todo', tab: 'confirm', at: 'credits' });
   assert.deepStrictEqual(at('cells'), { v: 'todo', tab: 'second', at: 'cells' });
   assert.deepStrictEqual(at('fixes'), { v: 'todo', tab: 'second', at: 'fixes' });
@@ -122,7 +122,7 @@ test('2.11.2: confirmed payments are not a "Not found in the bank" row (the bank
   assert.ok(rows.every((r) => r.key !== 'notseen' && !/found in the bank/i.test(r.label)), 'no Not found in the bank row');
   assert.ok(!FIN_LISTS.includes('notseen'));
   assert.deepStrictEqual(rows.map((r) => r.key), ['payments', 'approvals', 'requests', 'second', 'confirm', 'doubles', 'codes', 'remind'], '2.32.0: 15 rows became 8 groups (2.34.0: Confirm with one tap, no Check these)');
-  assert.deepStrictEqual(rows.map((r) => r.label), ['Payments to check', 'Family changes', 'Support requests', 'Needs a second admin', 'Confirm with one tap', 'Possible doubles', 'Sign-in links to send', 'Remind today']);
+  assert.deepStrictEqual(rows.map((r) => r.label), ['Payments to check', 'Family changes', 'Support requests', 'Needs your approval', 'Confirm with one tap', 'Possible doubles', 'Sign-in links to send', 'Remind today']);
 });
 
 test('2.32.0: a request on a name hold is in Support requests and in Phone the family, and is counted once', () => {
@@ -138,8 +138,8 @@ test('2.34.0: family payment proof is counted under Support requests (full admin
   assert.strictEqual(todoRows({ requests: [{ no: 'C-0002', status: 'pending' }] }, { alerts }, false).find((r) => r.key === 'requests').n, 1, 'limited admins: the alerts are for full admins');
 });
 
-test('2.29.0: Cellphone changes are for full admins (2.34.0: in Needs a second admin); a change I asked for myself is not mine to confirm', () => {
-  assert.ok(FIN_LISTS.includes('second'), 'limited admins never see it (2.34.0: in Needs a second admin)');
+test('2.29.0: Cellphone changes are for full admins (2.34.0: in Needs your approval); a change I asked for myself is not mine to confirm', () => {
+  assert.ok(FIN_LISTS.includes('second'), 'limited admins never see it (2.34.0: in Needs your approval)');
   const cells = [{ no: 'N-0001', askedByEmail: 'me@example.org' }, { no: 'N-0002', askedByEmail: 'other@example.org' }, { no: 'N-0003', askedByEmail: 'other@example.org', done: 'confirmed' }];
   const second = todoRows({ cells }, null, true, 'me@example.org').find((r) => r.key === 'second');
   assert.deepStrictEqual([second.n, second.parts.cells, second.sub], [1, 1, 'Cellphone changes 1']);
@@ -249,51 +249,56 @@ test('2.31.0: Second admin is a row for full admins; a fix I asked for myself, o
   assert.strictEqual(n('a@example.test'), 1, 'my own ask is for a different admin');
   assert.strictEqual(n('c@example.test'), 2);
   assert.ok(!todoRows({ fixes }, null, false, 'c@example.test').some((r) => r.key === 'second'), 'limited admins cannot approve fixes: no row');
-  // 2.35.0: Needs a second admin is in Other tasks: To do's next list does not go there; from Other tasks it does.
-  assert.strictEqual(nextList(todoRows({ fixes }, null, true, 'c@example.test'), 'requests'), '');
-  assert.strictEqual(nextList(todoRows({ fixes }, null, true, 'c@example.test'), 'confirm'), 'second');
+  // 2.47.0: it is one of To do's rows again, so the button at the end of a list can open it.
+  assert.strictEqual(nextList(todoRows({ fixes }, null, true, 'c@example.test'), 'requests'), 'second');
+  assert.strictEqual(nextList(todoRows({ fixes }, null, true, 'c@example.test'), 'confirm'), '');
+  // What I asked for myself, and is not decided yet, is counted apart.
+  assert.deepStrictEqual(['a@example.test', 'b@example.test', 'c@example.test', ''].map((me) => waitingForOther({ fixes, cells: [{ askedByEmail: 'b@example.test' }, { askedByEmail: 'b@example.test', done: 'confirmed' }] }, me)), [1, 2, 0, 0]);
+  assert.strictEqual(waitingForOther({ fixes: [{ kind: 'memberLeft', askedByEmail: 'a@example.test' }] }, 'a@example.test'), 0, 'one that needs only one admin is in Confirm with one tap');
 });
 
-test('2.35.0: Needs a second admin and Confirm with one tap are Other tasks: off To do and its count, on the More button', () => {
-  assert.deepStrictEqual([...OTHER_TASKS], ['second', 'confirm']);
-  assert.ok(isOther('second') && isOther('confirm') && !isOther('payments') && !isOther(''));
+test('2.47.0: Needs your approval is on To do; only Confirm with one tap is off it, on the More button', () => {
+  assert.deepStrictEqual([...OTHER_TASKS], ['confirm']);
+  assert.ok(isOther('confirm') && !isOther('second') && !isOther('payments') && !isOther(''));
   const fixes = [{ no: 'F-0001', kind: 'undoPayment', askedByEmail: 'b@example.test' }];
   const more = { payerLinks: [{ key: 'pl1' }], extra: [{ askedByEmail: 'a@example.test' }] };
   const rows = todoRows({ ...todo, fixes, cells: [{ no: 'N-0001', askedByEmail: 'b@example.test' }] }, { ...extra, more }, true, 'a@example.test');
-  assert.deepStrictEqual(mainRows(rows).map((r) => r.key), ['payments', 'approvals', 'requests', 'doubles', 'codes', 'remind']);
-  assert.deepStrictEqual(otherRows(rows).map((r) => [r.key, r.n]), [['second', 2], ['confirm', 2]]);
-  assert.strictEqual(waitingCount(mainRows(rows)), 10, 'To do counts the same as before for its own rows');
-  assert.strictEqual(waitingCount(otherRows(rows)), 4, 'the number on the More button');
+  assert.deepStrictEqual(mainRows(rows).map((r) => r.key), ['payments', 'approvals', 'requests', 'second', 'doubles', 'codes', 'remind']);
+  assert.deepStrictEqual(otherRows(rows).map((r) => [r.key, r.n]), [['confirm', 2]]);
+  assert.strictEqual(waitingCount(mainRows(rows)), 12, 'To do counts the two approvals too');
+  assert.strictEqual(waitingCount(otherRows(rows)), 2, 'the number on the More button');
   assert.strictEqual(waitingCount(rows), 14, 'nothing is lost: the two add up to every row');
-  // The "Next thing to do" card: payments first (the oldest is first in the list), then down To do's rows; never an Other task.
+  // The "Next thing to do" card: payments first (the oldest is first in the list), then down To do's rows.
   assert.strictEqual(nextList(rows), 'payments');
-  assert.strictEqual(nextList(todoRows({ fixes }, null, true, 'a@example.test')), '', 'only Other tasks waiting: To do is all done');
+  assert.strictEqual(nextList(todoRows({ fixes }, null, true, 'a@example.test')), 'second', 'only an approval waiting: it is the next thing to do');
   assert.strictEqual(nextList(rows, 'remind'), 'payments', 'To do wraps to its own top');
-  assert.strictEqual(nextList(rows, 'second'), 'confirm', 'Other tasks go to Other tasks');
-  assert.strictEqual(nextList(rows, 'confirm'), 'second');
-  // Old links to the two groups still open them (in To do's list view); the page is in More, for full admins only.
+  assert.strictEqual(nextList(rows, 'confirm'), '', 'Confirm with one tap has no next list: it goes back to More');
+  // Old links still open: the two groups, the old Other tasks page, and the tools that were at the end of Fix the money.
   assert.deepStrictEqual(moved('todo', FULL, 'second'), { v: 'todo', tab: 'second' });
   assert.deepStrictEqual(moved('todo', FULL, 'credits'), { v: 'todo', tab: 'confirm', at: 'credits' });
-  assert.deepStrictEqual(moved('othertasks', FULL), { v: 'othertasks' });
-  assert.deepStrictEqual(moved('othertasks', LIMITED), { v: 'more' }, 'limited admins never see either group');
-  assert.strictEqual(NAV_GROUP.othertasks, 'more', 'Other tasks lights the More button');
-  // Who may approve what is the same: my own ask stays out of Needs a second admin, and the two groups stay for full admins.
+  assert.deepStrictEqual(moved('othertasks', FULL), { v: 'todo', tab: 'confirm' });
+  assert.deepStrictEqual(moved('othertasks', LIMITED), { v: 'more' }, 'limited admins never see it');
+  assert.deepStrictEqual([OWNER, FULL, LIMITED].map((w) => moved('othertools', w).v), ['othertools', 'more', 'more'], 'Other tools is for super admins');
+  assert.strictEqual(NAV_GROUP.othertools, 'more');
+  // Who may approve what is the same: my own ask stays out of Needs your approval, and the two groups stay for full admins.
   assert.strictEqual(todoRows({ fixes }, null, true, 'b@example.test').find((r) => r.key === 'second').n, 0);
   assert.ok(FIN_LISTS.includes('second') && FIN_LISTS.includes('confirm'));
 });
 
-test('2.35.0: the admin site draws To do as one next card, Also waiting and Other tasks; the More button has its own count', () => {
+test('2.47.0: the admin site draws Needs your approval above the next card, what I asked for at the end, and one place to approve', () => {
   const read = (f) => readFileSync(new URL('../../web/admin/' + f, import.meta.url), 'utf8');
-  const todoJs = read('todo.js'), shell = read('shell.js'), app = read('app.js'), html = read('index.html');
+  const todoJs = read('todo.js'), shell = read('shell.js'), app = read('app.js'), html = read('index.html'), fix = read('fixmoney.js');
   assert.match(todoJs, /export const todoCount = \(\) => \(S\.me \? waitingCount\(mainRows\(rowsNow\(\)\)\) : 0\);/, 'the To do button and the tab title count To do only');
   assert.match(todoJs, /export const otherCount = \(\) => \(S\.me \? waitingCount\(otherRows\(rowsNow\(\)\)\) : 0\);/);
-  assert.match(todoJs, /<p class="nxk">Next thing to do<\/p>/);
+  assert.ok(todoJs.indexOf('appr && appr.n && appr !== r0') < todoJs.indexOf('    ${nextCard}\n'), 'above the card');
   assert.match(todoJs, /<h2 class="sec">Also waiting<\/h2>/);
-  assert.match(todoJs, /data-go="othertasks"><span class="tic"[^`]*Other tasks \(\$\{on\}\)/);
+  assert.match(todoJs, /Waiting for another admin \(\$\{asked\}\)/);
   assert.match(shell, /const o = \$\('nb-more'\), k = full\(\) \? otherCount\(\) : 0;/);
   assert.match(html, /data-go="more" data-nav="more">[\s\S]*?<b class="badge nb zero" id="nb-more">0<\/b><\/button>/);
-  assert.match(app, /\['Tasks', \[\['othertasks', 'Other tasks', 'fin'\], \['fixmoney', 'Fix the money', 'fin'\]\]\]/);
-  assert.match(app, /if \(v === 'othertasks'\) return otherTasksView\(\);/);
+  assert.match(app, /\['Tasks', \[\['othertasks', 'Confirm with one tap', 'fin'\], \['fixmoney', 'Fix the money', 'fin'\]\]\]/);
+  assert.match(app, /\['othertools', 'Other tools', 'super'\]/);
+  assert.doesNotMatch(fix, /adminFixDecide/, 'fixes are approved in To do, not in Fix the money');
+  assert.doesNotMatch(read('week.js'), /Open contributions|Boost planning/, 'contributions are only on Money');
 });
 
 test('2.35.0: the payment card keeps every action: Reject, Slide to confirm, and the Details with the two-admin fixes', () => {
@@ -309,7 +314,7 @@ test('2.35.0: the payment card keeps every action: Reject, Slide to confirm, and
   assert.doesNotMatch(items, /Not received|Ask a question/, 'the mockup\'s placeholder buttons are not added');
 });
 
-test('2.34.0: Needs a second admin keeps risky undo and repair kinds; what was asked before 2.34.0 that now needs one admin is for everyone, the asker too', () => {
+test('2.34.0: Needs your approval keeps risky undo and repair kinds; what was asked before 2.34.0 that now needs one admin is for everyone, the asker too', () => {
   // The same list on the admin site and on the server.
   assert.deepStrictEqual([...TWO_ADMIN_FIXES], [...fixes.TWO_ADMIN_FIXES]);
   assert.deepStrictEqual([...TWO_ADMIN_FIXES].sort(), ['askedDay', 'bankRepair', 'bookOut', 'holdChain', 'moveLine', 'overBanked', 'restorePayment', 'undoClosedPayment', 'undoPayment', 'usedLine', 'waitFrom']);
@@ -326,7 +331,7 @@ test('2.34.0: Needs a second admin keeps risky undo and repair kinds; what was a
   const credits = [{ no: 'K-0001', recordedByEmail: 'me@example.test' }, { no: 'K-0002', recordedByEmail: 'b@example.test' }];
   const cells = [{ no: 'N-0001', askedByEmail: 'me@example.test' }, { no: 'N-0002', askedByEmail: 'b@example.test' }];
   const rows = todoRows({ fixes: all, credits, cells }, null, true, 'me@example.test'), r = (k) => rows.find((x) => x.key === k);
-  assert.deepStrictEqual([r('second').label, r('second').parts], ['Needs a second admin', { fixes: 1, cells: 1 }], 'the two-admin ones I did not ask');
+  assert.deepStrictEqual([r('second').label, r('second').parts], ['Needs your approval', { fixes: 1, cells: 1 }], 'the two-admin ones I did not ask');
   assert.deepStrictEqual(r('confirm').parts, { payerlinks: 0, oldfixes: 2, credits: 2, extra: 0 }, 'the old one-admin ones, mine included; a done one is not counted');
   assert.strictEqual(r('confirm').n, 4);
   // Hidden when empty, as before.

@@ -153,7 +153,7 @@ registerFix('undoPayment', { label: 'Undo a confirmed payment', run: (sid, admin
 
 /**
  * 2.31.0 (the owner's decision of 19 Dec 2026): undoing a confirmed payment needs a second full admin. Everything the undo checks is
- * checked now (undoDry), the screenshot is saved, and the undo waits in More > Other tasks > Needs a second admin (fixes.js); a different full admin
+ * checked now (undoDry), the screenshot is saved, and the undo waits in To do > Needs your approval (fixes.js); a different full admin
  * approves it and only then is it made (undoPayment, checked again). Returns askFix's answer with what the undo would change (dry).
  */
 async function askUndo(sid, admin, society, { no, reason, pair, file, again } = {}) {
@@ -165,7 +165,7 @@ async function askUndo(sid, admin, society, { no, reason, pair, file, again } = 
   const other = /^P-\d{4,6}$/.test(String(pair || '')) && pair !== no ? pair : '';
   if (again === true && other) fail(`This was undone as a double of ${other}; record a new payment instead.`);
   const busy = await waitingFixFor(sid, no);
-  if (busy) fail(`Undoing ${no} is already waiting for a second admin (More, Other tasks, Needs a second admin, ${busy}).`);
+  if (busy) fail(`Undoing ${no} is already waiting for a second admin (To do, Needs your approval, ${busy}).`);
   let proof = '';
   if (file && file.data) {
     const f = takeFile(file, MAX_PAY_BYTES, 'The file is too large (3 MB at most). Please use a screenshot.');
@@ -303,7 +303,7 @@ export const adminUndoRobotCopies = onCall(async (req) => {
   if (!can.length) return { ...dry, waiting: false };
   for (const r of can) {
     const busy = await waitingFixFor(sid, r.no);
-    if (busy) fail(`Undoing ${r.no} is already waiting in More, Other tasks (${busy}). Untick it and press again, or deal with ${busy} first.`);
+    if (busy) fail(`Undoing ${r.no} is already waiting in More, Confirm with one tap (${busy}). Untick it and press again, or deal with ${busy} first.`);
   }
   return undoCopies(sid, admin, society, list);
 });

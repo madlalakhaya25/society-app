@@ -524,7 +524,7 @@ details.acc.req>.card,details.acc.payf>.card{margin:0;border:0;box-shadow:none;b
 details.acc.req>.card>h2:first-child{display:none}
 .fold-t{display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:0}.fold-t>h2{margin:0}
 /* 2.35.0, To do layout A (the owner's choice of 19 Dec 2026): one "Next thing to do" card, a short "Also waiting" list under it, and
-   one "Other tasks" row (Needs a second admin and Confirm with one tap, in More). */
+   one Confirm with one tap row (also in More); 2.47.0: Needs your approval above the card. */
 .nextup{margin-top:var(--s3);border:2px solid var(--gold2)}
 .nextup .nxk{margin:0;font-size:var(--fs-small);font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--goldtext)}
 .nextup h2{margin:4px 0 0;font-size:var(--fs-h1);line-height:1.2;color:var(--navy)}
@@ -574,3 +574,14 @@ ul.phl small{color:var(--muted);font-size:var(--fs-small)}
 .phist .phrobot:empty{display:none}
 .phist .phrobot{margin:0 0 var(--s3)}
 .phist .phrobot .robotask{margin:0;width:auto;padding-inline:var(--s4)}
+/* 2.47.0: Fix the money, one line per problem (fixmoney.js); a tap opens what is wrong, what to do and what happens. */
+.fmlist{display:grid;gap:var(--s2);margin-top:var(--s3)}
+details.acc.fmrow{margin:0;background:var(--card);border:1px solid var(--card-line);border-radius:var(--r-m);box-shadow:var(--shadow)}
+details.acc.fmrow>summary{min-height:60px;padding:var(--s3) var(--s4);gap:var(--s3);border-radius:var(--r-m)}
+details.acc.fmrow[open]>summary{border-bottom:1px solid var(--line);border-radius:var(--r-m) var(--r-m) 0 0}
+.fmrow .fmn{flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--soft);color:var(--soft-ink);font-size:var(--fs-small);font-weight:800}
+.fmrow .fmt{flex:1;min-width:0;font-weight:700;overflow-wrap:anywhere}
+.fmbody{padding:0 var(--s4) var(--s4)}
+.fmbody h3{margin:var(--s4) 0 var(--s1)}
+.fmbody p{margin:0 0 var(--s2)}
+.fmbody .fmres{margin-top:var(--s4)}

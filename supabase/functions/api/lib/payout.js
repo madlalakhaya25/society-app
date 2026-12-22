@@ -604,7 +604,7 @@ async function bankedNow(sid, r) {
 
 /**
  * Ask to pay a family's final part (or the release) although it is more than the money seen in the bank: a different full admin
- * must approve it, with the reason (fixes.js, More > Other tasks > Needs a second admin). The approval holds only for this version of the payout (filling
+ * must approve it, with the reason (fixes.js, To do > Needs your approval). The approval holds only for this version of the payout (filling
  * it in again needs a new one). Nothing else changes: 2 approvers still approve it, and a different admin pays it.
  */
 export const adminPayoutBankedAsk = onCall(async (req) => {

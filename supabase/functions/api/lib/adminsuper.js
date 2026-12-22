@@ -11,10 +11,10 @@
 // confirms a payment they recorded or re-opened, super admins included (adminDecidePayment). Payout rules are unchanged.
 // 2.31.0: correcting a paid date, moving a bank line, adding or replacing a proof, fixing the day a person was asked for and changing
 // the start of the waiting period are asked by the super admin and made only when a different full admin approves them (fixes.js,
-// More > Other tasks > Needs a second admin). A corrected paid date is a new ledger entry (a correction); the payment's own entry is never edited.
+// To do > Needs your approval). A corrected paid date is a new ledger entry (a correction); the payment's own entry is never edited.
 // 2.34.0 (the owner's trim of 19 December 2026): correcting a paid date and adding or replacing a proof are made at once by the super
 // admin, with the reason, as before 2.31.0. Moving a bank line, the day a person was asked for and the start of the waiting period
-// still wait for a different full admin (More > Other tasks > Needs a second admin).
+// still wait for a different full admin (To do > Needs your approval).
 import * as codes from './codes.js';
 import * as rules from './rules.js';
 import * as ledger from './ledger.js';
@@ -300,7 +300,7 @@ export async function markOpenRequests(sid, waitFrom) {
  * than the day the person was added (waiting.countedDay), and a day before the start of the waiting period means no wait. The day is
  * never after the day the person was added and never before the member joined. The old values are kept on the person (askedWas)
  * and the log has before and after. Works for anyone already on a list. Open support requests are checked again at once.
- * 2.31.0: made when a different full admin approves it (fixes.js, More > Other tasks > Needs a second admin).
+ * 2.31.0: made when a different full admin approves it (fixes.js, To do > Needs your approval).
  */
 export const adminFixAsked = onCall(async (req) => {
   const { sid, bp, personId, askedOn, askedHow, note, file } = req.data || {};

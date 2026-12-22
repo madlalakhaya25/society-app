@@ -5,7 +5,7 @@
 //   adminBankRepair         super admins: check every open row again now (dryRun: OK, by hand, gone) or ask for the OK rows with one
 //                           reason: one F-… fix of kind bankRepair, for a different full admin (fixes.js, TWO_ADMIN_FIXES).
 //   adminBankRepairDrop     a full admin (a person, never the robot): drop an open row, with why.
-// Once a different full admin approves it in More > Other tasks > Needs a second admin, the plan is worked out again; when its OK
+// Once a different full admin approves it in To do > Needs your approval, the plan is worked out again; when its OK
 // rows are not exactly what was asked, nothing changes. Then each row is made in its own transaction: a move changes that one
 // statementLines doc (payNos, bp, and its moved history, as adminMoveBankLine does); an undo is the normal undo (admindoubles.js
 // undoPayment), so credit, contributions, holds and the ledger are handled as for Undo on one payment. One log line per row, one

@@ -52,7 +52,7 @@ export function askBlock({ member, call, days, reason, society = {}, now = Date.
   if (!Number.isInteger(days) || days < 1 || days > set.maxDays) return `Choose 1 to ${set.maxDays} extra ${set.maxDays === 1 ? 'day' : 'days'}.`;
   if (String(reason || '').replace(/[^A-Za-z]/g, '').length < REASON_MIN) return 'Write the reason (a few words).';
   if (before && before.status === 'given') return `${member.bp} already had extra time on ${call.id}. It is once per contribution.`;
-  if (before && before.status === 'asked') return `Extra time for ${member.bp} on ${call.id} was already asked and is waiting in More, Other tasks. Any full admin can give it there.`;
+  if (before && before.status === 'asked') return `Extra time for ${member.bp} on ${call.id} was already asked and is waiting in More, Confirm with one tap. Any full admin can give it there.`;
   if (member.extra && member.extra[call.id]) return `${member.bp} already had extra time on ${call.id}. It is once per contribution.`;
   return '';
 }

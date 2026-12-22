@@ -1,96 +1,75 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // 2.41.0, Fix the money (More > Tasks; was Repair tools, whose old name still opens it). The owner, 21 December 2026: the repair
-// section "needs to be architected properly into a cool, simple and easy to understand section". One page for full admins that
-// shows only what is wrong now, grouped by what an admin sees (bank lines, payments, credit, support holds, money out): the failed
-// nightly money checks, each fix with something to do (a count and one line), and the fixes waiting for a second admin, which can be
-// approved here as in Needs a second admin. Fixes with nothing to do are folded into All clear. Every fix has the same three steps:
-// Check (nothing is saved), Send for approval with why, and a different full admin approves; only a super admin checks and sends
-// (the server checks again, lib/adminfixmoney.js and each fix's own call). The one-off tools are under Other tools (#t-adv). The
-// words are in fixtext.js (tested).
+// section "needs to be architected properly into a cool, simple and easy to understand section". 2.47.0 (the owner: "too long and
+// unclear"): a short list, one line per problem (a failed nightly money check, or a fix with something to do); tap one to see what
+// is wrong, what to do and what happens. Every fix has the same three steps: Check (nothing is saved), Send for approval with why,
+// and a different full admin approves, in To do > Needs your approval (not here any more, so there is one place to approve). Only a
+// super admin checks and sends (the server checks again, lib/adminfixmoney.js and each fix's own call). The one-off tools are a page
+// of their own, Other tools (otherToolsView, More > Super admin). The words are in fixtext.js (tested).
 import { esc, fmtWhen } from './format.js';
 import { S, $, superAdmin } from './state.js';
-import { view, backMore, loading, run, toast, twoStep, sentToSecond, kv } from './shell.js';
+import { view, backMore, loading, run, toast, twoStep, sentToSecond } from './shell.js';
 import { icon } from './ui.js';
 import { recountText } from './robotread.js';
 import { WHAT_TO_DO } from './nightcheck.js';
 import { runCheckBtn } from './usedline.js';
-import { askText, fixDoneNote } from './todoitems.js';
-import { TOOLS, DROP, PLACEHOLDER, ABOUT, checkText, hintRows, checkLine, groupsOf } from './fixtext.js';
+import { askText } from './todoitems.js';
+import { TOOLS, DROP, PLACEHOLDER, ABOUT, CHECK_ROW, checkText, hintRows, problemRows, toFix, fineCount } from './fixtext.js';
 
 const tool = (id) => TOOLS.find((t) => t[0] === id);
 
 export function fixMoneyView() {
-  view(`<section>${backMore()}<h1>Fix the money</h1>
-    <p class="muted">What is wrong with the money now, and how to put it right. Every fix is the same: <b>Check</b> (nothing is saved), <b>Send for approval</b> with why, then a <b>different full admin approves</b>. Nothing changes before that.</p>
-    <div id="fm">${loading()}</div>${otherTools()}</section>`);
+  view(`<section>${backMore()}<h1>Fix the money</h1><div id="fm">${loading()}</div></section>`);
   S.cur = 'fixmoney';
-  wireOther();
   load();
 }
 
-async function load() {
+async function load(openKey = '') {
   const box = $('fm'); if (!box) return;
   let o;
   try { o = await run('adminFixMoney', {}, false); } catch (e) { box.innerHTML = `<p class="msg err">${esc(e.message)}</p>`; return; }
-  if ($('fm')) paint(o || {});
+  if ($('fm')) paint(o || {}, openKey);
 }
 
-/** The page: the money check line, then each group with something in it, then All clear. */
-function paint(o) {
-  // 2.42.1: clearNotes, lines also clear (bank lines already in the ledger as one other money entry), shown under the titles.
-  const groups = groupsOf(o), clear = [...(o.clear || []), ...(o.clearNotes || [])];
-  const note = S.fmNote ? `<div class="card"><p class="msg ok">${esc(S.fmNote)}</p>${runCheckBtn()}</div>` : '';
-  S.fmNote = '';
-  const head = `<div class="card"><p>${esc(checkLine(o.check))}${o.check && o.check.at ? ` <span class="muted">Last run ${esc(fmtWhen(o.check.at))}.</span>` : ''}</p><button class="btn alt" type="button" data-go="nightcheck">Open the money check</button></div>`;
-  const notSuper = o.super === false ? '<p class="muted">Only a super admin can check and send these fixes. You can approve the ones waiting for a second admin.</p>' : '';
-  const body = groups.length ? groups.map((g) => `<h2 class="sec">${esc(g.title)}</h2>${g.waiting.map(waitCard).join('')}${g.checks.map(checkCard).join('')}${g.tools.map(toolCard).join('')}`).join('')
-    : `<div class="card"><p class="msg ok">Nothing to fix now.</p></div>`;
-  const allClear = clear.length ? `<details class="card fold"><summary><h2>All clear <span class="chip ok">${clear.length}</span></h2></summary>${clear.map((t) => `<p>${icon('check')}${esc(t)}</p>`).join('')}</details>` : '';
-  $('fm').innerHTML = note + head + notSuper + body + allClear;
-  S.fmWaiting = o.waiting || [];
-  wire();
+/**
+ * The page (2.47.0, the owner: "too long and unclear"): how many things to fix, one numbered line for each (tap to open it), what
+ * waits for approval as one line to To do > Needs your approval, then the checks that are fine, closed.
+ */
+function paint(o, openKey) {
+  // 2.42.1: clearNotes, lines also clear (bank lines already in the ledger as one other money entry), shown with the fine checks.
+  const rows = problemRows(o), fine = fineCount(o), waiting = o.waiting || [], forMe = waiting.filter((w) => !w.mine).length, c = o.check;
+  const when = c && c.at ? `Checked ${fmtWhen(c.at)}` : 'The nightly check has not run yet';
+  $('fm').innerHTML = `<p class="muted lead0"><b>${esc(toFix(rows.length))}</b> · ${esc(when)}</p>
+    ${rows.length ? `<div class="fmlist">${rows.map((r, i) => rowHtml(r, i, r.key === openKey)).join('')}</div>` : ''}
+    ${waiting.length ? `<button type="button" class="othert" data-go="todo" data-tab="second"><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-check"/></svg></span><span class="tl">${forMe ? `Needs your approval (${forMe})` : `Waiting for another admin (${waiting.length})`}<small>Fixes already sent, in To do</small></span><svg class="i chev" aria-hidden="true"><use href="#i-chev"/></svg></button>` : ''}
+    ${fine ? `<details class="acc grp" id="fm-fine"><summary><span>${icon('check')} ${fine} ${fine === 1 ? 'check is' : 'checks are'} fine</span></summary>${[...(o.clear || []), ...(o.clearNotes || [])].map((t) => `<p>${esc(t)}</p>`).join('')}${c && c.passed ? `<p>${c.passed} of the nightly checks</p>` : ''}</details>` : ''}
+    ${c && c.unchecked ? `<p class="msg warn">${c.unchecked} nightly ${c.unchecked === 1 ? 'check' : 'checks'} could not run.</p>` : ''}
+    <button class="btn alt" type="button" data-go="nightcheck">Open the nightly check</button>`;
+  $('fm').querySelectorAll('[data-fmcheck]').forEach((b) => { b.onclick = () => check(b.dataset.fmcheck); });
 }
 
-/** A fix waiting for a second admin: what, why, who asked; Approve and Not accepted (not for the admin who asked). */
-function waitCard(w) {
-  const tried = w.lastTry ? `<p class="msg err">Last try: ${esc(w.lastTry)} Nothing was changed. If it cannot be made any more, choose Not accepted.</p>` : '';
-  return `<div class="card"><h2 style="margin-top:0">${esc(w.no)} · ${esc(w.label)} <span class="chip info">Waiting</span></h2>${kv([['What', w.summary], ['Why', w.reason], ['Asked by', `${w.askedBy || ''}${w.at ? ` · ${fmtWhen(w.at)}` : ''}`]])}${tried}
-    ${w.mine ? '<p class="muted">You asked for this. A different full admin must approve it.</p>'
-    : `<p class="muted">Check it against the records before you approve. Both names are kept in the log.</p><button class="btn" type="button" data-fmok="${esc(w.no)}">Approve</button><button class="btn alt" type="button" data-fmno="${esc(w.no)}">Not accepted</button>`}</div>`;
+/** One problem: a line (its number, what it is, how many), and inside it what is wrong, what to do and what happens. */
+function rowHtml(r, i, open) {
+  const chip = r.waiting ? '<span class="chip info">Sent</span>' : r.count ? `<span class="chip warn">${r.count}</span>` : '';
+  return `<details class="acc fmrow" data-fmrow="${esc(r.key)}"${open ? ' open' : ''}><summary><span class="fmn">${i + 1}</span><span class="fmt">${esc(r.title)}</span>${chip}</summary><div class="fmbody">${r.kind === 'check' ? checkBody(r.item) : toolBody(r.item)}</div></details>`;
+}
+const part = (title, html) => (html ? `<h3>${title}</h3>${html}` : '');
+
+/** Inside a nightly check that found something: the first numbers it found, the steps, and one button to the place to do them. */
+function checkBody(c) {
+  const [, wrong, go, page] = CHECK_ROW[c.id] || ['', c.title, '', ''], items = c.items || [];
+  return part('What is wrong', `<p>${esc(wrong)}</p>${items.length ? `<ul class="mclist">${items.map((it) => `<li>${esc(it)}</li>`).join('')}</ul>${items.length < c.count ? `<p class="muted">The first ${items.length} of ${c.count}. The nightly check has more.</p>` : ''}` : ''}`)
+    + part('What to do', `<p>${esc(WHAT_TO_DO[c.id] || 'Ask a developer.')}</p>${page ? `<button class="btn" type="button" data-go="${page}">${esc(go)}</button>` : ''}`)
+    + part('What happens', '<p>This line goes away after the next nightly check finds it right.</p>');
 }
 
-/** A nightly money check that found something: how many, the first ones, and what to do. */
-function checkCard(c) {
-  return `<div class="card"><h2 style="margin-top:0">${esc(c.title)} <span class="chip warn">${c.count} found</span></h2>
-    ${(c.items || []).length ? `<details><summary>See ${c.items.length < c.count ? `the first ${c.items.length}` : c.count === 1 ? 'it' : 'them'}</summary><ul class="mclist">${c.items.map((it) => `<li>${esc(it)}</li>`).join('')}</ul></details>` : ''}
-    <p class="muted"><b>What to do:</b> ${esc(WHAT_TO_DO[c.id] || 'Ask a developer.')}</p></div>`;
-}
-
-/** A fix with something to do: its count and line, what it does, and Check (super admins). */
-function toolCard(t) {
-  return `<div class="card" id="fm-${esc(t.id)}"><h2 style="margin-top:0">${esc(t.title)}${t.count ? ` <span class="chip warn">${t.count}</span>` : ''}</h2>
-    ${t.line ? `<p>${esc(t.line)}</p>` : ''}${t.error ? `<p class="msg err">${esc(t.error)}</p>` : ''}<p class="muted">${esc(ABOUT[t.id] || '')}</p>
-    ${t.waiting ? `<p class="msg">Waiting for a second admin (${esc(t.waiting)}): above, and in Needs a second admin.</p>` : ''}
-    ${t.needLines ? '<button class="btn alt" type="button" data-go="reconcile">Open the bank statement check</button>' : ''}
-    ${superAdmin() ? `<button class="btn alt" type="button" data-fmcheck="${esc(t.id)}">Check</button>` : ''}<div id="fmr-${esc(t.id)}"></div></div>`;
-}
-
-function wire() {
-  const box = $('fm'); if (!box) return;
-  box.querySelectorAll('[data-fmcheck]').forEach((b) => { b.onclick = () => check(b.dataset.fmcheck); });
-  box.querySelectorAll('[data-fmok]').forEach((b) => { b.onclick = () => twoStep(b, () => decide(b.dataset.fmok, true, '')); });
-  box.querySelectorAll('[data-fmno]').forEach((b) => { b.onclick = async () => {
-    const note = await askText(`${b.dataset.fmno}: not accepted?`, { label: 'Why? (the admin who asked sees this)', ok: 'Not accepted', danger: true });
-    if (note != null) decide(b.dataset.fmno, false, note);
-  }; });
-}
-
-function decide(no, ok, note) {
-  return run('adminFixDecide', { no, decision: ok ? 'confirmed' : 'rejected', note }, 'Saving…').then((r) => {
-    toast(ok ? 'Approved and done' : 'Not accepted');
-    S.fmNote = ok ? `${no} is done. ${fixDoneNote(r && r.result) || ''}`.trim() : `${no}: not accepted. Nothing was changed.`;
-    load();
-  }, (e) => { toast(e.message, 'err'); load(); });
+/** Inside a fix: its line, Check (super admins), and that a different full admin approves it. */
+function toolBody(t) {
+  const act = t.waiting ? `<p>Nothing now. ${esc(t.waiting)} was sent and waits in To do, Needs your approval.</p>`
+    : t.needLines ? '<button class="btn" type="button" data-go="reconcile">Open the bank statement check</button>'
+      : superAdmin() ? `<p>See each one first. Nothing is saved.</p><button class="btn" type="button" data-fmcheck="${esc(t.id)}">Check</button>` : '<p>Ask a super admin to check and send this fix.</p>';
+  return `<div id="fm-${esc(t.id)}">${part('What is wrong', `<p>${esc(t.line || ABOUT[t.id] || '')}</p>${t.error ? `<p class="msg err">${esc(t.error)}</p>` : ''}`)}${part('What to do', act)}
+    <div id="fmr-${esc(t.id)}"></div>${part('What happens', `<p>${t.waiting ? 'A' : 'You send it with a reason, then a'} different full admin must approve it. Nothing changes before that.</p>`)}<details><summary>About this fix</summary><p class="muted">${esc(ABOUT[t.id] || '')}</p></details></div>`;
 }
 
 /* ---------- The shared steps: Check (the list), then Send for approval ---------- */
@@ -107,7 +86,7 @@ function result(id, r) {
   const x = checkText(id, r);
   const list = (items) => `<ul class="mclist">${items.map((it) => `<li>${esc(it.text)}${it.id && DROP[id] ? ` <button class="mini alt" type="button" data-fmdrop="${esc(it.id)}">Drop</button>` : ''}</li>`).join('')}</ul>`;
   const send = x.ready && !x.waiting ? `<label for="fmw-${id}">Why (kept in the log)</label><input id="fmw-${id}" placeholder="${esc(PLACEHOLDER[id] || '')}" autocomplete="off">
-    <button class="btn" type="button" id="fms-${id}">Send for approval (${x.ready})</button><p class="muted">Nothing changes until a different full admin approves it, here or in Needs a second admin.</p>` : '';
+    <button class="btn" type="button" id="fms-${id}">Send for approval (${x.ready})</button><p class="muted">Nothing changes until a different full admin approves it, in To do, Needs your approval.</p>` : '';
   out.innerHTML = `<div class="fmres"><p><b>${esc(x.head)}</b></p>${x.ok.length ? list(x.ok) : ''}${x.later ? `<p class="muted">${esc(x.later)}</p>` : ''}
     ${x.parts.map((p) => `<h3>${esc(p.title)} (${p.items.length})</h3>${list(p.items)}`).join('')}
     ${id === 'moneyOut' ? hintsHtml(r.hints) : ''}
@@ -123,7 +102,7 @@ function result(id, r) {
     if (why.length < 3) return toast('Say why (it is kept in the log).');
     twoStep(s, () => run(tool(id)[3], { reason: why }, 'Sending…').then((a) => {
       if (!sentToSecond(a)) toast(`Sent to a second admin${a && a.no ? ` (${a.no})` : ''}. Nothing has changed yet.`, 'info');
-      load();
+      load(`t-${id}`);
     }, (e) => toast(e.message, 'err')));
   };
   if (id === 'moneyOut') wireHints(r.hints);
@@ -161,16 +140,18 @@ function wireHints(hints) {
   }; });
 }
 
-/* ---------- Other tools (once in a while; were on Repair tools): kept with their ids ---------- */
+/* ---------- Other tools (once in a while; 2.47.0: a page of their own in More, Super admin; were at the end of this page) ---------- */
 
-function otherTools() {
-  return `<details class="acc grp" id="t-adv"><summary><span>Other tools</span></summary>
-    <p>Rebuild the member list used by the admin screens from the member records.</p><button class="btn alt" type="button" id="t-ro">Rebuild member list</button>
-    <p style="margin-top:16px">Check unpaid contributions now (members have 5 days to pay) instead of waiting for the next automatic check.</p><button class="btn alt" type="button" id="t-hold">Check unpaid now</button>
-    <h2 style="margin-top:24px">Part payments</h2><p>Count a member's part payments again from their confirmed payments, for example after an undo lost money an earlier payment put towards a contribution. Only part payments change; you see what changes first.</p>
-    <label for="t-bp">Member number</label><input id="t-bp" placeholder="BP-0101" autocomplete="off"><button class="btn alt" type="button" id="t-pc">Check part payments</button><div id="t-pr"></div>
-    ${superAdmin() ? `<h2 style="margin-top:24px">Credit history</h2><p>Once, after 2.30.0: keep every member's full credit history (money paid ahead, and what it paid). This copies the lines they still have, and puts back older ones from confirmed payments, contributions paid from credit and credit changes. Nobody's credit changes. Check first (nothing is saved), then save. It can be run again: nothing is added twice. Super admins only.</p>
-    <button class="btn alt" type="button" id="t-cc">Check credit history</button><div id="t-cr"></div>` : ''}</details>`;
+export function otherToolsView() {
+  view(`<section>${backMore()}<h1>Other tools</h1><p class="muted">For super admins, once in a while. Nothing here is needed for daily work.</p>
+    <div class="card"><h2 style="margin-top:0">Member list</h2><p>Rebuild the member list used by the admin screens from the member records.</p><button class="btn alt" type="button" id="t-ro">Rebuild member list</button></div>
+    <div class="card"><h2 style="margin-top:0">Unpaid contributions</h2><p>Check unpaid contributions now (members have 5 days to pay) instead of waiting for the next automatic check.</p><button class="btn alt" type="button" id="t-hold">Check unpaid now</button></div>
+    <div class="card"><h2 style="margin-top:0">Part payments</h2><p>Count a member's part payments again from their confirmed payments, for example after an undo lost money an earlier payment put towards a contribution. Only part payments change; you see what changes first.</p>
+    <label for="t-bp">Member number</label><input id="t-bp" placeholder="BP-0101" autocomplete="off"><button class="btn alt" type="button" id="t-pc">Check part payments</button><div id="t-pr"></div></div>
+    <div class="card"><h2 style="margin-top:0">Credit history</h2><p>Keep every member's full credit history (money paid ahead, and what it paid). Nobody's credit changes. Check first (nothing is saved), then save. It can be run again: nothing is added twice.</p>
+    <button class="btn alt" type="button" id="t-cc">Check credit history</button><div id="t-cr"></div></div></section>`);
+  S.cur = 'othertools';
+  wireOther();
 }
 
 function wireOther() {

@@ -5,7 +5,7 @@ import * as rules from './rules.js';
 import { onCall, fail, db, HttpsError } from './core.js';
 import { asAdmin, log, nextNo } from './adminauth.js';
 import * as ledger from './ledger.js';
-import { advanceFigures, saToday } from './advance.js';
+import { advanceFigures, boostPlan, saToday } from './advance.js';
 import { readCredits, withFullCredit } from './credits.js';
 import { ROBOT_LINE_REASONS, robotLineReason } from './robotlines.js';
 
@@ -59,7 +59,7 @@ export const adminAdvanceFigures = onCall(async (req) => {
   const pays = (await all(sid, 'payments', 'no', (q) => q.where('status', '==', 'confirmed'))).map(payRow);
   const members = withFullCredit(await all(sid, 'members', 'bp'), await readCredits(sid));
   const calls = await all(sid, 'calls', 'id');
-  return advanceFigures({ members, calls, payments: pays, levy: society.levy, today: saToday(), society });
+  return { ...advanceFigures({ members, calls, payments: pays, levy: society.levy, today: saToday(), society }), boost: boostPlan({ members, calls, society }) };
 });
 
 /**

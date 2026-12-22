@@ -31,7 +31,9 @@ export function moved(v, who = {}, tab = '') {
   // 2.21.0: the start of the waiting period is for super admins; 2.32.0: with Extra time, on one page, Society settings.
   if (v === 'waiting' || v === 'society') return { v: who.super ? 'society' : 'more' };
   if (v === 'nightcheck' && !full) return { v: 'todo' }; // 2.31.0: the nightly money check is for full admins
-  if (v === 'othertasks' && !full) return { v: 'more' }; // 2.35.0: Other tasks (both its groups are for full admins)
+  // 2.47.0: Other tasks is only Confirm with one tap now (Needs your approval is on To do), so the old page opens that list.
+  if (v === 'othertasks') return full ? { v: 'todo', tab: 'confirm' } : { v: 'more' };
+  if (v === 'othertools') return { v: who.super ? 'othertools' : 'more' }; // 2.47.0: was at the end of Fix the money
   if (v === 'todo' && tab) return { v: 'todo', ...todoTab(tab, full) };
   // 2.41.0: Repair tools is Fix the money now; the old name (links, Back) opens it.
   if (v === 'tools') v = 'fixmoney';
@@ -43,7 +45,7 @@ export function moved(v, who = {}, tab = '') {
 export const NAV_GROUP = {
   todo: 'todo', nightcheck: 'todo', find: 'find', add: 'find', member: 'find',
   calls: 'calls', quick: 'calls', reconcile: 'calls', ledger: 'calls', topay: 'calls',
-  more: 'more', othertasks: 'more', how: 'more', log: 'more', thisweek: 'more', payers: 'more', pin: 'more', look: 'more', notice: 'more', helpcell: 'more', society: 'more', admins: 'more', popiastats: 'more', fixmoney: 'more',
+  more: 'more', othertasks: 'more', how: 'more', log: 'more', thisweek: 'more', payers: 'more', pin: 'more', look: 'more', notice: 'more', helpcell: 'more', society: 'more', othertools: 'more', admins: 'more', popiastats: 'more', fixmoney: 'more',
 };
 
 /**
@@ -59,7 +61,7 @@ export const TODO_ROWS = [
   ['requests', 'Support requests', 'Death reports to check, and families to phone', false],
   // 2.32.0: everything one admin asked and a different full admin decides, in one group. 2.34.0 (the owner's trim of 19 Dec 2026):
   // only the things that still need a second admin (TWO_ADMIN_FIXES, and cellphone numbers). Each part says who asked.
-  ['second', 'Needs a second admin', 'Asked by one admin, for a different full admin', true],
+  ['second', 'Needs your approval', 'Asked by another admin', true],
   // 2.34.0: what one full admin confirms with one tap: Claude's payer links, and what was asked of a second admin before 2.34.0
   // that now needs only one (any full admin, the one who asked included).
   ['confirm', 'Confirm with one tap', 'Who pays for whom, and things asked before this update', true],
@@ -107,13 +109,14 @@ export const needsSecond = (f) => !f || !f.kind || TWO_ADMIN_FIXES.includes(f.ki
 export const TAP_TWICE_FIXES = Object.freeze(['undoCopies', 'memberLeft', 'closeRemove']);
 export const tapTwice = (f) => needsSecond(f) || TAP_TWICE_FIXES.includes(f.kind);
 /**
- * 2.35.0 (To do layout A, the owner's choice of 19 Dec 2026: "the dashboard looks too busy"): Needs a second admin and Confirm with
- * one tap are not on To do any more. They are Other tasks: one row at the end of To do and a page in More, with their count on the
- * More button instead of To do's. Who may approve what is the same; only where the groups are shown changes.
+ * 2.35.0 (To do layout A, the owner's choice of 19 Dec 2026: "the dashboard looks too busy"): Confirm with one tap is not on To do:
+ * it is one row at the end of To do and in More, with its count on the More button instead of To do's. 2.47.0 (the owner, 22 Dec
+ * 2026: approvals "feel far or confusing"): Needs a second admin came back from there to the top of To do as one row, Needs your
+ * approval, shown only when something waits for this admin. Who may approve what is the same; only where it is shown changes.
  */
-export const OTHER_TASKS = Object.freeze(['second', 'confirm']);
+export const OTHER_TASKS = Object.freeze(['confirm']);
 export const isOther = (key) => OTHER_TASKS.includes(key);
-/** The rows To do shows (and counts on its button), and the rows of Other tasks (counted on the More button). */
+/** The rows To do shows (and counts on its button), and Confirm with one tap (counted on the More button). */
 export const mainRows = (rows) => rows.filter((r) => !isOther(r.key));
 export const otherRows = (rows) => rows.filter((r) => isOther(r.key));
 /** The parts of one group, in order: [[part, heading], …]. */
@@ -145,7 +148,7 @@ export const toPayCount = (todo) => ((todo && todo.requests) || []).filter((x) =
  * listed twice. Returns every row (n may be 0), each with parts: { part: count } for its page.
  * 2.32.0: Support requests counts each request once, by its number, even when it is also in Phone the family (a name hold).
  * 2.34.0: Claude's warnings (flags) are never counted; what one full admin confirms (Confirm with one tap) is counted for every full
- * admin, the one who asked included; only Needs a second admin leaves out what this admin asked.
+ * admin, the one who asked included; only Needs your approval leaves out what this admin asked (waitingForOther).
  */
 export function todoRows(todo, extra, isFull, me = '') {
   const t = todo || {}, x = extra || {}, a = (isFull && x.alerts) || {}, len = (v) => (Array.isArray(v) ? v.length : 0);
@@ -187,11 +190,16 @@ export function todoRows(todo, extra, isFull, me = '') {
     return { key, label, n, parts, sub: grey, ...(key === 'requests' && held ? { hold: held } : {}), ...(key === 'requests' && clash ? { clash } : {}) };
   });
 }
+/** 2.47.0: how many things this admin asked for still wait for another admin (the "Waiting for another admin" part and its row). */
+export function waitingForOther(todo, me = '') {
+  const t = todo || {}, mine = (x) => !!me && !!x && !x.done && String(x.askedByEmail || '').toLowerCase() === me;
+  return (t.fixes || []).filter((f) => needsSecond(f) && mine(f)).length + (t.cells || []).filter(mine).length;
+}
 /** Everything waiting in these rows: for the To do button and the tab title (mainRows), and the More button (otherRows, 2.35.0). */
 export const waitingCount = (rows) => rows.reduce((n, r) => n + r.n, 0);
 /**
  * The row to open after the list `from`: the next one down with something waiting, then from the top. '' when nothing else waits.
- * 2.35.0: within the same page: To do's rows go to To do's rows, Other tasks to Other tasks (no `from`: To do's rows).
+ * 2.35.0: within the same page: To do's rows go to To do's rows, never to Confirm with one tap (no `from`: To do's rows).
  */
 export function nextList(rows, from = '') {
   const same = rows.filter((r) => isOther(r.key) === isOther(from));

@@ -118,7 +118,7 @@ test('2.34.0: an ask from before 2.34.0 does not get stuck: any full admin gives
   oldAsk();
   await holdCheck(T0);
   assert.strictEqual(member().extra, undefined, 'never given by itself');
-  await assert.rejects(adminExtraTime(as(B, { op: 'ask', bp: 'BP-0901', callId: 'L-0901', days: 1, reason: 'Another ask now' })), /already asked and is waiting in More, Other tasks/);
+  await assert.rejects(adminExtraTime(as(B, { op: 'ask', bp: 'BP-0901', callId: 'L-0901', days: 1, reason: 'Another ask now' })), /already asked and is waiting in More, Confirm with one tap/);
   const r = await adminExtraTime(as(A, { op: 'give', id: 'L-0901_BP-0901' }));
   assert.deepStrictEqual([r.status, new Date(r.until).getTime()], ['given', DUE + 2 * DAY]);
   assert.deepStrictEqual([member().extra['L-0901'].askedBy, member().extra['L-0901'].givenBy], ['Admin A', 'Admin A']);

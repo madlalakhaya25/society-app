@@ -4,6 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert';
 import { weekNumbers, weekText, median, NEVER_WORDS } from '../../supabase/functions/api/lib/week.js';
+import { boostPlan } from '../../supabase/functions/api/lib/advance.js';
 
 const SA = (s) => new Date(s.replace(' ', 'T') + ':00+02:00');
 const NOW = SA('2026-12-19 18:00').getTime(); // the week is 13 to 19 Dec
@@ -38,8 +39,7 @@ test('the numbers: money in by day, open deaths against R15,000, holds, waiting,
   assert.deepStrictEqual([w.from, w.to, w.days.length], ['2026-12-13', '2026-12-19', 7]);
   assert.deepStrictEqual([w.moneyIn, w.moneyN], [225, 2], 'confirmed this week, by the day an admin confirmed them');
   assert.deepStrictEqual(w.days.find((d) => d.day === '2026-12-14'), { day: '2026-12-14', n: 2, amount: 225 });
-  assert.strictEqual(w.fullyActive, 2);
-  assert.deepStrictEqual(w.deaths, [{ id: 'L-0901', paidBy: 2, collected: 150, limit: 15000, short: 14850, equalShare: 7425, daysLeft: 2 }], 'a payment or credit counts, as the payout counts it');
+  assert.deepStrictEqual(w.deaths, [{ id: 'L-0901', paidBy: 2, collected: 150, limit: 15000, short: 14850, daysLeft: 2 }], 'a payment or credit counts, as the payout counts it');
   assert.deepStrictEqual([w.onHold, w.newHolds], [1, 2], 'the app\'s own void hold is not counted');
   assert.deepStrictEqual(w.waiting, { n: 2, oldestHours: 48 });
   assert.deepStrictEqual(w.flags, { opened: 1, closed: 1 });
@@ -79,20 +79,12 @@ test('Copy for WhatsApp: no member names or contribution amounts/progress', () =
   assert.ok(NEVER_WORDS.test('the payout') && NEVER_WORDS.test('a claim') && NEVER_WORDS.test('insurance policy'));
 });
 
-test('boost equal shares use the app definition of fully active and round up to cents', () => {
-  const data = world();
-  data.members.push(
-    { status: 'active', regFee: { status: 'paid' }, family: [{}] },
-    { status: 'active', regFee: { status: 'unpaid' }, family: [{}] },
-    { status: 'waiting', regFee: { status: 'paid' }, family: [{}] },
-  );
-  data.calls[0].amount = 74.99;
-  const w = weekNumbers({ ...data, limit: 151, now: NOW });
-  assert.strictEqual(w.fullyActive, 3);
-  assert.strictEqual(w.deaths[0].short, 1.02);
-  assert.strictEqual(w.deaths[0].equalShare, 0.34);
-
-  const noActive = weekNumbers({ ...data, members: [{ status: 'active', regFee: { status: 'unpaid' }, family: [{}] }], limit: 151, now: NOW });
-  assert.strictEqual(noActive.fullyActive, 0);
-  assert.strictEqual(noActive.deaths[0].equalShare, null);
+test('2.47.0: boost planning counts active members with the joining fee paid and not on hold; shares round up to cents', () => {
+  const paid = (x = {}) => ({ status: 'active', regFee: { status: 'paid' }, calls: {}, ...x });
+  const members = [paid({ calls: { 'L-0901': 'paid' } }), paid({ calls: { 'L-0901': 'credit' } }), paid(), paid({ onHold: { callId: 'L-0901' } }), paid({ status: 'left' }), { status: 'active', regFee: { status: 'unpaid' }, calls: {} }];
+  const calls = [{ id: 'L-0902', open: true, amount: 75 }, { id: 'L-0901', open: true, amount: 75 }, { id: 'L-0900', open: false, amount: 75 }];
+  const b = boostPlan({ members, calls, society: { payout: 250, regFee: 65, regFeeLive: true } });
+  assert.deepStrictEqual(b, { asked: 3, limit: 250, open: [{ id: 'L-0901', collected: 150, short: 100, share: 33.34 }, { id: 'L-0902', collected: 0, short: 250, share: 83.34 }] });
+  assert.strictEqual(boostPlan({ members: [], calls, society: {} }).open[0].share, null, 'nobody to ask');
+  assert.strictEqual(boostPlan({ members, calls, society: { payout: 100 } }).open[0].short, 0, 'never below nothing');
 });

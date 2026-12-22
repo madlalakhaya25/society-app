@@ -2,6 +2,18 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.47.0] - 2026-12-22
+
+**Simpler admin screens** (the owner, 22 December 2026: contributions showed in two places, Fix the money was too long and unclear, and approvals felt far away).
+
+### Changed
+- **To do:** what waits for your approval is one row at the top, **Needs your approval**, shown only when something waits for you, and counted on the To do button. It was in More > Other tasks > Needs a second admin. On its page, what you asked for yourself is apart, under **Waiting for another admin**. Who may approve what did not change.
+- **Fix the money** is a short list, one line per problem. Tap one to see What is wrong, What to do and What happens. Fixes already sent are approved in To do only, so there is one place to approve.
+- **Money** is the only page with the open contributions. Boost planning moved there from This week, and no longer counts members on hold.
+- **More:** Other tasks is now **Confirm with one tap**, which opens the list directly. The tools used once in a while (rebuild member list, check unpaid now, part payments, credit history) moved from the end of Fix the money to **Other tools**, for super admins.
+- Messages that said "More, Other tasks" name the new places. Old links still work.
+- No member-facing text changed, so there are no new translations.
+
 ## [2.46.0] - 2026-12-22
 
 ### Added

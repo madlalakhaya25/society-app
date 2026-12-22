@@ -3,7 +3,7 @@
 // again". Members whose payment was restored with 2.37.0 (restore.js) before the restore followed the chain through their later
 // payments (holdchain.js) may have a later hold that should be void, or a hold the restore voided although they were still a
 // contribution short. A super admin checks first (a dry run: each hold it would change and why, and the later holds it leaves and
-// why), then asks for it with a reason; a different full admin approves it in More > Other tasks > Needs a second admin (fixes.js
+// why), then asks for it with a reason; a different full admin approves it in To do > Needs your approval (fixes.js
 // kind holdChain, the same steps as the 2.38.0 "Used for" repair). Only then are the hold records changed, in each member's
 // transaction, with everything checked again. Money, credit, contributions and payments never change; the current hold
 // (onHold) is never changed (the rule only looks at past holds). Open support requests are checked against the holds again.
@@ -77,7 +77,7 @@ async function readAll(sid) {
 const shown = (c) => ({ how: c.how, callId: c.callId, ...(c.also ? { also: c.also } : {}), since: new Date(rules.whenMs(c.since)), until: new Date(rules.whenMs(c.until)),
   was: { until: c.was.until ? new Date(rules.whenMs(c.was.until)) : null, endedBy: c.was.endedBy, ref: c.was.ref, void: c.was.void }, why: c.why });
 
-/** One line for Needs a second admin and the log: BP, contribution and payment numbers only, never a name. */
+/** One line for Needs your approval and the log: BP, contribution and payment numbers only, never a name. */
 export function summaryOf(plan) {
   const n = plan.fix.reduce((t, f) => t + f.changes.length, 0);
   const each = plan.fix.map((f) => `${f.bp} (restored ${f.from}): ${f.changes.map(chain.changeWords).join(', ')}`);
