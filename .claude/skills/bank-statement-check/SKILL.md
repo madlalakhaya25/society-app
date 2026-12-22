@@ -113,7 +113,9 @@ After recording and proofs, mark in the app what the statement showed, so the ad
 - `node tools/money/robot.mjs settle lines.json` for those lines: `[{ "d", "desc", "amount", "bal", "payNos": [...], "bp" }]`
   (the key is made from the date, amount and balance). A line with no payment needs a `reason` from the fixed list (2.31.0):
   `bank-charges`, `interest`, `payout`, `refund`, `other-money`, `reversal`, `own-transfer`, and may add a `note`. Without one the
-  app saves nothing. Only use a reason you are certain of; otherwise leave the line for an admin. Every line Claude saves without a
+  app saves nothing. A line tied to payments worth more than the bank shows is not saved and comes back in `over` (2.48.0): leave it
+  for an admin. A line with more on it than the payment may be the payment and credit an admin added by hand (until 2 Dec 2026).
+  Only use a reason you are certain of; otherwise leave the line for an admin. Every line Claude saves without a
   payment is listed in the nightly money check until a person saves it themselves.
 Notes only. Payments Claude marks are not in To do's "Confirm the N on the statement": an admin still opens each one.
 

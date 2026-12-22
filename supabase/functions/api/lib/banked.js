@@ -9,13 +9,15 @@
 //     the payment's number, or a deposit linked to it). A "seen" mark alone is not enough for cash: the admin paid it in later;
 //   - a contribution paid from money paid ahead counts for the part of that credit that came from banked payments (the credit
 //     history, oldest money used first; an undo takes back its own payment's credit first). Credit with no payment behind it
-//     (a credit change, credit added by hand before 1.48.4) is not banked.
+//     (a credit change, credit added by hand before 1.48.4) is not banked, unless (2.48.0) the bank line of a payment of the same member
+//     is that payment and the credit to the rand: the admin split one deposit in two (bankexplain.js).
 // Earlier parts are never stopped by this. To pay more anyway, a different full admin must approve it, with a reason (fixes.js
 // kind overBanked, adminPayoutBankedAsk). This file only reads; nothing about the money changes.
 import * as ledger from './ledger.js';
 import * as rules from './rules.js';
 import { db } from './core.js';
 import { readCredits, withFullCredit } from './credits.js';
+import { lineRest } from './bankexplain.js';
 
 const c2 = ledger.cents;
 /** "Cash to an admin" (adminRecordCash), the only way money reaches the society without passing the bank first. */
@@ -41,12 +43,12 @@ export function seenIn(payments, lineNos) {
 
 /**
  * Credit used for each contribution and how much of it came from banked money, from one member's whole credit history (oldest
- * first). seen: seenIn's function. Returns { [callId]: { used, banked } }.
+ * first). seen: seenIn's function; hand: credit entries added by hand that a bank line proves (bankexplain.lineRest). Returns { [callId]: { used, banked } }.
  * The times on the lines do not always follow the order they were written: when a payment pays ahead and its credit pays an open
  * contribution at once, the "Used for" line has the time the payment reached the app, earlier than the "Paid … in advance" line.
  * So credit used before any money is there is owed, and the next money in pays that first (as if it had come first).
  */
-export function creditUse(history, seen) {
+export function creditUse(history, seen, hand = new Set()) {
   const pot = [], owed = [], out = {};
   const lines = [...(history || [])].sort((a, b) => (rules.whenMs(a && a.at) || 0) - (rules.whenMs(b && b.at) || 0));
   const add = (call, banked) => { if (call && banked) out[call].banked = c2(out[call].banked + banked); };
@@ -55,7 +57,7 @@ export function creditUse(history, seen) {
     if (!a) continue;
     const ref = payOf(e);
     if (a > 0) {
-      const s = { left: a, ref, banked: !!ref && seen(ref) };
+      const s = { left: a, ref, banked: ref ? seen(ref) : hand.has(e) };
       for (const o of owed) {
         if (s.left <= 0.004) break;
         if (o.need <= 0.004) continue;
@@ -86,10 +88,11 @@ export function creditUse(history, seen) {
  * How much of one contribution's money was seen in the bank (pure: tested with made-up data).
  *   callId, amount: the contribution and what each member pays   members: the members counted for it (calls[callId] set), each with
  *   creditLog as the whole credit history   payments: every payment (any status)   lineNos: Set of payment numbers a bank line points at
+ * lines: the statement lines, for credit added by hand (2.48.0).
  * Returns { collected, banked, notSeen, cash, members, unseen: [payment numbers with no bank line yet], noPayment: n }.
  */
-export function bankedFor({ callId, amount, members, payments, lineNos }) {
-  const amt = c2(amount), seen = seenIn(payments, lineNos);
+export function bankedFor({ callId, amount, members, payments, lineNos, lines = [] }) {
+  const amt = c2(amount), seen = seenIn(payments, lineNos), { hand } = lineRest({ lines, payments: payments || [], members: (members || []).filter(Boolean) });
   const conf = new Map();
   for (const p of payments || []) if (p && p.status === 'confirmed') (conf.get(p.bp) || conf.set(p.bp, []).get(p.bp)).push(p);
   let banked = 0, cash = 0, noPayment = 0;
@@ -102,7 +105,7 @@ export function bankedFor({ callId, amount, members, payments, lineNos }) {
     const how = m.calls[callId];
     let got = 0;
     if (how === 'credit') {
-      const u = creditUse(m.creditLog, seen)[callId] || { used: 0, banked: 0 };
+      const u = creditUse(m.creditLog, seen, hand)[callId] || { used: 0, banked: 0 };
       const before = Math.max(0, c2(amt - u.used)); // a part paid by a payment before credit finished it (partBeforeCredit)
       const partSeen = towards.length > 0 && towards.every((p) => seen(p.no));
       got = c2(Math.min(amt, u.banked + (partSeen ? before : 0)));
@@ -130,12 +133,12 @@ export function bankLineNos(deposits, lines) {
 export async function bankEvidence(sid) {
   const all = (c, key) => ledger.allData(db().collection(`societies/${sid}/${c}`), key, c);
   const [payments, deposits, lines, credits] = await Promise.all([all('payments', 'no'), all('deposits', 'id'), all('statementLines', 'key'), readCredits(sid)]);
-  return { payments, lineNos: bankLineNos(deposits, lines), credits };
+  return { payments, lineNos: bankLineNos(deposits, lines), lines, credits };
 }
 
 /** bankedFor for a contribution, with the counted members (read in the caller's transaction when it has one). */
 export function bankedWith(ev, { callId, amount, members }) {
-  return bankedFor({ callId, amount, members: withFullCredit(members, ev.credits), payments: ev.payments, lineNos: ev.lineNos });
+  return bankedFor({ callId, amount, members: withFullCredit(members, ev.credits), payments: ev.payments, lineNos: ev.lineNos, lines: ev.lines });
 }
 
 /** The words for an admin when a payout would be more than the money banked (the paid step refuses with them). */

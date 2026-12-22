@@ -119,16 +119,18 @@ function renderMoney(res, parsed, fig) {
     const wait = res.waitSeen || [], nos = [...res.seen, ...wait];
     if (!(await askSure(`Remember ${res.matched.length} matched lines and mark ${nos.length} payments as seen on the statement?${wait.length ? ` ${wait.length} of them still wait for a check: To do will show they are in the bank.` : ''}`, 'Save this check'))) return;
     const lines = res.matched.map((m) => ({ key: m.key, d: m.line.d, desc: m.line.desc, amount: m.line.in, payNos: m.nos, bp: 'BP-' + String(m.n).padStart(4, '0') }));
+    const over = []; // 2.48.0: lines tied to payments worth more than the bank shows: not saved, listed below
     try {
       busy(true, 'Saving…');
-      for (let i = 0; i < lines.length; i += 500) await run('adminSettleLines', { lines: lines.slice(i, i + 500) }, false);
+      for (let i = 0; i < lines.length; i += 500) over.push(...((await run('adminSettleLines', { lines: lines.slice(i, i + 500) }, false)).over || []));
       const r = nos.length ? await run('adminMarkSeen', { nos: nos.slice(0, 600), from: res.from, to: res.to }, false) : { marked: 0 };
       // Keep the statement's dates and balances: Home then warns about confirmed payments it did not find, and the next
       // statement is checked to carry on from this one (same balance, no days missing).
       const st = await run('adminSaveStatement', { from: res.from, to: res.to, opening: parsed.opening, closing: parsed.closing }, false).catch(() => ({ warnings: [] }));
       // 2.41.0: and its money-out lines, for Fix the money (a line already saved is left as it is).
       const out = await saveOutLines(parsed).catch(() => null);
-      toast(`Saved: ${lines.length} lines remembered, ${r.marked} payments marked as seen${out && out.saved ? `, ${out.saved} money-out lines kept` : ''}.`); $('mc-seen').remove();
+      toast(`Saved: ${lines.length - over.length} lines remembered, ${r.marked} payments marked as seen${out && out.saved ? `, ${out.saved} money-out lines kept` : ''}.`); $('mc-seen').remove();
+      if (over.length) $('mc-out').insertAdjacentHTML('afterbegin', `<div class="card warnbox" role="alert"><h2 class="hic">${icon('warn')}${over.length} line${over.length === 1 ? '' : 's'} not saved: the payments are more than the bank shows</h2>${over.slice(0, 50).map((o) => `<p>${esc(o.why)}</p>`).join('')}<p class="muted">Correct the amount of the payment, or tie the line to the right payment. They stay on the list.</p></div>`);
       if (st.warnings && st.warnings.length) $('mc-out').insertAdjacentHTML('afterbegin', `<div class="card warnbox" role="alert"><h2 class="hic">${icon('warn')}This statement does not carry on from the last one</h2>${st.warnings.map((w) => `<p>${esc(w)}</p>`).join('')}<p class="muted">Check that no statement is missing, and that the balance was not changed.</p></div>`);
     } catch (e) { toast(e.message, 'err'); } finally { busy(false); }
   };
@@ -150,7 +152,16 @@ function renderMoney(res, parsed, fig) {
   $('mc-out').querySelectorAll('[data-mcpair]').forEach((b) => { b.onclick = () => {
     const [code, j] = b.dataset.mcpair.split(':'), x = item(code), c = x && (x.could || [])[Number(j)]; if (!c) return;
     const note = `Paired by hand with ${c.no} (${c.bp}): the bank reference is not the member's name`;
-    run('adminSettleLines', { lines: [{ key: x.key, d: x.date, desc: x.line, amount: x.amount, payNos: [c.no], bp: c.bp, note }] }, 'Saving…').then(() => { b.closest('.mcrow').innerHTML = `<p class="msg ok">${esc(R(x.amount))} ${esc(x.line)} is ${esc(c.no)} for ${esc(c.bp)} ${esc(c.member)}.</p>`; }, (e) => toast(e.message, 'err'));
+    const send = (rest) => run('adminSettleLines', { lines: [{ key: x.key, d: x.date, desc: x.line, amount: x.amount, payNos: [c.no], bp: c.bp, note, ...(rest ? { rest } : {}) }] }, 'Saving…').then(async (r) => {
+      if (r.over && r.over.length) { // 2.48.0: the payment is more than this line
+        const why = await askText('The payment is more than the bank line', { label: `${r.over[0].why} If the rest came in on another bank line, say which, in at least 10 letters. If not, cancel and correct the payment.`, ok: 'Save it' });
+        if (!why) return;
+        if (why.trim().length < 10) return toast('Say which other line, in at least 10 letters. Nothing was saved.', 'err');
+        return send(why.trim());
+      }
+      b.closest('.mcrow').innerHTML = `<p class="msg ok">${esc(R(x.amount))} ${esc(x.line)} is ${esc(c.no)} for ${esc(c.bp)} ${esc(c.member)}.</p>`;
+    }, (e) => toast(e.message, 'err'));
+    send();
   }; });
   const recorded = (row, r) => { row.innerHTML = `<p class="msg ok">Recorded as ${esc(r.payNo)}. A different admin confirms it in To do.</p>`; };
   $('mc-out').querySelectorAll('[data-mcrec]').forEach((b) => { b.onclick = () => {

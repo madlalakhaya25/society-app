@@ -423,7 +423,7 @@ test('undo a payment recorded twice: credit taken off; credit already used gives
   assert.strictEqual(r.possibleDoubles({ bp: 'BP-1', amount: 75, paidOn: '2026-12-01' }, [{ no: 'P-5', bp: 'BP-1', amount: 75, paidOn: '2026-12-01', status: 'undone' }]).length, 0);
 });
 
-test('super-admin undo of a closed contribution: it is owed again and returned to credit', () => {
+test('2.48.0: super-admin undo of a closed contribution: it is owed again and no credit is made (the money left the record)', () => {
   const calls = [
     { id: 'L-0001', open: true, amount: 75, openedAt: '2026-12-01' },
     { id: 'L-0002', open: false, amount: 75, openedAt: '2026-11-20', closedAt: '2026-12-10' },
@@ -437,7 +437,7 @@ test('super-admin undo of a closed contribution: it is owed again and returned t
     applied: { paid: ['L-0002'], credit: 0, short: {}, took: { 'L-0002': 75 }, parts: { reg: 0, contrib: 75, ahead: 0, extra: 0 } },
   };
   const u = r.undoClosedPlan({ bp: 'BP-0172', credit: 20, calls: { 'L-0002': 'paid' } }, p, calls, 75);
-  assert.deepStrictEqual([u.error, u.credit, u.closed, u.unpay, u.returnedClosed], [undefined, 95, ['L-0002'], ['L-0002'], { 'L-0002': 75 }]);
+  assert.deepStrictEqual([u.error, u.credit, u.closed, u.unpay], [undefined, 20, ['L-0002'], ['L-0002']]);
 
   const open = r.undoClosedPlan(
     { bp: 'BP-0172', credit: 0, calls: { 'L-0001': 'paid', 'L-0002': 'paid' } },
@@ -445,7 +445,7 @@ test('super-admin undo of a closed contribution: it is owed again and returned t
     calls,
     75,
   );
-  assert.deepStrictEqual([open.credit, open.closed, open.unpay], [75, ['L-0002'], ['L-0001', 'L-0002']]);
+  assert.deepStrictEqual([open.credit, open.closed, open.unpay], [0, ['L-0002'], ['L-0001', 'L-0002']]);
 });
 
 test('closed-payment undo can use verified earlier parts when the old payment history is uncertain', () => {
@@ -464,11 +464,7 @@ test('closed-payment undo can use verified earlier parts when the old payment hi
 
   const verified = { 'L-0003': 25, 'L-0004': 50 };
   const u = r.undoClosedPlan(member, p, calls, 75, [p], verified);
-  assert.deepStrictEqual([u.error, u.credit, u.before, u.part, u.returnedClosed], [
-    undefined, 85, verified, verified, { 'L-0003': 50, 'L-0004': 25 },
-  ]);
-  const reopened = r.undoClosedPlan(member, p, calls, 75, [p], verified, true);
-  assert.deepStrictEqual([reopened.credit, reopened.returnedClosed, reopened.before], [10, {}, verified]);
+  assert.deepStrictEqual([u.error, u.credit, u.before, u.part], [undefined, 10, verified, verified]);
   assert.match(r.undoClosedPlan(member, p, calls, 75, [p], { 'L-0003': 75, 'L-0004': 0 }).error, /up to \(but not including\)/);
   assert.match(r.undoClosedPlan(member, p, calls, 75, [p], { 'L-0003': 25, 'L-0004': 20 }).error, /do not reconcile/);
 });

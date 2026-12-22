@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // Money check (full admins): the app's own money figures for comparing with the bank statement, and a marker on
 // payments that were seen on a statement. The statement's lines are compared in adminroster.js and never saved.
+import { overLines } from './linetotals.js';
 import * as rules from './rules.js';
 import { onCall, fail, db, HttpsError } from './core.js';
 import { asAdmin, log, nextNo } from './adminauth.js';
@@ -29,7 +30,9 @@ export async function moneyFigures(sid, society) {
   const pays = await all(sid, 'payments', 'no', (q) => q.where('status', '==', 'confirmed'));
   const waiting = (await all(sid, 'payments', 'no', (q) => q.where('status', '==', 'to-check'))).map(payRow);
   // Statement lines (and app payments) an admin saved as dealt with: the money check does not show them as problems again.
-  const settled = Object.fromEntries((await all(sid, 'statementLines', 'key')).map((l) => [l.key, { payNos: l.payNos || [], bp: l.bp || '', note: l.note || '', by: l.by || '' }]));
+  // 2.48.0: not when every payment it was tied to was rejected or undone: the money is in the bank and nobody has it.
+  const live = new Set([...pays, ...waiting].map((p) => p.no)), gone = (l) => (l.payNos || []).length > 0 && !l.payNos.some((n) => live.has(n));
+  const settled = Object.fromEntries((await all(sid, 'statementLines', 'key')).filter((l) => !gone(l)).map((l) => [l.key, { payNos: l.payNos || [], bp: l.bp || '', note: l.note || '', by: l.by || '' }]));
   const members = withFullCredit(await all(sid, 'members', 'bp'), await readCredits(sid));
   const calls = await all(sid, 'calls', 'id');
   const entries = [];
@@ -96,6 +99,8 @@ export const adminMarkSeen = onCall(async (req) => {
  * Claude (the robot) may save lines too, but never undo one and never overwrite a line already saved (those are skipped).
  * 2.31.0: a line Claude saves without a payment needs a reason from a fixed list (robotlines.js, reason: the code), kept as
  * reasonCode with its words as the note; the nightly money check lists every such line until a person saves it themselves.
+ * 2.48.0: a line tied to payments worth more than the bank shows is not saved and comes back in over (linetotals.js). A person can
+ * send rest, saying where the rest came in; Claude cannot (it sends every line of the payment together).
  */
 export const adminSettleLines = onCall(async (req) => {
   const { sid, lines, undo } = req.data || {};
@@ -115,6 +120,7 @@ export const adminSettleLines = onCall(async (req) => {
     amount: Math.round(Number(l.amount || 0) * 100) / 100, payNos: (Array.isArray(l.payNos) ? l.payNos : []).map(String).filter((n) => /^P-\d{4,6}$/.test(n)).slice(0, 5),
     bp: /^BP-\d{4}$/.test(String(l.bp || '')) ? String(l.bp) : '', note: String(l.note || '').replace(/\s+/g, ' ').trim().slice(0, 160),
     ...(admin.robot && !(Array.isArray(l.payNos) && l.payNos.length) ? { reasonCode: robotLineReason(l.reason) } : {}),
+    ...(!admin.robot && String(l.rest || '').trim().length >= 10 ? { rest: String(l.rest).replace(/\s+/g, ' ').trim().slice(0, 160) } : {}),
   }));
   if (!clean.every((l) => KEY.test(l.key))) fail('Unknown line.');
   // 2.31.0: Claude says why with a reason from the list (its words become the note, with Claude's own note after them).
@@ -124,7 +130,16 @@ export const adminSettleLines = onCall(async (req) => {
     clean.forEach((l) => { if (l.reasonCode) l.note = `${ROBOT_LINE_REASONS[l.reasonCode]}${l.note ? ` · ${l.note}` : ''}`.slice(0, 160); });
   }
   if (clean.some((l) => !l.payNos.length && l.note.length < 3)) fail('Say what the line is, for example "BP-0157 extra R125, kept by the fund".');
-  let saved = 0, skipped = 0;
+  let saved = 0, skipped = 0, over = [];
+  if (clean.some((l) => l.payNos.length && l.key.startsWith('L'))) {
+    const [pays, had] = await Promise.all([all(sid, 'payments', 'no', (q) => q.where('status', 'in', ['confirmed', 'to-check'])), all(sid, 'statementLines', 'key')]);
+    // Claude never changes a line already saved, so those count as they are and are skipped below.
+    const known = new Set(had.map((l) => l.key)), next = admin.robot ? clean.filter((l) => !known.has(l.key)) : clean;
+    over = overLines(next, had, pays);
+    const bad = new Set(over.map((o) => o.key));
+    for (let i = clean.length - 1; i >= 0; i -= 1) if (bad.has(clean[i].key)) clean.splice(i, 1);
+    if (!clean.length) return { ok: true, saved: 0, over };
+  }
   for (let i = 0; i < clean.length; i += 20) {
     const done = await Promise.all(clean.slice(i, i + 20).map(async (l) => {
       const ref = db().doc(`societies/${sid}/statementLines/${l.key}`);
@@ -137,7 +152,7 @@ export const adminSettleLines = onCall(async (req) => {
   skipped = clean.length - saved;
   const notes = clean.filter((l) => l.note);
   await log(sid, admin, 'Money check: lines dealt with', `${saved} line(s)${skipped ? `, ${skipped} already saved` : ''}${notes.length === 1 ? `: R${notes[0].amount} ${notes[0].desc}: ${notes[0].note}` : ''}`);
-  return { ok: true, saved, ...(skipped ? { skipped } : {}) };
+  return { ok: true, saved, ...(skipped ? { skipped } : {}), ...(over.length ? { over } : {}) };
 });
 
 /* ---------------- the money ledger ---------------- */

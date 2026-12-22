@@ -119,8 +119,10 @@ export function lastUndoAt(payments, callId, fromMs = 0) {
  * final part that had nothing to pay). held: what was held back when collection ended (R500 or less). fromMs: when collection
  * ended. lastUndoMs: the last payment for the contribution undone or rejected since then (lastUndoAt). The 7 days start again
  * after each one.
- *   release = the held amount − anything undone since collection ended = min(held, min(limit, collected now) − already paid),
- *   never less than R0. over: the family was already paid more than was finally collected and confirmed (shown in red to admins).
+ *   release = min(limit, collected now) − already paid, never less than R0: the held amount, less anything undone since collection
+ *   ended, and (2.48.0) with anything members paid after that. Before 2.48.0 it was never more than the held amount, so late money
+ *   for the family stayed in the fund. more: how much of it came in late. over: the family was already paid more than was finally
+ *   collected and confirmed (shown in red to admins).
  * Returns { release: true, cap, paid, held, amount, undone, over, untilMs, ready, room, min, can, finish, final: false, keep: 0 }:
  *   ready: the 7 days are up. room: what can be paid now (0 before the 7 days). can: a release can be filled in now. finish: the
  *   held amount is R0 (payments were undone): two admins close the request with no bank payment.
@@ -129,8 +131,8 @@ export function releaseRoom({ collected, limit, paid = 0, held = 0, fromMs = 0, 
   const cap = capOf(collected, limit), done = whole(paid), h = Math.max(0, whole(held));
   const from = msOf(fromMs), undoMs = msOf(lastUndoMs);
   const untilMs = Math.max(from, undoMs > from ? undoMs : 0) + HOLD_DAYS * DAY;
-  const amount = Math.max(0, Math.min(h, cap - done)), over = Math.max(0, done - cap), ready = now >= untilMs;
-  return { release: true, final: false, keep: 0, cap, paid: done, held: h, amount, undone: h - amount, over, untilMs, ready,
+  const amount = Math.max(0, cap - done), over = Math.max(0, done - cap), ready = now >= untilMs;
+  return { release: true, final: false, keep: 0, cap, paid: done, held: h, amount, undone: Math.max(0, h - amount), more: Math.max(0, amount - h), over, untilMs, ready,
     room: ready ? amount : 0, min: 1, can: ready && amount > 0, finish: amount <= 0, why: amount <= 0 ? 'nothing' : ready ? '' : 'wait' };
 }
 
@@ -143,7 +145,7 @@ export function partAmountError(amount, room) {
   if (!(a > 0) || a !== Math.round(a)) return 'Type the amount for the family in whole rands.';
   if (!room.final && !room.release && a < PART_MIN) return `A part must be at least R${PART_MIN}. Only the final part can be smaller.`;
   if (a > room.room) {
-    if (room.release) return `The release can be at most R${room.room}: R${room.held} was held back${room.undone ? `, less R${room.undone} undone since collection ended` : ''}.`;
+    if (room.release) return `The release can be at most R${room.room}: R${room.held} was held back${room.more ? `, and R${room.more} more came in after collection ended` : ''}${room.undone ? `, less R${room.undone} undone since collection ended` : ''}.`;
     return room.final ? `The final part can be at most R${room.room}: R${room.cap} was collected (up to the limit), R${room.paid} was already paid to the family, and R${room.keep} is held back for ${HOLD_DAYS} days in case a payment is undone.`
       : `This part can be at most R${room.room}: R${room.cap} was collected (up to the limit), and R${room.paid} was already paid to the family.`;
   }

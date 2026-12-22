@@ -88,8 +88,12 @@ test('2.20.1: the release after 7 days with no payment undone or rejected', () =
   assert.strictEqual(P.partAmountError(500, after), '');
   assert.strictEqual(P.partAmountError(1, after), '', 'no minimum');
   assert.match(P.partAmountError(501, after), /release can be at most R500: R500 was held back/);
-  // Money confirmed after collection ended never makes the release more than what was held.
-  assert.strictEqual(P.releaseRoom({ ...base, collected: 12000, now: ended + 8 * DAY }).amount, 500);
+  // 2.48.0: money confirmed after collection ended is for the family too: the last payment is everything left, up to the limit.
+  const late = P.releaseRoom({ ...base, collected: 12000, now: ended + 8 * DAY });
+  assert.deepStrictEqual([late.amount, late.more, late.undone, late.can], [3500, 3000, 0, true]);
+  assert.strictEqual(P.partAmountError(3500, late), '');
+  assert.match(P.partAmountError(3501, late), /at most R3500: R500 was held back, and R3000 more came in after collection ended/);
+  assert.strictEqual(P.releaseRoom({ ...base, collected: 20000, now: ended + 8 * DAY }).amount, 6500, 'never more than R15,000 in all');
   // An undo or a rejection in the 7 days starts them again.
   const undoMs = ended + 5 * DAY;
   const again = P.releaseRoom({ ...base, lastUndoMs: undoMs, now: ended + 8 * DAY });

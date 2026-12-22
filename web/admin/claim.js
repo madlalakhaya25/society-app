@@ -111,3 +111,18 @@ export function stuckWith(email, p) {
   if (reBy === me) return msOf(am.at) && msOf(am.at) >= msOf(re.at) ? String(am.by || 'another admin') : '';
   return amBy === me ? String(re.by || 'another admin') : '';
 }
+/**
+ * 2.48.0 (the owner, 22 Dec 2026: wrong amounts were confirmed, R225 where the bank had R150): why this payment's amount needs a look
+ * before it is confirmed, or ''. Compared with what Claude read on the slip (not when Claude was unsure), or else what the phone
+ * read, and with the bank line it was recorded from (lineAmount). A machine can read a slip wrong, so it is not a full stop: the
+ * admin corrects the amount, or says why it is right (kept in the log).
+ */
+export function amountStop(p, lineAmount = null) {
+  if (!p) return '';
+  const amt = Number(p.amount || 0), differs = (v) => Math.abs(Number(v) - amt) >= 0.01, R = (v) => `R${Math.round(Number(v) * 100) / 100}`;
+  if (lineAmount != null && differs(lineAmount)) return `The bank line shows ${R(lineAmount)}, but this payment is ${R(amt)}.`;
+  const rr = p.robotRead;
+  if (rr && Number(rr.amount) > 0 && ['high', 'medium'].includes(rr.confidence)) return differs(rr.amount) ? `The slip shows ${R(rr.amount)} (read by Claude), but this payment is ${R(amt)}.` : '';
+  const seen = ((p.proofRead || {}).amounts || []).map(Number).filter((v) => v > 0);
+  return seen.length && seen.every(differs) ? `The slip shows ${seen.map(R).join(' or ')} (read by the phone), but this payment is ${R(amt)}.` : '';
+}
