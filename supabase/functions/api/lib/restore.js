@@ -190,8 +190,10 @@ export function rightPastHolds(member, b, cover, at) {
  * credit, then credit pays any open contribution it covers. end: how a hold this money ends is kept (currentEnd). Changes member.
  * Returns { items, applied, byCredit }.
  *   calls: every contribution ({ id, ... })   at: now   by: who restores it (for the credit line)
+ *   waiting: the member's payments waiting for a check (2.55.2, rules.holdAgain)
  */
-export function applyMoney(member, b, { calls = [], society = {}, at = new Date(), end, by = '' }) {
+export function applyMoney(member, b, { calls = [], society = {}, at = new Date(), end, by = '', waiting = [] }) {
+  const wasHeld = !!member.onHold;
   const levy = Number(society.levy || 0);
   const callAmounts = Object.fromEntries((calls || []).map((c) => [c.id, Number(c.amount || levy || 0)]));
   const open = (calls || []).filter((c) => c.open).sort((x, y) => rules.toMs(x.openedAt) - rules.toMs(y.openedAt));
@@ -215,6 +217,7 @@ export function applyMoney(member, b, { calls = [], society = {}, at = new Date(
   }
   const byCredit = Number(member.credit || 0) > 0 ? payOpenFromCredit(member, open, society, end) : [];
   if (rules.holdPaid(member)) rules.endHold(member, end.why, end.at, end.ref);
+  if (wasHeld) rules.holdAgain(member, open, { society, waiting, now: ms(at) }); // 2.55.2: another open contribution is late too
   return { items, applied, byCredit };
 }
 
@@ -235,12 +238,14 @@ export function restorePlan(member, b, { calls = [], society = {}, at = new Date
   const past = rightPastHolds(member, b, cover, at);
   const cur = member.onHold ? { ...member.onHold } : null;
   const end = currentEnd(member, b, cover, at);
-  const money = applyMoney(member, b, { calls, society, at, end, by });
+  const money = applyMoney(member, b, { calls, society, at, end, by, waiting: (payments || []).filter((p) => p && p.no !== b.no) });
   const holds = past.map((x) => ({ callId: x.now.callId, ...(x.now.also ? { also: x.now.also } : {}), since: x.now.since, was: x.was.until || null, until: x.now.until, how: x.now.void ? 'void' : 'ends', current: false }));
   if (cur) {
     const ended = !member.onHold || ms(member.onHold.since) !== ms(cur.since);
     const rec = ended ? (member.holds || []).filter((h) => h && h.ref === b.no && ms(h.since) === ms(cur.since)).pop() : null;
     holds.push({ callId: cur.callId, ...(cur.also ? { also: cur.also } : {}), since: cur.since, was: null, until: rec ? rec.until : null, how: rec ? (rec.void ? 'void' : 'ends') : 'stays', current: true });
+    // 2.55.2: that hold ended, but another open contribution is late too (applyMoney): say that support stays on hold for it.
+    if (ended && member.onHold) holds.push({ callId: member.onHold.callId, since: member.onHold.since, was: null, until: null, how: 'stays', current: true });
   }
   if (payments) {
     // 2.39.1: the chain. With b's money there from t0, a later payment of hers paid a contribution earlier than it did, so a later

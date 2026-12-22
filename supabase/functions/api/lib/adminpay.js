@@ -78,7 +78,7 @@ export const adminDecidePayment = onCall(async (req) => {
     if (decision === 'confirmed') {
       // 2.23.0 (the owner, 16 Dec): a hold this payment ends, ends when the payment REACHED THE APP (receivedAt, set by the server
       // when it was sent or recorded), not when it is confirmed now and not on the paid date typed on it (that can be backdated).
-      const end = { why: 'payment', at: new Date(rules.whenMs(p.receivedAt) || Date.now()), ref: p.no };
+      const end = { why: 'payment', at: new Date(rules.whenMs(p.receivedAt) || Date.now()), ref: p.no }, wasHeld = !!member.onHold;
       // Where the money goes: items paid in full (2.30.0: only when the money covers all of it), part payments kept towards an
       // item, extra as credit.
       const already = [...(rules.regPaid(member) ? ['REG'] : []), ...Object.keys(member.calls || {})];
@@ -122,6 +122,8 @@ export const adminDecidePayment = onCall(async (req) => {
       const byCredit = Number(member.credit || 0) > 0 ? payOpenFromCredit(member, openCalls, society, end) : [];
       // 2.23.0: the hold ends when this payment reached the app (end.at), not now, and is kept in member.holds (rules.endHold).
       if (rules.holdPaid(member)) rules.endHold(member, end.why, end.at, end.ref);
+      // 2.55.2: another open contribution is late too: support stays on hold, for that one (rules.holdAgain).
+      if (wasHeld && rules.holdAgain(member, openCalls, { society, waiting: ctx.mine.filter((x) => x.no !== p.no) })) log(sid, admin, 'Support on hold', rules.holdAgainText(member), tx);
       // The thank-you message says what is still to pay: not what credit has just paid.
       const stillShort = Object.fromEntries(Object.entries(a.short).filter(([it]) => !byCredit.includes(it)));
       thanks = rules.thanksLink(society.name || 'The society', member, { ...p, applied: { ...applied, short: stillShort } });
