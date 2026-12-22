@@ -16,12 +16,12 @@ const inCode = [...app.matchAll(/\bt\('((?:[^'\\]|\\.)*)'/g)].map((m) => m[1].re
 const libDir = new URL('../../supabase/functions/api/lib/', import.meta.url);
 // Messages a member can be shown by the server: fail('...'), HttpsError(code, '...'), and the sign-in messages. twice.js (2.19.0):
 // a person already on the family list.
-const serverFiles = ['member.js', 'family.js', 'signin.js', 'twice.js'].map((f) => readFileSync(new URL(f, libDir), 'utf8')).join('\n')
+const serverFiles = ['member.js', 'family.js', 'signin.js', 'twice.js', 'buddy.js'].map((f) => readFileSync(new URL(f, libDir), 'utf8')).join('\n')
   + '\n' + (readFileSync(new URL('adminmembers.js', libDir), 'utf8').match(/export const joinSociety[\s\S]*?\n\}\);/) || [''])[0]
   + '\n' + (readFileSync(new URL('pledge.js', libDir), 'utf8').match(/function who[\s\S]*?(?=\n\/\*\*\n \* The To do list)/) || [''])[0] // 2.51.0: what a member on hold chooses
   + '\n' + (readFileSync(new URL('adminfamily.js', libDir), 'utf8').match(/function cleanPerson[\s\S]*?\n\}/) || [''])[0];
 const serverMsgs = [...new Set([...serverFiles.matchAll(/(?:fail|HttpsError\('[a-z-]+',|refused\('[a-z-]+',|ApiError\('[a-z-]+',)\s*\(?(`(?:[^`\\]|\\.)*`|'(?:[^'\\]|\\.)*')/g)].map((m) => m[1].slice(1, -1)))]
-  .concat([...serverFiles.matchAll(/(?:NO_MATCH|const NO|const [A-Z]+_MSG) = '((?:[^'\\]|\\.)*)'/g)].map((m) => m[1]))
+  .concat([...serverFiles.matchAll(/(?:NO_MATCH|NO_LINK|const NO|const [A-Z]+_MSG) = '((?:[^'\\]|\\.)*)'/g)].map((m) => m[1]))
   .map((m) => m.replace(/\\'/g, "'").replace(/\$\{[^}]*\}/g, '{v}'))
   .filter((m) => /[A-Za-z]{4}/.test(m) && !/^(permission|not-found|unauth)/.test(m));
 const LANGS = ['zu', 'xh', 'st', 'tn'];

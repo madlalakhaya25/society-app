@@ -8,6 +8,7 @@
 import { ApiError, STATUS, env } from './core.js';
 import * as member from './member.js';
 import * as pledge from './pledge.js';
+import * as buddy from './buddy.js';
 import * as admin from './admin.js';
 import * as signin from './signin.js';
 import { read } from './reads.js';
@@ -35,6 +36,7 @@ import { adminMoneyCheck } from './nightcheck.js';
 const ACTIONS = {
   memberSignIn: signin.memberSignIn, memberLinkSignIn: signin.memberLinkSignIn, requestNewCode: signin.requestNewCode, memberChangeCode: signin.memberChangeCode,
   memberHold: pledge.memberHold, memberChoose: pledge.memberChoose, adminPledge: admin.adminPledge, // 2.51.0 (pledge.js)
+  memberBuddy: buddy.memberBuddy, buddyInfo: buddy.buddyInfo, buddyPay: buddy.buddyPay, // 2.52.0 (buddy.js)
   acceptPopia: member.acceptPopia, submitPayment: member.submitPayment, submitRequest: member.submitRequest,
   requestStatus: member.requestStatus, memberRequests: member.memberRequests, memberBankLetter: member.memberBankLetter, findMyNumber: member.findMyNumber, memberSetId: member.memberSetId,
   memberRequestAddPerson: admin.memberRequestAddPerson,
