@@ -26,6 +26,15 @@ export const approvedBefore = (r) => !!(r && (r.approvedAt || r.callId));
 export const reviewSociety = (society, r) => (approvedBefore(r) ? { ...society, waitFrom: null } : society);
 
 /**
+ * 2.55.2: the ways one death certificate number may be stored: B1234567 also as 1234567 (the letter in front left out), and 1234567
+ * also with any one letter in front. Two different letters are two certificates. Numbers already stored are not changed.
+ */
+export function sameCertNos(no) {
+  const m = /^([A-Z]?)(\d{5,})$/.exec(String(no || ''));
+  if (!m) return [String(no || '')];
+  return m[1] ? [m[0], m[2]] : [m[2], ...Array.from('ABCDEFGHIJKLMNOPQRSTUVWXYZ', (l) => l + m[2])];
+}
+/**
  * The same ID number or death certificate number on another claim that was not rejected: never approved twice.
  * 2.29.0: the ID number is kept as a hash with a server secret (idPep, the same as a member's own ID: adminmembers.idKey); requests
  * approved before keep their older hash (idHash, `${sid}|id`). Both are compared: oldHash is this ID's older hash, worked out only
@@ -38,7 +47,7 @@ async function claimClashes(sid, no, f, oldHash = '') {
   const old = f.idHash || oldHash;
   const byId = byPep || (old ? live(await col.where('idHash', '==', old).limit(ledger.LEDGER_MAX).get()) : null);
   if (byId) fail(`This ID number was already used on ${byId.no} (${byId.bp}). Check before approving.`);
-  const byCert = live(await col.where('certNo', '==', f.certNo).limit(ledger.LEDGER_MAX).get());
+  const byCert = live(await col.where('certNo', 'in', sameCertNos(f.certNo)).limit(ledger.LEDGER_MAX).get());
   if (byCert) fail(`This death certificate number was already used on ${byCert.no} (${byCert.bp}). Check before approving.`);
 }
 

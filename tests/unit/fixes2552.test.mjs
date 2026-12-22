@@ -7,7 +7,7 @@ import assert from 'node:assert';
 import { memDb } from './memdb.mjs';
 import { env } from '../../supabase/functions/api/lib/core.js';
 import * as rules from '../../supabase/functions/api/lib/rules.js';
-import { applyCredit } from '../../supabase/functions/api/lib/admincalls.js';
+import { adminUpdateRequest, applyCredit, sameCertNos } from '../../supabase/functions/api/lib/admincalls.js';
 import { restorePlan } from '../../supabase/functions/api/lib/restore.js';
 import { adminDecidePayment } from '../../supabase/functions/api/lib/adminpay.js';
 import { maybeApplyHolds } from '../../supabase/functions/api/lib/adminmembers.js';
@@ -136,4 +136,32 @@ test('J: the joining fee paid after a contribution was due: the hold starts when
   // The fee was paid between two due times: the second one is still from its own due time.
   const h2 = rules.holdStart(paidLate({ regFee: { status: 'paid', paidAt: ago(6) } }), L2, NOW, fee);
   assert.deepStrictEqual([rules.whenMs(h2.since), h2.fromDue], [L2.due.getTime(), true]);
+});
+
+/* ---------- N: a certificate number with and without its letter is the same one ---------- */
+
+test('N: the numbers that count as the same certificate: with and without the leading letter, never another letter or digits', () => {
+  const same = (a, b) => sameCertNos(a).includes(b);
+  assert.ok(same('B1234567', 'B1234567') && same('B1234567', '1234567') && same('1234567', 'B1234567') && same('1234567', 'Z1234567') && same('1234567', '1234567'));
+  assert.deepStrictEqual(['C1234567', '1234568', '234567', '01234567', 'BB1234567'].filter((x) => same('B1234567', x)), []);
+  // Anything that is not one letter and then digits is only itself; every list is only this number, never a shorter one.
+  assert.deepStrictEqual([sameCertNos('AB123456'), sameCertNos('B1234'), sameCertNos('12A4567')], [['AB123456'], ['B1234'], ['12A4567']]);
+  assert.deepStrictEqual([sameCertNos('B1234567'), sameCertNos('1234567').length], [['B1234567', '1234567'], 27]);
+});
+
+test('N: approving a death whose certificate number is on another request, typed without its letter: the same stop as before', async () => {
+  const fam = (id, name) => ({ id, name, role: 'dependant', relationship: 'Parent', addedAt: ago(150) });
+  const setup = (typed, other) => {
+    world(late({ onHold: undefined, calls: { 'L-0001': 'paid', 'L-0002': 'paid' }, family: [fam('p1', 'Gogo Testing')] }), {
+      [`${S}/requests/C-0001`]: { no: 'C-0001', bp: 'BP-0009', person: 'Gogo Testing', certNo: 'B7654321', status: 'approved', ...other },
+      [`${S}/requests/C-0002`]: { no: 'C-0002', bp: 'BP-0001', person: 'Gogo Testing', personId: 'p1', relationship: 'Parent', dateOfDeath: ago(1).toISOString().slice(0, 10), status: 'pending', phoned: true, receivedAt: ago(0.5) },
+    });
+    return adminUpdateRequest(admin({ no: 'C-0002', status: 'approved', phoned: true, idNumber: '8001015000086', certSurname: 'Testing', certNames: 'Gogo', certNo: typed, reason: 'Checked with the family', sameChecked: true }));
+  };
+  for (const [typed, stored] of [['7654321', 'B7654321'], ['B 765 4321', '7654321'], ['B7654321', 'B7654321']]) {
+    await assert.rejects(setup(typed, { certNo: stored }), /certificate number was already used on C-0001 \(BP-0009\)/, `${typed} and ${stored}`);
+    assert.strictEqual(docs[`${S}/requests/C-0002`].status, 'pending');
+    assert.strictEqual(docs[`${S}/requests/C-0001`].certNo, stored, 'the stored number is left as it is');
+  }
+  for (const [typed, other] of [['C7654321', {}], ['7654322', {}], ['7654321', { status: 'rejected' }]]) assert.ok(!/certificate number was already used/.test(await setup(typed, other).then(() => '', (e) => e.message)), typed);
 });
