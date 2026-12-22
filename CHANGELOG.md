@@ -4,17 +4,28 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 
 ## [2.55.2] - 2026-12-23
 
-**A small release for Help to finish**, which is still switched off until members vote.
+**Small fixes from the review of contributions and payouts, and Help to finish.** The first list is for what is live now. Help to finish is still switched off until members vote.
 
-### Fixed
+### Fixed (live now)
+- **Support stays on hold while another open contribution is late.** When a payment, credit or a restored payment paid the contribution a hold was for, the hold ended even when a newer open contribution was late too, until the next hold check (up to 30 minutes). Now that hold starts in the same save, from its own due time (`rules.js` `holdAgain`).
+- **Finishing a request counts what was collected again inside its own save.** A payment confirmed while two admins finish it can no longer be missed: there is money to pay, so it is not finished.
+- **A hold after a late joining fee starts when it is put on.** A member owes contributions only once their joining fee is paid. When the fee was paid after a contribution was due, the hold was dated back to that due time, before they owed it. Holds already dated back are not changed.
+- **A reminder says everything a member owes, and when support is really back.** Contributions kept owing from closed ones are now in the list and the total (Money > Still to pay, and To do > Remind today). A member on hold reads "Your family's support is on hold. It is back 72 hours after everything late is paid.", also with one contribution; before, it said "until" the oldest one is paid.
+- **The same death certificate number is stopped with or without its letter.** B1234567 and 1234567 now count as one certificate, with the same stop as before. Two different letters are two certificates, and stored numbers are not changed.
+- **The robot's queue saves a family's bank letter again** (`C-0003-letter`): its file name was refused, so no letter could be read.
+
+### Fixed (Help to finish, before it is switched on)
 - **With two families open at once, Pay shows the family the member chose.** Before, tapping "Add it to a payment" for the second family on Home opened Pay with the first family, not ticked. Now Pay shows the one they chose, ticked, with its own amount, and the payment is sent for that family. If that family closed in the meantime, or Pay was opened by itself, the first family still open is shown and never ticked: money never goes to a family the member did not choose (`boostpick.js`).
 
 ### Added
+- **Giving back credit when a member left: both admins see what the member was kept owing** when contributions closed. It is only shown: the amount given back is the same as before.
 - **How-to video for admins: Help to finish a family** (More > How-to videos, 75 seconds, with a voice and captions, made-up people and amounts).
 
 ### Changed
 - **Help to finish: any contribution that ended below R15,000 qualifies** (the owner, 22 December 2026, for now). Before, R1,500 or more had to be missing (`BOOST_SHORT` in `boost.js`, the one place to put a minimum back). Every other limit is the same: collection has ended, once per death, rounded up to R5, at most R30, at most R50 in any 30 days, never more given than is missing, no payment filled in and waiting, never with the boost pot, and off until a super admin switches it on. "At most" on the check card is never more than what is missing.
 - The two Help to finish videos say so, with a new made-up example, and say the 2.55.1 rules: what late members pay goes to the family first; once the family has R15,000, or has had its last payment, it goes back to the members who helped, up to what they gave. The admin video also says that no payment to the family may be filled in and waiting when it starts.
+- The stored "collected" figure of a contribution or request is from when the family was last paid, not today's total. No screen shows it; the code and `docs/DATA_MODEL.md` now say so.
+- Constitution (draft 2): the society fund no longer tops up a family when less than R15,000 is collected (4.2, 4.3 and the table in 4.5).
 
 ## [2.55.1] - 2026-12-23
 
