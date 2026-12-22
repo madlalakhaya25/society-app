@@ -26,7 +26,7 @@ const member = () => docs[`${S}/members/BP-0001`], pledge = () => docs[`${S}/ple
 
 test('late: only what is past its due time counts; a new contribution keeps its own time', () => {
   setup();
-  const late = lateItems(society, member(), [1, 2, 3].map((n) => docs[`${S}/calls/L-000${n}`]), NOW);
+  const late = lateItems(society, member(), [1, 2, 3].map((n) => docs[`${S}/calls/L-000${n}`]), [], NOW);
   assert.deepStrictEqual(late.map((o) => o.no), ['L-0001', 'L-0002']);
 });
 
@@ -82,6 +82,15 @@ test('never shown with an open request or after a death, when nothing is late, o
   setup();
   await assert.rejects(memberChoose(me({ choice: 'help' }, { viewAs: 'one@test.local' })), /read only/);
   assert.strictEqual(await canRead({ role: 'member', sid: 'demo', bp: 'BP-0001' }, `${S}/pledges/BP-0001`, {}), false, 'only through memberHold');
+});
+
+test('a payment that waits for a check: what it is for is not asked for again, by the app or by an admin', async () => {
+  const pay = (items) => ({ [`${S}/payments/P-0001`]: { no: 'P-0001', bp: 'BP-0001', status: 'to-check', amount: 75, items } });
+  setup({}, pay(['L-0001']));
+  assert.strictEqual((await memberHold(me())).choice.amount, 75);
+  setup({}, pay(['L-0001', 'L-0002']));
+  assert.strictEqual((await memberHold(me())).choice, null);
+  assert.deepStrictEqual(await pledgeRows('demo', society, [member()], [1, 2].map((n) => docs[`${S}/calls/L-000${n}`]), NOW), []);
 });
 
 test('a choice from an earlier hold does not count for a new one', () => {

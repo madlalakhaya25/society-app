@@ -24,10 +24,11 @@ const saDay = (ms) => new Date(ms + 2 * 36e5).toISOString().slice(0, 10); // Sou
 const ref = (sid, bp) => db().doc(`societies/${sid}/pledges/${bp}`);
 const OPEN_REQUEST = ['pending', 'disputed', 'approved'];
 
-/** What the member still owes that is past its due time (their own due time, with any extra time): rules.owedItems, only the late ones. */
-export function lateItems(society, member, openCalls, now = Date.now()) {
+/** What the member still owes that is past its due time (their own due time, with any extra time): rules.owedItems, only the
+ * late ones. sent: the member's payments waiting for a check: what they are for is not asked for again (and never paid twice). */
+export function lateItems(society, member, openCalls, sent, now = Date.now()) {
   const byId = Object.fromEntries((openCalls || []).map((c) => [c.id, c]));
-  return rules.owedItems(society, member, openCalls, []).filter((o) => {
+  return rules.owedItems(society, member, openCalls, sent).filter((o) => {
     const extra = o.closed ? rules.toMs(((member.arrears || {})[o.no] || {}).extraUntil) : 0;
     const due = o.closed ? extra || 1 : byId[o.no] ? rules.memberDue(member, byId[o.no]) : rules.toMs(o.due);
     return o.amount > 0 && due > 0 && due <= now;
@@ -62,6 +63,7 @@ export function choiceOf(member, p, late, now = Date.now()) {
 }
 
 const openCallsOf = async (sid) => (await db().collection(`societies/${sid}/calls`).where('open', '==', true).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data());
+export const sentOf = async (sid, bp) => (await db().collection(`societies/${sid}/payments`).where('bp', '==', bp).where('status', '==', 'to-check').limit(50).get()).docs.map((d) => d.data());
 const requestsOf = async (sid, bp) => (await db().collection(`societies/${sid}/requests`).where('bp', '==', bp).limit(50).get()).docs.map((d) => d.data());
 
 function who(req) {
@@ -75,9 +77,9 @@ export const memberHold = onCall(async (req) => {
   const { sid, bp } = who(req);
   const member = (await db().doc(`societies/${sid}/members/${bp}`).get()).data();
   if (!member || !member.onHold || member.status !== 'active') return { choice: null };
-  const [society, p, calls, requests] = await Promise.all([db().doc(`societies/${sid}`).get().then((d) => d.data() || {}), ref(sid, bp).get().then((d) => d.data()), openCallsOf(sid), requestsOf(sid, bp)]);
+  const [society, p, calls, requests, sent] = await Promise.all([db().doc(`societies/${sid}`).get().then((d) => d.data() || {}), ref(sid, bp).get().then((d) => d.data()), openCallsOf(sid), requestsOf(sid, bp), sentOf(sid, bp)]);
   if (mourning(member, requests)) return { choice: null };
-  return { choice: choiceOf(member, p, lateItems(society, member, calls)) };
+  return { choice: choiceOf(member, p, lateItems(society, member, calls, sent)) };
 });
 
 /** The member chooses: { choice: 'stay' (with until, yyyy-mm-dd), 'help', 'leave', or 'undo' (they no longer want to leave) }. */
@@ -87,10 +89,10 @@ export const memberChoose = onCall(async (req) => {
   const { choice, until } = req.data || {};
   if (!['stay', 'help', 'leave', 'undo'].includes(choice)) fail('Please choose one.');
   const now = Date.now();
-  const [society, calls, requests] = await Promise.all([db().doc(`societies/${sid}`).get().then((d) => d.data() || {}), openCallsOf(sid), requestsOf(sid, bp)]);
+  const [society, calls, requests, sent] = await Promise.all([db().doc(`societies/${sid}`).get().then((d) => d.data() || {}), openCallsOf(sid), requestsOf(sid, bp), sentOf(sid, bp)]);
   return db().runTransaction(async (tx) => {
     const member = (await tx.get(db().doc(`societies/${sid}/members/${bp}`))).data(), p = (await tx.get(ref(sid, bp))).data();
-    const late = member ? lateItems(society, member, calls, now) : [], cur = choiceOf(member, p, late, now);
+    const late = member ? lateItems(society, member, calls, sent, now) : [], cur = choiceOf(member, p, late, now);
     if (!cur) fail('Your support is not on hold any more. Thank you.');
     if (mourning(member, requests, now)) fail('Please speak to an admin. We will help you.');
     const by = { name: `Member ${bp}` }, keep = { bp, at: new Date(now), items: late.map((o) => o.no), amount: cur.amount, ...(cur.state === 'passed' ? { brokenAt: new Date(Date.parse(p.until + 'T23:59:59+02:00')) } : p && p.brokenAt ? { brokenAt: p.brokenAt } : {}) };
@@ -120,12 +122,13 @@ export const memberChoose = onCall(async (req) => {
 export async function pledgeRows(sid, society, members, calls, now = Date.now()) {
   const held = members.filter((m) => m.onHold);
   if (!held.length) return [];
-  const [pl, ...rq] = await Promise.all([db().collection(`societies/${sid}/pledges`).limit(ledger.LEDGER_MAX).get(),
+  const [pl, wait, ...rq] = await Promise.all([db().collection(`societies/${sid}/pledges`).limit(ledger.LEDGER_MAX).get(),
+    db().collection(`societies/${sid}/payments`).where('status', '==', 'to-check').limit(ledger.LEDGER_MAX).get(),
     ...OPEN_REQUEST.map((s) => db().collection(`societies/${sid}/requests`).where('status', '==', s).limit(ledger.LEDGER_MAX).get())]);
-  const by = Object.fromEntries(pl.docs.map((d) => [d.id, d.data()])), requests = rq.flatMap((r) => r.docs.map((d) => d.data()));
+  const by = Object.fromEntries(pl.docs.map((d) => [d.id, d.data()])), sent = wait.docs.map((d) => d.data()), requests = rq.flatMap((r) => r.docs.map((d) => d.data()));
   const ORDER = ['leave', 'help', 'passed', 'silent', 'stay'];
   return held.map((m) => {
-    const p = by[m.bp], c = choiceOf(m, p, lateItems(society, m, calls, now), now);
+    const p = by[m.bp], c = choiceOf(m, p, lateItems(society, m, calls, sent.filter((x) => x.bp === m.bp), now), now);
     if (!c || mourning(m, requests.filter((r) => r.bp === m.bp), now)) return null;
     if (c.state === 'none' && now - Math.max(rules.toMs(m.onHold.since), ASK_FROM) < SILENT_DAYS * DAY) return null;
     const kind = c.state === 'none' ? 'silent' : c.state, told = p && rules.toMs(p.toldAt) > rules.toMs(m.onHold.since) ? p : null;
@@ -146,10 +149,10 @@ export const adminPledge = onCall(async (req) => {
   const B = String(bp || '');
   if (!/^BP-\d{4,}$/.test(B)) fail('Member not found.');
   notOwnBp(admin, B, 'this');
-  const now = Date.now(), calls = await openCallsOf(sid);
+  const now = Date.now(), [calls, sent] = await Promise.all([openCallsOf(sid), sentOf(sid, B)]);
   const check = async (tx, m) => {
-    const p = (await tx.get(ref(sid, B))).data(), late = m ? lateItems(society, m, calls, now) : [], c = choiceOf(m, p, late, now);
-    if (!c) fail('This member has nothing late any more.');
+    const p = (await tx.get(ref(sid, B))).data(), late = m ? lateItems(society, m, calls, sent, now) : [], c = choiceOf(m, p, late, now);
+    if (!c) fail('This member has nothing late any more, or a payment of theirs waits to be checked.');
     return { p, late, c };
   };
   if (op === 'leave') {
