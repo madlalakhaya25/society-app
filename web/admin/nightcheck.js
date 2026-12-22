@@ -20,6 +20,7 @@ export const WHAT_TO_DO = {
   bank: 'Look for these payments on the newest bank statement (the bank statement check). If one is not there, ask the member for the slip. Undo it only with a second admin (Fix the money, Bank lines, has Claude\'s suggestions).',
   twoOpen: 'Close the extra contribution, or ask a developer.',
   robotLines: 'Claude saved these bank lines as dealt with, with a reason from the list. Look at each on the bank statement and save it yourself if it is right.',
+  boost: 'Open the support request (Help to finish) and the member\'s credit history. Gifts and money given back are only made by the app: ask a developer, and do not change credit by hand for it.',
 };
 
 /**

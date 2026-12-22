@@ -438,6 +438,13 @@ details.merow[open]{padding-bottom:16px}
 .pick p{margin:0 0 12px;line-height:1.4}
 .pick .btn{width:100%;margin:4px 0 0}
 .pick input[type=date]{width:100%;margin:0 0 12px}
+/* 2.55.0: help to finish on Home: a gentle card, the member's choice (app.js paintBoost) */
+.boost{border-radius:var(--r-m);background:var(--card);border:1px solid var(--card-line);box-shadow:var(--shadow);padding:16px;margin:0 0 16px}
+.boost h3{margin:0 0 6px;font-size:1.05rem;line-height:1.3}
+.boost p{margin:0 0 10px;line-height:1.4}
+.boost .row{display:flex;flex-direction:column;gap:8px}
+.boost .btn{width:100%;margin:0}
+.msg.boostmine{margin:0 0 12px}
 .pick .pk-said{font-weight:700;color:var(--navy);font-size:var(--fs-big)}
 .pk-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 0 16px}
 .pk-tabs button{min-height:64px;padding:8px 4px;border-radius:var(--r-s);border:1px solid var(--card-line);background:var(--soft);color:var(--navy);font:inherit;font-size:var(--fs-small);font-weight:700;line-height:1.25;cursor:pointer;transition:background-color .2s,color .2s}

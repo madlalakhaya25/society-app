@@ -35,8 +35,8 @@ export function moneyNow(x) {
   const fig = (S.callFig || {})[x.callId] || {}, got = collectedNow(x.callId), limit = Number(S.soc.payout || 15000);
   const end = parts.collectionEnded({ collected: got.amount, limit, open: fig.open !== false, openedAt: fig.openedMs || 0 });
   const h = (S.held || {})[x.no] || {}, paid = parts.paidSoFar(x);
-  // 2.54.0: with help from the boost pot, when it has any.
-  const funds = parts.familyMoney({ collected: got.amount, limit, top: x.potTop });
+  // 2.54.0: with help from the boost pot, when it has any. 2.55.0: or what members gave for help to finish.
+  const funds = parts.familyMoney({ collected: got.amount, limit, top: x.potTop, boost: (x.boost || {}).given });
   const dates = (held) => parts.releaseRoom({ collected: funds, limit, paid, held, fromMs: h.fromMs || (x.heldBack && x.heldBack.from) || end.endsMs || Date.now(), lastUndoMs: h.lastUndoMs || 0 });
   if (holding(x)) { const room = dates(x.heldBack.amount); return { got, limit, end, room, hold: room }; }
   const room = parts.partRoom({ collected: funds, limit, paid, count: parts.partsOf(x).length, ended: end.ended });
@@ -226,6 +226,36 @@ function potHtml(x, i, m) {
     <button class="btn" type="button" data-ppot="${i}" data-op="add">Add ${esc(R(can))}</button></div>`;
 }
 
+/** "R20 each from 600 members": what help to finish asks (adminBoost check, or a boost already started). */
+const askWords = (b) => `${R(b.each)} each from ${b.asked} members`;
+const BOOST_STATE = { open: 'Open', waits: 'Opens with the next contribution', full: 'Closed: the family can receive the full amount', days: 'Closed: its days are over', stopped: 'Stopped', off: 'Paused: help to finish is switched off' };
+/**
+ * 2.55.0: help to finish on this request (S.boost, adminBoost; full admins). Started: asked, given, given back, written off, and
+ * Stop. Not started but it can: Check first (the server works out every figure), then Start. Nothing otherwise.
+ */
+function boostHtml(x, i) {
+  const all = S.boost || {}, b = (all.list || []).find((y) => y.no === x.no), can = (all.can || {})[x.no], ck = (S.boostCheck || {})[x.no];
+  if (b) {
+    const rows = kv([['Asked', `${askWords(b)} (${R(b.short)} was missing)`], ['Open', `${fmtDate(b.opensAt)} to ${fmtDate(b.closesAt)}`], ['Now', BOOST_STATE[b.state] || b.state],
+      ['Given', `${R(b.given)} by ${b.givers} ${b.givers === 1 ? 'member' : 'members'}`], ['Still missing', R(b.room)],
+      ['Given back', `${R(b.back)}${b.done === 'back' ? ' (everything)' : b.done ? '' : ` (late payments, until ${fmtDate(b.backUntil)})`}`], ...(b.off ? [['Written off', R(b.off)]] : [])]);
+    const open = b.state === 'open' || b.state === 'waits';
+    return `<div class="card infocard ppboost"><h3>Help to finish</h3>${rows}
+      <p class="muted">Started by ${esc(b.by)}, ${esc(fmtWhen(b.at))}.${b.stopped ? ` Stopped by ${esc(b.stopped.by)}: ${esc(b.stopped.why)}.` : ''} What members gave is paid to the family with the next payment, only as far as it is seen in the bank.${open ? ' The release of the held amount waits until it closes.' : ''}</p>
+      ${open && !b.stopped ? `<label class="lbl" for="pbsr${i}">Why stop asking?</label><input id="pbsr${i}" maxlength="200"><button class="btn alt" type="button" data-pboost="${i}" data-op="stop">Stop help to finish</button>` : ''}
+      ${b.done ? '' : `<button class="btn alt" type="button" data-pboost="${i}" data-op="back">Give back what late members paid now</button>`}</div>`;
+  }
+  if (!can || x.bp === S.me.bp) return '';
+  if (!ck) {
+    return `<div class="card infocard ppboost"><p><b>${R(can.short)} is missing for this family.</b> Members can be asked to help finish: about ${R(can.each)} each from ${can.asked} members, their own choice. It is given back to them as far as late members pay.</p>
+      <button class="btn alt" type="button" data-pboost="${i}" data-op="check">Check help to finish</button></div>`;
+  }
+  return `<div class="card infocard ppboost"><h3>Help to finish: check</h3>${kv([['Missing', R(ck.short)], ['Members asked', `${ck.asked} (active, not on hold)`], ['Each is asked', `${R(ck.each)} (at most ${R(30)}; their choice)`],
+    ['At most', R(ck.most)], ['Open', `${fmtDate(ck.opensAt)} to ${fmtDate(ck.closesAt)}${ck.waits ? ` (with ${ck.waits}'s contribution)` : ''}`]])}
+    <p class="muted">It is never owed and never puts anyone on hold. Members see it on Home and Pay. It stops when the family can receive ${R(Number(S.soc.payout || 15000))}. Once per death.</p>
+    <button class="btn" type="button" data-pboost="${i}" data-op="start">Start help to finish</button></div>`;
+}
+
 /** To do > an approved request > Pay the family. */
 export function payoutPanel(x, i) {
   const m = moneyNow(x), r = m.room, list = approvers(), p = x.payout;
@@ -236,7 +266,7 @@ export function payoutPanel(x, i) {
   const when = r.release ? `<p class="msg ${r.ready && !r.finish ? 'ok' : 'warn'} ppheld">${r.finish ? `Nothing is left to release: payments were undone after collection ended.` : r.ready ? `The ${parts.HOLD_DAYS} days are up: the held amount can be released.` : esc(heldLine(r))}</p>`
     : m.end.ended ? `<p class="msg ok">Collection ended (${esc(ENDED[m.end.why] || 'closed')}): ${r.keep <= 0 ? 'the final part is due.' : `${r.why === 'held' ? `what is left (${esc(R(r.keep))}) is all held back` : `the final part is due, and ${esc(R(r.keep))} is held back`} for ${parts.HOLD_DAYS} days in case a payment is undone.`}</p>`
     : `<p class="muted">The family may ask for what has come in so far. Up to ${parts.MAX_PAYMENTS} payments; each part at least ${R(parts.PART_MIN)}. Collection ends when ${R(m.limit)} is reached${m.end.endsMs ? `, or on ${esc(fmtDate(m.end.endsMs))}` : ''}. Then ${R(parts.KEEP_BACK)} is held back from the final part for ${parts.HOLD_DAYS} days, in case a payment is undone.</p>`;
-  const head = `<h2 class="sec">Pay the family</h2><div class="card infocard ppbox">${box}${when}</div>${potHtml(x, i, m)}${overNote(m)}${letterBox(x, i, { form: true })}${partsList(x, i)}`;
+  const head = `<h2 class="sec">Pay the family</h2><div class="card infocard ppbox">${box}${when}</div>${potHtml(x, i, m)}${boostHtml(x, i)}${overNote(m)}${letterBox(x, i, { form: true })}${partsList(x, i)}`;
   if (list.length < 2) return head + `<p class="msg err">${S.me.owner ? 'First choose who approves payouts, under Admins and PINs.' : 'The owner must first choose who approves payouts.'}</p>`;
   const stop = stopHtml(x, i), stopped = (x.partsStop || {}).stopped;
   if (p) return head + waitingHtml(x, i, m, p) + stop;
@@ -256,7 +286,7 @@ document.addEventListener('change', (ev) => { const s = ev.target.closest && ev.
 
 /** The buttons on the Pay the family panel. */
 export async function payoutAct(d, t) {
-  const i = Number(d.pp ?? d.pap ?? d.ppd ?? d.pcallrec ?? d.pstop ?? d.pfinish ?? d.bletter ?? d.pbank ?? d.ppot), x = S.todo.requests[i]; if (!x) return;
+  const i = Number(d.pp ?? d.pap ?? d.ppd ?? d.pcallrec ?? d.pstop ?? d.pfinish ?? d.bletter ?? d.pbank ?? d.ppot ?? d.pboost), x = S.todo.requests[i]; if (!x) return;
   const back2 = (msg) => () => { toast(msg); reopenRequests(); };
   const err = (e) => toast(e.message, 'err');
   if (d.pp != null) {
@@ -271,6 +301,14 @@ export async function payoutAct(d, t) {
   if (d.pstop != null) return twoStep(t, () => run('adminPartsStop', { no: x.no, op: d.op, reason: $('psr' + i) ? $('psr' + i).value : '' }, 'Saving…').then((r) => back2(r.asked ? 'Asked. A different full admin must confirm it.' : r.stopped === true ? 'Further payments are stopped.' : r.stopped === false ? 'Payments can start again.' : 'Saved')(), err));
   if (d.pfinish != null) return twoStep(t, () => run('adminPayoutFinish', { no: x.no }, 'Saving…').then((r) => back2(r.asked ? 'Asked. A different full admin must confirm it.' : r.held > 0 ? `Finished. ${R(r.held)} is held back for ${parts.HOLD_DAYS} days, then released to the family.` : 'Finished. The thank-you can now be sent from Money.')(), err));
   if (d.ppot != null) return twoStep(t, () => run('adminPot', { op: d.op, no: x.no }, 'Saving…').then((r) => back2(r.amount ? `${R(r.amount)} added from the boost pot.` : 'Taken off.')(), err));
+  if (d.pboost != null) { // 2.55.0, help to finish
+    if (d.op === 'check') return run('adminBoost', { op: 'check', no: x.no }, 'Checking…').then((r) => { S.boostCheck = { ...(S.boostCheck || {}), [x.no]: r }; reopenRequests(); }, err);
+    if (d.op === 'start') return twoStep(t, () => run('adminBoost', { op: 'start', no: x.no }, 'Saving…').then((r) => { delete (S.boostCheck || {})[x.no]; back2(`Started: ${r.asked} members are asked ${R(r.each)} each.`)(); }, err));
+    if (d.op === 'back') return run('adminBoost', { op: 'back', no: x.no }, 'Saving…').then((r) => back2(r.added > 0 ? `${R(r.added)} given back to ${r.members} members.` : 'Nothing new to give back yet.')(), err);
+    const why = $('pbsr' + i) ? $('pbsr' + i).value.trim() : '';
+    if (why.length < 3) { toast('Say why (it is kept in the log).'); if ($('pbsr' + i)) $('pbsr' + i).focus(); return; }
+    return twoStep(t, () => run('adminBoost', { op: 'stop', no: x.no, why }, 'Saving…').then(back2('Stopped. What members gave stays with the family.'), err));
+  }
   if (d.pbank != null) {
     const why = $('pbr' + i) ? $('pbr' + i).value.trim() : '';
     if (why.length < 3) { toast('Say why (it is kept in the log).'); if ($('pbr' + i)) $('pbr' + i).focus(); return; }

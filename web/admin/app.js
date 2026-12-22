@@ -238,7 +238,7 @@ document.addEventListener('click', (ev) => {
   if (d.rmdup) return removeListed(d.rmdup);
   if (d.merge != null) return mergeTwice(Number(d.merge));
   if (d.filter != null) { S.filter = S.filter === d.filter ? '' : d.filter; return findView($('fq') ? $('fq').value : ''); }
-  if (d.pp != null || d.pap != null || d.ppd != null || d.pcallrec != null || d.pstop != null || d.pfinish != null || d.bletter != null || d.pbank != null || d.ppot != null) return payoutAct(d, t);
+  if (d.pp != null || d.pap != null || d.ppd != null || d.pcallrec != null || d.pstop != null || d.pfinish != null || d.bletter != null || d.pbank != null || d.ppot != null || d.pboost != null) return payoutAct(d, t);
   // 2.39.0: a payment's fold-out: "Robot, read this", the whole history, reading it again, and the warning line over the buttons.
   if (d.robotask != null) return robotAsk(Number(d.robotask), t);
   if (d.histall != null) { t.disabled = true; t.textContent = 'Loading…'; return loadHist(Number(d.histall), { all: true }); }

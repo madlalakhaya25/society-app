@@ -26,6 +26,14 @@ export const isCash = (p) => !!p && (p.method === 'Cash to an admin' || p.source
 const payOf = (e) => (e && e.payNo) || (/^P-\d+$/.test(String((e && e.ref) || '')) ? String(e.ref) : (/\((?:more than due on )?(P-\d+)\)/.exec(String((e && e.reason) || '')) || [])[1] || '');
 /** The contributions a confirmed payment paid in full (applied, since 2.22) or, for an older payment, the items it was for. */
 const paidBy = (p) => (p && p.applied && Array.isArray(p.applied.paid) ? p.applied.paid : (p && p.items) || []);
+/**
+ * 2.55.0, help to finish (boost.js): the credit line of a gift ("Help to finish L-0007 (C-0006)") and of money given back to a helper
+ * ("Given back: help to finish L-0007 (C-0006)"). A gift is counted under its own key (helpKey), never as a contribution. Money given
+ * back is only ever money for that death already seen in the bank (boost.js backPlan), so it counts as banked when it pays later.
+ */
+export const HELP_LINE = /^Help to finish (L-\d+)\b/;
+export const BACK_LINE = /^Given back: help to finish (L-\d+)\b/;
+export const helpKey = (callId) => `help:${callId}`;
 
 /**
  * Which confirmed payments have money seen in the bank. payments: every payment (any status); lineNos: payment numbers a bank line
@@ -57,7 +65,7 @@ export function creditUse(history, seen, hand = new Set()) {
     if (!a) continue;
     const ref = payOf(e);
     if (a > 0) {
-      const s = { left: a, ref, banked: ref ? seen(ref) : hand.has(e) };
+      const s = { left: a, ref, banked: ref ? seen(ref) : hand.has(e) || BACK_LINE.test(String(e.reason || '')) };
       for (const o of owed) {
         if (s.left <= 0.004) break;
         if (o.need <= 0.004) continue;
@@ -77,7 +85,8 @@ export function creditUse(history, seen, hand = new Set()) {
       s.left = c2(s.left - t); need = c2(need - t);
       if (s.banked) banked = c2(banked + t);
     }
-    const call = (/^Used for (L-\d+)$/.exec(String(e.reason || '')) || [])[1] || null;
+    const help = HELP_LINE.exec(String(e.reason || ''));
+    const call = (/^Used for (L-\d+)$/.exec(String(e.reason || '')) || [])[1] || (help ? helpKey(help[1]) : null);
     if (call) { const u = out[call] || (out[call] = { used: 0, banked: 0 }); u.used = c2(u.used - a); u.banked = c2(u.banked + banked); }
     if (need > 0.004) owed.push({ call, need });
   }

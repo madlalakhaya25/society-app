@@ -266,6 +266,9 @@ function undoPlan(member, p, calls = [], levy = 0, others = null) {
     ap = oldPlan(member, p, calls, levy, others);
     if (ap.error) return ap;
   }
+  // 2.55.0: money this payment gave a family for help to finish (boost.js) has gone to that family: taking it back from the member's
+  // other money paid ahead would make them pay it twice. A person decides.
+  if (Number(ap.boost || 0) > 0) return { error: `${p.no} gave R${ap.boost} to help finish for ${p.boost}. Undo it by hand.` };
   const byId = Object.fromEntries((calls || []).map((c) => [c.id, c]));
   // A contribution the payment was filed against but put nothing towards (its money ran out first) stays as it is (2.22.2).
   const halfPaid = partPaid(ap, byId, levy);

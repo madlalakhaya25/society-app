@@ -36,7 +36,11 @@ export function potLine(c, r, limit) {
 export function potNow({ set, calls, requests, payments, limit }) {
   const by = new Map((requests || []).filter((r) => r && r.callId).map((r) => [r.callId, r])), s = set || {}, lines = [], extra = {};
   for (const c of calls || []) {
-    const r = by.get(c.id), x = potLine(c, r, limit), base = Number((s.base || {})[c.id] || 0);
+    const r = by.get(c.id);
+    // 2.55.0: a death that had help to finish (boost.js) gives the pot nothing: its late money goes back to the members who helped,
+    // then to the society fund. So the same rand is never counted by both.
+    if (r && r.boost) continue;
+    const x = potLine(c, r, limit), base = Number((s.base || {})[c.id] || 0);
     extra[c.id] = x.extra;
     let into = Math.max(0, x.extra - base);
     if (!s.on) into = Math.min(into, Number((s.off || {})[c.id] || 0));
@@ -88,6 +92,7 @@ export async function potSeen(sid, society, r, ev) {
 function topBlock(r, c, limit) {
   if (!r || r.status !== 'approved' || !c) return 'Only an approved request with a contribution can get help from the pot.';
   if (r.potTop) return 'This family already has help from the pot.';
+  if (r.boost) return 'This family has help to finish from members. A family gets one or the other, never both.'; // 2.55.0, boost.js
   if (r.payout) return 'A payment is already filled in. Finish it first.';
   if (r.partsStop && r.partsStop.stopped) return 'Further payments to this family are stopped (two full admins).';
   if (c.collected >= limit) return `R${limit} was collected: nothing is missing.`;

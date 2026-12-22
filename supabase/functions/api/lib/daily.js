@@ -10,6 +10,7 @@ import { certsDue, certFilePaths, certFilesDeleted } from './checks.js';
 import { syncFlags } from './adminflags.js';
 import { maybeApplyHolds } from './adminmembers.js';
 import { nightMoneyCheck } from './nightcheck.js';
+import { settleBoosts } from './boost.js';
 
 const dayKey = (now) => new Date(now + 2 * 3600e3).toISOString().slice(0, 10); // South African date
 
@@ -51,6 +52,9 @@ async function nightlyExtras(sid, society, now) {
   try { await maybeApplyHolds(sid, now); } catch (e) { console.error('daily: holds', sid, e && e.message); }
   // 2.31.0: the nightly money check, after the hold check (nightcheck.js): once a day, saved in stats/moneyCheck and logged. A
   // check that cannot run is saved as "could not check" inside it; this catch is only for a failure to save at all.
+  // 2.55.0: help to finish (boost.js): give back to the helpers what late members paid, and close what is over (before the money
+  // check, so it sees tonight's credit).
+  try { await settleBoosts(sid, now); } catch (e) { console.error('daily: help to finish', sid, e && e.message); }
   try { await nightMoneyCheck(sid, now); } catch (e) { console.error('daily: money check', sid, e && e.message); }
   // 2.26.0: the robot works out the fraud flags every night too, so a new one is counted on the day it appears ("This week").
   try { await syncFlags(sid, now); } catch (e) { console.error('daily: flags', sid, e && e.message); }

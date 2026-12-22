@@ -1,0 +1,312 @@
+// Copyright (c) 2026 Khaya Madlala. All rights reserved.
+// 2.55.0, help to finish (the "boost", boost.js): when it can start, the amount each member is asked, who sees it, giving with a
+// payment or from money paid ahead, never a hold, closing at R15,000 (with the boost pot too), giving back from late contributions
+// in proportion, the 90-day write-off, and that the ledger and every member's credit still add up. Made-up names and data only.
+import test from 'node:test';
+import assert from 'node:assert';
+import { memDb } from './memdb.mjs';
+import { env } from '../../supabase/functions/api/lib/core.js';
+import { boostEach, startBlock, askable, askFor, boostState, backPlan, endOf, openAt, adminBoost, memberBoost, settleBoost, settleBoosts, boostBusy, shortName,
+  BOOST_SHORT, BOOST_MOST, BOOST_MONTH, BACK_DAYS } from '../../supabase/functions/api/lib/boost.js';
+import { familyMoney, partRoom } from '../../supabase/functions/api/lib/parts.js';
+import { adminPot } from '../../supabase/functions/api/lib/pot.js';
+import { submitPayment } from '../../supabase/functions/api/lib/member.js';
+import { adminDecidePayment } from '../../supabase/functions/api/lib/adminpay.js';
+import { runMoneyCheck } from '../../supabase/functions/api/lib/nightcheck.js';
+import { creditUse, seenIn } from '../../supabase/functions/api/lib/banked.js';
+import { advanceFigures } from '../../supabase/functions/api/lib/advance.js';
+import { undoPlan } from '../../supabase/functions/api/lib/rules.js';
+import { canRead } from '../../supabase/functions/api/lib/reads.js';
+
+const S = 'societies/demo', DAY = 864e5, ago = (d) => new Date(Date.now() - d * DAY), limit = 15000;
+const bpOf = (n) => `BP-${String(n).padStart(4, '0')}`;
+let docs;
+const admin = (data, email = 'one@test.local') => ({ auth: { uid: 'a', token: { email, email_verified: true } }, data: { sid: 'demo', ...data } });
+const adm = (n, more = {}) => ({ name: `Admin ${n}`, email: `${n}@test.local`, role: 'full', active: true, popiaAt: ago(30), popia: { version: '1', acceptedAt: ago(30) }, ...more });
+const me = (bp, data, extra = {}) => ({ auth: { uid: 'm', token: { role: 'member', sid: 'demo', bp, ...extra } }, data });
+const ON = { op: 'on', why: 'WhatsApp poll, 5 to 12 January: 140 yes, 9 no' };
+const member = (bp) => docs[`${S}/members/${bp}`];
+const boost = () => docs[`${S}/boosts/C-0001`];
+
+/**
+ * A made-up society: 20 members (BP-0001 to BP-0020), all active with the joining fee paid. The late Gogo Testing's contribution
+ * (L-0001, R750 each so the numbers stay small) ended 10 days ago: 18 paid it (R13,500, R1,500 short), each with a payment seen in
+ * the bank and in the ledger. BP-0019 is on hold; BP-0020 has not paid. The request C-0001 is BP-0021's (the family's own member).
+ */
+function setup({ society = {}, paid = 18 } = {}) {
+  docs = { [S]: { levy: 75, payout: limit, adminCount: 2, payoutApprovers: [{ email: 'one@test.local', name: 'one' }, { email: 'two@test.local', name: 'two' }], ...society },
+    [`${S}/admins/one@test.local`]: adm('one', { super: true }), [`${S}/admins/two@test.local`]: adm('two'),
+    [`${S}/calls/L-0001`]: { id: 'L-0001', open: false, amount: 750, person: 'Gogo Testing', requestNo: 'C-0001', openedAt: ago(20), closedAt: ago(10), due: ago(15) },
+    [`${S}/requests/C-0001`]: { no: 'C-0001', bp: 'BP-0021', callId: 'L-0001', status: 'approved', person: 'Gogo Testing', claimant: 'Sipho Test' } };
+  for (let n = 1; n <= 21; n++) {
+    const bp = bpOf(n);
+    docs[`${S}/members/${bp}`] = { bp, name: 'Test', surname: `Member${n}`, cell: '0720000001', status: 'active', joinedAt: ago(200), regFee: { status: 'paid' }, family: [], credit: 0, creditLog: [], calls: {},
+      popia: { version: '1', acceptedAt: ago(30) }, popiaAt: ago(30), popiaVersion: '1' };
+    if (n <= paid) latePay(n, 750, 'L-0001', ago(12));
+  }
+  member('BP-0019').onHold = { since: ago(5), callId: 'L-0000' };
+  env.db = memDb(docs); env.secret = () => 'made-up-pepper'; env.files = { upload: async () => {} };
+}
+/** A confirmed payment for a contribution, seen in the bank, with its ledger entry. */
+function latePay(n, amount, callId, at = ago(1)) {
+  const bp = bpOf(n), no = `P-${String(n).padStart(4, '0')}`;
+  docs[`${S}/members/${bp}`].calls[callId] = 'paid';
+  docs[`${S}/payments/${no}`] = { no, bp, amount, status: 'confirmed', paidOn: at.toISOString().slice(0, 10), items: [callId], applied: { paid: [callId], credit: 0, roundup: 0, parts: { contrib: amount } }, seenOnStatement: { at }, receivedAt: at, decidedAt: at };
+  docs[`${S}/ledger/pay-${no}`] = { id: `pay-${no}`, dir: 'in', kind: 'payment', amount, parts: { contrib: amount }, ref: no, day: at.toISOString().slice(0, 10) };
+}
+/** Money paid ahead from a payment seen in the bank (as adminDecidePayment keeps it). */
+function ahead(n, amount) {
+  const bp = bpOf(n), no = `P-1${String(n).padStart(3, '0')}`, at = ago(3);
+  docs[`${S}/payments/${no}`] = { no, bp, amount, status: 'confirmed', paidOn: at.toISOString().slice(0, 10), items: ['ADV1'], applied: { paid: [], credit: amount, roundup: 0, parts: { ahead: amount } }, seenOnStatement: { at }, receivedAt: at, decidedAt: at };
+  docs[`${S}/ledger/pay-${no}`] = { id: `pay-${no}`, dir: 'in', kind: 'payment', amount, parts: { ahead: amount }, ref: no, day: at.toISOString().slice(0, 10) };
+  Object.assign(member(bp), { credit: amount, creditLog: [{ amount, reason: `Paid R${amount} in advance (${no})`, ref: no, by: 'Admin two', at }] });
+}
+const startIt = async () => { await adminBoost(admin(ON)); return adminBoost(admin({ op: 'start', no: 'C-0001' }, 'two@test.local')); };
+const checksFail = async () => (await runMoneyCheck('demo')).checks.filter((c) => c.status !== 'ok').map((c) => `${c.id}: ${c.items.join('; ')}`);
+
+/* ---------- the rules, pure ---------- */
+
+test('the amount: what is missing shared by the members asked, rounded UP to R5, at most R30, at most R50 a month', () => {
+  const e = (short, asked, monthAsked) => boostEach({ short, asked, monthAsked });
+  assert.deepStrictEqual([e(1500, 200), e(1500, 300), e(1500, 100), e(1501, 100), e(1500, 151), e(3000, 50)], [10, 5, 15, 20, 10, BOOST_MOST]);
+  assert.deepStrictEqual([e(3000, 50, 30), e(3000, 50, 45), e(3000, 50, 47), e(3000, 50, 50), e(3000, 50, 60)], [20, 5, 0, 0, 0], 'never past R50 in a month');
+  assert.deepStrictEqual([e(1500, 0), e(0, 100), e(-5, 100)], [0, 0, 0]);
+  assert.strictEqual(BOOST_MONTH, 50);
+});
+
+test('when it can start: switched on, approved, collection ended, R1,500 or more missing, once per death, never with the pot', () => {
+  const call = { open: false, openedAt: ago(20) }, r = { status: 'approved' }, ok = { r, call, collected: 13500, limit, on: true };
+  assert.strictEqual(startBlock(ok), '');
+  assert.match(startBlock({ ...ok, on: false }), /off/, 'switched off by default');
+  assert.match(startBlock({ ...ok, collected: 13501 }), /Only R1499 is missing/);
+  assert.match(startBlock({ ...ok, collected: 15000 }), /nothing is missing/);
+  assert.match(startBlock({ ...ok, call: { open: true, openedAt: ago(3) }, collected: 9000 }), /still contributing/, 'collection has not ended');
+  assert.strictEqual(startBlock({ ...ok, call: { open: true, openedAt: ago(8) }, collected: 9000 }), '', 'day 7 has passed: collection ended');
+  assert.match(startBlock({ ...ok, r: { ...r, boost: { stopped: true } } }), /once per death/, 'even when it was stopped');
+  assert.match(startBlock({ ...ok, r: { ...r, potTop: { amount: 500 } } }), /boost pot/);
+  assert.match(startBlock({ ...ok, r: { status: 'paid' } }), /approved/);
+  assert.match(startBlock({ ...ok, r: { ...r, partsStop: { stopped: true } } }), /stopped/);
+  assert.strictEqual(BOOST_SHORT, 1500);
+});
+
+test('who is asked: active, joining fee paid, not on hold, not the family\'s own member, and not one who already helped', () => {
+  const soc = { regFee: 50, boost: { on: true } }, b = { bp: 'BP-0021', each: 30, opensAt: ago(1), closesAt: new Date(Date.now() + 6 * DAY), gifts: { 'BP-0003': { amount: 30 } } };
+  const m = (more) => ({ bp: 'BP-0001', status: 'active', regFee: { status: 'paid' }, ...more });
+  assert.deepStrictEqual([m(), m({ onHold: { since: ago(1) } }), m({ bp: 'BP-0021' }), m({ status: 'left' }), m({ regFee: { status: 'unpaid' } }), m({ bp: 'BP-0003' })].map((x) => askFor(x, soc, b)),
+    [30, 0, 0, 0, 0, 0]);
+  assert.strictEqual(askable(m(), soc, 'BP-0021'), true);
+  assert.strictEqual(askFor(m(), { boost: { on: false } }, b), 0, 'switched off: nobody sees it');
+  assert.strictEqual(askFor(m(), soc, { ...b, closesAt: ago(0.01) }), 0, 'its days are over');
+  assert.strictEqual(askFor(m(), soc, { ...b, full: true }), 0, 'the family can receive R15,000');
+  assert.strictEqual(askFor(m(), soc, { ...b, stopped: { at: ago(0.5) } }), 0);
+  assert.deepStrictEqual(boostState({ ...b, opensAt: new Date(Date.now() + DAY) }), { open: false, why: 'waits' }, 'it opens with the contribution in line');
+  // A payment that reached the app while it was open still counts when it is confirmed after it closed.
+  assert.deepStrictEqual([openAt(b, ago(0.5)), openAt(b, ago(2)), openAt({ ...b, stopped: { at: ago(0.7) } }, ago(0.5))], [true, false, false]);
+  assert.strictEqual(shortName('Gogo Thandi Testing'), 'Gogo T.', 'members see a first name and an initial only');
+});
+
+test('giving back: in proportion to what each gave, only what the family did not need, never more than was given', () => {
+  const gifts = { 'BP-0001': { amount: 30 }, 'BP-0002': { amount: 20 }, 'BP-0003': { amount: 10 } };
+  const p = (seen, back) => backPlan({ gifts, back, seen, limit });
+  assert.deepStrictEqual(p(14900).all.map((x) => x.add), [0, 0, 0], 'the family still needs it all');
+  assert.deepStrictEqual(p(15030).all.map((x) => [x.bp, x.want]), [['BP-0001', 15], ['BP-0002', 10], ['BP-0003', 5]], 'half came in late: half back to each');
+  assert.deepStrictEqual(p(15040, { 'BP-0001': 15, 'BP-0002': 10, 'BP-0003': 5 }).all.map((x) => x.add), [5, 3.33, 1.66], 'only what is new, down to the cent');
+  assert.deepStrictEqual([p(99999).total, p(99999).all.map((x) => x.want)], [60, [30, 20, 10]], 'never more than was given');
+  assert.deepStrictEqual(p(15060, { 'BP-0001': 30 }).all.map((x) => x.add), [0, 20, 10], 'nothing is ever taken back');
+});
+
+test('the end: everything back, or after 90 days the rest is written off; it is never promised', () => {
+  const b = { opensAt: ago(BACK_DAYS + 1) }, young = { opensAt: ago(10) };
+  assert.deepStrictEqual([endOf(young, { given: 60, total: 60, closed: true }), endOf(young, { given: 60, total: 30, closed: true }), endOf(b, { given: 60, total: 30, closed: true }),
+    endOf(b, { given: 0, total: 0, closed: true }), endOf(b, { given: 60, total: 30, closed: false })], ['back', '', 'off', 'none', '']);
+});
+
+test('the R15,000 limit: what members gave is added to what was collected, never above it, with the pot too', () => {
+  assert.deepStrictEqual([familyMoney({ collected: 13500, limit, boost: 600 }), familyMoney({ collected: 14700, limit, boost: 600 }), familyMoney({ collected: 16000, limit, boost: 600 })], [14100, 15000, 15000]);
+  assert.strictEqual(familyMoney({ collected: 13500, limit, top: { amount: 1000, collected: 13500 }, boost: 1000 }), 15000, 'pot and help together: never above R15,000');
+  assert.strictEqual(familyMoney({ collected: 16000, limit }), 16000, 'no help: as before');
+  assert.strictEqual(partRoom({ collected: familyMoney({ collected: 13500, limit, boost: 600 }), limit, ended: true }).room, 13600, 'R500 is still held back');
+});
+
+/* ---------- the server, with a made-up store ---------- */
+
+test('off by default; only a super admin switches it on, writing down the vote; members cannot read it', async () => {
+  setup();
+  const s = await adminBoost(admin({ op: 'see' }));
+  assert.deepStrictEqual([s.on, s.everOn, s.list, s.can], [false, false, [], {}]);
+  await assert.rejects(adminBoost(admin({ op: 'start', no: 'C-0001' })), /off/);
+  await assert.rejects(adminBoost(admin({ op: 'on', why: 'yes' })), /how the members voted/);
+  await assert.rejects(adminBoost(admin(ON, 'two@test.local')), /Only a super admin/);
+  assert.deepStrictEqual((await memberBoost(me('BP-0001', { op: 'see' }))).asks, []);
+  await adminBoost(admin(ON));
+  assert.deepStrictEqual(docs[S].boost, { on: true }, 'members see only that it is on');
+  assert.match(docs[`${S}/private/boost`].vote, /140 yes/);
+  assert.strictEqual(docs[S].pot, undefined, 'the boost pot is a different thing and stays off');
+  for (const path of [`${S}/boosts/C-0001`, `${S}/private/boost`]) assert.strictEqual(await canRead({ role: 'member', sid: 'demo', bp: 'BP-0001' }, path, {}), false, path);
+});
+
+test('check first, then start: the server works out every figure; once per death; never for your own family or with the pot', async () => {
+  setup();
+  await adminBoost(admin(ON));
+  assert.deepStrictEqual((await adminBoost(admin({ op: 'see' }))).can, { 'C-0001': { short: 1500, asked: 19, each: 30 } });
+  const ck = await adminBoost(admin({ op: 'check', no: 'C-0001' }));
+  // R1,500 ÷ 19 members (20 less the one on hold; the family's own member is not asked) = R78.95, rounded up to R80, at most R30.
+  assert.deepStrictEqual([ck.short, ck.asked, ck.each, ck.most, ck.closesAt - ck.opensAt], [1500, 19, 30, 570, 7 * DAY]);
+  docs[`${S}/admins/two@test.local`].bp = 'BP-0021';
+  await assert.rejects(adminBoost(admin({ op: 'start', no: 'C-0001' }, 'two@test.local')), /own membership/);
+  delete docs[`${S}/admins/two@test.local`].bp;
+  const r = await adminBoost(admin({ op: 'start', no: 'C-0001' }, 'two@test.local'));
+  assert.deepStrictEqual([r.each, r.asked, boost().each, boost().given, docs[`${S}/requests/C-0001`].boost.given], [30, 19, 30, 0, 0]);
+  await assert.rejects(adminBoost(admin({ op: 'start', no: 'C-0001' })), /once per death/);
+  assert.ok(Object.values(docs).some((x) => x.action === 'Started help to finish' && /R1500 missing; 19 members asked R30 each/.test(x.details)));
+  // The pot cannot help this family as well, and a family with the pot cannot get help to finish.
+  docs[`${S}/private/pot`] = { on: true, base: {}, vote: 'x', v: 1 }; docs[S].pot = { on: true };
+  await assert.rejects(adminPot(admin({ op: 'add', no: 'C-0001' })), /help to finish/);
+});
+
+test('the monthly limit counts every help to finish asked that month', async () => {
+  setup();
+  docs[`${S}/boosts/C-0009`] = { no: 'C-0009', callId: 'L-0009', each: 30, month: new Date(Date.now() + 2 * 36e5).toISOString().slice(0, 7), opensAt: ago(3), closesAt: ago(-4), gifts: {}, given: 0, back: {} };
+  await adminBoost(admin(ON));
+  assert.strictEqual((await adminBoost(admin({ op: 'check', no: 'C-0001' }))).each, 20, 'R50 less the R30 already asked');
+  docs[`${S}/boosts/C-0009`].each = 50;
+  await assert.rejects(adminBoost(admin({ op: 'check', no: 'C-0001' })), /at most R50 a month/);
+});
+
+test('members see it only when asked: never on hold, never the family\'s own member, never after helping; view-as cannot give', async () => {
+  setup();
+  ahead(1, 30); ahead(19, 30);
+  await startIt();
+  const see = async (bp) => (await memberBoost(me(bp, { op: 'see' }))).asks;
+  assert.deepStrictEqual(await see('BP-0001'), [{ no: 'C-0001', person: 'Gogo T.', amount: 30, until: boost().closesAt.getTime(), credit: true }]);
+  assert.deepStrictEqual([(await see('BP-0002'))[0].credit, await see('BP-0019'), await see('BP-0021')], [false, [], []], 'no money paid ahead; on hold; the family');
+  await assert.rejects(memberBoost(me('BP-0001', { op: 'give', no: 'C-0001' }, { viewAs: 'one@test.local' })), /read only/);
+  await assert.rejects(memberBoost(me('BP-0019', { op: 'give', no: 'C-0001' })), /closed/, 'on hold: not asked');
+  await assert.rejects(memberBoost(me('BP-0002', { op: 'give', no: 'C-0001' })), /not have enough money paid ahead/);
+});
+
+test('giving from money paid ahead: one tap, a credit line, never a hold and never a contribution; only once', async () => {
+  setup();
+  ahead(1, 50);
+  await startIt();
+  const before = structuredClone(member('BP-0001'));
+  const r = await memberBoost(me('BP-0001', { op: 'give', no: 'C-0001' }));
+  const m = member('BP-0001');
+  assert.deepStrictEqual([r.amount, r.credit, m.credit, m.calls, m.onHold, m.creditLog.at(-1).amount, m.creditLog.at(-1).reason], [30, 20, 20, before.calls, undefined, -30, 'Help to finish L-0001 (C-0001)']);
+  assert.deepStrictEqual([boost().given, boost().givers, boost().gifts['BP-0001'].via, docs[`${S}/requests/C-0001`].boost.given], [30, 1, 'credit', 30]);
+  assert.deepStrictEqual((await memberBoost(me('BP-0001', { op: 'see' }))).asks, [], 'helped: not asked again');
+  assert.deepStrictEqual((await memberBoost(me('BP-0001', { op: 'see' }))).mine, [{ no: 'C-0001', person: 'Gogo T.', gave: 30, back: 0, state: 'giving' }]);
+  await assert.rejects(memberBoost(me('BP-0001', { op: 'give', no: 'C-0001' })), /already helped/);
+  // Money paid ahead pays the member's own contributions first: with something owed, it cannot be given.
+  ahead(2, 75);
+  docs[`${S}/calls/L-0002`] = { id: 'L-0002', open: true, amount: 75, person: 'Made Up', openedAt: ago(1) };
+  await assert.rejects(memberBoost(me('BP-0002', { op: 'give', no: 'C-0001' })), /pay what you owe first/);
+  assert.deepStrictEqual(await checksFail(), [], 'the ledger, every credit and help to finish still add up');
+});
+
+test('giving with a payment: it goes through the usual check, an admin confirms it, and the gift is taken then', async () => {
+  setup();
+  await startIt();
+  const slip = { type: 'image/png', data: Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.from('made-up slip boost')]).toString('base64'), name: 's.png' };
+  const r = await submitPayment(me('BP-0002', { rid: 'rid-made-up-boost-0001', amount: 30, paidOn: new Date(Date.now() + 2 * 36e5).toISOString().slice(0, 10), method: 'EFT', file: slip, boost: 'C-0001' }));
+  const p = docs[`${S}/payments/${r.payNo}`];
+  assert.deepStrictEqual([p.status, p.boost, p.items, p.plan.boost, p.plan.credit], ['to-check', 'C-0001', [], 30, 0]);
+  assert.match(p.checks, /R30 of this is to help finish for C-0001 \(the member's choice\)/);
+  assert.strictEqual(boost().given, 0, 'nothing is given before an admin confirms it');
+  await adminDecidePayment(admin({ no: r.payNo, decision: 'confirmed' }, 'two@test.local'));
+  const m = member('BP-0002'), q = docs[`${S}/payments/${r.payNo}`], e = docs[`${S}/ledger/pay-${r.payNo}`];
+  assert.deepStrictEqual([q.status, q.applied.credit, q.applied.boost, e.amount, e.parts.ahead, m.credit], ['confirmed', 30, 30, 30, 30, 0]);
+  assert.deepStrictEqual(m.creditLog.map((x) => [x.amount, x.ref]), [[30, r.payNo], [-30, r.payNo]]);
+  assert.deepStrictEqual([boost().given, boost().gifts['BP-0002'].via], [30, r.payNo]);
+  assert.deepStrictEqual(await checksFail(), [], 'the ledger matches the payment; credit and help to finish add up');
+  // The gift took that payment's own money: seen in the bank only once the payment is.
+  const seen = (on) => creditUse(m.creditLog, seenIn([{ ...q, ...(on ? { seenOnStatement: { at: ago(0) } } : {}) }], new Set()))['help:L-0001'];
+  assert.deepStrictEqual([seen(false), seen(true)], [{ used: 30, banked: 0 }, { used: 30, banked: 30 }]);
+  // The paid-ahead figures show it apart, and still balance.
+  const f = advanceFigures({ members: Object.entries(docs).filter(([k]) => k.startsWith(`${S}/members/`)).map(([, x]) => x), calls: [], payments: [], levy: 75, today: '2026-12-22' });
+  assert.deepStrictEqual([f.pot.helped, f.pot.receivedMember, f.pot.balanced], [30, 30, true]);
+  // An undo would take the money from the member's other credit: it is done by hand.
+  assert.match(undoPlan(m, q, [], 75).error, /gave R30 to help finish for C-0001\. Undo it by hand\./);
+});
+
+test('a payment without the room: what is owed comes first, and only what is still missing is given; the rest stays credit', async () => {
+  setup();
+  await startIt();
+  Object.assign(boost(), { given: 1490 }); docs[`${S}/requests/C-0001`].boost.given = 1490;
+  docs[`${S}/payments/P-0900`] = { no: 'P-0900', bp: 'BP-0003', amount: 30, status: 'to-check', items: [], boost: 'C-0001', plan: { boost: 30, paid: [], took: {}, credit: 0, roundup: 0, short: {}, parts: {} }, paidOn: '2026-12-21', receivedAt: new Date() };
+  await adminDecidePayment(admin({ no: 'P-0900', decision: 'confirmed' }, 'two@test.local'));
+  assert.deepStrictEqual([member('BP-0003').credit, boost().gifts['BP-0003'].amount, boost().given, boost().full], [20, 10, 1500, true]);
+  assert.ok(Object.values(docs).some((x) => x.action === 'Help to finish: kept as credit' && /R20 of R30 stays money paid ahead/.test(x.details)));
+  assert.deepStrictEqual((await memberBoost(me('BP-0004', { op: 'see' }))).asks, [], 'the family can receive R15,000: it closed');
+  // A payment that reached the app after it closed gives nothing: all of it is money paid ahead.
+  docs[`${S}/payments/P-0901`] = { ...docs[`${S}/payments/P-0900`], no: 'P-0901', bp: 'BP-0004', status: 'to-check', receivedAt: new Date() };
+  Object.assign(boost(), { full: false, given: 0, gifts: {} });
+  boost().closesAt = ago(0.05);
+  await adminDecidePayment(admin({ no: 'P-0901', decision: 'confirmed' }, 'two@test.local'));
+  assert.deepStrictEqual([member('BP-0004').credit, boost().gifts['BP-0004']], [30, undefined]);
+});
+
+test('the release of the held amount waits while it is open', async () => {
+  setup();
+  await startIt();
+  const r = docs[`${S}/requests/C-0001`];
+  assert.match(await boostBusy('demo', r), /still open for this family/);
+  boost().closesAt = ago(0.01);
+  assert.strictEqual(await boostBusy('demo', r), '');
+});
+
+test('giving back: late contributions go back to the helpers in proportion, as credit that pays their next contribution', async () => {
+  setup();
+  ahead(1, 30); ahead(2, 30); ahead(3, 75);
+  await startIt();
+  for (const n of [1, 2, 3]) await memberBoost(me(bpOf(n), { op: 'give', no: 'C-0001' }));
+  assert.strictEqual(boost().given, 90);
+  // One late member (R750): the family still needs everything: nothing goes back yet.
+  latePay(20, 750, 'L-0001');
+  assert.deepStrictEqual((({ total, added }) => ({ total, added }))(await settleBoost('demo', 'C-0001')), { total: 0, added: 0 });
+  // The member on hold pays too: R15,000 was collected, so all R90 goes back, R30 each. BP-0003 has R75 again: it pays the open one.
+  docs[`${S}/calls/L-0002`] = { id: 'L-0002', open: true, amount: 75, person: 'Made Up', openedAt: ago(1) };
+  latePay(19, 750, 'L-0001');
+  const out = await settleBoost('demo', 'C-0001');
+  // The family can now receive R15,000 from contributions alone, so it closed, and everything was given back: it ended.
+  assert.deepStrictEqual([out.total, out.added, out.members, out.end, boost().full, boost().active, boost().done.back], [90, 90, 3, 'back', true, false, 90]);
+  assert.deepStrictEqual(['BP-0001', 'BP-0002', 'BP-0003'].map((bp) => [member(bp).credit, member(bp).calls['L-0002'] || '']), [[30, ''], [30, ''], [0, 'credit']]);
+  assert.deepStrictEqual(member('BP-0001').creditLog.at(-1).reason, 'Given back: help to finish L-0001 (C-0001)');
+  assert.strictEqual(await settleBoost('demo', 'C-0001'), null, 'run again: it ended, nothing twice');
+  assert.deepStrictEqual(await checksFail(), [], 'the ledger, credit, contributions and help to finish add up');
+  assert.deepStrictEqual(await settleBoosts('demo'), [], 'the nightly run leaves an ended one alone');
+  assert.deepStrictEqual((await memberBoost(me('BP-0002', { op: 'see' }))).mine, [{ no: 'C-0001', person: 'Gogo T.', gave: 30, back: 30, state: 'back' }]);
+});
+
+test('after 90 days what late members did not pay is written off, and each helper is told', async () => {
+  setup();
+  ahead(1, 30); ahead(2, 30);
+  await startIt();
+  for (const n of [1, 2]) await memberBoost(me(bpOf(n), { op: 'give', no: 'C-0001' }));
+  latePay(20, 750, 'L-0001'); latePay(19, 750, 'L-0001'); // R15,000 collected
+  docs[`${S}/members/BP-0019`].calls['L-0001'] = 'paid';
+  // One late payment was never seen in the bank: the money for that death in the bank is not past R15,000, so nothing comes back.
+  docs[`${S}/payments/P-0019`].seenOnStatement = null;
+  boost().closesAt = ago(0.01);
+  const now = Date.now() + (BACK_DAYS + 1) * DAY;
+  const out = await settleBoost('demo', 'C-0001', now);
+  assert.deepStrictEqual([out.total, out.end, boost().done.kind, boost().done.off], [0, 'off', 'off', 60]);
+  assert.match(Object.values(docs).find((x) => x.action === 'Help to finish: given back').details, /written off after 90 days/);
+  const mine = (await memberBoost(me('BP-0001', { op: 'see' }))).mine;
+  assert.deepStrictEqual(mine, [{ no: 'C-0001', person: 'Gogo T.', gave: 30, back: 0, state: 'off' }]);
+});
+
+test('a stop keeps what was given with the family; the nightly check finds a gift with no credit line', async () => {
+  setup();
+  ahead(1, 30);
+  await startIt();
+  await memberBoost(me('BP-0001', { op: 'give', no: 'C-0001' }));
+  await assert.rejects(adminBoost(admin({ op: 'stop', no: 'C-0001', why: '' })), /Say why/);
+  await adminBoost(admin({ op: 'stop', no: 'C-0001', why: 'The family asked us to stop' }));
+  assert.deepStrictEqual([boost().given, docs[`${S}/requests/C-0001`].boost.stopped, (await memberBoost(me('BP-0002', { op: 'see' }))).asks], [30, true, []]);
+  const row = (await adminBoost(admin({ op: 'see' }))).list[0];
+  assert.deepStrictEqual([row.state, row.given, row.givers, row.back, row.off], ['stopped', 30, 1, 0, 0]);
+  member('BP-0001').creditLog = member('BP-0001').creditLog.slice(0, 1); member('BP-0001').credit = 30;
+  for (const k of Object.keys(docs)) if (k.startsWith(`${S}/credits/`)) delete docs[k];
+  assert.deepStrictEqual(await checksFail(), ['boost: BP-0001 C-0001: gave R30, the credit history shows R0']);
+});

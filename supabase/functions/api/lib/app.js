@@ -37,6 +37,8 @@ const ACTIONS = {
   memberSignIn: signin.memberSignIn, memberLinkSignIn: signin.memberLinkSignIn, requestNewCode: signin.requestNewCode, memberChangeCode: signin.memberChangeCode,
   memberHold: pledge.memberHold, memberChoose: pledge.memberChoose, adminPledge: admin.adminPledge, // 2.51.0 (pledge.js)
   adminPot: admin.adminPot, // 2.54.0 (pot.js)
+  adminBoost: admin.adminBoost, // 2.55.0, help to finish (boost.js)
+  memberBoost: admin.memberBoost, // 2.55.0: members see and give (boost.js)
   memberBuddy: buddy.memberBuddy, buddyInfo: buddy.buddyInfo, buddyPay: buddy.buddyPay, // 2.52.0 (buddy.js)
   acceptPopia: member.acceptPopia, submitPayment: member.submitPayment, submitRequest: member.submitRequest,
   requestStatus: member.requestStatus, memberRequests: member.memberRequests, memberBankLetter: member.memberBankLetter, findMyNumber: member.findMyNumber, memberSetId: member.memberSetId,
@@ -186,7 +188,7 @@ async function recordIssue(token, fn, data, e, kind) {
 /** What the usage page counts when it succeeds. */
 const COUNTED = { memberSignIn: 'signIn', submitPayment: 'slip', adminRecordCash: 'cash', submitRequest: 'claim', memberSaveFamily: 'family', acceptPopia: 'popia' };
 /** What a super admin viewing as a member may call: reads, the two public facts the member page asks for, and the member's own requests (read only). */
-const VIEW_CALLS = new Set(['read', 'helpInfo', 'joinInfo', 'memberRequests', 'memberHold']);
+const VIEW_CALLS = new Set(['read', 'helpInfo', 'joinInfo', 'memberRequests', 'memberHold', 'memberBoost']); // memberBoost: 'give' refuses a view itself
 
 export async function handle(req) {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });

@@ -4,7 +4,7 @@
 // bank statement check in 2.10.0.)
 import { admin, db, collection, query, orderBy, limit, getDocs } from './backend.js';
 import { esc, fmtDate, fmtWhen, fmtMonth, R, wa, first } from './format.js';
-import { $, S, sp, superAdmin } from './state.js';
+import { $, S, sp, superAdmin, full } from './state.js';
 import { view, backMore, backMoney, run, toast, empty, busy, kv, twoStep } from './shell.js';
 import { ring, barsSvg, todoView } from './todo.js';
 import { askText } from './todoitems.js';
@@ -35,6 +35,18 @@ function potCard(p) {
     ${kv([['Above what families receive', R(p.into)], [`R5 added by choice (${p.gifts})`, R(p.gave)], ['Given to families', R(p.out)]])}
     ${p.lines.map(line).join('')}<p class="muted">Members voted: ${esc(p.vote)} (${esc(p.by)}, ${esc(fmtDate(p.at))}). Members never see these amounts.</p></details>`;
 }
+/**
+ * 2.55.0: help to finish (boost.js): what members gave families, given back and written off. It is not in the ledger: it moves money
+ * members paid ahead (credit) to a family, and the family's payment is in the ledger as usual.
+ */
+function boostCard(b) {
+  const sum = (k) => b.list.reduce((t, x) => t + Number(x[k] || 0), 0);
+  const line = (x) => `<div class="urow"><span><b>${esc(x.no)}</b> · ${esc(x.callId)}<br><span class="muted">asked ${esc(R(x.each))} each from ${x.asked} · ${esc(x.state === 'open' ? 'open' : x.done === 'off' ? 'ended, the rest written off' : x.done === 'back' ? 'everything given back' : x.done === 'none' ? 'ended, nobody gave' : 'closed, giving back')}</span></span>
+    <span>${kv([['Given', `${R(x.given)} (${x.givers})`], ['Given back', R(x.back)], ...(x.off ? [['Written off', R(x.off)]] : [])])}</span></div>`;
+  return `<details class="card fold" id="lg-boost"><summary><span class="fold-t"><h2>Help to finish</h2><small class="muted">${esc(R(sum('given')))} given, ${esc(R(sum('back')))} given back</small></span></summary>
+    ${kv([['Asked of members', R(b.list.reduce((t, x) => t + x.each * x.asked, 0))], ['Given to families', R(sum('given'))], ['Given back to helpers', R(sum('back'))], ['Written off', R(sum('off'))]])}
+    ${b.list.map(line).join('')}<p class="muted">Not separate ledger entries: what members give comes from their payments or money paid ahead (credit), and the family's payment is in the ledger as usual.${b.vote ? ` Members voted: ${esc(b.vote)} (${esc(b.by)}, ${esc(fmtDate(b.at))}).` : ''}</p></details>`;
+}
 export async function ledgerView(shown = LEDGER_PAGE, mode) {
   if (mode) S.ledgerMode = mode;
   const m = S.ledgerMode === 'month' ? 'month' : 'entries';
@@ -42,8 +54,10 @@ export async function ledgerView(shown = LEDGER_PAGE, mode) {
   let r, err = '';
   // 2.54.0: the boost pot, only once it was switched on.
   const potP = S.soc.pot ? run('adminPot', { op: 'see' }, false).catch(() => null) : null;
-  let pot = null;
-  try { r = await run('adminLedger', {}, false); pot = await potP; } catch (e) { err = e.message || ''; toast(err, 'err'); } finally { busy(false); }
+  // 2.55.0: help to finish, once it was switched on (full admins).
+  const boostP = S.soc.boost && full() ? run('adminBoost', { op: 'see' }, false).catch(() => null) : null;
+  let pot = null, boost = null;
+  try { r = await run('adminLedger', {}, false); pot = await potP; boost = await boostP; } catch (e) { err = e.message || ''; toast(err, 'err'); } finally { busy(false); }
   // 2.30.0: when not every entry could be read, the server says so and shows no totals (never a wrong total): say why here.
   if (!r) return view(`<section>${backMoney()}<h1>Money ledger</h1><p class="msg err">${esc(/no total is wrong/.test(err) ? err : 'Could not load. Please try again.')}</p><button class="btn" type="button" data-go="ledger">Try again</button></section>`);
   const t = r.totals, c = r.check;
@@ -62,7 +76,7 @@ export async function ledgerView(shown = LEDGER_PAGE, mode) {
     <div class="wkgrid"><div class="wk"><div class="wkl">Balance (in less out)</div><div class="wkv">${R(t.balance)}</div></div>
       <div class="wk"><div class="wkl">Held for members (paid ahead)</div><div class="wkv">${R(r.held)}</div></div>
       <div class="wk"><div class="wkl">Money in</div><div class="wkv">${R(t.in)}</div></div><div class="wk"><div class="wkl">Money out</div><div class="wkv">${R(t.out)}</div></div></div>
-    ${checkHtml}${pot ? potCard(pot) : ''}
+    ${checkHtml}${pot ? potCard(pot) : ''}${boost && boost.list.length ? boostCard(boost) : ''}
     ${r.waiting.length ? `<h2 class="sec">Waiting for a second admin <small>${r.waiting.length}</small></h2><div class="card">${r.waiting.map(wait).join('')}</div>` : ''}
     <div class="tabs mtab" role="group" aria-label="Show"><button type="button" data-lv="entries" class="${m === 'entries' ? 'on' : ''}" aria-pressed="${m === 'entries'}">Entries</button><button type="button" data-lv="month" class="${m === 'month' ? 'on' : ''}" aria-pressed="${m === 'month'}">By month</button></div>
     <div id="lg-month"${m === 'month' ? '' : ' class="hide"'}>${monthHtml(r.entries)}</div>

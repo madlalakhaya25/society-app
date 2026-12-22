@@ -246,6 +246,29 @@ function potSetWire() {
   };
 }
 
+/**
+ * 2.55.0: help to finish (boost.js), apart from the boost pot. Off until a super admin switches it on, writing down when and how the
+ * members voted. Switching it off pauses any that are open; what was given stays with the families and is still given back.
+ */
+function boostSetHtml() {
+  const on = !!((S.soc.boost || {}).on);
+  return `<details class="card fold" id="ss-boost"><summary><span class="fold-t"><h2>Help to finish</h2><small class="muted">${on ? 'On' : 'Off: members vote first'}</small></span></summary>
+    <p class="muted">${on ? 'A full admin starts it on a support request.' : 'Switch it on only after members were told and voted yes.'} It is not the boost pot.</p>
+    <label for="bo-w">${on ? 'Why switch it off (kept in the log)' : 'When and how members voted (kept in the log)'}</label><input id="bo-w" maxlength="200" autocomplete="off" placeholder="${on ? '' : 'e.g. WhatsApp poll, 5 to 12 January: 140 yes, 9 no'}">
+    <p class="msg err" id="bo-e" role="alert"></p><button class="btn ${on ? 'alt bad' : ''}" type="button" id="bo-go">${on ? 'Switch off' : 'Switch on'}</button>
+    <details><summary>How this works</summary><p>When collection for a death has ended and ${esc(R(1500))} or more is missing, a full admin can ask members to help the family reach ${esc(R(Number(S.soc.payout || 15000)))}. The app works out the amount: what is missing shared by the active members not on hold, rounded up to R5, at most R30, and at most R50 a month. Once per death.</p>
+    <p>It is each member's choice: never owed, never a hold. Members add it to a payment, or use money paid ahead. It stops when the family can receive ${esc(R(Number(S.soc.payout || 15000)))} or after 7 days.</p>
+    <p>Late contributions for that death are given back to the helpers as money paid ahead, as far as late members pay. After 90 days the rest is written off. It is never promised in full. A family gets help to finish or help from the boost pot, never both.</p></details></details>`;
+}
+function boostSetWire() {
+  const on = !!((S.soc.boost || {}).on);
+  $('bo-go').onclick = (ev) => {
+    const why = $('bo-w').value.trim();
+    if (why.length < (on ? 3 : 10)) { $('bo-e').textContent = on ? 'Say why (it is kept in the log).' : 'Say when and how the members voted (at least 10 letters).'; $('bo-w').focus(); return; }
+    twoStep(ev.target, () => run('adminBoost', { op: on ? 'off' : 'on', why }, 'Saving…').then((r) => { S.soc.boost = { on: r.on }; toast(r.on ? 'Help to finish is on.' : 'Help to finish is off.'); societyView(); }, (e) => { $('bo-e').textContent = e.message; }));
+  };
+}
+
 /** The owner's start date for the waiting period (30 November 2026, when the rule was agreed): suggested, never saved by itself. */
 const SUGGESTED_START = '2026-11-30';
 /**
@@ -267,8 +290,8 @@ export function societyView() {
     <p>A baby added by a parent or step-parent within ${NEWBORN_DAYS} days of birth (birth certificate seen) does not wait. At most ${MAX_NEW} new people per member in 12 months, counted from this date; more needs two full admins and a reason. A member's first family list is not counted in that limit (it still waits).</p>
     <p>Saving checks the open support requests again. A death in the waiting period is marked on the request and it cannot be approved. Requests already approved, paid or closed are not changed.</p>
     ${set ? `<p>Last changed by ${esc(set.by)}, ${esc(fmtWhen(set.at))}${set.was ? ` (it was ${esc(fmtDate(set.was))})` : ''}.</p>` : ''}</details></details>
-    ${extraTimeHtml()}${potSetHtml()}</section>`);
-  extraTimeWire(); potSetWire();
+    ${extraTimeHtml()}${potSetHtml()}${boostSetHtml()}</section>`);
+  extraTimeWire(); potSetWire(); boostSetWire();
   const save = (d) => run('adminSetWaitFrom', { waitFrom: d, reason: $('wf-r').value.trim() }, 'Saving…').then((r) => {
     if (sentToSecond(r)) { $('wf-e').textContent = ''; return; }
     S.soc.waitFrom = r.waitFrom; S.soc.waitSet = { by: S.me.name || '', at: new Date(), was: cur || null };
