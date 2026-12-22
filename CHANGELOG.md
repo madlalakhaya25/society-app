@@ -2,6 +2,16 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.54.0] - 2026-12-23
+
+**The boost pot, switched off until members vote** (the owner, 22 December 2026).
+
+### Added
+- **Boost pot** (`pot.js`): members' own extra money, set aside for a family whose support falls short of R15,000. It starts at R0 and never uses the society fund or joining fees. It fills with contributions above what a family receives, from the day it is switched on, and with R5 a member chooses to add when paying. Nobody is paid back.
+- **Help for one family:** once collection has ended, a full admin can add from the pot on the support request: the smallest of what is missing, R1,000 and half the pot, and only while the pot holds R1,000 or more. Late contributions repay the pot first, then go to the family, up to R15,000. The payment goes through the usual approvals, and the bank check counts pot money only once it was seen in the bank.
+- **Off by default.** Only a super admin can switch it on (Society settings), and must write down when and how the members voted. The amounts are on the Money ledger for full admins; members never see them.
+- Members, while it is on: Pay has a box, "Add R5 to the boost pot", never ticked by itself. It never affects holds or support.
+
 ## [2.53.0] - 2026-12-23
 
 **Faster and calmer** (the owner, 22 December 2026).

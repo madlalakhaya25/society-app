@@ -35,9 +35,11 @@ export function moneyNow(x) {
   const fig = (S.callFig || {})[x.callId] || {}, got = collectedNow(x.callId), limit = Number(S.soc.payout || 15000);
   const end = parts.collectionEnded({ collected: got.amount, limit, open: fig.open !== false, openedAt: fig.openedMs || 0 });
   const h = (S.held || {})[x.no] || {}, paid = parts.paidSoFar(x);
-  const dates = (held) => parts.releaseRoom({ collected: got.amount, limit, paid, held, fromMs: h.fromMs || (x.heldBack && x.heldBack.from) || end.endsMs || Date.now(), lastUndoMs: h.lastUndoMs || 0 });
+  // 2.54.0: with help from the boost pot, when it has any.
+  const funds = parts.familyMoney({ collected: got.amount, limit, top: x.potTop });
+  const dates = (held) => parts.releaseRoom({ collected: funds, limit, paid, held, fromMs: h.fromMs || (x.heldBack && x.heldBack.from) || end.endsMs || Date.now(), lastUndoMs: h.lastUndoMs || 0 });
   if (holding(x)) { const room = dates(x.heldBack.amount); return { got, limit, end, room, hold: room }; }
-  const room = parts.partRoom({ collected: got.amount, limit, paid, count: parts.partsOf(x).length, ended: end.ended });
+  const room = parts.partRoom({ collected: funds, limit, paid, count: parts.partsOf(x).length, ended: end.ended });
   return { got, limit, end, room, hold: end.ended && room.keep > 0 ? dates(room.keep) : null };
 }
 /** "R500 held until 18 Dec 2026: released if no payment is undone." */
@@ -211,6 +213,19 @@ function quietLine(x, m) {
   return 'Nothing has been collected and confirmed yet.';
 }
 
+/** 2.54.0: help from the boost pot on this request: what it has, or what the pot can give (S.pot, adminPot). Nothing when neither. */
+function potHtml(x, i, m) {
+  const t = x.potTop, can = Number((((S.pot || {}).can) || {})[x.no] || 0);
+  if (t) {
+    const now = Math.max(0, parts.familyMoney({ collected: m.got.amount, limit: m.limit, top: t }) - Math.min(m.limit, m.got.amount));
+    return `<div class="card infocard pppot"><p><b>${esc(R(now))} from the boost pot</b>, added by ${esc(t.by)}, ${esc(fmtWhen(t.at))}.${now < t.amount ? ` It was ${esc(R(t.amount))}: late contributions repay the pot first.` : ''}</p>
+      ${x.heldBack ? '' : `<button class="btn alt" type="button" data-ppot="${i}" data-op="remove">Take it off</button>`}</div>`;
+  }
+  if (!can || x.payout) return '';
+  return `<div class="card infocard pppot"><p><b>The boost pot can add ${esc(R(can))}.</b> R${m.limit - m.got.amount} is missing for this family. Add it before you fill in the payment.</p>
+    <button class="btn" type="button" data-ppot="${i}" data-op="add">Add ${esc(R(can))}</button></div>`;
+}
+
 /** To do > an approved request > Pay the family. */
 export function payoutPanel(x, i) {
   const m = moneyNow(x), r = m.room, list = approvers(), p = x.payout;
@@ -221,7 +236,7 @@ export function payoutPanel(x, i) {
   const when = r.release ? `<p class="msg ${r.ready && !r.finish ? 'ok' : 'warn'} ppheld">${r.finish ? `Nothing is left to release: payments were undone after collection ended.` : r.ready ? `The ${parts.HOLD_DAYS} days are up: the held amount can be released.` : esc(heldLine(r))}</p>`
     : m.end.ended ? `<p class="msg ok">Collection ended (${esc(ENDED[m.end.why] || 'closed')}): ${r.keep <= 0 ? 'the final part is due.' : `${r.why === 'held' ? `what is left (${esc(R(r.keep))}) is all held back` : `the final part is due, and ${esc(R(r.keep))} is held back`} for ${parts.HOLD_DAYS} days in case a payment is undone.`}</p>`
     : `<p class="muted">The family may ask for what has come in so far. Up to ${parts.MAX_PAYMENTS} payments; each part at least ${R(parts.PART_MIN)}. Collection ends when ${R(m.limit)} is reached${m.end.endsMs ? `, or on ${esc(fmtDate(m.end.endsMs))}` : ''}. Then ${R(parts.KEEP_BACK)} is held back from the final part for ${parts.HOLD_DAYS} days, in case a payment is undone.</p>`;
-  const head = `<h2 class="sec">Pay the family</h2><div class="card infocard ppbox">${box}${when}</div>${overNote(m)}${letterBox(x, i, { form: true })}${partsList(x, i)}`;
+  const head = `<h2 class="sec">Pay the family</h2><div class="card infocard ppbox">${box}${when}</div>${potHtml(x, i, m)}${overNote(m)}${letterBox(x, i, { form: true })}${partsList(x, i)}`;
   if (list.length < 2) return head + `<p class="msg err">${S.me.owner ? 'First choose who approves payouts, under Admins and PINs.' : 'The owner must first choose who approves payouts.'}</p>`;
   const stop = stopHtml(x, i), stopped = (x.partsStop || {}).stopped;
   if (p) return head + waitingHtml(x, i, m, p) + stop;
@@ -241,7 +256,7 @@ document.addEventListener('change', (ev) => { const s = ev.target.closest && ev.
 
 /** The buttons on the Pay the family panel. */
 export async function payoutAct(d, t) {
-  const i = Number(d.pp ?? d.pap ?? d.ppd ?? d.pcallrec ?? d.pstop ?? d.pfinish ?? d.bletter ?? d.pbank), x = S.todo.requests[i]; if (!x) return;
+  const i = Number(d.pp ?? d.pap ?? d.ppd ?? d.pcallrec ?? d.pstop ?? d.pfinish ?? d.bletter ?? d.pbank ?? d.ppot), x = S.todo.requests[i]; if (!x) return;
   const back2 = (msg) => () => { toast(msg); reopenRequests(); };
   const err = (e) => toast(e.message, 'err');
   if (d.pp != null) {
@@ -255,6 +270,7 @@ export async function payoutAct(d, t) {
   if (d.pcallrec != null) return run('adminPayoutCall', { no: x.no, version: x.payout.version, answer: $('pcr' + i).value, note: $('pcn' + i).value }, 'Saving…').then((r) => back2(r.unlocked ? 'Saved. Approval is unlocked.' : 'Saved. Approval stays locked.')(), err);
   if (d.pstop != null) return twoStep(t, () => run('adminPartsStop', { no: x.no, op: d.op, reason: $('psr' + i) ? $('psr' + i).value : '' }, 'Saving…').then((r) => back2(r.asked ? 'Asked. A different full admin must confirm it.' : r.stopped === true ? 'Further payments are stopped.' : r.stopped === false ? 'Payments can start again.' : 'Saved')(), err));
   if (d.pfinish != null) return twoStep(t, () => run('adminPayoutFinish', { no: x.no }, 'Saving…').then((r) => back2(r.asked ? 'Asked. A different full admin must confirm it.' : r.held > 0 ? `Finished. ${R(r.held)} is held back for ${parts.HOLD_DAYS} days, then released to the family.` : 'Finished. The thank-you can now be sent from Money.')(), err));
+  if (d.ppot != null) return twoStep(t, () => run('adminPot', { op: d.op, no: x.no }, 'Saving…').then((r) => back2(r.amount ? `${R(r.amount)} added from the boost pot.` : 'Taken off.')(), err));
   if (d.pbank != null) {
     const why = $('pbr' + i) ? $('pbr' + i).value.trim() : '';
     if (why.length < 3) { toast('Say why (it is kept in the log).'); if ($('pbr' + i)) $('pbr' + i).focus(); return; }

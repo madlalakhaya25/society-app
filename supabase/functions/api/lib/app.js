@@ -36,6 +36,7 @@ import { adminMoneyCheck } from './nightcheck.js';
 const ACTIONS = {
   memberSignIn: signin.memberSignIn, memberLinkSignIn: signin.memberLinkSignIn, requestNewCode: signin.requestNewCode, memberChangeCode: signin.memberChangeCode,
   memberHold: pledge.memberHold, memberChoose: pledge.memberChoose, adminPledge: admin.adminPledge, // 2.51.0 (pledge.js)
+  adminPot: admin.adminPot, // 2.54.0 (pot.js)
   memberBuddy: buddy.memberBuddy, buddyInfo: buddy.buddyInfo, buddyPay: buddy.buddyPay, // 2.52.0 (buddy.js)
   acceptPopia: member.acceptPopia, submitPayment: member.submitPayment, submitRequest: member.submitRequest,
   requestStatus: member.requestStatus, memberRequests: member.memberRequests, memberBankLetter: member.memberBankLetter, findMyNumber: member.findMyNumber, memberSetId: member.memberSetId,

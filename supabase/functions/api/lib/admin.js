@@ -27,6 +27,7 @@ export * from './adminflags.js';
 export * from './adminextra.js';
 export * from './adminweek.js';
 export { adminPledge } from './pledge.js';
+export { adminPot } from './pot.js';
 export * from './adminrestore.js';
 export * from './adminusedline.js';
 export * from './adminholdchain.js';

@@ -15,6 +15,12 @@ const { chromium } = require('playwright');
 const fs = require('fs');
 const path = require('path');
 const handle = require('./mock.cjs');
+{ // 2.54.0: the boost pot is off everywhere (and in the demo videos); here it is on, so its box, card and switch are checked too.
+  const fx = require('./fixture.cjs'), C6 = `${fx.P}/requests/C-0006`;
+  fx.docs[fx.P].pot = { on: true };
+  fx.docs[C6].potTop = { amount: 500, collected: 225, by: 'Admin Two', at: new Date('2026-11-28T09:00Z') };
+  fx.actions.adminPot = { on: true, balance: 1130, into: 1500, gave: 130, gifts: 26, out: 500, lines: [{ id: 'L-0006', no: 'C-0005', in: 1500, out: 0 }, { id: 'L-0007', no: 'C-0006', in: 0, out: 500 }], can: {}, vote: 'WhatsApp poll, 5 to 12 January: 140 yes, 9 no', by: 'Owner', at: new Date('2026-11-20T09:00Z'), everOn: true };
+}
 
 let famBad = false, payBad = false;
 const W = Number(process.env.W || 360);

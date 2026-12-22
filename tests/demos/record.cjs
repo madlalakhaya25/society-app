@@ -244,6 +244,14 @@ const SHARE = {
     await d.tap('[data-pick="stay"]'); await d.tap('#pk-go'); await d.wait(400); await d.say('Your support is back 72 hours after everything late is paid.', 3000);
     await d.end('We would love you to stay. Siyabonga. Izandla Ziyagezana.');
   } },
+  's-pot': { title: 'The boost pot (members)', member: 'BP-0104', start: 'home', docs: () => ({ [P]: { ...docs[P], pot: { on: true } } }), run: async (d) => {
+    await d.say('Members voted yes to a boost pot. It helps a family when less than R15,000 comes in.', 4200);
+    await d.tap('[data-go="pay"]');
+    await d.scroll('#pay-potbox'); await d.say('When you pay, you can add R5. It is your choice, and never ticked for you.', 3800);
+    await d.tap('#pay-potbox'); await d.say('Then pay the total you see here.', 2600);
+    await d.say('The R5 is not paid back, and it does not change your own support.', 3400);
+    await d.end('Thank you. Izandla Ziyagezana.');
+  } },
   's-one': { title: 'One contribution at a time (members)', member: 'BP-0104', start: 'home', docs: () => ({ ...LINE_DOCS(), ...PAID_UP() }), run: async (d) => {
     await d.say('Sometimes more than one death is approved in the same week. New contributions now open one at a time.', 4200);
     await d.say('Home shows what you owe, for whom, and the day it is due.', 3000);

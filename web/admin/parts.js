@@ -14,7 +14,8 @@
 //      undone since then, never less than R0. It goes through the same steps as a part, has no minimum, and is not one of the 3;
 //   5. collection ends when R15,000 is collected and confirmed, 7 days after the contribution opened, or when a full admin closes
 //      it; the final part is due then;
-//   6. no top-up from the society fund: the family receives everything collected, up to R15,000, and nothing more;
+//   6. no top-up from the society fund: the family receives everything collected, up to R15,000, and nothing more (2.54.0: except
+//      help from the boost pot, members' own extra money, once members voted for it: pot.js, familyMoney);
 //   7. never paid straight to the undertaker (the payee checks of every payout stay);
 //   8. a bank account other than the account on file sets off a red flag for every approver, and approval is locked until a
 //      phone call to the claimant is recorded.
@@ -150,6 +151,15 @@ export function partAmountError(amount, room) {
       : `This part can be at most R${room.room}: R${room.cap} was collected (up to the limit), and R${room.paid} was already paid to the family.`;
   }
   return '';
+}
+
+/**
+ * 2.54.0, the boost pot (pot.js): what the family can receive in all. top: the help from the pot ({ amount, collected: what had been
+ * collected that day }), or none. Members who pay after that repay the pot first, then the family gets more, up to the limit.
+ */
+export function familyMoney({ collected, limit, top }) {
+  const got = whole(collected), t = whole(top && top.amount);
+  return t > 0 ? capOf(Math.max(got, Math.min(got, whole(top.collected)) + t), limit) : got;
 }
 
 /** The last 4 digits of a bank account as typed ("FNB 62 1234 5678" -> "5678"), or ''. */

@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // Member-side actions: everything that changes data or needs checks across members.
+import { potOn, POT_ADD } from './pot.js';
 import * as codes from './codes.js';
 import * as rules from './rules.js';
 import * as ledger from './ledger.js';
@@ -164,9 +165,13 @@ export async function saveSlip(sid, bp, d, society, member, buddy = '') {
   const due = Math.round((owed.filter((o) => items.includes(o.no)).reduce((t, o) => t + o.amount, 0) + adv * Number(society.levy || 0)) * 100) / 100;
   const checks = [];
   if (buddy) checks.push(`Paid by a buddy, ${buddy}, with the member's own link`);
-  if (rules.amountNote(amount, due)) checks.push(rules.amountNote(amount, due));
-
   const a = rules.planFor(amount, items, owed, society);
+  // 2.54.0: R5 the member chose to add for the boost pot. It counts only when it is left over after everything the payment pays.
+  const pot = d.pot === true && potOn(society) && Math.abs(a.roundup - POT_ADD) < 0.005 ? POT_ADD : 0;
+  if (pot) checks.push(`R${POT_ADD} of this is for the boost pot (the member's choice)`);
+  const note = rules.amountNote(amount - pot, due);
+  if (note) checks.push(note);
+
   const over = rules.overLimitNote(a.credit, rules.creditRoom(society, member, pend), society.levy); // already paid: kept, never refused
   if (over) checks.push(over);
   // A possible double (the same money also sent to an admin): never refused, only flagged for the admin who confirms it.
@@ -183,7 +188,7 @@ export async function saveSlip(sid, bp, d, society, member, buddy = '') {
   }
   const early = checks_.slipBeforeCall([paidOn], items, callsSnap.docs.map((x) => ({ id: x.id, ...x.data() })));
   if (early) checks.push(early.replace('Slip date', 'Date paid'));
-  const plan = { paid: a.paid, took: a.took, credit: a.credit, roundup: a.roundup, short: a.short, parts: a.parts };
+  const plan = { ...(pot ? { pot } : {}), paid: a.paid, took: a.took, credit: a.credit, roundup: a.roundup, short: a.short, parts: a.parts };
   // Never refused, but held: when it may be the same money as an earlier payment (the same amount within 2 days, the same proof
   // file, or paid ahead within 3 days of about the same amount), nobody can confirm it until an admin decides on the Doubles
   // page (2.6.0). The member's page says it is being checked against their other payment.
@@ -195,7 +200,7 @@ export async function saveSlip(sid, bp, d, society, member, buddy = '') {
   await env.files.upload(path, f.buf, f.type);
   await db().doc(`societies/${sid}/payments/${no}`).set({
     no, bp, member: `${member.name} ${member.surname}`.trim(), items, amount, due, plan, paidOn, method,
-    from: codes.normCell(member.cell), file: path, fileHash, ...(phash ? { phash } : {}), checks: checks.join('; '), doubles, ...(buddy ? { buddy } : {}), ...(held ? { held } : {}), status: 'to-check',
+    from: codes.normCell(member.cell), file: path, fileHash, ...(phash ? { phash } : {}), checks: checks.join('; '), doubles, ...(buddy ? { buddy } : {}), ...(pot ? { pot } : {}), ...(held ? { held } : {}), status: 'to-check',
     receivedAt: FieldValue.serverTimestamp(),
   });
   return { payNo: no, amount, items, ...(held ? { held: true } : {}) };
