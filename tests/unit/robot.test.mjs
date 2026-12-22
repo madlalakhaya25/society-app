@@ -83,7 +83,7 @@ const FORBIDDEN = [
   // 2.26.0: it may read the payer register and suggest a link, never decide one, change the register or run the backfill; flags,
   // extra time (a rule change with two full admins), the To do lists and This week are people's work
   // 2.36.0: nor tidy the payer list (adminPayerTidy confirms links: a person's tap)
-  'adminPayerDecide', 'adminPayerSave', 'adminPayerBackfill', 'adminPayerTidy', 'adminFlags', 'adminFlagReview', 'adminExtraTime', 'adminSetExtraTime', 'adminTodoMore', 'adminThisWeek',
+  'adminPayerDecide', 'adminPayerSave', 'adminPayerBackfill', 'adminPayerTidy', 'adminFlags', 'adminFlagReview', 'adminExtraTime', 'adminSetExtraTime', 'adminTodoMore', 'adminThisWeek', 'adminPledge',
   // members, families and support requests
   'adminMember', 'adminAddMember', 'adminFamily', 'adminAllowFamily', 'adminDecideApproval', 'adminUpdateRequest', 'adminReportDeath', 'adminRegExtend',
   // admins and settings
@@ -91,7 +91,7 @@ const FORBIDDEN = [
   'adminSetNotice', 'adminSetHelpCell', 'adminSetLook', 'adminFileLink',
   // super admin, and everything a member does
   'adminViewAs', 'adminFixPaidDate', 'adminMoveBankLine', 'adminFixProof', 'adminReopenPayment',
-  'submitPayment', 'submitRequest', 'acceptPopia', 'memberSaveFamily', 'memberChangeCode', 'memberSetId',
+  'submitPayment', 'submitRequest', 'acceptPopia', 'memberSaveFamily', 'memberChangeCode', 'memberSetId', 'memberHold', 'memberChoose',
 ];
 
 test('the robot is refused every action it may never do, before the action runs', async () => {

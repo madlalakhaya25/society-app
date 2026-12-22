@@ -15,10 +15,11 @@ import { openNext } from './callline.js';
 import { askCellChange } from './admincells.js';
 import { registerFix, noWaitingFix } from './fixes.js';
 
-/** Mark a member as left, with the reason (kept on the member and in the log). */
-async function markLeft(sid, admin, bp, reason) {
+/** Mark a member as left, with the reason (kept on the member and in the log). also(tx, m): the caller's own check, in the same save (pledge.js). */
+export async function markLeft(sid, admin, bp, reason, also) {
   await withMember(sid, bp, async (m, tx) => {
     if (m.status === 'left') fail('Already marked as left.');
+    if (also) await also(tx, m);
     Object.assign(m, { status: 'left', leftAt: new Date(), leftReason: String(reason || '').slice(0, 200) });
     log(sid, admin, 'Marked as left', `${bp}: ${reason}`, tx);
   });

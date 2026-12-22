@@ -241,8 +241,9 @@ async function renderAcct() {
   homeTitle();
   $('mebtn').textContent = ME.bp;
   const s = homeState();
-  box.innerHTML = homeCard(s) + '<div id="homehold"></div>' + checklist(s);
+  box.innerHTML = homeCard(s) + '<div id="holdpick"></div><div id="homehold"></div>' + checklist(s);
   paintHomeHold();
+  if (s.hold) paintHoldPick();
   // 2.35.0 (layout A): something owed: the big card says it and its button opens Pay, so the Pay tile is not shown again (only when
   // that button is there); the other tiles are small under it. Nothing owed: the Pay tile is back across the top (payments, paying ahead).
   payTile(!box.querySelector('#owecard [data-go="pay"]'));
@@ -431,6 +432,47 @@ async function paintHomeHold() {
   if (!box || !held.length) return;
   box.innerHTML = held.map((r) => `<div class="msg warn homehold"><span class="mh">${esc(t('Request {no}: names being checked', { no: r.no }))}</span>${esc(t('For the late {name}. An admin will phone you soon.', { name: mask(r.listName || r.person).replace(/\.$/, '') }))}</div>`).join('')
     + `<button class="btn btn2 homehold-go" type="button" data-go="report">${esc(t('See my request'))}</button>`;
+}
+/* ---------- on hold: I am staying, I need help, I want to leave (2.51.0, the server's pledge.js) ---------- */
+/** Ask the server what this member may choose, and draw it under the money card. No signal, or a death in the family: nothing is shown. */
+async function paintHoldPick() {
+  let c = null; try { c = (await call('memberHold', {})).choice; } catch { return; }
+  drawHoldPick(c);
+}
+function drawHoldPick(c, tab = '') {
+  const box = $('holdpick'); if (!box) return;
+  if (!c) { box.innerHTML = ''; return; }
+  const R = { amount: num(c.amount) }, day = (d) => shortDay(d + 'T12:00:00+02:00');
+  const said = c.state === 'stay' ? t('Siyabonga. You promised to pay R{amount} by {date}.', { ...R, date: day(c.until) })
+    : c.state === 'passed' ? t('Your date has passed. You still owe R{amount}. Please pay, or talk to us.', R)
+      : c.state === 'help' ? t('Thank you for telling us. An admin will contact you privately.')
+        : c.state === 'leave' ? t('You asked to leave. An admin can confirm it from {date}. Until then you can change your mind.', { date: day(c.confirmFrom) }) : '';
+  if (said && !tab) {
+    box.innerHTML = `<div class="pick said" role="status"><p class="pk-said">${esc(said)}</p>${c.state === 'stay' ? `<p>${esc(t('Your support stays on hold until everything late is paid. It returns 72 hours after that.'))}</p>` : ''}
+      <button class="btn btn2" type="button" id="pk-other">${esc(c.state === 'leave' ? t('I want to stay') : c.state === 'passed' ? t('I need help') : t('Choose something else'))}</button><p class="msg err hide" id="pk-err" role="alert"></p></div>`;
+    $('pk-other').onclick = () => (c.state === 'leave' ? choosePick({ choice: 'undo' }) : drawHoldPick(c, c.state === 'stay' || c.state === 'passed' ? 'help' : 'stay'));
+    return;
+  }
+  const on = tab || 'stay', tabs = [['stay', t('I am staying')], ['help', t('I need help')], ['leave', t('I want to leave')]];
+  const soon = new Date(Date.parse(c.today + 'T12:00:00Z') + 7 * 864e5).toISOString().slice(0, 10);
+  const panel = on === 'stay' ? (c.mayStay ? `<p>${esc(t('I will pay the R{amount} that is late by this day:', R))}</p><input type="date" id="pk-date" aria-label="${esc(t('The day I will pay'))}" min="${esc(c.today)}" max="${esc(c.last)}" value="${esc(soon)}">
+      <p>${esc(t('You can pay R75 at a time. Your support stays on hold until everything late is paid. It returns 72 hours after that.'))}</p><button class="btn" type="button" id="pk-go">${esc(t('Promise this day'))}</button>`
+    : `<p>${esc(t('Please choose “I need help”. An admin will agree on a new date with you.'))}</p>`)
+    : on === 'help' ? `<p>${esc(t('Money is tight, or there has been a death in the family. An admin will contact you privately, and can agree on a later day with you.'))}</p><button class="btn" type="button" id="pk-go">${esc(t('Ask an admin'))}</button>`
+      : `<p>${esc(t('Your family will no longer be supported. Contributions you paid went to families and are not given back. Money you paid ahead is given back.'))}</p><p>${esc(t('You have 7 days to change your mind. If you come back, you pay what you missed and wait 30 days.'))}</p><button class="btn btn2" type="button" id="pk-go">${esc(t('Ask to leave'))}</button>`;
+  box.innerHTML = `<div class="pick"><h2>${esc(t('We would love you to stay'))}</h2><p>${esc(t('Please choose one. Only our admins see your answer.'))}</p>
+    <div class="pk-tabs" role="group">${tabs.map(([k, l]) => `<button type="button" data-pick="${k}" aria-pressed="${k === on}">${esc(l)}</button>`).join('')}</div>
+    <div class="pk-body">${panel}</div><p class="msg err hide" id="pk-err" role="alert"></p></div>`;
+  box.querySelectorAll('[data-pick]').forEach((b) => { b.onclick = () => { drawHoldPick(c, b.dataset.pick); const n = box.querySelector(`[data-pick="${b.dataset.pick}"]`); if (n) n.focus(); }; });
+  const go = $('pk-go');
+  if (go) go.onclick = () => {
+    if (on === 'leave' && !go.dataset.sure) { go.dataset.sure = 1; go.textContent = t('Tap again: I want to leave'); return; }
+    choosePick({ choice: on, ...(on === 'stay' ? { until: $('pk-date').value } : {}) });
+  };
+}
+async function choosePick(data) {
+  const e = $('pk-err'); if (e) e.classList.add('hide');
+  try { drawHoldPick((await run('memberChoose', data, 'Saving…')).choice); } catch (x) { fail('pk-err', x); }
 }
 /**
  * The account checklist: a row only while the family list is missing. 2.33.0: no joining fee row: the money card above says it

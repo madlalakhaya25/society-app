@@ -432,3 +432,14 @@ button.merow::after{content:'';flex:none;width:20px;height:20px;margin-left:auto
 details.merow>summary:not(.btn){min-height:56px;padding:8px 0;font-weight:700;color:var(--navy)}
 details.merow[open]{padding-bottom:16px}
 #me-kv+.hint{margin-top:12px}
+/* 2.51.0, on hold: I am staying, I need help, I want to leave: three buttons side by side, the chosen one opens under them. */
+.pick{border-radius:var(--r-m);background:var(--card);border:1px solid var(--card-line);box-shadow:var(--shadow);padding:16px;margin:0 0 16px}
+.pick h2{margin:0 0 4px;font-size:var(--fs-h2)}
+.pick p{margin:0 0 12px;line-height:1.4}
+.pick .btn{width:100%;margin:4px 0 0}
+.pick input[type=date]{width:100%;margin:0 0 12px}
+.pick .pk-said{font-weight:700;color:var(--navy);font-size:var(--fs-big)}
+.pk-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 0 16px}
+.pk-tabs button{min-height:64px;padding:8px 4px;border-radius:var(--r-s);border:1px solid var(--card-line);background:var(--soft);color:var(--navy);font:inherit;font-size:var(--fs-small);font-weight:700;line-height:1.25;cursor:pointer;transition:background-color .2s,color .2s}
+.pk-tabs button[aria-pressed=true]{background:var(--fill);color:var(--fill-ink);border-color:var(--fill)}
+@media (prefers-reduced-motion:no-preference){.pk-body,.pick.said{animation:pkin .22s ease-out}@keyframes pkin{from{opacity:0;transform:translateY(6px)}}}

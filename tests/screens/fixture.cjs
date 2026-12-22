@@ -87,6 +87,8 @@ const actions = {
   joinInfo: { regFee: 65, levy: 75, payout: 15000, family: 14, open: true, max: 400, full: false },
   helpInfo: { helpCell: '0820000000' },
   // Report a death > Your requests (2.11.0): the signed-in member's own requests, only the safe fields (lib/rules.js memberRequestView).
+  // 2.51.0: BP-0105 is on hold and has not chosen yet: the three choices on Home.
+  memberHold: { choice: { state: 'none', amount: 150, mayStay: true, today: '2026-12-23', last: '2027-01-06' } },
   memberRequests: { requests: [
     // 2.18.0: a request on a name hold, with both names (made-up people).
     { no: 'C-0010', status: 'pending', person: 'Zodwa', received: '2026-12-08T07:40:00.000Z', checked: '', due: '', paid: '', amount: 0, why: 'name-hold', listName: 'Zodwa Sample', certName: 'ZANELE SAMPLE' },

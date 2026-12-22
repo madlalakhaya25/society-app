@@ -7,6 +7,7 @@
 // Nobody else can do anything except sign in.
 import { ApiError, STATUS, env } from './core.js';
 import * as member from './member.js';
+import * as pledge from './pledge.js';
 import * as admin from './admin.js';
 import * as signin from './signin.js';
 import { read } from './reads.js';
@@ -33,6 +34,7 @@ import { adminMoneyCheck } from './nightcheck.js';
 
 const ACTIONS = {
   memberSignIn: signin.memberSignIn, memberLinkSignIn: signin.memberLinkSignIn, requestNewCode: signin.requestNewCode, memberChangeCode: signin.memberChangeCode,
+  memberHold: pledge.memberHold, memberChoose: pledge.memberChoose, adminPledge: admin.adminPledge, // 2.51.0 (pledge.js)
   acceptPopia: member.acceptPopia, submitPayment: member.submitPayment, submitRequest: member.submitRequest,
   requestStatus: member.requestStatus, memberRequests: member.memberRequests, memberBankLetter: member.memberBankLetter, findMyNumber: member.findMyNumber, memberSetId: member.memberSetId,
   memberRequestAddPerson: admin.memberRequestAddPerson,
@@ -181,7 +183,7 @@ async function recordIssue(token, fn, data, e, kind) {
 /** What the usage page counts when it succeeds. */
 const COUNTED = { memberSignIn: 'signIn', submitPayment: 'slip', adminRecordCash: 'cash', submitRequest: 'claim', memberSaveFamily: 'family', acceptPopia: 'popia' };
 /** What a super admin viewing as a member may call: reads, the two public facts the member page asks for, and the member's own requests (read only). */
-const VIEW_CALLS = new Set(['read', 'helpInfo', 'joinInfo', 'memberRequests']);
+const VIEW_CALLS = new Set(['read', 'helpInfo', 'joinInfo', 'memberRequests', 'memberHold']);
 
 export async function handle(req) {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
