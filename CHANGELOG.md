@@ -9,6 +9,7 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 ### Changed
 - **To do > On hold: talk to them shows members who have not chosen yet from the first day of their hold.** Before, they came on the list only after 14 days (not before 6 January). An admin can save a day agreed with them, at most 28 days away. As before: only full admins see it, the support stays on hold until everything late is paid, and it leaves out a member whose payment for everything late waits to be checked, and a family with an open support request or a death in the last 30 days.
 - **The list is made for about 100 members.** "No choice yet" (it was "No answer yet") shows each member as one short row that opens to the card, with a search box (name, BP number or cellphone). Members already contacted say "Contacted" and come last. What an admin opened stays open after saving.
+- **An admin can change a saved day** (Promised a day > Change the day), for example when a wrong day was typed. Before, that was possible only after the day passed.
 - To do says how many have no choice yet and were not contacted. Together they still count as 1 on the To do button, so it does not hide other work.
 
 ### Fixed

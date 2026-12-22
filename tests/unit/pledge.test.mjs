@@ -151,6 +151,8 @@ test('2.55.3: an admin saves an agreed day for a member who made no choice: at m
   assert.deepStrictEqual([pledge().choice, pledge().until, pledge().amount, pledge().agreedBy], ['stay', day(28), 150, 'Admin One']);
   const r = await rows();
   assert.deepStrictEqual([r[0].kind, r[0].until, holdsToDo(r)], ['stay', day(28), 0]);
+  await adminPledge(admin({ op: 'agree', bp: 'BP-0001', until: day(9) })); // a wrong day is put right (Change the day)
+  assert.strictEqual(pledge().until, day(9));
   assert.ok(member().onHold, 'still on hold');
 });
 
