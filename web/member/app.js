@@ -12,6 +12,7 @@ import { waitOn, waitFor, waitStop, mainEntry, WAIT_DAYS } from './waiting.js';
 import { meTrouble, linkPlan, outReason } from './saved.js';
 import { holdState } from './holdtext.js';
 import { dueFor, countdown, onTimeStreak, daysLeft } from './streak.js';
+import { boostChoice } from './boostpick.js';
 // An amount for a sentence that already says "R{amount}": "1 500" (the same format as everywhere, rand in fmt.js).
 const num = (n) => rand(n).replace('R', '');
 
@@ -1039,8 +1040,9 @@ async function renderPay() {
     // 2.55.0: help to finish, the member's choice (ticked when they came from Home's "Add it to a payment"). With nothing owed, the
     // payment can be for that alone.
     await loadBoost();
-    BOOST_ASK = BOOST.asks[0] || null;
-    $('pay-boost').checked = !!BOOST_ASK && BOOST_PICK === BOOST_ASK.no; BOOST_PICK = '';
+    // 2.55.2: with two families open, the one they chose on Home (before, always the first), if it is still asked (boostpick.js).
+    const choice = boostChoice(BOOST.asks, BOOST_PICK); BOOST_PICK = '';
+    BOOST_ASK = choice.ask; $('pay-boost').checked = choice.ticked;
     $('pay-boostbox').classList.toggle('hide', !BOOST_ASK);
     if (BOOST_ASK) $('pay-boostl').textContent = t('Add R{amount} to help finish for the late {name}', { amount: num(BOOST_ASK.amount), name: lateName(BOOST_ASK.person) });
     // Up to date and helping: the amount is the help alone (paying ahead stays a choice, with the quick amounts).
