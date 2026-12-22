@@ -10,6 +10,7 @@ import { fmtDay } from './fmt.js';
 import { FieldValue } from './store.js';
 import { onCall, HttpsError, fail, db, env } from './core.js';
 import { log } from './adminauth.js';
+import { lineNow } from './callline.js';
 export const MAX_PAY_BYTES = 3 * 1024 * 1024;
 /** What a super admin viewing as a member is told when something would change. */
 export const VIEW_ONLY = 'Viewing as a member is read only. Nothing can be changed.';
@@ -377,8 +378,10 @@ export const memberRequests = onCall(async (req) => {
   const ids = [...new Set(mine.map((x) => String(x.callId || '')).filter((id) => /^L-\d+$/.test(id)))];
   const calls = ids.length ? await db().getAll(...ids.map((id) => db().doc(`societies/${sid}/calls/${id}`))) : [];
   const callOf = Object.fromEntries(calls.filter((c) => c.exists).map((c) => [c.id, c.data()]));
+  // 2.50.0: approved and waiting in line: the day members are expected to start paying (callline.js).
+  const opens = mine.some((x) => x.status === 'approved' && x.inLine && !x.callId) ? await lineNow(sid) : {};
   const list = mine.sort((a, b) => rules.toMs(b.receivedAt) - rules.toMs(a.receivedAt))
-    .map((x) => rules.memberRequestView(x, callOf[String(x.callId || '')] || null)).filter((x) => x.no);
+    .map((x) => rules.memberRequestView(x, callOf[String(x.callId || '')] || null, opens[x.no])).filter((x) => x.no);
   return { requests: list };
 });
 

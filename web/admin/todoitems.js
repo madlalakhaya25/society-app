@@ -22,6 +22,7 @@ import { run, toast, loadTodo, runBg, sameSlipMsg, kv, collectedNow, twoStep, se
 import { renderTodo, swipe, updateTitle, todoView } from './todo.js';
 import { callsView } from './calls.js';
 import { payoutPanel, letterBox } from './payouts.js';
+import { waitsInLine } from './adminnav.js';
 import { dblCard, DBL_INTRO, sameMoney, undoWarnFor, rejectText } from './doubles.js';
 import { runCheckBtn } from './usedline.js';
 import { historyHtml, robotAskHtml, robotMatchHtml, histPointer, warnChip } from './payhist.js';
@@ -715,6 +716,9 @@ function checksHtml(x) {
  * the request cannot be approved; the admins decide what to do with it (Disputed or Rejected, and phone the family).
  */
 const waitBlockText = (x) => `Waiting period: ${x.personId === 'main' ? 'the main member joined on' : 'added on'} ${fmtDate(x.waitBlock.listed)}, supported from ${fmtDate(x.waitBlock.from)}. The death is before that, so this cannot be approved`;
+/** 2.50.0: approved, but members still have time to pay another contribution: this one waits its turn. */
+const lineText = (x) => { const at = (S.line || {})[x.no]; return `Waits its turn${at ? `, opens about ${fmtDate(at)}` : ''}`; };
+const lineBox = (x) => `<p class="msg ok">${esc(lineText(x))}. Members pay one contribution at a time, so it opens by itself when the one before it has had its 5 days. Then share it with the group from Money.</p>`;
 export function reqCard(x, i) {
   const st = x.status;
   // The approve form's boxes are new (empty) each time the card is drawn: fill the names and certificate number from what the
@@ -723,7 +727,7 @@ export function reqCard(x, i) {
   const status = x.nameHold ? ['Status', 'On hold: names do not match', 'kvbad'] : ['Status', sc(st)];
   const person = nameCase(x.person); // 2.20.2: capitals per word, as typed or not (display only)
   return `<div class="card"><h2 style="margin-top:0">${esc(x.no)} · ${esc(person)}${x.nameHold ? HOLD_PILL : ''}${x.holdClash ? CLASH_PILL : ''}</h2>
-    ${kv([['Member', x.bp + ' · ' + nameCase(x.member)], ['Who passed away', `${person} (${x.role === 'Main member' ? 'main member' : x.relationship || x.role})`], ['Date of death', fmtDate(x.dateOfDeath)], ['Reported by', nameCase(x.claimant) + ' · ' + x.claimantCell], ['Received', fmtWhen(x.receivedAt)], status, ['Approved by', x.approvedBy], ['Contribution', x.callId]])}
+    ${kv([['Member', x.bp + ' · ' + nameCase(x.member)], ['Who passed away', `${person} (${x.role === 'Main member' ? 'main member' : x.relationship || x.role})`], ['Date of death', fmtDate(x.dateOfDeath)], ['Reported by', nameCase(x.claimant) + ' · ' + x.claimantCell], ['Received', fmtWhen(x.receivedAt)], status, ['Approved by', x.approvedBy], ['Contribution', x.callId || (waitsInLine(x) ? lineText(x) : '')]])}
     ${checksHtml(x)}${holdsHtml(x)}
     ${x.keyedBy && x.keyedBy !== 'Member' ? `<p class="muted">Reported by ${esc(x.keyedBy)} for the member.</p>` : ''}
     ${slipBtn(x, 'View death certificate')}${certHistoryHtml(x)}
@@ -750,7 +754,7 @@ export function reqCard(x, i) {
         <label class="check"><input type="checkbox" id="sc${i}"><span>I checked with the member (needed if a note about the age or the ID number shows)</span></label>
         <label for="rs${i}">Why approve with the warnings above (needed if any show; then a second full admin approves too)</label><input id="rs${i}" maxlength="200">
         <p class="muted">Never approved: support on hold on the date of death or less than 72 hours before the hold ended, a death before the person was listed, in the waiting period or before the group went live, or the joining fee not paid.</p>` : ''}
-      ${st === 'approved' ? payoutPanel(x, i) + `<button class="btn alt" type="button" data-notice="${i}">Make a death notice picture</button>` : ''}
+      ${st === 'approved' ? (waitsInLine(x) ? lineBox(x) : payoutPanel(x, i)) + `<button class="btn alt" type="button" data-notice="${i}">Make a death notice picture</button>` : ''}
     </div>
     <label for="nt${i}">Note (optional)</label><input id="nt${i}">
     <button class="btn" type="button" data-req="${i}">Save</button></div>`;

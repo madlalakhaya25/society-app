@@ -17,6 +17,7 @@ export * from './adminauth.js';
 export * from './adminpay.js';
 export * from './adminfamily.js';
 export * from './admincalls.js';
+export { adminLine } from './callline.js';
 export * from './admindoubles.js';
 export * from './adminmembers.js';
 export * from './adminsuper.js';

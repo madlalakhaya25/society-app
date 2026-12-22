@@ -1086,6 +1086,7 @@ function requestCard(r) {
   const due = msOf(r.due), day = (v) => shortDay(v);
   const hint = r.status === 'pending' ? t('Our admins are checking it and will phone you.')
     : r.status === 'approved' && r.sent > 0 ? '' // part of the money was sent (2.20.0): the lines below say what and when
+    : r.status === 'approved' && msOf(r.opens) ? t('Members start paying about {date}. An admin will phone you when the money is sent.', { date: day(r.opens) }) // 2.50.0: waits its turn, one contribution at a time
     : r.status === 'approved' ? (due > Date.now() ? t('Members pay by {date}. An admin will phone you when the money is sent.', { date: day(r.due) }) : t('An admin will phone you when the money is sent.'))
       : r.status === 'paid' ? (r.amount > 0 && msOf(r.paid) ? t('The family received R{amount} on {date}.', { amount: num(r.amount), date: day(r.paid) }) : t('The family has been paid.'))
         : r.status === 'rejected' ? t('Not approved. An admin will contact you to explain.') : t('On hold. An admin will contact you.');

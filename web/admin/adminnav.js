@@ -138,7 +138,9 @@ export const FIN_LISTS = TODO_ROWS.filter((r) => r[3]).map((r) => r[0]);
 /** An open support request (to check): pending or disputed. A name hold is one too. Approved, paid and rejected are not. */
 const openRequest = (x) => !!x && (!x.status || ['pending', 'disputed'].includes(x.status));
 /** Approved support requests: Families to pay, at the top of Money (2.32.0), counted on the Money button, not in To do. */
-export const toPayCount = (todo) => ((todo && todo.requests) || []).filter((x) => x && x.status === 'approved').length;
+/** 2.50.0: approved, and its contribution waits its turn (one contribution at a time): nothing to pay the family from yet. */
+export const waitsInLine = (x) => !!(x && x.status === 'approved' && x.inLine && !x.callId);
+export const toPayCount = (todo) => ((todo && todo.requests) || []).filter((x) => x && x.status === 'approved' && !waitsInLine(x)).length;
 
 /**
  * The To do rows with their counts. todo: the lists loaded from the server (payments, approvals, requests, phone, codes, credits,
