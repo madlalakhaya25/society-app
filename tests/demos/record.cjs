@@ -239,8 +239,8 @@ const HOLDS = { adminPledge: { ok: true }, adminTodoMore: { payerLinks: [], paye
 const PAID_UP = () => ({ [`${P}/members/BP-0104`]: { ...docs[`${P}/members/BP-0104`], regFee: { status: 'paid' }, family: docs[`${P}/members/BP-0101`].family.map((p) => { const { requestNo, ...rest } = p; return rest; }) },
   ...Object.fromEntries(Object.entries(docs).filter(([k, d]) => k.startsWith(`${P}/payments/`) && d.bp === 'BP-0104').map(([k, d]) => [k, { ...d, bp: 'BP-0109' }])) });
 /**
- * 2.55.0, help to finish (made up): BP-0104 paid up with R60 paid ahead; the late Mavis Ndlovu's family (C-0006, L-0007) got R13,500 of
- * R15,000. The admins' To do: collection ended, R1,500 missing, 150 members to ask, R10 each.
+ * 2.55.0, help to finish (made up): BP-0104 paid up with R60 paid ahead; the late Mavis Ndlovu's family (C-0006, L-0007) got less than
+ * R15,000. The admins' To do: the contribution ended at R14,250, R750 missing, 150 members to ask, R5 each (2.55.2: any amount short).
  */
 const BOOST_DOCS = () => { const d = { ...PAID_UP(), [P]: { ...docs[P], boost: { on: true } } }, m = `${P}/members/BP-0104`; d[m] = { ...d[m], calls: { ...(d[m].calls || {}), 'L-0007': 'paid' }, credit: 60 }; return d; };
 let gave = false; // after "Use R20": Home shows what Jabu gave, and R40 paid ahead
@@ -252,15 +252,15 @@ const BOOST_MEMBER = { memberBoost: (x) => {
 let boosted = 0; // when the video started it (the started card is shown after Start)
 const BOOST_ADMIN = {
   adminBoost: (x) => {
-    if (x.op === 'check') { boosted = 0; return { short: 1500, asked: 150, each: 10, most: 1500, opensAt: Date.now(), closesAt: Date.now() + 7 * 864e5, waits: '', monthAsked: 0 }; }
-    if (x.op === 'start') { boosted = Date.now(); return { ok: true, short: 1500, asked: 150, each: 10 }; }
-    return boosted ? { on: true, everOn: true, can: {}, list: [{ no: 'C-0006', callId: 'L-0007', short: 1500, asked: 150, each: 10, opensAt: boosted, closesAt: boosted + 7 * 864e5, state: 'open', given: 0, givers: 0,
-      back: 0, off: 0, done: '', by: 'Owner', at: boosted, stopped: null, room: 1500, backUntil: boosted + 90 * 864e5 }] } : { on: true, everOn: true, list: [], can: { 'C-0006': { short: 1500, asked: 150, each: 10 } } };
+    if (x.op === 'check') { boosted = 0; return { short: 750, asked: 150, each: 5, most: 750, opensAt: Date.now(), closesAt: Date.now() + 7 * 864e5, waits: '', monthAsked: 0 }; }
+    if (x.op === 'start') { boosted = Date.now(); return { ok: true, short: 750, asked: 150, each: 5 }; }
+    return boosted ? { on: true, everOn: true, can: {}, list: [{ no: 'C-0006', callId: 'L-0007', short: 750, asked: 150, each: 5, opensAt: boosted, closesAt: boosted + 7 * 864e5, state: 'open', given: 0, givers: 0,
+      back: 0, off: 0, done: '', by: 'Owner', at: boosted, stopped: null, room: 750, backUntil: boosted + 90 * 864e5 }] } : { on: true, everOn: true, list: [], can: { 'C-0006': { short: 750, asked: 150, each: 5 } } };
   },
-  // R13,500 collected (180 members at R75), collection ended 7 days after it opened.
+  // R14,250 collected (190 members at R75), collection ended 7 days after it opened.
   adminRoster: async (x) => {
     const r = await actions.adminRoster(x);
-    if (x.op === 'calls' && r.calls && r.calls['L-0007']) r.calls['L-0007'] = { ...r.calls['L-0007'], collected: 180, open: false, openedMs: Date.now() - 12 * 864e5 };
+    if (x.op === 'calls' && r.calls && r.calls['L-0007']) r.calls['L-0007'] = { ...r.calls['L-0007'], collected: 190, open: false, openedMs: Date.now() - 12 * 864e5 };
     return r;
   },
 };
@@ -292,7 +292,7 @@ const SHARE = {
     await d.end('Thank you. Izandla Ziyagezana.');
   } },
   's-boost': { title: 'Help to finish (members)', member: 'BP-0104', start: 'home', docs: () => { gave = false; return BOOST_DOCS(); }, actions: BOOST_MEMBER, run: async (d) => {
-    await d.say('Sometimes less than R15,000 comes in for a family. Members voted yes to help finish.', 4000);
+    await d.say('When a contribution has ended below R15,000, members can help to finish. Members voted yes.', 4600);
     await d.scroll('#homeboost .boost'); await d.say('Home shows a gentle line: the family, and a small amount. This time R20.', 3800);
     await d.say('It is your choice. It never puts your support on hold.', 3000);
     await d.tap('[data-boostpay]'); await d.scroll('#pay-boostbox');
@@ -334,7 +334,7 @@ const ADMIN = {
     await d.end('When it opens, share it with the group from Money, under More.');
   } },
   'a-boost': { title: 'Help to finish a family', docs: () => { boosted = 0; return { [P]: { ...docs[P], boost: { on: true } } }; }, actions: BOOST_ADMIN, run: async (d) => {
-    await d.say('When collection has ended and R1,500 or more is missing, members can be asked to help finish.', 4000);
+    await d.say('When a contribution has ended below R15,000, members can be asked to help finish.', 4000);
     await d.tap('#botnav [data-nav="calls"]'); await d.tap('#app [data-go="topay"]'); await d.tap('#app summary:has-text("C-0006")');
     await d.scroll('.ppboost'); await d.say('Open the approved request. Under Pay the family, tap Check help to finish.', 3600);
     await d.say('No payment to this family may be filled in and waiting when you start.', 3400);

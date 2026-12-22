@@ -252,7 +252,7 @@ export function noticeView() {
 /** How-to videos for admins (made from made-up data: tests/demos/record.cjs). The member videos are on the member site. */
 const HOW = [['a-payment', 'Check a payment', 41], ['a-line', 'One contribution at a time', 49], ['a-holds', 'Members on hold: talk to them', 69], ['a-cash', 'Record a payment', 54], ['a-slip', 'Record a proof from WhatsApp', 68], ['a-slip-save', 'Record a proof on Samsung or Huawei', 71],
   ['a-bank', 'Check the bank statement', 61], ['a-find', 'Find a member, or add one', 55], ['a-doubles', 'Undo a payment recorded twice', 71], ['a-family', 'Approve a family change', 20],
-  ['a-code', 'Send a member a new code', 27], ['a-payout', 'Pay a family', 29], ['a-boost', 'Help to finish a family', 76]];
+  ['a-code', 'Send a member a new code', 27], ['a-payout', 'Pay a family', 29], ['a-boost', 'Help to finish a family', 75]];
 export function howView() {
   const site = S.soc.memberUrl || '';
   view(`<section>${backMore()}<h1>How-to videos</h1><p class="muted">Short videos of the main tasks, with a voice and captions. Tap one to watch. The people and amounts are made up.</p>
