@@ -10,6 +10,8 @@ import * as rules from '../../supabase/functions/api/lib/rules.js';
 import { applyCredit } from '../../supabase/functions/api/lib/admincalls.js';
 import { restorePlan } from '../../supabase/functions/api/lib/restore.js';
 import { adminDecidePayment } from '../../supabase/functions/api/lib/adminpay.js';
+import { maybeApplyHolds } from '../../supabase/functions/api/lib/adminmembers.js';
+import { adminCloseCall } from '../../supabase/functions/api/lib/admindoubles.js';
 import { adminPayoutFinish } from '../../supabase/functions/api/lib/payout.js';
 
 const S = 'societies/demo', DAY = 864e5, NOW = Date.now(), ago = (d) => new Date(NOW - d * DAY);
@@ -107,4 +109,31 @@ test('H: a payment confirmed while Finish is being confirmed: it is not finished
   await adminPayoutFinish(admin({ no: 'C-0001' }));
   const ok = docs[`${S}/requests/C-0001`];
   assert.deepStrictEqual([ok.status, ok.paidAmount, ok.collected, ok.contributors, docs[`${S}/calls/L-0009`].collected], ['paid', 600, 600, 1, 600]);
+});
+
+/* ---------- J: a hold after a late joining fee is never back-dated ---------- */
+
+test('J: the joining fee paid after a contribution was due: the hold starts when it is put on, not at that due time', async () => {
+  const fee = { levy: 75, regFee: 65 };
+  const paidLate = (more = {}) => late({ onHold: undefined, regFee: { status: 'paid', paymentNo: 'P-0001', paidAt: ago(1) }, ...more });
+  // The hold check: L-0001 was due 10 days ago, but they owed nothing until the fee was paid yesterday.
+  world(paidLate());
+  Object.assign(docs[S], fee);
+  assert.strictEqual(await maybeApplyHolds('demo', NOW), 1);
+  assert.deepStrictEqual(held(me()), ['L-0001', NOW, false], 'from now, and not marked as from the due time');
+  const day = (d) => new Date(NOW - d * DAY + 2 * 36e5).toISOString().slice(0, 10);
+  assert.deepStrictEqual([rules.holdStops(me(), day(5), NOW).length, rules.holdStops(me(), day(0), NOW).length], [0, 1], 'a death 5 days ago is not stopped by this hold; one today is');
+  // Closing the contribution puts the hold on the same way.
+  world(paidLate());
+  Object.assign(docs[S], fee);
+  await adminCloseCall(admin({ callId: 'L-0001', others: 'keep' }));
+  assert.ok(me().arrears['L-0001'] && rules.whenMs(me().onHold.since) >= NOW && !me().onHold.fromDue, 'closing: from now');
+  // Paid before it was due, or no joining fee in use: from the due time, as since 2.30.0.
+  const start = (m, s) => { const h = rules.holdStart(m, L1, NOW, s); return [rules.whenMs(h.since), !!h.fromDue]; };
+  assert.deepStrictEqual(start(paidLate({ regFee: { status: 'paid', paidAt: ago(12) } }), fee), [L1.due.getTime(), true]);
+  assert.deepStrictEqual(start(paidLate({ regFee: { status: 'paid' } }), fee), [L1.due.getTime(), true], 'no time kept (an old record): as before');
+  assert.deepStrictEqual(start(paidLate(), { levy: 75 }), [L1.due.getTime(), true], 'no joining fee: they owed it all along');
+  // The fee was paid between two due times: the second one is still from its own due time.
+  const h2 = rules.holdStart(paidLate({ regFee: { status: 'paid', paidAt: ago(6) } }), L2, NOW, fee);
+  assert.deepStrictEqual([rules.whenMs(h2.since), h2.fromDue], [L2.due.getTime(), true]);
 });

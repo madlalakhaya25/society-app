@@ -418,7 +418,7 @@ async function applyHolds(sid, now = Date.now()) {
   for (const bp of Object.keys(due)) {
     const ok = await withMember(sid, bp, async (m, tx) => {
       if (m.onHold || (m.calls || {})[due[bp]]) return false;
-      m.onHold = rules.holdStart(m, byId[due[bp]], now); // 2.30.0: from the member's own due time
+      m.onHold = rules.holdStart(m, byId[due[bp]], now, society); // 2.30.0: from the member's own due time (2.55.2: never before the joining fee was paid)
       log(sid, SYSTEM, 'Support on hold', `${bp}: ${due[bp]} not paid in ${rules.PAY_DAYS} days (on hold from ${saDay(rules.toMs(m.onHold.since))})`, tx);
       return true;
     });
