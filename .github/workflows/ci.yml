@@ -6,8 +6,43 @@ on:
     branches: [main]
 permissions:
   contents: read
+# A new push to a pull request stops the run of the push before it. Runs on main are never stopped.
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
+  already-tested:
+    # On main only: were exactly these files tested on the pull request just merged? A rebase merge of an
+    # up-to-date branch gives the same files, so the tests are not run twice and the sites are published at once.
+    # Any doubt (other files, no passed run, GitHub does not answer) runs every test again.
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: read
+    outputs:
+      done: ${{ steps.look.outputs.done }}
+    steps:
+      - id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+          R: repos/${{ github.repository }}
+        run: |
+          tree=$(gh api "$R/git/commits/$GITHUB_SHA" --jq .tree.sha) || tree=
+          head=$(gh api "$R/commits/$GITHUB_SHA/pulls" --jq '[.[] | select(.merged_at != null and .base.ref == "main")][0].head.sha // ""') || head=
+          yes=false
+          if [ -n "$tree" ] && [ -n "$head" ]; then
+            tested=$(gh api "$R/git/commits/$head" --jq .tree.sha) || tested=
+            passed=$(gh api "$R/actions/workflows/ci.yml/runs?head_sha=$head&event=pull_request&status=success" --jq .total_count) || passed=0
+            if [ "$tree" = "$tested" ] && [ "${passed:-0}" -gt 0 ]; then yes=true; fi
+          fi
+          echo "done=$yes" >> "$GITHUB_OUTPUT"
+          echo "Tested on the pull request already: $yes" >> "$GITHUB_STEP_SUMMARY"
+
   unit:
+    needs: already-tested
+    if: ${{ !cancelled() && needs.already-tested.outputs.done != 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -25,8 +60,14 @@ jobs:
   screens:
     # Opens every page at phone width with made-up data and fails on page errors, anything wider than the
     # screen, or button labels over two lines (tests/screens/README.md). Playwright is installed here only,
-    # never in the app.
+    # never in the app. The three widths and the Back navigation check run side by side, a machine each.
+    needs: already-tested
+    if: ${{ !cancelled() && needs.already-tested.outputs.done != 'true' }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false # show what is wrong at every width, not only the first
+      matrix:
+        check: ['320', '360', '1280', back]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -37,22 +78,22 @@ jobs:
           NODE_PATH="$RUNNER_TEMP/pw/node_modules" "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps chromium
       - name: Serve the sites
         run: (cd web && python3 -m http.server 8770 --bind 127.0.0.1 >/dev/null 2>&1 &) ; sleep 2
-      - name: Screens check at 320 and 360
+      - name: Check
+        env:
+          CHECK: ${{ matrix.check }}
         run: |
           export NODE_PATH="$RUNNER_TEMP/pw/node_modules"
-          W=320 node tests/screens/shoot.cjs
-          W=360 node tests/screens/shoot.cjs
-          W=1280 node tests/screens/shoot.cjs
-      - name: Back navigation check
-        run: NODE_PATH="$RUNNER_TEMP/pw/node_modules" node tests/screens/nav.cjs
+          if [ "$CHECK" = back ]; then node tests/screens/nav.cjs; else W="$CHECK" node tests/screens/shoot.cjs; fi
       - uses: actions/upload-artifact@v4
         continue-on-error: true # a full artifact store must not fail the tests
         if: always()
-        with: { name: screens, path: tests/screens/out, if-no-files-found: ignore }
+        with: { name: 'screens-${{ matrix.check }}', path: tests/screens/out, if-no-files-found: ignore }
 
   integration:
     # The whole system on a throwaway local Supabase (database, sign-in, files, the api function),
     # with made-up data only: member and admin journeys, privacy rules, then both sites in a browser.
+    needs: already-tested
+    if: ${{ !cancelled() && needs.already-tested.outputs.done != 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -79,9 +120,12 @@ jobs:
   deploy-sites:
     # The database and the api function are released by Supabase's GitHub integration when main
     # changes. This job publishes the two web pages to Firebase Hosting, from main only, after all
-    # tests pass. Keyless: GitHub proves who it is to Google (Workload Identity Federation).
-    needs: [unit, screens, integration]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # tests pass (here, or on the pull request with exactly these files). Keyless: GitHub proves who it is to Google (Workload Identity Federation).
+    needs: [already-tested, unit, screens, integration]
+    if: >-
+      ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+      && (needs.already-tested.outputs.done == 'true'
+      || (needs.unit.result == 'success' && needs.screens.result == 'success' && needs.integration.result == 'success')) }}
     runs-on: ubuntu-latest
     environment: production
     permissions:
