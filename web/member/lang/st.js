@@ -753,4 +753,7 @@ export default {
   "Please pay what you owe first. Your money paid ahead pays your own contributions first.": "Ka kopo lefa seo o se kolotang pele. Tjhelete ya hao e lefilweng esale pele e lefa likabelo tsa hao pele.",
   "You do not have enough money paid ahead. You can add it to a payment instead.": "Ha o na tjhelete e lekaneng e lefilweng esale pele. O ka e kenya tefong ho e na le hoo.",
   "The family can now receive the full amount. Thank you: nothing more is needed.": "Lelapa jwale le ka fumana tjhelete e felletseng. Re a leboha: ha ho sa hlokahala letho.",
+  // 2.55.4: the titles of the new how-to videos
+  "One contribution at a time": "Kabelo e le 'ngoe ka nako",
+  "Your support is on hold: choose one": "Tšehetso ea hao e emisitsoe: khetha e le 'ngoe",
 };
