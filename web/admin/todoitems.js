@@ -10,7 +10,7 @@ import { SOCIETY_NAME } from './config.js';
 import { readProof, compare, slipNote } from './proofread.js';
 import { robotPayLine, robotPayDiffs, robotReqFill, robotIdLine, robotReqDiffs, idHashFor, nameCheckLines, nameHoldView, keptText } from './robotread.js';
 import { holdsList, CLASH_TOP } from './holds.js';
-import { claimState, claimLook, msOf, TOUCH_IDLE_MIN, confirmBlock } from './claim.js';
+import { claimState, claimLook, msOf, TOUCH_IDLE_MIN, confirmBlock, stuckWith } from './claim.js';
 import { nameWords } from './names.js';
 import { waitOn, newbornNoWait, WAIT_DAYS, NEWBORN_DAYS, MAX_NEW } from './waiting.js';
 import { planHtml, sourceText } from './record.js';
@@ -314,13 +314,27 @@ function payActions(x, i) {
   const reject = `<button class="btn bad" type="button" data-pay="${i}" data-d="rejected">Reject</button>`;
   if (heldNow(x)) return reject + '<button class="btn alt" type="button" data-go="todo" data-tab="doubles">Open Doubles</button>';
   const blocked = confirmBlocked(x);
-  if (blocked) return reject + `<p class="msg infonote">${esc(blocked)}</p>`;
+  if (blocked) return reject + `<p class="msg infonote">${esc(blocked)}</p>`
+    + (superAdmin() && stuckWith(S.me.email, x) ? `<button class="btn alt" type="button" data-superpay="${i}">Confirm as super admin</button>` : '');
   return reject + swipe('pay', i, 'confirmed', 'Slide to confirm');
 }
 /** The payments a pair on the Doubles page holds back from Confirm (adminDoubles stops), for this payment; null when none. */
 export function heldNow(x) {
   const by = (S.todo.doubles || []).filter((d) => (d.stops || []).includes(x.no)).map((d) => (d.a.no === x.no ? d.b.no : d.a.no));
   return by.length ? by : null;
+}
+/**
+ * 2.46.0: a super admin confirms a payment that both admins at work are stopped from confirming (claim.js stuckWith), with a
+ * reason (logged). The server checks every rule again.
+ */
+export async function superConfirm(i) {
+  const x = S.todo.payments[i]; if (!x) return;
+  const other = stuckWith(S.me.email, x); if (!other) return;
+  const why = await askText(`Confirm ${x.no} (${R(x.amount)}) as super admin? You and ${other} both handled it, so neither of you can confirm it the normal way. Compare the slip and the bank line first.`, { label: 'Why, at least 10 letters (it goes in the log)', ok: 'Confirm it' });
+  if (why == null) return;
+  if (why.trim().length < 10) return toast('Say why, in at least 10 letters.', 'err');
+  try { await run('adminDecidePayment', { no: x.no, decision: 'confirmed', superWhy: why.trim() }, 'Confirming…'); toast(`${x.no} confirmed`); } catch (e) { toast(e.message, 'err'); }
+  await loadTodo(); renderTodo();
 }
 /** The owner takes a payment over from another admin, with a reason (logged on the server). */
 export async function takeOver(i) {

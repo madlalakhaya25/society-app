@@ -94,3 +94,20 @@ export function confirmBlock(email, p) {
   if (p.amountFixedBy && me(p.amountFixedBy.byEmail)) return 'You changed the amount, so a different admin must confirm this payment.';
   return '';
 }
+/**
+ * 2.46.0 (the owner, 22 Dec 2026): when an admin is away, the two who are left can both be stopped by confirmBlock: one re-opened
+ * the payment, the other set its amount. Then, and only then, a super admin may confirm it, with a reason. Returns the name of the
+ * other admin who handled it, or '' when this is not such a payment. Two different admins have always handled it:
+ *   - re-opened by this admin: another admin set the amount after that;
+ *   - amount set by this admin: another admin re-opened it.
+ * Never for one admin who did both, and never for cash or a payment this admin recorded, or Claude recorded or proved for them.
+ */
+export function stuckWith(email, p) {
+  const low = (e) => String(e || '').toLowerCase(), me = low(email);
+  if (!me || !p || !confirmBlock(email, p)) return '';
+  if (low(p.recordedBy) === me || (p.proofAddedVia && low(p.proofAddedByEmail) === me)) return '';
+  const re = p.reopened || {}, am = p.amountFixedBy || {}, reBy = low(re.byEmail), amBy = low(am.byEmail);
+  if (!reBy || !amBy || reBy === amBy) return '';
+  if (reBy === me) return msOf(am.at) && msOf(am.at) >= msOf(re.at) ? String(am.by || 'another admin') : '';
+  return amBy === me ? String(re.by || 'another admin') : '';
+}

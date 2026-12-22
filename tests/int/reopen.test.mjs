@@ -16,6 +16,8 @@ const ahead = { paid: [], credit: 75, short: {}, parts: { reg: 0, contrib: 0, ah
 const confirmed = (no, extra) => ({ no, bp: 'BP-0002', amount: 75, items: ['ADV1'], status: 'confirmed', paidOn: '2026-12-01', method: 'EFT', receivedAt: new Date(Date.now() - 36e5),
   decidedBy: 'Admin B', decidedByEmail: E.b, decidedAt: new Date(), applied: ahead, ...extra });
 const entry = (no) => ({ id: `pay-${no}`, dir: 'in', kind: 'payment', amount: 75, parts: ahead.parts, day: '2026-12-01', ref: no, bp: 'BP-0002', method: 'EFT', note: '', by: 'Admin B', byEmail: E.b, at: new Date() });
+const stuck = (no, byEmail, by) => ({ no, bp: 'BP-0003', amount: 75, items: ['L-0001'], status: 'to-check', paidOn: `2026-12-0${no.at(-1)}`, method: 'EFT', receivedAt: new Date(Date.now() - 36e5),
+  reopened: { by: 'Admin A', byEmail: E.a, at: new Date(Date.now() - 30 * 60e3), reason: 'Check the amount again' }, amountFixedBy: { by, byEmail, at: new Date(Date.now() - 20 * 60e3), was: 150 } });
 /** The ledger check (all payments), and P-0001's entries: their ids and what they add up to. */
 const ledgerNow = async () => {
   const r = await A.call('adminLedger', { sid: SID }), mine = r.entries.filter((e) => e.id.startsWith('pay-P-0001'));
@@ -26,7 +28,7 @@ const logged = async (action) => (await A.read({ parent: `societies/${SID}/log`,
 test.before(async () => {
   await seed({
     [`societies/${SID}`]: { name: 'Reopen Test', regFee: 65, levy: 75, maxMembers: 10, popiaVersion: '2026-11', supportOpen: true, owners: [E.a] },
-    [`societies/${SID}/admins/${E.a}`]: { email: E.a, name: 'Admin A', role: 'full' },
+    [`societies/${SID}/admins/${E.a}`]: { email: E.a, name: 'Admin A', role: 'full', super: true },
     [`societies/${SID}/admins/${E.b}`]: { email: E.b, name: 'Admin B', role: 'full' },
     [`societies/${SID}/admins/${E.c}`]: { email: E.c, name: 'Admin C', role: 'full' },
     [`societies/${SID}/admins/${E.l}`]: { email: E.l, name: 'Admin L', role: 'limited' },
@@ -39,6 +41,10 @@ test.before(async () => {
     [`societies/${SID}/payments/P-0001`]: { no: 'P-0001', bp: 'BP-0001', amount: 75, items: ['L-0001'], status: 'to-check', paidOn: '2026-12-01', method: 'EFT', receivedAt: new Date(Date.now() - 36e5) },
     [`societies/${SID}/payments/P-0003`]: confirmed('P-0003', { fileHash: 'same-slip' }),
     [`societies/${SID}/payments/P-0004`]: confirmed('P-0004', { fileHash: 'same-slip' }),
+    // 2.46.0: re-opened by Admin A (super admin), amount set by Admin B: neither can confirm it the normal way. P-0006: A did both.
+    [`societies/${SID}/members/BP-0003`]: member(3),
+    [`societies/${SID}/payments/P-0005`]: stuck('P-0005', E.b, 'Admin B'),
+    [`societies/${SID}/payments/P-0006`]: stuck('P-0006', E.a, 'Admin A'),
     [`societies/${SID}/ledger/pay-P-0003`]: entry('P-0003'),
     [`societies/${SID}/ledger/pay-P-0004`]: entry('P-0004'),
   });
@@ -125,4 +131,22 @@ test('a payment undone as a double of another is never re-opened: record a new p
   const p = await doc('payments/P-0004');
   assert.deepStrictEqual([p.status, p.undonePair, p.round], ['undone', 'P-0003', undefined]);
   assert.strictEqual(Number((await doc('members/BP-0002')).credit || 0), before - 75, 'the undo takes back only its own R75');
+});
+
+test('2.46.0: both admins at work handled it: only the super admin can confirm it, with a reason, and it is logged', async () => {
+  const go = (who, no, extra = {}) => who.call('adminDecidePayment', { sid: SID, no, decision: 'confirmed', ...extra });
+  const superWhy = 'Compared the slip with the bank line';
+  assert.match(await errOf(go(A, 'P-0005')), /You re-opened this payment/, 'not without a reason');
+  assert.match(await errOf(go(A, 'P-0005', { superWhy: 'ok' })), /at least 10 letters/);
+  assert.match(await errOf(go(B, 'P-0005', { superWhy })), /Only a super admin/);
+  assert.match(await errOf(go(A, 'P-0006', { superWhy })), /You re-opened this payment/, 'the super admin did both: a different admin is still needed');
+  assert.strictEqual((await doc('payments/P-0005')).status, 'to-check', 'nothing changed');
+  await go(A, 'P-0005', { superWhy });
+  const p = await doc('payments/P-0005');
+  assert.deepStrictEqual([p.status, p.decidedBy], ['confirmed', 'Admin A']);
+  assert.strictEqual((await doc('members/BP-0003')).calls['L-0001'], 'paid');
+  assert.strictEqual((await doc('ledger/pay-P-0005')).amount, 75);
+  const l = await logged('Payment confirmed by the super admin (both admins had handled it)');
+  assert.strictEqual(l.length, 1);
+  assert.match(JSON.stringify(l[0]), /also handled by Admin B\): Compared the slip/);
 });

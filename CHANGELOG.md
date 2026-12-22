@@ -2,6 +2,13 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.46.0] - 2026-12-22
+
+### Added
+- A super admin can confirm a waiting payment that both admins at work are stopped from confirming: one re-opened it and the other set its amount (the owner's decision while one of the three admins is away). The card shows **Confirm as super admin** on those payments only, and a written reason of at least 10 letters is required. The activity log names the other admin who handled the payment and keeps the reason.
+- Everything else still needs a different admin: cash or a payment the super admin recorded, one Claude recorded or added the proof for, one where the same admin both re-opened it and set its amount, a payment for the super admin's own membership, and one held on the Doubles page. Undoing payments and paying families are not changed.
+- No member-facing text changed, so there are no new translations.
+
 ## [2.45.0] - 2026-12-21
 
 ### Added

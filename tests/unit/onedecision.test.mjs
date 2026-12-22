@@ -109,3 +109,20 @@ test('the admin who changed the amount of a payment cannot confirm it', () => {
   assert.match(r.confirmBlock('a@test.local', { amountFixedBy: { byEmail: 'a@test.local' } }), /changed the amount/);
   assert.strictEqual(r.confirmBlock('b@test.local', { amountFixedBy: { byEmail: 'a@test.local' } }), '');
 });
+
+test('2.46.0: stuckWith: a super admin may confirm only what two different admins handled (one re-opened it, the other set its amount)', () => {
+  const O = 'owner@test.local', N = 'n@test.local', re = (e, t = T0) => ({ by: e, byEmail: e, at: at(t) }), am = (e, t = T0 + MIN) => ({ by: e, byEmail: e, at: at(t) });
+  assert.strictEqual(r.stuckWith(O, pay('P-1', { reopened: re(O), amountFixedBy: am(N) })), N);
+  assert.strictEqual(r.stuckWith('OWNER@test.local', pay('P-1', { reopened: re(N), amountFixedBy: am(O) })), N, 'the other way round, whatever the capitals');
+  const no = (why, p, who = O) => assert.strictEqual(r.stuckWith(who, pay('P-1', p)), '', why);
+  no('nobody handled it', {});
+  no('one admin did both', { reopened: re(O), amountFixedBy: am(O) });
+  no('only re-opened: the other admin can confirm', { reopened: re(O) });
+  no('only the amount: the other admin can confirm', { amountFixedBy: am(O) });
+  no('the amount was set before it was re-opened', { reopened: re(O, T0 + 2 * MIN), amountFixedBy: am(N) });
+  no('recorded by this admin', { recordedBy: O, reopened: re(O), amountFixedBy: am(N) });
+  no('Claude recorded it for this admin', { recordedBy: O, recordedVia: 'robot:claude', reopened: re(O), amountFixedBy: am(N) });
+  no('Claude added the proof for this admin', { proofAddedVia: 'robot:claude', proofAddedByEmail: O, reopened: re(O), amountFixedBy: am(N) });
+  no('an admin who handled nothing confirms the normal way', { reopened: re(O), amountFixedBy: am(N) }, 'c@test.local');
+  no('no email', { reopened: re(O), amountFixedBy: am(N) }, '');
+});
