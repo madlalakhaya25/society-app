@@ -64,6 +64,8 @@ test('approved, set back to Pending (full admins only), approved again: the same
 const reportApprove = async (personId, name, idNumber, certNo) => {
   const { requestNo } = await A.call('adminReportDeath', { sid: SID, bp: 'BP-0002', personId, dateOfDeath: '2026-12-10', claimant: 'Two Oncetest', consent: true, file: { type: 'application/pdf', data: PDF } });
   const data = { sid: SID, no: requestNo, status: 'approved', phoned: true, idNumber, certName: name, certNo, reason: 'Checked: test family', sameChecked: true };
+  // 2.55.2: C7654321 (the first death) typed without its letter is the same certificate.
+  assert.match(await errOf(A.call('adminUpdateRequest', { ...data, certNo: '765 4321' })), /certificate number was already used/);
   const first = await A.call('adminUpdateRequest', data);
   assert.ok(first.second, 'the same made-up certificate file is a ✗, so a second full admin approves too');
   return requestNo;
