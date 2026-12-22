@@ -10,10 +10,11 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 - **With two families open at once, Pay shows the family the member chose.** Before, tapping "Add it to a payment" for the second family on Home opened Pay with the first family, not ticked. Now Pay shows the one they chose, ticked, with its own amount, and the payment is sent for that family. If that family closed in the meantime, or Pay was opened by itself, the first family still open is shown and never ticked: money never goes to a family the member did not choose (`boostpick.js`).
 
 ### Added
-- **How-to video for admins: Help to finish a family** (More > How-to videos, 76 seconds, with a voice and captions, made-up people and amounts).
+- **How-to video for admins: Help to finish a family** (More > How-to videos, 75 seconds, with a voice and captions, made-up people and amounts).
 
 ### Changed
-- The two Help to finish videos say the 2.55.1 rules: what late members pay goes to the family first; once the family has R15,000, or has had its last payment, it goes back to the members who helped, up to what they gave. The admin video also says that no payment to the family may be filled in and waiting when it starts.
+- **Help to finish: any contribution that ended below R15,000 qualifies** (the owner, 22 December 2026, for now). Before, R1,500 or more had to be missing (`BOOST_SHORT` in `boost.js`, the one place to put a minimum back). Every other limit is the same: collection has ended, once per death, rounded up to R5, at most R30, at most R50 in any 30 days, never more given than is missing, no payment filled in and waiting, never with the boost pot, and off until a super admin switches it on. "At most" on the check card is never more than what is missing.
+- The two Help to finish videos say so, with a new made-up example, and say the 2.55.1 rules: what late members pay goes to the family first; once the family has R15,000, or has had its last payment, it goes back to the members who helped, up to what they gave. The admin video also says that no payment to the family may be filled in and waiting when it starts.
 
 ## [2.55.1] - 2026-12-23
 
