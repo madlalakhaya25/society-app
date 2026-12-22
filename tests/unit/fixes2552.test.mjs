@@ -1,0 +1,74 @@
+// Copyright (c) 2026 Khaya Madlala. All rights reserved.
+// 2.55.2, small fixes: a hold never ends while another open contribution is late (G), Finish counts again inside its own save (H), a
+// hold after a late joining fee is never back-dated (J), a certificate number with and without its letter is the same one (N).
+// With the small in-memory store (memdb.mjs). All data is made up.
+import test from 'node:test';
+import assert from 'node:assert';
+import { memDb } from './memdb.mjs';
+import { env } from '../../supabase/functions/api/lib/core.js';
+import * as rules from '../../supabase/functions/api/lib/rules.js';
+import { applyCredit } from '../../supabase/functions/api/lib/admincalls.js';
+import { restorePlan } from '../../supabase/functions/api/lib/restore.js';
+import { adminDecidePayment } from '../../supabase/functions/api/lib/adminpay.js';
+
+const S = 'societies/demo', DAY = 864e5, NOW = Date.now(), ago = (d) => new Date(NOW - d * DAY);
+const society = { levy: 75 };
+const admin = (data, email = 'two@test.local') => ({ auth: { uid: 'a', token: { email, email_verified: true } }, data: { sid: 'demo', ...data } });
+const adm = (n, more = {}) => ({ name: `Admin ${n}`, email: `${n}@test.local`, role: 'full', active: true, popiaAt: ago(30), popia: { version: '1', acceptedAt: ago(30) }, ...more });
+// L-0001 was due 10 days ago and L-0002 4 days ago; both are still open. L-0003 is open and not due yet.
+const L1 = { id: 'L-0001', open: true, amount: 75, person: 'Gogo Testing', openedAt: ago(15), due: ago(10) };
+const L2 = { id: 'L-0002', open: true, amount: 75, person: 'Made Up', openedAt: ago(9), due: ago(4) };
+const L3 = { id: 'L-0003', open: true, amount: 75, person: 'Not Real', openedAt: ago(1), due: ago(-4) };
+/** A member who owes all three, on hold for the oldest since it was due. */
+const late = (more = {}) => ({ bp: 'BP-0001', name: 'Test', surname: 'Member', cell: '0710000001', status: 'active', joinedAt: ago(200), regFee: { status: 'paid' }, calls: {}, credit: 0, creditLog: [],
+  onHold: { since: L1.due, callId: 'L-0001', fromDue: true }, ...more });
+const sent = (no, items, days, more = {}) => ({ no, bp: 'BP-0001', member: 'Test Member', amount: 75 * items.length, items, status: 'to-check', receivedAt: ago(days), paidOn: ago(days).toISOString().slice(0, 10), ...more });
+
+let docs;
+function world(member, more = {}) {
+  docs = { [S]: { levy: 75, payout: 15000, adminCount: 3 },
+    [`${S}/admins/one@test.local`]: adm('one', { super: true }), [`${S}/admins/two@test.local`]: adm('two'),
+    ...Object.fromEntries([L1, L2, L3].map((c) => [`${S}/calls/${c.id}`, { ...c }])),
+    [`${S}/members/BP-0001`]: member, ...more };
+  env.db = memDb(docs); env.secret = () => 'made-up-pepper'; env.files = { upload: async () => {} };
+}
+const me = () => docs[`${S}/members/BP-0001`];
+const held = (m) => m.onHold && [m.onHold.callId, rules.whenMs(m.onHold.since), !!m.onHold.fromDue];
+
+/* ---------- G: a hold never ends while another open contribution is late ---------- */
+
+test('G: confirming the payment for the older contribution keeps support on hold while a newer one is late', async () => {
+  world(late(), { [`${S}/payments/P-0001`]: sent('P-0001', ['L-0001'], 1) });
+  await adminDecidePayment(admin({ no: 'P-0001', decision: 'confirmed' }));
+  assert.strictEqual(me().calls['L-0001'], 'paid');
+  assert.deepStrictEqual(held(me()), ['L-0002', L2.due.getTime(), true], 'on hold for L-0002, from its own due time, as the hold check would do later');
+  const h = me().holds.at(-1);
+  assert.deepStrictEqual([me().holds.length, h.callId, h.endedBy, h.ref, rules.whenMs(h.until)], [1, 'L-0001', 'payment', 'P-0001', ago(1).getTime()], 'the first hold is kept as before');
+  // Both paid: the hold ends, and nothing puts it back (L-0003 is not due yet).
+  world(late(), { [`${S}/payments/P-0002`]: sent('P-0002', ['L-0001', 'L-0002'], 1) });
+  await adminDecidePayment(admin({ no: 'P-0002', decision: 'confirmed' }));
+  assert.deepStrictEqual([me().onHold, me().holds.length], [undefined, 1]);
+});
+
+test('G: not for a contribution the member still has time for, joined too late for, or sent the money for in time', async () => {
+  const free = async (member, more = {}) => {
+    world(member, { [`${S}/payments/P-0001`]: sent('P-0001', ['L-0001'], 1), ...more });
+    await adminDecidePayment(admin({ no: 'P-0001', decision: 'confirmed' }));
+    return me().onHold;
+  };
+  assert.strictEqual(await free(late({ extra: { 'L-0002': { until: ago(-1), days: 3 } } })), undefined, 'extra time still running');
+  assert.strictEqual(await free(late({ joinedAt: ago(3) })), undefined, 'joined after L-0002 was due');
+  assert.strictEqual(await free(late(), { [`${S}/payments/P-0003`]: sent('P-0003', ['L-0002'], 5, { amount: 80 }) }), undefined, 'P-0003 reached the app in time and waits for a check');
+  assert.ok(await free(late(), { [`${S}/payments/P-0003`]: sent('P-0003', ['L-0002'], 2, { amount: 80 }) }), 'P-0003 came after the due time');
+  assert.ok(await free(late({ extra: { 'L-0002': { until: ago(2), days: 2 } } })), 'the extra time is over');
+});
+
+test('G: credit, and a restored payment, that pay only the older contribution keep the hold too', async () => {
+  world(late({ credit: 80 }));
+  assert.strictEqual(await applyCredit('demo', 'L-0001', 75, society, L1), 1);
+  assert.deepStrictEqual([me().calls, held(me())], [{ 'L-0001': 'credit' }, ['L-0002', L2.due.getTime(), true]]);
+  const m = late(), b = { ...sent('P-0009', ['L-0001'], 1), status: 'rejected' };
+  const plan = restorePlan(m, b, { calls: [L1, L2, L3], society, at: new Date(NOW), payments: [b] });
+  assert.deepStrictEqual([m.calls, held(m)], [{ 'L-0001': 'paid' }, ['L-0002', L2.due.getTime(), true]]);
+  assert.deepStrictEqual(plan.holds.map((h) => [h.callId, h.how, h.current]), [['L-0001', 'ends', true], ['L-0002', 'stays', true]], 'both admins see that support stays on hold');
+});

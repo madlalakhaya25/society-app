@@ -7,7 +7,7 @@ import { FieldValue } from './store.js';
 import { onCall, fail, db, env } from './core.js';
 import * as ledger from './ledger.js';
 import { asAdmin, log, withMember, nextNo, notOwnBp } from './adminauth.js';
-import { openCallsOldestFirst, owesOpen, payOpenFromCredit, applyCredit } from './admincalls.js';
+import { openCallsOldestFirst, owesOpen, payOpenFromCredit, applyCredit, waitingOf } from './admincalls.js';
 import { copyBlock, copyRows } from './robotread.js';
 import { payerUnlearn } from './adminpayers.js';
 import { askFix, registerFix, fixReason, waitingFixFor, noWaitingFix } from './fixes.js';
@@ -475,8 +475,9 @@ export const adminCreditDecide = onCall(async (req) => {
   const first = (await ref.get()).data();
   if (!first) fail('Credit change not found.');
   if (decision === 'confirmed') notOwnBp(admin, first.bp, 'a change to its credit'); // 2.29.0
-  const open = await openCallsOldestFirst(sid);
+  const [open, waiting] = await Promise.all([openCallsOldestFirst(sid), waitingOf(sid, first.bp)]);
   const usedFor = await withMember(sid, first.bp, async (m, tx) => {
+    const wasHeld = !!m.onHold;
     const k = (await tx.get(ref)).data();
     if (k.status !== 'to-check') fail('Another admin already dealt with this credit change.');
     tx.update(ref, { status: decision, decidedBy: admin.name, decidedByEmail: admin.email, decidedAt: new Date(), note: why });
@@ -486,6 +487,7 @@ export const adminCreditDecide = onCall(async (req) => {
     m.credit = Number(m.credit || 0) + k.amount;
     rules.creditNote(m, { amount: k.amount, reason: k.reason, ref: k.ref || undefined, by: rules.sameAdmin(admin.email, k.recordedByEmail) ? admin.name : `${k.recordedBy}, confirmed by ${admin.name}`, at: new Date() });
     const paid = k.amount > 0 ? payOpenFromCredit(m, open, society, { why: 'credit', at: new Date(), ref: no }) : []; // a hold it ends is kept (2.23.0)
+    if (wasHeld && rules.holdAgain(m, open, { society, waiting })) log(sid, admin, 'Support on hold', rules.holdAgainText(m), tx); // 2.55.2
     log(sid, admin, k.amount < 0 ? 'Took credit off' : 'Added credit', `${no} ${k.bp} R${Math.abs(k.amount)}: ${k.reason}${k.ref ? ' (' + k.ref + ')' : ''}, asked by ${k.recordedBy}${paid.length ? ' · used for ' + paid.join(', ') : ''}`, tx);
     return paid;
   });

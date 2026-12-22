@@ -37,7 +37,7 @@ import * as parts from './parts.js';
 import { onCall, fail, db, HttpsError } from './core.js';
 import { asAdmin, log, notOwnBp, withMember } from './adminauth.js';
 import { lineNow } from './callline.js';
-import { payOpenFromCredit, openCallsOldestFirst } from './admincalls.js';
+import { payOpenFromCredit, openCallsOldestFirst, waitingOf } from './admincalls.js';
 import { bankEvidence, bankedWith, creditUse, seenIn, helpKey } from './banked.js';
 import { withFullCredit } from './credits.js';
 
@@ -340,13 +340,15 @@ export async function settleBoost(sid, no, now = Date.now(), by = SYSTEM) {
   const plan = backPlan({ gifts: b.gifts, back: b.back, seen: c2(cb + giftsSeen(ev, helpers, b)), limit, paid: familyPaid(r) });
   let added = 0, n = 0;
   for (const x of plan.all.filter((y) => y.add > 0)) {
+    const waiting = await waitingOf(sid, x.bp);
     const got = await withMember(sid, x.bp, async (m, tx) => {
-      const cur = (await tx.get(boostRef(sid, no))).data(), add = c2(x.want - c2((cur.back || {})[x.bp] || 0));
+      const cur = (await tx.get(boostRef(sid, no))).data(), wasHeld = !!m.onHold, add = c2(x.want - c2((cur.back || {})[x.bp] || 0));
       if (!cur.active || !(add > 0)) return 0;
       m.credit = c2(Number(m.credit || 0) + add);
       rules.creditNote(m, { amount: add, reason: backWhy(b), by: 'The app', at: new Date(now) });
       // Credit pays a contribution that is open, as all credit does (it is "money paid ahead").
       payOpenFromCredit(m, open, society, null);
+      if (wasHeld && rules.holdAgain(m, open, { society, waiting, now })) log(sid, SYSTEM, 'Support on hold', rules.holdAgainText(m), tx); // 2.55.2
       tx.update(boostRef(sid, no), { back: { ...(cur.back || {}), [x.bp]: x.want }, backAt: new Date(now) });
       return add;
     });

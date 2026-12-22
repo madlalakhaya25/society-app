@@ -12,6 +12,8 @@ import * as waiting from './waiting.js';
 import { idKey } from './adminmembers.js';
 import { lineRef, readLine, runningUntil, writeCall, openNext, lineNow, leaveLine } from './callline.js';
 
+const SYSTEM = { name: 'System', email: '' };
+
 /* ---------------- support requests and contribution calls ---------------- */
 
 /**
@@ -506,7 +508,8 @@ export const adminReportDeath = onCall(async (req) => {
  * 2.22.4: credit pays what is still to pay (rules.creditNeed: the amount less any part payment towards it), so members with less
  * credit than the full amount are looked at too; those whose credit does not cover it are skipped before any write.
  * 2.55.1: credit pays what is owed oldest first: contributions kept owing from a closed contribution (payKeptFromCredit) before the
- * new one, and a hold ends once everything late is paid (endIfPaid), as when a payment is confirmed.
+ * new one, and a hold ends once everything late is paid (endIfPaid), as when a payment is confirmed. 2.55.2: a member who owes another
+ * open contribution that is late stays on hold, for that one (rules.holdAgain).
  */
 export async function applyCredit(sid, callId, amount, society = {}, call = null) {
   if (!(amount > 0)) return 0;
@@ -514,14 +517,19 @@ export async function applyCredit(sid, callId, amount, society = {}, call = null
   const covers = (m) => !(m.calls || {})[callId] && Number(m.credit || 0) >= rules.creditNeed(m, c) - 0.005;
   const snap = await db().collection(`societies/${sid}/members`).where('credit', '>', 0).limit(ledger.LEDGER_MAX).get();
   let n = 0;
-  for (const d of snap.docs.filter((x) => x.data().status === 'active' && (covers(x.data()) || keptOwing(x.data()).length))) {
+  const pays = snap.docs.filter((x) => x.data().status === 'active' && (covers(x.data()) || keptOwing(x.data()).length));
+  const open = pays.some((x) => x.data().onHold) ? await openCallsOldestFirst(sid) : [];
+  for (const d of pays) {
     const bp = d.data().bp;
-    const used = await withMember(sid, bp, async (m) => {
+    const waiting = d.data().onHold ? await waitingOf(sid, bp) : [];
+    const used = await withMember(sid, bp, async (m, tx) => {
+      const wasHeld = !!m.onHold;
       if (m.status !== 'active') return false;
       if (rules.feeInUse(society) && !rules.regPaid(m)) return false; // does not owe contributions until registration is paid
       const kept = payKeptFromCredit(m, society, null); // the oldest first: what was kept owing
       const now = covers(m) && rules.joinedInTime(m, call || {}) && rules.payFromCredit(m, c) > 0; // joined after it was due: does not owe it
       if (kept.length || now) endIfPaid(m, null);
+      if (wasHeld && rules.holdAgain(m, open, { society, waiting })) log(sid, SYSTEM, 'Support on hold', rules.holdAgainText(m), tx);
       return kept.length > 0 || now;
     });
     if (used) n++;
@@ -587,6 +595,8 @@ export function payOpenFromCredit(m, openCalls, society, end = null) {
   if (paid.length) endIfPaid(m, end);
   return paid;
 }
+/** One member's payments waiting for a check (rules.holdAgain: money that reached the app in time is never late). */
+export const waitingOf = async (sid, bp) => (await db().collection(`societies/${sid}/payments`).where('bp', '==', bp).where('status', '==', 'to-check').limit(50).get()).docs.map((d) => d.data());
 export const openCallsOldestFirst = async (sid) => (await db().collection(`societies/${sid}/calls`).where('open', '==', true).get()).docs
   .map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => rules.toMs(a.openedAt) - rules.toMs(b.openedAt));
 

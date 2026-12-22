@@ -1262,7 +1262,7 @@ const holdIds = (h) => (h ? [h.callId, ...(Array.isArray(h.also) ? h.also : [])]
 /**
  * Is every contribution the member's current hold is for paid now (so the hold ends)? 2.51.0: and nothing kept owing from a closed
  * contribution (member.arrears) is left, so support never comes back while something late is owed. An open contribution past its
- * due time puts the member on hold again at the next check, from its own due time (holdsDue, holdStart).
+ * due time puts the member on hold again at once (2.55.2, holdAgain), from its own due time (holdsDue, holdStart).
  */
 function holdPaid(member) {
   const h = member && member.onHold, paid = (member && member.calls) || {};
@@ -1293,6 +1293,25 @@ function endHold(member, why, at, ref = '') {
   delete member.onHold;
   return rec;
 }
+
+/**
+ * 2.55.2: a hold just ended because what it was for is paid, but the member may owe another open contribution that is late too (one
+ * hold is kept, for the oldest). They go on hold for it here, in the same save, as the next hold check would do up to 30 minutes
+ * later (support showed as back until then). The same rules decide (holdsDue: their own due time with any extra time, joined in time,
+ * the joining fee, a payment that reached the app in time and waits for a check) and the same start (holdStart), so the history is
+ * the same as before: the first hold ended when its money came, and the next one began when its contribution was due.
+ *   openCalls: the open contributions, oldest first   waiting: the member's payments waiting for a check (not the one being confirmed)
+ * Call it only when a hold ended just now. Changes member (onHold). Returns the new hold, or null.
+ */
+function holdAgain(member, openCalls, { society = {}, waiting = [], now = Date.now() } = {}) {
+  if (!member || member.onHold) return null;
+  const id = holdsDue([member], openCalls || [], now, society, waiting)[member.bp];
+  if (!id) return null;
+  member.onHold = holdStart(member, openCalls.find((c) => c.id === id), now);
+  return member.onHold;
+}
+/** The log line for it (holdAgain). */
+const holdAgainText = (member) => `${member.bp}: ${member.onHold.callId} is late too, so support stays on hold (on hold from ${saDay(whenMs(member.onHold.since))})`;
 
 /**
  * A payment was undone (2.23.0), so the contributions it paid are owed again (owedAgain, from rules.undoPlan's unpay). A hold that
@@ -1433,7 +1452,7 @@ function thanksLink(societyName, member, payment) {
 
 /** The looks a society can choose as its default (the app's colours and pattern). Sunrise went in 2.14.0: a society or phone
  *  that still has 'sunrise' saved gets Shweshwe navy (ui.js), and it can no longer be chosen. */
-export { SOON_DAYS, deathSoonAfterHold, memberDue, paidInTime, holdStart, extraArrearsDue, HOLD_GAP_HOURS, HOLD_GAP_MS, holdFrom, HOLD_ENDS, VOID_ENDS, holdIds, holdPaid, endHold, holdBack, holdWindow, holdStops, holdsShown, saShort };
+export { SOON_DAYS, deathSoonAfterHold, memberDue, paidInTime, holdStart, extraArrearsDue, HOLD_GAP_HOURS, HOLD_GAP_MS, holdFrom, HOLD_ENDS, VOID_ENDS, holdIds, holdPaid, holdAgain, holdAgainText, endHold, holdBack, holdWindow, holdStops, holdsShown, saShort };
 export const LOOKS = ['shweshwe', 'shweshwe-gold', 'night'];
 export { amountStop, pairKey, LIVE, LEGACY_CLAIM_MIN, TOUCH_IDLE_MIN, CLAIM_IDLE_MIN, claimEnd, claimState, claimLook, claimBlock, SECOND_DAYS, aheadNow, secondPayments, doubleStops, doubleStopText };
 export { RULES_VERSION, RULES_VERSIONS, RULES_HASH, RULES_WAIT_FROM, RULES_NEW, rulesAccepted, rulesSeen, privacyOk, undoPlan, undoClosedPlan, partPaid, partBefore, creditNeed, payFromCredit, partsFromPayments, oldPlan, reopenUndone, whenMs, saDay, listedOn, possibleDoubles, sameSlip, doubleOf, doubleNote, DOUBLE_DAYS, PAY_DAYS, PAY_MS, callDue, joinBy, holdEndsEarly, joinedInTime, owesAtClose, feeInUse, regPaid, sameAdmin, confirmBlock, stuckWith, proofAddBlock, isPaused, regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestReview, certNameFits, certNameCheck, nameCheckText, nameDiff, nameHoldFor, robotNameCheck, CALL_ANSWERS, KEEPS_OPEN, MAX_CALLS, phoneCallUpdate, disagreeHold, certReplaceUpdate, replacedCert, SAME_CERT, NEW_CERT, MAX_CERT_FILES, NAME_MISMATCH, NAME_CHECK_BY, NAME_MISMATCH_TEXT, NAME_HOLD_TEXT, PART_SENT_TEXT, MONEY_SENT_TEXT, deathReason, requestStatusText, memberRequestView, similarName, toMs, advanceCount, advanceRoom, creditRoom, overLimitNote, defaultItems, planFor, MAX_ADVANCE, allocate, ROUND, CENT, SHORT_OK, amountNote, creditTowards, creditNote, creditMoves, creditBefore, fullyActive, saIdOk, holdsDue, thanksLink, missedWhileAway };
