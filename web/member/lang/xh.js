@@ -734,7 +734,7 @@ export default {
   "New version ready. Tap to update.": "Kukho uguqulelo olutsha. Cofa ukuze uhlaziye.",
   // 2.55.0: help to finish (boost.js)
   "Help finish for the late {name}: R{amount}": "Ncedisa ukugqibezela inkxaso ngenxa yokusweleka kuka-{name}: R{amount}",
-  "Your choice. It helps the family reach R15,000. What late members pay goes to the family first. Once the family has R15,000, or has had its last payment, what late members pay is given back to you, up to what you gave.": "Lukhetho lwakho. Kunceda usapho lufikelele kwi-R15,000. Imali ehlawulwa ngamalungu ahlawula emva kwexesha iya kuqala kusapho. Xa usapho sele lune-R15,000, okanye lufumene intlawulo yalo yokugqibela, imali ehlawulwa ngamalungu ahlawula emva kwexesha ibuyiselwa kuwe, ukuya kuthi ga kwimali oyinikeleyo.",
+  "Your choice. It helps the family reach R15,000. What late members pay goes to the family first. Once the family has R15,000, or has had its last payment, what late members pay is given back to you, up to what you gave.": "Lukhetho lwakho. Kunceda usapho lufikelele kwi-R15,000. Imali ehlawulwa ngamalungu ahlawula emva kwexesha iya kusapho kuqala. Xa usapho sele lune-R15,000, okanye lufumene intlawulo yalo yokugqibela, imali ehlawulwa ngamalungu ahlawula emva kwexesha ibuyiselwa kuwe, ukuya kuthi ga kwimali oyinikeleyo.",
   "Open until {date}.": "Kuvulekile kude kube ngomhla we-{date}.",
   "Add it to a payment": "Yifake kwintlawulo",
   "Use R{amount} of my money paid ahead": "Sebenzisa i-R{amount} yemali yam ehlawulwe kwangaphambili",

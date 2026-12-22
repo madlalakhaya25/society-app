@@ -734,7 +734,7 @@ export default {
   "New version ready. Tap to update.": "Ho na le mofuta o motjha. Tobetsa ho ntjhafatsa.",
   // 2.55.0: help to finish (boost.js)
   "Help finish for the late {name}: R{amount}": "Thusa ho phethela tshehetso ka lebaka la lefu la {name}: R{amount}",
-  "Your choice. It helps the family reach R15,000. What late members pay goes to the family first. Once the family has R15,000, or has had its last payment, what late members pay is given back to you, up to what you gave.": "Ke kgetho ya hao. E thusa lelapa ho fihlela ho R15,000. Seo litho tse lefang ka mora nako di se lefang se ya lelapeng pele. Ha lelapa le se le na le R15,000, kapa le se le fumane tefo ya lona ya ho qetela, seo litho tse lefang ka mora nako di se lefang se kgutlisetswa ho wena, ho fihlela ho seo o se fanneng.",
+  "Your choice. It helps the family reach R15,000. What late members pay goes to the family first. Once the family has R15,000, or has had its last payment, what late members pay is given back to you, up to what you gave.": "Ke kgetho ya hao. E thusa lelapa ho fihlela ho R15,000. Seo litho tse lefang ka mora nako di se lefang se ya lelapeng pele. Ha lelapa le se le na le R15,000, kapa le se le fumane tefo ya lona ya ho qetela, seo litho tse lefang ka mora nako di se lefang se kgutlisetswa ho wena, ho fihlela ho seo o faneng ka sona.",
   "Open until {date}.": "E bulehile ho fihlela {date}.",
   "Add it to a payment": "E kenye tefong",
   "Use R{amount} of my money paid ahead": "Sebedisa R{amount} ya tjhelete ya ka e lefilweng esale pele",
