@@ -11,10 +11,11 @@ const LOCAL = ['127.0.0.1', 'localhost'].includes(location.hostname);
 const URL_ = LOCAL ? 'http://127.0.0.1:54321' : SUPABASE_URL;
 // The local stack's standard publishable key (works only against a test database on this machine).
 const KEY = LOCAL ? 'sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH' : SUPABASE_KEY;
-const API = `${URL_}/functions/v1/api`;
+// 2.53.0: run next to the database (Ireland). Left to itself the server ran in Paris, and every read crossed over and back.
+const API = `${URL_}/functions/v1/api${LOCAL ? '' : '?forceFunctionRegion=eu-west-1'}`;
 export const isLocal = LOCAL;
 /** The app's version (Semantic Versioning); a test keeps it in step with CHANGELOG.md. */
-export const VERSION = '2.52.0';
+export const VERSION = '2.53.0';
 
 /* ---------- dates: stored as { $date }, used as Timestamp-like objects ---------- */
 class Stamp {

@@ -88,7 +88,8 @@ export const loading = (t) => loadingState(esc(t || 'Loading…'));
  * slip or reconcile (see supabase/functions/api/lib/adminroster.js).
  */
 export const roster = (op, d = {}, text = false) => run('adminRoster', { op, ...d }, text);
-export async function loadTodo() {
+/** rows: only what the first screen counts; the payout figures are read when a list opens (2.53.0). */
+export async function loadTodo(rows = false) {
   if (S.inflight) await S.inflight.catch(() => {});
   const qs = [
     getDocs(query(collection(db, sp() + '/approvals'), where('status', '==', 'waiting'))),
@@ -102,6 +103,7 @@ export async function loadTodo() {
   const sortT = (x, k) => x.sort((m, n) => ((m[k] && m[k].toMillis ? m[k].toMillis() : 0) - (n[k] && n[k].toMillis ? n[k].toMillis() : 0)));
   S.todo = { approvals: sortT(a.docs.map((d) => d.data()), 'submittedAt'), requests: sortT(r.docs.map((d) => d.data()), 'receivedAt'), phone: ph ? sortT(ph.docs.map((d) => d.data()), 'receivedAt') : [], payments: p ? sortT(p.docs.map((d) => d.data()), 'receivedAt') : [], codes: c ? sortT(c.docs.map((d) => d.data()), 'at') : [], credits: k ? sortT(k.docs.map((d) => d.data()), 'at') : [], cells: n ? sortT(n.docs.map((d) => d.data()), 'at') : [], fixes: f ? sortT(f.docs.map((d) => d.data()), 'at') : [], doubles: dbl ? dbl.open : [], copies: (dbl && dbl.copies) || [] };
   S.dblDone = dbl ? dbl.done : [];
+  if (rows) { updateTitle(); return S.todo; }
   // "List after: N of 14" on family changes, and the money collected for an approved support request (payout figures).
   const bps = [...new Set(S.todo.approvals.map((x) => x.bp))], ids = [...new Set(S.todo.requests.filter((x) => x.status === 'approved' && x.callId).map((x) => x.callId))];
   const [b, cf] = await Promise.all([bps.length ? roster('brief', { bps }).catch(() => null) : null, ids.length ? roster('calls', { ids }).catch(() => null) : null]);

@@ -3,7 +3,7 @@
 // member's own data.
 import { call, member, db, doc, getDoc, collection, query, where, getDocs, VERSION, trackView } from './backend.js';
 import { SOCIETY_ID, SOCIETY_NAME, LANGUAGE_PICKER } from './config.js';
-import { applyLook, setSocietyLook, chooseLook, hasOwnLook, lookPicker, icon, bigWriting, fieldError } from './ui.js';
+import { applyLook, setSocietyLook, chooseLook, hasOwnLook, lookPicker, icon, bigWriting, fieldError, watchUpdate } from './ui.js';
 import { fmtDay, fmtWhen, rand } from './fmt.js';
 import { LANGS, startLang, setLang, watch, getLang, locale, toEnglish, t } from './i18n.js';
 import { planFor, defaultItems, quickSteps } from './money.js';
@@ -154,13 +154,17 @@ const msOf = (v) => (v && v.toMillis ? v.toMillis() : v && v.$date ? Date.parse(
 const joinedInTime = (c) => { const due = msOf(c.firstDue || c.due), j = msOf(ME && ME.joinedAt); return !due || !j || j < due; };
 // 2.26.0: the closed contributions, read once per visit (they do not change), for "paid on time in a row" (streak.js).
 let CLOSED = null;
-async function loadAcct() {
-  const [calls, mine, closed] = await Promise.all([
+let PRE = null; // 2.53.0: these reads, already on their way since loadMe (the BP number is in the sign-in), so nothing waits in a line
+const readAcct = (bp) => Promise.all([
     getDocs(query(collection(db, `societies/${SID}/calls`), where('open', '==', true))),
-    getDocs(query(collection(db, `societies/${SID}/payments`), where('bp', '==', ME.bp))),
+    getDocs(query(collection(db, `societies/${SID}/payments`), where('bp', '==', bp))),
     CLOSED && CLOSED.sid === SID ? CLOSED : getDocs(query(collection(db, `societies/${SID}/calls`), where('open', '==', false)))
       .then((r) => ({ sid: SID, list: r.docs.map((d) => ({ id: d.id, ...d.data() })) }), () => ({ sid: SID, list: [] })),
-  ]);
+]);
+async function loadAcct() {
+  const p = PRE; PRE = null;
+  const early = p && p.bp === ME.bp && Date.now() - p.at < 15e3 ? await p.got.catch(() => null) : null;
+  const [calls, mine, closed] = early || await readAcct(ME.bp);
   CLOSED = closed;
   const open = calls.docs.map((d) => ({ id: d.id, ...d.data() }));
   ACCT = { calls: keptOwing().concat(open.filter((c) => !(ME.arrears || {})[c.id] && joinedInTime(c))), allCalls: open.concat(closed.list), payments: mine.docs.map((d) => d.data()) };
@@ -234,6 +238,7 @@ async function renderAcct() {
   const payTile = (on) => $('tile-pay').classList.toggle('hide', !on);
   if (!signed) { payTile(true); box.classList.add('hide'); $('notice').classList.add('hide'); nudge('tile-family', 0); return; }
   // A saved sign-in that cannot be used is signed out and Home is shown signed out; no connection: Try again (2.22.5).
+  if (!ACCT && box.classList.contains('hide')) { box.innerHTML = '<div class="acct-wait" aria-hidden="true"></div>'; box.classList.remove('hide'); } // 2.53.0: the card's place is kept, so the page does not jump
   const st = await meState();
   if (st === 'none' || (st === 'out' && !member.viewing)) return renderAcct();
   if (st !== 'ok') { payTile(true); if (st === 'retry' && !member.viewing) acctRetry(box); else box.classList.add('hide'); return; }
@@ -532,7 +537,12 @@ function renderNotice() {
   box.classList.remove('hide');
 }
 /* ---------- society and member data ---------- */
-async function loadSociety() {
+let SOCLOAD = null; // the read in progress is shared (2.53.0: it was read twice on opening)
+function loadSociety() {
+  if (!SOCLOAD) SOCLOAD = readSociety().finally(() => { SOCLOAD = null; });
+  return SOCLOAD;
+}
+async function readSociety() {
   if (SOC) return SOC;
   if (!member.token) return {}; // the society's details are shown once signed in
   SOC = (await getDoc(doc(db, `societies/${SID}`))).data() || {};
@@ -556,8 +566,9 @@ async function loadMe() {
   if (MELOAD) return MELOAD;
   busy(true);
   MELOAD = (async () => {
-    await loadSociety();
-    ME = (await getDoc(doc(db, `societies/${SID}/members/${bp}`))).data() || null;
+    PRE = { bp, at: Date.now(), got: readAcct(bp) }; PRE.got.catch(() => {}); // a read that fails is asked again by loadAcct
+    const [, me] = await Promise.all([loadSociety(), getDoc(doc(db, `societies/${SID}/members/${bp}`))]);
+    ME = me.data() || null;
     return ME;
   })().finally(() => { MELOAD = null; busy(false); });
   return MELOAD;
@@ -1040,7 +1051,7 @@ $('b-pay').onclick = async () => {
     }
     clearPick('pay'); SHARED = null;
     done(t('Payment received'), t('Payment {no} received', { no: r.payNo }), t('R{amount} for {what}. Membership: {bp}.', { amount: num(r.amount), what, bp: ME.bp }),
-      t('An admin will check your proof of payment and mark it as paid. Please keep your payment number.'));
+      t('An admin will check your proof of payment and mark it as paid. Please keep your payment number.'), true);
   } catch (e) { fail('e-pay', e); }
 };
 
@@ -1389,14 +1400,15 @@ $('b-me-id').onclick = async () => {
 };
 
 /* The "received" screen after a payment or a support request. */
-function done(h, box, what, next) {
+/** joy: a payment that reached us. A death report, or a payment only saved on this phone, gets the tick and nothing more (2.53.0). */
+function done(h, box, what, next, joy = false) {
   $('ok-h').textContent = h; $('ok-box').textContent = box; $('ok-what').textContent = what; $('ok-next').textContent = next;
   const ic = $('ok-icon'); ic.classList.remove('go'); ic.querySelectorAll('i').forEach((x) => x.remove());
-  if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  if (joy && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
     for (let i = 0; i < 14; i++) { const c = document.createElement('i'), a = (i / 14) * 6.283, r = 70 + Math.random() * 40; c.style.cssText = `--x:${Math.round(Math.cos(a) * r)}px;--y:${Math.round(Math.sin(a) * r)}px;--r:${Math.round(Math.random() * 360)}deg;animation-delay:${(Math.random() * 0.2).toFixed(2)}s`; if (!(i % 3)) c.className = 'c2'; ic.appendChild(c); }
   }
   void ic.offsetWidth; ic.classList.add('go');
-  try { navigator.vibrate && navigator.vibrate([40, 30, 80]); } catch { /* not supported */ }
+  if (joy) try { navigator.vibrate && navigator.vibrate([40, 30, 80]); } catch { /* not supported */ }
   $('ok-wa').href = 'https://wa.me/?text=' + encodeURIComponent(`${SOCIETY_NAME || 'Busizwe Phuthuma'}: ${box}. ${what} ${t('Please keep this number.')}`);
   show('done');
 }
@@ -1457,7 +1469,7 @@ $('me-inst').onclick = async () => {
   h.textContent = /iphone|ipad|ipod/i.test(navigator.userAgent) ? t('On an iPhone: tap the Share button in Safari, then “Add to Home Screen”.') : t('In Chrome: tap the menu (three dots, top right), then “Add to Home screen” or “Install app”.');
   h.classList.remove('hide');
 };
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+watchUpdate((use) => { const b = $('newver'); b.classList.remove('hide'); b.onclick = () => { b.disabled = true; use(); }; });
 
 /* ---------- navigation ---------- */
 document.addEventListener('click', (ev) => {

@@ -727,4 +727,5 @@ export default {
   "Your name": "Lebitso la hao",
   "Your name and proof are used only to check this payment.": "Lebitso la hao le bopaki li sebediswa feela ho hlahloba tefo ena.",
   "Send the proof": "Romela bopaki",
+  "New version ready. Tap to update.": "Ho na le mofuta o motjha. Tobetsa ho ntjhafatsa.",
 };

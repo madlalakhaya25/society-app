@@ -79,22 +79,41 @@ function demo(pg, clock, clips) {
 }
 /* Voiceover (VOICE=1): each caption read by Microsoft's South African English voice Leah (en-ZA-LeahNeural), using the free
    Edge read-aloud voice through the edge-tts tool (pip install edge-tts; EDGE_TTS=path to it if it is not on the PATH).
-   Clips are kept in tests/demos/voice/ (named by a hash of the text), so a rerun only asks for captions that changed. */
+   Clips are kept in tests/demos/voice/ (named by a hash of the text), so a rerun only asks for captions that changed.
+   isiZulu words (ZULU) are read by the isiZulu voice Thando (zu-ZA-ThandoNeural) and joined with Leah's words. */
 const VOICE = process.env.VOICE === '1';
 const EDGE_TTS = process.env.EDGE_TTS || 'edge-tts';
 const VDIR = path.join(__dirname, 'voice');
 const { spawnSync } = require('child_process');
 let voiceMisses = 0;
+const ZULU = /((?:Sawubona|Siyabonga(?: kakhulu)?|Izandla Ziyagezana|Busizwe Phuthuma|Phuthuma)(?:[,. ]+(?:Siyabonga(?: kakhulu)?|Izandla Ziyagezana|Busizwe Phuthuma))*[.,!]?)/;
 function speak(text) {
   const clean = String(text).replace(/<[^>]+>/g, '').replace(/[“”]/g, '"');
   const f = path.join(VDIR, require('crypto').createHash('sha1').update('leah1|' + clean).digest('hex').slice(0, 16) + '.mp3');
+  return ZULU.test(clean) ? joined(clean.split(ZULU).map((s) => s.trim()).filter((s) => /[a-z]/i.test(s))) : clip(clean, f, 'en-ZA-LeahNeural', '-4%');
+}
+/** The parts one after the other in one clip, the silence around each cut so it sounds like one sentence. */
+function joined(parts) {
+  const id = require('crypto').createHash('sha1').update('mix1|' + parts.join('|')).digest('hex').slice(0, 16), f = path.join(VDIR, id + '.mp3');
+  if (!fs.existsSync(f)) {
+    const cut = 'silenceremove=start_periods=1:start_threshold=-45dB,areverse,silenceremove=start_periods=1:start_threshold=-45dB,areverse,aresample=24000,loudnorm=I=-18:TP=-2:LRA=7,aresample=24000';
+    const tmp = parts.map((p, i) => { const t = path.join(VDIR, `${id}-${i}.tmp.mp3`); clip(p, t, ZULU.test(p) ? 'zu-ZA-ThandoNeural' : 'en-ZA-LeahNeural', ZULU.test(p) ? '-8%' : '-4%'); return t; });
+    const fx = tmp.map((_, i) => `[${i}]${cut},apad=pad_dur=${/[.!?]$/.test(parts[i]) ? 0.4 : 0.12}[a${i}]`).join(';') + ';' + tmp.map((_, i) => `[a${i}]`).join('') + `concat=n=${tmp.length}:v=0:a=1`;
+    const r = spawnSync('ffmpeg', ['-y', '-loglevel', 'error', ...tmp.flatMap((t) => ['-i', t]), '-filter_complex', fx, '-ac', '1', '-b:a', '48k', f]);
+    tmp.forEach((t) => fs.unlinkSync(t));
+    if (r.status !== 0) throw new Error('voice: ' + String(r.stderr).trim().split('\n').pop());
+  }
+  return clip('', f);
+}
+/** One clip in one voice, made when it is not kept yet; with how long it lasts. */
+function clip(clean, f, voice, rate) {
   if (!fs.existsSync(f)) {
     fs.mkdirSync(VDIR, { recursive: true }); voiceMisses += 1;
     const proxy = process.env.HTTPS_PROXY || process.env.https_proxy;
     // Behind a proxy with its own certificate (cloud sessions), run edge-tts through edge-tts-ca.py so it trusts that certificate.
     const ca = fs.existsSync('/root/.ccr/ca-bundle.crt') && !process.env.EDGE_TTS;
     const [cmd, pre] = ca ? [process.env.EDGE_PY || 'python3', [path.join(__dirname, 'edge-tts-ca.py')]] : [EDGE_TTS, []];
-    const r = spawnSync(cmd, [...pre, ...(proxy ? ['--proxy', proxy] : []), '--voice', 'en-ZA-LeahNeural', '--rate=-4%', '--text', clean, '--write-media', f],
+    const r = spawnSync(cmd, [...pre, ...(proxy ? ['--proxy', proxy] : []), '--voice', voice, `--rate=${rate}`, '--text', clean, '--write-media', f],
       { env: { ...process.env, ...(fs.existsSync('/root/.ccr/ca-bundle.crt') ? { SSL_CERT_FILE: '/root/.ccr/ca-bundle.crt' } : {}) } });
     if (r.status !== 0 || !fs.existsSync(f) || !fs.statSync(f).size) { try { fs.unlinkSync(f); } catch (e) { /* none */ } throw new Error('voice: ' + String(r.stderr || r.error).trim().split('\n').pop()); }
   }

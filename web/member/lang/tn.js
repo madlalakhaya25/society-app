@@ -727,4 +727,5 @@ export default {
   "Your name": "Leina la gago",
   "Your name and proof are used only to check this payment.": "Leina la gago le bosupi di dirisediwa fela go tlhatlhoba tuelo eno.",
   "Send the proof": "Romela bosupi",
+  "New version ready. Tap to update.": "Go na le mofuta o mošwa. Tobetsa go ntšhwafatsa.",
 };
