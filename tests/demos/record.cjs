@@ -300,7 +300,7 @@ const SHARE = {
     await d.go('home'); await d.scroll('#homeboost .boost');
     await d.say('Or, if you have money paid ahead, use it in one tap.', 3000);
     await d.tap('[data-boostuse]'); await d.tap('[data-boostuse]'); await d.wait(500);
-    await d.say('It is given back as far as late members pay, as money paid ahead.', 3600);
+    await d.say('What late members pay goes to the family first. Once the family has R15,000, it is given back to you as money paid ahead, up to what you gave.', 5200);
     await d.end('Thank you for helping the family reach R15,000. Izandla Ziyagezana.');
   } },
   's-one': { title: 'One contribution at a time (members)', member: 'BP-0104', start: 'home', docs: () => ({ ...LINE_DOCS(), ...PAID_UP() }), run: async (d) => {
@@ -341,7 +341,7 @@ const ADMIN = {
     await d.tap('[data-pboost][data-op="start"]'); await d.tap('[data-pboost][data-op="start"]'); await d.wait(600);
     await d.scroll('.ppboost');
     await d.say('Members see it on Home and Pay for 7 days, or until the family can receive R15,000.', 4000);
-    await d.end('Pay the family as usual, with two approvers. Late contributions are given back to the helpers.');
+    await d.end('Pay the family as usual, with two approvers. Late money goes to the family first, then back to the helpers.');
   } },
   'a-payment': { title: 'Check a payment', run: async (d) => {
     await d.say('To do is the first screen. Next thing to do: tap the big button.', 2600); await d.tap('#todorows [data-tab="payments"]');
