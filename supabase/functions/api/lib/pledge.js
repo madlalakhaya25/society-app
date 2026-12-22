@@ -25,10 +25,11 @@ const ref = (sid, bp) => db().doc(`societies/${sid}/pledges/${bp}`);
 const OPEN_REQUEST = ['pending', 'disputed', 'approved'];
 
 /** What the member still owes that is past its due time (their own due time, with any extra time): rules.owedItems, only the
- * late ones. sent: the member's payments waiting for a check: what they are for is not asked for again (and never paid twice). */
+ * late ones. sent: the member's payments waiting for a check: what they are for is not asked for again (and never paid twice).
+ * R75 sent by someone who owes R150 pays only the first contribution (its plan), so the other one is still late. */
 export function lateItems(society, member, openCalls, sent, now = Date.now()) {
   const byId = Object.fromEntries((openCalls || []).map((c) => [c.id, c]));
-  return rules.owedItems(society, member, openCalls, sent).filter((o) => {
+  return rules.owedItems(society, member, openCalls, (sent || []).map((p) => ({ items: p.plan ? p.plan.paid || [] : p.items }))).filter((o) => {
     const extra = o.closed ? rules.toMs(((member.arrears || {})[o.no] || {}).extraUntil) : 0;
     const due = o.closed ? extra || 1 : byId[o.no] ? rules.memberDue(member, byId[o.no]) : rules.toMs(o.due);
     return o.amount > 0 && due > 0 && due <= now;
