@@ -29,7 +29,7 @@ Add the view name to the list in `shoot.cjs`. If the screen calls a server actio
 ## Back navigation check
 
 `node tests/screens/nav.cjs` (same server as above) checks that every member and admin inner screen has a Back button and that the phone's
-Back button returns to the screen before. It runs in CI after the screens check.
+Back button returns to the screen before. It runs in CI beside the screens check.
 
 ## Looks
 
