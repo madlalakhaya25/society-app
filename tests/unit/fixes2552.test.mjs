@@ -10,6 +10,7 @@ import * as rules from '../../supabase/functions/api/lib/rules.js';
 import { applyCredit } from '../../supabase/functions/api/lib/admincalls.js';
 import { restorePlan } from '../../supabase/functions/api/lib/restore.js';
 import { adminDecidePayment } from '../../supabase/functions/api/lib/adminpay.js';
+import { adminPayoutFinish } from '../../supabase/functions/api/lib/payout.js';
 
 const S = 'societies/demo', DAY = 864e5, NOW = Date.now(), ago = (d) => new Date(NOW - d * DAY);
 const society = { levy: 75 };
@@ -71,4 +72,39 @@ test('G: credit, and a restored payment, that pay only the older contribution ke
   const plan = restorePlan(m, b, { calls: [L1, L2, L3], society, at: new Date(NOW), payments: [b] });
   assert.deepStrictEqual([m.calls, held(m)], [{ 'L-0001': 'paid' }, ['L-0002', L2.due.getTime(), true]]);
   assert.deepStrictEqual(plan.holds.map((h) => [h.callId, h.how, h.current]), [['L-0001', 'ends', true], ['L-0002', 'stays', true]], 'both admins see that support stays on hold');
+});
+
+/* ---------- H: Finish counts again inside its own save ---------- */
+
+/** C-0001, collection ended, everything collected so far (one member's R600) paid as part 1, and Admin one asked to finish. */
+function finishWorld() {
+  world(late({ onHold: undefined, calls: { 'L-0009': 'paid' } }), {
+    [`${S}/calls/L-0009`]: { id: 'L-0009', open: false, amount: 600, person: 'Gogo Testing', openedAt: ago(20), due: ago(15), closedAt: ago(8), requestNo: 'C-0001' },
+    [`${S}/members/BP-0002`]: { bp: 'BP-0002', name: 'Second', surname: 'Payer', status: 'active', joinedAt: ago(200), regFee: { status: 'paid' }, calls: {} },
+    [`${S}/requests/C-0001`]: { no: 'C-0001', bp: 'BP-0001', status: 'approved', callId: 'L-0009', paidSoFar: 600, parts: [{ n: 1, amount: 600, bankRef: 'REF1', proof: { file: 'made-up.pdf' } }],
+      finishAsk: { by: 'Admin one', byEmail: 'one@test.local', at: ago(0.1) } },
+  });
+  return docs[`${S}/requests/C-0001`];
+}
+/** Something another admin saves after the first reads of an action and before its own save. */
+function justBefore(change) {
+  const run = env.db.runTransaction;
+  env.db.runTransaction = (fn) => { env.db.runTransaction = run; change(); return run(fn); };
+}
+
+test('H: a payment confirmed while Finish is being confirmed: it is not finished, because there is money to pay again', async () => {
+  finishWorld();
+  justBefore(() => { docs[`${S}/members/BP-0002`].calls = { 'L-0009': 'paid' }; });
+  await assert.rejects(adminPayoutFinish(admin({ no: 'C-0001' })), /still money to pay to this family/);
+  const r = docs[`${S}/requests/C-0001`];
+  assert.deepStrictEqual([r.status, !!r.finishAsk, r.paidAmount], ['approved', true, undefined], 'nothing is saved');
+  // A payment filled in meanwhile stops it too.
+  finishWorld();
+  justBefore(() => { docs[`${S}/requests/C-0001`].payout = { amount: 100, part: 2, version: 1 }; });
+  await assert.rejects(adminPayoutFinish(admin({ no: 'C-0001' })), /A payment is still waiting/);
+  // Nothing changed: finished as before.
+  finishWorld();
+  await adminPayoutFinish(admin({ no: 'C-0001' }));
+  const ok = docs[`${S}/requests/C-0001`];
+  assert.deepStrictEqual([ok.status, ok.paidAmount, ok.collected, ok.contributors, docs[`${S}/calls/L-0009`].collected], ['paid', 600, 600, 1, 600]);
 });
