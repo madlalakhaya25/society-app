@@ -64,6 +64,7 @@ jobs:
     needs: already-tested
     if: ${{ !cancelled() && needs.already-tested.outputs.done != 'true' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 12
     strategy:
       fail-fast: false # show what is wrong at every width, not only the first
       matrix:
@@ -75,7 +76,9 @@ jobs:
       - name: Install Playwright and Chromium
         run: |
           npm install --no-save --no-package-lock --prefix "$RUNNER_TEMP/pw" playwright@1.63.0
-          NODE_PATH="$RUNNER_TEMP/pw/node_modules" "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps chromium
+          # GitHub's machine already has the system packages Chromium needs. A download that hangs is stopped and tried again.
+          for i in 1 2 3; do timeout 90 "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install chromium && exit 0; echo "Try $i did not finish"; done
+          exit 1
       - name: Serve the sites
         run: (cd web && python3 -m http.server 8770 --bind 127.0.0.1 >/dev/null 2>&1 &) ; sleep 2
       - name: Check
@@ -95,6 +98,7 @@ jobs:
     needs: already-tested
     if: ${{ !cancelled() && needs.already-tested.outputs.done != 'true' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -109,7 +113,7 @@ jobs:
         working-directory: tests/ui
         run: |
           npm install --no-save --no-package-lock playwright@1.63.0
-          npx playwright install --with-deps chromium
+          for i in 1 2 3; do timeout 90 npx playwright install chromium && break; echo "Try $i did not finish"; [ "$i" -lt 3 ]; done
           node member.mjs
           node admin.mjs
       - uses: actions/upload-artifact@v4
