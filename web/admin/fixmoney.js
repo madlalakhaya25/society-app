@@ -32,7 +32,7 @@ async function load(openKey = '') {
 }
 
 /**
- * The page (2.47.0, the owner: "too long and unclear"): how many things to fix, one numbered line for each (tap to open it), what
+ * The page (2.47.0, the owner: "too long and unclear"): how many things to fix, one line for each (tap to open it), what
  * waits for approval as one line to To do > Needs your approval, then the checks that are fine, closed.
  */
 function paint(o, openKey) {
@@ -40,7 +40,7 @@ function paint(o, openKey) {
   const rows = problemRows(o), fine = fineCount(o), waiting = o.waiting || [], forMe = waiting.filter((w) => !w.mine).length, c = o.check;
   const when = c && c.at ? `Checked ${fmtWhen(c.at)}` : 'The nightly check has not run yet';
   $('fm').innerHTML = `<p class="muted lead0"><b>${esc(toFix(rows.length))}</b> · ${esc(when)}</p>
-    ${rows.length ? `<div class="fmlist">${rows.map((r, i) => rowHtml(r, i, r.key === openKey)).join('')}</div>` : ''}
+    ${rows.length ? `<div class="fmlist">${rows.map((r) => rowHtml(r, r.key === openKey)).join('')}</div>` : ''}
     ${waiting.length ? `<button type="button" class="othert" data-go="todo" data-tab="second"><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-check"/></svg></span><span class="tl">${forMe ? `Needs your approval (${forMe})` : `Waiting for another admin (${waiting.length})`}<small>Fixes already sent, in To do</small></span><svg class="i chev" aria-hidden="true"><use href="#i-chev"/></svg></button>` : ''}
     ${fine ? `<details class="acc grp" id="fm-fine"><summary><span>${icon('check')} ${fine} ${fine === 1 ? 'check is' : 'checks are'} fine</span></summary>${[...(o.clear || []), ...(o.clearNotes || [])].map((t) => `<p>${esc(t)}</p>`).join('')}${c && c.passed ? `<p>${c.passed} of the nightly checks</p>` : ''}</details>` : ''}
     ${c && c.unchecked ? `<p class="msg warn">${c.unchecked} nightly ${c.unchecked === 1 ? 'check' : 'checks'} could not run.</p>` : ''}
@@ -48,10 +48,10 @@ function paint(o, openKey) {
   $('fm').querySelectorAll('[data-fmcheck]').forEach((b) => { b.onclick = () => check(b.dataset.fmcheck); });
 }
 
-/** One problem: a line (its number, what it is, how many), and inside it what is wrong, what to do and what happens. */
-function rowHtml(r, i, open) {
+/** One problem: a line (what it is, how many), and inside it what is wrong, what to do and what happens. */
+function rowHtml(r, open) {
   const chip = r.waiting ? '<small class="chip info">Sent</small>' : r.count ? `<small class="chip warn">${r.count}</small>` : '';
-  return `<details class="acc fmrow" data-fmrow="${esc(r.key)}"${open ? ' open' : ''}><summary><span class="fmn" aria-hidden="true">${i + 1}</span><span class="fmt">${esc(r.title)}</span>${chip}</summary><div class="fmbody">${r.kind === 'check' ? checkBody(r.item) : toolBody(r.item)}</div></details>`;
+  return `<details class="acc fmrow" data-fmrow="${esc(r.key)}"${open ? ' open' : ''}><summary><span class="fmt">${esc(r.title)}</span>${chip}</summary><div class="fmbody">${r.kind === 'check' ? checkBody(r.item) : toolBody(r.item)}</div></details>`;
 }
 const part = (title, html) => (html ? `<h3>${title}</h3>${html}` : '');
 

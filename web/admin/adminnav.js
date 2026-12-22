@@ -190,7 +190,7 @@ export function todoRows(todo, extra, isFull, me = '') {
     return { key, label, n, parts, sub: grey, ...(key === 'requests' && held ? { hold: held } : {}), ...(key === 'requests' && clash ? { clash } : {}) };
   });
 }
-/** 2.47.0: how many things this admin asked for still wait for another admin (the "Waiting for another admin" part and its row). */
+/** 2.47.0: how many things this admin asked for still wait for another admin (the "Waiting for another admin" part and its To do row, "With another admin"). */
 export function waitingForOther(todo, me = '') {
   const t = todo || {}, mine = (x) => !!me && !!x && !x.done && String(x.askedByEmail || '').toLowerCase() === me;
   return (t.fixes || []).filter((f) => needsSecond(f) && mine(f)).length + (t.cells || []).filter(mine).length;
