@@ -7,11 +7,15 @@ import assert from 'node:assert';
 import { memDb } from './memdb.mjs';
 import { env } from '../../supabase/functions/api/lib/core.js';
 import { boostEach, startBlock, askable, askFor, boostState, backPlan, endOf, openAt, adminBoost, memberBoost, settleBoost, settleBoosts, boostBusy, shortName,
-  BOOST_SHORT, BOOST_MOST, BOOST_MONTH, BACK_DAYS } from '../../supabase/functions/api/lib/boost.js';
+  giftBlock, windowAsked, familyPaid, undoBlock, BOOST_SHORT, BOOST_MOST, BOOST_MONTH, BOOST_WINDOW, BACK_DAYS } from '../../supabase/functions/api/lib/boost.js';
 import { familyMoney, partRoom } from '../../supabase/functions/api/lib/parts.js';
 import { adminPot } from '../../supabase/functions/api/lib/pot.js';
 import { submitPayment } from '../../supabase/functions/api/lib/member.js';
 import { adminDecidePayment } from '../../supabase/functions/api/lib/adminpay.js';
+import { adminPayoutPaid } from '../../supabase/functions/api/lib/payout.js';
+import { payoutEntry } from '../../supabase/functions/api/lib/ledger.js';
+import { adminUndoPayment } from '../../supabase/functions/api/lib/admindoubles.js';
+import { adminUndoClosedPayment } from '../../supabase/functions/api/lib/adminclosedundo.js';
 import { runMoneyCheck } from '../../supabase/functions/api/lib/nightcheck.js';
 import { creditUse, seenIn } from '../../supabase/functions/api/lib/banked.js';
 import { advanceFigures } from '../../supabase/functions/api/lib/advance.js';
@@ -164,13 +168,19 @@ test('check first, then start: the server works out every figure; once per death
   await assert.rejects(adminPot(admin({ op: 'add', no: 'C-0001' })), /help to finish/);
 });
 
-test('the monthly limit counts every help to finish asked that month', async () => {
+test('2.55.1: the R50 limit counts every help to finish opening within 30 days, not by calendar month', async () => {
   setup();
   docs[`${S}/boosts/C-0009`] = { no: 'C-0009', callId: 'L-0009', each: 30, month: new Date(Date.now() + 2 * 36e5).toISOString().slice(0, 7), opensAt: ago(3), closesAt: ago(-4), gifts: {}, given: 0, back: {} };
   await adminBoost(admin(ON));
   assert.strictEqual((await adminBoost(admin({ op: 'check', no: 'C-0001' }))).each, 20, 'R50 less the R30 already asked');
   docs[`${S}/boosts/C-0009`].each = 50;
-  await assert.rejects(adminBoost(admin({ op: 'check', no: 'C-0001' })), /at most R50 a month/);
+  await assert.rejects(adminBoost(admin({ op: 'check', no: 'C-0001' })), /at most R50 in any 30 days/);
+  // Across a month boundary (the 28th and the 2nd): still counted. 31 days apart: not counted.
+  const d = (iso) => Date.parse(iso);
+  const b28 = [{ no: 'C-0009', each: 30, month: '2027-01', opensAt: new Date('2027-01-28T08:00:00Z') }];
+  assert.deepStrictEqual([windowAsked(b28, d('2027-02-02T08:00:00Z')), windowAsked(b28, d('2027-02-28T09:00:00Z')), windowAsked(b28, d('2027-01-20T08:00:00Z'))], [30, 0, 30], 'either side, 30 days');
+  assert.strictEqual(boostEach({ short: 3000, asked: 50, monthAsked: windowAsked(b28, d('2027-02-02T08:00:00Z')) }), 20, 'R30 on the 28th and R30 on the 2nd is past R50');
+  assert.strictEqual(BOOST_WINDOW, 30);
 });
 
 test('members see it only when asked: never on hold, never the family\'s own member, never after helping; view-as cannot give', async () => {
@@ -309,4 +319,92 @@ test('a stop keeps what was given with the family; the nightly check finds a gif
   member('BP-0001').creditLog = member('BP-0001').creditLog.slice(0, 1); member('BP-0001').credit = 30;
   for (const k of Object.keys(docs)) if (k.startsWith(`${S}/credits/`)) delete docs[k];
   assert.deepStrictEqual(await checksFail(), ['boost: BP-0001 C-0001: gave R30, the credit history shows R0']);
+});
+
+/* ---------- 2.55.1: the fixes before it is switched on ---------- */
+
+test('2.55.1: never starts while a payment to the family is filled in (the release above all: gifts would reach nobody)', async () => {
+  const call = { open: false, openedAt: ago(20) }, r = { status: 'approved' }, ok = { r, call, collected: 13500, limit, on: true };
+  assert.match(startBlock({ ...ok, r: { ...r, payout: { part: 2, release: true, amount: 500 } } }), /release of the held amount is already filled in/);
+  assert.match(startBlock({ ...ok, r: { ...r, payout: { part: 1, final: true, amount: 13000 } } }), /filled in and waiting\. Pay it first/);
+  setup();
+  Object.assign(docs[`${S}/requests/C-0001`], { parts: [{ n: 1, final: true, amount: 13000 }], heldBack: { amount: 500, from: ago(10), at: ago(9) },
+    payout: { version: 1, part: 2, release: true, held: 500, amount: 500, approvals: [], preparedBy: 'Admin one', preparedByEmail: 'one@test.local', preparedAt: ago(1) } });
+  await adminBoost(admin(ON));
+  await assert.rejects(adminBoost(admin({ op: 'start', no: 'C-0001' }, 'two@test.local')), /release of the held amount is already filled in/);
+  assert.strictEqual(boost(), undefined, 'nothing started');
+  assert.deepStrictEqual((await adminBoost(admin({ op: 'see' }))).can, {}, 'not offered either');
+});
+
+test('2.55.1: the release is checked again when it is paid: not while help to finish is open, nor when it started after the release was filled in', async () => {
+  setup();
+  await startIt();
+  const appr = [{ name: 'Admin one', email: 'one@test.local', version: 1, at: ago(0.5) }, { name: 'Admin two', email: 'two@test.local', version: 1, at: ago(0.5) }];
+  // The race the start check cannot see: the release filled in while help to finish was starting.
+  Object.assign(docs[`${S}/requests/C-0001`], { parts: [{ n: 1, final: true, amount: 13000, proof: { file: 'x' } }], heldBack: { amount: 500, from: ago(10), at: ago(9) },
+    payout: { version: 1, part: 2, release: true, held: 500, amount: 500, paidTo: 'Sipho Test', account: 'FNB 62 0000 1111', approvals: appr, preparedBy: 'Admin one', preparedByEmail: 'one@test.local', preparedAt: ago(1) } });
+  await assert.rejects(adminPayoutPaid(admin({ no: 'C-0001', bankRef: 'REL-0001' }, 'two@test.local')), /still open for this family/);
+  boost().closesAt = ago(0.01); // closed now, but it started after the release was filled in: its amount leaves out the gifts
+  await assert.rejects(adminPayoutPaid(admin({ no: 'C-0001', bankRef: 'REL-0001' }, 'two@test.local')), /started after this release was filled in\. Fill it in again/);
+  assert.strictEqual(docs[`${S}/requests/C-0001`].status, 'approved', 'not paid');
+});
+
+test('2.55.1: no gift is taken once the family can no longer be paid (paid, stopped, or the held amount released)', async () => {
+  assert.deepStrictEqual([giftBlock({ status: 'approved' }), giftBlock({ status: 'paid' }), giftBlock({ status: 'approved', heldBack: { released: { amount: 500 } } }),
+    giftBlock({ status: 'approved', partsStop: { stopped: true } }), giftBlock(null)], ['', 'paid', 'released', 'stopped', 'paid']);
+  setup();
+  ahead(1, 30); ahead(2, 30);
+  await startIt();
+  await memberBoost(me('BP-0001', { op: 'give', no: 'C-0001' }));
+  // The family's last payment is made while help to finish is still open (as an admin could, before 2.55.1).
+  Object.assign(docs[`${S}/requests/C-0001`], { status: 'paid', paidAmount: 13530, heldBack: { amount: 500, released: { amount: 30 } } });
+  assert.deepStrictEqual((await memberBoost(me('BP-0002', { op: 'see' }))).asks, [], 'not asked any more');
+  await assert.rejects(memberBoost(me('BP-0002', { op: 'give', no: 'C-0001' })), /Help to finish is closed/);
+  assert.deepStrictEqual([member('BP-0002').credit, boost().given], [30, 30], 'the money stays theirs');
+  // With a payment: confirmed, and all of it stays money paid ahead.
+  docs[`${S}/payments/P-0902`] = { no: 'P-0902', bp: 'BP-0003', amount: 30, status: 'to-check', items: [], boost: 'C-0001', plan: { boost: 30, paid: [], took: {}, credit: 0, roundup: 0, short: {}, parts: {} }, paidOn: '2026-12-21', receivedAt: new Date() };
+  await adminDecidePayment(admin({ no: 'P-0902', decision: 'confirmed' }, 'two@test.local'));
+  assert.deepStrictEqual([member('BP-0003').credit, boost().gifts['BP-0003'], docs[`${S}/payments/P-0902`].applied.boost], [30, undefined, 0]);
+});
+
+test('2.55.1: late money goes to the family first while it can be paid, then back to the helpers up to what they gave, never to the fund first', () => {
+  const gifts = { 'BP-0001': { amount: 30 }, 'BP-0002': { amount: 20 }, 'BP-0003': { amount: 10 } };
+  const p = (seen, paid) => backPlan({ gifts, back: {}, seen, limit, paid });
+  // Collected R13,500 + R60 given; the family was paid R13,560 (its last payment). A late R30: back to the helpers, half each.
+  assert.deepStrictEqual([p(13590, null).total, p(13590, 13560).total, p(13590, 13560).all.map((x) => x.want)], [0, 30, [15, 10, 5]]);
+  assert.deepStrictEqual([p(14310, 13560).total, p(14310, null).total], [60, 0], 'a late R750: all R60 back once the family was paid; while it can be paid, it goes to the family');
+  assert.deepStrictEqual([p(15100, null).total, p(15100, 15000).total], [60, 60], 'above R15,000: back either way, as before');
+  assert.strictEqual(p(13560, 13560).total, 0, 'no late money: nothing back');
+  assert.deepStrictEqual([familyPaid({ status: 'approved', paidSoFar: 13000 }), familyPaid({ status: 'paid', paidAmount: 13560 }), familyPaid({ status: 'paid', parts: [{ amount: 13000 }, { amount: 500 }] })], [null, 13560, 13500]);
+});
+
+test('2.55.1: after the family\'s last payment, a late contribution below R15,000 goes back to the helpers; undoing it is then refused', async () => {
+  setup();
+  ahead(1, 30); ahead(2, 30); ahead(3, 30);
+  await startIt();
+  for (const n of [1, 2, 3]) await memberBoost(me(bpOf(n), { op: 'give', no: 'C-0001' }));
+  boost().closesAt = ago(0.01);
+  latePay(20, 750, 'L-0001'); // late, while the family can still be paid: it goes to the family (the release grows)
+  assert.strictEqual((await settleBoost('demo', 'C-0001')).total, 0);
+  // The family's last payment: R14,250 collected + R90 given.
+  const parts = [{ n: 1, final: true, amount: 13500 }, { n: 2, release: true, amount: 840 }];
+  Object.assign(docs[`${S}/requests/C-0001`], { status: 'paid', paidAmount: 14340, paidSoFar: 14340, parts, heldBack: { amount: 500, released: { amount: 840 } } });
+  for (const x of parts) docs[`${S}/ledger/out-C-0001-p${x.n}`] = payoutEntry({ ...docs[`${S}/requests/C-0001`], no: 'C-0001' }, { amount: x.amount, bankRef: `REF-${x.n}`, by: 'Admin two', at: ago(1), part: x });
+  assert.strictEqual((await settleBoost('demo', 'C-0001')).total, 0, 'nothing came in after it');
+  latePay(19, 750, 'L-0001'); // R15,000 collected now, but the family cannot be paid any more
+  const out = await settleBoost('demo', 'C-0001');
+  assert.deepStrictEqual([out.total, out.added, out.end, ['BP-0001', 'BP-0002', 'BP-0003'].map((bp) => member(bp).credit)], [90, 90, 'back', [30, 30, 30]]);
+  assert.deepStrictEqual(await checksFail(), [], 'the ledger, credit and help to finish add up');
+  // F: the late payment that paid for it cannot be undone in the app now; one for another death can.
+  const given = { 'L-0001': 'C-0001' };
+  assert.match(undoBlock('P-0019', ['L-0001'], given), /P-0019 paid L-0001, and money for that death was already given back to the members who helped finish \(C-0001\)\. Undoing it would give back money that was never paid\. Undo it by hand\./);
+  assert.strictEqual(undoBlock('P-0050', ['L-0002'], given), '');
+  // L-0001 is closed: the super admin's undo of a payment for a closed contribution (re-open to correct) is refused, check and ask.
+  await assert.rejects(adminUndoClosedPayment(admin({ no: 'P-0019', reopen: true, dryRun: true })), /already given back to the members who helped finish/);
+  await assert.rejects(adminUndoClosedPayment(admin({ no: 'P-0019', reopen: true, reason: 'Recorded for the wrong member' })), /already given back/);
+  // Still open (collection can end at day 7 while the contribution stays open): the usual undo is refused too.
+  docs[`${S}/calls/L-0001`].open = true;
+  await assert.rejects(adminUndoPayment(admin({ no: 'P-0019', dryRun: true })), /already given back to the members who helped finish/);
+  await assert.rejects(adminUndoPayment(admin({ no: 'P-0019', reason: 'Recorded for the wrong member' })), /already given back/);
+  assert.deepStrictEqual([docs[`${S}/payments/P-0019`].status, Object.keys(docs).filter((k) => k.startsWith(`${S}/fixes/`))], ['confirmed', []], 'nothing undone or asked');
 });

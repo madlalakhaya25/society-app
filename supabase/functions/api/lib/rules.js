@@ -101,8 +101,9 @@ function owedItems(society, member, openCalls, pendingPayments) {
 
 /**
  * 2.30.0: money paid ahead that is less than an open contribution still counts towards it, so the member sees what they really
- * still owe (R70 paid ahead and a R75 contribution: R5 to pay, not R75). Credit pays open contributions oldest first and only
- * once the registration fee is paid (admincalls payOpenFromCredit), so the same here. Nothing is taken off the credit now: when a
+ * still owe (R70 paid ahead and a R75 contribution: R5 to pay, not R75). Credit pays what is owed oldest first and only
+ * once the registration fee is paid (admincalls payOpenFromCredit), so the same here. 2.55.1: contributions kept owing from a
+ * closed contribution (member.arrears) too, first, as credit now pays them. Nothing is taken off the credit now: when a
  * payment for the rest is confirmed, the credit pays what is left of the contribution (rules.payFromCredit). The item keeps
  * amount (still to pay after the credit) and credit (what the credit covers). Credit that covers a whole contribution pays it by
  * itself and is left as it is.
@@ -111,7 +112,7 @@ function creditTowards(society, member, owed) {
   let credit = r2(member && member.credit);
   if (!(credit > 0) || (feeInUse(society) && !regPaid(member))) return owed;
   return owed.map((o) => {
-    if (!(credit > 0) || o.no === 'REG' || o.closed || !(credit < o.amount)) return o;
+    if (!(credit > 0) || o.no === 'REG' || !(credit < o.amount)) return o;
     const use = credit;
     credit = 0;
     return { ...o, amount: r2(o.amount - use), credit: use };
@@ -314,6 +315,8 @@ function undoClosedPlan(member, p, calls = [], levy = 0, others = null, verified
   if (!p || p.status !== 'confirmed') return { error: 'Only a confirmed payment can be undone.' };
   const ap = p.applied;
   if (!ap) return { error: `${p.no} was confirmed before the app kept where its money went. Undo it by hand.` };
+  // 2.55.1: as undoPlan: money this payment gave to help finish has gone to that family; a person decides.
+  if (Number(ap.boost || 0) > 0) return { error: `${p.no} gave R${ap.boost} to help finish for ${p.boost}. Undo it by hand.` };
   if ((ap.paid || []).includes('REG')) return { error: `${p.no} paid the joining fee. Undo it by hand.` };
   const byId = Object.fromEntries((calls || []).map((c) => [c.id, c]));
   const paid = (ap.paid || []).map(String);

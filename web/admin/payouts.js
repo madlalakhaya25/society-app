@@ -247,7 +247,7 @@ function boostHtml(x, i) {
   }
   if (!can || x.bp === S.me.bp) return '';
   if (!ck) {
-    return `<div class="card infocard ppboost"><p><b>${R(can.short)} is missing for this family.</b> Members can be asked to help finish: about ${R(can.each)} each from ${can.asked} members, their own choice. It is given back to them as far as late members pay.</p>
+    return `<div class="card infocard ppboost"><p><b>${R(can.short)} is missing for this family.</b> Members can be asked to help finish: about ${R(can.each)} each from ${can.asked} members, their own choice. What late members pay goes to the family first; once the family has R15,000 or has had its last payment, it is given back to them, up to what they gave.</p>
       <button class="btn alt" type="button" data-pboost="${i}" data-op="check">Check help to finish</button></div>`;
   }
   return `<div class="card infocard ppboost"><h3>Help to finish: check</h3>${kv([['Missing', R(ck.short)], ['Members asked', `${ck.asked} (active, not on hold)`], ['Each is asked', `${R(ck.each)} (at most ${R(30)}; their choice)`],

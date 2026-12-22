@@ -42,14 +42,19 @@ test('credit pays the next contribution call, only when it covers it', async () 
   // Money a member paid is never added as credit: it is recorded as a payment, with its proof, and confirmed by a second admin.
   assert.match(await errOf(ask(A, 'BP-0001', 65, 'Advance payment', 'FNB 20 Nov 8841')), /Record a payment/);
   assert.match(await errOf(ask(A, 'BP-0001', 65, 'Paid R130 for the R65 registration', 'P-0001')), /recorded as a payment/);
-  // Credit the member has (here put in place by the test). 2.34.0: one full admin takes some off at once, with a reason (a
-  // different admin confirmed it before).
+  // Credit the member has (here put in place by the test). 2.55.1: taking some off is checked, sent for approval with why, and made
+  // only when a different full admin approves it (2.34.0 to 2.55.0: one full admin at once).
   await seed({ [`societies/${SID}/members/BP-0001`]: { credit: 85 } }, true);
   assert.match(await errOf(ask(A, 'BP-0001', -100, 'Correction')), /cannot be taken off/);
+  const ck = await A.call('adminAddCredit', { sid: SID, bp: 'BP-0001', amount: -20, reason: 'Counted twice', dryRun: true });
+  assert.deepStrictEqual(ck.dry, { bp: 'BP-0001', amount: 20, credit: 85, after: 65 });
   const off = await ask(A, 'BP-0001', -20, 'Counted twice');
-  assert.deepStrictEqual([off.done, off.credit, /^K-\d{4}$/.test(off.no)], [true, 65, true]);
-  const k = await readDoc(`societies/${SID}/creditChanges/${off.no}`);
-  assert.deepStrictEqual([k.status, k.amount, k.decidedBy, k.oneAdmin], ['confirmed', -20, 'Admin A', true]);
+  assert.deepStrictEqual([off.waiting, /^F-\d{4}$/.test(off.no), (await readDoc(`societies/${SID}/members/BP-0001`)).credit], [true, true, 85], 'nothing taken off yet');
+  assert.match(await errOf(A.call('adminFixDecide', { sid: SID, no: off.no, decision: 'confirmed' })), /You asked for this yourself/);
+  const done = await C.call('adminFixDecide', { sid: SID, no: off.no, decision: 'confirmed' });
+  assert.deepStrictEqual([done.done, done.result.credit, /^K-\d{4}$/.test(done.result.no)], [true, 65, true]);
+  const k = await readDoc(`societies/${SID}/creditChanges/${done.result.no}`);
+  assert.deepStrictEqual([k.status, k.amount, k.recordedBy, k.decidedBy, k.twoAdmins], ['confirmed', -20, 'Admin A', 'Admin C', true]);
   assert.strictEqual((await readDoc(`societies/${SID}/members/BP-0001`)).credit, 65);
   // One asked before 2.34.0 and still waiting: any full admin decides it (turned down here, with why).
   await seed({ [`societies/${SID}/creditChanges/K-0099`]: { no: 'K-0099', bp: 'BP-0001', amount: -10, reason: 'Asked before 2.34.0', status: 'to-check', recordedBy: 'Admin A', recordedByEmail: EMAIL.a, at: new Date() } });
@@ -100,3 +105,21 @@ test('before anyone goes on hold, open contributions are paid from credit; a mem
   assert.strictEqual(onHold, 1);
 });
 
+
+test('2.55.1: money paid ahead pays a contribution kept owing first (oldest first), and the hold ends once everything late is paid', async () => {
+  // BP-0006 was kept owing L-0090 when it closed and is on hold for it; R100 paid ahead (the levy here is R65).
+  const due = new Date(Date.now() - 20 * 864e5);
+  await seed({
+    [`societies/${SID}/calls/L-0090`]: { id: 'L-0090', amount: 65, open: false, person: 'Kept Credittest', openedAt: new Date(Date.now() - 25 * 864e5), due, closedAt: new Date(Date.now() - 18 * 864e5) },
+    [`societies/${SID}/members/BP-0006`]: member('BP-0006', 'Six', { credit: 100, creditLog: [{ amount: 100, reason: 'Paid R100 in advance (made up)', by: 'Admin C', at: new Date(Date.now() - 864e5) }],
+      arrears: { 'L-0090': { amount: 65, person: 'Kept Credittest', openedAt: new Date(Date.now() - 25 * 864e5), due } }, onHold: { since: due, callId: 'L-0090', fromDue: true } }),
+  });
+  // The hold check pays open contributions from credit first (applyCredit): now what was kept owing comes first.
+  await A.call('adminRunHoldCheck', { sid: SID });
+  const six = await readDoc(`societies/${SID}/members/BP-0006`);
+  assert.deepStrictEqual([six.calls['L-0090'], six.credit, six.arrears || null, !!six.calls[callId]], ['credit', 35, null, false], 'the older one first; R35 does not cover the open one');
+  const ended = six.holds.find((h) => h.callId === 'L-0090');
+  assert.deepStrictEqual([ended.endedBy, !!ended.void], ['credit', false], 'the hold for what was kept owing ended when the credit paid it');
+  // The open one is past its 5 days and still owed: the same check puts them on hold for it, from its own due time.
+  assert.strictEqual(six.onHold && six.onHold.callId, callId);
+});

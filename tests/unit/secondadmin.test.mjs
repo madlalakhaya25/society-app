@@ -64,7 +64,7 @@ test.beforeEach(() => {
 });
 
 test('2.34.0: risky undo and repair kinds still need a second admin; every other fix kind is one full admin', () => {
-  assert.deepStrictEqual([...TWO_ADMIN_FIXES].sort(), ['askedDay', 'bankRepair', 'bookOut', 'holdChain', 'moveLine', 'overBanked', 'restorePayment', 'undoClosedPayment', 'undoPayment', 'usedLine', 'waitFrom']);
+  assert.deepStrictEqual([...TWO_ADMIN_FIXES].sort(), ['askedDay', 'bankRepair', 'bookOut', 'holdChain', 'moveLine', 'overBanked', 'restorePayment', 'takeCredit', 'undoClosedPayment', 'undoPayment', 'usedLine', 'waitFrom']);
   for (const k of TWO_ADMIN_FIXES) assert.ok(fixKinds().includes(k), `${k} is a registered fix`);
   assert.deepStrictEqual(fixKinds().filter((k) => !needsSecond(k)).sort(), ['closeRemove', 'fixProof', 'memberLeft', 'paidDate', 'undoCopies']);
 });
@@ -176,16 +176,39 @@ test('2.34.0: marking a member as left is one full admin with a reason, logged; 
   assert.strictEqual(docs[`${S}/members/BP-0042`].status, 'active');
 });
 
-test('2.34.0: taking credit off is done at once by one full admin, with a reason; the checks stay', async () => {
-  await assert.rejects(adminAddCredit(as(B, { bp: 'BP-0042', amount: 20, reason: 'Paid twice' })), /recorded as a payment/);
+test('2.55.1: taking credit off needs a different full admin: Check, send for approval with why, then approved; the checks stay', async () => {
+  await assert.rejects(adminAddCredit(as(B, { bp: 'BP-0042', amount: 20, reason: 'Paid twice' })), /recorded as a payment/, 'adding credit is refused as before');
   await assert.rejects(adminAddCredit(as(B, { bp: 'BP-0042', amount: -60, reason: 'Added by mistake' })), /only has R50 credit/);
+  await assert.rejects(adminAddCredit(as(B, { bp: 'BP-0042', amount: -20, reason: 'no' })), /Say why/);
+  // Check: what it would change, nothing saved.
+  const ck = await adminAddCredit(as(B, { bp: 'BP-0042', amount: -20, reason: 'Added by mistake', dryRun: true }));
+  assert.deepStrictEqual(ck.dry, { bp: 'BP-0042', amount: 20, credit: 50, after: 30 });
+  assert.deepStrictEqual([fixes(), docs[`${S}/members/BP-0042`].credit], [[], 50]);
+  // Send for approval: nothing changes yet.
   const r = await adminAddCredit(as(B, { bp: 'BP-0042', amount: -20, reason: 'Added by mistake' }));
-  assert.deepStrictEqual([r.done, r.credit, docs[`${S}/members/BP-0042`].credit], [true, 30, 30]);
-  const k = docs[`${S}/creditChanges/${r.no}`];
-  assert.deepStrictEqual([k.status, k.decidedByEmail, k.amount, k.oneAdmin], ['confirmed', B, -20, true]);
+  assert.deepStrictEqual([r.waiting, /^F-\d{4}$/.test(r.no), docs[`${S}/members/BP-0042`].credit], [true, true, 50]);
+  const f = docs[`${S}/fixes/${r.no}`];
+  assert.deepStrictEqual([f.kind, f.bp, f.status, f.data.amount], ['takeCredit', 'BP-0042', 'to-check', -20]);
+  await assert.rejects(adminAddCredit(as(C, { bp: 'BP-0042', amount: -10, reason: 'Added by mistake' })), /already waiting/, 'one at a time per member');
+  // The admin who asked cannot approve it; a different full admin can.
+  await assert.rejects(adminFixDecide(as(B, { no: r.no, decision: 'confirmed' })), /You asked for this yourself/);
+  assert.strictEqual(docs[`${S}/members/BP-0042`].credit, 50);
+  const ok = await adminFixDecide(as(C, { no: r.no, decision: 'confirmed' }));
+  assert.deepStrictEqual([ok.done, ok.result.credit, docs[`${S}/members/BP-0042`].credit], [true, 30, 30]);
+  const k = docs[`${S}/creditChanges/${ok.result.no}`];
+  assert.deepStrictEqual([k.status, k.amount, k.recordedByEmail, k.decidedByEmail, k.twoAdmins], ['confirmed', -20, B, C, true]);
+  const line = docs[`${S}/members/BP-0042`].creditLog.at(-1);
+  assert.deepStrictEqual([line.amount, line.reason, line.by], [-20, 'Added by mistake', 'Admin B, approved by Admin C']);
+  // Never for your own membership, asking or approving.
   docs[`${S}/admins/${C}`].bp = 'BP-0042';
   await assert.rejects(adminAddCredit(as(C, { bp: 'BP-0042', amount: -10, reason: 'Added by mistake' })), /own membership/);
+  const again = await adminAddCredit(as(B, { bp: 'BP-0042', amount: -10, reason: 'Added by mistake' }));
+  await assert.rejects(adminFixDecide(as(C, { no: again.no, decision: 'confirmed' })), /own membership/);
   assert.strictEqual(docs[`${S}/members/BP-0042`].credit, 30);
+  // Checked again when approved: the credit went down meanwhile.
+  docs[`${S}/members/BP-0042`].credit = 5;
+  await assert.rejects(adminFixDecide(as(OWNER, { no: again.no, decision: 'confirmed' })), /only has R5 credit now/);
+  assert.strictEqual(docs[`${S}/members/BP-0042`].credit, 5);
 });
 
 test('2.34.0: a credit change asked before is confirmed by any full admin, the one who asked included', async () => {

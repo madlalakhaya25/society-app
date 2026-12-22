@@ -54,6 +54,11 @@ test('filling in a payout: approved requests only, what was collected up to the 
 
 test('2 of the 3 approvers are enough (2.42.0); changing the payout starts again; nobody records it as paid before that', async () => {
   assert.match(await errOf(D.call('adminPayoutApprove', { ...PAY, version: 1 })), /full admins/);
+  // 2.55.1: an approver whose admin record is the family's own membership never approves its payment.
+  await seed({ [`societies/${SID}/admins/${E.c}`]: { bp: 'BP-0001' } }, true);
+  assert.match(await errOf(C.call('adminPayoutApprove', { ...PAY, version: 1 })), /BP-0001 is your own membership, so you cannot confirm or approve a payment to its family/);
+  assert.deepStrictEqual((await readDoc(`societies/${SID}/requests/C-0001`)).payout.approvals, [], 'not counted');
+  await seed({ [`societies/${SID}/admins/${E.c}`]: { bp: '' } }, true);
   // Admin A filled in version 1 and may approve it too (one of the 2).
   const first = await A.call('adminPayoutApprove', { ...PAY, version: 1 });
   assert.strictEqual(first.agreed, false, '1 of 3 is not enough');

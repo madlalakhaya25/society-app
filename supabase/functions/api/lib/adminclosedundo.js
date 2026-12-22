@@ -9,6 +9,7 @@ import { log, withMember, notOwnBp } from './adminauth.js';
 import { asSuper, reasonOf } from './adminsuper.js';
 import { askFix, registerFix } from './fixes.js';
 import { holdBack } from './rules.js';
+import { givenBack, undoBlock } from './boost.js';
 
 const payNo = (v) => { if (!/^P-\d{4,6}$/.test(String(v || ''))) fail('Payment not found.'); return String(v); };
 const S = (sid) => `societies/${sid}`;
@@ -38,6 +39,8 @@ export const adminUndoClosedPayment = onCall(async (req) => {
   notOwnBp(admin, f.p.bp, 'an undo of this payment');
   const u = rules.undoClosedPlan(f.member, f.p, f.calls, society.levy, f.others, verifiedBefore);
   if (u.error && !u.needsParts) fail(u.error);
+  const blocked = undoBlock(n, [...((f.p.applied || {}).paid || []), ...(u.closed || []), ...(u.unpay || [])], await givenBack(sid)); // 2.55.1: help to finish gave it back
+  if (blocked) fail(blocked);
   const dry = {
     ok: true,
     no: n,
@@ -82,6 +85,7 @@ export async function undoClosedPayment(sid, admin, society, { no, reason, reope
   notOwnBp(admin, f.p.bp, 'an undo of this payment');
   const lRef = ledger.ledgerRef(sid, ledger.undoEntryId(n, ledger.payRound(f.p)));
   const payLedgerRef = ledger.ledgerRef(sid, ledger.payEntryId(n, ledger.payRound(f.p)));
+  const given = await givenBack(sid); // 2.55.1 (undoBlock)
 
   const owes = await withMember(sid, f.p.bp, async (member, tx) => {
     const paidCalls = f.calls.filter((c) => (f.p.applied && (f.p.applied.paid || []).includes(c.id)));
@@ -101,6 +105,8 @@ export async function undoClosedPayment(sid, admin, society, { no, reason, reope
     });
     const u = rules.undoClosedPlan(member, p, liveCalls, society.levy, f.others, verifiedBefore);
     if (u.error) fail(u.error);
+    const blocked = undoBlock(n, [...((p.applied || {}).paid || []), ...(u.closed || []), ...(u.unpay || [])], given);
+    if (blocked) fail(blocked);
     const at = new Date();
 
     member.calls = u.calls;

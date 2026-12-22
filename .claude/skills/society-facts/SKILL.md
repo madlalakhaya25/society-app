@@ -55,10 +55,13 @@ Check the source when it matters: the app's code (`supabase/functions/api/lib/`)
 - **Help to finish** (2.55.0, the owner, 22 Dec 2026; a trial, not the boost pot): built but **off until members vote yes**; a super
   admin switches it on and writes down the vote. Never say it exists before that. After a contribution's collection ends with R1,500
   or more missing, a full admin may ask members for a small amount (what is missing shared by active members not on hold, rounded up
-  to R5, at most R30, at most R50 a month), once per death, for 7 days or until the family can receive R15,000. It is each member's
-  choice: never owed, never a hold, never a reason for support. Late contributions for that death are given back to the helpers as
-  money paid ahead, in proportion, **as far as late members pay**; after 90 days the rest is written off. Say "help the family reach
-  R15,000" and "given back as far as late members pay"; never "you will get it back", "guaranteed" or that a family will get R15,000.
+  to R5, at most R30, at most R50 in any 30 days since 2.55.1), once per death, for 7 days or until the family can receive R15,000. It
+  is each member's choice: never owed, never a hold, never a reason for support. Late contributions for that death go to the family
+  first, until it has R15,000 (while it can still be paid); once the family has R15,000 or has had its last payment, what late members
+  pay is given back to the helpers as money paid ahead, in proportion, **up to what each gave** (2.55.1; before, only money above
+  R15,000 was given back); after 90 days the rest is written off. Members read: "What late members pay goes to the family first. Once
+  the family has R15,000, or has had its last payment, what late members pay is given back to you, up to what you gave." Say "help
+  the family reach R15,000"; never "you will get it back", "guaranteed" or that a family will get R15,000.
   A family gets help to finish or help from the pot, never both.
 - **Bank confirmation letter** (2.20.0): optional when reporting a death (or added later on Your requests until the family is paid).
   It helps the admins pay the right account; a missing letter never stops a request (the admins phone the family instead).
@@ -90,7 +93,8 @@ Check the source when it matters: the app's code (`supabase/functions/api/lib/`)
     and merges. More needs two full admins and a written reason.
   - Members and admins see a "Supported from" date for each person. In member text say "supported from {date}", never "covered" or
     "insured".
-- Members can **pay ahead**; credit pays the next contributions automatically.
+- Members can **pay ahead**; credit pays the next contributions automatically, oldest first (since 2.55.1 also a contribution kept owing
+  from a closed one, so the hold can end).
 - Maximum **400** members.
 - Members get a short report **after every death**. Do not promise a money report every 3 months (not in place).
 - Members **cannot see money totals** in the app. Do not say "every rand is visible in the app".
