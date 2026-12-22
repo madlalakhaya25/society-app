@@ -2,7 +2,12 @@
 // Claude (the robot) and "view as member": what they may never do is refused before any action runs. Made-up data only.
 import test from 'node:test';
 import assert from 'node:assert';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { execFile } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { env } from '../../supabase/functions/api/lib/core.js';
 import { handle } from '../../supabase/functions/api/lib/app.js';
 import { asAdmin } from '../../supabase/functions/api/lib/adminauth.js';
@@ -292,4 +297,24 @@ test('view as member: a 30-minute token; every change is refused, reads go throu
   // An ordinary member session is not affected.
   const own = await signMemberToken({ role: 'member', sid: 'demo', bp: 'BP-0001' }, now);
   assert.strictEqual((await call('read', { path: 'societies/demo/members/BP-0001' }, { 'x-member-token': own })).status, 200);
+});
+
+test('2.55.2: the queue saves a bank letter as C-0003-letter.jpg; no other name is ever used for a file', async () => {
+  const files = [], root = mkdtempSync(join(tmpdir(), 'robot-queue-')), dir = join(root, 'queue');
+  const srv = createServer((req, res) => {
+    if (req.method === 'GET') { files.push(req.url); res.end('made-up file'); return; }
+    const f = (name) => ({ url: `http://127.0.0.1:${srv.address().port}/${name}`, ext: '.jpg' });
+    res.setHeader('Content-Type', 'application/json');
+    res.end(JSON.stringify({ result: { payments: [{ no: 'P-0101', proofs: [f('slip')] }, { no: 'P-0102-letter', proofs: [f('bad1')] }, { no: '../P-0103', proofs: [f('bad2')] }],
+      requests: [{ no: 'C-0003', certificate: f('cert') }], letters: [{ no: 'C-0003', letter: f('letter') }, { no: 'C-0004-x', letter: f('bad3') }], pairs: [] } }));
+  });
+  try {
+    await new Promise((ok) => srv.listen(0, '127.0.0.1', ok));
+    const env2 = { PATH: process.env.PATH, BP_API: `http://127.0.0.1:${srv.address().port}/api`, BP_SID: 'demo', BP_ROBOT_KEY: 'made-up-key' };
+    const out = await new Promise((ok, no) => execFile(process.execPath, [fileURLToPath(new URL('../../tools/money/robot.mjs', import.meta.url)), 'queue', dir], { env: env2 }, (e, stdout) => (e ? no(e) : ok(JSON.parse(stdout)))));
+    assert.deepStrictEqual(out.letters.map((l) => l.file), ['C-0003-letter.jpg', '']);
+    assert.deepStrictEqual([out.requests[0].file, out.payments.map((p) => p.files)], ['C-0003.jpg', [['P-0101.jpg'], [], []]]);
+    assert.deepStrictEqual(readdirSync(dir).sort(), ['C-0003-letter.jpg', 'C-0003.jpg', 'P-0101.jpg']);
+    assert.deepStrictEqual(files.sort(), ['/cert', '/letter', '/slip'], 'a name that does not fit is not even fetched');
+  } finally { srv.close(); rmSync(root, { recursive: true, force: true }); }
 });
