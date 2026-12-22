@@ -52,10 +52,10 @@ Nov 26, 2026 · @Khaya Madlala
 
 4.2 The money collected for each death is shared in this order:
 
-1. **The family.** The family receives **R15,000**. If less than R15,000 is collected, the family receives everything collected, topped up from the society fund if the fund can cover it.
+1. **The family.** The family receives **R15,000**. If less than R15,000 is collected, the family receives everything collected.
 2. **The society fund.** Everything left after the family's R15,000 goes into the society fund.
 
-4.3 **The society fund** pays for running the society between deaths, because deaths do not happen every month: admin support, the member app, airtime, bank charges and other logistics. It also tops up a family when not enough is collected, and always keeps at least R5,000 aside for that. Every payment from the fund is approved by an organiser, recorded, and shown in the money report.
+4.3 **The society fund** pays for running the society between deaths, because deaths do not happen every month: admin support, the member app, airtime, bank charges and other logistics. Every payment from the fund is approved by an organiser, recorded, and shown in the money report.
 
 4.4 The amounts in this section (R75 and R15,000) are changed only by a members' vote (section 8).
 
@@ -65,7 +65,7 @@ Nov 26, 2026 · @Khaya Madlala
 | --- | --- | --- | --- |
 | 300 | R22,500 | R15,000 | +R7,500 |
 | 200 | R15,000 | R15,000 | R0 |
-| 180 | R13,500 | R13,500 + R1,500 from the fund | −R1,500 |
+| 180 | R13,500 | R13,500 | R0 |
 
 ## 5. Who runs Busizwe Phuthuma
 
