@@ -97,7 +97,7 @@ test('stored times (store.js Timestamp, as the real store gives them) are read a
 test('asked by the super admin, approved by a different full admin: confirmed again with its own time and date, money applied now, hold void, a new ledger entry, the bank line tied', async () => {
   const asked = await adminRestorePayment(as(OWNER, { no: 'P-0102', reason: 'One R150 slip, both are real' }));
   assert.ok(asked.waiting && /^F-\d{4}$/.test(asked.no));
-  assert.match(asked.note, /Needs a second admin/);
+  assert.match(asked.note, /Needs your approval/);
   const fix = docs[`${S}/fixes/${asked.no}`];
   assert.deepStrictEqual([fix.kind, fix.bp], ['restorePayment', 'BP-0042']);
   assert.match(fix.summary, /^P-0102 BP-0042 R75, undone as a copy of P-0101: confirmed again from 6 Dec 09:12 · pays L-0002 · holds: current hold L-0002: void \(paid in time\) · proof: the bank line/);

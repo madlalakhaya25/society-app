@@ -8,7 +8,7 @@ import { dblList, loadThumbs, autoReadProofs, payCard, codeCard, creditCard, cel
 import { foldSummary, warnChip } from './payhist.js';
 import { robotPayDiffs } from './robotread.js';
 import { guardHtml, wireGuard, reloadSociety, sameHtml, onwardHtml, listedHtml, twiceHtml, certsNote } from './alerts.js';
-import { todoRows, waitingCount, nextList, TODO_ROWS, requestGroups, todoTab, partsOf, needsSecond, isOther, mainRows, otherRows } from './adminnav.js';
+import { todoRows, waitingCount, nextList, TODO_ROWS, requestGroups, todoTab, partsOf, needsSecond, isOther, mainRows, otherRows, waitingForOther } from './adminnav.js';
 import { db, collection, query, where, orderBy, limit, getDocs } from './backend.js';
 import { findView } from './members.js';
 import { copiesHtml, copiesWire } from './copies.js';
@@ -34,9 +34,9 @@ export async function todoView(tab, at) {
   S.copyRes = null; // the results of the last "Undo Claude's copies" press show only until the list is opened again
   if (!S.tab) { S.filter = ''; return rowsView(); } // as Home did, the first screen clears the Find filter
   const label = TODO_ROWS.find((r) => r[0] === S.tab)[1];
-  // 2.35.0: Needs a second admin and Confirm with one tap are Other tasks (in More): More lights up and Back goes there.
+  // 2.35.0: Confirm with one tap is in More: More lights up and Back goes there.
   if (isOther(S.tab)) S.navOn = 'othertasks';
-  view(`<section>${isOther(S.tab) ? back('othertasks', 'Other tasks') : back()}<h1>${esc(label)}</h1>
+  view(`<section>${isOther(S.tab) ? back('more', 'More') : back()}<h1>${esc(label)}</h1>
     <div id="thanksbox" aria-live="polite"></div><div id="todopre"></div><div id="todolist">${loading()}</div><div id="todopost"></div><div id="todonext"></div></section>`);
   S.cur = 'todo';
   const extras = ['doubles', 'requests', 'confirm', 'remind'].includes(S.tab);
@@ -73,7 +73,9 @@ function todayWords() {
  * change-waiting guard (never hidden), the money check (full admins), then one "Next thing to do" card for the first group with
  * something waiting (Payments to check first, the oldest payment first) with one big button that opens it. Under it, "Also
  * waiting": one short row for each other group with something in it, and one line for each open contribution ("R75 · L-0123 · 12
- * still owe", opening Remind today). Last, one "Other tasks (n)" row: Needs a second admin and Confirm with one tap (in More).
+ * still owe", opening Remind today). Last, one "Confirm with one tap (n)" row (also in More). 2.47.0: what waits for this admin's
+ * approval is one row above the card (or the card itself, when it is the first thing waiting); what they asked for themselves is
+ * one quiet row at the end.
  */
 async function rowsView() {
   view(`<section><h1>Hello, ${esc(first(S.me.name))}</h1><p class="muted lead0" id="todowait">${esc(todayWords())}</p><div id="todorows">${loading()}</div></section>`);
@@ -103,7 +105,7 @@ function callLines() {
 }
 // 2.32.0: the red labels say what they mean ("Support was on hold", "Names do not match"); the same counts as before.
 const pills = (r) => `${r.clash ? `<span class="pill">Support was on hold${r.clash > 1 ? ` (${r.clash})` : ''}</span> ` : ''}${r.hold ? `<span class="pill">Names do not match${r.hold > 1 ? ` (${r.hold})` : ''}</span> ` : ''}`;
-/** One row of work, opening its group (To do's "Also waiting", and Other tasks). A group with nothing waiting is drawn calm. */
+/** One row of work, opening its group (To do's "Also waiting"). A group with nothing waiting is drawn calm. */
 const rowHtml = (r) => `<button type="button" data-go="todo" data-tab="${r.key}"${r.n ? '' : ' class="is-zero"'}><span class="tic" aria-hidden="true"><svg class="i"><use href="#${ICON[r.key]}"/></svg></span><span class="tl">${esc(r.label)}${r.sub || r.hold || r.clash ? `<small>${pills(r)}${esc(r.sub || '')}</small>` : ''}</span><span class="badge">${r.n}</span></button>`;
 /**
  * 2.35.0: the oldest thing in the group the "Next thing to do" card opens, in one or two short lines, so the admin knows what
@@ -124,34 +126,24 @@ function paintRows() {
   const box = $('todorows'); if (!box) return;
   const rows = rowsNow(), main = mainRows(rows), next = nextList(rows), r0 = main.find((r) => r.key === next);
   const other = otherRows(rows), on = waitingCount(other);
+  const appr = main.find((r) => r.key === 'second'), asked = full() ? waitingForOther(S.todo, String(S.me.email || '').toLowerCase()) : 0;
+  const quiet = (tab, ic, label, sub) => `<button type="button" class="othert" data-go="todo" data-tab="${tab}"><span class="tic" aria-hidden="true"><svg class="i"><use href="#${ic}"/></svg></span><span class="tl">${esc(label)}<small>${esc(sub)}</small></span><svg class="i chev" aria-hidden="true"><use href="#i-chev"/></svg></button>`;
   const a = (S.extra && S.extra.alerts) || null;
   const pre = r0 ? nextPreview(r0.key) : '';
   const nextCard = r0 ? `<div class="card nextup"><p class="nxk">Next thing to do</p><h2>${esc(r0.label)}</h2><p class="muted nxn">${pills(r0)}${esc(nextCount(r0))}</p>
       ${pre ? `<p class="nxp">${pre}</p>` : r0.sub ? `<p class="muted nxs">${esc(r0.sub)}</p>` : ''}
       <button class="btn nxgo" type="button" data-go="todo" data-tab="${r0.key}">Start with the next one ›</button></div>`
     : `<div class="card alldone"><span class="adk">${icon('celebrate')}</span><div><b>All done for today</b><p class="muted" style="margin:4px 0 0">Nothing is waiting. Thank you, ${esc(first(S.me.name))}.</p></div></div>`;
-  const also = main.filter((r) => r.n && r !== r0).map(rowHtml).join('') + callLines();
+  const also = main.filter((r) => r.n && r !== r0 && r !== appr).map(rowHtml).join('') + callLines();
   box.innerHTML = `${guardHtml()}
     ${moneyLineHtml() ? `<div class="today tdtop">${moneyLineHtml()}</div>` : ''}
+    ${appr && appr.n && appr !== r0 ? `<div class="today tdtop">${rowHtml(appr)}</div>` : ''}
     ${nextCard}
     ${also ? `<h2 class="sec">Also waiting</h2><div class="today">${also}</div>` : ''}
-    ${on ? `<button type="button" class="othert" data-go="othertasks"><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-menu"/></svg></span><span class="tl">Other tasks (${on})<small>${esc(other.filter((r) => r.n).map((r) => r.label).join(', '))}. Also in More.</small></span><svg class="i chev" aria-hidden="true"><use href="#i-chev"/></svg></button>` : ''}
+    ${on ? quiet('confirm', 'i-search', `Confirm with one tap (${on})`, 'One admin is enough. Also in More.') : ''}
+    ${asked ? quiet('second', 'i-check', `Waiting for another admin (${asked})`, 'You asked for these. A different full admin decides.') : ''}
     ${full() ? certsNote(a) : ''}`;
   wireGuard(rowsView);
-}
-/**
- * Other tasks (2.35.0, reached from More and from the row at the end of To do): Needs a second admin and Confirm with one tap, a
- * row each with its count. Each opens its group as before; who may approve what is the same.
- */
-export async function otherTasksView() {
-  view(`<section>${back('more', 'More')}<h1>Other tasks</h1>
-    <p class="muted">Things a second full admin approves, and things one full admin confirms with one tap. Kept off To do so it stays short.</p><div id="otherrows">${loading()}</div></section>`);
-  S.cur = 'othertasks'; S.tab = '';
-  await Promise.all([loadTodo(), loadExtras()]).catch((e) => toast(e.message, 'err'));
-  const box = $('otherrows'); if (!box) return;
-  const rows = otherRows(rowsNow());
-  box.innerHTML = rows.length ? `<div class="today">${rows.map(rowHtml).join('')}</div>` : empty();
-  updateTitle();
 }
 /** A part's heading on a group's page (2.32.0), with its count; id part-… so an old link can open it. */
 const partHead = (key, label, n) => `<h2 class="sec" id="part-${key}">${esc(label)} <small>${n}</small></h2>`;
@@ -222,16 +214,19 @@ function paintCopies(post) {
   copiesWire(post);
 }
 /**
- * Needs a second admin (2.32.0, Second admin needed; 2.34.0, the owner's trim of 19 Dec 2026): only what still needs a different
+ * Needs your approval (2.32.0, Second admin needed; 2.34.0, the owner's trim of 19 Dec 2026): only what still needs a different
  * full admin: undoing a confirmed payment, paying a family more than banked, moving a bank line, the day a person was asked for,
  * the start of the waiting period (adminnav.js TWO_ADMIN_FIXES) and cellphone numbers. Each card says who asked. A fix's buttons use
- * its place in S.todo.fixes, so the cards keep it.
+ * its place in S.todo.fixes, so the cards keep it. 2.47.0: what this admin asked for is apart, under Waiting for another admin.
  */
 function secondHtml() {
-  const t = S.todo, fixes = (t.fixes || []).map((f, i) => [f, i]).filter(([f]) => needsSecond(f));
-  const parts = { fixes: fixes.map(([f, i]) => fixCard(f, i)), cells: (t.cells || []).map(cellCard) };
-  const html = partsOf('second').filter(([k]) => parts[k].length).map(([k, label]) => partHead(k, label, parts[k].length) + parts[k].join('')).join('');
-  return html || empty();
+  const t = S.todo, me = String(S.me.email || '').toLowerCase(), mine = (x) => String(x.askedByEmail || '').toLowerCase() === me;
+  const all = { fixes: (t.fixes || []).map((f, i) => [f, i]).filter(([f]) => needsSecond(f)), cells: (t.cells || []).map((c, i) => [c, i]) };
+  const card = { fixes: fixCard, cells: cellCard }, draw = (k, list) => list.map(([x, i]) => card[k](x, i)).join('');
+  const parts = partsOf('second');
+  const html = parts.map(([k, label]) => { const l = all[k].filter(([x]) => !mine(x)); return l.length ? partHead(k, label, l.length) + draw(k, l) : ''; }).join('');
+  const own = parts.map(([k]) => draw(k, all[k].filter(([x]) => mine(x)))).join(''), n = parts.reduce((s, [k]) => s + all[k].filter(([x]) => mine(x)).length, 0);
+  return (html || empty(own ? 'Nothing needs your approval.' : undefined)) + (own ? partHead('mine', 'Waiting for another admin', n) + own : '');
 }
 /**
  * Confirm with one tap (2.34.0): Claude's payer links (one full admin confirms each), then what was asked of a second admin before
@@ -304,9 +299,8 @@ function wireFolds(box) { box.querySelectorAll('details[data-fold]').forEach((d)
 function paintNext() {
   const box = $('todonext'); if (!box) return;
   const rows = rowsNow(), next = nextList(rows, S.tab), r = rows.find((x) => x.key === next);
-  // 2.35.0: in Other tasks, the next group of Other tasks, or back to that page.
   box.innerHTML = r ? `<button class="btn alt" type="button" data-go="todo" data-tab="${r.key}">Next: ${esc(r.label)} (${r.n}) ›</button>`
-    : isOther(S.tab) ? '<p class="muted">Nothing else is waiting.</p><button class="btn alt" type="button" data-go="othertasks">Back to Other tasks</button>'
+    : isOther(S.tab) ? '<p class="muted">Nothing else is waiting.</p><button class="btn alt" type="button" data-go="more">Back to More</button>'
       : `<p class="muted">Nothing else is waiting.</p><button class="btn alt" type="button" data-go="todo">Back to To do</button>`;
 }
 /**
@@ -531,7 +525,7 @@ function decideAppGroup(bp) {
 export const openCodes = () => S.todo.codes.filter((c) => !c.sent);
 /** Everything waiting on To do: the same sum as its rows (the To do button's number and the tab title). */
 export const todoCount = () => (S.me ? waitingCount(mainRows(rowsNow())) : 0);
-/** 2.35.0: everything waiting in Other tasks (Needs a second admin, Confirm with one tap), the number on the More button. */
+/** 2.35.0: everything waiting in Confirm with one tap, the number on the More button. */
 export const otherCount = () => (S.me ? waitingCount(otherRows(rowsNow())) : 0);
 export function updateTitle() { const n = todoCount(); document.title = (n ? `(${n}) ` : '') + (S.name || 'Admin') + ' · Admin'; paintNavBadge(); }
 /**

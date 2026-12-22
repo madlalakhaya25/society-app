@@ -411,7 +411,7 @@ export function rowWords(r) {
 }
 
 /**
- * One line for Needs a second admin and the log, in plain words with record numbers only: "Book R1,325.40 of money out in the
+ * One line for Needs your approval and the log, in plain words with record numbers only: "Book R1,325.40 of money out in the
  * ledger: 3 society costs (R1,100), bank charges for Nov 2026 and Dec 2026 (R175.40), 1 bank fee on a family's payment (C-0003, R50)".
  */
 export function summaryOf(plan) {

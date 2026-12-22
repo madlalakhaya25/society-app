@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // 2.37.0: "Restore a payment undone by mistake" (the owner's request of 19 December 2026). A super admin asks for it, with a reason,
-// on the member page (Super admin > Fix a payment); a different full admin approves it in More > Other tasks > Needs a second admin
+// on the member page (Super admin > Fix a payment); a different full admin approves it in To do > Needs your approval
 // (fixes.js kind restorePayment, the same steps as undoing a confirmed payment). Only a payment undone as a copy of another one
 // ("same money", undonePair) whose pair is still confirmed, once, and only when the bank line or the slip shows the money of both
 // (restore.js restoreProof). The payment is confirmed again with the time it reached the app and the paid date it had; its money is
@@ -83,7 +83,7 @@ function dryPlan(f, society, { ticked, reason }) {
   };
 }
 
-/** One line for Needs a second admin and the log: record numbers and amounts only, never a name. */
+/** One line for Needs your approval and the log: record numbers and amounts only, never a name. */
 function summaryOf(d) {
   const paid = d.paid.concat(d.byCredit || []).filter((x) => x !== 'REG');
   return `${d.no} ${d.bp} R${d.amount}, undone as a copy of ${d.pair}: confirmed again from ${rules.saShort(rules.whenMs(d.receivedAt), true)}`

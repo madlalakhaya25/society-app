@@ -73,7 +73,7 @@ for (const kind of TWO_ADMIN_FIXES) {
   test(`2.34.0: ${kind} still needs a second full admin; the admin who asked cannot approve it`, async () => {
     const r = await askFix(SID, ADMIN_B, { kind, data: { no: 'P-0101' }, key: 'P-0101', summary: 'P-0101', reason: 'Made-up reason', bp: 'BP-0042' });
     assert.deepStrictEqual([r.waiting, /^F-\d{4}$/.test(r.no)], [true, true]);
-    assert.match(r.note, /Needs a second admin/);
+    assert.match(r.note, /Needs your approval/);
     const f = docs[`${S}/fixes/${r.no}`];
     assert.strictEqual(approveBlock(f, ADMIN_B), 'You asked for this yourself. A different full admin must approve it.');
     assert.strictEqual(approveBlock(f, { email: C }), '', 'a different full admin may');
@@ -151,7 +151,7 @@ test('2.34.0: a one-admin fix already waiting from before is approved by any ful
   oldFix('F-0001', 'memberLeft', { bp: 'BP-0043', reason: 'Moved away, asked to leave' }, 'BP-0043', B, 'Admin B', { bp: 'BP-0043' });
   assert.strictEqual(approveBlock(docs[`${S}/fixes/F-0001`], ADMIN_B), '');
   // The one-admin button refuses while it waits, so it is never done twice.
-  await assert.rejects(adminMember(as(C, { op: 'left', bp: 'BP-0043', data: { reason: 'Moved away' } })), /already asked before and is waiting in More, Other tasks \(F-0001\)/);
+  await assert.rejects(adminMember(as(C, { op: 'left', bp: 'BP-0043', data: { reason: 'Moved away' } })), /already asked before and is waiting in More, Confirm with one tap \(F-0001\)/);
   const r = await adminFixDecide(as(B, { no: 'F-0001', decision: 'confirmed' }));
   assert.ok(r.done);
   assert.deepStrictEqual([docs[`${S}/members/BP-0043`].status, docs[`${S}/fixes/F-0001`].status], ['left', 'done']);
@@ -204,7 +204,7 @@ test('2.34.0: a paid date is corrected at once by the super admin, with a reason
   assert.deepStrictEqual(fixes(), []);
   // Not while one asked before 2.34.0 waits for the same payment.
   oldFix('F-0001', 'paidDate', { no: 'P-0101', paidOn: '2026-12-01', reason: 'Made-up' }, 'P-0101');
-  await assert.rejects(adminFixPaidDate(as(OWNER, { no: 'P-0101', paidOn: '2026-12-01', reason: 'Bank statement' })), /waiting in More, Other tasks \(F-0001\)/);
+  await assert.rejects(adminFixPaidDate(as(OWNER, { no: 'P-0101', paidOn: '2026-12-01', reason: 'Bank statement' })), /waiting in More, Confirm with one tap \(F-0001\)/);
 });
 
 test('2.34.0: To do no longer gets the warnings (Check these is gone); the member page still reads them', async () => {

@@ -54,9 +54,9 @@ export function median(list) {
  * The numbers for "This week" (the last 7 South African days, today included) and the admins' work over 7 and 30 days.
  *   payments: every payment   members: every member   calls: every contribution   flags: flags/{key} records   log: log lines
  *   'Took over a payment' (admin, at)   limit: what a family receives at most (R15,000)   now: ms
- * Returns { days: [{ day, n, amount }], moneyIn, moneyN, fullyActive, deaths: [{ id, collected, limit, short, equalShare, daysLeft, paidBy }], onHold,
+ * Returns { days: [{ day, n, amount }], moneyIn, moneyN, deaths: [{ id, collected, limit, short, daysLeft, paidBy }], onHold,
  *   newHolds, waiting: { n, oldestHours }, flags: { opened, closed }, reminders, admins: [{ name, d7, d30 }] } where d7 and d30 are
- *   { decided, medianMinutes, takeovers, reminders }. Equal shares assume every fully active member participates.
+ *   { decided, medianMinutes, takeovers, reminders }.
  */
 export function weekNumbers({ payments = [], members = [], calls = [], flags = [], log = [], limit = 15000, now = Date.now() } = {}) {
   const today = saDay(now), first = saDay(now - 6 * DAY);
@@ -75,12 +75,10 @@ export function weekNumbers({ payments = [], members = [], calls = [], flags = [
   // paid for it, by a payment or from credit, times the amount), and the days left to pay.
   const paidBy = {};
   for (const m of members) for (const [id, how] of Object.entries((m && m.calls) || {})) if (how) paidBy[id] = (paidBy[id] || 0) + 1;
-  const fullyActive = members.filter((m) => m && rules.fullyActive(m)).length;
   const deaths = calls.filter((c) => c && c.open).sort((a, b) => (a.id < b.id ? -1 : 1)).map((c) => {
     const collected = (paidBy[c.id] || 0) * Number(c.amount || 0), due = rules.callDue(c);
     const short = Math.max(0, Math.round((limit - collected) * 100) / 100);
-    const equalShare = fullyActive ? Math.ceil(Math.round(short * 100) / fullyActive) / 100 : null;
-    return { id: c.id, paidBy: paidBy[c.id] || 0, collected, limit, short, equalShare, daysLeft: due ? Math.max(0, Math.ceil((due - now) / DAY)) : null };
+    return { id: c.id, paidBy: paidBy[c.id] || 0, collected, limit, short, daysLeft: due ? Math.max(0, Math.ceil((due - now) / DAY)) : null };
   });
   // Holds: on hold now, and holds that began this week (the current ones and the ones that ended; never the app's own void ones).
   let onHold = 0, newHolds = 0;
@@ -123,7 +121,7 @@ export function weekNumbers({ payments = [], members = [], calls = [], flags = [
   const admins = [...names].sort().map((name) => ({ name, d7: pick(w7[name]), d30: pick(w30[name]) }));
   return {
     from: first, to: today, days, moneyIn: Math.round(days.reduce((t, d) => t + d.amount, 0) * 100) / 100, moneyN: days.reduce((t, d) => t + d.n, 0),
-    fullyActive, deaths, onHold, newHolds, waiting: { n: waitingList.length, oldestHours: oldest ? Math.floor((now - oldest) / 36e5) : null },
+    deaths, onHold, newHolds, waiting: { n: waitingList.length, oldestHours: oldest ? Math.floor((now - oldest) / 36e5) : null },
     flags: { opened: flagsOpened, closed: flagsClosed }, reminders, admins,
   };
 }

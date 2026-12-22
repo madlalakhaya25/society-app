@@ -3,7 +3,7 @@
 // every repair's own check (a dry run, nothing saved) and says in a line what each found; for every full admin it lists the fixes
 // waiting for a second admin and the failed nightly money checks, grouped by what an admin sees. It only reads. Each repair keeps its
 // own server call for Check and Send for approval (adminBankRepair, adminBookOut, adminUsedLineRepair, adminHoldChainRepair), with
-// its own rules; approving is adminFixDecide (fixes.js), as in Needs a second admin. Claude (the robot) cannot use it.
+// its own rules; approving is adminFixDecide (fixes.js), in To do > Needs your approval. Claude (the robot) cannot use it.
 import { onCall, db } from './core.js';
 import { asAdmin } from './adminauth.js';
 import { bankRepairDry } from './adminbankrepair.js';

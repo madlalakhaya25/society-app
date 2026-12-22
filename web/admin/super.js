@@ -201,7 +201,7 @@ function askRestore(d) {
       <p><b>Pays:</b> ${pays.length ? esc(pays.map(itemText).join(', ')) : 'nothing owed now'}${d.credit > 0 ? `. ${R(d.credit)} goes to credit (paid ahead)` : ''}. Credit after: ${R(d.creditNow)}.</p>
       <p><b>Holds:</b> ${d.holds.length ? d.holds.map((h) => esc(holdLine(h))).join('<br>') : 'no change'}</p>
       <p><b>Proof:</b> ${esc(d.proof.words)}</p>
-      <p class="muted">A different full admin approves it in More, Other tasks, Needs a second admin. Nothing changes until they do. A payment is restored only once.</p>
+      <p class="muted">A different full admin approves it in To do, Needs your approval. Nothing changes until they do. A payment is restored only once.</p>
       <button type="button" class="btn" id="ask-ok">Send for approval</button><button type="button" class="btn alt" id="ask-no">Cancel</button></div>`;
     document.body.appendChild(box);
     const done = (v) => { box.remove(); resolve(v); };
@@ -262,7 +262,7 @@ export function societyView() {
     <label for="wf-d">Start date</label><input id="wf-d" type="date" value="${esc(cur || SUGGESTED_START)}">
     ${cur ? '' : `<p class="muted">Suggested: ${esc(fmtDate(SUGGESTED_START))}, the day the rule was agreed. It is not saved until you tap Save.</p>`}
     <p class="muted">Saving checks the open support requests again. A death in the waiting period is marked on the request and it cannot be approved. Requests already approved, paid or closed are not changed.</p>
-    <p class="muted">A different full admin approves the change in More, Other tasks, Needs a second admin. Nothing changes until they do.</p>
+    <p class="muted">A different full admin approves the change in To do, Needs your approval. Nothing changes until they do.</p>
     <label for="wf-r">Why (kept in the log)</label><input id="wf-r" maxlength="200" placeholder="e.g. The date agreed at the meeting">
     <p class="msg err" id="wf-e" role="alert"></p><button class="btn" type="button" id="wf-go">Save</button>${cur ? '<button class="btn alt bad" type="button" id="wf-off">Switch off (nobody waits)</button>' : ''}</div>
     ${extraTimeHtml()}</section>`);

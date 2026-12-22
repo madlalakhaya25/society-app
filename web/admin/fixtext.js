@@ -112,18 +112,39 @@ export function hintRows(hints) {
   return { lines, months };
 }
 
-/** The top of the page: the last nightly money check in a line (pure). c: adminFixMoney's check ({ at, passed, failed } or null). */
-export function checkLine(c) {
-  if (!c) return 'The nightly money check has not run yet.';
-  const n = (c.passed || 0) + (c.failed || 0) + (c.unchecked || 0);
-  const un = c.unchecked ? `; ${c.unchecked} could not run` : '';
-  return c.failed ? `The nightly money check: ${c.passed} of ${n} checks passed; ${c.failed} found something${un}.` : `The nightly money check: ${c.passed} of ${n} checks passed${un}.`;
+/**
+ * 2.47.0: a nightly check that found something, as a row: [short title, what is wrong in one sentence, the button's words, the page
+ * it opens]. The steps (What to do) are nightcheck.js WHAT_TO_DO. The full title and the numbers it found are inside the row.
+ */
+export const CHECK_ROW = Object.freeze({
+  ledger: ['Ledger and records differ', 'The money ledger does not match a payment, a payment to a family, other money or a refund.', 'Open the money ledger', 'ledger'],
+  statement: ['Books and bank differ', 'The bank and the money ledger did not go up by the same amount over the last bank statement.', 'Open the bank statement check', 'reconcile'],
+  bank: ['Payments not seen in the bank', 'These payments were confirmed, but no bank line is linked to them.', 'Open the bank statement check', 'reconcile'],
+  robotLines: ['Bank lines Claude set aside', 'Claude marked these bank lines as dealt with. An admin should look at them.', 'Open the bank statement check', 'reconcile'],
+  credit: ['Credit does not add up', 'A member\'s money paid ahead is not the same as their credit history.', 'Find the member', 'find'],
+  calls: ['Paid, but no payment behind it', 'A contribution is marked paid with no confirmed payment or credit for it.', 'Find the member', 'find'],
+  fee: ['Joining fee with no payment', 'A joining fee is marked paid with no confirmed payment for it.', 'Find the member', 'find'],
+  collected: ['Contribution total is wrong', 'What a contribution collected is not the same as its confirmed payments.', 'Open Money', 'calls'],
+  twoOpen: ['Two contributions for one request', 'More than one contribution was opened for the same support request.', 'Open Money', 'calls'],
+});
+
+/**
+ * 2.47.0: the page as one short list, one line per problem, in the order of the GROUPS (pure): [{ key, kind ('tool' or 'check'),
+ * title, count, waiting, item }]. waiting: it was sent and waits for a different full admin. What waits is approved in To do >
+ * Needs your approval, not here.
+ */
+export function problemRows(o) {
+  return groupsOf(o).flatMap((g) => [
+    ...g.checks.map((c) => ({ key: `c-${c.id}`, kind: 'check', title: (CHECK_ROW[c.id] || [c.title])[0], count: c.count, waiting: false, item: c })),
+    ...g.tools.map((t) => ({ key: `t-${t.id}`, kind: 'tool', title: t.title, count: t.count, waiting: !!t.waiting, item: t })),
+  ]);
 }
+/** "3 things to fix", for the top of the page (pure). */
+export const toFix = (k) => (k ? plural(k, 'thing to fix', 'things to fix') : 'Nothing to fix now');
+/** How many checks are fine: the fixes with nothing to do and the nightly checks that passed (pure). */
+export const fineCount = (o) => ((o && o.clear) || []).length + Number((o && o.check && o.check.passed) || 0);
 
-/** What a fix waiting for a second admin is, in a line (pure). */
-export const waitingLine = (w) => [w.summary, w.reason ? `Why: ${w.reason}` : '', `Asked by ${w.askedBy || 'an admin'}`].filter(Boolean).join(' · ');
-
-/** The rows the page draws: the GROUPS that have something (a fix, a failed nightly check or a fix waiting), in order (pure). */
+/** The GROUPS that have something (a fix, a failed nightly check or a fix waiting), in order (pure). */
 export function groupsOf(o) {
   const x = o || {};
   return GROUPS.map(([id, title]) => ({ id, title,

@@ -206,7 +206,7 @@ as credit an admin added by hand (many were added as credit by hand before the p
    `node tools/money/robot.mjs repair-suggest rows.json`. Up to 50 a call; a row already sent is left as it is.
 3. Nothing changes. Tell the owner: "N bank line repairs are ready in More > Fix the money > Bank lines". A super admin taps
    Check there (each row OK, by hand with why, or gone), sends all OK rows for approval with one reason, and a **different** full
-   admin approves (in Fix the money, or More > Other tasks > Needs a second admin). If the records changed meanwhile, approving
+   admin approves (To do > Needs your approval). If the records changed meanwhile, approving
    changes nothing. You can never apply, approve, move, undo or drop a row.
 
 ## 6g. Money out not in the ledger: book it (robot key only, 2.41.0)

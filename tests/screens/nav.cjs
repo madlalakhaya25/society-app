@@ -87,8 +87,8 @@ const seen = (pg, sel) => pg.waitForSelector(sel, { timeout: 4000 }).then(() => 
     await go(a, 'todo', { tab: t }); await a.waitForTimeout(500);
     ok(await a.$('#app .back') !== null && await a.$('#todonext') !== null, `admin: the To do list ${t} has a Back button and the next-list button`);
   }
-  // 2.35.0: Other tasks (Needs a second admin and Confirm with one tap) is a page of its own, reached from More.
-  for (const v of ['quick', 'log', 'add', 'admins', 'ledger', 'thisweek', 'society', 'topay', 'payers', 'pin', 'popiastats', 'notice', 'fixmoney', 'reconcile', 'look', 'how', 'othertasks']) {
+  // 2.47.0: othertasks opens Confirm with one tap; Other tools is a page of its own (super admins).
+  for (const v of ['quick', 'log', 'add', 'admins', 'ledger', 'thisweek', 'society', 'topay', 'payers', 'pin', 'popiastats', 'notice', 'fixmoney', 'othertools', 'reconcile', 'look', 'how', 'othertasks']) {
     await go(a, v); await a.waitForTimeout(500);
     ok(await a.$('#app .back') !== null, `admin: ${v} page has a Back button`);
   }
@@ -112,13 +112,10 @@ const seen = (pg, sel) => pg.waitForSelector(sel, { timeout: 4000 }).then(() => 
   await go(a, 'todo'); await a.waitForTimeout(400);
   await a.click('#botnav [data-go="more"]'); ok(await seen(a, '#app h2.mg') && await seen(a, '#out'), 'admin: More opens from the bottom bar, in groups, with Sign out');
   await a.click('#app [data-go="pin"]'); await seen(a, '#pn-go'); await a.click('#app .back'); ok(await seen(a, '#app h2.mg'), 'admin: Back on a screen opened from More returns to More');
-  // 2.35.0: More > Other tasks; Back returns to More. A group opened from there goes back to Other tasks.
-  await a.click('#app [data-go="othertasks"]'); ok(await seen(a, '#otherrows'), 'admin: More opens Other tasks');
-  if (await a.$('#otherrows [data-tab="confirm"]')) {
-    await a.click('#otherrows [data-tab="confirm"]'); await seen(a, '#todolist');
-    await a.click('#app .back'); ok(await seen(a, '#otherrows'), 'admin: Back on Confirm with one tap returns to Other tasks');
-  }
-  await a.click('#app .back'); ok(await seen(a, '#app h2.mg'), 'admin: Back on Other tasks returns to More');
+  // 2.47.0: More > Confirm with one tap opens the list itself; Back returns to More. Needs your approval goes back to To do.
+  await a.click('#app [data-go="othertasks"]'); ok(await seen(a, '#todolist'), 'admin: More opens Confirm with one tap');
+  await a.click('#app .back'); ok(await seen(a, '#app h2.mg'), 'admin: Back on Confirm with one tap returns to More');
+  await go(a, 'todo', { tab: 'second' }); await seen(a, '#todolist'); await a.click('#app .back'); ok(await seen(a, '#todorows'), 'admin: Back on Needs your approval returns to To do');
   // The phone's Back button: To do, then Find, then Money; Back returns to Find, then to To do.
   await go(a, 'todo'); await seen(a, '#todorows');
   await a.click('#botnav [data-go="find"]'); await a.waitForSelector('#fq', { timeout: 4000 }).catch(() => {});

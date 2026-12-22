@@ -109,6 +109,17 @@ function todayLine(a) {
   if (t.newAdvance) parts.push(`${plural(t.newAdvance, 'contribution')} ${t.newAdvance === 1 ? 'was' : 'were'} paid ahead for later (${R(t.newAdvanceAmount)})`);
   return `<h2 class="sec">Today · ${esc(fmtDate(t.date))}</h2><div class="card"><p style="margin:0">${parts.join('; ')}.</p></div>`;
 }
+/**
+ * 2.47.0: Boost planning, with the open contributions (it was on This week): how far each is from what a family can receive, and an
+ * equal share if every active member not on hold gave extra (lib/advance.js boostPlan). Only an estimate: nothing is asked.
+ */
+function boostCard(b) {
+  const short = b && (b.open || []).filter((c) => c.short > 0);
+  if (!short || !short.length) return '';
+  return `<details class="card fold" id="boost"><summary><h2>Boost planning</h2></summary>
+      <p class="muted">What is short of ${R(b.limit)}, shared equally by the ${plural(b.asked, 'active member')} who ${b.asked === 1 ? 'is' : 'are'} not on hold. An estimate for admins only: members have not been asked for anything.</p>
+      ${short.map((c) => `<div class="urow"><span><b>${esc(c.id)}</b><br><span class="muted">${R(c.short)} short</span></span><span>${c.share == null ? 'Nobody to ask' : `${R(c.share)} each`}</span></div>`).join('')}</details>`;
+}
 const tile = (go, icon, label, n) => `<button type="button" class="tile" data-go="${go}"><span class="tic" aria-hidden="true"><svg class="i"><use href="#${icon}"/></svg></span>${esc(label)}${n ? ` <span class="badge">${n}</span>` : ''}</button>`;
 /** Money: one place for the money jobs. */
 export async function callsView() {
@@ -137,6 +148,7 @@ export async function callsView() {
     <div class="today fin"><button type="button" data-go="topay"><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-candle"/></svg></span><span class="tl">Families to pay<small>${toPay ? 'Approved support: fill in, approve, pay, add the proof' : 'No family is waiting to be paid'}</small></span>${toPay ? `<span class="badge">${toPay}</span>` : ''}</button></div>
     <h2 class="sec">Contributions open now</h2>
     ${open.length ? open.map(card).join('') : `<p class="muted">No contribution is open now. One opens when a support request is approved.</p>`}
+    ${adv ? boostCard(adv.boost) : ''}
     <h2 class="sec fin">Money work</h2><div class="grid one fin">
       ${tile('quick', 'i-receipt', 'Record a payment')}
       ${tile('ledger', 'i-chart', 'Money ledger')}

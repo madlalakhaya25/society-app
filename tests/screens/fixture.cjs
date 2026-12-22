@@ -44,6 +44,9 @@ Object.assign(docs[`${P}/payments/P-0454`], { proofRead: { amounts: [65], dates:
 Object.assign(docs[`${P}/payments/P-0453`], { plan: { paid: ['L-0007'], took: { 'L-0007': 75 }, credit: 0, roundup: 0, short: {} }, source: 'cash', recordedByName: 'Admin Two' });
 for (let i = 0; i < 12; i++) pay('P-0' + (400 + i), 'BP-0' + (101 + (i % 10)), 'Member', ['REG'], 65, 'confirmed', '', 'EFT / app', `2026-11-${String(10 + i).padStart(2, '0')}T09:00Z`);
 put(`${P}/creditChanges/K-0001`, { no: 'K-0001', bp: 'BP-0104', member: 'Jabu Nkosi', amount: 65, reason: 'Paid R130 for the R65 registration', ref: 'P-0403', status: 'to-check', recordedBy: 'Admin Two', recordedByEmail: 'two@example.com', at: D('2026-12-01T08:30Z') });
+// 2.47.0: Needs your approval: one fix another admin asked for, and one the signed-in admin asked for (Waiting for another admin).
+put(`${P}/fixes/F-0012`, { no: 'F-0012', kind: 'bookOut', label: 'Money out from the bank statement, booked in the ledger', summary: "Book R50 of money out in the ledger: 1 bank fee on a family's payment (C-0003, R50)", reason: 'Bank statement 3 Nov to 20 Dec', status: 'to-check', askedBy: 'Admin Two', askedByEmail: 'two@example.com', at: D('2026-11-25T07:00Z') });
+put(`${P}/fixes/F-0014`, { no: 'F-0014', kind: 'undoPayment', label: 'Undo a confirmed payment', summary: 'Undo P-0402 (R65)', reason: 'Recorded for the wrong member', status: 'to-check', askedBy: 'Owner', askedByEmail: 'owner@example.com', at: D('2026-11-25T07:30Z') });
 put(`${P}/codeRequests/BP-0103`, { bp: 'BP-0103', member: 'Lindiwe Zulu', status: 'waiting', at: D('2026-11-25T08:30Z') });
 put(`${P}/approvals/a1`, { id: 'a1', bp: 'BP-0102', member: 'Sipho Dlamini', kind: 'add', person: { name: 'Ayanda Dlamini', relationship: 'Child', role: 'dependent' }, status: 'waiting', keyedBy: 'Helper', keyedByEmail: 'helper@example.com', at: D('2026-11-25T08:30Z') });
 put(`${P}/approvals/a1b`, { id: 'a1b', bp: 'BP-0102', member: 'Sipho Dlamini', kind: 'add', person: { name: 'Lwazi Dlamini', relationship: 'Child', role: 'dependent' }, status: 'waiting', keyedBy: 'Helper', keyedByEmail: 'helper@example.com', at: D('2026-11-25T08:30Z') });
@@ -161,7 +164,7 @@ const actions = {
     }
     return { ok: true };
   },
-  adminAdvanceFigures: { levy: 75,
+  adminAdvanceFigures: { levy: 75, boost: { asked: 300, limit: 15000, open: [{ id: 'L-0007', collected: 600, short: 14400, share: 48 }] },
     pot: { receivedMember: 450, receivedAdmin: 105, removed: 75, used: 150, left: 255, leftReturn: 75, whole: 3, rest: 30, holders: 3, returning: 1, balanced: true, expected: 330, creditAll: 330 },
     holders: [{ bp: 'BP-0105', name: 'Nandi Khumalo', credit: 150, whole: 2, rest: 0 }, { bp: 'BP-0101', name: 'Thandi Mokoena', credit: 75, whole: 1, rest: 0 }, { bp: 'BP-0103', name: 'Lindiwe Zulu', credit: 30, whole: 0, rest: 30 }],
     returning: [{ bp: 'BP-0108', name: 'Ayanda Ndlovu', credit: 75 }],
@@ -196,9 +199,9 @@ const actions = {
   adminUndoPayment: (d) => (d.dryRun ? { ok: true, no: d.no, bp: 'BP-0103', amount: 75, took: 75, credit: 0, owes: ['L-0007'] } : { ok: true, owes: ['L-0007'] }),
   adminWeekly: { text: '*Busizwe Phuthuma admin summary · 25 Nov 2026*\n\nActive members: 335 of 400\nJoined in the last 7 days: 4\nInvites not sent yet: 12\nFamily lists not registered: 40\nRegistration fee paid: 300 of 335\nFamily changes waiting: 3\nSupport requests being worked on: 1\n\nMembers who signed in this week: 30\nSign-in success this week: 77%\nPayments sent by members themselves: 13%\nItems still waiting: 7\n\nPayments to check: 3\nSupport on hold (contribution not paid): 12' },
   // 2.32.0: This week (lib/week.js adminThisWeek), made-up admin-only aggregates and names.
-  adminThisWeek: { from: '2026-11-19', to: '2026-11-25', moneyIn: 1275, moneyN: 15, fullyActive: 300,
+  adminThisWeek: { from: '2026-11-19', to: '2026-11-25', moneyIn: 1275, moneyN: 15,
     days: ['2026-11-19', '2026-11-20', '2026-11-21', '2026-11-22', '2026-11-23', '2026-11-24', '2026-11-25'].map((day, i) => ({ day, n: i % 3, amount: (i % 3) * 75 + (i === 6 ? 600 : 0) })),
-    deaths: [{ id: 'L-0007', collected: 600, limit: 15000, paidBy: 8, short: 14400, equalShare: 48, daysLeft: 1 }], onHold: 12, newHolds: 2, waiting: { n: 3, oldestHours: 30 }, flags: { opened: 1, closed: 2 }, reminders: 9,
+    deaths: [{ id: 'L-0007', collected: 600, limit: 15000, paidBy: 8, short: 14400, daysLeft: 1 }], onHold: 12, newHolds: 2, waiting: { n: 3, oldestHours: 30 }, flags: { opened: 1, closed: 2 }, reminders: 9,
     admins: [{ name: 'Owner', d7: { decided: 9, medianMinutes: 42, takeovers: 0, reminders: 4 }, d30: { decided: 31, medianMinutes: 55, takeovers: 1, reminders: 12 } }, { name: 'Admin Two', d7: { decided: 6, medianMinutes: 130, takeovers: 1, reminders: 5 }, d30: { decided: 20, medianMinutes: 95, takeovers: 2, reminders: 9 } }],
     text: '*This week (19 to 25 Nov)*\n15 payments confirmed this week.\nOpen contributions: 1.\nL-0007: 1 day left to pay\nOn hold: 12 (2 new)\nPayments waiting: 3' },
   // 2.39.0: a payment's fold-out (lib/adminhistory.js): the warning counts, and one payment's history (made-up numbers only).

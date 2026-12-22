@@ -111,14 +111,17 @@ function audit() {
   // 2.10.0: signing in lands on To do (the rows); Home is gone. reg, nofam and paused are Find filters, report is the ledger
   // "By month", deposits are under the bank statement check: the old names still open those places.
   await a.goto(`${BASE}/admin/index.html`); await a.waitForTimeout(1200); await shot(a, 'a-todo');
-  // 2.35.0: To do is the money line, one "Next thing to do" card with one button, "Also waiting", and one Other tasks row (Needs a
-  // second admin and Confirm with one tap, also in More).
+  // 2.35.0: To do is the money line, one "Next thing to do" card with one button and "Also waiting". 2.47.0: Needs your approval is
+  // one row above the card, and Confirm with one tap and what this admin asked for are quiet rows at the end.
   const td = await a.evaluate(() => ({ next: document.querySelectorAll('#todorows .nextup .nxgo, #todorows .alldone').length, also: [...document.querySelectorAll('#todorows h2.sec')].map((h) => h.textContent).join('|'),
-    other: (document.querySelector('#todorows .othert') || {}).textContent || '', inTodo: [...document.querySelectorAll('#todorows [data-tab]')].map((b) => b.dataset.tab).filter((k) => k === 'second' || k === 'confirm') }));
-  if (td.next !== 1 || (td.other && !/^Other tasks \(\d+\)/.test(td.other.trim())) || td.inTodo.length) { payBad = true; console.log('TO DO (2.35.0): expected one next card, Other tasks as one row (when something waits) and no Needs a second admin or Confirm with one tap rows; got ' + JSON.stringify(td)); }
-  else console.log('ok: To do: one next card, ' + (td.also || 'nothing else waiting') + ', ' + (td.other.trim() || 'no Other tasks'));
+    appr: document.querySelectorAll('#todorows .tdtop [data-tab="second"]').length, quiet: [...document.querySelectorAll('#todorows .othert')].map((b) => b.dataset.tab).join('|') }));
+  if (td.next !== 1 || td.appr !== 1 || !/second/.test(td.quiet)) { payBad = true; console.log('TO DO (2.47.0): expected one next card, Needs your approval as one row above it, and Waiting for another admin at the end; got ' + JSON.stringify(td)); }
+  else console.log('ok: To do: ' + JSON.stringify(td));
+  await go(a, 'todo', { tab: 'second' }); await a.waitForTimeout(500); await shot(a, 'a-approval');
+  const ap = await a.evaluate(() => ({ approve: document.querySelectorAll('#todolist [data-fix][data-ok="1"]').length, mine: !!document.getElementById('part-mine') }));
+  if (ap.approve !== 1 || !ap.mine) { payBad = true; console.log('NEEDS YOUR APPROVAL (2.47.0): expected one fix to approve and my own under Waiting for another admin; got ' + JSON.stringify(ap)); }
   // 2.32.0: thisweek (with Insights), society (Society settings) and topay (Families to pay, in Money) are new screens.
-  for (const v of ['find', 'reg', 'nofam', 'paused', 'calls', 'topay', 'quick', 'report', 'log', 'add', 'admins', 'deposits', 'ledger', 'thisweek', 'society', 'pin', 'popiastats', 'notice', 'fixmoney', 'reconcile', 'look', 'how', 'more', 'othertasks']) {
+  for (const v of ['find', 'reg', 'nofam', 'paused', 'calls', 'topay', 'quick', 'report', 'log', 'add', 'admins', 'deposits', 'ledger', 'thisweek', 'society', 'pin', 'popiastats', 'notice', 'fixmoney', 'othertools', 'reconcile', 'look', 'how', 'more', 'othertasks']) {
     await go(a, v); await a.waitForTimeout(700); await shot(a, 'a-' + v);
   }
   // 2.32.0: This week, the owner's "More numbers" fold (was Insights) with the problems list open.
@@ -128,14 +131,14 @@ function audit() {
   await a.evaluate(() => { const d = document.getElementById('wk-more'); if (d) d.open = true; }); await a.waitForSelector('#ins-prob', { timeout: 5000 }).catch(() => {});
   await a.evaluate(() => { const d = document.getElementById('ins-prob'); if (d) d.open = true; }); await shot(a, 'a-thisweek-more');
   if (!(await a.$('#wk-mn .ring-row'))) { payBad = true; console.log('THIS WEEK (2.32.0): More numbers did not load'); }
-  // Fix the money (2.41.0, was Repair tools; the old name opens it): the groups with something to fix, and the Other tools fold
-  // (Credit history) open; Past holds and Payer register backfill are gone (2.32.0).
-  await go(a, 'tools'); await a.waitForTimeout(700); await a.evaluate(() => { const d = document.getElementById('t-adv'); if (d) d.open = true; }); await shot(a, 'a-fixmoney-other');
-  if ((await a.$('#t-hc')) || (await a.$('#t-pyc')) || !(await a.$('#t-cc'))) { payBad = true; console.log('FIX THE MONEY (2.41.0): expected Credit history under Other tools and no Past holds or Payer register buttons'); }
-  const fmx = await a.evaluate(() => ({ groups: [...document.querySelectorAll('#fm h2.sec')].map((h) => h.textContent), checks: document.querySelectorAll('#fm [data-fmcheck]').length, waiting: document.querySelectorAll('#fm [data-fmok]').length }));
-  if (!fmx.groups.length || !fmx.checks || !fmx.waiting) { payBad = true; console.log('FIX THE MONEY (2.41.0): expected groups, a Check button and a fix waiting; got ' + JSON.stringify(fmx)); }
-  else console.log('ok: Fix the money: ' + fmx.groups.join(', '));
-  await a.click('#fm [data-fmcheck="moneyOut"]').catch(() => {}); await a.waitForTimeout(500); await shot(a, 'a-fixmoney-moneyout');
+  // Fix the money (2.41.0, was Repair tools; the old name opens it). 2.47.0: one line per problem, opened with a tap; approving is in
+  // To do only, and the tools used once in a while are on Other tools.
+  await go(a, 'tools'); await a.waitForTimeout(700);
+  const fmx = await a.evaluate(() => ({ rows: document.querySelectorAll('#fm details.fmrow').length, open: document.querySelectorAll('#fm details.fmrow[open]').length, waiting: document.querySelectorAll('#fm [data-go="todo"][data-tab="second"]').length, approve: document.querySelectorAll('#fm [data-fmok]').length }));
+  if (!fmx.rows || fmx.open || fmx.waiting !== 1 || fmx.approve) { payBad = true; console.log('FIX THE MONEY (2.47.0): expected closed lines and one row to To do for what waits; got ' + JSON.stringify(fmx)); }
+  else console.log('ok: Fix the money: ' + fmx.rows + ' lines');
+  await a.click('#fm [data-fmrow="c-statement"] summary').catch(() => {}); await a.waitForTimeout(200); await shot(a, 'a-fixmoney-check');
+  await a.click('#fm [data-fmrow="t-moneyOut"] summary').catch(() => {}); await a.click('#fm [data-fmcheck="moneyOut"]').catch(() => {}); await a.waitForTimeout(500); await shot(a, 'a-fixmoney-moneyout');
   if (!(await a.$('#fmr-moneyOut #fms-moneyOut'))) { payBad = true; console.log('FIX THE MONEY (2.41.0): Check on Money out did not show the list and Send for approval'); }
   // Record a payment: search, pick a member, the form appears.
   await go(a, 'quick'); await a.waitForTimeout(500); await a.fill('#qk-q', '101'); await a.waitForTimeout(200);

@@ -298,8 +298,14 @@ test('each fix\'s line, and the page: only what has something to fix; the rest i
   assert.deepStrictEqual(o.clear, ['Bank lines on the wrong payment']);
   assert.deepStrictEqual(o.waiting.map((w) => [w.no, w.group, w.mine]), [['F-0002', 'credit', true]], 'only the money fixes, and mine is mine');
   assert.deepStrictEqual(site.groupsOf(o).map((g) => g.id), ['credit', 'holds', 'out']);
-  assert.strictEqual(site.checkLine(o.check), 'The nightly money check: 8 of 9 checks passed; 1 found something.');
-  assert.strictEqual(site.checkLine(null), 'The nightly money check has not run yet.');
+  // 2.47.0: the page is one line per problem: the credit fix, the hold fix that could not be checked, then money out; what was sent waits in To do.
+  assert.deepStrictEqual(site.problemRows(o).map((r) => [r.key, r.title, r.count, r.waiting]), [['t-usedLine', 'Credit used, but no "Used for" line', 1, false],
+    ['t-holdChain', 'Support holds after a restore', 0, false], ['c-statement', 'Books and bank differ', 1, false], ['t-moneyOut', 'Money out not in the ledger', 0, false]]);
+  assert.strictEqual(site.problemRows({ tools: [{ id: 'bankLines', group: 'bank', title: 'x', count: 1, waiting: 'F-0003' }] })[0].waiting, true);
+  assert.deepStrictEqual([0, 1, 3].map(site.toFix), ['Nothing to fix now', '1 thing to fix', '3 things to fix']);
+  assert.strictEqual(site.fineCount(o), 9, '8 nightly checks passed and 1 fix with nothing to do');
+  // Every nightly check has its row: a short title, one sentence, and a button to a page.
+  for (const c of CHECKS) assert.ok(site.CHECK_ROW[c.id] && site.CHECK_ROW[c.id].length === 4 && site.CHECK_ROW[c.id][0].length <= 34, c.id);
 });
 
 test('the shared check list: every fix in the same shape, with Drop only where a suggestion can be dropped; the money-out hints', () => {

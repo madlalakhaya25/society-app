@@ -110,3 +110,20 @@ export function advanceFigures({ members, calls, payments, levy, today, society 
     today: { date: today, paidDirect: direct.size, paidDirectAmount: r2(directAmount), fromAdvance: usedToday.n, fromAdvanceAmount: usedToday.amount, newAdvance: advance.n, newAdvanceAmount: r2(advance.amount), contributed: direct.size + usedToday.n },
   };
 }
+
+/**
+ * 2.47.0, Boost planning (on Money; it was on This week, where it also counted members on hold): what each open contribution is
+ * short of what a family can receive, and an equal share each if every active member who is not on hold gave a little extra. An
+ * estimate for the admins only: nothing is asked and nothing is recorded. Collected is counted as the payout counts it (members
+ * marked paid, by a payment or from credit, times the amount).
+ * Returns { asked (active, joining fee paid, not on hold), limit, open: [{ id, collected, short, share (rands and cents, up; null with nobody to ask) }] }.
+ */
+export function boostPlan({ members = [], calls = [], society = {} } = {}) {
+  const limit = Number(society.payout || 15000);
+  const asked = members.filter((m) => m && m.status === 'active' && !m.onHold && (!rules.feeInUse(society) || rules.regPaid(m))).length;
+  const open = calls.filter((c) => c && c.open).sort((a, b) => (a.id < b.id ? -1 : 1)).map((c) => {
+    const collected = r2(members.filter((m) => m && (m.calls || {})[c.id]).length * Number(c.amount || 0)), short = Math.max(0, r2(limit - collected));
+    return { id: c.id, collected, short, share: asked ? Math.ceil(Math.round(short * 100) / asked) / 100 : null };
+  });
+  return { asked, limit, open };
+}

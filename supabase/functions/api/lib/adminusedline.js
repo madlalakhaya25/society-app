@@ -1,8 +1,8 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // 2.38.0, a one-time repair in More > Repair tools (the owner, 20 December 2026): "Credit used for a contribution, missing from the
 // history" (the rules are in usedline.js). A super admin checks first (a dry run: who would be fixed, the contribution and the
-// amount, and who is not fixed and why), then asks for it with a reason; a different full admin approves it in More > Other tasks >
-// Needs a second admin (fixes.js kind usedLine, the same steps as restoring a payment). Only then is one "Used for L-…" line added to
+// amount, and who is not fixed and why), then asks for it with a reason; a different full admin approves it in To do >
+// Needs your approval (fixes.js kind usedLine, the same steps as restoring a payment). Only then is one "Used for L-…" line added to
 // each member's credit history, in that member's transaction, with everything checked again. member.credit, member.calls, payments
 // and the money ledger are never changed. One log line per member and one summary line. Run again, it finds nothing to fix.
 // Claude (the robot) can do none of it.

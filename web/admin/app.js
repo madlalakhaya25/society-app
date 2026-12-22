@@ -11,7 +11,7 @@ import { esc, R } from './format.js';
 import { S, $, sp, full, superAdmin } from './state.js';
 import { societyView } from './super.js';
 import { view, busy, run, loadTodo, toast, samsungNet, chromeLink } from './shell.js';
-import { todoView, toPayView, otherTasksView, otherCount, reopenRequests, phoneClaim, selPay, decidePay, decideApp, doUndo, flushUndo, updateTitle } from './todo.js';
+import { todoView, toPayView, otherCount, reopenRequests, phoneClaim, selPay, decidePay, decideApp, doUndo, flushUndo, updateTitle } from './todo.js';
 import { copiesGo, copyDismiss } from './copies.js';
 import { moneyCheckView } from './nightcheck.js';
 import { openFile, decideCredit, decideCell, decideFix, sendCode, dismissCode, zoomToggle, closeLightbox, dblUndo, dblReject, dblKeep, dblProof, takeOver, superConfirm, payoutAct, readProofFor, askSure, fileForUpload, nameHoldAct, phonedDone, phoneCall, familyWa, openReplace, replaceCert, robotAsk, loadHist } from './todoitems.js';
@@ -23,7 +23,7 @@ import { notSamePerson, notDuplicate, removeListed, mergeTwice } from './alerts.
 import { moved } from './adminnav.js';
 import { weekView } from './week.js';
 import { payersView } from './payers.js';
-import { fixMoneyView } from './fixmoney.js';
+import { fixMoneyView, otherToolsView } from './fixmoney.js';
 import { helpCellView, lookView, deathNoticeView, progressView, thanksView, closeCallView } from './pictures.js';
 
 // Bigger writing, if this phone chose it (More, Colours and writing; 2.14.0, as on the member site).
@@ -122,14 +122,15 @@ function start() { S.navOn = 'todo'; trackView(S.sid, 'a', 'todo'); return todoV
  * the Money ledger ("By month") and Bank deposits under the bank statement check in Money.
  * 2.32.0: This week (the summary, the admins' work and, for the owner, More numbers: was Insights) and Society settings (the
  * waiting period and extra time) are in Super admin; Payers is in To do > Confirm with one tap (2.34.0) and on each member's page.
- * 2.35.0: Other tasks (Needs a second admin and Confirm with one tap, off To do) first, with its count.
+ * 2.35.0: Confirm with one tap (off To do) first, with its count. 2.47.0: Needs your approval is on To do; the tools used once in
+ * a while (they were at the end of Fix the money) are in Super admin.
  */
 const MORE = [
-  ['Tasks', [['othertasks', 'Other tasks', 'fin'], ['fixmoney', 'Fix the money', 'fin']]], // 2.41.0: Fix the money (was Repair tools, in Super admin)
+  ['Tasks', [['othertasks', 'Confirm with one tap', 'fin'], ['fixmoney', 'Fix the money', 'fin']]], // 2.41.0: Fix the money (was Repair tools, in Super admin)
   ['Help and records', [['how', 'How-to videos', 'all'], ['log', 'Activity log', 'all']]],
   ['My settings', [['pin', 'Change my PIN', 'all'], ['look', 'Colours and writing', 'all']]],
   ['For members', [['notice', 'Member notice', 'all'], ['helpcell', 'Help number', 'fin']]],
-  ['Super admin', [['admins', 'Admins and PINs', 'owner'], ['popiastats', 'Privacy and rules', 'owner'], ['society', 'Society settings', 'super'], ['thisweek', 'This week', 'fin']]],
+  ['Super admin', [['admins', 'Admins and PINs', 'owner'], ['popiastats', 'Privacy and rules', 'owner'], ['society', 'Society settings', 'super'], ['othertools', 'Other tools', 'super'], ['thisweek', 'This week', 'fin']]],
 ];
 const mayOpen = (who) => who === 'all' || (who === 'fin' && full()) || (who === 'owner' && S.me.owner) || (who === 'super' && superAdmin());
 export function moreView() {
@@ -166,7 +167,6 @@ function navTo(name, tabIn) {
     const to = moved(name, { owner: !!S.me.owner, full: full(), super: superAdmin() }), v = to.v, tab = 'tab' in to ? to.tab : tabIn;
     S.navOn = v; trackView(S.sid, 'a', v);
     if (v === 'todo') return todoView(tab, to.at);
-    if (v === 'othertasks') return otherTasksView(); // 2.35.0: Needs a second admin and Confirm with one tap, from More
     if (v === 'topay') return toPayView(); // 2.32.0: Families to pay, at the top of Money
     if (v === 'find') { if (to.filter) S.filter = to.filter; return findView(''); }
     if (v === 'calls') return callsView();
@@ -175,6 +175,7 @@ function navTo(name, tabIn) {
     if (v === 'add') return addView();
     if (v === 'admins') return adminsView();
     if (v === 'fixmoney') return fixMoneyView(); // 2.41.0 (was Repair tools, 'tools': adminnav.js moved opens this)
+    if (v === 'othertools') return otherToolsView(); // 2.47.0
     if (v === 'ledger') return ledgerView(undefined, to.mode);
     if (v === 'reconcile') return reconcileView(to.at);
     if (v === 'switchsoc') { const o = S.societies.find((x) => x.sid !== S.sid); if (o) { try { sessionStorage.setItem('sid', o.sid); } catch (e) { /* ignore */ } location.reload(); } return; }

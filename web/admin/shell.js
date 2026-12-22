@@ -26,7 +26,7 @@ export async function run(name, data, text) {
   finally { if (text !== false) busy(false); }
 }
 /**
- * 2.31.0: risky fixes are only asked here; a different full admin approves them in To do, Needs a second admin. 2.34.0: only
+ * 2.31.0: risky fixes are only asked here; a different full admin approves them in To do, Needs your approval. 2.34.0: only
  * undoing a payment, paying more than banked, a bank line, the waiting period and the day asked. True (and the note shown) when the answer
  * says it is waiting, so the caller does not say it was done.
  */
@@ -67,9 +67,9 @@ export function paintNavBadge() {
   // 2.32.0: the families to pay (approved support requests) are counted on the Money button, not in To do (full admins see it).
   const m = $('nb-calls'), p = full() ? toPayCount(S.todo) : 0;
   if (m) { m.textContent = p; m.classList.toggle('zero', !p); m.setAttribute('aria-label', p ? `${p} ${p === 1 ? 'family' : 'families'} to pay` : 'no family to pay'); }
-  // 2.35.0: Other tasks (Needs a second admin, Confirm with one tap) are counted on the More button, not in To do (full admins).
+  // 2.35.0: Confirm with one tap is counted on the More button, not in To do (full admins).
   const o = $('nb-more'), k = full() ? otherCount() : 0;
-  if (o) { o.textContent = k > 99 ? '99+' : k; o.classList.toggle('zero', !k); o.setAttribute('aria-label', k ? `${k} other ${k === 1 ? 'task' : 'tasks'} waiting` : 'no other tasks waiting'); }
+  if (o) { o.textContent = k > 99 ? '99+' : k; o.classList.toggle('zero', !k); o.setAttribute('aria-label', k ? `${k} to confirm with one tap` : 'nothing to confirm'); }
 }
 export function twoStep(b, fn) {
   if (b.dataset.armed) { delete b.dataset.armed; fn(b); return; }
