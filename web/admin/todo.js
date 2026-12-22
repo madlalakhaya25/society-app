@@ -83,7 +83,7 @@ async function rowsView() {
   view(`<section><h1>Hello, ${esc(first(S.me.name))}</h1><p class="muted lead0" id="todowait">${esc(todayWords())}</p><div id="todorows">${loading()}</div></section>`);
   S.cur = 'todo';
   busy(true);
-  try { await Promise.all([loadTodo(), loadExtras(), reloadSociety(), loadMoneyCheck(), loadOpenCalls()]); } catch (e) { toast(e.message, 'err'); } finally { busy(false); }
+  try { await Promise.all([loadTodo(true), loadExtras(), reloadSociety(), loadMoneyCheck(), loadOpenCalls()]); } catch (e) { toast(e.message, 'err'); } finally { busy(false); }
   paintRows();
 }
 /**

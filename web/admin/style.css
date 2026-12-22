@@ -602,3 +602,5 @@ details.case[open] .chead{-webkit-line-clamp:unset}
 .cfacts>div{display:flex;justify-content:space-between;gap:var(--s4);padding:var(--s2) 0;border-top:1px solid var(--line)}
 .cfacts dt{color:var(--muted);flex:none;max-width:48%}
 .cfacts dd{margin:0;font-weight:700;text-align:right;min-width:0}
+/* 2.53.0: above the buttons at the bottom. */
+.newver{bottom:calc(88px + env(safe-area-inset-bottom))}

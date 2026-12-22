@@ -6,7 +6,7 @@
 // where each job lives, and the old screen names that open it, are in adminnav.js.
 import { call, admin, isLocal, VERSION, trackView, db, doc, getDoc } from './backend.js';
 import { SOCIETY_NAME } from './config.js';
-import { setSocietyLook, icon, bigWriting } from './ui.js';
+import { setSocietyLook, icon, bigWriting, watchUpdate } from './ui.js';
 import { esc, R } from './format.js';
 import { S, $, sp, full, superAdmin } from './state.js';
 import { societyView } from './super.js';
@@ -71,12 +71,13 @@ function loginView(msg) {
 async function activate() {
   busy(true, 'Signing in…');
   try {
-    const r = await call('adminActivate', {});
+    // 2.53.0: the society is read at the same time (again only when this admin belongs to another one, or it was refused).
+    const sid0 = S.sid, [r, soc0] = await Promise.all([call('adminActivate', {}), getDoc(doc(db, sp())).catch(() => null)]);
     const mine = r.societies.find((s) => s.sid === S.sid) || r.societies[0];
     if (!mine) { await admin.signOut(); return loginView('This account is not an admin. Ask a super admin to add you.'); }
     S.sid = mine.sid; S.societies = r.societies;
     S.me = { email: admin.session.email.toLowerCase(), name: mine.adminName || admin.session.email, role: mine.role, owner: mine.owner, popiaOk: mine.popiaOk, super: mine.super === true };
-    S.soc = (await getDoc(doc(db, sp()))).data() || {};
+    S.soc = ((mine.sid === sid0 && soc0) || await getDoc(doc(db, sp()))).data() || {};
     setName(S.soc.name || SOCIETY_NAME || 'Society admin');
     setSocietyLook(S.soc.look);
     $('who').textContent = S.me.name;
@@ -344,7 +345,7 @@ function showInstall() {
 }
 window.addEventListener('appinstalled', () => { const b = $('inst-adm'); if (b) b.classList.add('hide'); });
 window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredInstall = e; showInstall(); });
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+watchUpdate((use) => { const b = $('newver'); b.classList.remove('hide'); b.onclick = () => { b.disabled = true; use(); }; });
 document.addEventListener('visibilitychange', () => { if (document.hidden) flushUndo(); });
 window.addEventListener('pagehide', flushUndo);
 

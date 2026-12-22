@@ -118,7 +118,3 @@ test('2.49.0: My details is four short rows; Pay has one row for past payments; 
   assert.strictEqual((html.match(/>Back to start</g) || []).length, 1, 'only on the "received" screen, which has no Back at the top');
   assert.ok(!html.includes('<p class="prog">My details</p>') && !html.includes('<p class="prog">My family</p>') && !html.includes('<p class="prog">Join</p>'));
 });
-
-test('the service worker copy is renewed', () => {
-  assert.match(read('../../web/member/sw.js'), /const V = 'v57';/);
-});

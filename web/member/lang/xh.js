@@ -727,4 +727,5 @@ export default {
   "Your name": "Igama lakho",
   "Your name and proof are used only to check this payment.": "Igama lakho nobungqina zisetyenziselwa ukuhlola le ntlawulo kuphela.",
   "Send the proof": "Thumela ubungqina",
+  "New version ready. Tap to update.": "Kukho uguqulelo olutsha. Cofa ukuze uhlaziye.",
 };

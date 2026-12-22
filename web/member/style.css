@@ -443,3 +443,5 @@ details.merow[open]{padding-bottom:16px}
 .pk-tabs button{min-height:64px;padding:8px 4px;border-radius:var(--r-s);border:1px solid var(--card-line);background:var(--soft);color:var(--navy);font:inherit;font-size:var(--fs-small);font-weight:700;line-height:1.25;cursor:pointer;transition:background-color .2s,color .2s}
 .pk-tabs button[aria-pressed=true]{background:var(--fill);color:var(--fill-ink);border-color:var(--fill)}
 @media (prefers-reduced-motion:no-preference){.pk-body,.pick.said{animation:pkin .22s ease-out}@keyframes pkin{from{opacity:0;transform:translateY(6px)}}}
+/* 2.53.0: the place of the Home card while it loads. */
+.acct-wait{height:236px}

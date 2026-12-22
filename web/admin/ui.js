@@ -159,3 +159,28 @@ if (typeof document !== 'undefined') document.addEventListener('click', (ev) => 
   if (!d || d.tagName !== 'DETAILS' || d.open) return;
   d.classList.remove('acc-in'); void d.offsetWidth; d.classList.add('acc-in'); // start the easing again on each opening
 });
+
+/* ---------- a new version (2.53.0) ---------- */
+/**
+ * Register the offline helper (sw.js) and say when a new version is waiting: ready(use) is called, and use() switches to it and
+ * opens the page again. Nothing is ever changed under a form being filled in. A helper from before 2.53.0 is replaced quietly: it
+ * already opened this page from the network.
+ */
+export async function watchUpdate(ready) {
+  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+  const sw = navigator.serviceWorker;
+  const reg = await sw.register('sw.js').catch(() => null); if (!reg) return;
+  const keepsCopy = () => new Promise((ok) => { const c = new MessageChannel(); c.port1.onmessage = () => ok(true); setTimeout(() => ok(false), 4000); sw.controller.postMessage('who', [c.port2]); });
+  let told = null;
+  const waiting = async () => {
+    const w = reg.waiting; if (!w || !sw.controller || told === w) return;
+    told = w;
+    if (!await keepsCopy()) { w.postMessage('use'); return; }
+    ready(() => { sw.addEventListener('controllerchange', () => location.reload(), { once: true }); (reg.waiting || w).postMessage('use'); });
+  };
+  const watch = (w) => { if (w) w.addEventListener('statechange', () => { if (w.state === 'installed') waiting(); }); };
+  reg.addEventListener('updatefound', () => watch(reg.installing)); watch(reg.installing); waiting();
+  // An app left open for days: look again when it comes back to the front, at most once an hour.
+  let at = Date.now();
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - at > 36e5) { at = Date.now(); reg.update().catch(() => {}); } });
+}

@@ -40,7 +40,10 @@
           ]
         }
       ],
-      "cleanUrls": true
+      "cleanUrls": true,
+      "predeploy": [
+        "node tools/stamp.mjs web/member"
+      ]
     },
     {
       "target": "admin",
@@ -86,7 +89,10 @@
           ]
         }
       ],
-      "cleanUrls": true
+      "cleanUrls": true,
+      "predeploy": [
+        "node tools/stamp.mjs web/admin"
+      ]
     }
   ]
 }

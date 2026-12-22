@@ -2,6 +2,20 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.53.0] - 2026-12-23
+
+**Faster and calmer** (the owner, 22 December 2026).
+
+### Changed
+- **Both sites open from the copy saved on the phone**, instead of asking for every file again. When there is a new version, a bar says "New version ready. Tap to update."; otherwise it is used the next time the app is opened. The publishing step gives each version its own fingerprint (`tools/stamp.mjs`), so the saved copies are always renewed and never mixed.
+- **Home (members) and To do (admins) ask the server for everything at the same time**, not one after the other. Payout figures are read when a list is opened.
+- **The server runs next to the database** (Ireland). The logs showed members' requests running in Paris, with every read going to Ireland and back.
+- The place of the Home card is kept while it loads, so the page does not jump.
+- Demo videos: isiZulu words (Izandla Ziyagezana, Siyabonga, Busizwe Phuthuma) are read by an isiZulu voice.
+
+### Fixed
+- Reporting a death ended with the same confetti and buzz as a payment. It now shows only the tick. A payment that is saved without signal also gets only the tick: the confetti comes when a payment reached us.
+
 ## [2.52.0] - 2026-12-23
 
 **Ask someone you trust to help** (the owner, 22 December 2026): the buddy link.
