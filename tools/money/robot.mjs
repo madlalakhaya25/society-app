@@ -194,9 +194,12 @@ async function seen(from, to, rest) {
   console.log(`${marked} of ${nos.length} marked as seen on the statement ${from} to ${to}` + (marked < nos.length ? ' (the others were already marked, or are rejected or undone).' : '.'));
 }
 
-/** Save one picture from the queue, named by its number; returns the file name ('' when it could not be fetched). */
+/**
+ * Save one picture from the queue, named by its number; returns the file name ('' when it could not be fetched). A family's bank
+ * letter is C-0003-letter (2.55.2: the name check refused it, so no bank letter was ever saved).
+ */
 async function save(dir, no, f, done) {
-  if (!f || !f.url || !/^[PC]-\d{4,6}$/.test(String(no))) return '';
+  if (!f || !f.url || !/^(?:P-\d{4,6}|C-\d{4,6}(?:-letter)?)$/.test(String(no))) return '';
   const name = `${no}${/^\.[a-z0-9]{2,5}$/.test(String(f.ext)) ? f.ext : ''}`;
   if (done.has(name)) return name;
   try {
