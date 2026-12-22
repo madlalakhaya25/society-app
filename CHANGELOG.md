@@ -4,7 +4,7 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 
 ## [2.55.2] - 2026-12-23
 
-**Small fixes from the review of contributions and payouts, and Help to finish.** The first list is for what is live now. Help to finish is still switched off until members vote.
+**Small fixes from the review of contributions and payouts, and Help to finish.** The first list is for what is live now. Members voted yes to Help to finish on 21 December; it stays off until a super admin switches it on.
 
 ### Fixed (live now)
 - **Support stays on hold while another open contribution is late.** When a payment, credit or a restored payment paid the contribution a hold was for, the hold ended even when a newer open contribution was late too, until the next hold check (up to 30 minutes). Now that hold starts in the same save, from its own due time (`rules.js` `holdAgain`).
