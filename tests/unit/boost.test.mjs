@@ -37,16 +37,16 @@ const boost = () => docs[`${S}/boosts/C-0001`];
  * (L-0001, R750 each so the numbers stay small) ended 10 days ago: 18 paid it (R13,500, R1,500 short), each with a payment seen in
  * the bank and in the ledger. BP-0019 is on hold; BP-0020 has not paid. The request C-0001 is BP-0021's (the family's own member).
  */
-function setup({ society = {}, paid = 18 } = {}) {
+function setup({ society = {}, paid = 18, each = 750 } = {}) {
   docs = { [S]: { levy: 75, payout: limit, adminCount: 2, payoutApprovers: [{ email: 'one@test.local', name: 'one' }, { email: 'two@test.local', name: 'two' }], ...society },
     [`${S}/admins/one@test.local`]: adm('one', { super: true }), [`${S}/admins/two@test.local`]: adm('two'),
-    [`${S}/calls/L-0001`]: { id: 'L-0001', open: false, amount: 750, person: 'Gogo Testing', requestNo: 'C-0001', openedAt: ago(20), closedAt: ago(10), due: ago(15) },
+    [`${S}/calls/L-0001`]: { id: 'L-0001', open: false, amount: each, person: 'Gogo Testing', requestNo: 'C-0001', openedAt: ago(20), closedAt: ago(10), due: ago(15) },
     [`${S}/requests/C-0001`]: { no: 'C-0001', bp: 'BP-0021', callId: 'L-0001', status: 'approved', person: 'Gogo Testing', claimant: 'Sipho Test' } };
   for (let n = 1; n <= 21; n++) {
     const bp = bpOf(n);
     docs[`${S}/members/${bp}`] = { bp, name: 'Test', surname: `Member${n}`, cell: '0720000001', status: 'active', joinedAt: ago(200), regFee: { status: 'paid' }, family: [], credit: 0, creditLog: [], calls: {},
       popia: { version: '1', acceptedAt: ago(30) }, popiaAt: ago(30), popiaVersion: '1' };
-    if (n <= paid) latePay(n, 750, 'L-0001', ago(12));
+    if (n <= paid) latePay(n, each, 'L-0001', ago(12));
   }
   member('BP-0019').onHold = { since: ago(5), callId: 'L-0000' };
   env.db = memDb(docs); env.secret = () => 'made-up-pepper'; env.files = { upload: async () => {} };
@@ -78,11 +78,13 @@ test('the amount: what is missing shared by the members asked, rounded UP to R5,
   assert.strictEqual(BOOST_MONTH, 50);
 });
 
-test('when it can start: switched on, approved, collection ended, R1,500 or more missing, once per death, never with the pot', () => {
+test('when it can start: switched on, approved, collection ended below R15,000 (2.55.2: any amount), once per death, never with the pot', () => {
   const call = { open: false, openedAt: ago(20) }, r = { status: 'approved' }, ok = { r, call, collected: 13500, limit, on: true };
   assert.strictEqual(startBlock(ok), '');
   assert.match(startBlock({ ...ok, on: false }), /off/, 'switched off by default');
-  assert.match(startBlock({ ...ok, collected: 13501 }), /Only R1499 is missing/);
+  // 2.55.2 (the owner, 22 December 2026, for now): any amount short of R15,000, no longer R1,500 or more.
+  assert.deepStrictEqual([13501, 14925, 14995, 14999.5].map((collected) => startBlock({ ...ok, collected })), ['', '', '', '']);
+  assert.match(startBlock({ ...ok, collected: 15075 }), /nothing is missing/);
   assert.match(startBlock({ ...ok, collected: 15000 }), /nothing is missing/);
   assert.match(startBlock({ ...ok, call: { open: true, openedAt: ago(3) }, collected: 9000 }), /still contributing/, 'collection has not ended');
   assert.strictEqual(startBlock({ ...ok, call: { open: true, openedAt: ago(8) }, collected: 9000 }), '', 'day 7 has passed: collection ended');
@@ -90,7 +92,7 @@ test('when it can start: switched on, approved, collection ended, R1,500 or more
   assert.match(startBlock({ ...ok, r: { ...r, potTop: { amount: 500 } } }), /boost pot/);
   assert.match(startBlock({ ...ok, r: { status: 'paid' } }), /approved/);
   assert.match(startBlock({ ...ok, r: { ...r, partsStop: { stopped: true } } }), /stopped/);
-  assert.strictEqual(BOOST_SHORT, 1500);
+  assert.strictEqual(BOOST_SHORT, 0, 'the least that must be missing: none');
 });
 
 test('who is asked: active, joining fee paid, not on hold, not the family\'s own member, and not one who already helped', () => {
@@ -428,4 +430,50 @@ test('2.55.1: a family that already had an early part paid can start help to fin
   // Only a payment filled in and not yet paid stops a start (here shown without the boost already on the request).
   const { boost: _b, ...waiting } = docs[`${S}/requests/C-0001`];
   assert.match(startBlock({ r: waiting, call: docs[`${S}/calls/L-0001`], collected: 13500, limit, on: true }), /filled in and waiting\. Pay it first/);
+});
+
+/* ---------- 2.55.2: any amount short of R15,000 (the owner, 22 December 2026, for now) ---------- */
+
+test('2.55.2: a small gap (R5, R75, and one with cents): asked R5, never more given than is missing, closes when full, late money goes back', async () => {
+  // 20 members paid: R14,995, R14,925 and R14,997.60. 20 are asked less the one on hold.
+  for (const [each, gap, helpers] of [[749.75, 5, 1], [746.25, 75, 15], [749.88, 2.4, 1]]) {
+    setup({ paid: 20, each });
+    for (let n = 1; n <= helpers + 1; n++) ahead(n, 10);
+    await adminBoost(admin(ON));
+    assert.deepStrictEqual((await adminBoost(admin({ op: 'see' }))).can, { 'C-0001': { short: gap, asked: 19, each: 5 } }, `R${gap}`);
+    const ck = await adminBoost(admin({ op: 'check', no: 'C-0001' }));
+    assert.deepStrictEqual([ck.short, ck.each, ck.most], [gap, 5, gap], 'at most what is missing, not R5 from everyone');
+    await adminBoost(admin({ op: 'start', no: 'C-0001' }, 'two@test.local'));
+    // BP-0018 sends R5 for it with a payment while it is open; an admin confirms it only after it has closed.
+    const slip = { type: 'image/png', data: Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.from(`made-up slip gap ${gap}`)]).toString('base64'), name: 's.png' };
+    const late = await submitPayment(me('BP-0018', { rid: `rid-made-up-gap-${gap * 10}-0001`, amount: 5, paidOn: new Date(Date.now() + 2 * 36e5).toISOString().slice(0, 10), method: 'EFT', file: slip, boost: 'C-0001' }));
+    let given = 0;
+    for (let n = 1; n <= helpers; n++) {
+      const want = Math.min(5, Math.round((gap - given) * 100) / 100), g = await memberBoost(me(bpOf(n), { op: 'give', no: 'C-0001' }));
+      assert.deepStrictEqual([g.amount, g.credit], [want, 10 - want], 'the rest stays the member\'s money paid ahead');
+      given += want;
+    }
+    assert.deepStrictEqual([boost().given, boost().full, docs[`${S}/requests/C-0001`].boost.given], [gap, true, gap]);
+    assert.strictEqual(familyMoney({ collected: limit - gap, limit, boost: boost().given }), limit, 'exactly R15,000 for the family');
+    // Closed: nobody else is asked, and money that comes after stays the member's own.
+    const next = bpOf(helpers + 1);
+    assert.deepStrictEqual((await memberBoost(me(next, { op: 'see' }))).asks, []);
+    await assert.rejects(memberBoost(me(next, { op: 'give', no: 'C-0001' })), /closed/);
+    await adminDecidePayment(admin({ no: late.payNo, decision: 'confirmed' }, 'two@test.local'));
+    assert.deepStrictEqual([member('BP-0018').credit, boost().given, docs[`${S}/payments/${late.payNo}`].applied.boost], [5, gap, 0], 'R5 stays money paid ahead');
+    // One late contribution is more than everything given: each helper gets all of their gift back, and no more.
+    latePay(21, each, 'L-0001');
+    const back = await settleBoost('demo', 'C-0001');
+    assert.deepStrictEqual([back.total, back.members, back.end], [gap, helpers, 'back']);
+    for (let n = 1; n <= helpers; n++) assert.strictEqual(member(bpOf(n)).credit, 10);
+    assert.deepStrictEqual(await checksFail(), [], `R${gap}: the ledger, every credit and help to finish add up`);
+  }
+});
+
+test('2.55.2: exactly R15,000 collected (or more) is still refused, and nothing is started', async () => {
+  setup({ paid: 20 });
+  await adminBoost(admin(ON));
+  assert.deepStrictEqual((await adminBoost(admin({ op: 'see' }))).can, {});
+  for (const op of ['check', 'start']) await assert.rejects(adminBoost(admin({ op, no: 'C-0001' })), /R15000 was collected: nothing is missing/);
+  assert.strictEqual(boost(), undefined);
 });

@@ -53,8 +53,8 @@ Check the source when it matters: the app's code (`supabase/functions/api/lib/`)
   contributions repay the pot first. Nobody is paid back; it changes no hold and no one's support. Say "it can add a little", never
   that a family will get R15,000. Members never see its amounts.
 - **Help to finish** (2.55.0, the owner, 22 Dec 2026; a trial, not the boost pot): built but **off until members vote yes**; a super
-  admin switches it on and writes down the vote. Never say it exists before that. After a contribution's collection ends with R1,500
-  or more missing, a full admin may ask members for a small amount (what is missing shared by active members not on hold, rounded up
+  admin switches it on and writes down the vote. Never say it exists before that. When a contribution has ended below
+  R15,000 (any amount short of it since 2.55.2, the owner's decision of 22 Dec 2026, for now), a full admin may ask members for a small amount (what is missing shared by active members not on hold, rounded up
   to R5, at most R30, at most R50 in any 30 days since 2.55.1), once per death, for 7 days or until the family can receive R15,000. It
   is each member's choice: never owed, never a hold, never a reason for support. Late contributions for that death go to the family
   first, until it has R15,000 (while it can still be paid); once the family has R15,000 or has had its last payment, what late members
