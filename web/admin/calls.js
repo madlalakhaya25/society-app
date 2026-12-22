@@ -149,10 +149,11 @@ export async function callsView() {
   if (full()) [adv, dep] = await Promise.all([run('adminAdvanceFigures', {}, false).catch(() => null), run('adminDeposits', {}, false).catch(() => null), S.todo ? null : loadTodo().catch(() => null)]);
   const toPay = toPayCount(S.todo);
   const oweOf = (c) => (fig[c.id] || {}).owe || [];
-  // Every open contribution a member still owes, oldest first (what their money pays first).
+  // Every contribution a member still owes, oldest first (what their money pays first): kept owing from closed ones (e.kept, from the
+  // server; 2.55.2), then the open ones.
   const msOf = (v) => (v && v.toMillis ? v.toMillis() : v ? Date.parse(v) || 0 : 0);
   const openOldest = calls.filter((x) => x.open).sort((a, b) => msOf(a.openedAt) - msOf(b.openedAt));
-  const owesAll = (e) => (e.owes || []).map((id) => calls.find((x) => x.id === id)).filter(Boolean);
+  const owesAll = (e) => (e.kept || []).concat((e.owes || []).map((id) => calls.find((x) => x.id === id)).filter(Boolean));
   S.owesAll = owesAll; S.openOldest = openOldest; S.oweOf = oweOf; S.callList = calls; S.callFig = { ...S.callFig, ...fig };
   const card = (c) => callCard(c, adv && adv.calls.find((z) => z.id === c.id), oweOf(c), (fig[c.id] || {}).liable || 0);
   const open = calls.filter((c) => c.open), closed = calls.filter((c) => !c.open);

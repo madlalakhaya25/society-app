@@ -2,13 +2,14 @@
 // Plumbing every admin screen uses (loader, messages, server calls, showing a screen, the bottom bar),
 // and loading the roster and the To do lists.
 import { call, db, collection, query, where, getDocs } from './backend.js';
-import { esc, fmtDate, fmtWhen, R, first, nameCase } from './format.js';
+import { esc, fmtDate, fmtWhen, R, nameCase } from './format.js';
 import { popiaView } from './app.js';
 import { $, S, sp, full } from './state.js';
 import { NAV_GROUP, toPayCount, waitsInLine } from './adminnav.js';
 import { emptyState, loadingState } from './ui.js';
 import { flushUndo, todoCount, otherCount, updateTitle, claimCheck } from './todo.js';
 import { collectionEnded } from './parts.js';
+import { remindMsg } from './remindmsg.js';
 
 /* ---------- plumbing ---------- */
 let ldN = 0;
@@ -146,19 +147,8 @@ export async function loadExtras(force) {
   updateTitle();
   return S.extra;
 }
-/**
- * A reminder to one member. owes: every open contribution they still owe, oldest first. With more than one, the message
- * names each person, gives the total, and says a payment pays the oldest first (so nobody pays "for the new death" and
- * finds the old one still counted).
- */
-export function callRemindMsg(c, e, owes) {
-  const site = (S.soc.memberUrl || '').replace(/\/$/, '');
-  const list = owes && owes.length ? owes : [c];
-  const pay = `Your payment reference: ${e.bp}\n${site ? `Pay here: ${site}/?go=pay` : 'Pay on the member page'}`;
-  if (list.length === 1) return `Sawubona ${first(e.n)}. A reminder from ${S.soc.name || 'the society'}: the ${R(c.amount)} bereavement contribution for the late ${nameCase(c.person)} (${c.id}) is due.\n\n${pay}\n\nTip: you can pay ahead for up to 6 contributions in the app, and they are paid for you automatically.\n\nThank you!`;
-  const total = list.reduce((t, x) => t + Number(x.amount || 0), 0), old = list[0];
-  return `Sawubona ${first(e.n)}. A reminder from ${S.soc.name || 'the society'}: you owe ${list.length} contributions.\n\n${list.map((x) => `• ${R(x.amount)} for the late ${nameCase(x.person)} (${x.id})`).join('\n')}\n\nTotal: ${R(total)}. A payment pays the oldest one first: ${R(old.amount)} pays ${old.id} for the late ${nameCase(old.person)}.${e.hold ? `\nYour family's support is on hold until ${old.id} is paid.` : ''}\n\n${pay}\n\nThank you!`;
-}
+/** A reminder to one member (remindmsg.js). owes: every contribution they still owe, oldest first. */
+export const callRemindMsg = (c, e, owes) => remindMsg(S.soc, c, e, owes);
 /** Contributions still open that opened before this one (oldest first): members who owe them pay those first. */
 const olderOpen = (c) => (S.openOldest || []).filter((x) => x.id !== c.id && (x.openedAt && x.openedAt.toMillis ? x.openedAt.toMillis() : 0) < (c.openedAt && c.openedAt.toMillis ? c.openedAt.toMillis() : Infinity));
 /** WhatsApp text for the members' group when a contribution opens. Names with capitals per word (2.20.2), as on the pictures. */

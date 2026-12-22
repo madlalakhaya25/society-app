@@ -1,0 +1,20 @@
+// Copyright (c) 2026 Khaya Madlala. All rights reserved.
+// 2.55.2: the WhatsApp reminder to one member who owes (Money > Still to pay, and To do > Remind today), moved out of shell.js.
+// Nothing here reads the page or the server: the unit tests check it (tests/unit/remindmsg.test.mjs).
+import { R, first, nameCase } from './format.js';
+
+/**
+ * A reminder to one member. soc: the society. c: the contribution it is sent for. e: { n, bp, hold }. owes: every contribution they
+ * still owe, oldest first (kept owing from closed ones too). With more than one, the message names each person, gives the total, and
+ * says a payment pays the oldest first (so nobody pays "for the new death" and finds the old one still counted). On hold: support is
+ * back 72 hours after everything late is paid, never "until" one contribution is paid.
+ */
+export function remindMsg(soc, c, e, owes) {
+  const site = (soc.memberUrl || '').replace(/\/$/, '');
+  const list = owes && owes.length ? owes : [c];
+  const hold = e.hold ? '\nYour family\'s support is on hold. It is back 72 hours after everything late is paid.' : '';
+  const pay = `Your payment reference: ${e.bp}\n${site ? `Pay here: ${site}/?go=pay` : 'Pay on the member page'}`;
+  if (list.length === 1) return `Sawubona ${first(e.n)}. A reminder from ${soc.name || 'the society'}: the ${R(c.amount)} bereavement contribution for the late ${nameCase(c.person)} (${c.id}) is due.${hold}\n\n${pay}\n\nTip: you can pay ahead for up to 6 contributions in the app, and they are paid for you automatically.\n\nThank you!`;
+  const total = list.reduce((t, x) => t + Number(x.amount || 0), 0), old = list[0];
+  return `Sawubona ${first(e.n)}. A reminder from ${soc.name || 'the society'}: you owe ${list.length} contributions.\n\n${list.map((x) => `• ${R(x.amount)} for the late ${nameCase(x.person)} (${x.id})`).join('\n')}\n\nTotal: ${R(total)}. A payment pays the oldest one first: ${R(old.amount)} pays ${old.id} for the late ${nameCase(old.person)}.${hold}\n\n${pay}\n\nThank you!`;
+}
