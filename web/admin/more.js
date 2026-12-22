@@ -28,12 +28,22 @@ function monthHtml(entries) {
     ${rows.map((x) => `<tr><td>${esc(monthName(x.month))}</td><td align="right">${R(x.in)}</td><td align="right">${x.n}</td><td align="right">${R(x.out)}</td></tr>`).join('')}</tbody></table></div>
     <p class="muted">From the ledger entries, by the day on each entry. Payments counts members' payments. Out is every rand that went out: families, costs and corrections.</p>`;
 }
+/** 2.54.0: the boost pot: part of the balance, set aside for families (pot.js). */
+function potCard(p) {
+  const line = (l) => `<div class="urow"><span><b>${esc(l.id)}</b>${l.no ? ` · ${esc(l.no)}` : ''}</span><span>${l.in > 0 ? `<b class="amt ok">+${R(l.in)}</b> ` : ''}${l.out > 0 ? `<b class="amt">−${R(l.out)}</b>` : ''}</span></div>`;
+  return `<details class="card fold" id="lg-pot"><summary><span class="fold-t"><h2>Boost pot ${esc(R(p.balance))}</h2><small class="muted">${p.on ? 'Part of the balance, set aside for families' : 'Off'}</small></span></summary>
+    ${kv([['Above what families receive', R(p.into)], [`R5 added by choice (${p.gifts})`, R(p.gave)], ['Given to families', R(p.out)]])}
+    ${p.lines.map(line).join('')}<p class="muted">Members voted: ${esc(p.vote)} (${esc(p.by)}, ${esc(fmtDate(p.at))}). Members never see these amounts.</p></details>`;
+}
 export async function ledgerView(shown = LEDGER_PAGE, mode) {
   if (mode) S.ledgerMode = mode;
   const m = S.ledgerMode === 'month' ? 'month' : 'entries';
   busy(true);
   let r, err = '';
-  try { r = await run('adminLedger', {}, false); } catch (e) { err = e.message || ''; toast(err, 'err'); } finally { busy(false); }
+  // 2.54.0: the boost pot, only once it was switched on.
+  const potP = S.soc.pot ? run('adminPot', { op: 'see' }, false).catch(() => null) : null;
+  let pot = null;
+  try { r = await run('adminLedger', {}, false); pot = await potP; } catch (e) { err = e.message || ''; toast(err, 'err'); } finally { busy(false); }
   // 2.30.0: when not every entry could be read, the server says so and shows no totals (never a wrong total): say why here.
   if (!r) return view(`<section>${backMoney()}<h1>Money ledger</h1><p class="msg err">${esc(/no total is wrong/.test(err) ? err : 'Could not load. Please try again.')}</p><button class="btn" type="button" data-go="ledger">Try again</button></section>`);
   const t = r.totals, c = r.check;
@@ -52,7 +62,7 @@ export async function ledgerView(shown = LEDGER_PAGE, mode) {
     <div class="wkgrid"><div class="wk"><div class="wkl">Balance (in less out)</div><div class="wkv">${R(t.balance)}</div></div>
       <div class="wk"><div class="wkl">Held for members (paid ahead)</div><div class="wkv">${R(r.held)}</div></div>
       <div class="wk"><div class="wkl">Money in</div><div class="wkv">${R(t.in)}</div></div><div class="wk"><div class="wkl">Money out</div><div class="wkv">${R(t.out)}</div></div></div>
-    ${checkHtml}
+    ${checkHtml}${pot ? potCard(pot) : ''}
     ${r.waiting.length ? `<h2 class="sec">Waiting for a second admin <small>${r.waiting.length}</small></h2><div class="card">${r.waiting.map(wait).join('')}</div>` : ''}
     <div class="tabs mtab" role="group" aria-label="Show"><button type="button" data-lv="entries" class="${m === 'entries' ? 'on' : ''}" aria-pressed="${m === 'entries'}">Entries</button><button type="button" data-lv="month" class="${m === 'month' ? 'on' : ''}" aria-pressed="${m === 'month'}">By month</button></div>
     <div id="lg-month"${m === 'month' ? '' : ' class="hide"'}>${monthHtml(r.entries)}</div>

@@ -905,6 +905,8 @@ function trackCard(p) {
 const partTxt = (o) => (o.part > 0 ? ` <span class="muted">(${esc(t('R{n} already paid', { n: num(o.part) }))})</span>` : '')
   + (o.credit > 0 ? ` <span class="muted">(${esc(t('R{n} from your money paid ahead', { n: num(o.credit) }))})</span>` : '');
 let ROOM = 0, OWED_TOTAL = 0;
+/** 2.54.0: the R5 the member chose to add for the boost pot, only while the society has one. */
+const potAdd = () => ($('pay-pot').checked && (SOC.pot || {}).on ? 5 : 0);
 const payAmount = () => Number(String($('pay-amt').value || '').replace(',', '.').replace(/[^\d.]/g, ''));
 const payPlanItems = () => defaultItems(OWED, payAmount(), SOC.levy);
 /** Where the money goes, in plain lines in the member's language (the same rule the server uses, money.js). */
@@ -921,7 +923,7 @@ function payPlanLines(plan) {
       : who(it) ? t('The late {name} ({id}): not paid yet, R{rest} still to pay', { name: who(it), id: it, rest: num(rest) }) : t('Contribution {id} is not paid yet: R{rest} still to pay', { id: it, rest: num(rest) }))]));
   const l = Number(SOC.levy || 0), c = Number(plan.credit || 0), n = l > 0 && c % l === 0 ? c / l : 0;
   if (c > 0) out.push(['ahead', n === 1 ? t('R{amount} kept for your next contribution', { amount: num(c) }) : n > 1 ? t('R{amount} kept for your next {n} contributions', { amount: num(c), n }) : t('R{amount} kept for later contributions', { amount: num(c) })]);
-  if (plan.roundup > 0) out.push(['fund', t('R{amount} round-up kept by the fund', { amount: num(plan.roundup) })]);
+  if (plan.roundup > 0) out.push(['fund', potAdd() && Math.abs(plan.roundup - 5) < 0.005 ? t('R5 for the boost pot') : t('R{amount} round-up kept by the fund', { amount: num(plan.roundup) })]);
   return out;
 }
 // Drawn icons in front of each line (theme.css .il): paid, still owed, kept for the next contribution, to the fund.
@@ -982,8 +984,14 @@ async function renderPay() {
     // choice: with one amount, the box below is already filled with it.
     const quick = quickSteps({ owed: OWED, levy, room: canAhead ? ROOM : 0 });
     $('pay-quick').innerHTML = quick.length < 2 ? '' : quick.map((q, k) => `<button class="mini alt" type="button" data-q="${k}">${esc(q.n === 0 ? t('What you owe R{n}', { n: num(q.amount) }) : q.owed ? t('+{n} ahead R{amount}', { n: q.n, amount: num(q.amount) }) : t('{n} ahead R{amount}', { n: q.n, amount: num(q.amount) }))}</button>`).join('');
-    $('pay-quick').querySelectorAll('[data-q]').forEach((b) => { b.onclick = () => { $('pay-amt').value = quick[Number(b.dataset.q)].amount; payShow(); }; });
-    $('pay-amt').value = owedTotal || (canAhead ? levy : '');
+    $('pay-quick').querySelectorAll('[data-q]').forEach((b) => { b.onclick = () => { $('pay-amt').value = quick[Number(b.dataset.q)].amount + potAdd(); payShow(); }; });
+    const first = owedTotal || (canAhead ? levy : 0);
+    $('pay-pot').checked = false; $('pay-potbox').classList.toggle('hide', !(first > 0 && (SOC.pot || {}).on)); $('pay-potsay').classList.add('hide');
+    $('pay-pot').onchange = () => {
+      $('pay-amt').value = Math.round((first + potAdd()) * 100) / 100; payShow();
+      $('pay-potsay').classList.toggle('hide', !potAdd()); $('pay-potsay').textContent = t('Thank you. Please pay R{amount} in total.', { amount: num(first + potAdd()) });
+    };
+    $('pay-amt').value = first || '';
     $('pay-amt').oninput = payShow; payShow();
     $('pay-steps').classList.toggle('hide', !OWED.length && !canAhead);
     // A fresh Pay starts at step 1. Opened again from the phone's history at a later step, that entry becomes step 1 too.
@@ -1038,7 +1046,7 @@ $('b-pay').onclick = async () => {
     if (!how) throw new Error('Please choose how you paid.');
     const file = await readFile('pay');
     // Only the amount is sent: the server uses it for what is owed (oldest first), or as paid ahead.
-    const data = { rid: rid(), amount, paidOn: $('pay-date').value, method: how.value, file };
+    const data = { rid: rid(), amount, paidOn: $('pay-date').value, method: how.value, file, ...(potAdd() ? { pot: true } : {}) };
     const adv = items.map((x) => /^ADV([1-6])$/.exec(x)).filter(Boolean).map((m) => Number(m[1]))[0] || 0;
     const what = items.filter((x) => !/^ADV/.test(x)).map((x) => (x === 'REG' ? t('the joining fee') : x)).concat(adv ? [t(adv > 1 ? '{n} contributions in advance' : '{n} contribution in advance', { n: adv })] : []).join(', ');
     let r;

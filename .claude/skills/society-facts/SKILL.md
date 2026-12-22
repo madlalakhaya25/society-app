@@ -46,6 +46,12 @@ Check the source when it matters: the app's code (`supabase/functions/api/lib/`)
   Paying everything at once after collection ends stays the normal way. The thank-you post and picture come only after the final
   part, with the total paid by then (they do not wait for the held amount). Progress posts always show everything collected, never
   less a part.
+- **Boost pot** (2.54.0, the owner, 22 Dec 2026): built but **off until members vote yes** (14 days' notice and a poll); a super admin
+  switches it on and writes down the vote. Never say it exists or helps families before that. It starts at R0, never uses the society
+  fund or joining fees, and fills with contributions above what a family receives and R5 a member may choose to add. Once it holds
+  R1,000 it can add to one family whose support is less than R15,000: the smallest of what is missing, R1,000 and half the pot. Late
+  contributions repay the pot first. Nobody is paid back; it changes no hold and no one's support. Say "it can add a little", never
+  that a family will get R15,000. Members never see its amounts.
 - **Bank confirmation letter** (2.20.0): optional when reporting a death (or added later on Your requests until the family is paid).
   It helps the admins pay the right account; a missing letter never stops a request (the admins phone the family instead).
 - Up to **15 people** on one membership (the member plus 14), any age, **no health questions**.

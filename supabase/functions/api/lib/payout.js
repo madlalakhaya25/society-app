@@ -33,6 +33,7 @@ import { pepper } from './adminmembers.js';
 import * as codes from './codes.js';
 import { bankEvidence, bankedWith, overBankedText } from './banked.js';
 import { askFix, registerFix, fixReason } from './fixes.js';
+import { potFor, potSeen } from './pot.js';
 
 const MIN_APPROVERS = 2, MAX_APPROVERS = 5;
 const approversOf = (society) => (Array.isArray(society.payoutApprovers) ? society.payoutApprovers : []).filter((a) => a && a.email);
@@ -64,11 +65,13 @@ async function collectedFor(sid, callId, tx = null) {
 const capped = (p) => !!p && (!p.part || !!p.final || !!p.release);
 /** The bypass a second full admin approved for this version of the payout (adminPayoutBankedAsk), or null. */
 const bypassFor = (p) => (p && p.bankedOk && Number(p.bankedOk.version) === Number(p.version) ? p.bankedOk : null);
+/** What the family can receive: what was collected, with help from the boost pot when it has any (2.54.0, parts.familyMoney). */
+const fundsOf = (r, t, limit) => parts.familyMoney({ collected: t.collected, limit, top: r.potTop });
 /** Where the money stands for a request now: collected, whether collection has ended, and what can be paid (parts.partRoom). */
 function roomFor(r, t, society) {
   const limit = Number(society.payout || 15000);
   const end = parts.collectionEnded({ collected: t.collected, limit, open: t.call ? t.call.open !== false : true, openedAt: t.call && t.call.openedAt });
-  return { limit, end, room: parts.partRoom({ collected: t.collected, limit, paid: parts.paidSoFar(r), count: parts.partsOf(r).length, ended: end.ended }) };
+  return { limit, end, room: parts.partRoom({ collected: fundsOf(r, t, limit), limit, paid: parts.paidSoFar(r), count: parts.partsOf(r).length, ended: end.ended }) };
 }
 /**
  * The last payment for a contribution undone or rejected after fromMs (parts.lastUndoAt), for the held amount's 7 days. Read from
@@ -87,7 +90,7 @@ async function stageFor(sid, r, t, society) {
   const x = roomFor(r, t, society), h = r.heldBack;
   if (!h || h.released) return x;
   const fromMs = rules.toMs(h.from), lastUndoMs = await lastUndoFor(sid, r.callId, fromMs);
-  return { ...x, room: parts.releaseRoom({ collected: t.collected, limit: x.limit, paid: parts.paidSoFar(r), held: h.amount, fromMs, lastUndoMs }) };
+  return { ...x, room: parts.releaseRoom({ collected: fundsOf(r, t, x.limit), limit: x.limit, paid: parts.paidSoFar(r), held: h.amount, fromMs, lastUndoMs }) };
 }
 /** The held amount as stored on the request and the contribution when collection has ended (the final part, or a finish). */
 const heldRec = (amount, fromMs, now, more = {}) => ({ amount, from: new Date(fromMs), at: now, ...more });
@@ -296,6 +299,9 @@ export const adminPayoutPaid = onCall(async (req) => {
   // 2.31.0: the final part (and the release, and a payout in one go) is capped at the money seen in the bank (banked.js). What does
   // not change in the transaction is read first; the counted members are read in it.
   const ev = capped(r0.payout) ? await bankEvidence(sid) : null;
+  // 2.54.0: help from the boost pot is paid only while the pot still has it, and counts in the bank check only as far as it was seen.
+  if (r0.potTop && !r0.heldBack && (await potFor(sid, soc0)).balance < 0) fail('Payments were undone and the boost pot no longer has this money. Take off the help from the pot, then fill in the payment again.');
+  const fromPot = ev ? await potSeen(sid, soc0, r0, ev) : 0;
   const out = await db().runTransaction(async (tx) => {
     const r = (await tx.get(ref)).data();
     if (r.status !== 'approved' || !r.payout) fail('There is no payout to record on this request.');
@@ -313,7 +319,8 @@ export const adminPayoutPaid = onCall(async (req) => {
     let bankNote = null;
     if (capped(p)) {
       if (!ev) fail('The payout was changed. Please open the request again.');
-      const b = bankedWith(ev, { callId: r.callId, amount: Number((t.call || {}).amount || 0), members: t.list });
+      if (Number((r.potTop || {}).amount || 0) !== Number((r0.potTop || {}).amount || 0)) fail('The payout was changed. Please open the request again.');
+      const b = withPot(bankedWith(ev, { callId: r.callId, amount: Number((t.call || {}).amount || 0), members: t.list }), r, t, x.limit, fromPot);
       const paidSoFar = p.part ? parts.paidSoFar(r) : 0, ok = bypassFor(p);
       if (paidSoFar + Number(p.amount) > b.banked + 0.004 && !ok) fail(overBankedText(b, { paidSoFar, amount: Number(p.amount) }));
       bankNote = { banked: b.banked, collected: b.collected, ...(ok && paidSoFar + Number(p.amount) > b.banked + 0.004 ? { over: true, approvedBy: ok.approvedBy, askedBy: ok.askedBy, reason: ok.reason } : {}) };
@@ -342,7 +349,7 @@ export const adminPayoutPaid = onCall(async (req) => {
       if (p.final && !x.end.ended) fail(`Collection has not ended any more (R${t.collected} collected and confirmed). Fill in the payment again as a part.`);
       if (!p.final && n > parts.MAX_PAYMENTS - 1) fail('Two parts were already paid. The rest is the final part.');
     }
-    const room = p.release ? x.room : parts.partRoom({ collected: t.collected, limit: x.limit, paid: parts.paidSoFar(r), count: done.length, ended: !!p.final });
+    const room = p.release ? x.room : parts.partRoom({ collected: fundsOf(r, t, x.limit), limit: x.limit, paid: parts.paidSoFar(r), count: done.length, ended: !!p.final });
     const bad = parts.partAmountError(p.amount, room);
     if (bad) fail(`${bad} Fill in the payment again.`);
     // The same bank reference is never used for two parts (here, or on any other request).
@@ -592,10 +599,19 @@ export const adminPayoutBanked = onCall(async (req) => {
   return bankedNow(sid, r);
 });
 
+/** 2.54.0: the bank figures with the help from the boost pot in them (seen: how much of it was seen in the bank, pot.potSeen). */
+function withPot(b, r, t, limit, seen) {
+  const pot = r.potTop ? Math.max(0, fundsOf(r, t, limit) - Math.min(limit, t.collected)) : 0;
+  if (!pot) return b;
+  const collected = ledger.cents(b.collected + pot), banked = ledger.cents(b.banked + Math.min(pot, seen));
+  return { ...b, collected, banked, notSeen: ledger.cents(collected - banked), pot };
+}
+
 /** The banked figures for a request as it is now (see adminPayoutBanked). */
 async function bankedNow(sid, r) {
   const t = await collectedFor(sid, r.callId);
-  const b = bankedWith(await bankEvidence(sid), { callId: r.callId, amount: Number((t.call || {}).amount || 0), members: t.list || [] });
+  const ev = await bankEvidence(sid), soc = (await db().doc(`societies/${sid}`).get()).data() || {};
+  const b = withPot(bankedWith(ev, { callId: r.callId, amount: Number((t.call || {}).amount || 0), members: t.list || [] }), r, t, Number(soc.payout || 15000), await potSeen(sid, soc, r, ev));
   const p = r.payout || null, paidSoFar = parts.paidSoFar(r), waiting = p ? Number(p.amount || 0) : 0;
   const isCapped = capped(p);
   return { ...b, unseen: b.unseen.slice(0, 30), paidSoFar, capped: isCapped, waiting, over: isCapped && paidSoFar + waiting > b.banked + 0.004,

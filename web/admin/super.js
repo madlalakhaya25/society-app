@@ -226,6 +226,26 @@ function askVerifiedParts(no, needsParts, values = {}, error = '') {
   });
 }
 
+/** 2.54.0: the boost pot, off until a super admin records how members voted (pot.js). */
+function potSetHtml() {
+  const on = !!((S.soc.pot || {}).on);
+  return `<details class="card fold" id="ss-pot"><summary><span class="fold-t"><h2>Boost pot</h2><small class="muted">${on ? 'On' : 'Off: members vote first'}</small></span></summary>
+    <p class="muted">${on ? 'Its money is on the Money ledger.' : 'Switch it on only after members were told 14 days before and voted yes.'}</p>
+    <label for="po-w">${on ? 'Why switch it off (kept in the log)' : 'When and how members voted (kept in the log)'}</label><input id="po-w" maxlength="200" autocomplete="off" placeholder="${on ? '' : 'e.g. WhatsApp poll, 5 to 12 January: 140 yes, 9 no'}">
+    <p class="msg err" id="po-e" role="alert"></p><button class="btn ${on ? 'alt bad' : ''}" type="button" id="po-go">${on ? 'Switch off' : 'Switch on'}</button>
+    <details><summary>How this works</summary><p>The pot starts at R0. It never uses the society fund or joining fees. It fills with contributions above what a family receives, and R5 a member chooses to add when paying.</p>
+    <p>When collection has ended and a family's support is less than ${esc(R(Number(S.soc.payout || 15000)))}, a full admin can add from the pot: at most R1,000 and never more than half of it, once it holds R1,000. Late contributions then repay the pot first. The payment still needs the usual approvals.</p>
+    <p>It helps a little. It does not promise a family the full amount, and nobody is paid back. Members never see the amounts.</p></details></details>`;
+}
+function potSetWire() {
+  const on = !!((S.soc.pot || {}).on);
+  $('po-go').onclick = (ev) => {
+    const why = $('po-w').value.trim();
+    if (why.length < (on ? 3 : 10)) { $('po-e').textContent = on ? 'Say why (it is kept in the log).' : 'Say when and how the members voted (at least 10 letters).'; $('po-w').focus(); return; }
+    twoStep(ev.target, () => run('adminPot', { op: on ? 'off' : 'on', why }, 'Saving…').then((r) => { S.soc.pot = { on: r.on }; toast(r.on ? 'The boost pot is on.' : 'The boost pot is off.'); societyView(); }, (e) => { $('po-e').textContent = e.message; }));
+  };
+}
+
 /** The owner's start date for the waiting period (30 November 2026, when the rule was agreed): suggested, never saved by itself. */
 const SUGGESTED_START = '2026-11-30';
 /**
@@ -247,8 +267,8 @@ export function societyView() {
     <p>A baby added by a parent or step-parent within ${NEWBORN_DAYS} days of birth (birth certificate seen) does not wait. At most ${MAX_NEW} new people per member in 12 months, counted from this date; more needs two full admins and a reason. A member's first family list is not counted in that limit (it still waits).</p>
     <p>Saving checks the open support requests again. A death in the waiting period is marked on the request and it cannot be approved. Requests already approved, paid or closed are not changed.</p>
     ${set ? `<p>Last changed by ${esc(set.by)}, ${esc(fmtWhen(set.at))}${set.was ? ` (it was ${esc(fmtDate(set.was))})` : ''}.</p>` : ''}</details></details>
-    ${extraTimeHtml()}</section>`);
-  extraTimeWire();
+    ${extraTimeHtml()}${potSetHtml()}</section>`);
+  extraTimeWire(); potSetWire();
   const save = (d) => run('adminSetWaitFrom', { waitFrom: d, reason: $('wf-r').value.trim() }, 'Saving…').then((r) => {
     if (sentToSecond(r)) { $('wf-e').textContent = ''; return; }
     S.soc.waitFrom = r.waitFrom; S.soc.waitSet = { by: S.me.name || '', at: new Date(), was: cur || null };
