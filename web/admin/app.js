@@ -14,7 +14,7 @@ import { view, busy, run, loadTodo, toast, samsungNet, chromeLink } from './shel
 import { todoView, toPayView, otherTasksView, otherCount, reopenRequests, phoneClaim, selPay, decidePay, decideApp, doUndo, flushUndo, updateTitle } from './todo.js';
 import { copiesGo, copyDismiss } from './copies.js';
 import { moneyCheckView } from './nightcheck.js';
-import { openFile, decideCredit, decideCell, decideFix, sendCode, dismissCode, zoomToggle, closeLightbox, dblUndo, dblReject, dblKeep, dblProof, takeOver, payoutAct, readProofFor, askSure, fileForUpload, nameHoldAct, phonedDone, phoneCall, familyWa, openReplace, replaceCert, robotAsk, loadHist } from './todoitems.js';
+import { openFile, decideCredit, decideCell, decideFix, sendCode, dismissCode, zoomToggle, closeLightbox, dblUndo, dblReject, dblKeep, dblProof, takeOver, superConfirm, payoutAct, readProofFor, askSure, fileForUpload, nameHoldAct, phonedDone, phoneCall, familyWa, openReplace, replaceCert, robotAsk, loadHist } from './todoitems.js';
 import { takeShared, quickView, findView, memberView } from './members.js';
 import { reconcileView } from './moneycheck.js';
 import { callsView, logView, addView, adminsView } from './calls.js';
@@ -229,6 +229,7 @@ document.addEventListener('click', (ev) => {
   if (d.cpygo) return copiesGo();
   if (d.cpyno) return copyDismiss(d.cpyno);
   if (d.takeover != null) return takeOver(Number(d.takeover));
+  if (d.superpay != null) return superConfirm(Number(d.superpay));
   if (d.dproof) return dblProof(d.dproof);
   if (d.notsame != null) return notSamePerson(Number(d.notsame));
   if (d.nd) return notDuplicate(d.nd);

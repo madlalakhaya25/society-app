@@ -18,13 +18,17 @@ import { payerNote, payerLearn, payerUnlearn } from './adminpayers.js';
 /**
  * Confirm or reject a proof of payment. Cash recorded by an admin must be confirmed by a different admin. note (2.22.3, optional,
  * rejecting only): why, for example "Same money as P-0431" from To do > Possible doubles. Kept in the activity log only (admins),
- * never on the payment, which the member can read.
+ * never on the payment, which the member can read. superWhy (2.46.0): a super admin confirms a payment that both admins at work are
+ * stopped from confirming (rules.stuckWith), with the reason, kept in the activity log.
  */
 export const adminDecidePayment = onCall(async (req) => {
-  const { sid, no, decision, note } = req.data || {};
+  const { sid, no, decision, note, superWhy } = req.data || {};
   const { admin, society } = await asAdmin(req, sid, { full: true });
   if (!['confirmed', 'rejected'].includes(decision)) fail('Choose Confirm or Reject.');
   const why = decision === 'rejected' ? String(note || '').replace(/\s+/g, ' ').trim().slice(0, 120) : '';
+  const sWhy = decision === 'confirmed' ? String(superWhy || '').replace(/\s+/g, ' ').trim().slice(0, 160) : '';
+  if (sWhy && !admin.super) fail('Only a super admin can confirm a payment this way.');
+  if (superWhy != null && decision === 'confirmed' && sWhy.length < 10) fail('Say why, in at least 10 letters (it is kept in the log).');
   const pRef = db().doc(`societies/${sid}/payments/${no}`);
   const p0 = await pRef.get();
   if (!p0.exists) fail('Payment not found.');
@@ -43,7 +47,8 @@ export const adminDecidePayment = onCall(async (req) => {
     if (claimed) fail(claimed);
     // Two-admin rule: not the admin who recorded it, who re-opened it, or for whom Claude recorded it or added its proof.
     const blocked = decision === 'confirmed' ? rules.confirmBlock(admin.email, p) : '';
-    if (blocked) fail(blocked);
+    const stuck = blocked && sWhy ? rules.stuckWith(admin.email, p) : '';
+    if (blocked && !stuck) fail(blocked);
     // 2.29.0: never for your own membership; and not a payment sent from a member's account by the admin who sent that member a
     // sign-in link or asked to change their cellphone number in the last 30 days (resets.js).
     if (decision === 'confirmed') {
@@ -99,7 +104,7 @@ export const adminDecidePayment = onCall(async (req) => {
       if (byCredit.length) upd.paidByCredit = byCredit;
     }
     tx.update(pRef, upd);
-    log(sid, admin, decision === 'confirmed' ? 'Payment confirmed' : 'Payment rejected', `${p.no} ${bp} R${p.amount}${why ? ': ' + why : ''}`, tx);
+    log(sid, admin, stuck ? 'Payment confirmed by the super admin (both admins had handled it)' : decision === 'confirmed' ? 'Payment confirmed' : 'Payment rejected', `${p.no} ${bp} R${p.amount}${stuck ? ` (also handled by ${stuck}): ${sWhy}` : why ? ': ' + why : ''}`, tx);
     decided = p;
   });
   // 2.27.2, the payer register: it learns only from confirmed money, for the member it was confirmed for (payerLearn: a suggestion
