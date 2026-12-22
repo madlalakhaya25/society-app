@@ -50,8 +50,8 @@ function paint(o, openKey) {
 
 /** One problem: a line (its number, what it is, how many), and inside it what is wrong, what to do and what happens. */
 function rowHtml(r, i, open) {
-  const chip = r.waiting ? '<span class="chip info">Sent</span>' : r.count ? `<span class="chip warn">${r.count}</span>` : '';
-  return `<details class="acc fmrow" data-fmrow="${esc(r.key)}"${open ? ' open' : ''}><summary><span class="fmn">${i + 1}</span><span class="fmt">${esc(r.title)}</span>${chip}</summary><div class="fmbody">${r.kind === 'check' ? checkBody(r.item) : toolBody(r.item)}</div></details>`;
+  const chip = r.waiting ? '<small class="chip info">Sent</small>' : r.count ? `<small class="chip warn">${r.count}</small>` : '';
+  return `<details class="acc fmrow" data-fmrow="${esc(r.key)}"${open ? ' open' : ''}><summary><span class="fmn" aria-hidden="true">${i + 1}</span><span class="fmt">${esc(r.title)}</span>${chip}</summary><div class="fmbody">${r.kind === 'check' ? checkBody(r.item) : toolBody(r.item)}</div></details>`;
 }
 const part = (title, html) => (html ? `<h3>${title}</h3>${html}` : '');
 
