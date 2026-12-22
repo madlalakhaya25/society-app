@@ -4,7 +4,7 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 
 ## [2.55.1] - 2026-12-23
 
-**A fix release after a review of contributions and payouts.** The first three fixes are for what is live now. The rest are for Help to finish, which is still switched off: they apply before members vote on it.
+**A fix release after a review of contributions and payouts.** The first three fixes are for what is live now. The rest are for Help to finish, which is still switched off in the app: they apply before a super admin switches it on.
 
 ### Fixed (live now)
 - **An admin can no longer approve the payment to their own family** (`payout.js`). Filling it in and marking it paid already refused this; approving it, and Finish, now refuse too: "BP-… is your own membership, so you cannot confirm or approve a payment to its family. A different admin must do it."
@@ -12,7 +12,7 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 - **Taking credit off a member needs a second full admin again.** Money paid ahead is members' money, and one admin could take off up to R1,000 of it. Now: Check (what it changes), then Send for approval with why; a different full admin approves it in To do > Needs your approval, and only then does it come off. Adding credit is still refused (money that came in is recorded as a payment).
 
 ### Fixed (Help to finish, before it is switched on)
-- **What members give always has a payment to reach the family.** It cannot start while a payment to the family is filled in (as the boost pot), above all the release of the held amount. The release is checked again when it is marked paid, not only when it is filled in. Once the family can no longer be paid (paid, payments stopped, or the held amount released), nothing more is asked or taken: the money stays the member's.
+- **What members give always has a payment to reach the family.** It cannot start while a payment to the family is filled in and not yet paid (as the boost pot), nor once the release of the held amount is filled in or paid. An early part already paid is fine: what members give goes to the family in a later part or with the release. The release is checked again when it is marked paid, not only when it is filled in. Once the family can no longer be paid (paid, payments stopped, or the held amount released), nothing more is asked or taken: the money stays the member's.
 - **Late money now matches the words.** Late contributions for that death go to the family first, while it can still be paid, until it has R15,000. Once the family has R15,000, or has had its last payment, what late members pay is given back to the helpers, in proportion, up to what each gave. Before, only money above R15,000 was given back, so late money could stay in the fund while helpers were owed. Members now read: "Your choice. It helps the family reach R15,000. What late members pay goes to the family first. Once the family has R15,000, or has had its last payment, what late members pay is given back to you, up to what you gave." (isiZulu, isiXhosa, Sesotho and Setswana are drafts for first-language review.)
 - A payment for a closed contribution that also gave to Help to finish is undone by hand, as other payments that gave already were.
 - A payment whose money was already given back to helpers cannot be undone in the app (the helpers keep that money, so the undo would give back money that was never paid). It is undone by hand.

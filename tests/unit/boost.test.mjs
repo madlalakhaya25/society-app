@@ -12,7 +12,7 @@ import { familyMoney, partRoom } from '../../supabase/functions/api/lib/parts.js
 import { adminPot } from '../../supabase/functions/api/lib/pot.js';
 import { submitPayment } from '../../supabase/functions/api/lib/member.js';
 import { adminDecidePayment } from '../../supabase/functions/api/lib/adminpay.js';
-import { adminPayoutPaid } from '../../supabase/functions/api/lib/payout.js';
+import { adminPayoutPaid, adminPayoutPrepare } from '../../supabase/functions/api/lib/payout.js';
 import { payoutEntry } from '../../supabase/functions/api/lib/ledger.js';
 import { adminUndoPayment } from '../../supabase/functions/api/lib/admindoubles.js';
 import { adminUndoClosedPayment } from '../../supabase/functions/api/lib/adminclosedundo.js';
@@ -407,4 +407,25 @@ test('2.55.1: after the family\'s last payment, a late contribution below R15,00
   await assert.rejects(adminUndoPayment(admin({ no: 'P-0019', dryRun: true })), /already given back to the members who helped finish/);
   await assert.rejects(adminUndoPayment(admin({ no: 'P-0019', reason: 'Recorded for the wrong member' })), /already given back/);
   assert.deepStrictEqual([docs[`${S}/payments/P-0019`].status, Object.keys(docs).filter((k) => k.startsWith(`${S}/fixes/`))], ['confirmed', []], 'nothing undone or asked');
+});
+
+test('2.55.1: a family that already had an early part paid can start help to finish, and the gifts go in a later part', async () => {
+  setup();
+  ahead(1, 30); ahead(2, 30);
+  // Part 1 (R9,150) was asked for and paid while members were still contributing; nothing is filled in now.
+  Object.assign(docs[`${S}/requests/C-0001`], { parts: [{ n: 1, final: false, amount: 9150, paidTo: 'Sipho Test', account: 'FNB 62 0000 1111', proof: { file: 'p1.pdf' } }], paidSoFar: 9150 });
+  docs[`${S}/ledger/out-C-0001-p1`] = payoutEntry({ ...docs[`${S}/requests/C-0001`], no: 'C-0001' }, { amount: 9150, bankRef: 'REF-1', by: 'Admin two', at: ago(12), part: { n: 1 } });
+  assert.strictEqual(startBlock({ r: docs[`${S}/requests/C-0001`], call: docs[`${S}/calls/L-0001`], collected: 13500, limit, on: true }), '', 'an early part already paid does not stop it');
+  const r = await startIt();
+  assert.deepStrictEqual([r.ok, r.short, r.each], [true, 1500, 30]);
+  for (const n of [1, 2]) await memberBoost(me(bpOf(n), { op: 'give', no: 'C-0001' }));
+  assert.strictEqual(boost().given, 60);
+  // The final part includes what members gave: R13,500 collected + R60 given − R9,150 paid − R500 held back = R3,910.
+  const fill = (amount) => adminPayoutPrepare(admin({ no: 'C-0001', amount, paidTo: 'Sipho Test', account: 'FNB 62 0000 1111' }));
+  await assert.rejects(fill(3911), /at most R3910/);
+  const p = await fill(3910);
+  assert.deepStrictEqual([p.ok, p.final, docs[`${S}/requests/C-0001`].payout.amount], [true, true, 3910]);
+  // Only a payment filled in and not yet paid stops a start (here shown without the boost already on the request).
+  const { boost: _b, ...waiting } = docs[`${S}/requests/C-0001`];
+  assert.match(startBlock({ r: waiting, call: docs[`${S}/calls/L-0001`], collected: 13500, limit, on: true }), /filled in and waiting\. Pay it first/);
 });
