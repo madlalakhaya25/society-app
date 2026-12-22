@@ -543,11 +543,11 @@ async function closePlan(sid, society, { callId, decisions, others, reason }) {
   if (inExtra.length) fail(`${inExtra.map((m) => m.bp).join(', ')} ${inExtra.length === 1 ? 'has' : 'have'} extra time to pay ${callId} (until ${inExtra.map((m) => rules.saShort(extraUntil(m), true)).join(', ')}): keep ${inExtra.length === 1 ? 'them' : 'them'} owing. They cannot be marked as left for ${callId} while the extra time lasts.`);
   const why = String(reason || '').replace(/\s+/g, ' ').trim().slice(0, 160);
   if (removing.length && why.length < 3) fail('Say why the members are removed, for example "Did not pay within 7 days (rule 7.2)".');
-  return { ref, c, callId, amount, owing, removing, choice, dec, others: other, why, now, dueMs, call, extraUntil };
+  return { ref, c, callId, amount, owing, removing, choice, dec, others: other, why, now, dueMs, call, extraUntil, society };
 }
 
 /** Close it, as planned (closePlan): each member who owes it kept owing or marked as left. */
-async function closeRun(sid, admin, { ref, c, callId, amount, owing, choice, why, now, dueMs, call, extraUntil }) {
+async function closeRun(sid, admin, { ref, c, callId, amount, owing, choice, why, now, dueMs, call, extraUntil, society }) {
   const kept = [], removed = [];
   for (const m0 of owing) {
     const how = choice(m0.bp);
@@ -565,7 +565,7 @@ async function closeRun(sid, admin, { ref, c, callId, amount, owing, choice, why
         m.arrears = { ...(m.arrears || {}), [callId]: { amount, person: c.person || '', openedAt: c.openedAt || null, due: dueMs ? new Date(dueMs) : null, closedAt: now, ...(extra ? { extraUntil: new Date(extra) } : {}) } };
         // On hold now only when their own due time has passed; inside extra time, the hold check puts them on hold once it is over.
         // 2.30.0: from their own due time (rules.holdStart), as the hold check does, not from the moment of closing.
-        if (!m.onHold && dueMs && !extra && now.getTime() >= rules.memberDue(m, call)) m.onHold = rules.holdStart(m, call, now.getTime());
+        if (!m.onHold && dueMs && !extra && now.getTime() >= rules.memberDue(m, call)) m.onHold = rules.holdStart(m, call, now.getTime(), society);
         return 'kept';
       }
     });

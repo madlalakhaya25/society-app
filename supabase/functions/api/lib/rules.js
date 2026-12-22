@@ -1177,9 +1177,13 @@ function paidInTime(member, call, waiting = []) {
  * or the end of extra time two full admins gave), not when the check happened to run (that could be hours or days later, and a death
  * in between was not stopped). Never earlier than that. Returns the hold for member.onHold: { since, callId, fromDue: true }.
  * fromDue marks holds that start at the due time: a payment that reached the app before it makes such a hold void (endHold).
+ * 2.55.2: only when they owed it then. A member who paid the joining fee (while it is in use) after that due time owed no contribution
+ * until the fee was paid (holdsDue), so their hold starts now, when it is put on, and has no fromDue: never back-dated over days when
+ * nothing was late (it could wrongly stop a death then). society: for whether the joining fee is in use.
  */
-function holdStart(member, call, now = Date.now()) {
+function holdStart(member, call, now = Date.now(), society = {}) {
   const due = memberDue(member, call);
+  if (due && feeInUse(society) && whenMs((member.regFee || {}).paidAt) > due) return { since: new Date(now), callId: call.id };
   return { since: new Date(due && due <= now ? due : now), callId: call.id, fromDue: true };
 }
 
@@ -1307,7 +1311,7 @@ function holdAgain(member, openCalls, { society = {}, waiting = [], now = Date.n
   if (!member || member.onHold) return null;
   const id = holdsDue([member], openCalls || [], now, society, waiting)[member.bp];
   if (!id) return null;
-  member.onHold = holdStart(member, openCalls.find((c) => c.id === id), now);
+  member.onHold = holdStart(member, openCalls.find((c) => c.id === id), now, society);
   return member.onHold;
 }
 /** The log line for it (holdAgain). */
