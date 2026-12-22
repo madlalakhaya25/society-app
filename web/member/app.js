@@ -460,7 +460,7 @@ async function paintBoost() {
   await loadBoost();
   if (!$('homeboost')) return;
   const ask = (a) => `<div class="boost"><h3>${esc(t('Help finish for the late {name}: R{amount}', { name: lateName(a.person), amount: num(a.amount) }))}</h3>
-    <p>${esc(t('Your choice. It helps the family reach R15,000. It is given back as far as late members pay.'))}</p>
+    <p>${esc(t('Your choice. It helps the family reach R15,000. What late members pay goes to the family first. Once the family has R15,000, or has had its last payment, what late members pay is given back to you, up to what you gave.'))}</p>
     <p class="muted">${esc(t('Open until {date}.', { date: shortDay(a.until) }))}</p>
     <div class="row"><button class="btn btn2" type="button" data-boostpay="${esc(a.no)}">${esc(t('Add it to a payment'))}</button>${a.credit ? `<button class="btn btn2" type="button" data-boostuse="${esc(a.no)}">${esc(t('Use R{amount} of my money paid ahead', { amount: num(a.amount) }))}</button>` : ''}</div>
     <p class="msg err hide" role="alert"></p></div>`;

@@ -9,7 +9,7 @@ import { client, seed, readDoc, codeHash, newSid, adminToken, errOf, PDF } from 
 const SID = newSid('boost');
 const tag = SID.slice(-6);
 const E = { a: `a-${tag}@test.local`, c: `c-${tag}@test.local` };
-const A = client(), C = client(), M1 = client(), M2 = client(), M3 = client();
+const A = client(), C = client(), M1 = client(), M2 = client(), M3 = client(), M4 = client();
 const S = `societies/${SID}`;
 const DAY = 864e5, ago = (d) => new Date(Date.now() - d * DAY);
 const member = (n, extra = {}) => ({ bp: `BP-${String(n).padStart(4, '0')}`, name: `Member${n}`, surname: 'Boosttest', cell: `08212397${String(n).padStart(2, '0')}`, status: 'active', joinedAt: new Date('2026-06-01'),
@@ -26,10 +26,11 @@ test.before(async () => {
   };
   for (let n = 1; n <= 12; n++) docs[`${S}/members/BP-${String(n).padStart(4, '0')}`] = member(n);
   docs[`${S}/members/BP-0001`] = member(1, { credit: 50, creditLog: [{ amount: 50, reason: 'Paid R50 in advance (made up)', by: 'Admin C', at: ago(3) }] });
-  for (const n of [1, 2, 12]) docs[`${S}/private/codes/members/BP-${String(n).padStart(4, '0')}`] = { hash: await codeHash(SID, `BP-${String(n).padStart(4, '0')}`, '1234') };
+  docs[`${S}/members/BP-0003`] = member(3, { credit: 50, creditLog: [{ amount: 50, reason: 'Paid R50 in advance (made up)', by: 'Admin C', at: ago(3) }] });
+  for (const n of [1, 2, 3, 12]) docs[`${S}/private/codes/members/BP-${String(n).padStart(4, '0')}`] = { hash: await codeHash(SID, `BP-${String(n).padStart(4, '0')}`, '1234') };
   await seed(docs);
   for (const [who, email] of [[A, E.a], [C, E.c]]) { who.asAdmin(await adminToken(email)); await who.call('adminActivate', {}); await who.call('adminAcceptPopia', { sid: SID, agree: true }); }
-  for (const [who, n] of [[M1, 1], [M2, 2], [M3, 12]]) who.asMember((await who.call('memberSignIn', { sid: SID, bp: `BP-${String(n).padStart(4, '0')}`, cell: `08212397${String(n).padStart(2, '0')}`, code: '1234' })).token);
+  for (const [who, n] of [[M1, 1], [M2, 2], [M3, 12], [M4, 3]]) who.asMember((await who.call('memberSignIn', { sid: SID, bp: `BP-${String(n).padStart(4, '0')}`, cell: `08212397${String(n).padStart(2, '0')}`, code: '1234' })).token);
 });
 
 test('off until a super admin switches it on with the vote; a full admin checks, then starts it', async () => {
@@ -70,4 +71,20 @@ test('admins see asked and given; the money check adds up', async () => {
   const { check } = await A.call('adminMoneyCheck', { sid: SID, run: true });
   const x = Object.fromEntries(check.checks.map((c) => [c.id, c]));
   assert.deepStrictEqual([x.boost.status, x.credit.status, x.ledger.status], ['ok', 'ok', 'ok']);
+});
+
+test('2.55.1: it never starts while the release of the held amount is filled in; once the family is paid, no gift is taken', async () => {
+  await seed({
+    [`${S}/calls/L-0002`]: { id: 'L-0002', amount: 1350, open: false, person: 'Other Boosttest', requestNo: 'C-0002', openedAt: ago(20), closedAt: ago(10) },
+    [`${S}/requests/C-0002`]: { no: 'C-0002', bp: 'BP-0011', status: 'approved', callId: 'L-0002', person: 'Other Boosttest', claimant: 'Member11 Boosttest',
+      parts: [{ n: 1, final: true, amount: 12000 }], paidSoFar: 12000, heldBack: { amount: 500, from: ago(10), at: ago(9) },
+      payout: { version: 1, part: 2, release: true, held: 500, amount: 500, paidTo: 'Member11 Boosttest', account: 'Bank 12345678', approvals: [], preparedBy: 'Admin A', preparedByEmail: E.a, preparedAt: ago(1) } },
+  });
+  assert.match(await errOf(C.call('adminBoost', { sid: SID, op: 'start', no: 'C-0002' })), /release of the held amount is already filled in/);
+  assert.ok(!(await readDoc(`${S}/boosts/C-0002`)), 'nothing started');
+  // C-0001's family had its last payment while its help to finish was still open: nothing more is asked or taken.
+  await seed({ [`${S}/requests/C-0001`]: { status: 'paid', paidAmount: 13560, heldBack: { amount: 500, released: { amount: 60 } } } }, true);
+  assert.deepStrictEqual((await M4.call('memberBoost', { op: 'see' })).asks, []);
+  assert.match(await errOf(M4.call('memberBoost', { op: 'give', no: 'C-0001' })), /closed/);
+  assert.deepStrictEqual([(await readDoc(`${S}/members/BP-0003`)).credit, (await readDoc(`${S}/boosts/C-0001`)).given], [50, 60]);
 });

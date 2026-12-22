@@ -274,6 +274,8 @@ export const adminPayoutApprove = onCall(async (req) => {
   return db().runTransaction(async (tx) => {
     const r = (await tx.get(ref)).data();
     if (!r) fail('Request not found.');
+    // 2.55.1: never an approver of a payment to your own family (as filling it in and marking it paid, 2.29.0).
+    notOwnBp(admin, r.bp, 'a payment to its family');
     if (r.status !== 'approved' || !r.payout) fail('There is no payout waiting for approval on this request.');
     if (Number(r.payout.version) !== Number(version) || (part != null && Number(r.payout.part || 0) !== Number(part))) fail('The payout was changed. Please open it again and check it before you approve.');
     const block = waitingBlock(r); if (block) fail(block);
@@ -311,6 +313,10 @@ export const adminPayoutPaid = onCall(async (req) => {
   if (r0.potTop && !r0.heldBack && (await potFor(sid, soc0)).balance < 0) fail('Payments were undone and the boost pot no longer has this money. Take off the help from the pot, then fill in the payment again.');
   const fromPot = ev ? await potSeen(sid, soc0, r0, ev) : 0;
   const fromHelp = ev ? await boostSeen(sid, r0, ev) : 0; // 2.55.0: what members gave, as far as it was seen in the bank
+  // 2.55.1: the release is the family's last payment. Checked again now, not only when it was filled in: while help to finish is
+  // open (or a payment for it waits), what members give would have no payment left to reach the family.
+  const busy = r0.payout && r0.payout.release ? await boostBusy(sid, r0) : '';
+  if (busy) fail(busy);
   const out = await db().runTransaction(async (tx) => {
     const r = (await tx.get(ref)).data();
     if (r.status !== 'approved' || !r.payout) fail('There is no payout to record on this request.');
@@ -319,6 +325,8 @@ export const adminPayoutPaid = onCall(async (req) => {
     if (rules.sameAdmin(r.payout.preparedByEmail, admin.email)) fail(`${r.payout.preparedBy} filled in this payout, so a different full admin records that it was paid.`);
     const block = waitingBlock(r); if (block) fail(block);
     const p = r.payout, now = new Date();
+    // 2.55.1: help to finish started after this release was filled in: its amount leaves out what members gave.
+    if (p.release && r.boost && rules.toMs(r.boost.at) > rules.toMs(p.preparedAt)) fail('Help to finish started after this release was filled in. Fill it in again, so it includes what members gave.');
     const fee = p.via ? Number(p.fee || 0) : 0;
     // The limit again, as it is now (inside the transaction): what was collected and confirmed may have gone down (a payment undone).
     // 2.30.0: read in the transaction (collectedFor with tx): the contribution and every member counted.
@@ -467,6 +475,7 @@ export const adminPayoutFinish = onCall(async (req) => {
   const ref = db().doc(`societies/${sid}/requests/${no}`);
   const r0 = (await ref.get()).data();
   if (!r0) fail('Request not found.');
+  notOwnBp(admin, r0.bp, 'finishing the payments to its family'); // 2.55.1: as filling in, approving and paying (2.29.0)
   const t = await collectedFor(sid, r0.callId);
   const x = await stageFor(sid, r0, t, society);
   if (r0.status !== 'approved' || !x.room.finish) fail(x.room.release ? 'There is still a held amount to release: fill in the release instead.' : 'There is still money to pay to this family: fill in the final part instead.');

@@ -11,6 +11,7 @@ import { openCallsOldestFirst, owesOpen, payOpenFromCredit, applyCredit } from '
 import { copyBlock, copyRows } from './robotread.js';
 import { payerUnlearn } from './adminpayers.js';
 import { askFix, registerFix, fixReason, waitingFixFor, noWaitingFix } from './fixes.js';
+import { givenBack, undoBlock } from './boost.js';
 
 /* ---------------- possible doubles: the list, "both are real", and undo ---------------- */
 const { pairKey, LIVE } = rules;
@@ -202,6 +203,8 @@ export async function undoDry(sid, society, no, { chain = null, calls = null } =
   const others = before ? f.others.map((q) => (before.undone.includes(q.no) ? { ...q, status: 'undone' } : q)) : f.others;
   const u = rules.undoPlan(m, f.p0, f.calls, society.levy, others);
   if (u.error) fail(u.error);
+  const blocked = undoBlock(no, u.unpay, await givenBack(sid)); // 2.55.1: money given back to helpers is never taken back
+  if (blocked) fail(blocked);
   // 2.23.0: which holds would be on again (rules.holdBack), worked out on a copy.
   const after = setUndone({ ...m, ...(m.onHold ? { onHold: { ...m.onHold } } : {}) }, u), holdsBack = rules.holdBack(after, u.unpay, no).map((h) => h.callId);
   if (chain) chain[f.p0.bp] = { m: after, undone: [...((before && before.undone) || []), no] };
@@ -239,6 +242,7 @@ export async function undoPayment(sid, admin, society, { no, reason, pair, file,
   // The entry of the round being undone: pay-P-… the first time, pay-P-…-r2 after it was re-opened and confirmed again.
   const lRef = ledger.ledgerRef(sid, ledger.payEntryId(no, ledger.payRound(p0)));
   const note = other ? await keepNote(sid, pairKey(no, other)) : {};
+  const given = await givenBack(sid); // 2.55.1: help to finish that gave money back (undoBlock)
   const owes = await withMember(sid, p0.bp, async (m, tx) => {
     const [ps, ls] = await Promise.all([tx.get(pRef), tx.get(lRef)]);
     const p = ps.data();
@@ -246,6 +250,8 @@ export async function undoPayment(sid, admin, society, { no, reason, pair, file,
     if (check) await check(tx, p);
     const u = rules.undoPlan(m, p, allCalls, society.levy, others);
     if (u.error) fail(p.status === 'undone' ? 'Another admin already undid this payment.' : u.error);
+    const blocked = undoBlock(no, u.unpay, given);
+    if (blocked) fail(blocked);
     const at = new Date();
     setUndone(m, u);
     // 2.23.0: a hold that ended because this money paid a contribution did not really end: it is on again from when it began, and
@@ -396,12 +402,14 @@ export const adminRobotUndoDismiss = onCall(async (req) => {
  * Full admins: change a member's credit (money paid ahead). Since 2.29.0 this only takes off credit added by mistake: money a member
  * paid ahead is recorded with "Record a payment" (paid in advance), so a second admin checks it and it goes into the money ledger.
  * Credit cannot be taken off to pay a contribution: credit pays open contributions by itself.
- * 2.34.0 (the owner's trim of 19 Dec 2026): one full admin makes the change at once, with a reason, logged and kept as a credit
- * change (creditChanges/K-…, confirmed by them); before, a different full admin confirmed it (adminCreditDecide, still used for
- * changes asked before 2.34.0). Never for the admin's own membership.
+ * 2.55.1: taking credit off needs a second full admin again (fixes.js kind takeCredit): money paid ahead is members' money, often
+ * from a payment the bank confirmed, and one person could take off up to R1,000 of it. dryRun: Check (what it would change, nothing
+ * saved); otherwise it is sent for approval with why, and a different full admin approves it in To do > Needs your approval, and
+ * only then is it made (takeCredit, every check made again). 2.34.0 to 2.55.0: one full admin made it at once. Never for the
+ * admin's own membership (asking or approving).
  */
 export const adminAddCredit = onCall(async (req) => {
-  const { sid, bp, amount, reason, ref } = req.data || {};
+  const { sid, bp, amount, reason, ref, dryRun } = req.data || {};
   const { admin, society } = await asAdmin(req, sid, { full: true });
   const amt = Math.round(Number(amount));
   if (!(Math.abs(amt) >= 1 && Math.abs(amt) <= 1000)) fail('Type an amount from R1 to R1000.');
@@ -418,23 +426,39 @@ export const adminAddCredit = onCall(async (req) => {
   const owed = (await openCallsOldestFirst(sid)).filter((c) => owesOpen(m, c, society));
   if (owed.length) fail(`Do not take credit off to pay ${owed.map((c) => c.id).join(', ')}: credit pays open contributions by itself. If ${B} has enough credit, it is paid at the next check (or tap "Check unpaid now" in Repair tools).`);
   notOwnBp(admin, B, 'a change to its credit'); // 2.29.0
+  const dry = { bp: B, amount: -amt, credit: Number(m.credit || 0), after: ledger.cents(Number(m.credit || 0) + amt) };
+  if (dryRun) return { ok: true, dry };
+  const r = await askFix(sid, admin, { kind: 'takeCredit', data: { bp: B, amount: amt, reason: why, ref: reference }, key: B, bp: B, reason: why,
+    summary: `${B}: take R${-amt} credit off (R${dry.credit} now, R${dry.after} after)${reference ? ` (${reference})` : ''}` });
+  return { ...r, dry };
+});
+registerFix('takeCredit', { label: 'Take credit off', run: (sid, admin, society, d) => takeCredit(sid, admin, society, d) });
+
+/**
+ * 2.55.1: take credit off once a different full admin approved it (adminAddCredit asked it). admin: the admin who asked, "approved by"
+ * the second (fixes.js). Every check is made again on the member as saved; kept as a credit change (creditChanges/K-…, confirmed,
+ * both admins named), a credit line and the log.
+ */
+async function takeCredit(sid, admin, society, { bp, amount, reason, ref }) {
+  const amt = Math.round(Number(amount)), B = codes.normBp(bp), why = String(reason || '').slice(0, 120), reference = String(ref || '').slice(0, 40);
+  if (!(amt <= -1 && amt >= -1000)) fail('Type an amount from R1 to R1000.');
+  notOwnBp(admin, B, 'a change to its credit');
+  const open = await openCallsOldestFirst(sid);
   const no = await nextNo(sid, 'nextCreditChange', 'K-');
   const kRef = db().doc(`societies/${sid}/creditChanges/${no}`);
-  // 2.34.0: made at once, in one transaction with the member, every check made again on the member as saved.
-  const open = await openCallsOldestFirst(sid);
   const credit = await withMember(sid, B, async (m2, tx) => {
     if (Number(m2.credit || 0) + amt < 0) fail(`${B} only has R${Number(m2.credit || 0)} credit now, so R${-amt} cannot be taken off.`);
     if (open.some((c) => owesOpen(m2, c, society))) fail('This member owes an open contribution: credit pays it by itself, so it cannot be taken off now.');
     const at = new Date();
     tx.create(kRef, { no, bp: B, member: `${m2.name || ''} ${m2.surname || ''}`.trim(), amount: amt, reason: why, ref: reference || '',
-      status: 'confirmed', recordedBy: admin.name, recordedByEmail: admin.email, at, decidedBy: admin.name, decidedByEmail: admin.email, decidedAt: at, oneAdmin: true });
-    m2.credit = Number(m2.credit || 0) + amt;
+      status: 'confirmed', recordedBy: admin.askedBy || admin.name, recordedByEmail: admin.email, at, decidedBy: admin.approvedBy || admin.name, decidedByEmail: admin.approvedByEmail || admin.email, decidedAt: at, twoAdmins: true });
+    m2.credit = ledger.cents(Number(m2.credit || 0) + amt);
     rules.creditNote(m2, { amount: amt, reason: why, ref: reference || undefined, by: admin.name, at });
     log(sid, admin, 'Took credit off', `${no} ${B} R${Math.abs(amt)}: ${why}${reference ? ' (' + reference + ')' : ''}`, tx);
     return m2.credit;
   });
   return { ok: true, no, done: true, credit };
-});
+}
 
 /**
  * A full admin confirms a credit change asked before 2.34.0 (it is then made, and added credit pays open contributions at once) or

@@ -505,6 +505,8 @@ export const adminReportDeath = onCall(async (req) => {
  * call: the contribution (its due times decide who owes it, rules.joinedInTime), or null when it has just opened.
  * 2.22.4: credit pays what is still to pay (rules.creditNeed: the amount less any part payment towards it), so members with less
  * credit than the full amount are looked at too; those whose credit does not cover it are skipped before any write.
+ * 2.55.1: credit pays what is owed oldest first: contributions kept owing from a closed contribution (payKeptFromCredit) before the
+ * new one, and a hold ends once everything late is paid (endIfPaid), as when a payment is confirmed.
  */
 export async function applyCredit(sid, callId, amount, society = {}, call = null) {
   if (!(amount > 0)) return 0;
@@ -512,13 +514,15 @@ export async function applyCredit(sid, callId, amount, society = {}, call = null
   const covers = (m) => !(m.calls || {})[callId] && Number(m.credit || 0) >= rules.creditNeed(m, c) - 0.005;
   const snap = await db().collection(`societies/${sid}/members`).where('credit', '>', 0).limit(ledger.LEDGER_MAX).get();
   let n = 0;
-  for (const d of snap.docs.filter((x) => x.data().status === 'active' && covers(x.data()))) {
+  for (const d of snap.docs.filter((x) => x.data().status === 'active' && (covers(x.data()) || keptOwing(x.data()).length))) {
     const bp = d.data().bp;
     const used = await withMember(sid, bp, async (m) => {
-      if (m.status !== 'active' || !covers(m)) return false;
+      if (m.status !== 'active') return false;
       if (rules.feeInUse(society) && !rules.regPaid(m)) return false; // does not owe contributions until registration is paid
-      if (!rules.joinedInTime(m, call || {})) return false; // joined after it was due: does not owe it
-      return rules.payFromCredit(m, c) > 0; // a hold for this call ends with it
+      const kept = payKeptFromCredit(m, society, null); // the oldest first: what was kept owing
+      const now = covers(m) && rules.joinedInTime(m, call || {}) && rules.payFromCredit(m, c) > 0; // joined after it was due: does not owe it
+      if (kept.length || now) endIfPaid(m, null);
+      return kept.length > 0 || now;
     });
     if (used) n++;
   }
@@ -526,17 +530,61 @@ export async function applyCredit(sid, callId, amount, society = {}, call = null
 }
 
 /**
- * Pay a member's open contributions (oldest first) from their credit, inside a member transaction. Returns the call ids paid.
+ * 2.55.1: contributions this member was kept owing when they closed (member.arrears) and has not paid, oldest first, in the shape
+ * rules.payFromCredit takes ({ id, amount, openedAt }).
+ */
+export function keptOwing(m) {
+  return Object.entries((m && m.arrears) || {}).filter(([id]) => !((m.calls || {})[id]))
+    .map(([id, a]) => ({ id, amount: Number((a || {}).amount || 0), openedAt: (a || {}).openedAt || null }))
+    .sort((a, b) => (rules.toMs(a.openedAt) - rules.toMs(b.openedAt)) || String(a.id).localeCompare(String(b.id)));
+}
+
+/**
+ * 2.55.1: pay contributions kept owing (keptOwing, oldest first) from the member's credit, as far as it covers each one, the same way
+ * an open one is paid (rules.payFromCredit: "Used for L-…", marked 'credit'), and take them off member.arrears, as a confirmed
+ * payment does (adminpay). They were owed when they closed, so who owes them is not checked again; only an active member with the
+ * joining fee paid (when it is in use). Returns the ids paid. Changes m.
+ */
+export function payKeptFromCredit(m, society, end = null) {
+  const paid = [];
+  if (m.status !== 'active' || (rules.feeInUse(society) && !rules.regPaid(m))) return paid;
+  for (const c of keptOwing(m)) {
+    if (!(Number(m.credit || 0) > 0)) break;
+    if (!(rules.payFromCredit(m, c, Number(society.levy || 0), new Date(), end) > 0)) continue;
+    const { [c.id]: _done, ...rest } = m.arrears || {};
+    if (Object.keys(rest).length) m.arrears = rest; else delete m.arrears;
+    paid.push(c.id);
+  }
+  return paid;
+}
+
+/**
+ * 2.55.1: end the member's hold once everything late is paid (rules.holdPaid), as a confirmed payment does. end: as payOpenFromCredit's
+ * (a payment being confirmed: when it reached the app; otherwise credit, now). The 72-hour gap counts from there (rules.endHold).
+ */
+function endIfPaid(m, end) {
+  if (!rules.holdPaid(m)) return;
+  const e = end || {};
+  rules.endHold(m, e.why || 'credit', e.at || new Date(), e.ref || '');
+}
+
+/**
+ * Pay what a member owes from their credit, oldest first, inside a member transaction. Returns the call ids paid. 2.55.1: first the
+ * contributions kept owing from a closed contribution (payKeptFromCredit), then the open ones (before, only open ones: credit sat
+ * unused while the member stayed on hold for what was kept owing), and the hold ends once everything late is paid (endIfPaid).
  * end (2.23.0): how a hold this ends is kept (rules.endHold): { why: 'payment', at: the payment's receivedAt, ref: P-… } while a
  * payment is confirmed (its own money pays them), { why: 'credit', at: now, ref: K-… } for a credit change; none: credit, now.
  */
 export function payOpenFromCredit(m, openCalls, society, end = null) {
   const paid = [];
   if (m.status !== 'active' || (rules.feeInUse(society) && !rules.regPaid(m))) return paid; // owes contributions only once registration is paid
+  paid.push(...payKeptFromCredit(m, society, end));
   for (const c of openCalls) {
     if (!rules.joinedInTime(m, c)) continue;
+    if ((m.arrears || {})[c.id]) continue; // kept owing (a closed contribution still listed as open here): paid above, or not covered
     if (rules.payFromCredit(m, c, Number(society.levy || 0), new Date(), end) > 0) paid.push(c.id); // what is still to pay, after any part payment
   }
+  if (paid.length) endIfPaid(m, end);
   return paid;
 }
 export const openCallsOldestFirst = async (sid) => (await db().collection(`societies/${sid}/calls`).where('open', '==', true).get()).docs
