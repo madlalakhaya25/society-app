@@ -8,7 +8,7 @@ import { env } from '../../supabase/functions/api/lib/core.js';
 import * as rules from '../../supabase/functions/api/lib/rules.js';
 import { memberHold, memberChoose, adminPledge, pledgeRows, choiceOf, lateItems } from '../../supabase/functions/api/lib/pledge.js';
 import { canRead } from '../../supabase/functions/api/lib/reads.js';
-import { holdsToDo } from '../../web/admin/adminnav.js';
+import { holdsToDo, noChoice, todoRows } from '../../web/admin/adminnav.js';
 
 const S = 'societies/demo', DAY = 864e5, NOW = Date.now(), ago = (d) => new Date(NOW - d * DAY), day = (d) => new Date(NOW + d * DAY + 2 * 36e5).toISOString().slice(0, 10);
 const society = { levy: 75, payout: 15000, adminCount: 2 };
@@ -114,6 +114,44 @@ test('the admins\' list: who needs them, contacted ones are not counted again', 
   assert.strictEqual(holdsToDo(r), 0);
   assert.strictEqual(pledge().choice, 'help', 'contacting them does not change their choice');
   assert.strictEqual(holdsToDo([{ kind: 'stay' }, { kind: 'leave' }, { kind: 'silent' }, { kind: 'silent' }]), 1);
+});
+
+test('2.55.3: everyone on hold is on the list from the first day, with no choice made; mourning families and paid ones are not', async () => {
+  const L1 = `${S}/calls/L-0001`, on = (n, extra = {}) => ({ ...member(), bp: `BP-000${n}`, onHold: { since: ago(0), callId: 'L-0001' }, ...extra });
+  setup();
+  const list = [on(3), on(2), on(4, { family: [{ name: 'A', surname: 'B', deceasedAt: ago(5) }] }), on(5), on(6, { calls: { 'L-0001': 'paid' } }), on(7, { onHold: null })];
+  docs[`${S}/requests/C-0001`] = { no: 'C-0001', bp: 'BP-0005', status: 'pending' };
+  const rows = () => pledgeRows('demo', society, list, [docs[L1]], NOW), todo = async () => todoRows({}, { more: { holds: await rows() } }, true).find((r) => r.key === 'holds');
+  assert.deepStrictEqual((await rows()).map((r) => [r.bp, r.kind, r.amount]), [['BP-0002', 'silent', 75], ['BP-0003', 'silent', 75]]);
+  assert.deepStrictEqual([(await todo()).n, noChoice(await rows())], [1, 2], 'one job on the To do button, however many');
+  assert.match((await todo()).sub, /2 with no choice yet to contact \(they count as 1 here\)$/);
+  docs[`${S}/pledges/BP-0002`] = { bp: 'BP-0002', toldAt: new Date(NOW + 1), toldBy: 'Admin One', toldFor: 'silent' };
+  assert.deepStrictEqual((await rows()).map((r) => [r.bp, !!r.told]), [['BP-0003', false], ['BP-0002', true]], 'contacted ones come last');
+  assert.match((await todo()).sub, /1 with no choice yet to contact$/);
+  assert.strictEqual(todoRows({}, { more: { holds: await rows() } }, false).some((r) => r.key === 'holds'), false, 'full admins only');
+});
+
+test('2.55.3: an admin saves an agreed day for a member who made no choice: at most 28 days, not while the family mourns', async () => {
+  setup();
+  const rows = () => pledgeRows('demo', society, [member()], [1, 2].map((n) => docs[`${S}/calls/L-000${n}`]), NOW);
+  assert.strictEqual((await rows())[0].kind, 'silent');
+  await assert.rejects(adminPledge(admin({ op: 'agree', bp: 'BP-0001', until: day(29) })), /next 28 days/);
+  await assert.rejects(adminPledge(admin({ op: 'agree', bp: 'BP-0001', until: day(-1) })), /next 28 days/);
+  docs[`${S}/requests/C-0001`] = { no: 'C-0001', bp: 'BP-0001', status: 'pending' };
+  await assert.rejects(adminPledge(admin({ op: 'agree', bp: 'BP-0001', until: day(20) })), /Agreeing on a day waits/);
+  delete docs[`${S}/requests/C-0001`];
+  member().family = [{ name: 'A', surname: 'B', deceasedAt: ago(5) }];
+  await assert.rejects(adminPledge(admin({ op: 'agree', bp: 'BP-0001', until: day(20) })), /Agreeing on a day waits/);
+  member().family = [];
+  docs[`${S}/admins/one@test.local`].role = 'helper';
+  await assert.rejects(adminPledge(admin({ op: 'agree', bp: 'BP-0001', until: day(20) })));
+  assert.strictEqual(pledge(), undefined, 'nothing saved so far');
+  docs[`${S}/admins/one@test.local`].role = 'full';
+  await adminPledge(admin({ op: 'agree', bp: 'BP-0001', until: day(28) }));
+  assert.deepStrictEqual([pledge().choice, pledge().until, pledge().amount, pledge().agreedBy], ['stay', day(28), 150, 'Admin One']);
+  const r = await rows();
+  assert.deepStrictEqual([r[0].kind, r[0].until, holdsToDo(r)], ['stay', day(28), 0]);
+  assert.ok(member().onHold, 'still on hold');
 });
 
 test('support comes back only when everything late is paid: a closed contribution still owed keeps the hold', () => {

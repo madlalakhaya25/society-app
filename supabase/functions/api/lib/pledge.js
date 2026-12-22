@@ -14,9 +14,6 @@ import { asAdmin, log, notOwnBp } from './adminauth.js';
 import { markLeft } from './adminmembers.js';
 
 export const STAY_DAYS = 14, HELP_DAYS = 28, LEAVE_DAYS = 7, AGAIN_DAYS = 60;
-/** No choice made: an admin phones, this many days after the hold began (or after the choices came to the app). */
-export const SILENT_DAYS = 14;
-const ASK_FROM = Date.parse('2026-12-23T00:00:00+02:00');
 /** After a death in the family the three choices are not shown, for this many days. */
 const QUIET_DAYS = 30;
 const DAY = 864e5;
@@ -117,8 +114,12 @@ export const memberChoose = onCall(async (req) => {
 
 /**
  * The To do list "On hold" for full admins (adminTodoMore), most urgent first:
- *   leave (ready: the 7 days are over), help, passed, stay, silent (no choice after SILENT_DAYS: phone them)
- * told: an admin already contacted them about this. members: the active members; no names of others are ever sent to a member.
+ *   leave (ready: the 7 days are over), help, passed, silent (no choice yet), stay
+ * 2.55.3 (the owner, 22 Dec 2026): silent is everyone who has not chosen, from the day their hold begins, so an admin can save a
+ * day agreed on the phone (before, only after 14 days). Left out, as before: nothing late once their waiting payments are counted,
+ * an open support request, or a death in the last QUIET_DAYS.
+ * told: an admin already contacted them about this (they come last in their group, so the next one to contact is on top).
+ * members: the active members; no names of others are ever sent to a member.
  */
 export async function pledgeRows(sid, society, members, calls, now = Date.now()) {
   const held = members.filter((m) => m.onHold);
@@ -131,17 +132,16 @@ export async function pledgeRows(sid, society, members, calls, now = Date.now())
   return held.map((m) => {
     const p = by[m.bp], c = choiceOf(m, p, lateItems(society, m, calls, sent.filter((x) => x.bp === m.bp), now), now);
     if (!c || mourning(m, requests.filter((r) => r.bp === m.bp), now)) return null;
-    if (c.state === 'none' && now - Math.max(rules.toMs(m.onHold.since), ASK_FROM) < SILENT_DAYS * DAY) return null;
     const kind = c.state === 'none' ? 'silent' : c.state, told = p && rules.toMs(p.toldAt) > rules.toMs(m.onHold.since) ? p : null;
     return { bp: m.bp, n: m.name || '', s: m.surname || '', c: m.cell || '', kind, amount: c.amount, until: c.until || '', credit: Number(m.credit || 0),
       ...(kind === 'leave' ? { confirmFrom: c.confirmFrom, ready: c.today >= c.confirmFrom } : {}),
       ...(told && kind !== 'stay' && told.toldFor === kind ? { told: `${told.toldBy}, ${saDay(rules.toMs(told.toldAt))}` } : {}) };
-  }).filter(Boolean).sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind) || (a.bp < b.bp ? -1 : 1));
+  }).filter(Boolean).sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind) || !!a.told - !!b.told || (a.bp < b.bp ? -1 : 1));
 }
 
 /**
  * One full admin: { op: 'told', bp, kind }  contacted them (kept, so two admins do not phone the same person)
- *                 { op: 'agree', bp, until } agreed a date with them, at most HELP_DAYS away
+ *                 { op: 'agree', bp, until } agreed a date with them, at most HELP_DAYS away (also when they made no choice in the app)
  *                 { op: 'leave', bp }       confirms that they leave, once their LEAVE_DAYS are over
  */
 export const adminPledge = onCall(async (req) => {
@@ -166,9 +166,12 @@ export const adminPledge = onCall(async (req) => {
     });
   }
   if (!['told', 'agree'].includes(op)) fail('Unknown action.');
+  const requests = op === 'agree' ? await requestsOf(sid, B) : [];
   return db().runTransaction(async (tx) => {
     const m = (await tx.get(db().doc(`societies/${sid}/members/${B}`))).data();
     const { p, late, c } = await check(tx, m);
+    // 2.55.3: the list may be from before the death was reported.
+    if (op === 'agree' && mourning(m, requests, now)) fail('There is an open support request or a recent death in this family. Agreeing on a day waits.');
     if (op === 'told') {
       tx.set(ref(sid, B), { bp: B, ...(p || {}), toldAt: new Date(now), toldBy: admin.name, toldFor: ['leave', 'help', 'passed', 'silent'].includes(kind) ? kind : c.state });
       log(sid, admin, 'Contacted a member on hold', B, tx);

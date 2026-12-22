@@ -2,6 +2,20 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.55.3] - 2026-12-23
+
+**Everyone on hold is on the admins' list now** (the owner, 22 December 2026), so full admins can save the days they agree on with members during the catch-up.
+
+### Changed
+- **To do > On hold: talk to them shows members who have not chosen yet from the first day of their hold.** Before, they came on the list only after 14 days (not before 6 January). An admin can save a day agreed with them, at most 28 days away. As before: only full admins see it, the support stays on hold until everything late is paid, and it leaves out a member whose payment for everything late waits to be checked, and a family with an open support request or a death in the last 30 days.
+- **The list is made for about 100 members.** "No choice yet" (it was "No answer yet") shows each member as one short row that opens to the card, with a search box (name, BP number or cellphone). Members already contacted say "Contacted" and come last. What an admin opened stays open after saving.
+- To do says how many have no choice yet and were not contacted. Together they still count as 1 on the To do button, so it does not hide other work.
+
+### Fixed
+- **A day cannot be agreed on while the family mourns**, also when the admin's list was opened before the death was reported: the server now checks for an open support request or a death in the last 30 days, as it already did for leaving.
+- The On hold row on To do has its picture again.
+- `tools/money/proof.py`: a contribution paid from money paid ahead says "paid from money paid ahead" on the proof picture, not "not paid yet".
+
 ## [2.55.2] - 2026-12-23
 
 **Small fixes from the review of contributions and payouts, and Help to finish.** The first list is for what is live now. Members voted yes to Help to finish on 21 December; it stays off until a super admin switches it on.

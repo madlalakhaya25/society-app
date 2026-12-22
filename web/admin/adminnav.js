@@ -70,8 +70,8 @@ export const TODO_ROWS = [
   ['codes', 'Sign-in links to send', 'Members who asked for a new secret code', true],
   // 2.26.0: members who still owe on day 3 or 4, before the hold on day 5 (the page writes each WhatsApp message).
   ['remind', 'Remind today', 'Still to pay on day 3 or 4 of a contribution', true],
-  // 2.51.0: members on hold who chose I am staying, I need help or I want to leave, and those who did not answer (pledge.js).
-  ['holds', 'On hold: talk to them', 'Asked for help, asked to leave, or a promised day passed', true],
+  // 2.51.0: members on hold who chose I am staying, I need help or I want to leave, and those who have not chosen yet (pledge.js).
+  ['holds', 'On hold: talk to them', 'Asked for help, asked to leave, a day passed, or no choice yet', true],
 ];
 /**
  * The parts of a group (2.32.0), in the order they show on its page: [part, group, heading]. A part is one of the old To do lists;
@@ -136,11 +136,14 @@ export function todoTab(name, full = true) {
   return p && p[0] !== group ? { tab: group, at: p[0] } : { tab: group };
 }
 /** 2.51.0: the members on hold an admin must do something about: each one asking for help or whose day passed (not contacted yet), each
- * ready to leave, and 1 for everyone who did not answer. A promise that still runs needs nothing. */
+ * ready to leave, and 1 for everyone who has not chosen yet (2.55.3: about 98 at first; the row says how many, noChoice). A promise that
+ * still runs needs nothing. */
 export function holdsToDo(rows) {
   const open = rows.filter((r) => !r.told);
   return open.filter((r) => ['help', 'passed'].includes(r.kind)).length + rows.filter((r) => r.kind === 'leave' && r.ready).length + (open.some((r) => r.kind === 'silent') ? 1 : 0);
 }
+/** 2.55.3: the members on hold who have not chosen in the app and were not contacted yet (one job in holdsToDo). */
+export const noChoice = (rows) => rows.filter((r) => r.kind === 'silent' && !r.told).length;
 /** The groups only full admins (money) see. */
 export const FIN_LISTS = TODO_ROWS.filter((r) => r[3]).map((r) => r[0]);
 
@@ -186,6 +189,7 @@ export function todoRows(todo, extra, isFull, me = '') {
     holds: isFull ? holdsToDo(list(m.holds)) : 0,
     payerlinks: isFull ? len(more.payerLinks) + tidyOne : 0,
   };
+  const quiet = isFull ? noChoice(list(m.holds)) : 0;
   const seen = list(t.payments).filter((p) => p.seenOnStatement).length;
   // 2.18.0: how many support requests are on a name hold, for the red "Names do not match" label on the Support requests row.
   const held = open.filter((r) => r.nameHold).length;
@@ -198,7 +202,8 @@ export function todoRows(todo, extra, isFull, me = '') {
     const named = partsOf(key).filter(([p]) => p !== key && parts[p]).map(([p, h]) => `${h} ${parts[p]}`);
     const grey = key === 'payments' ? [seen ? `${seen} already seen in the bank` : '', ...named].filter(Boolean).join(' · ')
       : key === 'doubles' && !isFull ? 'The same name on two family lists, or twice on one' : named.length && key !== 'requests' ? named.join(' · ')
-        : key === 'requests' && parts.onward ? `${sub} · Family payment proof ${parts.onward}` : sub;
+        : key === 'requests' && parts.onward ? `${sub} · Family payment proof ${parts.onward}`
+          : key === 'holds' && quiet ? `${sub}. ${quiet} with no choice yet to contact${quiet > 1 ? ' (they count as 1 here)' : ''}` : sub;
     return { key, label, n, parts, sub: grey, ...(key === 'requests' && held ? { hold: held } : {}), ...(key === 'requests' && clash ? { clash } : {}) };
   });
 }
