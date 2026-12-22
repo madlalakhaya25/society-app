@@ -292,7 +292,7 @@ test('2.47.0: the admin site draws Needs your approval above the next card, what
   assert.match(todoJs, /export const otherCount = \(\) => \(S\.me \? waitingCount\(otherRows\(rowsNow\(\)\)\) : 0\);/);
   assert.ok(todoJs.indexOf('appr && appr.n && appr !== r0') < todoJs.indexOf('    ${nextCard}\n'), 'above the card');
   assert.match(todoJs, /<h2 class="sec">Also waiting<\/h2>/);
-  assert.match(todoJs, /Waiting for another admin \(\$\{asked\}\)/);
+  assert.match(todoJs, /With another admin \(\$\{asked\}\)/);
   assert.match(shell, /const o = \$\('nb-more'\), k = full\(\) \? otherCount\(\) : 0;/);
   assert.match(html, /data-go="more" data-nav="more">[\s\S]*?<b class="badge nb zero" id="nb-more">0<\/b><\/button>/);
   assert.match(app, /\['Tasks', \[\['othertasks', 'Confirm with one tap', 'fin'\], \['fixmoney', 'Fix the money', 'fin'\]\]\]/);

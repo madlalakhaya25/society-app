@@ -141,7 +141,7 @@ function paintRows() {
     ${nextCard}
     ${also ? `<h2 class="sec">Also waiting</h2><div class="today">${also}</div>` : ''}
     ${on ? quiet('confirm', 'i-search', `Confirm with one tap (${on})`, 'One admin is enough. Also in More.') : ''}
-    ${asked ? quiet('second', 'i-check', `Waiting for another admin (${asked})`, 'You asked for these. A different full admin decides.') : ''}
+    ${asked ? quiet('second', 'i-check', `With another admin (${asked})`, 'You asked for these. A different full admin decides.') : ''}
     ${full() ? certsNote(a) : ''}`;
   wireGuard(rowsView);
 }
