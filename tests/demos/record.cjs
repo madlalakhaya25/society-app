@@ -87,8 +87,21 @@ const VDIR = path.join(__dirname, 'voice');
 const { spawnSync } = require('child_process');
 let voiceMisses = 0;
 const ZULU = /((?:Sawubona|Siyabonga(?: kakhulu)?|Izandla Ziyagezana|Busizwe Phuthuma|Phuthuma)(?:[,. ]+(?:Siyabonga(?: kakhulu)?|Izandla Ziyagezana|Busizwe Phuthuma))*[.,!]?)/;
+/** A number in words (up to the millions), so the voice reads R15,000 as "fifteen thousand rand", not digit by digit. */
+function words(n) {
+  const ones = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
+  const tens = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
+  const small = (x) => (x < 20 ? ones[x] : tens[Math.floor(x / 10)] + (x % 10 ? '-' + ones[x % 10] : ''));
+  const hundreds = (x) => (x >= 100 ? ones[Math.floor(x / 100)] + ' hundred' + (x % 100 ? ' and ' + small(x % 100) : '') : small(x));
+  const parts = [];
+  for (const [size, name] of [[1e6, 'million'], [1e3, 'thousand']]) if (n >= size) { parts.push(hundreds(Math.floor(n / size)) + ' ' + name); n %= size; }
+  if (n || !parts.length) parts.push((parts.length && n < 100 ? 'and ' : '') + hundreds(n));
+  return parts.join(' ');
+}
+/** Amounts as they are said: R15,000 -> "fifteen thousand rand", R1,500 -> "one thousand five hundred rand", R20.50 -> "twenty rand fifty". */
+const sayAmounts = (s) => s.replace(/\bR\s?(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d\d))?\b/g, (_, r, c) => words(Number(r.replace(/,/g, ''))) + ' rand' + (c && Number(c) ? ' ' + words(Number(c)) : ''));
 function speak(text) {
-  const clean = String(text).replace(/<[^>]+>/g, '').replace(/[“”]/g, '"');
+  const clean = sayAmounts(String(text).replace(/<[^>]+>/g, '').replace(/[“”]/g, '"'));
   const f = path.join(VDIR, require('crypto').createHash('sha1').update('leah1|' + clean).digest('hex').slice(0, 16) + '.mp3');
   return ZULU.test(clean) ? joined(clean.split(ZULU).map((s) => s.trim()).filter((s) => /[a-z]/i.test(s))) : clip(clean, f, 'en-ZA-LeahNeural', '-4%');
 }
