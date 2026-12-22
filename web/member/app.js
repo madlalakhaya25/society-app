@@ -862,10 +862,16 @@ $('b-fr').onclick = async () => {
 };
 
 /* ---------- How-to videos (made from the made-up data of the screens check: tests/demos/record.cjs) ---------- */
-const HOW = [['m-join', 'Join the society', 45, 400], ['m-signin', 'Sign in', 49, 440], ['m-pay', 'Pay and send proof', 59, 560], ['m-family', 'Add your family', 34, 300], ['m-report', 'Report a death', 51, 440]];
+// [file, title, seconds, KB]: a unit test keeps them the same as the files (howvideos.test.mjs).
+const HOW = [['m-join', 'Join the society', 53, 530], ['m-signin', 'Sign in', 54, 510], ['m-pay', 'Pay and send proof', 74, 690], ['m-one', 'One contribution at a time', 39, 330], ['m-family', 'Add your family', 56, 490], ['m-report', 'Report a death', 82, 810],
+  ['m-hold', 'Your support is on hold: choose one', 50, 470], ['m-buddy', 'Ask someone you trust to help', 59, 550], ['m-boost', 'Help to finish', 73, 690]];
+/** Help to finish (2.55.4) is listed only while a super admin has it switched on (society.boost.on): nobody sees it before that. */
+const howShown = (soc) => HOW.filter(([f]) => f !== 'm-boost' || !!(soc && soc.boost && soc.boost.on === true));
 function paintHow() {
-  if ($('how-list').childElementCount) return;
-  $('how-list').innerHTML = HOW.map(([f, title, sec, kb]) => `<details class="how"><summary><svg class="i" aria-hidden="true"><use href="#i-play"/></svg><span><b>${esc(t(title))}</b><small>${esc(t('{s} seconds · about {kb} KB', { s: sec, kb }))}</small></span></summary>
+  const list = howShown(SOC), key = list.map(([f]) => f).join(' ');
+  if ($('how-list').dataset.key === key) return; // drawn again only when the list changes (Help opened before signing in)
+  $('how-list').dataset.key = key;
+  $('how-list').innerHTML = list.map(([f, title, sec, kb]) => `<details class="how"><summary><svg class="i" aria-hidden="true"><use href="#i-play"/></svg><span><b>${esc(t(title))}</b><small>${esc(t('{s} seconds · about {kb} KB', { s: sec, kb }))}</small></span></summary>
     <video controls playsinline preload="none" width="360" height="720"><source src="how/${f}.mp4" type="video/mp4"></video></details>`).join('');
   // Only one video plays at a time; closing a video stops it.
   $('how-list').querySelectorAll('details').forEach((d) => { d.ontoggle = () => { const v = d.querySelector('video'); if (d.open) { $('how-list').querySelectorAll('details[open]').forEach((o) => { if (o !== d) o.open = false; }); v.play().catch(() => {}); } else v.pause(); }; });

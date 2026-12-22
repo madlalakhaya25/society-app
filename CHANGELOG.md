@@ -2,6 +2,22 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.55.4] - 2026-12-23
+
+**How-to videos for the newest features, and the older ones brought up to date.** All with a voice and captions, and made-up people and amounts.
+
+### Added
+- **Four member videos in Help:** "One contribution at a time", "Your support is on hold: choose one", "Ask someone you trust to help" and "Help to finish". Help to finish is listed only while a super admin has it switched on, so members do not see it before that.
+- **Three admin videos** (More > How-to videos): "Fix the money: bank lines" (check the suggested rows, send them, and a different full admin approves), "Give a member extra time" and "Restore a payment undone by mistake".
+- A unit test keeps the lists and the files the same: every listed video exists and every file is listed, the seconds and the size are right, each has sound, the member titles are translated, and Help to finish is hidden while it is off.
+
+### Changed
+- **"Members on hold: talk to them" is recorded again** with the list of 2.55.3: No choice yet, the search box, Agree on a day and Change the day.
+- **"Pay a family" is recorded again and shows the whole way:** what can be paid now, the R500 held back, two approvers, a different full admin who pays, and the bank's proof.
+- **Words that were out of date are corrected.** Undo a payment recorded twice: a different full admin approves it (it said one admin is enough). Send a member a sign-in link (it was "a new code"): admins send a link, never a code. Add your family: family lists are closed, so a member asks an admin on WhatsApp, and a different admin approves it. Report a death: the names must match, the boxes to tick and the letter from the bank. Pay: 5 days to pay. Record a payment: the joining fee is paid first, and type the name when someone else paid. Check a payment: read the yellow box first. Approve a family change: the 30 days. Find a member, or add one: a new member gets a sign-in link, not a code.
+- Join says to WhatsApp an admin to add family. Sign in, the two proof videos and the bank statement are recorded again with today's screens. "Help to finish a family" for admins now says to tap Start help to finish, and "One contribution at a time" for admins was still right.
+- The new member titles are translated (isiZulu, isiXhosa, Sesotho, Setswana): drafts, for first-language review.
+
 ## [2.55.3] - 2026-12-23
 
 **Everyone on hold is on the admins' list now** (the owner, 22 December 2026), so full admins can save the days they agree on with members during the catch-up.

@@ -753,4 +753,7 @@ export default {
   "Please pay what you owe first. Your money paid ahead pays your own contributions first.": "Sicela uqale ukhokhe okukweletayo. Imali yakho ekhokhwe kusengaphambili ikhokha iminikelo yakho kuqala.",
   "You do not have enough money paid ahead. You can add it to a payment instead.": "Awunayo imali eyanele ekhokhwe kusengaphambili. Ungayifaka enkokhelweni esikhundleni salokho.",
   "The family can now receive the full amount. Thank you: nothing more is needed.": "Umndeni manje ungathola imali egcwele. Siyabonga: akusadingeki okunye.",
+  // 2.55.4: the titles of the new how-to videos
+  "One contribution at a time": "Umnikelo owodwa ngesikhathi",
+  "Your support is on hold: choose one": "Usizo lwakho lumisiwe: khetha okukodwa",
 };
