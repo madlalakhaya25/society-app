@@ -21,8 +21,10 @@ Check the source when it matters: the app's code (`supabase/functions/api/lib/`)
   *I am staying* (promises a day to pay everything late, at most 14 days away), *I need help* (an admin contacts them privately and can
   agree on a day, at most 28 days away) or *I want to leave* (7 days to change their mind, then one full admin confirms). A promise
   never ends the hold: support is back 72 hours after **everything late** is paid. If the day passes: no fine, no removal, one kind
-  reminder; a new day within 60 days goes through an admin. Only full admins see the answers (To do > On hold). Not shown during an
-  open support request or for 30 days after a death. Money paid ahead is given back when a member leaves; contributions are not.
+  reminder; a new day within 60 days goes through an admin. Only full admins see the answers (To do > On hold). Since 2.55.3
+  (the owner, 22 Dec 2026) that list also shows everyone on hold who has not chosen yet, from the first day (before, only after 14
+  days), so an admin can save a day agreed with them, at most 28 days away. Not shown during an open support request or for 30 days
+  after a death. Money paid ahead is given back when a member leaves; contributions are not.
   Never post who chose what, and never say "forfeit".
 - **Buddy link** (2.52.0, the owner's decision of 22 Dec 2026): a member on hold can make their own private link (Home, I need help) and
   send it to someone they choose, who pays for them and adds the proof without signing in. One buddy payment in 6 months; the link

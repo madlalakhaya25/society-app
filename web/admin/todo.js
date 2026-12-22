@@ -20,7 +20,7 @@ import { payerWaiting } from './flags.js';
 import { loadMoneyCheck, moneyLineHtml } from './nightcheck.js';
 
 /* ---------- to do ---------- */
-const ICON = { payments: 'i-pay', approvals: 'i-family', requests: 'i-candle', second: 'i-check', confirm: 'i-search', remind: 'i-bell', codes: 'i-chat', doubles: 'i-dups' };
+const ICON = { payments: 'i-pay', approvals: 'i-family', requests: 'i-candle', second: 'i-check', confirm: 'i-search', remind: 'i-bell', codes: 'i-chat', doubles: 'i-dups', holds: 'i-chat' };
 /** The rows as this admin sees them (money rows only for full admins). */
 export const rowsNow = () => todoRows(S.todo, S.extra, full(), String((S.me && S.me.email) || '').toLowerCase());
 /**
@@ -257,7 +257,7 @@ async function loadFinished() {
 const FOLDS_KEY = 'bp-support-folds';
 function foldsNow() { try { return JSON.parse(sessionStorage.getItem(FOLDS_KEY) || '{}') || {}; } catch { return {}; } }
 function foldSave(k, open) { try { const f = foldsNow(); f[k] = open; sessionStorage.setItem(FOLDS_KEY, JSON.stringify(f)); } catch { /* not remembered */ } }
-const isOpen = (k, dflt) => { const v = foldsNow()[k]; return typeof v === 'boolean' ? v : dflt; };
+export const isOpen = (k, dflt) => { const v = foldsNow()[k]; return typeof v === 'boolean' ? v : dflt; };
 /** The status label on a closed row: the app's words, coloured like the rest of the site (a name hold is the red label). */
 const PILL = { hold: '<span class="pill">Names do not match</span>', pending: '<span class="chip warn">Pending</span>', disputed: '<span class="chip bad">Disputed</span>', approved: '<span class="chip info">Approved</span>', paid: '<span class="chip ok">Paid</span>', rejected: '<span class="chip bad">Rejected</span>' };
 /** The groups on each page (2.32.0): Support requests has the ones to check; Families to pay (Money) the approved and finished. */
@@ -295,7 +295,7 @@ function groupHtml(g, n, nDone = 0) {
       ${g.key === 'paid' || g.key === 'rejected' ? `<p class="muted accnote">Finished${nDone >= FINISHED_MAX ? `: the last ${FINISHED_MAX} paid or rejected` : ''}. Nothing to do here.</p>` : ''}${g.items.map(row).join('')}</details>`;
 }
 /** Remember each fold the admin opens or closes. */
-function wireFolds(box) { box.querySelectorAll('details[data-fold]').forEach((d) => { d.addEventListener('toggle', () => foldSave(d.dataset.fold, d.open)); }); }
+export function wireFolds(box) { box.querySelectorAll('details[data-fold]').forEach((d) => { d.addEventListener('toggle', () => foldSave(d.dataset.fold, d.open)); }); }
 /** At the end of each list: a button to the next list with something waiting (this replaces the row of tabs). */
 function paintNext() {
   const box = $('todonext'); if (!box) return;

@@ -57,6 +57,15 @@ def rand(x):
     return f'R{x:.0f}' if x == int(x) else f'R{x:.2f}'
 
 
+def claim_state(how, cid, covers, items):
+    """Where a claim stands, in words. how: the member's calls[cid] in the app: 'paid' (a payment), 'credit' (money paid ahead paid
+    it), or nothing. covers: what this payment pays; items: what it was recorded for."""
+    if how == 'paid': return 'paid'
+    if how == 'credit': return 'paid from money paid ahead'
+    if cid in covers: return 'this payment'
+    return 'still owed' if cid in items else 'not paid yet'
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('pdf'); ap.add_argument('payments'); ap.add_argument('members'); ap.add_argument('pay', nargs='+')
@@ -143,7 +152,7 @@ def main():
         claims = []
         for cid in sorted({i for q in theirs for i in (q.get('items') or []) if i.startswith('L-')} | set(calls)):
             by = [q['no'] for q in theirs if cid in (q.get('items') or []) and q['no'] != no]
-            state = 'paid' if calls.get(cid) == 'paid' else ('this payment' if cid in covers else 'still owed' if cid in (p.get('items') or []) else 'not paid yet')
+            state = claim_state(calls.get(cid), cid, covers, p.get('items') or [])
             claims.append(f"<b>Claim {cid[-1]}</b> ({cid}): {state}{(' · by ' + ', '.join(by)) if by and cid not in (p.get('items') or []) else ''}")
         if cid_reg := (m.get('regFee') or {}).get('status'):
             claims.append(f"<b>Registration</b>: {'paid' if cid_reg == 'paid' else 'this payment' if 'REG' in covers else 'not paid yet'}")
