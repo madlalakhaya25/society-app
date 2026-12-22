@@ -67,6 +67,9 @@ test('money check: each check finds its own break, with record numbers and no na
     ['twoOpen', (d) => { d.calls.push({ id: 'L-0002', amount: 75, open: true, requestNo: 'C-0001' }); }, ['C-0001: L-0001 and L-0002 are both open']],
     ['robotLines', (d) => { d.statementLines.push({ key: 'L00000000000000bb', d: '2026-12-04', amount: 12.5, payNos: [], robot: true, reasonCode: 'bank-charges', note: 'Bank charges or fees' }); },
       ['Line 000000 · R12.5 on 2026-12-04: Bank charges or fees. A person should look at it']],
+    // 2.55.0: help to finish says BP-0102 gave R20, but the member's credit history has no such line.
+    ['boost', (d) => { d.boosts = [{ no: 'C-0001', callId: 'L-0001', given: 20, gifts: { 'BP-0102': { amount: 20 } }, back: {} }]; d.requests[0].boost = { given: 20 }; },
+      ['BP-0102 C-0001: gave R20, the credit history shows R0']],
   ];
   assert.deepStrictEqual(cases.map((c) => c[0]).sort(), CHECKS.map((c) => c.id).sort(), 'every check is broken once');
   for (const [id, breakIt, items] of cases) {
@@ -106,7 +109,7 @@ test('money check: a check whose records could not be read, or that breaks while
   const r2 = run(d);
   assert.deepStrictEqual(r2.checks.filter((c) => c.status === 'unchecked').map((c) => c.id), ['collected', 'twoOpen']);
   assert.strictEqual(byId(r2).twoOpen.note, 'Could not check: something went wrong while checking.');
-  assert.match(logLine(r2), /^7 of 9 checks passed\. Could not check: What each contribution collected matches the money for it; One contribution per support request$/);
+  assert.match(logLine(r2), /^8 of 10 checks passed\. Could not check: What each contribution collected matches the money for it; One contribution per support request$/);
 });
 
 test('money check: at most 50 numbers are kept for one check; the count says how many there are', () => {

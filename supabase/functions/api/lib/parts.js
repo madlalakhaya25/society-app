@@ -15,7 +15,8 @@
 //   5. collection ends when R15,000 is collected and confirmed, 7 days after the contribution opened, or when a full admin closes
 //      it; the final part is due then;
 //   6. no top-up from the society fund: the family receives everything collected, up to R15,000, and nothing more (2.54.0: except
-//      help from the boost pot, members' own extra money, once members voted for it: pot.js, familyMoney);
+//      help from the boost pot, members' own extra money, once members voted for it: pot.js, familyMoney; 2.55.0: or help to finish,
+//      what members chose to give that family, boost.js);
 //   7. never paid straight to the undertaker (the payee checks of every payout stay);
 //   8. a bank account other than the account on file sets off a red flag for every approver, and approval is locked until a
 //      phone call to the claimant is recorded.
@@ -156,10 +157,14 @@ export function partAmountError(amount, room) {
 /**
  * 2.54.0, the boost pot (pot.js): what the family can receive in all. top: the help from the pot ({ amount, collected: what had been
  * collected that day }), or none. Members who pay after that repay the pot first, then the family gets more, up to the limit.
+ * 2.55.0, help to finish (boost.js): boost, what members gave the family (rands). It is added to what was collected, never above the
+ * limit. A family gets help from the pot or help to finish, never both (the server refuses the second), and even so the two together
+ * never pass the limit here.
  */
-export function familyMoney({ collected, limit, top }) {
-  const got = whole(collected), t = whole(top && top.amount);
-  return t > 0 ? capOf(Math.max(got, Math.min(got, whole(top.collected)) + t), limit) : got;
+export function familyMoney({ collected, limit, top, boost = 0 }) {
+  const got = whole(collected), t = whole(top && top.amount), b = Math.max(0, whole(boost));
+  const base = t > 0 ? Math.max(got, Math.min(got, whole(top.collected)) + t) : got;
+  return t > 0 || b > 0 ? capOf(base + b, limit) : got;
 }
 
 /** The last 4 digits of a bank account as typed ("FNB 62 1234 5678" -> "5678"), or ''. */

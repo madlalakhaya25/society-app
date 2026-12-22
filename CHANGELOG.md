@@ -2,6 +2,22 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.55.0] - 2026-12-23
+
+**Help to finish, a trial switched off until members vote** (the owner, 22 December 2026). It is not the boost pot (2.54.0, unchanged): the pot is members' extra money kept for any family and never paid back; help to finish is asked for one family and is given back as far as late members pay.
+
+### Added
+- **Help to finish** (`boost.js`): when a contribution's collection has ended and R1,500 or more is missing, a full admin can ask members to help that family reach R15,000. On the support request: Check help to finish (the app works out every figure), then Start. Once per death, never for the admin's own family, and never for a family that had help from the boost pot.
+- **The amount:** what is missing shared by the active members not on hold, rounded up to R5, at most R30, and at most R50 asked of members in one calendar month. It opens beside what members already pay (or with the next contribution when one waits in line), so there is never a new day of asking. It closes after 7 days, as soon as the family can receive R15,000, or when a full admin stops it.
+- **Members** (active, not on hold, not the family's own member, not one who already helped) see a gentle line on Home and a box on Pay: "Help finish for the late Mavis N.: R20". It is their choice: never owed, never a hold, never a reason for support. They add it to a payment (every usual check, and an admin confirms it; the gift is taken when it is confirmed), or use money paid ahead in one tap when they owe nothing. Never more than is still missing: the rest stays money paid ahead.
+- **The family** receives what was collected and what members gave, never above R15,000, through the usual payout steps (2 approvers, a different admin pays), and only as far as it was seen in the bank. The release of the held amount waits until help to finish closes.
+- **Given back:** late contributions for that death go back to the helpers as money paid ahead, in proportion to what each gave, every night, only as far as late members paid and the money was seen in the bank. After 90 days the rest is written off, and each helper sees it plainly on Home. It is never promised in full.
+- **Admins:** the support request and the Money ledger show what was asked, given, given back and written off (full admins). The nightly money check has a new check, "Help to finish adds up". Paid ahead (Money) shows gifts and money given back on their own lines.
+- **Off by default.** Only a super admin can switch it on (Society settings), and must write down when and how the members voted.
+
+### Changed
+- A payment that gave to help finish cannot be undone by the app (the money went to a family): it is undone by hand.
+
 ## [2.54.0] - 2026-12-23
 
 **The boost pot, switched off until members vote** (the owner, 22 December 2026).

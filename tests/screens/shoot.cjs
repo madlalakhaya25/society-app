@@ -19,6 +19,12 @@ const handle = require('./mock.cjs');
   const fx = require('./fixture.cjs'), C6 = `${fx.P}/requests/C-0006`;
   fx.docs[fx.P].pot = { on: true };
   fx.docs[C6].potTop = { amount: 500, collected: 225, by: 'Admin Two', at: new Date('2026-11-28T09:00Z') };
+  // 2.55.0: help to finish on too (made up): Home's card and line, the Pay box, the ledger card and the settings switch are checked.
+  const D = (s) => Date.parse(s);
+  fx.docs[fx.P].boost = { on: true };
+  fx.actions.memberBoost = { asks: [{ no: 'C-0005', person: 'Thandi S.', amount: 20, until: D('2026-12-30T10:00Z'), credit: true }], mine: [{ no: 'C-0004', person: 'Sipho Z.', gave: 30, back: 12.5, state: 'giving' }] };
+  fx.actions.adminBoost = { on: true, everOn: true, vote: 'WhatsApp poll, 5 to 12 January: 140 yes, 9 no', by: 'Owner', at: D('2026-11-20T09:00Z'), can: {},
+    list: [{ no: 'C-0005', callId: 'L-0006', short: 1500, asked: 150, each: 10, opensAt: D('2026-11-21T10:00Z'), closesAt: D('2026-11-28T10:00Z'), state: 'days', given: 900, givers: 90, back: 450, off: 0, done: '', by: 'Owner', at: D('2026-11-21T10:00Z'), stopped: null, room: 0, backUntil: D('2027-02-19T10:00Z') }] };
   fx.actions.adminPot = { on: true, balance: 1130, into: 1500, gave: 130, gifts: 26, out: 500, lines: [{ id: 'L-0006', no: 'C-0005', in: 1500, out: 0 }, { id: 'L-0007', no: 'C-0006', in: 0, out: 500 }], can: {}, vote: 'WhatsApp poll, 5 to 12 January: 140 yes, 9 no', by: 'Owner', at: new Date('2026-11-20T09:00Z'), everOn: true };
 }
 

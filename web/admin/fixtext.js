@@ -126,6 +126,7 @@ export const CHECK_ROW = Object.freeze({
   fee: ['Joining fee with no payment', 'A joining fee is marked paid with no confirmed payment for it.', 'Find the member', 'find'],
   collected: ['Contribution total is wrong', 'What a contribution collected is not the same as its confirmed payments.', 'Open Money', 'calls'],
   twoOpen: ['Two contributions for one request', 'More than one contribution was opened for the same support request.', 'Open Money', 'calls'],
+  boost: ['Help to finish does not add up', 'What members gave a family, or got back, is not the same as their credit history.', 'Open Money', 'calls'],
 });
 
 /**

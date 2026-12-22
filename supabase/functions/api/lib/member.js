@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // Member-side actions: everything that changes data or needs checks across members.
 import { potOn, POT_ADD } from './pot.js';
+import { askForSlip } from './boost.js';
 import * as codes from './codes.js';
 import * as rules from './rules.js';
 import * as ledger from './ledger.js';
@@ -137,13 +138,20 @@ export async function saveSlip(sid, bp, d, society, member, buddy = '') {
   const amount = Math.round(Number(d.amount) * 100) / 100; // 2.30.0: to the cent
   if (!(amount > 0 && amount < 100000)) fail('Please check the amount.');
   const pend = pendingSnap.docs.map((x) => x.data());
+  // 2.55.0, help to finish (boost.js): what the member chose to give a family, on top of everything they owe. It counts only while it
+  // is open to them and the rest of the payment covers all they owe; otherwise the money is theirs as always (what they owe, then
+  // paid ahead). It becomes credit when the payment is confirmed, and the gift is taken from that credit then.
+  const helpNo = /^C-\d{4,6}$/.test(String(d.boost || '')) ? String(d.boost) : '';
+  const want = helpNo ? await askForSlip(sid, society, member, helpNo) : 0;
+  const give = want > 0 && amount - want >= owed.reduce((t, o) => t + o.amount, 0) - 0.004 ? want : 0;
+  const rest = Math.round((amount - give) * 100) / 100;
   // What the member typed is the amount; with nothing chosen it is for everything owed (registration, then the oldest
   // contribution), or with nothing owed it is paid ahead. (Older pages still send ticked items.)
   let ask = (Array.isArray(d.items) ? d.items : []).map(String);
   const picked = ask.length > 0; // chosen by hand (older pages); otherwise the credit limit below decides
   if (!ask.length) {
-    if (!owed.length && (member.status !== 'active' || !(Number(society.levy || 0) > 0))) fail('There is nothing to pay right now.');
-    ask = rules.defaultItems(owed, amount, society.levy);
+    if (!owed.length && (member.status !== 'active' || !(Number(society.levy || 0) > 0)) && !give) fail('There is nothing to pay right now.');
+    ask = rest > 0.004 ? rules.defaultItems(owed, rest, society.levy) : []; // only help to finish: nothing else
   }
   const items = owed.map((o) => o.no).filter((n) => ask.includes(n)); // oldest first, the order the money pays them
   const adv = rules.advanceCount(ask);
@@ -151,7 +159,7 @@ export async function saveSlip(sid, bp, d, society, member, buddy = '') {
     if (picked && adv > rules.advanceRoom(society, member, pend)) fail(`You can pay at most ${rules.MAX_ADVANCE} contributions in advance, counting any credit you already have.`);
     items.push('ADV' + adv);
   }
-  if (!items.length) fail('Please tick what you paid for.');
+  if (!items.length && !give) fail('Please tick what you paid for.');
   const paidOn = String(d.paidOn || '');
   if (!rules.validPastDate(paidOn, 2020)) fail('Please check the date you paid.');
   const method = ['EFT', 'Cash deposit', 'Cash to an admin'].includes(d.method) ? d.method : 'Other';
@@ -165,11 +173,12 @@ export async function saveSlip(sid, bp, d, society, member, buddy = '') {
   const due = Math.round((owed.filter((o) => items.includes(o.no)).reduce((t, o) => t + o.amount, 0) + adv * Number(society.levy || 0)) * 100) / 100;
   const checks = [];
   if (buddy) checks.push(`Paid by a buddy, ${buddy}, with the member's own link`);
-  const a = rules.planFor(amount, items, owed, society);
+  const a = rules.planFor(rest, items, owed, society);
   // 2.54.0: R5 the member chose to add for the boost pot. It counts only when it is left over after everything the payment pays.
   const pot = d.pot === true && potOn(society) && Math.abs(a.roundup - POT_ADD) < 0.005 ? POT_ADD : 0;
   if (pot) checks.push(`R${POT_ADD} of this is for the boost pot (the member's choice)`);
-  const note = rules.amountNote(amount - pot, due);
+  if (give) checks.push(`R${give} of this is to help finish for ${helpNo} (the member's choice)`);
+  const note = items.length ? rules.amountNote(rest - pot, due) : '';
   if (note) checks.push(note);
 
   const over = rules.overLimitNote(a.credit, rules.creditRoom(society, member, pend), society.levy); // already paid: kept, never refused
@@ -188,7 +197,7 @@ export async function saveSlip(sid, bp, d, society, member, buddy = '') {
   }
   const early = checks_.slipBeforeCall([paidOn], items, callsSnap.docs.map((x) => ({ id: x.id, ...x.data() })));
   if (early) checks.push(early.replace('Slip date', 'Date paid'));
-  const plan = { ...(pot ? { pot } : {}), paid: a.paid, took: a.took, credit: a.credit, roundup: a.roundup, short: a.short, parts: a.parts };
+  const plan = { ...(pot ? { pot } : {}), ...(give ? { boost: give } : {}), paid: a.paid, took: a.took, credit: a.credit, roundup: a.roundup, short: a.short, parts: a.parts };
   // Never refused, but held: when it may be the same money as an earlier payment (the same amount within 2 days, the same proof
   // file, or paid ahead within 3 days of about the same amount), nobody can confirm it until an admin decides on the Doubles
   // page (2.6.0). The member's page says it is being checked against their other payment.
@@ -200,7 +209,7 @@ export async function saveSlip(sid, bp, d, society, member, buddy = '') {
   await env.files.upload(path, f.buf, f.type);
   await db().doc(`societies/${sid}/payments/${no}`).set({
     no, bp, member: `${member.name} ${member.surname}`.trim(), items, amount, due, plan, paidOn, method,
-    from: codes.normCell(member.cell), file: path, fileHash, ...(phash ? { phash } : {}), checks: checks.join('; '), doubles, ...(buddy ? { buddy } : {}), ...(pot ? { pot } : {}), ...(held ? { held } : {}), status: 'to-check',
+    from: codes.normCell(member.cell), file: path, fileHash, ...(phash ? { phash } : {}), checks: checks.join('; '), doubles, ...(buddy ? { buddy } : {}), ...(pot ? { pot } : {}), ...(give ? { boost: helpNo } : {}), ...(held ? { held } : {}), status: 'to-check',
     receivedAt: FieldValue.serverTimestamp(),
   });
   return { payNo: no, amount, items, ...(held ? { held: true } : {}) };

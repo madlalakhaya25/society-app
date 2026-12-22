@@ -52,6 +52,14 @@ Check the source when it matters: the app's code (`supabase/functions/api/lib/`)
   R1,000 it can add to one family whose support is less than R15,000: the smallest of what is missing, R1,000 and half the pot. Late
   contributions repay the pot first. Nobody is paid back; it changes no hold and no one's support. Say "it can add a little", never
   that a family will get R15,000. Members never see its amounts.
+- **Help to finish** (2.55.0, the owner, 22 Dec 2026; a trial, not the boost pot): built but **off until members vote yes**; a super
+  admin switches it on and writes down the vote. Never say it exists before that. After a contribution's collection ends with R1,500
+  or more missing, a full admin may ask members for a small amount (what is missing shared by active members not on hold, rounded up
+  to R5, at most R30, at most R50 a month), once per death, for 7 days or until the family can receive R15,000. It is each member's
+  choice: never owed, never a hold, never a reason for support. Late contributions for that death are given back to the helpers as
+  money paid ahead, in proportion, **as far as late members pay**; after 90 days the rest is written off. Say "help the family reach
+  R15,000" and "given back as far as late members pay"; never "you will get it back", "guaranteed" or that a family will get R15,000.
+  A family gets help to finish or help from the pot, never both.
 - **Bank confirmation letter** (2.20.0): optional when reporting a death (or added later on Your requests until the family is paid).
   It helps the admins pay the right account; a missing letter never stops a request (the admins phone the family instead).
 - Up to **15 people** on one membership (the member plus 14), any age, **no health questions**.

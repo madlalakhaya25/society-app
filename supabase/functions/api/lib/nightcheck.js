@@ -207,6 +207,43 @@ export const CHECKS = [
     },
   },
   {
+    // 2.55.0, help to finish (boost.js): what members gave adds up on the family's side and in each member's credit history, and what
+    // was given back is in the helpers' credit and never more than was given.
+    id: 'boost', title: 'Help to finish adds up', needs: ['boosts', 'members', 'requests'],
+    run: (d) => {
+      const out = [], m2 = new Map(d.members.map((m) => [m.bp, m])), r2 = new Map((d.requests || []).map((r) => [r.no, r]));
+      const lines = (m, why) => (m ? (m.creditLog || []).filter((e) => String(e.reason || '') === why) : []);
+      const sum = (l) => c2(l.reduce((t, e) => t + c2(e.amount), 0));
+      const known = new Set();
+      for (const b of d.boosts || []) {
+        const gifts = Object.entries(b.gifts || {}), given = c2(gifts.reduce((t, [, g]) => t + c2(g && g.amount), 0));
+        const giftRe = `Help to finish ${b.callId} (${b.no})`, backRe = `Given back: help to finish ${b.callId} (${b.no})`;
+        known.add(`${b.callId} (${b.no})`);
+        if (Math.abs(given - c2(b.given)) > 0.009) out.push(`${b.no}: ${R(c2(b.given))} given, its gifts add up to ${R(given)}`);
+        const r = r2.get(b.no);
+        if (r && Math.abs(c2((r.boost || {}).given) - c2(b.given)) > 0.009) out.push(`${b.no}: the request says ${R(c2((r.boost || {}).given))} given, help to finish says ${R(c2(b.given))}`);
+        for (const [bp, g] of gifts) {
+          const got = -sum(lines(m2.get(bp), giftRe));
+          if (Math.abs(got - c2(g && g.amount)) > 0.009) out.push(`${bp} ${b.no}: gave ${R(c2(g && g.amount))}, the credit history shows ${R(got)}`);
+        }
+        for (const m of d.members) {
+          const back = sum(lines(m, backRe)), want = c2((b.back || {})[m.bp]);
+          if (Math.abs(back - want) > 0.009) out.push(`${m.bp} ${b.no}: ${R(want)} given back, the credit history shows ${R(back)}`);
+          if (!(b.gifts || {})[m.bp] && lines(m, giftRe).length) out.push(`${m.bp} ${b.no}: a gift in the credit history that help to finish does not have`);
+        }
+        const back = c2(Object.values(b.back || {}).reduce((t, a) => t + c2(a), 0));
+        if (back > given + 0.009) out.push(`${b.no}: ${R(back)} given back, more than the ${R(given)} given`);
+      }
+      for (const m of d.members) {
+        for (const e of m.creditLog || []) {
+          const x = /^(?:Given back: help|Help) to finish (L-\d+ \(C-\d+\))$/i.exec(String(e.reason || ''));
+          if (x && !known.has(x[1])) out.push(`${m.bp}: a help to finish line for ${x[1]}, which has no help to finish`);
+        }
+      }
+      return out;
+    },
+  },
+  {
     id: 'robotLines', title: 'Bank lines Claude saved as dealt with without a payment', needs: ['statementLines'],
     run: (d) => d.statementLines.filter((l) => l && l.robot && !(l.payNos || []).length && /^L[0-9a-f]{16}$/.test(String(l.key || '')))
       .sort((a, b) => (String(a.d) < String(b.d) ? -1 : 1))
@@ -255,6 +292,7 @@ async function loadAll(sid) {
     // 2.41.0: money out booked from the bank statement, and the money-out lines saved from it (moneyout.js).
     outBookings: () => all('outBookings', 'id'),
     bankOut: () => all('bankOut', 'key'),
+    boosts: () => all('boosts', 'no'), // 2.55.0, help to finish (boost.js)
   };
   await Promise.all(Object.entries(jobs).map(async ([k, f]) => {
     try { data[k] = await f(); } catch (e) { missing.push(k); console.error('moneyCheck read', sid, k, e && e.message); }

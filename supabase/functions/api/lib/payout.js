@@ -34,6 +34,7 @@ import * as codes from './codes.js';
 import { bankEvidence, bankedWith, overBankedText } from './banked.js';
 import { askFix, registerFix, fixReason } from './fixes.js';
 import { potFor, potSeen } from './pot.js';
+import { boostBusy, boostSeen } from './boost.js';
 
 const MIN_APPROVERS = 2, MAX_APPROVERS = 5;
 const approversOf = (society) => (Array.isArray(society.payoutApprovers) ? society.payoutApprovers : []).filter((a) => a && a.email);
@@ -65,8 +66,11 @@ async function collectedFor(sid, callId, tx = null) {
 const capped = (p) => !!p && (!p.part || !!p.final || !!p.release);
 /** The bypass a second full admin approved for this version of the payout (adminPayoutBankedAsk), or null. */
 const bypassFor = (p) => (p && p.bankedOk && Number(p.bankedOk.version) === Number(p.version) ? p.bankedOk : null);
-/** What the family can receive: what was collected, with help from the boost pot when it has any (2.54.0, parts.familyMoney). */
-const fundsOf = (r, t, limit) => parts.familyMoney({ collected: t.collected, limit, top: r.potTop });
+/**
+ * What the family can receive: what was collected, with help from the boost pot when it has any (2.54.0, parts.familyMoney), or what
+ * members gave for help to finish (2.55.0, boost.js), never above the limit.
+ */
+const fundsOf = (r, t, limit) => parts.familyMoney({ collected: t.collected, limit, top: r.potTop, boost: (r.boost || {}).given });
 /** Where the money stands for a request now: collected, whether collection has ended, and what can be paid (parts.partRoom). */
 function roomFor(r, t, society) {
   const limit = Number(society.payout || 15000);
@@ -163,6 +167,10 @@ export const adminPayoutPrepare = onCall(async (req) => {
   if (last && !(last.proof && last.proof.file)) fail(`Part ${last.n}'s proof must be uploaded before the next payment is filled in.`);
   const t = await collectedFor(sid, r.callId);
   const x = await stageFor(sid, r, t, society);
+  // 2.55.0: the release of the held amount waits while help to finish is open (or a payment for it waits for a check), so it can
+  // include what members gave: after the release there is no payment to the family left.
+  const busy = x.room.release ? await boostBusy(sid, r) : '';
+  if (busy) fail(busy);
   if (!x.room.can) fail(roomWords(x, x.end));
   const amt = Number(amount);
   const bad = parts.partAmountError(amt, x.room);
@@ -302,6 +310,7 @@ export const adminPayoutPaid = onCall(async (req) => {
   // 2.54.0: help from the boost pot is paid only while the pot still has it, and counts in the bank check only as far as it was seen.
   if (r0.potTop && !r0.heldBack && (await potFor(sid, soc0)).balance < 0) fail('Payments were undone and the boost pot no longer has this money. Take off the help from the pot, then fill in the payment again.');
   const fromPot = ev ? await potSeen(sid, soc0, r0, ev) : 0;
+  const fromHelp = ev ? await boostSeen(sid, r0, ev) : 0; // 2.55.0: what members gave, as far as it was seen in the bank
   const out = await db().runTransaction(async (tx) => {
     const r = (await tx.get(ref)).data();
     if (r.status !== 'approved' || !r.payout) fail('There is no payout to record on this request.');
@@ -320,7 +329,7 @@ export const adminPayoutPaid = onCall(async (req) => {
     if (capped(p)) {
       if (!ev) fail('The payout was changed. Please open the request again.');
       if (Number((r.potTop || {}).amount || 0) !== Number((r0.potTop || {}).amount || 0)) fail('The payout was changed. Please open the request again.');
-      const b = withPot(bankedWith(ev, { callId: r.callId, amount: Number((t.call || {}).amount || 0), members: t.list }), r, t, x.limit, fromPot);
+      const b = withBoost(withPot(bankedWith(ev, { callId: r.callId, amount: Number((t.call || {}).amount || 0), members: t.list }), r, t, x.limit, fromPot), r, t, x.limit, fromHelp);
       const paidSoFar = p.part ? parts.paidSoFar(r) : 0, ok = bypassFor(p);
       if (paidSoFar + Number(p.amount) > b.banked + 0.004 && !ok) fail(overBankedText(b, { paidSoFar, amount: Number(p.amount) }));
       bankNote = { banked: b.banked, collected: b.collected, ...(ok && paidSoFar + Number(p.amount) > b.banked + 0.004 ? { over: true, approvedBy: ok.approvedBy, askedBy: ok.askedBy, reason: ok.reason } : {}) };
@@ -601,17 +610,29 @@ export const adminPayoutBanked = onCall(async (req) => {
 
 /** 2.54.0: the bank figures with the help from the boost pot in them (seen: how much of it was seen in the bank, pot.potSeen). */
 function withPot(b, r, t, limit, seen) {
-  const pot = r.potTop ? Math.max(0, fundsOf(r, t, limit) - Math.min(limit, t.collected)) : 0;
+  const pot = r.potTop ? Math.max(0, parts.familyMoney({ collected: t.collected, limit, top: r.potTop }) - Math.min(limit, t.collected)) : 0;
   if (!pot) return b;
   const collected = ledger.cents(b.collected + pot), banked = ledger.cents(b.banked + Math.min(pot, seen));
   return { ...b, collected, banked, notSeen: ledger.cents(collected - banked), pot };
+}
+
+/**
+ * 2.55.0: the bank figures with what members gave for help to finish (boost.js): what it adds for the family (never above the limit)
+ * counts as collected, and as banked only as far as it was seen in the bank (seen: boost.boostSeen).
+ */
+function withBoost(b, r, t, limit, seen) {
+  const help = r.boost ? Math.max(0, fundsOf(r, t, limit) - parts.familyMoney({ collected: t.collected, limit, top: r.potTop })) : 0;
+  if (!help) return b;
+  const collected = ledger.cents(b.collected + help), banked = ledger.cents(b.banked + Math.min(help, seen));
+  return { ...b, collected, banked, notSeen: ledger.cents(collected - banked), help };
 }
 
 /** The banked figures for a request as it is now (see adminPayoutBanked). */
 async function bankedNow(sid, r) {
   const t = await collectedFor(sid, r.callId);
   const ev = await bankEvidence(sid), soc = (await db().doc(`societies/${sid}`).get()).data() || {};
-  const b = withPot(bankedWith(ev, { callId: r.callId, amount: Number((t.call || {}).amount || 0), members: t.list || [] }), r, t, Number(soc.payout || 15000), await potSeen(sid, soc, r, ev));
+  const lim = Number(soc.payout || 15000);
+  const b = withBoost(withPot(bankedWith(ev, { callId: r.callId, amount: Number((t.call || {}).amount || 0), members: t.list || [] }), r, t, lim, await potSeen(sid, soc, r, ev)), r, t, lim, await boostSeen(sid, r, ev));
   const p = r.payout || null, paidSoFar = parts.paidSoFar(r), waiting = p ? Number(p.amount || 0) : 0;
   const isCapped = capped(p);
   return { ...b, unseen: b.unseen.slice(0, 30), paidSoFar, capped: isCapped, waiting, over: isCapped && paidSoFar + waiting > b.banked + 0.004,

@@ -117,6 +117,8 @@ export async function loadTodo(rows = false) {
   S.held = (held && held.held) || {};
   // 2.54.0: what the boost pot can give these families (pot.js); asked only while it is on.
   S.pot = nos.length && full() && ((S.soc || {}).pot || {}).on ? await run('adminPot', { op: 'see' }, false).catch(() => null) : null;
+  // 2.55.0: help to finish (boost.js): which families can start it, and what each one has; asked while it is on, or a request has one.
+  S.boost = full() && ((nos.length && ((S.soc || {}).boost || {}).on) || S.todo.requests.some((x) => x.boost)) ? await run('adminBoost', { op: 'see' }, false).catch(() => null) : null;
   // 2.50.0: approved requests whose contribution waits its turn: when each is expected to open (rare, so asked for only then).
   const line = S.todo.requests.some(waitsInLine) ? await run('adminLine', {}, false).catch(() => null) : null;
   S.line = Object.fromEntries(((line && line.line) || []).map((x) => [x.no, x.opens]));

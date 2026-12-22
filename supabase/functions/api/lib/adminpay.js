@@ -12,6 +12,7 @@ import { payOpenFromCredit } from './admincalls.js';
 import { slipBeforeCall, accountNote, nearCopies } from './checks.js';
 import { stopContext, heldNote } from './confirmgate.js';
 import { payerNote, payerLearn, payerUnlearn } from './adminpayers.js';
+import { giftContext, giftRead, giveFromPayment } from './boost.js';
 
 /* ---------------- payments ---------------- */
 
@@ -44,9 +45,12 @@ export const adminDecidePayment = onCall(async (req) => {
   const lines = (await db().collection(`societies/${sid}/deposits`).where('payNo', '==', String(no)).limit(20).get()).docs.filter((d) => d.data().status === 'assigned');
   const lineAmount = lines.length ? Math.round(lines.reduce((t, d) => t + Number(d.data().amount || 0), 0) * 100) / 100 : null;
   const copyOf = decision === 'rejected' ? (why.match(/^Same money as (P-\d{4,6})\b/i) || [])[1] || '' : '';
+  // 2.55.0: the help to finish this payment gives to (boost.js), read before the transaction (what that death collected).
+  const helpCtx = decision === 'confirmed' ? await giftContext(sid, society, p0.data()) : null;
   let thanks = null, decided = null;
   await withMember(sid, bp, async (member, tx) => {
     const p = (await tx.get(pRef)).data();
+    const help = helpCtx ? await giftRead(tx, sid, helpCtx) : null;
     if (p.status !== 'to-check') fail('Another admin already dealt with this payment.');
     // One admin, one decision: while another admin holds the payment (still checking it, claim.js), nobody else decides it.
     const claimed = rules.claimBlock(admin.email, p, Date.now());
@@ -78,7 +82,11 @@ export const adminDecidePayment = onCall(async (req) => {
       // Where the money goes: items paid in full (2.30.0: only when the money covers all of it), part payments kept towards an
       // item, extra as credit.
       const already = [...(rules.regPaid(member) ? ['REG'] : []), ...Object.keys(member.calls || {})];
-      const a = rules.allocate({ amount: p.amount, items: p.items, regFee: society.regFee, levy: society.levy, callAmounts, part: member.part || {}, paid: already });
+      // 2.55.0: what the member chose to give for help to finish is planned apart (saveSlip); it becomes credit first, like money paid
+      // ahead (so the ledger and every credit check see it), and the gift takes it below.
+      const helpWant = p.boost && Number((p.plan || {}).boost) > 0 ? Math.min(Number(p.plan.boost), Number(p.amount)) : 0;
+      const a = rules.allocate({ amount: Math.round((Number(p.amount) - helpWant) * 100) / 100, items: p.items, regFee: society.regFee, levy: society.levy, callAmounts, part: member.part || {}, paid: already });
+      if (helpWant > 0) { a.credit = ledger.cents(a.credit + helpWant); a.parts.ahead = ledger.cents(a.parts.ahead + helpWant); }
       // 2.22.4: what earlier part payments had put towards the contributions this payment finishes, so an undo takes back only
       // this payment's own share and the earlier money still counts (rules.partBefore).
       const partBefore = Object.fromEntries(a.paid.filter((it) => Number((member.part || {})[it]) > 0).map((it) => [it, Number(member.part[it])]));
@@ -100,6 +108,13 @@ export const adminDecidePayment = onCall(async (req) => {
         const reason = n && a.credit === n * levy ? `Paid ${n} contribution${n > 1 ? 's' : ''} in advance (${p.no})` : `Paid R${a.credit} in advance (${n ? '' : 'more than due on '}${p.no})`;
         member.credit = Math.round((Number(member.credit || 0) + a.credit) * 100) / 100;
         rules.creditNote(member, { amount: a.credit, reason, ref: p.no, by: admin.name, at: new Date() }); // kept for good (2.30.0)
+      }
+      // 2.55.0: help to finish, before credit pays anything else: only when the payment reached the app while it was open and only
+      // what is still missing for the family. What is not given stays the member's money paid ahead.
+      if (helpWant > 0 && help) {
+        const gave = giveFromPayment(tx, sid, helpCtx, help, { member, p, by: admin.name, at: new Date() });
+        applied.boost = gave;
+        if (gave < helpWant) log(sid, admin, 'Help to finish: kept as credit', `${p.no} ${bp}: R${ledger.cents(helpWant - gave)} of R${helpWant} stays money paid ahead (${p.boost} was closed or needed less)`, tx);
       }
       // Money paid ahead pays any contribution that is already open (oldest first), as if it had been there when it opened. 2.30.0:
       // also when this payment paid only the rest of a contribution that the member's credit was less than (rules.creditTowards):
