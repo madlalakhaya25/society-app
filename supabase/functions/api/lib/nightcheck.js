@@ -26,6 +26,7 @@ import { ROBOT_LINE_REASONS } from './robotlines.js';
 import { useBackOf } from './advance.js';
 import { outState } from './moneyout.js';
 import { lineRest, probableLine } from './bankexplain.js';
+import { caseIndex, caseOf } from './moneycases.js';
 
 const c2 = ledger.cents;
 /** The most numbers kept for one check (the count says how many there are in all). */
@@ -175,10 +176,10 @@ export const CHECKS = [
       const items = Math.abs(gap) > STATEMENT_GAP ? [`${s.from} to ${s.to}: the bank went ${bank < 0 ? 'down' : 'up'} ${R(Math.abs(bank))}, the ledger ${net < 0 ? 'down' : 'up'} ${R(Math.abs(net))}: ${R(Math.abs(gap))} apart`] : [];
       // 2.48.0: what is already known about the difference, so nobody looks for it twice.
       if (items.length && d.statementLines && d.payments && d.members) {
-        const here = d.statementLines.filter((l) => l && l.d >= s.from && l.d <= s.to), left = [...lineRest({ lines: here, payments: d.payments, members: d.members }).spare.values()];
+        const here = d.statementLines.filter((l) => l && l.d >= s.from && l.d <= s.to), spare = lineRest({ lines: here, payments: d.payments, members: d.members }).spare, left = [...spare.values()];
         const more = c2(left.reduce((t, v) => t + v, 0)), un = notSeenInBank(d, Date.now()).payments.filter((p) => p.paidOn >= s.from && p.paidOn <= s.to), unTotal = c2(un.reduce((t, p) => t + c2(p.amount), 0));
-        if (left.length) items.push(`Known: ${left.length} bank ${left.length === 1 ? 'line has' : 'lines have'} ${R(more)} more than the payments and credit recorded from ${left.length === 1 ? 'it' : 'them'} (mostly R5 extra on a deposit)`);
-        if (un.length) items.push(`Known: ${un.length} confirmed ${un.length === 1 ? 'payment' : 'payments'} (${R(unTotal)}) not seen in the bank yet`);
+        if (left.length) items.push({ nos: here.filter((l) => spare.has(l.key)).flatMap((l) => l.payNos), text: `Known: ${left.length} bank ${left.length === 1 ? 'line has' : 'lines have'} ${R(more)} more than the payments and credit recorded from ${left.length === 1 ? 'it' : 'them'} (mostly R5 extra on a deposit)` });
+        if (un.length) items.push({ nos: un.map((p) => p.no), text: `Known: ${un.length} confirmed ${un.length === 1 ? 'payment' : 'payments'} (${R(unTotal)}) not seen in the bank yet` });
       }
       if (items.length && out && out.open.length) items.push(`${out.open.length} money-out bank ${out.open.length === 1 ? 'line' : 'lines'} (${R(openTotal)}) not in the ledger yet: Fix the money, Money out`);
       return { items, note };
@@ -217,16 +218,17 @@ export const CHECKS = [
  * Run every check on the records (pure). data: { society, payments, members (creditLog = the whole history), ledger, requests,
  * calls, others, deposits, statementLines, statements }; missing: the names of records that could not be read. A check whose
  * records could not be read, or that fails while running, is "unchecked" (could not check); the others still run.
- * Returns { checks: [{ id, title, status: ok | fail | unchecked, count, items, note }], failed, unchecked, passed }.
+ * Returns { checks: [{ id, title, status: ok | fail | unchecked, count, items, cases (2.49.0: each item with the members it affects and
+ * its facts, moneycases.js), note }], failed, unchecked, passed }.
  */
 export function moneyChecks(data, { now = Date.now(), missing = [] } = {}) {
-  const gone = new Set(missing), checks = [];
+  const gone = new Set(missing), checks = [], ix = caseIndex(data);
   for (const c of CHECKS) {
     if (c.needs.some((n) => gone.has(n))) { checks.push({ id: c.id, title: c.title, status: 'unchecked', count: 0, items: [], note: 'Could not check: some records could not be read.' }); continue; }
     try {
       const r = c.run(data, now);
-      const items = Array.isArray(r) ? r : r.items || [];
-      checks.push({ id: c.id, title: c.title, status: items.length ? 'fail' : 'ok', count: items.length, items: items.slice(0, MAX_ITEMS), ...(r && r.note ? { note: r.note } : {}) });
+      const found = Array.isArray(r) ? r : r.items || [], items = found.map((x) => (typeof x === 'string' ? x : x.text));
+      checks.push({ id: c.id, title: c.title, status: items.length ? 'fail' : 'ok', count: items.length, items: items.slice(0, MAX_ITEMS), ...(items.length ? { cases: found.slice(0, MAX_ITEMS).map((x) => caseOf(c.id, x, ix)) } : {}), ...(r && r.note ? { note: r.note } : {}) });
     } catch (e) {
       checks.push({ id: c.id, title: c.title, status: 'unchecked', count: 0, items: [], note: 'Could not check: something went wrong while checking.' });
     }

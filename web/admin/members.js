@@ -427,10 +427,10 @@ export async function quickView() {
   S.quickDone = S.quickDone || [];
   const known = {}; // members offered on this screen (from the search or the slip), by BP number
   view(`<section>${backMoney()}<h1>Record a payment</h1>
-    <p class="muted">For members who send you their proof of payment on WhatsApp. Share the slip into this app (or choose it below): it reads the amount, date and name, and suggests the member. Check, save, then do the next one. A different admin confirms each payment.</p>
     <div class="card" id="qk-slip"></div>
     <div class="card"><label for="qk-q">Member (BP number, name or cellphone)</label><input id="qk-q" autocomplete="off" placeholder="e.g. 252 or Nombela"><div id="qk-list"></div><div id="qk-form"></div></div>
-    <div id="qk-done">${S.quickDone.length ? `<h2>Recorded now (${S.quickDone.length})</h2>${S.quickDone.map((d) => `<div class="urow"><span>${esc(d)}</span></div>`).join('')}` : ''}</div></section>`);
+    <div id="qk-done">${S.quickDone.length ? `<h2>Recorded now (${S.quickDone.length})</h2>${S.quickDone.map((d) => `<div class="urow"><span>${esc(d)}</span></div>`).join('')}` : ''}</div>
+    <details class="card fold" id="qk-how"><summary><h2>How this works</h2></summary><p>For members who send you their proof of payment on WhatsApp. The app reads the amount, date and name on the slip, and suggests the member. Check, save, then do the next one.</p><p>You can also share the slip from WhatsApp into this app. It is read on this phone; only the words on it are sent to find the member, and they are not kept.</p><p>Admin not in WhatsApp's Share list (Huawei, iPhone)? Save the slip from WhatsApp (open it, then ⋮ and Save; on an iPhone, Share and Save Image), then choose it here.</p></details></section>`);
   const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
   let seq = 0, timer = 0;
   const search = async () => {
@@ -463,9 +463,7 @@ export async function quickView() {
     const box = $('qk-slip'); if (!box) return;
     if (!S.shared) {
       const missed = S.shareMissed; S.shareMissed = false;
-      box.innerHTML = `${missed ? '<p class="msg warn" role="alert">The slip did not come through from WhatsApp. Share it again, or save it from WhatsApp (open it, then ⋮ and Save) and choose it here.</p>' : ''}<h2>Start from the slip</h2><label for="qk-f">Proof of payment (photo, screenshot or PDF)</label><input id="qk-f" type="file" accept="image/*,application/pdf">
-        <p class="muted">Or share it from WhatsApp into this app. It is read on this phone; only the words on it are sent to find the member, and they are not kept.</p>
-        <p class="muted">Admin not in WhatsApp's Share list (Huawei, iPhone)? Save the slip from WhatsApp (open it, then ⋮ and Save; on an iPhone, Share and Save Image), then choose it here.</p>`;
+      box.innerHTML = `${missed ? '<p class="msg warn" role="alert">The slip did not come through from WhatsApp. Share it again, or save it from WhatsApp (open it, then ⋮ and Save) and choose it here.</p>' : ''}<h2>Start from the slip</h2><label for="qk-f">Proof of payment (photo, screenshot or PDF)</label><input id="qk-f" type="file" accept="image/*,application/pdf">`;
       $('qk-f').onchange = () => { const f = $('qk-f').files[0]; if (f) { S.shared = f; S.slipRead = null; S.slipBp = null; slipBox(); } };
       return;
     }

@@ -292,6 +292,8 @@ test('2.47.0: the admin site draws Needs your approval above the next card, what
   assert.match(todoJs, /export const otherCount = \(\) => \(S\.me \? waitingCount\(otherRows\(rowsNow\(\)\)\) : 0\);/);
   assert.ok(todoJs.indexOf('appr && appr.n && appr !== r0') < todoJs.indexOf('    ${nextCard}\n'), 'above the card');
   assert.match(todoJs, /<h2 class="sec">Also waiting<\/h2>/);
+  assert.doesNotMatch(todoJs, /quiet\('confirm'/, '2.49.0: Confirm with one tap is in More only');
+  assert.match(read('nightcheck.js'), /if \(!l\.red\) return '';/, '2.49.0: the money check row only when something is wrong');
   assert.match(todoJs, /With another admin \(\$\{asked\}\)/);
   assert.match(shell, /const o = \$\('nb-more'\), k = full\(\) \? otherCount\(\) : 0;/);
   assert.match(html, /data-go="more" data-nav="more">[\s\S]*?<b class="badge nb zero" id="nb-more">0<\/b><\/button>/);

@@ -458,6 +458,7 @@ export default {
   "Total: R{amount}.": "Palogotlhe: R{amount}.",
   "Sign in with it": "Tsena ka yone",
   "Writing size": "Bogolo jwa mokwalo",
+  "Colours and writing size": "Mebala le bogolo jwa mokwalo",
   "Bigger writing": "Mokwalo o mogolo",
   "Makes the words and buttons bigger on this phone.": "E dira gore mafoko le dikonopo di nne kgolo mo founong e.",
   "ID number": "Nomoro ya boitshupo",

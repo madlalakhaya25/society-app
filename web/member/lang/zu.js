@@ -458,6 +458,7 @@ export default {
   "Total: R{amount}.": "Isamba: R{amount}.",
   "Sign in with it": "Ngena ngayo",
   "Writing size": "Ubukhulu bombhalo",
+  "Colours and writing size": "Imibala nobukhulu bombhalo",
   "Bigger writing": "Umbhalo omkhulu",
   "Makes the words and buttons bigger on this phone.": "Yenza amagama nezinkinobho zibe zinkulu kule foni.",
   "ID number": "Inombolo kamazisi",

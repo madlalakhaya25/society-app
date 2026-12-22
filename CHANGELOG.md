@@ -2,6 +2,22 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.49.0] - 2026-12-22
+
+**Shorter pages for members and admins, and clearer money problems** (the owner, 22 December 2026: "importantly clearly show BPs affected and drop down the details").
+
+### Changed
+- **Fix the money and the nightly check** say how many members a problem affects, with their BP numbers (tap one to open the member). Each thing found is one line that opens to what is wrong and its facts: the payment, the dates, the bank line and the credit. The lists a fix shows before it is sent open the same way. No names are kept with a check.
+- **Members, My details:** four short rows to tap: secret code, ID number, colours and writing size, and how we use your information.
+- **Members, Pay:** what you owe, the bank details and "I have paid". Past payments are one row, with where the newest one is; its steps are on the page it opens.
+- **Members, Help:** WhatsApp an admin, then the questions, then the videos in one row.
+- **Members, every page:** one Back button, at the top, and no title said twice.
+- **To do:** the money check shows only when something is wrong. Confirm with one tap is in More only, with its count on the More button.
+- **Money:** each open contribution has one main button, Remind today. Sharing, who still owes, Excel, the picture and closing are under More.
+- **Record a payment, Bank statement, This week and Society settings:** what you do comes first; the explanations are under "How this works".
+- **A member's page:** a gap between the WhatsApp button and the details under it.
+- No rule changed. One new member text, in all four languages.
+
 ## [2.48.0] - 2026-12-22
 
 **Money fixes** (the owner, 22 December 2026: wrong amounts were confirmed, and money that was paid did not look balanced).

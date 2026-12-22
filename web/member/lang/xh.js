@@ -458,6 +458,7 @@ export default {
   "Total: R{amount}.": "Iyonke: R{amount}.",
   "Sign in with it": "Ngena ngayo",
   "Writing size": "Ubungakanani bombhalo",
+  "Colours and writing size": "Imibala nobungakanani bombhalo",
   "Bigger writing": "Umbhalo omkhulu",
   "Makes the words and buttons bigger on this phone.": "Yenza amagama namaqhosha abe makhulu kule fowuni.",
   "ID number": "Inombolo yesazisi",

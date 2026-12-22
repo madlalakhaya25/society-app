@@ -71,10 +71,10 @@ function todayWords() {
 }
 /**
  * The first screen (2.35.0, layout A, the owner's choice of 19 Dec 2026: "the dashboard looks too busy"): greeting and date, the
- * change-waiting guard (never hidden), the money check (full admins), then one "Next thing to do" card for the first group with
+ * change-waiting guard (never hidden), the money check (full admins, only when something is wrong), then one "Next thing to do" card for the first group with
  * something waiting (Payments to check first, the oldest payment first) with one big button that opens it. Under it, "Also
  * waiting": one short row for each other group with something in it, and one line for each open contribution ("R75 · L-0123 · 12
- * still owe", opening Remind today). Last, one "Confirm with one tap (n)" row (also in More). 2.47.0: what waits for this admin's
+ * still owe", opening Remind today). 2.49.0: Confirm with one tap is in More only (its count is on the More button). 2.47.0: what waits for this admin's
  * approval is one row above the card (or the card itself, when it is the first thing waiting); what they asked for themselves is
  * one quiet row at the end.
  */
@@ -126,7 +126,6 @@ const nextCount = (r) => `${r.n} waiting.${['payments', 'approvals', 'requests']
 function paintRows() {
   const box = $('todorows'); if (!box) return;
   const rows = rowsNow(), main = mainRows(rows), next = nextList(rows), r0 = main.find((r) => r.key === next);
-  const other = otherRows(rows), on = waitingCount(other);
   const appr = main.find((r) => r.key === 'second'), asked = full() ? waitingForOther(S.todo, String(S.me.email || '').toLowerCase()) : 0;
   const quiet = (tab, ic, label, sub) => `<button type="button" class="othert" data-go="todo" data-tab="${tab}"><span class="tic" aria-hidden="true"><svg class="i"><use href="#${ic}"/></svg></span><span class="tl">${esc(label)}<small>${esc(sub)}</small></span><svg class="i chev" aria-hidden="true"><use href="#i-chev"/></svg></button>`;
   const a = (S.extra && S.extra.alerts) || null;
@@ -141,7 +140,6 @@ function paintRows() {
     ${appr && appr.n && appr !== r0 ? `<div class="today tdtop">${rowHtml(appr)}</div>` : ''}
     ${nextCard}
     ${also ? `<h2 class="sec">Also waiting</h2><div class="today">${also}</div>` : ''}
-    ${on ? quiet('confirm', 'i-search', `Confirm with one tap (${on})`, 'One admin is enough. Also in More.') : ''}
     ${asked ? quiet('second', 'i-check', `With another admin (${asked})`, 'You asked for these. A different full admin decides.') : ''}
     ${full() ? certsNote(a) : ''}`;
   wireGuard(rowsView);

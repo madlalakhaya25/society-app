@@ -101,7 +101,6 @@
   <div class="msg err" id="e-signin" role="alert"></div>
   <a class="btn alt hide" id="b-help" href="#" target="_blank" rel="noopener">Need help? WhatsApp an admin</a>
   <button class="btn" type="button" id="b-signin">Continue</button>
-  <button class="link" type="button" data-go="home">Back to start</button>
 </section>
 
 <!-- Sign in with the link from the invite message -->
@@ -174,12 +173,10 @@
   <div class="msg err" id="e-popia" role="alert"></div>
   <button class="btn" type="button" id="b-popia">I accept and continue</button>
   </div>
-  <button class="link" type="button" data-go="home">Back to start</button>
 </section>
 
 <!-- My family -->
 <section class="card hide" id="v-family">
-  <p class="prog">My family</p>
   <h1 tabindex="-1">Your family</h1>
   <p class="famcount hide" id="fam-count"></p>
   <div class="st paused hide" id="fam-hold"></div>
@@ -210,7 +207,6 @@
   </div>
   <!-- 2.33.0: a text link, not a second big button: saving the list is this screen's one main action -->
   <button class="link" type="button" data-go="report">Report a death</button>
-  <button class="link" type="button" data-go="home">Back to start</button>
 </section>
 
 <!-- Pay -->
@@ -273,7 +269,6 @@
     </div>
     <div id="pay-mine"></div>
   </div>
-  <button class="link" type="button" data-go="home">Back to start</button>
 </section>
 
 <!-- Report a death, in three steps -->
@@ -354,60 +349,58 @@
     </div>
     <button class="link" type="button" id="rep-back">Back</button>
   </div>
-  <button class="link" type="button" data-go="home" id="rep-home">Back to start</button>
 </section>
 
 <!-- My payments -->
 <section class="card hide" id="v-history">
-  <p class="prog">Your payments</p>
-  <h1 tabindex="-1">Everything you have paid</h1>
+  <h1 tabindex="-1">Your payments</h1>
   <p class="lead" id="hist-who"></p>
+  <div id="hist-new"></div>
   <div id="hist-list"></div>
   <div id="hist-credit"></div>
   <button class="btn btn2" type="button" data-go="pay">Pay a contribution</button>
-  <button class="link" type="button" data-go="home">Back to start</button>
 </section>
 
 <!-- My details: details, colours and language together -->
 <section class="card hide" id="v-me">
-  <p class="prog">My details</p>
   <h1 tabindex="-1">My details</h1>
   <dl class="kv" id="me-kv"></dl>
   <p class="hint">To change your name or cellphone number, speak to an admin.</p>
-  <h2 class="sech">Writing size</h2>
-  <label class="check"><input type="checkbox" id="me-big"><span>Bigger writing</span></label>
-  <p class="hint">Makes the words and buttons bigger on this phone.</p>
-  <h2 class="sech">ID number</h2>
-  <p class="msg ok hide" id="me-idnow"></p>
-  <label for="me-id">Your ID number (optional)</label>
-  <input id="me-id" inputmode="numeric" maxlength="13" autocomplete="off">
-  <p class="hint">We keep only a scrambled copy and the last 4 digits. It helps us make sure nobody is a member twice.</p>
-  <div class="msg err" id="e-me-id" role="alert"></div>
-  <button class="btn alt" type="button" id="b-me-id">Save ID number</button>
-  <h2 class="sech">Secret code</h2>
-  <p class="msg ok hide" id="me-codeok" role="status"></p>
-  <label for="me-oldcode">Your current secret code</label>
-  <input id="me-oldcode" type="password" inputmode="numeric" maxlength="6" autocomplete="current-password">
-  <label for="me-newcode">New secret code</label>
-  <input id="me-newcode" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password">
-  <label for="me-newcode2">Type the new code again</label>
-  <input id="me-newcode2" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password">
-  <p class="hint">6 digits that only you know. Other phones signed in with the old code will be signed out.</p>
-  <div class="msg err" id="e-me-code" role="alert"></div>
-  <button class="btn alt" type="button" id="b-me-code">Change my secret code</button>
-  <h2 class="sech">Colours</h2>
-  <div id="lookpick"></div>
-  <p class="hint">Saved on this phone. Your group chooses the colours you start with.</p>
-  <button class="link inl hide" type="button" id="lookreset">Use the group's colours</button>
+  <!-- 2.49.0: four short rows, each opened with a tap (before, one long page) -->
+  <div class="merows">
+  <details class="merow" id="me-r-code"><summary>Change my secret code</summary>
+    <p class="msg ok hide" id="me-codeok" role="status"></p>
+    <label for="me-oldcode">Your current secret code</label>
+    <input id="me-oldcode" type="password" inputmode="numeric" maxlength="6" autocomplete="current-password">
+    <label for="me-newcode">New secret code</label>
+    <input id="me-newcode" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password">
+    <label for="me-newcode2">Type the new code again</label>
+    <input id="me-newcode2" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password">
+    <p class="hint">6 digits that only you know. Other phones signed in with the old code will be signed out.</p>
+    <div class="msg err" id="e-me-code" role="alert"></div>
+    <button class="btn" type="button" id="b-me-code">Change my secret code</button></details>
+  <details class="merow" id="me-r-id"><summary>ID number</summary>
+    <p class="msg ok hide" id="me-idnow"></p>
+    <label for="me-id">Your ID number (optional)</label>
+    <input id="me-id" inputmode="numeric" maxlength="13" autocomplete="off">
+    <p class="hint">We keep only a scrambled copy and the last 4 digits. It helps us make sure nobody is a member twice.</p>
+    <div class="msg err" id="e-me-id" role="alert"></div>
+    <button class="btn" type="button" id="b-me-id">Save ID number</button></details>
+  <details class="merow" id="me-r-look"><summary>Colours and writing size</summary>
+    <label class="check"><input type="checkbox" id="me-big"><span>Bigger writing</span></label>
+    <p class="hint">Makes the words and buttons bigger on this phone.</p>
+    <div id="lookpick"></div>
+    <p class="hint">Saved on this phone. Your group chooses the colours you start with.</p>
+    <button class="link inl hide" type="button" id="lookreset">Use the group's colours</button></details>
+  <button class="merow" type="button" data-go="privacy"><span>How we use your information</span></button>
+  </div>
   <div class="hide" id="me-langbox">
     <h2 class="sech">Language</h2>
     <div class="field"><label for="me-lang">Language · Ulimi · Puo</label><select id="me-lang"></select></div>
   </div>
   <button class="btn alt hide" type="button" id="me-inst">Add to home screen</button>
   <p class="hint hide" id="me-inst-help" role="status"></p>
-  <button class="link" type="button" data-go="privacy">How we use your information</button>
   <button class="btn alt" type="button" id="signout">Sign out</button>
-  <button class="link" type="button" data-go="home">Back to start</button>
 </section>
 
 <!-- Done (payment or request received) -->
@@ -430,7 +423,6 @@
   <div class="msg err" id="e-status" role="alert"></div>
   <div class="msg ok hide" id="st-out" role="status"></div>
   <button class="btn" type="button" id="b-status">Check</button>
-  <button class="link" type="button" data-go="home">Back to start</button>
 </section>
 
 <!-- Find my BP number -->
@@ -441,16 +433,13 @@
   <div class="msg err" id="e-find" role="alert"></div>
   <div class="msg ok hide" id="fd-out" role="status"></div>
   <button class="btn" type="button" id="b-find">Find my number</button>
-  <button class="link" type="button" data-go="home">Back to start</button>
 </section>
 
-<!-- Help (2.33.0): "WhatsApp an admin" first, then the how-to videos, then each question folded ("how" opens it, since 2.9.0) -->
+<!-- Help (2.33.0): "WhatsApp an admin" first, then each question folded, then the how-to videos in one row (2.49.0; "how" opens it) -->
 <section class="card hide" id="v-help">
   <h1 tabindex="-1">Help</h1>
   <a class="btn hide" id="help-wa" href="#" target="_blank" rel="noopener">WhatsApp an admin</a>
   <p class="hint hide" id="help-nowa">Please speak to one of the admins in person or in the members’ WhatsApp group.</p>
-  <h2 class="sech">How-to videos</h2>
-  <div class="howlist" id="how-list"></div>
   <h2 class="sech">Questions people ask</h2>
   <div class="faq">
       <details class="small"><summary>When does support start?</summary><p>30 days after you join, once an admin has confirmed your joining fee. People on your family list are supported 30 days after they are added. Your own baby, added within 60 days of birth with the birth certificate, does not wait.</p></details>
@@ -461,14 +450,13 @@
       <details class="small"><summary>I forgot my secret code.</summary><p>Ask for a new one on the sign-in page. An admin sends you a sign-in link on WhatsApp, and you choose your new code with it. Never tell anyone your code, not even an admin.</p></details>
       <details class="small"><summary>How do I report a death?</summary><p>Use "Report a death" on the start page, with a photo of the death certificate.</p></details>
   </div>
+  <div class="merows"><details class="merow" id="help-vids"><summary>How-to videos</summary><div class="howlist" id="how-list"></div></details></div>
   <div class="helplinks"><button class="link inl" type="button" data-go="status">Check a request with its number</button>
   <button class="link inl" type="button" data-go="privacy">Read the full privacy notice</button></div>
-  <button class="link" type="button" data-go="home">Back to start</button>
 </section>
 
 <!-- Join -->
 <section class="card hide" id="v-join">
-  <p class="prog">Join</p>
   <h1 tabindex="-1">Join the group</h1>
   <div id="jn-form">
   <p class="lead">Fill this in once. You get your BP number and your secret code straight away, so you can sign in at once.</p>
@@ -495,7 +483,6 @@
     <button class="btn" type="button" id="b-jn-in">Open my account</button>
   </div>
   <div class="msg ok hide" id="jn-out" role="status"></div>
-  <button class="link" type="button" data-go="home">Back to start</button>
 </section>
 
 <p class="copy">© 2026 All rights reserved. This app is used by <span class="socname">the society</span> under licence.</p>

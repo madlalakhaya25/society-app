@@ -584,3 +584,21 @@ details.acc.fmrow[open]>summary{border-bottom:1px solid var(--line);border-radiu
 .fmbody h3{margin:var(--s4) 0 var(--s1)}
 .fmbody p{margin:0 0 var(--s2)}
 .fmbody .fmres{margin-top:var(--s4)}
+/* 2.49.0: a gap between a button and the box under it (WhatsApp and the details on a member's page). */
+.btn+.card{margin-top:var(--s4)}
+/* 2.49.0: the members a problem affects, and each thing found as a line that opens to its facts (casetext.js). */
+.bpchips{display:flex;flex-wrap:wrap;gap:var(--s2);margin:var(--s2) 0 var(--s3)}
+.bpchip{min-height:44px;padding:0 var(--s3);border:1px solid var(--card-line);border-radius:var(--r-m);background:var(--soft);color:var(--soft-ink);font:inherit;font-size:var(--fs-small);font-weight:800;cursor:pointer}
+.cases{display:grid;gap:var(--s2);margin:var(--s2) 0}
+details.case{border:1px solid var(--line);border-radius:var(--r-m);background:var(--card);margin:0}
+details.case>summary{min-height:48px;padding:var(--s2) var(--s3);display:flex;align-items:center;gap:var(--s3);font-size:var(--fs-small);font-weight:600;cursor:pointer}
+details.case .ctop{flex:1;min-width:0}
+details.case .cbp{display:block;font-size:var(--fs-small);font-weight:800;color:var(--goldtext)}
+details.case .chead{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+details.case[open] .chead{-webkit-line-clamp:unset}
+.cbody{padding:0 var(--s3) var(--s3);font-size:var(--fs-small);overflow-wrap:anywhere}
+.cbody p{margin:0 0 var(--s2)}
+.cfacts{margin:0 0 var(--s3)}
+.cfacts>div{display:flex;justify-content:space-between;gap:var(--s4);padding:var(--s2) 0;border-top:1px solid var(--line)}
+.cfacts dt{color:var(--muted);flex:none;max-width:48%}
+.cfacts dd{margin:0;font-weight:700;text-align:right;min-width:0}

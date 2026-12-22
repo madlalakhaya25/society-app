@@ -14,6 +14,7 @@ import { recountText } from './robotread.js';
 import { WHAT_TO_DO } from './nightcheck.js';
 import { runCheckBtn } from './usedline.js';
 import { askText } from './todoitems.js';
+import { casesHtml, affected, affectedHtml } from './casetext.js';
 import { TOOLS, DROP, PLACEHOLDER, ABOUT, CHECK_ROW, checkText, hintRows, problemRows, toFix, fineCount } from './fixtext.js';
 
 const tool = (id) => TOOLS.find((t) => t[0] === id);
@@ -55,10 +56,14 @@ function rowHtml(r, open) {
 }
 const part = (title, html) => (html ? `<h3>${title}</h3>${html}` : '');
 
-/** Inside a nightly check that found something: the first numbers it found, the steps, and one button to the place to do them. */
+/**
+ * Inside a nightly check that found something: what is wrong, the members it affects, each thing found as a line that opens to its facts
+ * (2.49.0; before, a plain list), the steps, and one button to the place to do them.
+ */
 function checkBody(c) {
-  const [, wrong, go, page] = CHECK_ROW[c.id] || ['', c.title, '', ''], items = c.items || [];
-  return part('What is wrong', `<p>${esc(wrong)}</p>${items.length ? `<ul class="mclist">${items.map((it) => `<li>${esc(it)}</li>`).join('')}</ul>${items.length < c.count ? `<p class="muted">The first ${items.length} of ${c.count}. The nightly check has more.</p>` : ''}` : ''}`)
+  const [, wrong, go, page] = CHECK_ROW[c.id] || ['', c.title, '', ''], found = c.cases || (c.items || []).map((text) => ({ text })), more = c.count - found.length;
+  return part('What is wrong', `<p>${esc(wrong)}</p>`) + affectedHtml(affected(found), more > 0 ? more : 0)
+    + part(`Details (${c.count})`, found.length ? `<p class="muted">Tap a line to see its facts.</p>${casesHtml(found)}${more > 0 ? `<p class="muted">The first ${found.length} of ${c.count}. The nightly check has more.</p>` : ''}` : '')
     + part('What to do', `<p>${esc(WHAT_TO_DO[c.id] || 'Ask a developer.')}</p>${page ? `<button class="btn" type="button" data-go="${page}">${esc(go)}</button>` : ''}`)
     + part('What happens', '<p>This line goes away after the next nightly check finds it right.</p>');
 }
@@ -68,7 +73,7 @@ function toolBody(t) {
   const act = t.waiting ? `<p>Nothing now. ${esc(t.waiting)} was sent and waits in To do, Needs your approval.</p>`
     : t.needLines ? '<button class="btn" type="button" data-go="reconcile">Open the bank statement check</button>'
       : superAdmin() ? `<p>See each one first. Nothing is saved.</p><button class="btn" type="button" data-fmcheck="${esc(t.id)}">Check</button>` : '<p>Ask a super admin to check and send this fix.</p>';
-  return `<div id="fm-${esc(t.id)}">${part('What is wrong', `<p>${esc(t.line || ABOUT[t.id] || '')}</p>${t.error ? `<p class="msg err">${esc(t.error)}</p>` : ''}`)}${part('What to do', act)}
+  return `<div id="fm-${esc(t.id)}">${part('What is wrong', `<p>${esc(t.line || ABOUT[t.id] || '')}</p>${t.error ? `<p class="msg err">${esc(t.error)}</p>` : ''}`)}${(t.bps || []).length ? affectedHtml(t.bps) : ''}${part('What to do', act)}
     <div id="fmr-${esc(t.id)}"></div>${part('What happens', `<p>${t.waiting ? 'A' : 'You send it with a reason, then a'} different full admin must approve it. Nothing changes before that.</p>`)}<details><summary>About this fix</summary><p class="muted">${esc(ABOUT[t.id] || '')}</p></details></div>`;
 }
 
@@ -84,7 +89,7 @@ function check(id) {
 function result(id, r) {
   const out = $(`fmr-${id}`); if (!out) return;
   const x = checkText(id, r);
-  const list = (items) => `<ul class="mclist">${items.map((it) => `<li>${esc(it.text)}${it.id && DROP[id] ? ` <button class="mini alt" type="button" data-fmdrop="${esc(it.id)}">Drop</button>` : ''}</li>`).join('')}</ul>`;
+  const list = (items) => casesHtml(items, (it) => (it.id && DROP[id] ? `<button class="mini alt" type="button" data-fmdrop="${esc(it.id)}">Drop ${esc(it.id)}</button>` : ''));
   const send = x.ready && !x.waiting ? `<label for="fmw-${id}">Why (kept in the log)</label><input id="fmw-${id}" placeholder="${esc(PLACEHOLDER[id] || '')}" autocomplete="off">
     <button class="btn" type="button" id="fms-${id}">Send for approval (${x.ready})</button><p class="muted">Nothing changes until a different full admin approves it, in To do, Needs your approval.</p>` : '';
   out.innerHTML = `<div class="fmres"><p><b>${esc(x.head)}</b></p>${x.ok.length ? list(x.ok) : ''}${x.later ? `<p class="muted">${esc(x.later)}</p>` : ''}
