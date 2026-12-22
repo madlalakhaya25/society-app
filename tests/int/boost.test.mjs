@@ -88,3 +88,18 @@ test('2.55.1: it never starts while the release of the held amount is filled in;
   assert.match(await errOf(M4.call('memberBoost', { op: 'give', no: 'C-0001' })), /closed/);
   assert.deepStrictEqual([(await readDoc(`${S}/members/BP-0003`)).credit, (await readDoc(`${S}/boosts/C-0001`)).given], [50, 60]);
 });
+
+test('2.55.2: any amount short of R15,000 can start (R150 here); exactly R15,000 is refused', async () => {
+  // Members 1 to 10 paid everything; member 11 paid only L-0003 (a merge replaces the whole calls map).
+  const paid = Object.fromEntries(Array.from({ length: 11 }, (_, i) => [`${S}/members/BP-${String(i + 1).padStart(4, '0')}`, { calls: { 'L-0003': 'paid', ...(i < 10 ? { 'L-0001': 'paid', 'L-0004': 'paid' } : {}) } }]));
+  const death = (n, amount) => ({
+    [`${S}/calls/L-000${n}`]: { id: `L-000${n}`, amount, open: false, person: 'Small Boosttest', requestNo: `C-000${n}`, openedAt: ago(20), closedAt: ago(10) },
+    [`${S}/requests/C-000${n}`]: { no: `C-000${n}`, bp: 'BP-0012', status: 'approved', callId: `L-000${n}`, person: 'Small Boosttest', claimant: 'Member12 Boosttest' },
+  });
+  await seed({ ...death(3, 1350), ...death(4, 1500), ...paid }, true); // R14,850 for C-0003 and R15,000 for C-0004
+  const ck = await C.call('adminBoost', { sid: SID, op: 'check', no: 'C-0003' });
+  // R150 ÷ 11 members = R13.64, rounded up to R15 (R20 is left of the R50 after C-0001's R30); never more in all than is missing.
+  assert.deepStrictEqual([ck.short, ck.asked, ck.each, ck.most], [150, 11, 15, 150]);
+  assert.strictEqual((await C.call('adminBoost', { sid: SID, op: 'start', no: 'C-0003' })).ok, true);
+  assert.match(await errOf(C.call('adminBoost', { sid: SID, op: 'start', no: 'C-0004' })), /R15000 was collected: nothing is missing/);
+});

@@ -3,10 +3,12 @@
 // super admin can switch it on, writing down when and how the members voted (as the boost pot, pot.js, which is a different thing:
 // the pot is the members' extra money kept for any family and never paid back; help to finish is asked for one family and is given
 // back as far as late members pay).
-//   When    a contribution's collection has ended (parts.collectionEnded: R15,000, day 7, or closed) and at least BOOST_SHORT is
-//           missing. Once per death. A full admin starts it on the support request (Check first, then Start), never for their own
-//           family. One admin is enough: the server works out every figure, nobody types an amount, and no money leaves the society
-//           here: the family is paid through the usual payout steps (filled in, 2 approvers, a different admin pays).
+//   When    a contribution's collection has ended (parts.collectionEnded: R15,000, day 7, or closed) below R15,000 (the society's
+//           limit). 2.55.2, the owner's decision of 22 December 2026, "for now": any amount short of it; until 2.55.1 at least
+//           R1,500 had to be missing (BOOST_SHORT, the one place to put a minimum back). Once per death. A full admin starts it on
+//           the support request (Check first, then Start), never for their own family. One admin is enough: the server works out every
+//           figure, nobody types an amount, and no money leaves the society here: the family is paid through the usual payout steps
+//           (filled in, 2 approvers, a different admin pays).
 //   Amount  what is missing ÷ the members asked (active, joining fee paid, not on hold, not the family's own member), rounded UP to
 //           R5, at most BOOST_MOST, and never more than BOOST_MONTH asked of members in any BOOST_WINDOW days (all boosts opening
 //           within that many days of it; 2.55.1: a calendar month let a boost on the 28th and one on the 2nd ask R30 + R30).
@@ -41,7 +43,8 @@ import { payOpenFromCredit, openCallsOldestFirst, waitingOf } from './admincalls
 import { bankEvidence, bankedWith, creditUse, seenIn, helpKey } from './banked.js';
 import { withFullCredit } from './credits.js';
 
-export const BOOST_SHORT = 1500, BOOST_STEP = 5, BOOST_MOST = 30, BOOST_MONTH = 50, BOOST_DAYS = 7, BACK_DAYS = 90;
+/** BOOST_SHORT (2.55.2: 0, the owner's decision of 22 December 2026, for now; it was 1500): the least that must be missing to start. */
+export const BOOST_SHORT = 0, BOOST_STEP = 5, BOOST_MOST = 30, BOOST_MONTH = 50, BOOST_DAYS = 7, BACK_DAYS = 90;
 /** 2.55.1: BOOST_MONTH is counted over this many days around a boost's opening day, not by calendar month. */
 export const BOOST_WINDOW = 30;
 /** A helper sees what came back (or was written off) on Home for this many days after it ended. */
@@ -96,7 +99,8 @@ export function startBlock({ r, call, collected, limit, on, now = Date.now() }) 
   if (!call) return 'This request has no contribution yet.';
   if (!parts.collectionEnded({ collected, limit, open: call.open !== false, openedAt: call.openedAt, now }).ended) return 'Members are still contributing. Help to finish can start once collection has ended (7 days after the contribution opened).';
   const short = c2(limit - collected);
-  if (short < BOOST_SHORT) return short <= 0 ? `R${limit} was collected: nothing is missing.` : `Only R${short} is missing. Help to finish starts when R${BOOST_SHORT} or more is missing.`;
+  if (short <= 0) return `R${limit} was collected: nothing is missing.`;
+  if (short < BOOST_SHORT) return `Only R${short} is missing. Help to finish starts when R${BOOST_SHORT} or more is missing.`;
   return '';
 }
 
@@ -305,7 +309,8 @@ export const adminBoost = onCall(async (req) => {
   const f = await startFacts(sid, society, no, now);
   notOwnBp(admin, f.r.bp, 'help to finish for its family');
   if (f.why) fail(f.why);
-  const out = { short: f.short, asked: f.asked, each: f.each, most: c2(f.each * f.asked), opensAt: f.opensAt, closesAt: f.closesAt, waits: f.waits, monthAsked: f.monthAsked };
+  const out = { short: f.short, asked: f.asked, each: f.each, most: c2(Math.min(f.each * f.asked, f.short)), // 2.55.2: never more in all than is missing
+    opensAt: f.opensAt, closesAt: f.closesAt, waits: f.waits, monthAsked: f.monthAsked };
   if (op === 'check') return out;
   return db().runTransaction(async (tx) => {
     const r = (await tx.get(reqRef(sid, no))).data(), had = (await tx.get(boostRef(sid, no))).data();
