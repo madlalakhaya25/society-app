@@ -9,6 +9,7 @@
 // Full admins only; the robot can use neither. Nothing here changes anything.
 import { onCall, db } from './core.js';
 import * as ledger from './ledger.js';
+import * as rules from './rules.js';
 import { asAdmin } from './adminauth.js';
 import { remindToday, weekNumbers, weekText } from './week.js';
 import { reviewNow } from './adminpayers.js';
@@ -18,10 +19,16 @@ const col = (sid, c) => db().collection(`societies/${sid}/${c}`);
 const rows = (q) => q.limit(ledger.LEDGER_MAX).get().then((s) => s.docs.map((d) => d.data()));
 const callRow = (c) => ({ id: c.id, person: c.person || '', amount: Number(c.amount || 0) });
 
-/** The "Remind today" rows, with the contributions each member owes (for the WhatsApp message). */
+/**
+ * The "Remind today" rows, with the contributions each member owes (for the WhatsApp message). 2.55.2: contributions kept owing from
+ * closed ones come first (a member with extra time on one is not on hold, so can be here).
+ */
 function remindRows(members, calls, society, now) {
-  const byId = Object.fromEntries(calls.map((c) => [c.id, c]));
-  return remindToday(members, calls, now, society).map((r) => ({ ...r, call: callRow(byId[r.callId]), owesCalls: r.owes.map((id) => callRow(byId[id])) }));
+  const byId = Object.fromEntries(calls.map((c) => [c.id, c])), byBp = new Map(members.map((m) => [m.bp, m]));
+  return remindToday(members, calls, now, society).map((r) => {
+    const kept = rules.keptOwed(byBp.get(r.bp)), owesCalls = kept.concat(r.owes.filter((id) => !kept.some((k) => k.id === id)).map((id) => callRow(byId[id])));
+    return { ...r, owes: owesCalls.map((c) => c.id), call: callRow(byId[r.callId]), owesCalls };
+  });
 }
 
 /**

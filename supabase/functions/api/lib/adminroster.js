@@ -106,6 +106,18 @@ export function calls(list, callDocs, society, { owing }) {
   return { calls: out };
 }
 
+/**
+ * 2.55.2: contributions kept owing from closed ones are only on the member's own record, not in the roster. For the members who still
+ * have to pay an open contribution, add them (kept: [{ id, person, amount }]), so a reminder gives everything they owe.
+ */
+async function addKept(sid, out) {
+  const rows = Object.values(out.calls).filter((r) => r.open).flatMap((r) => r.owe || []), bps = [...new Set(rows.map((e) => e.bp))];
+  const snaps = bps.length ? await db().getAll(...bps.map((bp) => db().doc(`societies/${sid}/members/${bp}`))) : [];
+  const kept = new Map(snaps.filter((s) => s.exists).map((s) => s.data()).map((m) => [m.bp, rules.keptOwed(m)]));
+  for (const e of rows) if ((kept.get(e.bp) || []).length) e.kept = kept.get(e.bp);
+  return out;
+}
+
 /** Record proofs: which member a slip is from, from the words read on the admin's phone (BP number, cellphone, names). */
 export function slip(list, society, { text: words }) {
   const r = membersOn(text(words, 20000), list, society.name || '');
@@ -136,7 +148,8 @@ export const adminRoster = onCall(async (req) => {
     case 'calls': {
       const ids = [...new Set((Array.isArray(d.ids) ? d.ids : []).map((x) => text(x, 20)))].slice(0, CALLS);
       const snaps = ids.length ? await db().getAll(...ids.map((id) => db().doc(`societies/${sid}/calls/${id}`))) : [];
-      return calls(list, snaps.filter((s) => s.exists).map((s) => s.data()), society, d);
+      const out = calls(list, snaps.filter((s) => s.exists).map((s) => s.data()), society, d);
+      return d.owing ? addKept(sid, out) : out;
     }
     case 'slip': return slip(list, society, d); // the words read from a slip on the admin's phone; not kept
     case 'reconcile': { // the statement's lines, read on the admin's phone; compared here and not kept
