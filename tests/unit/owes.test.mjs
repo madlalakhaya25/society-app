@@ -2,7 +2,7 @@
 // 2.32.0: the "Owes now" line on a member's admin page (web/admin/owes.js), from adminOwed's answer. Made-up data only.
 import test from 'node:test';
 import assert from 'node:assert';
-import { owesLine } from '../../web/admin/owes.js';
+import { owesLine, refundOwes } from '../../web/admin/owes.js';
 import { fmtDay } from '../../web/admin/fmt.js';
 
 const NOW = new Date('2026-12-19T10:00:00+02:00');
@@ -27,4 +27,12 @@ test('nothing owed: All paid, and a payment waiting for a check is never hidden'
 test('no answer from the server: no line', () => {
   assert.strictEqual(owesLine(null), null);
   assert.strictEqual(owesLine({}), null);
+});
+
+test('2.55.2: giving back credit: what the member was kept owing from closed contributions, less what was part paid', () => {
+  const m = { credit: 150, calls: { 'L-0003': 'credit' }, part: { 'L-0002': 25 }, arrears: { 'L-0001': { amount: 75 }, 'L-0002': { amount: 75 }, 'L-0003': { amount: 75 } } };
+  assert.strictEqual(refundOwes(m), 'Kept owing when they closed: R125 (L-0001, L-0002). It is not taken off the credit here.', 'L-0003 is paid');
+  assert.strictEqual(refundOwes({ credit: 150 }), '');
+  assert.strictEqual(refundOwes({ credit: 150, calls: { 'L-0001': 'paid' }, arrears: { 'L-0001': { amount: 75 } } }), '');
+  assert.strictEqual(refundOwes(null), '');
 });

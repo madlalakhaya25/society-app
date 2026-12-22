@@ -21,3 +21,15 @@ export function owesLine(info, now = new Date()) {
   const due = owed[0].due ? fmtDay(owed[0].due, 'en-ZA', now) : '';
   return { text: `Owes ${rand(total)} now (${names.join(', ')}${due ? `, due ${due}` : ''})${wait}`, paid: false };
 }
+
+/**
+ * 2.55.2: for giving back the credit of a member who left: what they were kept owing from closed contributions (member.arrears, not
+ * paid since, less any part payment), or ''. Only shown to the two admins: the refund itself is all of the credit, as before (whether
+ * what is owed comes off it first is the owner's decision).
+ */
+export function refundOwes(m) {
+  const paid = (m && m.calls) || {}, part = (m && m.part) || {};
+  const kept = Object.entries((m && m.arrears) || {}).filter(([id]) => !paid[id]).sort(([a], [b]) => (a < b ? -1 : 1));
+  const total = kept.reduce((t, [id, a]) => t + Math.max(0, Number((a || {}).amount || 0) - Number(part[id] || 0)), 0);
+  return total > 0 ? `Kept owing when they closed: ${rand(total)} (${kept.map(([id]) => id).join(', ')}). It is not taken off the credit here.` : '';
+}

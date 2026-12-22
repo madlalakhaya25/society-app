@@ -13,7 +13,7 @@ import { loading, view, backFind, backMoney, roster, busy, toast, kv, run, twoSt
 import { findCounts } from './adminnav.js';
 import { slipLink, certHistoryHtml, personSheet, askText, askSure, recDeps, fileForUpload } from './todoitems.js';
 import { memberMore } from './todomore.js';
-import { owesLine } from './owes.js';
+import { owesLine, refundOwes } from './owes.js';
 import { waitOn, waitFor, samePerson, parentRel, mainEntry, ASKED_HOW, WAIT_DAYS, NEWBORN_DAYS, MAX_NEW } from './waiting.js';
 /** The member accepted the rules the society asks for, or newer ones (2.28.0, the same rule as rules.rulesAccepted on the server). */
 const rulesAccepted = (m, soc) => { const want = soc.rulesVersion, v = String((m.rules && m.rules.version) || ''); return !want || v === want || (/^\d{4}-\d{2}-\d{2}$/.test(v) && v > want); };
@@ -516,12 +516,14 @@ export async function quickView() {
 function refundHtml(m) {
   const r = m.refund;
   if (r && r.paidAt) return `<div class="fin"><h2 class="sec">Credit given back</h2><div class="card"><p>${R(r.amount)} to ${esc(r.account)} · ref ${esc(r.bankRef)}<br><span class="muted">Filled in by ${esc(r.preparedBy)}, paid by ${esc(r.paidBy)} · ${esc(fmtDate(r.paidAt))}</span></p></div></div>`;
+  // 2.55.2: what they were kept owing from closed contributions, for the admin who fills it in and the one who pays it.
+  const owes = refundOwes(m), owesHtml = owes ? `<p class="msg warn">${esc(owes)}</p>` : '';
   if (r) {
     const mine = r.preparedByEmail === S.me.email;
-    return `<div class="fin"><h2 class="sec">Give back credit</h2><div class="card"><p><b>${R(r.amount)}</b> to ${esc(r.account)}<br><span class="muted">Filled in by ${esc(r.preparedBy)} · ${esc(fmtDate(r.at))}</span></p>
+    return `<div class="fin"><h2 class="sec">Give back credit</h2><div class="card"><p><b>${R(r.amount)}</b> to ${esc(r.account)}<br><span class="muted">Filled in by ${esc(r.preparedBy)} · ${esc(fmtDate(r.at))}</span></p>${owesHtml}
       ${mine ? '<p class="muted">A different full admin pays it at the bank and records the reference.</p>' : '<label for="rf-r">Bank payment reference</label><input id="rf-r" autocomplete="off"><button class="btn" type="button" id="rf-paid">I paid it</button>'}</div></div>`;
   }
-  return `<div class="fin"><h2 class="sec">Give back credit</h2><div class="card"><p>${esc(first(m.name))} left with <b>${R(m.credit)}</b> credit (money paid ahead).</p>
+  return `<div class="fin"><h2 class="sec">Give back credit</h2><div class="card"><p>${esc(first(m.name))} left with <b>${R(m.credit)}</b> credit (money paid ahead).</p>${owesHtml}
     <label for="rf-a">Name, bank and account number to pay</label><input id="rf-a" autocomplete="off" placeholder="e.g. N Dube, Capitec, 1234567890"><p class="muted">A different full admin then pays it and records the reference. The credit comes off and the payment shows in the money ledger.</p>
     <button class="btn" type="button" id="rf-go">Fill in the refund</button></div></div>`;
 }
