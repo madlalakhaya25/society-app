@@ -104,7 +104,8 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - uses: supabase/setup-cli@v1
-        with: { version: latest }
+        # The token (read only) is for asking GitHub which version is newest: without it GitHub refuses now and then.
+        with: { version: latest, github-token: "${{ github.token }}" }
       - name: Start local Supabase
         run: supabase start -x studio,imgproxy,logflare,vector,realtime,mailpit,postgres-meta,supavisor
       - name: Member, admin and privacy tests
