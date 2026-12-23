@@ -3,7 +3,7 @@
 // member's own data.
 import { call, member, db, doc, getDoc, collection, query, where, getDocs, VERSION, trackView } from './backend.js';
 import { SOCIETY_ID, SOCIETY_NAME, LANGUAGE_PICKER } from './config.js';
-import { applyLook, setSocietyLook, chooseLook, hasOwnLook, lookPicker, icon, bigWriting, fieldError, watchUpdate } from './ui.js';
+import { applyLook, setSocietyLook, setSocietyLoader, chooseLook, hasOwnLook, lookPicker, icon, bigWriting, fieldError, watchUpdate } from './ui.js';
 import { fmtDay, fmtWhen, rand } from './fmt.js';
 import { LANGS, startLang, setLang, watch, getLang, toEnglish, t } from './i18n.js';
 import { planFor, defaultItems, quickSteps, stillOwed, helpCounts } from './money.js';
@@ -728,7 +728,7 @@ async function readSociety() {
   if (!member.token) return {}; // the society's details are shown once signed in
   SOC = (await getDoc(doc(db, `societies/${SID}`))).data() || {};
   if (SOC.name) setName(SOC.name);
-  setSocietyLook(SOC.look); paintLookPicker();
+  setSocietyLook(SOC.look); setSocietyLoader(SOC.loader); paintLookPicker();
   return SOC;
 }
 /** "Colours" on the home page: this phone's own choice, or the society's look. */
