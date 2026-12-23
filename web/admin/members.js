@@ -61,7 +61,7 @@ export function findView(q) {
       <label for="fgrp" class="sr-only">Group</label><select id="fgrp" class="chipsel${/^g[A-D]$/.test(f) ? ' on' : ''}"><option value="">Group</option>${GROUPS.map((g) => `<option value="g${g}" ${f === 'g' + g ? 'selected' : ''}>Group ${g}</option>`).join('')}</select></div>
     <p class="muted" id="fsum" aria-live="polite"></p>
     ${kind ? `<button class="btn" type="button" id="f-all">${kind === 'nofam' ? 'Remind to add a family list' : 'Remind about the joining fee'}</button><button class="btn alt" type="button" id="f-csv">Download for Excel</button>` : ''}
-    ${f === 'fee' && full() ? `<details class="card fold"><summary><h2>Extend the deadline</h2></summary><p>Gives everyone who has not paid more days.</p><label for="rx-d">Extra days</label><input id="rx-d" type="number" min="1" max="60" value="7"><button class="btn" type="button" id="rx-go">Extend the deadline</button></details>` : ''}
+    ${f === 'fee' && full() ? `<details class="card fold"><summary><h2>Extend the deadline</h2></summary><p>Gives everyone who has not paid more days. If they are already late, the days count from today.</p><label for="rx-d">Extra days</label><input id="rx-d" type="number" min="1" max="60" value="7"><button class="btn" type="button" id="rx-go">Extend the deadline</button></details>` : ''}
     <div id="fres"></div>
     <button class="btn alt fin" type="button" data-go="add">Add a member</button></section>`);
   S.cur = 'find';
@@ -96,7 +96,7 @@ export function findView(q) {
     if (id === 'f-all') { try { remindQueue((await everyone()).filter((e) => !e.sent), (e) => remindMsg(kind, e)); } catch (e) { toast(e.message, 'err'); } }
   });
   $('fgrp').onchange = () => { S.filter = $('fgrp').value; findView($('fq').value); };
-  if ($('rx-go')) $('rx-go').onclick = (ev) => twoStep(ev.target, () => run('adminRegExtend', { days: Number($('rx-d').value) }, 'Saving…').then((r) => { toast(`Deadline moved by ${r.days} days for ${r.n} members.`); S.sum = null; findView($('fq').value); }, (e) => toast(e.message, 'err')));
+  if ($('rx-go')) $('rx-go').onclick = (ev) => twoStep(ev.target, () => run('adminRegExtend', { days: Number($('rx-d').value) }, 'Saving…').then((r) => { toast(`${r.n} member${r.n === 1 ? '' : 's'} got ${r.days} more day${r.days === 1 ? '' : 's'}.`); S.sum = null; findView($('fq').value); }, (e) => toast(e.message, 'err')));
   $('fq').oninput = () => { clearTimeout(timer); timer = setTimeout(go, 250); }; go();
   if (!f) $('fq').focus();
 }

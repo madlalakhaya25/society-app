@@ -300,4 +300,8 @@ test('registration fee: new active members get 7 days to pay; full admins can ex
   const due2 = Date.parse((await readDoc(`societies/${SID}/members/${r.bp}`)).regFee.due.$date);
   assert.strictEqual(due2 - due, 3 * 864e5);
   assert.ok((await roster()).find((e) => e.bp === r.bp).fd === due2);
+  // 2.55.6: a member who is already late gets the days from today, not on top of a due time long past.
+  await seed({ [`societies/${SID}/members/${r.bp}`]: { regFee: { status: 'unpaid', due: new Date(Date.now() - 30 * 864e5) } } }, true);
+  await A.call('adminRegExtend', { sid: SID, days: 3 });
+  assert.ok(Math.abs(Date.parse((await readDoc(`societies/${SID}/members/${r.bp}`)).regFee.due.$date) - (Date.now() + 3 * 864e5)) < 60e3);
 });
