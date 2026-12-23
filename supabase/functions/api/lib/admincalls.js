@@ -9,7 +9,7 @@ import * as ledger from './ledger.js';
 import { asAdmin, REQUEST_STATUSES, withMember, log, notOwnBp } from './adminauth.js';
 import { idAge, idBorn, ageNote, addedShortlyBefore, renamedShortlyBefore, listedElsewhere } from './checks.js';
 import * as waiting from './waiting.js';
-import { idKey } from './adminmembers.js';
+import { idKey, docKey } from './adminmembers.js';
 import { lineRef, readLine, runningUntil, writeCall, openNext, lineNow, leaveLine } from './callline.js';
 
 const SYSTEM = { name: 'System', email: '' };
@@ -78,6 +78,23 @@ function typedCert({ certSurname, certNames, certName }) {
   const surname = one ? (words.length > 1 ? words[words.length - 1] : '') : clean(certSurname, 60);
   const names = one ? words.slice(0, -1).join(' ') : clean(certNames, 80);
   return { surname, names, line: [names, surname].filter(Boolean).join(' ') };
+}
+/**
+ * The number on the death certificate that says who it is (idKind, the owner's decision of 23 Dec 2026): a 13-digit ID number ('id',
+ * also when an older page sends no kind), a passport or permit number ('other'), or none at all ('none'). Returns { kind, id, number,
+ * why }: why is the warning that makes it always two different full admins, since the number cannot be checked as an ID number can.
+ */
+function certId(idKind, typed) {
+  if (idKind === 'none') return { kind: 'none', id: '', number: '', why: 'No ID number on the death certificate' };
+  const id = String(typed || '').replace(/\D/g, '');
+  if (idKind !== 'other') {
+    if (!rules.saIdOk(id)) fail('Type the 13-digit ID number from the death certificate.');
+    return { kind: 'id', id, number: '', why: '' };
+  }
+  const number = String(typed || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (rules.saIdOk(number)) fail('That is a South African ID number. Choose "South African ID number" and type it again.');
+  if (number.length < 5 || number.length > 20) fail('Type the passport or permit number exactly as on the death certificate.');
+  return { kind: 'other', id: '', number, why: `Passport or permit number ending ${number.slice(-4)}, not a South African ID number` };
 }
 /** The names kept on a first approval, as { surname, names } (older first approvals kept one line). */
 const firstCert = (f) => (f.certSurname != null ? { surname: f.certSurname, names: f.certNames } : f.certName);
@@ -161,8 +178,11 @@ export const adminUpdateRequest = onCall(async (req) => {
   if (note) upd.notes = FieldValue.arrayUnion(`${admin.name}: ${String(note).slice(0, 300)}`);
   if (phoned === true) upd.phoned = true;
   let callId = null, newCall = false, saved = false, inLine = false;
+  // Never an own-family act: any change of status, not only an approval (2.29.0). Phoning and a note are still fine.
+  if (status !== old.status) notOwnBp(admin, old.bp, 'its support request');
   if (status === 'approved' && old.status !== 'approved') {
-    notOwnBp(admin, old.bp, 'its support request'); // 2.29.0
+    // The admin who reported the death for the member never approves it, first or final (the owner, 23 Dec 2026).
+    if (rules.reportedByAdmin(old, admin)) fail('You reported this death for the member. A different full admin must approve it.');
     if (society.supportOpen === false) fail('Support is not open yet.');
     if (!(phoned === true || old.phoned)) fail('Phone the member first, then tick "I phoned".');
     // The checks again, as they are now (2.7.0): a hard stop is never approved; any other ✗ needs a second full admin.
@@ -184,11 +204,10 @@ export const adminUpdateRequest = onCall(async (req) => {
       // The name check again on the names the first admin typed: a first approval from before 2.17.0 may hold names that differ.
       const k = rules.certNameCheck(old.person, firstCert(first));
       if (!k.fits) return holdForName(sid, no, old, admin, k);
-      fields = { ...(first.idPep ? { idPep: first.idPep } : {}), ...(first.idHash ? { idHash: first.idHash } : {}), idLast4: first.idLast4, certName: first.certName, certSurname: first.certSurname ?? k.certSurname, certNames: first.certNames ?? k.certNames, certNo: first.certNo, nameMatched: true, extra: first.extra || [] };
+      fields = { ...(first.idKind ? { idKind: first.idKind } : {}), ...(first.idPep ? { idPep: first.idPep } : {}), ...(first.idHash ? { idHash: first.idHash } : {}), idLast4: first.idLast4, certName: first.certName, certSurname: first.certSurname ?? k.certSurname, certNames: first.certNames ?? k.certNames, certNo: first.certNo, nameMatched: true, extra: first.extra || [] };
       await claimClashes(sid, no, fields); // requests from before 2.29.0 were compared at the first approval
     } else {
-      const id = String(idNumber || '').replace(/\D/g, '');
-      if (!rules.saIdOk(id)) fail('Type the 13-digit ID number from the death certificate.');
+      const doc = certId((req.data || {}).idKind, idNumber), id = doc.id;
       // The name check (2.17.0): the list's surname and at least one of its first names must be on the certificate. No override:
       // "I checked with the member" is only for the other notes below (the age, an ID number on file).
       const cert = typedCert(req.data || {});
@@ -208,17 +227,19 @@ export const adminUpdateRequest = onCall(async (req) => {
         if (stop) fail(`This claim cannot be approved: by the date of birth in the ID number (${bornId}, not ${person.born} as on the family list), ${person.name} was not added within ${waiting.NEWBORN_DAYS} days of birth, so the waiting period applies: supported from ${stop}. If the ID number was typed wrong, type it again.`);
         more.push(`ID number says born ${bornId}; the family list says ${person.born}`);
       }
-      const key = await idKey(id);
-      const alive = key ? (await db().collection(`societies/${sid}/members`).where('idHash', '==', key).limit(5).get()).docs.map((d) => d.data()).filter((m) => m.bp !== old.bp || old.personId !== 'main') : [];
+      const key = id ? await idKey(id) : await docKey(doc.number), byId = id ? key : '';
+      const alive = byId ? (await db().collection(`societies/${sid}/members`).where('idHash', '==', key).limit(5).get()).docs.map((d) => d.data()).filter((m) => m.bp !== old.bp || old.personId !== 'main') : [];
       for (const m of alive) more.push(`This ID number is ${m.bp}'s own (main member ${m.name} ${m.surname})`);
       const extra = more.filter(Boolean);
       if (extra.length && sameChecked !== true) fail(`${extra.join('. ')}. Check with the member, then tick "I checked with the member" and approve again.`);
       // 2.29.0: kept only with a server secret (idPep); the older hash is worked out to compare with requests from before, not kept.
-      fields = { idPep: key, idLast4: id.slice(-4), certName: cert.line, certSurname: cert.surname, certNames: cert.names, certNo: certNumber, nameMatched: true, extra };
-      await claimClashes(sid, no, fields, await codes.digestHex('SHA-256', `${sid}|${id}`));
+      fields = { ...(doc.kind === 'id' ? {} : { idKind: doc.kind }), ...(key ? { idPep: key } : {}), idLast4: (id || doc.number).slice(-4), certName: cert.line, certSurname: cert.surname, certNames: cert.names, certNo: certNumber, nameMatched: true, extra };
+      await claimClashes(sid, no, fields, id ? await codes.digestHex('SHA-256', `${sid}|${id}`) : '');
       // Every ✗ as it is now: the report's own checks, the same certificate file on another claim, and the checks above.
       const warns = await claimWarnings(sid, old, person, review);
       warns.push(...extra.filter((x) => !warns.includes(x)));
+      // No South African ID number to check: always a warning, so always two different full admins (the owner, 23 Dec 2026).
+      if (doc.why) warns.push(`${doc.why}.${person.born ? ` The family list says born ${person.born}: check it on the certificate.` : ''}`);
       if (warns.length) {
         const why = String(reason || '').replace(/\s+/g, ' ').trim().slice(0, 200);
         if (why.length < 3) fail(`This claim has ${warnWords(warns.length)}. Write why you approve it anyway; then a different full admin approves it too.`);
@@ -233,7 +254,7 @@ export const adminUpdateRequest = onCall(async (req) => {
     if (rules.replacedCert(old, admin.email)) fail('You replaced the death certificate on this request. A different full admin must give the final approval.');
     if (old.nameCleared && rules.sameAdmin(old.nameCleared.byEmail, admin.email)) fail('You cleared the name hold on this request. A different full admin must give the final approval.');
     if (fields.extra.length) upd.checks = [old.checks || '', ...fields.extra].filter(Boolean).join('; ');
-    Object.assign(upd, { status: 'approved', ...(fields.idPep ? { idPep: fields.idPep } : {}), ...(fields.idHash ? { idHash: fields.idHash } : {}), idLast4: fields.idLast4, certName: fields.certName, certSurname: fields.certSurname, certNames: fields.certNames, certNo: fields.certNo, nameMatched: fields.nameMatched,
+    Object.assign(upd, { status: 'approved', ...(fields.idKind ? { idKind: fields.idKind } : {}), ...(fields.idPep ? { idPep: fields.idPep } : {}), ...(fields.idHash ? { idHash: fields.idHash } : {}), idLast4: fields.idLast4, certName: fields.certName, certSurname: fields.certSurname, certNames: fields.certNames, certNo: fields.certNo, nameMatched: fields.nameMatched,
       approvedBy: admin.name, approvedByEmail: admin.email, approvedAt: FieldValue.serverTimestamp(), ...(first ? { secondApprovalBy: admin.name } : {}) });
     // 2.29.0: approved in one transaction, and one request opens one contribution, ever (approveOnce).
     ({ callId, isNew: newCall, waiting: inLine = false } = await approveOnce(sid, no, old, upd, society, admin));
@@ -373,6 +394,7 @@ export const adminNameHold = onCall(async (req) => {
     return { ok: true, answer, open: rules.KEEPS_OPEN.includes(answer) };
   }
   if (!held(r0)) fail(`${no} is not on a name hold.`);
+  notOwnBp(admin, r0.bp, 'its support request'); // every step that decides the hold, not only the approval; phoning is fine
   if (action === 'disagree') {
     const reason = oneLine((req.data || {}).reason);
     const ask = r0.nameHold.rejectAsk;
@@ -453,6 +475,7 @@ export const adminReplaceCert = onCall(async (req) => {
   const ref = db().doc(`societies/${sid}/requests/${no}`);
   const r0 = (await ref.get()).data();
   if (!r0) fail('Request not found.');
+  notOwnBp(admin, r0.bp, 'its support request');
   const open = (r) => r && ['pending', 'disputed'].includes(r.status);
   if (!open(r0)) fail(`${no} is ${r0.status}. A certificate can be replaced only while the request is open (waiting or disputed).`);
   if ((r0.certFiles || []).length >= rules.MAX_CERT_FILES) fail(`The certificate on ${no} was already replaced ${rules.MAX_CERT_FILES} times. Please speak to the owner.`);
@@ -546,7 +569,7 @@ export const adminReportDeath = onCall(async (req) => {
   const { admin } = await asAdmin(req, d.sid, { full: true });
   const bp = String(d.bp || '');
   if (d.consent !== true) fail('Tick the box to confirm the family gave you this information.');
-  const r = await fileDeathRequest(d.sid, bp, { ...d, consent: true }, `Admin: ${admin.name}`);
+  const r = await fileDeathRequest(d.sid, bp, { ...d, consent: true }, `Admin: ${admin.name}`, admin.email);
   await log(d.sid, admin, 'Reported a death for a member', `${r.requestNo} ${bp} ${r.person}`);
   return r;
 });

@@ -35,6 +35,8 @@ export function newCode() { return String(codes.randomInt(10 ** codes.NEW_CODE_D
 export const pepper = () => env.secret('code_pepper');
 /** A main member's or a deceased person's ID number, kept only as a peppered hash (and the last 4 digits), to notice the same person twice. */
 export async function idKey(id) { const d = String(id || '').replace(/\D/g, ''); return d.length === 13 ? codes.digestHex('SHA-256', `${await pepper()}|id|${d}`) : ''; }
+/** A passport or permit number on a death certificate, kept in the same way (its own hash, so it never looks like an ID number's). */
+export async function docKey(no) { const d = String(no || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); return d ? codes.digestHex('SHA-256', `${await pepper()}|doc|${d}`) : ''; }
 
 /**
  * Create a member with the next free BP number (never reusing or overwriting one). Joins the main list,
