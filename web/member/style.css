@@ -40,6 +40,7 @@ details.small p{margin:4px 0 0}
 @media (max-width:599px){.card{background:none;border:0;box-shadow:none;padding:0}}
 /* Message boxes (.msg .err/.ok/.note/.notice/.kept) are shared: theme.css. */
 .msg.err{margin-top:16px}
+#fam-once{margin:0 0 12px}
 .codebox{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border:2px dashed var(--owe-line);background:var(--goldtint);border-radius:var(--r-s);padding:12px 16px;margin:4px 0 0}
 .codebox span{font-weight:700;color:var(--navy)}
 .codebox .receipt{font-size:30px;letter-spacing:.12em}

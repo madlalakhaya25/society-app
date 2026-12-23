@@ -82,7 +82,6 @@ export default {
   "I confirm that this information is true, and that I told these people I am giving their details to the group.": "Ndiqinisekisa ukuba olu lwazi yinyani, kwaye ndibaxelele aba bantu ukuba ndinika iinkcukacha zabo kumbutho.",
   "Save my family list": "Gcina uluhlu losapho lwam",
   "Family lists are closed": "Uluhlu losapho luvaliwe",
-  "Members can no longer add or change people. Please speak to an admin and they will do it for you.": "Amalungu akasakwazi ukongeza okanye ukutshintsha abantu. Nceda uthethe nomlawuli, uza kukwenzela.",
   "Add someone": "Yongeza umntu",
   "Your list is saved. To add a person now, send them to the admins; a different admin checks and adds them. A spelling can be fixed only while the person is alive: speak to an admin.": "Uluhlu lwakho lugciniwe. Ukongeza umntu ngoku, mthumele kubalawuli; omnye umlawuli uyamjonga amongeze. Upelo lungalungiswa kuphela xa umntu esaphila: thetha nomlawuli.",
   "Name (first names)": "Igama (amagama okuqala)",
@@ -450,7 +449,7 @@ export default {
   "Already a member? Sign in to see what you have paid and what is still due.": "Sele ulilungu? Ngena ukuze ubone oko sele ukuhlawulile nokusafunekayo.",
   "How much does the family receive?": "Usapho lufumana malini?",
   "Who can be on my family list?": "Ngubani onokuba kuluhlu losapho lwam?",
-  "Up to 14 people: your next of kin and close family, such as your spouse, children, parents, brothers and sisters. An admin checks each person.": "Ukuya kuthi ga kubantu abali-14: isizalwane sakho esikufutshane nosapho olukufutshane, njengeqabane lakho, abantwana, abazali, abantakwenu noodadewenu. Umlawuli ujonga umntu ngamnye.",
+  "Up to 14 people: your next of kin and close family, such as your spouse, children, parents, brothers and sisters. You enter your first list yourself, once. After that, an admin adds or changes people for you.": "Ukuya kuthi ga kubantu abali-14: isizalwane sakho esikufutshane nosapho olukufutshane, njengeqabane lakho, abantwana, abazali, abantakwenu noodadewenu. Uluhlu lokuqala ulufaka ngokwakho, kube kanye. Emva koko umlawuli uyakongezela okanye akutshintshele abantu.",
   "WhatsApp an admin": "Thumelela umlawuli umyalezo kwi-WhatsApp",
   "I forgot my secret code.": "Ndiyilibele ikhowudi yam eyimfihlo.",
   "Ask for a new one on the sign-in page. An admin sends you a sign-in link on WhatsApp, and you choose your new code with it. Never tell anyone your code, not even an admin.": "Cela entsha kwiphepha lokungena. Umlawuli uya kukuthumela ikhonkco lokungena kwi-WhatsApp, uze ukhethe ikhowudi yakho entsha ngalo. Ungaze uxelele mntu ikhowudi yakho, nokuba ngumlawuli.",
@@ -756,4 +755,13 @@ export default {
   // 2.55.4: the titles of the new how-to videos
   "One contribution at a time": "Igalelo elinye ngexesha",
   "Your support is on hold: choose one": "Inkxaso yakho imisiwe: khetha enye",
+  // 2.55.5: a first family list, saved once, after the lists closed. DRAFT for first-language review.
+  "You can save your family list only once, so add everyone now. After that, only an admin can add or change people.": "Ungalugcina uluhlu losapho lwakho kube kanye kuphela, ngoko yongeza wonke umntu ngoku. Emva koko ngumlawuli kuphela onokongeza okanye atshintshe abantu.",
+  "Your family list is saved": "Uluhlu losapho lwakho lugciniwe",
+  "To add or change someone, please speak to an admin. They will do it for you.": "Ukuze wongeze okanye utshintshe umntu, nceda uthethe nomlawuli. Uza kukwenzela.",
+  "Add your next of kin and the people you want supported (14 people at most).": "Yongeza isalamane sakho esikufutshane nabantu ofuna baxhaswe (abantu abangafikelela kuma-14).",
+  "You are saving 1 person. After this you cannot add anyone else yourself. Only an admin can.": "Ugcina umntu omnye. Emva koku awusayi kukwazi ukuzongezela omnye umntu. Ngumlawuli kuphela onokukwenza.",
+  "You are saving {n} people. After this you cannot add anyone else yourself. Only an admin can.": "Ugcina abantu aba-{n}. Emva koku awusayi kukwazi ukuzongezela omnye umntu. Ngumlawuli kuphela onokukwenza.",
+  "Tap again to save my family list": "Cofa kwakhona ukuze ugcine uluhlu losapho lwam",
+  "Family lists are now closed, so members can no longer add or change people. Please speak to an admin and they will do it for you.": "Uluhlu losapho luvaliwe ngoku, ngoko amalungu akasakwazi ukongeza okanye ukutshintsha abantu. Nceda uthethe nomlawuli, uza kukwenzela.",
 };

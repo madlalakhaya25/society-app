@@ -1,11 +1,12 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // Members fill in their own family list, as with the old family form: directly the first time, and again
 // for 7 days whenever an admin allows changes. Otherwise additions go to admins for approval.
+// 2.55.5 (the owner, 23 December 2026): once family lists are locked, only the first time, once.
 import * as codes from './codes.js';
 import * as rules from './rules.js';
 import { onCall, HttpsError, fail, db } from './core.js';
 import { asAdmin, log, withMember } from './adminauth.js';
-import { assertNotLocked, otherLists, alsoOnFor } from './adminfamily.js';
+import { LISTS_CLOSED, otherLists, alsoOnFor } from './adminfamily.js';
 import { firstTwice, refuseMember, refuseMemberLimit } from './twice.js';
 import * as waiting from './waiting.js';
 
@@ -14,6 +15,9 @@ const clean = (v, n) => String(v || '').replace(/\s+/g, ' ').trim().slice(0, n);
 
 /** Can this member add people directly right now? */
 export function familyOpen(member, now = Date.now(), lockAt = 0) {
+  // 2.55.5: locked: only a member who never had anybody on their list (also nobody who passed away or was removed); an admin's 7
+  // days (familyOpenUntil) do not open it.
+  if (waiting.listsLocked(lockAt, now)) return waiting.firstListOf(member);
   const live = (member.family || []).filter((p) => !p.deceasedAt);
   if (!live.length) return true; // first registration, as with the old form
   if (lockAt && now < lockAt && rules.regPaid(member)) return true; // until lists close, paid members can add
@@ -24,7 +28,7 @@ export const memberSaveFamily = onCall(async (req) => {
   const t = req.auth && req.auth.token;
   if (!t || t.role !== 'member') throw new HttpsError('unauthenticated', 'Please sign in again.');
   const { sid, bp } = t;
-  const { at: lockAt, soc } = await assertNotLocked(sid);
+  const soc = (await db().doc(`societies/${sid}`).get()).data() || {}, lockAt = rules.toMs(soc.familyLockAt);
   const people = (Array.isArray(req.data?.people) ? req.data.people : []).map((p) => ({
     name: clean(p.name, 60), surname: clean(p.surname, 40), relationship: clean(p.relationship, 40),
     role: p.role === 'next-of-kin' ? 'next-of-kin' : 'dependent', cell: codes.normCell(p.cell) || '',
@@ -44,6 +48,8 @@ export const memberSaveFamily = onCall(async (req) => {
   let added = 0;
   await withMember(sid, bp, async (m, tx) => {
     if (m.status === 'left') fail('This membership has ended. Please speak to an admin.');
+    // Judged on the record read in this transaction, so of two saves at the same moment only one is the first list.
+    if (!familyOpen(m, Date.now(), lockAt) && waiting.listsLocked(lockAt)) fail(LISTS_CLOSED);
     if (!familyOpen(m, Date.now(), lockAt)) fail('Your family list is closed for changes. Ask an admin to allow changes, or send each person for approval.');
     const live = (m.family || []).filter((p) => !p.deceasedAt);
     if (live.length + people.length > MAX) fail(`A family list can have ${MAX} people. You can add ${Math.max(0, MAX - live.length)} more.`);
@@ -70,10 +76,13 @@ export const memberSaveFamily = onCall(async (req) => {
   return { ok: true, added };
 });
 
-/** Full or limited admins: let a member add people themselves for the next 7 days (as in the old app). */
+const ALLOW_CLOSED = 'Family lists are closed, so this would not let the member add people. A member enters their own first family list once; after that an admin adds people with "Add people". Nothing was saved.';
+/** Full or limited admins: let a member add people themselves for the next 7 days (as in the old app). Not once lists are locked. */
 export const adminAllowFamily = onCall(async (req) => {
   const { sid, bp } = req.data || {};
   const { admin, society } = await asAdmin(req, sid);
+  // 2.55.5: once lists are locked these 7 days would not open anything, so nothing is saved and no WhatsApp is made.
+  if (waiting.listsLocked(rules.toMs(society.familyLockAt))) fail(ALLOW_CLOSED);
   const B = codes.normBp(bp);
   let member = null;
   const until = new Date(Date.now() + ALLOW_DAYS * 864e5);

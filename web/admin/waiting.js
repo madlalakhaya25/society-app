@@ -182,6 +182,11 @@ export function pendingCounts(a, waitFrom, now = Date.now(), firstEnd = '') {
 }
 /** The member's first family list: nobody was ever on it (none listed, none removed). Not counted in the limit. */
 export const firstListOf = (member) => !((member && member.family) || []).length && !((member && member.removed) || []).length;
+/**
+ * Are family lists locked (society.familyLockAt, 0 when not set)? 2.55.5 (the owner, 23 December 2026): once they are, a member
+ * fills in their own first list (firstListOf), once; after that only an admin adds or changes people.
+ */
+export const listsLocked = (lockAt, now = Date.now()) => !!lockAt && now >= lockAt;
 
 /* ---------------- the same person on another member's list ---------------- */
 
