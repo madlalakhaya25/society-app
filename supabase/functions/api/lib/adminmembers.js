@@ -353,16 +353,19 @@ async function giveOpenCallsTheFullTime(sid, calls) {
  */
 async function extraArrearsHolds(sid, now) {
   const members = (await db().collection(`societies/${sid}/members`).where('status', '==', 'active').limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data());
-  const due = rules.extraArrearsDue(members.filter((m) => m.arrears), now);
+  const owing = members.filter((m) => m.arrears && !m.onHold);
+  if (!owing.length) return 0;
+  // 2.55.6: not while a payment that reached the app in time waits for a check (rules.arrearsLate).
+  const [waiting, openCalls, society] = await Promise.all([
+    db().collection(`societies/${sid}/payments`).where('status', '==', 'to-check').limit(ledger.LEDGER_MAX).get().then((s) => s.docs.map((d) => d.data())),
+    openCallsOldestFirst(sid), db().doc(`societies/${sid}`).get().then((s) => s.data() || {})]);
+  const facts = { waiting, openCalls, society }, due = rules.extraArrearsDue(owing, now, facts);
   let n = 0;
   for (const bp of Object.keys(due)) {
     const ok = await withMember(sid, bp, async (m, tx) => {
-      const id = rules.extraArrearsDue([m], now)[bp];
-      if (!id) return false;
-      // 2.30.0: from the end of the extra time (their own due time), not from when this check ran.
-      const until = rules.whenMs((m.arrears[id] || {}).extraUntil);
-      m.onHold = { since: new Date(until && until <= now ? until : now), callId: id, fromDue: true };
-      log(sid, SYSTEM, 'Support on hold', `${bp}: ${id} not paid by the end of the extra time`, tx);
+      const held = rules.arrearsHold(m, now, facts); // 2.30.0: from their own due time, not from when this check ran
+      if (!held) return false;
+      log(sid, SYSTEM, 'Support on hold', held, tx);
       return true;
     });
     if (ok) n++;

@@ -534,14 +534,17 @@ async function closePlan(sid, society, { callId, decisions, others }) {
   const owing = members.filter((m) => rules.owesAtClose(m, { ...c, id: callId }, society));
   const missing = owing.filter((m) => dec[m.bp] !== 'keep' && others !== 'keep');
   if (missing.length) fail(`These members have not paid ${callId} and will be kept owing. Look at them first, then close it: ${missing.slice(0, 12).map((m) => m.bp).join(', ')}${missing.length > 12 ? ` and ${missing.length - 12} more` : ''}.`);
+  // 2.55.6: payments waiting for a check: one that reached the app in time keeps a member off hold (closeRun).
+  const waiting = (await db().collection(`societies/${sid}/payments`).where('status', '==', 'to-check').limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data());
+  const openCalls = await openCallsOldestFirst(sid);
   const now = new Date(), dueMs = rules.callDue(c), call = { ...c, id: callId };
   // 2.27.2: each member's own due time (rules.memberDue): later than the contribution's when they were given extra time.
   const extraUntil = (m) => { const t = rules.memberDue(m, call); return t > dueMs && now.getTime() < t ? t : 0; };
-  return { ref, c, callId, amount, owing, now, dueMs, call, extraUntil, society };
+  return { ref, c, callId, amount, owing, now, dueMs, call, extraUntil, society, waiting, openCalls };
 }
 
 /** Close it, as planned (closePlan): each member who owes it is kept owing. */
-async function closeRun(sid, admin, { ref, c, callId, amount, owing, now, dueMs, call, extraUntil, society }) {
+async function closeRun(sid, admin, { ref, c, callId, amount, owing, now, dueMs, call, extraUntil, society, waiting, openCalls }) {
   const kept = [];
   for (const m0 of owing) {
     // 2.30.0: the list is filled after each member is saved, from what was saved: a transaction that runs again (another change at
@@ -549,10 +552,13 @@ async function closeRun(sid, admin, { ref, c, callId, amount, owing, now, dueMs,
     const done = await withMember(sid, m0.bp, async (m) => {
       if (m.status !== 'active' || (m.calls || {})[callId]) return ''; // paid (or left) meanwhile: nothing to do
       const extra = extraUntil(m); // this member's extra time on it, still running (0 when none)
-      m.arrears = { ...(m.arrears || {}), [callId]: { amount, person: c.person || '', openedAt: c.openedAt || null, due: dueMs ? new Date(dueMs) : null, closedAt: now, ...(extra ? { extraUntil: new Date(extra) } : {}) } };
+      // 2.55.6: a payment that reached the app in time and waits for a check: no hold (as for an open contribution). extraUntil is
+      // then their own due time, so a hold starts from there if it is not accepted or is not enough (rules.arrearsHold).
+      const inTime = !extra && rules.paidInTime(m, call, waiting, openCalls, society), noHold = extra || (inTime ? rules.memberDue(m, call) : 0);
+      m.arrears = { ...(m.arrears || {}), [callId]: { amount, person: c.person || '', openedAt: c.openedAt || null, due: dueMs ? new Date(dueMs) : null, closedAt: now, ...(noHold ? { extraUntil: new Date(noHold) } : {}) } };
       // On hold now only when their own due time has passed; inside extra time, the hold check puts them on hold once it is over.
       // 2.30.0: from their own due time (rules.holdStart), as the hold check does, not from the moment of closing.
-      if (!m.onHold && dueMs && !extra && now.getTime() >= rules.memberDue(m, call)) m.onHold = rules.holdStart(m, call, now.getTime(), society);
+      if (!m.onHold && dueMs && !noHold && now.getTime() >= rules.memberDue(m, call)) m.onHold = rules.holdStart(m, call, now.getTime(), society);
       return 'kept';
     });
     if (done === 'kept' && !kept.includes(m0.bp)) kept.push(m0.bp);
