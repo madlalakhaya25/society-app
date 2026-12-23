@@ -1,8 +1,9 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
-// 2.23.0: what the member is told about a support hold (the owner's rule of 16 Dec 2026). A hold ends when the payment REACHES US
-// (not when an admin checks it), and support is back after a 72-hour gap: from the day after the day the 72 hours end (2.24.0;
-// it was 48 hours in 2.23.0, both the owner's decision of 16 Dec 2026). The same rule as the server (rules.HOLD_GAP_HOURS and
-// holdWindow; a unit test checks they agree). Plain functions, no page access.
+// 2.23.0: what the member is told about a support hold (the owner's rule of 16 Dec 2026). A hold's end time is when the payment
+// REACHED US (not when an admin checks it; 2.59.3: the hold itself ends only once an admin has checked everything late), and support
+// is back after a 72-hour gap: from the day after the day the 72 hours end (2.24.0; it was 48 hours in 2.23.0, both the owner's
+// decision of 16 Dec 2026). The same rule as the server (rules.HOLD_GAP_HOURS and holdWindow; a unit test checks they agree). Plain
+// functions, no page access.
 
 /** The gap after a payment reaches us, in hours (rules.HOLD_GAP_HOURS). */
 export const HOLD_GAP_HOURS = 72;

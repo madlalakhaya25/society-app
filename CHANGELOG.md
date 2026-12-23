@@ -2,6 +2,19 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.59.3] - 2026-12-23
+
+**Members read correctly when support is back after a hold.** No rule changes: the app already worked this way.
+
+### Fixed
+- **Support is back once everything late is paid and checked**, the day after the 72 hours end, counted from when the payment reached us. Some texts left out the check, or said "72 hours after the payment reaches us" without the day after. Now they all say it the same way:
+  - Home, on hold and not paid yet: "Your family’s support is on hold until everything late is paid and checked. There is a 72-hour gap: if your payment reaches us on a Monday, support is back from Friday." (It said "on hold until you pay".) Pay and My family say "on hold until everything late is paid and checked" too.
+  - Home, "I am staying" and the day promised: "Your support stays on hold until everything late is paid and checked. Support is back the day after the 72 hours end, counted from when your payment reaches us. If it reaches us on a Monday, support is back from Friday."
+  - Help, "What if I miss a contribution?": the same words (it said "on hold until it is paid, and for 72 hours after the payment reaches us").
+  - The WhatsApp reminder admins send to a member on hold: "Once everything late is paid and checked, it is back the day after the 72 hours end, counted from when your payment reaches us. If it reaches us on a Monday, it is back from Friday." The day to pay by and the pay-ahead tip stay.
+- The new isiZulu, isiXhosa, Sesotho and Setswana lines are drafts for a first-language speaker to read before the language picker goes on.
+- The facts the writing helpers use say the same, so posts and messages do too.
+
 ## [2.59.2] - 2026-12-23
 
 **Two admins' videos say correctly when support is back.** No rule changes.

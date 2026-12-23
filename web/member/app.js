@@ -414,10 +414,10 @@ function holdLine(payments, short) {
   if (!h) return '';
   const date = h.from ? shortDay(h.from) : '';
   if (short) {
-    if (h.kind === 'unpaid') return t('Your family’s support is on hold until you pay. The start page says when it is back.');
+    if (h.kind === 'unpaid') return t('Your family’s support is on hold until everything late is paid and checked. The start page says when it is back.');
     return h.kind === 'sent' ? t('Your family’s support is on hold. Once your payment is checked, it is back from {date}.', { date }) : t('Your family’s support is back from {date}.', { date });
   }
-  if (h.kind === 'unpaid') return t('Your family’s support is on hold until you pay. There is a 72-hour gap: if your payment reaches us on a Monday, support is back from Friday.');
+  if (h.kind === 'unpaid') return t('Your family’s support is on hold until everything late is paid and checked. There is a 72-hour gap: if your payment reaches us on a Monday, support is back from Friday.');
   return h.kind === 'sent' ? t('Your family’s support is on hold. We have your payment: once it is checked, support is back from {date}, after the 72-hour gap. A death before then cannot be supported.', { date })
     : t('Thank you for paying. Your family’s support is back from {date}, after the 72-hour gap. A death before then cannot be supported.', { date });
 }
@@ -623,7 +623,7 @@ function drawHoldPick(c, tab = '') {
       : c.state === 'help' ? t('Thank you for telling us. An admin will contact you privately.')
         : c.state === 'leave' ? t('You asked to leave. An admin can confirm it from {date}. Until then you can change your mind.', { date: day(c.confirmFrom) }) : '';
   if (said && !tab) {
-    box.innerHTML = `<div class="pick said" role="status"><p class="pk-said">${esc(said)}</p>${c.state === 'stay' ? `<p>${esc(t('Your support stays on hold until everything late is paid. Support is back the day after the 72 hours end: paid on Monday, back on Friday.'))}</p>` : ''}
+    box.innerHTML = `<div class="pick said" role="status"><p class="pk-said">${esc(said)}</p>${c.state === 'stay' ? `<p>${esc(t('Your support stays on hold until everything late is paid and checked. Support is back the day after the 72 hours end, counted from when your payment reaches us. If it reaches us on a Monday, support is back from Friday.'))}</p>` : ''}
       <button class="btn btn2" type="button" id="pk-other">${esc(c.state === 'leave' ? t('I want to stay') : c.state === 'passed' ? t('I need help') : t('Choose something else'))}</button><p class="msg err hide" id="pk-err" role="alert"></p></div>`;
     askBuddy(c);
     $('pk-other').onclick = () => (c.state === 'leave' ? choosePick({ choice: 'undo' }) : drawHoldPick(c, c.state === 'stay' || c.state === 'passed' ? 'help' : 'stay'));
@@ -632,7 +632,7 @@ function drawHoldPick(c, tab = '') {
   const on = tab || 'stay', tabs = [['stay', t('I am staying')], ['help', t('I need help')], ['leave', t('I want to leave')]];
   const soon = new Date(Date.parse(c.today + 'T12:00:00Z') + 7 * 864e5).toISOString().slice(0, 10);
   const panel = on === 'stay' ? (c.mayStay ? `<p>${esc(t('I will pay the R{amount} that is late by this day:', R))}</p><input type="date" id="pk-date" aria-label="${esc(t('The day I will pay'))}" min="${esc(c.today)}" max="${esc(c.last)}" value="${esc(soon)}">
-      <p>${esc(t('You can pay R75 at a time. Your support stays on hold until everything late is paid. Support is back the day after the 72 hours end: paid on Monday, back on Friday.'))}</p><button class="btn" type="button" id="pk-go">${esc(t('Promise this day'))}</button>`
+      <p>${esc(t('You can pay R75 at a time. Your support stays on hold until everything late is paid and checked. Support is back the day after the 72 hours end, counted from when your payment reaches us. If it reaches us on a Monday, support is back from Friday.'))}</p><button class="btn" type="button" id="pk-go">${esc(t('Promise this day'))}</button>`
     : `<p>${esc(t('Please choose “I need help”. An admin will agree on a new date with you.'))}</p>`)
     : on === 'help' ? `<p>${esc(t('Money is tight, or there has been a death in the family. An admin will contact you privately, and can agree on a later day with you.'))}</p><button class="btn" type="button" id="pk-go">${esc(t('Ask an admin'))}</button>`
       : `<p>${esc(t('Your family will no longer be supported. Contributions you paid went to families and are not given back. Money you paid ahead is given back.'))}</p><p>${esc(t('You have 7 days to change your mind. If you come back, you pay what you missed, and you and your family wait 30 days.'))}</p><button class="btn btn2" type="button" id="pk-go">${esc(t('Ask to leave'))}</button>`;
@@ -1274,8 +1274,9 @@ async function renderPay() {
     $('pay-uptodate').textContent = t('You are up to date.') + ' ' + t('Pay ahead so you do not have to pay each time someone passes away.');
     $('pay-none').classList.toggle('hide', OWED.length > 0 || canAhead);
     $('pay-mine').innerHTML = paymentsBox(historyList());
-    // On hold: say so here too, in one short line (2.33.0; Home has the whole explanation). 2.23.0: support is back 72 hours after
-    // the payment reached us (48 until 2.24.0), from the next day, not when an admin checks it; once paid, the day it is back.
+    // On hold: say so here too, in one short line (2.33.0; Home has the whole explanation). 2.23.0: the 72 hours (48 until 2.24.0)
+    // count from when the payment reached us, not from when an admin checks it, but the hold itself ends only once everything late
+    // is paid and an admin has checked it (2.59.3); support is back from the day after the 72 hours end. Once paid, the day it is back.
     const hold = holdLine(ACCT.payments, true);
     $('pay-hold').classList.toggle('hide', !hold);
     if (hold) $('pay-hold').textContent = hold;
