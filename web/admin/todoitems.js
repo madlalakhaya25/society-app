@@ -941,10 +941,13 @@ function disagreedHtml(h) {
 function familyAnswers(x) {
   const pi = (S.todo.phone || []).findIndex((p) => p.no === x.no); if (pi < 0 || !full()) return '';
   const link = wa(x.claimantCell, familyWaMsg(x, S.me && S.me.name, S.soc.name || SOCIETY_NAME));
-  return `${link ? `<a class="btn wagreen" href="${esc(link)}" target="_blank" rel="noopener" data-fwa="${pi}">${icon('chat')}WhatsApp ${esc(first(x.claimant))}</a>` : ''}
+  return `<div class="card infocard say"><p><b>What to say</b></p>
+      <p>"We are sorry for your loss. We are checking the names on the certificate, because they are not the same as on the family list. Was the right certificate sent?"</p>
+      <p class="muted">Do not promise anything. Only the certificate counts.</p></div>
+    ${link ? `<a class="btn wagreen" href="${esc(link)}" target="_blank" rel="noopener" data-fwa="${pi}">${icon('chat')}WhatsApp ${esc(first(x.claimant))}</a>` : ''}${triedHtml(x, false)}
     <p class="muted">What did the family say (on the phone or WhatsApp)?</p>
     <button class="btn alt" type="button" data-fcall="${pi}" data-ans="new-cert">They will send a new certificate</button>
-    <button class="btn alt" type="button" data-fcall="${pi}" data-ans="differ">The certificate is right: names differ</button>
+    <button class="btn alt" type="button" data-fcall="${pi}" data-ans="differ">Right certificate: names differ</button>
     <button class="btn alt" type="button" data-fcall="${pi}" data-ans="no-answer">No answer: try again later</button>`;
 }
 function nameHoldHtml(x, i) {

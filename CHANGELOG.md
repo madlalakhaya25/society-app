@@ -15,7 +15,7 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 - **Paying a family:** while a payment waits, what to do now (approve, or pay at the bank) is at the top; the request's details and the figures are folded under it.
 - **Rejecting a family change asks why** (a short list, or type it). The reason is kept in the activity log, and the admin who keyed the change in sees it on To do, under "Family changes you keyed in", until they tap OK.
 - **A family change that would make the list longer than 14** says "Too many people: reject, or remove someone first." instead of "Slide to approve", and the member's "Approve all" is not offered.
-- **A request on a name hold shows once** on Support requests, under Names do not match, with the family's answers ("They will send a new certificate" and the others) and WhatsApp in step 1. It is no longer also under Phone the family.
+- **A request on a name hold shows once** on Support requests, under Names do not match, with what to say, WhatsApp and the family's answers ("They will send a new certificate" and the others) in step 1. It is no longer also under Phone the family.
 - **The Undo question fits a phone:** the screenshot and "What is the difference?" are folded, so "Undo it" shows without scrolling.
 - **Record a payment from a slip:** "Close this slip" is now a quiet link under the form, "Not a payment: skip this slip".
 - **On hold: talk to them** says "3 answered, 10 not contacted yet".
