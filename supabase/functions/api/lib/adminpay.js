@@ -12,7 +12,7 @@ import { resetBlock } from './resets.js';
 import { payOpenFromCredit, waitingOf } from './admincalls.js';
 import { slipBeforeCall, accountNote, nearCopies } from './checks.js';
 import { stopContext, heldNote } from './confirmgate.js';
-import { payerNote, payerLearn, payerUnlearn } from './adminpayers.js';
+import { payerNote, payerLearn, payerUnlearn, memoryLearnPayment } from './adminpayers.js';
 import { giftContext, giftRead, giveFromPayment } from './boost.js';
 import { keepInTx, spareOf, marksFor } from './earlyrules.js';
 import { callsInTx } from './admindoubles.js';
@@ -182,6 +182,8 @@ export const adminDecidePayment = onCall(async (req) => {
   // 2.27.2, the payer register: it learns only from confirmed money, for the member it was confirmed for (payerLearn: a suggestion
   // for an admin to confirm). A rejected payment withdraws a suggestion that came only from it. Neither can fail the decision.
   if (decided && decision === 'confirmed') await payerLearn(sid, { ...decided, status: 'confirmed' });
+  // 2.59.0: the payer memory learns the bank line's payer for this member, when the payment was recorded from a bank line (Bank vs app).
+  if (decided && decision === 'confirmed') await memoryLearnPayment(sid, decided);
   if (decided && decision === 'rejected') await payerUnlearn(sid, admin, decided.no, 'was rejected');
   return { ok: true, thanks };
 });

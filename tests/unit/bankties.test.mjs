@@ -143,7 +143,8 @@ test('Claude only suggests (kept on the line); it cannot ask, approve or tie', a
   assert.deepStrictEqual(docs[`${S}/bankLines/${L2.key}`].suggest.payNos, ['P-0002']);
   assert.ok(!pick('fixes').length && !docs[`${S}/statementLines/${L2.key}`], 'no fix asked, nothing tied');
   for (const fn of ['adminFixDecide', 'adminAutoTie', 'adminBankKeys']) assert.strictEqual((await asRobot(fn, { no: 'F-0001', decision: 'confirmed' })).status, 403, fn);
-  assert.deepStrictEqual((await adminBankGap(as(B, {}))).suggest, [{ key: L2.key, payNos: ['P-0002'], by: 'Claude for Owner' }]);
+  // 2.59.0: with the whole tie (its lines) and Claude's reason (a plain one when Claude gave none).
+  assert.deepStrictEqual((await adminBankGap(as(B, {}))).suggest, [{ key: L2.key, keys: [L2.key], payNos: ['P-0002'], by: 'Claude for Owner', why: 'Claude read the statement and the slips' }]);
 });
 
 test('one key per bank line: a deposit recorded from a line keeps it from being tied to another payment', async () => {

@@ -27,4 +27,10 @@ apply, approve, move or undo. 2.41.0: when the ledger and the statement are apar
 (society costs, a month's bank charges, the bank fee on a payment to a family) with `node tools/money/robot.mjs book-out
 rows.json` (step 6g; try `--dry-run` first). A payment to a family is never booked as a cost: it is in the ledger when it is marked
 paid, and only its bank fee is booked here, once that part is marked paid. A super admin checks them in More > Fix the money >
-Money out and a different full admin approves; you never check, ask, approve or book. Finish with a few short lines for the owner: what was recorded, what to check, and how much it explains.
+Money out and a different full admin approves; you never check, ask, approve or book. 2.59.0: Bank vs app (Money) is where the lines are tied now. An admin uploads the statement there (the PDF or the CSV from the
+Capitec app; a CSV the owner gives you is read with `web/admin/bankcsv.js`, skill step 1). The app ties certain lines itself and
+lists likely ones: by a member's cellphone number in the reference, the amount and date read from a slip, and its payer memory
+(learned only from ties admins approved; admins only, you never see it). For lines still left, run `node tools/money/robot.mjs
+gap`, then send what your 100%-sure rules support with `node tools/money/robot.mjs tie-suggest ties.json` (skill step 6h): each
+shows as "Suggested by Claude" with your reason (numbers and plain words, never a name or a cellphone number); a person sends it
+and a different full admin approves. You never tie, ask, approve or put back. Finish with a few short lines for the owner: what was recorded, what to check, and how much it explains.

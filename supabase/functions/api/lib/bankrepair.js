@@ -40,7 +40,10 @@ export const EVIDENCE_WORDS = new Set(('same line lines bank statement statement
   + 'contribution contributions each total used left undo move moved seen matches match differs but than more less it its this that other '
   + 'another none nothing already first second earlier later same-day next previous week month cash eft ahead advance kept rest part has have had '
   + 'shows show showed found says mistake error typed captured entered instead so because then there here line\'s branch transaction number time-stamp '
-  + 'immediate instant real-time transfer received receipt proof read reads hour minute minutes morning afternoon evening up down over under exactly').split(' '));
+  + 'immediate instant real-time transfer received receipt proof read reads hour minute minutes morning afternoon evening up down over under exactly '
+  // 2.59.0: for Claude's reasons on suggested ties (adminbankgap.js cleanWhy).
+  + 'payer cellphone cell phone name names before approved tie ties agree agrees likely apart unique fits fit nobody else suggested '
+  + 'jan feb mar apr may jun jul aug sep oct nov dec january february march april june july august september october november december').split(' '));
 
 /** "L0123ab" for an admin: the start of a line key (the whole key is kept on the row). */
 export const shortKey = (k) => String(k || '').slice(0, 7);

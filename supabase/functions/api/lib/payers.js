@@ -409,3 +409,79 @@ export function payerReview({ suggestions = [], payers = [], members = {} } = {}
     other: items.filter((x) => x.kind === 'other').length, quiet: quiet.reduce((n, q) => n + q.keys.length, 0), quietPayers: quiet.length, junk: junk.length };
   return { items, quiet, junk, counts };
 }
+
+/* ---------- 2.59.0 (Bank vs app R3): payer memory, learned from approved ties ---------- */
+// The register above is what admins confirmed, one payer at a time. The memory is smaller and learns by itself, only from money two
+// people (or the app's certain rule) already agreed on: a tie the app made itself, ties a second full admin approved (tieLines), and
+// a payment confirmed by a different admin that was recorded from a bank line (one line, a split or a group of lines). It remembers
+// the payer's name on the bank line (payerText: cleanName, so case, spaces, banks, "Immediate payment", reference and other numbers
+// are left out, and the order of the words does not matter) and the BP numbers that name paid for, how many different bank lines
+// showed it and when it was last seen. It only ever makes a tie "likely" for two admins (tiematch.js); on its own it is never
+// "certain". It is kept for full admins only (payerMemory/{pm…}: no browser and no robot can read it, reads.js), its words are never
+// logged, and an admin can forget a BP number it learned wrongly (then the lines it came from never teach it again).
+
+/** How many bank line keys are kept per BP number (to count each line once); the count itself goes on. */
+export const MEMORY_LINES = 20;
+/**
+ * The payer's text of a bank line as the memory knows it: the person's name left after cleanName (banks, "Immediate payment",
+ * references, BP and other numbers taken out), in capitals, the words in alphabetical order ("MOKOENA T" and "T Mokoena" are one
+ * text). '' when no person's name is left: then nothing is learned or looked up.
+ */
+export function payerText(desc) {
+  const n = cleanName(desc);
+  return n ? n.split(' ').sort().join(' ') : '';
+}
+/** The memory's key for a payer text (FNV-1a, twice): the same text, the same key. */
+export function memoryKey(text) {
+  const s = `mem|${text}`;
+  const h = (seed) => { let x = seed >>> 0; for (let i = 0; i < s.length; i++) { x ^= s.charCodeAt(i); x = Math.imul(x, 16777619) >>> 0; } return x.toString(16).padStart(8, '0'); };
+  return 'pm' + h(2166136261) + h(3141592653);
+}
+export const MEMORY_KEY = /^pm[0-9a-f]{16}$/;
+
+/**
+ * One approved tie learned (pure): entry is the memory's record for this text (or null), { text, bp, line (its key), day }. A line
+ * is counted once per BP number; a line an admin made the memory forget for that BP number is never learned again. Returns the new
+ * record, or null when there is nothing to learn (no text, no BP number, or nothing new).
+ */
+export function memoryLearn(entry, { text, bp, line, day }) {
+  if (!text || !/^BP-\d{4,6}$/.test(String(bp || '')) || !line) return null;
+  const e = entry ? { ...entry, bps: { ...(entry.bps || {}) }, forgot: { ...(entry.forgot || {}) } } : { key: memoryKey(text), text, bps: {}, forgot: {} };
+  if (((e.forgot[bp] || {}).lines || []).includes(line)) return null;
+  const cur = e.bps[bp] || { n: 0, first: day || '', last: '', lines: [] };
+  if ((cur.lines || []).includes(line)) return null;
+  e.bps[bp] = { n: (cur.n || 0) + 1, first: cur.first || day || '', last: day && day > (cur.last || '') ? day : cur.last || day || '', lines: [...(cur.lines || []), line].slice(-MEMORY_LINES) };
+  return e;
+}
+/** A tie put back (pure): that line no longer counts for these BP numbers. Returns the new record, or null when nothing changed. */
+export function memoryUnlearn(entry, line, bps) {
+  if (!entry || !line) return null;
+  const e = { ...entry, bps: { ...(entry.bps || {}) } };
+  let changed = false;
+  for (const bp of bps || []) {
+    const cur = e.bps[bp];
+    if (!cur || !(cur.lines || []).includes(line)) continue;
+    const lines = cur.lines.filter((k) => k !== line);
+    if (!lines.length && (cur.n || 0) <= 1) delete e.bps[bp]; else e.bps[bp] = { ...cur, n: Math.max(0, (cur.n || 1) - 1), lines };
+    changed = true;
+  }
+  return changed ? e : null;
+}
+/** An admin says a BP number was learned wrongly (pure): it is taken off, and its lines never teach it again. Null: not there. */
+export function memoryForget(entry, bp, by = '') {
+  if (!entry || !(entry.bps || {})[bp]) return null;
+  const { [bp]: gone, ...rest } = entry.bps;
+  const was = (entry.forgot || {})[bp] || {};
+  return { ...entry, bps: rest, forgot: { ...(entry.forgot || {}), [bp]: { lines: [...new Set([...(was.lines || []), ...(gone.lines || [])])].slice(-50), n: gone.n || 0, by, at: new Date() } } };
+}
+/** What the memory says now: Map(text => [{ bp, n, last }]), most lines first (entries with nothing left are skipped). */
+export function memoryMap(entries) {
+  const out = new Map();
+  for (const e of entries || []) {
+    if (!e || !e.text) continue;
+    const list = Object.entries(e.bps || {}).filter(([bp, x]) => /^BP-\d{4,6}$/.test(bp) && x && x.n > 0).map(([bp, x]) => ({ bp, n: x.n, last: x.last || '' }))
+      .sort((a, b) => b.n - a.n || (a.bp < b.bp ? -1 : 1));
+    if (list.length) out.set(e.text, list);
+  }
+  return out;
+}
