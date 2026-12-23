@@ -2,6 +2,14 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.59.4] - 2026-12-23
+
+**Home thanks a member who gave to help finish.** No rule changes.
+
+### Fixed
+- Right after a member gave to help finish, Home said "You gave R20 to help finish for the late …. Given back so far: R0." Members read R0 as a mistake. Now, while nothing has been given back, it says "You gave R20 to help finish for the late …. Thank you." Once some money comes back, it says "Given back so far: R…" as before. The lines for a closed help and for money given back are the same.
+- The new isiZulu, isiXhosa, Sesotho and Setswana line is a draft for a first-language speaker to read before the language picker goes on.
+
 ## [2.59.3] - 2026-12-23
 
 **Members read correctly when support is back after a hold.** No rule changes: the app already worked this way.

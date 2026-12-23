@@ -735,6 +735,7 @@ export default {
   "You gave R{gave} to help finish for the late {name}. R{back} was given back. Late members did not pay the rest, so it is closed. Thank you.": "O fane ka R{gave} ho thusa ho phethela tshehetso ka lebaka la lefu la {name}. R{back} e kgutliseditswe ho wena. Litho tse lefang ka mora nako ha di a lefa tse setseng, kahoo thuso ena e kwetswe. Re a leboha.",
   "You gave R{gave} to help finish for the late {name}. It was given back as money paid ahead. Thank you.": "O fane ka R{gave} ho thusa ho phethela tshehetso ka lebaka la lefu la {name}. E kgutliseditswe ho wena e le tjhelete e lefilweng esale pele. Re a leboha.",
   "You gave R{gave} to help finish for the late {name}. Given back so far: R{back}.": "O fane ka R{gave} ho thusa ho phethela tshehetso ka lebaka la lefu la {name}. Se kgutlisitsweng ho fihlela jwale: R{back}.",
+  "You gave R{gave} to help finish for the late {name}. Thank you.": "O fane ka R{gave} ho thusa ho phethela tshehetso ka lebaka la lefu la {name}. Re a leboha.",
   "Tap again to give R{amount}": "Tobetsa hape ho fana ka R{amount}",
   "Thank you. R{amount} went to help the family.": "Re a leboha. R{amount} e ile ya thusa lelapa.",
   "R{amount} to help finish for the late {name}": "R{amount} ya thuso ya ho phethela ka lebaka la lefu la {name}",

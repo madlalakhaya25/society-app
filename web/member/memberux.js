@@ -90,3 +90,10 @@ export const askOwnPhone = ({ ticked, viewing }) => !ticked && !viewing;
  * opened: Your requests when the member has some, else step 1.
  */
 export const repStepOf = (state) => (state && state.v === 'report' && [1, 2, 3].includes(state.rs) ? state.rs : 0);
+
+/**
+ * Home's line for what a member gave to help finish (paintBoost): 'off' (closed, part given back), 'back' (all given back), 'some'
+ * ("Given back so far: R…", once something came back) or 'thanks' (2.59.4, the owner, 23 Dec 2026: nothing given back yet says
+ * "Thank you."; "Given back so far: R0" right after giving read like a mistake).
+ */
+export const boostMineLine = ({ state, back }) => (state === 'off' || state === 'back' ? state : Number(back) > 0.004 ? 'some' : 'thanks');

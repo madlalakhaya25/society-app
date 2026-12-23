@@ -735,6 +735,7 @@ export default {
   "You gave R{gave} to help finish for the late {name}. R{back} was given back. Late members did not pay the rest, so it is closed. Thank you.": "Unikele ngo-R{gave} ukusiza ukuphelelisa usizo ngenxa yokushona kuka-{name}. U-R{back} ubuyiselwe kuwe. Amalungu akhokha sekwephuzile awazange akhokhe okusele, ngakho sekuvaliwe. Siyabonga.",
   "You gave R{gave} to help finish for the late {name}. It was given back as money paid ahead. Thank you.": "Unikele ngo-R{gave} ukusiza ukuphelelisa usizo ngenxa yokushona kuka-{name}. Ibuyiselwe kuwe njengemali ekhokhwe kusengaphambili. Siyabonga.",
   "You gave R{gave} to help finish for the late {name}. Given back so far: R{back}.": "Unikele ngo-R{gave} ukusiza ukuphelelisa usizo ngenxa yokushona kuka-{name}. Okubuyiselwe kuwe kuze kube manje: R{back}.",
+  "You gave R{gave} to help finish for the late {name}. Thank you.": "Unikele ngo-R{gave} ukusiza ukuphelelisa usizo ngenxa yokushona kuka-{name}. Siyabonga.",
   "Tap again to give R{amount}": "Thinta futhi ukuze unikele ngo-R{amount}",
   "Thank you. R{amount} went to help the family.": "Siyabonga. U-R{amount} uye ekusizeni umndeni.",
   "R{amount} to help finish for the late {name}": "R{amount} yosizo lokuphelelisa ngenxa yokushona kuka-{name}",

@@ -14,7 +14,7 @@ import { holdState } from './holdtext.js';
 import { dueFor, countdown, onTimeStreak, daysLeft } from './streak.js';
 import { boostChoice, helpOnly } from './boostpick.js';
 import { payReasonText } from './payreasons.js';
-import { proofProblem, readAmount, askBig, payBigLine, helpButton, bigSplit, dateWords, rowDated, callPerson, firstEmpty, askOwnPhone, repStepOf } from './memberux.js';
+import { proofProblem, readAmount, askBig, payBigLine, helpButton, bigSplit, dateWords, rowDated, callPerson, firstEmpty, askOwnPhone, repStepOf, boostMineLine } from './memberux.js';
 // An amount for a sentence that already says "R{amount}": "1,500" (the same format as everywhere, rand in fmt.js).
 const num = (n) => rand(n).replace('R', '');
 
@@ -565,9 +565,15 @@ async function paintBoost() {
     <div class="row"><button class="btn btn2" type="button" data-boostpay="${esc(a.no)}">${esc(give(a))}</button>${a.credit ? `<button class="btn btn2" type="button" data-boostuse="${esc(a.no)}">${esc(t('Use R{amount} of my money paid ahead', { amount: num(a.amount) }))}</button>` : ''}</div>
     <p class="msg err hide" role="alert"></p></div>`;
   const how = BOOST.asks.length ? `<details class="small boosthow"><summary>${esc(t('How it works'))}</summary><p>${esc(t('Your choice. It helps the family reach R15,000. What late members pay goes to the family first. Once the family has R15,000, or has had its last payment, what late members pay is given back to you, up to what you gave.'))}</p></details>` : '';
-  const mine = (m) => `<p class="msg ok boostmine">${esc(m.state === 'off' ? t('You gave R{gave} to help finish for the late {name}. R{back} was given back. Late members did not pay the rest, so it is closed. Thank you.', { gave: num(m.gave), back: num(m.back), name: lateEnd(m.person) })
-    : m.state === 'back' ? t('You gave R{gave} to help finish for the late {name}. It was given back as money paid ahead. Thank you.', { gave: num(m.gave), name: lateEnd(m.person) })
-      : t('You gave R{gave} to help finish for the late {name}. Given back so far: R{back}.', { gave: num(m.gave), back: num(m.back), name: lateEnd(m.person) }))}</p>`;
+  // 2.59.4 (memberux.js boostMineLine): nothing given back yet says "Thank you." ("Given back so far: R0" read like a mistake).
+  const mineText = (m) => {
+    const v = { gave: num(m.gave), back: num(m.back), name: lateEnd(m.person) }, line = boostMineLine(m);
+    if (line === 'off') return t('You gave R{gave} to help finish for the late {name}. R{back} was given back. Late members did not pay the rest, so it is closed. Thank you.', v);
+    if (line === 'back') return t('You gave R{gave} to help finish for the late {name}. It was given back as money paid ahead. Thank you.', v);
+    if (line === 'some') return t('You gave R{gave} to help finish for the late {name}. Given back so far: R{back}.', v);
+    return t('You gave R{gave} to help finish for the late {name}. Thank you.', v);
+  };
+  const mine = (m) => `<p class="msg ok boostmine">${esc(mineText(m))}</p>`;
   const checking = (c) => `<p class="msg ok boostmine">${esc(t('Your R{amount} to help finish for the late {name} is being checked. Thank you.', { amount: num(c.amount), name: lateName(c.person) }))}</p>`;
   const thanks = BOOST_THANKS ? `<p class="msg ok" role="status">${esc(BOOST_THANKS)}</p>` : ''; BOOST_THANKS = '';
   box.innerHTML = thanks + BOOST.asks.map(ask).join('') + how + (BOOST.checking || []).map(checking).join('') + BOOST.mine.map(mine).join('');
