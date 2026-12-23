@@ -327,7 +327,7 @@ body.in .only-out,body:not(.in) .only-in{display:none!important}
 /* Loader (ring and colours in theme.css) */
 #loader{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;z-index:50}
 #loader.hide{display:none}
-.ldbox{border-radius:var(--r-m);padding:24px;text-align:center;max-width:280px}
+.ldbox{border-radius:var(--r-m);padding:24px;text-align:center;min-width:208px;max-width:280px}
 .ldbox p{margin:8px 0 0}
 .ldsub{font-size:var(--fs-small);color:var(--muted)}
 .spinner{width:40px;height:40px;margin:0 auto;border:4px solid var(--line);border-top-color:var(--navy);border-radius:50%;animation:spn .9s linear infinite}
