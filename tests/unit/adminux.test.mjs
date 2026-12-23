@@ -216,7 +216,7 @@ test('items 12, 13, 17, 20 and 21', () => {
   assert.match(undo.slice(0, 4000), /<summary>What is the difference\?<\/summary>/);
   assert.match(src('members.js'), /id="qk-x">Not a payment: skip this slip<\/button>/);
   assert.match(src('members.js'), /\$\('qk-skip'\)\.innerHTML = closeBtn;/, 'under the form, not between the slip and the form');
-  assert.match(src('style.css'), /\.card\.pay \.pwho \.phgo\{display:inline-flex;align-items:center;min-height:44px/);
+  assert.match(src('style.css'), /\.card\.pay \.pwho \.phgo\{display:inline-block;min-height:0;padding:11px 4px;margin:-11px 0;/);
   assert.match(src('style.css'), /details\.how video\{[^}]*max-height:70vh/);
   assert.match(src('more.js'), /poster="logo\.jpg"/);
   assert.match(src('more.js'), /not switched on yet/);

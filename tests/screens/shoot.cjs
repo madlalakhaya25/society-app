@@ -198,15 +198,16 @@ function audit() {
   const wantR = ['closed:C-0009 · Florence Sample Names do not match BP-0104', 'closed:C-0007 · Sipho Zulu Pending BP-0103'];
   if (folds.groups.join('|') !== wantG.join('|') || folds.rows.join('|') !== wantR.join('|') || folds.chev !== '""') { payBad = true; console.log('SUPPORT FOLDS (2.20.2): expected ' + JSON.stringify({ wantG, wantR, chev: '""' }) + ', got ' + JSON.stringify(folds)); }
   else console.log('ok: support requests in folds: groups in order with counts, work open, short rows');
-  // 2.32.0: Phone the family comes first on Support requests, above the requests to check.
+  // 2.32.0: Phone the family comes first on Support requests, above the requests to check. 2.56.1: a request on a name hold that is
+  // still open (C-0009) is there no more: it shows once, under Names do not match, with the family's answers in step 1.
   const pre = await a.evaluate(() => [...document.querySelectorAll('#todopre > .card h2')].map((h) => h.textContent.slice(0, 6)).sort().join('|'));
-  if (pre !== 'C-0009|C-0012') { payBad = true; console.log('PHONE THE FAMILY (2.32.0): expected the two phone cards first on Support requests, got ' + JSON.stringify(pre)); }
+  if (pre !== 'C-0012') { payBad = true; console.log('PHONE THE FAMILY (2.56.1): expected only the rejected request\'s phone card first on Support requests (the open hold shows once, below), got ' + JSON.stringify(pre)); }
   await shot(a, 'a-todo-support-folds');
   // 2.32.0: Families to pay (Money): the approved request, then the finished ones closed.
   await go(a, 'topay'); await a.waitForTimeout(600);
   const pay = await foldsOf();
   const wantPG = ['g:approved:open:Approved · 1', 'g:paid:closed:Paid · 1', 'g:rejected:closed:Rejected · 1'];
-  const wantPR = ['closed:C-0006 · Mavis Ndlovu Approved BP-0107', 'closed:C-0005 · Thandi Sample Paid BP-0102', 'closed:C-0012 · Thandiwe Sample Rejected BP-0108'];
+  const wantPR = ['closed:C-0006 · Mavis Ndlovu Waiting for 2 approvals (1 of 2): you BP-0107', 'closed:C-0005 · Thandi Sample Paid BP-0102', 'closed:C-0012 · Thandiwe Sample Rejected BP-0108'];
   if (pay.groups.join('|') !== wantPG.join('|') || pay.rows.join('|') !== wantPR.join('|')) { payBad = true; console.log('FAMILIES TO PAY (2.32.0): expected ' + JSON.stringify({ wantPG, wantPR }) + ', got ' + JSON.stringify(pay)); }
   else console.log('ok: Families to pay: approved first, paid and rejected closed');
   await shot(a, 'a-topay-folds');
@@ -258,9 +259,11 @@ function audit() {
   await go(a, 'todo', { tab: 'phone' }); await a.waitForTimeout(600); // 2.32.0: opens Support requests, Phone the family first
   // 2.19.1: both kinds of card (the hold C-0009 and C-0012, not accepted) have one green WhatsApp button under Phone, opening
   // WhatsApp in a new tab with the message ready; the hold card shows the WhatsApp already sent; the rejected card keeps "Done".
+  // 2.56.1: the hold's answers are on its request card (under Names do not match), opened here; the rejected one stays in Phone the family.
   const ph = await a.evaluate(() => {
-    const card = (no) => [...document.querySelectorAll('#todopre > .card')].find((e) => ((e.querySelector('h2') || {}).textContent || '').startsWith(no));
-    const h = card('C-0009'), r = card('C-0012');
+    document.querySelectorAll('#todolist details.acc').forEach((d) => { d.open = true; });
+    const card = (no, where) => [...document.querySelectorAll(where)].find((e) => ((e.querySelector('h2') || {}).textContent || '').startsWith(no));
+    const h = card('C-0009', '#todolist .card'), r = card('C-0012', '#todopre > .card');
     const waBtn = (c) => (c ? [...c.querySelectorAll('a.btn.wagreen[data-fwa]')].filter((x) => x.href.startsWith('https://wa.me/27') && x.target === '_blank' && /noopener/.test(x.rel)) : []);
     const msg = (c) => (waBtn(c)[0] ? decodeURIComponent(waBtn(c)[0].href.split('?text=')[1] || '') : '');
     return { answers: h ? h.querySelectorAll('[data-fcall]').length : 0, say: !!(h && h.querySelector('.card.say')), words: h ? h.querySelectorAll('.nhcmp .nw-no,.nhcmp .nw-ok').length : 0, done: h ? h.querySelectorAll('[data-phoned]').length : -1,

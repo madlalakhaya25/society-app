@@ -569,8 +569,8 @@ ul.phl .pha{margin-left:auto;white-space:nowrap}
 ul.phl .in{color:var(--ok)}ul.phl .out{color:var(--bad)}
 ul.phl small{color:var(--muted);font-size:var(--fs-small)}
 .phist .btn.sm{margin-top:var(--s2)}
-/* 2.56.1: "⚠ 2 warnings" is a button: 44 px tall to tap (it was 24). */
-.card.pay .pwho .phgo{display:inline-flex;align-items:center;min-height:44px;padding:0 4px;vertical-align:middle;color:var(--warn);font-weight:600}
+/* 2.56.1: "⚠ 2 warnings" is a button: 44 px tall to tap (it was 24); the negative margin keeps the line, and the card, as short as before. */
+.card.pay .pwho .phgo{display:inline-block;min-height:0;padding:11px 4px;margin:-11px 0;color:var(--warn);font-weight:600}
 .robotok{margin:4px 0;color:var(--ok);font-weight:600;font-size:var(--fs-small)}
 .robotwait{margin:4px 0}
 .phist .phrobot:empty{display:none}
