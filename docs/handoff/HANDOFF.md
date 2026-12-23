@@ -5,7 +5,7 @@ Update it in the same pull request as your change (or in a small PR of its own f
 a money check). Keep it short and current: replace what is out of date, don't append a diary. The older
 `HANDOFF-x.y.z.md` files in this folder are history only.
 
-Last updated: **23 Dec 2026**, main at **2.59.2**; **2.59.3** (hold words: support is back once paid and checked) in PR #292, not merged yet. Also being built:
+Last updated: **23 Dec 2026** (evening), main at **2.59.3**, nothing open. **Help to finish is ON and running for L-0003 and L-0004** (section 2). Also being built:
 stopping a wrongly approved death request (the `ccr-...` profile, see `HANDOFF-2.58.0-build.md`; take the next free version).
 Coordinate versions: whoever opens the PR second takes the next number.
 
@@ -55,9 +55,12 @@ Coordinate versions: whoever opens the PR second takes the next number.
 | docs | #273 | This living handoff and the CLAUDE.md rule |
 2.55.4–2.55.7 (#269–#272) came from the other profile (videos, first family list, full-review fixes, reason lists).
 
-## 2. Help to finish (the voluntary boost) — ready, still OFF
-- Members **voted yes on Mon 21 Dec 2026** by WhatsApp voice notes and messages. It is **off** until a super admin
-  switches it on in the app (More > Society settings), recording the vote. Never switch it on from code or the database.
+## 2. Help to finish (the voluntary boost) — ON since 23 Dec 2026
+- Members **voted yes on Mon 21 Dec 2026** by WhatsApp voice notes and messages. A super admin **switched it on in the
+  app on 23 Dec 2026** (about 18:17 UTC). Only the owner/admins switch it on or off in the app; never from code or the database.
+- **Started 23 Dec (about 18:51 UTC):** `C-0005` for L-0004 (R20 each) and `C-0006` for L-0003 (R15 each), 162 members
+  asked each; early help already paid R100 and R90 of them. Open 7 days (to about 30 Dec) or until the family can
+  receive R15,000. Members see it on Home only for a started family (switching on alone shows nothing).
 - Rules (`supabase/functions/api/lib/boost.js`): shortfall ÷ active members not on hold, rounded up to R5, at most R30 a
   time and R50 asked in any 30 days; open 7 days; voluntary, never a hold; no minimum shortfall. Give with "Give R20"/"Add
   it to a payment" (the payment must cover everything owed plus the help: `helpCounts` in `rules.js`, mirrored in
@@ -70,17 +73,16 @@ Coordinate versions: whoever opens the PR second takes the next number.
   ahead. Since 2.55.13 a mark can only keep what the payment leaves after the contributions it pays.
 - The boost pot (2.54.0, `pot.js`) is separate and also off.
 - **Rollout (agreed; the owner does these in the app):**
-  1. Mark the early R40s; a second admin approves each.
-  2. Switch Help to finish on; record "Members voted yes on 21 Dec 2026 by WhatsApp voice notes and messages."
-  3. A full admin taps Check, then Start, on L-0003 (about R2,025 short, ~R15 a member) and L-0004 (about R3,075 short,
-     ~R20 a member) before the R500 held back is paid.
-  4. Post the 4 pictures and the video; send admins their steps and the `a-boost` video.
+  1–3. Done 23 Dec: early R40s marked and approved, switched on, L-0003 and L-0004 started.
+  4. Next: post the 4 pictures and the video; send admins their steps and the `a-boost` video.
   5. Measure for 3 months: how many helped, days to R15,000, how much was given back, whether on-time paying dropped.
 - Material (not in git, in `tools/posts/out/`): `help-to-finish-1..4.png` (+ `help-to-finish.html` source; fact-checked;
   picture 2 says pay only the small help amount; "Still owe a contribution? Pay that first."), `s-boost.mp4` (help-only
   WhatsApp video, ~80 s). These files live only in the coordinator's container; re-make them if missing
   (`letterhead-post` skill, `tests/demos/record.cjs` `ONLY=s-boost`). The members' announcement and admins' steps were
   drafted against 2.55.3: redo with member-comms/admin-comms against main, then fact-checker, then translator.
+
+- Seen 23 Dec: `adminPayHistory` timed out once (Postgres statement timeout, To do screen, 2.59.3); worked again after. Watch it.
 
 ## 3. Money: Bank vs app (plan in `docs/plans/2026-12-bank-vs-app.md`)
 - **Shipped (R1, 2.56.0):** Money > Bank vs app (`web/admin/bankgap.js`): "Bank R… · App R… · R… to explain", groups with
