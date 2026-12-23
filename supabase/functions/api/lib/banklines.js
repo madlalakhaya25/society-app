@@ -1,0 +1,134 @@
+// Copyright (c) 2026 Khaya Madlala. All rights reserved.
+// 2.56.0, Bank vs app (the owner, 23 December 2026: "tying payments to bank lines one by one... the bank vs app thing is still hard
+// to understand and follow or fix"). Until now only a statement's dates and balances were kept, so every tie needed the PDF read
+// again on the phone. Now every line of a statement is kept when it is saved (bankLines/{key}, admins only: the text of a money-in
+// line can hold a payer's name, so it is never in a member read and never in the activity log), with one record per statement
+// (bankStatements/{from_to}: its balances and the keys of its lines), so Bank vs app can explain the gap without the PDF.
+// These are the pure rules (tested with made-up data); lib/adminbankgap.js reads and saves.
+//
+// One key per bank line everywhere: the money check's lineKey (date, money in, money out, fee and the balance after the line). Lines
+// recorded as payments before 2.56.0 (deposits/line…) were keyed by a hash of the date, money in and balance; those documents are not
+// renamed (their ids are used by payments, the log and the bank line repair). Instead the app reads both: depositIds gives the old
+// id a line had, and a deposit recorded from now on also carries lineKey. adminBankKeys can add lineKey to the old ones (a dry run
+// first; it only adds a field, so running it twice changes nothing).
+import { lineKey } from './reconcile.js';
+
+/** Whole cents, so a statement is added up exactly. */
+export const cents = (v) => Math.round(Number(v || 0) * 100);
+/** "R1,344.30": rands with a comma between thousands and always the cents (the headline of Bank vs app). */
+export const rands = (c) => { const x = Math.round(Number(c || 0)), a = Math.abs(x); return `${x < 0 ? '-' : ''}R${String(Math.floor(a / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, ',')}.${String(a % 100).padStart(2, '0')}`; };
+const DAY = /^20\d\d-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
+/** The most lines one statement may have. */
+export const MAX_LINES = 3000;
+/** The id of a statement's record: its first and last day. */
+export const statementId = (from, to) => `${from}_${to}`;
+export const STATEMENT_ID = /^20\d\d-\d\d-\d\d_20\d\d-\d\d-\d\d$/;
+
+/**
+ * A statement as the phone read it (reconcile.js parseStatement: { from, to, opening, closing, issues, lines }), checked (pure).
+ * It is kept only when every line was read and the lines add up exactly, line by line, from the opening balance to the closing
+ * balance: a line that was misread would make Bank vs app explain a gap that is not there. Returns { st: { id, from, to, opening,
+ * closing }, lines: [{ key, d, desc, in, out, fee, bal }] } or { error } (plain words for the admin; never the text of a line).
+ */
+export function cleanStatement(p) {
+  const x = p || {};
+  const from = String(x.from || ''), to = String(x.to || '');
+  if (!DAY.test(from) || !DAY.test(to) || from > to) return { error: 'Please check the statement dates.' };
+  if (!Number.isFinite(Number(x.opening)) || x.opening === null || x.opening === '' || !Number.isFinite(Number(x.closing)) || x.closing === null || x.closing === '') return { error: 'The opening or closing balance could not be read. Choose the statement PDF from the bank again.' };
+  const issues = Array.isArray(x.issues) ? x.issues.length : 0;
+  if (issues) return { error: `${issues} ${issues === 1 ? 'line' : 'lines'} of the statement could not be read exactly, so it was not kept. Download the statement from the bank again (PDF) and choose it again.` };
+  const raw = Array.isArray(x.lines) ? x.lines : [];
+  if (!raw.length) return { error: 'No transactions were found in that statement.' };
+  if (raw.length > MAX_LINES) return { error: `A statement can have at most ${MAX_LINES} lines. Save a shorter one.` };
+  const lines = [], keys = new Set();
+  let bal = cents(x.opening);
+  for (let i = 0; i < raw.length; i++) {
+    const l = raw[i] || {}, d = String(l.d || ''), where = `Line ${i + 1} (${d || 'no date'})`;
+    if (!DAY.test(d) || d < from || d > to) return { error: `${where}: its date is not inside the statement's dates.` };
+    const nums = ['in', 'out', 'fee', 'bal'].map((k) => Number(l[k] || 0));
+    if (!nums.every(Number.isFinite)) return { error: `${where}: an amount could not be read.` };
+    const [inn, out, fee, after] = nums.map(cents);
+    if (inn < 0 || out < 0 || fee < 0) return { error: `${where}: an amount is below zero.` };
+    if (inn > 0 && out > 0) return { error: `${where}: a line has money in or money out, not both.` };
+    if (!inn && !out && !fee) return { error: `${where}: the line has no amount.` };
+    if (bal + inn - out - fee !== after) return { error: `${where} does not add up: ${rands(bal)} before it, ${inn ? `${rands(inn)} in` : `${rands(out)} out`}${fee ? `, ${rands(fee)} bank fee` : ''}, but ${rands(after)} after it. The statement was not kept.` };
+    bal = after;
+    const line = { d, desc: String(l.desc || '').replace(/\s+/g, ' ').trim().slice(0, 200), in: inn / 100, out: out / 100, fee: fee / 100, bal: after / 100 };
+    line.key = lineKey(line);
+    if (keys.has(line.key)) return { error: `${where} is exactly the same as another line (date, amounts and balance). The statement was not kept.` };
+    keys.add(line.key);
+    lines.push(line);
+  }
+  if (bal !== cents(x.closing)) return { error: `The lines end at ${rands(bal)}, but the closing balance is ${rands(cents(x.closing))}. The statement was not kept.` };
+  return { st: { id: statementId(from, to), from, to, opening: cents(x.opening) / 100, closing: cents(x.closing) / 100 }, lines };
+}
+
+/** Money in, money out and bank fees of some lines, in cents. */
+export function lineTotals(lines) {
+  const t = { in: 0, out: 0, fee: 0, count: 0 };
+  for (const l of lines || []) { t.in += cents(l.in); t.out += cents(l.out); t.fee += cents(l.fee); t.count += 1; }
+  return t;
+}
+
+async function sha256hex(text) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+/**
+ * The id a deposit recorded from this money-in line had before 2.56.0 (adminpay.js adminRecordFromStatement: the date, money in and
+ * the balance after the line), or '' for a line with no money in.
+ */
+export async function depositId(line) {
+  if (!(cents(line && line.in) > 0)) return '';
+  return 'line' + (await sha256hex(`${line.d}|${Number(line.in).toFixed(2)}|${Number(line.bal).toFixed(2)}`)).slice(0, 24);
+}
+/** Map(old deposit id => line key) for the money-in lines given. */
+export async function depositIds(lines) {
+  const out = new Map();
+  for (const l of lines || []) { const id = await depositId(l); if (id) out.set(id, l.key); }
+  return out;
+}
+
+/**
+ * Which bank line each deposit is (pure). deposits: every deposit; lines: the saved bank lines; ids: depositIds(lines). Exact: the
+ * deposit's own lineKey (2.56.0), or its old id. Read only (never saved): a deposit added by hand (no key at all) is the one money-in
+ * line of its date and amount, when exactly one line fits and no other deposit is that line. Returns Map(deposit id => line key).
+ */
+export function depositKeys(deposits, lines, ids = new Map()) {
+  const out = new Map(), used = new Set();
+  const known = new Set((lines || []).map((l) => l.key));
+  for (const d of deposits || []) {
+    if (!d || !d.id) continue;
+    const k = d.lineKey && known.has(d.lineKey) ? d.lineKey : ids.get(d.id) || '';
+    if (k) { out.set(d.id, k); used.add(k); }
+  }
+  const byDay = new Map();
+  for (const l of lines || []) if (cents(l.in) > 0) { const k = `${l.d}|${cents(l.in)}`; byDay.set(k, (byDay.get(k) || []).concat([l.key])); }
+  const want = new Map();
+  for (const d of deposits || []) {
+    if (!d || !d.id || out.has(d.id) || d.lineKey) continue;
+    const fit = (byDay.get(`${d.date}|${cents(d.amount)}`) || []).filter((k) => !used.has(k));
+    if (fit.length === 1) want.set(d.id, fit[0]);
+  }
+  const count = new Map();
+  for (const k of want.values()) count.set(k, (count.get(k) || 0) + 1);
+  for (const [id, k] of want) if (count.get(k) === 1) out.set(id, k);
+  return out;
+}
+
+/**
+ * The one-time step for deposits recorded before 2.56.0 (pure): the deposits whose old id is a saved line and that do not carry
+ * lineKey yet. Returns { add: [{ id, key }], have: n (already carry it), left: n (not found among the saved lines yet) }. Running it
+ * again after the add finds nothing more to add.
+ */
+export function depositKeyPlan(deposits, ids) {
+  const add = [];
+  let have = 0, left = 0;
+  for (const d of deposits || []) {
+    if (!d || !d.id || !/^line[0-9a-f]{24}$/.test(d.id)) continue;
+    if (d.lineKey) { have += 1; continue; }
+    const k = ids.get(d.id);
+    if (k) add.push({ id: d.id, key: k }); else left += 1;
+  }
+  return { add, have, left };
+}

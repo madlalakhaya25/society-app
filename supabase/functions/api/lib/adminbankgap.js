@@ -1,0 +1,343 @@
+// Copyright (c) 2026 Khaya Madlala. All rights reserved.
+// 2.56.0, Bank vs app (Money > Bank vs app; the rules are in banklines.js, bankgap.js and tiematch.js):
+//   adminSaveBankLines  a full admin saves a statement read on the phone: it is refused unless every line was read and the lines add up
+//                       from the opening to the closing balance; every line is kept once (bankLines/{key}, admins only), with one
+//                       record for the statement (bankStatements/{from_to}); the "does not carry on from the last statement" warning
+//                       stays; then the app ties the certain lines (autoTie) and marks the payments waiting for a check it found.
+//   adminBankGap        the gap for a statement, in groups (full admins; Claude gets numbers only, never a line's words)
+//   adminAutoTie        a full admin asks the app to tie the certain lines now (it also does every night, daily.js)
+//   adminTieAsk         likely ties: one full admin asks for many at once; a different full admin approves them in one tap (fix kind
+//                       tieLines, fixes.js, made once: fixOnce). Claude only suggests (kept on the line, shown as "Claude suggests").
+//   adminTiePutBack     a full admin takes a tie off a line ("Put back"); the app never ties that line by itself again
+//   adminBankKeys       a super admin, once: adds lineKey to deposits recorded from a statement before 2.56.0 (a dry run first)
+// A tie is a note that a bank line holds a payment's money (statementLines/{key} with the payment's number, as "Save this check"
+// always made): it never moves money. A line is tied once: not when it already has a tie or a note, nor when a deposit recorded from
+// it is another payment. Logs keep record numbers and counts only, never the words of a line.
+import * as ledger from './ledger.js';
+import { onCall, fail, db, HttpsError } from './core.js';
+import { asAdmin, log } from './adminauth.js';
+import { askFix, registerFix, fixOnce } from './fixes.js';
+import { continuity } from './checks.js';
+import { cleanStatement, depositIds, depositId, depositKeys, depositKeyPlan, rands, cents, STATEMENT_ID } from './banklines.js';
+import { bankGap, headline } from './bankgap.js';
+import { tieMatch } from './tiematch.js';
+import { bankLineNos } from './banked.js';
+import { overLines } from './linetotals.js';
+import { readCredits, withFullCredit } from './credits.js';
+
+const S = (sid) => `societies/${sid}`;
+const all = (sid, c, key, q = (x) => x) => ledger.allData(q(db().collection(`${S(sid)}/${c}`)), key, c);
+const STATEMENTS = 60;
+export const KIND = 'tieLines';
+export const LABEL = 'Tie bank lines to payments';
+/** The most ties one approval makes; the most lines or payments in one tie. */
+export const MAX_TIES = 100;
+export const MAX_IN_TIE = 4;
+const LINE_KEY = /^L[0-9a-f]{16}$/, PAY = /^P-\d{4,6}$/;
+const THE_APP = { name: 'The app', email: '' };
+const short = (k) => String(k).slice(0, 7);
+
+/** The payer register and the members' names (for the matching only; never sent to Claude). */
+async function people(sid) {
+  const [payers, roster] = await Promise.all([all(sid, 'payers', 'id').catch(() => []), db().doc(`${S(sid)}/stats/roster`).get().then((d) => (d.data() || {}).list || [])]);
+  return { payers: payers.filter((p) => p && !p.removed), people: roster.map((e) => ({ bp: e.bp, n: e.n || '', s: e.s || '' })) };
+}
+
+/** What the ties need: the lines, ties, deposits and payments, and which lines and payments are free. */
+async function tieFacts(sid) {
+  const [lines, ties, deposits, payments] = await Promise.all([all(sid, 'bankLines', 'key'), all(sid, 'statementLines', 'key'), all(sid, 'deposits', 'id'), all(sid, 'payments', 'no', (q) => q.where('status', 'in', ['confirmed', 'to-check']))]);
+  const ids = await depositIds(lines);
+  const depKey = depositKeys(deposits, lines, ids);
+  const tied = new Set(ties.map((t) => t.key)), viaDeposit = new Map();
+  for (const d of deposits) { const k = depKey.get(d.id); if (k && (d.status === 'assigned' || d.status === 'set aside')) viaDeposit.set(k, d); }
+  const lineNos = bankLineNos(deposits, ties);
+  return { lines, ties, deposits, payments, ids, depKey, tied, viaDeposit, lineNos };
+}
+const payRow = (p) => ({ no: p.no, bp: p.bp, amount: Number(p.amount || 0), paidOn: String(p.paidOn || ''), method: p.method || '', bankRef: p.bankRef || '', proofRef: (p.proofRead || {}).ref || '' });
+
+/** The free money-in lines and confirmed payments, and tiematch's answer for them. */
+async function matchNow(sid, f) {
+  const { payers, people: ppl } = await people(sid);
+  const lines = f.lines.filter((l) => cents(l.in) > 0 && !f.tied.has(l.key) && !f.viaDeposit.has(l.key));
+  const pays = f.payments.filter((p) => p.status === 'confirmed' && !f.lineNos.has(p.no)).map(payRow);
+  const waiting = f.payments.filter((p) => p.status === 'to-check').map(payRow);
+  return tieMatch({ lines, pays, waiting, payers, people: ppl });
+}
+
+/**
+ * Why a line cannot be tied to these payments now, or '' (read in the transaction that ties it): it has a tie or a note already, or a
+ * deposit recorded from it is another payment (its old id, or its lineKey).
+ */
+async function lineBusy(sid, tx, line, payNos) {
+  const refs = [db().doc(`${S(sid)}/statementLines/${line.key}`)];
+  const old = await depositId(line);
+  if (old) refs.push(db().doc(`${S(sid)}/deposits/${old}`));
+  const [st, dep] = await tx.getAll(...refs);
+  if (st && st.exists) return `bank line ${short(line.key)} is already tied or has a note`;
+  const d = dep && dep.exists ? dep.data() : null;
+  if (d && d.status === 'assigned' && d.payNo && !payNos.includes(d.payNo)) return `bank line ${short(line.key)} was recorded as ${d.payNo}`;
+  return '';
+}
+
+/**
+ * The app ties the certain lines (tiematch.js): one transaction per tie, each checked again there. by: who it is for in the log ("The
+ * app" at night). Returns { tied, amount (cents) }. Never for Claude.
+ */
+export async function autoTie(sid, by = THE_APP) {
+  const f = await tieFacts(sid);
+  const m = await matchNow(sid, f);
+  const noAuto = new Set(f.lines.filter((l) => l.noAuto).map((l) => l.key)), byKey = new Map(f.lines.map((l) => [l.key, l]));
+  // A query on lineKey cannot run inside a transaction: a deposit that names the line is found first.
+  let tied = 0, amount = 0;
+  for (const t of m.certain.slice(0, 500)) {
+    const line = byKey.get(t.keys[0]);
+    if (!line || noAuto.has(line.key)) continue;
+    const ok = await db().runTransaction(async (tx) => {
+      if (await lineBusy(sid, tx, line, t.payNos)) return false;
+      const p = (await tx.get(db().doc(`${S(sid)}/payments/${t.payNos[0]}`))).data();
+      if (!p || p.status !== 'confirmed') return false;
+      tx.create(db().doc(`${S(sid)}/statementLines/${line.key}`), { key: line.key, d: line.d, desc: line.desc, amount: Number(line.in), payNos: t.payNos, bp: p.bp || '',
+        note: `Tied by the app: ${t.why}`.slice(0, 160), how: 'app', by: 'The app', byEmail: '', at: new Date() });
+      return true;
+    }).catch(() => false);
+    if (ok) { tied += 1; amount += t.bank; }
+  }
+  if (tied) await log(sid, by, 'Bank lines tied by the app', `${tied} ${tied === 1 ? 'line' : 'lines'} (${rands(amount)}): the amount, the BP number or a linked payer, and the dates agree, and nothing else fits. Put back undoes one`);
+  return { tied, amount };
+}
+
+/* ---------------- save a statement ---------------- */
+
+export const adminSaveBankLines = onCall(async (req) => {
+  const { sid, statement } = req.data || {};
+  const { admin } = await asAdmin(req, sid, { full: true });
+  const r = cleanStatement(statement);
+  if (r.error) fail(r.error);
+  const { st, lines } = r;
+  const refs = lines.map((l) => db().doc(`${S(sid)}/bankLines/${l.key}`));
+  let saved = 0;
+  for (let i = 0; i < refs.length; i += 100) {
+    saved += await db().runTransaction(async (tx) => {
+      const snaps = await tx.getAll(...refs.slice(i, i + 100));
+      let n = 0;
+      snaps.forEach((s, j) => { if (!s.exists) { tx.create(refs[i + j], { ...lines[i + j], st: st.id, by: admin.name, at: new Date() }); n += 1; } });
+      return n;
+    });
+  }
+  const t = lines.reduce((a, l) => ({ in: a.in + cents(l.in), out: a.out + cents(l.out), fee: a.fee + cents(l.fee) }), { in: 0, out: 0, fee: 0 });
+  await db().doc(`${S(sid)}/bankStatements/${st.id}`).set({ ...st, keys: lines.map((l) => l.key), count: lines.length, in: t.in / 100, out: t.out / 100, fees: t.fee / 100, by: admin.name, at: new Date() });
+  // The statement's dates and balances, as before (the next statement is checked to carry on from this one).
+  const ref = db().doc(`${S(sid)}/stats/statements`);
+  const warnings = await db().runTransaction(async (tx) => {
+    const list = ((await tx.get(ref)).data() || {}).list || [];
+    const others = list.filter((s) => !(s.from === st.from && s.to === st.to));
+    const w = continuity(others, st);
+    tx.set(ref, { list: others.concat([{ from: st.from, to: st.to, opening: st.opening, closing: st.closing, lines: lines.length, by: admin.name, at: new Date() }]).sort((a, b) => (a.from < b.from ? -1 : 1)).slice(-STATEMENTS) });
+    if (w.length) log(sid, admin, 'Statement does not carry on', `${st.from} to ${st.to}: ${w.join('; ')}`, tx);
+    return w;
+  });
+  await log(sid, admin, 'Saved a bank statement', `${st.from} to ${st.to}: ${lines.length} lines (${saved} new), opening ${rands(cents(st.opening))}, closing ${rands(cents(st.closing))}`);
+  // The certain ties, and the payments waiting for a check that the statement shows arrived (To do then says they are in the bank).
+  const auto = await autoTie(sid, admin).catch(() => ({ tied: 0, amount: 0 }));
+  const f = await tieFacts(sid), m = await matchNow(sid, f);
+  let marked = 0;
+  for (const w of m.waiting.slice(0, 600)) {
+    for (const no of w.nos) {
+      const pref = db().doc(`${S(sid)}/payments/${no}`), cur = (await pref.get()).data();
+      if (cur && cur.status === 'to-check' && !cur.seenOnStatement) { await pref.update({ seenOnStatement: { at: new Date(), from: st.from, to: st.to, by: admin.name } }); marked += 1; }
+    }
+  }
+  return { ok: true, id: st.id, lines: lines.length, saved, warnings, tied: auto.tied, marked };
+});
+
+/* ---------------- the gap ---------------- */
+
+/** Everything bankGap needs for one statement (the same records as the nightly check, nightcheck.js statementGap). */
+async function gapFor(sid, id) {
+  const [stats, recs] = await Promise.all([db().doc(`${S(sid)}/stats/statements`).get().then((d) => (d.data() || {}).list || []), all(sid, 'bankStatements', 'id')]);
+  const list = stats.filter((s) => s && s.from && s.to && s.opening != null && s.closing != null).sort((a, b) => (a.to < b.to ? 1 : -1));
+  const s = id ? list.find((x) => `${x.from}_${x.to}` === id) : list[0];
+  const statements = list.slice(0, 24).map((x) => ({ id: `${x.from}_${x.to}`, from: x.from, to: x.to, lines: (recs.find((r) => r.id === `${x.from}_${x.to}`) || {}).count || 0 }));
+  if (!s) return { statements, gap: null };
+  const rec = recs.find((r) => r.id === `${s.from}_${s.to}`);
+  const [lines, ties, deposits, payments, entries, requests, others, outLines, members, credits, ppl] = await Promise.all([
+    all(sid, 'bankLines', 'key'), all(sid, 'statementLines', 'key'), all(sid, 'deposits', 'id'), all(sid, 'payments', 'no'), all(sid, 'ledger', 'id'),
+    all(sid, 'requests', 'no'), all(sid, 'others', 'no'), all(sid, 'bankOut', 'key'), all(sid, 'members', 'bp'), readCredits(sid), people(sid)]);
+  const byKey = new Map(lines.map((l) => [l.key, l])), mine = rec ? (rec.keys || []).map((k) => byKey.get(k)).filter(Boolean) : [];
+  const gap = bankGap({ statement: { id: `${s.from}_${s.to}`, from: s.from, to: s.to, opening: s.opening, closing: s.closing }, lines: mine, entries, payments, requests, others, ties,
+    deposits, depositKey: depositKeys(deposits, lines, await depositIds(lines)), outLines, members: withFullCredit(members, credits), payers: ppl.payers, people: ppl.people,
+    noAuto: new Set(lines.filter((l) => l.noAuto).map((l) => l.key)) });
+  // Claude's suggestions, kept on the lines (adminTieAsk): shown as "Claude suggests" in the likely group.
+  const suggest = lines.filter((l) => l.suggest && (l.suggest.payNos || []).length).map((l) => ({ key: l.key, payNos: l.suggest.payNos, by: l.suggest.by || 'Claude' }));
+  return { statements, gap, suggest, byKey, noAuto: new Set(lines.filter((l) => l.noAuto).map((l) => l.key)) };
+}
+
+/**
+ * The answer for the screen: cents, rows capped at 300 a group, the matching's ties (a certain tie on a line put back is likely), and
+ * each row's bank amounts (in, fee, balance: what Record needs to find its line). Claude gets no line words.
+ */
+export function forScreen(g, robot, byKey = new Map(), noAuto = new Set()) {
+  if (!g) return null;
+  const { match, ...rest } = g;
+  const bankOf = (r) => { const l = byKey.get(r.keys[0]); return l ? { in: Number(l.in || 0), fee: Number(l.fee || 0), bal: Number(l.bal || 0) } : null; };
+  return { ...rest, head: headline(g), groups: g.groups.map((x) => ({ ...x, more: Math.max(0, x.rows.length - 300),
+    rows: x.rows.slice(0, 300).map((r) => ({ ...r, ...(robot ? { desc: '' } : {}), line: r.keys.length === 1 ? bankOf(r) : null })) })),
+    ties: [...match.certain.map((t) => ({ ...t, tier: t.keys.some((k) => noAuto.has(k)) ? 'likely' : 'certain' })), ...match.likely.map((t) => ({ ...t, tier: 'likely' }))] };
+}
+
+export const adminBankGap = onCall(async (req) => {
+  const { sid, id } = req.data || {};
+  const { admin } = await asAdmin(req, sid, { full: true, robot: true });
+  if (id && !STATEMENT_ID.test(String(id))) fail('Unknown statement.');
+  const r = await gapFor(sid, id ? String(id) : '');
+  return { statements: r.statements, gap: forScreen(r.gap, admin.robot, r.byKey, r.noAuto), suggest: r.suggest || [] };
+});
+
+export const adminAutoTie = onCall(async (req) => {
+  const { sid } = req.data || {};
+  const { admin } = await asAdmin(req, sid, { full: true });
+  return { ok: true, ...(await autoTie(sid, admin)) };
+});
+
+/* ---------------- likely ties: two admins ---------------- */
+
+/** The ties asked for, cleaned (pure): [{ keys, payNos }] or { error }. */
+export function cleanTies(list) {
+  const ties = Array.isArray(list) ? list : [];
+  if (!ties.length || ties.length > MAX_TIES) return { error: `Choose 1 to ${MAX_TIES} ties.` };
+  const out = [], keys = new Set(), nos = new Set();
+  for (const t of ties) {
+    const k = [...new Set((t && t.keys) || [])].map(String), n = [...new Set((t && t.payNos) || [])].map(String);
+    if (!k.length || k.length > MAX_IN_TIE || !k.every((x) => LINE_KEY.test(x))) return { error: `Each tie names 1 to ${MAX_IN_TIE} bank lines.` };
+    if (!n.length || n.length > MAX_IN_TIE || !n.every((x) => PAY.test(x))) return { error: `Each tie names 1 to ${MAX_IN_TIE} payments.` };
+    if (k.some((x) => keys.has(x)) || n.some((x) => nos.has(x))) return { error: 'A bank line or a payment is in two ties. Each is tied once.' };
+    k.forEach((x) => keys.add(x)); n.forEach((x) => nos.add(x));
+    out.push({ keys: k.sort(), payNos: n.sort() });
+  }
+  return { ties: out };
+}
+
+/**
+ * Each tie checked against the records now (outside a transaction): { ok: [tie with bank, app, bps], refused: [{ tie, why }] }. A
+ * tie is refused when a line is not saved, has no money in, is tied or noted already or is another payment's deposit; when a
+ * payment is not confirmed or already has a bank line; or when the payments are worth more than the lines (linetotals.js).
+ */
+async function checkTies(sid, ties) {
+  const f = await tieFacts(sid);
+  const byKey = new Map(f.lines.map((l) => [l.key, l])), byNo = new Map(f.payments.map((p) => [p.no, p]));
+  const ok = [], refused = [];
+  for (const t of ties) {
+    const ls = t.keys.map((k) => byKey.get(k)), ps = t.payNos.map((n) => byNo.get(n));
+    const why = ls.some((l) => !l) ? 'a bank line is not saved: save the statement first'
+      : ls.some((l) => !(cents(l.in) > 0)) ? 'only money-in lines are tied to payments'
+        : ls.some((l) => f.tied.has(l.key)) ? 'a bank line is already tied or has a note'
+          : ls.some((l) => f.viaDeposit.has(l.key) && !t.payNos.includes(f.viaDeposit.get(l.key).payNo)) ? 'a bank line was recorded as another payment'
+            : ps.some((p) => !p || p.status !== 'confirmed') ? 'a payment is not confirmed (confirm it first, in To do)'
+              : ps.some((p) => f.lineNos.has(p.no)) ? 'a payment already has a bank line'
+                : overLines(ls.map((l) => ({ key: l.key, amount: Number(l.in), payNos: t.payNos })), f.ties, f.payments).length ? 'the payments are worth more than the bank lines'
+                  : '';
+    if (why) refused.push({ tie: t, why: `${t.payNos.join(' and ')}: ${why}` });
+    else ok.push({ ...t, bank: ls.reduce((a, l) => a + cents(l.in), 0), app: ps.reduce((a, p) => a + cents(p.amount), 0), bps: [...new Set(ps.map((p) => p.bp).filter(Boolean))], d: ls.map((l) => l.d).sort().pop() });
+  }
+  return { ok, refused, f };
+}
+/** A short, fixed key for a set of ties (FNV-1a), so the same set is not asked twice while one waits. */
+const tiesKey = (ties) => { let h = 0x811c9dc5; const s = ties.map((t) => `${t.keys.join('+')}=${t.payNos.join('+')}`).join('|'); for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619) >>> 0; return h.toString(16).padStart(8, '0'); };
+
+export const adminTieAsk = onCall(async (req) => {
+  const { sid, ties, reason } = req.data || {};
+  const { admin } = await asAdmin(req, sid, { full: true, robot: true });
+  const c = cleanTies(ties);
+  if (c.error) fail(c.error);
+  const { ok, refused } = await checkTies(sid, c.ties);
+  // Claude only suggests: kept on the line, for a person to tick (never asked, never approved by Claude).
+  if (admin.robot) {
+    let n = 0;
+    for (const t of ok) for (const k of t.keys) { await db().doc(`${S(sid)}/bankLines/${k}`).update({ suggest: { payNos: t.payNos, by: admin.name, at: new Date() } }); n += 1; }
+    if (n) await log(sid, admin, 'Claude suggests bank line ties', `${ok.length} ${ok.length === 1 ? 'tie' : 'ties'} (${n} lines). A person ticks them in Bank vs app; a different full admin approves`);
+    return { ok: true, suggested: ok.length, refused };
+  }
+  if (!ok.length) fail(refused.length ? `None can be tied: ${refused.slice(0, 3).map((x) => x.why).join('; ')}.` : 'Choose the ties.');
+  const bank = ok.reduce((a, t) => a + t.bank, 0), nLines = ok.reduce((a, t) => a + t.keys.length, 0), nPays = ok.reduce((a, t) => a + t.payNos.length, 0);
+  const r = await askFix(sid, admin, { kind: KIND, data: { ties: ok.map(({ keys, payNos }) => ({ keys, payNos })) }, key: tiesKey(ok),
+    summary: `Tie ${nLines} bank ${nLines === 1 ? 'line' : 'lines'} (${rands(bank)}) to ${nPays} ${nPays === 1 ? 'payment' : 'payments'}: ${ok.slice(0, 12).map((t) => t.payNos.join('+')).join(', ')}${ok.length > 12 ? ` and ${ok.length - 12} more` : ''}. A tie is a note; no money moves`,
+    reason, bps: ok.flatMap((t) => t.bps) });
+  return { ...r, asked: ok.length, refused };
+});
+
+/** Approved by a different full admin (fixes.js): every tie checked again; the ones still right are made in one transaction, once. */
+registerFix(KIND, {
+  label: LABEL,
+  run: async (sid, admin, society, data) => {
+    const c = cleanTies(data && data.ties);
+    if (c.error) fail(c.error);
+    const { ok, refused, f } = await checkTies(sid, c.ties);
+    const byKey = new Map(f.lines.map((l) => [l.key, l]));
+    const made = await db().runTransaction(async (tx) => {
+      const good = [];
+      for (const t of ok) {
+        let busy = '';
+        for (const k of t.keys) { busy = busy || await lineBusy(sid, tx, byKey.get(k), t.payNos); }
+        const ps = await tx.getAll(...t.payNos.map((n) => db().doc(`${S(sid)}/payments/${n}`)));
+        if (!busy && ps.some((p) => !p.exists || p.data().status !== 'confirmed')) busy = 'a payment is no longer confirmed';
+        if (busy) refused.push({ tie: t, why: `${t.payNos.join(' and ')}: ${busy}` }); else good.push(t);
+      }
+      fixOnce(tx, sid, admin);
+      for (const t of good) {
+        for (const k of t.keys) {
+          const l = byKey.get(k);
+          tx.create(db().doc(`${S(sid)}/statementLines/${k}`), { key: k, d: l.d, desc: l.desc, amount: Number(l.in), payNos: t.payNos, bp: t.bps.length === 1 ? t.bps[0] : '',
+            note: `Tied by ${admin.askedBy || admin.name}, approved by ${admin.approvedBy || admin.name}`.slice(0, 160), how: 'admins', by: admin.name, byEmail: admin.email, approvedBy: admin.approvedBy || '', at: new Date() });
+        }
+      }
+      return good;
+    });
+    const n = made.reduce((a, t) => a + t.keys.length, 0);
+    await log(sid, admin, 'Bank lines tied', `${n} ${n === 1 ? 'line' : 'lines'} (${rands(made.reduce((a, t) => a + t.bank, 0))}) to ${made.map((t) => t.payNos.join('+')).join(', ') || 'none'}${refused.length ? `; not tied: ${refused.length}` : ''}`);
+    return { tied: made.length, lines: n, refused: refused.map((x) => x.why).slice(0, 50) };
+  },
+});
+
+/* ---------------- put back ---------------- */
+
+export const adminTiePutBack = onCall(async (req) => {
+  const { sid, key } = req.data || {};
+  const { admin } = await asAdmin(req, sid, { full: true });
+  if (!LINE_KEY.test(String(key || ''))) fail('Unknown bank line.');
+  const ref = db().doc(`${S(sid)}/statementLines/${key}`), lref = db().doc(`${S(sid)}/bankLines/${key}`);
+  const was = await db().runTransaction(async (tx) => {
+    const [cur, line] = await tx.getAll(ref, lref);
+    if (!cur.exists || !((cur.data().payNos || []).length)) fail('This bank line is not tied to a payment.');
+    tx.delete(ref);
+    // Never tied by the app again: a person said it is not that payment.
+    if (line.exists) tx.update(lref, { noAuto: true, putBack: { by: admin.name, at: new Date(), was: cur.data().payNos } });
+    log(sid, admin, 'Bank line put back', `Line ${short(key)}: was tied to ${cur.data().payNos.join(' and ')}${cur.data().how === 'app' ? ' by the app' : ''}. The app will not tie it by itself again`, tx);
+    return cur.data().payNos;
+  });
+  return { ok: true, was };
+});
+
+/* ---------------- one key per line: deposits from before 2.56.0 ---------------- */
+
+export const adminBankKeys = onCall(async (req) => {
+  const { sid, dry } = req.data || {};
+  const { admin } = await asAdmin(req, sid, { full: true });
+  if (!admin.super) throw new HttpsError('permission-denied', 'Only a super admin can do this.');
+  const [lines, deposits] = await Promise.all([all(sid, 'bankLines', 'key'), all(sid, 'deposits', 'id')]);
+  const plan = depositKeyPlan(deposits, await depositIds(lines));
+  if (dry) return { dry: true, add: plan.add.length, have: plan.have, left: plan.left };
+  let added = 0;
+  for (const x of plan.add) {
+    const ref = db().doc(`${S(sid)}/deposits/${x.id}`);
+    added += await db().runTransaction(async (tx) => { const d = (await tx.get(ref)).data(); if (!d || d.lineKey) return 0; tx.update(ref, { lineKey: x.key }); return 1; });
+  }
+  await log(sid, admin, 'Bank line keys added to deposits', `${added} deposits now carry their bank line's key (${plan.have} had it, ${plan.left} not on a saved statement yet). Nothing about the money changed`);
+  return { dry: false, added, have: plan.have, left: plan.left };
+});
+
+/** For daily.js: the certain ties every night (never for a society with no saved lines). */
+export async function nightAutoTie(sid) {
+  const any = await db().collection(`${S(sid)}/bankLines`).limit(1).get();
+  if (!any.docs.length) return null;
+  return autoTie(sid, THE_APP);
+}

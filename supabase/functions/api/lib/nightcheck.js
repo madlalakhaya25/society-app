@@ -16,7 +16,8 @@
 //              pot's help, and never more than the limit (R15,000): an undo after the family was paid shows here until it is put right
 //   parts      2.55.13: each member's part payments (money kept towards a contribution not paid in full) are what their confirmed
 //              payments left (rules.partsFromPayments, the same rule as the repair adminRecountParts), and none is kept for one paid
-//   statement  over the last bank statement saved, ledger in less out is the bank's closing less opening balance, within R50 (I5)
+//   statement  over the last bank statement saved, ledger in less out is the bank's closing less opening balance, within R50 (I5);
+//              2.56.0: with its lines saved, what makes up the gap in the groups of Bank vs app (bankgap.js), the screen's own function
 //   bank       a confirmed payment (not cash to an admin) paid 3 days ago or more, in a statement's dates, has a bank line (I6)
 //   twoOpen    one support request never has two contributions open
 //   robotLines bank lines Claude saved as dealt with without a payment (each has a reason from a fixed list; a person looks at them)
@@ -33,6 +34,22 @@ import { outState, refundsOf } from './moneyout.js';
 import { lineRest, probableLine } from './bankexplain.js';
 import { caseIndex, caseOf } from './moneycases.js';
 import { familyMoney, paidSoFar } from './parts.js';
+import { bankGap, groupLines, headline } from './bankgap.js';
+import { depositKeys, depositIds, rands } from './banklines.js';
+
+/**
+ * 2.56.0: Bank vs app for a saved statement whose lines were kept (bankStatements, bankLines), or null (a statement saved before
+ * 2.56.0, or records not read): the same function and the same records as the screen (adminbankgap.js).
+ */
+export function statementGap(d, s) {
+  const rec = (d.bankStatements || []).find((x) => x && x.id === `${s.from}_${s.to}`);
+  if (!rec || !Array.isArray(d.bankLines)) return null;
+  const byKey = new Map(d.bankLines.map((l) => [l.key, l])), lines = (rec.keys || []).map((k) => byKey.get(k)).filter(Boolean);
+  const ids = d.depositIds instanceof Map ? d.depositIds : new Map();
+  return bankGap({ statement: { id: rec.id, from: s.from, to: s.to, opening: s.opening, closing: s.closing }, lines, entries: d.ledger || [], payments: d.payments || [],
+    requests: d.requests || [], others: d.others || [], ties: d.statementLines || [], deposits: d.deposits || [], depositKey: depositKeys(d.deposits || [], d.bankLines, ids),
+    outLines: d.bankOut || [], members: d.members || [], payers: d.payers || [], noAuto: new Set(d.bankLines.filter((l) => l.noAuto).map((l) => l.key)) });
+}
 
 const c2 = ledger.cents;
 /** The most numbers kept for one check (the count says how many there are in all). */
@@ -222,6 +239,13 @@ export const CHECKS = [
       const note = `Statement ${s.from} to ${s.to}.${out && out.total ? ` Money out in the bank: ${out.total} saved, ${out.booked} booked, ${out.payout} paid to families, ${out.other} other money already recorded, ${out.open.length} not in the ledger yet.` : ''}`
         + `${out && out.groups.length ? ` Already in the ledger as one entry each: ${out.groups.map((g) => `${g.no} ${R(g.amount)} (${g.lines} bank lines)`).join(', ')}.` : ''}`;
       const items = Math.abs(gap) > STATEMENT_GAP ? [`${s.from} to ${s.to}: the bank went ${bank < 0 ? 'down' : 'up'} ${R(Math.abs(bank))}, the ledger ${net < 0 ? 'down' : 'up'} ${R(Math.abs(net))}: ${R(Math.abs(gap))} apart`] : [];
+      // 2.56.0: a statement whose lines were saved (Bank vs app) is explained by the same function as the screen (bankgap.js): one
+      // item per group with something to do, numbers only. The R50 is still the owner's figure for when the check fails.
+      const gapNow = statementGap(d, s);
+      if (gapNow) {
+        const lines = groupLines(gapNow), head = headline(gapNow);
+        return { items: items.length ? [...items, ...lines] : [], gap: gapNow.apart, note: `${note} Bank vs app: ${head.ok || !gapNow.apart ? head.text : `${rands(Math.abs(gapNow.apart))} to explain`}${lines.length ? `, ${lines.length} ${lines.length === 1 ? 'group' : 'groups'} to fix` : ''}.` };
+      }
       // 2.48.0: what is already known about the difference, so nobody looks for it twice.
       if (items.length && d.statementLines && d.payments && d.members) {
         const here = d.statementLines.filter((l) => l && l.d >= s.from && l.d <= s.to), spare = lineRest({ lines: here, payments: d.payments, members: d.members }).spare, left = [...spare.values()];
@@ -319,7 +343,7 @@ export function moneyChecks(data, { now = Date.now(), missing = [] } = {}) {
     try {
       const r = c.run(data, now);
       const found = Array.isArray(r) ? r : r.items || [], items = found.map((x) => (typeof x === 'string' ? x : x.text));
-      checks.push({ id: c.id, title: c.title, status: items.length ? 'fail' : 'ok', count: items.length, items: items.slice(0, MAX_ITEMS), ...(items.length ? { cases: found.slice(0, MAX_ITEMS).map((x) => caseOf(c.id, x, ix)) } : {}), ...(r && r.note ? { note: r.note } : {}) });
+      checks.push({ id: c.id, title: c.title, status: items.length ? 'fail' : 'ok', count: items.length, items: items.slice(0, MAX_ITEMS), ...(r && Number.isFinite(r.gap) ? { gap: r.gap } : {}), ...(items.length ? { cases: found.slice(0, MAX_ITEMS).map((x) => caseOf(c.id, x, ix)) } : {}), ...(r && r.note ? { note: r.note } : {}) });
     } catch (e) {
       checks.push({ id: c.id, title: c.title, status: 'unchecked', count: 0, items: [], note: 'Could not check: something went wrong while checking.' });
     }
@@ -347,10 +371,16 @@ async function loadAll(sid) {
     outBookings: () => all('outBookings', 'id'),
     bankOut: () => all('bankOut', 'key'),
     boosts: () => all('boosts', 'no'), // 2.55.0, help to finish (boost.js)
+    // 2.56.0, Bank vs app: the saved lines of each statement, and the payer register for the matching (bankgap.js).
+    bankLines: () => all('bankLines', 'key'),
+    bankStatements: () => all('bankStatements', 'id'),
+    payers: () => all('payers', 'id'),
   };
   await Promise.all(Object.entries(jobs).map(async ([k, f]) => {
     try { data[k] = await f(); } catch (e) { missing.push(k); console.error('moneyCheck read', sid, k, e && e.message); }
   }));
+  // The ids deposits recorded from a statement had before 2.56.0 (banklines.depositIds), so the night check reads both keys.
+  if (Array.isArray(data.bankLines)) data.depositIds = await depositIds(data.bankLines.filter((l) => Number(l.in) > 0));
   return { data, missing };
 }
 

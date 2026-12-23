@@ -16,6 +16,7 @@ import { payerNote, payerLearn, payerUnlearn } from './adminpayers.js';
 import { giftContext, giftRead, giveFromPayment } from './boost.js';
 import { keepInTx, spareOf, marksFor } from './earlyrules.js';
 import { callsInTx } from './admindoubles.js';
+import { lineKey } from './reconcile.js';
 
 /* ---------------- payments ---------------- */
 
@@ -639,7 +640,7 @@ function lineHeld(d, p) {
  * admin confirms it.
  */
 export const adminRecordFromStatement = onCall(async (req) => {
-  const { sid, bp, amount, date, line, items, amounts, allowDup, secondWhy } = req.data || {};
+  const { sid, bp, amount, date, line, items, amounts, allowDup, secondWhy, key, fee } = req.data || {};
   const { admin, society } = await asAdmin(req, sid, { full: true, robot: true });
   const text = String(line || '').replace(/\s+/g, ' ').trim().slice(0, 200);
   if (text.length < 6) fail('The statement line is missing.');
@@ -653,10 +654,22 @@ export const adminRecordFromStatement = onCall(async (req) => {
   const textId = 'line' + (await bytesHash(new TextEncoder().encode(text))).slice(0, 24);
   const id = nums.length >= 2 ? 'line' + (await bytesHash(new TextEncoder().encode(`${paidOn}|${nums.map((v) => v.toFixed(2)).join('|')}`))).slice(0, 24) : textId;
   const ref = db().doc(`societies/${sid}/deposits/${id}`);
-  const refs = id === textId ? [ref] : [ref, db().doc(`societies/${sid}/deposits/${textId}`)];
+  const deps = id === textId ? [ref] : [ref, db().doc(`societies/${sid}/deposits/${textId}`)];
+  // 2.56.0, one key per bank line: Bank vs app sends the line's key (reconcile.js lineKey, from its date, amounts, fee and balance). It
+  // must be this line's, it is kept on the deposit, and a line already tied to a payment in the money check is not recorded again.
+  const lk = key ? String(key) : '';
+  if (lk && (nums.length < 2 || lineKey({ d: paidOn, in: nums[0], out: 0, fee: Number(fee || 0), bal: nums[1] }) !== lk)) fail('This bank line does not match its key. Choose the statement again.');
+  const slRef = lk ? db().doc(`societies/${sid}/statementLines/${lk}`) : null;
+  const refs = slRef ? [...deps, slRef] : deps;
   // 2.30.0: "already recorded as P-…". Checked here for a quick answer, and again in the transaction that saves the payment (claim).
   // 2.48.0: a line whose payment was rejected or undone is free again, unless it is the same money as another payment (lineHolder).
-  const used = async (snaps, tx = null) => {
+  const used = async (all, tx = null) => {
+    const snaps = all.slice(0, deps.length), sl = slRef ? all[deps.length] : null;
+    if (sl && sl.exists) {
+      const nos = (sl.data().payNos || []);
+      const live = nos.length ? (await Promise.all(nos.map((n) => (tx ? tx.get(db().doc(`societies/${sid}/payments/${n}`)) : db().doc(`societies/${sid}/payments/${n}`).get())))).filter((x) => x.exists && ['confirmed', 'to-check'].includes(x.data().status)).map((x) => x.data().no) : [];
+      if (live.length) fail(`This bank line is already tied to ${live.join(' and ')}. If that is wrong, put it back in Bank vs app first.`);
+    }
     for (const x of snaps.filter((c) => c.exists)) {
       const why = await lineHolder(sid, x.data(), tx);
       if (why) fail(why);
@@ -671,8 +684,8 @@ export const adminRecordFromStatement = onCall(async (req) => {
   const r = await filePayment(sid, admin, society, { bp, items, amount: amt, paidOn, method: 'Bank deposit', from: `Bank statement: ${text}`.slice(0, 120), source: 'statement',
     note: `Recorded by ${admin.name} from the bank statement (${byBp ? 'BP number' : 'the member\'s name, no BP number'} in the reference).${second ? ` ${secondNote(second)}` : ''}`, allowDup: allowDup === true,
     claim: { refs, check: used, write: (tx, no, mbp, snaps) => {
-        const was = snaps.filter((s) => s.exists).flatMap((s) => (s.data().before || []).concat(s.data().payNo || [])); // the payments it was on before
-        const row = { id, date: paidOn, desc: text, amount: amt, status: 'assigned', bp: mbp, payNo: no, by: admin.name, at: new Date(), decidedAt: new Date(), ...(was.length ? { before: [...new Set(was)] } : {}), ...(second ? { second } : {}) };
+        const was = snaps.slice(0, deps.length).filter((s) => s.exists).flatMap((s) => (s.data().before || []).concat(s.data().payNo || [])); // the payments it was on before
+        const row = { id, date: paidOn, desc: text, amount: amt, status: 'assigned', bp: mbp, payNo: no, by: admin.name, at: new Date(), decidedAt: new Date(), ...(was.length ? { before: [...new Set(was)] } : {}), ...(second ? { second } : {}), ...(lk ? { lineKey: lk } : {}) };
         if (snaps[0].exists) tx.set(ref, row); else tx.create(ref, row);
       } } });
   await log(sid, admin, 'Recorded from the bank statement', `${r.no} ${r.bp} R${r.amt}${second ? ` · ${secondNote(second)}` : ''}`);

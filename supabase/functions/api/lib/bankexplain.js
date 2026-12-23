@@ -22,12 +22,12 @@ const live = (p) => !!p && ['confirmed', 'to-check'].includes(p.status);
 /**
  * The bank lines with more money on them than the payments they are tied to, after credit added by hand is taken off.
  * members: with creditLog. Returns { hand: Set of the credit entries (the same objects) a bank line proves, spare: Map(line key =>
- * rand left over) }. A credit is proved by one line only, and only when the line is the payment and the credit to the rand (or up
- * to R5 more): a guess never counts.
+ * rand left over), proved: Map(line key => { bp, entry }) (2.56.0: which line proves which credit, for Bank vs app) }. A credit is
+ * proved by one line only, and only when the line is the payment and the credit to the rand (or up to R5 more): a guess never counts.
  */
 export function lineRest({ lines = [], payments = [], members = [] } = {}) {
   const byNo = new Map(payments.map((p) => [p.no, p])), byBp = new Map(members.map((m) => [m.bp, m]));
-  const hand = new Set(), spare = new Map();
+  const hand = new Set(), spare = new Map(), proved = new Map();
   for (const l of [...lines].filter(isLine).sort((a, b) => (String(a.d) < String(b.d) ? -1 : 1))) {
     const pays = l.payNos.map((n) => byNo.get(n)).filter(live);
     if (!pays.length) continue;
@@ -36,11 +36,11 @@ export function lineRest({ lines = [], payments = [], members = [] } = {}) {
     for (const bp of new Set(pays.map((p) => p.bp))) {
       const e = ((byBp.get(bp) || {}).creditLog || []).filter((x) => byHand(x) && !useBackOf(String(x.reason || '')) && !hand.has(x) && apart(day(x.at), l.d) <= HAND_DAYS)
         .find((x) => left - c2(x.amount) >= -0.009 && left - c2(x.amount) <= HAND_EXTRA + 0.009);
-      if (e) { hand.add(e); left = c2(left - c2(e.amount)); break; }
+      if (e) { hand.add(e); proved.set(l.key, { bp, entry: e }); left = c2(left - c2(e.amount)); break; }
     }
     if (left > 0.009) spare.set(l.key, left);
   }
-  return { hand, spare };
+  return { hand, spare, proved };
 }
 
 /**

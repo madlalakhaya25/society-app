@@ -39,7 +39,10 @@ export const ROBOT_ACTIONS = new Set(['adminRecordFromStatement', 'adminPaymentP
   // bank charges, a bank fee on a payout); a super admin checks them and a different full admin approves. Never check, drop or approve.
   'adminSaveOutLines', 'adminBookOutSuggest',
   // 2.55.8: read the payments that look like early help for Help to finish (R40 since 21 December). Never mark, give back or approve.
-  'adminEarlySuggest']);
+  'adminEarlySuggest',
+  // 2.56.0, Bank vs app: read the gap (numbers and record numbers only, never a line's words) and suggest likely ties, kept on the line for
+  // a person to tick. Never tie, ask, approve or put back.
+  'adminBankGap', 'adminTieAsk']);
 export const robotMay = (fn) => fn === 'read' || ROBOT_ACTIONS.has(fn);
 /** At most this many robot calls an hour for one society, so a runaway script stops. */
 export const ROBOT_PER_HOUR = 300;

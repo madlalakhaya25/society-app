@@ -154,7 +154,8 @@ const seen = (pg, sel) => pg.waitForSelector(sel, { timeout: 4000 }).then(() => 
   await mc.goto(`${BASE}/admin/index.html`); await mc.waitForTimeout(1200);
   await go(mc, 'reconcile'); await mc.waitForSelector('#mc-f', { state: 'attached', timeout: 4000 });
   await mc.setInputFiles('#mc-f', { name: 'statement.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 test') });
-  ok(await seen(mc, '#mc-out .urow'), 'money check: the statement is read and the comparison is shown');
+  // 2.56.0: the totals are folded away under a "See Bank vs app" button (Bank vs app explains the difference).
+  ok(await seen(mc, '#mc-out [data-go="bankgap"]'), 'money check: the statement is read and the comparison is shown');
   const txt = await mc.textContent('#mc-out').catch(() => '');
   ok(/Everything received/.test(txt) && /Balance when cover started/.test(txt), 'money check: shows what came in and the balance when cover started');
   ok(/In the bank, member known, not in the app\s*1 /.test(txt), 'money check: a bank payment the app does not have is listed');

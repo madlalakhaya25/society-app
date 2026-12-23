@@ -20,10 +20,11 @@ export const TOOLS = Object.freeze([
   ['usedLine', 'credit', 'Credit used, but no "Used for" line', 'adminUsedLineRepair', 'usedLine'],
   ['holdChain', 'holds', 'Support holds after a restore', 'adminHoldChainRepair', 'holdChain'],
 ]);
-/** Which group each nightly money check (nightcheck.js CHECKS) belongs to, so its problems show with the fixes for them. */
+/** Which group each nightly money check (nightcheck.js CHECKS) belongs to, so its problems show with the fixes for them. 2.56.0: the
+ * statement check's row opens Bank vs app (web/admin/fixtext.js). */
 export const CHECK_GROUP = Object.freeze({ ledger: 'out', statement: 'out', bank: 'bank', robotLines: 'bank', credit: 'credit', calls: 'payments', fee: 'payments', collected: 'payments', paidOut: 'payments', parts: 'payments', twoOpen: 'payments', boost: 'credit', early: 'credit' });
 /** The fixes waiting for a second admin that this page counts (approved in To do > Needs your approval), with their group. */
-export const WAITING_KINDS = Object.freeze({ bankRepair: 'bank', moveLine: 'bank', undoPayment: 'payments', undoClosedPayment: 'payments', restorePayment: 'payments', usedLine: 'credit', holdChain: 'holds', bookOut: 'out', earlyHelp: 'credit', earlyBack: 'credit' });
+export const WAITING_KINDS = Object.freeze({ bankRepair: 'bank', moveLine: 'bank', tieLines: 'bank', undoPayment: 'payments', undoClosedPayment: 'payments', restorePayment: 'payments', usedLine: 'credit', holdChain: 'holds', bookOut: 'out', earlyHelp: 'credit', earlyBack: 'credit' });
 
 const c2 = (n) => Math.round(Number(n || 0) * 100) / 100;
 /** "R10,525.40", "R1,100": rands with a comma between thousands, cents only when there are any. */

@@ -105,9 +105,9 @@ input.sr-only{width:1px;height:1px;min-height:0;padding:0;border:0}
 .lead0{margin:-4px 0 12px}
 .owes{font-weight:700;color:var(--navy)}.owes.paid{font-weight:600}
 .today .badge{min-width:36px;height:36px;border-radius:var(--r-l);font-size:var(--fs-big)}
-/* 2.31.0: the money check line on To do, red when a check found something (nightcheck.js) */
-.today button.mcbad{border-color:var(--bad-line);background:var(--bad-bg);color:var(--bad-ink)}
-.today button.mcbad .tl small{color:var(--bad-ink);font-weight:700}
+/* 2.31.0: the money check line on To do (nightcheck.js) */
+/* 2.56.0: calm, like the other rows (the owner: the red block was "a bit in your face"); a small red count only for serious checks */
+.today .badge.amber{background:var(--warn-bg);color:var(--warn)}.today .badge.red{background:var(--bad-bg);color:var(--bad)}
 .mclist{margin:8px 0;padding-left:20px;font-size:var(--fs-small);line-height:1.5;word-break:break-word}
 .today button.is-zero{border-left-color:var(--card-line);font-weight:700;color:var(--muted);box-shadow:none}
 .today button.is-zero .badge{font-size:0;background:var(--ok-bg)}
@@ -605,3 +605,14 @@ details.case[open] .chead{-webkit-line-clamp:unset}
 .cfacts dd{margin:0;font-weight:700;text-align:right;min-width:0}
 /* 2.53.0: above the buttons at the bottom. */
 .newver{bottom:calc(88px + env(safe-area-inset-bottom))}
+/* 2.56.0, Bank vs app (bankgap.js): one line for the bank and the app, the gap in big words (green when they agree), how much is explained,
+   then the groups. Phone first (360px): rows wrap, every button 44px or more. */
+.bghead .bgnums{margin:0;font-size:var(--fs-body);color:var(--muted)}.bghead .bgnums b{white-space:nowrap;color:var(--navy)}
+.bgbig{font-size:24px;font-weight:800;color:var(--warn);margin:8px 0;line-height:1.2}.bghead.ok .bgbig{color:var(--ok)}
+.bgbar{height:12px;border-radius:6px;background:var(--soft);overflow:hidden;margin:8px 0 4px}.bgbar span{display:block;height:100%;background:var(--ok-fill)}
+.bgrow{border-top:1px solid var(--line);padding-top:8px;margin-top:8px}.bgrow p{margin:4px 0;word-break:break-word}
+.bgties{margin:8px 0}.bgtie{display:flex;gap:12px;align-items:flex-start;padding:8px 0;border-top:1px solid var(--line);font-weight:400;word-break:break-word;min-height:44px}
+.bgtie input{width:28px;height:28px;min-height:0;flex:none;margin:2px 0 0}
+.bggrp>.btn{margin:8px 0}
+/* The group's count and amount on its own line under the title, so a long title stays two lines on a 320px phone. */
+details.bggrp>summary h2 small.chip{display:flex;width:max-content;margin:4px 0 0}

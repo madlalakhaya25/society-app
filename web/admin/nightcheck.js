@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // 2.31.0, the checks and controls release: the nightly money check (supabase/functions/api/lib/nightcheck.js) for full admins.
-// One line on the first screen of To do (red when a check failed or could not run) opens this page: each check that failed, with
+// One calm line on the first screen of To do (2.56.0: an amber count, a small red one only for serious checks) opens this page: each check that failed, with
 // the record numbers it found and what to do, and a button to run it now. It only shows numbers, never names; nothing is changed.
 import { esc, fmtWhen } from './format.js';
 import { S, $, full } from './state.js';
@@ -19,8 +19,9 @@ export const WHAT_TO_DO = {
   paidOut: 'Open the support request and the contribution (Money): which payment was undone after the family was paid? The family keeps what they received. Tell the owner: the gap is covered by the fund or by members who still owe that contribution. Ask a developer before changing anything.',
   parts: 'A super admin: More, Super admin, Other tools, Part payments: type the member number and tap Check part payments. It counts them again from the confirmed payments and saves only after you look. A payment undone by hand: ask a developer.',
   // 2.41.0: money out (costs, bank charges, a bank fee on a payout) is booked from the statement in Fix the money.
-  statement: 'Check that the last bank statement was saved whole. Save its money-out lines (Money, Bank statement check, Save the money-out lines), then book them in Fix the money, Money out. A payment to a family is in the ledger once it is marked paid.',
-  bank: 'Look for these payments on the newest bank statement (the bank statement check). If one is not there, ask the member for the slip. Undo it only with a second admin (Fix the money, Bank lines, has Claude\'s suggestions).',
+  // 2.56.0: Bank vs app explains the gap group by group, each with one button.
+  statement: 'Open Money, Bank vs app: it shows what makes up the gap, group by group, with one button for each. If its lines are not saved, upload the statement there.',
+  bank: 'Open Money, Bank vs app: these are in "In the app, not seen in the bank", or tied by the app. If one is not there, ask the member for the slip. Undo it only with a second admin.',
   twoOpen: 'Close the extra contribution, or ask a developer.',
   robotLines: 'Claude saved these bank lines as dealt with, with a reason from the list. Look at each on the bank statement and save it yourself if it is right.',
   boost: 'Open the support request (Help to finish) and the member\'s credit history. Gifts and money given back are only made by the app: ask a developer, and do not change credit by hand for it.',
@@ -28,17 +29,29 @@ export const WHAT_TO_DO = {
 };
 
 /**
- * The line on the first screen (pure): { text, red } from the last check (adminMoneyCheck; null when it has never run). Red when
- * a check found something or could not run.
+ * 2.56.0 (the owner, 23 Dec 2026: "the red money check banner is a bit in your face"): the checks that are serious enough for a small
+ * red badge: a family paid more than was collected, the ledger or a member's credit not adding up. Everything else is a calm row.
+ */
+export const SERIOUS = Object.freeze(['paidOut', 'ledger', 'credit']);
+/** Cents as "R1,344.30". */
+const rands = (c) => { const a = Math.abs(Math.round(Number(c) || 0)); return `R${String(Math.floor(a / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, ',')}.${String(a % 100).padStart(2, '0')}`; };
+/**
+ * The line on the first screen (pure): { text, red, serious, go, count } from the last check (adminMoneyCheck; null when it has never
+ * run). red: something to look at (a check found something or could not run); serious: one of SERIOUS found something. go: the page
+ * the row opens: Bank vs app when the bank statement is the only thing ("Bank vs app: R1,344.30 to explain").
  */
 export function moneyLine(c) {
-  if (!c) return { text: 'Not run yet. It runs every night.', red: false };
+  if (!c) return { text: 'Not run yet. It runs every night.', red: false, serious: false, go: 'nightcheck', count: 0 };
   const total = (c.checks || []).length, when = c.day ? ` (${c.day})` : '';
+  const bad = (c.checks || []).filter((x) => x.status === 'fail'), count = Number(c.failed || 0) + Number(c.unchecked || 0);
   if (c.failed || c.unchecked) {
-    const parts = [c.failed ? `${c.failed} ${c.failed === 1 ? 'check' : 'checks'} found something` : '', c.unchecked ? `${c.unchecked} could not run` : ''].filter(Boolean);
-    return { text: `${parts.join(', ')}${when}. Open to see the numbers.`, red: true };
+    const serious = bad.some((x) => SERIOUS.includes(x.id));
+    if (!c.unchecked && bad.length === 1 && bad[0].id === 'statement' && Number.isFinite(Number(bad[0].gap))) {
+      return { text: `Bank vs app: ${rands(bad[0].gap)} to explain${when}`, red: true, serious: false, go: 'bankgap', count };
+    }
+    return { text: `Money check: ${count} ${count === 1 ? 'thing' : 'things'} to look at${when}`, red: true, serious, go: 'nightcheck', count };
   }
-  return { text: `All ${total} checks passed${when}.`, red: false };
+  return { text: `All ${total} checks passed${when}.`, red: false, serious: false, go: 'nightcheck', count: 0 };
 }
 
 const CACHE_MS = 2 * 60e3;
@@ -51,12 +64,15 @@ export async function loadMoneyCheck(force = false) {
   return S.moneyCheck.check;
 }
 
-/** The row on the first screen of To do (full admins), drawn from what loadMoneyCheck kept. 2.49.0: only when something is wrong. */
+/**
+ * The row on the first screen of To do (full admins), drawn from what loadMoneyCheck kept. 2.49.0: only when something is wrong.
+ * 2.56.0: drawn like the other To do rows, with an amber count; the count is a small red badge only for the serious checks.
+ */
 export function moneyLineHtml() {
   if (!full() || !S.moneyCheck || S.moneyCheck.failedToLoad) return '';
   const l = moneyLine(S.moneyCheck.check);
   if (!l.red) return '';
-  return `<button type="button" data-go="nightcheck" class="mcbad"><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-check"/></svg></span><span class="tl">Money check<small>${esc(l.text)}</small></span><span class="badge">${Number(S.moneyCheck.check.failed || 0) + Number(S.moneyCheck.check.unchecked || 0)}</span></button>`;
+  return `<button type="button" data-go="${l.go}" class="mcline"><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-check"/></svg></span><span class="tl">${esc(l.go === 'bankgap' ? 'Bank vs app' : 'Money check')}<small>${esc(l.text.replace(/^(Money check|Bank vs app): /, ''))}</small></span><span class="badge ${l.serious ? 'red' : 'amber'}"${l.serious ? ` aria-label="${l.count}, serious"` : ''}>${l.count}</span></button>`;
 }
 
 /** The page: every check that found something, with its numbers and what to do; the ones that passed in one card. */

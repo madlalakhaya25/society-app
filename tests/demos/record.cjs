@@ -531,6 +531,21 @@ const ADMIN = {
     await d.scroll('.rec .plan'); await d.say('The app shows what they owe and where the money goes.', 3000);
     await d.scroll('.rec .btn'); await d.end('Link to this member files a payment to check. A different admin confirms it.');
   } },
+  // 2.56.0: Bank vs app, on a made-up statement worked out by the server's own code (fixture.cjs adminBankGap).
+  'a-bankgap': { title: 'Bank vs app: fix the gap', run: async (d) => {
+    await d.say('Tap Money, then Bank vs app.'); await d.tap('#botnav [data-nav="calls"]'); await d.tap('#app [data-go="bankgap"]');
+    await d.see('.bghead'); await d.say('At the top: what the bank has, what the app has, and the money still to explain.', 4200);
+    await d.scroll('.bgbar'); await d.say('The bar fills up as each group is explained.', 2600);
+    await d.scroll('[data-bggrp="waiting"]'); await d.say('Below, the difference is split into groups. Each one says what it is, with one button.', 4200);
+    await d.tap('[data-bggrp="certain"] > summary'); await d.scroll('[data-bggrp="certain"] [data-bgmain="tienow"]'); await d.say('Lines the app is sure about: tap Tie now. A tie is only a note. No money moves.', 4000);
+    await d.tap('[data-bggrp="certain"] [data-bgmain="tienow"]'); await d.wait(1200);
+    await d.tap('[data-bggrp="likely"] > summary'); await d.scroll('#bg-tieall'); await d.say('Likely ones: check each tick against the statement. Then tap Tie the ticked ones.', 4000);
+    await d.tap('#bg-tieall'); await d.pg.waitForSelector('#ask-ok'); await d.say('A different full admin approves them all in one tap.', 2800); await d.tap('#ask-ok'); await d.wait(900);
+    await d.tap('[data-bggrp="unrecorded"] > summary'); await d.scroll('[data-bggrp="unrecorded"] [data-bgrec]'); await d.say('Money a member paid that is not in the app: tap Record. A different admin confirms it.', 4200);
+    await d.tap('[data-bggrp="outBank"] > summary'); await d.scroll('[data-bggrp="outBank"] [data-go="fixmoney"]'); await d.say('Money out not in the ledger is booked in Fix the money.', 3000);
+    await d.tap('[data-bggrp="app"] > summary'); await d.scroll('[data-bgback]'); await d.say('Tied by the app, but wrong? Tap Put back. The app then leaves that line to you.', 4000);
+    await d.end('When every group is explained, the top turns green: Bank and app agree.');
+  } },
   'a-find': { title: 'Find a member, or add one', run: async (d) => {
     await d.say('Tap Find on the bottom bar.'); await d.tap('#botnav [data-nav="find"]');
     await d.say('Type a name, a BP number or a cellphone number.'); await d.type('#fq', 'Thandi'); await d.wait(900);

@@ -10,6 +10,7 @@ import { certsDue, certFilePaths, certFilesDeleted } from './checks.js';
 import { syncFlags } from './adminflags.js';
 import { maybeApplyHolds } from './adminmembers.js';
 import { nightMoneyCheck } from './nightcheck.js';
+import { nightAutoTie } from './adminbankgap.js';
 import { settleBoosts } from './boost.js';
 import { earlyNightly } from './early.js';
 
@@ -58,6 +59,8 @@ async function nightlyExtras(sid, society, now) {
   try { await settleBoosts(sid, now); } catch (e) { console.error('daily: help to finish', sid, e && e.message); }
   // 2.55.8: early help that is due goes back to money paid ahead (early.js), after help to finish has used what it could.
   try { await earlyNightly(sid, now); } catch (e) { console.error('daily: early help', sid, e && e.message); }
+  // 2.56.0: the certain bank line ties first (Bank vs app), so the money check counts them.
+  try { await nightAutoTie(sid); } catch (e) { console.error('daily: bank line ties', sid, e && e.message); }
   try { await nightMoneyCheck(sid, now); } catch (e) { console.error('daily: money check', sid, e && e.message); }
   // 2.26.0: the robot works out the fraud flags every night too, so a new one is counted on the day it appears ("This week").
   try { await syncFlags(sid, now); } catch (e) { console.error('daily: flags', sid, e && e.message); }
