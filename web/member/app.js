@@ -928,7 +928,7 @@ const waitTag = (p) => (waitDay(p) ? `<div class="r"><span class="tag">${esc(t('
 /** Why a death on this day cannot be reported for this person (the waiting period), in the member's language, or ''. */
 function waitWhy(p, dod) {
   const from = p ? waitStop(isMain(p) ? mainEntry(ME) : p, dod, waitOn(SOC)) : '';
-  if (from && isMain(p)) return t('{name} is supported from {date}. New members are supported {days} days after they join. A death before that date cannot be supported. If you have questions, WhatsApp an admin.', { name: nameCase(p.name), date: shortDay(from), days: WAIT_DAYS });
+  if (from && isMain(p) && !mainEntry(ME).kin) return t('{name} is supported from {date}. New members are supported {days} days after they join. A death before that date cannot be supported. If you have questions, WhatsApp an admin.', { name: nameCase(p.name), date: shortDay(from), days: WAIT_DAYS });
   return from ? t('{name} is supported from {date}. New people are supported {days} days after they are added to a family list. A death before that date cannot be supported. If you have questions, WhatsApp an admin.', { name: nameCase(p.name), date: shortDay(from), days: WAIT_DAYS }) : '';
 }
 

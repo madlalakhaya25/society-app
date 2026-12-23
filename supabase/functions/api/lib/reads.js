@@ -182,6 +182,9 @@ function hideForMember(p, data) {
     const extra = data.extra && typeof data.extra === 'object' ? { extra: Object.fromEntries(Object.entries(data.extra).map(([id, x]) => [id, { until: x && x.until, days: x && x.days }])) } : {};
     // 2.29.0: which admin sent a sign-in link or changed the cellphone number (resets) is for the admins only.
     const { resets, ...own } = data;
+    // A main member who died before the next of kin took over (kin.js): the new main member never gets the late member's number, ID
+    // ending or who did it here, only what their own dates need (waiting.js everListed).
+    if (Array.isArray(own.pastMain)) own.pastMain = own.pastMain.map((x) => ({ kin: { addedAt: (x && x.kin && x.kin.addedAt) || null, ...(x && x.kin && x.kin.firstList ? { firstList: true } : {}) } }));
     if (Array.isArray(own.creditLog)) own.creditLog = own.creditLog.map(memberCreditLine);
     // 2.55.8: early help: only what is kept now and what went back lately, never who marked it or why (earlyrules.memberEarly).
     if (own.early) own.early = memberEarly(own.early);

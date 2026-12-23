@@ -272,7 +272,7 @@ export async function fileDeathRequest(sid, bp, d, keyedBy, keyedByEmail = '') {
     // anything is uploaded; this is the same sentence, for an older page or an admin reporting for the member.
     // 2.21.0: a new main member (joined or came back on or after the start date) waits 30 days too, from that date.
     const waitDay = waiting.waitStop(person.id === 'main' ? waiting.mainEntry(member) : person, dod, waiting.waitOn(society));
-    if (waitDay && person.id === 'main') fail(`${person.name} is supported from ${fmtDay(waitDay)}. New members are supported ${waiting.WAIT_DAYS} days after they join. A death before that date cannot be supported. If you have questions, WhatsApp an admin.`);
+    if (waitDay && person.id === 'main' && !waiting.mainEntry(member).kin) fail(`${person.name} is supported from ${fmtDay(waitDay)}. New members are supported ${waiting.WAIT_DAYS} days after they join. A death before that date cannot be supported. If you have questions, WhatsApp an admin.`);
     if (waitDay) fail(`${person.name} is supported from ${fmtDay(waitDay)}. New people are supported ${waiting.WAIT_DAYS} days after they are added to a family list. A death before that date cannot be supported. If you have questions, WhatsApp an admin.`);
     const claimant = String(d.claimant || '').replace(/\s+/g, ' ').trim().slice(0, 80);
     if (claimant.length < 2) fail('Please enter your full name.');
@@ -289,7 +289,7 @@ export async function fileDeathRequest(sid, bp, d, keyedBy, keyedByEmail = '') {
     const certHash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', f.buf))).map((b) => b.toString(16).padStart(2, '0')).join('');
     const sameCert = (await db().collection(`societies/${sid}/requests`).where('certHash', '==', certHash).limit(20).get()).docs.map((x) => x.data());
     for (const x of sameCert) review.warn.push(`Same certificate file as ${x.no} (${x.bp}, ${x.person})`);
-    if (person.id !== 'main') { const recent = checks_.addedShortlyBefore(person.addedAt, dod); if (recent) review.warn.push(recent); }
+    if (person.id !== 'main' || person.tookOver) { const recent = checks_.addedShortlyBefore(person.addedAt, dod); if (recent) review.warn.push(recent); }
     const renamed = checks_.renamedShortlyBefore(person, dod); if (renamed) review.warn.push(renamed);
     const all = (await db().collection(`societies/${sid}/members`).limit(ledger.LEDGER_MAX).get()).docs.map((x) => x.data());
     review.warn.push(...checks_.listedElsewhere(person.name, bp, all));
@@ -302,6 +302,7 @@ export async function fileDeathRequest(sid, bp, d, keyedBy, keyedByEmail = '') {
     await db().runTransaction(async (tx) => {
       const m = (await tx.get(memberRef)).data();
       // 2.55.6: looked at again here, so two reports for one person at the same moment never both succeed.
+      if (person.id === 'main' && rules.mainAsPerson(m).name !== person.name) fail('The main member on this membership has changed. Please open the page again.');
       already(await heldByRequest(sid, person.id === 'main' ? rules.mainAsPerson(m) : (m.family || []).find((p) => p.id === person.id), (ref) => tx.get(ref)));
       const fam = (m.family || []).map((p) => (p.id === person.id ? { ...p, requestNo: no } : p));
       tx.update(memberRef, person.id === 'main' ? { mainRequestNo: no } : { family: fam });
