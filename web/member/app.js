@@ -924,8 +924,8 @@ $('b-fr').onclick = async () => {
 
 /* ---------- How-to videos (made from the made-up data of the screens check: tests/demos/record.cjs) ---------- */
 // [file, title, seconds, KB]: a unit test keeps them the same as the files (howvideos.test.mjs).
-const HOW = [['m-join', 'Join the society', 49, 495], ['m-signin', 'Sign in', 54, 510], ['m-pay', 'Pay and send proof', 74, 690], ['m-one', 'One contribution at a time', 39, 330], ['m-family', 'Add your family', 75, 644], ['m-report', 'Report a death', 82, 810],
-  ['m-hold', 'Your support is on hold: choose one', 50, 470], ['m-buddy', 'Ask someone you trust to help', 59, 550], ['m-boost', 'Help to finish', 78, 1011]];
+const HOW = [['m-join', 'Join the society', 49, 604], ['m-signin', 'Sign in', 54, 631], ['m-pay', 'Pay and send proof', 74, 858], ['m-one', 'One contribution at a time', 39, 438], ['m-family', 'Add your family', 75, 825], ['m-report', 'Report a death', 82, 988],
+  ['m-hold', 'Your support is on hold: choose one', 50, 615], ['m-buddy', 'Ask someone you trust to help', 59, 674], ['m-boost', 'Help to finish', 78, 1101]];
 /** Help to finish (2.55.4) is listed only while a super admin has it switched on (society.boost.on): nobody sees it before that. */
 const howShown = (soc) => HOW.filter(([f]) => f !== 'm-boost' || !!(soc && soc.boost && soc.boost.on === true));
 function paintHow() {
