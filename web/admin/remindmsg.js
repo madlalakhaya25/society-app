@@ -7,12 +7,12 @@ import { R, first, nameCase } from './format.js';
  * A reminder to one member. soc: the society. c: the contribution it is sent for. e: { n, bp, hold }. owes: every contribution they
  * still owe, oldest first (kept owing from closed ones too). With more than one, the message names each person, gives the total, and
  * says a payment pays the oldest first (so nobody pays "for the new death" and finds the old one still counted). On hold: support is
- * back 72 hours after everything late is paid, never "until" one contribution is paid.
+ * back the day after the 72 hours end, once everything late is paid (2.55.6: with the days named), never "until" one contribution is paid.
  */
 export function remindMsg(soc, c, e, owes) {
   const site = (soc.memberUrl || '').replace(/\/$/, '');
   const list = owes && owes.length ? owes : [c];
-  const hold = e.hold ? '\nYour family\'s support is on hold. It is back 72 hours after everything late is paid.' : '';
+  const hold = e.hold ? '\nYour family\'s support is on hold. It is back the day after the 72 hours end, once everything late is paid: paid on Monday, back on Friday.' : '';
   const pay = `Your payment reference: ${e.bp}\n${site ? `Pay here: ${site}/?go=pay` : 'Pay on the member page'}`;
   if (list.length === 1) return `Sawubona ${first(e.n)}. A reminder from ${soc.name || 'the society'}: the ${R(c.amount)} bereavement contribution for the late ${nameCase(c.person)} (${c.id}) is due.${hold}\n\n${pay}\n\nTip: you can pay ahead for up to 6 contributions in the app, and they are paid for you automatically.\n\nThank you!`;
   const total = list.reduce((t, x) => t + Number(x.amount || 0), 0), old = list[0];

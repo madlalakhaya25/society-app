@@ -697,7 +697,7 @@ function waitKv(x) {
 }
 /** The red "Names do not match" label (2.18.0; 2.32.0: was "Name hold") beside a held request's title, on To do and in Phone the family. */
 const HOLD_PILL = ' <span class="pill">Names do not match</span>';
-/** The red "Support was on hold" label (2.23.0; 2.32.0: was "Hold clash"): on hold on the date of death or less than 72 hours before it ended. */
+/** The red "Support was on hold" label (2.23.0; 2.32.0: was "Hold clash"): on hold on the date of death, or the hold ended less than 72 hours before it. */
 const CLASH_PILL = ' <span class="pill">Support was on hold</span>';
 /** The member's holds when the death was reported (2.23.0, kept on the request), compact, under the checks. */
 const holdsHtml = (x) => (Array.isArray(x.holds) && x.holds.length ? `<div class="holdsbox"><p class="muted"><b>Support holds</b> (the end is when the payment reached the app; a death up to 72 hours later is still stopped)</p>${holdsList(x.holds, esc)}</div>` : '');
@@ -748,7 +748,7 @@ export function reqCard(x, i) {
       ${statusChoices(x).includes('rejected') ? `<div id="rjb${i}" hidden><label for="rj${i}">Why it is not approved (only admins see this)</label><input id="rj${i}" maxlength="200"><p class="muted">The family reads "Not approved. An admin will contact you to explain." It then goes to Phone the family, and the death can be reported again.</p></div>` : ''}
       ${x.nameHold ? '<p class="msg err lock lockln">Locked: Approved is not possible while the names do not match.</p>' : ''}
       ${x.waitBlock && st !== 'approved' ? '<p class="msg err lock lockln">Locked: Approved is not possible. The death is in the waiting period.</p>' : ''}
-      ${x.holdClash && st !== 'approved' ? '<p class="msg err lock lockln">Support was on hold: Approved is refused while support was on hold on the date of death or less than 72 hours before it ended. The app checks again when you save.</p>' : ''}
+      ${x.holdClash && st !== 'approved' ? '<p class="msg err lock lockln">Support was on hold on the date of death, or the hold ended less than 72 hours before the death. Approved is refused. The app checks again when you save.</p>' : ''}
       ${(x.parts || []).length ? '<p class="muted lockln">Part of the money was already paid, so this stays Approved until the final part. To stop further payments, use Stop further payments below.</p>' : x.callId && st === 'approved' ? `<p class="muted lockln">Members are paying ${esc(x.callId)}, so this stays Approved. If something is wrong, do not pay the family yet and speak to the owner.</p>` : ''}
       ${st === 'pending' && x.firstApproval && !x.nameHold ? `<div class="card infocard"><p><b>First approval by ${esc(x.firstApproval.by)}</b>${x.firstApproval.at ? ', ' + esc(fmtWhen(x.firstApproval.at)) : ''}: ${esc(x.firstApproval.reason)}</p>
         <ul class="checks bad il">${(x.firstApproval.warns || []).map((c) => `<li class="no">${esc(c)}</li>`).join('')}</ul>
@@ -762,7 +762,7 @@ export function reqCard(x, i) {
         <label for="cno${i}">Death certificate number</label><input id="cno${i}" autocomplete="off" maxlength="24" value="${esc(fill.cno)}">
         <label class="check"><input type="checkbox" id="sc${i}"><span>I checked with the member (needed if a note about the age or the ID number shows)</span></label>
         <label for="rs${i}">Why approve with the warnings above (needed if any show; then a second full admin approves too)</label><input id="rs${i}" maxlength="200">
-        <p class="muted">Never approved: support on hold on the date of death or less than 72 hours before the hold ended, a death before the person was listed, in the waiting period or before the group went live, or the joining fee not paid.</p>` : ''}
+        <p class="muted">Never approved: support on hold on the date of death, a hold that ended less than 72 hours before the death, a death before the person was listed, in the waiting period or before the group went live, or the joining fee not paid.</p>` : ''}
       ${st === 'approved' ? (waitsInLine(x) ? lineBox(x) : payoutPanel(x, i)) + `<button class="btn alt" type="button" data-notice="${i}">Make a death notice picture</button>` : ''}
     </div>
     <label for="nt${i}">Note (optional)</label><input id="nt${i}">

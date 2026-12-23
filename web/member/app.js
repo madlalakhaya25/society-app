@@ -500,7 +500,7 @@ function drawHoldPick(c, tab = '') {
       : c.state === 'help' ? t('Thank you for telling us. An admin will contact you privately.')
         : c.state === 'leave' ? t('You asked to leave. An admin can confirm it from {date}. Until then you can change your mind.', { date: day(c.confirmFrom) }) : '';
   if (said && !tab) {
-    box.innerHTML = `<div class="pick said" role="status"><p class="pk-said">${esc(said)}</p>${c.state === 'stay' ? `<p>${esc(t('Your support stays on hold until everything late is paid. It returns 72 hours after that.'))}</p>` : ''}
+    box.innerHTML = `<div class="pick said" role="status"><p class="pk-said">${esc(said)}</p>${c.state === 'stay' ? `<p>${esc(t('Your support stays on hold until everything late is paid. Support is back the day after the 72 hours end: paid on Monday, back on Friday.'))}</p>` : ''}
       <button class="btn btn2" type="button" id="pk-other">${esc(c.state === 'leave' ? t('I want to stay') : c.state === 'passed' ? t('I need help') : t('Choose something else'))}</button><p class="msg err hide" id="pk-err" role="alert"></p></div>`;
     askBuddy(c);
     $('pk-other').onclick = () => (c.state === 'leave' ? choosePick({ choice: 'undo' }) : drawHoldPick(c, c.state === 'stay' || c.state === 'passed' ? 'help' : 'stay'));
@@ -509,7 +509,7 @@ function drawHoldPick(c, tab = '') {
   const on = tab || 'stay', tabs = [['stay', t('I am staying')], ['help', t('I need help')], ['leave', t('I want to leave')]];
   const soon = new Date(Date.parse(c.today + 'T12:00:00Z') + 7 * 864e5).toISOString().slice(0, 10);
   const panel = on === 'stay' ? (c.mayStay ? `<p>${esc(t('I will pay the R{amount} that is late by this day:', R))}</p><input type="date" id="pk-date" aria-label="${esc(t('The day I will pay'))}" min="${esc(c.today)}" max="${esc(c.last)}" value="${esc(soon)}">
-      <p>${esc(t('You can pay R75 at a time. Your support stays on hold until everything late is paid. It returns 72 hours after that.'))}</p><button class="btn" type="button" id="pk-go">${esc(t('Promise this day'))}</button>`
+      <p>${esc(t('You can pay R75 at a time. Your support stays on hold until everything late is paid. Support is back the day after the 72 hours end: paid on Monday, back on Friday.'))}</p><button class="btn" type="button" id="pk-go">${esc(t('Promise this day'))}</button>`
     : `<p>${esc(t('Please choose “I need help”. An admin will agree on a new date with you.'))}</p>`)
     : on === 'help' ? `<p>${esc(t('Money is tight, or there has been a death in the family. An admin will contact you privately, and can agree on a later day with you.'))}</p><button class="btn" type="button" id="pk-go">${esc(t('Ask an admin'))}</button>`
       : `<p>${esc(t('Your family will no longer be supported. Contributions you paid went to families and are not given back. Money you paid ahead is given back.'))}</p><p>${esc(t('You have 7 days to change your mind. If you come back, you pay what you missed and wait 30 days.'))}</p><button class="btn btn2" type="button" id="pk-go">${esc(t('Ask to leave'))}</button>`;

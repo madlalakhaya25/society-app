@@ -367,7 +367,6 @@ export default {
   "When does support start?": "Usizo luqala nini?",
   "30 days after you join, once an admin has confirmed your joining fee. People on your family list are supported 30 days after they are added. Your own baby, added within 60 days of birth with the birth certificate, does not wait.": "Ngemuva kwezinsuku ezingama-30 ujoyinile, uma umphathi eseqinisekise imali yakho yokujoyina. Abantu abasohlwini lomndeni wakho basekelwa ngemuva kwezinsuku ezingama-30 bengeziwe. Ingane yakho, engezwe zingakapheli izinsuku ezingama-60 izelwe kanye nesitifiketi sokuzalwa, ayilindi.",
   "What if I miss a contribution?": "Kuthiwani uma ngiphutha ukunikela?",
-  "Your family's support is on hold until it is paid, and for a 72-hour gap after the payment reaches us. You get a reminder first.": "Usizo lomndeni wakho luma kuze kukhokhwe, nangamahora angu-72 ngemuva kokuba inkokhelo ifike kithi. Uthola isikhumbuzo kuqala.",
   "Can I pay ahead?": "Ngingakhokha kusenesikhathi?",
   "Yes. Money paid ahead pays your next contributions by itself.": "Yebo. Imali ekhokhwe kusenesikhathi ikhokha iminikelo yakho elandelayo ngokwayo.",
   "Pay the joining fee once.": "Khokha imali yokujoyina kanye.",
@@ -683,7 +682,6 @@ export default {
   "Your date has passed. You still owe R{amount}. Please pay, or talk to us.": "Usuku lwakho seluphelile. Usakweleta u-R{amount}. Sicela ukhokhe, noma ukhulume nathi.",
   "Thank you for telling us. An admin will contact you privately.": "Siyabonga ngokusitshela. Umphathi uzoxhumana nawe ngasese.",
   "You asked to leave. An admin can confirm it from {date}. Until then you can change your mind.": "Ucele ukuhamba. Umphathi angakuqinisekisa kusukela ngo-{date}. Kuze kube yileso sikhathi ungashintsha umqondo.",
-  "Your support stays on hold until everything late is paid. It returns 72 hours after that.": "Usizo lwakho lumiswa kuze kukhokhwe konke okuphuzile. Luyabuya emva kwamahora angu-72 kusukela lapho.",
   "I want to stay": "Ngifuna ukuhlala",
   "I need help": "Ngidinga usizo",
   "Choose something else": "Khetha okunye",
@@ -691,7 +689,6 @@ export default {
   "I want to leave": "Ngifuna ukuhamba",
   "I will pay the R{amount} that is late by this day:": "Ngizokhokha u-R{amount} ophuzile ngalolu suku:",
   "The day I will pay": "Usuku engizokhokha ngalo",
-  "You can pay R75 at a time. Your support stays on hold until everything late is paid. It returns 72 hours after that.": "Ungakhokha u-R75 ngesikhathi. Usizo lwakho lumiswa kuze kukhokhwe konke okuphuzile. Luyabuya emva kwamahora angu-72 kusukela lapho.",
   "Promise this day": "Thembisa lolu suku",
   "Please choose “I need help”. An admin will agree on a new date with you.": "Sicela ukhethe “Ngidinga usizo”. Umphathi uzovumelana nawe ngosuku olusha.",
   "Money is tight, or there has been a death in the family. An admin will contact you privately, and can agree on a later day with you.": "Imali inzima, noma kukhona oshonile emndenini. Umphathi uzoxhumana nawe ngasese, futhi angavumelana nawe ngosuku lwakamuva.",
@@ -767,4 +764,8 @@ export default {
   // 2.55.6: Check a request with its number, while it waits its turn and while members are paying
   "Approved. Members pay one contribution at a time, so this one waits its turn. An admin will phone you when the money is sent.": "Kuvunyiwe. Amalungu akhokha umnikelo owodwa ngesikhathi, ngakho lesi sicelo silinde ithuba laso. Umphathi uzokushayela uma imali isithunyelwe.",
   "Approved. Members are paying now. An admin will phone you when the money is sent.": "Kuvunyiwe. Amalungu ayakhokha manje. Umphathi uzokushayela uma imali isithunyelwe.",
+  // 2.55.6: the day support is back after the 72 hours
+  "Your support stays on hold until everything late is paid. Support is back the day after the 72 hours end: paid on Monday, back on Friday.": "Usizo lwakho lumiswa kuze kukhokhwe konke okuphuzile. Usizo lubuya ngosuku olulandelayo ngemuva kokuphela kwamahora angu-72: ukhokhe ngoMsombuluko, lubuya ngoLwesihlanu.",
+  "You can pay R75 at a time. Your support stays on hold until everything late is paid. Support is back the day after the 72 hours end: paid on Monday, back on Friday.": "Ungakhokha u-R75 ngesikhathi. Usizo lwakho lumiswa kuze kukhokhwe konke okuphuzile. Usizo lubuya ngosuku olulandelayo ngemuva kokuphela kwamahora angu-72: ukhokhe ngoMsombuluko, lubuya ngoLwesihlanu.",
+  "Your family's support is on hold until it is paid, and for 72 hours after the payment reaches us. Support is back the day after the 72 hours end: paid on Monday, back on Friday. You get a reminder first.": "Usizo lomndeni wakho luma kuze kukhokhwe, nangamahora angu-72 ngemuva kokuba inkokhelo ifike kithi. Usizo lubuya ngosuku olulandelayo ngemuva kokuphela kwamahora angu-72: ukhokhe ngoMsombuluko, lubuya ngoLwesihlanu. Uthola isikhumbuzo kuqala.",
 };

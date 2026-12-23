@@ -1409,7 +1409,7 @@ function holdStops(member, dod, now = Date.now()) {
   for (const p of (member && Array.isArray(member.holds) ? member.holds : [])) {
     const w = holdWindow(p);
     if (!w || String(dod) < w.from || String(dod) > w.to) continue;
-    out.push(`SUPPORT WAS ON HOLD on the date of death or less than ${HOLD_GAP_HOURS} hours before it ended (${holdIds(p).join(', ') || 'unpaid contribution'}: on hold ${saShort(whenMs(p.since), false, year)} to ${saShort(whenMs(p.until), true, year)})`);
+    out.push(`SUPPORT WAS ON HOLD on the date of death, or the hold ended less than ${HOLD_GAP_HOURS} hours before the death (${holdIds(p).join(', ') || 'unpaid contribution'}: on hold ${saShort(whenMs(p.since), false, year)} to ${saShort(whenMs(p.until), true, year)})`);
   }
   return out;
 }

@@ -367,7 +367,6 @@ export default {
   "When does support start?": "Inkxaso iqala nini?",
   "30 days after you join, once an admin has confirmed your joining fee. People on your family list are supported 30 days after they are added. Your own baby, added within 60 days of birth with the birth certificate, does not wait.": "Emva kweentsuku ezingama-30 ujoyinile, xa umlawuli eqinisekisile imali yakho yokujoyina. Abantu abakuluhlu losapho lwakho baxhaswa emva kweentsuku ezingama-30 bongeziwe. Usana lwakho, olongezwe phambi kokuba kudlule iintsuku ezingama-60 luzelwe kunye nesatifikethi sokuzalwa, alulindi.",
   "What if I miss a contribution?": "Kuthekani ukuba andinikelanga?",
-  "Your family's support is on hold until it is paid, and for a 72-hour gap after the payment reaches us. You get a reminder first.": "Uncedo losapho lwakho luyimiswa kude kuhlawulwe, nangeeyure ezingama-72 emva kokuba intlawulo ifike kuthi. Uza kufumana isikhumbuzo kuqala.",
   "Can I pay ahead?": "Ndingahlawula kwangaphambili?",
   "Yes. Money paid ahead pays your next contributions by itself.": "Ewe. Imali ehlawulwe kwangaphambili ihlawula iminikelo yakho elandelayo ngokwayo.",
   "Pay the joining fee once.": "Hlawula imali yokujoyina kube kanye.",
@@ -683,7 +682,6 @@ export default {
   "Your date has passed. You still owe R{amount}. Please pay, or talk to us.": "Umhla wakho udlulile. Usanetyala le-R{amount}. Nceda uhlawule, okanye uthethe nathi.",
   "Thank you for telling us. An admin will contact you privately.": "Enkosi ngokusixelela. Umlawuli uza kuqhagamshelana nawe ngasese.",
   "You asked to leave. An admin can confirm it from {date}. Until then you can change your mind.": "Ucele ukuhamba. Umlawuli unokukuqinisekisa ukusuka ngomhla we-{date}. Kude kube lelo xesha ungatshintsha ingqondo.",
-  "Your support stays on hold until everything late is paid. It returns 72 hours after that.": "Inkxaso yakho ihlala imisiwe de kuhlawulwe yonke into eselibele. Ibuya emva kweeyure ezingama-72 emva koko.",
   "I want to stay": "Ndifuna ukuhlala",
   "I need help": "Ndifuna uncedo",
   "Choose something else": "Khetha enye into",
@@ -691,7 +689,6 @@ export default {
   "I want to leave": "Ndifuna ukuhamba",
   "I will pay the R{amount} that is late by this day:": "Ndiza kuhlawula i-R{amount} elibeleyo ngalo mhla:",
   "The day I will pay": "Umhla endiza kuhlawula ngawo",
-  "You can pay R75 at a time. Your support stays on hold until everything late is paid. It returns 72 hours after that.": "Unokuhlawula i-R75 ngexesha elinye. Inkxaso yakho ihlala imisiwe de kuhlawulwe yonke into eselibele. Ibuya emva kweeyure ezingama-72 emva koko.",
   "Promise this day": "Thembisa lo mhla",
   "Please choose “I need help”. An admin will agree on a new date with you.": "Nceda ukhethe “Ndifuna uncedo”. Umlawuli uza kuvumelana nawe ngomhla omtsha.",
   "Money is tight, or there has been a death in the family. An admin will contact you privately, and can agree on a later day with you.": "Imali inqabile, okanye kusweleke umntu osapho. Umlawuli uza kuqhagamshelana nawe ngasese, kwaye angavumelana nawe ngomhla wamva.",
@@ -767,4 +764,8 @@ export default {
   // 2.55.6: Check a request with its number, while it waits its turn and while members are paying
   "Approved. Members pay one contribution at a time, so this one waits its turn. An admin will phone you when the money is sent.": "Kuvunyiwe. Amalungu ahlawula igalelo elinye ngexesha, ngoko esi sicelo silinde ithuba laso. Umlawuli uza kukufowunela xa imali ithunyelwe.",
   "Approved. Members are paying now. An admin will phone you when the money is sent.": "Kuvunyiwe. Amalungu ayahlawula ngoku. Umlawuli uza kukufowunela xa imali ithunyelwe.",
+  // 2.55.6: the day support is back after the 72 hours
+  "Your support stays on hold until everything late is paid. Support is back the day after the 72 hours end: paid on Monday, back on Friday.": "Inkxaso yakho ihlala imisiwe de kuhlawulwe yonke into eselibele. Inkxaso ibuya ngosuku olulandelayo emva kokuphela kweeyure ezingama-72: uhlawule ngoMvulo, ibuya ngoLwesihlanu.",
+  "You can pay R75 at a time. Your support stays on hold until everything late is paid. Support is back the day after the 72 hours end: paid on Monday, back on Friday.": "Unokuhlawula i-R75 ngexesha elinye. Inkxaso yakho ihlala imisiwe de kuhlawulwe yonke into eselibele. Inkxaso ibuya ngosuku olulandelayo emva kokuphela kweeyure ezingama-72: uhlawule ngoMvulo, ibuya ngoLwesihlanu.",
+  "Your family's support is on hold until it is paid, and for 72 hours after the payment reaches us. Support is back the day after the 72 hours end: paid on Monday, back on Friday. You get a reminder first.": "Uncedo losapho lwakho luyimiswa kude kuhlawulwe, nangeeyure ezingama-72 emva kokuba intlawulo ifike kuthi. Inkxaso ibuya ngosuku olulandelayo emva kokuphela kweeyure ezingama-72: uhlawule ngoMvulo, ibuya ngoLwesihlanu. Uza kufumana isikhumbuzo kuqala.",
 };
