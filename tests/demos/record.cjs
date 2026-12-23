@@ -672,10 +672,14 @@ const ADMIN = {
     await d.say('Tap Money, then Bank vs app.'); await d.tap('#botnav [data-nav="calls"]'); await d.tap('#app [data-go="bankgap"]');
     await d.see('.bghead'); await d.say('At the top: what the bank has, what the app has, and the money still to explain.', 4200);
     await d.scroll('.bgbar'); await d.say('The bar fills up as each group is explained.', 2600);
+    await d.see('label[for="bg-f"]'); await d.say('The statement can be the PDF, or the CSV file from the Capitec app.', 3400); // 2.59.0
     await d.scroll('[data-bggrp="waiting"]'); await d.say('Below, the difference is split into groups. Each one says what it is, with one button.', 4200);
     await d.tap('[data-bggrp="certain"] > summary'); await d.scroll('[data-bggrp="certain"] [data-bgmain="tienow"]'); await d.say('Lines the app is sure about: tap Tie now. A tie is only a note. No money moves.', 4000);
     await d.tap('[data-bggrp="certain"] [data-bgmain="tienow"]'); await d.wait(1200);
-    await d.tap('[data-bggrp="likely"] > summary'); await d.scroll('#bg-tieall'); await d.say('Likely ones: check each tick against the statement. Then tap Tie the ticked ones.', 4000);
+    // 2.59.0 (R3): where the likely ties come from.
+    await d.tap('[data-bggrp="likely"] > summary'); await d.scroll('[data-bgforget]');
+    await d.say('Likely ties can come from a member\'s cellphone number, a payer the app learned from your ties, or Claude. Wrong payer? Forget it.', 5200);
+    await d.scroll('#bg-tieall'); await d.say('Check each tick against the statement. Then tap Tie the ticked ones.', 3600);
     await d.tap('#bg-tieall'); await d.pg.waitForSelector('#ask-ok'); await d.say('A different full admin approves them all in one tap.', 2800); await d.tap('#ask-ok'); await d.wait(900);
     await d.tap('[data-bggrp="unrecorded"] > summary'); await d.scroll('[data-bggrp="unrecorded"] [data-bgrec]'); await d.say('Money a member paid that is not in the app: tap Record. A different admin confirms it.', 4200);
     // 2.58.0 (R2): the fixes inside the groups.
