@@ -75,7 +75,7 @@ function paint() {
     ev.stopPropagation();
     const p = P(b, 'unlink'), bp = b.dataset.bp;
     twoStep(b, async () => {
-      const why = await askText(`Take ${bp} off ${p.id}?`, { label: 'Why (kept with the payer)', ok: 'Take off', danger: true });
+      const why = await askText(`Take ${bp} off ${p.id}?`, { label: 'Why (kept with the payer)', reasons: 'unlink', ok: 'Take off', danger: true });
       if (!why) return;
       run('adminPayerSave', { op: 'unlink', id: p.id, bp, reason: why }, 'Saving…').then(() => { toast('Taken off'); payersView(); }, (e) => toast(e.message, 'err'));
     });

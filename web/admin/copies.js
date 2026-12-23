@@ -92,7 +92,7 @@ export async function copiesGo() {
 
 /** "Not a copy": the suggestion is dismissed without undoing the payment (why, if the admin likes; kept in the log). */
 export async function copyDismiss(no) {
-  const note = await askText(`${no} is not a copy?`, { label: 'Why (if you like)', ok: 'Not a copy: dismiss', required: false });
+  const note = await askText(`${no} is not a copy?`, { label: 'Why (if you like)', reasons: 'notCopy', ok: 'Not a copy: dismiss', required: false });
   if (note == null) return;
   run('adminRobotUndoDismiss', { no, note }, 'Saving…').then(() => { toast(`${no}: suggestion dismissed. Nothing was undone.`); return again(); }, (e) => toast(e.message, 'err'));
 }

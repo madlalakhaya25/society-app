@@ -16,6 +16,7 @@ import { S, $, full, sp } from './state.js';
 import { run, toast, loadExtras, callRemindMsg, empty, twoStep } from './shell.js';
 import { remindQueue } from './members.js';
 import { askText } from './todoitems.js';
+import { reasonHtml } from './reasons.js';
 import { renderTodo } from './todo.js';
 import { payerItemCard, tidyCard, remindLine, extraCard, flagLine, flagSaidRead } from './flags.js';
 import { db, collection, query, where, getDocs } from './backend.js';
@@ -54,7 +55,7 @@ export function moreWire(box, tab) {
     const a = m.extra[Number(b.dataset.xtra)]; if (!a) return;
     const give = b.dataset.d === 'give';
     // 2.34.0: one tap to give it (any full admin); refusing asks why, as before.
-    const note = give ? '' : await askText(`Refuse extra time for ${a.bp}?`, { label: 'Why? (kept in the activity log)', ok: 'Refuse', required: false });
+    const note = give ? '' : await askText(`Refuse extra time for ${a.bp}?`, { label: 'Why? (kept in the activity log)', reasons: 'notExtra', ok: 'Refuse', required: false });
     if (note === null) return;
     run('adminExtraTime', { op: give ? 'give' : 'refuse', id: a.id, note }, 'Saving…').then(() => { toast(give ? `Extra time given: no hold for ${a.callId} until ${fmtWhen(a.until)}.` : 'Saved.'); again(); }, (e) => toast(e.message, 'err'));
   }; });
@@ -68,7 +69,7 @@ export function moreWire(box, tab) {
   box.querySelectorAll('[data-pnot]').forEach((b) => { b.onclick = async () => {
     const [i, j] = b.dataset.pnot.split(':'), it = item(i), r = it && (it.bps || [])[Number(j)];
     if (!r || !(r.keys || []).length) return;
-    const note = await askText(`${it.label} does not pay for ${r.bp}?`, { label: 'Why? (optional)', ok: 'Not this member', required: false });
+    const note = await askText(`${it.label} does not pay for ${r.bp}?`, { label: 'Why? (optional)', reasons: 'notPayer', ok: 'Not this member', required: false });
     if (note === null) return;
     run('adminPayerDecide', { keys: r.keys, decision: 'reject', note }, 'Saving…').then(() => { toast('Saved: it will not be suggested again.'); again(); }, (e) => toast(e.message, 'err'));
   }; });
@@ -102,7 +103,7 @@ export async function memberMore(bp, m, box) {
         : owe.length && !m.onHold ? `<p class="muted">Give extra days to pay one open contribution, before its due time, once per contribution. At most ${set.maxDays} ${set.maxDays === 1 ? 'day' : 'days'}. It is given at once and kept in the activity log with your reason. No hold for it until the new time; after that the normal hold applies.</p>
           <label for="xt-c">Contribution</label><select id="xt-c">${owe.map((c) => `<option value="${esc(c.id)}">${esc(c.id)} · due ${esc(fmtWhen(c.due))}</option>`).join('')}</select>
           <label for="xt-d">Extra days</label><select id="xt-d">${Array.from({ length: set.maxDays }, (_, i) => `<option value="${i + 1}">${i + 1}</option>`).join('')}</select>
-          <label for="xt-r">Why</label><input id="xt-r" maxlength="160" autocomplete="off" placeholder="e.g. Paid on Friday when she gets paid"><button class="btn" type="button" id="xt-go">Give extra time</button>`
+          ${reasonHtml('xt-r', 'extra', { attrs: 'maxlength="160" placeholder="e.g. Paid on Friday when she gets paid"' })}<button class="btn" type="button" id="xt-go">Give extra time</button>`
           : `<p class="muted">${m.onHold ? 'On hold: extra time is only before the due time.' : 'Nothing open to pay.'}</p>`}
     </details>`;
   const go = $('xt-go');

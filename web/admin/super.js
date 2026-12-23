@@ -10,6 +10,7 @@ import { $, S } from './state.js';
 import { run, toast, twoStep, view, backMore, sentToSecond } from './shell.js';
 import { waitOn, waitFor, dayOf, ASKED_HOW, WAIT_DAYS, NEWBORN_DAYS, MAX_NEW } from './waiting.js';
 import { fileForUpload, askSure, askUndo, askText, undoneWhere } from './todoitems.js';
+import { reasonHtml, reasonEl } from './reasons.js';
 import { extraTimeHtml, extraTimeWire } from './payers.js';
 
 /** The "Super admin" fold on the member page. */
@@ -22,7 +23,7 @@ export function superHtml(m, pays) {
     ${askedHtml(m)}
     ${list.length ? `<h3 class="ch">Fix a payment</h3>
     <label for="su-p">Payment</label><select id="su-p">${opts}</select>
-    <label for="su-r">Why (kept in the log)</label><input id="su-r" autocomplete="off" placeholder="e.g. The bank statement shows 30 Nov">
+    ${reasonHtml('su-r', 'superFix', { label: 'Why (kept in the log)', attrs: 'placeholder="e.g. The bank statement shows 30 Nov"' })}
     <label for="su-d">Paid date</label><input id="su-d" type="date"><button class="btn alt" type="button" id="su-date">Save the paid date</button>
     <label for="su-f">Proof (photo or PDF)</label><input id="su-f" type="file" accept="image/*,application/pdf"><button class="btn alt" type="button" id="su-proof">Add or replace the proof</button>
     <label for="su-to">Move its bank statement line to payment</label><input id="su-to" autocomplete="off" placeholder="e.g. P-0123"><button class="btn alt" type="button" id="su-move">Move the bank line</button>
@@ -30,7 +31,7 @@ export function superHtml(m, pays) {
     <button class="btn bad" type="button" id="su-undo">Undo this confirmed payment</button>
     <p class="muted">If it paid a closed contribution, or the amount is wrong, re-open it for correction instead. You then set the right amount in To do, and the admin who approved this confirms it.</p>
     <button class="btn alt" type="button" id="su-reopen-closed">Undo &amp; re-open for correction</button>
-    <p class="muted">Restore: only for a payment undone by mistake as the same money as another. The bank line or the slip must show both amounts. If the app cannot see that, tick the box and write the slip's amount in Why.</p>
+    <p class="muted">Restore: only for a payment undone by mistake as the same money as another. The bank line or the slip must show both amounts. If the app cannot see that, tick the box, choose Other under Why and write the slip's amount there.</p>
     <label class="check"><input type="checkbox" id="su-full"><span>The slip shows the full amount</span></label>
     <button class="btn alt" type="button" id="su-restore">Restore: undone by mistake</button>` : '<p class="muted">No payments to fix.</p>'}
   </details>`;
@@ -96,7 +97,7 @@ export function superWire(bp, pays, again, m = null) {
   if (!$('su-p')) return;
   const sel = () => pays.find((p) => p.no === $('su-p').value) || {};
   const why = () => $('su-r').value.trim();
-  const need = () => { if (why().length >= 3) return true; toast('Say why (it is kept in the log).'); $('su-r').focus(); return false; };
+  const need = () => { if (why().length >= 3) return true; toast('Say why (it is kept in the log).'); reasonEl('su-r').focus(); return false; };
   const done = (msg) => (r) => { if (!sentToSecond(r)) toast(msg); again(); };
   const paint = () => { const p = sel(); $('su-d').value = p.paidOn || ''; $('su-reopen').disabled = !['rejected', 'undone'].includes(p.status) || !!p.undonePair; $('su-undo').disabled = p.status !== 'confirmed'; $('su-reopen-closed').disabled = p.status !== 'confirmed';
     const can = p.status === 'undone' && !!p.undonePair && !p.restored; $('su-restore').disabled = !can; $('su-full').disabled = !can; };
@@ -153,6 +154,7 @@ export function superWire(bp, pays, again, m = null) {
     const reason = await askText(`Undo and re-open ${no}?`, {
       label: `${R(d.amount)} is removed from the money record. ${closed} is owed again (credit becomes ${R(d.credit || 0)}). Earlier amounts used: ${prior || 'none'}. It will return to Payments to check so the amount can be corrected from the slip; you correct it, and the admin who approves this confirms it. Why? (kept in the log)`,
       value: why(),
+      reasons: 'superFix',
       ok: 'Send for approval',
       danger: true,
     });
@@ -164,7 +166,7 @@ export function superWire(bp, pays, again, m = null) {
     if (!need()) return;
     const no = sel().no, args = { no, reason: why(), slipShowsAll: $('su-full').checked };
     let r; try { r = await run('adminRestorePayment', { ...args, dryRun: true }, 'Checking…'); } catch (e) { return toast(e.message, 'err'); }
-    if (r.dry.proof.error) { toast(r.dry.proof.error, 'err'); return (r.dry.proof.needsTick && !args.slipShowsAll ? $('su-full') : $('su-r')).focus(); }
+    if (r.dry.proof.error) { toast(r.dry.proof.error, 'err'); return (r.dry.proof.needsTick && !args.slipShowsAll ? $('su-full') : reasonEl('su-r')).focus(); }
     if (!(await askRestore(r.dry))) return;
     run('adminRestorePayment', args, 'Sending…').then((res) => { if (!sentToSecond(res)) toast(`${no} restored`, 'ok'); again(); }, (e) => toast(e.message, 'err'));
   };

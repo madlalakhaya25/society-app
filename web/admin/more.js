@@ -103,7 +103,7 @@ export async function ledgerView(shown = LEDGER_PAGE, mode) {
     .then((x) => { toast(`${x.no} saved. A different admin confirms it.`); again(); }, (e) => toast(e.message, 'err'));
   $('app').querySelectorAll('[data-oc]').forEach((b) => { b.onclick = () => twoStep(b, () => run('adminOtherDecide', { no: b.dataset.oc, decision: 'confirmed' }, 'Saving…').then(() => { toast('Confirmed. It is in the ledger.'); again(); }, (e) => toast(e.message, 'err'))); });
   $('app').querySelectorAll('[data-or]').forEach((b) => { b.onclick = async () => {
-    const note = await askText('Not accepted', { label: 'Why? (the admin who recorded it sees this)', ok: 'Not accepted', danger: true }); if (!note) return;
+    const note = await askText('Not accepted', { label: 'Why? (the admin who recorded it sees this)', reasons: 'notOther', ok: 'Not accepted', danger: true }); if (!note) return;
     run('adminOtherDecide', { no: b.dataset.or, decision: 'rejected', note }, 'Saving…').then(() => { toast('Not accepted'); again(); }, (e) => toast(e.message, 'err'));
   }; });
   if ($('lg-more')) $('lg-more').onclick = () => ledgerView(shown + LEDGER_PAGE, 'entries');

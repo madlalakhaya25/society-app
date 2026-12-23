@@ -14,6 +14,7 @@ import { recountText } from './robotread.js';
 import { WHAT_TO_DO } from './nightcheck.js';
 import { runCheckBtn } from './usedline.js';
 import { askText } from './todoitems.js';
+import { reasonHtml, reasonEl } from './reasons.js';
 import { casesHtml, affected, affectedHtml } from './casetext.js';
 import { TOOLS, DROP, PLACEHOLDER, ABOUT, CHECK_ROW, checkText, hintRows, problemRows, toFix, fineCount } from './fixtext.js';
 
@@ -90,21 +91,21 @@ function result(id, r) {
   const out = $(`fmr-${id}`); if (!out) return;
   const x = checkText(id, r);
   const list = (items) => casesHtml(items, (it) => (it.id && DROP[id] ? `<button class="mini alt" type="button" data-fmdrop="${esc(it.id)}">Drop ${esc(it.id)}</button>` : ''));
-  const send = x.ready && !x.waiting ? `<label for="fmw-${id}">Why (kept in the log)</label><input id="fmw-${id}" placeholder="${esc(PLACEHOLDER[id] || '')}" autocomplete="off">
+  const send = x.ready && !x.waiting ? `${reasonHtml(`fmw-${id}`, id, { label: 'Why (kept in the log)', attrs: `placeholder="${esc(PLACEHOLDER[id] || '')}"` })}
     <button class="btn" type="button" id="fms-${id}">Send for approval (${x.ready})</button><p class="muted">Nothing changes until a different full admin approves it, in To do, Needs your approval.</p>` : '';
   out.innerHTML = `<div class="fmres"><p><b>${esc(x.head)}</b></p>${x.ok.length ? list(x.ok) : ''}${x.later ? `<p class="muted">${esc(x.later)}</p>` : ''}
     ${x.parts.map((p) => `<h3>${esc(p.title)} (${p.items.length})</h3>${list(p.items)}`).join('')}
     ${id === 'moneyOut' ? hintsHtml(r.hints) : ''}
     ${x.waiting ? `<p class="msg">Already waiting for a second admin (${esc(x.waiting)}).</p>` : ''}${send}${!x.ready && !x.waiting ? runCheckBtn() : ''}</div>`;
   out.querySelectorAll('[data-fmdrop]').forEach((b) => { b.onclick = async () => {
-    const why = await askText(`Drop ${b.dataset.fmdrop}?`, { label: 'Why? (kept in the log)', ok: 'Drop' });
+    const why = await askText(`Drop ${b.dataset.fmdrop}?`, { label: 'Why? (kept in the log)', reasons: 'drop', ok: 'Drop' });
     if (why == null) return;
     run(DROP[id], { id: b.dataset.fmdrop, reason: why }, 'Dropping…').then(() => { toast('Dropped'); check(id); }, (e) => toast(e.message, 'err'));
   }; });
   const s = $(`fms-${id}`);
   if (s) s.onclick = () => {
     const why = $(`fmw-${id}`).value.trim();
-    if (why.length < 3) return toast('Say why (it is kept in the log).');
+    if (why.length < 3) { reasonEl(`fmw-${id}`).focus(); return toast('Say why (it is kept in the log).'); }
     twoStep(s, () => run(tool(id)[3], { reason: why }, 'Sending…').then((a) => {
       if (!sentToSecond(a)) toast(`Sent to a second admin${a && a.no ? ` (${a.no})` : ''}. Nothing has changed yet.`, 'info');
       load(`t-${id}`);

@@ -13,6 +13,7 @@ import { run, toast, kv, collectedNow, twoStep, sentToSecond } from './shell.js'
 import { reopenRequests } from './todo.js';
 import { callsView } from './calls.js';
 import { fileForUpload } from './todoitems.js';
+import { reasonHtml, reasonEl } from './reasons.js';
 import { holderFits } from './names.js';
 import * as parts from './parts.js';
 
@@ -93,7 +94,7 @@ function stopHtml(x, i) {
         : `<button class="btn ${ask.op === 'stop' ? 'bad' : ''}" type="button" data-pstop="${i}" data-op="${ask.op}">${ask.op === 'stop' ? 'Confirm: stop payments' : 'Confirm: restart'}</button>`}</div>`;
   }
   return `${head}<details class="fold"><summary>${s.stopped ? 'Restart payments' : 'Stop further payments'}</summary><p class="muted">${s.stopped ? 'Two full admins restart them.' : 'For a family dispute or a doubt found after a part was paid. Two full admins stop them; nothing more can be paid until two restart them.'}</p>
-    <label for="psr${i}">Why</label><input id="psr${i}" maxlength="200"><button class="btn ${s.stopped ? '' : 'bad'}" type="button" data-pstop="${i}" data-op="${s.stopped ? 'restart' : 'stop'}">${s.stopped ? 'Ask to restart' : 'Ask to stop'}</button></details>`;
+    ${reasonHtml('psr' + i, s.stopped ? 'restartParts' : 'stopParts', { attrs: 'maxlength="200"' })}<button class="btn ${s.stopped ? '' : 'bad'}" type="button" data-pstop="${i}" data-op="${s.stopped ? 'restart' : 'stop'}">${s.stopped ? 'Ask to restart' : 'Ask to stop'}</button></details>`;
 }
 
 /** Before the family's last step (the release, or finishing), when help to finish could still start (S.boost.can, the server's answer). */
@@ -245,7 +246,7 @@ function boostHtml(x, i) {
     const open = b.state === 'open' || b.state === 'waits';
     return `<div class="card infocard ppboost"><h3>Help to finish</h3>${rows}
       <p class="muted">Started by ${esc(b.by)}, ${esc(fmtWhen(b.at))}.${b.stopped ? ` Stopped by ${esc(b.stopped.by)}: ${esc(b.stopped.why)}.` : ''} What members gave is paid to the family with the next payment, only as far as it is seen in the bank.${open ? ' The release of the held amount waits until it closes.' : ''}</p>
-      ${open && !b.stopped ? `<label class="lbl" for="pbsr${i}">Why stop asking?</label><input id="pbsr${i}" maxlength="200"><button class="btn alt" type="button" data-pboost="${i}" data-op="stop">Stop help to finish</button>` : ''}
+      ${open && !b.stopped ? `${reasonHtml('pbsr' + i, 'stopHelp', { label: 'Why stop asking?', attrs: 'maxlength="200"' })}<button class="btn alt" type="button" data-pboost="${i}" data-op="stop">Stop help to finish</button>` : ''}
       ${b.done ? '' : `<button class="btn alt" type="button" data-pboost="${i}" data-op="back">Give back what late members paid now</button>`}</div>`;
   }
   if (x.bp === S.me.bp) return '';
@@ -315,7 +316,7 @@ export async function payoutAct(d, t) {
     if (d.op === 'start') return twoStep(t, () => run('adminBoost', { op: 'start', no: x.no }, 'Saving…').then((r) => { delete (S.boostCheck || {})[x.no]; back2(`Started: ${r.asked} members are asked ${R(r.each)} each.`)(); }, err));
     if (d.op === 'back') return run('adminBoost', { op: 'back', no: x.no }, 'Saving…').then((r) => back2(r.added > 0 ? `${R(r.added)} given back to ${r.members} members.` : 'Nothing new to give back yet.')(), err);
     const why = $('pbsr' + i) ? $('pbsr' + i).value.trim() : '';
-    if (why.length < 3) { toast('Say why (it is kept in the log).'); if ($('pbsr' + i)) $('pbsr' + i).focus(); return; }
+    if (why.length < 3) { toast('Say why (it is kept in the log).'); if ($('pbsr' + i)) reasonEl('pbsr' + i).focus(); return; }
     return twoStep(t, () => run('adminBoost', { op: 'stop', no: x.no, why }, 'Saving…').then(back2('Stopped. What members gave stays with the family.'), err));
   }
   if (d.pbank != null) {
