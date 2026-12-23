@@ -1554,9 +1554,11 @@ function thanksLink(societyName, member, payment) {
     if (short.length) bits.push(`It is kept towards what you owe: ${short.join(' and ')} is still to pay.`);
     else bits.push(isReg && payment.items.length === 1 ? 'Your once-off registration fee is now paid.' : 'Your payment is now marked as paid.');
     // Help to finish becomes credit first and is taken from it at once (adminDecidePayment): it is the family's, not the member's credit.
-    const credit = r2(Number(ap.credit || 0) - Number(ap.boost || 0));
+    // 2.55.8: early help two admins marked is kept for Help to finish, not for contributions (earlyrules.js).
+    const credit = r2(Number(ap.credit || 0) - Number(ap.boost || 0) - Number(ap.early || 0));
     if (credit > 0) bits.push(`R${credit} is kept as credit for your next contributions.`);
     if (ap.boost > 0) bits.push(`R${ap.boost} went to help finish for the family.`);
+    if (ap.early > 0) bits.push(`R${ap.early} is kept for Help to finish, as you asked.`);
     bits.push('Ngiyabonga kakhulu!');
     return { name: first, wa: 'https://wa.me/27' + cell.slice(1) + '?text=' + encodeURIComponent(bits.join(' ')) };
   }

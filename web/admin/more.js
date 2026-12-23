@@ -74,7 +74,7 @@ export async function ledgerView(shown = LEDGER_PAGE, mode) {
   view(`<section>${backMoney()}<h1>Money ledger</h1>
     <p class="muted">Every rand that came into the fund or went out. Nothing here is ever changed or deleted: a mistake is put right with a new entry.</p>
     <div class="wkgrid"><div class="wk"><div class="wkl">Balance (in less out)</div><div class="wkv">${R(t.balance)}</div></div>
-      <div class="wk"><div class="wkl">Held for members (paid ahead)</div><div class="wkv">${R(r.held)}</div></div>
+      <div class="wk"><div class="wkl">Held for members (paid ahead)</div><div class="wkv">${R(r.held)}</div></div>${r.early > 0 ? `<div class="wk"><div class="wkl">Kept for Help to finish (members' early help)</div><div class="wkv">${R(r.early)}</div></div>` : ''}
       <div class="wk"><div class="wkl">Money in</div><div class="wkv">${R(t.in)}</div></div><div class="wk"><div class="wkl">Money out</div><div class="wkv">${R(t.out)}</div></div></div>
     ${checkHtml}${pot ? potCard(pot) : ''}${boost && boost.list.length ? boostCard(boost) : ''}
     ${r.waiting.length ? `<h2 class="sec">Waiting for a second admin <small>${r.waiting.length}</small></h2><div class="card">${r.waiting.map(wait).join('')}</div>` : ''}

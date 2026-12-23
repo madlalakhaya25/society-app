@@ -10,6 +10,8 @@ const isUsed = (reason) => /^Used for /.test(String(reason || ''));
 /** 2.55.0, help to finish (boost.js): credit a member gave a family, and credit given back to a helper after late members paid. */
 const isHelp = (reason) => /^Help to finish L-\d+/.test(String(reason || ''));
 const isHelpBack = (reason) => /^Given back: help to finish L-\d+/.test(String(reason || ''));
+/** 2.55.8: early help kept for Help to finish, used for a family, or given back (earlyrules.js): apart from money paid ahead. */
+const isEarly = (reason) => /^(?:Kept for Help to finish|Early help (?:used|back to money paid ahead|mark removed)) \(P-\d+\)$/.test(String(reason || ''));
 /**
  * 2.41.0: a line that gives back credit that had been used for a contribution: "L-0002 owed again: it was paid from P-…, now undone"
  * (the app, after an undo) and an admin's "Correction: L-0001 put back to unpaid; it had been paid from credit …". Each reverses a
@@ -39,7 +41,7 @@ export function owesCall(member, call, society = {}) {
 }
 export function advanceFigures({ members, calls, payments, levy, today, society = {} }) {
   levy = Number(levy || 0);
-  let receivedMember = 0, receivedAdmin = 0, removed = 0, creditAll = 0, left = 0, leftReturn = 0, helped = 0, helpBack = 0;
+  let receivedMember = 0, receivedAdmin = 0, removed = 0, creditAll = 0, left = 0, leftReturn = 0, helped = 0, helpBack = 0, early = 0;
   const holders = [], returning = [], per = {};
   for (const m of members) {
     const c = Number(m.credit || 0);
@@ -54,6 +56,7 @@ export function advanceFigures({ members, calls, payments, levy, today, society 
       if (a > 0 && useBackOf(why)) continue; // 2.41.0: the use taken back (the call is then not 'credit', so nothing was counted as used)
       if (isHelp(why)) { helped -= a; continue; } // 2.55.0: given to a family (a negative line)
       if (isHelpBack(why)) { helpBack += a; continue; }
+      if (isEarly(why)) { early -= a; continue; } // 2.55.8: kept (a negative line) less what came back to be used or given back
       if (a > 0) { if (isAdv(why)) receivedMember += a; else receivedAdmin += a; } else removed += -a;
     }
     for (const [id, how] of Object.entries(m.calls || {})) {
@@ -79,7 +82,7 @@ export function advanceFigures({ members, calls, payments, levy, today, society 
   const used = r2(callList.reduce((t, c) => t + c.usedAmount, 0));
   holders.sort((a, b) => b.credit - a.credit || (a.bp < b.bp ? -1 : 1));
   returning.sort((a, b) => (a.bp < b.bp ? -1 : 1));
-  const expected = r2(receivedMember + receivedAdmin + helpBack - removed - helped - used);
+  const expected = r2(receivedMember + receivedAdmin + helpBack - removed - helped - early - used);
 
   // Today: who paid today (by payment date), new advances today, and credit used today (the real date when it was logged, else worked out).
   const advDays = {};
@@ -107,7 +110,7 @@ export function advanceFigures({ members, calls, payments, levy, today, society 
   return {
     levy,
     pot: {
-      receivedMember: r2(receivedMember), receivedAdmin: r2(receivedAdmin), removed: r2(removed), helped: r2(helped), helpBack: r2(helpBack), used, left: r2(left), leftReturn: r2(leftReturn),
+      receivedMember: r2(receivedMember), receivedAdmin: r2(receivedAdmin), removed: r2(removed), helped: r2(helped), helpBack: r2(helpBack), early: r2(early), used, left: r2(left), leftReturn: r2(leftReturn),
       whole: holders.reduce((t, h) => t + h.whole, 0), rest: r2(holders.reduce((t, h) => t + h.rest, 0)), holders: holders.length, returning: returning.length,
       balanced: Math.abs(expected - creditAll) < 0.01, expected, creditAll: r2(creditAll),
     },

@@ -29,6 +29,7 @@ export * from './adminweek.js';
 export { adminPledge } from './pledge.js';
 export { adminPot } from './pot.js';
 export { adminBoost, memberBoost } from './boost.js';
+export { adminEarly, adminEarlySuggest } from './early.js'; // 2.55.8, early help for Help to finish
 export * from './adminrestore.js';
 export * from './adminusedline.js';
 export * from './adminholdchain.js';

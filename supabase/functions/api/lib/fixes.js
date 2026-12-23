@@ -15,6 +15,7 @@
 //   bankRepair (adminbankrepair, 2.40.0: bank lines moved one by one, and payments undone as the same money, from Claude's suggestions)
 //   bookOut (adminmoneyout, 2.41.0: money out from the bank statement booked in the ledger: costs, bank charges, a bank fee on a payout)
 //   takeCredit (admindoubles, 2.55.1: credit taken off a member, added by mistake; one full admin did it at once from 2.34.0)
+//   earlyHelp, earlyBack (early.js, 2.55.8: part of a payment kept for Help to finish, and given back to money paid ahead)
 // 2.34.0 (the owner's trim of 19 December 2026, "tedious for a small team"): only the TWO_ADMIN_FIXES kinds (and cellphone changes,
 // admincells.js) still need a second full admin. The others are made at once by the one full admin who does them, with a reason, logged as before; a fix of
 // those kinds already waiting when 2.34.0 went live may be approved by any full admin, the one who asked included, so none is stuck.
@@ -41,11 +42,12 @@ const fixRef = (sid, no) => db().doc(`societies/${sid}/fixes/${no}`);
  * change for many members at once). 2.39.1: and the one-time repair of holds after a restore (holds change: what stops a death).
  * 2.40.0: and the bulk bank line repair (bank lines move and payments are undone, many at once). 2.41.0: and money out from the bank
  * statement booked in the ledger (bookOut: the fund's money changes). 2.55.1: and taking credit off a member (takeCredit,
- * admindoubles adminAddCredit: money paid ahead is members' money).
+ * admindoubles adminAddCredit: money paid ahead is members' money). 2.55.8: and early help for Help to finish (early.js: earlyHelp keeps
+ * part of a payment for families, earlyBack gives it back to money paid ahead; members' money moved by admins, not by the member).
  * With a cellphone change (admincells.js, its own list) these are the only things that still
  * need a second admin. The admin site keeps the same list (web/admin/adminnav.js); a unit test checks.
  */
-export const TWO_ADMIN_FIXES = Object.freeze(['undoPayment', 'undoClosedPayment', 'overBanked', 'moveLine', 'askedDay', 'waitFrom', 'restorePayment', 'usedLine', 'holdChain', 'bankRepair', 'bookOut', 'takeCredit']);
+export const TWO_ADMIN_FIXES = Object.freeze(['undoPayment', 'undoClosedPayment', 'overBanked', 'moveLine', 'askedDay', 'waitFrom', 'restorePayment', 'usedLine', 'holdChain', 'bankRepair', 'bookOut', 'takeCredit', 'earlyHelp', 'earlyBack']);
 export const needsSecond = (kind) => TWO_ADMIN_FIXES.includes(kind);
 const clean = (v, n) => String(v || '').replace(/\s+/g, ' ').trim().slice(0, n);
 

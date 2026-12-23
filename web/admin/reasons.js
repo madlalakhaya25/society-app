@@ -52,6 +52,9 @@ export const REASONS = Object.freeze({
   stopParts: list('The family does not agree who is paid', 'The bank details may be wrong', 'Something must be checked first', 'The family asked us to wait'),
   restartParts: list('The family now agrees who is paid', 'The bank details are confirmed', 'It was checked and it is right'),
   stopHelp: list('Started by mistake', 'The family asked us to stop', 'The family needs its last payment now'),
+  // 2.55.8: early help for Help to finish (Society settings, Early help)
+  earlyMark: list('The member said it is for the families', 'Paid extra with no contribution that size', 'The member asked on WhatsApp', 'Paid for Help to finish before it was on'),
+  earlyBack: list('The member asked for it back', 'Marked by mistake', 'Not meant as early help', 'The member needs it for contributions'),
 });
 
 /** What the list shows first for a value filled in already: nothing chosen, the same words in the list, or Other with the text. */

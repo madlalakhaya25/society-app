@@ -797,4 +797,16 @@ export default {
   "A payment is saved on this phone. Sign in to send it.": "Ho na le tefo e bolokiloeng fonong ena. Kena ho e romela.",
   "{n} payments are saved on this phone and will be sent when you are back online.": "Litefo tse {n} li bolokiloe fonong ena 'me li tla romeloa ha u boela u hokahane.",
   "Your saved payments were sent: {no}.": "Litefo tsa hao tse neng li bolokiloe li rometsoe: {no}.",
+  // 2.55.8: early help for Help to finish (draft, for first-language review)
+  "R{amount} kept for Help to finish": "R{amount} e bolokeletswe Thuso ya ho phethela",
+  "You paid this early to help families. When Help to finish starts for a family, what you are asked for that family is taken from it.": "O lefile tjhelete ena esale pele ho thusa malapa. Ha Thuso ya ho phethela e qala bakeng sa lelapa, seo o se kopuwang bakeng sa lelapa leo se nkuwa ho yona.",
+  "It does not pay your contributions. What is not needed becomes money paid ahead again.": "Ha e lefe dikabelo tsa hao. Se sa hlokahaleng se boela se eba tjhelete e lefilweng esale pele.",
+  "Use it for my own payments instead": "Ho e na le hoo e sebedisetse ditefo tsa ka",
+  "Tap again to make it money paid ahead": "Tobetsa hape ho e etsa tjhelete e lefilweng esale pele",
+  "R{amount} of your early help is money paid ahead again.": "R{amount} ya thuso ya hao ya esale pele e boetse e le tjhelete e lefilweng esale pele.",
+  "Kept for Help to finish: {id}": "E bolokeletswe Thuso ya ho phethela: {id}",
+  "Early help used: {id}": "Thuso ya esale pele e sebedisitswe: {id}",
+  "Early help back: {id}": "Thuso ya esale pele e kgutlisitswe: {id}",
+  "R{n} kept for Help to finish": "R{n} e bolokeletswe Thuso ya ho phethela",
+  "Nothing is kept for Help to finish now.": "Ha ho letho le bolokeletsweng Thuso ya ho phethela hona jwale.",
 };

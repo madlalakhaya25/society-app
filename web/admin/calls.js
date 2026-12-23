@@ -98,6 +98,7 @@ function aheadCard(a) {
         ${p.removed ? cline('minus', 'Taken off by admins', R(p.removed), 'corrections') : ''}
         ${p.helped ? cline('minus', 'Given to help finish for a family', R(p.helped), 'members\' choice') : ''}
         ${p.helpBack ? cline('+', 'Given back after late members paid', R(p.helpBack), 'help to finish') : ''}
+        ${p.early ? cline('minus', 'Kept for Help to finish', R(p.early), 'early help, still kept') : ''}
         ${used.map((c) => cline('minus', `Used to pay ${esc(c.id)}`, R(c.usedAmount ?? c.fromCredit * c.amount), plural(c.fromCredit, 'member'))).join('')}
         ${p.leftReturn ? cline('minus', 'To give back to members who left', R(p.leftReturn), plural(p.returning, 'member')) : ''}
         ${cline('=', '<b>Held now</b>', R(p.left))}

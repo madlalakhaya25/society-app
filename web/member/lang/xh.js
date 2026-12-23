@@ -797,4 +797,16 @@ export default {
   "A payment is saved on this phone. Sign in to send it.": "Kukho intlawulo egcinwe kule fowuni. Ngena ukuze uyithumele.",
   "{n} payments are saved on this phone and will be sent when you are back online.": "Iintlawulo ezi-{n} zigcinwe kule fowuni kwaye ziya kuthunyelwa xa uphinda unoqhagamshelo.",
   "Your saved payments were sent: {no}.": "Iintlawulo zakho ebezigciniwe zithunyelwe: {no}.",
+  // 2.55.8: early help for Help to finish (draft, for first-language review)
+  "R{amount} kept for Help to finish": "R{amount} igcinelwe Uncedo lokugqibezela",
+  "You paid this early to help families. When Help to finish starts for a family, what you are asked for that family is taken from it.": "Le mali uyihlawule kwangaphambili ukuze uncede iintsapho. Xa Uncedo lokugqibezela luqala kusapho, oko ucelwa kona ngenxa yolo sapho kuthathwa kule mali.",
+  "It does not pay your contributions. What is not needed becomes money paid ahead again.": "Ayihlawuli amagalelo akho. Oko kungafuneki kuba yimali ehlawulwe kwangaphambili kwakhona.",
+  "Use it for my own payments instead": "Endaweni yoko yisebenzisele iintlawulo zam",
+  "Tap again to make it money paid ahead": "Cofa kwakhona ukuze ibe yimali ehlawulwe kwangaphambili",
+  "R{amount} of your early help is money paid ahead again.": "I-R{amount} yoncedo lwakho lwangaphambili sele iyimali ehlawulwe kwangaphambili kwakhona.",
+  "Kept for Help to finish: {id}": "Igcinelwe Uncedo lokugqibezela: {id}",
+  "Early help used: {id}": "Uncedo lwangaphambili lusetyenzisiwe: {id}",
+  "Early help back: {id}": "Uncedo lwangaphambili lubuyisiwe: {id}",
+  "R{n} kept for Help to finish": "R{n} igcinelwe Uncedo lokugqibezela",
+  "Nothing is kept for Help to finish now.": "Akukho nto igcinelwe Uncedo lokugqibezela ngoku.",
 };

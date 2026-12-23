@@ -271,6 +271,58 @@ function boostSetWire() {
   };
 }
 
+/**
+ * 2.55.8: early help (early.js, earlyrules.js). Money members paid before Help to finish was switched on, meant for families whose
+ * contribution came in short. A super admin marks part of a payment (Check, then Send for approval with why); a different full admin
+ * approves it in To do. The list of payments that look like early help is only a suggestion (R40 since 21 December): look at each.
+ */
+function earlySetHtml(e) {
+  const t = e.totals || {}, fams = (e.families || []).map((f) => f.callId).join(', ');
+  const sug = (e.suggest || []).map((p) => `<div class="urow"><span><b>${esc(p.no)}</b> · ${esc(p.bp)} · ${R(p.amount)}<br><span class="muted">${p.status === 'to-check' ? 'Waiting for a check' : `Confirmed · ${R(p.credit)} paid ahead now`}${p.paidOn ? ` · paid ${esc(fmtDate(p.paidOn))}` : ''}</span></span><button class="mini" type="button" data-early="${esc(p.no)}" data-amt="${Math.min(p.keep, p.amount)}">Mark</button></div>`).join('');
+  const kept = (e.marks || []).filter((x) => x.left > 0), waits = e.waiting || [];
+  const keptRow = (x) => `<div class="urow"><span><b>${esc(x.bp)}</b> · ${esc(x.pay)} · ${R(x.left)} kept${x.gave ? ` (${R(x.gave)} given)` : ''}<br><span class="muted">${x.fams.length ? `For ${esc(x.fams.join(', '))}` : 'For any family'} · since ${esc(fmtDate(x.at))} · ${esc(x.by)}${x.approvedBy ? `, approved by ${esc(x.approvedBy)}` : ''}</span></span><button class="mini alt" type="button" data-eback="${esc(x.bp)}|${esc(x.pay)}">Give back</button></div>`;
+  const waitRow = (x) => `<div class="urow"><span><b>${esc(x.bp)}</b> · ${esc(x.no)} · ${R(x.amount)} to keep when it is confirmed<br><span class="muted">${x.fams.length ? `For ${esc(x.fams.join(', '))}` : 'For any family'} · ${esc(x.by)}${x.approvedBy ? `, approved by ${esc(x.approvedBy)}` : ''}</span></span><button class="mini alt" type="button" data-eback="${esc(x.bp)}|${esc(x.no)}">Do not keep</button></div>`;
+  return `<details class="card fold" id="ss-early"><summary><span class="fold-t"><h2>Early help</h2><small class="muted">${t.members ? `${R(t.kept)} kept for ${t.members} ${t.members === 1 ? 'member' : 'members'}` : 'Nothing kept'}</small></span></summary>
+    <p class="muted">Money some members paid before Help to finish was switched on, meant for the families whose contribution came in short. Marked money is kept apart: it never pays contributions. When Help to finish starts for a family, each such member's ask is taken from it. What is not needed goes back to money paid ahead: once every family it was for had its help, or ${e.days} days after Help to finish is on. A different full admin approves each mark and each give back.</p>
+    ${t.given || t.back ? `<p class="muted">Given to families from it so far: ${R(t.given)}. Back to money paid ahead: ${R(t.back)}.</p>` : ''}
+    <h3 class="ch">Payments that look like early help</h3><p class="muted">R40, or a contribution and R40, since 21 December. Only a suggestion: check what the member said first.</p>${sug || '<p class="muted">None left to look at.</p>'}
+    <h3 class="ch">Mark a payment</h3>
+    <label for="ea-p">Payment number</label><input id="ea-p" autocomplete="off" placeholder="e.g. P-0123">
+    <label for="ea-a">Amount to keep (R, at most ${R(e.most)})</label><input id="ea-a" inputmode="numeric" value="${esc(String(e.amount))}">
+    <label for="ea-f">For which families (contribution numbers; empty: any family)</label><input id="ea-f" autocomplete="off" value="${esc(fams)}">
+    ${reasonHtml('ea-r', 'earlyMark', { label: 'Why (kept in the log)', attrs: 'maxlength="160"' })}
+    <p class="msg err" id="ea-e" role="alert"></p><div id="ea-dry"></div><button class="btn alt" type="button" id="ea-check">Check</button>
+    ${kept.length || waits.length ? `<h3 class="ch">Kept now</h3>${waits.map(waitRow).join('')}${kept.map(keptRow).join('')}
+    ${reasonHtml('eb-r', 'earlyBack', { label: 'Why give it back (kept in the log)', attrs: 'maxlength="160"' })}<p class="msg err" id="eb-e" role="alert"></p>` : ''}</details>`;
+}
+function earlySetWire(e) {
+  const err = (id) => (x) => { $(id).textContent = x.message; };
+  document.querySelectorAll('[data-early]').forEach((b) => { b.onclick = () => { $('ea-p').value = b.dataset.early; $('ea-a').value = b.dataset.amt; $('ea-dry').innerHTML = ''; $('ea-p').scrollIntoView({ block: 'center' }); }; });
+  const form = () => ({ no: $('ea-p').value.trim().toUpperCase(), amount: Number($('ea-a').value), fams: $('ea-f').value, why: $('ea-r').value.trim() });
+  $('ea-check').onclick = () => run('adminEarly', { op: 'check', ...form() }, 'Checking…').then((r) => {
+    const d = r.dry;
+    $('ea-e').textContent = '';
+    $('ea-dry').innerHTML = `<p class="msg ok">${esc(`${d.no} · ${d.bp}: ${d.status === 'confirmed' ? `${R(d.amount)} leaves money paid ahead (${R(d.credit)} now, ${R(d.after)} after) and is kept for Help to finish` : `${R(d.amount)} will be kept for Help to finish when the payment is confirmed`}${d.fams.length ? `, for ${d.fams.join(', ')}` : ', for any family'}. Nothing is saved yet.`)}</p><button class="btn" type="button" id="ea-ask">Send for approval</button>`;
+    $('ea-ask').onclick = () => {
+      if (form().why.length < 3) { $('ea-e').textContent = 'Say why (it is kept in the log).'; return; }
+      run('adminEarly', { op: 'ask', ...form() }, 'Saving…').then((x) => { sentToSecond(x); societyView(); }, err('ea-e'));
+    };
+  }, err('ea-e'));
+  document.querySelectorAll('[data-eback]').forEach((b) => {
+    b.onclick = () => {
+      const [bp, pay] = b.dataset.eback.split('|'), why = $('eb-r') ? $('eb-r').value.trim() : '';
+      if (why.length < 3) { $('eb-e').textContent = 'Choose why first (it is kept in the log).'; return; }
+      twoStep(b, () => run('adminEarly', { op: 'back', bp, pay, why }, 'Saving…').then((x) => { sentToSecond(x); societyView(); }, err('eb-e')));
+    };
+  });
+}
+async function paintEarlySet() {
+  const box = $('ss-early-box'); if (!box) return;
+  let e = null; try { e = await run('adminEarly', { op: 'see' }, false); } catch { return; }
+  if (!$('ss-early-box') || !e) return;
+  box.innerHTML = earlySetHtml(e); earlySetWire(e);
+}
+
 /** The owner's start date for the waiting period (30 November 2026, when the rule was agreed): suggested, never saved by itself. */
 const SUGGESTED_START = '2026-11-30';
 /**
@@ -292,8 +344,8 @@ export function societyView() {
     <p>A baby added by a parent or step-parent within ${NEWBORN_DAYS} days of birth (birth certificate seen) does not wait. At most ${MAX_NEW} new people per member in 12 months, counted from this date; more needs two full admins and a reason. A member's first family list is not counted in that limit (it still waits).</p>
     <p>Saving checks the open support requests again. A death in the waiting period is marked on the request and it cannot be approved. Requests already approved, paid or closed are not changed.</p>
     ${set ? `<p>Last changed by ${esc(set.by)}, ${esc(fmtWhen(set.at))}${set.was ? ` (it was ${esc(fmtDate(set.was))})` : ''}.</p>` : ''}</details></details>
-    ${extraTimeHtml()}${potSetHtml()}${boostSetHtml()}</section>`);
-  extraTimeWire(); potSetWire(); boostSetWire();
+    ${extraTimeHtml()}${potSetHtml()}${boostSetHtml()}<div id="ss-early-box"></div></section>`);
+  extraTimeWire(); potSetWire(); boostSetWire(); paintEarlySet();
   const save = (d) => run('adminSetWaitFrom', { waitFrom: d, reason: $('wf-r').value.trim() }, 'Saving…').then((r) => {
     if (sentToSecond(r)) { $('wf-e').textContent = ''; return; }
     S.soc.waitFrom = r.waitFrom; S.soc.waitSet = { by: S.me.name || '', at: new Date(), was: cur || null };

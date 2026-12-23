@@ -10,6 +10,7 @@ import { asSuper, reasonOf } from './adminsuper.js';
 import { askFix, registerFix } from './fixes.js';
 import { holdBack } from './rules.js';
 import { givenBack, undoBlock } from './boost.js';
+import { earlyUndoBlock } from './earlyrules.js';
 
 const payNo = (v) => { if (!/^P-\d{4,6}$/.test(String(v || ''))) fail('Payment not found.'); return String(v); };
 const S = (sid) => `societies/${sid}`;
@@ -37,6 +38,8 @@ export const adminUndoClosedPayment = onCall(async (req) => {
   const n = payNo(no);
   const f = await closedUndoFacts(sid, n);
   notOwnBp(admin, f.p.bp, 'an undo of this payment');
+  const early = earlyUndoBlock(f.member, n); // 2.55.8: early help kept or given (earlyrules.js)
+  if (early) fail(early);
   const u = rules.undoClosedPlan(f.member, f.p, f.calls, society.levy, f.others, verifiedBefore);
   if (u.error && !u.needsParts) fail(u.error);
   const blocked = undoBlock(n, [...((f.p.applied || {}).paid || []), ...(u.closed || []), ...(u.unpay || [])], await givenBack(sid)); // 2.55.1: help to finish gave it back
@@ -103,6 +106,8 @@ export async function undoClosedPayment(sid, admin, society, { no, reason, reope
       const snap = i >= 0 ? callSnaps[i] : null;
       return snap && snap.exists ? { id: c.id, ...snap.data() } : c;
     });
+    const early = earlyUndoBlock(member, n); // 2.55.8
+    if (early) fail(early);
     const u = rules.undoClosedPlan(member, p, liveCalls, society.levy, f.others, verifiedBefore);
     if (u.error) fail(u.error);
     const blocked = undoBlock(n, [...((p.applied || {}).paid || []), ...(u.closed || []), ...(u.unpay || [])], given);

@@ -21,6 +21,7 @@ import * as ledger from './ledger.js';
 import { onCall, fail, db } from './core.js';
 import { asAdmin, log } from './adminauth.js';
 import { readCredits, withFullCredit } from './credits.js';
+import { earlyProblems } from './earlyrules.js';
 import { isCash, bankLineNos } from './banked.js';
 import { ROBOT_LINE_REASONS } from './robotlines.js';
 import { useBackOf } from './advance.js';
@@ -242,6 +243,12 @@ export const CHECKS = [
       }
       return out;
     },
+  },
+  {
+    // 2.55.8, early help for Help to finish (earlyrules.js): what each member has kept is what their marks say, and every rand kept,
+    // given to a family or given back is in their credit history.
+    id: 'early', title: 'Early help adds up', needs: ['members'],
+    run: (d) => earlyProblems(d.members),
   },
   {
     id: 'robotLines', title: 'Bank lines Claude saved as dealt with without a payment', needs: ['statementLines'],
