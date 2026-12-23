@@ -884,7 +884,7 @@ export default {
   // 2.62.0: one payment for several families, and "Is this for Help to finish?" (drafts for a first-language reader)
   "Is this for Help to finish?": "Na tjhelete ena ke ya thuso ya ho phethela?",
   "Yes, it is for Help to finish": "E, ke ya thuso ya ho phethela",
-  "No, it is a normal payment": "Tjhe, ke tefo e tlwaelehileng",
+  "No, it is a normal payment": "Che, ke tefo e tlwaelehileng",
   "Give R{amount} to both families": "Fana ka R{amount} ho malapa a mabedi",
   "Give R{amount} to all {n} families": "Fana ka R{amount} ho malapa ohle a {n}",
 };
