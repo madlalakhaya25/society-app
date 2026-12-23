@@ -132,6 +132,7 @@ export function applyMerge(member, nokId, depId, { by, at = new Date(), relation
     nok.fixedAt = dep.fixedAt;
     for (const f of ['previousName', 'fixedBy']) if (dep[f] != null) nok[f] = dep[f];
   }
+  if (dep.originalName && !nok.originalName) nok.originalName = dep.originalName;
   const relWas = nok.relationship || '';
   if (relationship && relationship !== relWas) nok.relationship = relationship;
   nok.merged = (nok.merged || []).concat([{ id: dep.id, relationship: dep.relationship || '', addedAt: dep.addedAt || null, ...(relationship && relationship !== relWas ? { relationshipWas: relWas } : {}), at, by }]);

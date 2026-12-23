@@ -10,7 +10,7 @@ import * as waiting from './waiting.js';
 import { onCall, HttpsError, fail, db, env } from './core.js';
 import * as ledger from './ledger.js';
 import { log, asAdmin, withMember, notOwnBp } from './adminauth.js';
-import { nameLocked, protectedFix } from './adminfamily.js';
+import { nameLocked, protectedFix, mainRenamed } from './adminfamily.js';
 import { openCallsOldestFirst, applyCredit } from './admincalls.js';
 import { openNext } from './callline.js';
 import { askCellChange } from './admincells.js';
@@ -168,6 +168,7 @@ export const adminMember = onCall(async (req) => {
   const { admin, society } = await asAdmin(req, sid, { full: true });
   const B = codes.normBp(bp);
   if (op === 'details') {
+    notOwnBp(admin, B, 'its name or cellphone number', 'change');
     const d = data || {};
     const n = String(d.name || '').trim().slice(0, 60), s = String(d.surname || '').trim().slice(0, 40), c = codes.normCell(d.cell);
     if (n.length < 2 || s.length < 2 || !c) fail('Please check the name, surname and cellphone number.');
@@ -178,14 +179,18 @@ export const adminMember = onCall(async (req) => {
     const m0 = (await db().doc(`societies/${sid}/members/${B}`).get()).data() || {};
     const cellAsk = c !== codes.normCell(m0.cell) ? await askCellChange(sid, admin, m0, { who: 'main', to: c }) : null;
     const locked = nameLocked({ deceasedAt: m0.mainDeceasedAt, requestNo: m0.mainRequestNo, nameRejectedNo: m0.mainNameRejectedNo, rejectedNo: m0.mainRejectedNo });
-    if (locked && (n !== m0.name || s !== m0.surname)) {
-      const r = await protectedFix(sid, B, admin, { personId: 'main', from: `${m0.name} ${m0.surname}`, name: n, surname: s, why: locked });
+    // A name that keeps no first name (of the name now, or of the first one) is another person: two full admins too, so one admin
+    // can never put someone else in the main member's place.
+    const swap = waiting.sameEntry({ name: `${m0.name} ${m0.surname}`, previousName: m0.previousName, originalName: m0.mainOriginalName }, `${n} ${s}`) ? '' : 'gets a different first name';
+    if ((locked || swap) && (n !== m0.name || s !== m0.surname)) {
+      const r = await protectedFix(sid, B, admin, { personId: 'main', from: `${m0.name} ${m0.surname}`, name: n, surname: s, why: locked || swap });
       return cellAsk ? { ...r, second: true, note: `${r.note || ''} ${cellAsk.note}`.trim(), cellChange: cellAsk.no } : r;
     }
     if (n !== m0.name || s !== m0.surname) {
       await withMember(sid, B, async (m, tx) => {
         log(sid, admin, 'Edited member', `${B}: ${m.name} ${m.surname} -> ${n} ${s}`, tx);
-        Object.assign(m, { name: n, surname: s });
+        // Kept, so a support request shows a name changed shortly before the death (rules.mainAsPerson).
+        Object.assign(m, mainRenamed(m), { name: n, surname: s, mainFixedAt: new Date(), mainFixedBy: admin.name });
       });
     }
     return cellAsk ? { ok: true, second: true, note: cellAsk.note, cellChange: cellAsk.no } : { ok: true };
@@ -216,6 +221,7 @@ export const adminMember = onCall(async (req) => {
     // A member who left comes back with the same BP number, family list and history (decided 4 Dec). Every contribution
     // they missed is put on their account to pay, and support stays on hold until the newest one is paid.
     const reason = String((data || {}).reason || '').replace(/\s+/g, ' ').trim();
+    notOwnBp(admin, B, 'it back', 'bring');
     if (reason.length < 3) fail('Say why they are coming back, for example "Explained why she could not be reached; pays what she missed".');
     const calls = (await db().collection(`societies/${sid}/calls`).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data());
     const now = new Date();

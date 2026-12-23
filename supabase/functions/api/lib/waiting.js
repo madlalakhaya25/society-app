@@ -282,3 +282,10 @@ export function samePerson(from, to) {
   const a = firstWords(listNameParts(from).first), b = firstWords(listNameParts(to).first);
   return a.some((x) => b.some((y) => sameFirst(x, y)));
 }
+/**
+ * The first name this person was listed under: originalName, kept since the first fix. An older record has only the name before the
+ * last fix (previousName), used when it is the same person.
+ */
+export const firstListed = (p) => (!p ? '' : p.originalName || (p.previousName && samePerson(p.previousName, p.name) ? p.previousName : p.name) || '');
+/** Is this a fix of this entry's name? It must fit the name now and the first one, so small fixes in a row never swap a person. */
+export const sameEntry = (p, to) => samePerson(p.name, to) && samePerson(firstListed(p), to);
