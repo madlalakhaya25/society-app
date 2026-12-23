@@ -271,8 +271,13 @@ export async function fileDeathRequest(sid, bp, d, keyedBy, keyedByEmail = '') {
     // 2.21.0: a death in the waiting period cannot be sent (and never approved, rules.requestReview). The member page says so before
     // anything is uploaded; this is the same sentence, for an older page or an admin reporting for the member.
     // 2.21.0: a new main member (joined or came back on or after the start date) waits 30 days too, from that date.
-    const waitDay = waiting.waitStop(person.id === 'main' ? waiting.mainEntry(member) : person, dod, waiting.waitOn(society));
-    if (waitDay && person.id === 'main' && !waiting.mainEntry(member).kin) fail(`${person.name} is supported from ${fmtDay(waitDay)}. New members are supported ${waiting.WAIT_DAYS} days after they join. A death before that date cannot be supported. If you have questions, WhatsApp an admin.`);
+    const entry = person.id === 'main' ? waiting.mainEntry(member, dod) : waiting.entryOn(person, dod);
+    const waitDay = waiting.waitStop(entry, dod, waiting.waitOn(society));
+    // The owner, 23 December 2026: never for a death while the member had left, and the whole family waits again after coming back.
+    const away = waiting.awayOn(member, dod);
+    if (away && away.sure) fail(`We are very sorry for your loss. ${person.name} passed away while this membership had ended, so this death cannot be supported. If you have questions, WhatsApp an admin.`);
+    if (waitDay && (entry.rejoined || waiting.waitFor(entry, waiting.waitOn(society)).back)) fail(`${person.name} is supported from ${fmtDay(waitDay)}. After a member comes back, the whole family waits ${waiting.WAIT_DAYS} days. A death before that date cannot be supported. If you have questions, WhatsApp an admin.`);
+    if (waitDay && person.id === 'main' && !entry.kin) fail(`${person.name} is supported from ${fmtDay(waitDay)}. New members are supported ${waiting.WAIT_DAYS} days after they join. A death before that date cannot be supported. If you have questions, WhatsApp an admin.`);
     if (waitDay) fail(`${person.name} is supported from ${fmtDay(waitDay)}. New people are supported ${waiting.WAIT_DAYS} days after they are added to a family list. A death before that date cannot be supported. If you have questions, WhatsApp an admin.`);
     const claimant = String(d.claimant || '').replace(/\s+/g, ' ').trim().slice(0, 80);
     if (claimant.length < 2) fail('Please enter your full name.');

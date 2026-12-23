@@ -6,6 +6,7 @@ import { dailyIpTry } from './throttle.js';
 import { addReset } from './resets.js';
 import * as rules from './rules.js';
 import * as roster from './roster.js';
+import * as waiting from './waiting.js';
 import { onCall, HttpsError, fail, db, env } from './core.js';
 import * as ledger from './ledger.js';
 import { log, asAdmin, withMember, notOwnBp } from './adminauth.js';
@@ -227,15 +228,17 @@ export const adminMember = onCall(async (req) => {
       const levy = Number(society.levy || 0);
       missed.forEach((c) => { m.arrears = { ...(m.arrears || {}), [c.id]: { amount: Number(c.amount || levy), person: c.person || '', openedAt: c.openedAt || null, due: c.due || null, closedAt: c.closedAt || null, whileAway: true } }; });
       const owing = Object.keys(m.arrears || {}).filter((id) => !(m.calls || {})[id]);
-      m.pastLeaving = (m.pastLeaving || []).concat([{ leftAt: m.leftAt || null, reason: m.leftReason || '', backAt: now, backBy: admin.name, backReason: reason.slice(0, 200) }]).slice(-10);
+      m.pastLeaving = (m.pastLeaving || []).concat([{ leftAt: m.leftAt || null, reason: m.leftReason || '', backAt: now, backBy: admin.name, backReason: reason.slice(0, 200), familyWaits: true }]).slice(-10);
       delete m.leftAt; delete m.leftReason;
       m.status = 'active';
       m.rejoinedAt = now;
+      m.family = waiting.markBack(m.family, now); // the whole family waits 30 days again (the owner, 23 December 2026)
       // The hold names the newest contribution owed: money pays the oldest first, so it ends when everything is paid.
       const newest = missed.length ? missed[missed.length - 1].id : owing[owing.length - 1];
       if (newest && !m.onHold) m.onHold = { since: now, callId: newest };
       log(sid, admin, 'Brought back after leaving', `${B}: ${reason.slice(0, 160)}${missed.length ? `; owes ${missed.map((c) => c.id).join(', ')}` : ''}`, tx);
-      return { ok: true, owes: missed.map((c) => ({ id: c.id, amount: Number(c.amount || levy) })) };
+      const from = waiting.waitOn(society) ? waiting.addDays(waiting.today(now.getTime()), waiting.WAIT_DAYS) : '';
+      return { ok: true, ...(from ? { from } : {}), owes: missed.map((c) => ({ id: c.id, amount: Number(c.amount || levy) })) };
     });
   }
   if (op === 'code' || op === 'link') {

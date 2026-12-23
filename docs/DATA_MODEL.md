@@ -158,6 +158,7 @@ societies/{sid}                      Society profile and settings (name, cap, fe
 | cell | string | 10 digits, `0821234567` |
 | status | string | `active`, `waiting`, `left` |
 | joinedAt, leftAt | timestamp | |
+| pastLeaving, rejoinedAt | array (last 10), timestamp | Set by "Bring back": `{ leftAt, reason, backAt, backBy, backReason, familyWaits? }`. A death between `leftAt` and `backAt` is never supported (waiting.js `awayOn`); with no `leftAt` the admins are warned instead. `familyWaits`: a return from this release on, when everyone living on the list got `backAt` (an earlier one in `backWas`) and waits 30 days again; returns before it have none. The member reads the two dates only. |
 | regFee | map | `{ status: 'paid' \| 'unpaid' \| 'checking', paymentNo, paidAt }` |
 | family | array (max 14) | `{ id, name, surname, role: 'next-of-kin' \| 'dependent', relationship, cell?, addedAt, approved, deceasedAt? }` One entry per person (2.19.0): a merge keeps the next of kin with the earlier `addedAt` (its own in `addedAtWas`) and lists the removed entry in `merged`. |
 | popia | map | `{ version, acceptedAt }` |

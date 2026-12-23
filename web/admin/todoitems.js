@@ -786,7 +786,7 @@ function checksHtml(x) {
  * A death in the waiting period (2.21.0, waitBlock): marked by the server on an open request when the start date was set. A stop:
  * the request cannot be approved; the admins decide what to do with it (Disputed or Rejected, and phone the family).
  */
-const waitBlockText = (x) => `Waiting period: ${x.personId === 'main' ? 'the main member joined on' : 'added on'} ${fmtDate(x.waitBlock.listed)}, supported from ${fmtDate(x.waitBlock.from)}. The death is before that, so this cannot be approved`;
+const waitBlockText = (x) => `Waiting period: ${x.waitBlock.back ? 'the member came back on' : x.personId === 'main' ? 'the main member joined on' : 'added on'} ${fmtDate(x.waitBlock.back || x.waitBlock.listed)}, supported from ${fmtDate(x.waitBlock.from)}. The death is before that, so this cannot be approved`;
 /** 2.50.0: approved, but members still have time to pay another contribution: this one waits its turn. */
 const lineText = (x) => { const at = (S.line || {})[x.no]; return `Waits its turn${at ? `, opens about ${fmtDate(at)}` : ''}`; };
 const lineBox = (x) => `<p class="msg ok">${esc(lineText(x))}. Members pay one contribution at a time, so it opens by itself when the one before it has had its 5 days. Then share it with the group from Money.</p>`;

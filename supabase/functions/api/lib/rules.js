@@ -853,13 +853,18 @@ function listedOn(addedAt) {
 function waitReview(person, dod, society, ok, no, warn = []) {
   const start = waiting.waitOn(society);
   if (!start) return;
+  person = waiting.entryOn(person, dod); // a return after the death does not count for it
   const w = waiting.waitFor(person, start), stop = waiting.waitStop(person, dod, start);
   const main = person.id === 'main', added = main && !person.kin ? (person.rejoined ? 'came back on' : 'joined on') : 'added on'; // kin: took over, their own date on the list
   // 2.21.1: the wait counts from the day the member asked, once a super admin verified it (waiting.countedDay).
   const asked = w.asked ? `asked on ${w.counted} (verified by super admin), ` : '';
   // The same person on another member's list (the owner, 13 December): this listing waits from its own date; the other is unchanged.
   const also = w.also && w.counted >= start ? ` Also on another member's list (since ${person.alsoOn.since}): this listing waits ${waiting.WAIT_DAYS} days from its own date.` : '';
-  if (stop) no(`Waiting period: ${main ? 'the main member ' : ''}${asked}${added} ${w.listed}, supported from ${stop} (${waiting.WAIT_DAYS} days). The date of death is before that${also ? '.' + also.replace(/\.$/, '') : ''}`);
+  // The member left and came back (the owner, 23 December): the whole family waits again.
+  if (w.back) {
+    if (stop) no(`Waiting period: the member came back on ${w.back}, so the whole family waits again: supported from ${stop} (${waiting.WAIT_DAYS} days). The date of death is before that`);
+    else ok.push(`Waiting period passed: the member came back on ${w.back}, supported from ${w.from}`);
+  } else if (stop) no(`Waiting period: ${main ? 'the main member ' : ''}${asked}${added} ${w.listed}, supported from ${stop} (${waiting.WAIT_DAYS} days). The date of death is before that${also ? '.' + also.replace(/\.$/, '') : ''}`);
   else if (also && w.waits) ok.push(`Waiting period passed: supported from ${w.from}.${also}`);
   else if (w.newborn && w.counted >= start) ok.push(`No waiting period: a parent added their baby within ${waiting.NEWBORN_DAYS} days of birth (born ${person.born})`);
   else if (w.waits) ok.push(`Waiting period passed: supported from ${w.from}`);
@@ -869,7 +874,7 @@ function waitReview(person, dod, society, ok, no, warn = []) {
   else if (w.from < w.counted) ok.push(`Moved from another family list: supported from ${w.from}`);
   if (main || !w.listed) return;
   // What the admins are shown the wait counts from, and an asked date not (yet) verified, which does not count.
-  ok.push(w.asked ? `Counted from: asked on ${w.counted} (verified by super admin)` : `Counted from: approved on ${w.listed}`);
+  if (!w.back) ok.push(w.asked ? `Counted from: asked on ${w.counted} (verified by super admin)` : `Counted from: approved on ${w.listed}`);
   if (!person.askedVerified && waiting.isDay(person.askedOn) && person.askedOn < w.listed) ok.push(`The member asked on ${person.askedOn} (${person.askedHow || 'how not recorded'}); not verified by a super admin, so not counted`);
   // Verified only after the death: a ✗, so a second full admin looks at it before approving.
   const at = whenMs(person.askedVerified && person.askedVerified.at);
@@ -887,6 +892,8 @@ function requestChecks(a) { return requestReview(a).warn; }
  * 2.21.0: also a death in the waiting period (waitReview), once the society's start date is set.
  * 2.23.0: support on hold means any hold in the member's history too, up to HOLD_GAP_HOURS after it ended (holdStops); those stops
  * are also returned on their own as hold.
+ * A death while the member had left is a stop too, also after they came back, and so is a main member's death on or before the day
+ * they joined (the owner, 23 December 2026). On a request approved before (society.approvedBefore) these two are warnings.
  */
 function requestReview({ member, person, dod, claimant = '', claimantCell, society = {}, feePaidAt = 0, now = Date.now() }) {
   const warn = [], ok = [], stop = [];
@@ -895,8 +902,13 @@ function requestReview({ member, person, dod, claimant = '', claimantCell, socie
   const dodT = Date.parse(dod + 'T12:00:00+02:00');
   const listed = listedOn(person.addedAt);
   if (member.status && member.status !== 'active') warn.push(member.status === 'waiting' ? 'Member is on the waiting list, not the main list' : `Member status is "${member.status}"`);
-  const back = toMs(member.rejoinedAt);
-  if (back && dodT < back + 91 * DAY) warn.push(`Member came back after leaving on ${day(back)}, less than 3 months before the death`);
+  const noNew = society.approvedBefore ? (t) => warn.push(t) : no;
+  const away = waiting.awayOn(member, dod), back = toMs(member.rejoinedAt);
+  if (away && away.sure) noNew(`Date of death is while the member had left (left on ${away.left}${away.back ? `, came back on ${away.back}` : ''}), so it is never supported`);
+  else if (away && away.left) warn.push(`Date of death is the day the member left (${away.left}): check that they had not left yet`);
+  else if (away) warn.push(away.back ? `Member came back on ${away.back}, and the day they left was not kept: check that the death was not while they were away` : 'Member left, and the day they left was not kept: check that the death was before it');
+  else if (back && String(dod) <= day(back)) warn.push(`Member left and came back after the death (on ${day(back)})`);
+  else if (back && dodT < back + 91 * DAY) warn.push(`Member came back after leaving on ${day(back)}, less than 3 months before the death`);
   else if (back) ok.push(`Member came back after leaving on ${day(back)}`);
   if (person.role === 'Main member') {
     ok.push(member.mainSince ? 'The main member themself (was next of kin, took over)' : 'The main member themself');
@@ -904,7 +916,12 @@ function requestReview({ member, person, dod, claimant = '', claimantCell, socie
     const since = member.mainSince ? listedOn(member.mainSince) : '';
     if (since && String(dod) <= since) no(`Date of death is on or before the day this person was listed (${since})`);
     // 2.21.0 (the owner, 13 December): a main member who joined, or came back, on or after the start date waits 30 days too.
-    waitReview(waiting.mainEntry(member), dod, society, ok, no);
+    const joined = listedOn(member.joinedAt);
+    if (joined && String(dod) <= joined) {
+      // Moved from the old app with no joining date: the day of the move was kept (migrate.js), so the admins check.
+      if (joined === listedOn(member.migratedAt)) warn.push(`Date of death is on or before ${joined}, the day the main member was moved from the old app: check when they joined`);
+      else noNew(`Date of death is on or before the day the main member joined (${joined})`);
+    } else waitReview(waiting.mainEntry(member, dod), dod, society, ok, no);
   }
   // 2.20.3: calendar dates in South African time, not hours (until 2.20.2 a death the day before the person was listed got
   // through with a day of slack and only a warning two admins could approve past). Both are yyyy-mm-dd, so text order is date order.
