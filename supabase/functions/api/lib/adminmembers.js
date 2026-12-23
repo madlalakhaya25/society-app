@@ -416,7 +416,9 @@ async function extraArrearsHolds(sid, now) {
 const EXTRA_CLOSED_DAYS = 10;
 async function holdWorkToDo(sid, now) {
   const calls = (await db().collection(`societies/${sid}/calls`).get()).docs.map((d) => d.data());
-  return calls.some((c) => c.open !== false || rules.toMs(c.closedAt) > now - EXTRA_CLOSED_DAYS * 864e5);
+  if (calls.some((c) => c.open !== false || rules.toMs(c.closedAt) > now - EXTRA_CLOSED_DAYS * 864e5)) return true;
+  // A member marked as left by mistake got new days to pay a contribution closed longer ago (leftundo.js).
+  return rules.toMs(((await db().doc(`societies/${sid}/private/leftundo`).get()).data() || {}).until) > now;
 }
 
 /**

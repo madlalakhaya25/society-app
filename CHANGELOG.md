@@ -2,6 +2,17 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.57.1] - 2026-12-23
+
+**A wrong "Mark as left" can be undone** (the owner's decision of 23 December 2026: when it was our mistake, the family does not lose 30 days of support).
+
+### Added
+- **"Marked as left by mistake?"** on the member page, while the member is marked as left and also after Bring back was used for the same mistake. One full admin asks and says what went wrong; a different full admin approves (To do, Needs your approval), never for their own family. It then counts as if the member never left: no new 30 days, and a death in between is treated like any other. The request card says that it was undone, when and by whom.
+- **What they owed stays owed.** For a contribution they could not pay because of the mistake, they get the normal 5 days from the day they are back, and are not on hold for it before that. What was already late before the mistake stays late.
+
+### Changed
+- **Bring back** is for a member who really left (the whole family waits 30 days again), so "Marked as left by mistake" is no longer one of its reasons.
+
 ## [2.57.0] - 2026-12-23
 
 **The next of kin takes over when the main member dies, and clear rules for leaving and coming back** (the owner's decisions of 23 December 2026, after the full review). No change to money already booked, or to requests that are already approved.

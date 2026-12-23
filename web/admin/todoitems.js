@@ -31,6 +31,7 @@ import { dblCard, DBL_INTRO, sameMoney, undoWarnFor, rejectText } from './double
 import { runCheckBtn } from './usedline.js';
 import { requestButtons, checkWords, tooManyAfter, TOO_MANY } from './adminux.js';
 import { kinAsk } from './kin.js';
+import { leftAsk } from './leftundo.js';
 import { historyHtml, robotAskHtml, robotMatchHtml, histPointer, warnChip } from './payhist.js';
 
 /* ---------- possible doubles: two payments that may be the same money ---------- */
@@ -623,7 +624,7 @@ export function fixCard(x, i) {
   const tried = x.lastTry && x.lastTry.error ? `<p class="msg err">Last try by ${esc(x.lastTry.by || 'an admin')}: ${esc(x.lastTry.error)} Nothing was changed. If it cannot be made any more, choose Reject.</p>` : '';
   // 2.55.13: a fix that stopped while it was being made (the server stopped): never made again by an ordinary Approve.
   if (x.status === 'running') return stuckFixCard(x, i);
-  return `<div class="card"><h2 style="margin-top:0">${esc(x.no)} · ${esc(x.label || '')}</h2>${kv([['What', x.summary || ''], ...kinAsk(x), ['Why', x.reason || ''], ['Asked by', `${x.askedBy || ''} · ${fmtWhen(x.at)}`]])}
+  return `<div class="card"><h2 style="margin-top:0">${esc(x.no)} · ${esc(x.label || '')}</h2>${kv([['What', x.summary || ''], ...kinAsk(x), ...leftAsk(x), ['Why', x.reason || ''], ['Asked by', `${x.askedBy || ''} · ${fmtWhen(x.at)}`]])}
     <p class="muted">${two ? 'Check it against the records before you approve. Nothing has changed yet; both names are kept in the log.' : 'Asked before this update. One full admin is enough now: check it against the records, then approve. Nothing has changed yet.'}</p>${tried}
     ${mine ? '<p class="muted">You asked for this. A different full admin must approve it.</p>' : `<button class="btn" type="button" data-fix="${i}" data-ok="1">Approve</button><button class="btn alt" type="button" data-fix="${i}" data-ok="0">Reject</button>`}</div>`;
 }

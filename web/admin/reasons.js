@@ -21,7 +21,8 @@ export const REASONS = Object.freeze({
   left: list('The member asked to leave', 'Joined another society', 'Joined by mistake', 'Has a second BP number that stays'),
   kinTake: list('The family asked for it', 'The family agreed on this person', 'The next of kin already looks after the family'),
   kinUndo: list('The wrong person was chosen', 'The family chose someone else', 'The new main member does not want it'),
-  back: list('Marked as left by mistake', 'Changed their mind', 'Explained why they could not be reached', 'Asked to come back and will pay what was missed'),
+  leftUndo: list('The wrong member was marked', 'They never asked to leave', 'They had paid', 'We could not reach them, and they want to stay'),
+  back: list('Changed their mind', 'Explained why they could not be reached', 'Asked to come back and will pay what was missed'),
   // 2.56.1: why a family change is not approved; the admin who keyed it in sees it on To do.
   rejectFamily: list('Listed twice', 'The name is spelt wrong', 'The member did not ask for it', 'Not in the family', 'Too many people on the list', 'Sent by mistake'),
   creditOff: list('Added by mistake', 'Added twice', 'The wrong amount was added', 'It belongs to another member'),

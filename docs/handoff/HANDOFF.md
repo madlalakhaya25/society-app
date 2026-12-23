@@ -5,7 +5,7 @@ Update it in the same pull request as your change (or in a small PR of its own f
 a money check). Keep it short and current: replace what is out of date, don't append a diary. The older
 `HANDOFF-x.y.z.md` files in this folder are history only.
 
-Last updated: **23 Dec 2026**, main at **2.57.0** (all merged and deployed; nothing open).
+Last updated: **23 Dec 2026**, main at **2.57.0** (2.57.1 in PR #285).
 
 ## 0. Working with the owner (Khaya Madlala)
 - Short replies in plain words; lists and short sections. Ask only when a decision is really the owner's; otherwise pick
@@ -32,7 +32,8 @@ Last updated: **23 Dec 2026**, main at **2.57.0** (all merged and deployed; noth
 ## 1. What shipped on 22–23 Dec (newest first; details in CHANGELOG.md)
 | Version | PR | What |
 |---|---|---|
-| 2.57.0 | `ccr-...` profile | **Next of kin takes over** when the main member dies (`lib/kin.js`, `web/admin/kin.js`, fix kinds `kinTakeover`/`kinUndo`, `pastMain`, `mainSince`); the reporter never approves a death; a certificate without an SA ID needs two full admins (`idKind`); a death while the member had left is never supported (`waiting.awayOn`); the whole family waits 30 days after coming back (`backAt`); someone who left owing comes back on the old BP number (`rules.owedWhenLeft`); own-family acts refused on the server (`notOwnBp`); Correct details and Put back for family lists (`web/admin/famchange.js`) |
+| 2.57.1 | #285 | **A wrong "Mark as left" undone** by two full admins, as if the member never left (the owner said yes on 23 Dec): `lib/leftundo.js`, `web/admin/leftundo.js`, fix kind `leftUndo`; the record is `leftByMistake`; a hold it caused is kept void (`left-mistake`); 5 days to pay what they could not pay |
+| 2.57.0 | #283 | **Next of kin takes over** when the main member dies (`lib/kin.js`, `web/admin/kin.js`, fix kinds `kinTakeover`/`kinUndo`, `pastMain`, `mainSince`); the reporter never approves a death; a certificate without an SA ID needs two full admins (`idKind`); a death while the member had left is never supported (`waiting.awayOn`); the whole family waits 30 days after coming back (`backAt`); someone who left owing comes back on the old BP number (`rules.owedWhenLeft`); own-family acts refused on the server (`notOwnBp`); Correct details and Put back for family lists (`web/admin/famchange.js`) |
 | 2.56.1 | #282 | Admin site hands-on review, 21 fixes: approvers told a family payment waits for them, stage on each Families to pay row, phone Back closes sheets, death request buttons, form checks on the page, add-member confirm, family-change reject needs a reason, `rand()` amounts; all 17 admin videos re-recorded |
 | 2.56.0 | #280 | **Bank vs app** at a glance and tie many at once (section 3); calm money check row on To do |
 | 2.55.14 | #281 | Member site hands-on review, 23 fixes (language picker kept off): Report a death Back/steps, proof checks on choose, "Give R20"/"Help R20", names instead of L-codes, own-phone question, R15,000 comma everywhere; 5 member videos re-recorded |
@@ -130,7 +131,7 @@ before the language picker goes on (`config.js LANGUAGE_PICKER`).
 ## 6. Suggested next steps (ask the owner which first)
 1. Help the owner through the Help to finish rollout and the statement upload; then check Bank vs app's groups with them.
 2. Money plan R2, then R3.
-   The other profile plans next: how-to videos (boost pot, approve a death, names that differ, reminders, early help,
+   In progress in the `ccr-...` profile: nine how-to videos (boost pot, approve a death, names that differ, reminders, early help,
    leaving and coming back, next of kin takes over, a buddy's payment), then the privacy notice and the 12-month deletion
    of death certificates. Coordinate so two profiles don't take the same version or files.
 3. Announcement + admin steps for Help to finish, fact-checked and translated.

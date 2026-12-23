@@ -922,6 +922,7 @@ function requestReview({ member, person, dod, claimant = '', claimantCell, socie
   if (member.status && member.status !== 'active') warn.push(member.status === 'waiting' ? 'Member is on the waiting list, not the main list' : `Member status is "${member.status}"`);
   const noNew = society.approvedBefore ? (t) => warn.push(t) : no;
   const away = waiting.awayOn(member, dod), back = toMs(member.rejoinedAt);
+  for (const x of member.leftByMistake || []) ok.push(`Was marked as left on ${day(toMs(x.leftAt))} by mistake; undone on ${day(toMs(x.undoneAt))} by ${x.by}, so it counts as if they never left`);
   if (away && away.sure) noNew(`Date of death is while the member had left (left on ${away.left}${away.back ? `, came back on ${away.back}` : ''}), so it is never supported`);
   else if (away && away.left) warn.push(`Date of death is the day the member left (${away.left}): check that they had not left yet`);
   else if (away) warn.push(away.back ? `Member came back on ${away.back}, and the day they left was not kept: check that the death was not while they were away` : 'Member left, and the day they left was not kept: check that the death was before it');
@@ -1410,9 +1411,9 @@ const HOLD_GAP_MS = HOLD_GAP_HOURS * 36e5;
  * (adminmembers.js applyHolds): the member joined after the contribution was due, or the contribution was not due yet once
  * members had 5 days (2.16.0). Those holds should never have been on, so they are kept marked void and never stop a death.
  */
-const HOLD_ENDS = ['payment', 'credit', 'joined-late', 'not-due', 'paid-in-time'];
+const HOLD_ENDS = ['payment', 'credit', 'joined-late', 'not-due', 'paid-in-time', 'left-mistake']; // left-mistake: our own wrong "Mark as left" (leftundo.js)
 /** 2.30.0: 'paid-in-time': the payment that paid it reached the app before the hold began (its due time), so it was never late. */
-const VOID_ENDS = ['joined-late', 'not-due', 'paid-in-time'];
+const VOID_ENDS = ['joined-late', 'not-due', 'paid-in-time', 'left-mistake'];
 
 /** The contributions a hold is for: its own, and any put back on it after an undo (holdBack: also). */
 const holdIds = (h) => (h ? [h.callId, ...(Array.isArray(h.also) ? h.also : [])].filter(Boolean).map(String) : []);

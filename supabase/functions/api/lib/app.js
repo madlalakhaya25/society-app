@@ -36,6 +36,7 @@ import { adminMoneyCheck } from './nightcheck.js';
 const ACTIONS = {
   memberSignIn: signin.memberSignIn, memberLinkSignIn: signin.memberLinkSignIn, requestNewCode: signin.requestNewCode, memberChangeCode: signin.memberChangeCode,
   memberHold: pledge.memberHold, memberChoose: pledge.memberChoose, adminPledge: admin.adminPledge, // 2.51.0 (pledge.js)
+  adminLeftUndo: admin.adminLeftUndo, // a wrong "Mark as left" undone by two full admins (leftundo.js)
   adminKin: admin.adminKin, // the next of kin takes over when the main member died (kin.js)
   adminPot: admin.adminPot, // 2.54.0 (pot.js)
   adminBoost: admin.adminBoost, // 2.55.0, help to finish (boost.js)
