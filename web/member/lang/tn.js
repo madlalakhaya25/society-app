@@ -367,7 +367,6 @@ export default {
   "When does support start?": "Tshegetso e simolola leng?",
   "30 days after you join, once an admin has confirmed your joining fee. People on your family list are supported 30 days after they are added. Your own baby, added within 60 days of birth with the birth certificate, does not wait.": "Malatsi a le 30 morago ga o tsena, fa motsamaisi a sena go netefatsa tuelo ya gago ya go tsenela. Batho ba ba mo lenaaneng la lelapa la gago ba tshegediwa malatsi a le 30 morago ga go tsenngwa. Lesea la gago, le le tsenngwang mo malatsing a le 60 morago ga go tsalwa le setifikeiti sa tsalo, ga le emele.",
   "What if I miss a contribution?": "Go diragala eng fa ke sa tshwaele?",
-  "Your family's support is on hold until it is paid, and for a 72-hour gap after the payment reaches us. You get a reminder first.": "Tshegetso ya lelapa la gago e eme go fitlha go duelwa, le diura di le 72 morago ga fa tuelo e goroga kwa go rona. O bona kgopotso pele.",
   "Can I pay ahead?": "A nka duela pele?",
   "Yes. Money paid ahead pays your next contributions by itself.": "Ee. Madi a a duetsweng pele a duela dithwaelo tsa gago tse di latelang ka bonosi.",
   "Pay the joining fee once.": "Duela tuelo ya go tsenela gangwe fela.",
@@ -683,7 +682,6 @@ export default {
   "Your date has passed. You still owe R{amount}. Please pay, or talk to us.": "Letlha la gago le feditse. O santse o kolota R{amount}. Tsweetswee duela, kana o bue le rona.",
   "Thank you for telling us. An admin will contact you privately.": "Ke a leboga go re bolelela. Motsamaisi o tla ikgolaganya le wena ka sephiri.",
   "You asked to leave. An admin can confirm it from {date}. Until then you can change your mind.": "O kopile go tlogela. Motsamaisi o ka netefatsa go simolola ka {date}. Go fitlha ka nako eo o ka fetola mogopolo.",
-  "Your support stays on hold until everything late is paid. It returns 72 hours after that.": "Tshegetso ya gago e nna e emisitswe go fitlha tsotlhe tse di tshotseng morago di duelwa. E boa morago ga diura di le 72 morago ga moo.",
   "I want to stay": "Ke batla go nna",
   "I need help": "Ke tlhoka thuso",
   "Choose something else": "Tlhopha se sengwe",
@@ -691,7 +689,6 @@ export default {
   "I want to leave": "Ke batla go tlogela",
   "I will pay the R{amount} that is late by this day:": "Ke tla duela R{amount} e e tshotseng morago ka letlha leno:",
   "The day I will pay": "Letlha le ke tla duela ka lone",
-  "You can pay R75 at a time. Your support stays on hold until everything late is paid. It returns 72 hours after that.": "O ka duela R75 gangwe ka nako. Tshegetso ya gago e nna e emisitswe go fitlha tsotlhe tse di tshotseng morago di duelwa. E boa morago ga diura di le 72 morago ga moo.",
   "Promise this day": "Tshepisa letlha leno",
   "Please choose “I need help”. An admin will agree on a new date with you.": "Tsweetswee tlhopha “Ke tlhoka thuso”. Motsamaisi o tla dumalana le wena ka letlha le lesha.",
   "Money is tight, or there has been a death in the family. An admin will contact you privately, and can agree on a later day with you.": "Madi a thata, kana go nnile le loso mo lelapeng. Motsamaisi o tla ikgolaganya le wena ka sephiri, mme a ka dumalana le wena ka letlha la moragonyana.",
@@ -767,4 +764,8 @@ export default {
   // 2.55.6: Check a request with its number, while it waits its turn and while members are paying
   "Approved. Members pay one contribution at a time, so this one waits its turn. An admin will phone you when the money is sent.": "E amogetswe. Maloko a duela kabelo e le nngwe ka nako, ka jalo kopo e e emetse nako ya yone. Motsamaisi o tla go leletsa fa madi a rometswe.",
   "Approved. Members are paying now. An admin will phone you when the money is sent.": "E amogetswe. Maloko a duela jaanong. Motsamaisi o tla go leletsa fa madi a rometswe.",
+  // 2.55.6: the day support is back after the 72 hours
+  "Your support stays on hold until everything late is paid. Support is back the day after the 72 hours end: paid on Monday, back on Friday.": "Tshegetso ya gago e nna e emisitswe go fitlha tsotlhe tse di tshotseng morago di duelwa. Tshegetso e boa ka letsatsi le le latelang morago ga diura di le 72 di sena go fela: o duetse ka Mosupologo, e boa ka Labotlhano.",
+  "You can pay R75 at a time. Your support stays on hold until everything late is paid. Support is back the day after the 72 hours end: paid on Monday, back on Friday.": "O ka duela R75 gangwe ka nako. Tshegetso ya gago e nna e emisitswe go fitlha tsotlhe tse di tshotseng morago di duelwa. Tshegetso e boa ka letsatsi le le latelang morago ga diura di le 72 di sena go fela: o duetse ka Mosupologo, e boa ka Labotlhano.",
+  "Your family's support is on hold until it is paid, and for 72 hours after the payment reaches us. Support is back the day after the 72 hours end: paid on Monday, back on Friday. You get a reminder first.": "Tshegetso ya lelapa la gago e eme go fitlha go duelwa, le diura di le 72 morago ga fa tuelo e goroga kwa go rona. Tshegetso e boa ka letsatsi le le latelang morago ga diura di le 72 di sena go fela: o duetse ka Mosupologo, e boa ka Labotlhano. O bona kgopotso pele.",
 };

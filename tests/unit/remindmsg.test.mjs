@@ -14,7 +14,7 @@ import { remindMsg } from '../../web/admin/remindmsg.js';
 const S = 'societies/demo', DAY = 864e5, NOW = Date.now(), ago = (d) => new Date(NOW - d * DAY);
 const soc = { name: 'Made Up Society', memberUrl: 'https://member.test.local/' };
 const L7 = { id: 'L-0007', person: 'gogo testing', amount: 75 }, L8 = { id: 'L-0008', person: 'Made Up', amount: 75 };
-const BACK = "Your family's support is on hold. It is back 72 hours after everything late is paid.";
+const BACK = "Your family's support is on hold. It is back the day after the 72 hours end, once everything late is paid: paid on Monday, back on Friday.";
 const e = { n: 'thandi', bp: 'BP-0001', hold: false };
 
 test('one contribution: as before; a member on hold also reads when support is back', () => {

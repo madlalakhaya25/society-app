@@ -51,7 +51,7 @@ test('on hold 12 Dec 20:21, payment reached the app 16 Dec 09:08: deaths 12 to 1
   const member = { holds: [{ callId: 'L-0003', since: ON, until: PAID, endedBy: 'payment', ref: 'P-0900' }] };
   for (const dod of ['2026-12-12', '2026-12-14', '2026-12-16', '2026-12-17', '2026-12-18', '2026-12-19']) {
     const r = stops(member, dod);
-    assert.deepStrictEqual(r.hold, ['SUPPORT WAS ON HOLD on the date of death or less than 72 hours before it ended (L-0003: on hold 12 Dec to 16 Dec 09:08)'], dod);
+    assert.deepStrictEqual(r.hold, ['SUPPORT WAS ON HOLD on the date of death, or the hold ended less than 72 hours before the death (L-0003: on hold 12 Dec to 16 Dec 09:08)'], dod);
     assert.ok(r.stop.includes(r.hold[0]) && r.warn.includes(r.hold[0]), `${dod}: a hard stop`);
   }
   for (const dod of ['2026-12-11', '2026-12-20', '2026-12-21']) assert.deepStrictEqual(stops(member, dod).hold, [], dod);
@@ -257,7 +257,7 @@ test('caught at reporting: the request carries the Hold clash at once, admins on
   await adminDecidePayment(as(A, { no: 'P-0900', decision: 'confirmed' }));
   const r = await report('2026-12-14');
   const x = requests().find((q) => q.no === r.requestNo);
-  assert.deepStrictEqual(x.holdClash.lines, ['SUPPORT WAS ON HOLD on the date of death or less than 72 hours before it ended (L-0003: on hold 12 Dec to 16 Dec 09:08)']);
+  assert.deepStrictEqual(x.holdClash.lines, ['SUPPORT WAS ON HOLD on the date of death, or the hold ended less than 72 hours before the death (L-0003: on hold 12 Dec to 16 Dec 09:08)']);
   assert.strictEqual(x.status, 'pending');
   assert.deepStrictEqual(x.holds.map((h) => [h.callId, h.until.getTime()]), [['L-0003', PAID.getTime()]], 'the holds for the card');
   assert.ok(logs().some((l) => l.action === 'Hold clash at reporting' && l.admin === 'System (hold check)' && l.details.startsWith(`${r.requestNo} BP-0901 Pretend Relative (died 2026-12-14): SUPPORT WAS ON HOLD`)));

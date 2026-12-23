@@ -95,7 +95,7 @@ test('other member text agrees with the box: no removal or final notice; support
   assert.strictEqual(html.split(FAQ).length - 1, 1, 'Help says it, once');
   assert.ok(html.includes('<li><i></i>Support starts after 30 days</li>'), 'the join steps');
   assert.ok(html.includes('<li>Support starts 30 days after you join. People you add to your family list are supported 30 days after they are added.</li>'), 'the rules on the Join screen');
-  assert.ok(html.includes('<details class="small"><summary>What if I miss a contribution?</summary><p>Your family\'s support is on hold until it is paid, and for a 72-hour gap after the payment reaches us. You get a reminder first.</p></details>'));
+  assert.ok(html.includes('<details class="small"><summary>What if I miss a contribution?</summary><p>Your family\'s support is on hold until it is paid, and for 72 hours after the payment reaches us. Support is back the day after the 72 hours end: paid on Monday, back on Friday. You get a reminder first.</p></details>'));
   // 2.33.0: the family receives up to R15,000 (it said "up to the most shown above", which Help never showed).
   assert.ok(html.includes('<p>What the members contribute for that death, up to R15,000. After every death you are told how much was collected and how much the family received.</p>'));
   assert.ok(!html.includes('up to the most shown above'));

@@ -55,7 +55,7 @@ test('confirming the payment keeps the hold, ended when the payment reached the 
 test('a death during the hold is marked Hold clash when reported, and approval is refused', async () => {
   const r = await A.call('adminReportDeath', { sid: SID, bp: 'BP-0001', personId: 'f1', dateOfDeath: '2026-12-14', claimant: 'Made Up Reporter', consent: true, file: { type: 'application/pdf', data: PDF } });
   const q = await readDoc(`${S}/requests/${r.requestNo}`);
-  assert.deepStrictEqual(q.holdClash.lines, ['SUPPORT WAS ON HOLD on the date of death or less than 72 hours before it ended (L-0003: on hold 12 Dec to 16 Dec 09:08)']);
+  assert.deepStrictEqual(q.holdClash.lines, ['SUPPORT WAS ON HOLD on the date of death, or the hold ended less than 72 hours before the death (L-0003: on hold 12 Dec to 16 Dec 09:08)']);
   assert.match(await errOf(B.call('adminUpdateRequest', { sid: SID, no: r.requestNo, status: 'approved', phoned: true })), /SUPPORT WAS ON HOLD/);
 });
 
@@ -63,7 +63,7 @@ test('72 hours: a death 3 days after the hold ended (just inside) is a Hold clas
   const file = { type: 'application/pdf', data: PDF };
   const inside = await A.call('adminReportDeath', { sid: SID, bp: 'BP-0003', personId: 'f1', dateOfDeath: '2026-12-07', claimant: 'Made Up Reporter', consent: true, file });
   const q = await readDoc(`${S}/requests/${inside.requestNo}`);
-  assert.deepStrictEqual(q.holdClash.lines, ['SUPPORT WAS ON HOLD on the date of death or less than 72 hours before it ended (L-0003: on hold 1 Dec to 4 Dec 09:00)']);
+  assert.deepStrictEqual(q.holdClash.lines, ['SUPPORT WAS ON HOLD on the date of death, or the hold ended less than 72 hours before the death (L-0003: on hold 1 Dec to 4 Dec 09:00)']);
   assert.match(await errOf(B.call('adminUpdateRequest', { sid: SID, no: inside.requestNo, status: 'approved', phoned: true })), /SUPPORT WAS ON HOLD/);
   const outside = await A.call('adminReportDeath', { sid: SID, bp: 'BP-0003', personId: 'f2', dateOfDeath: '2026-12-08', claimant: 'Made Up Reporter', consent: true, file });
   assert.ok(!(await readDoc(`${S}/requests/${outside.requestNo}`)).holdClash, '8 Dec: more than 72 hours after, no Hold clash');
