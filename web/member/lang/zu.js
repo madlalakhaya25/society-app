@@ -740,6 +740,10 @@ export default {
   "Thank you. R{amount} went to help the family.": "Siyabonga. U-R{amount} uye ekusizeni umndeni.",
   "R{amount} to help finish for the late {name}": "R{amount} yosizo lokuphelelisa ngenxa yokushona kuka-{name}",
   "Add R{amount} to help finish for the late {name}": "Engeza u-R{amount} wosizo lokuphelelisa ngenxa yokushona kuka-{name}",
+  // 2.55.10: Pay, help ticked but the amount is less than everything owed plus the help (drafts for first-language review)
+  "R{amount} is less than R{total}, so nothing goes to help this time. It pays what you owe first.": "U-R{amount} ungaphansi kuka-R{total}, ngakho akukho okuya osizweni lokuphelelisa kulokhu. Ukhokha okukweletayo kuqala.",
+  "R{amount} is less than R{total}, so nothing goes to help this time. It is kept as your money paid ahead.": "U-R{amount} ungaphansi kuka-R{total}, ngakho akukho okuya osizweni lokuphelelisa kulokhu. Ugcinwa njengemali yakho ekhokhwe kusengaphambili.",
+  "Pay R{total} instead": "Khokha u-R{total} esikhundleni salokho",
   "help to finish for the late {name}": "usizo lokuphelelisa ngenxa yokushona kuka-{name}",
   "Help to finish": "Usizo lokuphelelisa",
   "R{n} to help finish": "R{n} yosizo lokuphelelisa",

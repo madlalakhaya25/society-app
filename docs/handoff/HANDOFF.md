@@ -5,7 +5,7 @@ Read it before you start. Update it in the same pull request as your change (or 
 was not in the repo: a vote, a post, a money check). Keep it short and current: replace what is out of date, don't
 append a diary. The older `HANDOFF-x.y.z.md` files in this folder are history only.
 
-Last updated: **23 Dec 2026**, main at **2.55.8** (2.55.9 in review).
+Last updated: **23 Dec 2026**, main at **2.55.9** (2.55.10 in review).
 
 ## 0. Working with the owner
 - Short replies in plain words. Ask only when a decision is really the owner's.
@@ -40,6 +40,11 @@ Last updated: **23 Dec 2026**, main at **2.55.8** (2.55.9 in review).
     `s-boost` (`tools/posts/out/`, not in git), about 115 s. It shows the whole how: Add it to a payment, R75 owed plus
     R20 help = R95, the BP number as reference, the slip sent in the app, Home after the admin's check, two families,
     Use money paid ahead, and giving back. Recorded from `TWICE.boost` in `tests/demos/record.cjs`.
+  - **Pay below the total (2.55.10, in review)**: help ticked and an amount less than everything owed plus the help: no help
+    line, instead "R75 is less than R95, so nothing goes to help this time. It pays what you owe first." and a "Pay R95
+    instead" button. One rule, `helpCounts` (server `rules.js`, page `money.js`, a test checks they agree). The help is sent
+    only when it counts; "Payment received" follows the server's answer (`boost` in submitPayment's result); admins see
+    "Help to finish for C-… not counted" in the payment's checks. The m-boost video did not change (it pays the full R95).
 
 ## 2. In progress (23 Dec)
 - **Early help: mark the R40s paid before Help to finish existed** (2.55.8, PR #274, merged to main 23 Dec). Some
@@ -91,10 +96,11 @@ constitution 4.3. ("Remove all" at closing was removed in 2.55.6.)
 
 **Code findings not yet confirmed fixed** (check against 2.55.6's changelog first): G "everything late" can miss an
 overdue open contribution; H Finish can race a late payment; J a hold from a late joining fee starts in the past;
-K refunds ignore arrears; the stored "collected" figure is a snapshot, label it. Pay still shows the help line when a
-member pays less than owed plus the help, but the server gives no help: say so on Pay.
+K refunds ignore arrears; the stored "collected" figure is a snapshot, label it.
 
 **Skills to update:** `society-facts` should say there is no minimum shortfall for Help to finish.
+
+**Translations to check:** the 3 new Pay lines of 2.55.10 (zu, xh, st, tn drafts) with the `translator` agent.
 
 **Owner task:** paste this in GitHub's About box: "Member and admin app for a burial society (Busizwe Phuthuma):
 contributions, proof-of-payment checks, holds, payouts to families, bank statement checks and a nightly money check.

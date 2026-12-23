@@ -2,6 +2,18 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.55.10] - 2026-12-23
+
+**Pay says when nothing goes to Help to finish** (the owner, 23 December 2026). Help added to a payment counts only when the payment covers everything the member owes plus the help. Before, Pay still showed the help line when a member typed less, so the member thought they had helped when they had not.
+
+### Changed
+- **On Pay, with the help ticked and an amount below the total**, there is no help line. One plain line takes its place, for example "R75 is less than R95, so nothing goes to help this time. It pays what you owe first." (owing nothing: "It is kept as your money paid ahead."), with a button "Pay R95 instead" that puts the whole amount in the box and keeps the help ticked. Where the money goes is shown as the server will do it: what is owed first, then paid ahead. With the whole amount or more, the help line shows as before.
+- **The same rule on the phone and on the server** (one function, helpCounts): it counts money paid ahead, part payments and payments still being checked, so a member who owes less sees the smaller total. A test checks that the two always agree.
+- **The help is sent only when it counts.** "Payment received" names the help only when the server counted it, and a payment saved on the phone without signal names it only when it counts then. Home's "being checked" line already followed the server.
+- **For admins:** a payment where the member ticked help that did not count says so in its checks ("Help to finish for C-… not counted: R75 is less than R95 …"), in case the member asks. Nothing else changes for admins: their payment cards already show only help that counted.
+- A payment that is only the help (owing nothing) no longer says "1 contribution in advance" on "Payment received".
+- New member text in isiZulu, isiXhosa, Sesotho and Setswana (drafts for a first-language check).
+
 ## [2.55.9] - 2026-12-23
 
 **A clearer member video for Help to finish** (the owner, 23 December 2026). The old video's sample member owed nothing, so it never showed how to pay.
