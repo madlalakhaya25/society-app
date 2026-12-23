@@ -48,8 +48,8 @@ test('amount first: owed list, everything owed by default, paid ahead, credit li
   const d1 = await pay(p1.payNo);
   assert.deepStrictEqual(d1.plan.paid, ['REG', 'L-0001']); assert.deepStrictEqual(d1.plan.short, { 'L-0002': 75 });
   assert.strictEqual(d1.recordedByName, 'Admin A'); assert.strictEqual(d1.source, 'cash');
-  // Waiting items are left out of what is owed now.
-  assert.deepStrictEqual((await A.call('adminOwed', { sid: SID, bp: 'BP-0001' })).owed, []);
+  // What the waiting payment pays is left out of what is owed now; L-0002, which it does not reach, is still owed (2.55.6).
+  assert.deepStrictEqual((await A.call('adminOwed', { sid: SID, bp: 'BP-0001' })).owed.map((x) => [x.no, x.amount]), [['L-0002', 75]]);
   await B.call('adminDecidePayment', { sid: SID, no: p1.payNo, decision: 'confirmed' });
   let m = await mem('BP-0001');
   assert.strictEqual(m.regFee.status, 'paid'); assert.strictEqual(m.calls['L-0001'], 'paid'); assert.ok(!m.calls['L-0002']);

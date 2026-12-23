@@ -790,4 +790,6 @@ export default {
   // help to finish that is being checked
   "Your R{amount} to help finish for the late {name} is being checked. Thank you.": "U-R{amount} wakho wokusiza ukuphelelisa usizo ngenxa yokushona kuka-{name} uyahlolwa. Siyabonga.",
   "Your help for this family is being checked. Thank you.": "Usizo lwakho lwalo mndeni luyahlolwa. Siyabonga.",
+  // 2.55.6: payments waiting for a check, the time a contribution is due, payments saved on the phone
+  "R{n} sent, being checked": "R{n} ithunyelwe, isahlolwa",
 };

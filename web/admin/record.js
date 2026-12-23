@@ -60,7 +60,7 @@ export async function recordForm(box, { bp, askBp, fixed, shared, prefill, save,
 
   const owedText = () => {
     const tot = info.owed.reduce((t, o) => t + o.amount, 0);
-    const list = info.owed.map((o) => `<span class="nw">${esc(o.no === 'REG' ? 'joining fee' : o.no)} ${R(o.amount)}</span>${o.part ? ` (${R(o.part)} already paid)` : ''}`).join(' · ');
+    const list = info.owed.map((o) => `<span class="nw">${esc(o.no === 'REG' ? 'joining fee' : o.no)} ${R(o.amount)}</span>${o.part - (o.sent || 0) > 0.004 ? ` (${R(o.part - (o.sent || 0))} already paid)` : ''}${o.sent ? ` (${R(o.sent)} sent, waiting for a check)` : ''}`).join(' · ');
     const wait = info.waiting.length ? `<br><span class="muted">Waiting for a check: ${info.waiting.map((w) => `${esc(w.no)} ${R(w.amount)}`).join(', ')}</span>` : '';
     return `<p class="rec-owe"><b>${esc(info.bp)} · ${esc(info.name)}</b><br>${tot ? `Owes <b>${R(tot)}</b>: ${list}` : 'Owes nothing right now.'}${info.credit ? ` · Credit ${R(info.credit)}` : ''}${wait}</p>`;
   };

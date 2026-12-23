@@ -57,7 +57,9 @@ test('Home: each amount once; one thing owed is one line with its date; no vague
   // A contribution's due time comes in ms (streak.js dueFor), which msOf alone reads as no date: the date would go missing.
   assert.match(fn('dueWords'), /const d = typeof due === 'number' \? due : msOf\(due\);/);
   // 2.30.0 stays: "R70 already paid" and "R70 from your money paid ahead", once, with the line.
-  assert.ok(card.includes("t('R{n} already paid'") && card.includes("t('R{n} from your money paid ahead'"));
+  // 2.55.6: the words are in partWords, shared with Pay, with what was sent and waits for a check.
+  assert.match(card, /partWords\(o\)/);
+  for (const x of ["t('R{n} already paid'", "t('R{n} sent, being checked'", "t('R{n} from your money paid ahead'"]) assert.ok(app.includes(x), x);
   assert.doesNotMatch(fn('checklist'), /fee/i, 'the joining fee is in the money card, not in the checklist too');
 });
 
