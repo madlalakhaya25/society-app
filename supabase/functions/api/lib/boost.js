@@ -274,7 +274,9 @@ function adminRow(b, collected, limit, on, now) {
   return { no: b.no, callId: b.callId, person: b.person || '', short: b.short, asked: b.asked, each: b.each, opensAt: ms(b.opensAt), closesAt: ms(b.closesAt),
     state: st.open ? 'open' : st.why, given: c2(b.given), givers: Number(b.givers || 0), back, off: b.done && b.done.kind === 'off' ? c2(b.done.off) : 0,
     done: b.done ? b.done.kind : '', doneAt: b.done ? ms(b.done.at) : 0, by: b.by || '', at: ms(b.at), stopped: b.stopped ? { by: b.stopped.by, why: b.stopped.why, at: ms(b.stopped.at) } : null,
-    room: roomOf(b, collected, limit), backUntil: ms(b.opensAt) + BACK_DAYS * DAY, early: earlyGiven(b) };
+    room: roomOf(b, collected, limit), backUntil: ms(b.opensAt) + BACK_DAYS * DAY, early: earlyGiven(b),
+    // 2.61.0: what members contributed for this death now, and the limit, for the progress bar and picture (web/admin/cards.js boostShown).
+    collected: c2(collected), limit };
 }
 
 /** 2.55.8: how many members gave from early help, and how much (only counts: who gave is never shown). */

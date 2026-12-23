@@ -1,13 +1,13 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
-// Pictures to share on WhatsApp (death notice, contribution progress, thanks; drawn on this phone with cards.js),
+// Pictures to share on WhatsApp (death notice, contribution progress, Help to finish progress, thanks; drawn on this phone with cards.js),
 // closing a call, the help number and the look. 2.41.0: Tools (Repair tools) is Fix the money now (fixmoney.js).
 import { db, doc, getDoc, collection, getDocs } from './backend.js';
 import { SOCIETY_NAME } from './config.js';
 import { setSocietyLook, chooseLook, hasOwnLook, lookPicker, bigWriting, loaderPicker, setSocietyLoader, DEFAULT_LOADER } from './ui.js';
 import { esc, fmtWhen, R, nameCase } from './format.js';
-import { deathNotice, progressCard, thanksCard, thanksAmount, sharePicture, familiesLine } from './cards.js';
+import { deathNotice, progressCard, boostProgressCard, boostShown, thanksCard, thanksAmount, sharePicture, familiesLine } from './cards.js';
 import { S, $, sp, full, superAdmin } from './state.js';
-import { toast, view, back, backMore, backMoney, twoStep, run } from './shell.js';
+import { toast, view, back, backMore, backMoney, twoStep, run, collectedNow } from './shell.js';
 import { callsView, plural } from './calls.js';
 import { thanksReady } from './parts.js';
 
@@ -48,6 +48,20 @@ export async function progressView(id, collected) {
   const site = String(S.soc.memberUrl || '').replace(/^https?:\/\//, '').replace(/\/$/, '');
   const box = pictureBox(() => `${id} progress`, () => progressCard({ society: S.soc.name || SOCIETY_NAME, motto: MOTTO(), id, person: nameCase(c.person), collected, limit: Number(S.soc.payout || 15000), due: c.open && c.due ? (c.due.toDate ? c.due.toDate() : new Date(c.due)) : null, each: c.amount, site }));
   view(`<section>${backMoney()}<h1>Progress picture</h1><p class="muted">${esc(id)} · for the late ${esc(nameCase(c.person))}. Collected so far: ${R(collected)}.${collected > Number(S.soc.payout || 15000) ? ` That is ${R(collected - Number(S.soc.payout || 15000))} over the ${R(S.soc.payout || 15000)} limit: only admins see this. The picture shows ${R(S.soc.payout || 15000)}.` : ''} Share it to thank members and remind those who have not paid.</p>${box.html}</section>`);
+  box.draw();
+}
+/**
+ * 2.61.0: the Help to finish progress picture for one family (no: the request), from the figures the request card shows (S.boost, the
+ * server's adminBoost 'see'). The admin sees how many members helped; the picture never does. Nothing here is saved.
+ */
+export function boostProgressView(no) {
+  const b = ((S.boost || {}).list || []).find((y) => y.no === no);
+  if (!b) { toast('Open the request again: Help to finish was not loaded.', 'err'); return; }
+  const limit = Number(b.limit || S.soc.payout || 15000), collected = b.collected != null ? b.collected : collectedNow(b.callId).amount;
+  const sh = boostShown(collected, b.given, limit), person = nameCase(b.person || ((S.callList || []).find((c) => c.id === b.callId) || {}).person || '');
+  const box = pictureBox(() => `${b.callId} help to finish`, () => boostProgressCard({ society: S.soc.name || SOCIETY_NAME, motto: MOTTO(), id: b.callId, person, collected, given: b.given, limit, each: b.each, closesAt: b.closesAt, open: b.state === 'open' }));
+  view(`<section>${S.tab === 'topay' ? back('topay', 'Families to pay') : back('todo', 'Support requests', 'requests')}<h1>Help to finish picture</h1>
+    <p class="muted">${esc(b.callId)} · for the late ${esc(person)}. The family has ${R(sh.has)} of ${R(limit)} so far: ${R(sh.collected)} contributed and ${R(sh.given)} given by ${esc(plural(b.givers || 0, 'member'))}. Only admins see how many helped: the picture shows amounts only.${b.state === 'open' ? ` Share it to thank those who helped and remind members they can still give ${R(b.each)}, their own choice.` : ' Help to finish is closed for this family, so the picture only thanks everyone who helped.'}</p>${box.html}</section>`);
   box.draw();
 }
 /**

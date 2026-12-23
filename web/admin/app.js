@@ -28,7 +28,7 @@ import { SHEETS, watchSheets, cancelSheet, goneWords } from './sheet.js'; // 2.5
 import { weekView } from './week.js';
 import { payersView } from './payers.js';
 import { fixMoneyView, otherToolsView } from './fixmoney.js';
-import { helpCellView, lookView, deathNoticeView, progressView, thanksView, closeCallView } from './pictures.js';
+import { helpCellView, lookView, deathNoticeView, progressView, boostProgressView, thanksView, closeCallView } from './pictures.js';
 
 // Bigger writing, if this phone chose it (More, Colours and writing; 2.14.0, as on the member site).
 bigWriting();
@@ -259,6 +259,7 @@ document.addEventListener('click', (ev) => {
   if (d.readproof != null) { phoneClaim(S.todo && S.todo.payments[Number(d.readproof)]); return readProofFor(Number(d.readproof), t); }
   if (d.notice != null) { const x = S.todo.requests[Number(d.notice)]; if (x) { pushNav({ v: 'picture' }); deathNoticeView(x); } return; }
   if (d.prog) { pushNav({ v: 'picture' }); return progressView(d.prog, Number(d.got) || 0); }
+  if (d.bprog) { pushNav({ v: 'picture' }); return boostProgressView(d.bprog); } // 2.61.0: Help to finish progress, on the request
   if (d.thanks) { pushNav({ v: 'picture' }); return thanksView(d.thanks); }
   if (d.fixopen != null) { const b = $('fx' + d.fixopen); if (b) { b.hidden = !b.hidden; t.setAttribute('aria-expanded', String(!b.hidden)); } return; }
   if (d.fixamt != null) {
