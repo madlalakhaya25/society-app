@@ -2,6 +2,14 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.55.9] - 2026-12-23
+
+**A clearer member video for Help to finish** (the owner, 23 December 2026). The old video's sample member owed nothing, so it never showed how to pay.
+
+### Changed
+- **The video "Help to finish" is recorded again** (in Help, and the copy to share on WhatsApp). It now shows the whole way: Home asks R20 for one family, Add it to a payment, Pay with the help ticked and R95 in total (the R75 owed and the R20 help), paying in the bank app with the BP number as the reference, sending the slip in the app, and Home after an admin checks it. It also shows two families with a button each, using money paid ahead when nothing is owed, and how money paid late goes to the family first and then back to helpers, up to what they gave. It says plainly that paying less than the total counts as the member's own payment, and that a slip sent to an admin does not count as help. Members still see the video only while Help to finish is switched on.
+- "Payment received" no longer shows two full stops after the family's name ("for the late Mavis N.. Membership").
+
 ## [2.55.8] - 2026-12-23
 
 **Early help: money members paid for Help to finish before it was switched on** (the owner, 23 December 2026). Some members paid an extra R40 after the vote, meant for the families whose contribution came in short. A super admin can now mark that money as early help, and it is used for those families when Help to finish starts.

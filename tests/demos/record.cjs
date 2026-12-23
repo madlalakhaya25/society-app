@@ -271,16 +271,51 @@ const saveFamily = (x) => { const m = `${P}/members/BP-0104`; docs[m] = { ...doc
 const PAID_UP = () => ({ [`${P}/members/BP-0104`]: { ...docs[`${P}/members/BP-0104`], regFee: { status: 'paid' }, family: docs[`${P}/members/BP-0101`].family.map((p) => { const { requestNo, ...rest } = p; return rest; }) },
   ...Object.fromEntries(Object.entries(docs).filter(([k, d]) => k.startsWith(`${P}/payments/`) && d.bp === 'BP-0104').map(([k, d]) => [k, { ...d, bp: 'BP-0109' }])) });
 /**
- * 2.55.0, help to finish (made up): BP-0104 paid up with R60 paid ahead; the late Mavis Ndlovu's family (C-0006, L-0007) got less than
- * R15,000. The admins' To do: the contribution ended at R14,250, R750 missing, 150 members to ask, R5 each (2.55.2: any amount short).
+ * 2.55.0, help to finish (made up). 2.55.8: the member video shows the whole "how". BP-0104 owes R75 for the late Grace Sample
+ * (L-0008, open, 3 days left) and is asked R20 for the late Mavis N. (C-0006, whose contribution ended below R15,000). Pay opens
+ * with the help ticked (R95 in all), the slip is sent in the app, then an admin confirms it (faked: the page is opened again on the
+ * confirmed data). Then another time: nothing owed, R60 paid ahead and two families, one helped from money paid ahead.
  */
-const BOOST_DOCS = () => { const d = { ...PAID_UP(), [P]: { ...docs[P], boost: { on: true } } }, m = `${P}/members/BP-0104`; d[m] = { ...d[m], calls: { ...(d[m].calls || {}), 'L-0007': 'paid' }, credit: 60 }; return d; };
-let gave = false; // after "Use R20": Home shows what Jabu gave, and R40 paid ahead
-const BOOST_MEMBER = { memberBoost: (x) => {
-  if (x.op === 'give') { gave = true; docs[`${P}/members/BP-0104`] = { ...docs[`${P}/members/BP-0104`], credit: 40 }; return { ok: true, amount: 20, credit: 40 }; }
-  if (gave) return { asks: [], mine: [{ no: 'C-0006', person: 'Mavis N.', gave: 20, back: 0, state: 'giving' }] };
-  return { asks: [{ no: 'C-0006', person: 'Mavis N.', amount: 20, until: Date.now() + 6 * 864e5, credit: true }], mine: [] };
-} };
+const BOOST_SENT = { items: ['L-0008'], amount: 95, boost: 'C-0006', plan: { boost: 20, paid: ['L-0008'], took: { 'L-0008': 75 }, credit: 0, roundup: 0, short: {} } };
+const BOOST_DOCS = () => {
+  const d = { ...PAID_UP(), [P]: { ...docs[P], boost: { on: true }, notice: null } }, m = `${P}/members/BP-0104`; // no admins' notice about L-0007: it is not this story
+  d[m] = { ...d[m], calls: { ...(d[m].calls || {}), 'L-0007': 'paid' }, credit: 0 };
+  d[`${P}/calls/L-0008`] = { id: 'L-0008', requestNo: 'C-0014', person: 'Grace Sample', bp: 'BP-0109', amount: 75, open: true, status: 'open', openedAt: at(-2), due: at(3), paid: 120, expected: 335 };
+  return d;
+};
+/** What has happened in the video so far: 'ask' (R20 asked), 'sent' (the slip waits for a check), 'done' (an admin confirmed it), 'two' (another time: two families), 'gave' (one helped from money paid ahead). */
+let boostAt = 'ask';
+const MAVIS = { no: 'C-0006', person: 'Mavis N.', amount: 20, until: Date.now() + 6 * 864e5 };
+const TWO = [{ no: 'C-0013', person: 'Bongani S.', amount: 20, until: Date.now() + 5 * 864e5, credit: true }, { no: 'C-0015', person: 'Thandi S.', amount: 15, until: Date.now() + 6 * 864e5, credit: true }];
+const BOOST_MEMBER = {
+  memberBoost: (x) => {
+    if (x.op === 'give') { boostAt = 'gave'; docs[`${P}/members/BP-0104`] = { ...docs[`${P}/members/BP-0104`], credit: 40 }; return { ok: true, amount: 20, credit: 40 }; }
+    if (boostAt === 'sent') return { asks: [], checking: [{ no: 'C-0006', person: 'Mavis N.', amount: 20 }], mine: [] };
+    if (boostAt === 'done') return { asks: [], checking: [], mine: [{ no: 'C-0006', person: 'Mavis N.', gave: 20, back: 0, state: 'giving' }] };
+    if (boostAt === 'two') return { asks: TWO, checking: [], mine: [] };
+    if (boostAt === 'gave') return { asks: TWO.slice(1), checking: [], mine: [{ no: 'C-0013', person: 'Bongani S.', gave: 20, back: 0, state: 'giving' }] };
+    return { asks: [{ ...MAVIS, credit: false }], checking: [], mine: [] };
+  },
+  submitPayment: () => { boostAt = 'sent'; return { payNo: 'P-0455', amount: 95 }; },
+};
+/** The page opened again (as after the first start: the welcome and install notes closed). */
+async function reopen(d) {
+  await d.pg.reload(); await d.wait(1500);
+  await d.pg.evaluate(() => ['welcome-x', 'inst-x'].forEach((id) => { const b = document.getElementById(id); if (b && b.offsetParent) b.click(); }));
+}
+/** An admin confirmed the payment (made up): the contribution is paid and the R20 was given. The page is opened again to read it. */
+async function boostConfirmed(d) {
+  boostAt = 'done';
+  const m = `${P}/members/BP-0104`; docs[m] = { ...docs[m], calls: { ...docs[m].calls, 'L-0008': 'paid' } };
+  docs[SENT] = { ...docs[SENT], status: 'confirmed' };
+  await reopen(d);
+}
+/** Another time: nothing owed, R60 paid ahead, and two families asked. */
+async function boostTwo(d) {
+  boostAt = 'two';
+  const m = `${P}/members/BP-0104`; docs[m] = { ...docs[m], credit: 60 };
+  await reopen(d);
+}
 let boosted = 0; // when the video started it (the started card is shown after Start)
 const BOOST_ADMIN = {
   adminBoost: (x) => {
@@ -319,18 +354,29 @@ const TWICE = {
     await d.tap('[data-pick="stay"]'); await d.tap('#pk-go'); await d.wait(400); await d.say('Your support is back 72 hours after everything late is paid.', 3000);
     await d.end('We would love you to stay. Siyabonga. Izandla Ziyagezana.');
   } },
-  'boost': { title: 'Help to finish', member: 'BP-0104', start: 'home', docs: () => { gave = false; return BOOST_DOCS(); }, actions: BOOST_MEMBER, first: ['When a contribution has ended below R15,000, members can help to finish.', 'When a contribution has ended below R15,000, members can help to finish. Members voted yes.'], run: async (d, first) => {
-    await d.say(first, 4600);
-    await d.scroll('#homeboost .boost'); await d.say('Home shows a gentle line: the family, and a small amount. This time R20.', 3800);
-    await d.say('It is your choice. It never puts your support on hold.', 3000);
-    await d.tap('[data-boostpay]'); await d.scroll('#pay-boostbox');
-    await d.say('You can add it to a payment. From Home, the box is already ticked for you, and the total is shown.', 4200);
-    await d.go('home'); await d.scroll('#homeboost .boost');
-    await d.say('Or, if you owe nothing and have enough money paid ahead, you can use that. Tap, then tap again.', 4000);
-    await d.tap('[data-boostuse]'); await d.tap('[data-boostuse]'); await d.wait(500);
-    await d.say('What late members pay goes to the family first.', 2800);
-    await d.say('Once the family has R15,000, or has had its last payment, what late members pay is given back to you, up to what you gave.', 7000);
-    await d.say('Anything given back is added to your money paid ahead. It may not all come back.', 3400);
+  // 2.55.8: about 100 seconds; each caption short, so the voice decides how long a step lasts.
+  'boost': { title: 'Help to finish', member: 'BP-0104', start: 'home', docs: () => { boostAt = 'ask'; return BOOST_DOCS(); }, actions: BOOST_MEMBER, sent: BOOST_SENT,
+    first: ['When a contribution ends below R15,000, members can help the family finish.', 'Members voted yes. When a contribution ends below R15,000, members can help the family finish.'], run: async (d, first) => {
+    await d.say(first, 4000);
+    await d.say('It is a small amount, and your choice. It never puts you on hold.', 2600);
+    await d.see('#homeboost .boost'); await d.say('Home shows the family and the amount. Tap Add it to a payment.', 2600);
+    await d.tap('[data-boostpay]');
+    await d.see('#pay-big'); await d.say('Pay R95: the R75 you owe and R20 help.', 2600);
+    await d.see('#pay-boostbox'); await d.low(true); await d.say('Pay less than the total, and it counts as your own payment, not as help.', 2600); await d.low(false);
+    await d.see('#pay-bank'); await d.say('Pay in your bank app. Use your BP number as the reference.', 2600);
+    await d.tap('#pay-next1');
+    await d.see('#pay-plan'); await d.wait(1600); // the R95, and where it goes: seen, not read out
+    await d.tap('#pay-next2'); await d.file('#pay-file', 'proof.png'); await d.tap('#b-pay');
+    await d.say('Send the slip here in the app. A slip sent to an admin does not count as help.', 2600);
+    await d.tap('#v-done [data-go="home"]');
+    await boostConfirmed(d); await d.see('#homeboost');
+    await d.say('Once an admin checks it, Home shows what you gave.', 2400);
+    await boostTwo(d); await d.see('#homeboost .boost');
+    await d.say('Two families? Each has its own button. One payment helps one family.', 2600);
+    await d.say('Owe nothing, and have money paid ahead? Tap Use, then tap again.', 2600);
+    await d.tap('[data-boostuse]'); await d.tap('[data-boostuse]'); await d.wait(600); await d.see('#homeboost');
+    await d.say('Money paid late goes to the family first, until it has R15,000 or its last payment. Then it comes back to helpers.', 3000);
+    await d.see('#homeboost .boostmine'); await d.say('It comes as money paid ahead, up to what you gave. It may not all come back.', 2600);
     await d.end('Thank you for helping. Izandla Ziyagezana.');
   } },
   'one': { title: 'One contribution at a time', member: 'BP-0104', start: 'home', docs: () => ({ ...LINE_DOCS(), ...PAID_UP() }), first: ['Sometimes more than one death is approved in the same week. New contributions open one at a time.', 'Sometimes more than one death is approved in the same week. New contributions now open one at a time.'], run: async (d, first) => {
@@ -616,7 +662,7 @@ const ADMIN = {
       // 2.55.0: an action can answer from what the page sent (help to finish: see, check, start), as in the screens check's mock.
       const fake = typeof fake0 === 'function' ? await fake0(body.data || {}) : fake0;
       // The payment just sent shows in Your payments as "Sent" (only in the video that sends it).
-      if (fn === 'submitPayment' && v.member) docs[SENT] = { no: 'P-0455', bp: v.member, items: ['REG', 'L-0007'], amount: 140, paidOn: new Date().toISOString().slice(0, 10), method: 'EFT / app', file: 'slips/x.jpg', status: 'to-check', receivedAt: { $date: new Date().toISOString() } };
+      if (fn === 'submitPayment' && v.member) docs[SENT] = { no: 'P-0455', bp: v.member, items: ['REG', 'L-0007'], amount: 140, paidOn: new Date().toISOString().slice(0, 10), method: 'EFT / app', file: 'slips/x.jpg', status: 'to-check', receivedAt: { $date: new Date().toISOString() }, ...(v.sent || {}) };
       if (fake) return r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ result: fake }) });
       if (fn === 'memberSignIn') return r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ result: { token: memberTok(v.signinAs || 'BP-0101') } }) });
       return handle(r, issues);

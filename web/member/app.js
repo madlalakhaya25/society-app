@@ -925,7 +925,7 @@ $('b-fr').onclick = async () => {
 /* ---------- How-to videos (made from the made-up data of the screens check: tests/demos/record.cjs) ---------- */
 // [file, title, seconds, KB]: a unit test keeps them the same as the files (howvideos.test.mjs).
 const HOW = [['m-join', 'Join the society', 49, 495], ['m-signin', 'Sign in', 54, 510], ['m-pay', 'Pay and send proof', 74, 690], ['m-one', 'One contribution at a time', 39, 330], ['m-family', 'Add your family', 75, 644], ['m-report', 'Report a death', 82, 810],
-  ['m-hold', 'Your support is on hold: choose one', 50, 470], ['m-buddy', 'Ask someone you trust to help', 59, 550], ['m-boost', 'Help to finish', 73, 690]];
+  ['m-hold', 'Your support is on hold: choose one', 50, 470], ['m-buddy', 'Ask someone you trust to help', 59, 550], ['m-boost', 'Help to finish', 113, 1287]];
 /** Help to finish (2.55.4) is listed only while a super admin has it switched on (society.boost.on): nobody sees it before that. */
 const howShown = (soc) => HOW.filter(([f]) => f !== 'm-boost' || !!(soc && soc.boost && soc.boost.on === true));
 function paintHow() {
@@ -1178,7 +1178,7 @@ $('b-pay').onclick = async () => {
     const data = { rid: rid(), amount, paidOn: $('pay-date').value, method: how.value, file, ...(potAdd() ? { pot: true } : {}), ...(boostAdd() ? { boost: BOOST_ASK.no } : {}) };
     const adv = items.map((x) => /^ADV([1-6])$/.exec(x)).filter(Boolean).map((m) => Number(m[1]))[0] || 0;
     const what = items.filter((x) => !/^ADV/.test(x)).map((x) => (x === 'REG' ? t('the joining fee') : x)).concat(adv ? [t(adv > 1 ? '{n} contributions in advance' : '{n} contribution in advance', { n: adv })] : [])
-      .concat(boostAdd() ? [t('help to finish for the late {name}', { name: lateName(BOOST_ASK.person) })] : []).join(', ');
+      .concat(boostAdd() ? [t('help to finish for the late {name}', { name: lateEnd(BOOST_ASK.person) })] : []).join(', '); // lateEnd: "Mavis N." ends the sentence's "{what}.", so no "N.."
     let r;
     try { r = await run('submitPayment', data, 'Sending your proof of payment…'); } catch (e) {
       // No signal: keep the payment on this phone and send it when the phone is back online (the same rid, so it is never sent twice).

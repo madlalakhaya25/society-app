@@ -5,7 +5,7 @@ Read it before you start. Update it in the same pull request as your change (or 
 was not in the repo: a vote, a post, a money check). Keep it short and current: replace what is out of date, don't
 append a diary. The older `HANDOFF-x.y.z.md` files in this folder are history only.
 
-Last updated: **23 Dec 2026**, main at **2.55.7**.
+Last updated: **23 Dec 2026**, main at **2.55.8** (2.55.9 in review).
 
 ## 0. Working with the owner
 - Short replies in plain words. Ask only when a decision is really the owner's.
@@ -36,13 +36,14 @@ Last updated: **23 Dec 2026**, main at **2.55.7**.
   - **To be used first for L-0003** (about R2,025 short, about R15 a member) **and L-0004** (about R3,075 short, about
     R20 a member; one part already paid). The owner confirmed both on 22 Dec.
   - The **boost pot** (2.54.0, `pot.js`) is separate and also off. A family gets one or the other.
+  - **Member video (2.55.9, PR #275)**: `m-boost` (Help, shown only while Help to finish is on) and the share copy
+    `s-boost` (`tools/posts/out/`, not in git), about 115 s. It shows the whole how: Add it to a payment, R75 owed plus
+    R20 help = R95, the BP number as reference, the slip sent in the app, Home after the admin's check, two families,
+    Use money paid ahead, and giving back. Recorded from `TWICE.boost` in `tests/demos/record.cjs`.
 
 ## 2. In progress (23 Dec)
-- **A clearer member video for Help to finish** (`m-boost` in Help and the share copy `s-boost`), branch
-  `claude/new-session-e46pc7`, planned as the next patch. The old video's sample member owed nothing, so it never
-  showed paying what you owe plus the help, the BP reference and sending the slip in the app.
-- **Early help: mark the R40s paid before Help to finish existed** (2.55.8, branch `claude/boost-early-...`, PR #274,
-  waiting for CI and the owner). Some members paid an extra R40 on 21–22 Dec meaning it as help for L-0003 and L-0004.
+- **Early help: mark the R40s paid before Help to finish existed** (2.55.8, PR #274, merged to main 23 Dec). Some
+  members paid an extra R40 on 21–22 Dec meaning it as help for L-0003 and L-0004.
   Built (`earlyrules.js`, `early.js`, `boost.js applyEarly`): a super admin marks part of a payment (R40 by default, at
   most R50 and the payment) in More > Society settings > Early help: Check, then Send for approval; a different full
   admin approves in To do (fix kinds `earlyHelp`, `earlyBack`: two admins, as for all money paid ahead since 2.55.1).
@@ -58,14 +59,13 @@ Last updated: **23 Dec 2026**, main at **2.55.7**.
   **Until 2.55.8 is live, admins should not confirm those R40 payments for members who owe something**, because since
   2.55.1 confirmed money paid ahead pays what is owed automatically. After it is live, a payment still waiting for a
   check can be marked first: it is kept when it is confirmed.
-  If the video patch above merges first, take the next version number when rebasing.
 - **Member WhatsApp pictures** (4, house style, fact-checked against 2.55.7) are in `tools/posts/out/help-to-finish-*.png`
   (not in git). Post them only after Help to finish is switched on and started for L-0003/L-0004.
 - The members' announcement and the admins' steps for Help to finish were drafted and fact-checked against 2.55.3;
   check them again against main before sending. Translation of the announcement into zu/xh/st/tn is not done yet.
 
 ## 3. Rollout plan for Help to finish (agreed with the owner)
-1. Ship the two items in section 2.
+1. Ship early help (2.55.8, merged) and the member video (2.55.9, PR #275).
 2. A super admin switches it on and records: "Members voted yes on 21 Dec 2026 by WhatsApp voice notes and messages."
 3. Early R40s (2.55.8): do this **before** step 4, so the asks are paid from them when help starts. Super admin:
    More > Society settings > Early help. For each payment under "Payments that look like early help" (check what the
