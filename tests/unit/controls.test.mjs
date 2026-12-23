@@ -71,7 +71,7 @@ test('money check: each check finds its own break, with record numbers and no na
     ['bank', (d) => { d.statementLines[1].payNos = []; d.statementLines[1].note = 'checked'; }, ['P-0003 R100 paid 2026-12-02: confirmed but not seen in the bank']],
     ['twoOpen', (d) => { d.calls.push({ id: 'L-0002', amount: 75, open: true, requestNo: 'C-0001' }); }, ['C-0001: L-0001 and L-0002 are both open']],
     ['robotLines', (d) => { d.statementLines.push({ key: 'L00000000000000bb', d: '2026-12-04', amount: 12.5, payNos: [], robot: true, reasonCode: 'bank-charges', note: 'Bank charges or fees' }); },
-      ['Line 000000 · R12.5 on 2026-12-04: Bank charges or fees. A person should look at it']],
+      ['Line 000000 · R12.50 on 2026-12-04: Bank charges or fees. A person should look at it']],
     // 2.55.0: help to finish says BP-0102 gave R20, but the member's credit history has no such line.
     ['boost', (d) => { d.boosts = [{ no: 'C-0001', callId: 'L-0001', given: 20, gifts: { 'BP-0102': { amount: 20 } }, back: {} }]; d.requests[0].boost = { given: 20 }; },
       ['BP-0102 C-0001: gave R20, the credit history shows R0']],

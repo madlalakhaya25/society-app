@@ -17,6 +17,7 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 ### Changed
 - **Possible doubles:** two payments that each have their own bank line are never undone as a copy. The card says why and shows "Both are real" first; the server refuses it too.
 - The Money ledger shows a corrected money out as "Money out corrected".
+- **Amounts in the bank and money-out messages and the activity log** read as on every page ("R1,500", "R12.50"): possible doubles, restore, money in and out, Fix the money's checks, the nightly money check, statement balances and Claude's suggestions. They said "R1500" and "R12.5".
 
 ## [2.57.2] - 2026-12-23
 

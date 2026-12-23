@@ -118,7 +118,7 @@ test('money: statements that do not carry on; confirmed payments are no longer a
   assert.strictEqual(c.perAdmin, undefined);
   const saved = [{ from: '2026-10-01', to: '2026-10-31', opening: 100, closing: 500 }];
   assert.deepStrictEqual(c.continuity(saved, { from: '2026-11-01', to: '2026-11-30', opening: 500, closing: 800 }), []);
-  assert.match(c.continuity(saved, { from: '2026-11-01', to: '2026-11-30', opening: 450 })[0], /Opening balance R450.00 does not match the closing balance R500.00/);
+  assert.match(c.continuity(saved, { from: '2026-11-01', to: '2026-11-30', opening: 450 })[0], /Opening balance R450 does not match the closing balance R500 /);
   assert.match(c.continuity(saved, { from: '2026-11-15', to: '2026-11-30', opening: 500 })[0], /No statement saved for 2026-11-01 to 2026-11-14/);
   assert.deepStrictEqual(c.continuity([], { from: '2026-11-01', to: '2026-11-30' }), []);
 });

@@ -15,6 +15,7 @@ import { asSuper, reasonOf } from './adminsuper.js';
 import { askFix, registerFix } from './fixes.js';
 import * as restore from './restore.js';
 
+import { rand } from './fmt.js'; // amounts as on every page ("R1,500", "R75.50")
 const payNo = (v) => { if (!/^P-\d{4,6}$/.test(String(v || ''))) fail('Payment not found.'); return String(v); };
 const keep = (list, entry) => (Array.isArray(list) ? list : []).concat([entry]).slice(-20);
 const S = (sid) => `societies/${sid}`;
@@ -86,9 +87,9 @@ function dryPlan(f, society, { ticked, reason }) {
 /** One line for Needs your approval and the log: record numbers and amounts only, never a name. */
 function summaryOf(d) {
   const paid = d.paid.concat(d.byCredit || []).filter((x) => x !== 'REG');
-  return `${d.no} ${d.bp} R${d.amount}, undone as a copy of ${d.pair}: confirmed again from ${rules.saShort(rules.whenMs(d.receivedAt), true)}`
+  return `${d.no} ${d.bp} ${rand(d.amount)}, undone as a copy of ${d.pair}: confirmed again from ${rules.saShort(rules.whenMs(d.receivedAt), true)}`
     + ` · pays ${paid.length ? paid.join(', ') : d.paid.includes('REG') ? 'the joining fee' : 'nothing owed now'}${d.paid.includes('REG') && paid.length ? ' and the joining fee' : ''}`
-    + `${d.credit > 0 ? ` · R${d.credit} paid ahead` : ''}${d.holds.length ? ` · holds: ${restore.holdWords(d.holds)}` : ''} · proof: ${d.proof.words || ''}`;
+    + `${d.credit > 0 ? ` · ${rand(d.credit)} paid ahead` : ''}${d.holds.length ? ` · holds: ${restore.holdWords(d.holds)}` : ''} · proof: ${d.proof.words || ''}`;
 }
 
 /**
@@ -150,8 +151,8 @@ export async function restorePayment(sid, admin, society, { no, reason, slipShow
       by: admin.name, byEmail: admin.email, at, ...(d0 ? { was: { decision: d0.decision || '', undone: d0.undone || '', reason: d0.reason || '', by: d0.by || '', at: d0.at || null } } : {}),
       ...(d0 && d0.robotNote ? { robotNote: d0.robotNote } : {}) });
     const paid = plan.applied.paid.concat(plan.byCredit);
-    log(sid, admin, 'Restored a payment undone by mistake', `${n} ${b.bp} R${b.amount} (undone as a copy of ${a.no}): ${why}. Confirmed again from ${rules.saShort(rules.whenMs(b.receivedAt), true)}, paid ${b.paidOn || 'no date'}`
-      + `${paid.length ? ' · pays ' + paid.join(', ') : ''}${plan.applied.credit > 0 ? ` · R${plan.applied.credit} paid ahead` : ''} · proof: ${words}`, tx);
+    log(sid, admin, 'Restored a payment undone by mistake', `${n} ${b.bp} ${rand(b.amount)} (undone as a copy of ${a.no}): ${why}. Confirmed again from ${rules.saShort(rules.whenMs(b.receivedAt), true)}, paid ${b.paidOn || 'no date'}`
+      + `${paid.length ? ' · pays ' + paid.join(', ') : ''}${plan.applied.credit > 0 ? ` · ${rand(plan.applied.credit)} paid ahead` : ''} · proof: ${words}`, tx);
     for (const h of plan.holds) {
       if (h.how === 'stays') continue;
       log(sid, admin, 'Support hold put right after a restore', `${b.bp}: ${[h.callId, ...(h.also || [])].join(', ')}${h.current ? ' (current hold)' : ''}, on hold from ${rules.saShort(rules.whenMs(h.since), true)}: `

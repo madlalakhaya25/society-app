@@ -28,8 +28,9 @@ import * as rules from './rules.js';
 import { lineKey } from './reconcile.js';
 import { EVIDENCE_WORDS } from './bankrepair.js';
 
+import { rand } from './fmt.js'; // amounts as on every page ("R1,500", "R75.50")
 const c2 = (n) => Math.round(Number(n || 0) * 100) / 100;
-const R = (n) => `R${c2(n).toFixed(2).replace(/\.00$/, '')}`;
+const R = (n) => rand(c2(n)); // 2.58.0: as on every page
 /** "R11,000", "R1,234.50": rands with a comma between thousands (the words of 2.42.1, as Fix the money writes them). */
 const Rc = (v) => { const x = c2(v), [i, f] = Math.abs(x).toFixed(2).split('.'); return `${x < 0 ? '-' : ''}R${i.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}${f === '00' ? '' : `.${f}`}`; };
 /** Whole cents, so amounts that add up are compared exactly. */

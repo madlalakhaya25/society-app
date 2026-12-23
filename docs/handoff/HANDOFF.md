@@ -125,11 +125,9 @@ before the language picker goes on (`config.js LANGUAGE_PICKER`).
 - **K, owner to confirm:** since 2.57.2 a refund to a member who left keeps back what they owed then (`rules.owedWhenLeft`) as
   their money paid ahead, and gives back only the rest (the careful default). If the owner wants all of it given back, or the
   owed part paid into those contributions, change `refunds.js refundSplit`.
-- **Amounts left for Bank vs app R2** (still `R${n}` or their own formatter; tidy with `rand()` when touching them):
-  `admindoubles.js`, `adminrestore.js`, `restore.js`, `money.js`, `moneyout.js`, `adminmoneyout.js`, `fixmoney.js`,
-  `usedline.js`, `adminusedline.js`, `bankrepair.js`, `bankexplain.js`, `linetotals.js`, `checks.js` (statement balances),
-  `nightcheck.js` (its `R`; tests in `moneyout`/`outgroups`/`controls` check that wording), `robotread.js`, `adminrobot.js`.
-  `banklines.js rands` and `fixmoney.js R` already write commas.
+- Amounts: since 2.58.0 the bank and money-out files write amounts with `rand()` too ("R1,500", "R12.50"). Left as
+  they are: `banklines.js rands` and Bank vs app's own amounts (always to the cent, as on the statement), `fixmoney.js R`
+  and `moneyout.js Rc` (commas already; a minus sign `-` instead of `−`).
 - Small, noticed in 2.57.2, not changed: the hold check's joined-late lift looks only at the hold's own contribution, not at
   ones added to it after an undo (`also`); Finish reads undone/rejected payments for the release's 7 days outside its save
   (an undo also changes the member, which Finish reads inside it, so only a rejection of an unconfirmed payment is missed).

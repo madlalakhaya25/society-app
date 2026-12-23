@@ -116,7 +116,7 @@ test('checked again: every amount is exactly the bank line\'s; a cost that may b
   assert.match(mo.rowCheck(row(0), facts({ others: [other] })).why, /M-0001 is R400 money out on 2026-12-04 already/);
   // The R9,200 line is the approved C-0005 payment (R9,150 plus a fee), not marked paid yet: never a cost.
   const nine = mo.cleanRow({ kind: 'cost', lineKey: PAY5.key, amount: 9200, reason: 'society cost' }).row;
-  assert.match(mo.rowCheck(nine, facts()).why, /^C-0005 is approved, R9150 to the family, not marked paid yet/);
+  assert.match(mo.rowCheck(nine, facts()).why, /^C-0005 is approved, R9,150 to the family, not marked paid yet/);
   // The R15,050 line is C-0003 paid (R15,000) plus R50: as a cost of R15,050 it is by hand.
   const fifteen = mo.cleanRow({ kind: 'cost', lineKey: PAY3.key, amount: 15050, reason: 'society cost' }).row;
   assert.strictEqual(mo.rowCheck(fifteen, facts()).state, 'ok', 'R15,050 is not C-0003\'s R15,000 + R0');
@@ -159,7 +159,7 @@ test('what each line is now: booked, a payout already in the ledger, other money
   assert.deepStrictEqual([withFee.payout, withFee.open.length], [1, 6]);
   const plan = mo.planRows(SUGGEST.map((x) => mo.cleanRow(x).row), facts());
   assert.deepStrictEqual([plan.ok.length, plan.wait.length], [6, 1]);
-  assert.strictEqual(mo.summaryOf(plan), "Book R1192.90 of money out in the ledger: 3 society costs (R1100), bank charges for Nov 2026 and Dec 2026 (R42.90), 1 bank fee on a family's payment (C-0003, R50) · 1 not booked yet (by hand or waiting)");
+  assert.strictEqual(mo.summaryOf(plan), "Book R1,192.90 of money out in the ledger: 3 society costs (R1,100), bank charges for Nov 2026 and Dec 2026 (R42.90), 1 bank fee on a family's payment (C-0003, R50) · 1 not booked yet (by hand or waiting)");
   const e = mo.bookEntry(plan.ok.find((r) => r.kind === 'payoutFee'), plan.ok.find((r) => r.kind === 'payoutFee'), { by: 'Owner Person', byEmail: OWNER, at: new Date() });
   assert.deepStrictEqual([e.id, e.kind, e.ref, e.dir, e.amount, e.day, e.bp], ['bank-fee-C-0003', 'payout', 'C-0003', 'out', 50, '2026-12-06', 'BP-0003']);
   const c = plan.ok.find((r) => r.kind === 'charges');
@@ -231,8 +231,8 @@ test('check, ask, the asker and the suggester refused, then approved by a differ
   // The nightly statement check counts the entries (on the bank lines' dates) and says what is not in the ledger yet.
   const st = CHECKS.find((c) => c.id === 'statement').run({ ledger: pick('ledger'), statements: docs[`${S}/stats/statements`].list, bankOut: pick('bankOut'), requests: pick('requests'), others: [] });
   assert.match(st.note, /Money out in the bank: 7 saved, 5 booked, 0 paid to families, 0 other money already recorded, 2 not in the ledger yet\./);
-  assert.match(st.items[0], /the ledger down R1042\.9/);
-  assert.match(st.items[1], /^2 money-out bank lines \(R9350\) not in the ledger yet: Fix the money, Money out$/);
+  assert.match(st.items[0], /the ledger down R1,042\.90/);
+  assert.match(st.items[1], /^2 money-out bank lines \(R9,350\) not in the ledger yet: Fix the money, Money out$/);
   // Booked once: suggesting the same line again as another booking is gone when checked.
   const same = await adminBookOutSuggest(as(OWNER, { rows: [{ kind: 'cost', lineKey: COST1.key, amount: 400, reason: 'Printing, again' }] }));
   assert.deepStrictEqual(same.skipped.map((x) => x.status), ['done'], 'the same booking is never made again');

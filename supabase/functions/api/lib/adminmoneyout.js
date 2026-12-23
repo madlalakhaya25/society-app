@@ -21,12 +21,13 @@ import { asSuper, reasonOf } from './adminsuper.js';
 import { askFix, registerFix, waitingFix, FIX_DAYS } from './fixes.js';
 import * as mo from './moneyout.js';
 
+import { rand } from './fmt.js'; // amounts as on every page ("R1,500", "R75.50")
 const KEY = 'all';
 const S = (sid) => `societies/${sid}`;
 const col = (sid, c) => db().collection(`${S(sid)}/${c}`);
 const lineRef = (sid, key) => db().doc(`${S(sid)}/bankOut/${key}`);
 const rowRef = (sid, id) => db().doc(`${S(sid)}/outBookings/${id}`);
-const R = (n) => `R${ledger.cents(n)}`;
+const R = (n) => rand(ledger.cents(n)); // 2.58.0: as on every page
 const ROW_ID = /^(cost|chg-20\d\d-\d\d|fee-C-\d{4,6}(-p\d)?)-[0-9a-f]{8}$/;
 
 /**

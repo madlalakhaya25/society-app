@@ -11,12 +11,13 @@ import * as rules from './rules.js';
 import { payOpenFromCredit } from './admincalls.js';
 import * as chain from './holdchain.js';
 
+import { rand } from './fmt.js'; // amounts as on every page ("R1,500", "R75.50")
 const CENT = 0.005;
 const r2 = (n) => Math.round(Number(n || 0) * 100) / 100;
 const ms = (v) => rules.whenMs(v) || 0;
 const LIVE = ['to-check', 'confirmed'];
 /** "R150" or "R75.50". */
-export const R = (n) => { const v = r2(n); return `R${Number.isInteger(v) ? v : v.toFixed(2)}`; };
+export const R = (n) => rand(r2(n)); // 2.58.0: as on every page
 const words = (s) => String(s || 'not decided').replace(/-/g, ' ');
 
 /**
@@ -213,7 +214,7 @@ export function applyMoney(member, b, { calls = [], society = {}, at = new Date(
   if (Object.keys(a.part).length) member.part = a.part; else delete member.part;
   if (a.credit > 0) {
     member.credit = r2(Number(member.credit || 0) + a.credit);
-    rules.creditNote(member, { amount: a.credit, reason: `Paid R${a.credit} in advance (restored ${b.no})`, ref: b.no, by, at });
+    rules.creditNote(member, { amount: a.credit, reason: `Paid ${rand(a.credit)} in advance (restored ${b.no})`, ref: b.no, by, at });
   }
   const byCredit = Number(member.credit || 0) > 0 ? payOpenFromCredit(member, open, society, end) : [];
   if (rules.holdPaid(member)) rules.endHold(member, end.why, end.at, end.ref);

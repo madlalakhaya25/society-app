@@ -36,6 +36,7 @@ import { caseIndex, caseOf } from './moneycases.js';
 import { familyMoney, paidSoFar } from './parts.js';
 import { bankGap, groupLines, headline } from './bankgap.js';
 import { depositKeys, depositIds, rands } from './banklines.js';
+import { rand } from './fmt.js'; // amounts as on every page ("R1,500", "R75.50")
 
 /**
  * 2.56.0: Bank vs app for a saved statement whose lines were kept (bankStatements, bankLines), or null (a statement saved before
@@ -61,7 +62,7 @@ export const BANK_DAYS = 3;
 /** A full admin can run it again after this long. */
 export const RUN_AGAIN_MS = 5 * 60e3;
 const saDay = (ms) => new Date(ms + 2 * 36e5).toISOString().slice(0, 10);
-const R = (n) => `R${c2(n)}`;
+const R = (n) => rand(c2(n)); // 2.58.0: as on every page
 
 /** The contributions a confirmed payment paid in full (applied, since 2.22) or, for an older payment, the items it was for. */
 const paidBy = (p) => (p && p.applied && Array.isArray(p.applied.paid) ? p.applied.paid : (p && p.items) || []);

@@ -7,6 +7,7 @@ import { byHand } from './payhistory.js';
 import { useBackOf } from './advance.js';
 import { whenMs } from './rules.js';
 
+import { rand } from './fmt.js'; // amounts as on every page ("R1,500", "R75.50")
 const c2 = (v) => Math.round(Number(v || 0) * 100) / 100;
 const day = (v) => { const t = whenMs(v); return t ? new Date(t + 2 * 36e5).toISOString().slice(0, 10) : ''; };
 const apart = (a, b) => (a && b ? Math.abs(Date.parse(a) - Date.parse(b)) / 864e5 : Infinity);
@@ -57,9 +58,9 @@ export function probableLine(p, { lines = [], payments = [], spare = new Map() }
     .sort((a, b) => apart(a.d, p.paidOn) - apart(b.d, p.paidOn));
   const say = (l, how, words) => {
     const id = `L${String(l.key).slice(1, 7)}`;
-    return { line: id, day: l.d, amount: c2(l.amount), tied: [...l.payNos], how, why: `probably on bank line ${id} (R${c2(l.amount)}, ${l.d}): ${words}. Look at the slips, then use Bank lines` };
+    return { line: id, day: l.d, amount: c2(l.amount), tied: [...l.payNos], how, why: `probably on bank line ${id} (${rand(c2(l.amount))}, ${l.d}): ${words}. Look at the slips, then use Bank lines` };
   };
-  for (const l of near) if ((spare.get(l.key) || 0) >= amt - 0.009) return say(l, 'spare', `R${spare.get(l.key)} of it is not used by ${l.payNos.join(' and ')}`);
+  for (const l of near) if ((spare.get(l.key) || 0) >= amt - 0.009) return say(l, 'spare', `${rand(spare.get(l.key))} of it is not used by ${l.payNos.join(' and ')}`);
   for (const l of near) {
     if (Math.abs(c2(l.amount) - amt) > 0.009 || l.payNos.length !== 1) continue;
     const o = byNo.get(l.payNos[0]), rest = all.filter((x) => x.key !== l.key && x.payNos.length === 1 && x.payNos[0] === o.no);
