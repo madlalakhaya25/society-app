@@ -1,5 +1,10 @@
 # Working on this repo
 
+## Handoff (always)
+- Read `docs/handoff/HANDOFF.md` before starting: what is live, what is in progress, open items and owner decisions.
+- Update it in the same pull request as every change, and after work outside the repo (a vote, a post, a money check)
+  in a small PR of its own. Replace what is out of date; keep it short. Tell agents you start to do the same.
+
 ## Commits and pull requests
 - No AI attribution anywhere: no `Co-Authored-By` lines, no session links, no "Generated with" notes in commit messages, pull request titles or descriptions, or issues.
 - Use a feature branch and a pull request for every change; wait for CI to pass before merging (rebase merge). Use a squash merge instead when the branch has commits by anyone other than the owner, or a merge commit: a squash merge is credited to the owner.
