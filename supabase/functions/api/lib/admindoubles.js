@@ -12,7 +12,7 @@ import { openCallsOldestFirst, owesOpen, payOpenFromCredit, applyCredit, waiting
 import { copyBlock, copyRows } from './robotread.js';
 import { payerUnlearn } from './adminpayers.js';
 import { askFix, registerFix, fixReason, waitingFixFor, noWaitingFix, fixOnce } from './fixes.js';
-import { givenBack, undoBlock } from './boost.js';
+import { givenBack, undoBlock, ungiveContexts, giftReads, ungiveBlock, ungiveAll } from './boost.js';
 import * as parts from './parts.js';
 import { earlyUndoBlock } from './earlyrules.js';
 import { rand } from './fmt.js'; // 2.56.1: amounts in a fix's summary as on every page ("R2,500")
@@ -233,7 +233,9 @@ export async function undoDry(sid, society, no, { chain = null, calls = null } =
   const others = before ? f.others.map((q) => (before.undone.includes(q.no) ? { ...q, status: 'undone' } : q)) : f.others;
   const early = earlyUndoBlock(m, no); // 2.55.8: early help kept or given (earlyrules.js), said before anything else
   if (early) fail(early);
-  const u = rules.undoPlan(m, f.p0, f.calls, society.levy, others);
+  // 2.62.0: gifts to help finish are taken back first when that is safe (boost.ungiveBlock); otherwise it is undone by hand.
+  const g = await giftsBack(sid, society, f.p0, m, { get: (ref) => ref.get() });
+  const u = rules.undoPlan(g.m, g.p, f.calls, society.levy, others);
   if (u.error) fail(u.error);
   const blocked = undoBlock(no, u.unpay, await givenBack(sid)); // 2.55.1: money given back to helpers is never taken back
   if (blocked) fail(blocked);
@@ -241,7 +243,7 @@ export async function undoDry(sid, society, no, { chain = null, calls = null } =
   const after = setUndone({ ...m, ...(m.onHold ? { onHold: { ...m.onHold } } : {}) }, u), holdsBack = rules.holdBack(after, u.unpay, no).map((h) => h.callId);
   if (chain) chain[f.p0.bp] = { m: after, undone: [...((before && before.undone) || []), no] };
   const familyPaid = await familyPaidWarn(sid, society, u.unpay, f.calls); // 2.55.13
-  return { ok: true, no, bp: f.p0.bp, amount: Number(f.p0.amount), took: u.took, credit: u.credit, owes: u.unpay, kept: u.kept, ...(holdsBack.length ? { holdsBack } : {}), ...(familyPaid.length ? { familyPaid } : {}) };
+  return { ok: true, no, bp: f.p0.bp, amount: Number(f.p0.amount), ...(g.back.length ? { helpBack: g.back } : {}), took: u.took, credit: u.credit, owes: u.unpay, kept: u.kept, ...(holdsBack.length ? { holdsBack } : {}), ...(familyPaid.length ? { familyPaid } : {}) };
 }
 
 /**
@@ -268,6 +270,22 @@ async function familyPaidWarn(sid, society, ids, calls) {
 }
 /** What a family received in all: the request's total once paid, else the parts paid so far. */
 export const paidOut = (r) => (r && r.status === 'paid' ? Number(r.paidAmount || 0) || parts.paidSoFar(r) : parts.paidSoFar(r));
+
+/**
+ * 2.62.0, for undoDry: the gifts a payment gave (rules.helpsGiven), as they would be taken back: { p: the payment without them, m: the
+ * member with their money back, back: [{ no, amount }] }. Fails (undone by hand) when one cannot be taken back (boost.ungiveBlock).
+ */
+async function giftsBack(sid, society, p, m, reader) {
+  const ctxs = await ungiveContexts(sid, society, p);
+  if (!ctxs.length) return { p, m, back: [] };
+  const reads = await giftReads(reader, sid, ctxs);
+  const why = ctxs.map((ctx, i) => (reads[i].b ? ungiveBlock({ b: reads[i].b, r: reads[i].r, bp: p.bp, pay: p.no, amount: ctx.want }) : `${ctx.no} has no help to finish`)).filter(Boolean);
+  if (why.length) fail(`${p.no} gave ${rules.helpWords(ctxs.map((x) => ({ no: x.no, amount: x.want })))}, and it cannot be taken back in the app: ${why.join('; ')}. Undo it by hand.`);
+  const back = ctxs.map((x) => ({ no: x.no, amount: x.want }));
+  return { p: withoutHelp(p), m: { ...m, credit: ledger.cents(Number(m.credit || 0) + back.reduce((t, x) => t + x.amount, 0)) }, back };
+}
+/** 2.62.0: a payment whose gifts were taken back, for rules.undoPlan. */
+const withoutHelp = (p) => ({ ...p, applied: { ...(p.applied || {}), boost: 0, helps: {} } });
 
 /** The member's record after an undo (rules.undoPlan): contributions, credit, and the part payments that count again (2.22.4). */
 function setUndone(m, u) {
@@ -303,6 +321,7 @@ export async function undoPayment(sid, admin, society, { no, reason, pair, file,
   const lRef = ledger.ledgerRef(sid, ledger.payEntryId(no, ledger.payRound(p0)));
   const note = other ? await keepNote(sid, pairKey(no, other)) : {};
   const given = await givenBack(sid); // 2.55.1: help to finish that gave money back (undoBlock)
+  const gctx = await ungiveContexts(sid, society, p0); // 2.62.0: the families it gave to (taken back below, when safe)
   const owes = await withMember(sid, p0.bp, async (m, tx) => {
     const [ps, ls] = await Promise.all([tx.get(pRef), tx.get(lRef)]);
     const p = ps.data();
@@ -311,11 +330,16 @@ export async function undoPayment(sid, admin, society, { no, reason, pair, file,
     // makes the save run again with it closed (rules.undoPlan then refuses: undone by hand), instead of making it owed again
     // with nobody kept owing it.
     const live = await callsInTx(tx, sid, allCalls);
+    const greads = p.status === 'confirmed' && gctx.length ? await giftReads(tx, sid, gctx) : [];
     if (check) await check(tx, p);
     if (once) fixOnce(tx, sid, admin); // 2.55.13: made once, even when approving it is tried again (fixes.js)
     const early = p.status === 'confirmed' ? earlyUndoBlock(m, no) : ''; // 2.55.8: early help kept or given (earlyrules.js)
     if (early) fail(early);
-    const u = rules.undoPlan(m, p, live, society.levy, others);
+    // 2.62.0: each gift to help finish goes back to the member's money paid ahead first (only when safe, boost.ungiveAll; otherwise
+    // the undo is refused: by hand), so the undo below takes off the payment's whole credit as for any payment.
+    const helpBack = greads.length ? ungiveAll(tx, sid, gctx, greads, { member: m, pay: no, by: admin.name, at: new Date() }) : [];
+    if (helpBack.length) log(sid, admin, 'Help to finish taken back', `${no} ${p.bp}: ${rules.helpWords(helpBack)} (the payment is undone; the family is asked again)`, tx);
+    const u = rules.undoPlan(m, helpBack.length ? withoutHelp(p) : p, live, society.levy, others);
     if (u.error) fail(p.status === 'undone' ? 'Another admin already undid this payment.' : u.error);
     const blocked = undoBlock(no, u.unpay, given);
     if (blocked) fail(blocked);

@@ -141,11 +141,21 @@ export async function saveSlip(sid, bp, d, society, member, buddy = '') {
   // 2.55.0, help to finish (boost.js): what the member chose to give a family, on top of everything they owe. It counts only while it
   // is open to them and the rest of the payment covers all they owe; otherwise the money is theirs as always (what they owe, then
   // paid ahead). It becomes credit when the payment is confirmed, and the gift is taken from that credit then.
-  const helpNo = /^C-\d{4,6}$/.test(String(d.boost || '')) ? String(d.boost) : '';
-  // Not twice: while a payment with help for this family is being checked, the money of the next one is the member's own.
-  const want = helpNo && !pend.some((x) => x.boost === helpNo) ? await askForSlip(sid, society, member, helpNo) : 0;
+  // 2.62.0: one payment can help several families (d.helps: their request numbers; older pages send one, d.boost).
+  const helpNos = helpChosen(d);
+  // Not twice: while a payment with help for a family is being checked, the money of the next one is the member's own for that family.
+  const wants = [];
+  for (const no of helpNos) {
+    if (pend.some((x) => rules.helpsOf(x).some((h) => h.no === no))) continue;
+    const w = await askForSlip(sid, society, member, no);
+    if (w > 0) wants.push({ no, amount: w });
+  }
+  const want = Math.round(wants.reduce((t, h) => t + h.amount, 0) * 100) / 100;
   // 2.55.10: the rule is rules.helpCounts, the same function the member's Pay screen uses (money.js), so Pay says what happens here.
+  // 2.62.0: for all the families together: everything owed plus every help ticked, or none of the help counts.
   const give = rules.helpCounts(amount, want, owed);
+  const gives = give ? wants : [], helpMap = Object.fromEntries(gives.map((h) => [h.no, h.amount]));
+  const helpTxt = rules.helpWords(gives), nosTxt = helpNos.join(' and ');
   const rest = Math.round((amount - give) * 100) / 100;
   // What the member typed is the amount; with nothing chosen it is for everything owed (registration, then the oldest
   // contribution), or with nothing owed it is paid ahead. (Older pages still send ticked items.)
@@ -179,17 +189,20 @@ export async function saveSlip(sid, bp, d, society, member, buddy = '') {
   // 2.54.0: R5 the member chose to add for the boost pot. It counts only when it is left over after everything the payment pays.
   const pot = d.pot === true && potOn(society) && Math.abs(a.roundup - POT_ADD) < 0.005 ? POT_ADD : 0;
   if (pot) checks.push(`${rand(POT_ADD)} of this is for the boost pot (the member's choice)`);
-  if (give) checks.push(`${rand(give)} of this is to help finish for ${helpNo} (the member's choice)`);
+  if (give) checks.push(gives.length > 1 ? `${rand(give)} of this is to help finish: ${helpTxt.replace(' to help finish', '')} (the member's choice)` : `${helpTxt.replace(/^(R[\d,.]+) to help finish/, '$1 of this is to help finish')} (the member's choice)`);
   // 2.55.10: asked for, but the payment did not cover everything owed plus the help: said for the admin, in case the member asks.
-  else if (want > 0) checks.push(`Help to finish for ${helpNo} not counted: ${rand(amount)} is less than ${rand(owed.reduce((t, o) => t + o.amount, 0) + want)} (everything owed plus the ${rand(want)} help), so it is all the member's own payment`);
-  const note = items.length ? rules.amountNote(rest - pot, due) : '';
+  else if (want > 0) checks.push(`Help to finish for ${nosTxt} not counted: ${rand(amount)} is less than ${rand(owed.reduce((t, o) => t + o.amount, 0) + want)} (everything owed plus the ${rand(want)} help), so it is all the member's own payment`);
+  // 2.62.0: money paid ahead only (nothing owed) is never "short" (rules.amountNote ahead).
+  const note = items.length ? rules.amountNote(rest - pot, due, { ahead: items.every((x) => /^ADV/.test(x)) }) : '';
   if (note) checks.push(note);
+  // 2.62.0: help counted and money is left over: it may be meant for another family (Early help can keep that part, earlyrules.js).
+  if (give && a.credit >= 5) checks.push(`${rand(a.credit)} more is money paid ahead. If the member meant it for another family, a super admin can mark it as early help`);
 
   const over = rules.overLimitNote(a.credit, rules.creditRoom(society, member, pend), society.levy); // already paid: kept, never refused
   if (over) checks.push(over);
   // A possible double (the same money also sent to an admin): never refused, only flagged for the admin who confirms it.
   const mine = (await db().collection(`societies/${sid}/payments`).where('bp', '==', bp).get()).docs.map((x) => x.data());
-  const help = give ? { boost: helpNo, plan: { boost: give } } : {}; // so one gift for each of two families is no possible double
+  const help = give ? { helps: Object.keys(helpMap), plan: { helps: helpMap } } : {}; // so one gift for each of two families is no possible double
   const doubles = rules.possibleDoubles({ bp, amount, paidOn, ...help }, mine).map(rules.doubleOf);
   if (doubles.length) checks.push(rules.doubleNote(doubles));
   for (const x of sameFile) { checks.push(`Same proof file as ${x.no} (${x.bp}, ${rand(x.amount)})`); if (!doubles.some((y) => y.no === x.no)) doubles.push(rules.doubleOf(x)); }
@@ -202,11 +215,11 @@ export async function saveSlip(sid, bp, d, society, member, buddy = '') {
   }
   const early = checks_.slipBeforeCall([paidOn], items, callsSnap.docs.map((x) => ({ id: x.id, ...x.data() })));
   if (early) checks.push(early.replace('Slip date', 'Date paid'));
-  const plan = { ...(pot ? { pot } : {}), ...(give ? { boost: give } : {}), paid: a.paid, took: a.took, credit: a.credit, roundup: a.roundup, short: a.short, parts: a.parts };
+  const plan = { ...(pot ? { pot } : {}), ...(give ? { helps: helpMap } : {}), paid: a.paid, took: a.took, credit: a.credit, roundup: a.roundup, short: a.short, parts: a.parts };
   // Never refused, but held: when it may be the same money as an earlier payment (the same amount within 2 days, the same proof
   // file, or paid ahead within 3 days of about the same amount), nobody can confirm it until an admin decides on the Doubles
   // page (2.6.0). The member's page says it is being checked against their other payment.
-  const draft = { bp, amount, paidOn, items, plan, ...(give ? { boost: helpNo } : {}), fileHash, doubles, status: 'to-check', receivedAt: new Date() };
+  const draft = { bp, amount, paidOn, items, plan, ...(give ? { helps: Object.keys(helpMap) } : {}), fileHash, doubles, status: 'to-check', receivedAt: new Date() };
   const held = heldNote(rules.doubleStops(draft, { ...(await stopContext(sid, draft)), member }));
   if (held) checks.push(`Held: decide on the Doubles page before confirming (${held.pairs.join(', ')})`);
   const no = await nextNo(sid, 'nextPay', 'P-', 'payments');
@@ -214,11 +227,21 @@ export async function saveSlip(sid, bp, d, society, member, buddy = '') {
   await env.files.upload(path, f.buf, f.type);
   await db().doc(`societies/${sid}/payments/${no}`).set({
     no, bp, member: `${member.name} ${member.surname}`.trim(), items, amount, due, plan, paidOn, method,
-    from: codes.normCell(member.cell), file: path, fileHash, ...(phash ? { phash } : {}), checks: checks.join('; '), doubles, ...(buddy ? { buddy } : {}), ...(pot ? { pot } : {}), ...(give ? { boost: helpNo } : {}), ...(held ? { held } : {}), status: 'to-check',
+    from: codes.normCell(member.cell), file: path, fileHash, ...(phash ? { phash } : {}), checks: checks.join('; '), doubles, ...(buddy ? { buddy } : {}), ...(pot ? { pot } : {}), ...(give ? { helps: Object.keys(helpMap) } : {}), ...(held ? { held } : {}), status: 'to-check',
     receivedAt: FieldValue.serverTimestamp(),
   });
   // boost (2.55.10): the help that counted (0: none), so the member's "Payment received" says help only when it counts.
-  return { payNo: no, amount, items, boost: give, ...(held ? { held: true } : {}) };
+  // 2.62.0: helps, what counted for each family ({ C-…: rands }).
+  return { payNo: no, amount, items, boost: give, helps: helpMap, ...(held ? { held: true } : {}) };
+}
+
+/**
+ * 2.62.0: the families a member chose to help with a payment: d.helps (request numbers, since 2.62.0) or d.boost (one, older pages).
+ * Each once, at most 6.
+ */
+export function helpChosen(d) {
+  const raw = Array.isArray(d && d.helps) ? d.helps : d && d.boost ? [d.boost] : [];
+  return [...new Set(raw.map(String).filter((x) => /^C-\d{4,6}$/.test(x)))].slice(0, 6);
 }
 
 /** Report a death (support request), with the death certificate. */

@@ -12,9 +12,9 @@ import { waitOn, waitFor, waitStop, mainEntry, entryOn, awayOn, firstListOf, lis
 import { meTrouble, linkPlan, outReason, savedPays, savedPayAdd, savedPayDrop, savedPayTrouble, savedHelpLost } from './saved.js';
 import { holdState } from './holdtext.js';
 import { dueFor, countdown, onTimeStreak, daysLeft } from './streak.js';
-import { boostChoice, helpOnly } from './boostpick.js';
+import { boostTicks, helpOnly, ALL } from './boostpick.js';
 import { payReasonText } from './payreasons.js';
-import { proofProblem, readAmount, askBig, payBigLine, helpButton, bigSplit, dateWords, rowDated, callPerson, firstEmpty, askOwnPhone, repStepOf, boostMineLine } from './memberux.js';
+import { proofProblem, readAmount, askBig, payBigLine, helpButton, helpMatch, bigSplit, dateWords, rowDated, callPerson, firstEmpty, askOwnPhone, repStepOf, boostMineLine } from './memberux.js';
 // An amount for a sentence that already says "R{amount}": "1,500" (the same format as everywhere, rand in fmt.js).
 const num = (n) => rand(n).replace('R', '');
 
@@ -576,7 +576,11 @@ async function paintBoost() {
   const mine = (m) => `<p class="msg ok boostmine">${esc(mineText(m))}</p>`;
   const checking = (c) => `<p class="msg ok boostmine">${esc(t('Your R{amount} to help finish for the late {name} is being checked. Thank you.', { amount: num(c.amount), name: lateName(c.person) }))}</p>`;
   const thanks = BOOST_THANKS ? `<p class="msg ok" role="status">${esc(BOOST_THANKS)}</p>` : ''; BOOST_THANKS = '';
-  box.innerHTML = thanks + BOOST.asks.map(ask).join('') + how + (BOOST.checking || []).map(checking).join('') + BOOST.mine.map(mine).join('');
+  // 2.62.0: owing nothing with two or more families asked, one button gives to all of them in one payment (Pay opens with each
+  // ticked); each family keeps its own line and button above.
+  const sum = Math.round(BOOST.asks.reduce((t, a) => t + Number(a.amount), 0) * 100) / 100, n = BOOST.asks.length;
+  const all = n > 1 && helpButton(HOME_OWES) === 'give' ? `<div class="row boostall"><button class="btn" type="button" data-boostpay="${ALL}">${esc(n === 2 ? t('Give R{amount} to both families', { amount: num(sum) }) : t('Give R{amount} to all {n} families', { amount: num(sum), n }))}</button></div>` : '';
+  box.innerHTML = thanks + BOOST.asks.map(ask).join('') + all + how + (BOOST.checking || []).map(checking).join('') + BOOST.mine.map(mine).join('');
   box.querySelectorAll('[data-boostpay]').forEach((b) => { b.onclick = () => { BOOST_PICK = b.dataset.boostpay; needMember('pay').catch((e) => alertBox(e)); }; });
   box.querySelectorAll('[data-boostuse]').forEach((b) => {
     b.onclick = async () => {
@@ -1171,9 +1175,17 @@ const partTxt = (o) => partWords(o).map((x) => ` <span class="muted">(${esc(x)})
 let ROOM = 0, OWED_TOTAL = 0;
 /** 2.54.0: the R5 the member chose to add for the boost pot, only while the society has one. */
 const potAdd = () => ($('pay-pot').checked && (SOC.pot || {}).on ? 5 : 0);
-/** 2.55.0: help to finish the member chose on Pay (BOOST_ASK: what is asked of them), or 0. */
-let BOOST_ASK = null;
-const boostAdd = () => (BOOST_ASK && $('pay-boost').checked ? BOOST_ASK.amount : 0);
+/**
+ * 2.55.0: help to finish the member chose on Pay, or 0. 2.62.0: one payment can help several families: BOOST_ASKS is every family
+ * asked of them (the first is the box Pay always had, #pay-boost; the others are in #pay-boostmore), and boostAdd is all that is ticked.
+ */
+let BOOST_ASKS = [];
+const boostTicked = () => BOOST_ASKS.filter((a, i) => (i === 0 ? $('pay-boost').checked : !!document.querySelector(`#pay-boostmore input[data-helpno="${a.no}"]:checked`)));
+const boostAdd = () => Math.round(boostTicked().reduce((t, a) => t + Number(a.amount), 0) * 100) / 100;
+/** 2.62.0: tick these families (request numbers) and no others. */
+function boostTick(nos) {
+  BOOST_ASKS.forEach((a, i) => { const box = i === 0 ? $('pay-boost') : document.querySelector(`#pay-boostmore input[data-helpno="${a.no}"]`); if (box) box.checked = nos.includes(a.no); });
+}
 // 2.55.14: "1,500" is fifteen hundred (the app writes thousands with a comma); "75,50" is still R75.50 (memberux.js readAmount).
 const payAmount = () => readAmount($('pay-amt').value);
 /**
@@ -1201,7 +1213,7 @@ function payPlanLines(plan) {
   const l = Number(SOC.levy || 0), c = Number(plan.credit || 0), n = l > 0 && c % l === 0 ? c / l : 0;
   if (c > 0) out.push(['ahead', n === 1 ? t('R{amount} kept for your next contribution', { amount: num(c) }) : n > 1 ? t('R{amount} kept for your next {n} contributions', { amount: num(c), n }) : t('R{amount} kept for later contributions', { amount: num(c) })]);
   if (plan.roundup > 0) out.push(['fund', potAdd() && Math.abs(plan.roundup - 5) < 0.005 ? t('R5 for the boost pot') : t('R{amount} round-up kept by the fund', { amount: num(plan.roundup) })]);
-  if (helpGive()) out.push(['fund', t('R{amount} to help finish for the late {name}', { amount: num(helpGive()), name: lateName(BOOST_ASK.person) })]);
+  if (helpGive()) boostTicked().forEach((a) => out.push(['fund', t('R{amount} to help finish for the late {name}', { amount: num(a.amount), name: lateName(a.person) })]));
   return out;
 }
 /** A contribution's number, small and grey after the words that name it (2.55.14). */
@@ -1223,6 +1235,7 @@ const MARK = { ok: 'yes', no: 'wait', ahead: 'ahead', fund: 'fund' };
 function payShow() {
   const a = payAmount(), box = $('pay-plan'), short = helpShort(a);
   if ($('pay-next2').dataset.sure && $('pay-next2').dataset.sure !== String(a)) payBigAsk(false); // another amount: asked again if still large
+  if ($('pay-next2').dataset.helpasked !== String(a)) $('pay-helpask').classList.add('hide'); // 2.62.0: the help question was for another amount
   const show = (html) => {
     box.innerHTML = html + short;
     const fix = $('pay-helpfix');
@@ -1251,7 +1264,7 @@ function payTop() {
   $('pay-big').classList.toggle('hide', !kind);
   const late = (o) => o.no !== 'REG' && rowDated({ no: o.no, dueMs: dueMsOf(o.due) }, '', Date.now());
   const row = (amount, what, more = '') => `<p class="oneowe"><span class="amt">${esc(rand(amount))}</span> · <span>${esc(what)}</span>${more}</p>`;
-  const parts = kind === 'pay' ? [boostAdd() ? row(boostAdd(), t('Help to finish for the late {name}', { name: lateName(BOOST_ASK.person) })) : '', potAdd() ? row(potAdd(), t('The boost pot')) : ''].join('') : '';
+  const parts = kind === 'pay' ? [...boostTicked().map((a) => row(a.amount, t('Help to finish for the late {name}', { name: lateName(a.person) }))), potAdd() ? row(potAdd(), t('The boost pot')) : ''].join('') : '';
   $('pay-owed').innerHTML = OWED.length === 1 && !parts
     ? OWED.map((o) => `<p class="oneowe one"><span>${esc(o.label)}</span>${o.no !== 'REG' && dueWords(o.due) ? ` <span class="muted">· ${esc(dueWords(o.due))}</span>` : ''}${partTxt(o)}</p>`).join('')
     : OWED.map((o) => row(o.amount, o.label, (late(o) ? ` <span class="muted">· ${esc(dueWords(o.due))}</span>` : '') + partTxt(o))).join('') + parts;
@@ -1303,14 +1316,20 @@ async function renderPay() {
     // payment can be for that alone.
     await loadBoost();
     // 2.55.2: with two families open, the one they chose on Home (before, always the first), if it is still asked (boostpick.js).
-    const choice = boostChoice(BOOST.asks, BOOST_PICK); BOOST_PICK = '';
-    BOOST_ASK = choice.ask; $('pay-boost').checked = choice.ticked;
-    $('pay-boostbox').classList.toggle('hide', !BOOST_ASK);
-    if (BOOST_ASK) $('pay-boostl').textContent = t('Add R{amount} to help finish for the late {name}', { amount: num(BOOST_ASK.amount), name: lateName(BOOST_ASK.person) });
+    // 2.62.0: every family asked has its own box (one payment can help several): the one tapped on Home first and ticked, or all of
+    // them ticked from Home's "Give R35 to both families"; opened by itself, none is ticked.
+    const choice = boostTicks(BOOST.asks, BOOST_PICK); BOOST_PICK = '';
+    BOOST_ASKS = choice.asks; $('pay-helpask').classList.add('hide'); delete $('pay-next2').dataset.helpasked;
+    const helpLabel = (a) => t('Add R{amount} to help finish for the late {name}', { amount: num(a.amount), name: lateName(a.person) });
+    $('pay-boostbox').classList.toggle('hide', !BOOST_ASKS.length);
+    if (BOOST_ASKS.length) $('pay-boostl').textContent = helpLabel(BOOST_ASKS[0]);
+    $('pay-boostmore').innerHTML = BOOST_ASKS.slice(1).map((a) => `<label class="check"><input type="checkbox" data-helpno="${esc(a.no)}"><span>${esc(helpLabel(a))}</span></label>`).join('');
+    $('pay-boostmore').classList.toggle('hide', BOOST_ASKS.length < 2);
+    boostTick(choice.ticked);
     // 2.55.12: owing nothing and come from the help, Pay is only about the help: no "Pay ahead…" line and no "1 ahead" quick amounts
     // (helpOnly). Unticking the help brings them back; Pay opened by itself, or anything owed, shows them as before.
     const aheadShow = () => {
-      const only = helpOnly({ owed: OWED.length, fromHelp: choice.ticked, ticked: $('pay-boost').checked });
+      const only = helpOnly({ owed: OWED.length, fromHelp: choice.ticked.length > 0, ticked: boostAdd() > 0 });
       $('pay-uptodate').classList.toggle('hide', !(OWED.length === 0 && canAhead) || only);
       $('pay-quick').classList.toggle('hide', only);
     };
@@ -1325,12 +1344,14 @@ async function renderPay() {
     $('pay-pot').checked = false; $('pay-potbox').classList.toggle('hide', !(first > 0 && (SOC.pot || {}).on)); $('pay-potsay').classList.add('hide');
     $('pay-pot').onchange = () => { $('pay-amt').value = Math.round(start() * 100) / 100; payShow(); payTop(); said(); };
     $('pay-boost').onchange = () => { aheadShow(); $('pay-pot').onchange(); };
-    PAY_ONLY_HELP = () => helpOnly({ owed: OWED.length, fromHelp: choice.ticked, ticked: $('pay-boost').checked });
+    $('pay-boostmore').querySelectorAll('input').forEach((x) => { x.onchange = $('pay-boost').onchange; });
+    PAY_ONLY_HELP = () => helpOnly({ owed: OWED.length, fromHelp: choice.ticked.length > 0, ticked: boostAdd() > 0 });
+    PAY_REDRAW = () => { aheadShow(); payShow(); payTop(); said(); };
     $('pay-amt').value = Math.round(start() * 100) / 100 || '';
     payTop(); said();
     $('pay-amt').oninput = payShow; payShow();
-    $('pay-steps').classList.toggle('hide', !OWED.length && !canAhead && !BOOST_ASK);
-    $('pay-none').classList.toggle('hide', OWED.length > 0 || canAhead || !!BOOST_ASK);
+    $('pay-steps').classList.toggle('hide', !OWED.length && !canAhead && !BOOST_ASKS.length);
+    $('pay-none').classList.toggle('hide', OWED.length > 0 || canAhead || !!BOOST_ASKS.length);
     // A fresh Pay starts at step 1. Opened again from the phone's history at a later step, that entry becomes step 1 too.
     try { if (history.state && history.state.v === 'pay' && history.state.ps > 1) history.replaceState({ v: 'pay', d: history.state.d }, '', location.href); } catch { /* ignore */ }
     payGo(1, false);
@@ -1372,10 +1393,36 @@ function payBigAsk(on) {
   $('pay-bigask').textContent = on ? t('You typed R{amount}. Is that right?', { amount: num(a) }) : '';
   $('pay-bigask').classList.toggle('hide', !on);
 }
+/**
+ * 2.62.0 (a question, never a stop, as the large amount): no help is ticked, but the amount is what is owed plus the help asked for
+ * one or more families (memberux.js helpMatch), so it may be meant as help: "Is this for Help to finish?" once. Yes ticks those
+ * families; No keeps it as a normal payment. Either way Pay goes on to the proof.
+ */
+function payHelpAsk(nos) {
+  const box = $('pay-helpask'), a = payAmount(), list = BOOST_ASKS.filter((x) => nos.includes(x.no));
+  box.innerHTML = `<p><b>${esc(t('Is this for Help to finish?'))}</b></p><ul class="plan il">${list.map((x) => `<li class="pl-fund fund">${esc(t('R{amount} to help finish for the late {name}', { amount: num(x.amount), name: lateName(x.person) }))}</li>`).join('')}</ul>
+    <div class="row"><button class="btn btn2" type="button" id="pay-helpyes">${esc(t('Yes, it is for Help to finish'))}</button><button class="btn btn2" type="button" id="pay-helpno">${esc(t('No, it is a normal payment'))}</button></div>`;
+  box.classList.remove('hide'); $('pay-next2').dataset.helpasked = String(a);
+  const go = () => { box.classList.add('hide'); $('pay-next2').onclick(); };
+  $('pay-helpyes').onclick = () => { boostTick(nos); PAY_REDRAW(); go(); };
+  $('pay-helpno').onclick = go;
+  box.scrollIntoView({ block: 'center' });
+}
+/** 2.62.0: only while help to finish is asked of this member, no help is ticked, and asked once for this amount. true: asked now. */
+function payHelpAsked(a) {
+  if (!BOOST_ASKS.length || boostAdd() || $('pay-next2').dataset.helpasked === String(a)) return false;
+  const nos = helpMatch({ amount: a, owed: OWED_TOTAL + potAdd(), asks: BOOST_ASKS });
+  if (nos) payHelpAsk(nos);
+  return !!nos;
+}
+/** Pay's redraw after the help boxes change (set by renderPay). */
+let PAY_REDRAW = () => {};
 $('pay-next2').onclick = () => {
   const bad = payStep2Problem();
   if (bad) { fail('e-pay2', new Error(bad)); return; }
   const a = payAmount(), sure = $('pay-next2').dataset.sure === String(a);
+  if (payHelpAsked(a)) return; // 2.62.0: "Is this for Help to finish?" shown
+  $('pay-helpask').classList.add('hide');
   if (!sure && askBig(a, OWED_TOTAL + boostAdd() + potAdd(), Number(SOC.levy || 0))) { payBigAsk(true); $('pay-bigask').scrollIntoView({ block: 'center' }); return; }
   payBigAsk(false);
   payGo(3);
@@ -1398,25 +1445,27 @@ $('b-pay').onclick = async () => {
     const file = await readFile('pay');
     // Only the amount is sent: the server uses it for what is owed (oldest first), or as paid ahead. 2.55.10: the help goes with it
     // only when it counts (helpGive), so money never goes to help after Pay said "nothing goes to help this time".
-    const help = helpGive() > 0 ? BOOST_ASK : null;
-    const data = { rid: rid(), amount, paidOn: $('pay-date').value, method: how.value, file, ...(potAdd() ? { pot: true } : {}), ...(help ? { boost: help.no } : {}) };
+    // 2.62.0: every family ticked (helps); boost (the first) too, for a server that reads only one.
+    const help = helpGive() > 0 ? boostTicked() : [];
+    const data = { rid: rid(), amount, paidOn: $('pay-date').value, method: how.value, file, ...(potAdd() ? { pot: true } : {}), ...(help.length ? { helps: help.map((a) => a.no), boost: help[0].no } : {}) };
     // What it is for, in words; help only when it counts (the server's answer once sent, r.boost: 0 when it did not count).
     // 2.55.14: a contribution is "the late Mavis N.", not "L-0007". The last full stop goes: the sentence's "{what}." ends it (no "N..").
-    const what = (its, helped) => {
+    const what = (its, helpedList) => {
       const adv = its.map((x) => /^ADV([1-6])$/.exec(x)).filter(Boolean).map((m) => Number(m[1]))[0] || 0;
       return its.filter((x) => !/^ADV/.test(x)).map((x) => (x === 'REG' ? t('the joining fee') : lateCall(x))).concat(adv ? [t(adv > 1 ? '{n} contributions in advance' : '{n} contribution in advance', { n: adv })] : [])
-        .concat(helped && help ? [t('help to finish for the late {name}', { name: lateName(help.person) })] : []).join(', ').replace(/\.$/, '');
+        .concat(helpedList.map((a) => t('help to finish for the late {name}', { name: lateName(a.person) }))).join(', ').replace(/\.$/, '');
     };
     let r;
     try { r = await run('submitPayment', data, 'Sending your proof of payment…'); } catch (e) {
       // No signal: keep the payment on this phone and send it when the phone is back online (the same rid, so it is never sent twice).
-      if (!e.network || !outboxSave(data, help ? helpGive() : 0)) throw e;
+      if (!e.network || !outboxSave(data, help.length ? helpGive() : 0)) throw e;
       clearPick('pay'); SHARED = null;
-      return done(t('Saved on this phone'), t('Waiting for signal'), t('R{amount} for {what}. Membership: {bp}.', { amount, what: what(items, !!help), bp: ME.bp }),
+      return done(t('Saved on this phone'), t('Waiting for signal'), t('R{amount} for {what}. Membership: {bp}.', { amount, what: what(items, help), bp: ME.bp }),
         t('No signal right now. Your payment is saved on this phone and will be sent when you are back online.'));
     }
     clearPick('pay'); SHARED = null;
-    const helped = r.boost !== undefined ? Number(r.boost) > 0 : !!help;
+    // The families the server counted (r.helps, 2.62.0; r.boost: 0 when none counted, older servers).
+    const helped = r.helps ? help.filter((a) => Number(r.helps[a.no]) > 0) : r.boost !== undefined && !(Number(r.boost) > 0) ? [] : help;
     done(t('Payment received'), t('Payment {no} received', { no: r.payNo }), t('R{amount} for {what}. Membership: {bp}.', { amount: num(r.amount), what: what(Array.isArray(r.items) ? r.items : items, helped), bp: ME.bp }),
       t('An admin will check your proof of payment and mark it as paid. Please keep your payment number.'), true);
   } catch (e) { fail('e-pay', e); }
@@ -1797,7 +1846,7 @@ const lateCall = (id) => (callWho(id) ? t('the late {name}', { name: callWho(id)
  */
 const forHtml = (p) => (p.items || []).map((n) => (n === 'REG' ? esc(t('Joining fee')) : /^ADV[1-6]$/.test(n) ? esc(t(n[3] > 1 ? '{n} contributions in advance' : '{n} contribution in advance', { n: n[3] }))
   : callWho(n) ? esc(t('For the late {name}', { name: callWho(n) })) + codeTag(n) : esc(n)))
-  .concat(p.boost ? [esc(t('Help to finish'))] : []).join(', ');
+  .concat(p.boost || (Array.isArray(p.helps) && p.helps.length) ? [esc(t('Help to finish'))] : []).join(', '); // 2.62.0: helps (several families)
 /** A payment that was not the exact amount: what is still to pay (a short payment; 2.55.6: not once it is paid), or the extra that
  * was kept as credit (it may be used since). */
 function appliedTxt(p) {

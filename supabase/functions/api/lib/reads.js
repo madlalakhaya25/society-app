@@ -127,7 +127,7 @@ function hideAdmins(p, data) {
  * other payments it may be a double of, which can name another member's BP number (doubles, and the pairs in held: the page only
  * needs to know that it is held). recordedBy holds the admin's email: only that an admin recorded it.
  */
-const MEMBER_PAY_FIELDS = ['no', 'bp', 'items', 'amount', 'due', 'plan', 'applied', 'paidOn', 'method', 'status', 'receivedAt', 'decidedAt', 'undoneAt', 'boost', 'pot', 'paidByCredit'];
+const MEMBER_PAY_FIELDS = ['no', 'bp', 'items', 'amount', 'due', 'plan', 'applied', 'paidOn', 'method', 'status', 'receivedAt', 'decidedAt', 'undoneAt', 'boost', 'helps', 'pot', 'paidByCredit']; // 2.62.0: helps (a payment can help several families)
 function memberPayment(data) {
   const out = Object.fromEntries(MEMBER_PAY_FIELDS.filter((k) => k in data).map((k) => [k, data[k]]));
   if (data.held) out.held = true;

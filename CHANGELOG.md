@@ -2,6 +2,22 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.62.0] - 2026-12-23
+
+**Help to finish: one payment can help several families, and paying for it is clearer.** No rule changes: each family's ask and limits (at most R30 a time, R50 asked in 30 days) stay as they are, and a payment still has to cover everything owed plus all the help.
+
+### Added
+- **Pay with two families asking** shows a tick box for each ("Add R20 to help finish for the late …", "Add R15 …"). The total adds up the ticked ones. The family tapped on Home is ticked; Pay opened by itself ticks none.
+- **Home, owing nothing, with two or more families asking:** under the families' own lines, one button "Give R35 to both families" (or "Give R… to all 3 families") opens Pay with all of them ticked.
+- **"Is this for Help to finish?"** When a member types an amount that is exactly what they owe plus the help of the open families (one way only) and ticked nothing, Pay asks once: "Yes, it is for Help to finish" ticks those families; "No, it is a normal payment" keeps it as before. It is a question, never a stop, and only when a family is asking this member.
+- **Admins:** a payment shows one line for each family it helps ("R35 of this is to help finish: R20 for C-… and R15 for C-…"), and when it is confirmed each family gets its own gift, so each family's progress (help given) adds up as before. Payments sent before this version (one family) are read as before.
+- **Payments that look like early help** now also lists a payment that carries help and still leaves money over, with a note such as "R20 already goes to help for L-0004; R20 more may be for another family". Only the money left over can be marked; the help on it is never counted twice.
+- **Undo of a payment that gave help:** while nothing of the gift can have reached the family or come back (help still open, nothing paid to the family since, nothing given back), the undo first takes each family's gift back into the member's money paid ahead, then undoes the payment as usual, with the same two full admins. Otherwise it is still refused: undo it by hand.
+
+### Fixed
+- **Help counted while the member owed.** A payment of R40 with R20 of help, from a member who owed nothing, showed the admins "R20 paid, R75 due: R55 short". Nothing was owed: the other R20 is money paid ahead, and the note now says "R20 paid, nothing owed: all of it is money paid ahead". There was also a real gap behind it: help was only checked when the payment was sent. If the member owed again by the time an admin confirmed it (another waiting payment rejected, or a new contribution opened), the help was still given. Now help is checked again when the payment is confirmed: if the member owes, the help is not given, the money pays what is owed first, and the activity log says "Help to finish not given".
+- The new isiZulu, isiXhosa, Sesotho and Setswana lines are drafts for a first-language speaker to read.
+
 ## [2.61.1] - 2026-12-23
 
 **The loading pictures stay inside their white card.** Both sites; looks only.

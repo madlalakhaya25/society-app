@@ -19,3 +19,17 @@ export function boostChoice(asks, pick) {
  * Unticking the help, Pay opened by itself, or anything owed: shown as before.
  */
 export const helpOnly = ({ owed, fromHelp, ticked }) => !owed && !!fromHelp && !!ticked;
+
+/** 2.62.0: Home's one button for every family asked ("Give R35 to both families"): Pay opens with all of them ticked. */
+export const ALL = 'all';
+/**
+ * 2.62.0: one payment can help several families. asks: what the server asks of this member now; pick: the family tapped on Home, ALL,
+ * or ''. Returns { asks, ticked }: every family asked, the one tapped first (the first box Pay always had is that family), and the
+ * request numbers to tick: the one tapped, all of them for ALL, none when Pay was opened by itself (money never goes to a family the
+ * member did not choose).
+ */
+export function boostTicks(asks, pick) {
+  const list = asks || [], one = pick && pick !== ALL ? list.find((a) => a.no === pick) : null;
+  if (pick === ALL) return { asks: list, ticked: list.map((a) => a.no) };
+  return one ? { asks: [one, ...list.filter((a) => a !== one)], ticked: [one.no] } : { asks: list, ticked: [] };
+}

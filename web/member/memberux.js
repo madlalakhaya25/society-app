@@ -46,6 +46,23 @@ export function payBigLine({ owed, extra, helpOnly }) {
   return helpOnly && extra > 0.004 ? 'help' : '';
 }
 
+/**
+ * 2.62.0 (a question, never a stop, like askBig): the amount typed is what is owed (owed: with the R5 if ticked) plus the help asked
+ * for one or more families (asks: [{ no, amount }]) while no help is ticked, so the member may have meant it as help. Returns the
+ * request numbers to tick, or null: no match, nothing more than what is owed, or more than one way to make it (then nothing is
+ * guessed: money never goes to a family the member did not choose).
+ */
+export function helpMatch({ amount, owed = 0, asks = [] }) {
+  const a = Math.round(Number(amount) * 100), base = Math.round(Number(owed || 0) * 100), list = (asks || []).slice(0, 6);
+  if (!(a > base) || !list.length) return null;
+  const hits = [];
+  for (let k = 1; k < (1 << list.length); k++) {
+    const pick = list.filter((_, i) => k & (1 << i));
+    if (pick.reduce((t, x) => t + Math.round(Number(x.amount) * 100), 0) === a - base) hits.push(pick.map((x) => x.no));
+  }
+  return hits.length === 1 ? hits[0] : null;
+}
+
 /** Home's button for Help to finish: "Give R20" when the member owes nothing; owing, "Add it to a payment" (what is owed comes first). */
 export const helpButton = (owes) => (owes ? 'add' : 'give');
 

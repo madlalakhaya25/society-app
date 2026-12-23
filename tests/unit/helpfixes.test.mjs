@@ -89,7 +89,7 @@ test('a corrected amount keeps the help that still fits; otherwise the check not
   docs[`${S}/calls/L-0003`] = { id: 'L-0003', open: true, amount: 75, person: 'Not Real', openedAt: ago(1), due: ago(-4) };
   const { payNo } = await send('BP-0001', 150, { boost: 'C-0001' });
   const r = await adminFixAmount(admin({ no: payNo, amount: 105 }));
-  assert.deepStrictEqual([r.items, pay(payNo).boost, pay(payNo).plan.boost, pay(payNo).plan.credit, r.due], [['L-0003'], 'C-0001', 30, 0, 75]);
+  assert.deepStrictEqual([r.items, pay(payNo).helps, pay(payNo).plan.helps, pay(payNo).plan.credit, r.due], [['L-0003'], ['C-0001'], { 'C-0001': 30 }, 0, 75]);
   assert.match(pay(payNo).checks, /R30 of this is to help finish for C-0001 \(the member's choice\)/);
   assert.doesNotMatch(pay(payNo).checks, /becomes credit/, 'the help is not called credit');
   await adminDecidePayment(two({ no: payNo, decision: 'confirmed' }));
@@ -97,7 +97,7 @@ test('a corrected amount keeps the help that still fits; otherwise the check not
   // R90: R75 is owed, so R30 no longer fits.
   const b = (await send('BP-0002', 150, { boost: 'C-0001' })).payNo;
   await adminFixAmount(admin({ no: b, amount: 90 }));
-  assert.deepStrictEqual([pay(b).boost, pay(b).plan.boost], [null, undefined]);
+  assert.deepStrictEqual([pay(b).helps, pay(b).plan.helps], [null, undefined]);
   assert.match(pay(b).checks, /The R30 to help finish for C-0001 no longer fits R90, so it is not given/);
   assert.doesNotMatch(pay(b).checks, /the member's choice/);
   await adminDecidePayment(two({ no: b, decision: 'confirmed' }));
@@ -106,7 +106,7 @@ test('a corrected amount keeps the help that still fits; otherwise the check not
   delete docs[`${S}/calls/L-0003`];
   const c = (await send('BP-0003', 300, { boost: 'C-0001' })).payNo;
   await adminFixAmount(admin({ no: c, amount: 30 }));
-  assert.deepStrictEqual([pay(c).items, pay(c).boost, pay(c).plan.boost], [[], 'C-0001', 30]);
+  assert.deepStrictEqual([pay(c).items, pay(c).helps, pay(c).plan.helps], [[], ['C-0001'], { 'C-0001': 30 }]);
 });
 
 /* ---------- PAYOUT-9: help being checked ---------- */

@@ -305,7 +305,8 @@ export const CHECKS = [
         for (const m of d.members) {
           const back = sum(lines(m, backRe)), want = c2((b.back || {})[m.bp]);
           if (Math.abs(back - want) > 0.009) out.push(`${m.bp} ${b.no}: ${R(want)} given back, the credit history shows ${R(back)}`);
-          if (!(b.gifts || {})[m.bp] && lines(m, giftRe).length) out.push(`${m.bp} ${b.no}: a gift in the credit history that help to finish does not have`);
+          // 2.62.0: a gift taken back when its payment was undone has its line the other way: only what is left over counts.
+          if (!(b.gifts || {})[m.bp] && Math.abs(sum(lines(m, giftRe))) > 0.009) out.push(`${m.bp} ${b.no}: a gift in the credit history that help to finish does not have`);
         }
         const back = c2(Object.values(b.back || {}).reduce((t, a) => t + c2(a), 0));
         if (back > given + 0.009) out.push(`${b.no}: ${R(back)} given back, more than the ${R(given)} given`);

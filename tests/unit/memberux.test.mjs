@@ -87,7 +87,7 @@ test('Pay\'s big line: "You owe R75", "Pay R100" with the parts, "Help R20" when
   assert.match(fn('paintBoost'), /helpButton\(HOME_OWES\) === 'give' \? t\('Give R\{amount\}', \{ amount: num\(a\.amount\) \}\) : t\('Add it to a payment'\)/);
   assert.match(fn('renderAcct'), /HOME_OWES = s\.owed\.length > 0;/);
   const top = fn('payTop');
-  assert.match(top, /t\('Help to finish for the late \{name\}', \{ name: lateName\(BOOST_ASK\.person\) \}\)/);
+  assert.match(top, /boostTicked\(\)\.map\(\(a\) => row\(a\.amount, t\('Help to finish for the late \{name\}', \{ name: lateName\(a\.person\) \}\)\)\)/); // 2.62.0: a row for each family
   assert.match(top, /t\('The boost pot'\)/);
 });
 
@@ -96,7 +96,7 @@ test('Help to finish on Home: a short card per family, how it works said once, f
   assert.match(b, /t\('Help the family of the late \{name\}: R\{amount\}'/);
   assert.match(b, /t\('Your choice\. It helps the family reach R15,000\.'\)/);
   assert.match(b, /<details class="small boosthow"><summary>\$\{esc\(t\('How it works'\)\)\}<\/summary>/);
-  assert.match(b, /BOOST\.asks\.map\(ask\)\.join\(''\) \+ how \+/);
+  assert.match(b, /BOOST\.asks\.map\(ask\)\.join\(''\) \+ all \+ how \+/); // 2.62.0: "Give R35 to both families" between
   assert.ok(!b.includes("t('Help finish for the late {name}: R{amount}'"));
 });
 

@@ -13,7 +13,7 @@ import { payOpenFromCredit, waitingOf } from './admincalls.js';
 import { slipBeforeCall, accountNote, nearCopies } from './checks.js';
 import { stopContext, heldNote } from './confirmgate.js';
 import { payerNote, payerLearn, payerUnlearn, memoryLearnPayment } from './adminpayers.js';
-import { giftContext, giftRead, giveFromPayment } from './boost.js';
+import { giftContexts, giftReads, giveFromPayment } from './boost.js';
 import { keepInTx, spareOf, marksFor } from './earlyrules.js';
 import { callsInTx } from './admindoubles.js';
 import { lineKey } from './reconcile.js';
@@ -53,12 +53,13 @@ export const adminDecidePayment = onCall(async (req) => {
   const lines = (await db().collection(`societies/${sid}/deposits`).where('payNo', '==', String(no)).limit(20).get()).docs.filter((d) => d.data().status === 'assigned');
   const lineAmount = lines.length ? Math.round(lines.reduce((t, d) => t + Number(d.data().amount || 0), 0) * 100) / 100 : null;
   const copyOf = decision === 'rejected' ? (why.match(/^Same money as (P-\d{4,6})\b/i) || [])[1] || '' : '';
-  // 2.55.0: the help to finish this payment gives to (boost.js), read before the transaction (what that death collected).
-  const helpCtx = decision === 'confirmed' ? await giftContext(sid, society, p0.data()) : null;
+  // 2.55.0: the help to finish this payment gives to (boost.js), read before the transaction (what that death collected). 2.62.0: one
+  // for each family it helps.
+  const helpCtx = decision === 'confirmed' ? await giftContexts(sid, society, p0.data()) : [];
   let thanks = null, decided = null;
   await withMember(sid, bp, async (member, tx) => {
     const p = (await tx.get(pRef)).data();
-    const help = helpCtx ? await giftRead(tx, sid, helpCtx) : null;
+    const help = helpCtx.length ? await giftReads(tx, sid, helpCtx) : [];
     // 2.55.13 (the review of 23 December): the contributions are read again in this transaction, so a contribution closed at the same
     // moment makes the save run again with it closed (admindoubles closeRun), instead of working with it as open.
     const live = await callsInTx(tx, sid, allCalls);
@@ -104,7 +105,7 @@ export const adminDecidePayment = onCall(async (req) => {
       const already = [...(rules.regPaid(member) ? ['REG'] : []), ...Object.keys(member.calls || {})];
       // 2.55.0: what the member chose to give for help to finish is planned apart (saveSlip); it becomes credit first, like money paid
       // ahead (so the ledger and every credit check see it), and the gift takes it below.
-      const helpWant = p.boost && Number((p.plan || {}).boost) > 0 ? Math.min(Number(p.plan.boost), Number(p.amount)) : 0;
+      let helpWant = Math.min(rules.helpTotal(p), Number(p.amount));
       // 2.55.8: part of it two admins marked as early help for Help to finish while it waited (early.js): kept apart the same way, so it
       // never pays a contribution; it becomes money paid ahead first and is then kept (earlyrules.keepInTx).
       // 2.55.13 (the review of 23 December): only what the payment leaves over after everything it was sent to pay (earlyrules.spareOf):
@@ -116,6 +117,17 @@ export const adminDecidePayment = onCall(async (req) => {
         upd.early = null;
         upd.earlyDone = { ...p.early, kept: earlyWant, at: new Date() };
         if (earlyWant < marked) log(sid, admin, 'Early help not kept', `${p.no} ${bp}: ${before ? `${rand(marked)} marked, but early help on ${p.no} was already dealt with, so nothing is kept again` : earlyWant > 0 ? `${rand(earlyWant)} of the ${rand(marked)} marked is kept: the rest pays what ${p.no} was sent to pay` : `${rand(marked)} marked, but ${p.no} pays what it was sent to pay and nothing is left over, so nothing is kept`}`, tx);
+      }
+      // 2.62.0 (the help-while-owing check): the help counts only when the payment still covers everything the member owes now plus
+      // the help (rules.helpCounts, as when it was sent). Something can be owed again since then: another payment waiting for a check
+      // that covered a contribution was rejected, or a contribution opened. Then the member's own contributions come first: none of
+      // the help is given, and the money pays what is owed (the rest is money paid ahead). Before, it was given anyway.
+      if (helpWant > 0) {
+        const owedNow = rules.owedItems(society, member, openCalls, waits);
+        if (!rules.helpCounts(ledger.cents(Number(p.amount) - earlyWant), helpWant, owedNow)) {
+          log(sid, admin, 'Help to finish not given', `${p.no} ${bp}: ${rules.helpWords(rules.helpsOf(p))} not given: ${bp} owes ${rand(owedNow.reduce((t, o) => t + o.amount, 0))} now, so it pays that first`, tx);
+          helpWant = 0;
+        }
       }
       const a = rules.allocate({ amount: Math.round((Number(p.amount) - helpWant - earlyWant) * 100) / 100, items: p.items, regFee: society.regFee, levy: society.levy, callAmounts, part: member.part || {}, paid: already });
       if (helpWant + earlyWant > 0) { a.credit = ledger.cents(a.credit + helpWant + earlyWant); a.parts.ahead = ledger.cents(a.parts.ahead + helpWant + earlyWant); }
@@ -143,10 +155,19 @@ export const adminDecidePayment = onCall(async (req) => {
       }
       // 2.55.0: help to finish, before credit pays anything else: only when the payment reached the app while it was open and only
       // what is still missing for the family. What is not given stays the member's money paid ahead.
-      if (helpWant > 0 && help) {
-        const gave = giveFromPayment(tx, sid, helpCtx, help, { member, p, by: admin.name, at: new Date() });
-        applied.boost = gave;
-        if (gave < helpWant) log(sid, admin, 'Help to finish: kept as credit', `${p.no} ${bp}: ${rand(helpWant - gave)} of ${rand(helpWant)} stays money paid ahead (${p.boost} was closed or needed less)`, tx);
+      // 2.62.0: each family it helps, one after the other (applied.helps: what each was given; applied.boost: all of it, as before).
+      if (helpWant > 0) {
+        const helps = {};
+        let left = helpWant;
+        helpCtx.forEach((ctx, i) => {
+          const want = ledger.cents(Math.min(ctx.want, left));
+          const gave = want > 0 ? giveFromPayment(tx, sid, { ...ctx, want }, help[i], { member, p, by: admin.name, at: new Date() }) : 0;
+          left = ledger.cents(left - want);
+          helps[ctx.no] = gave;
+          if (gave < ctx.want) log(sid, admin, 'Help to finish: kept as credit', `${p.no} ${bp}: ${rand(ctx.want - gave)} of ${rand(ctx.want)} stays money paid ahead (${ctx.no} was closed or needed less)`, tx);
+        });
+        applied.boost = ledger.cents(Object.values(helps).reduce((t, v) => t + v, 0));
+        if (rules.helpsOf(p).length && !p.boost) applied.helps = helps; // a payment sent before 2.62.0 keeps its one-family shape
       }
       // 2.55.8: early help is kept before credit pays anything (earlyrules.js): it leaves money paid ahead with its own line.
       if (earlyWant > 0) {
@@ -246,7 +267,7 @@ export const adminFixAmount = onCall(async (req) => {
   if (claimed) fail(claimed);
   if (amt === Number(p1.amount)) fail(`The amount is already ${rand(amt)}.`);
   const { member, pend, owed } = await owedNow(sid, society, p1.bp, p1.no);
-  const help = p1.boost ? Math.max(0, Number((p1.plan || {}).boost || 0)) : 0;
+  const help = rules.helpTotal(p1), oldShape = !!p1.boost; // 2.62.0: every family it helps (rules.helpsOf), either shape
   const give = help > 0 && amt - help >= owed.reduce((t, o) => t + o.amount, 0) - 0.004 ? help : 0, rest = ledger.cents(amt - give);
   if (!owed.length && !give && (member.status !== 'active' || !(Number(society.levy || 0) > 0))) fail(`${member.bp} owes nothing right now, so this amount has nothing to pay.`);
   const ask = rest > 0.004 ? rules.defaultItems(owed, rest, society.levy) : []; // only help to finish: nothing else
@@ -256,15 +277,15 @@ export const adminFixAmount = onCall(async (req) => {
   if (!its.length && !give) fail('Nothing to pay with this amount.');
   const due = owed.filter((o) => its.includes(o.no)).reduce((t, o) => t + o.amount, 0) + adv * Number(society.levy || 0);
   const a = rules.planFor(rest, its, owed, society);
-  const boost = give ? p1.boost : null;
-  const plan = { ...(give ? { boost: give } : {}), paid: a.paid, took: a.took, credit: a.credit, roundup: a.roundup, short: a.short, parts: a.parts, ...(a.closed ? { closed: a.closed } : {}) };
+  const boost = give && oldShape ? p1.boost : null, helps = give && !oldShape ? rules.helpsOf(p1).map((h) => h.no) : null;
+  const plan = { ...(give ? (oldShape ? { boost: give } : { helps: { ...p1.plan.helps } }) : {}), paid: a.paid, took: a.took, credit: a.credit, roundup: a.roundup, short: a.short, parts: a.parts, ...(a.closed ? { closed: a.closed } : {}) };
   const over = rules.overLimitNote(a.credit, rules.creditRoom(society, member, pend), society.levy);
   const mine = (await db().collection(`societies/${sid}/payments`).where('bp', '==', member.bp).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data());
-  const found = rules.possibleDoubles({ ...p1, amount: amt, plan, boost }, mine).map(rules.doubleOf);
+  const found = rules.possibleDoubles({ ...p1, amount: amt, plan, boost, helps }, mine).map(rules.doubleOf);
   // Doubles found by the old amount are dropped; the ones tied to the slip itself (same file, same slip picture) stay.
   const byFile = (p1.doubles || []).filter((d) => d && d.no && (d.slip || mine.some((x) => x.no === d.no && x.fileHash && x.fileHash === p1.fileHash)));
   const doubles = found.concat(byFile.filter((d) => !found.some((y) => y.no === d.no)));
-  const draft = { ...p1, amount: amt, items: its, plan, boost, doubles };
+  const draft = { ...p1, amount: amt, items: its, plan, boost, helps, doubles };
   // 2.55.13 (the review of 23 December): early help marked on it is kept only from what the new amount leaves over after everything it
   // pays (earlyrules.spareOf, as at confirm). Less than marked: the check note says how much is kept. Nothing left over: the mark is
   // taken off (it is in earlyRemoved and the log) and the note says so; the money pays what the member owes.
@@ -278,22 +299,22 @@ export const adminFixAmount = onCall(async (req) => {
   const was = Number(p1.amount);
   const say = `Amount changed from ${rand(was)} to ${rand(amt)} by ${admin.name}, to match the slip. ${admin.name} cannot confirm it.`;
   // Amounts read "R1,500" or "R75.50" since 2.57.2 (rand) and "R1500" in notes saved before: both are dropped.
-  const drop = /^(R[\d,]+(\.\d+)? paid, R[\d,]+(\.\d+)? due|R[\d,]+(\.\d+)? more than the usual limit|Possible double of |Held: decide|Amount changed from |The R[\d,]+(\.\d+)? marked as early help|Only R[\d,]+(\.\d+)? of the R[\d,]+(\.\d+)? marked as early help)/;
-  const noHelp = help > 0 && !give ? `The ${rand(help)} to help finish for ${p1.boost} no longer fits ${rand(amt)}, so it is not given: the money pays what the member owes, and the rest is theirs` : '';
+  const drop = /^(R[\d,]+(\.\d+)? paid, R[\d,]+(\.\d+)? due|R[\d,]+(\.\d+)? paid, nothing owed|R[\d,]+(\.\d+)? more is money paid ahead|R[\d,]+(\.\d+)? more than the usual limit|Possible double of |Held: decide|Amount changed from |The R[\d,]+(\.\d+)? marked as early help|Only R[\d,]+(\.\d+)? of the R[\d,]+(\.\d+)? marked as early help)/;
+  const noHelp = help > 0 && !give ? `The ${rand(help)} to help finish for ${rules.helpsOf(p1).map((h) => h.no).join(' and ')} no longer fits ${rand(amt)}, so it is not given: the money pays what the member owes, and the rest is theirs` : '';
   const keep_ = String(p1.checks || '').split('; ').filter((t) => t && !drop.test(t) && !(noHelp && /^R[\d,]+(\.\d+)? of this is to help finish for /.test(t)));
   const heldTxt = held ? `Held: decide on the Doubles page before confirming (${held.pairs.join(', ')})` : '';
-  const checks = [say, heldTxt, noHelp, earlyNote, its.length ? rules.amountNote(rest, due) : '', over, rules.doubleNote(doubles), ...keep_].filter(Boolean).join('; ');
+  const checks = [say, heldTxt, noHelp, earlyNote, its.length ? rules.amountNote(rest, due, { ahead: its.every((x) => /^ADV/.test(x)) }) : '', over, rules.doubleNote(doubles), ...keep_].filter(Boolean).join('; ');
   return db().runTransaction(async (tx) => {
     const p = (await tx.get(ref)).data();
     if (!p || p.status !== 'to-check') fail('Another admin already dealt with this payment.');
     if (Number(p.amount) !== was) fail('Someone else just changed the amount. Open it again.');
     const at = new Date();
     if (dropEarly && !(p.early && Number(p.early.amount) === marked)) fail('Someone else just changed this payment. Open it again.');
-    tx.update(ref, { amount: amt, due, items: its, plan, doubles, checks, held: held || null, ...(noHelp ? { boost: null } : {}),
+    tx.update(ref, { amount: amt, due, items: its, plan, doubles, checks, held: held || null, ...(noHelp ? { boost: null, helps: null } : {}),
       ...(dropEarly ? { early: null, earlyRemoved: { ...p.early, removedBy: admin.name, removedAt: at, why: `The amount was changed to ${rand(amt)}: nothing is left over after what it pays` } } : {}),
       amountFixedBy: { by: admin.name, byEmail: admin.email, at, was },
       fixes: (Array.isArray(p.fixes) ? p.fixes : []).concat([{ what: 'amount', was, now: amt, reason: 'the slip shows this amount', by: admin.name, byEmail: admin.email, at }]).slice(-20) });
-    log(sid, admin, 'Changed the amount of a waiting payment', `${p.no} ${p.bp}: ${rand(was)} to ${rand(amt)} (the slip)${noHelp ? `; the ${rand(help)} to help finish for ${p1.boost} no longer fits and is not given` : ''}${earlyNote ? `; ${earlyNote}` : ''}`, tx);
+    log(sid, admin, 'Changed the amount of a waiting payment', `${p.no} ${p.bp}: ${rand(was)} to ${rand(amt)} (the slip)${noHelp ? `; the ${rand(help)} to help finish for ${rules.helpsOf(p1).map((h) => h.no).join(' and ')} no longer fits and is not given` : ''}${earlyNote ? `; ${earlyNote}` : ''}`, tx);
     return { no: p.no, amount: amt, was, items: its, plan, due, checks, ...(held ? { held: held.pairs } : {}), ...(earlyNote ? { early: earlyNote } : {}) };
   });
 });
@@ -394,7 +415,7 @@ export async function preparePayment(sid, admin, society, { bp, items, amount, p
   const anyway = warn ? `Saved anyway by ${admin.name} after the warning: ${warn}` : '';
   const held = heldNote(stops);
   const heldTxt = held ? `Held: decide on the Doubles page before confirming (${held.pairs.join(', ')})` : '';
-  const checks = [anyway, heldTxt, rules.amountNote(amt, due), over, rules.doubleNote(doubles), note || ''].filter(Boolean).join('; ');
+  const checks = [anyway, heldTxt, rules.amountNote(amt, due, { ahead: its.every((x) => /^ADV/.test(x)) }), over, rules.doubleNote(doubles), note || ''].filter(Boolean).join('; ');
   const row = (no, path) => ({
     no, bp: member.bp, member: `${member.name} ${member.surname}`.trim(), items: its, amount: amt, due, plan, paidOn, method, from,
     recordedBy: admin.email, recordedByName: admin.name, ...(admin.via ? { recordedVia: admin.via } : {}), source: SOURCES.includes(source) ? source : 'cash', file: path, fileHash, checks, doubles,

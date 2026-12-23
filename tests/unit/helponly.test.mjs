@@ -28,7 +28,8 @@ test('2.55.12: Pay for the help alone hides the pay-ahead prompts, and only then
 test('2.55.12: Pay uses the rule for both the line and the quick amounts, and again when the help is ticked or unticked', () => {
   const body = app.slice(app.indexOf('async function renderPay()'), app.indexOf('function payGo('));
   const show = body.slice(body.indexOf('const aheadShow'), body.indexOf('aheadShow();'));
-  assert.ok(/helpOnly\(\{ owed: OWED\.length, fromHelp: choice\.ticked, ticked: \$\('pay-boost'\)\.checked \}\)/.test(show), 'the rule, with the box as it is now');
+  // 2.62.0: with the boxes as they are now (one for each family asked: boostAdd adds every ticked one).
+  assert.ok(/helpOnly\(\{ owed: OWED\.length, fromHelp: choice\.ticked\.length > 0, ticked: boostAdd\(\) > 0 \}\)/.test(show), 'the rule, with the box as it is now');
   assert.ok(show.includes("$('pay-uptodate').classList.toggle('hide', !(OWED.length === 0 && canAhead) || only)"), 'the "Pay ahead" line');
   assert.ok(show.includes("$('pay-quick').classList.toggle('hide', only)"), 'the "1 ahead" quick amounts');
   assert.ok(/\$\('pay-boost'\)\.onchange = \(\) => \{ aheadShow\(\);/.test(body), 'ticking or unticking the help draws them again');

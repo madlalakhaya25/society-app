@@ -881,4 +881,10 @@ export default {
   "R{amount} did not go to help: it is kept as your money paid ahead.": "R{amount} ga e a ya kwa thusong ya go feleletsa: e bolokwa e le madi a gago a a duetsweng pele.",
   "The help did not go: it now pays what you owe first.": "Thuso ya go feleletsa ga e a ya: madi ano jaanong a duela se o se kolotang pele.",
   "The help did not go: it is kept as your money paid ahead.": "Thuso ya go feleletsa ga e a ya: madi ano a bolokwa e le madi a gago a a duetsweng pele.",
+  // 2.62.0: one payment for several families, and "Is this for Help to finish?" (drafts for a first-language reader)
+  "Is this for Help to finish?": "A madi a ke a thuso ya go feleletsa?",
+  "Yes, it is for Help to finish": "Ee, ke a thuso ya go feleletsa",
+  "No, it is a normal payment": "Nnyaa, ke tuelo e e tlwaelegileng",
+  "Give R{amount} to both families": "Ntsha R{amount} go malapa a mabedi",
+  "Give R{amount} to all {n} families": "Ntsha R{amount} go malapa otlhe a le {n}",
 };
