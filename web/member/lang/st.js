@@ -790,4 +790,6 @@ export default {
   // help to finish that is being checked
   "Your R{amount} to help finish for the late {name} is being checked. Thank you.": "R{amount} ya hao ya ho thusa ho phethela tshehetso ka lebaka la lefu la {name} e ntse e hlahlojwa. Re a leboha.",
   "Your help for this family is being checked. Thank you.": "Thuso ya hao bakeng sa lelapa lena e ntse e hlahlojwa. Re a leboha.",
+  // 2.55.6: payments waiting for a check, the time a contribution is due, payments saved on the phone
+  "R{n} sent, being checked": "R{n} e rometsoe, e ntse e hlahlojoa",
 };

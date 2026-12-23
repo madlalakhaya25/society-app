@@ -15,18 +15,23 @@ export function backFrom(endMs) {
 
 /**
  * The member's hold as the page tells it, or null when there is nothing to say:
- *   { kind: 'unpaid' }        on hold, no payment for it sent yet
- *   { kind: 'sent', from }    on hold, a payment for it is waiting for a check: support is back from `from` once it is checked
+ *   { kind: 'unpaid' }        on hold, and something late is not paid yet (2.55.6: also when only part of it was sent)
+ *   { kind: 'sent', from }    on hold, payments for all that is late are waiting for a check: support is back from `from` once checked
  *   { kind: 'gap', from }     the hold ended and the 72 hours (to the end of that day) are not over yet: back from `from`
  * me: the member record (onHold, holds)   payments: her payments   msOf: reads a stored time as ms   now: ms
+ * late(list): is something still late once these waiting payments are counted (app.js stillLate)? Without it: do they pay what the
+ * hold is for (their plan; an older payment with no plan, what it names)?
  */
-export function holdState(me, payments, msOf, now = Date.now()) {
+export function holdState(me, payments, msOf, now = Date.now(), late = null) {
   const h = me && me.onHold;
   if (h && msOf(h.since)) {
     const ids = [h.callId, ...(Array.isArray(h.also) ? h.also : [])].filter(Boolean);
-    const sent = (payments || []).filter((p) => p && p.status === 'to-check' && (p.items || []).some((i) => ids.includes(i))).map((p) => msOf(p.receivedAt)).filter(Boolean);
-    if (!sent.length) return { kind: 'unpaid' };
-    return { kind: 'sent', from: backFrom(Math.max(Math.min(...sent), msOf(h.since))) };
+    const left = late || ((list) => !ids.every((i) => list.some((p) => ((p.plan && p.plan.paid) || p.items || []).includes(i))));
+    const sent = (payments || []).filter((p) => p && p.status === 'to-check' && msOf(p.receivedAt)).sort((a, b) => msOf(a.receivedAt) - msOf(b.receivedAt));
+    // The hold ends when the last payment needed reached us (the server's rules.holdEndAt), never at an earlier part of the money.
+    const n = sent.findIndex((_, i) => !left(sent.slice(0, i + 1)));
+    if (n < 0) return { kind: 'unpaid' };
+    return { kind: 'sent', from: backFrom(Math.max(msOf(sent[n].receivedAt), msOf(h.since))) };
   }
   const last = ((me && me.holds) || []).filter((x) => x && !x.void && msOf(x.until)).sort((a, b) => msOf(b.until) - msOf(a.until))[0];
   if (!last) return null;

@@ -66,16 +66,14 @@ function rulesSeen(sent, society) {
 }
 
 /**
- * What a member still owes: the once-off registration fee and any open contribution calls.
- * Items already paid, paid from credit, or waiting for an admin to check are left out.
+ * What a member still owes: the once-off registration fee and any open contribution calls. Left out: items already paid, paid from
+ * credit, or covered by payments waiting for a check (2.55.6, stillOwed: what they really pay; the rest of an item stays owed).
  */
 function owedItems(society, member, openCalls, pendingPayments) {
-  const pending = new Set();
-  (pendingPayments || []).forEach((p) => (p.items || []).forEach((n) => pending.add(String(n))));
   const out = [];
   const regFee = Number(society.regFee || 0);
   const part = member.part || {};
-  if (regFee > 0 && member.status === 'active' && (member.regFee || {}).status !== 'paid' && !pending.has('REG')) {
+  if (regFee > 0 && member.status === 'active' && (member.regFee || {}).status !== 'paid') {
     const already = Math.max(0, Number(part.REG || 0));
     out.push({ no: 'REG', label: 'Once-off registration fee', amount: Math.max(0, regFee - already), full: regFee, part: already, due: (member.regFee || {}).due || null });
   }
@@ -84,19 +82,19 @@ function owedItems(society, member, openCalls, pendingPayments) {
   // than any open contribution, so they come first.
   const kept = Object.entries(member.arrears || {}).map(([id, a]) => ({ id, ...a })).sort((a, b) => (toMs(a.openedAt) - toMs(b.openedAt)) || String(a.id).localeCompare(String(b.id)));
   kept.forEach((a) => {
-    if (paidCalls[a.id] || pending.has(a.id) || member.status !== 'active') return;
+    if (paidCalls[a.id] || member.status !== 'active') return;
     const full = Number(a.amount || society.levy || 0), already = Math.max(0, Number(part[a.id] || 0));
     out.push({ no: a.id, label: `Bereavement contribution for the late ${a.person}`, amount: Math.max(0, full - already), full, part: already, due: a.due || null, closed: true });
   });
   // Oldest contribution first, the order money pays them in (rules.allocate follows the order of the items).
   const oldestFirst = (openCalls || []).slice().sort((a, b) => (toMs(a.openedAt) - toMs(b.openedAt)) || String(a.id).localeCompare(String(b.id)));
   oldestFirst.forEach((c) => {
-    if (!c.open || paidCalls[c.id] || pending.has(c.id) || (member.arrears || {})[c.id]) return;
+    if (!c.open || paidCalls[c.id] || (member.arrears || {})[c.id]) return;
     if (member.status !== 'active' || !joinedInTime(member, c)) return;
     const full = Number(c.amount || society.levy || 0), already = Math.max(0, Number(part[c.id] || 0));
     out.push({ no: c.id, label: `Bereavement contribution for the late ${c.person}`, amount: Math.max(0, full - already), full, part: already, due: c.due || null });
   });
-  return creditTowards(society, member, out);
+  return creditTowards(society, member, out, pendingPayments);
 }
 
 /**
@@ -118,15 +116,53 @@ function keptOwed(member) {
  * amount (still to pay after the credit) and credit (what the credit covers). Credit that covers a whole contribution pays it by
  * itself and is left as it is.
  */
-function creditTowards(society, member, owed) {
-  let credit = r2(member && member.credit);
-  if (!(credit > 0) || (feeInUse(society) && !regPaid(member))) return owed;
-  return owed.map((o) => {
-    if (!(credit > 0) || o.no === 'REG' || !(credit < o.amount)) return o;
-    const use = credit;
-    credit = 0;
-    return { ...o, amount: r2(o.amount - use), credit: use };
-  });
+function creditTowards(society, member, owed, waiting = []) {
+  return stillOwed(owed, waiting, member && member.credit, feeInUse(society) && !regPaid(member));
+}
+
+/**
+ * What is still owed once the payments waiting for a check are counted (2.55.6): each is judged by what it really pays (its plan,
+ * made when it was sent), never by what it names. The money it puts on an item comes off it (sent); money it leaves over, or paid
+ * ahead, counts towards the oldest contribution still owed, as credit does when it is confirmed. A payment with no plan (older ones)
+ * pays everything it names. An item they cover is left out.
+ *   owed: what is owed, oldest first ({ no, amount, part })   credit: the member's money paid ahead (2.30.0: less than a contribution,
+ *   it counts towards the oldest one)   feeOpen: the joining fee is not paid, so credit pays nothing yet
+ * Returns the items with amount (still to pay), part (with sent in it), sent (waiting for a check) and credit (from money paid ahead).
+ */
+function stillOwed(owed, waiting, credit, feeOpen) {
+  const c2 = (n) => Math.round(Number(n || 0) * 100) / 100;
+  const all = new Set(), sent = {};
+  let ahead = 0, own = c2(credit), open = !!feeOpen;
+  for (const p of waiting || []) {
+    if (!p.plan || !Array.isArray(p.plan.paid)) { (p.items || []).forEach((n) => all.add(String(n))); continue; }
+    const took = p.plan.took || {};
+    p.plan.paid.forEach((n) => { if (!(n in took)) all.add(String(n)); });
+    for (const n of Object.keys(took)) sent[n] = c2((sent[n] || 0) + Number(took[n]));
+    ahead += Number(p.plan.credit || 0);
+  }
+  // Money for something that is paid by now becomes credit when it is confirmed.
+  for (const n of Object.keys(sent)) {
+    const o = owed.find((x) => x.no === n), fits = Math.min(sent[n], o && !all.has(n) ? Number(o.amount) : 0);
+    ahead += sent[n] - fits; sent[n] = c2(fits);
+  }
+  ahead = c2(ahead);
+  const out = [];
+  for (const o of owed) {
+    const s = sent[o.no] || 0, left = c2(o.amount - s);
+    if (all.has(o.no) || (s > 0 && left <= CENT)) { if (o.no === 'REG') open = false; continue; }
+    const row = s > 0 ? { ...o, amount: left, part: c2(Number(o.part || 0) + s), sent: s } : o;
+    if (o.no === 'REG' || open) { out.push(row); continue; }
+    if ((s > 0 || ahead > 0) && own + ahead >= left - CENT) { // confirming them lets credit pay the rest
+      const mine = Math.min(own, left);
+      own = c2(own - mine); ahead = Math.max(0, c2(ahead - (left - mine)));
+      continue;
+    }
+    if (!(ahead > 0) && !(own > 0 && own < left)) { out.push(row); continue; }
+    const got = c2(s + ahead);
+    out.push({ ...row, amount: c2(left - ahead - own), ...(got > 0 ? { part: c2(Number(o.part || 0) + got), sent: got } : {}), ...(own > 0 ? { credit: own } : {}) });
+    own = 0; ahead = 0;
+  }
+  return out;
 }
 
 /**
@@ -1176,7 +1212,7 @@ function holdsDue(members, openCalls, now, society = {}, waiting = []) {
       if (now < memberDue(m, c)) return; // 2.26.0: extra time two full admins gave this member on this contribution (extratime.js)
       if (feeInUse(society) && !regPaid(m)) return; // registration not paid: does not owe contributions yet
       if (!joinedInTime(m, c)) return; // joined after it was due: does not owe it
-      if (paidInTime(m, c, waiting)) return; // 2.30.0: paid before the due time, waiting for an admin to check it
+      if (paidInTime(m, c, waiting, openCalls, society)) return; // 2.30.0: paid before the due time, waiting for an admin to check it
       out[m.bp] = c.id;
     });
   });
@@ -1185,13 +1221,16 @@ function holdsDue(members, openCalls, now, society = {}, waiting = []) {
 
 /**
  * 2.30.0: did this member send a payment that pays all of this contribution before their own due time (memberDue, with any extra
- * time), now waiting for a check? Its plan (worked out when it was sent) must pay the contribution in full; an older payment with
- * no plan must name it. The time is when the payment reached the app (receivedAt, set by the server), never the date typed on it.
+ * time), now waiting for a check? 2.55.6: the payments that reached the app by then must leave nothing of it owed (stillOwed: what
+ * their plans pay, and money paid ahead, for the oldest contribution first). The time is when the payment reached the app (receivedAt,
+ * set by the server), never the date typed on it.
  */
-function paidInTime(member, call, waiting = []) {
+function paidInTime(member, call, waiting = [], openCalls = [], society = {}) {
   const due = memberDue(member, call);
-  return !!due && (waiting || []).some((p) => p && p.bp === member.bp && p.status === 'to-check' && whenMs(p.receivedAt) && whenMs(p.receivedAt) < due
-    && (p.plan && Array.isArray(p.plan.paid) ? p.plan.paid.includes(call.id) : (p.items || []).includes(call.id)));
+  const mine = due ? (waiting || []).filter((p) => p && p.bp === member.bp && p.status === 'to-check' && whenMs(p.receivedAt) && whenMs(p.receivedAt) < due) : [];
+  if (!mine.length) return false;
+  const calls = (openCalls || []).filter((c) => c.id !== call.id).concat([{ ...call, open: true }]);
+  return !owedItems(society, member, calls, mine).some((o) => o.no === call.id);
 }
 
 /**
@@ -1481,7 +1520,7 @@ function thanksLink(societyName, member, payment) {
 
 /** The looks a society can choose as its default (the app's colours and pattern). Sunrise went in 2.14.0: a society or phone
  *  that still has 'sunrise' saved gets Shweshwe navy (ui.js), and it can no longer be chosen. */
-export { keptOwed, SOON_DAYS, deathSoonAfterHold, memberDue, paidInTime, holdStart, extraArrearsDue, HOLD_GAP_HOURS, HOLD_GAP_MS, holdFrom, HOLD_ENDS, VOID_ENDS, holdIds, holdPaid, holdAgain, holdAgainText, endHold, holdBack, holdWindow, holdStops, holdsShown, saShort };
+export { keptOwed, stillOwed, SOON_DAYS, deathSoonAfterHold, memberDue, paidInTime, holdStart, extraArrearsDue, HOLD_GAP_HOURS, HOLD_GAP_MS, holdFrom, HOLD_ENDS, VOID_ENDS, holdIds, holdPaid, holdAgain, holdAgainText, endHold, holdBack, holdWindow, holdStops, holdsShown, saShort };
 export const LOOKS = ['shweshwe', 'shweshwe-gold', 'night'];
 export { amountStop, pairKey, LIVE, LEGACY_CLAIM_MIN, TOUCH_IDLE_MIN, CLAIM_IDLE_MIN, claimEnd, claimState, claimLook, claimBlock, SECOND_DAYS, aheadNow, secondPayments, doubleStops, doubleStopText };
 export { RULES_VERSION, RULES_VERSIONS, RULES_HASH, RULES_WAIT_FROM, RULES_NEW, rulesAccepted, rulesSeen, privacyOk, undoPlan, undoClosedPlan, partPaid, partBefore, creditNeed, payFromCredit, partsFromPayments, oldPlan, reopenUndone, whenMs, saDay, listedOn, possibleDoubles, sameSlip, doubleOf, doubleNote, DOUBLE_DAYS, PAY_DAYS, PAY_MS, callDue, joinBy, holdEndsEarly, joinedInTime, owesAtClose, feeInUse, regPaid, sameAdmin, confirmBlock, stuckWith, proofAddBlock, isPaused, regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestReview, certNameFits, certNameCheck, nameCheckText, nameDiff, nameHoldFor, robotNameCheck, CALL_ANSWERS, KEEPS_OPEN, MAX_CALLS, phoneCallUpdate, disagreeHold, certReplaceUpdate, replacedCert, SAME_CERT, NEW_CERT, MAX_CERT_FILES, NAME_MISMATCH, NAME_CHECK_BY, NAME_MISMATCH_TEXT, NAME_HOLD_TEXT, PART_SENT_TEXT, MONEY_SENT_TEXT, WAITS_TURN_TEXT, MEMBERS_PAYING_TEXT, deathReason, requestStatusText, memberRequestView, similarName, toMs, advanceCount, advanceRoom, creditRoom, overLimitNote, defaultItems, planFor, MAX_ADVANCE, allocate, ROUND, CENT, SHORT_OK, amountNote, creditTowards, creditNote, creditMoves, creditBefore, fullyActive, saIdOk, holdsDue, thanksLink, missedWhileAway };

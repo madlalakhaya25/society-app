@@ -82,6 +82,51 @@ function planFor(amount, items, owed, society) {
 }
 
 
+/**
+ * What is still owed once the payments waiting for a check are counted (2.55.6): each is judged by what it really pays (its plan,
+ * made when it was sent), never by what it names. The money it puts on an item comes off it (sent); money it leaves over, or paid
+ * ahead, counts towards the oldest contribution still owed, as credit does when it is confirmed. A payment with no plan (older ones)
+ * pays everything it names. An item they cover is left out.
+ *   owed: what is owed, oldest first ({ no, amount, part })   credit: the member's money paid ahead (2.30.0: less than a contribution,
+ *   it counts towards the oldest one)   feeOpen: the joining fee is not paid, so credit pays nothing yet
+ * Returns the items with amount (still to pay), part (with sent in it), sent (waiting for a check) and credit (from money paid ahead).
+ */
+function stillOwed(owed, waiting, credit, feeOpen) {
+  const c2 = (n) => Math.round(Number(n || 0) * 100) / 100;
+  const all = new Set(), sent = {};
+  let ahead = 0, own = c2(credit), open = !!feeOpen;
+  for (const p of waiting || []) {
+    if (!p.plan || !Array.isArray(p.plan.paid)) { (p.items || []).forEach((n) => all.add(String(n))); continue; }
+    const took = p.plan.took || {};
+    p.plan.paid.forEach((n) => { if (!(n in took)) all.add(String(n)); });
+    for (const n of Object.keys(took)) sent[n] = c2((sent[n] || 0) + Number(took[n]));
+    ahead += Number(p.plan.credit || 0);
+  }
+  // Money for something that is paid by now becomes credit when it is confirmed.
+  for (const n of Object.keys(sent)) {
+    const o = owed.find((x) => x.no === n), fits = Math.min(sent[n], o && !all.has(n) ? Number(o.amount) : 0);
+    ahead += sent[n] - fits; sent[n] = c2(fits);
+  }
+  ahead = c2(ahead);
+  const out = [];
+  for (const o of owed) {
+    const s = sent[o.no] || 0, left = c2(o.amount - s);
+    if (all.has(o.no) || (s > 0 && left <= CENT)) { if (o.no === 'REG') open = false; continue; }
+    const row = s > 0 ? { ...o, amount: left, part: c2(Number(o.part || 0) + s), sent: s } : o;
+    if (o.no === 'REG' || open) { out.push(row); continue; }
+    if ((s > 0 || ahead > 0) && own + ahead >= left - CENT) { // confirming them lets credit pay the rest
+      const mine = Math.min(own, left);
+      own = c2(own - mine); ahead = Math.max(0, c2(ahead - (left - mine)));
+      continue;
+    }
+    if (!(ahead > 0) && !(own > 0 && own < left)) { out.push(row); continue; }
+    const got = c2(s + ahead);
+    out.push({ ...row, amount: c2(left - ahead - own), ...(got > 0 ? { part: c2(Number(o.part || 0) + got), sent: got } : {}), ...(own > 0 ? { credit: own } : {}) });
+    own = 0; ahead = 0;
+  }
+  return out;
+}
+
 /** Quick amounts: what is owed (n = 0), then that plus 1 to 3 contributions ahead; with nothing owed, 1 to 6 ahead (as far as room allows). */
 function quickSteps({ owed = [], levy = 0, room = 0 }) {
   const total = owed.reduce((t, o) => t + Number(o.amount || 0), 0), l = Number(levy || 0);
@@ -91,4 +136,4 @@ function quickSteps({ owed = [], levy = 0, room = 0 }) {
   return out;
 }
 
-export { allocate, ROUND, SHORT_OK, MAX_ADVANCE, advanceCount, defaultItems, planFor, quickSteps };
+export { allocate, ROUND, SHORT_OK, MAX_ADVANCE, advanceCount, defaultItems, planFor, quickSteps, stillOwed };

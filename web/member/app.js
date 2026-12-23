@@ -6,7 +6,7 @@ import { SOCIETY_ID, SOCIETY_NAME, LANGUAGE_PICKER } from './config.js';
 import { applyLook, setSocietyLook, chooseLook, hasOwnLook, lookPicker, icon, bigWriting, fieldError, watchUpdate } from './ui.js';
 import { fmtDay, fmtWhen, rand } from './fmt.js';
 import { LANGS, startLang, setLang, watch, getLang, locale, toEnglish, t } from './i18n.js';
-import { planFor, defaultItems, quickSteps } from './money.js';
+import { planFor, defaultItems, quickSteps, stillOwed } from './money.js';
 import { listNameParts, nameCase } from './names.js';
 import { waitOn, waitFor, waitStop, mainEntry, firstListOf, listsLocked, WAIT_DAYS } from './waiting.js';
 import { meTrouble, linkPlan, outReason } from './saved.js';
@@ -260,47 +260,47 @@ async function renderAcct() {
   box.classList.remove('hide');
 }
 
-/** Payment numbers waiting for an admin's check, by what they pay ('REG', 'L-…'): those are not owed again. */
-function pendingItems(payments) {
-  const pending = new Set();
-  payments.forEach((p) => { if (p.status === 'to-check') (p.items || []).forEach((n) => pending.add(n)); });
-  return pending;
-}
 /**
  * What this member owes now, in the order a payment pays it: the joining fee (REG), then each contribution, oldest first, less
- * what was already part-paid. Home's card and the Pay screen both use this, so they always show the same amount.
+ * what was already part-paid, and less what the payments waiting for a check really pay (2.55.6, money.js stillOwed: the server's
+ * rule). Home's card and the Pay screen both use this, so they always show the same amount.
  */
-function owedNow(pending) {
+function owedNow(payments) {
+  const waiting = payments.filter((p) => p.status === 'to-check');
   const partOf = (no) => Math.max(0, Number((ME.part || {})[no] || 0));
   const out = [];
-  if (Number(SOC.regFee) > 0 && ME.status === 'active' && (ME.regFee || {}).status !== 'paid' && !pending.has('REG')) {
+  if (Number(SOC.regFee) > 0 && ME.status === 'active' && (ME.regFee || {}).status !== 'paid') {
     out.push({ no: 'REG', amount: Number(SOC.regFee) - partOf('REG'), full: Number(SOC.regFee), part: partOf('REG'), due: (ME.regFee || {}).due });
   }
   ACCT.calls.slice().sort((a, b) => (ms(a.openedAt) - ms(b.openedAt)) || String(a.id).localeCompare(String(b.id))).forEach((c) => {
     const full = Number(c.amount || SOC.levy);
-    if (!(ME.calls || {})[c.id] && !pending.has(c.id) && ME.status === 'active') out.push({ no: c.id, person: c.person || '', amount: full - partOf(c.id), full, part: partOf(c.id), due: dueFor(ME, c, msOf) || c.due }); // 2.26.0: with extra time, the member's own time
+    if (!(ME.calls || {})[c.id] && ME.status === 'active') out.push({ no: c.id, person: c.person || '', amount: full - partOf(c.id), full, part: partOf(c.id), due: dueFor(ME, c, msOf) || c.due }); // 2.26.0: with extra time, the member's own time
   });
-  // 2.30.0, the server's rule (rules.creditTowards): money paid ahead that is less than a contribution counts towards the oldest
-  // one still owed, so only the rest is asked for (once the joining fee is paid). When the rest is paid, the two together pay it.
-  let credit = Math.round(Number(ME.credit || 0) * 100) / 100;
+  // 2.30.0, the server's rule: money paid ahead that is less than a contribution counts towards the oldest one still owed, so only
+  // the rest is asked for (once the joining fee is paid). When the rest is paid, the two together pay it.
   const feeOpen = Number(SOC.regFee) > 0 && SOC.regFeeLive !== false && (ME.regFee || {}).status !== 'paid';
-  if (!(credit > 0) || feeOpen) return out;
-  return out.map((o) => {
-    if (!(credit > 0) || o.no === 'REG' || !(credit < o.amount)) return o;
-    const use = credit;
-    credit = 0;
-    return { ...o, amount: Math.round((o.amount - use) * 100) / 100, credit: use };
-  });
+  return stillOwed(out, waiting, ME.credit, feeOpen);
 }
+/** Is something still late, once these waiting payments are counted (holdtext.js)? Kept owing (unless extra time still runs), what the
+ * hold is for, or past its due time: the same as the server (pledge.js lateItems, rules.holdPaid). */
+const stillLate = (list) => owedNow(list).some((o) => {
+  const kept = (ME.arrears || {})[o.no], h = ME.onHold || {}, due = typeof o.due === 'number' ? o.due : msOf(o.due);
+  return o.no !== 'REG' && (kept ? !(msOf(kept.extraUntil) > Date.now()) : [h.callId].concat(h.also || []).includes(o.no) || (due > 0 && due < Date.now()));
+});
+/** What is already in for an owed item, each in a few words: paid, sent and being checked (2.55.6), and from money paid ahead. */
+const partWords = (o) => [
+  (o.part || 0) - (o.sent || 0) > 0.004 ? t('R{n} already paid', { n: num(o.part - (o.sent || 0)) }) : '',
+  o.sent > 0 ? t('R{n} sent, being checked', { n: num(o.sent) }) : '',
+  o.credit > 0 ? t('R{n} from your money paid ahead', { n: num(o.credit) }) : ''].filter(Boolean);
 /** Where this member stands, from what loadAcct loaded (no extra server call). */
 function homeState() {
-  const pending = pendingItems(ACCT.payments);
   const fee = Number(SOC.regFee) > 0 && ME.status === 'active';
   const paid = (ME.regFee || {}).status === 'paid';
-  const owed = owedNow(pending);
+  const owed = owedNow(ACCT.payments);
   const regDue = msOf((ME.regFee || {}).due);
   return {
-    pending, fee, paid, owed, total: owed.reduce((n, o) => n + o.amount, 0),
+    feeSent: fee && !paid && !owed.some((o) => o.no === 'REG'), // all of the joining fee is waiting for a check
+    fee, paid, owed, total: owed.reduce((n, o) => n + o.amount, 0),
     live: (ME.family || []).filter((p) => !p.deceasedAt).length,
     paused: fee && !paid && regDue > 0 && regDue < Date.now(), // the joining fee is late: membership paused
     hold: !!(ME.onHold && ME.onHold.since), // a contribution was not paid in time: the family's support is on hold
@@ -324,7 +324,7 @@ function aheadLine(s) {
  * 2.33.0: the whole explanation once, on Home; Pay and My family say it in one short line (short).
  */
 function holdLine(payments, short) {
-  const h = holdState(ME, payments, msOf);
+  const h = holdState(ME, payments, msOf, Date.now(), stillLate);
   if (!h) return '';
   const date = h.from ? shortDay(h.from) : '';
   if (short) {
@@ -374,7 +374,7 @@ function homeCard(s) {
   const payLine = payStatLine(s.payments);
   if (ME.status === 'waiting') return `<p class="st wait">${esc(t('You are on the waiting list. An admin will let you know when a place opens.'))}</p>`;
   const holdTxt = holdLine(s.payments);
-  const pausedTxt = !s.paused ? '' : s.pending.has('REG') ? t('Thank you, your joining fee is being checked. Your membership is paused until an admin confirms it.')
+  const pausedTxt = !s.paused ? '' : s.feeSent ? t('Thank you, your joining fee is being checked. Your membership is paused until an admin confirms it.')
     : t('Your membership is paused until your joining fee is paid and checked.');
   if (s.owed.length) {
     // 2.27.2: with extra time, the time of day is said, and never an earlier "due" than the extra time an admin gave.
@@ -384,7 +384,7 @@ function homeCard(s) {
     const one = s.owed.length === 1;
     const lines = s.owed.map((o) => {
       // 2.30.0: what was part-paid or taken from money paid ahead, once, after the line (the amount owed is the rest).
-      const part = (o.part > 0 ? ` (${t('R{n} already paid', { n: num(o.part) })})` : '') + (o.credit > 0 ? ` (${t('R{n} from your money paid ahead', { n: num(o.credit) })})` : '');
+      const part = partWords(o).map((x) => ` (${x})`).join('');
       if (one && extra) return `<div class="ln one"><span>${esc(extra + part)}</span></div>`;
       const name = mask(o.person) || o.no;
       const what = o.no === 'REG' ? t('Joining fee') : one ? t('For the late {name}', { name }) : t('for the late {name}', { name });
@@ -406,7 +406,7 @@ function homeCard(s) {
   const ahead = aheadLine(s), extra = (payLine ? `<span class="st-pay wait">${payLine}</span>` : '') + (ahead ? `<span class="st-pay">${esc(ahead)}</span>` : '');
   if (pausedTxt || holdTxt) return `<div class="st paused">${esc([pausedTxt, holdTxt].filter(Boolean).join(' '))}${extra}</div>`;
   const need = [];
-  if (s.fee && !s.paid) need.push(s.pending.has('REG') ? 'wait for your joining fee to be checked' : 'pay the joining fee');
+  if (s.fee && !s.paid) need.push(s.feeSent ? 'wait for your joining fee to be checked' : 'pay the joining fee');
   if (!s.live) need.push('register your family list');
   if (need.length) return `<div class="st todo">${esc(t('To be fully active: {things}.', { things: need.map((x) => t(x)).join(' ' + t('and') + ' ') }))}${extra}</div>`;
   // 2.27.0: a new member in the 30-day waiting period is not supported yet: say from when, not "Your family is supported".
@@ -992,8 +992,7 @@ function trackCard(p) {
   const steps = [t('Sent'), t('Being checked'), t('Confirmed')].map((x, i) => `<li class="${bad ? '' : i + 1 < st ? 'done' : i + 1 === st ? (st === 3 ? 'done' : 'now') : ''}"><i></i>${esc(x)}</li>`).join('');
   return `<div class="trk"><div class="th"><b>${esc(p.no)}</b> · ${esc(rand(p.amount))} · ${esc(forTxt(p))}</div>${bad ? `<p class="msg err">${esc(`${p.status === 'undone' ? t('This payment was undone. It no longer counts.') : t('This payment was not accepted.')} ${whyTxt(p)}`)}</p>` : `<ol class="steps">${steps}</ol>`}</div>`;
 }
-const partTxt = (o) => (o.part > 0 ? ` <span class="muted">(${esc(t('R{n} already paid', { n: num(o.part) }))})</span>` : '')
-  + (o.credit > 0 ? ` <span class="muted">(${esc(t('R{n} from your money paid ahead', { n: num(o.credit) }))})</span>` : '');
+const partTxt = (o) => partWords(o).map((x) => ` <span class="muted">(${esc(x)})</span>`).join('');
 let ROOM = 0, OWED_TOTAL = 0;
 /** 2.54.0: the R5 the member chose to add for the boost pot, only while the society has one. */
 const potAdd = () => ($('pay-pot').checked && (SOC.pot || {}).on ? 5 : 0);
@@ -1038,14 +1037,13 @@ async function renderPay() {
   busy(true);
   try {
     await loadAcct();
-    const pending = pendingItems(ACCT.payments);
     // Credit that payments waiting for a check would add (their stored plan, or ADVn for older ones): at most 6 contributions held.
     const levy = Number(SOC.levy || 0), paused = ME.status === 'active' && Number(SOC.regFee) > 0 && SOC.regFeeLive !== false && (ME.regFee || {}).status !== 'paid' && (ME.regFee || {}).due && ME.regFee.due.toMillis && ME.regFee.due.toMillis() < Date.now();
     const waitingCredit = ACCT.payments.reduce((t, p) => { if (p.status !== 'to-check') return t; return t + (p.plan ? Number(p.plan.credit || 0) : (p.items || []).filter((x) => /^ADV[1-6]$/.test(x)).reduce((a, x) => a + Number(x[3]) * levy, 0)); }, 0);
     ROOM = levy > 0 && ME.status === 'active' ? Math.max(0, 6 * levy - Number(ME.credit || 0) - waitingCredit) : 0;
     const canAhead = ROOM >= levy && levy > 0 && !paused;
     // What is owed, oldest first (the order the money pays it, the server's rule): the same list as Home's card.
-    OWED = owedNow(pending).map((o) => {
+    OWED = owedNow(ACCT.payments).map((o) => {
       if (o.no !== 'REG') return { ...o, label: `Bereavement contribution for the late ${nameCase(o.person)}` };
       const due = msOf(o.due), when = due ? shortDay(due) : '';
       return { ...o, label: 'Once-off joining fee' + (when ? (due < Date.now() ? ` (was due by ${when})` : ` (pay by ${when})`) : '') };
