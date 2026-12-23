@@ -5,7 +5,7 @@ Update it in the same pull request as your change (or in a small PR of its own f
 a money check). Keep it short and current: replace what is out of date, don't append a diary. The older
 `HANDOFF-x.y.z.md` files in this folder are history only.
 
-Last updated: **23 Dec 2026**, main at **2.57.1** (2.57.2 in its PR: the small code items).
+Last updated: **23 Dec 2026**, main at **2.57.1** (2.57.2 in PR #286: the small code items).
 
 ## 0. Working with the owner (Khaya Madlala)
 - Short replies in plain words; lists and short sections. Ask only when a decision is really the owner's; otherwise pick
@@ -32,7 +32,7 @@ Last updated: **23 Dec 2026**, main at **2.57.1** (2.57.2 in its PR: the small c
 ## 1. What shipped on 22–23 Dec (newest first; details in CHANGELOG.md)
 | Version | PR | What |
 |---|---|---|
-| 2.57.2 | (open) | **Small code items:** server amounts via `rand()` (bank files left for R2, below); a saved-offline payment says when its help did not go (`saved.js savedHelpLost`); the hold check re-holds after a joined-late lift (G); a refund keeps back what a left member owed (`refunds.js refundSplit`, K, safe default until the owner decides); "Collected when the family was paid" label |
+| 2.57.2 | #286 | **Small code items:** server amounts via `rand()` (bank files left for R2, below); a saved-offline payment says when its help did not go (`saved.js savedHelpLost`); the hold check re-holds after a joined-late lift (G); a refund keeps back what a left member owed (`refunds.js refundSplit`, K, safe default until the owner decides); "Collected when the family was paid" label |
 | 2.57.1 | #285 | **A wrong "Mark as left" undone** by two full admins, as if the member never left (the owner said yes on 23 Dec): `lib/leftundo.js`, `web/admin/leftundo.js`, fix kind `leftUndo`; the record is `leftByMistake`; a hold it caused is kept void (`left-mistake`); 5 days to pay what they could not pay |
 | 2.57.0 | #283 | **Next of kin takes over** when the main member dies (`lib/kin.js`, `web/admin/kin.js`, fix kinds `kinTakeover`/`kinUndo`, `pastMain`, `mainSince`); the reporter never approves a death; a certificate without an SA ID needs two full admins (`idKind`); a death while the member had left is never supported (`waiting.awayOn`); the whole family waits 30 days after coming back (`backAt`); someone who left owing comes back on the old BP number (`rules.owedWhenLeft`); own-family acts refused on the server (`notOwnBp`); Correct details and Put back for family lists (`web/admin/famchange.js`) |
 | 2.56.1 | #282 | Admin site hands-on review, 21 fixes: approvers told a family payment waits for them, stage on each Families to pay row, phone Back closes sheets, death request buttons, form checks on the page, add-member confirm, family-change reject needs a reason, `rand()` amounts; all 17 admin videos re-recorded |
