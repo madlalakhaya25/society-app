@@ -5,7 +5,7 @@ Read it before you start. Update it in the same pull request as your change (or 
 was not in the repo: a vote, a post, a money check). Keep it short and current: replace what is out of date, don't
 append a diary. The older `HANDOFF-x.y.z.md` files in this folder are history only.
 
-Last updated: **23 Dec 2026**, main at **2.55.9** (2.55.10 in review).
+Last updated: **23 Dec 2026**, main at **2.55.10** (2.55.11 in review).
 
 ## 0. Working with the owner
 - Short replies in plain words. Ask only when a decision is really the owner's.
@@ -36,15 +36,19 @@ Last updated: **23 Dec 2026**, main at **2.55.9** (2.55.10 in review).
   - **To be used first for L-0003** (about R2,025 short, about R15 a member) **and L-0004** (about R3,075 short, about
     R20 a member; one part already paid). The owner confirmed both on 22 Dec.
   - The **boost pot** (2.54.0, `pot.js`) is separate and also off. A family gets one or the other.
-  - **Member video (2.55.9, PR #275)**: `m-boost` (Help, shown only while Help to finish is on) and the share copy
-    `s-boost` (`tools/posts/out/`, not in git), about 115 s. It shows the whole how: Add it to a payment, R75 owed plus
-    R20 help = R95, the BP number as reference, the slip sent in the app, Home after the admin's check, two families,
-    Use money paid ahead, and giving back. Recorded from `TWICE.boost` in `tests/demos/record.cjs`.
-  - **Pay below the total (2.55.10, in review)**: help ticked and an amount less than everything owed plus the help: no help
+  - **Member video (2.55.11, in review; replaces 2.55.9's)**: `m-boost` (Help, shown only while Help to finish is on) and
+    the share copy `s-boost` (`tools/posts/out/`, not in git), about 80 s. **Help only** (the owner, 23 Dec: it goes mainly to
+    members who are all paid; mixing in a contribution or money paid ahead may confuse them): the sample member owes
+    nothing, Add it to a payment, Pay with only the R20 ticked, the BP number as reference, the slip sent in the app, Home
+    after the admin's check, and giving back. No R95 total, no two families, no Use money paid ahead. Recorded from
+    `TWICE.boost` in `tests/demos/record.cjs`. Pay still shows the usual "You are up to date. Pay ahead…" line and the
+    "1 ahead R75" quick amounts to a member who owes nothing; the video passes them quickly. Hiding them while only help
+    is paid would be an app change for the owner to decide.
+  - **Pay below the total (2.55.10, PR #276, merged)**: help ticked and an amount less than everything owed plus the help: no help
     line, instead "R75 is less than R95, so nothing goes to help this time. It pays what you owe first." and a "Pay R95
     instead" button. One rule, `helpCounts` (server `rules.js`, page `money.js`, a test checks they agree). The help is sent
     only when it counts; "Payment received" follows the server's answer (`boost` in submitPayment's result); admins see
-    "Help to finish for C-… not counted" in the payment's checks. The m-boost video did not change (it pays the full R95).
+    "Help to finish for C-… not counted" in the payment's checks.
 
 ## 2. In progress (23 Dec)
 - **Early help: mark the R40s paid before Help to finish existed** (2.55.8, PR #274, merged to main 23 Dec). Some
@@ -116,5 +120,9 @@ contributions, proof-of-payment checks, holds, payouts to families, bank stateme
   `tests/demos/voice/`). Member videos go to `web/member/how/`, admin ones to `web/admin/how/`, share copies to
   `tools/posts/out/` (not in git). Record with `(cd web && python3 -m http.server 8770 --bind 127.0.0.1) &` then
   `VOICE=1 ONLY=<name> NODE_PATH=$(npm root -g) node tests/demos/record.cjs`; stop the server after. If a second pass
-  times out, record that one video again alone.
+  times out, record that one video again alone. Another port: start the server on it and set `BASE=http://127.0.0.1:<port>`.
+- **Encoding (2.55.11):** H.264 Main profile, level 3.1, yuv420p, faststart; AAC 44.1 kHz stereo 64k (before: High profile
+  and AAC mono 40k at 24 kHz, which did not play on the owner's phone). Only `m-boost`/`s-boost` are made this way so far;
+  the other videos stay in the old form until the owner decides to record them again. Check with
+  `ffprobe -show_entries stream=profile,sample_rate,channels <file>`.
 - Pictures: `letterhead-post` skill and `tools/posts/render.mjs`. Always run `fact-checker` before anything is posted.
