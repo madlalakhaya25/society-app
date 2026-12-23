@@ -35,6 +35,10 @@
 // (request.boost: dates and the total given, for the payout). The vote is in private/boost; society.boost is only { on }.
 // 2.55.8: money members paid early, before it was switched on, that two admins marked as early help (earlyrules.js, early.js) gives
 // each such member's ask for a family by itself when that family's help to finish opens (applyEarly), as a gift from money paid ahead.
+// 2.62.0: one payment can help several families (payment.helps: their numbers; plan.helps: rands for each; a payment sent before
+// has boost and plan.boost: rules.helpsOf reads both). Each family keeps its own ask, limits and gift; the payment must cover everything
+// owed plus all the help (rules.helpCounts), when it is sent and again when it is confirmed. An undo takes each gift back first when
+// nothing of it can have reached the family or come back to the member (ungiveBlock); otherwise it is undone by hand, as before.
 import * as rules from './rules.js';
 import * as ledger from './ledger.js';
 import * as parts from './parts.js';
@@ -508,8 +512,10 @@ function who(req) {
 }
 const openCalls = async (sid) => (await db().collection(`societies/${sid}/calls`).where('open', '==', true).limit(ledger.LEDGER_MAX).get()).docs.map((d) => ({ id: d.id, ...d.data() }));
 const sentOf = async (sid, bp) => (await db().collection(`societies/${sid}/payments`).where('bp', '==', bp).where('status', '==', 'to-check').limit(50).get()).docs.map((d) => d.data());
-/** The member's payment, still being checked, with help for this family (sent: sentOf), or undefined. */
-const sentFor = (sent, no) => sent.find((p) => p.boost === no && Number((p.plan || {}).boost) > 0);
+/** The member's payment, still being checked, with help for this family (sent: sentOf), or undefined. 2.62.0: either shape. */
+const sentFor = (sent, no) => sent.find((p) => rules.helpsOf(p).some((h) => h.no === no));
+/** 2.62.0: the help for this family in that payment (rands). */
+const sentAmount = (p, no) => c2((rules.helpsOf(p).find((h) => h.no === no) || {}).amount);
 /** The member owes nothing now (money paid ahead may be given only then: it pays their own contributions first). */
 const owesNothing = (society, m, calls, sent) => !rules.owedItems(society, m, calls, sent).length;
 
@@ -546,7 +552,7 @@ export const memberBoost = onCall(async (req) => {
     const asks = open.map((b, i) => ({ b, amount: askFor(m, society, b, now, reqs[i] || {}) })).filter((x) => x.amount > 0);
     const free = asks.length && Number(m.credit || 0) > 0 ? owesNothing(society, m, await openCalls(sid), sent) : false;
     return { asks: asks.map(({ b, amount }) => ({ no: b.no, person: shortName(b.person), amount, until: ms(b.closesAt), credit: free && Number(m.credit || 0) >= amount - 0.004 })),
-      checking: boosts.filter(waits).map((b) => ({ no: b.no, person: shortName(b.person), amount: c2(waits(b).plan.boost) })), mine: boosts.map((b) => mineOf(b, bp, now)).filter(Boolean) };
+      checking: boosts.filter(waits).map((b) => ({ no: b.no, person: shortName(b.person), amount: sentAmount(waits(b), b.no) })), mine: boosts.map((b) => mineOf(b, bp, now)).filter(Boolean) };
   }
   if (op !== 'give' && op !== 'unkeep') fail('Please choose one.');
   if (req.auth.token.viewAs) throw new HttpsError('permission-denied', 'Viewing as a member is read only. Nothing can be changed.');
@@ -596,30 +602,97 @@ export async function askForSlip(sid, society, member, no, now = Date.now()) {
   return b ? askFor(member, society, b, now, r) : 0;
 }
 
-/** For adminDecidePayment: the boost a payment gives to, read before its transaction ({ b, collected, limit }), or null. */
-export async function giftContext(sid, society, p) {
-  if (!p || !p.boost || !NO.test(String(p.boost)) || !(Number((p.plan || {}).boost) > 0)) return null;
-  const b = (await boostRef(sid, p.boost).get()).data();
-  if (!b) return null;
-  const { collected } = await collectedOf(sid, b.callId);
-  return { no: p.boost, collected, limit: Number(society.payout || 15000) };
+/**
+ * For adminDecidePayment: each family a payment gives to (2.62.0: one or more, rules.helpsOf, either shape), read before its
+ * transaction: [{ no, want: rands chosen, collected, limit }], in the order the member chose them. A family with no record is left out
+ * (its money stays the member's money paid ahead).
+ */
+export async function giftContexts(sid, society, p) {
+  const out = [];
+  for (const h of rules.helpsOf(p).filter((x) => NO.test(x.no))) {
+    const b = (await boostRef(sid, h.no).get()).data();
+    if (!b) continue;
+    const { collected } = await collectedOf(sid, b.callId);
+    out.push({ no: h.no, want: h.amount, collected, limit: Number(society.payout || 15000) });
+  }
+  return out;
 }
-/** In adminDecidePayment's transaction, before anything is written: the boost and the request as they are now. */
+/** In a transaction, before anything is written: the boost and the request as they are now. */
 export async function giftRead(tx, sid, ctx) {
   const [b, r] = await Promise.all([tx.get(boostRef(sid, ctx.no)), tx.get(reqRef(sid, ctx.no))]);
   return { b: b.data() || null, r: r.data() || null };
 }
+/** 2.62.0: giftRead for each family (giftContexts), in the same order. */
+export const giftReads = (tx, sid, ctxs) => Promise.all((ctxs || []).map((ctx) => giftRead(tx, sid, ctx)));
 /**
- * Then, after the payment's money became credit: give what the member chose, when the payment reached the app while it was open and
- * something is still missing. Returns the rands given (0: it all stays the member's money paid ahead).
+ * Then, after the payment's money became credit: give what the member chose for this family (ctx.want), when the payment reached the
+ * app while it was open and something is still missing. Returns the rands given (0: it all stays the member's money paid ahead).
  */
 export function giveFromPayment(tx, sid, ctx, { b, r }, { member, p, by, at }) {
   if (!b || !r || !openAt(b, p.receivedAt) || b.bp === member.bp) return 0;
-  return giveInTx(tx, sid, { member, b, r, want: Number(p.plan.boost), room: roomOf(b, ctx.collected, ctx.limit), via: p.no, at, by });
+  return giveInTx(tx, sid, { member, b, r, want: Number(ctx.want), room: roomOf(b, ctx.collected, ctx.limit), via: p.no, at, by });
 }
 
-/** Is a payment with help for this family still waiting for a check? */
-const giftWaits = async (sid, no) => (await db().collection(`societies/${sid}/payments`).where('boost', '==', no).where('status', '==', 'to-check').limit(1).get()).docs.length > 0;
+/**
+ * 2.62.0: why the gift a payment gave this family cannot be taken back in the app when the payment is undone, or ''. pay: the payment;
+ * bp: its member; amount: what it gave (applied). Only while nothing of it can have reached the family or come back to the member:
+ * the record has the gift from this payment, nothing was given back to the member, it is still running, the family can still be paid
+ * and no payment to the family is filled in or was made since the gift. Otherwise a person decides (undone by hand), as before.
+ */
+export function ungiveBlock({ b, r, bp, pay, amount }) {
+  const g = b && (b.gifts || {})[bp];
+  if (!g || g.via !== pay || Math.abs(c2(g.amount) - c2(amount)) > 0.004) return `${pay}'s help is not on ${b ? b.no : 'the family'}'s help to finish as it was given`;
+  if (c2((b.back || {})[bp]) > 0) return `money was already given back to ${bp} for ${b.no}`;
+  if (!b.active) return `help to finish for ${b.no} has ended`;
+  if (giftBlock(r)) return `the family of ${b.no} was paid or cannot be paid any more`;
+  if (r.payout) return `a payment to the family of ${b.no} is filled in`;
+  if (parts.partsOf(r).some((x) => (ms(x.paidAt) || 0) >= (ms(g.at) || 0))) return `the family of ${b.no} was paid a part since the gift`;
+  return '';
+}
+/**
+ * 2.62.0: take a gift back in the undo's transaction (after ungiveBlock said ''): the money comes back to the member's money paid ahead
+ * with the same line as the gift, the other way ("Help to finish L-… (C-…)", +amount, so the credit history and the nightly check add
+ * up), and the family's record and request no longer count it. The family is asked again from this member (they have not given).
+ * Changes member; writes the boost and the request. Returns the rands taken back.
+ */
+export function ungiveInTx(tx, sid, { member, b, r, pay, by, at, collected, limit }) {
+  const g = (b.gifts || {})[member.bp], amount = c2(g.amount);
+  member.credit = c2(Number(member.credit || 0) + amount);
+  rules.creditNote(member, { amount, reason: giftWhy(b), ref: pay, by, at });
+  const { [member.bp]: _gone, ...gifts } = b.gifts || {}, given = c2(Number(b.given || 0) - amount);
+  const full = roomOf({ given }, collected, limit) <= 0; // it was full only because of this gift: it asks again
+  tx.update(boostRef(sid, b.no), { gifts, given, givers: Object.keys(gifts).length, ...(b.full && !full ? { full: false, fullAt: null } : {}) });
+  const rb = { ...(r.boost || {}), given };
+  if (rb.full && !full) delete rb.full;
+  tx.update(reqRef(sid, b.no), { boost: rb });
+  return amount;
+}
+
+/**
+ * 2.62.0: for an undo, read before its transaction: each family a confirmed payment gave to (rules.helpsGiven, either shape):
+ * [{ no, want: rands given, collected, limit }].
+ */
+export async function ungiveContexts(sid, society, p) {
+  const out = [];
+  for (const h of rules.helpsGiven(p)) {
+    const b = NO.test(h.no) ? (await boostRef(sid, h.no).get()).data() : null;
+    out.push({ no: h.no, want: h.amount, collected: b ? (await collectedOf(sid, b.callId)).collected : 0, limit: Number(society.payout || 15000) });
+  }
+  return out;
+}
+/**
+ * 2.62.0: undo a payment's gifts (in the undo's transaction; reads: giftReads of ctxs, made before anything was written). Refused
+ * (fail) when any of them cannot be taken back (ungiveBlock): then the payment is undone by hand, as before 2.62.0. Changes member.
+ * Returns [{ no, amount }] taken back.
+ */
+export function ungiveAll(tx, sid, ctxs, reads, { member, pay, by, at }) {
+  const why = ctxs.map((ctx, i) => (reads[i].b ? ungiveBlock({ b: reads[i].b, r: reads[i].r, bp: member.bp, pay, amount: ctx.want }) : `${ctx.no} has no help to finish`)).filter(Boolean);
+  if (why.length) fail(`${pay} gave ${rules.helpWords(ctxs.map((x) => ({ no: x.no, amount: x.want })))}, and it cannot be taken back in the app: ${why.join('; ')}. Undo it by hand.`);
+  return ctxs.map((ctx, i) => ({ no: ctx.no, amount: ungiveInTx(tx, sid, { member, b: reads[i].b, r: reads[i].r, pay, by, at, collected: ctx.collected, limit: ctx.limit }) }));
+}
+
+/** Is a payment with help for this family still waiting for a check? 2.62.0: either shape (a payment can help several families). */
+const giftWaits = async (sid, no) => (await db().collection(`societies/${sid}/payments`).where('status', '==', 'to-check').limit(ledger.LEDGER_MAX).get()).docs.some((d) => rules.helpsOf(d.data()).some((h) => h.no === no));
 /**
  * For the payout (payout.js): is the boost still asking, or a payment for it still waiting for a check? Then the release waits, and so
  * does finishing the family with no payment (finish: true; tx: the boost is read in that transaction).

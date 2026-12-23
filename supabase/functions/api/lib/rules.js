@@ -171,9 +171,12 @@ function stillOwed(owed, waiting, credit, feeOpen) {
  * What the admin checking a payment should know when the amount is not what was due (empty when it is). 2.30.0: short is short,
  * by any amount: what it does not cover stays owed (paid ahead: the credit is the money paid).
  */
-function amountNote(amount, due) {
+function amountNote(amount, due, { ahead = false } = {}) {
   const a = r2(amount), d = r2(due);
   if (Math.abs(a - d) < CENT) return '';
+  // 2.62.0: a payment that pays nothing owed (only money paid ahead, "ADV1") is never short: nothing stays owed. Before, R20 left
+  // over after help to finish read "R20 paid, R75 due: R55 short", which looked as if the help had counted while R75 was owed.
+  if (ahead && a < d) return `${rand(a)} paid, nothing owed: all of it is money paid ahead`;
   if (a > d + ROUND) return `${rand(a)} paid, ${rand(d)} due: the extra ${rand(a - d)} becomes credit`;
   if (a > d) return `${rand(a)} paid, ${rand(d)} due: the extra ${rand(a - d)} is a round-up kept by the fund`;
   if (SHORT_OK > 0 && d - a <= SHORT_OK + CENT) return `${rand(a)} paid, ${rand(d)} due: ${rand(d - a)} short, counted as paid in full (up to ${rand(SHORT_OK)} short is allowed)`;
@@ -186,8 +189,30 @@ const DOUBLE_DAYS = 2;
  * Two payments that are nothing but help to finish (boost.js), for two different families: one gift for each, so the same amount on
  * the same day is no sign of the same money. Help for the same family twice, or beside a contribution, is still looked at.
  */
-const onlyHelp = (p) => !!p.boost && Number((p.plan || {}).boost) > 0 && Math.abs(Number(p.plan.boost) - Number(p.amount)) < CENT;
-const twoGifts = (a, b) => onlyHelp(a) && onlyHelp(b) && a.boost !== b.boost;
+const onlyHelp = (p) => helpTotal(p) > 0 && Math.abs(helpTotal(p) - Number(p.amount)) < CENT;
+const twoGifts = (a, b) => onlyHelp(a) && onlyHelp(b) && !helpsOf(a).some((x) => helpsOf(b).some((y) => y.no === x.no));
+
+/**
+ * 2.62.0: the help to finish a payment carries (boost.js), as [{ no: C-…, amount: rands }]. Since 2.62.0 one payment can help several
+ * families: plan.helps { C-…: rands } (and helps: [C-…], the numbers). A payment sent before carries one: boost (C-…) and plan.boost.
+ * Every reader goes through this, so both shapes are read the same.
+ */
+function helpsOf(p) {
+  if (!p) return [];
+  const map = p.plan && p.plan.helps && typeof p.plan.helps === 'object' ? p.plan.helps : null;
+  if (map) return Object.entries(map).filter(([no, a]) => /^C-\d{4,6}$/.test(no) && Number(a) > 0).map(([no, a]) => ({ no, amount: r2(a) }));
+  return p.boost && Number((p.plan || {}).boost) > 0 ? [{ no: String(p.boost), amount: r2(p.plan.boost) }] : [];
+}
+/** Rands of help to finish a payment carries (all families). */
+const helpTotal = (p) => r2(helpsOf(p).reduce((t, h) => t + h.amount, 0));
+/** What a confirmed payment gave to help finish: applied.helps { C-…: rands } since 2.62.0, else applied.boost (one family, p.boost). */
+function helpsGiven(p) {
+  const ap = (p && p.applied) || {};
+  if (ap.helps && typeof ap.helps === 'object') return Object.entries(ap.helps).filter(([, a]) => Number(a) > 0).map(([no, a]) => ({ no, amount: r2(a) }));
+  return Number(ap.boost || 0) > 0 ? [{ no: String((p && p.boost) || ''), amount: r2(ap.boost) }] : [];
+}
+/** "R20 to help finish for C-0005" or "R20 to help finish for C-0005 and R15 for C-0006", for admins. */
+const helpWords = (list) => (list || []).map((h, i) => (i ? `${rand(h.amount)} for ${h.no}` : `${rand(h.amount)} to help finish for ${h.no}`)).join(' and ');
 /**
  * Payments that may be the same money as p (entered twice: a member upload and an admin, or two admins): not rejected, the same
  * member and amount, received within 2 days either side or paid on the same date. Closest first. Only a flag: never refuse money.
@@ -323,7 +348,9 @@ function undoPlan(member, p, calls = [], levy = 0, others = null) {
   }
   // 2.55.0: money this payment gave a family for help to finish (boost.js) has gone to that family: taking it back from the member's
   // other money paid ahead would make them pay it twice. A person decides.
-  if (Number(ap.boost || 0) > 0) return { error: `${p.no} gave ${rand(ap.boost)} to help finish for ${p.boost}. Undo it by hand.` };
+  // 2.62.0: undoPayment first takes the gifts back from the families when that is safe (boost.js ungiveBlock), and then passes the
+  // payment here without them; any gift still on it is undone by hand.
+  if (helpsGiven({ ...p, applied: ap }).length) return { error: `${p.no} gave ${helpWords(helpsGiven({ ...p, applied: ap }))}. Undo it by hand.` };
   const byId = Object.fromEntries((calls || []).map((c) => [c.id, c]));
   // A contribution the payment was filed against but put nothing towards (its money ran out first) stays as it is (2.22.2).
   const halfPaid = partPaid(ap, byId, levy);
@@ -370,7 +397,7 @@ function undoClosedPlan(member, p, calls = [], levy = 0, others = null, verified
   const ap = p.applied;
   if (!ap) return { error: `${p.no} was confirmed before the app kept where its money went. Undo it by hand.` };
   // 2.55.1: as undoPlan: money this payment gave to help finish has gone to that family; a person decides.
-  if (Number(ap.boost || 0) > 0) return { error: `${p.no} gave ${rand(ap.boost)} to help finish for ${p.boost}. Undo it by hand.` };
+  if (helpsGiven(p).length) return { error: `${p.no} gave ${helpWords(helpsGiven(p))}. Undo it by hand.` };
   if ((ap.paid || []).includes('REG')) return { error: `${p.no} paid the joining fee. Undo it by hand.` };
   const byId = Object.fromEntries((calls || []).map((c) => [c.id, c]));
   const paid = (ap.paid || []).map(String);
@@ -1694,7 +1721,7 @@ function thanksLink(societyName, member, payment) {
     // 2.55.8: early help two admins marked is kept for Help to finish, not for contributions (earlyrules.js).
     const credit = r2(Number(ap.credit || 0) - Number(ap.boost || 0) - Number(ap.early || 0));
     if (credit > 0) bits.push(`${rand(credit)} is kept as credit for your next contributions.`);
-    if (ap.boost > 0) bits.push(`${rand(ap.boost)} went to help finish for the family.`);
+    if (ap.boost > 0) bits.push(`${rand(ap.boost)} went to help finish for the ${Object.values(ap.helps || {}).filter((v) => Number(v) > 0).length > 1 ? 'families' : 'family'}.`); // 2.62.0: ap.boost is all of it
     if (ap.early > 0) bits.push(`${rand(ap.early)} is kept for Help to finish, as you asked.`);
     bits.push('Ngiyabonga kakhulu!');
     return { name: first, wa: 'https://wa.me/27' + cell.slice(1) + '?text=' + encodeURIComponent(bits.join(' ')) };
@@ -1711,4 +1738,4 @@ export const LOOKS = ['shweshwe', 'shweshwe-gold', 'night'];
 export const LOADERS = ['beads', 'comet', 'draw', 'ripple', 'hands', 'shine'];
 export const DEFAULT_LOADER = 'beads';
 export { amountStop, pairKey, LIVE, LEGACY_CLAIM_MIN, TOUCH_IDLE_MIN, CLAIM_IDLE_MIN, claimEnd, claimState, claimLook, claimBlock, SECOND_DAYS, aheadNow, secondPayments, doubleStops, doubleStopText };
-export { hello, lateAtConfirm, creditEnoughAt, creditEnd, RULES_VERSION, RULES_VERSIONS, RULES_HASH, RULES_WAIT_FROM, RULES_NEW, rulesAccepted, rulesSeen, privacyOk, undoPlan, undoClosedPlan, partPaid, partBefore, creditNeed, payFromCredit, partsFromPayments, oldPlan, reopenUndone, whenMs, saDay, listedOn, possibleDoubles, sameSlip, doubleOf, doubleNote, DOUBLE_DAYS, PAY_DAYS, PAY_MS, callDue, joinBy, holdEndsEarly, joinedInTime, owesAtClose, feeInUse, regPaid, sameAdmin, confirmBlock, stuckWith, proofAddBlock, isPaused, regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestReview, certNameFits, certNameCheck, nameCheckText, nameDiff, nameHoldFor, robotNameCheck, CALL_ANSWERS, KEEPS_OPEN, MAX_CALLS, phoneCallUpdate, disagreeHold, certReplaceUpdate, replacedCert, reportedByAdmin, SAME_CERT, NEW_CERT, MAX_CERT_FILES, NAME_MISMATCH, NAME_CHECK_BY, NAME_MISMATCH_TEXT, NAME_HOLD_TEXT, PART_SENT_TEXT, MONEY_SENT_TEXT, WAITS_TURN_TEXT, MEMBERS_PAYING_TEXT, deathReason, requestStatusText, memberRequestView, similarName, toMs, advanceCount, advanceRoom, creditRoom, overLimitNote, defaultItems, planFor, helpCounts, MAX_ADVANCE, allocate, ROUND, CENT, SHORT_OK, amountNote, creditTowards, creditNote, creditMoves, creditBefore, fullyActive, saIdOk, holdsDue, thanksLink, missedWhileAway, owedWhenLeft };
+export { hello, lateAtConfirm, creditEnoughAt, creditEnd, RULES_VERSION, RULES_VERSIONS, RULES_HASH, RULES_WAIT_FROM, RULES_NEW, rulesAccepted, rulesSeen, privacyOk, undoPlan, undoClosedPlan, partPaid, partBefore, creditNeed, payFromCredit, partsFromPayments, oldPlan, reopenUndone, whenMs, saDay, listedOn, possibleDoubles, sameSlip, doubleOf, doubleNote, DOUBLE_DAYS, PAY_DAYS, PAY_MS, callDue, joinBy, holdEndsEarly, joinedInTime, owesAtClose, feeInUse, regPaid, sameAdmin, confirmBlock, stuckWith, proofAddBlock, isPaused, regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestReview, certNameFits, certNameCheck, nameCheckText, nameDiff, nameHoldFor, robotNameCheck, CALL_ANSWERS, KEEPS_OPEN, MAX_CALLS, phoneCallUpdate, disagreeHold, certReplaceUpdate, replacedCert, reportedByAdmin, SAME_CERT, NEW_CERT, MAX_CERT_FILES, NAME_MISMATCH, NAME_CHECK_BY, NAME_MISMATCH_TEXT, NAME_HOLD_TEXT, PART_SENT_TEXT, MONEY_SENT_TEXT, WAITS_TURN_TEXT, MEMBERS_PAYING_TEXT, deathReason, requestStatusText, memberRequestView, similarName, toMs, advanceCount, advanceRoom, creditRoom, overLimitNote, defaultItems, planFor, helpCounts, helpsOf, helpTotal, helpsGiven, helpWords, MAX_ADVANCE, allocate, ROUND, CENT, SHORT_OK, amountNote, creditTowards, creditNote, creditMoves, creditBefore, fullyActive, saIdOk, holdsDue, thanksLink, missedWhileAway, owedWhenLeft };

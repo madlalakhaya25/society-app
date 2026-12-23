@@ -90,7 +90,11 @@ test('the most that can be kept is R50 (what a member is asked in 30 days); amou
   assert.match(markBlock({ p: { ...p, status: 'rejected' }, m, amount: 40 }), /not accepted/);
   assert.match(markBlock({ p, m: { ...m, status: 'left' }, amount: 40 }), /not an active member/);
   assert.match(markBlock({ p: { ...p, status: 'to-check', early: { amount: 40 } }, m, amount: 40 }), /already marked/);
-  assert.match(markBlock({ p: { ...p, boost: 'C-0003', plan: { boost: 15 } }, m, amount: 40 }), /already gives to help finish/);
+  // 2.62.0: a payment that gave to help finish can be marked, but only for what it left over after the help (never the help twice).
+  const gave = { ...p, boost: 'C-0003', plan: { boost: 15 }, applied: { credit: 40, boost: 15 } };
+  assert.match(markBlock({ p: gave, m, amount: 40 }), /Only R25 of P-9054 became money paid ahead, so at most R25/);
+  assert.strictEqual(markBlock({ p: gave, m, amount: 25 }), '');
+  assert.match(markBlock({ p: { ...gave, amount: 15, applied: { credit: 15, boost: 15 } }, m, amount: 5 }), /gave R15 to help finish for C-0003 and paid what was owed: nothing of it is left over/);
   assert.strictEqual(markBlock({ p: { ...p, status: 'to-check', applied: null }, m: { ...m, credit: 0 }, amount: 40 }), '', 'waiting for a check: kept when confirmed');
   assert.deepStrictEqual(famList(' l-0004, L-0003;L-0003 C-0001 x'), ['L-0003', 'L-0004']);
 });

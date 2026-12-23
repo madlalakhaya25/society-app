@@ -93,7 +93,7 @@ test('a saved payment whose help no longer counts says where the money went', ()
   assert.strictEqual(savedHelpLost({ ...o, data: { rid: 'a', amount: 95 } }, { boost: 0, items: ['L-0009'] }), null);
   assert.strictEqual(savedHelpLost(o, { items: ['L-0009'] }), null);
   // The page keeps the help amount with the saved payment and says it after "Your saved payment was sent".
-  assert.match(APP, /outboxSave\(data, help \? helpGive\(\) : 0\)/);
+  assert.match(APP, /outboxSave\(data, help\.length \? helpGive\(\) : 0\)/);
   assert.match(APP, /const x = savedHelpLost\(o, r\); if \(x\) lost\.push\(helpLostWords\(x\)\)/);
   assert.match(APP, /t\('Your saved payment was sent: \{no\}\.', \{ no: sent\[0\] \}\), \.\.\.lost\)/);
 });

@@ -87,7 +87,10 @@ export function savedPayTrouble(e) {
  * Returns null when nothing needs saying, else { amount (0 when unknown), owes (true: it pays what they owe; false: paid ahead) }.
  */
 export function savedHelpLost(o, r) {
-  if (!o || !o.data || !o.data.boost || !r || r.boost === undefined || Number(r.boost) > 0) return null;
+  if (!o || !o.data || !o.data.boost || !r || r.boost === undefined) return null;
+  // 2.62.0: a payment can help several families; when only some still counted, the rest did not go (amount: what did not go).
+  const meant = Number(o.help) > 0 ? Number(o.help) : 0, got = Number(r.boost) || 0;
+  if (got > 0 && !(meant > got + 0.004)) return null;
   const owes = (Array.isArray(r.items) ? r.items : []).some((x) => !/^ADV/.test(String(x)));
-  return { amount: Number(o.help) > 0 ? Number(o.help) : 0, owes };
+  return { amount: got > 0 ? Math.round((meant - got) * 100) / 100 : meant, owes };
 }

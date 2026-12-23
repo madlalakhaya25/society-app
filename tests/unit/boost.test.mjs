@@ -222,7 +222,8 @@ test('giving with a payment: it goes through the usual check, an admin confirms 
   const slip = { type: 'image/png', data: Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.from('made-up slip boost')]).toString('base64'), name: 's.png' };
   const r = await submitPayment(me('BP-0002', { rid: 'rid-made-up-boost-0001', amount: 30, paidOn: new Date(Date.now() + 2 * 36e5).toISOString().slice(0, 10), method: 'EFT', file: slip, boost: 'C-0001' }));
   const p = docs[`${S}/payments/${r.payNo}`];
-  assert.deepStrictEqual([p.status, p.boost, p.items, p.plan.boost, p.plan.credit], ['to-check', 'C-0001', [], 30, 0]);
+  // 2.62.0: the new shape (a payment can help several families): helps and plan.helps.
+  assert.deepStrictEqual([p.status, p.helps, p.items, p.plan.helps, p.plan.credit, p.boost], ['to-check', ['C-0001'], [], { 'C-0001': 30 }, 0, undefined]);
   assert.match(p.checks, /R30 of this is to help finish for C-0001 \(the member's choice\)/);
   assert.strictEqual(boost().given, 0, 'nothing is given before an admin confirms it');
   await adminDecidePayment(admin({ no: r.payNo, decision: 'confirmed' }, 'two@test.local'));

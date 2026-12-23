@@ -90,7 +90,8 @@ test('the server and the member page agree, with money paid ahead, part payments
 test('Pay: no help line below the total, a plain line and "I paid R{total}"; the help is sent only when it counts', () => {
   const app = read('../../web/member/app.js');
   const lines = app.slice(app.indexOf('function payPlanLines'), app.indexOf('// Drawn icons in front of each line'));
-  assert.match(lines, /if \(helpGive\(\)\) out\.push\(\['fund', t\('R\{amount\} to help finish for the late \{name\}'/, 'the help line only when it counts');
+  // 2.62.0: one line for each family ticked.
+  assert.match(lines, /if \(helpGive\(\)\) boostTicked\(\)\.forEach\(\(a\) => out\.push\(\['fund', t\('R\{amount\} to help finish for the late \{name\}'/, 'the help line only when it counts');
   assert.doesNotMatch(lines, /if \(boostAdd\(\)\) out\.push/);
   assert.match(lines, /if \(!\(a > 0\) \|\| !boostAdd\(\) \|\| helpGive\(\)\) return '';/, 'the warning only when help is ticked and does not count');
   assert.match(lines, /'R\{amount\} is less than R\{total\}, so nothing goes to help this time\. It pays what you owe first\.'/);
@@ -103,16 +104,17 @@ test('Pay: no help line below the total, a plain line and "I paid R{total}"; the
   // Exactly what is owed with help ticked: the warning still shows (before 2.55.10 the box was empty).
   assert.match(show, /\{ show\(''\); return; \}/);
   const send = app.slice(app.indexOf("$('b-pay').onclick"), app.indexOf('/* ---------- Payments waiting for signal'));
-  assert.match(send, /const help = helpGive\(\) > 0 \? BOOST_ASK : null;/);
-  assert.match(send, /\.\.\.\(help \? \{ boost: help\.no \} : \{\}\)/);
-  assert.match(send, /const helped = r\.boost !== undefined \? Number\(r\.boost\) > 0 : !!help;/, '"Payment received" follows the server');
-  assert.match(send, /what: what\(items, !!help\)/, 'saved without signal: help named only when it counts');
+  // 2.62.0: every family ticked, only when the help counts; the first as boost too, for a server that reads only one.
+  assert.match(send, /const help = helpGive\(\) > 0 \? boostTicked\(\) : \[\];/);
+  assert.match(send, /\.\.\.\(help\.length \? \{ helps: help\.map\(\(a\) => a\.no\), boost: help\[0\]\.no \} : \{\}\)/);
+  assert.match(send, /const helped = r\.helps \? help\.filter\(\(a\) => Number\(r\.helps\[a\.no\]\) > 0\) : r\.boost !== undefined && !\(Number\(r\.boost\) > 0\) \? \[\] : help;/, '"Payment received" follows the server');
+  assert.match(send, /what: what\(items, help\)/, 'saved without signal: help named only when it counts');
 });
 
 test('the server says what counted, and tells the admin when help was asked but not counted', () => {
   const member = read('../../supabase/functions/api/lib/member.js');
   assert.match(member, /return \{ payNo: no, amount, items, boost: give,/);
-  assert.match(member, /else if \(want > 0\) checks\.push\(`Help to finish for \$\{helpNo\} not counted: /);
+  assert.match(member, /else if \(want > 0\) checks\.push\(`Help to finish for \$\{nosTxt\} not counted: /);
 });
 
 test('the new member text is in every language, with the agreed words for help to finish', () => {

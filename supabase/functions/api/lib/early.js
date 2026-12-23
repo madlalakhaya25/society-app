@@ -60,6 +60,10 @@ export function spareNow(p, m, society, calls) {
   const callAmounts = Object.fromEntries((calls || []).map((c) => [c.id, Number(c.amount || society.levy || 0)]));
   return spareOf(p, m, { regFee: society.regFee, levy: society.levy, callAmounts });
 }
+/** 2.62.0: what earlyrules.suggestions needs to work out a help payment's spare, and to name its contribution in the note. */
+const suggestFacts = (society, calls, requests) => ({ levy: Number(society.levy || 75), regFee: Number(society.regFee || 0),
+  callAmounts: Object.fromEntries((calls || []).map((c) => [c.id, Number(c.amount || society.levy || 0)])),
+  callOf: Object.fromEntries((requests || []).filter((r) => r && r.callId).map((r) => [r.no, r.callId])) });
 const allCalls = async (sid) => (await db().collection(`societies/${sid}/calls`).get()).docs.map((d) => ({ id: d.id, ...d.data() }));
 
 /** Everything a check needs about one payment and its member, read now. */
@@ -97,7 +101,7 @@ export const adminEarly = onCall(async (req) => {
     return { ...out,
       marks: members.flatMap((m) => ((m.early || {}).marks || []).map((x) => markRow(m, x))).sort((a, b) => b.at - a.at).slice(0, 300),
       waiting: pays.filter((p) => p.status === 'to-check' && p.early && Number(p.early.amount) > 0).map((p) => ({ no: p.no, bp: p.bp, amount: c2(p.early.amount), fams: p.early.fams || [], by: p.early.by || '', approvedBy: p.early.approvedBy || '' })),
-      suggest: suggestions(pays, { levy: Number(society.levy || 75), members: byBp }),
+      suggest: suggestions(pays, { ...suggestFacts(society, calls, requests), members: byBp }),
       families: openFamilies({ requests, calls, members, boosts, limit: Number(society.payout || 15000), on: boostOn(society) }) };
   }
   if (op === 'check' || op === 'ask') {
@@ -132,8 +136,8 @@ export const adminEarlySuggest = onCall(async (req) => {
   const { sid } = req.data || {};
   const { admin, society } = await asAdmin(req, sid, { full: true, robot: true });
   if (!admin.super && !admin.robot) throw new HttpsError('permission-denied', 'Only a super admin can do this.');
-  const [members, pays] = await Promise.all([allOf(sid, 'members', 'bp'), allOf(sid, 'payments', 'no')]);
-  return { suggest: suggestions(pays, { levy: Number(society.levy || 75), members: Object.fromEntries(members.map((m) => [m.bp, m])) }).map(({ credit, ...x }) => x) };
+  const [members, pays, calls, requests] = await Promise.all([allOf(sid, 'members', 'bp'), allOf(sid, 'payments', 'no'), allOf(sid, 'calls', 'id'), allOf(sid, 'requests', 'no')]);
+  return { suggest: suggestions(pays, { ...suggestFacts(society, calls, requests), members: Object.fromEntries(members.map((m) => [m.bp, m])) }).map(({ credit, ...x }) => x) };
 });
 
 /**

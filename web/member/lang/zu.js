@@ -881,4 +881,10 @@ export default {
   "R{amount} did not go to help: it is kept as your money paid ahead.": "U-R{amount} akayanga osizweni lokuphelelisa: ugcinwa njengemali yakho ekhokhwe kusengaphambili.",
   "The help did not go: it now pays what you owe first.": "Usizo lokuphelelisa aluyanga: le mali manje ikhokha okukweletayo kuqala.",
   "The help did not go: it is kept as your money paid ahead.": "Usizo lokuphelelisa aluyanga: le mali igcinwa njengemali yakho ekhokhwe kusengaphambili.",
+  // 2.62.0: one payment for several families, and "Is this for Help to finish?" (drafts for a first-language reader)
+  "Is this for Help to finish?": "Ingabe le mali ingeyosizo lokuphelelisa?",
+  "Yes, it is for Help to finish": "Yebo, ingeyosizo lokuphelelisa",
+  "No, it is a normal payment": "Cha, yinkokhelo evamile",
+  "Give R{amount} to both families": "Nikela ngo-R{amount} emindenini yomibili",
+  "Give R{amount} to all {n} families": "Nikela ngo-R{amount} emindenini yonke engu-{n}",
 };
