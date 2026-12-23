@@ -2,6 +2,23 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.59.0] - 2026-12-23
+
+**Bank vs app: the app learns who pays, and the CSV from Capitec** (the money plan, release 3). Fewer bank lines to tie by hand. A tie still never moves money, and every new suggestion is only "likely": two admins decide, as before.
+
+### Added
+- **The statement can be the CSV file from Capitec**, beside the PDF ("Or the CSV file from Capitec" in Bank vs app). It is checked the same way: every row must be read, and each balance must follow from the one before it to the cent. If one does not, nothing is kept and the page says which row of the file to look at ("Row 12 (5 Dec 2026) does not add up…").
+- **The app remembers payers from ties you approved.** When the app ties a line itself, two admins approve a tie, or a different admin confirms a payment recorded from a bank line (one line, a split or a group of lines), the app remembers the payer's name on that line and the member it paid for. The next line from that payer shows in "bank line likely", ticked, with "this payer paid for this member before". On its own it never ties anything. Someone who paid once as a buddy is never remembered.
+- **Wrong payer? Forget it.** On a likely tie the memory made, and in More, Payers, "Learned from bank ties": one full admin taps Forget, and the app never learns it again from those bank lines. Ties already made stay. Put back also takes a line out of the memory.
+- **A member's cellphone number in the reference** (082 123 4567, 27821234567, +27 82 123 4567) points to that member: "likely", for two admins. The number is never shown in a reason or written in the log, and it is never read as a BP number any more.
+- **What was read from the slip** (the amount and date, by the phone or by Claude) finds its bank line when the amount is the same and the dates are at most 3 days apart. It is ticked only when no other slip or line fits; otherwise it is shown unticked.
+- **Claude's suggestions in the same list**, marked "Suggested by Claude" with its reason (numbers and plain words only, never a name). An admin ticks them and taps "Tie the ticked ones"; a different full admin approves, as for every likely tie. Claude can never tie, ask, approve or confirm.
+
+### Changed
+- **"Tie the ticked ones" leaves out a tie to your own membership's payment** and says why: a different admin sends that one.
+- **"In the bank, member known"** says how the member is known: the BP number, a linked payer, their cellphone number, the payer memory or their name.
+- The nightly money check matches lines with the members' cellphone numbers and the payer memory too, so it agrees with Bank vs app.
+
 ## [2.58.1] - 2026-12-23
 
 **Nine more how-to videos, and three small fixes.** No rule changes.

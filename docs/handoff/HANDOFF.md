@@ -5,9 +5,9 @@ Update it in the same pull request as your change (or in a small PR of its own f
 a money check). Keep it short and current: replace what is out of date, don't append a diary. The older
 `HANDOFF-x.y.z.md` files in this folder are history only.
 
-Last updated: **23 Dec 2026**, main at **2.58.1**. Being built: Bank vs app R3 (this profile) and stopping a wrongly
-approved death request (the `ccr-...` profile, see `HANDOFF-2.58.0-build.md`; it was planned as 2.58.0, take the next free
-version). Coordinate versions: whoever opens the PR second takes the next number.
+Last updated: **23 Dec 2026**, main at **2.58.1**; **2.59.0** (Bank vs app R3) in a PR, not merged yet. Also being built:
+stopping a wrongly approved death request (the `ccr-...` profile, see `HANDOFF-2.58.0-build.md`; take the next free version).
+Coordinate versions: whoever opens the PR second takes the next number.
 
 ## 0. Working with the owner (Khaya Madlala)
 - Short replies in plain words; lists and short sections. Ask only when a decision is really the owner's; otherwise pick
@@ -34,6 +34,7 @@ version). Coordinate versions: whoever opens the PR second takes the next number
 ## 1. What shipped on 22–23 Dec (newest first; details in CHANGELOG.md)
 | Version | PR | What |
 |---|---|---|
+| 2.59.0 | PR | **Bank vs app R3**: payer memory, cellphone and slip matching, Capitec CSV, Claude's suggestions in the queue (section 3) |
 | 2.58.1 | #287 | **Nine how-to videos**: eight for admins (approve a death, names that differ, leaving and coming back, next of kin, boost pot, reminders, early help, a buddy's payment) and `m-pot` for members (shown only while the pot is on). Remind today says the day to pay by; a buddy's payment teaches the payer register nothing (`payers.backfillPlan`; links made before are not checked); `twoStep` puts the button's words back |
 | 2.58.0 | #288 | **Bank vs app R2**: a fix button inside every group (section 3) |
 | 2.57.2 | #286 | **Small code items:** server amounts via `rand()` (bank files left for R2, below); a saved-offline payment says when its help did not go (`saved.js savedHelpLost`); the hold check re-holds after a joined-late lift (G); a refund keeps back what a left member owed (`refunds.js refundSplit`, K, safe default until the owner decides); "Collected when the family was paid" label |
@@ -97,11 +98,26 @@ version). Coordinate versions: whoever opens the PR second takes the next number
   super admin (existing calls). `adminBankKeys` button (check, then run) for a super admin. **Undo as a copy is refused**
   when each payment has its own bank line (`bankfix.twoLines`, in `admindoubles.js`; the doubles card says why).
   `preparePayment` (split out of `filePayment`) and `takeNos` (adminauth) are shared helpers now.
-- **Owner, once:** upload the latest statement in Money > Bank vs app (or Save this check again) so
-  its lines are kept; then tap "Bank line keys on old deposits" (end of the page): Check, then Add the keys.
-- **Next, R3 (being built, next free minor version):** payer memory learns from approved ties; cellphone and slip-read
-  matching; Capitec CSV upload; Claude's suggestions into the same queue; update the `bank-statement-check` skill and
-  `money-checker` agent.
+- **R3 (2.59.0, in a PR):** every new way of matching is only "likely" (two admins), never certain on its own.
+  - **Payer memory** (`payers.js` payerText/memoryLearn/memoryForget/memoryMap; `adminpayers.js` memoryLearnTies,
+    memoryLearnPayment, memoryUnlearnTie, `adminPayerMemory`, `adminPayerForget`; records `payerMemory/{pm…}`, admins only,
+    no browser or robot read, words never logged). Learns from the app's certain ties, approved `tieLines`, and a payment a
+    different admin confirms that was recorded from a bank line (deposit, or `payment.lineKeys` set by split/group). Never from
+    a buddy's payment. Put back unlearns that line; Forget (one full admin, More > Payers "Learned from bank ties", or "Wrong
+    payer? Forget it" on a likely tie) stops those lines teaching it again. Certain only with the memory **and** the payment's
+    own reference in the line, exact amount, ≤3 days and unique.
+  - **Cellphone** (`tiematch.cellsIn`, roster `c`) and **slip reads** (`tiematch.payRow`: the phone's `proofRead`, Claude's
+    `robotRead` unless low; ticked only when the only slip pair both ways). A cellphone number is never read as a BP number.
+  - **Capitec CSV** (`web/admin/bankcsv.js`, pure; common headers, since Capitec publishes no layout; newest-first rows turned
+    round; the row of the file is named when a balance does not add up). The server checks again (`cleanStatement`).
+  - **Claude's suggestions**: `adminTieAsk` as the robot keeps `{ keys, payNos, why }` on the line (`cleanWhy`: numbers and
+    plain words only); shown "Suggested by Claude"; a person sends it as `tieLines`. Robot tool: `gap`, `tie-suggest`.
+    `adminTieAsk` now leaves out (per tie, with the reason) a tie to the asker's own membership.
+- **Owner, once (after R3 is merged):** upload the latest statement in Money > Bank vs app (the PDF, or the CSV from the
+  Capitec app: one CSV try tells us whether its columns are read) so its lines are kept; then tap "Bank line keys on old
+  deposits" (end of the page): Check, then Add the keys.
+- **Next (not planned yet):** check a real Capitec CSV's columns; re-record `a-bankgap` if the owner wants the CSV button in
+  the video (its first screens changed only by the extra button).
 - Older manual to-do from the read-only check to 22 Dec (check Bank vs app first; most should show there): confirm
   P-0769, P-0799, P-0804, P-0805, P-0954, P-0955, P-0956; restore P-0770; reject M-0007 and M-0009 (doubles); cut M-0003 to
   R380; P-0634's date to 2026-12-04; tie P-0918, P-0709, P-0953, P-0957, P-0726, P-0450; P-0958 (R150) waits for a second

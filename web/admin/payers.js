@@ -5,6 +5,8 @@
 // add a member to it or take one off (asked twice, with a reason).
 // Also the extra-time settings, on Society settings (super admins, super.js). 2.32.0: the one-off payer register backfill button
 // is gone (it was run once, on 19 Dec 2026); its server action stays for one more release.
+// 2.59.0: "Learned from bank ties": the payer memory (what the app learned from ties two admins approved, used only to suggest likely
+// ties), with Forget for a member it learned wrongly. Full admins only, as this page.
 import { esc, R, fmtDate } from './format.js';
 import { S, $, superAdmin } from './state.js';
 import { view, backMore, loading, run, toast, twoStep, empty } from './shell.js';
@@ -21,6 +23,9 @@ export async function payersView() {
   view(`<section>${backMore()}<h1>Payers</h1><p class="muted">Who pays for which member: the bank account, the name the bank or slip shows, and the reference. Claude suggests links in More, Confirm with one tap; an admin confirms each one.</p>
     <label for="py-q">Search (BP number, name, reference or last digits)</label><input id="py-q" autocomplete="off" placeholder="BP-0939">
     <div id="py-list">${loading()}</div>
+    <details class="card fold" id="py-mem"><summary><h2>Learned from bank ties</h2></summary>
+      <p class="muted">Payers the app has seen in bank ties you approved, and the members they paid for. It only uses them to suggest likely ties; two admins still decide. Wrong? Tap Forget.</p>
+      <div id="py-memlist"></div></details>
     <details class="card fold"><summary><h2>Add a payer</h2></summary>
       <p class="muted">For a payer you know (for example a child who pays for a parent). Give a name, or the bank with the last digits of the account or a reference.</p>
       <label for="pa-bp">Pays for (member number)</label><input id="pa-bp" autocomplete="off" placeholder="BP-0939">
@@ -35,6 +40,25 @@ export async function payersView() {
     .then((r) => { toast(`Added ${r.id}.`); payersView(); }, (e) => toast(e.message, 'err'));
   try { ALL = await run('adminPayers', {}, false); } catch (e) { ALL = null; toast(e.message, 'err'); }
   paint();
+  $('py-mem').ontoggle = () => { if ($('py-mem').open && !$('py-memlist').innerHTML) memory(); };
+}
+
+/** 2.59.0: what the app learned from approved bank ties (loaded when the fold is opened), each member with Forget. */
+export function memoryHtml(rows) {
+  if (!rows.length) return empty('Nothing learned yet. The app learns when bank lines are tied to payments.');
+  return rows.map((m, i) => `<div class="card"><p><b>${esc(m.text)}</b></p>${m.bps.map((x) => `<div class="urow"><span><b>${esc(x.bp)}</b><br><span class="muted">${x.n} ${x.n === 1 ? 'tie' : 'ties'} · last ${esc(fmtDate(x.last))}</span></span>
+    <button class="btn alt bad" type="button" data-forget="${i}" data-bp="${esc(x.bp)}" aria-label="Forget ${esc(x.bp)} for this payer">Forget</button></div>`).join('')}</div>`).join('');
+}
+async function memory() {
+  const box = $('py-memlist');
+  box.innerHTML = loading();
+  let r;
+  try { r = await run('adminPayerMemory', {}, false); } catch (e) { box.innerHTML = `<p class="msg err">${esc(e.message)}</p>`; return; }
+  box.innerHTML = memoryHtml(r.rows) + (r.more ? `<p class="muted">And ${r.more} more.</p>` : '');
+  box.querySelectorAll('[data-forget]').forEach((b) => { b.onclick = () => {
+    const m = r.rows[Number(b.dataset.forget)], bp = b.dataset.bp;
+    twoStep(b, () => run('adminPayerForget', { key: m.key, bp }, 'Saving…').then(() => { toast(`Forgotten: ${bp}.`); memory(); }, (e) => toast(e.message, 'err')));
+  }; });
 }
 
 function payerCard(p, i) {

@@ -20,7 +20,8 @@ import * as rules from './rules.js';
 import * as ledger from './ledger.js';
 import * as codes from './codes.js';
 import { asAdmin, log, nextNo } from './adminauth.js';
-import { lineFacts, slipFacts, payerCheck, identity, linkKey, canRecognise, matchPayers, backfillPlan, norm, payerLabel, BANKS, cleanName, payerReview } from './payers.js';
+import { lineFacts, slipFacts, payerCheck, identity, linkKey, canRecognise, matchPayers, backfillPlan, norm, payerLabel, BANKS, cleanName, payerReview,
+  payerText, memoryKey, memoryLearn, memoryUnlearn, memoryForget, memoryMap, MEMORY_KEY } from './payers.js';
 
 /** Who made a suggestion the backfill or the record check made (not a person, never an email that can sign in). */
 /** Marks a suggestion the app's own matching made (kept apart: only actions Claude may use say robot: true, robot.test.mjs). */
@@ -485,3 +486,105 @@ export async function payerUnlearn(sid, by, no, why = '') {
     return n;
   } catch { return 0; }
 }
+
+/* ---------------- 2.59.0 (Bank vs app R3): the payer memory ---------------- */
+// payerMemory/{pm…}: { key, text, bps: { BP-…: { n, first, last, lines } }, forgot } (payers.js has the rules). Full admins only: no
+// browser and no robot can read it (reads.js), and the robot cannot call these. It learns only from approved ties and confirmed
+// payments recorded from a bank line; it never changes a payment, a tie or a member. Its words are never logged.
+const memRef = (sid, key) => db().doc(`societies/${sid}/payerMemory/${key}`);
+
+/** The payer memory, as tiematch.js uses it (payers.memoryMap). Never fails: no memory is an empty map. */
+export async function loadMemory(sid) {
+  try { return memoryMap((await SID_COL(sid, 'payerMemory').limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data())); } catch { return new Map(); }
+}
+
+/**
+ * Learn from approved ties: each { line: { key, desc, d }, bps } (the bank line and the members of the confirmed payments it is now
+ * tied to). Each line counts once per BP number. Never fails the caller (a tie or a confirmation); returns how many were learned.
+ */
+export async function memoryLearnTies(sid, ties) {
+  let n = 0;
+  for (const t of ties || []) {
+    try {
+      const text = payerText(t && t.line && t.line.desc);
+      const bps = [...new Set(((t && t.bps) || []).filter((b) => bpOk(b)))];
+      if (!text || !bps.length || !t.line.key) continue;
+      const ref = memRef(sid, memoryKey(text));
+      n += await db().runTransaction(async (tx) => {
+        let e = (await tx.get(ref)).data() || null, got = 0;
+        for (const bp of bps) { const x = memoryLearn(e, { text, bp, line: t.line.key, day: String(t.line.d || '') }); if (x) { e = x; got += 1; } }
+        if (got) tx.set(ref, { ...e, updatedAt: new Date() });
+        return got;
+      });
+    } catch { /* learning never gets in the way */ }
+  }
+  return n;
+}
+
+/** A tie put back: that line no longer teaches these BP numbers. Never fails the caller. */
+export async function memoryUnlearnTie(sid, line, bps) {
+  try {
+    const text = payerText(line && line.desc);
+    if (!text || !line.key) return 0;
+    const ref = memRef(sid, memoryKey(text));
+    return await db().runTransaction(async (tx) => {
+      const e = memoryUnlearn((await tx.get(ref)).data() || null, line.key, bps || []);
+      if (!e) return 0;
+      tx.set(ref, { ...e, updatedAt: new Date() });
+      return 1;
+    });
+  } catch { return 0; }
+}
+
+/**
+ * A payment was just confirmed by a different admin (adminDecidePayment): the bank lines it was recorded from (one line recorded from
+ * the statement, a split, or a group of lines: payment.lineKeys, 2.59.0) teach the memory its member. Never fails the confirmation.
+ */
+export async function memoryLearnPayment(sid, p) {
+  try {
+    // A buddy's payment teaches nothing: someone who helped once is not the member's payer (as backfillPlan, 2.58.1).
+    if (!p || p.buddy || !bpOk(p.bp) || !/^P-\d{4,6}$/.test(String(p.no || ''))) return 0;
+    const ties = [];
+    const keys = [...new Set((p.lineKeys || []).filter((k) => /^L[0-9a-f]{16}$/.test(String(k))))].slice(0, 8);
+    for (const k of keys) { const l = (await db().doc(`societies/${sid}/bankLines/${k}`).get()).data(); if (l && l.desc) ties.push({ line: { key: k, desc: l.desc, d: l.d }, bps: [p.bp] }); }
+    for (const d of (await SID_COL(sid, 'deposits').where('payNo', '==', p.no).limit(5).get()).docs.map((x) => ({ id: x.id, ...x.data() }))) {
+      if (d.status === 'assigned' && d.desc) ties.push({ line: { key: d.lineKey || d.id, desc: d.desc, d: d.date || '' }, bps: [p.bp] });
+    }
+    return await memoryLearnTies(sid, ties);
+  } catch { return 0; }
+}
+
+/** Full admins: what the memory learned, newest first: [{ key, text, bps: [{ bp, n, first, last }], forgot: n }]. Never for Claude. */
+export const adminPayerMemory = onCall(async (req) => {
+  const { sid } = req.data || {};
+  await asAdmin(req, sid, { full: true });
+  const list = (await SID_COL(sid, 'payerMemory').limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data()).filter((e) => e && e.key && e.text);
+  const lastOf = (r) => r.bps.reduce((t, x) => (x.last > t ? x.last : t), '');
+  const rows = list.map((e) => ({ key: e.key, text: e.text, forgot: Object.keys(e.forgot || {}).length,
+    bps: Object.entries(e.bps || {}).filter(([, x]) => x && x.n > 0).map(([bp, x]) => ({ bp, n: x.n, first: x.first || '', last: x.last || '' })).sort((a, b) => b.n - a.n || (a.bp < b.bp ? -1 : 1)) }))
+    .filter((r) => r.bps.length);
+  rows.sort((a, b) => (lastOf(a) < lastOf(b) ? 1 : lastOf(a) > lastOf(b) ? -1 : 0));
+  return { rows: rows.slice(0, 500), more: Math.max(0, rows.length - 500) };
+});
+
+/**
+ * Full admins: forget a BP number the memory learned wrongly (one full admin: it only makes the matching less sure; it moves no money).
+ * The lines it learned from never teach it again. Logged with the BP number and counts only, never the payer's words. Never for Claude.
+ */
+export const adminPayerForget = onCall(async (req) => {
+  const { sid, key, bp } = req.data || {};
+  const { admin } = await asAdmin(req, sid, { full: true });
+  if (!MEMORY_KEY.test(String(key || ''))) fail('Unknown payer memory.');
+  if (!bpOk(bp)) fail('Choose the BP number to forget.');
+  const ref = memRef(sid, String(key));
+  const n = await db().runTransaction(async (tx) => {
+    const cur = (await tx.get(ref)).data();
+    const e = memoryForget(cur || null, String(bp), admin.name);
+    if (!e) fail('The app does not remember that payer for this member (already forgotten?).');
+    tx.set(ref, { ...e, updatedAt: new Date() });
+    const k = cur.bps[bp].n;
+    log(sid, admin, 'Payer memory forgotten', `The app no longer links one payer to ${bp} (it had learned it from ${k} approved ${k === 1 ? 'tie' : 'ties'}). Ties already made stay`, tx);
+    return k;
+  });
+  return { ok: true, bp: String(bp), was: n };
+});

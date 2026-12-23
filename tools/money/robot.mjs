@@ -111,6 +111,18 @@
 //       2.42.1: lines that together add up exactly to one other money entry already in the ledger (such as M-0004, within 3 days) are
 //       refused with why ("Already in the ledger as M-0004 (R11,000, 4 bank lines)"). Never send them again as something else.
 //
+// Bank vs app (2.56.0; suggestions into its queue since 2.59.0): the statement is saved by an admin in the app (PDF or Capitec CSV).
+//   node tools/money/robot.mjs gap [statement id, e.g. 2026-12-01_2026-12-20]
+//       the gap in numbers only (never a line's words): the headline, each group with its count and amount, and the likely ties
+//       the app found ({ keys, payNos, bps, why }). Use it to see which lines are left before you suggest.
+//   node tools/money/robot.mjs tie-suggest ties.json
+//       suggestions only, for a person to tick in Bank vs app (marked "Suggested by Claude", with your reason) and send as the usual
+//       two-admin tie: [{ "keys": ["L0123456789abcdef"], "payNos": ["P-0101"], "why": "same amount and date as the slip, ref 4471 on both" }]
+//       (or "line": { "d", "in", "fee", "bal" } instead of keys: the key is made as the app makes it; 1 to 4 lines and 1 to 4
+//       payments a tie). why: up to 160 characters, numbers and plain words only; a name or a cellphone number is
+//       refused. Only confirmed payments with no bank line, and lines that are free. Sending one again replaces your earlier one on
+//       that line. You can never tie, ask, approve or put back.
+//
 // Other settings (optional): BP_API (default the live api), BP_SID (default busizwe-phuthuma).
 import fs from 'fs';
 import path from 'path';
@@ -337,6 +349,25 @@ async function suggestUndo(file) {
   if (problems) { console.log(`${problems} not saved.`); process.exitCode = 2; }
 }
 
+async function gap(id) {
+  const r = await call('adminBankGap', id ? { id } : {});
+  const g = r.gap;
+  if (!g) { console.log('No bank statement saved yet: an admin saves it in Money > Bank vs app (PDF or the CSV from Capitec).'); return; }
+  console.log(JSON.stringify({ statement: g.id, head: g.head && g.head.text, groups: g.groups.map((x) => ({ id: x.id, title: x.title, count: x.count, net: x.net, fix: x.fix })),
+    likely: g.ties.filter((t) => t.tier === 'likely').map(({ keys, payNos, bps, why, strong }) => ({ keys, payNos, bps, why, strong })),
+    yourSuggestions: (r.suggest || []).map(({ keys, payNos, why }) => ({ keys, payNos, why })) }, null, 2));
+}
+
+async function tieSuggest(file) {
+  const ties = list(file, 'tie-suggest').map((t) => ({ keys: t.keys || (t.line ? [lineKey({ d: t.line.d, in: t.line.in, out: 0, fee: t.line.fee || 0, bal: t.line.bal })] : []), payNos: t.payNos, why: t.why }));
+  for (let i = 0; i < ties.length; i += 100) {
+    const r = await call('adminTieAsk', { ties: ties.slice(i, i + 100) });
+    console.log(`${r.suggested} suggested: a person ticks them in Bank vs app ("Suggested by Claude") and a different full admin approves.`);
+    for (const x of r.refused || []) console.log(`NOT suggested: ${x.why}`);
+    if ((r.refused || []).length) process.exitCode = 2;
+  }
+}
+
 async function settle(file) {
   if (!file) stop('usage: node tools/money/robot.mjs settle lines.json');
   const lines = JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -351,6 +382,7 @@ async function settle(file) {
 if (!KEY) stop('Set BP_ROBOT_KEY first (the robot key; never put it in a file in the repository).');
 const rest = args.filter((x) => !x.startsWith('--')).slice(3);
 const run = { owed: () => owed(a1), record: () => record(a1), proof: () => proof(a1, a2), seen: () => seen(a1, a2, rest), settle: () => settle(a1),
-  queue: () => (flag('bank') ? bankQueue(a1) : queue(a1)), 'repair-suggest': () => repairSuggest(a1), 'book-out': () => bookOut(a1), suggest: () => suggest(a1), note: () => note(a1), 'suggest-undo': () => suggestUndo(a1) }[cmd];
-if (!run) stop('usage: node tools/money/robot.mjs owed BP-0042 | record entries.json [--dry-run] [--allow-dup] | proof P-0101 picture.png | seen FROM TO P-0101 ... | settle lines.json | queue [--bank] [folder] | suggest suggestions.json | note notes.json | suggest-undo undo.json | repair-suggest rows.json | book-out rows.json [--dry-run]');
+  queue: () => (flag('bank') ? bankQueue(a1) : queue(a1)), 'repair-suggest': () => repairSuggest(a1), 'book-out': () => bookOut(a1), suggest: () => suggest(a1), note: () => note(a1), 'suggest-undo': () => suggestUndo(a1),
+  gap: () => gap(a1), 'tie-suggest': () => tieSuggest(a1) }[cmd];
+if (!run) stop('usage: node tools/money/robot.mjs owed BP-0042 | record entries.json [--dry-run] [--allow-dup] | proof P-0101 picture.png | seen FROM TO P-0101 ... | settle lines.json | queue [--bank] [folder] | suggest suggestions.json | note notes.json | suggest-undo undo.json | repair-suggest rows.json | book-out rows.json [--dry-run] | gap [statement id] | tie-suggest ties.json');
 run().catch((e) => stop(e.message));

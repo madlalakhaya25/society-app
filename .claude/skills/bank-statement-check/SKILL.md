@@ -9,7 +9,10 @@ The statement is the truth about money in. The app is the truth about who it was
 two sides written differently. Read this whole page before starting; the pitfalls are the job. All examples below are invented.
 
 ## 1. Get both sides into files (never into chat)
-1. `pdftotext -layout statement.pdf st.txt` (in the scratchpad). Note the first and last date and the page count.
+1. `pdftotext -layout statement.pdf st.txt` (in the scratchpad). Note the first and last date and the page count. If the owner
+   shares the **CSV file from the Capitec app** instead (2.59.0), read it the way the app does, so the balances are checked:
+   `node -e "import('./web/admin/bankcsv.js').then(m=>{const r=m.parseCsvStatement(require('fs').readFileSync(process.argv[1],'utf8'));if(r.error){console.error(r.error);process.exit(2)}require('fs').writeFileSync(process.argv[2],JSON.stringify(r));console.log(r.lines.length,'lines',r.from,r.to)})" st.csv st.json`
+   (prints only counts; a refusal names the row of the file that does not add up). Admins can upload either file in Bank vs app.
 2. Run each query below with the Supabase tool (project aobqjeejzbsyxapeykwn). The result is too big to show, so the tool saves
    it to a file; turn that into JSON with `python3 -I tools/money/sql_to_json.py <saved file> <out.json>` (prints only a count).
    - payments.json:
@@ -53,6 +56,9 @@ member before; initial + surname when one active member fits; surname alone (mar
 - **Two lines on the same day, same name, same amount** may be a real double payment (credit, or a second claim) or a family
   paying for two members. Ask.
 - **Tiny amounts** (R0.65 and the like) are bank test payments when a member adds the account: ignore.
+- **A cellphone number in the reference** (082 123 4567, 27821234567, +27 82 …) is not a BP number ("0821" is not BP-0821). Since
+  2.59.0 the app compares it with the members' numbers and shows the member as likely. Never write a cellphone number in a
+  reason, a report or the chat.
 
 ## 4. "100% sure": the only lines that may be recorded
 All of these, checked for each line:
@@ -231,6 +237,21 @@ When the nightly check "The ledger matches the last bank statement" is apart, li
    taps Check, sends the OK ones for approval with one reason, and a **different** full admin approves, one who did not suggest
    them (you count as the super admin you work for). Then run the money check again: say how far apart it still is, and why
    (for example a payout marked paid after the statement's last day counts in the next statement).
+
+## 6h. Bank vs app: suggest ties into the admins' queue (robot key only, 2.59.0)
+Bank vs app (Money) already ties the certain lines itself and lists the **likely** ones for two admins. It also finds a member by a
+cellphone number in the reference, by the amount and date read from a slip (within 3 days), and by its **payer memory**: payers it
+learned from ties admins approved (admins only; you never see it; an admin forgets a wrong one). For what is still left:
+1. `node tools/money/robot.mjs gap` shows the groups and the likely ties in numbers only (never a line's words), and your own
+   suggestions still waiting. The statement must be saved in the app first (an admin uploads the PDF or the CSV).
+2. For a line you can tie from your own reading (the statement, the slips, the payments), write ties.json in the scratchpad:
+   `[{ "keys": ["L…"], "payNos": ["P-0101"], "why": "same amount and date as the slip, ref 4471 on both" }]` (or `"line": { "d",
+   "in", "fee", "bal" }` instead of keys; 1–4 lines and 1–4 payments a tie). `why` in numbers and plain words only: never a name or
+   a cellphone number (the server refuses it). Then `node tools/money/robot.mjs tie-suggest ties.json`.
+3. Nothing is tied. Each shows in Bank vs app's "likely" list as "Suggested by Claude" with your reason; an admin ticks it and taps
+   "Tie the ticked ones", and a **different** full admin approves (the usual two-admin tie). You can never tie, ask, approve or put
+   back. Tell the owner: "N tie suggestions are in Money > Bank vs app".
+Suggest only what your 100%-sure rules (step 4 and 6e) support; a guess goes on the "please check" list instead.
 
 ## 7. Telling the owner and the admins
 - Owner: a few short lines. How many recorded (payment numbers), how many to check, how much money that is, and the honest

@@ -232,24 +232,33 @@ const actions = {
       ['2026-12-05', 75, 0, 0, 'PAYMENT RECEIVED S MADEUPNAME'], ['2026-12-06', 150, 0, 0, 'PAYMENT RECEIVED BP0105 MADEUP'], ['2026-12-07', 75, 0, 0, 'IMMEDIATE PAYMENT SOMEONE'],
       ['2026-12-08', 0, 400, 0, 'TRANSFER PRINTING'], ['2026-12-09', 75, 0, 0, 'PAYMENT RECEIVED BP0104'], ['2026-12-10', 150, 0, 0, 'PAYMENT RECEIVED BP0106 BP0107'],
       // 2.58.0 (R2): a line parked with a note, and a line whose payment was undone.
-      ['2026-12-11', 50, 0, 0, 'PAYMENT RECEIVED INVENTED COUSIN'], ['2026-12-13', 65, 0, 0, 'PAYMENT RECEIVED BP0109']];
+      ['2026-12-11', 50, 0, 0, 'PAYMENT RECEIVED INVENTED COUSIN'], ['2026-12-13', 65, 0, 0, 'PAYMENT RECEIVED BP0109'],
+      // 2.59.0 (R3): a member's cellphone number, a payer the app learned, and a line only Claude tied (from the slip).
+      ['2026-12-14', 75, 0, 0, 'PAYMENT RECEIVED 072 555 0188'], ['2026-12-15', 75, 0, 0, 'IMMEDIATE PAYMENT N INVENTEDMOM'], ['2026-12-16', 225, 0, 0, 'CASH DEPOSIT TOWN']];
     const lines = rows.map(([d, i, o, f, desc]) => { bal += Math.round(i * 100) - Math.round(o * 100) - Math.round(f * 100); const l = { d, in: i, out: o, fee: f, bal: bal / 100, desc }; return { ...l, key: lineKey(l) }; });
     lines[9].park = { note: 'Same surname as a member; not sure which one', who: 'A cousin of BP-0102?', asked: 'Admins group', by: 'Admin Two', at: new Date('2026-12-14T08:00:00Z') };
     const pay = (no, bp, amount, paidOn, status = 'confirmed') => ({ no, bp, amount, paidOn, status, method: 'EFT / app' });
     const ps = [pay('P-0501', 'BP-0101', 75, '2026-12-02'), pay('P-0502', 'BP-0103', 75, '2026-12-03'), pay('P-0503', 'BP-0101', 75, '2026-12-04', 'to-check'),
       pay('P-0504', 'BP-0102', 75, '2026-12-06'), pay('P-0505', 'BP-0104', 75, '2026-12-09'), pay('P-0506', 'BP-0108', 150, '2026-12-12'),
-      pay('P-0507', 'BP-0106', 75, '2026-12-10'), pay('P-0508', 'BP-0107', 75, '2026-12-10'), pay('P-0509', 'BP-0109', 65, '2026-12-13', 'undone')];
+      pay('P-0507', 'BP-0106', 75, '2026-12-10'), pay('P-0508', 'BP-0107', 75, '2026-12-10'), pay('P-0509', 'BP-0109', 65, '2026-12-13', 'undone'),
+      pay('P-0510', 'BP-0110', 75, '2026-12-14'), pay('P-0511', 'BP-0111', 75, '2026-12-15'), pay('P-0512', 'BP-0112', 225, '2026-12-11')];
     const ent = (p) => ({ id: `pay-${p.no}`, dir: 'in', kind: 'payment', amount: p.amount, day: p.paidOn, ref: p.no, bp: p.bp });
     const g = bankGap({ statement: { id: '2026-12-01_2026-12-20', from: '2026-12-01', to: '2026-12-20', opening: 35818.82, closing: bal / 100 }, lines,
       entries: ps.filter((p) => p.status !== 'to-check').map(ent).concat([{ id: 'pay-P-0509-undo', dir: 'in', kind: 'payment', amount: -65, day: '2026-12-14', ref: 'P-0509' },
         { id: 'oth-M-0009', dir: 'out', kind: 'other', amount: 200, day: '2026-12-12', ref: 'M-0009' }]),
       others: [{ no: 'M-0009', dir: 'out', amount: 200, day: '2026-12-12', status: 'confirmed' }],
       payments: ps, ties: [{ key: lines[0].key, payNos: ['P-0501'], how: 'app' }, { key: lines[1].key, payNos: ['P-0502'], how: 'admin' }, { key: lines[10].key, payNos: ['P-0509'], how: 'admin' }],
-      people: [{ bp: 'BP-0102', n: 'Sipho', s: 'Madeupname' }] });
+      people: [{ bp: 'BP-0102', n: 'Sipho', s: 'Madeupname' }, { bp: 'BP-0110', n: 'Lindiwe', s: 'Madeup', c: '0725550188' }],
+      memory: new Map([['INVENTEDMOM N', [{ bp: 'BP-0111', n: 3, last: '2026-11-15' }]]]) });
     return { statements: [{ id: '2026-12-01_2026-12-20', from: '2026-12-01', to: '2026-12-20', lines: lines.length }, { id: '2026-11-01_2026-11-30', from: '2026-11-01', to: '2026-11-30', lines: 0 }],
-      gap: forScreen(g, false, new Map(lines.map((l) => [l.key, l]))), suggest: [] };
+      gap: forScreen(g, false, new Map(lines.map((l) => [l.key, l]))),
+      suggest: [{ key: lines[13].key, keys: [lines[13].key], payNos: ['P-0512'], by: 'Claude for Owner', why: 'R225 on the slip and the line, branch 4471 on both, 5 days apart' }] };
   },
   adminTieAsk: { ok: true, waiting: true, no: 'F-0014', asked: 1, refused: [] },
+  // 2.59.0: the payer memory (More > Payers, Learned from bank ties), admins only. Invented.
+  adminPayerMemory: { rows: [{ key: 'pm0123456789abcdef', text: 'INVENTEDMOM N', forgot: 0, bps: [{ bp: 'BP-0111', n: 3, first: '2026-10-02', last: '2026-11-15' }] },
+    { key: 'pmfedcba9876543210', text: 'MADEUP T', forgot: 1, bps: [{ bp: 'BP-0104', n: 1, first: '2026-11-09', last: '2026-11-09' }, { bp: 'BP-0106', n: 2, first: '2026-10-09', last: '2026-12-09' }] }] },
+  adminPayerForget: { ok: true, bp: 'BP-0111', was: 3 },
   adminAutoTie: { ok: true, tied: 1, amount: 7500 },
   adminPopiaStats: { version: '2026-11-20', rulesVersion: '2026-11-27', accepted: 214, rulesAccepted: 220, active: 337, waiting: 0, admins: [{ name: 'Owner', ok: true, when: Date.now() }, { name: 'Helper', ok: false }], missing: [{ bp: 'BP-0104', name: 'Jabu Nkosi', cell: '0721234563', privacy: true, rules: false }, { bp: 'BP-0105', name: 'Thandi Zulu', cell: '0721234564', privacy: false, rules: false }] },
 };

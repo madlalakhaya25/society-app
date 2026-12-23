@@ -8,6 +8,7 @@ import { bankGap, headline, groupLines, GROUPS, FIX_GROUPS } from '../../supabas
 import { cleanStatement, cents, rands } from '../../supabase/functions/api/lib/banklines.js';
 import { lineKey } from '../../supabase/functions/api/lib/reconcile.js';
 import { CHECKS } from '../../supabase/functions/api/lib/nightcheck.js';
+import { memoryLearn, memoryMap } from '../../supabase/functions/api/lib/payers.js';
 
 /** A small seeded random generator, so a failure can be run again. */
 function rng(seed) { let x = seed >>> 0 || 1; return () => { x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0; return x / 4294967296; }; }
@@ -23,7 +24,9 @@ function world(seed) {
   for (let i = 0; i < n; i++) {
     const d = day(2 + Math.floor(r() * 29)), out = r() < 0.25, a = Math.round(amt() * 100), fee = r() < 0.2 ? 500 : 0;
     bal += out ? -a - fee : a - fee;
-    const l = { d, desc: `${out ? 'TRANSFER' : r() < 0.3 ? 'CASH DEPOSIT' : 'PAYMENT RECEIVED'} BP${String(1 + Math.floor(r() * 9)).padStart(4, '0')} INVENTED`, in: out ? 0 : a / 100, out: out ? a / 100 : 0, fee: fee / 100, bal: bal / 100 };
+    // 2.59.0: some references are a member's cellphone number or a payer the memory knows, with no BP number.
+    const k = 1 + Math.floor(r() * 9), who = r() < 0.15 ? `08${k} 000 000${(k - 1) % 2}` : r() < 0.2 ? pick(['T INVENTEDSON', 'N MADEUPMOM', 'Z NOBODY']) : `BP${String(1 + Math.floor(r() * 9)).padStart(4, '0')} INVENTED`;
+    const l = { d, desc: `${out ? 'TRANSFER' : r() < 0.3 ? 'CASH DEPOSIT' : 'PAYMENT RECEIVED'} ${who}`, in: out ? 0 : a / 100, out: out ? a / 100 : 0, fee: fee / 100, bal: bal / 100 };
     l.key = lineKey(l); lines.push(l);
   }
   lines.sort((a, b) => (a.d < b.d ? -1 : 1));
@@ -31,7 +34,9 @@ function world(seed) {
   const m = 5 + Math.floor(r() * 40);
   for (let i = 0; i < m; i++) {
     const no = `P-${String(1000 + i)}`, d = day(Math.floor(r() * 36)), a = amt(), status = pick(['confirmed', 'confirmed', 'confirmed', 'undone', 'to-check']);
-    payments.push({ no, bp: `BP-000${1 + Math.floor(r() * 9)}`, amount: a, paidOn: d, status, method: pick(['EFT', 'Bank deposit', 'Cash to an admin']) });
+    // 2.59.0: some carry what was read from the slip (the phone's or Claude's read).
+    const slip = r() < 0.3 ? { proofRead: { amounts: [a], dates: [day(Math.floor(r() * 36))] } } : r() < 0.2 ? { robotRead: { amount: a, date: day(Math.floor(r() * 36)), confidence: pick(['high', 'low']) } } : {};
+    payments.push({ no, bp: `BP-000${1 + Math.floor(r() * 9)}`, amount: a, paidOn: d, status, method: pick(['EFT', 'Bank deposit', 'Cash to an admin']), ...slip });
     if (status !== 'to-check') entries.push({ id: `pay-${no}`, dir: 'in', kind: 'payment', amount: a, day: d, ref: no });
     if (status === 'undone') entries.push({ id: `pay-${no}-undo`, dir: 'in', kind: 'payment', amount: -a, day: day(Math.floor(r() * 36)), ref: no });
   }
@@ -70,10 +75,15 @@ function world(seed) {
   ties.push({ key: lineKey({ d: day(40), in: 75, out: 0, fee: 0, bal: 1 }), d: day(40), payNos: ['P-1002'] }); // a line in another statement
   const depositKey = new Map(deposits.map((d) => [d.id, d.lineKey]));
   for (const l of lines) delete l.used;
-  return { statement, lines, entries, payments, ties, deposits, depositKey, outLines, requests, others };
+  // 2.59.0: the members' cellphone numbers (two share one) and a payer memory learned from approved ties.
+  const people = Array.from({ length: 9 }, (_, i) => ({ bp: `BP-000${i + 1}`, n: 'Made', s: `Up${i}`, c: `08${i + 1}000000${i % 2 ? 1 : 0}` })).concat([{ bp: 'BP-0009', c: '0810000000' }]);
+  let m1 = memoryLearn(null, { text: 'INVENTEDSON T', bp: `BP-000${1 + Math.floor(r() * 9)}`, line: 'Lold1', day: day(0) });
+  m1 = memoryLearn(m1, { text: 'INVENTEDSON T', bp: `BP-000${1 + Math.floor(r() * 9)}`, line: 'Lold2', day: day(1) }) || m1;
+  const memory = memoryMap([m1, memoryLearn(null, { text: 'MADEUPMOM N', bp: 'BP-0004', line: 'Lold3', day: day(1) })]);
+  return { statement, lines, entries, payments, ties, deposits, depositKey, outLines, requests, others, people, memory };
 }
 
-test('bank change − ledger change = Σ groups, exactly, on 300 random invented statements', () => {
+test('bank change − ledger change = Σ groups, exactly, on 300 random invented statements (2.59.0: with cellphone numbers, slips and the payer memory)', () => {
   for (let seed = 1; seed <= 300; seed++) {
     const w = world(seed);
     const g = bankGap(w);

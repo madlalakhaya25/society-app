@@ -1,4 +1,4 @@
-# Plan: Bank vs app and Fix the money (R1 = 2.56.0 shipped; R2 = 2.58.0; R3 next)
+# Plan: Bank vs app and Fix the money (R1 = 2.56.0 shipped; R2 = 2.58.0 shipped; R3 = 2.59.0)
 
 Owner's words: "tying payments to bank lines one by one... the bank vs app thing is still hard to understand and follow or fix."
 Owner said: build it. Defaults chosen for the open questions (owner may change):
@@ -71,4 +71,5 @@ Risk: a wrong auto-tie could make a payout look banked → strict certain rule, 
 
 ## Later
 R2 (built as 2.58.0): in-place buttons for every group: split one line across members (2 to 8, exact), 2 to 4 lines as one payment (exact; or a two-admin tie to a confirmed payment), restore (super admin, as before), reject/correct money out (new two-admin fix otherCorrect: a new otherFix ledger entry, the first entry stays), use the bank date (super admin, as before), park/unpark an unknown payer (admins-only note), a button for adminBankKeys; undo as a copy refused when the two payments have different bank lines (server and doubles card).
-R3 (next free version after 2.58.0): payer memory learns from approved ties; cellphone/slip-read matching; Capitec CSV upload; robot writes tie-suggest into the queue; update the bank-statement-check skill and money-checker agent.
+R3 (built as 2.59.0): payer memory learns from approved ties (the app's certain ties, approved tieLines, a confirmed payment recorded from a bank line; never a buddy's payment), likely only, certain only together with the payment's own reference; Forget by one full admin, Put back unlearns; cellphone numbers in references (likely; never read as BP numbers) and slip reads (amount and date within 3 days, ticked only when unique); Capitec CSV upload beside the PDF (common headers, the same balance checks, the row named); Claude's tie suggestions with a reason into the likely list (robot.mjs gap, tie-suggest), sent by a person as tieLines; adminTieAsk leaves out a person's own membership. Skill and agent updated.
+Still open: confirm the live Capitec CSV columns with a real download (the owner). None of this changes who approves what.

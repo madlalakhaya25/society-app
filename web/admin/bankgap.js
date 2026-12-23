@@ -7,6 +7,9 @@
 // 2.58.0 (R2): a fix button inside every group, so admins never leave the screen (bankfix.js shows them, bankacts.js wires them): tick
 // lines and record them (one member, split across members, or 2 to 4 lines as one payment), park an unknown payer, restore, reject or
 // correct money out, a paid date to the bank date, and the bank line keys once.
+// 2.59.0 (R3): the statement can also be the CSV file from Capitec (bankcsv.js; checked the same way: every row read, and the balances
+// add up to the cent, or nothing is kept and the row is named). Claude's tie suggestions are in the likely list, marked "Suggested by
+// Claude" with its reason, for a person to tick and send. A likely tie the payer memory made has "Forget" (the app learned it wrongly).
 import { esc } from './format.js';
 import { recordForm } from './record.js';
 import { todoView } from './todo.js';
@@ -18,6 +21,7 @@ import { parseStatement } from './reconcile.js';
 import { icon } from './ui.js';
 import { tickHtml, tickButton, rowFixButtons, rowNote, keysHtml } from './bankfix.js';
 import { wireFixes } from './bankacts.js';
+import { parseCsvStatement, isCsvFile } from './bankcsv.js';
 
 /** Cents as "R1,344.30", always with the cents (the server sends cents, so nothing is rounded twice; as lib/banklines.js rands). */
 export const rc = (c) => { const a = Math.abs(Math.round(Number(c) || 0)); return `R${String(Math.floor(a / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, ',')}.${String(a % 100).padStart(2, '0')}`; };
@@ -43,23 +47,35 @@ const span = (g) => `${day(g.from)} to ${day(g.to)}`;
 export async function bankGapView(id) {
   if (!full()) return todoView();
   view(`<section>${backMoney()}<h1>Bank vs app</h1><div id="bg-out">${loading('Adding up…')}</div>
-    <input id="bg-f" type="file" accept="application/pdf,.pdf" class="sr-only" aria-label="Choose the statement PDF"></section>`);
+    <input id="bg-f" type="file" accept="application/pdf,.pdf" class="sr-only" aria-label="Choose the statement PDF">
+    <input id="bg-c" type="file" accept=".csv,text/csv,text/comma-separated-values" class="sr-only" aria-label="Choose the CSV file from Capitec"></section>`);
   $('bg-f').onchange = () => upload($('bg-f').files[0]);
+  $('bg-c').onchange = () => upload($('bg-c').files[0]);
   let r;
   try { r = await run('adminBankGap', id ? { id } : {}, false); } catch (e) { $('bg-out').innerHTML = `<p class="msg err">${esc(e.message)}</p><button class="btn alt" type="button" id="bg-again">Try again</button>`; $('bg-again').onclick = () => bankGapView(id); return; }
   paint(r, id);
 }
 
-/** Read the statement on this phone and keep every line (refused when the lines do not add up from the opening to the closing balance). */
+/** The red box when a statement is not kept (the reason names the line or row; never its words). */
+const notKept = (msg) => $('bg-out').insertAdjacentHTML('afterbegin', `<div class="card warnbox" role="alert"><h2 class="hic">${icon('warn')}The statement was not kept</h2><p>${esc(msg)}</p></div>`);
+/**
+ * Read the statement on this phone (the PDF, or since 2.59.0 the CSV from Capitec) and keep every line (refused when the lines do not
+ * add up from the opening to the closing balance).
+ */
 async function upload(file) {
   if (!file) return;
   let parsed;
-  try { parsed = parseStatement(await pdfRows(file)); } catch (e) { return toast(e.message, 'err'); }
-  if (!parsed.lines.length) return toast('No transactions were found in that PDF.', 'err');
+  if (isCsvFile(file)) {
+    try { parsed = parseCsvStatement(await file.text()); } catch (e) { return toast(e.message, 'err'); }
+    if (parsed.error) return notKept(parsed.error);
+  } else {
+    try { parsed = parseStatement(await pdfRows(file)); } catch (e) { return toast(e.message, 'err'); }
+    if (!parsed.lines.length) return toast('No transactions were found in that PDF.', 'err');
+  }
   let r;
   try { busy(true, 'Saving the statement…'); r = await run('adminSaveBankLines', { statement: statementOf(parsed) }, false); } catch (e) {
     busy(false);
-    $('bg-out').insertAdjacentHTML('afterbegin', `<div class="card warnbox" role="alert"><h2 class="hic">${icon('warn')}The statement was not kept</h2><p>${esc(e.message)}</p></div>`);
+    notKept(e.message);
     return;
   } finally { busy(false); }
   // Its money-out lines too, for Fix the money, Money out (a line already saved is left as it is).
@@ -81,18 +97,36 @@ function rowHtml(gid, x, i) {
   return `<div class="bgrow" data-bgrow="${gid}:${i}">${tickHtml(gid, x, i)}<p><b>${x.amount < 0 ? '−' : ''}${rc(x.amount)}</b> · ${esc(day(x.d))}${who ? ` · ${who}` : ''}${x.desc ? `<br><span class="muted">${esc(x.desc)}</span>` : ''}<br><span class="muted">${esc(x.why)}</span>${note ? `<br><span class="muted">${esc(note)}</span>` : ''}</p>${btns.length ? `<div class="mcact">${btns.join('')}</div>` : ''}</div>`;
 }
 
-/** The likely ties as a ticked list (weak ones, only the same amount on the same day, are not ticked). Claude's suggestions are added. */
-function likelyHtml(r) {
-  const g = r.gap, rows = new Map(), have = new Set();
+/**
+ * The likely ties as a ticked list (weak ones, only the same amount on the same day, are not ticked). Claude's suggestions are added
+ * (2.59.0: the whole tie, marked "Suggested by Claude" with its reason; when the app found the same tie, Claude's mark is added to it).
+ */
+export function likelyTies(r) {
+  const g = r.gap, rows = new Map(), have = new Map();
   for (const grp of g.groups) for (const x of grp.rows) { x.keys.forEach((k) => rows.set(k, x)); (x.refs || []).forEach((n) => rows.set(n, x)); }
   const ties = g.ties.filter((t) => t.tier === 'likely').map((t) => ({ ...t, by: '' }));
-  ties.forEach((t) => t.keys.forEach((k) => have.add(k)));
-  for (const s of r.suggest || []) if (!have.has(s.key) && rows.has(s.key)) ties.push({ keys: [s.key], payNos: s.payNos, bank: Math.abs(rows.get(s.key).amount), app: 0, why: 'Claude suggests this', strong: true, by: s.by });
+  ties.forEach((t) => t.keys.forEach((k) => have.set(k, t)));
+  for (const s of r.suggest || []) {
+    const keys = s.keys || [s.key];
+    if (!keys.every((k) => rows.has(k))) continue;
+    const same = have.get(keys[0]);
+    if (same && same.keys.join('+') === keys.slice().sort().join('+') && same.payNos.join('+') === s.payNos.slice().sort().join('+')) { same.claude = s.why || 'Claude read the statement'; same.strong = true; continue; }
+    // The app found another payment for this line: both are shown, Claude's unticked, so an admin chooses one.
+    const other = keys.some((k) => have.has(k));
+    ties.push({ keys, payNos: s.payNos, bank: keys.reduce((t, k) => t + Math.abs(rows.get(k).amount), 0), app: 0, why: other ? 'The app found another payment for this line: tick only one' : '',
+      claude: s.why || 'Claude read the statement', strong: !other, by: '' });
+  }
+  return { ties, rows };
+}
+function likelyHtml(r) {
+  const { ties, rows } = likelyTies(r);
   if (!ties.length) return '';
   const line = (k) => { const x = rows.get(k); return x ? `${rc(x.amount)} · ${esc(day(x.d))}${x.desc ? ` · ${esc(x.desc)}` : ''}` : esc(k); };
   r.likely = ties;
-  return `<div class="bgties">${ties.slice(0, 100).map((t, i) => `<label class="bgtie"><input type="checkbox" data-bgtie="${i}"${t.strong ? ' checked' : ''}>
-    <span><b>${t.payNos.map(esc).join(' + ')}</b>${t.bps && t.bps.length ? ` (${t.bps.map(esc).join(', ')})` : ''} ↔ ${t.keys.map(line).join('<br>')}<br><span class="muted">${esc(t.why)}${t.by ? ` · ${esc(t.by)}` : ''}</span></span></label>`).join('')}
+  const why = (t) => [t.why ? esc(t.why) : '', t.claude ? `<b>Suggested by Claude:</b> ${esc(t.claude)}` : ''].filter(Boolean).join('<br>');
+  return `<div class="bgties">${ties.slice(0, 100).map((t, i) => `<div class="bgtiebox"><label class="bgtie"><input type="checkbox" data-bgtie="${i}"${t.strong ? ' checked' : ''}>
+    <span><b>${t.payNos.map(esc).join(' + ')}</b>${t.bps && t.bps.length ? ` (${t.bps.map(esc).join(', ')})` : ''} ↔ ${t.keys.map(line).join('<br>')}<br><span class="muted">${why(t)}</span></span></label>
+    ${t.mem ? `<button class="mini alt" type="button" data-bgforget="${i}" aria-label="Forget that this payer pays for ${esc(t.mem.bp)}">Wrong payer? Forget it</button>` : ''}</div>`).join('')}
     <button class="btn" type="button" id="bg-tieall">Tie the ticked ones</button>
     <p class="muted">A tie is a note that the bank line is this payment's money. No money moves. A different full admin approves them all in one tap, in To do, Needs your approval.</p></div>`;
 }
@@ -116,7 +150,7 @@ function groupHtml(r, x) {
 function paint(r, id) {
   const g = r.gap, box = $('bg-out');
   if (!g) {
-    box.innerHTML = `<div class="card"><p class="bgbig">No bank statement saved yet.</p><p class="muted">Download the statement from Capitec (PDF) and choose it here. It is read on this phone; every line is kept, for admins only.</p><label for="bg-f" class="btn" style="margin-top:8px">Choose the statement PDF</label></div>`;
+    box.innerHTML = `<div class="card"><p class="bgbig">No bank statement saved yet.</p><p class="muted">Download the statement from Capitec (PDF) and choose it here. It is read on this phone; every line is kept, for admins only.</p><label for="bg-f" class="btn" style="margin-top:8px">Choose the statement PDF</label><label for="bg-c" class="btn alt" style="margin-top:8px">Or the CSV file from Capitec</label></div>`;
     return;
   }
   const head = g.head, pct = shareExplained(g);
@@ -127,8 +161,8 @@ function paint(r, id) {
       ${g.apart ? `<div class="bgbar" role="img" aria-label="${esc(head.left)}"><span style="width:${pct}%"></span></div><p class="muted">${esc(head.left)}</p>` : ''}
       <p class="muted">Statement ${esc(span(g))}. Bank is its closing balance. App is the opening balance plus what the app recorded in these dates.</p>
       ${r.statements.length > 1 ? `<label for="bg-st">Statement</label><select id="bg-st">${r.statements.map((s) => `<option value="${esc(s.id)}"${s.id === g.id ? ' selected' : ''}>${esc(`${day(s.from)} to ${day(s.to)}`)}${s.lines ? '' : ' (lines not saved)'}</option>`).join('')}</select>` : ''}
-      <label for="bg-f" class="btn alt" style="margin-top:8px">Upload a newer statement</label></div>
-    <details class="card fold"><summary><h2>How this works</h2></summary><p>The bank and the app should go up by the same amount over a statement. When they do not, the difference is split into groups. Each group says what it is and has one button to fix it.</p><p>"To fix" groups need an admin. "Explained" groups are fine as they are (a date in another statement, a bank fee, a note an admin saved).</p><p>A tie says which payment a bank line is. It never moves money. The app ties a line itself only when the amount, the BP number (or a payer you linked) and the dates agree and nothing else fits. Put back takes a tie off; the app then leaves that line to you.</p></details>
+      <label for="bg-f" class="btn alt" style="margin-top:8px">Upload a newer statement (PDF)</label><label for="bg-c" class="btn alt" style="margin-top:8px">Or its CSV file</label></div>
+    <details class="card fold"><summary><h2>How this works</h2></summary><p>The bank and the app should go up by the same amount over a statement. When they do not, the difference is split into groups. Each group says what it is and has one button to fix it.</p><p>"To fix" groups need an admin. "Explained" groups are fine as they are (a date in another statement, a bank fee, a note an admin saved).</p><p>A tie says which payment a bank line is. It never moves money. The app ties a line itself only when the amount, the BP number (or a payer you linked) and the dates agree and nothing else fits. Put back takes a tie off; the app then leaves that line to you.</p><p>The app also suggests ties from a member's cellphone number in the reference, from what was read on the slip, and from payers it has seen before in ties you approved. These are only "likely": two admins decide. If it learned a payer wrongly, tap "Wrong payer? Forget it".</p><p>Claude can only suggest ties ("Suggested by Claude"). It never ties, approves or confirms anything.</p><p>The statement can be the PDF or the CSV file from the Capitec app. Either way it is kept only when every line adds up to the cent.</p></details>
     ${fix.length ? `<h2 class="sec">To fix <small>${fix.length}</small></h2>${fix.map((x) => groupHtml(r, x)).join('')}` : `<p class="msg ok">Nothing to fix.</p>`}
     ${ok.length ? `<h2 class="sec">Explained <small>${ok.length}</small></h2>${ok.map((x) => groupHtml(r, x)).join('')}` : ''}
     ${superAdmin() ? keysHtml() : ''}`;
@@ -152,6 +186,11 @@ function wire(r, id) {
     b.closest('details').querySelectorAll('.bgrow').forEach((e) => e.remove());
     b.insertAdjacentHTML('beforebegin', x.rows.map((row, i) => rowHtml(x.id, row, i)).join(''));
     b.remove(); wireRows(r, again);
+  }; });
+  box.querySelectorAll('[data-bgforget]').forEach((b) => { b.onclick = async () => {
+    const t = r.likely[Number(b.dataset.bgforget)]; if (!t || !t.mem) return;
+    if (!(await askSure(`Forget that this payer pays for ${t.mem.bp}? The app learned it from ties you approved. It will not suggest it again from those bank lines. Ties already made stay, and no money moves.`, 'Forget it'))) return;
+    run('adminPayerForget', { key: t.mem.key, bp: t.mem.bp }, 'Saving…').then(() => { toast('Forgotten.'); again(); }, (e) => toast(e.message, 'err'));
   }; });
   if ($('bg-tieall')) $('bg-tieall').onclick = async () => {
     const ticked = [...box.querySelectorAll('[data-bgtie]')].filter((c) => c.checked).map((c) => r.likely[Number(c.dataset.bgtie)]).filter(Boolean);

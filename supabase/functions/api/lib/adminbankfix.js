@@ -90,7 +90,7 @@ export const adminBankSplit = onCall(async (req) => {
     if (why) fail(why);
     const t = await takeNos(tx, sid, 'nextPay', 'P-', n, (no) => payRef(sid, no));
     t.save();
-    preps.forEach((x, i) => tx.create(payRef(sid, t.nos[i]), x.row(t.nos[i], '')));
+    preps.forEach((x, i) => tx.create(payRef(sid, t.nos[i]), { ...x.row(t.nos[i], ''), lineKeys: [line.key] })); // 2.59.0: the payer memory learns when it is confirmed
     tx.set(tieRef(sid, line.key), { key: line.key, d: line.d, desc: line.desc, amount: Number(line.in), payNos: t.nos, shares: Object.fromEntries(t.nos.map((no, i) => [no, preps[i].amt])),
       bp: '', how: 'split', note: `Split across ${n} members by ${admin.name}`.slice(0, 160), by: admin.name, byEmail: admin.email, at: new Date() });
     log(sid, admin, 'Split a bank line across members', `Line ${short(line.key)} (${rands(cents(line.in))}): ${t.nos.map((no, i) => `${no} ${preps[i].member.bp} ${rands(cents(preps[i].amt))}`).join(', ')}. Each waits for a different admin to confirm it`, tx);
@@ -137,7 +137,7 @@ export const adminBankGroup = onCall(async (req) => {
     const t = await takeNos(tx, sid, 'nextPay', 'P-', 1, (n) => payRef(sid, n));
     t.save();
     const n = t.nos[0];
-    tx.create(payRef(sid, n), x.row(n, ''));
+    tx.create(payRef(sid, n), { ...x.row(n, ''), lineKeys: c.lines.map((l) => l.key) }); // 2.59.0: the payer memory learns when it is confirmed
     for (const l of c.lines) {
       tx.set(tieRef(sid, l.key), { key: l.key, d: l.d, desc: l.desc, amount: Number(l.in), payNos: [n], bp: x.member.bp, how: 'group', group: c.lines.map((y) => y.key),
         note: `One payment from ${c.lines.length} bank lines, by ${admin.name}`.slice(0, 160), by: admin.name, byEmail: admin.email, at: new Date() });

@@ -16,7 +16,7 @@
 import * as ledger from './ledger.js';
 import * as rules from './rules.js';
 import { cents, rands } from './banklines.js';
-import { tieMatch } from './tiematch.js';
+import { tieMatch, payRow } from './tiematch.js';
 import { payoutsOf, payoutFor, otherFor, inLedger, refundsOf, bookedBy, othersAfterFixes, pinnedOther } from './moneyout.js';
 import { lineRest } from './bankexplain.js';
 import { isCash } from './banked.js';
@@ -72,12 +72,13 @@ function sets() {
  *   outLines:   every saved money-out line (bankOut, with booked), so a group of lines booked as one entry is the same in every statement
  *   members:    with creditLog, for a credit a line proves (bankexplain.lineRest); payers, people: for the matching (tiematch.js)
  *   noAuto:     line keys an admin put back (never certain again)
+ *   memory:     the payer memory (payers.memoryMap, 2.59.0), for the matching only
  * Returns { id, from, to, opening, closing, bank, app, apart (cents: bank − app), bankChange, appChange, groups: [{ id, title, fix,
  * todo, count, amount, net, rows }], toFix (net of the groups with something to do), explained, done (groups with nothing left),
  * tied: { lines, amount }, sum (Σ net: always equal to apart), match (the tiematch answer for the untied lines) }. Amounts in cents.
  */
 export function bankGap({ statement, lines = [], entries = [], payments = [], requests = [], others = [], ties = [], deposits = [], depositKey = new Map(),
-  outLines = [], members = [], payers = [], people = [], noAuto = new Set() } = {}) {
+  outLines = [], members = [], payers = [], people = [], noAuto = new Set(), memory = new Map() } = {}) {
   const s = statement || {}, from = s.from, to = s.to, inP = (d) => !!d && d >= from && d <= to;
   const U = sets(), items = new Map();
   const put = (id, it) => { items.set(id, it); U.add(id); };
@@ -196,12 +197,23 @@ export function bankGap({ statement, lines = [], entries = [], payments = [], re
     }
   }
   const waiting = payments.filter((p) => p && p.status === 'to-check' && !tiedNos.has(p.no)).map(payRow);
-  const match = tieMatch({ lines: loneLines, pays: lonePays, waiting, payers, people });
+  const match = tieMatch({ lines: loneLines, pays: lonePays, waiting, payers, people, memory });
   const inTie = new Map();
   for (const t of match.certain) { const tier = t.keys.some((k) => noAuto.has(k)) ? 'likely' : 'certain'; [...t.keys, ...t.payNos].forEach((x) => inTie.set(x, tier)); }
   for (const t of match.likely) [...t.keys, ...t.payNos].forEach((x) => inTie.set(x, 'likely'));
   const waitOf = new Map(match.waiting.map((w) => [w.key, w]));
-  const knownBp = (l) => { const w = match.who.get(l.key); return w && w.bps.length === 1 ? w.bps[0] : w && !w.bps.length && w.pays.length === 1 ? w.pays[0] : w && w.names.length === 1 ? w.names[0] : ''; };
+  // The one member a line names, and how (2.59.0: also the member's cellphone number, or the payer memory with one member).
+  const knownOf = (l) => {
+    const w = match.who.get(l.key);
+    if (!w) return { bp: '', why: '' };
+    if (w.bps.length === 1) return { bp: w.bps[0], why: `${w.bps[0]} is named in the reference` };
+    if (!w.bps.length && w.pays.length === 1) return { bp: w.pays[0], why: `${w.pays[0]} is known as this payer's member` };
+    if (w.cells.length === 1) return { bp: w.cells[0], why: `The reference is ${w.cells[0]}'s cellphone number` };
+    if (w.mem.length === 1) return { bp: w.mem[0].bp, why: `This payer paid for ${w.mem[0].bp} before (${w.mem[0].n} approved ${w.mem[0].n === 1 ? 'tie' : 'ties'})` };
+    if (w.names.length === 1) return { bp: w.names[0], why: `${w.names[0]}'s name is in the reference` };
+    return { bp: '', why: '' };
+  };
+  const knownBp = (l) => knownOf(l).bp;
 
   const out = new Map(GROUPS.map(([id, title, fix, todo]) => [id, { id, title, fix, todo, count: 0, amount: 0, net: 0, rows: [] }]));
   let tiedLines = 0, tiedAmount = 0;
@@ -244,8 +256,8 @@ export function bankGap({ statement, lines = [], entries = [], payments = [], re
       if (tier) { add(tier, b, net, rowOf(b, tieWhy(match, key))); continue; }
       const w = waitOf.get(key);
       if (w) { add('waiting', b, net, { ...rowOf(b, w.why), refs: w.nos, bp: w.bp }); continue; }
-      const bp = knownBp(main.line);
-      add(bp ? 'unrecorded' : 'unknown', b, net, { ...rowOf(b, bp ? `${bp} is named in the reference or known as the payer` : 'No BP number, and the payer is not known'), bp });
+      const { bp, why: known } = knownOf(main.line);
+      add(bp ? 'unrecorded' : 'unknown', b, net, { ...rowOf(b, bp ? known : 'No BP number, and the payer is not known'), bp });
       continue;
     }
     // App only.
@@ -279,7 +291,6 @@ export function bankGap({ statement, lines = [], entries = [], payments = [], re
     tied: { lines: tiedLines, amount: tiedAmount }, match,
   };
 }
-const payRow = (p) => ({ no: p.no, bp: p.bp, amount: Number(p.amount || 0), paidOn: String(p.paidOn || ''), method: p.method || '', bankRef: p.bankRef || '', proofRef: (p.proofRead || {}).ref || '' });
 function tieWhy(match, x) {
   const t = [...match.certain, ...match.likely].find((y) => y.keys.includes(x) || y.payNos.includes(x));
   return t ? `${t.payNos.join(' and ')} ↔ ${t.keys.length} bank ${t.keys.length === 1 ? 'line' : 'lines'}: ${t.why}` : '';

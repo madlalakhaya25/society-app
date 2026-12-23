@@ -35,6 +35,7 @@ import { lineRest, probableLine } from './bankexplain.js';
 import { caseIndex, caseOf } from './moneycases.js';
 import { familyMoney, paidSoFar } from './parts.js';
 import { bankGap, groupLines, headline } from './bankgap.js';
+import { memoryMap } from './payers.js';
 import { depositKeys, depositIds, rands } from './banklines.js';
 import { rand } from './fmt.js'; // amounts as on every page ("R1,500", "R75.50")
 
@@ -49,7 +50,9 @@ export function statementGap(d, s) {
   const ids = d.depositIds instanceof Map ? d.depositIds : new Map();
   return bankGap({ statement: { id: rec.id, from: s.from, to: s.to, opening: s.opening, closing: s.closing }, lines, entries: d.ledger || [], payments: d.payments || [],
     requests: d.requests || [], others: d.others || [], ties: d.statementLines || [], deposits: d.deposits || [], depositKey: depositKeys(d.deposits || [], d.bankLines, ids),
-    outLines: d.bankOut || [], members: d.members || [], payers: d.payers || [], noAuto: new Set(d.bankLines.filter((l) => l.noAuto).map((l) => l.key)) });
+    outLines: d.bankOut || [], members: d.members || [], payers: d.payers || [], noAuto: new Set(d.bankLines.filter((l) => l.noAuto).map((l) => l.key)),
+    // 2.59.0: the members (names, cellphone numbers) and the payer memory for the matching, as the screen has them (adminbankgap.js).
+    people: (d.members || []).filter((m) => m && m.bp).map((m) => ({ bp: m.bp, n: m.name || '', s: m.surname || '', c: m.cell || '' })), memory: memoryMap(d.payerMemory || []) });
 }
 
 const c2 = ledger.cents;
@@ -376,6 +379,7 @@ async function loadAll(sid) {
     bankLines: () => all('bankLines', 'key'),
     bankStatements: () => all('bankStatements', 'id'),
     payers: () => all('payers', 'id'),
+    payerMemory: () => all('payerMemory', 'key'), // 2.59.0 (payers.js memoryMap)
   };
   await Promise.all(Object.entries(jobs).map(async ([k, f]) => {
     try { data[k] = await f(); } catch (e) { missing.push(k); console.error('moneyCheck read', sid, k, e && e.message); }
