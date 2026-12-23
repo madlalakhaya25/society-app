@@ -60,7 +60,7 @@ async function claimWarnings(sid, r, person, review) {
     const same = (await db().collection(`societies/${sid}/requests`).where('certHash', '==', r.certHash).limit(20).get()).docs.map((d) => d.data()).filter((x) => x.no !== r.no);
     for (const x of same) w.push(`Same certificate file as ${x.no} (${x.bp}, ${x.person})`);
   }
-  if (person.id !== 'main') { const t = addedShortlyBefore(person.addedAt, r.dateOfDeath); if (t) w.push(t); }
+  if (person.id !== 'main' || person.tookOver) { const t = addedShortlyBefore(person.addedAt, r.dateOfDeath); if (t) w.push(t); }
   const t2 = renamedShortlyBefore(person, r.dateOfDeath); if (t2) w.push(t2);
   const all = (await db().collection(`societies/${sid}/members`).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data());
   w.push(...listedElsewhere(person.name, r.bp, all));

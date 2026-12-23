@@ -866,4 +866,6 @@ export default {
   "Shweshwe navy": "Shweshwe e tala",
   "Shweshwe gold": "Shweshwe ya gauta",
   "Night sky": "Legodimo la bosigo",
+  // The next of kin takes over when the main member died. DRAFT for first-language review.
+  "The main member on this membership has changed. Please open the page again.": "Leloko le legolo la boleloko jono le fetogile. Tsweetswee bula tsebe gape.",
 };

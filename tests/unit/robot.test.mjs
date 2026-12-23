@@ -73,6 +73,7 @@ test('a wrong or missing key is refused by the api', async () => {
 });
 
 const FORBIDDEN = [
+  'adminKin', // who signs in after the main member died
   // money decisions: never confirm or reject anything, never payouts
   'adminDecidePayment', 'adminCreditDecide', 'adminOtherDecide', 'adminPayoutPrepare', 'adminPayoutWithdraw', 'adminPayoutApprove', 'adminPayoutPaid', 'adminPayoutProof',
   // paying a family in parts (2.20.0): never records a phone call, finishes, stops payments or types a bank letter's details

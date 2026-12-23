@@ -77,11 +77,12 @@ export function countedDay(p) {
 
 /**
  * The main member as an entry for the waiting period (mainEntry(member).addedAt: the later of joining and coming back after leaving),
- * so the same supportedFrom, waitFor and waitStop work for them. rejoined: the date is when they came back.
+ * so the same supportedFrom, waitFor and waitStop work for them. rejoined: the date is when they came back. kin: they took over from a
+ * main member who died (mainSince, the server's kin.js), so it is the date they were put on the family list, never the late member's.
  */
 export function mainEntry(member) {
-  const m = member || {}, joined = msOf(m.joinedAt), back = msOf(m.rejoinedAt);
-  return { id: 'main', name: `${m.name || ''} ${m.surname || ''}`.trim(), role: 'Main member', relationship: '', addedAt: Math.max(joined, back) || null, ...(back > joined ? { rejoined: true } : {}) };
+  const m = member || {}, kin = msOf(m.mainSince), joined = kin || msOf(m.joinedAt), back = msOf(m.rejoinedAt);
+  return { id: 'main', name: `${m.name || ''} ${m.surname || ''}`.trim(), role: 'Main member', relationship: '', addedAt: Math.max(joined, back) || null, ...(back > joined ? { rejoined: true } : kin ? { kin: true } : {}) };
 }
 
 /**
@@ -140,6 +141,11 @@ export function waitStop(p, dod, waitFrom) {
 
 /* ---------------- the limit of 2 new people in 12 months ---------------- */
 
+/**
+ * Everybody who is or was on the member's list: listed, removed, and a next of kin who took over as the main member (pastMain, the
+ * server's kin.js: taking over gives no place back, and an empty list after it is not a first list).
+ */
+const everListed = (member) => { const m = member || {}; return [...(m.family || []), ...(m.removed || []), ...(m.pastMain || []).map((x) => x && x.kin).filter(Boolean)]; };
 /** A person who left the list because they were listed twice (2.19.0 merge): not a new person. */
 const MERGED = /^Merged a person listed twice/;
 /** A baby moved to a parent's list (p.moved, or the reason the move gives): the place is given back. */
@@ -152,7 +158,7 @@ export const FIRST_DAYS = 7;
  * way as one who joins later.
  */
 export function firstListEnd(member) {
-  const days = [...((member && member.family) || []), ...((member && member.removed) || [])].map((p) => dayOf(p && p.addedAt)).filter(Boolean).sort();
+  const days = everListed(member).map((p) => dayOf(p && p.addedAt)).filter(Boolean).sort();
   return days.length ? addDays(days[0], FIRST_DAYS) : '';
 }
 /**
@@ -173,15 +179,15 @@ export function countsAsNew(p, waitFrom, firstEnd = '') {
 export function newThisYear(member, waitFrom, now = Date.now(), waiting = []) {
   if (!isDay(waitFrom)) return 0;
   const since = addDays(today(now), -YEAR_DAYS), end = firstListEnd(member);
-  const listed = [...((member && member.family) || []), ...((member && member.removed) || [])].filter((p) => p && countsAsNew(p, waitFrom, end) && dayOf(p.addedAt) > since);
+  const listed = everListed(member).filter((p) => p && countsAsNew(p, waitFrom, end) && dayOf(p.addedAt) > since);
   return listed.length + (waiting || []).filter((a) => a && ['add', 'replace'].includes(a.kind) && a.status !== 'rejected' && pendingCounts(a, waitFrom, now, end)).length;
 }
 /** Would this addition, waiting for approval, count as a new person if it were approved today? firstEnd: firstListEnd(member). */
 export function pendingCounts(a, waitFrom, now = Date.now(), firstEnd = '') {
   return countsAsNew({ ...(a.person || {}), addedAt: now, firstList: !!a.firstList }, waitFrom, firstEnd);
 }
-/** The member's first family list: nobody was ever on it (none listed, none removed). Not counted in the limit. */
-export const firstListOf = (member) => !((member && member.family) || []).length && !((member && member.removed) || []).length;
+/** The member's first family list: nobody was ever on it (none listed, none removed, nobody took over). Not counted in the limit. */
+export const firstListOf = (member) => !everListed(member).length;
 /**
  * Are family lists locked (society.familyLockAt, 0 when not set)? 2.55.5 (the owner, 23 December 2026): once they are, a member
  * fills in their own first list (firstListOf), once; after that only an admin adds or changes people.
@@ -211,7 +217,7 @@ export function alsoListedSince(p, bp, members, notSame = [], skip = '') {
   let since = '';
   for (const m of members || []) {
     if (!m || m.bp === bp || m.status === 'left') continue;
-    const people = [{ id: 'main', name: `${m.name || ''} ${m.surname || ''}`, addedAt: m.joinedAt }].concat((m.family || []).filter((x) => x && !x.deceasedAt));
+    const people = [{ id: 'main', name: `${m.name || ''} ${m.surname || ''}`, addedAt: m.mainSince || m.joinedAt }].concat((m.family || []).filter((x) => x && !x.deceasedAt));
     for (const x of people) {
       if (`${m.bp}:${x.id}` === skip || !sameListed(p, x)) continue;
       if (no.has([`${bp}:${p.id}`, `${m.bp}:${x.id}`].sort().join('~'))) continue;

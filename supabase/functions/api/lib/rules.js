@@ -822,7 +822,7 @@ function feeBlock(society, member) {
 
 /** The main member, shaped like a family-list person, for reporting the main member's own death. */
 function mainAsPerson(member) {
-  return { id: 'main', name: `${member.name} ${member.surname}`.trim(), role: 'Main member', relationship: '', requestNo: member.mainRequestNo || '', addedAt: member.joinedAt || null };
+  return { id: 'main', name: `${member.name} ${member.surname}`.trim(), role: 'Main member', relationship: '', requestNo: member.mainRequestNo || '', addedAt: member.mainSince || member.joinedAt || null, ...(member.mainSince ? { tookOver: true } : {}) };
 }
 
 /** A yyyy-mm-dd date that is not in the future and not before the given year. */
@@ -854,7 +854,7 @@ function waitReview(person, dod, society, ok, no, warn = []) {
   const start = waiting.waitOn(society);
   if (!start) return;
   const w = waiting.waitFor(person, start), stop = waiting.waitStop(person, dod, start);
-  const main = person.id === 'main', added = main ? (person.rejoined ? 'came back on' : 'joined on') : 'added on';
+  const main = person.id === 'main', added = main && !person.kin ? (person.rejoined ? 'came back on' : 'joined on') : 'added on'; // kin: took over, their own date on the list
   // 2.21.1: the wait counts from the day the member asked, once a super admin verified it (waiting.countedDay).
   const asked = w.asked ? `asked on ${w.counted} (verified by super admin), ` : '';
   // The same person on another member's list (the owner, 13 December): this listing waits from its own date; the other is unchanged.
@@ -899,7 +899,10 @@ function requestReview({ member, person, dod, claimant = '', claimantCell, socie
   if (back && dodT < back + 91 * DAY) warn.push(`Member came back after leaving on ${day(back)}, less than 3 months before the death`);
   else if (back) ok.push(`Member came back after leaving on ${day(back)}`);
   if (person.role === 'Main member') {
-    ok.push('The main member themself');
+    ok.push(member.mainSince ? 'The main member themself (was next of kin, took over)' : 'The main member themself');
+    // Took over from a main member who died: their own day on the list counts, as before.
+    const since = member.mainSince ? listedOn(member.mainSince) : '';
+    if (since && String(dod) <= since) no(`Date of death is on or before the day this person was listed (${since})`);
     // 2.21.0 (the owner, 13 December): a main member who joined, or came back, on or after the start date waits 30 days too.
     waitReview(waiting.mainEntry(member), dod, society, ok, no);
   }
