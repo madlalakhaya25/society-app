@@ -11,6 +11,7 @@ import { syncFlags } from './adminflags.js';
 import { maybeApplyHolds } from './adminmembers.js';
 import { nightMoneyCheck } from './nightcheck.js';
 import { settleBoosts } from './boost.js';
+import { earlyNightly } from './early.js';
 
 const dayKey = (now) => new Date(now + 2 * 3600e3).toISOString().slice(0, 10); // South African date
 
@@ -55,6 +56,8 @@ async function nightlyExtras(sid, society, now) {
   // 2.55.0: help to finish (boost.js): give back to the helpers what late members paid, and close what is over (before the money
   // check, so it sees tonight's credit).
   try { await settleBoosts(sid, now); } catch (e) { console.error('daily: help to finish', sid, e && e.message); }
+  // 2.55.8: early help that is due goes back to money paid ahead (early.js), after help to finish has used what it could.
+  try { await earlyNightly(sid, now); } catch (e) { console.error('daily: early help', sid, e && e.message); }
   try { await nightMoneyCheck(sid, now); } catch (e) { console.error('daily: money check', sid, e && e.message); }
   // 2.26.0: the robot works out the fraud flags every night too, so a new one is counted on the day it appears ("This week").
   try { await syncFlags(sid, now); } catch (e) { console.error('daily: flags', sid, e && e.message); }

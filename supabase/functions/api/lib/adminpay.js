@@ -14,6 +14,7 @@ import { slipBeforeCall, accountNote, nearCopies } from './checks.js';
 import { stopContext, heldNote } from './confirmgate.js';
 import { payerNote, payerLearn, payerUnlearn } from './adminpayers.js';
 import { giftContext, giftRead, giveFromPayment } from './boost.js';
+import { keepInTx } from './earlyrules.js';
 
 /* ---------------- payments ---------------- */
 
@@ -91,8 +92,11 @@ export const adminDecidePayment = onCall(async (req) => {
       // 2.55.0: what the member chose to give for help to finish is planned apart (saveSlip); it becomes credit first, like money paid
       // ahead (so the ledger and every credit check see it), and the gift takes it below.
       const helpWant = p.boost && Number((p.plan || {}).boost) > 0 ? Math.min(Number(p.plan.boost), Number(p.amount)) : 0;
-      const a = rules.allocate({ amount: Math.round((Number(p.amount) - helpWant) * 100) / 100, items: p.items, regFee: society.regFee, levy: society.levy, callAmounts, part: member.part || {}, paid: already });
-      if (helpWant > 0) { a.credit = ledger.cents(a.credit + helpWant); a.parts.ahead = ledger.cents(a.parts.ahead + helpWant); }
+      // 2.55.8: part of it two admins marked as early help for Help to finish while it waited (early.js): kept apart the same way, so it
+      // never pays a contribution; it becomes money paid ahead first and is then kept (earlyrules.keepInTx).
+      const earlyWant = p.early && Number(p.early.amount) > 0 ? ledger.cents(Math.min(Number(p.early.amount), Math.max(0, Number(p.amount) - helpWant))) : 0;
+      const a = rules.allocate({ amount: Math.round((Number(p.amount) - helpWant - earlyWant) * 100) / 100, items: p.items, regFee: society.regFee, levy: society.levy, callAmounts, part: member.part || {}, paid: already });
+      if (helpWant + earlyWant > 0) { a.credit = ledger.cents(a.credit + helpWant + earlyWant); a.parts.ahead = ledger.cents(a.parts.ahead + helpWant + earlyWant); }
       // 2.22.4: what earlier part payments had put towards the contributions this payment finishes, so an undo takes back only
       // this payment's own share and the earlier money still counts (rules.partBefore).
       const partBefore = Object.fromEntries(a.paid.filter((it) => Number((member.part || {})[it]) > 0).map((it) => [it, Number(member.part[it])]));
@@ -121,6 +125,11 @@ export const adminDecidePayment = onCall(async (req) => {
         const gave = giveFromPayment(tx, sid, helpCtx, help, { member, p, by: admin.name, at: new Date() });
         applied.boost = gave;
         if (gave < helpWant) log(sid, admin, 'Help to finish: kept as credit', `${p.no} ${bp}: R${ledger.cents(helpWant - gave)} of R${helpWant} stays money paid ahead (${p.boost} was closed or needed less)`, tx);
+      }
+      // 2.55.8: early help is kept before credit pays anything (earlyrules.js): it leaves money paid ahead with its own line.
+      if (earlyWant > 0) {
+        applied.early = keepInTx(member, { ...p.early, pay: p.no, amount: earlyWant }, new Date());
+        log(sid, admin, 'Early help kept for Help to finish', `${p.no} ${bp}: R${applied.early} (marked by ${p.early.by || 'an admin'}${p.early.approvedBy ? `, approved by ${p.early.approvedBy}` : ''})`, tx);
       }
       // Money paid ahead pays any contribution that is already open (oldest first), as if it had been there when it opened. 2.30.0:
       // also when this payment paid only the rest of a contribution that the member's credit was less than (rules.creditTowards):

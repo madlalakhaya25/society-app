@@ -37,7 +37,9 @@ export const ROBOT_ACTIONS = new Set(['adminRecordFromStatement', 'adminPaymentP
   'adminBankRepairSuggest', 'adminRobotBankQueue',
   // 2.41.0: save the money-out lines of a saved statement (a note of what the bank shows) and suggest bookings of money out (a cost,
   // bank charges, a bank fee on a payout); a super admin checks them and a different full admin approves. Never check, drop or approve.
-  'adminSaveOutLines', 'adminBookOutSuggest']);
+  'adminSaveOutLines', 'adminBookOutSuggest',
+  // 2.55.8: read the payments that look like early help for Help to finish (R40 since 21 December). Never mark, give back or approve.
+  'adminEarlySuggest']);
 export const robotMay = (fn) => fn === 'read' || ROBOT_ACTIONS.has(fn);
 /** At most this many robot calls an hour for one society, so a runaway script stops. */
 export const ROBOT_PER_HOUR = 300;

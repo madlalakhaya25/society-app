@@ -110,3 +110,25 @@ test('2.55.2: any amount short of R15,000 can start (R150 here); exactly R15,000
   assert.strictEqual((await C.call('adminBoost', { sid: SID, op: 'start', no: 'C-0003' })).ok, true);
   assert.match(await errOf(C.call('adminBoost', { sid: SID, op: 'start', no: 'C-0004' })), /R15000 was collected: nothing is missing/);
 });
+
+test('2.55.8 early help: a super admin marks R40 a member paid early, a different admin approves; the member can make it money paid ahead again', async () => {
+  const at = ago(1);
+  await seed({
+    [`${S}/payments/P-9050`]: { no: 'P-9050', bp: 'BP-0003', amount: 40, status: 'confirmed', paidOn: at.toISOString().slice(0, 10), items: [], applied: { paid: [], credit: 40, roundup: 0, parts: { ahead: 40 } }, receivedAt: at, decidedAt: at },
+    [`${S}/members/BP-0003`]: { credit: 90, creditLog: [{ amount: 50, reason: 'Paid R50 in advance (made up)', by: 'Admin C', at: ago(3) }, { amount: 40, reason: 'Paid R40 in advance (more than due on P-9050)', ref: 'P-9050', by: 'Admin C', at }] },
+  }, true);
+  const ask = { sid: SID, op: 'ask', no: 'P-9050', amount: 40, fams: 'L-0004', why: 'The member said it is for the families' };
+  assert.match(await errOf(C.call('adminEarly', ask)), /Only a super admin/);
+  assert.match(await errOf(M4.call('adminEarly', ask)), /./, 'members cannot');
+  const asked = await A.call('adminEarly', ask);
+  assert.ok(asked.waiting);
+  assert.strictEqual((await readDoc(`${S}/members/BP-0003`)).credit, 90, 'nothing before a second admin approves');
+  assert.match(await errOf(A.call('adminFixDecide', { sid: SID, no: asked.no, decision: 'confirmed' })), /You asked for this yourself/);
+  await C.call('adminFixDecide', { sid: SID, no: asked.no, decision: 'confirmed' });
+  const m = await readDoc(`${S}/members/BP-0003`);
+  assert.deepStrictEqual([m.credit, m.early.left, m.early.marks[0].fams], [50, 40, ['L-0004']]);
+  assert.deepStrictEqual((await C.call('adminEarly', { sid: SID, op: 'see' })).totals.kept, 40, 'full admins see counts');
+  await M4.call('memberBoost', { op: 'unkeep' });
+  const after = await readDoc(`${S}/members/BP-0003`);
+  assert.deepStrictEqual([after.credit, after.early.left, after.creditLog.at(-1).reason], [90, 0, 'Early help back to money paid ahead (P-9050)']);
+});

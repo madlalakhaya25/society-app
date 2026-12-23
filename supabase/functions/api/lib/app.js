@@ -39,6 +39,7 @@ const ACTIONS = {
   adminPot: admin.adminPot, // 2.54.0 (pot.js)
   adminBoost: admin.adminBoost, // 2.55.0, help to finish (boost.js)
   memberBoost: admin.memberBoost, // 2.55.0: members see and give (boost.js)
+  adminEarly: admin.adminEarly, adminEarlySuggest: admin.adminEarlySuggest, // 2.55.8, early help for Help to finish (early.js)
   memberBuddy: buddy.memberBuddy, buddyInfo: buddy.buddyInfo, buddyPay: buddy.buddyPay, // 2.52.0 (buddy.js)
   acceptPopia: member.acceptPopia, submitPayment: member.submitPayment, submitRequest: member.submitRequest,
   requestStatus: member.requestStatus, memberRequests: member.memberRequests, memberBankLetter: member.memberBankLetter, findMyNumber: member.findMyNumber, memberSetId: member.memberSetId,

@@ -8,6 +8,7 @@ import * as rules from './rules.js';
 import { onCall, fail, db, HttpsError } from './core.js';
 import { asAdmin, log, withMember } from './adminauth.js';
 import { accountEnd } from './checks.js';
+import { releaseInTx } from './earlyrules.js';
 
 const clean = (v, n) => String(v || '').replace(/\s+/g, ' ').trim().slice(0, n);
 
@@ -18,6 +19,9 @@ export const adminRefundPrepare = onCall(async (req) => {
   if (acc.length < 6) fail('Type the name, bank and account number the money goes to.');
   await withMember(sid, String(bp || ''), async (m, tx) => {
     if (m.status !== 'left') fail('Only credit of a member who left is given back.');
+    // 2.55.8: early help kept for Help to finish is the member's money too: it comes back to money paid ahead first (earlyrules.js).
+    const early = releaseInTx(m, { kind: 'left', at: new Date(), by: admin.name });
+    if (early > 0) log(sid, admin, 'Early help back to money paid ahead', `${m.bp}: R${early} (left the society)`, tx);
     const amount = Math.round(Number(m.credit || 0) * 100) / 100;
     if (!(amount > 0)) fail('This member has no credit to give back.');
     m.refund = { amount, account: acc, preparedBy: admin.name, preparedByEmail: admin.email, at: new Date() };

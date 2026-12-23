@@ -2,6 +2,24 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.55.8] - 2026-12-23
+
+**Early help: money members paid for Help to finish before it was switched on** (the owner, 23 December 2026). Some members paid an extra R40 after the vote, meant for the families whose contribution came in short. A super admin can now mark that money as early help, and it is used for those families when Help to finish starts.
+
+### Added
+- **Mark a payment as early help** (More, Society settings, Early help; super admins). Choose the payment, the amount (R40 by default, at most R50 and never more than the payment), the families it is for (empty: any family) and why. Check shows what would change and saves nothing; Send for approval, and a different full admin approves it in To do. Two admins, as for every other move of a member's money paid ahead (2.34.0, 2.55.1). A payment still waiting for a check can be marked too: the amount is kept when it is confirmed.
+- **The money is kept apart.** Marked money leaves money paid ahead with its own line in the credit history, so it never pays a contribution by itself (2.55.1 pays what is owed from money paid ahead). The member sees "R40 kept for Help to finish" on Home and in their credit history; full admins see it on the member's page, in the Money ledger and on Money paid ahead.
+- **It is used when Help to finish starts.** For each family it is for, the member's ask is paid from it at once, oldest mark first, with the usual gift line "Help to finish L-… (C-…)". The same limits apply: never more than the family still needs, R50 asked in 30 days, R15,000 at most, never the family's own member. A member on hold gives from it too (giving changes no hold). A full admin can also tap "Use early help money now" on the family's Help to finish card, and it is tried again every night.
+- **What is not needed goes back to money paid ahead by itself**, and the member is told on Home for 30 days: once every family it was for had its help (or cannot get it), or 30 days after Help to finish was switched on; never while a family it can help is still asking, and never while Help to finish is off. A member who leaves gets it back before the refund is worked out.
+- **The member can choose:** "Use it for my own payments instead" makes it money paid ahead again at once. Two admins can give it back too (Give back); a mark nothing was used from is simply removed.
+- **Payments that look like early help** (R40, or a contribution and R40, since 21 December) are listed for the super admin as a suggestion only. Claude may read this list (adminEarlySuggest) but never marks or approves.
+- A nightly check, "Early help adds up": what is kept matches the marks and the credit history.
+
+### Changed
+- Undoing a payment whose early help is still kept asks to give it back first; one whose early help already went to a family is undone by hand (as for gifts, 2.55.1).
+- The thank-you message after a confirmed payment says how much is kept for Help to finish.
+- Admins see only totals of early help and each member's own page; there is never a list of who gave.
+
 ## [2.55.7] - 2026-12-23
 
 **Common reasons to choose from** (the owner, 23 December 2026). Where an admin has to say why, a short list opens with the reasons that come up most, and "Other: type it" for anything else.

@@ -41,13 +41,24 @@ Last updated: **23 Dec 2026**, main at **2.55.7**.
 - **A clearer member video for Help to finish** (`m-boost` in Help and the share copy `s-boost`), branch
   `claude/new-session-e46pc7`, planned as the next patch. The old video's sample member owed nothing, so it never
   showed paying what you owe plus the help, the BP reference and sending the slip in the app.
-- **Early help: mark the R40s paid before Help to finish existed** (branch `claude/boost-early-...`). Some members
-  paid an extra R40 on 21–22 Dec meaning it as help for L-0003 and L-0004. A super admin marks such an amount as early
-  help (a second admin approves); it is kept apart so automatic credit doesn't spend it on contributions; when help
-  starts for a family, each marked member's ask is paid from it; what's left goes back to money paid ahead.
-  Owner decision pending: by default the marked money stays kept for help even if the member owes a contribution.
-  **Until it is live, admins should not confirm those R40 payments for members who owe something**, because since
-  2.55.1 confirmed money paid ahead pays what is owed automatically.
+- **Early help: mark the R40s paid before Help to finish existed** (2.55.8, branch `claude/boost-early-...`, PR #PRNO,
+  waiting for CI and the owner). Some members paid an extra R40 on 21–22 Dec meaning it as help for L-0003 and L-0004.
+  Built (`earlyrules.js`, `early.js`, `boost.js applyEarly`): a super admin marks part of a payment (R40 by default, at
+  most R50 and the payment) in More > Society settings > Early help: Check, then Send for approval; a different full
+  admin approves in To do (fix kinds `earlyHelp`, `earlyBack`: two admins, as for all money paid ahead since 2.55.1).
+  The money leaves `credit` with its own line, so automatic credit never spends it. When help starts for a family each
+  marked member's ask is paid from it (same limits; family's own member never; a member on hold may give, no hold
+  change); a full admin can also tap "Use early help money now"; the nightly run tries again. What is left goes back to
+  money paid ahead once every family it was for had its help, or 30 days after Help to finish was switched on, or when
+  the member taps "Use it for my own payments instead", or two admins give it back; never while Help to finish is off.
+  The member is told on Home. Suggestions (R40, or a contribution and R40, since 21 Dec) are listed; Claude may read
+  them but never marks or approves. Nightly check "Early help adds up". Default chosen: the marked money stays kept for
+  help even when the member owes a contribution (the member can change that). Member text translations are drafts:
+  a first-language check is still wanted.
+  **Until 2.55.8 is live, admins should not confirm those R40 payments for members who owe something**, because since
+  2.55.1 confirmed money paid ahead pays what is owed automatically. After it is live, a payment still waiting for a
+  check can be marked first: it is kept when it is confirmed.
+  If the video patch above merges first, take the next version number when rebasing.
 - **Member WhatsApp pictures** (4, house style, fact-checked against 2.55.7) are in `tools/posts/out/help-to-finish-*.png`
   (not in git). Post them only after Help to finish is switched on and started for L-0003/L-0004.
 - The members' announcement and the admins' steps for Help to finish were drafted and fact-checked against 2.55.3;
@@ -56,7 +67,11 @@ Last updated: **23 Dec 2026**, main at **2.55.7**.
 ## 3. Rollout plan for Help to finish (agreed with the owner)
 1. Ship the two items in section 2.
 2. A super admin switches it on and records: "Members voted yes on 21 Dec 2026 by WhatsApp voice notes and messages."
-3. Super admin marks the early R40s (once that feature is live), a second admin approves.
+3. Early R40s (2.55.8): do this **before** step 4, so the asks are paid from them when help starts. Super admin:
+   More > Society settings > Early help. For each payment under "Payments that look like early help" (check what the
+   member said first): tap Mark, keep R40, families "L-0003, L-0004", choose why, Check, Send for approval. A different
+   full admin approves each in To do > Needs your approval. Payments not in the list: type the P number. A payment
+   still waiting for a check can be marked first; confirm it as usual afterwards. A wrong mark: Give back (two admins).
 4. A full admin taps Check, then Start, on L-0003 and L-0004 (before the R500 held back is paid).
 5. Post the pictures, the announcement and the video; send the admins their steps (`a-boost` video).
 6. Measure for 3 months after each death: how many helped, days to R15,000, how much was given back, whether on-time

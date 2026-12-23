@@ -797,4 +797,16 @@ export default {
   "A payment is saved on this phone. Sign in to send it.": "Kunenkokhelo egcinwe kule foni. Ngena ukuze uyithumele.",
   "{n} payments are saved on this phone and will be sent when you are back online.": "Izinkokhelo ezingu-{n} zigcinwe kule foni futhi zizothunyelwa uma usuxhumekile futhi.",
   "Your saved payments were sent: {no}.": "Izinkokhelo zakho ebezigciniwe zithunyelwe: {no}.",
+  // 2.55.8: early help for Help to finish (draft, for first-language review)
+  "R{amount} kept for Help to finish": "R{amount} egcinelwe Usizo lokuphelelisa",
+  "You paid this early to help families. When Help to finish starts for a family, what you are asked for that family is taken from it.": "Lokhu ukukhokhe kusenesikhathi ukuze usize imindeni. Uma Usizo lokuphelelisa luqala ngomndeni, okucelwa kuwe ngalowo mndeni kuthathwa kule mali.",
+  "It does not pay your contributions. What is not needed becomes money paid ahead again.": "Ayikhokhi iminikelo yakho. Okungadingeki kuba yimali ekhokhwe kusengaphambili futhi.",
+  "Use it for my own payments instead": "Kunalokho yisebenzisele izinkokhelo zami",
+  "Tap again to make it money paid ahead": "Thinta futhi ukuze ibe yimali ekhokhwe kusengaphambili",
+  "R{amount} of your early help is money paid ahead again.": "U-R{amount} wosizo lwakho olukhokhwe kusenesikhathi usuyimali ekhokhwe kusengaphambili futhi.",
+  "Kept for Help to finish: {id}": "Kugcinelwe Usizo lokuphelelisa: {id}",
+  "Early help used: {id}": "Usizo olukhokhwe kusenesikhathi lusetshenzisiwe: {id}",
+  "Early help back: {id}": "Usizo olukhokhwe kusenesikhathi lubuyisiwe: {id}",
+  "R{n} kept for Help to finish": "R{n} egcinelwe Usizo lokuphelelisa",
+  "Nothing is kept for Help to finish now.": "Akukho okugcinelwe Usizo lokuphelelisa manje.",
 };

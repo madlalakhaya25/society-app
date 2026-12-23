@@ -5,6 +5,7 @@ import { ApiError, db } from './core.js';
 import { robotFor } from './robot.js';
 import { maskAccounts } from './checks.js';
 import { isPayReason } from './payreasons.js';
+import { memberEarly } from './earlyrules.js';
 
 const SID_RE = /^[a-z0-9-]{3,40}$/;
 const ROLES = ['full', 'limited'];
@@ -146,6 +147,9 @@ export function memberCreditLine(c) {
       : /^L-\d+ owed again:/.test(r) ? `Owed again: ${id(/^(L-\d+)/)}`
         : /^Help to finish L-\d+/.test(r) ? `Help to finish: ${id(/(L-\d+)/)}`
           : /^Given back: help to finish L-\d+/.test(r) ? `Help to finish given back: ${id(/(L-\d+)/)}`
+            : /^Kept for Help to finish \(P-\d+\)$/.test(r) ? `Kept for Help to finish: ${pay}` // 2.55.8 (earlyrules.js)
+              : /^Early help used \(P-\d+\)$/.test(r) ? `Early help used: ${pay}`
+                : /^Early help (?:back to money paid ahead|mark removed) \(P-\d+\)$/.test(r) ? `Early help back: ${pay}`
             : /^Given back after leaving/.test(r) ? 'Given back after leaving'
               : /^Paid /.test(r) && c.amount > 0 && pay ? `Paid ahead: ${pay}`
                 : c && c.amount < 0 ? 'Taken off by an admin' : 'Added by an admin';
@@ -179,6 +183,8 @@ function hideForMember(p, data) {
     // 2.29.0: which admin sent a sign-in link or changed the cellphone number (resets) is for the admins only.
     const { resets, ...own } = data;
     if (Array.isArray(own.creditLog)) own.creditLog = own.creditLog.map(memberCreditLine);
+    // 2.55.8: early help: only what is kept now and what went back lately, never who marked it or why (earlyrules.memberEarly).
+    if (own.early) own.early = memberEarly(own.early);
     return { ...own, ...extra, ...(Array.isArray(data.family) ? { family: data.family.map(plain) } : {}), ...(Array.isArray(data.removed) ? { removed: data.removed.map(takenOff) } : {}) };
   }
   return data;

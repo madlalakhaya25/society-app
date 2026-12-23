@@ -8,6 +8,7 @@ import { asAdmin, log, nextNo } from './adminauth.js';
 import * as ledger from './ledger.js';
 import { advanceFigures, boostPlan, saToday } from './advance.js';
 import { readCredits, withFullCredit } from './credits.js';
+import { earlyLeft } from './earlyrules.js';
 import { ROBOT_LINE_REASONS, robotLineReason } from './robotlines.js';
 
 // 2.30.0: every money read here goes page by page (ledger.allData) and fails loudly if it cannot read every row: a total is
@@ -173,10 +174,12 @@ export const adminLedger = onCall(async (req) => {
     all(sid, 'outBookings', 'id'), // 2.41.0: money out booked from the bank statement
   ]);
   const held = ledger.cents(members.reduce((t, m) => t + Math.max(0, Number(m.credit || 0)), 0));
+  // 2.55.8: members' money kept for Help to finish (earlyrules.js) is held for them too, apart from money paid ahead.
+  const early = ledger.cents(members.reduce((t, m) => t + earlyLeft(m), 0));
   // 2.31.0: an entry whose paid date was corrected shows on its new day (the correction is its own R0 entry; nothing is edited).
   const rows = ledger.withCorrections(entries).map(entryRow).sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : a.id < b.id ? 1 : -1));
   return {
-    totals: ledger.ledgerTotals(entries), held, check: ledger.ledgerCheck(entries, pays, reqs, { others, members, bookings }), complete: true,
+    totals: ledger.ledgerTotals(entries), held, early, check: ledger.ledgerCheck(entries, pays, reqs, { others, members, bookings }), complete: true,
     entries: rows,
     waiting: others.filter((o) => o.status === 'to-check').map((o) => ({ ...otherRow(o), mine: rules.sameAdmin(admin.email, o.recordedByEmail) }))
       .sort((a, b) => (a.no < b.no ? -1 : 1)),

@@ -70,6 +70,9 @@ test('money check: each check finds its own break, with record numbers and no na
     // 2.55.0: help to finish says BP-0102 gave R20, but the member's credit history has no such line.
     ['boost', (d) => { d.boosts = [{ no: 'C-0001', callId: 'L-0001', given: 20, gifts: { 'BP-0102': { amount: 20 } }, back: {} }]; d.requests[0].boost = { given: 20 }; },
       ['BP-0102 C-0001: gave R20, the credit history shows R0']],
+    // 2.55.8: early help says BP-0102 has R20 kept for Help to finish, but the credit history has no line that kept it.
+    ['early', (d) => { d.members[1].early = { left: 20, marks: [{ pay: 'P-0002', amount: 20, left: 20, gave: {}, back: 0, fams: [] }] }; },
+      ['BP-0102 P-0002: R20 kept, the credit history shows R0']],
   ];
   assert.deepStrictEqual(cases.map((c) => c[0]).sort(), CHECKS.map((c) => c.id).sort(), 'every check is broken once');
   for (const [id, breakIt, items] of cases) {
@@ -109,7 +112,7 @@ test('money check: a check whose records could not be read, or that breaks while
   const r2 = run(d);
   assert.deepStrictEqual(r2.checks.filter((c) => c.status === 'unchecked').map((c) => c.id), ['collected', 'twoOpen']);
   assert.strictEqual(byId(r2).twoOpen.note, 'Could not check: something went wrong while checking.');
-  assert.match(logLine(r2), /^8 of 10 checks passed\. Could not check: What each contribution collected matches the money for it; One contribution per support request$/);
+  assert.match(logLine(r2), /^9 of 11 checks passed\. Could not check: What each contribution collected matches the money for it; One contribution per support request$/);
 });
 
 test('money check: at most 50 numbers are kept for one check; the count says how many there are', () => {
@@ -230,6 +233,6 @@ test('2.31.0 gives Claude nothing new: none of the new actions is open to the ro
   for (const fn of ['adminFixDecide', 'adminMoneyCheck', 'adminPayoutBanked', 'adminPayoutBankedAsk']) assert.ok(!robot.robotMay(fn), fn);
   // The list as it was in 2.30.0, exactly (2.40.0 added two of its own: suggesting bank line repairs and the bank list's slips;
   // 2.41.0 two more: saving money-out bank lines and suggesting how they are booked).
-  assert.deepStrictEqual([...robot.ROBOT_ACTIONS].filter((f) => !['adminBankRepairSuggest', 'adminRobotBankQueue', 'adminSaveOutLines', 'adminBookOutSuggest'].includes(f)).sort(), ['adminDeposits', 'adminMarkSeen', 'adminMoneyFigures', 'adminOwed', 'adminPayerSuggest', 'adminPayers', 'adminPaymentProof',
+  assert.deepStrictEqual([...robot.ROBOT_ACTIONS].filter((f) => !['adminBankRepairSuggest', 'adminRobotBankQueue', 'adminSaveOutLines', 'adminBookOutSuggest', 'adminEarlySuggest'].includes(f)).sort(), ['adminDeposits', 'adminMarkSeen', 'adminMoneyFigures', 'adminOwed', 'adminPayerSuggest', 'adminPayers', 'adminPaymentProof',
     'adminRecordFromStatement', 'adminRobotDoubleNote', 'adminRobotQueue', 'adminRobotSuggest', 'adminRobotSuggestUndo', 'adminRoster', 'adminSettleLines']);
 });

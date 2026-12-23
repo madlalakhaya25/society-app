@@ -248,9 +248,10 @@ async function renderAcct() {
   homeTitle();
   $('mebtn').textContent = ME.bp;
   const s = homeState();
-  box.innerHTML = homeCard(s) + '<div id="holdpick"></div><div id="homehold"></div><div id="homeboost"></div>' + checklist(s);
+  box.innerHTML = homeCard(s) + '<div id="holdpick"></div><div id="homehold"></div><div id="homeboost"></div><div id="homeearly"></div>' + checklist(s);
   paintHomeHold();
   paintBoost();
+  paintEarly();
   if (s.hold) paintHoldPick();
   // 2.35.0 (layout A): something owed: the big card says it and its button opens Pay, so the Pay tile is not shown again (only when
   // that button is there); the other tiles are small under it. Nothing owed: the Pay tile is back across the top (payments, paying ahead).
@@ -487,6 +488,28 @@ async function paintBoost() {
       } catch (x) { err.textContent = x.message; err.classList.remove('hide'); }
     };
   });
+}
+/* ---------- early help (2.55.8, the server's earlyrules.js) ---------- */
+/**
+ * Home: money the member paid early that two admins marked as early help for Help to finish (ME.early: only what is kept, and what went
+ * back in the last 30 days). Drawn from what Home already read: no extra data. Shown also while Help to finish is off: it is their
+ * money. They can make it money paid ahead again (it then pays what they owe, as all money paid ahead does).
+ */
+function paintEarly() {
+  const box = $('homeearly'); if (!box || !ME) return;
+  const e = ME.early || {}, left = Number(e.left || 0), told = e.told && Number(e.told.amount) > 0 ? e.told : null;
+  box.innerHTML = (left > 0 ? `<div class="boost early"><h3>${esc(t('R{amount} kept for Help to finish', { amount: num(left) }))}</h3>
+    <p>${esc(t('You paid this early to help families. When Help to finish starts for a family, what you are asked for that family is taken from it.'))}</p>
+    <p class="muted">${esc(t('It does not pay your contributions. What is not needed becomes money paid ahead again.'))}</p>
+    <button class="btn btn2" type="button" id="early-back">${esc(t('Use it for my own payments instead'))}</button><p class="msg err hide" role="alert"></p></div>` : '')
+    + (told ? `<p class="msg ok boostmine">${esc(t('R{amount} of your early help is money paid ahead again.', { amount: num(told.amount) }))}</p>` : '');
+  const b = $('early-back'); if (!b) return;
+  b.onclick = async () => {
+    const err = b.parentNode.querySelector('[role="alert"]');
+    if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = t('Tap again to make it money paid ahead'); return; }
+    err.classList.add('hide');
+    try { await run('memberBoost', { op: 'unkeep' }, 'Saving…'); ME = null; ACCT = null; await renderAcct(); } catch (x) { err.textContent = x.message; err.classList.remove('hide'); }
+  };
 }
 /* ---------- on hold: I am staying, I need help, I want to leave (2.51.0, the server's pledge.js) ---------- */
 /** Ask the server what this member may choose, and draw it under the money card. No signal, or a death in the family: nothing is shown. */
@@ -1489,9 +1512,11 @@ function appliedTxt(p) {
   const since = (id) => (id === 'REG' ? (ME.regFee || {}).status === 'paid' : !!(ME.calls || {})[id]);
   const bits = Object.entries(a.short || {}).filter(([id, v]) => v > 0 && !since(id)).map(([, v]) => t('R{n} still to pay', { n: num(v) }));
   // 2.55.0: what went to help finish was kept as credit first and given at once: it is not credit the member still has.
-  const kept = Math.round((Number(a.credit || 0) - Number(a.boost || 0)) * 100) / 100;
+  // 2.55.8: early help (marked by two admins) is kept for Help to finish, not as credit for contributions.
+  const kept = Math.round((Number(a.credit || 0) - Number(a.boost || 0) - Number(a.early || 0)) * 100) / 100;
   if (kept > 0) bits.push(t('R{n} was kept as credit', { n: num(kept) }));
   if (a.boost > 0) bits.push(t('R{n} to help finish', { n: num(a.boost) }));
+  if (a.early > 0) bits.push(t('R{n} kept for Help to finish', { n: num(a.early) }));
   return bits.length ? ' · ' + bits.join(' · ') : '';
 }
 const PAY_LABEL = { 'to-check': 'Being checked', confirmed: 'Confirmed', rejected: 'Not accepted', undone: 'Undone' };
@@ -1504,6 +1529,7 @@ function creditTxt(reason) {
   const [, kind, id] = String(reason || '').match(/^(.*?):? ((?:L|P)-\d+)$/) || [];
   return kind === 'Used for' ? t('Used for contribution {id}', { id }) : kind === 'Paid ahead' ? t('Paid ahead: {id}', { id }) : kind === 'Undone' ? t('Payment {id} was undone', { id })
     : kind === 'Owed again' ? t('{id} is owed again', { id }) : kind === 'Help to finish' ? t('Help to finish: {id}', { id }) : kind === 'Help to finish given back' ? t('Help to finish given back: {id}', { id })
+      : kind === 'Kept for Help to finish' ? t('Kept for Help to finish: {id}', { id }) : kind === 'Early help used' ? t('Early help used: {id}', { id }) : kind === 'Early help back' ? t('Early help back: {id}', { id })
       : reason === 'Given back after leaving' ? t('Given back after leaving') : reason === 'Taken off by an admin' ? t('Taken off by an admin') : t('Added by an admin');
 }
 /* ---------- Every payment (Pay > Your payments): the newest with its steps (2.49.0, it was on Pay), then every one ---------- */

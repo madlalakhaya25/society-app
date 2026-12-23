@@ -242,12 +242,15 @@ function boostHtml(x, i) {
   if (b) {
     const rows = kv([['Asked', `${askWords(b)} (${R(b.short)} was missing)`], ['Open', `${fmtDate(b.opensAt)} to ${fmtDate(b.closesAt)}`], ['Now', BOOST_STATE[b.state] || b.state],
       ['Given', `${R(b.given)} by ${b.givers} ${b.givers === 1 ? 'member' : 'members'}`], ['Still missing', R(b.room)],
-      ['Given back', `${R(b.back)}${b.done === 'back' ? ' (everything)' : b.done ? '' : ` (late payments, until ${fmtDate(b.backUntil)})`}`], ...(b.off ? [['Written off', R(b.off)]] : [])]);
+      ['Given back', `${R(b.back)}${b.done === 'back' ? ' (everything)' : b.done ? '' : ` (late payments, until ${fmtDate(b.backUntil)})`}`], ...(b.off ? [['Written off', R(b.off)]] : []),
+      // 2.55.8: part of what was given came from early help (members who paid before it was switched on): counts only.
+      ...(b.early && b.early.n ? [['From early help', `${R(b.early.amount)} by ${b.early.n} ${b.early.n === 1 ? 'member' : 'members'}`]] : [])]);
     const open = b.state === 'open' || b.state === 'waits';
     return `<div class="card infocard ppboost"><h3>Help to finish</h3>${rows}
       <p class="muted">Started by ${esc(b.by)}, ${esc(fmtWhen(b.at))}.${b.stopped ? ` Stopped by ${esc(b.stopped.by)}: ${esc(b.stopped.why)}.` : ''} What members gave is paid to the family with the next payment, only as far as it is seen in the bank.${open ? ' The release of the held amount waits until it closes.' : ''}</p>
       ${open && !b.stopped ? `${reasonHtml('pbsr' + i, 'stopHelp', { label: 'Why stop asking?', attrs: 'maxlength="200"' })}<button class="btn alt" type="button" data-pboost="${i}" data-op="stop">Stop help to finish</button>` : ''}
-      ${b.done ? '' : `<button class="btn alt" type="button" data-pboost="${i}" data-op="back">Give back what late members paid now</button>`}</div>`;
+      ${b.done ? '' : `<button class="btn alt" type="button" data-pboost="${i}" data-op="back">Give back what late members paid now</button>`}
+      ${b.state === 'open' && !b.stopped && x.bp !== S.me.bp ? `<button class="btn alt" type="button" data-pboost="${i}" data-op="early">Use early help money now</button><p class="muted">Members who paid early help give their ask from it by themselves when this starts and every night. This does it now.</p>` : ''}</div>`;
   }
   if (x.bp === S.me.bp) return '';
   const why = (all.why || {})[x.no]; // approved, money is missing, but it cannot start now: the server's reason
@@ -313,8 +316,9 @@ export async function payoutAct(d, t) {
   if (d.ppot != null) return twoStep(t, () => run('adminPot', { op: d.op, no: x.no }, 'Saving…').then((r) => back2(r.amount ? `${R(r.amount)} added from the boost pot.` : 'Taken off.')(), err));
   if (d.pboost != null) { // 2.55.0, help to finish
     if (d.op === 'check') return run('adminBoost', { op: 'check', no: x.no }, 'Checking…').then((r) => { S.boostCheck = { ...(S.boostCheck || {}), [x.no]: r }; reopenRequests(); }, err);
-    if (d.op === 'start') return twoStep(t, () => run('adminBoost', { op: 'start', no: x.no }, 'Saving…').then((r) => { delete (S.boostCheck || {})[x.no]; back2(`Started: ${r.asked} members are asked ${R(r.each)} each.`)(); }, err));
+    if (d.op === 'start') return twoStep(t, () => run('adminBoost', { op: 'start', no: x.no }, 'Saving…').then((r) => { delete (S.boostCheck || {})[x.no]; back2(`Started: ${r.asked} members are asked ${R(r.each)} each.${r.early && r.early.amount > 0 ? ` ${R(r.early.amount)} came from the early help of ${r.early.members} ${r.early.members === 1 ? 'member' : 'members'}.` : ''}`)(); }, err));
     if (d.op === 'back') return run('adminBoost', { op: 'back', no: x.no }, 'Saving…').then((r) => back2(r.added > 0 ? `${R(r.added)} given back to ${r.members} members.` : 'Nothing new to give back yet.')(), err);
+    if (d.op === 'early') return run('adminBoost', { op: 'early', no: x.no }, 'Saving…').then((r) => back2(r.amount > 0 ? `${R(r.amount)} given from the early help of ${r.members} ${r.members === 1 ? 'member' : 'members'}.` : 'No early help to use for this family now.')(), err);
     const why = $('pbsr' + i) ? $('pbsr' + i).value.trim() : '';
     if (why.length < 3) { toast('Say why (it is kept in the log).'); if ($('pbsr' + i)) reasonEl('pbsr' + i).focus(); return; }
     return twoStep(t, () => run('adminBoost', { op: 'stop', no: x.no, why }, 'Saving…').then(back2('Stopped. What members gave stays with the family.'), err));

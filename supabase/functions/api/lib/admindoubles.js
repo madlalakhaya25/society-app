@@ -13,6 +13,7 @@ import { copyBlock, copyRows } from './robotread.js';
 import { payerUnlearn } from './adminpayers.js';
 import { askFix, registerFix, fixReason, waitingFixFor, noWaitingFix } from './fixes.js';
 import { givenBack, undoBlock } from './boost.js';
+import { earlyUndoBlock } from './earlyrules.js';
 
 /* ---------------- possible doubles: the list, "both are real", and undo ---------------- */
 const { pairKey, LIVE } = rules;
@@ -203,6 +204,8 @@ export async function undoDry(sid, society, no, { chain = null, calls = null } =
   const m = before ? before.m : (await db().doc(`societies/${sid}/members/${f.p0.bp}`).get()).data();
   if (!m) fail('Member not found.');
   const others = before ? f.others.map((q) => (before.undone.includes(q.no) ? { ...q, status: 'undone' } : q)) : f.others;
+  const early = earlyUndoBlock(m, no); // 2.55.8: early help kept or given (earlyrules.js), said before anything else
+  if (early) fail(early);
   const u = rules.undoPlan(m, f.p0, f.calls, society.levy, others);
   if (u.error) fail(u.error);
   const blocked = undoBlock(no, u.unpay, await givenBack(sid)); // 2.55.1: money given back to helpers is never taken back
@@ -251,6 +254,8 @@ export async function undoPayment(sid, admin, society, { no, reason, pair, file,
     const p = ps.data();
     if (ledger.payRound(p) !== ledger.payRound(p0)) fail('Another admin just changed this payment. Open it again.');
     if (check) await check(tx, p);
+    const early = p.status === 'confirmed' ? earlyUndoBlock(m, no) : ''; // 2.55.8: early help kept or given (earlyrules.js)
+    if (early) fail(early);
     const u = rules.undoPlan(m, p, allCalls, society.levy, others);
     if (u.error) fail(p.status === 'undone' ? 'Another admin already undid this payment.' : u.error);
     const blocked = undoBlock(no, u.unpay, given);
