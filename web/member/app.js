@@ -1509,10 +1509,22 @@ function renderReport() {
   repFormShown(!REP_LIST);
   repPeople();
   $('rep-dod').max = today();
+  repReporter(false);
   // A fresh Report starts at its first screen. Opened again from the phone's history at a later step, that entry becomes it too.
   try { if (history.state && history.state.v === 'report' && history.state.rs) history.replaceState({ v: 'report', d: history.state.d }, '', location.href); } catch { /* ignore */ }
   repGo(1, false);
   paintMyRequests();
+}
+/**
+ * "Your full name" and "Your cellphone number": the member's own, but empty when the main member died (chosen now, or approved before):
+ * somebody else is reporting, and an admin must never phone the person who passed away. What was typed stays.
+ */
+function repReporter(main) {
+  const late = main || !!ME.mainDeceasedAt;
+  for (const [id, own] of [['rep-cell', ME.cell || ''], ['rep-name', `${ME.name} ${ME.surname}`]]) {
+    const v = $(id).value;
+    $(id).value = late ? (v === own ? '' : v) : v || own;
+  }
 }
 /**
  * Who passed away: everyone on the list, except those with a request already. 2.55.6: a number that points at a request that was
@@ -1661,6 +1673,7 @@ $('rep-next1').onclick = () => {
   // before anything is uploaded.
   const why = waitWhy(repPerson(w), today());
   if (why) return fail('e-rep1', new Error(why));
+  repReporter(w.value === 'main');
   paintNameCheck(w);
   repGo(2);
 };

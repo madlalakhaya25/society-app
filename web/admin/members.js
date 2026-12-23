@@ -15,6 +15,7 @@ import { slipLink, certHistoryHtml, personSheet, askText, askSure, recDeps, file
 import { reasonHtml } from './reasons.js';
 import { memberMore } from './todomore.js';
 import { feeMsg } from './remindmsg.js';
+import { reporterBox } from './deathform.js';
 import { owesLine, refundOwes } from './owes.js';
 import { waitOn, waitFor, listsLocked, samePerson, parentRel, mainEntry, ASKED_HOW, WAIT_DAYS, NEWBORN_DAYS, MAX_NEW } from './waiting.js';
 /** The member accepted the rules the society asks for, or newer ones (2.28.0, the same rule as rules.rulesAccepted on the server). */
@@ -357,6 +358,11 @@ export async function memberView(bp) {
   if ($('rf-paid')) $('rf-paid').onclick = () => run('adminRefundPaid', { bp, bankRef: $('rf-r').value }, 'Saving…').then(() => { toast('Recorded: the credit is given back.'); again(); }, (e) => toast(e.message, 'err'));
   // 2.56.1: names and a 10-digit cellphone are checked here first, with the words under the box (the server checks them again).
   $('ed-go').onclick = () => pageCheck([['ed-n', 'text', 'Type the name.'], ['ed-s', 'text', 'Type the surname.'], ['ed-c', 'cell']]) && run('adminMember', { bp, op: 'details', data: { name: $('ed-n').value, surname: $('ed-s').value, cell: $('ed-c').value } }, 'Saving…').then((r) => { toast(r && r.second ? r.note : 'Saved'); again(); }, (e) => toast(e.message, 'err'));
+  // The main member died: somebody else is reporting, so their own name and number are not filled in (deathform.js reporterBox).
+  $('rd-p').onchange = () => {
+    const late = $('rd-p').value === 'main' || !!m.mainDeceasedAt;
+    for (const [id, own] of [['rd-c', `${m.name} ${m.surname}`], ['rd-cc', m.cell || '']]) $(id).value = reporterBox($(id).value, own, late);
+  };
   $('rd-d').max = new Date().toISOString().slice(0, 10);
   $('rd-go').onclick = async () => {
     const f = $('rd-f').files[0];

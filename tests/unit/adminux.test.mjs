@@ -126,7 +126,8 @@ test('item 3: a death report is decided with plain buttons; Approve and Reject t
   assert.ok(!/<select id="st\$\{i\}"/.test(card), 'no Status list');
   assert.match(app, /if \(to === 'approved' \|\| to === 'rejected'\) return twoStep\(btn, send\);/);
   assert.match(app, /x\.no !== no\)\) return toast\(goneWords/, 'never another request by mistake');
-  assert.match(app, /\['id' \+ i, 'digits13'/, 'the boxes are checked on the page before the second tap');
+  assert.match(app, /\.\.\.idChecks\(v\('ik'\), i\)/, 'the boxes are checked on the page before the second tap');
+  assert.match(src('deathform.js'), /\['id' \+ i, 'digits13'/, 'a South African ID number has 13 digits');
 });
 
 test('item 5 and 6: forms are checked on the page, with words under each box; a new member is asked once more', () => {

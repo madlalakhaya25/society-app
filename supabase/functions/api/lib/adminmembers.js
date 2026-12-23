@@ -15,11 +15,22 @@ import { openNext } from './callline.js';
 import { askCellChange } from './admincells.js';
 import { registerFix, noWaitingFix } from './fixes.js';
 
+/**
+ * The support requests this membership is waiting for (to check, or approved and not paid in full): their numbers. While one is open the
+ * family must be able to sign in and follow it, so nobody marks them as left. pastMain: the late main member's own request (kin.js).
+ */
+async function openRequests(tx, sid, m) {
+  const nos = [...new Set([m.mainRequestNo, ...(m.family || []).map((p) => p.requestNo), ...(m.pastMain || []).map((p) => p.mainRequestNo)].filter(Boolean))];
+  const rs = nos.length ? (await tx.getAll(...nos.map((no) => db().doc(`societies/${sid}/requests/${no}`)))).map((d) => d.data()) : [];
+  return rs.filter((r) => r && ['pending', 'disputed', 'approved'].includes(r.status)).map((r) => r.no);
+}
 /** Mark a member as left, with the reason (kept on the member and in the log). also(tx, m): the caller's own check, in the same save (pledge.js). */
 export async function markLeft(sid, admin, bp, reason, also) {
   await withMember(sid, bp, async (m, tx) => {
     if (m.status === 'left') fail('Already marked as left.');
     if (also) await also(tx, m);
+    const open = await openRequests(tx, sid, m);
+    if (open.length) fail(`This family has a support request that is not finished (${open.join(', ')}). Marked as left, they could not sign in to follow it. Finish the request first.`);
     Object.assign(m, { status: 'left', leftAt: new Date(), leftReason: String(reason || '').slice(0, 200) });
     log(sid, admin, 'Marked as left', `${bp}: ${reason}`, tx);
   });
