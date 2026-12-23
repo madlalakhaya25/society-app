@@ -43,6 +43,8 @@ export function moneyNow(x) {
   const room = parts.partRoom({ collected: funds, limit, paid, count: parts.partsOf(x).length, ended: end.ended });
   return { got, limit, end, room, hold: end.ended && room.keep > 0 ? dates(room.keep) : null };
 }
+/** The admin's own family: other admins pay them (the server refuses every step), so the panel only shows how far it is. */
+const ownFamily = (x) => !!S.me.bp && x.bp === S.me.bp;
 /** "R500 held until 18 Dec 2026: released if no payment is undone." */
 const heldLine = (hold) => parts.heldUntilText(hold, fmtDate, R);
 /** The family was already paid more than was finally collected and confirmed (payments undone after they were paid): in red. */
@@ -62,7 +64,7 @@ export function letterBox(x, i, { form } = {}) {
   const head = `<p class="bl-head"><b>Bank confirmation letter</b> · added ${esc(fmtDate(b.at))}${b.by && b.by !== 'Member' ? ` by ${esc(b.by)}` : ' by the family'}${full() ? ` <button class="lnk" type="button" data-file="${esc(b.file)}">View</button>` : ''}</p>`;
   const facts = f ? `${kv([['Account holder', f.holder], ['Bank', f.bank], ['Account', f.last4 ? `••••${f.last4}` : '']])}<p class="muted">${f.by === 'admin' ? `Typed by ${esc(b.facts.by)}` : `Read by Claude (${esc(f.confidence || 'low')}): check it against the letter`}.</p>` : '<p class="muted">Not read yet. Open the letter and type what it says.</p>';
   const flag = f && f.holder && !holderFits(f.holder, people) ? `<p class="msg err bl-flag">The account holder on the letter (${esc(f.holder)}) is not the claimant (${esc(nameCase(x.claimant))}) or the member (${esc(nameCase(x.member))}).</p>` : '';
-  const typeIt = form && full() ? `<details class="fold bl-type"><summary>${f ? 'Correct what the letter says' : 'Type what the letter says'}</summary>
+  const typeIt = form && full() && !ownFamily(x) ? `<details class="fold bl-type"><summary>${f ? 'Correct what the letter says' : 'Type what the letter says'}</summary>
     <label for="blh${i}">Account holder (as on the letter)</label><input id="blh${i}" value="${esc(f ? f.holder : '')}" autocomplete="off">
     <label for="blb${i}">Bank</label><input id="blb${i}" value="${esc(f ? f.bank : '')}" autocomplete="off">
     <label for="bl4${i}">Last 4 digits of the account</label><input id="bl4${i}" inputmode="numeric" maxlength="4" value="${esc(f ? f.last4 : '')}" autocomplete="off">
@@ -79,7 +81,7 @@ function partsList(x, i) {
       : `<b class="bad-t">proof missing</b>`;
     const name = p.release ? 'Held amount released' : p.final ? 'Final part' : `Part ${p.n}`;
     return `<div class="urow"><span><b>${name} · ${R(p.amount)}</b><br><span class="muted">Paid ${esc(fmtDate(p.paidAt))} by ${esc(p.paidBy)} · ref ${esc(p.bankRef)}${p.via ? ` · through ${esc(p.via.name)}` : ''} · ${proof}</span></span></div>
-      ${p.proof && p.proof.file ? '' : `<label for="ppf-${esc(x.no)}-${p.n}">Bank's proof for ${p.release ? 'the released amount' : p.final ? 'the final part' : `part ${p.n}`} (photo or PDF)</label><input id="ppf-${esc(x.no)}-${p.n}" type="file" accept="image/*,application/pdf"><button class="btn" type="button" data-pproof="${esc(x.no)}" data-pcall="${esc(x.no)}-${p.n}" data-ppart="${p.n}" data-pfrom="todo">Save the proof</button>`}`;
+      ${(p.proof && p.proof.file) || ownFamily(x) ? '' : `<label for="ppf-${esc(x.no)}-${p.n}">Bank's proof for ${p.release ? 'the released amount' : p.final ? 'the final part' : `part ${p.n}`} (photo or PDF)</label><input id="ppf-${esc(x.no)}-${p.n}" type="file" accept="image/*,application/pdf"><button class="btn" type="button" data-pproof="${esc(x.no)}" data-pcall="${esc(x.no)}-${p.n}" data-ppart="${p.n}" data-pfrom="todo">Save the proof</button>`}`;
   }).join('')}</div>`;
 }
 
@@ -275,7 +277,8 @@ export function payoutPanel(x, i) {
   const when = r.release ? `<p class="msg ${r.ready && !r.finish ? 'ok' : 'warn'} ppheld">${r.finish ? `Nothing is left to release: payments were undone after collection ended.` : r.ready ? `The ${parts.HOLD_DAYS} days are up: the held amount can be released.` : esc(heldLine(r))}</p>`
     : m.end.ended ? `<p class="msg ok">Collection ended (${esc(ENDED[m.end.why] || 'closed')}): ${r.keep <= 0 ? 'the final part is due.' : `${r.why === 'held' ? `what is left (${esc(R(r.keep))}) is all held back` : `the final part is due, and ${esc(R(r.keep))} is held back`} for ${parts.HOLD_DAYS} days in case a payment is undone.`}</p>`
     : `<p class="muted">The family may ask for what has come in so far. Up to ${parts.MAX_PAYMENTS} payments; each part at least ${R(parts.PART_MIN)}. Collection ends when ${R(m.limit)} is reached${m.end.endsMs ? `, or on ${esc(fmtDate(m.end.endsMs))}` : ''}. Then ${R(parts.KEEP_BACK)} is held back from the final part for ${parts.HOLD_DAYS} days, in case a payment is undone.</p>`;
-  const head = `<h2 class="sec">Pay the family</h2><div class="card infocard ppbox">${box}${when}</div>${potHtml(x, i, m)}${boostHtml(x, i)}${overNote(m)}${letterBox(x, i, { form: true })}${partsList(x, i)}`;
+  const head = `<h2 class="sec">Pay the family</h2><div class="card infocard ppbox">${box}${when}</div>${ownFamily(x) ? '' : potHtml(x, i, m)}${boostHtml(x, i)}${overNote(m)}${letterBox(x, i, { form: true })}${partsList(x, i)}`;
+  if (ownFamily(x)) return head + `<p class="muted ppquiet">This is your own family, so other full admins do the payments.${p ? ` ${esc(kindOf(p))} of ${esc(R(p.amount))} is filled in.` : ''}</p>`;
   if (list.length < 2) return head + `<p class="msg err">${S.me.owner ? 'First choose who approves payouts, under Admins and PINs.' : 'The owner must first choose who approves payouts.'}</p>`;
   const stop = stopHtml(x, i), stopped = (x.partsStop || {}).stopped;
   // 2.56.1 (item 8 of the admin review): while a payment waits, what to do comes first (approve, or pay at the bank); the figures

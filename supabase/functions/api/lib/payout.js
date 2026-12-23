@@ -286,6 +286,7 @@ export const adminPayoutCall = onCall(async (req) => {
     const r = (await tx.get(ref)).data();
     if (!r) fail('Request not found.');
     const p = r.payout;
+    notOwnBp(admin, r.bp, 'a payment to its family');
     if (r.status !== 'approved' || !p || !p.accountChange) fail('There is no changed bank account to check on this request.');
     if (Number(p.version) !== Number(version)) fail('The payout was changed. Please open it again.');
     if (rules.sameAdmin(p.preparedByEmail, admin.email)) fail(`${p.preparedBy} filled in this payment, so a different full admin phones the claimant.`);
@@ -462,6 +463,7 @@ export const adminPayoutProof = onCall(async (req) => {
   const ref = db().doc(`societies/${sid}/requests/${no}`);
   const r = (await ref.get()).data();
   if (!r) fail('Request not found.');
+  notOwnBp(admin, r.bp, 'the proof of a payment to its family', 'add');
   const list = parts.partsOf(r);
   if (r.status !== 'paid' && !(r.status === 'approved' && list.length)) fail('Record that the family has been paid first.');
   const n = list.length ? Number(part || list[list.length - 1].n) : 0;
@@ -592,6 +594,7 @@ export const adminPartsStop = onCall(async (req) => {
   return db().runTransaction(async (tx) => {
     const r = (await tx.get(ref)).data();
     if (!r) fail('Request not found.');
+    notOwnBp(admin, r.bp, 'payments to its family', 'stop or restart');
     if (r.status !== 'approved' || !parts.partsOf(r).length) fail('Payments can be stopped only after part 1 was paid, while the request is still open.');
     const s = r.partsStop || {}, ask = s.ask || null;
     if (op === 'cancel') {
@@ -632,6 +635,7 @@ export const adminBankLetterFacts = onCall(async (req) => {
   return db().runTransaction(async (tx) => {
     const r = (await tx.get(ref)).data();
     if (!r) fail('Request not found.');
+    notOwnBp(admin, r.bp, "its family's bank details", 'type');
     if (!r.bankLetter || !r.bankLetter.file) fail('There is no bank confirmation letter on this request.');
     if (!['pending', 'approved', 'disputed'].includes(r.status)) fail(`${no} is ${r.status}: the letter can no longer change.`);
     const now = new Date();
@@ -700,6 +704,7 @@ export const adminPayoutBankedAsk = onCall(async (req) => {
   if (!/^C-\d{4,6}$/.test(String(no || ''))) fail('Request not found.');
   const r = (await db().doc(`societies/${sid}/requests/${no}`).get()).data();
   if (!r) fail('Request not found.');
+  notOwnBp(admin, r.bp, 'to pay its family more than the bank has shown', 'ask');
   const why = fixReason(reason);
   const x = await overCheck(sid, r);
   return askFix(sid, admin, { kind: 'overBanked', data: { no, version: Number(r.payout.version), reason: why }, key: `${no}/${r.payout.version}`, bp: r.bp || '', reason: why,
