@@ -2,6 +2,13 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.59.1] - 2026-12-23
+
+**The members' video "Your support is on hold: choose one", made again on today's app.** No rule changes.
+
+### Changed
+- **The video now walks through the whole choice** (Help, how-to videos; about 73 seconds): why support is on hold and that it is back 72 hours after the payment reaches us; choose one (only our admins see the answer); I am staying: choose a day, at most 14 days away, then Home shows the day you promised; a promise does not end the hold, and if the day passes there is no fine and nobody is removed; I need help (an admin contacts you privately, or ask someone you trust to pay); I want to leave (7 days to change your mind); and paying as usual with your BP number as the reference. The old one (50 seconds, made for 2.55.4) showed only the three choices, on the Home of that day.
+
 ## [2.59.0] - 2026-12-23
 
 **Bank vs app: the app learns who pays, and the CSV from Capitec** (the money plan, release 3). Fewer bank lines to tie by hand. A tie still never moves money, and every new suggestion is only "likely": two admins decide, as before.

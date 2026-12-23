@@ -252,8 +252,11 @@ const LINE_ACTIONS = { adminLine: { line: [{ no: 'C-0013', opens: Date.now() + 3
 /** 2.51.0: made-up members on hold: Jabu chooses on Home, and the admins' list. */
 const inDays = (n) => new Date(Date.now() + n * 864e5 + 2 * 36e5).toISOString().slice(0, 10);
 const PICK = { amount: 75, mayStay: true, today: inDays(0), last: inDays(14) };
-const HOLD_DOCS = () => { const d = { ...LINE_DOCS(), ...PAID_UP() }, m = `${P}/members/BP-0104`; d[m] = { ...d[m], onHold: { since: new Date(Date.now() - 864e5), callId: 'L-0007' } }; d[`${P}/calls/L-0007`] = { ...d[`${P}/calls/L-0007`], openedAt: new Date(Date.now() - 6 * 864e5), due: new Date(Date.now() - 864e5) }; return d; };
-const HOLD_ACTIONS = { memberHold: { choice: { state: 'none', ...PICK } }, memberChoose: { choice: { state: 'stay', until: inDays(7), ...PICK } } };
+let promised = ''; // the day BP-0104 promised in the video (memberChoose), so Home shows it again after Pay
+const HOLD_DOCS = () => { promised = ''; const d = { ...LINE_DOCS(), ...PAID_UP() }, m = `${P}/members/BP-0104`; d[m] = { ...d[m], onHold: { since: new Date(Date.now() - 864e5), callId: 'L-0007' } }; d[`${P}/calls/L-0007`] = { ...d[`${P}/calls/L-0007`], openedAt: new Date(Date.now() - 6 * 864e5), due: new Date(Date.now() - 864e5) }; return d; };
+// As pledge.js answers: not chosen yet, then (once a day is promised) 'stay' with that day, on Home and after Pay.
+const HOLD_ACTIONS = { memberHold: () => ({ choice: promised ? { state: 'stay', until: promised, ...PICK } : { state: 'none', ...PICK } }),
+  memberChoose: (x) => { promised = x.until || inDays(7); return { choice: { state: 'stay', until: promised, ...PICK } }; } };
 let agreed = []; // the days saved in the video: those members move to "Promised a day"
 const QUIET = ['Anele Sample', 'Busi Sample', 'Dumisani Test', 'Gugu Sample', 'Kagiso Test', 'Lwazi Sample', 'Mpho Test', 'Neo Sample', 'Sizwe Test', 'Thembi Sample', 'Zanele Test', 'Zodwa Sample'];
 const HOLDS = { adminPledge: (x) => { if (x.op === 'agree') agreed.push([x.bp, x.until]); return { ok: true }; },
@@ -336,13 +339,23 @@ const TWICE = {
     await d.say('You settle it between yourselves. The society cannot give this money back.', 3200);
     await d.end('Siyabonga. Izandla Ziyagezana. Hands wash each other.');
   } },
-  'hold': { title: 'Your support is on hold: choose one', member: 'BP-0104', start: 'home', docs: HOLD_DOCS, actions: HOLD_ACTIONS, first: ['If your family\u2019s support is on hold, Home gives you three choices. Only our admins see your answer.', 'If your family\u2019s support is on hold, Home now gives you three choices. Only our admins see your answer.'], run: async (d, first) => {
-    await d.say(first, 4200);
-    await d.scroll('#holdpick .pk-tabs'); await d.say('I am staying: choose a day to pay what is late. You can pay R75 at a time.', 3400);
-    await d.tap('[data-pick="help"]'); await d.say('I need help: if money is tight, or there was a death in the family, an admin will contact you privately.', 4200);
-    await d.tap('[data-pick="leave"]'); await d.say('I want to leave: you have 7 days to change your mind.', 3000);
-    await d.tap('[data-pick="stay"]'); await d.tap('#pk-go'); await d.wait(400); await d.say('Your support is back 72 hours after everything late is paid.', 3000);
-    await d.end('We would love you to stay. Siyabonga. Izandla Ziyagezana.');
+  // 2.59.1: re-recorded on today's Home: why support is on hold, the three choices, a day promised and what Home shows after it,
+  // then I need help and I want to leave, and paying as usual (pledge.js: STAY_DAYS 14, LEAVE_DAYS 7).
+  'hold': { title: 'Your support is on hold: choose one', member: 'BP-0104', start: 'home', docs: () => ({ ...HOLD_DOCS(), [P]: { ...docs[P], notice: null } }), actions: HOLD_ACTIONS,
+    first: ['Your support is on hold because R75 is late. It is back 72 hours after your payment reaches us.', 'Is your support on hold because R75 is late? It is back 72 hours after your payment reaches us.'], run: async (d, first) => {
+    await d.room(110); await d.say(first, 4400);
+    await d.see('#holdpick .pick'); await d.say('Under it, choose one. Only our admins see your answer.', 2600);
+    await d.see('#holdpick .pk-tabs'); await d.say('I am staying: choose a day to pay what is late, at most 14 days away.', 3000);
+    await d.point('#pk-date'); await d.pg.fill('#pk-date', inDays(5)); await d.wait(400); await d.tap('#pk-go'); await d.wait(300);
+    await d.see('#holdpick .pick'); await d.say('Home shows your day. The hold stays until everything late is paid.', 3000);
+    await d.say('If the day passes, there is no fine, and nobody is removed.', 2600);
+    await d.tap('#pk-other'); await d.see('#holdpick .pk-tabs');
+    await d.say('I need help: an admin contacts you privately, and can agree a later day. Or ask someone you trust to pay.', 4000);
+    await d.tap('[data-pick="leave"]');
+    await d.say('I want to leave: you have 7 days to change your mind.', 2600);
+    await d.top(); await d.tap('#owecard [data-go="pay"]'); await d.see('#pay-bank .refbig');
+    await d.say('To pay, use your BP number as the reference, as always.', 2400);
+    await d.end('Siyabonga. Izandla Ziyagezana.');
   } },
   // 2.55.11: help only, for a member who owes nothing (about 70 seconds); each caption short, so the voice decides how long a step lasts.
   'boost': { title: 'Help to finish', member: 'BP-0104', start: 'home', docs: () => { boostAt = 'ask'; return BOOST_DOCS(); }, actions: BOOST_MEMBER, sent: BOOST_SENT,
