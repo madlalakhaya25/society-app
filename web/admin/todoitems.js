@@ -11,6 +11,7 @@ import { readProof, compare, slipNote } from './proofread.js';
 import { robotPayLine, robotPayDiffs, robotReqFill, robotIdLine, robotReqDiffs, idHashFor, nameCheckLines, nameHoldView, keptText } from './robotread.js';
 import { holdsList, CLASH_TOP } from './holds.js';
 import { PAY_REASONS, payReasonText } from './payreasons.js';
+import { reasonHtml, reasonPicked, reasonEl } from './reasons.js';
 import { claimState, claimLook, msOf, TOUCH_IDLE_MIN, confirmBlock, stuckWith, amountStop } from './claim.js';
 import { nameWords } from './names.js';
 import { waitOn, newbornNoWait, WAIT_DAYS, NEWBORN_DAYS, MAX_NEW } from './waiting.js';
@@ -125,24 +126,25 @@ export function askUndo(no, r, { reason = '', pair = '', warn = '' } = {}) {
     d.innerHTML = `<div class="askbox" role="dialog" aria-modal="true" aria-labelledby="ask-t"><h2 id="ask-t">Undo ${esc(no)}?</h2>${warn ? `<p class="msg warn">${esc(warn)}</p>` : ''}
       <p>${R(r.amount)} comes out of the money record. ${esc(r.bp)}'s credit goes down by ${R(r.took)} (to ${R(r.credit)}).</p>${owes}
       ${whyPick(pair ? 'double' : '')}
-      <label for="ask-i">Note for the admins (the member does not see it)</label><input id="ask-i" autocomplete="off" value="${esc(reason)}">
+      ${reasonHtml('ask-i', 'undo', { label: 'Note for the admins (the member does not see it)', value: reason })}
       <label for="ask-f">Screenshot of the bank lines (if you have one)</label><input id="ask-f" type="file" accept="image/*,application/pdf">
       <p class="muted"><b>Undo and check it again</b> sends ${esc(no)} back to Payments with the same reason, so its amount can be corrected and a different admin checks it. Its money counts again only when it is confirmed. You cannot confirm it yourself.${pair ? ` It is then not the double of ${esc(pair)}, so the pair stays on this list until you decide it.` : ''}</p>
       <p class="msg err hide" id="ask-e" role="alert"></p>
       <button type="button" class="btn bad" id="ask-ok">Undo it</button><button type="button" class="btn alt" id="ask-re">Undo and check it again</button><button type="button" class="btn alt" id="ask-no">Cancel</button></div>`;
     document.body.appendChild(d);
-    const done = (v) => { d.remove(); resolve(v); };
+    const off = onEscape(() => done(null)), done = (v) => { off(); d.remove(); resolve(v); };
     const why = wireWhy(d);
     const go = (again) => () => {
       const t = d.querySelector('#ask-i').value.trim(), stop = (m) => { const e = d.querySelector('#ask-e'); e.textContent = m; e.classList.remove('hide'); };
-      if (!again && !why()) return stop('Choose why. The member reads it.');
-      if (t.length < 3) return stop('Please write a note for the admins (at least 3 letters).');
+      // The question can be taller than the screen: the message by the buttons stays in view.
+      if (!again && !why()) { d.querySelector('#ask-w').focus({ preventScroll: true }); return stop('Choose why. The member reads it.'); }
+      if (t.length < 3) { reasonEl('ask-i').focus({ preventScroll: true }); return stop('Choose a note for the admins, or type one (at least 3 letters).'); }
       done({ reason: t, ...(again ? {} : { memberWhy: why() }), file: d.querySelector('#ask-f').files[0] || null, again });
     };
     d.querySelector('#ask-ok').onclick = go(false);
     d.querySelector('#ask-re').onclick = go(true);
     d.querySelector('#ask-no').onclick = () => done(null);
-    d.querySelector('#ask-i').focus();
+    d.querySelector('#ask-w').focus();
   });
 }
 /** Add or replace the proof on a pair already dealt with (for example the bank statement lines): pick a photo or PDF, then save. */
@@ -159,7 +161,7 @@ export async function dblKeep(i) {
   const x = (S.todo.doubles || [])[i]; if (!x) return;
   // Paid ahead within 3 days of about the same amount: why, and the bank line of the second payment, are needed (the server checks).
   const got = x.line ? await askReasonLine(`${x.a.no} and ${x.b.no} are both real?`)
-    : await askText(`${x.a.no} and ${x.b.no} are both real?`, { label: 'Note (for example "two R75 on the statement")', ok: 'Both are real', required: false }).then((note) => (note == null ? null : { note }));
+    : await askText(`${x.a.no} and ${x.b.no} are both real?`, { label: 'Why (if you like)', reasons: 'bothReal', ok: 'Both are real', required: false }).then((note) => (note == null ? null : { note }));
   if (got == null) return;
   run('adminDoubleKeep', { a: x.a.no, b: x.b.no, ...got }, 'Saving…').then(() => { toast('Kept both'); return loadTodo().then(renderTodo); }, (e) => toast(e.message, 'err'));
 }
@@ -170,20 +172,20 @@ function askReasonLine(title) {
     const d = document.createElement('div'); d.id = 'ask';
     d.innerHTML = `<div class="askbox" role="dialog" aria-modal="true" aria-labelledby="ask-t"><h2 id="ask-t">${esc(title)}</h2>
       <p class="muted">One of them becomes money paid ahead within 3 days of the other. Check the bank statement: both must be on it.</p>
-      <label for="ask-i">Why both are real</label><input id="ask-i" autocomplete="off" placeholder="Member paid ahead with a second slip">
+      ${reasonHtml('ask-i', 'bothReal', { label: 'Why both are real', attrs: 'placeholder="Member paid ahead with a second slip"' })}
       <label for="ask-l">The bank statement line of the second payment</label><input id="ask-l" autocomplete="off" placeholder="03/12/2026 BP0104 75.00">
       <p class="msg err hide" id="ask-e" role="alert"></p>
       <button type="button" class="btn" id="ask-ok">Both are real</button><button type="button" class="btn alt" id="ask-no">Cancel</button></div>`;
     document.body.appendChild(d);
-    const done = (v) => { d.remove(); resolve(v); };
+    const off = onEscape(() => done(null)), done = (v) => { off(); d.remove(); resolve(v); };
     d.querySelector('#ask-ok').onclick = () => {
       const note = d.querySelector('#ask-i').value.trim(), line = d.querySelector('#ask-l').value.trim(), e = d.querySelector('#ask-e');
-      if (note.length < 3) { e.textContent = 'Please say why (at least 3 letters).'; e.classList.remove('hide'); return; }
+      if (note.length < 3) { e.textContent = 'Choose why, or type it (at least 3 letters).'; e.classList.remove('hide'); reasonEl('ask-i').focus(); return; }
       if (line.length < 6) { e.textContent = 'Copy the bank statement line (date, amount and reference).'; e.classList.remove('hide'); return; }
       done({ note, line });
     };
     d.querySelector('#ask-no').onclick = () => done(null);
-    d.querySelector('#ask-i').focus();
+    reasonEl('ask-i').focus();
   });
 }
 /**
@@ -403,7 +405,7 @@ export async function confirmNow(x, more = {}, busyText = false) {
 /** The owner takes a payment over from another admin, with a reason (logged on the server). */
 export async function takeOver(i) {
   const x = S.todo.payments[i]; if (!x) return;
-  const why = await askText(`Take ${x.no} over from ${x.checking ? x.checking.by : 'the other admin'}?`, { label: 'Why (it goes in the log)', ok: 'Take it over' });
+  const why = await askText(`Take ${x.no} over from ${x.checking ? x.checking.by : 'the other admin'}?`, { label: 'Why (it goes in the log)', reasons: 'takeOver', ok: 'Take it over' });
   if (why == null) return;
   claimFor(x, { takeOver: true, reason: why });
 }
@@ -569,12 +571,12 @@ export function creditCard(x, i) {
     <p class="muted">Asked before this update. One full admin is enough now: check it, then confirm.</p>
     <button class="btn" type="button" data-credit="${i}" data-ok="1">Confirm</button><button class="btn alt" type="button" data-credit="${i}" data-ok="0">Not accepted</button></div>`;
 }
-export function decideCredit(i, ok) {
+export async function decideCredit(i, ok) {
   const x = S.todo.credits[i]; if (!x) return;
-  const note = ok ? '' : prompt('Why is it not accepted?') || '';
-  if (!ok && note.trim().length < 3) return toast('Say why it is not accepted.');
+  const note = ok ? '' : await askText('Not accepted?', { label: 'Why? (kept in the log)', reasons: 'notCredit', ok: 'Not accepted', danger: true });
+  if (note == null) return;
   run('adminCreditDecide', { no: x.no, decision: ok ? 'confirmed' : 'rejected', note }, 'Saving…').then((r) => {
-    S.todo.credits.splice(i, 1); toast(ok ? `Done${r.usedFor && r.usedFor.length ? ': paid ' + r.usedFor.join(', ') + ' from it' : ''}` : 'Not accepted'); renderTodo(); updateTitle();
+    S.todo.credits = S.todo.credits.filter((c) => c.no !== x.no); toast(ok ? `Done${r.usedFor && r.usedFor.length ? ': paid ' + r.usedFor.join(', ') + ' from it' : ''}` : 'Not accepted'); renderTodo(); updateTitle();
   }, (e) => toast(e.message, 'err'));
 }
 /**
@@ -589,10 +591,10 @@ export function cellCard(x, i) {
     <p class="muted">The cellphone number is used to sign in, so check with the member (phone the old number if you can) before you confirm.</p>
     ${mine ? '<p class="muted">You asked for this. A different full admin must confirm it.</p>' : `<button class="btn" type="button" data-cell="${i}" data-ok="1">Confirm</button><button class="btn alt" type="button" data-cell="${i}" data-ok="0">Not accepted</button>`}</div>`;
 }
-export function decideCell(i, ok) {
+export async function decideCell(i, ok) {
   const x = S.todo.cells[i]; if (!x || x.done) return;
-  const note = ok ? '' : prompt('Why is it not accepted?') || '';
-  if (!ok && note.trim().length < 3) return toast('Say why it is not accepted.');
+  const note = ok ? '' : await askText('Not accepted?', { label: 'Why? (kept in the log)', reasons: 'notCell', ok: 'Not accepted', danger: true });
+  if (note == null) return;
   run('adminCellDecide', { no: x.no, decision: ok ? 'confirmed' : 'rejected', note }, 'Saving…').then((r) => {
     x.done = ok ? 'confirmed' : 'rejected'; x.wa = (r && r.wa) || ''; toast(ok ? 'Changed' : 'Not accepted'); renderTodo(); updateTitle();
   }, (e) => toast(e.message, 'err'));
@@ -623,7 +625,7 @@ export async function decideFix(i, ok, btn) {
   const x = (S.todo.fixes || [])[i]; if (!x || x.done) return;
   if (ok && btn && tapTwice(x)) return twoStep(btn, () => sendFix(x, true, ''));
   if (ok) return sendFix(x, true, '');
-  const note = await askText(`${x.no}: not accepted?`, { label: 'Why? (the admin who asked sees this)', ok: 'Not accepted', danger: true });
+  const note = await askText(`${x.no}: not accepted?`, { label: 'Why? (the admin who asked sees this)', reasons: 'notFix', ok: 'Not accepted', danger: true });
   if (note == null) return;
   if (!ok && note.trim().length < 3) return toast('Say why it is not accepted.');
   return sendFix(x, ok, note);
@@ -787,7 +789,7 @@ export function reqCard(x, i) {
     <div class="fin">
       ${rejectAskHtml(x, i)}${nameHoldHtml(x, i)}${clearedHtml(x)}
       <label for="st${i}">Status</label><select id="st${i}" data-reqst="${i}">${statusChoices(x).map((s) => `<option value="${s}"${s === st ? ' selected' : ''}>${sc(s)}</option>`).join('')}</select>
-      ${statusChoices(x).includes('rejected') ? `<div id="rjb${i}" hidden><label for="rj${i}">Why it is not approved (only admins see this)</label><input id="rj${i}" maxlength="200"><p class="muted">The family reads "Not approved. An admin will contact you to explain." It then goes to Phone the family, and the death can be reported again.</p></div>` : ''}
+      ${statusChoices(x).includes('rejected') ? `<div id="rjb${i}" hidden>${reasonHtml('rj' + i, 'rejectRequest', { label: 'Why it is not approved (only admins see this)', attrs: 'maxlength="200"' })}<p class="muted">The family reads "Not approved. An admin will contact you to explain." It then goes to Phone the family, and the death can be reported again.</p></div>` : ''}
       ${x.nameHold ? '<p class="msg err lock lockln">Locked: Approved is not possible while the names do not match.</p>' : ''}
       ${x.waitBlock && st !== 'approved' ? '<p class="msg err lock lockln">Locked: Approved is not possible. The death is in the waiting period.</p>' : ''}
       ${x.holdClash && st !== 'approved' ? '<p class="msg err lock lockln">Support was on hold on the date of death, or the hold ended less than 72 hours before the death. Approved is refused. The app checks again when you save.</p>' : ''}
@@ -902,7 +904,7 @@ function nameHoldHtml(x, i) {
   const said = (phoneCalls(x).slice(-1)[0] || {}).answer === 'differ' ? 'The family says it is the right certificate. The names are different.' : '';
   const reject = ask ? '' : `<details class="nhopt" id="nhrj${i}"><summary>The names really differ</summary>
       <p class="muted">A different full admin confirms. Only then is the member told, kindly, and they can report the death again with the right certificate.</p>
-      ${boxes('hr')}<label for="hrw${i}">Why (the second admin reads this)</label><input id="hrw${i}" maxlength="200" value="${esc(said)}" placeholder="Family says it is the right certificate">
+      ${boxes('hr')}${reasonHtml('hrw' + i, 'namesDiffer', { label: 'Why (the second admin reads this)', value: said, attrs: 'maxlength="200" placeholder="Family says it is the right certificate"' })}
       <button class="btn bad" type="button" data-nhreject="${i}">Ask to reject</button></details>`;
   // 2.17.2: the third choice opens the card's "Replace the death certificate" fold (replaceCertHtml), so there is one form.
   const newCert = `<button class="nhpick" type="button" data-rcopen="${i}" aria-controls="rcf${i}">The family sent a new certificate</button>`;
@@ -930,7 +932,7 @@ function rejectAskHtml(x, i) {
   const act = !full() ? '<p class="muted">A full admin decides it.</p>' : mine ? '<p class="muted">You asked. A different full admin confirms it, or does not agree and keeps it on hold.</p>'
     : `<p class="muted">Look at the certificate yourself before you confirm.</p>
       <button class="btn bad" type="button" data-nhconfirm="${i}">Confirm: names differ</button>
-      <div id="hdw${i}" hidden><label for="hd${i}">Why you do not agree (needed)</label><input id="hd${i}" maxlength="200" placeholder="Claude misread the first name"></div>
+      <div id="hdw${i}" hidden>${reasonHtml('hd' + i, 'keepHold', { label: 'Why you do not agree (needed)', attrs: 'maxlength="200" placeholder="Claude misread the first name"' })}</div>
       <button class="btn alt" type="button" data-nhdisagree="${i}">I don't agree: keep it on hold</button>`;
   return `<div class="card nhbad nhask"><div class="nhhead">${icon('warn')}<p><b>Reject: 1 of 2 admins</b><small>${esc(ask.by)} asked to reject it${ask.at ? ', ' + esc(fmtWhen(ask.at)) : ''}.</small></p></div>
     <ol class="nsteps"><li class="done"><i>✓</i>${esc(first(ask.by))} asked</li><li class="now"><i>2</i>${mine ? 'Another admin confirms' : 'You confirm'}</li><li><i></i>Member told</li></ol>
@@ -972,7 +974,7 @@ function replaceCertHtml(x, i) {
     <label for="rcfile${i}">New certificate (photo or PDF)</label><input id="rcfile${i}" type="file" accept="image/*,application/pdf">
     <label for="rcs${i}">Surname as printed on the new certificate</label><input id="rcs${i}" autocomplete="off">
     <label for="rcn${i}">First names as printed on the new certificate</label><input id="rcn${i}" autocomplete="off">
-    <label for="rcr${i}">Why</label><input id="rcr${i}" maxlength="200" placeholder="Right one sent on WhatsApp">
+    ${reasonHtml('rcr' + i, 'newCert', { attrs: 'maxlength="200" placeholder="Right one sent on WhatsApp"' })}
     <button class="btn alt" type="button" data-rcsave="${i}">Save the new certificate</button></details>`;
 }
 /** "The family sent a new certificate" in the names box: open the card's replace fold and bring it into view. */
@@ -1003,11 +1005,11 @@ export function nameHoldAct(i, action) {
   const p = action === 'reject' ? 'hr' : 'h', box = (k) => ($(p + k + i) ? $(p + k + i).value : '');
   const certSurname = box('s'), certNames = box('n');
   const val = (id) => ($(id + i) ? $(id + i).value.trim() : '');
-  if (action === 'reject' && val('hrw').length < 5) { toast('Say why, for the second admin (for example what the family said).'); return $('hrw' + i) && $('hrw' + i).focus(); }
+  if (action === 'reject' && val('hrw').length < 5) { toast('Say why, for the second admin (for example what the family said).'); return $('hrw' + i) && reasonEl('hrw' + i).focus(); }
   if (action === 'disagree') {
     const w = $('hdw' + i);
-    if (w && w.hidden) { w.hidden = false; return $('hd' + i).focus(); }
-    if (val('hd').length < 5) { toast('Say why you do not agree.'); return $('hd' + i) && $('hd' + i).focus(); }
+    if (w && w.hidden) { w.hidden = false; return reasonEl('hd' + i).focus(); }
+    if (val('hd').length < 5) { toast('Say why you do not agree.'); return $('hd' + i) && reasonEl('hd' + i).focus(); }
   }
   const extra = action === 'reject' ? { reason: val('hrw') } : action === 'disagree' ? { reason: val('hd') } : {};
   const go = () => run('adminNameHold', { no: x.no, action, certSurname, certNames, ...extra }, 'Saving…').then((r) => {
@@ -1022,7 +1024,7 @@ export function nameHoldAct(i, action) {
 function openReject(i) {
   const d = $('nhrj' + i); if (!d) return;
   d.open = true; d.scrollIntoView({ block: 'start', behavior: 'smooth' });
-  const f = $('hrw' + i); if (f) f.focus({ preventScroll: true });
+  if ($('hrw' + i)) reasonEl('hrw' + i).focus({ preventScroll: true });
 }
 /**
  * "Phone the family" in To do (2.17.0): a name hold, or a request not accepted for the names, until an admin has phoned.
@@ -1106,6 +1108,11 @@ export function phoneCall(i, answer) {
     if (k >= 0) { if (newCert) openReplace(k); else openReject(k); }
   }, (e) => toast(e.message, 'err'));
 }
+/** A common reason chosen in any list (reasons.js): its words go in the text box, or Other shows the box to type in. */
+document.addEventListener('change', (ev) => {
+  const el = ev.target.closest && ev.target.closest('[data-why]'), id = el && el.dataset.why;
+  if (el && $(id) && $(id + '-o')) reasonPicked(el, $(id), $(id + '-o'));
+});
 /** 2.55.6: Rejected chosen on a request: the box for why shows (the server asks for it too). */
 document.addEventListener('change', (ev) => {
   const el = ev.target.closest && ev.target.closest('[data-reqst]'); if (!el) return;
@@ -1200,22 +1207,31 @@ export async function openFile(path) {
     openLightbox(r.url);
   } catch (e) { toast(e.message, 'err'); }
 }
-/** A short question that opens inside the app (never the browser's pop-up box). Resolves to the text, or null if cancelled. */
-export function askText(title, { label = '', value = '', ok = 'Save', required = true, danger = false } = {}) {
+/** Escape closes an open question: fn runs. Returns what takes it off again. */
+function onEscape(fn) {
+  const key = (e) => { if (e.key === 'Escape') { e.preventDefault(); fn(); } };
+  document.addEventListener('keydown', key, true);
+  return () => document.removeEventListener('keydown', key, true);
+}
+/**
+ * A short question that opens inside the app (never the browser's pop-up box). Resolves to the text, or null if cancelled. reasons:
+ * a place in reasons.js, so the common reasons are shown first and "Other: type it" opens the text box; without it, typing only.
+ */
+export function askText(title, { label = '', value = '', ok = 'Save', required = true, danger = false, reasons = '' } = {}) {
   return new Promise((resolve) => {
     const old = $('ask'); if (old) old.remove();
     const d = document.createElement('div'); d.id = 'ask';
-    d.innerHTML = `<div class="askbox" role="dialog" aria-modal="true" aria-labelledby="ask-t"><h2 id="ask-t">${esc(title)}</h2>${label ? `<label for="ask-i">${esc(label)}</label>` : ''}<input id="ask-i" autocomplete="off" value="${esc(value)}"><p class="msg err hide" id="ask-e" role="alert"></p><button type="button" class="btn${danger ? ' bad' : ''}" id="ask-ok">${esc(ok)}</button><button type="button" class="btn alt" id="ask-no">Cancel</button></div>`;
+    d.innerHTML = `<div class="askbox" role="dialog" aria-modal="true" aria-labelledby="ask-t"><h2 id="ask-t">${esc(title)}</h2>${reasons ? reasonHtml('ask-i', reasons, { label: esc(label), value, none: required ? 'Choose one' : 'No reason' }) : `${label ? `<label for="ask-i">${esc(label)}</label>` : ''}<input id="ask-i" autocomplete="off" value="${esc(value)}">`}<p class="msg err hide" id="ask-e" role="alert"></p><button type="button" class="btn${danger ? ' bad' : ''}" id="ask-ok">${esc(ok)}</button><button type="button" class="btn alt" id="ask-no">Cancel</button></div>`;
     document.body.appendChild(d);
-    const input = d.querySelector('#ask-i');
+    const input = d.querySelector('#ask-i'), field = () => (reasons ? reasonEl('ask-i') : input);
     const done = (v) => { document.removeEventListener('keydown', key, true); d.remove(); resolve(v); };
-    const submit = () => { const t = input.value.trim(); if (required && t.length < 3) { const e = d.querySelector('#ask-e'); e.textContent = 'Please type at least 3 letters.'; e.classList.remove('hide'); input.focus(); return; } done(t); };
+    const submit = () => { const t = input.value.trim(); if (required && t.length < 3) { const e = d.querySelector('#ask-e'); e.textContent = field() === input ? 'Please type at least 3 letters.' : 'Please choose a reason.'; e.classList.remove('hide'); field().focus(); return; } done(t); };
     const key = (e) => { if (e.key === 'Escape') { e.preventDefault(); done(null); } else if (e.key === 'Enter' && document.activeElement === input) { e.preventDefault(); submit(); } };
     document.addEventListener('keydown', key, true);
     d.querySelector('#ask-ok').onclick = submit;
     d.querySelector('#ask-no').onclick = () => done(null);
     d.onclick = (e) => { if (e.target === d) done(null); };
-    input.focus(); input.select();
+    field().focus(); if (field() === input) input.select();
   });
 }
 /** One family person: what can be done, in a bottom sheet. Resolves to 'fix' | 'nok' | 'cell' | 'move' | 'rm' or null. */
