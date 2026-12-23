@@ -5,7 +5,7 @@ Update it in the same pull request as your change (or in a small PR of its own f
 a money check). Keep it short and current: replace what is out of date, don't append a diary. The older
 `HANDOFF-x.y.z.md` files in this folder are history only.
 
-Last updated: **23 Dec 2026**, main at **2.59.0**; **2.59.1** (the `m-hold` video re-recorded) in a PR, not merged yet. Also being built:
+Last updated: **23 Dec 2026**, main at **2.59.0**; **2.59.1** (the `m-hold` video re-recorded) in PR #290, not merged yet. Also being built:
 stopping a wrongly approved death request (the `ccr-...` profile, see `HANDOFF-2.58.0-build.md`; take the next free version).
 Coordinate versions: whoever opens the PR second takes the next number.
 
@@ -34,7 +34,7 @@ Coordinate versions: whoever opens the PR second takes the next number.
 ## 1. What shipped on 22–23 Dec (newest first; details in CHANGELOG.md)
 | Version | PR | What |
 |---|---|---|
-| 2.59.1 | (PR) | **`m-hold` re-recorded** on today's Home (73 s): why on hold, the three choices, a day promised and Home after it, no fine, help, leave, pay with the BP reference |
+| 2.59.1 | #290 | **`m-hold` re-recorded** on today's Home (73 s): why on hold, the three choices, a day promised and Home after it, no fine, help, leave, pay with the BP reference |
 | 2.59.0 | #289 | **Bank vs app R3**: payer memory, cellphone and slip matching, Capitec CSV, Claude's suggestions in the queue (section 3) |
 | 2.58.1 | #287 | **Nine how-to videos**: eight for admins (approve a death, names that differ, leaving and coming back, next of kin, boost pot, reminders, early help, a buddy's payment) and `m-pot` for members (shown only while the pot is on). Remind today says the day to pay by; a buddy's payment teaches the payer register nothing (`payers.backfillPlan`; links made before are not checked); `twoStep` puts the button's words back |
 | 2.58.0 | #288 | **Bank vs app R2**: a fix button inside every group (section 3) |
