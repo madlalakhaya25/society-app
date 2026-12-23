@@ -50,6 +50,14 @@ export async function idKey(id) { const d = String(id || '').replace(/\D/g, '');
 /** A passport or permit number on a death certificate, kept in the same way (its own hash, so it never looks like an ID number's). */
 export async function docKey(no) { const d = String(no || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); return d ? codes.digestHex('SHA-256', `${await pepper()}|doc|${d}`) : ''; }
 
+/** Of these members, the ones who left owing money: [{ bp, name, amount }] (rules.owedWhenLeft). */
+async function leftOwing(sid, society, members) {
+  const left = members.filter((m) => m.status === 'left');
+  if (!left.length) return [];
+  const calls = (await db().collection(`societies/${sid}/calls`).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data());
+  return left.map((m) => ({ bp: m.bp, name: `${m.name} ${m.surname}`, amount: rules.owedWhenLeft(m, calls, society) })).filter((x) => x.amount);
+}
+
 /**
  * Create a member with the next free BP number (never reusing or overwriting one). Joins the main list,
  * or the waiting list when it is full. Used by admins (2.29.0: with a sign-in link to send, no code) and by the public join page
@@ -59,9 +67,13 @@ async function createMember(sid, society, { name, surname, cell }, { actor, acti
   const n = String(name || '').replace(/\s+/g, ' ').trim().slice(0, 60), s = String(surname || '').replace(/\s+/g, ' ').trim().slice(0, 40), c = codes.normCell(cell);
   if (n.length < 2 || s.length < 2) fail('Please enter the name and surname.');
   if (!c) fail('Please enter a 10-digit cellphone number.');
-  const dupe = (await db().collection(`societies/${sid}/members`).where('cell', '==', c).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data())
-    .find((m) => m.status !== 'left' && rules.similarName(m.surname, s));
+  const same = (await db().collection(`societies/${sid}/members`).where('cell', '==', c).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data())
+    .filter((m) => rules.similarName(m.surname, s));
+  const dupe = same.find((m) => m.status !== 'left');
   if (dupe) { const e = new HttpsError('already-exists', 'A member with this cellphone and surname already exists.'); e.bp = dupe.bp; throw e; }
+  // Left owing money: they come back on the old BP number and pay it (the owner, 23 December 2026).
+  const [gone] = await leftOwing(sid, society, same);
+  if (gone) { const e = new HttpsError('already-exists', `${gone.bp} (${gone.name}) left owing R${gone.amount}, so nobody was added. The same person comes back on ${gone.bp}: open it, More, Bring back. A different person needs their own cellphone number.`); e.bp = gone.bp; e.left = true; throw e; }
   const code = withCode ? newCode() : null;
   const P = withCode ? await pepper() : null;
   const rRef = db().doc(`societies/${sid}/stats/roster`);
@@ -126,7 +138,8 @@ export const joinSociety = onCall(async (req) => {
       extra: { invite: { group: 'D', sentAt: new Date(), by: 'Shown on the join page' }, joinedOnline: true } });
     return { bp: m.bp, status: m.status, code: m.code, ...(m.status === 'waiting' ? { place: m.place } : {}) };
   } catch (e) {
-    if (e.bp) return { bp: e.bp, already: true };
+    // left: this person left owing money. The page asks them to WhatsApp an admin; the amount is never sent here (nobody signed in).
+    if (e.bp) return { bp: e.bp, already: true, ...(e.left ? { left: true } : {}) };
     throw e;
   }
 });
@@ -201,12 +214,13 @@ export const adminMember = onCall(async (req) => {
     const d = String((data || {}).idNumber || '').replace(/\D/g, '');
     if (d && !rules.saIdOk(d)) fail('That is not a valid 13-digit ID number. Please check it.');
     const key = d ? await idKey(d) : '';
-    const same = key ? (await db().collection(`societies/${sid}/members`).where('idHash', '==', key).limit(5).get()).docs.map((x) => x.data()).filter((x) => x.bp !== B && x.status !== 'left') : [];
+    const all = key ? (await db().collection(`societies/${sid}/members`).where('idHash', '==', key).limit(5).get()).docs.map((x) => x.data()).filter((x) => x.bp !== B) : [];
+    const same = all.filter((x) => x.status !== 'left'), gone = await leftOwing(sid, society, all);
     await withMember(sid, B, async (m, tx) => {
       if (key) Object.assign(m, { idHash: key, idLast4: d.slice(-4), idBy: admin.name }); else { delete m.idHash; delete m.idLast4; delete m.idBy; }
-      log(sid, admin, key ? 'Saved ID number' : 'Removed ID number', `${B}${key ? ` (…${d.slice(-4)})` : ''}${same.length ? `; same ID as ${same.map((x) => x.bp).join(', ')}` : ''}`, tx);
+      log(sid, admin, key ? 'Saved ID number' : 'Removed ID number', `${B}${key ? ` (…${d.slice(-4)})` : ''}${same.length ? `; same ID as ${same.map((x) => x.bp).join(', ')}` : ''}${gone.map((x) => `; same ID as ${x.bp}, who left owing R${x.amount}`).join('')}`, tx);
     });
-    return { ok: true, same: same.map((x) => x.bp) };
+    return { ok: true, same: same.map((x) => x.bp), ...(gone.length ? { leftOwing: gone.map((x) => ({ bp: x.bp, amount: x.amount })) } : {}) };
   }
   if (op === 'left') {
     // 2.34.0 (the owner's trim of 19 Dec 2026): one full admin marks a member as left, with the reason (the page asks twice), as
