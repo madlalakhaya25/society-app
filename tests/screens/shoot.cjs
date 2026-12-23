@@ -348,6 +348,12 @@ function audit() {
   const ps2 = await s.evaluate(() => ({ step: document.getElementById('pay-step').textContent, s1: !document.getElementById('pay-s1').classList.contains('hide'), s2: !document.getElementById('pay-s2').classList.contains('hide') }));
   await shot(s, 'm-pay-2');
   await s.evaluate(() => { const d = document.getElementById('pay-datebox'); if (d) d.open = true; }); await shot(s, 'm-pay-date');
+  // 2.55.14: a very large amount is asked about once ("You typed R5,000. Is that right?"); the amount is put back after.
+  const amt0 = await s.inputValue('#pay-amt');
+  await s.fill('#pay-amt', '5000'); await s.click('#pay-next2'); await s.waitForTimeout(300); await shot(s, 'm-pay-bigask');
+  const bigask = await s.evaluate(() => ({ said: document.getElementById('pay-bigask').textContent, s2: !document.getElementById('pay-s2').classList.contains('hide') }));
+  if (!/R5,000/.test(bigask.said) || !bigask.s2) { payBad = true; console.log('LARGE AMOUNT (2.55.14): expected the question on step 2, got ' + JSON.stringify(bigask)); }
+  await s.fill('#pay-amt', amt0);
   await s.click('#pay-next2'); await s.waitForTimeout(300);
   const ps3 = await s.evaluate(() => ({ step: document.getElementById('pay-step').textContent, s3: !document.getElementById('pay-s3').classList.contains('hide'), send: !!document.querySelector('#pay-s3 #b-pay') }));
   await shot(s, 'm-pay-3');

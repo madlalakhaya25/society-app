@@ -67,6 +67,19 @@ const seen = (pg, sel) => pg.waitForSelector(sel, { timeout: 4000 }).then(() => 
   await s.click('#pay-mine [data-go="history"]'); ok(await seen(s, '#v-history:not(.hide)'), 'member: "See all" on Pay opens every payment');
   await s.click('#v-history .backtop'); ok(await seen(s, '#v-pay:not(.hide)'), 'member: Back on every payment returns to Pay');
   await go(s, 'home');
+  // 2.55.14: Report a death is one step per screen too. Back (the phone's, and the Back button at the top) goes to the step before
+  // with the person still chosen, then to Your requests, then Home; there is no second Back link at the bottom.
+  await go(s, 'report'); await seen(s, '#v-report:not(.hide)');
+  if (await s.isVisible('#rep-another')) { await s.click('#rep-another'); ok(!(await s.isVisible('#rep-mine')), 'member: Your requests are hidden while the form is open'); }
+  await seen(s, '#rep-s1:not(.hide)');
+  await s.check('input[name="rep-person"][value="main"]'); await s.click('#rep-next1');
+  ok(await seen(s, '#rep-s2:not(.hide)'), 'member: Next on Report a death step 1 opens step 2');
+  ok(!(await s.$('#rep-back')), 'member: Report a death has no second Back link at the bottom');
+  await s.goBack(); ok(await seen(s, '#rep-s1:not(.hide)') && await s.isChecked('input[name="rep-person"][value="main"]'), "member: the phone's Back button on Report a death step 2 returns to step 1, with the person kept");
+  await s.click('#rep-next1'); await seen(s, '#rep-s2:not(.hide)');
+  await s.click('#v-report .backtop'); ok(await seen(s, '#rep-s1:not(.hide)'), 'member: the Back button at the top of Report a death step 2 returns to step 1');
+  await s.goBack(); ok(await seen(s, '#rep-mine:not(.hide)') || await seen(s, '#v-home:not(.hide)'), "member: the phone's Back button on Report a death step 1 returns to Your requests");
+  await go(s, 'home');
   // The group message's "Pay here" link (/?go=pay) still opens Pay.
   const gp = await make((t) => { sessionStorage.setItem('memberToken', JSON.stringify(t)); }, tok);
   await gp.goto(`${BASE}/member/index.html?go=pay`); ok(await seen(gp, '#v-pay:not(.hide)'), 'member: the /?go=pay link opens Pay');

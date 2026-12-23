@@ -39,12 +39,11 @@ test('a member language still gives a day and month, never a raw date', () => {
   }
 });
 
-test('amounts: "R1 500", cents only when there are cents, a space that does not break', () => {
-  const sp = ' ';
+test('amounts: "R1,500" (2.55.14: thousands with a comma, as the society writes R15,000), cents only when there are cents', () => {
   assert.strictEqual(rand(75), 'R75');
-  assert.strictEqual(rand(1500), `R1${sp}500`);
-  assert.strictEqual(rand(15000), `R15${sp}000`);
-  assert.strictEqual(rand(1234567.5), `R1${sp}234${sp}567.50`);
+  assert.strictEqual(rand(1500), 'R1,500');
+  assert.strictEqual(rand(15000), 'R15,000');
+  assert.strictEqual(rand(1234567.5), 'R1,234,567.50');
   assert.strictEqual(rand(150.5), 'R150.50');
   assert.strictEqual(rand(150.004), 'R150');
   assert.strictEqual(rand(-75), '−R75');

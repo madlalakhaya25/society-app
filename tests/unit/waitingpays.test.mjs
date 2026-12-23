@@ -123,7 +123,7 @@ test('Your payments: what has been paid since is not "still to pay" for ever, an
 
 test('when a contribution is due is said with its time, today too', () => {
   const words = (due, now) => run('dueWords', { t: said, msOf: (v) => v.getTime(), Date: class extends Date { static now() { return now; } }, shortDay: (v) => fmtDay(v, 'en-ZA', new Date(now)),
-    fmtWhen: (v, l) => fmtWhen(v, l, new Date(now)), locale: () => 'en-ZA', daysLeft: (d) => daysLeft(d, now) })(due);
+    fmtWhen: (v, l) => fmtWhen(v, l, new Date(now)), locale: () => 'en-ZA', whenDay: (v) => fmtWhen(v, 'en-ZA', new Date(now)), daysLeft: (d) => daysLeft(d, now) })(due);
   const due = new Date(2026, 11, 21, 9, 8), at = (d, h) => new Date(2026, 11, d, h).getTime();
   assert.strictEqual(words(due, at(21, 7)), 'due today at 09:08');
   assert.strictEqual(words(due.getTime(), at(20, 7)), 'due Mon, 21 Dec, 09:08 (1 day left)');
