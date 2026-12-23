@@ -87,7 +87,7 @@ test('the server and the member page agree, with money paid ahead, part payments
   }
 });
 
-test('Pay: no help line below the total, a plain line and "Pay R{total} instead"; the help is sent only when it counts', () => {
+test('Pay: no help line below the total, a plain line and "I paid R{total}"; the help is sent only when it counts', () => {
   const app = read('../../web/member/app.js');
   const lines = app.slice(app.indexOf('function payPlanLines'), app.indexOf('// Drawn icons in front of each line'));
   assert.match(lines, /if \(helpGive\(\)\) out\.push\(\['fund', t\('R\{amount\} to help finish for the late \{name\}'/, 'the help line only when it counts');
@@ -95,7 +95,7 @@ test('Pay: no help line below the total, a plain line and "Pay R{total} instead"
   assert.match(lines, /if \(!\(a > 0\) \|\| !boostAdd\(\) \|\| helpGive\(\)\) return '';/, 'the warning only when help is ticked and does not count');
   assert.match(lines, /'R\{amount\} is less than R\{total\}, so nothing goes to help this time\. It pays what you owe first\.'/);
   assert.match(lines, /'R\{amount\} is less than R\{total\}, so nothing goes to help this time\. It is kept as your money paid ahead\.'/);
-  assert.match(lines, /t\('Pay R\{total\} instead', \{ total: num\(total\) \}\)/);
+  assert.match(lines, /t\('I paid R\{total\}', \{ total: num\(total\) \}\)/);
   assert.match(lines, /const total = Math\.round\(\(OWED_TOTAL \+ boostAdd\(\) \+ potAdd\(\)\) \* 100\) \/ 100/);
   const show = app.slice(app.indexOf('function payShow'), app.indexOf('async function renderPay'));
   assert.match(show, /short = helpShort\(a\)/);
@@ -117,7 +117,7 @@ test('the server says what counted, and tells the admin when help was asked but 
 
 test('the new member text is in every language, with the agreed words for help to finish', () => {
   const keys = ['R{amount} is less than R{total}, so nothing goes to help this time. It pays what you owe first.',
-    'R{amount} is less than R{total}, so nothing goes to help this time. It is kept as your money paid ahead.', 'Pay R{total} instead'];
+    'R{amount} is less than R{total}, so nothing goes to help this time. It is kept as your money paid ahead.', 'I paid R{total}'];
   const words = { zu: /osizweni lokuphelelisa/, xh: /kuncedo lokugqibezela/, st: /thusong ya ho phethela/, tn: /thusong ya go feleletsa/ };
   for (const l of ['zu', 'xh', 'st', 'tn']) {
     const s = read(`../../web/member/lang/${l}.js`);
@@ -126,7 +126,7 @@ test('the new member text is in every language, with the agreed words for help t
       assert.ok(m, `${l}: ${k}`);
       const v = JSON.parse(m[1]);
       for (const slot of k.match(/\{\w+\}/g)) assert.ok(v.includes(slot), `${l}: ${slot} kept`);
-      if (k !== 'Pay R{total} instead') assert.match(v, words[l]);
+      if (k !== 'I paid R{total}') assert.match(v, words[l]);
     }
   }
 });

@@ -1051,14 +1051,15 @@ function payPlanLines(plan) {
 }
 /**
  * 2.55.10: help is ticked but the amount typed is less than everything owed plus the help, so nothing goes to help (helpCounts). One
- * plain line where the help line would be, and a button that puts the whole amount in the box (help stays ticked).
+ * plain line where the help line would be, and a button that puts the whole amount in the box (help stays ticked). The button says
+ * "I paid R…", for a member who really paid the total: it must not invite one who paid less at the bank to claim more.
  */
 function helpShort(a) {
   if (!(a > 0) || !boostAdd() || helpGive()) return '';
   const total = Math.round((OWED_TOTAL + boostAdd() + potAdd()) * 100) / 100, v = { amount: num(a), total: num(total) };
   const say = OWED_TOTAL > 0 ? t('R{amount} is less than R{total}, so nothing goes to help this time. It pays what you owe first.', v)
     : t('R{amount} is less than R{total}, so nothing goes to help this time. It is kept as your money paid ahead.', v);
-  return `<div class="msg warn helpshort" role="status"><p>${esc(say)}</p><button class="btn btn2" type="button" id="pay-helpfix" data-total="${total}">${esc(t('Pay R{total} instead', { total: num(total) }))}</button></div>`;
+  return `<div class="msg warn helpshort" role="status"><p>${esc(say)}</p><button class="btn btn2" type="button" id="pay-helpfix" data-total="${total}">${esc(t('I paid R{total}', { total: num(total) }))}</button></div>`;
 }
 // Drawn icons in front of each line (theme.css .il): paid, still owed, kept for the next contribution, to the fund.
 const MARK = { ok: 'yes', no: 'wait', ahead: 'ahead', fund: 'fund' };
