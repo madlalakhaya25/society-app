@@ -5,7 +5,7 @@ Update it in the same pull request as your change (or in a small PR of its own f
 a money check). Keep it short and current: replace what is out of date, don't append a diary. The older
 `HANDOFF-x.y.z.md` files in this folder are history only.
 
-Last updated: **23 Dec 2026** (late), main at **2.62.0** once its PR merges (Help to finish payment clean-up). **Help to finish is ON and running for L-0003 and L-0004** (section 2). Also being built:
+Last updated: **23 Dec 2026** (late), main at **2.62.0**; **2.63.0** (new looks and loaders) waits for the owner's merge. **Help to finish is ON and running for L-0003 and L-0004** (section 2). Also being built:
 stopping a wrongly approved death request (the `ccr-...` profile, see `HANDOFF-2.58.0-build.md`; take the next free version).
 Coordinate versions: whoever opens the PR second takes the next number.
 
@@ -34,6 +34,7 @@ Coordinate versions: whoever opens the PR second takes the next number.
 ## 1. What shipped on 22–23 Dec (newest first; details in CHANGELOG.md)
 | Version | PR | What |
 |---|---|---|
+| 2.63.0 | (this PR) | **Three looks and three loaders added beside the old ones** (nothing existing changed, the owner: "add on top"): looks `indigo` Shweshwe indigo, `ember` Night ember (a second dark look; dark-mode phones still get `night`), `clear` Big and clear (bigger sizes in the theme, not the Bigger writing switch) in `theme.css`, `ui.js LOOKS`, `rules.LOOKS`; loaders `circle`, `gold`, `motto` (`ui.js loaderSvg`: an svg on a 148-unit stage put in `.ldlogo` by `applyLoader`, `rules.LOADERS`); each at least 33 px from the card's sides at 320 px on both sites; look names in zu/xh/st/tn are drafts |
 | 2.62.0 | #298 | **Help to finish payment clean-up**: one payment can help several families (`payment.helps` + `plan.helps`/`applied.helps`; old `boost`/`plan.boost` still read: `rules.helpsOf`/`helpTotal`/`helpsGiven`); Pay ticks per family, Home "Give R35 to both families"; Pay asks "Is this for Help to finish?" when amount = owed + one set of asks (`memberux.helpMatch`); **fix:** help re-checked on confirm (`adminDecidePayment`, log "Help to finish not given") and the "R75 due: R55 short" note for money paid ahead (`amountNote` `ahead`); early help lists the spare on help payments (`earlyrules.suggestions` note, `aheadOf`); undo takes gifts back when safe (`boost.ungiveBlock`/`ungiveAll`) |
 | 2.61.1 | #297 | **Loading pictures fit their card**: `.ldbox` min-width 208 px member / 196 px admin (`style.css`), Heartbeat ripple grows to 1.5x not 1.9x (`theme.css ldrip`, both sites); every style measured inside the card at 320 px |
 | 2.61.0 | #295 | **Help to finish progress** (admin): on a request with help started, "R… of R15,000 for the family", a bar (gold contributed, navy help), "Help given R… · still missing R… · open until …", and **Make a progress picture** (`cards.js boostShown`/`boostPictureText`/`boostProgressCard`, `pictures.js boostProgressView`, `data-bprog`). Amounts and the late person's name only, never member counts. `adminBoost` 'see' rows now carry `collected` and `limit`. Sample: `tools/posts/out/help-progress-sample.png` (not in git) |

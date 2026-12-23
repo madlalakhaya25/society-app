@@ -33,4 +33,4 @@ Back button returns to the screen before. It runs in CI beside the screens check
 
 ## Looks
 
-`LOOK=night W=360 node tests/screens/shoot.cjs` shows every screen in that look (`shweshwe`, `shweshwe-gold`, `night`).
+`LOOK=night W=360 node tests/screens/shoot.cjs` shows every screen in that look (`shweshwe`, `shweshwe-gold`, `indigo`, `night`, `ember`, `clear`).

@@ -866,6 +866,10 @@ export default {
   "Shweshwe navy": "Ishweshwe eluhlaza okwesibhakabhaka",
   "Shweshwe gold": "Ishweshwe elibugolide",
   "Night sky": "Isibhakabhaka sasebusuku",
+  // 2.63.0: the three new looks (My details > Colours). DRAFT for first-language review.
+  "Shweshwe indigo": "Ishweshwe le-indigo",
+  "Night ember": "Amalahle asebusuku",
+  "Big and clear": "Enkulu necacileyo",
   // The next of kin takes over when the main member died. DRAFT for first-language review.
   "The main member on this membership has changed. Please open the page again.": "Ilungu eliphambili lobu bulungu litshintshile. Nceda uvule iphepha kwakhona.",
   "Sawubona": "Molo",

@@ -4,7 +4,11 @@
 const LS = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* private window: the look just is not remembered */ } } };
 
 /* ---------- looks ---------- */
-export const LOOKS = [['shweshwe', 'Shweshwe navy'], ['shweshwe-gold', 'Shweshwe gold'], ['night', 'Night sky']];
+// 2.63.0: three more, added beside the first three (which did not change): Shweshwe indigo, Night ember (a second dark look) and Big
+// and clear (bigger words, black on white, for older members). A phone in dark mode still gets Night sky unless it chose a look.
+export const LOOKS = [['shweshwe', 'Shweshwe navy'], ['shweshwe-gold', 'Shweshwe gold'], ['indigo', 'Shweshwe indigo'], ['night', 'Night sky'], ['ember', 'Night ember'], ['clear', 'Big and clear']];
+// The colour of the phone's own top bar for each look (the header's colour); Shweshwe navy's for the rest.
+const BAR = { 'shweshwe-gold': '#EBB963', indigo: '#1E2A6E', ember: '#10161E' };
 export const DEFAULT_LOOK = 'shweshwe';
 // Looks that are gone (2.14.0: Sunrise) become Shweshwe navy, whether a phone or the society had chosen them.
 const GONE = { sunrise: DEFAULT_LOOK };
@@ -18,7 +22,7 @@ try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () =
 export function applyLook() {
   const l = currentLook();
   document.documentElement.dataset.look = l;
-  const m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute('content', l === 'shweshwe-gold' ? '#EBB963' : '#002F57');
+  const m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute('content', BAR[l] || '#002F57');
   return l;
 }
 /** Remember the society's default look (from its settings) so the next visit paints it at once. */
@@ -26,7 +30,7 @@ export function setSocietyLook(l) { l = fix(l); LS.set('look-soc', valid(l) ? l 
 /** This phone's own choice; '' goes back to the society's default. */
 export function chooseLook(l) { l = fix(l); LS.set('look', valid(l) ? l : null); return applyLook(); }
 export const hasOwnLook = () => valid(fix(LS.get('look')));
-/** Three buttons that show the looks; onPick(lookName) is called with the one chosen. */
+/** A button for each look, with a small picture of it; onPick(lookName) is called with the one chosen. */
 export function lookPicker(el, onPick, selected) {
   const sel = selected || currentLook();
   el.className = 'looks'; el.setAttribute('role', 'group');
@@ -38,15 +42,45 @@ export function lookPicker(el, onPick, selected) {
 // The society's super admin chooses one for everybody (More > Colours and writing; the server keeps it as society.loader). Each is
 // drawn in theme.css from a class on #loader (ld-comet, ...), using the same few empty pieces inside .ldlogo (LOADER_INNER, also
 // written out in each index.html). Bead ring is the one the app always had, so nothing changes until a super admin picks another.
-export const LOADERS = [['beads', 'Bead ring (today)'], ['comet', 'Comet orbit'], ['draw', 'Drawing ring'], ['ripple', 'Heartbeat ripple'], ['hands', 'Three hands'], ['shine', 'Shine and bar']];
+export const LOADERS = [['beads', 'Bead ring (today)'], ['comet', 'Comet orbit'], ['draw', 'Drawing ring'], ['ripple', 'Heartbeat ripple'], ['hands', 'Three hands'], ['shine', 'Shine and bar'],
+  ['circle', 'Community circle'], ['gold', 'Gathering gold'], ['motto', 'Motto ring']];
 export const DEFAULT_LOADER = 'beads';
 export const LOADER_INNER = '<img src="logo.jpg" alt=""><svg viewBox="0 0 112 112"><circle class="ldtrack" cx="56" cy="56" r="52"/><circle class="ldarc" cx="56" cy="56" r="52"/></svg><i></i><i></i><i></i>';
 const validLoader = (l) => LOADERS.some(([k]) => k === l);
+// 2.63.0: Community circle, Gathering gold and Motto ring bring their own drawing: an svg on a 148-unit stage round the 92-unit logo
+// (the logo sits at 28 to 120; theme.css sizes the stage in em, so it is the same at every size). Only the chosen loader's drawing is
+// put in the page. Everything stays inside the stage (the furthest piece is about 70 units from the middle, the stage edge 74).
+const at = (r, deg) => { const a = (deg * Math.PI) / 180; return [+(74 + r * Math.cos(a)).toFixed(2), +(74 + r * Math.sin(a)).toFixed(2)]; };
+const MOTTO = 'IZANDLA ZIYAGEZANA · BUSIZWE PHUTHUMA ·';
+/** The drawing of a loader that has one (else ''); id keeps the motto's path id different in the loader and in each preview. */
+export function loaderSvg(k, id = '') {
+  let inner = '';
+  if (k === 'circle') {
+    // Eight people (a head and shoulders) at 45° steps, gold and navy in turn; the ring's gaps fall where they stand.
+    const seg = (2 * Math.PI * 62) / 8, dash = seg - 18;
+    inner = `<circle class="ca" cx="74" cy="74" r="62" style="--seg:${seg.toFixed(2)}px;--dash:${dash.toFixed(2)}px;stroke-dasharray:${dash.toFixed(2)}px 18px;stroke-dashoffset:-9px"/>`
+      + Array.from({ length: 8 }, (_, i) => { const [x, y] = at(62, -90 + 45 * i), r = (v) => +v.toFixed(2);
+        return `<g class="pp ${i % 2 ? 'n' : 'g'}" style="animation-delay:${(i * 0.18).toFixed(2)}s"><circle cx="${x}" cy="${r(y - 3.2)}" r="2.9"/><path d="M${r(x - 5.2)},${r(y + 5.6)} A5.2,5.2 0 0 1 ${r(x + 5.2)},${r(y + 5.6)} Z"/></g>`; }).join('');
+  } else if (k === 'gold') {
+    // Sixteen specks (6, 5 or 4 units), each with its own angle and start, and the thin ring they settle on.
+    inner = '<circle class="gr" cx="74" cy="74" r="56"/>' + Array.from({ length: 16 }, (_, i) => { const d = [6, 5, 4][i % 3];
+      return `<circle class="spk ${i % 2 ? 'g2' : 'g'}" cx="74" cy="74" r="${d / 2}" style="--a:${i * 22.5}deg;animation-delay:${(((i * 7) % 16) * 0.07).toFixed(2)}s"/>`; }).join('');
+  } else if (k === 'motto') {
+    inner = `<circle class="mc" cx="74" cy="74" r="52"/><circle class="mc" cx="74" cy="74" r="69.5"/><g class="mg"><path id="ldmp${id}" d="M74,14 a60,60 0 1,1 0,120 a60,60 0 1,1 0,-120" fill="none"/>`
+      + `<text><textPath href="#ldmp${id}" textLength="368" lengthAdjust="spacing">${MOTTO}</textPath></text></g>`;
+  } else return '';
+  return `<svg class="ldx" viewBox="0 0 148 148" aria-hidden="true" focusable="false">${inner}</svg>`;
+}
 /** The society's loader as this phone last read it (kept like the look, so the loader is right even before signing in). */
 export const currentLoader = () => { const l = LS.get('loader-soc'); return validLoader(l) ? l : DEFAULT_LOADER; };
 export function applyLoader() {
   const l = currentLoader();
-  try { const el = document.getElementById('loader'); LOADERS.forEach(([k]) => el.classList.toggle('ld-' + k, k === l)); } catch { /* no page (tests) */ }
+  try {
+    const el = document.getElementById('loader'); LOADERS.forEach(([k]) => el.classList.toggle('ld-' + k, k === l));
+    const box = el.querySelector('.ldlogo'), old = box.querySelector('.ldx');
+    if (old) old.remove();
+    box.insertAdjacentHTML('afterbegin', loaderSvg(l)); // before the logo, so the logo is drawn over it
+  } catch { /* no page (tests) */ }
   return l;
 }
 /** Remember the society's loader (from its settings) so the next loader, after a reload too, already uses it. */
@@ -55,7 +89,7 @@ export function setSocietyLoader(l) { LS.set('loader-soc', validLoader(l) ? l : 
 export function loaderPicker(el, onPick, selected) {
   const sel = validLoader(selected) ? selected : DEFAULT_LOADER;
   el.className = 'looks ldpick'; el.setAttribute('role', 'group');
-  el.innerHTML = LOADERS.map(([k, n]) => `<button type="button" class="look ldchoice" data-loader="${k}" aria-pressed="${k === sel}"><span class="ldp ld-${k}" aria-hidden="true"><span class="ldlogo">${LOADER_INNER}</span></span>${n}${icon('check', 'i lkon')}</button>`).join('');
+  el.innerHTML = LOADERS.map(([k, n]) => `<button type="button" class="look ldchoice" data-loader="${k}" aria-pressed="${k === sel}"><span class="ldp ld-${k}" aria-hidden="true"><span class="ldlogo">${loaderSvg(k, 'p')}${LOADER_INNER}</span></span>${n}${icon('check', 'i lkon')}</button>`).join('');
   el.onclick = (e) => { const b = e.target.closest('[data-loader]'); if (!b) return; el.querySelectorAll('[data-loader]').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); onPick(b.dataset.loader); };
 }
 // #loader is already on the page when this file runs (modules run after the page is read), before anything shows the loader.

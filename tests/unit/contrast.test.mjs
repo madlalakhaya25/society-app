@@ -22,7 +22,13 @@ const LOOKS = {
   shweshwe: base,
   'shweshwe-gold': { ...base, ...block(':root[data-look="shweshwe-gold"]') },
   night: { ...base, ...block(':root[data-look="night"]') },
+  // 2.63.0: three more, beside the first three
+  indigo: { ...base, ...block(':root[data-look="indigo"]') },
+  ember: { ...base, ...block(':root[data-look="ember"]') },
+  clear: { ...base, ...block(':root[data-look="clear"]') },
 };
+// The header's words sit on --head-bg; a look whose header has a print says the plain colour under it in --head-base (2.63.0).
+for (const vars of Object.values(LOOKS)) vars['--head-base'] ??= vars['--head-bg'];
 
 /** A colour name to its #rrggbb, following var(--x) chains. */
 function hex(vars, v, seen = 0) {
@@ -48,6 +54,8 @@ const PAIRS = [
   ['--main-tic-ink', '--main-tic', 3] /* the icon in the main tile's circle */, ['--fill-badge-ink', '--fill-badge', 4.5],
   ['--goldtext', '--goldtint', 4.5], ['--soft-ink', '--soft', 4.5], ['--note-ink', '--note-bg', 4.5],
   ['--focus', '--card', 3], ['--focus', '--page', 3],
+  // 2.63.0: headings and amounts (--navy), the main tile's small line, and the header's words
+  ['--navy', '--card', 4.5], ['--fill-sub', '--fill', 4.5], ['--head-ink', '--head-base', 4.5], ['--head-sub', '--head-base', 4.5],
 ];
 
 for (const [look, vars] of Object.entries(LOOKS)) {
@@ -57,9 +65,20 @@ for (const [look, vars] of Object.entries(LOOKS)) {
   });
 }
 
-test('only the three looks are left (Sunrise went in 2.14.0)', () => {
+test('six looks: the first three and, since 2.63.0, Shweshwe indigo, Night ember and Big and clear (Sunrise went in 2.14.0)', () => {
   assert.ok(!css.includes('data-look="sunrise"'));
-  assert.deepStrictEqual([...css.matchAll(/:root\[data-look="([\w-]+)"\]\{/g)].map((m) => m[1]), ['shweshwe-gold', 'night']);
+  assert.deepStrictEqual([...css.matchAll(/:root\[data-look="([\w-]+)"\]\{/g)].map((m) => m[1]), ['shweshwe-gold', 'night', 'indigo', 'ember', 'clear']);
+});
+
+test('2.63.0: the looks are the same in the CSS, on both sites and on the server; Big and clear has the bigger sizes', async () => {
+  const ui = await import('../../web/member/ui.js');
+  const { LOOKS: SERVER } = await import('../../supabase/functions/api/lib/rules.js');
+  assert.deepStrictEqual(ui.LOOKS.map(([k]) => k), SERVER);
+  assert.deepStrictEqual(SERVER.filter((k) => k !== 'shweshwe').sort(), Object.keys(LOOKS).filter((k) => k !== 'shweshwe').sort());
+  assert.deepStrictEqual(ui.LOOKS.find(([k]) => k === 'ember'), ['ember', 'Night ember']);
+  assert.strictEqual(LOOKS.clear['--fs-body'], '18px');
+  assert.strictEqual(LOOKS.clear['--h-btn'], '58px');
+  for (const k of ['indigo', 'ember', 'clear']) assert.ok(css.includes(`.look.lk-${k} i{`), `${k}: a swatch in the picker`);
 });
 
 test('the contrast sum is right (black on white is 21)', () => {
