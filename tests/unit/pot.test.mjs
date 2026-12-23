@@ -81,7 +81,7 @@ test('help for a family: worked out by the server, once, before the payment; the
   assert.strictEqual((await adminPot(admin({ op: 'add', no: 'C-0002' }))).amount, 787);
   assert.deepStrictEqual([(await see()).balance, (await see()).can], [788, {}], 'below R1,000 it gives nothing more');
   await assert.rejects(adminPot(admin({ op: 'add', no: 'C-0002' })), /already has help/);
-  await assert.rejects(adminPot(admin({ op: 'add', no: 'C-0003' })), /opens at R1000/);
+  await assert.rejects(adminPot(admin({ op: 'add', no: 'C-0003' })), /opens at R1,000/);
   // The payment: R12,000 collected + R787, less the R500 held back.
   await assert.rejects(adminPayoutPrepare(admin({ no: 'C-0002', amount: 12288, paidTo: 'Sipho Test', account: 'FNB 62 0000 1111' })), /at most R12,287/);
   await adminPayoutPrepare(admin({ no: 'C-0002', amount: 12287, paidTo: 'Sipho Test', account: 'FNB 62 0000 1111' }));

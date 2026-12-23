@@ -22,6 +22,7 @@
 // Every robot call is counted (at most ROBOT_PER_HOUR an hour) and kept in robotCalls, which full admins can read.
 import { ApiError, env, db } from './core.js';
 import { sameHash, digestHex } from './codes.js';
+import { rand } from './fmt.js'; // amounts as on every page ("R1,500")
 
 /** Marks what the robot did ("via" on payments and the log). Not an email address, so it can never match an admin's sign-in. */
 export const ROBOT_EMAIL = 'robot:claude';
@@ -89,7 +90,7 @@ export function robotWhat(fn, data) {
   if (fn === 'adminPayerSuggest') return [d.bp, d.payer && d.payer.bank, d.from && d.from.kind].filter(Boolean).map(String).join(' ').slice(0, 80); // never the payer's name
   if (fn === 'adminBankRepairSuggest') return `${Array.isArray(d.rows) ? d.rows.length : 0} rows`;
   if (fn === 'adminRobotDoubleNote') return [Array.isArray(d.pair) ? d.pair.join('+') : d.pair, d.verdict].filter(Boolean).map(String).join(' ').slice(0, 80);
-  return [d.op, d.bp, d.no, d.amount != null ? `R${Number(d.amount)}` : '', d.date].filter((x) => x != null && x !== '').map(String).join(' ').slice(0, 80);
+  return [d.op, d.bp, d.no, d.amount != null ? `${rand(Number(d.amount))}` : '', d.date].filter((x) => x != null && x !== '').map(String).join(' ').slice(0, 80);
 }
 
 /**

@@ -875,4 +875,9 @@ export default {
   "All paid. You and your family are supported from {date}. After a member comes back, the whole family waits {days} days.": "Tsotlhe di duetswe. Wena le lelapa la gago lo tshegediwa go simolola ka {date}. Fa leloko le boile, lelapa lotlhe le leta malatsi a le {days}.",
   "You have 7 days to change your mind. If you come back, you pay what you missed, and you and your family wait 30 days.": "O na le malatsi a le 7 a go fetola mogopolo. Fa o boa, o duela dikabelo tse o sa di duelang, mme wena le lelapa la gago lo leta malatsi a le 30.",
   "Welcome back. You were a member before, and your BP number is still {bp}. Please WhatsApp an admin, and they will help you come back on that number.": "Re go amogela gape. O ne o le leloko pele, mme nomoro ya gago ya BP e sa ntse e le {bp}. Tsweetswee kwalela motsamaisi mo WhatsApp, o tla go thusa go boa ka nomoro eo.",
+  // 2.57.2: a saved payment's help did not go (draft for first-language review)
+  "R{amount} did not go to help: it now pays what you owe first.": "R{amount} ga e a ya kwa thusong ya go feleletsa: jaanong e duela se o se kolotang pele.",
+  "R{amount} did not go to help: it is kept as your money paid ahead.": "R{amount} ga e a ya kwa thusong ya go feleletsa: e bolokwa e le madi a gago a a duetsweng pele.",
+  "The help did not go: it now pays what you owe first.": "Thuso ya go feleletsa ga e a ya: madi a jaanong a duela se o se kolotang pele.",
+  "The help did not go: it is kept as your money paid ahead.": "Thuso ya go feleletsa ga e a ya: madi a a bolokwa e le madi a gago a a duetsweng pele.",
 };

@@ -164,7 +164,7 @@ test('check first, then start: the server works out every figure; once per death
   const r = await adminBoost(admin({ op: 'start', no: 'C-0001' }, 'two@test.local'));
   assert.deepStrictEqual([r.each, r.asked, boost().each, boost().given, docs[`${S}/requests/C-0001`].boost.given], [30, 19, 30, 0, 0]);
   await assert.rejects(adminBoost(admin({ op: 'start', no: 'C-0001' })), /once per death/);
-  assert.ok(Object.values(docs).some((x) => x.action === 'Started help to finish' && /R1500 missing; 19 members asked R30 each/.test(x.details)));
+  assert.ok(Object.values(docs).some((x) => x.action === 'Started help to finish' && /R1,500 missing; 19 members asked R30 each/.test(x.details)));
   // The pot cannot help this family as well, and a family with the pot cannot get help to finish.
   docs[`${S}/private/pot`] = { on: true, base: {}, vote: 'x', v: 1 }; docs[S].pot = { on: true };
   await assert.rejects(adminPot(admin({ op: 'add', no: 'C-0001' })), /help to finish/);
@@ -474,7 +474,7 @@ test('2.55.2: exactly R15,000 collected (or more) is still refused, and nothing 
   setup({ paid: 20 });
   await adminBoost(admin(ON));
   assert.deepStrictEqual((await adminBoost(admin({ op: 'see' }))).can, {});
-  for (const op of ['check', 'start']) await assert.rejects(adminBoost(admin({ op, no: 'C-0001' })), /R15000 was collected: nothing is missing/);
+  for (const op of ['check', 'start']) await assert.rejects(adminBoost(admin({ op, no: 'C-0001' })), /R15,000 was collected: nothing is missing/);
   assert.strictEqual(boost(), undefined);
 });
 

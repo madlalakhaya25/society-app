@@ -15,6 +15,7 @@ import { openCallsOldestFirst, applyCredit } from './admincalls.js';
 import { openNext } from './callline.js';
 import { askCellChange } from './admincells.js';
 import { registerFix, noWaitingFix } from './fixes.js';
+import { rand } from './fmt.js'; // amounts as on every page ("R1,500")
 
 /**
  * The support requests this membership is waiting for (to check, or approved and not paid in full): their numbers. While one is open the
@@ -73,7 +74,7 @@ async function createMember(sid, society, { name, surname, cell }, { actor, acti
   if (dupe) { const e = new HttpsError('already-exists', 'A member with this cellphone and surname already exists.'); e.bp = dupe.bp; throw e; }
   // Left owing money: they come back on the old BP number and pay it (the owner, 23 December 2026).
   const [gone] = await leftOwing(sid, society, same);
-  if (gone) { const e = new HttpsError('already-exists', `${gone.bp} (${gone.name}) left owing R${gone.amount}, so nobody was added. The same person comes back on ${gone.bp}: open it, More, Bring back. A different person needs their own cellphone number.`); e.bp = gone.bp; e.left = true; throw e; }
+  if (gone) { const e = new HttpsError('already-exists', `${gone.bp} (${gone.name}) left owing ${rand(gone.amount)}, so nobody was added. The same person comes back on ${gone.bp}: open it, More, Bring back. A different person needs their own cellphone number.`); e.bp = gone.bp; e.left = true; throw e; }
   const code = withCode ? newCode() : null;
   const P = withCode ? await pepper() : null;
   const rRef = db().doc(`societies/${sid}/stats/roster`);
@@ -218,7 +219,7 @@ export const adminMember = onCall(async (req) => {
     const same = all.filter((x) => x.status !== 'left'), gone = await leftOwing(sid, society, all);
     await withMember(sid, B, async (m, tx) => {
       if (key) Object.assign(m, { idHash: key, idLast4: d.slice(-4), idBy: admin.name }); else { delete m.idHash; delete m.idLast4; delete m.idBy; }
-      log(sid, admin, key ? 'Saved ID number' : 'Removed ID number', `${B}${key ? ` (…${d.slice(-4)})` : ''}${same.length ? `; same ID as ${same.map((x) => x.bp).join(', ')}` : ''}${gone.map((x) => `; same ID as ${x.bp}, who left owing R${x.amount}`).join('')}`, tx);
+      log(sid, admin, key ? 'Saved ID number' : 'Removed ID number', `${B}${key ? ` (…${d.slice(-4)})` : ''}${same.length ? `; same ID as ${same.map((x) => x.bp).join(', ')}` : ''}${gone.map((x) => `; same ID as ${x.bp}, who left owing ${rand(x.amount)}`).join('')}`, tx);
     });
     return { ok: true, same: same.map((x) => x.bp), ...(gone.length ? { leftOwing: gone.map((x) => ({ bp: x.bp, amount: x.amount })) } : {}) };
   }
@@ -446,6 +447,9 @@ async function applyHolds(sid, now = Date.now()) {
       if (!m.onHold || !byId[m.onHold.callId] || rules.joinedInTime(m, byId[m.onHold.callId])) return;
       log(sid, SYSTEM, 'Support hold lifted', `${m.bp}: joined after ${m.onHold.callId} was due, so does not owe it`, tx);
       rules.endHold(m, 'joined-late', new Date(now)); // 2.23.0: kept, marked void (the app's own correction never stops a death)
+      // 2.57.2 (finding G): another open contribution they do owe and is late keeps them on hold, in the same save, as when a payment
+      // ends a hold (2.55.2). Before, support showed as back until the next check (they were not in `due`, read while still on hold).
+      if (rules.holdAgain(m, calls, { society, waiting, now })) log(sid, SYSTEM, 'Support on hold', rules.holdAgainText(m), tx);
     });
   }
   // A hold for an open contribution that is not due yet, now that members have 5 days (2.16.0), is lifted, unless something

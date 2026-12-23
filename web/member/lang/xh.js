@@ -875,4 +875,9 @@ export default {
   "All paid. You and your family are supported from {date}. After a member comes back, the whole family waits {days} days.": "Yonke into ihlawulwe. Wena nosapho lwakho nixhaswa ukusukela ngomhla we-{date}. Xa ilungu libuyile, usapho lonke lulinda iintsuku {days}.",
   "You have 7 days to change your mind. If you come back, you pay what you missed, and you and your family wait 30 days.": "Uneentsuku ezi-7 zokutshintsha ingqondo. Ukuba ubuya, uhlawula oko ukuphoseleyo, kwaye wena nosapho lwakho nilinda iintsuku ezingama-30.",
   "Welcome back. You were a member before, and your BP number is still {bp}. Please WhatsApp an admin, and they will help you come back on that number.": "Wamkelekile kwakhona. Wawulilungu ngaphambili, kwaye inombolo yakho ye-BP iseyi-{bp}. Nceda uthumelele umlawuli umyalezo kwi-WhatsApp, uza kukunceda ubuye ngaloo nombolo.",
+  // 2.57.2: a saved payment's help did not go (draft for first-language review)
+  "R{amount} did not go to help: it now pays what you owe first.": "I-R{amount} ayiyanga kuncedo lokugqibezela: ngoku ihlawula into oyityalayo kuqala.",
+  "R{amount} did not go to help: it is kept as your money paid ahead.": "I-R{amount} ayiyanga kuncedo lokugqibezela: igcinwa njengemali yakho ehlawulwe kwangaphambili.",
+  "The help did not go: it now pays what you owe first.": "Uncedo lokugqibezela aluyanga: le mali ngoku ihlawula into oyityalayo kuqala.",
+  "The help did not go: it is kept as your money paid ahead.": "Uncedo lokugqibezela aluyanga: le mali igcinwa njengemali yakho ehlawulwe kwangaphambili.",
 };

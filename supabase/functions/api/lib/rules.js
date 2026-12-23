@@ -5,6 +5,7 @@ import { certNameCheck, similarName, personKey } from './names.js';
 import { familyPartsView, partsOf } from './parts.js';
 import * as waiting from './waiting.js';
 import * as claim from './claim.js';
+import { rand } from './fmt.js'; // amounts as on every page ("R1,500")
 
 const DAY = 864e5;
 /** A time as its South African date, yyyy-mm-dd (Africa/Johannesburg is UTC+2 all year: no daylight saving). */
@@ -173,10 +174,10 @@ function stillOwed(owed, waiting, credit, feeOpen) {
 function amountNote(amount, due) {
   const a = r2(amount), d = r2(due);
   if (Math.abs(a - d) < CENT) return '';
-  if (a > d + ROUND) return `R${a} paid, R${d} due: the extra R${r2(a - d)} becomes credit`;
-  if (a > d) return `R${a} paid, R${d} due: the extra R${r2(a - d)} is a round-up kept by the fund`;
-  if (SHORT_OK > 0 && d - a <= SHORT_OK + CENT) return `R${a} paid, R${d} due: R${r2(d - a)} short, counted as paid in full (up to R${SHORT_OK} short is allowed)`;
-  return `R${a} paid, R${d} due: R${r2(d - a)} short, so what it does not cover stays owed (money paid ahead: R${a} credit)`;
+  if (a > d + ROUND) return `${rand(a)} paid, ${rand(d)} due: the extra ${rand(a - d)} becomes credit`;
+  if (a > d) return `${rand(a)} paid, ${rand(d)} due: the extra ${rand(a - d)} is a round-up kept by the fund`;
+  if (SHORT_OK > 0 && d - a <= SHORT_OK + CENT) return `${rand(a)} paid, ${rand(d)} due: ${rand(d - a)} short, counted as paid in full (up to ${rand(SHORT_OK)} short is allowed)`;
+  return `${rand(a)} paid, ${rand(d)} due: ${rand(d - a)} short, so what it does not cover stays owed (money paid ahead: ${rand(a)} credit)`;
 }
 
 /** How close in time two payments for the same member and amount must be to look like the same money entered twice. */
@@ -218,7 +219,7 @@ function doubleOf(x) {
 }
 /** "Possible double of P-0527 (R75, from the member, waiting for a check)"; several joined with "; ". */
 function doubleNote(list) {
-  return (list || []).map((d) => `Possible double of ${d.no} (R${d.amount}, ${d.by === 'the member' ? 'from the member' : 'recorded by ' + d.by}, ${d.status === 'confirmed' ? 'confirmed' : 'waiting for a check'})`).join('; ');
+  return (list || []).map((d) => `Possible double of ${d.no} (${rand(d.amount)}, ${d.by === 'the member' ? 'from the member' : 'recorded by ' + d.by}, ${d.status === 'confirmed' ? 'confirmed' : 'waiting for a check'})`).join('; ');
 }
 
 /* ---------------- one admin, one decision (2.6.0) ---------------- */
@@ -294,7 +295,7 @@ function doubleStops(p, { mine = [], sameFile = [], linked = [], member = {}, do
 function doubleStopText(no, stops) {
   if (!(stops || []).length) return '';
   const what = { double: 'same amount', file: 'same proof file', slip: 'same slip', second: 'becomes paid ahead within 3 days' };
-  const list = stops.map((s) => `${s.no} (${s.bp}, R${s.amount}: ${s.kinds.map((k) => what[k] || k).join(', ')})`).join('; ');
+  const list = stops.map((s) => `${s.no} (${s.bp}, ${rand(s.amount)}: ${s.kinds.map((k) => what[k] || k).join(', ')})`).join('; ');
   return `${no} may be the same money as ${list}. Decide on the Doubles page first: "Both are real"${stops.some((s) => s.line) ? ' with why and the bank line' : ''}, or reject or undo one. Then confirm.`;
 }
 
@@ -322,7 +323,7 @@ function undoPlan(member, p, calls = [], levy = 0, others = null) {
   }
   // 2.55.0: money this payment gave a family for help to finish (boost.js) has gone to that family: taking it back from the member's
   // other money paid ahead would make them pay it twice. A person decides.
-  if (Number(ap.boost || 0) > 0) return { error: `${p.no} gave R${ap.boost} to help finish for ${p.boost}. Undo it by hand.` };
+  if (Number(ap.boost || 0) > 0) return { error: `${p.no} gave ${rand(ap.boost)} to help finish for ${p.boost}. Undo it by hand.` };
   const byId = Object.fromEntries((calls || []).map((c) => [c.id, c]));
   // A contribution the payment was filed against but put nothing towards (its money ran out first) stays as it is (2.22.2).
   const halfPaid = partPaid(ap, byId, levy);
@@ -354,7 +355,7 @@ function undoPlan(member, p, calls = [], levy = 0, others = null) {
     if (had > 0) { part[c.id] = had; kept[c.id] = had; delete pbc[c.id]; }
   }
   credit = r2(credit);
-  if (credit < 0) return { error: `${member.bp || 'The member'} does not have R${took} credit left to take off. Undo it by hand.` };
+  if (credit < 0) return { error: `${member.bp || 'The member'} does not have ${rand(took)} credit left to take off. Undo it by hand.` };
   return { credit, calls: now, unpay, back, backAmount, took, part, partBeforeCredit: pbc, kept };
 }
 
@@ -369,7 +370,7 @@ function undoClosedPlan(member, p, calls = [], levy = 0, others = null, verified
   const ap = p.applied;
   if (!ap) return { error: `${p.no} was confirmed before the app kept where its money went. Undo it by hand.` };
   // 2.55.1: as undoPlan: money this payment gave to help finish has gone to that family; a person decides.
-  if (Number(ap.boost || 0) > 0) return { error: `${p.no} gave R${ap.boost} to help finish for ${p.boost}. Undo it by hand.` };
+  if (Number(ap.boost || 0) > 0) return { error: `${p.no} gave ${rand(ap.boost)} to help finish for ${p.boost}. Undo it by hand.` };
   if ((ap.paid || []).includes('REG')) return { error: `${p.no} paid the joining fee. Undo it by hand.` };
   const byId = Object.fromEntries((calls || []).map((c) => [c.id, c]));
   const paid = (ap.paid || []).map(String);
@@ -386,7 +387,7 @@ function undoClosedPlan(member, p, calls = [], levy = 0, others = null, verified
       const value = Number(verifiedBefore[id]);
       const full = Number((byId[id] || {}).amount || levy || 0);
       if (!Number.isFinite(value) || value < 0 || value >= full) {
-        return { error: `Enter a verified earlier amount from R0 up to (but not including) R${r2(full)} for ${id}.` };
+        return { error: `Enter a verified earlier amount from R0 up to (but not including) ${rand(full)} for ${id}.` };
       }
       values[id] = r2(value);
     }
@@ -434,7 +435,7 @@ function undoClosedPlan(member, p, calls = [], levy = 0, others = null, verified
     back.push(c.id);
     if (had > 0) { part[c.id] = had; kept[c.id] = had; delete pbc[c.id]; }
   }
-  if (credit < 0) return { error: `${member.bp || 'The member'} would have R${Math.abs(credit)} less credit after the closed undo. Undo it by hand.` };
+  if (credit < 0) return { error: `${member.bp || 'The member'} would have ${rand(Math.abs(credit))} less credit after the closed undo. Undo it by hand.` };
   return {
     credit, calls: now, unpay, back, backAmount, took, closed,
     before: Object.fromEntries(paid.map((id) => [id, r2(before[id] || 0)])),
@@ -688,7 +689,7 @@ function partsFromPayments(member, payments = [], calls = [], levy = 0) {
     const gone = (payments || []).find((q) => q && q.status !== 'confirmed' && short(q, id) && Number(q.applied.short[id]) < full - 0.005);
     if (gone) { unsure.push({ id, why: `${gone.no} put money towards ${id} and is ${gone.status} now` }); continue; }
     const ev = (payments || []).filter((q) => q && q.status === 'confirmed' && short(q, id)).sort((a, b) => toMs(b.decidedAt) - toMs(a.decidedAt))[0];
-    if (!ev) { if (was > 0) unsure.push({ id, why: `R${was} kept towards ${id}, but no confirmed payment shows it` }); continue; }
+    if (!ev) { if (was > 0) unsure.push({ id, why: `${rand(was)} kept towards ${id}, but no confirmed payment shows it` }); continue; }
     const now = r2(Math.max(0, full - Number(ev.applied.short[id])));
     if (Math.abs(now - was) < 0.005) continue;
     if (now > 0) part[id] = now; else delete part[id];
@@ -702,7 +703,7 @@ function partsFromPayments(member, payments = [], calls = [], levy = 0) {
 function overLimitNote(credit, room, levy) {
   const over = Math.round(Number(credit || 0) - Number(room || 0));
   if (!(over > ROUND)) return '';
-  return `R${over} more than the usual limit of ${MAX_ADVANCE} contributions ahead (R${MAX_ADVANCE * Number(levy || 0)}): kept as credit anyway`;
+  return `${rand(over)} more than the usual limit of ${MAX_ADVANCE} contributions ahead (${rand(MAX_ADVANCE * Number(levy || 0))}): kept as credit anyway`;
 }
 
 /** What a payment is for when nobody chose: everything owed (oldest first), or, with nothing owed, n contributions ahead
@@ -814,8 +815,8 @@ function feeBlock(society, member) {
   // As in the old app, the fee only blocks support once an admin has started it.
   if (society.regFeeLive === false) return '';
   if (regFee > 0 && (member.regFee || {}).status !== 'paid') {
-    if (isPaused(society, member)) return `Your membership is paused because the R${regFee} registration fee was not paid by the pay-by date. Please pay it. An admin will reactivate you once it is checked.`;
-    return `Support is only open to members who have paid the once-off R${regFee} registration fee. Please pay it first, or speak to an admin.`;
+    if (isPaused(society, member)) return `Your membership is paused because the ${rand(regFee)} registration fee was not paid by the pay-by date. Please pay it. An admin will reactivate you once it is checked.`;
+    return `Support is only open to members who have paid the once-off ${rand(regFee)} registration fee. Please pay it first, or speak to an admin.`;
   }
   return '';
 }
@@ -1681,20 +1682,20 @@ function thanksLink(societyName, member, payment) {
   if (cell.length !== 10) return null;
   const first = String(member.name || '').split(' ')[0];
   const isReg = (payment.items || []).includes('REG');
-  const msg = `${hello(member)}. Thank you! ${societyName} has confirmed your payment of R${payment.amount} (${payment.no}). ` +
+  const msg = `${hello(member)}. Thank you! ${societyName} has confirmed your payment of ${rand(payment.amount)} (${payment.no}). ` +
     (isReg && payment.items.length === 1 ? 'Your once-off registration fee is now paid. Ngiyabonga kakhulu!' : 'Your payment is now marked as paid. Ngiyabonga kakhulu!');
   const ap = payment.applied;
   if (ap) {
-    const short = Object.entries(ap.short || {}).map(([k, v]) => `R${v} for ${k === 'REG' ? 'the registration fee' : k}`);
-    const bits = [`${hello(member)}. Thank you! ${societyName} has confirmed your payment of R${payment.amount} (${payment.no}).`];
+    const short = Object.entries(ap.short || {}).map(([k, v]) => `${rand(v)} for ${k === 'REG' ? 'the registration fee' : k}`);
+    const bits = [`${hello(member)}. Thank you! ${societyName} has confirmed your payment of ${rand(payment.amount)} (${payment.no}).`];
     if (short.length) bits.push(`It is kept towards what you owe: ${short.join(' and ')} is still to pay.`);
     else bits.push(isReg && payment.items.length === 1 ? 'Your once-off registration fee is now paid.' : 'Your payment is now marked as paid.');
     // Help to finish becomes credit first and is taken from it at once (adminDecidePayment): it is the family's, not the member's credit.
     // 2.55.8: early help two admins marked is kept for Help to finish, not for contributions (earlyrules.js).
     const credit = r2(Number(ap.credit || 0) - Number(ap.boost || 0) - Number(ap.early || 0));
-    if (credit > 0) bits.push(`R${credit} is kept as credit for your next contributions.`);
-    if (ap.boost > 0) bits.push(`R${ap.boost} went to help finish for the family.`);
-    if (ap.early > 0) bits.push(`R${ap.early} is kept for Help to finish, as you asked.`);
+    if (credit > 0) bits.push(`${rand(credit)} is kept as credit for your next contributions.`);
+    if (ap.boost > 0) bits.push(`${rand(ap.boost)} went to help finish for the family.`);
+    if (ap.early > 0) bits.push(`${rand(ap.early)} is kept for Help to finish, as you asked.`);
     bits.push('Ngiyabonga kakhulu!');
     return { name: first, wa: 'https://wa.me/27' + cell.slice(1) + '?text=' + encodeURIComponent(bits.join(' ')) };
   }

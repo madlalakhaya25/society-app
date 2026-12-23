@@ -8,6 +8,7 @@
 import * as rules from './rules.js';
 import * as ledger from './ledger.js';
 import { db } from './core.js';
+import { rand } from './fmt.js'; // amounts as on every page ("R1,500")
 
 const r2 = (n) => Math.round(Number(n || 0) * 100) / 100;
 /** Lines are written 100 at a time (the repair). */
@@ -106,7 +107,7 @@ export function withFullCredit(members, creditDocs) {
 /** The words adminDecidePayment gives a payment's credit, so a rebuilt line reads like the real one. */
 function paidAheadReason(p, levy) {
   const credit = r2(p.applied.credit), n = rules.advanceCount(p.items);
-  return n && credit === n * levy ? `Paid ${n} contribution${n > 1 ? 's' : ''} in advance (${p.no})` : `Paid R${credit} in advance (${n ? '' : 'more than due on '}${p.no})`;
+  return n && credit === n * levy ? `Paid ${n} contribution${n > 1 ? 's' : ''} in advance (${p.no})` : `Paid ${rand(credit)} in advance (${n ? '' : 'more than due on '}${p.no})`;
 }
 
 /**
