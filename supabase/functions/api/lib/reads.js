@@ -170,7 +170,7 @@ function hideForMember(p, data) {
     // so their "Supported from" date is the date the server uses.
     const plain = (x) => {
       if (!x || typeof x !== 'object') return x;
-      const { askedProof, askedWas, askedVerified, ...y } = x;
+      const { askedProof, askedWas, askedVerified, correctedBy, correctedWas, offList, ...y } = x; // nor who corrected or put back
       if (askedVerified) y.askedVerified = true;
       if (!y.movedFrom) return y;
       const { bp, id, ...was } = y.movedFrom;

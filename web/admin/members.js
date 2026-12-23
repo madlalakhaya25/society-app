@@ -11,6 +11,7 @@ import { PZ, S, $, sp, full, superAdmin } from './state.js';
 import { superHtml, superWire } from './super.js';
 import { loading, view, backFind, backMoney, roster, busy, toast, kv, run, twoStep, empty, runBg, sameSlipMsg, linkOut, wireCopy, sentToSecond, pageCheck } from './shell.js';
 import { findCounts } from './adminnav.js';
+import { askCorrectForm, canPutBack } from './famchange.js';
 import { slipLink, certHistoryHtml, personSheet, askText, askSure, recDeps, fileForUpload } from './todoitems.js';
 import { reasonHtml } from './reasons.js';
 import { memberMore } from './todomore.js';
@@ -18,7 +19,7 @@ import { feeMsg } from './remindmsg.js';
 import { reporterBox } from './deathform.js';
 import { kinCard, kinWire } from './kin.js';
 import { owesLine, refundOwes } from './owes.js';
-import { waitOn, waitFor, listsLocked, samePerson, parentRel, mainEntry, ASKED_HOW, WAIT_DAYS, NEWBORN_DAYS, MAX_NEW } from './waiting.js';
+import { waitOn, waitFor, listsLocked, sameEntry, parentRel, mainEntry, ASKED_HOW, WAIT_DAYS, NEWBORN_DAYS, MAX_NEW } from './waiting.js';
 /** The member accepted the rules the society asks for, or newer ones (2.28.0, the same rule as rules.rulesAccepted on the server). */
 const rulesAccepted = (m, soc) => { const want = soc.rulesVersion, v = String((m.rules && m.rules.version) || ''); return !want || v === want || (/^\d{4}-\d{2}-\d{2}$/.test(v) && v > want); };
 
@@ -227,6 +228,8 @@ export async function memberView(bp) {
   if (!m) return view(`<section>${backFind()}<h1>${esc(bp)}</h1><p class="msg err">Member not found.</p></section>`);
   if (loadErr) toast(loadErr, 'err');
   const fam = m.family || [];
+  // An admin's own membership: a different admin changes it (the server refuses it too).
+  const own = !!S.me.bp && bp === S.me.bp;
   const taken = fam.filter((p) => !p.deceasedAt).length + waitAdds, placesLeft = Math.max(0, 14 - taken);
   // 2.55.5: once lists are locked "Allow 7 days" opens nothing (the server refuses it), so it is not shown.
   const lockAt = S.soc.familyLockAt, locked = listsLocked(lockAt && lockAt.toMillis ? lockAt.toMillis() : 0);
@@ -258,7 +261,7 @@ export async function memberView(bp) {
       ${(m.creditLog || []).length ? `<details class="card fold"><summary><h2>Credit history <span class="muted">· now ${R(m.credit || 0)}</span></h2></summary><div>${(m.creditLog || []).slice().reverse().map((c) => `<p><b>${c.amount < 0 ? '−' : '+'}${R(Math.abs(c.amount))}</b> · ${esc(c.reason)}${c.ref ? ' · ' + esc(c.ref) : ''}<br><span class="muted">${esc(c.by || '')} · ${esc(fmtDate(c.at))}</span></p>`).join('')}</div></details>` : ''}
       <details class="card fold fin"><summary><h2>Credit (correct)</h2></summary><p class="muted"><b>Money they paid that is not in the app</b> (paid ahead, paid twice, or more than was recorded) is recorded as a payment with its proof: a different admin confirms it, and the extra is kept as their credit.</p><button class="btn" type="button" id="cr-pay">Record it as a payment</button><p class="muted" style="margin-top:12px">Take credit off only to correct credit added by mistake. Credit pays open contributions by itself: never take it off to pay one. A different full admin approves it (To do, Needs your approval); only then does it come off, kept in the credit history with your reason.</p><input type="hidden" id="cr-d" value="-1"><p class="muted" id="cr-h" style="margin:8px 0 0">Current credit: ${R(m.credit || 0)}.</p><label for="cr-a" id="cr-al">Amount to take off (R)</label><input id="cr-a" inputmode="numeric"><label for="cr-f" id="cr-fl">Payment number (optional)</label><input id="cr-f" placeholder="Optional">${reasonHtml('cr-r', 'creditOff', { attrs: 'placeholder="e.g. Added by mistake"' })}<button class="btn bad" type="button" id="cr-go">Check and send for approval</button></details>
       <details class="card fold fin"><summary><h2>ID number${m.idLast4 ? ` <span class="muted">…${esc(m.idLast4)}</span>` : ''}</h2></summary><p class="muted">Optional. Only a scrambled copy and the last 4 digits are kept. It shows in To do (Possible doubles) when another member has the same ID number (one person, two memberships).</p><label for="id-n">ID number</label><input id="id-n" inputmode="numeric" maxlength="13" autocomplete="off" placeholder="${m.idLast4 ? 'Saved: ending ' + esc(m.idLast4) : '13 digits'}"><button class="btn" type="button" id="id-go">Save</button>${m.idLast4 ? ' <button class="btn alt" type="button" id="id-rm">Remove</button>' : ''}</details>
-      <details class="card fold"><summary><h2>Edit details</h2></summary><label for="ed-n">Name(s)</label><input id="ed-n" value="${esc(m.name)}"><label for="ed-s">Surname</label><input id="ed-s" value="${esc(m.surname)}"><label for="ed-c">Cellphone</label><input id="ed-c" value="${esc(m.cell)}" inputmode="tel"><button class="btn" type="button" id="ed-go">Save</button></details>
+      <details class="card fold"><summary><h2>Edit details</h2></summary>${own ? '<p class="muted">This is your own membership, so a different admin changes it.</p>' : ''}<label for="ed-n">Name(s)</label><input id="ed-n" value="${esc(m.name)}"><label for="ed-s">Surname</label><input id="ed-s" value="${esc(m.surname)}"><label for="ed-c">Cellphone</label><input id="ed-c" value="${esc(m.cell)}" inputmode="tel"><button class="btn" type="button" id="ed-go"${own ? ' disabled' : ''}>Save</button></details>
       <details class="card fold"><summary><h2>Help them sign in</h2></summary><p class="muted">For a member who forgot their secret code, or thinks someone else knows it. They open the link, type the last 4 digits of their cellphone number and choose their own new code. Admins never see codes. It works once, for 48 hours. Their old code works until they choose the new one.</p><button class="btn alt" type="button" id="ln-go">Send sign-in link</button><div id="ln-out"></div></details>
       ${(() => {
         const pOk = !!(m.popia && m.popia.version === (S.soc.popiaVersion || '1')), rOk = rulesAccepted(m, S.soc);
@@ -280,8 +283,8 @@ export async function memberView(bp) {
           <label class="check"><input type="checkbox" id="rd-ok"><span>The family gave me this information and the certificate.</span></label>
           <button class="btn" type="button" id="rd-go">Send the report</button></details>`;
       })()}
-      ${(m.removed || []).length ? `<details class="card fold"><summary><h2>Removed from the list (${m.removed.length})</h2></summary>${m.removed.map((p) => `<div class="urow"><span><b>${esc(p.name)}</b> · ${esc(p.role === 'next-of-kin' ? 'Next of kin' : 'Dependant')}<br><span class="muted">Added ${esc(fmtDate(p.addedAt))} · removed ${esc(fmtDate(p.removedAt))} by ${esc(p.removedBy)}: ${esc(p.reason)}</span></span></div>`).join('')}</details>` : ''}
-      ${m.status === 'left' ? `<details class="card fold"><summary><h2>Bring back</h2></summary><p class="muted">Left${m.leftAt ? ' on ' + esc(fmtDate(m.leftAt)) : ''}${m.leftReason ? ': ' + esc(m.leftReason) : ''}.</p><p class="muted">${esc(first(m.name))} comes back with the same BP number and family list. Every contribution missed while away is added to what they owe, and support stays on hold until it is all paid.</p><p class="muted">${waitOn(S.soc) ? `The whole family waits ${WAIT_DAYS} days again before they are supported. ` : ''}A death while they had left is never supported.</p>${reasonHtml('bk-r', 'back', { label: 'Why are they coming back?', attrs: 'placeholder="e.g. Explained why she could not be reached"' })}<button class="btn" type="button" id="bk-go">Bring back</button></details>` : ''}
+      ${(m.removed || []).length ? `<details class="card fold"><summary><h2>Removed from the list (${m.removed.length})</h2></summary>${m.removed.map((p) => `<div class="urow"><span><b>${esc(p.name)}</b> · ${esc(p.role === 'next-of-kin' ? 'Next of kin' : 'Dependant')}<br><span class="muted">Added ${esc(fmtDate(p.addedAt))} · removed ${esc(fmtDate(p.removedAt))} by ${esc(p.removedBy)}: ${esc(p.reason)}</span></span>${full() && !own && m.status !== 'left' && canPutBack(p) ? `<button type="button" class="mini alt" data-putback="${esc(p.id)}">Put back</button>` : ''}</div>`).join('')}</details>` : ''}
+      ${m.status === 'left' ? `<details class="card fold"><summary><h2>Bring back</h2></summary><p class="muted">Left${m.leftAt ? ' on ' + esc(fmtDate(m.leftAt)) : ''}${m.leftReason ? ': ' + esc(m.leftReason) : ''}.</p><p class="muted">${esc(first(m.name))} comes back with the same BP number and family list. Every contribution missed while away is added to what they owe, and support stays on hold until it is all paid.</p><p class="muted">${waitOn(S.soc) ? `The whole family waits ${WAIT_DAYS} days again before they are supported. ` : ''}A death while they had left is never supported.</p>${reasonHtml('bk-r', 'back', { label: 'Why are they coming back?', attrs: 'placeholder="e.g. Explained why she could not be reached"' })}<button class="btn" type="button" id="bk-go"${own ? ' disabled' : ''}>Bring back</button></details>` : ''}
       ${m.status !== 'left' ? `<details class="card fold"><summary><h2>Mark as left</h2></summary><p class="muted">Their whole family stops being supported. Their BP number is never reused. Tap twice; it is kept in the activity log with your reason.</p>${reasonHtml('lf-r', 'left', { label: 'Reason' })}<button class="btn bad" type="button" id="lf-go">Mark as left</button></details>` : ''}
     </details>
     ${superAdmin() ? superHtml(m, pays) : ''}</section>`);
@@ -294,22 +297,28 @@ export async function memberView(bp) {
   const famAll = $('fam-all'); if (famAll) famAll.onclick = () => { $('app').querySelectorAll('.frow.hide').forEach((r) => r.classList.remove('hide')); famAll.remove(); };
   $('app').querySelectorAll('[data-person]').forEach((b) => { b.onclick = async () => {
     const p = fam.find((x) => x.id === b.dataset.person); if (!p) return;
+    if (own) return toast('This is your own family list, so a different admin changes it.', 'info');
     const act = await personSheet(p, { move: full() && !!waitOn(S.soc) && !p.deceasedAt && !p.requestNo && p.role !== 'next-of-kin' });
     if (act === 'fix') {
       const n = await askText('Correct the name', { label: 'Full name', value: p.name, ok: 'Save name' });
       if (!n || n === p.name) return;
       // 2.21.0: a change that keeps none of the first names is a different person: sent for approval as a new person (new date).
-      if (waitOn(S.soc) && !samePerson(p.name, n)) {
+      if (waitOn(S.soc) && !sameEntry(p, n)) {
         const why = await askText(`${n} is a different person, not a spelling fix`, { label: `Why is ${n} taking ${p.name}'s place? They are sent for approval as a new person: a new date, so the ${WAIT_DAYS}-day waiting period starts again.`, reasons: 'replace', ok: 'Send for approval' });
         if (why) famOp('fix', p.id, { person: { name: n }, reason: why }, 'Sent for approval');
         return;
       }
       famOp('fix', p.id, { person: { name: n } }, 'Name fixed');
     }
+    else if (act === 'correct') { const v = await askCorrectForm(p, RELS); if (v) famOp('correct', p.id, { person: v }, 'Sent for approval'); }
     else if (act === 'move') { const v = await askMoveForm(p); if (v) famOp('move', p.id, v, 'Sent for approval'); }
     else if (act === 'nok') { if (await askSure('Make ' + p.name + ' the next of kin?', 'Make next of kin')) famOp('nok', p.id, {}, 'Next of kin changed'); }
     else if (act === 'cell') { const c = await askText('Next of kin cellphone', { label: 'Cellphone number', value: p.cell || '', ok: 'Save number' }); if (c && c !== p.cell) famOp('cell', p.id, { person: { cell: c } }, 'Cellphone saved'); }
     else if (act === 'rm') { const r = await askText('Remove this person', { label: 'Why? (kept on record). If they passed away, do not remove them: use “Report a death” instead.', reasons: 'remove', ok: 'Remove', danger: true }); if (r) famOp('remove', p.id, { reason: r }, 'Removed'); }
+  }; });
+  $('app').querySelectorAll('[data-putback]').forEach((b) => { b.onclick = async () => {
+    const r = await askText('Put this person back on the list', { label: 'Why? (kept on record; a different full admin approves it)', reasons: 'putBack', ok: 'Send for approval' });
+    if (r) famOp('putback', b.dataset.putback, { reason: r }, 'Sent for approval');
   }; });
   const RELS = ['Spouse', 'Child', 'Stepchild', 'Parent', 'Sibling', 'Grandchild', 'Cousin', 'Other'];
   let apN = 0;

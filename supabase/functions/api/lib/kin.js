@@ -27,7 +27,7 @@ import { addReset } from './resets.js';
 import { sameOnList } from './twice.js';
 
 /** What belongs to the main member as a person, not to the membership: kept in pastMain, and put back by an undo. */
-const OWN = ['name', 'surname', 'cell', 'idHash', 'idLast4', 'idBy', 'mainRequestNo', 'mainDeceasedAt', 'mainNameRejectedNo', 'mainRejectedNo', 'mainFixedAt', 'mainFixedBy', 'previousName', 'mainSince', 'popia', 'rules'];
+const OWN = ['name', 'surname', 'cell', 'idHash', 'idLast4', 'idBy', 'mainRequestNo', 'mainDeceasedAt', 'mainNameRejectedNo', 'mainRejectedNo', 'mainFixedAt', 'mainFixedBy', 'previousName', 'mainOriginalName', 'mainSince', 'popia', 'rules'];
 const LIST_MAX = 14;
 const full = (m) => `${m.name || ''} ${m.surname || ''}`.trim();
 const nextOfKin = (m) => (m.family || []).find((p) => p.role === 'next-of-kin');
@@ -122,7 +122,7 @@ export async function takeOver(sid, admin, { bp, personId, name }) {
     const was = Object.fromEntries(OWN.filter((f) => m[f] != null).map((f) => [f, m[f]]));
     m.pastMain = (m.pastMain || []).concat([{ ...was, kin, at: now, by: admin.name }]);
     for (const f of OWN) delete m[f];
-    const own = { name: parts.first, surname: parts.surname, cell: codes.normCell(kin.cell), previousName: kin.previousName, mainFixedAt: kin.fixedAt, mainFixedBy: kin.fixedBy,
+    const own = { name: parts.first, surname: parts.surname, cell: codes.normCell(kin.cell), previousName: kin.previousName, mainOriginalName: kin.originalName, mainFixedAt: kin.fixedAt, mainFixedBy: kin.fixedBy,
       mainNameRejectedNo: kin.nameRejectedNo, mainRejectedNo: kin.rejectedNo,
       // Their own date, so nobody skips the 30 days by taking over. The day asked for counts when a super admin verified it.
       mainSince: day && day !== waiting.dayOf(kin.addedAt) ? new Date(`${day}T12:00:00+02:00`) : kin.addedAt };
@@ -149,7 +149,7 @@ export async function undoTakeOver(sid, admin, { bp, requestNo, name }) {
     const role = nextOfKin(m) ? 'dependent' : 'next-of-kin';
     const back = { ...kin, name: who, role, ...(m.cell ? { cell: m.cell } : {}) };
     // A name corrected, or a request not accepted, while they were the main member stays on them.
-    for (const [f, v] of Object.entries({ previousName: m.previousName, fixedAt: m.mainFixedAt, fixedBy: m.mainFixedBy, nameRejectedNo: m.mainNameRejectedNo, rejectedNo: m.mainRejectedNo })) if (v != null) back[f] = v;
+    for (const [f, v] of Object.entries({ previousName: m.previousName, originalName: m.mainOriginalName, fixedAt: m.mainFixedAt, fixedBy: m.mainFixedBy, nameRejectedNo: m.mainNameRejectedNo, rejectedNo: m.mainRejectedNo })) if (v != null) back[f] = v;
     for (const f of OWN) { if (was[f] != null) m[f] = was[f]; else delete m[f]; }
     m.family = (m.family || []).concat([back]);
     m.pastMain = m.pastMain.slice(0, -1);
