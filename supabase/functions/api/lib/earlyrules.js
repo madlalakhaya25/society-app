@@ -70,10 +70,30 @@ export function famList(v) {
 }
 
 /**
- * Why this payment may not be marked (the admin's words), or ''. p: the payment; m: its member; amount: whole rands; credit: for a
- * confirmed payment, the member's money paid ahead now.
+ * 2.55.13 (the review of 23 December): what a payment waiting for a check leaves over once it has paid everything it was sent to pay
+ * (its items, as adminDecidePayment will share it out: the joining fee and contributions first, with any part already paid), less
+ * any help to finish it gives. Only that can be kept as early help: a payment's own contributions come first. The owner's default
+ * ("marked money stays kept even if the member owes") is about money paid ahead, never about money a payment was sent to pay: before,
+ * R40 marked on a R75 payment for L-0005 kept R40 and paid only R35 of L-0005, and the member went on hold.
+ *   facts: { regFee, levy, callAmounts: { L-…: rands }, paid: items already paid (REG, L-…) }. Returns rands (cents).
  */
-export function markBlock({ p, m, amount }) {
+export function spareOf(p, m, { regFee = 0, levy = 0, callAmounts = {}, paid = null } = {}) {
+  if (!p) return 0;
+  const help = p.boost && Number((p.plan || {}).boost) > 0 ? Math.min(Number(p.plan.boost), Number(p.amount || 0)) : 0;
+  const done = paid || [...(rules.regPaid(m || {}) ? ['REG'] : []), ...Object.keys((m && m.calls) || {})];
+  const a = rules.allocate({ amount: c2(Number(p.amount || 0) - help), items: p.items, regFee, levy, callAmounts, part: (m && m.part) || {}, paid: done });
+  return c2(a.credit);
+}
+
+/** The items a payment was sent to pay, for the admin's words ("L-0005"; "what is owed" when none is named). */
+const payItems = (p) => ((p && p.items) || []).filter((x) => /^(REG|L-\d+)$/.test(String(x))).join(', ') || 'what is owed';
+
+/**
+ * Why this payment may not be marked (the admin's words), or ''. p: the payment; m: its member; amount: whole rands; credit: for a
+ * confirmed payment, the member's money paid ahead now. spare (2.55.13): for a payment waiting for a check, what it leaves over after
+ * what it pays (spareOf); null when not worked out (the server always works it out).
+ */
+export function markBlock({ p, m, amount, spare = null }) {
   if (!p) return 'Payment not found.';
   if (!['to-check', 'confirmed'].includes(p.status)) return `${p.no} is ${p.status === 'rejected' ? 'not accepted' : p.status}. Only a payment waiting for a check, or confirmed, can be marked.`;
   if (!m || m.status !== 'active') return `${p.bp} is not an active member, so nothing can be kept for Help to finish.`;
@@ -81,6 +101,10 @@ export function markBlock({ p, m, amount }) {
   if (!(Number.isInteger(amount) && amount >= 1 && amount <= EARLY_MOST)) return `Type a whole amount from R1 to R${EARLY_MOST} (the most a member is asked for help to finish in any 30 days).`;
   if (amount > Number(p.amount || 0)) return `${p.no} is R${c2(p.amount)}, so at most R${c2(p.amount)} can be kept.`;
   if (p.early || marksFor(m, p.no).some((x) => x.done !== 'removed')) return `${p.no} is already marked as early help.`;
+  if (p.status === 'to-check' && spare != null && amount > c2(spare)) {
+    return c2(spare) >= 1 ? `${p.no} pays ${payItems(p)} first: only R${c2(spare)} of it is left over, so at most R${Math.floor(c2(spare))} can be kept.`
+      : `${p.no} pays ${payItems(p)}: nothing of it is left over, so nothing can be kept for Help to finish.`;
+  }
   if (p.status === 'confirmed') {
     const ahead = c2((p.applied || {}).credit), credit = c2(m.credit);
     if (!(ahead > 0)) return `${p.no} paid contributions only: none of it is money paid ahead, so nothing can be kept.`;

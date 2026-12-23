@@ -15,6 +15,9 @@ export const WHAT_TO_DO = {
   calls: 'Open the member and the payment. If the payment was undone or never confirmed, the contribution is owed again. Ask a developer if it is not clear.',
   fee: 'Open the member: a joining fee marked paid should have a confirmed payment.',
   collected: 'Compare who paid the contribution (Money) with its confirmed payments. Ask a developer if the numbers do not add up.',
+  // 2.55.13: a family paid more than its contribution collected now (usually a payment undone after the family was paid).
+  paidOut: 'Open the support request and the contribution (Money): which payment was undone after the family was paid? The family keeps what they received. Tell the owner: the gap is covered by the fund or by members who still owe that contribution. Ask a developer before changing anything.',
+  parts: 'A super admin: More, Super admin, Other tools, Part payments: type the member number and tap Check part payments. It counts them again from the confirmed payments and saves only after you look. A payment undone by hand: ask a developer.',
   // 2.41.0: money out (costs, bank charges, a bank fee on a payout) is booked from the statement in Fix the money.
   statement: 'Check that the last bank statement was saved whole. Save its money-out lines (Money, Bank statement check, Save the money-out lines), then book them in Fix the money, Money out. A payment to a family is in the ledger once it is marked paid.',
   bank: 'Look for these payments on the newest bank statement (the bank statement check). If one is not there, ask the member for the slip. Undo it only with a second admin (Fix the money, Bank lines, has Claude\'s suggestions).',

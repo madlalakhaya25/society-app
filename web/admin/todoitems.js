@@ -123,8 +123,10 @@ export function askUndo(no, r, { reason = '', pair = '', warn = '' } = {}) {
     const d = document.createElement('div'); d.id = 'ask';
     const kept = keptText(r);
     const owes = (r.owes || []).length ? `<p class="msg warn">${esc(r.bp)} will owe ${esc(r.owes.join(', '))} again: the credit from ${esc(no)} already paid it.${kept ? ' ' + esc(kept) : ''}</p>` : '';
+    // 2.55.13: the family for a contribution owed again was already paid (admindoubles familyPaidWarn).
+    const paidFam = (r.familyPaid || []).map((x) => `<p class="msg warn">${esc(x.text)}</p>`).join('');
     d.innerHTML = `<div class="askbox" role="dialog" aria-modal="true" aria-labelledby="ask-t"><h2 id="ask-t">Undo ${esc(no)}?</h2>${warn ? `<p class="msg warn">${esc(warn)}</p>` : ''}
-      <p>${R(r.amount)} comes out of the money record. ${esc(r.bp)}'s credit goes down by ${R(r.took)} (to ${R(r.credit)}).</p>${owes}
+      <p>${R(r.amount)} comes out of the money record. ${esc(r.bp)}'s credit goes down by ${R(r.took)} (to ${R(r.credit)}).</p>${owes}${paidFam}
       ${whyPick(pair ? 'double' : '')}
       ${reasonHtml('ask-i', 'undo', { label: 'Note for the admins (the member does not see it)', value: reason })}
       <label for="ask-f">Screenshot of the bank lines (if you have one)</label><input id="ask-f" type="file" accept="image/*,application/pdf">
@@ -613,17 +615,31 @@ export function fixCard(x, i) {
   const two = needsSecond(x);
   const mine = two && String(x.askedByEmail || '').toLowerCase() === String(S.me.email || '').toLowerCase();
   const tried = x.lastTry && x.lastTry.error ? `<p class="msg err">Last try by ${esc(x.lastTry.by || 'an admin')}: ${esc(x.lastTry.error)} Nothing was changed. If it cannot be made any more, choose Not accepted.</p>` : '';
+  // 2.55.13: a fix that stopped while it was being made (the server stopped): never made again by an ordinary Approve.
+  if (x.status === 'running') return stuckFixCard(x, i);
   return `<div class="card"><h2 style="margin-top:0">${esc(x.no)} · ${esc(x.label || '')}</h2>${kv([['What', x.summary || ''], ['Why', x.reason || ''], ['Asked by', `${x.askedBy || ''} · ${fmtWhen(x.at)}`]])}
     <p class="muted">${two ? 'Check it against the records before you approve. Nothing has changed yet; both names are kept in the log.' : 'Asked before this update. One full admin is enough now: check it against the records, then approve. Nothing has changed yet.'}</p>${tried}
     ${mine ? '<p class="muted">You asked for this. A different full admin must approve it.</p>' : `<button class="btn" type="button" data-fix="${i}" data-ok="1">Approve</button><button class="btn alt" type="button" data-fix="${i}" data-ok="0">Not accepted</button>`}</div>`;
 }
 /**
+ * 2.55.13: a fix being made by an admin (status running). Under 2 minutes: someone is making it now. After that it stopped part way
+ * (the server stopped): the admin looks at the activity log and the records first. "Run again" makes it again; a fix that moves money
+ * keeps a record that it was made (fixes.js fixOnce), so it never moves money twice. "Not accepted" when it was made after all.
+ */
+function stuckFixCard(x, i) {
+  const at = !x.runAt ? 0 : x.runAt.toMillis ? x.runAt.toMillis() : new Date(x.runAt).getTime() || 0, busy = at && Date.now() - at < 2 * 60e3;
+  return `<div class="card"><h2 style="margin-top:0">${esc(x.no)} · ${esc(x.label || '')}</h2>${kv([['What', x.summary || ''], ['Why', x.reason || ''], ['Asked by', `${x.askedBy || ''} · ${fmtWhen(x.at)}`], ['Being made by', `${x.runBy || 'an admin'}${at ? ` · ${fmtWhen(x.runAt)}` : ''}`]])}
+    ${busy ? '<p class="muted">Another admin is making this right now. Open To do again in a few minutes.</p>'
+    : `<p class="msg warn">This stopped while it was being made. Look at the activity log and the records first. If it was made, choose Not accepted (nothing changes). If it was not, choose Run again.</p>
+    <button class="btn" type="button" data-fix="${i}" data-ok="1">Run again</button><button class="btn alt" type="button" data-fix="${i}" data-ok="0">Not accepted</button>`}</div>`;
+}
+/**
  * Approve (tap twice: it is done at once, as the asker's own action) or Not accepted (with why). 2.34.0: a paid date or a proof
- * asked before 2.34.0 is one tap (adminnav.js tapTwice).
+ * asked before 2.34.0 is one tap (adminnav.js tapTwice). 2.55.13: Run again (a fix that stopped while it was being made) is two taps.
  */
 export async function decideFix(i, ok, btn) {
   const x = (S.todo.fixes || [])[i]; if (!x || x.done) return;
-  if (ok && btn && tapTwice(x)) return twoStep(btn, () => sendFix(x, true, ''));
+  if (ok && btn && (tapTwice(x) || x.status === 'running')) return twoStep(btn, () => sendFix(x, true, ''));
   if (ok) return sendFix(x, true, '');
   const note = await askText(`${x.no}: not accepted?`, { label: 'Why? (the admin who asked sees this)', reasons: 'notFix', ok: 'Not accepted', danger: true });
   if (note == null) return;
@@ -631,7 +647,7 @@ export async function decideFix(i, ok, btn) {
   return sendFix(x, ok, note);
 }
 function sendFix(x, ok, note) {
-  return run('adminFixDecide', { no: x.no, decision: ok ? 'confirmed' : 'rejected', note }, 'Saving…').then((r) => {
+  return run('adminFixDecide', { no: x.no, decision: ok ? 'confirmed' : 'rejected', note, ...(ok && x.status === 'running' ? { again: true } : {}) }, 'Saving…').then((r) => {
     x.done = ok ? 'confirmed' : 'rejected'; x.doneNote = ok ? fixDoneNote(r && r.result) : ''; toast(ok ? 'Approved and done' : 'Not accepted'); renderTodo(); updateTitle();
   }, (e) => { toast(e.message, 'err'); loadTodo().then(renderTodo, () => {}); });
 }
@@ -641,6 +657,7 @@ function sendFix(x, ok, note) {
  */
 export function fixDoneNote(r) {
   if (!r || typeof r !== 'object') return '';
+  if (r.already) return 'It had already been made before it stopped. Nothing was made again.'; // 2.55.13 (fixes.js fixOnce)
   if (Array.isArray(r.booked) && r.total != null) { // 2.41.0: money out booked from the bank statement
     return `${r.booked.length} ${r.booked.length === 1 ? 'booking' : 'bookings'} in the ledger, ${R(r.total)} in all (${r.booked.map((b) => `${b.entry} ${R(b.amount)}`).join(', ') || 'none'}).`
       + `${(r.skipped || []).length ? ` Not booked, still open: ${r.skipped.map((x) => x.id).join(', ')}.` : ''} Payments, members and payouts did not change.`;

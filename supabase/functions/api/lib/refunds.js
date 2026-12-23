@@ -1,12 +1,12 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // Giving back credit to a member who left (2.2), with two admins: one full admin fills in the refund (the bank account),
-// a different full admin pays it at the bank and types the reference. Then the credit is taken off the member and the
+// a different full admin pays it at the bank and types the reference. 2.55.13: neither may be the member themselves (notOwnBp). Then the credit is taken off the member and the
 // money that went out is in the ledger, in the same transaction.
 // Also here: how long death certificates are kept after the family was paid (the owner chooses; the nightly check deletes them).
 import * as ledger from './ledger.js';
 import * as rules from './rules.js';
 import { onCall, fail, db, HttpsError } from './core.js';
-import { asAdmin, log, withMember } from './adminauth.js';
+import { asAdmin, log, withMember, notOwnBp } from './adminauth.js';
 import { accountEnd } from './checks.js';
 import { releaseInTx } from './earlyrules.js';
 
@@ -17,6 +17,7 @@ export const adminRefundPrepare = onCall(async (req) => {
   const { admin } = await asAdmin(req, sid, { full: true });
   const acc = clean(account, 80);
   if (acc.length < 6) fail('Type the name, bank and account number the money goes to.');
+  notOwnBp(admin, bp, 'its refund'); // 2.55.13 (the review of 23 December): never for your own membership, as for every other money step
   await withMember(sid, String(bp || ''), async (m, tx) => {
     if (m.status !== 'left') fail('Only credit of a member who left is given back.');
     // 2.55.8: early help kept for Help to finish is the member's money too: it comes back to money paid ahead first (earlyrules.js).
@@ -35,6 +36,7 @@ export const adminRefundPaid = onCall(async (req) => {
   const { admin } = await asAdmin(req, sid, { full: true });
   const ref = clean(bankRef, 60);
   if (ref.length < 3) fail('Type the bank payment reference.');
+  notOwnBp(admin, bp, 'its refund'); // 2.55.13: as filling it in
   const now = new Date();
   await withMember(sid, String(bp || ''), async (m, tx) => {
     const r = m.refund;

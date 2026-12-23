@@ -2,6 +2,22 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.55.13] - 2026-12-23
+
+**Fixes from the money review of 23 December** (the owner asked for all of them in one release). An independent review of 2.55.11 found ten places where money or a hold could come out wrong in unusual timing. Members see nothing new; admins see a few new warnings and two new nightly checks.
+
+### Fixed
+- **Early help never takes money a payment was sent to pay a contribution with.** Only what a waiting payment leaves over, after everything it pays, can be kept for Help to finish: when it is marked ("P-… pays L-… first: only R40 of it is left over"), when its amount is changed (the mark is cut, or taken off when nothing is left over, and the check note says so), and when it is confirmed (a mark made before this release is cut to what is left over, and the activity log says so). Before, a mark on a R75 payment for a R75 contribution left the contribution part-paid.
+- **Early help is kept once.** When the payment is confirmed its mark is taken off it (kept as a record of what was kept), so a payment undone and checked again, or one whose early help was given back or removed, is not kept again.
+- **Confirming, undoing and closing at the same moment.** Confirming and undoing a payment now read the contributions again while they save, so a contribution closed at that moment is seen as closed (an undo is then refused: undo it by hand). Closing is saved only if nobody closed it first, and the members are looked at once more after it closes: a member who owed it again in between (an undo) is kept owing too.
+- **A family paid more than was collected.** The undo check now warns when the family for a contribution that would be owed again was already paid ("The family for L-… (C-…) was already paid R…. After this undo R… is collected for it: R… more than that was paid out."). A new nightly check, "No family was paid more than was collected", compares what each family received with what its contribution has collected now (with help to finish and the pot), and with R15,000.
+- **Part payments are checked every night.** A new nightly check, "Part payments match confirmed payments", counts each member's part payments again from their confirmed payments (the same rule as Other tools, Part payments) and flags a part kept for a contribution that is paid. The money check now has 13 checks.
+- **Help to finish gives back only late money.** After the family's last payment, what goes back to the helpers is at most the money for contributions paid after that payment. Before, money members paid in time that the bank showed only later was given back as if someone had paid late. That money now stays in the fund (the family's payment was already made).
+- **Refunds:** an admin can no longer fill in or pay the refund for their own membership, as for every other money step.
+- **A two-admin change that stopped half way is never made twice.** If the server stopped while a change was being made, the change waits in To do as "This stopped while it was being made". Approve no longer makes it again: the admin looks at the activity log and the records, then taps Run again (two taps) or Not accepted. Taking credit off, undoing a payment and the early help steps keep a record that they were made, so Run again after one that was made changes nothing and says "It had already been made".
+- **A late payment confirmed before the 15-minute hold check ran** now gives the same hold as when the check ran first: on hold from the member's due time until the payment reached the app, so the 72 hours count the same for two members who paid equally late. A payment that reached the app in time still never makes a hold (2.55.6).
+- **A hold ended by money paid ahead ends when that money reached the app.** When a contribution is finished with money paid ahead from an earlier payment, the hold now ends when that money was there too, not when the last payment arrived (which could be earlier, or even before the hold began, so the hold showed as void).
+
 ## [2.55.12] - 2026-12-23
 
 **Pay for Help to finish is only about the help** (the owner, 23 December 2026). A member who owes nothing and taps "Add it to a payment" on Home now sees only the help on Pay, not the prompts to pay ahead.

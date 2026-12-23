@@ -31,9 +31,27 @@ export function registerFix(kind, def) { KINDS.set(kind, def); }
 export const fixKinds = () => [...KINDS.keys()];
 /** A fix asked more than this long ago is not approved: ask again, so the second admin looks at the records as they are now. */
 export const FIX_DAYS = 7;
-/** A fix being made that has not finished after this long (the server stopped) can be approved again. */
-const RUNNING_MS = 2 * 60e3;
+/**
+ * A fix being made that has not finished after this long (the server stopped) can be made again, but only when a full admin taps
+ * "Run again" (2.55.13): before, any approval after 2 minutes made it again, so a fix whose money had already moved could move it twice.
+ */
+export const RUNNING_MS = 2 * 60e3;
 const fixRef = (sid, no) => db().doc(`societies/${sid}/fixes/${no}`);
+/** 2.55.13: one small record per fix that was made (fixOnce), saved in the same transaction as what the fix changes. */
+const onceRef = (sid, no) => db().doc(`societies/${sid}/fixRuns/${no}`);
+const ONCE_GONE = /(?:already exists|Already exists):?\s*\S*\/fixRuns\/(F-\d{4,6})/;
+
+/**
+ * 2.55.13 (the review of 23 December): a fix changes money once, whatever happens to the server. A fix kind that moves money calls this
+ * in the transaction that makes its change (after its reads): it creates societies/{sid}/fixRuns/{F-…} there, so if the fix is made
+ * again (the server stopped before it was marked done, and an admin tapped Run again) that transaction fails and nothing moves twice;
+ * adminFixDecide then marks the fix done. admin: the doer adminFixDecide gives the fix (admin.fix: its number); outside a fix it does
+ * nothing.
+ */
+export function fixOnce(tx, sid, admin) {
+  if (!admin || !/^F-\d{4,6}$/.test(String(admin.fix || ''))) return;
+  tx.create(onceRef(sid, admin.fix), { no: admin.fix, by: String(admin.name || '').slice(0, 80), at: new Date() });
+}
 /**
  * 2.34.0: the only fixes that still wait for a different full admin: undoing a confirmed payment (Claude's copies are one admin
  * again), paying a family more than the bank has shown, moving a bank line to another payment, back-dating the day a person was
@@ -107,17 +125,21 @@ export async function waitingFixFor(sid, no) {
  * Who makes the fix when it is approved: the admin who asked (their email, so every rule about who did what still applies to
  * them), named with the admin who approved it ("Admin A, approved by Admin B") on the records and in the log.
  */
-const doer = (f, approver) => (rules.sameAdmin(approver.email, f.askedByEmail)
+const doer = (f, approver) => ({ ...(rules.sameAdmin(approver.email, f.askedByEmail)
   // 2.34.0: a one-admin fix from before 2.34.0 approved by the admin who asked is simply theirs.
   ? { email: f.askedByEmail, name: String(f.askedBy || approver.name).slice(0, 80), role: 'full', super: !!f.askedSuper, bp: f.askedBp || '', askedBy: f.askedBy, approvedBy: approver.name, approvedByEmail: approver.email }
   : { email: f.askedByEmail, name: `${f.askedBy}, approved by ${approver.name}`.slice(0, 80), role: 'full', super: !!f.askedSuper,
-    bp: f.askedBp || '', askedBy: f.askedBy, approvedBy: approver.name, approvedByEmail: approver.email });
+    bp: f.askedBp || '', askedBy: f.askedBy, approvedBy: approver.name, approvedByEmail: approver.email }), fix: f.no }); // fix: for fixOnce (2.55.13)
 
-/** Why this admin may not approve this fix now, or ''. */
-export function approveBlock(f, admin, now = Date.now()) {
+/**
+ * Why this admin may not approve this fix now, or ''. again (2.55.13): the admin tapped "Run again" on a fix that stopped while it was
+ * being made; without it such a fix is never made a second time by an ordinary approval.
+ */
+export function approveBlock(f, admin, now = Date.now(), again = false) {
   if (!f) return 'Fix not found.';
   if (f.status === 'done' || f.status === 'rejected') return 'Another admin already dealt with this.';
   if (f.status === 'running' && now - (rules.toMs(f.runAt) || 0) < RUNNING_MS) return 'Another admin is approving this right now.';
+  if (f.status === 'running' && !again) return `This stopped while ${f.runBy || 'an admin'} was making it. Look at the activity log and the records first: if it was made, choose Not accepted; if it was not, choose Run again.`;
   // 2.34.0: only the five kinds that still need a second admin keep the asker out; the others any full admin approves.
   if (needsSecond(f.kind) && rules.sameAdmin(admin.email, f.askedByEmail)) return 'You asked for this yourself. A different full admin must approve it.';
   return '';
@@ -130,7 +152,7 @@ export function approveBlock(f, admin, now = Date.now()) {
  * the fix's own answer as result.
  */
 export const adminFixDecide = onCall(async (req) => {
-  const { sid, no, decision, note } = req.data || {};
+  const { sid, no, decision, note, again } = req.data || {};
   const { admin, society } = await asAdmin(req, sid, { full: true });
   if (!['confirmed', 'rejected'].includes(decision)) fail('Choose Approve or Not accepted.');
   if (!/^F-\d{4,6}$/.test(String(no || ''))) fail('Unknown fix.');
@@ -145,7 +167,8 @@ export const adminFixDecide = onCall(async (req) => {
   // Claim it (or turn it down) in a transaction, so two admins pressing at once make it once.
   const f = await db().runTransaction(async (tx) => {
     const cur = (await tx.get(ref)).data();
-    const block = approveBlock(cur, admin);
+    // 2.55.13: Not accepted is always possible for a fix that stopped while it was being made (the admin found it was made).
+    const block = approveBlock(cur, admin, Date.now(), again === true || decision === 'rejected');
     if (block) fail(block);
     if (decision === 'rejected') {
       tx.update(ref, { status: 'rejected', decidedBy: admin.name, decidedByEmail: admin.email, decidedAt: new Date(), note: why });
@@ -153,7 +176,7 @@ export const adminFixDecide = onCall(async (req) => {
       return cur;
     }
     if (Date.now() - (rules.toMs(cur.at) || 0) > FIX_DAYS * 864e5) fail(`This was asked more than ${FIX_DAYS} days ago. Turn it down; the admin who asked can ask again if it is still needed.`);
-    tx.update(ref, { status: 'running', runBy: admin.name, runByEmail: admin.email, runAt: new Date() });
+    tx.update(ref, { status: 'running', runBy: admin.name, runByEmail: admin.email, runAt: new Date(), ...(cur.status === 'running' ? { runAgain: { by: admin.name, byEmail: admin.email, at: new Date(), was: cur.runBy || '' } } : {}) });
     return cur;
   });
   if (decision === 'rejected') return { ok: true, no, done: false };
@@ -161,6 +184,13 @@ export const adminFixDecide = onCall(async (req) => {
   try {
     result = await def.run(sid, doer(f, admin), society, f.data || {});
   } catch (e) {
+    // 2.55.13: the fix was already made (its fixOnce record is there): nothing moved again; it is marked done.
+    const made = ONCE_GONE.exec(String((e && e.message) || ''));
+    if (made && made[1] === no) {
+      await ref.update({ status: 'done', decidedBy: admin.name, decidedByEmail: admin.email, decidedAt: new Date(), result: { already: true } });
+      await log(sid, admin, 'Approved a fix', `${no} ${f.label}: ${f.summary}. It had already been made before the server stopped; nothing was made again`);
+      return { ok: true, no, done: true, result: { already: true } };
+    }
     // Nothing was made: the fix waits again, with why, so the approver can turn it down.
     const msg = String((e && e.message) || e).slice(0, 300);
     await ref.update({ status: 'to-check', lastTry: { by: admin.name, byEmail: admin.email, at: new Date(), error: msg } }).catch(() => {});

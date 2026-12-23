@@ -173,17 +173,22 @@ export function giveInTx(tx, sid, { member, b, r, want, room, via, at, by, early
 /**
  * What goes back to the helpers (pure). gifts: { bp: { amount } }; back: { bp: rands already given back }; seen: the money for this
  * death seen in the bank (contributions and gifts); limit: R15,000. paid (2.55.1): what the family received in all, once the family
- * can no longer be paid (its last payment was made), else null.
+ * can no longer be paid (its last payment was made), else null. late (2.55.13): with paid, the money seen in the bank for the
+ * contributions marked paid after the family's last payment (lateSeen), or null when not known.
  *   While the family can still be paid, late money goes to the family first, up to R15,000: total = seen − limit.
- *   Once it cannot, what came in beyond what the family received goes back: total = seen − paid (paid is never above the limit).
+ *   Once it cannot, what came in beyond what the family received goes back: total = seen − paid (paid is never above the limit),
+ *   2.55.13 (the review of 23 December): and never more than late: only money members paid AFTER the family's last payment. Before,
+ *   money confirmed in time but seen in the bank only later (the family's last payment was capped at what the bank showed then) went
+ *   back to the helpers as if late members had paid it.
  * Never below 0 and never more than was given: the fund keeps only what is left after every helper had all of their gift back.
  * Each helper: total × their gift ÷ everything given, down to the cent (the cents left over stay with the society). Never less than
  * they already had back. Returns { given, total, all: [{ bp, gave, want, had, add }] }.
  */
-export function backPlan({ gifts, back, seen, limit, paid = null }) {
+export function backPlan({ gifts, back, seen, limit, paid = null, late = null }) {
   const list = Object.entries(gifts || {}).map(([bp, g]) => [bp, c2(g && g.amount)]).filter(([, a]) => a > 0);
   const kept = paid == null ? limit : Math.min(limit, Math.max(0, c2(paid)));
-  const given = c2(list.reduce((t, [, a]) => t + a, 0)), total = c2(Math.max(0, Math.min(given, c2(seen) - kept)));
+  const most = paid != null && late != null ? Math.max(0, c2(late)) : Infinity;
+  const given = c2(list.reduce((t, [, a]) => t + a, 0)), total = c2(Math.max(0, Math.min(given, c2(seen) - kept, most)));
   const all = list.map(([bp, gave]) => {
     const want = given > 0 ? Math.floor((total * gave / given) * 100 + 1e-6) / 100 : 0, had = c2((back || {})[bp] || 0);
     return { bp, gave, want, had, add: c2(Math.max(0, want - had)) };
@@ -197,6 +202,29 @@ export function endOf(b, { given, total, now = Date.now(), closed }) {
   if (!(given > 0)) return 'none';
   if (total >= given - 0.004) return 'back';
   return now >= ms(b.opensAt) + BACK_DAYS * DAY ? 'off' : '';
+}
+
+/**
+ * 2.55.13: when the family had its last payment (ms): the request's paidAt, or the latest part's; 0 when not known (older records:
+ * then every contribution counts as late, as before).
+ */
+export function lastPaidAt(r) {
+  return Math.max(ms(r && r.paidAt) || 0, ...parts.partsOf(r).map((x) => ms(x.paidAt) || 0));
+}
+/**
+ * 2.55.13: when this member's contribution was marked paid (ms): the confirmed payment that paid it (when it was confirmed), or the
+ * credit line that paid it ("Used for L-…"); 0 when not known. history: the member's whole credit history; payments: every payment.
+ */
+export function paidWhen(m, callId, payments, history) {
+  const how = ((m && m.calls) || {})[callId];
+  if (how === 'credit') return Math.max(0, ...(history || []).filter((e) => String(e.reason || '') === `Used for ${callId}` && Number(e.amount) < 0).map((e) => ms(e.at) || 0));
+  return Math.max(0, ...(payments || []).filter((p) => p && p.bp === m.bp && p.status === 'confirmed' && (((p.applied || {}).paid) || p.items || []).includes(callId)).map((p) => ms(p.decidedAt) || 0));
+}
+/** 2.55.13: money seen in the bank for the contributions marked paid after the family's last payment (at), or null before it. */
+export function lateSeen(ev, { callId, amount, counted, at }) {
+  if (!at) return null;
+  const late = new Set(withFullCredit(counted, ev.credits).filter((m) => paidWhen(m, callId, ev.payments, m.creditLog) > at).map((m) => m.bp));
+  return late.size ? bankedWith(ev, { callId, amount, members: counted.filter((m) => late.has(m.bp)) }).banked : 0;
 }
 
 /** Rands of gifts seen in the bank: each helper's gift line and the money it took (banked.creditUse, under helpKey). */
@@ -366,7 +394,8 @@ export async function settleBoost(sid, no, now = Date.now(), by = SYSTEM) {
   if (!b.full && roomOf(b, collected, limit) <= 0) await boostRef(sid, no).update({ full: true, fullAt: new Date(now) }); // late money closed it
   const cb = call ? bankedWith(ev, { callId: b.callId, amount: Number(call.amount || 0), members: counted }).banked : 0;
   const helpers = members.filter((m) => (b.gifts || {})[m.bp]);
-  const plan = backPlan({ gifts: b.gifts, back: b.back, seen: c2(cb + giftsSeen(ev, helpers, b)), limit, paid: familyPaid(r) });
+  const paid = familyPaid(r), late = paid != null && call ? lateSeen(ev, { callId: b.callId, amount: Number(call.amount || 0), counted, at: lastPaidAt(r) }) : null;
+  const plan = backPlan({ gifts: b.gifts, back: b.back, seen: c2(cb + giftsSeen(ev, helpers, b)), limit, paid, late });
   let added = 0, n = 0;
   for (const x of plan.all.filter((y) => y.add > 0)) {
     const waiting = await waitingOf(sid, x.bp);

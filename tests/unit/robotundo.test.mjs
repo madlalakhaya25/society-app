@@ -277,7 +277,8 @@ test('the ticked list uses the same undo as one payment at a time: same payment,
   // 2.34.0: who undid it differs only by ", approved by Owner Person" (one at a time still needs a second admin).
   const unApproved = (v) => String(v).replace(/, approved by Owner Person$/, '');
   // 2.31.0: the second-admin requests themselves (and their numbers) differ by what was asked; the undo they made must not.
-  const plain = (all) => JSON.parse(JSON.stringify(Object.fromEntries(Object.entries(all).filter(([p]) => !/\/(log|fixes)\/|\/private\/counters$/.test(p)).map(named)), (k, v) => (typeof v !== 'string' ? v : /^\d{4}-\d\d-\d\dT/.test(v) ? 'DATE' : unApproved(v))));
+  // 2.55.13: and the record that the approved fix was made once (fixRuns, fixes.js fixOnce).
+  const plain = (all) => JSON.parse(JSON.stringify(Object.fromEntries(Object.entries(all).filter(([p]) => !/\/(log|fixes|fixRuns)\/|\/private\/counters$/.test(p)).map(named)), (k, v) => (typeof v !== 'string' ? v : /^\d{4}-\d\d-\d\dT/.test(v) ? 'DATE' : unApproved(v))));
   assert.deepStrictEqual(plain(batch), plain(docs));
   const undoLogs = (all) => Object.entries(all).filter(([p]) => p.includes('/log/')).map(([, l]) => [unApproved(l.admin), l.email, l.via, l.action, l.details]).filter((l) => !["Undid the robot's copies", 'Asked a second admin', 'Approved a fix'].includes(l[3]));
   assert.deepStrictEqual(undoLogs(batch), undoLogs(docs));

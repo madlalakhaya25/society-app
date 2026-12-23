@@ -13,10 +13,10 @@ import * as rules from './rules.js';
 import * as ledger from './ledger.js';
 import { onCall, fail, db, HttpsError } from './core.js';
 import { asAdmin, log, notOwnBp, withMember } from './adminauth.js';
-import { askFix, registerFix, fixReason } from './fixes.js';
+import { askFix, registerFix, fixReason, fixOnce } from './fixes.js';
 import { payOpenFromCredit, openCallsOldestFirst, waitingOf } from './admincalls.js';
 import { boostOn, boostState, giftBlock, applyEarly } from './boost.js';
-import { EARLY_AMOUNT, EARLY_MOST, EARLY_DAYS, markBlock, keepInTx, releaseInTx, earlyLeft, marksFor, famList, suggestions, dueBack } from './earlyrules.js';
+import { EARLY_AMOUNT, EARLY_MOST, EARLY_DAYS, markBlock, spareOf, keepInTx, releaseInTx, earlyLeft, marksFor, famList, suggestions, dueBack } from './earlyrules.js';
 
 const c2 = ledger.cents, ms = rules.toMs;
 const SYSTEM = { name: 'System', email: '' };
@@ -50,16 +50,28 @@ function totals(members, pays) {
     waiting: pays.filter((p) => p.status === 'to-check' && p.early && Number(p.early.amount) > 0).length };
 }
 
+/**
+ * 2.55.13: what a payment waiting for a check leaves over after everything it pays (earlyrules.spareOf), as it would be shared out
+ * if it were confirmed now; null for any other payment. calls: every contribution (their amounts), read once.
+ */
+export function spareNow(p, m, society, calls) {
+  if (!p || p.status !== 'to-check') return null;
+  const callAmounts = Object.fromEntries((calls || []).map((c) => [c.id, Number(c.amount || society.levy || 0)]));
+  return spareOf(p, m, { regFee: society.regFee, levy: society.levy, callAmounts });
+}
+const allCalls = async (sid) => (await db().collection(`societies/${sid}/calls`).get()).docs.map((d) => ({ id: d.id, ...d.data() }));
+
 /** Everything a check needs about one payment and its member, read now. */
-async function markFacts(sid, { no, amount, fams }) {
+async function markFacts(sid, society, { no, amount, fams }) {
   if (!PAY.test(String(no || ''))) fail('Type the payment number, for example P-0123.');
   const p = (await payRef(sid, no).get()).data();
   if (!p) fail('Payment not found.');
   const m = (await db().doc(`societies/${sid}/members/${p.bp}`).get()).data() || null;
   const amt = Number(amount);
-  const block = markBlock({ p, m, amount: amt });
+  const spare = p.status === 'to-check' ? spareNow(p, m || {}, society, await allCalls(sid)) : null;
+  const block = markBlock({ p, m, amount: amt, spare });
   if (block) fail(block);
-  return { p, m, amount: amt, fams: famList(fams) };
+  return { p, m, amount: amt, fams: famList(fams), spare };
 }
 
 /**
@@ -88,9 +100,9 @@ export const adminEarly = onCall(async (req) => {
       families: openFamilies({ requests, calls, members, boosts, limit: Number(society.payout || 15000), on: boostOn(society) }) };
   }
   if (op === 'check' || op === 'ask') {
-    const f = await markFacts(sid, { no, amount, fams });
+    const f = await markFacts(sid, society, { no, amount, fams });
     notOwnBp(admin, f.p.bp, 'early help on its payment');
-    const dry = { no: f.p.no, bp: f.p.bp, amount: f.amount, status: f.p.status, fams: f.fams, credit: f.p.status === 'confirmed' ? c2(f.m.credit) : null,
+    const dry = { no: f.p.no, bp: f.p.bp, amount: f.amount, status: f.p.status, fams: f.fams, ...(f.spare != null ? { spare: c2(f.spare) } : {}), credit: f.p.status === 'confirmed' ? c2(f.m.credit) : null,
       after: f.p.status === 'confirmed' ? c2(Number(f.m.credit || 0) - f.amount) : null };
     if (op === 'check') return { ok: true, dry };
     const w = fixReason(why);
@@ -136,9 +148,12 @@ async function markRun(sid, admin, society, d) {
   if (!first) fail('Payment not found.');
   notOwnBp(admin, first.bp, 'early help on its payment');
   const mark = { amount, fams, why, by: admin.askedBy || admin.name, approvedBy: admin.approvedBy || '' };
+  const calls = await allCalls(sid);
   const kept = await withMember(sid, first.bp, async (m, tx) => {
     const p = (await tx.get(payRef(sid, no))).data(), at = new Date();
-    const block = markBlock({ p, m, amount });
+    fixOnce(tx, sid, admin); // 2.55.13: made once, even when approving it is tried again (fixes.js)
+    // 2.55.13: a waiting payment's own contributions come first: only what it leaves over can be kept (earlyrules.spareOf).
+    const block = markBlock({ p, m, amount, spare: spareNow(p, m, society, calls) });
     if (block) fail(block);
     if (p.status === 'to-check') {
       tx.update(payRef(sid, no), { early: { ...mark, at } });
@@ -172,6 +187,7 @@ async function backRun(sid, admin, society, d) {
   const [open, waiting] = await Promise.all([openCallsOldestFirst(sid), waitingOf(sid, B)]);
   return withMember(sid, B, async (m, tx) => {
     const p = PAY.test(pay) ? (await tx.get(payRef(sid, pay))).data() : null, at = new Date();
+    fixOnce(tx, sid, admin); // 2.55.13: made once, even when approving it is tried again (fixes.js)
     if (p && p.status === 'to-check' && p.early && p.bp === B) {
       tx.update(payRef(sid, pay), { early: null, earlyRemoved: { ...p.early, removedBy: admin.name, removedAt: at, why } });
       log(sid, admin, 'Early help mark removed', `${pay} ${B}: R${c2(p.early.amount)} will not be kept when it is confirmed. Why: ${why}`, tx);

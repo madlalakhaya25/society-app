@@ -125,6 +125,8 @@ export const CHECK_ROW = Object.freeze({
   calls: ['Paid, but no payment behind it', 'A contribution is marked paid with no confirmed payment or credit for it.', 'Find the member', 'find'],
   fee: ['Joining fee with no payment', 'A joining fee is marked paid with no confirmed payment for it.', 'Find the member', 'find'],
   collected: ['Contribution total is wrong', 'What a contribution collected is not the same as its confirmed payments.', 'Open Money', 'calls'],
+  paidOut: ['Family paid more than collected', 'A family received more than its contribution has collected now (and was given), or more than the limit.', 'Open Money', 'calls'],
+  parts: ['Part payments do not add up', 'Money kept towards a contribution is not what the member\'s confirmed payments left.', 'Find the member', 'find'],
   twoOpen: ['Two contributions for one request', 'More than one contribution was opened for the same support request.', 'Open Money', 'calls'],
   boost: ['Help to finish does not add up', 'What members gave a family, or got back, is not the same as their credit history.', 'Open Money', 'calls'],
   early: ['Early help does not add up', 'Money kept for Help to finish is not the same as the member\'s credit history.', 'Find the member', 'find'],

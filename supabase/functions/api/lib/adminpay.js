@@ -14,7 +14,8 @@ import { slipBeforeCall, accountNote, nearCopies } from './checks.js';
 import { stopContext, heldNote } from './confirmgate.js';
 import { payerNote, payerLearn, payerUnlearn } from './adminpayers.js';
 import { giftContext, giftRead, giveFromPayment } from './boost.js';
-import { keepInTx } from './earlyrules.js';
+import { keepInTx, spareOf, marksFor } from './earlyrules.js';
+import { callsInTx } from './admindoubles.js';
 
 /* ---------------- payments ---------------- */
 
@@ -40,8 +41,7 @@ export const adminDecidePayment = onCall(async (req) => {
   const p0 = await pRef.get();
   if (!p0.exists) fail('Payment not found.');
   const bp = p0.data().bp;
-  const allCalls = (await db().collection(`societies/${sid}/calls`).get()).docs.map((d) => d.data());
-  const openCalls = allCalls.filter((c) => c.open).sort((a, b) => rules.toMs(a.openedAt) - rules.toMs(b.openedAt));
+  const allCalls = (await db().collection(`societies/${sid}/calls`).get()).docs.map((d) => ({ id: d.id, ...d.data() }));
   const callAmounts = Object.fromEntries(allCalls.map((c) => [c.id, Number(c.amount || society.levy || 0)]));
   // Possible doubles of this payment and the pairs already decided on the Doubles page (read once; checked in the transaction).
   const ctx = decision === 'confirmed' ? await stopContext(sid, p0.data()) : null;
@@ -57,6 +57,10 @@ export const adminDecidePayment = onCall(async (req) => {
   await withMember(sid, bp, async (member, tx) => {
     const p = (await tx.get(pRef)).data();
     const help = helpCtx ? await giftRead(tx, sid, helpCtx) : null;
+    // 2.55.13 (the review of 23 December): the contributions are read again in this transaction, so a contribution closed at the same
+    // moment makes the save run again with it closed (admindoubles closeRun), instead of working with it as open.
+    const live = await callsInTx(tx, sid, allCalls);
+    const openCalls = live.filter((c) => c.open).sort((a, b) => rules.toMs(a.openedAt) - rules.toMs(b.openedAt));
     if (p.status !== 'to-check') fail('Another admin already dealt with this payment.');
     // One admin, one decision: while another admin holds the payment (still checking it, claim.js), nobody else decides it.
     const claimed = rules.claimBlock(admin.email, p, Date.now());
@@ -82,10 +86,17 @@ export const adminDecidePayment = onCall(async (req) => {
     if (copyOf) for (const d of lines) tx.update(db().doc(d.ref.path), { sameAs: copyOf.toUpperCase() });
     const upd = { status: decision, memberWhy: decision === 'rejected' ? memberWhy || '' : '', decidedBy: admin.name, decidedByEmail: admin.email, decidedAt: FieldValue.serverTimestamp() };
     if (decision === 'confirmed') {
+      // 2.55.13 (the review of 23 December): a payment that reached the app after the member's own due time for a contribution they
+      // owed: the member is put on hold from that due time first, as the hold check (every 15 minutes) would have done, so two members
+      // who paid equally late have the same hold and the same 72 hours whether or not the check ran before an admin confirmed it.
+      // Never when this payment (or another waiting one) reached the app in time (rules.lateAtConfirm counts them as the check does).
+      const caught = rules.lateAtConfirm(member, p, openCalls, { society, waiting: waits, now: Date.now() });
+      if (caught) log(sid, admin, 'Support on hold', `${bp}: ${caught.callId} not paid in ${rules.PAY_DAYS} days (on hold from ${rules.saShort(rules.whenMs(caught.since), true)}; ${p.no} reached the app after that)`, tx);
       // 2.23.0 (the owner, 16 Dec): a hold this payment ends, ends when the payment REACHED THE APP (receivedAt, set by the server
       // when it was sent or recorded), not when it is confirmed now and not on the paid date typed on it (that can be backdated).
       // 2.55.6: or when a payment confirmed before it, that arrived later, did (rules.holdEndAt).
-      const end = { why: 'payment', ...rules.holdEndAt(member, p, ctx.mine, allCalls) }, wasHeld = !!member.onHold;
+      const end = { why: 'payment', ...rules.holdEndAt(member, p, ctx.mine, live) }, wasHeld = !!member.onHold;
+      const creditBefore = ledger.cents(member.credit), logBefore = (member.creditLog || []).slice(); // 2.55.13: for creditEnd below
       // Where the money goes: items paid in full (2.30.0: only when the money covers all of it), part payments kept towards an
       // item, extra as credit.
       const already = [...(rules.regPaid(member) ? ['REG'] : []), ...Object.keys(member.calls || {})];
@@ -94,7 +105,16 @@ export const adminDecidePayment = onCall(async (req) => {
       const helpWant = p.boost && Number((p.plan || {}).boost) > 0 ? Math.min(Number(p.plan.boost), Number(p.amount)) : 0;
       // 2.55.8: part of it two admins marked as early help for Help to finish while it waited (early.js): kept apart the same way, so it
       // never pays a contribution; it becomes money paid ahead first and is then kept (earlyrules.keepInTx).
-      const earlyWant = p.early && Number(p.early.amount) > 0 ? ledger.cents(Math.min(Number(p.early.amount), Math.max(0, Number(p.amount) - helpWant))) : 0;
+      // 2.55.13 (the review of 23 December): only what the payment leaves over after everything it was sent to pay (earlyrules.spareOf):
+      // its own contributions come first, so a mark never leaves one of them part-paid. And only once: a payment confirmed again after
+      // an undo, or whose early help was given back or removed, keeps nothing again (its marks on the member say it was dealt with).
+      const marked = p.early && Number(p.early.amount) > 0 ? ledger.cents(p.early.amount) : 0, before = marked && marksFor(member, p.no).length > 0;
+      const earlyWant = marked && !before ? ledger.cents(Math.min(marked, spareOf(p, member, { regFee: society.regFee, levy: society.levy, callAmounts, paid: already }))) : 0;
+      if (marked) {
+        upd.early = null;
+        upd.earlyDone = { ...p.early, kept: earlyWant, at: new Date() };
+        if (earlyWant < marked) log(sid, admin, 'Early help not kept', `${p.no} ${bp}: ${before ? `R${marked} marked, but early help on ${p.no} was already dealt with, so nothing is kept again` : earlyWant > 0 ? `R${earlyWant} of the R${marked} marked is kept: the rest pays what ${p.no} was sent to pay` : `R${marked} marked, but ${p.no} pays what it was sent to pay and nothing is left over, so nothing is kept`}`, tx);
+      }
       const a = rules.allocate({ amount: Math.round((Number(p.amount) - helpWant - earlyWant) * 100) / 100, items: p.items, regFee: society.regFee, levy: society.levy, callAmounts, part: member.part || {}, paid: already });
       if (helpWant + earlyWant > 0) { a.credit = ledger.cents(a.credit + helpWant + earlyWant); a.parts.ahead = ledger.cents(a.parts.ahead + helpWant + earlyWant); }
       // 2.22.4: what earlier part payments had put towards the contributions this payment finishes, so an undo takes back only
@@ -134,7 +154,12 @@ export const adminDecidePayment = onCall(async (req) => {
       // Money paid ahead pays any contribution that is already open (oldest first), as if it had been there when it opened. 2.30.0:
       // also when this payment paid only the rest of a contribution that the member's credit was less than (rules.creditTowards):
       // the credit finishes it now.
+      // 2.55.13 (the review of 23 December): money paid ahead from before this payment that was needed to finish a contribution: a hold
+      // that ends because of it ends when that money was there too (rules.creditEnd), not at this payment's arrival, so a hold is never
+      // ended (or made void as "paid in time") before the money that finished it reached the app.
+      const before2 = ledger.cents(member.credit), held0 = (member.holds || []).length;
       const byCredit = Number(member.credit || 0) > 0 ? payOpenFromCredit(member, openCalls, society, end) : [];
+      rules.creditEnd(member, { held0, ref: end.ref, endAt: end.at, used: ledger.cents(before2 - Number(member.credit || 0)), own: ledger.cents(before2 - creditBefore), oldCredit: creditBefore, log: logBefore, mine: ctx.mine });
       // 2.23.0: the hold ends when this payment reached the app (end.at), not now, and is kept in member.holds (rules.endHold).
       if (rules.holdPaid(member)) rules.endHold(member, end.why, end.at, end.ref);
       // 2.55.2: another open contribution is late too: support stays on hold, for that one (rules.holdAgain).
@@ -236,25 +261,35 @@ export const adminFixAmount = onCall(async (req) => {
   const byFile = (p1.doubles || []).filter((d) => d && d.no && (d.slip || mine.some((x) => x.no === d.no && x.fileHash && x.fileHash === p1.fileHash)));
   const doubles = found.concat(byFile.filter((d) => !found.some((y) => y.no === d.no)));
   const draft = { ...p1, amount: amt, items: its, plan, boost, doubles };
+  // 2.55.13 (the review of 23 December): early help marked on it is kept only from what the new amount leaves over after everything it
+  // pays (earlyrules.spareOf, as at confirm). Less than marked: the check note says how much is kept. Nothing left over: the mark is
+  // taken off (it is in earlyRemoved and the log) and the note says so; the money pays what the member owes.
+  const marked = p1.early && Number(p1.early.amount) > 0 ? ledger.cents(p1.early.amount) : 0;
+  const spare = marked ? spareOf(draft, member, { regFee: society.regFee, levy: society.levy, callAmounts: Object.fromEntries(owed.filter((o) => o.no !== 'REG').map((o) => [o.no, o.full])) }) : 0;
+  const dropEarly = marked > 0 && spare < 1, cutEarly = marked > 0 && !dropEarly && spare < marked;
+  const earlyNote = dropEarly ? `The R${marked} marked as early help no longer fits R${amt}: it pays what the member owes, so nothing is kept for Help to finish`
+    : cutEarly ? `Only R${spare} of the R${marked} marked as early help fits R${amt}: that much is kept for Help to finish when it is confirmed; the rest pays what the member owes` : '';
   const stops = rules.doubleStops(draft, { ...(await stopContext(sid, draft)), member });
   const held = heldNote(stops);
   const was = Number(p1.amount);
   const say = `Amount changed from R${was} to R${amt} by ${admin.name}, to match the slip. ${admin.name} cannot confirm it.`;
-  const drop = /^(R\d+(\.\d+)? paid, R\d+(\.\d+)? due|R\d+ more than the usual limit|Possible double of |Held: decide|Amount changed from )/;
+  const drop = /^(R\d+(\.\d+)? paid, R\d+(\.\d+)? due|R\d+ more than the usual limit|Possible double of |Held: decide|Amount changed from |The R\d+ marked as early help|Only R\d+(\.\d+)? of the R\d+ marked as early help)/;
   const noHelp = help > 0 && !give ? `The R${help} to help finish for ${p1.boost} no longer fits R${amt}, so it is not given: the money pays what the member owes, and the rest is theirs` : '';
   const keep_ = String(p1.checks || '').split('; ').filter((t) => t && !drop.test(t) && !(noHelp && /^R\d+(\.\d+)? of this is to help finish for /.test(t)));
   const heldTxt = held ? `Held: decide on the Doubles page before confirming (${held.pairs.join(', ')})` : '';
-  const checks = [say, heldTxt, noHelp, its.length ? rules.amountNote(rest, due) : '', over, rules.doubleNote(doubles), ...keep_].filter(Boolean).join('; ');
+  const checks = [say, heldTxt, noHelp, earlyNote, its.length ? rules.amountNote(rest, due) : '', over, rules.doubleNote(doubles), ...keep_].filter(Boolean).join('; ');
   return db().runTransaction(async (tx) => {
     const p = (await tx.get(ref)).data();
     if (!p || p.status !== 'to-check') fail('Another admin already dealt with this payment.');
     if (Number(p.amount) !== was) fail('Someone else just changed the amount. Open it again.');
     const at = new Date();
+    if (dropEarly && !(p.early && Number(p.early.amount) === marked)) fail('Someone else just changed this payment. Open it again.');
     tx.update(ref, { amount: amt, due, items: its, plan, doubles, checks, held: held || null, ...(noHelp ? { boost: null } : {}),
+      ...(dropEarly ? { early: null, earlyRemoved: { ...p.early, removedBy: admin.name, removedAt: at, why: `The amount was changed to R${amt}: nothing is left over after what it pays` } } : {}),
       amountFixedBy: { by: admin.name, byEmail: admin.email, at, was },
       fixes: (Array.isArray(p.fixes) ? p.fixes : []).concat([{ what: 'amount', was, now: amt, reason: 'the slip shows this amount', by: admin.name, byEmail: admin.email, at }]).slice(-20) });
-    log(sid, admin, 'Changed the amount of a waiting payment', `${p.no} ${p.bp}: R${was} to R${amt} (the slip)${noHelp ? `; the R${help} to help finish for ${p1.boost} no longer fits and is not given` : ''}`, tx);
-    return { no: p.no, amount: amt, was, items: its, plan, due, checks, ...(held ? { held: held.pairs } : {}) };
+    log(sid, admin, 'Changed the amount of a waiting payment', `${p.no} ${p.bp}: R${was} to R${amt} (the slip)${noHelp ? `; the R${help} to help finish for ${p1.boost} no longer fits and is not given` : ''}${earlyNote ? `; ${earlyNote}` : ''}`, tx);
+    return { no: p.no, amount: amt, was, items: its, plan, due, checks, ...(held ? { held: held.pairs } : {}), ...(earlyNote ? { early: earlyNote } : {}) };
   });
 });
 

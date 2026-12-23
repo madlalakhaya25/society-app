@@ -12,6 +12,10 @@
 //   calls      a contribution marked paid has a confirmed payment that paid it; "from credit" has credit used for it (I2)
 //   fee        a joining fee marked paid has a confirmed payment (I3)
 //   collected  what each contribution collected (as the payout counts it) is the money payments and credit put towards it (I4)
+//   paidOut    2.55.13: no family received more than what its contribution collected now, with what members gave (help to finish) and the
+//              pot's help, and never more than the limit (R15,000): an undo after the family was paid shows here until it is put right
+//   parts      2.55.13: each member's part payments (money kept towards a contribution not paid in full) are what their confirmed
+//              payments left (rules.partsFromPayments, the same rule as the repair adminRecountParts), and none is kept for one paid
 //   statement  over the last bank statement saved, ledger in less out is the bank's closing less opening balance, within R50 (I5)
 //   bank       a confirmed payment (not cash to an admin) paid 3 days ago or more, in a statement's dates, has a bank line (I6)
 //   twoOpen    one support request never has two contributions open
@@ -28,6 +32,7 @@ import { useBackOf } from './advance.js';
 import { outState, refundsOf } from './moneyout.js';
 import { lineRest, probableLine } from './bankexplain.js';
 import { caseIndex, caseOf } from './moneycases.js';
+import { familyMoney, paidSoFar } from './parts.js';
 
 const c2 = ledger.cents;
 /** The most numbers kept for one check (the count says how many there are in all). */
@@ -157,6 +162,48 @@ export const CHECKS = [
         money = c2(money + conf.filter((p) => paidBy(p).includes(id)).length * amt);
         const collected = c2(counted * amt);
         if (Math.abs(collected - money) > 0.009) out.push(`${id}: ${R(collected)} counted for the family, ${R(money)} from confirmed payments and credit`);
+      }
+      return out;
+    },
+  },
+  {
+    // 2.55.13 (the review of 23 December): a family is paid at most what was collected (and given) when it is paid; a payment undone after
+    // that lowers what was collected, and nothing said so. What each family received in all (the request's total once paid, else its
+    // parts so far) is compared with what its contribution has collected now (members marked paid × its amount, as the payout counts
+    // it), with help to finish and the pot (parts.familyMoney: never above the limit).
+    id: 'paidOut', title: 'No family was paid more than was collected', needs: ['requests', 'members', 'calls', 'society'],
+    run: (d) => {
+      const out = [], limit = Number(d.society.payout || 15000), byCall = new Map(d.calls.map((c) => [c.id, c])), counted = {};
+      for (const m of d.members) for (const [id, how] of Object.entries(m.calls || {})) if (how) counted[id] = (counted[id] || 0) + 1;
+      for (const r of d.requests || []) {
+        const got = c2(r && r.status === 'paid' ? Number(r.paidAmount || 0) || paidSoFar(r) : paidSoFar(r));
+        if (!(got > 0)) continue;
+        const c = r.callId && byCall.get(r.callId);
+        if (!c) { out.push(`${r.no}: the family received ${R(got)}, but its contribution is not found`); continue; }
+        const collected = c2((counted[c.id] || 0) * Number(c.amount || d.society.levy || 0));
+        const can = familyMoney({ collected, limit, top: r.potTop, boost: (r.boost || {}).given }), extra = can !== collected ? ' with help' : '';
+        if (got > Math.min(can, limit) + 0.009) out.push(`${r.no} (${c.id}): the family received ${R(got)}, ${got > limit + 0.009 ? `more than the limit of ${R(limit)}` : `${R(c2(got - can))} more than the ${R(can)} collected${extra} now`}`);
+      }
+      return out;
+    },
+  },
+  {
+    // 2.55.13 (the review of 23 December): part payments (member.part) were never checked. The same rule as the repair (rules.
+    // partsFromPayments, adminRecountParts): for each contribution not paid in full, the latest confirmed payment that left it short says
+    // what was paid towards it. Only confirmed payments count (one undone by hand is left out), and a part kept for a contribution that
+    // is paid is wrong too.
+    id: 'parts', title: 'Part payments match confirmed payments', needs: ['members', 'payments', 'calls', 'society'],
+    run: (d) => {
+      const out = [], conf = byBp(d.payments), levy = Number(d.society.levy || 0), calls = d.calls.slice(), known = new Set(calls.map((c) => c.id));
+      for (const m of d.members) {
+        for (const [id, v] of Object.entries(m.part || {})) {
+          if (!/^L-\d+$/.test(id) || !(Number(v) > 0.009)) continue;
+          if (!known.has(id)) out.push(`${m.bp} ${id}: ${R(v)} kept as a part payment for a contribution that is not found`);
+          else if ((m.calls || {})[id]) out.push(`${m.bp} ${id}: ${R(v)} kept as a part payment, but ${id} is paid`);
+        }
+        const k = rules.partsFromPayments(m, conf.get(m.bp) || [], calls, levy);
+        for (const x of k.changes) out.push(`${m.bp} ${x.id}: ${R(x.was)} kept as a part payment, ${R(x.now)} by its confirmed payments (${x.from})`);
+        for (const x of k.unsure) out.push(`${m.bp} ${x.id}: ${x.why}`);
       }
       return out;
     },

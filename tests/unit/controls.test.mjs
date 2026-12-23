@@ -62,6 +62,11 @@ test('money check: each check finds its own break, with record numbers and no na
     ['calls', (d) => { d.members[0].calls['L-0002'] = 'paid'; }, ['BP-0101 L-0002: marked paid, but no confirmed payment paid it']],
     ['fee', (d) => { d.members.push({ bp: 'BP-0103', status: 'active', credit: 0, creditLog: [], calls: {}, regFee: { status: 'paid' } }); }, ['BP-0103: joining fee marked paid, but no confirmed payment paid it']],
     ['collected', (d) => { d.members[1].creditLog[1].amount = -80; d.members[1].credit = 20; }, ['L-0001: R150 counted for the family, R155 from confirmed payments and credit']],
+    // 2.55.13: the family of C-0001 was paid R200 (its ledger entry dated after the statement), but L-0001 has collected R150 now.
+    ['paidOut', (d) => { Object.assign(d.requests[0], { callId: 'L-0001', parts: [{ n: 1, amount: 200 }], paidSoFar: 200 }); d.ledger.push({ id: ledger.partEntryId('C-0001', 1), dir: 'out', kind: 'payout', amount: 200, cents: true, day: '2026-12-15', ref: 'C-0001' }); },
+      ['C-0001 (L-0001): the family received R200, R50 more than the R150 collected now']],
+    // 2.55.13: R30 is kept towards L-0001 as a part payment, but BP-0101 has paid it.
+    ['parts', (d) => { d.members[0].part = { 'L-0001': 30 }; }, ['BP-0101 L-0001: R30 kept as a part payment, but L-0001 is paid']],
     ['statement', (d) => { d.statements[0].closing = 1400; }, ['2026-12-01 to 2026-12-10: the bank went up R400, the ledger up R305: R95 apart']],
     ['bank', (d) => { d.statementLines[1].payNos = []; d.statementLines[1].note = 'checked'; }, ['P-0003 R100 paid 2026-12-02: confirmed but not seen in the bank']],
     ['twoOpen', (d) => { d.calls.push({ id: 'L-0002', amount: 75, open: true, requestNo: 'C-0001' }); }, ['C-0001: L-0001 and L-0002 are both open']],
@@ -110,9 +115,9 @@ test('money check: a check whose records could not be read, or that breaks while
   const d = clean();
   d.calls = null; // reading the contributions went wrong in a way nobody expected
   const r2 = run(d);
-  assert.deepStrictEqual(r2.checks.filter((c) => c.status === 'unchecked').map((c) => c.id), ['collected', 'twoOpen']);
+  assert.deepStrictEqual(r2.checks.filter((c) => c.status === 'unchecked').map((c) => c.id), ['collected', 'paidOut', 'parts', 'twoOpen']);
   assert.strictEqual(byId(r2).twoOpen.note, 'Could not check: something went wrong while checking.');
-  assert.match(logLine(r2), /^9 of 11 checks passed\. Could not check: What each contribution collected matches the money for it; One contribution per support request$/);
+  assert.match(logLine(r2), /^9 of 13 checks passed\. Could not check: What each contribution collected matches the money for it; No family was paid more than was collected; Part payments match confirmed payments; One contribution per support request$/);
 });
 
 test('money check: at most 50 numbers are kept for one check; the count says how many there are', () => {
