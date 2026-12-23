@@ -5,6 +5,7 @@
 // doubles, shown on the cards as advice only (robotread.js). Boxes it can fill are filled only when empty.
 import { esc, fmtDate, fmtWhen, R, itemText, first, methodLabel, sc, wa, nameCase } from './format.js';
 import { familyWaMsg, certNamesOf } from './familymsg.js';
+import { reportedByMe, statusList, ID_KINDS, idEnding } from './deathform.js';
 import { toDate } from './fmt.js';
 import { SOCIETY_NAME } from './config.js';
 import { readProof, compare, slipNote } from './proofread.js';
@@ -792,10 +793,9 @@ const lineBox = (x) => `<p class="msg ok">${esc(lineText(x))}. Members pay one c
 const reporter = (x) => nameCase(x.claimant) + (x.claimantCell ? ' · ' + x.claimantCell : '');
 /**
  * The statuses one admin may choose (2.55.6): never back or Rejected once the contribution was opened (callId: the server refuses it
- * too). A name hold and a death in the waiting period are never Approved.
+ * too). A name hold and a death in the waiting period are never Approved, and the admin who reported the death never approves it.
  */
-const statusChoices = (x) => ((x.parts || []).length || (x.callId && x.status === 'approved') ? ['approved']
-  : (x.nameHold ? ['pending', 'disputed'] : x.waitBlock && x.status !== 'approved' ? ['pending', 'disputed', 'rejected'] : ['pending', 'approved', 'disputed', 'rejected']).filter((s) => s !== 'rejected' || !x.callId));
+const statusChoices = (x) => statusList(x, reportedByMe(x, S.me));
 export function reqCard(x, i) {
   const st = x.status;
   // The approve form's boxes are new (empty) each time the card is drawn: fill the names and certificate number from what the
@@ -819,12 +819,15 @@ export function reqCard(x, i) {
       ${x.nameHold ? '<p class="msg err lock lockln">Locked: Approved is not possible while the names do not match.</p>' : ''}
       ${x.waitBlock && st !== 'approved' ? '<p class="msg err lock lockln">Locked: Approved is not possible. The death is in the waiting period.</p>' : ''}
       ${x.holdClash && st !== 'approved' ? '<p class="msg err lock lockln">Support was on hold on the date of death, or the hold ended less than 72 hours before the death. Approved is refused. The app checks again when you save.</p>' : ''}
+      ${st !== 'approved' && !x.nameHold && reportedByMe(x, S.me) ? '<p class="msg warn lock lockln">You reported this death, so a different full admin approves it.</p>' : ''}
       ${(x.parts || []).length ? '<p class="muted lockln">Part of the money was already paid, so this stays Approved until the final part. To stop further payments, use Stop further payments below.</p>' : x.callId && st === 'approved' ? `<p class="muted lockln">Members are paying ${esc(x.callId)}, so this stays Approved. If something is wrong, do not pay the family yet and speak to the owner.</p>` : ''}
       ${st === 'pending' && x.firstApproval && !x.nameHold ? `<div class="card infocard"><p><b>First approval by ${esc(x.firstApproval.by)}</b>${x.firstApproval.at ? ', ' + esc(fmtWhen(x.firstApproval.at)) : ''}: ${esc(x.firstApproval.reason)}</p>
         <ul class="checks bad il">${(x.firstApproval.warns || []).map((c) => `<li class="no">${esc(checkWords(c))}</li>`).join('')}</ul>
-        <p class="muted">${x.firstApproval.email === S.me.email ? 'A different full admin must approve it too.' : 'Check every point in the red box yourself. Then tap Approve this request to open the contribution, or Something is wrong (dispute), or Reject.'} Certificate no. ${esc(x.firstApproval.certNo)}, ID ending ${esc(x.firstApproval.idLast4)}.</p></div>` : ''}
-      ${st === 'pending' && !x.firstApproval && !x.nameHold ? `${fill.cs || fill.cn || fill.cno ? '<p class="msg warn robotfill">Filled in by Claude — check it against the certificate.</p>' : ''}
-        <label for="id${i}">ID number on the death certificate</label><input id="id${i}" inputmode="numeric" maxlength="13" data-idcheck="${i}">
+        <p class="muted">${x.firstApproval.email === S.me.email ? 'A different full admin must approve it too.' : 'Check every point in the red box yourself. Then tap Approve this request to open the contribution, or Something is wrong (dispute), or Reject.'} Certificate no. ${esc(x.firstApproval.certNo)}, ${esc(idEnding(x.firstApproval))}.</p></div>` : ''}
+      ${st === 'pending' && !x.firstApproval && !x.nameHold && !reportedByMe(x, S.me) ? `${fill.cs || fill.cn || fill.cno ? '<p class="msg warn robotfill">Filled in by Claude — check it against the certificate.</p>' : ''}
+        <label for="ik${i}">What the death certificate shows</label><select id="ik${i}" data-idkind="${i}">${ID_KINDS.map(([v, t]) => `<option value="${v}">${esc(t)}</option>`).join('')}</select>
+        <p class="muted" id="ikn${i}" hidden>Two different full admins always approve this one: write why below. The certificate number still counts only once.</p>
+        <div id="idb${i}"><label for="id${i}" id="idl${i}">${ID_KINDS[0][2]}</label><input id="id${i}" inputmode="numeric" maxlength="13" data-idcheck="${i}"></div>
         ${idLine ? `<p id="idr${i}" class="${idLine.bad ? 'msg err' : 'muted'} robotid">${esc(idLine.text)}</p>` : ''}
         <label for="cs${i}">Surname on the death certificate</label><input id="cs${i}" autocomplete="off" value="${esc(fill.cs)}">
         <label for="cn${i}">First names on the death certificate</label><input id="cn${i}" autocomplete="off" value="${esc(fill.cn)}">
@@ -1172,6 +1175,15 @@ export function phoneCall(i, answer) {
 document.addEventListener('change', (ev) => {
   const el = ev.target.closest && ev.target.closest('[data-why]'), id = el && el.dataset.why;
   if (el && $(id) && $(id + '-o')) reasonPicked(el, $(id), $(id + '-o'));
+});
+/** A passport or permit number, or no ID number: the box for it changes (or goes), and two full admins are always needed. */
+document.addEventListener('change', (ev) => {
+  const el = ev.target.closest && ev.target.closest('[data-idkind]'); if (!el) return;
+  const i = el.dataset.idkind, label = (ID_KINDS.find(([v]) => v === el.value) || ID_KINDS[0])[2], box = $('id' + i), sa = el.value === 'id';
+  $('ikn' + i).hidden = sa; $('idb' + i).hidden = !label;
+  if (label) $('idl' + i).textContent = label;
+  box.value = ''; box.maxLength = sa ? 13 : 24; box.inputMode = sa ? 'numeric' : 'text';
+  if ($('idr' + i)) $('idr' + i).hidden = !sa;
 });
 /** As the admin types the ID number, say whether it is the one Claude read (compared by hash: only its last 4 digits are kept). */
 document.addEventListener('input', async (ev) => {

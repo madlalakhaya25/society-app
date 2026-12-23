@@ -62,9 +62,11 @@ test('approved with a contribution: one admin cannot set it back or reject it (2
 });
 
 // 2.50.0: one contribution at a time (callline.js).
-const reportApprove = async (personId, name, idNumber, certNo) => {
-  const { requestNo } = await A.call('adminReportDeath', { sid: SID, bp: 'BP-0002', personId, dateOfDeath: '2026-12-10', claimant: 'Two Oncetest', consent: true, file: { type: 'application/pdf', data: PDF } });
+// by: the admin who reports it, never the one who approves it.
+const reportApprove = async (by, personId, name, idNumber, certNo) => {
+  const { requestNo } = await by.call('adminReportDeath', { sid: SID, bp: 'BP-0002', personId, dateOfDeath: '2026-12-10', claimant: 'Two Oncetest', consent: true, file: { type: 'application/pdf', data: PDF } });
   const data = { sid: SID, no: requestNo, status: 'approved', phoned: true, idNumber, certName: name, certNo, reason: 'Checked: test family', sameChecked: true };
+  assert.match(await errOf(by.call('adminUpdateRequest', data)), /You reported this death for the member/);
   // 2.55.2: C7654321 (the first death) typed without its letter is the same certificate.
   assert.match(await errOf(A.call('adminUpdateRequest', { ...data, certNo: '765 4321' })), /certificate number was already used/);
   const first = await A.call('adminUpdateRequest', data);
@@ -72,7 +74,7 @@ const reportApprove = async (personId, name, idNumber, certNo) => {
   return requestNo;
 };
 test('2.50.0: two more deaths approved at the same moment wait in line and open one by one, never two at once', async () => {
-  const x = await reportApprove('p2', 'Lindiwe Linetest', '6001010050088', 'LINE00001'), y = await reportApprove('p3', 'Mandla Linetest', '6001015050083', 'LINE00002');
+  const x = await reportApprove(C, 'p2', 'Lindiwe Linetest', '6001010050088', 'LINE00001'), y = await reportApprove(B, 'p3', 'Mandla Linetest', '6001015050083', 'LINE00002');
   const both = await Promise.all([B.call('adminUpdateRequest', { sid: SID, no: x, status: 'approved' }), C.call('adminUpdateRequest', { sid: SID, no: y, status: 'approved' })]);
   assert.deepStrictEqual(both.map((r) => [r.callId, r.waiting]), [[null, true], [null, true]]);
   const line = (await L.call('adminLine', { sid: SID })).line;

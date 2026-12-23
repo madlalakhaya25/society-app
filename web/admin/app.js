@@ -22,6 +22,7 @@ import { callsView, logView, addView, adminsView } from './calls.js';
 import { ledgerView, pinView, popiaStatsView, howView, noticeView } from './more.js';
 import { notSamePerson, notDuplicate, removeListed, mergeTwice } from './alerts.js';
 import { moved } from './adminnav.js';
+import { idChecks } from './deathform.js';
 import { reasonEl } from './reasons.js';
 import { SHEETS, watchSheets, cancelSheet, goneWords } from './sheet.js'; // 2.56.1: Back closes an open bottom sheet
 import { weekView } from './week.js';
@@ -381,7 +382,7 @@ function saveRequest(i, no, to, btn) {
   if (!btn.dataset.armed && to === 'approved') {
     const phoned = !ph || ph.checked || x.phoned;
     fieldError($('phl' + i), phoned ? '' : 'Phone the member first, then tick this.');
-    const ok = pageCheck(x.firstApproval ? [] : [['id' + i, 'digits13', 'Type the 13-digit ID number from the death certificate.'], ['cs' + i, 'text', 'Type the surname as on the death certificate.'],
+    const ok = pageCheck(x.firstApproval ? [] : [...idChecks(v('ik'), i), ['cs' + i, 'text', 'Type the surname as on the death certificate.'],
       ['cn' + i, 'text', 'Type the first names as on the death certificate.'], ['cno' + i, 'min:5', 'Type the death certificate number.']]);
     if (!phoned && ok && $('phl' + i)) $('phl' + i).scrollIntoView({ block: 'center', behavior: 'smooth' });
     if (!phoned || !ok) return;
@@ -389,7 +390,7 @@ function saveRequest(i, no, to, btn) {
   if (!btn.dataset.armed && to === 'rejected' && !pageCheck([['rj' + i, 'reason', 'Choose why it is not approved, or type it.']])) return;
   const send = () => {
     const status = to || x.status, rej = status === 'rejected';
-    return run('adminUpdateRequest', { no: x.no, status, phoned: ph ? ph.checked : undefined, idNumber: v('id'), certSurname: v('cs'), certNames: v('cn'), certNo: v('cno'), reason: rej ? v('rj') : v('rs'), sameChecked: $('sc' + i) ? $('sc' + i).checked : undefined, note: v('nt') }, 'Saving…')
+    return run('adminUpdateRequest', { no: x.no, status, phoned: ph ? ph.checked : undefined, idKind: v('ik'), idNumber: v('id'), certSurname: v('cs'), certNames: v('cn'), certNo: v('cno'), reason: rej ? v('rj') : v('rs'), sameChecked: $('sc' + i) ? $('sc' + i).checked : undefined, note: v('nt') }, 'Saving…')
       .then((r) => { toast(r.callId ? `Approved. Contribution ${r.callId} opened.` : r.waiting ? `Approved. It waits its turn: the contribution opens by itself${r.opens ? ` about ${fmtDate(r.opens)}` : ''}.` : r.second ? `First approval saved (${r.warns.length} ${r.warns.length === 1 ? 'warning' : 'warnings'}). A different full admin must approve it too.` : r.held ? r.text : rej && to ? `${x.no}: not approved. Phone the family to explain. The death can be reported again.` : to === 'disputed' ? `${x.no}: disputed. It stays open for more checks.` : 'Saved', r.held ? 'err' : undefined); if (r.callId) return callsView(); if (r.held || to) return loadTodo().then(reopenRequests); return reopenRequests(); }, (e) => toast(e.message, 'err'));
   };
   if (to === 'approved' || to === 'rejected') return twoStep(btn, send);

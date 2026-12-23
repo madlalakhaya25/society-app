@@ -255,8 +255,9 @@ const HOLD_CHECK_BY = { name: 'System (hold check)', email: '' };
  * 2.23.0: the hold check runs at once (rules.requestReview: on hold on the date of death, or less than 72 hours before the hold
  * ended). A request with a hold stop is still received as usual (the member is told nothing new) and carries holdClash from the
  * start: a red "Hold clash" for the admins, and a line in the activity log. The server checks again at approval, as always.
+ * keyedByEmail: the admin who reported it for the member; they never approve it (rules.reportedByAdmin).
  */
-export async function fileDeathRequest(sid, bp, d, keyedBy) {
+export async function fileDeathRequest(sid, bp, d, keyedBy, keyedByEmail = '') {
   {
     const { society, member } = await load(sid, bp, { needPopia: keyedBy === 'Member' });
     if (society.supportOpen === false) fail('Support is not open yet. Please speak to an admin.');
@@ -308,7 +309,7 @@ export async function fileDeathRequest(sid, bp, d, keyedBy) {
         no, bp, member: `${member.name} ${member.surname}`.trim(), personId: person.id, person: person.name,
         role: person.role, relationship: person.relationship || '', dateOfDeath: dod, claimant, claimantCell,
         loginCell: codes.normCell(member.cell), file: path, certHash, checks: review.warn.join('; '), passed: review.ok.join('; '), status: 'pending',
-        keyedBy, receivedAt: FieldValue.serverTimestamp(), ...(bankLetter ? { bankLetter } : {}),
+        keyedBy, ...(keyedByEmail ? { keyedByEmail } : {}), receivedAt: FieldValue.serverTimestamp(), ...(bankLetter ? { bankLetter } : {}),
         // 2.23.0: the member's holds as they are now, for the admins' card, and a hold stop found at once (Hold clash). Admins only:
         // members never read requests directly, and memberRequests sends none of this, so the member sees the usual "Received".
         ...(holds.length ? { holds } : {}), ...(review.hold.length ? { holdClash: { lines: review.hold, at: new Date() } } : {}),
