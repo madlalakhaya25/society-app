@@ -16,7 +16,7 @@ const MAX = 60, QUICK = 8, BRIEF = 200, CALLS = 30;
 /** Registration fee overdue: the member is paused (the same rule as the admin screens). */
 const paused = (e, now) => e.st === 'active' && e.fee !== 'paid' && e.fd > 0 && e.fd < now;
 /** What a screen gets for one member: never the list of paid contributions, the credit or the join date. */
-const pub = (e) => ({ bp: e.bp, g: e.g, n: e.n, s: e.s, c: e.c, st: e.st, fee: e.fee, fam: e.fam, nok: e.nok, hold: e.hold, fa: e.fa, fd: e.fd });
+const pub = (e) => ({ bp: e.bp, g: e.g, n: e.n, s: e.s, c: e.c, st: e.st, fee: e.fee, fam: e.fam, nok: e.nok, hold: e.hold, fa: e.fa, fd: e.fd, ...(e.dm ? { dm: true } : {}) });
 const paidCall = (e, id) => (e.pc || []).includes(id);
 
 /** Find a member: the filters on the Find screen. */

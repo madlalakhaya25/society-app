@@ -237,5 +237,5 @@ test('2.34.0: a paid date is corrected at once by the super admin, with a reason
 test('2.34.0: To do no longer gets the warnings (Check these is gone); the member page still reads them', async () => {
   docs[`${S}/flags/x1`] = { id: 'x1', bp: 'BP-0042', kind: 'deathSoonAfterHold', status: 'open' };
   const r = await adminTodoMore(as(B, {}));
-  assert.deepStrictEqual(Object.keys(r).sort(), ['extra', 'holds', 'payerLinks', 'payerTidy', 'remind'], '2.51.0: holds; 2.36.0: payerTidy, the counts for the one-tap tidy');
+  assert.deepStrictEqual(Object.keys(r).sort(), ['extra', 'holds', 'kin', 'payerLinks', 'payerTidy', 'remind'], '2.51.0: holds; 2.36.0: payerTidy, the counts for the one-tap tidy');
 });

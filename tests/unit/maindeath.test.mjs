@@ -12,6 +12,13 @@ import { approveOnce } from '../../supabase/functions/api/lib/admincalls.js';
 import { openNext } from '../../supabase/functions/api/lib/callline.js';
 import { adminMember, markLeft } from '../../supabase/functions/api/lib/adminmembers.js';
 import { fileDeathRequest } from '../../supabase/functions/api/lib/member.js';
+import { remindToday } from '../../supabase/functions/api/lib/week.js';
+import { pledgeRows } from '../../supabase/functions/api/lib/pledge.js';
+import { adminSendList } from '../../supabase/functions/api/lib/messages.js';
+import { linkMessage } from '../../supabase/functions/api/lib/adminmembers.js';
+import { oldNumberNotice } from '../../supabase/functions/api/lib/admincells.js';
+import { kinRows } from '../../supabase/functions/api/lib/kin.js';
+import * as roster from '../../supabase/functions/api/lib/roster.js';
 import { lostWords, reporterBox } from '../../web/admin/deathform.js';
 
 const S = 'societies/demo', DAY = 864e5, ago = (d) => new Date(Date.now() - d * DAY), day = (d) => ago(d).toISOString().slice(0, 10);
@@ -85,4 +92,34 @@ test('a family with an open support request is never marked as left; the request
   docs[`${S}/requests/${no}`].status = 'paid';
   await left();
   assert.strictEqual(mem().status, 'left');
+});
+
+test('until someone takes over, no reminder and no greeting carries the late main member\'s name', async () => {
+  const m = structuredClone(mem()), late = { ...m, mainDeceasedAt: day(40), mainRequestNo: 'C-0001' }, soc = docs[S];
+  const calls = [{ id: 'L-0001', amount: 75, open: true, openedAt: ago(3), due: ago(-2) }];
+  assert.deepStrictEqual([remindToday([m], calls, Date.now(), soc).length, remindToday([late], calls, Date.now(), soc).length], [1, 0]);
+  const onHold = { onHold: { since: ago(20), callId: 'L-0001' } }, old = [{ ...calls[0], openedAt: ago(30), due: ago(25) }];
+  assert.deepStrictEqual([(await pledgeRows('demo', soc, [{ ...m, ...onHold }], old)).length, (await pledgeRows('demo', soc, [{ ...late, ...onHold }], old)).length], [1, 0]);
+  const list = () => adminSendList(as('one', { kind: 'invite' })).then((r) => r.list.length);
+  assert.strictEqual(await list(), 1);
+  Object.assign(mem(), { mainDeceasedAt: day(40) });
+  assert.strictEqual(await list(), 0);
+  const words = (x) => [rules.thanksLink('Demo', x, { no: 'P-0001', amount: 75, items: ['L-0001'] }).wa, linkMessage({}, x, 'https://x.test'), oldNumberNotice({}, x, { who: 'main', bp: 'BP-0001', to: '0720000009' })].map((w) => decodeURIComponent(w));
+  for (const w of words(m)) assert.match(w, /Sawubona Sipho\./);
+  for (const w of words(late)) { assert.match(w, /Sawubona\. /); assert.doesNotMatch(w, /Sipho/); }
+  // The admin lists show who it is, with no Remind next to the name; an ordinary member's roster row does not change.
+  const row = roster.entry;
+  assert.ok(row(late).dm === true && !('dm' in row(m)));
+  assert.match(src('admin/calls.js'), /!e\.sent && !e\.dm && wa\(/); assert.match(src('admin/members.js'), /!e\.sent && !e\.dm && wa\(/);
+  // The member page: no late name in the greeting, marked on the list, and who to speak to.
+  const page = src('member/app.js');
+  assert.match(page, /if \(first && ME\.mainDeceasedAt\) \{ \$\('home-h'\)\.textContent = t\('Sawubona'\); return; \}/);
+  assert.match(page, /t\('Main member · passed away'\)/);
+});
+
+test('To do names each membership nobody took over yet, and a new main member who has not signed in', () => {
+  const m = mem();
+  assert.deepStrictEqual(kinRows([m, { ...m, status: 'left', mainDeceasedAt: day(9) }, { ...m, pastMain: [{}] }]), []);
+  assert.deepStrictEqual(kinRows([{ ...m, mainDeceasedAt: day(9), mainRequestNo: 'C-0001' }]), [{ bp: 'BP-0001', name: 'Sipho Madeup', died: day(9), no: 'C-0001' }]);
+  assert.deepStrictEqual(kinRows([{ ...m, pastMain: [{}], popia: undefined }]), [{ bp: 'BP-0001', name: 'Sipho Madeup', signIn: true }]);
 });

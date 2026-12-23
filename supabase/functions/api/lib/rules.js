@@ -1623,18 +1623,20 @@ function holdsShown(member, max = 12) {
   return past.concat(now).slice(-max);
 }
 
+/** "Sawubona Thandi", the start of a WhatsApp message to a member; without the name when the main member died and nobody took over yet. */
+const hello = (m) => (m && m.mainDeceasedAt ? 'Sawubona' : `Sawubona ${String((m && m.name) || '').split(' ')[0]}`);
 /** Thank-you WhatsApp link after a confirmed payment. */
 function thanksLink(societyName, member, payment) {
   const cell = String(member.cell || '').replace(/\D/g, '');
   if (cell.length !== 10) return null;
   const first = String(member.name || '').split(' ')[0];
   const isReg = (payment.items || []).includes('REG');
-  const msg = `Sawubona ${first}. Thank you! ${societyName} has confirmed your payment of R${payment.amount} (${payment.no}). ` +
+  const msg = `${hello(member)}. Thank you! ${societyName} has confirmed your payment of R${payment.amount} (${payment.no}). ` +
     (isReg && payment.items.length === 1 ? 'Your once-off registration fee is now paid. Ngiyabonga kakhulu!' : 'Your payment is now marked as paid. Ngiyabonga kakhulu!');
   const ap = payment.applied;
   if (ap) {
     const short = Object.entries(ap.short || {}).map(([k, v]) => `R${v} for ${k === 'REG' ? 'the registration fee' : k}`);
-    const bits = [`Sawubona ${first}. Thank you! ${societyName} has confirmed your payment of R${payment.amount} (${payment.no}).`];
+    const bits = [`${hello(member)}. Thank you! ${societyName} has confirmed your payment of R${payment.amount} (${payment.no}).`];
     if (short.length) bits.push(`It is kept towards what you owe: ${short.join(' and ')} is still to pay.`);
     else bits.push(isReg && payment.items.length === 1 ? 'Your once-off registration fee is now paid.' : 'Your payment is now marked as paid.');
     // Help to finish becomes credit first and is taken from it at once (adminDecidePayment): it is the family's, not the member's credit.
@@ -1654,4 +1656,4 @@ function thanksLink(societyName, member, payment) {
 export { owedCalls, stillOwed, SOON_DAYS, deathSoonAfterHold, memberDue, paidInTime, holdStart, extraArrearsDue, arrearsHold, holdEndAt, HOLD_GAP_HOURS, HOLD_GAP_MS, holdFrom, HOLD_ENDS, VOID_ENDS, holdIds, holdPaid, holdAgain, holdAgainText, endHold, holdBack, holdWindow, holdStops, holdsShown, saShort };
 export const LOOKS = ['shweshwe', 'shweshwe-gold', 'night'];
 export { amountStop, pairKey, LIVE, LEGACY_CLAIM_MIN, TOUCH_IDLE_MIN, CLAIM_IDLE_MIN, claimEnd, claimState, claimLook, claimBlock, SECOND_DAYS, aheadNow, secondPayments, doubleStops, doubleStopText };
-export { lateAtConfirm, creditEnoughAt, creditEnd, RULES_VERSION, RULES_VERSIONS, RULES_HASH, RULES_WAIT_FROM, RULES_NEW, rulesAccepted, rulesSeen, privacyOk, undoPlan, undoClosedPlan, partPaid, partBefore, creditNeed, payFromCredit, partsFromPayments, oldPlan, reopenUndone, whenMs, saDay, listedOn, possibleDoubles, sameSlip, doubleOf, doubleNote, DOUBLE_DAYS, PAY_DAYS, PAY_MS, callDue, joinBy, holdEndsEarly, joinedInTime, owesAtClose, feeInUse, regPaid, sameAdmin, confirmBlock, stuckWith, proofAddBlock, isPaused, regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestReview, certNameFits, certNameCheck, nameCheckText, nameDiff, nameHoldFor, robotNameCheck, CALL_ANSWERS, KEEPS_OPEN, MAX_CALLS, phoneCallUpdate, disagreeHold, certReplaceUpdate, replacedCert, reportedByAdmin, SAME_CERT, NEW_CERT, MAX_CERT_FILES, NAME_MISMATCH, NAME_CHECK_BY, NAME_MISMATCH_TEXT, NAME_HOLD_TEXT, PART_SENT_TEXT, MONEY_SENT_TEXT, WAITS_TURN_TEXT, MEMBERS_PAYING_TEXT, deathReason, requestStatusText, memberRequestView, similarName, toMs, advanceCount, advanceRoom, creditRoom, overLimitNote, defaultItems, planFor, helpCounts, MAX_ADVANCE, allocate, ROUND, CENT, SHORT_OK, amountNote, creditTowards, creditNote, creditMoves, creditBefore, fullyActive, saIdOk, holdsDue, thanksLink, missedWhileAway };
+export { hello, lateAtConfirm, creditEnoughAt, creditEnd, RULES_VERSION, RULES_VERSIONS, RULES_HASH, RULES_WAIT_FROM, RULES_NEW, rulesAccepted, rulesSeen, privacyOk, undoPlan, undoClosedPlan, partPaid, partBefore, creditNeed, payFromCredit, partsFromPayments, oldPlan, reopenUndone, whenMs, saDay, listedOn, possibleDoubles, sameSlip, doubleOf, doubleNote, DOUBLE_DAYS, PAY_DAYS, PAY_MS, callDue, joinBy, holdEndsEarly, joinedInTime, owesAtClose, feeInUse, regPaid, sameAdmin, confirmBlock, stuckWith, proofAddBlock, isPaused, regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestReview, certNameFits, certNameCheck, nameCheckText, nameDiff, nameHoldFor, robotNameCheck, CALL_ANSWERS, KEEPS_OPEN, MAX_CALLS, phoneCallUpdate, disagreeHold, certReplaceUpdate, replacedCert, reportedByAdmin, SAME_CERT, NEW_CERT, MAX_CERT_FILES, NAME_MISMATCH, NAME_CHECK_BY, NAME_MISMATCH_TEXT, NAME_HOLD_TEXT, PART_SENT_TEXT, MONEY_SENT_TEXT, WAITS_TURN_TEXT, MEMBERS_PAYING_TEXT, deathReason, requestStatusText, memberRequestView, similarName, toMs, advanceCount, advanceRoom, creditRoom, overLimitNote, defaultItems, planFor, helpCounts, MAX_ADVANCE, allocate, ROUND, CENT, SHORT_OK, amountNote, creditTowards, creditNote, creditMoves, creditBefore, fullyActive, saIdOk, holdsDue, thanksLink, missedWhileAway };

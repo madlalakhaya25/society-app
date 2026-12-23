@@ -124,7 +124,7 @@ export const memberChoose = onCall(async (req) => {
  * members: the active members; no names of others are ever sent to a member.
  */
 export async function pledgeRows(sid, society, members, calls, now = Date.now()) {
-  const held = members.filter((m) => m.onHold);
+  const held = members.filter((m) => m.onHold && !m.mainDeceasedAt); // a main member who died: To do, Main member passed away
   if (!held.length) return [];
   const [pl, wait, ...rq] = await Promise.all([db().collection(`societies/${sid}/pledges`).limit(ledger.LEDGER_MAX).get(),
     db().collection(`societies/${sid}/payments`).where('status', '==', 'to-check').limit(ledger.LEDGER_MAX).get(),

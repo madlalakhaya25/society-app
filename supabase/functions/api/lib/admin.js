@@ -145,7 +145,7 @@ export const adminPopiaStats = onCall(async (req) => {
   const privOk = (m) => !!(m.popia && m.popia.version === v);
   const rulesOk = (m) => rulesAccepted(m, society); // 2.28.0: these rules or newer ones (accepted before a super admin asked everyone)
   const missing = act.filter((m) => !(privOk(m) && rulesOk(m)))
-    .map((m) => ({ bp: m.bp, name: `${m.name} ${m.surname}`.trim(), cell: m.cell || '', privacy: privOk(m), rules: rulesOk(m) }))
+    .map((m) => ({ bp: m.bp, name: `${m.name} ${m.surname}`.trim(), cell: m.mainDeceasedAt ? '' : m.cell || '', privacy: privOk(m), rules: rulesOk(m) }))
     .sort((a, b) => (a.bp < b.bp ? -1 : 1));
   const admins = (await db().collection(`societies/${sid}/admins`).get()).docs.map((d) => d.data())
     .map((a) => ({ name: a.name, ok: !!(a.popia && a.popia.version === v), when: a.popia && a.popia.acceptedAt ? a.popia.acceptedAt : null }));

@@ -11,6 +11,7 @@ import { onCall, db } from './core.js';
 import * as ledger from './ledger.js';
 import * as rules from './rules.js';
 import { asAdmin } from './adminauth.js';
+import { kinRows } from './kin.js';
 import { remindToday, weekNumbers, weekText } from './week.js';
 import { reviewNow } from './adminpayers.js';
 import { pledgeRows } from './pledge.js';
@@ -49,6 +50,7 @@ export const adminTodoMore = onCall(async (req) => {
     payerTidy: { quiet: review.counts.quiet, quietPayers: review.counts.quietPayers, junk: review.counts.junk },
     extra: extra.map((a) => ({ id: `${a.callId}_${a.bp}`, callId: a.callId, bp: a.bp, days: Number(a.days), reason: a.reason || '', askedBy: a.askedBy || '', askedByEmail: a.askedByEmail || '', until: a.until || null })),
     remind,
+    kin: kinRows(members), // the main member died: speak to the family, and sign the new main member in (kin.js)
     holds: await pledgeRows(sid, society, members, calls, now), // 2.51.0: what members on hold chose (pledge.js)
   };
 });
