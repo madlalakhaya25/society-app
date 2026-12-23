@@ -25,7 +25,7 @@ export const adminSendList = onCall(async (req) => {
   const now = Date.now();
   const ms = (await db().collection(`societies/${sid}/members`).where('status', '==', 'active').limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data())
     .sort((a, b) => (a.bp < b.bp ? -1 : 1));
-  const list = ms.filter((m) => (!group || groupOf(m) === group) && m.cell && (kind === 'family'
+  const list = ms.filter((m) => (!group || groupOf(m) === group) && m.cell && !m.mainDeceasedAt && (kind === 'family'
     ? !(m.family || []).some((p) => !p.deceasedAt) && !(rules.toMs(m.familyRemindedAt) > now - 7 * 864e5)
     : !(m.invite && m.invite.sentAt)))
     .map((m) => ({ bp: m.bp, name: `${m.name} ${m.surname}`.trim(), first: first(m.name), cell: m.cell, group: groupOf(m) }));

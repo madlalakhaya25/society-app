@@ -156,11 +156,10 @@ export async function signInLink(sid, society, m, admin, kind = 'link') {
 }
 /** The WhatsApp message with a sign-in link. Never a secret code: the member chooses it. */
 export function linkMessage(society, m, url, kind = 'link') {
-  const first = String(m.name || '').split(' ')[0];
   const how = `Open it, type the last 4 digits of your cellphone number and choose your own secret code (6 digits that only you know). The link works once, for ${LINK_HOURS} hours. Please do not share it, and never tell anyone your code, not even an admin.`;
   return kind === 'invite'
-    ? `Sawubona ${first}. Welcome to ${society.name || 'the society'}. Your BP number is ${m.bp}. To sign in the first time, use this link: ${url} ${how}`
-    : `Sawubona ${first}. Here is your sign-in link for ${society.name || 'our group'}: ${url} ${how}`;
+    ? `${rules.hello(m)}. Welcome to ${society.name || 'the society'}. Your BP number is ${m.bp}. To sign in the first time, use this link: ${url} ${how}`
+    : `${rules.hello(m)}. Here is your sign-in link for ${society.name || 'our group'}: ${url} ${how}`;
 }
 
 export const adminMember = onCall(async (req) => {

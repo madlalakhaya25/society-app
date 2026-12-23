@@ -93,7 +93,7 @@ export const adminAllowFamily = onCall(async (req) => {
   });
   const site = society.memberUrl || '';
   const when = until.toLocaleDateString('en-ZA', { day: 'numeric', month: 'long', timeZone: 'Africa/Johannesburg' });
-  const msg = `Sawubona ${String(member.name).split(' ')[0]}. ${society.name || 'The society'}: you can now add people to your family list until ${when}. ` +
+  const msg = `${rules.hello(member)}. ${society.name || 'The society'}: you can now add people to your family list until ${when}. ` +
     `Open${site ? ' ' + site : ' the member page'}, choose My family and sign in with your BP number ${B}, cellphone and secret code.`;
   return { ok: true, until, wa: member.cell ? 'https://wa.me/27' + member.cell.slice(1) + '?text=' + encodeURIComponent(msg) : '' };
 });

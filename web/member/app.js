@@ -307,6 +307,7 @@ function mePill(bp) {
 /** Home's title: "Sawubona, Nomsa" for a signed-in member (2.11.0: the greeting is the title), else "How can we help?". */
 function homeTitle() {
   const first = member.token && ME ? String(ME.name || '').trim().split(/\s+/)[0] : '';
+  if (first && ME.mainDeceasedAt) { $('home-h').textContent = t('Sawubona'); return; } // never the name of the main member who died
   $('home-h').textContent = first ? t('Sawubona, {name}', { name: first }) : t('How can we help?');
 }
 async function renderAcct() {
@@ -331,7 +332,9 @@ async function renderAcct() {
   mePill(ME.bp);
   const s = homeState();
   HOME_OWES = s.owed.length > 0; // Help to finish's button says "Give R20" only when nothing is owed (paintBoost)
-  box.innerHTML = homeCard(s) + '<div id="holdpick"></div><div id="homehold"></div><div id="homeboost"></div><div id="homeearly"></div>' + checklist(s);
+  // The main member died and nobody took over yet: the family is told who to speak to.
+  const late = ME.mainDeceasedAt ? `<p class="st wait">${esc(t('We are sorry for your loss.'))} ${esc(t('The next of kin can take over this membership. Please speak to an admin. The BP number and the family list stay the same.'))}</p>` : '';
+  box.innerHTML = late + homeCard(s) + '<div id="holdpick"></div><div id="homehold"></div><div id="homeboost"></div><div id="homeearly"></div>' + checklist(s);
   paintHomeHold();
   paintBoost();
   paintEarly();
@@ -903,13 +906,13 @@ function renderFamily() {
   const hold = holdLine((ACCT && ACCT.payments) || [], true);
   $('fam-hold').classList.toggle('hide', !hold);
   if (hold) $('fam-hold').textContent = hold;
-  const people = [{ name: `${ME.name} ${ME.surname}`, role: 'Main member' }].concat(ME.family || []);
+  const people = [{ name: `${ME.name} ${ME.surname}`, role: 'Main member', deceasedAt: ME.mainDeceasedAt || null }].concat(ME.family || []);
   const liveN = (ME.family || []).filter((p) => !p.deceasedAt).length, left = Math.max(0, 14 - liveN);
   const fc = $('fam-count');
   fc.textContent = !liveN ? '' : left ? (left === 1 ? t('{n} of 14 people on your list. 1 place left.', { n: liveN }) : t('{n} of 14 people on your list. {left} places left.', { n: liveN, left })) : t('Your list is full: 14 people.');
   fc.classList.toggle('hide', !liveN); fc.classList.toggle('full', !left);
   renderFamilyForm();
-  $('fam-list').innerHTML = people.map((p) => `<li><div class="n">${esc(mask(p.name))}${p.requestNo ? '<span class="tag">Request ' + esc(p.requestNo) + '</span>' : ''}</div><div class="r">${esc(p.role === 'next-of-kin' ? t('Next of kin · supported') : p.role === 'Main member' ? t('Main member') : t('Dependant'))}${p.relationship ? ' · ' + esc(t(p.relationship)) : ''}</div>${waitTag(p)}</li>`).join('')
+  $('fam-list').innerHTML = people.map((p) => `<li><div class="n">${esc(mask(p.name))}${p.requestNo ? '<span class="tag">Request ' + esc(p.requestNo) + '</span>' : ''}</div><div class="r">${esc(p.role === 'next-of-kin' ? t('Next of kin · supported') : p.role === 'Main member' ? (p.deceasedAt ? t('Main member · passed away') : t('Main member')) : t('Dependant'))}${p.relationship ? ' · ' + esc(t(p.relationship)) : ''}</div>${waitTag(p)}</li>`).join('')
     + (people.length === 1 ? '<li><div class="r">Only the main member can be supported until the family list is registered.</div></li>' : '');
   // 2.33.0: no footer about the 30 days: each person still waiting has their own "Supported from" date (waitTag).
 }

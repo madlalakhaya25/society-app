@@ -868,4 +868,7 @@ export default {
   "Night sky": "Leholimo la bosiu",
   // The next of kin takes over when the main member died. DRAFT for first-language review.
   "The main member on this membership has changed. Please open the page again.": "Setho se ka sehloohong sa bosetho bona se fetohile. Ka kopo bula leqephe hape.",
+  "Sawubona": "Dumela",
+  "Main member · passed away": "Setho se ka sehloohong · se hlokahetse",
+  "The next of kin can take over this membership. Please speak to an admin. The BP number and the family list stay the same.": "Oa haufi oa lelapa a ka nka bosetho bona. Ka kopo bua le motsamaisi. Nomoro ea BP le lethathamo la lelapa ha li fetohe.",
 };

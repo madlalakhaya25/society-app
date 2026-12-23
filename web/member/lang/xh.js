@@ -868,4 +868,7 @@ export default {
   "Night sky": "Isibhakabhaka sasebusuku",
   // The next of kin takes over when the main member died. DRAFT for first-language review.
   "The main member on this membership has changed. Please open the page again.": "Ilungu eliphambili lobu bulungu litshintshile. Nceda uvule iphepha kwakhona.",
+  "Sawubona": "Molo",
+  "Main member · passed away": "Ilungu eliphambili · liswelekile",
+  "The next of kin can take over this membership. Please speak to an admin. The BP number and the family list stay the same.": "Isalamane esikufutshane singabuthatha obu bulungu. Nceda uthethe nomlawuli. Inombolo ye-BP noluhlu losapho azitshintshi.",
 };

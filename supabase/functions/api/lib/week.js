@@ -34,7 +34,7 @@ export function remindToday(members = [], calls = [], now = Date.now(), society 
   const open = calls.filter((c) => c && c.open !== false && c.id).sort((a, b) => ms(a.openedAt) - ms(b.openedAt) || (a.id < b.id ? -1 : 1));
   const today = saDay(now), out = [];
   for (const m of members) {
-    if (!m || !m.bp || m.onHold) continue;
+    if (!m || !m.bp || m.onHold || m.mainDeceasedAt) continue; // never a reminder to a main member who died (To do, Main member passed away)
     const owesCalls = rules.owedCalls(society, m, open, waiting.filter((p) => p.bp === m.bp));
     const mine = open.filter((c) => owes(m, c, society) && owesCalls.some((x) => x.id === c.id));
     const c = mine.find((x) => REMIND_DAYS.includes(remindDay(x, now)) && !(m.extra || {})[x.id] && rules.callDue(x) && now < rules.memberDue(m, x));

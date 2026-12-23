@@ -75,7 +75,6 @@ export const adminCellDecide = onCall(async (req) => {
 
 /** The WhatsApp notice for the old number. No new number in it, only its last 4 digits. */
 export function oldNumberNotice(society, m, c) {
-  const first = String((m && m.name) || '').split(' ')[0];
   const whose = c.who === 'main' ? `your cellphone number for ${c.bp}` : `the next of kin's cellphone number for ${c.bp}`;
-  return `Sawubona ${first}. ${society.name || 'Our group'}: ${whose} was changed to a number ending ${ending(c.to)}. If you did not ask for this, please reply to this message or phone an admin today.`;
+  return `${rules.hello(m)}. ${society.name || 'Our group'}: ${whose} was changed to a number ending ${ending(c.to)}. If you did not ask for this, please reply to this message or phone an admin today.`;
 }

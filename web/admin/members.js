@@ -16,6 +16,7 @@ import { reasonHtml } from './reasons.js';
 import { memberMore } from './todomore.js';
 import { feeMsg } from './remindmsg.js';
 import { reporterBox } from './deathform.js';
+import { kinCard, kinWire } from './kin.js';
 import { owesLine, refundOwes } from './owes.js';
 import { waitOn, waitFor, listsLocked, samePerson, parentRel, mainEntry, ASKED_HOW, WAIT_DAYS, NEWBORN_DAYS, MAX_NEW } from './waiting.js';
 /** The member accepted the rules the society asks for, or newer ones (2.28.0, the same rule as rules.rulesAccepted on the server). */
@@ -75,9 +76,9 @@ export function findView(q) {
   }, () => {});
   const now = Date.now(), dayOf = (ms) => fmtDate(ms);
   const rowOf = (e) => {
-    const sub = `${esc(sc(e.st))}${e.g ? ' · group ' + esc(e.g) : ''}${e.fa ? ' · fully active' : ''}${e.hold ? ' · on hold' : ''}${PZ(e) ? ' · paused' : ''}${kind === 'reg' && e.fd ? ` · ${e.fd < now ? 'was due' : 'due'} ${esc(dayOf(e.fd))}` : ''}${e.sent ? ' · sent, waiting for a check' : ''}`;
+    const sub = `${esc(sc(e.st))}${e.g ? ' · group ' + esc(e.g) : ''}${e.fa ? ' · fully active' : ''}${e.hold ? ' · on hold' : ''}${PZ(e) ? ' · paused' : ''}${kind === 'reg' && e.fd ? ` · ${e.fd < now ? 'was due' : 'due'} ${esc(dayOf(e.fd))}` : ''}${e.sent ? ' · sent, waiting for a check' : ''}${e.dm ? ' · main member passed away' : ''}`;
     const item = `<button class="item" type="button" data-bp="${esc(e.bp)}"><span class="nm">${esc(e.bp)} · ${esc(e.n)} ${esc(e.s)}</span><span class="sub">${sub}</span></button>`;
-    return kind ? `<div class="urow">${item}${!e.sent && wa(e.c, '') ? `<a class="mini" href="${esc(wa(e.c, remindMsg(kind, e)))}" target="_blank" rel="noopener">Remind</a>` : ''}</div>` : item;
+    return kind ? `<div class="urow">${item}${!e.sent && !e.dm && wa(e.c, '') ? `<a class="mini" href="${esc(wa(e.c, remindMsg(kind, e)))}" target="_blank" rel="noopener">Remind</a>` : ''}</div>` : item;
   };
   const go = async () => {
     const s = $('fq').value.trim(), mine = ++seq;
@@ -95,7 +96,7 @@ export function findView(q) {
   $('app').querySelector('section').addEventListener('click', async (ev) => {
     const id = ev.target.id;
     if (id === 'f-csv') { try { downloadCsv('Members' + (f ? ' - ' + filterName(f) : ''), ROSTER_HEAD, rosterRows(await everyone())); } catch (e) { toast(e.message, 'err'); } }
-    if (id === 'f-all') { try { remindQueue((await everyone()).filter((e) => !e.sent), (e) => remindMsg(kind, e)); } catch (e) { toast(e.message, 'err'); } }
+    if (id === 'f-all') { try { remindQueue((await everyone()).filter((e) => !e.sent && !e.dm), (e) => remindMsg(kind, e)); } catch (e) { toast(e.message, 'err'); } }
   });
   $('fgrp').onchange = () => { S.filter = $('fgrp').value; findView($('fq').value); };
   if ($('rx-go')) $('rx-go').onclick = (ev) => twoStep(ev.target, () => run('adminRegExtend', { days: Number($('rx-d').value) }, 'Saving…').then((r) => { toast(`${r.n} member${r.n === 1 ? '' : 's'} got ${r.days} more day${r.days === 1 ? '' : 's'}.`); S.sum = null; findView($('fq').value); }, (e) => toast(e.message, 'err')));
@@ -175,7 +176,7 @@ function countedLine(p) {
 /** The main member's own waiting period (2.21.0): joined or came back on or after the start date, and not supported yet. */
 function mainWait(m) {
   const e = mainEntry(m), w = waitFor(e, waitOn(S.soc));
-  return w.waiting ? ` <b class="bad-t">${esc(m.name || 'The main member')} ${e.rejoined ? 'came back' : 'joined'} on ${esc(fmtDate(w.listed))}: supported from ${esc(fmtDate(w.from))}.</b>` : '';
+  return w.waiting ? ` <b class="bad-t">${esc(m.name || 'The main member')} ${e.rejoined ? 'came back' : e.kin ? 'was put on the family list' : 'joined'} on ${esc(fmtDate(w.listed))}: supported from ${esc(fmtDate(w.from))}.</b>` : '';
 }
 /**
  * Move a baby to a parent's list (2.21.0): the parent's BP number, how the baby is related to them, the date of birth and that the
@@ -233,7 +234,7 @@ export async function memberView(bp) {
   // as before.
   view(`<section>${backFind()}<h1>${esc(m.name)} ${esc(m.surname)}</h1>
     ${full() ? '<p class="lead0 owes" id="m-owes" aria-live="polite"></p>' : ''}
-    <a class="btn wa" href="${esc(wa(m.cell, `Sawubona ${first(m.name)}. `))}" target="_blank" rel="noopener">WhatsApp ${esc(first(m.name))}</a>
+    ${m.mainDeceasedAt ? '' : `<a class="btn wa" href="${esc(wa(m.cell, `Sawubona ${first(m.name)}. `))}" target="_blank" rel="noopener">WhatsApp ${esc(first(m.name))}</a>`}${kinCard(m)}
     <div class="card">${kv([['BP number', m.bp], ['Cellphone', m.cell], ['Status', sc(m.status)], ['Joining fee', (m.regFee || {}).status === 'paid' ? 'Paid' : (m.status === 'active' && m.regFee && m.regFee.due && m.regFee.due.toMillis && m.regFee.due.toMillis() < Date.now() ? 'Not paid: membership PAUSED until an admin confirms it' : 'Not paid')], ['Joined', fmtDate(m.joinedAt)], ...(m.rejoinedAt ? [['Came back', fmtDate(m.rejoinedAt)]] : []), ...(full() ? [['Credit', Number(m.credit) > 0 ? R(m.credit) + ' (pays the next contribution)' : 'None']] : []), ...(full() && m.early && Number(m.early.left) > 0 ? [['Kept for Help to finish', `${R(m.early.left)} (early help: ${(m.early.marks || []).filter((x) => x.left > 0).map((x) => x.pay).join(', ')}; never pays contributions)`]] : []), ['Support', m.onHold ? 'On hold (' + m.onHold.callId + ' not paid)' : 'Normal'], ['Privacy accepted', m.popia ? 'Yes' : 'Not yet']])}</div>
     ${m.status === 'waiting' ? '<button class="btn" type="button" id="act-go">Move onto the main list</button>' : ''}
     ${m.status !== 'left' ? '<details class="card fold fin" id="rec-fold"><summary><h2>Record a payment</h2></summary><p class="muted">For cash given to you, or a bank payment the member sent you proof of (for example on WhatsApp).</p><div id="rec-box"></div></details>' : ''}
@@ -284,6 +285,7 @@ export async function memberView(bp) {
     ${superAdmin() ? superHtml(m, pays) : ''}</section>`);
   const again = () => memberView(bp);
   const famOp = (op, personId, extra, msg) => run('adminFamily', { bp, op, personId, ...extra }, 'Saving…').then((r) => { toast(r && r.second ? r.note : msg); again(); }, (e) => toast(e.message, 'err')); // r.second: a protected name, for a second full admin (2.17.0)
+  kinWire(m, () => memberView(bp));
   memberMore(bp, m, $('m-more')).catch(() => {}); // 2.26.0: Paid by, Claude's warnings and Extra time (full admins, loaded after the page)
   // 2.32.0: what they owe now, under the name (full admins, active members; the same answer as Record a payment, owes.js).
   if (full() && m.status === 'active' && $('m-owes')) run('adminOwed', { bp }, false).then((r) => { const l = owesLine(r), el = $('m-owes'); if (el && l) { el.textContent = l.text; el.classList.toggle('paid', l.paid); } }, () => {});

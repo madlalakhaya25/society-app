@@ -72,6 +72,13 @@ export function undoBlock(m) {
   return '';
 }
 
+/**
+ * To do, "Main member passed away" (full admins): the memberships nobody took over yet, and a new main member who has not signed in
+ * yet (they have not said yes to the privacy notice), with their own number for the sign-in link.
+ */
+export const kinRows = (members) => (members || []).filter((m) => m && m.status === 'active' && (m.mainDeceasedAt || ((m.pastMain || []).length && !m.popia)))
+  .map((m) => ({ bp: m.bp, name: full(m), ...(m.mainDeceasedAt ? { died: m.mainDeceasedAt, no: m.mainRequestNo || '' } : { signIn: true }) })).sort((a, b) => (a.bp < b.bp ? -1 : 1));
+
 /** Read what kinBlocks needs, for this member. get: a transaction's own read, for the request that is checked again on saving. */
 async function facts(sid, m, get = (ref) => ref.get()) {
   const kin = nextOfKin(m), one = async (no) => (no ? (await get(doc(sid, `requests/${no}`))).data() : null) || null;
