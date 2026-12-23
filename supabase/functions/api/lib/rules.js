@@ -883,6 +883,22 @@ function waitReview(person, dod, society, ok, no, warn = []) {
   if (w.asked && at && saDay(at) > String(dod)) warn.push(`The day asked was verified after the death (on ${saDay(at)}, by ${person.askedVerified.by || 'a super admin'})`);
 }
 
+/**
+ * A person removed by mistake and put back (adminfamily.js askPutBack): a death while they were off the list is a stop, as it was
+ * when they had to be added again. The day they were taken off, a death soon after they were put back, and a relationship or date
+ * of birth corrected on the day of the death or later are warnings, so two full admins look.
+ */
+function offListReview(person, dod, no, warn) {
+  for (const x of person.offList || []) {
+    const off = listedOn(x.removedAt), back = listedOn(x.backAt);
+    if (back && dod <= back && (!off || dod > off)) no(`Date of death is while this person was off the family list (taken off on ${off || 'a day not kept'}, put back on ${back})`);
+    else if (off && dod === off) warn.push(`Date of death is the day this person was taken off the family list (${off}); they were put back on ${back}`);
+    else if (back && dod > back && Date.parse(dod) - Date.parse(back) < 91 * DAY) warn.push(`Put back on the family list on ${back} (taken off on ${off || 'a day not kept'}), less than 3 months before the death`);
+  }
+  const fixed = listedOn(person.correctedAt);
+  if (fixed && fixed >= dod) warn.push(`The relationship or birth date was corrected ${fixed === dod ? 'on the day of the death' : `after the death (on ${fixed})`}`);
+}
+
 /** Things admins should look at before approving a support request. */
 function requestChecks(a) { return requestReview(a).warn; }
 
@@ -932,6 +948,7 @@ function requestReview({ member, person, dod, claimant = '', claimantCell, socie
   else if (listed) {
     ok.push(`On the family list since ${listed}`);
     waitReview(person, dod, society, ok, no, warn);
+    offListReview(person, dod, no, warn);
   }
   const from = String(society.coverFrom || '');
   if (from) { if (dod < from) no(`Date of death is before the group went live (${from})`); else ok.push(`Died after the group went live (${from})`); }

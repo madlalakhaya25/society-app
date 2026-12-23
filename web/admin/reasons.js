@@ -16,6 +16,7 @@ export const REASONS = Object.freeze({
   // The member page
   remove: list('Listed twice', 'Added by mistake', 'The member asked for it', 'No longer in the family', "Now on another member's list"),
   replace: list('The wrong person was added by mistake', 'The member wants to list someone else', 'The first person is no longer in the family'),
+  putBack: list('Removed by mistake', 'The wrong person was removed', 'The member still wants them on the list'),
   addMore: list('A new baby', 'The member got married', 'Left out by mistake on the first list', 'The member now looks after more people'),
   left: list('The member asked to leave', 'Joined another society', 'Joined by mistake', 'Has a second BP number that stays'),
   kinTake: list('The family asked for it', 'The family agreed on this person', 'The next of kin already looks after the family'),

@@ -152,7 +152,10 @@ export function limitMarks(society, m, waitingList, people, first, who) {
   return marks.map((x) => (x ? { n: x.n, reason, by: who.name } : null));
 }
 
-/** The fields of one addition waiting for approval. */
+/**
+ * The fields of one addition waiting for approval. The caller adds alsoOn (alsoOnFor) when the person is on another member's list
+ * today, so the card says that a baby will wait there; it is worked out again when the change is approved.
+ */
 function addition(bp, m, p, extra, mark, first, keyedBy, keyedByEmail) {
   return { bp, member: `${m.name} ${m.surname}`.trim(), kind: 'add', person: { name: `${p.name} ${p.surname}`, relationship: p.relationship, role: p.role, ...(p.cell ? { cell: p.cell } : {}), ...extra },
     ...(first ? { firstList: true } : {}), ...(mark ? { overLimit: mark } : {}), keyedBy, keyedByEmail: keyedByEmail || '', status: 'waiting', submittedAt: FieldValue.serverTimestamp() };
@@ -173,8 +176,9 @@ async function queueAddPerson(sid, bp, person, keyedBy, keyedByEmail, society = 
   if (twice) { if (keyedBy === 'Member') refuseMember(twice.name, twice.found); fail(`${adminTwiceText(twice.name, bp, twice.found)} Nothing was sent.`); }
   const first = waiting.firstListOf(m);
   const [mark] = limitMarks(society, m, waitingList, [{ relationship, ...extra }], first, who);
+  const also = alsoOnFor(await otherLists(sid, society), { name: `${name} ${surname}`, ...extra, addedAt: new Date() }, bp);
   const ref = db().collection(`societies/${sid}/approvals`).doc();
-  await ref.set({ id: ref.id, ...addition(bp, m, { name, surname, relationship, role, cell }, extra, mark, first, keyedBy, keyedByEmail) });
+  await ref.set({ id: ref.id, ...addition(bp, m, { name, surname, relationship, role, cell }, extra, mark, first, keyedBy, keyedByEmail), ...also });
   return ref.id;
 }
 
@@ -197,10 +201,11 @@ async function queueAddMany(sid, bp, persons, keyedBy, keyedByEmail, society = {
   if (twice) fail(`${adminTwiceText(twice.name, bp, twice.found)} Nothing was sent.`);
   const first = waiting.firstListOf(m);
   const marks = limitMarks(society, m, all, clean.map((p, k) => ({ relationship: p.relationship, ...extras[k] })), first, who);
-  const ids = [];
+  const ids = [], others = await otherLists(sid, society);
   for (let k = 0; k < clean.length; k++) {
     const ref = db().collection(`societies/${sid}/approvals`).doc();
-    await ref.set({ id: ref.id, ...addition(bp, m, clean[k], extras[k], marks[k], first, keyedBy, keyedByEmail) });
+    const also = alsoOnFor(others, { name: `${clean[k].name} ${clean[k].surname}`, ...extras[k], addedAt: new Date() }, bp);
+    await ref.set({ id: ref.id, ...addition(bp, m, clean[k], extras[k], marks[k], first, keyedBy, keyedByEmail), ...also });
     ids.push(ref.id);
   }
   return ids;
@@ -248,6 +253,9 @@ export const adminFamily = onCall(async (req) => {
     // 2.21.0: with the waiting period on, a change that keeps none of the first names is a different person, not a spelling fix:
     // it goes for approval as a new person, with a new date (so the 30 days start again) and in the limit of 2.
     if (p0 && waiting.waitOn(society) && !waiting.sameEntry(p0, name)) return askReplace(sid, B, admin, society, p0, name, (person || {}).relationship, reason);
+    // The relationship decides whether a baby waits, so it is never part of a spelling fix: askCorrect, with a second admin.
+    const rel = String((person || {}).relationship || '').trim();
+    if (p0 && rel && rel !== (p0.relationship || '')) fail('A relationship is not changed with the name. Use "Correct relationship or birth date": a different full admin approves it. Nothing was changed.');
     await withMember(sid, B, async (m, tx) => {
       const p = (m.family || []).find((x) => x.id === personId); if (!p) fail('Person not found.');
       if (nameLocked(p)) fail('This name can now only be changed by two full admins. Open To do again.');
@@ -258,7 +266,6 @@ export const adminFamily = onCall(async (req) => {
       // Kept on the person: a name changed shortly before a death gets a ✗ on the support request (checks.renamedShortlyBefore).
       if (name !== p.name) Object.assign(p, { originalName: waiting.firstListed(p), previousName: p.name, fixedAt: new Date(), fixedBy: admin.name });
       p.name = name;
-      if ((person || {}).relationship) p.relationship = String(person.relationship).slice(0, 40);
     });
     return { ok: true };
   }
@@ -283,8 +290,12 @@ export const adminFamily = onCall(async (req) => {
     return { ok: true };
   }
   if (op === 'nok') {
+    // A support request that was not approved (older records still have its number) does not hold the person.
+    const p0 = ((await db().doc(`societies/${sid}/members/${B}`).get()).data()?.family || []).find((x) => x.id === personId);
+    const rejected = p0 && p0.requestNo && ((await db().doc(`societies/${sid}/requests/${p0.requestNo}`).get()).data() || {}).status === 'rejected' ? p0.requestNo : '';
     await withMember(sid, B, async (m, tx) => {
       const p = (m.family || []).find((x) => x.id === personId); if (!p) fail('Person not found.');
+      if (p.deceasedAt || (p.requestNo && p.requestNo !== rejected)) fail(`${p.name} ${nameLocked(p)}, so they cannot be made the next of kin.`);
       m.family.forEach((x) => { if (x.role === 'next-of-kin') x.role = 'dependent'; });
       p.role = 'next-of-kin';
       log(sid, admin, 'Changed next of kin', `${B}: ${p.name}`, tx);
@@ -293,6 +304,8 @@ export const adminFamily = onCall(async (req) => {
   }
   if (op === 'merge') return askMerge(sid, B, admin, req.data || {});
   if (op === 'move') return askMove(sid, B, admin, society, req.data || {});
+  if (op === 'correct') return askCorrect(sid, B, admin, personId, person || {});
+  if (op === 'putback') return askPutBack(sid, B, admin, personId, reason);
   fail('Unknown change.');
 });
 
@@ -354,6 +367,76 @@ async function askReplace(sid, bp, admin, society, p, name, relationship, reason
     keyedBy: `Admin: ${admin.name}`, keyedByEmail: admin.email, status: 'waiting', submittedAt: FieldValue.serverTimestamp() });
   await log(sid, admin, 'Asked to put a new person in place of another', `${bp}: ${p.name} -> ${name} (not a spelling fix: a new person with a new date). A different admin must approve it.${why ? ' Why: ' + why : ''}`);
   return { ok: true, approvalId: ref.id, second: true, note: `${name} is a different person, not a spelling fix of ${was}. Sent for approval as a new person: a different admin approves it, and the ${waiting.WAIT_DAYS}-day waiting period starts from that day.` };
+}
+
+/** A person's relationship, date of birth and certificate in words, for the log and the card. */
+const detailsText = (p) => `${p.relationship || 'no relationship'}, ${p.born ? `born ${p.born}, birth certificate ${p.bornSeen === true ? 'seen' : 'not seen'}` : 'no date of birth'}`;
+const detailsOf = (p) => ({ relationship: p.relationship || '', ...(p.born ? { born: p.born, ...(p.bornSeen === true ? { bornSeen: true } : {}) } : {}) });
+/**
+ * "Correct relationship or birth date": they decide whether a baby waits (waiting.newbornNoWait), so an admin asks and a different
+ * full admin approves (To do, Family changes); nothing changes until then. The day the person was added stays. Not for a person who
+ * passed away or has (or had) a support request (nameLocked): what a request was checked against stays as it was.
+ *   person: { relationship, born ('' for none), bornSeen }
+ */
+async function askCorrect(sid, bp, admin, personId, person) {
+  const m = (await db().doc(`societies/${sid}/members/${bp}`).get()).data();
+  if (!m || m.status === 'left') fail('Member not found.');
+  const p = (m.family || []).find((x) => x.id === personId);
+  if (!p) fail('Person not found.');
+  if (nameLocked(p)) fail(`${p.name} ${nameLocked(p)}, so their details cannot be corrected.`);
+  const relationship = String(person.relationship || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+  if (!relationship) fail('Please choose how this person is related.');
+  const was = detailsOf(p), to = { relationship, ...bornOf(person) };
+  if (detailsText(was) === detailsText(to)) fail('Nothing is different, so nothing was sent.');
+  if ((await waitingOf(sid, bp)).some((a) => a.kind === 'correct' && a.personId === personId)) fail(`A correction for ${p.name} is already waiting for a different full admin (To do, Family changes).`);
+  const ref = db().collection(`societies/${sid}/approvals`).doc();
+  await ref.set({ id: ref.id, bp, member: `${m.name} ${m.surname}`.trim(), kind: 'correct', personId, from: p.name, was, addedAt: p.addedAt || null, ...(p.alsoOn ? { alsoOn: p.alsoOn } : {}),
+    person: { name: p.name, role: p.role || '', ...to }, keyedBy: `Admin: ${admin.name}`, keyedByEmail: admin.email, status: 'waiting', submittedAt: FieldValue.serverTimestamp() });
+  await log(sid, admin, "Asked to correct a person's details", `${bp}: ${p.name}. Now: ${detailsText(was)}. Asked: ${detailsText(to)}. A different full admin must approve it.`);
+  return { ok: true, approvalId: ref.id, second: true, note: 'Sent: a different full admin approves the correction in To do, Family changes.' };
+}
+
+/** Why an entry under "Removed from the list" cannot be put back, or ''. Only a plain removal can be undone. */
+function putBackBlock(m, p) {
+  if (!p) return 'That person is no longer under "Removed from the list".';
+  if (p.moved || /^(Merged a person listed twice|Moved to |Replaced by )/.test(String(p.reason || ''))) return `${p.name} was merged, moved or replaced, not removed by mistake, so they cannot be put back.`;
+  if (nameLocked(p)) return `${p.name} ${nameLocked(p)}, so they cannot be put back.`;
+  if ((m.family || []).filter((x) => !x.deceasedAt).length >= 14) return `${m.bp}'s family list is full (14 people).`;
+  const twice = sameOnList(p.name, m.family);
+  return twice ? adminTwiceText(p.name, m.bp, twice) : '';
+}
+const lastRemoved = (m, id) => (m.removed || []).filter((x) => x && x.id === id).pop();
+/**
+ * "Put back" a person removed by mistake: a full admin asks with a reason, a different full admin approves. They keep the day they
+ * were first added, so there is no new wait and no place of the 2 is used; the days they were off the list are kept (offList), and
+ * a death in those days is still a stop (rules.offListReview).
+ */
+async function askPutBack(sid, bp, admin, personId, reason) {
+  if (admin.role !== 'full') throw new HttpsError('permission-denied', 'Only full admins can put a person back. A different full admin then approves it.');
+  const why = String(reason || '').replace(/\s+/g, ' ').trim().slice(0, 200);
+  if (why.length < 3) fail('Say why they are put back on the list.');
+  const m = (await db().doc(`societies/${sid}/members/${bp}`).get()).data();
+  if (!m || m.status === 'left') fail('Member not found.');
+  const p = lastRemoved(m, personId), all = await waitingOf(sid, bp);
+  const no = putBackBlock(m, p);
+  if (no) fail(`${no} Nothing was sent.`);
+  if (all.some((a) => a.kind === 'putback' && a.personId === personId)) fail(`Putting ${p.name} back is already waiting for a different full admin (To do, Family changes).`);
+  const twice = sameOnList(p.name, [], all);
+  if (twice) fail(`${adminTwiceText(p.name, bp, twice)} Nothing was sent.`);
+  const ref = db().collection(`societies/${sid}/approvals`).doc();
+  await ref.set({ id: ref.id, bp, member: `${m.name} ${m.surname}`.trim(), kind: 'putback', personId, from: p.name, addedAt: p.addedAt || null, removedAt: p.removedAt || null, removedBy: p.removedBy || '', removedWhy: p.reason || '', reason: why,
+    person: { name: p.name, relationship: p.relationship || '', role: p.role || '' }, keyedBy: `Admin: ${admin.name}`, keyedByEmail: admin.email, status: 'waiting', submittedAt: FieldValue.serverTimestamp() });
+  await log(sid, admin, 'Asked to put a person back on the list', `${bp}: ${p.name}. Why: ${why}. A different full admin must approve it.`);
+  return { ok: true, approvalId: ref.id, second: true, note: `Sent: a different full admin approves putting ${p.name} back in To do, Family changes.` };
+}
+/** The entry as it goes back on the list: its dates, the days it was off it, and the wait if the member came back meanwhile. */
+function putBackEntry(m, p, by, at) {
+  const { removedAt, removedBy, reason, cell, ...e } = p;
+  const nok = p.role === 'next-of-kin' && !(m.family || []).some((x) => x.role === 'next-of-kin');
+  let out = { ...e, role: nok ? 'next-of-kin' : 'dependent', ...(nok && cell ? { cell } : {}), offList: (p.offList || []).concat([{ removedAt: removedAt || null, backAt: at, by }]) };
+  // The whole family waits again after the member came back: this person was not on the list then, so they are marked now.
+  for (const x of m.pastLeaving || []) if (x && x.familyWaits && rules.toMs(x.backAt) > rules.toMs(removedAt)) [out] = waiting.markBack([out], x.backAt);
+  return out;
 }
 
 /**
@@ -495,13 +578,16 @@ async function decideApproval(sid, admin, id, approve, why = '') {
   if (approve) notOwnBp(admin, bp, 'a change to its family list'); // 2.29.0
   const society = (await db().doc(`societies/${sid}`).get()).data() || {};
   if (a0.data().kind === 'move' && approve) return decideMove(sid, admin, aRef, a0.data(), society);
-  const others = approve && ['add', 'replace', undefined].includes(a0.data().kind) ? await otherLists(sid, society) : null;
+  const others = approve && ['add', 'replace', 'correct', undefined].includes(a0.data().kind) ? await otherLists(sid, society) : null;
   await withMember(sid, bp, async (m, tx) => {
     const a = (await tx.get(aRef)).data();
     if (a.status !== 'waiting') fail('Another admin already dealt with this.');
     if (approve && a.keyedByEmail && rules.sameAdmin(admin.email, a.keyedByEmail)) fail('You keyed this in yourself. A different admin must approve it.');
     if (approve && a.kind === 'fix' && admin.role !== 'full') fail('Only a full admin can approve this name change (the second of two full admins).');
     if (approve && a.kind === 'merge' && admin.role !== 'full') fail('Only a full admin can approve a merge (the second of two full admins).');
+    if (approve && ['correct', 'putback'].includes(a.kind) && admin.role !== 'full') fail(`Only a full admin can approve ${a.kind === 'correct' ? 'a correction' : 'putting a person back'} (a different one from who asked).`);
+    // Nobody is added or changed while the member has left; a protected name still can be (a death from before may be reported).
+    if (approve && m.status === 'left' && a.kind !== 'fix') fail(`${bp} has left, so their family list is not changed. Reject this one, or bring the member back first. Nothing was approved.`);
     tx.update(aRef, { status: approve ? 'approved' : 'rejected', decidedBy: admin.name, decidedAt: FieldValue.serverTimestamp(), ...(!approve && why ? { rejectedWhy: why } : {}) });
     if (approve && (a.kind === 'add' || !a.kind)) {
       const live = (m.family || []).filter((p) => !p.deceasedAt);
@@ -547,6 +633,28 @@ async function decideApproval(sid, admin, id, approve, why = '') {
         Object.assign(p, { originalName: waiting.firstListed(p), previousName: p.name, name: a.person.name, ...stamp });
       }
     }
+    if (approve && a.kind === 'correct') {
+      const p = (m.family || []).find((x) => x.id === a.personId);
+      if (!p) fail('That person is no longer on the list.');
+      if (nameLocked(p)) fail(`${p.name} ${nameLocked(p)}, so their details cannot be corrected. Nothing was approved.`);
+      if (p.name !== a.from || detailsText(p) !== detailsText(a.was || {})) fail('This person was changed meanwhile. Reject this one and ask again.');
+      const { relationship, born, bornSeen } = a.person;
+      delete p.born; delete p.bornSeen;
+      Object.assign(p, { relationship, ...(born ? { born } : {}), ...(bornSeen ? { bornSeen } : {}), correctedAt: new Date(), correctedBy: `${String(a.keyedBy || '').replace(/^Admin: /, '')} and ${admin.name}`, correctedWas: a.was });
+      // Another date of birth can make this the same person as someone on another list: marked, as when a person is added.
+      if (others && !p.alsoOn && waiting.dayOf(p.addedAt) >= waiting.waitOn(society)) Object.assign(p, alsoOnFor(others, p, bp));
+      log(sid, admin, "Corrected a person's details", `${bp}: ${p.name}. Was: ${detailsText(a.was)}. Now: ${detailsText(p)}. Asked by ${String(a.keyedBy || '').replace(/^Admin: /, '')}, approved by ${admin.name}.`, tx);
+      return;
+    }
+    if (approve && a.kind === 'putback') {
+      const p = lastRemoved(m, a.personId), no = putBackBlock(m, p);
+      if (no) fail(`${no} Nothing was approved.`);
+      const by = `${String(a.keyedBy || '').replace(/^Admin: /, '')} and ${admin.name}`, e = putBackEntry(m, p, by, new Date());
+      m.family = (m.family || []).concat([e]);
+      m.removed = m.removed.filter((x) => x !== p);
+      log(sid, admin, 'Put a person back on the list', `${bp}: ${p.name}, on the list since ${waiting.dayOf(p.addedAt) || 'no date'}, taken off on ${waiting.dayOf(p.removedAt) || 'no date'} (${p.reason || 'no reason'}). Why: ${a.reason}. Asked by ${String(a.keyedBy || '').replace(/^Admin: /, '')}, approved by ${admin.name}.`, tx);
+      return;
+    }
     if (approve && a.kind === 'merge') {
       // The second full admin's yes (2.19.0). Everything is checked again: the list may have changed since the ask.
       const why = mergeBlock(m, a.keepId, a.personId);
@@ -575,6 +683,7 @@ async function decideMove(sid, admin, aRef, a0, society = {}) {
   await withTwoMembers(sid, a0.bp, a0.toBp, async (m, t, tx) => {
     const a = (await tx.get(aRef)).data();
     if (a.status !== 'waiting') fail('Another admin already dealt with this.');
+    if (m.status === 'left') fail(`${a.bp} has left, so their family list is not changed. Reject this one, or bring the member back first. Nothing was approved.`);
     if (t.status === 'left') fail(`${a.toBp} has left, so the baby cannot be moved to their list. Reject this one.`);
     const p = (m.family || []).find((x) => x.id === a.personId);
     if (!p) fail('That person is no longer on the list.');

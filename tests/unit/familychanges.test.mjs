@@ -10,6 +10,7 @@ import { adminFamily, adminDecideApproval } from '../../supabase/functions/api/l
 import { fileDeathRequest } from '../../supabase/functions/api/lib/member.js';
 import * as rules from '../../supabase/functions/api/lib/rules.js';
 import * as waiting from '../../supabase/functions/api/lib/waiting.js';
+import { read } from '../../supabase/functions/api/lib/reads.js';
 import { memDb } from './memdb.mjs';
 
 const S = 'societies/demo', START = '2026-11-30';
@@ -79,4 +80,113 @@ test('an admin never changes their own membership or family list', async () => {
   assert.match(await says(fam('z', 'BP-0009', 'add', { person: { name: 'Sipho', surname: 'Mokoena', relationship: 'Child' } })), /^OK/, 'they may ask to add someone: a different admin approves it');
   world({ 'BP-0009': { status: 'left', leftAt: ago(20) } });
   assert.match(await says(go(adminMember, 'z', { bp: 'BP-0009', op: 'back', data: { reason: 'Changed their mind' } })), OWN);
+});
+
+/* ---------------- a wrong relationship, birth date or removal put right ---------------- */
+
+const baby = (x = {}) => child({ id: 'b1', name: 'Lwazi Mokoena', relationship: 'Child', addedAt: ago(2), ...x });
+
+test('a relationship, birth date or birth certificate is corrected by two admins, with old and new in the log', async () => {
+  world({ 'BP-0001': { family: [baby()] } });
+  assert.strictEqual(waiting.supportedFrom(m().family[0], START), day(-28), 'added without the certificate: waits');
+  const fix = { personId: 'b1', person: { relationship: 'Child', born: day(10), bornSeen: true } };
+  const r = await fam('a', 'BP-0001', 'correct', fix);
+  assert.ok(r.second);
+  assert.strictEqual(m().family[0].born, undefined, 'nothing changed yet');
+  assert.match(await says(fam('a', 'BP-0001', 'correct', fix)), /already waiting/);
+  assert.match(await says(decide('a', r.approvalId)), /You keyed this in yourself/);
+  assert.match(await says(decide('l', r.approvalId)), /Only a full admin/);
+  await decide('b', r.approvalId);
+  const p = m().family[0];
+  assert.deepStrictEqual([p.born, p.bornSeen, p.correctedBy], [day(10), true, 'Admin A and Admin B']);
+  assert.strictEqual(waiting.supportedFrom(p, START), day(2), 'the certificate was seen: no wait');
+  assert.match(logs(), new RegExp(`Corrected a person's details: BP-0001: Lwazi Mokoena\\. Was: Child, no date of birth\\. Now: Child, born ${day(10)}, birth certificate seen`));
+  // Corrected after the death: a ✗, so a second full admin looks at it.
+  const review = (dod) => rules.requestReview({ member: m(), person: p, dod, claimantCell: '0820000001', society: docs[S] });
+  assert.ok(review(day(1)).warn.some((t) => /was corrected after the death/.test(t)));
+  assert.match(await says(fam('a', 'BP-0001', 'correct', { personId: 'b1', person: { relationship: 'Child', born: day(10), bornSeen: true } })), /Nothing is different/);
+});
+
+test('a name fix never changes the relationship, and a person with a support request is not corrected', async () => {
+  world({ 'BP-0001': { family: [baby({ relationship: 'Grandchild', born: day(10), bornSeen: true }), child({ requestNo: 'C-0001' })] } });
+  assert.match(await says(fam('l', 'BP-0001', 'fix', { personId: 'b1', person: { name: 'Lwazi Mokoena', relationship: 'Child' } })), /Correct relationship or birth date/);
+  assert.strictEqual(m().family[0].relationship, 'Grandchild');
+  assert.match(await says(fam('a', 'BP-0001', 'correct', { personId: 'c1', person: { relationship: 'Sibling' } })), /has a support request/);
+});
+
+test('a person removed by mistake is put back by two full admins, with the old dates and no place used', async () => {
+  world({ 'BP-0001': { family: [child()] } });
+  await fam('a', 'BP-0001', 'remove', { personId: 'c1', reason: 'Added by mistake' });
+  const ask = (who, reason = 'Removed by mistake') => fam(who, 'BP-0001', 'putback', { personId: 'c1', reason });
+  assert.match(await says(ask('l')), /Only full admins/);
+  assert.match(await says(ask('a', '')), /why/i);
+  const r = await ask('a');
+  assert.match(await says(decide('a', r.approvalId)), /You keyed this in yourself/);
+  assert.match(await says(decide('l', r.approvalId)), /Only a full admin/);
+  await decide('b', r.approvalId);
+  const p = m().family[0];
+  assert.deepStrictEqual([m().family.length, m().removed.length, p.id, p.reason, p.removedBy], [1, 0, 'c1', undefined, undefined]);
+  assert.strictEqual(waiting.supportedFrom(p, START), day(300));
+  assert.strictEqual(waiting.newThisYear(m(), START), 0);
+  assert.match(logs(), /Put a person back on the list: BP-0001: Thandi Mokoena.*Removed by mistake/);
+  // A death while they were off the list is still a stop, as it was when they had to be added again.
+  const review = (off, dod) => rules.requestReview({ member: m(), person: { ...child(), offList: [{ removedAt: ago(off), backAt: ago(1) }] }, dod, claimantCell: '0820000001', society: docs[S] });
+  assert.ok(review(5, day(3)).stop.some((t) => /while this person was off the family list/.test(t)));
+  assert.ok(review(5, day(5)).warn.some((t) => /the day this person was taken off/.test(t)) && !review(5, day(5)).stop.length);
+  assert.deepStrictEqual(review(5, day(8)).stop, []);
+  assert.ok(review(9, day(0)).warn.some((t) => /Put back on the family list on .* less than 3 months before the death/.test(t)), 'two full admins look');
+  // The member's own page gets the dates, never who did it.
+  const mine = await read({ sid: 'demo', bp: 'BP-0001', role: 'member', cv: 0 }, { path: `${S}/members/BP-0001` });
+  assert.deepStrictEqual([mine.data.family[0].id, mine.data.family[0].offList], ['c1', undefined]);
+});
+
+test('never put back: a merged, moved or replaced entry, a full list, a name already there; one next of kin', async () => {
+  const gone = (id, reason, x = {}) => child({ id, name: `Zanele${id} Mokoena`, removedAt: ago(5), removedBy: 'Admin A', reason, ...x });
+  const removed = [gone('r1', 'Merged a person listed twice: kept as the next of kin (n1)'), gone('r2', "Moved to a parent's family list", { moved: true }), gone('r3', 'Replaced by Sipho Mokoena (a different person, not a spelling fix)'),
+    gone('r4', 'Added by mistake', { name: 'Thandi Mokoena' }), gone('r5', 'Added by mistake', { role: 'next-of-kin', cell: '0820000003' })];
+  world({ 'BP-0001': { family: [child(), nok()], removed } });
+  const ask = (id) => fam('a', 'BP-0001', 'putback', { personId: id, reason: 'Removed by mistake' });
+  for (const id of ['r1', 'r2', 'r3']) assert.match(await says(ask(id)), /cannot be put back/, id);
+  assert.match(await says(ask('r4')), /already on BP-0001's family list/);
+  await decide('b', (await ask('r5')).approvalId);
+  const p = m().family.find((x) => x.id === 'r5');
+  assert.deepStrictEqual([p.role, p.cell, m().family.filter((x) => x.role === 'next-of-kin').length], ['dependent', undefined, 1]);
+  world({ 'BP-0001': { family: Array.from({ length: 14 }, (_, k) => child({ id: `p${k}`, name: `Person${'abcdefghijklmn'[k]} Mokoena` })), removed: [gone('r6', 'Added by mistake')] } });
+  assert.match(await says(ask('r6')), /full \(14 people\)/);
+});
+
+test('put back after the member left and came back: they wait like the rest of the family', async () => {
+  world({ 'BP-0001': { rejoinedAt: ago(3), pastLeaving: [{ leftAt: ago(30), backAt: ago(3), familyWaits: true }], family: [child({ backAt: ago(3) })], removed: [child({ id: 'r1', name: 'Zanele Mokoena', removedAt: ago(40), removedBy: 'Admin A', reason: 'Added by mistake' })] } });
+  await decide('b', (await fam('a', 'BP-0001', 'putback', { personId: 'r1', reason: 'Removed by mistake' })).approvalId);
+  assert.strictEqual(waiting.supportedFrom(m().family.find((x) => x.id === 'r1'), START), day(-27));
+});
+
+test('nothing is approved for a member who has left, except a protected name', async () => {
+  world({ 'BP-0001': { family: [child()] } });
+  const r = await fam('a', 'BP-0001', 'add', { person: { name: 'Sipho', surname: 'Mokoena', relationship: 'Child' } });
+  Object.assign(m(), { status: 'left', leftAt: new Date() });
+  assert.match(await says(decide('b', r.approvalId)), /has left/);
+  assert.match(await says(decide('b', r.approvalId, false)), /^OK/, 'it can still be rejected');
+  assert.strictEqual(m().family.length, 1);
+});
+
+test('a person who passed away, or has a support request, is never made next of kin', async () => {
+  world({ 'BP-0001': { family: [nok(), child({ deceasedAt: day(5) }), child({ id: 'c2', name: 'Lerato Mokoena', requestNo: 'C-0001' }), child({ id: 'c3', name: 'Anele Mokoena', requestNo: 'C-0002' })] } });
+  docs[`${S}/requests/C-0001`] = { no: 'C-0001', status: 'pending' }; docs[`${S}/requests/C-0002`] = { no: 'C-0002', status: 'rejected' };
+  assert.match(await says(fam('a', 'BP-0001', 'nok', { personId: 'c1' })), /has passed away/);
+  assert.match(await says(fam('a', 'BP-0001', 'nok', { personId: 'c2' })), /has a support request \(C-0001\)/);
+  assert.strictEqual(m().family[0].role, 'next-of-kin');
+  assert.match(await says(fam('a', 'BP-0001', 'nok', { personId: 'c3' })), /^OK/, 'a request that was not approved no longer holds them');
+});
+
+test('an addition says when the person is already on another list, so the card shows the wait the server will use', async () => {
+  world({ 'BP-0001': { family: [child()] }, 'BP-0002': { name: 'Gogo', cell: '0820000005', family: [baby({ relationship: 'Grandchild', addedAt: ago(4) })] } });
+  const p = { name: 'Lwazi', surname: 'Mokoena', relationship: 'Child', born: day(10), bornSeen: true };
+  const one = docs[`${S}/approvals/${(await fam('a', 'BP-0001', 'add', { person: p })).approvalId}`];
+  assert.deepStrictEqual(one.alsoOn, { since: day(4) });
+  assert.strictEqual(waiting.newbornNoWait({ ...one.person, addedAt: Date.now(), alsoOn: one.alsoOn }), false);
+  assert.doesNotMatch(JSON.stringify(one), /BP-0002/, 'never which member');
+  world({ 'BP-0001': { family: [child()] }, 'BP-0002': { name: 'Gogo', cell: '0820000005', family: [baby({ relationship: 'Grandchild', addedAt: ago(4) })] } });
+  const many = await fam('a', 'BP-0001', 'addMany', { persons: [p, { name: 'Sipho', surname: 'Mokoena', relationship: 'Child' }] });
+  assert.deepStrictEqual(many.ids.map((id) => docs[`${S}/approvals/${id}`].alsoOn), [{ since: day(4) }, undefined]);
 });
