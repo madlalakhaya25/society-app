@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // The society's rules, as plain functions with no database access, so they can be tested on their own.
 import * as codes from './codes.js';
-import { certNameCheck, similarName } from './names.js';
+import { certNameCheck, similarName, personKey } from './names.js';
 import { familyPartsView, partsOf } from './parts.js';
 import * as waiting from './waiting.js';
 import * as claim from './claim.js';
@@ -888,7 +888,7 @@ function requestChecks(a) { return requestReview(a).warn; }
  * 2.23.0: support on hold means any hold in the member's history too, up to HOLD_GAP_HOURS after it ended (holdStops); those stops
  * are also returned on their own as hold.
  */
-function requestReview({ member, person, dod, claimantCell, society = {}, feePaidAt = 0, now = Date.now() }) {
+function requestReview({ member, person, dod, claimant = '', claimantCell, society = {}, feePaidAt = 0, now = Date.now() }) {
   const warn = [], ok = [], stop = [];
   const no = (t) => { warn.push(t); stop.push(t); };
   const day = saDay; // dates in the messages are South African dates, as the admins know them
@@ -921,6 +921,11 @@ function requestReview({ member, person, dod, claimantCell, society = {}, feePai
   const daysLate = Math.floor((now - dodT) / DAY);
   if (daysLate > 90) warn.push(`Reported ${daysLate} days after the death (more than 90)`); else if (daysLate >= 0) ok.push(`Reported ${daysLate} day${daysLate === 1 ? '' : 's'} after the death`);
   if (person.role !== 'Main member' && claimantCell !== normCell(member.cell)) warn.push('Claimant cellphone differs from login cellphone');
+  // The main member died, so somebody else reports it: their own name or number here means an admin would phone the person who died.
+  if (person.role === 'Main member') {
+    if (personKey(claimant) && personKey(claimant) === personKey(person.name)) warn.push("The name of the person reporting is the late main member's own name: ask who reported it");
+    if (claimantCell && claimantCell === normCell(member.cell)) warn.push("The number to phone is the late main member's own number: ask the family for another number");
+  }
   // 2.23.0 (the owner, 16 Dec): a hold that has ended counts too, up to 72 hours after the money reached the app (holdStops;
   // 48 hours in 2.23.0, 72 since 2.24.0, both the owner's decision of 16 Dec).
   // hold: these stops on their own, so a report that has one is marked at once (fileDeathRequest: "Hold clash").

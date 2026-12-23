@@ -59,7 +59,8 @@ test('request checks flag late listing, other cellphone and on-hold support', ()
   const person = { role: 'Dependent', addedAt: '2026-11-10T10:00:00Z', name: 'X' };
   const c = r.requestChecks({ member: { ...active, onHold: { since: '2026-11-01T00:00:00Z', callId: 'L-0002' } }, person, dod: '2026-11-05', claimantCell: '0830000000' });
   assert.strictEqual(c.length, 3);
-  assert.deepStrictEqual(r.requestChecks({ member: active, person: { role: 'Main member' }, dod: '2026-11-05', claimantCell: '0821234567' }), []);
+  assert.deepStrictEqual(r.requestChecks({ member: active, person: { role: 'Main member' }, dod: '2026-11-05', claimantCell: '0830000000' }), []);
+  assert.match(r.requestChecks({ member: active, person: { role: 'Main member' }, dod: '2026-11-05', claimantCell: '0821234567' }).join(), /late main member's own number/);
 });
 
 test('surname matching forgives one typing mistake only', () => {

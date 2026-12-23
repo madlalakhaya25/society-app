@@ -12,6 +12,7 @@ import { collectionEnded } from './parts.js';
 import { remindMsg } from './remindmsg.js';
 import { tapAgain, formProblems } from './adminux.js';
 import { reasonEl } from './reasons.js';
+import { lostWords } from './deathform.js';
 
 /* ---------- plumbing ---------- */
 let ldN = 0;
@@ -177,7 +178,7 @@ const olderOpen = (c) => (S.openOldest || []).filter((x) => x.id !== c.id && (x.
  *  2.55.6: never a BP number: with a name it opens the way to someone's membership, and the group is shared on. */
 export function groupMsg(c) {
   const site = (S.soc.memberUrl || '').replace(/\/$/, '');
-  return `${S.soc.name || 'Busizwe Phuthuma'}: With sadness we share that our member ${nameCase(c.member)} has lost ${nameCase(c.person)}, who passed away on ${fmtDate(c.dateOfDeath) || c.dateOfDeath || ''}. The death has been verified by our admins.\n\nPlease pay your ${R(c.amount)} contribution (${c.id}) by ${fmtWhen(c.due)}.${olderOpen(c).length ? ` If you have not yet paid ${olderOpen(c).map((x) => `${x.id} for the late ${nameCase(x.person)}`).join(' or ')}, you now owe ${R(olderOpen(c).reduce((t, x) => t + Number(x.amount || 0), 0) + Number(c.amount || 0))}: a payment pays the oldest contribution first.` : ''} Please use your BP number as the payment reference (for example BP-0123). Pay here${site ? `: ${site}/?go=pay` : ' on the member page'}, or send your proof of payment to an admin.\n\nTip: you can pay ahead for up to 6 contributions in the app, and they are paid for you automatically.\n\nIzandla Ziyagezana. Thank you.`;
+  return `${S.soc.name || 'Busizwe Phuthuma'}: With sadness we share that ${lostWords(c, nameCase, fmtDate(c.dateOfDeath) || c.dateOfDeath || '')}. The death has been verified by our admins.\n\nPlease pay your ${R(c.amount)} contribution (${c.id}) by ${fmtWhen(c.due)}.${olderOpen(c).length ? ` If you have not yet paid ${olderOpen(c).map((x) => `${x.id} for the late ${nameCase(x.person)}`).join(' or ')}, you now owe ${R(olderOpen(c).reduce((t, x) => t + Number(x.amount || 0), 0) + Number(c.amount || 0))}: a payment pays the oldest contribution first.` : ''} Please use your BP number as the payment reference (for example BP-0123). Pay here${site ? `: ${site}/?go=pay` : ' on the member page'}, or send your proof of payment to an admin.\n\nTip: you can pay ahead for up to 6 contributions in the app, and they are paid for you automatically.\n\nIzandla Ziyagezana. Thank you.`;
 }
 /** WhatsApp text for members after the family was paid (rule 6.2: how much was collected and how much the family received). */
 export function afterMsg(c) {

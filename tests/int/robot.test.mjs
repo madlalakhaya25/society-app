@@ -196,7 +196,7 @@ test('robot suggestions: the queue, what it read kept as robotRead with nothing 
   // A payment with a proof waiting for a check, a second R75 from the same member (a possible double, held), and a death report.
   const p1 = await B.call('adminRecordCash', { sid: SID, bp: 'BP-0007', amount: 75, paidOn: '2026-12-02', method: 'EFT', file: freshPdf() });
   const p2 = await B.call('adminRecordCash', { sid: SID, bp: 'BP-0007', amount: 75, paidOn: '2026-12-02', method: 'EFT', file: freshPdf(), allowDup: true });
-  const c = await B.call('adminReportDeath', { sid: SID, bp: 'BP-0008', personId: 'main', dateOfDeath: '2026-11-20', claimant: 'Made Up Claimant', consent: true, file: freshPdf() });
+  const c = await B.call('adminReportDeath', { sid: SID, bp: 'BP-0008', personId: 'main', dateOfDeath: '2026-11-20', claimant: 'Made Up Claimant', claimantCell: '0839990008', consent: true, file: freshPdf() });
   const key = [p1.payNo, p2.payNo].sort().join('+');
 
   const q = await R.call('adminRobotQueue', { sid: SID });

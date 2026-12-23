@@ -139,7 +139,7 @@ export async function approveOnce(sid, no, old, upd, society, admin, now = Date.
       tx.update(rRef, { ...upd, inLine: { at: new Date(now) } });
       return { callId: null, isNew: false, waiting: true };
     }
-    const callId = writeCall(tx, { sid, r: { no, certName: upd.certName, bp: old.bp, member: old.member, dateOfDeath: old.dateOfDeath }, society, counters: ctr.data(), openedBy: admin.name, now });
+    const callId = writeCall(tx, { sid, r: { no, certName: upd.certName, bp: old.bp, member: old.member, personId: old.personId, dateOfDeath: old.dateOfDeath }, society, counters: ctr.data(), openedBy: admin.name, now });
     tx.set(lineRef(sid), { waiting: [], callId }, { merge: true });
     tx.update(rRef, { ...upd, callId });
     return { callId, isNew: true };
@@ -191,7 +191,7 @@ export const adminUpdateRequest = onCall(async (req) => {
     const person = old.personId === 'main' ? rules.mainAsPerson(member) : (member.family || []).find((p) => p.id === old.personId);
     if (!person) fail('The person is no longer on the family list. Check before approving.');
     const wasApproved = approvedBefore(old);
-    const review = rules.requestReview({ member, person, dod: old.dateOfDeath, claimantCell: old.claimantCell, society: reviewSociety(society, old), feePaidAt: await feePaidAt(sid, member) });
+    const review = rules.requestReview({ member, person, dod: old.dateOfDeath, claimant: old.claimant, claimantCell: old.claimantCell, society: reviewSociety(society, old), feePaidAt: await feePaidAt(sid, member) });
     // 2.23.0: a hold stop found only now (for example a hold rebuilt from the log after the report) is marked on the request first,
     // so the card shows "Hold clash" from now on. One marked at reporting that no longer applies is cleared below on approval.
     if (review.hold.length && !old.holdClash) await rRef.update({ holdClash: { lines: review.hold, at: new Date(), by: 'approval' }, holds: rules.holdsShown(member) });

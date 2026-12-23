@@ -41,13 +41,14 @@ export async function readLine(tx, sid, ids) {
   return { waiting: waitingIn(line), calls };
 }
 
-/** Write a new contribution for an approved request (inside a transaction, after its reads). Returns its number. */
+/** Write a new contribution for an approved request (inside a transaction, after its reads). Returns its number. main: the main member
+ * is the one who died, so the message to the group never says they lost themself. */
 export function writeCall(tx, { sid, r, society, counters, openedBy, now }) {
   const n = Number((counters || {}).nextCall || 0) + 1, callId = 'L-' + String(n).padStart(4, '0');
   tx.set(db().doc(`societies/${sid}/private/counters`), { nextCall: n }, { merge: true });
   tx.create(db().doc(`societies/${sid}/private/calls/requests/${r.no}`), { callId, requestNo: r.no, at: new Date(now) });
   tx.create(db().doc(`societies/${sid}/calls/${callId}`), { id: callId, open: true, person: r.certName, requestNo: r.no, amount: Number(society.levy || 0),
-    bp: r.bp, member: r.member, dateOfDeath: r.dateOfDeath, openedAt: new Date(now), due: new Date(now + rules.PAY_MS), openedBy }); // members have rules.PAY_DAYS days to pay
+    bp: r.bp, member: r.member, ...(r.personId ? { main: r.personId === 'main' } : {}), dateOfDeath: r.dateOfDeath, openedAt: new Date(now), due: new Date(now + rules.PAY_MS), openedBy }); // members have rules.PAY_DAYS days to pay
   return callId;
 }
 

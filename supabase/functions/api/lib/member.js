@@ -276,7 +276,7 @@ export async function fileDeathRequest(sid, bp, d, keyedBy, keyedByEmail = '') {
     if (waitDay) fail(`${person.name} is supported from ${fmtDay(waitDay)}. New people are supported ${waiting.WAIT_DAYS} days after they are added to a family list. A death before that date cannot be supported. If you have questions, WhatsApp an admin.`);
     const claimant = String(d.claimant || '').replace(/\s+/g, ' ').trim().slice(0, 80);
     if (claimant.length < 2) fail('Please enter your full name.');
-    const claimantCell = codes.normCell(d.claimantCell || member.cell);
+    const claimantCell = codes.normCell(d.claimantCell || (person.id === 'main' ? '' : member.cell)); // never the number of the person who died
     if (!claimantCell) fail('Please enter your cellphone number.');
     if (d.consent !== true) fail('Please tick the box to confirm the information is true.');
     const f = takeFile(d.file, MAX_CERT_BYTES, 'The file is too large. Please take a new photo of the certificate.');
@@ -284,7 +284,7 @@ export async function fileDeathRequest(sid, bp, d, keyedBy, keyedByEmail = '') {
     // stops a report (the admins phone the family to confirm the account instead).
     const letter = d.bankLetter && d.bankLetter.data ? takeLetter(d.bankLetter) : null;
 
-    const review = rules.requestReview({ member, person, dod, claimantCell, society, feePaidAt: await feePaidAt(sid, member) });
+    const review = rules.requestReview({ member, person, dod, claimant, claimantCell, society, feePaidAt: await feePaidAt(sid, member) });
     // The same certificate file on another request, and a person added to the list shortly before the death (checks.js).
     const certHash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', f.buf))).map((b) => b.toString(16).padStart(2, '0')).join('');
     const sameCert = (await db().collection(`societies/${sid}/requests`).where('certHash', '==', certHash).limit(20).get()).docs.map((x) => x.data());
