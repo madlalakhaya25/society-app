@@ -6,7 +6,7 @@
 // where each job lives, and the old screen names that open it, are in adminnav.js.
 import { call, admin, isLocal, VERSION, trackView, db, doc, getDoc } from './backend.js';
 import { SOCIETY_NAME } from './config.js';
-import { setSocietyLook, icon, bigWriting, watchUpdate, fieldError } from './ui.js';
+import { setSocietyLook, setSocietyLoader, icon, bigWriting, watchUpdate, fieldError } from './ui.js';
 import { esc, fmtDate, R } from './format.js';
 import { S, $, sp, full, superAdmin } from './state.js';
 import { societyView } from './super.js';
@@ -83,7 +83,7 @@ async function activate() {
     S.me = { email: admin.session.email.toLowerCase(), name: mine.adminName || admin.session.email, role: mine.role, owner: mine.owner, popiaOk: mine.popiaOk, super: mine.super === true };
     S.soc = ((mine.sid === sid0 && soc0) || await getDoc(doc(db, sp()))).data() || {};
     setName(S.soc.name || SOCIETY_NAME || 'Society admin');
-    setSocietyLook(S.soc.look);
+    setSocietyLook(S.soc.look); setSocietyLoader(S.soc.loader);
     $('who').textContent = S.me.name;
     document.body.classList.toggle('role-full', full());
     if (!S.me.popiaOk) return popiaView();

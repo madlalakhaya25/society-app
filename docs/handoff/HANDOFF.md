@@ -5,7 +5,7 @@ Update it in the same pull request as your change (or in a small PR of its own f
 a money check). Keep it short and current: replace what is out of date, don't append a diary. The older
 `HANDOFF-x.y.z.md` files in this folder are history only.
 
-Last updated: **23 Dec 2026** (evening), main at **2.59.4**; **2.60.0** is the loader-style PR; **2.61.0 open (PR #295)**: Help to finish progress bar and picture on the request (admin site). **Help to finish is ON and running for L-0003 and L-0004** (section 2). Also being built:
+Last updated: **23 Dec 2026** (evening), main at **2.61.0**, nothing open. **Help to finish is ON and running for L-0003 and L-0004** (section 2). Also being built:
 stopping a wrongly approved death request (the `ccr-...` profile, see `HANDOFF-2.58.0-build.md`; take the next free version).
 Coordinate versions: whoever opens the PR second takes the next number.
 
@@ -34,8 +34,9 @@ Coordinate versions: whoever opens the PR second takes the next number.
 ## 1. What shipped on 22–23 Dec (newest first; details in CHANGELOG.md)
 | Version | PR | What |
 |---|---|---|
-| 2.61.0 | #295 (open) | **Help to finish progress** (admin): on a request with help started, "R… of R15,000 for the family", a bar (gold contributed, navy help), "Help given R… · still missing R… · open until …", and **Make a progress picture** (`cards.js boostShown`/`boostPictureText`/`boostProgressCard`, `pictures.js boostProgressView`, `data-bprog`). Amounts and the late person's name only, never member counts. `adminBoost` 'see' rows now carry `collected` and `limit`. Sample: `tools/posts/out/help-progress-sample.png` (not in git) |
-| 2.59.4 | (open) | **Help to finish thank-you**: Home says "You gave R… to help finish for the late …. Thank you." while nothing is given back (it said "Given back so far: R0", read as a mistake); `memberux.js boostMineLine`; translations are drafts |
+| 2.61.0 | #295 | **Help to finish progress** (admin): on a request with help started, "R… of R15,000 for the family", a bar (gold contributed, navy help), "Help given R… · still missing R… · open until …", and **Make a progress picture** (`cards.js boostShown`/`boostPictureText`/`boostProgressCard`, `pictures.js boostProgressView`, `data-bprog`). Amounts and the late person's name only, never member counts. `adminBoost` 'see' rows now carry `collected` and `limit`. Sample: `tools/posts/out/help-progress-sample.png` (not in git) |
+| 2.60.0 | #296 | **Loading picture**: a super admin picks one of six loaders in More > Colours and writing (`adminSetLoader`, super only, logged; `society.loader`, default `beads` = today's). `ui.js LOADERS`/`applyLoader` put `ld-<name>` on `#loader`, remembered on the phone (`loader-soc`, like the look) so it applies before sign-in; all drawing in `theme.css` (`.ld-*`), pieces inside `.ldlogo` in both `index.html` |
+| 2.59.4 | #294 | **Help to finish thank-you**: Home says "You gave R… to help finish for the late …. Thank you." while nothing is given back (it said "Given back so far: R0", read as a mistake); `memberux.js boostMineLine`; translations are drafts |
 | 2.59.3 | #292 | **Hold words**: Home (on hold, I am staying), Pay/My family, the Help FAQ, the WhatsApp reminder and `society-facts` say support is back once everything late is paid **and checked**, the day after the 72 hours end, counted from when the payment reached us (no rule change; translations are drafts) |
 | 2.59.2 | #291 | **`a-left` and `a-buddy` re-recorded** (96 s, 90 s): support is back once everything late is paid and checked, the day after the 72 hours end (fact-check of 23 Dec) |
 | 2.59.1 | #290 | **`m-hold` re-recorded** on today's Home (86 s, fact-checked): why on hold, the three choices, a day promised and Home after it, no fine, help, leave, pay with the BP reference |

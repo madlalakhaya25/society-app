@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
-// Shared by both sites (identical copy in web/member and web/admin; CI checks they match): looks (themes), drawn icons, tick, counting numbers.
+// Shared by both sites (identical copy in web/member and web/admin; CI checks they match): looks (themes), the loader, drawn icons, tick,
+// counting numbers.
 const LS = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* private window: the look just is not remembered */ } } };
 
 /* ---------- looks ---------- */
@@ -32,6 +33,33 @@ export function lookPicker(el, onPick, selected) {
   el.innerHTML = LOOKS.map(([k, n]) => `<button type="button" class="look lk-${k}" data-look="${k}" aria-pressed="${k === sel}"><i aria-hidden="true"></i>${n}${icon('check', 'i lkon')}</button>`).join('');
   el.onclick = (e) => { const b = e.target.closest('[data-look]'); if (!b) return; el.querySelectorAll('[data-look]').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); onPick(b.dataset.look); };
 }
+
+/* ---------- the loader (2.60.0): the moving picture while a page loads ---------- */
+// The society's super admin chooses one for everybody (More > Colours and writing; the server keeps it as society.loader). Each is
+// drawn in theme.css from a class on #loader (ld-comet, ...), using the same few empty pieces inside .ldlogo (LOADER_INNER, also
+// written out in each index.html). Bead ring is the one the app always had, so nothing changes until a super admin picks another.
+export const LOADERS = [['beads', 'Bead ring (today)'], ['comet', 'Comet orbit'], ['draw', 'Drawing ring'], ['ripple', 'Heartbeat ripple'], ['hands', 'Three hands'], ['shine', 'Shine and bar']];
+export const DEFAULT_LOADER = 'beads';
+export const LOADER_INNER = '<img src="logo.jpg" alt=""><svg viewBox="0 0 112 112"><circle class="ldtrack" cx="56" cy="56" r="52"/><circle class="ldarc" cx="56" cy="56" r="52"/></svg><i></i><i></i><i></i>';
+const validLoader = (l) => LOADERS.some(([k]) => k === l);
+/** The society's loader as this phone last read it (kept like the look, so the loader is right even before signing in). */
+export const currentLoader = () => { const l = LS.get('loader-soc'); return validLoader(l) ? l : DEFAULT_LOADER; };
+export function applyLoader() {
+  const l = currentLoader();
+  try { const el = document.getElementById('loader'); LOADERS.forEach(([k]) => el.classList.toggle('ld-' + k, k === l)); } catch { /* no page (tests) */ }
+  return l;
+}
+/** Remember the society's loader (from its settings) so the next loader, after a reload too, already uses it. */
+export function setSocietyLoader(l) { LS.set('loader-soc', validLoader(l) ? l : null); return applyLoader(); }
+/** The loaders, each with a small moving preview of the logo; onPick(name) is called with the one chosen. */
+export function loaderPicker(el, onPick, selected) {
+  const sel = validLoader(selected) ? selected : DEFAULT_LOADER;
+  el.className = 'looks ldpick'; el.setAttribute('role', 'group');
+  el.innerHTML = LOADERS.map(([k, n]) => `<button type="button" class="look ldchoice" data-loader="${k}" aria-pressed="${k === sel}"><span class="ldp ld-${k}" aria-hidden="true"><span class="ldlogo">${LOADER_INNER}</span></span>${n}${icon('check', 'i lkon')}</button>`).join('');
+  el.onclick = (e) => { const b = e.target.closest('[data-loader]'); if (!b) return; el.querySelectorAll('[data-loader]').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); onPick(b.dataset.loader); };
+}
+// #loader is already on the page when this file runs (modules run after the page is read), before anything shows the loader.
+applyLoader();
 
 /* ---------- drawn icons (24x24, drawn with a line; colour follows the text) ---------- */
 const PATHS = {
