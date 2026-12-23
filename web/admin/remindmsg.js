@@ -8,13 +8,14 @@ import { toDate } from './fmt.js';
  * A reminder to one member. soc: the society. c: the contribution it is sent for. e: { n, bp, hold }. owes: every contribution they
  * still owe, oldest first (kept owing from closed ones too), with what is still to pay (2.55.6: less any part already in). With more than one, the message names each person, gives the total, and
  * says a payment pays the oldest first (so nobody pays "for the new death" and finds the old one still counted). On hold: support is
- * back the day after the 72 hours end, once everything late is paid (2.55.6: with the days named), never "until" one contribution is paid.
+ * back once everything late is paid and checked, the day after the 72 hours end, counted from when the payment reached the app (2.55.6:
+ * with the days named; 2.59.3: the check said too), never "until" one contribution is paid.
  */
 export function remindMsg(soc, c, e, owes, now = Date.now()) {
   const due = dueLine(c, now);
   const site = (soc.memberUrl || '').replace(/\/$/, '');
   const list = owes && owes.length ? owes : [c];
-  const hold = e.hold ? '\nYour family\'s support is on hold. It is back the day after the 72 hours end, once everything late is paid: paid on Monday, back on Friday.' : '';
+  const hold = e.hold ? '\nYour family\'s support is on hold. Once everything late is paid and checked, it is back the day after the 72 hours end, counted from when your payment reaches us. If it reaches us on a Monday, it is back from Friday.' : '';
   const pay = `Your payment reference: ${e.bp}\n${site ? `Pay here: ${site}/?go=pay` : 'Pay on the member page'}`;
   const some = list.length === 1 && Number(list[0].amount) < Number(c.amount) ? `${R(list[0].amount)} of ` : '';
   if (list.length === 1) return `Sawubona ${first(e.n)}. A reminder from ${soc.name || 'the society'}: ${some}the ${R(c.amount)} bereavement contribution for the late ${nameCase(c.person)} (${c.id}) is ${some ? 'still to pay' : 'due'}.${due}${hold}\n\n${pay}\n\nTip: you can pay ahead for up to 6 contributions in the app, and they are paid for you automatically.\n\nThank you!`;

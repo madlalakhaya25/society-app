@@ -3,7 +3,8 @@
 //   stay    "I am staying": pays everything that is late by a date they choose, at most STAY_DAYS away
 //   help    "I need help": an admin contacts them privately and can agree a date, at most HELP_DAYS away
 //   leave   "I want to leave": LEAVE_DAYS to change their mind, then one full admin confirms it
-// A choice never ends a hold and never changes what is owed: support is back 72 hours after everything late is paid, as before.
+// A choice never ends a hold and never changes what is owed: support is back once everything late is paid and checked, the day after
+// the 72 hours end (counted from when the last payment reached the app), as before.
 // Nothing is automatic: no fine, no removal. A date that passed is only shown (to the member and the admins); a new date within
 // AGAIN_DAYS of it goes through an admin. Kept in societies/{sid}/pledges/{bp}, which no page can read (reads.js): the member sees
 // only their own through memberHold, and full admins see them in To do (adminTodoMore).

@@ -40,8 +40,8 @@ test('the hold: the whole explanation on Home only; Pay and My family say it in 
   assert.match(fn('renderPay'), /holdLine\(ACCT\.payments, true\)/);
   assert.match(fn('renderFamily'), /holdLine\(\(ACCT && ACCT\.payments\) \|\| \[\], true\)/);
   const line = fn('holdLine');
-  // Accurate: on hold until paid, the 72-hour gap, and back from the day after (paid Monday, back from Friday).
-  assert.ok(line.includes("t('Your family’s support is on hold until you pay. There is a 72-hour gap: if your payment reaches us on a Monday, support is back from Friday.')"));
+  // Accurate: on hold until everything late is paid and checked (2.59.3), the 72-hour gap, and back from the day after (Monday, Friday).
+  assert.ok(line.includes("t('Your family’s support is on hold until everything late is paid and checked. There is a 72-hour gap: if your payment reaches us on a Monday, support is back from Friday.')"));
   assert.ok(line.includes('A death before then cannot be supported.'));
   for (const w of ['claim', 'payout', 'cover', 'covered', 'insurance', 'premium', 'fraud']) assert.doesNotMatch(line, new RegExp(`\\b${w}\\b`, 'i'), w);
 });
