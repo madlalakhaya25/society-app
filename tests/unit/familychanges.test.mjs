@@ -190,3 +190,51 @@ test('an addition says when the person is already on another list, so the card s
   const many = await fam('a', 'BP-0001', 'addMany', { persons: [p, { name: 'Sipho', surname: 'Mokoena', relationship: 'Child' }] });
   assert.deepStrictEqual(many.ids.map((id) => docs[`${S}/approvals/${id}`].alsoOn), [{ since: day(4) }, undefined]);
 });
+
+/* ---------------- someone who left owing money ---------------- */
+
+const call = (id, opened, extra = {}) => ({ id, amount: 75, person: 'Made Up', open: false, openedAt: ago(opened), due: ago(opened - 5), closedAt: ago(opened - 20), ...extra });
+/** BP-0003 left 40 days ago owing L-0001 (kept owing) and L-0002 (open when they left); L-0003 opened after they had left. */
+function leftWorld(member = {}) {
+  world({ 'BP-0003': { cell: '0820000003', status: 'left', leftAt: ago(40), arrears: { 'L-0001': { amount: 75 } }, ...member } });
+  for (const c of [call('L-0001', 100), call('L-0002', 45), call('L-0003', 30)]) docs[`${S}/calls/${c.id}`] = c;
+}
+const join = (who = {}) => joinSociety({ data: { sid: 'demo', name: 'Nomsa', surname: 'Mokoena', cell: '0820000003', ...who }, ip: '10.0.0.1' });
+
+test('someone who left owing money comes back on the old BP number, never as a new member', async () => {
+  leftWorld();
+  assert.strictEqual(rules.owedWhenLeft(m('BP-0003'), [call('L-0001', 100), call('L-0002', 45), call('L-0003', 30)], docs[S]), 150);
+  const add = () => go(adminAddMember, 'a', { name: 'Nomsa', surname: 'Mokoena', cell: '0820000003' });
+  assert.match(await says(add()), /BP-0003 \(Nomsa Mokoena\) left owing R150.*Bring back/);
+  // The Join page: the BP number, never the amount or that money is owed. No code, no new member.
+  const r = await join();
+  assert.deepStrictEqual(r, { bp: 'BP-0003', already: true, left: true });
+  assert.strictEqual(docs[`${S}/members/BP-0001`], undefined);
+  // The way back: the old number, what they owe on their account, and support on hold until it is paid.
+  const back = await go(adminMember, 'a', { bp: 'BP-0003', op: 'back', data: { reason: 'Asked to come back and will pay what was missed' } });
+  assert.deepStrictEqual(back.owes.map((x) => x.id), ['L-0002', 'L-0003']);
+  assert.deepStrictEqual([m('BP-0003').status, Object.keys(m('BP-0003').arrears).length, !!m('BP-0003').onHold], ['active', 3, true]);
+});
+
+test('someone who left owing nothing may still join again', async () => {
+  leftWorld({ arrears: {}, calls: { 'L-0001': 'P-0001', 'L-0002': 'P-0002' } }); // L-0003 opened after they had left: not owed then
+  const r = await join();
+  assert.strictEqual(r.already, undefined);
+  assert.ok(r.code && r.bp !== 'BP-0003');
+  leftWorld({ regFee: { status: 'unpaid' }, arrears: {} });
+  assert.ok((await join()).code, 'never fully joined: no contribution was owed');
+  leftWorld();
+  assert.ok((await join({ cell: '0820000007' })).code, 'another cellphone number: the ID number shows it');
+});
+
+test('an ID number saved for a new member tells the admin when that person left owing money', async () => {
+  leftWorld();
+  const id = '8001015009087';
+  docs[`${S}/members/BP-0004`] = { bp: 'BP-0004', name: 'Nomsa', surname: 'Mokoena', cell: '0820000007', status: 'active', joinedAt: ago(1), family: [], calls: {} };
+  Object.assign(m('BP-0003'), { status: 'active' });
+  await go(adminMember, 'a', { bp: 'BP-0003', op: 'idnumber', data: { idNumber: id } });
+  Object.assign(m('BP-0003'), { status: 'left' });
+  const r = await go(adminMember, 'a', { bp: 'BP-0004', op: 'idnumber', data: { idNumber: id } });
+  assert.deepStrictEqual([r.same, r.leftOwing], [[], [{ bp: 'BP-0003', amount: 150 }]]);
+  assert.match(logs(), /same ID as BP-0003, who left owing R150/);
+});

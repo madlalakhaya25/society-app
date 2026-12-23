@@ -1114,7 +1114,7 @@ $('b-join').onclick = async () => {
     const r = await run('joinSociety', { sid: SID, name, surname: $('jn-s').value, cell }, 'Saving…');
     $('jn-form').classList.add('hide');
     if (r.already || !r.code) {
-      $('jn-out').innerHTML = `${esc(t('You are already a member. Your BP number is {bp}.', { bp: r.bp }))} ${esc(t('If you do not have your secret code, ask for a new one on the sign-in page.'))}`;
+      $('jn-out').innerHTML = r.left ? esc(t('Welcome back. You were a member before, and your BP number is still {bp}. Please WhatsApp an admin, and they will help you come back on that number.', { bp: r.bp })) : `${esc(t('You are already a member. Your BP number is {bp}.', { bp: r.bp }))} ${esc(t('If you do not have your secret code, ask for a new one on the sign-in page.'))}`;
       $('jn-out').classList.remove('hide'); return;
     }
     JOINED = { bp: r.bp, cell, code: r.code };
