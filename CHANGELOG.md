@@ -2,6 +2,28 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.57.0] - 2026-12-23
+
+**The next of kin takes over when the main member dies, and clear rules for leaving and coming back** (the owner's decisions of 23 December 2026, after the full review). No change to money already booked, or to requests that are already approved.
+
+### Added
+- **The next of kin takes over.** When the main member's death is approved and its contribution has opened, a full admin speaks to the family and asks, and a different full admin approves (the member page, or To do, "Main member passed away"). The BP number, the joining date, the family list, what is owed and money paid ahead stay the same, and there is no new R65. The old secret code and sign-ins end; the next of kin gets a sign-in link on their own cellphone. If the wrong person was chosen, two full admins can put it back. The card says what to do first when there is no next of kin, no cellphone number, or the person has their own BP number.
+- **Correct relationship or birth date**, and **Put back** a person removed from a family list by mistake (they keep their date). A different full admin approves both.
+- **A death certificate with a passport or permit number, or with no ID number**, can be approved, always by two different full admins.
+
+### Changed: deaths and support
+- **The admin who reported a death for a member never approves it.** A different full admin does.
+- **A death while the member had left is never supported**, also after they come back. Where an old record has no leaving date, admins get a warning.
+- **When a member comes back, the whole family waits 30 days again**, not only the main member. Members who came back before today keep their dates.
+- **Someone who left owing money comes back on their old BP number** and pays it. Add member and Join say so, and nobody is added twice.
+- When the main member died, Home no longer greets them or asks them to pay, no reminder is sent in their name, the message to the group reads right, and the family is not asked "stay or leave" for 30 days. A member with an open support request cannot be marked as left.
+
+### Changed: for admins
+- **Your own family:** an admin never changes their own family list, names or cellphone number, and never decides a support request or a payment for their own family. A different admin does.
+- **Another first name for the main member needs two full admins**, and small spelling fixes one after the other can no longer turn one person into another.
+- The card for a new person says when they are also on another member's list (that listing waits 30 days, also for a baby), or have the same name as the member.
+- The new member texts are translated (isiZulu, isiXhosa, Sesotho, Setswana): drafts, for first-language review.
+
 ## [2.56.1] - 2026-12-23
 
 **The admin site, easier to use** (a hands-on review of every admin screen; the owner asked for all of it in one release). Admins notice plainer buttons and words, forms that say what is missing before anything is sent, and Back that closes a question instead of changing the page. The two-admin rules, holds, the R15,000 limit and who sees what do not change. Members see nothing new, except the day to pay by in a reminder.

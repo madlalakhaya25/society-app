@@ -5,7 +5,7 @@ Read it before you start. Update it in the same pull request as your change (or 
 was not in the repo: a vote, a post, a money check). Keep it short and current: replace what is out of date, don't
 append a diary. The older `HANDOFF-x.y.z.md` files in this folder are history only.
 
-Last updated: **23 Dec 2026**, main at **2.56.0** (2.56.1 in review).
+Last updated: **23 Dec 2026**, main at **2.56.1** (2.57.0 in review).
 
 ## 0. Working with the owner
 - Short replies in plain words. Ask only when a decision is really the owner's.
@@ -124,9 +124,17 @@ Last updated: **23 Dec 2026**, main at **2.56.0** (2.56.1 in review).
   non-owners from `admins` and `popiastats` to More (the server already refused; `tests/int/admin.test.mjs` now checks
   adminNewPin, adminSetPayoutApprovers, adminSetCertMonths and adminPopiaStats). All 17 admin videos were recorded again.
   Left for later: server log lines and other server messages still write some amounts as `R${n}` (about 150 places).
-- **Money plan, next:** R2 (2.57.0): in-place buttons for every group (split one line across members, group lines,
+- **The owner's decisions after the full review (2.57.0, in review; the `ccr-...` profile).** Next of kin takes over when the main member
+  dies (`lib/kin.js`, `web/admin/kin.js`: fix kinds `kinTakeover`, `kinUndo`; the late member's own fields are kept in `pastMain`, the new
+  main member's date in `mainSince`); the reporter never approves a death; a certificate with no South African ID number needs two full
+  admins (`idKind`); a death while the member had left is a stop (`waiting.awayOn`), and the whole family waits 30 days after coming back
+  (`backAt` on each person); someone who left owing comes back on the old BP number (`rules.owedWhenLeft`); own-family acts refused on
+  the server (`notOwnBp`); Correct details and Put back (`web/admin/famchange.js`). Next from this profile, after it is live: how-to
+  videos (the boost pot for members and admins, approve a death, names that differ, reminders, early help, leaving and coming back,
+  next of kin takes over, a buddy's payment), then the privacy notice and the 12-month deletion of death certificates.
+- **Money plan, next:** R2 (the next free number after 2.57.0): in-place buttons for every group (split one line across members, group lines,
   restore, reject or correct money out with a new two-admin fix, fix a date, park an unknown payer with a note; a button
-  for the old-deposit keys); refuse an undo-as-copy when the two payments have different bank lines. R3 (2.58.0): the payer
+  for the old-deposit keys); refuse an undo-as-copy when the two payments have different bank lines. R3 (after R2): the payer
   list learns from approved ties; cellphone and slip-read matching; Capitec CSV upload; Claude writes suggestions into the
   queue from the money check; update the `bank-statement-check` skill and the `money-checker` agent. The plan:
   `money-plan.md` in the coordinator's scratchpad (not in git); the parts above are what is left of it.
