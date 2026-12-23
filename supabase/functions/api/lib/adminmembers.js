@@ -301,15 +301,19 @@ export const adminRegExtend = onCall(async (req) => {
   const d = Math.round(Number(days));
   if (!(d >= 1 && d <= 60)) fail('Choose 1 to 60 days.');
   const snap = await db().collection(`societies/${sid}/members`).where('status', '==', 'active').limit(ledger.LEDGER_MAX).get();
-  const b = db().batch();
+  // 2.55.6: a member who is already late gets the days from today (added to a due time long past, they stayed late and paused). Each
+  // is read again when saved, so a fee confirmed at the same moment stays paid.
+  const now = Date.now(), unpaid = (m) => !!m && m.status === 'active' && (m.regFee || {}).status !== 'paid' && !!(m.regFee || {}).due;
   let n = 0;
-  for (const doc of snap.docs) {
-    const m = doc.data(), f = m.regFee || {};
-    if (f.status === 'paid' || !f.due) continue;
-    b.update(doc.ref, { regFee: { ...f, due: new Date(rules.toMs(f.due) + d * 864e5) } });
-    n++;
+  for (const doc of snap.docs.filter((x) => unpaid(x.data()))) {
+    const ref = db().doc(`societies/${sid}/members/${doc.id}`);
+    if (await db().runTransaction(async (tx) => {
+      const m = (await tx.get(ref)).data();
+      if (!unpaid(m)) return false;
+      tx.update(ref, { regFee: { ...m.regFee, due: new Date(Math.max(now, rules.toMs(m.regFee.due)) + d * 864e5) } });
+      return true;
+    })) n++;
   }
-  if (n) await b.commit();
   await roster.rebuild(sid);
   await log(sid, admin, 'Extended the registration deadline', `${d} days for ${n} members who have not paid`);
   return { ok: true, n, days: d };
