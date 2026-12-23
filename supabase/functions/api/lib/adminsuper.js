@@ -293,10 +293,11 @@ export async function markOpenRequests(sid, waitFrom) {
   let n = 0;
   for (const r of open) {
     // A main member who joined (or came back) on or after the start date waits too (mainEntry: the later of the two dates).
-    const person = r.personId === 'main' ? (members[r.bp] ? waiting.mainEntry(members[r.bp]) : null) : ((members[r.bp] || {}).family || []).find((p) => p.id === r.personId);
+    const person = r.personId === 'main' ? (members[r.bp] ? waiting.mainEntry(members[r.bp], r.dateOfDeath) : null) : ((members[r.bp] || {}).family || []).find((p) => p.id === r.personId);
     const from = person ? waiting.waitStop(person, r.dateOfDeath, waitFrom) : '';
     if (from) n += 1;
-    if (from || r.waitBlock) await db().doc(`societies/${sid}/requests/${r.no}`).update({ waitBlock: from ? { from, listed: waiting.dayOf(person.addedAt), at: new Date() } : null });
+    const back = from && (person.rejoined ? waiting.dayOf(person.addedAt) : waiting.waitFor(waiting.entryOn(person, r.dateOfDeath), waitFrom).back);
+    if (from || r.waitBlock) await db().doc(`societies/${sid}/requests/${r.no}`).update({ waitBlock: from ? { from, listed: waiting.dayOf(person.addedAt), ...(back ? { back } : {}), at: new Date() } : null });
   }
   return n;
 }

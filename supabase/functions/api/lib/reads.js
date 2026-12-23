@@ -181,7 +181,9 @@ function hideForMember(p, data) {
     // 2.26.0: extra time on a contribution: the member sees until when, not the reason or which admins gave it.
     const extra = data.extra && typeof data.extra === 'object' ? { extra: Object.fromEntries(Object.entries(data.extra).map(([id, x]) => [id, { until: x && x.until, days: x && x.days }])) } : {};
     // 2.29.0: which admin sent a sign-in link or changed the cellphone number (resets) is for the admins only.
-    const { resets, ...own } = data;
+    // Leaving and coming back: the member sees the days only (the page needs them), not the reasons or which admin.
+    const { resets, leftReason, ...own } = data;
+    if (Array.isArray(own.pastLeaving)) own.pastLeaving = own.pastLeaving.map((x) => ({ leftAt: (x && x.leftAt) || null, backAt: (x && x.backAt) || null }));
     // A main member who died before the next of kin took over (kin.js): the new main member never gets the late member's number, ID
     // ending or who did it here, only what their own dates need (waiting.js everListed).
     if (Array.isArray(own.pastMain)) own.pastMain = own.pastMain.map((x) => ({ kin: { addedAt: (x && x.kin && x.kin.addedAt) || null, ...(x && x.kin && x.kin.firstList ? { firstList: true } : {}) } }));

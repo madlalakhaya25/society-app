@@ -8,7 +8,7 @@ import { fmtDay, fmtWhen, rand } from './fmt.js';
 import { LANGS, startLang, setLang, watch, getLang, toEnglish, t } from './i18n.js';
 import { planFor, defaultItems, quickSteps, stillOwed, helpCounts } from './money.js';
 import { listNameParts, nameCase } from './names.js';
-import { waitOn, waitFor, waitStop, mainEntry, firstListOf, listsLocked, WAIT_DAYS } from './waiting.js';
+import { waitOn, waitFor, waitStop, mainEntry, entryOn, awayOn, firstListOf, listsLocked, WAIT_DAYS } from './waiting.js';
 import { meTrouble, linkPlan, outReason, savedPays, savedPayAdd, savedPayDrop, savedPayTrouble } from './saved.js';
 import { holdState } from './holdtext.js';
 import { dueFor, countdown, onTimeStreak, daysLeft } from './streak.js';
@@ -503,7 +503,9 @@ function homeCard(s) {
   if (need.length) return `<div class="st todo">${esc(t('To be fully active: {things}.', { things: need.map((x) => t(x)).join(' ' + t('and') + ' ') }))}${extra}</div>`;
   // 2.27.0: a new member in the 30-day waiting period is not supported yet: say from when, not "Your family is supported".
   const mainWait = waitDay({ role: 'Main member' });
-  const okTxt = mainWait ? t('All paid. You are supported from {date}. New members are supported {days} days after they join.', { date: shortDay(mainWait), days: WAIT_DAYS }) : t('All paid. Your family is supported.');
+  // The whole family waits again after coming back (backAt on the people listed); before that release only the main member did.
+  const allWait = mainWait && (ME.family || []).some((p) => p.backAt);
+  const okTxt = allWait ? t('All paid. You and your family are supported from {date}. After a member comes back, the whole family waits {days} days.', { date: shortDay(mainWait), days: WAIT_DAYS }) : mainWait ? t('All paid. You are supported from {date}. New members are supported {days} days after they join.', { date: shortDay(mainWait), days: WAIT_DAYS }) : t('All paid. Your family is supported.');
   const streak = streakLine();
   // 2.35.0 (the calm status of layout B): "All paid." on its own line, then the rest, in big words.
   return `<div class="okcard" id="okcard"><p class="big">${icon('check')}<span>${esc(okTxt).replace('. ', '.<br>')}</span></p>${streak ? `<p>${esc(streak)}</p>` : ''}${payLine ? `<p>${payLine}</p>` : ''}${ahead ? `<p>${esc(ahead)}</p>` : ''}</div>`;
@@ -633,7 +635,7 @@ function drawHoldPick(c, tab = '') {
       <p>${esc(t('You can pay R75 at a time. Your support stays on hold until everything late is paid. Support is back the day after the 72 hours end: paid on Monday, back on Friday.'))}</p><button class="btn" type="button" id="pk-go">${esc(t('Promise this day'))}</button>`
     : `<p>${esc(t('Please choose “I need help”. An admin will agree on a new date with you.'))}</p>`)
     : on === 'help' ? `<p>${esc(t('Money is tight, or there has been a death in the family. An admin will contact you privately, and can agree on a later day with you.'))}</p><button class="btn" type="button" id="pk-go">${esc(t('Ask an admin'))}</button>`
-      : `<p>${esc(t('Your family will no longer be supported. Contributions you paid went to families and are not given back. Money you paid ahead is given back.'))}</p><p>${esc(t('You have 7 days to change your mind. If you come back, you pay what you missed and wait 30 days.'))}</p><button class="btn btn2" type="button" id="pk-go">${esc(t('Ask to leave'))}</button>`;
+      : `<p>${esc(t('Your family will no longer be supported. Contributions you paid went to families and are not given back. Money you paid ahead is given back.'))}</p><p>${esc(t('You have 7 days to change your mind. If you come back, you pay what you missed, and you and your family wait 30 days.'))}</p><button class="btn btn2" type="button" id="pk-go">${esc(t('Ask to leave'))}</button>`;
   box.innerHTML = `<div class="pick"><h2>${esc(t('We would love you to stay'))}</h2><p>${esc(t('Please choose one. Only our admins see your answer.'))}</p>
     <div class="pk-tabs" role="group">${tabs.map(([k, l]) => `<button type="button" data-pick="${k}" aria-pressed="${k === on}">${esc(l)}</button>`).join('')}</div>
     <div class="pk-body">${panel}</div><p class="msg err hide" id="pk-err" role="alert"></p></div>`;
@@ -928,10 +930,13 @@ function waitDay(p) {
 }
 // The same person on another member's list (p.alsoOn, 2.21.0): this listing waits from its own date. Which member is never shown.
 const waitTag = (p) => (waitDay(p) ? `<div class="r"><span class="tag">${esc(t('Supported from {date}', { date: shortDay(waitDay(p)) }))}</span></div>${p.alsoOn ? `<div class="r">${esc(t('Also on another member’s list, so this listing waits {days} days.', { days: WAIT_DAYS }))}</div>` : ''}` : '');
-/** Why a death on this day cannot be reported for this person (the waiting period), in the member's language, or ''. */
+/** Why a death on this day cannot be reported for this person (while they had left, or the waiting period), in the member's language, or ''. */
 function waitWhy(p, dod) {
-  const from = p ? waitStop(isMain(p) ? mainEntry(ME) : p, dod, waitOn(SOC)) : '';
-  if (from && isMain(p) && !mainEntry(ME).kin) return t('{name} is supported from {date}. New members are supported {days} days after they join. A death before that date cannot be supported. If you have questions, WhatsApp an admin.', { name: nameCase(p.name), date: shortDay(from), days: WAIT_DAYS });
+  if (!p) return '';
+  const away = awayOn(ME, dod), e = isMain(p) ? mainEntry(ME, dod) : entryOn(p, dod), from = waitStop(e, dod, waitOn(SOC));
+  if (away && away.sure) return t('We are very sorry for your loss. {name} passed away while this membership had ended, so this death cannot be supported. If you have questions, WhatsApp an admin.', { name: nameCase(p.name) });
+  if (from && (e.rejoined || waitFor(e, waitOn(SOC)).back)) return t('{name} is supported from {date}. After a member comes back, the whole family waits {days} days. A death before that date cannot be supported. If you have questions, WhatsApp an admin.', { name: nameCase(p.name), date: shortDay(from), days: WAIT_DAYS });
+  if (from && isMain(p) && !e.kin) return t('{name} is supported from {date}. New members are supported {days} days after they join. A death before that date cannot be supported. If you have questions, WhatsApp an admin.', { name: nameCase(p.name), date: shortDay(from), days: WAIT_DAYS });
   return from ? t('{name} is supported from {date}. New people are supported {days} days after they are added to a family list. A death before that date cannot be supported. If you have questions, WhatsApp an admin.', { name: nameCase(p.name), date: shortDay(from), days: WAIT_DAYS }) : '';
 }
 
@@ -1674,7 +1679,9 @@ $('rep-next1').onclick = () => {
   if (!w) return fail('e-rep1', new Error(t('Please choose the person who passed away.')));
   // 2.21.0: a person still in the waiting period today: any death so far is before the day they are supported from. Said here,
   // before anything is uploaded.
-  const why = waitWhy(repPerson(w), today());
+  // Waiting because the member came back: a death before they left can still be reported, so the date decides (repWaitCheck).
+  const who = repPerson(w), back = awayOn(ME, today()) || (isMain(who) ? mainEntry(ME).rejoined : waitFor(who, waitOn(SOC)).back);
+  const why = back ? '' : waitWhy(who, today());
   if (why) return fail('e-rep1', new Error(why));
   repReporter(w.value === 'main');
   paintNameCheck(w);

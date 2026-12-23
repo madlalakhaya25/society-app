@@ -64,7 +64,7 @@ function askedWire(m, again) {
     $('sa-d').max = dayOf(p.addedAt); $('sa-d').value = p.askedOn || dayOf(p.addedAt);
     if (p.askedHow && ASKED_HOW.includes(p.askedHow)) $('sa-h').value = p.askedHow;
     $('sa-n').value = (p.askedProof && p.askedProof.note) || '';
-    $('sa-now').textContent = `Counted from: ${w.asked ? `asked on ${fmtDate(w.counted)} (verified by super admin)` : `approved on ${fmtDate(w.listed)}`}${p.askedVerified ? `. Verified by ${p.askedVerified.by}, ${fmtWhen(p.askedVerified.at)}` : ''}.`;
+    $('sa-now').textContent = `Counted from: ${w.asked ? `asked on ${fmtDate(w.counted)} (verified by super admin)` : `approved on ${fmtDate(w.listed)}`}${p.askedVerified ? `. Verified by ${p.askedVerified.by}, ${fmtWhen(p.askedVerified.at)}` : ''}.${w.back ? ` The member came back on ${fmtDate(w.back)}, so support starts on ${fmtDate(w.from)}.` : ''}`;
   };
   $('sa-p').onchange = paint; paint();
   $('sa-go').onclick = async () => {

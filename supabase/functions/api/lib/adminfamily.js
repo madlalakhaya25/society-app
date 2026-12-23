@@ -579,7 +579,7 @@ async function decideMove(sid, admin, aRef, a0, society = {}) {
     if (twice) fail(`${adminTwiceText(p.name, a.toBp, twice)} Nothing was approved.`);
     tx.update(aRef, { status: 'approved', decidedBy: admin.name, decidedAt: FieldValue.serverTimestamp() });
     const at = new Date(), by = `${String(a.keyedBy || '').replace(/^Admin: /, '')} and ${admin.name}`;
-    const was = { bp: a.bp, id: p.id, addedAt: p.addedAt || null, relationship: p.relationship || '', ...(p.born ? { born: p.born } : {}), ...(p.bornSeen === true ? { bornSeen: true } : {}), ...(p.movedFrom ? { movedFrom: p.movedFrom } : {}) };
+    const was = { bp: a.bp, id: p.id, addedAt: p.addedAt || null, relationship: p.relationship || '', ...(p.born ? { born: p.born } : {}), ...(p.bornSeen === true ? { bornSeen: true } : {}), ...(p.backAt ? { backAt: p.backAt } : {}), ...(p.movedFrom ? { movedFrom: p.movedFrom } : {}) };
     m.family = m.family.filter((x) => x.id !== p.id);
     // The owner (13 December): the move gives the first member's place back (moved: not counted in their limit of 2). The reason
     // does not name the parent's BP number: members read their own list (the log and the approval keep it).

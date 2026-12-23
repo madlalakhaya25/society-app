@@ -23,7 +23,7 @@ const SYSTEM = { name: 'System', email: '' };
  */
 export const approvedBefore = (r) => !!(r && (r.approvedAt || r.callId));
 /** The society as the checks see it for this request: without the start of the waiting period when it was approved before. */
-export const reviewSociety = (society, r) => (approvedBefore(r) ? { ...society, waitFrom: null } : society);
+export const reviewSociety = (society, r) => (approvedBefore(r) ? { ...society, waitFrom: null, approvedBefore: true } : society);
 
 /**
  * 2.55.2: the ways one death certificate number may be stored: B1234567 also as 1234567 (the letter in front left out), and 1234567

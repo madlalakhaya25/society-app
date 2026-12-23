@@ -693,7 +693,6 @@ export default {
   "Money is tight, or there has been a death in the family. An admin will contact you privately, and can agree on a later day with you.": "Imali inzima, noma kukhona oshonile emndenini. Umphathi uzoxhumana nawe ngasese, futhi angavumelana nawe ngosuku lwakamuva.",
   "Ask an admin": "Buza umphathi",
   "Your family will no longer be supported. Contributions you paid went to families and are not given back. Money you paid ahead is given back.": "Umndeni wakho ngeke usasekelwa. Iminikelo oyikhokhile iye emindenini futhi ayibuyiselwa. Imali oyikhokhele kusengaphambili iyabuyiselwa.",
-  "You have 7 days to change your mind. If you come back, you pay what you missed and wait 30 days.": "Unezinsuku eziyi-7 zokushintsha umqondo. Uma ubuya, ukhokha lokho okuphuzile futhi ulinde izinsuku ezingama-30.",
   "Ask to leave": "Cela ukuhamba",
   "We would love you to stay": "Singathanda ukuthi uhlale",
   "Please choose one. Only our admins see your answer.": "Sicela ukhethe okukodwa. Abaphathi bethu kuphela abayibonayo impendulo yakho.",
@@ -871,4 +870,8 @@ export default {
   "Sawubona": "Sawubona",
   "Main member · passed away": "Ilungu eliyinhloko · selishonile",
   "The next of kin can take over this membership. Please speak to an admin. The BP number and the family list stay the same.": "Isihlobo esiseduze singathatha lobu bulungu. Sicela ukhulume nomphathi. Inombolo ye-BP nohlu lomndeni kuhlala kunjalo.",
+  "We are very sorry for your loss. {name} passed away while this membership had ended, so this death cannot be supported. If you have questions, WhatsApp an admin.": "Siyadabuka kakhulu ngokulahlekelwa kwakho. U-{name} ushone ngesikhathi lobu bulungu buphelile, ngakho lokhu kufa akunakusekelwa. Uma unemibuzo, bhalela umphathi ku-WhatsApp.",
+  "{name} is supported from {date}. After a member comes back, the whole family waits {days} days. A death before that date cannot be supported. If you have questions, WhatsApp an admin.": "U-{name} uyasekelwa kusukela ngo-{date}. Uma ilungu libuyile, wonke umndeni ulinda izinsuku {days}. Ukufa okwenzeke ngaphambi kwalolo suku akunakusekelwa. Uma unemibuzo, bhalela umphathi ku-WhatsApp.",
+  "All paid. You and your family are supported from {date}. After a member comes back, the whole family waits {days} days.": "Konke kukhokhiwe. Wena nomndeni wakho nisekelwa kusukela ngo-{date}. Uma ilungu libuyile, wonke umndeni ulinda izinsuku {days}.",
+  "You have 7 days to change your mind. If you come back, you pay what you missed, and you and your family wait 30 days.": "Unezinsuku eziyi-7 zokushintsha umqondo. Uma ubuya, ukhokha lokho okuphuthile, futhi wena nomndeni wakho nilinda izinsuku ezingama-30.",
 };
