@@ -45,7 +45,7 @@ const go = (pg, v, extra = {}) => pg.evaluate(([v, extra]) => {
 // Runs inside the page: what breaks the mobile rules on this screen.
 function audit() {
   const w = innerWidth;
-  const skip = (n) => n.parentElement && n.parentElement.closest('.badge,.nudge,.tc,small,p,.sub,.ts,.muted,[data-desc],[aria-hidden=true]');
+  const skip = (n) => n.parentElement && n.parentElement.closest('.badge,.nudge,.tc,small,p,.sub,.ts,.muted,[data-desc],[aria-hidden=true],.sr-only'); // .sr-only: read out, never drawn, so it is no line on the screen
   const labelLines = (e) => {
     const tops = new Set();
     const walk = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
