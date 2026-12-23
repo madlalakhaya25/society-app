@@ -5,7 +5,7 @@ Update it in the same pull request as your change (or in a small PR of its own f
 a money check). Keep it short and current: replace what is out of date, don't append a diary. The older
 `HANDOFF-x.y.z.md` files in this folder are history only.
 
-Last updated: **23 Dec 2026**, main at **2.57.2**; **2.58.0** (Bank vs app R2) in its PR, not merged yet.
+Last updated: **23 Dec 2026**, main at **2.57.2**; **2.58.0** (Bank vs app R2) in PR #288, not merged yet.
 
 ## 0. Working with the owner (Khaya Madlala)
 - Short replies in plain words; lists and short sections. Ask only when a decision is really the owner's; otherwise pick
@@ -32,7 +32,7 @@ Last updated: **23 Dec 2026**, main at **2.57.2**; **2.58.0** (Bank vs app R2) i
 ## 1. What shipped on 22–23 Dec (newest first; details in CHANGELOG.md)
 | Version | PR | What |
 |---|---|---|
-| 2.58.0 | (PR open) | **Bank vs app R2**: a fix button inside every group (section 3) |
+| 2.58.0 | #288 | **Bank vs app R2**: a fix button inside every group (section 3) |
 | 2.57.2 | #286 | **Small code items:** server amounts via `rand()` (bank files left for R2, below); a saved-offline payment says when its help did not go (`saved.js savedHelpLost`); the hold check re-holds after a joined-late lift (G); a refund keeps back what a left member owed (`refunds.js refundSplit`, K, safe default until the owner decides); "Collected when the family was paid" label |
 | 2.57.1 | #285 | **A wrong "Mark as left" undone** by two full admins, as if the member never left (the owner said yes on 23 Dec): `lib/leftundo.js`, `web/admin/leftundo.js`, fix kind `leftUndo`; the record is `leftByMistake`; a hold it caused is kept void (`left-mistake`); 5 days to pay what they could not pay |
 | 2.57.0 | #283 | **Next of kin takes over** when the main member dies (`lib/kin.js`, `web/admin/kin.js`, fix kinds `kinTakeover`/`kinUndo`, `pastMain`, `mainSince`); the reporter never approves a death; a certificate without an SA ID needs two full admins (`idKind`); a death while the member had left is never supported (`waiting.awayOn`); the whole family waits 30 days after coming back (`backAt`); someone who left owing comes back on the old BP number (`rules.owedWhenLeft`); own-family acts refused on the server (`notOwnBp`); Correct details and Put back for family lists (`web/admin/famchange.js`) |
@@ -82,7 +82,7 @@ Last updated: **23 Dec 2026**, main at **2.57.2**; **2.58.0** (Bank vs app R2) i
   in `daily.js`; likely → "Tie the ticked ones", two-admin fix `tieLines`), `lib/banklines.js`, `lib/adminbankgap.js`.
   Lines kept in `bankLines/{key}` (admins only); ties in `statementLines/{key}` with `how`; Put back sets `noAuto`. Old
   deposit ids not renamed; readers take both keys (`depositKeys`). The nightly statement check uses the same function.
-- **R2 (2.58.0, PR open):** buttons inside the groups (`web/admin/bankfix.js` shows them, `bankacts.js` wires them;
+- **R2 (2.58.0, PR #288):** buttons inside the groups (`web/admin/bankfix.js` shows them, `bankacts.js` wires them;
   server `lib/bankfix.js` pure rules, `lib/adminbankfix.js` calls). Tick lines in the two "In the bank" groups: one line
   for one member (the R1 form), **split** one line across 2–8 members (`adminBankSplit`: a to-check payment each, the
   line tied with `how: 'split'` and `shares`; Σ = line exactly), or **2–4 lines as one payment** (`adminBankGroup`: a new
@@ -150,7 +150,7 @@ before the language picker goes on (`config.js LANGUAGE_PICKER`).
 
 ## 6. Suggested next steps (ask the owner which first)
 1. Help the owner through the Help to finish rollout and the statement upload; then check Bank vs app's groups with them.
-2. Money plan R3 (R2 is in its PR).
+2. Money plan R3 (R2 is PR #288).
    In progress in the `ccr-...` profile: nine how-to videos (boost pot, approve a death, names that differ, reminders, early help,
    leaving and coming back, next of kin takes over, a buddy's payment), then the privacy notice and the 12-month deletion
    of death certificates. Coordinate so two profiles don't take the same version or files.
