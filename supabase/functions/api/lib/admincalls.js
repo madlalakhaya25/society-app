@@ -142,9 +142,6 @@ export const adminUpdateRequest = onCall(async (req) => {
   // money was sent: "Stop further payments" (two full admins, adminPartsStop) is the way to stop it.
   // 2.20.1: the same while an amount is held back after collection ended (heldBack), even when no part was paid.
   if (status !== old.status && ((Array.isArray(old.parts) && old.parts.length) || old.heldBack)) fail(`Part of the money was already paid to the family, so ${old.no || 'this request'} stays approved until the final part. To stop further payments, use "Stop further payments" (two full admins).`);
-  // 2.55.6: once its contribution was opened, members are paying it (or paid it): one admin can no longer set the request back or
-  // reject it, because the contribution would stay open while the family could never be paid.
-  if (status !== old.status) contributionStays(old, no, status);
   // The name check (2.17.0): two full admins rejected it because the names do not match (the member may report again), or it is on
   // a name hold: never approved as it is, and rejected for the names only by two full admins (adminNameHold).
   if (old.status === 'rejected' && old.rejectedFor === rules.NAME_MISMATCH && status !== 'rejected') fail('Two full admins agreed the names do not match, so this request stays as it is. The member can report the death again with the right certificate.');
@@ -153,6 +150,9 @@ export const adminUpdateRequest = onCall(async (req) => {
   if (status !== old.status && admin.role !== 'full') {
     throw new HttpsError('permission-denied', 'Only full admins can approve, pay, reject or dispute a request, or set it back.');
   }
+  // 2.55.6: once its contribution was opened, members are paying it (or paid it): one admin can no longer set the request back or
+  // reject it, because the contribution would stay open while the family could never be paid.
+  if (status !== old.status) contributionStays(old, no, status);
   // 2.55.6: a rejection is final: the person was freed, so the death may already have been reported again under a new number.
   if (old.status === 'rejected' && status !== 'rejected') fail(`${no} was not approved, so it stays as it is. The death can be reported again, by the member or by an admin on the member's page.`);
   // 2.55.6: only full admins phone the family (a limited admin never gets the number, reads.js noAccounts).
@@ -308,7 +308,7 @@ export function freeRequestNo(m, r, no, mark = 'nameRejectedNo') {
  * back before 2.55.6 is not rejected either: approve it again. Two full admins can stop further payments (payout.js adminPartsStop).
  */
 function contributionStays(r, no, status) {
-  if (!r.callId || !(r.status === 'approved' || status === 'rejected')) return;
+  if (!r.callId || status === 'paid' || !(r.status === 'approved' || status === 'rejected')) return; // paid: "Pay the family" (in the caller)
   fail(r.status === 'approved'
     ? `${no} stays approved: members are paying its contribution ${r.callId}, so it cannot be set back or rejected. If something is wrong, do not pay the family yet and speak to the owner. After part 1 is paid, two full admins can use "Stop further payments".`
     : `${no} cannot be rejected: members are paying its contribution ${r.callId}. Speak to the owner.`);
