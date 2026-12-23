@@ -284,7 +284,8 @@ textarea{font:14px/1.4 ui-monospace,Menlo,monospace}
 #failnote.calm{background:var(--info-bg);border-color:var(--info-line);color:var(--info)}
 #failnote.calm>.i{color:var(--info)}
 #ask{position:fixed;inset:0;background:var(--scrim);display:flex;align-items:flex-end;justify-content:center;z-index:50}
-#ask .askbox{background:var(--sheet);border:1px solid var(--card-line);width:100%;max-width:520px;border-radius:var(--r-l) var(--r-l) 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));border-top:4px solid var(--gold);box-shadow:var(--shadow-big)}
+/* A long question on a small phone, or with big writing, scrolls inside its sheet (its top never leaves the screen) */
+#ask .askbox{max-height:100%;overflow-y:auto;background:var(--sheet);border:1px solid var(--card-line);width:100%;max-width:520px;border-radius:var(--r-l) var(--r-l) 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));border-top:4px solid var(--gold);box-shadow:var(--shadow-big)}
 #ask h2{margin-top:0}
 .imp-tip p{margin:0}
 .imp-tip .linkbtn{min-height:44px;padding:0 8px;flex:none}
