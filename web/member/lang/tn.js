@@ -878,6 +878,6 @@ export default {
   // 2.57.2: a saved payment's help did not go (draft for first-language review)
   "R{amount} did not go to help: it now pays what you owe first.": "R{amount} ga e a ya kwa thusong ya go feleletsa: jaanong e duela se o se kolotang pele.",
   "R{amount} did not go to help: it is kept as your money paid ahead.": "R{amount} ga e a ya kwa thusong ya go feleletsa: e bolokwa e le madi a gago a a duetsweng pele.",
-  "The help did not go: it now pays what you owe first.": "Thuso ya go feleletsa ga e a ya: madi a jaanong a duela se o se kolotang pele.",
-  "The help did not go: it is kept as your money paid ahead.": "Thuso ya go feleletsa ga e a ya: madi a a bolokwa e le madi a gago a a duetsweng pele.",
+  "The help did not go: it now pays what you owe first.": "Thuso ya go feleletsa ga e a ya: madi ano jaanong a duela se o se kolotang pele.",
+  "The help did not go: it is kept as your money paid ahead.": "Thuso ya go feleletsa ga e a ya: madi ano a bolokwa e le madi a gago a a duetsweng pele.",
 };

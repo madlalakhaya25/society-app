@@ -107,8 +107,8 @@ draft constitution 4.3; when to switch the language picker on (after a first-lan
 **Translations:** all new member lines since 2.55.8 are translator-checked drafts (early help, Pay lines, ~30 lines and
 the day/month names of 2.55.14, Sesotho/Setswana months most of all). A first-language speaker should read them aloud
 before the language picker goes on (`config.js LANGUAGE_PICKER`).
-2.57.2's four lines ("R{amount} did not go to help: …", "The help did not go: …") are drafts not yet checked by the
-`translator` agent.
+2.57.2's four lines ("R{amount} did not go to help: …", "The help did not go: …") were checked by the
+`translator` agent; still drafts for a first-language reader.
 
 **Code, not yet done:**
 - **K, owner to confirm:** since 2.57.2 a refund to a member who left keeps back what they owed then (`rules.owedWhenLeft`) as
