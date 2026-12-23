@@ -141,13 +141,15 @@ test('a refused ask may be asked again; super admins set the limits; only super 
   await assert.rejects(adminSetExtraTime(as(OWNER, { on: true, maxDays: 8 })), /1 to 7/);
 });
 
-test('2.27.2: closing a contribution during a member\'s extra time: no hold and not marked as left; after it, the normal hold', async () => {
+test('2.27.2: closing a contribution during a member\'s extra time: no hold; after it, the normal hold', async () => {
   // L-0901 was due yesterday; BP-0901 has extra time until tomorrow (two admins gave it), BP-0902 has none.
   docs[`${S}/calls/L-0901`] = { ...CALL, openedAt: new Date(T0 - 6 * DAY), due: new Date(T0 - DAY) };
   const until = T0 + DAY;
   docs[`${S}/members/BP-0901`].extra = { 'L-0901': { until: new Date(until), days: 2 } };
-  const close = (decisions) => adminCloseCall(as(A, { callId: 'L-0901', decisions, reason: 'Did not pay within 7 days (rule 7.2)' }));
-  await assert.rejects(close({ 'BP-0901': 'remove', 'BP-0902': 'keep' }), /BP-0901 has extra time to pay L-0901 \(until .+\): keep them owing/);
+  const close = (decisions) => adminCloseCall(as(A, { callId: 'L-0901', decisions }));
+  // 2.55.6: closing never removes anyone, also when an older page asks for it.
+  await assert.rejects(close({ 'BP-0901': 'remove', 'BP-0902': 'keep' }), /no longer removes anyone: every member who has not paid is kept owing/);
+  await assert.rejects(adminCloseCall(as(A, { callId: 'L-0901', others: 'remove', reason: 'Did not pay within 7 days (rule 7.2)' })), /no longer removes anyone/);
   assert.strictEqual(member().status, 'active', 'nothing changed');
   assert.notStrictEqual(docs[`${S}/calls/L-0901`].open, false, 'still open');
   const r = await close({ 'BP-0901': 'keep', 'BP-0902': 'keep' });

@@ -21,7 +21,7 @@ export function deathNoticeView(x) {
   // 2.20.2: names with capitals per word on the pictures, however they were typed (the boxes can still be changed).
   const memberName = nameCase(x.member), person = nameCase(x.certName || x.person);
   const isMain = () => $('dn-w2').checked; // who passed away: a dependant on the member's family list (most often), or the member
-  const data = () => ({ society: S.soc.name || SOCIETY_NAME, motto: MOTTO(), person: $('dn-p').value.trim(), born: $('dn-b').value, died: $('dn-d').value, member: $('dn-m').value.trim(), bp: x.bp, main: isMain(), families: $('dn-f').value.trim() });
+  const data = () => ({ society: S.soc.name || SOCIETY_NAME, motto: MOTTO(), person: $('dn-p').value.trim(), born: $('dn-b').value, died: $('dn-d').value, member: $('dn-m').value.trim(), main: isMain(), families: $('dn-f').value.trim() });
   const box = pictureBox(() => 'Death notice ' + $('dn-p').value.trim(), () => deathNotice(data()));
   const main0 = x.role === 'Main member';
   view(`<section>${S.tab === 'topay' ? back('topay', 'Families to pay') : back('todo', 'Support requests', 'requests')}<h1>Death notice picture</h1><p class="muted">Check the details, then share the picture with the members' group. Nothing here is saved.</p>
@@ -51,34 +51,21 @@ export async function progressView(id, collected) {
   box.draw();
 }
 /**
- * Closing a contribution: everyone who still owes it gets a choice, "keep owing" (the default: it stays on their account, with
- * their hold, until they pay it) or "remove" (marked as left, rule 7.2). The server checks again and refuses to close until
- * every member who owes it has a choice; credit pays it for anyone who has enough before that.
+ * Closing a contribution: everyone who still owes it is kept owing (it stays on their account, with their hold, until they pay it).
+ * 2.55.6: closing never removes anyone (the server refuses it too). Credit pays it first for anyone who has enough.
  */
 export function closeCallView(id) {
   const c = (S.callList || []).find((x) => x.id === id); if (!c) return callsView();
   const owe = S.oweOf ? S.oweOf(c) : [];
   const due = c.due && c.due.toMillis ? c.due.toMillis() : 0, days = due ? Math.floor((Date.now() - due) / 864e5) : 0;
   view(`<section>${backMoney()}<h1>Close ${esc(c.id)}</h1>
-    <p class="muted">For the late ${esc(nameCase(c.person))}. ${owe.length ? `<b>${plural(owe.length, 'member')} still ${owe.length === 1 ? 'owes' : 'owe'} it</b>${due ? ` (it was due ${esc(fmtWhen(c.due))}, ${days >= 0 ? plural(days, 'day') + ' ago' : 'not yet'})` : ''}. Choose for each one before closing. Members with enough credit are paid from it first.` : 'Everyone who owes it has paid.'}</p>
-    ${owe.length ? `<div class="card"><p><b>Keep owing</b> (the default): it stays on their account, with their hold, until they pay it.<br><b>Remove (rule 7.2)</b>: marked as left; their family is no longer supported.</p>
-      <div class="row tools"><button class="btn alt" type="button" data-clall="keep">Keep all owing</button><button class="btn alt" type="button" data-clall="remove">Remove all</button></div>
-      <label for="cl-r">Reason for removing (kept on record)</label><input id="cl-r" value="Did not pay within 7 days (rule 7.2)"></div>
-      <div class="card" id="cl-list">${owe.map((e) => `<div class="urow cl-row"><span><b>${esc(e.bp)}</b> · ${esc(e.n)} ${esc(e.s)}${e.hold ? ' · on hold' : ''}</span><select data-cl="${esc(e.bp)}" aria-label="${esc(e.bp)}"><option value="keep">Keep owing</option><option value="remove">Remove (rule 7.2)</option></select></div>`).join('')}</div>
-      <p id="cl-sum" class="muted"></p>` : ''}
+    <p class="muted">For the late ${esc(nameCase(c.person))}. ${owe.length ? `<b>${plural(owe.length, 'member')} still ${owe.length === 1 ? 'owes' : 'owe'} it</b>${due ? ` (it was due ${esc(fmtWhen(c.due))}, ${days >= 0 ? plural(days, 'day') + ' ago' : 'not yet'})` : ''}. Members with enough credit are paid from it first.` : 'Everyone who owes it has paid.'}</p>
+    ${owe.length ? `<div class="card"><p><b>They are kept owing:</b> it stays on their account, with their hold, until they pay it. Closing does not remove anyone.</p></div>
+      <div class="card" id="cl-list">${owe.map((e) => `<div class="urow cl-row"><span><b>${esc(e.bp)}</b> · ${esc(e.n)} ${esc(e.s)}${e.hold ? ' · on hold' : ''}</span></div>`).join('')}</div>` : ''}
     <button class="btn bad" type="button" id="cl-go">Close ${esc(c.id)}</button></section>`);
-  const sum = () => {
-    if (!$('cl-sum')) return;
-    const v = [...document.querySelectorAll('[data-cl]')].map((x) => x.value), k = v.filter((x) => x === 'keep').length, rm = v.length - k;
-    $('cl-sum').textContent = `Keep owing: ${k} · Remove: ${rm}`;
-    const b = $('cl-go'); delete b.dataset.armed; b.textContent = rm ? `Close ${c.id} and remove ${plural(rm, 'member')}` : `Close ${c.id}`;
-  };
-  document.querySelectorAll('[data-clall]').forEach((b) => { b.onclick = () => { document.querySelectorAll('[data-cl]').forEach((x) => { x.value = b.dataset.clall; }); sum(); }; });
-  if ($('cl-list')) $('cl-list').onchange = sum; sum();
   $('cl-go').onclick = (ev) => {
-    const decisions = Object.fromEntries([...document.querySelectorAll('[data-cl]')].map((x) => [x.dataset.cl, x.value]));
-    twoStep(ev.target, () => run('adminCloseCall', { callId: c.id, decisions, others: 'keep', reason: $('cl-r') ? $('cl-r').value : '' }, 'Closing…').then((r) => {
-      toast(`${c.id} closed.${r.kept.length ? ` ${plural(r.kept.length, 'member')} kept owing.` : ''}${r.removed.length ? ` ${plural(r.removed.length, 'member')} removed.` : ''}`); callsView();
+    twoStep(ev.target, () => run('adminCloseCall', { callId: c.id, others: 'keep' }, 'Closing…').then((r) => {
+      toast(`${c.id} closed.${r.kept.length ? ` ${plural(r.kept.length, 'member')} kept owing.` : ''}`); callsView();
     }, (e) => toast(e.message, 'err')));
   };
 }

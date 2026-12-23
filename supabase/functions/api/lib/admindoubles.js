@@ -495,29 +495,28 @@ export const adminCreditDecide = onCall(async (req) => {
 });
 
 /**
- * Close a contribution. Before closing, credit pays it for members who have enough (as the hold check does). Every member
- * who still owes it must then have a choice (decisions: { bp: 'keep' | 'remove' }, others: the choice for anyone not
- * listed): "keep" leaves it owing on their account (member.arrears) with their hold, until they pay it; "remove" marks the
- * member as left (rule 7.2), with the reason. A member with a payment for it still waiting for a check cannot be removed.
- * 2.27.2: a member still inside extra time an admin gave them on it (rules.memberDue) cannot be removed either, and keeping
- * them owing does not put them on hold: the hold check does that once the extra time is over (arrears[callId].extraUntil).
- * 2.34.0 (the owner's trim of 19 Dec 2026): one full admin closes it, removals included, with the reason (2.31.0 had made removals
- * wait for a second full admin). Never removing their own membership.
+ * Close a contribution. Before closing, credit pays it for members who have enough (as the hold check does). Every member who still
+ * owes it is kept owing (decisions: { bp: 'keep' }, others: 'keep' for anyone not listed): it stays on their account
+ * (member.arrears) with their hold, until they pay it. A member still inside extra time an admin gave them on it (rules.memberDue)
+ * is not put on hold: the hold check does that once the extra time is over (arrears[callId].extraUntil).
+ * 2.55.6 (the owner, December 2026): closing never removes anyone any more; "remove" is refused, also from an older page. To end a
+ * membership a full admin uses "Mark as left" on the member's page. removedAtClose of contributions closed before stays as it is.
  */
 export const adminCloseCall = onCall(async (req) => {
   const { sid, callId, decisions, others, reason } = req.data || {};
   const { admin, society } = await asAdmin(req, sid, { full: true });
   if (/^L-\d{4,6}$/.test(String(callId || ''))) await noWaitingFix(sid, 'closeRemove', callId);
-  const x = await closePlan(sid, society, { callId, decisions, others, reason });
-  for (const m of x.removing) notOwnBp(admin, m.bp, 'removing it');
-  return closeRun(sid, admin, x);
+  return closeRun(sid, admin, await closePlan(sid, society, { callId, decisions, others, reason }));
 });
+// One asked before 2.34.0 with removals can only be stopped, not done (closePlan refuses it).
 registerFix('closeRemove', { label: 'Close a contribution and mark members who did not pay as left',
   run: async (sid, admin, society, d) => closeRun(sid, admin, await closePlan(sid, society, d)) });
 
 /** Everything closing checks (and credit paid first, as the hold check does), saving nothing else; fails with why it cannot close. */
-async function closePlan(sid, society, { callId, decisions, others, reason }) {
+async function closePlan(sid, society, { callId, decisions, others }) {
   if (!/^L-\d{4,6}$/.test(String(callId || ''))) fail('Contribution not found.');
+  const dec = decisions && typeof decisions === 'object' ? decisions : {};
+  if (others === 'remove' || Object.values(dec).includes('remove')) fail('Closing a contribution no longer removes anyone: every member who has not paid is kept owing. Refresh the page and close it again.');
   const ref = db().doc(`societies/${sid}/calls/${callId}`);
   const c = (await ref.get()).data();
   if (!c) fail('Contribution not found.');
@@ -526,55 +525,34 @@ async function closePlan(sid, society, { callId, decisions, others, reason }) {
   await applyCredit(sid, callId, amount, society, c);
   const members = (await db().collection(`societies/${sid}/members`).where('status', '==', 'active').limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data());
   const owing = members.filter((m) => rules.owesAtClose(m, { ...c, id: callId }, society));
-  const dec = decisions && typeof decisions === 'object' ? Object.fromEntries(Object.entries(decisions).filter(([bp, v]) => /^BP-\d{4,6}$/.test(bp) && ['keep', 'remove'].includes(v))) : {};
-  const other = ['keep', 'remove'].includes(others) ? others : '';
-  const choice = (bp) => dec[bp] || other;
-  const missing = owing.filter((m) => !choice(m.bp));
-  if (missing.length) fail(`Choose "keep owing" or "remove" for every member who has not paid ${callId}: ${missing.slice(0, 12).map((m) => m.bp).join(', ')}${missing.length > 12 ? ` and ${missing.length - 12} more` : ''}.`);
-  const waiting = new Set((await db().collection(`societies/${sid}/payments`).where('status', '==', 'to-check').limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data())
-    .filter((p) => (p.items || []).includes(callId)).map((p) => p.bp));
-  const removing = owing.filter((m) => choice(m.bp) === 'remove');
-  const blocked = removing.filter((m) => waiting.has(m.bp));
-  if (blocked.length) fail(`${blocked.map((m) => m.bp).join(', ')} ${blocked.length === 1 ? 'has' : 'have'} a payment for ${callId} waiting for a check: confirm or reject it first, or keep ${blocked.length === 1 ? 'them' : 'them'} owing.`);
+  const missing = owing.filter((m) => dec[m.bp] !== 'keep' && others !== 'keep');
+  if (missing.length) fail(`These members have not paid ${callId} and will be kept owing. Look at them first, then close it: ${missing.slice(0, 12).map((m) => m.bp).join(', ')}${missing.length > 12 ? ` and ${missing.length - 12} more` : ''}.`);
   const now = new Date(), dueMs = rules.callDue(c), call = { ...c, id: callId };
-  // 2.27.2: each member's own due time (rules.memberDue): later than the contribution's when two full admins gave them extra time.
+  // 2.27.2: each member's own due time (rules.memberDue): later than the contribution's when they were given extra time.
   const extraUntil = (m) => { const t = rules.memberDue(m, call); return t > dueMs && now.getTime() < t ? t : 0; };
-  const inExtra = removing.filter((m) => extraUntil(m));
-  if (inExtra.length) fail(`${inExtra.map((m) => m.bp).join(', ')} ${inExtra.length === 1 ? 'has' : 'have'} extra time to pay ${callId} (until ${inExtra.map((m) => rules.saShort(extraUntil(m), true)).join(', ')}): keep ${inExtra.length === 1 ? 'them' : 'them'} owing. They cannot be marked as left for ${callId} while the extra time lasts.`);
-  const why = String(reason || '').replace(/\s+/g, ' ').trim().slice(0, 160);
-  if (removing.length && why.length < 3) fail('Say why the members are removed, for example "Did not pay within 7 days (rule 7.2)".');
-  return { ref, c, callId, amount, owing, removing, choice, dec, others: other, why, now, dueMs, call, extraUntil, society };
+  return { ref, c, callId, amount, owing, now, dueMs, call, extraUntil, society };
 }
 
-/** Close it, as planned (closePlan): each member who owes it kept owing or marked as left. */
-async function closeRun(sid, admin, { ref, c, callId, amount, owing, choice, why, now, dueMs, call, extraUntil, society }) {
-  const kept = [], removed = [];
+/** Close it, as planned (closePlan): each member who owes it is kept owing. */
+async function closeRun(sid, admin, { ref, c, callId, amount, owing, now, dueMs, call, extraUntil, society }) {
+  const kept = [];
   for (const m0 of owing) {
-    const how = choice(m0.bp);
-    // 2.30.0: the lists are filled after each member is saved, from what was saved: a transaction that runs again (another change at
+    // 2.30.0: the list is filled after each member is saved, from what was saved: a transaction that runs again (another change at
     // the same moment) no longer adds the same member twice.
-    const done = await withMember(sid, m0.bp, async (m, tx) => {
+    const done = await withMember(sid, m0.bp, async (m) => {
       if (m.status !== 'active' || (m.calls || {})[callId]) return ''; // paid (or left) meanwhile: nothing to do
       const extra = extraUntil(m); // this member's extra time on it, still running (0 when none)
-      if (how === 'remove' && extra) fail(`${m.bp} has extra time to pay ${callId}: keep them owing.`);
-      if (how === 'remove') {
-        Object.assign(m, { status: 'left', leftAt: now, leftReason: `${why} (${callId} not paid)`.slice(0, 200) });
-        log(sid, admin, 'Marked as left', `${m.bp}: ${why} (${callId} not paid, at closing)`, tx);
-        return 'removed';
-      } else {
-        m.arrears = { ...(m.arrears || {}), [callId]: { amount, person: c.person || '', openedAt: c.openedAt || null, due: dueMs ? new Date(dueMs) : null, closedAt: now, ...(extra ? { extraUntil: new Date(extra) } : {}) } };
-        // On hold now only when their own due time has passed; inside extra time, the hold check puts them on hold once it is over.
-        // 2.30.0: from their own due time (rules.holdStart), as the hold check does, not from the moment of closing.
-        if (!m.onHold && dueMs && !extra && now.getTime() >= rules.memberDue(m, call)) m.onHold = rules.holdStart(m, call, now.getTime(), society);
-        return 'kept';
-      }
+      m.arrears = { ...(m.arrears || {}), [callId]: { amount, person: c.person || '', openedAt: c.openedAt || null, due: dueMs ? new Date(dueMs) : null, closedAt: now, ...(extra ? { extraUntil: new Date(extra) } : {}) } };
+      // On hold now only when their own due time has passed; inside extra time, the hold check puts them on hold once it is over.
+      // 2.30.0: from their own due time (rules.holdStart), as the hold check does, not from the moment of closing.
+      if (!m.onHold && dueMs && !extra && now.getTime() >= rules.memberDue(m, call)) m.onHold = rules.holdStart(m, call, now.getTime(), society);
+      return 'kept';
     });
     if (done === 'kept' && !kept.includes(m0.bp)) kept.push(m0.bp);
-    if (done === 'removed' && !removed.includes(m0.bp)) removed.push(m0.bp);
   }
-  await ref.update({ open: false, closedAt: FieldValue.serverTimestamp(), closedBy: admin.name, keptOwing: kept, removedAtClose: removed });
-  await log(sid, admin, 'Closed contribution', `${callId}${kept.length ? ` · ${kept.length} kept owing` : ''}${removed.length ? ` · ${removed.length} removed (${why})` : ''}`);
-  return { ok: true, kept, removed };
+  await ref.update({ open: false, closedAt: FieldValue.serverTimestamp(), closedBy: admin.name, keptOwing: kept, removedAtClose: [] });
+  await log(sid, admin, 'Closed contribution', `${callId}${kept.length ? ` · ${kept.length} kept owing` : ''}`);
+  return { ok: true, kept, removed: [] };
 }
 
 /* ---------------- 2.22.4: count a member's part payments again ---------------- */
