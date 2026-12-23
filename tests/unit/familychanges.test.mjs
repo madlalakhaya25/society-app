@@ -32,7 +32,7 @@ const go = (fn, who, data) => fn({ auth: { token: { email: `${who}@t.x`, email_v
 const says = async (p) => { try { const r = await p; return `OK ${JSON.stringify(r)}`; } catch (e) { return e.message; } };
 const fam = (who, bp, op, x = {}) => go(adminFamily, who, { bp, op, ...x });
 const details = (who, bp, name, surname, cell = '0820000001') => go(adminMember, who, { bp, op: 'details', data: { name, surname, cell } });
-const decide = (who, id, approve = true) => go(adminDecideApproval, who, { id, approve });
+const decide = (who, id, approve = true, why = '') => go(adminDecideApproval, who, { id, approve, ...(why ? { reason: why } : {}) });
 const m = (bp = 'BP-0001') => docs[`${S}/members/${bp}`];
 const logs = () => Object.entries(docs).filter(([k]) => k.startsWith(`${S}/log/`)).map(([, v]) => `${v.action}: ${v.details}`).join('\n');
 const OWN = /BP-0009 is your own membership/;
@@ -166,7 +166,7 @@ test('nothing is approved for a member who has left, except a protected name', a
   const r = await fam('a', 'BP-0001', 'add', { person: { name: 'Sipho', surname: 'Mokoena', relationship: 'Child' } });
   Object.assign(m(), { status: 'left', leftAt: new Date() });
   assert.match(await says(decide('b', r.approvalId)), /has left/);
-  assert.match(await says(decide('b', r.approvalId, false)), /^OK/, 'it can still be rejected');
+  assert.match(await says(decide('b', r.approvalId, false, 'The member has left')), /^OK/, 'it can still be rejected');
   assert.strictEqual(m().family.length, 1);
 });
 
