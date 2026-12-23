@@ -1,0 +1,176 @@
+// Copyright (c) 2026 Khaya Madlala. All rights reserved.
+// 2.56.0, Bank vs app (bankgap.js): the gap between the bank and the app over a statement is explained exactly, to the cent, by the
+// groups: bank change − ledger change = Σ groups, on many random statements, and each kind of difference lands in its own group.
+// All numbers, dates, references and names are invented.
+import test from 'node:test';
+import assert from 'node:assert';
+import { bankGap, headline, groupLines, GROUPS, FIX_GROUPS } from '../../supabase/functions/api/lib/bankgap.js';
+import { cleanStatement, cents, rands } from '../../supabase/functions/api/lib/banklines.js';
+import { lineKey } from '../../supabase/functions/api/lib/reconcile.js';
+import { CHECKS } from '../../supabase/functions/api/lib/nightcheck.js';
+
+/** A small seeded random generator, so a failure can be run again. */
+function rng(seed) { let x = seed >>> 0 || 1; return () => { x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0; return x / 4294967296; }; }
+const day = (n) => new Date(Date.UTC(2026, 10, 1) + n * 864e5).toISOString().slice(0, 10);
+
+/** A random statement with random ledger entries, ties, deposits, notes and bookings (invented). */
+function world(seed) {
+  const r = rng(seed), pick = (a) => a[Math.floor(r() * a.length)], amt = () => pick([75, 75, 75, 65, 150, 80, 140, 12.5, 7.5, 300, 1050.4]);
+  const statement = { id: 's', from: day(2), to: day(30), opening: Math.round(r() * 1e6) / 100 };
+  let bal = Math.round(statement.opening * 100);
+  const lines = [], entries = [], payments = [], ties = [], deposits = [], outLines = [], requests = [], others = [];
+  const n = 5 + Math.floor(r() * 40);
+  for (let i = 0; i < n; i++) {
+    const d = day(2 + Math.floor(r() * 29)), out = r() < 0.25, a = Math.round(amt() * 100), fee = r() < 0.2 ? 500 : 0;
+    bal += out ? -a - fee : a - fee;
+    const l = { d, desc: `${out ? 'TRANSFER' : r() < 0.3 ? 'CASH DEPOSIT' : 'PAYMENT RECEIVED'} BP${String(1 + Math.floor(r() * 9)).padStart(4, '0')} INVENTED`, in: out ? 0 : a / 100, out: out ? a / 100 : 0, fee: fee / 100, bal: bal / 100 };
+    l.key = lineKey(l); lines.push(l);
+  }
+  lines.sort((a, b) => (a.d < b.d ? -1 : 1));
+  statement.closing = bal / 100;
+  const m = 5 + Math.floor(r() * 40);
+  for (let i = 0; i < m; i++) {
+    const no = `P-${String(1000 + i)}`, d = day(Math.floor(r() * 36)), a = amt(), status = pick(['confirmed', 'confirmed', 'confirmed', 'undone', 'to-check']);
+    payments.push({ no, bp: `BP-000${1 + Math.floor(r() * 9)}`, amount: a, paidOn: d, status, method: pick(['EFT', 'Bank deposit', 'Cash to an admin']) });
+    if (status !== 'to-check') entries.push({ id: `pay-${no}`, dir: 'in', kind: 'payment', amount: a, day: d, ref: no });
+    if (status === 'undone') entries.push({ id: `pay-${no}-undo`, dir: 'in', kind: 'payment', amount: -a, day: day(Math.floor(r() * 36)), ref: no });
+  }
+  for (let i = 0; i < 6; i++) entries.push({ id: `oth-M-000${i}`, dir: pick(['in', 'out']), kind: 'other', amount: amt(), day: day(Math.floor(r() * 36)), ref: `M-000${i}` });
+  entries.push({ id: 'out-C-0001-p1', dir: 'out', kind: 'payout', amount: 1050.4, day: day(10), ref: 'C-0001', part: 1 });
+  entries.push({ id: 'fix-P-1000-1', dir: 'in', kind: 'correction', amount: 0, day: day(5), ref: 'P-1000', fixes: 'pay-P-1000', field: 'day', now: day(40), at: new Date() });
+  requests.push({ no: 'C-0001', parts: [{ n: 1, amount: 1050.4, fee: 0, paidAt: new Date(`${day(10)}T10:00:00Z`) }] });
+  // Random ties: a line to one or two payments, a note, a deposit, a booking.
+  for (const l of lines) {
+    const x = r();
+    if (x < 0.35 && l.in) ties.push({ key: l.key, d: l.d, payNos: [pick(payments).no, ...(r() < 0.2 ? [pick(payments).no] : [])], how: pick(['app', '', '']) });
+    else if (x < 0.45) ties.push({ key: l.key, d: l.d, payNos: [], note: 'invented note' });
+    else if (x < 0.55 && l.in) deposits.push({ id: `dep${deposits.length}`, lineKey: l.key, date: l.d, amount: l.in, status: pick(['assigned', 'set aside', 'open']), payNo: pick(payments).no });
+    else if (x < 0.65 && (l.out || l.fee)) {
+      const id = `cost-${outLines.length}`;
+      outLines.push({ ...l, booked: l.out ? { out: id } : { fee: id } });
+      entries.push({ id: `bank-${id}`, dir: 'out', kind: 'other', amount: l.out || l.fee, day: l.d, booking: id, ref: 'Bank statement' });
+    }
+  }
+  ties.push({ key: 'pay-P-1001', payNos: [], note: 'invented' });
+  ties.push({ key: lineKey({ d: day(40), in: 75, out: 0, fee: 0, bal: 1 }), d: day(40), payNos: ['P-1002'] }); // a line in another statement
+  const depositKey = new Map(deposits.map((d) => [d.id, d.lineKey]));
+  return { statement, lines, entries, payments, ties, deposits, depositKey, outLines, requests, others };
+}
+
+test('bank change − ledger change = Σ groups, exactly, on 300 random invented statements', () => {
+  for (let seed = 1; seed <= 300; seed++) {
+    const w = world(seed);
+    const g = bankGap(w);
+    const B = cents(w.statement.closing) - cents(w.statement.opening);
+    const N = w.entries.filter((e) => e.kind !== 'correction' && e.day >= w.statement.from && e.day <= w.statement.to && e.id !== 'pay-P-1000').reduce((t, e) => t + (e.dir === 'out' ? -1 : 1) * cents(e.amount), 0);
+    assert.strictEqual(g.bankChange, B, `seed ${seed}: bank change`);
+    assert.strictEqual(g.appChange, N, `seed ${seed}: the ledger change (P-1000 is moved out of the statement by its correction)`);
+    assert.strictEqual(g.apart, B - N, `seed ${seed}`);
+    assert.strictEqual(g.sum, g.apart, `seed ${seed}: the groups add up to the gap exactly`);
+    assert.strictEqual(g.groups.reduce((t, x) => t + x.net, 0), g.apart, `seed ${seed}`);
+    assert.strictEqual(g.toFix + g.explained, g.apart, `seed ${seed}`);
+    // Every saved line is in exactly one group (or tied with nothing left over).
+    const seen = g.groups.flatMap((x) => x.rows.flatMap((row) => row.keys));
+    assert.strictEqual(new Set(seen).size, seen.length, `seed ${seed}: no line in two groups`);
+    for (const x of g.groups) assert.ok(GROUPS.some(([id]) => id === x.id) && x.count > 0);
+  }
+});
+
+test('a statement whose lines were not saved: the whole bank change is one group, still exact', () => {
+  const w = world(7);
+  const g = bankGap({ ...w, lines: [] });
+  assert.strictEqual(g.sum, g.apart);
+  assert.strictEqual(g.groups.find((x) => x.id === 'notSaved').net, cents(w.statement.closing) - cents(w.statement.opening));
+});
+
+/* ---------------- each group, on a small made-up statement ---------------- */
+const ST = { id: '2026-12-01_2026-12-20', from: '2026-12-01', to: '2026-12-20', opening: 1000 };
+function build(rows) {
+  let bal = 100000;
+  const lines = rows.map(([d, inn, out, fee, desc]) => { bal += Math.round(inn * 100) - Math.round(out * 100) - Math.round((fee || 0) * 100); const l = { d, desc, in: inn, out, fee: fee || 0, bal: bal / 100 }; return { ...l, key: lineKey(l) }; });
+  return { lines, statement: { ...ST, closing: bal / 100 } };
+}
+const pay = (no, bp, amount, paidOn, status = 'confirmed', more = {}) => ({ no, bp, amount, paidOn, status, method: 'EFT', ...more });
+const ent = (p, day = p.paidOn) => ({ id: `pay-${p.no}`, dir: 'in', kind: 'payment', amount: p.amount, day, ref: p.no, bp: p.bp });
+
+test('each kind of difference is in its own group, with plain words', () => {
+  const { lines, statement } = build([
+    ['2026-12-02', 75, 0, 0, 'PAYMENT RECEIVED BP0001 INVENTED'], // tied by the app
+    ['2026-12-03', 80, 0, 5, 'CASH DEPOSIT BP0002 TOWN'], // tied, the bank's R5 fee: nothing left
+    ['2026-12-04', 80, 0, 0, 'CASH DEPOSIT BP0003 TOWN'], // tied, R5 more: spare
+    ['2026-12-05', 75, 0, 0, 'PAYMENT RECEIVED BP0004'], // waiting for a check
+    ['2026-12-06', 75, 0, 0, 'PAYMENT RECEIVED BP0005'], // certain, not tied yet
+    ['2026-12-07', 150, 0, 0, 'PAYMENT RECEIVED BP0006'], // member known, not recorded
+    ['2026-12-08', 75, 0, 0, 'PAYMENT RECEIVED INVENTED PERSON'], // payer not known
+    ['2026-12-09', 0, 400, 0, 'TRANSFER PRINTING'], // money out not booked
+    ['2026-12-10', 75, 0, 0, 'PAYMENT RECEIVED BP0007'], // its payment was undone
+    ['2026-12-01', 75, 0, 0, 'PAYMENT RECEIVED BP0008'], // tied to a payment paid 2 days before the statement: timing
+    ['2026-12-12', 90, 0, 0, 'PAYMENT RECEIVED BP0009'], // tied to R75: differs
+    ['2026-12-13', 12, 0, 0, 'INTEREST'], // a note
+  ]);
+  const P = {
+    p1: pay('P-0001', 'BP-0001', 75, '2026-12-02'), p2: pay('P-0002', 'BP-0002', 75, '2026-12-03'), p3: pay('P-0003', 'BP-0003', 75, '2026-12-04'),
+    p4: pay('P-0004', 'BP-0004', 75, '2026-12-05', 'to-check'), p5: pay('P-0005', 'BP-0005', 75, '2026-12-05'), p7: pay('P-0007', 'BP-0007', 75, '2026-12-10', 'undone'),
+    p8: pay('P-0008', 'BP-0008', 75, '2026-11-29'), p9: pay('P-0009', 'BP-0009', 75, '2026-12-12'), p10: pay('P-0010', 'BP-0010', 75, '2026-12-14'),
+    p11: pay('P-0011', 'BP-0011', 300, '2026-12-15'),
+  };
+  const entries = [ent(P.p1), ent(P.p2), ent(P.p3), ent(P.p5), ent(P.p7), { ...ent(P.p7), id: 'pay-P-0007-undo', amount: -75, day: '2026-12-15' }, ent(P.p8), ent(P.p9), ent(P.p10), ent(P.p11),
+    { id: 'oth-M-0001', dir: 'out', kind: 'other', amount: 120, day: '2026-12-16', ref: 'M-0001' }];
+  const k = (i) => lines[i].key;
+  const ties = [{ key: k(0), payNos: ['P-0001'], how: 'app' }, { key: k(1), payNos: ['P-0002'] }, { key: k(2), payNos: ['P-0003'] }, { key: k(8), payNos: ['P-0007'] },
+    { key: k(9), payNos: ['P-0008'] }, { key: k(10), payNos: ['P-0009'] }, { key: k(11), payNos: [], note: 'Bank interest' }];
+  const people = [{ bp: 'BP-0010', n: 'Thandeka', s: 'Inventedsurname' }];
+  const g = bankGap({ statement, lines, entries, payments: Object.values(P), ties, people });
+  const by = Object.fromEntries(g.groups.map((x) => [x.id, x]));
+  assert.strictEqual(g.sum, g.apart);
+  assert.deepStrictEqual(Object.keys(by).sort(), ['app', 'certain', 'differs', 'noted', 'notSeen', 'outApp', 'outBank', 'spare', 'timing', 'undone', 'unknown', 'unrecorded', 'waiting'].sort());
+  assert.deepStrictEqual([by.app.count, by.app.net], [1, 0]);
+  assert.deepStrictEqual([by.spare.net, by.waiting.net, by.waiting.rows[0].refs], [500, 7500, ['P-0004']]);
+  assert.deepStrictEqual([by.certain.count, by.certain.net], [2, 0], 'the line and its payment: tying them changes nothing in the gap');
+  assert.deepStrictEqual([by.unrecorded.net, by.unrecorded.rows[0].bp], [15000, 'BP-0006']);
+  assert.deepStrictEqual([by.unknown.net, by.outBank.net, by.undone.net, by.differs.net, by.noted.net], [7500, -40000, 7500, 1500, 1200]);
+  assert.deepStrictEqual([by.timing.net, by.timing.count, by.timing.rows[0].why], [7500, 1, 'Tied to money in another statement, 2 days away']);
+  assert.deepStrictEqual([by.notSeen.count, by.notSeen.net], [2, -37500]);
+  assert.deepStrictEqual([by.outApp.net], [12000]);
+  assert.ok(FIX_GROUPS.includes('waiting') && !FIX_GROUPS.includes('app'));
+  const h = headline(g);
+  assert.match(h.text, /^Bank R\d[\d,]*\.\d\d · App R\d[\d,]*\.\d\d · R\d[\d,]*\.\d\d to explain$/);
+  assert.match(groupLines(g)[0], /^1 in the bank, waiting for your check \(R75\.00\)$/);
+  assert.ok(!/INVENTED|PRINTING|Inventedsurname|Thandeka/.test(groupLines(g).join(' ')), 'the night check lines carry numbers only');
+});
+
+test('the headline: green and exact when bank and app agree', () => {
+  const { lines, statement } = build([['2026-12-02', 75, 0, 0, 'PAYMENT RECEIVED BP0001']]);
+  const p = pay('P-0001', 'BP-0001', 75, '2026-12-02');
+  const g = bankGap({ statement, lines, entries: [ent(p)], payments: [p], ties: [{ key: lines[0].key, payNos: ['P-0001'], how: 'app' }] });
+  assert.deepStrictEqual([g.apart, headline(g)], [0, { text: 'Bank and app agree (R0.00 apart)', ok: true, left: '' }]);
+  assert.strictEqual(rands(3623882), 'R36,238.82');
+  assert.strictEqual(headline({ ...g, bank: 3623882, app: 3489452, apart: 134430, fixGroups: 3, okGroups: 6 }).text, 'Bank R36,238.82 · App R34,894.52 · R1,344.30 to explain');
+});
+
+test('statement save: lines that do not add up from opening to closing are refused; the good one is kept', () => {
+  const { lines, statement } = build([['2026-12-02', 75, 0, 0, 'A'], ['2026-12-03', 0, 50, 2.5, 'B']]);
+  const ok = cleanStatement({ ...statement, issues: [], lines });
+  assert.deepStrictEqual([ok.error, ok.lines.length, ok.st.id], [undefined, 2, '2026-12-01_2026-12-20']);
+  assert.match(cleanStatement({ ...statement, lines: [{ ...lines[0], bal: lines[0].bal + 1 }, lines[1]] }).error, /^Line 1 \(2026-12-02\) does not add up/);
+  assert.match(cleanStatement({ ...statement, closing: statement.closing + 0.01, lines }).error, /closing balance is R1,022\.51/);
+  assert.match(cleanStatement({ ...statement, issues: ['x'], lines }).error, /1 line of the statement could not be read/);
+  assert.match(cleanStatement({ ...statement, lines: [{ ...lines[0], in: 75, out: 1 }] }).error, /money in or money out, not both/);
+  assert.match(cleanStatement({ ...statement, lines: [{ ...lines[0], d: '2026-12-25' }] }).error, /not inside the statement's dates/);
+});
+
+test('the nightly statement check uses the same function: its items are the groups to fix', () => {
+  const { lines, statement } = build([['2026-12-02', 75, 0, 0, 'PAYMENT RECEIVED BP0001'], ['2026-12-05', 175, 0, 0, 'PAYMENT RECEIVED BP0004']]);
+  const st = { ...statement, lines: lines.length };
+  const p = pay('P-0001', 'BP-0001', 75, '2026-12-02');
+  const data = { ledger: [ent(p)], statements: [st], bankStatements: [{ id: st.id, keys: lines.map((l) => l.key) }], bankLines: lines, statementLines: [{ key: lines[0].key, payNos: ['P-0001'] }],
+    payments: [p], members: [], deposits: [], requests: [], others: [], payers: [] };
+  const r = CHECKS.find((c) => c.id === 'statement').run(data);
+  assert.deepStrictEqual(r.items, ['2026-12-01 to 2026-12-20: the bank went up R250, the ledger up R75: R175 apart', '1 in the bank, member known, not recorded (R175.00)']);
+  assert.match(r.note, /Bank vs app: R175\.00 to explain/);
+  // The gap in cents, for the calm To do row ("Bank vs app: R175.00 to explain" when it is the only thing).
+  assert.strictEqual(r.gap, 17500);
+  // The same answer as the screen.
+  const g = bankGap({ statement: st, lines, entries: data.ledger, payments: data.payments, ties: data.statementLines });
+  assert.strictEqual(g.apart, 17500);
+});

@@ -59,11 +59,12 @@ export function parseStatement(rows) {
 
 /**
  * The member number in a statement reference ("Bp 0002", "BP-0067", "BP Number 0104", "0134", "(0075)"), or 0. 2.36.0: also a
- * reference that is only a number ("Payment Received: 294", "Bp 181" was already read).
+ * reference that is only a number ("Payment Received: 294", "Bp 181" was already read). 2.56.0: "Bpoo42" too.
  */
 export function bpIn(desc) {
   const t = String(desc).replace(/\d{6,}/g, ' ');
-  let m = t.match(/bp[\s-]*(?:no\.?|number)?[\s-]*0*(\d{1,3})(?!\d)/i);
+  // 2.56.0: "Bpoo42", "Bp o42" (the letter o for a zero, as members type it) is BP-0042, as payers.js reads it.
+  let m = t.match(/bp[\s-]*(?:no\.?|number)?[\s-]*[0oO]*(\d{1,3})(?!\d)/i);
   if (m) return Number(m[1]);
   m = t.match(/(?<!\d)0(\d{3})(?!\d)/);
   if (m) return Number(m[1]);

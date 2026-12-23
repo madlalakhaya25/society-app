@@ -222,6 +222,29 @@ const actions = {
     moreCredits: 0, owes: [{ no: 'L-0007', amount: 75 }], owesTotal: 75 }),
   adminRobotAsk: (d) => ({ ok: true, no: d.no, robotAsk: { by: 'Owner', at: '2026-11-25T12:00:00Z' } }),
   adminIdeas: { items: [] },
+  // 2.56.0, Bank vs app: a made-up statement (1 to 20 Dec 2026), worked out by the server's own code (lib/bankgap.js) so the groups add up.
+  adminBankGap: async () => {
+    const { bankGap } = await import('../../supabase/functions/api/lib/bankgap.js');
+    const { forScreen } = await import('../../supabase/functions/api/lib/adminbankgap.js');
+    const { lineKey } = await import('../../supabase/functions/api/lib/reconcile.js');
+    let bal = 3581882;
+    const rows = [['2026-12-02', 75, 0, 0, 'PAYMENT RECEIVED BP0101 MADEUP'], ['2026-12-03', 80, 0, 5, 'CASH DEPOSIT BP0103 TOWN'], ['2026-12-04', 75, 0, 0, 'PAYMENT RECEIVED BP0101 MADEUP'],
+      ['2026-12-05', 75, 0, 0, 'PAYMENT RECEIVED S MADEUPNAME'], ['2026-12-06', 150, 0, 0, 'PAYMENT RECEIVED BP0105 MADEUP'], ['2026-12-07', 75, 0, 0, 'IMMEDIATE PAYMENT SOMEONE'],
+      ['2026-12-08', 0, 400, 0, 'TRANSFER PRINTING'], ['2026-12-09', 75, 0, 0, 'PAYMENT RECEIVED BP0104'], ['2026-12-10', 150, 0, 0, 'PAYMENT RECEIVED BP0106 BP0107']];
+    const lines = rows.map(([d, i, o, f, desc]) => { bal += Math.round(i * 100) - Math.round(o * 100) - Math.round(f * 100); const l = { d, in: i, out: o, fee: f, bal: bal / 100, desc }; return { ...l, key: lineKey(l) }; });
+    const pay = (no, bp, amount, paidOn, status = 'confirmed') => ({ no, bp, amount, paidOn, status, method: 'EFT / app' });
+    const ps = [pay('P-0501', 'BP-0101', 75, '2026-12-02'), pay('P-0502', 'BP-0103', 75, '2026-12-03'), pay('P-0503', 'BP-0101', 75, '2026-12-04', 'to-check'),
+      pay('P-0504', 'BP-0102', 75, '2026-12-06'), pay('P-0505', 'BP-0104', 75, '2026-12-09'), pay('P-0506', 'BP-0108', 150, '2026-12-12'),
+      pay('P-0507', 'BP-0106', 75, '2026-12-10'), pay('P-0508', 'BP-0107', 75, '2026-12-10')];
+    const ent = (p) => ({ id: `pay-${p.no}`, dir: 'in', kind: 'payment', amount: p.amount, day: p.paidOn, ref: p.no, bp: p.bp });
+    const g = bankGap({ statement: { id: '2026-12-01_2026-12-20', from: '2026-12-01', to: '2026-12-20', opening: 35818.82, closing: bal / 100 }, lines,
+      entries: ps.filter((p) => p.status === 'confirmed').map(ent), payments: ps, ties: [{ key: lines[0].key, payNos: ['P-0501'], how: 'app' }, { key: lines[1].key, payNos: ['P-0502'], how: 'admin' }],
+      people: [{ bp: 'BP-0102', n: 'Sipho', s: 'Madeupname' }] });
+    return { statements: [{ id: '2026-12-01_2026-12-20', from: '2026-12-01', to: '2026-12-20', lines: lines.length }, { id: '2026-11-01_2026-11-30', from: '2026-11-01', to: '2026-11-30', lines: 0 }],
+      gap: forScreen(g, false, new Map(lines.map((l) => [l.key, l]))), suggest: [] };
+  },
+  adminTieAsk: { ok: true, waiting: true, no: 'F-0014', asked: 1, refused: [] },
+  adminAutoTie: { ok: true, tied: 1, amount: 7500 },
   adminPopiaStats: { version: '2026-11-20', rulesVersion: '2026-11-27', accepted: 214, rulesAccepted: 220, active: 337, waiting: 0, admins: [{ name: 'Owner', ok: true, when: Date.now() }, { name: 'Helper', ok: false }], missing: [{ bp: 'BP-0104', name: 'Jabu Nkosi', cell: '0721234563', privacy: true, rules: false }, { bp: 'BP-0105', name: 'Thandi Zulu', cell: '0721234564', privacy: false, rules: false }] },
 };
 module.exports = { docs, actions, SID, P };

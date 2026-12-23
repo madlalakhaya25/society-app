@@ -237,7 +237,8 @@ test("Claude's reasons for a bank line with no payment are a fixed list; anythin
 test('2.31.0 gives Claude nothing new: none of the new actions is open to the robot', () => {
   for (const fn of ['adminFixDecide', 'adminMoneyCheck', 'adminPayoutBanked', 'adminPayoutBankedAsk']) assert.ok(!robot.robotMay(fn), fn);
   // The list as it was in 2.30.0, exactly (2.40.0 added two of its own: suggesting bank line repairs and the bank list's slips;
-  // 2.41.0 two more: saving money-out bank lines and suggesting how they are booked).
-  assert.deepStrictEqual([...robot.ROBOT_ACTIONS].filter((f) => !['adminBankRepairSuggest', 'adminRobotBankQueue', 'adminSaveOutLines', 'adminBookOutSuggest', 'adminEarlySuggest'].includes(f)).sort(), ['adminDeposits', 'adminMarkSeen', 'adminMoneyFigures', 'adminOwed', 'adminPayerSuggest', 'adminPayers', 'adminPaymentProof',
+  // 2.41.0 two more: saving money-out bank lines and suggesting how they are booked; 2.56.0 two: reading Bank vs app, numbers only,
+  // and suggesting ties a person ticks).
+  assert.deepStrictEqual([...robot.ROBOT_ACTIONS].filter((f) => !['adminBankRepairSuggest', 'adminRobotBankQueue', 'adminSaveOutLines', 'adminBookOutSuggest', 'adminEarlySuggest', 'adminBankGap', 'adminTieAsk'].includes(f)).sort(), ['adminDeposits', 'adminMarkSeen', 'adminMoneyFigures', 'adminOwed', 'adminPayerSuggest', 'adminPayers', 'adminPaymentProof',
     'adminRecordFromStatement', 'adminRobotDoubleNote', 'adminRobotQueue', 'adminRobotSuggest', 'adminRobotSuggestUndo', 'adminRoster', 'adminSettleLines']);
 });

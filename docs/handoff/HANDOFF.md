@@ -5,7 +5,7 @@ Read it before you start. Update it in the same pull request as your change (or 
 was not in the repo: a vote, a post, a money check). Keep it short and current: replace what is out of date, don't
 append a diary. The older `HANDOFF-x.y.z.md` files in this folder are history only.
 
-Last updated: **23 Dec 2026**, main at **2.55.12** (2.55.13 in review).
+Last updated: **23 Dec 2026**, main at **2.55.13** (2.56.0 in review).
 
 ## 0. Working with the owner
 - Short replies in plain words. Ask only when a decision is really the owner's.
@@ -87,6 +87,26 @@ Last updated: **23 Dec 2026**, main at **2.55.12** (2.55.13 in review).
   ahead ends when that money arrived (`rules.creditEnd`). Tests: `tests/unit/review2513.test.mjs` and one in
   `boost.test.mjs`. Owner to know: on-time money the bank showed after the family's last payment now stays in the fund.
 
+- **Bank vs app (2.56.0, in review; release 1 of the money plan).** Money > Bank vs app (`web/admin/bankgap.js`): the bank and
+  the app over one saved statement and the gap in groups, each with one button. Server: `lib/bankgap.js` (pure; proves bank
+  change − ledger change = Σ groups to the cent, a property test on random invented data), `lib/tiematch.js` (certain only
+  when unique on both sides; likely otherwise), `lib/banklines.js` (statement checks, line keys), `lib/adminbankgap.js`
+  (adminSaveBankLines, adminBankGap, adminAutoTie, adminTieAsk + fix kind `tieLines`, adminTiePutBack, adminBankKeys). Lines
+  are kept in `bankLines/{key}` (admins only, never member reads), one record per statement in `bankStatements/{from_to}`;
+  ties stay in `statementLines/{key}` with `how: 'app'|'admins'`, so the old readers keep working. Put back sets `noAuto`.
+  Keys: old deposit ids are **not renamed**; new deposits carry `lineKey`, and every reader takes both (`depositKeys`).
+  The nightly statement check uses the same `bankGap` when the statement's lines are saved, else as before. The calm
+  money check row on To do (`nightcheck.js moneyLine`) is part of it.
+  **Owner, once after deploy:** open Money > Bank vs app and upload the latest statement (or Save this check again), so its
+  lines are kept; then, as a super admin, run `adminBankKeys` with `dry: true` (counts only) and, if the numbers look right,
+  without it (only adds `lineKey` to old deposits; safe to run twice). There is no button for it yet (R2).
+- **Money plan, next:** R2 (2.57.0): in-place buttons for every group (split one line across members, group lines,
+  restore, reject or correct money out with a new two-admin fix, fix a date, park an unknown payer with a note; a button
+  for the old-deposit keys); refuse an undo-as-copy when the two payments have different bank lines. R3 (2.58.0): the payer
+  list learns from approved ties; cellphone and slip-read matching; Capitec CSV upload; Claude writes suggestions into the
+  queue from the money check; update the `bank-statement-check` skill and the `money-checker` agent. The plan:
+  `money-plan.md` in the coordinator's scratchpad (not in git); the parts above are what is left of it.
+
 ## 3. Rollout plan for Help to finish (agreed with the owner)
 1. Ship early help (2.55.8, merged) and the member video (2.55.9, PR #275).
 2. A super admin switches it on and records: "Members voted yes on 21 Dec 2026 by WhatsApp voice notes and messages."
@@ -101,8 +121,8 @@ Last updated: **23 Dec 2026**, main at **2.55.12** (2.55.13 in review).
    paying dropped.
 
 ## 4. Open items
-**Money (from the read-only check of the statement to 22 Dec; check the app first, some may be done):** the bank was
-about R1,344 above the ledger. Admins to confirm P-0769, P-0799, P-0804, P-0805, P-0954, P-0955, P-0956 (but see the R40
+**Money (from the read-only check of the statement to 22 Dec; check the app first, some may be done; once 2.56.0 is live,
+Bank vs app shows what is left, group by group):** the bank was about R1,344 above the ledger. Admins to confirm P-0769, P-0799, P-0804, P-0805, P-0954, P-0955, P-0956 (but see the R40
 note in section 2 for any R40s); restore P-0770; reject M-0007 and M-0009 (doubles); cut M-0003 to R380; fix P-0634's
 date to 2026-12-04; tie P-0918, P-0709, P-0953, P-0957, P-0726, P-0450 to their bank lines. P-0958 (R150, 21 Dec) waits
 for a second admin. Use the `money-checker` agent for anything further.
@@ -140,4 +160,5 @@ contributions, proof-of-payment checks, holds, payouts to families, bank stateme
   form played). Every video in `web/member/how/` and `web/admin/how/` is in the new form: `m-boost`/`s-boost` recorded
   again, the others converted from their files. Other share copies in `tools/posts/out/` were not converted. Check with
   `ffprobe -show_entries stream=profile,sample_rate,channels <file>` and `ffmpeg -v error -i <file> -f null -`.
+- `a-bankgap` (2.56.0, about 94 s): Bank vs app, on the made-up statement of `tests/screens/fixture.cjs` (adminBankGap).
 - Pictures: `letterhead-post` skill and `tools/posts/render.mjs`. Always run `fact-checker` before anything is posted.

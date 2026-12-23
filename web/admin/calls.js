@@ -164,6 +164,7 @@ export async function callsView() {
     <h2 class="sec fin">Money work</h2><div class="grid one fin">
       ${tile('quick', 'i-receipt', 'Record a payment')}
       ${tile('ledger', 'i-chart', 'Money ledger')}
+      ${tile('bankgap', 'i-coins', 'Bank vs app')}
       ${tile('reconcile', 'i-bank', 'Check the bank statement', dep && dep.open ? dep.open.length : 0)}</div>
     ${adv ? aheadCard(adv) : ''}
     ${adv ? todayLine(adv) : ''}

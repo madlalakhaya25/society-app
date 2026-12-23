@@ -1,0 +1,280 @@
+// Copyright (c) 2026 Khaya Madlala. All rights reserved.
+// 2.56.0, Bank vs app at a glance: the gap between the bank and the app over one saved statement, explained in plain groups, each
+// with one thing to do. Before, three different "bank against the app" numbers were shown (the money check page, "since cover
+// started" and the nightly check) and none of them added up to the gap. Here it is exact, by construction, to the cent:
+//   bank change − app change = Σ of the groups
+// where the bank change is the closing less the opening balance (the saved lines add up to it exactly: banklines.cleanStatement),
+// the app change is every ledger entry dated inside the statement (in less out, a corrected paid date counted on its new day), and
+// every bank line and every one of those entries is in exactly one group. A bank line and the entries tied to it (a statement line
+// or deposit with the payment's number, a money-out booking, a payout or other money it is, a credit a line proves) are one bundle;
+// a bundle adds bank − app to its group, so an exact tie adds nothing. The same function feeds the nightly check "The ledger matches
+// the last bank statement" (nightcheck.js), so the screen and the night check always agree. Pure: it only reads what it is given.
+import * as ledger from './ledger.js';
+import * as rules from './rules.js';
+import { cents, rands } from './banklines.js';
+import { tieMatch } from './tiematch.js';
+import { payoutsOf, payoutFor, otherFor, inLedger, refundsOf, bookedBy } from './moneyout.js';
+import { lineRest } from './bankexplain.js';
+import { isCash } from './banked.js';
+
+/** Within this many days, a paid date that differs from the bank date is only timing. */
+export const TIMING_DAYS = 3;
+/** A deposit may hold this much more than its payments per line (the member added the bank's fee): kept by the fund. */
+export const SPARE_CENTS = 500;
+const DAY = 864e5;
+const apart = (a, b) => Math.round(Math.abs(Date.parse(a) - Date.parse(b)) / DAY);
+
+/**
+ * The groups, in the order the screen shows them: [id, title, fix (true: something to do) or explained, what to do]. The button of
+ * each group (web/admin/bankgap.js) opens the existing fix for it (R1); the fix kinds and their two-admin rules are unchanged.
+ */
+export const GROUPS = Object.freeze([
+  ['waiting', 'In the bank, waiting for your check', true, 'These payments are in the bank. Confirm them in To do, Payments to check.'],
+  ['certain', 'In the app, bank line found (certain)', true, 'The app can tie these itself: the same amount, the BP number and the dates agree, and nothing else fits.'],
+  ['likely', 'In the app, bank line likely', true, 'Tick the ones that are right and tap Tie all. A different full admin approves them in one tap.'],
+  ['unrecorded', 'In the bank, member known, not recorded', true, 'Money a member paid that is not in the app. Record it for the member; a different admin confirms it.'],
+  ['unknown', 'In the bank, payer not known', true, 'Find who paid (the reference, the payer list, the slips). Then record it for that member.'],
+  ['notSeen', 'In the app, not seen in the bank', true, 'Confirmed money with no bank line in this statement. Look at the slip, or ask the member for it.'],
+  ['undone', 'Undone by mistake (its own bank line is here)', true, 'The payment was undone, but the bank shows its money. A super admin restores it; a different full admin approves.'],
+  ['outBank', 'Money out in the bank, not in the app', true, 'Costs and bank charges not in the ledger yet. Book them in Fix the money, Money out.'],
+  ['outApp', 'Money out in the app, not in the bank', true, 'Money out recorded twice or with the wrong amount, or sent after this statement. Check it in the Money ledger.'],
+  ['differs', 'Tied, but the amounts differ', true, 'A bank line is tied to payments of another amount. Check the payment, or put the line back.'],
+  ['dateFar', 'Paid date far from the bank date', true, 'More than 3 days apart. Check the paid date on the slip; a wrong date is fixed with a second admin.'],
+  ['notSaved', 'Bank lines not saved for this statement', true, 'Upload the statement again in Bank vs app, so every line is kept.'],
+  ['app', 'Tied by the app', false, 'Same amount, BP number and dates, and nothing else fits. If one is wrong, tap Put back.'],
+  ['timing', 'Date differs from the bank (3 days or less)', false, 'Timing only: the paid date and the bank date are in different statements.'],
+  ['spare', 'A few rand more on a deposit', false, 'Up to R5 more than the payment on a line (usually the cash deposit fee the member added). Kept by the fund.'],
+  ['fees', 'Bank charges on deposits', false, "The bank's fee on a cash deposit, taken from the money the member paid."],
+  ['noted', 'Dealt with by an admin (note kept)', false, 'An admin saved a note on these lines.'],
+]);
+const GROUP = new Map(GROUPS.map((g) => [g[0], g]));
+export const FIX_GROUPS = GROUPS.filter((g) => g[2]).map((g) => g[0]);
+
+/** A tiny union-find over item ids. */
+function sets() {
+  const up = new Map();
+  const find = (x) => { let r = x; while (up.has(r) && up.get(r) !== r) r = up.get(r); let y = x; while (y !== r) { const n = up.get(y); up.set(y, r); y = n; } return r; };
+  return { add: (x) => { if (!up.has(x)) up.set(x, x); }, join: (a, b) => { const ra = find(a), rb = find(b); if (ra !== rb) up.set(ra, rb); }, find, has: (x) => up.has(x) };
+}
+
+/**
+ * The gap for one statement (pure).
+ *   statement:  { id, from, to, opening, closing }
+ *   lines:      its saved bank lines [{ key, d, desc, in, out, fee, bal }] (missing ones show as "Bank lines not saved")
+ *   entries:    every ledger entry; payments: every payment (any status); requests, others: every one
+ *   ties:       every statementLines doc ({ key, payNos, note, how, robot })
+ *   deposits:   every deposit; depositKey: Map(deposit id => line key) (banklines.depositKeys)
+ *   outLines:   every saved money-out line (bankOut, with booked), so a group of lines booked as one entry is the same in every statement
+ *   members:    with creditLog, for a credit a line proves (bankexplain.lineRest); payers, people: for the matching (tiematch.js)
+ *   noAuto:     line keys an admin put back (never certain again)
+ * Returns { id, from, to, opening, closing, bank, app, apart (cents: bank − app), bankChange, appChange, groups: [{ id, title, fix,
+ * todo, count, amount, net, rows }], toFix (net of the groups with something to do), explained, done (groups with nothing left),
+ * tied: { lines, amount }, sum (Σ net: always equal to apart), match (the tiematch answer for the untied lines) }. Amounts in cents.
+ */
+export function bankGap({ statement, lines = [], entries = [], payments = [], requests = [], others = [], ties = [], deposits = [], depositKey = new Map(),
+  outLines = [], members = [], payers = [], people = [], noAuto = new Set() } = {}) {
+  const s = statement || {}, from = s.from, to = s.to, inP = (d) => !!d && d >= from && d <= to;
+  const U = sets(), items = new Map();
+  const put = (id, it) => { items.set(id, it); U.add(id); };
+  const lineBy = new Map(lines.map((l) => [l.key, l]));
+  // Bank items: each line, and its fee apart (a fee can be booked on its own, with a month's bank charges).
+  const outBy = new Map((outLines || []).filter((l) => l && l.key).map((l) => [l.key, l]));
+  for (const l of lines) {
+    put(l.key, { side: 'bank', amt: cents(l.in) - cents(l.out), line: l });
+    if (cents(l.fee) > 0) {
+      put(`${l.key}#fee`, { side: 'bank', amt: -cents(l.fee), line: l, fee: true });
+      if (!bookedBy(outBy.get(l.key), 'fee')) U.join(`${l.key}#fee`, l.key);
+    }
+  }
+  // App items: every ledger entry dated inside the statement (a correction is R0 and only moves another entry's day).
+  const all = ledger.withCorrections(entries || []).filter((e) => e && e.id && e.kind !== 'correction');
+  const signed = (e) => (e.dir === 'out' ? -1 : 1) * cents(e.amount);
+  for (const e of all) if (inP(e.day)) put(e.id, { side: 'app', amt: signed(e), e });
+  const byRef = new Map(), byBooking = new Map();
+  for (const e of all) {
+    if (e.kind === 'payment') byRef.set(e.ref, (byRef.get(e.ref) || []).concat([e]));
+    if (e.booking) byBooking.set(e.booking, (byBooking.get(e.booking) || []).concat([e]));
+  }
+  // A payment's entries belong together (paid, undone, restored), and so do a payout part and its fee.
+  const chain = (list) => { const ids = list.filter((e) => items.has(e.id)).map((e) => e.id); for (let i = 1; i < ids.length; i++) U.join(ids[0], ids[i]); };
+  for (const list of byRef.values()) chain(list);
+  const parts = new Map();
+  for (const e of all) if (e.kind === 'payout') { const k = `${e.ref}|${e.part || 0}`; parts.set(k, (parts.get(k) || []).concat([e])); }
+  for (const list of parts.values()) chain(list);
+
+  // Facts kept on each bundle: who tied it, how far the other side is when it is outside the statement, an admin's note.
+  const flags = new Map();
+  const flag = (id, f) => { const r = U.find(id); flags.set(id, { ...(flags.get(id) || {}), ...f }); return r; };
+  const far = (id, days, payout = false) => { const f = flags.get(id) || {}; flags.set(id, { ...f, outside: Math.max(f.outside || 0, days), payout: f.payout || payout }); };
+  const payStatus = new Map(payments.map((p) => [p.no, p.status]));
+  const tieTo = (key, nos, how, day = '') => {
+    const line = lineBy.get(key);
+    for (const no of nos) {
+      const es = (byRef.get(no) || []);
+      if (line) {
+        if (how) flag(key, { how });
+        for (const e of es) {
+          if (items.has(e.id)) U.join(key, e.id);
+          else far(key, apart(e.day, line.d));
+        }
+        if (payStatus.get(no) === 'undone') flag(key, { undone: no });
+      } else {
+        // The line is in another statement: the payment's money is there, so only timing here.
+        for (const e of es) if (items.has(e.id)) far(e.id, day ? apart(e.day, day) : TIMING_DAYS + 1);
+      }
+    }
+  };
+  for (const t of ties || []) {
+    if (!t || !t.key) continue;
+    const nos = (t.payNos || []).filter((n) => payStatus.has(n));
+    if (/^L/.test(t.key)) {
+      if (nos.length) tieTo(t.key, nos, t.how === 'app' ? 'app' : t.robot ? 'robot' : 'admin', t.d || '');
+      else if (lineBy.has(t.key)) flag(t.key, { note: true });
+    } else if (/^pay-P-/.test(t.key)) {
+      for (const e of byRef.get(t.key.slice(4)) || []) if (items.has(e.id)) flag(e.id, { note: true });
+    }
+  }
+  for (const d of deposits || []) {
+    const k = depositKey.get(d.id);
+    if (!k) continue;
+    if (d.status === 'assigned' && d.payNo) tieTo(k, [d.payNo, ...(d.alsoPays || [])].filter((n) => payStatus.has(n)), 'admin', d.date || '');
+    else if (d.status === 'set aside' && lineBy.has(k)) flag(k, { note: true });
+  }
+  // A credit added by hand that a line proves (the admin split one deposit in two, before members could pay ahead).
+  if (members.length) {
+    const { proved } = lineRest({ lines: (ties || []).filter((t) => /^L/.test(String(t.key || ''))), payments, members });
+    for (const [key, { bp, entry }] of proved) {
+      const id = ledger.creditEntryId(bp, rules.toMs(entry.at));
+      if (lineBy.has(key) && items.has(id)) U.join(key, id);
+    }
+  }
+  // Money out: booked from the statement, a payout (its part and fee), other money or a refund already in the ledger.
+  const payouts = payoutsOf(requests || []), refunds = refundsOf(entries || []), outsOthers = (others || []).concat(refunds);
+  const known = inLedger([...outBy.values(), ...lines.filter((l) => cents(l.out) > 0 && !outBy.has(l.key))], { others: outsOthers, payouts });
+  const joinAll = (key, es, line, payout = false) => { for (const e of es) { if (items.has(e.id)) U.join(key, e.id); else far(key, apart(e.day, line.d), payout); } };
+  for (const l of lines) {
+    const o = outBy.get(l.key) || l;
+    const bo = bookedBy(o, 'out'), bf = bookedBy(o, 'fee');
+    if (bf) joinAll(`${l.key}#fee`, byBooking.get(bf) || [], l);
+    if (!(cents(l.out) > 0)) continue;
+    if (bo) { joinAll(l.key, byBooking.get(bo) || [], l); continue; }
+    const p = payoutFor(l, payouts);
+    if (p) { joinAll(l.key, (parts.get(`${p.no}|${p.n || 0}`) || []), l, true); continue; }
+    const other = otherFor(l.d, l.out, outsOthers) || (known.byKey.get(l.key) ? { no: known.byKey.get(l.key).no } : null);
+    if (other) joinAll(l.key, all.filter((e) => e.id === `oth-${other.no}` || e.id === other.no), l);
+  }
+
+  // The bundles.
+  const bundles = new Map();
+  for (const [id, it] of items) {
+    const r = U.find(id), b = bundles.get(r) || { bank: [], app: [], f: {} };
+    (it.side === 'bank' ? b.bank : b.app).push({ id, ...it });
+    const f = flags.get(id);
+    if (f) b.f = { ...b.f, ...f, outside: Math.max(b.f.outside || 0, f.outside || 0), payout: b.f.payout || f.payout };
+    bundles.set(r, b);
+  }
+  // Matching for what is not tied: money-in lines alone, confirmed payments alone (tiematch.js).
+  const loneLines = [], lonePays = [], payOf = new Map(payments.map((p) => [p.no, p]));
+  for (const b of bundles.values()) {
+    if (b.bank.length && !b.app.length && !b.f.note) { const m = b.bank.find((x) => !x.fee && cents(x.line.in) > 0); if (m) loneLines.push(m.line); }
+    if (!b.bank.length && b.app.length && !b.f.note) {
+      const nos = [...new Set(b.app.filter((x) => x.e.kind === 'payment').map((x) => x.e.ref))];
+      if (nos.length === 1 && b.app.reduce((t, x) => t + x.amt, 0) > 0) { const p = payOf.get(nos[0]); if (p && p.status === 'confirmed') lonePays.push(payRow(p)); }
+    }
+  }
+  const waiting = payments.filter((p) => p && p.status === 'to-check').map(payRow);
+  const match = tieMatch({ lines: loneLines, pays: lonePays, waiting, payers, people });
+  const inTie = new Map();
+  for (const t of match.certain) { const tier = t.keys.some((k) => noAuto.has(k)) ? 'likely' : 'certain'; [...t.keys, ...t.payNos].forEach((x) => inTie.set(x, tier)); }
+  for (const t of match.likely) [...t.keys, ...t.payNos].forEach((x) => inTie.set(x, 'likely'));
+  const waitOf = new Map(match.waiting.map((w) => [w.key, w]));
+  const knownBp = (l) => { const w = match.who.get(l.key); return w && w.bps.length === 1 ? w.bps[0] : w && !w.bps.length && w.pays.length === 1 ? w.pays[0] : w && w.names.length === 1 ? w.names[0] : ''; };
+
+  const out = new Map(GROUPS.map(([id, title, fix, todo]) => [id, { id, title, fix, todo, count: 0, amount: 0, net: 0, rows: [] }]));
+  let tiedLines = 0, tiedAmount = 0;
+  const add = (gid, b, net, row) => { const g = out.get(gid); g.count += 1; g.net += net; g.amount += Math.abs(row.amount); g.rows.push(row); };
+  const rowOf = (b, why) => {
+    const bank = b.bank.reduce((t, x) => t + x.amt, 0), app = b.app.reduce((t, x) => t + x.amt, 0);
+    const l = (b.bank.find((x) => !x.fee) || b.bank[0] || {}).line;
+    const nos = [...new Set(b.app.filter((x) => x.e.kind === 'payment').map((x) => x.e.ref))];
+    const p = nos.length ? payOf.get(nos[0]) : null;
+    return { keys: [...new Set(b.bank.map((x) => x.line.key))], d: l ? l.d : (b.app[0] || {}).e?.day || '', desc: l ? l.desc : '', bank, app,
+      amount: l ? cents(l.in) || -cents(l.out) || bank : app, refs: [...new Set(b.app.map((x) => x.e.ref).filter(Boolean))], ids: b.app.map((x) => x.id),
+      bp: (p && p.bp) || (b.app.find((x) => x.e.bp) || {}).e?.bp || (l ? knownBp(l) : ''), paidOn: p ? p.paidOn || '' : '', how: b.f.how || '', why };
+  };
+  for (const b of bundles.values()) {
+    const bank = b.bank.reduce((t, x) => t + x.amt, 0), app = b.app.reduce((t, x) => t + x.amt, 0), net = bank - app;
+    const lineCount = new Set(b.bank.map((x) => x.line.key)).size;
+    const feeAll = b.bank.filter((x) => x.fee).reduce((t, x) => t - x.amt, 0);
+    if (b.bank.length && b.app.length) {
+      tiedLines += lineCount; tiedAmount += Math.abs(bank);
+      if (net === 0) { if (b.f.how === 'app') add('app', b, 0, rowOf(b, 'Tied by the app')); continue; }
+      if (b.f.undone && net > 0) { add('undone', b, net, rowOf(b, `${b.f.undone} was undone, but this bank line is its money`)); continue; }
+      if (b.f.outside) { add(b.f.outside <= TIMING_DAYS || b.f.payout ? 'timing' : 'dateFar', b, net, rowOf(b, `The other side is in another statement, ${b.f.outside} ${b.f.outside === 1 ? 'day' : 'days'} away`)); continue; }
+      if (net > 0 && net <= SPARE_CENTS * lineCount) { add('spare', b, net, rowOf(b, `${rands(net)} more in the bank than the payments`)); continue; }
+      if (net < 0 && -net <= feeAll) { add('fees', b, net, rowOf(b, `The bank took a ${rands(-net)} fee`)); continue; }
+      add('differs', b, net, rowOf(b, `The bank line is ${rands(bank)}, the app has ${rands(app)}`));
+      continue;
+    }
+    if (net === 0 && !b.bank.length) continue; // a payment undone in the same statement, an R0 entry: nothing
+    if (b.bank.length) {
+      if (b.f.note) { add('noted', b, net, rowOf(b, 'An admin saved a note')); continue; }
+      if (b.f.outside) { add(b.f.outside <= TIMING_DAYS || b.f.payout ? 'timing' : 'dateFar', b, net, rowOf(b, `Tied to money in another statement, ${b.f.outside} ${b.f.outside === 1 ? 'day' : 'days'} away`)); continue; }
+      const main = b.bank.find((x) => !x.fee) || b.bank[0];
+      if (main.fee || cents(main.line.out) > 0) { add('outBank', b, net, rowOf(b, main.fee ? 'A bank fee not booked yet' : 'Money out not in the ledger yet')); continue; }
+      const key = main.line.key, tier = inTie.get(key);
+      if (tier) { add(tier, b, net, rowOf(b, tieWhy(match, key))); continue; }
+      const w = waitOf.get(key);
+      if (w) { add('waiting', b, net, { ...rowOf(b, w.why), refs: w.nos, bp: w.bp }); continue; }
+      const bp = knownBp(main.line);
+      add(bp ? 'unrecorded' : 'unknown', b, net, { ...rowOf(b, bp ? `${bp} is named in the reference or known as the payer` : 'No BP number, and the payer is not known'), bp });
+      continue;
+    }
+    // App only.
+    if (b.f.note) { add('noted', b, net, rowOf(b, 'An admin saved a note')); continue; }
+    if (b.f.outside) { add(b.f.outside <= TIMING_DAYS || b.f.payout ? 'timing' : 'dateFar', b, net, rowOf(b, `Its bank line is in another statement, ${b.f.outside} ${b.f.outside === 1 ? 'day' : 'days'} away`)); continue; }
+    const pay = b.app.find((x) => x.e.kind === 'payment');
+    if (pay) {
+      const tier = inTie.get(pay.e.ref);
+      if (tier && net < 0) { add(tier, b, net, rowOf(b, tieWhy(match, pay.e.ref))); continue; }
+      if (net > 0) { add('timing', b, net, rowOf(b, 'Undone now; it was counted in an earlier statement')); continue; }
+      const p = payOf.get(pay.e.ref);
+      add('notSeen', b, net, rowOf(b, p && isCash(p) ? 'Cash handed to an admin: its deposit is not tied' : 'No bank line found'));
+      continue;
+    }
+    if (net > 0) { add('outApp', b, net, rowOf(b, 'Money out in the ledger with no bank line')); continue; }
+    add('notSeen', b, net, rowOf(b, b.app.some((x) => x.e.kind === 'credit') ? 'Money paid ahead added by hand' : 'Other money in, no bank line'));
+  }
+  // The lines of the statement that were not saved (a statement saved before 2.56.0): the rest of the bank's change.
+  const B = cents(s.closing) - cents(s.opening), bankItems = [...items.values()].filter((x) => x.side === 'bank').reduce((t, x) => t + x.amt, 0);
+  if (B !== bankItems) { const g = out.get('notSaved'); g.count = 1; g.net += B - bankItems; g.amount += Math.abs(B - bankItems); g.rows.push({ keys: [], d: s.to || '', desc: '', amount: B - bankItems, why: 'The lines of this statement were not saved' }); }
+  const appChange = [...items.values()].filter((x) => x.side === 'app').reduce((t, x) => t + x.amt, 0);
+  const groups = [...out.values()];
+  for (const g of groups) g.rows.sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : 0));
+  const sum = groups.reduce((t, g) => t + g.net, 0);
+  const shown = groups.filter((g) => g.count);
+  return {
+    id: s.id || '', from, to, opening: cents(s.opening), closing: cents(s.closing), bankChange: B, appChange,
+    bank: cents(s.closing), app: cents(s.opening) + appChange, apart: B - appChange, sum,
+    groups: shown, toFix: shown.filter((g) => g.fix).reduce((t, g) => t + g.net, 0), explained: shown.filter((g) => !g.fix).reduce((t, g) => t + g.net, 0),
+    fixGroups: shown.filter((g) => g.fix).length, okGroups: shown.filter((g) => !g.fix).length,
+    tied: { lines: tiedLines, amount: tiedAmount }, match,
+  };
+}
+const payRow = (p) => ({ no: p.no, bp: p.bp, amount: Number(p.amount || 0), paidOn: String(p.paidOn || ''), method: p.method || '', bankRef: p.bankRef || '', proofRef: (p.proofRead || {}).ref || '' });
+function tieWhy(match, x) {
+  const t = [...match.certain, ...match.likely].find((y) => y.keys.includes(x) || y.payNos.includes(x));
+  return t ? `${t.payNos.join(' and ')} ↔ ${t.keys.length} bank ${t.keys.length === 1 ? 'line' : 'lines'}: ${t.why}` : '';
+}
+
+/** The headline in plain words (pure): { text, ok, left } from bankGap's answer. */
+export function headline(g) {
+  if (!g) return { text: 'No bank statement saved yet.', ok: false, left: '' };
+  if (g.apart === 0) return { text: 'Bank and app agree (R0.00 apart)', ok: true, left: '' };
+  const left = g.fixGroups ? `${g.okGroups} of ${g.okGroups + g.fixGroups} groups explained` : 'All explained';
+  return { text: `Bank ${rands(g.bank)} · App ${rands(g.app)} · ${rands(Math.abs(g.apart))} ${g.fixGroups ? 'to explain' : 'apart, all explained'}`, ok: !g.fixGroups, left };
+}
+
+/** One line per group with something to do, numbers only (the nightly check and the log): "7 in the bank, waiting for your check (R525.00)". */
+export const groupLines = (g) => (g ? g.groups.filter((x) => x.fix).map((x) => `${x.count} ${x.title.charAt(0).toLowerCase()}${x.title.slice(1)} (${rands(Math.abs(x.net) || x.amount)})`) : []);
+export const groupOf = (id) => GROUP.get(id);

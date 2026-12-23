@@ -13,7 +13,7 @@ import { downloadCsv } from './members.js';
 import { icon } from './ui.js';
 
 /** Every row of text in a statement PDF (read on this phone with pdf.js; nothing is uploaded). */
-async function pdfRows(file) {
+export async function pdfRows(file) {
   busy(true);
   try {
     if (!window.pdfjsLib) {
@@ -37,7 +37,7 @@ async function pdfRows(file) {
 }
 /* ---------- check the bank statement: the statement against what the app records ---------- */
 /**
- * Read-only. Only "Save this check" saves anything (a note on each payment); the statement itself is never saved or sent.
+ * Read-only. Only "Save this check" saves anything: a note on each payment, and (2.56.0) every line of the statement, for Bank vs app.
  * at 'deposits': open at the bank lines not linked to a member (an old link to Bank deposits).
  */
 export async function reconcileView(at) {
@@ -45,7 +45,7 @@ export async function reconcileView(at) {
   view(`<section>${backMoney()}<h1>Check the bank statement</h1>
     <div class="card"><label for="mc-f" class="btn" style="margin-top:0">Choose the statement PDF</label><input id="mc-f" type="file" accept="application/pdf,.pdf" class="sr-only">
     <details><summary>How this works</summary><p>Choose the Capitec statement PDF. The app compares it with what it records, and marks the waiting payments it finds "in the bank", so To do can confirm them in one go. Nothing changes until you tap "Save this check" at the end.</p>
-    <p>The statement is read on this phone. Its lines are sent to compare them with the app, and they are not saved.</p></details></div><div id="mc-out"></div>
+    <p>The statement is read on this phone. Its lines are sent to compare them with the app. "Save this check" keeps them, for admins only, so Bank vs app can explain the difference line by line.</p></details></div><div id="mc-out"></div>
     <div id="dep">${loading()}</div></section>`);
   depositsBox().then(() => { if (at === 'deposits' && $('dep')) $('dep').scrollIntoView({ block: 'start' }); });
   $('mc-f').onchange = async () => {
@@ -74,8 +74,11 @@ const MC_GROUPS = [
 /** 2.41.0: the statement's lines with money out or a bank fee (what Fix the money, Money out books), as adminSaveOutLines takes them. */
 export const outLinesOf = (parsed) => ((parsed && parsed.lines) || []).filter((l) => Number(l.out) > 0 || Number(l.fee) > 0)
   .map((l) => ({ key: lineKey(l), d: l.d, in: Number(l.in || 0), out: Number(l.out || 0), fee: Number(l.fee || 0), bal: Number(l.bal || 0), desc: String(l.desc || '').slice(0, 200) }));
+/** 2.56.0: the statement as adminSaveBankLines takes it (every line, read on this phone; the server checks they add up). */
+export const statementOf = (parsed) => ({ from: parsed.from, to: parsed.to, opening: parsed.opening, closing: parsed.closing, issues: parsed.issues || [],
+  lines: parsed.lines.map((l) => ({ d: l.d, desc: String(l.desc || '').slice(0, 200), in: Number(l.in || 0), out: Number(l.out || 0), fee: Number(l.fee || 0), bal: Number(l.bal || 0) })) });
 /** Save them (300 at a time): { saved, skipped, refused }. The statement must be saved already (the server says so if not). */
-async function saveOutLines(parsed) {
+export async function saveOutLines(parsed) {
   const lines = outLinesOf(parsed), all = { saved: 0, skipped: 0, refused: [] };
   for (let i = 0; i < lines.length; i += 300) {
     const r = await run('adminSaveOutLines', { lines: lines.slice(i, i + 300) }, false);
@@ -93,11 +96,12 @@ function renderMoney(res, parsed, fig) {
   $('mc-out').innerHTML = `
     <h2 class="sec">The statement</h2><div class="card">${kv([['Period', `${fmtDate(res.from)} to ${fmtDate(res.to)}`], ['Balance when cover started', `${R(c.balanceAtCover)} (${fmtDate(c.coverFrom)})`], ['Balance now', R(c.closing)], ['Lines read', res.counts.lines]])}
       ${res.counts.unread ? `<p class="msg err">${res.counts.unread} line(s) could not be read exactly. Check the totals against the statement.</p>` : ''}</div>
-    <h2 class="sec">Money in: bank against the app</h2><div class="card">
+    <div class="card"><button class="btn" type="button" data-go="bankgap">See Bank vs app</button><p class="muted">One number for the bank and one for the app, and what makes up the difference, group by group, each with one button. Save this check first, so every line of this statement is kept.</p></div>
+    <details class="card fold"><summary><h2>Money in: bank against the app</h2></summary>
       ${row('Joining fees', `Bank ${R(t.bankFees)} · App ${R(t.appFees)}`, diff(t.bankFees, t.appFees))}
       ${row('Contributions (with paid ahead)', `Bank ${R(t.bankContrib)} · App ${R(t.appContrib)}`, diff(t.bankContrib, t.appContrib))}
       ${row('Everything received', `Bank ${R(t.bankIn)} · App ${R(t.appPaid + t.adminCredit)}`, diff(t.bankIn, t.appPaid + t.adminCredit))}
-      <p class="muted">The app side is its confirmed payments plus ${R(t.adminCredit)} that admins added as credit. A bank line that is the fee (${R(fig.regFee)}, or ${R(fig.regFee + 5)} for a deposit) counts as a joining fee; everything else counts as contributions. ${t.unrecorded >= 0 ? `In the bank but not in the app: <b>${R(t.unrecorded)}</b>.` : `The app has <b>${R(-t.unrecorded)}</b> more than the bank.`}</p></div>
+      <p class="muted">The app side is its confirmed payments plus ${R(t.adminCredit)} that admins added as credit. A bank line that is the fee (${R(fig.regFee)}, or ${R(fig.regFee + 5)} for a deposit) counts as a joining fee; everything else counts as contributions. ${t.unrecorded >= 0 ? `In the bank but not in the app: <b>${R(t.unrecorded)}</b>.` : `The app has <b>${R(-t.unrecorded)}</b> more than the bank.`}</p></details>
     <details class="card fold"><summary><h2>Since cover started (${esc(fmtDate(c.coverFrom))})</h2></summary>
       ${row('Balance when cover started', R(c.balanceAtCover), ' <span class="muted">money from before the claim</span>')}
       ${row('Joining fees in', R(c.feeAfter))}${row('Contributions in', R(c.contribAfter))}
@@ -113,23 +117,30 @@ function renderMoney(res, parsed, fig) {
     <h2 class="sec">To check</h2>${MC_GROUPS.map(([k, name]) => `<details class="card fold"${k === 'W' && g.W.length ? ' open' : ''}><summary><h2>${esc(name)} <span class="chip ${!g[k].length || k === 'S' ? 'ok' : 'warn'}">${g[k].length} · ${R(g[k].reduce((a, x) => a + x.amount, 0))}</span></h2></summary>${g[k].length ? g[k].slice(0, 150).map((x, i) => `<div class="mcrow" data-mc="${k}${i}"><p><b>${esc(x.bp)} ${esc(x.member)}</b> · ${R(x.amount)} · ${esc(fmtDate(x.date))}<br><span class="muted">${esc(x.line)}</span>${x.have ? `<br><span class="muted">App: ${esc(x.have)}</span>` : ''}<br>${esc(x.todo)}</p>${(x.could || []).length ? `<div class="could"><p class="muted">Could be (no bank line yet, similar amount, same or next day):</p>${x.could.map((c, j) => `<div class="urow"><span><b>${esc(c.no)}</b> · ${esc(c.bp)} ${esc(c.member)} · ${R(c.amount)} · ${esc(fmtDate(c.date))} · ${esc(methodLabel(c.method))}${c.time ? ` · proof ${esc(c.time)}` : ''}${c.ref ? ` · "${esc(c.ref)}"` : ''}</span><button class="mini" type="button" data-mcpair="${k}${i}:${j}">Yes, this is it</button></div>`).join('')}</div>` : ''}${k === 'S' ? (x.saved ? `<button class="link inl" type="button" data-mcundo="${k}${i}">Put back on the list</button>` : '') : k === 'W' ? '' : `<div class="mcact">${RECORDABLE.includes(k) && x.bp ? `<button class="mini" type="button" data-mcrec="${k}${i}" aria-label="Record for ${esc(x.bp)}">Record</button>` : ''}<button class="mini alt" type="button" data-mcdone="${k}${i}">Dealt with…</button></div>`}</div>`).join('') : '<p class="muted">Nothing here.</p>'}${k === 'A' && g.A.filter((x) => x.bp).length > 1 ? `<div class="mcbulk"><button class="btn" type="button" id="mc-recall">Record all ${g.A.filter((x) => x.bp).length} (${R(g.A.filter((x) => x.bp).reduce((t, x) => t + x.amount, 0))})</button><p class="muted">Each line is recorded for its member, for what they owe (oldest first) and the rest paid ahead. A different admin confirms each one in To do. A line that looks like a payment already in the app is skipped, to record by hand.</p></div>` : ''}</details>`).join('')}
     <div class="row tools"><button class="btn alt" type="button" id="mc-csv">Download the work list (Excel)</button>
     ${res.matched.length || (res.waitSeen || []).length ? `<button class="btn" type="button" id="mc-seen">Save this check (${res.matched.length + g.W.length} matched lines)</button>` : ''}</div>
-    <p class="muted">"Save this check" remembers the matched lines and marks their payments as seen, so the next check only shows what is new. "Dealt with…" saves your note on one line. Nothing about the money changes.</p>`;
+    <p class="muted">"Save this check" keeps every line of the statement (for admins only), remembers the matched lines and marks their payments as seen, so the next check only shows what is new. "Dealt with…" saves your note on one line. Nothing about the money changes.</p>`;
   $('mc-csv').onclick = () => downloadCsv('Bank statement check', ['Group', 'Date', 'Bank line or app record', 'Amount (R)', 'BP number', 'Member', 'What the app has', 'What to do'], worklist);
   if ($('mc-seen')) $('mc-seen').onclick = async () => {
     const wait = res.waitSeen || [], nos = [...res.seen, ...wait];
     if (!(await askSure(`Remember ${res.matched.length} matched lines and mark ${nos.length} payments as seen on the statement?${wait.length ? ` ${wait.length} of them still wait for a check: To do will show they are in the bank.` : ''}`, 'Save this check'))) return;
     const lines = res.matched.map((m) => ({ key: m.key, d: m.line.d, desc: m.line.desc, amount: m.line.in, payNos: m.nos, bp: 'BP-' + String(m.n).padStart(4, '0') }));
     const over = []; // 2.48.0: lines tied to payments worth more than the bank shows: not saved, listed below
+    // 2.56.0: every line of the statement is kept first (Bank vs app). Refused when the lines do not add up from the opening to the
+    // closing balance: then its lines are not kept (Bank vs app says so), and only the matched lines and the dates are saved, as before.
+    let st, notKept = '';
+    try { busy(true, 'Saving…'); st = await run('adminSaveBankLines', { statement: statementOf(parsed) }, false); } catch (e) {
+      notKept = e.message;
+      st = await run('adminSaveStatement', { from: res.from, to: res.to, opening: parsed.opening, closing: parsed.closing }, false).catch(() => ({ warnings: [] }));
+    } finally { busy(false); }
+    if (notKept) $('mc-out').insertAdjacentHTML('afterbegin', `<div class="card warnbox" role="alert"><h2 class="hic">${icon('warn')}The statement's lines were not kept</h2><p>${esc(notKept)}</p><p class="muted">The matched lines are still saved. Download the statement from the bank again and choose it in Bank vs app.</p></div>`);
     try {
       busy(true, 'Saving…');
       for (let i = 0; i < lines.length; i += 500) over.push(...((await run('adminSettleLines', { lines: lines.slice(i, i + 500) }, false)).over || []));
       const r = nos.length ? await run('adminMarkSeen', { nos: nos.slice(0, 600), from: res.from, to: res.to }, false) : { marked: 0 };
-      // Keep the statement's dates and balances: Home then warns about confirmed payments it did not find, and the next
-      // statement is checked to carry on from this one (same balance, no days missing).
-      const st = await run('adminSaveStatement', { from: res.from, to: res.to, opening: parsed.opening, closing: parsed.closing }, false).catch(() => ({ warnings: [] }));
+      // The statement's dates and balances were kept with its lines above (adminSaveBankLines, or adminSaveStatement when the lines were
+      // refused): the next statement is checked to carry on from this one (same balance, no days missing).
       // 2.41.0: and its money-out lines, for Fix the money (a line already saved is left as it is).
       const out = await saveOutLines(parsed).catch(() => null);
-      toast(`Saved: ${lines.length - over.length} lines remembered, ${r.marked} payments marked as seen${out && out.saved ? `, ${out.saved} money-out lines kept` : ''}.`); $('mc-seen').remove();
+      toast(`Saved: ${lines.length - over.length} lines remembered, ${r.marked} payments marked as seen${st.tied ? `, ${st.tied} tied by the app` : ''}${out && out.saved ? `, ${out.saved} money-out lines kept` : ''}. See Bank vs app for the rest.`); $('mc-seen').remove();
       if (over.length) $('mc-out').insertAdjacentHTML('afterbegin', `<div class="card warnbox" role="alert"><h2 class="hic">${icon('warn')}${over.length} line${over.length === 1 ? '' : 's'} not saved: the payments are more than the bank shows</h2>${over.slice(0, 50).map((o) => `<p>${esc(o.why)}</p>`).join('')}<p class="muted">Correct the amount of the payment, or tie the line to the right payment. They stay on the list.</p></div>`);
       if (st.warnings && st.warnings.length) $('mc-out').insertAdjacentHTML('afterbegin', `<div class="card warnbox" role="alert"><h2 class="hic">${icon('warn')}This statement does not carry on from the last one</h2>${st.warnings.map((w) => `<p>${esc(w)}</p>`).join('')}<p class="muted">Check that no statement is missing, and that the balance was not changed.</p></div>`);
     } catch (e) { toast(e.message, 'err'); } finally { busy(false); }
@@ -199,7 +210,7 @@ function renderMoney(res, parsed, fig) {
  * Saves money from a bank line. When the same date and amount is already here, the server says what it found and stops: the admin
  * says why it is a second bank line, or cancels. Asked once for each form (the answer is sent again after "Save it anyway?").
  */
-function withSecond(call) {
+export function withSecond(call) {
   let secondWhy = '';
   return async (data) => {
     const send = () => run(call, { ...data, ...(secondWhy ? { secondWhy } : {}) }, 'Saving…');

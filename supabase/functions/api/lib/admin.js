@@ -35,6 +35,7 @@ export * from './adminusedline.js';
 export * from './adminholdchain.js';
 export * from './adminbankrepair.js';
 export * from './adminmoneyout.js';
+export * from './adminbankgap.js'; // 2.56.0, Bank vs app
 export * from './adminfixmoney.js';
 export * from './adminclosedundo.js';
 export * from './adminhistory.js';

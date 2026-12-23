@@ -2,6 +2,23 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.56.0] - 2026-12-23
+
+**Bank vs app at a glance, and tie many at once** (the owner: "tying payments to bank lines one by one... the bank vs app thing is still hard to understand and follow or fix"). Admins only; members see nothing new.
+
+### Added
+- **Money > Bank vs app.** One line at the top: "Bank R36,238.82 · App R34,894.52 · R1,344.30 to explain", green ("Bank and app agree (R0.00 apart)") when they match, with a bar that fills as groups are explained. Under it, the difference is split into groups in plain words, each with one button: in the bank and waiting for your check (Confirm them in To do), bank line found (Tie them now), bank line likely (tick and Tie the ticked ones), member known but not recorded (Record), payer not known (Who paid? Record, or Not a member payment), in the app but not seen in the bank, undone by mistake, money out not in the ledger (Book them in Fix the money), money out not in the bank (Money ledger), amounts that differ, dates far apart, and lines not saved (Upload the statement). Explained groups (tied by the app, dates in the next statement, a few rand more on a deposit, bank fees, notes) are listed apart. The groups always add up to the difference, to the cent, and the nightly money check uses the same sums.
+- **Every line of a statement is kept** (for admins only) when it is saved, here or with "Save this check". A statement whose lines do not add up from the opening to the closing balance is not kept, and says which line is wrong. The warning that a statement does not carry on from the last one stays.
+- **The app ties the certain lines itself**, when it saves a statement and every night: only when the amount, the BP number (or a payer the admins linked) and the dates (3 days or less) agree and nothing else fits, on either side. A cash deposit R5 more than the payment counts. The activity log says "Bank lines tied by the app". **Put back** takes a tie off; the app then never ties that line by itself again.
+- **Likely ties at once:** tick them and tap Tie the ticked ones; a different full admin approves them all in one tap in To do, Needs your approval. Likely means the name on the line, the reference on the slip, a family member's BP number, up to 7 days apart, one line for 2 to 4 members, or 2 to 4 lines for one payment. Claude can only suggest ties (shown as Claude's), never tie, ask or approve.
+- **"Bpoo42"** (the letter o for zero) is read as BP-0042 in the bank statement check too.
+- **How-to video** "Bank vs app: explain and fix the gap" in More, How-to videos.
+
+### Changed
+- **The money check row on To do is calm**: drawn like the other rows, with a small amber number and one plain line ("2 things to look at", or "Bank vs app: R1,344.30 to explain" when that is the only thing, which opens Bank vs app). A small red number only when a family was paid more than was collected, or the ledger or a member's credit does not add up. No more red block.
+- **The bank statement check** shows a "See Bank vs app" button; its "Money in: bank against the app" totals are folded away. The nightly check "Books and bank differ" is now "Bank vs app: a gap to explain" and opens Bank vs app.
+- **One key for each bank line everywhere.** Recording from Bank vs app keeps the line's key on the deposit, and a line already tied to a payment is not recorded again. Old deposits keep their own numbers; Bank vs app reads both.
+
 ## [2.55.13] - 2026-12-23
 
 **Fixes from the money review of 23 December** (the owner asked for all of them in one release). An independent review of 2.55.11 found ten places where money or a hold could come out wrong in unusual timing. Members see nothing new; admins see a few new warnings and two new nightly checks.

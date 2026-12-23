@@ -300,7 +300,7 @@ test('each fix\'s line, and the page: only what has something to fix; the rest i
   assert.deepStrictEqual(site.groupsOf(o).map((g) => g.id), ['credit', 'holds', 'out']);
   // 2.47.0: the page is one line per problem: the credit fix, the hold fix that could not be checked, then money out; what was sent waits in To do.
   assert.deepStrictEqual(site.problemRows(o).map((r) => [r.key, r.title, r.count, r.waiting]), [['t-usedLine', 'Credit used, but no "Used for" line', 1, false],
-    ['t-holdChain', 'Support holds after a restore', 0, false], ['c-statement', 'Books and bank differ', 1, false], ['t-moneyOut', 'Money out not in the ledger', 0, false]]);
+    ['t-holdChain', 'Support holds after a restore', 0, false], ['c-statement', 'Bank vs app: a gap to explain', 1, false], ['t-moneyOut', 'Money out not in the ledger', 0, false]]);
   assert.strictEqual(site.problemRows({ tools: [{ id: 'bankLines', group: 'bank', title: 'x', count: 1, waiting: 'F-0003' }] })[0].waiting, true);
   assert.deepStrictEqual([0, 1, 3].map(site.toFix), ['Nothing to fix now', '1 thing to fix', '3 things to fix']);
   assert.strictEqual(site.fineCount(o), 9, '8 nightly checks passed and 1 fix with nothing to do');
