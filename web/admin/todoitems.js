@@ -10,6 +10,7 @@ import { SOCIETY_NAME } from './config.js';
 import { readProof, compare, slipNote } from './proofread.js';
 import { robotPayLine, robotPayDiffs, robotReqFill, robotIdLine, robotReqDiffs, idHashFor, nameCheckLines, nameHoldView, keptText } from './robotread.js';
 import { holdsList, CLASH_TOP } from './holds.js';
+import { PAY_REASONS, payReasonText } from './payreasons.js';
 import { claimState, claimLook, msOf, TOUCH_IDLE_MIN, confirmBlock, stuckWith, amountStop } from './claim.js';
 import { nameWords } from './names.js';
 import { waitOn, newbornNoWait, WAIT_DAYS, NEWBORN_DAYS, MAX_NEW } from './waiting.js';
@@ -49,7 +50,7 @@ export async function dblUndo(i, side) {
   const got = await askUndo(p.no, r, { reason: sameMoney(other.no), pair: other.no, warn: undoWarnFor(p, other) }); if (!got) return;
   let file = null;
   if (got.file) { try { file = await fileForUpload(got.file); } catch (e) { return toast(e.message, 'err'); } }
-  run('adminUndoPayment', { no: p.no, reason: got.reason, ...(got.again ? { again: true } : { pair: other.no }), file }, 'Undoing…').then((res) => {
+  run('adminUndoPayment', { no: p.no, reason: got.reason, ...(got.again ? { again: true } : { pair: other.no, memberWhy: got.memberWhy }), file }, 'Undoing…').then((res) => {
     if (!sentToSecond(res)) toast(`${undoneWhere(p.no, res)}${res.owes && res.owes.length ? ` · ${x.bp} owes ${res.owes.join(', ')} again` : ''}`, 'ok');
     return loadTodo().then(renderTodo);
   }, (e) => toast(e.message, 'err'));
@@ -57,24 +58,62 @@ export async function dblUndo(i, side) {
 /**
  * Reject the waiting payment of a pair (2.22.3): the same rejection as Reject in Payments to check (adminDecidePayment, full
  * admins, refused while another admin holds the payment), after a question, with why (filled in "Same money as P-…", kept in
- * the activity log). The pair then leaves the list, and the other payment can be confirmed.
+ * the activity log). The pair then leaves the list, and the other payment can be confirmed. 2.55.6: and the reason the member
+ * reads (askReject), already on "Counted twice".
  */
 export async function dblReject(i, side) {
   const x = (S.todo.doubles || [])[i]; if (!x) return;
   const p = x[side], other = x[side === 'a' ? 'b' : 'a'];
   if (!p || p.status !== 'to-check') return;
-  const note = await askText(`Reject ${p.no}?`, { label: `${rejectText(p, other)} Why? (kept in the activity log)`, value: sameMoney(other.no), ok: `Reject ${p.no}`, danger: true });
-  if (!note) return;
-  run('adminDecidePayment', { no: p.no, decision: 'rejected', note }, 'Rejecting…').then(() => {
+  const got = await askReject(p.no, { text: rejectText(p, other), note: sameMoney(other.no), key: 'double' });
+  if (!got) return;
+  run('adminDecidePayment', { no: p.no, decision: 'rejected', ...got }, 'Rejecting…').then(() => {
     toast(`${p.no} rejected. ${other.no} stays ${other.status === 'confirmed' ? 'confirmed' : 'waiting for a check'}.`, 'ok');
     return loadTodo().then(renderTodo);
   }, (e) => toast(e.message, 'err'));
+}
+/**
+ * 2.55.6: the reason the member reads, chosen from the short list (payreasons.js), with the sentence under it. What the admin types
+ * is for admins only. wireWhy: shows the sentence, and returns what was chosen ('' while nothing is).
+ */
+const whyPick = (key = '') => `<label for="ask-w">Why? (the member reads this)</label><select id="ask-w"><option value="">Choose one</option>${PAY_REASONS.map(([k, label]) => `<option value="${k}"${k === key ? ' selected' : ''}>${esc(label)}</option>`).join('')}</select><p class="muted" id="ask-ws"></p>`;
+function wireWhy(d) {
+  const el = d.querySelector('#ask-w'), show = () => { d.querySelector('#ask-ws').textContent = el.value ? `The member reads: "${payReasonText(el.value)}"` : 'The member reads one short sentence, in their language.'; };
+  el.onchange = show; show();
+  return () => el.value;
+}
+/**
+ * Ask before rejecting a payment (2.55.6): the reason the member reads, and a note for the admins if they like. Resolves to
+ * { memberWhy, note } or null.
+ */
+export function askReject(no, { text = '', note = '', key = '' } = {}) {
+  return new Promise((resolve) => {
+    const old = $('ask'); if (old) old.remove();
+    const d = document.createElement('div'); d.id = 'ask';
+    d.innerHTML = `<div class="askbox" role="dialog" aria-modal="true" aria-labelledby="ask-t"><h2 id="ask-t">Reject ${esc(no)}?</h2>${text ? `<p>${esc(text)}</p>` : ''}
+      ${whyPick(key)}
+      <label for="ask-i">Note (optional, only admins see it)</label><input id="ask-i" autocomplete="off" maxlength="120" value="${esc(note)}">
+      <p class="msg err hide" id="ask-e" role="alert"></p>
+      <button type="button" class="btn bad" id="ask-ok">Reject ${esc(no)}</button><button type="button" class="btn alt" id="ask-no">Cancel</button></div>`;
+    document.body.appendChild(d);
+    const why = wireWhy(d), keyed = (e) => { if (e.key === 'Escape') { e.preventDefault(); done(null); } };
+    const done = (v) => { document.removeEventListener('keydown', keyed, true); d.remove(); resolve(v); };
+    document.addEventListener('keydown', keyed, true);
+    d.querySelector('#ask-ok').onclick = () => {
+      if (!why()) { const e = d.querySelector('#ask-e'); e.textContent = 'Choose why. The member reads it.'; e.classList.remove('hide'); return; }
+      const t = d.querySelector('#ask-i').value.trim();
+      done({ memberWhy: why(), ...(t ? { note: t } : {}) });
+    };
+    d.querySelector('#ask-no').onclick = () => done(null);
+    d.querySelector('#ask-w').focus();
+  });
 }
 /** Where the payment is after an undo (the server's where): back in Payments to check, or undone. */
 export const undoneWhere = (no, res) => (res && res.where === 'to-check' ? `${no} is back in Payments to check. A different admin confirms it.` : `${no} is undone`);
 /**
  * Ask before undoing: what changes (the dry run), why, a screenshot if there is one, and two choices: "Undo it", or "Undo and
- * check it again". Resolves to { reason, file, again } or null. pair: the other payment of a possible double, if any. warn: shown
+ * check it again". Resolves to { reason, memberWhy, file, again } or null (memberWhy only for "Undo it": the reason the member
+ * reads, 2.55.6). pair: the other payment of a possible double, if any. warn: shown
  * first, in a warning box (2.22.3: the other payment of the pair is still waiting, so rejecting that one is usually right).
  */
 export function askUndo(no, r, { reason = '', pair = '', warn = '' } = {}) {
@@ -85,17 +124,20 @@ export function askUndo(no, r, { reason = '', pair = '', warn = '' } = {}) {
     const owes = (r.owes || []).length ? `<p class="msg warn">${esc(r.bp)} will owe ${esc(r.owes.join(', '))} again: the credit from ${esc(no)} already paid it.${kept ? ' ' + esc(kept) : ''}</p>` : '';
     d.innerHTML = `<div class="askbox" role="dialog" aria-modal="true" aria-labelledby="ask-t"><h2 id="ask-t">Undo ${esc(no)}?</h2>${warn ? `<p class="msg warn">${esc(warn)}</p>` : ''}
       <p>${R(r.amount)} comes out of the money record. ${esc(r.bp)}'s credit goes down by ${R(r.took)} (to ${R(r.credit)}).</p>${owes}
-      <label for="ask-i">Why?</label><input id="ask-i" autocomplete="off" value="${esc(reason)}">
+      ${whyPick(pair ? 'double' : '')}
+      <label for="ask-i">Note for the admins (the member does not see it)</label><input id="ask-i" autocomplete="off" value="${esc(reason)}">
       <label for="ask-f">Screenshot of the bank lines (if you have one)</label><input id="ask-f" type="file" accept="image/*,application/pdf">
       <p class="muted"><b>Undo and check it again</b> sends ${esc(no)} back to Payments with the same reason, so its amount can be corrected and a different admin checks it. Its money counts again only when it is confirmed. You cannot confirm it yourself.${pair ? ` It is then not the double of ${esc(pair)}, so the pair stays on this list until you decide it.` : ''}</p>
       <p class="msg err hide" id="ask-e" role="alert"></p>
       <button type="button" class="btn bad" id="ask-ok">Undo it</button><button type="button" class="btn alt" id="ask-re">Undo and check it again</button><button type="button" class="btn alt" id="ask-no">Cancel</button></div>`;
     document.body.appendChild(d);
     const done = (v) => { d.remove(); resolve(v); };
+    const why = wireWhy(d);
     const go = (again) => () => {
-      const t = d.querySelector('#ask-i').value.trim();
-      if (t.length < 3) { const e = d.querySelector('#ask-e'); e.textContent = 'Please say why (at least 3 letters).'; e.classList.remove('hide'); return; }
-      done({ reason: t, file: d.querySelector('#ask-f').files[0] || null, again });
+      const t = d.querySelector('#ask-i').value.trim(), stop = (m) => { const e = d.querySelector('#ask-e'); e.textContent = m; e.classList.remove('hide'); };
+      if (!again && !why()) return stop('Choose why. The member reads it.');
+      if (t.length < 3) return stop('Please write a note for the admins (at least 3 letters).');
+      done({ reason: t, ...(again ? {} : { memberWhy: why() }), file: d.querySelector('#ask-f').files[0] || null, again });
     };
     d.querySelector('#ask-ok').onclick = go(false);
     d.querySelector('#ask-re').onclick = go(true);

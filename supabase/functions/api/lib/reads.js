@@ -4,6 +4,7 @@
 import { ApiError, db } from './core.js';
 import { robotFor } from './robot.js';
 import { maskAccounts } from './checks.js';
+import { isPayReason } from './payreasons.js';
 
 const SID_RE = /^[a-z0-9-]{3,40}$/;
 const ROLES = ['full', 'limited'];
@@ -119,6 +120,37 @@ function hideAdmins(p, data) {
   }
   return data;
 }
+/**
+ * 2.55.6: the fields of a payment the member's page uses, and nothing else. Left out: every note for the admins (checks, why it was
+ * undone or re-opened, fixes, earlier rounds, what Claude read or suggests, what the payer register says), who decided it, and the
+ * other payments it may be a double of, which can name another member's BP number (doubles, and the pairs in held: the page only
+ * needs to know that it is held). recordedBy holds the admin's email: only that an admin recorded it.
+ */
+const MEMBER_PAY_FIELDS = ['no', 'bp', 'items', 'amount', 'due', 'plan', 'applied', 'paidOn', 'method', 'status', 'receivedAt', 'decidedAt', 'undoneAt', 'boost', 'pot', 'paidByCredit'];
+function memberPayment(data) {
+  const out = Object.fromEntries(MEMBER_PAY_FIELDS.filter((k) => k in data).map((k) => [k, data[k]]));
+  if (data.held) out.held = true;
+  if (data.recordedBy) out.recordedBy = true;
+  // The reason an admin chose from the list (payreasons.js), only while the payment is not accepted or undone.
+  if (['rejected', 'undone'].includes(data.status) && isPayReason(data.memberWhy)) out.memberWhy = data.memberWhy;
+  return out;
+}
+/**
+ * 2.55.6: a line of the member's money paid ahead in fixed words, also for old lines: never what an admin typed, or which admin. The
+ * member page translates them (creditTxt in app.js).
+ */
+export function memberCreditLine(c) {
+  const r = String((c && c.reason) || ''), id = (re) => (r.match(re) || [])[1] || '', pay = id(/(P-\d{4,6})/);
+  const reason = /^Used for L-\d+$/.test(r) ? r
+    : /^Undone: P-\d+/.test(r) ? `Undone: ${pay}`
+      : /^L-\d+ owed again:/.test(r) ? `Owed again: ${id(/^(L-\d+)/)}`
+        : /^Help to finish L-\d+/.test(r) ? `Help to finish: ${id(/(L-\d+)/)}`
+          : /^Given back: help to finish L-\d+/.test(r) ? `Help to finish given back: ${id(/(L-\d+)/)}`
+            : /^Given back after leaving/.test(r) ? 'Given back after leaving'
+              : /^Paid /.test(r) && c.amount > 0 && pay ? `Paid ahead: ${pay}`
+                : c && c.amount < 0 ? 'Taken off by an admin' : 'Added by an admin';
+  return { amount: c && c.amount, at: c && c.at, reason };
+}
 /** What a member reads of their own records. */
 function hideForMember(p, data) {
   if (p[2] === 'calls') return Object.fromEntries(MEMBER_CALL_FIELDS.filter((k) => k in data).map((k) => [k, data[k]]));
@@ -126,10 +158,7 @@ function hideForMember(p, data) {
   // (2.27.0): the same for the rules version (rulesVersion is still sent: the member page needs it).
   // 2.29.0: nor the admins' pending or recent changes, or who approves payouts (noEmails then takes out any email left).
   if (p.length === 2) { const { owners, migrators, waitSet, rulesSet, pendingChange, recentChange, payoutApprovers, ...rest } = data; return rest; }
-  // robotUndo (2.22.0): Claude's undo suggestion, admins only. payerCheck (2.26.0): what the payer register says, admins only.
-  // robotAsk (2.39.0): which admin asked Claude to read the slip, admins only.
-  // 2.29.0: recordedBy holds the admin's email: the member page only needs to know an admin recorded it.
-  if (p[2] === 'payments') { const { robotRead, robotUndo, payerCheck, robotAsk, ...rest } = data; return { ...rest, ...(rest.recordedBy ? { recordedBy: true } : {}) }; }
+  if (p[2] === 'payments') return memberPayment(data);
   // 2.21.0: a baby moved from another member's list keeps where it came from (movedFrom) for the admins; members see the dates, never
   // the other member's BP number or entry. 2.21.1: nor who verified the day a person was asked for, or the proof.
   if (p[2] === 'members' && p.length === 4) {
@@ -147,6 +176,7 @@ function hideForMember(p, data) {
     const extra = data.extra && typeof data.extra === 'object' ? { extra: Object.fromEntries(Object.entries(data.extra).map(([id, x]) => [id, { until: x && x.until, days: x && x.days }])) } : {};
     // 2.29.0: which admin sent a sign-in link or changed the cellphone number (resets) is for the admins only.
     const { resets, ...own } = data;
+    if (Array.isArray(own.creditLog)) own.creditLog = own.creditLog.map(memberCreditLine);
     return { ...own, ...extra, ...(Array.isArray(data.family) ? { family: data.family.map(plain) } : {}), ...(Array.isArray(data.removed) ? { removed: data.removed.map(plain) } : {}) };
   }
   return data;

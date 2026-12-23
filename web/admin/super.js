@@ -129,7 +129,7 @@ export function superWire(bp, pays, again, m = null) {
     const got = await askUndo(no, r, { reason: why() }); if (!got) return;
     let file = null;
     if (got.file) { try { file = await fileForUpload(got.file); } catch (e) { return toast(e.message, 'err'); } }
-    run('adminUndoPayment', { no, reason: got.reason, file, ...(got.again ? { again: true } : {}) }, 'Undoing…')
+    run('adminUndoPayment', { no, reason: got.reason, file, ...(got.again ? { again: true } : { memberWhy: got.memberWhy }) }, 'Undoing…')
       .then((res) => { if (sentToSecond(res)) return again(); toast(`${undoneWhere(no, res)}${(res.owes || []).length ? ` · ${r.bp} owes ${res.owes.join(', ')} again` : ''}`, 'ok'); again(); }, (e) => toast(e.message, 'err'));
   };
   $('su-reopen-closed').onclick = async () => {

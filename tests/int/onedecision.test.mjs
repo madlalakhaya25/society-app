@@ -163,10 +163,12 @@ test('a member\'s own upload that looks like a double is saved, never refused, a
   const again = await upload(4, { paidOn: '2026-12-06' }); // another picture of the same money, a day later
   assert.strictEqual(again.held, true, 'saved and held');
   const mine = (await (await asMember(4)).read({ parent: `societies/${SID}/payments`, where: [['bp', '==', 'BP-0004']] })).docs.map((d) => d.data).find((x) => x.no === again.payNo);
-  assert.deepStrictEqual([mine.status, mine.held.pairs], ['to-check', [first.payNo]], 'the member\'s page can say it is being checked against the other');
+  assert.deepStrictEqual([mine.status, mine.held, mine.doubles, mine.checks], ['to-check', true, undefined, undefined], 'the member\'s page can say it is being checked against the other; 2.55.6: not which one, or the notes');
   assert.match(await errOf(A.call('adminDecidePayment', { sid: SID, no: again.payNo, decision: 'confirmed' })), /may be the same money as/);
   // Rejecting is always allowed: here the earlier one was the mistake. Rejecting it frees the later one.
-  await A.call('adminDecidePayment', { sid: SID, no: first.payNo, decision: 'rejected' });
+  await A.call('adminDecidePayment', { sid: SID, no: first.payNo, decision: 'rejected', memberWhy: 'double', note: 'Made-up note for the admins' });
+  const no1 = (await (await asMember(4)).read({ path: `societies/${SID}/payments/${first.payNo}` })).data;
+  assert.deepStrictEqual([no1.status, no1.memberWhy], ['rejected', 'double']); assert.ok(!JSON.stringify(no1).includes('Made-up note'));
   await A.call('adminDecidePayment', { sid: SID, no: again.payNo, decision: 'confirmed' });
   assert.strictEqual((await doc(`payments/${again.payNo}`)).status, 'confirmed');
 });
