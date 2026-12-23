@@ -166,11 +166,11 @@ function renderMoney(res, parsed, fig) {
   const recorded = (row, r) => { row.innerHTML = `<p class="msg ok">Recorded as ${esc(r.payNo)}. A different admin confirms it in To do.</p>`; };
   $('mc-out').querySelectorAll('[data-mcrec]').forEach((b) => { b.onclick = () => {
     const x = item(b.dataset.mcrec); if (!x) return;
-    const box = document.createElement('div'), send = lineFor(x, parsed);
+    const box = document.createElement('div'), send = lineFor(x, parsed), save = withSecond('adminRecordFromStatement');
     b.closest('.mcact').replaceWith(box);
     // A preview first: what they owe and where this amount goes. Saving files it for a different admin to confirm.
     recordForm(box, { bp: x.bp, fixed: { amount: x.amount, date: x.date }, saveLabel: `Save for ${x.bp}`, done: (r) => { x.done = r.payNo; },
-      save: (d) => run('adminRecordFromStatement', { ...send, items: d.items, allowDup: d.allowDup === true }, 'Saving…') }, recDeps);
+      save: (d) => save({ ...send, items: d.items, allowDup: d.allowDup === true }) }, recDeps);
   }; });
   if ($('mc-recall')) $('mc-recall').onclick = async () => {
     const todo = g.A.filter((x) => x.bp && !x.done);
@@ -195,6 +195,25 @@ function renderMoney(res, parsed, fig) {
   }; });
 }
 
+/**
+ * Saves money from a bank line. When the same date and amount is already here, the server says what it found and stops: the admin
+ * says why it is a second bank line, or cancels. Asked once for each form (the answer is sent again after "Save it anyway?").
+ */
+function withSecond(call) {
+  let secondWhy = '';
+  return async (data) => {
+    const send = () => run(call, { ...data, ...(secondWhy ? { secondWhy } : {}) }, 'Saving…');
+    try { return await send(); } catch (e) {
+      if (!/^Same date and amount/.test(e.message) || secondWhy) throw e;
+      const why = await askText('Is this a second bank line?', { label: e.message, ok: 'It is a second line' });
+      if (!why) throw new Error('Nothing was saved.');
+      if (why.trim().length < 10) throw new Error('Say why in at least 10 letters. Nothing was saved.');
+      secondWhy = why.trim();
+      return send();
+    }
+  };
+}
+
 /* ---------- money in the bank not linked to a member (was "Bank deposits" in More) ---------- */
 const DEP_SHOWN = 5;
 /** The bank lines we could not tie to a member. Linking one files a payment to check, and a different admin confirms it. */
@@ -204,6 +223,7 @@ async function depositsBox(all = false) {
   const box = $('dep'); if (!box) return;
   if (!r) { box.innerHTML = '<h2 class="sec">Money in the bank not linked to a member</h2><p class="msg err">Could not load. Please try again.</p><button class="btn alt" type="button" id="dp-again">Try again</button>'; $('dp-again').onclick = () => depositsBox(all); return; }
   const card = (d) => `<div class="card dep"><p><b>${esc(R(d.amount))}</b> · ${esc(fmtDate(d.date))}<br><span class="muted">${esc(d.desc)}</span></p>
+    ${d.was ? `<p class="muted">It was recorded as ${esc(d.was)}, which was rejected or undone. Link it to the right member.</p>` : ''}
     ${d.hint ? `<p class="muted">Could be: ${esc(d.hint)}</p>` : ''}
     <div class="dupact"><button class="btn" type="button" data-link="${esc(d.id)}">Link to member</button>
     <button class="btn alt" type="button" data-aside="${esc(d.id)}">Not a member payment</button></div></div>`;
@@ -219,14 +239,14 @@ async function depositsBox(all = false) {
   if ($('dp-all')) $('dp-all').onclick = () => depositsBox(true);
   box.querySelectorAll('[data-link]').forEach((b) => { b.onclick = () => {
     const id = b.dataset.link, d = r.open.find((x) => x.id === id); if (!d) return;
-    const f = document.createElement('div'); b.replaceWith(f);
+    const f = document.createElement('div'), save = withSecond('adminDepositAssign'); b.replaceWith(f);
     recordForm(f, { askBp: true, fixed: { amount: d.amount, date: d.date }, saveLabel: 'Link to this member',
-      save: (x) => run('adminDepositAssign', { id, bp: x.bp, items: x.items }, 'Saving…'), done: () => setTimeout(again, 1500) }, recDeps);
+      save: (x) => save({ id, bp: x.bp, items: x.items, allowDup: x.allowDup === true }), done: () => setTimeout(again, 1500) }, recDeps);
     f.querySelector('input').focus();
   }; });
   box.querySelectorAll('[data-aside]').forEach((b) => { b.onclick = async () => {
     const reason = await askText('Set this deposit aside', { label: 'Why? (kept in the activity log)', ok: 'Set aside' }); if (!reason) return;
     run('adminDepositAssign', { id: b.dataset.aside, ignore: true, reason }, 'Saving…').then(() => { toast('Set aside'); again(); }, (e) => toast(e.message, 'err'));
   }; });
-  $('dp-go').onclick = () => run('adminDepositAdd', { date: $('dp-d').value, amount: Number($('dp-a').value), desc: $('dp-t').value }, 'Saving…').then(() => { toast('Added'); again(); }, (e) => toast(e.message, 'err'));
+  $('dp-go').onclick = () => withSecond('adminDepositAdd')({ date: $('dp-d').value, amount: Number($('dp-a').value), desc: $('dp-t').value }).then(() => { toast('Added'); again(); }, (e) => toast(e.message, 'err'));
 }

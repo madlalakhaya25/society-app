@@ -187,10 +187,18 @@ export const adminReopenPayment = onCall(async (req) => {
   const { admin } = await asAdmin(req, sid, { full: true });
   const n = payNo(no), why = reasonOf(reason);
   const ref = db().doc(`societies/${sid}/payments/${n}`);
+  // Its bank line was used again for another payment after this one was rejected or undone (deposits.before): never two payments.
+  const moved = (await ledger.allData(db().collection(`societies/${sid}/deposits`), 'id', 'bank deposits')).filter((d) => d.status === 'assigned' && (d.before || []).includes(n) && d.payNo !== n);
   return db().runTransaction(async (tx) => {
     const p = (await tx.get(ref)).data();
     if (!p) fail('Payment not found.');
     if (p.status === 'confirmed') fail(`${n} is confirmed. Use "Undo" to take it back.`);
+    for (const d of moved) {
+      const o = (await tx.get(db().doc(`societies/${sid}/payments/${d.payNo}`))).data();
+      if (o && !['rejected', 'undone'].includes(o.status)) fail(`The bank line of ${n} is on ${d.payNo} now (${o.bp}). One bank line is never two payments: reject or undo ${d.payNo} first.`);
+    }
+    // Free again: it goes back to this payment, so it is not on the list of money not linked to a member.
+    for (const d of moved) tx.update(db().doc(`societies/${sid}/deposits/${d.id}`), { payNo: n, bp: p.bp, before: [...new Set(d.before.concat(d.payNo))].filter((x) => x !== n) });
     if (p.status === 'undone') {
       const r = rules.reopenUndone(p, admin, why, new Date());
       if (r.error) fail(r.error);

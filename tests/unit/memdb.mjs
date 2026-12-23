@@ -26,7 +26,7 @@ export function memDb(docs) {
     };
   };
   let auto = 0;
-  const ref = (path) => ({ path, get: async () => snap(path), set: async (d, o) => write(path, d, o && o.merge), update: async (d) => update(path, d), create: async (d) => create(path, d), delete: async () => { delete docs[path]; } });
+  const ref = (path) => ({ path, id: path.split('/').pop(), get: async () => snap(path), set: async (d, o) => write(path, d, o && o.merge), update: async (d) => update(path, d), create: async (d) => create(path, d), delete: async () => { delete docs[path]; } });
   return {
     doc: ref,
     // As the real store (store.js): collection(path).doc(id) is that document; with no id, a new one.

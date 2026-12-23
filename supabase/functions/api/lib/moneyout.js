@@ -212,6 +212,13 @@ export function otherFor(day, amount, others) {
   return (others || []).find((o) => o && o.status === 'confirmed' && o.dir === 'out' && Math.abs(c2(o.amount) - c2(amount)) < 0.005 && o.day && Math.abs(daysApart(o.day, day)) <= NEAR_DAYS) || null;
 }
 
+/**
+ * Credit given back to members who left (ledger entries of kind refund), as otherFor reads other money, so its bank line is known and
+ * is never booked again as a cost. refund: the member. One refund is one bank payment, so it is never made of several lines (inLedger).
+ */
+export const refundsOf = (entries) => (entries || []).filter((e) => e && e.kind === 'refund' && e.dir === 'out')
+  .map((e) => ({ no: e.id, status: 'confirmed', dir: 'out', amount: c2(e.amount), day: e.day || '', refund: e.bp || e.ref || 'a member' }));
+
 /** 2.42.1: the most bank lines one other money entry is made of, the most lines looked at for one entry, and the most steps. */
 export const GROUP_MAX = 8;
 export const GROUP_POOL = 24;
@@ -264,7 +271,7 @@ export function inLedger(lines, { others = [], payouts = [] } = {}) {
   }
   const groups = [], byKey = new Map();
   const cmp = (x, y) => (x < y ? -1 : x > y ? 1 : 0);
-  const entries = (others || []).filter((o) => o && o.no && o.status === 'confirmed' && o.dir === 'out' && DAY.test(String(o.day || '')) && cents(o.amount) > 0 && !used.has(o.no))
+  const entries = (others || []).filter((o) => o && o.no && !o.refund && o.status === 'confirmed' && o.dir === 'out' && DAY.test(String(o.day || '')) && cents(o.amount) > 0 && !used.has(o.no))
     .sort((a, b) => cmp(a.day, b.day) || cmp(a.no, b.no));
   for (const o of entries) {
     const far = (l) => Math.abs(daysApart(o.day, l.d));
@@ -352,6 +359,7 @@ export function rowCheck(r, { lines = new Map(), requests = new Map(), others = 
   if (r.kind === 'cost') {
     if (Math.abs(out - c2(r.amount)) > 0.005) return hand(`bank line ${shortKey(line.key)} (${line.d}) is ${R(out)} out, not ${R(r.amount)}`);
     const o = otherFor(line.d, out, others);
+    if (o && o.refund) return hand(`${R(o.amount)} credit given back to ${o.refund} on ${o.day} is in the ledger already: it may be this money. Check by hand`);
     if (o) return hand(`${o.no} is ${R(o.amount)} money out on ${o.day} already: it may be this money. Check by hand`);
     const p = payoutFor(line, payouts);
     if (p) return hand(`${p.words} was ${R(p.amount + p.fee)} sent on ${p.day}: it may be this money. Check by hand`);

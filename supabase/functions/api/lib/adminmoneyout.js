@@ -29,6 +29,12 @@ const rowRef = (sid, id) => db().doc(`${S(sid)}/outBookings/${id}`);
 const R = (n) => `R${ledger.cents(n)}`;
 const ROW_ID = /^(cost|chg-20\d\d-\d\d|fee-C-\d{4,6}(-p\d)?)-[0-9a-f]{8}$/;
 
+/** Other money, and credit given back to members who left (moneyout.refundsOf): the money out already in the ledger. */
+async function otherOut(sid) {
+  const [others, refunds] = await Promise.all([ledger.allData(col(sid, 'others'), 'no', 'other money'), ledger.allData(col(sid, 'ledger').where('kind', '==', 'refund'), 'id', 'refunds')]);
+  return others.concat(mo.refundsOf(refunds));
+}
+
 /** The saved statements (from, to): a line must be inside one of them. */
 async function statements(sid) {
   return (((await db().doc(`${S(sid)}/stats/statements`).get()).data() || {}).list || []).filter((s) => s && s.from && s.to);
@@ -83,7 +89,7 @@ export const adminBookOutSuggest = onCall(async (req) => {
   const ledgerNow = async () => {
     if (!seen) {
       const [lines, others, requests] = await Promise.all([ledger.allData(col(sid, 'bankOut'), 'key', 'money-out bank lines'),
-        ledger.allData(col(sid, 'others'), 'no', 'other money'), ledger.allData(col(sid, 'requests'), 'no', 'requests')]);
+        otherOut(sid), ledger.allData(col(sid, 'requests'), 'no', 'requests')]);
       seen = { lines: new Map(lines.map((l) => [l.key, l])), known: mo.inLedger(lines, { others, payouts: mo.payoutsOf(requests) }) };
     }
     return seen;
@@ -137,7 +143,7 @@ async function readFacts(sid, { before = 0 } = {}) {
     ledger.allData(col(sid, 'outBookings').where('status', '==', 'open'), 'id', 'money out bookings'),
     ledger.allData(col(sid, 'bankOut'), 'key', 'money-out bank lines'),
     ledger.allData(col(sid, 'requests'), 'no', 'requests'),
-    ledger.allData(col(sid, 'others'), 'no', 'other money'),
+    otherOut(sid),
   ]);
   const open = rows.filter((r) => r && r.id && (!before || (rules.whenMs(r.at) || 0) <= before));
   const ids = [...new Set(open.map(mo.entryId))];
@@ -255,7 +261,7 @@ async function makeOne(sid, admin, r, at) {
   const reqRef = r.kind === 'payoutFee' ? db().doc(`${S(sid)}/requests/${r.request}`) : null;
   // A cost is checked against other money and every payment to a family (paid, or approved and waiting), read just before.
   // 2.42.1: every booking is checked against the lines already in the ledger as other money (inLedger), from every saved line.
-  const [others, allReqs, allLines] = await Promise.all([ledger.allData(col(sid, 'others'), 'no', 'other money'), ledger.allData(col(sid, 'requests'), 'no', 'requests'),
+  const [others, allReqs, allLines] = await Promise.all([otherOut(sid), ledger.allData(col(sid, 'requests'), 'no', 'requests'),
     ledger.allData(col(sid, 'bankOut'), 'key', 'money-out bank lines')]);
   const known = mo.inLedger(allLines, { others, payouts: mo.payoutsOf(allReqs) });
   return db().runTransaction(async (tx) => {

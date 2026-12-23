@@ -31,14 +31,14 @@ const dblRow = (x) => ({ no: x.no, bp: x.bp, amount: Number(x.amount), paidOn: x
 export const adminDoubles = onCall(async (req) => {
   const { sid } = req.data || {};
   await asAdmin(req, sid, { full: true });
-  const { open, done, pays } = await openDoubles(sid);
+  const { open, done, pays, kept } = await openDoubles(sid);
   // 2.22.0: Claude's suggestions to undo a confirmed copy, for To do > Undo the robot's copies (full admins only, as this call).
-  return { open, done, copies: copyRows(pays), days: rules.DOUBLE_DAYS, secondDays: rules.SECOND_DAYS };
+  return { open, done, copies: copyRows(pays, kept), days: rules.DOUBLE_DAYS, secondDays: rules.SECOND_DAYS };
 });
 
 /**
  * The open pairs (with Claude's note, if any) and the last 60 decided ones, worked out from all payments. Also used by the
- * robot's queue (adminrobot.js). pays: every payment, for callers that need more facts about them.
+ * robot's queue (adminrobot.js). pays: every payment, for callers that need more facts about them; kept: the pairs decided "Both are real".
  */
 export async function openDoubles(sid) {
   const pays = await ledger.allData(db().collection(`societies/${sid}/payments`), 'no', 'payments'); // all of them, page by page (2.30.0)
@@ -78,7 +78,7 @@ export async function openDoubles(sid) {
   open.sort((x, y) => (y.stops.length ? 1 : 0) - (x.stops.length ? 1 : 0) || last(y) - last(x)); // the ones stopping a confirm first
   const done = checks.sort((x, y) => rules.toMs(y.at) - rules.toMs(x.at)).slice(0, 60)
     .map((c) => ({ key: c.key, bp: c.bp, member: c.member || '', pair: c.pair || [], decision: c.decision, undone: c.undone || '', reason: c.reason || '', line: c.line || '', by: c.by || '', at: rules.toMs(c.at) || null, proof: c.proof || '', ...(c.robotNote ? { robotNote: noteOut(c.robotNote) } : {}) }));
-  return { open, done, pays };
+  return { open, done, pays, kept: new Set(checks.filter((c) => c.decision === 'both-real').map((c) => c.key)) };
 }
 /** Claude's note as the page shows it. */
 const noteOut = (n) => ({ text: String(n.text || ''), verdict: n.verdict || 'unsure', at: rules.toMs(n.at) || null });
@@ -354,7 +354,7 @@ export async function undoCopies(sid, admin, society, list) {
       const oRef = db().doc(`societies/${sid}/payments/${s.copyOf}`);
       const check = async (tx, p) => {
         const s2 = p && p.robotUndo && !p.robotUndo.dismissed ? p.robotUndo : null;
-        const b = copyBlock(p, (await tx.get(oRef)).data(), s2);
+        const b = copyBlock(p, (await tx.get(oRef)).data(), s2, keptPair(await tx.get(pairRef(sid, no, s.copyOf))));
         if (b) fail(b);
       };
       const r = await undoPayment(sid, admin, society, { no, reason: s.reason, pair: s.copyOf }, { check, calls });
@@ -368,6 +368,10 @@ export async function undoCopies(sid, admin, society, list) {
   return { ok: true, results, done, failed };
 }
 
+/** The record of what was decided about two payments, and whether it says both are real (then neither is ever undone as a copy). */
+export const pairRef = (sid, a, b) => db().doc(`societies/${sid}/doubleChecks/${pairKey(a, b)}`);
+export const keptPair = (snap) => !!snap.exists && snap.data().decision === 'both-real';
+
 /** The open suggestion on a payment, checked (copyBlock) with the payment it copies; fails with why it cannot be undone. */
 async function openCopy(sid, no) {
   const p = (await db().doc(`societies/${sid}/payments/${no}`).get()).data();
@@ -375,7 +379,7 @@ async function openCopy(sid, no) {
   const s = p.robotUndo;
   if (!s || !s.copyOf) fail(`${no} has no suggestion to undo it.`);
   if (s.dismissed) fail(`${s.dismissed.by || 'An admin'} dismissed the suggestion on ${no}.`);
-  const b = copyBlock(p, (await db().doc(`societies/${sid}/payments/${s.copyOf}`).get()).data(), s);
+  const b = copyBlock(p, (await db().doc(`societies/${sid}/payments/${s.copyOf}`).get()).data(), s, keptPair(await pairRef(sid, no, s.copyOf).get()));
   if (b) fail(b);
   return { ...s, bp: p.bp };
 }
