@@ -764,4 +764,7 @@ export default {
   "You are saving {n} people. After this you cannot add anyone else yourself. Only an admin can.": "Ugcina abantu abangu-{n}. Ngemva kwalokhu ngeke usakwazi ukuzengezela omunye umuntu. Umphathi kuphela ongakwenza.",
   "Tap again to save my family list": "Thinta futhi ukuze ugcine uhlu lomndeni wami",
   "Family lists are now closed, so members can no longer add or change people. Please speak to an admin and they will do it for you.": "Izinhlu zemindeni manje zivaliwe, ngakho amalungu awasakwazi ukwengeza noma ukushintsha abantu. Sicela ukhulume nomphathi, uzokwenzela.",
+  // 2.55.6: Check a request with its number, while it waits its turn and while members are paying
+  "Approved. Members pay one contribution at a time, so this one waits its turn. An admin will phone you when the money is sent.": "Kuvunyiwe. Amalungu akhokha umnikelo owodwa ngesikhathi, ngakho lesi sicelo silinde ithuba laso. Umphathi uzokushayela uma imali isithunyelwe.",
+  "Approved. Members are paying now. An admin will phone you when the money is sent.": "Kuvunyiwe. Amalungu ayakhokha manje. Umphathi uzokushayela uma imali isithunyelwe.",
 };

@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // 2.29.0: one support request opens one contribution, ever. Two full admins giving the final approval at the same moment open one
-// contribution between them; a request set back to Pending by a full admin and approved again keeps the contribution it had; a
-// limited admin cannot set a request back. Made-up data only.
+// contribution between them; a request set back to Pending (before 2.55.6) and approved again keeps the contribution it had; a
+// limited admin cannot set a request back, and since 2.55.6 no one admin can once its contribution was opened. Made-up data only.
 import test from 'node:test';
 import assert from 'node:assert';
 import { client, seed, readDoc, codeHash, newSid, adminToken, errOf, PDF } from './helpers.mjs';
@@ -48,9 +48,10 @@ test('two full admins give the final approval at the same moment: one contributi
   assert.ok(r.idPep && !r.idHash, 'the ID number is kept only with the server secret');
 });
 
-test('approved, set back to Pending (full admins only), approved again: the same contribution, never a second one', async () => {
+test('approved with a contribution: one admin cannot set it back or reject it (2.55.6); set back before that and approved again: the same contribution, never a second one', async () => {
   assert.match(await errOf(L.call('adminUpdateRequest', { sid: SID, no, status: 'pending' })), /Only full admins/, 'a limited admin cannot set it back');
-  await A.call('adminUpdateRequest', { sid: SID, no, status: 'pending', note: 'Family asked to check the certificate again' });
+  for (const status of ['pending', 'disputed', 'rejected']) assert.match(await errOf(A.call('adminUpdateRequest', { sid: SID, no, status, reason: 'Touched by mistake' })), /stays approved: members are paying its contribution/);
+  await seed({ [`societies/${SID}/requests/${no}`]: { status: 'pending' } }, true);
   assert.strictEqual((await readDoc(`societies/${SID}/requests/${no}`)).status, 'pending');
   assert.match(await errOf(L.call('adminUpdateRequest', { sid: SID, no, status: 'approved' })), /Only full admins/);
   const again = await B.call('adminUpdateRequest', { sid: SID, no, status: 'approved' });
@@ -87,4 +88,13 @@ test('2.50.0: two more deaths approved at the same moment wait in line and open 
   // Set back while it waits: it leaves the line.
   await A.call('adminUpdateRequest', { sid: SID, no: line[1].no, status: 'pending' });
   assert.deepStrictEqual((await A.call('adminLine', { sid: SID })).line, []);
+  // 2.55.6: rejected with a reason: the person is free, "Phone the family" opens, and the death can be reported again.
+  const back = line[1].no, personId = back === x ? 'p2' : 'p3';
+  assert.match(await errOf(A.call('adminUpdateRequest', { sid: SID, no: back, status: 'rejected' })), /Write why it is not approved/);
+  await A.call('adminUpdateRequest', { sid: SID, no: back, status: 'rejected', reason: 'Wrong person chosen' });
+  const gone = await readDoc(`societies/${SID}/requests/${back}`);
+  assert.deepStrictEqual([gone.status, gone.rejectedBy, gone.rejectedReason, gone.phoneOpen], ['rejected', 'Admin A', 'Wrong person chosen', true]);
+  const report = () => B.call('adminReportDeath', { sid: SID, bp: 'BP-0002', personId, dateOfDeath: '2026-12-10', claimant: 'Two Oncetest', consent: true, file: { type: 'application/pdf', data: PDF } });
+  const two = await Promise.allSettled([report(), report()]);
+  assert.deepStrictEqual(two.map((r) => r.status).sort(), ['fulfilled', 'rejected'], 'two reports at the same moment: one succeeds');
 });

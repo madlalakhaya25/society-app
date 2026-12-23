@@ -1222,14 +1222,22 @@ function renderReport() {
   REP_BLOCKED = fee || closed; REP_OPEN = false;
   repFormShown(!ME.mainRequestNo && !(ME.family || []).some((p) => p.requestNo));
   $('bank-fold').open = false;
-  const people = [{ id: 'main', name: `${ME.name} ${ME.surname}`, role: 'Main member', requestNo: ME.mainRequestNo }].concat((ME.family || []).filter((p) => !p.deceasedAt || p.requestNo));
-  const role = (p) => (p.role === 'next-of-kin' ? 'Next of kin' : p.role === 'Main member' ? 'Main member' : 'Dependant') + (p.relationship ? ' · ' + p.relationship : '');
-  $('rep-people').innerHTML = people.map((p) => `<label class="choice"><input type="radio" name="rep-person" value="${esc(p.id)}" data-name="${esc(p.name)}"${p.requestNo ? ' disabled' : ''}><span><em class="who"><b>${esc(p.name)}</b><small>${esc(p.requestNo ? t('Request {no}', { no: p.requestNo }) : role(p))}</small>${!p.requestNo && waitDay(p) ? `<small>${esc(t('Supported from {date}', { date: shortDay(waitDay(p)) }))}</small>` : ''}</em></span></label>`).join('');
+  repPeople();
   $('rep-dod').max = today();
   if (!$('rep-cell').value) $('rep-cell').value = ME.cell || '';
   if (!$('rep-name').value) $('rep-name').value = `${ME.name} ${ME.surname}`;
   repGo(1);
   paintMyRequests();
+}
+/**
+ * Who passed away: everyone on the list, except those with a request already. 2.55.6: a number that points at a request that was
+ * not approved counts as free, as on the server (member.js heldByRequest); free: those numbers, once the requests are loaded.
+ */
+function repPeople(free = []) {
+  const people = [{ id: 'main', name: `${ME.name} ${ME.surname}`, role: 'Main member', requestNo: ME.mainRequestNo }].concat((ME.family || []).filter((p) => !p.deceasedAt || p.requestNo))
+    .map((p) => (free.includes(p.requestNo) ? { ...p, requestNo: '' } : p));
+  const role = (p) => (p.role === 'next-of-kin' ? 'Next of kin' : p.role === 'Main member' ? 'Main member' : 'Dependant') + (p.relationship ? ' · ' + p.relationship : '');
+  $('rep-people').innerHTML = people.map((p) => `<label class="choice"><input type="radio" name="rep-person" value="${esc(p.id)}" data-name="${esc(p.name)}"${p.requestNo ? ' disabled' : ''}><span><em class="who"><b>${esc(p.name)}</b><small>${esc(p.requestNo ? t('Request {no}', { no: p.requestNo }) : role(p))}</small>${!p.requestNo && waitDay(p) ? `<small>${esc(t('Supported from {date}', { date: shortDay(waitDay(p)) }))}</small>` : ''}</em></span></label>`).join('');
 }
 /**
  * Report a death > Your requests (2.11.0): how each of this member's own requests is going, without typing a number. The server
@@ -1247,6 +1255,11 @@ async function paintMyRequests() {
   let list = [];
   try { list = await myRequests(true); } catch { list = []; } // no signal: the form still works
   if (seq !== REQ_SEQ) return; // the screen was opened again meanwhile
+  const free = list.filter((x) => x.status === 'rejected').map((x) => x.no), who = repWho();
+  if (free.some((no) => no === ME.mainRequestNo || (ME.family || []).some((p) => p.requestNo === no))) {
+    repPeople(free);
+    const again = who && [...document.querySelectorAll('input[name="rep-person"]')].find((r) => r.value === who.value); if (again) again.checked = true;
+  }
   box.classList.toggle('hide', !list.length); $('rep-newh').classList.toggle('hide', !list.length);
   repFormShown(REP_OPEN || !list.length);
   box.innerHTML = list.length ? `<h2 class="sech">${esc(t('Your requests'))}</h2>` + list.map(requestCard).join('') : '';

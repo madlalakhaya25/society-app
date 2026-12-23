@@ -164,7 +164,7 @@ export const adminMember = onCall(async (req) => {
     // it (admincells.js, To do > Cellphone changes). The name is saved as before.
     const m0 = (await db().doc(`societies/${sid}/members/${B}`).get()).data() || {};
     const cellAsk = c !== codes.normCell(m0.cell) ? await askCellChange(sid, admin, m0, { who: 'main', to: c }) : null;
-    const locked = nameLocked({ deceasedAt: m0.mainDeceasedAt, requestNo: m0.mainRequestNo, nameRejectedNo: m0.mainNameRejectedNo });
+    const locked = nameLocked({ deceasedAt: m0.mainDeceasedAt, requestNo: m0.mainRequestNo, nameRejectedNo: m0.mainNameRejectedNo, rejectedNo: m0.mainRejectedNo });
     if (locked && (n !== m0.name || s !== m0.surname)) {
       const r = await protectedFix(sid, B, admin, { personId: 'main', from: `${m0.name} ${m0.surname}`, name: n, surname: s, why: locked });
       return cellAsk ? { ...r, second: true, note: `${r.note || ''} ${cellAsk.note}`.trim(), cellChange: cellAsk.no } : r;

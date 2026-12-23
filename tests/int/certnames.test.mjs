@@ -64,7 +64,7 @@ test('a sure read of names that do not match only holds the request: never rejec
   assert.strictEqual(x.nameHold.why, 'Name does not match. List: Florence Simelane. Certificate: SIMELANE, ZILOILE FLORRA. The surname matches; no first name matches.');
   assert.strictEqual((await family('f1')).requestNo, first, 'nothing changes for the person while it is held');
   assert.ok((await logged('Support request on a name hold')).some((d) => d.admin === 'System (name check)' && d.details.startsWith(`${first} BP-0001: Name does not match`)));
-  // In To do, "Phone the family" (all admins).
+  // In To do, "Phone the family" (full admins since 2.55.6; the server still lets a limited admin read the request, without the number).
   assert.ok((await L.read({ parent: `societies/${SID}/requests`, where: [['phoneOpen', '==', true]] })).docs.some((d) => d.data.no === first));
   // The member: "We are checking the names", in Your requests and with "Check a request with its number".
   assert.deepStrictEqual([(await mine(first)).status, (await mine(first)).why], ['pending', 'name-hold']);
@@ -109,10 +109,11 @@ test('rejecting for the names needs two different full admins; the member is tol
   const sent = await doc(`requests/${first}`);
   assert.deepStrictEqual([sent.status, sent.phoneOpen, sent.phoneFamily.kind, sent.phoneFamily.calls.slice(-1)[0].by, sent.phoneFamily.calls.slice(-1)[0].answer], ['rejected', true, 'rejected', 'Admin B', 'whatsapp']);
   assert.ok((await logged('WhatsApp to the family')).some((d) => d.admin === 'Admin B' && d.details === `${first} BP-0001 (names did not match): Sent a WhatsApp message`));
-  // "Phone the family" stays until an admin (a limited one too) ticks it done.
-  await L.call('adminNameHold', hold(SID, first, 'phoned'));
+  // "Phone the family" stays until a full admin ticks it done (2.55.6: a limited admin has no number to phone).
+  assert.match(await errOf(L.call('adminNameHold', hold(SID, first, 'phoned'))), /Only full admins/);
+  await Y.call('adminNameHold', hold(SID, first, 'phoned'));
   const done = await doc(`requests/${first}`);
-  assert.deepStrictEqual([done.phoneOpen, done.phoneFamily.done.by], [false, 'Admin L']);
+  assert.deepStrictEqual([done.phoneOpen, done.phoneFamily.done.by], [false, 'Admin Y']);
   assert.match(await errOf(B.call('adminNameHold', hold(SID, first, 'phoned'))), /not waiting for a phone call/);
   // The member reports Florence again; the old request stays on record.
   const again = await report('f1');

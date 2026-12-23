@@ -22,12 +22,17 @@ export function certNamesOf(x) {
 /**
  * The message for the reporter of request x (claimant, person, no, status, nameHold or certNamesRead/certSurnameRead).
  *   admin: the admin's name (only the first name is used)   soc: the society's name
- * A request not accepted for the names (status 'rejected') gets the "could not accept" message; anything else on the list
+ * A request not accepted for the names (status 'rejected') gets the "could not accept" message; one not approved for another reason
+ * asks to talk (never the reason: it is for the admins); anything else on the list
  * (a name hold) gets "we need to check the names".
  */
 export function familyWaMsg(x, admin, soc = 'Busizwe Phuthuma') {
   const who = firstName(x.claimant), me = firstName(admin), person = tidy(x.person) || 'your loved one', cert = certNamesOf(x), no = tidy(x.no);
   const hello = `Good day${who ? ' ' + who : ''}. This is ${me || 'an admin'} from ${soc}. We are very sorry for the loss of ${person}.`;
+  // 2.55.6: not approved for another reason: the admin's own words stay with the admins; the reason is explained when they talk.
+  if (x.status === 'rejected' && x.rejectedFor !== 'name-mismatch' && x.rejectedReason) {
+    return `${hello} We checked request ${no}, and we could not approve it as it is. I would like to explain why. May I phone you? You can also reply here.`;
+  }
   if (x.status === 'rejected') {
     return `${hello} We checked request ${no} carefully. The names on the death certificate${cert ? ` (${cert})` : ''} are not the same as on the family list (${person}). `
       + 'Our members agreed that the surname and at least one first name must match, so we could not accept this request. '
