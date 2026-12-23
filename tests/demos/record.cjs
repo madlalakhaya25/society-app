@@ -566,7 +566,7 @@ const ADMIN = {
     await d.scroll('[data-fmcheck]'); await d.say('A super admin taps Check. Nothing is saved yet.', 2400); await d.tap('[data-fmcheck]');
     await d.see('.fmres'); await d.say('Compare each row with the slip and the bank statement.', 2600);
     await d.scroll('[data-fmdrop]'); await d.say('Not sure about a row? Tap Drop, and say why.', 2400);
-    await d.type('#fmw-bankLines', 'Checked on the statement'); await d.scroll('#fms-bankLines'); await d.say('Say why, then send it for approval.', 2200);
+    await d.pick('#fmw-bankLines-w', 'Checked on the bank statement'); await d.scroll('#fms-bankLines'); await d.say('Say why, then send it for approval.', 2200);
     await d.twice('#fms-bankLines'); await d.wait(600);
     await d.as('owner@example.com'); await d.say('Now a different full admin opens To do, Needs your approval.', 2800); await d.tap('#app [data-tab="second"]');
     await d.see('#todolist .card'); await d.say('Check it against the records. Then tap Approve twice.', 2800);
@@ -578,7 +578,7 @@ const ADMIN = {
     await d.tap('#botnav [data-nav="find"]'); await d.type('#fq', '103'); await d.wait(900); await d.say('Find the member, and open their page.', 2200); await d.tap('#app [data-bp="BP-0103"], #app button:has-text("BP-0103")'); await d.wait(900);
     await d.tap('#m-more details:has(#xt-go) > summary'); await d.see('#m-more details:has(#xt-go)'); await d.say('Go down their page, and open Extra time.', 2400);
     await d.scroll('#xt-d'); await d.pg.selectOption('#xt-d', '2'); await d.say('Choose the contribution, and how many extra days. The most is 3.', 3000);
-    await d.type('#xt-r', 'Gets paid on Friday'); await d.scroll('#xt-go'); await d.say('Say why, then tap Give extra time. One full admin is enough.', 3000);
+    await d.pick('#xt-r-w', 'Gets paid after the due date'); await d.scroll('#xt-go'); await d.say('Say why, then tap Give extra time. One full admin is enough.', 3000);
     await d.tap('#xt-go'); await d.low(true); await d.say('It is saved at once. They are not put on hold for this contribution before the new time.', 3800); await d.low(false);
     await d.say('After the new time, the normal hold applies.', 2200);
     await d.end('Only once for each contribution, and not when they are already on hold. You decide each case.');
@@ -587,7 +587,7 @@ const ADMIN = {
     await d.say('Was real money undone as a double? A super admin can ask to restore it.', 3000);
     await d.tap('#botnav [data-nav="find"]'); await d.type('#fq', '103'); await d.wait(900); await d.say('Find the member, and open their page.', 2200); await d.tap('#app [data-bp="BP-0103"], #app button:has-text("BP-0103")'); await d.wait(900);
     await d.tap('#su-fold > summary'); await d.see('#su-fold'); await d.say('At the end of the page, open Super admin.', 2400);
-    await d.see('label[for="su-p"]'); await d.pg.selectOption('#su-p', 'P-0461'); await d.type('#su-r', 'Bank shows R75 twice'); await d.say('Choose the undone payment, and say why.', 2400);
+    await d.see('label[for="su-p"]'); await d.pg.selectOption('#su-p', 'P-0461'); await d.pick('#su-r-w', 'other'); await d.type('#su-r', 'Bank shows R75 twice'); await d.say('Choose the undone payment, and say why.', 2400);
     await d.scroll('#su-restore'); await d.say('The bank line or the slip must show both amounts.', 2600);
     await d.tap('#su-restore'); await d.pg.waitForSelector('#ask-ok'); await d.say('Check what it pays. Then tap Send for approval.', 2600);
     await d.tap('#ask-ok'); await d.wait(700);
