@@ -1250,18 +1250,39 @@ function holdStart(member, call, now = Date.now(), society = {}) {
 }
 
 /**
- * 2.27.2: members kept owing a contribution that was closed while they were inside extra time (admindoubles adminCloseCall keeps
- * arrears[callId].extraUntil and no hold). Once that time is over and it is still not paid, the normal hold applies, as it would
- * have for the open contribution (holdsDue). Returns { bp: callId } for active members not on hold now.
+ * The contribution kept owing from a closed one (member.arrears) that puts this member on hold now, or '' (not when on hold already).
+ *   extraUntil (2.27.2): closed while they were inside extra time (admindoubles adminCloseCall keeps no hold). Once that time is over
+ *     and it is still not paid, the normal hold applies, as it would have for the open contribution (holdsDue). 2.55.6: also set, to
+ *     their own due time, when a payment that reached the app in time was waiting for a check at closing (closeRun).
+ *   undone (2.55.6): owed again after that payment, for a closed contribution, was undone (adminclosedundo.js); not while it waits.
+ * 2.55.6: never while a payment that reached the app in time waits for a check (paidInTime); after an undo, never while any does.
  */
-function extraArrearsDue(members, now) {
-  const out = {};
-  for (const m of members || []) {
-    if (!m || m.status !== 'active' || m.onHold) continue;
-    const id = Object.keys(m.arrears || {}).sort().find((k) => { const t = whenMs((m.arrears[k] || {}).extraUntil); return t && now >= t && !(m.calls || {})[k]; });
-    if (id) out[m.bp] = id;
-  }
-  return out;
+function arrearsLate(member, now, { waiting = [], openCalls = [], society = {} } = {}) {
+  if (!member || member.status !== 'active' || member.onHold) return '';
+  const mine = (waiting || []).filter((p) => p && p.bp === member.bp);
+  return Object.keys(member.arrears || {}).sort().find((k) => {
+    const a = member.arrears[k] || {}, t = whenMs(a.extraUntil);
+    if ((member.calls || {})[k]) return false;
+    if (t) return now >= t && !paidInTime(member, { ...a, id: k, due: a.extraUntil }, mine, openCalls, society);
+    return !!a.undone && !mine.some((p) => p.no === a.undone) && owedItems(society, member, openCalls, mine).some((o) => o.no === k);
+  }) || '';
+}
+/** Members to put on hold for one now: { bp: callId } (arrearsLate). */
+function extraArrearsDue(members, now, ctx = {}) {
+  return Object.fromEntries((members || []).map((m) => [m && m.bp, arrearsLate(m, now, ctx)]).filter(([, id]) => id));
+}
+/**
+ * Put the member on hold for what they were kept owing, when it is late (arrearsLate): from their own due time (2.30.0, holdStart), or
+ * from now when it is owed again after an undo (never back-dated: until then it was paid). why: what was decided just now, for the
+ * log. Changes member (onHold). Returns the log line, or ''.
+ */
+function arrearsHold(member, now, ctx = {}, why = '') {
+  const id = arrearsLate(member, now, ctx);
+  if (!id) return '';
+  const a = member.arrears[id], t = whenMs(a.extraUntil), more = why ? ` (${why})` : '';
+  if (!t) { member.onHold = { since: new Date(now), callId: id }; return `${member.bp}: ${id} is owed again and not paid${more}`; }
+  member.onHold = holdStart(member, { ...a, id, due: a.extraUntil }, now, ctx.society);
+  return `${member.bp}: ${id} not paid ${t > whenMs(a.due) ? 'by the end of the extra time' : `in ${PAY_DAYS} days`}${more}`;
 }
 
 /**
@@ -1358,6 +1379,29 @@ function endHold(member, why, at, ref = '') {
   member.holds = (Array.isArray(member.holds) ? member.holds : []).concat([rec]);
   delete member.onHold;
   return rec;
+}
+
+/**
+ * 2.55.6: when a hold that payment p ends, ended: when the last payment that cleared what was late reached the app, whatever order
+ * admins confirm them in (before, the end was the arrival of the payment confirmed last, so support could show as back too early).
+ * That is p, or a payment of theirs confirmed before it that arrived later, after the hold began, and put money on a contribution the
+ * hold is for or one that was late when it arrived (their own due time, memberDue). One paid in time does not move the end.
+ *   mine: the member's payments   calls: all contributions   member: as they were before p pays anything
+ * Returns { at, ref } for endHold.
+ */
+function holdEndAt(member, p, mine, calls) {
+  const last = { at: whenMs(p.receivedAt) || Date.now(), ref: p.no }, h = member && member.onHold;
+  if (h) {
+    const ids = holdIds(h), since = whenMs(h.since);
+    const late = (id, t) => { const c = (calls || []).find((x) => x.id === id), due = c ? memberDue(member, c) : 0; return ids.includes(id) || (due > 0 && t > due); };
+    for (const x of mine || []) {
+      const t = whenMs(x.receivedAt), a = x.applied || {};
+      if (x.no === p.no || x.status !== 'confirmed' || !(t > last.at && t > since)) continue;
+      const to = [...(a.paid || []), ...(Number((a.parts || {}).contrib) > 0 ? Object.keys(a.short || {}) : []), ...(x.paidByCredit || [])].filter((id) => id !== 'REG');
+      if (to.some((id) => late(id, t))) { last.at = t; last.ref = x.no; }
+    }
+  }
+  return { at: new Date(last.at), ref: last.ref };
 }
 
 /**
@@ -1521,7 +1565,7 @@ function thanksLink(societyName, member, payment) {
 
 /** The looks a society can choose as its default (the app's colours and pattern). Sunrise went in 2.14.0: a society or phone
  *  that still has 'sunrise' saved gets Shweshwe navy (ui.js), and it can no longer be chosen. */
-export { owedCalls, stillOwed, SOON_DAYS, deathSoonAfterHold, memberDue, paidInTime, holdStart, extraArrearsDue, HOLD_GAP_HOURS, HOLD_GAP_MS, holdFrom, HOLD_ENDS, VOID_ENDS, holdIds, holdPaid, holdAgain, holdAgainText, endHold, holdBack, holdWindow, holdStops, holdsShown, saShort };
+export { owedCalls, stillOwed, SOON_DAYS, deathSoonAfterHold, memberDue, paidInTime, holdStart, extraArrearsDue, arrearsHold, holdEndAt, HOLD_GAP_HOURS, HOLD_GAP_MS, holdFrom, HOLD_ENDS, VOID_ENDS, holdIds, holdPaid, holdAgain, holdAgainText, endHold, holdBack, holdWindow, holdStops, holdsShown, saShort };
 export const LOOKS = ['shweshwe', 'shweshwe-gold', 'night'];
 export { amountStop, pairKey, LIVE, LEGACY_CLAIM_MIN, TOUCH_IDLE_MIN, CLAIM_IDLE_MIN, claimEnd, claimState, claimLook, claimBlock, SECOND_DAYS, aheadNow, secondPayments, doubleStops, doubleStopText };
 export { RULES_VERSION, RULES_VERSIONS, RULES_HASH, RULES_WAIT_FROM, RULES_NEW, rulesAccepted, rulesSeen, privacyOk, undoPlan, undoClosedPlan, partPaid, partBefore, creditNeed, payFromCredit, partsFromPayments, oldPlan, reopenUndone, whenMs, saDay, listedOn, possibleDoubles, sameSlip, doubleOf, doubleNote, DOUBLE_DAYS, PAY_DAYS, PAY_MS, callDue, joinBy, holdEndsEarly, joinedInTime, owesAtClose, feeInUse, regPaid, sameAdmin, confirmBlock, stuckWith, proofAddBlock, isPaused, regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestReview, certNameFits, certNameCheck, nameCheckText, nameDiff, nameHoldFor, robotNameCheck, CALL_ANSWERS, KEEPS_OPEN, MAX_CALLS, phoneCallUpdate, disagreeHold, certReplaceUpdate, replacedCert, SAME_CERT, NEW_CERT, MAX_CERT_FILES, NAME_MISMATCH, NAME_CHECK_BY, NAME_MISMATCH_TEXT, NAME_HOLD_TEXT, PART_SENT_TEXT, MONEY_SENT_TEXT, WAITS_TURN_TEXT, MEMBERS_PAYING_TEXT, deathReason, requestStatusText, memberRequestView, similarName, toMs, advanceCount, advanceRoom, creditRoom, overLimitNote, defaultItems, planFor, MAX_ADVANCE, allocate, ROUND, CENT, SHORT_OK, amountNote, creditTowards, creditNote, creditMoves, creditBefore, fullyActive, saIdOk, holdsDue, thanksLink, missedWhileAway };

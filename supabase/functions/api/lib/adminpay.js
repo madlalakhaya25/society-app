@@ -9,7 +9,7 @@ import { onCall, fail, db, env } from './core.js';
 import * as ledger from './ledger.js';
 import { asAdmin, withMember, log, nextNo, takeNo, notOwnBp } from './adminauth.js';
 import { resetBlock } from './resets.js';
-import { payOpenFromCredit } from './admincalls.js';
+import { payOpenFromCredit, waitingOf } from './admincalls.js';
 import { slipBeforeCall, accountNote, nearCopies } from './checks.js';
 import { stopContext, heldNote } from './confirmgate.js';
 import { payerNote, payerLearn, payerUnlearn } from './adminpayers.js';
@@ -44,6 +44,8 @@ export const adminDecidePayment = onCall(async (req) => {
   const callAmounts = Object.fromEntries(allCalls.map((c) => [c.id, Number(c.amount || society.levy || 0)]));
   // Possible doubles of this payment and the pairs already decided on the Doubles page (read once; checked in the transaction).
   const ctx = decision === 'confirmed' ? await stopContext(sid, p0.data()) : null;
+  // 2.55.6: the member's other payments waiting for a check: one that covers what is owed keeps them off hold while it waits.
+  const waits = (ctx ? ctx.mine : await waitingOf(sid, bp)).filter((x) => x.no !== p0.data().no && x.status === 'to-check');
   // The bank line it was recorded from (2.48.0): its amount is compared, and a rejected copy leaves a note on it of whose money it is.
   const lines = (await db().collection(`societies/${sid}/deposits`).where('payNo', '==', String(no)).limit(20).get()).docs.filter((d) => d.data().status === 'assigned');
   const lineAmount = lines.length ? Math.round(lines.reduce((t, d) => t + Number(d.data().amount || 0), 0) * 100) / 100 : null;
@@ -81,7 +83,8 @@ export const adminDecidePayment = onCall(async (req) => {
     if (decision === 'confirmed') {
       // 2.23.0 (the owner, 16 Dec): a hold this payment ends, ends when the payment REACHED THE APP (receivedAt, set by the server
       // when it was sent or recorded), not when it is confirmed now and not on the paid date typed on it (that can be backdated).
-      const end = { why: 'payment', at: new Date(rules.whenMs(p.receivedAt) || Date.now()), ref: p.no }, wasHeld = !!member.onHold;
+      // 2.55.6: or when a payment confirmed before it, that arrived later, did (rules.holdEndAt).
+      const end = { why: 'payment', ...rules.holdEndAt(member, p, ctx.mine, allCalls) }, wasHeld = !!member.onHold;
       // Where the money goes: items paid in full (2.30.0: only when the money covers all of it), part payments kept towards an
       // item, extra as credit.
       const already = [...(rules.regPaid(member) ? ['REG'] : []), ...Object.keys(member.calls || {})];
@@ -126,12 +129,16 @@ export const adminDecidePayment = onCall(async (req) => {
       // 2.23.0: the hold ends when this payment reached the app (end.at), not now, and is kept in member.holds (rules.endHold).
       if (rules.holdPaid(member)) rules.endHold(member, end.why, end.at, end.ref);
       // 2.55.2: another open contribution is late too: support stays on hold, for that one (rules.holdAgain).
-      if (wasHeld && rules.holdAgain(member, openCalls, { society, waiting: ctx.mine.filter((x) => x.no !== p.no) })) log(sid, admin, 'Support on hold', rules.holdAgainText(member), tx);
+      if (wasHeld && rules.holdAgain(member, openCalls, { society, waiting: waits })) log(sid, admin, 'Support on hold', rules.holdAgainText(member), tx);
       // The thank-you message says what is still to pay: not what credit has just paid.
       const stillShort = Object.fromEntries(Object.entries(a.short).filter(([it]) => !byCredit.includes(it)));
       thanks = rules.thanksLink(society.name || 'The society', member, { ...p, applied: { ...applied, short: stillShort } });
       if (byCredit.length) upd.paidByCredit = byCredit;
     }
+    // 2.55.6: a closed contribution they were kept owing without a hold, because this payment was to pay it: not accepted, or not
+    // enough, so support goes on hold (rules.arrearsHold), also when the hold check no longer looks at that contribution.
+    const held = rules.arrearsHold(member, Date.now(), { waiting: waits, openCalls, society }, `${p.no} ${decision === 'rejected' ? 'not accepted' : 'did not pay all of it'}`);
+    if (held) log(sid, admin, 'Support on hold', held, tx);
     tx.update(pRef, upd);
     log(sid, admin, stuck ? 'Payment confirmed by the super admin (both admins had handled it)' : decision === 'confirmed' ? 'Payment confirmed' : 'Payment rejected', `${p.no} ${bp} R${p.amount}${stuck ? ` (also handled by ${stuck}): ${sWhy}` : why ? ': ' + why : ''}${wrong ? ` · amount kept: ${wrong} Why: ${aWhy}` : ''}`, tx);
     decided = p;

@@ -128,6 +128,7 @@ export async function undoClosedPayment(sid, admin, society, { no, reason, reope
             openedAt: c.openedAt || null,
             due: dueMs ? new Date(dueMs) : null,
             closedAt: c.closedAt || at,
+            undone: n, // 2.55.6: no hold while this payment waits for a check again; if it then does not pay it, one starts (rules.arrearsHold)
           },
         };
       }
