@@ -4,6 +4,7 @@
 // Browsers cannot read the roster document itself (reads.js).
 import * as rules from './rules.js';
 import * as roster from './roster.js';
+import * as ledger from './ledger.js';
 import { onCall, HttpsError, db } from './core.js';
 import { asAdmin } from './adminauth.js';
 import { reconcile } from './reconcile.js';
@@ -106,15 +107,41 @@ export function calls(list, callDocs, society, { owing }) {
   return { calls: out };
 }
 
+/** The records of these members and their payments waiting for a check: Map bp -> { m, waiting } (money is not in the roster). */
+async function withPayments(sid, rows) {
+  const bps = [...new Set(rows.map((e) => e.bp))];
+  if (!bps.length) return new Map();
+  const [snaps, pays] = await Promise.all([db().getAll(...bps.map((bp) => db().doc(`societies/${sid}/members/${bp}`))),
+    db().collection(`societies/${sid}/payments`).where('status', '==', 'to-check').limit(ledger.LEDGER_MAX).get()]);
+  const waiting = pays.docs.map((d) => d.data());
+  return new Map(snaps.filter((s) => s.exists).map((s) => s.data()).map((m) => [m.bp, { m, waiting: waiting.filter((p) => p.bp === m.bp) }]));
+}
 /**
- * 2.55.2: contributions kept owing from closed ones are only on the member's own record, not in the roster. For the members who still
- * have to pay an open contribution, add them (kept: [{ id, person, amount }]), so a reminder gives everything they owe.
+ * For the members who still have to pay an open contribution (Still to pay), what a reminder needs: owesCalls, everything they still
+ * owe with the amounts (rules.owedCalls; 2.55.2: also what was kept owing from closed contributions), and sent (2.55.6): payments
+ * waiting for a check pay this one, so nobody is asked to pay it again.
  */
-async function addKept(sid, out) {
-  const rows = Object.values(out.calls).filter((r) => r.open).flatMap((r) => r.owe || []), bps = [...new Set(rows.map((e) => e.bp))];
-  const snaps = bps.length ? await db().getAll(...bps.map((bp) => db().doc(`societies/${sid}/members/${bp}`))) : [];
-  const kept = new Map(snaps.filter((s) => s.exists).map((s) => s.data()).map((m) => [m.bp, rules.keptOwed(m)]));
-  for (const e of rows) if ((kept.get(e.bp) || []).length) e.kept = kept.get(e.bp);
+async function addOwed(sid, society, out, callDocs) {
+  const rows = Object.entries(out.calls).filter(([, r]) => r.open).flatMap(([id, r]) => (r.owe || []).map((e) => ({ id, e })));
+  const by = await withPayments(sid, rows.map((x) => x.e)), open = callDocs.filter((c) => c.open);
+  for (const { id, e } of rows) {
+    const x = by.get(e.bp);
+    if (!x) continue;
+    e.owesCalls = rules.owedCalls(society, x.m, open, x.waiting);
+    if (x.waiting.length && !e.owesCalls.some((c) => c.id === id)) e.sent = true;
+  }
+  return out;
+}
+/** 2.55.6: the same for the joining fee lists: left (still to pay) and sent (all of it waits for a check). */
+async function addFee(sid, society, out) {
+  if (!rules.feeInUse(society)) return out;
+  const by = await withPayments(sid, out.list);
+  for (const e of out.list) {
+    const x = by.get(e.bp);
+    if (!x) continue;
+    e.left = (rules.owedItems(society, x.m, [], x.waiting).find((o) => o.no === 'REG') || { amount: 0 }).amount;
+    if (x.waiting.length && !e.left) e.sent = true;
+  }
   return out;
 }
 
@@ -140,7 +167,7 @@ export const adminRoster = onCall(async (req) => {
   const { society } = await asAdmin(req, sid, { full: op === 'reconcile', robot: true }); // every op only reads
   const list = await load(sid);
   switch (op) {
-    case 'find': return find(list, d);
+    case 'find': { const out = find(list, d); return d.filter === 'fee' || d.filter === 'paused' ? addFee(sid, society, out) : out; }
     case 'quick': return quick(list, d);
     case 'list': return lists(list, d);
     case 'brief': return brief(list, d);
@@ -148,8 +175,8 @@ export const adminRoster = onCall(async (req) => {
     case 'calls': {
       const ids = [...new Set((Array.isArray(d.ids) ? d.ids : []).map((x) => text(x, 20)))].slice(0, CALLS);
       const snaps = ids.length ? await db().getAll(...ids.map((id) => db().doc(`societies/${sid}/calls/${id}`))) : [];
-      const out = calls(list, snaps.filter((s) => s.exists).map((s) => s.data()), society, d);
-      return d.owing ? addKept(sid, out) : out;
+      const docs = snaps.filter((s) => s.exists).map((s) => s.data()), out = calls(list, docs, society, d);
+      return d.owing ? addOwed(sid, society, out, docs) : out;
     }
     case 'slip': return slip(list, society, d); // the words read from a slip on the admin's phone; not kept
     case 'reconcile': { // the statement's lines, read on the admin's phone; compared here and not kept

@@ -13,6 +13,7 @@ import { loading, view, backFind, backMoney, roster, busy, toast, kv, run, twoSt
 import { findCounts } from './adminnav.js';
 import { slipLink, certHistoryHtml, personSheet, askText, askSure, recDeps, fileForUpload } from './todoitems.js';
 import { memberMore } from './todomore.js';
+import { feeMsg } from './remindmsg.js';
 import { owesLine, refundOwes } from './owes.js';
 import { waitOn, waitFor, listsLocked, samePerson, parentRel, mainEntry, ASKED_HOW, WAIT_DAYS, NEWBORN_DAYS, MAX_NEW } from './waiting.js';
 /** The member accepted the rules the society asks for, or newer ones (2.28.0, the same rule as rules.rulesAccepted on the server). */
@@ -27,7 +28,7 @@ const REMIND = { fee: 'reg', paused: 'reg', nofam: 'nofam' };
 /** The reminder for one member on such a list. */
 function remindMsg(kind, e) {
   return kind === 'reg'
-    ? `Sawubona ${first(e.n)}. A reminder from ${S.soc.name || 'the society'}: the once-off ${R(S.soc.regFee)} registration fee for ${e.bp} is not paid yet. Please pay and send your proof of payment on the member page. Thank you!`
+    ? feeMsg(S.soc, S.soc.regFee, e)
     : `Sawubona ${first(e.n)}. A reminder from ${S.soc.name || 'the society'}: please register your family list for ${e.bp} so your family can be supported. Thank you!`;
 }
 /** The roster numbers (Home's Numbers boxes before 2.10.0), kept for a minute so tapping a filter does not ask again. */
@@ -72,9 +73,9 @@ export function findView(q) {
   }, () => {});
   const now = Date.now(), dayOf = (ms) => fmtDate(ms);
   const rowOf = (e) => {
-    const sub = `${esc(sc(e.st))}${e.g ? ' · group ' + esc(e.g) : ''}${e.fa ? ' · fully active' : ''}${e.hold ? ' · on hold' : ''}${PZ(e) ? ' · paused' : ''}${kind === 'reg' && e.fd ? ` · ${e.fd < now ? 'was due' : 'due'} ${esc(dayOf(e.fd))}` : ''}`;
+    const sub = `${esc(sc(e.st))}${e.g ? ' · group ' + esc(e.g) : ''}${e.fa ? ' · fully active' : ''}${e.hold ? ' · on hold' : ''}${PZ(e) ? ' · paused' : ''}${kind === 'reg' && e.fd ? ` · ${e.fd < now ? 'was due' : 'due'} ${esc(dayOf(e.fd))}` : ''}${e.sent ? ' · sent, waiting for a check' : ''}`;
     const item = `<button class="item" type="button" data-bp="${esc(e.bp)}"><span class="nm">${esc(e.bp)} · ${esc(e.n)} ${esc(e.s)}</span><span class="sub">${sub}</span></button>`;
-    return kind ? `<div class="urow">${item}${wa(e.c, '') ? `<a class="mini" href="${esc(wa(e.c, remindMsg(kind, e)))}" target="_blank" rel="noopener">Remind</a>` : ''}</div>` : item;
+    return kind ? `<div class="urow">${item}${!e.sent && wa(e.c, '') ? `<a class="mini" href="${esc(wa(e.c, remindMsg(kind, e)))}" target="_blank" rel="noopener">Remind</a>` : ''}</div>` : item;
   };
   const go = async () => {
     const s = $('fq').value.trim(), mine = ++seq;
@@ -92,7 +93,7 @@ export function findView(q) {
   $('app').querySelector('section').addEventListener('click', async (ev) => {
     const id = ev.target.id;
     if (id === 'f-csv') { try { downloadCsv('Members' + (f ? ' - ' + filterName(f) : ''), ROSTER_HEAD, rosterRows(await everyone())); } catch (e) { toast(e.message, 'err'); } }
-    if (id === 'f-all') { try { remindQueue(await everyone(), (e) => remindMsg(kind, e)); } catch (e) { toast(e.message, 'err'); } }
+    if (id === 'f-all') { try { remindQueue((await everyone()).filter((e) => !e.sent), (e) => remindMsg(kind, e)); } catch (e) { toast(e.message, 'err'); } }
   });
   $('fgrp').onchange = () => { S.filter = $('fgrp').value; findView($('fq').value); };
   if ($('rx-go')) $('rx-go').onclick = (ev) => twoStep(ev.target, () => run('adminRegExtend', { days: Number($('rx-d').value) }, 'Saving…').then((r) => { toast(`Deadline moved by ${r.days} days for ${r.n} members.`); S.sum = null; findView($('fq').value); }, (e) => toast(e.message, 'err')));

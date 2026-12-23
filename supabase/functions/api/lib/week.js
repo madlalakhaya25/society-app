@@ -23,21 +23,24 @@ function owes(m, c, society) {
 }
 
 /**
- * The "Remind today" list: [{ bp, n, s, c, callId, day, owes: [callId…], reminded }], one row per member (the oldest contribution
+ * The "Remind today" list: [{ bp, n, s, c, callId, day, owes: [callId…], owesCalls, reminded }], one row per member (the oldest contribution
  * on day 3 or 4 that they owe). Left out: members on hold already, members with extra time on it (an admin already spoke to them),
  * and contributions past their due time. reminded: an admin ticked a reminder for it today (adminMarkReminded): shown as done.
  *   members: member records   calls: open contributions   now: ms   society: the society (registration fee in use or not)
+ *   waiting: payments waiting for a check (2.55.6: a contribution they pay is not asked for again, and a part they pay comes off)
+ * owesCalls: everything they still owe, with the amounts (rules.owedCalls).
  */
-export function remindToday(members = [], calls = [], now = Date.now(), society = {}) {
+export function remindToday(members = [], calls = [], now = Date.now(), society = {}, waiting = []) {
   const open = calls.filter((c) => c && c.open !== false && c.id).sort((a, b) => ms(a.openedAt) - ms(b.openedAt) || (a.id < b.id ? -1 : 1));
   const today = saDay(now), out = [];
   for (const m of members) {
     if (!m || !m.bp || m.onHold) continue;
-    const mine = open.filter((c) => owes(m, c, society));
+    const owesCalls = rules.owedCalls(society, m, open, waiting.filter((p) => p.bp === m.bp));
+    const mine = open.filter((c) => owes(m, c, society) && owesCalls.some((x) => x.id === c.id));
     const c = mine.find((x) => REMIND_DAYS.includes(remindDay(x, now)) && !(m.extra || {})[x.id] && rules.callDue(x) && now < rules.memberDue(m, x));
     if (!c) continue;
     const r = (c.reminded || {})[m.bp];
-    out.push({ bp: m.bp, n: m.name || '', s: m.surname || '', c: m.cell || '', callId: c.id, day: remindDay(c, now), owes: mine.map((x) => x.id), reminded: !!(r && ms(r.at) && saDay(ms(r.at)) === today) });
+    out.push({ bp: m.bp, n: m.name || '', s: m.surname || '', c: m.cell || '', callId: c.id, day: remindDay(c, now), owes: mine.map((x) => x.id), owesCalls, reminded: !!(r && ms(r.at) && saDay(ms(r.at)) === today) });
   }
   return out.sort((a, b) => (a.callId < b.callId ? -1 : a.callId > b.callId ? 1 : a.bp < b.bp ? -1 : 1));
 }
