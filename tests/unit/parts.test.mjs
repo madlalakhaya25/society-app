@@ -38,7 +38,7 @@ test('the live case: R9,300 collected and confirmed, nothing paid, collection op
   assert.deepStrictEqual([r.room, r.final, r.can], [9300, false, true]);
   assert.strictEqual(P.partAmountError(9150, r), '');
   assert.strictEqual(P.partAmountError(9300, r), '', 'everything collected can be paid in an early part');
-  assert.match(P.partAmountError(9301, r), /at most R9300: R9300 was collected \(up to the limit\), and R0 was already paid/);
+  assert.match(P.partAmountError(9301, r), /at most R9,300: R9,300 was collected \(up to the limit\), and R0 was already paid/);
   // When collection ends, what is left (R150) is all held back: nothing to pay in the final part, two admins finish it.
   const fin = P.partRoom({ collected: 9300, limit: 15000, paid: 9150, count: 1, ended: true });
   assert.deepStrictEqual([fin.keep, fin.room, fin.can, fin.finish, fin.why], [150, 0, false, true, 'held']);
@@ -48,8 +48,8 @@ test('an early part is at least R2,000; the final part has no minimum', () => {
   const small = P.partRoom({ collected: 1900, limit: 15000, paid: 0, count: 0, ended: false });
   assert.deepStrictEqual([small.room, small.can, small.why], [1900, false, 'small']);
   const early = P.partRoom({ collected: 6000, limit: 15000, paid: 0, count: 0, ended: false });
-  assert.match(P.partAmountError(1999, early), /at least R2000/);
-  assert.match(P.partAmountError(6001, early), /at most R6000: R6000 was collected/);
+  assert.match(P.partAmountError(1999, early), /at least R2,000/);
+  assert.match(P.partAmountError(6001, early), /at most R6,000: R6,000 was collected/);
   assert.ok(!/kept back|held back/.test(P.partAmountError(6001, early)), 'nothing is kept back on an early part');
   assert.strictEqual(P.partAmountError(6000, early), '');
   assert.match(P.partAmountError(2500.5, early), /whole rands/);
@@ -92,7 +92,7 @@ test('2.20.1: the release after 7 days with no payment undone or rejected', () =
   const late = P.releaseRoom({ ...base, collected: 12000, now: ended + 8 * DAY });
   assert.deepStrictEqual([late.amount, late.more, late.undone, late.can], [3500, 3000, 0, true]);
   assert.strictEqual(P.partAmountError(3500, late), '');
-  assert.match(P.partAmountError(3501, late), /at most R3500: R500 was held back, and R3000 more came in after collection ended/);
+  assert.match(P.partAmountError(3501, late), /at most R3,500: R500 was held back, and R3,000 more came in after collection ended/);
   assert.strictEqual(P.releaseRoom({ ...base, collected: 20000, now: ended + 8 * DAY }).amount, 6500, 'never more than R15,000 in all');
   // An undo or a rejection in the 7 days starts them again.
   const undoMs = ended + 5 * DAY;

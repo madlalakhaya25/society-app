@@ -70,7 +70,7 @@ test('2.32.0: the old To do list names open their group at that part, so old lin
   // Every part belongs to one of the 8 groups, and every group has its own part first or only named ones.
   assert.strictEqual(TODO_ROWS.length, 9, '2.51.0: On hold');
   for (const [g] of TODO_ROWS) assert.ok(partsOf(g).length >= 1, g);
-  assert.deepStrictEqual(partsOf('second').map(([p]) => p), ['fixes', 'cells']);
+  assert.deepStrictEqual(partsOf('second').map(([p]) => p), ['fixes', 'cells', 'payouts'], '2.56.1: family payments to approve');
   assert.deepStrictEqual(partsOf('confirm').map(([p]) => p), ['payerlinks', 'oldfixes', 'credits', 'extra']);
   assert.deepStrictEqual(partsOf('requests').map(([p]) => p), ['phone', 'requests', 'onward'], 'Phone the family first, family payment proof last');
   assert.ok(!partsOf('check').length && !TODO_ROWS.some((r) => r[0] === 'check'), '2.34.0: no Check these');
@@ -333,7 +333,7 @@ test('2.34.0: Needs your approval keeps risky undo and repair kinds; what was as
   const credits = [{ no: 'K-0001', recordedByEmail: 'me@example.test' }, { no: 'K-0002', recordedByEmail: 'b@example.test' }];
   const cells = [{ no: 'N-0001', askedByEmail: 'me@example.test' }, { no: 'N-0002', askedByEmail: 'b@example.test' }];
   const rows = todoRows({ fixes: all, credits, cells }, null, true, 'me@example.test'), r = (k) => rows.find((x) => x.key === k);
-  assert.deepStrictEqual([r('second').label, r('second').parts], ['Needs your approval', { fixes: 1, cells: 1 }], 'the two-admin ones I did not ask');
+  assert.deepStrictEqual([r('second').label, r('second').parts], ['Needs your approval', { fixes: 1, cells: 1, payouts: 0 }], 'the two-admin ones I did not ask');
   assert.deepStrictEqual(r('confirm').parts, { payerlinks: 0, oldfixes: 2, credits: 2, extra: 0 }, 'the old one-admin ones, mine included; a done one is not counted');
   assert.strictEqual(r('confirm').n, 4);
   // Hidden when empty, as before.

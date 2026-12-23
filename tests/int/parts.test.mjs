@@ -48,8 +48,8 @@ const base = (amount, account = 'Sample Bank 62000005678') => ({ ...PAY, amount,
 test('an early part: only on the family\'s ask, at least R2,000, and nothing kept back', async () => {
   assert.match(await errOf(A.call('adminPayoutPrepare', base(3000))), /screenshot of the family's ask/);
   assert.match(await errOf(A.call('adminPayoutPrepare', { ...base(3000), ask: { ...ask(), fromCell: false } })), /cellphone on file/);
-  assert.match(await errOf(A.call('adminPayoutPrepare', { ...base(1999), ask: ask() })), /at least R2000/);
-  assert.match(await errOf(A.call('adminPayoutPrepare', { ...base(5001), ask: ask() })), /at most R5000: R5000 was collected \(up to the limit\), and R0 was already paid/);
+  assert.match(await errOf(A.call('adminPayoutPrepare', { ...base(1999), ask: ask() })), /at least R2,000/);
+  assert.match(await errOf(A.call('adminPayoutPrepare', { ...base(5001), ask: ask() })), /at most R5,000: R5,000 was collected \(up to the limit\), and R0 was already paid/);
   const r = await A.call('adminPayoutPrepare', { ...base(3000), ask: ask() });
   assert.deepStrictEqual([r.version, r.part, r.final, r.locked], [1, 1, false, false]);
   const p = (await req()).payout;
@@ -90,7 +90,7 @@ test('after part 1 the request cannot be disputed or rejected, and the next part
 });
 
 test('a different account for part 2 is a red flag, and approval is locked until the claimant confirms it on the phone', async () => {
-  assert.match(await errOf(A.call('adminPayoutPrepare', { ...base(5001), ask: ask() })), /at most R5000/); // 8000 − 3000, nothing kept back
+  assert.match(await errOf(A.call('adminPayoutPrepare', { ...base(5001), ask: ask() })), /at most R5,000/); // 8000 − 3000, nothing kept back
   const r = await A.call('adminPayoutPrepare', { ...base(4000, 'Other Bank 1100009999'), ask: ask() });
   assert.deepStrictEqual([r.version, r.part, r.locked], [2, 2, true]);
   assert.strictEqual(r.flags[0], 'Different bank account from part 1 (••••5678)');
@@ -131,7 +131,7 @@ test('stopping further payments needs two full admins, and so does restarting th
 });
 
 test('the final part: no ask, R500 held back; the request stays approved until the release, and the thank-you unlocks now', async () => {
-  assert.match(await errOf(A.call('adminPayoutPrepare', base(501))), /final part can be at most R500: R8000 was collected .* R7000 was already paid .* R500 is held back for 7 days/);
+  assert.match(await errOf(A.call('adminPayoutPrepare', base(501))), /final part can be at most R500: R8,000 was collected .* R7,000 was already paid .* R500 is held back for 7 days/);
   const r = await A.call('adminPayoutPrepare', base(500));
   assert.deepStrictEqual([r.part, r.final, r.locked], [3, true, false]);
   assert.strictEqual((await req()).payout.keep, 500);

@@ -3,13 +3,13 @@
 // laptop, swipe to confirm with 5 seconds to undo, live counts and the tab title, and keyboard shortcuts on a computer.
 import { esc, R, first, nameCase, fmtWhen } from './format.js';
 import { S, full, $, sp } from './state.js';
-import { view, back, busy, loadTodo, loadExtras, toast, empty, run, paintNavBadge, loading, roster } from './shell.js';
-import { askAmount, askReject, confirmNow, dblList, loadThumbs, autoReadProofs, payCard, codeCard, creditCard, cellCard, fixCard, reqCard, doneReqCard, phoneCard, askSure, addThanks, checkingNow, appCard, checkingMarks, closeLightbox, claimFor, releaseClaim, claimNow, paintClaims, beating, beatStart, beatStop, confirmBlocked, heldNow, loadHist, loadPayWarns, histCount, histSection } from './todoitems.js';
+import { view, back, busy, loadTodo, loadExtras, toast, empty, run, paintNavBadge, loading, roster, kv } from './shell.js';
+import { askAmount, askReject, confirmNow, dblList, loadThumbs, autoReadProofs, payCard, codeCard, creditCard, cellCard, fixCard, reqCard, doneReqCard, phoneCard, askSure, addThanks, askText, checkingNow, appCard, listAfter, checkingMarks, closeLightbox, claimFor, releaseClaim, claimNow, paintClaims, beating, beatStart, beatStop, confirmBlocked, heldNow, loadHist, loadPayWarns, histCount, histSection } from './todoitems.js';
 import { foldSummary, warnChip } from './payhist.js';
 import { robotPayDiffs } from './robotread.js';
 import { amountStop } from './claim.js';
 import { guardHtml, wireGuard, reloadSociety, sameHtml, onwardHtml, listedHtml, twiceHtml, certsNote } from './alerts.js';
-import { todoRows, waitingCount, nextList, TODO_ROWS, requestGroups, todoTab, partsOf, needsSecond, isOther, mainRows, otherRows, waitingForOther } from './adminnav.js';
+import { todoRows, waitingCount, nextList, TODO_ROWS, requestGroups, todoTab, partsOf, needsSecond, isOther, mainRows, otherRows, waitingForOther, waitsInLine } from './adminnav.js';
 import { db, collection, query, where, orderBy, limit, getDocs } from './backend.js';
 import { findView } from './members.js';
 import { copiesHtml, copiesWire } from './copies.js';
@@ -18,11 +18,14 @@ import { moreHtml, moreWire } from './todomore.js';
 import { holdsHtml, holdsWire } from './holdtalk.js';
 import { payerWaiting } from './flags.js';
 import { loadMoneyCheck, moneyLineHtml } from './nightcheck.js';
+import { goneWords } from './sheet.js';
+import { rejectedForMe, rejectedLine, tooManyAfter, payoutStage, payoutsForMe } from './adminux.js';
+import { approvers, moneyNow } from './payouts.js';
 
 /* ---------- to do ---------- */
 const ICON = { payments: 'i-pay', approvals: 'i-family', requests: 'i-candle', second: 'i-check', confirm: 'i-search', remind: 'i-bell', codes: 'i-chat', doubles: 'i-dups', holds: 'i-chat' };
 /** The rows as this admin sees them (money rows only for full admins). */
-export const rowsNow = () => todoRows(S.todo, S.extra, full(), String((S.me && S.me.email) || '').toLowerCase());
+export const rowsNow = () => todoRows(S.todo, S.extra, full(), String((S.me && S.me.email) || '').toLowerCase(), { approvers: (S.soc || {}).payoutApprovers || [] });
 /**
  * To do. With no list: the rows of work (the first screen). With a group (2.32.0: payments, approvals, requests, second, doubles,
  * codes, remind; 2.34.0: confirm, and no check): its parts, each under its own heading, then a button to the next group. An old
@@ -142,8 +145,23 @@ function paintRows() {
     ${nextCard}
     ${also ? `<h2 class="sec">Also waiting</h2><div class="today">${also}</div>` : ''}
     ${asked ? quiet('second', 'i-check', `With another admin (${asked})`, 'You asked for these. A different full admin decides.') : ''}
-    ${full() ? certsNote(a) : ''}`;
+    ${full() ? certsNote(a) : ''}
+    ${rejectedHtml()}`;
   wireGuard(rowsView);
+}
+/**
+ * 2.56.1 (item 9 of the admin review): a family change this admin keyed in was rejected: why, once, until they tap OK (kept on this
+ * phone). Calm, at the end: nothing to do but to know.
+ */
+const SEEN_REJ = 'bp-seen-rejected';
+const seenRej = () => { try { return JSON.parse(localStorage.getItem(SEEN_REJ) || '[]'); } catch (e) { return []; } };
+function rejectedHtml() {
+  const list = rejectedForMe(S.myRejected, seenRej()).slice(0, 5);
+  return list.length ? `<h2 class="sec">Family changes you keyed in</h2>${list.map((a) => `<div class="card infocard"><p>${esc(rejectedLine(a))}</p><button class="btn alt sm" type="button" data-rjseen="${esc(a.id)}">OK</button></div>`).join('')}` : '';
+}
+export function rejectedSeen(id) {
+  try { localStorage.setItem(SEEN_REJ, JSON.stringify([...seenRej(), id].slice(-100))); } catch (e) { /* private browsing: shown again next time */ }
+  paintRows();
 }
 /** A part's heading on a group's page (2.32.0), with its count; id part-… so an old link can open it. */
 const partHead = (key, label, n) => `<h2 class="sec" id="part-${key}">${esc(label)} <small>${n}</small></h2>`;
@@ -162,8 +180,11 @@ export function renderTodo() {
   if (S.tab === 'holds') { box.innerHTML = holdsHtml(); holdsWire(box); return; } // 2.51.0 (holdtalk.js)
   if (S.tab === 'requests') {
     // 2.32.0: Phone the family first, then the requests to check (a name hold, pending, disputed).
-    const phone = S.todo.phone || [];
-    if (pre && phone.length) pre.innerHTML = partHead('phone', 'Phone the family', phone.length) + phone.map((x, i) => phoneCard(x, i)).join('');
+    // 2.56.1 (item 11 of the admin review): a request on a name hold that is still open shows once, under Names do not match, with
+    // the family's answers there (todoitems.js nameHoldHtml); before, it was here too.
+    const open = new Set((S.todo.requests || []).filter((r) => r.nameHold && ['pending', 'disputed'].includes(r.status)).map((r) => r.no));
+    const phone = (S.todo.phone || []).map((x, i) => [x, i]).filter(([x]) => !(x.nameHold && x.status !== 'rejected' && open.has(x.no)));
+    if (pre && phone.length) pre.innerHTML = partHead('phone', 'Phone the family', phone.length) + phone.map(([x, i]) => phoneCard(x, i)).join('');
     // 2.34.0: family payment proof is back here, after the requests (full admins; adminAlerts).
     const a = (S.extra && S.extra.alerts) || {}, onward = full() ? a.onward || [] : [];
     box.innerHTML = supportHtml(S.todo.requests || [], !phone.length && !onward.length); wireFolds(box);
@@ -222,12 +243,20 @@ function paintCopies(post) {
  */
 function secondHtml() {
   const t = S.todo, me = String(S.me.email || '').toLowerCase(), mine = (x) => String(x.askedByEmail || '').toLowerCase() === me;
-  const all = { fixes: (t.fixes || []).map((f, i) => [f, i]).filter(([f]) => needsSecond(f)), cells: (t.cells || []).map((c, i) => [c, i]) };
-  const card = { fixes: fixCard, cells: cellCard }, draw = (k, list) => list.map(([x, i]) => card[k](x, i)).join('');
+  // 2.56.1 (item 1): the family payments waiting for this admin's approval, each with a way to it (approved on Families to pay).
+  const all = { fixes: (t.fixes || []).map((f, i) => [f, i]).filter(([f]) => needsSecond(f)), cells: (t.cells || []).map((c, i) => [c, i]),
+    payouts: payoutsForMe(t.requests, approvers(), { email: me }).map((x) => [x, -1]) };
+  const card = { fixes: fixCard, cells: cellCard, payouts: payoutCard }, draw = (k, list) => list.map(([x, i]) => card[k](x, i)).join('');
   const parts = partsOf('second');
   const html = parts.map(([k, label]) => { const l = all[k].filter(([x]) => !mine(x)); return l.length ? partHead(k, label, l.length) + draw(k, l) : ''; }).join('');
   const own = parts.map(([k]) => draw(k, all[k].filter(([x]) => mine(x)))).join(''), n = parts.reduce((s, [k]) => s + all[k].filter(([x]) => mine(x)).length, 0);
   return (html || empty(own ? 'Nothing needs your approval.' : undefined)) + (own ? partHead('mine', 'Waiting for another admin', n) + own : '');
+}
+/** 2.56.1: a family payment waiting for this admin's approval, on Needs your approval: what it is, and a way to it. */
+function payoutCard(x) {
+  const p = x.payout || {}, st = payoutStage(x, approvers(), { email: String(S.me.email || '').toLowerCase() }) || { text: '' };
+  return `<div class="card"><h2 style="margin-top:0">${esc(x.no)} · ${esc(nameCase(x.person))}</h2>${kv([['Member', `${x.bp} · ${nameCase(x.member)}`], ['Amount', R(Number(p.amount || 0) + Number(p.fee || 0))], ['Filled in by', p.preparedBy || ''], ['Stage', st.text]])}
+    <button class="btn" type="button" data-go="topay" data-open="${esc(x.no)}">Open it in Families to pay ›</button></div>`;
 }
 /**
  * Confirm with one tap (2.34.0): Claude's payer links (one full admin confirms each), then what was asked of a second admin before
@@ -256,6 +285,8 @@ async function loadFinished() {
 /** What is open, kept while the admin stays on the site (this tab only). A private window may refuse: then nothing is remembered. */
 const FOLDS_KEY = 'bp-support-folds';
 function foldsNow() { try { return JSON.parse(sessionStorage.getItem(FOLDS_KEY) || '{}') || {}; } catch { return {}; } }
+/** 2.56.1: open one request's row (and the Approved fold) before its list is drawn. */
+export function openFold(no) { foldSave('g:approved', true); foldSave('r:' + no, true); }
 function foldSave(k, open) { try { const f = foldsNow(); f[k] = open; sessionStorage.setItem(FOLDS_KEY, JSON.stringify(f)); } catch { /* not remembered */ } }
 export const isOpen = (k, dflt) => { const v = foldsNow()[k]; return typeof v === 'boolean' ? v : dflt; };
 /** The status label on a closed row: the app's words, coloured like the rest of the site (a name hold is the red label). */
@@ -288,11 +319,21 @@ function groupHtml(g, n, nDone = 0) {
   const row = ({ x, i }) => {
     const k = 'r:' + x.no, card = i < n ? reqCard(x, i) : doneReqCard(x);
     return `<details class="acc req" data-fold="${esc(k)}"${isOpen(k, false) ? ' open' : ''}><summary><span class="srq"><span class="srqh"><b>${esc(x.no)}</b> · ${esc(nameCase(x.person))}</span>
-      <small class="srqs">${x.holdClash && ['pending', 'disputed'].includes(x.status) ? '<span class="pill">Support was on hold</span> ' : ''}${PILL[g.key] || `<span class="chip">${esc(g.label)}</span>`} <span>${esc(x.bp)}</span></small></span></summary>${card}</details>`;
+      <small class="srqs">${x.holdClash && ['pending', 'disputed'].includes(x.status) ? '<span class="pill">Support was on hold</span> ' : ''}${(g.key === 'approved' && i < n && stagePill(x)) || PILL[g.key] || `<span class="chip">${esc(g.label)}</span>`} <span>${esc(x.bp)}</span></small></span></summary>${card}</details>`;
   };
   const k = 'g:' + g.key;
   return `<details class="acc grp" data-fold="${esc(k)}"${isOpen(k, g.open) ? ' open' : ''}><summary><span>${esc(g.label)} <span class="accn">· ${g.items.length}</span></span></summary>
       ${g.key === 'paid' || g.key === 'rejected' ? `<p class="muted accnote">Finished${nDone >= FINISHED_MAX ? `: the last ${FINISHED_MAX} paid or rejected` : ''}. Nothing to do here.</p>` : ''}${g.items.map(row).join('')}</details>`;
+}
+/**
+ * 2.56.1 (item 1 of the admin review): on Families to pay, each approved request says where it stands, closed: "Fill in", "Waiting for
+ * 2 approvals (1 of 2): you", "Ready to pay", "Add the bank's proof" (adminux.js payoutStage). Full admins only (the money).
+ */
+function stagePill(x) {
+  if (!full()) return '';
+  let st = null;
+  try { st = payoutStage(x, approvers(), { email: String(S.me.email || '').toLowerCase() }, { line: waitsInLine(x), canFill: !x.payout && moneyNow(x).room.can }); } catch (e) { return ''; }
+  return st ? `<span class="chip ${st.me ? 'warn' : 'info'}">${esc(st.text)}</span>` : '';
 }
 /** Remember each fold the admin opens or closes. */
 export function wireFolds(box) { box.querySelectorAll('details[data-fold]').forEach((d) => { d.addEventListener('toggle', () => foldSave(d.dataset.fold, d.open)); }); }
@@ -415,7 +456,8 @@ function appGroups(list) {
   list.forEach((x, i) => { if (!by[x.bp]) { by[x.bp] = []; order.push(x.bp); } by[x.bp].push(i); });
   return order.map((bp) => {
     const idx = by[bp], first = list[idx[0]];
-    const head = idx.length > 1 ? `<div class="card appall"><h2 style="margin-top:0">${esc(bp)} · ${esc(first.member)}</h2><p class="muted">${idx.length} changes are waiting for this member.</p>${swipe('appall', 0, bp, 'Approve all ' + idx.length)}</div>` : '';
+    // 2.56.1: no "Approve all" when one of them would make the list too long (each card says so).
+    const head = idx.length > 1 && !idx.some((i) => tooManyAfter(listAfter(list[i], i)))? `<div class="card appall"><h2 style="margin-top:0">${esc(bp)} · ${esc(first.member)}</h2><p class="muted">${idx.length} changes are waiting for this member.</p>${swipe('appall', 0, bp, 'Approve all ' + idx.length)}</div>` : '';
     return head + idx.map((i) => appCard(list[i], i)).join('');
   }).join('');
 }
@@ -491,7 +533,7 @@ export async function decidePay(i, d, onUndo) {
   if (d === 'confirmed' && !checkingNow(x)) {
     const amountWhy = await askAmount(x);
     if (amountWhy == null) { if ($('todolist')) renderTodo(); return; } // the slider goes back
-    const at = S.todo.payments.indexOf(x); if (at < 0) return; // the list was read again while the question was open
+    const at = againAt(x); if (at < 0) return;
     return sendPay(at, d, onUndo, amountWhy ? { amountWhy } : {});
   }
   // 2.55.6: the reason the member reads, and a note for the admins if they like.
@@ -499,10 +541,19 @@ export async function decidePay(i, d, onUndo) {
     if ($('ask')) return;
     const got = await askReject(x.no);
     if (!got) { if ($('todolist')) renderTodo(); return; }
-    const at = S.todo.payments.indexOf(x); if (at < 0) return;
+    const at = againAt(x); if (at < 0) return;
     return sendPay(at, d, onUndo, got);
   }
   return sendPay(i, d, onUndo);
+}
+/**
+ * 2.56.1 (item 2 of the admin review): after a question in a sheet, the payment is found again by its number (the list may have been
+ * read again meanwhile). Gone (another admin decided it, or it was undone): said, never a button that does nothing.
+ */
+function againAt(x) {
+  const at = (S.todo.payments || []).findIndex((p) => p.no === x.no);
+  if (at < 0) { toast(goneWords(x.no), 'err'); if ($('todolist')) renderTodo(); }
+  return at;
 }
 /** more: { amountWhy } when confirming, { memberWhy, note } when rejecting. */
 function sendPay(i, d, onUndo, more = {}) {
@@ -518,12 +569,25 @@ function sendPay(i, d, onUndo, more = {}) {
     () => (d === 'confirmed' ? confirmNow(x, more) : run('adminDecidePayment', { no: x.no, decision: d, ...more }, false)).then((r) => { if (r.thanks) addThanks(r.thanks); }),
     () => { S.todo.payments.splice(i, 0, x); if ($('todolist')) renderTodo(); updateTitle(); if (onUndo) onUndo(); });
 }
-export function decideApp(i, ok) {
-  const x = S.todo.approvals[i]; if (!x) return;
+/**
+ * Approve or reject one family change, with 5 seconds to undo. 2.56.1 (item 9 of the admin review): Reject asks why first (a short
+ * list, or type it); the reason is kept on the change and in the log, and the admin who keyed it in sees it on To do.
+ */
+export async function decideApp(i, ok) {
+  let x = S.todo.approvals[i]; if (!x) return;
+  let reason = '';
+  if (!ok) {
+    if ($('ask')) return;
+    reason = await askText(`Reject this change for ${x.bp}?`, { label: 'Why? (kept in the log; the admin who keyed it in sees it)', reasons: 'rejectFamily', ok: 'Reject', danger: true });
+    if (reason == null) { if ($('todolist')) renderTodo(); return; } // the slider goes back
+    i = S.todo.approvals.findIndex((a) => a.id === x.id);
+    if (i < 0) { toast(goneWords(`the change for ${x.bp}`), 'err'); if ($('todolist')) renderTodo(); return; }
+    x = S.todo.approvals[i];
+  }
   S.todo.approvals.splice(i, 1); renderTodo(); updateTitle();
   queueUndo(ok ? 'Approving…' : 'Rejecting…',
     // A merge (2.19.0) also ends a pair in Possible doubles: read that list again next time.
-    () => run('adminDecideApproval', { id: x.id, approve: ok }, false).then((r) => { if (x.kind === 'merge' && S.extra) S.extra.at = 0; return r; }),
+    () => run('adminDecideApproval', { id: x.id, approve: ok, ...(ok ? {} : { reason }) }, false).then((r) => { if (x.kind === 'merge' && S.extra) S.extra.at = 0; return r; }),
     () => { S.todo.approvals.splice(i, 0, x); renderTodo(); updateTitle(); });
 }
 
@@ -556,7 +620,8 @@ export function updateTitle() { const n = todoCount(); document.title = (n ? `($
  */
 let tick = 0;
 setInterval(async () => {
-  if (!S.me || document.hidden || U || drag || S.cur !== 'todo') return;
+  // 2.56.1: never while a sheet is open (its answer is for the item as it was shown).
+  if (!S.me || document.hidden || U || drag || S.cur !== 'todo' || $('ask')) return;
   tick += 1;
   try {
     const before = todoCount() + otherCount(), marks = checkingMarks();

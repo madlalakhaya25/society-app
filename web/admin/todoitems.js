@@ -27,6 +27,7 @@ import { payoutPanel, letterBox } from './payouts.js';
 import { waitsInLine } from './adminnav.js';
 import { dblCard, DBL_INTRO, sameMoney, undoWarnFor, rejectText } from './doubles.js';
 import { runCheckBtn } from './usedline.js';
+import { requestButtons, checkWords, tooManyAfter, TOO_MANY } from './adminux.js';
 import { historyHtml, robotAskHtml, robotMatchHtml, histPointer, warnChip } from './payhist.js';
 
 /* ---------- possible doubles: two payments that may be the same money ---------- */
@@ -117,6 +118,8 @@ export const undoneWhere = (no, res) => (res && res.where === 'to-check' ? `${no
  * reads, 2.55.6). pair: the other payment of a possible double, if any. warn: shown
  * first, in a warning box (2.22.3: the other payment of the pair is still waiting, so rejecting that one is usually right).
  */
+// 2.56.1 (item 12 of the admin review): the sheet was taller than a phone, with its buttons out of sight. The screenshot and the
+// difference between the two undos are folded, so the buttons show without scrolling.
 export function askUndo(no, r, { reason = '', pair = '', warn = '' } = {}) {
   return new Promise((resolve) => {
     const old = $('ask'); if (old) old.remove();
@@ -129,8 +132,8 @@ export function askUndo(no, r, { reason = '', pair = '', warn = '' } = {}) {
       <p>${R(r.amount)} comes out of the money record. ${esc(r.bp)}'s credit goes down by ${R(r.took)} (to ${R(r.credit)}).</p>${owes}${paidFam}
       ${whyPick(pair ? 'double' : '')}
       ${reasonHtml('ask-i', 'undo', { label: 'Note for the admins (the member does not see it)', value: reason })}
-      <label for="ask-f">Screenshot of the bank lines (if you have one)</label><input id="ask-f" type="file" accept="image/*,application/pdf">
-      <p class="muted"><b>Undo and check it again</b> sends ${esc(no)} back to Payments with the same reason, so its amount can be corrected and a different admin checks it. Its money counts again only when it is confirmed. You cannot confirm it yourself.${pair ? ` It is then not the double of ${esc(pair)}, so the pair stays on this list until you decide it.` : ''}</p>
+      <details class="fold"><summary>Add a screenshot of the bank lines</summary><label for="ask-f">Screenshot (photo or PDF)</label><input id="ask-f" type="file" accept="image/*,application/pdf"></details>
+      <details class="fold"><summary>What is the difference?</summary><p class="muted"><b>Undo it</b> takes ${esc(no)} out for good. <b>Undo and check it again</b> sends ${esc(no)} back to Payments with the same reason, so its amount can be corrected and a different admin checks it. Its money counts again only when it is confirmed. You cannot confirm it yourself.${pair ? ` It is then not the double of ${esc(pair)}, so the pair stays on this list until you decide it.` : ''}</p></details>
       <p class="msg err hide" id="ask-e" role="alert"></p>
       <button type="button" class="btn bad" id="ask-ok">Undo it</button><button type="button" class="btn alt" id="ask-re">Undo and check it again</button><button type="button" class="btn alt" id="ask-no">Cancel</button></div>`;
     document.body.appendChild(d);
@@ -571,14 +574,14 @@ export async function loadThumbs() {
 export function creditCard(x, i) {
   return `<div class="card"><h2 style="margin-top:0">${esc(x.bp)} · ${esc(x.member || '')}</h2>${kv([['Change', `${x.amount < 0 ? 'Take off' : 'Add'} ${R(Math.abs(x.amount))}`], ['Why', x.reason], ...(x.ref ? [['Payment', x.ref]] : []), ['Asked by', `${x.recordedBy} · ${fmtWhen(x.at)}`]])}
     <p class="muted">Asked before this update. One full admin is enough now: check it, then confirm.</p>
-    <button class="btn" type="button" data-credit="${i}" data-ok="1">Confirm</button><button class="btn alt" type="button" data-credit="${i}" data-ok="0">Not accepted</button></div>`;
+    <button class="btn" type="button" data-credit="${i}" data-ok="1">Confirm</button><button class="btn alt" type="button" data-credit="${i}" data-ok="0">Reject</button></div>`;
 }
 export async function decideCredit(i, ok) {
   const x = S.todo.credits[i]; if (!x) return;
-  const note = ok ? '' : await askText('Not accepted?', { label: 'Why? (kept in the log)', reasons: 'notCredit', ok: 'Not accepted', danger: true });
+  const note = ok ? '' : await askText('Reject this?', { label: 'Why? (kept in the log)', reasons: 'notCredit', ok: 'Reject', danger: true });
   if (note == null) return;
   run('adminCreditDecide', { no: x.no, decision: ok ? 'confirmed' : 'rejected', note }, 'Saving…').then((r) => {
-    S.todo.credits = S.todo.credits.filter((c) => c.no !== x.no); toast(ok ? `Done${r.usedFor && r.usedFor.length ? ': paid ' + r.usedFor.join(', ') + ' from it' : ''}` : 'Not accepted'); renderTodo(); updateTitle();
+    S.todo.credits = S.todo.credits.filter((c) => c.no !== x.no); toast(ok ? `Done${r.usedFor && r.usedFor.length ? ': paid ' + r.usedFor.join(', ') + ' from it' : ''}` : 'Rejected'); renderTodo(); updateTitle();
   }, (e) => toast(e.message, 'err'));
 }
 /**
@@ -587,18 +590,18 @@ export async function decideCredit(i, ok) {
  */
 export function cellCard(x, i) {
   const whose = x.who === 'main' ? 'Member\'s own number' : `Next of kin ${x.person || ''}`.trim();
-  if (x.done) return `<div class="card"><h2 style="margin-top:0">${esc(x.bp)} · ${esc(x.member || '')}</h2><p class="msg ok">${x.done === 'confirmed' ? 'Changed. Tell the old number, in case the member did not ask for this.' : 'Not accepted. Nothing was changed.'}</p>${x.wa ? `<a class="btn wa" href="${esc(x.wa)}" target="_blank" rel="noopener">WhatsApp the old number</a>` : ''}</div>`;
+  if (x.done) return `<div class="card"><h2 style="margin-top:0">${esc(x.bp)} · ${esc(x.member || '')}</h2><p class="msg ok">${x.done === 'confirmed' ? 'Changed. Tell the old number, in case the member did not ask for this.' : 'Rejected. Nothing was changed.'}</p>${x.wa ? `<a class="btn wa" href="${esc(x.wa)}" target="_blank" rel="noopener">WhatsApp the old number</a>` : ''}</div>`;
   const mine = x.askedByEmail === S.me.email;
   return `<div class="card"><h2 style="margin-top:0">${esc(x.bp)} · ${esc(x.member || '')}</h2>${kv([['Whose', whose], ['From', x.from || 'none'], ['To', x.to], ['Asked by', `${x.askedBy} · ${fmtWhen(x.at)}`]])}
     <p class="muted">The cellphone number is used to sign in, so check with the member (phone the old number if you can) before you confirm.</p>
-    ${mine ? '<p class="muted">You asked for this. A different full admin must confirm it.</p>' : `<button class="btn" type="button" data-cell="${i}" data-ok="1">Confirm</button><button class="btn alt" type="button" data-cell="${i}" data-ok="0">Not accepted</button>`}</div>`;
+    ${mine ? '<p class="muted">You asked for this. A different full admin must confirm it.</p>' : `<button class="btn" type="button" data-cell="${i}" data-ok="1">Confirm</button><button class="btn alt" type="button" data-cell="${i}" data-ok="0">Reject</button>`}</div>`;
 }
 export async function decideCell(i, ok) {
   const x = S.todo.cells[i]; if (!x || x.done) return;
-  const note = ok ? '' : await askText('Not accepted?', { label: 'Why? (kept in the log)', reasons: 'notCell', ok: 'Not accepted', danger: true });
+  const note = ok ? '' : await askText('Reject this?', { label: 'Why? (kept in the log)', reasons: 'notCell', ok: 'Reject', danger: true });
   if (note == null) return;
   run('adminCellDecide', { no: x.no, decision: ok ? 'confirmed' : 'rejected', note }, 'Saving…').then((r) => {
-    x.done = ok ? 'confirmed' : 'rejected'; x.wa = (r && r.wa) || ''; toast(ok ? 'Changed' : 'Not accepted'); renderTodo(); updateTitle();
+    x.done = ok ? 'confirmed' : 'rejected'; x.wa = (r && r.wa) || ''; toast(ok ? 'Changed' : 'Rejected'); renderTodo(); updateTitle();
   }, (e) => toast(e.message, 'err'));
 }
 /**
@@ -611,44 +614,44 @@ export async function decideCell(i, ok) {
 export function fixCard(x, i) {
   // 2.38.0: after the missing "Used for" line repair, offer to run the money check now (usedline.js runCheckBtn). 2.41.0: and after
   // money out is booked from the bank statement.
-  if (x.done) return `<div class="card"><h2 style="margin-top:0">${esc(x.no)} · ${esc(x.label || '')}</h2><p class="msg ok">${x.done === 'confirmed' ? 'Approved and done.' : 'Not accepted. Nothing was changed.'}</p>${x.doneNote ? `<p class="muted">${esc(x.doneNote)}</p>` : ''}${x.done === 'confirmed' && ['usedLine', 'bankRepair', 'bookOut'].includes(x.kind) ? runCheckBtn() : ''}</div>`;
+  if (x.done) return `<div class="card"><h2 style="margin-top:0">${esc(x.no)} · ${esc(x.label || '')}</h2><p class="msg ok">${x.done === 'confirmed' ? 'Approved and done.' : 'Rejected. Nothing was changed.'}</p>${x.doneNote ? `<p class="muted">${esc(x.doneNote)}</p>` : ''}${x.done === 'confirmed' && ['usedLine', 'bankRepair', 'bookOut'].includes(x.kind) ? runCheckBtn() : ''}</div>`;
   const two = needsSecond(x);
   const mine = two && String(x.askedByEmail || '').toLowerCase() === String(S.me.email || '').toLowerCase();
-  const tried = x.lastTry && x.lastTry.error ? `<p class="msg err">Last try by ${esc(x.lastTry.by || 'an admin')}: ${esc(x.lastTry.error)} Nothing was changed. If it cannot be made any more, choose Not accepted.</p>` : '';
+  const tried = x.lastTry && x.lastTry.error ? `<p class="msg err">Last try by ${esc(x.lastTry.by || 'an admin')}: ${esc(x.lastTry.error)} Nothing was changed. If it cannot be made any more, choose Reject.</p>` : '';
   // 2.55.13: a fix that stopped while it was being made (the server stopped): never made again by an ordinary Approve.
   if (x.status === 'running') return stuckFixCard(x, i);
   return `<div class="card"><h2 style="margin-top:0">${esc(x.no)} · ${esc(x.label || '')}</h2>${kv([['What', x.summary || ''], ['Why', x.reason || ''], ['Asked by', `${x.askedBy || ''} · ${fmtWhen(x.at)}`]])}
     <p class="muted">${two ? 'Check it against the records before you approve. Nothing has changed yet; both names are kept in the log.' : 'Asked before this update. One full admin is enough now: check it against the records, then approve. Nothing has changed yet.'}</p>${tried}
-    ${mine ? '<p class="muted">You asked for this. A different full admin must approve it.</p>' : `<button class="btn" type="button" data-fix="${i}" data-ok="1">Approve</button><button class="btn alt" type="button" data-fix="${i}" data-ok="0">Not accepted</button>`}</div>`;
+    ${mine ? '<p class="muted">You asked for this. A different full admin must approve it.</p>' : `<button class="btn" type="button" data-fix="${i}" data-ok="1">Approve</button><button class="btn alt" type="button" data-fix="${i}" data-ok="0">Reject</button>`}</div>`;
 }
 /**
  * 2.55.13: a fix being made by an admin (status running). Under 2 minutes: someone is making it now. After that it stopped part way
  * (the server stopped): the admin looks at the activity log and the records first. "Run again" makes it again; a fix that moves money
- * keeps a record that it was made (fixes.js fixOnce), so it never moves money twice. "Not accepted" when it was made after all.
+ * keeps a record that it was made (fixes.js fixOnce), so it never moves money twice. "Reject" (2.56.1: was "Not accepted") when it was made after all.
  */
 function stuckFixCard(x, i) {
   const at = !x.runAt ? 0 : x.runAt.toMillis ? x.runAt.toMillis() : new Date(x.runAt).getTime() || 0, busy = at && Date.now() - at < 2 * 60e3;
   return `<div class="card"><h2 style="margin-top:0">${esc(x.no)} · ${esc(x.label || '')}</h2>${kv([['What', x.summary || ''], ['Why', x.reason || ''], ['Asked by', `${x.askedBy || ''} · ${fmtWhen(x.at)}`], ['Being made by', `${x.runBy || 'an admin'}${at ? ` · ${fmtWhen(x.runAt)}` : ''}`]])}
     ${busy ? '<p class="muted">Another admin is making this right now. Open To do again in a few minutes.</p>'
-    : `<p class="msg warn">This stopped while it was being made. Look at the activity log and the records first. If it was made, choose Not accepted (nothing changes). If it was not, choose Run again.</p>
-    <button class="btn" type="button" data-fix="${i}" data-ok="1">Run again</button><button class="btn alt" type="button" data-fix="${i}" data-ok="0">Not accepted</button>`}</div>`;
+    : `<p class="msg warn">This stopped while it was being made. Look at the activity log and the records first. If it was made, choose Reject (nothing changes). If it was not, choose Run again.</p>
+    <button class="btn" type="button" data-fix="${i}" data-ok="1">Run again</button><button class="btn alt" type="button" data-fix="${i}" data-ok="0">Reject</button>`}</div>`;
 }
 /**
- * Approve (tap twice: it is done at once, as the asker's own action) or Not accepted (with why). 2.34.0: a paid date or a proof
+ * Approve (tap twice: it is done at once, as the asker's own action) or Reject (with why; 2.56.1: was "Not accepted"). 2.34.0: a paid date or a proof
  * asked before 2.34.0 is one tap (adminnav.js tapTwice). 2.55.13: Run again (a fix that stopped while it was being made) is two taps.
  */
 export async function decideFix(i, ok, btn) {
   const x = (S.todo.fixes || [])[i]; if (!x || x.done) return;
   if (ok && btn && (tapTwice(x) || x.status === 'running')) return twoStep(btn, () => sendFix(x, true, ''));
   if (ok) return sendFix(x, true, '');
-  const note = await askText(`${x.no}: not accepted?`, { label: 'Why? (the admin who asked sees this)', reasons: 'notFix', ok: 'Not accepted', danger: true });
+  const note = await askText(`Reject ${x.no}?`, { label: 'Why? (the admin who asked sees this)', reasons: 'notFix', ok: 'Reject', danger: true });
   if (note == null) return;
-  if (!ok && note.trim().length < 3) return toast('Say why it is not accepted.');
+  if (!ok && note.trim().length < 3) return toast('Say why it is rejected.');
   return sendFix(x, ok, note);
 }
 function sendFix(x, ok, note) {
   return run('adminFixDecide', { no: x.no, decision: ok ? 'confirmed' : 'rejected', note, ...(ok && x.status === 'running' ? { again: true } : {}) }, 'Saving…').then((r) => {
-    x.done = ok ? 'confirmed' : 'rejected'; x.doneNote = ok ? fixDoneNote(r && r.result) : ''; toast(ok ? 'Approved and done' : 'Not accepted'); renderTodo(); updateTitle();
+    x.done = ok ? 'confirmed' : 'rejected'; x.doneNote = ok ? fixDoneNote(r && r.result) : ''; toast(ok ? 'Approved and done' : 'Rejected'); renderTodo(); updateTitle();
   }, (e) => { toast(e.message, 'err'); loadTodo().then(renderTodo, () => {}); });
 }
 /**
@@ -678,7 +681,7 @@ export function fixDoneNote(r) {
   }
   if (r.restored) { // 2.37.0: a payment undone by mistake, confirmed again
     const holds = (r.holds || []).filter((h) => h.how !== 'stays').map((h) => `${h.callId} ${h.how === 'void' ? 'void' : h.how === 'back' ? 'put back' : 'ended'}`);
-    return `${r.no} is confirmed again.${(r.paid || []).length ? ` Paid: ${r.paid.join(', ')}.` : ''}${r.credit > 0 ? ` R${r.credit} to credit.` : ''}${holds.length ? ` Holds: ${holds.join(', ')}.` : ''}`;
+    return `${r.no} is confirmed again.${(r.paid || []).length ? ` Paid: ${r.paid.join(', ')}.` : ''}${r.credit > 0 ? ` ${R(r.credit)} to credit.` : ''}${holds.length ? ` Holds: ${holds.join(', ')}.` : ''}`;
   }
   return '';
 }
@@ -701,7 +704,12 @@ export function dismissCode(i) {
   run('adminMember', { bp: x.bp, op: 'dismissCodeRequest' }, 'Closing…').then(() => { S.todo.codes.splice(i, 1); renderTodo(); updateTitle(); }, (e) => toast(e.message, 'err'));
 }
 /** How long the member's family list would be once this change (and the ones before it for the same member) is approved. */
-function listAfter(x, i) {
+/**
+ * 2.56.1 (item 10 of the admin review): a change that would make the list longer than 14 is never offered to approve (the server
+ * refuses it): the card says what to do instead.
+ */
+const approveOrStop = (i, n) => (tooManyAfter(n) ? `<p class="msg warn">${esc(TOO_MANY)}</p>` : swipe('app', i, '1', 'Slide to approve'));
+export function listAfter(x, i) {
   const e = (S.brief || {})[x.bp]; if (!e) return null;
   const step = (y) => (y.kind === 'remove' || y.kind === 'merge' || y.kind === 'move' ? -1 : y.kind === 'fix' || y.kind === 'replace' ? 0 : 1); // a merge takes one entry off (2.19.0); a move off this list, a replacement swaps one (2.21.0)
   const before = (S.todo.approvals || []).slice(0, i).filter((y) => y.bp === x.bp).reduce((a, y) => a + step(y), 0);
@@ -723,13 +731,13 @@ export function appCard(x, i) {
       ...(k.relationship !== dr.relationship ? [['Relationship after', x.person.relationship || 'none', 'kvbad']] : []), ['On the list since', `${fmtDate(earlier ? dr.addedAt : k.addedAt) || '(no date)'}${earlier ? ' (the earlier date, of the dependant entry)' : ''}`],
       ['Asked by', x.keyedBy], ['Sent', fmtWhen(x.submittedAt)], ...(n ? [['List after', `${n} of 14`]] : [])])}
     <p class="muted">The same person is on the list twice. The next of kin is covered too, so the dependant entry is removed; the next of kin keeps its cellphone and the earlier date added. A different full admin approves it.</p>
-    <button class="btn bad" type="button" data-app="${i}" data-ok="0">Reject</button>${swipe('app', i, '1', 'Slide to approve')}</div>`;
+    <button class="btn bad" type="button" data-app="${i}" data-ok="0">Reject</button>${approveOrStop(i, n)}</div>`;
   }
   // 2.21.0: a different person in the place of one listed (a name change that is not a spelling fix): a new date.
   if (x.kind === 'replace') return `<div class="card"><h2 style="margin-top:0">New person: ${esc(x.person.name)}</h2>
     ${kv([['Member', x.bp + ' · ' + x.member], ['In place of', `${x.from}${x.fromAddedAt ? ' (on the list since ' + fmtDate(x.fromAddedAt) + ')' : ''}`], ['Relationship', x.person.relationship || ''], ...waitKv(x), ...(x.reason ? [['Why', x.reason]] : []), ['Asked by', x.keyedBy], ['Sent', fmtWhen(x.submittedAt)]])}
     <p class="muted">Every first name is different, so this is another person, not a spelling fix. ${esc(x.from)} leaves the list (kept under Removed), and ${esc(x.person.name)} is added with today's date.</p>
-    <button class="btn bad" type="button" data-app="${i}" data-ok="0">Reject</button>${swipe('app', i, '1', 'Slide to approve')}</div>`;
+    <button class="btn bad" type="button" data-app="${i}" data-ok="0">Reject</button>${approveOrStop(i, n)}</div>`;
   // 2.21.0: a baby moved to a parent's list. A different full admin approves; both lists change together.
   if (x.kind === 'move') {
     const soon = newbornNoWait({ ...x.person, addedAt: Date.now() });
@@ -737,12 +745,12 @@ export function appCard(x, i) {
     ${kv([['From', `${x.bp} · ${x.member}${x.fromRelationship ? ' (' + x.fromRelationship + ')' : ''}, on the list since ${fmtDate(x.fromAddedAt) || '(no date)'}`], ['To (a parent)', `${x.toBp} · ${x.toMember} (${x.person.relationship})`], ['Born', `${fmtDate(x.person.born)} · birth certificate seen`],
       ['Waiting period', soon ? `None: a parent adds their baby within ${NEWBORN_DAYS} days of birth` : `More than ${NEWBORN_DAYS} days after birth: support starts on the earlier of the two lists' dates`], ['Asked by', x.keyedBy], ['Sent', fmtWhen(x.submittedAt)]])}
     <p class="muted">One person, one entry: the baby leaves ${esc(x.bp)}'s list in the same step. A different full admin approves it.</p>
-    <button class="btn bad" type="button" data-app="${i}" data-ok="0">Reject</button>${swipe('app', i, '1', 'Slide to approve')}</div>`;
+    <button class="btn bad" type="button" data-app="${i}" data-ok="0">Reject</button>${approveOrStop(i, n)}</div>`;
   }
   return `<div class="card"><h2 style="margin-top:0">${esc(x.person.name)}</h2>
     ${kv([['Member', x.bp + ' · ' + x.member], ['Relationship', x.person.relationship], ['As', x.person.role === 'next-of-kin' ? 'Next of kin' : 'Dependant'], ...(x.person.cell ? [['Cellphone', x.person.cell]] : []), ...(x.person.born ? [['Born', `${fmtDate(x.person.born)}${x.person.bornSeen ? ' · birth certificate seen' : ''}`]] : []), ...waitKv(x), ['Keyed in by', x.keyedBy], ['Sent', fmtWhen(x.submittedAt)], ...(n ? [['List after', `${n} of 14${n > 14 ? ' (too many: the list holds 14)' : ''}`]] : [])])}
     ${x.overLimit ? '<p class="muted">Over the limit: only a full admin can approve it (the second of two full admins).</p>' : ''}
-    <button class="btn bad" type="button" data-app="${i}" data-ok="0">Reject</button>${swipe('app', i, '1', 'Slide to approve')}</div>`;
+    <button class="btn bad" type="button" data-app="${i}" data-ok="0">Reject</button>${approveOrStop(i, n)}</div>`;
 }
 /** The waiting period and the limit of 2 on an addition (2.21.0), for the admin who approves it. Nothing while the rule is off. */
 function waitKv(x) {
@@ -768,7 +776,7 @@ const holdsHtml = (x) => (Array.isArray(x.holds) && x.holds.length ? `<div class
  */
 function checksHtml(x) {
   // 2.23.0: a hold stop (holdClash, from the report or the rebuild) is the first ✗, above the rest.
-  const bad = [...(x.holdClash ? [CLASH_TOP] : []), ...(x.waitBlock ? [waitBlockText(x)] : []), ...(x.nameHold ? ['Names on the certificate do not match the family list (see below)'] : []), ...(x.checks ? x.checks.split('; ') : [])];
+  const bad = [...(x.holdClash ? [CLASH_TOP] : []), ...(x.waitBlock ? [waitBlockText(x)] : []), ...(x.nameHold ? ['Names on the certificate do not match the family list (see below)'] : []), ...(x.checks ? x.checks.split('; ').map(checkWords) : [])]; // 2.56.1: in plain words
   return `${bad.length ? `<ul class="checks bad il">${bad.map((c, k) => `<li class="no${(x.nameHold || x.waitBlock || x.holdClash) && !k ? ' top' : ''}">${esc(c)}</li>`).join('')}</ul>` : ''}
     ${x.passed ? `<ul class="checks ok il">${x.passed.split('; ').map((c) => `<li class="yes">${esc(c)}</li>`).join('')}</ul>` : ''}`;
 }
@@ -793,27 +801,28 @@ export function reqCard(x, i) {
   // The approve form's boxes are new (empty) each time the card is drawn: fill the names and certificate number from what the
   // robot read. The ID number is never filled: only its last 4 digits are kept, and the line under the box compares the typed one.
   const fill = robotReqFill(x.robotRead), idLine = robotIdLine(x.robotRead);
-  const status = x.nameHold ? ['Status', 'On hold: names do not match', 'kvbad'] : ['Status', sc(st)];
+  const status = x.nameHold ? ['Status', 'On hold: names do not match', 'kvbad'] : ['Status', st === 'disputed' ? 'Disputed (more checks needed)' : sc(st)];
   const person = nameCase(x.person); // 2.20.2: capitals per word, as typed or not (display only)
-  return `<div class="card"><h2 style="margin-top:0">${esc(x.no)} · ${esc(person)}${x.nameHold ? HOLD_PILL : ''}${x.holdClash ? CLASH_PILL : ''}</h2>
-    ${kv([['Member', x.bp + ' · ' + nameCase(x.member)], ['Who passed away', `${person} (${x.role === 'Main member' ? 'main member' : x.relationship || x.role})`], ['Date of death', fmtDate(x.dateOfDeath)], ['Reported by', reporter(x)], ['Received', fmtWhen(x.receivedAt)], status, ['Approved by', x.approvedBy], ['Contribution', x.callId || (waitsInLine(x) ? lineText(x) : '')]])}
+  const details = `${kv([['Member', x.bp + ' · ' + nameCase(x.member)], ['Who passed away', `${person} (${x.role === 'Main member' ? 'main member' : x.relationship || x.role})`], ['Date of death', fmtDate(x.dateOfDeath)], ['Reported by', reporter(x)], ['Received', fmtWhen(x.receivedAt)], status, ['Approved by', x.approvedBy], ['Contribution', x.callId || (waitsInLine(x) ? lineText(x) : '')]])}
     ${checksHtml(x)}${holdsHtml(x)}
     ${x.keyedBy && x.keyedBy !== 'Member' ? `<p class="muted">Reported by ${esc(x.keyedBy)} for the member.</p>` : ''}
     ${slipBtn(x, 'View death certificate')}${certHistoryHtml(x)}
     ${st !== 'approved' && x.bankLetter ? letterBox(x, i) : ''}
     ${st === 'pending' || st === 'disputed' ? robotReqHtml(x) + replaceCertHtml(x, i) : ''}
-    ${x.nameHold ? '' : phoneHtml(x, i)}
+    ${x.nameHold ? '' : phoneHtml(x, i)}`;
+  // 2.56.1 (item 8 of the admin review): once approved, the card is about paying the family, so the request's details fold away and
+  // what to do now (fill in, approve, pay) is near the top.
+  return `<div class="card"><h2 style="margin-top:0">${esc(x.no)} · ${esc(person)}${x.nameHold ? HOLD_PILL : ''}${x.holdClash ? CLASH_PILL : ''}</h2>
+    ${st === 'approved' ? `<details class="fold"><summary>Request details</summary>${details}</details>` : details}
     <div class="fin">
       ${rejectAskHtml(x, i)}${nameHoldHtml(x, i)}${clearedHtml(x)}
-      <label for="st${i}">Status</label><select id="st${i}" data-reqst="${i}">${statusChoices(x).map((s) => `<option value="${s}"${s === st ? ' selected' : ''}>${sc(s)}</option>`).join('')}</select>
-      ${statusChoices(x).includes('rejected') ? `<div id="rjb${i}" hidden>${reasonHtml('rj' + i, 'rejectRequest', { label: 'Why it is not approved (only admins see this)', attrs: 'maxlength="200"' })}<p class="muted">The family reads "Not approved. An admin will contact you to explain." It then goes to Phone the family, and the death can be reported again.</p></div>` : ''}
       ${x.nameHold ? '<p class="msg err lock lockln">Locked: Approved is not possible while the names do not match.</p>' : ''}
       ${x.waitBlock && st !== 'approved' ? '<p class="msg err lock lockln">Locked: Approved is not possible. The death is in the waiting period.</p>' : ''}
       ${x.holdClash && st !== 'approved' ? '<p class="msg err lock lockln">Support was on hold on the date of death, or the hold ended less than 72 hours before the death. Approved is refused. The app checks again when you save.</p>' : ''}
       ${(x.parts || []).length ? '<p class="muted lockln">Part of the money was already paid, so this stays Approved until the final part. To stop further payments, use Stop further payments below.</p>' : x.callId && st === 'approved' ? `<p class="muted lockln">Members are paying ${esc(x.callId)}, so this stays Approved. If something is wrong, do not pay the family yet and speak to the owner.</p>` : ''}
       ${st === 'pending' && x.firstApproval && !x.nameHold ? `<div class="card infocard"><p><b>First approval by ${esc(x.firstApproval.by)}</b>${x.firstApproval.at ? ', ' + esc(fmtWhen(x.firstApproval.at)) : ''}: ${esc(x.firstApproval.reason)}</p>
-        <ul class="checks bad il">${(x.firstApproval.warns || []).map((c) => `<li class="no">${esc(c)}</li>`).join('')}</ul>
-        <p class="muted">${x.firstApproval.email === S.me.email ? 'A different full admin must approve it too.' : 'Check every point in the red box yourself. Choose Approved and Save to open the contribution, or Disputed / Rejected.'} Certificate no. ${esc(x.firstApproval.certNo)}, ID ending ${esc(x.firstApproval.idLast4)}.</p></div>` : ''}
+        <ul class="checks bad il">${(x.firstApproval.warns || []).map((c) => `<li class="no">${esc(checkWords(c))}</li>`).join('')}</ul>
+        <p class="muted">${x.firstApproval.email === S.me.email ? 'A different full admin must approve it too.' : 'Check every point in the red box yourself. Then tap Approve this request to open the contribution, or Something is wrong (dispute), or Reject.'} Certificate no. ${esc(x.firstApproval.certNo)}, ID ending ${esc(x.firstApproval.idLast4)}.</p></div>` : ''}
       ${st === 'pending' && !x.firstApproval && !x.nameHold ? `${fill.cs || fill.cn || fill.cno ? '<p class="msg warn robotfill">Filled in by Claude — check it against the certificate.</p>' : ''}
         <label for="id${i}">ID number on the death certificate</label><input id="id${i}" inputmode="numeric" maxlength="13" data-idcheck="${i}">
         ${idLine ? `<p id="idr${i}" class="${idLine.bad ? 'msg err' : 'muted'} robotid">${esc(idLine.text)}</p>` : ''}
@@ -824,10 +833,28 @@ export function reqCard(x, i) {
         <label class="check"><input type="checkbox" id="sc${i}"><span>I checked with the member (needed if a note about the age or the ID number shows)</span></label>
         <label for="rs${i}">Why approve with the warnings above (needed if any show; then a second full admin approves too)</label><input id="rs${i}" maxlength="200">
         <p class="muted">Never approved: support on hold on the date of death, a hold that ended less than 72 hours before the death, a death before the person was listed, in the waiting period or before the group went live, or the joining fee not paid.</p>` : ''}
+      ${reqButtons(x, i)}
       ${st === 'approved' ? (waitsInLine(x) ? lineBox(x) : payoutPanel(x, i)) + `<button class="btn alt" type="button" data-notice="${i}">Make a death notice picture</button>` : ''}
     </div>
     <label for="nt${i}">Note (optional)</label><input id="nt${i}">
-    <button class="btn" type="button" data-req="${i}">Save</button></div>`;
+    <button class="btn alt" type="button" data-req="${i}" data-no="${esc(x.no)}">Save note</button></div>`;
+}
+/**
+ * 2.56.1 (item 3 of the admin review): what a full admin decides, as buttons with plain names, in place of the Status list and one
+ * Save (an admin chose Approved and then had to find Save under the note). Each sends what Save sent, with the new status; the server
+ * rules are the same (adminUpdateRequest). Approve this request: the boxes above are checked on the page first, then a second tap.
+ * Reject: the reason shows first, then "Reject this request" (two taps). Something is wrong (dispute): it stays open, as Disputed
+ * (more checks needed), and the admins phone the family. Save note: only the note (and "I phoned the member"), the status stays.
+ */
+function reqButtons(x, i) {
+  const b = requestButtons(x.status, statusChoices(x));
+  if (!full()) return b.approve || b.reject ? '<p class="muted">A full admin approves, rejects or disputes it.</p>' : '';
+  const go = (to, cls, words) => `<button class="btn ${cls}" type="button" data-reqgo="${i}" data-no="${esc(x.no)}" data-to="${to}">${words}</button>`;
+  return `${x.status === 'disputed' ? '<p class="muted">Disputed: something needs more checks first. It stays open until a full admin approves or rejects it.</p>' : ''}
+    ${b.approve ? go('approved', '', 'Approve this request') : ''}${b.pending ? go('pending', 'alt', 'Back to pending') : ''}${b.dispute ? go('disputed', 'alt', 'Something is wrong (dispute)') : ''}
+    ${b.reject ? `<button class="btn alt bad" type="button" data-reqrj="${i}" aria-expanded="false" aria-controls="rjb${i}">Reject</button>
+    <div id="rjb${i}" hidden>${reasonHtml('rj' + i, 'rejectRequest', { label: 'Why it is not approved (only admins see this)', attrs: 'maxlength="200"' })}<p class="muted">The family reads "Not approved. An admin will contact you to explain." It then goes to Phone the family, and the death can be reported again.</p>
+    ${go('rejected', 'bad', 'Reject this request')}</div>` : ''}`;
 }
 /**
  * A finished support request (2.20.2: Paid or Rejected, folded at the end of Support requests): what happened, to look back on.
@@ -869,7 +896,7 @@ function nameCheckHtml(x) {
 }
 /** Phone the person who reported it, and the tick that is saved with the request (adminUpdateRequest phoned). */
 const phoneHtml = (x, i) => !full() ? '<p class="muted">A full admin phones the family.</p>' : `<a class="btn wa" href="tel:${esc(x.claimantCell)}">Phone ${esc(first(x.claimant))}</a>
-  <label class="check"><input type="checkbox" id="ph${i}" ${x.phoned ? 'checked' : ''}><span>I phoned the member</span></label>`;
+  <label class="check" id="phl${i}"><input type="checkbox" id="ph${i}" ${x.phoned ? 'checked' : ''}><span>I phoned the member</span></label>`;
 /**
  * The two names side by side (2.18.0), each word green when it counts as the same and red, underlined, when it does not. The words
  * are marked by names.js nameWords: the server's own name check, so the page never says a word matches that the server would not
@@ -907,6 +934,19 @@ function disagreedHtml(h) {
  *   "The family sent a new certificate": the card's "Replace the death certificate" fold.
  * The server rules are the same as in 2.17.0; this is how they are shown.
  */
+/**
+ * 2.56.1 (item 11 of the admin review): the family's answer on the phone, on the request itself (it was a second card for the same
+ * request under Phone the family). The buttons work on Phone the family's list (phoneCall, familyWa), found by the request's number.
+ */
+function familyAnswers(x) {
+  const pi = (S.todo.phone || []).findIndex((p) => p.no === x.no); if (pi < 0 || !full()) return '';
+  const link = wa(x.claimantCell, familyWaMsg(x, S.me && S.me.name, S.soc.name || SOCIETY_NAME));
+  return `${link ? `<a class="btn wagreen" href="${esc(link)}" target="_blank" rel="noopener" data-fwa="${pi}">${icon('chat')}WhatsApp ${esc(first(x.claimant))}</a>` : ''}
+    <p class="muted">What did the family say (on the phone or WhatsApp)?</p>
+    <button class="btn alt" type="button" data-fcall="${pi}" data-ans="new-cert">They will send a new certificate</button>
+    <button class="btn alt" type="button" data-fcall="${pi}" data-ans="differ">The certificate is right: names differ</button>
+    <button class="btn alt" type="button" data-fcall="${pi}" data-ans="no-answer">No answer: try again later</button>`;
+}
 function nameHoldHtml(x, i) {
   const h = x.nameHold, v = nameHoldView(h, x.nameCheck); if (!v) return '';
   const ask = h.rejectAsk, rf = robotReqFill(x.robotRead);
@@ -932,7 +972,7 @@ function nameHoldHtml(x, i) {
     ${v.close ? '<p class="msg warn">The names are close. Look at the certificate carefully: Claude may have misread it.</p>' : ''}
     ${disagreedHtml(h)}
     <ol class="nhsteps"><li><b>Phone ${esc(first(x.claimant))}.</b> Tell them kindly the names are being checked. Ask if a wrong or unclear certificate was sent.
-      ${phoneHtml(x, i)}${lastCallHtml(x)}</li>
+      ${phoneHtml(x, i)}${lastCallHtml(x)}${familyAnswers(x)}</li>
     <li><b>Then choose one.</b>${full() ? misread + reject + newCert : '<p class="muted">A full admin decides it.</p>'}</li></ol></div>`;
 }
 /**
@@ -1130,11 +1170,6 @@ document.addEventListener('change', (ev) => {
   const el = ev.target.closest && ev.target.closest('[data-why]'), id = el && el.dataset.why;
   if (el && $(id) && $(id + '-o')) reasonPicked(el, $(id), $(id + '-o'));
 });
-/** 2.55.6: Rejected chosen on a request: the box for why shows (the server asks for it too). */
-document.addEventListener('change', (ev) => {
-  const el = ev.target.closest && ev.target.closest('[data-reqst]'); if (!el) return;
-  const box = $('rjb' + el.dataset.reqst); if (box) box.hidden = el.value !== 'rejected';
-});
 /** As the admin types the ID number, say whether it is the one Claude read (compared by hash: only its last 4 digits are kept). */
 document.addEventListener('input', async (ev) => {
   const el = ev.target.closest && ev.target.closest('[data-idcheck]'); if (!el) return;
@@ -1258,7 +1293,7 @@ export function personSheet(p, { move = false } = {}) {
     const d = document.createElement('div'); d.id = 'ask';
     const nok = p.role === 'next-of-kin';
     d.innerHTML = `<div class="askbox" role="dialog" aria-modal="true" aria-labelledby="ask-t"><h2 id="ask-t">${esc(p.name)}</h2><p class="muted">${nok ? 'Next of kin' : 'Dependant'}${p.relationship ? ' · ' + esc(p.relationship) : ''}</p>
-      <button type="button" class="btn alt" data-a="fix">Fix name</button>${nok ? '' : '<button type="button" class="btn alt" data-a="nok">Make next of kin</button>'}${nok ? '<button type="button" class="btn alt" data-a="cell">Change cellphone</button>' : ''}${move ? '<button type="button" class="btn alt" data-a="move">Move to a parent\'s list</button>' : ''}<button type="button" class="btn alt bad" data-a="rm">Remove</button><button type="button" class="btn alt" data-a="">Cancel</button></div>`;
+      <button type="button" class="btn alt" data-a="fix">Fix name</button>${nok ? '' : '<button type="button" class="btn alt" data-a="nok">Make next of kin</button>'}${nok ? '<button type="button" class="btn alt" data-a="cell">Change cellphone</button>' : ''}${move ? '<button type="button" class="btn alt" data-a="move">Move to a parent\'s list</button>' : ''}<button type="button" class="btn alt bad" data-a="rm">Remove</button><button type="button" class="btn alt" id="ask-no" data-a="">Cancel</button></div>`;
     document.body.appendChild(d);
     const done = (v) => { document.removeEventListener('keydown', key, true); d.remove(); resolve(v || null); };
     const key = (e) => { if (e.key === 'Escape') { e.preventDefault(); done(null); } };

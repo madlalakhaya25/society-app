@@ -11,6 +11,7 @@ import { askFix, registerFix } from './fixes.js';
 import { holdBack } from './rules.js';
 import { givenBack, undoBlock } from './boost.js';
 import { earlyUndoBlock } from './earlyrules.js';
+import { rand } from './fmt.js'; // 2.56.1: amounts in a fix's summary as on every page ("R2,500")
 
 const payNo = (v) => { if (!/^P-\d{4,6}$/.test(String(v || ''))) fail('Payment not found.'); return String(v); };
 const S = (sid) => `societies/${sid}`;
@@ -67,7 +68,7 @@ export const adminUndoClosedPayment = onCall(async (req) => {
     key: n,
     bp: f.p.bp,
     reason: why,
-    summary: `${n} ${f.p.bp} R${dry.amount} · closed ${dry.closed.join(', ')}; earlier parts ${earlier || 'none'}; credit R${dry.credit}${reopen ? '; re-open to correct amount' : ''}`,
+    summary: `${n} ${f.p.bp} ${rand(dry.amount)} · closed ${dry.closed.join(', ')}; earlier parts ${earlier || 'none'}; credit ${rand(dry.credit)}${reopen ? '; re-open to correct amount' : ''}`,
   });
   return { ...r, dry };
 });

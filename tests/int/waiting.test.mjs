@@ -59,7 +59,7 @@ test('while the start date is not set nothing waits: a member can still add a 3r
   assert.ok(!(await readDoc(`societies/${SID}`)).waitFrom);
   const r = await A.call('adminFamily', { sid: SID, bp: 'BP-0003', op: 'add', person: { name: 'Ayanda', surname: 'Waittest', relationship: 'Cousin' } });
   assert.ok(r.approvalId);
-  await B.call('adminDecideApproval', { sid: SID, id: r.approvalId, approve: false }); // not needed for the rest
+  await B.call('adminDecideApproval', { sid: SID, id: r.approvalId, approve: false, reason: 'Sent by mistake' }); // not needed for the rest
 });
 
 test('only a super admin sets the start date; 30 November 2026 (in the past) works; open requests in the wait are marked, approved ones never', async () => {

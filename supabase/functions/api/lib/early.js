@@ -17,6 +17,7 @@ import { askFix, registerFix, fixReason, fixOnce } from './fixes.js';
 import { payOpenFromCredit, openCallsOldestFirst, waitingOf } from './admincalls.js';
 import { boostOn, boostState, giftBlock, applyEarly } from './boost.js';
 import { EARLY_AMOUNT, EARLY_MOST, EARLY_DAYS, markBlock, spareOf, keepInTx, releaseInTx, earlyLeft, marksFor, famList, suggestions, dueBack } from './earlyrules.js';
+import { rand } from './fmt.js'; // 2.56.1: amounts in a fix's summary as on every page ("R2,500")
 
 const c2 = ledger.cents, ms = rules.toMs;
 const SYSTEM = { name: 'System', email: '' };
@@ -107,7 +108,7 @@ export const adminEarly = onCall(async (req) => {
     if (op === 'check') return { ok: true, dry };
     const w = fixReason(why);
     const r = await askFix(sid, admin, { kind: 'earlyHelp', data: { no: f.p.no, amount: f.amount, fams: f.fams, why: w }, key: f.p.no, bp: f.p.bp, reason: w,
-      summary: `${f.p.bp} ${f.p.no} (R${c2(f.p.amount)}, ${f.p.status === 'confirmed' ? 'confirmed' : 'waiting for a check'}): keep R${f.amount} for Help to finish${f.fams.length ? ` (${f.fams.join(', ')})` : ''}` });
+      summary: `${f.p.bp} ${f.p.no} (${rand(c2(f.p.amount))}, ${f.p.status === 'confirmed' ? 'confirmed' : 'waiting for a check'}): keep ${rand(f.amount)} for Help to finish${f.fams.length ? ` (${f.fams.join(', ')})` : ''}` });
     return { ...r, dry };
   }
   // backcheck | back

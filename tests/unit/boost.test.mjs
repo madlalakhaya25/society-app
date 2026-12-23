@@ -424,7 +424,7 @@ test('2.55.1: a family that already had an early part paid can start help to fin
   assert.strictEqual(boost().given, 60);
   // The final part includes what members gave: R13,500 collected + R60 given − R9,150 paid − R500 held back = R3,910.
   const fill = (amount) => adminPayoutPrepare(admin({ no: 'C-0001', amount, paidTo: 'Sipho Test', account: 'FNB 62 0000 1111' }));
-  await assert.rejects(fill(3911), /at most R3910/);
+  await assert.rejects(fill(3911), /at most R3,910/);
   const p = await fill(3910);
   assert.deepStrictEqual([p.ok, p.final, docs[`${S}/requests/C-0001`].payout.amount], [true, true, 3910]);
   // Only a payment filled in and not yet paid stops a start (here shown without the boost already on the request).

@@ -436,6 +436,10 @@ export async function protectedFix(sid, bp, admin, fix) {
 export const adminDecideApproval = onCall(async (req) => {
   const { sid, id, ids, approve } = req.data || {};
   const { admin } = await asAdmin(req, sid);
+  // 2.56.1 (item 9 of the admin review): one change is rejected with why (the page offers a short list). Kept on the change and in
+  // the log, so the admin who keyed it in reads why. Approving is unchanged (and many at once is only for approving).
+  const why = String((req.data || {}).reason || '').replace(/\s+/g, ' ').trim().slice(0, 200);
+  if (!approve && !Array.isArray(ids) && why.length < 3) fail('Say why it is rejected (the admin who keyed it in sees it).');
   if (Array.isArray(ids)) {
     // Many at once: every item keeps all the single-item checks. Items that fail are skipped (with the reason); the rest are applied.
     const list = [...new Set(ids.map((x) => String(x || '')).filter(Boolean))];
@@ -443,13 +447,13 @@ export const adminDecideApproval = onCall(async (req) => {
     if (list.length > 30) fail('Please do 30 or fewer at a time.');
     const results = [];
     for (const one of list) {
-      try { await decideApproval(sid, admin, one, approve); results.push({ id: one, ok: true }); }
+      try { await decideApproval(sid, admin, one, approve, why); results.push({ id: one, ok: true }); }
       catch (e) { results.push({ id: one, ok: false, reason: String((e && e.message) || 'Not saved.') }); }
     }
     const done = results.filter((r) => r.ok).length;
     return { ok: true, results, done, skipped: results.length - done };
   }
-  await decideApproval(sid, admin, id, approve);
+  await decideApproval(sid, admin, id, approve, why);
   return { ok: true };
 });
 
@@ -475,7 +479,7 @@ function newEntry(a, admin, extra = {}) {
     ...(a.firstList ? { firstList: true } : {}), ...(a.overLimit ? { overLimit: a.overLimit } : {}), addedAt: new Date(), keyedBy: a.keyedBy || '', approvedBy: admin.name, approval: a.id, ...extra };
 }
 
-async function decideApproval(sid, admin, id, approve) {
+async function decideApproval(sid, admin, id, approve, why = '') {
   const aRef = db().doc(`societies/${sid}/approvals/${id}`);
   const a0 = await aRef.get();
   if (!a0.exists) fail('Not found. It may have been dealt with already.');
@@ -490,7 +494,7 @@ async function decideApproval(sid, admin, id, approve) {
     if (approve && a.keyedByEmail && rules.sameAdmin(admin.email, a.keyedByEmail)) fail('You keyed this in yourself. A different admin must approve it.');
     if (approve && a.kind === 'fix' && admin.role !== 'full') fail('Only a full admin can approve this name change (the second of two full admins).');
     if (approve && a.kind === 'merge' && admin.role !== 'full') fail('Only a full admin can approve a merge (the second of two full admins).');
-    tx.update(aRef, { status: approve ? 'approved' : 'rejected', decidedBy: admin.name, decidedAt: FieldValue.serverTimestamp() });
+    tx.update(aRef, { status: approve ? 'approved' : 'rejected', decidedBy: admin.name, decidedAt: FieldValue.serverTimestamp(), ...(!approve && why ? { rejectedWhy: why } : {}) });
     if (approve && (a.kind === 'add' || !a.kind)) {
       const live = (m.family || []).filter((p) => !p.deceasedAt);
       if (live.length >= 14) fail(`${bp}'s family list is full (14 people), so ${a.person ? a.person.name : 'this person'} cannot be added. Remove someone from the list first (full admins: open the member, then Remove), then approve again. Nothing was approved.`);
@@ -547,7 +551,7 @@ async function decideApproval(sid, admin, id, approve) {
       log(sid, admin, 'Merged a person listed twice', `${bp}: ${r.kept.name} is one entry now, the next of kin (${r.kept.relationship || 'no relationship'}, on the list since ${day(r.kept.addedAt)}${r.earlier ? ', the earlier date of the dependant entry' : ''}). The dependant entry was removed. Asked by ${String(a.keyedBy || '').replace(/^Admin: /, '')}, approved by ${admin.name}.`, tx);
       return;
     }
-    log(sid, admin, approve ? 'Approved family change' : 'Rejected family change', `${bp}: ${a.person ? a.person.name : ''}`, tx);
+    log(sid, admin, approve ? 'Approved family change' : 'Rejected family change', `${bp}: ${a.person ? a.person.name : ''}${!approve && why ? `: ${why}` : ''}`, tx);
   });
 }
 

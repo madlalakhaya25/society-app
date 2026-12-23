@@ -81,13 +81,13 @@ export function onwardHtml(a) {
   const list = (a && a.onward) || [];
   if (!list.length) return '';
   return `<p class="muted">The family was paid through an admin. Ask that admin for the proof that the family received it, then add it on the contribution in Money.</p>
-    <div class="card">${list.map((x) => `<p>${esc(x.no)}${x.part ? (x.final ? ' (final part)' : ` (part ${x.part})`) : ''}: paid through ${esc(x.via)} on ${esc(x.paidAt)}${x.amount ? ` (${R(x.amount)})` : ''}. Ask ${esc(x.via)} for the proof that the family received it.</p>`).join('')}</div>
+    <div class="card">${list.map((x) => `<p>${esc(x.no)}${x.part ? (x.final ? ' (final part)' : ` (part ${x.part})`) : ''}: paid through ${esc(x.via)} on ${esc(fmtDate(x.paidAt) || x.paidAt)}${x.amount ? ` (${R(x.amount)})` : ''}. Ask ${esc(x.via)} for the proof that the family received it.</p>`).join('')}</div>
     <button class="btn" type="button" data-go="calls">Add the proof in Money</button>`;
 }
 /** The same, as a warning at the top of Money. */
 export function onwardBox(a) {
   const list = (a && a.onward) || [];
-  return list.length ? `<div class="card warnbox"><h2 class="hic">${icon('warn')}Proof the family was paid is missing</h2>${list.map((x) => `<p>${esc(x.no)}: paid through ${esc(x.via)} on ${esc(x.paidAt)}${x.amount ? ` (${R(x.amount)})` : ''}. Ask ${esc(x.via)} for the proof that the family received it.</p>`).join('')}</div>` : '';
+  return list.length ? `<div class="card warnbox"><h2 class="hic">${icon('warn')}Proof the family was paid is missing</h2>${list.map((x) => `<p>${esc(x.no)}: paid through ${esc(x.via)} on ${esc(fmtDate(x.paidAt) || x.paidAt)}${x.amount ? ` (${R(x.amount)})` : ''}. Ask ${esc(x.via)} for the proof that the family received it.</p>`).join('')}</div>` : '';
 }
 /** Death certificates deleted tonight (the owner's setting in Admins): a line under the To do rows, not a job. */
 export function certsNote(a) {

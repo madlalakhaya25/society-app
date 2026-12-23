@@ -22,6 +22,7 @@
 //      phone call to the claimant is recorded.
 // Progress, posts and pictures count everything collected and never subtract a part; the thank-you comes once, after the final part
 // (it does not wait for the release of the held amount).
+import { rand } from './fmt.js';
 
 export const PART_MIN = 2000;
 export const MAX_PAYMENTS = 3;
@@ -139,17 +140,18 @@ export function releaseRoom({ collected, limit, paid = 0, held = 0, fromMs = 0, 
 }
 
 /** "R500 held until 18 Dec 2026: released if no payment is undone." day and rand: how the server or the admin site writes them. */
-export const heldUntilText = (room, day, rand = (v) => `R${v}`) => `${rand(room.held)} held until ${day(room.untilMs)}: released if no payment is undone.`;
+export const heldUntilText = (room, day, money = rand) => `${money(room.held)} held until ${day(room.untilMs)}: released if no payment is undone.`;
 
 /** Why an amount cannot be paid as this part, or '' when it can (whole rands, at least the minimum, at most what can be paid now). */
 export function partAmountError(amount, room) {
   const a = Number(amount);
   if (!(a > 0) || a !== Math.round(a)) return 'Type the amount for the family in whole rands.';
-  if (!room.final && !room.release && a < PART_MIN) return `A part must be at least R${PART_MIN}. Only the final part can be smaller.`;
+  // 2.56.1: amounts as everywhere else ("R2,500"), fmt.js rand (the same file next to this one on both the server and the site).
+  if (!room.final && !room.release && a < PART_MIN) return `A part must be at least ${rand(PART_MIN)}. Only the final part can be smaller.`;
   if (a > room.room) {
-    if (room.release) return `The release can be at most R${room.room}: R${room.held} was held back${room.more ? `, and R${room.more} more came in after collection ended` : ''}${room.undone ? `, less R${room.undone} undone since collection ended` : ''}.`;
-    return room.final ? `The final part can be at most R${room.room}: R${room.cap} was collected (up to the limit), R${room.paid} was already paid to the family, and R${room.keep} is held back for ${HOLD_DAYS} days in case a payment is undone.`
-      : `This part can be at most R${room.room}: R${room.cap} was collected (up to the limit), and R${room.paid} was already paid to the family.`;
+    if (room.release) return `The release can be at most ${rand(room.room)}: ${rand(room.held)} was held back${room.more ? `, and ${rand(room.more)} more came in after collection ended` : ''}${room.undone ? `, less ${rand(room.undone)} undone since collection ended` : ''}.`;
+    return room.final ? `The final part can be at most ${rand(room.room)}: ${rand(room.cap)} was collected (up to the limit), ${rand(room.paid)} was already paid to the family, and ${rand(room.keep)} is held back for ${HOLD_DAYS} days in case a payment is undone.`
+      : `This part can be at most ${rand(room.room)}: ${rand(room.cap)} was collected (up to the limit), and ${rand(room.paid)} was already paid to the family.`;
   }
   return '';
 }

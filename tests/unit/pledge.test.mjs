@@ -124,10 +124,10 @@ test('2.55.3: everyone on hold is on the list from the first day, with no choice
   const rows = () => pledgeRows('demo', society, list, [docs[L1]], NOW), todo = async () => todoRows({}, { more: { holds: await rows() } }, true).find((r) => r.key === 'holds');
   assert.deepStrictEqual((await rows()).map((r) => [r.bp, r.kind, r.amount]), [['BP-0002', 'silent', 75], ['BP-0003', 'silent', 75]]);
   assert.deepStrictEqual([(await todo()).n, noChoice(await rows())], [1, 2], 'one job on the To do button, however many');
-  assert.match((await todo()).sub, /2 with no choice yet to contact \(they count as 1 here\)$/);
+  assert.strictEqual((await todo()).sub, '2 not contacted yet'); // 2.56.1: in plain words
   docs[`${S}/pledges/BP-0002`] = { bp: 'BP-0002', toldAt: new Date(NOW + 1), toldBy: 'Admin One', toldFor: 'silent' };
   assert.deepStrictEqual((await rows()).map((r) => [r.bp, !!r.told]), [['BP-0003', false], ['BP-0002', true]], 'contacted ones come last');
-  assert.match((await todo()).sub, /1 with no choice yet to contact$/);
+  assert.strictEqual((await todo()).sub, '1 not contacted yet');
   assert.strictEqual(todoRows({}, { more: { holds: await rows() } }, false).some((r) => r.key === 'holds'), false, 'full admins only');
 });
 

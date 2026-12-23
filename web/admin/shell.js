@@ -6,10 +6,12 @@ import { esc, fmtDate, fmtWhen, R, nameCase } from './format.js';
 import { popiaView } from './app.js';
 import { $, S, sp, full } from './state.js';
 import { NAV_GROUP, toPayCount, waitsInLine } from './adminnav.js';
-import { emptyState, loadingState } from './ui.js';
+import { emptyState, loadingState, fieldError } from './ui.js';
 import { flushUndo, todoCount, otherCount, updateTitle, claimCheck } from './todo.js';
 import { collectionEnded } from './parts.js';
 import { remindMsg } from './remindmsg.js';
+import { tapAgain, formProblems } from './adminux.js';
+import { reasonEl } from './reasons.js';
 
 /* ---------- plumbing ---------- */
 let ldN = 0;
@@ -74,8 +76,24 @@ export function paintNavBadge() {
 }
 export function twoStep(b, fn) {
   if (b.dataset.armed) { delete b.dataset.armed; fn(b); return; }
-  b.dataset.armed = 1; const t = b.textContent; b.textContent = 'Tap again to ' + t.toLowerCase();
+  // 2.56.1: the label as it was, never lowercased ("Tap again: I approve this payout", not "Tap again to i approve this payout").
+  b.dataset.armed = 1; const t = b.textContent; b.textContent = tapAgain(t);
   setTimeout(() => { if (b.dataset.armed) { delete b.dataset.armed; b.textContent = t; } }, 4000);
+}
+/**
+ * 2.56.1 (item 5 of the admin review): a form is checked on the page before anything is sent or a button is armed. rules: [[id, kind,
+ * words]] (adminux.js formProblems: 'text', 'reason', 'cell', 'some', 'digits13'). Each box that is wrong gets its words under it, in
+ * red, until it is typed in again (ui.js fieldError); the first one gets the cursor. A reason list (reasons.js) is marked on the list
+ * while a common reason is chosen, else on its box. True when the form can go.
+ */
+export function pageCheck(rules) {
+  const rows = (rules || []).filter(([id]) => $(id));
+  const mark = (id) => reasonEl(id);
+  rows.forEach(([id]) => fieldError(mark(id), ''));
+  const bad = formProblems(rows.map(([id, kind, words]) => [id, $(id).value, kind, words]));
+  bad.forEach((b) => { const el = mark(b.key); fieldError(el, b.words); if (el.tagName === 'SELECT') el.addEventListener('change', () => fieldError(el, ''), { once: true }); });
+  if (bad.length) { const el = mark(bad[0].key); el.focus({ preventScroll: true }); if (el.scrollIntoView) el.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+  return !bad.length;
 }
 /** Label and value rows. A third item is a class for the value (2.18.0: 'kvbad' for a red status, "On hold: names do not match"). */
 export const kv = (pairs) => '<div class="kv">' + pairs.filter((p) => p[1] !== '' && p[1] != null && p[1] !== false).map((p) => `<b>${esc(p[0])}</b><span${p[2] ? ` class="${esc(p[2])}"` : ''}>${esc(p[1])}</span>`).join('') + '</div>';
@@ -101,7 +119,10 @@ export async function loadTodo(rows = false) {
   const phone = !full() ? null : getDocs(query(collection(db, sp() + '/requests'), where('phoneOpen', '==', true))).catch(() => null);
   if (full()) { qs.push(getDocs(query(collection(db, sp() + '/payments'), where('status', '==', 'to-check')))); qs.push(getDocs(query(collection(db, sp() + '/codeRequests'), where('status', '==', 'waiting')))); qs.push(getDocs(query(collection(db, sp() + '/creditChanges'), where('status', '==', 'to-check')))); qs.push(getDocs(query(collection(db, sp() + '/cellChanges'), where('status', '==', 'to-check'))).catch(() => null)); qs.push(getDocs(query(collection(db, sp() + '/fixes'), where('status', 'in', ['to-check', 'running']))).catch(() => null)); }
   const dblP = full() ? run('adminDoubles', {}, false).catch(() => null) : Promise.resolve(null); // possible doubles: worked out on the server
-  const [[a, r, p, c, k, n, f], dbl, ph] = await Promise.all([Promise.all(qs), dblP, phone]);
+  // 2.56.1 (item 9 of the admin review): family changes this admin keyed in that were rejected, with why (To do says each once).
+  const mineRej = getDocs(query(collection(db, sp() + '/approvals'), where('keyedByEmail', '==', String(S.me.email || '').toLowerCase()), where('status', '==', 'rejected'))).catch(() => null);
+  const [[a, r, p, c, k, n, f], dbl, ph, rj] = await Promise.all([Promise.all(qs), dblP, phone, mineRej]);
+  S.myRejected = rj ? rj.docs.map((d) => d.data()) : [];
   const sortT = (x, k) => x.sort((m, n) => ((m[k] && m[k].toMillis ? m[k].toMillis() : 0) - (n[k] && n[k].toMillis ? n[k].toMillis() : 0)));
   S.todo = { approvals: sortT(a.docs.map((d) => d.data()), 'submittedAt'), requests: sortT(r.docs.map((d) => d.data()), 'receivedAt'), phone: ph ? sortT(ph.docs.map((d) => d.data()), 'receivedAt') : [], payments: p ? sortT(p.docs.map((d) => d.data()), 'receivedAt') : [], codes: c ? sortT(c.docs.map((d) => d.data()), 'at') : [], credits: k ? sortT(k.docs.map((d) => d.data()), 'at') : [], cells: n ? sortT(n.docs.map((d) => d.data()), 'at') : [], fixes: f ? sortT(f.docs.map((d) => d.data()), 'at') : [], doubles: dbl ? dbl.open : [], copies: (dbl && dbl.copies) || [] };
   S.dblDone = dbl ? dbl.done : [];

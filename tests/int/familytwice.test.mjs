@@ -55,7 +55,7 @@ test('an admin cannot add one either, a name fix cannot make a double, and an ol
   assert.match(await errOf(A.call('adminFamily', { sid: SID, bp: 'BP-0001', op: 'addMany', persons: [{ name: 'Nomsa', surname: 'Twicetest', relationship: 'Child' }, { name: 'NOMSA', surname: 'twicetest', relationship: 'Child' }] })), /in this list twice/);
   assert.match(await errOf(A.call('adminFamily', { sid: SID, bp: 'BP-0001', op: 'fix', personId: 's3', person: { name: 'Lerato Twicetest' } })), /The name was not changed\./);
   assert.match(await errOf(B.call('adminDecideApproval', { sid: SID, id: 'OLD1', approve: true })), /Reject this one\. Nothing was approved\./);
-  await B.call('adminDecideApproval', { sid: SID, id: 'OLD1', approve: false });
+  await B.call('adminDecideApproval', { sid: SID, id: 'OLD1', approve: false, reason: 'Listed twice' });
 });
 
 test('Listed twice on one family list: shown with both entries, merged by two different full admins, the earlier date kept', async () => {

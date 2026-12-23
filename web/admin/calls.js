@@ -4,9 +4,10 @@
 // statement, Money ledger), money paid ahead, today and the closed contributions in one fold. Also the activity log, Add a member
 // and Admins.
 import { db, collection, query, orderBy, limit, getDocs, admin } from './backend.js';
-import { esc, fmtDate, fmtWhen, R, wa, sc, nameCase, first } from './format.js';
+import { esc, fmtDate, fmtWhen, R, wa, nameCase, first } from './format.js';
 import { $, sp, S, full } from './state.js';
-import { kv, shareWa, afterMsg, callRemindMsg, groupMsg, busy, roster, toast, run, view, backMore, backFind, empty, twoStep, loadTodo, linkOut, wireCopy } from './shell.js';
+import { kv, shareWa, afterMsg, callRemindMsg, groupMsg, busy, roster, toast, run, view, backMore, backFind, empty, twoStep, loadTodo, linkOut, wireCopy, pageCheck } from './shell.js';
+import { addMemberAsk, roleWord, removedLabel } from './adminux.js';
 import { ring } from './todo.js';
 import { approvers } from './todoitems.js';
 import { thanksReady, HOLD_DAYS } from './parts.js';
@@ -70,7 +71,7 @@ function callCard(c, x, owe, liableN) {
       <p class="muted">Only active members who have paid the joining fee owe it (also those who joined after ${esc(c.id)} opened, but not those who joined after it was due): ${total} members.</p>
       ${!c.open && ((c.keptOwing || []).length || (c.removedAtClose || []).length) ? (() => {
         const still = ((S.callFig || {})[c.id] || {}).kept || []; // kept owing at closing and not paid yet (from the server)
-        return `<p><b>At closing:</b> ${plural((c.keptOwing || []).length, 'member')} kept owing${(c.removedAtClose || []).length ? `, ${plural(c.removedAtClose.length, 'member')} removed` : ''}.</p>
+        return `<p><b>At closing:</b> ${plural((c.keptOwing || []).length, 'member')} kept owing${(c.removedAtClose || []).length ? `, ${removedLabel(c.removedAtClose.length)}` : ''}.</p>
           ${still.length ? `<h3>Still owing ${esc(c.id)} (${still.length})</h3>${still.slice(0, 400).map((e) => `<div class="urow"><span>${esc(e.bp)} · ${esc(nameCase(`${e.n} ${e.s}`))}${e.hold ? ' · on hold' : ''}</span></div>`).join('')}` : `<p class="msg ok">Everyone kept owing has paid it.</p>`}`;
       })() : ''}
       ${c.paidAmount ? `${kv([[c.paidVia ? 'Paid for the family' : 'Family received', `${R(c.paidAmount)} on ${fmtDate(c.paidAt)}${c.paidVia ? ` (through ${c.paidVia.name})` : ''}`]])}
@@ -116,13 +117,13 @@ function todayLine(a) {
   return `<h2 class="sec">Today · ${esc(fmtDate(t.date))}</h2><div class="card"><p style="margin:0">${parts.join('; ')}.</p></div>`;
 }
 /**
- * 2.47.0: Boost planning, with the open contributions (it was on This week): how far each is from what a family can receive, and an
+ * 2.47.0: Boost planning (2.56.1: "How much is short (estimate)", so it is not mixed up with the boost pot or Help to finish), with the open contributions (it was on This week): how far each is from what a family can receive, and an
  * equal share if every active member not on hold gave extra (lib/advance.js boostPlan). Only an estimate: nothing is asked.
  */
 function boostCard(b) {
   const short = b && (b.open || []).filter((c) => c.short > 0);
   if (!short || !short.length) return '';
-  return `<details class="card fold" id="boost"><summary><h2>Boost planning</h2></summary>
+  return `<details class="card fold" id="boost"><summary><h2>How much is short (estimate)</h2></summary>
       <p class="muted">What is short of ${R(b.limit)}, shared equally by the ${plural(b.asked, 'active member')} who ${b.asked === 1 ? 'is' : 'are'} not on hold. An estimate for admins only: members have not been asked for anything.</p>
       ${short.map((c) => `<div class="urow"><span><b>${esc(c.id)}</b><br><span class="muted">${R(c.short)} short</span></span><span>${c.share == null ? 'Nobody to ask' : `${R(c.share)} each`}</span></div>`).join('')}</details>`;
 }
@@ -196,8 +197,21 @@ export function addView() {
   view(`<section>${backFind()}<h1>Add a member</h1><div class="card">
     <label for="nm-n">Name(s)</label><input id="nm-n"><label for="nm-s">Surname</label><input id="nm-s"><label for="nm-c">Cellphone</label><input id="nm-c" inputmode="tel">
     <p class="muted">They join the main list if there is space, otherwise the waiting list. They get a BP number and a sign-in link, with which they choose their own secret code.</p>
+    <p class="msg info hide" id="nm-ask" role="status"></p>
     <div class="msg err" id="nm-e" role="alert"></div><button class="btn" type="button" id="nm-go">Add member</button><div id="nm-out"></div></div></section>`);
-  $('nm-go').onclick = () => run('adminAddMember', { name: $('nm-n').value, surname: $('nm-s').value, cell: $('nm-c').value }, 'Saving…').then((r) => {
+  // 2.56.1 (items 5 and 6 of the admin review): the boxes are checked here first, with the words under each box; then the name and
+  // cellphone are asked once more ("Add Thandi Mokoena, 072 123 4560?"), because the sign-in link goes to that number. A second tap
+  // adds them; changing a box asks again.
+  const go = $('nm-go'), ask = $('nm-ask');
+  const unarm = () => { delete go.dataset.armed; go.textContent = 'Add member'; ask.classList.add('hide'); };
+  ['nm-n', 'nm-s', 'nm-c'].forEach((id) => $(id).addEventListener('input', unarm));
+  go.onclick = () => {
+    $('nm-e').textContent = '';
+    if (!pageCheck([['nm-n', 'text', 'Type their name.'], ['nm-s', 'text', 'Type their surname.'], ['nm-c', 'cell']])) return unarm();
+    if (!go.dataset.armed) { go.dataset.armed = 1; ask.textContent = addMemberAsk($('nm-n').value, $('nm-s').value, $('nm-c').value); ask.classList.remove('hide'); go.textContent = 'Yes: add them'; return; }
+    unarm(); addNow();
+  };
+  const addNow = () => run('adminAddMember', { name: $('nm-n').value, surname: $('nm-s').value, cell: $('nm-c').value }, 'Saving…').then((r) => {
     const added = `${r.bp} added (${r.status === 'active' ? 'main list' : 'waiting list'}).`;
     // 2.29.0: no secret code: the welcome message has a sign-in link, and they choose their own code with it.
     $('nm-out').innerHTML = r.invite ? linkOut({ wa: r.invite, text: r.text, note: `${added} Send the welcome with their sign-in link.` })
@@ -215,7 +229,7 @@ export async function adminsView() {
   const google = !(admin.session && admin.session.pin);
   const pinBtn = (a) => (a.email === S.me.email ? (google ? `<button class="mini alt" type="button" data-pin="${esc(a.email)}" data-name="${esc(a.name)}">New PIN</button>` : '')
     : S.me.owner ? `<button class="mini alt" type="button" data-pin="${esc(a.email)}" data-name="${esc(a.name)}">Reset PIN</button>` : '');
-  view(`<section>${backMore()}<h1>Admins</h1><div class="card">${rows.map((a) => `<div class="urow"><span><b>${esc(a.name)}</b> · ${esc(a.email)} · ${esc(sc(a.role))}${a.bp ? ` · member ${esc(a.bp)}` : ''}${a.hasPin ? ' · has a PIN' : ''}</span><span>${pinBtn(a)}${a.email !== S.me.email ? ` <button class="mini alt" type="button" data-rmadm="${esc(a.email)}">Remove</button>` : ''}</span></div>`).join('')}</div>
+  view(`<section>${backMore()}<h1>Admins</h1><div class="card">${rows.map((a) => `<div class="urow"><span><b>${esc(a.name)}</b> · ${esc(a.email)} · ${esc(roleWord(a.role))}${a.bp ? ` · member ${esc(a.bp)}` : ''}${a.hasPin ? ' · has a PIN' : ''}</span><span>${pinBtn(a)}${a.email !== S.me.email ? ` <button class="mini alt" type="button" data-rmadm="${esc(a.email)}">Remove</button>` : ''}</span></div>`).join('')}</div>
     <div id="pin-out"></div>
     ${S.me.owner ? `<h2 class="sec">Who approves payouts</h2><div class="card"><p class="muted">Tick 2 to 5 full admins. Any 2 of the people ticked must approve a payout to a family before the money is sent (both, when 2 are ticked). A change to this list waits 48 hours, unless a second owner confirms it.</p>
       ${rows.filter((a) => a.role === 'full').map((a) => `<label class="check"><input type="checkbox" data-appr="${esc(a.email)}" ${approvers().some((x) => x.email === a.email) ? 'checked' : ''}><span>${esc(a.name)}</span></label>`).join('')}

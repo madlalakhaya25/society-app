@@ -15,6 +15,7 @@ import { askFix, registerFix, fixReason, waitingFixFor, noWaitingFix, fixOnce } 
 import { givenBack, undoBlock } from './boost.js';
 import * as parts from './parts.js';
 import { earlyUndoBlock } from './earlyrules.js';
+import { rand } from './fmt.js'; // 2.56.1: amounts in a fix's summary as on every page ("R2,500")
 
 /* ---------------- possible doubles: the list, "both are real", and undo ---------------- */
 const { pairKey, LIVE } = rules;
@@ -178,7 +179,7 @@ async function askUndo(sid, admin, society, { no, reason, pair, file, again, mem
     await env.files.upload(proof, f.buf, f.type);
   }
   const r = await askFix(sid, admin, { kind: 'undoPayment', data: { no, reason: why, pair: other, again: again === true, proof, ...(memberWhy && again !== true ? { memberWhy } : {}) }, key: no, bp: dry.bp, reason: why,
-    summary: `${no} ${dry.bp} R${dry.amount}${other ? ` (a double of ${other})` : ''}${again === true ? ', then check it again' : ''}${dry.owes.length ? ` · owed again: ${dry.owes.join(', ')}` : ''}${dry.took ? ` · credit down R${dry.took}` : ''}${(dry.familyPaid || []).length ? ` · the family was already paid (${dry.familyPaid.map((x) => x.no).join(', ')})` : ''}` });
+    summary: `${no} ${dry.bp} ${rand(dry.amount)}${other ? ` (a double of ${other})` : ''}${again === true ? ', then check it again' : ''}${dry.owes.length ? ` · owed again: ${dry.owes.join(', ')}` : ''}${dry.took ? ` · credit down ${rand(dry.took)}` : ''}${(dry.familyPaid || []).length ? ` · the family was already paid (${dry.familyPaid.map((x) => x.no).join(', ')})` : ''}` });
   return { ...r, dry };
 }
 
@@ -487,7 +488,7 @@ export const adminAddCredit = onCall(async (req) => {
   const dry = { bp: B, amount: -amt, credit: Number(m.credit || 0), after: ledger.cents(Number(m.credit || 0) + amt) };
   if (dryRun) return { ok: true, dry };
   const r = await askFix(sid, admin, { kind: 'takeCredit', data: { bp: B, amount: amt, reason: why, ref: reference }, key: B, bp: B, reason: why,
-    summary: `${B}: take R${-amt} credit off (R${dry.credit} now, R${dry.after} after)${reference ? ` (${reference})` : ''}` });
+    summary: `${B}: take ${rand(-amt)} credit off (${rand(dry.credit)} now, ${rand(dry.after)} after)${reference ? ` (${reference})` : ''}` });
   return { ...r, dry };
 });
 registerFix('takeCredit', { label: 'Take credit off', run: (sid, admin, society, d) => takeCredit(sid, admin, society, d) });

@@ -72,7 +72,7 @@ test.before(async () => {
 
 test('money already paid at the bank: R9,300 collected, nothing paid, collection open: an early part of R9,150 is recorded', async () => {
   // No keep-back on an early part: up to everything collected and confirmed.
-  assert.match(await errOf(A.call('adminPayoutPrepare', pay('C-0001', 9301, { ask: ask() }))), /at most R9300: R9300 was collected/);
+  assert.match(await errOf(A.call('adminPayoutPrepare', pay('C-0001', 9301, { ask: ask() }))), /at most R9,300: R9,300 was collected/);
   const r = await A.call('adminPayoutPrepare', pay('C-0001', 9150, { ask: ask() }));
   assert.deepStrictEqual([r.part, r.final], [1, false]);
   for (const who of [A, B]) await who.call('adminPayoutApprove', { sid: SID, no: 'C-0001', version: r.version, part: 1 });
@@ -126,7 +126,7 @@ test('three payments, R500 held on the final part, an undo restarts the 7 days a
   assert.match(await errOf(A.call('adminPayoutPrepare', pay('C-0002', 2000, { ask: ask() }))), /Two parts were already paid/);
   await seed({ [`societies/${SID}/calls/L-0002`]: { open: false, closedAt: ago(1) } }, true);
   // The final part: R8,000 − R6,000 − R500 held back.
-  assert.match(await errOf(A.call('adminPayoutPrepare', pay('C-0002', 1501))), /final part can be at most R1500: .* R500 is held back/);
+  assert.match(await errOf(A.call('adminPayoutPrepare', pay('C-0002', 1501))), /final part can be at most R1,500: .* R500 is held back/);
   const fin = await payPart('C-0002', 1500, 'SAMPLE C2 FINAL');
   assert.deepStrictEqual([fin.part, fin.final, fin.held, fin.paidSoFar], [3, true, 500, 7500]);
   assert.deepStrictEqual([(await req('C-0002')).status, (await callDoc('L-0002')).paidAmount], ['approved', 7500]);
