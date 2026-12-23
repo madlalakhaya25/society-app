@@ -88,6 +88,8 @@ Check the source when it matters: the app's code (`supabase/functions/api/lib/`)
   kin's own date on the list counts for the 30 days. Someone with their own BP number cannot take over.
 - **Leaving and coming back** (2.57.0, the owner, 23 Dec 2026): a death while the member had left is never supported, also after they come
   back. A member comes back on the old BP number and pays what they missed; the whole family then waits 30 days again.
+  Our own mistake is different (2.57.1): two full admins can undo a wrong "Mark as left". It then counts as if the member never left (no
+  30 days, a death in between is treated like any other); what they owed stays owed.
 - **Who approves a death** (2.57.0, the owner, 23 Dec 2026): never the admin who reported it, never for their own family. A certificate with
   a passport or permit number, or no ID number, always needs two different full admins.
 - **Family lists are closed to members** (since 23 Nov 2026), with one exception since 2.55.5 (**the owner's decision of 23 Dec 2026**: "new

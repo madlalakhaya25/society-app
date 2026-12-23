@@ -182,7 +182,7 @@ function hideForMember(p, data) {
     const extra = data.extra && typeof data.extra === 'object' ? { extra: Object.fromEntries(Object.entries(data.extra).map(([id, x]) => [id, { until: x && x.until, days: x && x.days }])) } : {};
     // 2.29.0: which admin sent a sign-in link or changed the cellphone number (resets) is for the admins only.
     // Leaving and coming back: the member sees the days only (the page needs them), not the reasons or which admin.
-    const { resets, leftReason, ...own } = data;
+    const { resets, leftReason, leftByMistake, ...own } = data;
     if (Array.isArray(own.pastLeaving)) own.pastLeaving = own.pastLeaving.map((x) => ({ leftAt: (x && x.leftAt) || null, backAt: (x && x.backAt) || null }));
     // A main member who died before the next of kin took over (kin.js): the new main member never gets the late member's number, ID
     // ending or who did it here, only what their own dates need (waiting.js everListed).
