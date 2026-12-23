@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // The society's rules, as plain functions with no database access, so they can be tested on their own.
 import * as codes from './codes.js';
-import { certNameCheck, similarName } from './names.js';
+import { certNameCheck, similarName, personKey } from './names.js';
 import { familyPartsView, partsOf } from './parts.js';
 import * as waiting from './waiting.js';
 import * as claim from './claim.js';
@@ -822,7 +822,9 @@ function feeBlock(society, member) {
 
 /** The main member, shaped like a family-list person, for reporting the main member's own death. */
 function mainAsPerson(member) {
-  return { id: 'main', name: `${member.name} ${member.surname}`.trim(), role: 'Main member', relationship: '', requestNo: member.mainRequestNo || '', addedAt: member.joinedAt || null };
+  return { id: 'main', name: `${member.name} ${member.surname}`.trim(), role: 'Main member', relationship: '', requestNo: member.mainRequestNo || '', addedAt: member.mainSince || member.joinedAt || null, ...(member.mainSince ? { tookOver: true } : {}),
+    // A name changed shortly before (or after) the death gets a ✗, as on the family list (checks.renamedShortlyBefore).
+    ...(member.mainFixedAt ? { fixedAt: member.mainFixedAt, previousName: member.previousName || '', originalName: member.mainOriginalName || '' } : {}) };
 }
 
 /** A yyyy-mm-dd date that is not in the future and not before the given year. */
@@ -853,13 +855,18 @@ function listedOn(addedAt) {
 function waitReview(person, dod, society, ok, no, warn = []) {
   const start = waiting.waitOn(society);
   if (!start) return;
+  person = waiting.entryOn(person, dod); // a return after the death does not count for it
   const w = waiting.waitFor(person, start), stop = waiting.waitStop(person, dod, start);
-  const main = person.id === 'main', added = main ? (person.rejoined ? 'came back on' : 'joined on') : 'added on';
+  const main = person.id === 'main', added = main && !person.kin ? (person.rejoined ? 'came back on' : 'joined on') : 'added on'; // kin: took over, their own date on the list
   // 2.21.1: the wait counts from the day the member asked, once a super admin verified it (waiting.countedDay).
   const asked = w.asked ? `asked on ${w.counted} (verified by super admin), ` : '';
   // The same person on another member's list (the owner, 13 December): this listing waits from its own date; the other is unchanged.
   const also = w.also && w.counted >= start ? ` Also on another member's list (since ${person.alsoOn.since}): this listing waits ${waiting.WAIT_DAYS} days from its own date.` : '';
-  if (stop) no(`Waiting period: ${main ? 'the main member ' : ''}${asked}${added} ${w.listed}, supported from ${stop} (${waiting.WAIT_DAYS} days). The date of death is before that${also ? '.' + also.replace(/\.$/, '') : ''}`);
+  // The member left and came back (the owner, 23 December): the whole family waits again.
+  if (w.back) {
+    if (stop) no(`Waiting period: the member came back on ${w.back}, so the whole family waits again: supported from ${stop} (${waiting.WAIT_DAYS} days). The date of death is before that`);
+    else ok.push(`Waiting period passed: the member came back on ${w.back}, supported from ${w.from}`);
+  } else if (stop) no(`Waiting period: ${main ? 'the main member ' : ''}${asked}${added} ${w.listed}, supported from ${stop} (${waiting.WAIT_DAYS} days). The date of death is before that${also ? '.' + also.replace(/\.$/, '') : ''}`);
   else if (also && w.waits) ok.push(`Waiting period passed: supported from ${w.from}.${also}`);
   else if (w.newborn && w.counted >= start) ok.push(`No waiting period: a parent added their baby within ${waiting.NEWBORN_DAYS} days of birth (born ${person.born})`);
   else if (w.waits) ok.push(`Waiting period passed: supported from ${w.from}`);
@@ -869,11 +876,27 @@ function waitReview(person, dod, society, ok, no, warn = []) {
   else if (w.from < w.counted) ok.push(`Moved from another family list: supported from ${w.from}`);
   if (main || !w.listed) return;
   // What the admins are shown the wait counts from, and an asked date not (yet) verified, which does not count.
-  ok.push(w.asked ? `Counted from: asked on ${w.counted} (verified by super admin)` : `Counted from: approved on ${w.listed}`);
+  if (!w.back) ok.push(w.asked ? `Counted from: asked on ${w.counted} (verified by super admin)` : `Counted from: approved on ${w.listed}`);
   if (!person.askedVerified && waiting.isDay(person.askedOn) && person.askedOn < w.listed) ok.push(`The member asked on ${person.askedOn} (${person.askedHow || 'how not recorded'}); not verified by a super admin, so not counted`);
   // Verified only after the death: a ✗, so a second full admin looks at it before approving.
   const at = whenMs(person.askedVerified && person.askedVerified.at);
   if (w.asked && at && saDay(at) > String(dod)) warn.push(`The day asked was verified after the death (on ${saDay(at)}, by ${person.askedVerified.by || 'a super admin'})`);
+}
+
+/**
+ * A person removed by mistake and put back (adminfamily.js askPutBack): a death while they were off the list is a stop, as it was
+ * when they had to be added again. The day they were taken off, a death soon after they were put back, and a relationship or date
+ * of birth corrected on the day of the death or later are warnings, so two full admins look.
+ */
+function offListReview(person, dod, no, warn) {
+  for (const x of person.offList || []) {
+    const off = listedOn(x.removedAt), back = listedOn(x.backAt);
+    if (back && dod <= back && (!off || dod > off)) no(`Date of death is while this person was off the family list (taken off on ${off || 'a day not kept'}, put back on ${back})`);
+    else if (off && dod === off) warn.push(`Date of death is the day this person was taken off the family list (${off}); they were put back on ${back}`);
+    else if (back && dod > back && Date.parse(dod) - Date.parse(back) < 91 * DAY) warn.push(`Put back on the family list on ${back} (taken off on ${off || 'a day not kept'}), less than 3 months before the death`);
+  }
+  const fixed = listedOn(person.correctedAt);
+  if (fixed && fixed >= dod) warn.push(`The relationship or birth date was corrected ${fixed === dod ? 'on the day of the death' : `after the death (on ${fixed})`}`);
 }
 
 /** Things admins should look at before approving a support request. */
@@ -887,21 +910,36 @@ function requestChecks(a) { return requestReview(a).warn; }
  * 2.21.0: also a death in the waiting period (waitReview), once the society's start date is set.
  * 2.23.0: support on hold means any hold in the member's history too, up to HOLD_GAP_HOURS after it ended (holdStops); those stops
  * are also returned on their own as hold.
+ * A death while the member had left is a stop too, also after they came back, and so is a main member's death on or before the day
+ * they joined (the owner, 23 December 2026). On a request approved before (society.approvedBefore) these two are warnings.
  */
-function requestReview({ member, person, dod, claimantCell, society = {}, feePaidAt = 0, now = Date.now() }) {
+function requestReview({ member, person, dod, claimant = '', claimantCell, society = {}, feePaidAt = 0, now = Date.now() }) {
   const warn = [], ok = [], stop = [];
   const no = (t) => { warn.push(t); stop.push(t); };
   const day = saDay; // dates in the messages are South African dates, as the admins know them
   const dodT = Date.parse(dod + 'T12:00:00+02:00');
   const listed = listedOn(person.addedAt);
   if (member.status && member.status !== 'active') warn.push(member.status === 'waiting' ? 'Member is on the waiting list, not the main list' : `Member status is "${member.status}"`);
-  const back = toMs(member.rejoinedAt);
-  if (back && dodT < back + 91 * DAY) warn.push(`Member came back after leaving on ${day(back)}, less than 3 months before the death`);
+  const noNew = society.approvedBefore ? (t) => warn.push(t) : no;
+  const away = waiting.awayOn(member, dod), back = toMs(member.rejoinedAt);
+  if (away && away.sure) noNew(`Date of death is while the member had left (left on ${away.left}${away.back ? `, came back on ${away.back}` : ''}), so it is never supported`);
+  else if (away && away.left) warn.push(`Date of death is the day the member left (${away.left}): check that they had not left yet`);
+  else if (away) warn.push(away.back ? `Member came back on ${away.back}, and the day they left was not kept: check that the death was not while they were away` : 'Member left, and the day they left was not kept: check that the death was before it');
+  else if (back && String(dod) <= day(back)) warn.push(`Member left and came back after the death (on ${day(back)})`);
+  else if (back && dodT < back + 91 * DAY) warn.push(`Member came back after leaving on ${day(back)}, less than 3 months before the death`);
   else if (back) ok.push(`Member came back after leaving on ${day(back)}`);
   if (person.role === 'Main member') {
-    ok.push('The main member themself');
+    ok.push(member.mainSince ? 'The main member themself (was next of kin, took over)' : 'The main member themself');
+    // Took over from a main member who died: their own day on the list counts, as before.
+    const since = member.mainSince ? listedOn(member.mainSince) : '';
+    if (since && String(dod) <= since) no(`Date of death is on or before the day this person was listed (${since})`);
     // 2.21.0 (the owner, 13 December): a main member who joined, or came back, on or after the start date waits 30 days too.
-    waitReview(waiting.mainEntry(member), dod, society, ok, no);
+    const joined = listedOn(member.joinedAt);
+    if (joined && String(dod) <= joined) {
+      // Moved from the old app with no joining date: the day of the move was kept (migrate.js), so the admins check.
+      if (joined === listedOn(member.migratedAt)) warn.push(`Date of death is on or before ${joined}, the day the main member was moved from the old app: check when they joined`);
+      else noNew(`Date of death is on or before the day the main member joined (${joined})`);
+    } else waitReview(waiting.mainEntry(member, dod), dod, society, ok, no);
   }
   // 2.20.3: calendar dates in South African time, not hours (until 2.20.2 a death the day before the person was listed got
   // through with a day of slack and only a warning two admins could approve past). Both are yyyy-mm-dd, so text order is date order.
@@ -910,6 +948,7 @@ function requestReview({ member, person, dod, claimantCell, society = {}, feePai
   else if (listed) {
     ok.push(`On the family list since ${listed}`);
     waitReview(person, dod, society, ok, no, warn);
+    offListReview(person, dod, no, warn);
   }
   const from = String(society.coverFrom || '');
   if (from) { if (dod < from) no(`Date of death is before the group went live (${from})`); else ok.push(`Died after the group went live (${from})`); }
@@ -921,6 +960,11 @@ function requestReview({ member, person, dod, claimantCell, society = {}, feePai
   const daysLate = Math.floor((now - dodT) / DAY);
   if (daysLate > 90) warn.push(`Reported ${daysLate} days after the death (more than 90)`); else if (daysLate >= 0) ok.push(`Reported ${daysLate} day${daysLate === 1 ? '' : 's'} after the death`);
   if (person.role !== 'Main member' && claimantCell !== normCell(member.cell)) warn.push('Claimant cellphone differs from login cellphone');
+  // The main member died, so somebody else reports it: their own name or number here means an admin would phone the person who died.
+  if (person.role === 'Main member') {
+    if (personKey(claimant) && personKey(claimant) === personKey(person.name)) warn.push("The name of the person reporting is the late main member's own name: ask who reported it");
+    if (claimantCell && claimantCell === normCell(member.cell)) warn.push("The number to phone is the late main member's own number: ask the family for another number");
+  }
   // 2.23.0 (the owner, 16 Dec): a hold that has ended counts too, up to 72 hours after the money reached the app (holdStops;
   // 48 hours in 2.23.0, 72 since 2.24.0, both the owner's decision of 16 Dec).
   // hold: these stops on their own, so a report that has one is marked at once (fileDeathRequest: "Hold clash").
@@ -1053,6 +1097,8 @@ function certReplaceUpdate(r, k, who, f) {
 }
 /** Did this admin put a new certificate on the request (certFiles)? Then a different full admin gives the final approval. */
 const replacedCert = (r, email) => ((r && r.certFiles) || []).some((c) => c && sameAdmin(c.byEmail, email));
+/** Did this admin report the death for the member? They never approve it. A request from before keyedByEmail kept only the name. */
+const reportedByAdmin = (r, admin) => !!(r && admin) && (r.keyedByEmail ? sameAdmin(r.keyedByEmail, admin.email) : !!r.keyedBy && r.keyedBy === `Admin: ${admin.name}`);
 
 /** A removal reason that means the person died: those must be reported, never removed. */
 function deathReason(reason) {
@@ -1334,6 +1380,19 @@ function missedWhileAway(member, calls, society = {}) {
     .sort((a, b) => (toMs(a.openedAt) - toMs(b.openedAt)) || String(a.id).localeCompare(String(b.id)));
 }
 
+/**
+ * What a member who left still owed on the day they left, in rands (0 when nothing, or R5 or less): what was kept owing, and every
+ * contribution opened by then that they had not paid, less part payments. The owner, 23 December 2026: someone who left owing money
+ * comes back on the old BP number and pays it, so they are never added as a new member (adminmembers.js createMember).
+ */
+function owedWhenLeft(member, calls, society = {}) {
+  const left = toMs(member.leftAt), paid = member.calls || {}, kept = member.arrears || {}, levy = Number(society.levy || 0), fee = !feeInUse(society) || regPaid(member);
+  const then = (calls || []).filter((c) => fee && !paid[c.id] && !kept[c.id] && joinedInTime(member, c) && ((c.removedAtClose || []).includes(member.bp) || (left && toMs(c.openedAt) <= left)));
+  const rows = Object.entries(kept).filter(([id]) => !paid[id]).map(([id, a]) => ({ id, amount: (a || {}).amount })).concat(then);
+  const owed = r2(rows.reduce((n, c) => n + Math.max(0, Number(c.amount || levy) - Number((member.part || {})[c.id] || 0)), 0));
+  return owed > ROUND ? owed : 0;
+}
+
 /* ---------------- 2.23.0: every support hold is kept, and the 72-hour gap after it ---------------- */
 
 /**
@@ -1613,18 +1672,20 @@ function holdsShown(member, max = 12) {
   return past.concat(now).slice(-max);
 }
 
+/** "Sawubona Thandi", the start of a WhatsApp message to a member; without the name when the main member died and nobody took over yet. */
+const hello = (m) => (m && m.mainDeceasedAt ? 'Sawubona' : `Sawubona ${String((m && m.name) || '').split(' ')[0]}`);
 /** Thank-you WhatsApp link after a confirmed payment. */
 function thanksLink(societyName, member, payment) {
   const cell = String(member.cell || '').replace(/\D/g, '');
   if (cell.length !== 10) return null;
   const first = String(member.name || '').split(' ')[0];
   const isReg = (payment.items || []).includes('REG');
-  const msg = `Sawubona ${first}. Thank you! ${societyName} has confirmed your payment of R${payment.amount} (${payment.no}). ` +
+  const msg = `${hello(member)}. Thank you! ${societyName} has confirmed your payment of R${payment.amount} (${payment.no}). ` +
     (isReg && payment.items.length === 1 ? 'Your once-off registration fee is now paid. Ngiyabonga kakhulu!' : 'Your payment is now marked as paid. Ngiyabonga kakhulu!');
   const ap = payment.applied;
   if (ap) {
     const short = Object.entries(ap.short || {}).map(([k, v]) => `R${v} for ${k === 'REG' ? 'the registration fee' : k}`);
-    const bits = [`Sawubona ${first}. Thank you! ${societyName} has confirmed your payment of R${payment.amount} (${payment.no}).`];
+    const bits = [`${hello(member)}. Thank you! ${societyName} has confirmed your payment of R${payment.amount} (${payment.no}).`];
     if (short.length) bits.push(`It is kept towards what you owe: ${short.join(' and ')} is still to pay.`);
     else bits.push(isReg && payment.items.length === 1 ? 'Your once-off registration fee is now paid.' : 'Your payment is now marked as paid.');
     // Help to finish becomes credit first and is taken from it at once (adminDecidePayment): it is the family's, not the member's credit.
@@ -1644,4 +1705,4 @@ function thanksLink(societyName, member, payment) {
 export { owedCalls, stillOwed, SOON_DAYS, deathSoonAfterHold, memberDue, paidInTime, holdStart, extraArrearsDue, arrearsHold, holdEndAt, HOLD_GAP_HOURS, HOLD_GAP_MS, holdFrom, HOLD_ENDS, VOID_ENDS, holdIds, holdPaid, holdAgain, holdAgainText, endHold, holdBack, holdWindow, holdStops, holdsShown, saShort };
 export const LOOKS = ['shweshwe', 'shweshwe-gold', 'night'];
 export { amountStop, pairKey, LIVE, LEGACY_CLAIM_MIN, TOUCH_IDLE_MIN, CLAIM_IDLE_MIN, claimEnd, claimState, claimLook, claimBlock, SECOND_DAYS, aheadNow, secondPayments, doubleStops, doubleStopText };
-export { lateAtConfirm, creditEnoughAt, creditEnd, RULES_VERSION, RULES_VERSIONS, RULES_HASH, RULES_WAIT_FROM, RULES_NEW, rulesAccepted, rulesSeen, privacyOk, undoPlan, undoClosedPlan, partPaid, partBefore, creditNeed, payFromCredit, partsFromPayments, oldPlan, reopenUndone, whenMs, saDay, listedOn, possibleDoubles, sameSlip, doubleOf, doubleNote, DOUBLE_DAYS, PAY_DAYS, PAY_MS, callDue, joinBy, holdEndsEarly, joinedInTime, owesAtClose, feeInUse, regPaid, sameAdmin, confirmBlock, stuckWith, proofAddBlock, isPaused, regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestReview, certNameFits, certNameCheck, nameCheckText, nameDiff, nameHoldFor, robotNameCheck, CALL_ANSWERS, KEEPS_OPEN, MAX_CALLS, phoneCallUpdate, disagreeHold, certReplaceUpdate, replacedCert, SAME_CERT, NEW_CERT, MAX_CERT_FILES, NAME_MISMATCH, NAME_CHECK_BY, NAME_MISMATCH_TEXT, NAME_HOLD_TEXT, PART_SENT_TEXT, MONEY_SENT_TEXT, WAITS_TURN_TEXT, MEMBERS_PAYING_TEXT, deathReason, requestStatusText, memberRequestView, similarName, toMs, advanceCount, advanceRoom, creditRoom, overLimitNote, defaultItems, planFor, helpCounts, MAX_ADVANCE, allocate, ROUND, CENT, SHORT_OK, amountNote, creditTowards, creditNote, creditMoves, creditBefore, fullyActive, saIdOk, holdsDue, thanksLink, missedWhileAway };
+export { hello, lateAtConfirm, creditEnoughAt, creditEnd, RULES_VERSION, RULES_VERSIONS, RULES_HASH, RULES_WAIT_FROM, RULES_NEW, rulesAccepted, rulesSeen, privacyOk, undoPlan, undoClosedPlan, partPaid, partBefore, creditNeed, payFromCredit, partsFromPayments, oldPlan, reopenUndone, whenMs, saDay, listedOn, possibleDoubles, sameSlip, doubleOf, doubleNote, DOUBLE_DAYS, PAY_DAYS, PAY_MS, callDue, joinBy, holdEndsEarly, joinedInTime, owesAtClose, feeInUse, regPaid, sameAdmin, confirmBlock, stuckWith, proofAddBlock, isPaused, regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestReview, certNameFits, certNameCheck, nameCheckText, nameDiff, nameHoldFor, robotNameCheck, CALL_ANSWERS, KEEPS_OPEN, MAX_CALLS, phoneCallUpdate, disagreeHold, certReplaceUpdate, replacedCert, reportedByAdmin, SAME_CERT, NEW_CERT, MAX_CERT_FILES, NAME_MISMATCH, NAME_CHECK_BY, NAME_MISMATCH_TEXT, NAME_HOLD_TEXT, PART_SENT_TEXT, MONEY_SENT_TEXT, WAITS_TURN_TEXT, MEMBERS_PAYING_TEXT, deathReason, requestStatusText, memberRequestView, similarName, toMs, advanceCount, advanceRoom, creditRoom, overLimitNote, defaultItems, planFor, helpCounts, MAX_ADVANCE, allocate, ROUND, CENT, SHORT_OK, amountNote, creditTowards, creditNote, creditMoves, creditBefore, fullyActive, saIdOk, holdsDue, thanksLink, missedWhileAway, owedWhenLeft };

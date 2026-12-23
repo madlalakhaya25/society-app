@@ -9,8 +9,8 @@ const src = (f) => readFileSync(new URL('../../web/' + f, import.meta.url), 'utf
 
 test('the message to the group about a new contribution and the death notice picture have no BP number', () => {
   const s = src('admin/shell.js'), msg = s.slice(s.indexOf('export function groupMsg'), s.indexOf('export function afterMsg'));
-  assert.match(msg, /our member \$\{nameCase\(c\.member\)\} has lost/);
-  assert.doesNotMatch(msg, /c\.bp/);
+  assert.match(msg, /share that \$\{lostWords\(c, nameCase, /);
+  assert.doesNotMatch(msg + src('admin/deathform.js'), /c\.bp/);
   const c = src('admin/cards.js'), notice = c.slice(c.indexOf('export async function deathNotice'), c.indexOf('export async function progressCard'));
   assert.ok(notice.length > 500);
   assert.doesNotMatch(notice, /d\.bp/);

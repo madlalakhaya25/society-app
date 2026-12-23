@@ -16,6 +16,7 @@ import { copiesHtml, copiesWire } from './copies.js';
 import { icon } from './ui.js';
 import { moreHtml, moreWire } from './todomore.js';
 import { holdsHtml, holdsWire } from './holdtalk.js';
+import { kinTodo } from './kin.js';
 import { payerWaiting } from './flags.js';
 import { loadMoneyCheck, moneyLineHtml } from './nightcheck.js';
 import { goneWords } from './sheet.js';
@@ -186,9 +187,10 @@ export function renderTodo() {
     const phone = (S.todo.phone || []).map((x, i) => [x, i]).filter(([x]) => !(x.nameHold && x.status !== 'rejected' && open.has(x.no)));
     if (pre && phone.length) pre.innerHTML = partHead('phone', 'Phone the family', phone.length) + phone.map(([x, i]) => phoneCard(x, i)).join('');
     // 2.34.0: family payment proof is back here, after the requests (full admins; adminAlerts).
-    const a = (S.extra && S.extra.alerts) || {}, onward = full() ? a.onward || [] : [];
-    box.innerHTML = supportHtml(S.todo.requests || [], !phone.length && !onward.length); wireFolds(box);
+    const a = (S.extra && S.extra.alerts) || {}, onward = full() ? a.onward || [] : [], kin = full() ? ((S.extra && S.extra.more) || {}).kin || [] : [];
+    box.innerHTML = supportHtml(S.todo.requests || [], !phone.length && !onward.length && !kin.length); wireFolds(box);
     if (post) post.innerHTML = (onward.length ? partHead('onward', 'Family payment proof', onward.length) + onwardHtml(a) : '')
+      + (kin.length ? partHead('kin', 'Main member passed away', kin.length) + kinTodo(kin) : '')
       + (!full() ? '<button class="btn alt" type="button" data-go="topay">Approved and finished requests ›</button>' : '');
     return;
   }

@@ -72,7 +72,7 @@ test('2.32.0: the old To do list names open their group at that part, so old lin
   for (const [g] of TODO_ROWS) assert.ok(partsOf(g).length >= 1, g);
   assert.deepStrictEqual(partsOf('second').map(([p]) => p), ['fixes', 'cells', 'payouts'], '2.56.1: family payments to approve');
   assert.deepStrictEqual(partsOf('confirm').map(([p]) => p), ['payerlinks', 'oldfixes', 'credits', 'extra']);
-  assert.deepStrictEqual(partsOf('requests').map(([p]) => p), ['phone', 'requests', 'onward'], 'Phone the family first, family payment proof last');
+  assert.deepStrictEqual(partsOf('requests').map(([p]) => p), ['phone', 'requests', 'onward', 'kin'], 'Phone the family first; who takes over the membership last');
   assert.ok(!partsOf('check').length && !TODO_ROWS.some((r) => r[0] === 'check'), '2.34.0: no Check these');
 });
 
@@ -128,7 +128,7 @@ test('2.11.2: confirmed payments are not a "Not found in the bank" row (the bank
 test('2.32.0: a request on a name hold is in Support requests and in Phone the family, and is counted once', () => {
   const t = { requests: [{ no: 'C-0001', status: 'pending', nameHold: { by: 'x' } }, { no: 'C-0002', status: 'pending' }], phone: [{ no: 'C-0001' }, { no: 'C-0003' }] };
   const req = todoRows(t, null, false).find((r) => r.key === 'requests');
-  assert.deepStrictEqual([req.n, req.hold, req.parts], [3, 1, { phone: 2, requests: 2, onward: 0 }], 'C-0001, C-0002 and C-0003');
+  assert.deepStrictEqual([req.n, req.hold, req.parts], [3, 1, { phone: 2, requests: 2, onward: 0, kin: 0 }], 'C-0001, C-0002 and C-0003');
 });
 
 test('2.34.0: family payment proof is counted under Support requests (full admins), with a grey line', () => {
@@ -136,6 +136,11 @@ test('2.34.0: family payment proof is counted under Support requests (full admin
   const req = todoRows({ requests: [{ no: 'C-0002', status: 'pending' }] }, { alerts }, true).find((r) => r.key === 'requests');
   assert.deepStrictEqual([req.n, req.parts.onward, req.sub], [2, 1, 'Death reports to check, and families to phone · Family payment proof 1']);
   assert.strictEqual(todoRows({ requests: [{ no: 'C-0002', status: 'pending' }] }, { alerts }, false).find((r) => r.key === 'requests').n, 1, 'limited admins: the alerts are for full admins');
+});
+
+test('a main member who passed away is counted under Support requests, for full admins', () => {
+  const more = { kin: [{ bp: 'BP-0001' }] }, req = (isFull) => todoRows({}, { more }, isFull).find((r) => r.key === 'requests');
+  assert.deepStrictEqual([req(true).n, req(true).parts.kin, req(false).n], [1, 1, 0]);
 });
 
 test('2.29.0: Cellphone changes are for full admins (2.34.0: in Needs your approval); a change I asked for myself is not mine to confirm', () => {
@@ -319,7 +324,7 @@ test('2.35.0: the payment card keeps every action: Reject, Slide to confirm, and
 test('2.34.0: Needs your approval keeps risky undo and repair kinds; what was asked before 2.34.0 that now needs one admin is for everyone, the asker too', () => {
   // The same list on the admin site and on the server.
   assert.deepStrictEqual([...TWO_ADMIN_FIXES], [...fixes.TWO_ADMIN_FIXES]);
-  assert.deepStrictEqual([...TWO_ADMIN_FIXES].sort(), ['askedDay', 'bankRepair', 'bookOut', 'earlyBack', 'earlyHelp', 'holdChain', 'moveLine', 'overBanked', 'restorePayment', 'takeCredit', 'tieLines', 'undoClosedPayment', 'undoPayment', 'usedLine', 'waitFrom']);
+  assert.deepStrictEqual([...TWO_ADMIN_FIXES].sort(), ['askedDay', 'bankRepair', 'bookOut', 'earlyBack', 'earlyHelp', 'holdChain', 'kinTakeover', 'kinUndo', 'moveLine', 'overBanked', 'restorePayment', 'takeCredit', 'tieLines', 'undoClosedPayment', 'undoPayment', 'usedLine', 'waitFrom']);
   for (const k of TWO_ADMIN_FIXES) assert.ok(needsSecond({ kind: k }) && fixes.needsSecond(k), k);
   for (const k of ['undoCopies', 'closeRemove', 'memberLeft', 'paidDate', 'fixProof']) assert.ok(!needsSecond({ kind: k }) && !fixes.needsSecond(k), k);
   assert.ok(needsSecond({}), 'a fix with no kind stays with a second admin (the safe side)');

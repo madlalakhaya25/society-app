@@ -255,8 +255,9 @@ const HOLD_CHECK_BY = { name: 'System (hold check)', email: '' };
  * 2.23.0: the hold check runs at once (rules.requestReview: on hold on the date of death, or less than 72 hours before the hold
  * ended). A request with a hold stop is still received as usual (the member is told nothing new) and carries holdClash from the
  * start: a red "Hold clash" for the admins, and a line in the activity log. The server checks again at approval, as always.
+ * keyedByEmail: the admin who reported it for the member; they never approve it (rules.reportedByAdmin).
  */
-export async function fileDeathRequest(sid, bp, d, keyedBy) {
+export async function fileDeathRequest(sid, bp, d, keyedBy, keyedByEmail = '') {
   {
     const { society, member } = await load(sid, bp, { needPopia: keyedBy === 'Member' });
     if (society.supportOpen === false) fail('Support is not open yet. Please speak to an admin.');
@@ -270,12 +271,17 @@ export async function fileDeathRequest(sid, bp, d, keyedBy) {
     // 2.21.0: a death in the waiting period cannot be sent (and never approved, rules.requestReview). The member page says so before
     // anything is uploaded; this is the same sentence, for an older page or an admin reporting for the member.
     // 2.21.0: a new main member (joined or came back on or after the start date) waits 30 days too, from that date.
-    const waitDay = waiting.waitStop(person.id === 'main' ? waiting.mainEntry(member) : person, dod, waiting.waitOn(society));
-    if (waitDay && person.id === 'main') fail(`${person.name} is supported from ${fmtDay(waitDay)}. New members are supported ${waiting.WAIT_DAYS} days after they join. A death before that date cannot be supported. If you have questions, WhatsApp an admin.`);
+    const entry = person.id === 'main' ? waiting.mainEntry(member, dod) : waiting.entryOn(person, dod);
+    const waitDay = waiting.waitStop(entry, dod, waiting.waitOn(society));
+    // The owner, 23 December 2026: never for a death while the member had left, and the whole family waits again after coming back.
+    const away = waiting.awayOn(member, dod);
+    if (away && away.sure) fail(`We are very sorry for your loss. ${person.name} passed away while this membership had ended, so this death cannot be supported. If you have questions, WhatsApp an admin.`);
+    if (waitDay && (entry.rejoined || waiting.waitFor(entry, waiting.waitOn(society)).back)) fail(`${person.name} is supported from ${fmtDay(waitDay)}. After a member comes back, the whole family waits ${waiting.WAIT_DAYS} days. A death before that date cannot be supported. If you have questions, WhatsApp an admin.`);
+    if (waitDay && person.id === 'main' && !entry.kin) fail(`${person.name} is supported from ${fmtDay(waitDay)}. New members are supported ${waiting.WAIT_DAYS} days after they join. A death before that date cannot be supported. If you have questions, WhatsApp an admin.`);
     if (waitDay) fail(`${person.name} is supported from ${fmtDay(waitDay)}. New people are supported ${waiting.WAIT_DAYS} days after they are added to a family list. A death before that date cannot be supported. If you have questions, WhatsApp an admin.`);
     const claimant = String(d.claimant || '').replace(/\s+/g, ' ').trim().slice(0, 80);
     if (claimant.length < 2) fail('Please enter your full name.');
-    const claimantCell = codes.normCell(d.claimantCell || member.cell);
+    const claimantCell = codes.normCell(d.claimantCell || (person.id === 'main' ? '' : member.cell)); // never the number of the person who died
     if (!claimantCell) fail('Please enter your cellphone number.');
     if (d.consent !== true) fail('Please tick the box to confirm the information is true.');
     const f = takeFile(d.file, MAX_CERT_BYTES, 'The file is too large. Please take a new photo of the certificate.');
@@ -283,12 +289,12 @@ export async function fileDeathRequest(sid, bp, d, keyedBy) {
     // stops a report (the admins phone the family to confirm the account instead).
     const letter = d.bankLetter && d.bankLetter.data ? takeLetter(d.bankLetter) : null;
 
-    const review = rules.requestReview({ member, person, dod, claimantCell, society, feePaidAt: await feePaidAt(sid, member) });
+    const review = rules.requestReview({ member, person, dod, claimant, claimantCell, society, feePaidAt: await feePaidAt(sid, member) });
     // The same certificate file on another request, and a person added to the list shortly before the death (checks.js).
     const certHash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', f.buf))).map((b) => b.toString(16).padStart(2, '0')).join('');
     const sameCert = (await db().collection(`societies/${sid}/requests`).where('certHash', '==', certHash).limit(20).get()).docs.map((x) => x.data());
     for (const x of sameCert) review.warn.push(`Same certificate file as ${x.no} (${x.bp}, ${x.person})`);
-    if (person.id !== 'main') { const recent = checks_.addedShortlyBefore(person.addedAt, dod); if (recent) review.warn.push(recent); }
+    if (person.id !== 'main' || person.tookOver) { const recent = checks_.addedShortlyBefore(person.addedAt, dod); if (recent) review.warn.push(recent); }
     const renamed = checks_.renamedShortlyBefore(person, dod); if (renamed) review.warn.push(renamed);
     const all = (await db().collection(`societies/${sid}/members`).limit(ledger.LEDGER_MAX).get()).docs.map((x) => x.data());
     review.warn.push(...checks_.listedElsewhere(person.name, bp, all));
@@ -301,6 +307,7 @@ export async function fileDeathRequest(sid, bp, d, keyedBy) {
     await db().runTransaction(async (tx) => {
       const m = (await tx.get(memberRef)).data();
       // 2.55.6: looked at again here, so two reports for one person at the same moment never both succeed.
+      if (person.id === 'main' && rules.mainAsPerson(m).name !== person.name) fail('The main member on this membership has changed. Please open the page again.');
       already(await heldByRequest(sid, person.id === 'main' ? rules.mainAsPerson(m) : (m.family || []).find((p) => p.id === person.id), (ref) => tx.get(ref)));
       const fam = (m.family || []).map((p) => (p.id === person.id ? { ...p, requestNo: no } : p));
       tx.update(memberRef, person.id === 'main' ? { mainRequestNo: no } : { family: fam });
@@ -308,7 +315,7 @@ export async function fileDeathRequest(sid, bp, d, keyedBy) {
         no, bp, member: `${member.name} ${member.surname}`.trim(), personId: person.id, person: person.name,
         role: person.role, relationship: person.relationship || '', dateOfDeath: dod, claimant, claimantCell,
         loginCell: codes.normCell(member.cell), file: path, certHash, checks: review.warn.join('; '), passed: review.ok.join('; '), status: 'pending',
-        keyedBy, receivedAt: FieldValue.serverTimestamp(), ...(bankLetter ? { bankLetter } : {}),
+        keyedBy, ...(keyedByEmail ? { keyedByEmail } : {}), receivedAt: FieldValue.serverTimestamp(), ...(bankLetter ? { bankLetter } : {}),
         // 2.23.0: the member's holds as they are now, for the admins' card, and a hold stop found at once (Hold clash). Admins only:
         // members never read requests directly, and memberRequests sends none of this, so the member sees the usual "Received".
         ...(holds.length ? { holds } : {}), ...(review.hold.length ? { holdClash: { lines: review.hold, at: new Date() } } : {}),

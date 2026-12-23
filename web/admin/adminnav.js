@@ -90,7 +90,7 @@ export const TODO_ROWS = [
 export const TODO_PARTS = [
   ['payments', 'payments', 'Payments to check'], ['copies', 'payments', 'Payments recorded twice'],
   ['approvals', 'approvals', 'Family changes'],
-  ['phone', 'requests', 'Phone the family'], ['requests', 'requests', 'Death reports to check'], ['onward', 'requests', 'Family payment proof'],
+  ['phone', 'requests', 'Phone the family'], ['requests', 'requests', 'Death reports to check'], ['onward', 'requests', 'Family payment proof'], ['kin', 'requests', 'Main member passed away'],
   ['fixes', 'second', 'Undos and fixes'], ['cells', 'second', 'Cellphone changes'],
   // 2.56.1 (item 1 of the admin review): a family payment filled in and waiting for this admin's approval (they are on the list).
   ['payouts', 'second', 'Family payments to approve'],
@@ -106,7 +106,7 @@ export const TODO_PARTS = [
  * the bank has shown, moving a bank line, the day a person was asked for and the start of the waiting period; 2.37.0: and restoring a
  * payment undone by mistake as a copy; 2.38.0: and the one-time repair of a missing "Used for" credit line; 2.39.1: and the one-time repair of holds after a restore; 2.40.0: and the bulk bank line repair; 2.41.0: and money out from the bank statement booked in the ledger; 2.55.1: and taking credit off a member; 2.56.0: and many likely bank line ties at once (tieLines). A fix of another kind waiting from before 2.34.0 is for any full admin.
  */
-export const TWO_ADMIN_FIXES = Object.freeze(['undoPayment', 'undoClosedPayment', 'overBanked', 'moveLine', 'askedDay', 'waitFrom', 'restorePayment', 'usedLine', 'holdChain', 'bankRepair', 'bookOut', 'takeCredit', 'earlyHelp', 'earlyBack', 'tieLines']);
+export const TWO_ADMIN_FIXES = Object.freeze(['undoPayment', 'undoClosedPayment', 'overBanked', 'moveLine', 'askedDay', 'waitFrom', 'restorePayment', 'usedLine', 'holdChain', 'bankRepair', 'bookOut', 'takeCredit', 'earlyHelp', 'earlyBack', 'tieLines', 'kinTakeover', 'kinUndo']);
 /** A fix still for a different full admin than the one who asked. A fix with no kind is treated as one (the safe side). */
 export const needsSecond = (f) => !f || !f.kind || TWO_ADMIN_FIXES.includes(f.kind);
 /**
@@ -190,7 +190,7 @@ export function todoRows(todo, extra, isFull, me = '', who = {}) {
     fixes: isFull ? list(t.fixes).filter((f) => !f.done && needsSecond(f) && !mine(f.askedByEmail)).length : 0,
     oldfixes: isFull ? list(t.fixes).filter((f) => !f.done && !needsSecond(f)).length : 0,
     doubles: (isFull ? len(t.doubles) + len(a.same) : 0) + listed + twice,
-    onward: len(a.onward), copies: isFull ? len(t.copies) : 0,
+    onward: len(a.onward), kin: isFull ? len(m.kin) : 0, copies: isFull ? len(t.copies) : 0,
     // 2.26.0 (adminTodoMore, full admins): reminders not yet sent today, extra time still waiting (2.34.0: asked before 2.34.0, for
     // any full admin), payer links.
     remind: isFull ? more.remind.filter((r) => !r.reminded).length : 0, extra: isFull ? more.extra.length : 0,
@@ -206,7 +206,7 @@ export function todoRows(todo, extra, isFull, me = '', who = {}) {
   const requests = new Set([...open, ...phone].map((r) => r && r.no).filter(Boolean)).size;
   return TODO_ROWS.filter(([, , , fin]) => isFull || !fin).map(([key, label, sub]) => {
     const parts = Object.fromEntries(partsOf(key).map(([p]) => [p, count[p] || 0]));
-    const n = key === 'requests' ? requests + parts.onward : Object.values(parts).reduce((s, v) => s + v, 0);
+    const n = key === 'requests' ? requests + parts.onward + parts.kin : Object.values(parts).reduce((s, v) => s + v, 0);
     const named = partsOf(key).filter(([p]) => p !== key && parts[p]).map(([p, h]) => `${h} ${parts[p]}`);
     const grey = key === 'payments' ? [seen ? `${seen} already seen in the bank` : '', ...named].filter(Boolean).join(' · ')
       : key === 'doubles' && !isFull ? 'The same name on two family lists, or twice on one' : named.length && key !== 'requests' ? named.join(' · ')

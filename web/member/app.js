@@ -8,7 +8,7 @@ import { fmtDay, fmtWhen, rand } from './fmt.js';
 import { LANGS, startLang, setLang, watch, getLang, toEnglish, t } from './i18n.js';
 import { planFor, defaultItems, quickSteps, stillOwed, helpCounts } from './money.js';
 import { listNameParts, nameCase } from './names.js';
-import { waitOn, waitFor, waitStop, mainEntry, firstListOf, listsLocked, WAIT_DAYS } from './waiting.js';
+import { waitOn, waitFor, waitStop, mainEntry, entryOn, awayOn, firstListOf, listsLocked, WAIT_DAYS } from './waiting.js';
 import { meTrouble, linkPlan, outReason, savedPays, savedPayAdd, savedPayDrop, savedPayTrouble } from './saved.js';
 import { holdState } from './holdtext.js';
 import { dueFor, countdown, onTimeStreak, daysLeft } from './streak.js';
@@ -307,6 +307,7 @@ function mePill(bp) {
 /** Home's title: "Sawubona, Nomsa" for a signed-in member (2.11.0: the greeting is the title), else "How can we help?". */
 function homeTitle() {
   const first = member.token && ME ? String(ME.name || '').trim().split(/\s+/)[0] : '';
+  if (first && ME.mainDeceasedAt) { $('home-h').textContent = t('Sawubona'); return; } // never the name of the main member who died
   $('home-h').textContent = first ? t('Sawubona, {name}', { name: first }) : t('How can we help?');
 }
 async function renderAcct() {
@@ -331,7 +332,9 @@ async function renderAcct() {
   mePill(ME.bp);
   const s = homeState();
   HOME_OWES = s.owed.length > 0; // Help to finish's button says "Give R20" only when nothing is owed (paintBoost)
-  box.innerHTML = homeCard(s) + '<div id="holdpick"></div><div id="homehold"></div><div id="homeboost"></div><div id="homeearly"></div>' + checklist(s);
+  // The main member died and nobody took over yet: the family is told who to speak to.
+  const late = ME.mainDeceasedAt ? `<p class="st wait">${esc(t('We are sorry for your loss.'))} ${esc(t('The next of kin can take over this membership. Please speak to an admin. The BP number and the family list stay the same.'))}</p>` : '';
+  box.innerHTML = late + homeCard(s) + '<div id="holdpick"></div><div id="homehold"></div><div id="homeboost"></div><div id="homeearly"></div>' + checklist(s);
   paintHomeHold();
   paintBoost();
   paintEarly();
@@ -500,7 +503,9 @@ function homeCard(s) {
   if (need.length) return `<div class="st todo">${esc(t('To be fully active: {things}.', { things: need.map((x) => t(x)).join(' ' + t('and') + ' ') }))}${extra}</div>`;
   // 2.27.0: a new member in the 30-day waiting period is not supported yet: say from when, not "Your family is supported".
   const mainWait = waitDay({ role: 'Main member' });
-  const okTxt = mainWait ? t('All paid. You are supported from {date}. New members are supported {days} days after they join.', { date: shortDay(mainWait), days: WAIT_DAYS }) : t('All paid. Your family is supported.');
+  // The whole family waits again after coming back (backAt on the people listed); before that release only the main member did.
+  const allWait = mainWait && (ME.family || []).some((p) => p.backAt);
+  const okTxt = allWait ? t('All paid. You and your family are supported from {date}. After a member comes back, the whole family waits {days} days.', { date: shortDay(mainWait), days: WAIT_DAYS }) : mainWait ? t('All paid. You are supported from {date}. New members are supported {days} days after they join.', { date: shortDay(mainWait), days: WAIT_DAYS }) : t('All paid. Your family is supported.');
   const streak = streakLine();
   // 2.35.0 (the calm status of layout B): "All paid." on its own line, then the rest, in big words.
   return `<div class="okcard" id="okcard"><p class="big">${icon('check')}<span>${esc(okTxt).replace('. ', '.<br>')}</span></p>${streak ? `<p>${esc(streak)}</p>` : ''}${payLine ? `<p>${payLine}</p>` : ''}${ahead ? `<p>${esc(ahead)}</p>` : ''}</div>`;
@@ -630,7 +635,7 @@ function drawHoldPick(c, tab = '') {
       <p>${esc(t('You can pay R75 at a time. Your support stays on hold until everything late is paid. Support is back the day after the 72 hours end: paid on Monday, back on Friday.'))}</p><button class="btn" type="button" id="pk-go">${esc(t('Promise this day'))}</button>`
     : `<p>${esc(t('Please choose “I need help”. An admin will agree on a new date with you.'))}</p>`)
     : on === 'help' ? `<p>${esc(t('Money is tight, or there has been a death in the family. An admin will contact you privately, and can agree on a later day with you.'))}</p><button class="btn" type="button" id="pk-go">${esc(t('Ask an admin'))}</button>`
-      : `<p>${esc(t('Your family will no longer be supported. Contributions you paid went to families and are not given back. Money you paid ahead is given back.'))}</p><p>${esc(t('You have 7 days to change your mind. If you come back, you pay what you missed and wait 30 days.'))}</p><button class="btn btn2" type="button" id="pk-go">${esc(t('Ask to leave'))}</button>`;
+      : `<p>${esc(t('Your family will no longer be supported. Contributions you paid went to families and are not given back. Money you paid ahead is given back.'))}</p><p>${esc(t('You have 7 days to change your mind. If you come back, you pay what you missed, and you and your family wait 30 days.'))}</p><button class="btn btn2" type="button" id="pk-go">${esc(t('Ask to leave'))}</button>`;
   box.innerHTML = `<div class="pick"><h2>${esc(t('We would love you to stay'))}</h2><p>${esc(t('Please choose one. Only our admins see your answer.'))}</p>
     <div class="pk-tabs" role="group">${tabs.map(([k, l]) => `<button type="button" data-pick="${k}" aria-pressed="${k === on}">${esc(l)}</button>`).join('')}</div>
     <div class="pk-body">${panel}</div><p class="msg err hide" id="pk-err" role="alert"></p></div>`;
@@ -903,13 +908,13 @@ function renderFamily() {
   const hold = holdLine((ACCT && ACCT.payments) || [], true);
   $('fam-hold').classList.toggle('hide', !hold);
   if (hold) $('fam-hold').textContent = hold;
-  const people = [{ name: `${ME.name} ${ME.surname}`, role: 'Main member' }].concat(ME.family || []);
+  const people = [{ name: `${ME.name} ${ME.surname}`, role: 'Main member', deceasedAt: ME.mainDeceasedAt || null }].concat(ME.family || []);
   const liveN = (ME.family || []).filter((p) => !p.deceasedAt).length, left = Math.max(0, 14 - liveN);
   const fc = $('fam-count');
   fc.textContent = !liveN ? '' : left ? (left === 1 ? t('{n} of 14 people on your list. 1 place left.', { n: liveN }) : t('{n} of 14 people on your list. {left} places left.', { n: liveN, left })) : t('Your list is full: 14 people.');
   fc.classList.toggle('hide', !liveN); fc.classList.toggle('full', !left);
   renderFamilyForm();
-  $('fam-list').innerHTML = people.map((p) => `<li><div class="n">${esc(mask(p.name))}${p.requestNo ? '<span class="tag">Request ' + esc(p.requestNo) + '</span>' : ''}</div><div class="r">${esc(p.role === 'next-of-kin' ? t('Next of kin · supported') : p.role === 'Main member' ? t('Main member') : t('Dependant'))}${p.relationship ? ' · ' + esc(t(p.relationship)) : ''}</div>${waitTag(p)}</li>`).join('')
+  $('fam-list').innerHTML = people.map((p) => `<li><div class="n">${esc(mask(p.name))}${p.requestNo ? '<span class="tag">Request ' + esc(p.requestNo) + '</span>' : ''}</div><div class="r">${esc(p.role === 'next-of-kin' ? t('Next of kin · supported') : p.role === 'Main member' ? (p.deceasedAt ? t('Main member · passed away') : t('Main member')) : t('Dependant'))}${p.relationship ? ' · ' + esc(t(p.relationship)) : ''}</div>${waitTag(p)}</li>`).join('')
     + (people.length === 1 ? '<li><div class="r">Only the main member can be supported until the family list is registered.</div></li>' : '');
   // 2.33.0: no footer about the 30 days: each person still waiting has their own "Supported from" date (waitTag).
 }
@@ -925,10 +930,13 @@ function waitDay(p) {
 }
 // The same person on another member's list (p.alsoOn, 2.21.0): this listing waits from its own date. Which member is never shown.
 const waitTag = (p) => (waitDay(p) ? `<div class="r"><span class="tag">${esc(t('Supported from {date}', { date: shortDay(waitDay(p)) }))}</span></div>${p.alsoOn ? `<div class="r">${esc(t('Also on another member’s list, so this listing waits {days} days.', { days: WAIT_DAYS }))}</div>` : ''}` : '');
-/** Why a death on this day cannot be reported for this person (the waiting period), in the member's language, or ''. */
+/** Why a death on this day cannot be reported for this person (while they had left, or the waiting period), in the member's language, or ''. */
 function waitWhy(p, dod) {
-  const from = p ? waitStop(isMain(p) ? mainEntry(ME) : p, dod, waitOn(SOC)) : '';
-  if (from && isMain(p)) return t('{name} is supported from {date}. New members are supported {days} days after they join. A death before that date cannot be supported. If you have questions, WhatsApp an admin.', { name: nameCase(p.name), date: shortDay(from), days: WAIT_DAYS });
+  if (!p) return '';
+  const away = awayOn(ME, dod), e = isMain(p) ? mainEntry(ME, dod) : entryOn(p, dod), from = waitStop(e, dod, waitOn(SOC));
+  if (away && away.sure) return t('We are very sorry for your loss. {name} passed away while this membership had ended, so this death cannot be supported. If you have questions, WhatsApp an admin.', { name: nameCase(p.name) });
+  if (from && (e.rejoined || waitFor(e, waitOn(SOC)).back)) return t('{name} is supported from {date}. After a member comes back, the whole family waits {days} days. A death before that date cannot be supported. If you have questions, WhatsApp an admin.', { name: nameCase(p.name), date: shortDay(from), days: WAIT_DAYS });
+  if (from && isMain(p) && !e.kin) return t('{name} is supported from {date}. New members are supported {days} days after they join. A death before that date cannot be supported. If you have questions, WhatsApp an admin.', { name: nameCase(p.name), date: shortDay(from), days: WAIT_DAYS });
   return from ? t('{name} is supported from {date}. New people are supported {days} days after they are added to a family list. A death before that date cannot be supported. If you have questions, WhatsApp an admin.', { name: nameCase(p.name), date: shortDay(from), days: WAIT_DAYS }) : '';
 }
 
@@ -1106,7 +1114,7 @@ $('b-join').onclick = async () => {
     const r = await run('joinSociety', { sid: SID, name, surname: $('jn-s').value, cell }, 'Saving…');
     $('jn-form').classList.add('hide');
     if (r.already || !r.code) {
-      $('jn-out').innerHTML = `${esc(t('You are already a member. Your BP number is {bp}.', { bp: r.bp }))} ${esc(t('If you do not have your secret code, ask for a new one on the sign-in page.'))}`;
+      $('jn-out').innerHTML = r.left ? esc(t('Welcome back. You were a member before, and your BP number is still {bp}. Please WhatsApp an admin, and they will help you come back on that number.', { bp: r.bp })) : `${esc(t('You are already a member. Your BP number is {bp}.', { bp: r.bp }))} ${esc(t('If you do not have your secret code, ask for a new one on the sign-in page.'))}`;
       $('jn-out').classList.remove('hide'); return;
     }
     JOINED = { bp: r.bp, cell, code: r.code };
@@ -1509,10 +1517,22 @@ function renderReport() {
   repFormShown(!REP_LIST);
   repPeople();
   $('rep-dod').max = today();
+  repReporter(false);
   // A fresh Report starts at its first screen. Opened again from the phone's history at a later step, that entry becomes it too.
   try { if (history.state && history.state.v === 'report' && history.state.rs) history.replaceState({ v: 'report', d: history.state.d }, '', location.href); } catch { /* ignore */ }
   repGo(1, false);
   paintMyRequests();
+}
+/**
+ * "Your full name" and "Your cellphone number": the member's own, but empty when the main member died (chosen now, or approved before):
+ * somebody else is reporting, and an admin must never phone the person who passed away. What was typed stays.
+ */
+function repReporter(main) {
+  const late = main || !!ME.mainDeceasedAt;
+  for (const [id, own] of [['rep-cell', ME.cell || ''], ['rep-name', `${ME.name} ${ME.surname}`]]) {
+    const v = $(id).value;
+    $(id).value = late ? (v === own ? '' : v) : v || own;
+  }
 }
 /**
  * Who passed away: everyone on the list, except those with a request already. 2.55.6: a number that points at a request that was
@@ -1659,8 +1679,11 @@ $('rep-next1').onclick = () => {
   if (!w) return fail('e-rep1', new Error(t('Please choose the person who passed away.')));
   // 2.21.0: a person still in the waiting period today: any death so far is before the day they are supported from. Said here,
   // before anything is uploaded.
-  const why = waitWhy(repPerson(w), today());
+  // Waiting because the member came back: a death before they left can still be reported, so the date decides (repWaitCheck).
+  const who = repPerson(w), back = awayOn(ME, today()) || (isMain(who) ? mainEntry(ME).rejoined : waitFor(who, waitOn(SOC)).back);
+  const why = back ? '' : waitWhy(who, today());
   if (why) return fail('e-rep1', new Error(why));
+  repReporter(w.value === 'main');
   paintNameCheck(w);
   repGo(2);
 };

@@ -11,12 +11,15 @@ import { PZ, S, $, sp, full, superAdmin } from './state.js';
 import { superHtml, superWire } from './super.js';
 import { loading, view, backFind, backMoney, roster, busy, toast, kv, run, twoStep, empty, runBg, sameSlipMsg, linkOut, wireCopy, sentToSecond, pageCheck } from './shell.js';
 import { findCounts } from './adminnav.js';
+import { askCorrectForm, canPutBack } from './famchange.js';
 import { slipLink, certHistoryHtml, personSheet, askText, askSure, recDeps, fileForUpload } from './todoitems.js';
 import { reasonHtml } from './reasons.js';
 import { memberMore } from './todomore.js';
 import { feeMsg } from './remindmsg.js';
+import { reporterBox } from './deathform.js';
+import { kinCard, kinWire } from './kin.js';
 import { owesLine, refundOwes } from './owes.js';
-import { waitOn, waitFor, listsLocked, samePerson, parentRel, mainEntry, ASKED_HOW, WAIT_DAYS, NEWBORN_DAYS, MAX_NEW } from './waiting.js';
+import { waitOn, waitFor, listsLocked, sameEntry, parentRel, mainEntry, ASKED_HOW, WAIT_DAYS, NEWBORN_DAYS, MAX_NEW } from './waiting.js';
 /** The member accepted the rules the society asks for, or newer ones (2.28.0, the same rule as rules.rulesAccepted on the server). */
 const rulesAccepted = (m, soc) => { const want = soc.rulesVersion, v = String((m.rules && m.rules.version) || ''); return !want || v === want || (/^\d{4}-\d{2}-\d{2}$/.test(v) && v > want); };
 
@@ -74,9 +77,9 @@ export function findView(q) {
   }, () => {});
   const now = Date.now(), dayOf = (ms) => fmtDate(ms);
   const rowOf = (e) => {
-    const sub = `${esc(sc(e.st))}${e.g ? ' · group ' + esc(e.g) : ''}${e.fa ? ' · fully active' : ''}${e.hold ? ' · on hold' : ''}${PZ(e) ? ' · paused' : ''}${kind === 'reg' && e.fd ? ` · ${e.fd < now ? 'was due' : 'due'} ${esc(dayOf(e.fd))}` : ''}${e.sent ? ' · sent, waiting for a check' : ''}`;
+    const sub = `${esc(sc(e.st))}${e.g ? ' · group ' + esc(e.g) : ''}${e.fa ? ' · fully active' : ''}${e.hold ? ' · on hold' : ''}${PZ(e) ? ' · paused' : ''}${kind === 'reg' && e.fd ? ` · ${e.fd < now ? 'was due' : 'due'} ${esc(dayOf(e.fd))}` : ''}${e.sent ? ' · sent, waiting for a check' : ''}${e.dm ? ' · main member passed away' : ''}`;
     const item = `<button class="item" type="button" data-bp="${esc(e.bp)}"><span class="nm">${esc(e.bp)} · ${esc(e.n)} ${esc(e.s)}</span><span class="sub">${sub}</span></button>`;
-    return kind ? `<div class="urow">${item}${!e.sent && wa(e.c, '') ? `<a class="mini" href="${esc(wa(e.c, remindMsg(kind, e)))}" target="_blank" rel="noopener">Remind</a>` : ''}</div>` : item;
+    return kind ? `<div class="urow">${item}${!e.sent && !e.dm && wa(e.c, '') ? `<a class="mini" href="${esc(wa(e.c, remindMsg(kind, e)))}" target="_blank" rel="noopener">Remind</a>` : ''}</div>` : item;
   };
   const go = async () => {
     const s = $('fq').value.trim(), mine = ++seq;
@@ -94,7 +97,7 @@ export function findView(q) {
   $('app').querySelector('section').addEventListener('click', async (ev) => {
     const id = ev.target.id;
     if (id === 'f-csv') { try { downloadCsv('Members' + (f ? ' - ' + filterName(f) : ''), ROSTER_HEAD, rosterRows(await everyone())); } catch (e) { toast(e.message, 'err'); } }
-    if (id === 'f-all') { try { remindQueue((await everyone()).filter((e) => !e.sent), (e) => remindMsg(kind, e)); } catch (e) { toast(e.message, 'err'); } }
+    if (id === 'f-all') { try { remindQueue((await everyone()).filter((e) => !e.sent && !e.dm), (e) => remindMsg(kind, e)); } catch (e) { toast(e.message, 'err'); } }
   });
   $('fgrp').onchange = () => { S.filter = $('fgrp').value; findView($('fq').value); };
   if ($('rx-go')) $('rx-go').onclick = (ev) => twoStep(ev.target, () => run('adminRegExtend', { days: Number($('rx-d').value) }, 'Saving…').then((r) => { toast(`${r.n} member${r.n === 1 ? '' : 's'} got ${r.days} more day${r.days === 1 ? '' : 's'}.`); S.sum = null; findView($('fq').value); }, (e) => toast(e.message, 'err')));
@@ -143,6 +146,8 @@ function reqLine(r) {
 function waitLine(p) {
   if (p.deceasedAt) return '';
   const w = waitFor(p, waitOn(S.soc));
+  // The member left and came back (the owner, 23 December 2026): the whole family waits again.
+  if (w.waiting && w.back) return ` · <b class="bad-t">Supported from ${esc(fmtDate(w.from))} (waiting period: the member came back on ${esc(fmtDate(w.back))})</b>`;
   // The same person on another member's list (2.21.0, p.alsoOn): this listing waits from its own date; To do, Possible doubles shows the other list.
   if (w.waiting) return ` · <b class="bad-t">Supported from ${esc(fmtDate(w.from))} (waiting period${w.also ? `: also on another member's list since ${esc(fmtDate(p.alsoOn.since))}, this listing waits ${WAIT_DAYS} days` : ''})</b>`;
   if (w.newborn && waitOn(S.soc) && w.listed >= waitOn(S.soc)) return ` · born ${esc(fmtDate(p.born))}, no waiting period (a parent added their baby)`;
@@ -169,12 +174,12 @@ function countedLine(p) {
   const w = waitFor(p, waitOn(S.soc));
   if (!w.listed) return '';
   const unverified = !p.askedVerified && p.askedOn && p.askedOn < w.listed ? ` · asked on ${esc(fmtDate(p.askedOn))}, not verified` : '';
-  return ` · Counted from: ${w.asked ? `asked on ${esc(fmtDate(w.counted))} (verified by super admin)` : `approved on ${esc(fmtDate(w.listed))}`}${unverified}`;
+  return ` · Counted from: ${w.asked && !w.back ? `asked on ${esc(fmtDate(w.counted))} (verified by super admin)` : w.back ? `the member came back on ${esc(fmtDate(w.back))}` : `approved on ${esc(fmtDate(w.listed))}`}${unverified}`;
 }
 /** The main member's own waiting period (2.21.0): joined or came back on or after the start date, and not supported yet. */
 function mainWait(m) {
   const e = mainEntry(m), w = waitFor(e, waitOn(S.soc));
-  return w.waiting ? ` <b class="bad-t">${esc(m.name || 'The main member')} ${e.rejoined ? 'came back' : 'joined'} on ${esc(fmtDate(w.listed))}: supported from ${esc(fmtDate(w.from))}.</b>` : '';
+  return w.waiting ? ` <b class="bad-t">${esc(m.name || 'The main member')} ${e.rejoined ? 'came back' : e.kin ? 'was put on the family list' : 'joined'} on ${esc(fmtDate(w.listed))}: supported from ${esc(fmtDate(w.from))}.</b>` : '';
 }
 /**
  * Move a baby to a parent's list (2.21.0): the parent's BP number, how the baby is related to them, the date of birth and that the
@@ -223,6 +228,8 @@ export async function memberView(bp) {
   if (!m) return view(`<section>${backFind()}<h1>${esc(bp)}</h1><p class="msg err">Member not found.</p></section>`);
   if (loadErr) toast(loadErr, 'err');
   const fam = m.family || [];
+  // An admin's own membership: a different admin changes it (the server refuses it too).
+  const own = !!S.me.bp && bp === S.me.bp;
   const taken = fam.filter((p) => !p.deceasedAt).length + waitAdds, placesLeft = Math.max(0, 14 - taken);
   // 2.55.5: once lists are locked "Allow 7 days" opens nothing (the server refuses it), so it is not shown.
   const lockAt = S.soc.familyLockAt, locked = listsLocked(lockAt && lockAt.toMillis ? lockAt.toMillis() : 0);
@@ -232,13 +239,13 @@ export async function memberView(bp) {
   // as before.
   view(`<section>${backFind()}<h1>${esc(m.name)} ${esc(m.surname)}</h1>
     ${full() ? '<p class="lead0 owes" id="m-owes" aria-live="polite"></p>' : ''}
-    <a class="btn wa" href="${esc(wa(m.cell, `Sawubona ${first(m.name)}. `))}" target="_blank" rel="noopener">WhatsApp ${esc(first(m.name))}</a>
+    ${m.mainDeceasedAt ? '' : `<a class="btn wa" href="${esc(wa(m.cell, `Sawubona ${first(m.name)}. `))}" target="_blank" rel="noopener">WhatsApp ${esc(first(m.name))}</a>`}${kinCard(m)}
     <div class="card">${kv([['BP number', m.bp], ['Cellphone', m.cell], ['Status', sc(m.status)], ['Joining fee', (m.regFee || {}).status === 'paid' ? 'Paid' : (m.status === 'active' && m.regFee && m.regFee.due && m.regFee.due.toMillis && m.regFee.due.toMillis() < Date.now() ? 'Not paid: membership PAUSED until an admin confirms it' : 'Not paid')], ['Joined', fmtDate(m.joinedAt)], ...(m.rejoinedAt ? [['Came back', fmtDate(m.rejoinedAt)]] : []), ...(full() ? [['Credit', Number(m.credit) > 0 ? R(m.credit) + ' (pays the next contribution)' : 'None']] : []), ...(full() && m.early && Number(m.early.left) > 0 ? [['Kept for Help to finish', `${R(m.early.left)} (early help: ${(m.early.marks || []).filter((x) => x.left > 0).map((x) => x.pay).join(', ')}; never pays contributions)`]] : []), ['Support', m.onHold ? 'On hold (' + m.onHold.callId + ' not paid)' : 'Normal'], ['Privacy accepted', m.popia ? 'Yes' : 'Not yet']])}</div>
     ${m.status === 'waiting' ? '<button class="btn" type="button" id="act-go">Move onto the main list</button>' : ''}
     ${m.status !== 'left' ? '<details class="card fold fin" id="rec-fold"><summary><h2>Record a payment</h2></summary><p class="muted">For cash given to you, or a bank payment the member sent you proof of (for example on WhatsApp).</p><div id="rec-box"></div></details>' : ''}
     <div class="fin"><h2 class="sec">Payments</h2><div class="card">${creditPaid(m).map((c) => `<div class="urow"><span><b>${esc(c.id)}</b> &middot; ${R(c.amount)}<br><span class="muted">Paid from credit (money paid ahead)${c.at ? ' · ' + esc(fmtDate(c.at)) : ''}</span></span></div>`).join('')}${pays.length ? pays.sort((a, b) => (a.no < b.no ? 1 : -1)).map((p) => `<div class="urow"><span><b>${esc(p.no)}</b> &middot; ${R(p.amount)}${slipLink(p)}<br><span class="muted">${esc((p.items || []).map((it) => (it === 'REG' ? 'Joining fee' : it)).join(', '))}</span>${undoneHtml(p)}</span><span class="chip ${p.status === 'confirmed' ? 'ok' : p.status === 'rejected' || p.status === 'undone' ? 'bad' : 'warn'}">${esc(sc(p.status))}</span></div>`).join('') : creditPaid(m).length ? '' : '<p class="muted">No payments yet.</p>'}</div></div>
     <h2 class="sec">Family list (${fam.length})</h2><div class="card">
-      ${fam.length ? `<div id="famrows">${fam.map((p, n) => `<button type="button" class="urow frow${fam.length > 5 && n >= 5 ? ' hide' : ''}" data-person="${esc(p.id)}"><span><b>${esc(p.name)}</b><br><span class="muted">${p.role === 'next-of-kin' ? 'Next of kin · covered' : 'Dependant'}${p.relationship ? ' · ' + esc(p.relationship) : ''}${p.cell ? ' · ' + esc(p.cell) : ''}${p.deceasedAt ? ' · passed away ' + esc(p.deceasedAt) : ''}${p.requestNo ? ' · ' + esc(p.requestNo) : ''}${waitLine(p)}${countedLine(p)}</span></span><span aria-hidden="true">›</span></button>`).join('')}</div>${waitOn(S.soc) ? `<p class="muted">Waiting period: people added on or after ${esc(fmtDate(waitOn(S.soc)))} are supported ${WAIT_DAYS} days after they are added, and so is a main member who joined (or came back) since then. A baby added by a parent within ${NEWBORN_DAYS} days of birth does not wait.${mainWait(m)}</p>` : ''}${fam.length > 5 ? `<button type="button" class="btn alt" id="fam-all">Show all ${fam.length}</button>` : ''}` : '<p class="muted">No family list yet.</p>'}
+      ${fam.length ? `<div id="famrows">${fam.map((p, n) => `<button type="button" class="urow frow${fam.length > 5 && n >= 5 ? ' hide' : ''}" data-person="${esc(p.id)}"><span><b>${esc(p.name)}</b><br><span class="muted">${p.role === 'next-of-kin' ? 'Next of kin · covered' : 'Dependant'}${p.relationship ? ' · ' + esc(p.relationship) : ''}${p.cell ? ' · ' + esc(p.cell) : ''}${p.deceasedAt ? ' · passed away ' + esc(p.deceasedAt) : ''}${p.requestNo ? ' · ' + esc(p.requestNo) : ''}${waitLine(p)}${countedLine(p)}</span></span><span aria-hidden="true">›</span></button>`).join('')}</div>${waitOn(S.soc) ? `<p class="muted">Waiting period: people added on or after ${esc(fmtDate(waitOn(S.soc)))} are supported ${WAIT_DAYS} days after they are added, and so is a main member who joined since then. When a member comes back after leaving, the whole family waits ${WAIT_DAYS} days again. A baby added by a parent within ${NEWBORN_DAYS} days of birth does not wait.${mainWait(m)}</p>` : ''}${fam.length > 5 ? `<button type="button" class="btn alt" id="fam-all">Show all ${fam.length}</button>` : ''}` : '<p class="muted">No family list yet.</p>'}
       <details class="card fold"><summary><h2>Add people</h2></summary>
         <p class="plc ${placesLeft ? '' : 'full'}" id="ap-places"><b>${Math.min(14, taken)} of 14 · ${placesLeft ? `${placesLeft} ${placesLeft === 1 ? 'place' : 'places'} left` : 'full'}</b></p>
         ${placesLeft ? `<p class="muted">Fill in one block for each person. Tap "Add another person" for more.</p>
@@ -254,7 +261,7 @@ export async function memberView(bp) {
       ${(m.creditLog || []).length ? `<details class="card fold"><summary><h2>Credit history <span class="muted">· now ${R(m.credit || 0)}</span></h2></summary><div>${(m.creditLog || []).slice().reverse().map((c) => `<p><b>${c.amount < 0 ? '−' : '+'}${R(Math.abs(c.amount))}</b> · ${esc(c.reason)}${c.ref ? ' · ' + esc(c.ref) : ''}<br><span class="muted">${esc(c.by || '')} · ${esc(fmtDate(c.at))}</span></p>`).join('')}</div></details>` : ''}
       <details class="card fold fin"><summary><h2>Credit (correct)</h2></summary><p class="muted"><b>Money they paid that is not in the app</b> (paid ahead, paid twice, or more than was recorded) is recorded as a payment with its proof: a different admin confirms it, and the extra is kept as their credit.</p><button class="btn" type="button" id="cr-pay">Record it as a payment</button><p class="muted" style="margin-top:12px">Take credit off only to correct credit added by mistake. Credit pays open contributions by itself: never take it off to pay one. A different full admin approves it (To do, Needs your approval); only then does it come off, kept in the credit history with your reason.</p><input type="hidden" id="cr-d" value="-1"><p class="muted" id="cr-h" style="margin:8px 0 0">Current credit: ${R(m.credit || 0)}.</p><label for="cr-a" id="cr-al">Amount to take off (R)</label><input id="cr-a" inputmode="numeric"><label for="cr-f" id="cr-fl">Payment number (optional)</label><input id="cr-f" placeholder="Optional">${reasonHtml('cr-r', 'creditOff', { attrs: 'placeholder="e.g. Added by mistake"' })}<button class="btn bad" type="button" id="cr-go">Check and send for approval</button></details>
       <details class="card fold fin"><summary><h2>ID number${m.idLast4 ? ` <span class="muted">…${esc(m.idLast4)}</span>` : ''}</h2></summary><p class="muted">Optional. Only a scrambled copy and the last 4 digits are kept. It shows in To do (Possible doubles) when another member has the same ID number (one person, two memberships).</p><label for="id-n">ID number</label><input id="id-n" inputmode="numeric" maxlength="13" autocomplete="off" placeholder="${m.idLast4 ? 'Saved: ending ' + esc(m.idLast4) : '13 digits'}"><button class="btn" type="button" id="id-go">Save</button>${m.idLast4 ? ' <button class="btn alt" type="button" id="id-rm">Remove</button>' : ''}</details>
-      <details class="card fold"><summary><h2>Edit details</h2></summary><label for="ed-n">Name(s)</label><input id="ed-n" value="${esc(m.name)}"><label for="ed-s">Surname</label><input id="ed-s" value="${esc(m.surname)}"><label for="ed-c">Cellphone</label><input id="ed-c" value="${esc(m.cell)}" inputmode="tel"><button class="btn" type="button" id="ed-go">Save</button></details>
+      <details class="card fold"><summary><h2>Edit details</h2></summary>${own ? '<p class="muted">This is your own membership, so a different admin changes it.</p>' : ''}<label for="ed-n">Name(s)</label><input id="ed-n" value="${esc(m.name)}"><label for="ed-s">Surname</label><input id="ed-s" value="${esc(m.surname)}"><label for="ed-c">Cellphone</label><input id="ed-c" value="${esc(m.cell)}" inputmode="tel"><button class="btn" type="button" id="ed-go"${own ? ' disabled' : ''}>Save</button></details>
       <details class="card fold"><summary><h2>Help them sign in</h2></summary><p class="muted">For a member who forgot their secret code, or thinks someone else knows it. They open the link, type the last 4 digits of their cellphone number and choose their own new code. Admins never see codes. It works once, for 48 hours. Their old code works until they choose the new one.</p><button class="btn alt" type="button" id="ln-go">Send sign-in link</button><div id="ln-out"></div></details>
       ${(() => {
         const pOk = !!(m.popia && m.popia.version === (S.soc.popiaVersion || '1')), rOk = rulesAccepted(m, S.soc);
@@ -276,35 +283,42 @@ export async function memberView(bp) {
           <label class="check"><input type="checkbox" id="rd-ok"><span>The family gave me this information and the certificate.</span></label>
           <button class="btn" type="button" id="rd-go">Send the report</button></details>`;
       })()}
-      ${(m.removed || []).length ? `<details class="card fold"><summary><h2>Removed from the list (${m.removed.length})</h2></summary>${m.removed.map((p) => `<div class="urow"><span><b>${esc(p.name)}</b> · ${esc(p.role === 'next-of-kin' ? 'Next of kin' : 'Dependant')}<br><span class="muted">Added ${esc(fmtDate(p.addedAt))} · removed ${esc(fmtDate(p.removedAt))} by ${esc(p.removedBy)}: ${esc(p.reason)}</span></span></div>`).join('')}</details>` : ''}
-      ${m.status === 'left' ? `<details class="card fold"><summary><h2>Bring back</h2></summary><p class="muted">Left${m.leftAt ? ' on ' + esc(fmtDate(m.leftAt)) : ''}${m.leftReason ? ': ' + esc(m.leftReason) : ''}.</p><p class="muted">${esc(first(m.name))} comes back with the same BP number and family list. Every contribution missed while away is added to what they owe, and support stays on hold until it is all paid.</p>${reasonHtml('bk-r', 'back', { label: 'Why are they coming back?', attrs: 'placeholder="e.g. Explained why she could not be reached"' })}<button class="btn" type="button" id="bk-go">Bring back</button></details>` : ''}
+      ${(m.removed || []).length ? `<details class="card fold"><summary><h2>Removed from the list (${m.removed.length})</h2></summary>${m.removed.map((p) => `<div class="urow"><span><b>${esc(p.name)}</b> · ${esc(p.role === 'next-of-kin' ? 'Next of kin' : 'Dependant')}<br><span class="muted">Added ${esc(fmtDate(p.addedAt))} · removed ${esc(fmtDate(p.removedAt))} by ${esc(p.removedBy)}: ${esc(p.reason)}</span></span>${full() && !own && m.status !== 'left' && canPutBack(p) ? `<button type="button" class="mini alt" data-putback="${esc(p.id)}">Put back</button>` : ''}</div>`).join('')}</details>` : ''}
+      ${m.status === 'left' ? `<details class="card fold"><summary><h2>Bring back</h2></summary><p class="muted">Left${m.leftAt ? ' on ' + esc(fmtDate(m.leftAt)) : ''}${m.leftReason ? ': ' + esc(m.leftReason) : ''}.</p><p class="muted">${esc(first(m.name))} comes back with the same BP number and family list. Every contribution missed while away is added to what they owe, and support stays on hold until it is all paid.</p><p class="muted">${waitOn(S.soc) ? `The whole family waits ${WAIT_DAYS} days again before they are supported. ` : ''}A death while they had left is never supported.</p>${reasonHtml('bk-r', 'back', { label: 'Why are they coming back?', attrs: 'placeholder="e.g. Explained why she could not be reached"' })}<button class="btn" type="button" id="bk-go"${own ? ' disabled' : ''}>Bring back</button></details>` : ''}
       ${m.status !== 'left' ? `<details class="card fold"><summary><h2>Mark as left</h2></summary><p class="muted">Their whole family stops being supported. Their BP number is never reused. Tap twice; it is kept in the activity log with your reason.</p>${reasonHtml('lf-r', 'left', { label: 'Reason' })}<button class="btn bad" type="button" id="lf-go">Mark as left</button></details>` : ''}
     </details>
     ${superAdmin() ? superHtml(m, pays) : ''}</section>`);
   const again = () => memberView(bp);
   const famOp = (op, personId, extra, msg) => run('adminFamily', { bp, op, personId, ...extra }, 'Saving…').then((r) => { toast(r && r.second ? r.note : msg); again(); }, (e) => toast(e.message, 'err')); // r.second: a protected name, for a second full admin (2.17.0)
+  kinWire(m, () => memberView(bp));
   memberMore(bp, m, $('m-more')).catch(() => {}); // 2.26.0: Paid by, Claude's warnings and Extra time (full admins, loaded after the page)
   // 2.32.0: what they owe now, under the name (full admins, active members; the same answer as Record a payment, owes.js).
   if (full() && m.status === 'active' && $('m-owes')) run('adminOwed', { bp }, false).then((r) => { const l = owesLine(r), el = $('m-owes'); if (el && l) { el.textContent = l.text; el.classList.toggle('paid', l.paid); } }, () => {});
   const famAll = $('fam-all'); if (famAll) famAll.onclick = () => { $('app').querySelectorAll('.frow.hide').forEach((r) => r.classList.remove('hide')); famAll.remove(); };
   $('app').querySelectorAll('[data-person]').forEach((b) => { b.onclick = async () => {
     const p = fam.find((x) => x.id === b.dataset.person); if (!p) return;
+    if (own) return toast('This is your own family list, so a different admin changes it.', 'info');
     const act = await personSheet(p, { move: full() && !!waitOn(S.soc) && !p.deceasedAt && !p.requestNo && p.role !== 'next-of-kin' });
     if (act === 'fix') {
       const n = await askText('Correct the name', { label: 'Full name', value: p.name, ok: 'Save name' });
       if (!n || n === p.name) return;
       // 2.21.0: a change that keeps none of the first names is a different person: sent for approval as a new person (new date).
-      if (waitOn(S.soc) && !samePerson(p.name, n)) {
+      if (waitOn(S.soc) && !sameEntry(p, n)) {
         const why = await askText(`${n} is a different person, not a spelling fix`, { label: `Why is ${n} taking ${p.name}'s place? They are sent for approval as a new person: a new date, so the ${WAIT_DAYS}-day waiting period starts again.`, reasons: 'replace', ok: 'Send for approval' });
         if (why) famOp('fix', p.id, { person: { name: n }, reason: why }, 'Sent for approval');
         return;
       }
       famOp('fix', p.id, { person: { name: n } }, 'Name fixed');
     }
+    else if (act === 'correct') { const v = await askCorrectForm(p, RELS); if (v) famOp('correct', p.id, { person: v }, 'Sent for approval'); }
     else if (act === 'move') { const v = await askMoveForm(p); if (v) famOp('move', p.id, v, 'Sent for approval'); }
     else if (act === 'nok') { if (await askSure('Make ' + p.name + ' the next of kin?', 'Make next of kin')) famOp('nok', p.id, {}, 'Next of kin changed'); }
     else if (act === 'cell') { const c = await askText('Next of kin cellphone', { label: 'Cellphone number', value: p.cell || '', ok: 'Save number' }); if (c && c !== p.cell) famOp('cell', p.id, { person: { cell: c } }, 'Cellphone saved'); }
     else if (act === 'rm') { const r = await askText('Remove this person', { label: 'Why? (kept on record). If they passed away, do not remove them: use “Report a death” instead.', reasons: 'remove', ok: 'Remove', danger: true }); if (r) famOp('remove', p.id, { reason: r }, 'Removed'); }
+  }; });
+  $('app').querySelectorAll('[data-putback]').forEach((b) => { b.onclick = async () => {
+    const r = await askText('Put this person back on the list', { label: 'Why? (kept on record; a different full admin approves it)', reasons: 'putBack', ok: 'Send for approval' });
+    if (r) famOp('putback', b.dataset.putback, { reason: r }, 'Sent for approval');
   }; });
   const RELS = ['Spouse', 'Child', 'Stepchild', 'Parent', 'Sibling', 'Grandchild', 'Cousin', 'Other'];
   let apN = 0;
@@ -351,12 +365,17 @@ export async function memberView(bp) {
     if (!(await askSure(`Take ${R(c.amount)} off ${c.bp}'s credit (${R(c.credit)} now, ${R(c.after)} after)? A different full admin approves it first.`, 'Send for approval'))) return;
     run('adminAddCredit', d, 'Sending…').then((r) => { if (!sentToSecond(r)) toast(`${r.no}: done.`); again(); }, (e) => toast(e.message, 'err'));
   };
-  if ($('id-go')) $('id-go').onclick = () => run('adminMember', { bp, op: 'idnumber', data: { idNumber: $('id-n').value } }, 'Saving…').then((r) => { toast(r.same && r.same.length ? `Saved. The same ID number is on ${r.same.join(', ')}: check before going on.` : 'Saved'); again(); }, (e) => toast(e.message, 'err'));
+  if ($('id-go')) $('id-go').onclick = () => run('adminMember', { bp, op: 'idnumber', data: { idNumber: $('id-n').value } }, 'Saving…').then((r) => { toast(r.same && r.same.length ? `Saved. The same ID number is on ${r.same.join(', ')}: check before going on.` : r.leftOwing && r.leftOwing.length ? `Saved. The same ID number is on ${r.leftOwing[0].bp}, who left owing ${R(r.leftOwing[0].amount)}: they should come back there (Bring back) and pay it.` : 'Saved', r.leftOwing ? 'info' : undefined); again(); }, (e) => toast(e.message, 'err'));
   if ($('id-rm')) $('id-rm').onclick = () => twoStep($('id-rm'), () => run('adminMember', { bp, op: 'idnumber', data: { idNumber: '' } }, 'Removing…').then(() => { toast('Removed'); again(); }, (e) => toast(e.message, 'err')));
   if ($('rf-go')) $('rf-go').onclick = () => run('adminRefundPrepare', { bp, account: $('rf-a').value }, 'Saving…').then(() => { toast('Filled in. A different full admin pays it and records the reference.'); again(); }, (e) => toast(e.message, 'err'));
   if ($('rf-paid')) $('rf-paid').onclick = () => run('adminRefundPaid', { bp, bankRef: $('rf-r').value }, 'Saving…').then(() => { toast('Recorded: the credit is given back.'); again(); }, (e) => toast(e.message, 'err'));
   // 2.56.1: names and a 10-digit cellphone are checked here first, with the words under the box (the server checks them again).
   $('ed-go').onclick = () => pageCheck([['ed-n', 'text', 'Type the name.'], ['ed-s', 'text', 'Type the surname.'], ['ed-c', 'cell']]) && run('adminMember', { bp, op: 'details', data: { name: $('ed-n').value, surname: $('ed-s').value, cell: $('ed-c').value } }, 'Saving…').then((r) => { toast(r && r.second ? r.note : 'Saved'); again(); }, (e) => toast(e.message, 'err'));
+  // The main member died: somebody else is reporting, so their own name and number are not filled in (deathform.js reporterBox).
+  $('rd-p').onchange = () => {
+    const late = $('rd-p').value === 'main' || !!m.mainDeceasedAt;
+    for (const [id, own] of [['rd-c', `${m.name} ${m.surname}`], ['rd-cc', m.cell || '']]) $(id).value = reporterBox($(id).value, own, late);
+  };
   $('rd-d').max = new Date().toISOString().slice(0, 10);
   $('rd-go').onclick = async () => {
     const f = $('rd-f').files[0];
@@ -380,7 +399,7 @@ export async function memberView(bp) {
   if ($('act-go')) $('act-go').onclick = (ev) => twoStep(ev.target, () => run('adminMember', { bp, op: 'activate' }, 'Saving…').then(() => { toast('Moved onto the main list'); again(); }, (e) => toast(e.message, 'err')));
   if ($('bk-go')) $('bk-go').onclick = (ev) => twoStep(ev.target, () => run('adminMember', { bp, op: 'back', data: { reason: $('bk-r').value } }, 'Saving…').then((r) => {
     const owes = (r && r.owes) || [];
-    toast(owes.length ? `Back on the main list. Owes ${owes.map((c) => c.id).join(', ')} (${R(owes.reduce((t, c) => t + c.amount, 0))}).` : 'Back on the main list.');
+    toast((owes.length ? `Back on the main list. Owes ${owes.map((c) => c.id).join(', ')} (${R(owes.reduce((t, c) => t + c.amount, 0))}).` : 'Back on the main list.') + (r && r.from ? ` The whole family is supported from ${fmtDate(r.from)}.` : ''));
     again();
   }, (e) => toast(e.message, 'err')));
   // 2.56.1: the reason first, before the button is armed for its second tap.

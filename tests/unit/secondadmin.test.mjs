@@ -24,6 +24,7 @@ import '../../supabase/functions/api/lib/adminmoneyout.js';
 import '../../supabase/functions/api/lib/adminclosedundo.js';
 import '../../supabase/functions/api/lib/early.js'; // 2.55.8: earlyHelp, earlyBack
 import '../../supabase/functions/api/lib/adminbankgap.js'; // 2.56.0: tieLines
+import '../../supabase/functions/api/lib/kin.js'; // kinTakeover, kinUndo
 import { memDb } from './memdb.mjs';
 
 const SID = 'demo';
@@ -66,7 +67,7 @@ test.beforeEach(() => {
 });
 
 test('2.34.0: risky undo and repair kinds still need a second admin; every other fix kind is one full admin', () => {
-  assert.deepStrictEqual([...TWO_ADMIN_FIXES].sort(), ['askedDay', 'bankRepair', 'bookOut', 'earlyBack', 'earlyHelp', 'holdChain', 'moveLine', 'overBanked', 'restorePayment', 'takeCredit', 'tieLines', 'undoClosedPayment', 'undoPayment', 'usedLine', 'waitFrom']);
+  assert.deepStrictEqual([...TWO_ADMIN_FIXES].sort(), ['askedDay', 'bankRepair', 'bookOut', 'earlyBack', 'earlyHelp', 'holdChain', 'kinTakeover', 'kinUndo', 'moveLine', 'overBanked', 'restorePayment', 'takeCredit', 'tieLines', 'undoClosedPayment', 'undoPayment', 'usedLine', 'waitFrom']);
   for (const k of TWO_ADMIN_FIXES) assert.ok(fixKinds().includes(k), `${k} is a registered fix`);
   assert.deepStrictEqual(fixKinds().filter((k) => !needsSecond(k)).sort(), ['closeRemove', 'fixProof', 'memberLeft', 'paidDate', 'undoCopies']);
 });
@@ -236,5 +237,5 @@ test('2.34.0: a paid date is corrected at once by the super admin, with a reason
 test('2.34.0: To do no longer gets the warnings (Check these is gone); the member page still reads them', async () => {
   docs[`${S}/flags/x1`] = { id: 'x1', bp: 'BP-0042', kind: 'deathSoonAfterHold', status: 'open' };
   const r = await adminTodoMore(as(B, {}));
-  assert.deepStrictEqual(Object.keys(r).sort(), ['extra', 'holds', 'payerLinks', 'payerTidy', 'remind'], '2.51.0: holds; 2.36.0: payerTidy, the counts for the one-tap tidy');
+  assert.deepStrictEqual(Object.keys(r).sort(), ['extra', 'holds', 'kin', 'payerLinks', 'payerTidy', 'remind'], '2.51.0: holds; 2.36.0: payerTidy, the counts for the one-tap tidy');
 });

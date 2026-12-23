@@ -5,6 +5,7 @@
 // doubles, shown on the cards as advice only (robotread.js). Boxes it can fill are filled only when empty.
 import { esc, fmtDate, fmtWhen, R, itemText, first, methodLabel, sc, wa, nameCase } from './format.js';
 import { familyWaMsg, certNamesOf } from './familymsg.js';
+import { reportedByMe, statusList, ID_KINDS, idEnding } from './deathform.js';
 import { toDate } from './fmt.js';
 import { SOCIETY_NAME } from './config.js';
 import { readProof, compare, slipNote } from './proofread.js';
@@ -15,6 +16,7 @@ import { reasonHtml, reasonPicked, reasonEl } from './reasons.js';
 import { claimState, claimLook, msOf, TOUCH_IDLE_MIN, confirmBlock, stuckWith, amountStop } from './claim.js';
 import { nameWords } from './names.js';
 import { waitOn, newbornNoWait, WAIT_DAYS, NEWBORN_DAYS, MAX_NEW } from './waiting.js';
+import { changeCard, alsoRows, sameNameRows, noWaitNow } from './famchange.js';
 import { planHtml, sourceText } from './record.js';
 import { S, $, full, superAdmin } from './state.js';
 import { icon } from './ui.js';
@@ -28,6 +30,7 @@ import { waitsInLine } from './adminnav.js';
 import { dblCard, DBL_INTRO, sameMoney, undoWarnFor, rejectText } from './doubles.js';
 import { runCheckBtn } from './usedline.js';
 import { requestButtons, checkWords, tooManyAfter, TOO_MANY } from './adminux.js';
+import { kinAsk } from './kin.js';
 import { historyHtml, robotAskHtml, robotMatchHtml, histPointer, warnChip } from './payhist.js';
 
 /* ---------- possible doubles: two payments that may be the same money ---------- */
@@ -620,7 +623,7 @@ export function fixCard(x, i) {
   const tried = x.lastTry && x.lastTry.error ? `<p class="msg err">Last try by ${esc(x.lastTry.by || 'an admin')}: ${esc(x.lastTry.error)} Nothing was changed. If it cannot be made any more, choose Reject.</p>` : '';
   // 2.55.13: a fix that stopped while it was being made (the server stopped): never made again by an ordinary Approve.
   if (x.status === 'running') return stuckFixCard(x, i);
-  return `<div class="card"><h2 style="margin-top:0">${esc(x.no)} · ${esc(x.label || '')}</h2>${kv([['What', x.summary || ''], ['Why', x.reason || ''], ['Asked by', `${x.askedBy || ''} · ${fmtWhen(x.at)}`]])}
+  return `<div class="card"><h2 style="margin-top:0">${esc(x.no)} · ${esc(x.label || '')}</h2>${kv([['What', x.summary || ''], ...kinAsk(x), ['Why', x.reason || ''], ['Asked by', `${x.askedBy || ''} · ${fmtWhen(x.at)}`]])}
     <p class="muted">${two ? 'Check it against the records before you approve. Nothing has changed yet; both names are kept in the log.' : 'Asked before this update. One full admin is enough now: check it against the records, then approve. Nothing has changed yet.'}</p>${tried}
     ${mine ? '<p class="muted">You asked for this. A different full admin must approve it.</p>' : `<button class="btn" type="button" data-fix="${i}" data-ok="1">Approve</button><button class="btn alt" type="button" data-fix="${i}" data-ok="0">Reject</button>`}</div>`;
 }
@@ -711,7 +714,7 @@ export function dismissCode(i) {
 const approveOrStop = (i, n) => (tooManyAfter(n) ? `<p class="msg warn">${esc(TOO_MANY)}</p>` : swipe('app', i, '1', 'Slide to approve'));
 export function listAfter(x, i) {
   const e = (S.brief || {})[x.bp]; if (!e) return null;
-  const step = (y) => (y.kind === 'remove' || y.kind === 'merge' || y.kind === 'move' ? -1 : y.kind === 'fix' || y.kind === 'replace' ? 0 : 1); // a merge takes one entry off (2.19.0); a move off this list, a replacement swaps one (2.21.0)
+  const step = (y) => (y.kind === 'remove' || y.kind === 'merge' || y.kind === 'move' ? -1 : ['fix', 'replace', 'correct'].includes(y.kind) ? 0 : 1); // a merge takes one entry off (2.19.0); a move off this list, a replacement swaps one (2.21.0)
   const before = (S.todo.approvals || []).slice(0, i).filter((y) => y.bp === x.bp).reduce((a, y) => a + step(y), 0);
   return Math.max(0, Number(e.fam || 0) + before + step(x));
 }
@@ -723,6 +726,12 @@ export function appCard(x, i) {
     <p class="muted">A support request is checked against this name. Approve only if the name on the list was really spelt wrong, not to make it fit a certificate. A different full admin approves it.</p>
     <button class="btn bad" type="button" data-app="${i}" data-ok="0">Reject</button>${swipe('app', i, '1', 'Slide to approve')}</div>`;
   const n = listAfter(x, i);
+  // A corrected relationship or birth date, and a person put back on the list (famchange.js): a different full admin approves.
+  const c = changeCard(x, S.soc);
+  if (c) return `<div class="card"><h2 style="margin-top:0">${esc(c.title)}</h2>
+    ${kv([...c.rows, ...(x.kind === 'putback' && n ? [['List after', `${n} of 14`]] : [])])}
+    <p class="muted">${esc(c.note)}</p>
+    <button class="btn bad" type="button" data-app="${i}" data-ok="0">Reject</button>${approveOrStop(i, n)}</div>`;
   // 2.19.0: a person listed twice on one family list (next of kin and dependant) becomes one entry. A different full admin approves.
   if (x.kind === 'merge') {
     const k = x.keep || {}, dr = x.drop || {}, ms = (v) => { const d = toDate(v); return d ? d.getTime() : 0; }, earlier = ms(dr.addedAt) && ms(dr.addedAt) < ms(k.addedAt);
@@ -735,7 +744,7 @@ export function appCard(x, i) {
   }
   // 2.21.0: a different person in the place of one listed (a name change that is not a spelling fix): a new date.
   if (x.kind === 'replace') return `<div class="card"><h2 style="margin-top:0">New person: ${esc(x.person.name)}</h2>
-    ${kv([['Member', x.bp + ' · ' + x.member], ['In place of', `${x.from}${x.fromAddedAt ? ' (on the list since ' + fmtDate(x.fromAddedAt) + ')' : ''}`], ['Relationship', x.person.relationship || ''], ...waitKv(x), ...(x.reason ? [['Why', x.reason]] : []), ['Asked by', x.keyedBy], ['Sent', fmtWhen(x.submittedAt)]])}
+    ${kv([['Member', x.bp + ' · ' + x.member], ['In place of', `${x.from}${x.fromAddedAt ? ' (on the list since ' + fmtDate(x.fromAddedAt) + ')' : ''}`], ['Relationship', x.person.relationship || ''], ...sameNameRows(x), ...waitKv(x), ...(x.reason ? [['Why', x.reason]] : []), ['Asked by', x.keyedBy], ['Sent', fmtWhen(x.submittedAt)]])}
     <p class="muted">Every first name is different, so this is another person, not a spelling fix. ${esc(x.from)} leaves the list (kept under Removed), and ${esc(x.person.name)} is added with today's date.</p>
     <button class="btn bad" type="button" data-app="${i}" data-ok="0">Reject</button>${approveOrStop(i, n)}</div>`;
   // 2.21.0: a baby moved to a parent's list. A different full admin approves; both lists change together.
@@ -748,7 +757,7 @@ export function appCard(x, i) {
     <button class="btn bad" type="button" data-app="${i}" data-ok="0">Reject</button>${approveOrStop(i, n)}</div>`;
   }
   return `<div class="card"><h2 style="margin-top:0">${esc(x.person.name)}</h2>
-    ${kv([['Member', x.bp + ' · ' + x.member], ['Relationship', x.person.relationship], ['As', x.person.role === 'next-of-kin' ? 'Next of kin' : 'Dependant'], ...(x.person.cell ? [['Cellphone', x.person.cell]] : []), ...(x.person.born ? [['Born', `${fmtDate(x.person.born)}${x.person.bornSeen ? ' · birth certificate seen' : ''}`]] : []), ...waitKv(x), ['Keyed in by', x.keyedBy], ['Sent', fmtWhen(x.submittedAt)], ...(n ? [['List after', `${n} of 14${n > 14 ? ' (too many: the list holds 14)' : ''}`]] : [])])}
+    ${kv([['Member', x.bp + ' · ' + x.member], ['Relationship', x.person.relationship], ['As', x.person.role === 'next-of-kin' ? 'Next of kin' : 'Dependant'], ...(x.person.cell ? [['Cellphone', x.person.cell]] : []), ...(x.person.born ? [['Born', `${fmtDate(x.person.born)}${x.person.bornSeen ? ' · birth certificate seen' : ''}`]] : []), ...sameNameRows(x), ...waitKv(x), ['Keyed in by', x.keyedBy], ['Sent', fmtWhen(x.submittedAt)], ...(n ? [['List after', `${n} of 14${n > 14 ? ' (too many: the list holds 14)' : ''}`]] : [])])}
     ${x.overLimit ? '<p class="muted">Over the limit: only a full admin can approve it (the second of two full admins).</p>' : ''}
     <button class="btn bad" type="button" data-app="${i}" data-ok="0">Reject</button>${approveOrStop(i, n)}</div>`;
 }
@@ -759,8 +768,8 @@ function waitKv(x) {
   if (!waitOn(S.soc)) return asked;
   const today = new Date(Date.now() + 2 * 36e5).toISOString().slice(0, 10);
   const early = p.askedOn && p.askedOn < today ? [['Counted from', 'The day of approval. The earlier day asked counts only after a super admin checks the proof (Super admin on the member page).']] : [];
-  const soon = newbornNoWait({ ...x.person, addedAt: Date.now() });
-  return [...asked, ...early, ['Waiting period', soon ? `None: a parent adds their baby within ${NEWBORN_DAYS} days of birth` : `Supported ${WAIT_DAYS} days after approval`],
+  const soon = noWaitNow(x);
+  return [...asked, ...early, ...alsoRows(x, S.soc), ['Waiting period', soon ? `None: a parent adds their baby within ${NEWBORN_DAYS} days of birth` : `Supported ${WAIT_DAYS} days after approval`],
     ...(x.firstList ? [['First family list', `Not counted in the limit of ${MAX_NEW} new people in 12 months`]] : []),
     ...(x.overLimit ? [['Over the limit', `New person number ${x.overLimit.n} in 12 months (the limit is ${MAX_NEW}). Why: ${x.overLimit.reason}`, 'kvbad']] : [])];
 }
@@ -784,7 +793,7 @@ function checksHtml(x) {
  * A death in the waiting period (2.21.0, waitBlock): marked by the server on an open request when the start date was set. A stop:
  * the request cannot be approved; the admins decide what to do with it (Disputed or Rejected, and phone the family).
  */
-const waitBlockText = (x) => `Waiting period: ${x.personId === 'main' ? 'the main member joined on' : 'added on'} ${fmtDate(x.waitBlock.listed)}, supported from ${fmtDate(x.waitBlock.from)}. The death is before that, so this cannot be approved`;
+const waitBlockText = (x) => `Waiting period: ${x.waitBlock.back ? 'the member came back on' : x.personId === 'main' ? 'the main member joined on' : 'added on'} ${fmtDate(x.waitBlock.back || x.waitBlock.listed)}, supported from ${fmtDate(x.waitBlock.from)}. The death is before that, so this cannot be approved`;
 /** 2.50.0: approved, but members still have time to pay another contribution: this one waits its turn. */
 const lineText = (x) => { const at = (S.line || {})[x.no]; return `Waits its turn${at ? `, opens about ${fmtDate(at)}` : ''}`; };
 const lineBox = (x) => `<p class="msg ok">${esc(lineText(x))}. Members pay one contribution at a time, so it opens by itself when the one before it has had its 5 days. Then share it with the group from Money.</p>`;
@@ -792,10 +801,9 @@ const lineBox = (x) => `<p class="msg ok">${esc(lineText(x))}. Members pay one c
 const reporter = (x) => nameCase(x.claimant) + (x.claimantCell ? ' · ' + x.claimantCell : '');
 /**
  * The statuses one admin may choose (2.55.6): never back or Rejected once the contribution was opened (callId: the server refuses it
- * too). A name hold and a death in the waiting period are never Approved.
+ * too). A name hold and a death in the waiting period are never Approved, and the admin who reported the death never approves it.
  */
-const statusChoices = (x) => ((x.parts || []).length || (x.callId && x.status === 'approved') ? ['approved']
-  : (x.nameHold ? ['pending', 'disputed'] : x.waitBlock && x.status !== 'approved' ? ['pending', 'disputed', 'rejected'] : ['pending', 'approved', 'disputed', 'rejected']).filter((s) => s !== 'rejected' || !x.callId));
+const statusChoices = (x) => statusList(x, reportedByMe(x, S.me));
 export function reqCard(x, i) {
   const st = x.status;
   // The approve form's boxes are new (empty) each time the card is drawn: fill the names and certificate number from what the
@@ -819,12 +827,15 @@ export function reqCard(x, i) {
       ${x.nameHold ? '<p class="msg err lock lockln">Locked: Approved is not possible while the names do not match.</p>' : ''}
       ${x.waitBlock && st !== 'approved' ? '<p class="msg err lock lockln">Locked: Approved is not possible. The death is in the waiting period.</p>' : ''}
       ${x.holdClash && st !== 'approved' ? '<p class="msg err lock lockln">Support was on hold on the date of death, or the hold ended less than 72 hours before the death. Approved is refused. The app checks again when you save.</p>' : ''}
+      ${st !== 'approved' && !x.nameHold && reportedByMe(x, S.me) ? '<p class="msg warn lock lockln">You reported this death, so a different full admin approves it.</p>' : ''}
       ${(x.parts || []).length ? '<p class="muted lockln">Part of the money was already paid, so this stays Approved until the final part. To stop further payments, use Stop further payments below.</p>' : x.callId && st === 'approved' ? `<p class="muted lockln">Members are paying ${esc(x.callId)}, so this stays Approved. If something is wrong, do not pay the family yet and speak to the owner.</p>` : ''}
       ${st === 'pending' && x.firstApproval && !x.nameHold ? `<div class="card infocard"><p><b>First approval by ${esc(x.firstApproval.by)}</b>${x.firstApproval.at ? ', ' + esc(fmtWhen(x.firstApproval.at)) : ''}: ${esc(x.firstApproval.reason)}</p>
         <ul class="checks bad il">${(x.firstApproval.warns || []).map((c) => `<li class="no">${esc(checkWords(c))}</li>`).join('')}</ul>
-        <p class="muted">${x.firstApproval.email === S.me.email ? 'A different full admin must approve it too.' : 'Check every point in the red box yourself. Then tap Approve this request to open the contribution, or Something is wrong (dispute), or Reject.'} Certificate no. ${esc(x.firstApproval.certNo)}, ID ending ${esc(x.firstApproval.idLast4)}.</p></div>` : ''}
-      ${st === 'pending' && !x.firstApproval && !x.nameHold ? `${fill.cs || fill.cn || fill.cno ? '<p class="msg warn robotfill">Filled in by Claude — check it against the certificate.</p>' : ''}
-        <label for="id${i}">ID number on the death certificate</label><input id="id${i}" inputmode="numeric" maxlength="13" data-idcheck="${i}">
+        <p class="muted">${x.firstApproval.email === S.me.email ? 'A different full admin must approve it too.' : 'Check every point in the red box yourself. Then tap Approve this request to open the contribution, or Something is wrong (dispute), or Reject.'} Certificate no. ${esc(x.firstApproval.certNo)}, ${esc(idEnding(x.firstApproval))}.</p></div>` : ''}
+      ${st === 'pending' && !x.firstApproval && !x.nameHold && !reportedByMe(x, S.me) ? `${fill.cs || fill.cn || fill.cno ? '<p class="msg warn robotfill">Filled in by Claude — check it against the certificate.</p>' : ''}
+        <label for="ik${i}">What the death certificate shows</label><select id="ik${i}" data-idkind="${i}">${ID_KINDS.map(([v, t]) => `<option value="${v}">${esc(t)}</option>`).join('')}</select>
+        <p class="muted" id="ikn${i}" hidden>Two different full admins always approve this one: write why below. The certificate number still counts only once.</p>
+        <div id="idb${i}"><label for="id${i}" id="idl${i}">${ID_KINDS[0][2]}</label><input id="id${i}" inputmode="numeric" maxlength="13" data-idcheck="${i}"></div>
         ${idLine ? `<p id="idr${i}" class="${idLine.bad ? 'msg err' : 'muted'} robotid">${esc(idLine.text)}</p>` : ''}
         <label for="cs${i}">Surname on the death certificate</label><input id="cs${i}" autocomplete="off" value="${esc(fill.cs)}">
         <label for="cn${i}">First names on the death certificate</label><input id="cn${i}" autocomplete="off" value="${esc(fill.cn)}">
@@ -1173,6 +1184,15 @@ document.addEventListener('change', (ev) => {
   const el = ev.target.closest && ev.target.closest('[data-why]'), id = el && el.dataset.why;
   if (el && $(id) && $(id + '-o')) reasonPicked(el, $(id), $(id + '-o'));
 });
+/** A passport or permit number, or no ID number: the box for it changes (or goes), and two full admins are always needed. */
+document.addEventListener('change', (ev) => {
+  const el = ev.target.closest && ev.target.closest('[data-idkind]'); if (!el) return;
+  const i = el.dataset.idkind, label = (ID_KINDS.find(([v]) => v === el.value) || ID_KINDS[0])[2], box = $('id' + i), sa = el.value === 'id';
+  $('ikn' + i).hidden = sa; $('idb' + i).hidden = !label;
+  if (label) $('idl' + i).textContent = label;
+  box.value = ''; box.maxLength = sa ? 13 : 24; box.inputMode = sa ? 'numeric' : 'text';
+  if ($('idr' + i)) $('idr' + i).hidden = !sa;
+});
 /** As the admin types the ID number, say whether it is the one Claude read (compared by hash: only its last 4 digits are kept). */
 document.addEventListener('input', async (ev) => {
   const el = ev.target.closest && ev.target.closest('[data-idcheck]'); if (!el) return;
@@ -1289,14 +1309,14 @@ export function askText(title, { label = '', value = '', ok = 'Save', required =
     field().focus(); if (field() === input) input.select();
   });
 }
-/** One family person: what can be done, in a bottom sheet. Resolves to 'fix' | 'nok' | 'cell' | 'move' | 'rm' or null. */
+/** One family person: what can be done, in a bottom sheet. Resolves to 'fix' | 'correct' | 'nok' | 'cell' | 'move' | 'rm' or null. */
 export function personSheet(p, { move = false } = {}) {
   return new Promise((resolve) => {
     const old = $('ask'); if (old) old.remove();
     const d = document.createElement('div'); d.id = 'ask';
     const nok = p.role === 'next-of-kin';
     d.innerHTML = `<div class="askbox" role="dialog" aria-modal="true" aria-labelledby="ask-t"><h2 id="ask-t">${esc(p.name)}</h2><p class="muted">${nok ? 'Next of kin' : 'Dependant'}${p.relationship ? ' · ' + esc(p.relationship) : ''}</p>
-      <button type="button" class="btn alt" data-a="fix">Fix name</button>${nok ? '' : '<button type="button" class="btn alt" data-a="nok">Make next of kin</button>'}${nok ? '<button type="button" class="btn alt" data-a="cell">Change cellphone</button>' : ''}${move ? '<button type="button" class="btn alt" data-a="move">Move to a parent\'s list</button>' : ''}<button type="button" class="btn alt bad" data-a="rm">Remove</button><button type="button" class="btn alt" id="ask-no" data-a="">Cancel</button></div>`;
+      <button type="button" class="btn alt" data-a="fix">Fix name</button>${p.deceasedAt || p.requestNo ? '' : '<button type="button" class="btn alt" data-a="correct">Correct relationship or birth date</button>'}${nok || p.deceasedAt ? '' : '<button type="button" class="btn alt" data-a="nok">Make next of kin</button>'}${nok ? '<button type="button" class="btn alt" data-a="cell">Change cellphone</button>' : ''}${move ? '<button type="button" class="btn alt" data-a="move">Move to a parent\'s list</button>' : ''}<button type="button" class="btn alt bad" data-a="rm">Remove</button><button type="button" class="btn alt" id="ask-no" data-a="">Cancel</button></div>`;
     document.body.appendChild(d);
     const done = (v) => { document.removeEventListener('keydown', key, true); d.remove(); resolve(v || null); };
     const key = (e) => { if (e.key === 'Escape') { e.preventDefault(); done(null); } };

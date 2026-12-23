@@ -18,6 +18,7 @@ function entry(m) {
     hold: !!(m.onHold && m.onHold.since), pc: Object.keys(m.calls || {}), cr: Number(m.credit || 0),
     fa: rules.fullyActive(m), j: rules.toMs(m.joinedAt) || 0,
     fd: rules.regPaid(m) ? 0 : rules.toMs((m.regFee || {}).due) || 0,
+    ...(m.mainDeceasedAt ? { dm: true } : {}), // the main member died and nobody took over yet: no reminder in their name
   };
 }
 

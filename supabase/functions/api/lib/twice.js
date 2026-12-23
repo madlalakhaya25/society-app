@@ -126,10 +126,13 @@ export function applyMerge(member, nokId, depId, { by, at = new Date(), relation
   const nok = member.family.find((p) => p.id === nokId), dep = member.family.find((p) => p.id === depId);
   const earlier = !!ms(dep.addedAt) && ms(dep.addedAt) < ms(nok.addedAt);
   if (earlier) Object.assign(nok, { addedAtWas: nok.addedAt, addedAt: dep.addedAt });
+  // The 30 days after the member came back (waiting.js) go with the earlier date.
+  if (earlier && dep.backAt && !nok.backAt) Object.assign(nok, { backAt: dep.backAt, ...(dep.backWas ? { backWas: dep.backWas } : {}) });
   if (ms(dep.fixedAt) > ms(nok.fixedAt)) {
     nok.fixedAt = dep.fixedAt;
     for (const f of ['previousName', 'fixedBy']) if (dep[f] != null) nok[f] = dep[f];
   }
+  if (dep.originalName && !nok.originalName) nok.originalName = dep.originalName;
   const relWas = nok.relationship || '';
   if (relationship && relationship !== relWas) nok.relationship = relationship;
   nok.merged = (nok.merged || []).concat([{ id: dep.id, relationship: dep.relationship || '', addedAt: dep.addedAt || null, ...(relationship && relationship !== relWas ? { relationshipWas: relWas } : {}), at, by }]);

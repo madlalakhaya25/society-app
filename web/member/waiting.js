@@ -26,6 +26,10 @@
 //     added. When that day is before the start date, there is no wait. The limit of 2 still counts the day added.
 //   - A new main member waits too (the owner, 13 December 2026): their own death is supported 30 days after they joined (joinedAt),
 //     or after they came back (rejoinedAt), when that is on or after the start date. Members who joined before it are not touched.
+//   - Coming back after leaving (the owner, 23 December 2026): the whole family waits 30 days again, from the day the member came
+//     back (backAt on each person, set by "Bring back"; members who came back before that have none and keep their dates). The day
+//     added does not change, so the limit of 2 and a first list count as before. A death while the member had left is never
+//     supported, also after they came back (awayOn).
 import { personKey, listNameParts, similarName } from './names.js';
 
 /** Days a new person waits before they are supported. */
@@ -75,13 +79,38 @@ export function countedDay(p) {
   return p.askedVerified && isDay(p.askedOn) && p.askedOn < listed ? p.askedOn : listed;
 }
 
+/** The latest of these times on or before a day (yyyy-mm-dd), or null. No day: the latest of all. */
+const lastBy = (times, day) => (times || []).filter((v) => msOf(v) && (!isDay(day) || dayOf(v) <= day)).sort((a, b) => msOf(b) - msOf(a))[0] || null;
+/**
+ * The times this member had left: [{ left, back }] as South African days, oldest first; back is '' while they are still away, left is
+ * '' where an old record did not keep the day. From pastLeaving (kept by "Bring back"), leftAt while they have left, and rejoinedAt.
+ */
+export function awayTimes(member) {
+  const m = member || {}, out = (m.pastLeaving || []).map((x) => ({ left: dayOf(x && x.leftAt), back: dayOf(x && x.backAt) }));
+  const back = dayOf(m.rejoinedAt);
+  if (back && !out.some((x) => x.back === back)) out.push({ left: '', back });
+  if (m.status === 'left') out.push({ left: dayOf(m.leftAt), back: '' });
+  return out;
+}
+/**
+ * Was this death while the member had left? { left, back, sure } or null. sure: after the day they left, up to and including the day
+ * they came back (a stop). Not sure, so the admins check: the day they left itself, or an old record that did not keep that day.
+ */
+export function awayOn(member, dod) {
+  if (!isDay(dod)) return null;
+  const at = awayTimes(member).filter((x) => (!x.back || dod <= x.back) && (!x.left || dod >= x.left)).map((x) => ({ ...x, sure: !!x.left && dod > x.left }));
+  return at.find((x) => x.sure) || at.find((x) => x.left) || at[0] || null;
+}
+
 /**
  * The main member as an entry for the waiting period (mainEntry(member).addedAt: the later of joining and coming back after leaving),
- * so the same supportedFrom, waitFor and waitStop work for them. rejoined: the date is when they came back.
+ * so the same supportedFrom, waitFor and waitStop work for them. rejoined: the date is when they came back. dod (a death): as it was
+ * on that day, so a return after the death does not count. kin: they took over from a main member who died (mainSince, the server's
+ * kin.js), so it is the date they were put on the family list, never the late member's.
  */
-export function mainEntry(member) {
-  const m = member || {}, joined = msOf(m.joinedAt), back = msOf(m.rejoinedAt);
-  return { id: 'main', name: `${m.name || ''} ${m.surname || ''}`.trim(), role: 'Main member', relationship: '', addedAt: Math.max(joined, back) || null, ...(back > joined ? { rejoined: true } : {}) };
+export function mainEntry(member, dod = '') {
+  const m = member || {}, kin = msOf(m.mainSince), joined = kin || msOf(m.joinedAt), back = msOf(lastBy([m.rejoinedAt, ...(m.pastLeaving || []).map((x) => x && x.backAt)], dod));
+  return { id: 'main', name: `${m.name || ''} ${m.surname || ''}`.trim(), role: 'Main member', relationship: '', addedAt: Math.max(joined, back) || null, ...(back > joined ? { rejoined: true } : kin ? { kin: true } : {}) };
 }
 
 /**
@@ -108,6 +137,7 @@ export function newbornNoWait(p) {
  *   Added before the start date, no start date, or a baby with no wait: the day they were added.
  *   Otherwise: 30 days after the day they were added.
  *   Moved from another list (movedFrom, the entry as it was there): the earlier of the two.
+ *   The member left and came back (backAt): not before 30 days after they came back.
  */
 export function supportedFrom(p, waitFrom, depth = 0) {
   const listed = countedDay(p); // 2.21.1: the day asked, when verified and earlier
@@ -115,17 +145,26 @@ export function supportedFrom(p, waitFrom, depth = 0) {
   let from = listed;
   if (isDay(waitFrom) && listed >= waitFrom && !newbornNoWait(p)) from = addDays(listed, WAIT_DAYS);
   const was = p.movedFrom && depth < 5 ? supportedFrom(p.movedFrom, waitFrom, depth + 1) : '';
-  return was && was < from ? was : from;
+  if (was && was < from) from = was;
+  const back = dayOf(p.backAt), again = back && isDay(waitFrom) && back >= waitFrom ? addDays(back, WAIT_DAYS) : '';
+  return again > from ? again : from;
 }
+/** This entry as it was on the day of a death: the last time the member came back on or before it (backAt, backWas), if any. */
+export function entryOn(p, dod) {
+  return p && p.backAt && isDay(dod) ? { ...p, backAt: lastBy([p.backAt, ...(p.backWas || [])], dod) } : p;
+}
+/** Mark everyone living on the list when the member comes back: they wait again from that day. An earlier return is kept (backWas). */
+export const markBack = (family, at) => (family || []).map((p) => (!p || p.deceasedAt ? p : { ...p, backAt: at, ...(p.backAt ? { backWas: [p.backAt, ...(p.backWas || [])] } : {}) }));
 
 /**
  * Where a person is with the waiting period on a day: { listed (the day added), counted (the day the wait counts from: the day
  * added, or the day asked when verified), asked (counted from the day asked), from, waits (their support starts after the day it
- * counts from), waiting (not supported yet today), newborn (a baby with no wait), also (on another member's list) }.
+ * counts from), waiting (not supported yet today), newborn (a baby with no wait), also (on another member's list), back (the day the
+ * member came back, when the wait is because of that, else '') }.
  */
 export function waitFor(p, waitFrom, now = Date.now()) {
-  const listed = dayOf(p && p.addedAt), counted = countedDay(p), from = supportedFrom(p, waitFrom);
-  return { listed, counted, asked: !!counted && counted < listed, from, waits: !!from && from > counted, waiting: !!from && today(now) < from, newborn: newbornNoWait(p), also: !!(p && p.alsoOn) };
+  const listed = dayOf(p && p.addedAt), counted = countedDay(p), from = supportedFrom(p, waitFrom), back = dayOf(p && p.backAt);
+  return { back: back && from > supportedFrom({ ...p, backAt: null }, waitFrom) ? back : '', listed, counted, asked: !!counted && counted < listed, from, waits: !!from && from > counted, waiting: !!from && today(now) < from, newborn: newbornNoWait(p), also: !!(p && p.alsoOn) };
 }
 
 /**
@@ -133,13 +172,18 @@ export function waitFor(p, waitFrom, now = Date.now()) {
  * the other stop (rules.requestReview), so it is not counted here.
  */
 export function waitStop(p, dod, waitFrom) {
-  const listed = dayOf(p && p.addedAt), from = supportedFrom(p, waitFrom);
+  const listed = dayOf(p && p.addedAt), from = supportedFrom(entryOn(p, dod), waitFrom);
   if (!isDay(dod) || !listed || !from || dod < listed || dod >= from) return '';
   return from;
 }
 
 /* ---------------- the limit of 2 new people in 12 months ---------------- */
 
+/**
+ * Everybody who is or was on the member's list: listed, removed, and a next of kin who took over as the main member (pastMain, the
+ * server's kin.js: taking over gives no place back, and an empty list after it is not a first list).
+ */
+const everListed = (member) => { const m = member || {}; return [...(m.family || []), ...(m.removed || []), ...(m.pastMain || []).map((x) => x && x.kin).filter(Boolean)]; };
 /** A person who left the list because they were listed twice (2.19.0 merge): not a new person. */
 const MERGED = /^Merged a person listed twice/;
 /** A baby moved to a parent's list (p.moved, or the reason the move gives): the place is given back. */
@@ -152,7 +196,7 @@ export const FIRST_DAYS = 7;
  * way as one who joins later.
  */
 export function firstListEnd(member) {
-  const days = [...((member && member.family) || []), ...((member && member.removed) || [])].map((p) => dayOf(p && p.addedAt)).filter(Boolean).sort();
+  const days = everListed(member).map((p) => dayOf(p && p.addedAt)).filter(Boolean).sort();
   return days.length ? addDays(days[0], FIRST_DAYS) : '';
 }
 /**
@@ -173,15 +217,15 @@ export function countsAsNew(p, waitFrom, firstEnd = '') {
 export function newThisYear(member, waitFrom, now = Date.now(), waiting = []) {
   if (!isDay(waitFrom)) return 0;
   const since = addDays(today(now), -YEAR_DAYS), end = firstListEnd(member);
-  const listed = [...((member && member.family) || []), ...((member && member.removed) || [])].filter((p) => p && countsAsNew(p, waitFrom, end) && dayOf(p.addedAt) > since);
+  const listed = everListed(member).filter((p) => p && countsAsNew(p, waitFrom, end) && dayOf(p.addedAt) > since);
   return listed.length + (waiting || []).filter((a) => a && ['add', 'replace'].includes(a.kind) && a.status !== 'rejected' && pendingCounts(a, waitFrom, now, end)).length;
 }
 /** Would this addition, waiting for approval, count as a new person if it were approved today? firstEnd: firstListEnd(member). */
 export function pendingCounts(a, waitFrom, now = Date.now(), firstEnd = '') {
   return countsAsNew({ ...(a.person || {}), addedAt: now, firstList: !!a.firstList }, waitFrom, firstEnd);
 }
-/** The member's first family list: nobody was ever on it (none listed, none removed). Not counted in the limit. */
-export const firstListOf = (member) => !((member && member.family) || []).length && !((member && member.removed) || []).length;
+/** The member's first family list: nobody was ever on it (none listed, none removed, nobody took over). Not counted in the limit. */
+export const firstListOf = (member) => !everListed(member).length;
 /**
  * Are family lists locked (society.familyLockAt, 0 when not set)? 2.55.5 (the owner, 23 December 2026): once they are, a member
  * fills in their own first list (firstListOf), once; after that only an admin adds or changes people.
@@ -211,7 +255,7 @@ export function alsoListedSince(p, bp, members, notSame = [], skip = '') {
   let since = '';
   for (const m of members || []) {
     if (!m || m.bp === bp || m.status === 'left') continue;
-    const people = [{ id: 'main', name: `${m.name || ''} ${m.surname || ''}`, addedAt: m.joinedAt }].concat((m.family || []).filter((x) => x && !x.deceasedAt));
+    const people = [{ id: 'main', name: `${m.name || ''} ${m.surname || ''}`, addedAt: m.mainSince || m.joinedAt }].concat((m.family || []).filter((x) => x && !x.deceasedAt));
     for (const x of people) {
       if (`${m.bp}:${x.id}` === skip || !sameListed(p, x)) continue;
       if (no.has([`${bp}:${p.id}`, `${m.bp}:${x.id}`].sort().join('~'))) continue;
@@ -238,3 +282,10 @@ export function samePerson(from, to) {
   const a = firstWords(listNameParts(from).first), b = firstWords(listNameParts(to).first);
   return a.some((x) => b.some((y) => sameFirst(x, y)));
 }
+/**
+ * The first name this person was listed under: originalName, kept since the first fix. An older record has only the name before the
+ * last fix (previousName), used when it is the same person.
+ */
+export const firstListed = (p) => (!p ? '' : p.originalName || (p.previousName && samePerson(p.previousName, p.name) ? p.previousName : p.name) || '');
+/** Is this a fix of this entry's name? It must fit the name now and the first one, so small fixes in a row never swap a person. */
+export const sameEntry = (p, to) => samePerson(p.name, to) && samePerson(firstListed(p), to);

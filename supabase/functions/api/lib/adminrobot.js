@@ -181,7 +181,8 @@ export const adminRobotSuggest = onCall(async (req) => {
     const r = (await ref.get()).data();
     if (r && r.personId === 'main') {
       const m = (await db().doc(`societies/${sid}/members/${r.bp}`).get()).data();
-      if (m && m.idHash) robotRead.idOnMember = m.idHash === robotRead.idPep ? 'same' : 'different';
+      // Not when the next of kin took over since: the ID number on the member is theirs, not the late member's (kin.js).
+      if (m && m.idHash && !(m.pastMain || []).some((p) => p.mainRequestNo === no)) robotRead.idOnMember = m.idHash === robotRead.idPep ? 'same' : 'different';
     }
   }
   // 2.40.0: a confirmed payment's slip is read only while the payment is on the bank list (worked out before the save).

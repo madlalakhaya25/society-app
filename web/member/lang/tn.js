@@ -693,7 +693,6 @@ export default {
   "Money is tight, or there has been a death in the family. An admin will contact you privately, and can agree on a later day with you.": "Madi a thata, kana go nnile le loso mo lelapeng. Motsamaisi o tla ikgolaganya le wena ka sephiri, mme a ka dumalana le wena ka letlha la moragonyana.",
   "Ask an admin": "Botsa motsamaisi",
   "Your family will no longer be supported. Contributions you paid went to families and are not given back. Money you paid ahead is given back.": "Lelapa la gago ga le sa tlhola le tshegediwa. Dikabelo tse o di duetseng di ile kwa malapeng mme ga di busediwe. Madi a o a duetseng pele a a busediwa.",
-  "You have 7 days to change your mind. If you come back, you pay what you missed and wait 30 days.": "O na le malatsi a le 7 a go fetola mogopolo. Fa o boa, o duela se o se tlogetseng mme o leta malatsi a le 30.",
   "Ask to leave": "Kopa go tlogela",
   "We would love you to stay": "Re ne re rata gore o nne",
   "Please choose one. Only our admins see your answer.": "Tsweetswee tlhopha e le nngwe. Batsamaisi ba rona fela ba bona karabo ya gago.",
@@ -866,4 +865,14 @@ export default {
   "Shweshwe navy": "Shweshwe e tala",
   "Shweshwe gold": "Shweshwe ya gauta",
   "Night sky": "Legodimo la bosigo",
+  // The next of kin takes over when the main member died. DRAFT for first-language review.
+  "The main member on this membership has changed. Please open the page again.": "Leloko le legolo la boleloko jono le fetogile. Tsweetswee bula tsebe gape.",
+  "Sawubona": "Dumela",
+  "Main member · passed away": "Leloko le legolo · le tlhokafetse",
+  "The next of kin can take over this membership. Please speak to an admin. The BP number and the family list stay the same.": "Wa losika lo lo gaufi a ka tsaya boleloko jono. Tsweetswee bua le motsamaisi. Nomore ya BP le lenaane la lelapa ga di fetoge.",
+  "We are very sorry for your loss. {name} passed away while this membership had ended, so this death cannot be supported. If you have questions, WhatsApp an admin.": "Re utlwa botlhoko thata ka tatlhegelo ya gago. {name} o tlhokafetse fa boleloko jono bo ne bo fedile, ka jalo loso lo ga lo kitla lo tshegediwa. Fa o na le dipotso, kwalela motsamaisi mo WhatsApp.",
+  "{name} is supported from {date}. After a member comes back, the whole family waits {days} days. A death before that date cannot be supported. If you have questions, WhatsApp an admin.": "{name} o tshegediwa go simolola ka {date}. Fa leloko le boile, lelapa lotlhe le leta malatsi a le {days}. Loso lo lo diragetseng pele ga letlha leo ga lo kitla lo tshegediwa. Fa o na le dipotso, kwalela motsamaisi mo WhatsApp.",
+  "All paid. You and your family are supported from {date}. After a member comes back, the whole family waits {days} days.": "Tsotlhe di duetswe. Wena le lelapa la gago lo tshegediwa go simolola ka {date}. Fa leloko le boile, lelapa lotlhe le leta malatsi a le {days}.",
+  "You have 7 days to change your mind. If you come back, you pay what you missed, and you and your family wait 30 days.": "O na le malatsi a le 7 a go fetola mogopolo. Fa o boa, o duela dikabelo tse o sa di duelang, mme wena le lelapa la gago lo leta malatsi a le 30.",
+  "Welcome back. You were a member before, and your BP number is still {bp}. Please WhatsApp an admin, and they will help you come back on that number.": "Re go amogela gape. O ne o le leloko pele, mme nomoro ya gago ya BP e sa ntse e le {bp}. Tsweetswee kwalela motsamaisi mo WhatsApp, o tla go thusa go boa ka nomoro eo.",
 };

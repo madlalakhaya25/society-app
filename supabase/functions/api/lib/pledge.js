@@ -37,10 +37,12 @@ const paidAll = (p, m) => (p.items || []).every((id) => (id === 'REG' ? (m.regFe
 /** Did the member's own date pass without everything promised being paid? */
 const datePassed = (p, m, now) => p.choice === 'stay' && !!p.until && saDay(now) > p.until && !paidAll(p, m);
 
-/** A death the family is dealing with: an open support request, or someone on the list who died in the last QUIET_DAYS. */
+/** A death the family is dealing with: an open support request, or someone on the list who died in the last QUIET_DAYS. The main member
+ * counts too, also after the next of kin took over (pastMain, kin.js). */
 export function mourning(member, requests, now = Date.now()) {
   return (requests || []).some((r) => r && OPEN_REQUEST.includes(r.status || 'pending'))
-    || (member.family || []).some((f) => f && f.deceasedAt && now - rules.toMs(f.deceasedAt) < QUIET_DAYS * DAY);
+    || [...(member.family || []).map((f) => f && f.deceasedAt), member.mainDeceasedAt, ...(member.pastMain || []).map((p) => p.mainDeceasedAt)]
+      .some((at) => at && now - rules.toMs(at) < QUIET_DAYS * DAY);
 }
 
 /**
@@ -122,7 +124,7 @@ export const memberChoose = onCall(async (req) => {
  * members: the active members; no names of others are ever sent to a member.
  */
 export async function pledgeRows(sid, society, members, calls, now = Date.now()) {
-  const held = members.filter((m) => m.onHold);
+  const held = members.filter((m) => m.onHold && !m.mainDeceasedAt); // a main member who died: To do, Main member passed away
   if (!held.length) return [];
   const [pl, wait, ...rq] = await Promise.all([db().collection(`societies/${sid}/pledges`).limit(ledger.LEDGER_MAX).get(),
     db().collection(`societies/${sid}/payments`).where('status', '==', 'to-check').limit(ledger.LEDGER_MAX).get(),

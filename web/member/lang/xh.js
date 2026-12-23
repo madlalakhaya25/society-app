@@ -693,7 +693,6 @@ export default {
   "Money is tight, or there has been a death in the family. An admin will contact you privately, and can agree on a later day with you.": "Imali inqabile, okanye kusweleke umntu osapho. Umlawuli uza kuqhagamshelana nawe ngasese, kwaye angavumelana nawe ngomhla wamva.",
   "Ask an admin": "Buza umlawuli",
   "Your family will no longer be supported. Contributions you paid went to families and are not given back. Money you paid ahead is given back.": "Usapho lwakho aluzukuphinda luxhaswe. Amagalelo owahlawulileyo aye kwiintsapho kwaye awabuyiselwa. Imali ohlawule kwangaphambili iyabuyiselwa.",
-  "You have 7 days to change your mind. If you come back, you pay what you missed and wait 30 days.": "Uneentsuku ezi-7 zokutshintsha ingqondo. Ukuba ubuya, uhlawula oko ukuphoseleyo kwaye ulinde iintsuku ezingama-30.",
   "Ask to leave": "Cela ukuhamba",
   "We would love you to stay": "Singathanda ukuba uhlale",
   "Please choose one. Only our admins see your answer.": "Nceda ukhethe enye. Abalawuli bethu kuphela abayibonayo impendulo yakho.",
@@ -866,4 +865,14 @@ export default {
   "Shweshwe navy": "Ishweshwe eluhlaza okwesibhakabhaka",
   "Shweshwe gold": "Ishweshwe elibugolide",
   "Night sky": "Isibhakabhaka sasebusuku",
+  // The next of kin takes over when the main member died. DRAFT for first-language review.
+  "The main member on this membership has changed. Please open the page again.": "Ilungu eliphambili lobu bulungu litshintshile. Nceda uvule iphepha kwakhona.",
+  "Sawubona": "Molo",
+  "Main member · passed away": "Ilungu eliphambili · liswelekile",
+  "The next of kin can take over this membership. Please speak to an admin. The BP number and the family list stay the same.": "Isalamane esikufutshane singabuthatha obu bulungu. Nceda uthethe nomlawuli. Inombolo ye-BP noluhlu losapho azitshintshi.",
+  "We are very sorry for your loss. {name} passed away while this membership had ended, so this death cannot be supported. If you have questions, WhatsApp an admin.": "Siyavelana nawe kakhulu ngokufelwa kwakho. U-{name} usweleke ngexesha obu bulungu buphelile, ngoko oku kusweleka akunakuxhaswa. Ukuba unemibuzo, thumelela umlawuli umyalezo kwi-WhatsApp.",
+  "{name} is supported from {date}. After a member comes back, the whole family waits {days} days. A death before that date cannot be supported. If you have questions, WhatsApp an admin.": "U-{name} uyaxhaswa ukusukela ngomhla we-{date}. Xa ilungu libuyile, usapho lonke lulinda iintsuku {days}. Ukusweleka phambi kwaloo mhla akunakuxhaswa. Ukuba unemibuzo, thumelela umlawuli umyalezo kwi-WhatsApp.",
+  "All paid. You and your family are supported from {date}. After a member comes back, the whole family waits {days} days.": "Yonke into ihlawulwe. Wena nosapho lwakho nixhaswa ukusukela ngomhla we-{date}. Xa ilungu libuyile, usapho lonke lulinda iintsuku {days}.",
+  "You have 7 days to change your mind. If you come back, you pay what you missed, and you and your family wait 30 days.": "Uneentsuku ezi-7 zokutshintsha ingqondo. Ukuba ubuya, uhlawula oko ukuphoseleyo, kwaye wena nosapho lwakho nilinda iintsuku ezingama-30.",
+  "Welcome back. You were a member before, and your BP number is still {bp}. Please WhatsApp an admin, and they will help you come back on that number.": "Wamkelekile kwakhona. Wawulilungu ngaphambili, kwaye inombolo yakho ye-BP iseyi-{bp}. Nceda uthumelele umlawuli umyalezo kwi-WhatsApp, uza kukunceda ubuye ngaloo nombolo.",
 };

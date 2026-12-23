@@ -6,20 +6,32 @@ import { dailyIpTry } from './throttle.js';
 import { addReset } from './resets.js';
 import * as rules from './rules.js';
 import * as roster from './roster.js';
+import * as waiting from './waiting.js';
 import { onCall, HttpsError, fail, db, env } from './core.js';
 import * as ledger from './ledger.js';
 import { log, asAdmin, withMember, notOwnBp } from './adminauth.js';
-import { nameLocked, protectedFix } from './adminfamily.js';
+import { nameLocked, protectedFix, mainRenamed } from './adminfamily.js';
 import { openCallsOldestFirst, applyCredit } from './admincalls.js';
 import { openNext } from './callline.js';
 import { askCellChange } from './admincells.js';
 import { registerFix, noWaitingFix } from './fixes.js';
 
+/**
+ * The support requests this membership is waiting for (to check, or approved and not paid in full): their numbers. While one is open the
+ * family must be able to sign in and follow it, so nobody marks them as left. pastMain: the late main member's own request (kin.js).
+ */
+async function openRequests(tx, sid, m) {
+  const nos = [...new Set([m.mainRequestNo, ...(m.family || []).map((p) => p.requestNo), ...(m.pastMain || []).map((p) => p.mainRequestNo)].filter(Boolean))];
+  const rs = nos.length ? (await tx.getAll(...nos.map((no) => db().doc(`societies/${sid}/requests/${no}`)))).map((d) => d.data()) : [];
+  return rs.filter((r) => r && ['pending', 'disputed', 'approved'].includes(r.status)).map((r) => r.no);
+}
 /** Mark a member as left, with the reason (kept on the member and in the log). also(tx, m): the caller's own check, in the same save (pledge.js). */
 export async function markLeft(sid, admin, bp, reason, also) {
   await withMember(sid, bp, async (m, tx) => {
     if (m.status === 'left') fail('Already marked as left.');
     if (also) await also(tx, m);
+    const open = await openRequests(tx, sid, m);
+    if (open.length) fail(`This family has a support request that is not finished (${open.join(', ')}). Marked as left, they could not sign in to follow it. Finish the request first.`);
     Object.assign(m, { status: 'left', leftAt: new Date(), leftReason: String(reason || '').slice(0, 200) });
     log(sid, admin, 'Marked as left', `${bp}: ${reason}`, tx);
   });
@@ -35,6 +47,16 @@ export function newCode() { return String(codes.randomInt(10 ** codes.NEW_CODE_D
 export const pepper = () => env.secret('code_pepper');
 /** A main member's or a deceased person's ID number, kept only as a peppered hash (and the last 4 digits), to notice the same person twice. */
 export async function idKey(id) { const d = String(id || '').replace(/\D/g, ''); return d.length === 13 ? codes.digestHex('SHA-256', `${await pepper()}|id|${d}`) : ''; }
+/** A passport or permit number on a death certificate, kept in the same way (its own hash, so it never looks like an ID number's). */
+export async function docKey(no) { const d = String(no || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); return d ? codes.digestHex('SHA-256', `${await pepper()}|doc|${d}`) : ''; }
+
+/** Of these members, the ones who left owing money: [{ bp, name, amount }] (rules.owedWhenLeft). */
+async function leftOwing(sid, society, members) {
+  const left = members.filter((m) => m.status === 'left');
+  if (!left.length) return [];
+  const calls = (await db().collection(`societies/${sid}/calls`).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data());
+  return left.map((m) => ({ bp: m.bp, name: `${m.name} ${m.surname}`, amount: rules.owedWhenLeft(m, calls, society) })).filter((x) => x.amount);
+}
 
 /**
  * Create a member with the next free BP number (never reusing or overwriting one). Joins the main list,
@@ -45,9 +67,13 @@ async function createMember(sid, society, { name, surname, cell }, { actor, acti
   const n = String(name || '').replace(/\s+/g, ' ').trim().slice(0, 60), s = String(surname || '').replace(/\s+/g, ' ').trim().slice(0, 40), c = codes.normCell(cell);
   if (n.length < 2 || s.length < 2) fail('Please enter the name and surname.');
   if (!c) fail('Please enter a 10-digit cellphone number.');
-  const dupe = (await db().collection(`societies/${sid}/members`).where('cell', '==', c).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data())
-    .find((m) => m.status !== 'left' && rules.similarName(m.surname, s));
+  const same = (await db().collection(`societies/${sid}/members`).where('cell', '==', c).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data())
+    .filter((m) => rules.similarName(m.surname, s));
+  const dupe = same.find((m) => m.status !== 'left');
   if (dupe) { const e = new HttpsError('already-exists', 'A member with this cellphone and surname already exists.'); e.bp = dupe.bp; throw e; }
+  // Left owing money: they come back on the old BP number and pay it (the owner, 23 December 2026).
+  const [gone] = await leftOwing(sid, society, same);
+  if (gone) { const e = new HttpsError('already-exists', `${gone.bp} (${gone.name}) left owing R${gone.amount}, so nobody was added. The same person comes back on ${gone.bp}: open it, More, Bring back. A different person needs their own cellphone number.`); e.bp = gone.bp; e.left = true; throw e; }
   const code = withCode ? newCode() : null;
   const P = withCode ? await pepper() : null;
   const rRef = db().doc(`societies/${sid}/stats/roster`);
@@ -112,7 +138,8 @@ export const joinSociety = onCall(async (req) => {
       extra: { invite: { group: 'D', sentAt: new Date(), by: 'Shown on the join page' }, joinedOnline: true } });
     return { bp: m.bp, status: m.status, code: m.code, ...(m.status === 'waiting' ? { place: m.place } : {}) };
   } catch (e) {
-    if (e.bp) return { bp: e.bp, already: true };
+    // left: this person left owing money. The page asks them to WhatsApp an admin; the amount is never sent here (nobody signed in).
+    if (e.bp) return { bp: e.bp, already: true, ...(e.left ? { left: true } : {}) };
     throw e;
   }
 });
@@ -143,11 +170,10 @@ export async function signInLink(sid, society, m, admin, kind = 'link') {
 }
 /** The WhatsApp message with a sign-in link. Never a secret code: the member chooses it. */
 export function linkMessage(society, m, url, kind = 'link') {
-  const first = String(m.name || '').split(' ')[0];
   const how = `Open it, type the last 4 digits of your cellphone number and choose your own secret code (6 digits that only you know). The link works once, for ${LINK_HOURS} hours. Please do not share it, and never tell anyone your code, not even an admin.`;
   return kind === 'invite'
-    ? `Sawubona ${first}. Welcome to ${society.name || 'the society'}. Your BP number is ${m.bp}. To sign in the first time, use this link: ${url} ${how}`
-    : `Sawubona ${first}. Here is your sign-in link for ${society.name || 'our group'}: ${url} ${how}`;
+    ? `${rules.hello(m)}. Welcome to ${society.name || 'the society'}. Your BP number is ${m.bp}. To sign in the first time, use this link: ${url} ${how}`
+    : `${rules.hello(m)}. Here is your sign-in link for ${society.name || 'our group'}: ${url} ${how}`;
 }
 
 export const adminMember = onCall(async (req) => {
@@ -155,6 +181,7 @@ export const adminMember = onCall(async (req) => {
   const { admin, society } = await asAdmin(req, sid, { full: true });
   const B = codes.normBp(bp);
   if (op === 'details') {
+    notOwnBp(admin, B, 'its name or cellphone number', 'change');
     const d = data || {};
     const n = String(d.name || '').trim().slice(0, 60), s = String(d.surname || '').trim().slice(0, 40), c = codes.normCell(d.cell);
     if (n.length < 2 || s.length < 2 || !c) fail('Please check the name, surname and cellphone number.');
@@ -165,14 +192,18 @@ export const adminMember = onCall(async (req) => {
     const m0 = (await db().doc(`societies/${sid}/members/${B}`).get()).data() || {};
     const cellAsk = c !== codes.normCell(m0.cell) ? await askCellChange(sid, admin, m0, { who: 'main', to: c }) : null;
     const locked = nameLocked({ deceasedAt: m0.mainDeceasedAt, requestNo: m0.mainRequestNo, nameRejectedNo: m0.mainNameRejectedNo, rejectedNo: m0.mainRejectedNo });
-    if (locked && (n !== m0.name || s !== m0.surname)) {
-      const r = await protectedFix(sid, B, admin, { personId: 'main', from: `${m0.name} ${m0.surname}`, name: n, surname: s, why: locked });
+    // A name that keeps no first name (of the name now, or of the first one) is another person: two full admins too, so one admin
+    // can never put someone else in the main member's place.
+    const swap = waiting.sameEntry({ name: `${m0.name} ${m0.surname}`, previousName: m0.previousName, originalName: m0.mainOriginalName }, `${n} ${s}`) ? '' : 'gets a different first name';
+    if ((locked || swap) && (n !== m0.name || s !== m0.surname)) {
+      const r = await protectedFix(sid, B, admin, { personId: 'main', from: `${m0.name} ${m0.surname}`, name: n, surname: s, why: locked || swap });
       return cellAsk ? { ...r, second: true, note: `${r.note || ''} ${cellAsk.note}`.trim(), cellChange: cellAsk.no } : r;
     }
     if (n !== m0.name || s !== m0.surname) {
       await withMember(sid, B, async (m, tx) => {
         log(sid, admin, 'Edited member', `${B}: ${m.name} ${m.surname} -> ${n} ${s}`, tx);
-        Object.assign(m, { name: n, surname: s });
+        // Kept, so a support request shows a name changed shortly before the death (rules.mainAsPerson).
+        Object.assign(m, mainRenamed(m), { name: n, surname: s, mainFixedAt: new Date(), mainFixedBy: admin.name });
       });
     }
     return cellAsk ? { ok: true, second: true, note: cellAsk.note, cellChange: cellAsk.no } : { ok: true };
@@ -183,12 +214,13 @@ export const adminMember = onCall(async (req) => {
     const d = String((data || {}).idNumber || '').replace(/\D/g, '');
     if (d && !rules.saIdOk(d)) fail('That is not a valid 13-digit ID number. Please check it.');
     const key = d ? await idKey(d) : '';
-    const same = key ? (await db().collection(`societies/${sid}/members`).where('idHash', '==', key).limit(5).get()).docs.map((x) => x.data()).filter((x) => x.bp !== B && x.status !== 'left') : [];
+    const all = key ? (await db().collection(`societies/${sid}/members`).where('idHash', '==', key).limit(5).get()).docs.map((x) => x.data()).filter((x) => x.bp !== B) : [];
+    const same = all.filter((x) => x.status !== 'left'), gone = await leftOwing(sid, society, all);
     await withMember(sid, B, async (m, tx) => {
       if (key) Object.assign(m, { idHash: key, idLast4: d.slice(-4), idBy: admin.name }); else { delete m.idHash; delete m.idLast4; delete m.idBy; }
-      log(sid, admin, key ? 'Saved ID number' : 'Removed ID number', `${B}${key ? ` (…${d.slice(-4)})` : ''}${same.length ? `; same ID as ${same.map((x) => x.bp).join(', ')}` : ''}`, tx);
+      log(sid, admin, key ? 'Saved ID number' : 'Removed ID number', `${B}${key ? ` (…${d.slice(-4)})` : ''}${same.length ? `; same ID as ${same.map((x) => x.bp).join(', ')}` : ''}${gone.map((x) => `; same ID as ${x.bp}, who left owing R${x.amount}`).join('')}`, tx);
     });
-    return { ok: true, same: same.map((x) => x.bp) };
+    return { ok: true, same: same.map((x) => x.bp), ...(gone.length ? { leftOwing: gone.map((x) => ({ bp: x.bp, amount: x.amount })) } : {}) };
   }
   if (op === 'left') {
     // 2.34.0 (the owner's trim of 19 Dec 2026): one full admin marks a member as left, with the reason (the page asks twice), as
@@ -203,6 +235,7 @@ export const adminMember = onCall(async (req) => {
     // A member who left comes back with the same BP number, family list and history (decided 4 Dec). Every contribution
     // they missed is put on their account to pay, and support stays on hold until the newest one is paid.
     const reason = String((data || {}).reason || '').replace(/\s+/g, ' ').trim();
+    notOwnBp(admin, B, 'it back', 'bring');
     if (reason.length < 3) fail('Say why they are coming back, for example "Explained why she could not be reached; pays what she missed".');
     const calls = (await db().collection(`societies/${sid}/calls`).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data());
     const now = new Date();
@@ -215,15 +248,17 @@ export const adminMember = onCall(async (req) => {
       const levy = Number(society.levy || 0);
       missed.forEach((c) => { m.arrears = { ...(m.arrears || {}), [c.id]: { amount: Number(c.amount || levy), person: c.person || '', openedAt: c.openedAt || null, due: c.due || null, closedAt: c.closedAt || null, whileAway: true } }; });
       const owing = Object.keys(m.arrears || {}).filter((id) => !(m.calls || {})[id]);
-      m.pastLeaving = (m.pastLeaving || []).concat([{ leftAt: m.leftAt || null, reason: m.leftReason || '', backAt: now, backBy: admin.name, backReason: reason.slice(0, 200) }]).slice(-10);
+      m.pastLeaving = (m.pastLeaving || []).concat([{ leftAt: m.leftAt || null, reason: m.leftReason || '', backAt: now, backBy: admin.name, backReason: reason.slice(0, 200), familyWaits: true }]).slice(-10);
       delete m.leftAt; delete m.leftReason;
       m.status = 'active';
       m.rejoinedAt = now;
+      m.family = waiting.markBack(m.family, now); // the whole family waits 30 days again (the owner, 23 December 2026)
       // The hold names the newest contribution owed: money pays the oldest first, so it ends when everything is paid.
       const newest = missed.length ? missed[missed.length - 1].id : owing[owing.length - 1];
       if (newest && !m.onHold) m.onHold = { since: now, callId: newest };
       log(sid, admin, 'Brought back after leaving', `${B}: ${reason.slice(0, 160)}${missed.length ? `; owes ${missed.map((c) => c.id).join(', ')}` : ''}`, tx);
-      return { ok: true, owes: missed.map((c) => ({ id: c.id, amount: Number(c.amount || levy) })) };
+      const from = waiting.waitOn(society) ? waiting.addDays(waiting.today(now.getTime()), waiting.WAIT_DAYS) : '';
+      return { ok: true, ...(from ? { from } : {}), owes: missed.map((c) => ({ id: c.id, amount: Number(c.amount || levy) })) };
     });
   }
   if (op === 'code' || op === 'link') {

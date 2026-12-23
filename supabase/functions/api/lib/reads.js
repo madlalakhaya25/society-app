@@ -170,7 +170,7 @@ function hideForMember(p, data) {
     // so their "Supported from" date is the date the server uses.
     const plain = (x) => {
       if (!x || typeof x !== 'object') return x;
-      const { askedProof, askedWas, askedVerified, ...y } = x;
+      const { askedProof, askedWas, askedVerified, correctedBy, correctedWas, offList, ...y } = x; // nor who corrected or put back
       if (askedVerified) y.askedVerified = true;
       if (!y.movedFrom) return y;
       const { bp, id, ...was } = y.movedFrom;
@@ -181,7 +181,12 @@ function hideForMember(p, data) {
     // 2.26.0: extra time on a contribution: the member sees until when, not the reason or which admins gave it.
     const extra = data.extra && typeof data.extra === 'object' ? { extra: Object.fromEntries(Object.entries(data.extra).map(([id, x]) => [id, { until: x && x.until, days: x && x.days }])) } : {};
     // 2.29.0: which admin sent a sign-in link or changed the cellphone number (resets) is for the admins only.
-    const { resets, ...own } = data;
+    // Leaving and coming back: the member sees the days only (the page needs them), not the reasons or which admin.
+    const { resets, leftReason, ...own } = data;
+    if (Array.isArray(own.pastLeaving)) own.pastLeaving = own.pastLeaving.map((x) => ({ leftAt: (x && x.leftAt) || null, backAt: (x && x.backAt) || null }));
+    // A main member who died before the next of kin took over (kin.js): the new main member never gets the late member's number, ID
+    // ending or who did it here, only what their own dates need (waiting.js everListed).
+    if (Array.isArray(own.pastMain)) own.pastMain = own.pastMain.map((x) => ({ kin: { addedAt: (x && x.kin && x.kin.addedAt) || null, ...(x && x.kin && x.kin.firstList ? { firstList: true } : {}) } }));
     if (Array.isArray(own.creditLog)) own.creditLog = own.creditLog.map(memberCreditLine);
     // 2.55.8: early help: only what is kept now and what went back lately, never who marked it or why (earlyrules.memberEarly).
     if (own.early) own.early = memberEarly(own.early);
