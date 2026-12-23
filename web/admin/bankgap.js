@@ -67,8 +67,8 @@ async function upload(file) {
 function rowHtml(gid, x, i) {
   const who = [x.bp, ...(x.refs || [])].filter(Boolean).map(esc).join(' · ');
   const btns = [];
-  if (['unrecorded', 'unknown'].includes(gid) && x.keys.length === 1 && x.line) btns.push(`<button class="mini" type="button" data-bgrec="${gid}:${i}">${gid === 'unknown' ? 'Who paid? Record' : `Record for ${esc(x.bp)}`}</button>`);
-  if (gid === 'unknown' && x.keys.length === 1) btns.push(`<button class="mini alt" type="button" data-bgnote="${gid}:${i}">Not a member payment…</button>`);
+  if (['unrecorded', 'unknown'].includes(gid) && x.keys.length === 1 && x.line) btns.push(`<button class="mini" type="button" data-bgrec="${gid}:${i}">${gid === 'unknown' ? 'Record' : `Record for ${esc(x.bp)}`}</button>`);
+  if (gid === 'unknown' && x.keys.length === 1) btns.push(`<button class="mini alt" type="button" data-bgnote="${gid}:${i}">Add a note</button>`);
   if ((gid === 'app' || gid === 'differs') && x.keys.length === 1 && ['app', 'admin', 'robot'].includes(x.how)) btns.push(`<button class="mini alt" type="button" data-bgback="${esc(x.keys[0])}">Put back</button>`);
   if (['notSeen', 'undone', 'differs', 'dateFar'].includes(gid) && x.bp) btns.push(`<button class="mini alt" type="button" data-bp="${esc(x.bp)}">Open ${esc(x.bp)}</button>`);
   return `<div class="bgrow" data-bgrow="${gid}:${i}"><p><b>${x.amount < 0 ? '−' : ''}${rc(x.amount)}</b> · ${esc(day(x.d))}${who ? ` · ${who}` : ''}${x.desc ? `<br><span class="muted">${esc(x.desc)}</span>` : ''}<br><span class="muted">${esc(x.why)}</span></p>${btns.length ? `<div class="mcact">${btns.join('')}</div>` : ''}</div>`;
@@ -100,7 +100,7 @@ function groupHtml(r, x) {
   const ties = x.id === 'certain' || x.id === 'likely' ? r.gap.ties.filter((t) => t.tier === x.id).length : 0;
   const shown = (x.id === 'certain' ? x.rows.filter((row) => row.keys.length) : x.rows).slice(0, 20);
   const chip = ties ? `${ties} ${ties === 1 ? 'tie' : 'ties'}` : `${x.count} · ${x.net < 0 ? '−' : ''}${rc(x.net)}`;
-  return `<details class="card fold bggrp" data-bggrp="${x.id}"${open ? ' open' : ''}><summary><h2>${esc(x.title)} <span class="chip ${x.fix ? 'warn' : 'ok'}">${chip}</span></h2></summary>
+  return `<details class="card fold bggrp" data-bggrp="${x.id}"${open ? ' open' : ''}><summary><h2>${esc(x.title)} <small class="chip ${x.fix ? 'warn' : 'ok'}">${chip}</small></h2></summary>
     <p>${esc(x.todo)}</p>${x.id === 'likely' ? likelyHtml(r) : ''}${btn}
     ${x.id === 'likely' ? '' : shown.map((row, i) => rowHtml(x.id, row, i)).join('')}
     ${x.id !== 'likely' && x.id !== 'certain' && x.rows.length > shown.length ? `<button class="btn alt" type="button" data-bgall="${x.id}">Show all ${x.rows.length + (x.more || 0)}</button>` : ''}</details>`;

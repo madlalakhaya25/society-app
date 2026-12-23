@@ -614,3 +614,5 @@ details.case[open] .chead{-webkit-line-clamp:unset}
 .bgties{margin:8px 0}.bgtie{display:flex;gap:12px;align-items:flex-start;padding:8px 0;border-top:1px solid var(--line);font-weight:400;word-break:break-word;min-height:44px}
 .bgtie input{width:28px;height:28px;min-height:0;flex:none;margin:2px 0 0}
 .bggrp>.btn{margin:8px 0}
+/* The group's count and amount on its own line under the title, so a long title stays two lines on a 320px phone. */
+details.bggrp>summary h2 small.chip{display:flex;width:max-content;margin:4px 0 0}
