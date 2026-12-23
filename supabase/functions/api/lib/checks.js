@@ -165,10 +165,13 @@ export function addedShortlyBefore(addedAt, dod) {
 export function renamedShortlyBefore(person, dod) {
   const at = toMs((person || {}).fixedAt), died = Date.parse(String(dod) + 'T12:00:00+02:00');
   if (!at || isNaN(died)) return '';
+  const what = person.id === 'main' ? "The main member's name was changed" : 'Name changed on the family list';
+  const first = person.originalName && person.originalName !== person.previousName ? `, first listed as ${person.originalName}` : '';
+  const was = person.previousName ? ` (was ${person.previousName}${first})` : '';
   // 2.17.0: a name changed after the death is always shown (the certificate must match the name as it was on the list).
-  if (at > died + DAY) { const after = Math.floor((at - died) / DAY); return `Name changed on the family list ${after} day${after === 1 ? '' : 's'} after the death${person.previousName ? ` (was ${person.previousName})` : ''}`; }
+  if (at > died + DAY) { const after = Math.floor((at - died) / DAY); return `${what} ${after} day${after === 1 ? '' : 's'} after the death${was}`; }
   const days = Math.floor((died - at) / DAY);
-  return days < RECENT_DAYS ? `Name changed on the family list ${days} day${days === 1 ? '' : 's'} before the death${person.previousName ? ` (was ${person.previousName})` : ''}` : '';
+  return days < RECENT_DAYS ? `${what} ${days} day${days === 1 ? '' : 's'} before the death${was}` : '';
 }
 
 /** The words of a name, for comparing (lower case, sorted). 2.19.0: the same key as one family list uses (names.js personKey). */

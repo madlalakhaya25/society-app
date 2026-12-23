@@ -57,11 +57,11 @@ async function asRobot(sid, { robot, popia }) {
 /**
  * 2.29.0: an admin who is also a member is linked to their own BP number (admin.bp, set by the owner on More > Admins). They never
  * confirm or approve anything for it: their own payments, support requests, payouts, credit, family changes, cellphone changes or
- * extra time. Refuses with a plain message; does nothing when the BP number is someone else's.
+ * extra time. act: what else they never do for it, for example 'change' its names. Refuses with a plain message; does nothing when the BP number is someone else's.
  */
-export function notOwnBp(admin, bp, what = 'this') {
+export function notOwnBp(admin, bp, what = 'this', act = 'confirm or approve') {
   const mine = String((admin && admin.bp) || '').toUpperCase(), it = String(bp || '').toUpperCase();
-  if (mine && it && mine === it) fail(`${it} is your own membership, so you cannot confirm or approve ${what}. A different admin must do it.`);
+  if (mine && it && mine === it) fail(`${it} is your own membership, so you cannot ${act} ${what}. A different admin must do it.`);
 }
 
 /** Write an entry to the activity log (inside a transaction when one is given). */

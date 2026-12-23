@@ -236,6 +236,8 @@ export const adminFamily = onCall(async (req) => {
     await log(sid, admin, 'Keyed in family change', `${B} add ${(person || {}).name || ''}`);
     return { ok: true, approvalId: id, note: 'Sent for approval by a different admin.' };
   }
+  // An admin's own family list: they may ask to add people (a different admin approves), nothing else.
+  notOwnBp(admin, B, 'its family list', 'change');
   if (op === 'fix') {
     const name = String((person || {}).name || '').replace(/\s+/g, ' ').trim().slice(0, 80);
     if (name.length < 3) fail('Please enter the full name.');
@@ -245,16 +247,16 @@ export const adminFamily = onCall(async (req) => {
     if (p0 && nameLocked(p0)) return protectedFix(sid, B, admin, { personId, from: p0.name, name, relationship: p0.relationship, role: p0.role, why: nameLocked(p0) });
     // 2.21.0: with the waiting period on, a change that keeps none of the first names is a different person, not a spelling fix:
     // it goes for approval as a new person, with a new date (so the 30 days start again) and in the limit of 2.
-    if (p0 && waiting.waitOn(society) && !waiting.samePerson(p0.name, name)) return askReplace(sid, B, admin, society, p0, name, (person || {}).relationship, reason);
+    if (p0 && waiting.waitOn(society) && !waiting.sameEntry(p0, name)) return askReplace(sid, B, admin, society, p0, name, (person || {}).relationship, reason);
     await withMember(sid, B, async (m, tx) => {
       const p = (m.family || []).find((x) => x.id === personId); if (!p) fail('Person not found.');
       if (nameLocked(p)) fail('This name can now only be changed by two full admins. Open To do again.');
-      if (waiting.waitOn(society) && !waiting.samePerson(p.name, name)) fail('The name was changed meanwhile, and this is now a different person. Open the member again.');
+      if (waiting.waitOn(society) && !waiting.sameEntry(p, name)) fail('The name was changed meanwhile, and this is now a different person. Open the member again.');
       const twice = sameOnList(name, m.family, [], p.id);
       if (twice) fail(`${adminTwiceText(name, B, twice)} The name was not changed.`);
       log(sid, admin, 'Fixed spelling', `${B}: ${p.name} -> ${name}`, tx);
       // Kept on the person: a name changed shortly before a death gets a ✗ on the support request (checks.renamedShortlyBefore).
-      if (name !== p.name) Object.assign(p, { previousName: p.name, fixedAt: new Date(), fixedBy: admin.name });
+      if (name !== p.name) Object.assign(p, { originalName: waiting.firstListed(p), previousName: p.name, fixedAt: new Date(), fixedBy: admin.name });
       p.name = name;
       if ((person || {}).relationship) p.relationship = String(person.relationship).slice(0, 40);
     });
@@ -335,7 +337,8 @@ const waitingOf = async (sid, bp) => (await db().collection(`societies/${sid}/ap
  * reason and two full admins). Nothing changes until it is approved. The person it replaces is kept under "Removed from the list".
  */
 async function askReplace(sid, bp, admin, society, p, name, relationship, reason) {
-  if (admin.role !== 'full') throw new HttpsError('permission-denied', `${name} is a different person, not a spelling fix of ${p.name}. Only a full admin can put a new person in someone's place; a different admin approves it.`);
+  const orig = waiting.firstListed(p), was = orig === p.name ? p.name : `${p.name} (first on the list as ${orig})`;
+  if (admin.role !== 'full') throw new HttpsError('permission-denied', `${name} is a different person, not a spelling fix of ${was}. Only a full admin can put a new person in someone's place; a different admin approves it.`);
   const m = (await db().doc(`societies/${sid}/members/${bp}`).get()).data();
   if (!m || m.status === 'left') fail('Member not found.');
   const all = await waitingOf(sid, bp);
@@ -350,7 +353,7 @@ async function askReplace(sid, bp, admin, society, p, name, relationship, reason
     person: { name, relationship: rel, role: p.role === 'next-of-kin' ? 'next-of-kin' : 'dependent' }, ...(why ? { reason: why } : {}), ...(mark ? { overLimit: mark } : {}),
     keyedBy: `Admin: ${admin.name}`, keyedByEmail: admin.email, status: 'waiting', submittedAt: FieldValue.serverTimestamp() });
   await log(sid, admin, 'Asked to put a new person in place of another', `${bp}: ${p.name} -> ${name} (not a spelling fix: a new person with a new date). A different admin must approve it.${why ? ' Why: ' + why : ''}`);
-  return { ok: true, approvalId: ref.id, second: true, note: `${name} is a different person, not a spelling fix of ${p.name}. Sent for approval as a new person: a different admin approves it, and the ${waiting.WAIT_DAYS}-day waiting period starts from that day.` };
+  return { ok: true, approvalId: ref.id, second: true, note: `${name} is a different person, not a spelling fix of ${was}. Sent for approval as a new person: a different admin approves it, and the ${waiting.WAIT_DAYS}-day waiting period starts from that day.` };
 }
 
 /**
@@ -432,6 +435,11 @@ export async function protectedFix(sid, bp, admin, fix) {
   return { ok: true, approvalId: ref.id, second: true, note: `The person ${fix.why}, so a different full admin must approve this name change (To do, Family changes).` };
 }
 
+/** What is kept when the main member's name changes: the name before, and the first one (waiting.firstListed). */
+export function mainRenamed(m) {
+  const name = `${m.name} ${m.surname}`;
+  return { previousName: name, mainOriginalName: waiting.firstListed({ name, previousName: m.previousName, originalName: m.mainOriginalName }) };
+}
 /** Approve or reject a family change. Whoever keyed it in cannot approve it. */
 export const adminDecideApproval = onCall(async (req) => {
   const { sid, id, ids, approve } = req.data || {};
@@ -529,14 +537,14 @@ async function decideApproval(sid, admin, id, approve, why = '') {
       const stamp = { fixedAt: new Date(), fixedBy: `${String(a.keyedBy || '').replace(/^Admin: /, '')} and ${admin.name}` };
       if (a.personId === 'main') {
         if (`${m.name} ${m.surname}` !== a.from) fail(`The name was changed meanwhile (it is now ${m.name} ${m.surname}). Ask again.`);
-        Object.assign(m, { previousName: a.from, name: a.person.first, surname: a.person.surname, mainFixedAt: stamp.fixedAt, mainFixedBy: stamp.fixedBy });
+        Object.assign(m, mainRenamed(m), { name: a.person.first, surname: a.person.surname, mainFixedAt: stamp.fixedAt, mainFixedBy: stamp.fixedBy });
       } else {
         const p = (m.family || []).find((x) => x.id === a.personId);
         if (!p) fail('That person is no longer on the list.');
         if (p.name !== a.from) fail(`The name was changed meanwhile (it is now ${p.name}). Ask again.`);
         const twice = sameOnList(a.person.name, m.family, [], p.id);
         if (twice) fail(`${adminTwiceText(a.person.name, bp, twice)} Nothing was approved.`);
-        Object.assign(p, { previousName: p.name, name: a.person.name, ...stamp });
+        Object.assign(p, { originalName: waiting.firstListed(p), previousName: p.name, name: a.person.name, ...stamp });
       }
     }
     if (approve && a.kind === 'merge') {

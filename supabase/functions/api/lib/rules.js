@@ -822,7 +822,9 @@ function feeBlock(society, member) {
 
 /** The main member, shaped like a family-list person, for reporting the main member's own death. */
 function mainAsPerson(member) {
-  return { id: 'main', name: `${member.name} ${member.surname}`.trim(), role: 'Main member', relationship: '', requestNo: member.mainRequestNo || '', addedAt: member.mainSince || member.joinedAt || null, ...(member.mainSince ? { tookOver: true } : {}) };
+  return { id: 'main', name: `${member.name} ${member.surname}`.trim(), role: 'Main member', relationship: '', requestNo: member.mainRequestNo || '', addedAt: member.mainSince || member.joinedAt || null, ...(member.mainSince ? { tookOver: true } : {}),
+    // A name changed shortly before (or after) the death gets a ✗, as on the family list (checks.renamedShortlyBefore).
+    ...(member.mainFixedAt ? { fixedAt: member.mainFixedAt, previousName: member.previousName || '', originalName: member.mainOriginalName || '' } : {}) };
 }
 
 /** A yyyy-mm-dd date that is not in the future and not before the given year. */
