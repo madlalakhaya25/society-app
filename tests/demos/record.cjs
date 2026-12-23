@@ -212,10 +212,12 @@ const MEMBER = {
     await d.say('New member? Tap My family.'); await d.tap('#tile-family'); await d.top(); await d.room(60);
     await d.see('#fam-once'); await d.say('You can save your list only once, so add everyone now. At most 14 people.', 3000);
     await d.see('#fam-rows'); await d.say('Start with your next of kin.', 1800); await d.type('#fam-0-name', 'Zanele Grace');
-    await d.say('Type all the names exactly as on the ID or birth certificate. Then choose how they are related to you.', 3000);
-    await d.pick('#fam-0-rel', 'Spouse');
+    await d.say('Type all the names exactly as on the ID or birth certificate.', 2600);
+    // 2.55.14: the surname box starts empty; "Same surname as me" fills it in one tap.
+    await d.say('Then the surname. If it is the same as yours, tap Same surname as me.', 3000); await d.tap('#fam-rows [data-sn="fam-0-surname"]');
+    await d.say('Choose how they are related to you.', 1800); await d.pick('#fam-0-rel', 'Spouse');
     await d.see('#fam-rows [data-row="1"]'); await d.say('Then add the others in the same way.', 1800);
-    await d.type('#fam-1-name', 'Lwazi'); await d.pick('#fam-1-rel', 'Son');
+    await d.type('#fam-1-name', 'Lwazi'); await d.tap('#fam-rows [data-sn="fam-1-surname"]'); await d.pick('#fam-1-rel', 'Son');
     await d.scroll('#b-fam'); await d.say('Tick that it is true, then tap Save my family list.', 2400); await d.tap('#fam-ok'); await d.tap('#b-fam');
     await d.scroll('#b-fam'); await d.say('Check how many people you are saving. Then tap again.', 2800); await d.tap('#b-fam'); await d.top();
     await d.say('Saved. Each person is supported 30 days after they are added.', 2800);
@@ -347,7 +349,7 @@ const TWICE = {
     first: ['When a contribution ends below R15,000, members can help the family finish.', 'Members voted yes. When a contribution ends below R15,000, members can help the family finish.'], run: async (d, first) => {
     await d.say(first, 4000);
     await d.say('It is a small amount, and your choice. It never puts you on hold.', 2600);
-    await d.see('#homeboost .boost'); await d.say('Home shows the family and the small amount. Tap Add it to a payment.', 2600);
+    await d.see('#homeboost .boost'); await d.say('Home shows the family and the small amount. Tap Give R20.', 2600);
     await d.tap('[data-boostpay]'); await d.room(0, 500); // room under the short Pay steps, so each can be read from its own first line
     await d.see('#pay-boostbox'); await d.say('Pay just the R20 in your bank app. Use your BP number as the reference.', 2600);
     await d.tap('#pay-next1');

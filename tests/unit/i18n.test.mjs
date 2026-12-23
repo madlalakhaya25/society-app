@@ -7,7 +7,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
 const html = read('../../web/member/index.html');
-const body = html.slice(html.indexOf('<div class="wrap">')).replace(/<script[\s\S]*?<\/script>/g, '');
+const body = html.slice(html.indexOf('<main class="wrap">')).replace(/<script[\s\S]*?<\/script>/g, '');
 const norm = (s) => s.replace(/\s+/g, ' ').trim();
 const fixed = [...new Set([...body.matchAll(/>([^<>]+)</g)].map((m) => norm(m[1])).filter((t) => /[A-Za-z]{2}/.test(t)))]
   .filter((t) => !/^Language · /.test(t)); // the language label names every language itself

@@ -98,9 +98,11 @@ test('the new Home lines are said with t() so they are translated', () => {
   assert.ok(!app.includes("t('R{amount} for the late {name} is due"), 'the old countdown sentence, with the amount a second time, is gone');
   // 2.27.2: the extra time is said with its time of day ("Thu, 24 Dec, 15:00"); 2.33.0: only one item has a date, and never a
   // "due" date for the one with extra time.
-  assert.match(app, /t\('You have until \{when\} for the late \{name\}\.', \{ when: fmtWhen\(cd\.until, locale\(\)\), name: mask\(cd\.person\) \|\| cd\.id \}\)/);
+  // 2.55.14: whenDay writes it with the day and month names in the member's language.
+  assert.match(app, /t\('You have until \{when\} for the late \{name\}\.', \{ when: whenDay\(cd\.until\), name: mask\(cd\.person\) \|\| cd\.id \}\)/);
   assert.match(app, /const dated = cd \? cd\.id : s\.owed\[0\]\.no;/);
-  assert.match(app, /const when = o\.no === dated && !extra \? dueWords\(o\.due\) : '';/);
+  // 2.55.14: a row already late says "was due …" too (memberux.js rowDated).
+  assert.match(app, /const when = o\.no === dated \? \(extra \? '' : dueWords\(o\.due\)\) : rowDated\(\{ no: o\.no, dueMs: due \}, dated, Date\.now\(\)\) \? dueWords\(o\.due\) : '';/);
 });
 
 test('2.27.2: ticking a reminder again keeps the earlier one (before), so This week counts each reminder', async () => {

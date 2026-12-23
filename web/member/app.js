@@ -5,7 +5,7 @@ import { call, member, db, doc, getDoc, collection, query, where, getDocs, VERSI
 import { SOCIETY_ID, SOCIETY_NAME, LANGUAGE_PICKER } from './config.js';
 import { applyLook, setSocietyLook, chooseLook, hasOwnLook, lookPicker, icon, bigWriting, fieldError, watchUpdate } from './ui.js';
 import { fmtDay, fmtWhen, rand } from './fmt.js';
-import { LANGS, startLang, setLang, watch, getLang, locale, toEnglish, t } from './i18n.js';
+import { LANGS, startLang, setLang, watch, getLang, toEnglish, t } from './i18n.js';
 import { planFor, defaultItems, quickSteps, stillOwed, helpCounts } from './money.js';
 import { listNameParts, nameCase } from './names.js';
 import { waitOn, waitFor, waitStop, mainEntry, firstListOf, listsLocked, WAIT_DAYS } from './waiting.js';
@@ -14,10 +14,42 @@ import { holdState } from './holdtext.js';
 import { dueFor, countdown, onTimeStreak, daysLeft } from './streak.js';
 import { boostChoice, helpOnly } from './boostpick.js';
 import { payReasonText } from './payreasons.js';
-// An amount for a sentence that already says "R{amount}": "1 500" (the same format as everywhere, rand in fmt.js).
+import { proofProblem, readAmount, askBig, payBigLine, helpButton, bigSplit, dateWords, rowDated, callPerson, firstEmpty, askOwnPhone, repStepOf } from './memberux.js';
+// An amount for a sentence that already says "R{amount}": "1,500" (the same format as everywhere, rand in fmt.js).
 const num = (n) => rand(n).replace('R', '');
 
 const $ = (id) => document.getElementById(id);
+
+/*
+ * Language (2.55.14: started first, and Home waits for it). The sentences the page builds were sometimes made before the language
+ * file had arrived, so parts of Home stayed in English ("You owe", "· due …") and could not be translated afterwards.
+ */
+const LANG_READY = (async () => {
+  const sel = $('lang'), mine = $('me-lang'); if (!sel) return;
+  sel.innerHTML = mine.innerHTML = LANGS.map(([c, n]) => `<option value="${c}">${n}</option>`).join('');
+  // With the picker off, members always see English; ?lang=zu (kept for this visit only) previews a language for reviewers.
+  const preview = (() => { try { const q = new URLSearchParams(location.search).get('lang'); if (q) sessionStorage.setItem('bp-lang-preview', q); return sessionStorage.getItem('bp-lang-preview') || ''; } catch { return ''; } })();
+  const l = LANGUAGE_PICKER ? startLang() : (LANGS.some(([c]) => c === preview) ? preview : 'en');
+  $('langrow').classList.toggle('hide', !LANGUAGE_PICKER || !!member.token); // signed in, it is under My details
+  $('me-langbox').classList.toggle('hide', !LANGUAGE_PICKER);
+  sel.value = mine.value = l;
+  // A language chosen later: Home is drawn again, so its sentences are made in the new language too.
+  const pick = (code) => setLang(code).then(() => { if (ME) renderAcct(); });
+  sel.onchange = () => { mine.value = sel.value; pick(sel.value); };
+  mine.onchange = () => { sel.value = mine.value; pick(mine.value); };
+  watch();
+  if (l !== 'en') await setLang(l, { remember: false });
+})().catch(() => {});
+/**
+ * The short day and month names in the member's language (2.55.14, memberux.js dateWords): from the language files, because many
+ * phones do not know isiZulu, isiXhosa, Sesotho or Setswana dates and wrote them in English.
+ */
+const dateWord = (w) => ({ Sun: t('Sun'), Mon: t('Mon'), Tue: t('Tue'), Wed: t('Wed'), Thu: t('Thu'), Fri: t('Fri'), Sat: t('Sat'), Jan: t('Jan'), Feb: t('Feb'), Mar: t('Mar'),
+  Apr: t('Apr'), May: t('May'), Jun: t('Jun'), Jul: t('Jul'), Aug: t('Aug'), Sep: t('Sep'), Oct: t('Oct'), Nov: t('Nov'), Dec: t('Dec') })[w];
+const inLang = (s) => (getLang() === 'en' ? s : dateWords(s, dateWord));
+/** "Sun, 27 Dec" and "Sun, 27 Dec, 09:16" in the member's language (fmt.js writes them; the names come from the language files). */
+const shortDay = (v) => (v ? inLang(fmtDay(v, 'en-ZA')) : '');
+const whenDay = (v) => (v ? inLang(fmtWhen(v, 'en-ZA')) : '');
 /** Sentence case for a stored word such as "pending": first letter capital, dashes as spaces. */
 const sc = (s) => { const v = String(s ?? '').replace(/-/g, ' '); return v.charAt(0).toUpperCase() + v.slice(1); };
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -46,6 +78,7 @@ function show(v) {
   if (v === 'me') document.querySelectorAll('#v-me details.merow').forEach((d) => { d.open = false; }); // 2.49.0: the rows start closed
   const h = document.querySelector('#v-' + v + ' h1'); if (h) h.focus();
   window.scrollTo(0, 0);
+  if (v !== 'done') DONE_BACK = -1;
   backTop(v); histPush(v);
   if (v === 'home') renderAcct().then(outboxSend);
 }
@@ -61,18 +94,37 @@ function backTop(v) {
 }
 /* The phone's Back button: each screen is a history entry, so Back returns to the screen before it. */
 let DEPTH = 0, POPPING = false;
+/** 2.55.14: the screen of each history entry by its depth (AT[d]), so Back after "Payment received" can skip the steps just sent. */
+const AT = ['home'];
 const TRANSIENT = ['signin', 'popia']; // steps on the way to a screen: the screen replaces them, so Back does not return to a sign-in form
 function histPush(v) {
   if (POPPING || (history.state && history.state.v === v)) return;
-  if (history.state && TRANSIENT.includes(history.state.v)) { try { history.replaceState({ v, d: DEPTH }, '', location.href); } catch (e) { /* ignore */ } return; }
-  DEPTH += 1;
-  try { history.pushState({ v, d: DEPTH }, '', location.href); } catch (e) { /* ignore */ }
+  if (history.state && TRANSIENT.includes(history.state.v)) { AT[DEPTH] = v; try { history.replaceState({ v, d: DEPTH }, '', location.href); } catch (e) { /* ignore */ } return; }
+  stepPush({ v });
+}
+/** A new history entry one deeper: a screen, or a step of Pay or Report a death ({ v, ps } or { v, rs }). */
+function stepPush(state) {
+  DEPTH += 1; AT[DEPTH] = state.v; AT.length = DEPTH + 1;
+  try { history.pushState({ ...state, d: DEPTH }, '', location.href); } catch (e) { /* ignore */ }
 }
 try { history.replaceState({ v: 'home', d: 0 }, '', location.href); } catch (e) { /* ignore */ }
+/**
+ * 2.55.14: after "Payment received" or "Request received", Back goes to where the member was before Pay or Report a death (Home),
+ * not to the steps that were just sent (it went to Pay step 1). DONE_BACK: that entry's depth (-1: none known); SKIP_TO: on the way.
+ */
+let DONE_BACK = -1, SKIP_TO = -1;
+function doneBack() {
+  for (let d = DEPTH; d >= 0; d -= 1) { if (!AT[d]) return -1; if (!['pay', 'report', 'done'].includes(AT[d])) return d; }
+  return -1;
+}
 window.addEventListener('popstate', (e) => {
-  const st = e.state || { v: 'home', d: 0 }; DEPTH = st.d || 0;
+  const st = e.state || { v: 'home', d: 0 }; DEPTH = st.d || 0; AT[DEPTH] = st.v || 'home';
+  if (SKIP_TO >= 0) { const to = SKIP_TO; if (DEPTH > to) { history.go(to - DEPTH); return; } SKIP_TO = -1; }
+  else if (!$('v-done').classList.contains('hide') && DONE_BACK >= 0 && DEPTH > DONE_BACK) { SKIP_TO = DONE_BACK; DONE_BACK = -1; history.go(SKIP_TO - DEPTH); return; }
   // 2.35.0: Back between the steps of Pay, while Pay is on screen: the step before, with what was typed kept.
   if (st.v === 'pay' && !$('v-pay').classList.contains('hide')) { payGo(st.ps || 1, false); return; }
+  // 2.55.14: Report a death, the same: the step before, with what was typed kept; then Your requests, or Home.
+  if (st.v === 'report' && !$('v-report').classList.contains('hide')) { repBack(repStepOf(st)); return; }
   POPPING = true;
   let r = null;
   try { if (MEMBER_ONLY.includes(st.v)) r = needMember(st.v); else show(st.v || 'home'); } catch (x) { r = null; }
@@ -100,8 +152,23 @@ for (const pre of ['pay', 'rep', 'bank', 'bud']) for (const id of [pre + '-cam',
   };
 }
 function clearPick(pre) { delete PICK[pre]; $(pre + '-prev').classList.add('hide'); }
-/** Show a chosen (or shared) file as the proof for this form. */
+/** Where each form says what is wrong with its file. */
+const PICK_ERR = { pay: 'e-pay', rep: 'e-rep2', bank: 'e-report', bud: 'e-bud' };
+/**
+ * 2.55.14: what is wrong with a file, said as soon as it is chosen (memberux.js proofProblem), in the server's own words; before,
+ * only at Send, after a large PDF had been sent in full. '' when it can be used.
+ */
+function pickTrouble(pre, f) {
+  const why = proofProblem(f, pre);
+  return why === 'type' ? t('Please use a photo or a PDF file.')
+    : why !== 'size' ? '' : pre === 'pay' || pre === 'bud' ? t('The file is too large (3 MB at most). Please send a photo of the slip instead.')
+      : pre === 'bank' || pre === 'rql' ? t('The bank letter is too large. Please take a new photo of it, or use a smaller PDF.') : t('The file is too large. Please take a new photo of the certificate.');
+}
+/** Show a chosen (or shared) file as the proof for this form; a file that cannot be used is refused at once, and a good one clears the message. */
 function usePick(pre, f) {
+  const box0 = $(PICK_ERR[pre]), bad = pickTrouble(pre, f);
+  if (bad) { clearPick(pre); fail(PICK_ERR[pre], new Error(bad)); if (pre === 'bud') box0.classList.remove('hide'); return; }
+  if (box0) { box0.textContent = ''; if (pre === 'bud') box0.classList.add('hide'); }
   PICK[pre] = f;
   if (pre === 'bank') $('bank-fold').open = true; // the optional letter's fold (2.33.0) stays open to show it was added
   const box = $(pre + '-prev'), img = box.querySelector('img');
@@ -152,6 +219,8 @@ function readFile(pre) {
 let ACCT = null; // { calls, payments } for the signed-in member
 /** A member who joined after a contribution was due does not owe it (the same rule the server uses). */
 const msOf = (v) => (v && v.toMillis ? v.toMillis() : v && v.$date ? Date.parse(v.$date) || 0 : v ? Date.parse(v) || 0 : 0);
+/** When an owed item is due, in ms: owedNow keeps the member's own time as a number (dueFor), or the stored date. */
+const dueMsOf = (v) => (typeof v === 'number' ? v : msOf(v));
 // The due time a contribution had when it opened decides who owes it (firstDue when it was given more time later, 2.16.0).
 const joinedInTime = (c) => { const due = msOf(c.firstDue || c.due), j = msOf(ME && ME.joinedAt); return !due || !j || j < due; };
 // 2.26.0: the closed contributions, read once per visit (they do not change), for "paid on time in a row" (streak.js).
@@ -194,6 +263,9 @@ $('signout').onclick = () => {
 function dropSignIn() {
   member.signOut(); ME = null; ACCT = null; MYREQ = null; NEXT = 'home';
   $('otherbp').classList.add('hide');
+  // 2.55.14: nothing of this member stays in the page for the next person: the question about the phone, and a death report or a
+  // payment proof that was being filled in (Report a death now keeps what was typed while the member moves between screens).
+  ownPhoneAsk(null); repForget(); clearPick('pay');
 }
 /**
  * Load the signed-in member (2.22.5): 'none' (not signed in), 'ok', 'out' or 'retry' (saved.js meTrouble). 'out': the record is
@@ -223,6 +295,15 @@ function acctRetry(box) {
   $('acct-retry').onclick = () => renderAcct().then(outboxSend);
   box.classList.remove('hide');
 }
+/**
+ * The button at the top right that opens My details (with Sign out). 2.55.14: a person drawing and the BP number, and read out as
+ * "My details, BP-0104", so members know it is theirs (before, "BP-0104" alone, and few found Sign out).
+ */
+function mePill(bp) {
+  const b = $('mebtn');
+  b.innerHTML = icon('user') + `<span>${esc(bp || t('My details'))}</span>`;
+  b.setAttribute('aria-label', bp ? t('My details, {bp}', { bp }) : t('My details'));
+}
 /** Home's title: "Sawubona, Nomsa" for a signed-in member (2.11.0: the greeting is the title), else "How can we help?". */
 function homeTitle() {
   const first = member.token && ME ? String(ME.name || '').trim().split(/\s+/)[0] : '';
@@ -231,9 +312,10 @@ function homeTitle() {
 async function renderAcct() {
   const box = $('acct'), signed = !!member.token;
   document.body.classList.toggle('in', signed); // shows the signed-in tiles (.only-in) and hides Join, Help, Find my BP number and Check a request (.only-out)
-  $('front').classList.toggle('hide', signed); if (!signed) paintFront();
-  $('mebtn').classList.toggle('hide', !signed); $('mebtn').textContent = signed && ME ? ME.bp : t('My details');
+  $('front').classList.toggle('hide', signed); if (!signed) LANG_READY.then(paintFront);
+  $('mebtn').classList.toggle('hide', !signed); mePill(signed && ME ? ME.bp : '');
   $('langrow').classList.toggle('hide', !LANGUAGE_PICKER || signed); // signed in, the language is under My details
+  await LANG_READY; // 2.55.14: the card's sentences are made in the member's language
   homeTitle();
   // 2.35.0: the Pay tile is hidden only while the big card's own Pay button is on screen. Signed out, or when the card cannot be
   // drawn, the tile is shown, so Pay can always be reached from Home. While the card loads, the tile stays as it was (no flicker).
@@ -246,8 +328,9 @@ async function renderAcct() {
   if (st !== 'ok') { payTile(true); if (st === 'retry' && !member.viewing) acctRetry(box); else box.classList.add('hide'); return; }
   try { await loadAcct(); } catch (e) { payTile(true); if (meTrouble(e) === 'retry' && !member.viewing) acctRetry(box); else box.classList.add('hide'); return; }
   homeTitle();
-  $('mebtn').textContent = ME.bp;
+  mePill(ME.bp);
   const s = homeState();
+  HOME_OWES = s.owed.length > 0; // Help to finish's button says "Give R20" only when nothing is owed (paintBoost)
   box.innerHTML = homeCard(s) + '<div id="holdpick"></div><div id="homehold"></div><div id="homeboost"></div><div id="homeearly"></div>' + checklist(s);
   paintHomeHold();
   paintBoost();
@@ -309,8 +392,7 @@ function homeState() {
     payments: ACCT.payments.slice().sort((a, b) => ms(b.receivedAt) - ms(a.receivedAt)),
   };
 }
-// Dates read "Tue, 8 Dec" in the member's language (fmt.js, shared with the admin site).
-const shortDay = (v) => (v ? fmtDay(v, locale()) : '');
+// Dates read "Tue, 8 Dec" in the member's language: shortDay and whenDay, at the top (2.55.14).
 /** Money paid ahead, in one line (empty when there is none). */
 function aheadLine(s) {
   if (!(s.credit > 0)) return '';
@@ -345,7 +427,7 @@ function dueWords(due) {
   if (!d) return '';
   if (d < Date.now()) return t('was due {date}', { date: shortDay(due) });
   // 2.55.6: with the time: a contribution is late from that time of the day, not from the end of it.
-  const n = daysLeft(d), date = fmtWhen(due, locale());
+  const n = daysLeft(d), date = whenDay(due);
   return n === 0 ? t('due today at {time}', { time: date.slice(-5) }) : n === 1 ? t('due {date} (1 day left)', { date }) : t('due {date} ({n} days left)', { date, n });
 }
 /** 2.26.0 (streak.js): "4 in a row paid on time." when everything is paid; '' when the last one was not on time. */
@@ -356,14 +438,17 @@ function streakLine() {
 }
 /**
  * "You owe R75" in the member's language, with the amount in its own span so it can be shown big on a line of its own (2.35.0,
- * layout A). The words around it are the translation of 'You owe R{amount}' (no new text to translate); a word joined to the amount
- * (isiZulu "u-R75") stays with it. The text reads the same: "You owe R75".
+ * layout A). The words around it are the translation of 'You owe R{amount}' (no new text to translate). 2.55.14: only "R75" is big
+ * (memberux.js bigSplit): a word joined to it stays with the small words (isiZulu "Ukweleta u-" and "R75"; it was "u-R75").
+ * The text reads the same: "You owe R75". bigAmt does the same for "Pay R100" and "Help R20" on Pay.
  */
+function bigAmt(tpl, amount) {
+  const p = bigSplit(tpl), amt = rand(amount);
+  if (!p) return esc(tpl.replace('{amount}', num(amount)));
+  return `${esc(p[0])}<span class="amt">${esc(amt)}</span>${esc(p[1])}`;
+}
 function oweBig(total) {
-  const tpl = t('You owe R{amount}'), m = tpl.match(/\S*\{amount\}\S*/);
-  if (!m) return esc(t('You owe R{amount}', { amount: num(total) }));
-  const amt = m[0].replace('{amount}', num(total));
-  return `${esc(tpl.slice(0, m.index))}<span class="amt">${esc(amt)}</span>${esc(tpl.slice(m.index + m[0].length))}`;
+  return bigAmt(t('You owe R{amount}'), total);
 }
 /**
  * The one status card at the top of Home (2.11.0). It replaces the Pay-now box, the "Contributions: N to pay" row, the number on
@@ -382,7 +467,7 @@ function homeCard(s) {
     // 2.27.2: with extra time, the time of day is said, and never an earlier "due" than the extra time an admin gave.
     const cd = countdown(ME, s.owed, ACCT.calls, msOf);
     const dated = cd ? cd.id : s.owed[0].no; // only one item carries a date: the contribution due next, else the first
-    const extra = cd && cd.kind === 'extra' ? t('You have until {when} for the late {name}.', { when: fmtWhen(cd.until, locale()), name: mask(cd.person) || cd.id }) : '';
+    const extra = cd && cd.kind === 'extra' ? t('You have until {when} for the late {name}.', { when: whenDay(cd.until), name: mask(cd.person) || cd.id }) : '';
     const one = s.owed.length === 1;
     const lines = s.owed.map((o) => {
       // 2.30.0: what was part-paid or taken from money paid ahead, once, after the line (the amount owed is the rest).
@@ -390,7 +475,9 @@ function homeCard(s) {
       if (one && extra) return `<div class="ln one"><span>${esc(extra + part)}</span></div>`;
       const name = mask(o.person) || o.no;
       const what = o.no === 'REG' ? t('Joining fee') : one ? t('For the late {name}', { name }) : t('for the late {name}', { name });
-      const when = o.no === dated && !extra ? dueWords(o.due) : '';
+      // 2.55.14: a row already late says so too ("was due Tue, 22 Dec"), not only the one due next (memberux.js rowDated).
+      const due = dueMsOf(o.due);
+      const when = o.no === dated ? (extra ? '' : dueWords(o.due)) : rowDated({ no: o.no, dueMs: due }, dated, Date.now()) ? dueWords(o.due) : '';
       const text = what + (when ? ' · ' + when : '') + part;
       // 2.35.0: one thing owed: who it is for, then the date on a line of its own (the " · " stays for screen readers and copying).
       if (one) return `<div class="ln one"><span>${esc(what)}${when ? `<span class="when"><span class="sep"> · </span>${esc(when)}</span>` : ''}${esc(part)}</span></div>`;
@@ -448,7 +535,7 @@ async function paintHomeHold() {
  * What help to finish asks of this member now (memberBoost): { asks, mine }. Asked only once the society has used it (society.boost),
  * so it costs no data otherwise. The server decides who is asked: never a member on hold, the family's own member, or one who helped.
  */
-let BOOST = { asks: [], mine: [] }, BOOST_PICK = '', BOOST_THANKS = '';
+let BOOST = { asks: [], mine: [] }, BOOST_PICK = '', BOOST_THANKS = '', HOME_OWES = false;
 async function loadBoost() {
   BOOST = { asks: [], mine: [] };
   if (!SOC || !SOC.boost || !member.token) return BOOST;
@@ -458,22 +545,27 @@ async function loadBoost() {
 /** "Mavis N." inside a sentence; lateEnd: at the end of one ("for the late Mavis N."), so the full stop is not written twice. */
 const lateName = (n) => mask(n);
 const lateEnd = (n) => mask(n).replace(/\.$/, '');
-/** Home: a gentle, optional line for each family, and what the member gave (and what came back). */
+/**
+ * Home: a gentle, optional line for each family, and what the member gave (and what came back). 2.55.14 (the owner, 23 Dec 2026):
+ * "Help the family of the late Mavis N.: R20" and one short line per family; how it works is said once, folded, under them all.
+ * The button says "Give R20" when the member owes nothing (Pay then shows only the help), "Add it to a payment" while they owe.
+ */
 async function paintBoost() {
   const box = $('homeboost'); if (!box) return;
   await loadBoost();
   if (!$('homeboost')) return;
-  const ask = (a) => `<div class="boost"><h3>${esc(t('Help finish for the late {name}: R{amount}', { name: lateName(a.person), amount: num(a.amount) }))}</h3>
-    <p>${esc(t('Your choice. It helps the family reach R15,000. What late members pay goes to the family first. Once the family has R15,000, or has had its last payment, what late members pay is given back to you, up to what you gave.'))}</p>
-    <p class="muted">${esc(t('Open until {date}.', { date: shortDay(a.until) }))}</p>
-    <div class="row"><button class="btn btn2" type="button" data-boostpay="${esc(a.no)}">${esc(t('Add it to a payment'))}</button>${a.credit ? `<button class="btn btn2" type="button" data-boostuse="${esc(a.no)}">${esc(t('Use R{amount} of my money paid ahead', { amount: num(a.amount) }))}</button>` : ''}</div>
+  const give = (a) => (helpButton(HOME_OWES) === 'give' ? t('Give R{amount}', { amount: num(a.amount) }) : t('Add it to a payment'));
+  const ask = (a) => `<div class="boost"><h3>${esc(t('Help the family of the late {name}: R{amount}', { name: lateName(a.person), amount: num(a.amount) }))}</h3>
+    <p>${esc(t('Your choice. It helps the family reach R15,000.'))} <span class="muted">${esc(t('Open until {date}.', { date: shortDay(a.until) }))}</span></p>
+    <div class="row"><button class="btn btn2" type="button" data-boostpay="${esc(a.no)}">${esc(give(a))}</button>${a.credit ? `<button class="btn btn2" type="button" data-boostuse="${esc(a.no)}">${esc(t('Use R{amount} of my money paid ahead', { amount: num(a.amount) }))}</button>` : ''}</div>
     <p class="msg err hide" role="alert"></p></div>`;
+  const how = BOOST.asks.length ? `<details class="small boosthow"><summary>${esc(t('How it works'))}</summary><p>${esc(t('Your choice. It helps the family reach R15,000. What late members pay goes to the family first. Once the family has R15,000, or has had its last payment, what late members pay is given back to you, up to what you gave.'))}</p></details>` : '';
   const mine = (m) => `<p class="msg ok boostmine">${esc(m.state === 'off' ? t('You gave R{gave} to help finish for the late {name}. R{back} was given back. Late members did not pay the rest, so it is closed. Thank you.', { gave: num(m.gave), back: num(m.back), name: lateEnd(m.person) })
     : m.state === 'back' ? t('You gave R{gave} to help finish for the late {name}. It was given back as money paid ahead. Thank you.', { gave: num(m.gave), name: lateEnd(m.person) })
       : t('You gave R{gave} to help finish for the late {name}. Given back so far: R{back}.', { gave: num(m.gave), back: num(m.back), name: lateEnd(m.person) }))}</p>`;
   const checking = (c) => `<p class="msg ok boostmine">${esc(t('Your R{amount} to help finish for the late {name} is being checked. Thank you.', { amount: num(c.amount), name: lateName(c.person) }))}</p>`;
   const thanks = BOOST_THANKS ? `<p class="msg ok" role="status">${esc(BOOST_THANKS)}</p>` : ''; BOOST_THANKS = '';
-  box.innerHTML = thanks + BOOST.asks.map(ask).join('') + (BOOST.checking || []).map(checking).join('') + BOOST.mine.map(mine).join('');
+  box.innerHTML = thanks + BOOST.asks.map(ask).join('') + how + (BOOST.checking || []).map(checking).join('') + BOOST.mine.map(mine).join('');
   box.querySelectorAll('[data-boostpay]').forEach((b) => { b.onclick = () => { BOOST_PICK = b.dataset.boostpay; needMember('pay').catch((e) => alertBox(e)); }; });
   box.querySelectorAll('[data-boostuse]').forEach((b) => {
     b.onclick = async () => {
@@ -673,6 +765,7 @@ async function needMember(v) {
   if (st === 'retry') throw new Error(t('Could not load your account. Check your connection and try again.'));
   if (!ME) { if (member.viewing) return viewEnded(); renderAcct(); return needMember(v); }
   if (!popiaOk() && !member.viewing) return show('popia'); // a super admin viewing the page sees it as it is, without accepting for the member
+  await LANG_READY; // 2.55.14: the screen's sentences are made in the member's language
   return open(v);
 }
 function open(v) {
@@ -699,19 +792,49 @@ function keepDetails() { // never the secret code
 }
 $('in-code-show').onclick = () => {
   const c = $('in-code'), on = c.type === 'password';
-  c.type = on ? 'text' : 'password'; $('in-code-show').textContent = on ? 'Hide' : 'Show'; $('in-code-show').setAttribute('aria-pressed', String(on));
+  c.type = on ? 'text' : 'password'; $('in-code-show').textContent = on ? t('Hide') : t('Show'); $('in-code-show').setAttribute('aria-pressed', String(on));
 };
 $('b-signin').onclick = async () => {
   $('e-signin').textContent = ''; $('b-help').classList.add('hide');
+  // 2.55.14: an empty box is named here, before the server is asked (it answered "could not match" for a box left empty).
+  const kept = !$('in-kept').classList.contains('hide');
+  if (emptyBox([...(kept ? [] : [['in-bp', t('Please type your BP number.')], ['in-cell', t('Please type your cellphone number.')]]), ['in-code', t('Please type your secret code.')]])) return;
   try {
     const own = $('in-keep').checked; // "This is my own phone": stay signed in for 6 months
-    const r = await run('memberSignIn', { sid: SID, bp: $('in-bp').value, cell: $('in-cell').value, code: $('in-code').value, ...(own ? { trusted: true } : {}) }, t('Signing in…'));
+    const who = { sid: SID, bp: $('in-bp').value, cell: $('in-cell').value, code: $('in-code').value };
+    const r = await run('memberSignIn', { ...who, ...(own ? { trusted: true } : {}) }, t('Signing in…'));
     member.set(r.token, own); // otherwise kept only until this tab closes (shared phones)
     keepDetails(); endedLine('');
-    $('in-code').value = ''; $('in-code').type = 'password'; $('in-code-show').textContent = 'Show';
+    $('in-code').value = ''; $('in-code').type = 'password'; $('in-code-show').textContent = t('Show');
+    // 2.55.14: not ticked: asked once, clearly, on the next screen (ownPhoneAsk); the details wait only for the answer, never stored.
+    ownPhoneAsk(askOwnPhone({ ticked: own, viewing: !!member.viewing }) ? who : null);
     ME = null; await needMember(NEXT);
   } catch (e) { fail('e-signin', e); offerHelp(); }
 };
+/**
+ * "Is this your own phone?" (2.55.14, the hands-on review): most members never ticked the small box, so they were signed out each
+ * time the app closed. After signing in without it, one question at the top of the next screen. Yes signs in again as "own phone"
+ * (6 months, and the BP number and cellphone remembered, as the box did), using the details just typed; No, or 10 minutes, and
+ * they are forgotten. A super admin viewing a member's page is never asked.
+ */
+let OWNQ = null;
+function ownPhoneAsk(who) {
+  clearTimeout(OWNQ && OWNQ.timer); OWNQ = null;
+  const box = $('ownq'); box.classList.toggle('hide', !who); box.innerHTML = '';
+  if (!who) return;
+  OWNQ = { who, timer: setTimeout(() => ownPhoneAsk(null), 10 * 60e3) };
+  box.innerHTML = `<p><b class="mh">${esc(t('Is this your own phone?'))}</b>${esc(t('Yes: you stay signed in on this phone for 6 months. No: you are signed out when you close the app.'))}</p>
+    <div class="row"><button class="btn" type="button" id="ownq-yes">${esc(t('Yes, my own phone'))}</button><button class="btn btn2" type="button" id="ownq-no">${esc(t('No'))}</button></div><p class="msg err hide" role="alert" id="e-ownq"></p>`;
+  $('ownq-no').onclick = () => ownPhoneAsk(null);
+  $('ownq-yes').onclick = async () => {
+    const w = OWNQ && OWNQ.who; if (!w) return ownPhoneAsk(null);
+    try {
+      const r = await run('memberSignIn', { ...w, trusted: true }, t('Saving…'));
+      member.set(r.token, true);
+      $('in-keep').checked = true; keepDetails(); ownPhoneAsk(null);
+    } catch (e) { $('e-ownq').textContent = e.message || String(e); $('e-ownq').classList.remove('hide'); }
+  };
+}
 /** The society's help number (empty if it has none), asked once. */
 async function helpCell() {
   if (HELP === null) { try { HELP = (await call('helpInfo', { sid: SID })).helpCell || ''; } catch { return ''; } }
@@ -758,7 +881,7 @@ $('b-link').onclick = async () => {
 };
 $('b-newcode').onclick = async () => {
   $('e-newcode').textContent = ''; $('nc-done').classList.add('hide');
-  if (!$('nc-bp').value.trim() || !$('nc-cell').value.trim()) { $('e-newcode').textContent = t('Please type your BP number and your cellphone number.'); return; }
+  if (emptyBox([['nc-bp', t('Please type your BP number.')], ['nc-cell', t('Please type your cellphone number.')]])) return;
   try {
     await run('requestNewCode', { sid: SID, bp: $('nc-bp').value, cell: $('nc-cell').value }, t('Sending…'));
     $('nc-done').classList.remove('hide'); $('b-newcode').classList.add('hide');
@@ -786,7 +909,7 @@ function renderFamily() {
   fc.textContent = !liveN ? '' : left ? (left === 1 ? t('{n} of 14 people on your list. 1 place left.', { n: liveN }) : t('{n} of 14 people on your list. {left} places left.', { n: liveN, left })) : t('Your list is full: 14 people.');
   fc.classList.toggle('hide', !liveN); fc.classList.toggle('full', !left);
   renderFamilyForm();
-  $('fam-list').innerHTML = people.map((p) => `<li><div class="n">${esc(mask(p.name))}${p.requestNo ? '<span class="tag">Request ' + esc(p.requestNo) + '</span>' : ''}</div><div class="r">${esc(p.role === 'next-of-kin' ? 'Next of kin · supported' : p.role === 'Main member' ? 'Main member' : 'Dependant')}${p.relationship ? ' · ' + esc(p.relationship) : ''}</div>${waitTag(p)}</li>`).join('')
+  $('fam-list').innerHTML = people.map((p) => `<li><div class="n">${esc(mask(p.name))}${p.requestNo ? '<span class="tag">Request ' + esc(p.requestNo) + '</span>' : ''}</div><div class="r">${esc(p.role === 'next-of-kin' ? t('Next of kin · supported') : p.role === 'Main member' ? t('Main member') : t('Dependant'))}${p.relationship ? ' · ' + esc(t(p.relationship)) : ''}</div>${waitTag(p)}</li>`).join('')
     + (people.length === 1 ? '<li><div class="r">Only the main member can be supported until the family list is registered.</div></li>' : '');
   // 2.33.0: no footer about the 30 days: each person still waiting has their own "Supported from" date (waitTag).
 }
@@ -820,6 +943,11 @@ function familyOpen() {
   return !live.length || until > Date.now() || (lockAt() > Date.now() && (ME.regFee || {}).status === 'paid');
 }
 const RELS = ['Spouse', 'Son', 'Daughter', 'Mother', 'Father', 'Brother', 'Sister', 'Grandchild', 'Grandmother', 'Grandfather', 'Aunt', 'Uncle', 'Niece', 'Nephew', 'Cousin', 'Mother-in-law', 'Father-in-law', 'Other'];
+/**
+ * One person on the first family list. 2.55.14 (the hands-on review): the surname starts empty (it was the member's own surname on
+ * every row, easy to leave wrong for a married sister or an in-law), with "Same surname as me" to fill it in one tap; the label says
+ * all first names, as on the ID; and every box is on a line of its own (style.css .frow).
+ */
 function famRow(i, nok) {
   const sn = ME && ME.surname && !/\//.test(ME.surname) ? ME.surname : '';
   // 2.14.0: every box has its own label above it (not only a grey word inside it), like every other form in the app.
@@ -827,9 +955,9 @@ function famRow(i, nok) {
   return `<div class="frow${nok ? ' nok' : ''}" data-row="${i}">
     <div class="fhead">${esc(nok ? t('Next of kin') : t('Person {n}', { n: i }))}</div>
     <input type="hidden" data-f="role" value="${nok ? 'next-of-kin' : 'dependent'}">
-    <div class="fld"><label for="${id('name')}">${esc(t('First name'))}</label><input type="text" id="${id('name')}" data-f="name" autocomplete="off"></div>
-    <div class="fld"><label for="${id('surname')}">${esc(t('Surname'))}</label><input type="text" id="${id('surname')}" data-f="surname" value="${esc(sn)}" autocomplete="off"></div>
-    <div class="fld w"><label for="${id('rel')}">${esc(t('How they are related'))}</label><select id="${id('rel')}" data-f="relationship"><option value="">${esc(t('Choose…'))}</option>${RELS.map((r) => `<option value="${r}">${r}</option>`).join('')}</select></div>
+    <div class="fld"><label for="${id('name')}">${esc(t('First names (all, as on the ID)'))}</label><input type="text" id="${id('name')}" data-f="name" autocomplete="off"></div>
+    <div class="fld"><label for="${id('surname')}">${esc(t('Surname'))}</label><input type="text" id="${id('surname')}" data-f="surname" autocomplete="off">${sn ? `<button class="link inl samesn" type="button" data-sn="${id('surname')}">${esc(t('Same surname as me'))}</button>` : ''}</div>
+    <div class="fld w"><label for="${id('rel')}">${esc(t('How they are related'))}</label><select id="${id('rel')}" data-f="relationship"><option value="">${esc(t('Choose…'))}</option>${RELS.map((r) => `<option value="${r}">${esc(t(r))}</option>`).join('')}</select></div>
     ${nok ? `<div class="fld w"><label for="${id('cell')}">${esc(t('Cellphone (optional)'))}</label><input type="tel" inputmode="tel" id="${id('cell')}" data-f="cell"></div>` : ''}</div>`;
 }
 const draftKey = () => 'bp-fam-draft-' + (ME && ME.bp);
@@ -858,7 +986,7 @@ function renderFamilyForm() {
   if (locked) waAdmin('fam-wa', `Sawubona, I would like to change my family list. My BP number is ${ME.bp}.`);
   const note = $('fam-locknote');
   note.classList.toggle('hide', locked || !lockAt());
-  if (lockAt() && !locked) note.textContent = `Family lists close on ${fmtWhen(lockAt() - 60000, locale())}. After that only admins can add or change people.`;
+  if (lockAt() && !locked) note.textContent = `Family lists close on ${whenDay(lockAt() - 60000)}. After that only admins can add or change people.`;
   $('e-fam').textContent = ''; $('fam-ok').checked = false; famAsk(0); $('fr-out').classList.add('hide');
   if (!open) return;
   const live = (ME.family || []).filter((p) => !p.deceasedAt);
@@ -869,6 +997,7 @@ function renderFamilyForm() {
   $('fam-more').classList.toggle('hide', live.length + $('fam-rows').querySelectorAll('.frow').length >= 14);
   restoreDraft();
   $('fam-rows').oninput = $('fam-rows').onchange = () => { saveDraft(); famAsk(0); };
+  $('fam-rows').onclick = (ev) => { const b = ev.target.closest('[data-sn]'); if (!b) return; const box = $(b.dataset.sn); box.value = ME.surname; fieldError(box, ''); saveDraft(); famAsk(0); };
   $('fam-ok').onchange = () => famAsk(0);
   $('fam-more').onclick = () => {
     if (live.length + $('fam-rows').querySelectorAll('.frow').length >= 14) { $('e-fam').textContent = t('Your list is full: 14 people.'); return; }
@@ -876,7 +1005,7 @@ function renderFamilyForm() {
     if (live.length + $('fam-rows').querySelectorAll('.frow').length >= 14) $('fam-more').classList.add('hide');
   };
   const until = ME.familyOpenUntil && ME.familyOpenUntil.toMillis ? ME.familyOpenUntil.toMillis() : 0;
-  if (live.length && until) $('fam-open-h').textContent = `You can add people until ${fmtDay(until, locale())}. People already on your list stay on it.`;
+  if (live.length && until) $('fam-open-h').textContent = `You can add people until ${shortDay(until)}. People already on your list stay on it.`;
 }
 /**
  * 2.55.5: a list that can be saved only once is saved with a second tap: the first says how many people it saves (n). 0 puts the
@@ -894,6 +1023,12 @@ $('b-fam').onclick = async () => {
   const people = [...$('fam-rows').querySelectorAll('.frow')].map((f) => Object.fromEntries([...f.querySelectorAll('[data-f]')].map((i) => [i.dataset.f, i.value.trim()])))
     .filter((p) => p.name || p.relationship || p.cell);
   if (!people.length) { $('e-fam').textContent = 'Please add at least one person.'; return; }
+  // 2.55.14: a person with no first name or no surname is named here (the server said only "Please enter the person's name and surname").
+  for (const f of $('fam-rows').querySelectorAll('.frow')) {
+    const v = (k) => f.querySelector(`[data-f="${k}"]`), used = ['name', 'relationship', 'cell'].some((k) => v(k) && v(k).value.trim());
+    const gap = used && (!v('name').value.trim() ? ['name', t('Please type their first names.')] : !v('surname').value.trim() ? ['surname', t('Please type their surname.')] : null);
+    if (gap) { fieldError(v(gap[0]), gap[1]); v(gap[0]).focus(); return; }
+  }
   if (!$('fam-ok').checked) { $('e-fam').textContent = 'Please tick the box to confirm the information is true.'; return; }
   if (listsLocked(lockAt()) && !$('b-fam').dataset.sure) { famAsk(people.length); return; }
   famAsk(0); // an answer that is not a yes (a name missing, no signal) asks again
@@ -924,8 +1059,8 @@ $('b-fr').onclick = async () => {
 
 /* ---------- How-to videos (made from the made-up data of the screens check: tests/demos/record.cjs) ---------- */
 // [file, title, seconds, KB]: a unit test keeps them the same as the files (howvideos.test.mjs).
-const HOW = [['m-join', 'Join the society', 49, 604], ['m-signin', 'Sign in', 54, 631], ['m-pay', 'Pay and send proof', 74, 858], ['m-one', 'One contribution at a time', 39, 438], ['m-family', 'Add your family', 75, 825], ['m-report', 'Report a death', 82, 988],
-  ['m-hold', 'Your support is on hold: choose one', 50, 615], ['m-buddy', 'Ask someone you trust to help', 59, 674], ['m-boost', 'Help to finish', 78, 1061]];
+const HOW = [['m-join', 'Join the society', 49, 641], ['m-signin', 'Sign in', 54, 631], ['m-pay', 'Pay and send proof', 74, 859], ['m-one', 'One contribution at a time', 39, 438], ['m-family', 'Add your family', 85, 944], ['m-report', 'Report a death', 80, 949],
+  ['m-hold', 'Your support is on hold: choose one', 50, 615], ['m-buddy', 'Ask someone you trust to help', 59, 674], ['m-boost', 'Help to finish', 78, 1012]];
 /** Help to finish (2.55.4) is listed only while a super admin has it switched on (society.boost.on): nobody sees it before that. */
 const howShown = (soc) => HOW.filter(([f]) => f !== 'm-boost' || !!(soc && soc.boost && soc.boost.on === true));
 function paintHow() {
@@ -935,7 +1070,8 @@ function paintHow() {
   $('how-list').innerHTML = list.map(([f, title, sec, kb]) => `<details class="how"><summary><svg class="i" aria-hidden="true"><use href="#i-play"/></svg><span><b>${esc(t(title))}</b><small>${esc(t('{s} seconds · about {kb} KB', { s: sec, kb }))}</small></span></summary>
     <video controls playsinline preload="none" width="360" height="720"><source src="how/${f}.mp4" type="video/mp4"></video></details>`).join('');
   // Only one video plays at a time; closing a video stops it.
-  $('how-list').querySelectorAll('details').forEach((d) => { d.ontoggle = () => { const v = d.querySelector('video'); if (d.open) { $('how-list').querySelectorAll('details[open]').forEach((o) => { if (o !== d) o.open = false; }); v.play().catch(() => {}); } else v.pause(); }; });
+  // 2.55.14: an opened video is brought into view from its title (it opened partly below the screen).
+  $('how-list').querySelectorAll('details').forEach((d) => { d.ontoggle = () => { const v = d.querySelector('video'); if (d.open) { $('how-list').querySelectorAll('details[open]').forEach((o) => { if (o !== d) o.open = false; }); d.scrollIntoView({ block: 'start', behavior: 'smooth' }); v.play().catch(() => {}); } else v.pause(); }; });
 }
 
 /* ---------- Join ---------- */
@@ -1014,7 +1150,7 @@ function paymentsBox(all) {
 function trackCard(p) {
   const st = p.status === 'confirmed' ? 3 : 2, bad = ['rejected', 'undone'].includes(p.status);
   const steps = [t('Sent'), t('Being checked'), t('Confirmed')].map((x, i) => `<li class="${bad ? '' : i + 1 < st ? 'done' : i + 1 === st ? (st === 3 ? 'done' : 'now') : ''}"><i></i>${esc(x)}</li>`).join('');
-  return `<div class="trk"><div class="th"><b>${esc(p.no)}</b> · ${esc(rand(p.amount))} · ${esc(forTxt(p))}</div>${bad ? `<p class="msg err">${esc(`${p.status === 'undone' ? t('This payment was undone. It no longer counts.') : t('This payment was not accepted.')} ${whyTxt(p)}`)}</p>` : `<ol class="steps">${steps}</ol>`}</div>`;
+  return `<div class="trk"><div class="th"><b>${esc(p.no)}</b> · ${esc(rand(p.amount))} · ${forHtml(p)}</div>${bad ? `<p class="msg err">${esc(`${p.status === 'undone' ? t('This payment was undone. It no longer counts.') : t('This payment was not accepted.')} ${whyTxt(p)}`)}</p>` : `<ol class="steps">${steps}</ol>`}</div>`;
 }
 const partTxt = (o) => partWords(o).map((x) => ` <span class="muted">(${esc(x)})</span>`).join('');
 let ROOM = 0, OWED_TOTAL = 0;
@@ -1023,7 +1159,8 @@ const potAdd = () => ($('pay-pot').checked && (SOC.pot || {}).on ? 5 : 0);
 /** 2.55.0: help to finish the member chose on Pay (BOOST_ASK: what is asked of them), or 0. */
 let BOOST_ASK = null;
 const boostAdd = () => (BOOST_ASK && $('pay-boost').checked ? BOOST_ASK.amount : 0);
-const payAmount = () => Number(String($('pay-amt').value || '').replace(',', '.').replace(/[^\d.]/g, ''));
+// 2.55.14: "1,500" is fifteen hundred (the app writes thousands with a comma); "75,50" is still R75.50 (memberux.js readAmount).
+const payAmount = () => readAmount($('pay-amt').value);
 /**
  * 2.55.10: the help that counts for the amount typed, or 0: only when it covers everything owed plus the help (money.js helpCounts,
  * the same function the server uses). Less, and the server gives no help: all of it pays what is owed, then is paid ahead.
@@ -1031,24 +1168,29 @@ const payAmount = () => Number(String($('pay-amt').value || '').replace(',', '.'
 const helpGive = () => helpCounts(payAmount(), boostAdd(), OWED);
 /** What the rest of the money pays, as the server plans it (member.js saveSlip): nothing when the payment is only the help. */
 const payPlanItems = () => { const rest = Math.round((payAmount() - helpGive()) * 100) / 100; return rest > 0.004 ? defaultItems(OWED, rest, SOC.levy) : []; };
-/** Where the money goes, in plain lines in the member's language (the same rule the server uses, money.js). */
+/**
+ * Where the money goes, in plain lines in the member's language (the same rule the server uses, money.js): [kind, words, code].
+ * 2.55.14: a contribution is "the late Mavis N.", with its number (L-0007) small and grey after the words (code), not in them.
+ */
 function payPlanLines(plan) {
   const took = plan.took || {}, out = [];
   // Contributions are named after the person who passed away: members know the deaths by name, not by L-number.
-  const who = (it) => nameCase((OWED.find((o) => o.no === it) || {}).person);
+  const who = (it) => mask((OWED.find((o) => o.no === it) || {}).person || '');
   (plan.paid || []).forEach((it) => out.push(['ok', it === 'REG' ? t('R{amount} for the joining fee', { amount: num(took[it]) })
-    : who(it) ? t('R{amount} for the late {name} ({id})', { amount: num(took[it]), name: who(it), id: it }) : t('R{amount} for contribution {id}', { amount: num(took[it]), id: it })]));
+    : who(it) ? t('R{amount} for the late {name}', { amount: num(took[it]), name: who(it) }) : t('R{amount} for contribution {id}', { amount: num(took[it]), id: it }), it !== 'REG' && who(it) ? it : '']));
   Object.entries(plan.short || {}).forEach(([it, rest]) => out.push(['no', took[it] > 0
     ? (it === 'REG' ? t('R{amount} towards the joining fee: R{rest} still to pay', { amount: num(took[it]), rest: num(rest) })
-      : who(it) ? t('R{amount} towards the late {name} ({id}): R{rest} still to pay', { amount: num(took[it]), name: who(it), id: it, rest: num(rest) }) : t('R{amount} towards contribution {id}: R{rest} still to pay', { amount: num(took[it]), id: it, rest: num(rest) }))
+      : who(it) ? t('R{amount} towards the late {name}: R{rest} still to pay', { amount: num(took[it]), name: who(it), rest: num(rest) }) : t('R{amount} towards contribution {id}: R{rest} still to pay', { amount: num(took[it]), id: it, rest: num(rest) }))
     : (it === 'REG' ? t('The joining fee is not paid yet: R{rest} still to pay', { rest: num(rest) })
-      : who(it) ? t('The late {name} ({id}): not paid yet, R{rest} still to pay', { name: who(it), id: it, rest: num(rest) }) : t('Contribution {id} is not paid yet: R{rest} still to pay', { id: it, rest: num(rest) }))]));
+      : who(it) ? t('The late {name}: not paid yet, R{rest} still to pay', { name: who(it), rest: num(rest) }) : t('Contribution {id} is not paid yet: R{rest} still to pay', { id: it, rest: num(rest) })), it !== 'REG' && who(it) ? it : '']));
   const l = Number(SOC.levy || 0), c = Number(plan.credit || 0), n = l > 0 && c % l === 0 ? c / l : 0;
   if (c > 0) out.push(['ahead', n === 1 ? t('R{amount} kept for your next contribution', { amount: num(c) }) : n > 1 ? t('R{amount} kept for your next {n} contributions', { amount: num(c), n }) : t('R{amount} kept for later contributions', { amount: num(c) })]);
   if (plan.roundup > 0) out.push(['fund', potAdd() && Math.abs(plan.roundup - 5) < 0.005 ? t('R5 for the boost pot') : t('R{amount} round-up kept by the fund', { amount: num(plan.roundup) })]);
   if (helpGive()) out.push(['fund', t('R{amount} to help finish for the late {name}', { amount: num(helpGive()), name: lateName(BOOST_ASK.person) })]);
   return out;
 }
+/** A contribution's number, small and grey after the words that name it (2.55.14). */
+const codeTag = (id) => (id ? ` <small class="muted code">${esc(id)}</small>` : '');
 /**
  * 2.55.10: help is ticked but the amount typed is less than everything owed plus the help, so nothing goes to help (helpCounts). One
  * plain line where the help line would be, and a button that puts the whole amount in the box (help stays ticked). The button says
@@ -1065,6 +1207,7 @@ function helpShort(a) {
 const MARK = { ok: 'yes', no: 'wait', ahead: 'ahead', fund: 'fund' };
 function payShow() {
   const a = payAmount(), box = $('pay-plan'), short = helpShort(a);
+  if ($('pay-next2').dataset.sure && $('pay-next2').dataset.sure !== String(a)) payBigAsk(false); // another amount: asked again if still large
   const show = (html) => {
     box.innerHTML = html + short;
     const fix = $('pay-helpfix');
@@ -1075,10 +1218,32 @@ function payShow() {
   const give = helpGive(), its = payPlanItems(), rest = Math.round((a - give) * 100) / 100;
   if (!its.length && !give) { show(''); return; }
   const plan = its.length && rest > 0 ? planFor(rest, its, OWED, { regFee: SOC.regFee, levy: SOC.levy }) : {};
-  show(`<ul class="plan il">${payPlanLines(plan).map(([k, x]) => `<li class="pl-${k} ${MARK[k]}">${esc(x)}</li>`).join('')}</ul>`);
+  show(`<ul class="plan il">${payPlanLines(plan).map(([k, x, id]) => `<li class="pl-${k} ${MARK[k]}">${esc(x)}${codeTag(id)}</li>`).join('')}</ul>`);
+}
+/** Pay is only for the help (2.55.12, boostpick.js helpOnly), as renderPay set it up for this visit. */
+let PAY_ONLY_HELP = () => false;
+/**
+ * The top of Pay step 1: the amount big, said once, then what it is for (2.35.0). One thing: what and when, with no amount again;
+ * several: each with its amount, in the order the money pays them (the server's rule), and (2.55.14) "was due …" on a row already
+ * late. 2.55.14 (the owner, 23 Dec 2026, memberux.js payBigLine): with the help or the R5 ticked while something is owed, the big
+ * line is "Pay R100" and the parts are listed under it, each with its amount; owing nothing and only helping, "Help R20".
+ * Returns the big line's kind ('' for none).
+ */
+function payTop() {
+  const extra = boostAdd() + potAdd(), kind = payBigLine({ owed: OWED_TOTAL, extra, helpOnly: PAY_ONLY_HELP() });
+  const tpl = kind === 'owe' ? t('You owe R{amount}') : kind === 'pay' ? t('Pay R{amount}') : t('Help R{amount}');
+  $('pay-big').innerHTML = kind ? `<p class="big">${bigAmt(tpl, kind === 'owe' ? OWED_TOTAL : OWED_TOTAL + extra)}</p>` : '';
+  $('pay-big').classList.toggle('hide', !kind);
+  const late = (o) => o.no !== 'REG' && rowDated({ no: o.no, dueMs: dueMsOf(o.due) }, '', Date.now());
+  const row = (amount, what, more = '') => `<p class="oneowe"><span class="amt">${esc(rand(amount))}</span> · <span>${esc(what)}</span>${more}</p>`;
+  const parts = kind === 'pay' ? [boostAdd() ? row(boostAdd(), t('Help to finish for the late {name}', { name: lateName(BOOST_ASK.person) })) : '', potAdd() ? row(potAdd(), t('The boost pot')) : ''].join('') : '';
+  $('pay-owed').innerHTML = OWED.length === 1 && !parts
+    ? OWED.map((o) => `<p class="oneowe one"><span>${esc(o.label)}</span>${o.no !== 'REG' && dueWords(o.due) ? ` <span class="muted">· ${esc(dueWords(o.due))}</span>` : ''}${partTxt(o)}</p>`).join('')
+    : OWED.map((o) => row(o.amount, o.label, (late(o) ? ` <span class="muted">· ${esc(dueWords(o.due))}</span>` : '') + partTxt(o))).join('') + parts;
+  return kind === 'pay' || kind === 'help';
 }
 async function renderPay() {
-  $('e-pay').textContent = ''; clearPick('pay');
+  $('e-pay').textContent = ''; clearPick('pay'); PAY_ONLY_HELP = () => false; payBigAsk(false);
   document.querySelectorAll('input[name="pay-how"]').forEach((r) => { r.checked = r.value === 'EFT'; }); // most members pay by EFT or in the banking app
   if (SHARED) usePick('pay', SHARED); // a proof shared from the banking app or WhatsApp
   busy(true);
@@ -1091,18 +1256,11 @@ async function renderPay() {
     const canAhead = ROOM >= levy && levy > 0 && !paused;
     // What is owed, oldest first (the order the money pays it, the server's rule): the same list as Home's card.
     OWED = owedNow(ACCT.payments).map((o) => {
-      if (o.no !== 'REG') return { ...o, label: `Bereavement contribution for the late ${nameCase(o.person)}` };
-      const due = msOf(o.due), when = due ? shortDay(due) : '';
-      return { ...o, label: 'Once-off joining fee' + (when ? (due < Date.now() ? ` (was due by ${when})` : ` (pay by ${when})`) : '') };
+      if (o.no !== 'REG') return { ...o, label: t('Bereavement contribution for the late {who}', { who: nameCase(o.person) }) };
+      const due = msOf(o.due), d = due ? shortDay(due) : '';
+      return { ...o, label: !d ? t('Once-off joining fee') : due < Date.now() ? t('Once-off joining fee (was due by {d})', { d }) : t('Once-off joining fee (pay by {d})', { d }) };
     });
-    // 2.35.0 (step 1): the amount big, said once ("You owe R75"), then what it is for. One thing: what and when, with no amount
-    // again; several: each with its amount, in the order the money pays them (the server's rule).
     const owedTotal = OWED.reduce((t, o) => t + o.amount, 0);
-    $('pay-big').innerHTML = OWED.length ? `<p class="big">${oweBig(owedTotal)}</p>` : '';
-    $('pay-big').classList.toggle('hide', !OWED.length);
-    $('pay-owed').innerHTML = OWED.length === 1
-      ? OWED.map((o) => `<p class="oneowe one"><span>${esc(o.label)}</span>${o.no !== 'REG' && dueWords(o.due) ? ` <span class="muted">· ${esc(dueWords(o.due))}</span>` : ''}${partTxt(o)}</p>`).join('')
-      : OWED.map((o) => `<p class="oneowe"><span class="amt">${esc(rand(o.amount))}</span> · <span>${esc(o.label)}</span>${partTxt(o)}</p>`).join('');
     $('pay-uptodate').classList.add('hide'); // shown below, once it is known whether Pay is only for the help (aheadShow)
     $('pay-uptodate').textContent = t('You are up to date.') + ' ' + t('Pay ahead so you do not have to pay each time someone passes away.');
     $('pay-none').classList.toggle('hide', OWED.length > 0 || canAhead);
@@ -1143,14 +1301,17 @@ async function renderPay() {
     aheadShow();
     // Up to date and helping: the amount is the help alone (2.55.12: the pay-ahead quick amounts come back if the help is unticked).
     const start = () => (owedTotal || (boostAdd() ? 0 : first)) + potAdd() + boostAdd(), said = () => {
-      const on = potAdd() || boostAdd();
+      // 2.55.14: the total is the big line at the top when something is owed or Pay is only for the help (payTop); this small line
+      // is left for paying ahead with the R5 added.
+      const on = (potAdd() || boostAdd()) && !payTop();
       $('pay-potsay').classList.toggle('hide', !on); $('pay-potsay').textContent = t('Thank you. Please pay R{amount} in total.', { amount: num(start()) });
     };
     $('pay-pot').checked = false; $('pay-potbox').classList.toggle('hide', !(first > 0 && (SOC.pot || {}).on)); $('pay-potsay').classList.add('hide');
-    $('pay-pot').onchange = () => { $('pay-amt').value = Math.round(start() * 100) / 100; payShow(); said(); };
+    $('pay-pot').onchange = () => { $('pay-amt').value = Math.round(start() * 100) / 100; payShow(); payTop(); said(); };
     $('pay-boost').onchange = () => { aheadShow(); $('pay-pot').onchange(); };
+    PAY_ONLY_HELP = () => helpOnly({ owed: OWED.length, fromHelp: choice.ticked, ticked: $('pay-boost').checked });
     $('pay-amt').value = Math.round(start() * 100) / 100 || '';
-    if (boostAdd()) said();
+    payTop(); said();
     $('pay-amt').oninput = payShow; payShow();
     $('pay-steps').classList.toggle('hide', !OWED.length && !canAhead && !BOOST_ASK);
     $('pay-none').classList.toggle('hide', OWED.length > 0 || canAhead || !!BOOST_ASK);
@@ -1170,7 +1331,7 @@ function payGo(n, push = true) {
   $('pay-step').textContent = t('Step {n} of 3', { n });
   $('pay-mine').classList.toggle('hide', n !== 1); // Your payments: under step 1 only
   ['e-pay2', 'e-pay'].forEach((id) => { $(id).textContent = ''; });
-  if (push && !POPPING) { DEPTH += 1; try { history.pushState({ v: 'pay', d: DEPTH, ps: n }, '', location.href); } catch (e) { /* ignore */ } }
+  if (push && !POPPING) stepPush({ v: 'pay', ps: n });
   if ($('v-pay').classList.contains('hide')) return;
   const h = n === 1 ? $('v-pay').querySelector('h1') : $('pay-s' + n).querySelector('h2');
   if (h) { h.setAttribute('tabindex', '-1'); h.focus(); }
@@ -1184,9 +1345,23 @@ function payStep2Problem() {
   return '';
 }
 $('pay-next1').onclick = () => payGo(2);
+/**
+ * 2.55.14 (the owner, 23 Dec 2026: a question, never a block): an amount of more than 7 contributions, and more than everything
+ * asked for, is asked about once ("You typed R5,000. Is that right?", memberux.js askBig). Next again goes on with it; changing the
+ * amount asks again if it is still that large.
+ */
+function payBigAsk(on) {
+  const b = $('pay-next2'), a = payAmount();
+  if (on) { b.dataset.sure = String(a); b.textContent = t('Yes, R{amount} is right', { amount: num(a) }); } else { delete b.dataset.sure; b.textContent = t('Next'); }
+  $('pay-bigask').textContent = on ? t('You typed R{amount}. Is that right?', { amount: num(a) }) : '';
+  $('pay-bigask').classList.toggle('hide', !on);
+}
 $('pay-next2').onclick = () => {
   const bad = payStep2Problem();
   if (bad) { fail('e-pay2', new Error(bad)); return; }
+  const a = payAmount(), sure = $('pay-next2').dataset.sure === String(a);
+  if (!sure && askBig(a, OWED_TOTAL + boostAdd() + potAdd(), Number(SOC.levy || 0))) { payBigAsk(true); $('pay-bigask').scrollIntoView({ block: 'center' }); return; }
+  payBigAsk(false);
   payGo(3);
 };
 /** 2.33.0: the folded date says which day is set: "Paid today. Change", or "Paid on Mon, 21 Dec. Change". */
@@ -1210,10 +1385,11 @@ $('b-pay').onclick = async () => {
     const help = helpGive() > 0 ? BOOST_ASK : null;
     const data = { rid: rid(), amount, paidOn: $('pay-date').value, method: how.value, file, ...(potAdd() ? { pot: true } : {}), ...(help ? { boost: help.no } : {}) };
     // What it is for, in words; help only when it counts (the server's answer once sent, r.boost: 0 when it did not count).
+    // 2.55.14: a contribution is "the late Mavis N.", not "L-0007". The last full stop goes: the sentence's "{what}." ends it (no "N..").
     const what = (its, helped) => {
       const adv = its.map((x) => /^ADV([1-6])$/.exec(x)).filter(Boolean).map((m) => Number(m[1]))[0] || 0;
-      return its.filter((x) => !/^ADV/.test(x)).map((x) => (x === 'REG' ? t('the joining fee') : x)).concat(adv ? [t(adv > 1 ? '{n} contributions in advance' : '{n} contribution in advance', { n: adv })] : [])
-        .concat(helped && help ? [t('help to finish for the late {name}', { name: lateEnd(help.person) })] : []).join(', '); // lateEnd: "Mavis N." ends the sentence's "{what}.", so no "N.."
+      return its.filter((x) => !/^ADV/.test(x)).map((x) => (x === 'REG' ? t('the joining fee') : lateCall(x))).concat(adv ? [t(adv > 1 ? '{n} contributions in advance' : '{n} contribution in advance', { n: adv })] : [])
+        .concat(helped && help ? [t('help to finish for the late {name}', { name: lateName(help.person) })] : []).join(', ').replace(/\.$/, '');
     };
     let r;
     try { r = await run('submitPayment', data, 'Sending your proof of payment…'); } catch (e) {
@@ -1278,17 +1454,29 @@ async function outboxSend() {
 window.addEventListener('online', () => { if (ME || !member.token) outboxSend(); else renderAcct().then(outboxSend); }); // opened without signal: load the account first
 
 /* ---------- Report a death, in three steps: who, date and certificate, check and send ---------- */
+/**
+ * 2.55.14: one step per screen with the phone's history, as Pay (2.35.0): Next adds a step, so the Back button at the top and the
+ * phone's Back button go to the step before with what was typed kept (before, both went Home and the form was emptied; a third
+ * "Back" link at the bottom went one step). push false: drawing a step without adding to the history.
+ */
 let REP = 1;
-function repGo(n) {
+function repGo(n, push = true) {
   REP = n;
   [1, 2, 3].forEach((i) => $('rep-s' + i).classList.toggle('hide', i !== n));
   $('rep-bar').querySelectorAll('i').forEach((x, i) => x.classList.toggle('on', i < n));
   $('rep-step').textContent = t('Step {n} of 3', { n });
-  $('rep-back').classList.toggle('hide', n === 1);
   ['e-rep1', 'e-rep2', 'e-report'].forEach((id) => { $(id).textContent = ''; });
   if (n === 3) repSummary();
+  if (push && !POPPING) stepPush({ v: 'report', rs: n });
+  if ($('v-report').classList.contains('hide')) return;
   const h = $('rep-s' + n).querySelector('h2'); if (h) { h.setAttribute('tabindex', '-1'); h.focus(); }
-  window.scrollTo(0, 0);
+  window.scrollTo(0, 0); // Your requests are hidden while the form is open (repFormShown), so the step is at the top
+}
+/** Back to a step (repStepOf: 1 to 3), or (0) to the screen as it opened: Your requests when the member has some, else step 1. */
+function repBack(rs) {
+  if (rs) { if (REP_LIST && !REP_OPEN) { REP_OPEN = true; repFormShown(true); } repGo(rs, false); return; }
+  if (REP_LIST) { REP_OPEN = false; repFormShown(false); window.scrollTo(0, 0); return; }
+  repGo(1, false);
 }
 const repWho = () => document.querySelector('input[name="rep-person"]:checked');
 function repSummary() {
@@ -1296,10 +1484,20 @@ function repSummary() {
   const rows = [['Who', w ? w.dataset.name : ''], ['Date of death', dodWords()], ['Death certificate', f ? t('Added') : ''], ['Bank confirmation letter', PICK.bank ? t('Added') : t('Not added (optional)')]];
   $('rep-sum').innerHTML = rows.map(([k, v]) => `<dt>${esc(t(k))}</dt><dd>${esc(v)}</dd>`).join('');
 }
+/**
+ * 2.55.14: what was typed and chosen (the person, the date, the certificate, the letter) stays while the member moves between
+ * screens; the form starts empty again only after the request was sent, for another member, or after signing out (repForget).
+ */
+let REP_FOR = '', NC_FOR = '';
+function repForget() { REP_FOR = ''; NC_FOR = ''; clearPick('rep'); clearPick('bank'); }
 function renderReport() {
-  clearPick('rep'); clearPick('bank'); $('rep-ok').checked = false; $('rep-namesok').checked = false;
-  document.querySelectorAll('input[name="rep-when"]').forEach((r) => { r.checked = false; });
-  $('rep-other').classList.add('hide'); $('rep-dod').value = ''; $('rep-echo').textContent = ''; $('rep-wait').textContent = ''; $('rep-wait').classList.add('hide');
+  if (REP_FOR !== ME.bp) {
+    repForget(); REP_FOR = ME.bp;
+    $('rep-ok').checked = false; $('rep-namesok').checked = false; $('bank-fold').open = false;
+    document.querySelectorAll('input[name="rep-when"], input[name="rep-person"]').forEach((r) => { r.checked = false; });
+    $('rep-other').classList.add('hide'); $('rep-dod').value = ''; $('rep-echo').textContent = ''; $('rep-wait').textContent = ''; $('rep-wait').classList.add('hide');
+    $('rep-cell').value = ME.cell || ''; $('rep-name').value = `${ME.name} ${ME.surname}`;
+  }
   const fee = Number(SOC.regFee) > 0 && SOC.regFeeLive !== false && (ME.regFee || {}).status !== 'paid';
   const closed = SOC.supportOpen === false;
   $('rep-block').classList.toggle('hide', !fee && !closed);
@@ -1307,13 +1505,13 @@ function renderReport() {
   // 2.33.0: a member who already reported a death sees Your requests first and opens the form with "Report another death"
   // (known from a request number on the list now; paintMyRequests decides once the requests are loaded).
   REP_BLOCKED = fee || closed; REP_OPEN = false;
-  repFormShown(!ME.mainRequestNo && !(ME.family || []).some((p) => p.requestNo));
-  $('bank-fold').open = false;
+  REP_LIST = ME.mainRequestNo || (ME.family || []).some((p) => p.requestNo) ? 1 : 0;
+  repFormShown(!REP_LIST);
   repPeople();
   $('rep-dod').max = today();
-  if (!$('rep-cell').value) $('rep-cell').value = ME.cell || '';
-  if (!$('rep-name').value) $('rep-name').value = `${ME.name} ${ME.surname}`;
-  repGo(1);
+  // A fresh Report starts at its first screen. Opened again from the phone's history at a later step, that entry becomes it too.
+  try { if (history.state && history.state.v === 'report' && history.state.rs) history.replaceState({ v: 'report', d: history.state.d }, '', location.href); } catch { /* ignore */ }
+  repGo(1, false);
   paintMyRequests();
 }
 /**
@@ -1323,20 +1521,27 @@ function renderReport() {
 function repPeople(free = []) {
   const people = [{ id: 'main', name: `${ME.name} ${ME.surname}`, role: 'Main member', requestNo: ME.mainRequestNo }].concat((ME.family || []).filter((p) => !p.deceasedAt || p.requestNo))
     .map((p) => (free.includes(p.requestNo) ? { ...p, requestNo: '' } : p));
-  const role = (p) => (p.role === 'next-of-kin' ? 'Next of kin' : p.role === 'Main member' ? 'Main member' : 'Dependant') + (p.relationship ? ' · ' + p.relationship : '');
+  const role = (p) => (p.role === 'next-of-kin' ? t('Next of kin') : p.role === 'Main member' ? t('Main member') : t('Dependant')) + (p.relationship ? ' · ' + t(p.relationship) : '');
+  const was = (repWho() || {}).value; // 2.55.14: the person already chosen stays chosen when the list is drawn again
   $('rep-people').innerHTML = people.map((p) => `<label class="choice"><input type="radio" name="rep-person" value="${esc(p.id)}" data-name="${esc(p.name)}"${p.requestNo ? ' disabled' : ''}><span><em class="who"><b>${esc(p.name)}</b><small>${esc(p.requestNo ? t('Request {no}', { no: p.requestNo }) : role(p))}</small>${!p.requestNo && waitDay(p) ? `<small>${esc(t('Supported from {date}', { date: shortDay(waitDay(p)) }))}</small>` : ''}</em></span></label>`).join('');
+  const again = was && [...document.querySelectorAll('input[name="rep-person"]')].find((r) => r.value === was && !r.disabled); if (again) again.checked = true;
 }
 /**
  * Report a death > Your requests (2.11.0): how each of this member's own requests is going, without typing a number. The server
  * (memberRequests) sends only this member's requests and only safe fields. "Check a request with its number" stays in Help.
  */
-let REQ_SEQ = 0, REP_BLOCKED = false, REP_OPEN = false;
-/** The form, or (with requests already) the "Report another death" button that opens it (2.33.0). Never while support is closed. */
+let REQ_SEQ = 0, REP_BLOCKED = false, REP_OPEN = false, REP_LIST = 0;
+/**
+ * The form, or (with requests already) the "Report another death" button that opens it (2.33.0). Never while support is closed.
+ * 2.55.14: Your requests are hidden while the form is open, so the step is at the top (it was about 1,400 px down, under them).
+ */
 function repFormShown(form) {
-  $('rep-form').classList.toggle('hide', REP_BLOCKED || !form);
+  const open = form && !REP_BLOCKED;
+  $('rep-form').classList.toggle('hide', !open);
   $('rep-another').classList.toggle('hide', REP_BLOCKED || form);
+  $('rep-mine').classList.toggle('hide', !REP_LIST || open);
 }
-$('rep-another').onclick = () => { REP_OPEN = true; repFormShown(true); repGo(1); $('rep-newh').scrollIntoView({ block: 'start' }); };
+$('rep-another').onclick = () => { REP_OPEN = true; repFormShown(true); repGo(1); };
 async function paintMyRequests() {
   const box = $('rep-mine'), seq = ++REQ_SEQ;
   let list = [];
@@ -1347,7 +1552,7 @@ async function paintMyRequests() {
     repPeople(free);
     const again = who && [...document.querySelectorAll('input[name="rep-person"]')].find((r) => r.value === who.value); if (again) again.checked = true;
   }
-  box.classList.toggle('hide', !list.length); $('rep-newh').classList.toggle('hide', !list.length);
+  REP_LIST = list.length; $('rep-newh').classList.toggle('hide', !list.length);
   repFormShown(REP_OPEN || !list.length);
   box.innerHTML = list.length ? `<h2 class="sech">${esc(t('Your requests'))}</h2>` + list.map(requestCard).join('') : '';
   // Not accepted for the names: the WhatsApp button goes to the help number with a first message; no number, "speak to an admin".
@@ -1404,6 +1609,7 @@ $('rep-mine').addEventListener('change', async (ev) => {
   const no = inp.dataset.rqfile, f = inp.files && inp.files[0]; if (!f) return;
   inp.value = '';
   try {
+    const bad = pickTrouble('rql', f); if (bad) throw new Error(bad); // 2.55.14: before anything is sent
     PICK.rql = f;
     const file = await readFile('rql');
     delete PICK.rql;
@@ -1464,6 +1670,8 @@ $('rep-next1').onclick = () => {
  * kept (name, surname); a name on the list is split as the name check splits it (the last word, with van, der, du before it).
  */
 function paintNameCheck(w) {
+  // 2.55.14: the tick and the certificate stay when the same person is chosen again (Back, then Next); another person starts again.
+  if (NC_FOR !== w.value) { $('rep-namesok').checked = false; clearPick('rep'); NC_FOR = w.value; }
   const p = w.value === 'main' ? { first: ME.name, surname: ME.surname } : listNameParts(w.dataset.name);
   const surname = String(p.surname || '').trim().toUpperCase();
   const firsts = String(p.first || '').trim().split(/\s+/).filter((x) => x.replace(/[^A-Za-z\u00C0-\u024F]/g, '').length > 1);
@@ -1471,7 +1679,6 @@ function paintNameCheck(w) {
   $('rep-ncname').textContent = [String(p.first || '').trim(), surname].filter(Boolean).join(' ');
   $('rep-ncrules').innerHTML = [t('Surname on the certificate: {surname}, exactly', { surname }), names ? t('And at least one first name: {names}', { names }) : '']
     .filter(Boolean).map((x) => `<li class="yes">${esc(x)}</li>`).join('');
-  $('rep-namesok').checked = false;
 }
 /** "I checked: the names on the certificate are the same" is needed before the certificate is added (2.18.0). */
 function namesTicked() {
@@ -1494,7 +1701,6 @@ $('rep-next2').onclick = () => {
   if (!PICK.rep) return fail('e-rep2', new Error(t('Please add a photo or PDF.')));
   repGo(3);
 };
-$('rep-back').onclick = () => repGo(Math.max(1, REP - 1));
 $('b-report').onclick = async () => {
   $('e-report').textContent = '';
   try {
@@ -1505,7 +1711,7 @@ $('b-report').onclick = async () => {
     const file = await readFile('rep');
     const bankLetter = PICK.bank ? await readFile('bank') : undefined; // optional: a missing letter never stops the request
     const r = await run('submitRequest', { rid: rid(), personId: w.value, dateOfDeath: dod, claimant: $('rep-name').value, claimantCell: $('rep-cell').value, consent: $('rep-ok').checked, file, ...(bankLetter ? { bankLetter } : {}) }, 'Sending your request…');
-    clearPick('rep'); clearPick('bank');
+    repForget(); // the next report starts empty
     done(t('Request received'), t('Request {no} received', { no: r.requestNo }), t('For the late {who}. Membership: {bp}.', { who: nameCase(w.dataset.name), bp: ME.bp }),
       t('Our admins will check a few details and phone you. Please keep your request number.'));
     ME = null; MYREQ = null; await loadMe();
@@ -1519,7 +1725,7 @@ function dodValue() {
   return !w ? '' : w.value === 'today' ? dayIso(0) : w.value === 'yesterday' ? dayIso(1) : $('rep-dod').value;
 }
 function dodWords() {
-  const v = dodValue(); return v ? fmtDay(v, locale()) : '';
+  const v = dodValue(); return v ? shortDay(v) : '';
 }
 document.querySelectorAll('input[name="rep-when"]').forEach((r) => r.addEventListener('change', () => {
   $('rep-other').classList.toggle('hide', !(r.value === 'other' && r.checked));
@@ -1540,8 +1746,17 @@ function historyList() {
   return ACCT.payments.concat(fromCredit).sort((a, b) => ms(b.receivedAt) - ms(a.receivedAt));
 }
 /** What a payment was for, in words. */
-const forTxt = (p) => (p.items || []).map((n) => (n === 'REG' ? t('Joining fee') : /^ADV[1-6]$/.test(n) ? t(n[3] > 1 ? '{n} contributions in advance' : '{n} contribution in advance', { n: n[3] }) : n))
-  .concat(p.boost ? [t('Help to finish')] : []).join(', ');
+/** Who a contribution was for ("Mavis N."), from what the page has read (memberux.js callPerson); '' when not known. */
+const callWho = (id) => mask(callPerson(id, OWED, ACCT && ACCT.calls, ACCT && ACCT.allCalls));
+/** 2.55.14: "the late Mavis N." for a contribution in a sentence; its number when the name is not known. */
+const lateCall = (id) => (callWho(id) ? t('the late {name}', { name: callWho(id) }) : id);
+/**
+ * What a payment was for, as HTML (2.55.14: a contribution is "For the late Mavis N." with its number small and grey after it,
+ * memberux.js; before, only "L-0007").
+ */
+const forHtml = (p) => (p.items || []).map((n) => (n === 'REG' ? esc(t('Joining fee')) : /^ADV[1-6]$/.test(n) ? esc(t(n[3] > 1 ? '{n} contributions in advance' : '{n} contribution in advance', { n: n[3] }))
+  : callWho(n) ? esc(t('For the late {name}', { name: callWho(n) })) + codeTag(n) : esc(n)))
+  .concat(p.boost ? [esc(t('Help to finish'))] : []).join(', ');
 /** A payment that was not the exact amount: what is still to pay (a short payment; 2.55.6: not once it is paid), or the extra that
  * was kept as credit (it may be used since). */
 function appliedTxt(p) {
@@ -1560,7 +1775,7 @@ const PAY_LABEL = { 'to-check': 'Being checked', confirmed: 'Confirmed', rejecte
 /** Where a payment is, in words. */
 const statusTxt = (p) => (p.credit ? t('Paid from money paid ahead') : p.status === 'to-check' && p.held ? t('Being checked with your other payment') : t(PAY_LABEL[p.status] || sc(p.status)));
 /** One payment as a stacked row, not a table: a table squeezes the columns on a phone (and more so with large text). */
-const payRow = (p) => `<div class="prow"><div class="pl"><b>${esc(p.no)}</b><b class="pamt">${esc(rand(p.amount))}</b></div><div class="pfor">${esc(p.credit ? t('Contribution {id}', { id: p.no }) : forTxt(p))}${appliedTxt(p)}${p.recordedBy ? ' · ' + esc(t('An admin recorded it for you')) : ''}</div><div class="pl"><span class="muted">${esc(shortDay(p.paidOn))}</span><span class="pst ${esc(p.status)}">${esc(statusTxt(p))}</span></div>${['rejected', 'undone'].includes(p.status) ? `<div class="muted">${esc(whyTxt(p))}</div>` : ''}</div>`;
+const payRow = (p) => `<div class="prow"><div class="pl"><b>${esc(p.no)}</b><b class="pamt">${esc(rand(p.amount))}</b></div><div class="pfor">${p.credit ? (callWho(p.no) ? esc(t('For the late {name}', { name: callWho(p.no) })) + codeTag(p.no) : esc(t('Contribution {id}', { id: p.no }))) : forHtml(p)}${esc(appliedTxt(p))}${p.recordedBy ? ' · ' + esc(t('An admin recorded it for you')) : ''}</div><div class="pl"><span class="muted">${esc(shortDay(p.paidOn))}</span><span class="pst ${esc(p.status)}">${esc(statusTxt(p))}</span></div>${['rejected', 'undone'].includes(p.status) ? `<div class="muted">${esc(whyTxt(p))}</div>` : ''}</div>`;
 /** A line under Paid ahead, in fixed words (the server sends no other, reads.js memberCreditLine). */
 function creditTxt(reason) {
   const [, kind, id] = String(reason || '').match(/^(.*?):? ((?:L|P)-\d+)$/) || [];
@@ -1635,19 +1850,30 @@ function done(h, box, what, next, joy = false) {
   void ic.offsetWidth; ic.classList.add('go');
   if (joy) try { navigator.vibrate && navigator.vibrate([40, 30, 80]); } catch { /* not supported */ }
   $('ok-wa').href = 'https://wa.me/?text=' + encodeURIComponent(`${SOCIETY_NAME || 'Busizwe Phuthuma'}: ${box}. ${what} ${t('Please keep this number.')}`);
+  const back = doneBack();
   show('done');
+  DONE_BACK = back; // 2.55.14: the phone's Back goes there (Home), not to the steps just sent
 }
 
 /* ---------- No sign-in needed ---------- */
+/** 2.55.14: the first empty box of a form is named before the server is asked (it answered "could not match"). true when one was. */
+function emptyBox(boxes) {
+  const id = firstEmpty(boxes.map(([b]) => [b, $(b).value]));
+  if (!id) return false;
+  fieldError($(id), boxes.find(([b]) => b === id)[1]); $(id).focus();
+  return true;
+}
 $('b-status').onclick = async () => {
   $('e-status').textContent = ''; $('st-out').classList.add('hide');
+  if (emptyBox([['st-no', t('Please type the request number.')], ['st-cell', t('Please type your cellphone number.')]])) return;
   try {
     const r = await run('requestStatus', { sid: SID, no: $('st-no').value, cell: $('st-cell').value }, 'Checking…');
-    $('st-out').innerHTML = `<p>Request ${esc(r.no)} for ${esc(mask(r.person))}</p><p>${esc(t(r.status, { no: r.no }))}</p>`; $('st-out').classList.remove('hide');
+    $('st-out').innerHTML = `<p>${esc(t('Request {no} for {who}', { no: r.no, who: mask(r.person) }))}</p><p>${esc(t(r.status, { no: r.no }))}</p>`; $('st-out').classList.remove('hide');
   } catch (e) { fail('e-status', e); }
 };
 $('b-find').onclick = async () => {
   $('e-find').textContent = ''; $('fd-out').classList.add('hide');
+  if (emptyBox([['fd-cell', t('Please type your cellphone number.')], ['fd-sur', t('Please type your surname.')]])) return;
   try {
     const r = await run('findMyNumber', { sid: SID, cell: $('fd-cell').value, surname: $('fd-sur').value }, 'Looking…');
     $('fd-out').innerHTML = r.found.map((x) => `<p>${esc(x.name)}: <span class="receipt">${esc(x.bp)}</span></p><button class="btn" type="button" data-signbp="${esc(x.bp)}">${esc(t('Sign in with it'))}</button>`).join(''); $('fd-out').classList.remove('hide');
@@ -1758,6 +1984,7 @@ try {
     history.replaceState(history.state, '', location.pathname + (rest ? '?' + rest : '') + location.hash);
   } catch { return; }
   const bad = (e) => { fail('e-bud', e); $('e-bud').classList.remove('hide'); };
+  await LANG_READY; // 2.55.14: the page's sentences are made in the language chosen on this phone
   show('buddy');
   let o; try { o = await run('buddyInfo', { sid: SID, token }); } catch (e) { bad(e); return; }
     $('bud-who').textContent = o.amount > 0 ? t('{name} asked you to help. R{amount} is late.', { name: o.name, amount: num(o.amount) }) + (o.amount > o.levy ? ' ' + t('Support is back only when all of it is paid. A smaller amount also helps.') : '')
@@ -1771,7 +1998,7 @@ try {
     $('e-bud').classList.add('hide');
     try {
       const file = await readFile('bud');
-      const r = await run('buddyPay', { sid: SID, token, rid: id, from: $('bud-from').value, amount: Number(String($('bud-amt').value).replace(',', '.')), paidOn: $('bud-date').value, file }, 'Sending…');
+      const r = await run('buddyPay', { sid: SID, token, rid: id, from: $('bud-from').value, amount: readAmount($('bud-amt').value), paidOn: $('bud-date').value, file }, 'Sending…');
       $('bud-body').classList.add('hide'); $('bud-ok').classList.remove('hide');
       $('bud-ok').textContent = t('Thank you for helping {name}. We have your proof ({no}). An admin will check it.', { name: o.name, no: r.payNo });
     } catch (e) { bad(e); }
@@ -1798,18 +2025,3 @@ try {
 
 { const c = document.querySelector('.copy'); if (c) c.append(` Version ${VERSION}`); }
 
-/* Language: the choice is kept on this phone. Text that the page adds later is translated as it appears. */
-(async () => {
-  const sel = $('lang'), mine = $('me-lang'); if (!sel) return;
-  sel.innerHTML = mine.innerHTML = LANGS.map(([c, n]) => `<option value="${c}">${n}</option>`).join('');
-  // With the picker off, members always see English; ?lang=zu (kept for this visit only) previews a language for reviewers.
-  const preview = (() => { try { const q = new URLSearchParams(location.search).get('lang'); if (q) sessionStorage.setItem('bp-lang-preview', q); return sessionStorage.getItem('bp-lang-preview') || ''; } catch { return ''; } })();
-  const l = LANGUAGE_PICKER ? startLang() : (LANGS.some(([c]) => c === preview) ? preview : 'en');
-  $('langrow').classList.toggle('hide', !LANGUAGE_PICKER || !!member.token); // signed in, it is under My details
-  $('me-langbox').classList.toggle('hide', !LANGUAGE_PICKER);
-  sel.value = mine.value = l;
-  if (l !== 'en') await setLang(l, { remember: false });
-  sel.onchange = () => { mine.value = sel.value; setLang(sel.value); };
-  mine.onchange = () => { sel.value = mine.value; setLang(mine.value); };
-  watch();
-})();

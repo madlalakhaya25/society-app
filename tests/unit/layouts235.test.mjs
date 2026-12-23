@@ -37,8 +37,9 @@ test('Pay: three steps in order, each with what belongs on it', () => {
 
 test('Pay: each step is a history entry, so Back (top and phone) goes to the step before, keeping what was typed', () => {
   const go = fn('payGo');
-  assert.match(go, /history\.pushState\(\{ v: 'pay', d: DEPTH, ps: n \}/);
-  assert.match(go, /if \(push && !POPPING\)/);
+  // 2.55.14: the entry is added by stepPush (it also notes the screen of each depth, for Back after "Payment received").
+  assert.match(go, /if \(push && !POPPING\) stepPush\(\{ v: 'pay', ps: n \}\);/);
+  assert.match(fn('stepPush'), /history\.pushState\(\{ \.\.\.state, d: DEPTH \}/);
   assert.match(go, /t\('Step \{n\} of 3', \{ n \}\)/);
   // popstate: while Pay is on screen, a Pay entry only changes the step (no new render, nothing typed is lost).
   const pop = app.slice(app.indexOf("window.addEventListener('popstate'"), app.indexOf('function fail('));
@@ -55,7 +56,8 @@ test('Pay: each step is a history entry, so Back (top and phone) goes to the ste
 test('Pay: step 2 checks what Send checks; Send still checks everything itself', () => {
   const two = fn('payStep2Problem');
   assert.ok(two.includes("t('Type the amount you paid.')") && two.includes("'Please choose the date you paid.'") && two.includes("'Please choose how you paid.'"));
-  assert.match(app, /\$\('pay-next2'\)\.onclick = \(\) => \{\s*const bad = payStep2Problem\(\);\s*if \(bad\) \{ fail\('e-pay2', new Error\(bad\)\); return; \}\s*payGo\(3\);/);
+  // 2.55.14: a very large amount is asked about once in between (a question, never a stop: Next again goes on).
+  assert.match(app, /\$\('pay-next2'\)\.onclick = \(\) => \{\s*const bad = payStep2Problem\(\);\s*if \(bad\) \{ fail\('e-pay2', new Error\(bad\)\); return; \}[^}]*askBig\([^\n]*return; \}\s*payBigAsk\(false\);\s*payGo\(3\);/);
   const send = app.slice(app.indexOf("$('b-pay').onclick"), app.indexOf('/* ---------- Payments waiting for signal'));
   for (const s of ["throw new Error(t('Type the amount you paid.'))", "throw new Error('Please choose the date you paid.')", "throw new Error('Please choose how you paid.')", "await readFile('pay')"]) assert.ok(send.includes(s), s);
   // The money rules are the same: nothing short counts as paid in full.
@@ -75,8 +77,8 @@ test('Home: something owed is one big card with one big button and no Pay tile a
   assert.ok(!acct.includes("$('tile-pay').classList.remove('hide')"), 'no show-then-hide flicker while the card loads');
   // The big amount keeps its translation: the template is split only to make the amount bigger.
   const big = fn('oweBig');
-  assert.match(big, /t\('You owe R\{amount\}'\)/);
-  assert.match(big, /<span class="amt">/);
+  assert.match(big, /bigAmt\(t\('You owe R\{amount\}'\), total\)/);
+  assert.match(fn('bigAmt'), /<span class="amt">/);
   // The hold is still explained in full on Home (2.33.0).
   assert.match(card, /const holdTxt = holdLine\(s\.payments\);/);
 });
