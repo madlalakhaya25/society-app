@@ -100,7 +100,12 @@ K refunds ignore arrears; the stored "collected" figure is a snapshot, label it.
 
 **Skills to update:** `society-facts` should say there is no minimum shortfall for Help to finish.
 
-**Translations to check:** the 3 new Pay lines of 2.55.10 (zu, xh, st, tn drafts) with the `translator` agent.
+**Translations to check:** the 3 new Pay lines of 2.55.10 were checked by the `translator` agent (button now "I paid R{total}");
+a first-language speaker should still read them aloud, and the early help lines of 2.55.8.
+
+**Small gap left (2.55.10):** a payment saved without signal that mentioned help, sent after the help stopped counting
+(e.g. a new contribution opened in between): the server rightly gives no help, but "Your saved payment was sent: P-…"
+does not say so. One more translated line would cover it.
 
 **Owner task:** paste this in GitHub's About box: "Member and admin app for a burial society (Busizwe Phuthuma):
 contributions, proof-of-payment checks, holds, payouts to families, bank statement checks and a nightly money check.
