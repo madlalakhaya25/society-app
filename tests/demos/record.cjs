@@ -532,7 +532,7 @@ const ADMIN = {
     await d.scroll('.rec .btn'); await d.end('Link to this member files a payment to check. A different admin confirms it.');
   } },
   // 2.56.0: Bank vs app, on a made-up statement worked out by the server's own code (fixture.cjs adminBankGap).
-  'a-bankgap': { title: 'Bank vs app: explain and fix the gap', run: async (d) => {
+  'a-bankgap': { title: 'Bank vs app: fix the gap', run: async (d) => {
     await d.say('Tap Money, then Bank vs app.'); await d.tap('#botnav [data-nav="calls"]'); await d.tap('#app [data-go="bankgap"]');
     await d.see('.bghead'); await d.say('At the top: what the bank has, what the app has, and the money still to explain.', 4200);
     await d.scroll('.bgbar'); await d.say('The bar fills up as each group is explained.', 2600);

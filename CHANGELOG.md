@@ -12,7 +12,7 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 - **The app ties the certain lines itself**, when it saves a statement and every night: only when the amount, the BP number (or a payer the admins linked) and the dates (3 days or less) agree and nothing else fits, on either side. A cash deposit R5 more than the payment counts. The activity log says "Bank lines tied by the app". **Put back** takes a tie off; the app then never ties that line by itself again.
 - **Likely ties at once:** tick them and tap Tie the ticked ones; a different full admin approves them all in one tap in To do, Needs your approval. Likely means the name on the line, the reference on the slip, a family member's BP number, up to 7 days apart, one line for 2 to 4 members, or 2 to 4 lines for one payment. Claude can only suggest ties (shown as Claude's), never tie, ask or approve.
 - **"Bpoo42"** (the letter o for zero) is read as BP-0042 in the bank statement check too.
-- **How-to video** "Bank vs app: explain and fix the gap" in More, How-to videos.
+- **How-to video** "Bank vs app: fix the gap" in More, How-to videos.
 
 ### Changed
 - **The money check row on To do is calm**: drawn like the other rows, with a small amber number and one plain line ("2 things to look at", or "Bank vs app: R1,344.30 to explain" when that is the only thing, which opens Bank vs app). A small red number only when a family was paid more than was collected, or the ledger or a member's credit does not add up. No more red block.
