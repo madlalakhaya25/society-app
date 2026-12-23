@@ -743,7 +743,7 @@ export default {
   // 2.55.10: Pay, help ticked but the amount is less than everything owed plus the help (drafts for first-language review)
   "R{amount} is less than R{total}, so nothing goes to help this time. It pays what you owe first.": "R{amount} e kwa tlase ga R{total}, ka jalo ga go sepe se se yang kwa thusong ya go feleletsa lekgetlong leno. E duela se o se kolotang pele.",
   "R{amount} is less than R{total}, so nothing goes to help this time. It is kept as your money paid ahead.": "R{amount} e kwa tlase ga R{total}, ka jalo ga go sepe se se yang kwa thusong ya go feleletsa lekgetlong leno. E bolokwa e le madi a gago a a duetsweng pele.",
-  "Pay R{total} instead": "Duela R{total} go na le moo",
+  "I paid R{total}": "Ke duetse R{total}",
   "help to finish for the late {name}": "thuso ya go feleletsa ka ntlha ya loso lwa {name}",
   "Help to finish": "Thuso ya go feleletsa",
   "R{n} to help finish": "R{n} ya thuso ya go feleletsa",

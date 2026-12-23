@@ -743,7 +743,7 @@ export default {
   // 2.55.10: Pay, help ticked but the amount is less than everything owed plus the help (drafts for first-language review)
   "R{amount} is less than R{total}, so nothing goes to help this time. It pays what you owe first.": "I-R{amount} ingaphantsi kwe-R{total}, ngoko akukho nto iya kuncedo lokugqibezela ngeli xesha. Ihlawula into oyityalayo kuqala.",
   "R{amount} is less than R{total}, so nothing goes to help this time. It is kept as your money paid ahead.": "I-R{amount} ingaphantsi kwe-R{total}, ngoko akukho nto iya kuncedo lokugqibezela ngeli xesha. Igcinwa njengemali yakho ehlawulwe kwangaphambili.",
-  "Pay R{total} instead": "Hlawula i-R{total} endaweni yoko",
+  "I paid R{total}": "Ndihlawule i-R{total}",
   "help to finish for the late {name}": "uncedo lokugqibezela ngenxa yokusweleka kuka-{name}",
   "Help to finish": "Uncedo lokugqibezela",
   "R{n} to help finish": "R{n} yoncedo lokugqibezela",
