@@ -168,7 +168,7 @@ test('every forbidden action is refused for the robot key', async () => {
   const no = r.payNo;
   const tries = {
     adminDecidePayment: { no, decision: 'confirmed' }, adminUndoPayment: { no, reason: 'robot try' }, adminCreditDecide: { no: 'K-0001', decision: 'confirmed' },
-    adminPayoutPrepare: { requestNo: 'C-0001' }, adminPayoutApprove: { requestNo: 'C-0001' }, adminPayoutPaid: { requestNo: 'C-0001' }, adminSetPayoutApprovers: { emails: [E.b] },
+    adminPayoutPrepare: { requestNo: 'C-0001' }, adminPayoutWithdraw: { no: 'C-0001', version: 1 }, adminPayoutApprove: { requestNo: 'C-0001' }, adminPayoutPaid: { requestNo: 'C-0001' }, adminSetPayoutApprovers: { emails: [E.b] },
     adminRecordCash: { bp: 'BP-0003', amount: 75, paidOn: '2026-12-02' }, adminAddCredit: { bp: 'BP-0003', amount: -5, reason: 'robot try' },
     adminMember: { bp: 'BP-0003', op: 'details', data: { name: 'Changed', surname: 'Byrobot', cell: '0821111111' } }, adminAddMember: { name: 'Robot', surname: 'Added', cell: '0821111112' },
     adminFamily: { bp: 'BP-0003', op: 'addMany', persons: [] }, adminSetAdmin: { email: 'new@test.local', role: 'full', name: 'New' }, adminNewPin: { email: E.b },

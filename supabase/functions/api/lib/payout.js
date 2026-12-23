@@ -190,9 +190,10 @@ export const adminPayoutPrepare = onCall(async (req) => {
     feeAmt = Math.round(Number(fee || 0));
     if (!(feeAmt >= 0 && feeAmt <= 500)) fail('Type the bank fees for the admin: R0 to R500.');
   }
-  const prev = r.payout || null, release = !!x.room.release, n = release ? done.length + 1 : x.room.next, final = x.room.final;
+  // kept: the payment being changed, or the one last taken back (adminPayoutWithdraw): its ask and its bank account still count.
+  const prev = r.payout || null, kept = prev || r.payoutBack || null, release = !!x.room.release, n = release ? done.length + 1 : x.room.next, final = x.room.final;
   // The family's ask (rule 2): needed for an early part, kept from the same part when no new file is sent.
-  let askRec = prev && prev.part === n && prev.ask ? prev.ask : null, askFile = null;
+  let askRec = kept && kept.part === n && kept.ask ? kept.ask : null, askFile = null;
   if (ask && ask.file) {
     const how = ask.how === 'written' ? 'written' : ask.how === 'whatsapp' ? 'whatsapp' : '';
     if (!how) fail('Say how the family asked: on WhatsApp or in writing.');
@@ -219,7 +220,7 @@ export const adminPayoutPrepare = onCall(async (req) => {
   const facts = parts.letterFacts(r);
   if (facts && facts.holder && !holderFits(facts.holder, [r.claimant, `${mem.name || ''} ${mem.surname || ''}`])) flags.unshift(`Account holder on the bank letter (${facts.holder}) is not the claimant or the member`);
   // A bank account other than the first one filled in for this part stays marked on it (shown to every approver) until it is paid.
-  const same = prev && prev.part === n ? prev : null;
+  const same = kept && kept.part === n ? kept : null;
   const accountWas = same ? same.accountWas || same.account : '';
   const version = Math.max(Number(r.payoutVersion || 0), Number((prev || {}).version || 0)) + 1;
   if (askFile) {
@@ -235,10 +236,37 @@ export const adminPayoutPrepare = onCall(async (req) => {
     if (cur.status !== 'approved') fail('Another admin already changed this request. Please open it again.');
     if (Number((cur.payout || {}).version || 0) !== Number((prev || {}).version || 0) || parts.partsOf(cur).length !== done.length) fail('Another admin changed this payout. Please open it again.');
     if (stopped(cur)) fail('Further payments to this family are stopped (two full admins).');
-    tx.update(ref, { payout, payoutVersion: version, payAccountKey: accountKey || null });
-    log(sid, admin, same || (prev && !prev.part) ? 'Changed a payout (approvals start again)' : 'Filled in a payout', `${no} ${partWords(payout)} R${amt} to ${maskAccounts(to)}${same && same.account !== acc ? `; bank account changed from ${accountEnd(same.account)} to ${accountEnd(acc)}` : ''}${flags.length ? `; flags: ${flags.join('; ')}` : ''}`, tx);
+    tx.update(ref, { payout, payoutVersion: version, payAccountKey: accountKey || null, ...(r.payoutBack ? { payoutBack: null } : {}) });
+    log(sid, admin, prev && (same || !prev.part) ? 'Changed a payout (approvals start again)' : 'Filled in a payout', `${no} ${partWords(payout)} R${amt} to ${maskAccounts(to)}${same && same.account !== acc ? `; bank account changed from ${accountEnd(same.account)} to ${accountEnd(acc)}` : ''}${flags.length ? `; flags: ${flags.join('; ')}` : ''}`, tx);
   });
   return { ok: true, version, part: n, final, flags, locked: !!change };
+});
+
+/**
+ * Take back a filled-in payment that nobody has approved yet (any full admin, not for their own family): nothing is waiting on the
+ * request then, so for example help to finish can still start (boost.startBlock). No money moves and nothing is approved here. What
+ * was filled in is logged, and the ask and the bank account stay on payoutBack until the payment is filled in again, so another
+ * account is still marked as changed. An approved one stays: it can only be changed, which starts the approvals again.
+ */
+export const adminPayoutWithdraw = onCall(async (req) => {
+  const { sid, no, version } = req.data || {};
+  const { admin } = await asAdmin(req, sid, { full: true });
+  if (!/^C-\d{4,6}$/.test(String(no || ''))) fail('Request not found.');
+  const ref = db().doc(`societies/${sid}/requests/${no}`);
+  return db().runTransaction(async (tx) => {
+    const r = (await tx.get(ref)).data();
+    if (!r) fail('Request not found.');
+    notOwnBp(admin, r.bp, 'a payment to its family');
+    const p = r.payout;
+    if (r.status !== 'approved' || !p) fail('There is no payment to take back on this request.');
+    if (Number(p.version) !== Number(version)) fail('The payout was changed. Please open it again.');
+    if ((p.approvals || []).length) fail(`${p.approvals.map((a) => a.name).join(' and ')} already approved it, so it cannot be taken back.`);
+    const last = parts.lastPart(r);
+    const back = { part: p.part || 0, account: p.account, ...(p.accountWas ? { accountWas: p.accountWas, accountChangedBy: p.accountChangedBy || '' } : {}), ...(p.ask ? { ask: p.ask } : {}), by: admin.name, byEmail: admin.email, at: new Date() };
+    tx.update(ref, { payout: null, payoutBack: back, payAccountKey: (last && last.accountKey) || null });
+    log(sid, admin, 'Took back a payout nobody had approved', `${no} ${partWords(p)} R${p.amount} to ${maskAccounts(p.paidTo)}, filled in by ${p.preparedBy}`, tx);
+    return { ok: true };
+  });
 });
 
 /**
@@ -496,6 +524,10 @@ export const adminPayoutFinish = onCall(async (req) => {
     if (!x.room.finish) fail(x.room.release ? 'There is still a held amount to release: fill in the release instead.' : 'There is still money to pay to this family: fill in the final part instead.');
     const ask = r.finishAsk, total = parts.paidSoFar(r);
     const held = x.room.release ? 0 : x.room.keep;
+    // With nothing held this is the family's end (the request is paid): not while members are asked to help finish, or a gift waits
+    // for a check, as for the release. With an amount held, its release still comes and waits for it.
+    const busy = held > 0 ? '' : await boostBusy(sid, r, Date.now(), { tx, finish: true });
+    if (busy) fail(busy);
     if (!ask) {
       tx.update(ref, { finishAsk: { by: admin.name, byEmail: admin.email, at: new Date() } });
       log(sid, admin, 'Asked to finish paying the family', `${no}: ${x.room.release ? 'nothing is left to release (payments were undone)' : held > 0 ? `nothing to pay in the final part; R${held} is held back` : 'everything collected was paid in parts'} (R${total} paid)`, tx);

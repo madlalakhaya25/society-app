@@ -787,4 +787,7 @@ export default {
   "Given back after leaving": "Ibuyiselwe ngemuva kokuphuma",
   "Taken off by an admin": "Isuswe ngumphathi",
   "Added by an admin": "Yengezwe ngumphathi",
+  // help to finish that is being checked
+  "Your R{amount} to help finish for the late {name} is being checked. Thank you.": "U-R{amount} wakho wokusiza ukuphelelisa usizo ngenxa yokushona kuka-{name} uyahlolwa. Siyabonga.",
+  "Your help for this family is being checked. Thank you.": "Usizo lwakho lwalo mndeni luyahlolwa. Siyabonga.",
 };

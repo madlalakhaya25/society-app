@@ -145,13 +145,19 @@ function amountNote(amount, due) {
 /** How close in time two payments for the same member and amount must be to look like the same money entered twice. */
 const DOUBLE_DAYS = 2;
 /**
+ * Two payments that are nothing but help to finish (boost.js), for two different families: one gift for each, so the same amount on
+ * the same day is no sign of the same money. Help for the same family twice, or beside a contribution, is still looked at.
+ */
+const onlyHelp = (p) => !!p.boost && Number((p.plan || {}).boost) > 0 && Math.abs(Number(p.plan.boost) - Number(p.amount)) < CENT;
+const twoGifts = (a, b) => onlyHelp(a) && onlyHelp(b) && a.boost !== b.boost;
+/**
  * Payments that may be the same money as p (entered twice: a member upload and an admin, or two admins): not rejected, the same
  * member and amount, received within 2 days either side or paid on the same date. Closest first. Only a flag: never refuse money.
  */
 function possibleDoubles(p, others, days = DOUBLE_DAYS) {
   const at = whenMs(p.receivedAt) || Date.now(), amt = Number(p.amount);
   const gap = (x) => { const t = whenMs(x.receivedAt); return t ? Math.abs(t - at) : Infinity; }; // no time known: only the paid-on date counts
-  return (others || []).filter((x) => x && x.no !== p.no && x.status !== 'rejected' && x.status !== 'undone' && x.bp === p.bp && Number(x.amount) === amt
+  return (others || []).filter((x) => x && x.no !== p.no && x.status !== 'rejected' && x.status !== 'undone' && x.bp === p.bp && Number(x.amount) === amt && !twoGifts(x, p)
       && (gap(x) <= days * 864e5 || (p.paidOn && x.paidOn === p.paidOn)))
     .sort((a, b) => gap(a) - gap(b));
 }
@@ -219,7 +225,7 @@ function aheadNow(p, member = {}) {
  */
 function secondPayments(p, others, days = SECOND_DAYS) {
   const at = whenMs(p.receivedAt) || Date.now(), amt = Number(p.amount);
-  return (others || []).filter((x) => x && x.no !== p.no && LIVE.includes(x.status) && x.bp === p.bp && Math.abs(Number(x.amount) - amt) <= ROUND && before(x, p)
+  return (others || []).filter((x) => x && x.no !== p.no && LIVE.includes(x.status) && x.bp === p.bp && Math.abs(Number(x.amount) - amt) <= ROUND && before(x, p) && !twoGifts(x, p)
     && ((whenMs(x.receivedAt) && Math.abs(at - whenMs(x.receivedAt)) <= days * DAY) || dayGap(x.paidOn, p.paidOn) <= days));
 }
 /**
@@ -1463,7 +1469,10 @@ function thanksLink(societyName, member, payment) {
     const bits = [`Sawubona ${first}. Thank you! ${societyName} has confirmed your payment of R${payment.amount} (${payment.no}).`];
     if (short.length) bits.push(`It is kept towards what you owe: ${short.join(' and ')} is still to pay.`);
     else bits.push(isReg && payment.items.length === 1 ? 'Your once-off registration fee is now paid.' : 'Your payment is now marked as paid.');
-    if (ap.credit > 0) bits.push(`R${ap.credit} is kept as credit for your next contributions.`);
+    // Help to finish becomes credit first and is taken from it at once (adminDecidePayment): it is the family's, not the member's credit.
+    const credit = r2(Number(ap.credit || 0) - Number(ap.boost || 0));
+    if (credit > 0) bits.push(`R${credit} is kept as credit for your next contributions.`);
+    if (ap.boost > 0) bits.push(`R${ap.boost} went to help finish for the family.`);
     bits.push('Ngiyabonga kakhulu!');
     return { name: first, wa: 'https://wa.me/27' + cell.slice(1) + '?text=' + encodeURIComponent(bits.join(' ')) };
   }

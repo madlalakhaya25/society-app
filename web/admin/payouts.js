@@ -96,6 +96,8 @@ function stopHtml(x, i) {
     <label for="psr${i}">Why</label><input id="psr${i}" maxlength="200"><button class="btn ${s.stopped ? '' : 'bad'}" type="button" data-pstop="${i}" data-op="${s.stopped ? 'restart' : 'stop'}">${s.stopped ? 'Ask to restart' : 'Ask to stop'}</button></details>`;
 }
 
+/** Before the family's last step (the release, or finishing), when help to finish could still start (S.boost.can, the server's answer). */
+const helpFirst = (x) => (((S.boost || {}).can || {})[x.no] ? '<p class="msg warn pphelp"><b>Start help to finish first, if members should be asked.</b> Once this family has had its last payment, it can no longer start.</p>' : '');
 /** The fill-in form: the next part, or the final part once collection has ended. v: a waiting payment's values when changing it. */
 function form(x, i, m, v = {}) {
   const r = m.room, list = approvers();
@@ -106,7 +108,7 @@ function form(x, i, m, v = {}) {
     <label class="check"><input type="checkbox" id="pac${i}"><span>It came from ${esc([x.claimantCell, x.loginCell].filter(Boolean).filter((c, k, a) => a.indexOf(c) === k).join(' or '))} (the cellphone on file)</span></label></fieldset>`;
   const head = r.release ? `<b>Release of the held amount</b> · not one of the ${parts.MAX_PAYMENTS} payments, no minimum`
     : r.final ? `<b>Final part</b> · no minimum, ${esc(R(r.keep))} held back for ${parts.HOLD_DAYS} days` : `<b>Part ${r.next} of up to ${parts.MAX_PAYMENTS}</b>`;
-  return `<p class="pph">${head}</p>
+  return `<p class="pph">${head}</p>${r.release && !v.version ? helpFirst(x) : ''}
     <label for="pa${i}">Amount for the family (R${r.final || r.release ? '1' : parts.PART_MIN} to R${r.room})</label><input id="pa${i}" inputmode="numeric" value="${esc(v.amount || r.room || '')}">
     ${ask}
     <label for="pt${i}">Paid to (name)</label><input id="pt${i}" value="${esc(v.paidTo || x.claimant || '')}">
@@ -195,7 +197,8 @@ function waitingHtml(x, i, m, p) {
     ${mine ? `<button class="btn ok" type="button" data-pap="${i}">I approve this payout</button>` : ''}
     ${pay}
     ${p.part && !p.final && !p.release ? `<p class="muted">Part ${p.part + 1} can only be filled in after this part's proof is uploaded.</p>` : ''}
-    <details class="card fold"><summary><h2>Change the payout</h2></summary>${m.room.can ? form(x, i, m, p) : `<p class="muted">${esc(quietLine(x, m))}</p>`}</details>`;
+    <details class="card fold"><summary><h2>Change the payout</h2></summary>${m.room.can ? form(x, i, m, p) : `<p class="muted">${esc(quietLine(x, m))}</p>`}</details>
+    ${(p.approvals || []).length || x.bp === S.me.bp ? '' : `<p class="muted">Nobody has approved it yet, so it can be taken back. Nothing is paid, and it can be filled in again.</p><button class="btn alt" type="button" data-pback="${i}">Take this payment back</button>`}`;
 }
 const toMs = (v) => (!v ? 0 : typeof v === 'number' ? v : v.toMillis ? v.toMillis() : v.seconds ? v.seconds * 1000 : Date.parse(v) || 0);
 
@@ -245,7 +248,9 @@ function boostHtml(x, i) {
       ${open && !b.stopped ? `<label class="lbl" for="pbsr${i}">Why stop asking?</label><input id="pbsr${i}" maxlength="200"><button class="btn alt" type="button" data-pboost="${i}" data-op="stop">Stop help to finish</button>` : ''}
       ${b.done ? '' : `<button class="btn alt" type="button" data-pboost="${i}" data-op="back">Give back what late members paid now</button>`}</div>`;
   }
-  if (!can || x.bp === S.me.bp) return '';
+  if (x.bp === S.me.bp) return '';
+  const why = (all.why || {})[x.no]; // approved, money is missing, but it cannot start now: the server's reason
+  if (!can) return why ? `<div class="card infocard ppboost"><h3>Help to finish</h3><p class="muted">${esc(why)}</p></div>` : '';
   if (!ck) {
     return `<div class="card infocard ppboost"><p><b>${R(can.short)} is missing for this family.</b> Members can be asked to help finish: about ${R(can.each)} each from ${can.asked} members, their own choice. What late members pay goes to the family first; once the family has R15,000 or has had its last payment, it is given back to them, up to what they gave.</p>
       <button class="btn alt" type="button" data-pboost="${i}" data-op="check">Check help to finish</button></div>`;
@@ -275,8 +280,11 @@ export function payoutPanel(x, i) {
   if (last && !(last.proof && last.proof.file)) return head + `<p class="muted ppquiet">${esc(quietLine(x, m))}</p>` + stop;
   if (r.can) return head + `<div class="card">${form(x, i, m)}</div>` + stop;
   if (r.finish) {
+    // Nothing held: finishing is the family's end, so it waits while help to finish is open (the server refuses it too).
+    const hb = r.why === 'held' ? null : ((S.boost || {}).list || []).find((y) => y.no === x.no && (y.state === 'open' || y.state === 'waits'));
+    if (hb) return head + `<p class="muted ppquiet">Help to finish is still open for this family, until ${esc(fmtDate(hb.closesAt))}. Finishing waits until it closes, so what members give can still reach the family.</p>` + stop;
     const ask = x.finishAsk, word = r.why === 'held' ? 'the final part has nothing to pay' : r.release ? 'nothing is left to release' : 'the family has received everything';
-    return head + `<p class="muted ppquiet">${esc(quietLine(x, m))}</p>${ask ? `<p class="muted">${esc(ask.by)} asked to finish, ${esc(fmtWhen(ask.at))}.</p>` : ''}
+    return head + `<p class="muted ppquiet">${esc(quietLine(x, m))}</p>${r.why === 'held' ? '' : helpFirst(x)}${ask ? `<p class="muted">${esc(ask.by)} asked to finish, ${esc(fmtWhen(ask.at))}.</p>` : ''}
       ${ask && ask.byEmail === S.me.email ? '<p class="muted">A different full admin must confirm it.</p>' : `<button class="btn" type="button" data-pfinish="${i}">${ask ? `Confirm: ${word}` : `Finish: ${word}`}</button>`}` + stop;
   }
   return head + `<p class="muted ppquiet">${esc(quietLine(x, m))}</p>` + stop;
@@ -286,7 +294,7 @@ document.addEventListener('change', (ev) => { const s = ev.target.closest && ev.
 
 /** The buttons on the Pay the family panel. */
 export async function payoutAct(d, t) {
-  const i = Number(d.pp ?? d.pap ?? d.ppd ?? d.pcallrec ?? d.pstop ?? d.pfinish ?? d.bletter ?? d.pbank ?? d.ppot ?? d.pboost), x = S.todo.requests[i]; if (!x) return;
+  const i = Number(d.pp ?? d.pap ?? d.ppd ?? d.pcallrec ?? d.pstop ?? d.pfinish ?? d.bletter ?? d.pbank ?? d.ppot ?? d.pboost ?? d.pback), x = S.todo.requests[i]; if (!x) return;
   const back2 = (msg) => () => { toast(msg); reopenRequests(); };
   const err = (e) => toast(e.message, 'err');
   if (d.pp != null) {
@@ -297,6 +305,7 @@ export async function payoutAct(d, t) {
       .then((r) => back2(r.locked ? 'Sent. The account is not the account on file: a different admin must phone the claimant before anyone can approve.' : 'Sent to the approvers')(), err);
   }
   if (d.pap != null) return twoStep(t, () => run('adminPayoutApprove', { no: x.no, version: x.payout.version, part: x.payout.part || undefined }, 'Saving…').then((r) => back2(r.agreed ? `Approved. ${Who()} have approved: it can be paid.` : 'Approved')(), err));
+  if (d.pback != null) return twoStep(t, () => run('adminPayoutWithdraw', { no: x.no, version: x.payout.version }, 'Saving…').then(back2('Taken back. Nothing is waiting on this request now.'), err));
   if (d.pcallrec != null) return run('adminPayoutCall', { no: x.no, version: x.payout.version, answer: $('pcr' + i).value, note: $('pcn' + i).value }, 'Saving…').then((r) => back2(r.unlocked ? 'Saved. Approval is unlocked.' : 'Saved. Approval stays locked.')(), err);
   if (d.pstop != null) return twoStep(t, () => run('adminPartsStop', { no: x.no, op: d.op, reason: $('psr' + i) ? $('psr' + i).value : '' }, 'Saving…').then((r) => back2(r.asked ? 'Asked. A different full admin must confirm it.' : r.stopped === true ? 'Further payments are stopped.' : r.stopped === false ? 'Payments can start again.' : 'Saved')(), err));
   if (d.pfinish != null) return twoStep(t, () => run('adminPayoutFinish', { no: x.no }, 'Saving…').then((r) => back2(r.asked ? 'Asked. A different full admin must confirm it.' : r.held > 0 ? `Finished. ${R(r.held)} is held back for ${parts.HOLD_DAYS} days, then released to the family.` : 'Finished. The thank-you can now be sent from Money.')(), err));

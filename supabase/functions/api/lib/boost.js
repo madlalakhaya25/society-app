@@ -94,8 +94,8 @@ export function startBlock({ r, call, collected, limit, on, now = Date.now() }) 
   if (r.heldBack && r.heldBack.released) return 'The family\'s last payment was already made.';
   // 2.55.1 (as the pot): never while a payment to the family is filled in. The release of the held amount is the family's last
   // payment: filled in before help to finish, what members give would have no payment left to reach the family.
-  if (r.payout && r.payout.release) return 'The release of the held amount is already filled in, so help to finish can no longer start: what members give would have no payment left to reach the family.';
-  if (r.payout) return 'A payment to this family is filled in and waiting. Pay it first, then start help to finish.';
+  if (r.payout && r.payout.release) return 'The release of the held amount is already filled in, so help to finish cannot start: what members give would have no payment left to reach the family. If nobody has approved it yet, take it back, then start help to finish.';
+  if (r.payout) return 'A payment to this family is filled in and waiting. Pay it first (or take it back, if nobody has approved it yet), then start help to finish.';
   if (!call) return 'This request has no contribution yet.';
   if (!parts.collectionEnded({ collected, limit, open: call.open !== false, openedAt: call.openedAt, now }).ended) return 'Members are still contributing. Help to finish can start once collection has ended (7 days after the contribution opened).';
   const short = c2(limit - collected);
@@ -248,8 +248,8 @@ function adminRow(b, collected, limit, on, now) {
 /* ---------- admins ---------- */
 
 /**
- * op 'see' (full admins): the switch, every boost (asked, given, given back, written off) and which approved requests could start one
- *   (can: { no: { short, asked, each } }).
+ * op 'see' (full admins): the switch, every boost (asked, given, given back, written off), which approved requests could start one
+ *   (can: { no: { short, asked, each } }) and why the others with money missing cannot (why: { no: words }).
  * op 'check' | 'start' (full admins, not for their own family): what it would ask, and start it.
  * op 'stop' (full admins): no more asking; what was given stays with the family.
  * op 'back' (full admins): give back now what late members paid (it also runs every night).
@@ -266,17 +266,19 @@ export const adminBoost = onCall(async (req) => {
     const [members, boosts, requests] = await Promise.all([allOf(sid, 'members', 'bp'), allOf(sid, 'boosts', 'no'), allOf(sid, 'requests', 'no')]);
     const calls = Object.fromEntries((await allOf(sid, 'calls', 'id')).map((c) => [c.id, c]));
     const got = (id) => c2(members.filter((m) => (m.calls || {})[id]).length * Number((calls[id] || {}).amount || 0));
-    const can = {};
+    const can = {}, whyNot = {};
     if (on) {
       for (const r of requests) {
         const call = calls[r.callId], collected = got(r.callId);
-        if (startBlock({ r, call, collected, limit, on, now })) continue;
+        const block = startBlock({ r, call, collected, limit, on, now });
+        if (block && r.status === 'approved' && !r.boost && call && collected < limit) whyNot[r.no] = block;
+        if (block) continue;
         const asked = members.filter((m) => askable(m, society, r.bp)).length, short = c2(limit - collected);
         can[r.no] = { short, asked, each: boostEach({ short, asked }) };
       }
     }
     return { on, everOn: !!set, vote: (set && set.vote) || '', by: (set && set.by) || '', at: set ? ms(set.at) : 0, offWhy: (set && set.offWhy) || '',
-      list: boosts.map((b) => adminRow(b, got(b.callId), limit, on, now)).sort((a, b) => (a.no < b.no ? 1 : -1)), can };
+      list: boosts.map((b) => adminRow(b, got(b.callId), limit, on, now)).sort((a, b) => (a.no < b.no ? 1 : -1)), can, why: whyNot };
   }
   if (op === 'on' || op === 'off') {
     if (op === 'on' && on) fail('Help to finish is already on.');
@@ -360,7 +362,9 @@ export async function settleBoost(sid, no, now = Date.now(), by = SYSTEM) {
     if (got > 0) { added = c2(added + got); n += 1; }
   }
   const fresh = (await boostRef(sid, no).get()).data();
-  const end = endOf(fresh, { given: plan.given, total: plan.total, now, closed: !boostState(fresh, now, boostOn(society)).open && boostState(fresh, now).why !== 'waits' });
+  // Not while a gift still waits for a check (it reached the app while this was open, so it counts when it is confirmed): what late
+  // members pay could then never be given back for it.
+  const end = await giftWaits(sid, no) ? '' : endOf(fresh, { given: plan.given, total: plan.total, now, closed: !boostState(fresh, now, boostOn(society)).open && boostState(fresh, now).why !== 'waits' });
   if (end) await boostRef(sid, no).update({ active: false, done: { at: new Date(now), kind: end, back: c2(Object.values(fresh.back || {}).reduce((t, a) => t + Number(a || 0), 0)), off: end === 'off' ? c2(plan.given - plan.total) : 0 } });
   if (added > 0 || end) await log(sid, by, 'Help to finish: given back', `${no}: R${added} to ${n} members now; R${plan.total} of R${plan.given} in all${end === 'off' ? `; the rest (R${c2(plan.given - plan.total)}) written off after ${BACK_DAYS} days` : end === 'back' ? '; everything was given back' : ''}`);
   return { total: plan.total, given: plan.given, added, members: n, end };
@@ -412,6 +416,8 @@ function who(req) {
 }
 const openCalls = async (sid) => (await db().collection(`societies/${sid}/calls`).where('open', '==', true).limit(ledger.LEDGER_MAX).get()).docs.map((d) => ({ id: d.id, ...d.data() }));
 const sentOf = async (sid, bp) => (await db().collection(`societies/${sid}/payments`).where('bp', '==', bp).where('status', '==', 'to-check').limit(50).get()).docs.map((d) => d.data());
+/** The member's payment, still being checked, with help for this family (sent: sentOf), or undefined. */
+const sentFor = (sent, no) => sent.find((p) => p.boost === no && Number((p.plan || {}).boost) > 0);
 /** The member owes nothing now (money paid ahead may be given only then: it pays their own contributions first). */
 const owesNothing = (society, m, calls, sent) => !rules.owedItems(society, m, calls, sent).length;
 
@@ -422,12 +428,13 @@ export function mineOf(b, bp, now = Date.now()) {
   const g = (b.gifts || {})[bp];
   if (!g) return null;
   if (b.done && now - ms(b.done.at) > SHOW_DAYS * DAY) return null;
-  return { no: b.no, person: shortName(b.person), gave: c2(g.amount), back: c2((b.back || {})[bp] || 0), state: b.done ? (b.done.kind === 'off' ? 'off' : 'back') : 'giving' };
+  return { no: b.no, person: shortName(b.person), gave: c2(g.amount), back: c2((b.back || {})[bp] || 0), state: b.done && ['off', 'back'].includes(b.done.kind) ? b.done.kind : 'giving' };
 }
 
 /**
- * op 'see': { asks: [{ no, person, amount, until (ms), credit: may give from money paid ahead }], mine: [mineOf] }. Nothing while it
- * is switched off (what a helper gave is still shown).
+ * op 'see': { asks: [{ no, person, amount, until (ms), credit: may give from money paid ahead }], checking: [{ no, person, amount }]:
+ * help in a payment still being checked (that family is not asked for again), mine: [mineOf] }. Nothing is asked while it is
+ * switched off (what a helper gave is still shown).
  * op 'give' { no }: give the amount asked from money paid ahead, in one tap.
  */
 export const memberBoost = onCall(async (req) => {
@@ -437,14 +444,15 @@ export const memberBoost = onCall(async (req) => {
   if (op === 'see') {
     const [society, m, boosts] = await Promise.all([db().doc(`societies/${sid}`).get().then((d) => d.data() || {}), db().doc(`societies/${sid}/members/${bp}`).get().then((d) => d.data()),
       db().collection(`societies/${sid}/boosts`).limit(200).get().then((q) => q.docs.map((d) => d.data()))]);
-    if (!m) return { asks: [], mine: [] };
+    if (!m) return { asks: [], checking: [], mine: [] };
+    const sent = boosts.length ? await sentOf(sid, bp) : [], waits = (b) => (b.gifts || {})[bp] ? null : sentFor(sent, b.no);
     // 2.55.1: with the request, so nothing is asked once the family can no longer be paid (giftBlock).
-    const open = boosts.filter((b) => askFor(m, society, b, now) > 0);
+    const open = boosts.filter((b) => askFor(m, society, b, now) > 0 && !waits(b));
     const reqs = open.length ? (await db().getAll(...open.map((b) => reqRef(sid, b.no)))).map((d) => d.data() || null) : [];
     const asks = open.map((b, i) => ({ b, amount: askFor(m, society, b, now, reqs[i] || {}) })).filter((x) => x.amount > 0);
-    const free = asks.length && Number(m.credit || 0) > 0 ? owesNothing(society, m, await openCalls(sid), await sentOf(sid, bp)) : false;
+    const free = asks.length && Number(m.credit || 0) > 0 ? owesNothing(society, m, await openCalls(sid), sent) : false;
     return { asks: asks.map(({ b, amount }) => ({ no: b.no, person: shortName(b.person), amount, until: ms(b.closesAt), credit: free && Number(m.credit || 0) >= amount - 0.004 })),
-      mine: boosts.map((b) => mineOf(b, bp, now)).filter(Boolean) };
+      checking: boosts.filter(waits).map((b) => ({ no: b.no, person: shortName(b.person), amount: c2(waits(b).plan.boost) })), mine: boosts.map((b) => mineOf(b, bp, now)).filter(Boolean) };
   }
   if (op !== 'give') fail('Please choose one.');
   if (req.auth.token.viewAs) throw new HttpsError('permission-denied', 'Viewing as a member is read only. Nothing can be changed.');
@@ -456,6 +464,7 @@ export const memberBoost = onCall(async (req) => {
   return withMember(sid, bp, async (m, tx) => {
     const b = (await tx.get(boostRef(sid, no))).data(), r = (await tx.get(reqRef(sid, no))).data();
     if ((b.gifts || {})[bp]) fail('You already helped this family. Thank you.');
+    if (sentFor(sent, no)) fail('Your help for this family is being checked. Thank you.');
     const want = r ? askFor(m, society, b, now, r) : 0;
     if (!want) fail('Help to finish is closed. Thank you.');
     if (!owesNothing(society, m, calls, sent)) fail('Please pay what you owe first. Your money paid ahead pays your own contributions first.');
@@ -502,14 +511,18 @@ export function giveFromPayment(tx, sid, ctx, { b, r }, { member, p, by, at }) {
   return giveInTx(tx, sid, { member, b, r, want: Number(p.plan.boost), room: roomOf(b, ctx.collected, ctx.limit), via: p.no, at, by });
 }
 
-/** For the payout (payout.js): is the boost still asking, or a payment for it still waiting for a check? Then the release waits. */
-export async function boostBusy(sid, r, now = Date.now()) {
+/** Is a payment with help for this family still waiting for a check? */
+const giftWaits = async (sid, no) => (await db().collection(`societies/${sid}/payments`).where('boost', '==', no).where('status', '==', 'to-check').limit(1).get()).docs.length > 0;
+/**
+ * For the payout (payout.js): is the boost still asking, or a payment for it still waiting for a check? Then the release waits, and so
+ * does finishing the family with no payment (finish: true; tx: the boost is read in that transaction).
+ */
+export async function boostBusy(sid, r, now = Date.now(), { tx = null, finish = false } = {}) {
   if (!r || !r.boost) return '';
-  const b = (await boostRef(sid, r.no).get()).data();
+  const b = (await (tx ? tx.get(boostRef(sid, r.no)) : boostRef(sid, r.no).get())).data();
   const st = boostState(b, now);
-  if (st.open || st.why === 'waits') return `Help to finish is still open for this family, until ${saDay(ms(b.closesAt))}. The release of the held amount waits until it closes, so it can include what members gave.`;
-  const waiting = (await db().collection(`societies/${sid}/payments`).where('boost', '==', r.no).where('status', '==', 'to-check').limit(5).get()).docs.length;
-  return waiting ? 'A payment with help to finish for this family is still waiting for a check. Confirm or reject it first, then fill in the release.' : '';
+  if (st.open || st.why === 'waits') return `Help to finish is still open for this family, until ${saDay(ms(b.closesAt))}. ${finish ? 'Finishing waits until it closes, so what members give can still reach the family.' : 'The release of the held amount waits until it closes, so it can include what members gave.'}`;
+  return await giftWaits(sid, r.no) ? `A payment with help to finish for this family is still waiting for a check. Confirm or reject it first, then ${finish ? 'finish' : 'fill in the release'}.` : '';
 }
 
 /** For the bank check of a payout: how much of what members gave this family was seen in the bank. */

@@ -74,7 +74,7 @@ test('a wrong or missing key is refused by the api', async () => {
 
 const FORBIDDEN = [
   // money decisions: never confirm or reject anything, never payouts
-  'adminDecidePayment', 'adminCreditDecide', 'adminOtherDecide', 'adminPayoutPrepare', 'adminPayoutApprove', 'adminPayoutPaid', 'adminPayoutProof',
+  'adminDecidePayment', 'adminCreditDecide', 'adminOtherDecide', 'adminPayoutPrepare', 'adminPayoutWithdraw', 'adminPayoutApprove', 'adminPayoutPaid', 'adminPayoutProof',
   // paying a family in parts (2.20.0): never records a phone call, finishes, stops payments or types a bank letter's details
   'adminPayoutCall', 'adminPayoutFinish', 'adminPartsStop', 'adminBankLetterFacts', 'memberBankLetter',
   'adminSetPayoutApprovers', 'adminRefundPrepare', 'adminRefundPaid', 'adminUndoPayment', 'adminAddCredit', 'adminRecordCash', 'adminDepositAssign',
