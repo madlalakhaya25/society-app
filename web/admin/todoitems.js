@@ -880,7 +880,9 @@ export function doneReqCard(x) {
     ${kv([['Member', x.bp + ' · ' + nameCase(x.member)], ['Who passed away', `${nameCase(x.person)} (${x.role === 'Main member' ? 'main member' : x.relationship || x.role || 'family'})`], ['Date of death', fmtDate(x.dateOfDeath)], ['Reported by', nameCase(x.claimant)], ['Received', fmtWhen(x.receivedAt)],
       ['Status', sc(x.status)], ['Why', why], [paid ? 'Approved by' : 'Rejected by', paid ? x.approvedBy : x.rejectedBy], ['Contribution', x.callId],
       // Money only for full admins, as everywhere.
-      ['Family received', paid && full() && Number(x.paidAmount) > 0 ? `${R(x.paidAmount)}${x.paidAt ? ' on ' + fmtDate(x.paidAt) : ''}` : '']])}
+      ['Family received', paid && full() && Number(x.paidAmount) > 0 ? `${R(x.paidAmount)}${x.paidAt ? ' on ' + fmtDate(x.paidAt) : ''}` : ''],
+      // 2.57.2: a snapshot, kept when the family was paid; members who paid later are not in it.
+      ['Collected when the family was paid', paid && full() && Number(x.collected) > 0 ? R(x.collected) : '']])}
     ${notes.map((n) => `<p class="muted">Last note: ${esc(n)}</p>`).join('')}
     ${slipBtn(x, 'View death certificate')}
     <p class="muted">Finished: nothing to do here.${paid && x.callId ? ` The payment and its proof are under Money, ${esc(x.callId)}.` : ''}</p></div>`;

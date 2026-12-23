@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert';
 import { readFileSync } from 'node:fs';
-import { savedPays, savedPayAdd, savedPayDrop, savedPayTrouble } from '../../web/member/saved.js';
+import { savedPays, savedPayAdd, savedPayDrop, savedPayTrouble, savedHelpLost } from '../../web/member/saved.js';
 
 const read = (p) => readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8');
 const APP = read('web/member/app.js');
@@ -77,4 +77,23 @@ test('a full phone: the member is told it was not saved, and the earlier one sta
 
 test('they are sent once the account has loaded: when the app opens, on Home, and when the signal is back', () => {
   assert.strictEqual((APP.match(/renderAcct\(\)\.then\(outboxSend\)/g) || []).length, 4, 'opening, Home, Try again, signal back');
+});
+
+// 2.57.2: a payment saved without signal that had help to finish in it, sent after the help stopped counting (a new contribution
+// opened meanwhile): "Your saved payment was sent: P-…" also says the help did not go, from the server's answer (r.boost).
+test('a saved payment whose help no longer counts says where the money went', () => {
+  const o = { bp: 'BP-0001', data: { rid: 'a', amount: 95, boost: 'C-0003' }, at: 1, help: 20 };
+  assert.deepStrictEqual(savedHelpLost(o, { payNo: 'P-0101', boost: 0, items: ['L-0009'] }), { amount: 20, owes: true });
+  assert.deepStrictEqual(savedHelpLost(o, { payNo: 'P-0101', boost: 0, items: ['ADV1'] }), { amount: 20, owes: false });
+  assert.deepStrictEqual(savedHelpLost(o, { payNo: 'P-0101', boost: 0, items: [] }), { amount: 20, owes: false });
+  // One saved before 2.57.2 has no help amount: the words without it.
+  assert.deepStrictEqual(savedHelpLost({ ...o, help: undefined }, { boost: 0, items: ['L-0009'] }), { amount: 0, owes: true });
+  // Nothing to say: the help went, there was no help, or an older answer without boost.
+  assert.strictEqual(savedHelpLost(o, { boost: 20, items: ['L-0009'] }), null);
+  assert.strictEqual(savedHelpLost({ ...o, data: { rid: 'a', amount: 95 } }, { boost: 0, items: ['L-0009'] }), null);
+  assert.strictEqual(savedHelpLost(o, { items: ['L-0009'] }), null);
+  // The page keeps the help amount with the saved payment and says it after "Your saved payment was sent".
+  assert.match(APP, /outboxSave\(data, help \? helpGive\(\) : 0\)/);
+  assert.match(APP, /const x = savedHelpLost\(o, r\); if \(x\) lost\.push\(helpLostWords\(x\)\)/);
+  assert.match(APP, /t\('Your saved payment was sent: \{no\}\.', \{ no: sent\[0\] \}\), \.\.\.lost\)/);
 });

@@ -9,6 +9,7 @@
 //   afterRead       what a robot read also writes on a payment: the ask is cleared and kept on the read
 // Warnings only advise. Nothing here changes a payment, and the confirm rules (rules.doubleStops, confirmgate.js) are not touched.
 import * as rules from './rules.js';
+import { rand } from './fmt.js';
 
 /** How many days either side of the paid date count as "near" (the owner: plus or minus 7 days). */
 export const NEAR_DAYS = 7;
@@ -18,7 +19,7 @@ export const HISTORY_MAX = 200;
 
 const r2 = (n) => Math.round(Number(n || 0) * 100) / 100;
 /** "R150", "R75.50". */
-const money = (n) => { const v = r2(n); return 'R' + (Number.isInteger(v) ? v : v.toFixed(2)); };
+const money = rand; // "R1,500", "R75.50", as on every page (2.57.2)
 const sameMoney = (a, b) => Math.abs(r2(a) - r2(b)) < 0.005;
 const isDay = (d) => /^\d{4}-\d\d-\d\d$/.test(String(d || ''));
 /** Days from day a to day b (b later: positive), or null when either is not a date. */

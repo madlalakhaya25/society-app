@@ -27,6 +27,7 @@
 // Kept on the member as member.early = { left, marks: [{ pay, amount, left, gave: { C-…: rands }, back, fams, why, by, approvedBy,
 // fix, at, done, doneAt }], told: { amount, kind, at } }. Members read only left and told (reads.js).
 import * as rules from './rules.js';
+import { rand } from './fmt.js'; // amounts as on every page ("R1,500")
 
 const c2 = (n) => Math.round(Number(n || 0) * 100) / 100;
 const ms = rules.toMs, DAY = 864e5;
@@ -98,18 +99,18 @@ export function markBlock({ p, m, amount, spare = null }) {
   if (!['to-check', 'confirmed'].includes(p.status)) return `${p.no} is ${p.status === 'rejected' ? 'not accepted' : p.status}. Only a payment waiting for a check, or confirmed, can be marked.`;
   if (!m || m.status !== 'active') return `${p.bp} is not an active member, so nothing can be kept for Help to finish.`;
   if (p.boost && Number((p.plan || {}).boost) > 0) return `${p.no} already gives to help finish for ${p.boost}. It cannot be marked as well.`;
-  if (!(Number.isInteger(amount) && amount >= 1 && amount <= EARLY_MOST)) return `Type a whole amount from R1 to R${EARLY_MOST} (the most a member is asked for help to finish in any 30 days).`;
-  if (amount > Number(p.amount || 0)) return `${p.no} is R${c2(p.amount)}, so at most R${c2(p.amount)} can be kept.`;
+  if (!(Number.isInteger(amount) && amount >= 1 && amount <= EARLY_MOST)) return `Type a whole amount from R1 to ${rand(EARLY_MOST)} (the most a member is asked for help to finish in any 30 days).`;
+  if (amount > Number(p.amount || 0)) return `${p.no} is ${rand(p.amount)}, so at most ${rand(p.amount)} can be kept.`;
   if (p.early || marksFor(m, p.no).some((x) => x.done !== 'removed')) return `${p.no} is already marked as early help.`;
   if (p.status === 'to-check' && spare != null && amount > c2(spare)) {
-    return c2(spare) >= 1 ? `${p.no} pays ${payItems(p)} first: only R${c2(spare)} of it is left over, so at most R${Math.floor(c2(spare))} can be kept.`
+    return c2(spare) >= 1 ? `${p.no} pays ${payItems(p)} first: only ${rand(spare)} of it is left over, so at most ${rand(Math.floor(c2(spare)))} can be kept.`
       : `${p.no} pays ${payItems(p)}: nothing of it is left over, so nothing can be kept for Help to finish.`;
   }
   if (p.status === 'confirmed') {
     const ahead = c2((p.applied || {}).credit), credit = c2(m.credit);
     if (!(ahead > 0)) return `${p.no} paid contributions only: none of it is money paid ahead, so nothing can be kept.`;
-    if (amount > ahead) return `Only R${ahead} of ${p.no} became money paid ahead, so at most R${ahead} can be kept.`;
-    if (amount > credit) return credit >= 1 ? `${p.bp} has only R${credit} paid ahead now: the rest was already used for contributions. At most R${Math.floor(credit)} can be kept.` : `${p.bp} has no money paid ahead now: it was already used for contributions. Nothing can be kept.`;
+    if (amount > ahead) return `Only ${rand(ahead)} of ${p.no} became money paid ahead, so at most ${rand(ahead)} can be kept.`;
+    if (amount > credit) return credit >= 1 ? `${p.bp} has only ${rand(credit)} paid ahead now: the rest was already used for contributions. At most ${rand(Math.floor(credit))} can be kept.` : `${p.bp} has no money paid ahead now: it was already used for contributions. Nothing can be kept.`;
   }
   return '';
 }
@@ -193,8 +194,8 @@ export function dueBack(mark, { m, now = Date.now(), onAt = 0, asking = () => fa
  */
 export function earlyUndoBlock(m, no) {
   const marks = marksFor(m, no), gave = c2(marks.reduce((t, x) => t + gaveOf(x), 0)), kept = c2(marks.reduce((t, x) => t + Number(x.left || 0), 0));
-  if (gave > 0) return `${no} gave R${gave} of early help to help finish. Undo it by hand.`;
-  if (kept > 0) return `${no} has R${kept} kept for Help to finish. Give it back first (More, Society settings, Early help), then undo the payment.`;
+  if (gave > 0) return `${no} gave ${rand(gave)} of early help to help finish. Undo it by hand.`;
+  if (kept > 0) return `${no} has ${rand(kept)} kept for Help to finish. Give it back first (More, Society settings, Early help), then undo the payment.`;
   return '';
 }
 
@@ -222,17 +223,17 @@ export function earlyProblems(members) {
   for (const m of members || []) {
     const marks = marksOf(m), lines = (m.creditLog || []).filter((e) => isEarlyLine(e.reason));
     if (!marks.length && !lines.length) continue;
-    if (Math.abs(c2((m.early || {}).left) - earlyLeft(m)) > 0.009) out.push(`${m.bp}: R${c2((m.early || {}).left)} kept for Help to finish, its marks add up to R${earlyLeft(m)}`);
+    if (Math.abs(c2((m.early || {}).left) - earlyLeft(m)) > 0.009) out.push(`${m.bp}: ${rand((m.early || {}).left)} kept for Help to finish, its marks add up to ${rand(earlyLeft(m))}`);
     const pays = new Set([...marks.map((x) => x.pay), ...lines.map((e) => (String(e.reason).match(/\((P-\d+)\)$/) || [])[1])]);
     for (const pay of pays) {
       const mk = marksFor(m, pay), sum = (re) => c2(lines.filter((e) => re.test(e.reason) && String(e.reason).endsWith(`(${pay})`)).reduce((t, e) => t + c2(e.amount), 0));
       const amount = c2(mk.reduce((t, x) => t + Number(x.amount || 0), 0)), gave = c2(mk.reduce((t, x) => t + gaveOf(x), 0)), back = c2(mk.reduce((t, x) => t + Number(x.back || 0), 0));
       const left = c2(mk.reduce((t, x) => t + Number(x.left || 0), 0));
       if (mk.some((x) => Number(x.left || 0) < -0.004)) out.push(`${m.bp} ${pay}: less than nothing kept`);
-      if (Math.abs(amount - left - gave - back) > 0.009) out.push(`${m.bp} ${pay}: R${amount} kept, but R${left} left, R${gave} given and R${back} back`);
-      if (Math.abs(-sum(KEPT_LINE) - amount) > 0.009) out.push(`${m.bp} ${pay}: R${amount} kept, the credit history shows R${-sum(KEPT_LINE)}`);
-      if (Math.abs(sum(USED_LINE) - gave) > 0.009) out.push(`${m.bp} ${pay}: R${gave} given to families, the credit history shows R${sum(USED_LINE)}`);
-      if (Math.abs(sum(BACK_LINE) - back) > 0.009) out.push(`${m.bp} ${pay}: R${back} back to money paid ahead, the credit history shows R${sum(BACK_LINE)}`);
+      if (Math.abs(amount - left - gave - back) > 0.009) out.push(`${m.bp} ${pay}: ${rand(amount)} kept, but ${rand(left)} left, ${rand(gave)} given and ${rand(back)} back`);
+      if (Math.abs(-sum(KEPT_LINE) - amount) > 0.009) out.push(`${m.bp} ${pay}: ${rand(amount)} kept, the credit history shows ${rand(-sum(KEPT_LINE))}`);
+      if (Math.abs(sum(USED_LINE) - gave) > 0.009) out.push(`${m.bp} ${pay}: ${rand(gave)} given to families, the credit history shows ${rand(sum(USED_LINE))}`);
+      if (Math.abs(sum(BACK_LINE) - back) > 0.009) out.push(`${m.bp} ${pay}: ${rand(back)} back to money paid ahead, the credit history shows ${rand(sum(BACK_LINE))}`);
     }
   }
   return out;

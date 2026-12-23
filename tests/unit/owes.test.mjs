@@ -31,7 +31,7 @@ test('no answer from the server: no line', () => {
 
 test('2.55.2: giving back credit: what the member was kept owing from closed contributions, less what was part paid', () => {
   const m = { credit: 150, calls: { 'L-0003': 'credit' }, part: { 'L-0002': 25 }, arrears: { 'L-0001': { amount: 75 }, 'L-0002': { amount: 75 }, 'L-0003': { amount: 75 } } };
-  assert.strictEqual(refundOwes(m), 'Kept owing when they closed: R125 (L-0001, L-0002). It is not taken off the credit here.', 'L-0003 is paid');
+  assert.strictEqual(refundOwes(m), 'Kept owing when they closed: R125 (L-0001, L-0002). It is kept back from the credit.', 'L-0003 is paid');
   assert.strictEqual(refundOwes({ credit: 150 }), '');
   assert.strictEqual(refundOwes({ credit: 150, calls: { 'L-0001': 'paid' }, arrears: { 'L-0001': { amount: 75 } } }), '');
   assert.strictEqual(refundOwes(null), '');

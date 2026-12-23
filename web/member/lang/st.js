@@ -875,4 +875,9 @@ export default {
   "All paid. You and your family are supported from {date}. After a member comes back, the whole family waits {days} days.": "Tsohle li patetsoe. Uena le lelapa la hao le tšehetsoa ho tloha ka {date}. Ha setho se khutlile, lelapa lohle le leta matsatsi a {days}.",
   "You have 7 days to change your mind. If you come back, you pay what you missed, and you and your family wait 30 days.": "U na le matsatsi a 7 a ho fetola kgopolo. Ha u khutla, u lefa likabelo tseo u sa li lefang, 'me uena le lelapa la hao le leta matsatsi a 30.",
   "Welcome back. You were a member before, and your BP number is still {bp}. Please WhatsApp an admin, and they will help you come back on that number.": "Rea u amohela hape. U ne u le setho pele, 'me nomoro ea hao ea BP e ntse e le {bp}. Ka kopo romella motsamaisi molaetsa ka WhatsApp, o tla u thusa ho khutla ka nomoro eo.",
+  // 2.57.2: a saved payment's help did not go (draft for first-language review)
+  "R{amount} did not go to help: it now pays what you owe first.": "R{amount} ha e a ya thusong ya ho phethela: jwale e lefa seo o se kolotang pele.",
+  "R{amount} did not go to help: it is kept as your money paid ahead.": "R{amount} ha e a ya thusong ya ho phethela: e bolokwa e le tjhelete ya hao e lefilweng esale pele.",
+  "The help did not go: it now pays what you owe first.": "Thuso ya ho phethela ha e a ya: tjhelete ena jwale e lefa seo o se kolotang pele.",
+  "The help did not go: it is kept as your money paid ahead.": "Thuso ya ho phethela ha e a ya: tjhelete ena e bolokwa e le tjhelete ya hao e lefilweng esale pele.",
 };

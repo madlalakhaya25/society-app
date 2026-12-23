@@ -9,7 +9,7 @@ import { LANGS, startLang, setLang, watch, getLang, toEnglish, t } from './i18n.
 import { planFor, defaultItems, quickSteps, stillOwed, helpCounts } from './money.js';
 import { listNameParts, nameCase } from './names.js';
 import { waitOn, waitFor, waitStop, mainEntry, entryOn, awayOn, firstListOf, listsLocked, WAIT_DAYS } from './waiting.js';
-import { meTrouble, linkPlan, outReason, savedPays, savedPayAdd, savedPayDrop, savedPayTrouble } from './saved.js';
+import { meTrouble, linkPlan, outReason, savedPays, savedPayAdd, savedPayDrop, savedPayTrouble, savedHelpLost } from './saved.js';
 import { holdState } from './holdtext.js';
 import { dueFor, countdown, onTimeStreak, daysLeft } from './streak.js';
 import { boostChoice, helpOnly } from './boostpick.js';
@@ -1403,7 +1403,7 @@ $('b-pay').onclick = async () => {
     let r;
     try { r = await run('submitPayment', data, 'Sending your proof of payment…'); } catch (e) {
       // No signal: keep the payment on this phone and send it when the phone is back online (the same rid, so it is never sent twice).
-      if (!e.network || !outboxSave(data)) throw e;
+      if (!e.network || !outboxSave(data, help ? helpGive() : 0)) throw e;
       clearPick('pay'); SHARED = null;
       return done(t('Saved on this phone'), t('Waiting for signal'), t('R{amount} for {what}. Membership: {bp}.', { amount, what: what(items, !!help), bp: ME.bp }),
         t('No signal right now. Your payment is saved on this phone and will be sent when you are back online.'));
@@ -1418,14 +1418,21 @@ $('b-pay').onclick = async () => {
 /* ---------- Payments waiting for signal: kept on this phone and sent when it is back online ---------- */
 const OUTBOX = 'bp-outbox';
 const outboxRaw = () => { try { return localStorage.getItem(OUTBOX); } catch { return null; } };
-/** Kept with the ones saved before it. false: the phone could not keep it (full, or a private window); the earlier ones stay. */
-function outboxSave(data) {
-  try { localStorage.setItem(OUTBOX, savedPayAdd(outboxRaw(), { bp: ME && ME.bp, data, at: Date.now() })); outboxNote(); return true; } catch { return false; }
+/** Kept with the ones saved before it. false: the phone could not keep it (full, or a private window); the earlier ones stay.
+ *  help (2.57.2): the amount meant for help to finish, so the member can be told if it did not go (savedHelpLost). */
+function outboxSave(data, help = 0) {
+  try { localStorage.setItem(OUTBOX, savedPayAdd(outboxRaw(), { bp: ME && ME.bp, data, at: Date.now(), ...(help > 0 ? { help } : {}) })); outboxNote(); return true; } catch { return false; }
 }
 function outboxDrop(id) {
   try { const left = savedPayDrop(outboxRaw(), id); if (left) localStorage.setItem(OUTBOX, left); else localStorage.removeItem(OUTBOX); } catch { /* ignore */ }
 }
 const outboxMine = () => savedPays(outboxRaw()).filter((o) => ME && o.bp === ME.bp);
+/** 2.57.2: the help in a saved payment did not go (savedHelpLost): where the money went instead. */
+function helpLostWords(x) {
+  const v = { amount: num(x.amount) };
+  if (!x.amount) return x.owes ? t('The help did not go: it now pays what you owe first.') : t('The help did not go: it is kept as your money paid ahead.');
+  return x.owes ? t('R{amount} did not go to help: it now pays what you owe first.', v) : t('R{amount} did not go to help: it is kept as your money paid ahead.', v);
+}
 /** What was just sent or refused (said), then what still waits on this phone. Signed out: only that a payment waits for a sign-in. */
 function outboxNote(said = []) {
   const box = $('outbox'), n = outboxMine().length;
@@ -1443,19 +1450,22 @@ async function outboxSend() {
   const list = outboxMine();
   if (!list.length || !member.token || !navigator.onLine) return outboxNote();
   outboxBusy = true;
-  const sent = [], said = [];
+  const sent = [], said = [], lost = [];
   let ended = false;
   try {
     for (const o of list) {
       if (!ME || o.bp !== ME.bp) break;
-      try { const r = await call('submitPayment', o.data); outboxDrop(o.data.rid); sent.push(r.payNo); } catch (e) {
+      try {
+        const r = await call('submitPayment', o.data); outboxDrop(o.data.rid); sent.push(r.payNo);
+        const x = savedHelpLost(o, r); if (x) lost.push(helpLostWords(x));
+      } catch (e) {
         const w = savedPayTrouble(e);
         if (w === 'stop') { ended = !member.token; break; }
         if (w === 'final') { outboxDrop(o.data.rid); said.push(t('Your saved payment could not be sent: {why}', { why: e.message })); }
       }
     }
   } finally { outboxBusy = false; }
-  if (sent.length) said.unshift(sent.length > 1 ? t('Your saved payments were sent: {no}.', { no: sent.join(', ') }) : t('Your saved payment was sent: {no}.', { no: sent[0] }));
+  if (sent.length) said.unshift(sent.length > 1 ? t('Your saved payments were sent: {no}.', { no: sent.join(', ') }) : t('Your saved payment was sent: {no}.', { no: sent[0] }), ...lost);
   if (ended) { dropSignIn(); endedLine('ended'); } // the payment stays saved: it goes after they sign in again
   outboxNote(said);
   if ((sent.length || ended) && !$('v-home').classList.contains('hide')) renderAcct(); // Home as it is now

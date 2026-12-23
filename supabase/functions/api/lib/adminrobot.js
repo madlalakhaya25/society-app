@@ -27,6 +27,7 @@ import { cleanSuggest, cleanConfidence, cleanNotes, cleanNote, pairOf, refFacts,
 import { payerNote } from './adminpayers.js';
 import { robotQueueOrder, afterRead } from './payhistory.js';
 import { notSeenInBank } from './nightcheck.js';
+import { rand } from './fmt.js'; // amounts as on every page ("R1,500", "R75.50")
 
 /** At most this many of each kind in one queue (the robot asks again when it has done them). */
 export const QUEUE_MAX = 40;
@@ -312,6 +313,6 @@ export const adminRobotSuggestUndo = onCall(async (req) => {
     tx.update(ref, { robotUndo });
     return { p, again: !!p.robotUndo };
   });
-  await log(sid, admin, 'Robot suggested undoing a copy', `${s.no} ${p.bp} R${p.amount}: copy of ${s.copyOf} (bank line ${s.line.date} R${s.line.amount}, balance after R${s.line.bal})${again ? ', suggested again' : ''}. Advice only: a full admin decides`);
+  await log(sid, admin, 'Robot suggested undoing a copy', `${s.no} ${p.bp} ${rand(p.amount)}: copy of ${s.copyOf} (bank line ${s.line.date} ${rand(s.line.amount)}, balance after ${rand(s.line.bal)})${again ? ', suggested again' : ''}. Advice only: a full admin decides`);
   return { ok: true, no: s.no, copyOf: s.copyOf, again };
 });

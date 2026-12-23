@@ -143,9 +143,9 @@ function roomWords(x, end) {
   const when = end.endsMs ? saDay(end.endsMs) : '';
   if (room.release && room.finish) return 'Nothing is left to release: payments were undone after collection ended. Use "Finish" (two full admins).';
   if (room.release) return parts.heldUntilText(room, saDay);
-  if (room.why === 'held') return `Collection ended and R${room.keep} is left: all of it is held back for ${parts.HOLD_DAYS} days in case a payment is undone. Use "Finish the final part" (two full admins); the held amount is released after that.`;
-  if (room.why === 'max') return `Two parts were already paid. The rest is paid in the final part, when collection ends (R${x.limit} collected, the contribution closed${when ? `, or on ${when}` : ''}).`;
-  if (room.why === 'small') return `R${room.room} can be paid now. A part must be at least R${parts.PART_MIN}. Try again when more members have paid.`;
+  if (room.why === 'held') return `Collection ended and ${rand(room.keep)} is left: all of it is held back for ${parts.HOLD_DAYS} days in case a payment is undone. Use "Finish the final part" (two full admins); the held amount is released after that.`;
+  if (room.why === 'max') return `Two parts were already paid. The rest is paid in the final part, when collection ends (${rand(x.limit)} collected, the contribution closed${when ? `, or on ${when}` : ''}).`;
+  if (room.why === 'small') return `${rand(room.room)} can be paid now. A part must be at least ${rand(parts.PART_MIN)}. Try again when more members have paid.`;
   if (room.why === 'nothing' && room.finish) return 'Everything collected was already paid in parts. Use "Finish: the family has received everything" (two full admins).';
   if (room.why === 'nothing' && room.paid > 0) return 'Everything collected so far was already paid to the family. The next part can be filled in when more members have paid.';
   return 'Nothing can be paid to the family yet: no contribution has been collected and confirmed.';
@@ -238,7 +238,7 @@ export const adminPayoutPrepare = onCall(async (req) => {
     if (Number((cur.payout || {}).version || 0) !== Number((prev || {}).version || 0) || parts.partsOf(cur).length !== done.length) fail('Another admin changed this payout. Please open it again.');
     if (stopped(cur)) fail('Further payments to this family are stopped (two full admins).');
     tx.update(ref, { payout, payoutVersion: version, payAccountKey: accountKey || null, ...(r.payoutBack ? { payoutBack: null } : {}) });
-    log(sid, admin, prev && (same || !prev.part) ? 'Changed a payout (approvals start again)' : 'Filled in a payout', `${no} ${partWords(payout)} R${amt} to ${maskAccounts(to)}${same && same.account !== acc ? `; bank account changed from ${accountEnd(same.account)} to ${accountEnd(acc)}` : ''}${flags.length ? `; flags: ${flags.join('; ')}` : ''}`, tx);
+    log(sid, admin, prev && (same || !prev.part) ? 'Changed a payout (approvals start again)' : 'Filled in a payout', `${no} ${partWords(payout)} ${rand(amt)} to ${maskAccounts(to)}${same && same.account !== acc ? `; bank account changed from ${accountEnd(same.account)} to ${accountEnd(acc)}` : ''}${flags.length ? `; flags: ${flags.join('; ')}` : ''}`, tx);
   });
   return { ok: true, version, part: n, final, flags, locked: !!change };
 });
@@ -265,7 +265,7 @@ export const adminPayoutWithdraw = onCall(async (req) => {
     const last = parts.lastPart(r);
     const back = { part: p.part || 0, account: p.account, ...(p.accountWas ? { accountWas: p.accountWas, accountChangedBy: p.accountChangedBy || '' } : {}), ...(p.ask ? { ask: p.ask } : {}), by: admin.name, byEmail: admin.email, at: new Date() };
     tx.update(ref, { payout: null, payoutBack: back, payAccountKey: (last && last.accountKey) || null });
-    log(sid, admin, 'Took back a payout nobody had approved', `${no} ${partWords(p)} R${p.amount} to ${maskAccounts(p.paidTo)}, filled in by ${p.preparedBy}`, tx);
+    log(sid, admin, 'Took back a payout nobody had approved', `${no} ${partWords(p)} ${rand(p.amount)} to ${maskAccounts(p.paidTo)}, filled in by ${p.preparedBy}`, tx);
     return { ok: true };
   });
 });
@@ -320,7 +320,7 @@ export const adminPayoutApprove = onCall(async (req) => {
     const done = enoughApproved(payout, approvers);
     if (done && !before) payout.agreedAt = new Date(); // the first time it had enough, kept if a third approver approves too
     tx.update(ref, { payout });
-    log(sid, admin, 'Approved a payout', `${no} ${partWords(payout)} R${payout.amount} to ${payout.paidTo}${done ? ` · ${parts.approversWords(approvers)} agreed` : ''}`, tx);
+    log(sid, admin, 'Approved a payout', `${no} ${partWords(payout)} ${rand(payout.amount)} to ${payout.paidTo}${done ? ` · ${parts.approversWords(approvers)} agreed` : ''}`, tx);
     return { ok: true, agreed: done };
   });
 });
@@ -377,13 +377,13 @@ export const adminPayoutPaid = onCall(async (req) => {
     }
     if (!p.part) {
       // A payout filled in before 2.20.0: paid the old way, in one go, with the limit checked again.
-      if (p.amount > Math.min(x.limit, t.collected)) fail(`The family can receive at most R${Math.min(x.limit, t.collected)} now: R${t.collected} was collected (limit R${x.limit}). Fill in the payout again.`);
+      if (p.amount > Math.min(x.limit, t.collected)) fail(`The family can receive at most ${rand(Math.min(x.limit, t.collected))} now: ${rand(t.collected)} was collected (limit ${rand(x.limit)}). Fill in the payout again.`);
       tx.update(ref, { status: 'paid', paidAmount: p.amount, paidTo: p.paidTo, bankRef: bref, collected: p.collected, contributors: p.contributors,
         paidBy: admin.name, paidByEmail: admin.email, paidAt: now, updatedAt: now, ...(p.via ? { paidVia: p.via, payoutFee: fee } : {}), ...(bankNote ? { banked: bankNote } : {}) });
       if (callRef) tx.update(callRef, { paidAmount: p.amount, collected: p.collected, contributors: p.contributors, paidAt: now, ...(p.via ? { paidVia: p.via } : {}) });
       tx.create(ledger.ledgerRef(sid, ledger.payoutEntryId(no)), ledger.payoutEntry({ ...r, no }, { amount: p.amount, bankRef: bref, by: admin.name, byEmail: admin.email, at: now }));
       if (fee > 0) tx.create(ledger.ledgerRef(sid, ledger.payoutFeeEntryId(no)), ledger.payoutFeeEntry({ ...r, no }, { amount: fee, via: p.via.name, by: admin.name, byEmail: admin.email, at: now }));
-      log(sid, admin, 'Paid the family', `${no} R${p.amount} to ${p.paidTo}${p.via ? ` through ${p.via.name} (+ R${fee} bank fees)` : ''} (${bref}); approved by ${(p.approvals || []).map((a) => a.name).join(', ')}`, tx);
+      log(sid, admin, 'Paid the family', `${no} ${rand(p.amount)} to ${p.paidTo}${p.via ? ` through ${p.via.name} (+ ${rand(fee)} bank fees)` : ''} (${bref}); approved by ${(p.approvals || []).map((a) => a.name).join(', ')}`, tx);
       return { part: 0, final: true };
     }
     // A part (2.20.0): the next number, the same kind (early, final or the release) as when it was filled in, and the limit again.
@@ -396,7 +396,7 @@ export const adminPayoutPaid = onCall(async (req) => {
       if (!x.room.ready) fail(`${parts.heldUntilText(x.room, saDay)} A payment was undone or rejected since this was filled in. Fill it in again after that date.`);
     } else {
       if (holding) fail('The final part was already paid: only the held amount can be released now. Fill in the payment again.');
-      if (p.final && !x.end.ended) fail(`Collection has not ended any more (R${t.collected} collected and confirmed). Fill in the payment again as a part.`);
+      if (p.final && !x.end.ended) fail(`Collection has not ended any more (${rand(t.collected)} collected and confirmed). Fill in the payment again as a part.`);
       if (!p.final && n > parts.MAX_PAYMENTS - 1) fail('Two parts were already paid. The rest is the final part.');
     }
     const room = p.release ? x.room : parts.partRoom({ collected: fundsOf(r, t, x.limit), limit: x.limit, paid: parts.paidSoFar(r), count: done.length, ended: !!p.final });
@@ -445,7 +445,7 @@ export const adminPayoutPaid = onCall(async (req) => {
       tx.update(ref, { parts: list, paidSoFar: total, payout: null, updatedAt: now });
       if (callRef) tx.update(callRef, { paidSoFar: total, partsPaid: n, lastPartAt: now });
     }
-    log(sid, admin, p.release ? 'Paid the family: the held amount released' : p.final ? 'Paid the family: final part' : `Paid the family: part ${n}`, `${no} R${p.amount} to ${p.paidTo}${p.via ? ` through ${p.via.name} (+ R${fee} bank fees)` : ''} (${bref}); paid so far R${total}${held > 0 ? `; R${held} held back for ${parts.HOLD_DAYS} days` : ''}; approved by ${(p.approvals || []).map((a) => a.name).join(', ')}${bankNote ? `; R${bankNote.banked} of R${bankNote.collected} seen in the bank${bankNote.over ? ` (more than banked: approved by ${bankNote.approvedBy})` : ''}` : ''}`, tx);
+    log(sid, admin, p.release ? 'Paid the family: the held amount released' : p.final ? 'Paid the family: final part' : `Paid the family: part ${n}`, `${no} ${rand(p.amount)} to ${p.paidTo}${p.via ? ` through ${p.via.name} (+ ${rand(fee)} bank fees)` : ''} (${bref}); paid so far ${rand(total)}${held > 0 ? `; ${rand(held)} held back for ${parts.HOLD_DAYS} days` : ''}; approved by ${(p.approvals || []).map((a) => a.name).join(', ')}${bankNote ? `; ${rand(bankNote.banked)} of ${rand(bankNote.collected)} seen in the bank${bankNote.over ? ` (more than banked: approved by ${bankNote.approvedBy})` : ''}` : ''}`, tx);
     return { part: n, final: !!p.final, release: !!p.release, held, paidSoFar: total };
   });
   return { ok: true, ...out };
@@ -533,7 +533,7 @@ export const adminPayoutFinish = onCall(async (req) => {
     if (busy) fail(busy);
     if (!ask) {
       tx.update(ref, { finishAsk: { by: admin.name, byEmail: admin.email, at: new Date() } });
-      log(sid, admin, 'Asked to finish paying the family', `${no}: ${x.room.release ? 'nothing is left to release (payments were undone)' : held > 0 ? `nothing to pay in the final part; R${held} is held back` : 'everything collected was paid in parts'} (R${total} paid)`, tx);
+      log(sid, admin, 'Asked to finish paying the family', `${no}: ${x.room.release ? 'nothing is left to release (payments were undone)' : held > 0 ? `nothing to pay in the final part; ${rand(held)} is held back` : 'everything collected was paid in parts'} (${rand(total)} paid)`, tx);
       return { ok: true, asked: true };
     }
     if (rules.sameAdmin(ask.byEmail, admin.email)) fail('You asked for this. A different full admin must confirm it.');
@@ -544,13 +544,13 @@ export const adminPayoutFinish = onCall(async (req) => {
       const hb = heldRec(held, fromMs, now, { finalPart: 0, cap: x.room.cap });
       tx.update(ref, { heldBack: hb, finishAsk: null, finished, updatedAt: now });
       if (callRef) tx.update(callRef, { heldBack: hb, paidSoFar: total, collected: t.collected, contributors: t.members, ...(total > 0 ? { paidAmount: total, paidAt: now } : {}) });
-      log(sid, admin, 'Finished the final part: nothing to pay, an amount held back', `${no}: R${total} paid in ${parts.partsOf(r).length} parts; R${held} held until ${saDay(fromMs + parts.HOLD_DAYS * 864e5)} if no payment is undone; asked by ${ask.by}`, tx);
+      log(sid, admin, 'Finished the final part: nothing to pay, an amount held back', `${no}: ${rand(total)} paid in ${parts.partsOf(r).length} parts; ${rand(held)} held until ${saDay(fromMs + parts.HOLD_DAYS * 864e5)} if no payment is undone; asked by ${ask.by}`, tx);
       return { ok: true, finished: true, held };
     }
     const rel = x.room.release ? { heldBack: { ...r.heldBack, released: { amount: 0, part: 0, at: now, by: admin.name, byEmail: admin.email } } } : {};
     tx.update(ref, { status: 'paid', paidAmount: total, paidAt: now, collected: t.collected, contributors: t.members, finishAsk: null, finished, updatedAt: now, ...rel });
     if (callRef) tx.update(callRef, { paidAmount: total, paidSoFar: total, collected: t.collected, contributors: t.members, paidAt: now, ...(x.room.release ? { heldBack: { ...((t.call || {}).heldBack || {}), released: rel.heldBack.released } } : {}) });
-    log(sid, admin, 'Finished paying the family', `${no}: R${total} in ${parts.partsOf(r).length} parts${x.room.release ? `; nothing released (R${x.room.held} was held, payments were undone)` : ''}; asked by ${ask.by}`, tx);
+    log(sid, admin, 'Finished paying the family', `${no}: ${rand(total)} in ${parts.partsOf(r).length} parts${x.room.release ? `; nothing released (${rand(x.room.held)} was held, payments were undone)` : ''}; asked by ${ask.by}`, tx);
     return { ok: true, finished: true, held: 0 };
   });
 });
@@ -720,7 +720,7 @@ registerFix('overBanked', {
       if (!r || r.status !== 'approved' || !r.payout || Number(r.payout.version) !== Number(version)) fail('The payout was changed since this was asked. Turn this down and ask again.');
       const ok = { version: Number(version), banked: x.banked, collected: x.collected, askedBy: admin.askedBy || '', approvedBy: admin.approvedBy || '', approvedByEmail: admin.approvedByEmail || '', reason: reason || '', at: new Date() };
       tx.update(ref, { payout: { ...r.payout, bankedOk: ok } });
-      log(sid, admin, 'Allowed a payout above the money seen in the bank', `${no} ${partWords(r.payout)}: R${ledger.cents(x.paidSoFar + x.waiting)} in all, R${x.banked} of R${x.collected} seen in the bank`, tx);
+      log(sid, admin, 'Allowed a payout above the money seen in the bank', `${no} ${partWords(r.payout)}: ${rand(x.paidSoFar + x.waiting)} in all, ${rand(x.banked)} of ${rand(x.collected)} seen in the bank`, tx);
       return { ok: true, banked: x.banked };
     });
   },
@@ -734,6 +734,6 @@ async function overCheck(sid, r, version = null) {
   if (version != null && Number(p.version) !== Number(version)) fail('The payout was changed since this was asked. Turn this down and ask again.');
   if (!capped(p)) fail('Only the final part (or the held amount) is checked against the bank. An earlier part is never stopped by it.');
   const x = await bankedNow(sid, r);
-  if (!x.over) fail(`Nothing to allow: R${ledger.cents(x.paidSoFar + x.waiting)} in all is not more than the R${x.banked} seen in the bank.`);
+  if (!x.over) fail(`Nothing to allow: ${rand(x.paidSoFar + x.waiting)} in all is not more than the ${rand(x.banked)} seen in the bank.`);
   return x;
 }

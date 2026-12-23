@@ -71,7 +71,7 @@ test('saving a statement: refused when the lines do not add up; kept once, with 
   assert.deepStrictEqual([again.saved, again.tied], [0, 0]);
   // Does not carry on: the warning is still given.
   docs[`${S}/stats/statements`].list[0].closing = 999;
-  assert.match((await adminSaveBankLines(as(B, { statement: STATEMENT }))).warnings[0], /Opening balance R1000\.00 does not match the closing balance R999\.00/);
+  assert.match((await adminSaveBankLines(as(B, { statement: STATEMENT }))).warnings[0], /Opening balance R1,000 does not match the closing balance R999 /);
   // The log has numbers only, never the words of a line.
   assert.ok(!pick('log').some((x) => /INVENTED|PRINTING|TOWN/.test(x.details)), 'no line words in the log');
   // Claude cannot save a statement.

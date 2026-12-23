@@ -15,11 +15,12 @@ import { askFix, registerFix, waitingFix } from './fixes.js';
 import * as credits from './credits.js';
 import * as used from './usedline.js';
 
+import { rand } from './fmt.js'; // amounts as on every page ("R1,500", "R75.50")
 /** The most members one approval fixes (fixes.js keeps at most 100 BP numbers on a fix); run it again for the rest. */
 export const MAX_FIX = 100;
 const KEY = 'all';
 const S = (sid) => `societies/${sid}`;
-const R = (n) => `R${ledger.cents(n)}`;
+const R = (n) => rand(ledger.cents(n)); // 2.58.0: as on every page
 
 /** Every member with its whole credit history, every contribution, and the plan (pure, usedline.js). Reads every row or fails. */
 async function readPlan(sid, society, own) {

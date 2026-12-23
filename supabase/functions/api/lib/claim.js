@@ -19,6 +19,7 @@
 //
 // confirmBlock (2.27.2, moved here from rules.js) is the two-admin rule for confirming a payment. The admin site uses the same rule
 // so it does not hold a payment its admin cannot confirm (the others can then confirm it), and the server refuses with it.
+import { rand } from './fmt.js'; // the same copy sits next to this file on the admin site
 
 export const LEGACY_CLAIM_MIN = 10;
 export const TOUCH_IDLE_MIN = 10;
@@ -119,7 +120,7 @@ export function stuckWith(email, p) {
  */
 export function amountStop(p, lineAmount = null) {
   if (!p) return '';
-  const amt = Number(p.amount || 0), differs = (v) => Math.abs(Number(v) - amt) >= 0.01, R = (v) => `R${Math.round(Number(v) * 100) / 100}`;
+  const amt = Number(p.amount || 0), differs = (v) => Math.abs(Number(v) - amt) >= 0.01, R = rand; // "R1,500", as on every page (2.57.2)
   if (lineAmount != null && differs(lineAmount)) return `The bank line shows ${R(lineAmount)}, but this payment is ${R(amt)}.`;
   const rr = p.robotRead;
   if (rr && Number(rr.amount) > 0 && ['high', 'medium'].includes(rr.confidence)) return differs(rr.amount) ? `The slip shows ${R(rr.amount)} (read by Claude), but this payment is ${R(amt)}.` : '';

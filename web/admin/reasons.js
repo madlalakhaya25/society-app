@@ -45,6 +45,8 @@ export const REASONS = Object.freeze({
   drop: list('Already put right', 'The suggestion is wrong', 'Not sure: it must be checked first', 'Suggested twice'),
   bankLines: list('Checked on the bank statement', 'Checked on the slips and the bank statement', 'Found by the nightly money check'),
   moneyOut: list('On the bank statement, not in the ledger', 'Bank charges and fees only', 'Checked against the receipts'),
+  // 2.58.0, Bank vs app: money out in the ledger with no bank line (Reject: recorded twice).
+  otherCorrect: list('Recorded twice', 'Not on the bank statement', 'Checked against the bank statement'),
   usedLine: list('Found by the money check', 'Missing from the credit history', 'The member asked about their credit'),
   holdChain: list('A payment was restored', 'Found by the money check', 'The member had paid in time'),
   // Who pays for whom

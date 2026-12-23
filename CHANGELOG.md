@@ -2,7 +2,7 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
-## [2.57.2] - 2026-12-23
+## [2.58.1] - 2026-12-23
 
 **Nine more how-to videos, and three small fixes.** No rule changes.
 
@@ -14,6 +14,36 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 - **Remind today** now says the day to pay by in the WhatsApp message.
 - **A buddy who paid once** is no longer suggested, or linked, as the member's payer. Links made before this stay until an admin takes them off.
 - **Buttons that ask for a second tap** show their own words again after it ("Send sign-in link" kept saying "Tap again").
+
+## [2.58.0] - 2026-12-23
+
+**Bank vs app: fix it in the group** (the money plan, release 2). Every group now has its own buttons, so admins do not leave the screen. A tie or a park never moves money; the two-admin rules are the same as before or stricter.
+
+### Added
+- **One bank line for several members.** Tick the line, choose "Several members: split it" and type a BP number and an amount for each (2 to 8). The amounts must add up to the bank line exactly. Each member gets a payment waiting for a different admin to confirm it.
+- **2 to 4 bank lines as one payment**, when one member paid in parts: tick the lines and give the BP number. The lines must add up exactly. Or tie them to a payment that is already confirmed: a different full admin approves the tie.
+- **Park an unknown payer** with a note: who it might be and who was asked. It moves to Explained ("Parked") until someone unparks it. No member is chosen and no money moves. The note is for admins only.
+- **Money out in the app, not in the bank: Reject or Correct.** Recorded twice: Reject takes it off money out. The wrong amount: Correct sets it to the amount of a bank line. One full admin asks, a different full admin approves, and a new entry is added to the ledger; the first entry is never changed.
+- **Restore** (undone, but its money is in the bank) and **Use bank date** (paid date far from the bank date) right in the group, for a super admin, with the same rules as on the member page.
+- **Bank line keys on old deposits**, once, for a super admin, at the end of Bank vs app: a check that only counts, then the button.
+
+### Changed
+- **Possible doubles:** two payments that each have their own bank line are never undone as a copy. The card says why and shows "Both are real" first; the server refuses it too.
+- The Money ledger shows a corrected money out as "Money out corrected".
+- **Amounts in the bank and money-out messages and the activity log** read as on every page ("R1,500", "R12.50"): possible doubles, restore, money in and out, Fix the money's checks, the nightly money check, statement balances and Claude's suggestions. They said "R1500" and "R12.5".
+
+## [2.57.2] - 2026-12-23
+
+**Small fixes from the open list.** The two-admin rules, holds, the R15,000 limit and who sees what do not change.
+
+### Fixed
+- **A payment saved without signal says when its help did not go.** When a payment with help to finish was saved on the phone and sent later, after the help stopped counting (help to finish closed, or a new contribution opened in between), "Your saved payment was sent: P-…" now adds, for example, "R20 did not go to help: it now pays what you owe first." (or "it is kept as your money paid ahead"). The new member texts are translated (isiZulu, isiXhosa, Sesotho, Setswana): drafts, for first-language review.
+- **Support stays on hold while another contribution is late, also when the hold check lifts a hold.** When the check lifted a hold for a contribution a member did not owe (they joined after it was due), support showed as back until the next check, even when they were late with another one. Now that hold starts in the same save, from its own due time.
+- **Giving back credit keeps back what a member who left still owes.** What they owed on the day they left (contributions kept owing, and those opened by then and not paid) stays as their money paid ahead, and only the rest is given back; if they come back on their old BP number, it pays what they owe. The card says how much is kept back, and nothing is filled in when they owe as much as their credit or more. This is the careful choice until the owner decides otherwise. A refund already filled in is paid as it was.
+- **Amounts in admin messages and the activity log read as on every page:** "R1,500" and "R75.50" (they said "R1500" and "R75.5"). The money check and the bank pages keep their own wording for now.
+
+### Changed
+- **"Collected when the family was paid"** is shown next to "Family received" on a paid contribution (Money) and on a finished request (full admins). It is the figure kept at that moment; members who paid later are in the live figure above it.
 
 ## [2.57.1] - 2026-12-23
 

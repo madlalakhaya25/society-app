@@ -21,18 +21,23 @@ import { asSuper, reasonOf } from './adminsuper.js';
 import { askFix, registerFix, waitingFix, FIX_DAYS } from './fixes.js';
 import * as mo from './moneyout.js';
 
+import { rand } from './fmt.js'; // amounts as on every page ("R1,500", "R75.50")
 const KEY = 'all';
 const S = (sid) => `societies/${sid}`;
 const col = (sid, c) => db().collection(`${S(sid)}/${c}`);
 const lineRef = (sid, key) => db().doc(`${S(sid)}/bankOut/${key}`);
 const rowRef = (sid, id) => db().doc(`${S(sid)}/outBookings/${id}`);
-const R = (n) => `R${ledger.cents(n)}`;
+const R = (n) => rand(ledger.cents(n)); // 2.58.0: as on every page
 const ROW_ID = /^(cost|chg-20\d\d-\d\d|fee-C-\d{4,6}(-p\d)?)-[0-9a-f]{8}$/;
 
-/** Other money, and credit given back to members who left (moneyout.refundsOf): the money out already in the ledger. */
+/**
+ * Other money, and credit given back to members who left (moneyout.refundsOf): the money out already in the ledger. 2.58.0: other
+ * money as it is after a correction in Bank vs app (the amount now, and the bank line it was matched to; one taken back in full is gone).
+ */
 async function otherOut(sid) {
-  const [others, refunds] = await Promise.all([ledger.allData(col(sid, 'others'), 'no', 'other money'), ledger.allData(col(sid, 'ledger').where('kind', '==', 'refund'), 'id', 'refunds')]);
-  return others.concat(mo.refundsOf(refunds));
+  const [others, refunds, fixes] = await Promise.all([ledger.allData(col(sid, 'others'), 'no', 'other money'), ledger.allData(col(sid, 'ledger').where('kind', '==', 'refund'), 'id', 'refunds'),
+    ledger.allData(col(sid, 'ledger').where('kind', '==', 'otherFix'), 'id', 'other money corrections')]);
+  return mo.othersAfterFixes(others, ledger.otherFixes(fixes)).concat(mo.refundsOf(refunds));
 }
 
 /** The saved statements (from, to): a line must be inside one of them. */

@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // 2.48.0: a bank line proves only the money on it. Before, one R150 line could be saved for payments worth more than R150, and all of
 // them then counted as seen in the bank. Plain functions only.
+import { rand } from './fmt.js'; // amounts as on every page ("R1,500", "R75.50")
 const cents = (v) => Math.round(Number(v || 0) * 100);
 
 /**
@@ -30,7 +31,7 @@ export function overLines(next, had = [], pays = []) {
       }
     }
     const worth = [...nos].reduce((t, n) => t + amount.get(n), 0);
-    if (worth > total) out.push({ key: l.key, line: total / 100, pays: worth / 100, payNos: [...nos].sort(), why: `The bank shows R${total / 100}, but ${[...nos].sort().join(' and ')} ${nos.size > 1 ? 'are' : 'is'} R${worth / 100}.` });
+    if (worth > total) out.push({ key: l.key, line: total / 100, pays: worth / 100, payNos: [...nos].sort(), why: `The bank shows ${rand(total / 100)}, but ${[...nos].sort().join(' and ')} ${nos.size > 1 ? 'are' : 'is'} ${rand(worth / 100)}.` });
   }
   return out;
 }

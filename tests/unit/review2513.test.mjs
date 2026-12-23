@@ -153,10 +153,10 @@ test('3. the undo check warns when the family was already paid; the nightly chec
   assert.strictEqual((await checks()).paidOut.status, 'ok', 'R1,500 collected, R1,500 paid');
   const dry = await adminUndoPayment(admin({ no: 'P-9101', dryRun: true }));
   assert.deepStrictEqual(dry.familyPaid.map((x) => [x.no, x.paid, x.after]), [['C-0005', 1500, 1425]]);
-  assert.match(dry.familyPaid[0].text, /The family for L-0005 \(C-0005\) was already paid R1500\. After this undo R1425 is collected for it: R75 more than that was paid out/);
+  assert.match(dry.familyPaid[0].text, /The family for L-0005 \(C-0005\) was already paid R1,500\. After this undo R1,425 is collected for it: R75 more than that was paid out/);
   delete member('BP-0001').calls['L-0005']; // as the undo does
   const c = (await checks()).paidOut;
-  assert.deepStrictEqual([c.status, c.items], ['fail', ['C-0005 (L-0005): the family received R1500, R75 more than the R1425 collected now']]);
+  assert.deepStrictEqual([c.status, c.items], ['fail', ['C-0005 (L-0005): the family received R1,500, R75 more than the R1,425 collected now']]);
 });
 
 /* ---------- 4. part payments checked each night ---------- */

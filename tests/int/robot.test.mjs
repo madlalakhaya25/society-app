@@ -156,7 +156,7 @@ test('the robot runs the money check: marks payments seen and saves lines, never
   assert.deepStrictEqual([l3.reasonCode, l3.note, l3.robot], ['bank-charges', 'Bank charges or fees · Monthly account fee', true]);
   // The nightly money check lists it for a person to look at (numbers only).
   const mc = (await Y.call('adminMoneyCheck', { sid: SID, run: true })).check;
-  assert.match(mc.checks.find((c) => c.id === 'robotLines').items.join('\n'), /Line 000000 · R-7\.5 on 2026-12-03: Bank charges or fees\. A person should look at it/);
+  assert.match(mc.checks.find((c) => c.id === 'robotLines').items.join('\n'), /Line 000000 · −R7\.50 on 2026-12-03: Bank charges or fees\. A person should look at it/);
   assert.deepStrictEqual([(await doc(`statementLines/${K1}`)).robot, (await doc(`statementLines/${K1}`)).by], [true, 'Claude for Sipho']);
   assert.strictEqual((await doc(`statementLines/${K2}`)).note, 'Kept by the fund (Admin Y)');
   assert.strictEqual((await R.call('adminSettleLines', { sid: SID, undo: K1 }).catch((e) => e)).code, 'permission-denied');

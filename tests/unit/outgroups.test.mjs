@@ -200,9 +200,9 @@ test('a booking suggested before 2.42.1 for a matched line is gone at the check 
 test('the nightly statement check no longer counts matched lines as not in the ledger; Fix the money lists them under All clear', async () => {
   const run = (others) => CHECKS.find((c) => c.id === 'statement').run({ ledger: [], statements: docs[`${S}/stats/statements`].list, bankOut: pick('bankOut'), requests: [], others });
   const now = run(OTHERS);
-  assert.match(now.note, /Money out in the bank: 10 saved, 0 booked, 0 paid to families, 8 other money already recorded, 2 not in the ledger yet\. Already in the ledger as one entry each: M-0004 R11000 \(4 bank lines\), M-0005 R3000 \(3 bank lines\)\.$/);
-  assert.match(now.items[1], /^2 money-out bank lines \(R752\.5\) not in the ledger yet/);
-  assert.match(run([M6]).items[1], /^9 money-out bank lines \(R14752\.5\) not in the ledger yet/, 'without the entries, the 7 lines (R14,000) are open');
+  assert.match(now.note, /Money out in the bank: 10 saved, 0 booked, 0 paid to families, 8 other money already recorded, 2 not in the ledger yet\. Already in the ledger as one entry each: M-0004 R11,000 \(4 bank lines\), M-0005 R3,000 \(3 bank lines\)\.$/);
+  assert.match(now.items[1], /^2 money-out bank lines \(R752\.50\) not in the ledger yet/);
+  assert.match(run([M6]).items[1], /^9 money-out bank lines \(R14,752\.50\) not in the ledger yet/, 'without the entries, the 7 lines (R14,000) are open');
   // With the R750 and the fee booked, Money out is all clear and says why the 7 lines are.
   for (const l of [FREE, B3]) docs[`${S}/bankOut/${l.key}`].booked = l === FREE ? { out: 'cost-00000001' } : { fee: 'chg-2026-11-00000002' };
   const o = await adminFixMoney(as(OWNER, {}));

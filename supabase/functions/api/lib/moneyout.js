@@ -28,8 +28,9 @@ import * as rules from './rules.js';
 import { lineKey } from './reconcile.js';
 import { EVIDENCE_WORDS } from './bankrepair.js';
 
+import { rand } from './fmt.js'; // amounts as on every page ("R1,500", "R75.50")
 const c2 = (n) => Math.round(Number(n || 0) * 100) / 100;
-const R = (n) => `R${c2(n).toFixed(2).replace(/\.00$/, '')}`;
+const R = (n) => rand(c2(n)); // 2.58.0: as on every page
 /** "R11,000", "R1,234.50": rands with a comma between thousands (the words of 2.42.1, as Fix the money writes them). */
 const Rc = (v) => { const x = c2(v), [i, f] = Math.abs(x).toFixed(2).split('.'); return `${x < 0 ? '-' : ''}R${i.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}${f === '00' ? '' : `.${f}`}`; };
 /** Whole cents, so amounts that add up are compared exactly. */
@@ -207,10 +208,26 @@ export function payoutFor(line, payouts) {
   const out = partAmount(line, 'out');
   return (payouts || []).find((p) => p.day && Math.abs(c2(p.amount + p.fee) - out) < 0.005 && daysApart(p.day, line.d) >= -NEAR_DAYS && daysApart(p.day, line.d) <= PAYOUT_DAYS) || null;
 }
-/** Other money out, confirmed, of this amount within NEAR_DAYS of the line (it may be this money already), or null. */
+/**
+ * Other money out, confirmed, of this amount within NEAR_DAYS of the line (it may be this money already), or null. 2.58.0: never one a
+ * correction matched to its own bank line (pinned, see othersAfterFixes and pinnedOther).
+ */
 export function otherFor(day, amount, others) {
-  return (others || []).find((o) => o && o.status === 'confirmed' && o.dir === 'out' && Math.abs(c2(o.amount) - c2(amount)) < 0.005 && o.day && Math.abs(daysApart(o.day, day)) <= NEAR_DAYS) || null;
+  return (others || []).find((o) => o && !o.line && o.status === 'confirmed' && o.dir === 'out' && Math.abs(c2(o.amount) - c2(amount)) < 0.005 && o.day && Math.abs(daysApart(o.day, day)) <= NEAR_DAYS) || null;
 }
+
+/**
+ * 2.58.0: other money as it is after its corrections in Bank vs app (ledger.otherFixes: fixes = Map(no => { now, line })): the amount
+ * it stands for now, and line: the bank line a correction matched it to. One taken back in full (recorded twice, now R0) is left out,
+ * so no bank line is ever explained by money that is not there.
+ */
+export function othersAfterFixes(others, fixes) {
+  if (!fixes || !fixes.size) return others || [];
+  return (others || []).map((o) => { const f = o && fixes.get(o.no); return f ? { ...o, amount: f.now, ...(f.line ? { line: f.line } : {}) } : o; })
+    .filter((o) => !(o && fixes.has(o.no) && !(c2(o.amount) > 0)));
+}
+/** 2.58.0: the other money out a correction matched to this bank line (its key), or null. */
+export const pinnedOther = (key, others) => (others || []).find((o) => o && o.line && o.line === key && o.status === 'confirmed' && o.dir === 'out') || null;
 
 /**
  * Credit given back to members who left (ledger entries of kind refund), as otherFor reads other money, so its bank line is known and
@@ -266,12 +283,12 @@ export function inLedger(lines, { others = [], payouts = [] } = {}) {
     if (!l || !l.key || bookedBy(l, 'out')) continue;
     const amount = partAmount(l, 'out');
     if (!(amount > 0) || payoutFor(l, payouts)) continue;
-    const o = otherFor(l.d, amount, others);
+    const o = pinnedOther(l.key, others) || otherFor(l.d, amount, others);
     if (o) { single.set(l.key, o); used.add(o.no); } else free.push(l);
   }
   const groups = [], byKey = new Map();
   const cmp = (x, y) => (x < y ? -1 : x > y ? 1 : 0);
-  const entries = (others || []).filter((o) => o && o.no && !o.refund && o.status === 'confirmed' && o.dir === 'out' && DAY.test(String(o.day || '')) && cents(o.amount) > 0 && !used.has(o.no))
+  const entries = (others || []).filter((o) => o && o.no && !o.refund && !o.line && o.status === 'confirmed' && o.dir === 'out' && DAY.test(String(o.day || '')) && cents(o.amount) > 0 && !used.has(o.no))
     .sort((a, b) => cmp(a.day, b.day) || cmp(a.no, b.no));
   for (const o of entries) {
     const far = (l) => Math.abs(daysApart(o.day, l.d));
