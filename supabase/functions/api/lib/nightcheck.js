@@ -24,7 +24,7 @@ import { readCredits, withFullCredit } from './credits.js';
 import { isCash, bankLineNos } from './banked.js';
 import { ROBOT_LINE_REASONS } from './robotlines.js';
 import { useBackOf } from './advance.js';
-import { outState } from './moneyout.js';
+import { outState, refundsOf } from './moneyout.js';
 import { lineRest, probableLine } from './bankexplain.js';
 import { caseIndex, caseOf } from './moneycases.js';
 
@@ -169,7 +169,7 @@ export const CHECKS = [
       if (!s) return { items: [], note: 'No bank statement with its balances saved yet.' };
       const net = c2(ledger.withCorrections(d.ledger).filter((e) => e.day >= s.from && e.day <= s.to).reduce((t, e) => t + (e.dir === 'out' ? -1 : 1) * c2(e.amount), 0));
       const bank = c2(Number(s.closing) - Number(s.opening)), gap = c2(bank - net);
-      const out = d.bankOut ? outState(d.bankOut, { requests: d.requests || [], others: d.others || [], from: s.from, to: s.to }) : null;
+      const out = d.bankOut ? outState(d.bankOut, { requests: d.requests || [], others: (d.others || []).concat(refundsOf(d.ledger)), from: s.from, to: s.to }) : null;
       const openTotal = out ? c2(out.open.reduce((t, p) => t + p.amount, 0)) : 0;
       const note = `Statement ${s.from} to ${s.to}.${out && out.total ? ` Money out in the bank: ${out.total} saved, ${out.booked} booked, ${out.payout} paid to families, ${out.other} other money already recorded, ${out.open.length} not in the ledger yet.` : ''}`
         + `${out && out.groups.length ? ` Already in the ledger as one entry each: ${out.groups.map((g) => `${g.no} ${R(g.amount)} (${g.lines} bank lines)`).join(', ')}.` : ''}`;

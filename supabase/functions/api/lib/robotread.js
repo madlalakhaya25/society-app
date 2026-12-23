@@ -156,13 +156,16 @@ export function cleanUndo({ no, copyOf, line, reason } = {}) {
  * (cleanUndo's, or p.robotUndo). Both must be confirmed and for the same member, and the bank line must be the copy's money
  * (R5 either way, as everywhere: rules.ROUND). Checked when the robot suggests it and again, in the same transaction, when an
  * admin undoes it, so a copy is never undone after the payment it copies was undone (that would take the real money out too).
+ * Never a payment two admins restored, nor (kept) one of a pair an admin decided "Both are real": that money was already looked at.
  */
-export function copyBlock(p, o, s) {
+export function copyBlock(p, o, s, kept = false) {
   const no = (p && p.no) || (s && s.no) || 'This payment';
   if (!p) return 'Payment not found.';
   if (!s || !s.copyOf) return `${no} has no suggestion to undo it.`;
   if (p.status === 'undone') return `${no} is already undone.`;
   if (p.status !== 'confirmed') return `${no} is ${String(p.status || 'not decided').replace(/-/g, ' ')}: only a confirmed payment can be undone as a copy. A payment waiting for a check is rejected in Payments.`;
+  if (p.restored) return `${no} was restored by two admins as real money, so it is not a copy.`;
+  if (kept) return `An admin decided that ${no} and ${s.copyOf} are both real, so ${no} is not a copy.`;
   if (!o) return `${s.copyOf}, the payment it copies, was not found.`;
   if (o.status !== 'confirmed') return `${s.copyOf}, the payment it copies, is ${String(o.status || 'not decided').replace(/-/g, ' ')}, not confirmed. Undo a copy only while the payment it copies is confirmed.`;
   if (o.bp !== p.bp) return `${no} (${p.bp}) and ${s.copyOf} (${o.bp}) are for different members: not a copy.`;
@@ -171,10 +174,11 @@ export function copyBlock(p, o, s) {
   return '';
 }
 
-/** The suggestions full admins see under To do > Undo the robot's copies: confirmed payments with one not dismissed, oldest first. */
-export function copyRows(pays) {
+/** The suggestions full admins see under To do > Undo the robot's copies: confirmed payments with one not dismissed, oldest first.
+ * kept: the pairs decided "Both are real" (rules.pairKey); those, and payments two admins restored, are left out. */
+export function copyRows(pays, kept = new Set()) {
   const byNo = Object.fromEntries((pays || []).map((p) => [p.no, p]));
-  return (pays || []).filter((p) => p && p.status === 'confirmed' && p.robotUndo && !p.robotUndo.dismissed).map((p) => {
+  return (pays || []).filter((p) => p && p.status === 'confirmed' && p.robotUndo && !p.robotUndo.dismissed && !p.restored && !kept.has(rules.pairKey(p.no, p.robotUndo.copyOf))).map((p) => {
     const s = p.robotUndo, o = byNo[s.copyOf] || null;
     return {
       no: p.no, bp: p.bp, member: p.member || '', amount: Number(p.amount), paidOn: p.paidOn || '', items: p.items || [],

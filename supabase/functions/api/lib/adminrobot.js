@@ -22,7 +22,7 @@ import { onCall, fail, db, env } from './core.js';
 import * as ledger from './ledger.js';
 import { asAdmin, log } from './adminauth.js';
 import { idKey } from './adminmembers.js';
-import { openDoubles } from './admindoubles.js';
+import { openDoubles, pairRef, keptPair } from './admindoubles.js';
 import { cleanSuggest, cleanConfidence, cleanNotes, cleanNote, pairOf, refFacts, cleanUndo, copyBlock } from './robotread.js';
 import { payerNote } from './adminpayers.js';
 import { robotQueueOrder, afterRead } from './payhistory.js';
@@ -304,7 +304,7 @@ export const adminRobotSuggestUndo = onCall(async (req) => {
   const { p, again } = await db().runTransaction(async (tx) => {
     const [p, o] = (await Promise.all([tx.get(ref), tx.get(oRef)])).map((x) => x.data());
     if (p && p.robotUndo && p.robotUndo.dismissed) fail(`${p.robotUndo.dismissed.by || 'An admin'} already said ${s.no} is not to be undone. Leave it; tell the owner if you are sure.`);
-    const b = copyBlock(p, o, s);
+    const b = copyBlock(p, o, s, keptPair(await tx.get(pairRef(sid, s.no, s.copyOf))));
     if (b) fail(b);
     if (o.robotUndo && !o.robotUndo.dismissed) fail(`${s.copyOf} is itself suggested as a copy of ${o.robotUndo.copyOf}. Only one of two payments can be the copy: an admin decides that one first.`);
     // Only robotUndo is written: the status, amount, items and everything an admin typed stay as they are.

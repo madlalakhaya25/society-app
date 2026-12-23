@@ -40,3 +40,20 @@ test('a deposit can be set aside only with a reason', async () => {
   await A.call('adminDepositAssign', { sid: SID, id, ignore: true, reason: 'Not a member payment' });
   assert.strictEqual((await A.call('adminDeposits', { sid: SID })).open.length, 0);
 });
+
+test('the same date and amount is not added again without a reason, and a rejected payment frees its deposit', async () => {
+  const one = { sid: SID, date: '2026-11-23', desc: 'Payment Received: T Test', amount: 65 };
+  const { id } = await A.call('adminDepositAdd', one);
+  assert.match(await errOf(A.call('adminDepositAdd', one)), /Same date and amount: R65 on 2026-11-23 is already here as a bank deposit not linked/);
+  const second = await A.call('adminDepositAdd', { ...one, secondWhy: 'The bank shows it twice that day' });
+  await A.call('adminDepositAssign', { sid: SID, id: second.id, ignore: true, reason: 'Made up for this test' });
+  // The member already has R65 from 21 November waiting, so it is saved anyway if the app asks.
+  const { payNo } = await A.call('adminDepositAssign', { sid: SID, id, bp: '0001', items: ['ADV1'], allowDup: true });
+  assert.strictEqual((await A.call('adminDeposits', { sid: SID })).open.length, 0);
+  await B.call('adminDecidePayment', { sid: SID, no: payNo, decision: 'rejected', note: 'wrong member' });
+  const l = await A.call('adminDeposits', { sid: SID });
+  assert.deepStrictEqual(l.open.map((d) => [d.id, d.was, d.amount]), [[id, payNo, 65]]);
+  const again = await A.call('adminDepositAssign', { sid: SID, id, bp: '0001', items: ['ADV1'], allowDup: true });
+  assert.notStrictEqual(again.payNo, payNo);
+  assert.strictEqual((await A.call('adminDeposits', { sid: SID })).open.length, 0);
+});
