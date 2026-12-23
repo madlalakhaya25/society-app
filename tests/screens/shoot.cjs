@@ -24,7 +24,10 @@ const handle = require('./mock.cjs');
   fx.docs[fx.P].boost = { on: true };
   fx.actions.memberBoost = { asks: [{ no: 'C-0005', person: 'Thandi S.', amount: 20, until: D('2026-12-30T10:00Z'), credit: true }], mine: [{ no: 'C-0004', person: 'Sipho Z.', gave: 30, back: 12.5, state: 'giving' }] };
   fx.actions.adminBoost = { on: true, everOn: true, vote: 'WhatsApp poll, 5 to 12 January: 140 yes, 9 no', by: 'Owner', at: D('2026-11-20T09:00Z'), can: {},
-    list: [{ no: 'C-0005', callId: 'L-0006', short: 1500, asked: 150, each: 10, opensAt: D('2026-11-21T10:00Z'), closesAt: D('2026-11-28T10:00Z'), state: 'days', given: 900, givers: 90, back: 450, off: 0, done: '', by: 'Owner', at: D('2026-11-21T10:00Z'), stopped: null, room: 0, backUntil: D('2027-02-19T10:00Z') }] };
+    list: [{ no: 'C-0005', callId: 'L-0006', short: 1500, asked: 150, each: 10, opensAt: D('2026-11-21T10:00Z'), closesAt: D('2026-11-28T10:00Z'), state: 'days', given: 900, givers: 90, back: 450, off: 0, done: '', by: 'Owner', at: D('2026-11-21T10:00Z'), stopped: null, room: 0, backUntil: D('2027-02-19T10:00Z'), collected: 14100, limit: 15000 },
+      // 2.61.0: an open one on the approved request (made up; a real family has the pot or help to finish, never both), so its progress
+      // bar, line and picture button are checked on Families to pay, and the picture is drawn.
+      { no: 'C-0006', callId: 'L-0007', person: 'Mavis Ndlovu', short: 2750, asked: 150, each: 20, opensAt: D('2026-11-30T10:00Z'), closesAt: D('2026-12-07T10:00Z'), state: 'open', given: 1240, givers: 62, back: 0, off: 0, done: '', by: 'Owner', at: D('2026-11-30T10:00Z'), stopped: null, room: 1510, backUntil: D('2027-02-28T10:00Z'), collected: 12250, limit: 15000 }] };
   fx.actions.adminPot = { on: true, balance: 1130, into: 1500, gave: 130, gifts: 26, out: 500, lines: [{ id: 'L-0006', no: 'C-0005', in: 1500, out: 0 }, { id: 'L-0007', no: 'C-0006', in: 0, out: 500 }], can: {}, vote: 'WhatsApp poll, 5 to 12 January: 140 yes, 9 no', by: 'Owner', at: new Date('2026-11-20T09:00Z'), everOn: true };
 }
 
@@ -221,6 +224,12 @@ function audit() {
   await a.click('[data-notice]'); await a.waitForTimeout(1200); await shot(a, 'a-deathnotice');
   const savePic = async (n) => { const u = await a.evaluate(() => (document.getElementById('pic-img') || {}).src || ''); if (u.startsWith('data:image/png')) fs.writeFileSync(path.join(OUT, `pic-${n}.png`), Buffer.from(u.split(',')[1], 'base64')); else { payBad = true; console.log('PICTURE: no ' + n + ' picture was drawn'); } };
   await savePic('notice');
+  // 2.61.0: Help to finish progress on the approved request: the bar, the line and the picture.
+  await go(a, 'topay'); await a.waitForTimeout(600);
+  await a.evaluate(() => document.querySelectorAll('#todolist details.acc').forEach((d) => { d.open = true; })); await a.waitForTimeout(200);
+  const bpl = await a.evaluate(() => { const c = document.querySelector('.ppboost'); return c ? { bar: !!c.querySelector('.bar'), line: (c.querySelector('.ppbline') || {}).textContent || '', btn: !!c.querySelector('[data-bprog]') } : null; });
+  if (!bpl || !bpl.bar || !/^Help given R.* · still missing R.* · open until /.test(bpl.line) || !bpl.btn) { payBad = true; console.log('HELP TO FINISH PROGRESS (2.61.0): expected the bar, "Help given … · still missing … · open until …" and the picture button; got ' + JSON.stringify(bpl)); }
+  await a.click('[data-bprog]'); await a.waitForTimeout(1200); await shot(a, 'a-boostprogress'); await savePic('boostprogress');
   await go(a, 'calls'); await a.waitForTimeout(800); await openFolds(a); await a.click('[data-prog]'); await a.waitForTimeout(1200); await shot(a, 'a-progress'); await savePic('progress');
   await go(a, 'calls'); await a.waitForTimeout(800); await openFolds(a); await a.click('[data-thanks]'); await a.waitForTimeout(1500); await shot(a, 'a-thanks'); await savePic('thanks');
   // Closing a contribution members still owe: they are kept owing (2.55.6: closing never removes anyone).

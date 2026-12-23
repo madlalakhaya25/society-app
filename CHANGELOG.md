@@ -2,6 +2,15 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.61.0] - 2026-12-23
+
+**Help to finish shows how far the family is, with a progress picture to share.** Admin site only; no rule changes and nothing new for members to read in the app.
+
+### Added
+- **On an approved request with Help to finish started** (Families to pay, or To do > Support requests, under Pay the family), the Help to finish box now starts like the contribution card: "R13,490 of R15,000 for the family", a bar (gold for what members contributed, navy for the help given) and "Help given R1,240 · still missing R1,510 · open until Wed, 30 Dec". How many members helped stays in the rows below it, for admins only.
+- **Make a progress picture** (under the bar, the same as on the contribution card): a WhatsApp picture in the same style as the contribution progress picture. It says "Help to finish · L-…", "Help the family reach R15 000", "For the family of the late …", what the family has so far with the bar, "Help given so far", "Still missing: about R…", "Open until {day and date}", "Your choice: tap Give R20 on Home. Still owe a contribution? Pay that first." (the amount is what members are asked) and "Thank you to everyone who helped." Once help to finish has closed, the picture only thanks everyone. It shows amounts and the late person's name only: never how many members helped or were asked, and never more than R15,000. No picture while help to finish waits to open or is switched off.
+- The server sends the admins what was collected for that contribution, so the bar and the picture use the same figures as the rest of the box.
+
 ## [2.59.4] - 2026-12-23
 
 **Home thanks a member who gave to help finish.** No rule changes.

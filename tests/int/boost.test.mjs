@@ -71,6 +71,8 @@ test('members: the family\'s own member is not asked; one gives from money paid 
 test('admins see asked and given; the money check adds up', async () => {
   const row = (await A.call('adminBoost', { sid: SID, op: 'see' })).list[0];
   assert.deepStrictEqual([row.no, row.state, row.each, row.asked, row.given, row.givers, row.back], ['C-0001', 'open', 30, 11, 60, 2, 0]);
+  // 2.61.0: the progress bar's figures: what was collected and the limit, and still missing is what is left of the limit.
+  assert.deepStrictEqual([typeof row.collected, row.limit, row.room], ['number', 15000, Math.max(0, 15000 - row.collected - row.given)]);
   const { check } = await A.call('adminMoneyCheck', { sid: SID, run: true });
   const x = Object.fromEntries(check.checks.map((c) => [c.id, c]));
   assert.deepStrictEqual([x.boost.status, x.credit.status, x.ledger.status], ['ok', 'ok', 'ok']);

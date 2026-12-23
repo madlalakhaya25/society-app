@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
-// Pictures admins share on WhatsApp: a death notice and a contribution progress card (1080 x 1350, PNG).
+// Pictures admins share on WhatsApp: a death notice, a contribution progress card and (2.61.0) Help to finish progress (1080 x 1350, PNG).
 // Drawn on this phone from the details on the screen; nothing is sent to a server.
 import { nameCase } from './names.js';
 
@@ -114,6 +114,35 @@ export async function deathNotice(d0) {
   return c;
 }
 
+/** The gold dotted band of the progress pictures (a line of navy dots on gold). */
+function band(g, y) {
+  const bg2 = g.createLinearGradient(0, 0, W, 0); bg2.addColorStop(0, '#C9822F'); bg2.addColorStop(1, GOLD2); g.fillStyle = bg2; g.fillRect(0, y, W, 18);
+  g.fillStyle = NAVY; for (let x = 11; x < W; x += 22) { g.beginPath(); g.arc(x, y + 9, 2.6, 0, Math.PI * 2); g.fill(); }
+}
+/** The light page with the progress pictures' header: navy with dots, the logo and the society's name, and the gold band under it. */
+async function letterhead(g, society) {
+  g.fillStyle = '#F2F6FA'; g.fillRect(0, 0, W, H);
+  const hg = g.createLinearGradient(0, 0, W, 230); hg.addColorStop(0, '#1F5A93'); hg.addColorStop(1, '#0B2A55');
+  g.fillStyle = hg; g.fillRect(0, 0, W, 230);
+  g.fillStyle = 'rgba(255,255,255,.08)'; for (let x = 10; x < W; x += 22) for (let yy = 10; yy < 230; yy += 22) { g.beginPath(); g.arc(x, yy, 1.6, 0, Math.PI * 2); g.fill(); }
+  band(g, 230);
+  await logo(g, 62, 40, 164);
+  spaced(g, 'BURIAL SOCIETY', 252, 72, 26, GOLD2, 4);
+  const words = String(society).split(' '), half = Math.ceil(words.length / 2);
+  g.fillStyle = WHITE; g.font = `800 60px ${SANS}`;
+  if (g.measureText(society).width < 760) g.fillText(society, 252, 150); else { g.fillText(words.slice(0, half).join(' '), 252, 134); g.fillText(words.slice(half).join(' '), 252, 196); }
+}
+/** The motto footer: the gold band, then the navy strip with "Izandla Ziyagezana. Thank you." */
+function footer(g, motto) {
+  g.fillStyle = '#0B2A55'; g.fillRect(0, H - 96, W, 96); band(g, H - 114); g.fillStyle = '#0B2A55'; g.fillRect(0, H - 96, W, 96);
+  g.textAlign = 'center'; g.font = `800 36px ${SANS}`; g.fillStyle = GOLD2; g.fillText(`${motto ? motto + '. ' : ''}Thank you.`, W / 2, H - 36); g.textAlign = 'left';
+}
+/** "Wednesday 30 December, 20:51" in the phone's own time, as on the contribution picture's due date. */
+export function longWhen(v) {
+  const dd = new Date(v);
+  return `${dd.toLocaleDateString('en-ZA', { weekday: 'long' })} ${dd.getDate()} ${dd.toLocaleDateString('en-ZA', { month: 'long' })}, ${String(dd.getHours()).padStart(2, '0')}:${String(dd.getMinutes()).padStart(2, '0')}`;
+}
+
 /** What members are shown: never more than the limit (anything over it is for admins only), and whether it is reached. */
 export function progressShown(collected, limit) {
   const l = Number(limit || 0), got = Math.max(0, Number(collected || 0));
@@ -125,18 +154,7 @@ export function progressShown(collected, limit) {
 export async function progressCard(d0) {
   const sh = progressShown(d0.collected, d0.limit), d = { ...named(d0), collected: sh.amount };
   const c = canvas(), g = c.getContext('2d');
-  g.fillStyle = '#F2F6FA'; g.fillRect(0, 0, W, H);
-  // Header with dots, the logo and the name.
-  const hg = g.createLinearGradient(0, 0, W, 230); hg.addColorStop(0, '#1F5A93'); hg.addColorStop(1, '#0B2A55');
-  g.fillStyle = hg; g.fillRect(0, 0, W, 230);
-  g.fillStyle = 'rgba(255,255,255,.08)'; for (let x = 10; x < W; x += 22) for (let yy = 10; yy < 230; yy += 22) { g.beginPath(); g.arc(x, yy, 1.6, 0, Math.PI * 2); g.fill(); }
-  const band = (y) => { const bg2 = g.createLinearGradient(0, 0, W, 0); bg2.addColorStop(0, '#C9822F'); bg2.addColorStop(1, GOLD2); g.fillStyle = bg2; g.fillRect(0, y, W, 18); g.fillStyle = NAVY; for (let x = 11; x < W; x += 22) { g.beginPath(); g.arc(x, y + 9, 2.6, 0, Math.PI * 2); g.fill(); } };
-  band(230);
-  await logo(g, 62, 40, 164);
-  spaced(g, 'BURIAL SOCIETY', 252, 72, 26, GOLD2, 4);
-  const words = String(d.society).split(' '), half = Math.ceil(words.length / 2);
-  g.fillStyle = WHITE; g.font = `800 60px ${SANS}`;
-  if (g.measureText(d.society).width < 760) g.fillText(d.society, 252, 150); else { g.fillText(words.slice(0, half).join(' '), 252, 134); g.fillText(words.slice(half).join(' '), 252, 196); }
+  await letterhead(g, d.society);
   // Title.
   const chip = `Contribution progress · ${d.id}`;
   g.font = `700 30px ${SANS}`; const cw = g.measureText(chip).width + 52;
@@ -161,14 +179,91 @@ export async function progressCard(d0) {
   if (d.due) {
     rr(g, 70, dy, W - 140, 90, 20); g.fillStyle = '#0B2A55'; g.fill();
     g.font = `500 28px ${SANS}`; g.fillStyle = WHITE; g.fillText('Due', 104, dy + 56);
-    const dd = new Date(d.due), dueTxt = `${dd.toLocaleDateString('en-ZA', { weekday: 'long' })} ${dd.getDate()} ${dd.toLocaleDateString('en-ZA', { month: 'long' })}, ${String(dd.getHours()).padStart(2, '0')}:${String(dd.getMinutes()).padStart(2, '0')}`;
+    const dueTxt = longWhen(d.due);
     g.textAlign = 'center'; g.fillStyle = GOLD2; g.font = `800 ${fit(g, dueTxt, 800, SANS, 40, 560)}px ${SANS}`; g.fillText(dueTxt, W / 2, dy + 60);
     g.textAlign = 'right'; g.font = `500 28px ${SANS}`; g.fillStyle = WHITE; g.fillText(`${rand(d.each)} each`, W - 104, dy + 56); g.textAlign = 'left';
   }
   flow(g, [['How to pay:', true], [' use your BP number as the reference (for example BP-0123)', false], ...(d.site ? [[', pay in the app at ', false], [d.site, true]] : []), [', or send your proof of payment to an admin.', false]], 70, dy + 140, W - 140, 27, 38, '#33405A');
-  // Footer.
-  g.fillStyle = '#0B2A55'; g.fillRect(0, H - 96, W, 96); band(H - 114); g.fillStyle = '#0B2A55'; g.fillRect(0, H - 96, W, 96);
-  g.textAlign = 'center'; g.font = `800 36px ${SANS}`; g.fillStyle = GOLD2; g.fillText(`${d.motto ? d.motto + '. ' : ''}Thank you.`, W / 2, H - 36); g.textAlign = 'left';
+  footer(g, d.motto);
+  return c;
+}
+
+/**
+ * 2.61.0, Help to finish progress: what the family has toward the limit from what members contributed (collected) and what members
+ * gave to help finish (given), the figures adminBoost 'see' returns. Never negative; has is never above the limit (as progressShown:
+ * anything over it is for admins only), and missing is what is left of the limit, never below 0.
+ *   { collected (at most the limit), given, has, missing, reached }
+ */
+export function boostShown(collected, given, limit) {
+  const num = (v) => Math.max(0, Number(v) || 0), l = num(limit), c = num(collected), g = num(given), both = c + g;
+  return { collected: l > 0 ? Math.min(c, l) : c, given: g, has: l > 0 ? Math.min(both, l) : both, missing: l > 0 ? Math.max(0, l - both) : 0, reached: l > 0 && both >= l };
+}
+
+/**
+ * The words on the Help to finish picture (pure, so a test can read them). d: { id (the contribution), person, collected, given, limit,
+ * each (what each member is asked), closesAt, open (members can still give) }. Only amounts and the late person's name: never how many
+ * members helped or were asked, and never a promise that the family will get the full amount ("help the family reach R15 000").
+ */
+export function boostPictureText(d) {
+  const sh = boostShown(d.collected, d.given, d.limit), asking = !!d.open && !sh.reached;
+  return { sh, asking,
+    chip: `Help to finish · ${d.id}`,
+    title: sh.reached ? 'Together we reached the full amount' : asking ? `Help the family reach ${rand(d.limit)}` : 'Thank you to everyone who helped',
+    sub: `For the family of the late ${d.person}`,
+    label: sh.reached ? 'For the family' : 'For the family so far',
+    big: rand(sh.has),
+    right: sh.reached ? 'The full amount ✓' : `of the ${rand(d.limit)} limit`,
+    tiles: [['HELP GIVEN SO FAR', rand(sh.given)], ['STILL MISSING', sh.reached ? 'Nothing' : `about ${rand(sh.missing)}`]],
+    until: asking && d.closesAt ? longWhen(d.closesAt) : '',
+    cta: asking ? [['Your choice: ', true], ['tap ', false], [`Give ${rand(d.each)}`, true], [' on Home. Still owe a contribution? Pay that first.', false]]
+      : [[sh.reached ? 'Help to finish for this family is closed: nothing is missing.' : 'Help to finish for this family is closed.', false]],
+    thanks: 'Thank you to everyone who helped.' };
+}
+
+/** Help to finish progress (1080 x 1350, the house style of progressCard). d: { society, motto, ...boostPictureText's d }. */
+export async function boostProgressCard(d0) {
+  const d = named(d0), t = boostPictureText(d), sh = t.sh;
+  const c = canvas(), g = c.getContext('2d');
+  await letterhead(g, d.society);
+  // Chip, title and who it is for.
+  g.font = `700 30px ${SANS}`; const cw = Math.min(W - 140, g.measureText(t.chip).width + 52);
+  rr(g, 70, 284, cw, 56, 28); g.fillStyle = '#FBEFD9'; g.fill(); g.fillStyle = '#8A5512'; g.fillText(t.chip, 96, 323);
+  let y = flow(g, [[t.title, true]], 70, 396, 900, 50, 56, INK);
+  g.font = `400 32px ${SANS}`; g.fillStyle = MUTED; g.fillText(t.sub, 70, y - 6);
+  // What the family has, and the bar: gold for what members contributed, navy for the help given.
+  const by = y + 30;
+  rr(g, 70, by, W - 140, 290, 26); g.fillStyle = WHITE; g.fill(); g.strokeStyle = '#D7E1EA'; g.lineWidth = 2; g.stroke();
+  g.font = `500 32px ${SANS}`; g.fillStyle = MUTED; g.fillText(t.label, 116, by + 60);
+  g.font = `800 ${fit(g, t.big, 800, SANS, 120, 840)}px ${SANS}`; g.fillStyle = INK; g.fillText(t.big, 112, by + 170);
+  const bx = 116, bw = W - 232, l = Number(d.limit) || 0, part = (v) => (l > 0 ? Math.max(0, Math.min(1, v / l)) : 0);
+  const pc = part(sh.collected), ph = Math.max(0, part(sh.has) - pc);
+  rr(g, bx, by + 192, bw, 40, 20); g.fillStyle = '#D8E1EA'; g.fill();
+  g.save(); rr(g, bx, by + 192, bw, 40, 20); g.clip();
+  if (pc > 0) { const pg = g.createLinearGradient(bx, 0, bx + bw * pc, 0); pg.addColorStop(0, '#C9822F'); pg.addColorStop(1, GOLD2); g.fillStyle = pg; g.fillRect(bx, by + 192, bw * pc, 40); }
+  if (ph > 0) { g.fillStyle = '#1F5A93'; g.fillRect(bx + bw * pc, by + 192, Math.max(8, bw * ph), 40); }
+  g.restore();
+  g.font = `700 28px ${SANS}`; g.fillStyle = INK; g.fillText(t.big, bx, by + 270);
+  g.font = `500 28px ${SANS}`; g.fillStyle = MUTED; g.textAlign = 'right'; g.fillText(t.right, bx + bw, by + 270); g.textAlign = 'left';
+  // Two facts: the help given (navy, as in the bar) and what is still missing (grey, the empty part of the bar).
+  const fy = by + 290 + 26, fw = (W - 140 - 22) / 2;
+  t.tiles.forEach(([k, v], i) => {
+    const fx = 70 + i * (fw + 22);
+    rr(g, fx, fy, fw, 120, 22); g.fillStyle = CREAM; g.fill();
+    g.beginPath(); g.arc(fx + 36, fy + 36, 9, 0, Math.PI * 2); g.fillStyle = i ? '#B9C6D3' : '#1F5A93'; g.fill();
+    spaced(g, k, fx + 56, fy + 45, 21, '#8A5512', 3);
+    g.fillStyle = INK; g.font = `700 ${fit(g, v, 700, SERIF, 46, fw - 56)}px ${SERIF}`; g.fillText(v, fx + 28, fy + 98);
+  });
+  // Open until (while members can still give).
+  let dy = fy + 120 + 26;
+  if (t.until) {
+    rr(g, 70, dy, W - 140, 90, 20); g.fillStyle = '#0B2A55'; g.fill();
+    g.font = `500 28px ${SANS}`; g.fillStyle = WHITE; g.fillText('Open until', 104, dy + 56);
+    g.textAlign = 'center'; g.fillStyle = GOLD2; g.font = `800 ${fit(g, t.until, 800, SANS, 40, 560)}px ${SANS}`; g.fillText(t.until, W / 2 + 60, dy + 60); g.textAlign = 'left';
+    dy += 90 + 50;
+  } else dy += 24;
+  y = flow(g, t.cta, 70, dy, W - 140, 30, 42, '#33405A');
+  flow(g, [[t.thanks, true]], 70, y + 14, W - 140, 32, 42, INK);
+  footer(g, d.motto);
   return c;
 }
 

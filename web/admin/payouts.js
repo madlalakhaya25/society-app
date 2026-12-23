@@ -10,6 +10,7 @@
 import { esc, fmtDate, fmtWhen, R, nameCase } from './format.js';
 import { S, $, full } from './state.js';
 import { run, toast, kv, collectedNow, twoStep, sentToSecond, pageCheck } from './shell.js';
+import { boostShown } from './cards.js';
 import { reopenRequests } from './todo.js';
 import { callsView } from './calls.js';
 import { fileForUpload } from './todoitems.js';
@@ -236,6 +237,22 @@ function potHtml(x, i, m) {
 const askWords = (b) => `${R(b.each)} each from ${b.asked} members`;
 const BOOST_STATE = { open: 'Open', waits: 'Opens with the next contribution', full: 'Closed: the family can receive the full amount', days: 'Closed: its days are over', stopped: 'Stopped', off: 'Paused: help to finish is switched off' };
 /**
+ * 2.61.0: how far the family is, like the contribution card (calls.js): what members contributed (gold) and the help given (navy)
+ * toward the limit, "Help given R… · still missing R… · open until …", and the progress picture (pictures.js boostProgressView).
+ * The figures are the server's (adminBoost 'see': collected, given, limit); an older server without collected falls back to To do's.
+ * How many members helped is in the rows below (admins only); the picture never shows it. No picture while it waits or is paused:
+ * members cannot give then.
+ */
+function boostBar(x, b, i) {
+  const limit = Number(b.limit || S.soc.payout || 15000), sh = boostShown(b.collected != null ? b.collected : collectedNow(x.callId).amount, b.given, limit);
+  const pc = limit ? Math.round(1000 * sh.collected / limit) / 10 : 0, ph = limit ? Math.max(0, Math.round(1000 * sh.has / limit) / 10 - pc) : 0;
+  const when = b.state === 'open' ? ` · open until ${fmtDate(b.closesAt)}` : b.state === 'waits' ? ` · opens ${fmtDate(b.opensAt)}` : '';
+  return `<span class="ccn"><b>${R(sh.has)} of ${R(limit)}</b> for the family</span>
+    <span class="bar big" style="display:flex" role="img" aria-label="${esc(`${R(sh.collected)} contributed and ${R(sh.given)} help given, of ${R(limit)}`)}"><i style="width:${pc}%"></i><i style="width:${ph}%;background:var(--navy)"></i></span>
+    <p class="muted ppbline">Help given ${R(sh.given)} · still missing ${R(sh.missing)}${when}</p>
+    ${b.state === 'waits' || b.state === 'off' ? '' : `<div style="margin-bottom:16px"><button class="btn alt" type="button" data-bprog="${esc(x.no)}">Make a progress picture</button></div>`}`;
+}
+/**
  * 2.55.0: help to finish on this request (S.boost, adminBoost; full admins). Started: asked, given, given back, written off, and
  * Stop. Not started but it can: Check first (the server works out every figure), then Start. Nothing otherwise.
  */
@@ -248,7 +265,7 @@ function boostHtml(x, i) {
       // 2.55.8: part of what was given came from early help (members who paid before it was switched on): counts only.
       ...(b.early && b.early.n ? [['From early help', `${R(b.early.amount)} by ${b.early.n} ${b.early.n === 1 ? 'member' : 'members'}`]] : [])]);
     const open = b.state === 'open' || b.state === 'waits';
-    return `<div class="card infocard ppboost"><h3>Help to finish</h3>${rows}
+    return `<div class="card infocard ppboost"><h3>Help to finish</h3>${boostBar(x, b, i)}${rows}
       <p class="muted">Started by ${esc(b.by)}, ${esc(fmtWhen(b.at))}.${b.stopped ? ` Stopped by ${esc(b.stopped.by)}: ${esc(b.stopped.why)}.` : ''} What members gave is paid to the family with the next payment, only as far as it is seen in the bank.${open ? ' The release of the held amount waits until it closes.' : ''}</p>
       ${open && !b.stopped ? `${reasonHtml('pbsr' + i, 'stopHelp', { label: 'Why stop asking?', attrs: 'maxlength="200"' })}<button class="btn alt" type="button" data-pboost="${i}" data-op="stop">Stop help to finish</button>` : ''}
       ${b.done ? '' : `<button class="btn alt" type="button" data-pboost="${i}" data-op="back">Give back what late members paid now</button>`}
