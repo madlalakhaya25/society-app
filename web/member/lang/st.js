@@ -787,4 +787,7 @@ export default {
   "Given back after leaving": "E kgutliseditswe kamora ho tloha",
   "Taken off by an admin": "E tlositswe ke motsamaisi",
   "Added by an admin": "E ekeditswe ke motsamaisi",
+  // help to finish that is being checked
+  "Your R{amount} to help finish for the late {name} is being checked. Thank you.": "R{amount} ya hao ya ho thusa ho phethela tshehetso ka lebaka la lefu la {name} e ntse e hlahlojwa. Re a leboha.",
+  "Your help for this family is being checked. Thank you.": "Thuso ya hao bakeng sa lelapa lena e ntse e hlahlojwa. Re a leboha.",
 };

@@ -58,6 +58,9 @@ test('members: the family\'s own member is not asked; one gives from money paid 
   await M2.call('acceptPopia', { agree: true }).catch(() => {});
   const { payNo } = await M2.call('submitPayment', { rid: `r-boost-${tag}`, amount: 30, paidOn: new Date(Date.now() + 2 * 36e5).toISOString().slice(0, 10), method: 'EFT', file: { type: 'application/pdf', data: PDF }, boost: 'C-0001' });
   assert.strictEqual((await readDoc(`${S}/boosts/C-0001`)).given, 30, 'not given before an admin confirms it');
+  const wait = await M2.call('memberBoost', { op: 'see' });
+  assert.deepStrictEqual([wait.asks, wait.checking.map((x) => [x.no, x.amount])], [[], [['C-0001', 30]]], 'being checked: not asked again');
+  assert.match(await errOf(M2.call('memberBoost', { op: 'give', no: 'C-0001' })), /is being checked/);
   await A.call('adminDecidePayment', { sid: SID, no: payNo, decision: 'confirmed' });
   const b = await readDoc(`${S}/boosts/C-0001`), m2 = await readDoc(`${S}/members/BP-0002`);
   assert.deepStrictEqual([b.given, b.givers, b.gifts['BP-0002'].via, m2.credit, m2.onHold || null], [60, 2, payNo, 0, null]);
@@ -82,6 +85,10 @@ test('2.55.1: it never starts while the release of the held amount is filled in;
   });
   assert.match(await errOf(C.call('adminBoost', { sid: SID, op: 'start', no: 'C-0002' })), /release of the held amount is already filled in/);
   assert.ok(!(await readDoc(`${S}/boosts/C-0002`)), 'nothing started');
+  // Nobody approved it yet: a full admin takes it back, and nothing is waiting on the request any more.
+  assert.match(await errOf(C.call('adminPayoutWithdraw', { sid: SID, no: 'C-0002', version: 2 })), /changed/);
+  await C.call('adminPayoutWithdraw', { sid: SID, no: 'C-0002', version: 1 });
+  assert.deepStrictEqual((({ payout, status }) => [payout, status])(await readDoc(`${S}/requests/C-0002`)), [null, 'approved']);
   // C-0001's family had its last payment while its help to finish was still open: nothing more is asked or taken.
   await seed({ [`${S}/requests/C-0001`]: { status: 'paid', paidAmount: 13560, heldBack: { amount: 500, released: { amount: 60 } } } }, true);
   assert.deepStrictEqual((await M4.call('memberBoost', { op: 'see' })).asks, []);

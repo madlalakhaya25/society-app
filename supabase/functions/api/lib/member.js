@@ -142,7 +142,8 @@ export async function saveSlip(sid, bp, d, society, member, buddy = '') {
   // is open to them and the rest of the payment covers all they owe; otherwise the money is theirs as always (what they owe, then
   // paid ahead). It becomes credit when the payment is confirmed, and the gift is taken from that credit then.
   const helpNo = /^C-\d{4,6}$/.test(String(d.boost || '')) ? String(d.boost) : '';
-  const want = helpNo ? await askForSlip(sid, society, member, helpNo) : 0;
+  // Not twice: while a payment with help for this family is being checked, the money of the next one is the member's own.
+  const want = helpNo && !pend.some((x) => x.boost === helpNo) ? await askForSlip(sid, society, member, helpNo) : 0;
   const give = want > 0 && amount - want >= owed.reduce((t, o) => t + o.amount, 0) - 0.004 ? want : 0;
   const rest = Math.round((amount - give) * 100) / 100;
   // What the member typed is the amount; with nothing chosen it is for everything owed (registration, then the oldest
@@ -185,7 +186,8 @@ export async function saveSlip(sid, bp, d, society, member, buddy = '') {
   if (over) checks.push(over);
   // A possible double (the same money also sent to an admin): never refused, only flagged for the admin who confirms it.
   const mine = (await db().collection(`societies/${sid}/payments`).where('bp', '==', bp).get()).docs.map((x) => x.data());
-  const doubles = rules.possibleDoubles({ bp, amount, paidOn }, mine).map(rules.doubleOf);
+  const help = give ? { boost: helpNo, plan: { boost: give } } : {}; // so one gift for each of two families is no possible double
+  const doubles = rules.possibleDoubles({ bp, amount, paidOn, ...help }, mine).map(rules.doubleOf);
   if (doubles.length) checks.push(rules.doubleNote(doubles));
   for (const x of sameFile) { checks.push(`Same proof file as ${x.no} (${x.bp}, R${x.amount})`); if (!doubles.some((y) => y.no === x.no)) doubles.push(rules.doubleOf(x)); }
   // The same slip picture again, cropped, resized or screenshotted (a fingerprint made on the member's phone), and a slip
@@ -201,7 +203,7 @@ export async function saveSlip(sid, bp, d, society, member, buddy = '') {
   // Never refused, but held: when it may be the same money as an earlier payment (the same amount within 2 days, the same proof
   // file, or paid ahead within 3 days of about the same amount), nobody can confirm it until an admin decides on the Doubles
   // page (2.6.0). The member's page says it is being checked against their other payment.
-  const draft = { bp, amount, paidOn, items, plan, fileHash, doubles, status: 'to-check', receivedAt: new Date() };
+  const draft = { bp, amount, paidOn, items, plan, ...(give ? { boost: helpNo } : {}), fileHash, doubles, status: 'to-check', receivedAt: new Date() };
   const held = heldNote(rules.doubleStops(draft, { ...(await stopContext(sid, draft)), member }));
   if (held) checks.push(`Held: decide on the Doubles page before confirming (${held.pairs.join(', ')})`);
   const no = await nextNo(sid, 'nextPay', 'P-', 'payments');

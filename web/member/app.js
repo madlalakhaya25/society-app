@@ -469,8 +469,9 @@ async function paintBoost() {
   const mine = (m) => `<p class="msg ok boostmine">${esc(m.state === 'off' ? t('You gave R{gave} to help finish for the late {name}. R{back} was given back. Late members did not pay the rest, so it is closed. Thank you.', { gave: num(m.gave), back: num(m.back), name: lateEnd(m.person) })
     : m.state === 'back' ? t('You gave R{gave} to help finish for the late {name}. It was given back as money paid ahead. Thank you.', { gave: num(m.gave), name: lateEnd(m.person) })
       : t('You gave R{gave} to help finish for the late {name}. Given back so far: R{back}.', { gave: num(m.gave), back: num(m.back), name: lateEnd(m.person) }))}</p>`;
+  const checking = (c) => `<p class="msg ok boostmine">${esc(t('Your R{amount} to help finish for the late {name} is being checked. Thank you.', { amount: num(c.amount), name: lateName(c.person) }))}</p>`;
   const thanks = BOOST_THANKS ? `<p class="msg ok" role="status">${esc(BOOST_THANKS)}</p>` : ''; BOOST_THANKS = '';
-  box.innerHTML = thanks + BOOST.asks.map(ask).join('') + BOOST.mine.map(mine).join('');
+  box.innerHTML = thanks + BOOST.asks.map(ask).join('') + (BOOST.checking || []).map(checking).join('') + BOOST.mine.map(mine).join('');
   box.querySelectorAll('[data-boostpay]').forEach((b) => { b.onclick = () => { BOOST_PICK = b.dataset.boostpay; needMember('pay').catch((e) => alertBox(e)); }; });
   box.querySelectorAll('[data-boostuse]').forEach((b) => {
     b.onclick = async () => {

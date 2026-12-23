@@ -184,6 +184,8 @@ export const adminOwed = onCall(async (req) => {
  * Full admins: the amount typed for a waiting payment is not what the slip shows (for example the member typed R75 but paid
  * R150, which is two contributions). Sets the amount to the slip's, works out again what it pays, and keeps who changed it.
  * Only while the payment waits for a check; the admin who changed it cannot also confirm it (rules.confirmBlock).
+ * What the member chose to give for help to finish stays when the new amount still covers it after all they owe (as saveSlip);
+ * otherwise it is taken off and the check note says so.
  */
 export const adminFixAmount = onCall(async (req) => {
   const { sid, no, amount } = req.data || {};
@@ -199,39 +201,43 @@ export const adminFixAmount = onCall(async (req) => {
   if (claimed) fail(claimed);
   if (amt === Number(p1.amount)) fail(`The amount is already R${amt}.`);
   const { member, pend, owed } = await owedNow(sid, society, p1.bp, p1.no);
-  if (!owed.length && (member.status !== 'active' || !(Number(society.levy || 0) > 0))) fail(`${member.bp} owes nothing right now, so this amount has nothing to pay.`);
-  const ask = rules.defaultItems(owed, amt, society.levy);
+  const help = p1.boost ? Math.max(0, Number((p1.plan || {}).boost || 0)) : 0;
+  const give = help > 0 && amt - help >= owed.reduce((t, o) => t + o.amount, 0) - 0.004 ? help : 0, rest = ledger.cents(amt - give);
+  if (!owed.length && !give && (member.status !== 'active' || !(Number(society.levy || 0) > 0))) fail(`${member.bp} owes nothing right now, so this amount has nothing to pay.`);
+  const ask = rest > 0.004 ? rules.defaultItems(owed, rest, society.levy) : []; // only help to finish: nothing else
   const its = owed.map((o) => o.no).filter((x) => ask.includes(x));
   const adv = rules.advanceCount(ask);
   if (adv) its.push('ADV' + adv);
-  if (!its.length) fail('Nothing to pay with this amount.');
+  if (!its.length && !give) fail('Nothing to pay with this amount.');
   const due = owed.filter((o) => its.includes(o.no)).reduce((t, o) => t + o.amount, 0) + adv * Number(society.levy || 0);
-  const a = rules.planFor(amt, its, owed, society);
-  const plan = { paid: a.paid, took: a.took, credit: a.credit, roundup: a.roundup, short: a.short, parts: a.parts, ...(a.closed ? { closed: a.closed } : {}) };
+  const a = rules.planFor(rest, its, owed, society);
+  const boost = give ? p1.boost : null;
+  const plan = { ...(give ? { boost: give } : {}), paid: a.paid, took: a.took, credit: a.credit, roundup: a.roundup, short: a.short, parts: a.parts, ...(a.closed ? { closed: a.closed } : {}) };
   const over = rules.overLimitNote(a.credit, rules.creditRoom(society, member, pend), society.levy);
   const mine = (await db().collection(`societies/${sid}/payments`).where('bp', '==', member.bp).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data());
-  const found = rules.possibleDoubles({ ...p1, amount: amt }, mine).map(rules.doubleOf);
+  const found = rules.possibleDoubles({ ...p1, amount: amt, plan, boost }, mine).map(rules.doubleOf);
   // Doubles found by the old amount are dropped; the ones tied to the slip itself (same file, same slip picture) stay.
   const byFile = (p1.doubles || []).filter((d) => d && d.no && (d.slip || mine.some((x) => x.no === d.no && x.fileHash && x.fileHash === p1.fileHash)));
   const doubles = found.concat(byFile.filter((d) => !found.some((y) => y.no === d.no)));
-  const draft = { ...p1, amount: amt, items: its, plan, doubles };
+  const draft = { ...p1, amount: amt, items: its, plan, boost, doubles };
   const stops = rules.doubleStops(draft, { ...(await stopContext(sid, draft)), member });
   const held = heldNote(stops);
   const was = Number(p1.amount);
   const say = `Amount changed from R${was} to R${amt} by ${admin.name}, to match the slip. ${admin.name} cannot confirm it.`;
   const drop = /^(R\d+(\.\d+)? paid, R\d+(\.\d+)? due|R\d+ more than the usual limit|Possible double of |Held: decide|Amount changed from )/;
-  const keep_ = String(p1.checks || '').split('; ').filter((t) => t && !drop.test(t));
+  const noHelp = help > 0 && !give ? `The R${help} to help finish for ${p1.boost} no longer fits R${amt}, so it is not given: the money pays what the member owes, and the rest is theirs` : '';
+  const keep_ = String(p1.checks || '').split('; ').filter((t) => t && !drop.test(t) && !(noHelp && /^R\d+(\.\d+)? of this is to help finish for /.test(t)));
   const heldTxt = held ? `Held: decide on the Doubles page before confirming (${held.pairs.join(', ')})` : '';
-  const checks = [say, heldTxt, rules.amountNote(amt, due), over, rules.doubleNote(doubles), ...keep_].filter(Boolean).join('; ');
+  const checks = [say, heldTxt, noHelp, its.length ? rules.amountNote(rest, due) : '', over, rules.doubleNote(doubles), ...keep_].filter(Boolean).join('; ');
   return db().runTransaction(async (tx) => {
     const p = (await tx.get(ref)).data();
     if (!p || p.status !== 'to-check') fail('Another admin already dealt with this payment.');
     if (Number(p.amount) !== was) fail('Someone else just changed the amount. Open it again.');
     const at = new Date();
-    tx.update(ref, { amount: amt, due, items: its, plan, doubles, checks, held: held || null,
+    tx.update(ref, { amount: amt, due, items: its, plan, doubles, checks, held: held || null, ...(noHelp ? { boost: null } : {}),
       amountFixedBy: { by: admin.name, byEmail: admin.email, at, was },
       fixes: (Array.isArray(p.fixes) ? p.fixes : []).concat([{ what: 'amount', was, now: amt, reason: 'the slip shows this amount', by: admin.name, byEmail: admin.email, at }]).slice(-20) });
-    log(sid, admin, 'Changed the amount of a waiting payment', `${p.no} ${p.bp}: R${was} to R${amt} (the slip)`, tx);
+    log(sid, admin, 'Changed the amount of a waiting payment', `${p.no} ${p.bp}: R${was} to R${amt} (the slip)${noHelp ? `; the R${help} to help finish for ${p1.boost} no longer fits and is not given` : ''}`, tx);
     return { no: p.no, amount: amt, was, items: its, plan, due, checks, ...(held ? { held: held.pairs } : {}) };
   });
 });
