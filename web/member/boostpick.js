@@ -11,3 +11,11 @@ export function boostChoice(asks, pick) {
   const list = asks || [], chosen = pick ? list.find((a) => a.no === pick) : null;
   return { ask: chosen || list[0] || null, ticked: !!chosen };
 }
+
+/**
+ * 2.55.12 (the owner, 23 Dec 2026): Pay opened from Home's "Add it to a payment" by a member who owes nothing is only about the
+ * help, so it hides the pay-ahead prompts ("You are up to date. Pay ahead…" and the "1 ahead R75" quick amounts). owed: how many
+ * things the member owes; fromHelp: Pay was opened from the help (boostChoice's ticked); ticked: the help box is ticked now.
+ * Unticking the help, Pay opened by itself, or anything owed: shown as before.
+ */
+export const helpOnly = ({ owed, fromHelp, ticked }) => !owed && !!fromHelp && !!ticked;

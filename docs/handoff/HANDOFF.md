@@ -5,7 +5,7 @@ Read it before you start. Update it in the same pull request as your change (or 
 was not in the repo: a vote, a post, a money check). Keep it short and current: replace what is out of date, don't
 append a diary. The older `HANDOFF-x.y.z.md` files in this folder are history only.
 
-Last updated: **23 Dec 2026**, main at **2.55.10** (2.55.11 in review).
+Last updated: **23 Dec 2026**, main at **2.55.11** (2.55.12 in review).
 
 ## 0. Working with the owner
 - Short replies in plain words. Ask only when a decision is really the owner's.
@@ -36,14 +36,16 @@ Last updated: **23 Dec 2026**, main at **2.55.10** (2.55.11 in review).
   - **To be used first for L-0003** (about R2,025 short, about R15 a member) **and L-0004** (about R3,075 short, about
     R20 a member; one part already paid). The owner confirmed both on 22 Dec.
   - The **boost pot** (2.54.0, `pot.js`) is separate and also off. A family gets one or the other.
-  - **Member video (2.55.11, in review; replaces 2.55.9's)**: `m-boost` (Help, shown only while Help to finish is on) and
+  - **Member video (2.55.11, merged; replaces 2.55.9's)**: `m-boost` (Help, shown only while Help to finish is on) and
     the share copy `s-boost` (`tools/posts/out/`, not in git), about 80 s. **Help only** (the owner, 23 Dec: it goes mainly to
     members who are all paid; mixing in a contribution or money paid ahead may confuse them): the sample member owes
     nothing, Add it to a payment, Pay with only the R20 ticked, the BP number as reference, the slip sent in the app, Home
     after the admin's check, and giving back. No R95 total, no two families, no Use money paid ahead. Recorded from
-    `TWICE.boost` in `tests/demos/record.cjs`. Pay still shows the usual "You are up to date. Pay ahead…" line and the
-    "1 ahead R75" quick amounts to a member who owes nothing; the video passes them quickly. Hiding them while only help
-    is paid would be an app change for the owner to decide.
+    `TWICE.boost` in `tests/demos/record.cjs`. Recorded again in 2.55.12 (same steps and words) for the change below.
+  - **Pay for the help alone (2.55.12, in review; the owner, 23 Dec):** a member who owes nothing and comes from Home's "Add
+    it to a payment" no longer sees "You are up to date. Pay ahead…" or the "1 ahead R75" quick amounts (`helpOnly` in
+    `web/member/boostpick.js`). Unticking the help brings them back; Pay opened by itself, or owing anything: as before.
+    Page only, no new words.
   - **Pay below the total (2.55.10, PR #276, merged)**: help ticked and an amount less than everything owed plus the help: no help
     line, instead "R75 is less than R95, so nothing goes to help this time. It pays what you owe first." and a "Pay R95
     instead" button. One rule, `helpCounts` (server `rules.js`, page `money.js`, a test checks they agree). The help is sent

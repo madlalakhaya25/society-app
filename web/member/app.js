@@ -12,7 +12,7 @@ import { waitOn, waitFor, waitStop, mainEntry, firstListOf, listsLocked, WAIT_DA
 import { meTrouble, linkPlan, outReason, savedPays, savedPayAdd, savedPayDrop, savedPayTrouble } from './saved.js';
 import { holdState } from './holdtext.js';
 import { dueFor, countdown, onTimeStreak, daysLeft } from './streak.js';
-import { boostChoice } from './boostpick.js';
+import { boostChoice, helpOnly } from './boostpick.js';
 import { payReasonText } from './payreasons.js';
 // An amount for a sentence that already says "R{amount}": "1 500" (the same format as everywhere, rand in fmt.js).
 const num = (n) => rand(n).replace('R', '');
@@ -925,7 +925,7 @@ $('b-fr').onclick = async () => {
 /* ---------- How-to videos (made from the made-up data of the screens check: tests/demos/record.cjs) ---------- */
 // [file, title, seconds, KB]: a unit test keeps them the same as the files (howvideos.test.mjs).
 const HOW = [['m-join', 'Join the society', 49, 604], ['m-signin', 'Sign in', 54, 631], ['m-pay', 'Pay and send proof', 74, 858], ['m-one', 'One contribution at a time', 39, 438], ['m-family', 'Add your family', 75, 825], ['m-report', 'Report a death', 82, 988],
-  ['m-hold', 'Your support is on hold: choose one', 50, 615], ['m-buddy', 'Ask someone you trust to help', 59, 674], ['m-boost', 'Help to finish', 78, 1101]];
+  ['m-hold', 'Your support is on hold: choose one', 50, 615], ['m-buddy', 'Ask someone you trust to help', 59, 674], ['m-boost', 'Help to finish', 78, 1061]];
 /** Help to finish (2.55.4) is listed only while a super admin has it switched on (society.boost.on): nobody sees it before that. */
 const howShown = (soc) => HOW.filter(([f]) => f !== 'm-boost' || !!(soc && soc.boost && soc.boost.on === true));
 function paintHow() {
@@ -1103,7 +1103,7 @@ async function renderPay() {
     $('pay-owed').innerHTML = OWED.length === 1
       ? OWED.map((o) => `<p class="oneowe one"><span>${esc(o.label)}</span>${o.no !== 'REG' && dueWords(o.due) ? ` <span class="muted">· ${esc(dueWords(o.due))}</span>` : ''}${partTxt(o)}</p>`).join('')
       : OWED.map((o) => `<p class="oneowe"><span class="amt">${esc(rand(o.amount))}</span> · <span>${esc(o.label)}</span>${partTxt(o)}</p>`).join('');
-    $('pay-uptodate').classList.toggle('hide', !(OWED.length === 0 && canAhead));
+    $('pay-uptodate').classList.add('hide'); // shown below, once it is known whether Pay is only for the help (aheadShow)
     $('pay-uptodate').textContent = t('You are up to date.') + ' ' + t('Pay ahead so you do not have to pay each time someone passes away.');
     $('pay-none').classList.toggle('hide', OWED.length > 0 || canAhead);
     $('pay-mine').innerHTML = paymentsBox(historyList());
@@ -1133,14 +1133,22 @@ async function renderPay() {
     BOOST_ASK = choice.ask; $('pay-boost').checked = choice.ticked;
     $('pay-boostbox').classList.toggle('hide', !BOOST_ASK);
     if (BOOST_ASK) $('pay-boostl').textContent = t('Add R{amount} to help finish for the late {name}', { amount: num(BOOST_ASK.amount), name: lateName(BOOST_ASK.person) });
-    // Up to date and helping: the amount is the help alone (paying ahead stays a choice, with the quick amounts).
+    // 2.55.12: owing nothing and come from the help, Pay is only about the help: no "Pay ahead…" line and no "1 ahead" quick amounts
+    // (helpOnly). Unticking the help brings them back; Pay opened by itself, or anything owed, shows them as before.
+    const aheadShow = () => {
+      const only = helpOnly({ owed: OWED.length, fromHelp: choice.ticked, ticked: $('pay-boost').checked });
+      $('pay-uptodate').classList.toggle('hide', !(OWED.length === 0 && canAhead) || only);
+      $('pay-quick').classList.toggle('hide', only);
+    };
+    aheadShow();
+    // Up to date and helping: the amount is the help alone (2.55.12: the pay-ahead quick amounts come back if the help is unticked).
     const start = () => (owedTotal || (boostAdd() ? 0 : first)) + potAdd() + boostAdd(), said = () => {
       const on = potAdd() || boostAdd();
       $('pay-potsay').classList.toggle('hide', !on); $('pay-potsay').textContent = t('Thank you. Please pay R{amount} in total.', { amount: num(start()) });
     };
     $('pay-pot').checked = false; $('pay-potbox').classList.toggle('hide', !(first > 0 && (SOC.pot || {}).on)); $('pay-potsay').classList.add('hide');
     $('pay-pot').onchange = () => { $('pay-amt').value = Math.round(start() * 100) / 100; payShow(); said(); };
-    $('pay-boost').onchange = $('pay-pot').onchange;
+    $('pay-boost').onchange = () => { aheadShow(); $('pay-pot').onchange(); };
     $('pay-amt').value = Math.round(start() * 100) / 100 || '';
     if (boostAdd()) said();
     $('pay-amt').oninput = payShow; payShow();

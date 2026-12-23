@@ -2,6 +2,14 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.55.12] - 2026-12-23
+
+**Pay for Help to finish is only about the help** (the owner, 23 December 2026). A member who owes nothing and taps "Add it to a payment" on Home now sees only the help on Pay, not the prompts to pay ahead.
+
+### Changed
+- **On Pay opened from "Add it to a payment", for a member who owes nothing,** the line "You are up to date. Pay ahead so you do not have to pay each time someone passes away." and the quick amounts on step 2 ("1 ahead R75" and more) are hidden. The amount is still filled in with the help alone, and the help line ("R20 to help finish for the late …") shows as before. A member who unticks the help sees them again (and ticking it again hides them); Pay opened by itself, and Pay for a member who owes something, are as before. The rules and the server do not change, and no new words.
+- **The video "Help to finish" is recorded again** (in Help, and the copy to share on WhatsApp), because Pay looks different: the same steps and words, about 78 seconds.
+
 ## [2.55.11] - 2026-12-23
 
 **The member video for Help to finish now shows help only, for members who are all paid; all how-to videos play on more phones** (the owner, 23 December 2026). The video goes mainly to members who are already all paid, and help mixed with a contribution or money paid ahead might confuse them.
