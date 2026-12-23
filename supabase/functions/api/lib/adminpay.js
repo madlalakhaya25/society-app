@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // Admin actions for payments, and bank deposits that are not linked to a member yet.
+import { isPayReason } from './payreasons.js';
 import { takeFile, MAX_PAY_BYTES } from './member.js';
 import * as codes from './codes.js';
 import * as rules from './rules.js';
@@ -19,14 +20,16 @@ import { giftContext, giftRead, giveFromPayment } from './boost.js';
 /**
  * Confirm or reject a proof of payment. Cash recorded by an admin must be confirmed by a different admin. note (2.22.3, optional,
  * rejecting only): why, for example "Same money as P-0431" from To do > Possible doubles. Kept in the activity log only (admins),
- * never on the payment, which the member can read. superWhy (2.46.0): a super admin confirms a payment that both admins at work are
+ * never on the payment, which the member can read. memberWhy (2.55.6, rejecting only): the reason the member reads, chosen from
+ * payreasons.js and kept on the payment; none from a page not yet updated: the member reads "Please speak to an admin". superWhy (2.46.0): a super admin confirms a payment that both admins at work are
  * stopped from confirming (rules.stuckWith), with the reason, kept in the activity log. amountWhy (2.48.0): why the amount is right
  * although the slip or its bank line shows another one (rules.amountStop); kept in the activity log only.
  */
 export const adminDecidePayment = onCall(async (req) => {
-  const { sid, no, decision, note, superWhy, amountWhy } = req.data || {};
+  const { sid, no, decision, note, superWhy, amountWhy, memberWhy } = req.data || {};
   const { admin, society } = await asAdmin(req, sid, { full: true });
   if (!['confirmed', 'rejected'].includes(decision)) fail('Choose Confirm or Reject.');
+  if (memberWhy && !isPayReason(memberWhy)) fail('Choose the reason the member reads from the list.');
   const why = decision === 'rejected' ? String(note || '').replace(/\s+/g, ' ').trim().slice(0, 120) : '';
   const sWhy = decision === 'confirmed' ? String(superWhy || '').replace(/\s+/g, ' ').trim().slice(0, 160) : '';
   if (sWhy && !admin.super) fail('Only a super admin can confirm a payment this way.');
@@ -74,7 +77,7 @@ export const adminDecidePayment = onCall(async (req) => {
     const wrong = decision === 'confirmed' ? rules.amountStop(p, lineAmount) : '';
     if (wrong && aWhy.length < 10) fail(`${wrong} Correct the amount, or say why it is right in at least 10 letters.`);
     if (copyOf) for (const d of lines) tx.update(db().doc(d.ref.path), { sameAs: copyOf.toUpperCase() });
-    const upd = { status: decision, decidedBy: admin.name, decidedByEmail: admin.email, decidedAt: FieldValue.serverTimestamp() };
+    const upd = { status: decision, memberWhy: decision === 'rejected' ? memberWhy || '' : '', decidedBy: admin.name, decidedByEmail: admin.email, decidedAt: FieldValue.serverTimestamp() };
     if (decision === 'confirmed') {
       // 2.23.0 (the owner, 16 Dec): a hold this payment ends, ends when the payment REACHED THE APP (receivedAt, set by the server
       // when it was sent or recorded), not when it is confirmed now and not on the paid date typed on it (that can be backdated).

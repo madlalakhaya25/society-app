@@ -4,7 +4,7 @@
 import { esc, R, first, nameCase, fmtWhen } from './format.js';
 import { S, full, $, sp } from './state.js';
 import { view, back, busy, loadTodo, loadExtras, toast, empty, run, paintNavBadge, loading, roster } from './shell.js';
-import { askAmount, confirmNow, dblList, loadThumbs, autoReadProofs, payCard, codeCard, creditCard, cellCard, fixCard, reqCard, doneReqCard, phoneCard, askSure, addThanks, checkingNow, appCard, checkingMarks, closeLightbox, claimFor, releaseClaim, claimNow, paintClaims, beating, beatStart, beatStop, confirmBlocked, heldNow, loadHist, loadPayWarns, histCount, histSection } from './todoitems.js';
+import { askAmount, askReject, confirmNow, dblList, loadThumbs, autoReadProofs, payCard, codeCard, creditCard, cellCard, fixCard, reqCard, doneReqCard, phoneCard, askSure, addThanks, checkingNow, appCard, checkingMarks, closeLightbox, claimFor, releaseClaim, claimNow, paintClaims, beating, beatStart, beatStop, confirmBlocked, heldNow, loadHist, loadPayWarns, histCount, histSection } from './todoitems.js';
 import { foldSummary, warnChip } from './payhist.js';
 import { robotPayDiffs } from './robotread.js';
 import { amountStop } from './claim.js';
@@ -492,11 +492,20 @@ export async function decidePay(i, d, onUndo) {
     const amountWhy = await askAmount(x);
     if (amountWhy == null) { if ($('todolist')) renderTodo(); return; } // the slider goes back
     const at = S.todo.payments.indexOf(x); if (at < 0) return; // the list was read again while the question was open
-    return sendPay(at, d, onUndo, amountWhy);
+    return sendPay(at, d, onUndo, amountWhy ? { amountWhy } : {});
+  }
+  // 2.55.6: the reason the member reads, and a note for the admins if they like.
+  if (d === 'rejected' && !checkingNow(x)) {
+    if ($('ask')) return;
+    const got = await askReject(x.no);
+    if (!got) { if ($('todolist')) renderTodo(); return; }
+    const at = S.todo.payments.indexOf(x); if (at < 0) return;
+    return sendPay(at, d, onUndo, got);
   }
   return sendPay(i, d, onUndo);
 }
-function sendPay(i, d, onUndo, amountWhy = '') {
+/** more: { amountWhy } when confirming, { memberWhy, note } when rejecting. */
+function sendPay(i, d, onUndo, more = {}) {
   const x = S.todo.payments[i];
   // Another admin holds it: the server would refuse, so say so now and keep the card.
   if (checkingNow(x)) { toast(`${x.checking.by} is checking ${x.no}. Pick a different one.`); if ($('todolist')) renderTodo(); return; }
@@ -506,7 +515,7 @@ function sendPay(i, d, onUndo, amountWhy = '') {
   if (beating() === x.no) beatStop(); // decided: nothing more to say "still checking" about
   S.todo.payments.splice(i, 1); if ($('todolist')) renderTodo(); updateTitle();
   queueUndo(`${x.no} ${d === 'confirmed' ? 'confirmed' : 'rejected'}`,
-    () => (d === 'confirmed' ? confirmNow(x, amountWhy ? { amountWhy } : {}) : run('adminDecidePayment', { no: x.no, decision: d }, false)).then((r) => { if (r.thanks) addThanks(r.thanks); }),
+    () => (d === 'confirmed' ? confirmNow(x, more) : run('adminDecidePayment', { no: x.no, decision: d, ...more }, false)).then((r) => { if (r.thanks) addThanks(r.thanks); }),
     () => { S.todo.payments.splice(i, 0, x); if ($('todolist')) renderTodo(); updateTitle(); if (onUndo) onUndo(); });
 }
 export function decideApp(i, ok) {
@@ -588,7 +597,7 @@ document.addEventListener('keydown', (ev) => {
   if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
   const t = ev.target, typing = t && /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName);
   if (ev.key === 'Escape') { closeLightbox(); const h = $('kbhelp'); if (h) h.remove(); return; }
-  if (typing || !S.me) return;
+  if (typing || !S.me || $('ask')) return; // 2.55.6: never the payment behind an open question
   if (ev.key === '/') { // Find a member: opens Find (through the bottom bar, so Back works) and puts the cursor in the search box
     ev.preventDefault(); if (!$('fq')) { const nb = document.querySelector('#botnav [data-go="find"]'); if (nb) nb.click(); else findView(''); }
     if ($('fq')) $('fq').focus(); return;

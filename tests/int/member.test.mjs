@@ -2,7 +2,7 @@
 // End-to-end test of the member side against the local Supabase stack (made-up data only).
 import test from 'node:test';
 import assert from 'node:assert';
-import { client, seed, codeHash, newSid, errOf, PDF } from './helpers.mjs';
+import { readDoc, client, seed, codeHash, newSid, errOf, PDF } from './helpers.mjs';
 
 const SID = newSid('member');
 const M = client();
@@ -46,7 +46,8 @@ test('member signs in, reads only their own data, accepts privacy, pays, reports
   assert.strictEqual(again.payNo, pay.payNo, 'a retried send must not save twice');
   const mine = await M.read({ parent: `societies/${SID}/payments`, where: [['bp', '==', 'BP-0001']] });
   assert.strictEqual(mine.docs.length, 1);
-  assert.match(mine.docs[0].data.checks, /R120 paid, R130 due: R10 short/);
+  assert.strictEqual(mine.docs[0].data.checks, undefined, '2.55.6: the notes for the admins never reach the phone');
+  assert.match((await readDoc(`societies/${SID}/payments/${pay.payNo}`)).checks, /R120 paid, R130 due: R10 short/);
   assert.match(await errOf(M.call('submitPayment', pay0)), /tick what you paid/);
   assert.match(await errOf(M.read({ parent: `societies/${SID}/payments` })), /permissions/, 'cannot list other members’ payments');
 

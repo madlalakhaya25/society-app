@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // Possible doubles: the list, "both are real", proof on a pair, and undoing a payment recorded twice.
+import { isPayReason } from './payreasons.js';
 import { takeFile, MAX_PAY_BYTES } from './member.js';
 import * as codes from './codes.js';
 import * as rules from './rules.js';
@@ -157,12 +158,13 @@ registerFix('undoPayment', { label: 'Undo a confirmed payment', run: (sid, admin
  * checked now (undoDry), the screenshot is saved, and the undo waits in To do > Needs your approval (fixes.js); a different full admin
  * approves it and only then is it made (undoPayment, checked again). Returns askFix's answer with what the undo would change (dry).
  */
-async function askUndo(sid, admin, society, { no, reason, pair, file, again } = {}) {
+async function askUndo(sid, admin, society, { no, reason, pair, file, again, memberWhy } = {}) {
   const p0 = /^P-\d{4,6}$/.test(String(no || '')) ? (await db().doc(`societies/${sid}/payments/${no}`).get()).data() : null;
   if (p0 && p0.status === 'undone') fail('Another admin already undid this payment.');
   const dry = await undoDry(sid, society, no);
   const why = String(reason || '').replace(/\s+/g, ' ').trim().slice(0, 160);
   if (why.length < 3) fail('Say why, for example "same slip as P-0490".');
+  if (memberWhy && !isPayReason(memberWhy)) fail('Choose the reason the member reads from the list.');
   const other = /^P-\d{4,6}$/.test(String(pair || '')) && pair !== no ? pair : '';
   if (again === true && other) fail(`This was undone as a double of ${other}; record a new payment instead.`);
   const busy = await waitingFixFor(sid, no);
@@ -173,7 +175,7 @@ async function askUndo(sid, admin, society, { no, reason, pair, file, again } = 
     proof = `societies/${sid}/payments/${no}/${no} undo proof${f.ext}`;
     await env.files.upload(proof, f.buf, f.type);
   }
-  const r = await askFix(sid, admin, { kind: 'undoPayment', data: { no, reason: why, pair: other, again: again === true, proof }, key: no, bp: dry.bp, reason: why,
+  const r = await askFix(sid, admin, { kind: 'undoPayment', data: { no, reason: why, pair: other, again: again === true, proof, ...(memberWhy && again !== true ? { memberWhy } : {}) }, key: no, bp: dry.bp, reason: why,
     summary: `${no} ${dry.bp} R${dry.amount}${other ? ` (a double of ${other})` : ''}${again === true ? ', then check it again' : ''}${dry.owes.length ? ` · owed again: ${dry.owes.join(', ')}` : ''}${dry.took ? ` · credit down R${dry.took}` : ''}` });
   return { ...r, dry };
 }
@@ -223,9 +225,10 @@ function setUndone(m, u) {
  * Undo one confirmed payment (see adminUndoPayment): { no, reason, pair, file, again, proof }. admin: who undoes it (always a person;
  * since 2.31.0 the admin who asked, "approved by" the second admin). proof: a screenshot already saved when it was asked.
  * check(tx, p): an extra check made in the same transaction before anything is written (2.22.0: the payment a copy copies is
- * still confirmed); it fails to stop the undo. calls: the contributions, read once for a batch.
+ * still confirmed); it fails to stop the undo. memberWhy (2.55.6): the reason the member reads (payreasons.js); without one, a double
+ * is "counted twice". calls: the contributions, read once for a batch.
  */
-export async function undoPayment(sid, admin, society, { no, reason, pair, file, again, proof: saved } = {}, { check = null, calls = null } = {}) {
+export async function undoPayment(sid, admin, society, { no, reason, pair, file, again, proof: saved, memberWhy } = {}, { check = null, calls = null } = {}) {
   const why = String(reason || '').replace(/\s+/g, ' ').trim().slice(0, 160);
   const { pRef, p0, calls: allCalls, others } = await undoFacts(sid, no, calls);
   if (why.length < 3) fail('Say why, for example "same slip as P-0490".');
@@ -261,7 +264,7 @@ export async function undoPayment(sid, admin, society, { no, reason, pair, file,
     const notes = u.back.map((id) => ({ amount: u.backAmount[id], reason: `${id} owed again: it was paid from ${no}, now undone`, ref: no, by: admin.name, at }));
     if (u.took) notes.push({ amount: -u.took, reason: `Undone: ${no} (${why})`.slice(0, 120), ref: no, by: admin.name, at });
     notes.forEach((e) => rules.creditNote(m, e)); // 2.30.0: each line is also kept for good (credits.js)
-    const undone = { status: 'undone', undoneBy: admin.name, undoneByEmail: admin.email, undoneAt: at, undoneReason: why, undoProof: proof, undoOwes: u.unpay, ...(other ? { undonePair: other } : {}) };
+    const undone = { status: 'undone', undoneBy: admin.name, undoneByEmail: admin.email, undoneAt: at, undoneReason: why, memberWhy: isPayReason(memberWhy) ? memberWhy : other ? 'double' : '', undoProof: proof, undoOwes: u.unpay, ...(other ? { undonePair: other } : {}) };
     // "Undo and check it again": the undone payment goes straight back to Payments (same reason, same admin, who cannot confirm it).
     const back = recheck ? rules.reopenUndone({ ...p, ...undone }, admin, why, at, { atOnce: true }) : null;
     if (back && back.error) fail(back.error);

@@ -178,7 +178,9 @@ test('Robot, read this: set once by a full admin, first in the robot\'s list, cl
 
 test('members never read the robot ask (reads.js), and the app never calls an AI service or holds a key for one', () => {
   const reads = readFileSync(new URL('../../supabase/functions/api/lib/reads.js', import.meta.url), 'utf8');
-  assert.match(reads, /robotRead, robotUndo, payerCheck, robotAsk, \.\.\.rest/);
+  // 2.55.6: members read only the fields their page uses (tests/unit/payreasons.test.mjs reads one with all of these on it).
+  const list = (reads.match(/const MEMBER_PAY_FIELDS = \[(.*?)\]/s) || [])[1] || '';
+  assert.match(list, /'status'/); assert.doesNotMatch(list, /robot|payerCheck|checks|doubles|held|Reason|decidedBy/);
   for (const f of ['supabase/functions/api/lib/adminhistory.js', 'supabase/functions/api/lib/payhistory.js', 'web/admin/payhist.js', 'web/admin/todoitems.js']) {
     const src = readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8');
     assert.ok(!/anthropic|api\.openai|x-api-key|claude-[0-9]/i.test(src), `${f}: no AI service`);

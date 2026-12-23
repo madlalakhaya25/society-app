@@ -16,6 +16,8 @@ transaction; if someone else changed the same records first, the server retries.
 societies/{sid}                      Society profile and settings (name, cap, fees, bank details, branding; extraTime { on, maxDays, by, at } 2.26.0)
   members/{bp}                       One member: details + whole family list in one document (one read per lookup)
   payments/{paymentNo}               Proof-of-payment uploads and cash entries, with the check/confirm trail
+                                     memberWhy (2.55.6): why it was not accepted or was undone, as the member reads it (a key of lib/payreasons.js,
+                                     or ''). undoneReason and every other note are for the admins; members read only MEMBER_PAY_FIELDS (lib/reads.js)
   calls/{callId}                     Contribution calls (one per death), who has paid. collected, contributors (also on requests/{requestNo} and each of its
                                      parts): a snapshot from when the family was last paid, not today's total: late contributions come after it. For
                                      what was collected so far, count the members whose calls hold this callId, times amount

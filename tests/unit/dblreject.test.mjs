@@ -72,9 +72,8 @@ test('the wiring: Reject on the card rejects through adminDecidePayment, after a
   assert.match(app, /if \(d\.dreject\) \{ const \[i, side\] = d\.dreject\.split\(':'\); return dblReject\(Number\(i\), side\); \}/);
   const items = readFileSync(new URL('../../web/admin/todoitems.js', import.meta.url), 'utf8');
   const fn = items.slice(items.indexOf('export async function dblReject'), items.indexOf('export const undoneWhere'));
-  assert.match(fn, /await askText\(`Reject \$\{p\.no\}\?`/, 'asked first');
-  assert.match(fn, /value: sameMoney\(other\.no\)/, '"Same money as P-…", which the admin can change');
-  assert.match(fn, /run\('adminDecidePayment', \{ no: p\.no, decision: 'rejected', note \}/, 'the same rejection as Payments to check');
+  assert.match(fn, /await askReject\(p\.no, \{ text: rejectText\(p, other\), note: sameMoney\(other\.no\), key: 'double' \}\)/, 'asked first: "Same money as P-…" for the admins, "Counted twice" for the member (2.55.6)');
+  assert.match(fn, /run\('adminDecidePayment', \{ no: p\.no, decision: 'rejected', \.\.\.got \}/, 'the same rejection as Payments to check');
   assert.match(fn, /toast\(/); assert.match(fn, /loadTodo\(\)\.then\(renderTodo\)/);
   assert.match(items, /askUndo\(p\.no, r, \{ reason: sameMoney\(other\.no\), pair: other\.no, warn: undoWarnFor\(p, other\) \}\)/);
   const sw = readFileSync(new URL('../../web/admin/sw.js', import.meta.url), 'utf8');

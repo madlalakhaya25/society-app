@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 
 const root = new URL('../../', import.meta.url);
 const read = (p) => readFileSync(new URL(p, root), 'utf8');
-for (const f of ['reconcile.js', 'slipfacts.js', 'fmt.js', 'names.js', 'parts.js', 'waiting.js', 'claim.js']) {
+for (const f of ['reconcile.js', 'slipfacts.js', 'fmt.js', 'names.js', 'parts.js', 'waiting.js', 'claim.js', 'payreasons.js']) {
   test(`web/admin/${f} and the server's lib/${f} are the same`, () => {
     assert.strictEqual(read(`supabase/functions/api/lib/${f}`), read(`web/admin/${f}`), `copy web/admin/${f} to supabase/functions/api/lib/${f}`);
   });
@@ -20,6 +20,11 @@ test('the member and admin sites have the same fmt.js', () => {
 // The name check (2.18.0, names.js): the words the admin and member pages mark are marked by the server's own rule.
 test('the member and admin sites have the same names.js', () => {
   assert.strictEqual(read('web/member/names.js'), read('web/admin/names.js'), 'copy web/admin/names.js to web/member/names.js');
+});
+
+// Why a payment was not accepted or was undone (2.55.6): the sentence the admin is shown is the one the member reads.
+test('the member and admin sites have the same payreasons.js', () => {
+  assert.strictEqual(read('web/member/payreasons.js'), read('web/admin/payreasons.js'), 'copy web/admin/payreasons.js to web/member/payreasons.js');
 });
 
 // The waiting period (2.21.0, waiting.js): the "Supported from" date a member or admin sees is the date the server checks.

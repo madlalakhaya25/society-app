@@ -13,6 +13,7 @@ import { meTrouble, linkPlan, outReason } from './saved.js';
 import { holdState } from './holdtext.js';
 import { dueFor, countdown, onTimeStreak, daysLeft } from './streak.js';
 import { boostChoice } from './boostpick.js';
+import { payReasonText } from './payreasons.js';
 // An amount for a sentence that already says "R{amount}": "1 500" (the same format as everywhere, rand in fmt.js).
 const num = (n) => rand(n).replace('R', '');
 
@@ -551,12 +552,17 @@ function checklist(s) {
   const row = (ok, label, text) => `<div class="ar ${ok ? 'yes' : 'todo'}"><span class="ai">${icon(ok ? 'check' : 'warn')}</span><span class="al">${esc(t(label))}</span><b>${esc(t(text))}</b></div>`;
   return !s.live && ME.status === 'active' ? row(false, 'Family list', 'Not registered yet') : '';
 }
+/** Why a payment was not accepted or was undone (2.55.6): the sentence for the reason an admin chose, never what an admin typed. */
+const whyTxt = (p) => t(payReasonText(p.memberWhy));
 /** The latest payment's state, so members can see it arrived (and do not send it again). Plain text with a class, inside the card. */
 function payStatLine(all) {
   const wait = all.find((p) => p.status === 'to-check');
-  const done = all.find((p) => p.status === 'confirmed' && Date.now() - ms(p.decidedAt) < 7 * 864e5);
+  // 2.55.6: also one that was not accepted, or undone, in the last 7 days, with why: the newest decision is said.
+  const when = (p) => ms(p.status === 'undone' ? p.undoneAt : p.decidedAt);
+  const done = all.filter((p) => ['confirmed', 'rejected', 'undone'].includes(p.status) && Date.now() - when(p) < 7 * 864e5).sort((a, b) => when(b) - when(a))[0];
   const p = wait || done;
   if (!p) return '';
+  if (!wait && p.status !== 'confirmed') return esc(`${p.status === 'rejected' ? t('Payment {no} (R{amount}) was not accepted.', { no: p.no, amount: num(p.amount) }) : t('Payment {no} (R{amount}) was undone. It no longer counts.', { no: p.no, amount: num(p.amount) })} ${whyTxt(p)}`);
   // Held (2.6.0): it may be the same money as another payment of theirs, so an admin checks both before confirming it.
   const text = wait && wait.held ? t('Payment {no} (R{amount}) arrived. It looks like another payment of yours, so an admin is checking both. You do not need to send it again.', { no: p.no, amount: num(p.amount) })
     : wait ? t('Payment {no} (R{amount}) arrived and is being checked. You do not need to send it again.', { no: p.no, amount: num(p.amount) })
@@ -970,7 +976,7 @@ $('b-jn-in').onclick = async () => {
 /* ---------- Pay ---------- */
 let OWED = [];
 /** The newest payment a member sent (or an admin recorded for them), never one paid from money paid ahead. */
-const newestPayment = (all) => all.find((p) => !p.credit && ['to-check', 'confirmed', 'rejected'].includes(p.status));
+const newestPayment = (all) => all.find((p) => !p.credit && ['to-check', 'confirmed', 'rejected', 'undone'].includes(p.status));
 /**
  * Pay > Your payments (2.49.0: one row under step 1, with where the newest payment is; before, the last three payments): it opens
  * every payment. Nothing when there are none yet.
@@ -981,9 +987,9 @@ function paymentsBox(all) {
 }
 /** One payment with its steps: Sent -> Being checked -> Confirmed. */
 function trackCard(p) {
-  const st = p.status === 'confirmed' ? 3 : 2, bad = p.status === 'rejected';
+  const st = p.status === 'confirmed' ? 3 : 2, bad = ['rejected', 'undone'].includes(p.status);
   const steps = [t('Sent'), t('Being checked'), t('Confirmed')].map((x, i) => `<li class="${bad ? '' : i + 1 < st ? 'done' : i + 1 === st ? (st === 3 ? 'done' : 'now') : ''}"><i></i>${esc(x)}</li>`).join('');
-  return `<div class="trk"><div class="th"><b>${esc(p.no)}</b> · ${esc(rand(p.amount))} · ${esc(forTxt(p))}</div>${bad ? `<p class="msg err">${esc(t('This payment was not accepted. Please speak to an admin.'))}</p>` : `<ol class="steps">${steps}</ol>`}</div>`;
+  return `<div class="trk"><div class="th"><b>${esc(p.no)}</b> · ${esc(rand(p.amount))} · ${esc(forTxt(p))}</div>${bad ? `<p class="msg err">${esc(`${p.status === 'undone' ? t('This payment was undone. It no longer counts.') : t('This payment was not accepted.')} ${whyTxt(p)}`)}</p>` : `<ol class="steps">${steps}</ol>`}</div>`;
 }
 const partTxt = (o) => (o.part > 0 ? ` <span class="muted">(${esc(t('R{n} already paid', { n: num(o.part) }))})</span>` : '')
   + (o.credit > 0 ? ` <span class="muted">(${esc(t('R{n} from your money paid ahead', { n: num(o.credit) }))})</span>` : '');
@@ -1465,11 +1471,18 @@ function appliedTxt(p) {
   if (a.boost > 0) bits.push(t('R{n} to help finish', { n: num(a.boost) }));
   return bits.length ? ' · ' + bits.join(' · ') : '';
 }
-const PAY_LABEL = { 'to-check': 'Being checked', confirmed: 'Confirmed', rejected: 'Not accepted' };
+const PAY_LABEL = { 'to-check': 'Being checked', confirmed: 'Confirmed', rejected: 'Not accepted', undone: 'Undone' };
 /** Where a payment is, in words. */
 const statusTxt = (p) => (p.credit ? t('Paid from money paid ahead') : p.status === 'to-check' && p.held ? t('Being checked with your other payment') : t(PAY_LABEL[p.status] || sc(p.status)));
 /** One payment as a stacked row, not a table: a table squeezes the columns on a phone (and more so with large text). */
-const payRow = (p) => `<div class="prow"><div class="pl"><b>${esc(p.no)}</b><b class="pamt">${esc(rand(p.amount))}</b></div><div class="pfor">${esc(p.credit ? t('Contribution {id}', { id: p.no }) : forTxt(p))}${appliedTxt(p)}${p.recordedBy ? ' · ' + esc(t('An admin recorded it for you')) : ''}</div><div class="pl"><span class="muted">${esc(shortDay(p.paidOn))}</span><span class="pst ${esc(p.status)}">${esc(statusTxt(p))}</span></div></div>`;
+const payRow = (p) => `<div class="prow"><div class="pl"><b>${esc(p.no)}</b><b class="pamt">${esc(rand(p.amount))}</b></div><div class="pfor">${esc(p.credit ? t('Contribution {id}', { id: p.no }) : forTxt(p))}${appliedTxt(p)}${p.recordedBy ? ' · ' + esc(t('An admin recorded it for you')) : ''}</div><div class="pl"><span class="muted">${esc(shortDay(p.paidOn))}</span><span class="pst ${esc(p.status)}">${esc(statusTxt(p))}</span></div>${['rejected', 'undone'].includes(p.status) ? `<div class="muted">${esc(whyTxt(p))}</div>` : ''}</div>`;
+/** A line under Paid ahead, in fixed words (the server sends no other, reads.js memberCreditLine). */
+function creditTxt(reason) {
+  const [, kind, id] = String(reason || '').match(/^(.*?):? ((?:L|P)-\d+)$/) || [];
+  return kind === 'Used for' ? t('Used for contribution {id}', { id }) : kind === 'Paid ahead' ? t('Paid ahead: {id}', { id }) : kind === 'Undone' ? t('Payment {id} was undone', { id })
+    : kind === 'Owed again' ? t('{id} is owed again', { id }) : kind === 'Help to finish' ? t('Help to finish: {id}', { id }) : kind === 'Help to finish given back' ? t('Help to finish given back: {id}', { id })
+      : reason === 'Given back after leaving' ? t('Given back after leaving') : reason === 'Taken off by an admin' ? t('Taken off by an admin') : t('Added by an admin');
+}
 /* ---------- Every payment (Pay > Your payments): the newest with its steps (2.49.0, it was on Pay), then every one ---------- */
 async function renderHistory() {
   $('hist-who').textContent = `${ME.bp} · ${mask(ME.name + ' ' + ME.surname)}`;
@@ -1484,7 +1497,7 @@ async function renderHistory() {
   const cl = (ME.creditLog || []).slice().reverse();
   if (cl.length || Number(ME.credit) > 0) {
     $('hist-credit').innerHTML = `<h2 class="sech">${esc(t('Paid ahead: R{amount}', { amount: num(ME.credit || 0) }))}</h2><p class="hint">${esc(t('Money paid ahead pays your next contributions by itself.'))}</p>`
-      + (cl.length ? `<div class="plist">${cl.map((c) => `<div class="prow"><div class="pl"><span>${esc(/^Used for (L-\d+)$/.test(c.reason) ? t('Used for contribution {id}', { id: c.reason.slice(9) }) : c.reason)}</span><b class="pamt">${c.amount < 0 ? '−' : '+'}${esc(rand(Math.abs(c.amount)))}</b></div><div class="muted">${esc(shortDay(c.at))}</div></div>`).join('')}</div>` : '');
+      + (cl.length ? `<div class="plist">${cl.map((c) => `<div class="prow"><div class="pl"><span>${esc(creditTxt(c.reason))}</span><b class="pamt">${c.amount < 0 ? '−' : '+'}${esc(rand(Math.abs(c.amount)))}</b></div><div class="muted">${esc(shortDay(c.at))}</div></div>`).join('')}</div>` : '');
   }
 }
 

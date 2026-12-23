@@ -174,7 +174,8 @@ function audit() {
     const k = await a.evaluate(() => ({ rows: document.querySelectorAll('.srow').length, on: (document.querySelector('.srow.on') || {}).dataset?.sel }));
     await a.keyboard.press('ArrowDown'); await a.waitForTimeout(150);
     const moved = await a.evaluate(() => (document.querySelector('.srow.on') || {}).dataset?.sel);
-    await a.keyboard.press('r'); await a.waitForTimeout(200);
+    await a.keyboard.press('r'); await a.waitForSelector('#ask-w', { timeout: 3000 }).catch(() => {}); // 2.55.6: the reason the member reads, first
+    await a.selectOption('#ask-w', 'slip').catch(() => {}); await shot(a, 'a-reject-why'); await a.click('#ask-ok').catch(() => {}); await a.waitForTimeout(200);
     const after = await a.evaluate(() => ({ rows: document.querySelectorAll('.srow').length, undo: !!document.getElementById('undo') }));
     await a.click('[data-undo]').catch(() => {}); await a.waitForTimeout(200);
     const back = await a.evaluate(() => document.querySelectorAll('.srow').length);
