@@ -799,9 +799,9 @@ export default {
   "Your saved payments were sent: {no}.": "Dituelo tsa gago tse di neng di bolokilwe di rometswe: {no}.",
   // 2.55.8: early help for Help to finish (draft, for first-language review)
   "R{amount} kept for Help to finish": "R{amount} e bolokeletswe Thuso ya go feleletsa",
-  "You paid this early to help families. When Help to finish starts for a family, what you are asked for that family is taken from it.": "O duetse madi a pele ga nako go thusa malapa. Fa Thuso ya go feleletsa e simolola mo lelapeng, se o se kopiwang mo lelapeng leo se tsewa mo go one.",
-  "It does not pay your contributions. What is not needed becomes money paid ahead again.": "Ga a duele dikabelo tsa gago. Se se sa tlhokegeng se boela se nna madi a a duetsweng pele.",
-  "Use it for my own payments instead": "Go na le moo a dirisetse dituelo tsa me",
+  "You paid this early to help families. When Help to finish starts for a family, what you are asked for that family is taken from it.": "O duetse madi ano pele ga nako go thusa malapa. Fa Thuso ya go feleletsa e simololela lelapa, se o se kopiwang ka ntlha ya lelapa leo se tsewa mo mading ano.",
+  "It does not pay your contributions. What is not needed becomes money paid ahead again.": "Madi ano ga a duele dikabelo tsa gago. Se se sa tlhokegeng se boela se nna madi a a duetsweng pele.",
+  "Use it for my own payments instead": "A dirisetse dituelo tsa me go na le moo",
   "Tap again to make it money paid ahead": "Tobetsa gape go a dira madi a a duetsweng pele",
   "R{amount} of your early help is money paid ahead again.": "R{amount} ya thuso ya gago ya pele ga nako e boetse e le madi a a duetsweng pele.",
   "Kept for Help to finish: {id}": "E bolokeletswe Thuso ya go feleletsa: {id}",
