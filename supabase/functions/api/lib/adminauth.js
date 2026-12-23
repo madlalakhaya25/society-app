@@ -140,6 +140,27 @@ export async function takeNo(tx, sid, key, prefix, used = null) {
   return { no: fmt(n), save: () => tx.set(ref, { [key]: n }, { merge: true }) };
 }
 
+/**
+ * 2.58.0: several numbers in one transaction (Bank vs app's split saves one payment for each member at once): the next count numbers
+ * of key, skipping any that already has a record (as takeNo). Returns { nos, save }; save() keeps the last one in the counter.
+ */
+export async function takeNos(tx, sid, key, prefix, count, used = null) {
+  const ref = db().doc(`societies/${sid}/private/counters`);
+  const fmt = (n) => prefix + String(n).padStart(4, '0');
+  let n = (await tx.get(ref)).data()?.[key] || 0, skipped = 0;
+  const nos = [];
+  while (nos.length < count) {
+    n += 1;
+    if (used && (await tx.get(used(fmt(n)))).exists) {
+      if (++skipped > MAX_SKIP) fail(`The ${prefix} numbers are out of step with the records. Ask a developer.`);
+      continue;
+    }
+    nos.push(fmt(n));
+  }
+  const last = n;
+  return { nos, save: () => tx.set(ref, { [key]: last }, { merge: true }) };
+}
+
 export async function nextNo(sid, key, prefix, used = null) {
   return db().runTransaction(async (tx) => {
     const t = await takeNo(tx, sid, key, prefix, used);

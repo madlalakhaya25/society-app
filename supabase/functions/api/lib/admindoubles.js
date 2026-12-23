@@ -16,9 +16,28 @@ import { givenBack, undoBlock } from './boost.js';
 import * as parts from './parts.js';
 import { earlyUndoBlock } from './earlyrules.js';
 import { rand } from './fmt.js'; // 2.56.1: amounts in a fix's summary as on every page ("R2,500")
+import { twoLines } from './bankfix.js';
 
 /* ---------------- possible doubles: the list, "both are real", and undo ---------------- */
 const { pairKey, LIVE } = rules;
+
+/** 2.58.0: every deposit and statement line (the bank lines tied to payments), for the two-lines check (bankfix.twoLines). */
+async function bankTies(sid) {
+  const [deposits, lines] = await Promise.all([ledger.allData(db().collection(`societies/${sid}/deposits`), 'id', 'bank deposits'),
+    ledger.allData(db().collection(`societies/${sid}/statementLines`), 'key', 'statement lines')]);
+  return { deposits, lines };
+}
+/**
+ * 2.58.0 (two separate R75 bank lines on one day were undone as a copy): never undo a payment as a copy of another when each has its own
+ * bank line. They are two real payments. Fails with the plain reason; does nothing when either has no bank line, or they share one.
+ */
+async function notTwoLines(sid, no, other) {
+  if (!other) return;
+  const [a, b] = await Promise.all([no, other].map(async (n) => (await db().doc(`societies/${sid}/payments/${n}`).get()).data() || { no: n }));
+  const t = await bankTies(sid);
+  const why = twoLines(a, b, t.deposits, t.lines);
+  if (why) fail(why);
+}
 const dblRow = (x) => ({ no: x.no, bp: x.bp, amount: Number(x.amount), paidOn: x.paidOn || '', items: x.items || [], by: x.recordedByName || 'the member',
   status: x.status, at: rules.whenMs(x.receivedAt) || null, file: x.file || '' });
 
@@ -76,7 +95,12 @@ export async function openDoubles(sid) {
     const ctx = { mine: byBp[p.bp] || [], sameFile: byHash[p.fileHash] || [], linked: (p.doubles || []).map((d) => byNo[d && d.no]).filter(Boolean), member: members[p.bp] || {}, done: seen };
     for (const s of rules.doubleStops(p, ctx)) add(p, byNo[s.no], s.kinds, s.line, p);
   }
-  const open = [...pairs.values()].map((x) => (notes[x.key] ? { ...x, robotNote: noteOut(notes[x.key]) } : x));
+  // 2.58.0: a pair where each payment has its own bank line is two real payments: the page says so instead of offering Undo.
+  const t = pairs.size ? await bankTies(sid) : { deposits: [], lines: [] };
+  const open = [...pairs.values()].map((x) => {
+    const two = twoLines(x.a, x.b, t.deposits, t.lines);
+    return { ...x, ...(two ? { twoLines: two } : {}), ...(notes[x.key] ? { robotNote: noteOut(notes[x.key]) } : {}) };
+  });
   const last = (x) => Math.max(x.a.at || 0, x.b.at || 0);
   open.sort((x, y) => (y.stops.length ? 1 : 0) - (x.stops.length ? 1 : 0) || last(y) - last(x)); // the ones stopping a confirm first
   const done = checks.sort((x, y) => rules.toMs(y.at) - rules.toMs(x.at)).slice(0, 60)
@@ -112,7 +136,7 @@ export const adminDoubleKeep = onCall(async (req) => {
   if (needLine && why.length < 3) fail('Say why both are real (for example "member paid ahead with a second slip").');
   if (needLine && bank.length < 6) fail('Copy the bank statement line of the second payment (date, amount and reference), so the money is on the statement twice.');
   await db().doc(`societies/${sid}/doubleChecks/${key}`).set({ key, pair: [a, b].sort(), bp: pa.bp, ...(pa.bp !== pb.bp ? { bps: [pa.bp, pb.bp].sort() } : {}), member: pa.member || '', decision: 'both-real', reason: why, ...(bank ? { line: bank } : {}), by: admin.name, byEmail: admin.email, at: new Date(), ...(await keepNote(sid, key)) });
-  await log(sid, admin, 'Both payments are real', `${a} and ${b} (${pa.bp === pb.bp ? pa.bp : pa.bp + ', ' + pb.bp} R${pa.amount})${why ? ': ' + why : ''}${bank ? ' · bank line: ' + bank : ''}`.slice(0, 500));
+  await log(sid, admin, 'Both payments are real', `${a} and ${b} (${pa.bp === pb.bp ? pa.bp : pa.bp + ', ' + pb.bp} ${rand(pa.amount)})${why ? ': ' + why : ''}${bank ? ' · bank line: ' + bank : ''}`.slice(0, 500));
   return { ok: true };
 });
 
@@ -170,6 +194,7 @@ async function askUndo(sid, admin, society, { no, reason, pair, file, again, mem
   if (memberWhy && !isPayReason(memberWhy)) fail('Choose the reason the member reads from the list.');
   const other = /^P-\d{4,6}$/.test(String(pair || '')) && pair !== no ? pair : '';
   if (again === true && other) fail(`This was undone as a double of ${other}; record a new payment instead.`);
+  await notTwoLines(sid, no, other);
   const busy = await waitingFixFor(sid, no);
   if (busy) fail(`Undoing ${no} is already waiting for a second admin (To do, Needs your approval, ${busy}).`);
   let proof = '';
@@ -236,7 +261,7 @@ async function familyPaidWarn(sid, society, ids, calls) {
     const after = ledger.cents(Math.max(0, counted - 1) * Number(c.amount || society.levy || 0));
     for (const r of reqs) {
       const paid = paidOut(r), can = parts.familyMoney({ collected: after, limit, top: r.potTop, boost: (r.boost || {}).given });
-      out.push({ no: r.no, callId: id, paid, after, can, text: `The family for ${id} (${r.no}) was already paid R${paid}. After this undo R${after} is collected for it${can !== after ? ` (R${can} with help)` : ''}${paid > can ? `: R${ledger.cents(paid - can)} more than that was paid out. The nightly money check will show it until it is put right.` : '.'}` });
+      out.push({ no: r.no, callId: id, paid, after, can, text: `The family for ${id} (${r.no}) was already paid ${rand(paid)}. After this undo ${rand(after)} is collected for it${can !== after ? ` (${rand(can)} with help)` : ''}${paid > can ? `: ${rand(ledger.cents(paid - can))} more than that was paid out. The nightly money check will show it until it is put right.` : '.'}` });
     }
   }
   return out;
@@ -266,6 +291,7 @@ export async function undoPayment(sid, admin, society, { no, reason, pair, file,
   const other = /^P-\d{4,6}$/.test(String(pair || '')) && pair !== no ? pair : '';
   const recheck = again === true;
   if (recheck && other) fail(`This was undone as a double of ${other}; record a new payment instead.`);
+  await notTwoLines(sid, no, other); // 2.58.0: checked again when it is made (an approval, or Claude's copies)
   // 2.31.0: the screenshot saved when the undo was asked (askUndo), or one sent now.
   let proof = typeof saved === 'string' && saved.startsWith(`societies/${sid}/payments/${no}/`) ? saved : '';
   if (file && file.data) {
@@ -309,7 +335,7 @@ export async function undoPayment(sid, admin, society, { no, reason, pair, file,
     tx.update(pRef, back ? { ...undone, ...back.update } : undone);
     tx.create(ledger.ledgerRef(sid, ledger.undoEntryId(no, ledger.payRound(p))), ledger.undoEntry(p, ls.exists ? ls.data() : null, { reason: why, by: admin.name, byEmail: admin.email, at }));
     if (other) tx.set(db().doc(`societies/${sid}/doubleChecks/${pairKey(no, other)}`), { key: pairKey(no, other), pair: [no, other].sort(), bp: p.bp, member: p.member || '', decision: 'undone', undone: no, reason: why, proof, by: admin.name, byEmail: admin.email, at, ...note });
-    log(sid, admin, back ? 'Payment undone and sent back to check' : 'Payment undone', `${no} ${p.bp} R${p.amount}: ${why}${u.unpay.length ? ' · owed again: ' + u.unpay.join(', ') : ''}${keptWords(u.kept)}${back ? ' · back in Payments to check; ' + admin.name + ' cannot confirm it' : ''}`, tx);
+    log(sid, admin, back ? 'Payment undone and sent back to check' : 'Payment undone', `${no} ${p.bp} ${rand(p.amount)}: ${why}${u.unpay.length ? ' · owed again: ' + u.unpay.join(', ') : ''}${keptWords(u.kept)}${back ? ' · back in Payments to check; ' + admin.name + ' cannot confirm it' : ''}`, tx);
     return u.unpay;
   });
   // 2.27.2: a payer link suggestion still waiting that came only from this payment is withdrawn (the money was not what it seemed).
@@ -332,7 +358,7 @@ export async function callsInTx(tx, sid, calls) {
 }
 
 /** " · R55 paid before still counts towards L-0004" for the log (2.22.4), or nothing. */
-const keptWords = (kept) => Object.entries(kept || {}).map(([id, v]) => ` · R${v} paid before still counts towards ${id}`).join('');
+const keptWords = (kept) => Object.entries(kept || {}).map(([id, v]) => ` · ${rand(v)} paid before still counts towards ${id}`).join('');
 
 /* ---------------- 2.22.0: undo the robot's copies ("the robot prepares, a person approves in one tap") ---------------- */
 /** At most this many payments in one press (one night's copies; the rest in a second press). */
@@ -452,7 +478,7 @@ export const adminRobotUndoDismiss = onCall(async (req) => {
     if (!p.robotUndo) fail(`${no} has no suggestion to dismiss.`);
     if (p.robotUndo.dismissed) fail(`${p.robotUndo.dismissed.by || 'An admin'} already dismissed the suggestion on ${no}.`);
     tx.update(ref, { robotUndo: { ...p.robotUndo, dismissed: { by: admin.name, email: admin.email, at: new Date(), note: why } } });
-    log(sid, admin, "Dismissed the robot's suggestion", `${no} ${p.bp} R${p.amount}: not undone (Claude said it copies ${p.robotUndo.copyOf})${why ? ': ' + why : ''}`, tx);
+    log(sid, admin, "Dismissed the robot's suggestion", `${no} ${p.bp} ${rand(p.amount)}: not undone (Claude said it copies ${p.robotUndo.copyOf})${why ? ': ' + why : ''}`, tx);
   });
   return { ok: true, no };
 });
@@ -481,7 +507,7 @@ export const adminAddCredit = onCall(async (req) => {
   // Money a member paid (paid ahead, paid twice, more than recorded) is recorded as a payment with its proof, so a second
   // admin confirms it and it goes into the money ledger. Credit changes only take credit off that was added by mistake.
   if (amt > 0) fail('Money a member paid is recorded as a payment: use "Record a payment" on the member page with the proof (for example the bank statement line). A different admin confirms it, and any extra is kept as their credit. Credit changes are only for taking off credit added by mistake.');
-  if (Number(m.credit || 0) + amt < 0) fail(`${B} only has R${Number(m.credit || 0)} credit, so R${-amt} cannot be taken off.`);
+  if (Number(m.credit || 0) + amt < 0) fail(`${B} only has ${rand(Number(m.credit || 0))} credit, so ${rand(-amt)} cannot be taken off.`);
   const owed = (await openCallsOldestFirst(sid)).filter((c) => owesOpen(m, c, society));
   if (owed.length) fail(`Do not take credit off to pay ${owed.map((c) => c.id).join(', ')}: credit pays open contributions by itself. If ${B} has enough credit, it is paid at the next check (or tap "Check unpaid now" in Repair tools).`);
   notOwnBp(admin, B, 'a change to its credit'); // 2.29.0
@@ -507,14 +533,14 @@ async function takeCredit(sid, admin, society, { bp, amount, reason, ref }) {
   const kRef = db().doc(`societies/${sid}/creditChanges/${no}`);
   const credit = await withMember(sid, B, async (m2, tx) => {
     fixOnce(tx, sid, admin); // 2.55.13: taken off once, even when approving it is tried again (fixes.js)
-    if (Number(m2.credit || 0) + amt < 0) fail(`${B} only has R${Number(m2.credit || 0)} credit now, so R${-amt} cannot be taken off.`);
+    if (Number(m2.credit || 0) + amt < 0) fail(`${B} only has ${rand(Number(m2.credit || 0))} credit now, so ${rand(-amt)} cannot be taken off.`);
     if (open.some((c) => owesOpen(m2, c, society))) fail('This member owes an open contribution: credit pays it by itself, so it cannot be taken off now.');
     const at = new Date();
     tx.create(kRef, { no, bp: B, member: `${m2.name || ''} ${m2.surname || ''}`.trim(), amount: amt, reason: why, ref: reference || '',
       status: 'confirmed', recordedBy: admin.askedBy || admin.name, recordedByEmail: admin.email, at, decidedBy: admin.approvedBy || admin.name, decidedByEmail: admin.approvedByEmail || admin.email, decidedAt: at, twoAdmins: true });
     m2.credit = ledger.cents(Number(m2.credit || 0) + amt);
     rules.creditNote(m2, { amount: amt, reason: why, ref: reference || undefined, by: admin.name, at });
-    log(sid, admin, 'Took credit off', `${no} ${B} R${Math.abs(amt)}: ${why}${reference ? ' (' + reference + ')' : ''}`, tx);
+    log(sid, admin, 'Took credit off', `${no} ${B} ${rand(Math.abs(amt))}: ${why}${reference ? ' (' + reference + ')' : ''}`, tx);
     return m2.credit;
   });
   return { ok: true, no, done: true, credit };
@@ -541,14 +567,14 @@ export const adminCreditDecide = onCall(async (req) => {
     const k = (await tx.get(ref)).data();
     if (k.status !== 'to-check') fail('Another admin already dealt with this credit change.');
     tx.update(ref, { status: decision, decidedBy: admin.name, decidedByEmail: admin.email, decidedAt: new Date(), note: why });
-    if (decision !== 'confirmed') { log(sid, admin, 'Did not accept a credit change', `${no} ${k.bp} R${k.amount}: ${why}`, tx); return []; }
-    if (k.amount < 0 && Number(m.credit || 0) + k.amount < 0) fail(`${k.bp} only has R${Number(m.credit || 0)} credit now, so R${-k.amount} cannot be taken off.`);
+    if (decision !== 'confirmed') { log(sid, admin, 'Did not accept a credit change', `${no} ${k.bp} ${rand(k.amount)}: ${why}`, tx); return []; }
+    if (k.amount < 0 && Number(m.credit || 0) + k.amount < 0) fail(`${k.bp} only has ${rand(Number(m.credit || 0))} credit now, so ${rand(-k.amount)} cannot be taken off.`);
     if (k.amount < 0 && open.some((c) => owesOpen(m, c, society))) fail('This member owes an open contribution: credit pays it by itself, so it cannot be taken off now.');
     m.credit = Number(m.credit || 0) + k.amount;
     rules.creditNote(m, { amount: k.amount, reason: k.reason, ref: k.ref || undefined, by: rules.sameAdmin(admin.email, k.recordedByEmail) ? admin.name : `${k.recordedBy}, confirmed by ${admin.name}`, at: new Date() });
     const paid = k.amount > 0 ? payOpenFromCredit(m, open, society, { why: 'credit', at: new Date(), ref: no }) : []; // a hold it ends is kept (2.23.0)
     if (wasHeld && rules.holdAgain(m, open, { society, waiting })) log(sid, admin, 'Support on hold', rules.holdAgainText(m), tx); // 2.55.2
-    log(sid, admin, k.amount < 0 ? 'Took credit off' : 'Added credit', `${no} ${k.bp} R${Math.abs(k.amount)}: ${k.reason}${k.ref ? ' (' + k.ref + ')' : ''}, asked by ${k.recordedBy}${paid.length ? ' · used for ' + paid.join(', ') : ''}`, tx);
+    log(sid, admin, k.amount < 0 ? 'Took credit off' : 'Added credit', `${no} ${k.bp} ${rand(Math.abs(k.amount))}: ${k.reason}${k.ref ? ' (' + k.ref + ')' : ''}, asked by ${k.recordedBy}${paid.length ? ' · used for ' + paid.join(', ') : ''}`, tx);
     return paid;
   });
   return { ok: true, usedFor };
@@ -672,7 +698,7 @@ export const adminRecountParts = onCall(async (req) => {
     if (changesKey(k.changes) !== String(seen ?? '')) fail('Something changed since you checked. Check again.');
     if (!k.changes.length) return k;
     if (Object.keys(k.part).length) m.part = k.part; else delete m.part;
-    log(sid, admin, 'Part payments counted again', `${B}: ${k.changes.map((c) => `${c.id} R${c.was} → R${c.now} (from ${c.from})`).join('; ')}`, tx);
+    log(sid, admin, 'Part payments counted again', `${B}: ${k.changes.map((c) => `${c.id} ${rand(c.was)} → ${rand(c.now)} (from ${c.from})`).join('; ')}`, tx);
     return k;
   });
   return { ok: true, bp: B, changes: out.changes, unsure: out.unsure };

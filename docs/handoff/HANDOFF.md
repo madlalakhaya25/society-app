@@ -5,7 +5,7 @@ Update it in the same pull request as your change (or in a small PR of its own f
 a money check). Keep it short and current: replace what is out of date, don't append a diary. The older
 `HANDOFF-x.y.z.md` files in this folder are history only.
 
-Last updated: **23 Dec 2026**, main at **2.57.1** (2.57.2 in PR #286: the small code items).
+Last updated: **23 Dec 2026**, main at **2.57.2**; **2.58.0** (Bank vs app R2) in PR #288, not merged yet.
 
 ## 0. Working with the owner (Khaya Madlala)
 - Short replies in plain words; lists and short sections. Ask only when a decision is really the owner's; otherwise pick
@@ -32,6 +32,7 @@ Last updated: **23 Dec 2026**, main at **2.57.1** (2.57.2 in PR #286: the small 
 ## 1. What shipped on 22–23 Dec (newest first; details in CHANGELOG.md)
 | Version | PR | What |
 |---|---|---|
+| 2.58.0 | #288 | **Bank vs app R2**: a fix button inside every group (section 3) |
 | 2.57.2 | #286 | **Small code items:** server amounts via `rand()` (bank files left for R2, below); a saved-offline payment says when its help did not go (`saved.js savedHelpLost`); the hold check re-holds after a joined-late lift (G); a refund keeps back what a left member owed (`refunds.js refundSplit`, K, safe default until the owner decides); "Collected when the family was paid" label |
 | 2.57.1 | #285 | **A wrong "Mark as left" undone** by two full admins, as if the member never left (the owner said yes on 23 Dec): `lib/leftundo.js`, `web/admin/leftundo.js`, fix kind `leftUndo`; the record is `leftByMistake`; a hold it caused is kept void (`left-mistake`); 5 days to pay what they could not pay |
 | 2.57.0 | #283 | **Next of kin takes over** when the main member dies (`lib/kin.js`, `web/admin/kin.js`, fix kinds `kinTakeover`/`kinUndo`, `pastMain`, `mainSince`); the reporter never approves a death; a certificate without an SA ID needs two full admins (`idKind`); a death while the member had left is never supported (`waiting.awayOn`); the whole family waits 30 days after coming back (`backAt`); someone who left owing comes back on the old BP number (`rules.owedWhenLeft`); own-family acts refused on the server (`notOwnBp`); Correct details and Put back for family lists (`web/admin/famchange.js`) |
@@ -81,13 +82,23 @@ Last updated: **23 Dec 2026**, main at **2.57.1** (2.57.2 in PR #286: the small 
   in `daily.js`; likely → "Tie the ticked ones", two-admin fix `tieLines`), `lib/banklines.js`, `lib/adminbankgap.js`.
   Lines kept in `bankLines/{key}` (admins only); ties in `statementLines/{key}` with `how`; Put back sets `noAuto`. Old
   deposit ids not renamed; readers take both keys (`depositKeys`). The nightly statement check uses the same function.
-- **Owner, once:** upload the latest statement in Money > Bank vs app (or Save this check again) so its lines are kept;
-  optionally run `adminBankKeys` with `dry: true`, then without (no button yet).
-- **Next, R2 (next free version, 2.58.0 or later):** in-place buttons for every group (split one line across members, group lines, restore,
-  reject/correct money out with a new two-admin fix, fix a date, park an unknown payer, a button for `adminBankKeys`);
-  refuse undo-as-copy when the two payments have different bank lines. **R3 (after R2):** payer memory learns from approved
-  ties; cellphone and slip-read matching; Capitec CSV upload; Claude's suggestions into the same queue; update the
-  `bank-statement-check` skill and `money-checker` agent.
+- **R2 (2.58.0, PR #288):** buttons inside the groups (`web/admin/bankfix.js` shows them, `bankacts.js` wires them;
+  server `lib/bankfix.js` pure rules, `lib/adminbankfix.js` calls). Tick lines in the two "In the bank" groups: one line
+  for one member (the R1 form), **split** one line across 2–8 members (`adminBankSplit`: a to-check payment each, the
+  line tied with `how: 'split'` and `shares`; Σ = line exactly), or **2–4 lines as one payment** (`adminBankGroup`: a new
+  payment, or a tie to a confirmed one via the `tieLines` fix). Lines tied to to-check payments show in "Waiting for a
+  check". **Park** an unknown payer (`bankLines.park`, admins-only note; "Parked" in Explained; Unpark keeps
+  `parkedBefore`). **Money out not in the bank:** Reject / Correct to a bank line's amount: new two-admin fix
+  `otherCorrect` writes a `kind: 'otherFix'` ledger entry (`ledger.otherFixEntry`, checked in `ledgerCheck`); the first
+  entry and the `others` record's amount never change (`amountNow` added). Restore and "Use bank date" in the group for a
+  super admin (existing calls). `adminBankKeys` button (check, then run) for a super admin. **Undo as a copy is refused**
+  when each payment has its own bank line (`bankfix.twoLines`, in `admindoubles.js`; the doubles card says why).
+  `preparePayment` (split out of `filePayment`) and `takeNos` (adminauth) are shared helpers now.
+- **Owner, once (after R2 is merged):** upload the latest statement in Money > Bank vs app (or Save this check again) so
+  its lines are kept; then tap "Bank line keys on old deposits" (end of the page): Check, then Add the keys.
+- **Next, R3 (next free version after 2.58.0):** payer memory learns from approved ties; cellphone and slip-read
+  matching; Capitec CSV upload; Claude's suggestions into the same queue; update the `bank-statement-check` skill and
+  `money-checker` agent.
 - Older manual to-do from the read-only check to 22 Dec (check Bank vs app first; most should show there): confirm
   P-0769, P-0799, P-0804, P-0805, P-0954, P-0955, P-0956; restore P-0770; reject M-0007 and M-0009 (doubles); cut M-0003 to
   R380; P-0634's date to 2026-12-04; tie P-0918, P-0709, P-0953, P-0957, P-0726, P-0450; P-0958 (R150) waits for a second
@@ -114,11 +125,9 @@ before the language picker goes on (`config.js LANGUAGE_PICKER`).
 - **K, owner to confirm:** since 2.57.2 a refund to a member who left keeps back what they owed then (`rules.owedWhenLeft`) as
   their money paid ahead, and gives back only the rest (the careful default). If the owner wants all of it given back, or the
   owed part paid into those contributions, change `refunds.js refundSplit`.
-- **Amounts left for Bank vs app R2** (still `R${n}` or their own formatter; tidy with `rand()` when touching them):
-  `admindoubles.js`, `adminrestore.js`, `restore.js`, `money.js`, `moneyout.js`, `adminmoneyout.js`, `fixmoney.js`,
-  `usedline.js`, `adminusedline.js`, `bankrepair.js`, `bankexplain.js`, `linetotals.js`, `checks.js` (statement balances),
-  `nightcheck.js` (its `R`; tests in `moneyout`/`outgroups`/`controls` check that wording), `robotread.js`, `adminrobot.js`.
-  `banklines.js rands` and `fixmoney.js R` already write commas.
+- Amounts: since 2.58.0 the bank and money-out files write amounts with `rand()` too ("R1,500", "R12.50"). Left as
+  they are: `banklines.js rands` and Bank vs app's own amounts (always to the cent, as on the statement), `fixmoney.js R`
+  and `moneyout.js Rc` (commas already; a minus sign `-` instead of `−`).
 - Small, noticed in 2.57.2, not changed: the hold check's joined-late lift looks only at the hold's own contribution, not at
   ones added to it after an undo (`also`); Finish reads undone/rejected payments for the release's 7 days outside its save
   (an undo also changes the member, which Finish reads inside it, so only a rejection of an unconfirmed payment is missed).
@@ -141,7 +150,7 @@ before the language picker goes on (`config.js LANGUAGE_PICKER`).
 
 ## 6. Suggested next steps (ask the owner which first)
 1. Help the owner through the Help to finish rollout and the statement upload; then check Bank vs app's groups with them.
-2. Money plan R2, then R3.
+2. Money plan R3 (R2 is PR #288).
    In progress in the `ccr-...` profile: nine how-to videos (boost pot, approve a death, names that differ, reminders, early help,
    leaving and coming back, next of kin takes over, a buddy's payment), then the privacy notice and the 12-month deletion
    of death certificates. Coordinate so two profiles don't take the same version or files.

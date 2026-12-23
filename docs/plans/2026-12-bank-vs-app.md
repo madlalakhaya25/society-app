@@ -1,4 +1,4 @@
-# Plan: Bank vs app and Fix the money (R1 = 2.56.0 shipped; R2, R3 next)
+# Plan: Bank vs app and Fix the money (R1 = 2.56.0 shipped; R2 = 2.58.0; R3 next)
 
 Owner's words: "tying payments to bank lines one by one... the bank vs app thing is still hard to understand and follow or fix."
 Owner said: build it. Defaults chosen for the open questions (owner may change):
@@ -70,5 +70,5 @@ Tests: tests/unit/bankgap.test.mjs (bank − ledger = Σ groups exactly, random 
 Risk: a wrong auto-tie could make a payout look banked → strict certain rule, undoable; key migration needs a dry run.
 
 ## Later
-R2 (2.57.0): in-place buttons for every group: split one line across members, group lines, restore, reject/correct money-out (new fix otherCorrect, second admin), fix date, park unknown payer; refuse undo-as-copy when the two payments have different bank lines.
-R3 (2.58.0): payer memory learns from approved ties; cellphone/slip-read matching; Capitec CSV upload; robot writes tie-suggest into the queue; update the bank-statement-check skill and money-checker agent.
+R2 (built as 2.58.0): in-place buttons for every group: split one line across members (2 to 8, exact), 2 to 4 lines as one payment (exact; or a two-admin tie to a confirmed payment), restore (super admin, as before), reject/correct money out (new two-admin fix otherCorrect: a new otherFix ledger entry, the first entry stays), use the bank date (super admin, as before), park/unpark an unknown payer (admins-only note), a button for adminBankKeys; undo as a copy refused when the two payments have different bank lines (server and doubles card).
+R3 (next free version after 2.58.0): payer memory learns from approved ties; cellphone/slip-read matching; Capitec CSV upload; robot writes tie-suggest into the queue; update the bank-statement-check skill and money-checker agent.

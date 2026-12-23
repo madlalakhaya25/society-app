@@ -617,3 +617,8 @@ details.case[open] .chead{-webkit-line-clamp:unset}
 .bggrp>.btn{margin:8px 0}
 /* The group's count and amount on its own line under the title, so a long title stays two lines on a 320px phone. */
 details.bggrp>summary h2 small.chip{display:flex;width:max-content;margin:4px 0 0}
+/* 2.58.0, Bank vs app R2 (bankfix.js): a tick per bank line (the whole label is 44px to tap), the split form's rows, careful buttons. */
+.bgtick{display:inline-flex;align-items:center;gap:8px;min-height:44px;min-width:44px;font-weight:700;margin:0}.bgtick input{width:28px;height:28px;min-height:0;flex:none;margin:0}
+.bgsplit{border-top:1px solid var(--line);padding-top:8px;margin-top:8px}.bglines p{margin:4px 0;word-break:break-word}
+.mini.alt.bad{color:var(--bad);border-color:var(--bad)}
+

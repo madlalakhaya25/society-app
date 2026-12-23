@@ -14,8 +14,9 @@ import * as rules from './rules.js';
 import { isCash, bankLineNos } from './banked.js';
 import { byHand } from './payhistory.js';
 
+import { rand } from './fmt.js'; // amounts as on every page ("R1,500", "R75.50")
 const c2 = (n) => Math.round(Number(n || 0) * 100) / 100;
-const R = (n) => `R${c2(n)}`;
+const R = (n) => rand(c2(n)); // 2.58.0: as on every page
 /** What the second admin approves (fixes.js kind) and what Repair tools calls it. */
 export const KIND = 'bankRepair';
 export const LABEL = 'Bank lines: move and undo (checked again)';

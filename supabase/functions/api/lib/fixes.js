@@ -19,6 +19,8 @@
 //   tieLines (adminbankgap, 2.56.0: likely bank line ties asked at once in Bank vs app; a tie is a note, no money moves)
 //   kinTakeover, kinUndo (kin.js: the next of kin becomes the main member after a death, and putting that back)
 //   leftUndo (leftundo.js: a member marked as left by mistake, undone as if they never left)
+//   otherCorrect (adminbankfix, 2.58.0: money out in the ledger with no bank line, recorded twice or with the wrong amount, put right
+//   with a new ledger entry from Bank vs app; the first entry stays)
 // 2.34.0 (the owner's trim of 19 December 2026, "tedious for a small team"): only the TWO_ADMIN_FIXES kinds (and cellphone changes,
 // admincells.js) still need a second full admin. The others are made at once by the one full admin who does them, with a reason, logged as before; a fix of
 // those kinds already waiting when 2.34.0 went live may be approved by any full admin, the one who asked included, so none is stuck.
@@ -67,10 +69,11 @@ export function fixOnce(tx, sid, admin) {
  * part of a payment for families, earlyBack gives it back to money paid ahead; members' money moved by admins, not by the member).
  * 2.56.0: and many likely bank line ties at once (tieLines, adminbankgap.js: one admin ticks Tie all, a different full admin approves).
  * And the next of kin taking over a membership after the main member died, or putting that back (kin.js: who signs in changes).
+ * 2.58.0: and correcting money out that is not in the bank (otherCorrect, adminbankfix.js: the fund's money changes).
  * With a cellphone change (admincells.js, its own list) these are the only things that still
  * need a second admin. The admin site keeps the same list (web/admin/adminnav.js); a unit test checks.
  */
-export const TWO_ADMIN_FIXES = Object.freeze(['undoPayment', 'undoClosedPayment', 'overBanked', 'moveLine', 'askedDay', 'waitFrom', 'restorePayment', 'usedLine', 'holdChain', 'bankRepair', 'bookOut', 'takeCredit', 'earlyHelp', 'earlyBack', 'tieLines', 'kinTakeover', 'kinUndo', 'leftUndo']);
+export const TWO_ADMIN_FIXES = Object.freeze(['undoPayment', 'undoClosedPayment', 'overBanked', 'moveLine', 'askedDay', 'waitFrom', 'restorePayment', 'usedLine', 'holdChain', 'bankRepair', 'bookOut', 'takeCredit', 'earlyHelp', 'earlyBack', 'tieLines', 'kinTakeover', 'kinUndo', 'leftUndo', 'otherCorrect']);
 export const needsSecond = (kind) => TWO_ADMIN_FIXES.includes(kind);
 const clean = (v, n) => String(v || '').replace(/\s+/g, ' ').trim().slice(0, n);
 

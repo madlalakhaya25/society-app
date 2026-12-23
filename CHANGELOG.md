@@ -2,6 +2,23 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.58.0] - 2026-12-23
+
+**Bank vs app: fix it in the group** (the money plan, release 2). Every group now has its own buttons, so admins do not leave the screen. A tie or a park never moves money; the two-admin rules are the same as before or stricter.
+
+### Added
+- **One bank line for several members.** Tick the line, choose "Several members: split it" and type a BP number and an amount for each (2 to 8). The amounts must add up to the bank line exactly. Each member gets a payment waiting for a different admin to confirm it.
+- **2 to 4 bank lines as one payment**, when one member paid in parts: tick the lines and give the BP number. The lines must add up exactly. Or tie them to a payment that is already confirmed: a different full admin approves the tie.
+- **Park an unknown payer** with a note: who it might be and who was asked. It moves to Explained ("Parked") until someone unparks it. No member is chosen and no money moves. The note is for admins only.
+- **Money out in the app, not in the bank: Reject or Correct.** Recorded twice: Reject takes it off money out. The wrong amount: Correct sets it to the amount of a bank line. One full admin asks, a different full admin approves, and a new entry is added to the ledger; the first entry is never changed.
+- **Restore** (undone, but its money is in the bank) and **Use bank date** (paid date far from the bank date) right in the group, for a super admin, with the same rules as on the member page.
+- **Bank line keys on old deposits**, once, for a super admin, at the end of Bank vs app: a check that only counts, then the button.
+
+### Changed
+- **Possible doubles:** two payments that each have their own bank line are never undone as a copy. The card says why and shows "Both are real" first; the server refuses it too.
+- The Money ledger shows a corrected money out as "Money out corrected".
+- **Amounts in the bank and money-out messages and the activity log** read as on every page ("R1,500", "R12.50"): possible doubles, restore, money in and out, Fix the money's checks, the nightly money check, statement balances and Claude's suggestions. They said "R1500" and "R12.5".
+
 ## [2.57.2] - 2026-12-23
 
 **Small fixes from the open list.** The two-admin rules, holds, the R15,000 limit and who sees what do not change.

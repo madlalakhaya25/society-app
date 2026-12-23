@@ -58,9 +58,10 @@ const payRow = (p) => ({ no: p.no, bp: p.bp, amount: Number(p.amount || 0), paid
 /** The free money-in lines and confirmed payments, and tiematch's answer for them. */
 async function matchNow(sid, f) {
   const { payers, people: ppl } = await people(sid);
-  const lines = f.lines.filter((l) => cents(l.in) > 0 && !f.tied.has(l.key) && !f.viaDeposit.has(l.key));
+  // 2.58.0: never a parked line (payer not known yet: an admin decides), nor a payment waiting for a check already tied to its line.
+  const lines = f.lines.filter((l) => cents(l.in) > 0 && !f.tied.has(l.key) && !f.viaDeposit.has(l.key) && !l.park);
   const pays = f.payments.filter((p) => p.status === 'confirmed' && !f.lineNos.has(p.no)).map(payRow);
-  const waiting = f.payments.filter((p) => p.status === 'to-check').map(payRow);
+  const waiting = f.payments.filter((p) => p.status === 'to-check' && !f.lineNos.has(p.no)).map(payRow);
   return tieMatch({ lines, pays, waiting, payers, people: ppl });
 }
 
@@ -153,7 +154,7 @@ export const adminSaveBankLines = onCall(async (req) => {
 /* ---------------- the gap ---------------- */
 
 /** Everything bankGap needs for one statement (the same records as the nightly check, nightcheck.js statementGap). */
-async function gapFor(sid, id) {
+export async function gapFor(sid, id) {
   const [stats, recs] = await Promise.all([db().doc(`${S(sid)}/stats/statements`).get().then((d) => (d.data() || {}).list || []), all(sid, 'bankStatements', 'id')]);
   const list = stats.filter((s) => s && s.from && s.to && s.opening != null && s.closing != null).sort((a, b) => (a.to < b.to ? 1 : -1));
   const s = id ? list.find((x) => `${x.from}_${x.to}` === id) : list[0];
@@ -181,7 +182,7 @@ export function forScreen(g, robot, byKey = new Map(), noAuto = new Set()) {
   const { match, ...rest } = g;
   const bankOf = (r) => { const l = byKey.get(r.keys[0]); return l ? { in: Number(l.in || 0), fee: Number(l.fee || 0), bal: Number(l.bal || 0) } : null; };
   return { ...rest, head: headline(g), groups: g.groups.map((x) => ({ ...x, more: Math.max(0, x.rows.length - 300),
-    rows: x.rows.slice(0, 300).map((r) => ({ ...r, ...(robot ? { desc: '' } : {}), line: r.keys.length === 1 ? bankOf(r) : null })) })),
+    rows: x.rows.slice(0, 300).map((r) => ({ ...r, ...(robot ? { desc: '', ...(r.park ? { park: { note: '', who: '', asked: '', by: '' } } : {}) } : {}), line: r.keys.length === 1 ? bankOf(r) : null })) })),
     ties: [...match.certain.map((t) => ({ ...t, tier: t.keys.some((k) => noAuto.has(k)) ? 'likely' : 'certain' })), ...match.likely.map((t) => ({ ...t, tier: 'likely' }))] };
 }
 
@@ -222,7 +223,7 @@ export function cleanTies(list) {
  * tie is refused when a line is not saved, has no money in, is tied or noted already or is another payment's deposit; when a
  * payment is not confirmed or already has a bank line; or when the payments are worth more than the lines (linetotals.js).
  */
-async function checkTies(sid, ties) {
+export async function checkTies(sid, ties) {
   const f = await tieFacts(sid);
   const byKey = new Map(f.lines.map((l) => [l.key, l])), byNo = new Map(f.payments.map((p) => [p.no, p]));
   const ok = [], refused = [];
@@ -257,13 +258,21 @@ export const adminTieAsk = onCall(async (req) => {
     if (n) await log(sid, admin, 'Claude suggests bank line ties', `${ok.length} ${ok.length === 1 ? 'tie' : 'ties'} (${n} lines). A person ticks them in Bank vs app; a different full admin approves`);
     return { ok: true, suggested: ok.length, refused };
   }
+  return askTies(sid, admin, ok, refused, reason);
+});
+
+/**
+ * The ties checked by checkTies asked of a different full admin (fix kind tieLines): Tie the ticked ones, and since 2.58.0 bank lines
+ * grouped into one payment already confirmed (adminbankfix.js adminBankGroup). Never for Claude (askFix refuses it).
+ */
+export async function askTies(sid, admin, ok, refused, reason) {
   if (!ok.length) fail(refused.length ? `None can be tied: ${refused.slice(0, 3).map((x) => x.why).join('; ')}.` : 'Choose the ties.');
   const bank = ok.reduce((a, t) => a + t.bank, 0), nLines = ok.reduce((a, t) => a + t.keys.length, 0), nPays = ok.reduce((a, t) => a + t.payNos.length, 0);
   const r = await askFix(sid, admin, { kind: KIND, data: { ties: ok.map(({ keys, payNos }) => ({ keys, payNos })) }, key: tiesKey(ok),
     summary: `Tie ${nLines} bank ${nLines === 1 ? 'line' : 'lines'} (${rands(bank)}) to ${nPays} ${nPays === 1 ? 'payment' : 'payments'}: ${ok.slice(0, 12).map((t) => t.payNos.join('+')).join(', ')}${ok.length > 12 ? ` and ${ok.length - 12} more` : ''}. A tie is a note; no money moves`,
     reason, bps: ok.flatMap((t) => t.bps) });
   return { ...r, asked: ok.length, refused };
-});
+}
 
 /** Approved by a different full admin (fixes.js): every tie checked again; the ones still right are made in one transaction, once. */
 registerFix(KIND, {

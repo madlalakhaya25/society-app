@@ -199,7 +199,7 @@ test('the robot suggests undoing a confirmed copy: only robotUndo is kept; statu
   assert.ok(added.every((p) => /\/(log|robotCalls)\/|\/private\/robot$/.test(p)), added.join(', '));
   const line = logs().find((l) => l.action === 'Robot suggested undoing a copy');
   assert.deepStrictEqual([line.admin, line.via], ['Claude for Owner', robot.ROBOT_EMAIL]);
-  assert.match(line.details, /^P-0102 BP-0042 R75: copy of P-0101 \(bank line 2026-12-03 R75, balance after R1234.5\)\. Advice only/);
+  assert.match(line.details, /^P-0102 BP-0042 R75: copy of P-0101 \(bank line 2026-12-03 R75, balance after R1,234\.50\)\. Advice only/);
   // Sending it again while it is open replaces it.
   const again = await suggestUndo('P-0102', 'P-0101', { reason: 'Same line, corrected reason' });
   assert.strictEqual(again.body.result.again, true);

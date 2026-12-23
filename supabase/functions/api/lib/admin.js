@@ -38,6 +38,7 @@ export * from './adminholdchain.js';
 export * from './adminbankrepair.js';
 export * from './adminmoneyout.js';
 export * from './adminbankgap.js'; // 2.56.0, Bank vs app
+export * from './adminbankfix.js'; // 2.58.0, Bank vs app R2: fix buttons inside the groups
 export * from './adminfixmoney.js';
 export * from './adminclosedundo.js';
 export * from './adminhistory.js';

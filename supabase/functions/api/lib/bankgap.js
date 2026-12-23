@@ -9,11 +9,15 @@
 // or deposit with the payment's number, a money-out booking, a payout or other money it is, a credit a line proves) are one bundle;
 // a bundle adds bank − app to its group, so an exact tie adds nothing. The same function feeds the nightly check "The ledger matches
 // the last bank statement" (nightcheck.js), so the screen and the night check always agree. Pure: it only reads what it is given.
+// 2.58.0 (R2, fix buttons inside every group, web/admin/bankfix.js): a line split across members or several lines grouped into one
+// payment (statementLines, how split/group) whose payments wait for a check is "waiting"; a line parked with a note (bankLines.park,
+// payer not known yet) is explained as parked; a correction of other money out (ledger otherFix) is bundled with the money it
+// corrects and, for a corrected amount, with the bank line it was matched to. Still exact: every item is in one bundle, as before.
 import * as ledger from './ledger.js';
 import * as rules from './rules.js';
 import { cents, rands } from './banklines.js';
 import { tieMatch } from './tiematch.js';
-import { payoutsOf, payoutFor, otherFor, inLedger, refundsOf, bookedBy } from './moneyout.js';
+import { payoutsOf, payoutFor, otherFor, inLedger, refundsOf, bookedBy, othersAfterFixes, pinnedOther } from './moneyout.js';
 import { lineRest } from './bankexplain.js';
 import { isCash } from './banked.js';
 
@@ -32,20 +36,21 @@ export const GROUPS = Object.freeze([
   ['waiting', 'In the bank, waiting for your check', true, 'These payments are in the bank. Confirm them in To do, Payments to check.'],
   ['certain', 'In the app, bank line found (certain)', true, 'The app can tie these itself: the same amount, the BP number and the dates agree, and nothing else fits.'],
   ['likely', 'In the app, bank line likely', true, 'Tick the ones that are right and tap Tie all. A different full admin approves them in one tap.'],
-  ['unrecorded', 'In the bank, member known, not recorded', true, 'Money a member paid that is not in the app. Record it for the member; a different admin confirms it.'],
-  ['unknown', 'In the bank, payer not known', true, 'Find who paid (the reference, the payer list, the slips). Then record it for that member.'],
+  ['unrecorded', 'In the bank, member known, not recorded', true, 'Money a member paid that is not in the app. Record it for the member, split one line across members, or make one payment of up to 4 lines. A different admin confirms it.'],
+  ['unknown', 'In the bank, payer not known', true, 'Find who paid (the reference, the payer list, the slips). Then record it, or split it across members. Not known yet? Park it with a note.'],
   ['notSeen', 'In the app, not seen in the bank', true, 'Confirmed money with no bank line in this statement. Look at the slip, or ask the member for it.'],
-  ['undone', 'Undone, but its money is in the bank', true, 'The payment was undone, but the bank shows its money. A super admin restores it; a different full admin approves.'],
+  ['undone', 'Undone, but its money is in the bank', true, 'The payment was undone, but the bank shows its money. A super admin taps Restore; a different full admin approves.'],
   ['outBank', 'Money out in the bank, not in the app', true, 'Costs and bank charges not in the ledger yet. Book them in Fix the money, Money out.'],
-  ['outApp', 'Money out in the app, not in the bank', true, 'Money out recorded twice or with the wrong amount, or sent after this statement. Check it in the Money ledger.'],
+  ['outApp', 'Money out in the app, not in the bank', true, 'Recorded twice: Reject it. The wrong amount: Correct it to the bank line. A different full admin approves; the first entry stays.'],
   ['differs', 'Tied, but the amounts differ', true, 'A bank line is tied to payments of another amount. Check the payment, or put the line back.'],
-  ['dateFar', 'Paid date far from the bank date', true, 'More than 3 days apart. Check the paid date on the slip; a wrong date is fixed with a second admin.'],
+  ['dateFar', 'Paid date far from the bank date', true, 'More than 3 days apart. Check the paid date on the slip. If it is wrong, a super admin sets it to the bank date here.'],
   ['notSaved', 'Bank lines not saved for this statement', true, 'Upload the statement again in Bank vs app, so every line is kept.'],
   ['app', 'Tied by the app', false, 'Same amount, BP number and dates, and nothing else fits. If one is wrong, tap Put back.'],
   ['timing', 'Bank date in another statement', false, 'Timing only: the paid date and the bank date are 3 days or less apart, in different statements.'],
   ['spare', 'A few rand more on a deposit', false, 'Up to R5 more than the payment on a line (usually the cash deposit fee the member added). Kept by the fund.'],
   ['fees', 'Bank charges on deposits', false, "The bank's fee on a cash deposit, taken from the money the member paid."],
   ['noted', 'Dealt with by an admin (note kept)', false, 'An admin saved a note on these lines.'],
+  ['parked', 'Parked: payer not known yet', false, 'An admin parked these with a note: who it might be and who was asked. No member is chosen and no money moves. Unpark one when you know who paid.'],
 ]);
 const GROUP = new Map(GROUPS.map((g) => [g[0], g]));
 export const FIX_GROUPS = GROUPS.filter((g) => g[2]).map((g) => g[0]);
@@ -77,6 +82,7 @@ export function bankGap({ statement, lines = [], entries = [], payments = [], re
   const U = sets(), items = new Map();
   const put = (id, it) => { items.set(id, it); U.add(id); };
   const lineBy = new Map(lines.map((l) => [l.key, l]));
+  const tiedNos = new Set(); // 2.58.0: payments a bank line is tied to (in any statement): never matched to another line
   // Bank items: each line, and its fee apart (a fee can be booked on its own, with a month's bank charges).
   const outBy = new Map((outLines || []).filter((l) => l && l.key).map((l) => [l.key, l]));
   for (const l of lines) {
@@ -105,13 +111,17 @@ export function bankGap({ statement, lines = [], entries = [], payments = [], re
   // Facts kept on each bundle: who tied it, how far the other side is when it is outside the statement, an admin's note.
   const flags = new Map();
   const flag = (id, f) => { const r = U.find(id); flags.set(id, { ...(flags.get(id) || {}), ...f }); return r; };
-  const far = (id, days, payout = false) => { const f = flags.get(id) || {}; flags.set(id, { ...f, outside: Math.max(f.outside || 0, days), payout: f.payout || payout }); };
+  const far = (id, days, payout = false, day = '') => { const f = flags.get(id) || {}; flags.set(id, { ...f, outside: Math.max(f.outside || 0, days), payout: f.payout || payout, ...(day ? { farDay: day } : {}) }); };
+  // 2.58.0: a bank line recorded as payments that wait for a check (a split, a group of lines, or one line recorded): "waiting".
+  const waitOn = (id, no) => { const f = flags.get(id) || {}; flags.set(id, { ...f, wait: [...new Set([...(f.wait || []), no])] }); };
   const payStatus = new Map(payments.map((p) => [p.no, p.status]));
   const tieTo = (key, nos, how, day = '') => {
     const line = lineBy.get(key);
     for (const no of nos) {
       const es = (byRef.get(no) || []);
+      tiedNos.add(no);
       if (line) {
+        if (payStatus.get(no) === 'to-check') waitOn(key, no);
         if (how) flag(key, { how });
         for (const e of es) {
           if (items.has(e.id)) U.join(key, e.id);
@@ -120,7 +130,7 @@ export function bankGap({ statement, lines = [], entries = [], payments = [], re
         if (payStatus.get(no) === 'undone') flag(key, { undone: no });
       } else {
         // The line is in another statement: the payment's money is there, so only timing here.
-        for (const e of es) if (items.has(e.id)) far(e.id, day ? apart(e.day, day) : TIMING_DAYS + 1);
+        for (const e of es) if (items.has(e.id)) far(e.id, day ? apart(e.day, day) : TIMING_DAYS + 1, false, day);
       }
     }
   };
@@ -149,7 +159,10 @@ export function bankGap({ statement, lines = [], entries = [], payments = [], re
     }
   }
   // Money out: booked from the statement, a payout (its part and fee), other money or a refund already in the ledger.
-  const payouts = payoutsOf(requests || []), refunds = refundsOf(entries || []), outsOthers = (others || []).concat(refunds);
+  // 2.58.0: a correction of other money out is part of the money it corrects (the same bundle), and other money is matched to bank
+  // lines as it is after its corrections: the amount now, and a corrected one only to the bank line it was matched to (pinned).
+  for (const e of all) if (e.kind === 'otherFix' && items.has(e.id) && items.has(e.fixes)) U.join(e.id, e.fixes);
+  const payouts = payoutsOf(requests || []), refunds = refundsOf(entries || []), outsOthers = othersAfterFixes(others || [], ledger.otherFixes(entries || [])).concat(refunds);
   const known = inLedger([...outBy.values(), ...lines.filter((l) => cents(l.out) > 0 && !outBy.has(l.key))], { others: outsOthers, payouts });
   const joinAll = (key, es, line, payout = false) => { for (const e of es) { if (items.has(e.id)) U.join(key, e.id); else far(key, apart(e.day, line.d), payout); } };
   for (const l of lines) {
@@ -160,7 +173,7 @@ export function bankGap({ statement, lines = [], entries = [], payments = [], re
     if (bo) { joinAll(l.key, byBooking.get(bo) || [], l); continue; }
     const p = payoutFor(l, payouts);
     if (p) { joinAll(l.key, (parts.get(`${p.no}|${p.n || 0}`) || []), l, true); continue; }
-    const other = otherFor(l.d, l.out, outsOthers) || (known.byKey.get(l.key) ? { no: known.byKey.get(l.key).no } : null);
+    const other = pinnedOther(l.key, outsOthers) || otherFor(l.d, l.out, outsOthers) || (known.byKey.get(l.key) ? { no: known.byKey.get(l.key).no } : null);
     if (other) joinAll(l.key, all.filter((e) => e.id === `oth-${other.no}` || e.id === other.no), l);
   }
 
@@ -170,19 +183,19 @@ export function bankGap({ statement, lines = [], entries = [], payments = [], re
     const r = U.find(id), b = bundles.get(r) || { bank: [], app: [], f: {} };
     (it.side === 'bank' ? b.bank : b.app).push({ id, ...it });
     const f = flags.get(id);
-    if (f) b.f = { ...b.f, ...f, outside: Math.max(b.f.outside || 0, f.outside || 0), payout: b.f.payout || f.payout };
+    if (f) b.f = { ...b.f, ...f, outside: Math.max(b.f.outside || 0, f.outside || 0), payout: b.f.payout || f.payout, ...(b.f.wait || f.wait ? { wait: [...new Set([...(b.f.wait || []), ...(f.wait || [])])] } : {}) };
     bundles.set(r, b);
   }
   // Matching for what is not tied: money-in lines alone, confirmed payments alone (tiematch.js).
   const loneLines = [], lonePays = [], payOf = new Map(payments.map((p) => [p.no, p]));
   for (const b of bundles.values()) {
-    if (b.bank.length && !b.app.length && !b.f.note) { const m = b.bank.find((x) => !x.fee && cents(x.line.in) > 0); if (m) loneLines.push(m.line); }
+    if (b.bank.length && !b.app.length && !b.f.note && !b.f.wait) { const m = b.bank.find((x) => !x.fee && cents(x.line.in) > 0); if (m && !m.line.park) loneLines.push(m.line); }
     if (!b.bank.length && b.app.length && !b.f.note) {
       const nos = [...new Set(b.app.filter((x) => x.e.kind === 'payment').map((x) => x.e.ref))];
       if (nos.length === 1 && b.app.reduce((t, x) => t + x.amt, 0) > 0) { const p = payOf.get(nos[0]); if (p && p.status === 'confirmed') lonePays.push(payRow(p)); }
     }
   }
-  const waiting = payments.filter((p) => p && p.status === 'to-check').map(payRow);
+  const waiting = payments.filter((p) => p && p.status === 'to-check' && !tiedNos.has(p.no)).map(payRow);
   const match = tieMatch({ lines: loneLines, pays: lonePays, waiting, payers, people });
   const inTie = new Map();
   for (const t of match.certain) { const tier = t.keys.some((k) => noAuto.has(k)) ? 'likely' : 'certain'; [...t.keys, ...t.payNos].forEach((x) => inTie.set(x, tier)); }
@@ -200,7 +213,9 @@ export function bankGap({ statement, lines = [], entries = [], payments = [], re
     const p = nos.length ? payOf.get(nos[0]) : null;
     return { keys: [...new Set(b.bank.map((x) => x.line.key))], d: l ? l.d : (b.app[0] || {}).e?.day || '', desc: l ? l.desc : '', bank, app,
       amount: l ? cents(l.in) || -cents(l.out) || bank : app, refs: [...new Set(b.app.map((x) => x.e.ref).filter(Boolean))], ids: b.app.map((x) => x.id),
-      bp: (p && p.bp) || (b.app.find((x) => x.e.bp) || {}).e?.bp || (l ? knownBp(l) : ''), paidOn: p ? p.paidOn || '' : '', how: b.f.how || '', why };
+      bp: (p && p.bp) || (b.app.find((x) => x.e.bp) || {}).e?.bp || (l ? knownBp(l) : ''), paidOn: p ? p.paidOn || '' : '', how: b.f.how || '', why,
+      // 2.58.0, for the buttons in the groups: the bank's date (a paid date set to it), the payment undone, a fee line.
+      bankDay: l ? l.d : b.f.farDay || '', ...(b.f.undone ? { undone: b.f.undone } : {}), ...(b.bank.length && b.bank.every((x) => x.fee) ? { fee: true } : {}) };
   };
   for (const b of bundles.values()) {
     const bank = b.bank.reduce((t, x) => t + x.amt, 0), app = b.app.reduce((t, x) => t + x.amt, 0), net = bank - app;
@@ -209,6 +224,7 @@ export function bankGap({ statement, lines = [], entries = [], payments = [], re
     if (b.bank.length && b.app.length) {
       tiedLines += lineCount; tiedAmount += Math.abs(bank);
       if (net === 0) { if (b.f.how === 'app') add('app', b, 0, rowOf(b, 'Tied by the app')); continue; }
+      if (b.f.wait && net > 0) { add('waiting', b, net, { ...rowOf(b, 'Recorded from this bank line; the rest waits for a different admin to confirm it'), refs: b.f.wait }); continue; }
       if (b.f.undone && net > 0) { add('undone', b, net, rowOf(b, `${b.f.undone} was undone, but this bank line is its money`)); continue; }
       if (b.f.outside) { add(b.f.outside <= TIMING_DAYS || b.f.payout ? 'timing' : 'dateFar', b, net, rowOf(b, `The other side is in another statement, ${b.f.outside} ${b.f.outside === 1 ? 'day' : 'days'} away`)); continue; }
       if (net > 0 && net <= SPARE_CENTS * lineCount) { add('spare', b, net, rowOf(b, `${rands(net)} more in the bank than the payments`)); continue; }
@@ -219,9 +235,11 @@ export function bankGap({ statement, lines = [], entries = [], payments = [], re
     if (net === 0 && !b.bank.length) continue; // a payment undone in the same statement, an R0 entry: nothing
     if (b.bank.length) {
       if (b.f.note) { add('noted', b, net, rowOf(b, 'An admin saved a note')); continue; }
+      if (b.f.wait) { add('waiting', b, net, { ...rowOf(b, `Recorded from this bank line as ${b.f.wait.join(' and ')}: waiting for a different admin to confirm`), refs: b.f.wait, bp: b.f.wait.length === 1 ? (payOf.get(b.f.wait[0]) || {}).bp || '' : '' }); continue; }
       if (b.f.outside) { add(b.f.outside <= TIMING_DAYS || b.f.payout ? 'timing' : 'dateFar', b, net, rowOf(b, `Tied to money in another statement, ${b.f.outside} ${b.f.outside === 1 ? 'day' : 'days'} away`)); continue; }
       const main = b.bank.find((x) => !x.fee) || b.bank[0];
       if (main.fee || cents(main.line.out) > 0) { add('outBank', b, net, rowOf(b, main.fee ? 'A bank fee not booked yet' : 'Money out not in the ledger yet')); continue; }
+      if (main.line.park) { const k = main.line.park; add('parked', b, net, { ...rowOf(b, 'Parked: payer not known yet'), park: { note: k.note || '', who: k.who || '', asked: k.asked || '', by: k.by || '' } }); continue; }
       const key = main.line.key, tier = inTie.get(key);
       if (tier) { add(tier, b, net, rowOf(b, tieWhy(match, key))); continue; }
       const w = waitOf.get(key);

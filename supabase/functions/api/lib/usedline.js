@@ -28,8 +28,9 @@ import * as rules from './rules.js';
 import { creditUsed } from './nightcheck.js';
 import { useBackOf } from './advance.js';
 
+import { rand } from './fmt.js'; // amounts as on every page ("R1,500", "R75.50")
 const c2 = (n) => Math.round(Number(n || 0) * 100) / 100;
-const R = (n) => `R${c2(n)}`;
+const R = (n) => rand(c2(n)); // 2.58.0: as on every page
 /** The name the repair puts on each line it adds (line.repair), so the line can always be told from one the app wrote at the time. */
 export const REPAIR = 'credit-used-line-2.38.0';
 /** What the second admin approves (fixes.js kind) and what Repair tools calls it. */

@@ -3,6 +3,7 @@
 // refuses or changes anything by itself. Unit tests: tests/unit/checks.test.mjs.
 import { similarName, toMs, listedOn } from './rules.js';
 import { personKey } from './names.js';
+import { rand } from './fmt.js'; // amounts as on every page ("R1,500", "R75.50")
 
 const DAY = 864e5;
 const saDay = (ms) => new Date(ms + 2 * 3600e3).toISOString().slice(0, 10); // South African date
@@ -231,7 +232,7 @@ export function continuity(saved, cur) {
     const end = new Date(Date.parse(cur.from + 'T12:00:00Z') - DAY).toISOString().slice(0, 10);
     out.push(`No statement saved for ${next}${next === end ? '' : ` to ${end}`}`);
   } else if (prev.closing != null && cur.opening != null && Math.abs(Number(prev.closing) - Number(cur.opening)) > 0.009) {
-    out.push(`Opening balance R${Number(cur.opening).toFixed(2)} does not match the closing balance R${Number(prev.closing).toFixed(2)} of the statement to ${prev.to}`);
+    out.push(`Opening balance ${rand(cur.opening)} does not match the closing balance ${rand(prev.closing)} of the statement to ${prev.to}`);
   }
   return out;
 }

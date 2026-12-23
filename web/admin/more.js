@@ -62,9 +62,10 @@ export async function ledgerView(shown = LEDGER_PAGE, mode) {
   if (!r) return view(`<section>${backMoney()}<h1>Money ledger</h1><p class="msg err">${esc(/no total is wrong/.test(err) ? err : 'Could not load. Please try again.')}</p><button class="btn" type="button" data-go="ledger">Try again</button></section>`);
   const t = r.totals, c = r.check;
   // 2.31.0: a correction entry (R0) puts a mistake right without changing the entry; the corrected entry shows the day it had before.
-  const sign = (e) => (e.kind === 'correction' ? R(0) : (e.dir === 'in' ? '+' : '−') + R(e.amount));
-  const what = (e) => (e.kind === 'correction' ? `Correction · ${e.ref}` : e.kind === 'payment' ? `Payment ${e.ref} · ${e.bp}` : e.kind === 'credit' ? `Added as credit · ${e.bp}` : e.kind === 'payout' ? `Paid to the family · ${e.ref}${e.part ? (e.final ? ' · final part' : ` · part ${e.part}`) : ''}` : `${e.dir === 'in' ? 'Other money in' : 'Money out'} · ${e.ref}`);
-  const row = (e) => `<div class="urow"><span><b>${esc(what(e))}</b><br><span class="muted">${esc(fmtDate(e.day))}${e.dayWas ? ` (corrected, was ${esc(fmtDate(e.dayWas))})` : ''}${e.note ? ' · ' + esc(e.note) : ''}${e.by ? ' · ' + esc(e.recordedBy ? `${e.recordedBy}, confirmed by ${e.by}` : e.by) : ''}</span></span><b class="amt${e.dir === 'in' && e.kind !== 'correction' ? ' ok' : ''}">${esc(sign(e))}</b></div>`;
+  // 2.58.0: a correction of money out (Bank vs app, otherFix) is money out for the difference: less went out shows as +.
+  const sign = (e) => (e.kind === 'correction' ? R(0) : e.kind === 'otherFix' ? (Number(e.amount) < 0 ? '+' : '−') + R(Math.abs(Number(e.amount))) : (e.dir === 'in' ? '+' : '−') + R(e.amount));
+  const what = (e) => (e.kind === 'correction' ? `Correction · ${e.ref}` : e.kind === 'otherFix' ? `Money out corrected · ${e.ref}` : e.kind === 'payment' ? `Payment ${e.ref} · ${e.bp}` : e.kind === 'credit' ? `Added as credit · ${e.bp}` : e.kind === 'payout' ? `Paid to the family · ${e.ref}${e.part ? (e.final ? ' · final part' : ` · part ${e.part}`) : ''}` : `${e.dir === 'in' ? 'Other money in' : 'Money out'} · ${e.ref}`);
+  const row = (e) => `<div class="urow"><span><b>${esc(what(e))}</b><br><span class="muted">${esc(fmtDate(e.day))}${e.dayWas ? ` (corrected, was ${esc(fmtDate(e.dayWas))})` : ''}${e.note ? ' · ' + esc(e.note) : ''}${e.by ? ' · ' + esc(e.recordedBy ? `${e.recordedBy}, confirmed by ${e.by}` : e.by) : ''}</span></span><b class="amt${(e.dir === 'in' && e.kind !== 'correction') || (e.kind === 'otherFix' && Number(e.amount) < 0) ? ' ok' : ''}">${esc(sign(e))}</b></div>`;
   const wait = (o) => `<div class="urow"><span><b>${o.dir === 'in' ? 'Money in' : 'Money out'} · ${esc(R(o.amount))}</b> · ${esc(o.no)}<br><span class="muted">${esc(fmtDate(o.day))} · ${esc(o.reason)} · ref ${esc(o.bankRef)} · recorded by ${esc(o.recordedBy)}</span></span>
     ${o.mine ? '<span class="chip warn">Another admin confirms</span>' : `<span class="row"><button class="mini" type="button" data-oc="${esc(o.no)}">Confirm</button><button class="mini alt" type="button" data-or="${esc(o.no)}">Reject</button></span>`}</div>`;
   const checkHtml = c.ok
@@ -251,7 +252,7 @@ export function noticeView() {
 }
 /** How-to videos for admins (made from made-up data: tests/demos/record.cjs). The member videos are on the member site. */
 const HOW = [['a-payment', 'Check a payment', 47], ['a-line', 'One contribution at a time', 49], ['a-holds', 'Members on hold: talk to them', 83], ['a-extra', 'Give a member extra time', 64],
-  ['a-cash', 'Record a payment', 60], ['a-slip', 'Record a proof from WhatsApp', 69], ['a-slip-save', 'Record a proof on Samsung or Huawei', 76], ['a-bank', 'Check the bank statement', 61], ['a-bankgap', 'Bank vs app: fix the gap', 94],
+  ['a-cash', 'Record a payment', 60], ['a-slip', 'Record a proof from WhatsApp', 69], ['a-slip-save', 'Record a proof on Samsung or Huawei', 76], ['a-bank', 'Check the bank statement', 61], ['a-bankgap', 'Bank vs app: fix the gap', 142],
   ['a-fix', 'Fix the money: bank lines', 81], ['a-doubles', 'Undo a payment recorded twice', 74], ['a-restore', 'Restore a payment undone by mistake', 74], ['a-find', 'Find a member, or add one', 71],
   ['a-family', 'Approve a family change', 37], ['a-code', 'Send a member a sign-in link', 32], ['a-payout', 'Pay a family', 90], ['a-boost', 'Help to finish a family', 79]];
 export function howView() {

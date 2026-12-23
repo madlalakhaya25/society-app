@@ -6,6 +6,7 @@
 // pictures and sends back what it read.
 import { fail } from './core.js';
 import * as rules from './rules.js';
+import { rand } from './fmt.js'; // amounts as on every page ("R1,500", "R75.50")
 
 /** How sure the robot is of what it read. */
 export const CONFIDENCE = ['high', 'medium', 'low'];
@@ -170,7 +171,7 @@ export function copyBlock(p, o, s, kept = false) {
   if (o.status !== 'confirmed') return `${s.copyOf}, the payment it copies, is ${String(o.status || 'not decided').replace(/-/g, ' ')}, not confirmed. Undo a copy only while the payment it copies is confirmed.`;
   if (o.bp !== p.bp) return `${no} (${p.bp}) and ${s.copyOf} (${o.bp}) are for different members: not a copy.`;
   const line = s.line || {};
-  if (!(Math.abs(Number(line.amount) - Number(p.amount)) <= rules.ROUND)) return `The bank line is R${Number(line.amount)} but ${no} is R${Number(p.amount)}: a copy is the same money.`;
+  if (!(Math.abs(Number(line.amount) - Number(p.amount)) <= rules.ROUND)) return `The bank line is ${rand(Number(line.amount))} but ${no} is ${rand(Number(p.amount))}: a copy is the same money.`;
   return '';
 }
 

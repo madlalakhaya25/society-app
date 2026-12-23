@@ -12,6 +12,7 @@ import { earlyLeft } from './earlyrules.js';
 import { ROBOT_LINE_REASONS, robotLineReason } from './robotlines.js';
 
 // 2.30.0: every money read here goes page by page (ledger.allData) and fails loudly if it cannot read every row: a total is
+import { rand } from './fmt.js'; // amounts as on every page ("R1,500", "R75.50")
 // never worked out from part of the rows. Credit history is read whole (credits.js), not only the 20 lines kept on each member.
 const all = (sid, c, key, q = (x) => x) => ledger.allData(q(db().collection(`societies/${sid}/${c}`)), key, c);
 
@@ -152,7 +153,7 @@ export const adminSettleLines = onCall(async (req) => {
   }
   skipped = clean.length - saved;
   const notes = clean.filter((l) => l.note);
-  await log(sid, admin, 'Money check: lines dealt with', `${saved} line(s)${skipped ? `, ${skipped} already saved` : ''}${notes.length === 1 ? `: R${notes[0].amount} ${notes[0].desc}: ${notes[0].note}` : ''}`);
+  await log(sid, admin, 'Money check: lines dealt with', `${saved} line(s)${skipped ? `, ${skipped} already saved` : ''}${notes.length === 1 ? `: ${rand(notes[0].amount)} ${notes[0].desc}: ${notes[0].note}` : ''}`);
   return { ok: true, saved, ...(skipped ? { skipped } : {}), ...(over.length ? { over } : {}) };
 });
 
@@ -203,7 +204,7 @@ export const adminOtherAdd = onCall(async (req) => {
   const no = await nextNo(sid, 'nextOther', 'M-');
   await db().doc(`societies/${sid}/others/${no}`).create({ no, dir, amount: amt, day: on, reason: why, bankRef: ref, status: 'to-check',
     recordedBy: admin.name, recordedByEmail: admin.email, at: new Date() });
-  await log(sid, admin, dir === 'out' ? 'Recorded money out' : 'Recorded money in', `${no} R${amt} ${why} (${ref}), waiting for a second admin`);
+  await log(sid, admin, dir === 'out' ? 'Recorded money out' : 'Recorded money in', `${no} ${rand(amt)} ${why} (${ref}), waiting for a second admin`);
   return { no };
 });
 
@@ -223,7 +224,7 @@ export const adminOtherDecide = onCall(async (req) => {
     if (rules.sameAdmin(admin.email, cur.recordedByEmail)) fail('You recorded this yourself. A different admin must confirm it.');
     tx.update(ref, { status: decision, decidedBy: admin.name, decidedByEmail: admin.email, decidedAt: new Date(), note: why });
     if (decision === 'confirmed') tx.create(ledger.ledgerRef(sid, ledger.otherEntryId(no)), ledger.otherEntry(cur, { by: admin.name, byEmail: admin.email, at: new Date() }));
-    log(sid, admin, decision === 'confirmed' ? 'Confirmed money ' + cur.dir : 'Did not accept money ' + cur.dir, `${no} R${cur.amount} ${cur.reason}${why ? ': ' + why : ''}`, tx);
+    log(sid, admin, decision === 'confirmed' ? 'Confirmed money ' + cur.dir : 'Did not accept money ' + cur.dir, `${no} ${rand(cur.amount)} ${cur.reason}${why ? ': ' + why : ''}`, tx);
     return cur;
   });
   return { ok: true, no: o.no };
@@ -251,7 +252,7 @@ export const adminLedgerCredits = onCall(async (req) => {
       add.slice(i, i + 100).forEach((c) => b.create(ledger.ledgerRef(sid, c.id), ledger.creditEntry(c, { by: admin.name, byEmail: admin.email, at })));
       await b.commit();
     }
-    await log(sid, admin, 'Added credit money to the ledger', `${add.length} entries, R${add.reduce((t, c) => t + c.amount, 0)}${leave.size ? `; left out: ${[...leave].join(', ')}` : ''}`);
+    await log(sid, admin, 'Added credit money to the ledger', `${add.length} entries, ${rand(add.reduce((t, c) => t + c.amount, 0))}${leave.size ? `; left out: ${[...leave].join(', ')}` : ''}`);
   }
   return { dry: !!dry, found: found.map(({ at, ...c }) => c), added: dry ? 0 : add.length, total: ledger.cents(add.reduce((t, c) => t + c.amount, 0)) };
 });
@@ -292,7 +293,7 @@ export const adminLedgerBackfill = onCall(async (req) => {
       add.slice(i, i + 100).forEach((e) => b.create(ledger.ledgerRef(sid, e.id), e));
       await b.commit();
     }
-    await log(sid, admin, 'Added earlier money to the ledger', `${add.length} entries: in R${totals.in}, out R${totals.out}${skipped.length ? `; paid requests without an amount: ${skipped.join(', ')}` : ''}`);
+    await log(sid, admin, 'Added earlier money to the ledger', `${add.length} entries: in ${rand(totals.in)}, out ${rand(totals.out)}${skipped.length ? `; paid requests without an amount: ${skipped.join(', ')}` : ''}`);
   }
   return { dry: !!dry, added: add.length, payments: add.filter((e) => e.kind === 'payment').length, payouts: add.filter((e) => e.kind === 'payout').length, totals, skipped };
 });

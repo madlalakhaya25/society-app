@@ -230,15 +230,21 @@ const actions = {
     let bal = 3581882;
     const rows = [['2026-12-02', 75, 0, 0, 'PAYMENT RECEIVED BP0101 MADEUP'], ['2026-12-03', 80, 0, 5, 'CASH DEPOSIT BP0103 TOWN'], ['2026-12-04', 75, 0, 0, 'PAYMENT RECEIVED BP0101 MADEUP'],
       ['2026-12-05', 75, 0, 0, 'PAYMENT RECEIVED S MADEUPNAME'], ['2026-12-06', 150, 0, 0, 'PAYMENT RECEIVED BP0105 MADEUP'], ['2026-12-07', 75, 0, 0, 'IMMEDIATE PAYMENT SOMEONE'],
-      ['2026-12-08', 0, 400, 0, 'TRANSFER PRINTING'], ['2026-12-09', 75, 0, 0, 'PAYMENT RECEIVED BP0104'], ['2026-12-10', 150, 0, 0, 'PAYMENT RECEIVED BP0106 BP0107']];
+      ['2026-12-08', 0, 400, 0, 'TRANSFER PRINTING'], ['2026-12-09', 75, 0, 0, 'PAYMENT RECEIVED BP0104'], ['2026-12-10', 150, 0, 0, 'PAYMENT RECEIVED BP0106 BP0107'],
+      // 2.58.0 (R2): a line parked with a note, and a line whose payment was undone.
+      ['2026-12-11', 50, 0, 0, 'PAYMENT RECEIVED INVENTED COUSIN'], ['2026-12-13', 65, 0, 0, 'PAYMENT RECEIVED BP0109']];
     const lines = rows.map(([d, i, o, f, desc]) => { bal += Math.round(i * 100) - Math.round(o * 100) - Math.round(f * 100); const l = { d, in: i, out: o, fee: f, bal: bal / 100, desc }; return { ...l, key: lineKey(l) }; });
+    lines[9].park = { note: 'Same surname as a member; not sure which one', who: 'A cousin of BP-0102?', asked: 'Admins group', by: 'Admin Two', at: new Date('2026-12-14T08:00:00Z') };
     const pay = (no, bp, amount, paidOn, status = 'confirmed') => ({ no, bp, amount, paidOn, status, method: 'EFT / app' });
     const ps = [pay('P-0501', 'BP-0101', 75, '2026-12-02'), pay('P-0502', 'BP-0103', 75, '2026-12-03'), pay('P-0503', 'BP-0101', 75, '2026-12-04', 'to-check'),
       pay('P-0504', 'BP-0102', 75, '2026-12-06'), pay('P-0505', 'BP-0104', 75, '2026-12-09'), pay('P-0506', 'BP-0108', 150, '2026-12-12'),
-      pay('P-0507', 'BP-0106', 75, '2026-12-10'), pay('P-0508', 'BP-0107', 75, '2026-12-10')];
+      pay('P-0507', 'BP-0106', 75, '2026-12-10'), pay('P-0508', 'BP-0107', 75, '2026-12-10'), pay('P-0509', 'BP-0109', 65, '2026-12-13', 'undone')];
     const ent = (p) => ({ id: `pay-${p.no}`, dir: 'in', kind: 'payment', amount: p.amount, day: p.paidOn, ref: p.no, bp: p.bp });
     const g = bankGap({ statement: { id: '2026-12-01_2026-12-20', from: '2026-12-01', to: '2026-12-20', opening: 35818.82, closing: bal / 100 }, lines,
-      entries: ps.filter((p) => p.status === 'confirmed').map(ent), payments: ps, ties: [{ key: lines[0].key, payNos: ['P-0501'], how: 'app' }, { key: lines[1].key, payNos: ['P-0502'], how: 'admin' }],
+      entries: ps.filter((p) => p.status !== 'to-check').map(ent).concat([{ id: 'pay-P-0509-undo', dir: 'in', kind: 'payment', amount: -65, day: '2026-12-14', ref: 'P-0509' },
+        { id: 'oth-M-0009', dir: 'out', kind: 'other', amount: 200, day: '2026-12-12', ref: 'M-0009' }]),
+      others: [{ no: 'M-0009', dir: 'out', amount: 200, day: '2026-12-12', status: 'confirmed' }],
+      payments: ps, ties: [{ key: lines[0].key, payNos: ['P-0501'], how: 'app' }, { key: lines[1].key, payNos: ['P-0502'], how: 'admin' }, { key: lines[10].key, payNos: ['P-0509'], how: 'admin' }],
       people: [{ bp: 'BP-0102', n: 'Sipho', s: 'Madeupname' }] });
     return { statements: [{ id: '2026-12-01_2026-12-20', from: '2026-12-01', to: '2026-12-20', lines: lines.length }, { id: '2026-11-01_2026-11-30', from: '2026-11-01', to: '2026-11-30', lines: 0 }],
       gap: forScreen(g, false, new Map(lines.map((l) => [l.key, l]))), suggest: [] };
