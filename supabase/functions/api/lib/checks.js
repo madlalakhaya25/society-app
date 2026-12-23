@@ -49,6 +49,19 @@ export function nearCopies(no, phash, fileHash, others, most = 6) {
 export const accountDigits = (s) => { const d = String(s || '').replace(/\D/g, ''); return d.length >= 6 ? d : ''; };
 
 /**
+ * 2.55.6: an account number is never written in the activity log in full: "the account ending 4321" (all admins read the log, and it
+ * cannot be edited).
+ */
+export const accountEnd = (s) => { const d = accountDigits(s); return d ? `the account ending ${d.slice(-4)}` : 'the account on file'; };
+/**
+ * Text with every long number (7 digits or more, also typed in groups) cut to its last 4 digits, for old log lines and for what an
+ * admin typed in another box. Dates and request, payment and BP numbers are left as they are.
+ */
+const DATE = /^(?:19|20)\d\d-[01]\d-[0-3]\d$/;
+export const maskAccounts = (s) => String(s || '').replace(/(?:19|20)\d\d-[01]\d-[0-3]\d(?!\d)|(?<!\d)\d{7,}|(?<!\d|(?:^|[^A-Za-z])(?:BP|[A-Z])-)\d(?:[ -]?\d){6,}/g,
+  (x) => (DATE.test(x) ? x : `••••${x.replace(/\D/g, '').slice(-4)}`));
+
+/**
  * Red flags on a payout, shown to every approver:
  *   payee is not the claimant, the member or the next of kin; payee is an admin; the account was used on another request.
  * request: { no, claimant, member }   member: { name, surname, family }   admins: [{ name }]   reused: [{ no }]

@@ -38,7 +38,9 @@ test('"Send sign-in link": only the BP number and a one-time key, and never a se
   // The older name of the action (op 'code', from an admin page not yet updated) does the same.
   const old = await A.call('adminMember', { sid: SID, bp: 'BP-0001', op: 'code' });
   assert.ok(old.wa && !('code' in old));
-  assert.match(await errOf(pub.call('memberLinkSignIn', { sid: SID, bp: 'BP-0001', k: tokenFrom(r.wa), last4: '4567', newCode: '583920' })), NO, 'a newer link replaces the older one');
+  // 2.55.6: tapping the older link, however often, never uses up the newer one.
+  for (let i = 0; i < 5; i++) assert.match(await errOf(pub.call('memberLinkSignIn', { sid: SID, bp: 'BP-0001', k: tokenFrom(r.wa), last4: '4567', newCode: '583920' })), NO, 'a newer link replaces the older one');
+  assert.match(await errOf(pub.call('memberLinkSignIn', { sid: SID, bp: 'BP-0001', k: tokenFrom(old.wa), last4: '4567' })), /choose your own secret code/, 'the newer one still works');
 });
 
 test('the link works once with the last 4 digits (own or next of kin number) and a code the member chooses; every failure looks the same', async () => {
@@ -48,6 +50,9 @@ test('the link works once with the last 4 digits (own or next of kin number) and
   assert.match(await errOf(pub.call('memberLinkSignIn', { sid: SID, bp: 'BP-0099', k, last4: '4567', newCode: '583920' })), NO);      // no such member
   assert.match(await errOf(pub.call('memberLinkSignIn', { sid: SID, bp: 'BP-0001', k, last4: '6543' })), /choose your own secret code/, 'right, but no code chosen: the link is kept');
   assert.match(await errOf(pub.call('memberLinkSignIn', { sid: SID, bp: 'BP-0001', k, last4: '6543', newCode: '123456' })), /easy to guess|6 digits/i, 'a weak code is refused before the link is used');
+  // 2.55.6: a code that ends like the cellphone number is named only to someone with the right link and digits.
+  assert.match(await errOf(pub.call('memberLinkSignIn', { sid: SID, bp: 'BP-0001', k: 'wrongkeywrongkeywrong', last4: '0000', newCode: '584567' })), NO);
+  assert.match(await errOf(pub.call('memberLinkSignIn', { sid: SID, bp: 'BP-0001', k, last4: '6543', newCode: '584567' })), /end of your cellphone number/);
   const r = await pub.call('memberLinkSignIn', { sid: SID, bp: 'BP-0001', k, last4: '6543', newCode: '583920' });                      // the next of kin's number
   assert.match(r.token, /^m\./);
   assert.strictEqual(r.codeSet, true);

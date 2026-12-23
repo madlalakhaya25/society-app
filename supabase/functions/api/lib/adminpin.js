@@ -112,8 +112,7 @@ export const adminPinLinkSet = onCall(async (req) => {
   const trusted = req.data?.trusted === true;
   const NO = 'This link has expired or was already used. Ask the owner for a new one, or sign in with Google.';
   if (!SID_RE.test(sid) || !/^[a-z0-9]{10,40}$/.test(token)) throw new HttpsError('permission-denied', NO);
-  if (!/^\d{6,8}$/.test(pin)) fail('Use 6 to 8 digits.');
-  if (/^(\d)\1+$/.test(pin)) fail('That PIN is too easy to guess. Please do not repeat one digit.');
+  const weak = codes.weakPin(pin); if (weak) fail(weak);
   const now = Date.now();
   const id = await linkId(sid, token);
   const hash = (email) => pinHash(sid, email, pin);
@@ -134,17 +133,23 @@ export const adminPinLinkSet = onCall(async (req) => {
   return { token: await signAdminToken({ role: 'admin', sid, email: a.email, pv: Number(a.pv) || 0 }, now, trusted), email: a.email, name: a.name };
 });
 
-/** An admin changes their own PIN (the current one is needed if they have one). At least 6 digits, as in the old app. */
+/**
+ * An admin changes their own PIN (the current one is needed if they have one). At least 6 digits, as in the old app. 2.55.6: never one
+ * that is too easy to guess, and every try with a current PIN is counted before it is checked, with the same limit as signing in.
+ */
 export async function changePin(sid, actor, oldPin, nextPin) {
   const ref = db().doc(`societies/${sid}/admins/${actor.email}`);
   const a = (await ref.get()).data();
   if (!a) fail('Admin not found.');
-  const cur = cleanPin(oldPin), next = cleanPin(nextPin);
+  const cur = cleanPin(oldPin), next = cleanPin(nextPin), now = Date.now();
+  const weak = codes.weakPin(next); if (weak) fail(weak);
   if (a.pinHash || a.legacyPinHash) {
+    const limitRef = db().doc(`societies/${sid}/private/limits/admins/${actor.email}`);
+    if (!(await takeTry(limitRef, now, codes.isBlocked))) throw new HttpsError('resource-exhausted', 'Too many wrong PINs. Wait an hour, or ask the owner to reset your PIN.');
     const ok = a.pinHash ? codes.sameHash(a.pinHash, await pinHash(sid, actor.email, cur)) : codes.sameHash(a.legacyPinHash, await legacyHash(cur));
     if (!ok) fail('Your current PIN is wrong.');
+    await giveBack(limitRef, now, true);
   }
-  if (!/^\d{6,8}$/.test(next)) fail('Use 6 to 8 digits.');
   await ref.set({ ...a, pinHash: await pinHash(sid, actor.email, next), legacyPinHash: null, pv: (Number(a.pv) || 0) + 1, pinSetAt: new Date(), pinSetBy: actor.name });
   await db().collection(`societies/${sid}/log`).add({ at: new Date(), admin: actor.name, email: actor.email, action: 'Changed PIN', details: '' });
 }

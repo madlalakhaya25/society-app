@@ -3,6 +3,7 @@
 // limited admins never see money, private data (code hashes, counters) is never readable.
 import { ApiError, db } from './core.js';
 import { robotFor } from './robot.js';
+import { maskAccounts } from './checks.js';
 
 const SID_RE = /^[a-z0-9-]{3,40}$/;
 const ROLES = ['full', 'limited'];
@@ -96,7 +97,18 @@ function hide(path, data, token, role) {
   if (!data) return data;
   const p = path.split('/'), isMember = !!(token && token.role === 'member');
   if (isMember) return noEmails(hideForMember(p, data));
-  if (role === 'limited' && p[2] === 'requests') return noAccounts(data);
+  if (role === 'limited') return hideForLimited(p, data);
+  return hideAdmins(p, data);
+}
+/**
+ * A limited admin: support requests without bank accounts and the reporter's number (noAccounts); 2.55.6: a member's record without
+ * the bank account their refund goes to, and the activity log with long numbers cut to their last 4 digits (lines written before
+ * 2.55.6 have account numbers in full, and the log cannot be edited).
+ */
+function hideForLimited(p, data) {
+  if (p[2] === 'requests') return noAccounts(data);
+  if (p[2] === 'members' && data.refund) { const { account, ...refund } = data.refund; return { ...data, refund }; }
+  if (p[2] === 'log' && data.details) return { ...data, details: maskAccounts(data.details) };
   return hideAdmins(p, data);
 }
 /** Admins: never a PIN hash (or the one-time PIN link, 2.29.0). */

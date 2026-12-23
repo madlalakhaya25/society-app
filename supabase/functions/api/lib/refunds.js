@@ -7,6 +7,7 @@ import * as ledger from './ledger.js';
 import * as rules from './rules.js';
 import { onCall, fail, db, HttpsError } from './core.js';
 import { asAdmin, log, withMember } from './adminauth.js';
+import { accountEnd } from './checks.js';
 
 const clean = (v, n) => String(v || '').replace(/\s+/g, ' ').trim().slice(0, n);
 
@@ -20,7 +21,7 @@ export const adminRefundPrepare = onCall(async (req) => {
     const amount = Math.round(Number(m.credit || 0) * 100) / 100;
     if (!(amount > 0)) fail('This member has no credit to give back.');
     m.refund = { amount, account: acc, preparedBy: admin.name, preparedByEmail: admin.email, at: new Date() };
-    log(sid, admin, 'Filled in a refund of credit', `${m.bp} R${amount} to ${acc}`, tx);
+    log(sid, admin, 'Filled in a refund of credit', `${m.bp} R${amount} to ${accountEnd(acc)}`, tx);
   });
   return { ok: true };
 });
@@ -43,7 +44,7 @@ export const adminRefundPaid = onCall(async (req) => {
       id: ledger.refundEntryId(m.bp, now.getTime()), dir: 'out', kind: 'refund', amount: r.amount, day: new Date(now.getTime() + 2 * 3600e3).toISOString().slice(0, 10),
       ref: m.bp, bp: m.bp, note: `Credit given back to ${m.name} ${m.surname} (left) · ${ref}`.slice(0, 160), by: admin.name, byEmail: admin.email, at: now,
     });
-    log(sid, admin, 'Gave back credit', `${m.bp} R${r.amount} to ${r.account} (${ref}); filled in by ${r.preparedBy}`, tx);
+    log(sid, admin, 'Gave back credit', `${m.bp} R${r.amount} to ${accountEnd(r.account)} (${ref}); filled in by ${r.preparedBy}`, tx);
   });
   return { ok: true };
 });

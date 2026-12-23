@@ -28,7 +28,7 @@ import { onCall, fail, db, HttpsError, env } from './core.js';
 import { asAdmin, log, notOwnBp } from './adminauth.js';
 import { takeFile, MAX_PAY_BYTES } from './member.js';
 import { approversChangeWait, propose, checkNoWaitingChange } from './guard.js';
-import { payeeFlags, accountDigits } from './checks.js';
+import { payeeFlags, accountDigits, accountEnd, maskAccounts } from './checks.js';
 import { pepper } from './adminmembers.js';
 import * as codes from './codes.js';
 import { bankEvidence, bankedWith, overBankedText } from './banked.js';
@@ -236,7 +236,7 @@ export const adminPayoutPrepare = onCall(async (req) => {
     if (Number((cur.payout || {}).version || 0) !== Number((prev || {}).version || 0) || parts.partsOf(cur).length !== done.length) fail('Another admin changed this payout. Please open it again.');
     if (stopped(cur)) fail('Further payments to this family are stopped (two full admins).');
     tx.update(ref, { payout, payoutVersion: version, payAccountKey: accountKey || null });
-    log(sid, admin, same || (prev && !prev.part) ? 'Changed a payout (approvals start again)' : 'Filled in a payout', `${no} ${partWords(payout)} R${amt} to ${to}${same && same.account !== acc ? `; bank account changed from ${same.account} to ${acc}` : ''}${flags.length ? `; flags: ${flags.join('; ')}` : ''}`, tx);
+    log(sid, admin, same || (prev && !prev.part) ? 'Changed a payout (approvals start again)' : 'Filled in a payout', `${no} ${partWords(payout)} R${amt} to ${maskAccounts(to)}${same && same.account !== acc ? `; bank account changed from ${accountEnd(same.account)} to ${accountEnd(acc)}` : ''}${flags.length ? `; flags: ${flags.join('; ')}` : ''}`, tx);
   });
   return { ok: true, version, part: n, final, flags, locked: !!change };
 });
@@ -261,7 +261,7 @@ export const adminPayoutCall = onCall(async (req) => {
     if (Number(p.version) !== Number(version)) fail('The payout was changed. Please open it again.');
     if (rules.sameAdmin(p.preparedByEmail, admin.email)) fail(`${p.preparedBy} filled in this payment, so a different full admin phones the claimant.`);
     tx.update(ref, { payout: { ...p, callCheck: { answer, note: said, by: admin.name, byEmail: admin.email, at: new Date() } } });
-    log(sid, admin, 'Phoned the claimant about a changed bank account', `${no} ${partWords(p)}: ${parts.CALL_ANSWERS[answer]}${said ? ` (${said})` : ''}`, tx);
+    log(sid, admin, 'Phoned the claimant about a changed bank account', `${no} ${partWords(p)}: ${parts.CALL_ANSWERS[answer]}${said ? ` (${maskAccounts(said)})` : ''}`, tx);
     return { ok: true, unlocked: answer === 'confirmed' };
   });
 });

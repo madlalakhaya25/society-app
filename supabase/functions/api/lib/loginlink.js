@@ -34,10 +34,10 @@ export function lastFourOk(member, last4) {
 /**
  * Check a link and the last 4 digits of the member's cellphone (their own or their next of kin's number), in a transaction, so tries
  * sent at the same moment are all counted (2.29.0). Returns null when it did not work (a try is counted; every failure looks the
- * same to the caller), { needCode: true } when it is right but the member still has to choose a secret code (the link is kept), or
- * { set } when it is used up now (set: the member's chosen code must be saved).
+ * same to the caller), { needCode: true } when it is right but the member still has to choose a secret code (the link is kept), { weak }
+ * when it is right but the code they chose is too easy (2.55.6: weak, worked out by the caller; the link is kept), or { set } when it is used up now (set: the member's chosen code must be saved).
  */
-export async function useLoginLink(sid, bp, token, last4, member, now = Date.now(), { hasCode = false } = {}) {
+export async function useLoginLink(sid, bp, token, last4, member, now = Date.now(), { hasCode = false, weak = '' } = {}) {
   const ref = refOf(sid, bp);
   const t = String(token || '');
   const want = /^[a-z0-9]{10,40}$/.test(t) ? await hashOf(sid, bp, t) : '';
@@ -46,11 +46,15 @@ export async function useLoginLink(sid, bp, token, last4, member, now = Date.now
     if (!s.exists) return null;
     const l = s.data();
     if (!(l.exp > now) || (l.tries || 0) >= 5) { tx.delete(ref); return null; }
-    if (!(want && codes.sameHash(l.hash, want) && lastFourOk(member, last4))) {
+    // 2.55.6: another link (an older one, or a made-up one) is not a try on this link: it was, and an old WhatsApp message could use
+    // up the new link. The limit for one internet address still counts it (signin.js).
+    if (!(want && codes.sameHash(l.hash, want))) return null;
+    if (!lastFourOk(member, last4)) {
       if ((l.tries || 0) + 1 >= 5) tx.delete(ref); else tx.set(ref, { ...l, tries: (l.tries || 0) + 1 });
       return null;
     }
     if (l.set === true && !hasCode) return { needCode: true };
+    if (weak) return { weak };
     tx.delete(ref); // single use
     return { set: l.set === true };
   });
