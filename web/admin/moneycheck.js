@@ -245,7 +245,7 @@ async function depositsBox(all = false) {
     f.querySelector('input').focus();
   }; });
   box.querySelectorAll('[data-aside]').forEach((b) => { b.onclick = async () => {
-    const reason = await askText('Set this deposit aside', { label: 'Why? (kept in the activity log)', ok: 'Set aside' }); if (!reason) return;
+    const reason = await askText('Set this deposit aside', { label: 'Why? (kept in the activity log)', reasons: 'aside', ok: 'Set aside' }); if (!reason) return;
     run('adminDepositAssign', { id: b.dataset.aside, ignore: true, reason }, 'Saving…').then(() => { toast('Set aside'); again(); }, (e) => toast(e.message, 'err'));
   }; });
   $('dp-go').onclick = () => withSecond('adminDepositAdd')({ date: $('dp-d').value, amount: Number($('dp-a').value), desc: $('dp-t').value }).then(() => { toast('Added'); again(); }, (e) => toast(e.message, 'err'));

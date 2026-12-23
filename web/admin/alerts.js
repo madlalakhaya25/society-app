@@ -119,6 +119,6 @@ export async function mergeTwice(i) {
 /** Remove the extra entry of a person listed twice (full admins; the reason is kept in the activity log). */
 export async function removeListed(v) {
   const [bp, personId] = String(v).split('|');
-  const reason = await askText('Remove this person', { label: 'Why? (kept in the activity log)', value: 'Listed twice', ok: 'Remove', danger: true }); if (!reason) return;
+  const reason = await askText('Remove this person', { label: 'Why? (kept in the activity log)', value: 'Listed twice', reasons: 'remove', ok: 'Remove', danger: true }); if (!reason) return;
   run('adminFamily', { bp, op: 'remove', personId, reason }, 'Removing…').then(() => { toast('Removed'); return again(); }, (e) => toast(e.message, 'err'));
 }
