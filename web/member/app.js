@@ -336,15 +336,16 @@ function holdLine(payments, short) {
     : t('Thank you for paying. Your family’s support is back from {date}, after the 72-hour gap. A death before then cannot be supported.', { date });
 }
 /**
- * 2.33.0: when one owed item is due, in a few words after its name: "due Mon, 21 Dec (2 days left)", "due today" or "was due
+ * 2.33.0: when one owed item is due, in a few words after its name: "due Mon, 21 Dec, 09:08 (2 days left)", "due today at 09:08" or "was due
  * Mon, 21 Dec" (2.26.0 counted the days in a sentence of its own, with the amount again). '' with no date.
  */
 function dueWords(due) {
   const d = typeof due === 'number' ? due : msOf(due); // a contribution's due time comes as ms (streak.js dueFor); the fee's as stored
   if (!d) return '';
   if (d < Date.now()) return t('was due {date}', { date: shortDay(due) });
-  const n = daysLeft(d);
-  return n === 0 ? t('due today') : n === 1 ? t('due {date} (1 day left)', { date: shortDay(due) }) : t('due {date} ({n} days left)', { date: shortDay(due), n });
+  // 2.55.6: with the time: a contribution is late from that time of the day, not from the end of it.
+  const n = daysLeft(d), date = fmtWhen(due, locale());
+  return n === 0 ? t('due today at {time}', { time: date.slice(-5) }) : n === 1 ? t('due {date} (1 day left)', { date }) : t('due {date} ({n} days left)', { date, n });
 }
 /** 2.26.0 (streak.js): "4 in a row paid on time." when everything is paid; '' when the last one was not on time. */
 function streakLine() {
@@ -1460,13 +1461,15 @@ function historyList() {
 /** What a payment was for, in words. */
 const forTxt = (p) => (p.items || []).map((n) => (n === 'REG' ? t('Joining fee') : /^ADV[1-6]$/.test(n) ? t(n[3] > 1 ? '{n} contributions in advance' : '{n} contribution in advance', { n: n[3] }) : n))
   .concat(p.boost ? [t('Help to finish')] : []).join(', ');
-/** A payment that was not the exact amount: what is still to pay (a short payment), or the extra kept as credit. */
+/** A payment that was not the exact amount: what is still to pay (a short payment; 2.55.6: not once it is paid), or the extra that
+ * was kept as credit (it may be used since). */
 function appliedTxt(p) {
   const a = p.status === 'confirmed' && p.applied; if (!a) return '';
-  const bits = Object.values(a.short || {}).filter((v) => v > 0).map((v) => t('R{n} still to pay', { n: num(v) }));
+  const since = (id) => (id === 'REG' ? (ME.regFee || {}).status === 'paid' : !!(ME.calls || {})[id]);
+  const bits = Object.entries(a.short || {}).filter(([id, v]) => v > 0 && !since(id)).map(([, v]) => t('R{n} still to pay', { n: num(v) }));
   // 2.55.0: what went to help finish was kept as credit first and given at once: it is not credit the member still has.
   const kept = Math.round((Number(a.credit || 0) - Number(a.boost || 0)) * 100) / 100;
-  if (kept > 0) bits.push(t('R{n} kept as credit', { n: num(kept) }));
+  if (kept > 0) bits.push(t('R{n} was kept as credit', { n: num(kept) }));
   if (a.boost > 0) bits.push(t('R{n} to help finish', { n: num(a.boost) }));
   return bits.length ? ' · ' + bits.join(' · ') : '';
 }

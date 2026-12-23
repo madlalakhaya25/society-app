@@ -792,4 +792,6 @@ export default {
   "Your help for this family is being checked. Thank you.": "Thuso ya hao bakeng sa lelapa lena e ntse e hlahlojwa. Re a leboha.",
   // 2.55.6: payments waiting for a check, the time a contribution is due, payments saved on the phone
   "R{n} sent, being checked": "R{n} e rometsoe, e ntse e hlahlojoa",
+  "due today at {time}": "e lokela ho patoa kajeno ka {time}",
+  "R{n} was kept as credit": "R{n} e ile ea bolokoa e le chelete e setseng",
 };

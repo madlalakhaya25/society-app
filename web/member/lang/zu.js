@@ -792,4 +792,6 @@ export default {
   "Your help for this family is being checked. Thank you.": "Usizo lwakho lwalo mndeni luyahlolwa. Siyabonga.",
   // 2.55.6: payments waiting for a check, the time a contribution is due, payments saved on the phone
   "R{n} sent, being checked": "R{n} ithunyelwe, isahlolwa",
+  "due today at {time}": "kufanele ikhokhwe namuhla ngo-{time}",
+  "R{n} was kept as credit": "R{n} yagcinwa njengemali yakho egciniwe",
 };
