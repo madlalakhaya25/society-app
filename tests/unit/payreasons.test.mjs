@@ -102,3 +102,9 @@ test('every reason is translated, and the pages ask for one and show it', async 
   assert.match(src('admin/todoitems.js'), /pair: other\.no, memberWhy: got\.memberWhy/);
   assert.match(src('member/app.js'), /esc\(creditTxt\(c\.reason\)\)/);
 });
+
+test('a person taken off the family list: the member\'s phone never gets why, or which admin did it (2.55.7)', async () => {
+  const m = docs[`${S}/members/BP-0042`];
+  docs[`${S}/members/BP-0042`] = { ...m, removed: [{ id: 'p9', name: 'Test Person', addedAt: '2026-12-01', removedAt: '2026-12-02', removedBy: 'Admin A', reason: 'No longer in the family' }] };
+  assert.deepStrictEqual((await phone('members/BP-0042')).removed, [{ id: 'p9', name: 'Test Person', addedAt: '2026-12-01', removedAt: '2026-12-02' }]);
+});
