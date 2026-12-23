@@ -341,16 +341,16 @@ const TWICE = {
   } },
   // 2.59.1: re-recorded on today's Home: why support is on hold, the three choices, a day promised and what Home shows after it,
   // then I need help and I want to leave, and paying as usual (pledge.js: STAY_DAYS 14, LEAVE_DAYS 7).
-  'hold': { title: 'Your support is on hold: choose one', member: 'BP-0104', start: 'home', docs: () => ({ ...HOLD_DOCS(), [P]: { ...docs[P], notice: null } }), actions: HOLD_ACTIONS,
-    first: ['Your support is on hold because R75 is late. It is back 72 hours after your payment reaches us.', 'Is your support on hold because R75 is late? It is back 72 hours after your payment reaches us.'], run: async (d, first) => {
-    await d.room(110); await d.say(first, 4400);
-    await d.see('#holdpick .pick'); await d.say('Under it, choose one. Only our admins see your answer.', 2600);
+  'hold': { title: 'Your support is on hold: choose one', member: 'BP-0104', start: 'home', locale: 'en-ZA' /* the date box in South African order */, docs: () => ({ ...HOLD_DOCS(), [P]: { ...docs[P], notice: null } }), actions: HOLD_ACTIONS,
+    first: ['Your support is on hold because R75 is late. Pay all that is late and send your proof. Once checked, support is back the day after the 72 hours end: proof sent on Monday, back on Friday.', 'Is your support on hold because R75 is late? Pay all that is late and send your proof. Once checked, support is back the day after the 72 hours end: proof sent on Monday, back on Friday.'], run: async (d, first) => {
+    await d.room(200); await d.say(first, 6400); await d.room(110); // room for the long first caption
+    await d.see('#holdpick .pick'); await d.say('Under what you owe, choose one. Only our admins see your answer.', 2800);
     await d.see('#holdpick .pk-tabs'); await d.say('I am staying: choose a day to pay what is late, at most 14 days away.', 3000);
     await d.point('#pk-date'); await d.pg.fill('#pk-date', inDays(5)); await d.wait(400); await d.tap('#pk-go'); await d.wait(300);
     await d.see('#holdpick .pick'); await d.say('Home shows your day. The hold stays until everything late is paid.', 3000);
-    await d.say('If the day passes, there is no fine, and nobody is removed.', 2600);
+    await d.say('If the day passes, there is no fine, and you are not removed for missing it. Please pay, or talk to us.', 4000);
     await d.tap('#pk-other'); await d.see('#holdpick .pk-tabs');
-    await d.say('I need help: an admin contacts you privately, and can agree a later day. Or ask someone you trust to pay.', 4000);
+    await d.say('I need help: an admin contacts you privately, and can agree a later day. Or ask someone you trust to pay, once in 6 months.', 4400);
     await d.tap('[data-pick="leave"]');
     await d.say('I want to leave: you have 7 days to change your mind.', 2600);
     await d.top(); await d.tap('#owecard [data-go="pay"]'); await d.see('#pay-bank .refbig');
@@ -943,6 +943,10 @@ Object.assign(ADMIN, {
 
 (async () => {
   const browser = await chromium.launch();
+  // A video with its own locale gets a browser started in that language: headless Chromium draws a date box in the order of the
+  // process's LANG (28/12/2026 for en-ZA), not the page's locale.
+  const langs = {};
+  const browserFor = async (v) => (!v.locale ? browser : langs[v.locale] || (langs[v.locale] = await chromium.launch({ env: { ...process.env, LANG: v.locale.replace('-', '_') + '.UTF-8', LANGUAGE: v.locale.replace('-', '_') } })));
   const only = process.env.ONLY || '';
   fs.mkdirSync(TMP, { recursive: true });
   const issues = [];
@@ -950,7 +954,7 @@ Object.assign(ADMIN, {
     delete docs[SENT]; me = v.me || 'owner@example.com';
     const extra = v.docs ? v.docs() : {}, was = Object.fromEntries(Object.keys(extra).map((k) => [k, docs[k]])); Object.assign(docs, extra);
     for (const k of Object.keys(extra)) if (!extra[k]) delete docs[k]; // undefined: not there in this video (or only made during it)
-    const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 2, serviceWorkers: 'block', hasTouch: true, isMobile: true, recordVideo: { dir: TMP, size: { width: W, height: H } } });
+    const ctx = await (await browserFor(v)).newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 2, serviceWorkers: 'block', hasTouch: true, isMobile: true, ...(v.locale ? { locale: v.locale } : {}), recordVideo: { dir: TMP, size: { width: W, height: H } } });
     await ctx.route('http://127.0.0.1:54321/**', async (r) => {
       if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' } });
       const body = JSON.parse(r.request().postData() || '{}') || {}, fn = body.fn;
@@ -1006,7 +1010,7 @@ Object.assign(ADMIN, {
   for (const [n, v] of Object.entries(MEMBER)) if (!only || only === n) await go('member', n, v);
   for (const [n, v] of Object.entries(ADMIN)) if (!only || only === n) await go('admin', n, v);
   for (const [n, v] of Object.entries(SHARE)) if (!only || only === n) await go('member', n, { ...v, share: true });
-  await browser.close();
+  await browser.close(); for (const b of Object.values(langs)) await b.close();
   fs.rmSync(TMP, { recursive: true, force: true });
   const bad = issues.filter((x) => x.includes(': ')); if (bad.length) { console.log('\nPROBLEMS:\n' + [...new Set(bad)].join('\n')); process.exit(1); }
 })();
