@@ -75,6 +75,21 @@ function memberLink(site, bp) {
 /** Wrong tries from one internet address in the last hour (timestamps in ms), after pruning; blocked at LIMITS.ipPerHour. */
 function ipBlocked(fails, now) { return fails.filter((t) => now - t < HOUR).length >= LIMITS.ipPerHour; }
 
+/** The same digit over and over; a run of digits going up or down (123456, 654321). */
+const oneDigit = (c) => /^(\d)\1+$/.test(c);
+function inARow(c) {
+  const d = [...c].map(Number);
+  return d.every((x, i) => i === 0 || x === d[i - 1] + 1) || d.every((x, i) => i === 0 || x === d[i - 1] - 1);
+}
+/** Why a PIN an admin chose may not be used ('' when it is fine): the same rules as a member's code, for 6 to 8 digits (2.55.6). */
+function weakPin(pin) {
+  const p = String(pin || '');
+  if (!/^\d{6,8}$/.test(p)) return 'Use 6 to 8 digits.';
+  if (oneDigit(p)) return 'That PIN is too easy to guess. Please do not repeat one digit.';
+  if (inARow(p)) return 'That PIN is too easy to guess. Please do not use digits in a row, like 123456.';
+  return '';
+}
+
 /**
  * Why a secret code a member chose is too easy to guess ('' when it is fine): not 6 digits (2.29.0; it was 4 to 6), the same digit
  * over and over, a run of digits going up or down (123456, 654321), or ending in the last 4 digits of their own cellphone number
@@ -83,12 +98,11 @@ function ipBlocked(fails, now) { return fails.filter((t) => now - t < HOUR).leng
 function weakCode(code, cell) {
   const c = String(code || '');
   if (!/^\d{6}$/.test(c)) return 'Your secret code must be 6 digits.';
-  if (/^(\d)\1+$/.test(c)) return 'That code is too easy to guess. Please do not repeat one digit.';
-  const d = [...c].map(Number);
-  if (d.every((x, i) => i === 0 || x === d[i - 1] + 1) || d.every((x, i) => i === 0 || x === d[i - 1] - 1)) return 'That code is too easy to guess. Please do not use digits in a row, like 1234.';
+  if (oneDigit(c)) return 'That code is too easy to guess. Please do not repeat one digit.';
+  if (inARow(c)) return 'That code is too easy to guess. Please do not use digits in a row, like 1234.';
   const last4 = String(cell || '').replace(/\D/g, '').slice(-4);
   if (last4 && (c === last4 || c.endsWith(last4))) return 'That code is too easy to guess. Please do not use the end of your cellphone number.';
   return '';
 }
 
-export { weakCode, ipBlocked, NEW_CODE_DIGITS, hashCode, digestHex, randomInt, sameHash, isBlocked, pruneFails, normCell, normBp, memberLink, LIMITS, HOUR };
+export { weakCode, weakPin, ipBlocked, NEW_CODE_DIGITS, hashCode, digestHex, randomInt, sameHash, isBlocked, pruneFails, normCell, normBp, memberLink, LIMITS, HOUR };

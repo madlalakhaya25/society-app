@@ -155,13 +155,17 @@ export const memberLinkSignIn = onCall(async (req) => {
   const now = Date.now();
   const m = (await db.doc(`societies/${sid}/members/${bp}`).get()).data();
   const newCode = String(req.data?.newCode || '').trim();
-  // The chosen code is checked first, so a code that is too easy never uses up the link.
-  if (newCode && m) { const weak = codes.weakCode(newCode, m.cell); if (weak) throw new HttpsError('invalid-argument', weak); }
+  // The chosen code is checked first, so a code that is too easy never uses up the link. 2.55.6: here without the member's cellphone
+  // number, for any BP number: only someone with the right link and digits is told that it ends like the number (useLoginLink), so
+  // the answer never gives away the number or whether a BP number exists.
+  const easy = newCode && codes.weakCode(newCode, '');
+  if (easy) throw new HttpsError('invalid-argument', easy);
   const ip = await ipRef(sid, req.ip);
   if (!(await takeTry(ip, now, codes.ipBlocked))) throw refused('resource-exhausted', IP_MSG, 'ipBlocked');
-  const used = await useLoginLink(sid, bp, req.data?.k, req.data?.last4, m, now, { hasCode: !!newCode });
+  const used = await useLoginLink(sid, bp, req.data?.k, req.data?.last4, m, now, { hasCode: !!newCode, weak: newCode ? codes.weakCode(newCode, (m || {}).cell) : '' });
   if (!used) throw refused('permission-denied', NO, 'failLink');
   await giveBack(ip, now);
+  if (used.weak) throw new HttpsError('invalid-argument', used.weak);
   if (used.needCode) throw new HttpsError('failed-precondition', 'Please choose your own secret code: 6 digits that only you know.');
   let cv = Number(m.cv) || 0;
   if (newCode) {

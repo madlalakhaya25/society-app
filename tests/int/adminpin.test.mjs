@@ -113,6 +113,7 @@ test('removing an admin ends their PIN session at once; forged tokens are refuse
 test('change my PIN: the current PIN is needed; Google-only admins can set a first PIN', async () => {
   const O = client(); O.asAdmin(await adminToken(OWNER));
   assert.match(await errOf(O.call('adminChangePin', { sid: SID, newPin: '12' })), /6 to 8 digits/);
+  for (const newPin of ['111111', '123456']) assert.match(await errOf(O.call('adminChangePin', { sid: SID, newPin })), /too easy to guess/, '2.55.6: as for a member\'s code');
   await O.call('adminChangePin', { sid: SID, newPin: '135790' });
   assert.match(await errOf(O.call('adminChangePin', { sid: SID, oldPin: '000000', newPin: '246800' })), /current PIN is wrong/);
   await O.call('adminChangePin', { sid: SID, oldPin: '135790', newPin: '246800' });
