@@ -794,4 +794,7 @@ export default {
   "R{n} sent, being checked": "R{n} e rometswe, e sa ntse e tlhatlhobiwa",
   "due today at {time}": "e tshwanetse go duelwa gompieno ka {time}",
   "R{n} was kept as credit": "R{n} e ne ya bolokwa e le madi a a setseng",
+  "A payment is saved on this phone. Sign in to send it.": "Go na le tuelo e e bolokilweng mo founong e. Tsena go e romela.",
+  "{n} payments are saved on this phone and will be sent when you are back online.": "Dituelo tse {n} di bolokilwe mo founong e mme di tla romelwa fa o boela o golaganya.",
+  "Your saved payments were sent: {no}.": "Dituelo tsa gago tse di neng di bolokilwe di rometswe: {no}.",
 };

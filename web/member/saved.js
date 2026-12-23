@@ -52,3 +52,29 @@ export function outReason(token, error) {
   const c = tokenClaims(token);
   return refused && (c.trusted === true || 'cv' in c) ? 'code' : 'ended';
 }
+
+/* ---------- payments saved on this phone while there is no signal (2.55.6: a list; one replaced the other before) ---------- */
+
+/** The saved payments, oldest first: [{ bp, data (with its rid), at }]. raw: what is kept on the phone; one saved before 2.55.6 too. */
+export function savedPays(raw) {
+  let v = null;
+  try { v = JSON.parse(raw || 'null'); } catch { /* not readable: nothing to send */ }
+  return (Array.isArray(v) ? v : [v]).filter((x) => x && x.bp && x.data);
+}
+/** The list with this payment added, and without the one with this rid, as kept on the phone ('' when none is left). */
+export const savedPayAdd = (raw, pay) => JSON.stringify(savedPays(raw).concat([pay]));
+export function savedPayDrop(raw, rid) {
+  const left = savedPays(raw).filter((x) => x.data.rid !== rid);
+  return left.length ? JSON.stringify(left) : '';
+}
+/**
+ * A saved payment could not be sent. 'stop': no connection, or the sign-in has ended: keep it and send nothing more now. 'keep': it
+ * can still go later (a problem on our side, too many tries, the rules still to accept, or a first copy still being saved): keep it.
+ * 'final': the server will never take it as it is (it says why), so it is taken off the phone.
+ */
+export function savedPayTrouble(e) {
+  const code = String((e && e.code) || '');
+  if (!e || e.network || code === 'unauthenticated' || code === 'permission-denied') return 'stop';
+  if (!['failed-precondition', 'invalid-argument'].includes(code)) return 'keep';
+  return /^Please accept |still being saved/.test(e.message || '') ? 'keep' : 'final';
+}

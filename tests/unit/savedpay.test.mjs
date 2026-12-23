@@ -1,0 +1,80 @@
+// Copyright (c) 2026 Khaya Madlala. All rights reserved.
+// 2.55.6: payments saved on the phone without signal. All of them are kept, each is sent once (its own rid), they go when the app is
+// opened again, and nothing but a final answer from the server takes one off the phone. Made-up data only.
+import test from 'node:test';
+import assert from 'node:assert';
+import { readFileSync } from 'node:fs';
+import { savedPays, savedPayAdd, savedPayDrop, savedPayTrouble } from '../../web/member/saved.js';
+
+const read = (p) => readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8');
+const APP = read('web/member/app.js');
+const pay = (rid, amount, bp = 'BP-0001') => ({ bp, data: { rid, amount }, at: 1 });
+const err = (code, message = 'No.', more = {}) => Object.assign(new Error(message), { code, ...more });
+
+test('a second saved payment never replaces the first; one saved by an older version is kept', () => {
+  const raw = savedPayAdd(JSON.stringify(pay('a', 75)), pay('b', 80));
+  assert.deepStrictEqual(savedPays(raw).map((x) => x.data.amount), [75, 80]);
+  assert.deepStrictEqual(savedPays(savedPayDrop(raw, 'a')).map((x) => x.data.rid), ['b']);
+  assert.strictEqual(savedPayDrop(savedPayDrop(raw, 'a'), 'b'), '');
+  for (const bad of [null, '', 'null', '{', '[]', '{}', '[null]']) assert.deepStrictEqual(savedPays(bad), [], String(bad));
+});
+
+test('only a final answer from the server takes it off the phone', () => {
+  assert.strictEqual(savedPayTrouble(err('', '', { network: true })), 'stop');
+  assert.strictEqual(savedPayTrouble(err('unauthenticated')), 'stop');
+  for (const c of ['resource-exhausted', 'internal', 'not-found', '']) assert.strictEqual(savedPayTrouble(err(c)), 'keep', c);
+  assert.strictEqual(savedPayTrouble(err('failed-precondition', 'Please check the amount.')), 'final');
+  // The server's own words for what can still go later.
+  const server = read('supabase/functions/api/lib/member.js'), later = [...server.matchAll(/fail\('([^']*(?:^|')?(?:Please accept |still being saved)[^']*)'\)/g)].map((m) => m[1]);
+  assert.ok(later.length >= 4, String(later.length));
+  for (const m of later) assert.strictEqual(savedPayTrouble(err('failed-precondition', m)), 'keep', m);
+});
+
+/** The page's own outbox code, with a made-up phone and server. */
+function phone(saved, answer) {
+  const src = APP.slice(APP.indexOf("const OUTBOX = 'bp-outbox';"), APP.indexOf("window.addEventListener('online'"));
+  const kept = { 'bp-outbox': saved }, calls = [], el = () => ({ textContent: '', hidden: false, classList: { toggle(_, on) { this.off = on; }, contains: () => false } }), els = {};
+  const p = { calls, full: false, me: { bp: 'BP-0001' }, member: { token: 'x', viewing: '' }, drawn: 0, kept, els };
+  const localStorage = { getItem: (k) => kept[k] ?? null, setItem: (k, v) => { if (p.full) throw new Error('full'); kept[k] = v; }, removeItem: (k) => { delete kept[k]; } };
+  const $ = (id) => (els[id] = els[id] || el());
+  const t = (s, v = {}) => s.replace(/\{(\w+)\}/g, (_, k) => v[k]);
+  const call = async (fn, d) => { calls.push(d.rid); return answer(d, p); };
+  const make = new Function('localStorage', '$', 't', 'call', 'p', 'member', 'navigator', 'savedPays', 'savedPayAdd', 'savedPayDrop', 'savedPayTrouble', 'renderAcct', 'endedLine',
+    `let ME = p.me; const dropSignIn = () => { ME = null; };\n${src}\nreturn { outboxSave, outboxSend };`);
+  return Object.assign(p, make(localStorage, $, t, call, p, p.member, { onLine: true }, savedPays, savedPayAdd, savedPayDrop, savedPayTrouble, () => { p.drawn += 1; }, () => {}));
+}
+const left = (p) => savedPays(p.kept['bp-outbox']).map((x) => x.data.rid);
+
+test('all saved payments are sent, oldest first, each once; another member\'s stays', async () => {
+  const p = phone(JSON.stringify([pay('a', 75), pay('z', 5, 'BP-0002'), pay('b', 80)]), (d) => ({ payNo: `P-${d.rid}` }));
+  await Promise.all([p.outboxSend(), p.outboxSend()]);
+  assert.deepStrictEqual([p.calls, left(p), p.drawn], [['a', 'b'], ['z'], 1]);
+  assert.strictEqual(p.els.outbox.textContent, 'Your saved payments were sent: P-a, P-b.');
+});
+
+test('signal gone, or the sign-in ended: nothing is lost', async () => {
+  const net = phone(JSON.stringify([pay('a', 75), pay('b', 80)]), () => { throw err('', '', { network: true }); });
+  await net.outboxSend();
+  assert.deepStrictEqual([net.calls, left(net), net.els.outbox.textContent], [['a'], ['a', 'b'], '2 payments are saved on this phone and will be sent when you are back online.']);
+  const out = phone(JSON.stringify(pay('a', 75)), (d, p) => { p.member.token = null; throw err('unauthenticated'); });
+  await out.outboxSend();
+  assert.deepStrictEqual([left(out), out.els.outbox.textContent, out.drawn], [['a'], 'A payment is saved on this phone. Sign in to send it.', 1]);
+});
+
+test('one the server will not take is told and taken off; the others still go; one for later stays', async () => {
+  const p = phone(JSON.stringify([pay('a', 0), pay('b', 80), pay('c', 90)]), (d) => { if (d.rid === 'a') throw err('failed-precondition', 'Please check the amount.'); if (d.rid === 'b') throw err('resource-exhausted'); return { payNo: 'P-c' }; });
+  await p.outboxSend();
+  assert.deepStrictEqual(left(p), ['b']);
+  assert.strictEqual(p.els.outbox.textContent, 'Your saved payment was sent: P-c. Your saved payment could not be sent: Please check the amount. A payment is saved on this phone and will be sent when you are back online.');
+});
+
+test('a full phone: the member is told it was not saved, and the earlier one stays', () => {
+  const p = phone(JSON.stringify(pay('a', 75)), () => {});
+  p.full = true;
+  assert.strictEqual(p.outboxSave({ rid: 'b', amount: 80 }), false);
+  assert.deepStrictEqual(left(p), ['a']);
+});
+
+test('they are sent once the account has loaded: when the app opens, on Home, and when the signal is back', () => {
+  assert.strictEqual((APP.match(/renderAcct\(\)\.then\(outboxSend\)/g) || []).length, 4, 'opening, Home, Try again, signal back');
+});

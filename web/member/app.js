@@ -9,7 +9,7 @@ import { LANGS, startLang, setLang, watch, getLang, locale, toEnglish, t } from 
 import { planFor, defaultItems, quickSteps, stillOwed } from './money.js';
 import { listNameParts, nameCase } from './names.js';
 import { waitOn, waitFor, waitStop, mainEntry, firstListOf, listsLocked, WAIT_DAYS } from './waiting.js';
-import { meTrouble, linkPlan, outReason } from './saved.js';
+import { meTrouble, linkPlan, outReason, savedPays, savedPayAdd, savedPayDrop, savedPayTrouble } from './saved.js';
 import { holdState } from './holdtext.js';
 import { dueFor, countdown, onTimeStreak, daysLeft } from './streak.js';
 import { boostChoice } from './boostpick.js';
@@ -47,7 +47,7 @@ function show(v) {
   const h = document.querySelector('#v-' + v + ' h1'); if (h) h.focus();
   window.scrollTo(0, 0);
   backTop(v); histPush(v);
-  if (v === 'home') { renderAcct(); outboxSend(); }
+  if (v === 'home') renderAcct().then(outboxSend);
 }
 /** A "Back" button (with a left arrow) at the top of every screen except the start page. 2.49.0: the only one (no second link at the bottom). */
 const PARENT = { newcode: 'signin', history: 'pay' }; // every payment is opened from Pay (2.11.0)
@@ -220,7 +220,7 @@ function endedLine(why) {
 function acctRetry(box) {
   box.innerHTML = `<p class="msg warn">${esc(t('Could not load your account. Check your connection and try again.'))}</p>`
     + `<button class="btn btn2" type="button" id="acct-retry">${esc(t('Try again'))}</button>`;
-  $('acct-retry').onclick = () => renderAcct();
+  $('acct-retry').onclick = () => renderAcct().then(outboxSend);
   box.classList.remove('hide');
 }
 /** Home's title: "Sawubona, Nomsa" for a signed-in member (2.11.0: the greeting is the title), else "How can we help?". */
@@ -1172,29 +1172,50 @@ $('b-pay').onclick = async () => {
 
 /* ---------- Payments waiting for signal: kept on this phone and sent when it is back online ---------- */
 const OUTBOX = 'bp-outbox';
+const outboxRaw = () => { try { return localStorage.getItem(OUTBOX); } catch { return null; } };
+/** Kept with the ones saved before it. false: the phone could not keep it (full, or a private window); the earlier ones stay. */
 function outboxSave(data) {
-  try { localStorage.setItem(OUTBOX, JSON.stringify({ bp: ME && ME.bp, data, at: Date.now() })); outboxNote(); return true; } catch { return false; }
+  try { localStorage.setItem(OUTBOX, savedPayAdd(outboxRaw(), { bp: ME && ME.bp, data, at: Date.now() })); outboxNote(); return true; } catch { return false; }
 }
-function outboxGet() { try { return JSON.parse(localStorage.getItem(OUTBOX) || 'null'); } catch { return null; } }
-function outboxNote(text) {
-  const box = $('outbox'), o = outboxGet(), msg = text || (o && ME && o.bp === ME.bp ? t('A payment is saved on this phone and will be sent when you are back online.') : '');
+function outboxDrop(id) {
+  try { const left = savedPayDrop(outboxRaw(), id); if (left) localStorage.setItem(OUTBOX, left); else localStorage.removeItem(OUTBOX); } catch { /* ignore */ }
+}
+const outboxMine = () => savedPays(outboxRaw()).filter((o) => ME && o.bp === ME.bp);
+/** What was just sent or refused (said), then what still waits on this phone. Signed out: only that a payment waits for a sign-in. */
+function outboxNote(said = []) {
+  const box = $('outbox'), n = outboxMine().length;
+  const waits = !member.token ? (savedPays(outboxRaw()).length ? t('A payment is saved on this phone. Sign in to send it.') : '')
+    : n > 1 ? t('{n} payments are saved on this phone and will be sent when you are back online.', { n })
+      : n ? t('A payment is saved on this phone and will be sent when you are back online.') : '';
+  const msg = said.concat(waits || []).join(' ');
   box.textContent = msg; box.classList.toggle('hide', !msg);
 }
 let outboxBusy = false;
+/** Send what is saved, oldest first. Each keeps the rid it was made with, so the server saves it once however often it is sent. */
 async function outboxSend() {
   if (member.viewing) return; // a payment saved on this phone is never sent while an admin views someone's page
-  const o = outboxGet();
-  if (!o || outboxBusy || !ME || o.bp !== ME.bp || !navigator.onLine) return outboxNote();
+  if (outboxBusy) return;
+  const list = outboxMine();
+  if (!list.length || !member.token || !navigator.onLine) return outboxNote();
   outboxBusy = true;
+  const sent = [], said = [];
+  let ended = false;
   try {
-    const r = await call('submitPayment', o.data);
-    try { localStorage.removeItem(OUTBOX); } catch { /* ignore */ }
-    outboxNote(t('Your saved payment was sent: {no}.', { no: r.payNo }));
-  } catch (e) {
-    if (!e.network) { try { localStorage.removeItem(OUTBOX); } catch { /* ignore */ } outboxNote(t('Your saved payment could not be sent: {why}', { why: e.message })); } else outboxNote();
+    for (const o of list) {
+      if (!ME || o.bp !== ME.bp) break;
+      try { const r = await call('submitPayment', o.data); outboxDrop(o.data.rid); sent.push(r.payNo); } catch (e) {
+        const w = savedPayTrouble(e);
+        if (w === 'stop') { ended = !member.token; break; }
+        if (w === 'final') { outboxDrop(o.data.rid); said.push(t('Your saved payment could not be sent: {why}', { why: e.message })); }
+      }
+    }
   } finally { outboxBusy = false; }
+  if (sent.length) said.unshift(sent.length > 1 ? t('Your saved payments were sent: {no}.', { no: sent.join(', ') }) : t('Your saved payment was sent: {no}.', { no: sent[0] }));
+  if (ended) { dropSignIn(); endedLine('ended'); } // the payment stays saved: it goes after they sign in again
+  outboxNote(said);
+  if ((sent.length || ended) && !$('v-home').classList.contains('hide')) renderAcct(); // Home as it is now
 }
-window.addEventListener('online', () => { outboxSend(); });
+window.addEventListener('online', () => { if (ME || !member.token) outboxSend(); else renderAcct().then(outboxSend); }); // opened without signal: load the account first
 
 /* ---------- Report a death, in three steps: who, date and certificate, check and send ---------- */
 let REP = 1;
@@ -1624,7 +1645,7 @@ document.addEventListener('click', (ev) => {
 });
 function alertBox(e) { show('home'); const p = document.createElement('p'); p.className = 'msg err'; p.textContent = e.message || String(e); $('v-home').prepend(p); setTimeout(() => p.remove(), 6000); }
 loadSociety().catch(() => {});
-renderAcct();
+renderAcct().then(outboxSend); // 2.55.6: a payment saved without signal goes when the app is opened again
 
 /* An invite link carries only the BP number (/?bp=0101): fill it in, show the sign-in screen, and take it out of the address bar. */
 /** The link's sign-in: the last-4-digits screen with the one-time link (k), else the sign-in screen with the BP number filled in. */

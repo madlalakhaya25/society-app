@@ -794,4 +794,7 @@ export default {
   "R{n} sent, being checked": "R{n} ithunyelwe, isajongwa",
   "due today at {time}": "kufuneka ihlawulwe namhlanje ngo-{time}",
   "R{n} was kept as credit": "R{n} yagcinwa njengekhredithi",
+  "A payment is saved on this phone. Sign in to send it.": "Kukho intlawulo egcinwe kule fowuni. Ngena ukuze uyithumele.",
+  "{n} payments are saved on this phone and will be sent when you are back online.": "Iintlawulo ezi-{n} zigcinwe kule fowuni kwaye ziya kuthunyelwa xa uphinda unoqhagamshelo.",
+  "Your saved payments were sent: {no}.": "Iintlawulo zakho ebezigciniwe zithunyelwe: {no}.",
 };
