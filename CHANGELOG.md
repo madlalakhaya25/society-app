@@ -2,6 +2,13 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.61.1] - 2026-12-23
+
+**The loading pictures stay inside their white card.** Both sites; looks only.
+
+### Fixed
+- Some of the new loading pictures (2.60.0) went past the edge of the white card: Heartbeat ripple most, Comet orbit and Three hands at the edge. The card is now a little wider (208 px on the member site, 196 px on the admin site) and the ripple grows less far before it fades, so every style stays inside the card with room to spare. Bead ring and the rest look the same.
+
 ## [2.61.0] - 2026-12-23
 
 **Help to finish shows how far the family is, with a progress picture to share.** Admin site only; no rule changes and nothing new for members to read in the app.
