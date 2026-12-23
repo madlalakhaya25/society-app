@@ -264,7 +264,7 @@ export async function memberView(bp) {
           <label for="ac-d">Date</label><input id="ac-d" type="date"><button class="btn" type="button" id="ac-go">Record that they accepted</button></details>`;
       })()}
       ${(() => {
-        const can = (m.status === 'active' ? [{ id: 'main', name: `${m.name} ${m.surname} (the member)` }] : []).concat(fam.filter((p) => !p.deceasedAt && !p.requestNo).map((p) => ({ id: p.id, name: p.name })));
+        const can = (m.status === 'active' ? [{ id: 'main', name: `${m.name} ${m.surname} (the member)` }] : []).concat(fam.filter((p) => (p.requestNo ? reqs.some((r) => r.no === p.requestNo && r.status === 'rejected') : !p.deceasedAt)).map((p) => ({ id: p.id, name: p.name })));
         return `<details class="card fold"><summary><h2>Report a death</h2></summary><p class="muted">For a member who cannot use the app: the family sends you the death certificate (for example on WhatsApp). Never remove a person who passed away: report the death here.</p>
           <label for="rd-p">Who passed away?</label><select id="rd-p"><option value="">Choose…</option>${can.map((p) => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select>
           <label for="rd-d">Date of death</label><input id="rd-d" type="date">

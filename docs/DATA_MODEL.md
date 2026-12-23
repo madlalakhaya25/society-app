@@ -26,7 +26,10 @@ societies/{sid}                      Society profile and settings (name, cap, fe
                                      held back from the final part, from when collection ended, until released as one last part; the request stays
                                      approved until then; also on calls/{callId}),
                                      payoutVersion, partsStop { stopped, ask, last, history }, finishAsk, bankLetter { file, hash, at, by, changedAt,
-                                     robotRead, facts { holder, bank, last4 } } and bankLetterBefore (the family's bank confirmation letter, 2.20.0)
+                                     robotRead, facts { holder, bank, last4 } } and bankLetterBefore (the family's bank confirmation letter, 2.20.0).
+                                     Rejected (2.55.6): rejectedBy, rejectedByEmails, rejectedAt, rejectedReason (admins only) and phoneOpen; the person's
+                                     requestNo is cleared and rejectedNo set (mainRejectedNo for the main member). A requestNo that points at a rejected
+                                     request counts as free
   approvals/{id}                     Family changes waiting for an admin (kind add, fix, or merge since 2.19.0)
   doubleChecks/{P-a+P-b}             A possible double an admin decided: "both are real" (with why, and the bank line when needed) or one undone;
                                      or only robotNote (Claude's note, 2.8.0) while the pair is still open (no decision field). 2.37.0: a restore

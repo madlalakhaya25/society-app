@@ -7,7 +7,7 @@
 import { call, admin, isLocal, VERSION, trackView, db, doc, getDoc } from './backend.js';
 import { SOCIETY_NAME } from './config.js';
 import { setSocietyLook, icon, bigWriting, watchUpdate } from './ui.js';
-import { esc, R } from './format.js';
+import { esc, fmtDate, R } from './format.js';
 import { S, $, sp, full, superAdmin } from './state.js';
 import { societyView } from './super.js';
 import { view, busy, run, loadTodo, toast, samsungNet, chromeLink } from './shell.js';
@@ -273,9 +273,9 @@ document.addEventListener('click', (ev) => {
     return fileForUpload(f).then((file) => run('adminPayoutProof', { no: d.pproof, file, ...(part ? { part } : {}) }, 'Saving…')).then(() => { toast('Proof saved.'); return d.pfrom === 'todo' ? loadTodo().then(reopenRequests) : callsView(); }, (e) => toast(e.message, 'err'));
   }
   if (d.req != null) {
-    const i = Number(d.req), x = S.todo.requests[i], v = (id) => ($(id + i) ? $(id + i).value : undefined);
-    return run('adminUpdateRequest', { no: x.no, status: v('st') || x.status, phoned: $('ph' + i) ? $('ph' + i).checked : undefined, idNumber: v('id'), certSurname: v('cs'), certNames: v('cn'), certNo: v('cno'), reason: v('rs'), sameChecked: $('sc' + i) ? $('sc' + i).checked : undefined, note: v('nt') }, 'Saving…')
-      .then((r) => { toast(r.callId ? `Approved. Contribution ${r.callId} opened.` : r.waiting ? `Approved. It waits its turn: the contribution opens by itself${r.opens ? ` about ${fmtDate(r.opens)}` : ''}.` : r.second ? `First approval saved (${r.warns.length} ${r.warns.length === 1 ? 'warning' : 'warnings'}). A different full admin must approve it too.` : r.held ? r.text : 'Saved', r.held ? 'err' : undefined); if (r.callId) return callsView(); if (r.held) return loadTodo().then(reopenRequests); return reopenRequests(); }, (e) => toast(e.message, 'err'));
+    const i = Number(d.req), x = S.todo.requests[i], v = (id) => ($(id + i) ? $(id + i).value : undefined), no = v('st') === 'rejected';
+    return run('adminUpdateRequest', { no: x.no, status: v('st') || x.status, phoned: $('ph' + i) ? $('ph' + i).checked : undefined, idNumber: v('id'), certSurname: v('cs'), certNames: v('cn'), certNo: v('cno'), reason: no ? v('rj') : v('rs'), sameChecked: $('sc' + i) ? $('sc' + i).checked : undefined, note: v('nt') }, 'Saving…')
+      .then((r) => { toast(r.callId ? `Approved. Contribution ${r.callId} opened.` : r.waiting ? `Approved. It waits its turn: the contribution opens by itself${r.opens ? ` about ${fmtDate(r.opens)}` : ''}.` : r.second ? `First approval saved (${r.warns.length} ${r.warns.length === 1 ? 'warning' : 'warnings'}). A different full admin must approve it too.` : r.held ? r.text : no ? `${x.no}: not approved. Phone the family to explain. The death can be reported again.` : 'Saved', r.held ? 'err' : undefined); if (r.callId) return callsView(); if (r.held || no) return loadTodo().then(reopenRequests); return reopenRequests(); }, (e) => toast(e.message, 'err'));
   }
   if (d.nhreject != null) return nameHoldAct(Number(d.nhreject), 'reject');
   if (d.nhconfirm != null) return nameHoldAct(Number(d.nhconfirm), 'confirm');

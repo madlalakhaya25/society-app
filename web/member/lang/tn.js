@@ -764,4 +764,7 @@ export default {
   "You are saving {n} people. After this you cannot add anyone else yourself. Only an admin can.": "O boloka batho ba le {n}. Morago ga seno ga o kitla o tlhola o kgona go itsenyetsa motho yo mongwe. Ke motsamaisi fela yo o ka dirang seo.",
   "Tap again to save my family list": "Tobetsa gape go boloka lenaane la lelapa la me",
   "Family lists are now closed, so members can no longer add or change people. Please speak to an admin and they will do it for you.": "Mananeo a malapa a tswaletswe jaanong, ka jalo maloko ga a sa kgona go tsenya kgotsa go fetola batho. Tsweetswee bua le motsamaisi, o tla go direla.",
+  // 2.55.6: Check a request with its number, while it waits its turn and while members are paying
+  "Approved. Members pay one contribution at a time, so this one waits its turn. An admin will phone you when the money is sent.": "E amogetswe. Maloko a duela kabelo e le nngwe ka nako, ka jalo kopo e e emetse nako ya yone. Motsamaisi o tla go leletsa fa madi a rometswe.",
+  "Approved. Members are paying now. An admin will phone you when the money is sent.": "E amogetswe. Maloko a duela jaanong. Motsamaisi o tla go leletsa fa madi a rometswe.",
 };

@@ -402,13 +402,15 @@ function moveBlock(p) {
 
 /**
  * Why a name on a family list may no longer be changed by one admin (2.17.0), or '': the person died, has a support request, or
- * had one not accepted because the names did not match. Otherwise a family could change the list to fit a certificate.
- * For the main member: { deceasedAt: mainDeceasedAt, requestNo: mainRequestNo, nameRejectedNo: mainNameRejectedNo }.
+ * had one not accepted (because the names did not match, or since 2.55.6 for any other reason). Otherwise a family could change
+ * the list to fit a certificate.
+ * For the main member: { deceasedAt: mainDeceasedAt, requestNo: mainRequestNo, nameRejectedNo: mainNameRejectedNo, rejectedNo: mainRejectedNo }.
  */
 export function nameLocked(p) {
   if (p.deceasedAt) return 'has passed away';
   if (p.requestNo) return `has a support request (${p.requestNo})`;
   if (p.nameRejectedNo) return `had a support request not accepted because the names did not match (${p.nameRejectedNo})`;
+  if (p.rejectedNo) return `had a support request that was not approved (${p.rejectedNo})`;
   return '';
 }
 /**

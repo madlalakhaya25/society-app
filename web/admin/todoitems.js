@@ -719,6 +719,14 @@ const waitBlockText = (x) => `Waiting period: ${x.personId === 'main' ? 'the mai
 /** 2.50.0: approved, but members still have time to pay another contribution: this one waits its turn. */
 const lineText = (x) => { const at = (S.line || {})[x.no]; return `Waits its turn${at ? `, opens about ${fmtDate(at)}` : ''}`; };
 const lineBox = (x) => `<p class="msg ok">${esc(lineText(x))}. Members pay one contribution at a time, so it opens by itself when the one before it has had its 5 days. Then share it with the group from Money.</p>`;
+/** Who reported it, with their number: only full admins get it (2.55.6; the server leaves it out for a limited admin). */
+const reporter = (x) => nameCase(x.claimant) + (x.claimantCell ? ' · ' + x.claimantCell : '');
+/**
+ * The statuses one admin may choose (2.55.6): never back or Rejected once the contribution was opened (callId: the server refuses it
+ * too). A name hold and a death in the waiting period are never Approved.
+ */
+const statusChoices = (x) => ((x.parts || []).length || (x.callId && x.status === 'approved') ? ['approved']
+  : (x.nameHold ? ['pending', 'disputed'] : x.waitBlock && x.status !== 'approved' ? ['pending', 'disputed', 'rejected'] : ['pending', 'approved', 'disputed', 'rejected']).filter((s) => s !== 'rejected' || !x.callId));
 export function reqCard(x, i) {
   const st = x.status;
   // The approve form's boxes are new (empty) each time the card is drawn: fill the names and certificate number from what the
@@ -727,7 +735,7 @@ export function reqCard(x, i) {
   const status = x.nameHold ? ['Status', 'On hold: names do not match', 'kvbad'] : ['Status', sc(st)];
   const person = nameCase(x.person); // 2.20.2: capitals per word, as typed or not (display only)
   return `<div class="card"><h2 style="margin-top:0">${esc(x.no)} · ${esc(person)}${x.nameHold ? HOLD_PILL : ''}${x.holdClash ? CLASH_PILL : ''}</h2>
-    ${kv([['Member', x.bp + ' · ' + nameCase(x.member)], ['Who passed away', `${person} (${x.role === 'Main member' ? 'main member' : x.relationship || x.role})`], ['Date of death', fmtDate(x.dateOfDeath)], ['Reported by', nameCase(x.claimant) + ' · ' + x.claimantCell], ['Received', fmtWhen(x.receivedAt)], status, ['Approved by', x.approvedBy], ['Contribution', x.callId || (waitsInLine(x) ? lineText(x) : '')]])}
+    ${kv([['Member', x.bp + ' · ' + nameCase(x.member)], ['Who passed away', `${person} (${x.role === 'Main member' ? 'main member' : x.relationship || x.role})`], ['Date of death', fmtDate(x.dateOfDeath)], ['Reported by', reporter(x)], ['Received', fmtWhen(x.receivedAt)], status, ['Approved by', x.approvedBy], ['Contribution', x.callId || (waitsInLine(x) ? lineText(x) : '')]])}
     ${checksHtml(x)}${holdsHtml(x)}
     ${x.keyedBy && x.keyedBy !== 'Member' ? `<p class="muted">Reported by ${esc(x.keyedBy)} for the member.</p>` : ''}
     ${slipBtn(x, 'View death certificate')}${certHistoryHtml(x)}
@@ -736,11 +744,12 @@ export function reqCard(x, i) {
     ${x.nameHold ? '' : phoneHtml(x, i)}
     <div class="fin">
       ${rejectAskHtml(x, i)}${nameHoldHtml(x, i)}${clearedHtml(x)}
-      <label for="st${i}">Status</label><select id="st${i}">${(x.nameHold ? ['pending', 'disputed'] : x.waitBlock && st !== 'approved' ? ['pending', 'disputed', 'rejected'] : (x.parts || []).length ? ['approved'] : ['pending', 'approved', 'disputed', 'rejected']).map((s) => `<option value="${s}"${s === st ? ' selected' : ''}>${sc(s)}</option>`).join('')}</select>
+      <label for="st${i}">Status</label><select id="st${i}" data-reqst="${i}">${statusChoices(x).map((s) => `<option value="${s}"${s === st ? ' selected' : ''}>${sc(s)}</option>`).join('')}</select>
+      ${statusChoices(x).includes('rejected') ? `<div id="rjb${i}" hidden><label for="rj${i}">Why it is not approved (only admins see this)</label><input id="rj${i}" maxlength="200"><p class="muted">The family reads "Not approved. An admin will contact you to explain." It then goes to Phone the family, and the death can be reported again.</p></div>` : ''}
       ${x.nameHold ? '<p class="msg err lock lockln">Locked: Approved is not possible while the names do not match.</p>' : ''}
       ${x.waitBlock && st !== 'approved' ? '<p class="msg err lock lockln">Locked: Approved is not possible. The death is in the waiting period.</p>' : ''}
       ${x.holdClash && st !== 'approved' ? '<p class="msg err lock lockln">Support was on hold: Approved is refused while support was on hold on the date of death or less than 72 hours before it ended. The app checks again when you save.</p>' : ''}
-      ${(x.parts || []).length ? '<p class="muted lockln">Part of the money was already paid, so this stays Approved until the final part. To stop further payments, use Stop further payments below.</p>' : ''}
+      ${(x.parts || []).length ? '<p class="muted lockln">Part of the money was already paid, so this stays Approved until the final part. To stop further payments, use Stop further payments below.</p>' : x.callId && st === 'approved' ? `<p class="muted lockln">Members are paying ${esc(x.callId)}, so this stays Approved. If something is wrong, do not pay the family yet and speak to the owner.</p>` : ''}
       ${st === 'pending' && x.firstApproval && !x.nameHold ? `<div class="card infocard"><p><b>First approval by ${esc(x.firstApproval.by)}</b>${x.firstApproval.at ? ', ' + esc(fmtWhen(x.firstApproval.at)) : ''}: ${esc(x.firstApproval.reason)}</p>
         <ul class="checks bad il">${(x.firstApproval.warns || []).map((c) => `<li class="no">${esc(c)}</li>`).join('')}</ul>
         <p class="muted">${x.firstApproval.email === S.me.email ? 'A different full admin must approve it too.' : 'Check every point in the red box yourself. Choose Approved and Save to open the contribution, or Disputed / Rejected.'} Certificate no. ${esc(x.firstApproval.certNo)}, ID ending ${esc(x.firstApproval.idLast4)}.</p></div>` : ''}
@@ -766,7 +775,7 @@ export function reqCard(x, i) {
  */
 export function doneReqCard(x) {
   const paid = x.status === 'paid', notes = (x.notes || []).slice(-1);
-  const why = x.rejectedFor === 'name-mismatch' ? 'The names on the certificate are not the same as on the family list (two full admins)' : '';
+  const why = x.rejectedFor === 'name-mismatch' ? 'The names on the certificate are not the same as on the family list (two full admins)' : x.rejectedReason || ''; // 2.55.6: why, as the admin typed it (admins only)
   return `<div class="card donereq"><h2 style="margin-top:0">${esc(x.no)} · ${esc(nameCase(x.person))}</h2>
     ${kv([['Member', x.bp + ' · ' + nameCase(x.member)], ['Who passed away', `${nameCase(x.person)} (${x.role === 'Main member' ? 'main member' : x.relationship || x.role || 'family'})`], ['Date of death', fmtDate(x.dateOfDeath)], ['Reported by', nameCase(x.claimant)], ['Received', fmtWhen(x.receivedAt)],
       ['Status', sc(x.status)], ['Why', why], [paid ? 'Approved by' : 'Rejected by', paid ? x.approvedBy : x.rejectedBy], ['Contribution', x.callId],
@@ -798,7 +807,7 @@ function nameCheckHtml(x) {
   return n.lines.map((l) => `<p class="msg ${n.ok ? 'ok' : 'err'} namecheck">${esc(l)}</p>`).join('');
 }
 /** Phone the person who reported it, and the tick that is saved with the request (adminUpdateRequest phoned). */
-const phoneHtml = (x, i) => `<a class="btn wa" href="tel:${esc(x.claimantCell)}">Phone ${esc(first(x.claimant))}</a>
+const phoneHtml = (x, i) => !full() ? '<p class="muted">A full admin phones the family.</p>' : `<a class="btn wa" href="tel:${esc(x.claimantCell)}">Phone ${esc(first(x.claimant))}</a>
   <label class="check"><input type="checkbox" id="ph${i}" ${x.phoned ? 'checked' : ''}><span>I phoned the member</span></label>`;
 /**
  * The two names side by side (2.18.0), each word green when it counts as the same and red, underlined, when it does not. The words
@@ -980,6 +989,7 @@ function openReject(i) {
  * certificate counts. After a rejection: what to explain, and "Done: I phoned the family" as before (2.19.1: "Done: we spoke to
  * the family", as they may answer on WhatsApp).
  * 2.19.1: under the Phone button, a green "WhatsApp {first name}" with a kind message ready (familymsg.js) for the person who
+ * 2.55.6: also any other request that was not approved, with why (rejectedReason). Full admins only: a limited admin has no number.
  * reported it, on both kinds of card (not shown when their number cannot be used on WhatsApp). Sending it is saved (familyWa)
  * and shown under the buttons (triedHtml); the item stays until the family has answered.
  */
@@ -990,7 +1000,11 @@ export function phoneCard(x, i) {
     + (link ? `<a class="btn wagreen" href="${esc(link)}" target="_blank" rel="noopener" data-fwa="${i}">${icon('chat')}WhatsApp ${esc(first(x.claimant))}</a>` : '')
     + triedHtml(x, rej);
   if (rej || !x.nameHold) {
-    const cert = certNamesOf(x);
+    const cert = certNamesOf(x), other = rej && x.rejectedFor !== 'name-mismatch' && x.rejectedReason;
+    if (other) return `<div class="card"><h2 style="margin-top:0">${esc(x.no)} · ${esc(nameCase(x.person))}</h2>
+      ${kv([['Member', x.bp + ' · ' + nameCase(x.member)], ['Why', `Not approved: ${x.rejectedReason}`], ['Rejected by', x.rejectedBy], ['Reported by', reporter(x)]])}
+      <p class="muted">Say you are sorry for their loss, and explain kindly why it was not approved. If something can be put right, they can report the death again.</p>
+      ${phone}<button class="btn" type="button" data-phoned="${i}">Done: we spoke to the family</button></div>`;
     return `<div class="card"><h2 style="margin-top:0">${esc(x.no)} · ${esc(nameCase(x.person))}</h2>
       ${kv([['Member', x.bp + ' · ' + nameCase(x.member)], ['Why', rej ? 'Not accepted: the names are not the same (two admins)' : 'Names to check: not the same as the family list'], ['On the family list', nameCase(x.person)], ['On the certificate', cert], ['Reported by', nameCase(x.claimant) + ' · ' + x.claimantCell]])}
       <p class="muted">${rej ? 'Explain kindly: the members agreed names must match. If a wrong file was sent, they can report the death again with the right certificate.' : 'Tell them kindly the names are being checked, and ask whether a wrong or unclear certificate was sent. Only the certificate counts: the surname and at least one first name must match the family list. Do not promise anything yet.'}</p>
@@ -1037,21 +1051,24 @@ export function phonedDone(i) {
 /**
  * What the family said on the phone (2.18.0, adminNameHold 'call'). "No answer" keeps the item here to try again. The other two
  * end it and take a full admin to the request: "They will send a new certificate" to Replace the death certificate, "The
- * certificate is right" to "The names really differ" (ask to reject; a different full admin confirms). A limited admin is told a
- * full admin does that.
+ * certificate is right" to "The names really differ" (ask to reject; a different full admin confirms).
  */
 export function phoneCall(i, answer) {
   const x = (S.todo.phone || [])[i]; if (!x) return;
   return run('adminNameHold', { no: x.no, action: 'call', answer }, 'Saving…').then(async () => {
     if (answer === 'no-answer') { toast('Saved: no answer. It stays here to try again later.', 'ok'); return loadTodo().then(() => todoView('phone')); }
     const newCert = answer === 'new-cert';
-    if (!full()) { toast(newCert ? 'Saved. A full admin puts the new certificate on the request when it comes.' : 'Saved. A full admin decides: ask to reject, and a different full admin confirms.', 'ok'); return loadTodo().then(() => todoView('phone')); }
     toast(newCert ? 'Saved. When the new certificate comes, put it on the request here: Replace the death certificate.' : 'Saved. Ask to reject it here: a different full admin confirms.', 'ok');
     await todoView('requests');
     const k = (S.todo.requests || []).findIndex((y) => y.no === x.no);
     if (k >= 0) { if (newCert) openReplace(k); else openReject(k); }
   }, (e) => toast(e.message, 'err'));
 }
+/** 2.55.6: Rejected chosen on a request: the box for why shows (the server asks for it too). */
+document.addEventListener('change', (ev) => {
+  const el = ev.target.closest && ev.target.closest('[data-reqst]'); if (!el) return;
+  const box = $('rjb' + el.dataset.reqst); if (box) box.hidden = el.value !== 'rejected';
+});
 /** As the admin types the ID number, say whether it is the one Claude read (compared by hash: only its last 4 digits are kept). */
 document.addEventListener('input', async (ev) => {
   const el = ev.target.closest && ev.target.closest('[data-idcheck]'); if (!el) return;

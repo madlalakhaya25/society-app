@@ -230,6 +230,17 @@ export async function feePaidAt(sid, member) {
   return p ? rules.toMs(p.decidedAt) || Date.parse(String(p.paidOn || '') + 'T12:00:00+02:00') || 0 : 0;
 }
 
+/**
+ * 2.55.6: the request that still holds this person ('' when they can be reported). A number that points at a rejected request
+ * counts as free: before 2.55.6 an ordinary rejection left it on the person, and nobody could report that death again.
+ * get: reads a document (a transaction's own read when the request is saved).
+ */
+async function heldByRequest(sid, person, get = (ref) => ref.get()) {
+  const no = String((person || {}).requestNo || '');
+  if (!no) return '';
+  const r = (await get(db().doc(`societies/${sid}/requests/${no}`))).data();
+  return r && r.status === 'rejected' ? '' : no;
+}
 /** Who the activity log names for a hold stop found when a death is reported (2.23.0). */
 const HOLD_CHECK_BY = { name: 'System (hold check)', email: '' };
 
@@ -246,7 +257,8 @@ export async function fileDeathRequest(sid, bp, d, keyedBy) {
     const block = rules.feeBlock(society, member); if (block) fail(block);
     const person = (member.family || []).find((p) => p.id === d.personId) || (d.personId === 'main' ? rules.mainAsPerson(member) : null);
     if (!person) fail('Please choose the person who passed away.');
-    if (person.requestNo) fail(`A support request for ${person.name} was already received (${person.requestNo}). An admin will contact you.`);
+    const already = (no) => { if (no) fail(`A support request for ${person.name} was already received (${no}). An admin will contact you.`); };
+    already(await heldByRequest(sid, person));
     const dod = String(d.dateOfDeath || '');
     if (!rules.validPastDate(dod, 2000)) fail('Please check the date of death.');
     // 2.21.0: a death in the waiting period cannot be sent (and never approved, rules.requestReview). The member page says so before
@@ -282,6 +294,8 @@ export async function fileDeathRequest(sid, bp, d, keyedBy) {
     const memberRef = db().doc(`societies/${sid}/members/${bp}`);
     await db().runTransaction(async (tx) => {
       const m = (await tx.get(memberRef)).data();
+      // 2.55.6: looked at again here, so two reports for one person at the same moment never both succeed.
+      already(await heldByRequest(sid, person.id === 'main' ? rules.mainAsPerson(m) : (m.family || []).find((p) => p.id === person.id), (ref) => tx.get(ref)));
       const fam = (m.family || []).map((p) => (p.id === person.id ? { ...p, requestNo: no } : p));
       tx.update(memberRef, person.id === 'main' ? { mainRequestNo: no } : { family: fam });
       tx.set(db().doc(`societies/${sid}/requests/${no}`), {
@@ -378,7 +392,9 @@ export const requestStatus = onCall(async (req) => {
     fail('We could not match that request number and cellphone number.');
   }
   const x = r.data();
-  return { no, person: x.person, status: rules.requestStatusText(x.status, x), received: x.receivedAt?.toDate?.().toISOString() || '' };
+  // 2.55.6: whether members are paying its contribution now, so this says the same as Your requests.
+  const c = x.status === 'approved' && x.callId ? (await db().doc(`societies/${sid}/calls/${x.callId}`).get()).data() : null;
+  return { no, person: x.person, status: rules.requestStatusText(x.status, x, c), received: x.receivedAt?.toDate?.().toISOString() || '' };
 });
 
 /**

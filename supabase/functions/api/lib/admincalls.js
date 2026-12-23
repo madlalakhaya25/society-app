@@ -142,6 +142,9 @@ export const adminUpdateRequest = onCall(async (req) => {
   // money was sent: "Stop further payments" (two full admins, adminPartsStop) is the way to stop it.
   // 2.20.1: the same while an amount is held back after collection ended (heldBack), even when no part was paid.
   if (status !== old.status && ((Array.isArray(old.parts) && old.parts.length) || old.heldBack)) fail(`Part of the money was already paid to the family, so ${old.no || 'this request'} stays approved until the final part. To stop further payments, use "Stop further payments" (two full admins).`);
+  // 2.55.6: once its contribution was opened, members are paying it (or paid it): one admin can no longer set the request back or
+  // reject it, because the contribution would stay open while the family could never be paid.
+  if (status !== old.status) contributionStays(old, no, status);
   // The name check (2.17.0): two full admins rejected it because the names do not match (the member may report again), or it is on
   // a name hold: never approved as it is, and rejected for the names only by two full admins (adminNameHold).
   if (old.status === 'rejected' && old.rejectedFor === rules.NAME_MISMATCH && status !== 'rejected') fail('Two full admins agreed the names do not match, so this request stays as it is. The member can report the death again with the right certificate.');
@@ -150,6 +153,10 @@ export const adminUpdateRequest = onCall(async (req) => {
   if (status !== old.status && admin.role !== 'full') {
     throw new HttpsError('permission-denied', 'Only full admins can approve, pay, reject or dispute a request, or set it back.');
   }
+  // 2.55.6: a rejection is final: the person was freed, so the death may already have been reported again under a new number.
+  if (old.status === 'rejected' && status !== 'rejected') fail(`${no} was not approved, so it stays as it is. The death can be reported again, by the member or by an admin on the member's page.`);
+  // 2.55.6: only full admins phone the family (a limited admin never gets the number, reads.js noAccounts).
+  if (phoned === true && !old.phoned && admin.role !== 'full') throw new HttpsError('permission-denied', 'Only full admins phone the family and tick "I phoned the member".');
   const upd = { updatedAt: FieldValue.serverTimestamp() };
   if (note) upd.notes = FieldValue.arrayUnion(`${admin.name}: ${String(note).slice(0, 300)}`);
   if (phoned === true) upd.phoned = true;
@@ -236,6 +243,21 @@ export const adminUpdateRequest = onCall(async (req) => {
   } else if (status !== old.status) {
     upd.status = status;
     if (old.inLine) upd.inLine = null; // 2.50.0: no longer approved, so it leaves the line
+    // 2.55.6: a rejection needs a reason (admins only), keeps who did it, opens "Phone the family" (the member reads "An admin will
+    // contact you to explain") and frees the person, so the death can be reported again.
+    const rejected = status === 'rejected', why = oneLine(reason);
+    if (rejected && why.length < 3) fail('Write why it is not approved. Only admins see it. Then phone the family to explain.');
+    if (rejected) Object.assign(upd, { rejectedBy: admin.name, rejectedByEmails: [admin.email], rejectedAt: new Date(), rejectedReason: why, phoneOpen: true, phoneFamily: { kind: 'rejected', at: new Date() } });
+    // In one transaction: it must still be as it was read, and its contribution may have opened meanwhile (its turn in line).
+    const change = async (m, tx) => {
+      const cur = (await tx.get(rRef)).data();
+      if (!cur || cur.status !== old.status) fail(`${no} was changed by another admin meanwhile. Open it again.`);
+      contributionStays(cur, no, status);
+      tx.update(rRef, upd);
+      if (m) freeRequestNo(m, cur, no, 'rejectedNo');
+    };
+    if (rejected) await withMember(sid, old.bp, change); else await db().runTransaction((tx) => change(null, tx));
+    saved = true;
   }
   if (!saved) await rRef.update(upd);
   if (old.inLine && status !== old.status) await leaveLine(sid, no);
@@ -250,7 +272,7 @@ export const adminUpdateRequest = onCall(async (req) => {
     });
   }
   const usedCredit = newCall ? await applyCredit(sid, callId, Number(society.levy || 0), society) : 0;
-  await log(sid, admin, 'Support request ' + (upd.status || 'note'), `${no} ${old.bp} ${old.person}${callId ? (newCall ? ' · call ' + callId + ' opened' : ' · its contribution ' + callId + ' (opened before) is kept; no new one') : ''}${inLine ? ' · waits in line: its contribution opens when the one before it has had its days to pay' : ''}${usedCredit ? ` · credit used for ${usedCredit} members` : ''}`);
+  await log(sid, admin, 'Support request ' + (upd.status || 'note'), `${no} ${old.bp} ${old.person}${upd.rejectedReason ? `. Why: ${upd.rejectedReason}` : ''}${callId ? (newCall ? ' · call ' + callId + ' opened' : ' · its contribution ' + callId + ' (opened before) is kept; no new one') : ''}${inLine ? ' · waits in line: its contribution opens when the one before it has had its days to pay' : ''}${usedCredit ? ` · credit used for ${usedCredit} members` : ''}`);
   if (inLine) {
     // Others were in line but nothing is running any more (the regular check has not run yet): the first one opens now.
     await openNext(sid);
@@ -262,17 +284,34 @@ export const adminUpdateRequest = onCall(async (req) => {
 });
 
 /**
- * The request was rejected for the names: the person's request number is cleared (only when it is this request), so the member can
- * report the same person again, and the person remembers it (nameRejectedNo): their name on the list can then be fixed only by two
- * full admins (adminfamily.js).
+ * The request was rejected: the person's request number is cleared (only when it is this request), so the same person can be
+ * reported again, and the person remembers it (mark: nameRejectedNo when it was for the names, rejectedNo for any other reason,
+ * 2.55.6): their name on the list can then be fixed only by two full admins (adminfamily.js nameLocked), as before.
+ * 2.55.6: a request that was approved and still waited in line had put the date of death on the person: it goes too.
  */
-export function freeRequestNo(m, r, no) {
-  if (r.personId === 'main') { if (m.mainRequestNo === no) delete m.mainRequestNo; m.mainNameRejectedNo = no; return; }
+export function freeRequestNo(m, r, no, mark = 'nameRejectedNo') {
+  const alive = r.approvedAt && r.dateOfDeath;
+  if (r.personId === 'main') {
+    if (m.mainRequestNo === no) { delete m.mainRequestNo; if (alive && m.mainDeceasedAt === r.dateOfDeath) delete m.mainDeceasedAt; }
+    m[mark === 'rejectedNo' ? 'mainRejectedNo' : 'mainNameRejectedNo'] = no;
+    return;
+  }
   m.family = (m.family || []).map((p) => {
     if (p.id !== r.personId) return p;
     const { requestNo, ...rest } = p;
-    return { ...(requestNo === no ? rest : p), nameRejectedNo: no };
+    if (requestNo === no && alive && rest.deceasedAt === r.dateOfDeath) delete rest.deceasedAt;
+    return { ...(requestNo === no ? rest : p), [mark]: no };
   });
+}
+/**
+ * 2.55.6: an approved request whose contribution was opened (callId) is not set back or rejected by one admin, and one that was set
+ * back before 2.55.6 is not rejected either: approve it again. Two full admins can stop further payments (payout.js adminPartsStop).
+ */
+function contributionStays(r, no, status) {
+  if (!r.callId || !(r.status === 'approved' || status === 'rejected')) return;
+  fail(r.status === 'approved'
+    ? `${no} stays approved: members are paying its contribution ${r.callId}, so it cannot be set back or rejected. If something is wrong, do not pay the family yet and speak to the owner. After part 1 is paid, two full admins can use "Stop further payments".`
+    : `${no} cannot be rejected: members are paying its contribution ${r.callId}. Speak to the owner.`);
 }
 
 /**
@@ -283,9 +322,9 @@ export function freeRequestNo(m, r, no) {
  *              differs, the person's request number is cleared so the member can report again, and "Phone the family" opens.
  *   'misread'  (any full admin, also instead of confirming) the certificate was misread: the names typed from it are checked again,
  *              and if they match the hold is cleared (that admin cannot give the final approval). If not, the hold stays.
- *   'phoned'   (any admin) the family was phoned: the "Phone the family" item leaves To do. Still used after a rejection, and by
+ *   'phoned'   (any full admin since 2.55.6: a limited admin has no number to phone) the family was phoned: the "Phone the family" item leaves To do. Still used after a rejection, and by
  *              pages from before 2.18.0.
- *   'call'     (any admin, 2.18.0) the family was phoned about a hold, with what they said (answer: rules.CALL_ANSWERS): "They
+ *   'call'     (any full admin, 2.18.0) the family was phoned about a hold, with what they said (answer: rules.CALL_ANSWERS): "They
  *              will send a new certificate" and "The certificate is right: names differ" end the phone item; "No answer" keeps it,
  *              with the try and its time. Saved on the request (phoneFamily.calls: who, when, the answer) and in the log. The
  *              answer decides nothing: only the certificate counts.
@@ -298,11 +337,13 @@ export function freeRequestNo(m, r, no) {
  * The robot can do none of these.
  */
 const HOLD_ACTIONS = ['reject', 'confirm', 'misread', 'phoned', 'call', 'disagree'];
+/** What the phone call to the family is about, for the activity log. */
+const phoneAbout = (r) => ((r.phoneFamily || {}).kind !== 'rejected' ? 'name hold' : r.rejectedFor === rules.NAME_MISMATCH || !r.rejectedReason ? 'names did not match' : 'not approved');
 /** A short reason typed by an admin, in one line. */
 const oneLine = (v, n = 200) => String(v || '').replace(/\s+/g, ' ').trim().slice(0, n);
 export const adminNameHold = onCall(async (req) => {
   const { sid, no, action } = req.data || {};
-  const { admin } = await asAdmin(req, sid, { full: action !== 'phoned' && action !== 'call' });
+  const { admin } = await asAdmin(req, sid, { full: true });
   if (!/^C-\d{4,6}$/.test(String(no || ''))) fail('Request not found.');
   if (!HOLD_ACTIONS.includes(action)) fail('Choose what to do.');
   const ref = db().doc(`societies/${sid}/requests/${no}`);
@@ -314,7 +355,7 @@ export const adminNameHold = onCall(async (req) => {
       const r = (await tx.get(ref)).data();
       if (!r.phoneOpen) fail(`${no} is not waiting for a phone call.`);
       tx.update(ref, { phoneOpen: false, phoneFamily: { ...(r.phoneFamily || {}), done: { by: admin.name, byEmail: admin.email, at: new Date() } } });
-      log(sid, admin, 'Phoned the family', `${no} ${r.bp} (${(r.phoneFamily || {}).kind === 'rejected' ? 'names did not match' : 'name hold'})`, tx);
+      log(sid, admin, 'Phoned the family', `${no} ${r.bp} (${phoneAbout(r)})`, tx);
     });
     return { ok: true };
   }
@@ -327,8 +368,7 @@ export const adminNameHold = onCall(async (req) => {
       const wa = answer === 'whatsapp';
       if (!wa && !held(r)) fail(`${no} is not on a name hold. Use "Done: we spoke to the family".`);
       tx.update(ref, { ...rules.phoneCallUpdate(r, admin, answer), updatedAt: FieldValue.serverTimestamp() });
-      const kind = (r.phoneFamily || {}).kind === 'rejected' ? 'names did not match' : 'name hold';
-      log(sid, admin, wa ? 'WhatsApp to the family' : 'Phoned the family', `${no} ${r.bp} (${kind}): ${rules.CALL_ANSWERS[answer]}`, tx);
+      log(sid, admin, wa ? 'WhatsApp to the family' : 'Phoned the family', `${no} ${r.bp} (${phoneAbout(r)}): ${rules.CALL_ANSWERS[answer]}`, tx);
     });
     return { ok: true, answer, open: rules.KEEPS_OPEN.includes(answer) };
   }

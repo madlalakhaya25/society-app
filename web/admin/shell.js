@@ -97,7 +97,8 @@ export async function loadTodo(rows = false) {
     getDocs(query(collection(db, sp() + '/requests'), where('status', 'in', ['pending', 'approved', 'disputed']))),
   ];
   // "Phone the family" (2.17.0): name holds and requests not accepted for the names, until an admin has phoned (phonedDone).
-  const phone = getDocs(query(collection(db, sp() + '/requests'), where('phoneOpen', '==', true))).catch(() => null);
+  // 2.55.6: any request that was not approved too. Full admins only: a limited admin never gets the family's number.
+  const phone = !full() ? null : getDocs(query(collection(db, sp() + '/requests'), where('phoneOpen', '==', true))).catch(() => null);
   if (full()) { qs.push(getDocs(query(collection(db, sp() + '/payments'), where('status', '==', 'to-check')))); qs.push(getDocs(query(collection(db, sp() + '/codeRequests'), where('status', '==', 'waiting')))); qs.push(getDocs(query(collection(db, sp() + '/creditChanges'), where('status', '==', 'to-check')))); qs.push(getDocs(query(collection(db, sp() + '/cellChanges'), where('status', '==', 'to-check'))).catch(() => null)); qs.push(getDocs(query(collection(db, sp() + '/fixes'), where('status', '==', 'to-check'))).catch(() => null)); }
   const dblP = full() ? run('adminDoubles', {}, false).catch(() => null) : Promise.resolve(null); // possible doubles: worked out on the server
   const [[a, r, p, c, k, n, f], dbl, ph] = await Promise.all([Promise.all(qs), dblP, phone]);
