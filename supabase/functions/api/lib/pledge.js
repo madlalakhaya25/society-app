@@ -12,6 +12,7 @@ import * as ledger from './ledger.js';
 import { onCall, HttpsError, fail, db } from './core.js';
 import { asAdmin, log, notOwnBp } from './adminauth.js';
 import { markLeft } from './adminmembers.js';
+import { rand } from './fmt.js'; // amounts as on every page ("R1,500")
 
 export const STAY_DAYS = 14, HELP_DAYS = 28, LEAVE_DAYS = 7, AGAIN_DAYS = 60;
 /** After a death in the family the three choices are not shown, for this many days. */
@@ -109,7 +110,7 @@ export const memberChoose = onCall(async (req) => {
     }
     const next = { ...keep, choice, ...(choice === 'stay' ? { until } : {}) };
     tx.set(ref(sid, bp), next);
-    log(sid, by, choice === 'stay' ? 'Promised a date' : choice === 'help' ? 'Asked for help' : 'Asked to leave', `${bp}: owes R${cur.amount}${choice === 'stay' ? `, will pay by ${until}` : ''}`, tx);
+    log(sid, by, choice === 'stay' ? 'Promised a date' : choice === 'help' ? 'Asked for help' : 'Asked to leave', `${bp}: owes ${rand(cur.amount)}${choice === 'stay' ? `, will pay by ${until}` : ''}`, tx);
     return { choice: choiceOf(member, next, late, now) };
   });
 });
@@ -182,7 +183,7 @@ export const adminPledge = onCall(async (req) => {
     if (c.state === 'leave') fail('This member asked to leave. They must change their mind in the app first.');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(String(until || '')) || until < c.today || until > saDay(now + HELP_DAYS * DAY)) fail(`Choose a date in the next ${HELP_DAYS} days.`);
     tx.set(ref(sid, B), { bp: B, at: new Date(now), items: late.map((o) => o.no), amount: c.amount, choice: 'stay', until, agreedBy: admin.name, ...(p && p.brokenAt ? { brokenAt: p.brokenAt } : {}) });
-    log(sid, admin, 'Agreed a date', `${B}: pays R${c.amount} by ${until}`, tx);
+    log(sid, admin, 'Agreed a date', `${B}: pays ${rand(c.amount)} by ${until}`, tx);
     return { ok: true };
   });
 });

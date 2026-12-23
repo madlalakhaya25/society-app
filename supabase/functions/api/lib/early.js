@@ -123,7 +123,7 @@ export const adminEarly = onCall(async (req) => {
   if (op === 'backcheck') return { ok: true, dry };
   const w = fixReason(why);
   const r = await askFix(sid, admin, { kind: 'earlyBack', data: { bp: B, pay, why: w }, key: `${B}:${pay}`, bp: B, reason: w,
-    summary: waits ? `${B} ${pay}: do not keep R${waits} for Help to finish when it is confirmed` : `${B} ${pay}: give R${left} early help back to money paid ahead` });
+    summary: waits ? `${B} ${pay}: do not keep ${rand(waits)} for Help to finish when it is confirmed` : `${B} ${pay}: give ${rand(left)} early help back to money paid ahead` });
   return { ...r, dry };
 });
 
@@ -158,11 +158,11 @@ async function markRun(sid, admin, society, d) {
     if (block) fail(block);
     if (p.status === 'to-check') {
       tx.update(payRef(sid, no), { early: { ...mark, at } });
-      log(sid, admin, 'Early help marked', `${no} ${p.bp}: R${amount} to keep for Help to finish when it is confirmed${fams.length ? ` (${fams.join(', ')})` : ''}. Why: ${why}`, tx);
+      log(sid, admin, 'Early help marked', `${no} ${p.bp}: ${rand(amount)} to keep for Help to finish when it is confirmed${fams.length ? ` (${fams.join(', ')})` : ''}. Why: ${why}`, tx);
       return 0;
     }
     const k = keepInTx(m, { ...mark, pay: no }, at);
-    log(sid, admin, 'Early help kept for Help to finish', `${no} ${p.bp}: R${k} left money paid ahead${fams.length ? ` (${fams.join(', ')})` : ''}. Why: ${why}`, tx);
+    log(sid, admin, 'Early help kept for Help to finish', `${no} ${p.bp}: ${rand(k)} left money paid ahead${fams.length ? ` (${fams.join(', ')})` : ''}. Why: ${why}`, tx);
     return k;
   });
   const used = kept > 0 ? await useOpen(sid, first.bp) : 0;
@@ -191,14 +191,14 @@ async function backRun(sid, admin, society, d) {
     fixOnce(tx, sid, admin); // 2.55.13: made once, even when approving it is tried again (fixes.js)
     if (p && p.status === 'to-check' && p.early && p.bp === B) {
       tx.update(payRef(sid, pay), { early: null, earlyRemoved: { ...p.early, removedBy: admin.name, removedAt: at, why } });
-      log(sid, admin, 'Early help mark removed', `${pay} ${B}: R${c2(p.early.amount)} will not be kept when it is confirmed. Why: ${why}`, tx);
+      log(sid, admin, 'Early help mark removed', `${pay} ${B}: ${rand(p.early.amount)} will not be kept when it is confirmed. Why: ${why}`, tx);
       return { ok: true, back: 0, removed: c2(p.early.amount) };
     }
     const wasHeld = !!m.onHold, back = releaseInTx(m, { kind: 'admins', pay, at, by: admin.name });
     if (!(back > 0)) fail(`Nothing of ${pay} is kept for Help to finish now.`);
     const paid = payOpenFromCredit(m, open, society, null);
     if (wasHeld && rules.holdAgain(m, open, { society, waiting })) log(sid, admin, 'Support on hold', rules.holdAgainText(m), tx);
-    log(sid, admin, 'Early help back to money paid ahead', `${pay} ${B}: R${back}${paid.length ? ` · used for ${paid.join(', ')}` : ''}. Why: ${why}`, tx);
+    log(sid, admin, 'Early help back to money paid ahead', `${pay} ${B}: ${rand(back)}${paid.length ? ` · used for ${paid.join(', ')}` : ''}. Why: ${why}`, tx);
     return { ok: true, back, paid };
   });
 }
@@ -238,7 +238,7 @@ export async function earlyNightly(sid, now = Date.now()) {
         if (!(got > 0)) return 0;
         const paid = payOpenFromCredit(m, open, society, null);
         if (wasHeld && rules.holdAgain(m, open, { society, waiting, now })) log(sid, SYSTEM, 'Support on hold', rules.holdAgainText(m), tx);
-        log(sid, SYSTEM, 'Early help back to money paid ahead', `${m.bp}: R${got} (${due.map(([p, w]) => `${p}: ${w === 'days' ? `${EARLY_DAYS} days` : w === 'families' ? 'every family it was for had its help' : 'left the society'}`).join('; ')})${paid.length ? ` · used for ${paid.join(', ')}` : ''}`, tx);
+        log(sid, SYSTEM, 'Early help back to money paid ahead', `${m.bp}: ${rand(got)} (${due.map(([p, w]) => `${p}: ${w === 'days' ? `${EARLY_DAYS} days` : w === 'families' ? 'every family it was for had its help' : 'left the society'}`).join('; ')})${paid.length ? ` · used for ${paid.join(', ')}` : ''}`, tx);
         return got;
       });
       if (back > 0) { n += 1; total = c2(total + back); }

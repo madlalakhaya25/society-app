@@ -18,6 +18,7 @@ import * as rules from './rules.js';
 import { db } from './core.js';
 import { readCredits, withFullCredit } from './credits.js';
 import { lineRest } from './bankexplain.js';
+import { rand } from './fmt.js'; // amounts as on every page ("R1,500")
 
 const c2 = ledger.cents;
 /** "Cash to an admin" (adminRecordCash), the only way money reaches the society without passing the bank first. */
@@ -153,6 +154,6 @@ export function bankedWith(ev, { callId, amount, members }) {
 /** The words for an admin when a payout would be more than the money banked (the paid step refuses with them). */
 export function overBankedText({ banked, collected, notSeen, cash }, { paidSoFar, amount }) {
   const most = Math.max(0, c2(banked - paidSoFar));
-  return `This would pay the family R${c2(paidSoFar + amount)} in all, but only R${banked} of the R${collected} collected has been seen in the bank (R${notSeen} still to be seen${cash ? `, of which R${cash} is cash handed to an admin` : ''}). `
-    + `${most > 0 ? `Up to R${most} can be paid now. ` : ''}Upload a newer bank statement in the bank statement check and link its lines, then try again. To pay it anyway, ask a second admin (Pay more than banked).`;
+  return `This would pay the family ${rand(paidSoFar + amount)} in all, but only ${rand(banked)} of the ${rand(collected)} collected has been seen in the bank (${rand(notSeen)} still to be seen${cash ? `, of which ${rand(cash)} is cash handed to an admin` : ''}). `
+    + `${most > 0 ? `Up to ${rand(most)} can be paid now. ` : ''}Upload a newer bank statement in the bank statement check and link its lines, then try again. To pay it anyway, ask a second admin (Pay more than banked).`;
 }

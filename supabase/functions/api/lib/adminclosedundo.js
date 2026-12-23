@@ -61,7 +61,7 @@ export const adminUndoClosedPayment = onCall(async (req) => {
   if (dryRun) return { ok: true, dry };
   if (u.error) fail(u.error);
   const why = reasonOf(reason);
-  const earlier = Object.entries(dry.before).map(([id, amount]) => `${id} R${r2(amount)}`).join(', ');
+  const earlier = Object.entries(dry.before).map(([id, amount]) => `${id} ${rand(amount)}`).join(', ');
   const r = await askFix(sid, admin, {
     kind: 'undoClosedPayment',
     data: { no: n, reason: why, reopen: !!reopen, partBefore: verifiedBefore || dry.before },
@@ -195,7 +195,7 @@ export async function undoClosedPayment(sid, admin, society, { no, reason, reope
       log(sid, admin, 'Support on hold again', `${p.bp}: ${h.callId} owed again after ${n} was undone; on hold since ${rules.saShort(h.since.getTime(), true)}`, tx);
     }
     log(sid, admin, reopen ? 'Payment undone and reopened for correction' : 'Payment undone, including closed contributions',
-      `${n} ${p.bp} R${p.amount}: ${why}. Credit now R${u.credit}.${u.closed.length ? ` Closed contribution${u.closed.length === 1 ? '' : 's'} kept as owing: ${u.closed.join(', ')}` : ''}${reopen ? '. Payment sent back to Payments to check; amount must be corrected and confirmed by a different admin.' : ''}`, tx);
+      `${n} ${p.bp} ${rand(p.amount)}: ${why}. Credit now ${rand(u.credit)}.${u.closed.length ? ` Closed contribution${u.closed.length === 1 ? '' : 's'} kept as owing: ${u.closed.join(', ')}` : ''}${reopen ? '. Payment sent back to Payments to check; amount must be corrected and confirmed by a different admin.' : ''}`, tx);
     return u.unpay;
   });
 

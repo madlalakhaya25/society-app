@@ -45,6 +45,7 @@ import { payOpenFromCredit, openCallsOldestFirst, waitingOf } from './admincalls
 import { bankEvidence, bankedWith, creditUse, seenIn, helpKey } from './banked.js';
 import { withFullCredit } from './credits.js';
 import { earlyLeft, earlyFor, takeEarly, releaseInTx } from './earlyrules.js';
+import { rand } from './fmt.js'; // amounts as on every page ("R1,500")
 
 /** BOOST_SHORT (2.55.2: 0, the owner's decision of 22 December 2026, for now; it was 1500): the least that must be missing to start. */
 export const BOOST_SHORT = 0, BOOST_STEP = 5, BOOST_MOST = 30, BOOST_MONTH = 50, BOOST_DAYS = 7, BACK_DAYS = 90;
@@ -102,8 +103,8 @@ export function startBlock({ r, call, collected, limit, on, now = Date.now() }) 
   if (!call) return 'This request has no contribution yet.';
   if (!parts.collectionEnded({ collected, limit, open: call.open !== false, openedAt: call.openedAt, now }).ended) return 'Members are still contributing. Help to finish can start once collection has ended (7 days after the contribution opened).';
   const short = c2(limit - collected);
-  if (short <= 0) return `R${limit} was collected: nothing is missing.`;
-  if (short < BOOST_SHORT) return `Only R${short} is missing. Help to finish starts when R${BOOST_SHORT} or more is missing.`;
+  if (short <= 0) return `${rand(limit)} was collected: nothing is missing.`;
+  if (short < BOOST_SHORT) return `Only ${rand(short)} is missing. Help to finish starts when ${rand(BOOST_SHORT)} or more is missing.`;
   return '';
 }
 
@@ -263,7 +264,7 @@ async function startFacts(sid, society, no, now) {
   const monthAsked = windowAsked(boosts.filter((x) => x.no !== no), opensAt);
   const asked = members.filter((m) => askable(m, society, r.bp)).length, short = c2(limit - collected);
   const each = block ? 0 : boostEach({ short, asked, monthAsked });
-  const why = block || (!asked ? 'No member can be asked now.' : !each ? `Members were already asked R${monthAsked} for help to finish within ${BOOST_WINDOW} days of this one (at most R${BOOST_MONTH} in any ${BOOST_WINDOW} days). It can start once that is more than ${BOOST_WINDOW} days apart.` : '');
+  const why = block || (!asked ? 'No member can be asked now.' : !each ? `Members were already asked ${rand(monthAsked)} for help to finish within ${BOOST_WINDOW} days of this one (at most ${rand(BOOST_MONTH)} in any ${BOOST_WINDOW} days). It can start once that is more than ${BOOST_WINDOW} days apart.` : '');
   return { r, call, collected, limit, short, asked, each, monthAsked, month, opensAt, closesAt, waits: waits ? waits[0] : '', why };
 }
 
@@ -349,7 +350,7 @@ export const adminBoost = onCall(async (req) => {
       const stopped = { at: new Date(), by: admin.name, byEmail: admin.email, why: said };
       tx.update(boostRef(sid, no), { stopped });
       tx.update(reqRef(sid, no), { boost: { ...(r.boost || {}), stopped: true } });
-      log(sid, admin, 'Stopped help to finish', `${no}: ${said} (R${c2(b.given)} given by ${Number(b.givers || 0)} members stays with the family)`, tx);
+      log(sid, admin, 'Stopped help to finish', `${no}: ${said} (${rand(b.given)} given by ${Number(b.givers || 0)} members stays with the family)`, tx);
       return { ok: true };
     });
   }
@@ -367,7 +368,7 @@ export const adminBoost = onCall(async (req) => {
     tx.create(boostRef(sid, no), { no, callId: r.callId, person: r.person || (f.call || {}).person || '', bp: r.bp, short: f.short, asked: f.asked, each: f.each, month: f.month,
       opensAt, closesAt, ...(f.waits ? { waitsFor: f.waits } : {}), at, by: admin.name, byEmail: admin.email, gifts: {}, given: 0, givers: 0, back: {}, active: true });
     tx.update(reqRef(sid, no), { boost: { at, by: admin.name, each: f.each, short: f.short, opensAt, closesAt, given: 0 } });
-    log(sid, admin, 'Started help to finish', `${no}: R${f.short} missing; ${f.asked} members asked R${f.each} each; open ${saDay(f.opensAt)} to ${saDay(f.closesAt)}${f.waits ? ` (opens with ${f.waits}'s contribution)` : ''}`, tx);
+    log(sid, admin, 'Started help to finish', `${no}: ${rand(f.short)} missing; ${f.asked} members asked ${rand(f.each)} each; open ${saDay(f.opensAt)} to ${saDay(f.closesAt)}${f.waits ? ` (opens with ${f.waits}'s contribution)` : ''}`, tx);
     return { ok: true, ...out };
   });
   // 2.55.8: members who paid early help give their ask from it at once (when it opens later, the nightly run does it). A failure here
@@ -417,7 +418,7 @@ export async function settleBoost(sid, no, now = Date.now(), by = SYSTEM) {
   // members pay could then never be given back for it.
   const end = await giftWaits(sid, no) ? '' : endOf(fresh, { given: plan.given, total: plan.total, now, closed: !boostState(fresh, now, boostOn(society)).open && boostState(fresh, now).why !== 'waits' });
   if (end) await boostRef(sid, no).update({ active: false, done: { at: new Date(now), kind: end, back: c2(Object.values(fresh.back || {}).reduce((t, a) => t + Number(a || 0), 0)), off: end === 'off' ? c2(plan.given - plan.total) : 0 } });
-  if (added > 0 || end) await log(sid, by, 'Help to finish: given back', `${no}: R${added} to ${n} members now; R${plan.total} of R${plan.given} in all${end === 'off' ? `; the rest (R${c2(plan.given - plan.total)}) written off after ${BACK_DAYS} days` : end === 'back' ? '; everything was given back' : ''}`);
+  if (added > 0 || end) await log(sid, by, 'Help to finish: given back', `${no}: ${rand(added)} to ${n} members now; ${rand(plan.total)} of ${rand(plan.given)} in all${end === 'off' ? `; the rest (${rand(plan.given - plan.total)}) written off after ${BACK_DAYS} days` : end === 'back' ? '; everything was given back' : ''}`);
   return { total: plan.total, given: plan.given, added, members: n, end };
 }
 
@@ -478,7 +479,7 @@ export async function applyEarly(sid, no, now = Date.now(), by = SYSTEM, only = 
       if (got > 0) { n += 1; total = c2(total + got); }
     } catch (e) { console.error('boost: early help for', sid, no, m0.bp, e && e.message); }
   }
-  if (total > 0) await log(sid, by, 'Help to finish: early help used', `${no}: R${total} from the early help of ${n} members`);
+  if (total > 0) await log(sid, by, 'Help to finish: early help used', `${no}: ${rand(total)} from the early help of ${n} members`);
   return { members: n, amount: total };
 }
 
@@ -556,7 +557,7 @@ export const memberBoost = onCall(async (req) => {
       // As all money paid ahead: it pays what the member owes at once, oldest first, and a hold it clears ends (as settleBoost).
       const paid = payOpenFromCredit(m, open, society, null);
       if (wasHeld && rules.holdAgain(m, open, { society, waiting, now })) log(sid, SYSTEM, 'Support on hold', rules.holdAgainText(m), tx);
-      log(sid, { name: `Member ${bp}` }, 'Early help made money paid ahead again', `${bp}: R${back}${paid.length ? ` · used for ${paid.join(', ')}` : ''}`, tx);
+      log(sid, { name: `Member ${bp}` }, 'Early help made money paid ahead again', `${bp}: ${rand(back)}${paid.length ? ` · used for ${paid.join(', ')}` : ''}`, tx);
       return { ok: true, amount: back, credit: c2(m.credit), paid };
     });
   }
@@ -576,7 +577,7 @@ export const memberBoost = onCall(async (req) => {
     const room = roomOf(b, got.collected, limit);
     if (room <= 0) fail('The family can now receive the full amount. Thank you: nothing more is needed.');
     const amount = giveInTx(tx, sid, { member: m, b, r, want, room, via: 'credit', at: new Date(now), by: `Member ${bp}` });
-    log(sid, { name: `Member ${bp}` }, 'Helped to finish from money paid ahead', `${bp}: R${amount} for ${no}`, tx);
+    log(sid, { name: `Member ${bp}` }, 'Helped to finish from money paid ahead', `${bp}: ${rand(amount)} for ${no}`, tx);
     return { ok: true, amount, credit: c2(m.credit) };
   });
 });

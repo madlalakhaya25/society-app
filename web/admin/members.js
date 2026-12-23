@@ -547,15 +547,17 @@ export async function quickView() {
 /** Giving back the credit of a member who left: one full admin fills it in, a different one pays it and types the reference. */
 function refundHtml(m) {
   const r = m.refund;
-  if (r && r.paidAt) return `<div class="fin"><h2 class="sec">Credit given back</h2><div class="card"><p>${R(r.amount)} to ${esc(r.account)} · ref ${esc(r.bankRef)}<br><span class="muted">Filled in by ${esc(r.preparedBy)}, paid by ${esc(r.paidBy)} · ${esc(fmtDate(r.paidAt))}</span></p></div></div>`;
+  // 2.57.2: what they still owed when they left is kept back from the credit (the server's refundSplit); only the rest goes.
+  const keptHtml = r && Number(r.kept) > 0 ? `<br><span class="muted">${R(r.kept)} kept back for what they owed when they left</span>` : '';
+  if (r && r.paidAt) return `<div class="fin"><h2 class="sec">Credit given back</h2><div class="card"><p>${R(r.amount)} to ${esc(r.account)} · ref ${esc(r.bankRef)}${keptHtml}<br><span class="muted">Filled in by ${esc(r.preparedBy)}, paid by ${esc(r.paidBy)} · ${esc(fmtDate(r.paidAt))}</span></p></div></div>`;
   // 2.55.2: what they were kept owing from closed contributions, for the admin who fills it in and the one who pays it.
   const owes = refundOwes(m), owesHtml = owes ? `<p class="msg warn">${esc(owes)}</p>` : '';
   if (r) {
     const mine = r.preparedByEmail === S.me.email;
-    return `<div class="fin"><h2 class="sec">Give back credit</h2><div class="card"><p><b>${R(r.amount)}</b> to ${esc(r.account)}<br><span class="muted">Filled in by ${esc(r.preparedBy)} · ${esc(fmtDate(r.at))}</span></p>${owesHtml}
+    return `<div class="fin"><h2 class="sec">Give back credit</h2><div class="card"><p><b>${R(r.amount)}</b> to ${esc(r.account)}${keptHtml}<br><span class="muted">Filled in by ${esc(r.preparedBy)} · ${esc(fmtDate(r.at))}</span></p>${owesHtml}
       ${mine ? '<p class="muted">A different full admin pays it at the bank and records the reference.</p>' : '<label for="rf-r">Bank payment reference</label><input id="rf-r" autocomplete="off"><button class="btn" type="button" id="rf-paid">I paid it</button>'}</div></div>`;
   }
   return `<div class="fin"><h2 class="sec">Give back credit</h2><div class="card"><p>${esc(first(m.name))} left with <b>${R(m.credit)}</b> credit (money paid ahead).</p>${owesHtml}
-    <label for="rf-a">Name, bank and account number to pay</label><input id="rf-a" autocomplete="off" placeholder="e.g. N Dube, Capitec, 1234567890"><p class="muted">A different full admin then pays it and records the reference. The credit comes off and the payment shows in the money ledger.</p>
+    <label for="rf-a">Name, bank and account number to pay</label><input id="rf-a" autocomplete="off" placeholder="e.g. N Dube, Capitec, 1234567890"><p class="muted">What they still owed when they left is kept back; the rest is given back. A different full admin then pays it and records the reference. The credit comes off and the payment shows in the money ledger.</p>
     <button class="btn" type="button" id="rf-go">Fill in the refund</button></div></div>`;
 }
