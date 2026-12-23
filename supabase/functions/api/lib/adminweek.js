@@ -18,7 +18,8 @@ import { pledgeRows } from './pledge.js';
 
 const col = (sid, c) => db().collection(`societies/${sid}/${c}`);
 const rows = (q) => q.limit(ledger.LEDGER_MAX).get().then((s) => s.docs.map((d) => d.data()));
-const callRow = (c) => ({ id: c.id, person: c.person || '', amount: Number(c.amount || 0) });
+/** due: the day to pay by, for the reminder's words (remindmsg.js dueLine). */
+const callRow = (c) => ({ id: c.id, person: c.person || '', amount: Number(c.amount || 0), due: c.due || null });
 
 /**
  * The "Remind today" rows, with everything each member still owes (for the WhatsApp message). 2.55.2: contributions kept owing from

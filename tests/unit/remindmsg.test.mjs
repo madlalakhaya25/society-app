@@ -74,6 +74,9 @@ test('To do > Remind today: the same for a member who is not on hold (extra time
   world();
   const { remind } = await adminTodoMore(as({}));
   assert.deepStrictEqual(remind.map((r) => [r.bp, r.owes, r.owesCalls]), [['BP-0002', ['L-0007'], [L7]], ['BP-0003', ['L-0003', 'L-0004', 'L-0007'], [...KEPT, L7]]]);
+  // The day to pay by goes with it, as the page gets it (JSON), so the message can say it.
+  const x = JSON.parse(JSON.stringify(remind[0]));
+  assert.match(remindMsg(soc, x.call, x, x.owesCalls), /is due\. Please pay by \w{3}, \d{1,2} \w{3}\.\n/);
 });
 
 /* ---------- 2.55.6: payments waiting for a check ---------- */

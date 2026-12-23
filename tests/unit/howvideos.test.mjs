@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // The how-to videos in Help (members) and More > How-to videos (admins): the lists say what the files are. Every listed video is
-// there and every file is listed, the seconds and the size are right, each has sound, and Help to finish is not listed for members
-// while it is switched off.
+// there and every file is listed, the seconds and the size are right, each has sound, and Help to finish and the boost pot are not
+// listed for members while they are switched off.
 import test from 'node:test';
 import assert from 'node:assert';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -40,12 +40,14 @@ for (const [who, rows, dir] of [['members', MEMBER, '../../web/member/how/'], ['
   });
 }
 
-test('members see the Help to finish video only while it is switched on', () => {
+test('members see the Help to finish and boost pot videos only while each is switched on', () => {
   const shown = new Function('HOW', `return ${app.match(/const howShown = ([^\n]*);\n/)[1]}`)(MEMBER);
-  const has = (soc) => shown(soc).some(([f]) => f === 'm-boost');
-  for (const soc of [null, {}, { boost: null }, { boost: {} }, { boost: { on: false } }, { boost: { on: 'true' } }]) assert.strictEqual(has(soc), false, JSON.stringify(soc));
-  assert.strictEqual(has({ boost: { on: true } }), true);
-  assert.strictEqual(shown(null).length, MEMBER.length - 1); // the others are always there
+  for (const [f, k, other] of [['m-boost', 'boost', 'pot'], ['m-pot', 'pot', 'boost']]) {
+    const has = (soc) => shown(soc).some(([x]) => x === f);
+    for (const soc of [null, {}, { [k]: null }, { [k]: {} }, { [k]: { on: false } }, { [k]: { on: 'true' } }, { [other]: { on: true } }]) assert.strictEqual(has(soc), false, `${f} ${JSON.stringify(soc)}`);
+    assert.strictEqual(has({ [k]: { on: true } }), true, f);
+  }
+  assert.strictEqual(shown(null).length, MEMBER.length - 2); // the others are always there
 });
 
 test('every video title for members is translated', async () => {

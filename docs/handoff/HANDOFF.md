@@ -5,7 +5,8 @@ Update it in the same pull request as your change (or in a small PR of its own f
 a money check). Keep it short and current: replace what is out of date, don't append a diary. The older
 `HANDOFF-x.y.z.md` files in this folder are history only.
 
-Last updated: **23 Dec 2026**, main at **2.57.0** (2.57.1 in PR #285).
+Last updated: **23 Dec 2026**, main at **2.57.2**. Being built now: stopping a wrongly approved
+death request (2.58.0), see `HANDOFF-2.58.0-build.md`, which another profile can take over from.
 
 ## 0. Working with the owner (Khaya Madlala)
 - Short replies in plain words; lists and short sections. Ask only when a decision is really the owner's; otherwise pick
@@ -32,6 +33,7 @@ Last updated: **23 Dec 2026**, main at **2.57.0** (2.57.1 in PR #285).
 ## 1. What shipped on 22–23 Dec (newest first; details in CHANGELOG.md)
 | Version | PR | What |
 |---|---|---|
+| 2.57.2 | #287 | **Nine how-to videos**: eight for admins (approve a death, names that differ, leaving and coming back, next of kin, boost pot, reminders, early help, a buddy's payment) and `m-pot` for members (shown only while the pot is on). Remind today says the day to pay by; a buddy's payment teaches the payer register nothing (`payers.backfillPlan`; links made before are not checked); `twoStep` puts the button's words back |
 | 2.57.1 | #285 | **A wrong "Mark as left" undone** by two full admins, as if the member never left (the owner said yes on 23 Dec): `lib/leftundo.js`, `web/admin/leftundo.js`, fix kind `leftUndo`; the record is `leftByMistake`; a hold it caused is kept void (`left-mistake`); 5 days to pay what they could not pay |
 | 2.57.0 | #283 | **Next of kin takes over** when the main member dies (`lib/kin.js`, `web/admin/kin.js`, fix kinds `kinTakeover`/`kinUndo`, `pastMain`, `mainSince`); the reporter never approves a death; a certificate without an SA ID needs two full admins (`idKind`); a death while the member had left is never supported (`waiting.awayOn`); the whole family waits 30 days after coming back (`backAt`); someone who left owing comes back on the old BP number (`rules.owedWhenLeft`); own-family acts refused on the server (`notOwnBp`); Correct details and Put back for family lists (`web/admin/famchange.js`) |
 | 2.56.1 | #282 | Admin site hands-on review, 21 fixes: approvers told a family payment waits for them, stage on each Families to pay row, phone Back closes sheets, death request buttons, form checks on the page, add-member confirm, family-change reject needs a reason, `rand()` amounts; all 17 admin videos re-recorded |
@@ -82,7 +84,7 @@ Last updated: **23 Dec 2026**, main at **2.57.0** (2.57.1 in PR #285).
   deposit ids not renamed; readers take both keys (`depositKeys`). The nightly statement check uses the same function.
 - **Owner, once:** upload the latest statement in Money > Bank vs app (or Save this check again) so its lines are kept;
   optionally run `adminBankKeys` with `dry: true`, then without (no button yet).
-- **Next, R2 (next free version, 2.58.0 or later):** in-place buttons for every group (split one line across members, group lines, restore,
+- **Next, R2 (next free version, 2.59.0 or later):** in-place buttons for every group (split one line across members, group lines, restore,
   reject/correct money out with a new two-admin fix, fix a date, park an unknown payer, a button for `adminBankKeys`);
   refuse undo-as-copy when the two payments have different bank lines. **R3 (after R2):** payer memory learns from approved
   ties; cellphone and slip-read matching; Capitec CSV upload; Claude's suggestions into the same queue; update the
@@ -131,8 +133,7 @@ before the language picker goes on (`config.js LANGUAGE_PICKER`).
 ## 6. Suggested next steps (ask the owner which first)
 1. Help the owner through the Help to finish rollout and the statement upload; then check Bank vs app's groups with them.
 2. Money plan R2, then R3.
-   In progress in the `ccr-...` profile: nine how-to videos (boost pot, approve a death, names that differ, reminders, early help,
-   leaving and coming back, next of kin takes over, a buddy's payment), then the privacy notice and the 12-month deletion
+   In progress in the `ccr-...` profile: stopping a wrongly approved request (2.58.0), then the privacy notice and the 12-month deletion
    of death certificates. Coordinate so two profiles don't take the same version or files.
 3. Announcement + admin steps for Help to finish, fact-checked and translated.
 4. The code items in section 4; a follow-up review of the files the reviews didn't cover.

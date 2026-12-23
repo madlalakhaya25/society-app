@@ -269,12 +269,13 @@ const dayOf = (v) => {
  * (robotRead). Only CONFIRMED payments count, and the member is the one the payment was confirmed for, never the BP number in the
  * reference: an ABSA line "Bp0907" whose money was confirmed for BP-0939 suggests "this ABSA payer pays for BP-0939" (refSays
  * BP-0907 is kept, so the admin sees it). Nothing is saved here.
+ * A buddy's payment (p.buddy, buddy.js) is left out: someone who helped once is not the member's payer.
  *   data: { payments, deposits, statementLines, payers, links }  links: the suggestions already made (any status)
  * Returns { suggestions: [{ key, ident, payer: { bank, last4, name, ref }, payerId, bp, from: [{ kind, ref, day, amount }], refSays }],
  *   counts: { payments, lines, slips, unclear, payers, links, already, rejected, waiting, refDiffers } }.
  */
 export function backfillPlan({ payments = [], deposits = [], statementLines = [], payers = [], links = [] } = {}) {
-  const pays = Object.fromEntries(payments.filter((p) => p && p.status === 'confirmed').map((p) => [p.no, p]));
+  const pays = Object.fromEntries(payments.filter((p) => p && p.status === 'confirmed' && !p.buddy).map((p) => [p.no, p]));
   const seen = new Map(); // ident|bp -> suggestion
   const counts = { payments: Object.keys(pays).length, lines: 0, slips: 0, unclear: 0, payers: 0, links: 0, already: 0, rejected: 0, waiting: 0, refDiffers: 0 };
   const byKey = Object.fromEntries((links || []).map((l) => [l.key, l]));

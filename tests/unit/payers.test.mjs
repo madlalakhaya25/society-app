@@ -64,6 +64,14 @@ test('the backfill plan: only confirmed payments, for the member the money was c
   assert.strictEqual(P.linkKey(s.ident, 'BP-0939'), s.key, 'the same payer and member: the same key');
 });
 
+test('a buddy who helped once is never suggested as the member\'s payer, from the slip or the bank line', () => {
+  const pay = { no: 'P-0970', bp: 'BP-0939', amount: 75, status: 'confirmed', paidOn: '2026-12-20', robotRead: { payer: 'Z Sample', bank: 'FNB' } };
+  const deposits = [{ payNo: 'P-0970', desc: 'FNB Z Sample Bp0939', date: '2026-12-20', amount: 75 }];
+  assert.ok(P.backfillPlan({ payments: [pay], deposits }).suggestions.length > 0, 'an ordinary payment is learned from');
+  const b = P.backfillPlan({ payments: [{ ...pay, buddy: 'Zanele Sample' }], deposits });
+  assert.deepStrictEqual([b.suggestions.length, b.counts.lines, b.counts.slips], [0, 0, 0]);
+});
+
 /* ---------- the server, with a small in-memory store ---------- */
 
 const SID = 'demo', S = `societies/${SID}`;
