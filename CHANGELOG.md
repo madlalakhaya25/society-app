@@ -2,6 +2,33 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.55.14] - 2026-12-23
+
+**The member page, easier to use** (a hands-on review of every member screen; the owner asked for all of it in one release). Members notice clearer amounts and names, forms that say what is missing before anything is sent, and Back that goes one step at a time. The money rules do not change. New sentences have isiZulu, isiXhosa, Sesotho and Setswana drafts for a first-language read-through; the language choice stays off for now.
+
+### Changed
+- **Report a death goes one step at a time, like Pay.** Back (at the top, and the phone's Back button) goes to the step before, with the person, the date, the tick and the certificate still there; then to Your requests; then Home. The second "Back" link at the bottom of the form is gone. What was filled in stays while the member looks at another screen, and starts empty again after the request is sent or the member signs out. While the form is open, Your requests are hidden, so each step starts at the top of the screen.
+- **After "Payment received" or "Request received", the phone's Back button goes Home**, not back to the steps that were just sent.
+- **Pay says the amount big in every case.** With help to finish or the R5 ticked while something is owed, the big line is "Pay R100", with each part under it (the contribution, "Help to finish for the late …", "The boost pot"). Owing nothing and only helping, it is "Help R20". On Home, the help button says "Give R20" when the member owes nothing (it still says "Add it to a payment" while they owe).
+- **Help to finish on Home is shorter:** "Help the family of the late Mavis N.: R20", one line ("Your choice. It helps the family reach R15,000.") and when it is open until; how it works is said once, folded, under all the families.
+- **Names instead of contribution numbers.** The payment received screen says "R75 for the late Mavis N.", and Your payments and the money plan on Pay say "For the late Mavis N." with the number (L-0007) small and grey after it.
+- **Several things owed:** a row already late says "was due …" too (Home and Pay), not only the one due next.
+- **A very large amount is asked about once.** More than 7 contributions, and more than is owed, asks "You typed R5,000. Is that right?" with "Yes, R5,000 is right". It is a question, never a stop. An amount typed as "1,500" is read as R1,500.
+- **Amounts are written with a comma: R15,000** (it was "R15 000" in places), on both sites and in the server's messages.
+- **"Is this your own phone?"** After signing in without the "This is my own phone" box ticked, one question at the top of the next screen. Yes keeps the member signed in for 6 months, as the box does; No changes nothing. Never asked while an admin views a member's page.
+- **The first family list:** the surname starts empty, with "Same surname as me" to fill it in one tap; the label says "First names (all, as on the ID)"; each box is on its own line. A missing first name or surname is named before saving.
+- **My details is easier to find:** the button at the top has a person icon and is read out as "My details, BP-…". The tile says "Secret code, writing size, sign out".
+- **The society's words:** "joining fee" (not "registration fee") in the privacy notice, and "society" (not "group") on the Join page, the privacy notice, the family list tick and the colours. The rules box members accepted is unchanged.
+
+### Fixed
+- **A proof is checked when it is chosen.** A file that is not a photo or a PDF, or a PDF larger than the server takes (3 MB for a slip, 8 MB for a certificate or bank letter), is refused at once in the server's own words, before anything is sent. Choosing a good file clears the old message. On Pay, Report a death, the bank letter (now or later) and the buddy page.
+- **Empty boxes are named on the phone** on Sign in, Find my BP number, Check a request and Forgot your code ("Please type your BP number."), instead of the server answering "could not match".
+- **In isiZulu and the other languages:** Home's owing card is drawn once the language has loaded (parts were in English), only "R75" is big (not "u-R75"), dates use the day and month names from the language files ("Son, 27 Dis"), and "Request … for …", "Other", "Hide", "Close" and the colour names are translated.
+- **The request steps** are one under the other on a phone, so each label is whole in any language; the "!" on a held step is larger with more contrast.
+- **How-to videos** open with the video in view.
+- **Tap sizes and landmarks:** the "Show" button in the secret code box is 44 px high, short links are at least 44 px wide, and the page has a main landmark for screen readers.
+- **Videos recorded again** (Help, and the share copy of Help to finish) because their screens changed: Join the society, Pay and send proof, Add your family (now with "Same surname as me"), Report a death, and Help to finish (now "Give R20").
+
 ## [2.55.13] - 2026-12-23
 
 **Fixes from the money review of 23 December** (the owner asked for all of them in one release). An independent review of 2.55.11 found ten places where money or a hold could come out wrong in unusual timing. Members see nothing new; admins see a few new warnings and two new nightly checks.

@@ -76,7 +76,7 @@ test('copyRows: confirmed payments with an open suggestion, with the payment the
 });
 
 test('the admin page words: the bank line, what the dry run says, and what happened to each payment', () => {
-  assert.match(copyLineText(LINE), /^Thu, 3 Dec · R75 · balance after R1\s234\.50$/, 'the app\'s own amounts (a thin space in thousands)');
+  assert.match(copyLineText(LINE), /^Thu, 3 Dec · R75 · balance after R1,234\.50$/, 'the app\'s own amounts (2.55.14: a comma in thousands)');
   assert.strictEqual(copyDryText({ ok: true, no: 'P-0102', bp: 'BP-0042', amount: 75, took: 75, credit: 0, owes: ['L-0002'] }),
     'R75 comes out of the money record. BP-0042 will owe L-0002 again. Credit goes down by R75 (to R0).');
   assert.strictEqual(copyDryText({ ok: true, no: 'P-0102', bp: 'BP-0042', amount: 75, took: 0, credit: 0, owes: [] }), 'R75 comes out of the money record. Nothing is owed again.');

@@ -85,7 +85,10 @@ test('Pay: no "who" line or extra notes; the date folded; the reference, the ban
   assert.match(fn('renderPay'), /quick\.length < 2 \? ''/);
   // 2.35.0: the total is said once, big, at the top of step 1 (no "Total to pay" bar under the list as well).
   assert.ok(!pay.includes('pay-total') && !pay.includes('Total to pay'));
-  assert.match(fn('renderPay'), /\$\('pay-big'\)\.innerHTML = OWED\.length \? `<p class="big">\$\{oweBig\(owedTotal\)\}<\/p>` : '';/);
+  // 2.55.14: payTop draws it ("You owe R75"; with the help or the R5 ticked "Pay R100" and the parts; only helping "Help R20").
+  assert.match(fn('payTop'), /kind === 'owe' \? t\('You owe R\{amount\}'\) : kind === 'pay' \? t\('Pay R\{amount\}'\) : t\('Help R\{amount\}'\)/);
+  assert.match(fn('payTop'), /\$\('pay-big'\)\.innerHTML = kind \? `<p class="big">\$\{bigAmt\(tpl, /);
+  assert.match(fn('renderPay'), /payTop\(\); said\(\);/);
 });
 
 test('My family: no "who" line, no 30-day footer (each person keeps "Supported from"), Report a death is a text link', () => {
@@ -107,7 +110,9 @@ test('Report a death: every step and check stays; the bank letter is folded; wit
   assert.ok(rep.indexOf('id="rep-cell"') < rep.indexOf('id="bank-fold"') && rep.indexOf('id="bank-fold"') < rep.indexOf('id="rep-ok"'));
   assert.ok(rep.indexOf('id="rep-mine"') < rep.indexOf('id="rep-another"') && rep.indexOf('id="rep-another"') < rep.indexOf('id="rep-form"'));
   assert.match(fn('paintMyRequests'), /repFormShown\(REP_OPEN \|\| !list\.length\);/);
-  assert.match(fn('repFormShown'), /REP_BLOCKED \|\| !form/);
+  assert.match(fn('repFormShown'), /const open = form && !REP_BLOCKED;/);
+  // 2.55.14: Your requests are hidden while the form is open, so the step is at the top.
+  assert.match(fn('repFormShown'), /\$\('rep-mine'\)\.classList\.toggle\('hide', !REP_LIST \|\| open\);/);
 });
 
 test('2.49.0: My details is four short rows; Pay has one row for past payments; one Back per page and no repeated titles', () => {

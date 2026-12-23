@@ -5,7 +5,7 @@ Read it before you start. Update it in the same pull request as your change (or 
 was not in the repo: a vote, a post, a money check). Keep it short and current: replace what is out of date, don't
 append a diary. The older `HANDOFF-x.y.z.md` files in this folder are history only.
 
-Last updated: **23 Dec 2026**, main at **2.55.12** (2.55.13 in review).
+Last updated: **23 Dec 2026**, main at **2.55.13** (2.55.14, the member page review, in review).
 
 ## 0. Working with the owner
 - Short replies in plain words. Ask only when a decision is really the owner's.
@@ -75,7 +75,7 @@ Last updated: **23 Dec 2026**, main at **2.55.12** (2.55.13 in review).
 - The members' announcement and the admins' steps for Help to finish were drafted and fact-checked against 2.55.3;
   check them again against main before sending. Translation of the announcement into zu/xh/st/tn is not done yet.
 
-- **Review of 23 Dec (2.55.11), fixed in 2.55.13 (in review), all ten findings in one release:** (1) early help on a
+- **Review of 23 Dec (2.55.11), fixed in 2.55.13 (merged), all ten findings in one release:** (1) early help on a
   waiting payment is capped at what the payment leaves over after its contributions (`earlyrules.spareOf`), at marking,
   at changing the amount and at confirming; (2) confirm and undo read the contributions in their transaction
   (`admindoubles.callsInTx`), closing is a transaction plus a second look at the members; (3) undo dry run warns when the
@@ -86,6 +86,19 @@ Last updated: **23 Dec 2026**, main at **2.55.12** (2.55.13 in review).
   check ran puts the member on hold from the due time first (`rules.lateAtConfirm`); (10) a hold ended by money paid
   ahead ends when that money arrived (`rules.creditEnd`). Tests: `tests/unit/review2513.test.mjs` and one in
   `boost.test.mjs`. Owner to know: on-time money the bank showed after the family's last payment now stays in the fund.
+
+- **Member page hands-on review (2.55.14, in review), 24 findings, one release; the owner's choices:** the language picker
+  stays off (isiZulu gaps fixed so it is ready); help-only Pay says "Help R20" big and Home's button "Give R20" when
+  nothing is owed ("Add it to a payment" while owing); the large-amount check (more than 7 contributions and more than
+  owed) is a question, never a stop; "joining fee", "society" and "R15,000" with a comma everywhere (`fmt.js rand`, all
+  three copies, server messages too). Small pure rules are in `web/member/memberux.js` (tests `memberux.test.mjs`).
+  Report a death has a history entry per step (`repGo(n, push)`, `repBack`, `stepPush`; `AT[]` remembers the screen per
+  depth so Back after the received screen skips the sent steps, `doneBack`). Dates in other languages come from the 19
+  day and month keys in the lang files (`dateWords`); Home and every member screen wait for `LANG_READY`. After a sign-in
+  without "own phone", `ownPhoneAsk` asks once and signs in again with `trusted` (details held 10 minutes in memory only).
+  The rules box (hash-pinned) still says "group": change it only with a new rules version. Videos re-recorded: m-join,
+  m-pay, m-family, m-report, m-boost and s-boost. New member sentences and the day/month names are drafts for a
+  first-language read-through.
 
 ## 3. Rollout plan for Help to finish (agreed with the owner)
 1. Ship early help (2.55.8, merged) and the member video (2.55.9, PR #275).
@@ -119,7 +132,8 @@ K refunds ignore arrears; the stored "collected" figure is a snapshot, label it.
 **Skills to update:** `society-facts` should say there is no minimum shortfall for Help to finish.
 
 **Translations to check:** the 3 new Pay lines of 2.55.10 were checked by the `translator` agent (button now "I paid R{total}");
-a first-language speaker should still read them aloud, and the early help lines of 2.55.8.
+a first-language speaker should still read them aloud, and the early help lines of 2.55.8, and 2.55.14's new member lines
+(about 30) and short day and month names (the Sesotho and Setswana month names most of all).
 
 **Small gap left (2.55.10):** a payment saved without signal that mentioned help, sent after the help stopped counting
 (e.g. a new contribution opened in between): the server rightly gives no help, but "Your saved payment was sent: P-…"

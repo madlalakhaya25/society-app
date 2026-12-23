@@ -36,8 +36,10 @@
 <symbol id="i-back" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6" /></symbol>
 </svg>
 <header><div class="in"><img src="logo.jpg" alt="" id="logo"><div><div class="t" id="sname">Member services</div><div class="s">Bereavement support for members</div></div><button type="button" class="hsign hide" id="mebtn" data-go="me" aria-label="My details">My details</button></div></header>
-<div class="wrap">
+<main class="wrap">
 <div class="viewas hide" id="viewas" role="status"><b id="viewas-t"></b><button type="button" class="btn alt" id="viewas-x">Stop viewing</button></div>
+<!-- 2.55.14: "Is this your own phone?", asked once after signing in without the box ticked (app.js ownPhoneAsk) -->
+<div class="msg note ownq hide" id="ownq" role="status"></div>
 
 <!-- Home -->
 <section class="card" id="v-home">
@@ -64,13 +66,13 @@
     <button class="tile" type="button" data-go="family" id="tile-family"><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-cover"/></svg></span><span class="tx"><span class="ti">My family</span><span class="ts">See and update your list</span></span><svg class="i chev" aria-hidden="true"><use href="#i-chev"/></svg></button>
     <button class="tile" type="button" data-go="report" id="tile-report"><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-candle"/></svg></span><span class="tx"><span class="ti">Report a death</span><span class="ts"><span class="only-in">Report one, or see how it is going</span><span class="only-out">With the death certificate</span></span></span><svg class="i chev" aria-hidden="true"><use href="#i-chev"/></svg></button>
     <button class="tile only-in" type="button" data-go="help" id="tile-help"><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-chat"/></svg></span><span class="tx"><span class="ti">Help</span><span class="ts">Videos, questions, WhatsApp an admin</span></span><svg class="i chev" aria-hidden="true"><use href="#i-chev"/></svg></button>
-    <button class="tile only-in" type="button" data-go="me" id="tile-me"><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-user"/></svg></span><span class="tx"><span class="ti">My details</span><span class="ts">Language, writing size, secret code</span></span><svg class="i chev" aria-hidden="true"><use href="#i-chev"/></svg></button>
+    <button class="tile only-in" type="button" data-go="me" id="tile-me"><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-user"/></svg></span><span class="tx"><span class="ti">My details</span><span class="ts">Secret code, writing size, sign out</span></span><svg class="i chev" aria-hidden="true"><use href="#i-chev"/></svg></button>
   </div>
   <!-- 2.33.0: after the tiles, and only until it is closed once (then Add to home screen is in My details) -->
   <div class="msg notice own inst hide" id="inst" role="note"><svg class="i" aria-hidden="true"><use href="#i-phone"/></svg><div><b class="mh">Put this app on your home screen</b><p>Then you can open it with one tap, like WhatsApp.</p><button class="btn alt" type="button" id="inst-go">Add to home screen</button><p class="hint hide" id="inst-help"></p></div><button type="button" class="xbtn" id="inst-x" aria-label="Close"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
   <!-- 2.33.0: signed out, one row of three links instead of "Other help" (Join is the button above; the questions are in Help) -->
   <div class="linkrow only-out"><button class="link inl" type="button" data-go="help">Help</button><button class="link inl" type="button" data-go="find" id="tile-find">Find my BP number</button><button class="link inl" type="button" data-go="status">Check a request</button></div>
-  <details class="small only-out"><summary>How we use your information</summary><p>We use your details only to manage your membership and support requests. Only the group’s admins can see them.</p><button class="link inl" type="button" data-go="privacy">Read the full privacy notice</button></details>
+  <details class="small only-out"><summary>How we use your information</summary><p>We use your details only to manage your membership and support requests. Only the society’s admins can see them.</p><button class="link inl" type="button" data-go="privacy">Read the full privacy notice</button></details>
 </section>
 
 <!-- Sign in -->
@@ -159,10 +161,10 @@
   </ul>
   <h2 class="sech">Your privacy</h2>
   </div>
-  <p><b>Who we are:</b> <span class="socname">The society</span> bereavement support group. The group’s admins look after your information.</p>
+  <p><b>Who we are:</b> <span class="socname">The society</span> bereavement support society. The society’s admins look after your information.</p>
   <p><b>What we keep:</b> your name, cellphone number, ID details, your family list, payment slips and, when a death is reported, the death certificate.</p>
-  <p><b>Why:</b> to run the group: to know who is on each family list, collect contributions and the registration fee, and support families.</p>
-  <p><b>Who sees it:</b> only the group’s admins, who must keep it private. We do not sell it or share it outside the group, unless the law says we must.</p>
+  <p><b>Why:</b> to run the society: to know who is on each family list, collect contributions and the joining fee, and support families.</p>
+  <p><b>Who sees it:</b> only the society’s admins, who must keep it private. We do not sell it or share it outside the society, unless the law says we must.</p>
   <p><b>Where it is kept:</b> safely on secure servers run by Supabase in Ireland, in the European Union, where data protection laws are at least as strong as South Africa’s. The website itself is delivered by Google.</p>
   <p><b>How the app is used:</b> we count which pages are opened, with no name, number or phone attached, so we can make the app easier to use.</p>
   <p><b>How long:</b> while you are a member, and for as long as a support request or the law needs it. After that it is deleted.</p>
@@ -189,7 +191,7 @@
     <datalist id="rels"><option>Spouse</option><option>Son</option><option>Daughter</option><option>Mother</option><option>Father</option><option>Brother</option><option>Sister</option><option>Grandchild</option><option>Grandmother</option><option>Grandfather</option><option>Aunt</option><option>Uncle</option><option>Niece</option><option>Nephew</option><option>Cousin</option><option>Mother-in-law</option><option>Father-in-law</option></datalist>
     <div id="fam-rows"></div>
     <button class="link" type="button" id="fam-more">+ Add another person</button>
-    <label class="check"><input type="checkbox" id="fam-ok"><span>I confirm that this information is true, and that I told these people I am giving their details to the group.</span></label>
+    <label class="check"><input type="checkbox" id="fam-ok"><span>I confirm that this information is true, and that I told these people I am giving their details to the society.</span></label>
     <div class="msg err" id="e-fam" role="alert"></div>
     <div class="msg warn" id="fam-sure" role="status"></div>
     <button class="btn" type="button" id="b-fam">Save my family list</button>
@@ -254,6 +256,7 @@
         </div>
       </fieldset>
       <div class="msg err" id="e-pay2" role="alert"></div>
+      <p class="msg warn hide" id="pay-bigask" role="alert"></p>
       <button class="btn" type="button" id="pay-next2">Next</button>
     </div>
     <div id="pay-s3" class="hide">
@@ -380,7 +383,6 @@
       <div class="msg err" id="e-report" role="alert"></div>
       <button class="btn" type="button" id="b-report">Send request</button>
     </div>
-    <button class="link" type="button" id="rep-back">Back</button>
   </div>
 </section>
 
@@ -423,8 +425,8 @@
     <label class="check"><input type="checkbox" id="me-big"><span>Bigger writing</span></label>
     <p class="hint">Makes the words and buttons bigger on this phone.</p>
     <div id="lookpick"></div>
-    <p class="hint">Saved on this phone. Your group chooses the colours you start with.</p>
-    <button class="link inl hide" type="button" id="lookreset">Use the group's colours</button></details>
+    <p class="hint">Saved on this phone. Your society chooses the colours you start with.</p>
+    <button class="link inl hide" type="button" id="lookreset">Use the society's colours</button></details>
   <button class="merow" type="button" data-go="privacy"><span>How we use your information</span></button>
   </div>
   <div class="hide" id="me-langbox">
@@ -490,7 +492,7 @@
 
 <!-- Join -->
 <section class="card hide" id="v-join">
-  <h1 tabindex="-1">Join the group</h1>
+  <h1 tabindex="-1">Join the society</h1>
   <div id="jn-form">
   <p class="lead">Fill this in once. You get your BP number and your secret code straight away, so you can sign in at once.</p>
   <div class="msg note hide" id="jn-full" role="status"></div>
@@ -519,7 +521,7 @@
 </section>
 
 <p class="copy">© 2026 All rights reserved. This app is used by <span class="socname">the society</span> under licence.</p>
-</div>
+</main>
 <button type="button" class="newver hide" id="newver">New version ready. Tap to update.</button>
 <div id="loader" class="hide" role="status" aria-live="polite"><div class="ldbox"><div class="ldlogo" aria-hidden="true"><img src="logo.jpg" alt=""></div><p id="loadtxt">Loading…</p></div></div>
 <script type="module" src="app.js"></script>

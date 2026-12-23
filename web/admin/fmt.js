@@ -42,9 +42,12 @@ export function fmtMonth(v, loc = 'en-ZA') {
   return `${names(d, loc).mon} ${d.getFullYear()}`;
 }
 
-/** "R1 500", "R75", "R150.50", "−R75". The space between thousands does not break, so an amount never splits over two lines. */
+/**
+ * "R1,500", "R75", "R150.50", "−R75". 2.55.14: thousands with a comma, as the society writes R15,000 everywhere (it was a space that
+ * did not break, so the page said "R15 000" next to "R15,000"). A comma does not let an amount split over two lines either.
+ */
 export function rand(n) {
   const v = Number(n || 0), cents = Math.round(Math.abs(v) * 100);
-  const whole = String(Math.floor(cents / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+  const whole = String(Math.floor(cents / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
   return `${v < 0 && cents ? '−' : ''}R${whole}${cents % 100 ? '.' + pad(cents % 100) : ''}`;
 }
