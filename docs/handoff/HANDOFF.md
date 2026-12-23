@@ -5,7 +5,7 @@ Update it in the same pull request as your change (or in a small PR of its own f
 a money check). Keep it short and current: replace what is out of date, don't append a diary. The older
 `HANDOFF-x.y.z.md` files in this folder are history only.
 
-Last updated: **23 Dec 2026**, main at **2.56.1** (all merged and deployed; nothing open).
+Last updated: **23 Dec 2026**, main at **2.57.0** (all merged and deployed; nothing open).
 
 ## 0. Working with the owner (Khaya Madlala)
 - Short replies in plain words; lists and short sections. Ask only when a decision is really the owner's; otherwise pick
@@ -32,6 +32,7 @@ Last updated: **23 Dec 2026**, main at **2.56.1** (all merged and deployed; noth
 ## 1. What shipped on 22–23 Dec (newest first; details in CHANGELOG.md)
 | Version | PR | What |
 |---|---|---|
+| 2.57.0 | `ccr-...` profile | **Next of kin takes over** when the main member dies (`lib/kin.js`, `web/admin/kin.js`, fix kinds `kinTakeover`/`kinUndo`, `pastMain`, `mainSince`); the reporter never approves a death; a certificate without an SA ID needs two full admins (`idKind`); a death while the member had left is never supported (`waiting.awayOn`); the whole family waits 30 days after coming back (`backAt`); someone who left owing comes back on the old BP number (`rules.owedWhenLeft`); own-family acts refused on the server (`notOwnBp`); Correct details and Put back for family lists (`web/admin/famchange.js`) |
 | 2.56.1 | #282 | Admin site hands-on review, 21 fixes: approvers told a family payment waits for them, stage on each Families to pay row, phone Back closes sheets, death request buttons, form checks on the page, add-member confirm, family-change reject needs a reason, `rand()` amounts; all 17 admin videos re-recorded |
 | 2.56.0 | #280 | **Bank vs app** at a glance and tie many at once (section 3); calm money check row on To do |
 | 2.55.14 | #281 | Member site hands-on review, 23 fixes (language picker kept off): Report a death Back/steps, proof checks on choose, "Give R20"/"Help R20", names instead of L-codes, own-phone question, R15,000 comma everywhere; 5 member videos re-recorded |
@@ -80,9 +81,9 @@ Last updated: **23 Dec 2026**, main at **2.56.1** (all merged and deployed; noth
   deposit ids not renamed; readers take both keys (`depositKeys`). The nightly statement check uses the same function.
 - **Owner, once:** upload the latest statement in Money > Bank vs app (or Save this check again) so its lines are kept;
   optionally run `adminBankKeys` with `dry: true`, then without (no button yet).
-- **Next, R2 (2.57.0):** in-place buttons for every group (split one line across members, group lines, restore,
+- **Next, R2 (next free version, 2.58.0 or later):** in-place buttons for every group (split one line across members, group lines, restore,
   reject/correct money out with a new two-admin fix, fix a date, park an unknown payer, a button for `adminBankKeys`);
-  refuse undo-as-copy when the two payments have different bank lines. **R3 (2.58.0):** payer memory learns from approved
+  refuse undo-as-copy when the two payments have different bank lines. **R3 (after R2):** payer memory learns from approved
   ties; cellphone and slip-read matching; Capitec CSV upload; Claude's suggestions into the same queue; update the
   `bank-statement-check` skill and `money-checker` agent.
 - Older manual to-do from the read-only check to 22 Dec (check Bank vs app first; most should show there): confirm
@@ -128,6 +129,9 @@ before the language picker goes on (`config.js LANGUAGE_PICKER`).
 
 ## 6. Suggested next steps (ask the owner which first)
 1. Help the owner through the Help to finish rollout and the statement upload; then check Bank vs app's groups with them.
-2. Money plan R2 (2.57.0), then R3.
+2. Money plan R2, then R3.
+   The other profile plans next: how-to videos (boost pot, approve a death, names that differ, reminders, early help,
+   leaving and coming back, next of kin takes over, a buddy's payment), then the privacy notice and the 12-month deletion
+   of death certificates. Coordinate so two profiles don't take the same version or files.
 3. Announcement + admin steps for Help to finish, fact-checked and translated.
 4. The code items in section 4; a follow-up review of the files the reviews didn't cover.
