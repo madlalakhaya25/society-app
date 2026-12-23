@@ -2,7 +2,7 @@
 // 2.31.0, the checks and controls release: the nightly money check (supabase/functions/api/lib/nightcheck.js) for full admins.
 // One calm line on the first screen of To do (2.56.0: an amber count, a small red one only for serious checks) opens this page: each check that failed, with
 // the record numbers it found and what to do, and a button to run it now. It only shows numbers, never names; nothing is changed.
-import { esc, fmtWhen } from './format.js';
+import { esc, fmtWhen, fmtDate } from './format.js';
 import { S, $, full } from './state.js';
 import { view, back, loading, run, toast } from './shell.js';
 import { icon } from './ui.js';
@@ -42,7 +42,7 @@ const rands = (c) => { const a = Math.abs(Math.round(Number(c) || 0)); return `R
  */
 export function moneyLine(c) {
   if (!c) return { text: 'Not run yet. It runs every night.', red: false, serious: false, go: 'nightcheck', count: 0 };
-  const total = (c.checks || []).length, when = c.day ? ` (${c.day})` : '';
+  const total = (c.checks || []).length, when = c.day ? ` (${fmtDate(c.day) || c.day})` : ''; // 2.56.1: "Mon, 21 Dec", never 2026-12-21
   const bad = (c.checks || []).filter((x) => x.status === 'fail'), count = Number(c.failed || 0) + Number(c.unchecked || 0);
   if (c.failed || c.unchecked) {
     const serious = bad.some((x) => SERIOUS.includes(x.id));

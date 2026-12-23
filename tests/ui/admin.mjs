@@ -64,7 +64,7 @@ const SID = 'busizwe-phuthuma';
   await p.click('[data-filter="fee"]'); await p.fill('#fq', 'testtwo'); await p.waitForSelector('[data-bp]'); await p.click('[data-bp]');
   await p.waitForSelector('#ap-go', { state: 'attached' }); await p.waitForTimeout(500); await shot('6-member'); log('member page: ' + await p.textContent('h1'));
   // Add a member is at the end of Find (2.10.0).
-  await p.click('#botnav [data-go="find"]'); await p.waitForSelector('#fq'); await p.click('#app [data-go="add"]'); await p.fill('#nm-n', 'Peter'); await p.fill('#nm-s', 'Testfive'); await p.fill('#nm-c', '0830000099'); await p.click('#nm-go'); await p.waitForSelector('#nm-out .ok', { timeout: 20000 }); await shot('8-added'); log('added: ' + await p.textContent('#nm-out .ok'));
+  await p.click('#botnav [data-go="find"]'); await p.waitForSelector('#fq'); await p.click('#app [data-go="add"]'); await p.fill('#nm-n', 'Peter'); await p.fill('#nm-s', 'Testfive'); await p.fill('#nm-c', '0830000099'); await p.click('#nm-go'); await p.waitForSelector('#nm-ask:not(.hide)'); await p.click('#nm-go'); await p.waitForSelector('#nm-out .ok', { timeout: 20000 }); await shot('8-added'); log('added: ' + await p.textContent('#nm-out .ok'));
   await p.click('#botnav [data-go="more"]'); await p.click('#app [data-go="log"]'); await p.waitForTimeout(800); await shot('9-log'); log('log');
   // This week (2.32.0: one page with Insights): the summary with its Share on WhatsApp button first, then the owner's "More
   // numbers" fold with the weekly sign-in boxes and the problems list.

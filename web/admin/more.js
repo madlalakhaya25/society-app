@@ -66,7 +66,7 @@ export async function ledgerView(shown = LEDGER_PAGE, mode) {
   const what = (e) => (e.kind === 'correction' ? `Correction · ${e.ref}` : e.kind === 'payment' ? `Payment ${e.ref} · ${e.bp}` : e.kind === 'credit' ? `Added as credit · ${e.bp}` : e.kind === 'payout' ? `Paid to the family · ${e.ref}${e.part ? (e.final ? ' · final part' : ` · part ${e.part}`) : ''}` : `${e.dir === 'in' ? 'Other money in' : 'Money out'} · ${e.ref}`);
   const row = (e) => `<div class="urow"><span><b>${esc(what(e))}</b><br><span class="muted">${esc(fmtDate(e.day))}${e.dayWas ? ` (corrected, was ${esc(fmtDate(e.dayWas))})` : ''}${e.note ? ' · ' + esc(e.note) : ''}${e.by ? ' · ' + esc(e.recordedBy ? `${e.recordedBy}, confirmed by ${e.by}` : e.by) : ''}</span></span><b class="amt${e.dir === 'in' && e.kind !== 'correction' ? ' ok' : ''}">${esc(sign(e))}</b></div>`;
   const wait = (o) => `<div class="urow"><span><b>${o.dir === 'in' ? 'Money in' : 'Money out'} · ${esc(R(o.amount))}</b> · ${esc(o.no)}<br><span class="muted">${esc(fmtDate(o.day))} · ${esc(o.reason)} · ref ${esc(o.bankRef)} · recorded by ${esc(o.recordedBy)}</span></span>
-    ${o.mine ? '<span class="chip warn">Another admin confirms</span>' : `<span class="row"><button class="mini" type="button" data-oc="${esc(o.no)}">Confirm</button><button class="mini alt" type="button" data-or="${esc(o.no)}">Not accepted</button></span>`}</div>`;
+    ${o.mine ? '<span class="chip warn">Another admin confirms</span>' : `<span class="row"><button class="mini" type="button" data-oc="${esc(o.no)}">Confirm</button><button class="mini alt" type="button" data-or="${esc(o.no)}">Reject</button></span>`}</div>`;
   const checkHtml = c.ok
     ? '<p class="msg ok">Every confirmed payment, payout to a family, other money and refund is in the ledger.</p>'
     : `<div class="card"><p class="msg err"><b>The ledger does not match the payments yet.</b></p><p class="muted">${c.missing.length ? `${c.missing.length} not in the ledger yet. ` : ''}${c.wrong.length ? `${c.wrong.length} with a different amount: ${esc(c.wrong.join(', '))}. ` : ''}${c.extra.length ? `${c.extra.length} for a payment or request that is not confirmed or paid: ${esc(c.extra.join(', '))}.` : ''}</p>
@@ -103,8 +103,8 @@ export async function ledgerView(shown = LEDGER_PAGE, mode) {
     .then((x) => { toast(`${x.no} saved. A different admin confirms it.`); again(); }, (e) => toast(e.message, 'err'));
   $('app').querySelectorAll('[data-oc]').forEach((b) => { b.onclick = () => twoStep(b, () => run('adminOtherDecide', { no: b.dataset.oc, decision: 'confirmed' }, 'Saving…').then(() => { toast('Confirmed. It is in the ledger.'); again(); }, (e) => toast(e.message, 'err'))); });
   $('app').querySelectorAll('[data-or]').forEach((b) => { b.onclick = async () => {
-    const note = await askText('Not accepted', { label: 'Why? (the admin who recorded it sees this)', reasons: 'notOther', ok: 'Not accepted', danger: true }); if (!note) return;
-    run('adminOtherDecide', { no: b.dataset.or, decision: 'rejected', note }, 'Saving…').then(() => { toast('Not accepted'); again(); }, (e) => toast(e.message, 'err'));
+    const note = await askText('Reject this?', { label: 'Why? (the admin who recorded it sees this)', reasons: 'notOther', ok: 'Reject', danger: true }); if (!note) return;
+    run('adminOtherDecide', { no: b.dataset.or, decision: 'rejected', note }, 'Saving…').then(() => { toast('Rejected'); again(); }, (e) => toast(e.message, 'err'));
   }; });
   if ($('lg-more')) $('lg-more').onclick = () => ledgerView(shown + LEDGER_PAGE, 'entries');
   if ($('lg-csv')) $('lg-csv').onclick = () => downloadCsv('money-ledger', ['Date', 'Entry', 'In or out', 'Amount', 'Reference', 'BP', 'Joining fee', 'Contributions', 'Paid ahead', 'More or less than due', 'Note', 'Confirmed by'],
@@ -250,16 +250,18 @@ export function noticeView() {
   if ($('nt-rm')) $('nt-rm').onclick = (ev) => twoStep(ev.target, () => save('', 'Notice removed.'));
 }
 /** How-to videos for admins (made from made-up data: tests/demos/record.cjs). The member videos are on the member site. */
-const HOW = [['a-payment', 'Check a payment', 48], ['a-line', 'One contribution at a time', 49], ['a-holds', 'Members on hold: talk to them', 84], ['a-extra', 'Give a member extra time', 65],
-  ['a-cash', 'Record a payment', 60], ['a-slip', 'Record a proof from WhatsApp', 68], ['a-slip-save', 'Record a proof on Samsung or Huawei', 77], ['a-bank', 'Check the bank statement', 61], ['a-bankgap', 'Bank vs app: fix the gap', 94],
-  ['a-fix', 'Fix the money: bank lines', 81], ['a-doubles', 'Undo a payment recorded twice', 75], ['a-restore', 'Restore a payment undone by mistake', 75], ['a-find', 'Find a member, or add one', 61],
-  ['a-family', 'Approve a family change', 36], ['a-code', 'Send a member a sign-in link', 32], ['a-payout', 'Pay a family', 91], ['a-boost', 'Help to finish a family', 80]];
+const HOW = [['a-payment', 'Check a payment', 47], ['a-line', 'One contribution at a time', 49], ['a-holds', 'Members on hold: talk to them', 83], ['a-extra', 'Give a member extra time', 64],
+  ['a-cash', 'Record a payment', 60], ['a-slip', 'Record a proof from WhatsApp', 69], ['a-slip-save', 'Record a proof on Samsung or Huawei', 76], ['a-bank', 'Check the bank statement', 61], ['a-bankgap', 'Bank vs app: fix the gap', 94],
+  ['a-fix', 'Fix the money: bank lines', 81], ['a-doubles', 'Undo a payment recorded twice', 74], ['a-restore', 'Restore a payment undone by mistake', 74], ['a-find', 'Find a member, or add one', 71],
+  ['a-family', 'Approve a family change', 37], ['a-code', 'Send a member a sign-in link', 32], ['a-payout', 'Pay a family', 90], ['a-boost', 'Help to finish a family', 79]];
 export function howView() {
-  const site = S.soc.memberUrl || '';
+  // 2.56.1 (item 20 of the admin review): a video fits the screen (style.css) and opens in view, shows the logo until it plays, and
+  // Help to finish says when it is not switched on yet for this society.
+  const site = S.soc.memberUrl || '', boostOn = (S.soc.boost || {}).on === true;
   view(`<section>${backMore()}<h1>How-to videos</h1><p class="muted">Short videos of the main tasks, with a voice and captions. Tap one to watch. The people and amounts are made up.</p>
-    <div class="howlist">${HOW.map(([f, title, sec]) => `<details class="how"><summary><b>${esc(title)}</b><span class="muted">${sec} s</span></summary>
-      <video controls playsinline preload="none" width="360" height="720"><source src="how/${f}.mp4" type="video/mp4"></video></details>`).join('')}</div>
+    <div class="howlist">${HOW.map(([f, title, sec]) => `<details class="how"><summary><b>${esc(title)}${f === 'a-boost' && !boostOn ? '<small class="muted"> · not switched on yet</small>' : ''}</b><span class="muted">${sec} s</span></summary>
+      <video controls playsinline preload="none" poster="logo.jpg" width="360" height="720"><source src="how/${f}.mp4" type="video/mp4"></video></details>`).join('')}</div>
     <div class="card"><h2>Videos for members</h2><p>Join, sign in, pay and see your payments, one contribution at a time, add family, report a death and follow the request, what to choose when support is on hold, and ask someone you trust to help.${((S.soc || {}).boost || {}).on === true ? ' Help to finish is there too, while it is switched on.' : ''} Members find them on the member site under "Help". Send a member the link when they are stuck.</p>
     ${site ? `<a class="btn alt" href="${esc(site)}" target="_blank" rel="noopener">Open the member site</a>` : ''}</div></section>`);
-  document.querySelectorAll('details.how').forEach((d) => { d.ontoggle = () => { const v = d.querySelector('video'); if (d.open) { document.querySelectorAll('details.how[open]').forEach((o) => { if (o !== d) o.open = false; }); v.play().catch(() => {}); } else v.pause(); }; });
+  document.querySelectorAll('details.how').forEach((d) => { d.ontoggle = () => { const v = d.querySelector('video'); if (d.open) { document.querySelectorAll('details.how[open]').forEach((o) => { if (o !== d) o.open = false; }); v.play().catch(() => {}); d.scrollIntoView({ block: 'start', behavior: 'smooth' }); } else v.pause(); }; });
 }

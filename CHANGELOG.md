@@ -2,6 +2,35 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.56.1] - 2026-12-23
+
+**The admin site, easier to use** (a hands-on review of every admin screen; the owner asked for all of it in one release). Admins notice plainer buttons and words, forms that say what is missing before anything is sent, and Back that closes a question instead of changing the page. The two-admin rules, holds, the R15,000 limit and who sees what do not change. Members see nothing new, except the day to pay by in a reminder.
+
+### Changed
+- **Needs your approval counts the family payments waiting for you.** When you are one of the people who approve payouts, a payment filled in by another admin is listed there, with a button to it. On Families to pay, each approved request says where it stands, closed: "Fill in", "Waiting for 2 approvals (1 of 2): you", "Ready to pay" or "Add the bank's proof".
+- **A death report has buttons, not a Status list:** "Approve this request" (tap twice), "Reject" (choose why, then "Reject this request", tap twice), "Something is wrong (dispute)", "Back to pending" for a disputed one, and "Save note". Disputed now says what it means: more checks needed.
+- **"Tap again" keeps the button's words:** "Tap again: I approve this payout" (it was "Tap again to i approve this payout").
+- **Forms say what is missing before anything is sent,** in red under the box, until you type in it: adding a member (names and a 10-digit cellphone), Edit details, Mark as left (the reason, before the button asks for the second tap), Extra time, filling in a family payment, and the bank reference.
+- **Adding a member asks once more:** "Add Thandi Mokoena, 072 123 4560?", then "Yes: add them". The sign-in link goes to that number.
+- **Paying a family:** while a payment waits, what to do now (approve, or pay at the bank) is at the top; the request's details and the figures are folded under it.
+- **Rejecting a family change asks why** (a short list, or type it). The reason is kept in the activity log, and the admin who keyed the change in sees it on To do, under "Family changes you keyed in", until they tap OK.
+- **A family change that would make the list longer than 14** says "Too many people: reject, or remove someone first." instead of "Slide to approve", and the member's "Approve all" is not offered.
+- **A request on a name hold shows once** on Support requests, under Names do not match, with the family's answers ("They will send a new certificate" and the others) and WhatsApp in step 1. It is no longer also under Phone the family.
+- **The Undo question fits a phone:** the screenshot and "What is the difference?" are folded, so "Undo it" shows without scrolling.
+- **Record a payment from a slip:** "Close this slip" is now a quiet link under the form, "Not a payment: skip this slip".
+- **On hold: talk to them** says "3 answered, 10 not contacted yet".
+- **One word for turning something down: Reject** (it was "Not accepted" on cellphone changes, fixes, money paid ahead and other money). "Reported from a cellphone that is not the member's" instead of "Claimant cellphone differs from login cellphone". Admins and PINs says "Full admin" or "Limited admin". "Boost planning" on Money is now "How much is short (estimate)".
+- **Amounts are written one way: R2,500** (the limits when filling in a part, the boost pot line, fix summaries).
+- **The reminder message says the day to pay by:** "Please pay by Mon, 21 Dec." (or "It was due on …: please pay as soon as you can."). The pay-ahead tip stays.
+- **How-to videos fit the screen,** show the logo until they play, open in view, and "Help to finish" says "not switched on yet" while it is off.
+
+### Fixed
+- **The phone's Back button closes an open question** (Reject, Undo, a reason) and stays on the page; before, it changed the page under the question, and its button then did nothing. A question whose item is gone in the meantime says "Not saved: open … again." instead of doing nothing, and To do is not read again while a question is open.
+- **Dates:** "Family payment proof" and the calm money check row on To do say "Mon, 21 Dec", not 2026-12-21.
+- **"⚠ 2 warnings"** on a payment is 44 px tall, easy to tap.
+- **Old closed contributions** that removed members say "(before 23 Dec 2026)", next to "Closing does not remove anyone".
+- **Admins and PINs, and Privacy and rules, are the owner's:** another admin who opens them by name is sent to More. The server already refused their changes; a test now checks it for each one.
+
 ## [2.56.0] - 2026-12-23
 
 **Bank vs app at a glance, and tie many at once** (the owner: "tying payments to bank lines one by one... the bank vs app thing is still hard to understand and follow or fix"). Admins only; members see nothing new.

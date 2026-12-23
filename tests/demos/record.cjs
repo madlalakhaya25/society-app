@@ -493,7 +493,7 @@ const ADMIN = {
     await d.scroll('.qk-sug'); await d.say('It reads the amount, date and name, and asks: is this the same person?', 3800);
     await d.tap('[data-qkyes]');
     await d.scroll('.rec-seen'); await d.say('Yes fills in the form. Check the amount and date against the picture.', 3600);
-    await d.scroll('button:has-text("Close this slip")'); await d.say('Not them? Search for the member. Not our payment? Close this slip.', 3800);
+    await d.scroll('#qk-x'); await d.say('Not them? Search for the member. Not our payment? Skip this slip, at the end.', 3800);
     await d.scroll('#qk-form .btn'); await d.end('Save. A different admin then confirms it. On an iPhone or a computer: Money, Record a payment, then choose the slip.');
   } },
   // For phones where Admin is not in WhatsApp's Share list (Samsung Internet, Huawei): save the slip, then choose it in the app.
@@ -556,6 +556,7 @@ const ADMIN = {
     await d.tap('#app [data-go="add"]');
     await d.say('A full admin can add a member, at the end of Find. Type the names and cellphone number.', 3800);
     await d.type('#nm-n', 'Ayanda'); await d.type('#nm-s', 'Zungu'); await d.type('#nm-c', '072 555 0177'); await d.tap('#nm-go');
+    await d.see('#nm-ask'); await d.say('Check the name and number once more: the sign-in link goes to that number. Then tap Yes: add them.', 4200); await d.tap('#nm-go');
     await d.scroll('#nm-out .btn');
     await d.say('They get a BP number and a sign-in link. Send the welcome on WhatsApp.', 3400);
     await d.end('The link works once. They choose their own secret code with it. Never post it in a group.');
@@ -580,7 +581,7 @@ const ADMIN = {
     await d.scroll('#todorows [data-tab="approvals"]'); await d.say('To do: tap Family changes. These are changes that members or admins sent in.'); await d.tap('#todorows [data-tab="approvals"]');
     await d.see('#todolist .card'); await d.say('Check the person against what the member asked for.', 2800);
     await d.say('A new person is supported 30 days after you approve them. The card shows it.', 3400);
-    await d.scroll('#todolist .swipe'); await d.say('Right: slide to approve. Wrong: tap Reject.', 2600);
+    await d.scroll('#todolist .swipe'); await d.say('Right: slide to approve. Wrong: tap Reject, and choose why.', 3000);
     await d.end('You cannot approve your own change. A different admin checks it.');
   } },
   'a-code': { title: 'Send a member a sign-in link', run: async (d) => {

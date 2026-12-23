@@ -13,7 +13,7 @@
 // Claude only suggests; everything here is a person's decision, and the server checks each one again.
 import { esc, R, fmtWhen, wa } from './format.js';
 import { S, $, full, sp } from './state.js';
-import { run, toast, loadExtras, callRemindMsg, empty, twoStep } from './shell.js';
+import { run, toast, loadExtras, callRemindMsg, empty, twoStep, pageCheck } from './shell.js';
 import { remindQueue } from './members.js';
 import { askText } from './todoitems.js';
 import { reasonHtml } from './reasons.js';
@@ -107,7 +107,8 @@ export async function memberMore(bp, m, box) {
           : `<p class="muted">${m.onHold ? 'On hold: extra time is only before the due time.' : 'Nothing open to pay.'}</p>`}
     </details>`;
   const go = $('xt-go');
-  if (go) go.onclick = () => run('adminExtraTime', { op: 'ask', bp, callId: $('xt-c').value, days: Number($('xt-d').value), reason: $('xt-r').value }, 'Saving…')
+  // 2.56.1: the reason is checked here first (the server asks for a few words), with the words under the box.
+  if (go) go.onclick = () => pageCheck([['xt-r', 'letters:5', 'Choose why, or type it in a few words.']]) && run('adminExtraTime', { op: 'ask', bp, callId: $('xt-c').value, days: Number($('xt-d').value), reason: $('xt-r').value }, 'Saving…')
     .then((r) => { toast(`Extra time given: no hold for it until ${fmtWhen(r.until)}.`); memberMore(bp, m, box); }, (e) => toast(e.message, 'err'));
 }
 

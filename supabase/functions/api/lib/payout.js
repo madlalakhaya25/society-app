@@ -35,6 +35,7 @@ import { bankEvidence, bankedWith, overBankedText } from './banked.js';
 import { askFix, registerFix, fixReason } from './fixes.js';
 import { potFor, potSeen } from './pot.js';
 import { boostBusy, boostSeen } from './boost.js';
+import { rand } from './fmt.js'; // 2.56.1: amounts in a fix's summary as on every page ("R2,500")
 
 const MIN_APPROVERS = 2, MAX_APPROVERS = 5;
 const approversOf = (society) => (Array.isArray(society.payoutApprovers) ? society.payoutApprovers : []).filter((a) => a && a.email);
@@ -702,7 +703,7 @@ export const adminPayoutBankedAsk = onCall(async (req) => {
   const why = fixReason(reason);
   const x = await overCheck(sid, r);
   return askFix(sid, admin, { kind: 'overBanked', data: { no, version: Number(r.payout.version), reason: why }, key: `${no}/${r.payout.version}`, bp: r.bp || '', reason: why,
-    summary: `${no} ${partWords(r.payout)}: R${ledger.cents(x.paidSoFar + x.waiting)} in all, R${x.banked} of R${x.collected} seen in the bank` });
+    summary: `${no} ${partWords(r.payout)}: ${rand(ledger.cents(x.paidSoFar + x.waiting))} in all, ${rand(x.banked)} of ${rand(x.collected)} seen in the bank` });
 });
 registerFix('overBanked', {
   label: 'Pay a family more than the bank has shown',

@@ -5,7 +5,7 @@ Read it before you start. Update it in the same pull request as your change (or 
 was not in the repo: a vote, a post, a money check). Keep it short and current: replace what is out of date, don't
 append a diary. The older `HANDOFF-x.y.z.md` files in this folder are history only.
 
-Last updated: **23 Dec 2026**, main at **2.55.14** (2.56.0 in review).
+Last updated: **23 Dec 2026**, main at **2.56.0** (2.56.1 in review).
 
 ## 0. Working with the owner
 - Short replies in plain words. Ask only when a decision is really the owner's.
@@ -112,6 +112,18 @@ Last updated: **23 Dec 2026**, main at **2.55.14** (2.56.0 in review).
   **Owner, once after deploy:** open Money > Bank vs app and upload the latest statement (or Save this check again), so its
   lines are kept; then, as a super admin, run `adminBankKeys` with `dry: true` (counts only) and, if the numbers look right,
   without it (only adds `lineKey` to old deposits; safe to run twice). There is no button for it yet (R2).
+- **Admin site hands-on review (2.56.1, in review), 21 findings + the money check row's date, one release.** The owner's
+  choices: the reminder keeps the pay-ahead tip and adds "Please pay by {day}."; amounts with fmt.js `rand()` everywhere
+  (also inside sentences: part limits in `parts.js`, fix summaries); "Tap again: <label>" is never lowercased. Pure rules in
+  `web/admin/adminux.js` (payout stage and "payments waiting for me", form checks, plain words); the phone's Back and the
+  sheets in `web/admin/sheet.js` (each `#ask` sheet is one history entry: Back presses its `#ask-no`; a sheet closed by its
+  own button leaves a copy entry that the next Back skips). Needs your approval has a `payouts` part (counted on the page
+  from the approvers list; the server's approve rules are unchanged). A death report has buttons instead of the Status list
+  (`app.js saveRequest`, the same `adminUpdateRequest` fields). Server: `adminDecideApproval` needs a reason to reject one
+  change (kept as `rejectedWhy` and in the log; the keyer sees it on To do for 7 days, `S.myRejected`); `moved()` sends
+  non-owners from `admins` and `popiastats` to More (the server already refused; `tests/int/admin.test.mjs` now checks
+  adminNewPin, adminSetPayoutApprovers, adminSetCertMonths and adminPopiaStats). All 17 admin videos were recorded again.
+  Left for later: server log lines and other server messages still write some amounts as `R${n}` (about 150 places).
 - **Money plan, next:** R2 (2.57.0): in-place buttons for every group (split one line across members, group lines,
   restore, reject or correct money out with a new two-admin fix, fix a date, park an unknown payer with a note; a button
   for the old-deposit keys); refuse an undo-as-copy when the two payments have different bank lines. R3 (2.58.0): the payer
@@ -174,4 +186,7 @@ contributions, proof-of-payment checks, holds, payouts to families, bank stateme
   again, the others converted from their files. Other share copies in `tools/posts/out/` were not converted. Check with
   `ffprobe -show_entries stream=profile,sample_rate,channels <file>` and `ffmpeg -v error -i <file> -f null -`.
 - `a-bankgap` (2.56.0, about 94 s): Bank vs app, on the made-up statement of `tests/screens/fixture.cjs` (adminBankGap).
+- 2.56.1: every admin video (`web/admin/how/a-*.mp4`) recorded again after the admin review (payout card, undo sheet, skip
+  the slip, add member confirm, Reject words, To do rows); the seconds in `more.js HOW` are the files' own. Server on port
+  8774 with `BASE=http://127.0.0.1:8774`; edge-tts worked through the proxy.
 - Pictures: `letterhead-post` skill and `tools/posts/render.mjs`. Always run `fact-checker` before anything is posted.

@@ -19,6 +19,8 @@ export const REASONS = Object.freeze({
   addMore: list('A new baby', 'The member got married', 'Left out by mistake on the first list', 'The member now looks after more people'),
   left: list('The member asked to leave', 'Joined another society', 'Joined by mistake', 'Has a second BP number that stays'),
   back: list('Marked as left by mistake', 'Changed their mind', 'Explained why they could not be reached', 'Asked to come back and will pay what was missed'),
+  // 2.56.1: why a family change is not approved; the admin who keyed it in sees it on To do.
+  rejectFamily: list('Listed twice', 'The name is spelt wrong', 'The member did not ask for it', 'Not in the family', 'Too many people on the list', 'Sent by mistake'),
   creditOff: list('Added by mistake', 'Added twice', 'The wrong amount was added', 'It belongs to another member'),
   extra: list('Gets paid after the due date', 'Their grant comes after the due date', 'Problem with their bank or cellphone', 'A family emergency'),
   // Payments

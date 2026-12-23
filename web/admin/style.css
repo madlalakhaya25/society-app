@@ -395,7 +395,7 @@ body.hasnav #undo{bottom:calc(78px + env(safe-area-inset-bottom))}
 details.how{border:1px solid var(--card-line);border-radius:var(--r-m);background:var(--card);overflow:hidden}
 details.how summary{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:56px;padding:12px 16px;cursor:pointer;color:var(--navy)}
 details.how summary b{flex:1}
-details.how video{display:block;width:100%;max-width:360px;height:auto;margin:0 auto 12px;border-radius:var(--r-s)}
+details.how video{display:block;width:auto;max-width:100%;max-height:70vh;height:auto;margin:0 auto 12px;border-radius:var(--r-s);aspect-ratio:1/2;background:var(--card)} /* 2.56.1: never taller than the screen */
 .picbox img{display:block;width:100%;max-width:540px;margin:0 auto 8px;border-radius:var(--r-s);box-shadow:var(--shadow)}
 fieldset.plain{border:0;padding:0;margin:0 0 8px}
 fieldset.plain legend{font-weight:700;margin-bottom:8px;color:var(--navy)}
@@ -569,7 +569,8 @@ ul.phl .pha{margin-left:auto;white-space:nowrap}
 ul.phl .in{color:var(--ok)}ul.phl .out{color:var(--bad)}
 ul.phl small{color:var(--muted);font-size:var(--fs-small)}
 .phist .btn.sm{margin-top:var(--s2)}
-.card.pay .pwho .phgo{min-height:0;padding:2px 0;color:var(--warn);font-weight:600}
+/* 2.56.1: "⚠ 2 warnings" is a button: 44 px tall to tap (it was 24). */
+.card.pay .pwho .phgo{display:inline-flex;align-items:center;min-height:44px;padding:0 4px;vertical-align:middle;color:var(--warn);font-weight:600}
 .robotok{margin:4px 0;color:var(--ok);font-weight:600;font-size:var(--fs-small)}
 .robotwait{margin:4px 0}
 .phist .phrobot:empty{display:none}

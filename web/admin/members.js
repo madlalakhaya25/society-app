@@ -9,7 +9,7 @@ import { proofText, factsFrom, editedNote } from './proofread.js';
 import { recordForm } from './record.js';
 import { PZ, S, $, sp, full, superAdmin } from './state.js';
 import { superHtml, superWire } from './super.js';
-import { loading, view, backFind, backMoney, roster, busy, toast, kv, run, twoStep, empty, runBg, sameSlipMsg, linkOut, wireCopy, sentToSecond } from './shell.js';
+import { loading, view, backFind, backMoney, roster, busy, toast, kv, run, twoStep, empty, runBg, sameSlipMsg, linkOut, wireCopy, sentToSecond, pageCheck } from './shell.js';
 import { findCounts } from './adminnav.js';
 import { slipLink, certHistoryHtml, personSheet, askText, askSure, recDeps, fileForUpload } from './todoitems.js';
 import { reasonHtml } from './reasons.js';
@@ -355,7 +355,8 @@ export async function memberView(bp) {
   if ($('id-rm')) $('id-rm').onclick = () => twoStep($('id-rm'), () => run('adminMember', { bp, op: 'idnumber', data: { idNumber: '' } }, 'Removing…').then(() => { toast('Removed'); again(); }, (e) => toast(e.message, 'err')));
   if ($('rf-go')) $('rf-go').onclick = () => run('adminRefundPrepare', { bp, account: $('rf-a').value }, 'Saving…').then(() => { toast('Filled in. A different full admin pays it and records the reference.'); again(); }, (e) => toast(e.message, 'err'));
   if ($('rf-paid')) $('rf-paid').onclick = () => run('adminRefundPaid', { bp, bankRef: $('rf-r').value }, 'Saving…').then(() => { toast('Recorded: the credit is given back.'); again(); }, (e) => toast(e.message, 'err'));
-  $('ed-go').onclick = () => run('adminMember', { bp, op: 'details', data: { name: $('ed-n').value, surname: $('ed-s').value, cell: $('ed-c').value } }, 'Saving…').then((r) => { toast(r && r.second ? r.note : 'Saved'); again(); }, (e) => toast(e.message, 'err'));
+  // 2.56.1: names and a 10-digit cellphone are checked here first, with the words under the box (the server checks them again).
+  $('ed-go').onclick = () => pageCheck([['ed-n', 'text', 'Type the name.'], ['ed-s', 'text', 'Type the surname.'], ['ed-c', 'cell']]) && run('adminMember', { bp, op: 'details', data: { name: $('ed-n').value, surname: $('ed-s').value, cell: $('ed-c').value } }, 'Saving…').then((r) => { toast(r && r.second ? r.note : 'Saved'); again(); }, (e) => toast(e.message, 'err'));
   $('rd-d').max = new Date().toISOString().slice(0, 10);
   $('rd-go').onclick = async () => {
     const f = $('rd-f').files[0];
@@ -382,7 +383,8 @@ export async function memberView(bp) {
     toast(owes.length ? `Back on the main list. Owes ${owes.map((c) => c.id).join(', ')} (${R(owes.reduce((t, c) => t + c.amount, 0))}).` : 'Back on the main list.');
     again();
   }, (e) => toast(e.message, 'err')));
-  if ($('lf-go')) $('lf-go').onclick = (ev) => twoStep(ev.target, () => run('adminMember', { bp, op: 'left', data: { reason: $('lf-r').value } }, 'Saving…').then(() => { toast('Marked as left'); again(); }, (e) => toast(e.message, 'err')));
+  // 2.56.1: the reason first, before the button is armed for its second tap.
+  if ($('lf-go')) $('lf-go').onclick = (ev) => pageCheck([['lf-r', 'reason', 'Choose why they left, or type it.']]) && twoStep(ev.target, () => run('adminMember', { bp, op: 'left', data: { reason: $('lf-r').value } }, 'Saving…').then(() => { toast('Marked as left'); again(); }, (e) => toast(e.message, 'err')));
 }
 
 /* ---------- download for Excel, and send reminders one after another ---------- */
@@ -439,6 +441,7 @@ export async function quickView() {
   view(`<section>${backMoney()}<h1>Record a payment</h1>
     <div class="card" id="qk-slip"></div>
     <div class="card"><label for="qk-q">Member (BP number, name or cellphone)</label><input id="qk-q" autocomplete="off" placeholder="e.g. 252 or Nombela"><div id="qk-list"></div><div id="qk-form"></div></div>
+    <div id="qk-skip"></div>
     <div id="qk-done">${S.quickDone.length ? `<h2>Recorded now (${S.quickDone.length})</h2>${S.quickDone.map((d) => `<div class="urow"><span>${esc(d)}</span></div>`).join('')}` : ''}</div>
     <details class="card fold" id="qk-how"><summary><h2>How this works</h2></summary><p>For members who send you their proof of payment on WhatsApp. The app reads the amount, date and name on the slip, and suggests the member. Check, save, then do the next one.</p><p>You can also share the slip from WhatsApp into this app. It is read on this phone; only the words on it are sent to find the member, and they are not kept.</p><p>Admin not in WhatsApp's Share list (Huawei, iPhone)? Save the slip from WhatsApp (open it, then ⋮ and Save; on an iPhone, Share and Save Image), then choose it here.</p></details></section>`);
   const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -471,6 +474,7 @@ export async function quickView() {
   };
   const slipBox = async () => {
     const box = $('qk-slip'); if (!box) return;
+    if ($('qk-skip')) $('qk-skip').innerHTML = '';
     if (!S.shared) {
       const missed = S.shareMissed; S.shareMissed = false;
       box.innerHTML = `${missed ? '<p class="msg warn" role="alert">The slip did not come through from WhatsApp. Share it again, or save it from WhatsApp (open it, then ⋮ and Save) and choose it here.</p>' : ''}<h2>Start from the slip</h2><label for="qk-f">Proof of payment (photo, screenshot or PDF)</label><input id="qk-f" type="file" accept="image/*,application/pdf">`;
@@ -481,7 +485,9 @@ export async function quickView() {
     if (S.slipUrl && S.slipFor !== S.shared) { URL.revokeObjectURL(S.slipUrl); S.slipUrl = null; }
     if (isImg && !S.slipUrl) { S.slipUrl = URL.createObjectURL(S.shared); S.slipFor = S.shared; }
     const pic = isImg ? `<img class="qk-pic" src="${esc(S.slipUrl)}" alt="The slip">` : `<p class="muted">${esc(S.shared.name)}</p>`;
-    const closeBtn = '<button class="btn alt" type="button" id="qk-x">Close this slip</button><p class="muted">For a slip that is not a payment to the society, or not from one of our members. Nothing is saved.</p>';
+    // 2.56.1 (item 13 of the admin review): "Close this slip" sat between the slip and the form, and threw the slip away. Now a
+    // quiet link under the form, with its name saying what it does.
+    const closeBtn = '<p class="qk-skip"><button class="lnk" type="button" id="qk-x">Not a payment: skip this slip</button></p><p class="muted">For a slip that is not a payment to the society, or not from one of our members. Nothing is saved.</p>';
     if (!S.slipRead) {
       box.innerHTML = `<h2>The slip</h2>${pic}<p class="muted" role="status">Reading the slip… (the first time takes longer)</p>`;
       const file = S.shared;
@@ -502,8 +508,8 @@ export async function quickView() {
       ${rd.error ? '<p class="msg warn">Could not read this slip. Look at it yourself and search for the member below.</p>'
         : `<p>${seenText(f) ? `Read: <b>${esc(seenText(f))}</b>` : 'No amount, date or reference could be read.'}</p>`}
       ${picked ? `<p class="msg ok">Recording it for ${esc(picked)} below.</p>` : rd.list.length ? `<h3>Is this the same person?</h3>${who}<p class="muted">Not them? Search for the member below.</p>`
-        : rd.error ? '' : '<p class="msg warn">No member\'s BP number, cellphone or name was found on the slip. Search for the member below, or close the slip.</p>'}
-      ${closeBtn}`;
+        : rd.error ? '' : '<p class="msg warn">No member\'s BP number, cellphone or name was found on the slip. Search for the member below, or skip the slip (at the end).</p>'}`;
+    $('qk-skip').innerHTML = closeBtn;
     box.querySelectorAll('[data-qkyes]').forEach((b) => { b.onclick = () => openForm(b.dataset.qkyes); });
     // The reference on the slip (often the BP number or the member's name) goes into the search, so the member is one tap away.
     const refQ = f && ((f.refs || [])[0] || f.ref);

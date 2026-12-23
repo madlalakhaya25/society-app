@@ -2,6 +2,7 @@
 // Where each admin job lives since 2.10.0 ("one place per job"), as small rules with no screen, so the unit tests can check them:
 // the old screen names that now open another place, which bottom-bar button lights up, the To do rows and their counts,
 // and the money ledger added up by month. Nothing here touches the page or the server.
+import { holdsLine, payoutsForMe } from './adminux.js';
 
 /**
  * Old screen names open the place where that job is now, so old links, WhatsApp messages, notifications and the phone's Back
@@ -34,6 +35,8 @@ export function moved(v, who = {}, tab = '') {
   // 2.47.0: Other tasks is only Confirm with one tap now (Needs your approval is on To do), so the old page opens that list.
   if (v === 'othertasks') return full ? { v: 'todo', tab: 'confirm' } : { v: 'more' };
   if (v === 'othertools') return { v: who.super ? 'othertools' : 'more' }; // 2.47.0: was at the end of Fix the money
+  // 2.56.1: Admins and PINs, and Privacy and rules, are the owner's (More shows them only to the owner; the server refuses the rest).
+  if ((v === 'admins' || v === 'popiastats') && !who.owner) return { v: 'more' };
   if (v === 'todo' && tab) return { v: 'todo', ...todoTab(tab, full) };
   // 2.41.0: Repair tools is Fix the money now; the old name (links, Back) opens it.
   if (v === 'tools') v = 'fixmoney';
@@ -89,6 +92,8 @@ export const TODO_PARTS = [
   ['approvals', 'approvals', 'Family changes'],
   ['phone', 'requests', 'Phone the family'], ['requests', 'requests', 'Death reports to check'], ['onward', 'requests', 'Family payment proof'],
   ['fixes', 'second', 'Undos and fixes'], ['cells', 'second', 'Cellphone changes'],
+  // 2.56.1 (item 1 of the admin review): a family payment filled in and waiting for this admin's approval (they are on the list).
+  ['payouts', 'second', 'Family payments to approve'],
   ['payerlinks', 'confirm', 'Who pays for whom'], ['oldfixes', 'confirm', 'Fixes asked before this update'], ['credits', 'confirm', 'Money paid ahead'],
   ['extra', 'confirm', 'Extra days asked before this update'],
   ['doubles', 'doubles', 'Possible doubles'],
@@ -163,8 +168,9 @@ export const toPayCount = (todo) => ((todo && todo.requests) || []).filter((x) =
  * 2.32.0: Support requests counts each request once, by its number, even when it is also in Phone the family (a name hold).
  * 2.34.0: Claude's warnings (flags) are never counted; what one full admin confirms (Confirm with one tap) is counted for every full
  * admin, the one who asked included; only Needs your approval leaves out what this admin asked (waitingForOther).
+ * 2.56.1: who ({ approvers, bp }): Needs your approval also counts the family payments waiting for this admin's approval.
  */
-export function todoRows(todo, extra, isFull, me = '') {
+export function todoRows(todo, extra, isFull, me = '', who = {}) {
   const t = todo || {}, x = extra || {}, a = (isFull && x.alerts) || {}, len = (v) => (Array.isArray(v) ? v.length : 0);
   const m = x.more || {}, list = (v) => (Array.isArray(v) ? v : []);
   const more = { remind: list(m.remind), extra: list(m.extra), payerLinks: list(m.payerLinks) };
@@ -179,6 +185,8 @@ export function todoRows(todo, extra, isFull, me = '') {
     payments: len(t.payments), approvals: len(t.approvals), requests: open.length, phone: phone.length,
     codes: list(t.codes).filter((c) => !c.sent).length, credits: isFull ? list(t.credits).filter((c) => !c.done).length : 0,
     cells: isFull ? list(t.cells).filter((c) => !c.done && !mine(c.askedByEmail)).length : 0,
+    // 2.56.1: who: { approvers (the owner's list), bp (this admin's own membership, if known) }.
+    payouts: isFull && me ? payoutsForMe(t.requests, who.approvers, { email: me, bp: who.bp }).length : 0,
     fixes: isFull ? list(t.fixes).filter((f) => !f.done && needsSecond(f) && !mine(f.askedByEmail)).length : 0,
     oldfixes: isFull ? list(t.fixes).filter((f) => !f.done && !needsSecond(f)).length : 0,
     doubles: (isFull ? len(t.doubles) + len(a.same) : 0) + listed + twice,
@@ -203,7 +211,8 @@ export function todoRows(todo, extra, isFull, me = '') {
     const grey = key === 'payments' ? [seen ? `${seen} already seen in the bank` : '', ...named].filter(Boolean).join(' · ')
       : key === 'doubles' && !isFull ? 'The same name on two family lists, or twice on one' : named.length && key !== 'requests' ? named.join(' · ')
         : key === 'requests' && parts.onward ? `${sub} · Family payment proof ${parts.onward}`
-          : key === 'holds' && quiet ? `${sub}. ${quiet} with no choice yet to contact${quiet > 1 ? ' (they count as 1 here)' : ''}` : sub;
+          // 2.56.1 (item 14 of the admin review): "3 answered, 10 not contacted yet" (the number on the row counts those not contacted as 1).
+          : key === 'holds' && quiet ? holdsLine(list(m.holds)) : sub;
     return { key, label, n, parts, sub: grey, ...(key === 'requests' && held ? { hold: held } : {}), ...(key === 'requests' && clash ? { clash } : {}) };
   });
 }

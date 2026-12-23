@@ -6,12 +6,12 @@
 // where each job lives, and the old screen names that open it, are in adminnav.js.
 import { call, admin, isLocal, VERSION, trackView, db, doc, getDoc } from './backend.js';
 import { SOCIETY_NAME } from './config.js';
-import { setSocietyLook, icon, bigWriting, watchUpdate } from './ui.js';
+import { setSocietyLook, icon, bigWriting, watchUpdate, fieldError } from './ui.js';
 import { esc, fmtDate, R } from './format.js';
 import { S, $, sp, full, superAdmin } from './state.js';
 import { societyView } from './super.js';
-import { view, busy, run, loadTodo, toast, samsungNet, chromeLink } from './shell.js';
-import { todoView, toPayView, otherCount, reopenRequests, phoneClaim, selPay, decidePay, decideApp, doUndo, flushUndo, updateTitle } from './todo.js';
+import { view, busy, run, loadTodo, toast, samsungNet, chromeLink, twoStep, pageCheck } from './shell.js';
+import { todoView, toPayView, otherCount, reopenRequests, phoneClaim, selPay, decidePay, decideApp, rejectedSeen, openFold, doUndo, flushUndo, updateTitle } from './todo.js';
 import { copiesGo, copyDismiss } from './copies.js';
 import { moneyCheckView } from './nightcheck.js';
 import { openFile, decideCredit, decideCell, decideFix, sendCode, dismissCode, zoomToggle, closeLightbox, dblUndo, dblReject, dblKeep, dblProof, takeOver, superConfirm, payoutAct, readProofFor, askSure, fileForUpload, nameHoldAct, phonedDone, phoneCall, familyWa, openReplace, replaceCert, robotAsk, loadHist } from './todoitems.js';
@@ -22,6 +22,8 @@ import { callsView, logView, addView, adminsView } from './calls.js';
 import { ledgerView, pinView, popiaStatsView, howView, noticeView } from './more.js';
 import { notSamePerson, notDuplicate, removeListed, mergeTwice } from './alerts.js';
 import { moved } from './adminnav.js';
+import { reasonEl } from './reasons.js';
+import { SHEETS, watchSheets, cancelSheet, goneWords } from './sheet.js'; // 2.56.1: Back closes an open bottom sheet
 import { weekView } from './week.js';
 import { payersView } from './payers.js';
 import { fixMoneyView, otherToolsView } from './fixmoney.js';
@@ -158,9 +160,10 @@ function pushNav(st) {
   const key = (st.m ? 'm:' + st.m : st.v) + '|' + (st.tab || '');
   if (POPPING || key === CURNAV) return;
   CURNAV = key; DEPTH += 1;
-  try { history.pushState({ ...st, d: DEPTH }, '', location.href); } catch (e) { /* ignore */ }
+  try { SHEETS.push({ ...st, d: DEPTH }); } catch (e) { /* ignore */ }
 }
 try { history.replaceState({ v: 'todo', d: 0 }, '', location.href); } catch (e) { /* ignore */ }
+watchSheets();
 /**
  * Open a screen by name. Old names (Home, the member lists, Listed twice, Bank deposits, the Monthly report, and the screens
  * taken away in 2.9.0) open the place where that job is now (moved() in adminnav.js), so old links and Back keep working.
@@ -196,6 +199,10 @@ function navTo(name, tabIn) {
 }
 window.addEventListener('popstate', (e) => {
   if (!S.me) return;
+  // 2.56.1: with a bottom sheet open, Back closes it (as Cancel) and the page stays; the copy entry a closed sheet left is skipped.
+  const sheet = SHEETS.pop();
+  if (sheet === 'sheet') { cancelSheet(); return; }
+  if (sheet === 'skip') return;
   const st = e.state || { v: 'todo', d: 0 };
   DEPTH = st.d || 0; CURNAV = (st.m ? 'm:' + st.m : st.v || 'todo') + '|' + (st.tab || '');
   POPPING = true;
@@ -208,6 +215,7 @@ document.addEventListener('click', (ev) => {
   const t = ev.target.closest('button,a'); if (!t) return;
   const d = t.dataset;
   if (d.go) {
+    if (d.open) openFold(d.open); // 2.56.1: "Open it in Families to pay" opens that request's row
     pushNav({ v: d.go, tab: d.tab });
     return navTo(d.go, d.tab);
   }
@@ -224,6 +232,7 @@ document.addEventListener('click', (ev) => {
   if (d.sel != null) return selPay(Number(d.sel));
   if (d.pay != null) return decidePay(Number(d.pay), d.d);
   if (d.app != null) return decideApp(Number(d.app), d.ok === '1');
+  if (d.rjseen) return rejectedSeen(d.rjseen);
   if (d.zoom) return zoomToggle();
   if (d.lbclose) return closeLightbox();
   if (d.undo) return doUndo();
@@ -274,11 +283,15 @@ document.addEventListener('click', (ev) => {
     const part = Number(d.ppart) || undefined;
     return fileForUpload(f).then((file) => run('adminPayoutProof', { no: d.pproof, file, ...(part ? { part } : {}) }, 'Saving…')).then(() => { toast('Proof saved.'); return d.pfrom === 'todo' ? loadTodo().then(reopenRequests) : callsView(); }, (e) => toast(e.message, 'err'));
   }
-  if (d.req != null) {
-    const i = Number(d.req), x = S.todo.requests[i], v = (id) => ($(id + i) ? $(id + i).value : undefined), no = v('st') === 'rejected';
-    return run('adminUpdateRequest', { no: x.no, status: v('st') || x.status, phoned: $('ph' + i) ? $('ph' + i).checked : undefined, idNumber: v('id'), certSurname: v('cs'), certNames: v('cn'), certNo: v('cno'), reason: no ? v('rj') : v('rs'), sameChecked: $('sc' + i) ? $('sc' + i).checked : undefined, note: v('nt') }, 'Saving…')
-      .then((r) => { toast(r.callId ? `Approved. Contribution ${r.callId} opened.` : r.waiting ? `Approved. It waits its turn: the contribution opens by itself${r.opens ? ` about ${fmtDate(r.opens)}` : ''}.` : r.second ? `First approval saved (${r.warns.length} ${r.warns.length === 1 ? 'warning' : 'warnings'}). A different full admin must approve it too.` : r.held ? r.text : no ? `${x.no}: not approved. Phone the family to explain. The death can be reported again.` : 'Saved', r.held ? 'err' : undefined); if (r.callId) return callsView(); if (r.held || no) return loadTodo().then(reopenRequests); return reopenRequests(); }, (e) => toast(e.message, 'err'));
+  // 2.56.1 (item 3 of the admin review): a request is decided with buttons (todoitems.js reqButtons). Reject shows its reason box.
+  if (d.reqrj != null) {
+    const box = $('rjb' + d.reqrj); if (!box) return;
+    box.hidden = !box.hidden; t.setAttribute('aria-expanded', String(!box.hidden));
+    if (!box.hidden) { const r = reasonEl('rj' + d.reqrj); if (r) r.focus(); }
+    return;
   }
+  if (d.reqgo != null) return saveRequest(Number(d.reqgo), d.no, d.to, t);
+  if (d.req != null) return saveRequest(Number(d.req), d.no, null, t);
   if (d.nhreject != null) return nameHoldAct(Number(d.nhreject), 'reject');
   if (d.nhconfirm != null) return nameHoldAct(Number(d.nhconfirm), 'confirm');
   if (d.nhmisread != null) return nameHoldAct(Number(d.nhmisread), 'misread');
@@ -354,3 +367,31 @@ window.addEventListener('pagehide', flushUndo);
 /** Society name in the header, tab title and footer (known before sign-in from config.js). */
 function setName(n) { $('sname').textContent = n; $('socname').textContent = n; S.name = n; updateTitle(); }
 if (SOCIETY_NAME) setName(SOCIETY_NAME);
+
+/**
+ * Save a support request (adminUpdateRequest, the same fields as before 2.56.1). to: the new status (Approve, Reject, dispute, back to
+ * pending) or null for Save note (the status stays). 2.56.1: the card is found again by its number, so a list read again in the
+ * meantime never saves another request; Approve checks the boxes on the page first, then needs a second tap; Reject needs its reason
+ * first, then a second tap.
+ */
+function saveRequest(i, no, to, btn) {
+  const x = (S.todo.requests || [])[i];
+  if (!x || (no && x.no !== no)) return toast(goneWords(no || 'the request'), 'err');
+  const v = (id) => ($(id + i) ? $(id + i).value : undefined), ph = $('ph' + i);
+  if (!btn.dataset.armed && to === 'approved') {
+    const phoned = !ph || ph.checked || x.phoned;
+    fieldError($('phl' + i), phoned ? '' : 'Phone the member first, then tick this.');
+    const ok = pageCheck(x.firstApproval ? [] : [['id' + i, 'digits13', 'Type the 13-digit ID number from the death certificate.'], ['cs' + i, 'text', 'Type the surname as on the death certificate.'],
+      ['cn' + i, 'text', 'Type the first names as on the death certificate.'], ['cno' + i, 'min:5', 'Type the death certificate number.']]);
+    if (!phoned && ok && $('phl' + i)) $('phl' + i).scrollIntoView({ block: 'center', behavior: 'smooth' });
+    if (!phoned || !ok) return;
+  }
+  if (!btn.dataset.armed && to === 'rejected' && !pageCheck([['rj' + i, 'reason', 'Choose why it is not approved, or type it.']])) return;
+  const send = () => {
+    const status = to || x.status, rej = status === 'rejected';
+    return run('adminUpdateRequest', { no: x.no, status, phoned: ph ? ph.checked : undefined, idNumber: v('id'), certSurname: v('cs'), certNames: v('cn'), certNo: v('cno'), reason: rej ? v('rj') : v('rs'), sameChecked: $('sc' + i) ? $('sc' + i).checked : undefined, note: v('nt') }, 'Saving…')
+      .then((r) => { toast(r.callId ? `Approved. Contribution ${r.callId} opened.` : r.waiting ? `Approved. It waits its turn: the contribution opens by itself${r.opens ? ` about ${fmtDate(r.opens)}` : ''}.` : r.second ? `First approval saved (${r.warns.length} ${r.warns.length === 1 ? 'warning' : 'warnings'}). A different full admin must approve it too.` : r.held ? r.text : rej && to ? `${x.no}: not approved. Phone the family to explain. The death can be reported again.` : to === 'disputed' ? `${x.no}: disputed. It stays open for more checks.` : 'Saved', r.held ? 'err' : undefined); if (r.callId) return callsView(); if (r.held || to) return loadTodo().then(reopenRequests); return reopenRequests(); }, (e) => toast(e.message, 'err'));
+  };
+  if (to === 'approved' || to === 'rejected') return twoStep(btn, send);
+  return send();
+}

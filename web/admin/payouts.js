@@ -9,11 +9,11 @@
 // payment for the contribution was undone or rejected for 7 days after collection ended (S.held: those dates, from the server).
 import { esc, fmtDate, fmtWhen, R, nameCase } from './format.js';
 import { S, $, full } from './state.js';
-import { run, toast, kv, collectedNow, twoStep, sentToSecond } from './shell.js';
+import { run, toast, kv, collectedNow, twoStep, sentToSecond, pageCheck } from './shell.js';
 import { reopenRequests } from './todo.js';
 import { callsView } from './calls.js';
 import { fileForUpload } from './todoitems.js';
-import { reasonHtml, reasonEl } from './reasons.js';
+import { reasonHtml } from './reasons.js';
 import { holderFits } from './names.js';
 import * as parts from './parts.js';
 
@@ -110,7 +110,7 @@ function form(x, i, m, v = {}) {
   const head = r.release ? `<b>Release of the held amount</b> · not one of the ${parts.MAX_PAYMENTS} payments, no minimum`
     : r.final ? `<b>Final part</b> · no minimum, ${esc(R(r.keep))} held back for ${parts.HOLD_DAYS} days` : `<b>Part ${r.next} of up to ${parts.MAX_PAYMENTS}</b>`;
   return `<p class="pph">${head}</p>${r.release && !v.version ? helpFirst(x) : ''}
-    <label for="pa${i}">Amount for the family (R${r.final || r.release ? '1' : parts.PART_MIN} to R${r.room})</label><input id="pa${i}" inputmode="numeric" value="${esc(v.amount || r.room || '')}">
+    <label for="pa${i}">Amount for the family (${R(r.final || r.release ? 1 : parts.PART_MIN)} to ${R(r.room)})</label><input id="pa${i}" inputmode="numeric" value="${esc(v.amount || r.room || '')}">
     ${ask}
     <label for="pt${i}">Paid to (name)</label><input id="pt${i}" value="${esc(v.paidTo || x.claimant || '')}">
     <label for="pk${i}">Bank and account number</label><input id="pk${i}" value="${esc(v.account || '')}" autocomplete="off">
@@ -210,7 +210,7 @@ function quietLine(x, m) {
   if (r.release && r.finish) return `Nothing is left to release: ${R(r.held)} was held back, and payments were undone after collection ended. Two full admins finish it.`;
   if (r.release) return `The release can be filled in from ${fmtDate(r.untilMs)}, if no payment is undone or rejected before then.`;
   if (r.why === 'held') return `Collection ended and ${R(r.keep)} is left: all of it is held back. Two full admins finish the final part (nothing to pay now); ${m.hold ? heldLine(m.hold) : 'it is released after 7 days if no payment is undone.'}`;
-  if (r.why === 'max') return `Two parts paid. The final part can be filled in when collection ends${m.end.endsMs ? ` (by ${fmtDate(m.end.endsMs)})` : ''} or R${m.limit} is reached.`;
+  if (r.why === 'max') return `Two parts paid. The final part can be filled in when collection ends${m.end.endsMs ? ` (by ${fmtDate(m.end.endsMs)})` : ''} or ${R(m.limit)} is reached.`;
   if (r.why === 'small') return `${parts.partsOf(x).length ? `Part ${parts.partsOf(x).length} paid. ` : ''}${R(r.room)} can be paid now. A part must be at least ${R(parts.PART_MIN)}. Next part possible when ${R(parts.PART_MIN - r.room)} more is collected, or when collection ends.`;
   if (r.finish) return 'Everything collected was paid in parts. Two full admins finish it, so the thank-you can be sent.';
   if (r.paid > 0) return 'Everything collected so far was already paid to the family. The next part can be filled in when more members have paid.';
@@ -226,7 +226,7 @@ function potHtml(x, i, m) {
       ${x.heldBack ? '' : `<button class="btn alt" type="button" data-ppot="${i}" data-op="remove">Take it off</button>`}</div>`;
   }
   if (!can || x.payout) return '';
-  return `<div class="card infocard pppot"><p><b>The boost pot can add ${esc(R(can))}.</b> R${m.limit - m.got.amount} is missing for this family. Add it before you fill in the payment.</p>
+  return `<div class="card infocard pppot"><p><b>The boost pot can add ${esc(R(can))}.</b> ${esc(R(m.limit - m.got.amount))} is missing for this family. Add it before you fill in the payment.</p>
     <button class="btn" type="button" data-ppot="${i}" data-op="add">Add ${esc(R(can))}</button></div>`;
 }
 
@@ -278,7 +278,9 @@ export function payoutPanel(x, i) {
   const head = `<h2 class="sec">Pay the family</h2><div class="card infocard ppbox">${box}${when}</div>${potHtml(x, i, m)}${boostHtml(x, i)}${overNote(m)}${letterBox(x, i, { form: true })}${partsList(x, i)}`;
   if (list.length < 2) return head + `<p class="msg err">${S.me.owner ? 'First choose who approves payouts, under Admins and PINs.' : 'The owner must first choose who approves payouts.'}</p>`;
   const stop = stopHtml(x, i), stopped = (x.partsStop || {}).stopped;
-  if (p) return head + waitingHtml(x, i, m, p) + stop;
+  // 2.56.1 (item 8 of the admin review): while a payment waits, what to do comes first (approve, or pay at the bank); the figures
+  // and the parts paid before are folded under it.
+  if (p) return `<h2 class="sec">Pay the family</h2>${waitingHtml(x, i, m, p)}<details class="fold"><summary>Money so far, and parts paid</summary><div class="card infocard ppbox">${box}${when}</div>${letterBox(x, i, { form: true })}${partsList(x, i)}</details>${potHtml(x, i, m)}${boostHtml(x, i)}${overNote(m)}` + stop;
   if (stopped) return head + stop;
   const last = parts.lastPart(x);
   if (last && !(last.proof && last.proof.file)) return head + `<p class="muted ppquiet">${esc(quietLine(x, m))}</p>` + stop;
@@ -302,6 +304,8 @@ export async function payoutAct(d, t) {
   const back2 = (msg) => () => { toast(msg); reopenRequests(); };
   const err = (e) => toast(e.message, 'err');
   if (d.pp != null) {
+    // 2.56.1: the amount, who is paid and the account are checked here first, with the words under each box (the server again).
+    if (!pageCheck([['pa' + i, 'amount', 'Type the amount for the family.'], ['pt' + i, 'reason', 'Type the name of the person who receives the money.'], ['pk' + i, 'min:6', 'Type the bank and the account number.']])) return;
     const f = $('paf' + i) && $('paf' + i).files[0];
     let ask;
     if (f) { try { ask = { file: await fileForUpload(f), how: $('pah' + i).value, fromCell: $('pac' + i).checked }; } catch (e) { return err(e); } }
@@ -320,15 +324,17 @@ export async function payoutAct(d, t) {
     if (d.op === 'back') return run('adminBoost', { op: 'back', no: x.no }, 'Saving…').then((r) => back2(r.added > 0 ? `${R(r.added)} given back to ${r.members} members.` : 'Nothing new to give back yet.')(), err);
     if (d.op === 'early') return run('adminBoost', { op: 'early', no: x.no }, 'Saving…').then((r) => back2(r.amount > 0 ? `${R(r.amount)} given from the early help of ${r.members} ${r.members === 1 ? 'member' : 'members'}.` : 'No early help to use for this family now.')(), err);
     const why = $('pbsr' + i) ? $('pbsr' + i).value.trim() : '';
-    if (why.length < 3) { toast('Say why (it is kept in the log).'); if ($('pbsr' + i)) reasonEl('pbsr' + i).focus(); return; }
+    if (!pageCheck([['pbsr' + i, 'reason', 'Choose why, or type it (it is kept in the log).']])) return;
     return twoStep(t, () => run('adminBoost', { op: 'stop', no: x.no, why }, 'Saving…').then(back2('Stopped. What members gave stays with the family.'), err));
   }
   if (d.pbank != null) {
     const why = $('pbr' + i) ? $('pbr' + i).value.trim() : '';
-    if (why.length < 3) { toast('Say why (it is kept in the log).'); if ($('pbr' + i)) $('pbr' + i).focus(); return; }
+    if (!pageCheck([['pbr' + i, 'reason', 'Say why (it is kept in the log).']])) return;
     return run('adminPayoutBankedAsk', { no: x.no, reason: why }, 'Saving…').then((r) => { sentToSecond(r); reopenRequests(); }, err);
   }
   if (d.bletter != null) return run('adminBankLetterFacts', { no: x.no, holder: $('blh' + i).value, bank: $('blb' + i).value, last4: $('bl4' + i).value }, 'Saving…').then(back2('Saved: the letter\'s account is the account on file.'), err);
+  // 2.56.1: the bank reference first, before the button is armed for its second tap.
+  if (!t.dataset.armed && !pageCheck([['br' + i, 'reason', "Type the bank's payment reference first."]])) return;
   return twoStep(t, () => run('adminPayoutPaid', { no: x.no, bankRef: $('br' + i).value }, 'Saving…').then((r) => {
     toast(x.payout && x.payout.via ? `Saved: the society paid ${x.payout.via.name}. Add the proof the family was paid.` : r.release ? 'Paid: the held amount was released. It is in the money ledger. Add the bank\'s proof under Money.'
       : r.final ? `Paid. It is in the money ledger. Add the bank's proof under Money.${r.held > 0 ? ` ${R(r.held)} is held back for ${parts.HOLD_DAYS} days.` : ''}` : `Part ${r.part} paid. Add the bank's proof here before the next part.`);

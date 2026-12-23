@@ -90,7 +90,12 @@ test('family: whoever keys in a change cannot approve it', async () => {
   const m = (await A.read({ path: `societies/${SID}/members/BP-0001` })).data;
   assert.deepStrictEqual(m.family.map((p) => p.name), ['Sipho Testone', 'Ayanda Testone']);
   const req = await M.call('memberRequestAddPerson', { name: 'Lwazi', surname: 'Testone', relationship: 'Grandchild' });
-  await A.call('adminDecideApproval', { sid: SID, id: req.id, approve: false });
+  // 2.56.1: a rejection says why; the reason is kept on the change and in the log, for the admin who keyed it in.
+  assert.match(await errOf(A.call('adminDecideApproval', { sid: SID, id: req.id, approve: false })), /Say why it is rejected/);
+  assert.strictEqual((await readDoc(`societies/${SID}/approvals/${req.id}`)).status, 'waiting', 'nothing changed without a reason');
+  await A.call('adminDecideApproval', { sid: SID, id: req.id, approve: false, reason: 'Listed twice' });
+  const done = await readDoc(`societies/${SID}/approvals/${req.id}`);
+  assert.deepStrictEqual([done.status, done.rejectedWhy], ['rejected', 'Listed twice']);
 });
 
 test('support request: approve opens a contribution; a different admin pays; the 5-day rule puts non-payers on hold', async () => {
@@ -283,6 +288,11 @@ test('join page when the main list is full: says so, shows how many wait, and gi
 
 test('only the owner manages admins; a removed admin loses access at once', async () => {
   assert.match(await errOf(B.call('adminSetAdmin', { sid: SID, email: EMAIL.c, role: null })), /owner/);
+  // 2.56.1 (item 21 of the admin review): the page hides Admins and PINs from a full admin who is not the owner; the server refuses too.
+  assert.match(await errOf(B.call('adminNewPin', { sid: SID, email: EMAIL.a })), /Only the society owner/);
+  assert.match(await errOf(B.call('adminSetPayoutApprovers', { sid: SID, emails: [EMAIL.a, EMAIL.b] })), /Only the society owner/);
+  assert.match(await errOf(B.call('adminSetCertMonths', { sid: SID, months: 12 })), /Only the society owner/);
+  assert.match(await errOf(B.call('adminPopiaStats', { sid: SID })), /Only the society owner/);
   await A.call('adminSetAdmin', { sid: SID, email: EMAIL.c, role: null });
   assert.match(await errOf(C.call('adminDecideApproval', { sid: SID, id: 'x', approve: true })), /not an admin/);
 });

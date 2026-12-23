@@ -42,7 +42,7 @@ test('only the owner chooses the approvers: 2 to 5 full admins', async () => {
 test('filling in a payout: approved requests only, what was collected up to the limit, name and account needed', async () => {
   assert.match(await errOf(D.call('adminPayoutPrepare', { ...PAY, amount: 1500, paidTo: 'Member One', account: 'Bank 12345678' })), /full admins/);
   assert.match(await errOf(A.call('adminPayoutPrepare', { sid: SID, no: 'C-0002', amount: 1500, paidTo: 'Member One', account: 'Bank 12345678' })), /approved request/);
-  assert.match(await errOf(A.call('adminPayoutPrepare', { ...PAY, amount: 1501, paidTo: 'Member One', account: 'Bank 12345678' })), /at most R1500: R2000 was collected \(up to the limit\), R0 was already paid to the family, and R500 is held back/);
+  assert.match(await errOf(A.call('adminPayoutPrepare', { ...PAY, amount: 1501, paidTo: 'Member One', account: 'Bank 12345678' })), /at most R1,500: R2,000 was collected \(up to the limit\), R0 was already paid to the family, and R500 is held back/);
   assert.match(await errOf(A.call('adminPayoutPrepare', { ...PAY, amount: 99.5, paidTo: 'Member One', account: 'Bank 12345678' })), /whole rands/);
   assert.match(await errOf(A.call('adminPayoutPrepare', { ...PAY, amount: 1500, paidTo: '', account: 'Bank 12345678' })), /name of the person/);
   assert.match(await errOf(A.call('adminPayoutPrepare', { ...PAY, amount: 1500, paidTo: 'Member One', account: '' })), /account number/);
