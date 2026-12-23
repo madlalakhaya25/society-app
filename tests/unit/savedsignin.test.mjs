@@ -231,5 +231,5 @@ test('the page has the boxes, the new file is kept for offline use, and the save
   assert.match(html, /id="otherbp"/);
   const sw = read('web/member/sw.js');
   assert.ok(JSON.parse(sw.match(/const SHELL = (\[[^\]]*\])/)[1].replace(/'/g, '"')).includes('saved.js'));
-  assert.match(app, /import \{ meTrouble, linkPlan, outReason \} from '\.\/saved\.js';/);
+  assert.match(app, /import \{ meTrouble, linkPlan, outReason, [^}]*\} from '\.\/saved\.js';/);
 });

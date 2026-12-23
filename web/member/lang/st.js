@@ -794,4 +794,7 @@ export default {
   "R{n} sent, being checked": "R{n} e rometsoe, e ntse e hlahlojoa",
   "due today at {time}": "e lokela ho patoa kajeno ka {time}",
   "R{n} was kept as credit": "R{n} e ile ea bolokoa e le chelete e setseng",
+  "A payment is saved on this phone. Sign in to send it.": "Ho na le tefo e bolokilweng fonong ena. Kena ho e romela.",
+  "{n} payments are saved on this phone and will be sent when you are back online.": "Ditefo tse {n} di bolokilwe fonong ena mme di tla romelwa ha o boela o hokahane.",
+  "Your saved payments were sent: {no}.": "Ditefo tsa hao tse neng di bolokilwe di rometswe: {no}.",
 };
