@@ -755,7 +755,7 @@ export default {
   "You can save your family list only once, so add everyone now. After that, only an admin can add or change people.": "O ka boloka lenaane la lelapa la gago gangwe fela, ka jalo tsenya batho botlhe jaanong. Morago ga moo ke motsamaisi fela yo o ka tsenyang kgotsa a fetola batho.",
   "Your family list is saved": "Lenaane la lelapa la gago le bolokilwe",
   "To add or change someone, please speak to an admin. They will do it for you.": "Go tsenya kgotsa go fetola motho, tsweetswee bua le motsamaisi. O tla go direla.",
-  "Add your next of kin and the people you want supported (14 people at most).": "Tsenya wa gago wa losika lo lo gaufi le batho ba o ba batlang ba tshegediwa (batho ba le 14 fela).",
+  "Add your next of kin and the people you want supported (14 people at most).": "Tsenya wa gago wa losika lo lo gaufi le batho ba o ba batlang ba tshegediwa (batho ba sa feteng 14).",
   "You are saving 1 person. After this you cannot add anyone else yourself. Only an admin can.": "O boloka motho a le mongwe. Morago ga seno ga o kitla o tlhola o kgona go itsenyetsa motho yo mongwe. Ke motsamaisi fela yo o ka dirang seo.",
   "You are saving {n} people. After this you cannot add anyone else yourself. Only an admin can.": "O boloka batho ba le {n}. Morago ga seno ga o kitla o tlhola o kgona go itsenyetsa motho yo mongwe. Ke motsamaisi fela yo o ka dirang seo.",
   "Tap again to save my family list": "Tobetsa gape go boloka lenaane la lelapa la me",
@@ -766,11 +766,11 @@ export default {
   // 2.55.6: the day support is back after the 72 hours
   "Your support stays on hold until everything late is paid. Support is back the day after the 72 hours end: paid on Monday, back on Friday.": "Tshegetso ya gago e nna e emisitswe go fitlha tsotlhe tse di tshotseng morago di duelwa. Tshegetso e boa ka letsatsi le le latelang morago ga diura di le 72 di sena go fela: o duetse ka Mosupologo, e boa ka Labotlhano.",
   "You can pay R75 at a time. Your support stays on hold until everything late is paid. Support is back the day after the 72 hours end: paid on Monday, back on Friday.": "O ka duela R75 gangwe ka nako. Tshegetso ya gago e nna e emisitswe go fitlha tsotlhe tse di tshotseng morago di duelwa. Tshegetso e boa ka letsatsi le le latelang morago ga diura di le 72 di sena go fela: o duetse ka Mosupologo, e boa ka Labotlhano.",
-  "Your family's support is on hold until it is paid, and for 72 hours after the payment reaches us. Support is back the day after the 72 hours end: paid on Monday, back on Friday. You get a reminder first.": "Tshegetso ya lelapa la gago e eme go fitlha go duelwa, le diura di le 72 morago ga fa tuelo e goroga kwa go rona. Tshegetso e boa ka letsatsi le le latelang morago ga diura di le 72 di sena go fela: o duetse ka Mosupologo, e boa ka Labotlhano. O bona kgopotso pele.",
+  "Your family's support is on hold until it is paid, and for 72 hours after the payment reaches us. Support is back the day after the 72 hours end: paid on Monday, back on Friday. You get a reminder first.": "Tshegetso ya lelapa la gago e emisitswe go fitlha go duelwa, le diura di le 72 morago ga fa tuelo e goroga kwa go rona. Tshegetso e boa ka letsatsi le le latelang morago ga diura di le 72 di sena go fela: o duetse ka Mosupologo, e boa ka Labotlhano. O bona kgopotso pele.",
   // 2.55.6: why a payment was not accepted or was undone, and the lines under Paid ahead
-  "We could not read the slip. Please send a clear one.": "Ga re a kgona go bala selipi. Tsweetswee romela e e tlhamaletseng.",
+  "We could not read the slip. Please send a clear one.": "Ga re a kgona go bala slip. Tsweetswee romela e e bonalang sentle.",
   "The money is not in our bank account yet. Please check with your bank.": "Madi ga a ise a tsene mo akhaontong ya rona ya banka. Tsweetswee botsa kwa bankeng ya gago.",
-  "The amount is not the same as the money we received. Please check it and send it again.": "Palo ga e tshwane le madi a re a amogetseng. Tsweetswee e tlhatlhobe mme o romele gape.",
+  "The amount is not the same as the money we received. Please check it and send it again.": "Palo ga e tshwane le madi a re a amogetseng. Tsweetswee e tlhatlhobe mme o e romele gape.",
   "This money was already counted in another payment.": "Madi a a setse a badilwe mo tuelong e nngwe.",
   "This money belongs to someone else.": "Madi a ke a motho yo mongwe.",
   "An admin will contact you.": "Motsamaisi o tla ikgolaganya le wena.",
@@ -784,7 +784,7 @@ export default {
   "{id} is owed again": "{id} e a kolotwa gape",
   "Help to finish: {id}": "Thuso ya go feleletsa: {id}",
   "Help to finish given back: {id}": "Thuso ya go feleletsa e busitswe: {id}",
-  "Given back after leaving": "E busitswe morago ga go tswa",
+  "Given back after leaving": "E busitswe morago ga go tlogela",
   "Taken off by an admin": "E ntshitswe ke motsamaisi",
   "Added by an admin": "E okeditswe ke motsamaisi",
   // help to finish that is being checked
@@ -794,7 +794,7 @@ export default {
   "R{n} sent, being checked": "R{n} e rometswe, e sa ntse e tlhatlhobiwa",
   "due today at {time}": "e tshwanetse go duelwa gompieno ka {time}",
   "R{n} was kept as credit": "R{n} e ne ya bolokwa e le madi a a setseng",
-  "A payment is saved on this phone. Sign in to send it.": "Go na le tuelo e e bolokilweng mo founong e. Tsena go e romela.",
+  "A payment is saved on this phone. Sign in to send it.": "Go na le tuelo e e bolokilweng mo founong e. Tsena gore o e romele.",
   "{n} payments are saved on this phone and will be sent when you are back online.": "Dituelo tse {n} di bolokilwe mo founong e mme di tla romelwa fa o boela o golaganya.",
   "Your saved payments were sent: {no}.": "Dituelo tsa gago tse di neng di bolokilwe di rometswe: {no}.",
 };

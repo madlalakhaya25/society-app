@@ -99,9 +99,9 @@ test('kept owing inside extra time: a payment sent before it ended is in time', 
   assert.strictEqual(ms(me().onHold.since), ago(1).getTime(), 'without it, as before');
 });
 
-test('closing: a member whose money paid ahead waits for a check cannot be removed for it', async () => {
+test('closing never removes a member, also not one whose money paid ahead waits for a check', async () => {
   world(mem(), [call(1, 8)], [pay('P-0001', 9, {}, { amount: 75, items: ['ADV1'], plan: { paid: [], took: {}, credit: 75 } })]);
-  await assert.rejects(adminCloseCall(as({ callId: 'L-0001', others: 'remove', reason: 'Did not pay' })), /BP-0001 has a payment for L-0001 waiting for a check/);
+  await assert.rejects(adminCloseCall(as({ callId: 'L-0001', others: 'remove', reason: 'Did not pay' })), /no longer removes anyone/);
 });
 
 /* ---------- a closed payment undone ---------- */

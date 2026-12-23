@@ -2,6 +2,38 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.55.6] - 2026-12-23
+
+**The serious gaps found in the full review of every feature are closed, and Help to finish is ready to switch on** (the owner, 23 December 2026). Eleven checks went through each part of the app, for members and for admins.
+
+### Changed: what members see
+- **What is still to pay is right while a payment waits for a check.** A payment counts for what it really pays, not for everything it names. R75 sent by someone who owes R150 leaves R75 to pay, on Home, on Pay and in what admins see. "R75 sent, being checked" is shown next to it.
+- **The time a contribution is due is shown**, for example "due today at 09:08", because support goes on hold from that time and not at the end of the day.
+- **The day support is back is said in plain words:** support is back the day after the 72 hours end: paid on Monday, back on Friday.
+- **A payment that was not accepted or was undone gives a reason**, one short sentence from a fixed list, in the member's language. What an admin types is for admins only, and other members' BP numbers never reach a member's phone.
+- **Payments saved on the phone without signal are all kept.** One replaced the other before, and one could get lost when the sign-in had ended. They are sent when the app is opened again, each only once.
+- "Check a request with its number" says when an approved request waits its turn and when members are paying.
+
+### Changed: deaths and support
+- **An approved request with a contribution stays approved.** Nobody can turn it back or reject it by mistake. A rejection needs a reason (for admins only), goes to Phone the family, and frees the person, so the death can be reported again with the right certificate.
+- **Closing a contribution never removes anyone.** "Remove" and "Remove all" are gone: everyone who has not paid is kept owing. To end a membership, a full admin uses Mark as left.
+- **A hold ends when the last payment that cleared what was late reached the app**, whatever order admins confirm payments in.
+- **No hold at closing for a member whose payment reached the app in time** and still waits for a check. If it is not accepted, the hold starts from their own due time. A closed contribution that is owed again after an undo now also starts a hold, from that day.
+
+### Changed: Help to finish and paying a family
+- The thank-you says the money went to help the family (it said it was kept as credit). A gift that waits for a check is shown and not asked again, and help does not end while one waits. One gift to each of two families is no longer a possible double.
+- **Admins see why help cannot start yet**, and are told to start it before the R500 held back is paid. A family cannot be finished while help is still open.
+- **"Take this payment back"**: a payment to a family that was filled in, and that nobody has approved yet, can be taken back.
+
+### Changed: for admins
+- Reminders ask only for what is still to pay, and leave out members whose payment waits for a check.
+- **Extend the deadline** (the joining fee) gives members who are already late the days from today.
+- **Bank lines:** a payment restored after an undo is not suggested as a copy again, one bank line can pay only one payment, money given back is known in Money out, and the bank line of a rejected payment is free again.
+- No BP number in the group message about a death or on the death notice picture.
+- Limited admins do not see the number of the person who reported a death. Account numbers are shortened in the activity log, easy PINs are refused, and a sign-in link no longer gives a hint of the member's number.
+- "Undo a payment recorded twice" is recorded again with the new reason to choose.
+- The new member texts are translated (isiZulu, isiXhosa, Sesotho, Setswana): drafts, for first-language review.
+
 ## [2.55.5] - 2026-12-23
 
 **New members can enter their own family list, once** (the owner, 23 December 2026). Since family lists closed on 23 November the page refused every member, also those who never had a list, although Join told them to add their family.
