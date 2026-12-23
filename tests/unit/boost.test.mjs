@@ -477,3 +477,27 @@ test('2.55.2: exactly R15,000 collected (or more) is still refused, and nothing 
   for (const op of ['check', 'start']) await assert.rejects(adminBoost(admin({ op, no: 'C-0001' })), /R15000 was collected: nothing is missing/);
   assert.strictEqual(boost(), undefined);
 });
+
+test('2.55.13: after the family\'s last payment, only money for contributions paid after it goes back, not on-time money the bank showed later', async () => {
+  setup();
+  ahead(1, 30); ahead(2, 30); ahead(3, 30);
+  await startIt();
+  for (const n of [1, 2, 3]) await memberBoost(me(bpOf(n), { op: 'give', no: 'C-0001' }));
+  boost().closesAt = ago(0.01);
+  // P-0017 and P-0018 were confirmed in time (12 days ago) but the bank had not shown them yet when the family was paid what the bank
+  // showed: 16 x R750 + R90 given = R12,090.
+  for (const no of ['P-0017', 'P-0018']) delete docs[`${S}/payments/${no}`].seenOnStatement;
+  const at = ago(0.5), parts = [{ n: 1, final: true, amount: 12090, paidAt: at }];
+  Object.assign(docs[`${S}/requests/C-0001`], { status: 'paid', paidAmount: 12090, paidSoFar: 12090, paidAt: at, parts });
+  docs[`${S}/ledger/out-C-0001-p1`] = payoutEntry({ ...docs[`${S}/requests/C-0001`], no: 'C-0001' }, { amount: 12090, bankRef: 'REF-1', by: 'Admin two', at, part: parts[0] });
+  assert.strictEqual((await settleBoost('demo', 'C-0001')).total, 0);
+  // The bank shows them now: no member paid late, so nothing goes back (before 2.55.13, R90 did: R1,500 more "seen").
+  for (const no of ['P-0017', 'P-0018']) docs[`${S}/payments/${no}`].seenOnStatement = { at: new Date() };
+  assert.deepStrictEqual([(await settleBoost('demo', 'C-0001')).total, ['BP-0001', 'BP-0002', 'BP-0003'].map((bp) => member(bp).credit)], [0, [0, 0, 0]]);
+  // A member who really pays late, after the family's last payment: that goes back.
+  latePay(19, 750, 'L-0001', new Date());
+  const out = await settleBoost('demo', 'C-0001');
+  assert.deepStrictEqual([out.total, out.added, ['BP-0001', 'BP-0002', 'BP-0003'].map((bp) => member(bp).credit)], [90, 90, [30, 30, 30]]);
+  assert.deepStrictEqual(backPlan({ gifts: { a: { amount: 90 } }, back: {}, seen: 15090, limit, paid: 12090, late: 40 }).total, 40, 'never more than the late money');
+  assert.deepStrictEqual(backPlan({ gifts: { a: { amount: 90 } }, back: {}, seen: 15090, limit, paid: 12090 }).total, 90, 'unknown: as before');
+});

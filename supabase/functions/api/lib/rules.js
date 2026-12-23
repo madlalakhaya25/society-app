@@ -1416,6 +1416,69 @@ function holdEndAt(member, p, mine, calls) {
 }
 
 /**
+ * 2.55.13 (the review of 23 December): confirming a payment that reached the app after the member's own due time (memberDue) for an
+ * open contribution they owed, before the hold check (every 15 minutes) had put them on hold. The member goes on hold here first, from
+ * that due time (holdStart), exactly as the check would have done, so the payment then ends that hold when it reached the app and the
+ * 72 hours count from there: two members who paid equally late are treated the same whether or not the check ran in between. The
+ * same rules as the check (holdsDue: active, joined in time, the joining fee, extra time, and a payment that reached the app in time
+ * and waits for a check; p counts as waiting, so a payment in time never makes a hold), and not when money paid ahead already covers
+ * the contribution (the check pays it from that first, admincalls applyCredit). Not while on hold already. Changes member (onHold).
+ *   p: the payment being confirmed   openCalls: the open contributions   waiting: the member's other payments waiting for a check
+ * Returns the hold, or null.
+ */
+function lateAtConfirm(member, p, openCalls, { society = {}, waiting = [], now = Date.now() } = {}) {
+  if (!member || member.onHold || member.status !== 'active' || !p) return null;
+  const got = whenMs(p.receivedAt), calls = openCalls || [];
+  const id = holdsDue([member], calls, now, society, [...(waiting || []), { ...p, status: 'to-check' }])[member.bp];
+  const c = id && calls.find((x) => x.id === id);
+  if (!c || !(got > memberDue(member, c))) return null;
+  if (Number(member.credit || 0) >= creditNeed(member, c, Number(society.levy || 0)) - 0.005) return null;
+  member.onHold = holdStart(member, c, now, society);
+  return member.onHold;
+}
+
+/**
+ * 2.55.13: when the member's money paid ahead from before (its credit history, newest first, as it stood: oldCredit) last came to
+ * need rands or more: the line that brought it there, at the time its payment reached the app (mine: the member's payments) or the
+ * line's own time. 0 when it was that much since before the lines kept.
+ */
+function creditEnoughAt(lines, oldCredit, need, mine = []) {
+  let bal = r2(oldCredit);
+  for (const e of [...(lines || [])].sort((a, b) => (whenMs(b && b.at) || 0) - (whenMs(a && a.at) || 0))) {
+    const a = r2(e && e.amount);
+    if (a > 0 && r2(bal - a) < need - CENT) {
+      const pay = /^P-\d+$/.test(String(e.ref || '')) ? String(e.ref) : (/\((?:more than due on )?(P-\d+)\)/.exec(String(e.reason || '')) || [])[1];
+      const q = pay && (mine || []).find((x) => x && x.no === pay);
+      return whenMs(q && q.receivedAt) || whenMs(e.at) || 0;
+    }
+    bal = r2(bal - a);
+  }
+  return 0;
+}
+
+/**
+ * 2.55.13 (the review of 23 December): a confirm's money paid ahead finished a contribution a hold was for (admincalls
+ * payOpenFromCredit, with the payment's end). When money paid ahead from BEFORE this payment was needed for it (used: credit used
+ * now; own: what this payment added), the contribution was paid only once that money was there too, so the hold ends at the later of
+ * the payment's arrival (endAt) and when the old credit came to what was needed (creditEnoughAt), never at the payment alone: before,
+ * a payment that reached the app before the hold began, finished by credit that came later, ended the hold "before it began" and
+ * made it void as paid in time. Changes the hold record payOpenFromCredit just added (after held0, with ref). Returns it, or null.
+ */
+function creditEnd(member, { held0 = 0, ref = '', endAt = 0, used = 0, own = 0, oldCredit = 0, log = [], mine = [] } = {}) {
+  const need = r2(r2(used) - Math.max(0, r2(own)));
+  if (!(need > CENT)) return null;
+  const rec = (Array.isArray(member && member.holds) ? member.holds : []).slice(held0).find((h) => h && h.ref === ref && ['payment', 'paid-in-time'].includes(h.endedBy));
+  if (!rec) return null;
+  const was = whenMs(endAt), at = Math.max(was, creditEnoughAt(log, oldCredit, need, mine));
+  if (!(at > was)) return null;
+  const since = whenMs(rec.since);
+  rec.until = new Date(Math.max(at, since || 0));
+  rec.creditAt = new Date(at);
+  if (rec.endedBy === 'paid-in-time' && (!since || at >= since)) { rec.endedBy = 'payment'; delete rec.void; }
+  return rec;
+}
+
+/**
  * 2.55.2: a hold just ended because what it was for is paid, but the member may owe another open contribution that is late too (one
  * hold is kept, for the oldest). They go on hold for it here, in the same save, as the next hold check would do up to 30 minutes
  * later (support showed as back until then). The same rules decide (holdsDue: their own due time with any extra time, joined in time,
@@ -1581,4 +1644,4 @@ function thanksLink(societyName, member, payment) {
 export { owedCalls, stillOwed, SOON_DAYS, deathSoonAfterHold, memberDue, paidInTime, holdStart, extraArrearsDue, arrearsHold, holdEndAt, HOLD_GAP_HOURS, HOLD_GAP_MS, holdFrom, HOLD_ENDS, VOID_ENDS, holdIds, holdPaid, holdAgain, holdAgainText, endHold, holdBack, holdWindow, holdStops, holdsShown, saShort };
 export const LOOKS = ['shweshwe', 'shweshwe-gold', 'night'];
 export { amountStop, pairKey, LIVE, LEGACY_CLAIM_MIN, TOUCH_IDLE_MIN, CLAIM_IDLE_MIN, claimEnd, claimState, claimLook, claimBlock, SECOND_DAYS, aheadNow, secondPayments, doubleStops, doubleStopText };
-export { RULES_VERSION, RULES_VERSIONS, RULES_HASH, RULES_WAIT_FROM, RULES_NEW, rulesAccepted, rulesSeen, privacyOk, undoPlan, undoClosedPlan, partPaid, partBefore, creditNeed, payFromCredit, partsFromPayments, oldPlan, reopenUndone, whenMs, saDay, listedOn, possibleDoubles, sameSlip, doubleOf, doubleNote, DOUBLE_DAYS, PAY_DAYS, PAY_MS, callDue, joinBy, holdEndsEarly, joinedInTime, owesAtClose, feeInUse, regPaid, sameAdmin, confirmBlock, stuckWith, proofAddBlock, isPaused, regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestReview, certNameFits, certNameCheck, nameCheckText, nameDiff, nameHoldFor, robotNameCheck, CALL_ANSWERS, KEEPS_OPEN, MAX_CALLS, phoneCallUpdate, disagreeHold, certReplaceUpdate, replacedCert, SAME_CERT, NEW_CERT, MAX_CERT_FILES, NAME_MISMATCH, NAME_CHECK_BY, NAME_MISMATCH_TEXT, NAME_HOLD_TEXT, PART_SENT_TEXT, MONEY_SENT_TEXT, WAITS_TURN_TEXT, MEMBERS_PAYING_TEXT, deathReason, requestStatusText, memberRequestView, similarName, toMs, advanceCount, advanceRoom, creditRoom, overLimitNote, defaultItems, planFor, helpCounts, MAX_ADVANCE, allocate, ROUND, CENT, SHORT_OK, amountNote, creditTowards, creditNote, creditMoves, creditBefore, fullyActive, saIdOk, holdsDue, thanksLink, missedWhileAway };
+export { lateAtConfirm, creditEnoughAt, creditEnd, RULES_VERSION, RULES_VERSIONS, RULES_HASH, RULES_WAIT_FROM, RULES_NEW, rulesAccepted, rulesSeen, privacyOk, undoPlan, undoClosedPlan, partPaid, partBefore, creditNeed, payFromCredit, partsFromPayments, oldPlan, reopenUndone, whenMs, saDay, listedOn, possibleDoubles, sameSlip, doubleOf, doubleNote, DOUBLE_DAYS, PAY_DAYS, PAY_MS, callDue, joinBy, holdEndsEarly, joinedInTime, owesAtClose, feeInUse, regPaid, sameAdmin, confirmBlock, stuckWith, proofAddBlock, isPaused, regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestReview, certNameFits, certNameCheck, nameCheckText, nameDiff, nameHoldFor, robotNameCheck, CALL_ANSWERS, KEEPS_OPEN, MAX_CALLS, phoneCallUpdate, disagreeHold, certReplaceUpdate, replacedCert, SAME_CERT, NEW_CERT, MAX_CERT_FILES, NAME_MISMATCH, NAME_CHECK_BY, NAME_MISMATCH_TEXT, NAME_HOLD_TEXT, PART_SENT_TEXT, MONEY_SENT_TEXT, WAITS_TURN_TEXT, MEMBERS_PAYING_TEXT, deathReason, requestStatusText, memberRequestView, similarName, toMs, advanceCount, advanceRoom, creditRoom, overLimitNote, defaultItems, planFor, helpCounts, MAX_ADVANCE, allocate, ROUND, CENT, SHORT_OK, amountNote, creditTowards, creditNote, creditMoves, creditBefore, fullyActive, saIdOk, holdsDue, thanksLink, missedWhileAway };

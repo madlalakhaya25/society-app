@@ -5,7 +5,7 @@ Read it before you start. Update it in the same pull request as your change (or 
 was not in the repo: a vote, a post, a money check). Keep it short and current: replace what is out of date, don't
 append a diary. The older `HANDOFF-x.y.z.md` files in this folder are history only.
 
-Last updated: **23 Dec 2026**, main at **2.55.11** (2.55.12 in review).
+Last updated: **23 Dec 2026**, main at **2.55.12** (2.55.13 in review).
 
 ## 0. Working with the owner
 - Short replies in plain words. Ask only when a decision is really the owner's.
@@ -42,7 +42,7 @@ Last updated: **23 Dec 2026**, main at **2.55.11** (2.55.12 in review).
     nothing, Add it to a payment, Pay with only the R20 ticked, the BP number as reference, the slip sent in the app, Home
     after the admin's check, and giving back. No R95 total, no two families, no Use money paid ahead. Recorded from
     `TWICE.boost` in `tests/demos/record.cjs`. Recorded again in 2.55.12 (same steps and words) for the change below.
-  - **Pay for the help alone (2.55.12, in review; the owner, 23 Dec):** a member who owes nothing and comes from Home's "Add
+  - **Pay for the help alone (2.55.12, merged; the owner, 23 Dec):** a member who owes nothing and comes from Home's "Add
     it to a payment" no longer sees "You are up to date. Pay ahead…" or the "1 ahead R75" quick amounts (`helpOnly` in
     `web/member/boostpick.js`). Unticking the help brings them back; Pay opened by itself, or owing anything: as before.
     Page only, no new words.
@@ -74,6 +74,18 @@ Last updated: **23 Dec 2026**, main at **2.55.11** (2.55.12 in review).
   (not in git). Post them only after Help to finish is switched on and started for L-0003/L-0004.
 - The members' announcement and the admins' steps for Help to finish were drafted and fact-checked against 2.55.3;
   check them again against main before sending. Translation of the announcement into zu/xh/st/tn is not done yet.
+
+- **Review of 23 Dec (2.55.11), fixed in 2.55.13 (in review), all ten findings in one release:** (1) early help on a
+  waiting payment is capped at what the payment leaves over after its contributions (`earlyrules.spareOf`), at marking,
+  at changing the amount and at confirming; (2) confirm and undo read the contributions in their transaction
+  (`admindoubles.callsInTx`), closing is a transaction plus a second look at the members; (3) undo dry run warns when the
+  family was already paid, nightly check `paidOut`; (4) nightly check `parts`; (5) after the family's last payment
+  Help to finish gives back only money for contributions paid after it (`boost.lateSeen`); (6) `p.early` is cleared at
+  confirm (`earlyDone`) and old marks are not kept twice; (7) refunds use `notOwnBp`; (8) a fix stuck in "running" needs
+  "Run again", money fixes keep a `fixRuns/F-…` record (`fixes.fixOnce`); (9) a late payment confirmed before the hold
+  check ran puts the member on hold from the due time first (`rules.lateAtConfirm`); (10) a hold ended by money paid
+  ahead ends when that money arrived (`rules.creditEnd`). Tests: `tests/unit/review2513.test.mjs` and one in
+  `boost.test.mjs`. Owner to know: on-time money the bank showed after the family's last payment now stays in the fund.
 
 ## 3. Rollout plan for Help to finish (agreed with the owner)
 1. Ship early help (2.55.8, merged) and the member video (2.55.9, PR #275).

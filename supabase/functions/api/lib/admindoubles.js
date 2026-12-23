@@ -11,8 +11,9 @@ import { asAdmin, log, withMember, nextNo, notOwnBp } from './adminauth.js';
 import { openCallsOldestFirst, owesOpen, payOpenFromCredit, applyCredit, waitingOf } from './admincalls.js';
 import { copyBlock, copyRows } from './robotread.js';
 import { payerUnlearn } from './adminpayers.js';
-import { askFix, registerFix, fixReason, waitingFixFor, noWaitingFix } from './fixes.js';
+import { askFix, registerFix, fixReason, waitingFixFor, noWaitingFix, fixOnce } from './fixes.js';
 import { givenBack, undoBlock } from './boost.js';
+import * as parts from './parts.js';
 import { earlyUndoBlock } from './earlyrules.js';
 
 /* ---------------- possible doubles: the list, "both are real", and undo ---------------- */
@@ -152,7 +153,7 @@ export const adminUndoPayment = onCall(async (req) => {
   const { admin, society } = await asAdmin(req, sid, { full: true });
   return data.dryRun ? undoDry(sid, society, data.no) : askUndo(sid, admin, society, data);
 });
-registerFix('undoPayment', { label: 'Undo a confirmed payment', run: (sid, admin, society, d) => undoPayment(sid, admin, society, d) });
+registerFix('undoPayment', { label: 'Undo a confirmed payment', run: (sid, admin, society, d) => undoPayment(sid, admin, society, d, { once: true }) });
 
 /**
  * 2.31.0 (the owner's decision of 19 Dec 2026): undoing a confirmed payment needs a second full admin. Everything the undo checks is
@@ -177,7 +178,7 @@ async function askUndo(sid, admin, society, { no, reason, pair, file, again, mem
     await env.files.upload(proof, f.buf, f.type);
   }
   const r = await askFix(sid, admin, { kind: 'undoPayment', data: { no, reason: why, pair: other, again: again === true, proof, ...(memberWhy && again !== true ? { memberWhy } : {}) }, key: no, bp: dry.bp, reason: why,
-    summary: `${no} ${dry.bp} R${dry.amount}${other ? ` (a double of ${other})` : ''}${again === true ? ', then check it again' : ''}${dry.owes.length ? ` · owed again: ${dry.owes.join(', ')}` : ''}${dry.took ? ` · credit down R${dry.took}` : ''}` });
+    summary: `${no} ${dry.bp} R${dry.amount}${other ? ` (a double of ${other})` : ''}${again === true ? ', then check it again' : ''}${dry.owes.length ? ` · owed again: ${dry.owes.join(', ')}` : ''}${dry.took ? ` · credit down R${dry.took}` : ''}${(dry.familyPaid || []).length ? ` · the family was already paid (${dry.familyPaid.map((x) => x.no).join(', ')})` : ''}` });
   return { ...r, dry };
 }
 
@@ -213,8 +214,34 @@ export async function undoDry(sid, society, no, { chain = null, calls = null } =
   // 2.23.0: which holds would be on again (rules.holdBack), worked out on a copy.
   const after = setUndone({ ...m, ...(m.onHold ? { onHold: { ...m.onHold } } : {}) }, u), holdsBack = rules.holdBack(after, u.unpay, no).map((h) => h.callId);
   if (chain) chain[f.p0.bp] = { m: after, undone: [...((before && before.undone) || []), no] };
-  return { ok: true, no, bp: f.p0.bp, amount: Number(f.p0.amount), took: u.took, credit: u.credit, owes: u.unpay, kept: u.kept, ...(holdsBack.length ? { holdsBack } : {}) };
+  const familyPaid = await familyPaidWarn(sid, society, u.unpay, f.calls); // 2.55.13
+  return { ok: true, no, bp: f.p0.bp, amount: Number(f.p0.amount), took: u.took, credit: u.credit, owes: u.unpay, kept: u.kept, ...(holdsBack.length ? { holdsBack } : {}), ...(familyPaid.length ? { familyPaid } : {}) };
 }
+
+/**
+ * 2.55.13 (the review of 23 December): the families already paid for the contributions an undo makes owed again: [{ no, callId, paid,
+ * after, can, text }] for the admin who checks the undo. The undo is not stopped (the money was not real), but the family keeps what
+ * they received: when that is more than is collected after the undo (and given for help to finish), the nightly money check shows it
+ * ("No family was paid more than was collected") until it is put right. ids: the contributions owed again; calls: all of them.
+ */
+async function familyPaidWarn(sid, society, ids, calls) {
+  const out = [], limit = Number(society.payout || 15000);
+  for (const id of [...new Set(ids || [])]) {
+    const reqs = (await db().collection(`societies/${sid}/requests`).where('callId', '==', id).limit(5).get()).docs.map((d) => d.data())
+      .filter((r) => r && (r.status === 'paid' || parts.paidSoFar(r) > 0));
+    if (!reqs.length) continue;
+    const c = (calls || []).find((x) => x.id === id) || {};
+    const counted = (await ledger.allData(db().collection(`societies/${sid}/members`), 'bp', 'members')).filter((m) => (m.calls || {})[id]).length;
+    const after = ledger.cents(Math.max(0, counted - 1) * Number(c.amount || society.levy || 0));
+    for (const r of reqs) {
+      const paid = paidOut(r), can = parts.familyMoney({ collected: after, limit, top: r.potTop, boost: (r.boost || {}).given });
+      out.push({ no: r.no, callId: id, paid, after, can, text: `The family for ${id} (${r.no}) was already paid R${paid}. After this undo R${after} is collected for it${can !== after ? ` (R${can} with help)` : ''}${paid > can ? `: R${ledger.cents(paid - can)} more than that was paid out. The nightly money check will show it until it is put right.` : '.'}` });
+    }
+  }
+  return out;
+}
+/** What a family received in all: the request's total once paid, else the parts paid so far. */
+export const paidOut = (r) => (r && r.status === 'paid' ? Number(r.paidAmount || 0) || parts.paidSoFar(r) : parts.paidSoFar(r));
 
 /** The member's record after an undo (rules.undoPlan): contributions, credit, and the part payments that count again (2.22.4). */
 function setUndone(m, u) {
@@ -231,7 +258,7 @@ function setUndone(m, u) {
  * still confirmed); it fails to stop the undo. memberWhy (2.55.6): the reason the member reads (payreasons.js); without one, a double
  * is "counted twice". calls: the contributions, read once for a batch.
  */
-export async function undoPayment(sid, admin, society, { no, reason, pair, file, again, proof: saved, memberWhy } = {}, { check = null, calls = null } = {}) {
+export async function undoPayment(sid, admin, society, { no, reason, pair, file, again, proof: saved, memberWhy } = {}, { check = null, calls = null, once = false } = {}) {
   const why = String(reason || '').replace(/\s+/g, ' ').trim().slice(0, 160);
   const { pRef, p0, calls: allCalls, others } = await undoFacts(sid, no, calls);
   if (why.length < 3) fail('Say why, for example "same slip as P-0490".');
@@ -253,10 +280,15 @@ export async function undoPayment(sid, admin, society, { no, reason, pair, file,
     const [ps, ls] = await Promise.all([tx.get(pRef), tx.get(lRef)]);
     const p = ps.data();
     if (ledger.payRound(p) !== ledger.payRound(p0)) fail('Another admin just changed this payment. Open it again.');
+    // 2.55.13 (the review of 23 December): the contributions are read again in this transaction, so one closed at the same moment
+    // makes the save run again with it closed (rules.undoPlan then refuses: undone by hand), instead of making it owed again
+    // with nobody kept owing it.
+    const live = await callsInTx(tx, sid, allCalls);
     if (check) await check(tx, p);
+    if (once) fixOnce(tx, sid, admin); // 2.55.13: made once, even when approving it is tried again (fixes.js)
     const early = p.status === 'confirmed' ? earlyUndoBlock(m, no) : ''; // 2.55.8: early help kept or given (earlyrules.js)
     if (early) fail(early);
-    const u = rules.undoPlan(m, p, allCalls, society.levy, others);
+    const u = rules.undoPlan(m, p, live, society.levy, others);
     if (u.error) fail(p.status === 'undone' ? 'Another admin already undid this payment.' : u.error);
     const blocked = undoBlock(no, u.unpay, given);
     if (blocked) fail(blocked);
@@ -282,6 +314,20 @@ export async function undoPayment(sid, admin, society, { no, reason, pair, file,
   // 2.27.2: a payer link suggestion still waiting that came only from this payment is withdrawn (the money was not what it seemed).
   await payerUnlearn(sid, admin, no, 'was undone');
   return { ok: true, owes, where: recheck ? 'to-check' : 'undone' };
+}
+
+/**
+ * 2.55.13: the contributions, with the ones that were open read again in the caller's transaction (each one remembered, so a close at
+ * the same moment makes the save run again). Only those can change under it (a closed one is not opened again while money moves), so
+ * the others are taken as read before. calls: the list read before ({ id, ... }). Returns the same list, as it is now.
+ */
+export async function callsInTx(tx, sid, calls) {
+  const list = (calls || []).filter((c) => c && c.id), ids = [...new Set(list.filter((c) => c.open).map((c) => c.id))];
+  if (!ids.length) return list;
+  const refs = ids.map((id) => db().doc(`societies/${sid}/calls/${id}`));
+  const snaps = typeof tx.getAll === 'function' ? await tx.getAll(...refs) : await Promise.all(refs.map((r) => tx.get(r))); // one read where the store can
+  const now = new Map(snaps.map((d, i) => [ids[i], d && d.exists ? { id: ids[i], ...d.data() } : null]));
+  return list.map((c) => (now.has(c.id) ? now.get(c.id) : c)).filter(Boolean);
 }
 
 /** " · R55 paid before still counts towards L-0004" for the log (2.22.4), or nothing. */
@@ -459,6 +505,7 @@ async function takeCredit(sid, admin, society, { bp, amount, reason, ref }) {
   const no = await nextNo(sid, 'nextCreditChange', 'K-');
   const kRef = db().doc(`societies/${sid}/creditChanges/${no}`);
   const credit = await withMember(sid, B, async (m2, tx) => {
+    fixOnce(tx, sid, admin); // 2.55.13: taken off once, even when approving it is tried again (fixes.js)
     if (Number(m2.credit || 0) + amt < 0) fail(`${B} only has R${Number(m2.credit || 0)} credit now, so R${-amt} cannot be taken off.`);
     if (open.some((c) => owesOpen(m2, c, society))) fail('This member owes an open contribution: credit pays it by itself, so it cannot be taken off now.');
     const at = new Date();
@@ -548,14 +595,21 @@ async function closePlan(sid, society, { callId, decisions, others }) {
   return { ref, c, callId, amount, owing, now, dueMs, call, extraUntil, society, waiting, openCalls };
 }
 
-/** Close it, as planned (closePlan): each member who owes it is kept owing. */
+/**
+ * Close it, as planned (closePlan): each member who owes it is kept owing. 2.55.13 (the review of 23 December): the contribution is
+ * closed in a transaction that reads it, and payments confirmed or undone read it in theirs (adminpay.js, callsInTx), so from then on
+ * none of them works with it as open. A payment undone after the members were looked at, but before it closed, made a member owe it
+ * again with nobody keeping them owing; so the members are looked at once more after it is closed, and anyone who owes it now is kept
+ * owing too.
+ */
 async function closeRun(sid, admin, { ref, c, callId, amount, owing, now, dueMs, call, extraUntil, society, waiting, openCalls }) {
   const kept = [];
-  for (const m0 of owing) {
+  const keep = async (m0) => {
     // 2.30.0: the list is filled after each member is saved, from what was saved: a transaction that runs again (another change at
     // the same moment) no longer adds the same member twice.
     const done = await withMember(sid, m0.bp, async (m) => {
       if (m.status !== 'active' || (m.calls || {})[callId]) return ''; // paid (or left) meanwhile: nothing to do
+      if ((m.arrears || {})[callId]) return 'kept'; // 2.55.13: already kept owing (the second look)
       const extra = extraUntil(m); // this member's extra time on it, still running (0 when none)
       // 2.55.6: a payment that reached the app in time and waits for a check: no hold (as for an open contribution). extraUntil is
       // then their own due time, so a hold starts from there if it is not accepted or is not enough (rules.arrearsHold).
@@ -567,9 +621,20 @@ async function closeRun(sid, admin, { ref, c, callId, amount, owing, now, dueMs,
       return 'kept';
     });
     if (done === 'kept' && !kept.includes(m0.bp)) kept.push(m0.bp);
-  }
-  await ref.update({ open: false, closedAt: FieldValue.serverTimestamp(), closedBy: admin.name, keptOwing: kept, removedAtClose: [] });
-  await log(sid, admin, 'Closed contribution', `${callId}${kept.length ? ` · ${kept.length} kept owing` : ''}`);
+  };
+  for (const m0 of owing) await keep(m0);
+  await db().runTransaction(async (tx) => {
+    const cur = (await tx.get(ref)).data();
+    if (!cur || cur.open === false) fail(`${callId} is already closed.`);
+    tx.update(ref, { open: false, closedAt: FieldValue.serverTimestamp(), closedBy: admin.name, keptOwing: kept, removedAtClose: [] });
+  });
+  // 2.55.13: the second look, now that it is closed.
+  const again = (await db().collection(`societies/${sid}/members`).where('status', '==', 'active').limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data())
+    .filter((m) => rules.owesAtClose(m, call, society) && !(m.arrears || {})[callId]);
+  const late = [];
+  for (const m0 of again) { const had = kept.length; await keep(m0); if (kept.length > had) late.push(m0.bp); }
+  if (late.length) await ref.update({ keptOwing: kept });
+  await log(sid, admin, 'Closed contribution', `${callId}${kept.length ? ` · ${kept.length} kept owing` : ''}${late.length ? ` (${late.join(', ')} owed it again while it was being closed)` : ''}`);
   return { ok: true, kept, removed: [] };
 }
 
