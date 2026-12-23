@@ -219,16 +219,17 @@ test('2.18.0: the member sees both names on a hold; the phone answers are saved;
   const v = await mine(no);
   assert.deepStrictEqual([v.status, v.why, v.listName, v.certName], ['pending', 'name-hold', 'Zodwa Nomsa Testnine', 'ZANELE TESTNINE']);
   assert.ok(!JSON.stringify(v).includes('@test.local') && !JSON.stringify(v).includes('System (name check)'), 'no admin names or emails');
-  // The phone answers: any admin; "No answer" keeps the item, the others end it. The old "Done" still works elsewhere (above).
-  assert.match(await errOf(L.call('adminNameHold', { sid: SID, no, action: 'call', answer: 'maybe' })), /Choose what the family said/);
-  assert.deepStrictEqual(await L.call('adminNameHold', { sid: SID, no, action: 'call', answer: 'no-answer' }), { ok: true, answer: 'no-answer', open: true });
+  // The phone answers (2.55.6: full admins, who get the number); "No answer" keeps the item, the others end it. The old "Done" still works elsewhere (above).
+  assert.match(await errOf(L.call('adminNameHold', { sid: SID, no, action: 'call', answer: 'no-answer' })), /Only full admins/);
+  assert.match(await errOf(Y.call('adminNameHold', { sid: SID, no, action: 'call', answer: 'maybe' })), /Choose what the family said/);
+  assert.deepStrictEqual(await Y.call('adminNameHold', { sid: SID, no, action: 'call', answer: 'no-answer' }), { ok: true, answer: 'no-answer', open: true });
   let x = await doc(`requests/${no}`);
-  assert.deepStrictEqual([x.phoneOpen, x.phoneFamily.calls.length, x.phoneFamily.calls[0].by, x.phoneFamily.calls[0].answer, x.phoneFamily.done], [true, 1, 'Admin L', 'no-answer', undefined]);
+  assert.deepStrictEqual([x.phoneOpen, x.phoneFamily.calls.length, x.phoneFamily.calls[0].by, x.phoneFamily.calls[0].answer, x.phoneFamily.done], [true, 1, 'Admin Y', 'no-answer', undefined]);
   // 2.19.1: a WhatsApp sent from the card is kept like a call and keeps the item (the family still has to answer).
-  assert.deepStrictEqual(await L.call('adminNameHold', { sid: SID, no, action: 'call', answer: 'whatsapp' }), { ok: true, answer: 'whatsapp', open: true });
+  assert.deepStrictEqual(await Y.call('adminNameHold', { sid: SID, no, action: 'call', answer: 'whatsapp' }), { ok: true, answer: 'whatsapp', open: true });
   x = await doc(`requests/${no}`);
   assert.deepStrictEqual([x.phoneOpen, x.phoneFamily.calls.map((c) => c.answer), x.phoneFamily.done, !!x.nameHold], [true, ['no-answer', 'whatsapp'], undefined, true]);
-  assert.ok((await logged('WhatsApp to the family')).some((d) => d.admin === 'Admin L' && d.details === `${no} BP-0001 (name hold): Sent a WhatsApp message`));
+  assert.ok((await logged('WhatsApp to the family')).some((d) => d.admin === 'Admin Y' && d.details === `${no} BP-0001 (name hold): Sent a WhatsApp message`));
   assert.deepStrictEqual(await B.call('adminNameHold', { sid: SID, no, action: 'call', answer: 'differ' }), { ok: true, answer: 'differ', open: false });
   x = await doc(`requests/${no}`);
   assert.deepStrictEqual([x.phoneOpen, x.phoneFamily.calls.length, x.phoneFamily.done.by, x.phoneFamily.done.answer, x.status, !!x.nameHold], [false, 3, 'Admin B', 'differ', 'pending', true]);
