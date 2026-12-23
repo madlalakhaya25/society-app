@@ -271,49 +271,37 @@ const saveFamily = (x) => { const m = `${P}/members/BP-0104`; docs[m] = { ...doc
 const PAID_UP = () => ({ [`${P}/members/BP-0104`]: { ...docs[`${P}/members/BP-0104`], regFee: { status: 'paid' }, family: docs[`${P}/members/BP-0101`].family.map((p) => { const { requestNo, ...rest } = p; return rest; }) },
   ...Object.fromEntries(Object.entries(docs).filter(([k, d]) => k.startsWith(`${P}/payments/`) && d.bp === 'BP-0104').map(([k, d]) => [k, { ...d, bp: 'BP-0109' }])) });
 /**
- * 2.55.0, help to finish (made up). 2.55.8: the member video shows the whole "how". BP-0104 owes R75 for the late Grace Sample
- * (L-0008, open, 3 days left) and is asked R20 for the late Mavis N. (C-0006, whose contribution ended below R15,000). Pay opens
- * with the help ticked (R95 in all), the slip is sent in the app, then an admin confirms it (faked: the page is opened again on the
- * confirmed data). Then another time: nothing owed, R60 paid ahead and two families, one helped from money paid ahead.
+ * 2.55.0, help to finish (made up). 2.55.10: the member video shows help only (the owner, 23 Dec 2026: it goes mainly to members who
+ * are all paid, and help mixed with a contribution or money paid ahead may confuse them). BP-0104 owes nothing and is asked R20 for
+ * the late Mavis N. (C-0006, whose contribution ended below R15,000). Pay opens with only the R20 help, ticked, the slip is sent in
+ * the app, then an admin confirms it (faked: the page is opened again on the confirmed data).
  */
-const BOOST_SENT = { items: ['L-0008'], amount: 95, boost: 'C-0006', plan: { boost: 20, paid: ['L-0008'], took: { 'L-0008': 75 }, credit: 0, roundup: 0, short: {} } };
+const BOOST_SENT = { items: [], amount: 20, boost: 'C-0006', plan: { boost: 20, paid: [], took: {}, credit: 0, roundup: 0, short: {} } };
 const BOOST_DOCS = () => {
   const d = { ...PAID_UP(), [P]: { ...docs[P], boost: { on: true }, notice: null } }, m = `${P}/members/BP-0104`; // no admins' notice about L-0007: it is not this story
   d[m] = { ...d[m], calls: { ...(d[m].calls || {}), 'L-0007': 'paid' }, credit: 0 };
-  d[`${P}/calls/L-0008`] = { id: 'L-0008', requestNo: 'C-0014', person: 'Grace Sample', bp: 'BP-0109', amount: 75, open: true, status: 'open', openedAt: at(-2), due: at(3), paid: 120, expected: 335 };
   return d;
 };
-/** What has happened in the video so far: 'ask' (R20 asked), 'sent' (the slip waits for a check), 'done' (an admin confirmed it), 'two' (another time: two families), 'gave' (one helped from money paid ahead). */
+/** What has happened in the video so far: 'ask' (R20 asked), 'sent' (the slip waits for a check), 'done' (an admin confirmed it). */
 let boostAt = 'ask';
 const MAVIS = { no: 'C-0006', person: 'Mavis N.', amount: 20, until: Date.now() + 6 * 864e5 };
-const TWO = [{ no: 'C-0013', person: 'Bongani S.', amount: 20, until: Date.now() + 5 * 864e5, credit: true }, { no: 'C-0015', person: 'Thandi S.', amount: 15, until: Date.now() + 6 * 864e5, credit: true }];
 const BOOST_MEMBER = {
-  memberBoost: (x) => {
-    if (x.op === 'give') { boostAt = 'gave'; docs[`${P}/members/BP-0104`] = { ...docs[`${P}/members/BP-0104`], credit: 40 }; return { ok: true, amount: 20, credit: 40 }; }
+  memberBoost: () => {
     if (boostAt === 'sent') return { asks: [], checking: [{ no: 'C-0006', person: 'Mavis N.', amount: 20 }], mine: [] };
     if (boostAt === 'done') return { asks: [], checking: [], mine: [{ no: 'C-0006', person: 'Mavis N.', gave: 20, back: 0, state: 'giving' }] };
-    if (boostAt === 'two') return { asks: TWO, checking: [], mine: [] };
-    if (boostAt === 'gave') return { asks: TWO.slice(1), checking: [], mine: [{ no: 'C-0013', person: 'Bongani S.', gave: 20, back: 0, state: 'giving' }] };
     return { asks: [{ ...MAVIS, credit: false }], checking: [], mine: [] };
   },
-  submitPayment: () => { boostAt = 'sent'; return { payNo: 'P-0455', amount: 95 }; },
+  submitPayment: () => { boostAt = 'sent'; return { payNo: 'P-0455', amount: 20, items: [], boost: 20 }; }, // as the server answers (member.js saveSlip): the help counted
 };
 /** The page opened again (as after the first start: the welcome and install notes closed). */
 async function reopen(d) {
   await d.pg.reload(); await d.wait(1500);
   await d.pg.evaluate(() => ['welcome-x', 'inst-x'].forEach((id) => { const b = document.getElementById(id); if (b && b.offsetParent) b.click(); }));
 }
-/** An admin confirmed the payment (made up): the contribution is paid and the R20 was given. The page is opened again to read it. */
+/** An admin confirmed the payment (made up): the R20 was given. The page is opened again to read it. */
 async function boostConfirmed(d) {
   boostAt = 'done';
-  const m = `${P}/members/BP-0104`; docs[m] = { ...docs[m], calls: { ...docs[m].calls, 'L-0008': 'paid' } };
   docs[SENT] = { ...docs[SENT], status: 'confirmed' };
-  await reopen(d);
-}
-/** Another time: nothing owed, R60 paid ahead, and two families asked. */
-async function boostTwo(d) {
-  boostAt = 'two';
-  const m = `${P}/members/BP-0104`; docs[m] = { ...docs[m], credit: 60 };
   await reopen(d);
 }
 let boosted = 0; // when the video started it (the started card is shown after Start)
@@ -354,29 +342,22 @@ const TWICE = {
     await d.tap('[data-pick="stay"]'); await d.tap('#pk-go'); await d.wait(400); await d.say('Your support is back 72 hours after everything late is paid.', 3000);
     await d.end('We would love you to stay. Siyabonga. Izandla Ziyagezana.');
   } },
-  // 2.55.8: about 100 seconds; each caption short, so the voice decides how long a step lasts.
+  // 2.55.10: help only, for a member who owes nothing (about 70 seconds); each caption short, so the voice decides how long a step lasts.
   'boost': { title: 'Help to finish', member: 'BP-0104', start: 'home', docs: () => { boostAt = 'ask'; return BOOST_DOCS(); }, actions: BOOST_MEMBER, sent: BOOST_SENT,
     first: ['When a contribution ends below R15,000, members can help the family finish.', 'Members voted yes. When a contribution ends below R15,000, members can help the family finish.'], run: async (d, first) => {
     await d.say(first, 4000);
     await d.say('It is a small amount, and your choice. It never puts you on hold.', 2600);
-    await d.see('#homeboost .boost'); await d.say('Home shows the family and the amount. Tap Add it to a payment.', 2600);
-    await d.tap('[data-boostpay]');
-    await d.see('#pay-big'); await d.say('Pay R95: the R75 you owe and R20 help.', 2600);
-    await d.see('#pay-boostbox'); await d.low(true); await d.say('Pay less than the total, and it counts as your own payment, not as help.', 2600); await d.low(false);
-    await d.see('#pay-bank'); await d.say('Pay in your bank app. Use your BP number as the reference.', 2600);
+    await d.see('#homeboost .boost'); await d.say('Home shows the family and the small amount. Tap Add it to a payment.', 2600);
+    await d.tap('[data-boostpay]'); await d.room(0, 500); // room under the short Pay steps, so each can be read from its own first line
+    await d.see('#pay-boostbox'); await d.say('Pay just the R20 in your bank app. Use your BP number as the reference.', 2600);
     await d.tap('#pay-next1');
-    await d.see('#pay-plan'); await d.wait(1600); // the R95, and where it goes: seen, not read out
-    await d.tap('#pay-next2'); await d.file('#pay-file', 'proof.png'); await d.tap('#b-pay');
+    await d.see('#pay-amt'); await d.wait(1600); // the R20, and where it goes: seen, not read out
+    await d.tap('#pay-next2'); await d.see('#pay-s3'); await d.file('#pay-file', 'proof.png'); await d.tap('#b-pay');
     await d.say('Send the slip here in the app. A slip sent to an admin does not count as help.', 2600);
     await d.tap('#v-done [data-go="home"]');
     await boostConfirmed(d); await d.see('#homeboost');
     await d.say('Once an admin checks it, Home shows what you gave.', 2400);
-    await boostTwo(d); await d.see('#homeboost .boost');
-    await d.say('Two families? Each has its own button. One payment helps one family.', 2600);
-    await d.say('Owe nothing, and have money paid ahead? Tap Use, then tap again.', 2600);
-    await d.tap('[data-boostuse]'); await d.tap('[data-boostuse]'); await d.wait(600); await d.see('#homeboost');
-    await d.say('Money paid late goes to the family first, until it has R15,000 or its last payment. Then it comes back to helpers.', 3000);
-    await d.see('#homeboost .boostmine'); await d.say('It comes as money paid ahead, up to what you gave. It may not all come back.', 2600);
+    await d.say('Money paid late goes to the family first. Once the family has R15,000, or has had its last payment, it comes back to helpers as money paid ahead, up to what you gave. It may not all come back.', 3000);
     await d.end('Thank you for helping. Izandla Ziyagezana.');
   } },
   'one': { title: 'One contribution at a time', member: 'BP-0104', start: 'home', docs: () => ({ ...LINE_DOCS(), ...PAID_UP() }), first: ['Sometimes more than one death is approved in the same week. New contributions open one at a time.', 'Sometimes more than one death is approved in the same week. New contributions now open one at a time.'], run: async (d, first) => {
@@ -693,10 +674,12 @@ const ADMIN = {
     await vid.saveAs(raw); await vid.delete();
     // Small files for members on prepaid data: skip the loading at the start and compress. MP4 (H.264) plays on every phone.
     // With a voiceover each clip is placed at the moment its caption appeared (adelay), then mixed into one quiet-free track.
+    // 2.55.10: H.264 Main profile (level 3.1) and AAC at 44.1 kHz in stereo: some phones would not play the High profile with mono
+    // sound at the voice clips' 24 kHz (the owner's phone, 23 Dec 2026); a copy made this way played.
     const ins = clips.flatMap((c) => ['-i', c.f]);
     const mix = clips.length ? ['-filter_complex', clips.map((c, k) => `[${k + 1}:a]adelay=${Math.round(c.at * 1000)}:all=1[a${k}]`).join(';') + ';' + clips.map((c, k) => `[a${k}]`).join('') + `amix=inputs=${clips.length}:normalize=0[aout]`,
-      '-map', '0:v', '-map', '[aout]', '-c:a', 'aac', '-b:a', '40k', '-ac', '1'] : ['-an'];
-    const ff = spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-ss', String(Math.max(0, t0 - 0.3)), '-i', raw, ...ins, '-c:v', 'libx264', '-crf', '32', '-preset', 'slow', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', ...mix, '-t', endAt.toFixed(2), out]);
+      '-map', '0:v', '-map', '[aout]', '-c:a', 'aac', '-ar', '44100', '-ac', '2', '-b:a', '64k'] : ['-an'];
+    const ff = spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-ss', String(Math.max(0, t0 - 0.3)), '-i', raw, ...ins, '-c:v', 'libx264', '-profile:v', 'main', '-level', '3.1', '-crf', '32', '-preset', 'slow', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', ...mix, '-t', endAt.toFixed(2), out]);
     if (ff.status !== 0) throw new Error('ffmpeg failed (is it installed?): ' + String(ff.stderr).slice(0, 300));
     const kb = (f) => (fs.existsSync(f) ? (fs.statSync(f).size / 1024).toFixed(0) : '-').padStart(5);
     console.log(`${name.padEnd(12)} ${kb(out)} KB  ${v.title}`);

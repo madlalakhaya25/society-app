@@ -2,6 +2,14 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.55.11] - 2026-12-23
+
+**The member video for Help to finish now shows help only, for members who are all paid; videos play on more phones** (the owner, 23 December 2026). The video goes mainly to members who are already all paid, and help mixed with a contribution or money paid ahead might confuse them.
+
+### Changed
+- **The video "Help to finish" is recorded again** (in Help, and the copy to share on WhatsApp), about 80 seconds instead of about 115. The sample member owes nothing ("All paid"). Home asks R20 for one family, Add it to a payment, Pay with only the R20 help ticked, paying just the R20 in the bank app with the BP number as the reference, sending the slip in the app (a slip sent to an admin does not count as help), and Home after an admin checks it. It ends with how money paid late goes to the family first and then back to helpers as money paid ahead, up to what they gave, and that it may not all come back. No R75 owed, no total, no two families and no using money paid ahead. Members still see the video only while Help to finish is switched on.
+- **Videos play on more phones.** The how-to videos are now made in a form more phones can play (H.264 Main profile, and sound at 44.1 kHz in stereo); the owner's phone did not play the earlier form. Only this video is made again now; the others stay as they are until the owner decides.
+
 ## [2.55.10] - 2026-12-23
 
 **Pay says when nothing goes to Help to finish** (the owner, 23 December 2026). Help added to a payment counts only when the payment covers everything the member owes plus the help. Before, Pay still showed the help line when a member typed less, so the member thought they had helped when they had not.
