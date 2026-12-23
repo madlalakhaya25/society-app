@@ -2,6 +2,20 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.55.7] - 2026-12-23
+
+**Common reasons to choose from** (the owner, 23 December 2026). Where an admin has to say why, a short list opens with the reasons that come up most, and "Other: type it" for anything else.
+
+### Added
+- **A list of common reasons in about 30 places:** remove a person, mark as left, bring back, extra time, undo or re-open a payment, both are real, set a deposit aside, not accepted, a new certificate, stop or restart payments to a family, and more. The words chosen are kept in the activity log as before.
+
+### Changed
+- **Typing stays where the words are the check:** a super admin's confirm, an amount that differs, a death approved with warnings, paying more than the bank has shown, how members voted, and what one bank line is.
+- What members read when a payment is not accepted or undone is still the separate, fixed list. An admin's own words never reach a member.
+- Why a person was taken off a family list, and by which admin, is no longer sent to the member's phone. The page never showed it.
+- Two questions that opened the browser's own pop-up (a cellphone change and credit not accepted) now open inside the app. A long question scrolls on a small phone.
+- The videos "Undo a payment recorded twice", "Fix the money: bank lines", "Give a member extra time" and "Restore a payment undone by mistake" are recorded again.
+
 ## [2.55.6] - 2026-12-23
 
 **The serious gaps found in the full review of every feature are closed, and Help to finish is ready to switch on** (the owner, 23 December 2026). Eleven checks went through each part of the app, for members and for admins.
