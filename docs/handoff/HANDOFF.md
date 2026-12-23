@@ -5,7 +5,9 @@ Update it in the same pull request as your change (or in a small PR of its own f
 a money check). Keep it short and current: replace what is out of date, don't append a diary. The older
 `HANDOFF-x.y.z.md` files in this folder are history only.
 
-Last updated: **23 Dec 2026**, main at **2.57.2**; **2.58.0** (Bank vs app R2) in PR #288, not merged yet.
+Last updated: **23 Dec 2026**, main at **2.58.1**. Being built: Bank vs app R3 (this profile) and stopping a wrongly
+approved death request (the `ccr-...` profile, see `HANDOFF-2.58.0-build.md`; it was planned as 2.58.0, take the next free
+version). Coordinate versions: whoever opens the PR second takes the next number.
 
 ## 0. Working with the owner (Khaya Madlala)
 - Short replies in plain words; lists and short sections. Ask only when a decision is really the owner's; otherwise pick
@@ -32,6 +34,7 @@ Last updated: **23 Dec 2026**, main at **2.57.2**; **2.58.0** (Bank vs app R2) i
 ## 1. What shipped on 22–23 Dec (newest first; details in CHANGELOG.md)
 | Version | PR | What |
 |---|---|---|
+| 2.58.1 | #287 | **Nine how-to videos**: eight for admins (approve a death, names that differ, leaving and coming back, next of kin, boost pot, reminders, early help, a buddy's payment) and `m-pot` for members (shown only while the pot is on). Remind today says the day to pay by; a buddy's payment teaches the payer register nothing (`payers.backfillPlan`; links made before are not checked); `twoStep` puts the button's words back |
 | 2.58.0 | #288 | **Bank vs app R2**: a fix button inside every group (section 3) |
 | 2.57.2 | #286 | **Small code items:** server amounts via `rand()` (bank files left for R2, below); a saved-offline payment says when its help did not go (`saved.js savedHelpLost`); the hold check re-holds after a joined-late lift (G); a refund keeps back what a left member owed (`refunds.js refundSplit`, K, safe default until the owner decides); "Collected when the family was paid" label |
 | 2.57.1 | #285 | **A wrong "Mark as left" undone** by two full admins, as if the member never left (the owner said yes on 23 Dec): `lib/leftundo.js`, `web/admin/leftundo.js`, fix kind `leftUndo`; the record is `leftByMistake`; a hold it caused is kept void (`left-mistake`); 5 days to pay what they could not pay |
@@ -82,7 +85,7 @@ Last updated: **23 Dec 2026**, main at **2.57.2**; **2.58.0** (Bank vs app R2) i
   in `daily.js`; likely → "Tie the ticked ones", two-admin fix `tieLines`), `lib/banklines.js`, `lib/adminbankgap.js`.
   Lines kept in `bankLines/{key}` (admins only); ties in `statementLines/{key}` with `how`; Put back sets `noAuto`. Old
   deposit ids not renamed; readers take both keys (`depositKeys`). The nightly statement check uses the same function.
-- **R2 (2.58.0, PR #288):** buttons inside the groups (`web/admin/bankfix.js` shows them, `bankacts.js` wires them;
+- **R2 (2.58.0, PR #288, merged):** buttons inside the groups (`web/admin/bankfix.js` shows them, `bankacts.js` wires them;
   server `lib/bankfix.js` pure rules, `lib/adminbankfix.js` calls). Tick lines in the two "In the bank" groups: one line
   for one member (the R1 form), **split** one line across 2–8 members (`adminBankSplit`: a to-check payment each, the
   line tied with `how: 'split'` and `shares`; Σ = line exactly), or **2–4 lines as one payment** (`adminBankGroup`: a new
@@ -94,9 +97,9 @@ Last updated: **23 Dec 2026**, main at **2.57.2**; **2.58.0** (Bank vs app R2) i
   super admin (existing calls). `adminBankKeys` button (check, then run) for a super admin. **Undo as a copy is refused**
   when each payment has its own bank line (`bankfix.twoLines`, in `admindoubles.js`; the doubles card says why).
   `preparePayment` (split out of `filePayment`) and `takeNos` (adminauth) are shared helpers now.
-- **Owner, once (after R2 is merged):** upload the latest statement in Money > Bank vs app (or Save this check again) so
+- **Owner, once:** upload the latest statement in Money > Bank vs app (or Save this check again) so
   its lines are kept; then tap "Bank line keys on old deposits" (end of the page): Check, then Add the keys.
-- **Next, R3 (next free version after 2.58.0):** payer memory learns from approved ties; cellphone and slip-read
+- **Next, R3 (being built, next free minor version):** payer memory learns from approved ties; cellphone and slip-read
   matching; Capitec CSV upload; Claude's suggestions into the same queue; update the `bank-statement-check` skill and
   `money-checker` agent.
 - Older manual to-do from the read-only check to 22 Dec (check Bank vs app first; most should show there): confirm
@@ -150,9 +153,8 @@ before the language picker goes on (`config.js LANGUAGE_PICKER`).
 
 ## 6. Suggested next steps (ask the owner which first)
 1. Help the owner through the Help to finish rollout and the statement upload; then check Bank vs app's groups with them.
-2. Money plan R3 (R2 is PR #288).
-   In progress in the `ccr-...` profile: nine how-to videos (boost pot, approve a death, names that differ, reminders, early help,
-   leaving and coming back, next of kin takes over, a buddy's payment), then the privacy notice and the 12-month deletion
+2. Money plan R3 (being built).
+   In progress in the `ccr-...` profile: stopping a wrongly approved death request, then the privacy notice and the 12-month deletion
    of death certificates. Coordinate so two profiles don't take the same version or files.
 3. Announcement + admin steps for Help to finish, fact-checked and translated.
 4. The owner's answer on K (section 4); a follow-up review of the files the reviews didn't cover.

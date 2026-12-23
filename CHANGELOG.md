@@ -2,6 +2,19 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.58.1] - 2026-12-23
+
+**Nine more how-to videos, and three small fixes.** No rule changes.
+
+### Added
+- **Eight videos for admins** (More, How-to videos): Approve a death report, Names that do not match, A member leaves or comes back, When the main member dies, The boost pot, Remind members who still owe, Mark a payment as early help, When a buddy pays for a member.
+- **One video for members: The boost pot.** It shows only while the boost pot is switched on.
+
+### Fixed
+- **Remind today** now says the day to pay by in the WhatsApp message.
+- **A buddy who paid once** is no longer suggested, or linked, as the member's payer. Links made before this stay until an admin takes them off.
+- **Buttons that ask for a second tap** show their own words again after it ("Send sign-in link" kept saying "Tap again").
+
 ## [2.58.0] - 2026-12-23
 
 **Bank vs app: fix it in the group** (the money plan, release 2). Every group now has its own buttons, so admins do not leave the screen. A tie or a park never moves money; the two-admin rules are the same as before or stricter.

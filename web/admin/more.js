@@ -254,15 +254,17 @@ export function noticeView() {
 const HOW = [['a-payment', 'Check a payment', 47], ['a-line', 'One contribution at a time', 49], ['a-holds', 'Members on hold: talk to them', 83], ['a-extra', 'Give a member extra time', 64],
   ['a-cash', 'Record a payment', 60], ['a-slip', 'Record a proof from WhatsApp', 69], ['a-slip-save', 'Record a proof on Samsung or Huawei', 76], ['a-bank', 'Check the bank statement', 61], ['a-bankgap', 'Bank vs app: fix the gap', 142],
   ['a-fix', 'Fix the money: bank lines', 81], ['a-doubles', 'Undo a payment recorded twice', 74], ['a-restore', 'Restore a payment undone by mistake', 74], ['a-find', 'Find a member, or add one', 71],
-  ['a-family', 'Approve a family change', 37], ['a-code', 'Send a member a sign-in link', 32], ['a-payout', 'Pay a family', 90], ['a-boost', 'Help to finish a family', 79]];
+  ['a-family', 'Approve a family change', 37], ['a-code', 'Send a member a sign-in link', 32], ['a-payout', 'Pay a family', 90], ['a-boost', 'Help to finish a family', 79],
+  ['a-death', 'Approve a death report', 90], ['a-names', 'Names that do not match', 92], ['a-left', 'A member leaves or comes back', 93], ['a-kin', 'When the main member dies', 90],
+  ['a-pot', 'The boost pot', 91], ['a-remind', 'Remind members who still owe', 90], ['a-early', 'Mark a payment as early help', 94], ['a-buddy', 'When a buddy pays for a member', 88]];
 export function howView() {
   // 2.56.1 (item 20 of the admin review): a video fits the screen (style.css) and opens in view, shows the logo until it plays, and
-  // Help to finish says when it is not switched on yet for this society.
-  const site = S.soc.memberUrl || '', boostOn = (S.soc.boost || {}).on === true;
+  // Help to finish and the boost pot say when they are not switched on yet for this society.
+  const site = S.soc.memberUrl || '', on = (k) => (S.soc[k] || {}).on === true, off = (f) => (f === 'a-boost' && !on('boost')) || (f === 'a-pot' && !on('pot'));
   view(`<section>${backMore()}<h1>How-to videos</h1><p class="muted">Short videos of the main tasks, with a voice and captions. Tap one to watch. The people and amounts are made up.</p>
-    <div class="howlist">${HOW.map(([f, title, sec]) => `<details class="how"><summary><b>${esc(title)}${f === 'a-boost' && !boostOn ? '<small class="muted"> · not switched on yet</small>' : ''}</b><span class="muted">${sec} s</span></summary>
+    <div class="howlist">${HOW.map(([f, title, sec]) => `<details class="how"><summary><b>${esc(title)}${off(f) ? '<small class="muted"> · not switched on yet</small>' : ''}</b><span class="muted">${sec} s</span></summary>
       <video controls playsinline preload="none" poster="logo.jpg" width="360" height="720"><source src="how/${f}.mp4" type="video/mp4"></video></details>`).join('')}</div>
-    <div class="card"><h2>Videos for members</h2><p>Join, sign in, pay and see your payments, one contribution at a time, add family, report a death and follow the request, what to choose when support is on hold, and ask someone you trust to help.${((S.soc || {}).boost || {}).on === true ? ' Help to finish is there too, while it is switched on.' : ''} Members find them on the member site under "Help". Send a member the link when they are stuck.</p>
+    <div class="card"><h2>Videos for members</h2><p>Join, sign in, pay and see your payments, one contribution at a time, add family, report a death and follow the request, what to choose when support is on hold, and ask someone you trust to help.${on('boost') ? ' Help to finish is there too, while it is switched on.' : ''}${on('pot') ? ' The boost pot is there too, while it is switched on.' : ''} Members find them on the member site under "Help". Send a member the link when they are stuck.</p>
     ${site ? `<a class="btn alt" href="${esc(site)}" target="_blank" rel="noopener">Open the member site</a>` : ''}</div></section>`);
   document.querySelectorAll('details.how').forEach((d) => { d.ontoggle = () => { const v = d.querySelector('video'); if (d.open) { document.querySelectorAll('details.how[open]').forEach((o) => { if (o !== d) o.open = false; }); v.play().catch(() => {}); d.scrollIntoView({ block: 'start', behavior: 'smooth' }); } else v.pause(); }; });
 }

@@ -1068,9 +1068,10 @@ $('b-fr').onclick = async () => {
 /* ---------- How-to videos (made from the made-up data of the screens check: tests/demos/record.cjs) ---------- */
 // [file, title, seconds, KB]: a unit test keeps them the same as the files (howvideos.test.mjs).
 const HOW = [['m-join', 'Join the society', 49, 641], ['m-signin', 'Sign in', 54, 631], ['m-pay', 'Pay and send proof', 74, 859], ['m-one', 'One contribution at a time', 39, 438], ['m-family', 'Add your family', 85, 944], ['m-report', 'Report a death', 80, 949],
-  ['m-hold', 'Your support is on hold: choose one', 50, 615], ['m-buddy', 'Ask someone you trust to help', 59, 674], ['m-boost', 'Help to finish', 78, 1012]];
-/** Help to finish (2.55.4) is listed only while a super admin has it switched on (society.boost.on): nobody sees it before that. */
-const howShown = (soc) => HOW.filter(([f]) => f !== 'm-boost' || !!(soc && soc.boost && soc.boost.on === true));
+  ['m-hold', 'Your support is on hold: choose one', 50, 615], ['m-buddy', 'Ask someone you trust to help', 59, 674], ['m-boost', 'Help to finish', 78, 1012],
+  ['m-pot', 'The boost pot', 66, 762]];
+/** Help to finish (2.55.4) and the boost pot are listed only while a super admin has them switched on (society.boost.on, society.pot.on): nobody sees them before that. */
+const howShown = (soc) => HOW.filter(([f]) => { const k = { 'm-boost': 'boost', 'm-pot': 'pot' }[f]; return !k || !!(soc && soc[k] && soc[k].on === true); });
 function paintHow() {
   const list = howShown(SOC), key = list.map(([f]) => f).join(' ');
   if ($('how-list').dataset.key === key) return; // drawn again only when the list changes (Help opened before signing in)

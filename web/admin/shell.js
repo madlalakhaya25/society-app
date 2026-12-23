@@ -76,9 +76,10 @@ export function paintNavBadge() {
   if (o) { o.textContent = k > 99 ? '99+' : k; o.classList.toggle('zero', !k); o.setAttribute('aria-label', k ? `${k} to confirm with one tap` : 'nothing to confirm'); }
 }
 export function twoStep(b, fn) {
-  if (b.dataset.armed) { delete b.dataset.armed; fn(b); return; }
+  // The second tap puts the button's own words back, for a page that stays as it is (Send sign-in link).
+  if (b.dataset.armed) { b.textContent = b.dataset.armed; delete b.dataset.armed; fn(b); return; }
   // 2.56.1: the label as it was, never lowercased ("Tap again: I approve this payout", not "Tap again to i approve this payout").
-  b.dataset.armed = 1; const t = b.textContent; b.textContent = tapAgain(t);
+  const t = b.textContent; b.dataset.armed = t; b.textContent = tapAgain(t);
   setTimeout(() => { if (b.dataset.armed) { delete b.dataset.armed; b.textContent = t; } }, 4000);
 }
 /**
