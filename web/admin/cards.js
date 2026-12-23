@@ -84,16 +84,16 @@ export async function deathNotice(d0) {
     // The sentence in a box.
     const bx = 70, by = y + 96, bw = W - 140;
     const parts = d.main
-      ? [['With sadness we share that our member ', false], [`${d.person} (${d.bp})`, true], [' has passed away.', false]]
-      : [['With sadness we share that our member ', false], [`${d.member} (${d.bp})`, true], [' has lost a loved one on the family list, ', false], [d.person, true], ['.', false]];
+      ? [['With sadness we share that our member ', false], [d.person, true], [' has passed away.', false]]
+      : [['With sadness we share that our member ', false], [d.member, true], [' has lost a loved one on the family list, ', false], [d.person, true], ['.', false]];
     g.font = `400 34px ${SANS}`;
     const tmp = document.createElement('canvas').getContext('2d'); const endY = flow(tmp, parts, bx + 48, by + 78, bw - 96, 34, 50, WHITE);
     const bh = endY - by + 6;
     rr(g, bx, by, bw, bh, 26); g.fillStyle = 'rgba(255,255,255,.07)'; g.fill(); g.strokeStyle = 'rgba(235,185,99,.45)'; g.lineWidth = 2; g.stroke();
     flow(g, parts, bx + 48, by + 78, bw - 96, 34, 50, WHITE);
-    // Two facts.
+    // Two facts. 2.55.6: the member's name, never their BP number (the picture goes to the group and is shared on).
     const fy = by + bh + 34, fw = (bw - 22) / 2;
-    [['PASSED AWAY', fmtDay(d.died)], ['MEMBER', d.bp]].forEach(([k, v], i) => {
+    [['PASSED AWAY', fmtDay(d.died)], ['MEMBER', d.main ? d.person : d.member]].forEach(([k, v], i) => {
       const fx = bx + i * (fw + 22);
       rr(g, fx, fy, fw, 126, 22); g.fillStyle = CREAM; g.fill();
       spaced(g, k, fx + 28, fy + 44, 21, '#8A5512', 3);

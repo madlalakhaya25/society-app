@@ -221,7 +221,7 @@ function audit() {
   await savePic('notice');
   await go(a, 'calls'); await a.waitForTimeout(800); await openFolds(a); await a.click('[data-prog]'); await a.waitForTimeout(1200); await shot(a, 'a-progress'); await savePic('progress');
   await go(a, 'calls'); await a.waitForTimeout(800); await openFolds(a); await a.click('[data-thanks]'); await a.waitForTimeout(1500); await shot(a, 'a-thanks'); await savePic('thanks');
-  // Closing a contribution members still owe: a choice for each (keep owing or remove, rule 7.2).
+  // Closing a contribution members still owe: they are kept owing (2.55.6: closing never removes anyone).
   await go(a, 'calls'); await a.waitForTimeout(800); await openFolds(a); await a.click('[data-close]'); await a.waitForTimeout(600); await shot(a, 'a-close-call');
   // Each To do list on its own (a row on To do opens it; the button at the end opens the next list).
   // 2.32.0: credits opens its group at Money paid ahead, onward at Family payment proof. 2.34.0: credits is in Confirm with one tap
