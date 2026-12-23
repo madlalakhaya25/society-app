@@ -271,7 +271,7 @@ const saveFamily = (x) => { const m = `${P}/members/BP-0104`; docs[m] = { ...doc
 const PAID_UP = () => ({ [`${P}/members/BP-0104`]: { ...docs[`${P}/members/BP-0104`], regFee: { status: 'paid' }, family: docs[`${P}/members/BP-0101`].family.map((p) => { const { requestNo, ...rest } = p; return rest; }) },
   ...Object.fromEntries(Object.entries(docs).filter(([k, d]) => k.startsWith(`${P}/payments/`) && d.bp === 'BP-0104').map(([k, d]) => [k, { ...d, bp: 'BP-0109' }])) });
 /**
- * 2.55.0, help to finish (made up). 2.55.10: the member video shows help only (the owner, 23 Dec 2026: it goes mainly to members who
+ * 2.55.0, help to finish (made up). 2.55.11: the member video shows help only (the owner, 23 Dec 2026: it goes mainly to members who
  * are all paid, and help mixed with a contribution or money paid ahead may confuse them). BP-0104 owes nothing and is asked R20 for
  * the late Mavis N. (C-0006, whose contribution ended below R15,000). Pay opens with only the R20 help, ticked, the slip is sent in
  * the app, then an admin confirms it (faked: the page is opened again on the confirmed data).
@@ -342,7 +342,7 @@ const TWICE = {
     await d.tap('[data-pick="stay"]'); await d.tap('#pk-go'); await d.wait(400); await d.say('Your support is back 72 hours after everything late is paid.', 3000);
     await d.end('We would love you to stay. Siyabonga. Izandla Ziyagezana.');
   } },
-  // 2.55.10: help only, for a member who owes nothing (about 70 seconds); each caption short, so the voice decides how long a step lasts.
+  // 2.55.11: help only, for a member who owes nothing (about 70 seconds); each caption short, so the voice decides how long a step lasts.
   'boost': { title: 'Help to finish', member: 'BP-0104', start: 'home', docs: () => { boostAt = 'ask'; return BOOST_DOCS(); }, actions: BOOST_MEMBER, sent: BOOST_SENT,
     first: ['When a contribution ends below R15,000, members can help the family finish.', 'Members voted yes. When a contribution ends below R15,000, members can help the family finish.'], run: async (d, first) => {
     await d.say(first, 4000);
@@ -674,12 +674,12 @@ const ADMIN = {
     await vid.saveAs(raw); await vid.delete();
     // Small files for members on prepaid data: skip the loading at the start and compress. MP4 (H.264) plays on every phone.
     // With a voiceover each clip is placed at the moment its caption appeared (adelay), then mixed into one quiet-free track.
-    // 2.55.10: H.264 Main profile (level 3.1) and AAC at 44.1 kHz in stereo: some phones would not play the High profile with mono
-    // sound at the voice clips' 24 kHz (the owner's phone, 23 Dec 2026); a copy made this way played.
+    // 2.55.11: H.264 Main profile (level 3.1, crf 30) and AAC at 44.1 kHz in stereo: some phones would not play the High profile with
+    // mono sound at the voice clips' 24 kHz (the owner's phone, 23 Dec 2026); a copy made this way played.
     const ins = clips.flatMap((c) => ['-i', c.f]);
     const mix = clips.length ? ['-filter_complex', clips.map((c, k) => `[${k + 1}:a]adelay=${Math.round(c.at * 1000)}:all=1[a${k}]`).join(';') + ';' + clips.map((c, k) => `[a${k}]`).join('') + `amix=inputs=${clips.length}:normalize=0[aout]`,
       '-map', '0:v', '-map', '[aout]', '-c:a', 'aac', '-ar', '44100', '-ac', '2', '-b:a', '64k'] : ['-an'];
-    const ff = spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-ss', String(Math.max(0, t0 - 0.3)), '-i', raw, ...ins, '-c:v', 'libx264', '-profile:v', 'main', '-level', '3.1', '-crf', '32', '-preset', 'slow', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', ...mix, '-t', endAt.toFixed(2), out]);
+    const ff = spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-ss', String(Math.max(0, t0 - 0.3)), '-i', raw, ...ins, '-c:v', 'libx264', '-profile:v', 'main', '-level', '3.1', '-crf', '30', '-preset', 'slow', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', ...mix, '-t', endAt.toFixed(2), out]);
     if (ff.status !== 0) throw new Error('ffmpeg failed (is it installed?): ' + String(ff.stderr).slice(0, 300));
     const kb = (f) => (fs.existsSync(f) ? (fs.statSync(f).size / 1024).toFixed(0) : '-').padStart(5);
     console.log(`${name.padEnd(12)} ${kb(out)} KB  ${v.title}`);

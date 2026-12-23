@@ -121,8 +121,9 @@ contributions, proof-of-payment checks, holds, payouts to families, bank stateme
   `tools/posts/out/` (not in git). Record with `(cd web && python3 -m http.server 8770 --bind 127.0.0.1) &` then
   `VOICE=1 ONLY=<name> NODE_PATH=$(npm root -g) node tests/demos/record.cjs`; stop the server after. If a second pass
   times out, record that one video again alone. Another port: start the server on it and set `BASE=http://127.0.0.1:<port>`.
-- **Encoding (2.55.11):** H.264 Main profile, level 3.1, yuv420p, faststart; AAC 44.1 kHz stereo 64k (before: High profile
-  and AAC mono 40k at 24 kHz, which did not play on the owner's phone). Only `m-boost`/`s-boost` are made this way so far;
-  the other videos stay in the old form until the owner decides to record them again. Check with
-  `ffprobe -show_entries stream=profile,sample_rate,channels <file>`.
+- **Encoding (2.55.11):** 360x720, H.264 Main profile, level 3.1, crf 30, yuv420p, faststart; AAC 44.1 kHz stereo 64k
+  (before: High profile, crf 32, AAC mono 40k at 24 kHz, which did not play on the owner's phone; a test copy in the new
+  form played). Every video in `web/member/how/` and `web/admin/how/` is in the new form: `m-boost`/`s-boost` recorded
+  again, the others converted from their files. Other share copies in `tools/posts/out/` were not converted. Check with
+  `ffprobe -show_entries stream=profile,sample_rate,channels <file>` and `ffmpeg -v error -i <file> -f null -`.
 - Pictures: `letterhead-post` skill and `tools/posts/render.mjs`. Always run `fact-checker` before anything is posted.
