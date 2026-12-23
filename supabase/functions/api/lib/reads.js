@@ -172,12 +172,14 @@ function hideForMember(p, data) {
       const { bp, id, ...was } = y.movedFrom;
       return { ...y, movedFrom: plain(was) };
     };
+    // 2.55.7: why a person was taken off the list, and by which admin, is for the admins (the page never showed it).
+    const takenOff = (x) => { if (!x || typeof x !== 'object') return x; const { reason, removedBy, ...y } = plain(x); return y; };
     // 2.26.0: extra time on a contribution: the member sees until when, not the reason or which admins gave it.
     const extra = data.extra && typeof data.extra === 'object' ? { extra: Object.fromEntries(Object.entries(data.extra).map(([id, x]) => [id, { until: x && x.until, days: x && x.days }])) } : {};
     // 2.29.0: which admin sent a sign-in link or changed the cellphone number (resets) is for the admins only.
     const { resets, ...own } = data;
     if (Array.isArray(own.creditLog)) own.creditLog = own.creditLog.map(memberCreditLine);
-    return { ...own, ...extra, ...(Array.isArray(data.family) ? { family: data.family.map(plain) } : {}), ...(Array.isArray(data.removed) ? { removed: data.removed.map(plain) } : {}) };
+    return { ...own, ...extra, ...(Array.isArray(data.family) ? { family: data.family.map(plain) } : {}), ...(Array.isArray(data.removed) ? { removed: data.removed.map(takenOff) } : {}) };
   }
   return data;
 }
