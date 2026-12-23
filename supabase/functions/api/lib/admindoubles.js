@@ -16,9 +16,28 @@ import { givenBack, undoBlock } from './boost.js';
 import * as parts from './parts.js';
 import { earlyUndoBlock } from './earlyrules.js';
 import { rand } from './fmt.js'; // 2.56.1: amounts in a fix's summary as on every page ("R2,500")
+import { twoLines } from './bankfix.js';
 
 /* ---------------- possible doubles: the list, "both are real", and undo ---------------- */
 const { pairKey, LIVE } = rules;
+
+/** 2.58.0: every deposit and statement line (the bank lines tied to payments), for the two-lines check (bankfix.twoLines). */
+async function bankTies(sid) {
+  const [deposits, lines] = await Promise.all([ledger.allData(db().collection(`societies/${sid}/deposits`), 'id', 'bank deposits'),
+    ledger.allData(db().collection(`societies/${sid}/statementLines`), 'key', 'statement lines')]);
+  return { deposits, lines };
+}
+/**
+ * 2.58.0 (two separate R75 bank lines on one day were undone as a copy): never undo a payment as a copy of another when each has its own
+ * bank line. They are two real payments. Fails with the plain reason; does nothing when either has no bank line, or they share one.
+ */
+async function notTwoLines(sid, no, other) {
+  if (!other) return;
+  const [a, b] = await Promise.all([no, other].map(async (n) => (await db().doc(`societies/${sid}/payments/${n}`).get()).data() || { no: n }));
+  const t = await bankTies(sid);
+  const why = twoLines(a, b, t.deposits, t.lines);
+  if (why) fail(why);
+}
 const dblRow = (x) => ({ no: x.no, bp: x.bp, amount: Number(x.amount), paidOn: x.paidOn || '', items: x.items || [], by: x.recordedByName || 'the member',
   status: x.status, at: rules.whenMs(x.receivedAt) || null, file: x.file || '' });
 
@@ -76,7 +95,12 @@ export async function openDoubles(sid) {
     const ctx = { mine: byBp[p.bp] || [], sameFile: byHash[p.fileHash] || [], linked: (p.doubles || []).map((d) => byNo[d && d.no]).filter(Boolean), member: members[p.bp] || {}, done: seen };
     for (const s of rules.doubleStops(p, ctx)) add(p, byNo[s.no], s.kinds, s.line, p);
   }
-  const open = [...pairs.values()].map((x) => (notes[x.key] ? { ...x, robotNote: noteOut(notes[x.key]) } : x));
+  // 2.58.0: a pair where each payment has its own bank line is two real payments: the page says so instead of offering Undo.
+  const t = pairs.size ? await bankTies(sid) : { deposits: [], lines: [] };
+  const open = [...pairs.values()].map((x) => {
+    const two = twoLines(x.a, x.b, t.deposits, t.lines);
+    return { ...x, ...(two ? { twoLines: two } : {}), ...(notes[x.key] ? { robotNote: noteOut(notes[x.key]) } : {}) };
+  });
   const last = (x) => Math.max(x.a.at || 0, x.b.at || 0);
   open.sort((x, y) => (y.stops.length ? 1 : 0) - (x.stops.length ? 1 : 0) || last(y) - last(x)); // the ones stopping a confirm first
   const done = checks.sort((x, y) => rules.toMs(y.at) - rules.toMs(x.at)).slice(0, 60)
@@ -170,6 +194,7 @@ async function askUndo(sid, admin, society, { no, reason, pair, file, again, mem
   if (memberWhy && !isPayReason(memberWhy)) fail('Choose the reason the member reads from the list.');
   const other = /^P-\d{4,6}$/.test(String(pair || '')) && pair !== no ? pair : '';
   if (again === true && other) fail(`This was undone as a double of ${other}; record a new payment instead.`);
+  await notTwoLines(sid, no, other);
   const busy = await waitingFixFor(sid, no);
   if (busy) fail(`Undoing ${no} is already waiting for a second admin (To do, Needs your approval, ${busy}).`);
   let proof = '';
@@ -266,6 +291,7 @@ export async function undoPayment(sid, admin, society, { no, reason, pair, file,
   const other = /^P-\d{4,6}$/.test(String(pair || '')) && pair !== no ? pair : '';
   const recheck = again === true;
   if (recheck && other) fail(`This was undone as a double of ${other}; record a new payment instead.`);
+  await notTwoLines(sid, no, other); // 2.58.0: checked again when it is made (an approval, or Claude's copies)
   // 2.31.0: the screenshot saved when the undo was asked (askUndo), or one sent now.
   let proof = typeof saved === 'string' && saved.startsWith(`societies/${sid}/payments/${no}/`) ? saved : '';
   if (file && file.data) {

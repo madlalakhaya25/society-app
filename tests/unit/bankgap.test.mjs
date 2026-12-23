@@ -35,14 +35,29 @@ function world(seed) {
     if (status !== 'to-check') entries.push({ id: `pay-${no}`, dir: 'in', kind: 'payment', amount: a, day: d, ref: no });
     if (status === 'undone') entries.push({ id: `pay-${no}-undo`, dir: 'in', kind: 'payment', amount: -a, day: day(Math.floor(r() * 36)), ref: no });
   }
-  for (let i = 0; i < 6; i++) entries.push({ id: `oth-M-000${i}`, dir: pick(['in', 'out']), kind: 'other', amount: amt(), day: day(Math.floor(r() * 36)), ref: `M-000${i}` });
+  for (let i = 0; i < 6; i++) {
+    const o = { no: `M-000${i}`, dir: pick(['in', 'out']), amount: amt(), day: day(Math.floor(r() * 36)), status: 'confirmed' };
+    others.push(o); entries.push({ id: `oth-${o.no}`, dir: o.dir, kind: 'other', amount: o.amount, day: o.day, ref: o.no });
+    // 2.58.0: money out corrected by two admins (lib/ledger.js otherFixEntry): taken back out, or set to a bank line's amount.
+    if (o.dir === 'out' && r() < 0.5) {
+      const ln = r() < 0.5 ? lines.find((l) => l.out && !l.used) : null;
+      const now = ln ? Math.round(ln.out * 100) : 0, was = Math.round(o.amount * 100);
+      if (ln) ln.used = true;
+      if (now !== was) entries.push({ id: `oth-${o.no}-fix1`, dir: 'out', kind: 'otherFix', amount: (now - was) / 100, cents: true, day: o.day, ref: o.no, fixes: `oth-${o.no}`, n: 1, now: now / 100, was: was / 100, ...(ln ? { line: ln.key } : {}) });
+    }
+  }
   entries.push({ id: 'out-C-0001-p1', dir: 'out', kind: 'payout', amount: 1050.4, day: day(10), ref: 'C-0001', part: 1 });
   entries.push({ id: 'fix-P-1000-1', dir: 'in', kind: 'correction', amount: 0, day: day(5), ref: 'P-1000', fixes: 'pay-P-1000', field: 'day', now: day(40), at: new Date() });
   requests.push({ no: 'C-0001', parts: [{ n: 1, amount: 1050.4, fee: 0, paidAt: new Date(`${day(10)}T10:00:00Z`) }] });
   // Random ties: a line to one or two payments, a note, a deposit, a booking.
+  const waiting = payments.filter((p) => p.status === 'to-check');
   for (const l of lines) {
     const x = r();
-    if (x < 0.35 && l.in) ties.push({ key: l.key, d: l.d, payNos: [pick(payments).no, ...(r() < 0.2 ? [pick(payments).no] : [])], how: pick(['app', '', '']) });
+    if (l.used) continue;
+    // 2.58.0: a line split across members (to-check payments with shares), and a parked line (an unknown payer with a note).
+    if (x > 0.9 && l.in && waiting.length > 1) ties.push({ key: l.key, d: l.d, payNos: [waiting[0].no, waiting[1].no], shares: { [waiting[0].no]: l.in / 2, [waiting[1].no]: l.in / 2 }, how: 'split' });
+    else if (x > 0.8 && l.in) l.park = { note: 'invented note', who: '', asked: '', by: 'Admin', at: new Date() };
+    else if (x < 0.35 && l.in) ties.push({ key: l.key, d: l.d, payNos: [pick(payments).no, ...(r() < 0.2 ? [pick(payments).no] : [])], how: pick(['app', '', '']) });
     else if (x < 0.45) ties.push({ key: l.key, d: l.d, payNos: [], note: 'invented note' });
     else if (x < 0.55 && l.in) deposits.push({ id: `dep${deposits.length}`, lineKey: l.key, date: l.d, amount: l.in, status: pick(['assigned', 'set aside', 'open']), payNo: pick(payments).no });
     else if (x < 0.65 && (l.out || l.fee)) {
@@ -54,6 +69,7 @@ function world(seed) {
   ties.push({ key: 'pay-P-1001', payNos: [], note: 'invented' });
   ties.push({ key: lineKey({ d: day(40), in: 75, out: 0, fee: 0, bal: 1 }), d: day(40), payNos: ['P-1002'] }); // a line in another statement
   const depositKey = new Map(deposits.map((d) => [d.id, d.lineKey]));
+  for (const l of lines) delete l.used;
   return { statement, lines, entries, payments, ties, deposits, depositKey, outLines, requests, others };
 }
 

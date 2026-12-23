@@ -174,8 +174,8 @@ export function superWire(bp, pays, again, m = null) {
 
 /** One hold, in words: void, ends at a time, or stays. */
 const holdLine = (h) => `${h.current ? 'Current hold' : 'Past hold'} for ${[h.callId, ...(h.also || [])].join(' and ')}: ${h.how === 'void' ? 'void (paid in time)' : h.how === 'ends' ? `ends ${fmtWhen(h.until)}` : h.how === 'back' ? `put back, ends ${fmtWhen(h.until)}` : 'stays on hold'}${h.chain && h.why ? ` (checked with all the member's payments: ${h.why})` : ''}`;
-/** Before a restore is sent (2.37.0): what it pays, the credit, the holds and the proof. Resolves to true (send) or false. */
-function askRestore(d) {
+/** Before a restore is sent (2.37.0): what it pays, the credit, the holds and the proof. Resolves to true (send) or false. 2.58.0: also from Bank vs app. */
+export function askRestore(d) {
   return new Promise((resolve) => {
     const old = $('ask'); if (old) old.remove();
     const box = document.createElement('div'); box.id = 'ask';

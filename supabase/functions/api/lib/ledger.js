@@ -83,6 +83,8 @@ export const otherEntryId = (no) => `oth-${no}`;
 export const creditEntryId = (bp, atMs) => `crd-${bp}-${atMs}`;
 export const refundEntryId = (bp, atMs) => `ref-${bp}-${atMs}`;
 export const correctionEntryId = (no, atMs) => `fix-${no}-${atMs}`;
+/** 2.58.0: the n-th correction of other money out (otherFixEntry): oth-M-0003-fix1, -fix2 … */
+export const otherFixEntryId = (no, n) => `${otherEntryId(no)}-fix${n}`;
 
 /**
  * 2.31.0: the paid date of a payment was corrected (adminFixPaidDate, two admins). Ledger entries are never changed, so the
@@ -216,6 +218,45 @@ export function otherEntry(o, { by, byEmail, at }) {
 }
 
 /**
+ * 2.58.0, Bank vs app: other money out that is not in the bank, put right by two full admins (adminbankfix.js, fix kind otherCorrect).
+ * Recorded twice: taken back out in full ("Reject"). The wrong amount: changed to what the bank line shows ("Correct to R…"). The
+ * first entry is never changed (the ledger is append-only); this is a new money-out entry for the difference: change = new amount −
+ * amount now, in rand (negative when less went out). It points at the entry it corrects (fixes) and is on the same day, so the totals,
+ * the night check and Bank vs app all see the money out as it really was. line: the bank line it now matches ("Correct" only).
+ */
+export function otherFixEntry(o, { n, change, now, was, how, line = '', reason, by, byEmail, at }) {
+  return {
+    id: otherFixEntryId(o.no, n), dir: 'out', kind: 'otherFix', amount: cents(change), cents: true, day: o.day, ref: o.no, fixes: otherEntryId(o.no), n, how,
+    now: cents(now), was: cents(was), ...(line ? { line } : {}), note: `${how === 'reject' ? 'Recorded twice' : 'Wrong amount'}: ${o.no} from R${cents(was)} to R${cents(now)}. ${reason || ''}`.trim().slice(0, 160),
+    by: by || '', byEmail: byEmail || '', at,
+  };
+}
+/**
+ * 2.58.0: what each other money entry is after its corrections (otherFixEntry), from the ledger's otherFix entries: Map(no => { now,
+ * line, n }). now: the amount it stands for after the last correction, in rand (each entry says it); line: the bank line the last
+ * correction matched it to ('' if none); n: how many corrections. ledgerCheck checks every entry's now against the money itself.
+ */
+export function otherFixes(entries) {
+  const out = new Map();
+  const list = (entries || []).filter((e) => e && e.kind === 'otherFix' && e.ref).sort((x, y) => Number(x.n || 0) - Number(y.n || 0));
+  for (const e of list) { const cur = out.get(e.ref) || { line: '' }; out.set(e.ref, { now: cents(e.now), line: e.line || cur.line, n: Number(e.n || 0) }); }
+  return out;
+}
+/** 2.58.0 (ledgerCheck): the otherFix entries that do not add up: below R0, or a now that is not the first amount plus the changes. */
+function badOtherFixes(entries, byId) {
+  const bad = new Set(), run = new Map();
+  const list = (entries || []).filter((e) => e && e.kind === 'otherFix').sort((x, y) => Number(x.n || 0) - Number(y.n || 0));
+  for (const e of list) {
+    const t = byId.get(e.fixes);
+    if (!t || t.kind !== 'other' || t.dir !== 'out' || e.dir !== 'out' || t.ref !== e.ref) { bad.add(e.id); continue; }
+    const now = cents((run.has(e.ref) ? run.get(e.ref) : Number(t.amount || 0)) + Number(e.amount || 0));
+    run.set(e.ref, now);
+    if (now < 0 || !sameAmount(now, e.now)) bad.add(e.id);
+  }
+  return bad;
+}
+
+/**
  * Totals of a list of entries. balance = money in − money out. Payment parts are added up so admins see
  * how much came in for joining fees, contributions and money paid ahead.
  */
@@ -315,10 +356,13 @@ export function ledgerCheck(entries, payments, requests, { others = null, member
     const e = entries.find((x) => x.kind === 'refund' && x.bp === m.bp && !refundIds.has(x.id) && sameAmount(x.amount, r.amount) && x.dir === 'out');
     if (e) refundIds.add(e.id); else missing.push(`refund ${m.bp}`);
   }
+  const badFix = badOtherFixes(entries, byId);
   for (const e of entries) {
     // 2.31.0: a correction points at an entry that exists and changes no money (R0).
     if (e.kind === 'correction') { if (!byId.has(e.fixes) || Number(e.amount || 0) !== 0) wrong.push(e.id); continue; }
     if (e.booking) { if (bookings && !bookWant.has(e.id)) extra.push(e.id); continue; } // 2.41.0: a booking's entry
+    // 2.58.0: a correction of other money out points at money out that exists, and never takes it below R0 (otherFixEntry).
+    if (e.kind === 'otherFix') { if (badFix.has(e.id)) wrong.push(e.id); continue; }
     if (e.kind === 'other') { if (others && !otherWant.has(e.id)) extra.push(e.id); continue; }
     if (e.kind === 'refund') { if (members && e.dir !== 'out') wrong.push(e.id); continue; }
     if (e.kind !== 'credit' && !want.has(e.id)) extra.push(e.id);

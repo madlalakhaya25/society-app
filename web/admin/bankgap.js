@@ -4,15 +4,20 @@
 // the same function as the nightly money check), so the groups always add up to the gap, to the cent. A tie is a note that a bank line
 // holds a payment's money: it never moves money. The app ties the certain ones itself; likely ones are ticked and sent at once, and a
 // different full admin approves them in one tap; Put back takes a tie off. Full admins only.
+// 2.58.0 (R2): a fix button inside every group, so admins never leave the screen (bankfix.js shows them, bankacts.js wires them): tick
+// lines and record them (one member, split across members, or 2 to 4 lines as one payment), park an unknown payer, restore, reject or
+// correct money out, a paid date to the bank date, and the bank line keys once.
 import { esc } from './format.js';
 import { recordForm } from './record.js';
 import { todoView } from './todo.js';
-import { full, $ } from './state.js';
+import { full, $, superAdmin } from './state.js';
 import { busy, toast, view, backMoney, run, loading } from './shell.js';
 import { askSure, askText, recDeps } from './todoitems.js';
 import { pdfRows, saveOutLines, withSecond, statementOf } from './moneycheck.js';
 import { parseStatement } from './reconcile.js';
 import { icon } from './ui.js';
+import { tickHtml, tickButton, rowFixButtons, rowNote, keysHtml } from './bankfix.js';
+import { wireFixes } from './bankacts.js';
 
 /** Cents as "R1,344.30", always with the cents (the server sends cents, so nothing is rounded twice; as lib/banklines.js rands). */
 export const rc = (c) => { const a = Math.abs(Math.round(Number(c) || 0)); return `R${String(Math.floor(a / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, ',')}.${String(a % 100).padStart(2, '0')}`; };
@@ -70,8 +75,10 @@ function rowHtml(gid, x, i) {
   if (['unrecorded', 'unknown'].includes(gid) && x.keys.length === 1 && x.line) btns.push(`<button class="mini" type="button" data-bgrec="${gid}:${i}">${gid === 'unknown' ? 'Record' : `Record for ${esc(x.bp)}`}</button>`);
   if (gid === 'unknown' && x.keys.length === 1) btns.push(`<button class="mini alt" type="button" data-bgnote="${gid}:${i}">Add a note</button>`);
   if ((gid === 'app' || gid === 'differs') && x.keys.length === 1 && ['app', 'admin', 'robot'].includes(x.how)) btns.push(`<button class="mini alt" type="button" data-bgback="${esc(x.keys[0])}">Put back</button>`);
+  btns.push(...rowFixButtons(gid, x, i, { super: superAdmin() }));
   if (['notSeen', 'undone', 'differs', 'dateFar'].includes(gid) && x.bp) btns.push(`<button class="mini alt" type="button" data-bp="${esc(x.bp)}">Open ${esc(x.bp)}</button>`);
-  return `<div class="bgrow" data-bgrow="${gid}:${i}"><p><b>${x.amount < 0 ? '−' : ''}${rc(x.amount)}</b> · ${esc(day(x.d))}${who ? ` · ${who}` : ''}${x.desc ? `<br><span class="muted">${esc(x.desc)}</span>` : ''}<br><span class="muted">${esc(x.why)}</span></p>${btns.length ? `<div class="mcact">${btns.join('')}</div>` : ''}</div>`;
+  const note = rowNote(gid, x, { super: superAdmin() });
+  return `<div class="bgrow" data-bgrow="${gid}:${i}">${tickHtml(gid, x, i)}<p><b>${x.amount < 0 ? '−' : ''}${rc(x.amount)}</b> · ${esc(day(x.d))}${who ? ` · ${who}` : ''}${x.desc ? `<br><span class="muted">${esc(x.desc)}</span>` : ''}<br><span class="muted">${esc(x.why)}</span>${note ? `<br><span class="muted">${esc(note)}</span>` : ''}</p>${btns.length ? `<div class="mcact">${btns.join('')}</div>` : ''}</div>`;
 }
 
 /** The likely ties as a ticked list (weak ones, only the same amount on the same day, are not ticked). Claude's suggestions are added. */
@@ -101,7 +108,7 @@ function groupHtml(r, x) {
   const shown = (x.id === 'certain' ? x.rows.filter((row) => row.keys.length) : x.rows).slice(0, 20);
   const chip = ties ? `${ties} ${ties === 1 ? 'tie' : 'ties'}` : `${x.count} · ${x.net < 0 ? '−' : ''}${rc(x.net)}`;
   return `<details class="card fold bggrp" data-bggrp="${x.id}"${open ? ' open' : ''}><summary><h2>${esc(x.title)} <small class="chip ${x.fix ? 'warn' : 'ok'}">${chip}</small></h2></summary>
-    <p>${esc(x.todo)}</p>${x.id === 'likely' ? likelyHtml(r) : ''}${btn}
+    <p>${esc(x.todo)}</p>${x.id === 'likely' ? likelyHtml(r) : ''}${btn}${tickButton(x.id)}
     ${x.id === 'likely' ? '' : shown.map((row, i) => rowHtml(x.id, row, i)).join('')}
     ${x.id !== 'likely' && x.id !== 'certain' && x.rows.length > shown.length ? `<button class="btn alt" type="button" data-bgall="${x.id}">Show all ${x.rows.length + (x.more || 0)}</button>` : ''}</details>`;
 }
@@ -123,7 +130,8 @@ function paint(r, id) {
       <label for="bg-f" class="btn alt" style="margin-top:8px">Upload a newer statement</label></div>
     <details class="card fold"><summary><h2>How this works</h2></summary><p>The bank and the app should go up by the same amount over a statement. When they do not, the difference is split into groups. Each group says what it is and has one button to fix it.</p><p>"To fix" groups need an admin. "Explained" groups are fine as they are (a date in another statement, a bank fee, a note an admin saved).</p><p>A tie says which payment a bank line is. It never moves money. The app ties a line itself only when the amount, the BP number (or a payer you linked) and the dates agree and nothing else fits. Put back takes a tie off; the app then leaves that line to you.</p></details>
     ${fix.length ? `<h2 class="sec">To fix <small>${fix.length}</small></h2>${fix.map((x) => groupHtml(r, x)).join('')}` : `<p class="msg ok">Nothing to fix.</p>`}
-    ${ok.length ? `<h2 class="sec">Explained <small>${ok.length}</small></h2>${ok.map((x) => groupHtml(r, x)).join('')}` : ''}`;
+    ${ok.length ? `<h2 class="sec">Explained <small>${ok.length}</small></h2>${ok.map((x) => groupHtml(r, x)).join('')}` : ''}
+    ${superAdmin() ? keysHtml() : ''}`;
   wire(r, id);
 }
 
@@ -180,4 +188,5 @@ function wireRows(r, again) {
     recordForm(f, { bp: x.bp || undefined, askBp: !x.bp, fixed: { amount: x.line.in, date: x.d }, saveLabel: 'Record it',
       save: (d) => save({ ...send, bp: d.bp || x.bp, items: d.items, allowDup: d.allowDup === true }), done: () => setTimeout(again, 1500) }, recDeps);
   }; });
+  wireFixes(r, rowOf, again); // 2.58.0: the R2 buttons (bankacts.js)
 }

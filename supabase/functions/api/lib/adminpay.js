@@ -302,7 +302,39 @@ export const adminFixAmount = onCall(async (req) => {
  * record are saved in one transaction that reads refs first; check fails when the line was already used. So the same line
  * recorded twice at once (two admins, or Claude and an admin, or a page sent twice) gives one payment, never two.
  */
-async function filePayment(sid, admin, society, { bp, items, amount, paidOn, method, from, source, file, note, allowDup, bankRef, claim }) {
+async function filePayment(sid, admin, society, args) {
+  const { member, amt, its, plan, held, anyway, warn, f, row } = await preparePayment(sid, admin, society, args);
+  const { claim } = args;
+  const payRef = (no) => db().doc(`societies/${sid}/payments/${no}`);
+  let no;
+  if (claim) {
+    // A bank line: no file. Read the line's record, take the number and save both, all in one go (claim above).
+    no = await db().runTransaction(async (tx) => {
+      const snaps = [];
+      for (const r of claim.refs) snaps.push(await tx.get(r));
+      await claim.check(snaps, tx);
+      const t = await takeNo(tx, sid, 'nextPay', 'P-', payRef);
+      t.save();
+      tx.create(payRef(t.no), row(t.no, ''));
+      claim.write(tx, t.no, member.bp, snaps);
+      return t.no;
+    });
+  } else {
+    no = await nextNo(sid, 'nextPay', 'P-', payRef); // a number that already has a payment is skipped (takeNo)
+    let path = '';
+    if (f) { path = `societies/${sid}/payments/${no}/${no} ${member.bp}${f.ext}`; await env.files.upload(path, f.buf, f.type); }
+    await payRef(no).create(row(no, path)); // a new number is never used twice; create says so if it ever were
+  }
+  if (anyway) await log(sid, admin, 'Saved a possible duplicate', `${no} ${member.bp} R${amt}: ${warn}`.slice(0, 500));
+  return { no, bp: member.bp, amt, items: its, plan, ...(held ? { held: held.pairs } : {}) };
+}
+
+/**
+ * 2.58.0: everything filePayment checks and works out before it saves, with nothing saved: { member, amt, its, plan, held, warn,
+ * anyway, f (the file, if any), row(no, path) (the payment as it is saved) }. Bank vs app's split (adminbankfix.js) prepares one
+ * payment for each member this way and saves them all, with the bank line's tie, in one transaction.
+ */
+export async function preparePayment(sid, admin, society, { bp, items, amount, paidOn, method, from, source, file, note, allowDup, bankRef }) {
   const { member, pend, owed } = await owedNow(sid, society, bp);
   const amt = Math.round(Number(amount) * 100) / 100; // 2.30.0: to the cent, as on the slip or the bank line
   if (!(amt > 0 && amt < 100000)) fail('Please check the amount.');
@@ -365,28 +397,7 @@ async function filePayment(sid, admin, society, { bp, items, amount, paidOn, met
     ...(held ? { held } : {}), ...(cleanRef(bankRef) ? { bankRef: cleanRef(bankRef) } : {}),
     status: 'to-check', receivedAt: FieldValue.serverTimestamp(),
   });
-  const payRef = (no) => db().doc(`societies/${sid}/payments/${no}`);
-  let no;
-  if (claim) {
-    // A bank line: no file. Read the line's record, take the number and save both, all in one go (claim above).
-    no = await db().runTransaction(async (tx) => {
-      const snaps = [];
-      for (const r of claim.refs) snaps.push(await tx.get(r));
-      await claim.check(snaps, tx);
-      const t = await takeNo(tx, sid, 'nextPay', 'P-', payRef);
-      t.save();
-      tx.create(payRef(t.no), row(t.no, ''));
-      claim.write(tx, t.no, member.bp, snaps);
-      return t.no;
-    });
-  } else {
-    no = await nextNo(sid, 'nextPay', 'P-', payRef); // a number that already has a payment is skipped (takeNo)
-    let path = '';
-    if (f) { path = `societies/${sid}/payments/${no}/${no} ${member.bp}${f.ext}`; await env.files.upload(path, f.buf, f.type); }
-    await payRef(no).create(row(no, path)); // a new number is never used twice; create says so if it ever were
-  }
-  if (anyway) await log(sid, admin, 'Saved a possible duplicate', `${no} ${member.bp} R${amt}: ${warn}`.slice(0, 500));
-  return { no, bp: member.bp, amt, items: its, plan, ...(held ? { held: held.pairs } : {}) };
+  return { member, amt, its, plan, held, warn, anyway, f, row };
 }
 
 /**
