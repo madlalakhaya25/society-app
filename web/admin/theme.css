@@ -138,7 +138,7 @@ header img{box-shadow:0 0 0 2px var(--gold2),0 0 0 4px var(--deep)}
 .ld-draw .ldlogo .ldarc{stroke:var(--gold);stroke-linecap:round;stroke-dasharray:140 300;animation:lddraw 1.5s ease-in-out infinite}
 /* Heartbeat ripple: three rings (gold, gold, blue) go out from behind the logo and fade (delays of 0, .8 and 1.6s, written as negative
    ones so all three show at once) */
-.ld-ripple .ldlogo{margin:.45em auto calc(.45em + 16px)}
+.ld-ripple .ldlogo{margin:.3em auto calc(.3em + 16px)}
 .ld-ripple .ldlogo img{animation:none;z-index:1;box-shadow:0 0 0 4px var(--goldtint),var(--shadow-big)}
 .ld-ripple .ldlogo>i{display:block;position:absolute;inset:0;border:2px solid var(--gold);border-radius:50%;opacity:0;animation:ldrip 2.4s ease-out infinite}
 .ld-ripple .ldlogo>i:nth-of-type(2){animation-delay:-1.6s}
@@ -162,7 +162,7 @@ header img{box-shadow:0 0 0 2px var(--gold2),0 0 0 4px var(--deep)}
 .ld-shine #loadtxt{position:absolute;width:1px;height:1px;margin:0!important;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap}
 @keyframes ldbreathe{0%,100%{transform:scale(1)}50%{transform:scale(.94)}}
 @keyframes lddraw{0%{stroke-dasharray:1 300;stroke-dashoffset:0}50%{stroke-dasharray:200 300;stroke-dashoffset:-40}100%{stroke-dasharray:200 300;stroke-dashoffset:-280}}
-@keyframes ldrip{0%{transform:scale(.8);opacity:.7}100%{transform:scale(1.9);opacity:0}}
+@keyframes ldrip{0%{transform:scale(.8);opacity:.7}100%{transform:scale(1.5);opacity:0}}
 @keyframes ldsweep{0%{transform:translateX(-120%) skewX(-20deg)}60%,100%{transform:translateX(220%) skewX(-20deg)}}
 @keyframes ldbar{0%{left:-40%}100%{left:100%}}
 /* Loader picker (admin, super admins): each choice shows the logo at 56px with its own movement. Comes after the styles above, so

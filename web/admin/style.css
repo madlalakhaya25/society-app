@@ -75,7 +75,7 @@ summary{cursor:pointer;font-weight:700;color:var(--navy);padding:8px 0}
 /* #toast is a message box (theme.css): green, red or blue. */
 #loader{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;z-index:60}
 #loader.hide{display:none}
-.ldbox{border-radius:var(--r-m);padding:24px;text-align:center;max-width:260px}
+.ldbox{border-radius:var(--r-m);padding:24px;text-align:center;min-width:196px;max-width:260px}
 .ldbox p{margin:8px 0 0}
 #loadtxt{font-weight:600;color:var(--navy);margin-top:16px}
 .ldlogo{position:relative;width:84px;height:84px;margin:0 auto 4px;font-size:84px}

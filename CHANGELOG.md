@@ -18,6 +18,13 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 - **Help counted while the member owed.** A payment of R40 with R20 of help, from a member who owed nothing, showed the admins "R20 paid, R75 due: R55 short". Nothing was owed: the other R20 is money paid ahead, and the note now says "R20 paid, nothing owed: all of it is money paid ahead". There was also a real gap behind it: help was only checked when the payment was sent. If the member owed again by the time an admin confirmed it (another waiting payment rejected, or a new contribution opened), the help was still given. Now help is checked again when the payment is confirmed: if the member owes, the help is not given, the money pays what is owed first, and the activity log says "Help to finish not given".
 - The new isiZulu, isiXhosa, Sesotho and Setswana lines are drafts for a first-language speaker to read.
 
+## [2.61.1] - 2026-12-23
+
+**The loading pictures stay inside their white card.** Both sites; looks only.
+
+### Fixed
+- Some of the new loading pictures (2.60.0) went past the edge of the white card: Heartbeat ripple most, Comet orbit and Three hands at the edge. The card is now a little wider (208 px on the member site, 196 px on the admin site) and the ripple grows less far before it fades, so every style stays inside the card with room to spare. Bead ring and the rest look the same.
+
 ## [2.61.0] - 2026-12-23
 
 **Help to finish shows how far the family is, with a progress picture to share.** Admin site only; no rule changes and nothing new for members to read in the app.
