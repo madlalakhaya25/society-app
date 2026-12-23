@@ -7,7 +7,7 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 **Nine more how-to videos, and three small fixes.** No rule changes.
 
 ### Added
-- **Eight videos for admins** (More, How-to videos): Approve a death report, Names on the certificate do not match, A member leaves or comes back, When the main member dies, The boost pot, Remind members who still owe, Mark a payment as early help, When a buddy pays for a member.
+- **Eight videos for admins** (More, How-to videos): Approve a death report, Names that do not match, A member leaves or comes back, When the main member dies, The boost pot, Remind members who still owe, Mark a payment as early help, When a buddy pays for a member.
 - **One video for members: The boost pot.** It shows only while the boost pot is switched on.
 
 ### Fixed
