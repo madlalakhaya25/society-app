@@ -8,7 +8,7 @@ import { memDb } from './memdb.mjs';
 import { env } from '../../supabase/functions/api/lib/core.js';
 import { adminSetLoader } from '../../supabase/functions/api/lib/adminsuper.js';
 import { LOADERS as SERVER_LOADERS, DEFAULT_LOADER as SERVER_DEFAULT } from '../../supabase/functions/api/lib/rules.js';
-import { LOADERS, DEFAULT_LOADER, LOADER_INNER, currentLoader } from '../../web/member/ui.js';
+import { LOADERS, DEFAULT_LOADER, LOADER_INNER, currentLoader, loaderSvg } from '../../web/member/ui.js';
 
 const web = (p) => readFileSync(new URL(`../../web/${p}`, import.meta.url), 'utf8');
 const S = 'societies/demo';
@@ -26,10 +26,10 @@ test.beforeEach(() => {
 });
 const logs = () => Object.keys(docs).filter((p) => p.startsWith(`${S}/log/`)).map((p) => docs[p]);
 
-test('the six loaders, the same on the server and both sites, with Bead ring (today\'s) as the default', () => {
-  assert.deepStrictEqual(SERVER_LOADERS, ['beads', 'comet', 'draw', 'ripple', 'hands', 'shine']);
+test('the nine loaders, the same on the server and both sites, with Bead ring (today\'s) as the default', () => {
+  assert.deepStrictEqual(SERVER_LOADERS, ['beads', 'comet', 'draw', 'ripple', 'hands', 'shine', 'circle', 'gold', 'motto']);
   assert.deepStrictEqual(LOADERS.map(([k]) => k), SERVER_LOADERS);
-  assert.deepStrictEqual(LOADERS.map(([, n]) => n), ['Bead ring (today)', 'Comet orbit', 'Drawing ring', 'Heartbeat ripple', 'Three hands', 'Shine and bar']);
+  assert.deepStrictEqual(LOADERS.map(([, n]) => n), ['Bead ring (today)', 'Comet orbit', 'Drawing ring', 'Heartbeat ripple', 'Three hands', 'Shine and bar', 'Community circle', 'Gathering gold', 'Motto ring']);
   assert.strictEqual(SERVER_DEFAULT, 'beads');
   assert.strictEqual(DEFAULT_LOADER, 'beads');
   assert.strictEqual(currentLoader(), 'beads', 'nothing remembered on this phone: Bead ring');
@@ -48,7 +48,7 @@ test('only a super admin saves the loader; full and limited admins are refused a
   assert.deepStrictEqual(logs().map((l) => [l.admin, l.action, l.details]), [['Admin boss', 'Set the loading picture', 'comet']]);
 });
 
-test('only the six names are saved', async () => {
+test('only the nine names are saved', async () => {
   for (const bad of ['', 'sunrise', 'COMET', 'comet ', null, 3, ['comet'], '<b>x</b>']) {
     await assert.rejects(adminSetLoader(as('boss', { loader: bad })), /Choose one of the loaders/, String(bad));
   }
@@ -90,4 +90,28 @@ test('theme.css (the same on both sites) draws every loader, with its movements,
   assert.match(css, /\.ldlogo>i,\.ldlogo>svg\{display:none\}/, 'Bead ring: the new pieces stay hidden');
   assert.match(css, /\.ldp \.ldlogo\{width:56px;height:56px;margin:0;font-size:56px\}/, 'the picker shows the logo at 56px');
   assert.match(css, /\.look\{[^}]*min-height:44px/, 'each choice is at least 44px tall');
+});
+
+test('2.63.0: Community circle, Gathering gold and Motto ring bring their own drawing, inside the stage, and the super admin can save them', async () => {
+  for (const k of ['circle', 'gold', 'motto']) {
+    assert.deepStrictEqual(await adminSetLoader(as('boss', { loader: k })), { ok: true, loader: k });
+    const svg = loaderSvg(k, 'x');
+    assert.match(svg, /^<svg class="ldx" viewBox="0 0 148 148" aria-hidden="true"/, `${k}: one svg on the 148 stage, hidden from screen readers`);
+    // Every centre and path start stays at least 4 units inside the stage's edge (the largest piece is 6 units across).
+    const nums = [...svg.matchAll(/\b(?:cx|cy)="([\d.]+)"|M([\d.]+),([\d.]+)/g)].flatMap((m) => m.slice(1).filter(Boolean).map(Number));
+    for (const n of nums) assert.ok(n >= 4 && n <= 144, `${k}: ${n} inside the stage`);
+  }
+  assert.strictEqual((loaderSvg('circle').match(/class="pp /g) || []).length, 8, 'eight people');
+  assert.strictEqual((loaderSvg('gold').match(/class="spk /g) || []).length, 16, 'sixteen specks');
+  assert.match(loaderSvg('motto', 'p'), /<path id="ldmpp"[^>]*\/><text><textPath href="#ldmpp"[^>]*>IZANDLA ZIYAGEZANA · BUSIZWE PHUTHUMA ·<\/textPath>/, 'the motto as real words on a path, with its own id');
+  assert.notStrictEqual(loaderSvg('motto', ''), loaderSvg('motto', 'p'), 'the loader and the preview never share an id');
+  for (const k of ['beads', 'comet', 'draw', 'ripple', 'hands', 'shine', 'nope']) assert.strictEqual(loaderSvg(k), '', `${k}: no extra drawing`);
+  const ui = web('member/ui.js');
+  assert.match(ui, /box\.insertAdjacentHTML\('afterbegin', loaderSvg\(l\)\)/, 'only the chosen one is put in the page, before the logo');
+  assert.match(ui, /<span class="ldlogo">\$\{loaderSvg\(k, 'p'\)\}\$\{LOADER_INNER\}<\/span>/, 'each preview gets its own');
+  const css = web('member/theme.css');
+  assert.match(css, /\.ldlogo>svg\.ldx\{position:absolute;left:-\.3043em;top:-\.3043em;width:1\.6087em;height:1\.6087em;overflow:hidden\}/, 'the stage is 148/92 of the logo, centred on it, and clips');
+  assert.match(css, /\.ldp\.ld-motto \.ldlogo\{width:72px;height:72px;font-size:72px\}/, 'the motto preview is big enough to read');
+  assert.match(css, /\.ld-circle \.ldx \*,\.ld-gold \.ldx \*,\.ld-motto \.ldx \*\{animation:none\}/, 'a still frame for less motion');
+  for (const k of ['circle', 'gold', 'motto']) assert.doesNotMatch(css.match(new RegExp(`\\.ld-${k} [^{]*\\{[^}]*\\}`, 'g')).join(''), /#[0-9a-f]{3,6}\b/i, `${k}: colours from the look only`);
 });

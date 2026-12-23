@@ -866,6 +866,10 @@ export default {
   "Shweshwe navy": "Shweshwe e tala",
   "Shweshwe gold": "Shweshwe ya gauta",
   "Night sky": "Legodimo la bosigo",
+  // 2.63.0: the three new looks (My details > Colours). DRAFT for first-language review.
+  "Shweshwe indigo": "Shweshwe ya indigo",
+  "Night ember": "Magala a bosigo",
+  "Big and clear": "E kgolo e e phepafetseng",
   // The next of kin takes over when the main member died. DRAFT for first-language review.
   "The main member on this membership has changed. Please open the page again.": "Leloko le legolo la boleloko jono le fetogile. Tsweetswee bula tsebe gape.",
   "Sawubona": "Dumela",

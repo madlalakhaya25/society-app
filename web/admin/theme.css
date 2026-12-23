@@ -1,7 +1,8 @@
 /* Shared look for both sites (identical copy in web/member and web/admin; CI checks they match).
    Every colour comes from the Busizwe Phuthuma logo: navy #002F57, blue #2B70A4, orange #CC842C, gold #EBB963, silver-blue #A7D0ED, white.
-   Three looks, chosen with data-look on <html>: shweshwe (default), shweshwe-gold, night. See ui.js (a phone or society that had
-   chosen Sunrise, the fourth look until 2.14.0, gets Shweshwe navy).
+   Six looks, chosen with data-look on <html>: shweshwe (default), shweshwe-gold, night, and since 2.63.0 indigo (Shweshwe indigo),
+   ember (Night ember) and clear (Big and clear). See ui.js (a phone or society that had chosen Sunrise, a look until 2.14.0, gets
+   Shweshwe navy).
    All colour codes live in the :root blocks below; style.css uses only these names (a unit test checks this, and another checks that
    words, borders and icons are readable on their backgrounds in every look: tests/unit/contrast.test.mjs). */
 :root{
@@ -89,6 +90,63 @@
   --hero:radial-gradient(1px 1px at 12% 28%,#fff,transparent),radial-gradient(1.5px 1.5px at 30% 62%,#A7D0ED,transparent),radial-gradient(1px 1px at 46% 22%,#fff,transparent),radial-gradient(1.5px 1.5px at 60% 74%,#fff,transparent),radial-gradient(1px 1px at 88% 46%,#A7D0ED,transparent),linear-gradient(180deg,#00213F,#002F57 60%,#1F5F94);
   --hero-ink:#fff;--head-bg:#002F57;--head-ink:#fff;--head-sub:#A7D0ED;
 }
+:root[data-look="indigo"]{
+  /* Shweshwe indigo (2.63.0): indigo cloth, the white shweshwe print in the header and a gold zig-zag hem under it. Light, like
+     Shweshwe navy: dark words on white cards. --head-base is the plain colour under the header's print (the words' background). */
+  --navy:#1E2A6E;--navy2:#141C4D;--blue:#2F44B0;
+  --text:#1A1F3D;--muted:#4B5170;--link:#2F44B0;
+  --page:#F1F3F9;--card-line:#D3D8EA;--line:#E1E4EF;--soft:#EBEEF7;--soft-ink:#2A3160;
+  --overlay:rgba(241,243,249,.86);--tic-bg:#E6E9F5;
+  --fill:#1E2A6E;--fill-press:#141C4D;--fill-sub:#C9D0F0;--main-tic-ink:#1E2A6E;--fill-badge-ink:#1E2A6E;
+  --deep:#1E2A6E;--deep2:#141C4D;
+  --focus:#2F44B0;--focus-soft:#D5DBF5;
+  --bead-h:12px;--bead:linear-gradient(135deg,#1E2A6E 25%,transparent 25%) -6px 0/12px 12px,linear-gradient(225deg,#1E2A6E 25%,transparent 25%) -6px 0/12px 12px,linear-gradient(315deg,#1E2A6E 25%,transparent 25%) 0 0/12px 12px,linear-gradient(45deg,#1E2A6E 25%,transparent 25%) 0 0/12px 12px,#EBB963;
+  --hero:radial-gradient(circle,rgba(255,255,255,.2) 1px,transparent 1.5px) 0 0/10px 10px,linear-gradient(160deg,#2F44B0,#1E2A6E);
+  --head-base:#1E2A6E;
+  --head-bg:radial-gradient(circle,#1E2A6E 0 2.4px,rgba(255,255,255,.2) 2.6px 3.6px,transparent 3.8px) 0 0/18px 18px,radial-gradient(circle,rgba(255,255,255,.24) 0 1px,transparent 1.4px) 9px 9px/18px 18px,#1E2A6E;
+  --head-ink:#fff;--head-sub:#C9D0F0;
+}
+:root[data-look="ember"]{
+  /* Night ember (2.63.0): a second dark look beside Night sky. Near-black instead of blue, cards lifted by a lighter surface (no
+     shadows), warm gold buttons with dark words and warm headings, a soft header with a few gold stars. */
+  color-scheme:dark;
+  --navy:#F5DEB0;--navy2:#E9CB8E;--blue:#9CCBF0;--silver:#AEB8C4;--gold:#EBB963;--gold2:#F3CE8A;--goldtext:#F3CE8A;--goldtint:#2A2416;
+  --text:#EDF1F5;--muted:#AEB8C4;--link:#9CCBF0;--on-dark:#fff;
+  --page:#0C1117;--card:#161D26;--card-line:#2E3A48;--line:#26303C;--border:#8A96A6;--soft:#1E2631;--soft-ink:#D2DAE4;
+  --overlay:rgba(12,17,23,.86);--ld-shine:rgba(255,255,255,.35);--scrim:rgba(0,0,0,.6);--shadow:none;--shadow-big:0 6px 24px rgba(0,0,0,.55);
+  --info:#9CCBF0;--info-bg:#132233;--info-line:#2E4D6E;
+  --ok:#7BDCA4;--ok-bg:#13291D;--ok-line:#2A6A45;
+  --warn:#F3C46B;--warn-bg:#241F14;--warn-line:#6B5530;
+  --bad:#FF8A80;--bad-bg:#3A1512;--bad-ink:#FFB4AB;--bad-line:#7A2E27;
+  --note-bg:#241F14;--note-ink:#F3CE8A;
+  --owe-line:#6B5530;
+  --accent:#EBB963;--tic-bg:#2A2416;--stat:#F5DEB0;
+  --fill:#EBB963;--fill-ink:#1A1205;--fill-press:#D9A54E;--fill-sub:#3A3020;--main-tic:#1A1205;--main-tic-ink:#EBB963;--fill-badge:#1A1205;--fill-badge-ink:#EBB963;
+  --deep-line:#2E3A48;
+  --focus:#F3CE8A;--focus-soft:#3A3020;--sheet:#1C2430;
+  --chev:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23EDF1F5' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  --tickmark:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231A1205' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E");
+  --bead-h:8px;--bead:radial-gradient(circle,#EBB963 1px,transparent 1.6px) 0 0/16px 8px,radial-gradient(circle,#AEB8C4 1px,transparent 1.6px) 8px 0/16px 8px,#10161E;
+  --hero:radial-gradient(1px 1px at 12% 28%,#F3CE8A,transparent),radial-gradient(1.5px 1.5px at 34% 64%,#AEB8C4,transparent),radial-gradient(1px 1px at 58% 20%,#fff,transparent),radial-gradient(1.5px 1.5px at 84% 50%,#F3CE8A,transparent),linear-gradient(180deg,#10161E,#161D26 55%,#3A2E16);
+  --hero-ink:#fff;
+  --head-base:#10161E;
+  --head-bg:radial-gradient(1px 1px at 14% 30%,#F3CE8A,transparent),radial-gradient(1px 1px at 52% 70%,#AEB8C4,transparent),radial-gradient(1px 1px at 78% 24%,#F3CE8A,transparent),#10161E;
+  --head-ink:#F5F7FA;--head-sub:#AEB8C4;
+}
+:root[data-look="clear"]{
+  /* Big and clear (2.63.0), for older members and bright sunlight: black words on white, thick dark lines, bigger writing and taller
+     buttons (58px), underlined links, no patterns. Only sizes grow; the spacing steps stay. It is a look, not the "Bigger writing"
+     setting: a phone can have both. */
+  --text:#0A0A0A;--muted:#2E2E2E;--link:#0040A0;
+  --page:#fff;--card-line:#3D3D3D;--line:#9A9A9A;--border:#3D3D3D;--soft:#F2F2F2;--soft-ink:#1A1A1A;
+  --goldtext:#7A4A00;--goldtint:#FFF3D6;--overlay:rgba(255,255,255,.9);--shadow:none;
+  --focus:#0040A0;
+  --fs-num:36px;--fs-h1:28px;--fs-h2:22px;--fs-big:20px;--fs-body:18px;--fs-small:16px;
+  --h-btn:58px;--h-btn-s:48px;--h-field:58px;
+  --bead-h:6px;--bead:#EBB963;
+  --hero:#002F57;
+  --head-bg:#002F57;--head-ink:#fff;--head-sub:#fff;
+}
 /* Shared pieces used by both sites. Site layout is in each site's style.css. */
 /* The header: the bead strip under it */
 header{background:var(--head-bg);position:relative}
@@ -97,6 +155,17 @@ header .t{color:var(--head-ink)}header .s,header .who{color:var(--head-sub)}
 header .hsign{background:transparent;color:var(--head-ink);border-color:var(--head-ink)}
 header img{box-shadow:0 0 0 2px var(--gold2),0 0 0 4px var(--deep)}
 :root[data-look="night"] header img{box-shadow:0 0 0 2px var(--silver)}
+:root[data-look="ember"] header img{box-shadow:0 0 0 2px var(--gold2)}
+/* Big and clear: bigger words everywhere, thicker card lines, underlined links (2.63.0) */
+:root[data-look="clear"] body{font-size:20px}
+:root[data-look="clear"] h1{font-size:var(--fs-h1)}
+:root[data-look="clear"] h2{font-size:var(--fs-h2)}
+:root[data-look="clear"] .card,:root[data-look="clear"] .tile,:root[data-look="clear"] .fact{border-width:2px}
+:root[data-look="clear"] main a:not(.btn):not(.tile){text-decoration:underline}
+/* On a small phone (320px): a status row puts its words under the label, and the payment steps keep whole words */
+:root[data-look="clear"] .ar{flex-wrap:wrap}
+:root[data-look="clear"] .ar b{flex:1 0 100%;text-align:left;margin:0;padding-left:40px}
+@media (max-width:359px){:root[data-look="clear"] .steps li{font-size:14px}}
 /* Hero, chips and fact boxes */
 .hero{position:relative;overflow:hidden;background:var(--hero);color:var(--hero-ink);border-radius:var(--r-l);padding:24px 16px}
 .hero h2{color:inherit;margin:0 0 8px}.hero p{margin:0}
@@ -165,13 +234,45 @@ header img{box-shadow:0 0 0 2px var(--gold2),0 0 0 4px var(--deep)}
 @keyframes ldrip{0%{transform:scale(.8);opacity:.7}100%{transform:scale(1.5);opacity:0}}
 @keyframes ldsweep{0%{transform:translateX(-120%) skewX(-20deg)}60%,100%{transform:translateX(220%) skewX(-20deg)}}
 @keyframes ldbar{0%{left:-40%}100%{left:100%}}
+/* Community circle, Gathering gold and Motto ring (2.63.0). Each is an svg (class ldx) that ui.js loaderSvg puts in .ldlogo before the
+   logo: a stage 1.61em square (148 units for the 92-unit logo, which sits at 28 to 120), drawn only inside it, so like the six above it
+   stays well inside the white card. Colours from the look. The bottom margin leaves about 30px between the outermost piece and
+   "Loading…". */
+.ld-circle .ldlogo::before,.ld-gold .ldlogo::before,.ld-motto .ldlogo::before{content:none}
+.ld-circle .ldlogo img,.ld-gold .ldlogo img,.ld-motto .ldlogo img{animation:none}
+.ldlogo>svg.ldx{position:absolute;left:-.3043em;top:-.3043em;width:1.6087em;height:1.6087em;overflow:hidden}
+/* Community circle: eight members arrive one by one round the logo, then the gold ring joins their hands (4.2s) */
+.ld-circle .ldlogo{margin:.3em auto calc(.3em + 24px)}
+.ld-circle .ldlogo>svg.ldx{display:block}
+.ld-circle .ldx .ca{fill:none;stroke:var(--gold);stroke-width:2.6;animation:ldjoin 4.2s ease-in-out infinite}
+.ld-circle .ldx .pp{transform-box:fill-box;transform-origin:50% 100%;animation:ldarrive 4.2s ease-out infinite}
+.ld-circle .ldx .g{fill:var(--gold)}.ld-circle .ldx .n{fill:var(--navy)}
+/* Gathering gold: sixteen gold specks drift in from every side and settle into a ring (3.4s) */
+.ld-gold .ldlogo{margin:.3em auto calc(.3em + 24px)}
+.ld-gold .ldlogo>svg.ldx{display:block}
+.ld-gold .ldx .gr{fill:none;stroke:var(--gold2);stroke-width:1.5;transform-box:view-box;transform-origin:50% 50%;animation:ldgring 3.4s ease-in-out infinite}
+.ld-gold .ldx .spk{transform-box:view-box;transform-origin:50% 50%;transform:rotate(var(--a)) translateX(56px);animation:ldgath 3.4s cubic-bezier(.3,.6,.3,1) infinite}
+.ld-gold .ldx .g{fill:var(--gold)}.ld-gold .ldx .g2{fill:var(--gold2)}
+/* Motto ring: "Izandla Ziyagezana · Busizwe Phuthuma" turns slowly between two thin gold rings (26s a turn). The words are hidden from
+   screen readers, which read "Loading…". */
+.ld-motto .ldlogo{margin:.3em auto calc(.3em + 24px)}
+.ld-motto .ldlogo>svg.ldx{display:block}
+.ld-motto .ldx .mc{fill:none;stroke:var(--gold);stroke-width:1.4}
+.ld-motto .ldx .mg{transform-box:view-box;transform-origin:50% 50%;animation:spn 26s linear infinite}
+.ld-motto .ldx text{fill:var(--navy);font:800 9.4px system-ui,Roboto,Arial,sans-serif;letter-spacing:.4px}
+@keyframes ldjoin{0%,38%{stroke-dasharray:0 var(--seg)}62%,88%{stroke-dasharray:var(--dash) 18px}100%{stroke-dasharray:0 var(--seg)}}
+@keyframes ldarrive{0%{opacity:0;transform:translateY(4px) scale(.4)}10%,90%{opacity:1;transform:none}100%{opacity:0;transform:none}}
+@keyframes ldgring{0%,45%{opacity:0;transform:scale(.92)}62%,86%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(1)}}
+@keyframes ldgath{0%{opacity:0;transform:rotate(calc(var(--a) - 50deg)) translateX(66px)}14%{opacity:1}55%,86%{opacity:1;transform:rotate(var(--a)) translateX(56px)}100%{opacity:0;transform:rotate(var(--a)) translateX(56px)}}
 /* Loader picker (admin, super admins): each choice shows the logo at 56px with its own movement. Comes after the styles above, so
    the preview's size and margin win over theirs. */
 .ldpick .ldchoice{align-items:center;text-align:center;min-height:44px}
-.ldp{position:relative;display:flex;align-items:center;justify-content:center;width:100%;height:112px;overflow:hidden;border-radius:8px;background:var(--soft)}
+.ldp{position:relative;display:flex;align-items:center;justify-content:center;width:100%;height:124px;overflow:hidden;border-radius:8px;background:var(--soft)}
 .ldp .ldlogo{width:56px;height:56px;margin:0;font-size:56px}
 .ldp .ldlogo img{width:100%;height:100%}
 .ldp.ld-shine .ldlogo{margin:0 0 .26em}
+/* Motto ring: at 56px the words are only a pattern, so its preview is 72px (the stage is then 116px, inside the 124px box) */
+.ldp.ld-motto .ldlogo{width:72px;height:72px;font-size:72px}
 /* Drawn tick (see ui.js) */
 .tick{width:56px;height:56px}
 .tick circle{fill:var(--ok);transform-origin:center;animation:tkpop2 .35s ease-out both}
@@ -190,6 +291,9 @@ header img{box-shadow:0 0 0 2px var(--gold2),0 0 0 4px var(--deep)}
 .look[aria-pressed="true"] .lkon{display:block}
 .look.lk-shweshwe i{background:radial-gradient(circle,#EBB963 1.3px,transparent 1.7px) 0 0/6px 6px,#002F57}
 .look.lk-shweshwe-gold i{background:radial-gradient(circle,#002F57 1.3px,transparent 1.7px) 0 0/6px 6px,#EBB963}
+.look.lk-indigo i{background:radial-gradient(circle,#1E2A6E 0 1.6px,rgba(255,255,255,.35) 1.8px 2.6px,transparent 2.8px) 0 0/10px 10px,#1E2A6E;box-shadow:inset 0 -6px 0 #EBB963}
+.look.lk-ember i{background:radial-gradient(1px 1px at 25% 30%,#F3CE8A,transparent),radial-gradient(1px 1px at 55% 70%,#AEB8C4,transparent),radial-gradient(circle at 80% 40%,#EBB963 0 4px,transparent 5px),#10161E}
+.look.lk-clear i{background:linear-gradient(#0A0A0A,#0A0A0A) 8px 9px/40% 4px no-repeat,linear-gradient(#0A0A0A,#0A0A0A) 8px 17px/25% 4px no-repeat,#fff;border:2px solid #0A0A0A}
 .look.lk-night i{background:radial-gradient(1px 1px at 25% 30%,#fff,transparent),radial-gradient(1px 1px at 55% 70%,#A7D0ED,transparent),radial-gradient(circle at 80% 40%,#EBB963 0 4px,transparent 5px),#002F57}
 @media (prefers-reduced-motion:reduce){.ldlogo::before{animation-duration:6s}.tick circle,.tick path{animation:none;stroke-dashoffset:0}}
 /* Asked for less motion: the five newer loaders stand still (still showing their rings, dots and bar); Bead ring keeps its slow turn. */
@@ -199,6 +303,8 @@ header img{box-shadow:0 0 0 2px var(--gold2),0 0 0 4px var(--deep)}
   .ld-ripple .ldlogo>i:nth-of-type(2){opacity:.35;transform:scale(1.35)}
   .ld-hands .ldlogo>i:nth-of-type(2){transform:rotate(-30deg)}
   .ld-hands .ldlogo>i:nth-of-type(3){transform:rotate(-60deg)}
+  /* 2.63.0: the still frame of each: all eight people joined, the sixteen specks resting as a ring, the words not turning */
+  .ld-circle .ldx *,.ld-gold .ldx *,.ld-motto .ldx *{animation:none}
 }
 /* The round close button (x) in the corner of a message box, on both sites: a 44px tap target, the icon in the box's own colour. */
 .xbtn{position:absolute;top:2px;right:2px;width:var(--h-btn-s);height:var(--h-btn-s);padding:0;border:0;border-radius:var(--r-btn);background:transparent;color:inherit;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;font:inherit}

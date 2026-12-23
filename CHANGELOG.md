@@ -2,6 +2,26 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.63.0] - 2026-12-23
+
+**Three more looks and three more loading pictures.** They are added beside the ones there are; nothing that is there today changes, and nothing changes for anybody until they choose one.
+
+### Added
+- **Three new looks** in the colour pickers (members: My details > Colours and writing size; admins: More > Colours and writing), so there are six:
+  - **Shweshwe indigo**: indigo with the white shweshwe print in the header and a gold zig-zag strip under it. Light, like Shweshwe navy.
+  - **Night ember**: a second dark look beside Night sky. Near-black instead of blue, gold buttons with dark words, warm headings, no shadows.
+  - **Big and clear**: for older members and bright sunlight. Black words on white, bigger writing, thicker lines round cards, taller buttons (58 px), underlined links, no patterns. It is a look, not the "Bigger writing" setting: a phone can have both.
+  Each member can still choose their own look on their phone. A full admin can make any of the six the society's colours; Shweshwe navy stays the default, and a phone in dark mode still gets Night sky unless it chose a look. Every look's words pass the readability check.
+- **Three new loading pictures** (More > Colours and writing > Loading picture, super admins only), so there are nine:
+  - **Community circle**: eight small people arrive one by one round the logo, then a gold line joins their hands.
+  - **Gathering gold**: gold specks drift in from every side and settle into a ring round the logo.
+  - **Motto ring**: "Izandla Ziyagezana · Busizwe Phuthuma" turns slowly round the logo between two thin gold lines. Screen readers still read "Loading…". Its preview in the picker is a little bigger, so the words can be read.
+  All three stay well inside the white card on a 320 px phone (at least 33 px from its sides), use the look's colours (so they also suit the dark looks) and stand still on a phone set to less motion.
+
+### Fixed
+- In Big and clear on a small phone, the "Family list · Not registered yet" line puts its words under the label instead of squeezing them, and the payment steps keep "Confirmed" in one piece.
+- The names of the three new looks in isiZulu, isiXhosa, Sesotho and Setswana are drafts for a first-language speaker to read.
+
 ## [2.62.0] - 2026-12-23
 
 **Help to finish: one payment can help several families, and paying for it is clearer.** No rule changes: each family's ask and limits (at most R30 a time, R50 asked in 30 days) stay as they are, and a payment still has to cover everything owed plus all the help.
