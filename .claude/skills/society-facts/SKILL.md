@@ -83,6 +83,13 @@ Check the source when it matters: the app's code (`supabase/functions/api/lib/`)
   A person already listed twice is merged by two different full admins (To do, Possible doubles, "Listed twice on one family list"):
   the next of kin entry stays (cellphone, sign-in) with the earlier of the two dates added, so support never starts later; the
   dependant entry is removed and logged. Nothing is merged automatically. In member text say "supported", not "covered".
+- **The main member dies** (2.57.0, the owner, 23 Dec 2026): the next of kin takes over the membership: same BP number, same dates, no
+  new R65. A full admin asks after the death is approved and its contribution has opened; a different full admin approves. The next of
+  kin's own date on the list counts for the 30 days. Someone with their own BP number cannot take over.
+- **Leaving and coming back** (2.57.0, the owner, 23 Dec 2026): a death while the member had left is never supported, also after they come
+  back. A member comes back on the old BP number and pays what they missed; the whole family then waits 30 days again.
+- **Who approves a death** (2.57.0, the owner, 23 Dec 2026): never the admin who reported it, never for their own family. A certificate with
+  a passport or permit number, or no ID number, always needs two different full admins.
 - **Family lists are closed to members** (since 23 Nov 2026), with one exception since 2.55.5 (**the owner's decision of 23 Dec 2026**: "new
   members should be able to add their list.. once a list is entered they cannot enter new people again"): a member who never had
   anybody on their list enters their own first list on the member page, **once**. After that only an admin adds or changes people (a
