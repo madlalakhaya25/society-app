@@ -41,7 +41,7 @@ Last updated: **23 Dec 2026**, main at **2.55.7**.
 - **A clearer member video for Help to finish** (`m-boost` in Help and the share copy `s-boost`), branch
   `claude/new-session-e46pc7`, planned as the next patch. The old video's sample member owed nothing, so it never
   showed paying what you owe plus the help, the BP reference and sending the slip in the app.
-- **Early help: mark the R40s paid before Help to finish existed** (2.55.8, branch `claude/boost-early-...`, PR #PRNO,
+- **Early help: mark the R40s paid before Help to finish existed** (2.55.8, branch `claude/boost-early-...`, PR #274,
   waiting for CI and the owner). Some members paid an extra R40 on 21–22 Dec meaning it as help for L-0003 and L-0004.
   Built (`earlyrules.js`, `early.js`, `boost.js applyEarly`): a super admin marks part of a payment (R40 by default, at
   most R50 and the payment) in More > Society settings > Early help: Check, then Send for approval; a different full
