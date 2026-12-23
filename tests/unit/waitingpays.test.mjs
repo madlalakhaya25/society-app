@@ -9,6 +9,8 @@ import * as rules from '../../supabase/functions/api/lib/rules.js';
 import { lateItems } from '../../supabase/functions/api/lib/pledge.js';
 import * as page from '../../web/member/money.js';
 import { holdState, backFrom } from '../../web/member/holdtext.js';
+import { fmtDay, fmtWhen } from '../../web/member/fmt.js';
+import { daysLeft } from '../../web/member/streak.js';
 
 const SA = (s) => new Date(s.replace(' ', 'T') + ':00+02:00');
 const SOC = { regFee: 65, levy: 75 };
@@ -104,4 +106,27 @@ test('on hold: "back from" only when the waiting payments leave nothing late, fr
   assert.deepStrictEqual(holdState(m, [p2, p1], ms, now, late), { kind: 'sent', from: backFrom(ms(p2.receivedAt)) });
   assert.deepStrictEqual(holdState(m, [extra, p2, p1], ms, now, late), { kind: 'sent', from: backFrom(ms(p2.receivedAt)) }, 'money ahead sent later changes nothing');
   assert.deepStrictEqual(holdState(m, [{ ...p1, plan: { paid: [], took: { 'L-0001': 40 }, credit: 0 } }], ms, now), { kind: 'unpaid' }, 'part of it');
+});
+
+/* ---------- the member's own words (app.js), run with made-up data ---------- */
+const APP = readFileSync(new URL('../../web/member/app.js', import.meta.url), 'utf8');
+const said = (key, v = {}) => key.replace(/\{(\w+)\}/g, (_, k) => v[k]);
+/** One function of app.js, with the names it uses given here. */
+const run = (name, given) => new Function(...Object.keys(given), `${APP.match(new RegExp(`\\nfunction ${name}\\([\\s\\S]*?\\n\\}`))[0]}; return ${name};`)(...Object.values(given));
+
+test('Your payments: what has been paid since is not "still to pay" for ever, and credit "was kept"', () => {
+  const p = { status: 'confirmed', applied: { short: { 'L-0001': 70, 'L-0002': 75, REG: 20 }, credit: 75 } };
+  const txt = (ME) => run('appliedTxt', { ME, t: said, num: String })(p);
+  assert.strictEqual(txt({ calls: {}, regFee: {} }), ' · R70 still to pay · R75 still to pay · R20 still to pay · R75 was kept as credit');
+  assert.strictEqual(txt({ calls: { 'L-0001': 'credit' }, regFee: { status: 'paid' } }), ' · R75 still to pay · R75 was kept as credit');
+});
+
+test('when a contribution is due is said with its time, today too', () => {
+  const words = (due, now) => run('dueWords', { t: said, msOf: (v) => v.getTime(), Date: class extends Date { static now() { return now; } }, shortDay: (v) => fmtDay(v, 'en-ZA', new Date(now)),
+    fmtWhen: (v, l) => fmtWhen(v, l, new Date(now)), locale: () => 'en-ZA', daysLeft: (d) => daysLeft(d, now) })(due);
+  const due = new Date(2026, 11, 21, 9, 8), at = (d, h) => new Date(2026, 11, d, h).getTime();
+  assert.strictEqual(words(due, at(21, 7)), 'due today at 09:08');
+  assert.strictEqual(words(due.getTime(), at(20, 7)), 'due Mon, 21 Dec, 09:08 (1 day left)');
+  assert.strictEqual(words(due, at(19, 7)), 'due Mon, 21 Dec, 09:08 (2 days left)');
+  assert.strictEqual(words(due, at(22, 7)), 'was due Mon, 21 Dec');
 });
