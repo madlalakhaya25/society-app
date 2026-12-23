@@ -5,11 +5,11 @@ import test from 'node:test';
 import assert from 'node:assert';
 import { memDb } from './memdb.mjs';
 import { env } from '../../supabase/functions/api/lib/core.js';
-import { keptOwed } from '../../supabase/functions/api/lib/rules.js';
+import { owedCalls } from '../../supabase/functions/api/lib/rules.js';
 import { adminRoster } from '../../supabase/functions/api/lib/adminroster.js';
 import { adminTodoMore } from '../../supabase/functions/api/lib/adminweek.js';
 import { entry } from '../../supabase/functions/api/lib/roster.js';
-import { remindMsg } from '../../web/admin/remindmsg.js';
+import { remindMsg, feeMsg } from '../../web/admin/remindmsg.js';
 
 const S = 'societies/demo', DAY = 864e5, NOW = Date.now(), ago = (d) => new Date(NOW - d * DAY);
 const soc = { name: 'Made Up Society', memberUrl: 'https://member.test.local/' };
@@ -46,17 +46,26 @@ function world() {
     [`${S}/calls/L-0004`]: { id: 'L-0004', person: 'Second Kept', amount: 75, open: false, openedAt: ago(40), due: ago(35), keptOwing: ['BP-0001', 'BP-0003'] },
     [`${S}/stats/roster`]: { list: members.map(entry) }, ...Object.fromEntries(members.map((m) => [`${S}/members/${m.bp}`, m])) };
   env.db = memDb(docs); env.secret = () => 'made-up-pepper';
+  return docs;
 }
 
-test('what a member is kept owing: oldest first, less a part already paid, not what was paid since', () => {
-  assert.deepStrictEqual(keptOwed(mem('BP-0001', owing)), KEPT);
-  assert.deepStrictEqual([keptOwed(mem('BP-0002')), keptOwed(undefined)], [[], []]);
+test('what a member owes: kept owing first, oldest first, less a part already paid, not what was paid since', () => {
+  const open = [{ ...L7, open: true, openedAt: ago(3) }], soc75 = { levy: 75 };
+  assert.deepStrictEqual(owedCalls(soc75, mem('BP-0001', owing), []), KEPT);
+  assert.deepStrictEqual(owedCalls(soc75, mem('BP-0001', owing), open), [...KEPT, L7]);
+  assert.deepStrictEqual(owedCalls(soc75, mem('BP-0002'), []), []);
+});
+
+test('2.55.6: a part already paid (or paid ahead) comes off, in the message too', () => {
+  const m = remindMsg(soc, L7, e, [{ ...L7, amount: 35 }]);
+  assert.match(m, /: R35 of the R75 bereavement contribution for the late Gogo Testing \(L-0007\) is still to pay\.\n/);
+  assert.ok(!/is due/.test(m));
 });
 
 test('Money > Still to pay: each member who owes an open contribution comes with what they were kept owing', async () => {
   world();
   const { calls } = await adminRoster(as({ op: 'calls', ids: ['L-0007', 'L-0004'], owing: true }));
-  assert.deepStrictEqual(calls['L-0007'].owe.map((x) => [x.bp, x.hold, x.owes, x.kept]), [['BP-0001', true, ['L-0007'], KEPT], ['BP-0002', false, ['L-0007'], undefined], ['BP-0003', false, ['L-0007'], KEPT]]);
+  assert.deepStrictEqual(calls['L-0007'].owe.map((x) => [x.bp, x.hold, x.owesCalls, x.sent]), [['BP-0001', true, [...KEPT, L7], undefined], ['BP-0002', false, [L7], undefined], ['BP-0003', false, [...KEPT, L7], undefined]]);
   const counts = await adminRoster(as({ op: 'calls', ids: ['L-0007'] }));
   assert.strictEqual(counts.calls['L-0007'].owe, undefined, 'only the counts without owing');
 });
@@ -65,4 +74,40 @@ test('To do > Remind today: the same for a member who is not on hold (extra time
   world();
   const { remind } = await adminTodoMore(as({}));
   assert.deepStrictEqual(remind.map((r) => [r.bp, r.owes, r.owesCalls]), [['BP-0002', ['L-0007'], [L7]], ['BP-0003', ['L-0003', 'L-0004', 'L-0007'], [...KEPT, L7]]]);
+});
+
+/* ---------- 2.55.6: payments waiting for a check ---------- */
+const wait = (no, bp, amount, plan, items = plan.paid) => ({ [`${S}/payments/${no}`]: { no, bp, amount, items, plan, status: 'to-check', receivedAt: ago(1) } });
+const FULL = { paid: ['L-0007'], took: { 'L-0007': 75 }, credit: 0 }, PART = { paid: [], took: { 'L-0007': 40 }, credit: 0 };
+const LEFT = [{ ...L7, amount: 35 }];
+
+test('Remind today: not a member whose waiting payment pays it; only the rest when it pays a part', async () => {
+  const docs = world();
+  Object.assign(docs, wait('P-0001', 'BP-0002', 75, FULL));
+  assert.deepStrictEqual((await adminTodoMore(as({}))).remind.map((r) => r.bp), ['BP-0003']);
+  Object.assign(docs, wait('P-0001', 'BP-0002', 40, PART, ['L-0007']));
+  assert.deepStrictEqual((await adminTodoMore(as({}))).remind.map((r) => [r.bp, r.owesCalls])[0], ['BP-0002', LEFT]);
+  delete docs[`${S}/payments/P-0001`];
+  docs[`${S}/members/BP-0002`].part = { 'L-0007': 40 };
+  assert.deepStrictEqual((await adminTodoMore(as({}))).remind.map((r) => [r.bp, r.owesCalls, r.call.amount])[0], ['BP-0002', LEFT, 75], 'R40 counted already');
+});
+
+test('Still to pay: a waiting payment that pays it is marked as sent; a part of it comes off', async () => {
+  const docs = world(), rows = async () => (await adminRoster(as({ op: 'calls', ids: ['L-0007'], owing: true }))).calls['L-0007'].owe.map((x) => [x.bp, !!x.sent, x.owesCalls]);
+  Object.assign(docs, wait('P-0001', 'BP-0002', 75, FULL), wait('P-0002', 'BP-0003', 125, { paid: ['L-0003', 'L-0004'], took: { 'L-0003': 50, 'L-0004': 75 }, credit: 0 }));
+  assert.deepStrictEqual(await rows(), [['BP-0001', false, [...KEPT, L7]], ['BP-0002', true, []], ['BP-0003', false, [L7]]]);
+  Object.assign(docs, wait('P-0001', 'BP-0002', 40, PART, ['L-0007']));
+  assert.deepStrictEqual((await rows())[1], ['BP-0002', false, LEFT]);
+});
+
+test('the joining fee reminder: what is still to pay, and not a member who sent all of it', async () => {
+  const docs = world();
+  docs[S].regFee = 65;
+  for (const [bp, more] of [['BP-0011', {}], ['BP-0012', { part: { REG: 40 } }], ['BP-0013', {}]]) docs[`${S}/members/${bp}`] = mem(bp, { regFee: { status: 'unpaid', due: ago(2) }, ...more });
+  docs[`${S}/stats/roster`].list = Object.keys(docs).filter((k) => k.startsWith(`${S}/members/`)).map((k) => entry(docs[k]));
+  Object.assign(docs, wait('P-0001', 'BP-0013', 65, { paid: ['REG'], took: { REG: 65 }, credit: 0 }));
+  for (const filter of ['fee', 'paused']) assert.deepStrictEqual((await adminRoster(as({ op: 'find', filter, all: true }))).list.map((x) => [x.bp, x.left, x.sent]), [['BP-0011', 65, undefined], ['BP-0012', 25, undefined], ['BP-0013', 0, true]], filter);
+  assert.strictEqual((await adminRoster(as({ op: 'find', filter: 'hold' }))).list[0].left, undefined, 'only on the lists about the fee');
+  assert.match(feeMsg(soc, 65, { ...e, left: 65 }), /: the once-off R65 registration fee for BP-0001 is not paid yet\./);
+  assert.match(feeMsg(soc, 65, { ...e, left: 25 }), /: R25 of the once-off R65 registration fee for BP-0001 is still to pay\./);
 });

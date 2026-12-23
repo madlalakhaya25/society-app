@@ -23,7 +23,7 @@ import { db, collection, query, where, getDocs } from './backend.js';
 const more = () => (S.extra && S.extra.more) || { remind: [], extra: [], payerLinks: [], payerTidy: {} };
 /** The member as callRemindMsg wants them: { n, bp, hold }. */
 const who = (r) => ({ n: r.n, bp: r.bp, hold: false });
-const msgFor = (r) => callRemindMsg(r.call, who(r), r.owesCalls.length > 1 ? r.owesCalls : null);
+const msgFor = (r) => callRemindMsg(r.call, who(r), r.owesCalls);
 /** Reload the extra lists and draw the list again. */
 async function again() { try { await loadExtras(true); } catch (e) { toast(e.message, 'err'); } if ($('todolist')) renderTodo(); }
 

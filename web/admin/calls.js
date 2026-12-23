@@ -78,7 +78,7 @@ function callCard(c, x, owe, liableN) {
         ${c.payoutProof ? `<p class="msg ok">Proof the family was paid · added by ${esc(c.payoutProof.by)}, ${esc(fmtDate(c.payoutProof.at))} <button class="lnk" type="button" data-file="${esc(c.payoutProof.file)}">View</button></p>` : `<p class="msg warn">${c.paidVia ? `Waiting for ${esc(c.paidVia.name)}'s proof that the family was paid.` : 'Add the bank\'s proof that the family was paid.'}</p>`}
         ${full() && c.requestNo ? `<details class="fold"><summary>${c.payoutProof ? 'Replace the proof' : 'Add the proof the family was paid'}</summary><label for="ppf-${esc(c.id)}">Proof of payment (photo or PDF)</label><input id="ppf-${esc(c.id)}" type="file" accept="image/*,application/pdf"><button class="btn" type="button" data-pproof="${esc(c.requestNo)}" data-pcall="${esc(c.id)}">Save the proof</button></details>` : ''}<a class="btn wa" href="${esc(shareWa(afterMsg(c)))}" target="_blank" rel="noopener">Send the thank-you note to the group</a><button class="btn alt" type="button" data-thanks="${esc(c.id)}">Make a thank-you picture</button>` : partsLine(c)}
       <details><summary>More about ${esc(c.id)}</summary>${kv([['Amount', R(c.amount)], ['Opened', fmtWhen(c.openedAt)], ['Due', fmtWhen(c.due)], ['Request', c.requestNo]])}</details>
-      ${c.open ? `<h3>Still to pay (${still})</h3>${owe.slice(0, 400).map((e) => `<div class="urow"><span>${esc(e.bp)} · ${esc(nameCase(`${e.n} ${e.s}`))}${e.hold ? ' · on hold' : ''}</span>${wa(e.c, '') ? `<a class="mini ${(c.reminded || {})[e.bp] ? 'done' : ''}" data-remind="${esc(c.id)}|${esc(e.bp)}" target="_blank" rel="noopener" href="${esc(wa(e.c, callRemindMsg(c, e, S.owesAll ? S.owesAll(e) : null)))}">${(c.reminded || {})[e.bp] ? `${icon('check')}Reminded` : 'Remind'}</a>` : ''}</div>`).join('')}
+      ${c.open ? `<h3>Still to pay (${still})</h3>${owe.slice(0, 400).map((e) => `<div class="urow"><span>${esc(e.bp)} · ${esc(nameCase(`${e.n} ${e.s}`))}${e.hold ? ' · on hold' : ''}${e.sent ? ' · sent, waiting for a check' : ''}</span>${!e.sent && wa(e.c, '') ? `<a class="mini ${(c.reminded || {})[e.bp] ? 'done' : ''}" data-remind="${esc(c.id)}|${esc(e.bp)}" target="_blank" rel="noopener" href="${esc(wa(e.c, callRemindMsg(c, e, e.owesCalls)))}">${(c.reminded || {})[e.bp] ? `${icon('check')}Reminded` : 'Remind'}</a>` : ''}</div>`).join('')}
 ` : ''}</details>${c.open ? `
         ${full() ? shareBtn : ''}
         <button class="btn alt" type="button" data-callcsv="${esc(c.id)}">Download for Excel</button>
@@ -149,12 +149,9 @@ export async function callsView() {
   if (full()) [adv, dep] = await Promise.all([run('adminAdvanceFigures', {}, false).catch(() => null), run('adminDeposits', {}, false).catch(() => null), S.todo ? null : loadTodo().catch(() => null)]);
   const toPay = toPayCount(S.todo);
   const oweOf = (c) => (fig[c.id] || {}).owe || [];
-  // Every contribution a member still owes, oldest first (what their money pays first): kept owing from closed ones (e.kept, from the
-  // server; 2.55.2), then the open ones.
   const msOf = (v) => (v && v.toMillis ? v.toMillis() : v ? Date.parse(v) || 0 : 0);
   const openOldest = calls.filter((x) => x.open).sort((a, b) => msOf(a.openedAt) - msOf(b.openedAt));
-  const owesAll = (e) => (e.kept || []).concat((e.owes || []).map((id) => calls.find((x) => x.id === id)).filter(Boolean));
-  S.owesAll = owesAll; S.openOldest = openOldest; S.oweOf = oweOf; S.callList = calls; S.callFig = { ...S.callFig, ...fig };
+  S.openOldest = openOldest; S.oweOf = oweOf; S.callList = calls; S.callFig = { ...S.callFig, ...fig };
   const card = (c) => callCard(c, adv && adv.calls.find((z) => z.id === c.id), oweOf(c), (fig[c.id] || {}).liable || 0);
   const open = calls.filter((c) => c.open), closed = calls.filter((c) => !c.open);
   view(`<section><h1>Money</h1>

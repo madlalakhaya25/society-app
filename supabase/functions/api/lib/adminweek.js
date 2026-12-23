@@ -20,15 +20,12 @@ const rows = (q) => q.limit(ledger.LEDGER_MAX).get().then((s) => s.docs.map((d) 
 const callRow = (c) => ({ id: c.id, person: c.person || '', amount: Number(c.amount || 0) });
 
 /**
- * The "Remind today" rows, with the contributions each member owes (for the WhatsApp message). 2.55.2: contributions kept owing from
+ * The "Remind today" rows, with everything each member still owes (for the WhatsApp message). 2.55.2: contributions kept owing from
  * closed ones come first (a member with extra time on one is not on hold, so can be here).
  */
-function remindRows(members, calls, society, now) {
-  const byId = Object.fromEntries(calls.map((c) => [c.id, c])), byBp = new Map(members.map((m) => [m.bp, m]));
-  return remindToday(members, calls, now, society).map((r) => {
-    const kept = rules.keptOwed(byBp.get(r.bp)), owesCalls = kept.concat(r.owes.filter((id) => !kept.some((k) => k.id === id)).map((id) => callRow(byId[id])));
-    return { ...r, owes: owesCalls.map((c) => c.id), call: callRow(byId[r.callId]), owesCalls };
-  });
+function remindRows(members, calls, society, now, waiting) {
+  const byId = Object.fromEntries(calls.map((c) => [c.id, c]));
+  return remindToday(members, calls, now, society, waiting).map((r) => ({ ...r, owes: r.owesCalls.map((c) => c.id), call: callRow(byId[r.callId]) }));
 }
 
 /**
@@ -40,12 +37,13 @@ export const adminTodoMore = onCall(async (req) => {
   const { sid } = req.data || {};
   const { society } = await asAdmin(req, sid, { full: true });
   const now = Date.now();
-  const [review, extra, members, calls] = await Promise.all([
+  const [review, extra, members, calls, waiting] = await Promise.all([
     reviewNow(sid),
     rows(col(sid, 'extraTime').where('status', '==', 'asked')),
     rows(col(sid, 'members').where('status', '==', 'active')), rows(col(sid, 'calls').where('open', '==', true)),
+    rows(col(sid, 'payments').where('status', '==', 'to-check')),
   ]);
-  const remind = remindRows(members, calls, society, now);
+  const remind = remindRows(members, calls, society, now, waiting);
   return {
     payerLinks: review.items,
     payerTidy: { quiet: review.counts.quiet, quietPayers: review.counts.quietPayers, junk: review.counts.junk },

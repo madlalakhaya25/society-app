@@ -98,13 +98,14 @@ function owedItems(society, member, openCalls, pendingPayments) {
 }
 
 /**
- * 2.55.2: what a member was kept owing from closed contributions and has not paid since, oldest first, less any part already paid:
- * [{ id, person, amount }], for the reminders admins send (the open contributions alone made the total too small).
+ * The contributions a member still owes, for the reminders admins send: [{ id, person, amount }], kept owing from closed ones first
+ * (2.55.2), then the open ones, oldest first. 2.55.6: the same amounts as the member sees (owedItems): less any part already paid,
+ * money paid ahead and what payments waiting for a check pay (waiting; one they cover is left out).
  */
-function keptOwed(member) {
-  const m = member || {}, paid = m.calls || {}, part = m.part || {};
-  return Object.entries(m.arrears || {}).filter(([id]) => !paid[id]).sort(([x, a], [y, b]) => (toMs((a || {}).openedAt) - toMs((b || {}).openedAt)) || x.localeCompare(y))
-    .map(([id, a]) => ({ id, person: (a || {}).person || '', amount: r2(Math.max(0, Number((a || {}).amount || 0) - Number(part[id] || 0))) })).filter((x) => x.amount > 0);
+function owedCalls(society, member, openCalls, waiting = []) {
+  const names = { ...Object.fromEntries((openCalls || []).map((c) => [c.id, c])), ...(member.arrears || {}) };
+  return owedItems(society, member, openCalls, waiting).filter((o) => o.no !== 'REG' && o.amount > 0)
+    .map((o) => ({ id: o.no, person: (names[o.no] || {}).person || '', amount: r2(o.amount) }));
 }
 
 /**
@@ -1520,7 +1521,7 @@ function thanksLink(societyName, member, payment) {
 
 /** The looks a society can choose as its default (the app's colours and pattern). Sunrise went in 2.14.0: a society or phone
  *  that still has 'sunrise' saved gets Shweshwe navy (ui.js), and it can no longer be chosen. */
-export { keptOwed, stillOwed, SOON_DAYS, deathSoonAfterHold, memberDue, paidInTime, holdStart, extraArrearsDue, HOLD_GAP_HOURS, HOLD_GAP_MS, holdFrom, HOLD_ENDS, VOID_ENDS, holdIds, holdPaid, holdAgain, holdAgainText, endHold, holdBack, holdWindow, holdStops, holdsShown, saShort };
+export { owedCalls, stillOwed, SOON_DAYS, deathSoonAfterHold, memberDue, paidInTime, holdStart, extraArrearsDue, HOLD_GAP_HOURS, HOLD_GAP_MS, holdFrom, HOLD_ENDS, VOID_ENDS, holdIds, holdPaid, holdAgain, holdAgainText, endHold, holdBack, holdWindow, holdStops, holdsShown, saShort };
 export const LOOKS = ['shweshwe', 'shweshwe-gold', 'night'];
 export { amountStop, pairKey, LIVE, LEGACY_CLAIM_MIN, TOUCH_IDLE_MIN, CLAIM_IDLE_MIN, claimEnd, claimState, claimLook, claimBlock, SECOND_DAYS, aheadNow, secondPayments, doubleStops, doubleStopText };
 export { RULES_VERSION, RULES_VERSIONS, RULES_HASH, RULES_WAIT_FROM, RULES_NEW, rulesAccepted, rulesSeen, privacyOk, undoPlan, undoClosedPlan, partPaid, partBefore, creditNeed, payFromCredit, partsFromPayments, oldPlan, reopenUndone, whenMs, saDay, listedOn, possibleDoubles, sameSlip, doubleOf, doubleNote, DOUBLE_DAYS, PAY_DAYS, PAY_MS, callDue, joinBy, holdEndsEarly, joinedInTime, owesAtClose, feeInUse, regPaid, sameAdmin, confirmBlock, stuckWith, proofAddBlock, isPaused, regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestReview, certNameFits, certNameCheck, nameCheckText, nameDiff, nameHoldFor, robotNameCheck, CALL_ANSWERS, KEEPS_OPEN, MAX_CALLS, phoneCallUpdate, disagreeHold, certReplaceUpdate, replacedCert, SAME_CERT, NEW_CERT, MAX_CERT_FILES, NAME_MISMATCH, NAME_CHECK_BY, NAME_MISMATCH_TEXT, NAME_HOLD_TEXT, PART_SENT_TEXT, MONEY_SENT_TEXT, WAITS_TURN_TEXT, MEMBERS_PAYING_TEXT, deathReason, requestStatusText, memberRequestView, similarName, toMs, advanceCount, advanceRoom, creditRoom, overLimitNote, defaultItems, planFor, MAX_ADVANCE, allocate, ROUND, CENT, SHORT_OK, amountNote, creditTowards, creditNote, creditMoves, creditBefore, fullyActive, saIdOk, holdsDue, thanksLink, missedWhileAway };
